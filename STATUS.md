@@ -1,13 +1,13 @@
 # Status — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-11-28
-Status: **LIVE** on dedicated Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`), commit `9cbbcbc` (`REL-2026-11-28-cashback-lock-autosync`, `DEC-258`) deployed 2026-11-28 (staging Worker `2a6b1c9b-96ce-46d8-84be-008e5a108abf`, 5/5 probes PASS; production Worker `db539bd1-442c-41f1-8881-b4e63a310ad8`, 6/6 probes PASS + live D1 locked bands verified; control `0000`–`0023` current; all DO objects v26 `ok` — staging 2/2, prod 5/5; hosted `ci.yml` run `46132140231` **green**; Coolify `partner-relay` `RELAY VERIFY PASS 6/6`; live DNS `SPF`/`DMARC`/`DKIM cf2024-1` 3/3 PASS; `red-fixtures` 4/4 PASS).
+Updated: 2026-11-30
+Status: **LIVE** on dedicated Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`), commit `65a6b9e` (`REL-2026-11-30-ui-interaction-polish`) deployed 2026-11-30 (staging Worker `3cdaac57-0613-49d8-9f5b-3d9846041683`, 5/5 probes PASS; production Worker `9146b41a-7a11-4d0e-8d5c-bbef8334531a`, 6/6 probes PASS + live edge CSS verified; control `0000`–`0023` current; all DO objects v26 `ok` — staging 2/2, prod 5/5; hosted `ci.yml` run `46289812091` **green**; Coolify `partner-relay` `RELAY VERIFY PASS 6/6`; live DNS `SPF`/`DMARC`/`DKIM cf2024-1` 3/3 PASS; `red-fixtures` 4/4 PASS).
 State: LIVE
-Review-Risk: R3 (released; `9cbbcbc` `DEC-258` locked Partner Target bands + onboarding auto-sync + Cargo adoption + cashback UI cleanup R1–R2 **APPROVE** `9c44d1a9`, 516/516 Workers, 32/32 unit, Playwright & 1366/390 visual PASS; `d28956c` `DEC-256` landing-page up-to-25% promo verified; `cc4f56c` Super Admin discount matrix + UI/UX parity reviewed; `DEC-257` `3a59636`/`b447d1b` R1–R2 **APPROVE**)
+Review-Risk: R1 (released; `65a6b9e` interactive-state UI/UX polish across Admin, Brand & Mini-Site verified via `pnpm check` 516/516 Workers, 32/32 unit, hosted `ci.yml` `46289812091` full Playwright matrix & 9 live browser screenshots; prior R3 `9cbbcbc` `DEC-258` locked Partner Target bands + onboarding auto-sync + Cargo adoption + cashback UI cleanup R1–R2 **APPROVE** `9c44d1a9`)
 Independent-Review: `9cbbcbc` (`DEC-258` locked Partner Target bands, onboarding auto-sync, Cargo adoption, cashback UI cleanup) isolated R3 reviewer `9c44d1a9` R1 (1 P1 + 5 P2 fixed) → R2 **APPROVE** (0 P0/P1/P2); `cc4f56c` (`DEC-256` Super Admin partner discount schedule + UI/UX parity) isolated reviewer `7d5b9633` (1 P1 + 4 P2 fixed and re-verified); `DEC-257` (`3a59636`/`b447d1b`, centered app shell + SSR wide mode) R1–R2 **APPROVE** (`9ad2ce47`); `a1f0647` (`do:migrate` stale-isolate guard) R1–R3 **APPROVE** (`2a4441e5`); `16c2f20` (`TASK-604` live Mengantar drifts) R1–R2 **APPROVE** (`944d5612`); `TASK-706..714` R1–R4 **APPROVE** (`cx/gpt-6.2-sol`, `claude`). Prior history archived verbatim in `docs/archive/STATUS-HISTORY-2026-11-25.md`.
-Primary-Worker: Antigravity session, 2026-11-28
+Primary-Worker: Antigravity session, 2026-11-30
 Independent-Reviewer: Isolated Reviewer `9c44d1a9` (`9cbbcbc`), `7d5b9633` (`cc4f56c`), `9ad2ce47` (`3a59636`), `2a4441e5` (`a1f0647`), `944d5612` (`16c2f20`), `cx/gpt-6.2-sol` (`TASK-707..714`), `claude` (`TASK-706`)
-Independent-Review-Head: `9cbbcbc` (live on staging & production)
+Independent-Review-Head: `9cbbcbc` (`65a6b9e` CSS-only R1 polish live on staging & production)
 
 ## Now
 

@@ -1658,3 +1658,17 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Deploy:
   - Staging: D1 `0023_lock_partner_target_bands.sql` ✅ (0.96 ms), Worker `2a6b1c9b-96ce-46d8-84be-008e5a108abf`, `do:migrate` 2/2 current (v26), probes **5/5 PASS**.
   - Production: D1 `0023_lock_partner_target_bands.sql` ✅ (0.74 ms), Worker `db539bd1-442c-41f1-8881-b4e63a310ad8`, `do:migrate` 5/5 current (v26), probes **6/6 PASS**; remote D1 verified `platform_pricing_policy = 2000/2500/2500`, all 9 `courier_discount_policy` locked (`2500` regulars, `1000` `pos`), and existing tenant rules preserved untouched.
+
+## 2026-11-30 — `REL-2026-11-30-ui-interaction-polish` (Admin & Public Interactive State Cleanup, `65a6b9e`)
+
+- Scope:
+  - Admin dashboards (`apps/web-app/src/{components/ui,components/admin,components/auth,components/period-filter,routes,shell,styles}/`, `apps/web-owner/src/routes/index/page.tsx`): removed blue rounded `#eef1fb` hover/active flash on `SidebarMenuButton`, `SidebarMenuSubButton`, and `SidebarMenuAction`; removed `active:not-aria-[haspopup]:translate-y-px` click jump on `<Button>`/`<LinkButton>`, unified `rounded-lg` button sizing & `cursor-pointer`, and added crisp `:hover`/`:active` color states; aligned `DropdownMenu` item highlight to calm slate (`data-highlighted:bg-slate-100`) matching `SelectItem`; standardized `Kendala` & `PeriodFilter` mobile filter controls from stray `rounded-full` pills to `rounded-lg`; added global `-webkit-tap-highlight-color: transparent`, enabled button pointer cursor, and clean keyboard-only `a:focus-visible` defaults in `theme.css`.
+  - Public Brand (`apps/worker/src/brand/styles.ts`): removed gray rounded pill hover background on header `.login-lk` (`Masuk`), removed heavy `--shadow-float` pop on `/cara-kerja` `.jump a`, added tap-highlight suppression and consistent `:hover`/`:active` transitions across CTAs, HUD, mobile menu, segmented toggles, FAQ, and panduan TOC.
+  - Public Mini-Site (`apps/worker/src/minisite/html.ts`): added tap-highlight suppression and crisp `:hover`/`:active` transitions across `.btn` variants, `nav.tabs`, `.mbtn`, `.mnav`, `.seg` (disabling `.seg label` transitions under `@media(forced-colors:active)` to preserve instant system-color transitions), `.ac`, `.brand`, and footer links.
+- Verification:
+  - Full `pnpm check`: PASS (`typecheck` 9/9, `eslint --max-warnings=0`, `test:unit` 32/32, `build`, `test:worker` 67/67 files / 516/516 tests, `bundle-audit` 184 files / 0 source maps / 0 secrets).
+  - Local Playwright E2E across 6 suites (`brand`, `minisite`, `admin-shell`, `auth-stage`, `kendala`, `super-admin`): 65/65 active PASS across `390/768/1280`, plus live interactive computed-style probe and 9 desktop/mobile screenshots visually inspected (0 overflow, 0 console/page errors).
+  - Hosted CI `ci.yml` run `46289812091`: **PASS** (`check` + full Playwright 390/768/1280).
+- Deploy:
+  - Staging: Worker `3cdaac57-0613-49d8-9f5b-3d9846041683`, `do:migrate` 2/2 current (v26), probes **5/5 PASS**.
+  - Production: Worker `9146b41a-7a11-4d0e-8d5c-bbef8334531a`, `do:migrate` 5/5 current (v26), probes **6/6 PASS**, live edge CSS verified on `geraiexpress.com`, `app.geraiexpress.com` (`index-Bsq9gQgv.css`), and `owner.geraiexpress.com` (`index-C-W2niel.css`).
