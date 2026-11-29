@@ -133,7 +133,7 @@ export function RingkasanPage() {
             <ul className="flex flex-col divide-y divide-slate-100">
               {rows.slice(0, 6).map((r) => (
                 <li key={r.key}>
-                  <Link to={r.to} search={r.search as never} aria-label={`${r.label} — ${r.action}`} className="group flex min-h-14 items-center gap-3 px-4 py-2.5 hover:bg-slate-50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:px-5">
+                  <Link to={r.to} search={r.search as never} aria-label={`${r.label} — ${r.action}`} className="group flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:px-5">
                     <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${r.tone === "danger" ? "bg-danger" : r.tone === "warn" ? "bg-warn" : "bg-slate-400"}`} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="line-clamp-2 text-sm text-slate-800">{r.label}</span>

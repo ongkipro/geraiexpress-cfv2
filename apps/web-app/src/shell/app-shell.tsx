@@ -307,7 +307,7 @@ export function AppShell() {
       </Button>
       {/* DEC-244: owner only — Kasir never renders it nor calls /status. */}
       {owner ? <OperationalStatusIcon to="/status" cacheKey={opsCacheKey(w.tenant.id)} load={loadGeraiOps} active={path === "/status"} /> : null}
-      <LinkButton variant="ghost" size="icon" className="relative rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900" aria-label={w.badges.notifications ? `Notifikasi, ${w.badges.notifications} belum dibaca` : "Notifikasi"} to="/notifikasi">
+      <LinkButton variant="ghost" size="icon" className="relative rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70" aria-label={w.badges.notifications ? `Notifikasi, ${w.badges.notifications} belum dibaca` : "Notifikasi"} to="/notifikasi">
         <BellIcon aria-hidden />
         {w.badges.notifications ? (
           <span className="absolute -top-0.5 -right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1 text-xs leading-none font-semibold text-white tabular-nums ring-2 ring-white" aria-hidden>
@@ -410,13 +410,13 @@ function BottomBar({ path, kiriman }: { path: string; kiriman: number }) {
     <nav aria-label="Menu bawah" className="fixed inset-x-0 bottom-0 z-20 grid h-16 grid-cols-5 border-t border-slate-200/80 bg-white/95 backdrop-blur md:hidden">
       <BottomLink to="/" label="Beranda" icon={HomeIcon} active={path === "/"} />
       <BottomLink to="/kasir/cek-cepat" label="Cek Ongkir" icon={CalculatorIcon} active={sectionOf(path) === "cek"} />
-      <Link to="/kasir" aria-label="Kiriman Baru" className="flex items-center justify-center">
-        <span className={`flex size-12 items-center justify-center rounded-full ${primaryCta(path) ? "bg-primary text-primary-foreground" : "border-2 border-primary bg-card text-primary"}`}>
+      <Link to="/kasir" aria-label="Kiriman Baru" className="group flex items-center justify-center focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+        <span className={`flex size-12 items-center justify-center rounded-full transition-colors ${primaryCta(path) ? "bg-primary text-primary-foreground group-hover:bg-primary/90 group-active:bg-primary/80" : "border-2 border-primary bg-card text-primary group-hover:bg-primary/5 group-active:bg-primary/10"}`}>
           <PlusIcon aria-hidden className="size-6" />
         </span>
       </Link>
       <BottomLink to="/kiriman" label="Kiriman" icon={TruckIcon} active={path.startsWith("/kiriman")} badge={kiriman} />
-      <button type="button" onClick={() => setOpenMobile(true)} aria-expanded={openMobile} className={`flex flex-col items-center justify-center gap-0.5 text-xs ${openMobile ? "font-medium text-primary" : "text-muted-foreground"}`}>
+      <button type="button" onClick={() => setOpenMobile(true)} aria-expanded={openMobile} className={`flex flex-col items-center justify-center gap-0.5 text-xs transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${openMobile ? "font-medium text-primary" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`}>
         <MoreHorizontalIcon aria-hidden className="size-5" />
         Lainnya
       </button>
@@ -426,7 +426,7 @@ function BottomBar({ path, kiriman }: { path: string; kiriman: number }) {
 
 function BottomLink({ to, label, icon: Icon, active, badge }: { to: string; label: string; icon: typeof HomeIcon; active: boolean; badge?: number }) {
   return (
-    <Link to={to} aria-current={active ? "page" : undefined} aria-label={badge ? `${label}, ${badge} perlu tindakan` : undefined} className={`relative flex flex-col items-center justify-center gap-0.5 text-xs ${active ? "font-medium text-primary" : "text-muted-foreground"}`}>
+    <Link to={to} aria-current={active ? "page" : undefined} aria-label={badge ? `${label}, ${badge} perlu tindakan` : undefined} className={`relative flex flex-col items-center justify-center gap-0.5 text-xs transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${active ? "font-medium text-primary" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`}>
       <Icon aria-hidden className="size-5" />
       {label}
       {badge ? <span aria-hidden className="absolute top-1.5 right-[24%] grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1 text-xs leading-none font-semibold text-white tabular-nums ring-2 ring-white">{badge > 99 ? "99+" : badge}</span> : null}

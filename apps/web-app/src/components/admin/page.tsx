@@ -81,7 +81,7 @@ export type Trend = { value: number; label: string; goodWhen?: "up" | "down" }
  */
 export function MetricCard({ label, value, trend, footer, to, tone, icon: Icon }: { label: string; value: ReactNode; trend?: Trend | null; footer?: ReactNode; to?: string; tone?: "warn"; icon?: typeof ArrowUpRightIcon }) {
   const body = (
-    <Card className={cn("h-full gap-0 p-4 md:p-5", to && "transition-colors group-hover/metric:border-slate-300 group-hover/metric:bg-slate-50/60")}>
+    <Card className={cn("h-full gap-0 p-4 md:p-5", to && "transition-colors group-hover/metric:border-slate-300 group-hover/metric:bg-slate-50/60 group-active/metric:bg-slate-100/70")}>
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
           {Icon ? <Icon aria-hidden className="size-3.5 shrink-0" /> : null}

@@ -61,7 +61,7 @@ function Mark({ home, size }: { home: string | null; size: "bar" | "panel" }) {
 
 function HomeLink({ home }: { home: string }) {
   return (
-    <a href={home} data-auth-home className="inline-flex min-h-11 items-center text-sm font-semibold text-[#475569] hover:text-[#0B4FE3]">
+    <a href={home} data-auth-home className="inline-flex min-h-11 items-center text-sm font-semibold text-[#475569] transition-colors hover:text-[#0B4FE3] active:text-[#083CB3]">
       ← Beranda
     </a>
   )
@@ -106,7 +106,7 @@ export function AuthCard({
     <Link
       to={to as "/masuk"}
       aria-current={on ? "page" : undefined}
-      className={`flex min-h-11 items-center justify-center rounded-full px-3 text-center text-sm font-bold transition-[color,background-color,box-shadow] duration-200 motion-reduce:transition-none ${on ? "bg-white text-[#0B4FE3] shadow-[0_1px_2px_rgb(15_23_42/0.06),0_4px_10px_-4px_rgb(15_23_42/0.12)]" : "text-[#475569] hover:text-[#0F172A]"}`}
+      className={`flex min-h-11 items-center justify-center rounded-full px-3 text-center text-sm font-bold transition-[color,background-color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none ${on ? "bg-white text-[#0B4FE3] shadow-[0_1px_2px_rgb(15_23_42/0.06),0_4px_10px_-4px_rgb(15_23_42/0.12)]" : "text-[#475569] hover:text-[#0F172A] active:text-[#0B4FE3]"}`}
     >
       {label}
     </Link>
@@ -129,7 +129,7 @@ export function AuthCard({
           ) : null}
           <section
             data-auth-card
-            className="flex flex-col gap-4 rounded-[22px] border border-slate-900/[0.06] bg-white p-4 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.09),0_2px_6px_-1px_rgba(15,23,42,0.04)] min-[960px]:p-8 sm:p-5 [@media(min-width:960px)_and_(max-height:820px)]:px-7 [@media(min-width:960px)_and_(max-height:820px)]:py-6 [&_[data-slot=input]]:h-11 md:[&_[data-slot=input]]:h-10 [&_[data-slot=button][type=submit]]:bg-[#0B4FE3] [&_[data-slot=button][type=submit]:hover]:bg-[#083CB3]"
+            className="flex flex-col gap-4 rounded-[22px] border border-slate-900/[0.06] bg-white p-4 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.09),0_2px_6px_-1px_rgba(15,23,42,0.04)] min-[960px]:p-8 sm:p-5 [@media(min-width:960px)_and_(max-height:820px)]:px-7 [@media(min-width:960px)_and_(max-height:820px)]:py-6 [&_[data-slot=input]]:h-11 md:[&_[data-slot=input]]:h-10 [&_[data-slot=button][type=submit]]:bg-[#0B4FE3] [&_[data-slot=button][type=submit]:hover]:bg-[#083CB3] [&_[data-slot=button][type=submit]:active]:bg-[#062F8F]"
           >
             {progress}
             <div className="flex flex-col gap-1">
@@ -141,7 +141,7 @@ export function AuthCard({
             </div>
             {children}
             {corner ? (
-              <div className="-mt-1 border-t border-[#E2E8F0] pt-3 text-sm text-[#64748B] [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:font-semibold [&_a]:text-[#0B4FE3] md:[&_a]:min-h-9 [&_button]:min-h-11">
+              <div className="-mt-1 border-t border-[#E2E8F0] pt-3 text-sm text-[#64748B] [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:font-semibold [&_a]:text-[#0B4FE3] [&_a]:transition-colors [&_a]:hover:text-[#083CB3] [&_a]:hover:underline [&_a]:active:opacity-80 md:[&_a]:min-h-9 [&_button]:min-h-11">
                 {corner}
               </div>
             ) : null}
@@ -185,8 +185,8 @@ export function AuthCard({
         <p className="relative text-[13px] text-[#64748B]">
           {home ? (
             <>
-              © {year} GeraiExpress · <a href={`${home}/ketentuan`} className="hover:text-[#0B4FE3] hover:underline">Ketentuan Layanan</a> ·{" "}
-              <a href={`${home}/privasi`} className="hover:text-[#0B4FE3] hover:underline">Kebijakan Privasi</a>
+              © {year} GeraiExpress · <a href={`${home}/ketentuan`} className="transition-colors hover:text-[#0B4FE3] hover:underline active:text-[#083CB3]">Ketentuan Layanan</a> ·{" "}
+              <a href={`${home}/privasi`} className="transition-colors hover:text-[#0B4FE3] hover:underline active:text-[#083CB3]">Kebijakan Privasi</a>
             </>
           ) : (
             "Konsol internal GeraiExpress"
@@ -207,7 +207,7 @@ export function WizardBar({ current, onBack }: { current: 1 | 2 | 3; onBack?: ()
   return (
     <div data-wizard className="-mb-1 flex min-h-7 items-center gap-3">
       {onBack ? (
-        <button type="button" onClick={onBack} className="-my-2 inline-flex min-h-11 shrink-0 items-center text-sm font-bold text-[#64748B] hover:text-[#0B4FE3] md:min-h-9">
+        <button type="button" onClick={onBack} className="-my-2 inline-flex min-h-11 shrink-0 items-center rounded-xs text-sm font-bold text-[#64748B] transition-colors hover:text-[#0B4FE3] active:text-[#083CB3] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9">
           ← Kembali
         </button>
       ) : null}

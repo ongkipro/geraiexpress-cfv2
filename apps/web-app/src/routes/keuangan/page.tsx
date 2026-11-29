@@ -125,7 +125,7 @@ export function KeuanganPage() {
         <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1">
           {TABS.map((t) => (
             <li key={t.id}>
-              <Link to="/keuangan" search={{ tab: t.id === "ringkasan" ? undefined : t.id } as never} aria-current={t.id === tab ? "page" : undefined} className={`flex h-11 items-center gap-1.5 rounded-md px-3 text-base whitespace-nowrap md:h-8 md:text-sm ${t.id === tab ? "bg-white font-medium text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-muted-foreground hover:text-slate-900"}`}>
+              <Link to="/keuangan" search={{ tab: t.id === "ringkasan" ? undefined : t.id } as never} aria-current={t.id === tab ? "page" : undefined} className={`flex h-11 items-center gap-1.5 rounded-md px-3 text-base whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm ${t.id === tab ? "bg-white font-medium text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`}>
                 {t.label}{t.id === "selisih" && d.discrepancies.length ? <span className="rounded-full bg-danger-bg px-1.5 text-xs font-semibold text-danger tabular-nums">{d.discrepancies.length}</span> : null}
               </Link>
             </li>

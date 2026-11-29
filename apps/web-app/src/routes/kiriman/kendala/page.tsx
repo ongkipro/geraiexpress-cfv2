@@ -88,8 +88,8 @@ export function Kendala() {
     <div className="mb-6 flex flex-col gap-4">
       <div role="group" aria-label="Jenis kendala" className="flex flex-wrap gap-2">
         {BUCKETS.map((b) => (
-          <button key={b.id} type="button" aria-pressed={bucket === b.id} onClick={() => selectBucket(b.id)} className={`h-11 rounded-full border px-4 text-base md:text-sm md:h-10 ${bucket === b.id ? "border-primary bg-primary/10 font-medium text-primary" : "border-input"}`}>
-            {b.label}{d ? <span className="ml-1 tabular-nums text-muted-foreground">({d.counts[b.id]})</span> : null}
+          <button key={b.id} type="button" aria-pressed={bucket === b.id} onClick={() => selectBucket(b.id)} className={`h-11 rounded-lg border px-3.5 text-base transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-9 md:text-sm ${bucket === b.id ? "border-primary bg-primary/10 font-medium text-primary" : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 active:bg-slate-100"}`}>
+            {b.label}{d ? <span className={`ml-1 tabular-nums ${bucket === b.id ? "text-primary/80" : "text-muted-foreground"}`}>({d.counts[b.id]})</span> : null}
           </button>
         ))}
       </div>

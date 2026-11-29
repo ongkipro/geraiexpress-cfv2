@@ -72,7 +72,7 @@ function SettingsLink({ item, active, warn, size }: { item: SettingsItem; active
       className={cn(
         "flex items-center gap-3 rounded-lg transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         size === "rail" ? "px-2.5 py-1.5" : "min-h-16 px-4 py-3",
-        active ? "bg-primary/8 text-primary" : "text-slate-900 hover:bg-slate-50",
+        active ? "bg-primary/8 text-primary" : "text-slate-900 hover:bg-slate-50 active:bg-slate-100",
       )}
     >
       <span className={cn("relative grid size-8 shrink-0 place-items-center rounded-md [&_svg]:size-4", active ? "bg-primary/12 text-primary" : "bg-slate-100 text-slate-600")}>
@@ -151,7 +151,7 @@ export function SettingsLayout({ title, description, actions, children }: { titl
   const content = (
     <>
       <div className="flex flex-col gap-3">
-        <Link to="/pengaturan" className="inline-flex h-11 w-fit items-center gap-1.5 rounded-lg pr-2 text-sm font-medium text-muted-foreground hover:text-slate-950 lg:hidden">
+        <Link to="/pengaturan" className="inline-flex h-11 w-fit items-center gap-1.5 rounded-xs pr-2 text-sm font-medium text-muted-foreground transition-colors hover:text-slate-950 active:text-primary lg:hidden">
           <ArrowLeftIcon aria-hidden className="size-4" /> Semua Pengaturan
         </Link>
         <div className="flex flex-wrap items-end justify-between gap-3">

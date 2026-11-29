@@ -93,7 +93,7 @@ export function OperationalStatusIcon({ to, cacheKey, load, active }: { to: stri
       aria-current={active ? "page" : undefined}
       data-status-tone={icon?.tone ?? "loading"}
       className={cn(
-        "relative grid size-11 shrink-0 place-items-center rounded-lg transition-colors hover:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:size-9",
+        "relative grid size-11 shrink-0 place-items-center rounded-lg transition-colors hover:bg-slate-100 active:bg-slate-200/70 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:size-9",
         tone.className,
         active && "bg-slate-100",
       )}

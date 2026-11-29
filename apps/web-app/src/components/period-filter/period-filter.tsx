@@ -95,7 +95,7 @@ function Body({ value, onPick, onCancel, months, chips }: { value: Period; onPic
   const presetList = chips ? (
     <div role="group" aria-label="Pilihan cepat" className="flex flex-wrap gap-2 px-4">
       {PRESETS.map((p) => (
-        <button key={p.id} type="button" aria-pressed={value.preset === p.id} onClick={() => choosePreset(p.id)} className={`h-11 rounded-full border px-4 text-base md:text-sm ${value.preset === p.id ? "border-primary bg-primary/10 font-medium text-primary" : "border-input"}`}>{p.label}</button>
+        <button key={p.id} type="button" aria-pressed={value.preset === p.id} onClick={() => choosePreset(p.id)} className={`h-11 rounded-lg border px-3.5 text-base transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-9 md:text-sm ${value.preset === p.id ? "border-primary bg-primary/10 font-medium text-primary" : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 active:bg-slate-100"}`}>{p.label}</button>
       ))}
     </div>
   ) : (
@@ -103,7 +103,7 @@ function Body({ value, onPick, onCancel, months, chips }: { value: Period; onPic
     <div className="flex w-40 shrink-0 flex-col gap-0.5 border-r border-slate-100 p-1.5">
       <p className="px-2.5 pt-1 pb-1.5 text-xs font-semibold text-muted-foreground">Periode (WIB)</p>
       {PRESETS.map((p) => (
-        <button key={p.id} type="button" aria-pressed={value.preset === p.id} onClick={() => choosePreset(p.id)} className={`flex h-8 items-center justify-between gap-2 rounded-md px-2.5 text-left text-xs font-medium ${value.preset === p.id ? "bg-primary/10 text-primary" : "text-slate-700 hover:bg-slate-100"}`}>
+        <button key={p.id} type="button" aria-pressed={value.preset === p.id} onClick={() => choosePreset(p.id)} className={`flex h-8 items-center justify-between gap-2 rounded-md px-2.5 text-left text-xs font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${value.preset === p.id ? "bg-primary/10 text-primary" : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:bg-slate-200/70"}`}>
           {p.label}
           {value.preset === p.id ? <CheckIcon aria-hidden className="size-3.5" /> : null}
         </button>

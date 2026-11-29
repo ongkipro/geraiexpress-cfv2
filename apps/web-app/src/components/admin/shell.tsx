@@ -163,7 +163,7 @@ export function AdminShell({
             className="mx-auto flex h-full w-full max-w-(--shell-max-w) items-center gap-2 px-2 md:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(240px,360px)_minmax(0,1fr)] lg:gap-4 lg:in-data-text:grid-cols-[minmax(0,1fr)_minmax(200px,300px)_minmax(0,1fr)] xl:px-4 xl:in-data-text:grid-cols-[minmax(0,1fr)_minmax(240px,360px)_minmax(0,1fr)]"
           >
             <div className="flex min-w-0 items-center gap-2">
-              <SidebarTrigger className="size-11 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 md:size-9" />
+              <SidebarTrigger className="size-11 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 md:size-9" />
               <span aria-hidden className="hidden h-4 w-px shrink-0 bg-slate-200 md:block" />
               <SiteBreadcrumb crumbs={crumbs} />
             </div>
@@ -171,7 +171,7 @@ export function AdminShell({
               type="button"
               data-shell-search
               onClick={() => setSearchOpen(true)}
-              className="group hidden h-9 w-full items-center gap-2.5 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3 text-left text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors hover:border-slate-300 hover:bg-slate-100/70 hover:text-slate-800 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none lg:flex"
+              className="group hidden h-9 w-full items-center gap-2.5 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3 text-left text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors hover:border-slate-300 hover:bg-slate-100/70 hover:text-slate-800 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none lg:flex"
             >
               <SearchIcon aria-hidden className="size-4 shrink-0 text-slate-400" />
               <span className="min-w-0 flex-1 truncate">{searchPlaceholder}</span>
@@ -182,7 +182,7 @@ export function AdminShell({
                 type="button"
                 onClick={() => setSearchOpen(true)}
                 aria-label={searchPlaceholder.replace(/…$/, "")}
-                className="grid size-11 place-items-center rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:size-9 lg:hidden"
+                className="grid size-11 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:size-9 lg:hidden"
               >
                 <SearchIcon aria-hidden className="size-[18px]" />
               </button>
@@ -197,7 +197,7 @@ export function AdminShell({
                 onClick={() => updateWide(!wide)}
                 className={cn(
                   "hidden size-9 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none min-[1441px]:inline-flex",
-                  wide ? "bg-accent text-primary" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900",
+                  wide ? "bg-accent text-primary hover:bg-accent/80 active:bg-primary/15" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70",
                 )}
               >
                 {wide ? <Minimize2Icon aria-hidden className="size-4" /> : <Maximize2Icon aria-hidden className="size-4" />}
@@ -260,7 +260,7 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
     <SidebarMenuButton
       isActive={n.active}
       tooltip={n.label}
-      className="relative hover:bg-slate-200/60 data-active:bg-white data-active:text-primary data-active:shadow-[0_1px_2px_rgba(15,23,42,0.06)]"
+      className="relative data-active:bg-white data-active:text-primary data-active:shadow-[0_1px_2px_rgba(15,23,42,0.06)] data-active:hover:bg-white data-active:hover:text-primary data-active:active:bg-white data-active:active:text-primary"
       render={<NavLink target={n.to} aria-current={self ? "page" : undefined} onClick={close} />}
     >
       {n.active ? <span aria-hidden className="absolute top-1.5 bottom-1.5 left-0 w-1 rounded-r-full bg-primary group-data-[collapsible=icon]:hidden" /> : null}
@@ -282,7 +282,7 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
       {n.badge ? <SidebarMenuBadge className="right-7" aria-label={n.badge.label}>{n.badge.content}</SidebarMenuBadge> : null}
       <CollapsibleTrigger
         render={
-          <SidebarMenuAction className="top-2! text-slate-400 transition-transform data-panel-open:rotate-90 md:top-1!" aria-label={`${open ? "Tutup" : "Buka"} submenu ${n.label}`}>
+          <SidebarMenuAction className="top-2! text-slate-400 data-panel-open:rotate-90 md:top-1!" aria-label={`${open ? "Tutup" : "Buka"} submenu ${n.label}`}>
             <ChevronRightIcon aria-hidden />
           </SidebarMenuAction>
         }
@@ -291,8 +291,8 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
         <SidebarMenuSub className="mr-0 gap-0.5 border-slate-200/90 py-1">
           {n.children.map((c) => (
             <SidebarMenuSubItem key={c.to}>
-              <SidebarMenuSubButton isActive={c.active} className="data-active:bg-transparent data-active:font-medium data-active:text-primary" render={<NavLink target={c.to} aria-current={c.active ? "page" : undefined} onClick={close} />}>
-                <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", c.active ? "bg-primary" : "bg-slate-300")} />
+              <SidebarMenuSubButton isActive={c.active} className="group/sub" render={<NavLink target={c.to} aria-current={c.active ? "page" : undefined} onClick={close} />}>
+                <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full transition-colors", c.active ? "bg-primary" : "bg-slate-300 group-hover/sub:bg-slate-400")} />
                 <span>{c.label}</span>
               </SidebarMenuSubButton>
             </SidebarMenuSubItem>
@@ -318,7 +318,7 @@ function SiteBreadcrumb({ crumbs }: { crumbs: Crumb[] }) {
         {crumbs.slice(0, -1).map((c) => (
           <Fragment key={c.label}>
             <BreadcrumbItem className="hidden md:inline-flex">
-              {c.to ? <BreadcrumbLink className="text-muted-foreground hover:text-slate-900" render={<NavLink target={c.to} />}>{c.label}</BreadcrumbLink> : <span className="text-muted-foreground">{c.label}</span>}
+              {c.to ? <BreadcrumbLink className="text-muted-foreground hover:text-slate-900 active:text-slate-950" render={<NavLink target={c.to} />}>{c.label}</BreadcrumbLink> : <span className="text-muted-foreground">{c.label}</span>}
             </BreadcrumbItem>
             <BreadcrumbSeparator className="hidden md:inline-flex" />
           </Fragment>
@@ -486,7 +486,7 @@ export function AccountMenu({ name, email, role, status, onLogout, profileTo, he
     <DropdownMenu>
       <DropdownMenuTrigger
         aria-label="Menu akun"
-        className={cn("flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent py-0.5 pr-1 pl-1 text-slate-600 transition-colors hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-popup-open:border-slate-200 data-popup-open:bg-slate-100 md:min-h-9 md:min-w-0", labelFrom === "2xl" ? "2xl:pr-2" : "xl:pr-2")}
+        className={cn("flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent py-0.5 pr-1 pl-1 text-slate-600 transition-colors hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-popup-open:border-slate-200 data-popup-open:bg-slate-100 md:min-h-9 md:min-w-0", labelFrom === "2xl" ? "2xl:pr-2" : "xl:pr-2")}
       >
         <span aria-hidden className="grid size-8 place-items-center rounded-full bg-slate-900 text-xs font-semibold text-white md:size-7">
           {initials(name)}
@@ -599,7 +599,7 @@ export function SidebarStatusCard({ title, rows, link }: { title: string; rows: 
       <div className="mb-1.5 flex items-center justify-between gap-2">
         <p className="text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">{title}</p>
         {link ? (
-          <Link to={link.to} onClick={() => isMobile && setOpenMobile(false)} className="inline-flex min-h-11 items-center text-xs font-medium text-primary underline-offset-4 hover:underline md:min-h-6">
+          <Link to={link.to} onClick={() => isMobile && setOpenMobile(false)} className="inline-flex min-h-11 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:underline active:opacity-80 md:min-h-6">
             {link.label}
           </Link>
         ) : null}
