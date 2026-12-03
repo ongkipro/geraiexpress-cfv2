@@ -358,7 +358,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
   /** Records an onboarding step; a key, when given, is encrypted before it touches storage. */
   async recordOnboarding(
     tenantId: string,
-    step: { environment: "sandbox" | "production"; state: OnboardingState; sellerId?: string | null; externalUserId?: string | null; apiKey?: string | null },
+    step: {
+      environment: "sandbox" | "production"
+      state: OnboardingState
+      sellerId?: string | null
+      externalUserId?: string | null
+      apiKey?: string | null
+      /** Write only if the row still has this seller and key version with no rotation running (stale-read fence). */
+      expect?: { sellerId: string; keyVersion: number }
+    },
   ): Promise<VaultResult<ConnectionView | null> | { ok: false; refused: "KEY_ROTATING" | "ALREADY_CONNECTED" }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
@@ -368,6 +376,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     // seller-key rotation, and BYOK never overwrites a Partner-connected seller.
     const cur = readConnection(this.ctx.storage.sql)
     if (step.apiKey && cur && cur.rotation_state !== "idle") return { ok: false, refused: "KEY_ROTATING" }
+    if (step.expect && (!cur || cur.seller_id !== step.expect.sellerId || cur.key_version !== step.expect.keyVersion || cur.rotation_state !== "idle")) {
+      return { ok: false, refused: "KEY_ROTATING" }
+    }
     if (step.state === "byok_connected" && cur?.onboarding_state === "connected") return { ok: false, refused: "ALREADY_CONNECTED" }
     upsertConnection(
       this.ctx.storage.sql,

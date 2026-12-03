@@ -26,10 +26,18 @@ export type KeySyncOutcome =
   | { state: "restricted"; code: string }
   | { state: "failed"; code: string; retryAfterSeconds?: number }
 
-async function markRestricted(env: Env, tenantId: string, sellerId: string | null, code: string, now: number): Promise<void> {
+async function markRestricted(
+  env: Env,
+  tenantId: string,
+  sellerId: string | null,
+  code: string,
+  now: number,
+  expect?: { sellerId: string; keyVersion: number },
+): Promise<"written" | "stale"> {
   const environment = env.GX_ENV === "production" ? "production" : "sandbox"
   // Authoritative tenant DO must persist the restriction before we report `restricted` (TASK-707 Sol P2).
-  const doRes = await vaultFor(env, tenantId).recordOnboarding(tenantId, { environment, state: "provider_restricted", sellerId })
+  const doRes = await vaultFor(env, tenantId).recordOnboarding(tenantId, { environment, state: "provider_restricted", sellerId, ...(expect ? { expect } : {}) })
+  if (!doRes.ok && doRes.refused === "KEY_ROTATING" && expect) return "stale"
   if (!doRes.ok) {
     throw new AppError(503, "TENANT_NOT_READY", "Gagal mencatat pembatasan akun seller pada data gerai. Coba lagi sebentar lagi.")
   }
@@ -39,6 +47,7 @@ async function markRestricted(env: Env, tenantId: string, sellerId: string | nul
   )
     .bind(tenantId, environment, sellerId, code, now)
     .run()
+  return "written"
 }
 
 /** Registers the new path token as `active` and the previous one as `rotating` (idempotent). */
@@ -132,12 +141,11 @@ export async function syncSellerKey(
   emit("mengantar.partner_api", { route: "/sellers/api-key", status: "status" in out ? out.status : 0, outcome: out.kind }, { tenantId: input.tenantId }, { env: env.GX_ENV })
   if (out.kind === "ok") {
     if (!out.data.apiKey) {
-      // Same fence as the key write: a rotation that finished meanwhile wins over this older read.
-      const now = await vault.connectionView(input.tenantId)
-      if (!now.ok || !now.value || now.value.sellerId !== conn.value.sellerId || now.value.keyVersion !== conn.value.keyVersion || now.value.rotationState !== "idle") {
-        return { state: "failed", code: "KEY_ROTATING" }
-      }
-      await markRestricted(env, input.tenantId, conn.value.sellerId, "API_KEY_DISABLED", Date.now())
+      // Same fence as the key write, checked inside the tenant object's write: a rotation or key change that landed
+      // after this read wins over the older "no key" answer.
+      const fence = { sellerId: conn.value.sellerId, keyVersion: conn.value.keyVersion }
+      const marked = await markRestricted(env, input.tenantId, conn.value.sellerId, "API_KEY_DISABLED", Date.now(), fence)
+      if (marked === "stale") return { state: "failed", code: "KEY_ROTATING" }
       return { state: "restricted", code: "API_KEY_DISABLED" }
     }
     const stored = await vault.syncSellerKeyFromPartner(input.tenantId, {

@@ -50,11 +50,13 @@ never claims a refund; the Mengantar Seller Mirror Book (finance sync) shows wha
 
 Verification: `pnpm check` exit 0 (unit 310/310, Workers 524/524, bundle audit 0 maps / 0 secrets).
 
-## Round 4 (`R4-codex.md`, CHANGES REQUIRED) — proposed, owner decision pending
+## Round 4 (`R4-codex.md`, CHANGES REQUIRED) — owner accepted 2026-12-03 (R4-2 fixed instead of deferred)
 
-| ID | Sev | Proposed disposition | Reason |
+| ID | Sev | Disposition | Reason |
 |---|---|---|---|
 | R4-1 | P1 | **Dispose (business model)** | Ambiguous DELETE + read-back `CANCELED` on an order not yet known as courier-canceled: the local `cancelled` state then mirrors Mengantar's own order status; it claims no refund (GeraiExpress holds no money) and the finance mirror shows what Mengantar refunded. Pre-existing behaviour (TASK-304 "timeout after delete → cancelled"). |
-| R4-2 | P1 | **Defer** | The empty-key restriction is re-checked against seller, key version and idle rotation just before it is written, but not inside the DO write. Closing the last window needs a fenced `recordOnboarding` variant; the trigger (Partner answering no key while a rotation installs a valid one) contradicts itself at the provider. |
+| R4-2 | P1 | **Fixed** | `recordOnboarding` takes an `expect { sellerId, keyVersion }` fence checked inside the object write (seller, key version, idle rotation); the empty-key path of `syncSellerKey` passes it, and a stale read returns `failed KEY_ROTATING` instead of restricting. `rotation.test.ts` covers stale version, other seller and the current version; it fails when the fence is removed from the object. |
 | R4-3 | P2 | **Dispose** | Same as R3-5: D1 is the alert store; a D1 failure between the heal claim and `alert_state` also fails the finance sync, and the owner sees `finance_sync_age`. |
 | R4-4 | P2 | **Dispose** | The journal is internal operator diagnostics; the code is a short scrubbed provider identifier (the seller key is in the URL path and scrubbed), never shown to the gerai. |
+
+Owner decision 2026-12-03 ("oke lanjut, sempurnakan rekomendasimu"): R4-1, R4-3, R4-4 disposed as proposed (GeraiExpress holds no money; Mengantar owns balance, refunds and settlement, and the finance mirror reconciles); R4-2 fixed rather than deferred. No further codex round: the R4-2 change is a narrowing guard covered by a mutation-checked test.

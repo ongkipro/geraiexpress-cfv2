@@ -88,6 +88,8 @@ tenant B's record).
   PASS; owner opens registration.
 
 ### TASK-715: Mengantar docs refresh audit (Partner v2.0.0, Public v2.0.7) and fixes
+- **Status:** DONE 2026-12-03 (merged to `main`, not deployed; codex R1–R4 in `docs/review/TASK-715/`, owner accepted
+  the R4 disposition, R4-2 fixed with an in-object key fence). Partner host switch stays an open owner item.
 - **Requirement:** spec 10 §4.3/§5, spec 09 §2.1, spec 01 §2 (provider status), PR-02b · **Risk Level:** R4 (seller key
   read-back, provider cancel/refund path) · **Depends On:** TASK-604
 - **Allowed Paths:** `apps/worker/src/{cron/finance,do/gerai-vault,admin/mengantar,mengantar,onboarding}/`,
@@ -106,7 +108,7 @@ tenant B's record).
 - **Open owner items:** Partner host question **asked; Mengantar asked to re-check, re-probed 2026-12-03 13:08 UTC: `api-public` still 301 → `app`, `app`/`sandbox` 401 `INVALID_TIMESTAMP`** (2026-12-03; owner confirms both hosts are
   official; the Partner docs name `api-public` for production, which still 301s Partner routes to `app`): switch the
   relay `MENGANTAR_PARTNER_ORIGIN` only after the runbook probe returns 401 without redirect and the owner approves
-  (spec 10 §5); independent R4 review (owner names reviewer).
+  (spec 10 §5).
 - **Done when:** `pnpm check` green; `test/key-rotation/rotation.test.ts` self-heal cases fail when the cron wiring is
   disabled; spec 10/09/01, `OBSERVABILITY.md` and `docs/SYSTEM-MAP.md` updated in the same change.
 

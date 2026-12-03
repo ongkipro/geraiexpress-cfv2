@@ -23,7 +23,7 @@ async function seedRotatable(slug: string) {
   await t.vault.recordOnboarding(t.tenantId, { environment: "sandbox", state: "connected", sellerId: reg.data.sellerId, externalUserId: t.tenantId, apiKey: reg.data.apiKey })
   return { ...t, sellerId: reg.data.sellerId }
 }
-type Conn = { key_version: number; rotation_state: string; encrypted_api_key: string; encrypted_webhook_secret: string | null; webhook_state: string; webhook_path_token: string | null; previous_webhook_path_token: string | null }
+type Conn = { key_version: number; rotation_state: string; onboarding_state: string; encrypted_api_key: string; encrypted_webhook_secret: string | null; webhook_state: string; webhook_path_token: string | null; previous_webhook_path_token: string | null }
 const conn = (vault: Vault) => runInDurableObject(vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<Conn>("SELECT * FROM mengantar_connections").one())
 const storedKey = async (t: { vault: Vault; tenantId: string }) => decryptString(env.KEK_SECRET, (await conn(t.vault)).encrypted_api_key, `seller-key:${t.tenantId}`)
 async function mengantarKey(sellerId: string) {
@@ -295,6 +295,16 @@ describe("scheduled self-heal of a stale seller key (Partner docs: fetch the cur
     const stale = await t.vault.syncSellerKeyFromPartner(t.tenantId, { apiKey: "API-READ-BEFORE-ROTATION", sellerId: t.sellerId, expectedKeyVersion: c.key_version - 1, actorId: "system", actorType: "system", reason: "uji", now: Date.now() })
     expect(stale).toMatchObject({ ok: false, refused: "KEY_ROTATING" })
     expect(await storedKey(t)).not.toBe("API-READ-BEFORE-ROTATION")
+
+    // An empty-key answer read before a key change never restricts the seller: the fence is checked in the object write.
+    const staleRestrict = await t.vault.recordOnboarding(t.tenantId, { environment: "sandbox", state: "provider_restricted", sellerId: t.sellerId, expect: { sellerId: t.sellerId, keyVersion: c.key_version - 1 } })
+    expect(staleRestrict).toMatchObject({ ok: false, refused: "KEY_ROTATING" })
+    const otherSeller = await t.vault.recordOnboarding(t.tenantId, { environment: "sandbox", state: "provider_restricted", sellerId: t.sellerId, expect: { sellerId: "seller-other", keyVersion: c.key_version } })
+    expect(otherSeller).toMatchObject({ ok: false, refused: "KEY_ROTATING" })
+    expect((await conn(t.vault)).onboarding_state).toBe("connected")
+    const current = await t.vault.recordOnboarding(t.tenantId, { environment: "sandbox", state: "provider_restricted", sellerId: t.sellerId, expect: { sellerId: t.sellerId, keyVersion: c.key_version } })
+    expect(current).toMatchObject({ ok: true })
+    expect((await conn(t.vault)).onboarding_state).toBe("provider_restricted")
   })
 
   it("a Partner 3xx (wrong relay origin host) is an error, never followed, and alerts partner_api_redirect", async () => {

@@ -1728,7 +1728,7 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   replace Sukodono/Sidoarjo — pre-existing), external reset to no area, visible kelurahan errors. Disposition in
   `docs/review/TASK-716/DISPOSITION.md`; final `pnpm check` green, affected e2e green on 390 + 1280.
 
-## 2026-12-03 — TASK-715 Mengantar docs refresh audit (branch `task-715`, not merged, not deployed)
+## 2026-12-03 — TASK-715 Mengantar docs refresh audit (merged to `main`, not deployed)
 
 - Scope: Public API docs 2.0.0 → 2.0.7 and the Order Status Reference Sheet re-read; Partner docs v2.0.0 unchanged
   apart from the seller menu path. Fixes: stale seller key self-heal from the finance cron (`healRejectedKey`), Public
@@ -1748,3 +1748,10 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   `/api/partner/v1/sellers/{list,api-key}` → nginx `301` to `app.mengantar.com` (same with an `x-timestamp` header);
   `app` and `sandbox` → `401 INVALID_TIMESTAMP` (route served). Both names resolve to the same Cloudflare IPs, so the
   redirect is Mengantar's nginx host rule, not DNS. Relay origin stays `app.mengantar.com`; nothing changed.
+- Close-out (2026-12-03): owner accepted the codex R4 disposition (R4-1/R4-3/R4-4 disposed: GeraiExpress holds no
+  money, Mengantar owns balance, refunds and settlement). R4-2 fixed instead of deferred: `recordOnboarding` takes an
+  `expect { sellerId, keyVersion }` fence checked inside the object write; the empty-key path of `syncSellerKey` uses it
+  and a stale read returns `failed KEY_ROTATING`. Mutation: removing the in-object check fails `rotation.test.ts`.
+  After merging `main` (TASK-716): `pnpm check` PASS (unit 310/310, Workers 524/524, bundle audit 0 maps / 0 secrets);
+  e2e auth-stage + settings + quote on 390/1280 15/15 PASS (first run had one `settings.spec.ts:5` phone failure that
+  passed 4/4 isolated and on the full rerun: recorded as flaky).
