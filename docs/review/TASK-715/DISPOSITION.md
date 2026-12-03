@@ -19,3 +19,16 @@
 
 Verification after the fix wave: `pnpm check` exit 0 (unit 310/310, Workers 520/520, bundle audit 184 files / 0 maps /
 0 secrets); mutations M1–M5 killed.
+
+## Round 2 (`R2-codex.md`, CHANGES REQUIRED)
+
+| ID | Sev | Disposition | Resolution and evidence |
+|---|---|---|---|
+| R2-1 | P1 | **Fixed** (introduced by this task) | For an order the courier already canceled, the `CANCELED` read-back proves nothing: the shipment is cancelled locally only when our own DELETE was accepted; a refused DELETE answers `CANCEL_REFUSED` and keeps the state, an ambiguous one stays `cancel_unknown` and a retry sends DELETE again. Test "DELETE Mengantar refuses is not reported cancelled"; mutation dropping the guard fails it. |
+| R2-2 | P1 | **Fixed (defensive)** (pre-existing) | After the key lookup the cancel re-reads the shipment inside the claim transaction and answers `409 CANCEL_IN_PROGRESS` when dispatch, payment, custody or provider status moved. The overlap test asserts one DELETE, but the mutation removing the re-check survives: workerd does not deliver the second request during the key decrypt here, so the interleaving cannot be produced in the test runtime. |
+| R2-3 | P1 | **Fixed** (pre-existing, exposure raised by the cron) | `syncSellerKeyFromPartner` takes the `sellerId` and `expectedKeyVersion` the read-back was made for and refuses `KEY_ROTATING` when either changed (checked before and inside the write transaction). Mutation removing both checks fails "older key version never overwrites". A read-back answering an empty key still marks the seller restricted: that is the provider's current state, not a version race. |
+| R2-4 | P2 | **Fixed** | Only `403` with no code and the documented body `Not allowed` sets `keyRejected`. Mock fault `publicForbiddenOther` (uncoded 403 `Forbidden`) leaves the Partner read-back count unchanged; mutation accepting any uncoded 403 fails it. |
+| R2-5 | P2 | **Disposed** | `sendAlert` claims `alert_state` and emits `alert.fired` (Workers Logs) before webhook delivery, so a failed delivery is still recorded and visible; only a D1 failure loses it, which also stops the finance sync itself. |
+| R2-6 | P2 | **Fixed** (pre-existing) | The journal stores the provider code only (`REFUSED` when none); `CANCEL_REFUSED` returns a fixed Indonesian message. The refusal test asserts the provider text (`Order sudah dijemput`) is not returned. |
+
+Verification: `pnpm check` exit 0 (unit 310/310, Workers 523/523, bundle audit 0 maps / 0 secrets).

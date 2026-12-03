@@ -281,6 +281,22 @@ describe("scheduled self-heal of a stale seller key (Partner docs: fetch the cur
     expect(alert?.count).toBe(1)
   })
 
+  it("an uncoded 403 with another body is not a stale key; a read-back for an older key version never overwrites", async () => {
+    const t = await seedRotatable("heal3")
+    const reads0 = mockSeller.keyReadCalls
+    mockFaults.publicForbiddenOther = true
+    const run = cronBatch(t.tenantId)
+    await consumeFinanceBatch(run.batch, env)
+    expect(run.acked).toEqual(["ack"])
+    expect(mockSeller.keyReadCalls).toBe(reads0)
+    delete mockFaults.publicForbiddenOther
+
+    const c = await conn(t.vault)
+    const stale = await t.vault.syncSellerKeyFromPartner(t.tenantId, { apiKey: "API-READ-BEFORE-ROTATION", sellerId: t.sellerId, expectedKeyVersion: c.key_version - 1, actorId: "system", actorType: "system", reason: "uji", now: Date.now() })
+    expect(stale).toMatchObject({ ok: false, refused: "KEY_ROTATING" })
+    expect(await storedKey(t)).not.toBe("API-READ-BEFORE-ROTATION")
+  })
+
   it("a Partner 3xx (wrong relay origin host) is an error, never followed, and alerts partner_api_redirect", async () => {
     mockFaults.partnerRedirect = true
     const out = await partnerClient(env).list({ externalUserId: "t-redirect" })

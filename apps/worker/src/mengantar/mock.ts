@@ -33,6 +33,8 @@ export const mockFaults: {
   listIgnoresFilter?: true
   /** Every Public API call answers `403 IP_NOT_ALLOWED` (DEC-232 alert drill). */
   publicIpNotAllowed?: true
+  /** Every Public API call answers an uncoded 403 with another body (a refusal that is not a stale key). */
+  publicForbiddenOther?: boolean
   /** Every Public API call answers live Mengantar's `403 {"message":"Not allowed"}` (stale or invalid seller key). */
   publicKeyRejected?: true
   /** Every Partner call answers the nginx 301 that `api-public` gives `/api/partner/v1/*` today (spec 10 §5). */
@@ -98,6 +100,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
   if (p.startsWith("/api/public/")) mockLog.push({ path: p.replace(/^\/api\/public\/[^/]+/, ""), method: init?.method ?? "GET", body })
   if (mockFaults.publicIpNotAllowed && p.startsWith("/api/public/")) return json(403, { success: false, code: "IP_NOT_ALLOWED", message: "IP not allowed" })
   if (mockFaults.publicKeyRejected && p.startsWith("/api/public/")) return json(403, { success: false, message: "Not allowed" })
+  if (mockFaults.publicForbiddenOther && p.startsWith("/api/public/")) return json(403, { success: false, message: "Forbidden" })
   if (mockFaults.partnerRedirect && p.startsWith("/api/partner/")) return new Response("<html>301 Moved Permanently</html>", { status: 301, headers: { location: `https://app.mengantar.com${p}`, "content-type": "text/html" } })
   if (p === "/api/partner/v1/sellers") {
     if (String(body.email).startsWith("timeout")) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })

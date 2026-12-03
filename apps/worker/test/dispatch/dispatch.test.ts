@@ -183,6 +183,32 @@ describe("cancellation", () => {
     await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "dibatalkan kurir" })
     expect(mockSeller.deleteCalls).toBe(deletes0 + 1)
     expect(mockSeller.balanceIdr).toBe(afterIssue + order.cost)
+  })
+
+  it("a courier-canceled order whose DELETE Mengantar refuses is not reported cancelled (the CANCELED read-back proves nothing)", async () => {
+    const t = await checkoutGerai("batalkurirtolak")
+    const slug = await readyInv(t)
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    const order = [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!
+    const before = mockSeller.balanceIdr
+    Object.assign(order, { status: "CANCELED", statusCategory: "CANCELED", courierCanceledBeforePickup: true })
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE shipments SET provider_status = 'cancelled' WHERE slug = ?", slug))
+    mockFaults.deleteOrder = "refused"
+    const res = await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "dibatalkan kurir" })
+    expect(res.status).toBe(409)
+    expect(await res.json()).toMatchObject({ error: { code: "CANCEL_REFUSED", message: expect.not.stringMatching(/Order sudah dijemput/) } })
+    expect(mockSeller.balanceIdr).toBe(before)
+    expect((await detail(t.cookie, slug)).shipment).not.toMatchObject({ status: "cancelled" })
+  })
+
+  it("two overlapping cancels send one DELETE (the claim is re-checked after the key lookup)", async () => {
+    const t = await checkoutGerai("bataldobel")
+    const slug = await readyInv(t)
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    const deletes0 = mockSeller.deleteCalls
+    const [a, b] = await Promise.all([post(`/shipments/${slug}/cancel`, t.cookie, { reason: "dobel 1" }), post(`/shipments/${slug}/cancel`, t.cookie, { reason: "dobel 2" })])
+    expect([a.status, b.status].filter((x) => x === 200)).toHaveLength(1)
+    expect(mockSeller.deleteCalls).toBe(deletes0 + 1)
     expect((await detail(t.cookie, slug)).shipment).toMatchObject({ status: "cancelled", custody_stage: "cancelled_local" })
   })
 

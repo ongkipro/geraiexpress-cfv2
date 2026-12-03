@@ -137,6 +137,9 @@ export async function syncSellerKey(
     }
     const stored = await vault.syncSellerKeyFromPartner(input.tenantId, {
       apiKey: out.data.apiKey,
+      // A rotation that finished while Partner answered must not be overwritten by this older read.
+      sellerId: conn.value.sellerId,
+      expectedKeyVersion: conn.value.keyVersion,
       actorId: input.actorId,
       actorType: input.actorType,
       reason: input.reason,

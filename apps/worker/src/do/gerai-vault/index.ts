@@ -1341,17 +1341,28 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
     const client = publicClient(this.env, key.key, tenantId)
     const idem = `gx-cancel-${slug}-${now}`
-    this.ctx.storage.transactionSync(() => {
+    // The key lookup yields: another cancel, a payment or a scan may have run meanwhile. Claim only if nothing moved.
+    const claimed = this.ctx.storage.transactionSync(() => {
+      const cur = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; counter_payment_status: string }) | null
+      if (!cur || cur.dispatch_state !== s.dispatch_state || cur.counter_payment_status !== s.counter_payment_status || cur.custody_stage !== s.custody_stage || cur.provider_status !== s.provider_status) return false
       sql.exec("INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, created_at, updated_at) VALUES (?, ?, 'cancel_order', 'in_flight', ?, ?, ?)", idem, slug, JSON.stringify({ ids: [s.mengantar_order_item_id ?? s.mengantar_order_code] }), now, now)
       setDispatchStatus(sql, slug, s.status, now, { dispatch_state: "cancel_in_flight" })
+      return true
     })
+    if (!claimed) return { ok: false, error: { status: 409, code: "CANCEL_IN_PROGRESS", message: "Kiriman ini sedang diproses. Muat ulang lalu coba lagi." } }
+    // Courier-canceled before our cancel: the read-back says CANCELED either way, so only our own accepted DELETE
+    // proves Mengantar deleted (and refunded) it. A retry of an unknown outcome therefore sends DELETE again.
+    const courierCanceled = s.provider_status === "cancelled"
+    let deleted = false
     let refusedByProvider: string | null = null
-    if (s.dispatch_state !== "cancel_unknown") {
+    if (s.dispatch_state !== "cancel_unknown" || courierCanceled) {
       try {
         await client.deleteOrders(s.courier_code as Courier, [String(s.mengantar_order_item_id ?? s.mengantar_order_code)])
+        deleted = true
       } catch (err) {
-        const e = err as { ambiguous?: boolean; code?: string | null; message?: string }
-        if (!e.ambiguous) refusedByProvider = e.message ?? e.code ?? "refused"
+        const e = err as { ambiguous?: boolean; code?: string | null }
+        // Stored and shown as a code only: provider text is English and never reaches the journal or the operator.
+        if (!e.ambiguous) refusedByProvider = e.code ?? "REFUSED"
       }
     }
     // Read back: the order's status is the only truth after DELETE.
@@ -1363,21 +1374,22 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
     const at = Date.now()
     const cat = (item?.statusCategory ?? item?.status ?? "").toUpperCase()
-    if (item && (cat === "CANCELED" || cat === "CANCELLED")) {
+    if (item && (cat === "CANCELED" || cat === "CANCELLED") && (!courierCanceled || deleted)) {
       this.ctx.storage.transactionSync(() => sql.exec("UPDATE dispatch_journal SET state = 'done', updated_at = ? WHERE idempotency_key = ?", at, idem))
       finishCancel(at)
       await this.armOutbox()
       return { ok: true, value: { state: "cancelled" } }
     }
+    // A courier-canceled order whose DELETE was not confirmed stays unresolved (refused: as before; ambiguous: unknown).
+    const known = item !== null && !(courierCanceled && !refusedByProvider)
     this.ctx.storage.transactionSync(() => {
-      const known = item !== null
       sql.exec("UPDATE dispatch_journal SET state = ?, error = ?, updated_at = ? WHERE idempotency_key = ?", known ? "failed" : "unknown", refusedByProvider ?? (known ? `still ${cat}` : "read-back failed"), at, idem)
       // Read back and still active: the order is issued (or unpaid) again — never left in `cancel_unknown`.
       const restored = known ? (item!.cnote_no ? "issued" : s.dispatch_state === "cancel_unknown" ? "provider_unpaid_hold" : s.dispatch_state) : "cancel_unknown"
       setDispatchStatus(sql, slug, s.status, at, { dispatch_state: restored })
     })
-    if (!item) return { ok: false, error: { status: 503, code: "CANCEL_UNKNOWN", message: "Hasil pembatalan belum pasti. Sistem akan memeriksa ulang; jangan kirim paket ini dulu." } }
-    return { ok: false, error: { status: 409, code: "CANCEL_REFUSED", message: `Mengantar menolak pembatalan${refusedByProvider ? `: ${refusedByProvider}` : "."}` } }
+    if (!known) return { ok: false, error: { status: 503, code: "CANCEL_UNKNOWN", message: "Hasil pembatalan belum pasti. Sistem akan memeriksa ulang; jangan kirim paket ini dulu." } }
+    return { ok: false, error: { status: 409, code: "CANCEL_REFUSED", message: "Mengantar menolak pembatalan. Kiriman mungkin sudah dijemput kurir; periksa status terbarunya." } }
   }
 
   /** Fixed one-minute window counter per operation, stored in the object (survives restarts). */
@@ -1698,7 +1710,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       result.error = err instanceof Error ? err.message.slice(0, 160) : "sync failed"
       // Live Mengantar answers an invalid or replaced key with `403 "Not allowed"` and no code; any coded 403
       // (IP_NOT_ALLOWED, a permission refusal) has another cause and must not spend the tenant's 6 h heal slot.
-      if (err instanceof MengantarError && err.status === 403 && !err.code) result.keyRejected = true
+      if (err instanceof MengantarError && err.status === 403 && !err.code && /^not allowed\.?$/i.test(err.message.trim())) result.keyRejected = true
       sql.exec("UPDATE finance_sync_state SET running_since = NULL, last_error = ? WHERE id = 1", result.error)
       sql.exec("UPDATE mengantar_connections SET last_sync_status = 'error'")
     }
@@ -3011,7 +3023,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
    */
   async syncSellerKeyFromPartner(
     tenantId: string,
-    input: { apiKey: string; actorId: string; actorType: "user" | "super_admin" | "system"; reason: string; now: number },
+    input: { apiKey: string; sellerId: string; expectedKeyVersion: number; actorId: string; actorType: "user" | "super_admin" | "system"; reason: string; now: number },
   ): Promise<{ ok: true; value: { changed: boolean; keyVersion: number; webhookSecretReset: boolean } } | { ok: false; refused: VaultRefusal | "NO_SELLER" | "KEY_ROTATING" }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
@@ -3019,7 +3031,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const whoId = input.actorType === "system" ? null : input.actorId
     const row = readConnection(this.ctx.storage.sql)
     if (!row?.seller_id || row.onboarding_state !== "connected") return { ok: false, refused: "NO_SELLER" }
-    if (row.rotation_state !== "idle") return { ok: false, refused: "KEY_ROTATING" }
+    if (row.rotation_state !== "idle" || row.key_version !== input.expectedKeyVersion || row.seller_id !== input.sellerId) return { ok: false, refused: "KEY_ROTATING" }
     const oldKey = row.encrypted_api_key ? await decryptString(this.env.KEK_SECRET, row.encrypted_api_key, `seller-key:${tenantId}`) : null
     if (oldKey === input.apiKey) {
       this.audit(tenantId, input.now, who, whoId, "mengantar.key_synced_from_partner", {
@@ -3035,7 +3047,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       const sql = this.ctx.storage.sql
       const cur = readConnection(sql)
-      if (!cur || !cur.seller_id || cur.rotation_state !== "idle") return
+      if (!cur || cur.seller_id !== input.sellerId || cur.rotation_state !== "idle" || cur.key_version !== input.expectedKeyVersion) return
       const nextVersion = cur.key_version + 1
       const wasActive = cur.webhook_state === "active"
       sql.exec(
