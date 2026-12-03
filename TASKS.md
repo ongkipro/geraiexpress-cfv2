@@ -85,7 +85,7 @@ tenant B's record).
   full: relay host stays `app.mengantar.com` (`api-public` still 301s Partner routes), any Partner 3xx alerts
   `partner_api_redirect`, Partner error codes mapped to operator hints on the Super Admin gerai page, seller email
   capped at 254 characters, `/daftar` consent links Mengantar Terms and Privacy Policy.
-- **Open owner items:** Partner host question **asked, awaiting Mengantar** (2026-12-03; owner confirms both hosts are
+- **Open owner items:** Partner host question **asked; Mengantar asked to re-check, re-probed 2026-12-03 13:08 UTC: `api-public` still 301 → `app`, `app`/`sandbox` 401 `INVALID_TIMESTAMP`** (2026-12-03; owner confirms both hosts are
   official; the Partner docs name `api-public` for production, which still 301s Partner routes to `app`): switch the
   relay `MENGANTAR_PARTNER_ORIGIN` only after the runbook probe returns 401 without redirect and the owner approves
   (spec 10 §5); independent R4 review (owner names reviewer).

@@ -1689,3 +1689,7 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Rendered 390/1366 (local `wrangler dev`, `.dev.vars.example`): read-only Public API Origin, gerai error hint; e2e
   `auth-stage` DEC-250 3/3 with the new consent-link assertions.
 - Open: Partner host question asked, awaiting Mengantar (2026-12-03; owner: both hosts official, docs name `api-public`), spec 10 §5; independent R4 review.
+- 2026-12-03 13:08 UTC re-probe after Mengantar asked us to check again (unsigned POST `{}`, no secret): `api-public`
+  `/api/partner/v1/sellers/{list,api-key}` → nginx `301` to `app.mengantar.com` (same with an `x-timestamp` header);
+  `app` and `sandbox` → `401 INVALID_TIMESTAMP` (route served). Both names resolve to the same Cloudflare IPs, so the
+  redirect is Mengantar's nginx host rule, not DNS. Relay origin stays `app.mengantar.com`; nothing changed.
