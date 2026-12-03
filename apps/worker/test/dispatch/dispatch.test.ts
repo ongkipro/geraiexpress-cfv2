@@ -175,8 +175,13 @@ describe("cancellation", () => {
     const afterIssue = mockSeller.balanceIdr
     Object.assign(order, { status: "CANCELED", statusCategory: "CANCELED", courierCanceledBeforePickup: true })
     await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE shipments SET provider_status = 'cancelled' WHERE slug = ?", slug))
+    const deletes0 = mockSeller.deleteCalls
     const res = await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "dibatalkan kurir" })
     expect(((await res.json()) as { data: { state: string } }).data.state).toBe("cancelled")
+    expect(mockSeller.balanceIdr).toBe(afterIssue + order.cost)
+    // A retry (lost response, double tap) never reaches Mengantar again and never credits twice.
+    await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "dibatalkan kurir" })
+    expect(mockSeller.deleteCalls).toBe(deletes0 + 1)
     expect(mockSeller.balanceIdr).toBe(afterIssue + order.cost)
     expect((await detail(t.cookie, slug)).shipment).toMatchObject({ status: "cancelled", custody_stage: "cancelled_local" })
   })

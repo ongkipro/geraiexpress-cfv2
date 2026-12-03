@@ -10,7 +10,7 @@ import { consumeFinanceBatch, type FinanceMessage } from "../../src/cron/finance
 import { healRejectedKey, revokeExpiredRoutes, resolveKeyRotation, rotateSellerKey, syncSellerKey } from "../../src/do/gerai-vault/credentials/rotation"
 import { hostCache } from "../../src/host/lookup"
 import { partnerClient } from "../../src/mengantar/factory"
-import { mockFaults, mockSellerSelfRegenerate, resetMock } from "../../src/mengantar/mock"
+import { mockFaults, mockSeller, mockSellerSelfRegenerate, resetMock } from "../../src/mengantar/mock"
 import { appGet, appPost, configureWebhook, deliver, seedConnected } from "../webhooks/helpers"
 
 type Vault = Awaited<ReturnType<typeof seedConnected>>["vault"]
@@ -233,9 +233,11 @@ describe("scheduled self-heal of a stale seller key (Partner docs: fetch the cur
     const v0 = (await conn(t.vault)).key_version
     expect(mockSellerSelfRegenerate(t.sellerId, "API-SELF-ROTATED-HEAL")).toBe(true)
     mockFaults.publicKeyRejected = true
+    const reads0 = mockSeller.keyReadCalls
     const first = cronBatch(t.tenantId)
     await consumeFinanceBatch(first.batch, env)
     expect(first.acked).toEqual(["ack"])
+    expect(mockSeller.keyReadCalls).toBe(reads0 + 1)
     expect(await storedKey(t)).toBe("API-SELF-ROTATED-HEAL")
     expect((await conn(t.vault)).key_version).toBe(v0 + 1)
     // Read-back only: Mengantar still holds the self-rotated key (a regenerate would have replaced it).
@@ -247,22 +249,34 @@ describe("scheduled self-heal of a stale seller key (Partner docs: fetch the cur
     expect(actor.actor_type).toBe("system")
     // A second refusal inside the 6 h window does not call Partner again.
     expect(mockSellerSelfRegenerate(t.sellerId, "API-SELF-ROTATED-AGAIN")).toBe(true)
+    const reads1 = mockSeller.keyReadCalls
     await consumeFinanceBatch(cronBatch(t.tenantId).batch, env)
+    expect(mockSeller.keyReadCalls).toBe(reads1)
     expect(await storedKey(t)).toBe("API-SELF-ROTATED-HEAL")
     expect(await healRejectedKey(env, t.tenantId, Date.now())).toBe("skipped")
+    // The window is per tenant: another gerai refused in the same window still heals.
+    const other = await seedRotatable("heal1b")
+    expect(mockSellerSelfRegenerate(other.sellerId, "API-SELF-ROTATED-OTHER")).toBe(true)
+    await consumeFinanceBatch(cronBatch(other.tenantId).batch, env)
+    expect(mockSeller.keyReadCalls).toBe(reads1 + 1)
+    expect(await storedKey(other)).toBe("API-SELF-ROTATED-OTHER")
   })
 
   it("an unchanged key after the read-back alerts the owner instead of looping; IP_NOT_ALLOWED never triggers the heal", async () => {
     const t = await seedRotatable("heal2")
+    const reads0 = mockSeller.keyReadCalls
     mockFaults.publicIpNotAllowed = true
-    const ip = await t.vault.financeSync(t.tenantId, "cron")
-    expect(ip.ok && ip.value.keyRejected).toBeFalsy()
+    const ip = cronBatch(t.tenantId)
+    await consumeFinanceBatch(ip.batch, env)
+    expect(ip.acked).toEqual(["ack"])
+    expect(mockSeller.keyReadCalls).toBe(reads0)
     delete mockFaults.publicIpNotAllowed
 
     mockFaults.publicKeyRejected = true
-    const run = await t.vault.financeSync(t.tenantId, "cron")
-    expect(run).toMatchObject({ ok: true, value: { keyRejected: true } })
-    expect(await healRejectedKey(env, t.tenantId, Date.now())).toMatchObject({ state: "synced", changed: false })
+    const run = cronBatch(t.tenantId)
+    await consumeFinanceBatch(run.batch, env)
+    expect(run.acked).toEqual(["ack"])
+    expect(mockSeller.keyReadCalls).toBe(reads0 + 1)
     const alert = await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = ?").bind(`seller_key_rejected.${t.tenantId}`).first<{ count: number }>()
     expect(alert?.count).toBe(1)
   })

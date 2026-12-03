@@ -130,3 +130,14 @@ describe("PartnerClient through the relay program (local stub run)", () => {
     expect(() => new PartnerClient({ transport: "relay", partnerId: "p", partnerSecret: "s", partnerOrigin: "o" })).toThrow()
   })
 })
+
+describe("PartnerClient redirects (spec 10 §4.3, TASK-715)", () => {
+  it("never follows a 3xx: one request with redirect manual, nothing sent to Location, mapped to an error", async () => {
+    const { calls, client } = directClient([{ status: 301, json: {}, headers: { location: "https://app.mengantar.com/api/partner/v1/sellers/list" } }])
+    const out = await client.list({ externalUserId: "webstore-user-1" })
+    expect(out).toMatchObject({ kind: "error", status: 301 })
+    expect(calls).toHaveLength(1)
+    expect(calls[0]!.init.redirect).toBe("manual")
+    expect(calls[0]!.url.startsWith("https://partner.example/")).toBe(true)
+  })
+})

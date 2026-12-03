@@ -33,6 +33,8 @@ describe("Super Admin Mengantar Partner API config & registration notifications"
     expect(await pub.json()).toMatchObject({ error: { code: "INVALID_INPUT", field_errors: { publicOrigin: expect.any(String) } } })
     await env.DB.prepare("UPDATE platform_partner_config SET public_origin = 'https://stale.example.com' WHERE id = 1").run()
     expect((await loadMengantarConfig(env, { bypassCache: true })).publicOrigin).toBe("https://mock.mengantar.local")
+    // Outside mock mode too: the deploy origin wins over the stale D1 column.
+    expect((await loadMengantarConfig({ ...env, MENGANTAR_PUBLIC_ORIGIN: "https://api-public.mengantar.com" }, { bypassCache: true })).publicOrigin).toBe("https://api-public.mengantar.com")
     // Requires audit reason.
     expect((await ownerPost("/sistem/mengantar", cookie, { partnerId: "ongkirich", reason: "x" })).status).toBe(422)
 

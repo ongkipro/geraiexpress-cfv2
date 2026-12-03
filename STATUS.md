@@ -23,7 +23,7 @@ Independent-Review-Head: `9cbbcbc` (`65a6b9e` CSS-only R1 polish live on staging
 
 ## Next
 
-1. Owner M6 gates before opening public registration: set real `ALERT_WEBHOOK_URL` + confirm 17 `[DRILL]` alerts (`TASK-602`); complete live courier pilot + paid `pay-unpaid` verification on clean Rp0 Mengantar pilot account (`TASK-604`).
+1. Owner M6 gates before opening public registration: set real `ALERT_WEBHOOK_URL` + confirm 20 `[DRILL]` alerts (`TASK-602`); complete live courier pilot + paid `pay-unpaid` verification on clean Rp0 Mengantar pilot account (`TASK-604`).
 2. Post-launch P2 backlog when owner schedules it: `TASK-702` (sender stamp card, counsel first), `TASK-703` (multi-outlet owner), `TASK-704` (Shift & Laci Kasir UI).
 
 ## Blockers

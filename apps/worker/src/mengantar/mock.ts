@@ -59,7 +59,7 @@ const mockTimes = new Set<string>()
 const mockDropshippers = new Map<string, { id: string; name: string; phone: string }>()
 
 /** Seller balance per mock key (IDR); an order the balance cannot cover is created unpaid (no AWB). */
-export const mockSeller = { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCalls: 0, deleteCalls: 0, invoiceCalls: 0 }
+export const mockSeller = { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCalls: 0, deleteCalls: 0, invoiceCalls: 0, keyReadCalls: 0 }
 /** `/invoices` rows this mock seller returns (newest first by `createdAt`); tests push fixtures here. */
 export const mockInvoices: Array<Record<string, unknown>> = []
 
@@ -115,6 +115,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
     return json(200, { success: true, data: { sellers: list.map(({ apiKey: _k, callbackSecret: _c, ...r }) => r), page: 1, size: 50, total: list.length, totalPages: 1 } })
   }
   if (p === "/api/partner/v1/sellers/api-key" || p === "/api/partner/v1/sellers/api-key/regenerate") {
+    if (p === "/api/partner/v1/sellers/api-key") mockSeller.keyReadCalls++
     const entry = [...sellers.values()].find((s) => s.sellerId === body.sellerId)
     if (!entry) return json(404, { success: false, code: "SELLER_NOT_FOUND" })
     const timeout = () => Object.assign(new Error("timeout"), { name: "TimeoutError" })
@@ -450,7 +451,7 @@ export function resetMock() {
   mockTimes.clear()
   mockDropshippers.clear()
   idempotent.clear()
-  Object.assign(mockSeller, { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCalls: 0, deleteCalls: 0, invoiceCalls: 0 })
+  Object.assign(mockSeller, { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCalls: 0, deleteCalls: 0, invoiceCalls: 0, keyReadCalls: 0 })
   mockInvoices.length = 0
   mockCodFeeUnstable.on = false
   mockCodFeeUnstable.n = 0

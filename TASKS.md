@@ -73,8 +73,10 @@ tenant B's record).
 - **Requirement:** spec 10 §4.3/§5, spec 09 §2.1, spec 01 §2 (provider status), PR-02b · **Risk Level:** R4 (seller key
   read-back, provider cancel/refund path) · **Depends On:** TASK-604
 - **Allowed Paths:** `apps/worker/src/{cron/finance,do/gerai-vault,admin/mengantar,mengantar,onboarding}/`,
-  `packages/domain/src/status/`, `apps/web-app/src/routes/{pengaturan/mengantar,bantuan}/`,
-  `apps/web-owner/src/routes/sistem/`, their tests, `docs/{spec,runbooks,SYSTEM-MAP.md}`, `OBSERVABILITY.md`.
+  `apps/worker/src/ops/alert-drill.ts`, `packages/domain/src/status/`, `packages/mengantar-sdk/test/`,
+  `apps/web-app/src/routes/{pengaturan/mengantar,bantuan,daftar}/`, `apps/web-owner/src/routes/{sistem,gerai/detail.tsx}`,
+  their tests, `e2e/auth-stage.spec.ts`, `wrangler.jsonc` (comment), `docs/{spec,runbooks,SYSTEM-MAP.md}`,
+  `OBSERVABILITY.md`.
 - **Scope:** (1) stale seller key self-heal from the finance cron (`healRejectedKey`, read-back only, ≤ 1 per tenant
   per 6 h, else alert `seller_key_rejected.<tenant>`); (2) Public API origin read-only in Super Admin (the D1 value was
   never used); (3) courier-canceled orders stay cancellable (Public v2.0.7: deleted and refunded once before pickup);

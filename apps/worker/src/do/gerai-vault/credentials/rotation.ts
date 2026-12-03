@@ -172,8 +172,8 @@ export async function healRejectedKey(env: Env, tenantId: string, now: number): 
   try {
     out = await syncSellerKey(env, { tenantId, actorId: "system", actorType: "system", reason: "Sinkron otomatis: API key ditolak Mengantar (403)", now })
   } catch (e) {
-    if (!(e instanceof AppError) || e.code !== "NOT_PARTNER_SELLER") throw e
-    out = "byok"
+    // The 6 h slot is already spent: any other failure must still reach the owner (code only, never message or URL).
+    out = e instanceof AppError && e.code === "NOT_PARTNER_SELLER" ? "byok" : { state: "failed", code: e instanceof AppError ? e.code : "UNEXPECTED" }
   }
   // `syncSellerKey` already emits `mengantar.partner_api` and audits `mengantar.key_synced_from_partner` (system actor).
   const outcome = out === "byok" ? "byok" : out.state === "synced" ? (out.changed ? "key_updated" : "key_unchanged") : out.state

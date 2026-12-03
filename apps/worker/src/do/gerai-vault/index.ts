@@ -1696,8 +1696,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
       result.gaps = settled.gaps
     } catch (err) {
       result.error = err instanceof Error ? err.message.slice(0, 160) : "sync failed"
-      // Live Mengantar answers an invalid or replaced key with `403 "Not allowed"` (no code); IP refusals carry a code.
-      if (err instanceof MengantarError && err.status === 403 && err.code !== "IP_NOT_ALLOWED") result.keyRejected = true
+      // Live Mengantar answers an invalid or replaced key with `403 "Not allowed"` and no code; any coded 403
+      // (IP_NOT_ALLOWED, a permission refusal) has another cause and must not spend the tenant's 6 h heal slot.
+      if (err instanceof MengantarError && err.status === 403 && !err.code) result.keyRejected = true
       sql.exec("UPDATE finance_sync_state SET running_since = NULL, last_error = ? WHERE id = 1", result.error)
       sql.exec("UPDATE mengantar_connections SET last_sync_status = 'error'")
     }
