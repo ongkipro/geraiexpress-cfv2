@@ -49,3 +49,12 @@ never claims a refund; the Mengantar Seller Mirror Book (finance sync) shows wha
 | R3-6 | P2 | **Fixed** | The journal stores the provider code only when it matches `^[A-Z0-9_]{1,40}$`, else `REFUSED`. |
 
 Verification: `pnpm check` exit 0 (unit 310/310, Workers 524/524, bundle audit 0 maps / 0 secrets).
+
+## Round 4 (`R4-codex.md`, CHANGES REQUIRED) — proposed, owner decision pending
+
+| ID | Sev | Proposed disposition | Reason |
+|---|---|---|---|
+| R4-1 | P1 | **Dispose (business model)** | Ambiguous DELETE + read-back `CANCELED` on an order not yet known as courier-canceled: the local `cancelled` state then mirrors Mengantar's own order status; it claims no refund (GeraiExpress holds no money) and the finance mirror shows what Mengantar refunded. Pre-existing behaviour (TASK-304 "timeout after delete → cancelled"). |
+| R4-2 | P1 | **Defer** | The empty-key restriction is re-checked against seller, key version and idle rotation just before it is written, but not inside the DO write. Closing the last window needs a fenced `recordOnboarding` variant; the trigger (Partner answering no key while a rotation installs a valid one) contradicts itself at the provider. |
+| R4-3 | P2 | **Dispose** | Same as R3-5: D1 is the alert store; a D1 failure between the heal claim and `alert_state` also fails the finance sync, and the owner sees `finance_sync_age`. |
+| R4-4 | P2 | **Dispose** | The journal is internal operator diagnostics; the code is a short scrubbed provider identifier (the seller key is in the URL path and scrubbed), never shown to the gerai. |
