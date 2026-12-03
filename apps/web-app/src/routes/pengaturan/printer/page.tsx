@@ -114,7 +114,7 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
   const f = s.form
   const cached = readSettingsCache<SettingsView>(`settings:${w.tenant.id}`)
   const activeFormat: Format = FORMATS.includes(f.defaultLabelFormat as Format) ? (f.defaultLabelFormat as Format) : "label_10x15_with_stub"
-  const set = (p: Partial<Form>) => s.setForm({ ...f, ...p })
+  const set = s.patchForm
   return (
     <>
       <SectionCard title="Format label & isi struk" description="Dipakai setiap kali kasir mencetak label; pratinjau di samping berubah langsung sesuai pilihan Anda.">

@@ -41,7 +41,7 @@ export function GeraiPage() {
       </div>
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/gerai", search: { tab: v as Tab } })} className="min-w-0">
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-          <TabsList aria-label="Bagian gerai" className="w-max max-w-none">
+          <TabsList aria-label="Bagian gerai" className="w-full md:w-max md:max-w-none">
             <TabsTrigger value="pengajuan">Pengajuan Baru</TabsTrigger>
             <TabsTrigger value="direktori">Direktori Gerai</TabsTrigger>
             <TabsTrigger value="domain">Domain Mitra</TabsTrigger>
@@ -86,7 +86,7 @@ function Applications({ refreshTick }: { refreshTick: number }) {
           mobile={(a) => (
             <Link to="/gerai/pengajuan/$id" params={{ id: a.id }} className="flex min-h-11 flex-col justify-center gap-0.5">
               <span className="font-medium text-primary">{a.business_name}</span>
-              <span className="font-mono text-xs text-muted-foreground">{a.slug}.geraimitra.com</span>
+              <span className="text-xs text-muted-foreground">{a.slug}.geraimitra.com</span>
               <span className="text-xs text-muted-foreground tabular-nums">{a.area ? `${a.area} · ` : ""}{formatDate(a.submitted_at)}</span>
             </Link>
           )}
@@ -137,7 +137,7 @@ function Directory({ refreshTick }: { refreshTick: number }) {
                     <Link to="/gerai/$slug" params={{ slug: g.slug }} className="font-medium text-primary underline-offset-4 hover:underline">
                       {g.name}
                     </Link>
-                    <span className="font-mono text-xs text-muted-foreground">{g.slug}.geraimitra.com</span>
+                    <span className="text-xs text-muted-foreground">{g.slug}.geraimitra.com</span>
                   </div>
                 ),
               },
@@ -158,7 +158,7 @@ function Directory({ refreshTick }: { refreshTick: number }) {
                 <div className="flex flex-col gap-2">
                   <div>
                     <Link to="/gerai/$slug" params={{ slug: g.slug }} className="font-medium text-primary">{g.name}</Link>
-                    <div className="font-mono text-xs text-muted-foreground">{g.slug}.geraimitra.com</div>
+                    <div className="text-xs text-muted-foreground">{g.slug}.geraimitra.com</div>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {g.status === "suspended" ? <StatusBadge tone="danger">Dibekukan</StatusBadge> : <StatusBadge tone="safe">Aktif</StatusBadge>}
@@ -208,7 +208,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
               header: "Domain",
               cell: (d) => (
                 <div>
-                  <span className="font-mono break-all">{d.hostname}</span>
+                  <span className="break-all">{d.hostname}</span>
                   {d.role === "redirect" ? <div className="text-xs text-muted-foreground">www → domain utama</div> : null}
                 </div>
               ),
@@ -254,7 +254,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
             const st = DOMAIN_STATE[d.state] ?? { label: d.state, tone: "warn" as const }
             return (
               <div className="flex flex-col gap-2 text-sm">
-                <div className="flex flex-wrap items-center gap-2"><span className="font-mono break-all">{d.hostname}</span><StatusBadge tone={st.tone}>{st.label}</StatusBadge></div>
+                <div className="flex flex-wrap items-center gap-2"><span className="break-all">{d.hostname}</span><StatusBadge tone={st.tone}>{st.label}</StatusBadge></div>
                 <p className="text-xs text-muted-foreground"><Link to="/gerai/$slug" params={{ slug: d.slug }} className="text-primary">{d.name}</Link> · Cloudflare {d.cf_status ?? "—"} / SSL {d.cf_ssl_status ?? "—"}</p>
                 <div className="flex flex-wrap gap-2">
                   <RecheckButton size="sm" label="Periksa Ulang" path="/domains/periksa" body={{ hostname: d.hostname }} onDone={reload} done={done} />

@@ -41,7 +41,7 @@ export function PengawasanPage() {
       <PageHead title="Pengawasan" description="Pantauan kiriman lintas gerai (hanya baca) dan radar risiko COD." />
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/pengawasan", search: { tab: v === "kiriman" ? undefined : (v as "risiko") } })} className="min-w-0">
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-          <TabsList aria-label="Bagian pengawasan" className="w-max max-w-none">
+          <TabsList aria-label="Bagian pengawasan" className="w-full md:w-max md:max-w-none">
             <TabsTrigger value="kiriman">Pantauan Kiriman & Sync</TabsTrigger>
             <TabsTrigger value="risiko">Radar Risiko COD</TabsTrigger>
           </TabsList>

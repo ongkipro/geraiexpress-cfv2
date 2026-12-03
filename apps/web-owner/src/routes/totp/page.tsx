@@ -113,7 +113,7 @@ export function TotpPage() {
     return (
       <AuthCard variant="owner" title="Simpan 8 Kode Pemulihan Cadangan Anda" description="Pakai salah satu kode ini untuk masuk bila HP atau aplikasi autentikator hilang, rusak, atau diganti. Simpan sekarang — kode tidak akan ditampilkan lagi.">
         <RecoveryCodesBox codes={codes} />
-        <Button size="lg" className="h-auto min-h-11 py-2.5 text-center whitespace-normal" onClick={() => void proceed()}>Saya Sudah Menyimpan, Lanjut ke Konsol</Button>
+        <Button size="lg" className="h-auto min-h-11 py-2.5 text-center whitespace-normal md:min-h-10" onClick={() => void proceed()}>Saya Sudah Menyimpan, Lanjut ke Konsol</Button>
       </AuthCard>
     )
   }
@@ -167,7 +167,7 @@ export function TotpPage() {
         <TextField label="Kode TOTP" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder="6 digit" maxLength={6} value={code} onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} required otp />
         <Button type="submit" size="lg" disabled={pending || code.length !== 6}>{pending ? "Memeriksa…" : "Verifikasi"}</Button>
         {mode !== "enrol" ? (
-          <Button type="button" variant="link" disabled={pending} className="h-auto min-h-11 py-2 whitespace-normal" onClick={() => { setError(null); setStep("recovery") }}>
+          <Button type="button" variant="link" disabled={pending} className="h-auto min-h-11 py-2 whitespace-normal md:min-h-9" onClick={() => { setError(null); setStep("recovery") }}>
             Tidak bisa akses autentikator? Gunakan kode pemulihan cadangan
           </Button>
         ) : null}

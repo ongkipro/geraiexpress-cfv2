@@ -187,13 +187,13 @@ export function KirimanPage() {
     )
   }
   return (
-    <div className={`min-w-0 ${refreshing ? "opacity-75 transition-opacity" : ""}`}>
+    <div className={`flex flex-col gap-4 md:gap-5 min-w-0 ${refreshing ? "opacity-75 transition-opacity" : ""}`}>
       <PageTitle title="Kiriman">
         <LinkButton variant="outline" to="/kasir/multi">Paket Massal</LinkButton>
         <LinkButton variant="outline" to="/kiriman/cetak-massal"><PrinterIcon aria-hidden data-icon="inline-start" /> Cetak Resi Massal</LinkButton>
         {owner ? <AnchorButton variant="outline" href={exportHref}><DownloadIcon aria-hidden data-icon="inline-start" /> Ekspor CSV</AnchorButton> : null}
       </PageTitle>
-      <nav aria-label="Status kiriman" className="-mx-4 mb-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+      <nav aria-label="Status kiriman" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
         <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1">
           {TABS.map((t) => {
             const active = t.id === tab
@@ -209,7 +209,7 @@ export function KirimanPage() {
           })}
         </ul>
       </nav>
-      <div className="mb-4 flex flex-wrap items-end gap-2">
+      <div className="flex flex-wrap items-end gap-2">
         <form role="search" className="flex min-w-0 flex-1 items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || undefined }) }}>
           <div className="relative min-w-0 flex-1">
             <label htmlFor="cari-kiriman" className="sr-only">Cari INV, resi, nama, atau HP</label>
@@ -237,7 +237,7 @@ export function KirimanPage() {
           </SelectContent>
         </Select>
       </div>
-      {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`mb-4 text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
+      {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
       {error ? <ErrorState message={error} onRetry={load} /> : !data ? <LoadingState label="Memuat kiriman" rows={5} /> : rows.length === 0 ? (
         filtered ? (
           <EmptyState title="Tidak ada yang cocok" body="Tidak ada kiriman dengan pencarian atau filter ini." action={<Button variant="outline" onClick={() => { setQ(""); go({ q: undefined, cetak: undefined, macet: undefined }) }}>Hapus Filter</Button>} />

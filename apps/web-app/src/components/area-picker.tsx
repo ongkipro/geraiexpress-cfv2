@@ -1,7 +1,9 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react"
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
 import { CheckCircle2, ChevronDown, Loader2, MapPin, Search, X } from "lucide-react"
+import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList, useComboboxAnchor } from "./ui/combobox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
+import { InputGroupAddon } from "./ui/input-group"
 import { api, ApiError } from "../lib/api"
 
 // Mengantar area search (KV-cached server side, TASK-206). The value is only set by choosing a row from the results.
@@ -84,12 +86,135 @@ function districtDisplay(d: { district: string; city: string; province: string }
   return [d.district, d.city].filter(Boolean).join(", ")
 }
 
+/**
+ * One async search field on the shadcn Combobox (Base UI, TASK-716): role=combobox + listbox/option semantics,
+ * ↑/↓ highlight, Enter picks, Esc closes, all from the primitive. The caller owns the query, the results and what a
+ * pick means; the combobox itself never holds a selected value (`value={null}`), and only typing changes the query,
+ * so closing never rewrites or clears the text the operator typed.
+ */
+function SearchCombo<T>({
+  id,
+  inputRef,
+  items,
+  open,
+  onOpenChange,
+  query,
+  onType,
+  onPick,
+  itemKey,
+  itemText,
+  listLabel,
+  placeholder,
+  describedBy,
+  invalid,
+  start,
+  end,
+  children,
+}: {
+  id: string
+  inputRef: RefObject<HTMLInputElement | null>
+  items: T[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  query: string
+  onType: (q: string) => void
+  onPick: (item: T) => void
+  itemKey: (item: T) => string
+  itemText: (item: T) => string
+  listLabel: string
+  placeholder?: string
+  describedBy?: string
+  invalid?: boolean
+  start?: ReactNode
+  end?: ReactNode
+  children: (item: T) => ReactNode
+}) {
+  // The popup lines up with the whole field (icons included), not only the bare <input>.
+  const anchor = useComboboxAnchor()
+  return (
+    <Combobox
+      items={items}
+      filter={null}
+      value={null}
+      onValueChange={(v) => {
+        if (v != null) onPick(v as T)
+      }}
+      inputValue={query}
+      onInputValueChange={(v, d) => {
+        if (d.reason === "input-change") onType(v)
+      }}
+      open={open && items.length > 0}
+      onOpenChange={(o) => onOpenChange(o)}
+      itemToStringLabel={(v) => itemText(v as T)}
+      autoHighlight
+    >
+      <div ref={anchor}>
+        <ComboboxInput
+          ref={inputRef}
+          id={id}
+          showTrigger={false}
+          placeholder={placeholder}
+          autoComplete="off"
+          aria-describedby={describedBy}
+          aria-invalid={invalid ? true : undefined}
+        >
+          {start ? <InputGroupAddon align="inline-start">{start}</InputGroupAddon> : null}
+          {end ? <InputGroupAddon align="inline-end">{end}</InputGroupAddon> : null}
+        </ComboboxInput>
+      </div>
+      <ComboboxContent anchor={anchor}>
+        <ComboboxList aria-label={listLabel}>
+          {(item: T) => (
+            <ComboboxItem key={itemKey(item)} value={item} className="justify-between pr-2">
+              {children(item)}
+            </ComboboxItem>
+          )}
+        </ComboboxList>
+      </ComboboxContent>
+    </Combobox>
+  )
+}
+
+const Spinner = () => <Loader2 aria-hidden className="size-4 animate-spin text-muted-foreground" />
+
+/** Icon button inside the field: 44 px on phones (DEC-239), 32 px on desk; keeps focus in the input. */
+function FieldIconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      onMouseDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      aria-label={label}
+      className="-mr-1 grid size-11 place-items-center rounded-md text-muted-foreground hover:text-foreground md:size-8"
+    >
+      {children}
+    </button>
+  )
+}
+
+function AreaRow({ primary, secondary, trailing, pin = true }: { primary: string; secondary?: string; trailing?: ReactNode; pin?: boolean }) {
+  return (
+    <>
+      <span className="flex min-w-0 items-start gap-2">
+        {pin ? <MapPin aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" /> : null}
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate font-medium text-foreground">{primary}</span>
+          {secondary ? <span className="truncate text-xs text-muted-foreground">{secondary}</span> : null}
+        </span>
+      </span>
+      {trailing}
+    </>
+  )
+}
+
+const postal = (code: string | null | undefined) => (code ? <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{code}</span> : null)
+
 export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" }: { label: string; value: Area | null; onChange: (a: Area | null) => void; error?: string; endpoint?: string }) {
   const [query, setQuery] = useState(value ? formatPlace(value.label) : "")
   const [prevValueId, setPrevValueId] = useState<string | null>(value?.id ?? null)
   const [res, setRes] = useState<{ q: string; items: Area[]; err: string | null }>({ q: "", items: [], err: null })
   const [open, setOpen] = useState(false)
-  const [cursor, setCursor] = useState(-1)
   const inputRef = useRef<HTMLInputElement>(null)
   const id = useId()
 
@@ -99,7 +224,6 @@ export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" 
     setPrevValueId(valueId)
     setQuery(value ? formatPlace(value.label) : "")
     setOpen(false)
-    setCursor(-1)
   }
 
   const trimmed = query.trim()
@@ -108,7 +232,6 @@ export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" 
   const loading = activeSearch && res.q !== trimmed
   const searched = activeSearch && res.q === trimmed
   const fetchError = activeSearch && res.q === trimmed ? res.err : null
-  const showList = open && !value && areas.length > 0
 
   useEffect(() => {
     if (!activeSearch) return
@@ -116,14 +239,10 @@ export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" 
     const t = setTimeout(() => {
       api<{ items: Area[] }>(`${endpoint}?q=${encodeURIComponent(trimmed)}`)
         .then((r) => {
-          if (!alive) return
-          setRes({ q: trimmed, items: r.items, err: null })
-          setCursor(r.items.length ? 0 : -1)
+          if (alive) setRes({ q: trimmed, items: r.items, err: null })
         })
         .catch((err) => {
-          if (!alive) return
-          setRes({ q: trimmed, items: [], err: err instanceof ApiError ? err.body.message : "Pencarian wilayah gagal. Coba lagi." })
-          setCursor(-1)
+          if (alive) setRes({ q: trimmed, items: [], err: err instanceof ApiError ? err.body.message : "Pencarian wilayah gagal. Coba lagi." })
         })
     }, 300)
     return () => {
@@ -132,16 +251,11 @@ export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" 
     }
   }, [activeSearch, trimmed, endpoint])
 
-  useEffect(() => {
-    if (showList && cursor >= 0) document.getElementById(`${id}-opt-${cursor}`)?.scrollIntoView({ block: "nearest" })
-  }, [showList, cursor, id])
-
   function choose(a: Area) {
     setPrevValueId(a.id)
     onChange(a)
     setQuery(formatPlace(a.label))
     setOpen(false)
-    setCursor(-1)
   }
 
   function clear() {
@@ -149,112 +263,40 @@ export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" 
     onChange(null)
     setQuery("")
     setOpen(false)
-    setCursor(-1)
     inputRef.current?.focus()
   }
 
   return (
     <Field data-invalid={error || fetchError ? true : undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <div
-        className="relative"
-        onBlur={(e) => {
-          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOpen(false)
+      <SearchCombo
+        id={id}
+        inputRef={inputRef}
+        items={value ? [] : areas}
+        open={open}
+        onOpenChange={setOpen}
+        query={query}
+        onType={(q) => {
+          setQuery(q)
+          setOpen(true)
+          if (value) {
+            setPrevValueId(null)
+            onChange(null)
+          }
         }}
+        onPick={choose}
+        itemKey={(a) => a.id}
+        itemText={(a) => formatPlace(a.label)}
+        listLabel="Hasil pencarian wilayah"
+        describedBy={`${id}-help`}
+        invalid={!!(error || fetchError)}
+        end={loading ? <Spinner /> : value || query ? <FieldIconButton label="Hapus pilihan wilayah" onClick={clear}><X className="size-4" /></FieldIconButton> : null}
       >
-        <Input
-          ref={inputRef}
-          id={id}
-          aria-autocomplete="list"
-          aria-expanded={showList}
-          aria-controls={`${id}-list`}
-          value={query}
-          className="pr-9"
-          onFocus={() => {
-            if (!value && areas.length > 0) setOpen(true)
-          }}
-          onChange={(e) => {
-            setQuery(e.target.value)
-            setOpen(true)
-            if (value) {
-              setPrevValueId(null)
-              onChange(null)
-            }
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "ArrowDown") {
-              if (!areas.length || value) return
-              e.preventDefault()
-              setOpen(true)
-              setCursor((c) => (c + 1) % areas.length)
-            } else if (e.key === "ArrowUp") {
-              if (!areas.length || value) return
-              e.preventDefault()
-              setOpen(true)
-              setCursor((c) => (c <= 0 ? areas.length - 1 : c - 1))
-            } else if (e.key === "Enter" && showList && cursor >= 0 && areas[cursor]) {
-              e.preventDefault()
-              choose(areas[cursor]!)
-            } else if (e.key === "Escape" && open) {
-              e.preventDefault()
-              setOpen(false)
-              setCursor(-1)
-            }
-          }}
-          autoComplete="off"
-          aria-describedby={`${id}-help`}
-          aria-invalid={error || fetchError ? true : undefined}
-        />
-        {loading ? (
-          <span aria-hidden className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-muted-foreground">
-            <Loader2 className="size-4 animate-spin" />
-          </span>
-        ) : value || query ? (
-          <button
-            type="button"
-            tabIndex={-1}
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={clear}
-            aria-label="Hapus pilihan wilayah"
-            className="absolute inset-y-0 right-1 flex w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-          >
-            <X className="size-4" />
-          </button>
-        ) : null}
-        {showList ? (
-          <ul
-            id={`${id}-list`}
-            className="absolute inset-x-0 top-full z-40 mt-1.5 flex max-h-60 flex-col divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl ring-1 ring-slate-900/5"
-            aria-label="Hasil pencarian wilayah"
-          >
-            {areas.map((a, i) => {
-              const { primary, secondary } = splitLabel(a)
-              return (
-                <li key={a.id} id={`${id}-opt-${i}`}>
-                  <button
-                    type="button"
-                    tabIndex={-1}
-                    aria-current={i === cursor ? "true" : undefined}
-                    onMouseDown={(e) => e.preventDefault()}
-                    className={`flex min-h-11 w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-base md:text-sm ${i === cursor ? "bg-[#EEF4FF] text-[#0F172A]" : "hover:bg-slate-50"}`}
-                    onMouseEnter={() => setCursor(i)}
-                    onClick={() => choose(a)}
-                  >
-                    <span className="flex min-w-0 items-start gap-2">
-                      <MapPin aria-hidden className={`mt-0.5 size-4 shrink-0 ${i === cursor ? "text-[#0B4FE3]" : "text-slate-400"}`} />
-                      <span className="flex min-w-0 flex-col">
-                        <span className="truncate font-medium text-slate-950">{primary}</span>
-                        {secondary ? <span className="truncate text-xs text-slate-500">{secondary}</span> : null}
-                      </span>
-                    </span>
-                    {a.postalCode ? <span className="shrink-0 font-mono text-xs tabular-nums text-slate-500">{a.postalCode}</span> : null}
-                  </button>
-                </li>
-              )
-            })}
-          </ul>
-        ) : null}
-      </div>
+        {(a) => {
+          const { primary, secondary } = splitLabel(a)
+          return <AreaRow primary={primary} secondary={secondary} trailing={postal(a.postalCode)} />
+        }}
+      </SearchCombo>
       {error ? (
         <FieldError>{error}</FieldError>
       ) : fetchError ? (
@@ -305,12 +347,10 @@ export function PreciseAreaPicker({
 
   const [kecRes, setKecRes] = useState<{ q: string; items: Area[]; err: string | null }>({ q: "", items: [], err: null })
   const [kecOpen, setKecOpen] = useState(false)
-  const [kecCursor, setKecCursor] = useState(-1)
 
   const [districtPool, setDistrictPool] = useState<{ key: string; fetchedKey: string; items: Area[]; err: string | null }>({ key: "", fetchedKey: "", items: [], err: null })
   const [kelRemote, setKelRemote] = useState<{ q: string; items: Area[]; err: string | null }>({ q: "", items: [], err: null })
   const [kelOpen, setKelOpen] = useState(false)
-  const [kelCursor, setKelCursor] = useState(-1)
 
   const kecInputRef = useRef<HTMLInputElement>(null)
   const kelInputRef = useRef<HTMLInputElement>(null)
@@ -340,7 +380,6 @@ export function PreciseAreaPicker({
   const kecSearched = activeKecSearch && kecRes.q === kecTrim
   const kecFetchError = activeKecSearch && kecRes.q === kecTrim ? kecRes.err : null
   const kecGroups = useMemo(() => (activeKecSearch && kecRes.q === kecTrim ? groupByDistrict(kecRes.items) : []), [activeKecSearch, kecRes, kecTrim])
-  const showKecList = kecOpen && !district && kecGroups.length > 0
 
   useEffect(() => {
     if (!activeKecSearch) return
@@ -348,14 +387,10 @@ export function PreciseAreaPicker({
     const t = setTimeout(() => {
       api<{ items: Area[] }>(`${endpoint}?q=${encodeURIComponent(kecTrim)}`)
         .then((r) => {
-          if (!alive) return
-          setKecRes({ q: kecTrim, items: r.items, err: null })
-          setKecCursor(r.items.length ? 0 : -1)
+          if (alive) setKecRes({ q: kecTrim, items: r.items, err: null })
         })
         .catch((err) => {
-          if (!alive) return
-          setKecRes({ q: kecTrim, items: [], err: err instanceof ApiError ? err.body.message : "Pencarian kecamatan gagal. Coba lagi." })
-          setKecCursor(-1)
+          if (alive) setKecRes({ q: kecTrim, items: [], err: err instanceof ApiError ? err.body.message : "Pencarian kecamatan gagal. Coba lagi." })
         })
     }, 250)
     return () => {
@@ -428,12 +463,9 @@ export function PreciseAreaPicker({
               })
             : r.items
           setKelRemote({ q: remoteKelQuery, items: items.length ? items : r.items, err: null })
-          setKelCursor((items.length ? items : r.items).length ? 0 : -1)
         })
         .catch((err) => {
-          if (!alive) return
-          setKelRemote({ q: remoteKelQuery, items: [], err: err instanceof ApiError ? err.body.message : "Pencarian kelurahan gagal. Coba lagi." })
-          setKelCursor(-1)
+          if (alive) setKelRemote({ q: remoteKelQuery, items: [], err: err instanceof ApiError ? err.body.message : "Pencarian kelurahan gagal. Coba lagi." })
         })
     }, 250)
     return () => {
@@ -449,15 +481,6 @@ export function PreciseAreaPicker({
   }, [district, localKelMatches, needRemoteKel, kelRemote, remoteKelQuery])
 
   const kelLoading = (district ? districtLoading && poolItems.length === 0 : false) || kelRemoteLoading
-  const showKelList = kelOpen && kelOptions.length > 0
-
-  useEffect(() => {
-    if (showKecList && kecCursor >= 0) document.getElementById(`${kecId}-opt-${kecCursor}`)?.scrollIntoView({ block: "nearest" })
-  }, [showKecList, kecCursor, kecId])
-
-  useEffect(() => {
-    if (showKelList && kelCursor >= 0) document.getElementById(`${kelId}-opt-${kelCursor}`)?.scrollIntoView({ block: "nearest" })
-  }, [showKelList, kelCursor, kelId])
 
   function pickExactArea(a: Area) {
     const p = partsOf(a)
@@ -473,8 +496,6 @@ export function PreciseAreaPicker({
     onPostalCodeChange(a.postalCode ?? "")
     setKecOpen(false)
     setKelOpen(false)
-    setKecCursor(-1)
-    setKelCursor(-1)
   }
 
   function pickDistrictGroup(g: DistrictGroup) {
@@ -490,9 +511,7 @@ export function PreciseAreaPicker({
     onPostalCodeChange("")
     setKelQuery("")
     setKecOpen(false)
-    setKecCursor(-1)
     setKelOpen(true)
-    setKelCursor(0)
     queueMicrotask(() => kelInputRef.current?.focus())
   }
 
@@ -505,8 +524,6 @@ export function PreciseAreaPicker({
     onPostalCodeChange("")
     setKecOpen(false)
     setKelOpen(false)
-    setKecCursor(-1)
-    setKelCursor(-1)
     kecInputRef.current?.focus()
   }
 
@@ -516,127 +533,56 @@ export function PreciseAreaPicker({
     onChange(null)
     onPostalCodeChange("")
     setKelOpen(!!district && poolItems.length > 0)
-    setKelCursor(0)
     kelInputRef.current?.focus()
   }
 
   const autoPostal = !!(value?.postalCode && postalCode === value.postalCode)
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-slate-200/90 bg-slate-50/55 p-3.5">
+    <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3.5">
       {/* Step 1: Kecamatan search */}
       <Field data-invalid={error || kecFetchError ? true : undefined}>
         <FieldLabel htmlFor={kecId}>{kecamatanLabel}</FieldLabel>
-        <div
-          className="relative"
-          onBlur={(e) => {
-            if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKecOpen(false)
+        <SearchCombo
+          id={kecId}
+          inputRef={kecInputRef}
+          items={district ? [] : kecGroups}
+          open={kecOpen}
+          onOpenChange={setKecOpen}
+          query={kecQuery}
+          onType={(q) => {
+            setKecQuery(q)
+            setKecOpen(true)
+            if (district || value) {
+              setDistrict(null)
+              setKelQuery("")
+              setPrevValueId(null)
+              onChange(null)
+              onPostalCodeChange("")
+            }
           }}
+          onPick={pickDistrictGroup}
+          itemKey={(g) => g.key}
+          itemText={(g) => (g.items.length === 1 ? splitLabel(g.items[0]!).primary : `Kec. ${g.district}`)}
+          listLabel="Hasil pencarian wilayah"
+          placeholder="Ketik kecamatan, mis. Tebet atau Sukodono"
+          describedBy={`${kecId}-help`}
+          invalid={!!(error || kecFetchError)}
+          start={<Search aria-hidden className="size-4" />}
+          end={kecLoading ? <Spinner /> : district || kecQuery ? <FieldIconButton label="Hapus pilihan kecamatan" onClick={clearAll}><X className="size-4" /></FieldIconButton> : null}
         >
-          <Search aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
-          <Input
-            ref={kecInputRef}
-            id={kecId}
-            aria-autocomplete="list"
-            aria-expanded={showKecList}
-            aria-controls={`${kecId}-list`}
-            value={kecQuery}
-            placeholder="Ketik kecamatan, mis. Tebet atau Sukodono"
-            className="bg-white pr-9 pl-8"
-            onFocus={() => {
-              if (!district && kecGroups.length > 0) setKecOpen(true)
-            }}
-            onChange={(e) => {
-              setKecQuery(e.target.value)
-              setKecOpen(true)
-              if (district || value) {
-                setDistrict(null)
-                setKelQuery("")
-                setPrevValueId(null)
-                onChange(null)
-                onPostalCodeChange("")
-              }
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowDown") {
-                if (!kecGroups.length || district) return
-                e.preventDefault()
-                setKecOpen(true)
-                setKecCursor((c) => (c + 1) % kecGroups.length)
-              } else if (e.key === "ArrowUp") {
-                if (!kecGroups.length || district) return
-                e.preventDefault()
-                setKecOpen(true)
-                setKecCursor((c) => (c <= 0 ? kecGroups.length - 1 : c - 1))
-              } else if (e.key === "Enter" && showKecList && kecCursor >= 0 && kecGroups[kecCursor]) {
-                e.preventDefault()
-                pickDistrictGroup(kecGroups[kecCursor]!)
-              } else if (e.key === "Escape" && kecOpen) {
-                e.preventDefault()
-                e.stopPropagation()
-                setKecOpen(false)
-                setKecCursor(-1)
-              }
-            }}
-            autoComplete="off"
-            aria-describedby={`${kecId}-help`}
-            aria-invalid={error || kecFetchError ? true : undefined}
-          />
-          {kecLoading ? (
-            <span aria-hidden className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-muted-foreground">
-              <Loader2 className="size-4 animate-spin" />
-            </span>
-          ) : district || kecQuery ? (
-            <button
-              type="button"
-              tabIndex={-1}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={clearAll}
-              aria-label="Hapus pilihan kecamatan"
-              className="absolute inset-y-0 right-1 flex w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-            >
-              <X className="size-4" />
-            </button>
-          ) : null}
-          {showKecList ? (
-            <ul
-              id={`${kecId}-list`}
-              className="absolute inset-x-0 top-full z-50 mt-1.5 flex max-h-56 flex-col divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl ring-1 ring-slate-900/5"
-              aria-label="Hasil pencarian wilayah"
-            >
-              {kecGroups.map((g, i) => {
-                const only = g.items.length === 1 ? g.items[0]! : null
-                const single = only ? splitLabel(only) : null
-                return (
-                  <li key={g.key} id={`${kecId}-opt-${i}`}>
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      aria-current={i === kecCursor ? "true" : undefined}
-                      onMouseDown={(e) => e.preventDefault()}
-                      className={`flex min-h-11 w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-base md:text-sm ${i === kecCursor ? "bg-[#EEF4FF] text-[#0F172A]" : "hover:bg-slate-50"}`}
-                      onMouseEnter={() => setKecCursor(i)}
-                      onClick={() => pickDistrictGroup(g)}
-                    >
-                      <span className="flex min-w-0 items-start gap-2">
-                        <MapPin aria-hidden className={`mt-0.5 size-4 shrink-0 ${i === kecCursor ? "text-[#0B4FE3]" : "text-slate-400"}`} />
-                        <span className="flex min-w-0 flex-col">
-                          <span className="truncate font-medium text-slate-950">{single ? single.primary : `Kec. ${g.district}`}</span>
-                          <span className="truncate text-xs text-slate-500">{single ? single.secondary : [g.city, g.province].filter(Boolean).join(", ")}</span>
-                        </span>
-                      </span>
-                      {only?.postalCode ? (
-                        <span className="shrink-0 font-mono text-xs tabular-nums text-slate-500">{only.postalCode}</span>
-                      ) : !only ? (
-                        <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 tabular-nums">{g.items.length} kelurahan</span>
-                      ) : null}
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
-          ) : null}
-        </div>
+          {(g) => {
+            const only = g.items.length === 1 ? g.items[0]! : null
+            const single = only ? splitLabel(only) : null
+            return (
+              <AreaRow
+                primary={single ? single.primary : `Kec. ${g.district}`}
+                secondary={single ? single.secondary : [g.city, g.province].filter(Boolean).join(", ")}
+                trailing={only ? postal(only.postalCode) : <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">{g.items.length} kelurahan</span>}
+              />
+            )
+          }}
+        </SearchCombo>
         {kecFetchError ? (
           <FieldError>{kecFetchError}</FieldError>
         ) : !district && kecSearched && kecGroups.length === 0 ? (
@@ -652,129 +598,58 @@ export function PreciseAreaPicker({
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8.5rem]">
         <Field data-invalid={error ? true : undefined}>
           <FieldLabel htmlFor={kelId}>Kelurahan / Desa{optional ? " (opsional)" : ""}</FieldLabel>
-          <div
-            className="relative"
-            onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKelOpen(false)
+          <SearchCombo
+            id={kelId}
+            inputRef={kelInputRef}
+            items={kelOptions}
+            open={kelOpen}
+            onOpenChange={setKelOpen}
+            query={kelQuery}
+            onType={(q) => {
+              setKelQuery(q)
+              setKelOpen(true)
+              if (value) {
+                setPrevValueId(null)
+                onChange(null)
+                onPostalCodeChange("")
+              }
             }}
+            onPick={pickExactArea}
+            itemKey={(a) => a.id}
+            itemText={(a) => partsOf(a).subdistrict || formatPlace(a.label)}
+            listLabel="Hasil pencarian kelurahan"
+            placeholder={district ? `Cari kelurahan di Kec. ${district.district}…` : "Atau ketik kelurahan / kode pos…"}
+            invalid={!!error}
+            end={
+              kelLoading ? (
+                <Spinner />
+              ) : kelQuery ? (
+                <FieldIconButton label="Hapus pilihan kelurahan" onClick={clearKelurahan}><X className="size-4" /></FieldIconButton>
+              ) : district && poolItems.length > 0 ? (
+                <FieldIconButton
+                  label="Tampilkan daftar kelurahan"
+                  onClick={() => {
+                    setKelOpen((o) => !o)
+                    kelInputRef.current?.focus()
+                  }}
+                >
+                  <ChevronDown className="size-4" />
+                </FieldIconButton>
+              ) : null
+            }
           >
-            <Input
-              ref={kelInputRef}
-              id={kelId}
-              aria-autocomplete="list"
-              aria-expanded={showKelList}
-              aria-controls={`${kelId}-list`}
-              value={kelQuery}
-              placeholder={district ? `Cari kelurahan di Kec. ${district.district}…` : "Atau ketik kelurahan / kode pos…"}
-              className="bg-white pr-9"
-              onFocus={() => {
-                if (kelOptions.length > 0) {
-                  setKelOpen(true)
-                  setKelCursor(0)
-                }
-              }}
-              onChange={(e) => {
-                setKelQuery(e.target.value)
-                setKelOpen(true)
-                setKelCursor(0)
-                if (value) {
-                  setPrevValueId(null)
-                  onChange(null)
-                  onPostalCodeChange("")
-                }
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "ArrowDown") {
-                  if (!kelOptions.length) return
-                  e.preventDefault()
-                  setKelOpen(true)
-                  setKelCursor((c) => (c + 1) % kelOptions.length)
-                } else if (e.key === "ArrowUp") {
-                  if (!kelOptions.length) return
-                  e.preventDefault()
-                  setKelOpen(true)
-                  setKelCursor((c) => (c <= 0 ? kelOptions.length - 1 : c - 1))
-                } else if (e.key === "Enter" && showKelList && kelCursor >= 0 && kelOptions[kelCursor]) {
-                  e.preventDefault()
-                  pickExactArea(kelOptions[kelCursor]!)
-                } else if (e.key === "Escape" && kelOpen) {
-                  e.preventDefault()
-                  e.stopPropagation()
-                  setKelOpen(false)
-                  setKelCursor(-1)
-                }
-              }}
-              autoComplete="off"
-              aria-invalid={error ? true : undefined}
-            />
-            {kelLoading ? (
-              <span aria-hidden className="pointer-events-none absolute inset-y-0 right-2.5 flex items-center text-muted-foreground">
-                <Loader2 className="size-4 animate-spin" />
-              </span>
-            ) : kelQuery ? (
-              <button
-                type="button"
-                tabIndex={-1}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={clearKelurahan}
-                aria-label="Hapus pilihan kelurahan"
-                className="absolute inset-y-0 right-1 flex w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-              >
-                <X className="size-4" />
-              </button>
-            ) : district && poolItems.length > 0 ? (
-              <button
-                type="button"
-                tabIndex={-1}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => {
-                  setKelOpen((o) => !o)
-                  kelInputRef.current?.focus()
-                }}
-                aria-label="Tampilkan daftar kelurahan"
-                className="absolute inset-y-0 right-1 flex w-8 items-center justify-center rounded-md text-muted-foreground hover:text-foreground"
-              >
-                <ChevronDown className="size-4" />
-              </button>
-            ) : null}
-            {showKelList ? (
-              <ul
-                id={`${kelId}-list`}
-                className="absolute inset-x-0 top-full z-50 mt-1.5 flex max-h-56 flex-col divide-y divide-slate-100 overflow-y-auto rounded-xl border border-slate-200 bg-white py-1 shadow-xl ring-1 ring-slate-900/5"
-                aria-label="Hasil pencarian kelurahan"
-              >
-                {kelOptions.map((a, i) => {
-                  const p = partsOf(a)
-                  return (
-                    <li key={a.id} id={`${kelId}-opt-${i}`}>
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        aria-current={i === kelCursor ? "true" : undefined}
-                        onMouseDown={(e) => e.preventDefault()}
-                        className={`flex min-h-11 w-full items-center justify-between gap-2 px-3 py-1.5 text-left text-base md:text-sm ${i === kelCursor ? "bg-[#EEF4FF] text-[#0F172A]" : "hover:bg-slate-50"}`}
-                        onMouseEnter={() => setKelCursor(i)}
-                        onClick={() => pickExactArea(a)}
-                      >
-                        <span className="flex min-w-0 flex-col">
-                          <span className="truncate font-medium text-slate-950">{p.subdistrict || formatPlace(a.label)}</span>
-                          <span className="truncate text-xs text-slate-500">{[p.district ? `Kec. ${p.district}` : "", p.city].filter(Boolean).join(", ")}</span>
-                        </span>
-                        {a.postalCode ? <span className="shrink-0 font-mono text-xs font-medium tabular-nums text-slate-600">{a.postalCode}</span> : null}
-                      </button>
-                    </li>
-                  )
-                })}
-              </ul>
-            ) : null}
-          </div>
+            {(a) => {
+              const p = partsOf(a)
+              return <AreaRow pin={false} primary={p.subdistrict || formatPlace(a.label)} secondary={[p.district ? `Kec. ${p.district}` : "", p.city].filter(Boolean).join(", ")} trailing={postal(a.postalCode)} />
+            }}
+          </SearchCombo>
           {error ? <FieldError>{error}</FieldError> : null}
         </Field>
 
         <Field data-invalid={postalError ? true : undefined}>
           <FieldLabel htmlFor={posId} className="flex items-center justify-between gap-1.5">
             <span>Kode pos</span>
-            {autoPostal ? <span className="rounded-full bg-safe-bg px-1.5 py-px text-[11px] font-medium text-safe">Otomatis</span> : null}
+            {autoPostal ? <span className="rounded-full bg-safe-bg px-1.5 py-px text-xs font-medium text-safe">Otomatis</span> : null}
           </FieldLabel>
           <Input
             id={posId}
@@ -783,7 +658,7 @@ export function PreciseAreaPicker({
             value={postalCode}
             onChange={(e) => onPostalCodeChange(e.target.value.replace(/\D/g, "").slice(0, 5))}
             placeholder="5 digit"
-            className="bg-white font-mono tabular-nums"
+            className="bg-white tabular-nums"
             autoComplete="postal-code"
             aria-invalid={postalError ? true : undefined}
           />

@@ -59,7 +59,7 @@ test("courier rows: one tab stop per category, arrows move from the focused row"
   // DEC-251A: a walk-in price check picks the district in card 2 (`Cek kecamatan tujuan saja dulu`); the quote runs itself.
   await page.getByRole("button", { name: "Cek kecamatan tujuan saja dulu" }).click()
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("list", { name: "Hasil pencarian wilayah" }).getByRole("button", { name: /Tebet Barat/ }).click()
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
   await page.getByRole("button", { name: "5 kg" }).click()
   const group = page.getByRole("radiogroup", { name: "Pilih ekspedisi" })
   // The auto-quote for 5 kg has landed (no stale notice) and opened the Cargo tab by itself.

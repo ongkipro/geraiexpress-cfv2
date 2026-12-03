@@ -26,7 +26,8 @@ download) and C (Geist + teal — loses the Mengantar-network identity). Gate ev
   (DEC-237), and a status block at the foot (Shift + label format; Super Admin: environment + TOTP). White 64 px topbar:
   trigger + breadcrumb (navigation only), `⌘K` command pill (jump to any menu or task), page actions, and the account
   chip at the right (profile, Ukuran Teks, bantuan, Keluar). The page owns its single `h1` (`PageHeader`); content on the
-  `#F6F7F9` canvas, max 1480 px. Super Admin uses the same `AdminShell` (DEC-236).
+  `#F6F7F9` canvas in a centered shell, max 1440 px (`none` in wide mode, DEC-257). Super Admin uses the same
+  `AdminShell` (DEC-236).
 - C0: one kit for both consoles (DEC-236): `apps/web-app/src/components/admin/` — `PageHeader`, `SectionCard`,
   `Panel`, `ItemList`, `MetricCard`, `StatusBadge` (dot + label), `CalloutAlert`, state blocks, `DataTableShell`,
   `AdminBarChart`, `CheckboxField`, `ChoiceGroup`, `DetailList`; Sonner for toasts. No hand-rolled cards or controls.
@@ -55,8 +56,8 @@ download) and C (Geist + teal — loses the Mengantar-network identity). Gate ev
 ## Tokens
 
 ### Colour
-Mengantar blue, light only (DEC-222) on the DEC-239 surface model: page canvas cool slate `#F6F7F9`; sidebar, topbar
-(`white/95` + blur) and cards white with `#E2E8F0` hairlines (`slate-200/85`) and a 1px `0 1px 2px rgba(15,23,42,.03)`
+Mengantar blue, light only (DEC-222) on the DEC-239 surface model: page canvas cool slate `#F6F7F9`, shared by the
+sidebar (active row a white pill, DEC-257); topbar (`white/95` + blur) and cards white with `#E2E8F0` hairlines (`slate-200/85`) and a 1px `0 1px 2px rgba(15,23,42,.03)`
 shadow; accent
 `#2E47BA`, tint `#EEF1FB`; ink `#203551`, muted `#55657D`; inputs `#7B879C`; chart Non-COD `#2E47BA`, COD `#E07A2F`
 (always with legend). `color-scheme: light`; no dark palette at launch.
@@ -74,8 +75,8 @@ phones inputs stay 16 and every control 44 px; controls 36 px on desktop (button
 dots, delta pills and count badges.
 
 ### Spacing
-Base 4 px; KPI tile 16/20 padding with 12 between groups and 4 inside a group; grid gap 10–12 (tiles) and 16–20
-(cards); page padding 16 (phone) × 24–32 (desk), content max 1480 px. Charts: bars `maxBarSize 28`, radius 4, dashed
+Base 4 px; page sections stack with `gap-4 md:gap-5` (16/20, one rhythm on every page); KPI tile 16/20 padding with 12 between groups and 4 inside a group; grid gap 10–12 (tiles) and 16–20
+(cards); page padding 16 (phone) × 24–32 (desk), content max 1440 px (DEC-257). Charts: bars `maxBarSize 28`, radius 4, dashed
 `#E2E8F0` gridlines, 12 px `#64748B` ticks, legend dots above the plot.
 
 ### Motion

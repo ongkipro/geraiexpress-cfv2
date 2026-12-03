@@ -133,7 +133,7 @@ function Body({ value, onPick, onCancel, months, chips }: { value: Period; onPic
     // ~31 px day cells (fixed: the shared Calendar stretches `w-full` cells to the column), 12 px numbers, 11 px weekday
     // heads; one footer row: Dari – Sampai · Batal Terapkan.
     <div className="flex flex-col gap-2.5 p-2.5">
-      <Calendar mode="range" numberOfMonths={months} locale={idLocale} weekStartsOn={1} selected={range} onSelect={onSelect} defaultMonth={prevMonthStart(value.to)} disabled={{ after: toDate(today) }} className="p-1.5 [--cell-size:1.95rem] [&_.rdp-day]:size-(--cell-size) [&_.rdp-day]:flex-none [&_.rdp-day_button]:text-xs [&_.rdp-month]:w-auto [&_.rdp-months]:gap-3 [&_.rdp-weekday]:w-(--cell-size) [&_.rdp-weekday]:flex-none [&_.rdp-weekday]:text-[11px]" />
+      <Calendar mode="range" numberOfMonths={months} locale={idLocale} weekStartsOn={1} selected={range} onSelect={onSelect} defaultMonth={prevMonthStart(value.to)} disabled={{ after: toDate(today) }} className="p-1.5 [--cell-size:1.95rem] [&_.rdp-day]:size-(--cell-size) [&_.rdp-day]:flex-none [&_.rdp-day_button]:text-xs [&_.rdp-month]:w-auto [&_.rdp-months]:gap-3 [&_.rdp-weekday]:w-(--cell-size) [&_.rdp-weekday]:flex-none [&_.rdp-weekday]:text-xs" />
       <div className="flex flex-wrap items-end justify-between gap-2 border-t border-slate-100 pt-2.5">
         <div className="flex items-end gap-1.5">{fields}</div>
         <div className="flex items-center gap-1.5">

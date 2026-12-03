@@ -369,7 +369,7 @@ export function LocationPinPicker({
           </Button>
         </div>
         {candidates.length > 1 ? (
-          <ul role="listbox" aria-label="Hasil pencarian lokasi di peta" className="divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white text-xs shadow-xs">
+          <ul aria-label="Hasil pencarian lokasi di peta" className="divide-y divide-border rounded-lg border border-border bg-white">
             {candidates.slice(0, 5).map((c) => (
               <li key={`${c.lat},${c.lng}`}>
                 <button
@@ -378,7 +378,7 @@ export function LocationPinPicker({
                     setCandidates([])
                     applyCoords(c.lat, c.lng, 17, `Pin dipindahkan ke ${c.label.split(",").slice(0, 2).join(",")}.`)
                   }}
-                  className="flex min-h-10 w-full items-center gap-2 px-3 py-2 text-left text-slate-700 hover:bg-slate-50 md:min-h-8"
+                  className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-base text-foreground hover:bg-accent md:min-h-9 md:text-sm"
                 >
                   <MapPinIcon aria-hidden className="size-3.5 shrink-0 text-primary" />
                   <span className="min-w-0 flex-1 truncate">{c.label}</span>
@@ -397,6 +397,7 @@ export function LocationPinPicker({
         aria-label="Peta pilih titik koordinat gerai"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
+        data-map-surface
         onPointerUp={finishDrag}
         onPointerCancel={cancelDrag}
         onDoubleClick={onDoubleClick}
@@ -478,7 +479,7 @@ export function LocationPinPicker({
         </div>
 
         {/* Attribution */}
-        <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-white/85 px-1.5 py-0.5 text-[11px] text-slate-600 tabular-nums">
+        <div className="pointer-events-none absolute bottom-2 left-2 rounded bg-white/85 px-1.5 py-0.5 text-xs text-slate-600 tabular-nums">
           © OpenStreetMap · Z{zoom}
         </div>
       </div>

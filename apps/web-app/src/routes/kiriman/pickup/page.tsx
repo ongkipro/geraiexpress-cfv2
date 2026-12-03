@@ -61,7 +61,7 @@ export function PickupQueue() {
   if (!groups) return <LoadingState label="Memuat antrean pickup" />
   const pagedHist = paginate(history, histPage, DEFAULT_PAGE_SIZE)
   return (
-    <div className="mb-6 flex flex-col gap-6">
+    <div className="mb-5 flex flex-col gap-5">
       {actErr ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{actErr}</p> : null}
       {!groups.length ? (
         <EmptyState title="Tidak ada paket menunggu kurir" body="Paket yang resinya terbit dan belum diserahkan akan muncul di sini per ekspedisi." />
@@ -334,7 +334,7 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
     }
   }
   return (
-    <SectionCard id="serah" className="mt-6" title="Serah terima ke kurir">
+    <SectionCard id="serah" className="mt-5" title="Serah terima ke kurir">
       <div className="flex flex-col gap-4">
       <div className="grid gap-4 md:grid-cols-3">
         <Field data-invalid={fields.driverName ? true : undefined}><FieldLabel htmlFor="drv-name">Nama kurir</FieldLabel><Input id="drv-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />{fields.driverName ? <FieldError>{fields.driverName}</FieldError> : null}</Field>

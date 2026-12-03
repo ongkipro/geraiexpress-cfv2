@@ -182,7 +182,7 @@ function GeraiList() {
       cell: (g) => (
         <div className="flex min-w-0 flex-col">
           <span className="font-medium text-slate-950">{g.name}</span>
-          <span className="font-mono text-xs text-muted-foreground">{g.slug}.geraimitra.com</span>
+          <span className="text-xs text-muted-foreground">{g.slug}.geraimitra.com</span>
         </div>
       ),
     },
@@ -260,7 +260,7 @@ function GeraiList() {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-medium text-slate-950">{g.name}</div>
-                  <div className="font-mono text-xs text-muted-foreground">{g.slug}.geraimitra.com</div>
+                  <div className="text-xs text-muted-foreground">{g.slug}.geraimitra.com</div>
                 </div>
                 <Button size="sm" variant="outline" render={<Link to="/tarif/$tenantId" params={{ tenantId: g.id }} />}>
                   Atur

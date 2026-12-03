@@ -281,6 +281,8 @@ export function useSettingsForm<T>(pick: (s: SettingsView) => T, endpoint: strin
     }
   }, [load])
   const setForm = useCallback((next: T | null) => setPair((prev) => ({ ...prev, form: next })), [])
+  /** Merge onto the latest form, never a render's copy: two patches in one event (area, then postal code) both land. */
+  const patchForm = useCallback((p: Partial<T>) => setPair((prev) => (prev.form ? { ...prev, form: { ...prev.form, ...p } } : prev)), [])
   const cancel = useCallback(() => setPair((prev) => ({ ...prev, form: prev.saved })), [])
   async function save() {
     if (!form || pending) return
@@ -307,7 +309,7 @@ export function useSettingsForm<T>(pick: (s: SettingsView) => T, endpoint: strin
     }
   }
   const dirty = form !== null && JSON.stringify(form) !== JSON.stringify(saved)
-  return { saved, form, setForm, error, fields, msg, pending, dirty, load, save, cancel }
+  return { saved, form, setForm, patchForm, error, fields, msg, pending, dirty, load, save, cancel }
 }
 
 export interface SettingsView {

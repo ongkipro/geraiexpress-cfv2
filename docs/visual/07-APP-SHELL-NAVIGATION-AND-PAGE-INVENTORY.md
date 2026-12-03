@@ -21,7 +21,7 @@
 │ berkahjaya.gerai…  │                                                                              │
 │ [+ Kiriman Baru][⌗]│ ← quick-action row (dashboard-01 NavMain)                                    │
 ├────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
-│ UTAMA              │  canvas #F6F7F9 · max width 1480 · padding 24–32                             │
+│ UTAMA              │  canvas #F6F7F9 · max width 1440 · padding 24–32                             │
 │ ▌Dashboard         │  Dashboard (h1 24 px)                              [Periode ▾]               │
 │  Buat Pengiriman ▸ │  [KPI][KPI][KPI][KPI][KPI][KPI]  ← white rounded-xl tiles, 24 px figures     │
 │  Cek Ongkir&Resi ▸ │  [Grafik pengiriman ············] [Perlu tindakan ···]                       │

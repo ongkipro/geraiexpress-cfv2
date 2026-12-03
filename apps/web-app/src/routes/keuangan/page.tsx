@@ -104,7 +104,7 @@ export function KeuanganPage() {
   if (!d) return <div>{header}<LoadingState label="Memuat keuangan" rows={4} /></div>
   const s = d.summary
   return (
-    <div className="flex min-w-0 flex-col gap-6">
+    <div className="flex min-w-0 flex-col gap-4 md:gap-5">
       {header}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`-mt-2 text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
       <MetricGrid>

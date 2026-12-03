@@ -21,7 +21,7 @@ test("Cek Ongkir Cepat: Non-COD, COD Barang, buat kiriman dari hasil", async ({ 
   // DEC-251A: no `Cek Ongkir` press — the quote runs itself once the district and weight are set.
   let quotes = 0
   page.on("request", (r) => r.url().endsWith("/api/app/quotes") && r.method() === "POST" && quotes++)
-  await page.getByRole("list", { name: "Hasil pencarian wilayah" }).getByRole("button", { name: /Tebet Barat/ }).click()
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
   const list = page.getByRole("list", { name: "Daftar ekspedisi" })
   await expect(list.locator("#kurir-JT")).toContainText("J&T Express")
   await expect(list.getByText("Rp 12.500")).toBeVisible()
@@ -58,7 +58,7 @@ test("Cek Ongkir Cepat: Non-COD, COD Barang, buat kiriman dari hasil", async ({ 
   await expect(page.getByText("Cek ongkir lalu pilih ekspedisi. Rincian biaya muncul di sini.")).toBeVisible()
   await page.goto(`${APP}/kasir/cek-cepat`)
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("list", { name: "Hasil pencarian wilayah" }).getByRole("button", { name: /Tebet Barat/ }).click()
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
 
   await page.getByRole("button", { name: "COD Barang" }).click()
   await expect(page.getByText("Biaya layanan loket Rp 2.000")).toHaveCount(0)
@@ -70,4 +70,33 @@ test("Cek Ongkir Cepat: Non-COD, COD Barang, buat kiriman dari hasil", async ({ 
   await expect(page).toHaveURL(/\/kasir\?/)
   await expect(page.getByRole("radio", { name: /^J&T Express/ })).toHaveAttribute("aria-checked", "true")
   await expect(page.getByLabel("Harga barang (COD)")).toHaveValue("150.000")
+})
+
+// TASK-716: the area search is a shadcn Combobox (Base UI) — combobox/listbox/option semantics, keyboard pick, and Esc
+// closes the list without rewriting what the operator typed.
+test("area search: combobox semantics, ↓ + Enter picks, Esc keeps the typed text", async ({ page, context, request }) => {
+  const email = uniqueEmail("e2e-combo")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Combo", password: "combo-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `c${Date.now().toString(36)}`, name: "Gerai Combo", connect: true } })).status()).toBe(201)
+
+  await page.goto(`${APP}/kasir/cek-cepat`)
+  const input = page.getByRole("combobox", { name: "Kecamatan tujuan" })
+  const list = page.getByRole("listbox", { name: "Hasil pencarian wilayah" })
+  await input.fill("tebet")
+  await expect(list.getByRole("option").first()).toBeVisible()
+  await expect(input).toHaveAttribute("aria-expanded", "true")
+  await page.keyboard.press("Escape")
+  await expect(list).toBeHidden()
+  await expect(input).toHaveValue("tebet")
+  await page.keyboard.press("ArrowDown")
+  await expect(list).toBeVisible()
+  await expect(list.getByRole("option", { name: /Tebet Barat/ })).toHaveAttribute("data-highlighted", "")
+  await page.keyboard.press("Enter")
+  await expect(list).toBeHidden()
+  await expect(page.getByText(/^Dipilih: /)).toBeVisible()
+  await expect(input).not.toHaveValue("tebet")
 })
