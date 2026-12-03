@@ -201,6 +201,20 @@ describe("cancellation", () => {
     expect((await detail(t.cookie, slug)).shipment).not.toMatchObject({ status: "cancelled" })
   })
 
+  it("a refused DELETE never finishes the cancel even when the read-back says CANCELED (local status not yet updated)", async () => {
+    const t = await checkoutGerai("batalbasi")
+    const slug = await readyInv(t)
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    const order = [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!
+    const before = mockSeller.balanceIdr
+    Object.assign(order, { status: "CANCELED", statusCategory: "CANCELED" })
+    mockFaults.deleteOrder = "refused"
+    const res = await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "kurir batal, status lokal belum masuk" })
+    expect(res.status).toBe(409)
+    expect(mockSeller.balanceIdr).toBe(before)
+    expect((await detail(t.cookie, slug)).shipment).not.toMatchObject({ status: "cancelled" })
+  })
+
   it("two overlapping cancels send one DELETE (the claim is re-checked after the key lookup)", async () => {
     const t = await checkoutGerai("bataldobel")
     const slug = await readyInv(t)

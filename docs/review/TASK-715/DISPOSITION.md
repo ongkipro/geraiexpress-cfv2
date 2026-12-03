@@ -32,3 +32,20 @@ Verification after the fix wave: `pnpm check` exit 0 (unit 310/310, Workers 520/
 | R2-6 | P2 | **Fixed** (pre-existing) | The journal stores the provider code only (`REFUSED` when none); `CANCEL_REFUSED` returns a fixed Indonesian message. The refusal test asserts the provider text (`Order sudah dijemput`) is not returned. |
 
 Verification: `pnpm check` exit 0 (unit 310/310, Workers 523/523, bundle audit 0 maps / 0 secrets).
+
+## Round 3 (`R3-codex.md`, CHANGES REQUIRED)
+
+Owner rule restated 2026-12-03: GeraiExpress holds no money. Balance, deletion refunds and settlement are Mengantar's;
+GeraiExpress is the second party bridging Mengantar and the seller gerai (plus white-label). The local cancel state
+never claims a refund; the Mengantar Seller Mirror Book (finance sync) shows what Mengantar actually did.
+
+| ID | Sev | Disposition | Resolution and evidence |
+|---|---|---|---|
+| R3-1 | P1 | **Fixed** | A definitively refused DELETE never finishes the cancel, whatever the read-back says; a courier-canceled order still needs our accepted DELETE. Test "refused DELETE never finishes the cancel even when the read-back says CANCELED"; mutation restoring the R2 condition fails it. |
+| R3-2 | P1 | **Disposed (provider limit, fail-safe)** | Mengantar documents no idempotency key for `DELETE /order`. When a lost response hides an accepted DELETE, the retry is refused and the shipment stays uncancelled locally (`CANCEL_REFUSED`), i.e. it under-claims, never over-claims; the refund is Mengantar's and shows in the finance mirror. Revisit if Mengantar adds DELETE idempotency. |
+| R3-3 | P1 | **Fixed** | The cancel claim transaction also requires the connection idle and the key version the DELETE will use. |
+| R3-4 | P1 | **Fixed** | An empty-key read-back re-checks seller, key version and idle rotation before marking the seller restricted; otherwise `failed KEY_ROTATING`. |
+| R3-5 | P2 | **Disposed** | `alert_state` lives in D1, the same store the heal throttle and the finance sync use; a D1 write failure there fails the run as a whole and the queue retries it. A second store adds no guarantee. |
+| R3-6 | P2 | **Fixed** | The journal stores the provider code only when it matches `^[A-Z0-9_]{1,40}$`, else `REFUSED`. |
+
+Verification: `pnpm check` exit 0 (unit 310/310, Workers 524/524, bundle audit 0 maps / 0 secrets).

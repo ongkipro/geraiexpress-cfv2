@@ -1344,6 +1344,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     // The key lookup yields: another cancel, a payment or a scan may have run meanwhile. Claim only if nothing moved.
     const claimed = this.ctx.storage.transactionSync(() => {
       const cur = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; counter_payment_status: string }) | null
+      const keyRow = readConnection(sql)
+      if (!keyRow || keyRow.rotation_state !== "idle" || keyRow.key_version !== key.version) return false
       if (!cur || cur.dispatch_state !== s.dispatch_state || cur.counter_payment_status !== s.counter_payment_status || cur.custody_stage !== s.custody_stage || cur.provider_status !== s.provider_status) return false
       sql.exec("INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, created_at, updated_at) VALUES (?, ?, 'cancel_order', 'in_flight', ?, ?, ?)", idem, slug, JSON.stringify({ ids: [s.mengantar_order_item_id ?? s.mengantar_order_code] }), now, now)
       setDispatchStatus(sql, slug, s.status, now, { dispatch_state: "cancel_in_flight" })
@@ -1362,7 +1364,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       } catch (err) {
         const e = err as { ambiguous?: boolean; code?: string | null }
         // Stored and shown as a code only: provider text is English and never reaches the journal or the operator.
-        if (!e.ambiguous) refusedByProvider = e.code ?? "REFUSED"
+        if (!e.ambiguous) refusedByProvider = e.code && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "REFUSED"
       }
     }
     // Read back: the order's status is the only truth after DELETE.
@@ -1374,7 +1376,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
     const at = Date.now()
     const cat = (item?.statusCategory ?? item?.status ?? "").toUpperCase()
-    if (item && (cat === "CANCELED" || cat === "CANCELLED") && (!courierCanceled || deleted)) {
+    // A CANCELED read-back cannot say who canceled: a definitive refusal of our DELETE never finishes the cancel, and a
+    // courier-canceled order needs our accepted DELETE (an ambiguous outcome stays unknown).
+    if (item && (cat === "CANCELED" || cat === "CANCELLED") && (deleted || (!refusedByProvider && !courierCanceled))) {
       this.ctx.storage.transactionSync(() => sql.exec("UPDATE dispatch_journal SET state = 'done', updated_at = ? WHERE idempotency_key = ?", at, idem))
       finishCancel(at)
       await this.armOutbox()

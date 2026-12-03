@@ -132,6 +132,11 @@ export async function syncSellerKey(
   emit("mengantar.partner_api", { route: "/sellers/api-key", status: "status" in out ? out.status : 0, outcome: out.kind }, { tenantId: input.tenantId }, { env: env.GX_ENV })
   if (out.kind === "ok") {
     if (!out.data.apiKey) {
+      // Same fence as the key write: a rotation that finished meanwhile wins over this older read.
+      const now = await vault.connectionView(input.tenantId)
+      if (!now.ok || !now.value || now.value.sellerId !== conn.value.sellerId || now.value.keyVersion !== conn.value.keyVersion || now.value.rotationState !== "idle") {
+        return { state: "failed", code: "KEY_ROTATING" }
+      }
       await markRestricted(env, input.tenantId, conn.value.sellerId, "API_KEY_DISABLED", Date.now())
       return { state: "restricted", code: "API_KEY_DISABLED" }
     }
