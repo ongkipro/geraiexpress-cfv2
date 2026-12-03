@@ -148,7 +148,14 @@ function SearchCombo<T>({
       itemToStringLabel={(v) => itemText(v as T)}
       autoHighlight
     >
-      <div ref={anchor}>
+      {/* While no popup is mounted Base UI has nothing to dismiss: drop the open intent when focus leaves, or results
+          arriving after a Tab would open under a field the operator already left. */}
+      <div
+        ref={anchor}
+        onBlur={(e) => {
+          if (!(open && items.length > 0) && !e.currentTarget.contains(e.relatedTarget as Node | null)) onOpenChange(false)
+        }}
+      >
         <ComboboxInput
           ref={inputRef}
           id={id}

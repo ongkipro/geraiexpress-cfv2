@@ -310,12 +310,16 @@ test("Profil Gerai: typing replaces a saved kecamatan, kelurahan fills the posta
 
   await page.goto(`${APP}/pengaturan/profil`)
   const kec = page.getByRole("combobox", { name: "Kecamatan" })
+  const postal = page.getByLabel(/Kode pos/)
   await expect(kec).not.toHaveValue("")
+  await postal.fill("40135")
   await kec.fill("sukodono")
   await expect(kec).toHaveValue("sukodono")
+  // Editing the kecamatan drops the old postal code; it never survives into the new area (R1 review).
+  await expect(postal).toHaveValue("")
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
   const kel = page.getByRole("combobox", { name: "Kelurahan / Desa" })
   await expect(kel).toBeFocused()
   await page.getByRole("listbox", { name: "Hasil pencarian kelurahan" }).getByRole("option", { name: /Panjunan/i }).click()
-  await expect(page.getByLabel(/Kode pos/)).toHaveValue("61216")
+  await expect(postal).toHaveValue("61216")
 })

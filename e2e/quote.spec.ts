@@ -97,6 +97,12 @@ test("area search: combobox semantics, ↓ + Enter picks, Esc keeps the typed te
   await expect(list.getByRole("option", { name: /Tebet Barat/ })).toHaveAttribute("data-highlighted", "")
   await page.keyboard.press("Enter")
   await expect(list).toBeHidden()
-  await expect(page.getByText(/^Dipilih: /)).toBeVisible()
+  await expect(page.getByText(/^Dipilih: .*Tebet Barat/)).toBeVisible()
   await expect(input).not.toHaveValue("tebet")
+  // Results that land after the operator tabbed away must not open under the field they left (R1 review).
+  await input.fill("gubeng")
+  await page.keyboard.press("Tab")
+  await page.waitForTimeout(1500)
+  await expect(list).toBeHidden()
+  await expect(input).toHaveAttribute("aria-expanded", "false")
 })
