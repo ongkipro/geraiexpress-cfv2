@@ -79,9 +79,11 @@ export function registerMengantarAdmin(app: Hono<any>): void {
       else set.partner_id = s
     }
 
+    // The Public API origin is deploy config (`MENGANTAR_PUBLIC_ORIGIN`); saving it here would have no effect.
+    if ("publicOrigin" in b) errors.publicOrigin = "Public API Origin diatur lewat konfigurasi deploy dan tidak dapat diubah di sini."
+
     for (const [field, col, label] of [
       ["partnerOrigin", "partner_origin", "Partner API Origin"],
-      ["publicOrigin", "public_origin", "Public API Origin"],
       ["relayUrl", "relay_url", "URL Partner Relay"],
     ] as const) {
       if (!(field in b)) continue

@@ -8,7 +8,9 @@
 //      current key with `POST /sellers/api-key`; the callback secret is then unknown → `secret_mismatch` if the webhook
 //      was active (the owner copies the new secret from Mengantar).
 import { emit } from "@gx/telemetry"
+import { hit } from "../../../auth/throttle"
 import { sha256Hex } from "../../../crypto"
+import { sendAlert } from "../../../telemetry/alerts"
 import { AppError } from "../../../http/envelope"
 import { resolvePartnerClient } from "../../../mengantar/factory"
 import { quotaFor } from "../../partner-quota"
@@ -107,7 +109,7 @@ export async function resolveKeyRotation(env: Env, tenantId: string, now: number
  */
 export async function syncSellerKey(
   env: Env,
-  input: { tenantId: string; actorId: string; actorType: "user" | "super_admin"; reason: string; now: number },
+  input: { tenantId: string; actorId: string; actorType: "user" | "super_admin" | "system"; reason: string; now: number },
 ): Promise<KeySyncOutcome> {
   const vault = vaultFor(env, input.tenantId)
   const conn = await vault.connectionView(input.tenantId)
@@ -153,6 +155,43 @@ export async function syncSellerKey(
   if (out.kind === "error") return { state: "failed", code: out.code, ...(out.retryAfterSeconds !== undefined ? { retryAfterSeconds: out.retryAfterSeconds } : {}) }
   if (out.kind === "relay_refused") return { state: "failed", code: out.code }
   return { state: "failed", code: out.reason }
+}
+
+export const KEY_HEAL_WINDOW_MS = 6 * 3600_000
+
+/**
+ * Self-heal after a scheduled sync saw `403 "Not allowed"` (Partner docs: "when a call starts answering with an invalid
+ * key, fetch the current one"). At most once per tenant per 6 h it runs the same non-rotating read-back as the manual
+ * button (`syncSellerKey`, never `regenerate`). When the key did not change, or the gerai is BYOK (nothing to fetch),
+ * the owner is alerted instead: the refusal then has another cause (key disabled, permission, IP).
+ */
+export async function healRejectedKey(env: Env, tenantId: string, now: number): Promise<KeySyncOutcome | "skipped" | "byok"> {
+  const lim = await hit(env.DB, `key-heal:${tenantId}`, 1, KEY_HEAL_WINDOW_MS, now)
+  if (!lim.allowed) return "skipped"
+  let out: KeySyncOutcome | "byok"
+  try {
+    out = await syncSellerKey(env, { tenantId, actorId: "system", actorType: "system", reason: "Sinkron otomatis: API key ditolak Mengantar (403)", now })
+  } catch (e) {
+    if (!(e instanceof AppError) || e.code !== "NOT_PARTNER_SELLER") throw e
+    out = "byok"
+  }
+  // `syncSellerKey` already emits `mengantar.partner_api` and audits `mengantar.key_synced_from_partner` (system actor).
+  const outcome = out === "byok" ? "byok" : out.state === "synced" ? (out.changed ? "key_updated" : "key_unchanged") : out.state
+  if (outcome !== "key_updated") {
+    await sendAlert(
+      env,
+      {
+        key: `seller_key_rejected.${tenantId}`.slice(0, 80),
+        severity: "warn",
+        text:
+          outcome === "byok"
+            ? `Mengantar menolak API key gerai ${tenantId} (403). Gerai memakai API key sendiri (BYOK): minta pemilik menempel API key terbaru.`
+            : `Mengantar menolak API key gerai ${tenantId} (403) dan pembacaan ulang lewat Partner API tidak memulihkannya (${outcome}). Periksa status akun seller.`,
+      },
+      now,
+    ).catch(() => undefined)
+  }
+  return out
 }
 
 /** Revokes `rotating` routes once the tenant's newer route is older than 24 h (spec 01 §2.7 Rotation). Hourly cron. */

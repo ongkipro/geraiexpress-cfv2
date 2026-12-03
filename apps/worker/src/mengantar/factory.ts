@@ -71,7 +71,9 @@ export async function loadMengantarConfig(env: Env, opts: { bypassCache?: boolea
   return {
     partnerId: row?.partner_id?.trim() || env.MENGANTAR_PARTNER_ID,
     partnerOrigin: mock ? "https://mock.mengantar.local" : row?.partner_origin?.trim() || env.MENGANTAR_PARTNER_ORIGIN,
-    publicOrigin: env.MENGANTAR_PUBLIC_ORIGIN === "mock" ? "https://mock.mengantar.local" : row?.public_origin?.trim() || env.MENGANTAR_PUBLIC_ORIGIN,
+    // Deploy config only: `publicClient` is built synchronously from env on every Public API call, so a D1 value would
+    // be displayed without ever being used (`public_origin` stays in D1 unused, forward-only migrations).
+    publicOrigin: env.MENGANTAR_PUBLIC_ORIGIN === "mock" ? "https://mock.mengantar.local" : env.MENGANTAR_PUBLIC_ORIGIN,
     partnerSecret,
     partnerSecretSource: dbPartnerSecret ? "database" : isPlaceholderSecret(env.MENGANTAR_PARTNER_SECRET) ? "placeholder" : "env",
     partnerSecretTail: dbPartnerSecret ? row?.partner_secret_tail ?? null : isPlaceholderSecret(env.MENGANTAR_PARTNER_SECRET) ? null : env.MENGANTAR_PARTNER_SECRET.slice(-4),
@@ -112,11 +114,17 @@ export function partnerClient(env: Env): PartnerClient {
   })
 }
 
-/** Any Partner `403 IP_NOT_ALLOWED` or `403 PARTNER_DEACTIVATED` alerts the owner at once. */
+/**
+ * Any Partner `403 IP_NOT_ALLOWED` or `403 PARTNER_DEACTIVATED` alerts the owner at once, and so does a 3xx: the
+ * relay never follows redirects (spec 10 §4.3), so a redirect means `MENGANTAR_PARTNER_ORIGIN` no longer names the host
+ * that serves `/api/partner/v1/*` and every registration and key read-back fails until it is changed (spec 10 §5).
+ */
 function partnerObserved(env: Env, inner: typeof fetch): typeof fetch {
   return async (input, init) => {
     const res = await inner(input, init)
-    if (res.status === 403) {
+    if (res.status >= 300 && res.status < 400) {
+      await sendAlert(env, { key: "partner_api_redirect", severity: "error", text: `Partner API Mengantar menjawab redirect (HTTP ${res.status}). Host MENGANTAR_PARTNER_ORIGIN di relay perlu disesuaikan; pendaftaran gerai dan ambil ulang API key gagal sampai diperbaiki (spec 10 §5).` }).catch(() => undefined)
+    } else if (res.status === 403) {
       const body = (await res.clone().json().catch(() => null)) as { code?: string; errorCode?: string } | null
       const code = body?.code ?? body?.errorCode
       if (code === "IP_NOT_ALLOWED") {

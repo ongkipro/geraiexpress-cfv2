@@ -27,6 +27,12 @@ describe("Super Admin Mengantar Partner API config & registration notifications"
       const r = await ownerPost("/sistem/mengantar", cookie, { partnerOrigin: bad, reason: "uji validasi ssrf" })
       expect(r.status, bad).toBe(422)
     }
+    // Public API origin is deploy config: a save is refused, and a stale D1 value is never shown or used.
+    const pub = await ownerPost("/sistem/mengantar", cookie, { publicOrigin: "https://api-public.mengantar.com", reason: "ganti origin public" })
+    expect(pub.status).toBe(422)
+    expect(await pub.json()).toMatchObject({ error: { code: "INVALID_INPUT", field_errors: { publicOrigin: expect.any(String) } } })
+    await env.DB.prepare("UPDATE platform_partner_config SET public_origin = 'https://stale.example.com' WHERE id = 1").run()
+    expect((await loadMengantarConfig(env, { bypassCache: true })).publicOrigin).toBe("https://mock.mengantar.local")
     // Requires audit reason.
     expect((await ownerPost("/sistem/mengantar", cookie, { partnerId: "ongkirich", reason: "x" })).status).toBe(422)
 
@@ -34,7 +40,6 @@ describe("Super Admin Mengantar Partner API config & registration notifications"
     const save = await ownerPost("/sistem/mengantar", cookie, {
       partnerId: "ongkirich-prod",
       partnerOrigin: "https://api-public.mengantar.com",
-      publicOrigin: "https://api-public.mengantar.com",
       relayUrl: "https://relay.geraiexpress.com",
       partnerSecret: secret,
       reason: "Isi kredensial produksi resmi Mengantar",

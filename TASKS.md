@@ -1,6 +1,6 @@
 # Tasks — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-11-26
+Updated: 2026-12-03
 
 Open and in-progress tasks only, newest milestone first. Finished contracts move to `docs/archive/TASKS-*.md` and
 leave one index line. Hard limit 50 KB (`~/.config/ai/policies/planning-artifacts.md`).
@@ -68,6 +68,27 @@ tenant B's record).
 - **Done when:** one real parcel per active courier hub-scanned (incl. masked labels) + paid `pay-unpaid` repeat-call
   check on clean Rp0 pilot account; live invoice/balance match (0 `balance_gap`, 0 `unmatched`); `production-gate`
   PASS; owner opens registration.
+
+### TASK-715: Mengantar docs refresh audit (Partner v2.0.0, Public v2.0.7) and fixes
+- **Requirement:** spec 10 §4.3/§5, spec 09 §2.1, spec 01 §2 (provider status), PR-02b · **Risk Level:** R4 (seller key
+  read-back, provider cancel/refund path) · **Depends On:** TASK-604
+- **Allowed Paths:** `apps/worker/src/{cron/finance,do/gerai-vault,admin/mengantar,mengantar,onboarding}/`,
+  `packages/domain/src/status/`, `apps/web-app/src/routes/{pengaturan/mengantar,bantuan}/`,
+  `apps/web-owner/src/routes/sistem/`, their tests, `docs/{spec,runbooks,SYSTEM-MAP.md}`, `OBSERVABILITY.md`.
+- **Scope:** (1) stale seller key self-heal from the finance cron (`healRejectedKey`, read-back only, ≤ 1 per tenant
+  per 6 h, else alert `seller_key_rejected.<tenant>`); (2) Public API origin read-only in Super Admin (the D1 value was
+  never used); (3) courier-canceled orders stay cancellable (Public v2.0.7: deleted and refunded once before pickup);
+  (4) `paymentSettings` stripped from the invoice mirror; (5) forward-only and return-leg status categories from the
+  Order Status Reference Sheet; (6) Mengantar menu path copy (`Pengaturan › Integrasi`, tabs API Key / Webhook); (7) Partner docs v2.0.0 re-read in
+  full: relay host stays `app.mengantar.com` (`api-public` still 301s Partner routes), any Partner 3xx alerts
+  `partner_api_redirect`, Partner error codes mapped to operator hints on the Super Admin gerai page, seller email
+  capped at 254 characters, `/daftar` consent links Mengantar Terms and Privacy Policy.
+- **Open owner items:** Partner host question **asked, awaiting Mengantar** (2026-12-03; owner confirms both hosts are
+  official; the Partner docs name `api-public` for production, which still 301s Partner routes to `app`): switch the
+  relay `MENGANTAR_PARTNER_ORIGIN` only after the runbook probe returns 401 without redirect and the owner approves
+  (spec 10 §5); independent R4 review (owner names reviewer).
+- **Done when:** `pnpm check` green; `test/key-rotation/rotation.test.ts` self-heal cases fail when the cron wiring is
+  disabled; spec 10/09/01, `OBSERVABILITY.md` and `docs/SYSTEM-MAP.md` updated in the same change.
 
 ### Post-launch (P2)
 - **TASK-702** Sender stamp card (PR-23, P2, counsel first) · **TASK-703** Multi-outlet owner (PR-24, P2).

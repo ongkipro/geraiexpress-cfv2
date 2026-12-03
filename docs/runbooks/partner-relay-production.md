@@ -34,8 +34,12 @@ the owner has to close or correct that row.
 
 1. New application `partner-relay` from this repository, build pack Dockerfile, base directory `infra/partner-relay`,
    commit pinned to the verified SHA. Domain `https://relay.geraiexpress.com`; port 8080; **no published host ports**.
-2. Environment: `RELAY_SECRET`, `MENGANTAR_PARTNER_ORIGIN` (production: `https://app.mengantar.com` — `api-public.mengantar.com` answers Partner
-   routes with a 301 and the relay never follows redirects),
+2. Environment: `RELAY_SECRET`, `MENGANTAR_PARTNER_ORIGIN` (production: `https://app.mengantar.com` — on 2026-11-23
+   `api-public.mengantar.com` answered Partner routes with a 301 and the relay never follows redirects; re-checked
+   2026-12-03: still 301 from `api-public` although the Partner docs name it the production base URL. Before switching,
+   `curl -s -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' --data '{}'
+   https://api-public.mengantar.com/api/partner/v1/sellers/list` must print `401`, not `301`; then run Super Admin
+   `Uji koneksi`, spec 10 §5),
    `PORT=8080`. Leave `RELAY_SECRET_PREVIOUS` empty except during a rotation.
 3. Resource limits: memory 128 MB; read-only root filesystem; drop all capabilities; non-root user (`node`);
    restart `unless-stopped`. Own project `geraiexpress-relay`, never inside the `99ribu` project.

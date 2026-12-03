@@ -1,6 +1,7 @@
 // Finance sync fan-out (TASK-401, spec 09 §4): the 15-minute Cron enqueues one `gx-mengantar-finance-sync` message per
 // active connected gerai; the consumer runs that tenant's bounded sync inside its object (serialized there). Once a
 // day (02:00 WIB cron) the same fan-out asks for the pending-row rescan.
+import { healRejectedKey } from "../../do/gerai-vault/credentials/rotation"
 import { vaultFor } from "../../do/gerai-vault/stub"
 
 export type FinanceMessage = { tenant_id: string; trigger: "cron" | "pending_rescan" }
@@ -26,6 +27,8 @@ export async function consumeFinanceBatch(batch: MessageBatch<FinanceMessage>, e
     }
     try {
       const r = await vaultFor(env, m.tenant_id).financeSync(m.tenant_id, m.trigger)
+      // A stale seller key (`403 "Not allowed"`): read the current one back (rate-limited, never regenerate).
+      if (r.ok && r.value.keyRejected) await healRejectedKey(env, m.tenant_id, Date.now()).catch(() => undefined)
       if (!r.ok && r.refused === "TENANT_NOT_READY") msg.retry({ delaySeconds: 120 })
       // A daily rescan that hit a provider error is retried (the next one is a day away).
       else if (r.ok && m.trigger === "pending_rescan" && r.value.error && r.value.error !== "NO_KEY") msg.retry({ delaySeconds: 300 })

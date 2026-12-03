@@ -156,13 +156,34 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
   - `POST /sellers/list`, `POST /sellers/api-key`: safe to retry with a fresh signature.
   - `POST /sellers/api-key/regenerate`: **never retried automatically.** Read the current key with
     `POST /sellers/api-key { sellerId }`; if `webhook_state = 'active'`, set it to `secret_mismatch` and ask the
-    owner to copy the rotated Webhook Secret from Mengantar Seller Settings into `Pengaturan › Mengantar` (`/pengaturan/mengantar`)
-    (PR-02b). Super Admin sees
+    owner to copy the rotated Webhook Secret from Mengantar `Pengaturan › Integrasi` (tab Webhook) into
+    `Pengaturan › Mengantar` (`/pengaturan/mengantar`) (PR-02b). Super Admin sees
     `Kunci diganti — perbarui secret webhook`.
+- **Stale seller key (self-heal, TASK-715):** the Partner docs say "when a call starts answering with an invalid key,
+  fetch the current one". The Public API answers an invalid, replaced or deactivated key with `403 "Not allowed"`
+  without a code (an IP refusal carries `IP_NOT_ALLOWED` and is excluded). When the scheduled finance sync sees that
+  answer, the queue consumer runs `healRejectedKey`: at most once per tenant per 6 h, the same non-rotating read-back
+  as the manual button (`POST /sellers/api-key`, never `regenerate`), audited as the `system` actor. A changed key is
+  stored under a new `key_version`; an unchanged key, a terminal refusal, or a BYOK gerai raises the owner alert
+  `seller_key_rejected.<tenant>` instead.
 - Relay unreachable → the outlet stays `registration_pending`; Super Admin sees **`Relay tidak terjangkau`** in
   `Sistem & Audit > Kesehatan Integrasi & Relay`. Counter work of already-connected outlets is unaffected.
 
 ---
+
+- **Partner answer → onboarding state** (`onboarding/service.ts`, checked against Partner docs v2.0.0 "Errors" on
+  2026-12-03; the Super Admin gerai page shows the code with its operator hint):
+
+  | Partner answer | State | Registration unit | Next step |
+  |---|---|---|---|
+  | `201`/`200` with `apiKey` (incl. `alreadyRegistered: true`) | `connected` | spent | none |
+  | `200` with `apiKey: null` (key disabled at Mengantar) | `provider_restricted` | spent | Mengantar contact |
+  | `409 EMAIL_ALREADY_REGISTERED` | `existing_account_required` | released | owner pastes own key (BYOK) |
+  | `403 SELLER_DEACTIVATED`, `403 API_KEY_DISABLED` | `provider_restricted` | released | stop retrying; Mengantar contact |
+  | `503 KEY_PROVISIONING_FAILED` | `registration_unknown` → read-back | spent | `sellers/list` + `sellers/api-key` |
+  | `400 MISSING_FIELDS`, `INVALID_NAME`, `INVALID_EMAIL`, `INVALID_PHONE`, `INVALID_EXTERNAL_USER_ID`, `PASSWORD_NOT_ALLOWED`, `PHONE_NOT_ALLOWED` | `registration_pending` + code | released | fix the data first; a manual retry unchanged gets the same answer (no automatic retry exists) |
+  | `401 INVALID_TIMESTAMP`, `401 UNAUTHORIZED`, `403 IP_NOT_ALLOWED`, `403 PARTNER_DEACTIVATED`, `429`, 3xx | `registration_pending` + code | released | platform fix; the 403s and 3xx alert at once |
+  | timeout, network, relay duplicate, 5xx | `registration_unknown` → read-back | kept | never register blindly |
 
 ### 4.4 Public API hardening without an IP allowlist (DEC-232)
 
@@ -189,8 +210,17 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
   returned). Edited in `Sistem & Audit › Integrasi Mengantar` (`owner_recent`, audited, field names only). So the
   Partner Secret can now live in D1 as ciphertext, not only in the Worker secret store. In relay transport the
   upstream host is decided by the relay's own `MENGANTAR_PARTNER_ORIGIN`, not by the Worker: production points it at
-  `https://app.mengantar.com`, because `api-public.mengantar.com` answers Partner routes with a 301 and the relay
-  never follows redirects (§4.3).
+  `https://app.mengantar.com`, because on 2026-11-23 `api-public.mengantar.com` answered Partner routes with a 301 and
+  the relay never follows redirects (§4.3). **Re-checked 2026-12-03:** the Partner docs (v2.0.0) name
+  `https://api-public.mengantar.com` as the production base URL and Mengantar's reply of 2026-12-01 says the same, but
+  an unsigned `POST /api/partner/v1/sellers/list` still gets nginx `301` from `api-public` to `app.mengantar.com`,
+  while `app.mengantar.com` answers it directly (`401 INVALID_TIMESTAMP`, the expected refusal without headers). Only
+  the docs pages redirect the other way (`app` → `api-public`). The relay therefore stays on `app.mengantar.com`; a 301
+  on a POST must never be followed (clients replay it as a GET, and the signed request would leave the pinned host).
+  Switch to `api-public` only after the same probe answers there without a redirect (owner approval: relay env on
+  `99ribu-prod` plus `wrangler.jsonc`). Any 3xx from a Partner call raises the owner alert `partner_api_redirect`, so a
+  later flip on Mengantar's side is seen at the first failed registration or key read-back. The Public API origin is deploy config only
+  (`MENGANTAR_PUBLIC_ORIGIN`): the Super Admin form shows it read-only, because `publicClient` never read the D1 value.
 - DNS: `relay.geraiexpress.com` A record, proxied, to `149.28.129.53`; covered by the existing
   `*.geraiexpress.com` Origin CA certificate; zone SSL mode Full (strict).
 - `apps/worker` binds explicit hostnames only (`app.`, `owner.`, `hooks.`, apex, `*.geraimitra.com`), **never**

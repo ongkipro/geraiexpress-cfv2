@@ -167,6 +167,20 @@ describe("cancellation", () => {
     expect([...mockCreated.values()].find((o) => o.destinationMark === s2.toUpperCase())!.status).toBe("CANCELED")
   })
 
+  it("a courier-canceled (before pickup) issued order can still be cancelled: DELETE refunds once (Public API v2.0.7)", async () => {
+    const t = await checkoutGerai("batalkurir")
+    const slug = await readyInv(t)
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    const order = [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!
+    const afterIssue = mockSeller.balanceIdr
+    Object.assign(order, { status: "CANCELED", statusCategory: "CANCELED", courierCanceledBeforePickup: true })
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE shipments SET provider_status = 'cancelled' WHERE slug = ?", slug))
+    const res = await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "dibatalkan kurir" })
+    expect(((await res.json()) as { data: { state: string } }).data.state).toBe("cancelled")
+    expect(mockSeller.balanceIdr).toBe(afterIssue + order.cost)
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ status: "cancelled", custody_stage: "cancelled_local" })
+  })
+
   it("cancel with unknown outcome → read-back decides (timeout after delete → cancelled; read-back down → cancel_unknown → later resolved)", async () => {
     const t = await checkoutGerai("batalbelum")
     const a = await readyInv(t)

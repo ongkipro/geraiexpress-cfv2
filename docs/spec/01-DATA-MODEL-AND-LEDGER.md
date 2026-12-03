@@ -184,6 +184,14 @@ provider reports it (custody wins, combine table below).
      | 91 | `lost` (terminal) |
      | 92 | `delivered` (terminal) |
 
+     Category mapping (`mapMengantarCategory`, checked against the Mengantar Order Status Reference Sheet on
+     2026-12-03): forward pickup scans `PICKED UP`, `PICKED` (SiCepat), `ORIGIN GATEWAY` (JNE), `HANDOVER COURIER`
+     (SAP), plus `ON DELIVERY` and `DELIVERY COURIER` → `in_transit`; `RTS`, `RETURN IN PROGRESS`, `PREPARING FOR
+     RTS`, `DELIVERY RETURN` → `rts_in_transit`. Middle-mile names shared by both legs (`OUTGOING`, `INCOMING`,
+     `IN WAREHOUSE`, `ON TRANSIT`, `ON PROCESS`, `GATEWAY PROCESS`, `INBOUND PROCESS`) and problem categories stay
+     history-only (`null`): because the key orders by minute before rank, mapping them would pull a returning parcel
+     back to `in_transit`.
+
   2. **Custody projection** (`custody_stage`), from verified local actions only, monotone (never decreases):
      `none` 0 → `handed_to_courier` 1 (manifest handover, spec 04) → `rts_at_gerai` 2 (Meja Retur intake) →
      `rts_returned_to_sender` 3 (OTP-verified handback) or `cancelled_local` 3 (cancel before pickup, provider cancel

@@ -216,6 +216,9 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(page.getByText(/^Dipilih: Dago, Coblong/)).toBeVisible()
   // Sol R1: the consent names the exact Mengantar email, and changing that email clears the consent.
   await expect(page.locator("[data-seller-email]")).toHaveText(seller1)
+  // Partner docs ("What Mengantar expects from you"): the gerai agrees to Mengantar's own terms, so both are linked.
+  await expect(page.getByRole("link", { name: "Syarat & Ketentuan" })).toHaveAttribute("href", "https://www.mengantar.com/terms/")
+  await expect(page.getByRole("link", { name: "Kebijakan Privasi Mengantar" })).toHaveAttribute("href", "https://www.mengantar.com/privacy-policy/")
   await page.getByRole("checkbox").check()
   await expect(page.getByRole("button", { name: "Ajukan Gerai" })).toBeEnabled()
   await page.locator("[data-wizard]").getByRole("button", { name: "← Kembali" }).click()

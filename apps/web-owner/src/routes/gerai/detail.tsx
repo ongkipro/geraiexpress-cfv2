@@ -47,6 +47,27 @@ const DISC_STATE: Record<DiscountRule["verification_state"], { label: string; to
   belum_diterapkan: { label: "Belum diverifikasi", tone: "warn" },
   selisih: { label: "Selisih", tone: "danger" },
 }
+// Partner API "What to do" (Partner docs v2.0.0, Errors), in operator words. Unknown codes fall back to the raw code.
+const ERROR_HINT: Record<string, string> = {
+  EMAIL_ALREADY_REGISTERED: "Email sudah punya akun Mengantar. Minta pemilik menempelkan API key sendiri.",
+  PHONE_NOT_ALLOWED: "Nomor HP penanggung jawab diblokir Mengantar. Minta nomor lain atau minta pemilik menghubungi Mengantar.",
+  INVALID_PHONE: "Nomor HP penanggung jawab ditolak. Perbaiki datanya sebelum mengulang.",
+  INVALID_EMAIL: "Email seller ditolak. Perbaiki datanya sebelum mengulang.",
+  INVALID_NAME: "Nama usaha ditolak. Perbaiki datanya sebelum mengulang.",
+  MISSING_FIELDS: "Data pendaftaran tidak lengkap. Perbaiki datanya sebelum mengulang.",
+  DAILY_REGISTRATION_LIMIT: "Kuota pendaftaran harian habis. Ulangi setelah pukul 00.00 WIB.",
+  RATE_LIMITED: "Batas permintaan per menit tercapai. Ulangi sebentar lagi.",
+  SELLER_DEACTIVATED: "Akun seller dinonaktifkan Mengantar. Jangan diulang; hubungi tim Mengantar.",
+  API_KEY_DISABLED: "API key seller dimatikan Mengantar. Jangan diulang; hubungi tim Mengantar.",
+  SELLER_NOT_FOUND: "Seller tidak ditemukan di akun partner kita. Periksa Seller ID.",
+  KEY_PROVISIONING_FAILED: "Seller sudah dibuat tetapi kunci belum terbit. Ulangi pendaftaran untuk mengambil kuncinya.",
+  NOT_FOUND_ON_READBACK: "Mengantar belum membuat seller ini. Ulangi pendaftaran.",
+  IP_NOT_ALLOWED: "IP server tidak ada di allowlist Mengantar. Periksa relay.",
+  UNAUTHORIZED: "Partner ID atau secret ditolak. Periksa Integrasi Mengantar.",
+  INVALID_TIMESTAMP: "Jam server ditolak Mengantar. Periksa sinkronisasi jam.",
+}
+const errorHint = (code: string) => ERROR_HINT[code] ?? (/^HTTP_3\d\d$/.test(code) ? "Host Partner API dialihkan (redirect). Periksa origin relay di Sistem & Audit › Integrasi Mengantar." : null)
+
 const pct = (bps: number | null) => (bps === null ? "—" : `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 2).replace(".", ",")}%`)
 
 export function GeraiDetailPage() {
@@ -79,7 +100,7 @@ export function GeraiDetailPage() {
             <KV label="Lingkungan">{data.connection?.environment === "production" ? "Produksi" : data.connection ? "Sandbox" : "—"}</KV>
             {sellerId ? <KV label="Seller ID Mengantar"><span className="font-mono text-xs break-all">{sellerId}</span></KV> : null}
             {rotationState !== "idle" ? <KV label="Status rotasi kunci"><StatusBadge tone="warn">{ROTATION[rotationState]}</StatusBadge></KV> : null}
-            {data.last_error_code ? <KV label="Kode terakhir"><span className="font-mono">{data.last_error_code}</span></KV> : null}
+            {data.last_error_code ? <KV label="Kode terakhir"><span className="font-mono">{data.last_error_code}</span>{errorHint(data.last_error_code) ? <span className="mt-1 block text-xs text-muted-foreground">{errorHint(data.last_error_code)}</span> : null}</KV> : null}
           </dl>
           {retryable || canSyncKey || needsResolve ? (
             <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">

@@ -395,7 +395,6 @@ function MengantarConfig() {
 function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onSaved: () => void }) {
   const [partnerId, setPartnerId] = useState(data.partnerId)
   const [partnerOrigin, setPartnerOrigin] = useState(data.partnerOrigin === "mock" ? "" : data.partnerOrigin)
-  const [publicOrigin, setPublicOrigin] = useState(data.publicOrigin === "mock" ? "" : data.publicOrigin)
   const [relayUrl, setRelayUrl] = useState(data.relayUrl)
   const [partnerSecret, setPartnerSecret] = useState("")
   const [relaySecret, setRelaySecret] = useState("")
@@ -410,7 +409,6 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
   const dirty =
     partnerId.trim() !== data.partnerId ||
     partnerOrigin.trim() !== (data.partnerOrigin === "mock" ? "" : data.partnerOrigin) ||
-    publicOrigin.trim() !== (data.publicOrigin === "mock" ? "" : data.publicOrigin) ||
     relayUrl.trim() !== data.relayUrl ||
     partnerSecret.trim().length > 0 ||
     relaySecret.trim().length > 0
@@ -424,7 +422,6 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
     const payload: Record<string, unknown> = { reason }
     if (partnerId.trim() !== data.partnerId) payload.partnerId = partnerId.trim()
     if (partnerOrigin.trim() !== (data.partnerOrigin === "mock" ? "" : data.partnerOrigin)) payload.partnerOrigin = partnerOrigin.trim()
-    if (publicOrigin.trim() !== (data.publicOrigin === "mock" ? "" : data.publicOrigin)) payload.publicOrigin = publicOrigin.trim()
     if (relayUrl.trim() !== data.relayUrl) payload.relayUrl = relayUrl.trim()
     if (partnerSecret.trim()) payload.partnerSecret = partnerSecret.trim()
     if (relaySecret.trim()) payload.relaySecret = relaySecret.trim()
@@ -533,10 +530,10 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
               <Input id="mg-partner-origin" value={partnerOrigin} onChange={(e) => setPartnerOrigin(e.target.value)} placeholder="https://app.mengantar.com" autoComplete="off" />
               {errors.partnerOrigin ? <FieldError>{errors.partnerOrigin}</FieldError> : <FieldDescription>{data.transport === "relay" ? "Origin HTTPS Partner API (tanpa path). Pada mode relay, upstream utama tetap dikunci di server relay." : "Origin HTTPS Partner API (tanpa path)."}</FieldDescription>}
             </Field>
-            <Field data-invalid={errors.publicOrigin ? true : undefined}>
+            <Field>
               <FieldLabel htmlFor="mg-public-origin">Public API Origin</FieldLabel>
-              <Input id="mg-public-origin" value={publicOrigin} onChange={(e) => setPublicOrigin(e.target.value)} placeholder="https://api-public.mengantar.com" autoComplete="off" />
-              {errors.publicOrigin ? <FieldError>{errors.publicOrigin}</FieldError> : <FieldDescription>Origin HTTPS Public API untuk cek ongkir & resi.</FieldDescription>}
+              <Input id="mg-public-origin" value={data.publicOrigin === "mock" ? "Mock lokal" : data.publicOrigin} readOnly aria-readonly="true" className="bg-muted" />
+              <FieldDescription>Dipakai untuk cek ongkir & resi. Diatur lewat konfigurasi deploy, tidak dapat diubah di sini.</FieldDescription>
             </Field>
             <Field data-invalid={errors.relayUrl ? true : undefined}>
               <FieldLabel htmlFor="mg-relay-url">URL Partner Relay</FieldLabel>

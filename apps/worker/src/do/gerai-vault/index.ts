@@ -12,7 +12,7 @@ import { sha256Hex, timingSafeEqualStr } from "../../crypto"
 import { publicClient, resolvePartnerClient } from "../../mengantar/factory"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
-import { nextPickupSlot, pickupVolume, posCodRefusal, type Courier, type CourierRate, type OrderItem } from "@gx/mengantar-sdk"
+import { MengantarError, nextPickupSlot, pickupVolume, posCodRefusal, type Courier, type CourierRate, type OrderItem } from "@gx/mengantar-sdk"
 import { safeLink, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recordCodOutcome, searchRecipients, searchSenders, senderCounts, updateRecipient, updateSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
 import { phoneHmac } from "../../admin/monitor"
@@ -194,7 +194,7 @@ export type SettingsView = {
   cashierMayPay: boolean
 }
 
-export type FinanceRun = { trigger: string; pages: number; rows: number; newRows: number; linked: number; unlinked: number; balance: number | null; gaps: number; capped: boolean; error: string | null; recovery?: { resolved: number; paid: number; skipped: number } }
+export type FinanceRun = { trigger: string; pages: number; rows: number; newRows: number; linked: number; unlinked: number; balance: number | null; gaps: number; capped: boolean; error: string | null; /** Mengantar answered `403` without `IP_NOT_ALLOWED`: the stored seller key is likely stale (spec 10 §4.4). */ keyRejected?: boolean; recovery?: { resolved: number; paid: number; skipped: number } }
 
 function preflightOf(sql: SqlStorage, s: Record<string, SqlStorageValue>, q: QuoteRow | null): ShipmentDetail["preflight"] {
   if (!q || s.dispatch_state !== "draft" || q.cod_fee_mode !== "none") return { balance_sufficient: null, synced_balance_idr: null, estimated_debit_idr: null }
@@ -1312,7 +1312,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (s.dispatch_state === "cancelled") return { ok: true, value: { state: "cancelled" } }
     if (s.counter_payment_status === "paid") return { ok: false, error: { status: 409, code: "VOID_PAYMENT_FIRST", message: "Batalkan pembayaran dulu, baru kiriman bisa dibatalkan." } }
     if (["issuing_in_flight", "reconciliation_needed"].includes(s.dispatch_state)) return { ok: false, error: { status: 409, code: "DISPATCH_UNRESOLVED", message: "Status penerbitan belum pasti. Tunggu pemeriksaan selesai." } }
-    if (s.custody_stage !== "none" || !["draft", "failed", "issued", "provider_unpaid_hold", "cancel_unknown"].includes(s.dispatch_state) || (s.provider_status && !["ready_for_pickup"].includes(s.provider_status))) {
+    // A courier-canceled order stays cancellable (Public API v2.0.7: deleted and refunded once when canceled before
+    // pickup; otherwise Mengantar refuses and the read-back decides). Never once it is in our or the courier's custody.
+    if (s.custody_stage !== "none" || !["draft", "failed", "issued", "provider_unpaid_hold", "cancel_unknown"].includes(s.dispatch_state) || (s.provider_status && !["ready_for_pickup", "cancelled"].includes(s.provider_status))) {
       return { ok: false, error: { status: 409, code: "CANNOT_CANCEL", message: "Kiriman sudah dijemput atau diserahkan; tidak bisa dibatalkan di sini." } }
     }
     const finishCancel = (at: number) => {
@@ -1694,6 +1696,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       result.gaps = settled.gaps
     } catch (err) {
       result.error = err instanceof Error ? err.message.slice(0, 160) : "sync failed"
+      // Live Mengantar answers an invalid or replaced key with `403 "Not allowed"` (no code); IP refusals carry a code.
+      if (err instanceof MengantarError && err.status === 403 && err.code !== "IP_NOT_ALLOWED") result.keyRejected = true
       sql.exec("UPDATE finance_sync_state SET running_since = NULL, last_error = ? WHERE id = 1", result.error)
       sql.exec("UPDATE mengantar_connections SET last_sync_status = 'error'")
     }
@@ -3006,16 +3010,18 @@ export class GeraiVaultDO extends DurableObject<Env> {
    */
   async syncSellerKeyFromPartner(
     tenantId: string,
-    input: { apiKey: string; actorId: string; actorType: "user" | "super_admin"; reason: string; now: number },
+    input: { apiKey: string; actorId: string; actorType: "user" | "super_admin" | "system"; reason: string; now: number },
   ): Promise<{ ok: true; value: { changed: boolean; keyVersion: number; webhookSecretReset: boolean } } | { ok: false; refused: VaultRefusal | "NO_SELLER" | "KEY_ROTATING" }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
+    const who = input.actorType === "system" ? "system" : "user"
+    const whoId = input.actorType === "system" ? null : input.actorId
     const row = readConnection(this.ctx.storage.sql)
     if (!row?.seller_id || row.onboarding_state !== "connected") return { ok: false, refused: "NO_SELLER" }
     if (row.rotation_state !== "idle") return { ok: false, refused: "KEY_ROTATING" }
     const oldKey = row.encrypted_api_key ? await decryptString(this.env.KEK_SECRET, row.encrypted_api_key, `seller-key:${tenantId}`) : null
     if (oldKey === input.apiKey) {
-      this.audit(tenantId, input.now, "user", input.actorId, "mengantar.key_synced_from_partner", {
+      this.audit(tenantId, input.now, who, whoId, "mengantar.key_synced_from_partner", {
         changed: false,
         keyVersion: row.key_version,
         initiatedBy: input.actorType,
@@ -3040,7 +3046,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         input.now,
       )
       if (wasActive && pollCandidates(sql, 1).length > 0) setTimer(sql, "status_poll", input.now + POLL_INTERVAL_INACTIVE_MS, "earliest")
-      this.audit(tenantId, input.now, "user", input.actorId, "mengantar.key_synced_from_partner", {
+      this.audit(tenantId, input.now, who, whoId, "mengantar.key_synced_from_partner", {
         changed: true,
         keyVersion: nextVersion,
         webhookSecretReset: wasActive,

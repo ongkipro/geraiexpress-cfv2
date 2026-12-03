@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { sha256Hex } from "../../src/crypto"
 import { decryptString } from "../../src/crypto/aead"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
-import { revokeExpiredRoutes, resolveKeyRotation, rotateSellerKey, syncSellerKey } from "../../src/do/gerai-vault/credentials/rotation"
+import { consumeFinanceBatch, type FinanceMessage } from "../../src/cron/finance"
+import { healRejectedKey, revokeExpiredRoutes, resolveKeyRotation, rotateSellerKey, syncSellerKey } from "../../src/do/gerai-vault/credentials/rotation"
 import { hostCache } from "../../src/host/lookup"
 import { partnerClient } from "../../src/mengantar/factory"
 import { mockFaults, mockSellerSelfRegenerate, resetMock } from "../../src/mengantar/mock"
@@ -215,5 +216,62 @@ describe("Partner API v2 key sync & terminal refusal handling", () => {
     expect(res).toEqual({ state: "restricted", code: "API_KEY_DISABLED" })
     const view = await (await appGet("/settings/mengantar", t.cookie)).json()
     expect(view).toMatchObject({ data: { onboardingState: "provider_restricted", lastErrorCode: "API_KEY_DISABLED", canSyncKey: false } })
+  })
+})
+
+describe("scheduled self-heal of a stale seller key (Partner docs: fetch the current key on an invalid-key answer)", () => {
+  const cronBatch = (tenantId: string) => {
+    const acked: string[] = []
+    return {
+      acked,
+      batch: { queue: "gx-mengantar-finance-sync", messages: [{ body: { tenant_id: tenantId, trigger: "cron" as const }, ack: () => acked.push("ack"), retry: () => acked.push("retry") }] } as unknown as MessageBatch<FinanceMessage>,
+    }
+  }
+
+  it("403 \"Not allowed\" on the cron sync reads the current key back once (no regenerate), audits as system, then rate-limits", async () => {
+    const t = await seedRotatable("heal1")
+    const v0 = (await conn(t.vault)).key_version
+    expect(mockSellerSelfRegenerate(t.sellerId, "API-SELF-ROTATED-HEAL")).toBe(true)
+    mockFaults.publicKeyRejected = true
+    const first = cronBatch(t.tenantId)
+    await consumeFinanceBatch(first.batch, env)
+    expect(first.acked).toEqual(["ack"])
+    expect(await storedKey(t)).toBe("API-SELF-ROTATED-HEAL")
+    expect((await conn(t.vault)).key_version).toBe(v0 + 1)
+    // Read-back only: Mengantar still holds the self-rotated key (a regenerate would have replaced it).
+    expect(await mengantarKey(t.sellerId)).toBe("API-SELF-ROTATED-HEAL")
+    expect(await audits(t.vault)).toContain("mengantar.key_synced_from_partner")
+    const actor = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) =>
+      s.storage.sql.exec<{ actor_type: string }>("SELECT actor_type FROM audit_logs WHERE action = 'mengantar.key_synced_from_partner'").one(),
+    )
+    expect(actor.actor_type).toBe("system")
+    // A second refusal inside the 6 h window does not call Partner again.
+    expect(mockSellerSelfRegenerate(t.sellerId, "API-SELF-ROTATED-AGAIN")).toBe(true)
+    await consumeFinanceBatch(cronBatch(t.tenantId).batch, env)
+    expect(await storedKey(t)).toBe("API-SELF-ROTATED-HEAL")
+    expect(await healRejectedKey(env, t.tenantId, Date.now())).toBe("skipped")
+  })
+
+  it("an unchanged key after the read-back alerts the owner instead of looping; IP_NOT_ALLOWED never triggers the heal", async () => {
+    const t = await seedRotatable("heal2")
+    mockFaults.publicIpNotAllowed = true
+    const ip = await t.vault.financeSync(t.tenantId, "cron")
+    expect(ip.ok && ip.value.keyRejected).toBeFalsy()
+    delete mockFaults.publicIpNotAllowed
+
+    mockFaults.publicKeyRejected = true
+    const run = await t.vault.financeSync(t.tenantId, "cron")
+    expect(run).toMatchObject({ ok: true, value: { keyRejected: true } })
+    expect(await healRejectedKey(env, t.tenantId, Date.now())).toMatchObject({ state: "synced", changed: false })
+    const alert = await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = ?").bind(`seller_key_rejected.${t.tenantId}`).first<{ count: number }>()
+    expect(alert?.count).toBe(1)
+  })
+
+  it("a Partner 3xx (wrong relay origin host) is an error, never followed, and alerts partner_api_redirect", async () => {
+    mockFaults.partnerRedirect = true
+    const out = await partnerClient(env).list({ externalUserId: "t-redirect" })
+    expect(out).toMatchObject({ kind: "error", status: 301, code: "HTTP_301" })
+    const alert = await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = 'partner_api_redirect'").first<{ count: number }>()
+    expect(alert?.count).toBe(1)
   })
 })

@@ -49,7 +49,8 @@ const ms = (v: unknown): number | null => {
 }
 
 /** Sub-item fields kept in the mirror; receiver name/phone, goods and pickup names are never stored. */
-const PII = ["RECEIVER_NAME", "RECEIVER_PHONE", "RECEIVER_ADDRESS", "GOODS_DESC", "PICKUP_NAME", "PICKUP_PHONE", "PICKUP_ADDRESS", "SHIPPER_NAME", "SHIPPER_PHONE"]
+// `paymentSettings` (Public API v2.0.7): the seller's bank account name and masked number — never mirrored.
+const PII = ["RECEIVER_NAME", "RECEIVER_PHONE", "RECEIVER_ADDRESS", "GOODS_DESC", "PICKUP_NAME", "PICKUP_PHONE", "PICKUP_ADDRESS", "SHIPPER_NAME", "SHIPPER_PHONE", "paymentSettings"]
 export function stripPii(o: Raw): Raw {
   const out: Raw = {}
   for (const [k, v] of Object.entries(o)) {

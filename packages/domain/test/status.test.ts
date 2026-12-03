@@ -63,6 +63,11 @@ describe("Mengantar mapping and dates", () => {
     expect(mapMengantarCategory("cancelled")).toBe("cancelled")
     expect(mapMengantarCategory("DELIVERED")).toBe("delivered")
     expect(mapMengantarCategory("SOMETHING NEW")).toBeNull()
+    // Order Status Reference Sheet 2026-12-03: forward-only pickup scans and return-leg categories.
+    for (const c of ["PICKED", "ORIGIN GATEWAY", "HANDOVER COURIER"]) expect(mapMengantarCategory(c), c).toBe("in_transit")
+    for (const c of ["RETURN IN PROGRESS", "PREPARING FOR RTS", "DELIVERY RETURN"]) expect(mapMengantarCategory(c), c).toBe("rts_in_transit")
+    // Shared middle-mile names stay history-only (they also appear on the return leg).
+    for (const c of ["OUTGOING", "INCOMING", "IN WAREHOUSE", "ON TRANSIT", "ON PROCESS"]) expect(mapMengantarCategory(c), c).toBeNull()
   })
   it("parses DD-MM-YYYY HH:mm in Asia/Jakarta", () => {
     expect(parseJakartaMinute("15-11-2026 10:15")).toBe(Date.parse("2026-11-15T03:15:00Z"))

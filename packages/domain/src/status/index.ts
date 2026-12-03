@@ -87,7 +87,15 @@ export function mapMengantarCategory(raw: string | null | undefined): ProviderSt
     case "ACTIVE/WAITING NEXT PROCESS":
     case "PICKUP FAILED":
       return "ready_for_pickup"
+    // Forward-leg-only categories from the Order Status Reference Sheet (read 2026-12-03): SiCepat `PICKED`, JNE
+    // `ORIGIN GATEWAY`, SAP `HANDOVER COURIER`. lazy: shared middle-mile names (OUTGOING, INCOMING, IN WAREHOUSE,
+    // ON TRANSIT, ON PROCESS, GATEWAY/INBOUND PROCESS) also occur on the return leg, and the reducer orders by event
+    // minute before rank, so mapping them would pull a returning parcel back to in_transit; they stay history-only
+    // until the reducer keeps return legs monotone.
     case "PICKED UP":
+    case "PICKED":
+    case "ORIGIN GATEWAY":
+    case "HANDOVER COURIER":
     case "ON DELIVERY":
     case "DELIVERY COURIER":
       return "in_transit"
@@ -96,6 +104,9 @@ export function mapMengantarCategory(raw: string | null | undefined): ProviderSt
     case "RTS":
     case "RETURN":
     case "ON RETURN":
+    case "RETURN IN PROGRESS":
+    case "PREPARING FOR RTS":
+    case "DELIVERY RETURN":
       return "rts_in_transit"
     case "RETURNED":
     case "RTS DELIVERED":

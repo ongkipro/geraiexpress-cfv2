@@ -33,6 +33,10 @@ export const mockFaults: {
   listIgnoresFilter?: true
   /** Every Public API call answers `403 IP_NOT_ALLOWED` (DEC-232 alert drill). */
   publicIpNotAllowed?: true
+  /** Every Public API call answers live Mengantar's `403 {"message":"Not allowed"}` (stale or invalid seller key). */
+  publicKeyRejected?: true
+  /** Every Partner call answers the nginx 301 that `api-public` gives `/api/partner/v1/*` today (spec 10 §5). */
+  partnerRedirect?: true
   /** `POST /address` waits on this promise first (tests interleave a request while dispatch is awaiting). */
   addressGate?: Promise<void>
   /** The next area search waits on this promise first (one-shot; TASK-701 R2-F1 holds an older display publication). */
@@ -59,7 +63,7 @@ export const mockSeller = { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCall
 /** `/invoices` rows this mock seller returns (newest first by `createdAt`); tests push fixtures here. */
 export const mockInvoices: Array<Record<string, unknown>> = []
 
-type MockOrder = { _id: string; ORDER_ID: string; cnote_no: string | null; batch: string; batch_id: string; isPaid: boolean; status: string; statusCategory: string; destinationMark: string; DESTINATION_CODE: string | null; WEIGHT: string; COD_FEE: string; courier: string; cost: number; history: Array<{ date: string; statusCategory: string }> }
+type MockOrder = { _id: string; ORDER_ID: string; cnote_no: string | null; batch: string; batch_id: string; isPaid: boolean; status: string; statusCategory: string; destinationMark: string; DESTINATION_CODE: string | null; WEIGHT: string; COD_FEE: string; courier: string; cost: number; history: Array<{ date: string; statusCategory: string }>; /** Courier canceled before pickup (v2.0.7: deletable, refunded once). */ courierCanceledBeforePickup?: boolean; refunded?: boolean }
 /** Orders created through the mock `POST /order`, by ORDER_ID. */
 export const mockCreated = new Map<string, MockOrder>()
 const idempotent = new Map<string, { status: number; body: unknown }>()
@@ -93,6 +97,8 @@ export const mockFetch: typeof fetch = async (input, init) => {
   const p = url.pathname
   if (p.startsWith("/api/public/")) mockLog.push({ path: p.replace(/^\/api\/public\/[^/]+/, ""), method: init?.method ?? "GET", body })
   if (mockFaults.publicIpNotAllowed && p.startsWith("/api/public/")) return json(403, { success: false, code: "IP_NOT_ALLOWED", message: "IP not allowed" })
+  if (mockFaults.publicKeyRejected && p.startsWith("/api/public/")) return json(403, { success: false, message: "Not allowed" })
+  if (mockFaults.partnerRedirect && p.startsWith("/api/partner/")) return new Response("<html>301 Moved Permanently</html>", { status: 301, headers: { location: `https://app.mengantar.com${p}`, "content-type": "text/html" } })
   if (p === "/api/partner/v1/sellers") {
     if (String(body.email).startsWith("timeout")) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     const existing = sellers.get(body.externalUserId)
@@ -341,6 +347,10 @@ export const mockFetch: typeof fetch = async (input, init) => {
         o.status = "CANCELED"
         o.statusCategory = "CANCELED"
         o.history.push({ date: jakartaNow(), statusCategory: "CANCELED" })
+      } else if (o && ["CANCELED", "CANCELLED"].includes(o.status) && o.courierCanceledBeforePickup && !o.refunded) {
+        // Docs v2.0.7: an order the courier canceled before pickup is deleted on Mengantar's side and refunded once.
+        if (o.isPaid) mockSeller.balanceIdr += o.cost
+        o.refunded = true
       }
     }
     if (fault === "timeout_after_delete") throw Object.assign(new Error("timeout"), { name: "TimeoutError" })

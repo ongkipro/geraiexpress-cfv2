@@ -71,7 +71,8 @@ export function validateApplication(input: ApplicationInput): { slug: string; bu
   const wa = normalizePhone(typeof input.contactWhatsapp === "string" ? input.contactWhatsapp : "")
   if (!PHONE_RE.test(wa)) throw new AppError(422, "INVALID_PHONE", "Nomor WhatsApp harus nomor HP Indonesia (08…).", { contactWhatsapp: "Contoh: 0812xxxxxxxx" })
   const email = typeof input.sellerEmail === "string" ? input.sellerEmail.trim().toLowerCase() : ""
-  if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/.test(email)) throw new AppError(422, "INVALID_EMAIL", "Email akun Mengantar tidak valid.", { sellerEmail: "Gunakan email yang Anda baca." })
+  // Partner `register` refuses an email over 254 characters (Partner docs v2.0.0): reject it here, not after approval.
+  if (email.length > 254 || !/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/.test(email)) throw new AppError(422, "INVALID_EMAIL", "Email akun Mengantar tidak valid.", { sellerEmail: "Gunakan email yang Anda baca." })
   const o = (input.outlet ?? {}) as Record<string, unknown>
   const areaId = typeof o.areaId === "string" ? o.areaId : ""
   // PR-01: submission is blocked until the pickup area resolved against Mengantar address search (24-hex id).
@@ -405,7 +406,7 @@ export async function reconcileRegistration(env: Env, tenantId: string, now: num
 /** BYOK fallback (PR-02): the verified owner pastes the key of their existing Mengantar account. */
 export async function connectByok(env: Env, tenantId: string, apiKey: string, now: number): Promise<{ state: OnboardingState }> {
   const key = apiKey.trim()
-  if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new AppError(422, "INVALID_KEY", "Format API key Mengantar tidak valid.", { apiKey: "Salin dari Pengaturan Akun → Integrasi Public API." })
+  if (!/^[A-Za-z0-9_-]{8,128}$/.test(key)) throw new AppError(422, "INVALID_KEY", "Format API key Mengantar tidak valid.", { apiKey: "Salin dari Mengantar › Pengaturan › Integrasi, tab API Key." })
   const vault = vaultFor(env, tenantId)
   const environment = env.GX_ENV === "production" ? "production" : "sandbox"
   // ADR-0003: a BYOK account is not a Partner seller of ours — no sellerId, no externalUserId (never reconciled

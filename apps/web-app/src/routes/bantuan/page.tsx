@@ -25,7 +25,7 @@ const GUIDES: Guide[] = [
       "Buka app.mengantar.com lalu masuk memakai email akun Mengantar yang Anda daftarkan.",
       "Bila akun dibuat otomatis oleh GeraiExpress dan belum punya kata sandi, klik Lupa Password di Mengantar untuk membuat kata sandi.",
       "Isi saldo Mengantar melalui menu Saldo / Top-up agar kiriman Non-COD langsung terbit resi otomatis.",
-      "Untuk kabar status otomatis, salin URL webhook dari Pengaturan › Mengantar ke Integrasi Public API di Mengantar, lalu simpan Webhook Secret-nya.",
+      "Untuk kabar status otomatis, salin URL webhook dari Pengaturan › Mengantar ke Mengantar › Pengaturan › Integrasi (tab Webhook), lalu simpan Webhook Secret-nya.",
     ],
     link: { to: "/pengaturan/mengantar", label: "Buka Pengaturan Mengantar", ownerOnly: true },
   },

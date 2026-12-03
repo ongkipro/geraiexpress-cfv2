@@ -87,7 +87,7 @@ function statusMeta(data: Settings | null): { label: string; tone: "safe" | "war
     return {
       label: "Webhook dijeda Mengantar",
       tone: "danger",
-      help: "Mengantar menjeda pengiriman webhook. Aktifkan kembali di Pengaturan Akun › Integrasi Public API di Mengantar. Status kiriman tetap kami periksa berkala setiap jam.",
+      help: "Mengantar menjeda pengiriman webhook. Aktifkan kembali di Mengantar › Pengaturan › Integrasi (tab Webhook). Status kiriman tetap kami periksa berkala setiap jam.",
     }
   }
   const connected = data.onboardingState === "connected" || data.onboardingState === "byok_connected" || Boolean(data.sellerId)
@@ -343,7 +343,7 @@ export function PengaturanMengantarPage() {
                   <CardDescription>
                     {data.onboardingState === "existing_account_required"
                       ? "Email Anda sudah terdaftar di Mengantar. Tempel API Key dari Seller Web Mengantar agar gerai langsung aktif."
-                      : "Gunakan API Key (diawali API-...) dari Pengaturan Akun › Integrasi Public API di Seller Web Mengantar."}
+                      : "Gunakan API Key (diawali API-...) dari Mengantar › Pengaturan › Integrasi, tab API Key."}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4 py-4 md:py-5">
@@ -357,7 +357,7 @@ export function PengaturanMengantarPage() {
                     maxLength={128}
                     required
                     error={byokErr}
-                    hint="Pastikan email dan nomor HP akun Mengantar Anda sudah terverifikasi agar menu pembuatan API Key aktif di Mengantar › Pengaturan Akun › Integrasi Public API."
+                    hint="Pastikan email dan nomor HP akun Mengantar Anda sudah terverifikasi agar menu pembuatan API Key aktif di Mengantar › Pengaturan › Integrasi, tab API Key."
                   />
                   {byokDone ? <FormAlert tone="safe">API Key Mengantar terhubung. Gerai siap cek ongkir dan terbitkan resi.</FormAlert> : null}
                 </CardContent>
@@ -461,7 +461,7 @@ export function PengaturanMengantarPage() {
 
                       <ol className="flex flex-col gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3.5 text-sm">
                         {[
-                          "Buka Mengantar › Pengaturan Akun › Integrasi Public API (bagian Webhook).",
+                          "Buka Mengantar › Pengaturan › Integrasi, tab Webhook.",
                           "Tempel URL webhook gerai di bawah ke kolom Webhook URL di Mengantar, lalu simpan dengan kode verifikasi.",
                           "Salin Webhook Secret yang otomatis dibuat Mengantar setelah URL disimpan, lalu tempel di formulir ini.",
                         ].map((t, i) => (

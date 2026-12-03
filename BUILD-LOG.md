@@ -1672,3 +1672,20 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Deploy:
   - Staging: Worker `3cdaac57-0613-49d8-9f5b-3d9846041683`, `do:migrate` 2/2 current (v26), probes **5/5 PASS**.
   - Production: Worker `9146b41a-7a11-4d0e-8d5c-bbef8334531a`, `do:migrate` 5/5 current (v26), probes **6/6 PASS**, live edge CSS verified on `geraiexpress.com`, `app.geraiexpress.com` (`index-Bsq9gQgv.css`), and `owner.geraiexpress.com` (`index-C-W2niel.css`).
+
+## 2026-12-03 — TASK-715 Mengantar docs refresh audit (branch `task-715`, not merged, not deployed)
+
+- Scope: Public API docs 2.0.0 → 2.0.7 and the Order Status Reference Sheet re-read; Partner docs v2.0.0 unchanged
+  apart from the seller menu path. Fixes: stale seller key self-heal from the finance cron (`healRejectedKey`), Public
+  API origin read-only in Super Admin, courier-canceled orders cancellable (refund once), `paymentSettings` stripped
+  from the invoice mirror, forward/return status categories, Mengantar menu copy. Create-order and estimate payloads
+  re-checked against the new 400 validations: no change needed.
+- Evidence: `pnpm check` (unit 309/309, Workers 520/520 after the redirect test, bundle audit 0 source maps / 0 secret literals);
+  mutations caught (cron wiring off → both self-heal cases fail; cancel and `paymentSettings` fixes reverted → their
+  cases fail; redirect alert off → its case fails); Playwright list 228 tests.
+- Partner docs v2.0.0 re-read (all 11 pages, device-local snapshot): unsigned `POST /api/partner/v1/sellers/list`
+  → `api-public` 301 to `app.mengantar.com`, `app` 401 `INVALID_TIMESTAMP`, sandbox 401; relay host unchanged, 3xx
+  alert `partner_api_redirect` added, Partner error table in spec 10 §4.3.
+- Rendered 390/1366 (local `wrangler dev`, `.dev.vars.example`): read-only Public API Origin, gerai error hint; e2e
+  `auth-stage` DEC-250 3/3 with the new consent-link assertions.
+- Open: Partner host question asked, awaiting Mengantar (2026-12-03; owner: both hosts official, docs name `api-public`), spec 10 §5; independent R4 review.

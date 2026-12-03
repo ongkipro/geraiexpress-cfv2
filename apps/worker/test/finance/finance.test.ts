@@ -33,7 +33,7 @@ async function issuedPair(t: Awaited<ReturnType<typeof checkoutGerai>>) {
 /** Every observed type (spec 09 §2.2) + one unknown, oldest first; running balance consistent. */
 function fixtures(non: { awb_number: string; mengantar_order_code: string }, cod: { awb_number: string; mengantar_order_code: string }) {
   return [
-    { _id: "inv01", inv_number: "INV-MGT-1", type: "typeAddBalance", status: "statusCleared", amount: 500000, total: 500000, balanceAmount: 514000, createdAt: iso(1), description: "Top up saldo" },
+    { _id: "inv01", paymentSettings: { bankName: "BCA", bankAccountName: "Rekening Contoh", bankAccountNumber: "******7890" }, inv_number: "INV-MGT-1", type: "typeAddBalance", status: "statusCleared", amount: 500000, total: 500000, balanceAmount: 514000, createdAt: iso(1), description: "Top up saldo" },
     { _id: "inv02", inv_number: "INV-MGT-2", type: "typePayment", status: "statusCleared", amount: -10000, total: -10000, balanceAmount: 504000, createdAt: iso(2), description: "Payment for Non-COD batch B-1", subItems: [{ cnote_no: non.awb_number, ORDER_ID: non.mengantar_order_code, amount: -10000, estimatedSpecialPrice: 10000, RECEIVER_NAME: "Rina Kartika", RECEIVER_PHONE: "085712348821", GOODS_DESC: "Pakaian" }] },
     { _id: "inv03", inv_number: "INV-MGT-3", type: "typeReconciliation", status: "statusCleared", amount: 140000, total: 140000, balanceAmount: 644000, createdAt: iso(3), subItems: [{ cnote_no: cod.awb_number, amount: 140000, COD_AMOUNT: 150000, estimatedSpecialPrice: 10000, COD_FEE: 4995.5, RECEIVER_NAME: "Rina Kartika" }, { cnote_no: "JX0000000001", amount: 5000 }] },
     { _id: "inv04", inv_number: "INV-MGT-4", type: "typePayment", status: "statusCleared", amount: -14000, total: -14000, balanceAmount: 630000, createdAt: iso(4), description: `Payment for returned order ${non.awb_number}` },
@@ -68,7 +68,7 @@ describe("finance sync", () => {
     expect(s.feeText).toBe("4995.5")
     const states = Object.fromEntries(s.mirror.map((m) => [m.invoice_id, m.link_state]))
     expect(states).toMatchObject({ inv01: "not_applicable", inv02: "linked", inv03: "partial", inv04: "linked", inv05: "linked", inv06: "not_applicable", inv07: "unknown_type", inv08: "not_applicable" })
-    expect(JSON.stringify(s.mirror)).not.toMatch(/Rina|085712348821|Pakaian/)
+    expect(JSON.stringify(s.mirror)).not.toMatch(/Rina|085712348821|Pakaian|Rekening Contoh|7890|paymentSettings/)
     const kinds = s.disc.map((d) => d.kind)
     expect(kinds).toContain("unknown_type")
     expect(kinds).toContain("unmatched")
