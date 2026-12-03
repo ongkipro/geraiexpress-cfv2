@@ -18,3 +18,17 @@
 
 Verification after the fix wave: `pnpm check` exit 0 (unit 309/309, Workers 516/516, bundle audit 0 maps / 0 secrets);
 `quote`, `settings`, `checkout`, `contacts`, `admin-shell`, `auth-stage` on 390 + 1280: 30 passed, 0 failed.
+
+## Round 2 (`R2-codex.md`, CHANGES REQUIRED)
+
+| ID | Sev | Disposition | Resolution and evidence |
+|---|---|---|---|
+| R2-1 | P2 | **Fixed** (pre-existing) | One `inDistrict` identity (district + city + province) filters both the kecamatan pool and the direct kelurahan search, with no fallback to unfiltered rows. Profil test types `baleharjo` inside Kec. Sukodono (Sidoarjo) and asserts no option from the Sragen namesake; restoring the fallback fails it (`Received: 1`). |
+| R2-2 | P2 | **Fixed** (pre-existing) | Direct kelurahan results are keyed by endpoint + kecamatan identity + query. |
+| R2-3 | P2 | **Fixed** (pre-existing) | An external change of `value` to `null` clears the kecamatan, both queries and both popup intents; in-picker edits clear `prevValueId` first, so they never take this path. |
+| R2-4 | P3 | **Fixed** | Escape with no popup mounted drops the pending open intent. Quote test types, presses Escape, waits 1.5 s: list hidden, text kept; removing the handler fails it (`Received: visible`). |
+| R2-5 | P3 | **Fixed** | Anchored popups clamp `min-width` to `min(anchor, available)`. |
+| R2-6 | P3 | **Fixed** (pre-existing) | The failure of the kelurahan request the field waits on renders as a field error, linked with `aria-describedby` and marking the input invalid. |
+
+Verification: `pnpm check` exit 0 (unit 309/309, Workers 516/516, bundle audit 0 maps / 0 secrets); `quote`, `settings`,
+`checkout`, `contacts`, `admin-shell`, `auth-stage`, `kiriman`, `pickup` on 390 + 1280: 34 passed, 0 failed.

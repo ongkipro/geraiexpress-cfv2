@@ -320,6 +320,11 @@ test("Profil Gerai: typing replaces a saved kecamatan, kelurahan fills the posta
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
   const kel = page.getByRole("combobox", { name: "Kelurahan / Desa" })
   await expect(kel).toBeFocused()
+  // A namesake kecamatan (Sukodono, Sragen) never leaks into Sukodono, Sidoarjo's kelurahan search (R2 review).
+  await kel.fill("baleharjo")
+  await page.waitForTimeout(1500)
+  await expect(page.getByRole("option", { name: /Baleharjo/i })).toHaveCount(0)
+  await kel.fill("")
   await page.getByRole("listbox", { name: "Hasil pencarian kelurahan" }).getByRole("option", { name: /Panjunan/i }).click()
   await expect(postal).toHaveValue("61216")
 })

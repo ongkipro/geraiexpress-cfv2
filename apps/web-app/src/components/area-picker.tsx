@@ -152,6 +152,9 @@ function SearchCombo<T>({
           arriving after a Tab would open under a field the operator already left. */}
       <div
         ref={anchor}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && !(open && items.length > 0)) onOpenChange(false)
+        }}
         onBlur={(e) => {
           if (!(open && items.length > 0) && !e.currentTarget.contains(e.relatedTarget as Node | null)) onOpenChange(false)
         }}
@@ -377,6 +380,13 @@ export function PreciseAreaPicker({
         setKecQuery(formatPlace(value.label))
       }
       setKelQuery(p.subdistrict)
+    } else {
+      // The parent cleared the area (e.g. `Batal` restores an empty form); in-picker edits clear `prevValueId` first.
+      setDistrict(null)
+      setKecQuery("")
+      setKelQuery("")
+      setKecOpen(false)
+      setKelOpen(false)
     }
   }
 
@@ -408,6 +418,16 @@ export function PreciseAreaPicker({
 
   // ---- 2. Fetch full kelurahan list for the selected Kecamatan ----
   const districtKey = district ? `${norm(district.district)}|${norm(district.city)}|${norm(district.province)}` : ""
+  /** A row belongs to the chosen kecamatan only when district, city and province agree (namesakes exist, e.g. Sukodono). */
+  const inDistrict = (a: Area) => {
+    if (!district) return true
+    const p = partsOf(a)
+    return (
+      norm(p.district) === norm(district.district) &&
+      (!district.city || !p.city || norm(p.city) === norm(district.city)) &&
+      (!district.province || !p.province || norm(p.province) === norm(district.province))
+    )
+  }
   const districtQuery = district ? [district.district, district.city].filter(Boolean).join(" ").trim() : ""
   const districtLoading = !!district && districtQuery.length >= 3 && districtPool.fetchedKey !== districtKey
   useEffect(() => {
@@ -416,13 +436,7 @@ export function PreciseAreaPicker({
     api<{ items: Area[] }>(`${endpoint}?q=${encodeURIComponent(districtQuery)}`)
       .then((r) => {
         if (!alive) return
-        const filtered = r.items.filter((a) => {
-          const p = partsOf(a)
-          if (norm(p.district) !== norm(district.district)) return false
-          if (district.city && p.city && norm(p.city) !== norm(district.city)) return false
-          return true
-        })
-        const merged = filtered.length ? filtered : r.items
+        const merged = r.items.filter(inDistrict)
         setDistrictPool((cur) => {
           const seen = new Map<string, Area>()
           for (const a of cur.key === districtKey ? cur.items : []) seen.set(a.id, a)
@@ -432,11 +446,12 @@ export function PreciseAreaPicker({
       })
       .catch((err) => {
         if (!alive) return
-        setDistrictPool((cur) => ({ key: districtKey, fetchedKey: districtKey, items: cur.key === districtKey ? cur.items : [], err: err instanceof ApiError ? err.body.message : "Daftar kelurahan gagal dimuat." }))
+        setDistrictPool((cur) => ({ key: districtKey, fetchedKey: districtKey, items: cur.key === districtKey ? cur.items : [], err: err instanceof ApiError ? err.body.message : "Daftar kelurahan gagal dimuat. Periksa koneksi lalu ketik ulang." }))
       })
     return () => {
       alive = false
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `inDistrict` reads `district`, already a dependency
   }, [district, districtKey, districtQuery, endpoint])
 
   // ---- 3. Kelurahan filtering & direct/fallback search ----
@@ -454,7 +469,9 @@ export function PreciseAreaPicker({
 
   const needRemoteKel = (!district && kelTrim.length >= 3) || (!!district && !value && kelTrim.length >= 3 && localKelMatches.length === 0)
   const remoteKelQuery = district ? `${kelTrim} ${district.district}`.trim() : kelTrim
-  const kelRemoteLoading = needRemoteKel && kelRemote.q !== remoteKelQuery
+  // Results belong to one endpoint + kecamatan identity + query: a namesake kecamatan never inherits them.
+  const remoteKelKey = `${endpoint}|${districtKey}|${remoteKelQuery}`
+  const kelRemoteLoading = needRemoteKel && kelRemote.q !== remoteKelKey
 
   useEffect(() => {
     if (!needRemoteKel) return
@@ -463,29 +480,28 @@ export function PreciseAreaPicker({
       api<{ items: Area[] }>(`${endpoint}?q=${encodeURIComponent(remoteKelQuery)}`)
         .then((r) => {
           if (!alive) return
-          const items = district
-            ? r.items.filter((a) => {
-                const p = partsOf(a)
-                return norm(p.district) === norm(district.district) && (!district.city || !p.city || norm(p.city) === norm(district.city))
-              })
-            : r.items
-          setKelRemote({ q: remoteKelQuery, items: items.length ? items : r.items, err: null })
+          setKelRemote({ q: remoteKelKey, items: r.items.filter(inDistrict), err: null })
         })
         .catch((err) => {
-          if (alive) setKelRemote({ q: remoteKelQuery, items: [], err: err instanceof ApiError ? err.body.message : "Pencarian kelurahan gagal. Coba lagi." })
+          if (alive) setKelRemote({ q: remoteKelKey, items: [], err: err instanceof ApiError ? err.body.message : "Pencarian kelurahan gagal. Coba lagi." })
         })
     }, 250)
     return () => {
       alive = false
       clearTimeout(t)
     }
-  }, [needRemoteKel, remoteKelQuery, district, endpoint])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `inDistrict` reads `district`, already a dependency
+  }, [needRemoteKel, remoteKelQuery, remoteKelKey, district, endpoint])
 
   const kelOptions = useMemo(() => {
     if (district && localKelMatches.length > 0) return localKelMatches
-    if (needRemoteKel && kelRemote.q === remoteKelQuery) return kelRemote.items
+    if (needRemoteKel && kelRemote.q === remoteKelKey) return kelRemote.items
     return []
-  }, [district, localKelMatches, needRemoteKel, kelRemote, remoteKelQuery])
+  }, [district, localKelMatches, needRemoteKel, kelRemote, remoteKelKey])
+  // The failure of the request the field is waiting on (pool or direct search), shown under the field.
+  const kelFetchError =
+    (needRemoteKel && kelRemote.q === remoteKelKey ? kelRemote.err : null) ??
+    (district && districtPool.fetchedKey === districtKey && poolItems.length === 0 ? districtPool.err : null)
 
   const kelLoading = (district ? districtLoading && poolItems.length === 0 : false) || kelRemoteLoading
 
@@ -626,7 +642,8 @@ export function PreciseAreaPicker({
             itemText={(a) => partsOf(a).subdistrict || formatPlace(a.label)}
             listLabel="Hasil pencarian kelurahan"
             placeholder={district ? `Cari kelurahan di Kec. ${district.district}…` : "Atau ketik kelurahan / kode pos…"}
-            invalid={!!error}
+            invalid={!!(error || kelFetchError)}
+            describedBy={kelFetchError ? `${kelId}-err` : undefined}
             end={
               kelLoading ? (
                 <Spinner />
@@ -650,7 +667,7 @@ export function PreciseAreaPicker({
               return <AreaRow pin={false} primary={p.subdistrict || formatPlace(a.label)} secondary={[p.district ? `Kec. ${p.district}` : "", p.city].filter(Boolean).join(", ")} trailing={postal(a.postalCode)} />
             }}
           </SearchCombo>
-          {error ? <FieldError>{error}</FieldError> : null}
+          {error ? <FieldError>{error}</FieldError> : kelFetchError ? <FieldError id={`${kelId}-err`}>{kelFetchError}</FieldError> : null}
         </Field>
 
         <Field data-invalid={postalError ? true : undefined}>

@@ -105,4 +105,10 @@ test("area search: combobox semantics, ↓ + Enter picks, Esc keeps the typed te
   await page.waitForTimeout(1500)
   await expect(list).toBeHidden()
   await expect(input).toHaveAttribute("aria-expanded", "false")
+  // Same for Escape pressed before the results arrive: focus stays, the typed text stays, the list stays closed.
+  await input.fill("airlangga")
+  await page.keyboard.press("Escape")
+  await page.waitForTimeout(1500)
+  await expect(list).toBeHidden()
+  await expect(input).toHaveValue("airlangga")
 })
