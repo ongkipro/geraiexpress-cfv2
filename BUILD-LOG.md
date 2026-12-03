@@ -1774,3 +1774,7 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Codex R3 (rejected application's stored kode pos treated as the Mengantar code) fixed; R4 APPROVE. Final: `pnpm check`
   PASS (unit 310/310, Workers 524/524, bundle audit 183 files / 0 maps / 0 secrets); e2e auth-stage + settings + quote on
   390/1280 16/16. Mutations: retry tick, `!area` gate, prefill guard and area-code fallback each fail their e2e when removed.
+- Hosted CI `ci.yml` run `47149957446` on `995b476`: FAIL — `e2e/onboarding.spec.ts` (TASK-203 apply flow) still read the
+  old kelurahan button text (`toContainText("Dago")`); the picker is now an input (`toHaveValue`). Missed locally because
+  only the suites that named the area widgets were run; the old selectors were found by grepping every spec. Fixed on
+  2026-12-04; full local Playwright suite (`pnpm e2e`, 390/768/1280) 182 passed / 55 skipped before pushing again.
