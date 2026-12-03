@@ -33,8 +33,8 @@ tenant B's record).
 
 ## Open
 
-- **TASK-716 (Admin UI anatomy polish + shadcn Combobox, R2, owner directive 2026-12-03):** IN REVIEW (branch
-  `task-716`; Stage A + B done, see `BUILD-LOG.md` 2026-12-03; `/daftar` migration deferred until TASK-715 merges). Requirement: both consoles meet `design/admin-contract.json` (DEC-239) on every audited route at
+- **TASK-716 (Admin UI anatomy polish + shadcn Combobox, R2, owner directive 2026-12-03):** DONE 2026-12-03 (merged
+  to `main`, not deployed; codex R4 APPROVE in `docs/review/TASK-716/`; `/daftar` migration deferred until TASK-715 merges). Requirement: both consoles meet `design/admin-contract.json` (DEC-239) on every audited route at
   390/1366/1536, one page rhythm, tokens instead of hard-coded colours, and every hand-rolled search list uses the
   shadcn `combobox` (Base UI, added with the shadcn CLI) with listbox/option semantics.
   - **Stage A (R1):** desktop `min-h-11` buttons reset at `md`; no text below 12 px in the admin; tab triggers ≥ 44 px

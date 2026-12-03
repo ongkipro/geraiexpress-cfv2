@@ -1722,3 +1722,8 @@ Durable implementation changes, validation evidence and gotchas for the next mai
     Option rows 48–52 px phone / 48 px desk (two lines), field 44/36 px, popup opacity 1 after the 100 ms fade.
   - Final `pnpm check` PASS (unit 309/309, Workers 516/516, bundle audit 184 files / 0 maps / 0 secrets); after the
     anchor fix `quote`, `settings`, `checkout`, `contacts`, `admin-shell` on 390 + 1280: 27 passed, 0 failed.
+- Independent review (codex via `ai-ask`, diff attached because the codex sandbox shell fails here): R1 (3 parts), R2 and
+  R3 CHANGES REQUIRED, R4 **APPROVE**. Fixed on the way: results opening after Tab/Escape, combobox primitive targets
+  and names, popup width clamp, kelurahan search limited to the chosen kecamatan identity (a Sukodono/Sragen row could
+  replace Sukodono/Sidoarjo — pre-existing), external reset to no area, visible kelurahan errors. Disposition in
+  `docs/review/TASK-716/DISPOSITION.md`; final `pnpm check` green, affected e2e green on 390 + 1280.

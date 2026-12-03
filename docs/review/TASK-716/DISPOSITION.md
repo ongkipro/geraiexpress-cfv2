@@ -1,6 +1,6 @@
 # TASK-716 Review Disposition (codex R1)
 
-- **Review:** `docs/review/TASK-716/R1-codex.md` (CHANGES REQUIRED, 3 parts)
+- **Reviews:** `R1-codex.md`..`R3-codex.md` (CHANGES REQUIRED), `R4-codex.md` **APPROVE**
 - **Date:** 2026-12-03 · No assertion was loosened.
 
 | ID | Sev | File | Disposition | Resolution and evidence |
