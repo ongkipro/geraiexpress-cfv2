@@ -30,7 +30,7 @@ export function SistemPage() {
       <PageHead title="Sistem & Audit" description="Kesehatan integrasi, konfigurasi Mengantar API, log audit, akses admin, dan profil perusahaan." />
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/sistem", search: v === "kesehatan" ? {} : { tab: v as Exclude<Tab, "kesehatan"> } })} className="min-w-0">
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-          <TabsList aria-label="Bagian sistem" className="w-max max-w-none">
+          <TabsList aria-label="Bagian sistem" className="w-full md:w-max md:max-w-none">
             <TabsTrigger value="kesehatan">Kesehatan & Relay</TabsTrigger>
             <TabsTrigger value="mengantar">Integrasi Mengantar</TabsTrigger>
             <TabsTrigger value="audit">Log Audit</TabsTrigger>

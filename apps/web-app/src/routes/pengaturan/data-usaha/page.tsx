@@ -38,7 +38,7 @@ export function DataUsahaPage() {
   if (s.error) return <SettingsLayout title="Data Usaha"><ErrorState message={s.error} onRetry={s.load} /></SettingsLayout>
   if (!s.form) return <SettingsLayout title="Data Usaha"><LoadingState label="Memuat data usaha" /></SettingsLayout>
   const f = s.form
-  const set = (p: Partial<Form>) => s.setForm({ ...f, ...p })
+  const set = s.patchForm
   const field = (id: keyof Form & string, label: string, props: Record<string, unknown> = {}, transform?: (v: string) => string) => (
     <Field data-invalid={s.fields[id] ? true : undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>

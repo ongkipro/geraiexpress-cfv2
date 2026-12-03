@@ -238,7 +238,7 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
         />
         <span
           aria-hidden
-          className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2 py-0.5 text-[11px] font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          className="pointer-events-none absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-full bg-slate-950/75 px-2 py-0.5 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
         >
           <Maximize2Icon className="size-3" /> Perbesar
         </span>
@@ -250,11 +250,11 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           <span className="text-xs font-semibold text-slate-900">Pratinjau Cetak</span>
-          <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-[11px] font-medium text-slate-600 tabular-nums">
+          <span className="rounded-md border border-slate-200 bg-white px-1.5 py-0.5 text-xs font-medium text-slate-600 tabular-nums">
             {sizeBadge(format)}
           </span>
           {density === "tebal" ? (
-            <span className="rounded-md bg-slate-900 px-1.5 py-0.5 text-[11px] font-medium text-white">Tebal</span>
+            <span className="rounded-md bg-slate-900 px-1.5 py-0.5 text-xs font-medium text-white">Tebal</span>
           ) : null}
         </div>
         <ToggleGroup
@@ -301,7 +301,7 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
         </div>
       ) : null}
 
-      <p className="text-[11px] leading-relaxed text-muted-foreground">
+      <p className="text-xs leading-relaxed text-muted-foreground">
         Data contoh memakai nama gerai &amp; catatan unboxing Anda. Cetak uji tidak membuat kiriman dan tidak memotong saldo.
       </p>
 

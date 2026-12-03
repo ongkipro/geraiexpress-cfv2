@@ -1673,6 +1673,61 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   - Staging: Worker `3cdaac57-0613-49d8-9f5b-3d9846041683`, `do:migrate` 2/2 current (v26), probes **5/5 PASS**.
   - Production: Worker `9146b41a-7a11-4d0e-8d5c-bbef8334531a`, `do:migrate` 5/5 current (v26), probes **6/6 PASS**, live edge CSS verified on `geraiexpress.com`, `app.geraiexpress.com` (`index-Bsq9gQgv.css`), and `owner.geraiexpress.com` (`index-C-W2niel.css`).
 
+## 2026-12-03 — TASK-716 Admin UI anatomy polish + shadcn Combobox (R2, branch `task-716`, not merged)
+
+- Audit (before): 19 routes (12 gerai, 7 Super Admin) × 390/1366/1536 against `design/admin-contract.json` (DEC-239)
+  plus computed anatomy (font sizes, weights, heights, paddings, section gaps). Stack confirmed: Vite + React SPAs on
+  TanStack Router/Query (no islands), shadcn `base-nova` on Base UI, Tailwind v4, system UI font stack (Direction A).
+- Stage A (R1):
+  - Desktop buttons stuck at 44 px (`min-h-11` never reset at `md`): Super Admin `/akun`, `reason-dialog` trigger,
+    `/totp` → `md:min-h-9` / `md:min-h-10`.
+  - Text below the 12 px floor in the admin: favicon preview, mini-site host, OSM attribution, `Otomatis` badge,
+    calendar weekdays, printer preview badges → `text-xs`.
+  - Tabs: phone triggers were 35 px inside a 44 px list and overflowed without a cue → triggers `min-h-11` on phones,
+    the list wraps below `md` (Super Admin Gerai, Pengawasan, Sistem show every tab).
+  - Phone targets: Kasir `Ubah` (Titik Jemput) 44 × 44; area clear buttons 44 px on phones.
+  - One page rhythm `flex flex-col gap-4 md:gap-5` (16/20) on Kiriman, Pengirim, Penerima, Notifikasi, Riwayat
+    Massal, Keuangan (was 24 or margin-based); page-level `mt-6` sections → `mt-5`.
+  - Mono only for INV/AWB/thermal (DESIGN.md): hostnames and postal codes back to the UI font.
+  - Dashboard chart with zero shipments shows an empty state instead of empty axes.
+  - Contract: `tabs-trigger` and `input-group` join the phone touch-target check, `input-group` the desktop input
+    height; the map surface (`data-map-surface`) is exempt from gradient/shadow (it is a map, not decoration).
+  - Docs follow DEC-257: `DESIGN.md`, visual 07 and `theme.css` comment say max 1440 and canvas sidebar.
+- Stage B (R2):
+  - `pnpm exec shadcn add combobox` (CLI 4.23; existing `button`/`input`/`textarea` kept, not overwritten) added
+    `ui/combobox.tsx` + `ui/input-group.tsx`; relative imports, `@base-ui/react/combobox` subpath, desk sizes
+    (group 44/36 px, items 44/36 px, 16/14 px text).
+  - `AreaPicker` and `PreciseAreaPicker` (kecamatan + kelurahan) run on one `SearchCombo` over the shadcn Combobox:
+    combobox/listbox/option semantics, keyboard and highlight from Base UI; the caller still owns query, debounce,
+    grouping and the selected `Area`. `value={null}` and only `input-change` updates the query, so Base UI's
+    close-time input sync never rewrites what the operator typed.
+  - Map search results were `role="listbox"` around buttons (invalid ARIA): now a plain labelled list, 44/36 px rows.
+  - `/daftar` keeps its hand-rolled, already ARIA-correct combobox (reviewed Sol R1/R2, DEC-250 zero-scroll e2e,
+    same file as TASK-715); migrating it is a follow-up after TASK-715 merges.
+  - Found and fixed a pre-existing bug: on Profil Gerai a saved kecamatan could not be replaced by typing — the picker
+    patches area then postal code in one event and `set` merged onto a stale render copy, restoring the old area.
+    `useSettingsForm` gains `patchForm` (functional update); Profil, Data Usaha and Printer use it.
+- Verification:
+  - `e2e/quote.spec.ts` "area search: combobox semantics…" (390 + 1280) — mutation: letting `input-clear` reach the
+    query makes it fail (`Expected "tebet"`, `Received ""`).
+  - `e2e/settings.spec.ts` "Profil Gerai: typing replaces a saved kecamatan…" (390 + 1280) — mutation: the old
+    stale-closure `set` makes it fail (`Received "Coblong, Kota Bandung"`).
+  - Selectors moved from `list`/`button` to `listbox`/`option`; the dialog test reads the portalled listbox from the
+    page. 17 affected specs on desktop-1280 + phone-390: 77 passed, 0 failed (21 project skips).
+  - Admin geometry (DEC-239 contract) on 19 routes × 390/1366/1536: **0 FAIL** (before: Profil text-floor/gradient/
+    shadow, Super Admin `/akun` button height). Anatomy after: section gaps 16 (phone) / 20 (desk) everywhere except
+    Kasir (16, dense POS by design); h1 20/24; controls 44 phone, 36 desk.
+  - Render check of the open combobox (Kasir Cek Ongkir 1366, Profil Gerai 390) caught the popup anchored to the bare
+    `<input>` (narrower than the field, offset by the icon); it now anchors to the whole field (`useComboboxAnchor`).
+    Option rows 48–52 px phone / 48 px desk (two lines), field 44/36 px, popup opacity 1 after the 100 ms fade.
+  - Final `pnpm check` PASS (unit 309/309, Workers 516/516, bundle audit 184 files / 0 maps / 0 secrets); after the
+    anchor fix `quote`, `settings`, `checkout`, `contacts`, `admin-shell` on 390 + 1280: 27 passed, 0 failed.
+- Independent review (codex via `ai-ask`, diff attached because the codex sandbox shell fails here): R1 (3 parts), R2 and
+  R3 CHANGES REQUIRED, R4 **APPROVE**. Fixed on the way: results opening after Tab/Escape, combobox primitive targets
+  and names, popup width clamp, kelurahan search limited to the chosen kecamatan identity (a Sukodono/Sragen row could
+  replace Sukodono/Sidoarjo — pre-existing), external reset to no area, visible kelurahan errors. Disposition in
+  `docs/review/TASK-716/DISPOSITION.md`; final `pnpm check` green, affected e2e green on 390 + 1280.
+
 ## 2026-12-03 — TASK-715 Mengantar docs refresh audit (branch `task-715`, not merged, not deployed)
 
 - Scope: Public API docs 2.0.0 → 2.0.7 and the Order Status Reference Sheet re-read; Partner docs v2.0.0 unchanged

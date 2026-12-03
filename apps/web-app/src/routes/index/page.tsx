@@ -147,7 +147,9 @@ function OwnerDashboard() {
           title="Grafik pengiriman"
           description={`${nf.format(d.chart.reduce((a, r) => a + r.nonCod + r.cod, 0))} paket · ${period.granularity === "hour" ? "per jam" : period.granularity === "day" ? "per hari" : "per minggu"}`}
         >
-          <AdminBarChart
+          {d.chart.every((r) => r.nonCod + r.cod === 0) ? (
+            <EmptyState title="Belum ada kiriman pada periode ini" body="Grafik Non-COD dan COD muncul setelah resi pertama di periode ini terbit." />
+          ) : <AdminBarChart
             data={d.chart}
             xKey="bucket"
             stacked
@@ -157,7 +159,7 @@ function OwnerDashboard() {
             ]}
             xLabel={(b) => bucketLabel(period, String(b))}
             caption={`Jumlah kiriman Non-COD dan COD ${rangeLabel(period)}`}
-          />
+          />}
         </SectionCard>
         <Actions a={d.actions} />
       </div>

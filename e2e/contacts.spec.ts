@@ -34,7 +34,7 @@ test("Kontak: tambah pengirim reseller, verifikasi WA, tambah penerima", async (
   await page.getByLabel("Nama penerima").fill("Rina Kartika")
   await page.getByLabel("Nomor HP penerima").fill("+62 857-1234-8821")
   await page.getByLabel("Kecamatan tujuan").fill("dago")
-  await page.getByRole("button", { name: /Dago, Coblong/ }).click()
+  await page.getByRole("option", { name: /Dago, Coblong/ }).click()
   await page.getByLabel("Alamat lengkap").fill("Jl. Dago Asri No. 14")
   await page.getByRole("button", { name: "Simpan" }).click()
   await expect(page.getByRole("cell", { name: /085712348821/ })).toBeVisible()

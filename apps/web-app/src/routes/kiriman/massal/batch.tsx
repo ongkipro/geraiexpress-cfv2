@@ -77,7 +77,7 @@ export function BatchPage() {
       <PageTitle title="Paket Massal" description={`${v.sender ? (v.sender.brand ?? v.sender.name) : "Pengirim"} · ${v.batch.file_name ?? "isian manual"} · ${BATCH_STATE[v.batch.state] ?? v.batch.state}`} />
       <Totals v={v} owner={owner} />
       {editable ? (
-        <Tabs value={activeTab} onValueChange={(t) => setTabChoice(t as "ready" | "fix")} className="mt-6">
+        <Tabs value={activeTab} onValueChange={(t) => setTabChoice(t as "ready" | "fix")} className="mt-5">
           <TabsList aria-label="Status baris">
             <TabsTrigger value="ready">Siap ({ready.length})</TabsTrigger>
             <TabsTrigger value="fix">Perlu Diperbaiki ({fix.length})</TabsTrigger>
@@ -209,7 +209,7 @@ function CreateBar({ batch, n, pendingRows, onDone }: { batch: string; n: number
     }
   }
   return (
-    <Panel as="div" className="mt-6 flex flex-col gap-3">
+    <Panel as="div" className="mt-5 flex flex-col gap-3">
       <CheckboxField checked={ack} onCheckedChange={setAck}>
         Isi semua paket bukan barang terlarang
       </CheckboxField>
@@ -222,7 +222,7 @@ function CreateBar({ batch, n, pendingRows, onDone }: { batch: string; n: number
 
 function CreatedList({ rows }: { rows: BulkRow[] }) {
   return (
-    <ItemList className="mt-6">
+    <ItemList className="mt-5">
       {rows.map((r) => (
         <li key={r.row_no} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm">
           <span>
@@ -300,7 +300,7 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
     }
   }
   return (
-    <Panel as="div" className="mt-6 flex flex-col gap-4">
+    <Panel as="div" className="mt-5 flex flex-col gap-4">
       <p className="text-base md:text-sm font-medium">{v.batch.state === "dispatching" ? `Menerbitkan resi… ${issued.length} dari ${v.rows.filter((r) => r.state === "created").length}` : `${issued.length} resi terbit`}</p>
       {paid ? (
         <p className="text-base md:text-sm text-safe font-medium">Batch sudah lunas{v.batch.change_idr ? ` · kembalian ${rp(v.batch.change_idr)}` : ""}.</p>

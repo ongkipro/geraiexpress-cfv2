@@ -58,7 +58,7 @@ export function PengajuanPage() {
             <Row label="Pemohon">{data.applicant_name} · {data.applicant_email}</Row>
             <Row label="WhatsApp gerai"><span className="tabular-nums">{maskPhone(data.contact_whatsapp)}</span></Row>
             <Row label="Email akun Mengantar">{data.seller_email}</Row>
-            <Row label="Alamat gerai"><span className="font-mono">{data.slug}.geraimitra.com</span></Row>
+            <Row label="Alamat gerai"><span>{data.slug}.geraimitra.com</span></Row>
             <Row label="Titik jemput">
               <div className="flex flex-col gap-1.5">
                 <span>{data.outlet.streetAddress}, {data.outlet.areaLabel}</span>

@@ -1,6 +1,6 @@
 /* Direction A (DESIGN.md, DEC-222) on the DEC-239 desk scale: system UI stack, Mengantar blue, light only. The page
-   canvas is cool slate #F6F7F9; sidebar, topbar and cards are white and sit on it (AdsBookCMS / TokoPhi / dashboard-01
-   surface model). Shared by both SPAs. */
+   canvas is cool slate #F6F7F9 and the sidebar shares it (DEC-257, active row a white pill); topbar and cards are white
+   and sit on it. Shared by both SPAs. */
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 

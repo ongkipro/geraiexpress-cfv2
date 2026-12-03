@@ -57,7 +57,7 @@ export function ReasonAction(props: {
         if (!o) setError(null)
       }}
     >
-      <DialogTrigger render={<Button variant={props.variant ?? "default"} className="h-auto min-h-11 py-2 text-center whitespace-normal md:h-9 md:py-0" />}>{props.label}</DialogTrigger>
+      <DialogTrigger render={<Button variant={props.variant ?? "default"} className="h-auto min-h-11 py-2 text-center whitespace-normal md:h-9 md:min-h-9 md:py-0" />}>{props.label}</DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <DialogHeader>

@@ -31,6 +31,24 @@ tenant B's record).
   `c603faca`, hosted `ci.yml` `45802206472` green, SEO 11/11 0 fail 0 warn, `cx/gpt-6.2-sol` R4 APPROVE in
   `docs/review/panduan/`).
 
+## Open
+
+- **TASK-716 (Admin UI anatomy polish + shadcn Combobox, R2, owner directive 2026-12-03):** DONE 2026-12-03 (merged
+  to `main`, not deployed; codex R4 APPROVE in `docs/review/TASK-716/`; `/daftar` migration deferred until TASK-715 merges). Requirement: both consoles meet `design/admin-contract.json` (DEC-239) on every audited route at
+  390/1366/1536, one page rhythm, tokens instead of hard-coded colours, and every hand-rolled search list uses the
+  shadcn `combobox` (Base UI, added with the shadcn CLI) with listbox/option semantics.
+  - **Stage A (R1):** desktop `min-h-11` buttons reset at `md`; no text below 12 px in the admin; tab triggers ≥ 44 px
+    on phones; phone targets ≥ 44 px (`Ubah`, clear buttons); one page stack gap; admin area lists on tokens; mono only
+    for INV/AWB/thermal; empty dashboard chart shows an empty state; contract checks `tabs-trigger` and ignores the
+    map surface; `DESIGN.md`/visual 07 follow DEC-257 (1440, canvas sidebar).
+  - **Stage B (R2):** `AreaPicker` (area, kecamatan, kelurahan) and the `/daftar` kecamatan search move to the shadcn
+    Combobox; keyboard (↑/↓/Enter/Esc), async search, debounce and the selected-value contract stay unchanged.
+  - **Allowed paths:** `apps/web-app/src/**`, `apps/web-owner/src/**`, `design/admin-contract.json`, `DESIGN.md`,
+    `docs/visual/07-*.md`, `e2e/**`, `STATUS.md`, `TASKS.md`, `BUILD-LOG.md`.
+  - **Done when:** `pnpm check` green; admin geometry 0 FAIL on the audited routes at 390/1366/1536; affected
+    Playwright specs (`contacts`, `checkout`, `auth-stage`, `admin-shell`, `settings`) green; render evidence at
+    390/1366.
+
 ## Plan conventions
 
 - **Vertical ownership:** each feature task owns its tables (tenant or control migrations in its own files under

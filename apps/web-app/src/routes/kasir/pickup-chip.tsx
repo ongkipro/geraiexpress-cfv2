@@ -15,7 +15,7 @@ export function PickupChip({ outlet, owner, loaded }: { outlet: PosOutlet | null
       <span className="shrink-0 font-medium text-slate-800">Titik Jemput:</span>
       <span className="min-w-0 truncate">{where || "belum diisi"}</span>
       {owner ? (
-        <Link to="/pengaturan/profil" className="ml-1 inline-flex min-h-11 shrink-0 items-center font-medium text-primary underline-offset-4 hover:underline md:min-h-0">
+        <Link to="/pengaturan/profil" className="-mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center font-medium text-primary underline-offset-4 hover:underline md:mr-0 md:ml-1 md:min-h-0 md:min-w-0">
           Ubah
         </Link>
       ) : null}

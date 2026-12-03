@@ -188,9 +188,9 @@ function LogoCard({ outletName }: { outletName: string }) {
             </div>
             <div className="flex max-w-44 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700" title="Pratinjau favicon tab browser mini-site">
               {logo?.url ? (
-                <img src={logo.url} alt="" aria-hidden className="size-4 shrink-0 rounded-[4px] border border-slate-200/80 bg-white object-cover" />
+                <img src={logo.url} alt="" aria-hidden className="size-5 shrink-0 rounded-[4px] border border-slate-200/80 bg-white object-cover" />
               ) : (
-                <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-[4px] bg-primary text-[10px] font-bold text-white">{initial}</span>
+                <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-[4px] bg-primary text-xs leading-none font-bold text-white">{initial}</span>
               )}
               <span className="truncate font-medium">{shownName}</span>
             </div>
@@ -202,7 +202,7 @@ function LogoCard({ outletName }: { outletName: string }) {
                 {logo ? (logo.hasLogo ? "Logo 1:1 sudah terpasang." : "Belum ada logo — memakai inisial nama gerai.") : "Memuat status logo…"}
               </p>
               <p className="text-xs text-muted-foreground">
-                Unggah gambar <strong>rasio 1:1 (persegi)</strong> format PNG, JPG, atau WEBP, <strong>maksimal 2 MB</strong>. Gambar otomatis dikonversi ke 512×512 px untuk favicon mini-site (<span className="inline-flex items-center gap-0.5 align-middle font-mono text-[11px]"><GlobeIcon aria-hidden className="size-3" />{w.tenant.miniSiteHost}</span>) dan logo gerai.
+                Unggah gambar <strong>rasio 1:1 (persegi)</strong> format PNG, JPG, atau WEBP, <strong>maksimal 2 MB</strong>. Gambar otomatis dikonversi ke 512×512 px untuk favicon mini-site (<span className="inline-flex items-center gap-0.5 align-middle text-xs font-medium"><GlobeIcon aria-hidden className="size-3" />{w.tenant.miniSiteHost}</span>) dan logo gerai.
               </p>
             </div>
 
@@ -252,7 +252,7 @@ export function ProfilGeraiPage() {
   if (s.error) return <SettingsLayout title="Profil Gerai"><ErrorState message={s.error} onRetry={s.load} /></SettingsLayout>
   if (!s.form) return <SettingsLayout title="Profil Gerai"><LoadingState label="Memuat profil" /></SettingsLayout>
   const f = s.form
-  const set = (p: Partial<Form>) => s.setForm({ ...f, ...p })
+  const set = s.patchForm
   const field = (id: keyof Form & string, label: string, help?: string, props: Record<string, unknown> = {}, transform?: (v: string) => string) => (
     <Field data-invalid={s.fields[id] ? true : undefined}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>

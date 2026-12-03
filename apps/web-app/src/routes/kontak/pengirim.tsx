@@ -74,13 +74,13 @@ export function PengirimPage() {
   const filtered = q.trim().length > 0 || filter !== "all"
 
   return (
-    <div>
+    <div className="flex flex-col gap-4 md:gap-5">
       <PageTitle title="Pengirim" description="Klik nama pengirim atau Riwayat untuk melihat seluruh riwayat kiriman dan status INV.">
         <Button onClick={() => setEditing("new")}>
           <PlusIcon aria-hidden /> Tambah Pengirim
         </Button>
       </PageTitle>
-      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div className="-mx-4 overflow-x-auto px-4 lg:mx-0 lg:px-0">
           <ToggleGroup
             value={[filter]}

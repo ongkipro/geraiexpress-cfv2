@@ -135,7 +135,7 @@ export function MiniSitePage() {
       <SectionCard title="Alamat mini-site" description="Alamat ini dicetak di struk dan kode QR.">
         <div className="flex flex-col gap-2">
           <CopyField label="Alamat aktif" value={`https://${v.primaryHost}`} action={<AnchorButton variant="outline" href={`https://${v.primaryHost}`} target="_blank" rel="noreferrer">Buka Mini-Site <ExternalLinkIcon aria-hidden /></AnchorButton>} />
-          {v.primaryHost !== v.platformHost ? <p className="text-xs text-muted-foreground">Alamat bawaan <span className="font-mono">{v.platformHost}</span> tetap bisa dipakai.</p> : null}
+          {v.primaryHost !== v.platformHost ? <p className="text-xs text-muted-foreground">Alamat bawaan <span className="font-medium text-foreground">{v.platformHost}</span> tetap bisa dipakai.</p> : null}
         </div>
       </SectionCard>
       <SectionCard

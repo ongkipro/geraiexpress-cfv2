@@ -296,3 +296,35 @@ test("Semua halaman ruang kerja terbuka tanpa error 'Ruang kerja tidak dapat dim
   await expect(page.getByRole("button", { name: /Gagal Terbit \/ Diperiksa/ })).toHaveAttribute("aria-pressed", "true")
   expect(pageErrors).toEqual([])
 })
+
+// TASK-716: a saved pickup kecamatan can be replaced by typing. The picker clears the area and then the postal code in
+// one event; both patches must merge onto the latest form, or the stale area comes back and the text snaps back.
+test("Profil Gerai: typing replaces a saved kecamatan, kelurahan fills the postal code", async ({ page, context, request }) => {
+  const email = uniqueEmail("e2e-profil-area")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Profil", password: "profil-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `p${Date.now().toString(36)}`, name: "Gerai Profil", connect: true } })).status()).toBe(201)
+
+  await page.goto(`${APP}/pengaturan/profil`)
+  const kec = page.getByRole("combobox", { name: "Kecamatan" })
+  const postal = page.getByLabel(/Kode pos/)
+  await expect(kec).not.toHaveValue("")
+  await postal.fill("40135")
+  await kec.fill("sukodono")
+  await expect(kec).toHaveValue("sukodono")
+  // Editing the kecamatan drops the old postal code; it never survives into the new area (R1 review).
+  await expect(postal).toHaveValue("")
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
+  const kel = page.getByRole("combobox", { name: "Kelurahan / Desa" })
+  await expect(kel).toBeFocused()
+  // A namesake kecamatan (Sukodono, Sragen) never leaks into Sukodono, Sidoarjo's kelurahan search (R2 review).
+  await kel.fill("baleharjo")
+  await page.waitForTimeout(1500)
+  await expect(page.getByRole("option", { name: /Baleharjo/i })).toHaveCount(0)
+  await kel.fill("")
+  await page.getByRole("listbox", { name: "Hasil pencarian kelurahan" }).getByRole("option", { name: /Panjunan/i }).click()
+  await expect(postal).toHaveValue("61216")
+})

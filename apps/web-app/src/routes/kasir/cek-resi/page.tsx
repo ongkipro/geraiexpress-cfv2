@@ -118,7 +118,7 @@ export function CekResiPage() {
         </Field>
         <Button type="submit" size="lg" disabled={busy || q.trim().length < 4}><SearchIcon aria-hidden /> {busy ? "Mencari…" : "Cari"}</Button>
       </Panel>
-      <div className="mt-6" aria-live="polite">
+      <div className="mt-5" aria-live="polite">
         {busy ? <p className="text-base md:text-sm text-muted-foreground">Sedang melacak kiriman…</p> : null}
         {res?.kind === "none" ? <p className="text-base md:text-sm text-muted-foreground">Tidak ada kiriman yang cocok.</p> : null}
         {res?.kind === "foreign" ? (

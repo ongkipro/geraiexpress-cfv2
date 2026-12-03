@@ -75,13 +75,13 @@ export function NotifikasiPage() {
   for (const i of paged.items) groups.set(dayKey(i.createdAt), [...(groups.get(dayKey(i.createdAt)) ?? []), i])
 
   return (
-    <div>
+    <div className="flex flex-col gap-4 md:gap-5">
       <PageTitle title="Notifikasi">
         <Button onClick={markAll} disabled={pending || !data?.unread}>
           {pending ? "Memproses…" : "Tandai Semua Dibaca"}
         </Button>
       </PageTitle>
-      {actionError ? <div className="mb-4"><FormAlert>{actionError}</FormAlert></div> : null}
+      {actionError ? <div><FormAlert>{actionError}</FormAlert></div> : null}
       {error ? <ErrorState message={error} onRetry={load} /> : !data ? <LoadingState label="Memuat notifikasi" /> : data.items.length === 0 ? (
         <Panel className="p-0 md:p-0"><EmptyState title="Belum ada notifikasi" body="Kabar penting soal kiriman, penjemputan dan akun Mengantar akan tampil di sini." /></Panel>
       ) : (

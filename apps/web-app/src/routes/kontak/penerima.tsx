@@ -62,7 +62,7 @@ export function PenerimaPage() {
     return () => clearTimeout(t)
   }, [load, q])
   return (
-    <div>
+    <div className="flex flex-col gap-4 md:gap-5">
       <PageTitle title="Penerima" description="Klik nama penerima atau Riwayat untuk melihat semua paket yang pernah diterima dan status INV.">
         <Button onClick={() => setEditing("new")}>
           <PlusIcon aria-hidden /> Tambah Penerima
@@ -76,7 +76,7 @@ export function PenerimaPage() {
           setQ(e.target.value)
           setPage(1)
         }}
-        className="mb-4 lg:w-96"
+        className="lg:w-96"
         type="search"
       />
       <Panel className="p-0 md:p-0">

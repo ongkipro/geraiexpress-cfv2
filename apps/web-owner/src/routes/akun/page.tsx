@@ -482,7 +482,7 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
       {others.length || msg ? (
         <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between md:px-5">
           {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : <span />}
-          {others.length ? <Button variant="outline" className="h-auto min-h-11 py-2 text-center whitespace-normal md:h-9 md:py-0" disabled={pending} onClick={() => void revoke({ allOthers: true })}>{pending ? "Memproses…" : "Keluarkan Semua Perangkat Lain"}</Button> : null}
+          {others.length ? <Button variant="outline" className="h-auto min-h-11 py-2 text-center whitespace-normal md:h-9 md:min-h-9 md:py-0" disabled={pending} onClick={() => void revoke({ allOthers: true })}>{pending ? "Memproses…" : "Keluarkan Semua Perangkat Lain"}</Button> : null}
         </div>
       ) : null}
     </SectionCard>

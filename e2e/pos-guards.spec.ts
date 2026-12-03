@@ -126,7 +126,7 @@ test("Sol R1-1: a superseded held freeze never republishes checkout; parties loc
   await page.goto(`${APP}/kasir`)
   await page.getByRole("button", { name: "Cek kecamatan tujuan saja dulu" }).click()
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
-  await page.getByRole("list", { name: "Hasil pencarian wilayah" }).getByRole("button", { name: /Tebet Barat/ }).click()
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
   await page.getByRole("radio", { name: /^J&T Express/ }).click()
   let freezes = 0
   page.on("request", (r) => r.url().endsWith("/api/app/quotes/freeze") && freezes++)
@@ -188,7 +188,7 @@ test("Sol R1-5: one request for a manual quote during the debounce; rows locked 
   await page.getByRole("button", { name: "Cek kecamatan tujuan saja dulu" }).click()
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   await page.clock.runFor(500)
-  await page.getByRole("list", { name: "Hasil pencarian wilayah" }).getByRole("button", { name: /Tebet Barat/ }).click()
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
   await page.getByRole("main").getByRole("button", { name: "Cek Ongkir" }).click()
   // The debounce timer would have fired by now: it re-checks and sends nothing more.
   await page.clock.runFor(1000)

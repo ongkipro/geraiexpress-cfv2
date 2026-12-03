@@ -27,7 +27,7 @@ export function RiwayatMassalPage() {
   if (!items) return <LoadingState label="Memuat riwayat" />
   const paged = paginate(items, page, DEFAULT_PAGE_SIZE)
   return (
-    <div className="pb-24 md:pb-0">
+    <div className="flex flex-col gap-4 md:gap-5 pb-24 md:pb-0">
       <PageTitle title="Riwayat Massal" description="Semua batch Paket Massal gerai ini.">
         <Link to="/kasir/multi" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground md:h-10">Paket Massal Baru</Link>
       </PageTitle>
