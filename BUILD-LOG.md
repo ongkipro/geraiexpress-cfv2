@@ -1755,3 +1755,22 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   After merging `main` (TASK-716): `pnpm check` PASS (unit 310/310, Workers 524/524, bundle audit 0 maps / 0 secrets);
   e2e auth-stage + settings + quote on 390/1280 15/15 PASS (first run had one `settings.spec.ts:5` phone failure that
   passed 4/4 isolated and on the full rerun: recorded as flaky).
+
+## 2026-12-03 — TASK-717 `/daftar` area search on the shared Combobox picker (merged to `main`)
+
+- Change: `/daftar` Langkah 3 drops its hand-rolled kecamatan listbox, kelurahan dropdown and grouping helpers (581
+  lines) for `PreciseAreaPicker` with `endpoint="/onboarding/areas"`. New `stepwise` prop hides Kelurahan + Kode pos
+  until a kecamatan or area is chosen: without it Langkah 3 overflowed 1366×768 by 55 px (DEC-250 one-viewport rule).
+  Kode pos is now editable (rural areas without an upstream zip) and refused unless 5 digits.
+- Verification: web-app `tsc` + eslint clean; `e2e/auth-stage.spec.ts` 3/3 (desktop-1280; phone project skips by design,
+  the test sets 390 itself). Mutations: `if (false)` for the 5-digit check → fails at `Kode pos harus 5 angka.`;
+  `stepwise` removed → fails the 1366×768 fit. Screenshots at 390 and 1366 inspected (kecamatan → kelurahan → kode pos
+  `Otomatis`, green confirmation line).
+- Review: codex R1 CHANGES REQUIRED (empty kode pos, lost `Coba lagi`, gating test) and R2 CHANGES REQUIRED (postal
+  contract wording, late prefill race) — all fixed with mutation-checked e2e except R1-R3 (disposed); see
+  `docs/review/TASK-717/DISPOSITION.md`. `PreciseAreaPicker` gains `Coba lagi` for a failed kecamatan search (Kasir and
+  Profil too). TASK-715's overlapping-cancel test asserted overlap timing and failed once when the two requests ran in
+  sequence (second cancel 200 idempotent, still one DELETE); it now asserts one DELETE.
+- Codex R3 (rejected application's stored kode pos treated as the Mengantar code) fixed; R4 APPROVE. Final: `pnpm check`
+  PASS (unit 310/310, Workers 524/524, bundle audit 183 files / 0 maps / 0 secrets); e2e auth-stage + settings + quote on
+  390/1280 16/16. Mutations: retry tick, `!area` gate, prefill guard and area-code fallback each fail their e2e when removed.

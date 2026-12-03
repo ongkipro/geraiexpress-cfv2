@@ -1,4 +1,4 @@
-import type { Page } from "@playwright/test"
+import type { ConsoleMessage, Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
 import { createHmac } from "node:crypto"
 import { APP, lastMail, opsToken, OWNER, uniqueEmail } from "./helpers"
@@ -53,7 +53,13 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
   // `/daftar-akun` asks `/auth/me` once (Sol R1 session guard); only Chromium's exact `Failed to load resource … status of 401` line for an anonymous visitor is expected (Sol R2–R4).
-  page.on("console", (m) => m.type() === "error" && !(m.location().url.endsWith("/api/app/auth/me") && /^Failed to load resource: the server responded with a status of 401(?: \(|$)/.test(m.text())) && errors.push(m.text()))
+  // The only other expected resource errors are this test's own stubs: the `503` of the `Coba lagi` case and the
+  // aborted application request that captures the submitted kode pos.
+  const expectedResourceError = (m: ConsoleMessage) =>
+    (m.location().url.endsWith("/api/app/auth/me") && /^Failed to load resource: the server responded with a status of 401(?: \(|$)/.test(m.text())) ||
+    (/\/api\/app\/onboarding\/areas\?q=dago$/.test(m.location().url) && /^Failed to load resource: the server responded with a status of 503(?: \(|$)/.test(m.text())) ||
+    (m.location().url.endsWith("/api/app/onboarding/application") && m.text() === "Failed to load resource: net::ERR_FAILED")
+  page.on("console", (m) => m.type() === "error" && !expectedResourceError(m) && errors.push(`${m.text()} @ ${m.location().url}`))
 
   for (const size of SIZES) {
     await page.setViewportSize(size)
@@ -165,45 +171,49 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
     await page.setViewportSize(size)
     await fits(page, `tahap 3 ${size.width}x${size.height}`)
   }
-  // The area results float over the form: they never grow the page. Sol R1: a keyboard-operable combobox.
+  // TASK-717: the same shadcn Combobox picker as Pengaturan › Profil (kecamatan → kelurahan → kode pos). The results
+  // float over the form and never grow the page.
   const area = page.getByRole("combobox", { name: "Kecamatan" })
-  const list = page.getByRole("listbox", { name: "Hasil pencarian kecamatan" })
-  const subdistrict = page.getByRole("combobox", { name: "Kelurahan / Desa" })
-  const subList = page.getByRole("listbox", { name: "Daftar kelurahan" })
-  const postal = page.getByLabel("Kode pos")
+  const list = page.getByRole("listbox", { name: "Hasil pencarian wilayah" })
+  const subdistrict = page.getByRole("combobox", { name: /Kelurahan \/ Desa/ })
+  const subList = page.getByRole("listbox", { name: "Hasil pencarian kelurahan" })
+  const postal = page.getByLabel(/Kode pos/)
+  await expect(page.getByRole("button", { name: "Ajukan Gerai" })).toBeDisabled()
   await expect(subdistrict).toHaveCount(0)
   await area.fill("coblong")
-  await expect(list).toBeVisible()
+  await expect(list.getByRole("option").first()).toBeVisible()
   await fits(page, "tahap 3 with area results 390x844")
   await area.press("Escape")
   await expect(list).toBeHidden()
   await expect(area).toBeFocused()
+  await expect(area).toHaveValue("coblong")
   await area.press("ArrowDown")
   await expect(list).toBeVisible()
-  await expect(area).toHaveAttribute("aria-activedescendant", "area-opt-0")
-  await expect(list.getByRole("option").first()).toHaveAttribute("aria-selected", "true")
+  await expect(list.getByRole("option").first()).toHaveAttribute("data-highlighted", "")
   await area.press("Enter")
   await expect(list).toBeHidden()
-  await expect(subdistrict).toContainText("Dago")
+  await expect(subdistrict).toHaveValue(/Dago/i)
   await expect(postal).toHaveValue("40135")
-  await expect(page.getByText(/^Dipilih: Dago, Coblong/)).toBeVisible()
-  // Multi-district & multi-kelurahan flow: typing `sukodono` groups by kecamatan; picking a kelurahan auto-fills kode pos.
+  // Multi-kelurahan kecamatan: picking it moves focus to the kelurahan search; a kelurahan fills the kode pos.
   await area.fill("sukodono")
-  await expect(list.getByRole("option", { name: /Sukodono.*Sidoarjo/i })).toBeVisible()
-  await list.getByRole("option", { name: /Sukodono.*Sidoarjo/i }).click()
+  // Stepwise on this one-viewport form: Kelurahan + Kode pos hide while no kecamatan is chosen (the old code is gone).
+  await expect(postal).toHaveCount(0)
+  await list.getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
   await expect(list).toBeHidden()
-  await expect(subdistrict).toBeEnabled()
-  await expect(subdistrict).toContainText("Pilih kelurahan")
-  await expect(postal).toHaveValue("")
-  await subdistrict.click()
-  await expect(subList).toBeVisible()
-  await subList.getByRole("option", { name: /Panjunan/ }).click()
+  await expect(subdistrict).toBeFocused()
+  // A kecamatan alone is not an area: with consent given, `Ajukan Gerai` stays locked until a kelurahan is picked.
+  await subdistrict.press("Escape")
+  await page.getByRole("checkbox").check()
+  await expect(page.getByRole("button", { name: "Ajukan Gerai" })).toBeDisabled()
+  await subdistrict.focus()
+  await subdistrict.press("ArrowDown")
+  await subList.getByRole("option", { name: /Panjunan/i }).click()
   await expect(subList).toBeHidden()
-  await expect(subdistrict).toContainText("Panjunan")
+  await expect(subdistrict).toHaveValue(/Panjunan/i)
   await expect(postal).toHaveValue("61216")
-  await subdistrict.click()
-  await subList.getByRole("option", { name: /Bangsri/ }).click()
-  await expect(subdistrict).toContainText("Bangsri")
+  await expect(page.getByRole("button", { name: "Ajukan Gerai" })).toBeEnabled()
+  await subdistrict.fill("bangsri")
+  await subList.getByRole("option", { name: /Bangsri/i }).click()
   await expect(postal).toHaveValue("61258")
   // Focus leaving the picker without a choice closes the overlay.
   await area.fill("coblong")
@@ -213,7 +223,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await area.focus()
   await area.press("ArrowDown")
   await area.press("Enter")
-  await expect(page.getByText(/^Dipilih: Dago, Coblong/)).toBeVisible()
+  await expect(postal).toHaveValue("40135")
   // Sol R1: the consent names the exact Mengantar email, and changing that email clears the consent.
   await expect(page.locator("[data-seller-email]")).toHaveText(seller1)
   // Partner docs ("What Mengantar expects from you"): the gerai agrees to Mengantar's own terms, so both are linked.
@@ -238,15 +248,29 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await page.getByLabel("WhatsApp gerai").fill("081234567777")
   await page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
   await expect(page.getByLabel("HP PIC")).toHaveValue("081200000001")
-  // Below 3 characters the old results are dropped: an arrow key opens nothing (results exist first).
+  // Below 3 characters the old results are dropped: an arrow key opens nothing.
   await area.fill("coblong")
   await expect(list).toBeVisible()
   await area.fill("co")
   await area.press("ArrowDown")
   await expect(list).toBeHidden()
-  await expect(area).not.toHaveAttribute("aria-activedescendant", /.+/)
-  // Sol R2: results belong to the exact query. While `tebet` is still pending, the `coblong` options are gone and
-  // ArrowDown + Enter picks nothing; the `tebet` results show once the request completes.
+  // A failed search offers `Coba lagi` for the same text (the old form's retry), and the retry shows the results.
+  let fails = 1
+  await page.route("**/api/app/onboarding/areas?q=dago*", (route) =>
+    fails-- > 0
+      ? route.fulfill({ status: 503, json: { ok: false, error: { code: "AREA_SEARCH_FAILED", message: "Pencarian wilayah sedang bermasalah. Coba lagi sebentar lagi." } } })
+      : route.continue(),
+  )
+  await area.fill("dago")
+  await expect(page.getByText("Pencarian wilayah sedang bermasalah. Coba lagi sebentar lagi.")).toBeVisible()
+  await expect(area).toHaveAttribute("aria-invalid", "true")
+  await page.getByRole("button", { name: "Coba lagi" }).click()
+  await expect(list.getByRole("option", { name: /Dago/ }).first()).toBeVisible()
+  await expect(area).toHaveValue("dago")
+  await page.unroute("**/api/app/onboarding/areas?q=dago*")
+  await area.press("Escape")
+  // Results belong to the exact query: while `tebet` is still pending the `coblong` options are gone and ArrowDown +
+  // Enter picks nothing; the `tebet` results show once the request completes.
   let release!: () => void
   const gate = new Promise<void>((r) => (release = r))
   await page.route("**/api/app/onboarding/areas?q=tebet*", async (route) => {
@@ -259,24 +283,33 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(list).toBeHidden()
   await area.press("ArrowDown")
   await area.press("Enter")
-  await expect(page.getByText(/^Dipilih:/)).toHaveCount(0)
+  await expect(postal).toHaveCount(0)
   release()
   await expect(list.getByRole("option", { name: /Tebet/ }).first()).toBeVisible()
   await page.unroute("**/api/app/onboarding/areas?q=tebet*")
-  // Sol R2: the active option scrolls into view after the list re-renders (10 results overflow the 13rem list).
-  await page.route("**/api/app/onboarding/areas?q=zona*", (route) =>
-    route.fulfill({ json: { ok: true, data: { items: Array.from({ length: 10 }, (_, i) => ({ id: `zona-${i}`, label: `Zona Contoh ${i + 1}, Kota Contoh`, postalCode: null })) } } }),
-  )
-  await area.fill("zona")
-  await expect(list.getByRole("option")).toHaveCount(10)
-  await area.press("Escape")
-  await expect(list).toBeHidden()
-  await area.press("ArrowUp")
-  await expect(area).toHaveAttribute("aria-activedescendant", "area-opt-9")
-  await expect.poll(() => page.locator("#area-results").evaluate((el) => el.scrollTop)).toBeGreaterThan(0)
-  await expect(page.locator("#area-opt-9")).toBeInViewport()
-  await area.press("Escape")
-  await page.unroute("**/api/app/onboarding/areas?q=zona*")
+  await area.press("ArrowDown")
+  await area.press("Enter")
+  await expect(postal).toHaveValue(/^\d{5}$/)
+  const areaCode = await postal.inputValue()
+  // A typed kode pos that is not 5 digits is refused before any request.
+  await postal.fill("128")
+  await page.getByRole("checkbox").check()
+  let submitted = 0
+  await page.route("**/api/app/onboarding/application", (route) => {
+    submitted++
+    return route.abort()
+  })
+  await page.getByRole("button", { name: "Ajukan Gerai" }).click()
+  await expect(page.getByText("Kode pos harus 5 angka.")).toBeVisible()
+  expect(submitted).toBe(0)
+  await page.unroute("**/api/app/onboarding/application")
+  // An emptied kode pos sends the area's own code (empty is only for areas Mengantar has no code for).
+  await postal.fill("")
+  const sent = page.waitForRequest("**/api/app/onboarding/application")
+  await page.route("**/api/app/onboarding/application", (route) => route.abort())
+  await page.getByRole("button", { name: "Ajukan Gerai" }).click()
+  expect((await sent).postDataJSON().outlet.postalCode).toBe(areaCode)
+  await page.unroute("**/api/app/onboarding/application")
   // Sol R1 (supervisor pre-review): on a short viewport (`1280×560`), the form scrolls inside the centre column only;
   // Kecamatan, Alamat lengkap, and `Ajukan Gerai` stay reachable, and the page itself never scrolls.
   await page.setViewportSize({ width: 1280, height: 560 })
@@ -293,6 +326,74 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   expect(short.top).toBeGreaterThan(0)
   await expect(page.locator("footer")).toHaveCount(0)
   expect(errors).toEqual([])
+})
+
+// TASK-717: a rejected application prefills Titik Jemput as one area + kode pos pair, and a prefill that arrives after the
+// applicant already picked an area never overwrites it (codex R2).
+test("TASK-717: rejected application prefill fills the area once and never overwrites a newer choice", async ({ page, context, request }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "one viewport is enough for the data flow")
+  const email = uniqueEmail("e2e-717-prefill")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Ulang", password: "ulang-e2e-kuat-717" } })
+  const rejected = {
+    ok: true,
+    data: {
+      application: {
+        state: "rejected",
+        business_name: "Gerai Ulang",
+        slug: "gerai-ulang",
+        decision_reason: "Alamat titik jemput kurang jelas.",
+        contact_whatsapp: "081234560000",
+        seller_email: "ulang@contoh.test",
+        outlet: { picName: "Bu Ulang", picPhone: "081234560000", areaId: "5fc62f5df8f44b34aa4c0d8c", areaLabel: "Dago, Coblong, Kota Bandung, Jawa Barat", streetAddress: "Jl. Contoh 1", postalCode: "40135" },
+      },
+    },
+  }
+  const kel = page.getByRole("combobox", { name: /Kelurahan \/ Desa/ })
+  const postal = page.getByLabel(/Kode pos/)
+  const toStep3 = () => page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
+
+  await page.route("**/api/app/onboarding/status", (route) => route.fulfill({ json: rejected }))
+  await page.goto(`${APP}/daftar`)
+  await expect(page.getByText(/Alamat titik jemput kurang jelas\./)).toBeVisible()
+  await expect(page.getByLabel("Nama gerai")).toHaveValue("Gerai Ulang")
+  await toStep3()
+  await expect(kel).toHaveValue(/Dago/i)
+  await expect(postal).toHaveValue("40135")
+  // The stored code may be an old override: emptied, it is not resent as the area's code (codex R3).
+  await postal.fill("")
+  await page.getByRole("checkbox").check()
+  const sent = page.waitForRequest("**/api/app/onboarding/application")
+  await page.route("**/api/app/onboarding/application", (route) => route.abort())
+  await page.getByRole("button", { name: "Ajukan Gerai" }).click()
+  expect((await sent).postDataJSON().outlet.postalCode).toBeNull()
+  await page.unroute("**/api/app/onboarding/application")
+  await page.unroute("**/api/app/onboarding/status")
+
+  let release!: () => void
+  const gate = new Promise<void>((r) => (release = r))
+  await page.route("**/api/app/onboarding/status", async (route) => {
+    await gate
+    await route.fulfill({ json: rejected })
+  })
+  await page.goto(`${APP}/daftar`)
+  await page.getByLabel("Nama gerai").fill("Gerai Baru")
+  await page.getByLabel("WhatsApp gerai").fill("081234561111")
+  await page.getByLabel("Email untuk akun Mengantar").fill("baru@contoh.test")
+  await toStep3()
+  const kec = page.getByRole("combobox", { name: "Kecamatan" })
+  await kec.fill("sukodono")
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
+  await page.getByRole("listbox", { name: "Hasil pencarian kelurahan" }).getByRole("option", { name: /Panjunan/i }).click()
+  await expect(postal).toHaveValue("61216")
+  release()
+  await expect(page.getByText(/Alamat titik jemput kurang jelas\./)).toBeVisible()
+  await expect(kel).toHaveValue(/Panjunan/i)
+  await expect(postal).toHaveValue("61216")
+  await page.unroute("**/api/app/onboarding/status")
 })
 
 // DEC-250 (AUTH-MINIMALIST-STEP-UX-SPEC §1.3): with a real challenge configured the widget renders with

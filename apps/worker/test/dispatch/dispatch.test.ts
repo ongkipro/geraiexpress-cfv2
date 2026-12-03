@@ -221,7 +221,10 @@ describe("cancellation", () => {
     await post(`/shipments/${slug}/dispatch`, t.cookie, {})
     const deletes0 = mockSeller.deleteCalls
     const [a, b] = await Promise.all([post(`/shipments/${slug}/cancel`, t.cookie, { reason: "dobel 1" }), post(`/shipments/${slug}/cancel`, t.cookie, { reason: "dobel 2" })])
-    expect([a.status, b.status].filter((x) => x === 200)).toHaveLength(1)
+    // The invariant is one DELETE. When the two requests happen to run one after the other, the second finds the
+    // shipment cancelled and answers 200 idempotently (no DELETE); when they overlap, it gets 409 CANCEL_IN_PROGRESS.
+    expect([a.status, b.status].every((x) => x === 200 || x === 409)).toBe(true)
+    expect([a.status, b.status]).toContain(200)
     expect(mockSeller.deleteCalls).toBe(deletes0 + 1)
     expect((await detail(t.cookie, slug)).shipment).toMatchObject({ status: "cancelled", custody_stage: "cancelled_local" })
   })

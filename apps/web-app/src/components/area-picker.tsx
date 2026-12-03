@@ -336,6 +336,7 @@ export function PreciseAreaPicker({
   postalError,
   endpoint = "/areas",
   optional = false,
+  stepwise = false,
 }: {
   kecamatanLabel: string
   value: Area | null
@@ -346,6 +347,8 @@ export function PreciseAreaPicker({
   postalError?: string
   endpoint?: string
   optional?: boolean
+  /** Show Kelurahan + Kode pos only once a kecamatan or area is chosen (one-viewport forms such as `/daftar`). */
+  stepwise?: boolean
 }) {
   const initParts = value ? partsOf(value) : null
   const [district, setDistrict] = useState<{ district: string; city: string; province: string } | null>(
@@ -357,6 +360,7 @@ export function PreciseAreaPicker({
 
   const [kecRes, setKecRes] = useState<{ q: string; items: Area[]; err: string | null }>({ q: "", items: [], err: null })
   const [kecOpen, setKecOpen] = useState(false)
+  const [kecRetry, setKecRetry] = useState(0)
 
   const [districtPool, setDistrictPool] = useState<{ key: string; fetchedKey: string; items: Area[]; err: string | null }>({ key: "", fetchedKey: "", items: [], err: null })
   const [kelRemote, setKelRemote] = useState<{ q: string; items: Area[]; err: string | null }>({ q: "", items: [], err: null })
@@ -414,7 +418,7 @@ export function PreciseAreaPicker({
       alive = false
       clearTimeout(t)
     }
-  }, [activeKecSearch, kecTrim, endpoint])
+  }, [activeKecSearch, kecTrim, endpoint, kecRetry])
 
   // ---- 2. Fetch full kelurahan list for the selected Kecamatan ----
   const districtKey = district ? `${norm(district.district)}|${norm(district.city)}|${norm(district.province)}` : ""
@@ -612,9 +616,26 @@ export function PreciseAreaPicker({
           }}
         </SearchCombo>
         {kecFetchError ? (
-          <FieldError>{kecFetchError}</FieldError>
+          <FieldError id={`${kecId}-help`} className="flex flex-wrap items-center gap-x-2">
+            <span>{kecFetchError}</span>
+            <button
+              type="button"
+              className="min-h-11 font-semibold underline underline-offset-2 md:min-h-0"
+              onClick={() => {
+                // Same query again: drop the failed result so the search runs (and shows its spinner) once more.
+                setKecRes({ q: "", items: [], err: null })
+                setKecRetry((n) => n + 1)
+                setKecOpen(true)
+                kecInputRef.current?.focus()
+              }}
+            >
+              Coba lagi
+            </button>
+          </FieldError>
         ) : !district && kecSearched && kecGroups.length === 0 ? (
-          <FieldDescription id={`${kecId}-help`}>Kecamatan tidak ditemukan. Coba ejaan lain atau cari langsung di kolom kelurahan.</FieldDescription>
+          <FieldDescription id={`${kecId}-help`}>
+            {stepwise ? "Kecamatan tidak ditemukan. Coba ejaan lain atau ketik nama kelurahan." : "Kecamatan tidak ditemukan. Coba ejaan lain atau cari langsung di kolom kelurahan."}
+          </FieldDescription>
         ) : (
           <FieldDescription id={`${kecId}-help`}>
             {district ? `Kecamatan dipilih: ${districtDisplay(district)}. Pilih kelurahan di bawah untuk presisi kode pos.` : `Ketik min. 3 huruf untuk mencari kecamatan${optional ? " (opsional)" : ""}.`}
@@ -623,6 +644,7 @@ export function PreciseAreaPicker({
       </Field>
 
       {/* Step 2 + 3: Kelurahan / Desa + Auto-filled Kode Pos */}
+      {stepwise && !district && !value ? null : (
       <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_8.5rem]">
         <Field data-invalid={error ? true : undefined}>
           <FieldLabel htmlFor={kelId}>Kelurahan / Desa{optional ? " (opsional)" : ""}</FieldLabel>
@@ -694,6 +716,7 @@ export function PreciseAreaPicker({
           {postalError ? <FieldError>{postalError}</FieldError> : null}
         </Field>
       </div>
+      )}
 
       {value ? (
         <p className="flex items-center gap-1.5 text-xs font-medium text-safe">

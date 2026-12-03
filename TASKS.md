@@ -33,8 +33,17 @@ tenant B's record).
 
 ## Open
 
+- **TASK-717 (`/daftar` area search on the shared Combobox picker, R2, owner directive 2026-12-03):** DONE 2026-12-03
+  (merged to `main`; codex R4 APPROVE in `docs/review/TASK-717/`). Requirement: TASK-716 Stage B for `/daftar` — the hand-rolled kecamatan listbox and kelurahan
+  dropdown are replaced by `PreciseAreaPicker` (`endpoint="/onboarding/areas"`, new `stepwise` prop: Kelurahan + Kode pos
+  appear once a kecamatan is chosen so Langkah 3 still fits one viewport, DEC-250). The kode pos is editable: a typed
+  code must be 5 digits; an emptied one sends the area's own code, and empty stays allowed only when Mengantar has no
+  code for that area (as before). Allowed paths: `apps/web-app/src/routes/daftar/page.tsx`,
+  `apps/web-app/src/components/area-picker.tsx`, `e2e/auth-stage.spec.ts`, STATUS/TASKS/BUILD-LOG,
+  `docs/review/TASK-717/`, `apps/worker/test/dispatch/dispatch.test.ts` (timing-free overlap assertion). Done when: `pnpm check` green; `e2e/auth-stage.spec.ts` DEC-250 passes and fails when the
+  5-digit check or `stepwise` is removed.
 - **TASK-716 (Admin UI anatomy polish + shadcn Combobox, R2, owner directive 2026-12-03):** DONE 2026-12-03 (merged
-  to `main`, not deployed; codex R4 APPROVE in `docs/review/TASK-716/`; `/daftar` migration deferred until TASK-715 merges). Requirement: both consoles meet `design/admin-contract.json` (DEC-239) on every audited route at
+  to `main`, not deployed; codex R4 APPROVE in `docs/review/TASK-716/`; `/daftar` migration moved to TASK-717). Requirement: both consoles meet `design/admin-contract.json` (DEC-239) on every audited route at
   390/1366/1536, one page rhythm, tokens instead of hard-coded colours, and every hand-rolled search list uses the
   shadcn `combobox` (Base UI, added with the shadcn CLI) with listbox/option semantics.
   - **Stage A (R1):** desktop `min-h-11` buttons reset at `md`; no text below 12 px in the admin; tab triggers ≥ 44 px
