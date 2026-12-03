@@ -34,7 +34,7 @@ tenant B's record).
 ## Open
 
 - **TASK-717 (`/daftar` area search on the shared Combobox picker, R2, owner directive 2026-12-03):** DONE 2026-12-03
-  (merged to `main`; codex R4 APPROVE in `docs/review/TASK-717/`). Requirement: TASK-716 Stage B for `/daftar` — the hand-rolled kecamatan listbox and kelurahan
+  (LIVE 2026-12-04 `1db403c`; codex R4 APPROVE in `docs/review/TASK-717/`). Requirement: TASK-716 Stage B for `/daftar` — the hand-rolled kecamatan listbox and kelurahan
   dropdown are replaced by `PreciseAreaPicker` (`endpoint="/onboarding/areas"`, new `stepwise` prop: Kelurahan + Kode pos
   appear once a kecamatan is chosen so Langkah 3 still fits one viewport, DEC-250). The kode pos is editable: a typed
   code must be 5 digits; an emptied one sends the area's own code, and empty stays allowed only when Mengantar has no
@@ -43,7 +43,7 @@ tenant B's record).
   `docs/review/TASK-717/`, `apps/worker/test/dispatch/dispatch.test.ts` (timing-free overlap assertion). Done when: `pnpm check` green; `e2e/auth-stage.spec.ts` DEC-250 passes and fails when the
   5-digit check or `stepwise` is removed.
 - **TASK-716 (Admin UI anatomy polish + shadcn Combobox, R2, owner directive 2026-12-03):** DONE 2026-12-03 (merged
-  to `main`, not deployed; codex R4 APPROVE in `docs/review/TASK-716/`; `/daftar` migration moved to TASK-717). Requirement: both consoles meet `design/admin-contract.json` (DEC-239) on every audited route at
+  to `main`, LIVE 2026-12-04 `1db403c`; codex R4 APPROVE in `docs/review/TASK-716/`; `/daftar` migration moved to TASK-717). Requirement: both consoles meet `design/admin-contract.json` (DEC-239) on every audited route at
   390/1366/1536, one page rhythm, tokens instead of hard-coded colours, and every hand-rolled search list uses the
   shadcn `combobox` (Base UI, added with the shadcn CLI) with listbox/option semantics.
   - **Stage A (R1):** desktop `min-h-11` buttons reset at `md`; no text below 12 px in the admin; tab triggers ≥ 44 px
@@ -97,7 +97,7 @@ tenant B's record).
   PASS; owner opens registration.
 
 ### TASK-715: Mengantar docs refresh audit (Partner v2.0.0, Public v2.0.7) and fixes
-- **Status:** DONE 2026-12-03 (merged to `main`, not deployed; codex R1–R4 in `docs/review/TASK-715/`, owner accepted
+- **Status:** DONE 2026-12-03 (LIVE 2026-12-04 `1db403c`; codex R1–R4 in `docs/review/TASK-715/`, owner accepted
   the R4 disposition, R4-2 fixed with an in-object key fence). Partner host switch stays an open owner item.
 - **Requirement:** spec 10 §4.3/§5, spec 09 §2.1, spec 01 §2 (provider status), PR-02b · **Risk Level:** R4 (seller key
   read-back, provider cancel/refund path) · **Depends On:** TASK-604

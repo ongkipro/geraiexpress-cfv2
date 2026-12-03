@@ -1779,7 +1779,7 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   only the suites that named the area widgets were run; the old selectors were found by grepping every spec. Fixed on
   2026-12-04; full local Playwright suite (`pnpm e2e`, 390/768/1280) 182 passed / 55 skipped before pushing again.
 
-## 2026-12-04 — Staging deploy of TASK-715 + TASK-716 + TASK-717 (`1db403c`, not on production)
+## 2026-12-04 — `REL-2026-12-04-combobox-mengantar-refresh` (TASK-715 + TASK-716 + TASK-717, `1db403c`)
 
 - 2026-12-03: `6485c73` (TASK-716) → hosted `ci.yml` `47115546110` PASS → `deploy-staging.yml` `47119059317`: Worker
   `0249a98a-4fec-482b-8cee-6a362e587d3d`, D1 no migrations, `do:migrate` 2/2 current, probes 5/5 PASS.
@@ -1788,4 +1788,7 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   `49b4b6ba-0d05-4432-ba20-0d3fbb78a840`, D1 no migrations, `do:migrate` 2/2 current (no tenant schema change), probes
   5/5 PASS; live `/daftar` chunk carries the TASK-717 picker (`Kode pos harus 5 angka`, no old `Hasil pencarian
   kecamatan` listbox).
-- Production unchanged (`9146b41a`, REL-2026-11-30); production deploy awaits owner approval after the staging check.
+- Production (owner approval 2026-12-04): `deploy-production.yml` `47166608568` on `1db403c` — bundle audit PASS, D1 no
+  migrations, Worker `7ad24367-7047-4242-b8f9-7a01fcf20d68`, `do:migrate` 5/5 already current, probes 6/6 PASS (incl.
+  relay). Live `app.geraiexpress.com` serves `index-CWV0SW3Z.js` (same as staging) with the TASK-717 `/daftar` chunk.
+  Rollback target `9146b41a` (code-only range, no schema change).
