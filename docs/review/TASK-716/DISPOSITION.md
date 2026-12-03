@@ -32,3 +32,14 @@ Verification after the fix wave: `pnpm check` exit 0 (unit 309/309, Workers 516/
 
 Verification: `pnpm check` exit 0 (unit 309/309, Workers 516/516, bundle audit 0 maps / 0 secrets); `quote`, `settings`,
 `checkout`, `contacts`, `admin-shell`, `auth-stage`, `kiriman`, `pickup` on 390 + 1280: 34 passed, 0 failed.
+
+## Round 3 (`R3-codex.md`, CHANGES REQUIRED)
+
+| ID | Sev | Disposition | Resolution and evidence |
+|---|---|---|---|
+| R3-1 | P2 | **Fixed** | A row belongs to the chosen kecamatan only when its city and province are present and equal (Mengantar area rows always carry both). Options come only from these filtered sets, so a pick cannot leave the identity. |
+| R3-2 | P3 | **Fixed** | While the direct kelurahan search is active only its own state is shown; the pool error shows only when the field waits on the pool. |
+| R3-3 | P3 | **Fixed** | One shown error (parent validation first, then fetch) drives the message, its id and `aria-describedby`. |
+
+Verification: `pnpm check` exit 0 (unit 309/309, Workers 516/516); `quote`, `settings`, `checkout`, `contacts` on 390 + 1280:
+18 passed, 0 failed.

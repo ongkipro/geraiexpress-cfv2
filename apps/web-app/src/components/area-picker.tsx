@@ -424,8 +424,8 @@ export function PreciseAreaPicker({
     const p = partsOf(a)
     return (
       norm(p.district) === norm(district.district) &&
-      (!district.city || !p.city || norm(p.city) === norm(district.city)) &&
-      (!district.province || !p.province || norm(p.province) === norm(district.province))
+      (!district.city || norm(p.city) === norm(district.city)) &&
+      (!district.province || norm(p.province) === norm(district.province))
     )
   }
   const districtQuery = district ? [district.district, district.city].filter(Boolean).join(" ").trim() : ""
@@ -499,9 +499,14 @@ export function PreciseAreaPicker({
     return []
   }, [district, localKelMatches, needRemoteKel, kelRemote, remoteKelKey])
   // The failure of the request the field is waiting on (pool or direct search), shown under the field.
-  const kelFetchError =
-    (needRemoteKel && kelRemote.q === remoteKelKey ? kelRemote.err : null) ??
-    (district && districtPool.fetchedKey === districtKey && poolItems.length === 0 ? districtPool.err : null)
+  const kelFetchError = needRemoteKel
+    ? kelRemote.q === remoteKelKey
+      ? kelRemote.err
+      : null
+    : district && districtPool.fetchedKey === districtKey && poolItems.length === 0
+      ? districtPool.err
+      : null
+  const kelShownError = error ?? kelFetchError
 
   const kelLoading = (district ? districtLoading && poolItems.length === 0 : false) || kelRemoteLoading
 
@@ -642,8 +647,8 @@ export function PreciseAreaPicker({
             itemText={(a) => partsOf(a).subdistrict || formatPlace(a.label)}
             listLabel="Hasil pencarian kelurahan"
             placeholder={district ? `Cari kelurahan di Kec. ${district.district}…` : "Atau ketik kelurahan / kode pos…"}
-            invalid={!!(error || kelFetchError)}
-            describedBy={kelFetchError ? `${kelId}-err` : undefined}
+            invalid={!!kelShownError}
+            describedBy={kelShownError ? `${kelId}-err` : undefined}
             end={
               kelLoading ? (
                 <Spinner />
@@ -667,7 +672,7 @@ export function PreciseAreaPicker({
               return <AreaRow pin={false} primary={p.subdistrict || formatPlace(a.label)} secondary={[p.district ? `Kec. ${p.district}` : "", p.city].filter(Boolean).join(", ")} trailing={postal(a.postalCode)} />
             }}
           </SearchCombo>
-          {error ? <FieldError>{error}</FieldError> : kelFetchError ? <FieldError id={`${kelId}-err`}>{kelFetchError}</FieldError> : null}
+          {kelShownError ? <FieldError id={`${kelId}-err`}>{kelShownError}</FieldError> : null}
         </Field>
 
         <Field data-invalid={postalError ? true : undefined}>
