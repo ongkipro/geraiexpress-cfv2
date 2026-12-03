@@ -1778,3 +1778,14 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   old kelurahan button text (`toContainText("Dago")`); the picker is now an input (`toHaveValue`). Missed locally because
   only the suites that named the area widgets were run; the old selectors were found by grepping every spec. Fixed on
   2026-12-04; full local Playwright suite (`pnpm e2e`, 390/768/1280) 182 passed / 55 skipped before pushing again.
+
+## 2026-12-04 — Staging deploy of TASK-715 + TASK-716 + TASK-717 (`1db403c`, not on production)
+
+- 2026-12-03: `6485c73` (TASK-716) → hosted `ci.yml` `47115546110` PASS → `deploy-staging.yml` `47119059317`: Worker
+  `0249a98a-4fec-482b-8cee-6a362e587d3d`, D1 no migrations, `do:migrate` 2/2 current, probes 5/5 PASS.
+- 2026-12-04: `1db403c` (TASK-715 + TASK-717 on top) → hosted `ci.yml` `47158571266` PASS (after `47149957446` failed on
+  the stale onboarding selector, see TASK-717) → `deploy-staging.yml` `47163509905`: Worker
+  `49b4b6ba-0d05-4432-ba20-0d3fbb78a840`, D1 no migrations, `do:migrate` 2/2 current (no tenant schema change), probes
+  5/5 PASS; live `/daftar` chunk carries the TASK-717 picker (`Kode pos harus 5 angka`, no old `Hasil pencarian
+  kecamatan` listbox).
+- Production unchanged (`9146b41a`, REL-2026-11-30); production deploy awaits owner approval after the staging check.
