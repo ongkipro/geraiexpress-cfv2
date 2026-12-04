@@ -115,6 +115,7 @@ function SearchCombo<T>({
   start,
   end,
   status,
+  onRetry,
   children,
 }: {
   id: string
@@ -135,6 +136,8 @@ function SearchCombo<T>({
   end?: ReactNode
   /** Shown in the full-screen phone search while there is no result to pick (hint, loading, not found). */
   status?: string
+  /** A failed search's retry, offered in the full-screen phone search too (the field's own button is covered there). */
+  onRetry?: () => void
   children: (item: T) => ReactNode
 }) {
   // The popup lines up with the whole field (icons included), not only the bare <input>.
@@ -257,7 +260,16 @@ function SearchCombo<T>({
             Tutup pencarian
           </button>
         ) : null}
-        {full && items.length === 0 && status ? <p role="status" className="px-4 py-3 text-sm text-muted-foreground">{status}</p> : null}
+        {full && items.length === 0 && status ? (
+          <div className="flex flex-wrap items-center gap-x-2 px-4 py-3">
+            <p role="status" className="text-sm text-muted-foreground">{status}</p>
+            {onRetry ? (
+              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onRetry} className="min-h-11 text-sm font-semibold text-primary underline underline-offset-2">
+                Coba lagi
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         <ComboboxList aria-label={listLabel} className={full ? "max-h-full" : undefined}>
           {(item: T) => (
             <ComboboxItem key={itemKey(item)} value={item} className="justify-between pr-2">
@@ -642,6 +654,14 @@ export function PreciseAreaPicker({
     queueMicrotask(() => kelInputRef.current?.focus())
   }
 
+  function retryKec() {
+    // Same query again: drop the failed result so the search runs (and shows its spinner) once more.
+    setKecRes({ q: "", items: [], err: null })
+    setKecRetry((n) => n + 1)
+    setKecOpen(true)
+    kecInputRef.current?.focus()
+  }
+
   function clearAll() {
     setDistrict(null)
     setKecQuery("")
@@ -695,6 +715,7 @@ export function PreciseAreaPicker({
           placeholder="Ketik kecamatan, mis. Tebet atau Sukodono"
           describedBy={`${kecId}-help`}
           invalid={!!(error || kecFetchError)}
+          onRetry={kecFetchError ? retryKec : undefined}
           status={kecFetchError ?? (kecLoading ? "Mencari kecamatan…" : kecSearched ? "Kecamatan tidak ditemukan. Coba ejaan lain." : "Ketik minimal 3 huruf nama kecamatan.")}
           start={<Search aria-hidden className="size-4" />}
           end={kecLoading ? <Spinner /> : district || kecQuery ? <FieldIconButton label="Hapus pilihan kecamatan" onClick={clearAll}><X className="size-4" /></FieldIconButton> : null}
@@ -717,13 +738,7 @@ export function PreciseAreaPicker({
             <button
               type="button"
               className="min-h-11 font-semibold underline underline-offset-2 md:min-h-0"
-              onClick={() => {
-                // Same query again: drop the failed result so the search runs (and shows its spinner) once more.
-                setKecRes({ q: "", items: [], err: null })
-                setKecRetry((n) => n + 1)
-                setKecOpen(true)
-                kecInputRef.current?.focus()
-              }}
+              onClick={retryKec}
             >
               Coba lagi
             </button>

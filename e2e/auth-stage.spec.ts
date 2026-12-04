@@ -262,7 +262,8 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
       : route.continue(),
   )
   await area.fill("dago")
-  await expect(page.getByText("Pencarian wilayah sedang bermasalah. Coba lagi sebentar lagi.")).toBeVisible()
+  // TASK-719: at 390 the full-screen search repeats the error (with its own `Coba lagi`) above the covered field.
+  await expect(page.getByText("Pencarian wilayah sedang bermasalah. Coba lagi sebentar lagi.").first()).toBeVisible()
   await expect(area).toHaveAttribute("aria-invalid", "true")
   await page.getByRole("button", { name: "Coba lagi" }).click()
   await expect(list.getByRole("option", { name: /Dago/ }).first()).toBeVisible()
