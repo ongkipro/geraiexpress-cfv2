@@ -182,6 +182,10 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(subdistrict).toHaveCount(0)
   await area.fill("coblong")
   await expect(list.getByRole("option").first()).toBeVisible()
+  // TASK-720: measured once the sheet's slide-up has settled; the sheet sits at the top of the screen, not inside the
+  // form column (a held entrance `transform` there would make the column its containing block).
+  await page.waitForFunction(() => document.querySelector("[data-slot=combobox-content]")!.getAnimations({ subtree: true }).every((a) => a.playState !== "running"))
+  expect((await page.locator("[data-search-full]").boundingBox())!.y).toBeLessThan(24)
   await fits(page, "tahap 3 with area results 390x844")
   await area.press("Escape")
   await expect(list).toBeHidden()

@@ -31,10 +31,11 @@ const PITCH = {
 } as const
 
 // Entrance, the floating visual and the masked dot grid (AuthSplit parity); all motion stops under reduced motion.
+// `backwards`, not `both`: a held `transform` would make the column the containing block of the phone search sheet.
 const STAGE_CSS = `
 @keyframes gx-auth-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
 @keyframes gx-auth-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
-[data-auth-col]{animation:gx-auth-in 220ms cubic-bezier(.22,1,.36,1) both}
+[data-auth-col]{animation:gx-auth-in 220ms cubic-bezier(.22,1,.36,1) backwards}
 [data-auth-visual]{animation:gx-auth-float 6s ease-in-out infinite}
 [data-auth-panel]::before{content:"";position:absolute;inset:0;pointer-events:none;background-image:radial-gradient(rgb(15 23 42/.08) 1px,transparent 1.4px);background-size:22px 22px;-webkit-mask-image:radial-gradient(ellipse 70% 60% at 50% 45%,#000 0%,transparent 75%);mask-image:radial-gradient(ellipse 70% 60% at 50% 45%,#000 0%,transparent 75%)}
 @media (prefers-reduced-motion:reduce){[data-auth-col],[data-auth-visual]{animation:none}}
