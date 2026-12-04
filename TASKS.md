@@ -33,7 +33,7 @@ tenant B's record).
 
 ## Open
 
-- **TASK-718 (Mengantar Public docs 2.0.7 create-order refusals, R4, owner directive 2026-12-04):** DONE 2026-12-04 (branch `task-718`, not yet merged; codex R1–R4, no open
+- **TASK-718 (Mengantar Public docs 2.0.7 create-order refusals, R4, owner directive 2026-12-04):** DONE 2026-12-04 (LIVE 2026-12-04 `34584d1`; codex R1–R4, no open
   P0–P2, `docs/review/TASK-718/`). Requirement:
   since docs 2.0.1–2.0.7 Mengantar answers a create order where no order can be created with HTTP 400 (`No order was
   created: …`, or the Double Coverage Area restriction) and refuses a foreign or deleted pickup slot with `400
@@ -110,7 +110,7 @@ tenant B's record).
 
 ### TASK-715: Mengantar docs refresh audit (Partner v2.0.0, Public v2.0.7) and fixes
 - **Status:** DONE 2026-12-03 (LIVE 2026-12-04 `1db403c`; codex R1–R4 in `docs/review/TASK-715/`, owner accepted
-  the R4 disposition, R4-2 fixed with an in-object key fence). Partner host switch stays an open owner item.
+  the R4 disposition, R4-2 fixed with an in-object key fence). Partner host closed by DEC-259 (stays `app.mengantar.com`).
 - **Requirement:** spec 10 §4.3/§5, spec 09 §2.1, spec 01 §2 (provider status), PR-02b · **Risk Level:** R4 (seller key
   read-back, provider cancel/refund path) · **Depends On:** TASK-604
 - **Allowed Paths:** `apps/worker/src/{cron/finance,do/gerai-vault,admin/mengantar,mengantar,onboarding}/`,

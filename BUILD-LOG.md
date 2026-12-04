@@ -1809,3 +1809,8 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Review (codex R1–R4) widened the fix: a replayed answer (200 without an order, or any replayed 4xx) is read back
   before any refusal branch, so a copy never drops a slot or frees a re-issue; `reconciliation_needed` shows fixed
   Indonesian copy and keeps the provider reason in the journal. `pnpm check` PASS (unit 310, Workers 528, bundle audit).
+- Release `REL-2026-12-04-mengantar-207-refusals` (`34584d1`, TASK-718 + DEC-259 docs): hosted `ci.yml` `47286216771`
+  PASS → `deploy-staging.yml` `47289517636`: Worker `c24b1488-4a1c-4060-a606-9a100e39ff0d`, D1 no migrations,
+  `do:migrate` 2/2 current, probes 5/5 PASS → production (owner approval 2026-12-04) `deploy-production.yml`
+  `47290171570`: bundle audit PASS, D1 no migrations, Worker `7986bf7f-c686-4a0b-948e-e2b6250cacff`, `do:migrate` 5/5
+  already current, probes 6/6 PASS (incl. relay). Rollback target `7ad24367` (code-only range, no schema change).
