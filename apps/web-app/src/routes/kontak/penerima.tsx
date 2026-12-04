@@ -260,8 +260,8 @@ export function RecipientForm({
     <form onSubmit={submit} className="flex flex-col" noValidate>
       <div className="flex flex-col gap-4 px-5 pt-5 pb-12 sm:px-6 sm:pb-8">
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <TextField label="Nama penerima" name="name" value={name} onChange={setName} error={errors.name} required maxLength={80} />
-          <TextField label="Nomor HP penerima" name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} hint="Contoh: 0857-1234-5678" required />
+          <TextField label="Nama penerima" name="name" value={name} onChange={setName} error={errors.name} placeholder="Masukkan nama penerima" required maxLength={80} />
+          <TextField label="Nomor HP penerima" name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} placeholder="Masukkan nomor HP / WhatsApp" hint="Contoh: 0857-1234-5678" required />
         </div>
         <PreciseAreaPicker
           kecamatanLabel="Kecamatan tujuan"
@@ -288,7 +288,7 @@ export function RecipientForm({
           />
           {errors.street ? <FieldError>{errors.street}</FieldError> : <FieldDescription>Nama jalan, nomor rumah, RT/RW.</FieldDescription>}
         </Field>
-        <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} maxLength={200} hint="Contoh: Rumah pagar hijau sebelah minimarket" />
+        <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} maxLength={200} placeholder="Mis. rumah pagar hijau sebelah minimarket" />
         {msg ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{msg}</p> : null}
       </div>
       <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">

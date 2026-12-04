@@ -342,8 +342,8 @@ export function SenderForm({
           <ToggleGroupItem value="reseller_dropship" className="w-full">Toko Reseller / Dropship</ToggleGroupItem>
         </ToggleGroup>
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <TextField label="Nama pengirim asli" name="name" value={name} onChange={setName} error={errors.name} hint="Boleh huruf dan angka." required maxLength={80} />
-          <TextField label="Nomor WhatsApp (untuk retur & COD)" name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} hint="Contoh: 0812-3456-7890" required />
+          <TextField label="Nama pengirim asli" name="name" value={name} onChange={setName} error={errors.name} placeholder="Masukkan nama pengirim" hint="Boleh huruf dan angka." required maxLength={80} />
+          <TextField label="Nomor WhatsApp (untuk retur & COD)" name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} placeholder="Masukkan nomor WhatsApp" hint="Contoh: 0812-3456-7890" required />
         </div>
         {sender ? (
           <div className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
@@ -368,8 +368,8 @@ export function SenderForm({
         {kind === "reseller_dropship" ? (
           <div className="flex flex-col gap-3.5 rounded-lg border border-slate-200/90 bg-slate-50/55 p-3.5">
             <div className="grid gap-3.5 sm:grid-cols-2">
-              <TextField label="Nama toko tercetak di label" name="brandName" value={brand} onChange={setBrand} error={errors.brandName} maxLength={60} required />
-              <TextField label="Nomor HP tercetak di label (opsional)" name="brandPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={brandPhone} onChange={(v) => setBrandPhone(sanitizePhone(v))} error={errors.brandPhone} />
+              <TextField label="Nama toko tercetak di label" name="brandName" value={brand} onChange={setBrand} error={errors.brandName} placeholder="Masukkan nama toko" maxLength={60} required />
+              <TextField label="Nomor HP tercetak di label (opsional)" name="brandPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={brandPhone} onChange={(v) => setBrandPhone(sanitizePhone(v))} error={errors.brandPhone} placeholder="Masukkan nomor HP toko" />
             </div>
             <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-base md:min-h-9 md:text-sm">
               <span>Sembunyikan nama gerai di label</span>

@@ -1,5 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
-import { ArrowLeft, CheckCircle2, ChevronDown, Loader2, MapPin, Search, X } from "lucide-react"
+import { CheckCircle2, ChevronDown, Loader2, MapPin, Search, X } from "lucide-react"
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList, useComboboxAnchor } from "./ui/combobox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
@@ -109,6 +109,7 @@ function SearchCombo<T>({
   itemKey,
   itemText,
   listLabel,
+  title,
   placeholder,
   describedBy,
   invalid,
@@ -129,6 +130,8 @@ function SearchCombo<T>({
   itemKey: (item: T) => string
   itemText: (item: T) => string
   listLabel: string
+  /** Heading of the phone search sheet (the field's label). */
+  title: string
   placeholder?: string
   describedBy?: string
   invalid?: boolean
@@ -209,14 +212,20 @@ function SearchCombo<T>({
       itemToStringLabel={(v) => itemText(v as T)}
       autoHighlight
     >
-      {full ? <div aria-hidden className="h-11" /> : null}
+      {full ? (
+        <>
+          {/* Dimmed page behind the sheet; a tap on it closes the search like the `Tutup` button. */}
+          <div aria-hidden data-search-backdrop onMouseDown={(e) => e.preventDefault()} onClick={() => leave()} className="fixed inset-0 z-50 touch-none bg-black/40 animate-in fade-in-0 duration-200" />
+          <div aria-hidden className="h-11" />
+        </>
+      ) : null}
       {/* While no popup is mounted Base UI has nothing to dismiss: drop the open intent when focus leaves, or results
           arriving after a Tab would open under a field the operator already left. */}
       <div
         ref={anchor}
         data-search-full={full ? "" : undefined}
-        style={full && vvTop ? { top: vvTop } : undefined}
-        className={full ? "fixed inset-x-0 top-0 z-50 flex touch-none items-center gap-1 border-b border-border bg-background px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 shadow-sm" : undefined}
+        style={full ? { top: `calc(${vvTop}px + max(0.75rem, env(safe-area-inset-top) + 0.5rem))` } : undefined}
+        className={full ? "fixed inset-x-0 z-50 touch-none" : undefined}
         onFocus={() => {
           if (phone) setImmersive(true)
         }}
@@ -235,32 +244,38 @@ function SearchCombo<T>({
           if (!(open && items.length > 0) && !e.currentTarget.contains(e.relatedTarget as Node | null)) onOpenChange(false)
         }}
       >
-        {full ? (
-          // Base UI hides everything but the input and the popup from assistive tech while open, so this touch target is
-          // presentational; the popup carries the screen-reader close button.
-          <button type="button" data-search-back tabIndex={-1} aria-hidden onMouseDown={(e) => e.preventDefault()} onClick={() => leave()} className="grid size-11 shrink-0 place-items-center rounded-md text-foreground">
-            <ArrowLeft className="size-5" aria-hidden />
-          </button>
-        ) : null}
-        <ComboboxInput
-          ref={inputRef}
-          id={id}
-          showTrigger={false}
-          placeholder={placeholder}
-          autoComplete="off"
-          aria-describedby={describedBy}
-          aria-invalid={invalid ? true : undefined}
-          className={full ? "min-w-0 flex-1" : undefined}
-        >
-          {start ? <InputGroupAddon align="inline-start">{start}</InputGroupAddon> : null}
-          {end ? <InputGroupAddon align="inline-end">{end}</InputGroupAddon> : null}
-        </ComboboxInput>
+        {/* The sheet slides up from the bottom. The anchor itself never moves (the popup is placed from it), only this
+            inner panel and the popup animate; off the phone search it is `display: contents`. */}
+        <div className={full ? "flex flex-col gap-1 rounded-t-2xl border-b border-border bg-background px-3 pt-1 pb-3 animate-in slide-in-from-bottom-[100dvh] duration-300 ease-out motion-reduce:animate-none" : "contents"}>
+          {full ? (
+            // Base UI hides everything but the input and the popup from assistive tech while open, so this touch target
+            // is presentational; the popup carries the screen-reader close button.
+            <div className="flex items-center justify-between gap-2 pl-1">
+              <p className="truncate text-base font-semibold text-foreground">{title}</p>
+              <button type="button" data-search-back tabIndex={-1} aria-hidden onMouseDown={(e) => e.preventDefault()} onClick={() => leave()} className="-mr-1 h-11 shrink-0 rounded-md px-3 text-base font-semibold text-primary">
+                Tutup
+              </button>
+            </div>
+          ) : null}
+          <ComboboxInput
+            ref={inputRef}
+            id={id}
+            showTrigger={false}
+            placeholder={placeholder}
+            autoComplete="off"
+            aria-describedby={describedBy}
+            aria-invalid={invalid ? true : undefined}
+          >
+            {start ? <InputGroupAddon align="inline-start">{start}</InputGroupAddon> : null}
+            {end ? <InputGroupAddon align="inline-end">{end}</InputGroupAddon> : null}
+          </ComboboxInput>
+        </div>
       </div>
       <ComboboxContent
         anchor={anchor}
         sideOffset={full ? 0 : 6}
         collisionPadding={full ? 0 : undefined}
-        className={full ? "h-(--available-height) max-h-none w-(--anchor-width) max-w-none min-w-0 rounded-none shadow-none ring-0 data-open:zoom-in-100" : undefined}
+        className={full ? "h-(--available-height) max-h-none w-(--anchor-width) max-w-none min-w-0 rounded-none shadow-none ring-0 data-open:zoom-in-100 data-open:fade-in-100 data-open:slide-in-from-bottom-[100dvh] data-open:duration-300 data-open:ease-out motion-reduce:animate-none" : undefined}
       >
         {full ? (
           <button type="button" onClick={() => leave()} className="sr-only focus:not-sr-only focus:m-2 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring">
@@ -411,6 +426,7 @@ export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" 
         itemKey={(a) => a.id}
         itemText={(a) => formatPlace(a.label)}
         listLabel="Hasil pencarian wilayah"
+        title={label}
         describedBy={`${id}-help`}
         invalid={!!(error || fetchError)}
         status={fetchError ?? (loading ? "Mencari wilayah…" : searched ? "Wilayah tidak ditemukan. Coba nama kecamatan atau kode pos lain." : "Ketik minimal 3 huruf nama kecamatan, kelurahan, atau kode pos.")}
@@ -719,6 +735,7 @@ export function PreciseAreaPicker({
           itemKey={(g) => g.key}
           itemText={(g) => (g.items.length === 1 ? splitLabel(g.items[0]!).primary : `Kec. ${g.district}`)}
           listLabel="Hasil pencarian wilayah"
+          title={kecamatanLabel}
           placeholder="Ketik kecamatan, mis. Tebet atau Sukodono"
           describedBy={`${kecId}-help`}
           invalid={!!(error || kecFetchError)}
@@ -786,6 +803,7 @@ export function PreciseAreaPicker({
             itemKey={(a) => a.id}
             itemText={(a) => partsOf(a).subdistrict || formatPlace(a.label)}
             listLabel="Hasil pencarian kelurahan"
+            title="Kelurahan / Desa"
             placeholder={district ? `Cari kelurahan di Kec. ${district.district}…` : "Atau ketik kelurahan / kode pos…"}
             invalid={!!kelShownError}
             status={kelShownError ?? (kelLoading ? "Memuat kelurahan…" : kelTrim.length >= 3 || district ? "Kelurahan tidak ditemukan. Coba ejaan lain atau kode pos." : "Ketik minimal 3 huruf nama kelurahan atau kode pos.")}

@@ -3,7 +3,8 @@ import { APP, lastMail, uniqueEmail } from "./helpers"
 
 // TASK-719: on phones an area search is a full-screen layer — the field pins to the top, the results fill the rest of
 // the screen, and the page (or the contact sheet) behind it never scrolls while the search is open.
-test("Phone area search: full screen, background locked, back closes", async ({ page, context, request }, info) => {
+// TASK-720: the layer is a sheet that slides up from the bottom, titled with the field label, over a dimmed page.
+test("Phone area search: sheet, background locked, Tutup and backdrop close", async ({ page, context, request }, info) => {
   test.skip(info.project.name !== "phone-390", "phone-only behaviour")
   const email = uniqueEmail("e2e-cari")
   const api = context.request
@@ -22,6 +23,9 @@ test("Phone area search: full screen, background locked, back closes", async ({ 
   const sheet = page.getByRole("dialog")
   // Measured once the open animation (zoom-in) has settled.
   await expect.poll(async () => Math.round((await sheet.boundingBox())!.height)).toBe(vw.height)
+  // TASK-720: empty name and phone fields say what to type.
+  await expect(sheet.getByLabel("Nama penerima")).toHaveAttribute("placeholder", "Masukkan nama penerima")
+  await expect(sheet.getByLabel("Nomor HP penerima")).toHaveAttribute("placeholder", "Masukkan nomor HP / WhatsApp")
   const kec = sheet.getByLabel("Kecamatan tujuan")
   await kec.tap()
   const head = page.locator("[data-search-full]")
@@ -30,12 +34,15 @@ test("Phone area search: full screen, background locked, back closes", async ({ 
   await kec.fill("tebet")
   const list = page.getByRole("listbox", { name: "Hasil pencarian wilayah" })
   await expect(list.getByRole("option", { name: /Tebet Barat/ })).toBeVisible()
+  await expect(head.getByText("Kecamatan tujuan", { exact: true })).toBeVisible()
   const hb = (await head.boundingBox())!
-  const pb = (await page.locator("[data-slot=combobox-content]").boundingBox())!
-  expect(Math.round(hb.y)).toBe(0)
+  // A strip of the dimmed page stays visible above the sheet.
+  expect(hb.y).toBeGreaterThanOrEqual(8)
+  expect(hb.y).toBeLessThan(24)
   expect(Math.round(hb.width)).toBe(vw.width)
-  expect(Math.round(pb.y)).toBe(Math.round(hb.y + hb.height))
-  expect(Math.round(pb.y + pb.height)).toBe(vw.height)
+  // Measured once the slide-up has settled: the results start under the field and reach the bottom edge.
+  const popup = page.locator("[data-slot=combobox-content]")
+  await expect.poll(async () => { const pb = (await popup.boundingBox())!; return [Math.round(pb.y), Math.round(pb.y + pb.height)] }).toEqual([Math.round(hb.y + hb.height), vw.height])
   const before = await scrolled()
   await page.mouse.move(vw.width / 2, vw.height - 100)
   await page.mouse.wheel(0, 600)
@@ -44,11 +51,17 @@ test("Phone area search: full screen, background locked, back closes", async ({ 
   await list.getByRole("option", { name: /Tebet Barat/ }).tap()
   await expect(head).toHaveCount(0)
   await expect(sheet.getByText(/Tebet Barat, Tebet, Jakarta Selatan/)).toBeVisible()
-  // A second tap on the same field reopens the search; the back arrow closes it without changing the choice.
+  // A second tap on the same field reopens the search; `Tutup` and a tap on the dimmed page close it without changing
+  // the choice.
   await kec.tap()
   await expect(head).toBeVisible()
   await page.locator("[data-search-back]").tap()
   await expect(head).toHaveCount(0)
+  await kec.tap()
+  await expect(head).toBeVisible()
+  await page.locator("[data-search-backdrop]").tap({ position: { x: vw.width / 2, y: 4 } })
+  await expect(head).toHaveCount(0)
+  await expect(page.locator("html")).not.toHaveAttribute("data-search-lock")
   await expect(sheet.getByText(/Tebet Barat, Tebet, Jakarta Selatan/)).toBeVisible()
   // Focus moving to another field (Tab, script) ends the search and releases the page lock.
   await kec.tap()
