@@ -15,7 +15,7 @@ test("Kontak: tambah pengirim reseller, verifikasi WA, tambah penerima", async (
   await page.goto(`${APP}/kontak/pengirim`)
   await expect(page.getByText("Belum ada pengirim")).toBeVisible()
   await page.getByRole("button", { name: "Tambah Pengirim" }).first().click()
-  await page.getByRole("button", { name: "Toko Reseller / Dropship" }).click()
+  await page.getByRole("button", { name: "Dropship", exact: true }).click()
   await page.getByLabel("Nama pengirim asli").fill("Ibu Siti Nisa")
   await page.getByLabel("Nomor WhatsApp (untuk retur & COD)").fill("0812 3456 7890")
   await page.getByRole("button", { name: "Simpan" }).click()

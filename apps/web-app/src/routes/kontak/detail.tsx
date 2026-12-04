@@ -357,7 +357,7 @@ export function PengirimDetailPage() {
       </div>
       <PageTitle
         title={sender.display_brand_name ?? sender.true_name}
-        description={sender.sender_kind === "reseller_dropship" ? `Toko Reseller · Pengirim asli: ${sender.true_name}` : "Pengirim Walk-in"}
+        description={sender.sender_kind === "reseller_dropship" ? `Dropship · Pengirim asli: ${sender.true_name}` : "Pengirim Walk-in"}
       >
         <Button variant="outline" onClick={() => setEditing(true)}>
           <PencilIcon aria-hidden /> Ubah Data
@@ -371,7 +371,7 @@ export function PengirimDetailPage() {
         <div className="flex flex-col gap-1.5 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-slate-950">{sender.true_name}</span>
-            {sender.sender_kind === "reseller_dropship" ? <Badge variant="outline">Toko Reseller</Badge> : <Badge variant="secondary">Walk-in</Badge>}
+            {sender.sender_kind === "reseller_dropship" ? <Badge variant="outline">Dropship</Badge> : <Badge variant="secondary">Walk-in</Badge>}
             {sender.wa_verified_at ? (
               <span className="inline-flex items-center gap-1 text-xs font-medium text-safe">
                 <CheckIcon aria-hidden className="size-3.5" /> WA terverifikasi
@@ -418,7 +418,7 @@ export function PengirimDetailPage() {
         open={editing}
         onOpenChange={(o) => !o && setEditing(false)}
         title="Ubah Pengirim"
-        description="Perbarui data pengirim di bawah. Klik Batal jika ingin menutup tanpa menyimpan."
+        description="Perbarui data pengirim."
       >
         <SenderForm
           key={sender.id}
@@ -563,7 +563,7 @@ export function PenerimaDetailPage() {
         open={editing}
         onOpenChange={(o) => !o && setEditing(false)}
         title="Ubah Penerima"
-        description="Perbarui alamat atau nomor HP penerima. Klik Batal untuk menutup tanpa menyimpan."
+        description="Perbarui alamat atau nomor HP penerima."
       >
         <RecipientForm
           key={recipient.id}

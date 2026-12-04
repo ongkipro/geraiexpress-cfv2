@@ -38,7 +38,7 @@ All post-checkout parcel workflows live as clean tabs inside one `Kiriman` menu 
 
 ```text
 ┌─ KONTAK > PENGIRIM (`/kontak/pengirim`) ──────────────────────────────────── [+ Tambah Pengirim] ──┐
-│ Filter: [● Semua (84)]  [🎭 Toko Reseller / Dropship (26)]  [Walk-in Biasa (58)]   Cari: [ 🔍 ... ]│
+│ Filter: [● Semua (84)]  [🎭 Dropship (26)]  [Walk-in Biasa (58)]   Cari: [ 🔍 ... ]│
 ├──────────────────────────┬───────────────────────────┬──────────────────┬────────────┬─────────────┤
 │ Pengirim Asli (WA Retur) │ Nama Tercetak ("Sebagai") │ Preset Default   │ Volume     │ Deposit     │
 ├──────────────────────────┼───────────────────────────┼──────────────────┼────────────┼─────────────┤

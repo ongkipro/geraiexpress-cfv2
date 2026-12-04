@@ -1,6 +1,8 @@
 import type { ReactNode } from "react"
 import { Badge } from "../../components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog"
+import { useIsMobile } from "../../hooks/use-mobile"
+import { useVisualViewport } from "../../hooks/use-visual-viewport"
 import { sanitizePhone } from "../../lib/input"
 
 /** Splits a contact search query into initial `name` or `phone` so zero-match quick-create prefills automatically. */
@@ -52,6 +54,11 @@ export function ContactDialog({
   description?: string
   children: ReactNode
 }) {
+  // Phones: the sheet covers exactly the visible area, so with the iOS keyboard open Batal | Simpan sit right above it
+  // and the page behind never shows or scrolls under the sheet (TASK-720).
+  const phone = useIsMobile()
+  const vv = useVisualViewport(open && phone)
+  const fit = vv && vv.scale < 1.01 ? { top: vv.top, height: vv.height, maxHeight: vv.height } : undefined
   return (
     <Dialog
       open={open}
@@ -66,10 +73,11 @@ export function ContactDialog({
     >
       {/* Phones (TASK-719): a full-screen sheet — no centring transform, so the full-screen area search inside can pin
           itself to the viewport, and the keyboard never squeezes the form into a small card. */}
-      <DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 pb-0 max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:max-w-none max-md:translate-none max-md:rounded-none max-md:ring-0 sm:max-w-none sm:pb-0 md:max-h-[90dvh] md:max-w-xl">
-        <DialogHeader className="shrink-0 gap-1 border-b border-slate-200/80 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 pr-14 sm:gap-2 sm:px-6 sm:py-4 sm:pr-12">
+      <DialogContent style={fit} className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 pb-0 max-md:inset-x-0 max-md:top-0 max-md:h-dvh max-md:max-h-dvh max-md:max-w-none max-md:translate-none max-md:rounded-none max-md:ring-0 sm:max-w-none sm:pb-0 md:max-h-[90dvh] md:max-w-xl">
+        <DialogHeader className="shrink-0 touch-none gap-1 border-b border-slate-200/80 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 pr-14 sm:gap-2 sm:px-6 sm:py-4 sm:pr-12">
           <DialogTitle>{title}</DialogTitle>
-          {description ? <DialogDescription className="max-md:text-sm">{description}</DialogDescription> : null}
+          {/* Phones keep the room for the form: the description stays for screen readers only. */}
+          {description ? <DialogDescription className="max-md:sr-only">{description}</DialogDescription> : null}
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
       </DialogContent>

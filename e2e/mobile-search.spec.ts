@@ -122,3 +122,52 @@ test("Contact sheet: full screen up to md, centred dialog on desktop", async ({ 
   const simpan = (await dlg.getByRole("button", { name: "Simpan" }).boundingBox())!
   expect(Math.round(d.x + d.width - (simpan.x + simpan.width))).toBeLessThan(40)
 })
+
+// TASK-720: with the iOS keyboard open the visual viewport shrinks and pans; a `fixed` + `100dvh` sheet then slid under
+// the keyboard and the page behind it showed and scrolled. Playwright has no OS keyboard, so the visual viewport is
+// replaced by a controllable one and moved the way Safari moves it.
+test("Phone keyboard: contact sheet and menu search fit the visible area", async ({ page, context, request }, info) => {
+  test.skip(info.project.name !== "phone-390", "phone-only behaviour")
+  await page.addInitScript(() => {
+    const vv = Object.assign(new EventTarget(), { offsetTop: 0, offsetLeft: 0, height: innerHeight, width: innerWidth, scale: 1 })
+    Object.defineProperty(window, "visualViewport", { get: () => vv })
+    ;(window as unknown as { keyboard: (top: number, height: number) => void }).keyboard = (top, height) => {
+      Object.assign(vv, { offsetTop: top, height })
+      vv.dispatchEvent(new Event("resize"))
+    }
+  })
+  const keyboard = (top: number, height: number) => page.evaluate(([t, h]) => (window as unknown as { keyboard: (a: number, b: number) => void }).keyboard(t, h), [top, height])
+  const email = uniqueEmail("e2e-kb")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Keyboard", password: "kb-e2e-kuat-12" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `k${Date.now().toString(36)}`, name: "Gerai Keyboard", connect: true } })).status()).toBe(201)
+
+  await page.goto(`${APP}/kasir`)
+  await page.getByRole("button", { name: "Pengirim baru" }).click()
+  const sheet = page.getByRole("dialog")
+  // The kind switch reads `Dropship` in full; the description is for screen readers only on phones.
+  const dropship = sheet.getByRole("button", { name: "Dropship", exact: true })
+  await expect(dropship).toBeVisible()
+  expect(await dropship.evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true)
+  await expect(sheet.getByText("Tersimpan ke buku kontak dan langsung dipakai untuk kiriman ini.")).toHaveClass(/sr-only/)
+  // Keyboard open: 380 px visible, panned 300 px down. The sheet covers exactly that, Simpan sits right above the keys.
+  await keyboard(300, 380)
+  await expect.poll(async () => { const b = (await sheet.boundingBox())!; return [Math.round(b.y), Math.round(b.height)] }).toEqual([300, 380])
+  const simpan = (await sheet.getByRole("button", { name: "Simpan" }).boundingBox())!
+  expect(simpan.y + simpan.height).toBeLessThanOrEqual(680)
+  expect(simpan.y + simpan.height).toBeGreaterThan(600)
+  await keyboard(0, page.viewportSize()!.height)
+  await sheet.getByRole("button", { name: "Batal" }).click()
+  await expect(sheet).toHaveCount(0)
+
+  // Menu search (⌘K): only its list scrolls, and it ends above the keyboard; a drag on the backdrop moves nothing.
+  await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
+  const palette = page.getByRole("dialog")
+  await expect(palette.getByRole("combobox", { name: "Cari menu atau tugas" })).toBeFocused()
+  await keyboard(0, 420)
+  await expect.poll(async () => { const b = (await palette.boundingBox())!; return Math.round(b.y + b.height) }).toBeLessThanOrEqual(420)
+  expect(await page.locator("[data-slot=dialog-overlay]").evaluate((e) => getComputedStyle(e).touchAction)).toBe("none")
+})

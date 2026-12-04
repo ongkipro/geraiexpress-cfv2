@@ -39,6 +39,8 @@ import {
 import { TooltipProvider } from "../ui/tooltip"
 import { Toaster } from "../ui/sonner"
 import { cn } from "cn"
+import { useIsMobile } from "../../hooks/use-mobile"
+import { useVisualViewport } from "../../hooks/use-visual-viewport"
 
 // Unified admin shell (DEC-236, DEC-239 — AdsBookCMS / TokoPhi / dashboard-01 surface model). White 256px sidebar
 // (48/56px icon rail; a Sheet below 768px) with the brand, an optional quick-action row, grouped menus and a compact
@@ -368,14 +370,19 @@ function CommandPalette({ open, onOpenChange, commands, placeholder }: { open: b
   useEffect(() => {
     if (open) document.getElementById(`cmdk-${cursor}`)?.scrollIntoView({ block: "nearest" })
   }, [cursor, open])
+  // Phones: the palette fits the area above the iOS keyboard and only its list scrolls; at 12vh with a 60vh list it
+  // reached under the keyboard and a drag moved the page behind it (TASK-720).
+  const phone = useIsMobile()
+  const vv = useVisualViewport(open && phone)
+  const fit = vv && vv.scale < 1.01 ? { top: `calc(${vv.top}px + max(0.5rem, env(safe-area-inset-top)))`, maxHeight: vv.height - 16 } : undefined
   const groups = [...new Set(results.map((r) => r.group))]
   let index = -1
   return (
     <Dialog open={open} onOpenChange={close}>
-      <DialogContent className="top-[12vh] max-w-xl translate-y-0 gap-0 overflow-hidden p-0" showCloseButton={false}>
+      <DialogContent style={fit} className="top-[12vh] flex max-w-xl translate-y-0 flex-col gap-0 overflow-hidden p-0 max-md:top-2" showCloseButton={false}>
         <DialogTitle className="sr-only">Cari menu</DialogTitle>
         <DialogDescription className="sr-only">Ketik nama menu atau tugas, lalu tekan Enter.</DialogDescription>
-        <div className="flex items-center gap-2 border-b border-slate-200 px-3">
+        <div className="flex shrink-0 touch-none items-center gap-2 border-b border-slate-200 px-3">
           <SearchIcon aria-hidden className="size-4 text-slate-400" />
           <input
             autoFocus
@@ -405,7 +412,7 @@ function CommandPalette({ open, onOpenChange, commands, placeholder }: { open: b
             className="h-12 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
           />
         </div>
-        <div id="cmdk-list" role="listbox" aria-label="Hasil" className="max-h-[min(60vh,26rem)] overflow-y-auto p-2">
+        <div id="cmdk-list" role="listbox" aria-label="Hasil" className="max-h-[min(60vh,26rem)] min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 max-md:max-h-none">
           {results.length === 0 ? <p className="px-3 py-10 text-center text-sm text-muted-foreground">Tidak ada menu yang cocok.</p> : null}
           {groups.map((g) => (
             <div key={g} role="group" aria-label={g} className="mb-1">

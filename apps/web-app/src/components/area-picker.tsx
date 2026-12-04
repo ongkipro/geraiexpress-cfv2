@@ -6,6 +6,7 @@ import { Input } from "./ui/input"
 import { InputGroupAddon } from "./ui/input-group"
 import { api, ApiError } from "../lib/api"
 import { useIsMobile } from "../hooks/use-mobile"
+import { useVisualViewport } from "../hooks/use-visual-viewport"
 
 // Mengantar area search (KV-cached server side, TASK-206). The value is only set by choosing a row from the results.
 export interface Area {
@@ -155,19 +156,8 @@ function SearchCombo<T>({
   // iOS may pan the visual viewport when the keyboard opens; keep the pinned field inside what is visible.
   // Only the vertical offset is followed: tracking a pinch-zoomed width would squeeze the field to a few pixels (R3);
   // when zoomed the operator pans sideways as on any page.
-  const [vvTop, setVvTop] = useState(0)
-  useEffect(() => {
-    const vv = window.visualViewport
-    if (!full || !vv) return
-    const sync = () => setVvTop(Math.max(0, Math.round(vv.offsetTop)))
-    sync()
-    vv.addEventListener("resize", sync)
-    vv.addEventListener("scroll", sync)
-    return () => {
-      vv.removeEventListener("resize", sync)
-      vv.removeEventListener("scroll", sync)
-    }
-  }, [full])
+  const vv = useVisualViewport(full)
+  const vvTop = vv?.top ?? 0
   // Any focus outside the field and its results (Tab, a script focusing the next field, a focus that went through the
   // popup or through nothing first) ends the search; a tap on a result or a closed keyboard moves no focus and keeps it.
   useEffect(() => {
@@ -246,7 +236,7 @@ function SearchCombo<T>({
       >
         {/* The sheet slides up from the bottom. The anchor itself never moves (the popup is placed from it), only this
             inner panel and the popup animate; off the phone search it is `display: contents`. */}
-        <div className={full ? "flex flex-col gap-1 rounded-t-2xl border-b border-border bg-popover px-3 pt-1 pb-3 animate-in slide-in-from-bottom-[100dvh] duration-300 ease-out motion-reduce:animate-none" : "contents"}>
+        <div className={full ? "flex flex-col gap-1 rounded-t-2xl border-b border-border bg-popover px-3 pt-1 pb-3 animate-in fade-in-0 slide-in-from-bottom-48 duration-300 ease-out motion-reduce:animate-none" : "contents"}>
           {full ? (
             // Base UI hides everything but the input and the popup from assistive tech while open, so this touch target
             // is presentational; the popup carries the screen-reader close button.
@@ -275,7 +265,7 @@ function SearchCombo<T>({
         anchor={anchor}
         sideOffset={full ? 0 : 6}
         collisionPadding={full ? 0 : undefined}
-        className={full ? "h-(--available-height) max-h-none w-(--anchor-width) max-w-none min-w-0 rounded-none shadow-none ring-0 duration-300 ease-out data-open:zoom-in-100! data-open:fade-in-100! data-[side=bottom]:slide-in-from-bottom-[100dvh]! motion-reduce:animate-none" : undefined}
+        className={full ? "h-(--available-height) max-h-none w-(--anchor-width) max-w-none min-w-0 rounded-none shadow-none ring-0 duration-300 ease-out data-open:zoom-in-100! data-[side=bottom]:slide-in-from-bottom-48! motion-reduce:animate-none" : undefined}
       >
         {full ? (
           <button type="button" onClick={() => leave()} className="sr-only focus:not-sr-only focus:m-2 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring">
@@ -292,7 +282,8 @@ function SearchCombo<T>({
             ) : null}
           </div>
         ) : null}
-        <ComboboxList aria-label={listLabel} className={full ? "max-h-full" : undefined}>
+        {/* The last results stay reachable above an open keyboard (the popup itself reaches the layout bottom). */}
+        <ComboboxList aria-label={listLabel} className={full ? "max-h-full" : undefined} style={full && vv?.keyboard ? { paddingBottom: vv.keyboard } : undefined}>
           {(item: T) => (
             <ComboboxItem key={itemKey(item)} value={item} className="justify-between pr-2">
               {children(item)}

@@ -240,8 +240,8 @@ function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initi
         title={`Tambah ${label} Baru`}
         description={
           kind === "recipients"
-            ? "Cari kecamatan lalu pilih kelurahan agar kode pos terisi otomatis. Data langsung dipilih untuk kiriman ini."
-            : "Data tersimpan ke buku kontak dan langsung dipilih untuk kiriman ini. Klik Batal untuk menutup."
+            ? "Kode pos terisi otomatis dari kelurahan. Langsung dipakai untuk kiriman ini."
+            : "Tersimpan ke buku kontak dan langsung dipakai untuk kiriman ini."
         }
       >
         {adding ? (

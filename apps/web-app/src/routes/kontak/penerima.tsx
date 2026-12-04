@@ -187,7 +187,7 @@ export function PenerimaPage() {
         open={editing !== null}
         onOpenChange={(o) => !o && setEditing(null)}
         title={editing === "new" ? "Tambah Penerima Baru" : "Ubah Penerima"}
-        description="Cari kecamatan lalu pilih kelurahan agar kode pos terisi otomatis. Klik Batal untuk menutup."
+        description="Pilih kecamatan dan kelurahan; kode pos terisi otomatis."
       >
         {editing ? (
           <RecipientForm

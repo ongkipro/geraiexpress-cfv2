@@ -94,7 +94,7 @@ export function PengirimPage() {
             variant="outline"
           >
             <ToggleGroupItem value="all">Semua ({data?.counts.all ?? 0})</ToggleGroupItem>
-            <ToggleGroupItem value="reseller_dropship">Toko Reseller ({data?.counts.reseller_dropship ?? 0})</ToggleGroupItem>
+            <ToggleGroupItem value="reseller_dropship">Dropship ({data?.counts.reseller_dropship ?? 0})</ToggleGroupItem>
             <ToggleGroupItem value="walk_in">Walk-in ({data?.counts.walk_in ?? 0})</ToggleGroupItem>
           </ToggleGroup>
         </div>
@@ -160,7 +160,7 @@ export function PengirimPage() {
                 cell: (s) => (
                   <span>
                     {s.display_brand_name ?? s.true_name}
-                    {s.sender_kind === "reseller_dropship" ? <Badge variant="outline" className="ml-2">Reseller</Badge> : null}
+                    {s.sender_kind === "reseller_dropship" ? <Badge variant="outline" className="ml-2">Dropship</Badge> : null}
                   </span>
                 ),
               },
@@ -218,7 +218,7 @@ export function PengirimPage() {
         open={editing !== null}
         onOpenChange={(o) => !o && setEditing(null)}
         title={editing === "new" ? "Tambah Pengirim Baru" : "Ubah Pengirim"}
-        description="Lengkapi data pengirim di bawah. Klik Batal jika ingin menutup tanpa menyimpan."
+        description="Tersimpan ke buku kontak pengirim."
       >
         {editing ? (
           <SenderForm
@@ -339,7 +339,7 @@ export function SenderForm({
       <div className="flex flex-col gap-4 px-5 pt-5 pb-12 sm:px-6 sm:pb-8">
         <ToggleGroup value={[kind]} onValueChange={(v) => v[0] && setKind(v[0] as Sender["sender_kind"])} aria-label="Jenis pengirim" variant="outline" spacing={0} className="grid w-full grid-cols-2">
           <ToggleGroupItem value="walk_in" className="w-full">Walk-in</ToggleGroupItem>
-          <ToggleGroupItem value="reseller_dropship" className="w-full">Toko Reseller / Dropship</ToggleGroupItem>
+          <ToggleGroupItem value="reseller_dropship" className="w-full">Dropship</ToggleGroupItem>
         </ToggleGroup>
         <div className="grid gap-3.5 sm:grid-cols-2">
           <TextField label="Nama pengirim asli" name="name" value={name} onChange={setName} error={errors.name} placeholder="Masukkan nama pengirim" hint="Boleh huruf dan angka." required maxLength={80} />
