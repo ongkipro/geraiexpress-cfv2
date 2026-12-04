@@ -4,6 +4,8 @@ import { cn } from "cn"
 
 import { Button } from "./button"
 import { XIcon } from "lucide-react"
+import { useIsMobile } from "../../hooks/use-mobile"
+import { useVisualViewport } from "../../hooks/use-visual-viewport"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -41,15 +43,22 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  style,
   ...props
 }: DialogPrimitive.Popup.Props & {
   showCloseButton?: boolean
 }) {
+  // Phones with the keyboard open (TASK-720): centre the dialog in the visible area and cap it there, so its fields and
+  // buttons never sit under the keyboard. A caller's own `style` (full-screen sheet, menu search) wins.
+  const phone = useIsMobile()
+  const vv = useVisualViewport(phone)
+  const fit = vv && vv.keyboard > 0 && vv.scale < 1.01 ? { top: vv.top + vv.height / 2, maxHeight: vv.height - 16 } : undefined
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
         data-slot="dialog-content"
+        style={typeof style === "function" || !fit ? style : { ...fit, ...style }}
         className={cn(
           "fixed top-1/2 left-1/2 z-50 grid max-h-[88dvh] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-lg bg-popover p-6 pb-8 text-base md:text-sm text-popover-foreground ring-1 ring-foreground/10 duration-100 outline-none sm:max-w-sm sm:pb-6 data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           className
