@@ -150,17 +150,13 @@ function SearchCombo<T>({
   // An attribute, not the inline style: the Dialog's own scroll lock owns `overflow` and may restore it in any order.
   useEffect(() => (full ? lockPage() : undefined), [full])
   // iOS may pan the visual viewport when the keyboard opens; keep the pinned field inside what is visible.
-  const [vvBox, setVvBox] = useState<{ top: number; left: number; width: number } | null>(null)
+  // Only the vertical offset is followed: tracking a pinch-zoomed width would squeeze the field to a few pixels (R3);
+  // when zoomed the operator pans sideways as on any page.
+  const [vvTop, setVvTop] = useState(0)
   useEffect(() => {
     const vv = window.visualViewport
     if (!full || !vv) return
-    const sync = () => {
-      const top = Math.max(0, Math.round(vv.offsetTop))
-      const left = Math.max(0, Math.round(vv.offsetLeft))
-      const width = Math.round(vv.width)
-      // Unzoomed and unpanned: let the CSS (inset-x-0, top-0) place it.
-      setVvBox(top || left || width < window.innerWidth ? { top, left, width } : null)
-    }
+    const sync = () => setVvTop(Math.max(0, Math.round(vv.offsetTop)))
     sync()
     vv.addEventListener("resize", sync)
     vv.addEventListener("scroll", sync)
@@ -219,7 +215,7 @@ function SearchCombo<T>({
       <div
         ref={anchor}
         data-search-full={full ? "" : undefined}
-        style={full && vvBox ? { top: vvBox.top, left: vvBox.left, width: vvBox.width, right: "auto" } : undefined}
+        style={full && vvTop ? { top: vvTop } : undefined}
         className={full ? "fixed inset-x-0 top-0 z-50 flex touch-none items-center gap-1 border-b border-border bg-background px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 shadow-sm" : undefined}
         onFocus={() => {
           if (phone) setImmersive(true)
