@@ -615,14 +615,14 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
                 </Field>
               }
             >
-              <div className="grid grid-cols-[minmax(0,1fr)_6.5rem] gap-3">
+              <div className="grid grid-cols-[minmax(0,1fr)_7.5rem] gap-3 md:grid-cols-[minmax(0,1fr)_6.5rem]">
                 <Field data-invalid={errors.content ? true : undefined}>
                   <FieldLabel htmlFor="isi">Isi paket</FieldLabel>
                   <Input id="isi" value={content} onChange={(e) => setContent(e.target.value)} maxLength={100} placeholder="Contoh: Pakaian" />
                   {errors.content ? <FieldError>{errors.content}</FieldError> : null}
                 </Field>
                 <Field data-invalid={errors.quantity ? true : undefined}>
-                  <FieldLabel htmlFor="jumlah">Jumlah barang</FieldLabel>
+                  <FieldLabel htmlFor="jumlah" className="whitespace-nowrap">Jumlah barang</FieldLabel>
                   <Input id="jumlah" inputMode="numeric" maxLength={3} value={qty} onChange={(e) => setQty(e.target.value.replace(/\D/g, "").slice(0, 3))} className="tabular-nums" />
                   {errors.quantity ? <FieldError>{errors.quantity}</FieldError> : null}
                 </Field>

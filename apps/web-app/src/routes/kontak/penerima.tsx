@@ -291,8 +291,8 @@ export function RecipientForm({
         <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} maxLength={200} hint="Contoh: Rumah pagar hijau sebelah minimarket" />
         {msg ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{msg}</p> : null}
       </div>
-      <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-5 pt-3.5 pb-[max(1.25rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
-        <div>
+      <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
+        <div className="empty:hidden">
           {recipient && canArchive ? (
             <Button
               type="button"
@@ -317,7 +317,7 @@ export function RecipientForm({
             </Button>
           ) : null}
         </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:items-center">
+        <div className="grid grid-cols-2 gap-2 *:only:col-span-2 sm:flex sm:flex-row sm:items-center">
           {onCancel ? <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>Batal</Button> : null}
           <Button type="submit" disabled={pending}>{pending ? "Menyimpan…" : "Simpan"}</Button>
         </div>

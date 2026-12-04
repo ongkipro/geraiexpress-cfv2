@@ -1,0 +1,71 @@
+import { expect, test } from "./fixtures"
+import { APP, lastMail, uniqueEmail } from "./helpers"
+
+// TASK-719: on phones an area search is a full-screen layer — the field pins to the top, the results fill the rest of
+// the screen, and the page (or the contact sheet) behind it never scrolls while the search is open.
+test("Phone area search: full screen, background locked, back closes", async ({ page, context, request }, info) => {
+  test.skip(info.project.name !== "phone-390", "phone-only behaviour")
+  const email = uniqueEmail("e2e-cari")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Cari", password: "cari-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `c${Date.now().toString(36)}`, name: "Gerai Cari", connect: true } })).status()).toBe(201)
+
+  const scrolled = () => page.evaluate(() => window.scrollY + [...document.querySelectorAll("[data-slot=dialog-content] *")].reduce((a, d) => a + d.scrollTop, 0))
+  const vw = page.viewportSize()!
+
+  // Inside the `Penerima Baru` sheet (full screen on phones).
+  await page.goto(`${APP}/kasir`)
+  await page.getByRole("button", { name: "Penerima baru" }).click()
+  const sheet = page.getByRole("dialog")
+  expect((await sheet.boundingBox())!.height).toBeGreaterThanOrEqual(vw.height - 1)
+  const kec = sheet.getByLabel("Kecamatan tujuan")
+  await kec.tap()
+  const head = page.locator("[data-search-full]")
+  await expect(head).toBeVisible()
+  await expect(page.getByRole("status").filter({ hasText: "Ketik minimal 3 huruf" })).toBeVisible()
+  await kec.fill("tebet")
+  const list = page.getByRole("listbox", { name: "Hasil pencarian wilayah" })
+  await expect(list.getByRole("option", { name: /Tebet Barat/ })).toBeVisible()
+  const hb = (await head.boundingBox())!
+  const pb = (await page.locator("[data-slot=combobox-content]").boundingBox())!
+  expect(Math.round(hb.y)).toBe(0)
+  expect(Math.round(hb.width)).toBe(vw.width)
+  expect(Math.round(pb.y)).toBe(Math.round(hb.y + hb.height))
+  expect(Math.round(pb.y + pb.height)).toBe(vw.height)
+  const before = await scrolled()
+  await page.mouse.move(vw.width / 2, vw.height - 100)
+  await page.mouse.wheel(0, 600)
+  await page.waitForTimeout(300)
+  expect(await scrolled()).toBe(before)
+  await list.getByRole("option", { name: /Tebet Barat/ }).tap()
+  await expect(head).toHaveCount(0)
+  await expect(sheet.getByText(/Tebet Barat, Tebet, Jakarta Selatan/)).toBeVisible()
+  // A second tap on the same field reopens the search; the back arrow closes it without changing the choice.
+  await kec.tap()
+  await expect(head).toBeVisible()
+  await page.locator("[data-search-back]").tap()
+  await expect(head).toHaveCount(0)
+  await expect(sheet.getByText(/Tebet Barat, Tebet, Jakarta Selatan/)).toBeVisible()
+  // Batal and Simpan share one row on phones.
+  const batal = (await sheet.getByRole("button", { name: "Batal" }).boundingBox())!
+  const simpan = (await sheet.getByRole("button", { name: "Simpan" }).boundingBox())!
+  expect(Math.round(batal.y)).toBe(Math.round(simpan.y))
+  await sheet.getByRole("button", { name: "Batal" }).tap()
+
+  // On a page (Cek Ongkir Cepat): the page behind does not scroll; Escape closes.
+  await page.goto(`${APP}/kasir/cek-cepat`)
+  const dest = page.getByLabel("Kecamatan tujuan")
+  await dest.tap()
+  await dest.fill("tebet")
+  await expect(page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option").first()).toBeVisible()
+  const y0 = await scrolled()
+  await page.mouse.wheel(0, 600)
+  await page.waitForTimeout(300)
+  expect(await scrolled()).toBe(y0)
+  await page.keyboard.press("Escape")
+  await expect(head).toHaveCount(0)
+  await expect(page.locator("html")).not.toHaveAttribute("style", /overflow: hidden/)
+})

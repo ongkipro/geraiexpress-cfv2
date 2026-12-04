@@ -1,10 +1,11 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react"
-import { CheckCircle2, ChevronDown, Loader2, MapPin, Search, X } from "lucide-react"
+import { ArrowLeft, CheckCircle2, ChevronDown, Loader2, MapPin, Search, X } from "lucide-react"
 import { Combobox, ComboboxContent, ComboboxInput, ComboboxItem, ComboboxList, useComboboxAnchor } from "./ui/combobox"
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
 import { InputGroupAddon } from "./ui/input-group"
 import { api, ApiError } from "../lib/api"
+import { useIsMobile } from "../hooks/use-mobile"
 
 // Mengantar area search (KV-cached server side, TASK-206). The value is only set by choosing a row from the results.
 export interface Area {
@@ -91,6 +92,10 @@ function districtDisplay(d: { district: string; city: string; province: string }
  * ↑/↓ highlight, Enter picks, Esc closes, all from the primitive. The caller owns the query, the results and what a
  * pick means; the combobox itself never holds a selected value (`value={null}`), and only typing changes the query,
  * so closing never rewrites or clears the text the operator typed.
+ *
+ * Phones (TASK-719): focusing the field opens a full-screen search — the same <input> (so the keyboard stays up) is
+ * pinned to the top with a back button, the results fill the rest of the screen with the `status` line when there is
+ * nothing to pick yet, and the page behind is scroll-locked. Picking, the back button or Escape leaves it.
  */
 function SearchCombo<T>({
   id,
@@ -109,6 +114,7 @@ function SearchCombo<T>({
   invalid,
   start,
   end,
+  status,
   children,
 }: {
   id: string
@@ -127,38 +133,83 @@ function SearchCombo<T>({
   invalid?: boolean
   start?: ReactNode
   end?: ReactNode
+  /** Shown in the full-screen phone search while there is no result to pick (hint, loading, not found). */
+  status?: string
   children: (item: T) => ReactNode
 }) {
   // The popup lines up with the whole field (icons included), not only the bare <input>.
   const anchor = useComboboxAnchor()
+  const phone = useIsMobile()
+  const [immersive, setImmersive] = useState(false)
+  const full = phone && immersive
+  useEffect(() => {
+    if (!full) return
+    const html = document.documentElement
+    const prev = html.style.overflow
+    html.style.overflow = "hidden"
+    return () => {
+      html.style.overflow = prev
+    }
+  }, [full])
+  function leave() {
+    setImmersive(false)
+    onOpenChange(false)
+    inputRef.current?.blur()
+  }
   return (
     <Combobox
       items={items}
       filter={null}
       value={null}
       onValueChange={(v) => {
-        if (v != null) onPick(v as T)
+        if (v == null) return
+        // Close the keyboard first; a pick that moves on (kecamatan → kelurahan) focuses the next field itself.
+        if (full) inputRef.current?.blur()
+        setImmersive(false)
+        onPick(v as T)
       }}
       inputValue={query}
       onInputValueChange={(v, d) => {
         if (d.reason === "input-change") onType(v)
       }}
-      open={open && items.length > 0}
-      onOpenChange={(o) => onOpenChange(o)}
+      open={full || (open && items.length > 0)}
+      onOpenChange={(o, d) => {
+        if (!o && full && d.reason !== "escape-key") return
+        if (!o && full) leave()
+        else onOpenChange(o)
+      }}
       itemToStringLabel={(v) => itemText(v as T)}
       autoHighlight
     >
+      {full ? <div aria-hidden className="h-11" /> : null}
       {/* While no popup is mounted Base UI has nothing to dismiss: drop the open intent when focus leaves, or results
           arriving after a Tab would open under a field the operator already left. */}
       <div
         ref={anchor}
+        data-search-full={full ? "" : undefined}
+        className={full ? "fixed inset-x-0 top-0 z-50 flex touch-none items-center gap-1 border-b border-border bg-background px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 shadow-sm" : undefined}
+        onFocus={() => {
+          if (phone) setImmersive(true)
+        }}
+        onClick={() => {
+          // A tap on a field that kept focus (no new focus event) still opens the search.
+          if (phone && !immersive) setImmersive(true)
+        }}
         onKeyDown={(e) => {
-          if (e.key === "Escape" && !(open && items.length > 0)) onOpenChange(false)
+          if (e.key === "Escape" && full) leave()
+          else if (e.key === "Escape" && !(open && items.length > 0)) onOpenChange(false)
         }}
         onBlur={(e) => {
-          if (!(open && items.length > 0) && !e.currentTarget.contains(e.relatedTarget as Node | null)) onOpenChange(false)
+          if (!full && !(open && items.length > 0) && !e.currentTarget.contains(e.relatedTarget as Node | null)) onOpenChange(false)
         }}
       >
+        {full ? (
+          // Base UI hides everything but the input and the popup from assistive tech while open, so this touch target is
+          // presentational; the popup carries the screen-reader close button.
+          <button type="button" data-search-back tabIndex={-1} aria-hidden onMouseDown={(e) => e.preventDefault()} onClick={leave} className="grid size-11 shrink-0 place-items-center rounded-md text-foreground">
+            <ArrowLeft className="size-5" aria-hidden />
+          </button>
+        ) : null}
         <ComboboxInput
           ref={inputRef}
           id={id}
@@ -167,13 +218,25 @@ function SearchCombo<T>({
           autoComplete="off"
           aria-describedby={describedBy}
           aria-invalid={invalid ? true : undefined}
+          className={full ? "min-w-0 flex-1" : undefined}
         >
           {start ? <InputGroupAddon align="inline-start">{start}</InputGroupAddon> : null}
           {end ? <InputGroupAddon align="inline-end">{end}</InputGroupAddon> : null}
         </ComboboxInput>
       </div>
-      <ComboboxContent anchor={anchor}>
-        <ComboboxList aria-label={listLabel}>
+      <ComboboxContent
+        anchor={anchor}
+        sideOffset={full ? 0 : 6}
+        collisionPadding={full ? 0 : undefined}
+        className={full ? "h-(--available-height) max-h-none w-screen max-w-none min-w-0 rounded-none shadow-none ring-0 data-open:zoom-in-100" : undefined}
+      >
+        {full ? (
+          <button type="button" onClick={leave} className="sr-only focus:not-sr-only focus:m-2 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring">
+            Tutup pencarian
+          </button>
+        ) : null}
+        {full && items.length === 0 && status ? <p role="status" className="px-4 py-3 text-sm text-muted-foreground">{status}</p> : null}
+        <ComboboxList aria-label={listLabel} className={full ? "max-h-full" : undefined}>
           {(item: T) => (
             <ComboboxItem key={itemKey(item)} value={item} className="justify-between pr-2">
               {children(item)}
@@ -300,6 +363,7 @@ export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" 
         listLabel="Hasil pencarian wilayah"
         describedBy={`${id}-help`}
         invalid={!!(error || fetchError)}
+        status={fetchError ?? (loading ? "Mencari wilayah…" : searched ? "Wilayah tidak ditemukan. Coba nama kecamatan atau kode pos lain." : "Ketik minimal 3 huruf nama kecamatan, kelurahan, atau kode pos.")}
         end={loading ? <Spinner /> : value || query ? <FieldIconButton label="Hapus pilihan wilayah" onClick={clear}><X className="size-4" /></FieldIconButton> : null}
       >
         {(a) => {
@@ -600,6 +664,7 @@ export function PreciseAreaPicker({
           placeholder="Ketik kecamatan, mis. Tebet atau Sukodono"
           describedBy={`${kecId}-help`}
           invalid={!!(error || kecFetchError)}
+          status={kecFetchError ?? (kecLoading ? "Mencari kecamatan…" : kecSearched ? "Kecamatan tidak ditemukan. Coba ejaan lain." : "Ketik minimal 3 huruf nama kecamatan.")}
           start={<Search aria-hidden className="size-4" />}
           end={kecLoading ? <Spinner /> : district || kecQuery ? <FieldIconButton label="Hapus pilihan kecamatan" onClick={clearAll}><X className="size-4" /></FieldIconButton> : null}
         >
@@ -670,6 +735,7 @@ export function PreciseAreaPicker({
             listLabel="Hasil pencarian kelurahan"
             placeholder={district ? `Cari kelurahan di Kec. ${district.district}…` : "Atau ketik kelurahan / kode pos…"}
             invalid={!!kelShownError}
+            status={kelShownError ?? (kelLoading ? "Memuat kelurahan…" : kelTrim.length >= 3 || district ? "Kelurahan tidak ditemukan. Coba ejaan lain atau kode pos." : "Ketik minimal 3 huruf nama kelurahan atau kode pos.")}
             describedBy={kelShownError ? `${kelId}-err` : undefined}
             end={
               kelLoading ? (

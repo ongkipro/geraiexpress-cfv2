@@ -64,10 +64,12 @@ export function ContactDialog({
         onOpenChange(next)
       }}
     >
-      <DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 pb-0 sm:max-h-[90dvh] sm:max-w-xl sm:pb-0">
-        <DialogHeader className="shrink-0 border-b border-slate-200/80 px-5 py-4 pr-12 sm:px-6">
+      {/* Phones (TASK-719): a full-screen sheet — no centring transform, so the full-screen area search inside can pin
+          itself to the viewport, and the keyboard never squeezes the form into a small card. */}
+      <DialogContent className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 pb-0 max-md:inset-0 max-md:h-dvh max-md:max-h-dvh max-md:max-w-none max-md:translate-none max-md:rounded-none max-md:ring-0 sm:max-h-[90dvh] sm:max-w-xl sm:pb-0">
+        <DialogHeader className="shrink-0 gap-1 border-b border-slate-200/80 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 pr-14 sm:gap-2 sm:px-6 sm:py-4 sm:pr-12">
           <DialogTitle>{title}</DialogTitle>
-          {description ? <DialogDescription>{description}</DialogDescription> : null}
+          {description ? <DialogDescription className="max-md:text-sm">{description}</DialogDescription> : null}
         </DialogHeader>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
       </DialogContent>
