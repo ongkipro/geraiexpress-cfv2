@@ -1792,3 +1792,20 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   migrations, Worker `7ad24367-7047-4242-b8f9-7a01fcf20d68`, `do:migrate` 5/5 already current, probes 6/6 PASS (incl.
   relay). Live `app.geraiexpress.com` serves `index-CWV0SW3Z.js` (same as staging) with the TASK-717 `/daftar` chunk.
   Rollback target `9146b41a` (code-only range, no schema change).
+
+## 2026-12-04 — TASK-718 Mengantar docs 2.0.7 create-order refusals
+
+- Found while syncing `mengantar-documentation` to docs 2.0.7 (`make docs-watch` exit 1 → snapshot + docs/spec/client
+  0.6.0). Two drifts hit GeraiExpress: (1) a create order where no order can be created is now HTTP 400 with an English
+  `message` (was 200 with empty `data`), and the generic rejected branch stored that text in `dispatch_error`, which the
+  Kasir detail and Massal pages render; (2) a refused pickup slot now says `pickup.time_id is invalid`, which the
+  `invalid pickup time` pattern missed, so a stale cached `time_id` would fail every later issue.
+- Fix: `rejectionCopy()` maps the provider text to Indonesian copy (`DESTINATION_CLOSED`, `AREA_RESTRICTED`,
+  `ORDER_REJECTED`); the provider text goes to `dispatch_journal.error` only (`OrderOutcome.rejected.detail`); the slot
+  pattern accepts both texts; the mock answers 2.0.7 (`closed_destination` fault, new slot text).
+- Gotcha: the dispatch route already prefixes `Mengantar menolak kiriman: `, so rejection copy is lower-case (the old
+  `ORDER_REJECTED` text doubled the prefix).
+
+- Review (codex R1–R4) widened the fix: a replayed answer (200 without an order, or any replayed 4xx) is read back
+  before any refusal branch, so a copy never drops a slot or frees a re-issue; `reconciliation_needed` shows fixed
+  Indonesian copy and keeps the provider reason in the journal. `pnpm check` PASS (unit 310, Workers 528, bundle audit).

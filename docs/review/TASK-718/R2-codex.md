@@ -1,0 +1,9 @@
+CHANGES REQUIRED
+
+1. **P1 — `apps/worker/src/do/gerai-vault/index.ts:1108`.** Replay HTTP 200 dengan `data: []` sekarang masuk rekonsiliasi. Namun, jika client meneruskan replay HTTP 400 dengan `pickup.time_id is invalid`, cabang pickup menang sebelum pengecekan `idempotentReplayed`. Slot dihapus, shipment kembali jadi draft, dan dispatch berikutnya bisa membuat order dengan idempotency key baru sebelum hasil percobaan lama diketahui. Cabang POS COD juga mendahului pengecekan tersebut. **Fix:** tangani replay dan error ambigu sebelum kedua cabang penolakan, lalu uji bahwa dispatch kedua tidak mengirim `POST /order` selama rekonsiliasi belum tuntas. HTTP 400 biasa tetap boleh ditolak.
+
+2. **P2 — `apps/worker/src/do/gerai-vault/index.ts:1107`.** Kedua cabang khusus sekarang menyimpan pesan provider di jurnal dan memakai pesan lokal untuk shipment. Namun, jika provider juga mengirim `code`, kedua cabang membuangnya, padahal R1 meminta status, code, dan pesan untuk diagnosis. Tes baru hanya mencakup pickup tanpa provider code; belum ada bukti regresi untuk POS COD atau pengecekan shipment detail pada kedua cabang. **Fix:** simpan provider code jika tersedia di `detail` jurnal, lalu uji bahwa diagnostik lengkap ada di jurnal dan tidak muncul di respons dispatch maupun shipment detail.
+
+Mapping tujuan lolos pemeriksaan: alasan tujuan resmi menjadi `DESTINATION_CLOSED`, penolakan batas berat dengan awalan sama tetap `ORDER_REJECTED`, dan Double Coverage menjadi `AREA_RESTRICTED`. Review berdasarkan diff terlampir; shell gagal mulai, jadi tes repo belum dijalankan.
+2026-12-03T20:01:38.854679Z ERROR codex_login::auth::manager: Failed to refresh token: Your access token could not be refreshed. Please log out and sign in again.
+2026-12-03T20:01:39.022103Z ERROR codex_login::auth::manager: Failed to refresh token: Your access token could not be refreshed. Please log out and sign in again.

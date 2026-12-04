@@ -7,7 +7,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
-import { mockCreated, mockDiscountExtraBps, mockFaults, mockLog, mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { mockCreated, mockDiscountExtraBps, mockFaults, mockLog, mockSeller, mockUnsupported, resetMock } from "../../src/mengantar/mock"
 import { appGet, appPost } from "../webhooks/helpers"
 import { checkoutGerai, DEST, post, readyInv } from "../dispatch/helpers"
 
@@ -144,6 +144,9 @@ describe("Pos Indonesia (create-order v2.0.0)", () => {
     const r = await dispatch(t, slug)
     expect(r.status).toBe(422)
     expect(r.body.error).toMatchObject({ code: "POS_COD_NOT_ELIGIBLE", message: expect.stringContaining("Tingkat terkirim akun 70% (minimal 82%)") })
+    expect(JSON.stringify(r.body)).not.toContain("not available for this account")
+    const jerr = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ error: string }>("SELECT error FROM dispatch_journal WHERE slug = ? AND state = 'failed'", slug).one().error)
+    expect(jerr).toBe("POS_COD_NOT_ELIGIBLE: HTTP_403 Pos Indonesia COD is not available for this account")
     const cod = await quote(t.cookie, { mode: "buyer_bears_fee", codGoodsIdr: 100_000 })
     expect(card(cod, "pos")).toMatchObject({ available: false, unavailableReason: expect.stringContaining("COD Pos Indonesia diblokir") })
     expect(card(await quote(t.cookie, { mode: "none", declaredValueIdr: 100_000 }), "pos")).toMatchObject({ available: true })
@@ -289,7 +292,7 @@ describe("Sol review R1 regressions (DEC-238)", () => {
 })
 
 describe("stale pickup slot", () => {
-  it("`invalid pickup time` drops the cached slot so the next issue reserves a fresh one", async () => {
+  it("a refused pickup slot (`pickup.time_id is invalid`, docs 2.0.7) drops the cached slot so the next issue reserves a fresh one", async () => {
     const t = await checkoutGerai("slotbasi")
     const a = await readyInv(t)
     expect((await dispatch(t, a)).body.data).toMatchObject({ state: "issued" })
@@ -299,7 +302,30 @@ describe("stale pickup slot", () => {
     const r1 = await dispatch(t, b)
     expect(r1.status).toBe(422)
     expect(r1.body.error?.message).toContain("Tekan sekali lagi")
+    expect(JSON.stringify(r1.body)).not.toContain("time_id is invalid")
+    const err = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ error: string }>("SELECT error FROM dispatch_journal WHERE slug = ? AND state = 'failed'", b).one().error)
+    expect(err).toBe("PICKUP_TIME_REJECTED: HTTP_400 pickup.time_id is invalid")
     expect((await dispatch(t, b)).body.data).toMatchObject({ state: "issued" })
     expect(mockLog.filter((l) => l.path === "/time")).toHaveLength(2)
+  })
+
+  it("TASK-718: a REPLAYED slot refusal is read back, not trusted: the slot stays and the issue waits for reconciliation", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("slotreplay")
+    const a = await readyInv(t)
+    expect((await dispatch(t, a)).body.data).toMatchObject({ state: "issued" })
+    const b = await readyInv(t)
+    mockFaults.order = "replayed_slot_400"
+    mockFaults.readBack = "timeout"
+    expect((await dispatch(t, b)).status).toBe(503)
+    const slots = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("SELECT time_id FROM pickup_time_slots").toArray().length)
+    expect(slots).toBe(1)
+    const st = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ dispatch_state: string }>("SELECT dispatch_state FROM shipments WHERE slug = ?", b).one().dispatch_state)
+    expect(st).toBe("reconciliation_needed")
+    const shown = (await (await appGet(`/shipments/${b}`, t.cookie)).json()) as { data: { shipment: { dispatch_error: string } } }
+    expect(shown.data.shipment.dispatch_error).toBe("Hasil penerbitan belum pasti; sedang dicocokkan dengan Mengantar. Jangan terbitkan ulang.")
+    expect(JSON.stringify(shown)).not.toContain("time_id is invalid")
+    const jerr = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ error: string }>("SELECT error FROM dispatch_journal WHERE slug = ? AND state = 'unknown'", b).one().error)
+    expect(jerr).toBe("HTTP_400 pickup.time_id is invalid")
+    expect(mockSeller.createCalls).toBe(1)
   })
 })

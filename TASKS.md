@@ -33,6 +33,18 @@ tenant B's record).
 
 ## Open
 
+- **TASK-718 (Mengantar Public docs 2.0.7 create-order refusals, R4, owner directive 2026-12-04):** DONE 2026-12-04 (branch `task-718`, not yet merged; codex R1–R4, no open
+  P0–P2, `docs/review/TASK-718/`). Requirement:
+  since docs 2.0.1–2.0.7 Mengantar answers a create order where no order can be created with HTTP 400 (`No order was
+  created: …`, or the Double Coverage Area restriction) and refuses a foreign or deleted pickup slot with `400
+  pickup.time_id is invalid`. A refused issue shows Indonesian copy (AGENTS §2: `DESTINATION_CLOSED`, `AREA_RESTRICTED`,
+  `ORDER_REJECTED`), never the provider text; the provider text stays in `dispatch_journal.error` for support; a refused
+  slot with the 2.0.7 text is forgotten so the next issue reserves a fresh `POST /time`. Outcome kinds are unchanged
+  (a 4xx is still `rejected`, nothing created). The mock follows 2.0.7. Allowed paths:
+  `apps/worker/src/do/gerai-vault/{index.ts,dispatch/index.ts}`, `apps/worker/src/mengantar/mock.ts`,
+  `apps/worker/test/dispatch/dispatch.test.ts`, `apps/worker/test/mengantar-v2/contract.test.ts`, STATUS/TASKS/BUILD-LOG,
+  `docs/review/TASK-718/`. Done when: `pnpm check` green; the closed-destination and stale-slot tests fail when the copy
+  mapping or the 2.0.7 slot pattern is reverted.
 - **TASK-717 (`/daftar` area search on the shared Combobox picker, R2, owner directive 2026-12-03):** DONE 2026-12-03
   (LIVE 2026-12-04 `1db403c`; codex R4 APPROVE in `docs/review/TASK-717/`). Requirement: TASK-716 Stage B for `/daftar` — the hand-rolled kecamatan listbox and kelurahan
   dropdown are replaced by `PreciseAreaPicker` (`endpoint="/onboarding/areas"`, new `stepwise` prop: Kelurahan + Kode pos

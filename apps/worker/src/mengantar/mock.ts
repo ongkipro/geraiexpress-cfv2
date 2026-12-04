@@ -17,7 +17,7 @@ export const mockCodFeeUnstable = { on: false, n: 0 }
 export const mockFaults: {
   regenerate?: "timeout_after_apply" | "timeout_before_apply" | "error" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
   apiKey?: "timeout" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
-  order?: "timeout_after_create" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable"
+  order?: "timeout_after_create" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400"
   deleteOrder?: "timeout_after_delete" | "timeout_before_delete" | "refused"
   readBack?: "timeout"
   /** `GET /order` for these order ids times out (every call while set). */
@@ -227,13 +227,17 @@ export const mockFetch: typeof fetch = async (input, init) => {
     const prior = idempotent.get(key)
     if (prior) return new Response(JSON.stringify(prior.body), { status: prior.status, headers: { "content-type": "application/json", "idempotent-replayed": "true" } })
     if (fault === "validation_error") return json(400, { success: false, code: "VALIDATION_ERROR", message: "customerPhone must be 10-15 digits" })
+    if (fault === "replayed_slot_400") return new Response(JSON.stringify({ success: false, message: "pickup.time_id is invalid" }), { status: 400, headers: { "content-type": "application/json", "idempotent-replayed": "true" } })
+    if (fault === "replayed_empty") return new Response(JSON.stringify({ success: true, data: [], ordersClosedDestination: [], idempotentReplayed: true }), { status: 200, headers: { "content-type": "application/json", "idempotent-replayed": "true" } })
+    // Docs 2.0.7: nothing created → 400, no batch, each closed order carries its reason.
+    if (fault === "closed_destination") return json(400, { success: false, message: "No order was created: the courier cannot ship any of the orders to their destination", ordersClosedDestination: [{ message: "Destination is not served" }] })
     const o = body.orders?.[0] ?? {}
     const courier = String(body.courier)
     // v2.0.0 create-order body rules the mock enforces (a real 400 would otherwise surface only against live sandbox).
     const pk = (body.pickup ?? {}) as Record<string, unknown>
     const bad = (message: string) => json(400, { success: false, message })
     if (pk.type === "scheduledPickup") {
-      if (!mockTimes.has(String(pk.time_id))) return bad("invalid pickup time")
+      if (!mockTimes.has(String(pk.time_id))) return bad("pickup.time_id is invalid")
       if (!["volumeMotor", "volumeMobil", "volumeTruck"].includes(String(pk.volume))) return bad("pickup.volume is required")
       if (courier === "pos") {
         const pin = mockAddresses.get(String(pk.address_id))?.pinpointData as { lat?: unknown; lng?: unknown } | undefined

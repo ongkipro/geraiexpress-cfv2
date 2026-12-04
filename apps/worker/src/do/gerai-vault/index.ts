@@ -16,7 +16,7 @@ import { MengantarError, nextPickupSlot, pickupVolume, posCodRefusal, type Couri
 import { safeLink, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recordCodOutcome, searchRecipients, searchSenders, senderCounts, updateRecipient, updateSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
 import { phoneHmac } from "../../admin/monitor"
-import { dispatchKey, ensureDraft, latestQuote, orderPayload, readyToDispatch, recordOutcome, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
+import { dispatchKey, ensureDraft, latestQuote, orderPayload, readyToDispatch, recordOutcome, rejectionCopy, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { markPaid, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
 import { displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
@@ -1095,25 +1095,29 @@ export class GeraiVaultDO extends DurableObject<Env> {
       try {
         const res = await publicClient(this.env, key.key, tenantId).createOrder(payload, idem)
         const item = res.data[0]
-        if (!res.success || !item) outcome = { kind: "rejected", code: "ORDER_REJECTED", message: "Mengantar menolak kiriman." }
-        else if (res.idempotentReplayed && !item.ORDER_ID) outcome = { kind: "ambiguous", reason: "replayed without order" }
+        // A replay is a copy of an earlier answer, not proof of what exists now: no order id → read back, never retry blind.
+        if (res.idempotentReplayed && !item?.ORDER_ID) outcome = { kind: "ambiguous", reason: "replayed without order" }
+        else if (!res.success || !item) outcome = { kind: "rejected", ...rejectionCopy(res.ordersClosedDestination?.length ? "cannot ship any of the orders to their destination" : null), detail: `HTTP_200 success=${res.success} data=0 closed=${res.ordersClosedDestination?.length ?? 0}` }
         else outcome = { kind: item.cnote_no ? "issued" : "unpaid", item, batchId: res.batch_id ?? null, batchCode: res.batch ?? null }
       } catch (err) {
         const e = err as { ambiguous?: boolean; code?: string | null; message?: string; status?: number | null; idempotentReplayed?: boolean }
         const pos = ready.q.courier_code === "pos" && ready.q.cod_fee_mode !== "none" ? posCodRefusal(err) : null
-        if (pos) {
+        // Journal-only provider diagnostics (code, status, text); the shipment and the API answer get Indonesian copy.
+        const detail = `${e.code ? `${e.code} ` : ""}HTTP_${e.status ?? 0} ${e.message ?? ""}`.slice(0, 200)
+        // Unknown or replayed answers are read back first: a copy of an earlier answer never frees a slot or a retry.
+        if (e.ambiguous || e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED") outcome = { kind: "ambiguous", reason: detail }
+        else if (pos) {
           posBlock = pos
-          outcome = { kind: "rejected", code: "POS_COD_NOT_ELIGIBLE", message: posCodMessage(pos.status, pos.deliveredRate) }
-        } else if (e.status === 400 && /invalid pickup time/i.test(e.message ?? "") && pickup.value.type === "scheduledPickup") {
+          outcome = { kind: "rejected", code: "POS_COD_NOT_ELIGIBLE", message: posCodMessage(pos.status, pos.deliveredRate), detail }
+        } else if (e.status === 400 && /invalid pickup time|pickup\.time_id is invalid/i.test(e.message ?? "") && pickup.value.type === "scheduledPickup") {
           // Mengantar no longer honours the cached slot (taken, expired, or created on another account): forget it, so
           // the next issue reserves a fresh `POST /time` instead of failing on the same `time_id` forever.
           sql.exec("DELETE FROM pickup_time_slots WHERE time_id = ?", pickup.value.timeId)
-          outcome = { kind: "rejected", code: "PICKUP_TIME_REJECTED", message: "jadwal jemput ditolak. Tekan sekali lagi untuk memesan jadwal baru." }
-        } else if (e.ambiguous || e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED") outcome = { kind: "ambiguous", reason: e.code ?? e.message ?? "unknown" }
-        else outcome = { kind: "rejected", code: e.code ?? `HTTP_${e.status ?? 0}`, message: (e.message ?? "Mengantar menolak kiriman.").slice(0, 200) }
+          outcome = { kind: "rejected", code: "PICKUP_TIME_REJECTED", message: "jadwal jemput ditolak. Tekan sekali lagi untuk memesan jadwal baru.", detail }
+        } else outcome = { kind: "rejected", ...rejectionCopy(e.message), detail }
       }
       // A rotation that started during the call makes the recorded outcome unsafe to trust: read back instead.
-      if (!this.keyVersionCurrent(key.version) && outcome.kind !== "rejected") outcome = { kind: "ambiguous", reason: "key rotated during dispatch" }
+      if (!this.keyVersionCurrent(key.version) && outcome.kind !== "rejected") outcome = { kind: "ambiguous", reason: outcome.kind === "ambiguous" ? `key rotated during dispatch; ${outcome.reason}`.slice(0, 300) : "key rotated during dispatch" }
       const at = Date.now()
       this.ctx.storage.transactionSync(() => {
         recordOutcome(sql, slug, idem, outcome, ready.q.cod_fee_idr, at)

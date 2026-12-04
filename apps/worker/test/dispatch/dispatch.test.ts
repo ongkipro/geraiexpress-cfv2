@@ -118,8 +118,44 @@ describe("dispatch (ADR-0004 §1)", () => {
     mockFaults.order = "validation_error"
     const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
     expect(r.status).toBe(422)
-    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "failed" })
+    const failed = (await detail(t.cookie, slug)).shipment
+    expect(failed).toMatchObject({ dispatch_state: "failed", dispatch_error: "ORDER_REJECTED: periksa data penerima dan isi paket, lalu coba lagi." })
     expect(((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { state: string } }).data.state).toBe("issued")
+  })
+
+  it("TASK-718: a docs 2.0.7 'no order was created' 400 shows Indonesian copy; the provider text stays in the journal only", async () => {
+    const t = await checkoutGerai("tujuantutup")
+    const slug = await readyInv(t)
+    mockFaults.order = "closed_destination"
+    const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    expect(r.status).toBe(422)
+    const body = (await r.json()) as { error: { message: string } }
+    expect(body.error.message).toBe("Mengantar menolak kiriman: kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi.")
+    const s = (await detail(t.cookie, slug)).shipment
+    expect(s.dispatch_error).toBe("DESTINATION_CLOSED: kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi.")
+    expect(JSON.stringify(s)).not.toMatch(/No order was created|cannot ship/)
+    const err = await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ error: string }>("SELECT error FROM dispatch_journal WHERE slug = ? AND state = 'failed'", slug).one().error)
+    expect(err).toBe("DESTINATION_CLOSED: HTTP_400 No order was created: the courier cannot ship any of the orders to their destination")
+    expect(mockSeller.createCalls).toBe(0)
+  })
+
+  it("TASK-718: a replayed answer without an order id is unknown, not a refusal (no blind re-issue)", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("replaykosong")
+    const slug = await readyInv(t)
+    mockFaults.order = "replayed_empty"
+    mockFaults.readBack = "timeout"
+    const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    expect(r.status).toBe(503)
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "reconciliation_needed" })
+    expect((await journal(t.vault, slug))[0]).toMatchObject({ op: "create_order", state: "unknown" })
+  })
+
+  it("TASK-718: rejectionCopy maps only the documented destination and Double Coverage reasons", async () => {
+    const { rejectionCopy } = await import("../../src/do/gerai-vault/dispatch")
+    expect(rejectionCopy("No order was created: the courier cannot ship any of the orders to their destination").code).toBe("DESTINATION_CLOSED")
+    expect(rejectionCopy("Delivery to this area is restricted because Double Coverage Area is enabled on your account").code).toBe("AREA_RESTRICTED")
+    expect(rejectionCopy("No order was created: the courier cannot ship parcels over the weight limit").code).toBe("ORDER_REJECTED")
+    expect(rejectionCopy(null)).toEqual({ code: "ORDER_REJECTED", message: "periksa data penerima dan isi paket, lalu coba lagi." })
   })
 
   it("low balance → provider_unpaid_hold (no AWB, label blocked) → top-up → payUnpaid → AWB", async () => {

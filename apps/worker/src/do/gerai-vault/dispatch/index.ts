@@ -206,7 +206,7 @@ export { pickupVolume }
 export type OrderOutcome =
   | { kind: "issued"; item: OrderItem; batchId: string | null; batchCode: string | null }
   | { kind: "unpaid"; item: OrderItem; batchId: string | null; batchCode: string | null }
-  | { kind: "rejected"; code: string; message: string }
+  | { kind: "rejected"; code: string; message: string; detail?: string }
   | { kind: "ambiguous"; reason: string }
 
 /** Records a known outcome on the shipment + journal (inside `transactionSync`). */
@@ -238,11 +238,25 @@ export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: O
   }
   if (out.kind === "rejected") {
     setDispatchStatus(sql, slug, "draft", now, { dispatch_state: "failed", dispatch_error: `${out.code}: ${out.message}`.slice(0, 300) })
-    sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", `${out.code}: ${out.message}`.slice(0, 300), now, key)
+    sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", `${out.code}: ${out.detail ?? out.message}`.slice(0, 300), now, key)
     return
   }
-  setDispatchStatus(sql, slug, "reconciliation_needed", now, { dispatch_state: "reconciliation_needed", dispatch_error: out.reason.slice(0, 300) })
+  // The reason (provider text, internal note) is journal-only; the shipment shows Indonesian copy (AGENTS §2).
+  setDispatchStatus(sql, slug, "reconciliation_needed", now, { dispatch_state: "reconciliation_needed", dispatch_error: "Hasil penerbitan belum pasti; sedang dicocokkan dengan Mengantar. Jangan terbitkan ulang." })
   sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = ?, updated_at = ? WHERE idempotency_key = ?", out.reason.slice(0, 300), now, key)
+}
+
+/**
+ * Indonesian copy for a create-order refusal (AGENTS §2): Mengantar answers in English (or the account language) and
+ * since docs 2.0.7 also refuses a request where no order can be created with a 400. The provider text stays in the
+ * journal only. Lower-case: the route prefixes `Mengantar menolak kiriman: `, like `PICKUP_TIME_REJECTED`.
+ */
+export function rejectionCopy(providerMessage: string | null | undefined): { code: string; message: string } {
+  const m = providerMessage ?? ""
+  if (/double coverage/i.test(m)) return { code: "AREA_RESTRICTED", message: "area tujuan dibatasi pengaturan Double Coverage Area di akun Mengantar gerai." }
+  // Only the documented destination reason; any other "No order was created: …" cause stays generic.
+  if (/cannot ship any of the orders to their destination/i.test(m)) return { code: "DESTINATION_CLOSED", message: "kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi." }
+  return { code: "ORDER_REJECTED", message: "periksa data penerima dan isi paket, lalu coba lagi." }
 }
 
 export const dispatchKey = (slug: string, attempt: number) => `gx-${slug}-${attempt}`

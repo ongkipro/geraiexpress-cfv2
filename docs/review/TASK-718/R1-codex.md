@@ -1,0 +1,11 @@
+CHANGES REQUIRED
+
+1. **P1 — `apps/worker/src/do/gerai-vault/index.ts:1098` — A replay with no order item becomes retryable.** A replayed HTTP 200 response with `data: []` enters the `rejected` branch before the replay check. GeraiExpress returns the shipment to a retryable draft even though the reply doesn’t establish whether the earlier attempt created an order. Route replay responses without a usable `ORDER_ID` to reconciliation before the generic rejection branch. Add a regression test that verifies the shipment cannot be dispatched again while the outcome is unknown. A confirmed pre-creation HTTP 400 should still be rejected.
+
+2. **P2 — `apps/worker/src/do/gerai-vault/index.ts:1111` — The stale-slot refusal loses its provider diagnostic.** For the documented `400 pickup.time_id is invalid`, the slot is deleted and the UI gets Indonesian copy, but the journal gets that same copy because the branch omits `detail`. The POS COD refusal branch at line 1106 has the same omission. Pass the upstream status, code, and message as journal-only `detail` in both branches. Extend the stale-slot test to assert that the original message is in the journal and absent from the API response and shipment detail.
+
+3. **P2 — `apps/worker/src/do/gerai-vault/dispatch/index.ts:255` — The destination regex matches unrelated refusals.** The docs describe `No order was created` as an outcome that can have different causes. A refusal such as `No order was created: the courier cannot ship parcels over the weight limit` gets `DESTINATION_CLOSED`, sending the cashier to change couriers without addressing the package issue. Match the documented destination-specific reason or a structured destination signal; use `ORDER_REJECTED` for unknown causes. Add cases for a non-destination refusal with the same prefix and for the documented Double Coverage response.
+
+Review based on the supplied diff and context. The local shell was unavailable, so I couldn’t inspect the rest of the checkout or run tests.
+2026-12-03T19:55:59.495249Z ERROR codex_login::auth::manager: Failed to refresh token: Your access token could not be refreshed. Please log out and sign in again.
+2026-12-03T19:55:59.605246Z ERROR codex_login::auth::manager: Failed to refresh token: Your access token could not be refreshed. Please log out and sign in again.
