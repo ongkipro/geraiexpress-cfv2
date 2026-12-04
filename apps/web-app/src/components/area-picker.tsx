@@ -225,7 +225,7 @@ function SearchCombo<T>({
         ref={anchor}
         data-search-full={full ? "" : undefined}
         style={full ? { top: `calc(${vvTop}px + max(0.75rem, env(safe-area-inset-top) + 0.5rem))` } : undefined}
-        className={full ? "fixed inset-x-0 z-50 touch-none" : undefined}
+        className={full ? "fixed inset-x-0 z-[51] touch-none" : undefined}
         onFocus={() => {
           if (phone) setImmersive(true)
         }}
@@ -246,7 +246,7 @@ function SearchCombo<T>({
       >
         {/* The sheet slides up from the bottom. The anchor itself never moves (the popup is placed from it), only this
             inner panel and the popup animate; off the phone search it is `display: contents`. */}
-        <div className={full ? "flex flex-col gap-1 rounded-t-2xl border-b border-border bg-background px-3 pt-1 pb-3 animate-in slide-in-from-bottom-[100dvh] duration-300 ease-out motion-reduce:animate-none" : "contents"}>
+        <div className={full ? "flex flex-col gap-1 rounded-t-2xl border-b border-border bg-popover px-3 pt-1 pb-3 animate-in slide-in-from-bottom-[100dvh] duration-300 ease-out motion-reduce:animate-none" : "contents"}>
           {full ? (
             // Base UI hides everything but the input and the popup from assistive tech while open, so this touch target
             // is presentational; the popup carries the screen-reader close button.
@@ -275,7 +275,7 @@ function SearchCombo<T>({
         anchor={anchor}
         sideOffset={full ? 0 : 6}
         collisionPadding={full ? 0 : undefined}
-        className={full ? "h-(--available-height) max-h-none w-(--anchor-width) max-w-none min-w-0 rounded-none shadow-none ring-0 data-open:zoom-in-100 data-open:fade-in-100 data-open:slide-in-from-bottom-[100dvh] data-open:duration-300 data-open:ease-out motion-reduce:animate-none" : undefined}
+        className={full ? "h-(--available-height) max-h-none w-(--anchor-width) max-w-none min-w-0 rounded-none shadow-none ring-0 duration-300 ease-out data-open:zoom-in-100 data-open:fade-in-100 data-[side=bottom]:slide-in-from-bottom-[100dvh] motion-reduce:animate-none" : undefined}
       >
         {full ? (
           <button type="button" onClick={() => leave()} className="sr-only focus:not-sr-only focus:m-2 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring">
