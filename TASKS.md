@@ -33,6 +33,19 @@ tenant B's record).
 
 ## Open
 
+- **TASK-719 (Mobile area search and contact sheet, R2, owner directive 2026-12-04):** DONE 2026-12-04 (branch
+  `task-719`; codex R1–R3 in `docs/review/TASK-719/`). Requirement: on phones (< 768 px) the area search popup was a
+  small floating list (60 px tall inside the contact dialog) and the page behind it scrolled with the finger. Every
+  area search (`AreaPicker`, `PreciseAreaPicker`: Kasir, Cek Ongkir, Kontak, Profil, `/daftar`) becomes a full-screen
+  search on phones: the same input pins to the top with a back arrow, the results fill the rest of the screen with the
+  hint/loading/error line and `Coba lagi`, the page is locked (`html[data-search-lock]`), and a pick, the back arrow,
+  Escape (focus and text kept) or focus moving elsewhere ends it. `Pengirim Baru` / `Penerima Baru` open as a
+  full-screen sheet below `md` with Batal | Simpan in one row; desktop is unchanged. Allowed paths:
+  `apps/web-app/src/components/{area-picker.tsx,ui/combobox.tsx}`, `apps/web-app/src/styles/theme.css`,
+  `apps/web-app/src/routes/{kasir/index.tsx,kontak/shared.tsx,kontak/penerima.tsx,kontak/pengirim.tsx}`,
+  `e2e/{mobile-search,auth-stage}.spec.ts`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-719/`. Done when: `pnpm check`
+  green; `e2e/mobile-search.spec.ts` passes on phone-390 and desktop-1280 and fails when the page lock or the
+  outside-focus exit is removed; the affected suites stay green on 390/768/1280.
 - **TASK-718 (Mengantar Public docs 2.0.7 create-order refusals, R4, owner directive 2026-12-04):** DONE 2026-12-04 (LIVE 2026-12-04 `34584d1`; codex R1–R4, no open
   P0–P2, `docs/review/TASK-718/`). Requirement:
   since docs 2.0.1–2.0.7 Mengantar answers a create order where no order can be created with HTTP 400 (`No order was

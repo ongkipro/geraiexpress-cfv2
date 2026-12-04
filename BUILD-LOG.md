@@ -1820,3 +1820,22 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   courier cannot ship any of the orders to their destination", per order "The courier cannot ship this order to its
   destination". Both match the TASK-718 patterns (`rejectionCopy`, slot regex) and the SDK reads the top-level
   `message`; the mock's per-order text now uses the live wording (dispatch + contract tests 56/56).
+
+## 2026-12-04 — TASK-719 mobile area search and contact sheet
+
+- Owner report: on phones the area search popup was imprecise and the page behind it scrolled. Measured at 390×844
+  (local `wrangler dev`): inside `Penerima Baru` the results list was 60 px tall under the field and a swipe scrolled
+  the sheet behind by 400 px; on Cek Ongkir the page scrolled 466 px under the open list.
+- Fix: `SearchCombo` (area-picker.tsx) has a phone full-screen mode — the same `<input>` is pinned top by a class switch
+  (a portal remount would drop the iOS keyboard), the Base UI popup is anchored under it with `collisionPadding 0` and
+  `h-(--available-height)`, and `html[data-search-lock]` (counted) locks the page. `ContactDialog` is a full-screen
+  sheet below `md` (`translate-none`: Tailwind v4 `translate-x-0` still sets `translate`, which makes the dialog the
+  containing block of `fixed` children).
+- Gotchas: Base UI's default `collisionPadding` (5 px) shifted the full-width popup and widened the layout viewport to
+  395 px; Base UI marks everything outside the input and popup `aria-hidden` while open (FloatingFocusManager
+  `markOthers`), so the visible back arrow is presentational and the popup holds a screen-reader `Tutup pencarian`; the
+  field's own `Coba lagi` is covered by the layer, so the layer repeats it. Following the pinch-zoomed viewport width
+  squeezed the field (codex R3), so only `visualViewport.offsetTop` is followed.
+- Evidence: `pnpm check` PASS (unit 310, Workers 528, bundle audit 184 files); Playwright 70 passed / 26 skipped / 0
+  failed; mutations on `e2e/mobile-search.spec.ts` (lock CSS, `focusin` exit) both fail it. Codex R1–R4 in
+  `docs/review/TASK-719/` (R4 APPROVE). Not covered: OS keyboards on real phones.
