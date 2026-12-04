@@ -33,6 +33,24 @@ tenant B's record).
 
 ## Open
 
+- **TASK-720 (Phone sheets, keyboard fit and contact copy, R2, owner directive 2026-12-04):** DONE 2026-12-04 (branch
+  `task-720`; codex R1–R3 in `docs/review/TASK-720/`). Requirement: on an iPhone (staging, TASK-719) the open keyboard
+  let the page behind `Pengirim/Penerima Baru` show and scroll under Batal | Simpan, the menu search (⌘K) reached
+  under the keyboard and moved the page, the sender kind `Toko Reseller / Dropship` was cut off, the sheet header was
+  too tall for the form, the pinned area-search header looked off, and empty name/phone fields gave no cue. Fix: phone
+  sheets, the menu search and any dialog with the keyboard up are sized from `window.visualViewport`
+  (`useVisualViewport`); backdrops take no pan (`touch-action: pinch-zoom`); the area search is a sheet that rises
+  over a dimmed page with the field label and `Tutup`; the sender kind reads `Dropship` (list filter, badge, detail);
+  sheet descriptions are shorter and screen-reader only on phones; contact fields carry placeholders; the `/daftar`
+  column's entrance animation uses `fill-mode: backwards` (a held `transform` made it the containing block of the
+  fixed sheet). Allowed paths: `apps/web-app/src/{hooks/use-visual-viewport.ts,components/area-picker.tsx,
+  components/auth/auth-card.tsx,components/admin/shell.tsx,components/ui/{dialog,alert-dialog,sheet}.tsx}`,
+  `apps/web-app/src/routes/{kasir/index.tsx,kontak/*.tsx}`, `docs/visual/06-REMAINING-MENUS-WIREFRAMES.md`,
+  `e2e/{mobile-search,auth-stage,contacts}.spec.ts`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-720/`. Done when:
+  `pnpm check` green; `e2e/mobile-search.spec.ts` (phone-390) proves, with a controllable visual viewport, that the
+  contact sheet covers exactly the visible area with Simpan above the keys, a plain dialog stays inside the panned
+  visible area, the menu search ends above the keyboard, `Dropship` is not truncated, plus the search sheet title,
+  dimmed strip, `Tutup`/backdrop close and placeholders; the full Playwright suite is green on 390/768/1280.
 - **TASK-719 (Mobile area search and contact sheet, R2, owner directive 2026-12-04):** DONE 2026-12-04 (branch
   `task-719`; codex R1–R3 in `docs/review/TASK-719/`). Requirement: on phones (< 768 px) the area search popup was a
   small floating list (60 px tall inside the contact dialog) and the page behind it scrolled with the finger. Every

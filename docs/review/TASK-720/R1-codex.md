@@ -1,0 +1,6 @@
+# TASK-720 R1 — codex (diff-only)
+
+- **P1 — `apps/web-app/src/components/area-picker.tsx:227`** — Sheet berhenti di dekat **atas** viewport. Ketuk field, lalu biarkan pencarian kosong atau ketik kueri tanpa hasil: panel judul dan input menggantung di atas, sementara backdrop memenuhi area di bawahnya. Hanya popup hasil yang mengisi ruang sampai bawah, jadi pada kondisi awal, loading, dan tanpa hasil, panel tidak menempel ke bawah viewport seperti bottom sheet.
+- **P2 — `apps/web-app/src/components/area-picker.tsx:255`** — Saat popup hasil belum muncul, satu-satunya tombol “Tutup” yang tampil diberi `aria-hidden` dan `tabIndex={-1}`. Pengguna VoiceOver atau TalkBack yang baru membuka field dan belum mengetik tidak bisa menemukan tombol itu; backdrop juga tersembunyi dari pembaca layar. Tombol “Tutup” yang aksesibel di dalam popup belum tersedia pada kondisi tersebut.
+- **P2 — `apps/web-app/src/components/area-picker.tsx:249`** — Animasi menggeser panel yang berisi input aktif sejauh `100dvh`. Saat field diketuk dan keyboard mulai terbuka, fokus tetap pada node yang sama, tetapi input dan caret keluar dari area yang terlihat sampai panel naik kembali. Ini membuat posisi input saat keyboard muncul tidak stabil; diff saja tidak membuktikan bahwa Safari akan menutup keyboard.
+REQUEST CHANGES

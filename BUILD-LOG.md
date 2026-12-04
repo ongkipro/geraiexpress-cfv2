@@ -1839,3 +1839,27 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Evidence: `pnpm check` PASS (unit 310, Workers 528, bundle audit 184 files); Playwright 70 passed / 26 skipped / 0
   failed; mutations on `e2e/mobile-search.spec.ts` (lock CSS, `focusin` exit) both fail it. Codex R1–R4 in
   `docs/review/TASK-719/` (R4 APPROVE). Not covered: OS keyboards on real phones.
+- Staging 2026-12-04: `ed49cbd` deployed (hosted `ci.yml` `47332603015` green, `deploy-staging.yml` `47336528049`, Worker
+  `b3346361-bd47-4e03-abf4-350c78d5550d`, no D1/DO migration, probes 5/5); live bundle carries `data-search-lock`.
+
+## 2026-12-04 — TASK-720 phone sheets, keyboard fit and contact copy
+
+- Owner report from an iPhone on staging (TASK-719): with the keyboard open the page behind `Pengirim Baru` showed and
+  scrolled below Batal | Simpan, the menu search (⌘K) reached under the keyboard and a drag moved the page, the sender
+  kind `Toko Reseller / Dropship` was cut off, and the sheet header left too little room for the form.
+- Root cause: iOS shrinks and pans the visual viewport for the keyboard while `fixed` + `100dvh` layers keep the layout
+  viewport size, so their lower part sits under the keyboard and the panned page shows. Fix: `useVisualViewport`
+  sizes the contact sheet (always on phones), the menu search and any `DialogContent` (while the visible height is
+  short of the layout height) from `window.visualViewport`; backdrops are `touch-action: pinch-zoom`.
+- Also: the area search on phones rises as a sheet over a dimmed page (field label, `Tutup`, tap outside closes);
+  `Dropship` replaces `Toko Reseller` in the form, list filter, badge and detail; sheet descriptions are shorter and
+  screen-reader only on phones; contact fields carry placeholders. Found while testing: the `/daftar` column's
+  entrance animation (`fill-mode: both`) held a `transform`, making it the containing block of the fixed search sheet
+  (58 px low); now `backwards`. Base UI popup gotcha: `data-[side=bottom]:slide-in-from-top-2` beats a plain
+  `slide-in-from-bottom-*` override; the sheet uses the `!` variant.
+- Evidence: `pnpm check` PASS (unit 310, Workers 528, bundle audit 183 files); full Playwright 185 passed / 61 skipped /
+  0 failed (390/768/1280) at `5b0967c`; after the R3 one-line fix, the dialog-related specs 50 passed with one
+  `settings.spec.ts` print-PDF timeout that passed 30/30 on `--repeat-each 3` (pre-existing flake, also seen once
+  before this task's dialog change). Keyboard test (fake `visualViewport`) fails when the contact sheet fit is
+  removed. Codex R1–R3 and disposition in `docs/review/TASK-720/`. Not covered: a real iPhone keyboard.
+

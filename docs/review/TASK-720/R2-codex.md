@@ -1,0 +1,7 @@
+# TASK-720 R2 — codex (diff-only)
+
+review statis diff R2 menemukan tiga regresi:
+- **P2 — Dialog bisa kembali tertutup keyboard saat Safari menggeser viewport.** [use-visual-viewport.ts](apps/web-app/src/hooks/use-visual-viewport.ts:27) dan [dialog.tsx](apps/web-app/src/components/ui/dialog.tsx:55). Pada layout 844 px, viewport yang menyusut ke 380 px lalu bergeser ke `offsetTop = 464` menghasilkan `keyboard = 0`, padahal keyboard masih terbuka. `DialogContent` melepas penyesuaian dan kembali berpusat di `y = 422`, di atas area yang terlihat (`y = 464–844`). Tinggi viewport yang menyusut dan jarak dari tepi bawah layout perlu dihitung terpisah.
+- **P2 — Baris terakhir palet menu bisa terpotong keyboard.** [shell.tsx](apps/web-app/src/components/admin/shell.tsx:377). `top` mengikuti safe area, tetapi `maxHeight` selalu hanya mengurangi 16 px. Dengan inset atas 47 px dan daftar yang mengisi palet, bagian bawah palet melewati viewport 31 px. Saat operator menggulir sampai akhir, baris terakhir masih bisa terpotong karena area gulirnya sendiri memanjang ke balik keyboard.
+- **P3 — Gestur pinch-to-zoom ikut diblokir di backdrop.** [dialog.tsx](apps/web-app/src/components/ui/dialog.tsx:34), [alert-dialog.tsx](apps/web-app/src/components/ui/alert-dialog.tsx:33), dan [sheet.tsx](apps/web-app/src/components/ui/sheet.tsx:31). Saat operator mencoba memperbesar dialog kecil dengan dua jari di area redup sekitarnya, `touch-none` memblokir zoom sekaligus pan. `touch-action: pinch-zoom` mengizinkan zoom sambil tetap menahan pan dari backdrop.
+**REQUEST CHANGES**
