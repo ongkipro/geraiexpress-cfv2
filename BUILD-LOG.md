@@ -1862,4 +1862,6 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   `settings.spec.ts` print-PDF timeout that passed 30/30 on `--repeat-each 3` (pre-existing flake, also seen once
   before this task's dialog change). Keyboard test (fake `visualViewport`) fails when the contact sheet fit is
   removed. Codex R1–R3 and disposition in `docs/review/TASK-720/`. Not covered: a real iPhone keyboard.
-
+- Staging 2026-12-04: `433f418` deployed (hosted `ci.yml` `47367717947` green, `deploy-staging.yml` `47372545187`, Worker
+  `42e8f1ea-47a1-47ce-bf7e-3f724cf61f1a`, no D1/DO migration, probes 5/5); the live bundle carries the new
+  placeholders and `touch-pinch-zoom`. Production not deployed; waits for the owner's iPhone check.
