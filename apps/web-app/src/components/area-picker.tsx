@@ -275,7 +275,7 @@ function SearchCombo<T>({
         anchor={anchor}
         sideOffset={full ? 0 : 6}
         collisionPadding={full ? 0 : undefined}
-        className={full ? "h-(--available-height) max-h-none w-(--anchor-width) max-w-none min-w-0 rounded-none shadow-none ring-0 duration-300 ease-out data-open:zoom-in-100 data-open:fade-in-100 data-[side=bottom]:slide-in-from-bottom-[100dvh] motion-reduce:animate-none" : undefined}
+        className={full ? "h-(--available-height) max-h-none w-(--anchor-width) max-w-none min-w-0 rounded-none shadow-none ring-0 duration-300 ease-out data-open:zoom-in-100! data-open:fade-in-100! data-[side=bottom]:slide-in-from-bottom-[100dvh]! motion-reduce:animate-none" : undefined}
       >
         {full ? (
           <button type="button" onClick={() => leave()} className="sr-only focus:not-sr-only focus:m-2 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring">
