@@ -141,20 +141,30 @@ function SearchCombo<T>({
   const anchor = useComboboxAnchor()
   const phone = useIsMobile()
   const [immersive, setImmersive] = useState(false)
+  // Leaving the phone layout (rotation, resize) ends the search, so it never comes back on its own later.
+  if (immersive && !phone) setImmersive(false)
   const full = phone && immersive
+  // An attribute, not the inline style: the Dialog's own scroll lock owns `overflow` and may restore it in any order.
+  useEffect(() => (full ? lockPage() : undefined), [full])
+  // iOS may pan the visual viewport when the keyboard opens; keep the pinned field inside what is visible.
+  const [vvTop, setVvTop] = useState(0)
   useEffect(() => {
-    if (!full) return
-    const html = document.documentElement
-    const prev = html.style.overflow
-    html.style.overflow = "hidden"
+    const vv = window.visualViewport
+    if (!full || !vv) return
+    const sync = () => setVvTop(Math.max(0, Math.round(vv.offsetTop)))
+    sync()
+    vv.addEventListener("resize", sync)
+    vv.addEventListener("scroll", sync)
     return () => {
-      html.style.overflow = prev
+      vv.removeEventListener("resize", sync)
+      vv.removeEventListener("scroll", sync)
     }
   }, [full])
-  function leave() {
+  /** Back arrow / screen-reader close: also drop the keyboard. Escape (`blur=false`) keeps focus and the typed text. */
+  function leave(blur = true) {
     setImmersive(false)
     onOpenChange(false)
-    inputRef.current?.blur()
+    if (blur) inputRef.current?.blur()
   }
   return (
     <Combobox
@@ -175,7 +185,7 @@ function SearchCombo<T>({
       open={full || (open && items.length > 0)}
       onOpenChange={(o, d) => {
         if (!o && full && d.reason !== "escape-key") return
-        if (!o && full) leave()
+        if (!o && full) leave(false)
         else onOpenChange(o)
       }}
       itemToStringLabel={(v) => itemText(v as T)}
@@ -187,6 +197,7 @@ function SearchCombo<T>({
       <div
         ref={anchor}
         data-search-full={full ? "" : undefined}
+        style={full && vvTop ? { top: vvTop } : undefined}
         className={full ? "fixed inset-x-0 top-0 z-50 flex touch-none items-center gap-1 border-b border-border bg-background px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 shadow-sm" : undefined}
         onFocus={() => {
           if (phone) setImmersive(true)
@@ -196,17 +207,28 @@ function SearchCombo<T>({
           if (phone && !immersive) setImmersive(true)
         }}
         onKeyDown={(e) => {
-          if (e.key === "Escape" && full) leave()
+          if (e.nativeEvent.isComposing) return
+          if (e.key === "Escape" && full) leave(false)
           else if (e.key === "Escape" && !(open && items.length > 0)) onOpenChange(false)
         }}
         onBlur={(e) => {
-          if (!full && !(open && items.length > 0) && !e.currentTarget.contains(e.relatedTarget as Node | null)) onOpenChange(false)
+          const to = e.relatedTarget as HTMLElement | null
+          if (full) {
+            // Focus moved to another control (Tab, a script focusing the next field): end this search. A tap on a
+            // result or a closed keyboard blurs to nothing and keeps it open.
+            if (to && !e.currentTarget.contains(to) && !to.closest("[data-slot=combobox-content]")) {
+              setImmersive(false)
+              onOpenChange(false)
+            }
+            return
+          }
+          if (!(open && items.length > 0) && !e.currentTarget.contains(to)) onOpenChange(false)
         }}
       >
         {full ? (
           // Base UI hides everything but the input and the popup from assistive tech while open, so this touch target is
           // presentational; the popup carries the screen-reader close button.
-          <button type="button" data-search-back tabIndex={-1} aria-hidden onMouseDown={(e) => e.preventDefault()} onClick={leave} className="grid size-11 shrink-0 place-items-center rounded-md text-foreground">
+          <button type="button" data-search-back tabIndex={-1} aria-hidden onMouseDown={(e) => e.preventDefault()} onClick={() => leave()} className="grid size-11 shrink-0 place-items-center rounded-md text-foreground">
             <ArrowLeft className="size-5" aria-hidden />
           </button>
         ) : null}
@@ -231,7 +253,7 @@ function SearchCombo<T>({
         className={full ? "h-(--available-height) max-h-none w-screen max-w-none min-w-0 rounded-none shadow-none ring-0 data-open:zoom-in-100" : undefined}
       >
         {full ? (
-          <button type="button" onClick={leave} className="sr-only focus:not-sr-only focus:m-2 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring">
+          <button type="button" onClick={() => leave()} className="sr-only focus:not-sr-only focus:m-2 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring">
             Tutup pencarian
           </button>
         ) : null}
@@ -246,6 +268,15 @@ function SearchCombo<T>({
       </ComboboxContent>
     </Combobox>
   )
+}
+
+// Page lock for the phone full-screen search, counted so one search closing never unlocks another (CSS in theme.css).
+let searchLocks = 0
+function lockPage() {
+  if (searchLocks++ === 0) document.documentElement.setAttribute("data-search-lock", "")
+  return () => {
+    if (--searchLocks === 0) document.documentElement.removeAttribute("data-search-lock")
+  }
 }
 
 const Spinner = () => <Loader2 aria-hidden className="size-4 animate-spin text-muted-foreground" />

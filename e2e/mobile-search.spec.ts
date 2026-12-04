@@ -20,7 +20,8 @@ test("Phone area search: full screen, background locked, back closes", async ({ 
   await page.goto(`${APP}/kasir`)
   await page.getByRole("button", { name: "Penerima baru" }).click()
   const sheet = page.getByRole("dialog")
-  expect((await sheet.boundingBox())!.height).toBeGreaterThanOrEqual(vw.height - 1)
+  // Measured once the open animation (zoom-in) has settled.
+  await expect.poll(async () => Math.round((await sheet.boundingBox())!.height)).toBe(vw.height)
   const kec = sheet.getByLabel("Kecamatan tujuan")
   await kec.tap()
   const head = page.locator("[data-search-full]")
@@ -49,6 +50,12 @@ test("Phone area search: full screen, background locked, back closes", async ({ 
   await page.locator("[data-search-back]").tap()
   await expect(head).toHaveCount(0)
   await expect(sheet.getByText(/Tebet Barat, Tebet, Jakarta Selatan/)).toBeVisible()
+  // Focus moving to another field (Tab, script) ends the search and releases the page lock.
+  await kec.tap()
+  await expect(page.locator("html")).toHaveAttribute("data-search-lock", "")
+  await sheet.getByLabel("Kode pos").focus()
+  await expect(head).toHaveCount(0)
+  await expect(page.locator("html")).not.toHaveAttribute("data-search-lock")
   // Batal and Simpan share one row on phones.
   const batal = (await sheet.getByRole("button", { name: "Batal" }).boundingBox())!
   const simpan = (await sheet.getByRole("button", { name: "Simpan" }).boundingBox())!
@@ -61,11 +68,39 @@ test("Phone area search: full screen, background locked, back closes", async ({ 
   await dest.tap()
   await dest.fill("tebet")
   await expect(page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option").first()).toBeVisible()
+  await expect(page.locator("html")).toHaveAttribute("data-search-lock", "")
   const y0 = await scrolled()
   await page.mouse.wheel(0, 600)
   await page.waitForTimeout(300)
   expect(await scrolled()).toBe(y0)
   await page.keyboard.press("Escape")
   await expect(head).toHaveCount(0)
-  await expect(page.locator("html")).not.toHaveAttribute("style", /overflow: hidden/)
+  await expect(page.locator("html")).not.toHaveAttribute("data-search-lock")
+})
+
+// TASK-719 R1: between `sm` and `md` (640–767 px) the contact sheet still fills the screen; on desktop it stays a centred
+// dialog with Batal/Simpan on the right.
+test("Contact sheet: full screen up to md, centred dialog on desktop", async ({ page, context, request }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "sets its own viewport sizes")
+  const email = uniqueEmail("e2e-sheet")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Sheet", password: "sheet-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `s${Date.now().toString(36)}`, name: "Gerai Sheet", connect: true } })).status()).toBe(201)
+
+  await page.setViewportSize({ width: 700, height: 900 })
+  await page.goto(`${APP}/kasir`)
+  await page.getByRole("button", { name: "Penerima baru" }).click()
+  await expect.poll(async () => { const b = (await page.getByRole("dialog").boundingBox())!; return [b.x, b.y, b.width, b.height].map(Math.round) }).toEqual([0, 0, 700, 900])
+  await page.getByRole("dialog").getByRole("button", { name: "Batal" }).click()
+
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.getByRole("button", { name: "Penerima baru" }).click()
+  const dlg = page.getByRole("dialog")
+  const d = (await dlg.boundingBox())!
+  expect(d.width).toBeLessThan(700)
+  const simpan = (await dlg.getByRole("button", { name: "Simpan" }).boundingBox())!
+  expect(Math.round(d.x + d.width - (simpan.x + simpan.width))).toBeLessThan(40)
 })
