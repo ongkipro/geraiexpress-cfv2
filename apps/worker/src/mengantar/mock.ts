@@ -230,7 +230,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
     if (fault === "replayed_slot_400") return new Response(JSON.stringify({ success: false, message: "pickup.time_id is invalid" }), { status: 400, headers: { "content-type": "application/json", "idempotent-replayed": "true" } })
     if (fault === "replayed_empty") return new Response(JSON.stringify({ success: true, data: [], ordersClosedDestination: [], idempotentReplayed: true }), { status: 200, headers: { "content-type": "application/json", "idempotent-replayed": "true" } })
     // Docs 2.0.7: nothing created → 400, no batch, each closed order carries its reason.
-    if (fault === "closed_destination") return json(400, { success: false, message: "No order was created: the courier cannot ship any of the orders to their destination", ordersClosedDestination: [{ message: "Destination is not served" }] })
+    if (fault === "closed_destination") return json(400, { success: false, message: "No order was created: the courier cannot ship any of the orders to their destination", ordersClosedDestination: [{ message: "The courier cannot ship this order to its destination" }] })
     const o = body.orders?.[0] ?? {}
     const courier = String(body.courier)
     // v2.0.0 create-order body rules the mock enforces (a real 400 would otherwise surface only against live sandbox).

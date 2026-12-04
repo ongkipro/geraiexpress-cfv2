@@ -1814,3 +1814,9 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   `do:migrate` 2/2 current, probes 5/5 PASS → production (owner approval 2026-12-04) `deploy-production.yml`
   `47290171570`: bundle audit PASS, D1 no migrations, Worker `7986bf7f-c686-4a0b-948e-e2b6250cacff`, `do:migrate` 5/5
   already current, probes 6/6 PASS (incl. relay). Rollback target `7ad24367` (code-only range, no schema change).
+- Live sandbox check 2026-12-04 (`sandbox.mengantar.com`, GeraiExpress sandbox seller, no order created): `POST /order`
+  with a foreign `pickup.time_id` → `400 {"success":false,"message":"pickup.time_id is invalid"}`; JNE to Mapia (Supiori,
+  Papua; estimate `unsupported: true`) with a fresh slot → `400`, no `batch_id`, `message` "No order was created: the
+  courier cannot ship any of the orders to their destination", per order "The courier cannot ship this order to its
+  destination". Both match the TASK-718 patterns (`rejectionCopy`, slot regex) and the SDK reads the top-level
+  `message`; the mock's per-order text now uses the live wording (dispatch + contract tests 56/56).
