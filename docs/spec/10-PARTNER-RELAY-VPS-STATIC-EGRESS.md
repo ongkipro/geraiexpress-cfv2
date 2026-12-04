@@ -217,8 +217,9 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
   while `app.mengantar.com` answers it directly (`401 INVALID_TIMESTAMP`, the expected refusal without headers). Only
   the docs pages redirect the other way (`app` → `api-public`). The relay therefore stays on `app.mengantar.com`; a 301
   on a POST must never be followed (clients replay it as a GET, and the signed request would leave the pinned host).
-  Switch to `api-public` only after the same probe answers there without a redirect (owner approval: relay env on
-  `99ribu-prod` plus `wrangler.jsonc`). Any 3xx from a Partner call raises the owner alert `partner_api_redirect`, so a
+  **Owner decision 2026-12-04 (DEC-259):** `app.mengantar.com` is the accepted production Partner host; no switch to
+  `api-public` is planned (changing it later still needs owner approval: relay env on `99ribu-prod` plus
+  `wrangler.jsonc`). Any 3xx from a Partner call raises the owner alert `partner_api_redirect`, so a
   later flip on Mengantar's side is seen at the first failed registration or key read-back. The Public API origin is deploy config only
   (`MENGANTAR_PUBLIC_ORIGIN`): the Super Admin form shows it read-only, because `publicClient` never read the D1 value.
 - DNS: `relay.geraiexpress.com` A record, proxied, to `149.28.129.53`; covered by the existing
