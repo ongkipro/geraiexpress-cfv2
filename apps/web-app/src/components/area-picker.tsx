@@ -283,7 +283,7 @@ function SearchCombo<T>({
           </div>
         ) : null}
         {/* The last results stay reachable above an open keyboard (the popup itself reaches the layout bottom). */}
-        <ComboboxList aria-label={listLabel} className={full ? "max-h-full" : undefined} style={full && vv?.keyboard ? { paddingBottom: vv.keyboard } : undefined}>
+        <ComboboxList aria-label={listLabel} className={full ? "max-h-full" : undefined} style={full && vv?.below ? { paddingBottom: vv.below } : undefined}>
           {(item: T) => (
             <ComboboxItem key={itemKey(item)} value={item} className="justify-between pr-2">
               {children(item)}

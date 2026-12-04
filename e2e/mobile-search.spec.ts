@@ -163,11 +163,21 @@ test("Phone keyboard: contact sheet and menu search fit the visible area", async
   await sheet.getByRole("button", { name: "Batal" }).click()
   await expect(sheet).toHaveCount(0)
 
+  // Any other dialog: with the keyboard up and the view panned to the bottom (codex R2), it sits inside what is visible.
+  await page.getByRole("button", { name: /^Layar Pelanggan/ }).click()
+  const plain = page.getByRole("dialog", { name: "Layar Pelanggan" })
+  await expect(plain).toBeVisible()
+  await keyboard(464, 380)
+  await expect.poll(async () => { const b = (await plain.boundingBox())!; return b.y >= 464 && b.y + b.height <= 844 }).toBe(true)
+  await keyboard(0, page.viewportSize()!.height)
+  await page.keyboard.press("Escape")
+  await expect(plain).toHaveCount(0)
+
   // Menu search (⌘K): only its list scrolls, and it ends above the keyboard; a drag on the backdrop moves nothing.
   await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
   const palette = page.getByRole("dialog")
   await expect(palette.getByRole("combobox", { name: "Cari menu atau tugas" })).toBeFocused()
   await keyboard(0, 420)
   await expect.poll(async () => { const b = (await palette.boundingBox())!; return Math.round(b.y + b.height) }).toBeLessThanOrEqual(420)
-  expect(await page.locator("[data-slot=dialog-overlay]").evaluate((e) => getComputedStyle(e).touchAction)).toBe("none")
+  expect(await page.locator("[data-slot=dialog-overlay]").evaluate((e) => getComputedStyle(e).touchAction)).toBe("pinch-zoom")
 })

@@ -374,7 +374,7 @@ function CommandPalette({ open, onOpenChange, commands, placeholder }: { open: b
   // reached under the keyboard and a drag moved the page behind it (TASK-720).
   const phone = useIsMobile()
   const vv = useVisualViewport(open && phone)
-  const fit = vv && vv.scale < 1.01 ? { top: `calc(${vv.top}px + max(0.5rem, env(safe-area-inset-top)))`, maxHeight: vv.height - 16 } : undefined
+  const fit = vv && vv.scale < 1.01 ? { top: `calc(${vv.top}px + max(0.5rem, env(safe-area-inset-top)))`, maxHeight: `calc(${vv.height}px - max(0.5rem, env(safe-area-inset-top)) - 0.5rem)` } : undefined
   const groups = [...new Set(results.map((r) => r.group))]
   let index = -1
   return (

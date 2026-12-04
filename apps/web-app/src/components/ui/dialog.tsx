@@ -31,7 +31,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 touch-none bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 touch-pinch-zoom bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -52,7 +52,7 @@ function DialogContent({
   // buttons never sit under the keyboard. A caller's own `style` (full-screen sheet, menu search) wins.
   const phone = useIsMobile()
   const vv = useVisualViewport(phone)
-  const fit = vv && vv.keyboard > 0 && vv.scale < 1.01 ? { top: vv.top + vv.height / 2, maxHeight: vv.height - 16 } : undefined
+  const fit = vv && vv.keyboard > 80 && vv.scale < 1.01 ? { top: vv.top + vv.height / 2, maxHeight: vv.height - 16 } : undefined
   return (
     <DialogPortal>
       <DialogOverlay />

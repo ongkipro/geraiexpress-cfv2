@@ -5,8 +5,10 @@ export type ViewportBox = {
   top: number
   /** Visible height (shrinks by the on-screen keyboard). */
   height: number
-  /** Layout viewport covered by the keyboard below the visible area. */
+  /** How much shorter than the layout viewport the visible area is (the keyboard, whatever the pan). */
   keyboard: number
+  /** Layout viewport below the visible area (what a layer reaching the layout bottom has under the keyboard). */
+  below: number
   /** Pinch zoom; callers ignore the box when zoomed. */
   scale: number
 }
@@ -24,8 +26,8 @@ export function useVisualViewport(active: boolean): ViewportBox | null {
     const sync = () => {
       const top = Math.max(0, Math.round(vv.offsetTop))
       const height = Math.round(vv.height)
-      const keyboard = Math.max(0, document.documentElement.clientHeight - top - height)
-      setBox({ top, height, keyboard, scale: vv.scale })
+      const layout = document.documentElement.clientHeight
+      setBox({ top, height, keyboard: Math.max(0, layout - height), below: Math.max(0, layout - top - height), scale: vv.scale })
     }
     sync()
     vv.addEventListener("resize", sync)
