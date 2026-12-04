@@ -52,7 +52,7 @@ function DialogContent({
   // buttons never sit under the keyboard. A caller's own `style` (full-screen sheet, menu search) wins.
   const phone = useIsMobile()
   const vv = useVisualViewport(phone)
-  const fit = vv && vv.keyboard > 80 && vv.scale < 1.01 ? { top: vv.top + vv.height / 2, maxHeight: vv.height - 16 } : undefined
+  const fit = vv && vv.keyboard > 0 && vv.scale < 1.01 ? { top: vv.top + vv.height / 2, maxHeight: vv.height - 16 } : undefined
   return (
     <DialogPortal>
       <DialogOverlay />
