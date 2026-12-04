@@ -76,6 +76,11 @@ test("Phone area search: full screen, background locked, back closes", async ({ 
   await page.keyboard.press("Escape")
   await expect(head).toHaveCount(0)
   await expect(page.locator("html")).not.toHaveAttribute("data-search-lock")
+  // Escape keeps focus and the typed text; ↓ reopens the list (the desktop keyboard contract, quote.spec.ts).
+  await expect(dest).toBeFocused()
+  await expect(dest).toHaveValue("tebet")
+  await page.keyboard.press("ArrowDown")
+  await expect(page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option").first()).toBeVisible()
 })
 
 // TASK-719 R1: between `sm` and `md` (640–767 px) the contact sheet still fills the screen; on desktop it stays a centred

@@ -262,10 +262,11 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
       : route.continue(),
   )
   await area.fill("dago")
-  // TASK-719: at 390 the full-screen search repeats the error (with its own `Coba lagi`) above the covered field.
-  await expect(page.getByText("Pencarian wilayah sedang bermasalah. Coba lagi sebentar lagi.").first()).toBeVisible()
+  // TASK-719: at 390 the field is covered by the full-screen search, which repeats the error with its own `Coba lagi`.
+  const layer = page.locator("[data-slot=combobox-content]")
+  await expect(layer.getByRole("status")).toHaveText("Pencarian wilayah sedang bermasalah. Coba lagi sebentar lagi.")
   await expect(area).toHaveAttribute("aria-invalid", "true")
-  await page.getByRole("button", { name: "Coba lagi" }).click()
+  await layer.getByRole("button", { name: "Coba lagi" }).click()
   await expect(list.getByRole("option", { name: /Dago/ }).first()).toBeVisible()
   await expect(area).toHaveValue("dago")
   await page.unroute("**/api/app/onboarding/areas?q=dago*")

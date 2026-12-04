@@ -150,11 +150,17 @@ function SearchCombo<T>({
   // An attribute, not the inline style: the Dialog's own scroll lock owns `overflow` and may restore it in any order.
   useEffect(() => (full ? lockPage() : undefined), [full])
   // iOS may pan the visual viewport when the keyboard opens; keep the pinned field inside what is visible.
-  const [vvTop, setVvTop] = useState(0)
+  const [vvBox, setVvBox] = useState<{ top: number; left: number; width: number } | null>(null)
   useEffect(() => {
     const vv = window.visualViewport
     if (!full || !vv) return
-    const sync = () => setVvTop(Math.max(0, Math.round(vv.offsetTop)))
+    const sync = () => {
+      const top = Math.max(0, Math.round(vv.offsetTop))
+      const left = Math.max(0, Math.round(vv.offsetLeft))
+      const width = Math.round(vv.width)
+      // Unzoomed and unpanned: let the CSS (inset-x-0, top-0) place it.
+      setVvBox(top || left || width < window.innerWidth ? { top, left, width } : null)
+    }
     sync()
     vv.addEventListener("resize", sync)
     vv.addEventListener("scroll", sync)
@@ -163,6 +169,19 @@ function SearchCombo<T>({
       vv.removeEventListener("scroll", sync)
     }
   }, [full])
+  // Any focus outside the field and its results (Tab, a script focusing the next field, a focus that went through the
+  // popup or through nothing first) ends the search; a tap on a result or a closed keyboard moves no focus and keeps it.
+  useEffect(() => {
+    if (!full) return
+    const onFocusIn = (e: FocusEvent) => {
+      const to = e.target as HTMLElement | null
+      if (!to || anchor.current?.contains(to) || to.closest("[data-slot=combobox-content]")) return
+      setImmersive(false)
+      onOpenChange(false)
+    }
+    document.addEventListener("focusin", onFocusIn)
+    return () => document.removeEventListener("focusin", onFocusIn)
+  }, [full, anchor, onOpenChange])
   /** Back arrow / screen-reader close: also drop the keyboard. Escape (`blur=false`) keeps focus and the typed text. */
   function leave(blur = true) {
     setImmersive(false)
@@ -200,7 +219,7 @@ function SearchCombo<T>({
       <div
         ref={anchor}
         data-search-full={full ? "" : undefined}
-        style={full && vvTop ? { top: vvTop } : undefined}
+        style={full && vvBox ? { top: vvBox.top, left: vvBox.left, width: vvBox.width, right: "auto" } : undefined}
         className={full ? "fixed inset-x-0 top-0 z-50 flex touch-none items-center gap-1 border-b border-border bg-background px-2 pt-[max(0.5rem,env(safe-area-inset-top))] pb-2 shadow-sm" : undefined}
         onFocus={() => {
           if (phone) setImmersive(true)
@@ -210,22 +229,14 @@ function SearchCombo<T>({
           if (phone && !immersive) setImmersive(true)
         }}
         onKeyDown={(e) => {
-          if (e.nativeEvent.isComposing) return
+          if (full && e.nativeEvent.isComposing) return
           if (e.key === "Escape" && full) leave(false)
           else if (e.key === "Escape" && !(open && items.length > 0)) onOpenChange(false)
         }}
         onBlur={(e) => {
-          const to = e.relatedTarget as HTMLElement | null
-          if (full) {
-            // Focus moved to another control (Tab, a script focusing the next field): end this search. A tap on a
-            // result or a closed keyboard blurs to nothing and keeps it open.
-            if (to && !e.currentTarget.contains(to) && !to.closest("[data-slot=combobox-content]")) {
-              setImmersive(false)
-              onOpenChange(false)
-            }
-            return
-          }
-          if (!(open && items.length > 0) && !e.currentTarget.contains(to)) onOpenChange(false)
+          // The phone search ends on `focusin` elsewhere (effect above), not on blur.
+          if (full) return
+          if (!(open && items.length > 0) && !e.currentTarget.contains(e.relatedTarget as Node | null)) onOpenChange(false)
         }}
       >
         {full ? (
@@ -253,7 +264,7 @@ function SearchCombo<T>({
         anchor={anchor}
         sideOffset={full ? 0 : 6}
         collisionPadding={full ? 0 : undefined}
-        className={full ? "h-(--available-height) max-h-none w-screen max-w-none min-w-0 rounded-none shadow-none ring-0 data-open:zoom-in-100" : undefined}
+        className={full ? "h-(--available-height) max-h-none w-(--anchor-width) max-w-none min-w-0 rounded-none shadow-none ring-0 data-open:zoom-in-100" : undefined}
       >
         {full ? (
           <button type="button" onClick={() => leave()} className="sr-only focus:not-sr-only focus:m-2 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring">
