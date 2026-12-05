@@ -1909,3 +1909,7 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   failed — the known `settings.spec.ts` print-dialog flake, which passed 3/3 on `--repeat-each 3` (an earlier run's
   checkout COD tablet failure also passed 3/3). Mutation: removing `setEditPostal(true)` from the kode pos `onChange` fails
   `e2e/settings.spec.ts:318`. Codex R1–R3 (R3 P3 only, fixed) and disposition in `docs/review/TASK-722/`.
+- Staging 2026-12-05: `dafbb7a` deployed (hosted `ci.yml` `47512880540` green on rerun; the first attempt failed
+  `pos-guards.spec.ts:77` on desktop only, a COD payout lock test that does not touch the area picker and passed on
+  390/768 and on the rerun; `deploy-staging.yml` `47517209123`, Worker `b3e0288c-2461-4b3a-96af-11063ebcb5ff`, no
+  D1/DO migration, probes 5/5). Production not deployed; waits for the owner's iPhone check.
