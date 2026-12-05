@@ -405,7 +405,7 @@ export function SenderForm({
           // Focus lands here when `Tambah alamat` opens it (the button that had focus is gone).
           <div ref={addrRef} tabIndex={-1} className="flex flex-col gap-4 outline-none">
         <PreciseAreaPicker
-          kecamatanLabel="Kecamatan pengirim (opsional)"
+          label="Wilayah pengirim (opsional)"
           value={area}
           postalCode={postalCode}
           onChange={setArea}

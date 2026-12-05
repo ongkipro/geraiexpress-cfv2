@@ -173,13 +173,14 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   }
   // TASK-717: the same shadcn Combobox picker as Pengaturan › Profil (kecamatan → kelurahan → kode pos). The results
   // float over the form and never grow the page.
-  const area = page.getByRole("combobox", { name: "Kecamatan" })
+  const area = page.getByRole("combobox", { name: "Wilayah" })
   const list = page.getByRole("listbox", { name: "Hasil pencarian wilayah" })
-  const subdistrict = page.getByRole("combobox", { name: /Kelurahan \/ Desa/ })
   const subList = page.getByRole("listbox", { name: "Hasil pencarian kelurahan" })
-  const postal = page.getByLabel(/Kode pos/)
+  // TASK-722: one Wilayah field; the kode pos is text once an area fills it.
+  const postalText = (code: string) => page.getByText(new RegExp(`Kode pos ${code}`))
+  const postal = page.getByLabel(/^Kode pos$/)
   await expect(page.getByRole("button", { name: "Ajukan Gerai" })).toBeDisabled()
-  await expect(subdistrict).toHaveCount(0)
+  await expect(page.getByLabel(/^Kode pos$/)).toHaveCount(0)
   await area.fill("coblong")
   await expect(list.getByRole("option").first()).toBeVisible()
   // TASK-720: measured once the sheet's slide-up has settled; the sheet sits at the top of the screen, not inside the
@@ -196,29 +197,29 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(list.getByRole("option").first()).toHaveAttribute("data-highlighted", "")
   await area.press("Enter")
   await expect(list).toBeHidden()
-  await expect(subdistrict).toHaveValue(/Dago/i)
-  await expect(postal).toHaveValue("40135")
-  // Multi-kelurahan kecamatan: picking it moves focus to the kelurahan search; a kelurahan fills the kode pos.
+  await expect(area).toHaveValue(/Dago/i)
+  await expect(postalText("40135")).toBeVisible()
+  // Multi-kelurahan kecamatan: picking it keeps the search on its kelurahan list; a kelurahan fills the kode pos.
   await area.fill("sukodono")
-  // Stepwise on this one-viewport form: Kelurahan + Kode pos hide while no kecamatan is chosen (the old code is gone).
-  await expect(postal).toHaveCount(0)
+  await expect(postalText("40135")).toHaveCount(0)
   await list.getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
-  await expect(list).toBeHidden()
-  await expect(subdistrict).toBeFocused()
+  await expect(subList).toBeVisible()
+  await expect(area).toBeFocused()
   // A kecamatan alone is not an area: with consent given, `Ajukan Gerai` stays locked until a kelurahan is picked.
-  await subdistrict.press("Escape")
+  await area.press("Escape")
   await page.getByRole("checkbox").check()
   await expect(page.getByRole("button", { name: "Ajukan Gerai" })).toBeDisabled()
-  await subdistrict.focus()
-  await subdistrict.press("ArrowDown")
+  await area.focus()
+  await area.press("ArrowDown")
   await subList.getByRole("option", { name: /Panjunan/i }).click()
   await expect(subList).toBeHidden()
-  await expect(subdistrict).toHaveValue(/Panjunan/i)
-  await expect(postal).toHaveValue("61216")
+  await expect(area).toHaveValue(/Panjunan/i)
+  await expect(postalText("61216")).toBeVisible()
   await expect(page.getByRole("button", { name: "Ajukan Gerai" })).toBeEnabled()
-  await subdistrict.fill("bangsri")
-  await subList.getByRole("option", { name: /Bangsri/i }).click()
-  await expect(postal).toHaveValue("61258")
+  // Typing over a chosen area searches again; a kelurahan name finds its exact area.
+  await area.fill("bangsri")
+  await list.getByRole("option", { name: /Bangsri, Sukodono/i }).click()
+  await expect(postalText("61258")).toBeVisible()
   // Focus leaving the picker without a choice closes the overlay.
   await area.fill("coblong")
   await expect(list).toBeVisible()
@@ -227,7 +228,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await area.focus()
   await area.press("ArrowDown")
   await area.press("Enter")
-  await expect(postal).toHaveValue("40135")
+  await expect(postalText("40135")).toBeVisible()
   // Sol R1: the consent names the exact Mengantar email, and changing that email clears the consent.
   await expect(page.locator("[data-seller-email]")).toHaveText(seller1)
   // Partner docs ("What Mengantar expects from you"): the gerai agrees to Mengantar's own terms, so both are linked.
@@ -295,6 +296,8 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await page.unroute("**/api/app/onboarding/areas?q=tebet*")
   await area.press("ArrowDown")
   await area.press("Enter")
+  await expect(page.getByText(/Kode pos \d{5}/)).toBeVisible()
+  await page.getByRole("button", { name: "Ubah kode pos" }).click()
   await expect(postal).toHaveValue(/^\d{5}$/)
   const areaCode = await postal.inputValue()
   // A typed kode pos that is not 5 digits is refused before any request.
@@ -358,8 +361,8 @@ test("TASK-717: rejected application prefill fills the area once and never overw
       },
     },
   }
-  const kel = page.getByRole("combobox", { name: /Kelurahan \/ Desa/ })
-  const postal = page.getByLabel(/Kode pos/)
+  const kel = page.getByRole("combobox", { name: "Wilayah" })
+  const postal = page.getByLabel(/^Kode pos$/)
   const toStep3 = () => page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
 
   await page.route("**/api/app/onboarding/status", (route) => route.fulfill({ json: rejected }))
@@ -368,8 +371,10 @@ test("TASK-717: rejected application prefill fills the area once and never overw
   await expect(page.getByLabel("Nama gerai")).toHaveValue("Gerai Ulang")
   await toStep3()
   await expect(kel).toHaveValue(/Dago/i)
-  await expect(postal).toHaveValue("40135")
+  await expect(page.getByText(/Kode pos 40135/)).toBeVisible()
   // The stored code may be an old override: emptied, it is not resent as the area's code (codex R3).
+  await page.getByRole("button", { name: "Ubah kode pos" }).click()
+  await expect(postal).toHaveValue("40135")
   await postal.fill("")
   await page.getByRole("checkbox").check()
   const sent = page.waitForRequest("**/api/app/onboarding/application")
@@ -390,15 +395,14 @@ test("TASK-717: rejected application prefill fills the area once and never overw
   await page.getByLabel("WhatsApp gerai").fill("081234561111")
   await page.getByLabel("Email untuk akun Mengantar").fill("baru@contoh.test")
   await toStep3()
-  const kec = page.getByRole("combobox", { name: "Kecamatan" })
-  await kec.fill("sukodono")
+  await kel.fill("sukodono")
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
   await page.getByRole("listbox", { name: "Hasil pencarian kelurahan" }).getByRole("option", { name: /Panjunan/i }).click()
-  await expect(postal).toHaveValue("61216")
+  await expect(page.getByText(/Kode pos 61216/)).toBeVisible()
   release()
   await expect(page.getByText(/Alamat titik jemput kurang jelas\./)).toBeVisible()
   await expect(kel).toHaveValue(/Panjunan/i)
-  await expect(postal).toHaveValue("61216")
+  await expect(page.getByText(/Kode pos 61216/)).toBeVisible()
   await page.unroute("**/api/app/onboarding/status")
 })
 

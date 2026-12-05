@@ -309,22 +309,25 @@ test("Profil Gerai: typing replaces a saved kecamatan, kelurahan fills the posta
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `p${Date.now().toString(36)}`, name: "Gerai Profil", connect: true } })).status()).toBe(201)
 
   await page.goto(`${APP}/pengaturan/profil`)
-  const kec = page.getByRole("combobox", { name: "Kecamatan" })
-  const postal = page.getByLabel(/Kode pos/)
-  await expect(kec).not.toHaveValue("")
-  await postal.fill("40135")
-  await kec.fill("sukodono")
-  await expect(kec).toHaveValue("sukodono")
-  // Editing the kecamatan drops the old postal code; it never survives into the new area (R1 review).
-  await expect(postal).toHaveValue("")
+  const area = page.getByRole("combobox", { name: "Wilayah" })
+  const postal = page.getByLabel(/^Kode pos$/)
+  await expect(area).not.toHaveValue("")
+  // The seeded profile has an area but no kode pos: the field asks for one (TASK-722; text once an area fills it).
+  await postal.fill("40199")
+  // A kode pos typed for an area without one stays editable (the input does not close once it is filled; codex R2).
+  await expect(postal).toHaveValue("40199")
+  await area.fill("sukodono")
+  await expect(area).toHaveValue("sukodono")
+  // Typing over the area drops the old postal code; it never survives into the new area (R1 review).
+  await expect(postal).toHaveCount(0)
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
-  const kel = page.getByRole("combobox", { name: "Kelurahan / Desa" })
-  await expect(kel).toBeFocused()
+  await expect(area).toBeFocused()
   // A namesake kecamatan (Sukodono, Sragen) never leaks into Sukodono, Sidoarjo's kelurahan search (R2 review).
-  await kel.fill("baleharjo")
+  await area.fill("baleharjo")
   await page.waitForTimeout(1500)
   await expect(page.getByRole("option", { name: /Baleharjo/i })).toHaveCount(0)
-  await kel.fill("")
+  await area.fill("")
   await page.getByRole("listbox", { name: "Hasil pencarian kelurahan" }).getByRole("option", { name: /Panjunan/i }).click()
-  await expect(postal).toHaveValue("61216")
+  await expect(area).toHaveValue(/Panjunan/i)
+  await expect(page.getByText(/Kode pos 61216/)).toBeVisible()
 })

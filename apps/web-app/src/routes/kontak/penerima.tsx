@@ -272,7 +272,7 @@ export function RecipientForm({
           <TextField label="Nomor HP penerima" name="phone" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} placeholder="Masukkan nomor HP / WhatsApp" hint="Contoh: 0857-1234-5678" required />
         </div>
         <PreciseAreaPicker
-          kecamatanLabel="Kecamatan tujuan"
+          label="Wilayah tujuan"
           value={area}
           postalCode={postalCode}
           onChange={setArea}

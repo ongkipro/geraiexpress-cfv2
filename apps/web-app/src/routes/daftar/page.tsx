@@ -184,9 +184,8 @@ export function DaftarPage() {
       {step === 3 ? (
         <form className="flex flex-col gap-3.5" onSubmit={submit} noValidate>
           <PreciseAreaPicker
-            kecamatanLabel="Kecamatan"
+            label="Wilayah"
             endpoint="/onboarding/areas"
-            stepwise
             value={area}
             postalCode={postalCode}
             onChange={(a) => {

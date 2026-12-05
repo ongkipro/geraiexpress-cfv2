@@ -33,6 +33,25 @@ tenant B's record).
 
 ## Open
 
+- **TASK-722 (One Wilayah field for every area picker, R2, owner directive 2026-12-05):** DONE 2026-12-05 (branch
+  `task-722`; codex R1–R3 in `docs/review/TASK-722/`). Requirement: stage C of the owner's phone review — the area
+  picker took three fields (Kecamatan search, Kelurahan search, Kode pos input), so a phone form spent most of a screen
+  on one address. Fix: `PreciseAreaPicker` is one `Wilayah` field. Typing lists kecamatan groups (namesakes stay
+  distinct by city and province) or, for a single-kelurahan group or a digits-only kode pos query, the exact area;
+  picking a kecamatan keeps the search open with the kecamatan as a chip inside the field and lists its kelurahan
+  (pool fetch and remote fallback kept); the chip, Backspace on the empty field, or a screen-reader `Ganti kecamatan`
+  button in the open list goes back to the kecamatan results; the field's ✕ clears only the current search (a
+  kelurahan filter, or an unfinished search, keeping a separately typed kode pos) until an area is chosen. A chosen
+  area shows its kode pos as text with `Ubah kode pos` (opens the input with focus); the input shows by itself when the
+  area has no code, the code differs, or it failed validation, and stays once typed into until the area changes. An
+  optional picker (sender) without an area offers `Isi kode pos saja` (the API accepts a kode pos without an area).
+  Callers label it `Wilayah`, `Wilayah pengirim (opsional)`, `Wilayah tujuan`; `/daftar` drops `stepwise`. Allowed
+  paths: `apps/web-app/src/components/area-picker.tsx`, `apps/web-app/src/routes/{daftar/page.tsx,
+  pengaturan/profil/page.tsx,kontak/{pengirim,penerima}.tsx}`, `e2e/{mobile-search,auth-stage,checkout,contacts,
+  onboarding,settings}.spec.ts`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-722/`. Done when: `pnpm check` green;
+  `e2e/mobile-search.spec.ts` proves drill-in, chip/Backspace/list-button back, the kelurahan-filter ✕, a kode pos
+  search, the kode pos as text, `Ubah kode pos` focus, `Isi kode pos saja`, and the unfinished-search ✕ keeping the
+  kode pos; the affected specs pass on 390/768/1280.
 - **TASK-721 (Phone contact form and popup polish, R2, owner directive 2026-12-05):** DONE 2026-12-05 (branch
   `task-721`; codex R1–R3 in `docs/review/TASK-721/`). Requirement: the owner's phone review found the contact popups
   heavy — a walk-in sender showed six fields, boxes sat inside the sheet (DESIGN.md: no card-in-card), most fields

@@ -1874,3 +1874,38 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Staging 2026-12-05: `6fa9543` deployed (hosted `ci.yml` `47480437763` green on rerun; the first attempt failed one
   unrelated brand Raka test that passed 3/3 locally; `deploy-staging.yml` `47484272252`, Worker
   `8d181d0f-ae11-400f-9679-aad16f3ae219`, no D1/DO migration, probes 5/5).
+
+## 2026-12-05 — TASK-721 phone contact form and popup polish
+
+- Walk-in sender on phones is two fields (name, WhatsApp); the optional address waits behind `+ Tambah alamat
+  (opsional)` and opens by itself for any saved address value or address error. Inner boxes removed from the sheet
+  (area picker, dropship block); neutral segmented `Walk-in | Dropship`; titles `Pengirim Baru` / `Penerima Baru`;
+  customer phone inputs `autocomplete=off`. A rejected save centres the first error message and focuses the first
+  invalid field only when it is a plain input (an area search would open full screen); the banner shows only errors
+  no visible field owns, is decided at render from the current kind, and scrolls into view. The form fills the sheet
+  so Batal | Simpan sit at the bottom. Period sheet title row matches the 44 px close button; dates split the width.
+- Gotcha: shadcn `FieldError` has `role=alert`, so a test for the banner must target the banner itself
+  (`p[role=alert].bg-danger-bg`), not the role.
+- Evidence: typecheck, lint, affected Playwright specs on 390/768/1280, a mutation of the first-error focus. Codex
+  R1–R3 and disposition in `docs/review/TASK-721/`.
+- Staging 2026-12-05: `1e301a2` deployed (hosted `ci.yml` `47504749751` green on the third attempt — attempt 1 failed
+  the known brand Raka test, attempt 2 a Vitest `EnvironmentTeardownError` after all 528 Workers tests passed;
+  `deploy-staging.yml` `47509534286`, Worker `a09ca930-ba9d-42b0-8800-c5ed32df7d58`, no D1/DO migration, probes 5/5).
+  Production not deployed; waits for the owner's iPhone check.
+
+## 2026-12-05 — TASK-722 one Wilayah field for area pickers
+
+- `PreciseAreaPicker` is one field with three modes (`kec` search, `kel` inside a kecamatan, `chosen`). Picking a
+  kecamatan returns `true` from `SearchCombo.onPick`, which keeps the search open; a `stay` ref swallows the close
+  Base UI fires with that pick. The kecamatan chip sits in the input group's start slot; Backspace on an empty field
+  goes back (`preventDefault`, or the native key deletes a letter of the restored query).
+- Gotcha: Base UI Combobox `markOthers` sets `aria-hidden` on everything outside the input and popup while open, so the
+  chip is not reachable by role queries or screen readers then. The way back for assistive tech is an sr-only button
+  inside the popup; tests locate the chip by CSS.
+- Kode pos: text with `Ubah kode pos` once an area fills it; the input shows when the area has none, it differs, it
+  failed validation, it was typed into (stays until the area changes), or (optional picker) `Isi kode pos saja`.
+- Evidence: `pnpm check` PASS (unit 310, Workers 528, bundle audit 183 files, 0 source maps); Playwright on the final
+  diff: 9 affected specs on 390/768/1280 67 passed / 31 skipped / 1
+  failed — the known `settings.spec.ts` print-dialog flake, which passed 3/3 on `--repeat-each 3` (an earlier run's
+  checkout COD tablet failure also passed 3/3). Mutation: removing `setEditPostal(true)` from the kode pos `onChange` fails
+  `e2e/settings.spec.ts:318`. Codex R1–R3 (R3 P3 only, fixed) and disposition in `docs/review/TASK-722/`.

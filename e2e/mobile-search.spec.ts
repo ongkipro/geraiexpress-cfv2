@@ -26,7 +26,7 @@ test("Phone area search: sheet, background locked, Tutup and backdrop close", as
   // TASK-720: empty name and phone fields say what to type.
   await expect(sheet.getByLabel("Nama penerima")).toHaveAttribute("placeholder", "Masukkan nama penerima")
   await expect(sheet.getByLabel("Nomor HP penerima")).toHaveAttribute("placeholder", "Masukkan nomor HP / WhatsApp")
-  const kec = sheet.getByLabel("Kecamatan tujuan")
+  const kec = sheet.getByLabel("Wilayah tujuan")
   await kec.tap()
   const head = page.locator("[data-search-full]")
   await expect(head).toBeVisible()
@@ -34,7 +34,7 @@ test("Phone area search: sheet, background locked, Tutup and backdrop close", as
   await kec.fill("tebet")
   const list = page.getByRole("listbox", { name: "Hasil pencarian wilayah" })
   await expect(list.getByRole("option", { name: /Tebet Barat/ })).toBeVisible()
-  await expect(head.getByText("Kecamatan tujuan", { exact: true })).toBeVisible()
+  await expect(head.getByText("Wilayah tujuan", { exact: true })).toBeVisible()
   const hb = (await head.boundingBox())!
   // A strip of the dimmed page stays visible above the sheet.
   expect(hb.y).toBeGreaterThanOrEqual(8)
@@ -66,7 +66,7 @@ test("Phone area search: sheet, background locked, Tutup and backdrop close", as
   // Focus moving to another field (Tab, script) ends the search and releases the page lock.
   await kec.tap()
   await expect(page.locator("html")).toHaveAttribute("data-search-lock", "")
-  await sheet.getByLabel("Kode pos").focus()
+  await sheet.getByLabel("Alamat lengkap").focus()
   await expect(head).toHaveCount(0)
   await expect(page.locator("html")).not.toHaveAttribute("data-search-lock")
   // Batal and Simpan share one row on phones.
@@ -205,7 +205,7 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
   expect(Math.abs(t.y + t.height / 2 - (x.y + x.height / 2))).toBeLessThanOrEqual(4)
   // Walk-in: name + WhatsApp only; the address opens on request.
   await expect(sheet.getByLabel("Nomor WhatsApp")).toHaveAttribute("autocomplete", "off")
-  await expect(sheet.getByLabel(/^Kecamatan pengirim/)).toHaveCount(0)
+  await expect(sheet.getByLabel(/^Wilayah pengirim/)).toHaveCount(0)
   // The short form still puts Batal | Simpan at the bottom of the sheet, not in the middle of the screen.
   const save = (await sheet.getByRole("button", { name: "Simpan" }).boundingBox())!
   expect(save.y + save.height).toBeGreaterThan(page.viewportSize()!.height - 60)
@@ -213,12 +213,24 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
   await expect(walkIn).toHaveAttribute("aria-pressed", "true")
   expect(await walkIn.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgb(255, 255, 255)")
   await sheet.getByRole("button", { name: "Tambah alamat (opsional)" }).tap()
-  await expect(sheet.getByLabel(/^Kecamatan pengirim/)).toBeVisible()
+  await expect(sheet.getByLabel(/^Wilayah pengirim/)).toBeVisible()
   // Focus moves to the opened address group instead of being lost with the button.
   await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("tabindex") === "-1" && !!document.activeElement.querySelector("textarea[name=street]"))).toBe(true)
+  // codex TASK-722 R1: an optional address may keep only a kode pos (the API accepts it without an area).
+  await sheet.getByRole("button", { name: "Isi kode pos saja" }).tap()
+  await expect(sheet.getByLabel(/^Kode pos$/)).toBeFocused()
+  await sheet.getByLabel(/^Kode pos$/).fill("40135")
+  // codex TASK-722 R2: clearing an unfinished area search keeps that kode pos.
+  await sheet.getByLabel(/^Wilayah pengirim/).fill("sukodono")
+  await page.locator('button[aria-label="Hapus pencarian wilayah"]').click()
+  await expect(sheet.getByLabel(/^Wilayah pengirim/)).toHaveValue("")
+  await expect(sheet.getByLabel(/^Kode pos$/)).toHaveValue("40135")
+  if (await page.locator("[data-search-full]").count()) await page.locator("[data-search-back]").tap()
+  await sheet.getByLabel(/^Kode pos$/).fill("")
+  await expect(sheet.getByLabel(/^Kode pos$/)).toBeVisible()
   // No box inside the sheet: the area fields line up with the name field.
   const labelX = async (text: RegExp) => Math.round((await sheet.locator("label").filter({ hasText: text }).first().boundingBox())!.x)
-  expect(await labelX(/^Kecamatan pengirim/)).toBe(await labelX(/^Nama pengirim$/))
+  expect(await labelX(/^Wilayah pengirim/)).toBe(await labelX(/^Nama pengirim$/))
   // Rejected save: the body scrolls back to the name field, which takes focus; its error is not repeated below.
   await sheet.locator("div.overflow-y-auto").first().evaluate((e) => e.scrollTo(0, e.scrollHeight))
   await sheet.getByRole("button", { name: "Simpan" }).tap()
@@ -266,4 +278,83 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
   const sampai = (await ps.getByLabel("Sampai").boundingBox())!
   expect(Math.round(dari.width)).toBe(Math.round(sampai.width))
   expect(sampai.x + sampai.width).toBeGreaterThan(page.viewportSize()!.width - 24)
+})
+
+// TASK-722: one Wilayah field replaces Kecamatan → Kelurahan → Kode pos. A kecamatan drills in place (chip + its
+// kelurahan list, the phone sheet stays open), the chip or Backspace goes back, a kode pos lists exact areas, and the
+// filled kode pos is text with `Ubah kode pos`.
+test("Wilayah field: drill into a kecamatan, back out, kode pos search, kode pos as text", async ({ page, context, request }, info) => {
+  test.skip(info.project.name === "tablet-768", "phone sheet and desk keyboard are covered")
+  const phone = info.project.name === "phone-390"
+  const email = uniqueEmail("e2e-wil")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Wilayah", password: "wil-e2e-kuat-123" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `w${Date.now().toString(36)}`, name: "Gerai Wilayah", connect: true } })).status()).toBe(201)
+
+  await page.goto(`${APP}/kasir`)
+  await page.getByRole("button", { name: "Penerima baru" }).click()
+  const sheet = page.getByRole("dialog", { name: "Penerima Baru" })
+  const area = sheet.getByLabel("Wilayah tujuan")
+  const wilayah = page.getByRole("listbox", { name: "Hasil pencarian wilayah" })
+  const kelurahan = page.getByRole("listbox", { name: "Hasil pencarian kelurahan" })
+  // Hidden from the accessibility tree while the list is open (Base UI); a pointer shortcut.
+  const chip = page.locator('button[aria-label="Ganti kecamatan (Kec. Sukodono)"]')
+  // No separate Kelurahan or Kode pos field.
+  await expect(sheet.getByLabel(/^Kelurahan/)).toHaveCount(0)
+  await expect(sheet.getByLabel(/^Kode pos$/)).toHaveCount(0)
+  await (phone ? area.tap() : area.click())
+  await area.fill("sukodono")
+  // Namesakes stay distinct: Sukodono, Sidoarjo (2 kelurahan) and Sukodono, Sragen (1, listed as its area).
+  await expect(wilayah.getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i })).toBeVisible()
+  await expect(wilayah.getByRole("option", { name: /Baleharjo, Sukodono/i })).toBeVisible()
+  await wilayah.getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
+  // Drilled in: same field, empty, focused, chip shown, its kelurahan listed; the phone sheet is still open.
+  await expect(kelurahan.getByRole("option")).toHaveCount(2)
+  await expect(area).toBeFocused()
+  await expect(area).toHaveValue("")
+  await expect(chip).toBeVisible()
+  if (phone) await expect(page.locator("[data-search-full]")).toBeVisible()
+  // codex R1: the field's ✕ clears only the kelurahan filter; the kecamatan stays.
+  await area.fill("panj")
+  await expect(kelurahan.getByRole("option")).toHaveCount(1)
+  await page.locator('button[aria-label="Hapus pencarian kelurahan"]').click()
+  await expect(area).toHaveValue("")
+  await expect(chip).toBeVisible()
+  await expect(kelurahan.getByRole("option")).toHaveCount(2)
+  // codex R2: the list's own (screen-reader) way back works too.
+  // It is in the accessibility tree while the list is open, and works from the keyboard.
+  const back = page.getByRole("button", { name: "Ganti kecamatan (Kec. Sukodono)" })
+  await back.focus()
+  await expect(back).toBeFocused()
+  await page.keyboard.press("Enter")
+  await expect(area).toHaveValue("sukodono")
+  await wilayah.getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
+  // Back out with the chip: the typed kecamatan search returns.
+  await chip.click()
+  await expect(area).toHaveValue("sukodono")
+  await expect(wilayah.getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i })).toBeVisible()
+  if (!phone) {
+    // Backspace on the empty drilled-in field does the same.
+    await wilayah.getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
+    await expect(chip).toBeVisible()
+    await area.press("Backspace")
+    await expect(chip).toHaveCount(0)
+    await expect(area).toHaveValue("sukodono")
+  }
+  // A kode pos lists the exact area.
+  await area.fill("61216")
+  await wilayah.getByRole("option", { name: /Panjunan, Sukodono/i }).click()
+  await expect(area).toHaveValue(/Panjunan, Sukodono, Sidoarjo/i)
+  if (phone) await expect(page.locator("[data-search-full]")).toHaveCount(0)
+  await expect(sheet.getByText(/Kode pos 61216/)).toBeVisible()
+  await expect(sheet.getByLabel(/^Kode pos$/)).toHaveCount(0)
+  await sheet.getByRole("button", { name: "Ubah kode pos" }).click()
+  // codex R1: the opened input takes focus, and emptying it keeps it open.
+  await expect(sheet.getByLabel(/^Kode pos$/)).toBeFocused()
+  await expect(sheet.getByLabel(/^Kode pos$/)).toHaveValue("61216")
+  await sheet.getByLabel(/^Kode pos$/).fill("")
+  await expect(sheet.getByLabel(/^Kode pos$/)).toBeVisible()
 })
