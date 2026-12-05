@@ -74,7 +74,7 @@ export function ContactDialog({
       {/* Phones (TASK-719): a full-screen sheet — no centring transform, so the full-screen area search inside can pin
           itself to the viewport, and the keyboard never squeezes the form into a small card. */}
       <DialogContent style={fit} className="flex max-h-[85dvh] flex-col gap-0 overflow-hidden p-0 pb-0 max-md:inset-x-0 max-md:top-0 max-md:h-dvh max-md:max-h-dvh max-md:max-w-none max-md:translate-none max-md:rounded-none max-md:ring-0 sm:max-w-none sm:pb-0 md:max-h-[90dvh] md:max-w-xl">
-        <DialogHeader className="shrink-0 touch-none gap-1 border-b border-slate-200/80 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 pr-14 sm:gap-2 sm:px-6 sm:py-4 sm:pr-12">
+        <DialogHeader className="shrink-0 touch-none gap-1 border-b border-slate-200/80 px-4 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 pr-14 max-md:min-h-17 max-md:justify-center sm:gap-2 sm:px-6 sm:py-4 sm:pr-12">
           <DialogTitle>{title}</DialogTitle>
           {/* Phones keep the room for the form: the description stays for screen readers only. */}
           {description ? <DialogDescription className="max-md:sr-only">{description}</DialogDescription> : null}

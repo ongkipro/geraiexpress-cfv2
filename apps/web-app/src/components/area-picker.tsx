@@ -727,7 +727,7 @@ export function PreciseAreaPicker({
           itemText={(g) => (g.items.length === 1 ? splitLabel(g.items[0]!).primary : `Kec. ${g.district}`)}
           listLabel="Hasil pencarian wilayah"
           title={kecamatanLabel}
-          placeholder="Ketik kecamatan, mis. Tebet atau Sukodono"
+          placeholder="Ketik kecamatan, mis. Tebet"
           describedBy={`${kecId}-help`}
           invalid={!!(error || kecFetchError)}
           onRetry={kecFetchError ? retryKec : undefined}

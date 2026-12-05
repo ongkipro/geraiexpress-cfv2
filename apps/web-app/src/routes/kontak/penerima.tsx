@@ -283,10 +283,10 @@ export function RecipientForm({
             onChange={(e) => setStreet(e.target.value)}
             maxLength={200}
             required
-            placeholder="Nama jalan, nomor rumah, RT/RW, blok atau gang"
+            placeholder="Mis. Jl. Melati No. 12, RT 03/RW 05"
             aria-invalid={errors.street ? true : undefined}
           />
-          {errors.street ? <FieldError>{errors.street}</FieldError> : <FieldDescription>Nama jalan, nomor rumah, RT/RW.</FieldDescription>}
+          {errors.street ? <FieldError>{errors.street}</FieldError> : <FieldDescription>Tulis lengkap: nama jalan, nomor rumah, RT/RW, blok atau gang.</FieldDescription>}
         </Field>
         <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} maxLength={200} placeholder="Mis. rumah pagar hijau sebelah minimarket" />
         {msg ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{msg}</p> : null}
