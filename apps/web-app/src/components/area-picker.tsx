@@ -700,7 +700,8 @@ export function PreciseAreaPicker({
   const autoPostal = !!(value?.postalCode && postalCode === value.postalCode)
 
   return (
-    <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3.5">
+    // Phones (TASK-721): no inner box — the fields line up with the rest of the form instead of a card inside the sheet.
+    <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3.5 max-md:rounded-none max-md:border-0 max-md:bg-transparent max-md:p-0">
       {/* Step 1: Kecamatan search */}
       <Field data-invalid={error || kecFetchError ? true : undefined}>
         <FieldLabel htmlFor={kecId}>{kecamatanLabel}</FieldLabel>
@@ -763,7 +764,8 @@ export function PreciseAreaPicker({
             {stepwise ? "Kecamatan tidak ditemukan. Coba ejaan lain atau ketik nama kelurahan." : "Kecamatan tidak ditemukan. Coba ejaan lain atau cari langsung di kolom kelurahan."}
           </FieldDescription>
         ) : (
-          <FieldDescription id={`${kecId}-help`}>
+          // Phones: the search sheet already says how to search, and the field shows the choice (screen readers keep it).
+          <FieldDescription id={`${kecId}-help`} className="max-md:sr-only">
             {district ? `Kecamatan dipilih: ${districtDisplay(district)}. Pilih kelurahan di bawah untuk presisi kode pos.` : `Ketik min. 3 huruf untuk mencari kecamatan${optional ? " (opsional)" : ""}.`}
           </FieldDescription>
         )}

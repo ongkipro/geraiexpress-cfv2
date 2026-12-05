@@ -33,6 +33,26 @@ tenant B's record).
 
 ## Open
 
+- **TASK-721 (Phone contact form and popup polish, R2, owner directive 2026-12-05):** DONE 2026-12-05 (branch
+  `task-721`; codex R1–R3 in `docs/review/TASK-721/`). Requirement: the owner's phone review found the contact popups
+  heavy — a walk-in sender showed six fields, boxes sat inside the sheet (DESIGN.md: no card-in-card), most fields
+  carried a 12 px helper, a rejected save left its errors scrolled out of sight and repeated them in a banner, the
+  kind switch competed with Simpan in primary blue, the customer's number could autofill with the operator's own, a
+  short form floated Batal | Simpan mid-screen, and the period sheet title, close button and date fields did not line
+  up. Fix: on phones the optional sender address waits behind `+ Tambah alamat (opsional)` (opened by any saved
+  address value or address error; focus moves to the opened group); the area picker and dropship block lose their
+  inner box and idle hints; a neutral segmented `Walk-in | Dropship`; titles `Pengirim Baru` / `Penerima Baru`;
+  shorter labels (`Nama pengirim` for walk-in, `Nomor WhatsApp`); customer phone fields `autocomplete=off`; a rejected
+  save centres the first error message and focuses the first invalid plain input; the banner shows only errors no
+  visible field owns and scrolls into view; the form fills the sheet so the footer sits at the bottom; the period
+  sheet title row matches the 44 px close button and the two dates split the width. Allowed paths:
+  `apps/web-app/src/{components/area-picker.tsx,components/period-filter/period-filter.tsx}`,
+  `apps/web-app/src/routes/{kasir/index.tsx,kasir/multi/page.tsx,kontak/{pengirim,penerima,shared}.tsx}`,
+  `e2e/{mobile-search,checkout,contacts,pos-guards}.spec.ts`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-721/`. Done
+  when: `pnpm check` green; `e2e/mobile-search.spec.ts` (phone-390) proves the two-field walk-in form with the footer at
+  the bottom, the neutral switch, `Tambah alamat` opening and taking focus, aligned area fields, the first error focused
+  and in view without a duplicate banner, the banner for an off-screen field error (also after a kind switch) in view,
+  `autocomplete=off` on both customer numbers, and the period sheet alignment; the affected specs pass on 390/768/1280.
 - **TASK-720 (Phone sheets, keyboard fit and contact copy, R2, owner directive 2026-12-04):** DONE 2026-12-04 (branch
   `task-720`; codex R1–R3 in `docs/review/TASK-720/`). Requirement: on an iPhone (staging, TASK-719) the open keyboard
   let the page behind `Pengirim/Penerima Baru` show and scroll under Batal | Simpan, the menu search (⌘K) reached

@@ -224,7 +224,7 @@ export function PaketMassalPage() {
               if (!o) closeNewSender()
               else setAddingSender(true)
             }}
-            title="Tambah Pengirim Baru"
+            title="Pengirim Baru"
             description="Data tersimpan ke buku kontak dan langsung dipilih untuk paket massal ini."
           >
             {addingSender ? (

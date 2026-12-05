@@ -181,3 +181,89 @@ test("Phone keyboard: contact sheet and menu search fit the visible area", async
   await expect.poll(async () => { const b = (await palette.boundingBox())!; return Math.round(b.y + b.height) }).toBeLessThanOrEqual(420)
   expect(await page.locator("[data-slot=dialog-overlay]").evaluate((e) => getComputedStyle(e).touchAction)).toBe("pinch-zoom")
 })
+
+// TASK-721: phone contact forms are short and quiet — a walk-in sender is two fields (the optional address waits behind
+// `Tambah alamat`), the kind switch is a neutral segmented control, a rejected save brings the first invalid field into
+// view without repeating its error in a banner, and the customer's number is never autofilled with the operator's own.
+test("Phone contact form: two-field walk-in, quiet switch, first error in view", async ({ page, context, request }, info) => {
+  test.skip(info.project.name !== "phone-390", "phone-only behaviour")
+  const email = uniqueEmail("e2e-form")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Form", password: "form-e2e-kuat-12" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `f${Date.now().toString(36)}`, name: "Gerai Form", connect: true } })).status()).toBe(201)
+
+  await page.goto(`${APP}/kasir`)
+  await page.getByRole("button", { name: "Pengirim baru" }).click()
+  const sheet = page.getByRole("dialog", { name: "Pengirim Baru" })
+  await expect(sheet).toBeVisible()
+  // Title and close button share one centre line.
+  const t = (await sheet.getByRole("heading", { name: "Pengirim Baru" }).boundingBox())!
+  const x = (await sheet.locator("[data-slot=dialog-close]").boundingBox())!
+  expect(Math.abs(t.y + t.height / 2 - (x.y + x.height / 2))).toBeLessThanOrEqual(4)
+  // Walk-in: name + WhatsApp only; the address opens on request.
+  await expect(sheet.getByLabel("Nomor WhatsApp")).toHaveAttribute("autocomplete", "off")
+  await expect(sheet.getByLabel(/^Kecamatan pengirim/)).toHaveCount(0)
+  // The short form still puts Batal | Simpan at the bottom of the sheet, not in the middle of the screen.
+  const save = (await sheet.getByRole("button", { name: "Simpan" }).boundingBox())!
+  expect(save.y + save.height).toBeGreaterThan(page.viewportSize()!.height - 60)
+  const walkIn = sheet.getByRole("button", { name: "Walk-in", exact: true })
+  await expect(walkIn).toHaveAttribute("aria-pressed", "true")
+  expect(await walkIn.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgb(255, 255, 255)")
+  await sheet.getByRole("button", { name: "Tambah alamat (opsional)" }).tap()
+  await expect(sheet.getByLabel(/^Kecamatan pengirim/)).toBeVisible()
+  // Focus moves to the opened address group instead of being lost with the button.
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute("tabindex") === "-1" && !!document.activeElement.querySelector("textarea[name=street]"))).toBe(true)
+  // No box inside the sheet: the area fields line up with the name field.
+  const labelX = async (text: RegExp) => Math.round((await sheet.locator("label").filter({ hasText: text }).first().boundingBox())!.x)
+  expect(await labelX(/^Kecamatan pengirim/)).toBe(await labelX(/^Nama pengirim$/))
+  // Rejected save: the body scrolls back to the name field, which takes focus; its error is not repeated below.
+  await sheet.locator("div.overflow-y-auto").first().evaluate((e) => e.scrollTo(0, e.scrollHeight))
+  await sheet.getByRole("button", { name: "Simpan" }).tap()
+  const name = sheet.getByLabel("Nama pengirim", { exact: true })
+  await expect(name).toBeFocused()
+  await expect(name).toBeInViewport()
+  await expect(sheet.getByRole("alert")).toHaveCount(2)
+  await expect(sheet.locator("p[role=alert].bg-danger-bg")).toHaveCount(0)
+  // codex R1: an error on a field that is not on screen (a dropship shop number left behind after switching back to
+  // walk-in) still shows in the banner.
+  await sheet.getByRole("button", { name: "Dropship", exact: true }).tap()
+  await sheet.getByLabel("Nomor HP tercetak di label (opsional)").fill("12")
+  await sheet.getByRole("button", { name: "Walk-in", exact: true }).tap()
+  await name.fill("Pak Budi Santoso")
+  await sheet.getByLabel("Nomor WhatsApp").fill("081377776666")
+  await sheet.getByRole("button", { name: "Simpan" }).tap()
+  await expect(sheet.locator("p[role=alert].bg-danger-bg")).toBeInViewport()
+  // codex R2: a shop-name error shown under its field moves to the banner once the operator switches to walk-in.
+  await sheet.getByRole("button", { name: "Dropship", exact: true }).tap()
+  await sheet.getByLabel("Nomor HP tercetak di label (opsional)").fill("")
+  await sheet.getByRole("button", { name: "Simpan" }).tap()
+  await expect(sheet.getByText("Toko reseller wajib punya nama toko untuk label.")).toBeVisible()
+  await expect(sheet.locator("p[role=alert].bg-danger-bg")).toHaveCount(0)
+  await sheet.getByRole("button", { name: "Walk-in", exact: true }).tap()
+  // codex R3: the banner scrolls into view when it appears (the footer stays put, the banner ends the body).
+  await expect(sheet.locator("p[role=alert].bg-danger-bg")).toBeInViewport()
+  await sheet.getByRole("button", { name: "Batal" }).tap()
+
+  // Penerima: the customer's number is never autofilled either.
+  await page.getByRole("button", { name: "Penerima baru" }).click()
+  await expect(page.getByRole("dialog", { name: "Penerima Baru" }).getByLabel("Nomor HP penerima")).toHaveAttribute("autocomplete", "off")
+  await page.getByRole("dialog").getByRole("button", { name: "Batal" }).tap()
+
+  // Period sheet: title and close share a line, the two dates split the width.
+  await page.goto(`${APP}/`)
+  await page.getByRole("button", { name: /^Periode:/ }).click()
+  const ps = page.getByRole("dialog", { name: "Pilih periode" })
+  await expect(ps).toBeVisible()
+  await expect.poll(async () => {
+    const a = (await ps.getByRole("heading", { name: "Pilih periode" }).boundingBox())!
+    const c = (await ps.locator("[data-slot=sheet-close]").boundingBox())!
+    return Math.abs(a.y + a.height / 2 - (c.y + c.height / 2)) <= 4
+  }).toBe(true)
+  const dari = (await ps.getByLabel("Dari").boundingBox())!
+  const sampai = (await ps.getByLabel("Sampai").boundingBox())!
+  expect(Math.round(dari.width)).toBe(Math.round(sampai.width))
+  expect(sampai.x + sampai.width).toBeGreaterThan(page.viewportSize()!.width - 24)
+})

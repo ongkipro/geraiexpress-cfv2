@@ -68,8 +68,8 @@ test("Checkout COD: pengirim baru diverifikasi di layar kasir → resi terbit", 
 
   await page.getByRole("button", { name: "Pengirim baru" }).click()
   const sheet = page.getByRole("dialog")
-  await sheet.getByLabel("Nama pengirim asli").fill("Pak Budi Santoso")
-  await sheet.getByLabel("Nomor WhatsApp (untuk retur & COD)").fill("081377776666")
+  await sheet.getByLabel("Nama pengirim").fill("Pak Budi Santoso")
+  await sheet.getByLabel("Nomor WhatsApp").fill("081377776666")
   await sheet.getByRole("button", { name: "Simpan" }).click()
   await expect(page.getByText("Pak Budi Santoso").first()).toBeVisible()
   await page.getByRole("button", { name: "Pengirim sudah menerima" }).click()
@@ -139,7 +139,7 @@ test("Kasir popup Tambah Penerima: tidak tutup saat klik luar, Batal menutup, ca
   await expect(page.getByText(/belum tercatat di gerai/i)).toBeVisible()
   await page.getByRole("button", { name: /Daftarkan “Toko Baru Nusantara” Sekarang/i }).click()
   await expect(dialog).toBeVisible()
-  await expect(dialog.getByLabel("Nama pengirim asli")).toHaveValue("Toko Baru Nusantara")
+  await expect(dialog.getByLabel("Nama pengirim")).toHaveValue("Toko Baru Nusantara")
   await dialog.getByRole("button", { name: "Batal" }).click()
   await expect(dialog).toBeHidden()
 

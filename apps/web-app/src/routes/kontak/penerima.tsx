@@ -14,7 +14,7 @@ import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { ContactDialog, prefillContactQuery, RiskChip, type RiskBadge } from "./shared"
+import { ContactDialog, focusFirstInvalid, prefillContactQuery, useRevealBanner, RiskChip, type RiskBadge } from "./shared"
 import { Panel } from "../../components/admin/page"
 
 // Kontak › Penerima (visual 06 §2): address book with live shipment count, COD history badge, and 20/page pagination.
@@ -186,7 +186,7 @@ export function PenerimaPage() {
       <ContactDialog
         open={editing !== null}
         onOpenChange={(o) => !o && setEditing(null)}
-        title={editing === "new" ? "Tambah Penerima Baru" : "Ubah Penerima"}
+        title={editing === "new" ? "Penerima Baru" : "Ubah Penerima"}
         description="Pilih kecamatan dan kelurahan; kode pos terisi otomatis."
       >
         {editing ? (
@@ -205,6 +205,9 @@ export function PenerimaPage() {
     </div>
   )
 }
+
+/** Server field errors this form shows under a field. */
+const FIELD_KEYS = ["name", "phone", "areaId", "postalCode", "street"]
 
 export function RecipientForm({
   initialArea,
@@ -232,6 +235,9 @@ export function RecipientForm({
   const [msg, setMsg] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const saving = useRef(false)
+  const formRef = useRef<HTMLFormElement>(null)
+  useEffect(() => focusFirstInvalid(formRef.current), [errors])
+  const bannerRef = useRevealBanner(msg)
   async function submit(e: FormEvent) {
     e.preventDefault()
     // DEC-251 Sol R3: one save at a time (a second Enter or click while the POST is pending sends nothing; the ref
@@ -249,7 +255,8 @@ export function RecipientForm({
     } catch (err) {
       if (err instanceof ApiError) {
         setErrors(err.body.field_errors)
-        setMsg(err.body.message)
+        // An error shown under its field is not repeated in the banner (TASK-721); anything else still is.
+        if (!Object.keys(err.body.field_errors ?? {}).some((k) => FIELD_KEYS.includes(k))) setMsg(err.body.message)
       } else setMsg("Gagal menyimpan. Coba lagi.")
     } finally {
       saving.current = false
@@ -257,11 +264,12 @@ export function RecipientForm({
     }
   }
   return (
-    <form onSubmit={submit} className="flex flex-col" noValidate>
-      <div className="flex flex-col gap-4 px-5 pt-5 pb-12 sm:px-6 sm:pb-8">
+    // min-h-full + flex-1 (TASK-721): a short form still puts Batal | Simpan at the bottom of the phone sheet.
+    <form ref={formRef} onSubmit={submit} className="flex min-h-full flex-col" noValidate>
+      <div className="flex flex-1 flex-col gap-4 px-5 pt-5 pb-12 sm:px-6 sm:pb-8">
         <div className="grid gap-3.5 sm:grid-cols-2">
           <TextField label="Nama penerima" name="name" value={name} onChange={setName} error={errors.name} placeholder="Masukkan nama penerima" required maxLength={80} />
-          <TextField label="Nomor HP penerima" name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} placeholder="Masukkan nomor HP / WhatsApp" hint="Contoh: 0857-1234-5678" required />
+          <TextField label="Nomor HP penerima" name="phone" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} placeholder="Masukkan nomor HP / WhatsApp" hint="Contoh: 0857-1234-5678" required />
         </div>
         <PreciseAreaPicker
           kecamatanLabel="Kecamatan tujuan"
@@ -289,7 +297,7 @@ export function RecipientForm({
           {errors.street ? <FieldError>{errors.street}</FieldError> : <FieldDescription>Tulis lengkap: nama jalan, nomor rumah, RT/RW, blok atau gang.</FieldDescription>}
         </Field>
         <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} maxLength={200} placeholder="Mis. rumah pagar hijau sebelah minimarket" />
-        {msg ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{msg}</p> : null}
+        {msg ? <p ref={bannerRef} role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{msg}</p> : null}
       </div>
       <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
         <div className="max-sm:empty:hidden">

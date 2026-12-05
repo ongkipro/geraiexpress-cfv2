@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import { flushSync } from "react-dom"
 import { Link } from "@tanstack/react-router"
 import { CheckIcon, HistoryIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
@@ -17,7 +18,8 @@ import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { ContactDialog, prefillContactQuery, rupiah } from "./shared"
+import { ContactDialog, focusFirstInvalid, prefillContactQuery, rupiah, useRevealBanner } from "./shared"
+import { useIsMobile } from "../../hooks/use-mobile"
 import { Panel } from "../../components/admin/page"
 
 // Kontak › Pengirim (visual 06 §2, visual 07, DEC-212): walk-in senders and reseller/dropship brands. Deposit column
@@ -217,7 +219,7 @@ export function PengirimPage() {
       <ContactDialog
         open={editing !== null}
         onOpenChange={(o) => !o && setEditing(null)}
-        title={editing === "new" ? "Tambah Pengirim Baru" : "Ubah Pengirim"}
+        title={editing === "new" ? "Pengirim Baru" : "Ubah Pengirim"}
         description="Tersimpan ke buku kontak pengirim."
       >
         {editing ? (
@@ -237,6 +239,13 @@ export function PengirimPage() {
     </div>
   )
 }
+
+// A neutral segmented switch (TASK-721): the white pill marks the choice, so Simpan stays the only blue control.
+const KIND_ITEM = "w-full rounded-md text-slate-600 hover:bg-white/60 aria-pressed:bg-white aria-pressed:text-slate-900 aria-pressed:shadow-sm aria-pressed:hover:bg-white aria-pressed:active:bg-white"
+
+/** Server field errors this form shows under a field (the address opens itself on an address error). */
+const FIELD_KEYS = ["name", "phone", "areaId", "postalCode", "street"]
+const BRAND_KEYS = ["brandName", "brandPhone"]
 
 export function SenderForm({
   sender,
@@ -264,10 +273,20 @@ export function SenderForm({
   const [brandPhone, setBrandPhone] = useState(sender?.display_brand_phone ?? "")
   const [hide, setHide] = useState(sender?.hide_gerai_branding === 1)
   const [errors, setErrors] = useState<Record<string, string>>({})
-  const [msg, setMsg] = useState<string | null>(null)
+  // `keys`: the field errors that came with the message — the banner stays hidden while one of them shows under its
+  // field, decided at render so switching the sender kind afterwards cannot hide an error (TASK-721 R2).
+  const [msg, setMsg] = useState<{ text: string; keys: string[] } | null>(null)
   const [verified, setVerified] = useState<number | null>(sender?.wa_verified_at ?? null)
   const [pending, setPending] = useState(false)
   const saving = useRef(false)
+  const formRef = useRef<HTMLFormElement>(null)
+  // Phones (TASK-721): the optional address waits behind `+ Tambah alamat` so a walk-in sender is two fields.
+  const onPhone = useIsMobile()
+  const [addrOpen, setAddrOpen] = useState(!!(sender?.true_area_id || sender?.true_street || sender?.true_postal_code))
+  const addrRef = useRef<HTMLDivElement>(null)
+  const addrErr = !!(errors.areaId || errors.postalCode || errors.street)
+  const showAddr = !onPhone || addrOpen || addrErr
+  useEffect(() => focusFirstInvalid(formRef.current), [errors])
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -297,8 +316,8 @@ export function SenderForm({
     } catch (err) {
       if (err instanceof ApiError) {
         setErrors(err.body.field_errors)
-        setMsg(err.body.message)
-      } else setMsg("Gagal menyimpan. Coba lagi.")
+        setMsg({ text: err.body.message, keys: Object.keys(err.body.field_errors ?? {}) })
+      } else setMsg({ text: "Gagal menyimpan. Coba lagi.", keys: [] })
     } finally {
       saving.current = false
       setPending(false)
@@ -313,7 +332,7 @@ export function SenderForm({
       setVerified(r.item.wa_verified_at)
       onVerified?.()
     } catch (err) {
-      setMsg(err instanceof ApiError ? err.body.message : "Gagal memverifikasi WhatsApp.")
+      setMsg({ text: err instanceof ApiError ? err.body.message : "Gagal memverifikasi WhatsApp.", keys: [] })
     } finally {
       setPending(false)
     }
@@ -327,23 +346,28 @@ export function SenderForm({
       await api(`/contacts/senders/${sender.id}/archive`, { body: {} })
       onSaved()
     } catch (err) {
-      setMsg(err instanceof ApiError ? err.body.message : "Gagal mengarsipkan pengirim.")
+      setMsg({ text: err instanceof ApiError ? err.body.message : "Gagal mengarsipkan pengirim.", keys: [] })
     } finally {
       setPending(false)
     }
   }
+  // An error shown under its field is not repeated in the banner (TASK-721); brand fields show only for a dropship sender.
+  const onScreen = kind === "reseller_dropship" ? [...FIELD_KEYS, ...BRAND_KEYS] : FIELD_KEYS
+  const banner = msg && !msg.keys.some((k) => onScreen.includes(k)) ? msg.text : null
+  const bannerRef = useRevealBanner(banner)
   const waDigits = phone.replace(/\D/g, "")
   const wa = waDigits ? `62${waDigits.replace(/^(62|0)/, "")}` : ""
   return (
-    <form onSubmit={submit} className="flex flex-col" noValidate>
-      <div className="flex flex-col gap-4 px-5 pt-5 pb-12 sm:px-6 sm:pb-8">
-        <ToggleGroup value={[kind]} onValueChange={(v) => v[0] && setKind(v[0] as Sender["sender_kind"])} aria-label="Jenis pengirim" variant="outline" spacing={0} className="grid w-full grid-cols-2">
-          <ToggleGroupItem value="walk_in" className="w-full">Walk-in</ToggleGroupItem>
-          <ToggleGroupItem value="reseller_dropship" className="w-full">Dropship</ToggleGroupItem>
+    // min-h-full + flex-1 (TASK-721): a short form still puts Batal | Simpan at the bottom of the phone sheet.
+    <form ref={formRef} onSubmit={submit} className="flex min-h-full flex-col" noValidate>
+      <div className="flex flex-1 flex-col gap-4 px-5 pt-5 pb-12 sm:px-6 sm:pb-8">
+        <ToggleGroup value={[kind]} onValueChange={(v) => v[0] && setKind(v[0] as Sender["sender_kind"])} aria-label="Jenis pengirim" spacing={1} className="grid w-full grid-cols-2 bg-slate-100 p-1">
+          <ToggleGroupItem value="walk_in" className={KIND_ITEM}>Walk-in</ToggleGroupItem>
+          <ToggleGroupItem value="reseller_dropship" className={KIND_ITEM}>Dropship</ToggleGroupItem>
         </ToggleGroup>
         <div className="grid gap-3.5 sm:grid-cols-2">
-          <TextField label="Nama pengirim asli" name="name" value={name} onChange={setName} error={errors.name} placeholder="Masukkan nama pengirim" hint="Boleh huruf dan angka." required maxLength={80} />
-          <TextField label="Nomor WhatsApp (untuk retur & COD)" name="phone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} placeholder="Masukkan nomor WhatsApp" hint="Contoh: 0812-3456-7890" required />
+          <TextField label={kind === "reseller_dropship" ? "Nama pengirim asli" : "Nama pengirim"} name="name" value={name} onChange={setName} error={errors.name} placeholder="Masukkan nama pengirim" required maxLength={80} />
+          <TextField label="Nomor WhatsApp" name="phone" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} placeholder="Masukkan nomor WhatsApp" hint="Contoh: 0812-3456-7890" required />
         </div>
         {sender ? (
           <div className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
@@ -366,10 +390,10 @@ export function SenderForm({
           </div>
         ) : null}
         {kind === "reseller_dropship" ? (
-          <div className="flex flex-col gap-3.5 rounded-lg border border-slate-200/90 bg-slate-50/55 p-3.5">
+          <div className="flex flex-col gap-3.5 rounded-lg border border-slate-200/90 bg-slate-50/55 p-3.5 max-md:rounded-none max-md:border-x-0 max-md:border-b-0 max-md:bg-transparent max-md:px-0 max-md:pb-0">
             <div className="grid gap-3.5 sm:grid-cols-2">
               <TextField label="Nama toko tercetak di label" name="brandName" value={brand} onChange={setBrand} error={errors.brandName} placeholder="Masukkan nama toko" maxLength={60} required />
-              <TextField label="Nomor HP tercetak di label (opsional)" name="brandPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} value={brandPhone} onChange={(v) => setBrandPhone(sanitizePhone(v))} error={errors.brandPhone} placeholder="Masukkan nomor HP toko" />
+              <TextField label="Nomor HP tercetak di label (opsional)" name="brandPhone" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={brandPhone} onChange={(v) => setBrandPhone(sanitizePhone(v))} error={errors.brandPhone} placeholder="Masukkan nomor HP toko" />
             </div>
             <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-base md:min-h-9 md:text-sm">
               <span>Sembunyikan nama gerai di label</span>
@@ -377,6 +401,9 @@ export function SenderForm({
             </label>
           </div>
         ) : null}
+        {showAddr ? (
+          // Focus lands here when `Tambah alamat` opens it (the button that had focus is gone).
+          <div ref={addrRef} tabIndex={-1} className="flex flex-col gap-4 outline-none">
         <PreciseAreaPicker
           kecamatanLabel="Kecamatan pengirim (opsional)"
           value={area}
@@ -400,9 +427,23 @@ export function SenderForm({
             placeholder="Nama jalan, nomor rumah/toko, RT/RW"
             aria-invalid={errors.street ? true : undefined}
           />
-          {errors.street ? <FieldError>{errors.street}</FieldError> : <FieldDescription>Opsional; berguna untuk alamat retur.</FieldDescription>}
+          {errors.street ? <FieldError>{errors.street}</FieldError> : <FieldDescription className="max-md:hidden">Opsional; berguna untuk alamat retur.</FieldDescription>}
         </Field>
-        {msg ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{msg}</p> : null}
+          </div>
+        ) : (
+          <Button
+            type="button"
+            variant="outline"
+            className="justify-start border-dashed"
+            onClick={() => {
+              flushSync(() => setAddrOpen(true))
+              addrRef.current?.focus()
+            }}
+          >
+            <PlusIcon aria-hidden /> Tambah alamat (opsional)
+          </Button>
+        )}
+        {banner ? <p ref={bannerRef} role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{banner}</p> : null}
       </div>
       <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
         <div className="max-sm:empty:hidden">

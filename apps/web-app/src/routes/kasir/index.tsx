@@ -237,7 +237,7 @@ function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initi
       <ContactDialog
         open={adding}
         onOpenChange={(open) => setSheet(open)}
-        title={`Tambah ${label} Baru`}
+        title={`${label} Baru`}
         description={
           kind === "recipients"
             ? "Kode pos terisi otomatis dari kelurahan. Langsung dipakai untuk kiriman ini."

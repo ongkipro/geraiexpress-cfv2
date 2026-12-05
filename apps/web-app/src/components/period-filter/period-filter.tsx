@@ -53,7 +53,8 @@ export function PeriodFilter({ value, onChange }: { value: Period; onChange: (p:
         {trigger(() => setOpen(true))}
         <Sheet open={open} onOpenChange={setOpen}>
           <SheetContent side="bottom" className="max-h-[92dvh] overflow-y-auto">
-            <SheetHeader><SheetTitle>Pilih periode</SheetTitle></SheetHeader>
+            {/* TASK-721: the title row is as tall as the 44 px close button, so both share one centre line. */}
+            <SheetHeader className="min-h-17 justify-center py-3 pr-14"><SheetTitle>Pilih periode</SheetTitle></SheetHeader>
             <Body value={value} onPick={pick} onCancel={() => setOpen(false)} months={1} chips />
           </SheetContent>
         </Sheet>
@@ -112,12 +113,12 @@ function Body({ value, onPick, onCancel, months, chips }: { value: Period; onPic
   )
   const fields = (
     <>
-      <Field className={chips ? "w-36" : "w-28 gap-1"}>
+      <Field className={chips ? "min-w-0" : "w-28 gap-1"}>
         <FieldLabel htmlFor="periode-dari" className={chips ? undefined : "text-xs text-muted-foreground"}>Dari</FieldLabel>
         <Input id="periode-dari" value={dari} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className={chips ? undefined : "md:h-8 md:text-xs tabular-nums"} onChange={(e) => { setDari(sanitizeDateDmy(e.target.value)); setError(null) }} />
       </Field>
       {chips ? null : <span aria-hidden className="pb-1.5 text-xs text-muted-foreground">–</span>}
-      <Field className={chips ? "w-36" : "w-28 gap-1"}>
+      <Field className={chips ? "min-w-0" : "w-28 gap-1"}>
         <FieldLabel htmlFor="periode-sampai" className={chips ? undefined : "text-xs text-muted-foreground"}>Sampai</FieldLabel>
         <Input id="periode-sampai" value={sampai} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className={chips ? undefined : "md:h-8 md:text-xs tabular-nums"} onChange={(e) => { setSampai(sanitizeDateDmy(e.target.value)); setError(null) }} />
       </Field>
@@ -126,7 +127,7 @@ function Body({ value, onPick, onCancel, months, chips }: { value: Period; onPic
   const custom = chips ? (
     <div className="flex flex-col gap-3 p-3">
       <Calendar mode="range" numberOfMonths={months} locale={idLocale} weekStartsOn={1} selected={range} onSelect={onSelect} defaultMonth={toDate(value.to)} disabled={{ after: toDate(today) }} className="[--cell-size:2.75rem]" />
-      <div className="flex flex-wrap items-end gap-3 border-t pt-3">{fields}</div>
+      <div className="grid grid-cols-2 gap-3 border-t pt-3">{fields}</div>
       {error ? <FieldError>{error}</FieldError> : null}
     </div>
   ) : (
