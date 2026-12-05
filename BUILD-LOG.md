@@ -1865,3 +1865,12 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Staging 2026-12-04: `433f418` deployed (hosted `ci.yml` `47367717947` green, `deploy-staging.yml` `47372545187`, Worker
   `42e8f1ea-47a1-47ce-bf7e-3f724cf61f1a`, no D1/DO migration, probes 5/5); the live bundle carries the new
   placeholders and `touch-pinch-zoom`. Production not deployed; waits for the owner's iPhone check.
+- UI review 2026-12-05: phone 390 and desktop 1280 captures of every changed state (form, Dropship, keyboard-open
+  sheet, area search sheet, ⌘K, Layar Pelanggan, Kontak), with automatic target/input-font/text-floor/overflow checks.
+  Fixed in `6fa9543`: phone sheet close button centred on the title row (34/34 px), area placeholder shortened (was
+  clipped at 390), address placeholder is an example distinct from its hint. `mobile-search`, `contacts`, `checkout`,
+  `auth-stage` 15 passed. `ui-audit check /daftar` failures (11 px "by Mengantar", entrance-hidden column, auth card
+  radius/shadow) predate this task (DEC-250 surface), left for a separate task.
+- Staging 2026-12-05: `6fa9543` deployed (hosted `ci.yml` `47480437763` green on rerun; the first attempt failed one
+  unrelated brand Raka test that passed 3/3 locally; `deploy-staging.yml` `47484272252`, Worker
+  `8d181d0f-ae11-400f-9679-aad16f3ae219`, no D1/DO migration, probes 5/5).
