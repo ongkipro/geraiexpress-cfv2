@@ -34,7 +34,7 @@ tenant B's record).
 ## Open
 
 - **TASK-723 (DEC-260 mobile input & overlay model: rules, phone header, list search, targets, R2, owner directive
-  2026-12-05):** DONE 2026-12-06 (staging pending the owner's iPhone check). Requirement: the owner's iPhone review ("every small input opens a
+  2026-12-05):** DONE 2026-12-06; STAGING `a38c27f` (Worker `5a45661f`), production waits for the owner's iPhone check. Requirement: the owner's iPhone review ("every small input opens a
   popup and it is not precise") and a whole-app 390 px scan (32 Gerai pages, sign-in, Super Admin, 20 input flows)
   showed no shared rule for when a phone input may open a layer. Fix (stage 1 of 4): DEC-260 and
   `docs/visual/10` (inline by default, one overlay layer at most, choice control by option count, four-item phone

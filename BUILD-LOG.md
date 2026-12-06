@@ -1928,3 +1928,6 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   390/768/1280: 188 passed / 66 skipped / 1 failed — the known `settings.spec.ts:57` print-dialog flake (phone), which
   passed 3/3 on `--repeat-each 3`. Mutation: dropping the search form's phone `basis-full` fails
   `e2e/admin-shell.spec.ts` (search 48 px < 240). Codex R1–R3 (R3 APPROVE) and disposition in `docs/review/TASK-723/`.
+- Staging 2026-12-06: `a38c27f` deployed (hosted `ci.yml` `47604688255` green on the first attempt;
+  `deploy-staging.yml` `47606760210`, Worker `5a45661f-1ba3-4ee9-aec8-329bb605eb82`, no D1/DO migration, probes 5/5).
+  Production not deployed; waits for the owner's iPhone check.
