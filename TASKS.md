@@ -33,6 +33,29 @@ tenant B's record).
 
 ## Open
 
+- **TASK-723 (DEC-260 mobile input & overlay model: rules, phone header, list search, targets, R2, owner directive
+  2026-12-05):** DONE 2026-12-06 (staging pending the owner's iPhone check). Requirement: the owner's iPhone review ("every small input opens a
+  popup and it is not precise") and a whole-app 390 px scan (32 Gerai pages, sign-in, Super Admin, 20 input flows)
+  showed no shared rule for when a phone input may open a layer. Fix (stage 1 of 4): DEC-260 and
+  `docs/visual/10` (inline by default, one overlay layer at most, choice control by option count, four-item phone
+  header, folded risky actions), DESIGN.md C11, visual 07/08 amended; phone header drops the QR, operational-status
+  and bell icons (status and notifications move into the account menu, the avatar shows a dot); menu rows 44 px on
+  phones; the `/kiriman` search gets its own full-width row (it was squeezed to 48 px with `Cari` under it); `Riwayat`,
+  bulk-print `Detail` and the printer sample toggle reach 44 px; KPI tile labels and word values wrap on phones.
+  Allowed paths: `apps/web-app/src/{components/admin/{shell,page,operational-status}.tsx,components/ui/dropdown-menu.tsx,shell/app-shell.tsx,
+  routes/kiriman/{index/page,detail,cetak-massal/page}.tsx,routes/pengaturan/printer/preview.tsx}`,
+  `e2e/admin-shell.spec.ts`, DECISIONS/DESIGN/STATUS/TASKS/BUILD-LOG, `docs/visual/{07,08,10}`, `docs/review/TASK-723/`.
+  Done when: `pnpm check` green; `e2e/admin-shell.spec.ts` (phone-390) proves the four-item header with an uncut title,
+  the menu links at ≥ 44 px, and the full-width kiriman search with `Cari` not covered; the full suite passes on
+  390/768/1280.
+- **TASK-724 (DEC-260 stage 2: in-flow area search, chip choices, inline period, R2):** OPEN. Area fields drop the
+  full-screen search for in-flow results under a field scrolled below the header; packing and weight as chips; the
+  phone period filter as chips plus native dates (visual 10 §2 C, D, F).
+- **TASK-725 (DEC-260 stage 3: inline new contact on /kasir, kiriman list and detail, R2):** OPEN. New sender /
+  recipient unfolds inside its card; `/kiriman` cards as whole targets with bulk actions under `⋯`; `/kiriman/:slug`
+  with `Cetak Label` in the commit bar and a folded cancel (visual 10 §2 B, E, G).
+- **TASK-726 (DEC-260 stage 4: pickup address, R2):** OPEN. Area, address and a map with `Pakai lokasi saya`; manual
+  coordinates folded (visual 10 §2 H).
 - **TASK-722 (One Wilayah field for every area picker, R2, owner directive 2026-12-05):** DONE 2026-12-05 (branch
   `task-722`; codex R1–R3 in `docs/review/TASK-722/`). Requirement: stage C of the owner's phone review — the area
   picker took three fields (Kecamatan search, Kelurahan search, Kode pos input), so a phone form spent most of a screen

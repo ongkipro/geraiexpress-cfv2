@@ -1913,3 +1913,18 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   `pos-guards.spec.ts:77` on desktop only, a COD payout lock test that does not touch the area picker and passed on
   390/768 and on the rerun; `deploy-staging.yml` `47517209123`, Worker `b3e0288c-2461-4b3a-96af-11063ebcb5ff`, no
   D1/DO migration, probes 5/5). Production not deployed; waits for the owner's iPhone check.
+
+## 2026-12-06 — TASK-723 DEC-260 stage 1: phone header, list search, targets
+
+- Owner directive 2026-12-05 ("every small input opens a popup and it is not precise"): a 390 px scan of 32 Gerai
+  pages, sign-in pages, the console and 20 scripted input flows produced DEC-260 and `docs/visual/10` (inline by
+  default, one overlay layer at most, chips / native select / in-flow results, one commit bar, four-item header).
+  Stage 1 ships the parts that need no new interaction: header, list search row, 44 px targets, wrapping.
+- `useOpsStatus` (extracted from `OperationalStatusIcon`) gives the shell one status answer for the desktop icon and
+  the phone account-menu row, owner only; a Kasir never reads the cache nor calls `/api/app/status` (DEC-244).
+- Gotcha: the dropdown opens with `zoom-in-95`, so a box measured right after opening is ~1 % short; poll the height.
+  Mocking an `api()` endpoint in Playwright needs the `{ ok: true, data }` envelope.
+- Evidence: `pnpm check` PASS (unit 310, Workers 528, bundle audit 183 files, 0 source maps); full Playwright on
+  390/768/1280: 188 passed / 66 skipped / 1 failed — the known `settings.spec.ts:57` print-dialog flake (phone), which
+  passed 3/3 on `--repeat-each 3`. Mutation: dropping the search form's phone `basis-full` fails
+  `e2e/admin-shell.spec.ts` (search 48 px < 240). Codex R1–R3 (R3 APPROVE) and disposition in `docs/review/TASK-723/`.

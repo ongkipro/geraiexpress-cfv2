@@ -85,11 +85,12 @@ export function MetricCard({ label, value, trend, footer, to, tone, icon: Icon }
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
           {Icon ? <Icon aria-hidden className="size-3.5 shrink-0" /> : null}
-          <span className="truncate">{label}</span>
+          {/* Phones: two narrow tiles per row, so a label or a word value wraps instead of ending in "…" (DEC-260). */}
+          <span className="line-clamp-2 md:truncate">{label}</span>
         </span>
         {trend ? <TrendBadge trend={trend} /> : null}
       </div>
-      <div className={cn("mt-3 truncate text-xl leading-none font-bold tracking-[-0.02em] text-slate-950 tabular-nums sm:text-2xl", tone === "warn" && "text-warn")}>{value}</div>
+      <div className={cn("mt-3 text-xl leading-tight font-bold break-words md:truncate md:leading-none tracking-[-0.02em] text-slate-950 tabular-nums sm:text-2xl", tone === "warn" && "text-warn")}>{value}</div>
       {footer ? <div className="mt-1.5 line-clamp-2 text-xs text-muted-foreground tabular-nums">{footer}</div> : null}
     </Card>
   )

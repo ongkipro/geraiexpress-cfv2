@@ -613,7 +613,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
             title="Pengirim"
             action={
               d.sender ? (
-                <Link to="/kontak/pengirim/$id" params={{ id: d.sender.id }} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                <Link to="/kontak/pengirim/$id" params={{ id: d.sender.id }} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline max-md:min-h-11 max-md:text-sm">
                   Riwayat <ExternalLinkIcon aria-hidden className="size-3" />
                 </Link>
               ) : null
@@ -643,7 +643,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
             title="Penerima"
             action={
               d.recipient ? (
-                <Link to="/kontak/penerima/$id" params={{ id: d.recipient.id }} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                <Link to="/kontak/penerima/$id" params={{ id: d.recipient.id }} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline max-md:min-h-11 max-md:text-sm">
                   Riwayat <ExternalLinkIcon aria-hidden className="size-3" />
                 </Link>
               ) : null

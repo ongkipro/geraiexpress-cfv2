@@ -327,7 +327,7 @@ function SiteBreadcrumb({ crumbs }: { crumbs: Crumb[] }) {
         ))}
         {last ? (
           <BreadcrumbItem className="min-w-0">
-            <BreadcrumbPage className="min-w-0 truncate font-medium text-slate-900">{last.label}</BreadcrumbPage>
+            <BreadcrumbPage className="min-w-0 font-medium break-words text-slate-900 max-md:line-clamp-2 max-md:leading-tight md:truncate">{last.label}</BreadcrumbPage>
           </BreadcrumbItem>
         ) : null}
       </BreadcrumbList>
@@ -465,6 +465,12 @@ export interface NavUserProps {
   helpTo?: string
   /** DEC-244: public pages opened in a new tab (Gerai: `Halaman Publik Gerai`). The console has none (DEC-246). */
   externalLinks?: Array<{ label: string; sublabel?: string; href: string; icon?: typeof UserIcon }>
+  /**
+   * Phones only (DEC-260): the header keeps four items (menu, title, search, avatar), so page links that sit as icons in
+   * the desktop header (notifications, operational status) move into this menu; `attention` puts a dot on the avatar.
+   */
+  phoneLinks?: Array<{ label: string; to: string; icon: typeof UserIcon; badge?: string | null; badgeLabel?: string }>
+  attention?: boolean
   /** Breakpoint from which the chip shows name + role (DEC-243/244: the console's busier right track waits for 2xl). */
   labelFrom?: "xl" | "2xl"
 }
@@ -478,7 +484,7 @@ const initials = (name: string) =>
     .join("") || "?"
 
 /** Top-right account chip (AdsBookCMS / TokoPhi): avatar + name/role; menu with profile, text size, wide mode, help and Keluar. */
-export function AccountMenu({ name, email, role, status, onLogout, profileTo, helpTo, externalLinks, labelFrom = "xl", wide = false, onWideChange }: NavUserProps & { wide?: boolean; onWideChange?: (wide: boolean) => void }) {
+export function AccountMenu({ name, email, role, status, onLogout, profileTo, helpTo, externalLinks, phoneLinks, attention = false, labelFrom = "xl", wide = false, onWideChange }: NavUserProps & { wide?: boolean; onWideChange?: (wide: boolean) => void }) {
   const [textSize, setTextSize] = useState<TextSize>(storedTextSize)
   useEffect(() => applyTextSize(textSize), [textSize])
   useEffect(() => {
@@ -492,15 +498,18 @@ export function AccountMenu({ name, email, role, status, onLogout, profileTo, he
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
-        aria-label="Menu akun"
         className={cn("flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-transparent py-0.5 pr-1 pl-1 text-slate-600 transition-colors hover:border-slate-200 hover:bg-slate-50 hover:text-slate-900 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none data-popup-open:border-slate-200 data-popup-open:bg-slate-100 md:min-h-9 md:min-w-0", labelFrom === "2xl" ? "2xl:pr-2" : "xl:pr-2")}
       >
-        <span aria-hidden className="grid size-8 place-items-center rounded-full bg-slate-900 text-xs font-semibold text-white md:size-7">
+        <span aria-hidden className="relative grid size-8 place-items-center rounded-full bg-slate-900 text-xs font-semibold text-white md:size-7">
           {initials(name)}
+          {attention ? <span className="absolute -top-0.5 -right-0.5 size-3 rounded-full bg-warn ring-2 ring-white md:hidden" /> : null}
         </span>
+        {/* The accessible name; the attention part only where the dot shows (phones, DEC-260). */}
+        <span className="sr-only">Menu akun</span>
+        {attention ? <span className="sr-only md:hidden">, ada yang perlu dilihat</span> : null}
         {/* Name + role only at normal text size: with Ukuran Teks enlarged (root rem 18/20 px) the labelled chip no
             longer fits beside the fixed-width search (Sol R2 DEC-243), so the chip stays avatar-only. */}
-        <span className={cn("hidden min-w-0 flex-col text-left leading-tight in-data-text:hidden!", labelFrom === "2xl" ? "2xl:flex" : "xl:flex")}>
+        <span aria-hidden className={cn("hidden min-w-0 flex-col text-left leading-tight in-data-text:hidden!", labelFrom === "2xl" ? "2xl:flex" : "xl:flex")}>
           <span className="max-w-32 truncate text-xs font-semibold text-slate-900">{name}</span>
           <span className="text-xs text-slate-500">{role}</span>
         </span>
@@ -530,6 +539,17 @@ export function AccountMenu({ name, email, role, status, onLogout, profileTo, he
               </DropdownMenuItem>
             )
           })}
+          {phoneLinks?.map((l) => (
+            <DropdownMenuItem key={l.to} render={<Link to={l.to} />} className="md:hidden">
+              <l.icon aria-hidden /> <span className="flex-1">{l.label}</span>
+              {l.badge ? (
+                <span className="rounded-full bg-warn px-1.5 text-xs font-semibold text-white tabular-nums">
+                  <span aria-hidden>{l.badge}</span>
+                  <span className="sr-only">, {l.badgeLabel ?? l.badge}</span>
+                </span>
+              ) : null}
+            </DropdownMenuItem>
+          ))}
           {profileTo ? (
             <DropdownMenuItem render={<Link to={profileTo} />}>
               <UserIcon aria-hidden /> Profil Saya

@@ -9,7 +9,7 @@ import { useSidebar } from "../components/ui/sidebar"
 import { api } from "../lib/api"
 import { COUNTER_STATUS_EVENT, TENANT_LOGO_EVENT, useWorkspace } from "./workspace"
 import { LinkButton } from "../components/admin/link-button"
-import { OperationalStatusIcon } from "../components/admin/operational-status"
+import { OperationalStatusIcon, opsNeedsAttention, useOpsStatus } from "../components/admin/operational-status"
 import { loadGeraiOps, opsCacheKey } from "../routes/status/page"
 
 // Gerai workspace shell (visual 07 §1, DEC-213/225, DEC-236, DEC-239, DEC-241): the shared AdminShell — menus in three
@@ -271,7 +271,6 @@ export function AppShell() {
   const path = useRouterState({ select: (s) => s.location.pathname })
   const tab = useRouterState({ select: (s) => (s.location.search as { tab?: unknown }).tab })
   const tabStr = typeof tab === "string" ? tab : undefined
-  const navigate = useNavigate()
   // Commit flows own the bottom of the phone screen (their checkout / bulk print bar); the menu stays in the header Sheet.
   const commitFlow = path === "/kasir" || path === "/kiriman/cetak-massal" || /^\/kiriman\/[a-z0-9]{7}$/i.test(path) || /^\/kasir\/(multi|shift)/.test(path) || /^\/kiriman\/(pickup|retur)\//.test(path)
   const section = sectionOf(path)
@@ -299,15 +298,20 @@ export function AppShell() {
   const owner = w.role === "gerai_admin"
   const commands = useMemo(() => commandsFor(w.menus, owner), [w.menus, owner])
 
+  // DEC-244: owner only — a Kasir never loads it. One answer for the desktop icon and the phone account menu (DEC-260).
+  const ops = useOpsStatus(opsCacheKey(w.tenant.id), loadGeraiOps, owner)
+  const unread = w.badges.notifications ? (w.badges.notifications > 9 ? "9+" : String(w.badges.notifications)) : null
   const toolbar = (
     <>
-      {/* Phones only: the sidebar (with its QR button) is a Sheet there, so the topbar carries the scan shortcut. */}
-      <Button variant="ghost" size="icon" aria-label="Pindai QR" className="text-slate-500 md:hidden" onClick={() => navigate({ to: "/kasir", search: { scan: "1" } })}>
-        <QrCodeIcon aria-hidden />
-      </Button>
+      {/* DEC-260: phones keep four header items (menu, title, search, avatar); scanning lives on /kasir and in the
+          sidebar quick actions, notifications and the operational status move into the account menu. */}
       {/* DEC-244: owner only — Kasir never renders it nor calls /status. */}
-      {owner ? <OperationalStatusIcon to="/status" cacheKey={opsCacheKey(w.tenant.id)} load={loadGeraiOps} active={path === "/status"} /> : null}
-      <LinkButton variant="ghost" size="icon" className="relative rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70" aria-label={w.badges.notifications ? `Notifikasi, ${w.badges.notifications} belum dibaca` : "Notifikasi"} to="/notifikasi">
+      {owner ? (
+        <span className="hidden md:contents">
+          <OperationalStatusIcon to="/status" cacheKey={opsCacheKey(w.tenant.id)} load={loadGeraiOps} active={path === "/status"} status={ops} />
+        </span>
+      ) : null}
+      <LinkButton variant="ghost" size="icon" className="relative hidden rounded-lg md:inline-flex text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70" aria-label={w.badges.notifications ? `Notifikasi, ${w.badges.notifications} belum dibaca` : "Notifikasi"} to="/notifikasi">
         <BellIcon aria-hidden />
         {w.badges.notifications ? (
           <span className="absolute -top-0.5 -right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1 text-xs leading-none font-semibold text-white tabular-nums ring-2 ring-white" aria-hidden>
@@ -339,6 +343,13 @@ export function AppShell() {
         email: w.user.email,
         role: `${w.role === "gerai_admin" ? "Pemilik" : "Kasir"} · ${w.tenant.name}`,
         onLogout: logout,
+        phoneLinks: [
+          { label: "Notifikasi", to: "/notifikasi", icon: BellIcon, badge: unread, badgeLabel: unread ? `${unread} belum dibaca` : undefined },
+          ...(owner
+            ? [{ label: ops?.label ?? "Status operasional", to: "/status", icon: opsNeedsAttention(ops) ? TriangleAlertIcon : ActivityIcon, badge: opsNeedsAttention(ops) ? String(Math.min(ops!.count, 9)) + (ops!.count > 9 ? "+" : "") : null, badgeLabel: opsNeedsAttention(ops) ? `${ops!.count} perlu ditindaklanjuti` : undefined }]
+            : []),
+        ],
+        attention: Boolean(unread) || opsNeedsAttention(ops),
         profileTo: "/akun",
         helpTo: "/bantuan",
         // DEC-244: the gerai's customer-facing mini-site, on every screen size (the topbar pill is gone).

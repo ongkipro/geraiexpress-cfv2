@@ -467,3 +467,81 @@ test("DEC-257: full-bleed topbar, centered 1440px shell, in-flow sidebar, unifor
   expect(await page.evaluate(() => document.documentElement.dataset.shellWide ?? null)).toBeNull()
   expect(await page.locator("[data-shell-frame]").evaluate((e) => e.getBoundingClientRect().width)).toBe(1440)
 })
+
+// DEC-260 (TASK-723): the phone header keeps four items (menu, full title, search, avatar); notifications and the
+// operational status move into the account menu (rows ≥ 44 px); the /kiriman search keeps its own full-width row.
+test("DEC-260: phone header four items, account menu links, kiriman search row", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "phone-390", "phone shell")
+  await seeded(page, "e2e-rapi-m")
+  await page.goto(`${APP}/kiriman`)
+  const header = page.locator("header [data-shell-topbar-inner]")
+  await expect(header.getByRole("link", { name: /^Notifikasi/ })).toBeHidden()
+  await expect(header.getByRole("link", { name: /^Status operasional/ })).toBeHidden()
+  await expect(header.getByRole("button", { name: "Pindai QR" })).toHaveCount(0)
+  // Exactly four visible items: menu, the full title, search, avatar.
+  const controls = await header.locator("button, a").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent && e.getBoundingClientRect().width > 0).map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim()))
+  expect(controls).toEqual([expect.stringMatching(/navigasi/i), expect.stringMatching(/^Cari menu/), expect.stringMatching(/Menu akun/)])
+  const title = header.locator('[aria-current="page"]')
+  await expect(title).toHaveText("Daftar Kiriman")
+  expect(await title.evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true)
+
+  // A long title at 360 px with Ukuran Teks 125% wraps instead of ending in "…".
+  await page.setViewportSize({ width: 360, height: 780 })
+  await page.goto(`${APP}/kiriman?tab=pickup`)
+  await page.evaluate(() => (document.documentElement.style.fontSize = "20px"))
+  await expect(title).toHaveText("Pickup & Surat Jalan")
+  expect(await title.evaluate((e) => e.scrollHeight <= e.clientHeight + 1 && e.scrollWidth <= e.clientWidth + 1)).toBe(true)
+  await page.setViewportSize({ width: 390, height: 844 })
+
+  // The owner's operational warning reaches the phone: one status request feeds the avatar dot and the menu row.
+  const statusCalls: string[] = []
+  await page.route("**/api/app/status", (r) => { statusCalls.push(r.request().url()); return r.fulfill({ json: { ok: true, data: { icon: { tone: "problem", label: "Ada masalah operasional", count: 2 } } } }) })
+  await page.evaluate(() => sessionStorage.clear())
+  await page.goto(`${APP}/kiriman`)
+  await expect(page.getByRole("button", { name: /^Menu akun\s*,\s*ada yang perlu dilihat$/ })).toBeVisible()
+  await page.getByRole("button", { name: /^Menu akun/ }).tap()
+  await expect(page.getByRole("menuitem", { name: /^Ada masalah operasional.*2 perlu ditindaklanjuti/ })).toBeVisible()
+  expect(statusCalls).toHaveLength(1)
+  await page.keyboard.press("Escape")
+  await page.unroute("**/api/app/status")
+  await page.evaluate(() => sessionStorage.clear())
+  await page.reload()
+
+  await page.getByRole("button", { name: /^Menu akun/ }).tap()
+  for (const name of [/^Notifikasi/, /^(Status operasional|Siap|Perlu|Ada)/, /Profil Saya/, /Keluar/]) {
+    const item = page.getByRole("menuitem", { name })
+    await expect(item).toBeVisible()
+    // Polled: the menu opens with a short zoom-in, so the first box is still scaled down.
+    await expect.poll(async () => (await item.boundingBox())!.height, { message: String(name) }).toBeGreaterThanOrEqual(44)
+  }
+  await page.getByRole("menuitem", { name: /^Notifikasi/ }).tap()
+  await expect(page).toHaveURL(/\/notifikasi$/)
+
+  await page.goto(`${APP}/kiriman`)
+  const search = page.getByLabel("Cari INV, resi, nama, atau HP")
+  expect((await search.boundingBox())!.width).toBeGreaterThanOrEqual(240)
+  const cari = page.getByRole("button", { name: "Cari", exact: true })
+  const b = (await cari.boundingBox())!
+  // Nothing covers the button's centre (it used to sit under the squeezed input).
+  expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest("button")?.textContent?.trim(), [b.x + b.width / 2, b.y + b.height / 2])).toBe("Cari")
+
+  // A Kasir on a phone: notifications in the menu, never the operational status, and no /status request (DEC-244).
+  const h = { origin: APP, "content-type": "application/json" }
+  const kasir = uniqueEmail("e2e-rapi-mk")
+  expect((await page.context().request.post(`${APP}/api/app/members/invitations`, { headers: h, data: { email: kasir } })).status()).toBe(201)
+  const { link } = await lastMail(page.context().request, kasir, "kasir_invite")
+  const k = await context.browser()!.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true })
+  const kp = await k.newPage()
+  const kasirStatusCalls: string[] = []
+  kp.on("request", (r) => { if (/\/api\/app\/status/.test(r.url())) kasirStatusCalls.push(r.url()) })
+  await kp.goto(link!)
+  await kp.getByLabel("Nama lengkap").fill("Kasir Ponsel")
+  await kp.getByLabel("Buat kata sandi").fill("kasir-ponsel-kuat-1")
+  await kp.getByRole("button", { name: "Buat Akun" }).click()
+  await expect(kp.getByRole("heading", { name: "Tugas Loket Hari Ini" })).toBeVisible()
+  await kp.getByRole("button", { name: /^Menu akun/ }).tap()
+  await expect(kp.getByRole("menuitem", { name: /^Notifikasi/ })).toBeVisible()
+  await expect(kp.getByRole("menuitem", { name: /Status operasional|Perlu|Siap|Masalah/ })).toHaveCount(0)
+  expect(kasirStatusCalls).toEqual([])
+  await k.close()
+})

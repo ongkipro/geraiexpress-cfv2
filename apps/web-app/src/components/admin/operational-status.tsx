@@ -46,9 +46,14 @@ const TONE: Record<OpsTone, { icon: typeof ActivityIcon; className: string; badg
   unknown: { icon: ActivityIcon, className: "text-slate-500 hover:text-slate-900", badge: "" },
 }
 
-export function OperationalStatusIcon({ to, cacheKey, load, active }: { to: string; cacheKey: string; load: () => Promise<OpsIcon | null>; active?: boolean }) {
+/**
+ * The status answer for one cache key (one fetch per page load, five-minute cache, `Periksa Ulang` hand-over). Call it
+ * only for roles allowed to see the status: with `enabled` false nothing is read or requested.
+ */
+export function useOpsStatus(cacheKey: string, load: () => Promise<OpsIcon | null>, enabled = true): OpsIcon | null {
   const [icon, setIcon] = useState<OpsIcon | null>(null)
   useEffect(() => {
+    if (!enabled) return
     let inFlight = false
     const refresh = async () => {
       const cached = read(cacheKey)
@@ -80,7 +85,18 @@ export function OperationalStatusIcon({ to, cacheKey, load, active }: { to: stri
     }
     // `load` is a stable module-level function at each call site.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [cacheKey])
+  }, [cacheKey, enabled])
+  return enabled ? icon : null
+}
+
+/** Whether the answer asks for the owner's attention (shown as a dot on the phone avatar, DEC-260). */
+export const opsNeedsAttention = (icon: OpsIcon | null) => Boolean(icon && icon.count > 0 && (icon.tone === "problem" || icon.tone === "setup"))
+
+export function OperationalStatusIcon({ to, cacheKey, load, active, status }: { to: string; cacheKey: string; load: () => Promise<OpsIcon | null>; active?: boolean; status?: OpsIcon | null }) {
+  // A caller that already holds the answer (the Gerai shell, which also shows it in the phone account menu) passes it,
+  // so the page sends one request, not two.
+  const own = useOpsStatus(cacheKey, load, status === undefined)
+  const icon = status === undefined ? own : status
   const tone = TONE[icon?.tone ?? "unknown"] ?? TONE.unknown
   const Icon = tone.icon
   const label = icon?.label ?? "Status operasional"

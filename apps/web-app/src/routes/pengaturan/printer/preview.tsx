@@ -267,8 +267,8 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
           size="sm"
           aria-label="Jenis contoh label"
         >
-          <ToggleGroupItem value="non_cod" className="h-8 px-2.5 text-xs md:h-7">Non-COD</ToggleGroupItem>
-          <ToggleGroupItem value="cod" className="h-8 px-2.5 text-xs md:h-7">COD</ToggleGroupItem>
+          <ToggleGroupItem value="non_cod" className="h-11 px-3 text-sm md:h-7 md:px-2.5 md:text-xs">Non-COD</ToggleGroupItem>
+          <ToggleGroupItem value="cod" className="h-11 px-3 text-sm md:h-7 md:px-2.5 md:text-xs">COD</ToggleGroupItem>
         </ToggleGroup>
       </div>
 

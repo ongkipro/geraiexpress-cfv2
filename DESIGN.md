@@ -31,7 +31,7 @@ download) and C (Geist + teal — loses the Mengantar-network identity). Gate ev
 - C0: one kit for both consoles (DEC-236): `apps/web-app/src/components/admin/` — `PageHeader`, `SectionCard`,
   `Panel`, `ItemList`, `MetricCard`, `StatusBadge` (dot + label), `CalloutAlert`, state blocks, `DataTableShell`,
   `AdminBarChart`, `CheckboxField`, `ChoiceGroup`, `DetailList`; Sonner for toasts. No hand-rolled cards or controls.
-- C2: phone shell = 64 px header + 64 px bottom bar with a center `＋`; POS (`/kasir`, `/kiriman/:slug`) replaces the
+- C2: phone shell = 64 px header (four items, C11) + 64 px bottom bar with a center `＋`; POS (`/kasir`, `/kiriman/:slug`) replaces the
   bottom bar with a sticky checkout bar; the menu opens as a Sheet with the same tree (visual 07 §1.3).
 - C3: list pages = title → in-page tabs with counts → filter bar → table; tables become cards under 768 px.
 - C4: POS = two columns at ≥ 1024 px (fluid inputs left; sticky `Ringkasan & Pembayaran` right, 352 px wide, 392 px at ≥ 1280 px); single column on phones;
@@ -50,6 +50,9 @@ download) and C (Geist + teal — loses the Mengantar-network identity). Gate ev
   and is a grouped directory on phones; never a row of horizontal tabs.
 - C10: topbar (DEC-243) = 3-column grid on desktop (breadcrumb · fixed-track search · utilities + account chip); the
   search never moves between pages; popovers stay compact (date range ~640 px, 31 px day cells).
+- C11: phone input & overlay model (DEC-260, `docs/visual/10`) = inline by default, at most one overlay layer (risky
+  confirm, navigation, print, separate task); choices ≤ 6 as chips, 7–15 native `<select>`, server data a search
+  field with results in the page flow; phone header = menu · title · search · avatar; risky actions folded in place.
 - C9: sidebar taxonomy (DEC-241) = a menu per job, a sub-tree per screen of that job (tab-backed children active only
   on their tab); settings pages never appear in the main sidebar.
 

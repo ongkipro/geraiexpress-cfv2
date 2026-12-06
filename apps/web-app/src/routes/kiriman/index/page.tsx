@@ -210,7 +210,7 @@ export function KirimanPage() {
         </ul>
       </nav>
       <div className="flex flex-wrap items-end gap-2">
-        <form role="search" className="flex min-w-0 flex-1 items-center gap-1.5" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || undefined }) }}>
+        <form role="search" className="flex min-w-0 flex-1 items-center gap-1.5 max-md:basis-full" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || undefined }) }}>
           <div className="relative min-w-0 flex-1">
             <label htmlFor="cari-kiriman" className="sr-only">Cari INV, resi, nama, atau HP</label>
             <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />

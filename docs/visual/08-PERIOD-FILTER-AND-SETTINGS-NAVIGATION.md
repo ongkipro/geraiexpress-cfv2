@@ -47,6 +47,9 @@ One component, one behaviour everywhere.
 
 ### 1.3 Open — phone < 768 px (`Drawer`/bottom sheet, full width)
 
+> **Superseded on phones by DEC-260 (TASK-724):** preset chips apply at once in the page, `Tanggal…` unfolds two
+> native date inputs; no sheet, no calendar, no `Terapkan`. The sketch below is the pre-DEC-260 layout.
+
 ```text
 ┌──────────────────────────────────────┐
 │ Pilih periode                    [✕] │
@@ -70,10 +73,10 @@ One component, one behaviour everywhere.
 | Default | `7 hari terakhir` = today and the 6 previous WIB days |
 | Presets | Hari ini · Kemarin · 7 hari terakhir · 30 hari terakhir · Bulan ini · Bulan lalu · 90 hari terakhir |
 | Preset click | Applies immediately and closes (no `Terapkan` needed) |
-| Calendar | Two months on desktop, one on phones; first click = start, second = end; hover previews the range |
+| Calendar | Two months on desktop, one on phones (phones: replaced by native dates in TASK-724, DEC-260); first click = start, second = end; hover previews the range |
 | Typed dates | `Dari` / `Sampai` inputs accept `dd/mm/yyyy`; invalid → field error `Tanggal tidak valid` |
 | Limits | No future dates; end ≥ start (swapped automatically); max span 180 days → `Maksimal 180 hari` |
-| Apply | `Terapkan` commits a custom range; `Batal` or Esc restores the previous selection |
+| Apply | `Terapkan` commits a custom range; `Batal` or Esc restores the previous selection (phones from TASK-724: a valid date pair applies at once, DEC-260) |
 | URL | `?periode=7d` for presets, `?dari=2026-11-08&sampai=2026-11-14` for custom; back/forward restores it |
 | Chart granularity | Hari ini / Kemarin per hour; ≤ 92 days per day; > 92 days per week |
 | Comparison | KPI deltas compare with the previous period of equal length, labelled (`vs 1 – 7 Nov`) |
@@ -85,7 +88,9 @@ One component, one behaviour everywhere.
 `Popover` (desktop) / `Drawer` (phone) → left `RadioGroup`-style preset list (desktop) or `ToggleGroup` chips
 (phone) → `Calendar mode="range" numberOfMonths={2|1}` with `disabled={{ after: todayWib }}` and Indonesian
 locale → two `Input` in `Field` → footer `Button` outline `Batal` + `Button` `Terapkan`. Sizes from the desk
-contract (day cells about 31 px on desktop, 44 px on phones; 12 px day numbers).
+contract (day cells about 31 px on desktop, 44 px on phones; 12 px day numbers). Phones until TASK-724 only; from
+TASK-724 (DEC-260, visual 10 §2 F) the phone has no `Drawer`: inline preset chips that apply at once, and `Tanggal…`
+unfolds two native `<input type="date">` fields that apply when both are valid.
 
 ---
 

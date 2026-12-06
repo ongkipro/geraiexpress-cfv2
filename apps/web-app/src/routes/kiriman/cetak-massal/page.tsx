@@ -126,7 +126,7 @@ export function CetakMassalPage() {
                         <span className="text-muted-foreground tabular-nums">{r.recipient} · {when(r.issued_at)}{r.print_count ? ` · dicetak ${r.print_count}×` : ""}</span>
                       </span>
                     </CheckboxField>
-                    <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="shrink-0 text-xs font-medium text-primary underline-offset-4 hover:underline">
+                    <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex shrink-0 items-center text-xs font-medium text-primary underline-offset-4 hover:underline max-md:min-h-11 max-md:px-2 max-md:text-sm">
                       Detail
                     </Link>
                   </li>
