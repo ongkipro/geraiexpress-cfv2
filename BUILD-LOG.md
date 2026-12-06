@@ -1973,3 +1973,6 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   Worker failure passed on rerun); after R3–R5 the affected specs (`kiriman`, `checkout`, `pos-guards`,
   `mobile-search`, `customer-display`, `admin-shell`) passed on 390/768/1280. Codex R1–R6 (R6 APPROVE) and
   disposition in `docs/review/TASK-725/`.
+- Staging 2026-12-06: `3a6e20f` deployed (hosted `ci.yml` `47637742557` green on the first attempt;
+  `deploy-staging.yml` `47639560665`, Worker `a229cedf-5f44-4a37-814a-c0955ad1b3c6`, no D1/DO migration, probes 5/5).
+  Production not deployed; waits for the owner's iPhone check.

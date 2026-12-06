@@ -61,7 +61,7 @@ tenant B's record).
   styles/theme.css}`, `e2e/{mobile-search,auth-stage,dashboard,admin-shell,quote}.spec.ts`,
   `docs/visual/{08,10}`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-724/`. Done when: no phone area, packing or period
   input opens a layer; the affected specs pass on 390/768/1280.
-- **TASK-725 (DEC-260 stage 3: inline new contact on /kasir, kiriman list and detail, R2):** DONE 2026-12-06 (branch
+- **TASK-725 (DEC-260 stage 3: inline new contact on /kasir, kiriman list and detail, R2):** DONE 2026-12-06; STAGING `3a6e20f` (Worker `a229cedf`) (branch
   `task-725`; codex R1–R4 in `docs/review/TASK-725/`). On phones a new sender / recipient unfolds inside its `/kasir`
   card (`Simpan & pakai`, no sheet; desktop keeps the dialog); the container is fixed when the form opens, so a
   rotation across 768 px never remounts it; checkout waits while a contact form is open; a second `X baru` press
