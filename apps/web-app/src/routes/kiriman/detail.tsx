@@ -348,7 +348,7 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
         </div>
         </SectionCard>
       </div>
-      <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t bg-card p-3 md:hidden">
+      <div data-commit-bar className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t bg-card p-3 md:hidden">
         <span className="flex flex-col text-base md:text-sm tabular-nums"><span className="text-muted-foreground">Total</span><strong>{rp(due)}</strong></span>
         <Button className="flex-1" size="lg" onClick={submit} disabled={pending || busy || cashShort}>
           {pending ? "Memproses…" : alreadyPaid ? "Terbitkan & Cetak" : needPay ? "Tandai Lunas & Cetak" : "Simpan & Cetak"}
@@ -420,6 +420,15 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
   const [syncing, setSyncing] = useState(false)
   const [copied, setCopied] = useState(false)
   const [confirmKind, setConfirmKind] = useState<"void" | "cancel" | null>(null)
+  const [cancelOpen, setCancelOpen] = useState(false)
+  // `Tutup` removes the focused button: focus goes back to the folded link (codex R1).
+  const refocusCancel = useRef(false)
+  const cancelLinkRef = useCallback((el: HTMLButtonElement | null) => {
+    if (el && refocusCancel.current) {
+      refocusCancel.current = false
+      el.focus()
+    }
+  }, [])
   const [payOpen, setPayOpen] = useState(false)
   const [payMethod, setPayMethod] = useState<"qris" | "tunai" | "transfer">("qris")
   const [payCash, setPayCash] = useState("")
@@ -561,7 +570,11 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               </div>
               {s.mask_preset && s.mask_preset !== "standar_gerai" ? <Reveal slug={s.slug} preset={s.mask_preset} /> : null}
               {["buyer_bears_fee", "sender_bears_fee", "cod_all_in"].includes(s.cod_fee_mode) ? <CodPayout d={d} owner={owner} reload={reload} /> : null}
-              <div><PrintDrawer slug={s.slug} printCount={Number(s.print_count ?? 0)} firstPrintedAt={(s.first_printed_at as number | null) ?? null} onPrinted={reload} /></div>
+              {/* DEC-260 (TASK-725): on phones `Cetak Label` is the page's one commit bar at the bottom (over the bottom
+                  navigation, like the /kasir bar); on desktop it stays in place. */}
+              <div data-commit-bar className="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:border-t max-md:border-slate-200/80 max-md:bg-white/95 max-md:px-3 max-md:pt-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:backdrop-blur">
+                <PrintDrawer slug={s.slug} printCount={Number(s.print_count ?? 0)} firstPrintedAt={(s.first_printed_at as number | null) ?? null} onPrinted={reload} />
+              </div>
               {owner && w.hints.sandboxTools ? <SimulateStatus slug={s.slug} reload={reload} /> : null}
             </>
           ) : s.dispatch_state === "provider_unpaid_hold" ? (
@@ -588,11 +601,19 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               {msg.text}
             </p>
           ) : null}
-          {s.dispatch_state !== "cancelled" ? (
+          {s.dispatch_state !== "cancelled" && !cancelOpen ? (
+            // DEC-260 §1.7: the risky action stays folded behind a text link until asked for.
+            <div className="border-t pt-3">
+              <button ref={cancelLinkRef} type="button" onClick={() => setCancelOpen(true)} className="min-h-11 text-sm font-medium text-danger underline underline-offset-2 md:min-h-0">
+                {s.counter_payment_status === "paid" ? "Batalkan kiriman atau pembayaran…" : "Batalkan kiriman…"}
+              </button>
+            </div>
+          ) : null}
+          {s.dispatch_state !== "cancelled" && cancelOpen ? (
             <div className="flex flex-col gap-2 border-t pt-4">
               <Field>
                 <FieldLabel htmlFor="alasan-batal">Alasan pembatalan</FieldLabel>
-                <Input id="alasan-batal" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: pengirim batal kirim" />
+                <Input id="alasan-batal" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: pengirim batal kirim" />
                 <FieldDescription>Minimal 3 karakter untuk mengaktifkan tombol pembatalan.</FieldDescription>
               </Field>
               <div className="flex flex-wrap gap-2">
@@ -602,6 +623,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                   </Button>
                 ) : null}
                 <Button variant="destructive" disabled={pending || reason.trim().length < 3} onClick={() => setConfirmKind("cancel")}>Batalkan Kiriman</Button>
+                <Button variant="ghost" disabled={pending} onClick={() => { setCancelOpen(false); setReason(""); refocusCancel.current = true }}>Tutup</Button>
               </div>
             </div>
           ) : null}

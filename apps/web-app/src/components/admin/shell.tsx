@@ -40,7 +40,7 @@ import { TooltipProvider } from "../ui/tooltip"
 import { Toaster } from "../ui/sonner"
 import { cn } from "cn"
 import { useIsMobile } from "../../hooks/use-mobile"
-import { useVisualViewport } from "../../hooks/use-visual-viewport"
+import { useKeyboardFlag, useVisualViewport } from "../../hooks/use-visual-viewport"
 
 // Unified admin shell (DEC-236, DEC-239 — AdsBookCMS / TokoPhi / dashboard-01 surface model). White 256px sidebar
 // (48/56px icon rail; a Sheet below 768px) with the brand, an optional quick-action row, grouped menus and a compact
@@ -129,6 +129,7 @@ export function AdminShell({
   /** Optional phone bottom bar (Gerai counter shortcuts); the main area reserves room for it. */
   bottomBar?: ReactNode
 }) {
+  useKeyboardFlag(useIsMobile())
   const [searchOpen, setSearchOpen] = useState(false)
   const [wide, setWide] = useState<boolean>(storedShellWide)
   const updateWide = (next: boolean) => {

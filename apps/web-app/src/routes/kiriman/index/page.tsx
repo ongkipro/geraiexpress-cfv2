@@ -1,7 +1,9 @@
 import { courierLabel, statusLabel } from "../../../lib/status"
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { DownloadIcon, PrinterIcon, SearchIcon } from "lucide-react"
+import { DownloadIcon, EllipsisIcon, LayersIcon, PrinterIcon, SearchIcon } from "lucide-react"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../components/ui/dropdown-menu"
+import { useIsMobile } from "../../../hooks/use-mobile"
 import { paramsOf, periodFromParams, resolvePreset, type Period } from "@gx/domain/period"
 import { PeriodFilter } from "../../../components/period-filter/period-filter"
 import { DataTableShell } from "../../../components/admin/data-table"
@@ -80,6 +82,7 @@ const STUCK = [
 export function KirimanPage() {
   const w = useWorkspace()
   const owner = isOwner(w)
+  const phone = useIsMobile()
   const search = useSearch({ strict: false }) as Search
   const navigate = useNavigate()
   const [mountedAt] = useState(() => Date.now())
@@ -189,9 +192,25 @@ export function KirimanPage() {
   return (
     <div className={`flex flex-col gap-4 md:gap-5 min-w-0 ${refreshing ? "opacity-75 transition-opacity" : ""}`}>
       <PageTitle title="Kiriman">
-        <LinkButton variant="outline" to="/kasir/multi">Paket Massal</LinkButton>
-        <LinkButton variant="outline" to="/kiriman/cetak-massal"><PrinterIcon aria-hidden data-icon="inline-start" /> Cetak Resi Massal</LinkButton>
-        {owner ? <AnchorButton variant="outline" href={exportHref}><DownloadIcon aria-hidden data-icon="inline-start" /> Ekspor CSV</AnchorButton> : null}
+        {phone ? (
+          // DEC-260 (TASK-725): the bulk actions sit under one `⋯` on phones instead of two rows of buttons.
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<Button variant="outline" size="icon" aria-label="Aksi lain" />}>
+              <EllipsisIcon aria-hidden />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-60">
+              <DropdownMenuItem render={<Link to="/kasir/multi" />}><LayersIcon aria-hidden /> Paket Massal</DropdownMenuItem>
+              <DropdownMenuItem render={<Link to="/kiriman/cetak-massal" />}><PrinterIcon aria-hidden /> Cetak Resi Massal</DropdownMenuItem>
+              {owner ? <DropdownMenuItem render={<a href={exportHref} />}><DownloadIcon aria-hidden /> Ekspor CSV</DropdownMenuItem> : null}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <>
+            <LinkButton variant="outline" to="/kasir/multi">Paket Massal</LinkButton>
+            <LinkButton variant="outline" to="/kiriman/cetak-massal"><PrinterIcon aria-hidden data-icon="inline-start" /> Cetak Resi Massal</LinkButton>
+            {owner ? <AnchorButton variant="outline" href={exportHref}><DownloadIcon aria-hidden data-icon="inline-start" /> Ekspor CSV</AnchorButton> : null}
+          </>
+        )}
       </PageTitle>
       <nav aria-label="Status kiriman" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
         <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1">
@@ -224,6 +243,12 @@ export function KirimanPage() {
             <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
           ))}
         </ToggleGroup>
+        {phone ? (
+          // Phones: the platform list (DEC-260 §1.3), no popup layer.
+          <select aria-label="Pergerakan paket" data-stuck-filter value={macet} onChange={(e) => go({ macet: e.target.value ? Number(e.target.value) : undefined })} className={`h-11 w-full rounded-lg border border-input bg-background px-3 text-base ${macet ? "border-warn/60 text-warn" : ""}`}>
+            {STUCK.map((o) => <option key={o.value || "semua"} value={o.value}>{o.label}</option>)}
+          </select>
+        ) : (
         <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
           <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-full sm:w-44 ${macet ? "border-warn/60 text-warn" : ""}`}>
             <SelectValue />
@@ -236,6 +261,7 @@ export function KirimanPage() {
             </SelectGroup>
           </SelectContent>
         </Select>
+        )}
       </div>
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
       {error ? <ErrorState message={error} onRetry={load} /> : !data ? <LoadingState label="Memuat kiriman" rows={5} /> : rows.length === 0 ? (
@@ -272,15 +298,17 @@ export function KirimanPage() {
               { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", cell: (r) => (r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null) },
             ]}
             mobile={(r) => (
-              <div className="flex flex-col gap-1.5 text-base md:text-sm">
+              // The whole card opens the shipment (stretched link, DEC-260); `Tandai Lunas` sits above it.
+              // `-mx-4 -my-3 px-4 py-3` reaches over the row's own padding, so the edges are part of the target too.
+              <div className="relative -mx-4 -my-3 flex flex-col gap-1.5 px-4 py-3 text-base md:text-sm">
                 <div className="flex items-baseline justify-between gap-2">
-                  <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link>
+                  <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary underline-offset-4 after:absolute after:inset-0 after:content-[''] hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link>
                   <span className="text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>
                 </div>
                 <p>{courierLabel(r.courier_code)} · <span className="tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span></p>
                 <p className="text-xs text-muted-foreground">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}</p>
                 <p className="flex flex-wrap items-center gap-2 tabular-nums">{rp(r.counter_due_idr)} <Payment r={r} /> <StatusBadge tone={r.dispatch_state === "issued" ? "primary" : r.dispatch_state === "cancelled" ? "muted" : "warn"}>{statusLabel(r.dispatch_state === "issued" ? r.status : r.dispatch_state)}</StatusBadge></p>
-                {r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" ? <Button variant="outline" className="mt-1 w-fit" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
+                {r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" ? <Button variant="outline" className="relative z-10 mt-1 w-fit" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
               </div>
             )}
           />

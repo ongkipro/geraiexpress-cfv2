@@ -216,6 +216,7 @@ export function RecipientForm({
   canArchive,
   onSaved,
   onCancel,
+  inline = false,
 }: {
   recipient: Recipient | null
   canArchive: boolean
@@ -223,6 +224,8 @@ export function RecipientForm({
   onCancel?: () => void
   initialArea?: Area | null
   initialQuery?: string
+  /** Rendered inside a page card instead of a sheet (phones, DEC-260). */
+  inline?: boolean
 }) {
   const pre = recipient ? null : prefillContactQuery(initialQuery)
   const [name, setName] = useState(recipient?.name ?? pre?.name ?? "")
@@ -264,9 +267,10 @@ export function RecipientForm({
     }
   }
   return (
-    // min-h-full + flex-1 (TASK-721): a short form still puts Batal | Simpan at the bottom of the phone sheet.
-    <form ref={formRef} onSubmit={submit} className="flex min-h-full flex-col" noValidate>
-      <div className="flex flex-1 flex-col gap-4 px-5 pt-5 pb-12 sm:px-6 sm:pb-8">
+    // min-h-full + flex-1 (TASK-721): a short form still puts Batal | Simpan at the bottom of the phone sheet. `inline`
+    // (DEC-260, TASK-725): the form unfolds inside a /kasir card, so no padding of its own and a plain footer row.
+    <form ref={formRef} onSubmit={submit} className={inline ? "flex flex-col gap-4" : "flex min-h-full flex-col"} noValidate>
+      <div className={inline ? "flex flex-col gap-4" : "flex flex-1 flex-col gap-4 px-5 pt-5 pb-12 sm:px-6 sm:pb-8"}>
         <div className="grid gap-3.5 sm:grid-cols-2">
           <TextField label="Nama penerima" name="name" value={name} onChange={setName} error={errors.name} placeholder="Masukkan nama penerima" required maxLength={80} />
           <TextField label="Nomor HP penerima" name="phone" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={phone} onChange={(v) => setPhone(sanitizePhone(v))} error={errors.phone} placeholder="Masukkan nomor HP / WhatsApp" hint="Contoh: 0857-1234-5678" required />
@@ -299,7 +303,7 @@ export function RecipientForm({
         <TextField label="Patokan (opsional)" name="note" value={note} onChange={setNote} maxLength={200} placeholder="Mis. rumah pagar hijau sebelah minimarket" />
         {msg ? <p ref={bannerRef} role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{msg}</p> : null}
       </div>
-      <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
+      <div className={inline ? "flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-3" : "sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4"}>
         <div className="max-sm:empty:hidden">
           {recipient && canArchive ? (
             <Button
@@ -327,7 +331,7 @@ export function RecipientForm({
         </div>
         <div className="grid grid-cols-2 gap-2 *:only:col-span-2 sm:flex sm:flex-row sm:items-center">
           {onCancel ? <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>Batal</Button> : null}
-          <Button type="submit" disabled={pending}>{pending ? "Menyimpan…" : "Simpan"}</Button>
+          <Button type="submit" disabled={pending}>{pending ? "Menyimpan…" : inline ? "Simpan & pakai" : "Simpan"}</Button>
         </div>
       </div>
     </form>

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { CheckCircle2Icon, CheckIcon, CircleDashedIcon, CopyIcon, MapPinnedIcon, MessageCircleIcon, PrinterIcon, QrCodeIcon, RotateCcwIcon, UserPlusIcon } from "lucide-react"
 import { Badge } from "../../components/ui/badge"
@@ -23,6 +23,7 @@ import { CourierResults, PackageFields, StepTitle, rp, useQuoteForm, type Mode, 
 import { AreaPicker, type Area } from "../../components/area-picker"
 import { PickupChip } from "./pickup-chip"
 import { usePosConfig } from "../../lib/pos-config"
+import { useIsMobile } from "../../hooks/use-mobile"
 import { LinkButton } from "../../components/admin/link-button"
 import { CustomerDisplayButton, useCustomerDisplay, type DisplayInput } from "./display-dialog"
 
@@ -176,10 +177,36 @@ function VerifySender({ c, onVerified }: { c: Contact; onVerified: (c: Contact) 
   )
 }
 
-function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initialArea, locked = false, children }: { kind: "senders" | "recipients"; value: Contact | null; onPick: (c: Contact | null) => void; onUpdate?: (c: Contact) => void; error?: string; destination: QuoteRequest | null; n: number; initialArea?: Area | null; locked?: boolean; children?: ReactNode }) {
+function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initialArea, locked = false, onAdding, children }: { kind: "senders" | "recipients"; value: Contact | null; onPick: (c: Contact | null) => void; onUpdate?: (c: Contact) => void; error?: string; destination: QuoteRequest | null; n: number; initialArea?: Area | null; locked?: boolean; onAdding?: (adding: boolean) => void; children?: ReactNode }) {
   const w = useWorkspace()
   const [adding, setAdding] = useState(false)
   const label = kind === "senders" ? "Pengirim" : "Penerima"
+  // DEC-260 (TASK-725): on phones a new contact unfolds inside this card — no sheet, nothing stacked on the page. The
+  // container is chosen when the form opens and kept for that session, so a rotation across 768 px never remounts the
+  // form (typed data, errors and the single-save guard stay with it; codex R1).
+  const phone = useIsMobile()
+  const [inline, setInline] = useState(false)
+  const inlineRef = useRef<HTMLDivElement>(null)
+  const triggerRef = useRef<HTMLButtonElement>(null)
+  // Set by the inline form's `Batal` only (not by a save, codex R2): that fold removes the focused button.
+  const refocus = useRef(false)
+  const hooks = useRef(onAdding)
+  useLayoutEffect(() => {
+    hooks.current = onAdding
+  })
+  useEffect(() => {
+    hooks.current?.(adding)
+    if (adding && inline) {
+      inlineRef.current?.scrollIntoView({ block: "start" })
+      inlineRef.current?.querySelector<HTMLInputElement>("input:not([type=hidden]):not([disabled])")?.focus({ preventScroll: true })
+    }
+    // `Batal` folded the form away with the focused button: focus goes back to `X Baru`, brought into view (codex R1/R2).
+    if (!adding && refocus.current) {
+      refocus.current = false
+      triggerRef.current?.focus({ preventScroll: true })
+      triggerRef.current?.scrollIntoView({ block: "nearest" })
+    }
+  }, [adding, inline])
   const lockedRef = useRef(locked)
   useLayoutEffect(() => {
     lockedRef.current = locked
@@ -196,6 +223,10 @@ function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initi
   const [sheetId, setSheetId] = useState(0)
   const [prefillQuery, setPrefillQuery] = useState("")
   function setSheet(open: boolean, initialQ = "") {
+    // A second `X Baru` press while the form is open (inline, the button stays on screen) neither remounts it nor
+    // starts a new generation: typed data and a save in flight stay (codex R3).
+    if (open && adding) return
+    if (open) setInline(phone)
     sheetGen.current++
     setSheetId(sheetGen.current)
     setPrefillQuery(open ? initialQ : "")
@@ -213,6 +244,7 @@ function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initi
         title={label}
         action={
           <Button
+            ref={triggerRef}
             type="button"
             variant="outline"
             size="sm"
@@ -225,17 +257,30 @@ function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initi
           </Button>
         }
       />
+      {adding && inline ? (
+        <div ref={inlineRef} data-inline-contact className="scroll-mt-20 flex flex-col gap-3 border-t border-slate-200 pt-3">
+          <p className="text-sm font-semibold text-foreground">{label} baru</p>
+          {kind === "senders" ? (
+            <SenderForm key={sheetId} inline sender={null} owner={isOwner(w)} initialQuery={prefillQuery} onSaved={(item) => savedIf(sheetId, item)} onCancel={() => { refocus.current = true; setSheet(false) }} />
+          ) : (
+            <RecipientForm key={sheetId} inline recipient={null} canArchive={false} initialQuery={prefillQuery} onSaved={(item) => savedIf(sheetId, item)} onCancel={() => { refocus.current = true; setSheet(false) }} initialArea={initialArea ?? null} />
+          )}
+        </div>
+      ) : null}
+      {/* Hidden, not unmounted, behind the inline form: `Batal` brings the search back as typed (codex R4). */}
       {value ? (
-        <ChosenParty c={value} kind={kind} destinationId={destination?.destinationAreaId ?? null} onClear={() => onPick(null)} onChange={onUpdate ?? onPick} locked={locked} />
+        <div hidden={adding && inline}>
+          <ChosenParty c={value} kind={kind} destinationId={destination?.destinationAreaId ?? null} onClear={() => onPick(null)} onChange={onUpdate ?? onPick} locked={locked} />
+        </div>
       ) : (
-        <fieldset disabled={locked} className="m-0 min-w-0 border-0 p-0">
+        <fieldset hidden={adding && inline} disabled={locked} className="m-0 min-w-0 border-0 p-0">
           <PartyPicker kind={kind} value={value} onPick={onPick} onCreateNew={(q) => setSheet(true, q)} disabled={locked} limit={4} />
         </fieldset>
       )}
       {error ? <p role="alert" className="text-xs text-danger">{error}</p> : null}
       {children}
       <ContactDialog
-        open={adding}
+        open={adding && !inline}
         onOpenChange={(open) => setSheet(open)}
         title={`${label} Baru`}
         description={
@@ -244,7 +289,7 @@ function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initi
             : "Tersimpan ke buku kontak dan langsung dipakai untuk kiriman ini."
         }
       >
-        {adding ? (
+        {adding && !inline ? (
           kind === "senders" ? (
             <SenderForm key={sheetId} sender={null} owner={isOwner(w)} initialQuery={prefillQuery} onSaved={(item) => savedIf(sheetId, item)} onCancel={() => setSheet(false)} />
           ) : (
@@ -298,6 +343,17 @@ export function KasirPage() {
 }
 
 function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { claim: Claim | null; displayButton: ReactNode; onDisplay: (d: DisplayInput) => void; onClaim: (c: Claim) => void; onReset: () => void }) {
+  // Contact forms open right now (TASK-725): checkout waits until each is saved or cancelled.
+  const [addingParty, setAddingParty] = useState<ReadonlySet<string>>(new Set())
+  const markAdding = useCallback((kind: string, on: boolean) => {
+    setAddingParty((cur) => {
+      if (cur.has(kind) === on) return cur
+      const next = new Set(cur)
+      if (on) next.add(kind)
+      else next.delete(kind)
+      return next
+    })
+  }, [])
   const w = useWorkspace()
   const owner = isOwner(w)
   const pos = usePosConfig()
@@ -474,7 +530,8 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
     })
 
   async function submit() {
-    if (pending || !sel) return
+    // A contact form still open (inline on phones) means the card's contact is being replaced: never issue for the old one.
+    if (pending || !sel || addingParty.size > 0) return
     setPending(true)
     setErrors({})
     setMsg(null)
@@ -561,7 +618,7 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
   const needPay = payNow && !alreadyPaid
   const primary = alreadyPaid ? "Terbitkan Resi & Cetak" : needPay ? `Tandai Lunas & Cetak · ${rp(due)}` : due > 0 ? "Simpan & Cetak (belum dibayar)" : "Simpan & Cetak"
   const cashShort = needPay && method === "tunai" && cashNum < due
-  const disabled = pending || !sel || locked || cashShort
+  const disabled = pending || !sel || locked || cashShort || addingParty.size > 0
   const pickedArea = recipient && recipientArea ? null : areaOnly || (recipient && !recipientArea)
 
   return (
@@ -581,12 +638,12 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
         {/* Left column: sequential counter input flow (1. Pengirim & 2. Penerima → 3. Detail Paket → 4. Pilihan Ekspedisi) */}
         <div className="flex min-w-0 flex-col gap-4">
           <div className="grid items-start gap-4 md:grid-cols-2">
-            <PartyStep n={1} kind="senders" value={sender} onPick={pickSender} onUpdate={(v) => setSender((cur) => (cur?.id === v.id ? v : cur))} error={errors.senderId} destination={sel?.req ?? null} locked={pending}>
+            <PartyStep n={1} kind="senders" onAdding={(a) => markAdding("senders", a)} value={sender} onPick={pickSender} onUpdate={(v) => setSender((cur) => (cur?.id === v.id ? v : cur))} error={errors.senderId} destination={sel?.req ?? null} locked={pending}>
               {/* The label preset belongs to the sender (masking needs a verified WhatsApp). */}
               <PresetPicker key={sender?.id ?? "none"} value={preset} onChange={setPreset} cod={cod} reseller={sender?.sender_kind === "reseller_dropship"} preview={{ sender: sender?.true_name ?? "Pengirim", brand: sender?.display_brand_name ?? null, outlet: w.tenant.name, recipientPhone: recipient?.phone ?? null }} />
               {errors.maskPreset ? <p role="alert" className="text-xs text-danger">{errors.maskPreset}</p> : null}
             </PartyStep>
-            <PartyStep n={2} kind="recipients" value={recipient} onPick={pickRecipient} error={errors.recipientId} destination={sel?.req ?? null} initialArea={recipient ? null : f.area} locked={pending}>
+            <PartyStep n={2} kind="recipients" onAdding={(a) => markAdding("recipients", a)} value={recipient} onPick={pickRecipient} error={errors.recipientId} destination={sel?.req ?? null} initialArea={recipient ? null : f.area} locked={pending}>
               {pickedArea ? (
                 <div data-area-only className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                   {recipient && !recipientArea ? <p className="text-xs text-warn">Penerima ini belum punya kecamatan Mengantar. Pilih kecamatan tujuan.</p> : null}
@@ -755,7 +812,7 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
         </aside>
       </div>
       {card ? (
-        <div className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-slate-200/80 bg-white/95 p-3 backdrop-blur lg:hidden">
+        <div data-commit-bar className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-slate-200/80 bg-white/95 p-3 backdrop-blur lg:hidden">
           <span className="flex flex-col text-sm tabular-nums"><span className="text-xs text-muted-foreground">Bayar di loket</span><strong className="text-base md:text-sm">{rp(due)}</strong></span>
           <Button className="flex-1" size="lg" onClick={submit} disabled={disabled}>
             {pending ? "Memproses…" : alreadyPaid ? "Terbitkan & Cetak" : needPay ? "Tandai Lunas & Cetak" : "Simpan & Cetak"}

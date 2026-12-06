@@ -1952,3 +1952,24 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Staging 2026-12-06: `fba8bf2` deployed (hosted `ci.yml` `47624822646` green on the first attempt;
   `deploy-staging.yml` `47626526338`, Worker `cc7abff0-ad52-4a3c-bf2a-056f985c7c31`, no D1/DO migration, probes 5/5).
   Production not deployed; waits for the owner's iPhone check.
+
+## 2026-12-06 — TASK-725 DEC-260 stage 3: inline new contact, kiriman list and detail on phones
+
+- `/kasir`: on phones a new sender / recipient unfolds inside its card (`SenderForm` / `RecipientForm` `inline`:
+  no own padding, plain footer, `Simpan & pakai`); the container is fixed when the form opens (no remount on
+  rotation), the picker stays mounted behind it (`hidden`), a second `X baru` press is a no-op, checkout waits while
+  a form is open, and `Batal` returns focus to `X baru`. Desktop keeps `ContactDialog`.
+- `/kiriman` phones: Paket Massal / Cetak Resi Massal / Ekspor CSV (owner) under one `⋯` (`Aksi lain`); the movement
+  filter is the platform `<select>`; the whole card (padding included) is a stretched INV link, `Tandai Lunas`
+  above it. `/kiriman/:slug`: `Cetak Label` is the phone commit bar; cancel / void folded behind `Batalkan kiriman…`.
+- Keyboard: `useKeyboardFlag` sets `html[data-keyboard]` from `visualViewport` (unzoomed, > 150 px shorter); bottom
+  bars carry `data-commit-bar` and hide under it. A focus-based `:has(:focus)` rule was tried first and dropped: a
+  keyboard closed without a blur kept the bar hidden, and Playwright cannot click a hidden bar. Ceilings: the reprint
+  sheet still uses the layout height; Android resizes-content shows no difference (bar stays above the keyboard).
+- Gotcha: Playwright `tap()` on text under a stretched `after:inset-0` link times out (the link intercepts the
+  point); tap coordinates and assert `elementFromPoint(...).closest("a")` instead.
+- Evidence: `pnpm check` PASS (unit 310, Workers 528, bundle audit 183 files, 0 source maps); full Playwright (R2
+  state) 188 passed / 66 skipped / 1 failed (`settings.spec.ts:190` desktop, passed 6/6 on rerun; a first `pnpm check`
+  Worker failure passed on rerun); after R3–R5 the affected specs (`kiriman`, `checkout`, `pos-guards`,
+  `mobile-search`, `customer-display`, `admin-shell`) passed on 390/768/1280. Codex R1–R6 (R6 APPROVE) and
+  disposition in `docs/review/TASK-725/`.

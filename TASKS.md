@@ -61,9 +61,24 @@ tenant B's record).
   styles/theme.css}`, `e2e/{mobile-search,auth-stage,dashboard,admin-shell,quote}.spec.ts`,
   `docs/visual/{08,10}`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-724/`. Done when: no phone area, packing or period
   input opens a layer; the affected specs pass on 390/768/1280.
-- **TASK-725 (DEC-260 stage 3: inline new contact on /kasir, kiriman list and detail, R2):** OPEN. New sender /
-  recipient unfolds inside its card; `/kiriman` cards as whole targets with bulk actions under `⋯`; `/kiriman/:slug`
-  with `Cetak Label` in the commit bar and a folded cancel (visual 10 §2 B, E, G).
+- **TASK-725 (DEC-260 stage 3: inline new contact on /kasir, kiriman list and detail, R2):** DONE 2026-12-06 (branch
+  `task-725`; codex R1–R4 in `docs/review/TASK-725/`). On phones a new sender / recipient unfolds inside its `/kasir`
+  card (`Simpan & pakai`, no sheet; desktop keeps the dialog); the container is fixed when the form opens, so a
+  rotation across 768 px never remounts it; checkout waits while a contact form is open; a second `X baru` press
+  keeps the open form; `Batal` returns focus to `X baru`. `/kiriman` on phones: Paket Massal / Cetak Resi Massal /
+  Ekspor CSV (owner) under one `⋯`, the movement filter is the platform `<select>`, the whole card opens the shipment
+  (`Tandai Lunas` stays its own button). `/kiriman/:slug`: `Cetak Label` is the phone commit bar; cancel / void stays
+  folded behind `Batalkan kiriman…` at every width (`Tutup` clears the reason). Bottom commit bars
+  (`[data-commit-bar]`) step aside while an on-screen keyboard is open, read from `visualViewport`
+  (`html[data-keyboard]`). Deliberate ceilings: an Android browser that resizes the layout viewport has no visible-area
+  difference, so its bar stays above the keyboard; the reprint sheet still uses the layout height (visual 10 §1.4). Allowed paths: `apps/web-app/src/{routes/{kasir/index.tsx,
+  kontak/{pengirim,penerima}.tsx,kiriman/{detail.tsx,index/page.tsx}},print/drawer.tsx,
+  components/admin/shell.tsx,hooks/use-visual-viewport.ts,styles/theme.css}`,
+  `e2e/{checkout,kiriman,mobile-search,pos-guards}.spec.ts`, `docs/visual/10`, STATUS/TASKS/BUILD-LOG,
+  `docs/review/TASK-725/`. Done when: on phones a new contact opens no layer, the kiriman bulk
+  actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
+  confirmation (§1.2 a); the affected
+  specs pass on 390/768/1280.
 - **TASK-726 (DEC-260 stage 4: pickup address, R2):** OPEN. Area, address and a map with `Pakai lokasi saya`; manual
   coordinates folded (visual 10 §2 H).
 - **TASK-722 (One Wilayah field for every area picker, R2, owner directive 2026-12-05):** DONE 2026-12-05 (branch

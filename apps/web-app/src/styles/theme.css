@@ -110,6 +110,11 @@ html[data-text="besar"] { font-size: 112.5%; }
 html[data-text="sangat-besar"] { font-size: 125%; }
 /* SSR wide-mode toggle (DEC-257): Worker stamps data-shell-wide="1" from host cookie gx_wide=1 before first paint. */
 html[data-shell-wide="1"] { --shell-max-w: none; }
+/* DEC-260 §1.4 (TASK-725): no fixed layer while a phone keyboard is open — a page's bottom commit bar steps aside
+   (`data-keyboard` comes from the visible area, see useKeyboardFlag). */
+@media (max-width: 767.98px) {
+  html[data-keyboard] [data-commit-bar] { display: none; }
+}
 
 @layer base {
   * { @apply border-border outline-ring/50; }

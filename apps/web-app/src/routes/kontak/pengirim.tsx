@@ -254,6 +254,7 @@ export function SenderForm({
   onCancel,
   onVerified,
   initialQuery,
+  inline = false,
 }: {
   sender: Sender | null
   owner: boolean
@@ -261,6 +262,8 @@ export function SenderForm({
   onCancel?: () => void
   onVerified?: () => void
   initialQuery?: string
+  /** Rendered inside a page card instead of a sheet (phones, DEC-260). */
+  inline?: boolean
 }) {
   const pre = sender ? null : prefillContactQuery(initialQuery)
   const [kind, setKind] = useState<Sender["sender_kind"]>(sender?.sender_kind ?? "walk_in")
@@ -358,9 +361,10 @@ export function SenderForm({
   const waDigits = phone.replace(/\D/g, "")
   const wa = waDigits ? `62${waDigits.replace(/^(62|0)/, "")}` : ""
   return (
-    // min-h-full + flex-1 (TASK-721): a short form still puts Batal | Simpan at the bottom of the phone sheet.
-    <form ref={formRef} onSubmit={submit} className="flex min-h-full flex-col" noValidate>
-      <div className="flex flex-1 flex-col gap-4 px-5 pt-5 pb-12 sm:px-6 sm:pb-8">
+    // min-h-full + flex-1 (TASK-721): a short form still puts Batal | Simpan at the bottom of the phone sheet. `inline`
+    // (DEC-260, TASK-725): the form unfolds inside a /kasir card, so no padding of its own and a plain footer row.
+    <form ref={formRef} onSubmit={submit} className={inline ? "flex flex-col gap-4" : "flex min-h-full flex-col"} noValidate>
+      <div className={inline ? "flex flex-col gap-4" : "flex flex-1 flex-col gap-4 px-5 pt-5 pb-12 sm:px-6 sm:pb-8"}>
         <ToggleGroup value={[kind]} onValueChange={(v) => v[0] && setKind(v[0] as Sender["sender_kind"])} aria-label="Jenis pengirim" spacing={1} className="grid w-full grid-cols-2 bg-slate-100 p-1">
           <ToggleGroupItem value="walk_in" className={KIND_ITEM}>Walk-in</ToggleGroupItem>
           <ToggleGroupItem value="reseller_dropship" className={KIND_ITEM}>Dropship</ToggleGroupItem>
@@ -445,13 +449,13 @@ export function SenderForm({
         )}
         {banner ? <p ref={bannerRef} role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{banner}</p> : null}
       </div>
-      <div className="sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4">
+      <div className={inline ? "flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-3" : "sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4"}>
         <div className="max-sm:empty:hidden">
           {sender && owner ? <Button type="button" variant="outline" disabled={pending} onClick={archive}>Arsipkan</Button> : null}
         </div>
         <div className="grid grid-cols-2 gap-2 *:only:col-span-2 sm:flex sm:flex-row sm:items-center">
           {onCancel ? <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>Batal</Button> : null}
-          <Button type="submit" disabled={pending}>{pending ? "Menyimpan…" : "Simpan"}</Button>
+          <Button type="submit" disabled={pending}>{pending ? "Menyimpan…" : inline ? "Simpan & pakai" : "Simpan"}</Button>
         </div>
       </div>
     </form>

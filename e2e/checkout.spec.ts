@@ -50,7 +50,7 @@ test("Checkout: kasir → INV → lunas tunai → resi terbit (< 45 s)", async (
 
 // DEC-237 (Sol R1 #4): a brand-new sender is added and WhatsApp-verified on the POS, then a COD shipment is issued
 // without leaving /kasir.
-test("Checkout COD: pengirim baru diverifikasi di layar kasir → resi terbit", async ({ page, context, request }) => {
+test("Checkout COD: pengirim baru diverifikasi di layar kasir → resi terbit", async ({ page, context, request }, info) => {
   const email = uniqueEmail("e2e-codpos")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -67,7 +67,8 @@ test("Checkout COD: pengirim baru diverifikasi di layar kasir → resi terbit", 
   await page.getByRole("radio", { name: /^J&T Express/ }).click()
 
   await page.getByRole("button", { name: "Pengirim baru" }).click()
-  const sheet = page.getByRole("dialog")
+  // DEC-260 (TASK-725): on phones the new contact unfolds inside its card instead of a sheet.
+  const sheet = info.project.name === "phone-390" ? page.locator("[data-inline-contact]") : page.getByRole("dialog")
   await sheet.getByLabel("Nama pengirim").fill("Pak Budi Santoso")
   await sheet.getByLabel("Nomor WhatsApp").fill("081377776666")
   await sheet.getByRole("button", { name: "Simpan" }).click()
@@ -75,6 +76,16 @@ test("Checkout COD: pengirim baru diverifikasi di layar kasir → resi terbit", 
   await page.getByRole("button", { name: "Pengirim sudah menerima" }).click()
   await expect(page.getByText("WhatsApp terverifikasi di loket")).toBeVisible()
 
+  if (info.project.name === "phone-390") {
+    // While a contact form is open the card's contact is being replaced: checkout waits (codex R1).
+    const issue = page.locator("[data-commit-bar]").getByRole("button", { name: /Simpan & Cetak/ })
+    await expect(issue).toBeEnabled()
+    await page.getByRole("button", { name: "Penerima baru" }).click()
+    await expect(issue).toBeVisible()
+    await expect(issue).toBeDisabled()
+    await page.locator("[data-inline-contact]").getByRole("button", { name: "Batal" }).click()
+    await expect(issue).toBeEnabled()
+  }
   await page.getByLabel("Isi paket", { exact: true }).fill("Pakaian")
   await page.getByRole("checkbox", { name: "Isi paket bukan barang terlarang atau berbahaya" }).check()
   await page.getByRole("button", { name: /Simpan & Cetak/ }).last().click()
@@ -152,8 +163,20 @@ test("Kasir popup Tambah Penerima: tidak tutup saat klik luar, Batal menutup, ca
   await expect(dialog).toBeVisible()
   await expect(dialog.getByLabel("Nomor HP penerima")).toHaveValue("081999887766")
 
-  // Small phone viewport: ContactDialog has zero horizontal overflow and comfortable bottom spacing when scrolled.
+  // Rotating to a phone width keeps the open form where it is, with what was typed (codex R1: no remount mid-entry);
+  // zero horizontal overflow.
   await page.setViewportSize({ width: 390, height: 700 })
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByLabel("Nomor HP penerima")).toHaveValue("081999887766")
+  await expect(page.locator("[data-inline-contact]")).toHaveCount(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
   await dialog.getByRole("button", { name: "Batal" }).click()
+  // Opened at phone width, the next one unfolds in the card.
+  await page.getByRole("button", { name: "Penerima baru" }).click()
+  await expect(page.locator("[data-inline-contact]")).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  await page.locator("[data-inline-contact]").getByRole("button", { name: "Batal" }).click()
+  await expect(page.locator("[data-inline-contact]")).toHaveCount(0)
+  // Folding it away returns focus to the `Penerima Baru` button (codex R1).
+  await expect(page.getByRole("button", { name: "Penerima baru" })).toBeFocused()
 })

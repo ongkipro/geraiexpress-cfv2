@@ -237,7 +237,8 @@ test("Sol R2-1: a recipient moved to another district during the freeze is refus
 
 // Sol R2-2 / R3: the add form saves once (a second click while the POST is held sends nothing) and the POS picks the
 // contact straight from the POST answer — no second GET, the sheet closes as soon as the save lands.
-test("Sol R3: a new sender is saved once and picked from the POST answer (no second GET)", async ({ page }) => {
+test("Sol R3: a new sender is saved once and picked from the POST answer (no second GET)", async ({ page }, info) => {
+  const phone = info.project.name === "phone-390"
   await seeded(page, "e2e-jaga-s")
   await page.goto(`${APP}/kasir`)
   let release!: () => void
@@ -254,12 +255,20 @@ test("Sol R3: a new sender is saved once and picked from the POST answer (no sec
     await route.continue()
   })
   await page.getByRole("button", { name: "Pengirim baru" }).click()
-  const sheet = page.getByRole("dialog")
+  // DEC-260 (TASK-725): on phones the form unfolds inside the card instead of a sheet.
+  const sheet = phone ? page.locator("[data-inline-contact]") : page.getByRole("dialog")
   await sheet.getByLabel("Nama pengirim").fill("Pak Budi Santoso")
   await sheet.getByLabel("Nomor WhatsApp").fill("081377776666")
   await sheet.getByRole("button", { name: "Simpan" }).click()
   const saving = sheet.getByRole("button", { name: "Menyimpan…" })
   await expect(saving).toBeDisabled()
+  if (phone) {
+    // Phones (codex R3): `Pengirim Baru` stays on screen beside the inline form; pressing it mid-save keeps the form,
+    // what was typed, and the save in flight.
+    await page.getByRole("button", { name: "Pengirim baru" }).click()
+    await expect(sheet.getByLabel("Nama pengirim")).toHaveValue("Pak Budi Santoso")
+    await expect(saving).toBeVisible()
+  }
   await saving.click({ force: true })
   await sheet.getByLabel("Nama pengirim").press("Enter")
   // A programmatic submit bypasses the disabled button; the form's own single-save guard still sends nothing.
@@ -274,7 +283,8 @@ test("Sol R3: a new sender is saved once and picked from the POST answer (no sec
   await page.unroute("**/api/app/contacts/senders")
 
   // Supervisor pre-review: a save from a sheet that was closed (Escape) answers to an old sheet — it neither closes the
-  // reopened sheet nor picks its contact.
+  // reopened sheet nor picks its contact. Phones have no sheet to close mid-save (the inline form's Batal waits).
+  if (phone) return
   await page.locator('[aria-labelledby="pihak-senders"]').getByRole("button", { name: "Ganti" }).click()
   let release2!: () => void
   const held2 = new Promise<void>((r) => (release2 = r))

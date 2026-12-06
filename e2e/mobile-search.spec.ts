@@ -56,10 +56,10 @@ test("Phone area search: results in the page flow, no layer", async ({ page, con
   await expect(list).toHaveCount(0)
   await expect(dest).not.toBeFocused()
 
-  // Inside the `Penerima Baru` sheet: still one layer (the sheet), the list in the sheet's own flow.
+  // `Penerima baru` (TASK-725): the form unfolds inside the card, no layer at all; the list in the page flow.
   await page.goto(`${APP}/kasir`)
   await page.getByRole("button", { name: "Penerima baru" }).click()
-  const sheet = page.getByRole("dialog")
+  const sheet = page.locator("[data-inline-contact]")
   await expect(sheet.getByLabel("Nama penerima")).toHaveAttribute("placeholder", "Masukkan nama penerima")
   await expect(sheet.getByLabel("Nomor HP penerima")).toHaveAttribute("placeholder", "Masukkan nomor HP / WhatsApp")
   const kec = sheet.getByLabel("Wilayah tujuan")
@@ -68,8 +68,8 @@ test("Phone area search: results in the page flow, no layer", async ({ page, con
   await kec.fill("tebet")
   await expect(sheet.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ })).toBeVisible()
   await noLayer()
-  await expect(page.getByRole("dialog")).toHaveCount(1)
-  // Escape closes only the list: the sheet and what was typed stay (codex R1).
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  // Escape closes only the list: the form and what was typed stay (codex R1).
   await sheet.getByLabel("Nama penerima").fill("Rina Kartika")
   await kec.fill("tebet")
   await expect(list.getByRole("option").first()).toBeVisible()
@@ -103,7 +103,7 @@ test("Phone area search: results in the page flow, no layer", async ({ page, con
 
 // TASK-719 R1: between `sm` and `md` (640–767 px) the contact sheet still fills the screen; on desktop it stays a centred
 // dialog with Batal/Simpan on the right.
-test("Contact sheet: full screen up to md, centred dialog on desktop", async ({ page, context, request }, info) => {
+test("Contact form: inline in the card below md, centred dialog on desktop", async ({ page, context, request }, info) => {
   test.skip(info.project.name !== "desktop-1280", "sets its own viewport sizes")
   const email = uniqueEmail("e2e-sheet")
   const api = context.request
@@ -116,8 +116,10 @@ test("Contact sheet: full screen up to md, centred dialog on desktop", async ({ 
   await page.setViewportSize({ width: 700, height: 900 })
   await page.goto(`${APP}/kasir`)
   await page.getByRole("button", { name: "Penerima baru" }).click()
-  await expect.poll(async () => { const b = (await page.getByRole("dialog").boundingBox())!; return [b.x, b.y, b.width, b.height].map(Math.round) }).toEqual([0, 0, 700, 900])
-  await page.getByRole("dialog").getByRole("button", { name: "Batal" }).click()
+  // DEC-260 (TASK-725): below 768 px the form unfolds inside the card; no dialog.
+  await expect(page.locator("[data-inline-contact]")).toBeVisible()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await page.locator("[data-inline-contact]").getByRole("button", { name: "Batal" }).click()
 
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.getByRole("button", { name: "Penerima baru" }).click()
@@ -152,21 +154,25 @@ test("Phone keyboard: contact sheet and menu search fit the visible area", async
 
   await page.goto(`${APP}/kasir`)
   await page.getByRole("button", { name: "Pengirim baru" }).click()
-  const sheet = page.getByRole("dialog")
-  // The kind switch reads `Dropship` in full; the description is for screen readers only on phones.
+  // TASK-725: the new sender unfolds in its card (no sheet to fit above the keyboard); the first field takes focus.
+  const sheet = page.locator("[data-inline-contact]")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(sheet.getByLabel("Nama pengirim", { exact: true })).toBeFocused()
+  // The kind switch reads `Dropship` in full.
   const dropship = sheet.getByRole("button", { name: "Dropship", exact: true })
   await expect(dropship).toBeVisible()
   expect(await dropship.evaluate((b) => b.scrollWidth <= b.clientWidth)).toBe(true)
-  await expect(sheet.getByText("Tersimpan ke buku kontak dan langsung dipakai untuk kiriman ini.")).toHaveClass(/sr-only/)
-  // Keyboard open: 380 px visible, panned 300 px down. The sheet covers exactly that, Simpan sits right above the keys.
-  await keyboard(300, 380)
-  await expect.poll(async () => { const b = (await sheet.boundingBox())!; return [Math.round(b.y), Math.round(b.height)] }).toEqual([300, 380])
-  const simpan = (await sheet.getByRole("button", { name: "Simpan" }).boundingBox())!
-  expect(simpan.y + simpan.height).toBeLessThanOrEqual(680)
-  expect(simpan.y + simpan.height).toBeGreaterThan(600)
-  await keyboard(0, page.viewportSize()!.height)
+  await expect(sheet.getByRole("button", { name: "Simpan & pakai" })).toBeVisible()
+  // Batal hands focus back to `Pengirim baru` (codex R1).
   await sheet.getByRole("button", { name: "Batal" }).click()
   await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Pengirim baru" })).toBeFocused()
+  // From a search: `Daftarkan … Sekarang` → Batal brings the search back as typed (codex R4).
+  await page.getByLabel("Cari penerima").fill("081999887766")
+  await page.getByRole("button", { name: /Daftarkan “081999887766” Sekarang/i }).click()
+  await expect(sheet.getByLabel("Nomor HP penerima")).toHaveValue("081999887766")
+  await sheet.getByRole("button", { name: "Batal" }).click()
+  await expect(page.getByLabel("Cari penerima")).toHaveValue("081999887766")
 
   // Any other dialog: with the keyboard up and the view panned to the bottom (codex R2), it sits inside what is visible.
   await page.getByRole("button", { name: /^Layar Pelanggan/ }).click()
@@ -202,18 +208,13 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
 
   await page.goto(`${APP}/kasir`)
   await page.getByRole("button", { name: "Pengirim baru" }).click()
-  const sheet = page.getByRole("dialog", { name: "Pengirim Baru" })
+  // TASK-725: inline in the Pengirim card, titled `Pengirim baru`.
+  const sheet = page.locator("[data-inline-contact]")
   await expect(sheet).toBeVisible()
-  // Title and close button share one centre line.
-  const t = (await sheet.getByRole("heading", { name: "Pengirim Baru" }).boundingBox())!
-  const x = (await sheet.locator("[data-slot=dialog-close]").boundingBox())!
-  expect(Math.abs(t.y + t.height / 2 - (x.y + x.height / 2))).toBeLessThanOrEqual(4)
+  await expect(sheet.getByText("Pengirim baru", { exact: true })).toBeVisible()
   // Walk-in: name + WhatsApp only; the address opens on request.
   await expect(sheet.getByLabel("Nomor WhatsApp")).toHaveAttribute("autocomplete", "off")
   await expect(sheet.getByLabel(/^Wilayah pengirim/)).toHaveCount(0)
-  // The short form still puts Batal | Simpan at the bottom of the sheet, not in the middle of the screen.
-  const save = (await sheet.getByRole("button", { name: "Simpan" }).boundingBox())!
-  expect(save.y + save.height).toBeGreaterThan(page.viewportSize()!.height - 60)
   const walkIn = sheet.getByRole("button", { name: "Walk-in", exact: true })
   await expect(walkIn).toHaveAttribute("aria-pressed", "true")
   expect(await walkIn.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgb(255, 255, 255)")
@@ -236,7 +237,7 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
   const labelX = async (text: RegExp) => Math.round((await sheet.locator("label").filter({ hasText: text }).first().boundingBox())!.x)
   expect(await labelX(/^Wilayah pengirim/)).toBe(await labelX(/^Nama pengirim$/))
   // Rejected save: the body scrolls back to the name field, which takes focus; its error is not repeated below.
-  await sheet.locator("div.overflow-y-auto").first().evaluate((e) => e.scrollTo(0, e.scrollHeight))
+  await sheet.getByRole("button", { name: "Simpan" }).scrollIntoViewIfNeeded()
   await sheet.getByRole("button", { name: "Simpan" }).tap()
   const name = sheet.getByLabel("Nama pengirim", { exact: true })
   await expect(name).toBeFocused()
@@ -265,8 +266,8 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
 
   // Penerima: the customer's number is never autofilled either.
   await page.getByRole("button", { name: "Penerima baru" }).click()
-  await expect(page.getByRole("dialog", { name: "Penerima Baru" }).getByLabel("Nomor HP penerima")).toHaveAttribute("autocomplete", "off")
-  await page.getByRole("dialog").getByRole("button", { name: "Batal" }).tap()
+  await expect(page.locator("[data-inline-contact]").getByLabel("Nomor HP penerima")).toHaveAttribute("autocomplete", "off")
+  await page.locator("[data-inline-contact]").getByRole("button", { name: "Batal" }).tap()
 
   // Period (DEC-260): `Tanggal tertentu…` unfolds two native dates in place that split the width; no layer.
   await page.goto(`${APP}/`)
@@ -295,7 +296,7 @@ test("Wilayah field: drill into a kecamatan, back out, kode pos search, kode pos
 
   await page.goto(`${APP}/kasir`)
   await page.getByRole("button", { name: "Penerima baru" }).click()
-  const sheet = page.getByRole("dialog", { name: "Penerima Baru" })
+  const sheet = phone ? page.locator("[data-inline-contact]") : page.getByRole("dialog", { name: "Penerima Baru" })
   const area = sheet.getByLabel("Wilayah tujuan")
   const wilayah = page.getByRole("listbox", { name: "Hasil pencarian wilayah" })
   const kelurahan = page.getByRole("listbox", { name: "Hasil pencarian kelurahan" })

@@ -39,3 +39,23 @@ export function useVisualViewport(active: boolean): ViewportBox | null {
   }, [active])
   return active ? box : null
 }
+
+/**
+ * DEC-260 §1.4 (TASK-725): `html[data-keyboard]` while an on-screen keyboard takes the bottom of the screen, read from
+ * the visible area (not focus: a keyboard closed without a blur, or a date/select field, must not hide anything). Pinch
+ * zoom is ignored. Without `visualViewport` the flag never sets and the page's bottom bar simply stays.
+ */
+export function useKeyboardFlag(active: boolean) {
+  useEffect(() => {
+    const vv = window.visualViewport
+    const root = document.documentElement
+    if (!active || !vv) return
+    const sync = () => root.toggleAttribute("data-keyboard", vv.scale <= 1.01 && root.clientHeight - vv.height > 150)
+    sync()
+    vv.addEventListener("resize", sync)
+    return () => {
+      vv.removeEventListener("resize", sync)
+      root.removeAttribute("data-keyboard")
+    }
+  }, [active])
+}
