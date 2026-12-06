@@ -48,7 +48,7 @@ tenant B's record).
   Done when: `pnpm check` green; `e2e/admin-shell.spec.ts` (phone-390) proves the four-item header with an uncut title,
   the menu links at ≥ 44 px, and the full-width kiriman search with `Cari` not covered; the full suite passes on
   390/768/1280.
-- **TASK-724 (DEC-260 stage 2: in-flow area search, chip choices, inline period, R2):** DONE 2026-12-06 (branch
+- **TASK-724 (DEC-260 stage 2: in-flow area search, chip choices, inline period, R2):** DONE 2026-12-06; STAGING `fba8bf2` (Worker `cc7abff0`) (branch
   `task-724`; codex R1–R3 in `docs/review/TASK-724/`). Area fields drop the TASK-719 full-screen search: on phones the
   Base UI Combobox runs `inline`, results render in the page flow under the field (own short scroll box), the field
   scrolls under the header on focus and after typing pauses, Escape closes only the list, help and retry stay the

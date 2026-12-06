@@ -1949,3 +1949,6 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   the affected specs (`mobile-search`, `quote`, `auth-stage`, `dashboard`, `admin-shell`, `checkout`, `contacts`,
   `settings`) passed on 390/768/1280. Mutation: removing `settle()` on blur fails `e2e/mobile-search.spec.ts:7`
   (scroll 274 → 184). Codex R1–R4 and disposition in `docs/review/TASK-724/`.
+- Staging 2026-12-06: `fba8bf2` deployed (hosted `ci.yml` `47624822646` green on the first attempt;
+  `deploy-staging.yml` `47626526338`, Worker `cc7abff0-ad52-4a3c-bf2a-056f985c7c31`, no D1/DO migration, probes 5/5).
+  Production not deployed; waits for the owner's iPhone check.
