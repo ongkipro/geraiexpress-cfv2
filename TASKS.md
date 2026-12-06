@@ -48,9 +48,19 @@ tenant B's record).
   Done when: `pnpm check` green; `e2e/admin-shell.spec.ts` (phone-390) proves the four-item header with an uncut title,
   the menu links at ≥ 44 px, and the full-width kiriman search with `Cari` not covered; the full suite passes on
   390/768/1280.
-- **TASK-724 (DEC-260 stage 2: in-flow area search, chip choices, inline period, R2):** OPEN. Area fields drop the
-  full-screen search for in-flow results under a field scrolled below the header; packing and weight as chips; the
-  phone period filter as chips plus native dates (visual 10 §2 C, D, F).
+- **TASK-724 (DEC-260 stage 2: in-flow area search, chip choices, inline period, R2):** DONE 2026-12-06 (branch
+  `task-724`; codex R1–R3 in `docs/review/TASK-724/`). Area fields drop the TASK-719 full-screen search: on phones the
+  Base UI Combobox runs `inline`, results render in the page flow under the field (own short scroll box), the field
+  scrolls under the header on focus and after typing pauses, Escape closes only the list, help and retry stay the
+  field's own lines. Packing is chips with the price (≤ 6 options) or the platform `<select>`; weight was already
+  inline. The phone period filter is the platform `<select>` (eight choices) with `Tanggal tertentu…` unfolding two
+  native date inputs that apply once valid; the dates are a draft kept across applies and reset only by an outside
+  change (visual 10 §2 C, D, F). Deliberate ceiling: at phone width, Tab out → refocus → ↓ does not reopen the list
+  (phones have no Tab key; tablets ≥ 768 px keep the desktop popup). Allowed paths:
+  `apps/web-app/src/{components/{area-picker.tsx,period-filter/period-filter.tsx},routes/kasir/quote-panel.tsx,
+  styles/theme.css}`, `e2e/{mobile-search,auth-stage,dashboard,admin-shell,quote}.spec.ts`,
+  `docs/visual/{08,10}`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-724/`. Done when: no phone area, packing or period
+  input opens a layer; the affected specs pass on 390/768/1280.
 - **TASK-725 (DEC-260 stage 3: inline new contact on /kasir, kiriman list and detail, R2):** OPEN. New sender /
   recipient unfolds inside its card; `/kiriman` cards as whole targets with bulk actions under `⋯`; `/kiriman/:slug`
   with `Cetak Label` in the commit bar and a folded cancel (visual 10 §2 B, E, G).

@@ -37,8 +37,8 @@ test("Cek Ongkir Cepat: Non-COD, COD Barang, buat kiriman dari hasil", async ({ 
   expect(quotes).toBe(1)
 
   // Non-COD handoff keeps packing and the counter-fee choice (Sol R1 #6): pick packing, turn the fee off.
-  await page.getByLabel("Packing (opsional)").click()
-  await page.getByRole("option", { name: /Plastik/ }).click()
+  // DEC-260: a short packing catalogue is chips with the price on the chip.
+  await page.getByRole("group", { name: "Packing (opsional)" }).getByRole("button", { name: /Plastik/ }).click()
   await page.getByRole("checkbox", { name: /Biaya layanan loket/ }).uncheck()
   await expect(page.getByText(/Data paket berubah/)).toHaveCount(0)
   await page.locator("#kurir-JT").getByRole("button", { name: "Buat Kiriman dari Tarif Ini" }).click()

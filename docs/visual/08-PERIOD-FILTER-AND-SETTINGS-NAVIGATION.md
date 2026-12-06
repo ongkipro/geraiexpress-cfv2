@@ -47,8 +47,8 @@ One component, one behaviour everywhere.
 
 ### 1.3 Open — phone < 768 px (`Drawer`/bottom sheet, full width)
 
-> **Superseded on phones by DEC-260 (TASK-724):** preset chips apply at once in the page, `Tanggal…` unfolds two
-> native date inputs; no sheet, no calendar, no `Terapkan`. The sketch below is the pre-DEC-260 layout.
+> **Superseded on phones by DEC-260 (TASK-724):** the platform `<select>` of the seven presets (each option shows its dates; a preset applies at once) plus `Tanggal tertentu…`, which unfolds two native date inputs in place that apply as soon as both are valid; no sheet, no calendar, no `Terapkan` (eight
+> choices: DEC-260 §1.3 puts 7–15 options in the platform list, not a wall of chips). The sketch below is the pre-DEC-260 layout.
 
 ```text
 ┌──────────────────────────────────────┐
@@ -89,8 +89,7 @@ One component, one behaviour everywhere.
 (phone) → `Calendar mode="range" numberOfMonths={2|1}` with `disabled={{ after: todayWib }}` and Indonesian
 locale → two `Input` in `Field` → footer `Button` outline `Batal` + `Button` `Terapkan`. Sizes from the desk
 contract (day cells about 31 px on desktop, 44 px on phones; 12 px day numbers). Phones until TASK-724 only; from
-TASK-724 (DEC-260, visual 10 §2 F) the phone has no `Drawer`: inline preset chips that apply at once, and `Tanggal…`
-unfolds two native `<input type="date">` fields that apply when both are valid.
+TASK-724 (DEC-260, visual 10 §2 F) the phone has no `Drawer`: the platform `<select>` of the seven presets (each option shows its dates; a preset applies at once) plus `Tanggal tertentu…`, which unfolds two native `<input type="date">` fields in place that apply as soon as both are valid.
 
 ---
 

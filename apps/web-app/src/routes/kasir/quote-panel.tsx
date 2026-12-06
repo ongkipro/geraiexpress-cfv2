@@ -14,7 +14,6 @@ import { ErrorState, LoadingState } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { CheckboxField, Panel } from "../../components/admin/page"
 import { CourierLogo } from "../../components/admin/courier-logo"
-import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select"
 
 // Quote form + courier results (visual 05 §2, PR-06, DEC-251A). `useQuoteForm` owns the request (destination, weight,
 // COD, options) and the debounced auto-quote; `PackageFields` renders the package card and `CourierResults` the
@@ -313,31 +312,7 @@ export function PackageFields({ f, disclosure, children, extra, extraFilled = fa
       </Field>
       {pos && pos.packingItems.length ? (
         <Field>
-          <FieldLabel htmlFor="packing">Packing (opsional)</FieldLabel>
-          <Select
-            items={[{ value: "", label: "Tanpa packing" }, ...pos.packingItems.map((i) => ({ value: i.name, label: `${i.name} (+${rp(i.priceIdr)})` }))]}
-            value={f.packing}
-            onValueChange={(v) => f.setPacking((v as string | null) ?? "")}
-          >
-            <SelectTrigger id="packing" className="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {/* Name left, price right (DEC-244); the trigger shows the plain `items` label. */}
-                <SelectItem value="">
-                  <span className="truncate">Tanpa packing</span>
-                  <span className="ml-auto pl-3 text-xs font-medium text-muted-foreground tabular-nums">Rp0</span>
-                </SelectItem>
-                {pos.packingItems.map((i) => (
-                  <SelectItem key={i.name} value={i.name}>
-                    <span className="truncate">{i.name}</span>
-                    <span className="ml-auto pl-3 text-xs font-medium text-muted-foreground tabular-nums">+{rp(i.priceIdr)}</span>
-                  </SelectItem>
-                ))}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
+          <PackingChoice items={pos.packingItems} value={f.packing} onChange={f.setPacking} />
         </Field>
       ) : null}
       {f.kind === "non_cod" ? (
@@ -616,5 +591,53 @@ export function QuotePanel({ onChoose, chooseLabel, footer, initial }: { onChoos
       </Panel>
       <CourierResults f={f} n={2} onChoose={onChoose} chooseLabel={chooseLabel} footer={footer} empty="Pilih kecamatan tujuan dan isi berat — ongkir semua ekspedisi muncul otomatis." />
     </div>
+  )
+}
+
+/**
+ * Packing choice (DEC-260 §1.3): up to six options (with `Tanpa packing`) are chips with the price on the chip — all
+ * visible, one tap, no popup; a longer catalogue is the platform `<select>` (iOS wheel / Android list).
+ */
+function PackingChoice({ items, value, onChange }: { items: Array<{ name: string; priceIdr: number }>; value: string; onChange: (v: string) => void }) {
+  const options = [{ name: "", label: "Tanpa packing", price: "" }, ...items.map((i) => ({ name: i.name, label: i.name, price: `+${rp(i.priceIdr)}` }))]
+  if (options.length > 6) {
+    return (
+      <>
+        <FieldLabel htmlFor="packing">Packing (opsional)</FieldLabel>
+        <select id="packing" value={value} onChange={(e) => onChange(e.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base md:h-9 md:text-sm">
+          {options.map((o) => (
+            <option key={o.name} value={o.name}>{o.price ? `${o.label} (${o.price})` : o.label}</option>
+          ))}
+        </select>
+      </>
+    )
+  }
+  return (
+    <>
+      <FieldLabel id="packing-label">Packing (opsional)</FieldLabel>
+      <ToggleGroup
+        aria-labelledby="packing-label"
+        // Toggle values are namespaced (`p:` + name), so `Tanpa packing` ("") is a non-empty `p:` and no catalogue name
+        // can collide with it.
+        value={[`p:${value}`]}
+        // A chip cannot be switched off into "nothing chosen": tapping the chosen one keeps it.
+        onValueChange={(v) => {
+          const next = v[0] as string | undefined
+          if (next !== undefined) onChange(next.slice(2))
+        }}
+        variant="outline"
+        spacing={2}
+        className="w-full flex-wrap"
+      >
+        {options.map((o) => (
+          // A long name (up to 40 characters) wraps inside the chip instead of running past the screen edge.
+          <ToggleGroupItem key={o.name} value={`p:${o.name}`} className="h-auto min-h-11 max-w-full min-w-0 flex-wrap gap-x-1.5 px-3 py-1.5 text-left whitespace-normal md:min-h-9">
+            <span className="min-w-0 [overflow-wrap:anywhere]">{o.label}</span>
+            {/* Inherits the chip colour, so the price stays readable on the chosen (filled) chip. */}
+            {o.price ? <span className="text-xs font-semibold whitespace-nowrap tabular-nums">{o.price}</span> : null}
+          </ToggleGroupItem>
+        ))}
+      </ToggleGroup>
+    </>
   )
 }

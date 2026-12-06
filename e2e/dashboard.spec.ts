@@ -13,6 +13,43 @@ test("Dashboard: filter periode, URL, rentang khusus", async ({ page, context, r
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `d${Date.now().toString(36)}`, name: "Gerai Dasbor", connect: true } })).status()).toBe(201)
 
   await page.goto(`${APP}/`)
+  if (page.viewportSize()!.width < 768) {
+    // DEC-260 (TASK-724): on phones the period is the platform <select>; `Tanggal tertentu…` unfolds two native date
+    // inputs in place that apply once both are valid. No layer.
+    const sel = page.getByRole("combobox", { name: /^Periode: 7 hari terakhir/ })
+    await expect(sel).toBeVisible()
+    expect((await sel.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await sel.selectOption("30d")
+    await expect(page).toHaveURL(/\?periode=30d$/)
+    await expect(page.getByRole("combobox", { name: /^Periode: 30 hari terakhir/ })).toBeVisible()
+    await page.goBack()
+    await expect(page.getByRole("combobox", { name: /^Periode: 7 hari terakhir/ })).toBeVisible()
+    const iso = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10)
+    await page.getByRole("combobox", { name: /^Periode:/ }).selectOption("custom")
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await page.getByLabel("Dari", { exact: true }).fill(iso)
+    await page.getByLabel("Sampai", { exact: true }).fill(iso)
+    await expect(page).toHaveURL(/\?dari=\d{4}-\d{2}-\d{2}&sampai=\d{4}-\d{2}-\d{2}$/)
+    // Editing one end then the other keeps both as typed (codex R1): Sampai before Dari applies the swapped range, and
+    // the next Dari edit uses the draft Sampai, not the applied end.
+    const ago = (d: number) => new Date(Date.now() + 7 * 3600_000 - d * 86_400_000).toISOString().slice(0, 10)
+    await page.getByLabel("Sampai", { exact: true }).fill(ago(6))
+    await expect(page).toHaveURL(new RegExp(`dari=${ago(6)}&sampai=${iso}$`))
+    await page.getByLabel("Dari", { exact: true }).fill(ago(3))
+    await expect(page).toHaveURL(new RegExp(`dari=${ago(6)}&sampai=${ago(3)}$`))
+    await expect(page.getByLabel("Sampai", { exact: true })).toHaveValue(ago(6))
+    await page.getByLabel("Dari", { exact: true }).fill("2020-01-01")
+    await expect(page.getByText("Maksimal 180 hari")).toBeVisible()
+    // Back / Forward across a preset applied here shows that preset, not a stale date draft (codex R2).
+    await page.getByRole("combobox", { name: /^Periode:/ }).selectOption("30d")
+    await expect(page).toHaveURL(/\?periode=30d$/)
+    await page.goBack()
+    await expect(page.getByLabel("Sampai", { exact: true })).toHaveValue(ago(3))
+    await page.goForward()
+    await expect(page.getByRole("combobox", { name: /^Periode: 30 hari terakhir/ })).toHaveValue("30d")
+    await expect(page.getByLabel("Dari", { exact: true })).toHaveCount(0)
+    return
+  }
   const trigger = page.getByRole("button", { name: /^Periode: 7 hari terakhir/ })
   await expect(trigger).toBeVisible()
   await expect(page.getByText("Estimasi Laba", { exact: true })).toBeVisible()

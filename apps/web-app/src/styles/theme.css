@@ -110,8 +110,6 @@ html[data-text="besar"] { font-size: 112.5%; }
 html[data-text="sangat-besar"] { font-size: 125%; }
 /* SSR wide-mode toggle (DEC-257): Worker stamps data-shell-wide="1" from host cookie gx_wide=1 before first paint. */
 html[data-shell-wide="1"] { --shell-max-w: none; }
-/* TASK-719: a phone full-screen area search locks the page behind it (set by SearchCombo in area-picker.tsx). */
-html[data-search-lock] { overflow: hidden; }
 
 @layer base {
   * { @apply border-border outline-ring/50; }

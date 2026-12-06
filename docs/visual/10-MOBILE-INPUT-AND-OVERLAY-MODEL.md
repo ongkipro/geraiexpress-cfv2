@@ -35,9 +35,9 @@ changes with it. Scope: the Gerai workspace (`app.`); the Super Admin console on
 | A. Phone header | 7 items, title cut (`Kiriman S…`) | §1.6 |
 | B. `/kasir` new sender / recipient | full-screen sheet; area search stacked on it | form unfolds inside card 1 / 2, `Simpan & pakai` |
 | C. Area field (all forms) | full-screen search on every tap (TASK-719) | §1.3–1.4 in-flow results |
-| D. Weight, packing | `Select` popup over the next fields | chips with the price |
-| E. `/kiriman` list | search squeezed to 48 px; 4 filter rows; 24 px INV link | full-width search, period chips, `⋯` for bulk actions, whole card is the target |
-| F. Period filter | bottom sheet: presets + calendar + dates + `Terapkan` | chips apply at once; `Tanggal…` unfolds two native date inputs |
+| D. Weight, packing | `Select` popup over the next fields | packing: chips with the price (≤ 6), else the platform `<select>`; weight was already inline (number + gram/kg toggle) |
+| E. `/kiriman` list | search squeezed to 48 px; 4 filter rows; 24 px INV link | full-width search, the period `<select>` (§2 F), `⋯` for bulk actions, whole card is the target |
+| F. Period filter | bottom sheet: presets + calendar + dates + `Terapkan` | platform `<select>` of presets with their dates (8 choices, §1.3); `Tanggal tertentu…` unfolds two native date inputs that apply once valid |
 | G. `/kiriman/:slug` | cancel reason and two cancel buttons always open | `Cetak Label` in the commit bar; `Batalkan kiriman…` folded (§1.7) |
 | H. Pickup address | six ways to set the point | area + address + map with `Pakai lokasi saya`; manual coordinates folded |
 

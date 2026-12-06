@@ -1931,3 +1931,21 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Staging 2026-12-06: `a38c27f` deployed (hosted `ci.yml` `47604688255` green on the first attempt;
   `deploy-staging.yml` `47606760210`, Worker `5a45661f-1ba3-4ee9-aec8-329bb605eb82`, no D1/DO migration, probes 5/5).
   Production not deployed; waits for the owner's iPhone check.
+
+## 2026-12-06 — TASK-724 DEC-260 stage 2: in-flow area search, packing chips, phone period select
+
+- `SearchCombo` on phones runs the Base UI Combobox `inline`: the list renders under the field in the page flow, no
+  portal, no fixed layer, no page lock (`data-search-lock` CSS removed). The help, loading, not-found and retry lines
+  are the field's own (visible on phones again). Desktop keeps the anchored popup.
+- Gotchas (Base UI 1.9 inline mode): `aria-expanded` stays `true` whenever the root is inline — override it on the
+  input; there is no dismiss handler, so Escape must be handled (and stopped, or it closes a surrounding Dialog); ↓
+  does not reopen an inline list — open it in the capture phase and replay the key a frame later to highlight; the
+  primitive can reset the nearest scroll container as results change — restore the field on the next frame.
+- Packing: ≤ 6 options are ToggleGroup chips (values namespaced `p:` + name; an empty toggle value is not allowed),
+  else the platform `<select>`. Phone period: the platform `<select>` (eight choices) with `Tanggal tertentu…`
+  unfolding two `type="date"` inputs that apply once valid; the dates are a draft reset only by an outside change.
+- Evidence: `pnpm check` PASS (unit 310, Workers 528, bundle audit 183 files, 0 source maps; a first run stopped at
+  494 Worker tests and passed on rerun); full Playwright (R1 state) 189 passed / 66 skipped / 0 failed; after R2–R4
+  the affected specs (`mobile-search`, `quote`, `auth-stage`, `dashboard`, `admin-shell`, `checkout`, `contacts`,
+  `settings`) passed on 390/768/1280. Mutation: removing `settle()` on blur fails `e2e/mobile-search.spec.ts:7`
+  (scroll 274 → 184). Codex R1–R4 and disposition in `docs/review/TASK-724/`.

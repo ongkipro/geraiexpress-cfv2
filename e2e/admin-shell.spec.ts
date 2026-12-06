@@ -232,11 +232,8 @@ test("DEC-243: utilitas topbar tidak menimpa pencarian; navigasi bulan di HP ≥
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${APP}/`)
-  await page.getByRole("button", { name: /^Periode:/ }).click()
-  for (const name of [/bulan sebelumnya/i, /bulan berikutnya/i]) {
-    const box = (await page.getByRole("dialog").getByRole("button", { name }).boundingBox())!
-    expect(Math.min(box.width, box.height)).toBeGreaterThanOrEqual(44)
-  }
+  // DEC-260: the phone period is a 44 px platform <select>, no calendar layer.
+  expect((await page.getByRole("combobox", { name: /^Periode:/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
 
   // The Super Admin console (environment + TOTP pills on the right) under the same rule, via the local preview login
   // (last: seeding the admin signs this browser context in as that user on app.).
@@ -286,22 +283,17 @@ test("DEC-244: Halaman Publik Gerai, status operasional, packing select", async 
   await page.goto(`${APP}/kasir`)
   // DEC-251A: packing sits in card 3's `Ukuran P×L×T, Packing & Opsi Lain` disclosure.
   await page.getByText("Ukuran P×L×T, Packing & Opsi Lain").click()
-  const trigger = page.locator("#packing")
-  await trigger.evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().top - 200))
-  // Sol R1 #3: the idle trigger keeps the ≥ 3:1 input border token (not a pale slate-200).
-  await page.mouse.move(0, 0)
-  expect(await trigger.evaluate((e) => getComputedStyle(e).borderTopColor)).toBe(await page.evaluate(() => { const i = document.createElement("input"); i.className = "border border-input"; document.body.append(i); const c = getComputedStyle(i).borderTopColor; i.remove(); return c }))
-  await trigger.click()
-  const t = (await trigger.boundingBox())!
-  // The popup zooms in (data-open:zoom-in-95): measure once its box has settled.
-  const content = page.locator("[data-slot=select-content]")
-  await expect(content).toHaveAttribute("data-open", "")
-  await expect.poll(async () => { const a = (await content.boundingBox())!.y; await page.waitForTimeout(80); return Math.abs((await content.boundingBox())!.y - a) }).toBeLessThan(0.1)
-  const popup = (await content.boundingBox())!
-  // A dropdown outside the field (alignItemWithTrigger=false: below, or flipped above near the viewport bottom), never laid over the trigger.
-  expect(popup.y >= t.y + t.height || popup.y + popup.height <= t.y).toBe(true)
-  await expect(page.getByRole("option", { name: /Bubble wrap\s*\+Rp\s?3\.000/ })).toBeVisible()
-  await page.keyboard.press("Escape")
+  // DEC-260: a short catalogue is chips with the price on the chip, no popup; ≥ 44 px on phones.
+  const packing = page.getByRole("group", { name: "Packing (opsional)" })
+  const bubble = packing.getByRole("button", { name: /Bubble wrap\s*\+Rp\s?3\.000/ })
+  await expect(packing.getByRole("button", { name: "Tanpa packing" })).toHaveAttribute("aria-pressed", "true")
+  await bubble.click()
+  await expect(bubble).toHaveAttribute("aria-pressed", "true")
+  // Tapping the chosen chip keeps it chosen (never "nothing").
+  await bubble.click()
+  await expect(bubble).toHaveAttribute("aria-pressed", "true")
+  if (page.viewportSize()!.width < 768) expect((await bubble.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await packing.getByRole("button", { name: "Tanpa packing" }).click()
 
   // Kasir: same public page link, no status icon, /status refused by the API.
   const k = await context.browser()!.newContext()

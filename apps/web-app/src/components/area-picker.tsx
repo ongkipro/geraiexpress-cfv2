@@ -7,7 +7,6 @@ import { Input } from "./ui/input"
 import { InputGroupAddon } from "./ui/input-group"
 import { api, ApiError } from "../lib/api"
 import { useIsMobile } from "../hooks/use-mobile"
-import { useVisualViewport } from "../hooks/use-visual-viewport"
 
 // Mengantar area search (KV-cached server side, TASK-206). The value is only set by choosing a row from the results.
 export interface Area {
@@ -91,9 +90,9 @@ function groupByDistrict(items: Area[]): DistrictGroup[] {
  * pick means; the combobox itself never holds a selected value (`value={null}`), and only typing changes the query,
  * so closing never rewrites or clears the text the operator typed.
  *
- * Phones (TASK-719): focusing the field opens a full-screen search — the same <input> (so the keyboard stays up) is
- * pinned to the top with a back button, the results fill the rest of the screen with the `status` line when there is
- * nothing to pick yet, and the page behind is scroll-locked. Picking, the back button or Escape leaves it.
+ * Phones (DEC-260, TASK-724): no layer at all. The results render in the page flow directly under the field (Base UI
+ * `inline`), and on focus the field scrolls to just below the header so the results sit above the keyboard. The hint,
+ * loading and not-found lines stay the field's own help text. Desktop keeps the anchored popup.
  */
 function SearchCombo<T>({
   id,
@@ -107,14 +106,11 @@ function SearchCombo<T>({
   itemKey,
   itemText,
   listLabel,
-  title,
   placeholder,
   describedBy,
   invalid,
   start,
   end,
-  status,
-  onRetry,
   onEmptyBackspace,
   back,
   children,
@@ -131,17 +127,11 @@ function SearchCombo<T>({
   itemKey: (item: T) => string
   itemText: (item: T) => string
   listLabel: string
-  /** Heading of the phone search sheet (the field's label). */
-  title: string
   placeholder?: string
   describedBy?: string
   invalid?: boolean
   start?: ReactNode
   end?: ReactNode
-  /** Shown in the full-screen phone search while there is no result to pick (hint, loading, not found). */
-  status?: string
-  /** A failed search's retry, offered in the full-screen phone search too (the field's own button is covered there). */
-  onRetry?: () => void
   /** Backspace in the empty field (leaves a drilled-in list). */
   onEmptyBackspace?: () => void
   /** A way back out of a drilled-in list inside the open list itself, for screen readers and keyboards (TASK-722). */
@@ -150,44 +140,56 @@ function SearchCombo<T>({
 }) {
   // The popup lines up with the whole field (icons included), not only the bare <input>.
   const anchor = useComboboxAnchor()
+  const wrap = useRef<HTMLDivElement>(null)
   // A drill-in pick keeps the list open: the close Base UI sends with that pick is ignored (either order).
   const stay = useRef(false)
   const phone = useIsMobile()
-  const [immersive, setImmersive] = useState(false)
-  // Leaving the phone layout (rotation, resize) ends the search, so it never comes back on its own later.
-  if (immersive && !phone) setImmersive(false)
-  const full = phone && immersive
-  // An attribute, not the inline style: the Dialog's own scroll lock owns `overflow` and may restore it in any order.
-  useEffect(() => (full ? lockPage() : undefined), [full])
-  // iOS may pan the visual viewport when the keyboard opens; keep the pinned field inside what is visible.
-  // Only the vertical offset is followed: tracking a pinch-zoomed width would squeeze the field to a few pixels (R3);
-  // when zoomed the operator pans sideways as on any page.
-  const vv = useVisualViewport(full)
-  const vvTop = vv?.top ?? 0
-  // Any focus outside the field and its results (Tab, a script focusing the next field, a focus that went through the
-  // popup or through nothing first) ends the search; a tap on a result or a closed keyboard moves no focus and keeps it.
-  useEffect(() => {
-    if (!full) return
-    const onFocusIn = (e: FocusEvent) => {
-      const to = e.target as HTMLElement | null
-      if (!to || anchor.current?.contains(to) || to.closest("[data-slot=combobox-content]")) return
-      setImmersive(false)
-      onOpenChange(false)
-    }
-    document.addEventListener("focusin", onFocusIn)
-    return () => document.removeEventListener("focusin", onFocusIn)
-  }, [full, anchor, onOpenChange])
-  /** Back arrow / screen-reader close: also drop the keyboard. Escape (`blur=false`) keeps focus and the typed text. */
-  function leave(blur = true) {
-    setImmersive(false)
-    onOpenChange(false)
-    if (blur) inputRef.current?.blur()
+  const shown = open && items.length > 0
+  // Once the keyboard has opened (iOS scrolls on its own first), bring the field just below the sticky header.
+  const lift = useRef(0)
+  const frame = useRef(0)
+  function settle() {
+    window.clearTimeout(lift.current)
+    cancelAnimationFrame(frame.current)
   }
+  useEffect(() => settle, [])
+  function bringUp() {
+    settle()
+    // Instant, not smooth: a running scroll animation could not be cancelled by a focus move (codex R4).
+    lift.current = window.setTimeout(() => anchor.current?.scrollIntoView({ block: "start" }), 250)
+  }
+  /** After each typed character: Base UI may reset the nearest scroll container (the sheet or page, when a short list
+   *  does not scroll) as the results change; put the field back on the next frame, before the operator sees a jump. */
+  function hold() {
+    settle()
+    frame.current = requestAnimationFrame(() => anchor.current?.scrollIntoView({ block: "start" }))
+  }
+  const list = (
+    <>
+      {/* Desktop only: there Base UI hides the chip from assistive tech while the popup is open. The phone list is
+          inline, nothing is hidden, and the chip itself is the way back. */}
+      {back && !phone ? (
+        <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={back.onClick} className="sr-only focus:not-sr-only focus:m-2 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring">
+          {back.label}
+        </button>
+      ) : null}
+      {/* Phones: the list keeps its own (short) scroll box. Base UI resets the nearest scroll container to the top as the
+          query changes; without one that would be the page or the contact sheet, pulling the field out of view. */}
+      <ComboboxList aria-label={listLabel} className={phone ? "max-h-[min(22rem,45dvh)]" : undefined}>
+        {(item: T) => (
+          <ComboboxItem key={itemKey(item)} value={item} className="justify-between pr-2">
+            {children(item)}
+          </ComboboxItem>
+        )}
+      </ComboboxList>
+    </>
+  )
   return (
     <Combobox
       items={items}
       filter={null}
       value={null}
+      inline={phone}
       onValueChange={(v) => {
         if (v == null) return
         if (onPick(v as T) === true) {
@@ -195,73 +197,72 @@ function SearchCombo<T>({
           queueMicrotask(() => (stay.current = false))
           return
         }
-        // A final pick closes the keyboard and the phone search.
-        if (full) inputRef.current?.blur()
-        setImmersive(false)
+        // A final pick on a phone also drops the keyboard: the next step is usually a different field.
+        if (phone) inputRef.current?.blur()
       }}
       inputValue={query}
       onInputValueChange={(v, d) => {
-        if (d.reason === "input-change") onType(v)
+        if (d.reason !== "input-change") return
+        onType(v)
+        if (phone) hold()
       }}
-      open={full || (open && items.length > 0)}
-      onOpenChange={(o, d) => {
+      open={shown}
+      onOpenChange={(o) => {
         if (!o && stay.current) return
-        if (!o && full && d.reason !== "escape-key") return
-        if (!o && full) leave(false)
-        else onOpenChange(o)
+        onOpenChange(o)
       }}
       itemToStringLabel={(v) => itemText(v as T)}
       autoHighlight
     >
-      {full ? (
-        <>
-          {/* Dimmed page behind the sheet; a tap on it closes the search like the `Tutup` button. */}
-          <div aria-hidden data-search-backdrop onMouseDown={(e) => e.preventDefault()} onClick={() => leave()} className="fixed inset-0 z-50 touch-none bg-black/40 animate-in fade-in-0 duration-200" />
-          <div aria-hidden className="h-11" />
-        </>
-      ) : null}
       {/* While no popup is mounted Base UI has nothing to dismiss: drop the open intent when focus leaves, or results
-          arriving after a Tab would open under a field the operator already left. */}
+          arriving after a Tab would open under a field the operator already left. On phones the in-flow list is inside
+          this wrapper, so focus moving into it is not "leaving". */}
       <div
-        ref={anchor}
-        data-search-full={full ? "" : undefined}
-        style={full ? { top: `calc(${vvTop}px + max(0.75rem, env(safe-area-inset-top) + 0.5rem))` } : undefined}
-        className={full ? "fixed inset-x-0 z-[51] touch-none" : undefined}
-        onFocus={() => {
-          if (phone) setImmersive(true)
-        }}
-        onClick={() => {
-          // A tap on a field that kept focus (no new focus event) still opens the search.
-          if (phone && !immersive) setImmersive(true)
-        }}
-        onKeyDown={(e) => {
-          if (full && e.nativeEvent.isComposing) return
-          if (e.key === "Backspace" && !query && onEmptyBackspace) {
-            // The key leaves the drilled-in list; it must not also delete a letter of the restored search.
-            e.preventDefault()
-            onEmptyBackspace()
-          } else if (e.key === "Escape" && full) leave(false)
-          else if (e.key === "Escape" && !(open && items.length > 0)) onOpenChange(false)
-        }}
+        ref={wrap}
+        className="contents"
         onBlur={(e) => {
-          // The phone search ends on `focusin` elsewhere (effect above), not on blur.
-          if (full) return
-          if (!(open && items.length > 0) && !e.currentTarget.contains(e.relatedTarget as Node | null)) onOpenChange(false)
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null) && !(e.relatedTarget as HTMLElement | null)?.closest?.("[data-slot=combobox-content]")) {
+            // Leaving the field cancels a pending lift, so the next field the operator tapped is not scrolled away (R3).
+            settle()
+            if (phone || !shown) onOpenChange(false)
+          }
         }}
       >
-        {/* The sheet slides up from the bottom. The anchor itself never moves (the popup is placed from it), only this
-            inner panel and the popup animate; off the phone search it is `display: contents`. */}
-        <div className={full ? "flex flex-col gap-1 rounded-t-2xl border-b border-border bg-popover px-3 pt-1 pb-3 animate-in fade-in-0 slide-in-from-bottom-48 duration-300 ease-out motion-reduce:animate-none" : "contents"}>
-          {full ? (
-            // Base UI hides everything but the input and the popup from assistive tech while open, so this touch target
-            // is presentational; the popup carries the screen-reader close button.
-            <div className="flex items-center justify-between gap-2 pl-1">
-              <p className="truncate text-base font-semibold text-foreground">{title}</p>
-              <button type="button" data-search-back tabIndex={-1} aria-hidden onMouseDown={(e) => e.preventDefault()} onClick={() => leave()} className="-mr-1 h-11 shrink-0 rounded-md px-3 text-base font-semibold text-primary">
-                Tutup
-              </button>
-            </div>
-          ) : null}
+        <div
+          ref={anchor}
+          className={phone ? "scroll-mt-20" : undefined}
+          onFocus={
+            phone
+              ? () => {
+                  bringUp()
+                  // Coming back to a field that still holds a search shows its results again (the old sheet did too).
+                  if (items.length > 0) onOpenChange(true)
+                }
+              : undefined
+          }
+          onKeyDown={(e) => {
+            if (e.key === "Backspace" && !query && onEmptyBackspace) {
+              // The key leaves the drilled-in list; it must not also delete a letter of the restored search.
+              e.preventDefault()
+              onEmptyBackspace()
+            } else if (e.key === "Escape" && phone && shown && !e.nativeEvent.isComposing) {
+              // Inline mode has no dismiss handler of its own: the key closes only the list and stops here, so a contact
+              // sheet around the field stays open with what was typed (codex R1).
+              e.preventDefault()
+              e.stopPropagation()
+              onOpenChange(false)
+            } else if (e.key === "Escape" && !shown) onOpenChange(false)
+          }}
+          // The inline list has no popup to open: ↓ brings back results closed by Escape (the desktop contract). Capture
+          // phase: the primitive handles the key on the input first.
+          onKeyDownCapture={(e) => {
+            if (e.key === "ArrowDown" && phone && !shown && items.length > 0) {
+              onOpenChange(true)
+              // The list mounts on the next render; replay the key then so ↓ also highlights the first result.
+              requestAnimationFrame(() => inputRef.current?.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true })))
+            }
+          }}
+        >
           <ComboboxInput
             ref={inputRef}
             id={id}
@@ -270,58 +271,25 @@ function SearchCombo<T>({
             autoComplete="off"
             aria-describedby={describedBy}
             aria-invalid={invalid ? true : undefined}
+            // Inline mode reports "expanded" whenever the root is inline; say whether the in-flow list is there.
+            {...(phone ? { "aria-expanded": shown } : {})}
           >
             {start ? <InputGroupAddon align="inline-start">{start}</InputGroupAddon> : null}
             {end ? <InputGroupAddon align="inline-end">{end}</InputGroupAddon> : null}
           </ComboboxInput>
         </div>
+        {phone ? (
+          shown ? (
+            <div data-search-inline className="mt-1.5 rounded-lg border border-border bg-popover text-popover-foreground">
+              {list}
+            </div>
+          ) : null
+        ) : (
+          <ComboboxContent anchor={anchor}>{list}</ComboboxContent>
+        )}
       </div>
-      <ComboboxContent
-        anchor={anchor}
-        sideOffset={full ? 0 : 6}
-        collisionPadding={full ? 0 : undefined}
-        className={full ? "h-(--available-height) max-h-none w-(--anchor-width) max-w-none min-w-0 rounded-none shadow-none ring-0 duration-300 ease-out data-open:zoom-in-100! data-[side=bottom]:slide-in-from-bottom-48! motion-reduce:animate-none" : undefined}
-      >
-        {full ? (
-          <button type="button" onClick={() => leave()} className="sr-only focus:not-sr-only focus:m-2 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring">
-            Tutup pencarian
-          </button>
-        ) : null}
-        {back ? (
-          <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={back.onClick} className="sr-only focus:not-sr-only focus:m-2 focus:rounded-md focus:px-3 focus:py-2 focus:text-sm focus:ring-2 focus:ring-ring">
-            {back.label}
-          </button>
-        ) : null}
-        {full && items.length === 0 && status ? (
-          <div className="flex flex-wrap items-center gap-x-2 px-4 py-3">
-            <p role="status" className="text-sm text-muted-foreground">{status}</p>
-            {onRetry ? (
-              <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={onRetry} className="min-h-11 text-sm font-semibold text-primary underline underline-offset-2">
-                Coba lagi
-              </button>
-            ) : null}
-          </div>
-        ) : null}
-        {/* The last results stay reachable above an open keyboard (the popup itself reaches the layout bottom). */}
-        <ComboboxList aria-label={listLabel} className={full ? "max-h-full" : undefined} style={full && vv?.below ? { paddingBottom: vv.below } : undefined}>
-          {(item: T) => (
-            <ComboboxItem key={itemKey(item)} value={item} className="justify-between pr-2">
-              {children(item)}
-            </ComboboxItem>
-          )}
-        </ComboboxList>
-      </ComboboxContent>
     </Combobox>
   )
-}
-
-// Page lock for the phone full-screen search, counted so one search closing never unlocks another (CSS in theme.css).
-let searchLocks = 0
-function lockPage() {
-  if (searchLocks++ === 0) document.documentElement.setAttribute("data-search-lock", "")
-  return () => {
-    if (--searchLocks === 0) document.documentElement.removeAttribute("data-search-lock")
-  }
 }
 
 const Spinner = () => <Loader2 aria-hidden className="size-4 animate-spin text-muted-foreground" />
@@ -437,10 +405,8 @@ export function AreaPicker({ label, value, onChange, error, endpoint = "/areas" 
         itemKey={(a) => a.id}
         itemText={(a) => formatPlace(a.label)}
         listLabel="Hasil pencarian wilayah"
-        title={label}
         describedBy={`${id}-help`}
         invalid={!!(error || fetchError)}
-        status={fetchError ?? (loading ? "Mencari wilayah…" : searched ? "Wilayah tidak ditemukan. Coba nama kecamatan atau kode pos lain." : "Ketik minimal 3 huruf nama kecamatan, kelurahan, atau kode pos.")}
         end={loading ? <Spinner /> : value || query ? <FieldIconButton label="Hapus pilihan wilayah" onClick={clear}><X className="size-4" /></FieldIconButton> : null}
       >
         {(a) => {
@@ -506,6 +472,8 @@ export function PreciseAreaPicker({
   const [kecQuery, setKecQuery] = useState("")
   const [kelQuery, setKelQuery] = useState("")
   const [prevValueId, setPrevValueId] = useState<string | null>(value?.id ?? null)
+  // Phones: the chip is the way back out of a kecamatan (no hidden duplicate there), so it takes keyboard focus.
+  const phone = useIsMobile()
   const [open, setOpen] = useState(false)
   // The kode pos input stays once shown (typed into, asked for, or a saved code without an area) until the area changes.
   const [editPostal, setEditPostal] = useState(!value && !!postalCode)
@@ -768,17 +736,14 @@ export function PreciseAreaPicker({
           itemKey={(h) => (h.kind === "group" ? `g:${h.g.key}` : h.a.id)}
           itemText={(h) => (h.kind === "group" ? `Kec. ${h.g.district}` : splitLabel(h.a).primary)}
           listLabel={mode === "kel" ? "Hasil pencarian kelurahan" : "Hasil pencarian wilayah"}
-          title={label}
           placeholder={mode === "kel" ? "Pilih atau ketik kelurahan…" : "Ketik kecamatan atau kode pos"}
           describedBy={`${id}-help`}
           invalid={invalid}
-          onRetry={mode === "kec" && kecFetchError ? retryKec : undefined}
-          status={status}
           start={
             mode === "kel" && district ? (
               <button
                 type="button"
-                tabIndex={-1}
+                tabIndex={phone ? 0 : -1}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={leaveDistrict}
                 // While the list is open Base UI hides everything but the input and the list from assistive tech; the
@@ -828,7 +793,14 @@ export function PreciseAreaPicker({
           }}
         </SearchCombo>
         {error ? (
-          <FieldError id={`${id}-help`}>{error}</FieldError>
+          <FieldError id={`${id}-help`} className="flex flex-wrap items-center gap-x-2">
+            <span>{error}</span>
+            {fetchError && mode === "kec" ? (
+              <button type="button" className="min-h-11 font-semibold underline underline-offset-2 md:min-h-0" onClick={retryKec}>
+                Coba lagi
+              </button>
+            ) : null}
+          </FieldError>
         ) : fetchError ? (
           <FieldError id={`${id}-help`} className="flex flex-wrap items-center gap-x-2">
             <span>{fetchError}</span>
@@ -840,7 +812,7 @@ export function PreciseAreaPicker({
           </FieldError>
         ) : mode === "kel" && district ? (
           <FieldDescription id={`${id}-help`}>
-            Pilih kelurahan di Kec. {district.district} agar kode pos terisi otomatis.
+            {kelOptions.length === 0 ? status : `Pilih kelurahan di Kec. ${district.district} agar kode pos terisi otomatis.`}
             <span className="sr-only"> Kosongkan kolom lalu tekan Backspace untuk mengganti kecamatan.</span>
           </FieldDescription>
         ) : mode === "chosen" ? (
@@ -863,11 +835,12 @@ export function PreciseAreaPicker({
             </span>
           </p>
         ) : (
-          // Phones: the search sheet says the same; screen readers keep it.
-          <FieldDescription id={`${id}-help`} className={kecSearched && kecHits.length === 0 ? undefined : "max-md:sr-only"}>
-            {kecSearched && kecHits.length === 0
-              ? "Wilayah tidak ditemukan. Coba ejaan lain atau kode pos."
-              : `Ketik kecamatan, kelurahan, atau kode pos${optional ? " (opsional)" : ""}, lalu pilih dari daftar.`}
+          <FieldDescription id={`${id}-help`}>
+            {kecLoading
+              ? status
+              : kecSearched && kecHits.length === 0
+                ? "Wilayah tidak ditemukan. Coba ejaan lain atau kode pos."
+                : `Ketik kecamatan, kelurahan, atau kode pos${optional ? " (opsional)" : ""}, lalu pilih dari daftar.`}
           </FieldDescription>
         )}
       </Field>

@@ -9,12 +9,12 @@ import { Field, FieldError, FieldLabel } from "../ui/field"
 import { Input } from "../ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
 import { sanitizeDateDmy } from "../../lib/input"
-import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from "../ui/sheet"
 import { useIsMobile } from "../../hooks/use-mobile"
 
 // `PeriodFilter` (DEC-221, visual 08 §1): WIB presets apply at once; a custom range needs `Terapkan`. Desktop =
-// popover with preset list + two-month calendar; phone = bottom sheet with chips + one month. No future days,
-// max 180 days. The caller owns URL state (`?periode=` or `?dari=&sampai=`).
+// popover with preset list + two-month calendar. Phone (DEC-260, TASK-724) = no layer: the platform `<select>` of the
+// seven presets (each with its dates) plus `Tanggal tertentu…`, which unfolds two native date inputs in place that
+// apply as soon as both are valid. No future days, max 180 days. The caller owns URL state (`?periode=` or `?dari=&sampai=`).
 const toDate = (day: string) => new Date(`${day}T00:00:00`)
 const toDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 // Two months show the previous and the current month (future days are disabled).
@@ -47,31 +47,93 @@ export function PeriodFilter({ value, onChange }: { value: Period; onChange: (p:
     onChange(p)
     setOpen(false)
   }
-  if (mobile) {
-    return (
-      <>
-        {trigger(() => setOpen(true))}
-        <Sheet open={open} onOpenChange={setOpen}>
-          <SheetContent side="bottom" className="max-h-[92dvh] overflow-y-auto">
-            {/* TASK-721: the title row is as tall as the 44 px close button, so both share one centre line. */}
-            <SheetHeader className="min-h-17 justify-center py-3 pr-14"><SheetTitle>Pilih periode</SheetTitle></SheetHeader>
-            <Body value={value} onPick={pick} onCancel={() => setOpen(false)} months={1} chips />
-          </SheetContent>
-        </Sheet>
-      </>
-    )
-  }
+  if (mobile) return <PhonePeriod value={value} onChange={onChange} label={aria} />
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={trigger()} />
       <PopoverContent align="end" className="w-auto max-w-[calc(100vw-2rem)] p-0">
-        <Body value={value} onPick={pick} onCancel={() => setOpen(false)} months={2} chips={false} />
+        <Body value={value} onPick={pick} onCancel={() => setOpen(false)} months={2} />
       </PopoverContent>
     </Popover>
   )
 }
 
-function Body({ value, onPick, onCancel, months, chips }: { value: Period; onPick: (p: Period) => void; onCancel: () => void; months: 1 | 2; chips: boolean }) {
+function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: Period) => void; label: string }) {
+  const [now] = useState(() => Date.now())
+  const today = wibDay(now)
+  const [custom, setCustom] = useState(!value.preset)
+  // The two dates are the operator's draft: applying a range never rewrites (or remounts) them, so editing one end then
+  // the other keeps both as typed even when the first edit applied a swapped range (codex R1).
+  const [dari, setDari] = useState(value.from)
+  const [sampai, setSampai] = useState(value.to)
+  const [error, setError] = useState<string | null>(null)
+  // A period that changed from outside (Back, a link) resets the draft; one this control applied does not.
+  const keyOf = (p: Period) => p.preset ?? `${p.from}_${p.to}`
+  const [seen, setSeen] = useState(keyOf(value))
+  const [mine, setMine] = useState<string | null>(null)
+  if (keyOf(value) !== seen) {
+    setSeen(keyOf(value))
+    if (mine !== keyOf(value)) {
+      // An outside change also forgets what this control applied, so Back then Forward to that period resets too.
+      setMine(null)
+      setCustom(!value.preset)
+      setDari(value.from)
+      setSampai(value.to)
+      setError(null)
+    }
+  }
+  function apply(p: Period) {
+    setMine(keyOf(p))
+    onChange(p)
+  }
+  function tryApply(a: string, b: string) {
+    if (!a || !b) return
+    const r = resolveCustom(a, b, now)
+    if (!r.ok) return setError(r.message)
+    setError(null)
+    apply(r.period)
+  }
+  return (
+    <div className="flex w-full flex-col gap-2">
+      <div className="relative">
+        <CalendarIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+        <select
+          aria-label={label}
+          value={custom ? "custom" : (value.preset ?? "custom")}
+          onChange={(e) => {
+            const v = e.target.value
+            setError(null)
+            if (v === "custom") return setCustom(true)
+            setCustom(false)
+            apply(resolvePreset(v as Preset, now))
+          }}
+          className="h-11 w-full appearance-none rounded-lg border border-input bg-background pr-9 pl-9 text-base font-medium tabular-nums"
+        >
+          {PRESETS.map((p) => (
+            <option key={p.id} value={p.id}>{`${p.label} · ${rangeLabel(resolvePreset(p.id, now))}`}</option>
+          ))}
+          <option value="custom">{!value.preset && !custom ? rangeLabel(value) : "Tanggal tertentu…"}</option>
+        </select>
+        <ChevronDownIcon aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
+      </div>
+      {custom ? (
+        <div className="grid grid-cols-2 gap-2">
+          <Field className="min-w-0">
+            <FieldLabel htmlFor="periode-dari">Dari</FieldLabel>
+            <Input id="periode-dari" type="date" max={today} value={dari} onChange={(e) => { setDari(e.target.value); tryApply(e.target.value, sampai) }} className="tabular-nums" />
+          </Field>
+          <Field className="min-w-0">
+            <FieldLabel htmlFor="periode-sampai">Sampai</FieldLabel>
+            <Input id="periode-sampai" type="date" max={today} value={sampai} onChange={(e) => { setSampai(e.target.value); tryApply(dari, e.target.value) }} className="tabular-nums" />
+          </Field>
+          {error ? <FieldError className="col-span-2">{error}</FieldError> : null}
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function Body({ value, onPick, onCancel, months }: { value: Period; onPick: (p: Period) => void; onCancel: () => void; months: 1 | 2 }) {
   const [now] = useState(() => Date.now())
   const today = wibDay(now)
   const [range, setRange] = useState<DateRange | undefined>({ from: toDate(value.from), to: toDate(value.to) })
@@ -93,13 +155,7 @@ function Body({ value, onPick, onCancel, months, chips }: { value: Period; onPic
     if (!r.ok) return setError(r.message)
     onPick(r.period)
   }
-  const presetList = chips ? (
-    <div role="group" aria-label="Pilihan cepat" className="flex flex-wrap gap-2 px-4">
-      {PRESETS.map((p) => (
-        <button key={p.id} type="button" aria-pressed={value.preset === p.id} onClick={() => choosePreset(p.id)} className={`h-11 rounded-lg border px-3.5 text-base transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-9 md:text-sm ${value.preset === p.id ? "border-primary bg-primary/10 font-medium text-primary" : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 active:bg-slate-100"}`}>{p.label}</button>
-      ))}
-    </div>
-  ) : (
+  const presetList = (
     // DEC-243 (AdsBookCMS AdminDateRangeFilter proportions): slim 160 px preset column, compact rows, check on the active one.
     <div className="flex w-40 shrink-0 flex-col gap-0.5 border-r border-slate-100 p-1.5">
       <p className="px-2.5 pt-1 pb-1.5 text-xs font-semibold text-muted-foreground">Periode (WIB)</p>
@@ -113,24 +169,18 @@ function Body({ value, onPick, onCancel, months, chips }: { value: Period; onPic
   )
   const fields = (
     <>
-      <Field className={chips ? "min-w-0" : "w-28 gap-1"}>
-        <FieldLabel htmlFor="periode-dari" className={chips ? undefined : "text-xs text-muted-foreground"}>Dari</FieldLabel>
-        <Input id="periode-dari" value={dari} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className={chips ? undefined : "md:h-8 md:text-xs tabular-nums"} onChange={(e) => { setDari(sanitizeDateDmy(e.target.value)); setError(null) }} />
+      <Field className="w-28 gap-1">
+        <FieldLabel htmlFor="periode-dari" className="text-xs text-muted-foreground">Dari</FieldLabel>
+        <Input id="periode-dari" value={dari} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className="md:h-8 md:text-xs tabular-nums" onChange={(e) => { setDari(sanitizeDateDmy(e.target.value)); setError(null) }} />
       </Field>
-      {chips ? null : <span aria-hidden className="pb-1.5 text-xs text-muted-foreground">–</span>}
-      <Field className={chips ? "min-w-0" : "w-28 gap-1"}>
-        <FieldLabel htmlFor="periode-sampai" className={chips ? undefined : "text-xs text-muted-foreground"}>Sampai</FieldLabel>
-        <Input id="periode-sampai" value={sampai} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className={chips ? undefined : "md:h-8 md:text-xs tabular-nums"} onChange={(e) => { setSampai(sanitizeDateDmy(e.target.value)); setError(null) }} />
+      <span aria-hidden className="pb-1.5 text-xs text-muted-foreground">–</span>
+      <Field className="w-28 gap-1">
+        <FieldLabel htmlFor="periode-sampai" className="text-xs text-muted-foreground">Sampai</FieldLabel>
+        <Input id="periode-sampai" value={sampai} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className="md:h-8 md:text-xs tabular-nums" onChange={(e) => { setSampai(sanitizeDateDmy(e.target.value)); setError(null) }} />
       </Field>
     </>
   )
-  const custom = chips ? (
-    <div className="flex flex-col gap-3 p-3">
-      <Calendar mode="range" numberOfMonths={months} locale={idLocale} weekStartsOn={1} selected={range} onSelect={onSelect} defaultMonth={toDate(value.to)} disabled={{ after: toDate(today) }} className="[--cell-size:2.75rem]" />
-      <div className="grid grid-cols-2 gap-3 border-t pt-3">{fields}</div>
-      {error ? <FieldError>{error}</FieldError> : null}
-    </div>
-  ) : (
+  const custom = (
     // ~31 px day cells (fixed: the shared Calendar stretches `w-full` cells to the column), 12 px numbers, 11 px weekday
     // heads; one footer row: Dari – Sampai · Batal Terapkan.
     <div className="flex flex-col gap-2.5 p-2.5">
@@ -145,18 +195,6 @@ function Body({ value, onPick, onCancel, months, chips }: { value: Period; onPic
       {error ? <FieldError>{error}</FieldError> : null}
     </div>
   )
-  if (chips) {
-    return (
-      <>
-        {presetList}
-        {custom}
-        <SheetFooter className="sticky bottom-0 grid grid-cols-2 gap-2 border-t bg-popover">
-          <Button variant="outline" size="lg" onClick={onCancel}>Batal</Button>
-          <Button size="lg" onClick={apply}>Terapkan</Button>
-        </SheetFooter>
-      </>
-    )
-  }
   return (
     <div className="flex">
       {presetList}

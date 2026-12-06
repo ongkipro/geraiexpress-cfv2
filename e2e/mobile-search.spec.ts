@@ -1,10 +1,10 @@
 import { expect, test } from "./fixtures"
 import { APP, lastMail, uniqueEmail } from "./helpers"
 
-// TASK-719: on phones an area search is a full-screen layer — the field pins to the top, the results fill the rest of
-// the screen, and the page (or the contact sheet) behind it never scrolls while the search is open.
-// TASK-720: the layer is a sheet that slides up from the bottom, titled with the field label, over a dimmed page.
-test("Phone area search: sheet, background locked, Tutup and backdrop close", async ({ page, context, request }, info) => {
+// DEC-260 (TASK-724, replaces the TASK-719/720 full-screen search): on phones an area search opens no layer. The
+// results render in the page flow directly under the field, the field scrolls up under the header, nothing is fixed
+// or locked, and a pick, Escape or focus elsewhere closes the list.
+test("Phone area search: results in the page flow, no layer", async ({ page, context, request }, info) => {
   test.skip(info.project.name !== "phone-390", "phone-only behaviour")
   const email = uniqueEmail("e2e-cari")
   const api = context.request
@@ -13,87 +13,92 @@ test("Phone area search: sheet, background locked, Tutup and backdrop close", as
   const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
   await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Cari", password: "cari-e2e-kuat-1" } })
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `c${Date.now().toString(36)}`, name: "Gerai Cari", connect: true } })).status()).toBe(201)
-
-  const scrolled = () => page.evaluate(() => window.scrollY + [...document.querySelectorAll("[data-slot=dialog-content] *")].reduce((a, d) => a + d.scrollTop, 0))
   const vw = page.viewportSize()!
+  const list = page.getByRole("listbox", { name: "Hasil pencarian wilayah" })
+  const noLayer = async () => {
+    await expect(page.locator("[data-slot=combobox-content]")).toHaveCount(0)
+    expect(await page.evaluate(() => [...document.querySelectorAll("[data-search-inline], [data-search-inline] *")].some((e) => getComputedStyle(e).position === "fixed"))).toBe(false)
+  }
 
-  // Inside the `Penerima Baru` sheet (full screen on phones).
+  // On a page (Cek Ongkir Cepat): the list sits under the field, inside the page.
+  await page.goto(`${APP}/kasir/cek-cepat`)
+  const dest = page.getByLabel("Kecamatan tujuan")
+  // A focus lift still pending when focus moves on is cancelled: the page stays where the next field put it (codex R3/R4).
+  await page.setViewportSize({ width: vw.width, height: 420 })
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
+  await dest.focus()
+  await page.getByLabel("Berat paket").focus()
+  const y1 = await page.evaluate(() => window.scrollY)
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => window.scrollY)).toBe(y1)
+  await page.setViewportSize(vw)
+  await page.evaluate(() => window.scrollTo(0, 0))
+  await dest.tap()
+  await dest.fill("tebet")
+  await expect(list.getByRole("option").first()).toBeVisible()
+  await noLayer()
+  const fb = (await dest.boundingBox())!
+  const lb = (await list.boundingBox())!
+  expect(lb.y).toBeGreaterThanOrEqual(fb.y + fb.height)
+  expect(lb.x).toBeGreaterThanOrEqual(0)
+  expect(lb.x + lb.width).toBeLessThanOrEqual(vw.width)
+  // The field came up under the header (scroll-margin), leaving room for the results above a keyboard.
+  await expect.poll(async () => Math.round((await dest.boundingBox())!.y)).toBeLessThan(vw.height * 0.35)
+  // Escape closes the list and keeps focus and the typed text; ↓ reopens it (the desktop keyboard contract).
+  await page.keyboard.press("Escape")
+  await expect(list).toHaveCount(0)
+  await expect(dest).toBeFocused()
+  await expect(dest).toHaveValue("tebet")
+  await page.keyboard.press("ArrowDown")
+  await expect(list.getByRole("option").first()).toBeVisible()
+  // A tap picks: the list closes and the keyboard drops.
+  await list.getByRole("option", { name: /Tebet Barat/ }).tap()
+  await expect(list).toHaveCount(0)
+  await expect(dest).not.toBeFocused()
+
+  // Inside the `Penerima Baru` sheet: still one layer (the sheet), the list in the sheet's own flow.
   await page.goto(`${APP}/kasir`)
   await page.getByRole("button", { name: "Penerima baru" }).click()
   const sheet = page.getByRole("dialog")
-  // Measured once the open animation (zoom-in) has settled.
-  await expect.poll(async () => Math.round((await sheet.boundingBox())!.height)).toBe(vw.height)
-  // TASK-720: empty name and phone fields say what to type.
   await expect(sheet.getByLabel("Nama penerima")).toHaveAttribute("placeholder", "Masukkan nama penerima")
   await expect(sheet.getByLabel("Nomor HP penerima")).toHaveAttribute("placeholder", "Masukkan nomor HP / WhatsApp")
   const kec = sheet.getByLabel("Wilayah tujuan")
   await kec.tap()
-  const head = page.locator("[data-search-full]")
-  await expect(head).toBeVisible()
-  await expect(page.getByRole("status").filter({ hasText: "Ketik minimal 3 huruf" })).toBeVisible()
+  await expect(sheet.getByText(/Ketik kecamatan, kelurahan, atau kode pos/)).toBeVisible()
   await kec.fill("tebet")
-  const list = page.getByRole("listbox", { name: "Hasil pencarian wilayah" })
-  await expect(list.getByRole("option", { name: /Tebet Barat/ })).toBeVisible()
-  await expect(head.getByText("Wilayah tujuan", { exact: true })).toBeVisible()
-  const hb = (await head.boundingBox())!
-  // A strip of the dimmed page stays visible above the sheet.
-  expect(hb.y).toBeGreaterThanOrEqual(8)
-  expect(hb.y).toBeLessThan(24)
-  expect(Math.round(hb.width)).toBe(vw.width)
-  // Measured once the slide-up has settled: the results start under the field and reach the bottom edge.
-  const popup = page.locator("[data-slot=combobox-content]")
-  await expect.poll(async () => { const pb = (await popup.boundingBox())!; return [Math.round(pb.y), Math.round(pb.y + pb.height)] }).toEqual([Math.round(hb.y + hb.height), vw.height])
-  const before = await scrolled()
-  await page.mouse.move(vw.width / 2, vw.height - 100)
-  await page.mouse.wheel(0, 600)
-  await page.waitForTimeout(300)
-  expect(await scrolled()).toBe(before)
-  await list.getByRole("option", { name: /Tebet Barat/ }).tap()
-  await expect(head).toHaveCount(0)
+  await expect(sheet.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ })).toBeVisible()
+  await noLayer()
+  await expect(page.getByRole("dialog")).toHaveCount(1)
+  // Escape closes only the list: the sheet and what was typed stay (codex R1).
+  await sheet.getByLabel("Nama penerima").fill("Rina Kartika")
+  await kec.fill("tebet")
+  await expect(list.getByRole("option").first()).toBeVisible()
+  await kec.press("Escape")
+  await expect(list).toHaveCount(0)
+  await expect(sheet).toBeVisible()
+  await expect(sheet.getByLabel("Nama penerima")).toHaveValue("Rina Kartika")
+  await expect(kec).toHaveValue("tebet")
+  await kec.press("ArrowDown")
+  await sheet.getByRole("option", { name: /Tebet Barat/ }).tap()
+  await expect(list).toHaveCount(0)
   await expect(sheet.getByText(/Tebet Barat, Tebet, Jakarta Selatan/)).toBeVisible()
-  // A second tap on the same field reopens the search; `Tutup` and a tap on the dimmed page close it without changing
-  // the choice.
-  await kec.tap()
-  await expect(head).toBeVisible()
-  await page.locator("[data-search-back]").tap()
-  await expect(head).toHaveCount(0)
-  await kec.tap()
-  await expect(head).toBeVisible()
-  await page.locator("[data-search-backdrop]").tap({ position: { x: vw.width / 2, y: 4 } })
-  await expect(head).toHaveCount(0)
-  await expect(page.locator("html")).not.toHaveAttribute("data-search-lock")
-  await expect(sheet.getByText(/Tebet Barat, Tebet, Jakarta Selatan/)).toBeVisible()
-  // Focus moving to another field (Tab, script) ends the search and releases the page lock.
-  await kec.tap()
-  await expect(page.locator("html")).toHaveAttribute("data-search-lock", "")
+  // Focus moving to another field closes an open list.
+  await kec.fill("tebet")
+  await expect(list.getByRole("option").first()).toBeVisible()
   await sheet.getByLabel("Alamat lengkap").focus()
-  await expect(head).toHaveCount(0)
-  await expect(page.locator("html")).not.toHaveAttribute("data-search-lock")
+  await expect(list).toHaveCount(0)
+  // A pending lift is cancelled with the focus move: the next field stays where the operator tapped it (codex R3/R4),
+  // also when nothing was typed (only the focus lift was pending).
+  await kec.focus()
+  await sheet.getByLabel("Alamat lengkap").focus()
+  const alamatY = (await sheet.getByLabel("Alamat lengkap").boundingBox())!.y
+  await page.waitForTimeout(500)
+  expect(Math.round((await sheet.getByLabel("Alamat lengkap").boundingBox())!.y)).toBe(Math.round(alamatY))
   // Batal and Simpan share one row on phones.
   const batal = (await sheet.getByRole("button", { name: "Batal" }).boundingBox())!
   const simpan = (await sheet.getByRole("button", { name: "Simpan" }).boundingBox())!
   expect(Math.round(batal.y)).toBe(Math.round(simpan.y))
   await sheet.getByRole("button", { name: "Batal" }).tap()
-
-  // On a page (Cek Ongkir Cepat): the page behind does not scroll; Escape closes.
-  await page.goto(`${APP}/kasir/cek-cepat`)
-  const dest = page.getByLabel("Kecamatan tujuan")
-  await dest.tap()
-  await dest.fill("tebet")
-  await expect(page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option").first()).toBeVisible()
-  await expect(page.locator("html")).toHaveAttribute("data-search-lock", "")
-  const y0 = await scrolled()
-  await page.mouse.wheel(0, 600)
-  await page.waitForTimeout(300)
-  expect(await scrolled()).toBe(y0)
-  await page.keyboard.press("Escape")
-  await expect(head).toHaveCount(0)
-  await expect(page.locator("html")).not.toHaveAttribute("data-search-lock")
-  // Escape keeps focus and the typed text; ↓ reopens the list (the desktop keyboard contract, quote.spec.ts).
-  await expect(dest).toBeFocused()
-  await expect(dest).toHaveValue("tebet")
-  await page.keyboard.press("ArrowDown")
-  await expect(page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option").first()).toBeVisible()
 })
 
 // TASK-719 R1: between `sm` and `md` (640–767 px) the contact sheet still fills the screen; on desktop it stays a centred
@@ -225,7 +230,6 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
   await page.locator('button[aria-label="Hapus pencarian wilayah"]').click()
   await expect(sheet.getByLabel(/^Wilayah pengirim/)).toHaveValue("")
   await expect(sheet.getByLabel(/^Kode pos$/)).toHaveValue("40135")
-  if (await page.locator("[data-search-full]").count()) await page.locator("[data-search-back]").tap()
   await sheet.getByLabel(/^Kode pos$/).fill("")
   await expect(sheet.getByLabel(/^Kode pos$/)).toBeVisible()
   // No box inside the sheet: the area fields line up with the name field.
@@ -264,20 +268,15 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
   await expect(page.getByRole("dialog", { name: "Penerima Baru" }).getByLabel("Nomor HP penerima")).toHaveAttribute("autocomplete", "off")
   await page.getByRole("dialog").getByRole("button", { name: "Batal" }).tap()
 
-  // Period sheet: title and close share a line, the two dates split the width.
+  // Period (DEC-260): `Tanggal tertentu…` unfolds two native dates in place that split the width; no layer.
   await page.goto(`${APP}/`)
-  await page.getByRole("button", { name: /^Periode:/ }).click()
-  const ps = page.getByRole("dialog", { name: "Pilih periode" })
-  await expect(ps).toBeVisible()
-  await expect.poll(async () => {
-    const a = (await ps.getByRole("heading", { name: "Pilih periode" }).boundingBox())!
-    const c = (await ps.locator("[data-slot=sheet-close]").boundingBox())!
-    return Math.abs(a.y + a.height / 2 - (c.y + c.height / 2)) <= 4
-  }).toBe(true)
-  const dari = (await ps.getByLabel("Dari").boundingBox())!
-  const sampai = (await ps.getByLabel("Sampai").boundingBox())!
+  await page.getByRole("combobox", { name: /^Periode:/ }).selectOption("custom")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page.getByLabel("Dari", { exact: true })).toHaveAttribute("type", "date")
+  const dari = (await page.getByLabel("Dari", { exact: true }).boundingBox())!
+  const sampai = (await page.getByLabel("Sampai", { exact: true }).boundingBox())!
   expect(Math.round(dari.width)).toBe(Math.round(sampai.width))
-  expect(sampai.x + sampai.width).toBeGreaterThan(page.viewportSize()!.width - 24)
+  expect(Math.round(dari.y)).toBe(Math.round(sampai.y))
 })
 
 // TASK-722: one Wilayah field replaces Kecamatan → Kelurahan → Kode pos. A kecamatan drills in place (chip + its
@@ -316,7 +315,7 @@ test("Wilayah field: drill into a kecamatan, back out, kode pos search, kode pos
   await expect(area).toBeFocused()
   await expect(area).toHaveValue("")
   await expect(chip).toBeVisible()
-  if (phone) await expect(page.locator("[data-search-full]")).toBeVisible()
+  if (phone) await expect(page.locator("[data-slot=combobox-content]")).toHaveCount(0)
   // codex R1: the field's ✕ clears only the kelurahan filter; the kecamatan stays.
   await area.fill("panj")
   await expect(kelurahan.getByRole("option")).toHaveCount(1)
@@ -348,7 +347,7 @@ test("Wilayah field: drill into a kecamatan, back out, kode pos search, kode pos
   await area.fill("61216")
   await wilayah.getByRole("option", { name: /Panjunan, Sukodono/i }).click()
   await expect(area).toHaveValue(/Panjunan, Sukodono, Sidoarjo/i)
-  if (phone) await expect(page.locator("[data-search-full]")).toHaveCount(0)
+  await expect(page.getByRole("listbox")).toHaveCount(0)
   await expect(sheet.getByText(/Kode pos 61216/)).toBeVisible()
   await expect(sheet.getByLabel(/^Kode pos$/)).toHaveCount(0)
   await sheet.getByRole("button", { name: "Ubah kode pos" }).click()
