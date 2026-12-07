@@ -161,12 +161,12 @@ export function DaftarPage() {
           <div className="flex flex-col gap-2">
             <TextField label="Nama gerai" name="businessName" placeholder="Contoh: Gerai Berkah Jaya" value={businessName} onChange={(v) => { setBusinessName(v); if (!slugEdited) setSlug(slugify(v)) }} error={fieldErrors.businessName} required maxLength={80} />
             {/* DEC-250: the live address pill; `Ubah` (or a server slug error) opens the editor. */}
-            <div data-domain-pill className="flex items-center gap-2 rounded-2xl bg-[#F4F6FA] py-1.5 pr-1.5 pl-3 sm:gap-3 sm:pl-3.5">
+            <div data-domain-pill className="flex items-center gap-2 rounded-2xl bg-gx-tile py-1.5 pr-1.5 pl-3 sm:gap-3 sm:pl-3.5">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-mono text-xs font-semibold [overflow-wrap:anywhere] text-slate-900 sm:text-[13px]">{slug || "namagerai"}.geraimitra.com</span>
                 <span className={`text-xs font-semibold ${!slugEdited && slug ? "text-green-700" : "text-slate-500"}`}>{slugEdited ? "Diubah manual" : slug ? "✓ Otomatis" : "Diisi dari nama gerai"}</span>
               </span>
-              <button type="button" aria-expanded={slugOpen || Boolean(fieldErrors.slug)} aria-controls="slug-editor" onClick={() => setSlugOpen((v) => !v)} className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-white px-3 text-[13px] sm:px-4 font-bold text-[#0B4FE3] shadow-[0_1px_2px_rgb(15_23_42/0.08)] hover:bg-[#EEF4FF] md:min-h-9">
+              <button type="button" aria-expanded={slugOpen || Boolean(fieldErrors.slug)} aria-controls="slug-editor" onClick={() => setSlugOpen((v) => !v)} className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-white px-3 text-[13px] sm:px-4 font-bold text-gx-action shadow-[0_1px_2px_rgb(15_23_42/0.08)] hover:bg-gx-action-tint md:min-h-9">
                 Ubah
               </button>
             </div>

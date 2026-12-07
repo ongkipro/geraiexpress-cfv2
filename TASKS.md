@@ -79,6 +79,17 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-728 (Sheets fit above the keyboard, WebKit iPhone project, auth brand tokens, R2, follow-up of TASK-727):**
+  DONE 2026-12-07 (branch `task-728`; codex R1–R2 in `docs/review/TASK-728/`). Requirement: close the gaps left after
+  TASK-727 — (a) on phones with the keyboard open every `Sheet` spans the visible area and scrolls inside it (the
+  print / reprint sheet's reason field and buttons stay reachable); (b) Playwright gets an `iphone-webkit` project
+  (Safari engine, `iPhone 13` profile at 390×844) on the phone specs (`mobile-search`, `print`), run in CI; (c) the
+  auth stage's raw brand hex becomes Tailwind tokens (`gx-navy`, `gx-action*`, `gx-tile`, values from visual 09).
+  Allowed paths: `apps/web-app/src/{components/ui/sheet.tsx,styles/theme.css,components/auth/{auth-card,text-field}.tsx,routes/daftar/page.tsx}`,
+  `playwright.config.ts`, `.github/workflows/ci.yml`, `e2e/{helpers.ts,print.spec.ts,mobile-search.spec.ts}`,
+  `docs/visual/10`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-728/`. Done when: the reprint reason and button are
+  inside the visible strip with the keyboard open; the WebKit project passes locally and in CI; no raw hex is left in
+  `apps/web-app/src` classes.
 - **TASK-727 (Phone menu search as a page + whole-app phone scan, R2, owner iPhone review 2026-12-07):** DONE
   2026-12-07; STAGING `788113c` (Worker `ef582c8a`) (branch `task-727`; codex R1–R7 in `docs/review/TASK-727/`). Requirement: the header search on iPhone
   was a fixed dialog — the page scrolled behind it and iOS panned it off its place. Below 768 px the search is now a

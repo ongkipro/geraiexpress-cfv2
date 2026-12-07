@@ -23,8 +23,8 @@ changes with it. Scope: the Gerai workspace (`app.`); the Super Admin console on
    `data-commit-bar` and is hidden under `html[data-keyboard]`, set from `visualViewport` (unzoomed, visible area
    > 150 px shorter than the layout) — never from focus, so a keyboard closed without a blur brings the bar back; the
    bottom navigation is already gone on fields and INV pages; the contact sheet and other dialogs size themselves to
-   the visible area (TASK-720). Known gaps: the reprint sheet (`print/drawer.tsx`, reason field) still uses the layout
-   height; a browser that resizes the layout viewport for the keyboard (some Android setups) shows no difference, so
+   the visible area (TASK-720), and so does every side / top / bottom sheet, scrolling inside it (print and reprint
+   sheet included, TASK-728). Known gap: a browser that resizes the layout viewport for the keyboard (some Android setups) shows no difference, so
    its bar stays above the keyboard.
 5. **One commit bar.** A screen that saves or issues something has one sticky bottom bar with the single primary; it
    replaces the bottom navigation.

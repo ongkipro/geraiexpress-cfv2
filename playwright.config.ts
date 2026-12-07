@@ -13,6 +13,9 @@ if (!(process.env.GX_REUSE_SERVER && process.env.GX_REUSE_SERVER !== "0")) prune
 // GX_REUSE_SERVER=1 attaches to a `wrangler dev` already listening on GX_E2E_PORT.
 const buildCmd = process.env.GX_SKIP_BUILD && process.env.GX_SKIP_BUILD !== "0" ? "" : "pnpm build && "
 
+// Chromium projects: locally the installed Google Chrome is used (no browser download); CI installs Playwright's Chromium.
+const chromium = { ...devices["Desktop Chrome"], ...(process.env.CI ? {} : { channel: "chrome" }), launchOptions: { args: ["--password-store=basic"] } }
+
 export default defineConfig({
   testDir: "e2e",
   timeout: 60_000,
@@ -22,14 +25,18 @@ export default defineConfig({
   use: {
     baseURL: `http://app.geraiexpress.localhost:${port}`,
     trace: "retain-on-failure",
-    // Locally the installed Google Chrome is used (no browser download); CI installs Playwright's Chromium.
-    ...(process.env.CI ? {} : { channel: "chrome" }),
-    launchOptions: { args: ["--password-store=basic"] },
   },
   projects: [
-    { name: "phone-390", use: { ...devices["Desktop Chrome"], viewport: { width: 390, height: 844 }, hasTouch: true } },
-    { name: "tablet-768", use: { ...devices["Desktop Chrome"], viewport: { width: 768, height: 1024 } } },
-    { name: "desktop-1280", use: { ...devices["Desktop Chrome"], viewport: { width: 1280, height: 800 } } },
+    { name: "phone-390", use: { ...chromium, viewport: { width: 390, height: 844 }, hasTouch: true } },
+    { name: "tablet-768", use: { ...chromium, viewport: { width: 768, height: 1024 } } },
+    { name: "desktop-1280", use: { ...chromium, viewport: { width: 1280, height: 800 } } },
+    // TASK-728: Safari's engine on the phone specs (header search, keyboard fit, print sheet). Same 390×844 size as
+    // phone-390.
+    {
+      name: "iphone-webkit",
+      testMatch: /(mobile-search|print)\.spec\.ts/,
+      use: { ...devices["iPhone 13"], viewport: { width: 390, height: 844 } },
+    },
   ],
   webServer: {
     command: `${buildCmd}pnpm exec wrangler d1 migrations apply DB --local --env= --persist-to ${state} && pnpm exec wrangler dev --local --port ${port} --ip 127.0.0.1 --persist-to ${state}`,

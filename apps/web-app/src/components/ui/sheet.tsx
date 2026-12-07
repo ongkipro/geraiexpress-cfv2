@@ -6,6 +6,8 @@ import { cn } from "cn"
 
 import { Button } from "./button"
 import { XIcon } from "lucide-react"
+import { useIsMobile } from "../../hooks/use-mobile"
+import { useVisualViewport } from "../../hooks/use-visual-viewport"
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -41,17 +43,32 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  style,
   ...props
 }: SheetPrimitive.Popup.Props & {
   side?: "top" | "right" | "bottom" | "left"
   showCloseButton?: boolean
 }) {
+  // Phones with the keyboard open (DEC-260 §1.4, TASK-728): the sheet spans the visible area, not the layout
+  // viewport, so a field and the buttons under it (reprint reason, …) never sit under the keyboard. As TASK-720 does
+  // for dialogs; a caller's own `style` wins.
+  const vv = useVisualViewport(useIsMobile())
+  const kb = vv && vv.keyboard > 0 && vv.scale < 1.01 ? vv : null
+  // The content scrolls inside the shorter box, so a field or button below the fold can still be reached (codex R1).
+  const fit: React.CSSProperties | undefined = !kb
+    ? undefined
+    : side === "bottom"
+      ? { bottom: kb.below, maxHeight: kb.height, overflowY: "auto" }
+      : side === "top"
+        ? { top: kb.top, maxHeight: kb.height, overflowY: "auto" }
+        : { top: kb.top, bottom: "auto", height: kb.height, overflowY: "auto" }
   return (
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Popup
         data-slot="sheet-content"
         data-side={side}
+        style={!fit ? style : typeof style === "function" ? (state) => ({ ...fit, ...style(state) }) : { ...fit, ...style }}
         className={cn(
           "fixed z-50 flex flex-col gap-4 bg-popover bg-clip-padding text-base md:text-sm text-popover-foreground shadow-lg transition duration-200 ease-in-out data-ending-style:opacity-0 data-starting-style:opacity-0 data-[side=bottom]:inset-x-0 data-[side=bottom]:bottom-0 data-[side=bottom]:h-auto data-[side=bottom]:border-t data-[side=bottom]:data-ending-style:translate-y-[2.5rem] data-[side=bottom]:data-starting-style:translate-y-[2.5rem] data-[side=left]:inset-y-0 data-[side=left]:left-0 data-[side=left]:h-full data-[side=left]:w-3/4 data-[side=left]:border-r data-[side=left]:data-ending-style:translate-x-[-2.5rem] data-[side=left]:data-starting-style:translate-x-[-2.5rem] data-[side=right]:inset-y-0 data-[side=right]:right-0 data-[side=right]:h-full data-[side=right]:w-3/4 data-[side=right]:border-l data-[side=right]:data-ending-style:translate-x-[2.5rem] data-[side=right]:data-starting-style:translate-x-[2.5rem] data-[side=top]:inset-x-0 data-[side=top]:top-0 data-[side=top]:h-auto data-[side=top]:border-b data-[side=top]:data-ending-style:translate-y-[-2.5rem] data-[side=top]:data-starting-style:translate-y-[-2.5rem] data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm",
           className

@@ -2023,3 +2023,20 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Staging 2026-12-07: `788113c` deployed (hosted `ci.yml` `47755260883` green on the first attempt;
   `deploy-staging.yml` `47757762200`, Worker `ef582c8a-82eb-44b7-bf78-2c4d98475a51`, no D1/DO migration, probes 5/5).
   Production not deployed; waits for the owner's iPhone check.
+
+## 2026-12-07 — TASK-728 sheets fit above the keyboard; WebKit iPhone project; auth brand tokens
+
+- `SheetContent` (all sides) follows `useVisualViewport` on phones like `DialogContent` (TASK-720): with the keyboard
+  open a side sheet is `top = visual top, height = visible height`, bottom / top sheets are capped there, all with
+  `overflow-y: auto`; a caller's style (object or function) wins. Closes the visual 10 §1.4 reprint-sheet gap.
+- Playwright: the Chrome channel and `--password-store` flag moved into the three Chromium projects; new
+  `iphone-webkit` project (`devices["iPhone 13"]`, 390×844) on `mobile-search` and `print`; `isPhone()` in
+  `e2e/helpers.ts`; CI installs Chromium and WebKit. Locally WebKit needs `libevent-2.1-7t64` and `libavif16`.
+- WebKit findings were test assumptions, not app bugs (probed): WebKit reveals a focused field on its own ~180 ms after
+  focus, so the "pending lift cancelled" check now counts the app's `scrollIntoView` calls; `/kasir` can shift while it
+  loads, so the resize test reads `scrollY` and opens the search in one step (the app restored exactly what it saved).
+- Auth stage: `gx-navy`, `gx-action`, `gx-action-hover`, `gx-action-active`, `gx-action-tint`, `gx-tile` in
+  `@theme` (values from visual 09) replace every raw hex class in `apps/web-app/src`.
+- Evidence: phone print test (reprint reason focused, keyboard 120/380: sheet box exact, reason and `Cetak Ulang`
+  inside the strip, full height after); a mutation removing the sheet style fails it. `auth-stage`, `brand`,
+  `mobile-search`, `print` passed on all four projects. Codex R1–R2 (R2 APPROVE) in `docs/review/TASK-728/`.

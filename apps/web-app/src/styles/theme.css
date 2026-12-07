@@ -9,6 +9,14 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
+  /* Brand tokens of the public auth stage (visual 09 §1/§6, DEC-247): navy logo ink, the single action blue with its
+     hover / pressed steps and tint, and the one soft tile surface (TASK-728: named instead of raw hex in classes). */
+  --color-gx-navy: #012676;
+  --color-gx-action: #0b4fe3;
+  --color-gx-action-hover: #083cb3;
+  --color-gx-action-active: #062f8f;
+  --color-gx-action-tint: #eef4ff;
+  --color-gx-tile: #f4f6fa;
   --font-heading: var(--font-sans);
   --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;

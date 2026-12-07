@@ -1,11 +1,11 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
 
 // DEC-260 (TASK-724, replaces the TASK-719/720 full-screen search): on phones an area search opens no layer. The
 // results render in the page flow directly under the field, the field scrolls up under the header, nothing is fixed
 // or locked, and a pick, Escape or focus elsewhere closes the list.
 test("Phone area search: results in the page flow, no layer", async ({ page, context, request }, info) => {
-  test.skip(info.project.name !== "phone-390", "phone-only behaviour")
+  test.skip(!isPhone(info), "phone-only behaviour")
   const email = uniqueEmail("e2e-cari")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -27,10 +27,20 @@ test("Phone area search: results in the page flow, no layer", async ({ page, con
   await page.setViewportSize({ width: vw.width, height: 420 })
   await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
   await dest.focus()
+  // The app's own lift is a scrollIntoView; count those (WebKit reveals a focused field by itself a moment later, so
+  // the scroll position alone cannot tell the two apart — TASK-728).
+  await page.evaluate(() => {
+    const w = window as unknown as { lifts: number }
+    w.lifts = 0
+    const orig = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = function (...a: Parameters<Element["scrollIntoView"]>) {
+      w.lifts++
+      return orig.apply(this, a)
+    }
+  })
   await page.getByLabel("Berat paket").focus()
-  const y1 = await page.evaluate(() => window.scrollY)
   await page.waitForTimeout(500)
-  expect(await page.evaluate(() => window.scrollY)).toBe(y1)
+  expect(await page.evaluate(() => (window as unknown as { lifts: number }).lifts)).toBe(0)
   await page.setViewportSize(vw)
   await page.evaluate(() => window.scrollTo(0, 0))
   await dest.tap()
@@ -134,7 +144,7 @@ test("Contact form: inline in the card below md, centred dialog on desktop", asy
 // the keyboard and the page behind it showed and scrolled. Playwright has no OS keyboard, so the visual viewport is
 // replaced by a controllable one and moved the way Safari moves it.
 test("Phone keyboard: contact sheet and menu search fit the visible area", async ({ page, context, request }, info) => {
-  test.skip(info.project.name !== "phone-390", "phone-only behaviour")
+  test.skip(!isPhone(info), "phone-only behaviour")
   await page.addInitScript(() => {
     const vv = Object.assign(new EventTarget(), { offsetTop: 0, offsetLeft: 0, height: innerHeight, width: innerWidth, scale: 1 })
     Object.defineProperty(window, "visualViewport", { get: () => vv })
@@ -250,17 +260,21 @@ test("Phone keyboard: contact sheet and menu search fit the visible area", async
   // Cancel after crossing 768 px still restores the page scroll and focuses the visible desktop Cari bar (codex R2/R3).
   await page.goto("/kasir")
   await expect.poll(() => page.evaluate(() => (window.scrollTo(0, 300), window.scrollY))).toBeGreaterThan(0)
-  const kept = await page.evaluate(() => window.scrollY)
-  await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
+  // Read the offset and open the search in one step: the page may still shift as /kasir finishes loading.
+  const kept = await page.evaluate(() => {
+    const y = window.scrollY
+    document.querySelector<HTMLElement>('button[aria-label="Cari menu, INV, resi, atau HP"]')!.click()
+    return y
+  })
+  expect(kept).toBeGreaterThan(0)
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
   await page.setViewportSize({ width: 1024, height: 844 })
   await expect(page.getByRole("dialog")).toBeVisible()
   await page.keyboard.press("Escape")
   // The wider layout can be shorter than the saved offset: the browser clamps it to the bottom.
   await expect
-    .poll(() => page.evaluate((k) => window.scrollY - Math.min(k, document.documentElement.scrollHeight - window.innerHeight), kept))
+    .poll(() => page.evaluate((k) => window.scrollY - Math.min(k, document.documentElement.scrollHeight - document.documentElement.clientHeight), kept))
     .toBe(0)
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
   await expect(page.locator("[data-shell-search]")).toBeFocused()
   await page.setViewportSize({ width: 390, height: 844 })
   // A result opens its page and closes the search.
@@ -276,7 +290,7 @@ test("Phone keyboard: contact sheet and menu search fit the visible area", async
 // `Tambah alamat`), the kind switch is a neutral segmented control, a rejected save brings the first invalid field into
 // view without repeating its error in a banner, and the customer's number is never autofilled with the operator's own.
 test("Phone contact form: two-field walk-in, quiet switch, first error in view", async ({ page, context, request }, info) => {
-  test.skip(info.project.name !== "phone-390", "phone-only behaviour")
+  test.skip(!isPhone(info), "phone-only behaviour")
   const email = uniqueEmail("e2e-form")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -364,7 +378,7 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
 // filled kode pos is text with `Ubah kode pos`.
 test("Wilayah field: drill into a kecamatan, back out, kode pos search, kode pos as text", async ({ page, context, request }, info) => {
   test.skip(info.project.name === "tablet-768", "phone sheet and desk keyboard are covered")
-  const phone = info.project.name === "phone-390"
+  const phone = isPhone(info)
   const email = uniqueEmail("e2e-wil")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }

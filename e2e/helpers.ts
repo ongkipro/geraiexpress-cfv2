@@ -21,3 +21,6 @@ export async function lastMail(request: APIRequestContext, to: string, template:
 }
 
 export const uniqueEmail = (tag: string) => `${tag}-${Date.now().toString(36)}-${Math.floor(performance.now()).toString(36)}@contoh.test`
+
+/** Phone projects: Chromium at 390 px and WebKit with an iPhone profile (TASK-728, Safari engine on the phone specs). */
+export const isPhone = (info: { project: { name: string } }) => info.project.name === "phone-390" || info.project.name === "iphone-webkit"

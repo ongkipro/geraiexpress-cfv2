@@ -56,7 +56,7 @@ export function TextField(props: {
               onClick={() => setShown((v) => !v)}
               className="group absolute inset-y-0 right-0 flex min-w-11 items-center justify-end rounded-r-lg pr-1.5 pl-2 focus-visible:outline-2 focus-visible:outline-ring"
             >
-              <span className="rounded-md bg-[#F4F6FA] px-2.5 py-1 text-xs font-semibold text-slate-600 group-hover:bg-slate-200 group-hover:text-slate-900">{shown ? "Sembunyikan" : "Lihat"}</span>
+              <span className="rounded-md bg-gx-tile px-2.5 py-1 text-xs font-semibold text-slate-600 group-hover:bg-slate-200 group-hover:text-slate-900">{shown ? "Sembunyikan" : "Lihat"}</span>
             </button>
           ) : (
             <span id={`${id}-suffix`} className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-base text-slate-500 md:text-sm">

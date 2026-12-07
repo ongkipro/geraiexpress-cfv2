@@ -26,9 +26,9 @@ jobs:
       - name: Local secrets for tests (synthetic, never real)
         run: cp .dev.vars.example .dev.vars
       - run: pnpm check
-      - name: Install Playwright Chromium
-        run: pnpm exec playwright install --with-deps chromium
-      - name: Playwright (390 / 768 / 1280)
+      - name: Install Playwright Chromium and WebKit
+        run: pnpm exec playwright install --with-deps chromium webkit
+      - name: Playwright (390 / 768 / 1280, WebKit iPhone)
         env:
           CI: "1"
           GX_E2E_PORT: "8787"
