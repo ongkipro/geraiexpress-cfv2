@@ -1976,3 +1976,19 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Staging 2026-12-06: `3a6e20f` deployed (hosted `ci.yml` `47637742557` green on the first attempt;
   `deploy-staging.yml` `47639560665`, Worker `a229cedf-5f44-4a37-814a-c0955ad1b3c6`, no D1/DO migration, probes 5/5).
   Production not deployed; waits for the owner's iPhone check.
+
+## 2026-12-07 — TASK-726 DEC-260 stage 4: pickup point is GPS + a map that follows the area
+
+- `LocationPinPicker` (Profil Gerai): `Pakai lokasi saya` and the map first; with no pin the map centres on the chosen
+  area by itself (replaces `Cari dari Wilayah`; never places a pin). Map search, Google Maps paste and Latitude /
+  Longitude fold behind `Cari alamat atau isi koordinat` (always mounted, `hidden`); a new coordinate error opens it
+  and focuses the field. Settings `SaveBar` carries `data-commit-bar` (TASK-725 keyboard rule).
+- Race: an automatic lookup must yield to any operator action, not just to "a pin exists" — a counter bumped on GPS
+  start, search start, tap, drag, zoom, typed numbers and `Hapus titik`; the answer is dropped when it changed.
+- Gotcha: a retrying `toHaveCount(0)` hid a wrong map move because a later answer replaced the tiles within the
+  retry window; race checks use an instant `count()` with every later answer held behind an explicit gate.
+- Evidence: `pnpm check` PASS (unit 310, Workers 528, bundle audit 183 files, 0 source maps); full Playwright (R2
+  state) 192 passed / 66 skipped / 0 failed; after R3–R5 `settings` + `minisite` passed on 390/768/1280. Mutations:
+  removing the late-answer guard fails the GPS case; removing the search-start bump fails the search case. Phone
+  screenshot (390 px): GPS button, map on the area, fold link. Codex R1–R6 (R6 APPROVE) and disposition in
+  `docs/review/TASK-726/`.

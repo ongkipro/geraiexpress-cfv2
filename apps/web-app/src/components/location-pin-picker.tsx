@@ -1,5 +1,5 @@
-import { useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type WheelEvent } from "react"
-import { ExternalLinkIcon, LocateFixedIcon, MapPinIcon, MinusIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent, type KeyboardEvent, type MouseEvent, type PointerEvent, type WheelEvent } from "react"
+import { ChevronDownIcon, ExternalLinkIcon, LocateFixedIcon, MapPinIcon, MinusIcon, PlusIcon, SearchIcon, XIcon } from "lucide-react"
 import { googleMapsPinUrl, ID_BOUNDS, INDONESIA_DEFAULT_CENTER, isInIndonesia, parseCoordinate, parseLocationInput } from "@gx/domain/geo"
 import { api } from "../lib/api"
 import { sanitizeCoord } from "../lib/input"
@@ -11,7 +11,10 @@ import { Input } from "./ui/input"
 // Mercator 256px OpenStreetMap raster tiles (no API key). Supports:
 // - Drag & tap/click-to-place pin on map, double-click zoom, Ctrl/Cmd+wheel zoom, and keyboard arrow nudge
 // - Inline street / landmark / kecamatan search via `/api/app/geocode` with candidate picker
-// - GPS geolocation, area-hint lookup, Google Maps URL / coordinate paste, and direct lat/lng editing
+// - GPS geolocation, area-hint centring, Google Maps URL / coordinate paste, and direct lat/lng editing
+// DEC-260 (TASK-726, visual 10 §2 H): one visible way first — `Pakai lokasi saya` and the map, which centres itself on
+// the chosen area while there is no pin. Map search, paste and the two number fields fold behind one disclosure that
+// opens by itself when a coordinate has an error.
 
 const TILE_SIZE = 256
 const MIN_ZOOM = 5
@@ -83,7 +86,18 @@ export function LocationPinPicker({
   const [pasteText, setPasteText] = useState("")
   const [status, setStatus] = useState<{ tone: "safe" | "warn"; text: string } | null>(null)
   const [locating, setLocating] = useState(false)
-  const [geocoding, setGeocoding] = useState(false)
+  // The fold opens by itself when the server rejects a coordinate (once per new error), and focus goes to the first
+  // field to fix (codex R1); the operator can still close it.
+  const [more, setMore] = useState(false)
+  const latId = compact ? "daftar-lat" : "latitude"
+  const lngId = compact ? "daftar-lng" : "longitude"
+  // Keyed by the message too, so a different rejection of the same field reopens the fold.
+  const errKey = latError ? `lat:${latError}` : lngError ? `lng:${lngError}` : ""
+  const [seenErr, setSeenErr] = useState("")
+  if (errKey !== seenErr) {
+    setSeenErr(errKey)
+    if (errKey) setMore(true)
+  }
   const dragStart = useRef<{ id: number; x: number; y: number } | null>(null)
   const mapRef = useRef<HTMLDivElement | null>(null)
 
@@ -113,6 +127,7 @@ export function LocationPinPicker({
   }
 
   function applyCoords(lat: number, lng: number, nextZoom?: number, message?: string) {
+    touch()
     setFallbackCenter({ lat, lng })
     if (nextZoom !== undefined) setZoom(clamp(nextZoom, MIN_ZOOM, MAX_ZOOM))
     onChange(String(lat), String(lng))
@@ -173,6 +188,7 @@ export function LocationPinPicker({
   function onWheel(e: WheelEvent<HTMLDivElement>) {
     if (!e.ctrlKey && !e.metaKey) return
     e.preventDefault()
+    touch()
     setZoom((z) => clamp(z + (e.deltaY < 0 ? 1 : -1), MIN_ZOOM, MAX_ZOOM))
   }
 
@@ -180,9 +196,11 @@ export function LocationPinPicker({
     const step = 32
     if (e.key === "+" || e.key === "=") {
       e.preventDefault()
+      touch()
       setZoom((z) => Math.min(MAX_ZOOM, z + 1))
     } else if (e.key === "-" || e.key === "_") {
       e.preventDefault()
+      touch()
       setZoom((z) => Math.max(MIN_ZOOM, z - 1))
     } else if (e.key === "ArrowUp" || e.key === "ArrowDown" || e.key === "ArrowLeft" || e.key === "ArrowRight") {
       e.preventDefault()
@@ -199,6 +217,8 @@ export function LocationPinPicker({
       setStatus({ tone: "warn", text: "Perangkat ini tidak mendukung GPS browser. Tempel link Google Maps atau geser peta." })
       return
     }
+    // Starting a GPS fix already outranks the area lookup (codex R4).
+    touch()
     setLocating(true)
     setStatus(null)
     navigator.geolocation.getCurrentPosition(
@@ -227,29 +247,46 @@ export function LocationPinPicker({
     )
   }
 
-  async function centerFromArea() {
-    const q = (areaHint ?? "").trim()
-    if (geocoding || q.length < 3) return
-    setGeocoding(true)
-    setStatus(null)
-    setCandidates([])
-    try {
-      const r = await api<{ point: GeoPoint | null; candidates?: GeoPoint[] }>(`/geocode?q=${encodeURIComponent(q)}`)
-      if (r.point && isInIndonesia(r.point.lat, r.point.lng)) {
-        applyCoords(r.point.lat, r.point.lng, 15, "Peta diarahkan ke wilayah gerai. Klik atau geser peta tepat ke titik lokasi Anda.")
-      } else {
-        setStatus({ tone: "warn", text: "Wilayah belum ditemukan di peta. Cari nama jalan di kotak peta atau tempel koordinat Google Maps." })
-      }
-    } catch {
-      setStatus({ tone: "warn", text: "Gagal mencari wilayah di peta. Geser peta manual atau tempel koordinat." })
-    } finally {
-      setGeocoding(false)
-    }
+  useEffect(() => {
+    if (!errKey) return
+    const el = document.getElementById(errKey.startsWith("lat:") ? latId : lngId)
+    el?.focus({ preventScroll: true })
+    el?.scrollIntoView({ block: "center" })
+  }, [errKey, latId, lngId])
+
+  // No pin yet: the map follows the chosen area (centre only — the pin is never placed for the operator). Any location
+  // action by the operator (GPS, tap, drag, typed numbers, `Hapus titik`) drops a lookup still on its way, even when
+  // the pin is cleared again before it answers (codex R1/R2).
+  const hint = (areaHint ?? "").trim()
+  const pinned = useRef(hasValidPin)
+  const moved = useRef(0)
+  useLayoutEffect(() => {
+    pinned.current = hasValidPin
+  })
+  const touch = () => {
+    moved.current++
   }
+  useEffect(() => {
+    if (pinned.current || hint.length < 3) return
+    let live = true
+    const at = moved.current
+    api<{ point: GeoPoint | null }>(`/geocode?q=${encodeURIComponent(hint)}`)
+      .then((r) => {
+        if (!live || moved.current !== at || !r.point || !isInIndonesia(r.point.lat, r.point.lng)) return
+        setFallbackCenter({ lat: r.point.lat, lng: r.point.lng })
+        setZoom(15)
+      })
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+    // Re-centres when the area changes, not when a pin is cleared (the map stays where the pin was).
+  }, [hint])
 
   async function searchOnMap() {
     const q = mapQuery.trim()
     if (searching || q.length < 3) return
+    touch()
     // If operator typed/pasted raw coordinates or Google Maps link into the map search box, handle it directly.
     const direct = parseLocationInput(q)
     if (direct) {
@@ -308,86 +345,9 @@ export function LocationPinPicker({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button type="button" variant="outline" size="sm" onClick={locateMe} disabled={locating} className="h-11 md:h-9">
-          <LocateFixedIcon aria-hidden /> {locating ? "Mendeteksi lokasi…" : "Lokasi Saya"}
-        </Button>
-        {areaHint && areaHint.trim().length >= 3 ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => void centerFromArea()} disabled={geocoding} className="h-11 md:h-9">
-            <SearchIcon aria-hidden /> {geocoding ? "Mencari peta…" : "Cari dari Wilayah"}
-          </Button>
-        ) : null}
-        {hasValidPin ? (
-          <>
-            <a
-              href={googleMapsPinUrl(parsedLat, parsedLng)}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-primary hover:bg-slate-50 md:h-9 md:text-xs"
-            >
-              Cek di Google Maps <ExternalLinkIcon aria-hidden className="size-3.5" />
-            </a>
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="h-11 text-muted-foreground md:h-9"
-              onClick={() => {
-                onChange("", "")
-                setCandidates([])
-                setStatus(null)
-              }}
-            >
-              <XIcon aria-hidden /> Hapus titik
-            </Button>
-          </>
-        ) : null}
-      </div>
-
-      {/* Inline map search: find a street, landmark, or kecamatan right on the map */}
-      <div className="flex flex-col gap-1.5">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-          <div className="relative min-w-0 flex-1">
-            <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              id={compact ? "daftar-search-map" : "profil-search-map"}
-              aria-label="Cari jalan, patokan, atau kecamatan di peta"
-              value={mapQuery}
-              onChange={(e) => setMapQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault()
-                  void searchOnMap()
-                }
-              }}
-              placeholder="Cari nama jalan, patokan, atau kecamatan di peta…"
-              className="pl-9"
-            />
-          </div>
-          <Button type="button" variant="outline" disabled={searching || mapQuery.trim().length < 3} onClick={() => void searchOnMap()} className="h-11 md:h-9">
-            {searching ? "Mencari…" : "Cari di Peta"}
-          </Button>
-        </div>
-        {candidates.length > 1 ? (
-          <ul aria-label="Hasil pencarian lokasi di peta" className="divide-y divide-border rounded-lg border border-border bg-white">
-            {candidates.slice(0, 5).map((c) => (
-              <li key={`${c.lat},${c.lng}`}>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setCandidates([])
-                    applyCoords(c.lat, c.lng, 17, `Pin dipindahkan ke ${c.label.split(",").slice(0, 2).join(",")}.`)
-                  }}
-                  className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-base text-foreground hover:bg-accent md:min-h-9 md:text-sm"
-                >
-                  <MapPinIcon aria-hidden className="size-3.5 shrink-0 text-primary" />
-                  <span className="min-w-0 flex-1 truncate">{c.label}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
+      <Button type="button" variant="outline" onClick={locateMe} disabled={locating} className="h-11 w-full border-primary/30 bg-primary/10 font-semibold text-primary hover:bg-primary/15 hover:text-primary sm:w-auto sm:self-start md:h-9">
+        <LocateFixedIcon aria-hidden /> {locating ? "Mendeteksi lokasi…" : "Pakai lokasi saya"}
+      </Button>
 
       {/* Interactive slippy map canvas: click/tap or drag the map to place the fixed center pin onto the shop roof. */}
       <div
@@ -462,7 +422,10 @@ export function LocationPinPicker({
             type="button"
             aria-label="Perbesar peta"
             disabled={zoom >= MAX_ZOOM}
-            onClick={() => setZoom((z) => Math.min(MAX_ZOOM, z + 1))}
+            onClick={() => {
+              touch()
+              setZoom((z) => Math.min(MAX_ZOOM, z + 1))
+            }}
             className="grid size-11 place-items-center rounded-lg border border-slate-200 bg-white/95 text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-40 md:size-9"
           >
             <PlusIcon aria-hidden className="size-4" />
@@ -471,7 +434,10 @@ export function LocationPinPicker({
             type="button"
             aria-label="Perkecil peta"
             disabled={zoom <= MIN_ZOOM}
-            onClick={() => setZoom((z) => Math.max(MIN_ZOOM, z - 1))}
+            onClick={() => {
+              touch()
+              setZoom((z) => Math.max(MIN_ZOOM, z - 1))
+            }}
             className="grid size-11 place-items-center rounded-lg border border-slate-200 bg-white/95 text-slate-800 shadow-sm hover:bg-slate-50 disabled:opacity-40 md:size-9"
           >
             <MinusIcon aria-hidden className="size-4" />
@@ -484,34 +450,32 @@ export function LocationPinPicker({
         </div>
       </div>
 
-      {/* Smart paste helper: Google Maps URL or `-6.9456, 107.5703` */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
-        <Field className="min-w-0 flex-1">
-          <FieldLabel htmlFor={compact ? "daftar-paste-map" : "profil-paste-map"}>Tempel link Google Maps atau koordinat</FieldLabel>
-          <Input
-            id={compact ? "daftar-paste-map" : "profil-paste-map"}
-            value={pasteText}
-            onChange={(e) => setPasteText(e.target.value)}
-            onPaste={(e) => {
-              const txt = e.clipboardData.getData("text")
-              if (parseLocationInput(txt)) {
-                e.preventDefault()
-                applyPasted(txt)
-              }
+      {hasValidPin ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <a
+            href={googleMapsPinUrl(parsedLat, parsedLng)}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-11 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm font-medium text-primary hover:bg-slate-50 md:h-9 md:text-xs"
+          >
+            Cek di Google Maps <ExternalLinkIcon aria-hidden className="size-3.5" />
+          </a>
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            className="h-11 text-muted-foreground md:h-9"
+            onClick={() => {
+              touch()
+              onChange("", "")
+              setCandidates([])
+              setStatus(null)
             }}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault()
-                applyPasted(pasteText)
-              }
-            }}
-            placeholder="Contoh: -6.9456, 107.5703 atau link Google Maps"
-          />
-        </Field>
-        <Button type="button" variant="outline" disabled={!pasteText.trim()} onClick={() => applyPasted(pasteText)}>
-          Terapkan
-        </Button>
-      </div>
+          >
+            <XIcon aria-hidden /> Hapus titik
+          </Button>
+        </div>
+      ) : null}
 
       {status ? (
         <p role="status" className={`border-l-4 py-1 pl-3 text-xs font-medium ${status.tone === "safe" ? "border-safe text-safe" : "border-warn text-warn"}`}>
@@ -519,47 +483,139 @@ export function LocationPinPicker({
         </p>
       ) : null}
 
-      {/* Direct Latitude & Longitude fields (power users & automated tests; pasting a pair auto-splits into both). */}
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Field data-invalid={latError ? true : undefined}>
-          <FieldLabel htmlFor={compact ? "daftar-lat" : "latitude"}>Latitude</FieldLabel>
-          <Input
-            id={compact ? "daftar-lat" : "latitude"}
-            name="latitude"
-            inputMode="decimal"
-            placeholder="-6.9456"
-            className="tabular-nums"
-            value={latitude}
-            onPaste={handleSmartPaste}
-            onChange={(e) => {
-              setStatus(null)
-              onChange(sanitizeCoord(e.target.value), longitude)
-            }}
-            aria-invalid={latError ? true : undefined}
-          />
-          {latError ? <FieldError>{latError}</FieldError> : null}
-        </Field>
-        <Field data-invalid={lngError ? true : undefined}>
-          <FieldLabel htmlFor={compact ? "daftar-lng" : "longitude"}>Longitude</FieldLabel>
-          <Input
-            id={compact ? "daftar-lng" : "longitude"}
-            name="longitude"
-            inputMode="decimal"
-            placeholder="107.5703"
-            className="tabular-nums"
-            value={longitude}
-            onPaste={handleSmartPaste}
-            onChange={(e) => {
-              setStatus(null)
-              onChange(latitude, sanitizeCoord(e.target.value))
-            }}
-            aria-invalid={lngError ? true : undefined}
-          />
-          {lngError ? <FieldError>{lngError}</FieldError> : null}
-        </Field>
+      <div className="flex flex-col gap-3">
+        <button
+          type="button"
+          aria-expanded={more}
+          aria-controls={compact ? "daftar-pin-more" : "profil-pin-more"}
+          onClick={() => setMore(!more)}
+          className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm font-medium text-primary hover:underline md:min-h-9"
+        >
+          Cari alamat atau isi koordinat
+          <ChevronDownIcon aria-hidden className={`size-4 transition-transform ${more ? "rotate-180" : ""}`} />
+        </button>
+        <div id={compact ? "daftar-pin-more" : "profil-pin-more"} hidden={!more} className="flex flex-col gap-3">
+          {/* Inline map search: find a street, landmark, or kecamatan right on the map */}
+          <div className="flex flex-col gap-1.5">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              <div className="relative min-w-0 flex-1">
+                <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  id={compact ? "daftar-search-map" : "profil-search-map"}
+                  aria-label="Cari jalan, patokan, atau kecamatan di peta"
+                  value={mapQuery}
+                  onChange={(e) => setMapQuery(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault()
+                      void searchOnMap()
+                    }
+                  }}
+                  placeholder="Cari nama jalan, patokan, atau kecamatan di peta…"
+                  className="pl-9"
+                />
+              </div>
+              <Button type="button" variant="outline" disabled={searching || mapQuery.trim().length < 3} onClick={() => void searchOnMap()} className="h-11 md:h-9">
+                {searching ? "Mencari…" : "Cari di Peta"}
+              </Button>
+            </div>
+            {candidates.length > 1 ? (
+              <ul aria-label="Hasil pencarian lokasi di peta" className="divide-y divide-border rounded-lg border border-border bg-white">
+                {candidates.slice(0, 5).map((c) => (
+                  <li key={`${c.lat},${c.lng}`}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCandidates([])
+                        applyCoords(c.lat, c.lng, 17, `Pin dipindahkan ke ${c.label.split(",").slice(0, 2).join(",")}.`)
+                      }}
+                      className="flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-base text-foreground hover:bg-accent md:min-h-9 md:text-sm"
+                    >
+                      <MapPinIcon aria-hidden className="size-3.5 shrink-0 text-primary" />
+                      <span className="min-w-0 flex-1 truncate">{c.label}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+          </div>
+
+          {/* Smart paste helper: Google Maps URL or `-6.9456, 107.5703` */}
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
+            <Field className="min-w-0 flex-1">
+              <FieldLabel htmlFor={compact ? "daftar-paste-map" : "profil-paste-map"}>Tempel link Google Maps atau koordinat</FieldLabel>
+              <Input
+                id={compact ? "daftar-paste-map" : "profil-paste-map"}
+                value={pasteText}
+                onChange={(e) => setPasteText(e.target.value)}
+                onPaste={(e) => {
+                  const txt = e.clipboardData.getData("text")
+                  if (parseLocationInput(txt)) {
+                    e.preventDefault()
+                    applyPasted(txt)
+                  }
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault()
+                    applyPasted(pasteText)
+                  }
+                }}
+                placeholder="Contoh: -6.9456, 107.5703 atau link Google Maps"
+              />
+            </Field>
+            <Button type="button" variant="outline" disabled={!pasteText.trim()} onClick={() => applyPasted(pasteText)}>
+              Terapkan
+            </Button>
+          </div>
+
+          {/* Direct Latitude & Longitude fields (power users & automated tests; pasting a pair auto-splits into both). */}
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field data-invalid={latError ? true : undefined}>
+              <FieldLabel htmlFor={latId}>Latitude</FieldLabel>
+              <Input
+                id={latId}
+                name="latitude"
+                inputMode="decimal"
+                placeholder="-6.9456"
+                className="tabular-nums"
+                value={latitude}
+                onPaste={handleSmartPaste}
+                onChange={(e) => {
+                  setStatus(null)
+                  touch()
+                  onChange(sanitizeCoord(e.target.value), longitude)
+                }}
+                aria-invalid={latError ? true : undefined}
+                aria-describedby={latError ? `${latId}-error` : undefined}
+              />
+              {latError ? <FieldError id={`${latId}-error`}>{latError}</FieldError> : null}
+            </Field>
+            <Field data-invalid={lngError ? true : undefined}>
+              <FieldLabel htmlFor={lngId}>Longitude</FieldLabel>
+              <Input
+                id={lngId}
+                name="longitude"
+                inputMode="decimal"
+                placeholder="107.5703"
+                className="tabular-nums"
+                value={longitude}
+                onPaste={handleSmartPaste}
+                onChange={(e) => {
+                  setStatus(null)
+                  touch()
+                  onChange(latitude, sanitizeCoord(e.target.value))
+                }}
+                aria-invalid={lngError ? true : undefined}
+                aria-describedby={lngError ? `${lngId}-error` : undefined}
+              />
+              {lngError ? <FieldError id={`${lngId}-error`}>{lngError}</FieldError> : null}
+            </Field>
+          </div>
+        </div>
       </div>
 
-      <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-muted-foreground">
+      <p className="text-xs text-muted-foreground">
         {hasValidPin
           ? "Titik koordinat gerai sudah siap dipakai untuk penjemputan Pos Indonesia dan tombol Buka Peta di mini-site."
           : "Titik koordinat wajib untuk penjemputan Pos Indonesia dan membuat tombol Buka Peta di mini-site langsung mengarah ke lokasi tepat gerai."}

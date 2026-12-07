@@ -79,8 +79,17 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
-- **TASK-726 (DEC-260 stage 4: pickup address, R2):** OPEN. Area, address and a map with `Pakai lokasi saya`; manual
-  coordinates folded (visual 10 §2 H).
+- **TASK-726 (DEC-260 stage 4: pickup address, R2):** DONE 2026-12-07 (branch `task-726`; codex R1–R6 in
+  `docs/review/TASK-726/`). `LocationPinPicker` (Profil Gerai) shows one way first: `Pakai lokasi saya` (GPS) and the
+  map, which centres itself on the chosen area while there is no pin (the `Cari dari Wilayah` button is gone; the pin
+  is never placed for the operator). Any operator location action (GPS, tap, drag, zoom, search, paste, typed numbers,
+  `Hapus titik`) drops an area lookup still on its way. Map search, Google Maps paste and Latitude / Longitude fold
+  behind `Cari alamat atau isi koordinat`; a rejected coordinate opens the fold and focuses the field. The settings
+  save bar carries `data-commit-bar` (hidden while the keyboard is open, TASK-725). Allowed paths:
+  `apps/web-app/src/{components/location-pin-picker.tsx,routes/pengaturan/index/shared.tsx}`,
+  `e2e/settings.spec.ts`, `docs/visual/10`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-726/`. Done when: on phones the
+  pickup point is the GPS button and the map, with no other way shown until asked; settings and minisite specs pass on
+  390/768/1280.
 - **TASK-722 (One Wilayah field for every area picker, R2, owner directive 2026-12-05):** DONE 2026-12-05 (branch
   `task-722`; codex R1–R3 in `docs/review/TASK-722/`). Requirement: stage C of the owner's phone review — the area
   picker took three fields (Kecamatan search, Kelurahan search, Kode pos input), so a phone form spent most of a screen

@@ -45,7 +45,7 @@ changes with it. Scope: the Gerai workspace (`app.`); the Super Admin console on
 | E. `/kiriman` list | search squeezed to 48 px; 4 filter rows; 24 px INV link | full-width search, the period `<select>` (§2 F), the movement filter as the platform `<select>`, `⋯` (`Aksi lain`) for Paket Massal / Cetak Resi Massal / Ekspor CSV, whole card (padding included) is the target, `Tandai Lunas` above it |
 | F. Period filter | bottom sheet: presets + calendar + dates + `Terapkan` | platform `<select>` of presets with their dates (8 choices, §1.3); `Tanggal tertentu…` unfolds two native date inputs that apply once valid |
 | G. `/kiriman/:slug` | cancel reason and two cancel buttons always open | `Cetak Label` in the commit bar; `Batalkan kiriman…` folded at every width (§1.7), `Tutup` folds it and clears the reason |
-| H. Pickup address | six ways to set the point | area + address + map with `Pakai lokasi saya`; manual coordinates folded |
+| H. Pickup address | six ways to set the point | area + address + `Pakai lokasi saya` + a map that follows the area until a pin is set; map search, Google Maps paste and Latitude / Longitude folded behind `Cari alamat atau isi koordinat` (opens itself on a coordinate error) |
 
 ## 3. Delivery
 

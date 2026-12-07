@@ -269,8 +269,17 @@ test("Semua halaman ruang kerja terbuka tanpa error 'Ruang kerja tidak dapat dim
   expect(pageErrors).toEqual([])
 
   // Upgraded Map system (LocationPinPicker): inline search, click-to-place, zoom, and Google Maps `,+` URL paste.
+  // DEC-260 (TASK-726): one way first — `Pakai lokasi saya` and the map; search, paste and the numbers stay folded.
   await page.goto(`${APP}/pengaturan/profil`, { waitUntil: "domcontentloaded" })
+  await expect(page.getByRole("button", { name: "Pakai lokasi saya" })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Cari dari Wilayah" })).toHaveCount(0)
   const searchInput = page.getByLabel("Cari jalan, patokan, atau kecamatan di peta")
+  await expect(searchInput).toBeHidden()
+  await expect(page.locator("#latitude")).toBeHidden()
+  const more = page.getByRole("button", { name: "Cari alamat atau isi koordinat" })
+  await expect(more).toHaveAttribute("aria-expanded", "false")
+  await more.click()
+  await expect(more).toHaveAttribute("aria-expanded", "true")
   await expect(searchInput).toBeVisible()
   await searchInput.fill("Surabaya")
   await page.getByRole("button", { name: "Cari di Peta" }).click()
@@ -330,4 +339,136 @@ test("Profil Gerai: typing replaces a saved kecamatan, kelurahan fills the posta
   await page.getByRole("listbox", { name: "Hasil pencarian kelurahan" }).getByRole("option", { name: /Panjunan/i }).click()
   await expect(area).toHaveValue(/Panjunan/i)
   await expect(page.getByText(/Kode pos 61216/)).toBeVisible()
+})
+
+// DEC-260 (TASK-726, visual 10 §2 H): the pickup point is `Pakai lokasi saya` and the map, which follows the chosen area
+// without placing a pin; map search, paste and the two numbers wait behind one fold. On phones the save bar steps aside
+// while the keyboard is open.
+test("Profil Gerai: titik jemput — Pakai lokasi saya, peta ikut wilayah, cara lain terlipat", async ({ page, context, request }, info) => {
+  const phone = info.project.name === "phone-390"
+  await page.addInitScript(() => {
+    const vv = Object.assign(new EventTarget(), { offsetTop: 0, offsetLeft: 0, height: innerHeight, width: innerWidth, scale: 1 })
+    Object.defineProperty(window, "visualViewport", { get: () => vv })
+    ;(window as unknown as { keyboard: (h: number) => void }).keyboard = (h) => {
+      Object.assign(vv, { height: h })
+      vv.dispatchEvent(new Event("resize"))
+    }
+  })
+  const email = uniqueEmail("e2e-titik")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Titik", password: "titik-e2e-kuat-12" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `t${Date.now().toString(36)}`, name: "Gerai Titik", connect: true } })).status()).toBe(201)
+
+  // No pin yet: the map centres on the saved area by itself (one geocode of the area label → zoom 15 on that point);
+  // nothing is placed. The answer is pinned here so the expected tile is known.
+  const at = { lat: -6.8915, lng: 107.6107 }
+  const tile = (z: number, p: { lat: number; lng: number }) => {
+    const n = 2 ** z
+    const r = (p.lat * Math.PI) / 180
+    return `tile.openstreetmap.org/${z}/${Math.floor(((p.lng + 180) / 360) * n)}/${Math.floor(((1 - Math.log(Math.tan(r) + 1 / Math.cos(r)) / Math.PI) / 2) * n)}.png`
+  }
+  let hold: Promise<void> = Promise.resolve()
+  await page.route("**/api/app/geocode?**", async (route) => {
+    await hold
+    await route.fulfill({ json: { ok: true, data: { point: { ...at, label: "Dago, Coblong, Kota Bandung" } } } })
+  })
+  await page.goto(`${APP}/pengaturan/profil`)
+  await expect(page.locator(`img[src$="${tile(15, at)}"]`)).toBeAttached()
+  await expect(page.getByText("Klik atau geser peta untuk meletakkan pin lokasi gerai")).toBeVisible()
+  const more = page.getByRole("button", { name: "Cari alamat atau isi koordinat" })
+  await expect(more).toHaveAttribute("aria-expanded", "false")
+  await expect(page.locator("#latitude")).toBeHidden()
+  await expect(page.locator("#latitude")).toHaveValue("")
+
+  // A manual zoom while the area answer is still on its way: the late answer neither re-centres nor re-zooms (codex R3).
+  let free!: () => void
+  hold = new Promise<void>((r) => (free = r))
+  const late = page.waitForResponse((r) => r.url().includes("/api/app/geocode?q="))
+  await page.reload()
+  await page.getByRole("button", { name: "Perbesar peta" }).click()
+  await expect(page.locator(`img[src*="tile.openstreetmap.org/12/"]`).first()).toBeAttached()
+  free()
+  await late
+  await page.waitForTimeout(300)
+  await expect(page.locator(`img[src*="tile.openstreetmap.org/12/"]`).first()).toBeAttached()
+  await expect(page.locator(`img[src*="tile.openstreetmap.org/15/"]`)).toHaveCount(0)
+
+  // A map search started while the area answer is on its way: the area answer arriving first moves nothing; the search
+  // answer then places the pin (codex R4).
+  let freeArea!: () => void
+  hold = new Promise<void>((r) => (freeArea = r))
+  const areaLate = page.waitForResponse((r) => r.url().includes("/api/app/geocode?q=") && !r.url().includes("Surabaya"))
+  await page.reload()
+  let freeSearch!: () => void
+  const searchGate = new Promise<void>((r) => (freeSearch = r))
+  await page.route("**/api/app/geocode?q=Surabaya", async (route) => {
+    await searchGate
+    await route.fulfill({ json: { ok: true, data: { point: { lat: -7.2575, lng: 112.7521, label: "Surabaya" } } } })
+  })
+  await page.getByRole("button", { name: "Cari alamat atau isi koordinat" }).click()
+  await page.getByLabel("Cari jalan, patokan, atau kecamatan di peta").fill("Surabaya")
+  await page.getByRole("button", { name: "Cari di Peta" }).click()
+  freeArea()
+  await areaLate
+  // The search answer is still held: give the area answer time to land, then an instant count (a retrying one would
+  // pass once the search answer hides a wrong move).
+  await page.waitForTimeout(500)
+  expect(await page.locator(`img[src*="tile.openstreetmap.org/15/"]`).count()).toBe(0)
+  freeSearch()
+  await expect(page.locator("#latitude")).toHaveValue("-7.2575")
+  await expect(page.locator(`img[src*="tile.openstreetmap.org/15/"]`)).toHaveCount(0)
+  await page.unroute("**/api/app/geocode?q=Surabaya")
+  await page.getByRole("button", { name: "Hapus titik" }).click()
+  await page.getByRole("button", { name: "Cari alamat atau isi koordinat" }).click()
+
+  // A pin placed (GPS) and cleared again while the area answer is still on its way: the late answer moves nothing
+  // (codex R1/R2) — the map stays at the GPS point, zoom 17.
+  const gpsAt = { lat: -6.2088, lng: 106.8456 }
+  let release!: () => void
+  hold = new Promise<void>((r) => (release = r))
+  const answered = page.waitForResponse((r) => r.url().includes("/api/app/geocode?q="))
+  await page.reload()
+  await context.grantPermissions(["geolocation"], { origin: new URL(page.url()).origin })
+  await context.setGeolocation({ latitude: gpsAt.lat, longitude: gpsAt.lng })
+  const gps = page.getByRole("button", { name: "Pakai lokasi saya" })
+  if (phone) expect((await gps.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await gps.click()
+  await expect(page.locator(`img[src$="${tile(17, gpsAt)}"]`)).toBeAttached()
+  await page.getByRole("button", { name: "Hapus titik" }).click()
+  release()
+  await answered
+  await page.waitForTimeout(300)
+  await expect(page.locator(`img[src$="${tile(17, gpsAt)}"]`)).toBeAttached()
+  await expect(page.locator(`img[src*="tile.openstreetmap.org/15/"]`)).toHaveCount(0)
+  await page.unroute("**/api/app/geocode?**")
+  await gps.click()
+  await expect(page.getByRole("link", { name: /Cek di Google Maps/ })).toBeVisible()
+  await more.click()
+  await expect(page.locator("#latitude")).toHaveValue("-6.2088")
+  await expect(page.locator("#longitude")).toHaveValue("106.8456")
+
+  // A rejected coordinate behind a closed fold: the fold opens and focus lands on the field to fix (codex R1).
+  await page.locator("#longitude").fill("")
+  await more.click()
+  await expect(more).toHaveAttribute("aria-expanded", "false")
+  await page.getByRole("button", { name: /^Simpan/ }).last().click()
+  await expect(more).toHaveAttribute("aria-expanded", "true")
+  await expect(page.locator("#longitude")).toBeFocused()
+  await expect(page.locator("#longitude")).toHaveAccessibleDescription(/Isi latitude dan longitude sekaligus/)
+  await page.locator("#longitude").fill("106.8456")
+  await page.locator("#longitude").blur()
+
+  if (phone) {
+    // The save bar (dirty form) steps aside while the keyboard is open, and is back after it closes.
+    const bar = page.locator("[data-commit-bar]")
+    await expect(bar).toBeVisible()
+    await page.locator("#street").focus()
+    await page.evaluate(() => (window as unknown as { keyboard: (h: number) => void }).keyboard(380))
+    await expect(bar).toBeHidden()
+    await page.evaluate(() => (window as unknown as { keyboard: (h: number) => void }).keyboard(innerHeight))
+    await expect(bar).toBeVisible()
+  }
 })
