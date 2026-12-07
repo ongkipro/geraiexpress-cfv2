@@ -51,7 +51,7 @@ export function MasukPage() {
         <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={setEmail} error={fieldErrors.email} required />
         <TextField label="Kata sandi" name="password" type="password" autoComplete="current-password" placeholder="Masukkan kata sandi" value={password} onChange={setPassword} error={fieldErrors.password} required />
         <div className="-mt-1 flex justify-end">
-          <Link to="/lupa-sandi" className="inline-flex min-h-11 items-center text-sm font-medium text-[#64748B] underline-offset-4 hover:text-[#0F172A] hover:underline md:min-h-9">
+          <Link to="/lupa-sandi" className="inline-flex min-h-11 items-center text-sm font-medium text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline md:min-h-9">
             Lupa kata sandi?
           </Link>
         </div>

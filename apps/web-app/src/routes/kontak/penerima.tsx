@@ -164,7 +164,7 @@ export function PenerimaPage() {
             mobile={(r) => (
               <div className="flex flex-col gap-1.5 text-sm">
                 <div className="flex items-start justify-between gap-2">
-                  <Link to="/kontak/penerima/$id" params={{ id: r.id }} className="font-semibold text-primary underline-offset-4 hover:underline">
+                  <Link to="/kontak/penerima/$id" params={{ id: r.id }} className="-my-3 inline-block py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
                     {r.name}
                   </Link>
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">{r.shipments_count ?? 0} kiriman</span>

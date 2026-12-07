@@ -75,7 +75,7 @@ export function DaftarAkunPage() {
   }
 
   // DEC-250: Langkah 1 / 3 of the wizard; its three sub-states share one card, `← Kembali` returns to email.
-  const quiet = "inline-flex min-h-11 items-center text-sm font-medium text-[#64748B] underline-offset-4 hover:text-[#0F172A] hover:underline disabled:opacity-50 md:min-h-9"
+  const quiet = "inline-flex min-h-11 items-center text-sm font-medium text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline disabled:opacity-50 md:min-h-9"
   const backToEmail = () => { setStep("email"); setCode(""); setTicket(""); setResent(false); setError(null); setFieldErrors({}) }
   return (
     <AuthCard

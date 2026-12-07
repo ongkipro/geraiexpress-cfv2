@@ -96,6 +96,23 @@ test("⌘K keeps the keyboard-active option visible; saving the label format upd
   for (let i = 0; i < 14; i++) await page.keyboard.press("ArrowDown")
   const active = page.locator('[role=option][aria-selected="true"]')
   await expect(active).toBeInViewport()
+  // A hover picks a row but never scrolls the list under the pointer, even a row cut at the top edge (codex R5/R6).
+  const list = page.locator("#cmdk-list").locator("..")
+  const top = await list.evaluate((el) => {
+    const row = document.getElementById("cmdk-5")!
+    el.scrollTop += row.getBoundingClientRect().top - el.getBoundingClientRect().top + 12
+    return el.scrollTop
+  })
+  expect(top).toBeGreaterThan(0)
+  const r = (await list.boundingBox())!
+  await page.mouse.move(r.x + 40, r.y + 4)
+  await expect(page.locator("#cmdk-5")).toHaveAttribute("aria-selected", "true")
+  expect(await list.evaluate((el) => el.scrollTop)).toBe(top)
+  // Typing resets the active row to the first one and brings it back into view before Enter can open it.
+  await box.press("End")
+  await box.pressSequentially(" ")
+  await expect(page.locator("#cmdk-0")).toHaveAttribute("aria-selected", "true")
+  await expect(page.locator("#cmdk-0")).toBeInViewport()
   // DEC-241: Shift Loket is deferred — not a command.
   await box.fill("shift")
   await expect(page.getByRole("option")).toHaveCount(0)

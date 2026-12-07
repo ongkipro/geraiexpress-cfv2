@@ -178,19 +178,98 @@ test("Phone keyboard: contact sheet and menu search fit the visible area", async
   await page.getByRole("button", { name: /^Layar Pelanggan/ }).click()
   const plain = page.getByRole("dialog", { name: "Layar Pelanggan" })
   await expect(plain).toBeVisible()
+  // ⌘K/Ctrl+K while another dialog is open does nothing; the page is still there once it closes (codex R4).
+  await page.keyboard.press("ControlOrMeta+k")
+  await expect(page.locator("[data-phone-search]")).toHaveCount(0)
   await keyboard(464, 380)
   await expect.poll(async () => { const b = (await plain.boundingBox())!; return b.y >= 464 && b.y + b.height <= 844 }).toBe(true)
   await keyboard(0, page.viewportSize()!.height)
   await page.keyboard.press("Escape")
   await expect(plain).toHaveCount(0)
 
-  // Menu search (⌘K): only its list scrolls, and it ends above the keyboard; a drag on the backdrop moves nothing.
+  // Menu search on phones (TASK-727, owner iPhone review): a page in the document flow, not a layer — nothing fixed for
+  // iOS to pan or scroll behind. The page under it stays mounted (hidden) and comes back where it was.
+  await page.locator("#kasir-awal, main").first().evaluate(() => window.scrollTo(0, 300))
+  const before = await page.evaluate(() => window.scrollY)
+  expect(before).toBeGreaterThan(0)
   await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
-  const palette = page.getByRole("dialog")
-  await expect(palette.getByRole("combobox", { name: "Cari menu atau tugas" })).toBeFocused()
-  await keyboard(0, 420)
-  await expect.poll(async () => { const b = (await palette.boundingBox())!; return Math.round(b.y + b.height) }).toBeLessThanOrEqual(420)
-  expect(await page.locator("[data-slot=dialog-overlay]").evaluate((e) => getComputedStyle(e).touchAction)).toBe("pinch-zoom")
+  const box = page.getByRole("combobox", { name: "Cari menu atau tugas" })
+  await expect(box).toBeFocused()
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page.locator("main")).toBeHidden()
+  expect(await page.evaluate(() => window.scrollY)).toBe(0)
+  // No fixed layer on screen while searching (the header is sticky, the bottom navigation steps aside).
+  expect(
+    await page.evaluate(() => [...document.querySelectorAll("body *")].filter((e) => getComputedStyle(e).position === "fixed" && e.getBoundingClientRect().height > 0).map((e) => e.tagName + "." + e.className.toString().slice(0, 40))),
+  ).toEqual([])
+  await expect(box).toHaveCSS("font-size", "16px")
+  expect((await box.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // Esc and Batal both bring the page back at the same scroll position.
+  await box.press("Escape")
+  await expect(page.locator("main")).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(before)
+  await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
+  await page.getByRole("button", { name: "Batal" }).click()
+  await expect(page.locator("main")).toBeVisible()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(before)
+  // Focus goes back to the Cari button (codex R1).
+  await expect(page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" })).toBeFocused()
+  // A navigation from the header while searching (account menu) shows the new page, never a hidden one (codex R1).
+  await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
+  await page.getByRole("button", { name: /Menu akun/ }).click()
+  await page.getByRole("menuitem", { name: "Profil Saya" }).click()
+  await expect(page).toHaveURL(/\/akun/)
+  await expect(page.locator("[data-phone-search]")).toHaveCount(0)
+  await expect(page.locator("main")).toBeVisible()
+  // The same link again from /akun changes no URL and still ends the search (codex R2).
+  await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
+  await page.getByRole("button", { name: /Menu akun/ }).click()
+  await page.getByRole("menuitem", { name: "Profil Saya" }).click()
+  await expect(page.locator("[data-phone-search]")).toHaveCount(0)
+  await expect(page.locator("main")).toBeVisible()
+  // Esc also works with Batal focused (codex R2).
+  await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
+  await page.getByRole("button", { name: "Batal" }).focus()
+  await page.keyboard.press("Escape")
+  await expect(page.locator("[data-phone-search]")).toHaveCount(0)
+  // One search session across 768 px: what was typed on the phone is still there in the desktop dialog (codex R1).
+  await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
+  await box.fill("resi")
+  await page.setViewportSize({ width: 1024, height: 844 })
+  await expect(page.getByRole("dialog").getByRole("combobox", { name: "Cari menu atau tugas" })).toHaveValue("resi")
+  // Back on the phone with a lower row active, the first row is active again and in view (codex R6).
+  await page.keyboard.press("ArrowDown")
+  await page.setViewportSize({ width: 390, height: 844 })
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await expect(page.locator("#cmdk-0")).toHaveAttribute("aria-selected", "true")
+  await expect(page.locator("#cmdk-0")).toBeInViewport()
+  await page.setViewportSize({ width: 1024, height: 844 })
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
+  await page.setViewportSize({ width: 390, height: 844 })
+  // Cancel after crossing 768 px still restores the page scroll and focuses the visible desktop Cari bar (codex R2/R3).
+  await page.goto("/kasir")
+  await expect.poll(() => page.evaluate(() => (window.scrollTo(0, 300), window.scrollY))).toBeGreaterThan(0)
+  const kept = await page.evaluate(() => window.scrollY)
+  await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+  await page.setViewportSize({ width: 1024, height: 844 })
+  await expect(page.getByRole("dialog")).toBeVisible()
+  await page.keyboard.press("Escape")
+  // The wider layout can be shorter than the saved offset: the browser clamps it to the bottom.
+  await expect
+    .poll(() => page.evaluate((k) => window.scrollY - Math.min(k, document.documentElement.scrollHeight - window.innerHeight), kept))
+    .toBe(0)
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0)
+  await expect(page.locator("[data-shell-search]")).toBeFocused()
+  await page.setViewportSize({ width: 390, height: 844 })
+  // A result opens its page and closes the search.
+  await page.getByRole("button", { name: "Cari menu, INV, resi, atau HP" }).click()
+  await box.fill("cek resi")
+  await page.getByRole("option", { name: /Cek Resi/ }).first().tap()
+  await expect(page).toHaveURL(/\/kasir\/cek-resi/)
+  await expect(page.locator("[data-phone-search]")).toHaveCount(0)
+  await expect(page.locator("main")).toBeVisible()
 })
 
 // TASK-721: phone contact forms are short and quiet — a walk-in sender is two fields (the optional address waits behind

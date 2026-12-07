@@ -300,7 +300,7 @@ export function ChoiceGroup<V extends string>({
             !seg && c.description && "items-start",
           )}
         >
-          <RadioGroupItem value={c.value} disabled={c.disabled} className={seg ? "absolute inset-0 size-auto rounded-md border-0 opacity-0" : c.description ? "mt-0.5" : undefined} />
+          <RadioGroupItem value={c.value} disabled={c.disabled} className={seg ? "absolute inset-0 size-auto rounded-md border-0 opacity-0 after:hidden" : c.description ? "mt-0.5" : undefined} />
           <span className="flex min-w-0 flex-col">
             <span className="font-medium">{c.label}</span>
             {c.description ? <span className="text-xs text-muted-foreground">{c.description}</span> : null}

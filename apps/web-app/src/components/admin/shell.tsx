@@ -1,8 +1,9 @@
-import { forwardRef, Fragment, useEffect, useMemo, useState, type ComponentProps, type ForwardedRef, type ReactNode } from "react"
-import { Link, useLinkProps, useNavigate } from "@tanstack/react-router"
+import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentProps, type ForwardedRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
+import { Link, useLinkProps, useLocation, useNavigate } from "@tanstack/react-router"
 import { ArrowUpRightIcon, ChevronDownIcon, ChevronRightIcon, CornerDownLeftIcon, GlobeIcon, HelpCircleIcon, LogOutIcon, Maximize2Icon, Minimize2Icon, SearchIcon, UserIcon } from "lucide-react"
 import { applyShellWide, applyTextSize, SHELL_WIDE_EVENT, storedShellWide, storedTextSize, syncShellWideDom, TEXT_SIZE_EVENT, TEXT_SIZES, type TextSize } from "../../shell/workspace"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "../ui/breadcrumb"
+import { Button } from "../ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "../ui/dialog"
 import {
   DropdownMenu,
@@ -40,7 +41,7 @@ import { TooltipProvider } from "../ui/tooltip"
 import { Toaster } from "../ui/sonner"
 import { cn } from "cn"
 import { useIsMobile } from "../../hooks/use-mobile"
-import { useKeyboardFlag, useVisualViewport } from "../../hooks/use-visual-viewport"
+import { useKeyboardFlag } from "../../hooks/use-visual-viewport"
 
 // Unified admin shell (DEC-236, DEC-239 — AdsBookCMS / TokoPhi / dashboard-01 surface model). White 256px sidebar
 // (48/56px icon rail; a Sheet below 768px) with the brand, an optional quick-action row, grouped menus and a compact
@@ -129,8 +130,52 @@ export function AdminShell({
   /** Optional phone bottom bar (Gerai counter shortcuts); the main area reserves room for it. */
   bottomBar?: ReactNode
 }) {
-  useKeyboardFlag(useIsMobile())
+  const phone = useIsMobile()
+  useKeyboardFlag(phone)
   const [searchOpen, setSearchOpen] = useState(false)
+  // One search session (query and active row) shared by the desktop dialog and the phone page, so crossing 768 px keeps
+  // it; one way to close. Phones: the page behind keeps its state (hidden, not unmounted) and its scroll position.
+  const pageScroll = useRef(0)
+  const searchButton = useRef<HTMLButtonElement>(null)
+  const searchBar = useRef<HTMLButtonElement>(null)
+  const phoneSearch = searchOpen && phone
+  const search = useCommandSearch(commands, () => closeSearch(false))
+  function openSearch() {
+    pageScroll.current = window.scrollY
+    setSearchOpen(true)
+  }
+  /**
+   * `cancel`: Batal / Esc / ⌘K — back to the page as it was (scroll, and focus on whichever Cari button is visible),
+   * also when the width crossed 768 px while searching (codex R2). Otherwise a navigation took over.
+   */
+  function closeSearch(cancel: boolean) {
+    setSearchOpen(false)
+    search.reset()
+    if (cancel) {
+      requestAnimationFrame(() => {
+        window.scrollTo(0, pageScroll.current)
+        const visible = [searchBar.current, searchButton.current].find((b) => b && b.offsetParent !== null)
+        visible?.focus({ preventScroll: true })
+      })
+    }
+  }
+  // Switching between the dialog and the phone page starts at the first row, which each view shows at its top, so Enter
+  // never opens a row the new view has not scrolled to (codex R6). The query stays.
+  const [seenPhone, setSeenPhone] = useState(phone)
+  if (phone !== seenPhone) {
+    setSeenPhone(phone)
+    search.setCursor(0)
+  }
+  // Any navigation (a header link, the account menu, a result) ends the search so the new page is never hidden.
+  const href = useLocation({ select: (l) => l.href })
+  const [seenHref, setSeenHref] = useState(href)
+  if (href !== seenHref) {
+    setSeenHref(href)
+    if (searchOpen) {
+      setSearchOpen(false)
+      search.reset()
+    }
+  }
   const [wide, setWide] = useState<boolean>(storedShellWide)
   const updateWide = (next: boolean) => {
     setWide(next)
@@ -149,15 +194,26 @@ export function AdminShell({
     const onKey = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
-        setSearchOpen((o) => !o)
+        // Another dialog owns the screen (and the focus): the shortcut waits until it closes (codex R4).
+        if (!searchOpen && document.querySelector('[role="dialog"],[role="alertdialog"]')) return
+        if (searchOpen) closeSearch(true)
+        else openSearch()
       }
     }
     document.addEventListener("keydown", onKey)
     return () => document.removeEventListener("keydown", onKey)
-  }, [])
+  })
   return (
     <TooltipProvider>
-      <SidebarProvider className="flex-col bg-background">
+      <SidebarProvider
+        className="flex-col bg-background"
+        // A link opened while the phone search is up (header, account menu, sidebar) ends it — also one to the page
+        // already open, which changes no URL (codex R2). React events reach here from portalled menus too.
+        onClickCapture={(e) => {
+          const t = e.target as HTMLElement
+          if (phoneSearch && t.closest("a[href]:not([target=_blank])") && !t.closest("[data-phone-search]")) closeSearch(false)
+        }}
+      >
         {/* DEC-257 full-bleed topbar: spans 100% viewport width with a centered inner rail (`max-w-(--shell-max-w)`:
             1440 px default, full width in SSR wide mode) aligned directly over the in-flow sidebar + main shell. */}
         <header className="sticky top-0 z-30 h-16 w-full shrink-0 border-b border-slate-200/80 bg-white/95 backdrop-blur">
@@ -172,8 +228,9 @@ export function AdminShell({
             </div>
             <button
               type="button"
+              ref={searchBar}
               data-shell-search
-              onClick={() => setSearchOpen(true)}
+              onClick={openSearch}
               className="group hidden h-9 w-full items-center gap-2.5 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3 text-left text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors hover:border-slate-300 hover:bg-slate-100/70 hover:text-slate-800 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none lg:flex"
             >
               <SearchIcon aria-hidden className="size-4 shrink-0 text-slate-400" />
@@ -182,9 +239,12 @@ export function AdminShell({
             </button>
             <div className="ml-auto flex min-w-0 shrink-0 items-center justify-end gap-1 md:gap-1.5 lg:ml-0">
               <button
+                ref={searchButton}
                 type="button"
-                onClick={() => setSearchOpen(true)}
+                onClick={() => (phoneSearch ? closeSearch(true) : openSearch())}
                 aria-label={searchPlaceholder.replace(/…$/, "")}
+                aria-expanded={phone ? phoneSearch : undefined}
+                aria-controls={phoneSearch ? "phone-search" : undefined}
                 className="grid size-11 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:size-9 lg:hidden"
               >
                 <SearchIcon aria-hidden className="size-[18px]" />
@@ -235,12 +295,13 @@ export function AdminShell({
             {sidebarStatus ? <SidebarFooter className="px-3 py-2 group-data-[collapsible=icon]:hidden">{sidebarStatus}</SidebarFooter> : null}
           </Sidebar>
           <SidebarInset className="min-w-0 bg-background">
-            <main className={cn("w-full min-w-0 flex-1 px-4 pt-5 pb-8 md:px-6 md:pt-6 xl:px-8", bottomBar && "pb-24 md:pb-8")}>{children}</main>
-            {bottomBar}
+            {phoneSearch ? <PhoneSearch search={search} placeholder={searchPlaceholder} onCancel={() => closeSearch(true)} /> : null}
+            <main hidden={phoneSearch} className={cn("w-full min-w-0 flex-1 px-4 pt-5 pb-8 md:px-6 md:pt-6 xl:px-8", bottomBar && "pb-24 md:pb-8")}>{children}</main>
+            {phoneSearch ? null : bottomBar}
           </SidebarInset>
         </div>
       </SidebarProvider>
-      <CommandPalette open={searchOpen} onOpenChange={setSearchOpen} commands={commands} placeholder={searchPlaceholder} />
+      <CommandPalette open={searchOpen && !phone} onOpenChange={(o) => (o ? openSearch() : closeSearch(true))} search={search} placeholder={searchPlaceholder} />
       <Toaster position="bottom-center" />
     </TooltipProvider>
   )
@@ -336,8 +397,8 @@ function SiteBreadcrumb({ crumbs }: { crumbs: Crumb[] }) {
   )
 }
 
-/** ⌘K command palette (AdsBookCMS pattern on base-nova Dialog): filter as you type, arrows + Enter, Esc closes. */
-function CommandPalette({ open, onOpenChange, commands, placeholder }: { open: boolean; onOpenChange: (o: boolean) => void; commands: ShellCommand[]; placeholder: string }) {
+/** Filter as you type; a tracking-looking query adds `Lacak … di Cek Resi`. Shared by the dialog and the phone page. */
+function useCommandSearch(commands: ShellCommand[], onDone: () => void) {
   const navigate = useNavigate()
   const [q, setQ] = useState("")
   const [cursor, setCursor] = useState(0)
@@ -355,103 +416,156 @@ function CommandPalette({ open, onOpenChange, commands, placeholder }: { open: b
     }
     return matched
   }, [q, commands])
-  const close = (o: boolean) => {
-    onOpenChange(o)
-    if (!o) {
-      setQ("")
-      setCursor(0)
-    }
+  const reset = () => {
+    setQ("")
+    setCursor(0)
   }
   const go = (c: ShellCommand | undefined) => {
     if (!c) return
-    close(false)
+    reset()
+    onDone()
     void navigate(linkTo(c.to) as { to: string })
   }
-  // Keep the keyboard-active option visible inside the scrolling list (focus stays on the input).
-  useEffect(() => {
-    if (open) document.getElementById(`cmdk-${cursor}`)?.scrollIntoView({ block: "nearest" })
-  }, [cursor, open])
-  // Phones: the palette fits the area above the iOS keyboard and only its list scrolls; at 12vh with a 60vh list it
-  // reached under the keyboard and a drag moved the page behind it (TASK-720).
-  const phone = useIsMobile()
-  const vv = useVisualViewport(open && phone)
-  const fit = vv && vv.scale < 1.01 ? { top: `calc(${vv.top}px + max(0.5rem, env(safe-area-inset-top)))`, maxHeight: `calc(${vv.height}px - max(0.5rem, env(safe-area-inset-top)) - 0.5rem)` } : undefined
+  const inputProps = {
+    value: q,
+    onChange: (e: ChangeEvent<HTMLInputElement>) => {
+      setQ(e.target.value)
+      setCursor(0)
+      // The first row is active again: bring it back into view, or Enter could open a row hidden above (codex R5).
+      document.getElementById("cmdk-0")?.scrollIntoView({ block: "nearest" })
+    },
+    onKeyDown: (e: ReactKeyboardEvent<HTMLInputElement>) => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault()
+        // Only the arrows scroll the list (the active row stays in view); a hover never moves rows under the pointer.
+        const next = e.key === "ArrowDown" ? Math.min(cursor + 1, results.length - 1) : Math.max(cursor - 1, 0)
+        setCursor(next)
+        document.getElementById(`cmdk-${next}`)?.scrollIntoView({ block: "nearest" })
+      } else if (e.key === "Enter") {
+        e.preventDefault()
+        go(results[cursor])
+      }
+    },
+    role: "combobox" as const,
+    "aria-expanded": true,
+    "aria-controls": "cmdk-list",
+    "aria-activedescendant": results[cursor] ? `cmdk-${cursor}` : undefined,
+    "aria-label": "Cari menu atau tugas",
+    "aria-autocomplete": "list" as const,
+  }
+  return { results, cursor, setCursor, go, reset, inputProps }
+}
+
+type CommandSearch = ReturnType<typeof useCommandSearch>
+
+function CommandResults({ search, className }: { search: CommandSearch; className?: string }) {
+  const { results, cursor, setCursor, go } = search
   const groups = [...new Set(results.map((r) => r.group))]
   let index = -1
   return (
-    <Dialog open={open} onOpenChange={close}>
-      <DialogContent style={fit} className="top-[12vh] flex max-w-xl translate-y-0 flex-col gap-0 overflow-hidden p-0 max-md:top-2" showCloseButton={false}>
+    <div className={className}>
+      <p role="status" className={results.length === 0 ? "px-3 py-10 text-center text-sm text-muted-foreground" : "sr-only"}>
+        {results.length === 0 ? "Tidak ada menu yang cocok." : `${results.length} hasil`}
+      </p>
+      <div id="cmdk-list" role="listbox" aria-label="Hasil">
+      {groups.map((g) => (
+        <div key={g} role="group" aria-label={g} className="mb-1">
+          <p className="px-2 pt-2 pb-1 text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">{g}</p>
+          {results
+            .filter((r) => r.group === g)
+            .map((c) => {
+              index++
+              const i = index
+              const Icon = c.icon
+              return (
+                <div
+                  key={`${c.to}-${c.label}`}
+                  id={`cmdk-${i}`}
+                  role="option"
+                  aria-selected={i === cursor}
+                  onMouseMove={() => setCursor(i)}
+                  onClick={() => go(c)}
+                  className={cn("flex min-h-11 scroll-mt-36 scroll-mb-4 md:scroll-m-0 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 active:bg-slate-100", i === cursor && "bg-slate-100")}
+                >
+                  {Icon ? <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : null}
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-base font-medium break-words text-slate-900 md:truncate md:text-sm">{c.label}</span>
+                    {c.description ? <span className="block text-sm break-words text-muted-foreground md:truncate md:text-xs">{c.description}</span> : null}
+                  </span>
+                  {i === cursor ? <CornerDownLeftIcon aria-hidden className="size-3.5 text-slate-400 max-md:hidden" /> : null}
+                </div>
+              )
+            })}
+        </div>
+      ))}
+      </div>
+    </div>
+  )
+}
+
+/** Desktop ⌘K palette (AdsBookCMS pattern on base-nova Dialog): arrows + Enter, Esc closes. */
+function CommandPalette({ open, onOpenChange, search, placeholder }: { open: boolean; onOpenChange: (o: boolean) => void; search: CommandSearch; placeholder: string }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="top-[12vh] flex max-w-xl translate-y-0 flex-col gap-0 overflow-hidden p-0" showCloseButton={false}>
         <DialogTitle className="sr-only">Cari menu</DialogTitle>
         <DialogDescription className="sr-only">Ketik nama menu atau tugas, lalu tekan Enter.</DialogDescription>
-        <div className="flex shrink-0 touch-none items-center gap-2 border-b border-slate-200 px-3">
+        <div className="flex shrink-0 items-center gap-2 border-b border-slate-200 px-3">
           <SearchIcon aria-hidden className="size-4 text-slate-400" />
-          <input
-            autoFocus
-            value={q}
-            onChange={(e) => {
-              setQ(e.target.value)
-              setCursor(0)
-            }}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowDown") {
-                e.preventDefault()
-                setCursor((c) => Math.min(c + 1, results.length - 1))
-              } else if (e.key === "ArrowUp") {
-                e.preventDefault()
-                setCursor((c) => Math.max(c - 1, 0))
-              } else if (e.key === "Enter") {
-                e.preventDefault()
-                go(results[cursor])
-              }
-            }}
-            role="combobox"
-            aria-expanded
-            aria-controls="cmdk-list"
-            aria-activedescendant={results[cursor] ? `cmdk-${cursor}` : undefined}
-            aria-label="Cari menu atau tugas"
-            placeholder={placeholder}
-            className="h-12 w-full bg-transparent text-base outline-none placeholder:text-muted-foreground md:text-sm"
-          />
+          <input autoFocus {...search.inputProps} placeholder={placeholder} className="h-12 w-full bg-transparent text-sm outline-none placeholder:text-muted-foreground" />
         </div>
-        <div id="cmdk-list" role="listbox" aria-label="Hasil" className="max-h-[min(60vh,26rem)] min-h-0 flex-1 overflow-y-auto overscroll-contain p-2 max-md:max-h-none">
-          {results.length === 0 ? <p className="px-3 py-10 text-center text-sm text-muted-foreground">Tidak ada menu yang cocok.</p> : null}
-          {groups.map((g) => (
-            <div key={g} role="group" aria-label={g} className="mb-1">
-              <p className="px-2 pt-2 pb-1 text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">{g}</p>
-              {results
-                .filter((r) => r.group === g)
-                .map((c) => {
-                  index++
-                  const i = index
-                  const Icon = c.icon
-                  return (
-                    <div
-                      key={`${c.to}-${c.label}`}
-                      id={`cmdk-${i}`}
-                      role="option"
-                      aria-selected={i === cursor}
-                      onMouseMove={() => setCursor(i)}
-                      onClick={() => go(c)}
-                      className={cn("flex min-h-11 cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2", i === cursor ? "bg-slate-100" : "")}
-                    >
-                      {Icon ? <Icon aria-hidden className="size-4 shrink-0 text-muted-foreground" /> : null}
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium text-slate-900">{c.label}</span>
-                        {c.description ? <span className="block truncate text-xs text-muted-foreground">{c.description}</span> : null}
-                      </span>
-                      {i === cursor ? <CornerDownLeftIcon aria-hidden className="size-3.5 text-slate-400" /> : null}
-                    </div>
-                  )
-                })}
-            </div>
-          ))}
-        </div>
-        <div className="hidden items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2 text-xs text-muted-foreground sm:flex">
+        <CommandResults search={search} className="max-h-[min(60vh,26rem)] min-h-0 flex-1 overflow-y-auto overscroll-contain p-2" />
+        <div className="flex items-center justify-between border-t border-slate-200 bg-slate-50 px-4 py-2 text-xs text-muted-foreground">
           <span>↑↓ pilih · Enter buka</span>
           <span>Esc tutup</span>
         </div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/**
+ * Phones (DEC-260, TASK-727): search is a page, not a layer. It takes the place of the page content under the header —
+ * the document scrolls as usual, nothing is `fixed`, so iOS cannot pan or scroll a page behind it. The field sticks
+ * under the header; `Batal` (or Esc) brings the page back where it was.
+ */
+function PhoneSearch({ search, placeholder, onCancel }: { search: CommandSearch; placeholder: string; onCancel: () => void }) {
+  const ref = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    window.scrollTo(0, 0)
+    ref.current?.focus({ preventScroll: true })
+  }, [])
+  return (
+    <section
+      id="phone-search"
+      aria-label="Cari menu"
+      data-phone-search
+      className="w-full min-w-0 flex-1 pb-8"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault()
+          onCancel()
+        }
+      }}
+    >
+      <div className="sticky top-16 z-20 flex items-center gap-2 border-b border-slate-200/80 bg-white px-3 py-2">
+        <div className="relative min-w-0 flex-1">
+          <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
+          <input
+            ref={ref}
+            type="search"
+            enterKeyHint="go"
+            {...search.inputProps}
+            placeholder={placeholder}
+            className="h-11 w-full rounded-lg border border-input bg-background pr-3 pl-9 text-base outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          />
+        </div>
+        <Button type="button" variant="ghost" className="h-11 shrink-0 px-3 text-base" onClick={onCancel}>
+          Batal
+        </Button>
+      </div>
+      <CommandResults search={search} className="px-2 pt-1" />
+    </section>
   )
 }
 

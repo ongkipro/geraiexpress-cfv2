@@ -10,10 +10,10 @@ export function PickupChip({ outlet, owner, loaded }: { outlet: PosOutlet | null
   if (!loaded) return null
   const where = [outlet?.streetAddress, outlet?.areaLabel].filter(Boolean).join(" · ")
   return (
-    <span data-pickup-chip className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-600">
+    <span data-pickup-chip className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border md:rounded-full border-slate-200 bg-white px-3 py-1 text-xs text-slate-600">
       <MapPinIcon aria-hidden className="size-3.5 shrink-0 text-primary" />
       <span className="shrink-0 font-medium text-slate-800">Titik Jemput:</span>
-      <span className="min-w-0 truncate">{where || "belum diisi"}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere] md:truncate">{where || "belum diisi"}</span>
       {owner ? (
         <Link to="/pengaturan/profil" className="-mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center font-medium text-primary underline-offset-4 hover:underline md:mr-0 md:ml-1 md:min-h-0 md:min-w-0">
           Ubah

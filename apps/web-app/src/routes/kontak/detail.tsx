@@ -186,7 +186,7 @@ function ContactHistorySection({
                 header: "INV & waktu",
                 cell: (r) => (
                   <div>
-                    <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-semibold text-primary underline-offset-4 hover:underline tabular-nums">
+                    <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="-my-3 inline-block py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline tabular-nums">
                       INV {r.slug.toUpperCase()}
                     </Link>
                     <span className="block text-xs text-muted-foreground tabular-nums">{when(r.created_at)}</span>
@@ -262,7 +262,7 @@ function ContactHistorySection({
               return (
                 <div className="flex flex-col gap-1.5 text-sm">
                   <div className="flex items-baseline justify-between gap-2">
-                    <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-semibold text-primary underline-offset-4 hover:underline tabular-nums">
+                    <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="-my-3 inline-block py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline tabular-nums">
                       INV {r.slug.toUpperCase()}
                     </Link>
                     <span className="text-xs text-muted-foreground tabular-nums">{when(r.created_at)}</span>

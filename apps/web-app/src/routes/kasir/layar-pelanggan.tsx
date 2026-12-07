@@ -83,7 +83,7 @@ export function LayarPelangganPage() {
 
   const outlet = view?.outlet
   return (
-    <main className="flex min-h-svh flex-col bg-[#F6F7F9] px-4 py-4 text-slate-900 sm:px-6 sm:py-6 lg:px-10">
+    <main className="flex min-h-svh flex-col bg-background px-4 py-4 text-slate-900 sm:px-6 sm:py-6 lg:px-10">
       <header className="mx-auto flex h-16 w-full max-w-6xl shrink-0 items-center gap-3">
         {outlet?.logoUrl ? (
           <img src={outlet.logoUrl} alt="" className="size-12 shrink-0 rounded-xl border border-slate-200 bg-white object-contain p-1" />

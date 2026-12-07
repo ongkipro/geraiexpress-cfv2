@@ -1995,3 +1995,28 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Staging 2026-12-07: `ddc4baf` deployed (hosted `ci.yml` `47738072251` green on the first attempt;
   `deploy-staging.yml` `47740984127`, Worker `5b11b014-3b85-409d-a89d-27b19c30597f`, no D1/DO migration, probes 5/5).
   Production not deployed; waits for the owner's iPhone check.
+
+## 2026-12-07 — TASK-727 phone menu search is a page; whole-app phone scan
+
+- Owner iPhone review: the header search was a fixed `Dialog`; iOS scrolled the page behind it and panned the layer
+  when the keyboard opened. Below 768 px `PhoneSearch` now replaces `<main>` (kept mounted, `hidden`) in the document
+  flow, with a sticky field under the header; no fixed layer is left to pan. `useCommandSearch` + `CommandResults`
+  are shared by the desktop ⌘K dialog and the phone page as one session owned by `AdminShell`.
+- Closing has one path: cancel (Batal, Esc anywhere in the search, ⌘K) restores the saved scroll and focuses the
+  visible Cari button, also after crossing 768 px; a navigation (result, header link, account menu, same-route link
+  via `onClickCapture`, programmatic via the location watcher) only closes. ⌘K is ignored while another dialog is
+  open. Only the arrow keys scroll the list; typing or switching views resets the active row to the first one.
+- Scan: a throwaway Playwright scan of every Gerai and Super Admin page plus their popups at 390 px, in Chromium with
+  an iPhone UA and in WebKit 27.2 (after installing `libevent-2.1-7t64`, `libavif16`). Fixed: checkbox / radio hit
+  area 44 px on phones (`after:-inset-3.25`; the absolute pseudo-element starts inside the 1 px border), segmented
+  radios drop the pseudo-element (it reached the neighbour), kontak name / INV links `-my-3 py-3` on phones, pickup
+  chip wraps instead of truncating on phones, `by Mengantar` 12 px, raw `#64748B/#0F172A/#475569/#E2E8F0/#15803D`
+  → slate / green tokens and `#F6F7F9` → `bg-background` (brand blues kept). Not changed: switches and sidebar
+  submenu toggles already extend to 44 px with a pseudo-element; menus that do not lock page scroll are Base UI
+  defaults with the trigger in the sticky header.
+- Evidence: full Playwright on the R7 state 191 passed / 66 skipped / 1 failed — the resize case expected the exact
+  saved offset, but the 1024 px layout can be shorter, so the browser clamps it; the assertion now compares with the
+  clamped bottom and the spec passed 3× in a row. `pnpm check` PASS (unit 310, Workers 528, bundle audit 182 files,
+  0 source maps; one unit file failed once under the parallel suite and passed on rerun). After every round
+  `mobile-search` + `admin-shell` (+ `settings`, `contacts` at R2/R3) passed on 390/768/1280. Codex R1–R7 (R7 APPROVE)
+  and disposition in `docs/review/TASK-727/`.

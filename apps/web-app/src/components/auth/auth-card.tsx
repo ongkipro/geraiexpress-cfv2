@@ -47,7 +47,7 @@ function Mark({ home, size }: { home: string | null; size: "bar" | "panel" }) {
       <img src="/logo.svg" alt="" width={46} height={27} className={size === "panel" ? "h-7 w-auto" : "h-6 w-auto"} />
       <span className="flex flex-col leading-none">
         <span className={`font-bold tracking-[-0.01em] text-[#012676] ${size === "panel" ? "text-[17px]" : "text-[15px]"}`}>GeraiExpress</span>
-        <span className="mt-0.5 text-[11px] font-medium text-[#64748B]">by Mengantar</span>
+        <span className="mt-0.5 text-xs font-medium text-slate-500">by Mengantar</span>
       </span>
     </>
   )
@@ -62,7 +62,7 @@ function Mark({ home, size }: { home: string | null; size: "bar" | "panel" }) {
 
 function HomeLink({ home }: { home: string }) {
   return (
-    <a href={home} data-auth-home className="inline-flex min-h-11 items-center text-sm font-semibold text-[#475569] transition-colors hover:text-[#0B4FE3] active:text-[#083CB3]">
+    <a href={home} data-auth-home className="inline-flex min-h-11 items-center text-sm font-semibold text-slate-600 transition-colors hover:text-[#0B4FE3] active:text-[#083CB3]">
       ← Beranda
     </a>
   )
@@ -107,13 +107,13 @@ export function AuthCard({
     <Link
       to={to as "/masuk"}
       aria-current={on ? "page" : undefined}
-      className={`flex min-h-11 items-center justify-center rounded-full px-3 text-center text-sm font-bold transition-[color,background-color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none ${on ? "bg-white text-[#0B4FE3] shadow-[0_1px_2px_rgb(15_23_42/0.06),0_4px_10px_-4px_rgb(15_23_42/0.12)]" : "text-[#475569] hover:text-[#0F172A] active:text-[#0B4FE3]"}`}
+      className={`flex min-h-11 items-center justify-center rounded-full px-3 text-center text-sm font-bold transition-[color,background-color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none ${on ? "bg-white text-[#0B4FE3] shadow-[0_1px_2px_rgb(15_23_42/0.06),0_4px_10px_-4px_rgb(15_23_42/0.12)]" : "text-slate-600 hover:text-slate-900 active:text-[#0B4FE3]"}`}
     >
       {label}
     </Link>
   )
   return (
-    <div data-auth-stage className="grid h-dvh w-full overflow-hidden bg-white text-[#0F172A] min-[960px]:grid-cols-[minmax(0,5.4fr)_minmax(0,4.6fr)]">
+    <div data-auth-stage className="grid h-dvh w-full overflow-hidden bg-white text-slate-900 min-[960px]:grid-cols-[minmax(0,5.4fr)_minmax(0,4.6fr)]">
       <style>{STAGE_CSS}</style>
       <main data-auth-main className="flex min-h-0 flex-col overflow-y-auto px-4 py-2 min-[960px]:px-8 min-[960px]:py-6 [@media(min-width:960px)_and_(max-height:820px)]:py-3">
         <div data-auth-bar className="flex shrink-0 items-center justify-between gap-4 min-[960px]:hidden">
@@ -134,15 +134,15 @@ export function AuthCard({
           >
             {progress}
             <div className="flex flex-col gap-1">
-              <h1 className="text-2xl leading-tight font-extrabold tracking-[-0.025em] text-[#0F172A]">
+              <h1 className="text-2xl leading-tight font-extrabold tracking-[-0.025em] text-slate-900">
                 {title}
                 <span aria-hidden className="text-[#0B4FE3]">.</span>
               </h1>
-              {description ? <p className="text-[15px] leading-snug text-[#64748B]">{description}</p> : null}
+              {description ? <p className="text-[15px] leading-snug text-slate-500">{description}</p> : null}
             </div>
             {children}
             {corner ? (
-              <div className="-mt-1 border-t border-[#E2E8F0] pt-3 text-sm text-[#64748B] [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:font-semibold [&_a]:text-[#0B4FE3] [&_a]:transition-colors [&_a]:hover:text-[#083CB3] [&_a]:hover:underline [&_a]:active:opacity-80 md:[&_a]:min-h-9 [&_button]:min-h-11">
+              <div className="-mt-1 border-t border-slate-200 pt-3 text-sm text-slate-500 [&_a]:inline-flex [&_a]:min-h-11 [&_a]:items-center [&_a]:font-semibold [&_a]:text-[#0B4FE3] [&_a]:transition-colors [&_a]:hover:text-[#083CB3] [&_a]:hover:underline [&_a]:active:opacity-80 md:[&_a]:min-h-9 [&_button]:min-h-11">
                 {corner}
               </div>
             ) : null}
@@ -163,27 +163,27 @@ export function AuthCard({
             alt="Ilustrasi 3D Raka, mitra loket GeraiExpress, di meja loket dengan printer label thermal dan timbangan digital"
             className="max-h-[26dvh] w-auto self-start object-contain"
           />
-          <h2 className="text-[26px] leading-tight font-extrabold tracking-[-0.025em] text-[#0F172A]">
+          <h2 className="text-[26px] leading-tight font-extrabold tracking-[-0.025em] text-slate-900">
             {pitch.title}
             <span aria-hidden className="text-[#0B4FE3]">.</span>
           </h2>
-          <p className="text-[15px] leading-relaxed text-[#475569]">{pitch.lead}</p>
+          <p className="text-[15px] leading-relaxed text-slate-600">{pitch.lead}</p>
           {switcher === "daftar" && variant === "app" ? (
-            <p data-auth-slug className="inline-flex w-fit max-w-full items-center gap-2 rounded-full bg-white px-3 py-1.5 font-mono text-[13px] font-semibold text-[#0F172A] shadow-[0_1px_2px_rgb(15_23_42/0.08)]">
+            <p data-auth-slug className="inline-flex w-fit max-w-full items-center gap-2 rounded-full bg-white px-3 py-1.5 font-mono text-[13px] font-semibold text-slate-900 shadow-[0_1px_2px_rgb(15_23_42/0.08)]">
               <span aria-hidden className="size-2 shrink-0 rounded-full bg-[#0B4FE3]" />
               <span className="min-w-0 [overflow-wrap:anywhere]">{slug || "namagerai"}.geraimitra.com</span>
             </p>
           ) : null}
           <ul className="flex flex-col gap-2.5">
             {pitch.checks.map((c) => (
-              <li key={c} className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-baseline gap-2 text-[15px] font-semibold text-[#0F172A]">
+              <li key={c} className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-baseline gap-2 text-[15px] font-semibold text-slate-900">
                 <span aria-hidden className="font-extrabold text-[#0B4FE3]">✓</span>
                 {c}
               </li>
             ))}
           </ul>
         </div>
-        <p className="relative text-[13px] text-[#64748B]">
+        <p className="relative text-[13px] text-slate-500">
           {home ? (
             <>
               © {year} GeraiExpress · <a href={`${home}/ketentuan`} className="transition-colors hover:text-[#0B4FE3] hover:underline active:text-[#083CB3]">Ketentuan Layanan</a> ·{" "}
@@ -208,7 +208,7 @@ export function WizardBar({ current, onBack }: { current: 1 | 2 | 3; onBack?: ()
   return (
     <div data-wizard className="-mb-1 flex min-h-7 items-center gap-3">
       {onBack ? (
-        <button type="button" onClick={onBack} className="-my-2 inline-flex min-h-11 shrink-0 items-center rounded-xs text-sm font-bold text-[#64748B] transition-colors hover:text-[#0B4FE3] active:text-[#083CB3] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9">
+        <button type="button" onClick={onBack} className="-my-2 inline-flex min-h-11 shrink-0 items-center rounded-xs text-sm font-bold text-slate-500 transition-colors hover:text-[#0B4FE3] active:text-[#083CB3] focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9">
           ← Kembali
         </button>
       ) : null}
@@ -216,13 +216,13 @@ export function WizardBar({ current, onBack }: { current: 1 | 2 | 3; onBack?: ()
         {steps.map((s, i) => {
           const n = i + 1
           return (
-            <li key={s} aria-current={n === current ? "step" : undefined} data-on={n <= current} className={`h-1 rounded-full transition-colors duration-200 motion-reduce:transition-none ${n <= current ? "bg-[#0B4FE3]" : "bg-[#E2E8F0]"}`}>
+            <li key={s} aria-current={n === current ? "step" : undefined} data-on={n <= current} className={`h-1 rounded-full transition-colors duration-200 motion-reduce:transition-none ${n <= current ? "bg-[#0B4FE3]" : "bg-slate-200"}`}>
               <span className="sr-only">{n} · {s}</span>
             </li>
           )
         })}
       </ol>
-      <p aria-hidden className="shrink-0 font-mono text-xs font-semibold text-[#64748B] tabular-nums">Langkah {current} / 3</p>
+      <p aria-hidden className="shrink-0 font-mono text-xs font-semibold text-slate-500 tabular-nums">Langkah {current} / 3</p>
     </div>
   )
 }

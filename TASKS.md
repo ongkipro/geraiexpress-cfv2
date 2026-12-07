@@ -79,6 +79,19 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-727 (Phone menu search as a page + whole-app phone scan, R2, owner iPhone review 2026-12-07):** DONE
+  2026-12-07 (branch `task-727`; codex R1–R7 in `docs/review/TASK-727/`). Requirement: the header search on iPhone
+  was a fixed dialog — the page scrolled behind it and iOS panned it off its place. Below 768 px the search is now a
+  page in the flow (`PhoneSearch` replaces `<main>`, which stays mounted and hidden; the bottom bar is not rendered),
+  with a sticky 16 px / 44 px field and `Batal`; one search session (query, active row) is shared with the desktop ⌘K
+  dialog; Batal / Esc / ⌘K restore the scroll and focus the visible Cari button; any navigation ends the search;
+  ⌘K waits while another dialog is open. A whole-app scan (Chromium iPhone UA and WebKit) drove: checkbox / radio
+  44 px hit area on phones (segmented radios excluded), 44 px hit area on kontak name and INV links, the pickup chip
+  wraps on phones, `by Mengantar` 11 → 12 px, raw slate hex replaced by Tailwind tokens. Allowed paths:
+  `apps/web-app/src/{components/admin/{shell,page}.tsx,components/ui/{checkbox,radio-group}.tsx,components/auth/*,lib/turnstile.tsx,routes/{masuk,daftar,daftar-akun,atur-sandi}/page.tsx,routes/kasir/{layar-pelanggan,pickup-chip}.tsx,routes/kontak/{detail,penerima,pengirim}.tsx}`,
+  `e2e/{mobile-search,admin-shell}.spec.ts`, `docs/visual/10`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-727/`.
+  Done when: on a 390 px phone the search has no fixed layer, the page under it does not move, and cancel returns to
+  the same scroll position; the full suite and `pnpm check` pass.
 - **TASK-726 (DEC-260 stage 4: pickup address, R2):** DONE 2026-12-07; STAGING `ddc4baf` (Worker `5b11b014`) (branch `task-726`; codex R1–R6 in
   `docs/review/TASK-726/`). `LocationPinPicker` (Profil Gerai) shows one way first: `Pakai lokasi saya` (GPS) and the
   map, which centres itself on the chosen area while there is no pin (the `Cari dari Wilayah` button is gone; the pin
