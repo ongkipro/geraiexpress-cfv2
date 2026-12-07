@@ -2020,3 +2020,6 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   0 source maps; one unit file failed once under the parallel suite and passed on rerun). After every round
   `mobile-search` + `admin-shell` (+ `settings`, `contacts` at R2/R3) passed on 390/768/1280. Codex R1–R7 (R7 APPROVE)
   and disposition in `docs/review/TASK-727/`.
+- Staging 2026-12-07: `788113c` deployed (hosted `ci.yml` `47755260883` green on the first attempt;
+  `deploy-staging.yml` `47757762200`, Worker `ef582c8a-82eb-44b7-bf78-2c4d98475a51`, no D1/DO migration, probes 5/5).
+  Production not deployed; waits for the owner's iPhone check.

@@ -80,7 +80,7 @@ tenant B's record).
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
 - **TASK-727 (Phone menu search as a page + whole-app phone scan, R2, owner iPhone review 2026-12-07):** DONE
-  2026-12-07 (branch `task-727`; codex R1–R7 in `docs/review/TASK-727/`). Requirement: the header search on iPhone
+  2026-12-07; STAGING `788113c` (Worker `ef582c8a`) (branch `task-727`; codex R1–R7 in `docs/review/TASK-727/`). Requirement: the header search on iPhone
   was a fixed dialog — the page scrolled behind it and iOS panned it off its place. Below 768 px the search is now a
   page in the flow (`PhoneSearch` replaces `<main>`, which stays mounted and hidden; the bottom bar is not rendered),
   with a sticky 16 px / 44 px field and `Batal`; one search session (query, active row) is shared with the desktop ⌘K
