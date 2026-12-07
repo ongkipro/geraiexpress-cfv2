@@ -2040,3 +2040,9 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Evidence: phone print test (reprint reason focused, keyboard 120/380: sheet box exact, reason and `Cetak Ulang`
   inside the strip, full height after); a mutation removing the sheet style fails it. `auth-stage`, `brand`,
   `mobile-search`, `print` passed on all four projects. Codex R1–R2 (R2 APPROVE) in `docs/review/TASK-728/`.
+- Full Playwright on the final state: 197 passed / 70 skipped / 1 failed (`brand.spec` Raka animation class, a page
+  this task does not touch; it passed alone right after). `pnpm check` PASS (unit 310, Workers 528, bundle audit 182
+  files, 0 source maps).
+- Staging 2026-12-07: `a080c61` deployed (hosted `ci.yml` `47796852112` green on the first attempt, now with the
+  WebKit project; `deploy-staging.yml` `47801626173`, Worker `2bde16c4-1e90-4cf3-8916-eb11bb0002cf`, no D1/DO
+  migration, probes 5/5). Production not deployed; waits for the owner's iPhone check.

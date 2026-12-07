@@ -80,7 +80,7 @@ tenant B's record).
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
 - **TASK-728 (Sheets fit above the keyboard, WebKit iPhone project, auth brand tokens, R2, follow-up of TASK-727):**
-  DONE 2026-12-07 (branch `task-728`; codex R1–R2 in `docs/review/TASK-728/`). Requirement: close the gaps left after
+  DONE 2026-12-07; STAGING `a080c61` (Worker `2bde16c4`) (branch `task-728`; codex R1–R2 in `docs/review/TASK-728/`). Requirement: close the gaps left after
   TASK-727 — (a) on phones with the keyboard open every `Sheet` spans the visible area and scrolls inside it (the
   print / reprint sheet's reason field and buttons stay reachable); (b) Playwright gets an `iphone-webkit` project
   (Safari engine, `iPhone 13` profile at 390×844) on the phone specs (`mobile-search`, `print`), run in CI; (c) the
