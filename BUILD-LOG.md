@@ -1992,3 +1992,6 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   removing the late-answer guard fails the GPS case; removing the search-start bump fails the search case. Phone
   screenshot (390 px): GPS button, map on the area, fold link. Codex R1–R6 (R6 APPROVE) and disposition in
   `docs/review/TASK-726/`.
+- Staging 2026-12-07: `ddc4baf` deployed (hosted `ci.yml` `47738072251` green on the first attempt;
+  `deploy-staging.yml` `47740984127`, Worker `5b11b014-3b85-409d-a89d-27b19c30597f`, no D1/DO migration, probes 5/5).
+  Production not deployed; waits for the owner's iPhone check.

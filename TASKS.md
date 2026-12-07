@@ -79,7 +79,7 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
-- **TASK-726 (DEC-260 stage 4: pickup address, R2):** DONE 2026-12-07 (branch `task-726`; codex R1–R6 in
+- **TASK-726 (DEC-260 stage 4: pickup address, R2):** DONE 2026-12-07; STAGING `ddc4baf` (Worker `5b11b014`) (branch `task-726`; codex R1–R6 in
   `docs/review/TASK-726/`). `LocationPinPicker` (Profil Gerai) shows one way first: `Pakai lokasi saya` (GPS) and the
   map, which centres itself on the chosen area while there is no pin (the `Cari dari Wilayah` button is gone; the pin
   is never placed for the operator). Any operator location action (GPS, tap, drag, zoom, search, paste, typed numbers,
