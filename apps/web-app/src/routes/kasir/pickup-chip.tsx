@@ -7,15 +7,15 @@ import type { PosOutlet } from "../../lib/pos-config"
  * a quiet `Ubah` link to Profil Gerai; a Kasir sees it read-only. Nothing renders until the config has loaded.
  */
 export function PickupChip({ outlet, owner, loaded }: { outlet: PosOutlet | null | undefined; owner: boolean; loaded: boolean }) {
-  if (!loaded) return null
-  const where = [outlet?.streetAddress, outlet?.areaLabel].filter(Boolean).join(" · ")
+  // Rendered while the POS data loads too (TASK-730): a chip that appeared later pushed the whole form down.
+  const where = loaded ? [outlet?.streetAddress, outlet?.areaLabel].filter(Boolean).join(" · ") || "belum diisi" : "memuat…"
   return (
-    <span data-pickup-chip className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border md:rounded-full border-slate-200 bg-white px-3 py-1 text-xs text-slate-600">
+    <span data-pickup-chip data-loading={loaded ? undefined : ""} className="inline-flex max-w-full min-w-0 items-center gap-1.5 rounded-lg border md:rounded-full border-slate-200 bg-white px-3 py-1 text-xs text-slate-600">
       <MapPinIcon aria-hidden className="size-3.5 shrink-0 text-primary" />
       <span className="shrink-0 font-medium text-slate-800">Titik Jemput:</span>
-      <span className="min-w-0 [overflow-wrap:anywhere] md:truncate">{where || "belum diisi"}</span>
+      <span className="min-w-0 [overflow-wrap:anywhere] md:truncate">{where}</span>
       {owner ? (
-        <Link to="/pengaturan/profil" className="-mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center font-medium text-primary underline-offset-4 hover:underline md:mr-0 md:ml-1 md:min-h-0 md:min-w-0">
+        <Link to="/pengaturan/profil" aria-label="Ubah titik jemput" className="-mr-2 inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center font-medium text-primary underline-offset-4 hover:underline md:mr-0 md:ml-1 md:min-h-0 md:min-w-0">
           Ubah
         </Link>
       ) : null}

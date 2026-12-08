@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
 
 // TASK-304 + DEC-237: walk-in checkout end to end on the single-screen POS (`/kasir`: quote → courier → sender /
 // recipient → Tunai → Tandai Lunas & Cetak → AWB without leaving the page), timed from opening /kasir to the issued
@@ -53,6 +53,51 @@ test("Checkout: kasir → INV → lunas tunai → resi terbit (< 45 s)", async (
 
 // DEC-237 (Sol R1 #4): a brand-new sender is added and WhatsApp-verified on the POS, then a COD shipment is issued
 // without leaving /kasir.
+
+// TASK-730: on its own so the timed checkout above measures only the checkout.
+test("Kasir: Detail Paket tidak bergeser saat titik jemput dan daftar kontak selesai dimuat", async ({ page, context, request }, info) => {
+  const email = uniqueEmail("e2e-checkout")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Checkout", password: "checkout-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `c${Date.now().toString(36)}`, name: "Gerai Checkout", connect: true } })).status()).toBe(201)
+  const s = ((await (await api.post(`${APP}/api/app/contacts/senders`, { headers: h, data: { name: "Ibu Siti Nisa", phone: "081234567890" } })).json()) as { data: { item: { id: string } } }).data.item.id
+  await api.post(`${APP}/api/app/contacts/senders/${s}/verify-wa`, { headers: h, data: {} })
+  await api.post(`${APP}/api/app/contacts/recipients`, { headers: h, data: { name: "Rina Kartika", phone: "085712348821", street: "Jl. Tebet Barat No. 14", areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat" } })
+
+  // TASK-730: the pickup chip arrives ~100 ms and the contact lists ~300 ms after load. `Detail Paket` below them
+  // must not jump when they do (a late title, a short "Memuat…" row and a late chip moved it mid-click and taps on
+  // its toggles were lost). Three recipients: the reserved space must fit a list, not just one row.
+  for (const name of ["Dewi Lestari", "Agus Salim"]) await api.post(`${APP}/api/app/contacts/recipients`, { headers: h, data: { name, phone: `0857123488${name.length}`, street: "Jl. Tebet Barat No. 15", areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat" } })
+  const rows = page.getByRole("list", { name: "Pilihan penerima" }).getByRole("button")
+  await page.goto(`${APP}/kasir`)
+  await expect(rows).toHaveCount(3) // first visit: this tab now knows the list sizes
+  const gate = async (glob: string) => {
+    let open = () => {}
+    const held = new Promise<void>((r) => (open = r))
+    await page.route(glob, async (route) => { await held; await route.continue() })
+    return () => open()
+  }
+  const openPos = await gate("**/api/app/pos-config")
+  const openContacts = await gate("**/api/app/contacts/*?q=")
+  await page.reload()
+  const top = () => page.locator("#paket-judul").evaluate((e) => e.getBoundingClientRect().top + window.scrollY)
+  await expect(page.getByText("Memuat penerima…")).toBeVisible()
+  await expect(page.locator("[data-pickup-chip][data-loading]")).toBeVisible()
+  const t0 = await top()
+  openPos()
+  await expect(page.locator("[data-pickup-chip]:not([data-loading])")).toBeVisible()
+  const t1 = await top()
+  // On phones the address may wrap to a second line (accepted, visual 05 §1.1); from 768 px the chip is one line.
+  if (!isPhone(info)) expect(Math.abs(t1 - t0)).toBeLessThanOrEqual(4)
+  openContacts()
+  await expect(rows).toHaveCount(3)
+  await expect(page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name: /Ibu Siti Nisa/ })).toBeVisible()
+  expect(Math.abs((await top()) - t1)).toBeLessThanOrEqual(4)
+})
+
 test("Checkout COD: pengirim baru diverifikasi di layar kasir → resi terbit", async ({ page, context, request }, info) => {
   const email = uniqueEmail("e2e-codpos")
   const api = context.request

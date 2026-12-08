@@ -140,6 +140,22 @@ function Summary({ d, owner }: { d: Detail; owner: boolean }) {
   )
 }
 
+// Optional per-tab cache of how many rows a contact list (kind + its row limit) had; storage may be blocked or full, then it is one row.
+const rememberRows = (list: string, n: number) => {
+  try {
+    sessionStorage.setItem(`gx:rows:${list}`, String(n))
+  } catch {
+    /* no cache */
+  }
+}
+const rememberedRows = (list: string) => {
+  try {
+    return Math.max(1, Number(sessionStorage.getItem(`gx:rows:${list}`)) || 1)
+  } catch {
+    return 1
+  }
+}
+
 /** `limit`: how many recent/matching contacts to list (the POS cards show 4, DEC-251A). */
 export function PartyPicker({
   kind,
@@ -170,6 +186,8 @@ export function PartyPicker({
         .then((r) => {
           if (!alive) return
           setRes({ key, items: r.items.slice(0, limit), err: null })
+          // Remembered per tab so the next load of this page reserves the same rows (no jump when they arrive).
+          if (!q) rememberRows(`${kind}:${limit}`, Math.min(r.items.length, limit))
         })
         .catch((e) => {
           if (!alive) return
@@ -189,7 +207,8 @@ export function PartyPicker({
       <Input aria-label={`Cari ${label.toLowerCase()}`} placeholder={`Cari nama atau nomor HP`} value={q} onChange={(e) => setQ(e.target.value)} type="search" />
       {/* TASK-729: the list is suggestions, not a choice already made — say which list it is. */}
       {/* Titled by the query the shown rows answer (not the one being typed); the list is by last update, so "terbaru". */}
-      {items.length ? <p className="-mb-1 text-xs font-medium text-muted-foreground">{res.key.slice(`${kind}:${limit}:`.length).trim() ? "Hasil pencarian" : "Kontak terbaru"} · pilih satu</p> : null}
+      {/* Present while loading too: a title that appears with the rows pushed the cards below it mid-click (TASK-730). */}
+      {items.length || (loading && !err) ? <p className="-mb-1 text-xs font-medium text-muted-foreground">{res.key.slice(`${kind}:${limit}:`.length).trim() ? "Hasil pencarian" : "Kontak terbaru"} · pilih satu</p> : null}
       <ul className="flex flex-col divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white" aria-label={`Pilihan ${label.toLowerCase()}`}>
         {items.map((c) => (
           <li key={c.id}>
@@ -202,7 +221,11 @@ export function PartyPicker({
         {err ? (
           <li className="px-3 py-2.5 text-base md:text-sm text-danger">{err}</li>
         ) : loading ? (
-          <li className="px-3 py-2.5 text-base md:text-sm text-muted-foreground">Memuat {label.toLowerCase()}…</li>
+          // As tall as the rows about to replace it (a contact row is name + phone line; the count is the one this tab
+          // saw last, 1 on a first visit), so they arrive without moving the page under the operator's finger.
+          // lazy: a list that changed size since, or turned empty, still moves once; upgrade = cache the rows themselves.
+          // Only while no row is shown: a search keeps the previous rows up, so nothing is reserved under them.
+          <li style={{ ["--rows" as string]: items.length ? 1 : rememberedRows(`${kind}:${limit}`) }} className="flex min-h-[calc(var(--rows)*3.625rem+(var(--rows)-1)*1px)] items-start px-3 py-4 text-base text-muted-foreground md:min-h-[calc(var(--rows)*3.375rem+(var(--rows)-1)*1px)] md:text-sm">Memuat {label.toLowerCase()}…</li>
         ) : items.length === 0 ? (
           <li className="flex flex-col gap-2 bg-slate-50/75 px-3.5 py-3">
             <div className="flex flex-col gap-0.5">

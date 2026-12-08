@@ -616,8 +616,9 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
   return (
     <div className="flex flex-col gap-4 pb-28 lg:pb-24">
       {/* TASK-729: one line of context (the pickup point) and one row of tools — the steps start right under them. */}
-      <PageTitle title="Kiriman Satuan" description={<PickupChip outlet={pos?.outlet} owner={owner} loaded={pos !== null} />}>
-        <div className="flex w-full flex-wrap items-start gap-2 lg:w-auto lg:flex-nowrap">
+      {/* Stacked header (TASK-730): beside the title the tools dropped a line once the pickup address loaded. */}
+      <PageTitle className="flex-col items-stretch" title="Kiriman Satuan" description={<PickupChip outlet={pos?.outlet} owner={owner} loaded={pos !== null} />}>
+        <div className="flex w-full flex-wrap items-start gap-2 lg:flex-nowrap">
           <ScanBox onClaim={onClaim} autoFocus={q("scan") === "1"} />
           {displayButton}
         </div>

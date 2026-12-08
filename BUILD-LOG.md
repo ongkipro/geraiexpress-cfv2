@@ -2085,3 +2085,17 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Evidence: screenshots after the change (no overflow, cards stacked at 768, paired at 1280, phone page 3070 px vs
   3286 px); kasir-related specs on Chromium 390/768/1280 and WebKit iPhone where matched: 90 passed on the final state. Codex R1–R2 (R2 APPROVE) in
   `docs/review/TASK-730/`.
+- Regression found from the hosted CI trace (not a flake): since TASK-729 the contact-list title appeared only with the
+  rows (~300 ms after load) and pushed `Detail Paket` 28 px down between mousedown and mouseup, so taps on its toggles
+  were lost (`admin-shell` packing chip on `37124ab`, `checkout` `COD Barang` on `3853685`). Probes also showed the
+  pickup chip arriving late (+26 px) and, at 1280, the tool row dropping a line once the address loaded (+48 px).
+- Fix: the list title and a `Memuat…` placeholder as tall as the rows this tab last saw for that list (per-tab
+  `sessionStorage`, kind + limit, guarded; one row on a first visit) are there from the first paint; `PickupChip`
+  renders `memuat…` while loading; the `/kasir` header is stacked (tools always under the title); the owner link is
+  named `Ubah titik jemput`. Accepted ceilings: first visit in a tab, a list that changed size, a phone address that
+  wraps to a second line.
+- Evidence: new `checkout.spec` test gates `pos-config` and the contact lists separately with three recipients and
+  asserts `#paket-judul` moves ≤ 4 px at each step; 28 px on the old build, 6/6 passed at 390/768/1280 on the fix.
+  Local full runs were unreliable while the host disk was saturated (I/O wait 33–49 %, the same COD test also failed
+  on the untouched `task-729` build), so the hosted CI run is the gate. Codex R1–R3 on the fix recorded in
+  `docs/review/TASK-730/`.
