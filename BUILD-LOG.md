@@ -2421,6 +2421,9 @@ the rest. Each finding was checked in the code before it was changed.
     `Kiriman Satuan` in the sidebar no longer blanks `/kasir` while a payment, an issue or the first print is
     unfinished (toast instead); the 58 mm wrap splits over-long words and ends a cut with `...`; the confirm button's
     key-repeat guard covers Enter/Space only.
+  - Released 2026-12-09: staging `05a8673b` (`deploy-staging.yml` 48156769947, 5/5 probes) and production
+    `d07d1e99` (`deploy-production.yml` 48157090652 from `e8527c4`, hosted CI 48152363967, no D1 migration, DO 6/6
+    current, 6/6 probes); rollback target `9ab50d6a`. Merged worktrees task-719…735 removed.
   - Open (not changed): a created order without an AWB is filed as unpaid whatever `isPaid` says (a COD order or a
     per-order `status: "error"` shows as waiting for balance).
 - Not done: a read-back right after a timeout may run before Mengantar has stored the order (depends on Mengantar's
