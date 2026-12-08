@@ -111,12 +111,22 @@ export function DaftarPage() {
           contactWhatsapp: whatsapp,
           sellerEmail,
           consentMengantar: consent,
-          outlet: { name: businessName, picName, picPhone, areaId: area?.id ?? "", areaLabel: area?.label ?? "", streetAddress: street, postalCode: postalCode || area?.postalCode || null, latitude: null, longitude: null },
+          outlet: { name: businessName, picName, picPhone, areaId: area?.id ?? "", areaLabel: area?.label ?? "", areaQuery: area?.q, streetAddress: street, postalCode: postalCode || area?.postalCode || null, latitude: null, longitude: null },
         },
       })
       await navigate({ to: "/daftar/status" })
     } catch (err) {
       const ae = err instanceof ApiError ? err : null
+      // The answer may have been lost while the gerai was being set up, or the application is already stored: the
+      // status page tells the truth; sending the form again would only be refused.
+      // Checked after every failure: a dropped connection or a cut-off answer arrives here as an ordinary error.
+      {
+        const stored = await api<{ application: { state: string } | null }>("/onboarding/status").catch(() => null)
+        if (stored?.application && stored.application.state !== "rejected") {
+          await navigate({ to: "/daftar/status" })
+          return
+        }
+      }
       setError(ae?.body.message ?? "Terjadi kesalahan. Silakan coba lagi.")
       setFieldErrors(ae?.body.field_errors ?? {})
       const fe = ae?.body.field_errors ?? {}
@@ -191,13 +201,15 @@ export function DaftarPage() {
             onChange={(a) => {
               areaTouched.current = true
               setArea(a)
+              // A new choice answers the server's refusal of the previous one.
+              setFieldErrors((f) => ({ ...f, areaId: "" }))
               if (a) setPostalCode(a.postalCode ?? "")
             }}
             onPostalCodeChange={(zip) => {
               areaTouched.current = true
               setPostalCode(zip)
             }}
-            error={area ? undefined : fieldErrors.areaId}
+            error={fieldErrors.areaId}
             postalError={fieldErrors.postalCode}
           />
           <Field data-invalid={fieldErrors.streetAddress ? true : undefined}>

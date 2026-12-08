@@ -124,6 +124,8 @@ export class PartnerClient {
     if (code.startsWith("relay_")) {
       if (code === "relay_duplicate") return { kind: "maybe_sent", reason: "relay_duplicate" }
       if (code === "relay_upstream_timeout") return { kind: "maybe_sent", reason: "timeout" }
+      // The relay answers these two after it forwarded the call: Mengantar may have applied it.
+      if (code === "relay_upstream_error" || code === "relay_response_too_large") return { kind: "maybe_sent", reason: "network" }
       return { kind: "relay_refused", status: res.status, code }
     }
     if (res.ok && json?.success && json.data !== undefined) {

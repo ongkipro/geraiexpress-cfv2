@@ -8,13 +8,14 @@ import { Calendar } from "../ui/calendar"
 import { Field, FieldError, FieldLabel } from "../ui/field"
 import { Input } from "../ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../ui/select"
 import { sanitizeDateDmy } from "../../lib/input"
 import { useIsMobile } from "../../hooks/use-mobile"
 
 // `PeriodFilter` (DEC-221, visual 08 §1): WIB presets apply at once; a custom range needs `Terapkan`. Desktop =
-// popover with preset list + two-month calendar. Phone (DEC-260, TASK-724) = no layer: the platform `<select>` of the
-// seven presets (each with its dates) plus `Tanggal tertentu…`, which unfolds two native date inputs in place that
-// apply as soon as both are valid. No future days, max 180 days. The caller owns URL state (`?periode=` or `?dari=&sampai=`).
+// popover with preset list + two-month calendar. Phone (DEC-265, TASK-737) = the shadcn `Select` of the seven presets
+// (each with its dates) plus `Tanggal tertentu…`, which unfolds a one-month range `Calendar` in place with `Terapkan`
+// (no second layer, no platform date input). No future days, max 180 days. The caller owns URL state (`?periode=` or `?dari=&sampai=`).
 const toDate = (day: string) => new Date(`${day}T00:00:00`)
 const toDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`
 // Two months show the previous and the current month (future days are disabled).
@@ -61,72 +62,96 @@ export function PeriodFilter({ value, onChange }: { value: Period; onChange: (p:
 function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: Period) => void; label: string }) {
   const [now] = useState(() => Date.now())
   const today = wibDay(now)
+  const rangeOf = (p: Period): DateRange => ({ from: toDate(p.from), to: toDate(p.to) })
   const [custom, setCustom] = useState(!value.preset)
-  // The two dates are the operator's draft: applying a range never rewrites (or remounts) them, so editing one end then
-  // the other keeps both as typed even when the first edit applied a swapped range (codex R1).
-  const [dari, setDari] = useState(value.from)
-  const [sampai, setSampai] = useState(value.to)
+  const [range, setRange] = useState<DateRange | undefined>(rangeOf(value))
+  // Controlled: Back to an older range shows that range's month, not the one last browsed.
+  const [month, setMonth] = useState(toDate(value.to))
   const [error, setError] = useState<string | null>(null)
-  // A period that changed from outside (Back, a link) resets the draft; one this control applied does not.
+  // Any change of the applied period (a preset, `Terapkan`, Back, a link) resets the draft to it.
   const keyOf = (p: Period) => p.preset ?? `${p.from}_${p.to}`
   const [seen, setSeen] = useState(keyOf(value))
-  const [mine, setMine] = useState<string | null>(null)
   if (keyOf(value) !== seen) {
     setSeen(keyOf(value))
-    if (mine !== keyOf(value)) {
-      // An outside change also forgets what this control applied, so Back then Forward to that period resets too.
-      setMine(null)
-      setCustom(!value.preset)
-      setDari(value.from)
-      setSampai(value.to)
-      setError(null)
-    }
+    setCustom(!value.preset)
+    setRange(rangeOf(value))
+    setMonth(toDate(value.to))
+    setError(null)
   }
-  function apply(p: Period) {
-    setMine(keyOf(p))
-    onChange(p)
+  // A tap on a finished range starts a new one (the library would move the nearer end instead, which reads as a jump).
+  const pickDay = (d: Date) => {
+    setError(null)
+    setRange((r) => (!r?.from || r.to ? { from: d, to: undefined } : d < r.from ? { from: d, to: r.from } : { from: r.from, to: d }))
   }
-  function tryApply(a: string, b: string) {
-    if (!a || !b) return
-    const r = resolveCustom(a, b, now)
+  const from = range?.from ? toDay(range.from) : null
+  const to = range?.to ? toDay(range.to) : from
+  function applyRange() {
+    if (!from || !to) return
+    const r = resolveCustom(from, to, now)
     if (!r.ok) return setError(r.message)
     setError(null)
-    apply(r.period)
+    // The draft becomes what was applied (one tapped day is a one-day range), also when that is the range already
+    // applied: then nothing navigates and the list keeps its page.
+    setRange(rangeOf(r.period))
+    setMonth(toDate(r.period.to))
+    if (keyOf(r.period) !== keyOf(value)) onChange(r.period)
   }
   return (
     <div className="flex w-full flex-col gap-2">
-      <div className="relative">
-        <CalendarIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-        <select
-          aria-label={label}
-          value={custom ? "custom" : (value.preset ?? "custom")}
-          onChange={(e) => {
-            const v = e.target.value
-            setError(null)
-            if (v === "custom") return setCustom(true)
-            setCustom(false)
-            apply(resolvePreset(v as Preset, now))
-          }}
-          className="h-11 w-full appearance-none rounded-lg border border-input bg-background pr-9 pl-9 text-base font-medium tabular-nums"
-        >
-          {PRESETS.map((p) => (
-            <option key={p.id} value={p.id}>{`${p.label} · ${rangeLabel(resolvePreset(p.id, now))}`}</option>
-          ))}
-          <option value="custom">{!value.preset && !custom ? rangeLabel(value) : "Tanggal tertentu…"}</option>
-        </select>
-        <ChevronDownIcon aria-hidden className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground" />
-      </div>
+      <Select
+        value={custom ? "custom" : (value.preset ?? "custom")}
+        onValueChange={(v) => {
+          setError(null)
+          if (v === "custom") return setCustom(true)
+          if (!v) return
+          setCustom(false)
+          // Back to the preset that is still applied: only the draft closes (no navigation, the list keeps its page).
+          if (v === value.preset) {
+            setRange(rangeOf(value))
+            setMonth(toDate(value.to))
+            return
+          }
+          onChange(resolvePreset(v as Preset, now))
+        }}
+      >
+        {/* While a draft is open over a preset the field shows `Tanggal tertentu…`: its name says the same. */}
+        <SelectTrigger aria-label={custom && value.preset ? "Periode: Tanggal tertentu, belum diterapkan" : label} className="w-full font-medium tabular-nums">
+          <CalendarIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <SelectValue className="block min-w-0 truncate">
+            {(v: string) => {
+              const p = PRESETS.find((x) => x.id === v)
+              return p ? `${p.label} · ${rangeLabel(resolvePreset(p.id, now))}` : value.preset ? "Tanggal tertentu…" : rangeLabel(value)
+            }}
+          </SelectValue>
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {PRESETS.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {/* The dates drop under the name when both do not fit one line (360 px, large text, a range across years). */}
+                <span className="flex min-w-0 flex-1 flex-wrap items-baseline justify-between gap-x-2">
+                  <span>{p.label}</span>
+                  <span className="text-sm font-normal text-muted-foreground tabular-nums">{rangeLabel(resolvePreset(p.id, now))}</span>
+                </span>
+              </SelectItem>
+            ))}
+            <SelectItem value="custom">Tanggal tertentu…</SelectItem>
+          </SelectGroup>
+        </SelectContent>
+      </Select>
       {custom ? (
-        <div className="grid grid-cols-2 gap-2">
-          <Field className="min-w-0">
-            <FieldLabel htmlFor="periode-dari">Dari</FieldLabel>
-            <Input id="periode-dari" type="date" max={today} value={dari} onChange={(e) => { setDari(e.target.value); tryApply(e.target.value, sampai) }} className="tabular-nums" />
-          </Field>
-          <Field className="min-w-0">
-            <FieldLabel htmlFor="periode-sampai">Sampai</FieldLabel>
-            <Input id="periode-sampai" type="date" max={today} value={sampai} onChange={(e) => { setSampai(e.target.value); tryApply(dari, e.target.value) }} className="tabular-nums" />
-          </Field>
-          {error ? <FieldError className="col-span-2">{error}</FieldError> : null}
+        // In place under the field (DEC-260: no second layer): one month, 44 px days, `Terapkan` like the desktop popover.
+        // `onSelect` makes the highlight ours (without it the library keeps its own range). `today` is the WIB day (the
+        // device may be in another zone). A day is 2.75rem but never wider than a seventh of the screen less the page
+        // padding; the block has no frame of its own so that seven 44 px days still fit a 360 px phone at `Ukuran
+        // Teks` 125%. (Not a container query: a size container has no intrinsic width and the header row shrinks it.)
+        <div data-period-range className="flex flex-col gap-2">
+          <Calendar mode="range" locale={idLocale} weekStartsOn={1} selected={range} onSelect={(_r, d, m) => { if (!m.disabled) pickDay(d) }} month={month} onMonthChange={setMonth} today={toDate(today)} disabled={{ after: toDate(today) }} className="w-full p-0 [--cell-size:min(2.75rem,calc((100vw-2rem)/7))]" />
+          <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+            <p aria-live="polite" className="min-w-0 text-sm text-muted-foreground tabular-nums">{!from || !to ? "Pilih tanggal awal" : range?.to ? rangeLabel({ from, to }) : `${rangeLabel({ from, to })} · pilih tanggal akhir`}</p>
+            <Button type="button" className="h-11 shrink-0 px-4 text-base" disabled={!from} onClick={applyRange}>Terapkan</Button>
+          </div>
+          {error ? <FieldError>{error}</FieldError> : null}
         </div>
       ) : null}
     </div>

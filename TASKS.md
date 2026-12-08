@@ -79,6 +79,16 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-737 (Phone choice lists and dates use shadcn components, DEC-265, R1, owner directive 2026-12-08):** DONE
+  2026-12-08 (branch `task-736`; reviews in `docs/review/TASK-737/`). Requirement: no platform `<select>` or
+  `input type="date"` in the gerai workspace. Done-when: `rg -n --case-sensitive '<select[ >]|type="date"' apps/web-app/src` finds no
+  element; `pnpm exec playwright test e2e/dashboard.spec.ts e2e/kiriman.spec.ts e2e/mobile-search.spec.ts` passes on
+  phone-390, iphone-webkit and desktop-1280 (calendar inside the screen, 44 px days, nothing applied before
+  `Terapkan`).
+- **TASK-736 (Registration activates the gerai, DEC-264, R3, owner decision 2026-12-08):** DONE 2026-12-08 (branch
+  `task-736`; reviews in `docs/review/TASK-736/`). Requirement: PR-02 as amended — no review queue for a new
+  gerai. Done-when: `pnpm exec vitest run test/onboarding` passes (active at submit, system audit, re-submission
+  after a rejection stays queued); `e2e/onboarding.spec.ts` reaches a connected gerai without a Super Admin action.
 - **TASK-735 (Two flaky gates, R1, tests only, owner go-ahead 2026-12-08):** DONE 2026-12-08 (branch `task-735`; codex
   R1–R2 in `docs/review/TASK-735/`). Requirement: hosted CI must not fail after every assertion passed. Done-when:
   the teardown reproduction passes 12/12 with the filter while another unhandled rejection still fails;

@@ -25,6 +25,7 @@ import { checkQuota, consumeHostnameBatch, pollHosts, primaryHost, reapHosts, ty
 import { handleOutletMcp } from "./mcp/outlet"
 import { handlePublicMcp } from "./mcp/public"
 import { consumeFinanceBatch, enqueueFinanceSync, type FinanceMessage } from "./cron/finance"
+import { notifyQueuedApplications, retryStuckOnboarding } from "./onboarding/service"
 
 export { GeraiVaultDO } from "./do/gerai-vault"
 export { PartnerQuotaDO } from "./do/partner-quota"
@@ -138,6 +139,9 @@ export default {
       ctx.waitUntil(dispatchDue(env).then(() => undefined))
       ctx.waitUntil(runChecks(env).then(() => undefined))
       ctx.waitUntil(runDiscountVerifier(env, Date.now()).then(() => undefined))
+      // DEC-264: a registration cut short is picked up without an operator.
+      ctx.waitUntil(retryStuckOnboarding(env, Date.now()).then(() => undefined))
+      ctx.waitUntil(notifyQueuedApplications(env, Date.now()).then(() => undefined))
     }
   },
 } satisfies ExportedHandler<Env>

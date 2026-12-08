@@ -96,8 +96,8 @@ export function PengajuanPage() {
           {/* DEC-244: the decision is available on every viewport (the note above only advises a larger screen). */}
           {!decided ? (
             <div className="mt-4 flex flex-col gap-3 md:mt-6">
-              <ReasonAction label="Setujui & Buka Akun Seller Mengantar" confirmLabel="Setujui sekarang" path={`/gerai/applications/${data.id}/approve`} onDone={onDecided} target={data.business_name} hint="Memerlukan TOTP dalam 15 menit terakhir." />
-              <ReasonAction label="Tolak pengajuan" confirmLabel="Tolak" variant="outline" path={`/gerai/applications/${data.id}/reject`} onDone={onDecided} target={data.business_name} hint="Alasan dikirim ke pemohon lewat email." />
+              <ReasonAction label="Setujui & Buka Akun Seller Mengantar" confirmLabel="Setujui sekarang" path={`/gerai/applications/${data.id}/approve`} extra={{ submittedAt: data.submitted_at }} onDone={onDecided} target={data.business_name} hint="Memerlukan TOTP dalam 15 menit terakhir." />
+              <ReasonAction label="Tolak pengajuan" confirmLabel="Tolak" variant="outline" path={`/gerai/applications/${data.id}/reject`} extra={{ submittedAt: data.submitted_at }} onDone={onDecided} target={data.business_name} hint="Alasan dikirim ke pemohon lewat email." />
             </div>
           ) : null}
         </Section>

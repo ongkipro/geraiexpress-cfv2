@@ -11,7 +11,7 @@ import { AppError, fail, fromError, ok } from "../http/envelope"
 import { hostOrigin, ipHash } from "../http/request"
 import { ALLOWED_MIDDLEWARE, register, type AuthLevel } from "./registry"
 import { dispatchDue } from "../email/mailer"
-import { connectByok, submitApplication } from "../onboarding/service"
+import { autoRetried, connectByok, registerGerai } from "../onboarding/service"
 import { mengantarSettings, pollOwnStatus, saveWebhookSecret, syncOwnSellerKey } from "../webhooks/settings"
 import { searchAreas } from "../couriers/areas"
 import { geocodeIndonesia } from "../lib/geocode"
@@ -227,20 +227,22 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
   r("POST", "/onboarding/application", "app_session", "self", async (c) => {
     const b = await body(c)
-    const res = await submitApplication(c.env, c.get("session").user.id, b as never, now(), hostOrigin(c.req.raw))
+    const res = await registerGerai(c.env, c.get("session").user.id, b as never, now(), hostOrigin(c.req.raw))
     c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
     return ok(res, 201)
   })
   r("GET", "/onboarding/status", "app_session", "self", async (c) => {
     const a = await c.env.DB.prepare(
-      `SELECT a.state, a.business_name, a.contact_whatsapp, a.seller_email, a.outlet_json, a.submitted_at, a.decided_at, a.decision_reason, t.slug, t.status AS tenant_status, o.onboarding_state
+      `SELECT a.state, a.business_name, a.contact_whatsapp, a.seller_email, a.outlet_json, a.submitted_at, a.decided_at, a.decision_reason, t.slug, t.status AS tenant_status, o.onboarding_state, o.last_error_code
        FROM tenant_applications a JOIN tenants t ON t.id = a.tenant_id LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id
        WHERE a.applicant_user_id = ? ORDER BY a.created_at DESC LIMIT 1`,
     )
       .bind(c.get("session").user.id)
       .first<Record<string, unknown>>()
     if (!a) return ok({ application: null })
-    const { outlet_json, contact_whatsapp, seller_email, ...base } = a
+    // The provider code stays on the server; the page only learns whether the connection is retried without a person.
+    const { outlet_json, contact_whatsapp, seller_email, last_error_code, ...rest } = a
+    const base: Record<string, unknown> = { ...rest, auto_retry: autoRetried((a.onboarding_state as string | null) ?? null, (last_error_code as string | null) ?? null) }
     const extra = base.state === "rejected" ? { contact_whatsapp, seller_email, outlet: typeof outlet_json === "string" ? JSON.parse(outlet_json) : null } : {}
     return ok({ application: { ...base, ...extra } })
   })

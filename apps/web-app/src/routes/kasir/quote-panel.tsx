@@ -14,6 +14,7 @@ import { ErrorState, LoadingState } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { CheckboxField, Panel } from "../../components/admin/page"
 import { CourierLogo } from "../../components/admin/courier-logo"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select"
 
 // Quote form + courier results (visual 05 §2, PR-06, DEC-251A). `useQuoteForm` owns the request (destination, weight,
 // COD, options) and the debounced auto-quote; `PackageFields` renders the package card and `CourierResults` the
@@ -617,19 +618,31 @@ export function QuotePanel({ onChoose, chooseLabel, footer, initial }: { onChoos
 
 /**
  * Packing choice (DEC-260 §1.3): up to six options (with `Tanpa packing`) are chips with the price on the chip — all
- * visible, one tap, no popup; a longer catalogue is the platform `<select>` (iOS wheel / Android list).
+ * visible, one tap, no popup; a longer catalogue is the shadcn `Select` (DEC-265).
  */
 function PackingChoice({ items, value, onChange }: { items: Array<{ name: string; priceIdr: number }>; value: string; onChange: (v: string) => void }) {
   const options = [{ name: "", label: "Tanpa packing", price: "" }, ...items.map((i) => ({ name: i.name, label: i.name, price: `+${rp(i.priceIdr)}` }))]
   if (options.length > 6) {
+    const list = options.map((o) => ({ value: o.name, label: o.price ? `${o.label} (${o.price})` : o.label, name: o.label, price: o.price }))
     return (
       <>
         <FieldLabel htmlFor="packing">Packing (opsional)</FieldLabel>
-        <select id="packing" value={value} onChange={(e) => onChange(e.target.value)} className="h-11 w-full rounded-lg border border-input bg-background px-3 text-base md:h-9 md:text-sm">
-          {options.map((o) => (
-            <option key={o.name} value={o.name}>{o.price ? `${o.label} (${o.price})` : o.label}</option>
-          ))}
-        </select>
+          <Select items={list} value={value} onValueChange={(v) => onChange(v ?? "")}>
+            <SelectTrigger id="packing" className="w-full">
+              <SelectValue className="block min-w-0 truncate" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {/* A long name wraps; the price keeps its place at the right and is never cut. */}
+                {list.map((o) => (
+                  <SelectItem key={o.value} value={o.value}>
+                    <span className="min-w-0 whitespace-normal wrap-anywhere">{o.name}</span>
+                    {o.price ? <span className="ml-auto shrink-0 tabular-nums">{o.price}</span> : null}
+                  </SelectItem>
+                ))}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
       </>
     )
   }

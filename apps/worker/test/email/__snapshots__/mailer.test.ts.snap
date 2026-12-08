@@ -2,11 +2,11 @@
 
 exports[`six Indonesian templates (snapshot) > application_status 1`] = `
 {
-  "html": "<!doctype html><html lang="id"><body style="margin:0;padding:24px;background:#FFFFFF;color:#203551;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:1.5"><div style="max-width:520px;margin:0 auto"><h1 style="font-size:22px;margin:0 0 16px">Pengajuan disetujui</h1><p>Selamat, pengajuan gerai <strong>Berkah Jaya</strong> telah disetujui. Akun pengiriman Mengantar untuk gerai Anda sedang disiapkan.</p><p style="margin:24px 0"><a href="https://app.geraiexpress.com/masuk" style="display:inline-block;background:#2E47BA;color:#FFFFFF;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:600">Masuk ke Ruang Kerja</a></p><hr style="border:0;border-top:1px solid #E3E8F0;margin:24px 0"><p style="font-size:14px;color:#55657D;margin:0">Anda menerima email ini karena mengajukan pendaftaran gerai di GeraiExpress.</p></div></body></html>",
+  "html": "<!doctype html><html lang="id"><body style="margin:0;padding:24px;background:#FFFFFF;color:#203551;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:16px;line-height:1.5"><div style="max-width:520px;margin:0 auto"><h1 style="font-size:22px;margin:0 0 16px">Pengajuan disetujui</h1><p>Selamat, pengajuan gerai <strong>Berkah Jaya</strong> telah disetujui. Akun pengiriman Mengantar untuk gerai Anda sedang disiapkan.</p><p style="margin:24px 0"><a href="https://app.geraiexpress.com/masuk" style="display:inline-block;background:#2E47BA;color:#FFFFFF;text-decoration:none;padding:12px 20px;border-radius:6px;font-weight:600">Masuk ke Dashboard</a></p><hr style="border:0;border-top:1px solid #E3E8F0;margin:24px 0"><p style="font-size:14px;color:#55657D;margin:0">Anda menerima email ini karena mengajukan pendaftaran gerai di GeraiExpress.</p></div></body></html>",
   "subject": "Pengajuan Berkah Jaya disetujui",
   "text": "Selamat, pengajuan gerai Berkah Jaya telah disetujui. Akun pengiriman Mengantar untuk gerai Anda sedang disiapkan.
 
-Masuk ke ruang kerja gerai:
+Masuk ke dashboard gerai:
 https://app.geraiexpress.com/masuk
 
 —

@@ -122,7 +122,8 @@ export async function sendOne(env: MailEnv, row: Row, now: number): Promise<Disp
       emit("email.outbox", { template: row.template_id, outcome: state }, { id: row.id, code, attempts }, { env: env.GX_ENV, now, severity: "error" })
       return state === "expired" ? "expired" : "failed"
     }
-    await env.DB.prepare("UPDATE email_outbox SET state = 'queued', attempts = ?, next_attempt_at = ?, lease_until = NULL, last_error_code = ? WHERE id = ?")
+    // Only a row still claimed goes back to the queue: one withdrawn meanwhile (a decision superseded it) stays withdrawn.
+    await env.DB.prepare("UPDATE email_outbox SET state = 'queued', attempts = ?, next_attempt_at = ?, lease_until = NULL, last_error_code = ? WHERE id = ? AND state = 'sending'")
       .bind(attempts, now + delay, code, row.id)
       .run()
     emit("email.outbox", { template: row.template_id, outcome: "retry" }, { id: row.id, code, attempts }, { env: env.GX_ENV, now, severity: "warn" })

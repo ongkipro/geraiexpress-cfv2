@@ -17,7 +17,7 @@ function totp(secretB32: string, at = Date.now()): string {
 }
 
 // Approvals need ≥ 768 px (visual 07 §2); the applicant side runs at every width.
-test("TASK-203 apply (1 · akun → 2 · gerai → 3 · titik jemput, DEC-248) → Super Admin approves → seller connected", async ({ page, browser, request, viewport }) => {
+test("TASK-203 apply (1 · akun → 2 · gerai → 3 · titik jemput, DEC-248) → gerai active at once (DEC-264) → seller connected", async ({ page, browser, request, viewport }) => {
   test.skip((viewport?.width ?? 0) < 1280, "approval flow: desktop project (single bootstrap per environment)")
   test.setTimeout(120_000)
   const email = uniqueEmail("e2e-apply")
@@ -47,6 +47,9 @@ test("TASK-203 apply (1 · akun → 2 · gerai → 3 · titik jemput, DEC-248) �
   await page.getByRole("checkbox").check()
   await page.getByRole("button", { name: "Ajukan Gerai" }).click()
   await expect(page.getByRole("heading", { name: "Status Pengajuan" })).toBeVisible()
+  // DEC-264: no review queue — the gerai is active when the form returns.
+  await expect(page.getByText("Gerai Anda sudah aktif", { exact: false })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Masuk ke Dashboard" })).toBeVisible()
 
   // Super Admin (first admin bootstrap in this fresh state, or reuse when another test bootstrapped already).
   const adminEmail = uniqueEmail("e2e-sa")
@@ -68,11 +71,7 @@ test("TASK-203 apply (1 · akun → 2 · gerai → 3 · titik jemput, DEC-248) �
   // DEC-246: the first confirmation shows the recovery codes once.
   await admin.getByRole("button", { name: "Saya Sudah Menyimpan, Lanjut ke Konsol" }).click()
   await admin.getByRole("link", { name: "Gerai" }).first().click()
-  await admin.getByRole("link", { name: "Toko Uji Coba" }).click()
-  await admin.getByRole("button", { name: "Setujui & Buka Akun Seller Mengantar" }).click()
-  await admin.getByLabel("Alasan (wajib, dicatat di log audit)").fill("data lengkap dan valid")
-  await admin.getByRole("button", { name: "Setujui sekarang" }).click()
-  await expect(admin.getByText("Disetujui")).toBeVisible()
+  // The Super Admin has nothing to approve: the gerai is already there, connected.
   await admin.goto(`${OWNER}/gerai/${slug}`)
   await expect(admin.getByText("Terhubung", { exact: true })).toBeVisible()
   await ctx.close()

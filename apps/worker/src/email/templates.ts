@@ -24,7 +24,8 @@ export type TemplateVars = {
   application_status: { outletName: string; decision: "approved" | "rejected"; reason?: string | null; link: string }
   security_alert: { when: string; device: string; link: string }
   application_submitted: { outletName: string; slug: string; link: string }
-  admin_new_application: { outletName: string; slug: string; areaLabel: string; link: string }
+  /** `active`: the gerai went live at registration (DEC-264); without it the application waits for a review. */
+  admin_new_application: { outletName: string; slug: string; areaLabel: string; link: string; active?: boolean }
 }
 
 export interface Rendered {
@@ -103,8 +104,8 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
       if (decision === "approved") {
         return {
           subject: `Pengajuan ${outletName} disetujui`,
-          text: `Selamat, pengajuan gerai ${outletName} telah disetujui. Akun pengiriman Mengantar untuk gerai Anda sedang disiapkan.\n\nMasuk ke ruang kerja gerai:\n${assertLink(link)}${f.text}`,
-          html: wrap(`<h1 style="font-size:22px;margin:0 0 16px">Pengajuan disetujui</h1><p>Selamat, pengajuan gerai <strong>${esc(outletName)}</strong> telah disetujui. Akun pengiriman Mengantar untuk gerai Anda sedang disiapkan.</p>${button(assertLink(link), "Masuk ke Ruang Kerja")}`, f.html),
+          text: `Selamat, pengajuan gerai ${outletName} telah disetujui. Akun pengiriman Mengantar untuk gerai Anda sedang disiapkan.\n\nMasuk ke dashboard gerai:\n${assertLink(link)}${f.text}`,
+          html: wrap(`<h1 style="font-size:22px;margin:0 0 16px">Pengajuan disetujui</h1><p>Selamat, pengajuan gerai <strong>${esc(outletName)}</strong> telah disetujui. Akun pengiriman Mengantar untuk gerai Anda sedang disiapkan.</p>${button(assertLink(link), "Masuk ke Dashboard")}`, f.html),
         }
       }
       const why = reason ? `\n\nAlasan: ${reason}` : ""
@@ -134,13 +135,16 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
       }
     }
     case "admin_new_application": {
-      const { outletName, slug, areaLabel, link } = vars as TemplateVars["admin_new_application"]
+      const { outletName, slug, areaLabel, link, active } = vars as TemplateVars["admin_new_application"]
       const domain = slug.includes(".") ? slug : `${slug}.geraimitra.com`
       const f = footer(legal, "Notifikasi otomatis konsol Super Admin GeraiExpress.")
+      const title = active ? "Gerai baru aktif" : "Pengajuan gerai baru"
+      const lead = active ? "Gerai baru mendaftar dan langsung aktif. Verifikasi seller dilakukan Mengantar:" : "Ada pengajuan gerai baru yang menunggu tinjauan:"
+      const action = active ? "Buka Detail Gerai" : "Tinjau Pengajuan"
       return {
-        subject: `Pengajuan gerai baru: ${outletName}`,
-        text: `Ada pengajuan gerai baru yang menunggu tinjauan:\n- Nama gerai: ${outletName}\n- Alamat: ${domain}\n- Wilayah titik jemput: ${areaLabel}\n\nTinjau pengajuan di konsol Super Admin:\n${assertLink(link)}${f.text}`,
-        html: wrap(`<h1 style="font-size:22px;margin:0 0 16px">Pengajuan gerai baru</h1><p>Ada pengajuan gerai baru yang menunggu tinjauan:</p><ul style="padding-left:20px;margin:12px 0"><li><strong>Nama gerai:</strong> ${esc(outletName)}</li><li><strong>Alamat:</strong> <code>${esc(domain)}</code></li><li><strong>Titik jemput:</strong> ${esc(areaLabel)}</li></ul>${button(assertLink(link), "Tinjau Pengajuan")}`, f.html),
+        subject: `${title}: ${outletName}`,
+        text: `${lead}\n- Nama gerai: ${outletName}\n- Alamat: ${domain}\n- Wilayah titik jemput: ${areaLabel}\n\n${action} di konsol Super Admin:\n${assertLink(link)}${f.text}`,
+        html: wrap(`<h1 style="font-size:22px;margin:0 0 16px">${title}</h1><p>${lead}</p><ul style="padding-left:20px;margin:12px 0"><li><strong>Nama gerai:</strong> ${esc(outletName)}</li><li><strong>Alamat:</strong> <code>${esc(domain)}</code></li><li><strong>Titik jemput:</strong> ${esc(areaLabel)}</li></ul>${button(assertLink(link), action)}`, f.html),
       }
     }
   }

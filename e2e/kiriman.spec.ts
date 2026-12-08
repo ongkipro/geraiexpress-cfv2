@@ -2,10 +2,9 @@ import { expect, test } from "./fixtures"
 import { APP, lastMail, uniqueEmail } from "./helpers"
 import type { Page } from "@playwright/test"
 
-// DEC-260 (TASK-725): below 768 px the movement filter is the platform <select>; on desktop a Base UI Select.
+// DEC-265 (TASK-737): the movement filter is the shadcn Select on every width.
 async function stuck3(page: Page) {
   const f = page.getByRole("combobox", { name: "Pergerakan paket" })
-  if (page.viewportSize()!.width < 768) return f.selectOption("3")
   await f.click()
   await page.getByRole("option", { name: "Macet ≥ 3 hari" }).click()
 }

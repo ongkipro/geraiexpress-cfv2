@@ -14,9 +14,15 @@ const probeFetch = (url: string) => fetch(url, { redirect: "manual", signal: Abo
 import { CfError } from "../../hostnames/cloudflare"
 import { AppError, ok } from "../../http/envelope"
 import { hostOrigin } from "../../http/request"
-import { approveApplication, provisionSeller, reconcileRegistration, rejectApplication, type OutletInput } from "../../onboarding/service"
+import { approveApplication, reconcileRegistration, rejectApplication, retryOnboarding, attemptBusy, type OutletInput } from "../../onboarding/service"
 import { syncSellerKey } from "../../do/gerai-vault/credentials/rotation"
 import { dispatchDue } from "../../email/mailer"
+
+/** The `submitted_at` of the application the Super Admin had on screen: a decision applies to that version only. */
+function reviewedVersion(v: unknown): number {
+  if (typeof v !== "number" || !Number.isSafeInteger(v)) throw new AppError(409, "APPLICATION_CHANGED", "Muat ulang halaman pengajuan lalu putuskan lagi.")
+  return v
+}
 
 async function body(c: OwnerCtx): Promise<Record<string, unknown>> {
   try {
@@ -67,14 +73,14 @@ export function registerGeraiAdmin(app: Hono<any>): void {
 
   r("POST", "/gerai/applications/:id/approve", "owner_recent", async (c) => {
     const b = await body(c)
-    const res = await approveApplication(c.env, { applicationId: c.req.param("id") ?? "", actorId: c.get("session").user.id, reason: requireReason(b.reason), origin: hostOrigin(c.req.raw), now: Date.now() })
+    const res = await approveApplication(c.env, { applicationId: c.req.param("id") ?? "", version: reviewedVersion(b.submittedAt), actorId: c.get("session").user.id, reason: requireReason(b.reason), origin: hostOrigin(c.req.raw), now: Date.now() })
     c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
     return ok(res)
   })
 
   r("POST", "/gerai/applications/:id/reject", "owner_recent", async (c) => {
     const b = await body(c)
-    const res = await rejectApplication(c.env, { applicationId: c.req.param("id") ?? "", actorId: c.get("session").user.id, reason: requireReason(b.reason), origin: hostOrigin(c.req.raw), now: Date.now() })
+    const res = await rejectApplication(c.env, { applicationId: c.req.param("id") ?? "", version: reviewedVersion(b.submittedAt), actorId: c.get("session").user.id, reason: requireReason(b.reason), origin: hostOrigin(c.req.raw), now: Date.now() })
     c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
     return ok(res)
   })
@@ -271,19 +277,14 @@ export function registerGeraiAdmin(app: Hono<any>): void {
   r("POST", "/gerai/:slug/onboarding/retry", "owner_recent", async (c) => {
     const b = await body(c)
     const reason = requireReason(b.reason)
-    const t = await c.env.DB.prepare(
-      `SELECT t.id, t.name, COALESCE(o.onboarding_state, 'not_connected') AS onboarding_state, a.seller_email, a.outlet_json FROM tenants t LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id
-       JOIN tenant_applications a ON a.tenant_id = t.id WHERE t.slug = ? AND a.state = 'approved'`,
-    )
-      .bind(c.req.param("slug"))
-      .first<{ id: string; name: string; onboarding_state: string; seller_email: string; outlet_json: string }>()
+    const t = await c.env.DB.prepare("SELECT t.id FROM tenants t JOIN tenant_applications a ON a.tenant_id = t.id WHERE t.slug = ? AND a.state = 'approved'").bind(c.req.param("slug")).first<{ id: string }>()
     if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
     const now = Date.now()
     await auditStatement(c.env, { actorId: c.get("session").user.id, action: "tenant.onboarding_retry", targetType: "tenant", targetId: t.id, tenantId: t.id, reason, now }).run()
-    if (t.onboarding_state === "registration_unknown") return ok(await reconcileRegistration(c.env, t.id, now))
-    if (t.onboarding_state === "registration_pending" || t.onboarding_state === "not_connected") {
-      return ok(await provisionSeller(c.env, { tenantId: t.id, name: t.name, email: t.seller_email, outlet: JSON.parse(t.outlet_json) as OutletInput, now }))
-    }
+    const res = await retryOnboarding(c.env, t.id, now)
+    // Nothing ran: say so instead of recording a retry that did not happen.
+    if (attemptBusy(res)) throw new AppError(409, "ONBOARDING_BUSY", "Percobaan lain sedang berjalan untuk gerai ini. Tunggu beberapa menit lalu muat ulang.")
+    if (res) return ok(res)
     throw new AppError(409, "NOTHING_TO_RETRY", "Tidak ada proses pendaftaran yang perlu diulang.")
   })
 

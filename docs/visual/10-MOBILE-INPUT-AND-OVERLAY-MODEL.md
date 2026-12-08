@@ -16,7 +16,8 @@ changes with it. Scope: the Gerai workspace (`app.`); the Super Admin console on
    document flow that replaces `<main>`, nothing fixed for iOS to pan or scroll behind, TASK-727); (c) print and preview tools; (d) a separate task that cannot live on the
    page. **Never two layers at once.**
 3. **Choice control by size:** ≤ 6 options → chips or a segmented control (all visible, prices on the chip); 7–15 →
-   the platform `<select>` (iOS wheel / Android list); server data → a search field whose results render **in the
+   the shadcn `Select` (DEC-265: one layer, a list under its field; never the platform `<select>`); a date range → the
+   shadcn `Calendar` unfolded in place with `Terapkan` (never `input type="date"`); server data → a search field whose results render **in the
    page flow directly under it**, never in a floating popup.
 4. **Keyboard:** on focus a search field scrolls to just below the header so its results fit above the keyboard.
    While the keyboard is open nothing fixed sits over the fields: a page's bottom commit bar carries
@@ -42,9 +43,9 @@ changes with it. Scope: the Gerai workspace (`app.`); the Super Admin console on
 | A. Phone header | 7 items, title cut (`Kiriman S…`) | §1.6 |
 | B. `/kasir` new sender / recipient | full-screen sheet; area search stacked on it | form unfolds inside card 1 / 2, `Simpan & pakai`; the container is kept as opened (no remount on rotation); checkout waits while it is open; `Batal` returns focus to `X baru` |
 | C. Area field (all forms) | full-screen search on every tap (TASK-719) | §1.3–1.4 in-flow results |
-| D. Weight, packing | `Select` popup over the next fields | packing: chips with the price (≤ 6), else the platform `<select>`; weight was already inline (number + gram/kg toggle) |
-| E. `/kiriman` list | search squeezed to 48 px; 4 filter rows; 24 px INV link | full-width search, the period `<select>` (§2 F), the movement filter as the platform `<select>`, `⋯` (`Aksi lain`) for Paket Massal / Cetak Resi Massal / Ekspor CSV, whole card (padding included) is the target, `Tandai Lunas` above it |
-| F. Period filter | bottom sheet: presets + calendar + dates + `Terapkan` | platform `<select>` of presets with their dates (8 choices, §1.3); `Tanggal tertentu…` unfolds two native date inputs that apply once valid |
+| D. Weight, packing | `Select` popup over the next fields | packing: chips with the price (≤ 6), else the shadcn `Select` (DEC-265); weight was already inline (number + gram/kg toggle) |
+| E. `/kiriman` list | search squeezed to 48 px; 4 filter rows; 24 px INV link | full-width search, the period `Select` (§2 F), the movement filter as the shadcn `Select` (DEC-265), `⋯` (`Aksi lain`) for Paket Massal / Cetak Resi Massal / Ekspor CSV, whole card (padding included) is the target, `Tandai Lunas` above it |
+| F. Period filter | bottom sheet: presets + calendar + dates + `Terapkan` | shadcn `Select` of presets with their dates (8 choices, §1.3); `Tanggal tertentu…` unfolds a one-month range `Calendar` in place (44 px days, a tap on a finished range starts a new one) with the chosen range and `Terapkan` (DEC-265) |
 | G. `/kiriman/:slug` | cancel reason and two cancel buttons always open | `Cetak Label` in the commit bar; `Batalkan kiriman…` folded at every width (§1.7), `Tutup` folds it and clears the reason |
 | H. Pickup address | six ways to set the point | area + address + `Pakai lokasi saya` + a map that follows the area until a pin is set; map search, Google Maps paste and Latitude / Longitude folded behind `Cari alamat atau isi koordinat` (opens itself on a coordinate error) |
 

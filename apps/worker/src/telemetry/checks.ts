@@ -100,7 +100,7 @@ export const emailBounceRate: Check = async (env, now) => {
 
 /** "Can people sign up and log in?" — failed or expired > 5 % of transactional emails in the last hour (min 20). */
 export const emailFailureRate: Check = async (env, now) => {
-  const r = await env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(state IN ('failed','expired')), 0) AS bad FROM email_outbox WHERE created_at >= ? AND state IN ('sent','failed','expired')")
+  const r = await env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(state IN ('failed','expired')), 0) AS bad FROM email_outbox WHERE created_at >= ? AND state IN ('sent','failed','expired') AND COALESCE(last_error_code, '') <> 'SUPERSEDED'")
     .bind(now - 3600_000)
     .first<{ total: number; bad: number }>()
   if (!r || r.total < 20 || r.bad * 10_000 <= r.total * EMAIL_FAIL_BPS) return null

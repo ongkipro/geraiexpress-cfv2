@@ -251,12 +251,6 @@ export function KirimanPage() {
             ))}
           </ToggleGroup>
         </div>
-        {phone ? (
-          // Phones: the platform list (DEC-260 §1.3), no popup layer.
-          <select aria-label="Pergerakan paket" data-stuck-filter value={macet} onChange={(e) => go({ macet: e.target.value ? Number(e.target.value) : undefined })} className={`h-11 w-full rounded-lg border border-input bg-background px-3 text-base ${macet ? "border-warn/60 text-warn" : ""}`}>
-            {STUCK.map((o) => <option key={o.value || "semua"} value={o.value}>{o.label}</option>)}
-          </select>
-        ) : (
         <Select items={STUCK} value={macet} onValueChange={(v) => go({ macet: v ? Number(v) : undefined })}>
           <SelectTrigger aria-label="Pergerakan paket" data-stuck-filter className={`w-full sm:w-44 ${macet ? "border-warn/60 text-warn" : ""}`}>
             <SelectValue />
@@ -269,7 +263,6 @@ export function KirimanPage() {
             </SelectGroup>
           </SelectContent>
         </Select>
-        )}
       </div>
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
       {error ? <ErrorState message={error} onRetry={load} /> : !data ? <LoadingState label="Memuat kiriman" rows={5} /> : rows.length === 0 ? (

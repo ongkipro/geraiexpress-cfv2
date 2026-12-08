@@ -55,7 +55,7 @@ const lockTxt = (t: string) => `<span class="lock">${IC.lock}${t}</span>`
 /** Closing callout on every page: one quiet centered porcelain stage (title, one sentence, two actions) flowing into the footer. DEC-248 dropped the three-step pills. */
 const closing = (app: string, secondHref: string, secondLabel: string) => `<section class="closing" aria-labelledby="tutup-title"><div class="wrap"><div class="callout">
 <h2 id="tutup-title">Siap membuka loket kirim paket di toko Anda?</h2>
-<p>Gunakan perangkat yang sudah ada di meja kasir. Pengajuan titik jemput ditinjau tim kami dan akun Mengantar gerai terhubung otomatis.</p>
+<p>Gunakan perangkat yang sudah ada di meja kasir. Gerai aktif begitu formulir titik jemput dikirim, dan akun pengiriman Mengantar untuk gerai dibuat otomatis.</p>
 <div class="row"><a class="cta" href="${e(app)}/daftar-akun">Daftar Gerai</a><a class="cta ghost" href="${secondHref}">${e(secondLabel)}</a></div>
 </div></div></section>`
 
@@ -162,7 +162,7 @@ export function renderHome(app: string): string {
 </button>
 <div class="hud-tabs" role="group" aria-label="Tahapan alur kemitraan">
 <button type="button" data-act="0" class="step-tab active">01 Daftar</button>
-<button type="button" data-act="1" class="step-tab">02 Tinjau</button>
+<button type="button" data-act="1" class="step-tab">02 Aktif</button>
 <button type="button" data-act="2" class="step-tab">03 Gerai</button>
 <button type="button" data-act="3" class="step-tab">04 Untung</button>
 </div>
@@ -505,19 +505,19 @@ const STEPS: Step[] = [
     text: "Buat akun pemilik di GeraiExpress, pilih nama alamat gerai (misalnya <code>berkahjaya.geraimitra.com</code>), lalu isi alamat lengkap toko beserta kontak penanggung jawab penjemputan kurir.",
     who: "Calon mitra",
     mitra: "Mengisi data pemilik, alamat toko, dan kontak penjemputan kurir.",
-    sistem: "Mengirim kode verifikasi email dan mencatat pengajuan titik jemput untuk ditinjau.",
+    sistem: "Mengirim kode verifikasi email dan mencatat data titik jemput gerai.",
     card: `<div class="float"><div class="w-url">berkahjaya.geraimitra.com</div>
 <ul class="w-rows w-gap"><li><span>Nama gerai</span><b>Gerai Berkah Jaya</b></li><li><span>Kecamatan</span><b>Coblong, Kota Bandung</b></li><li><span>Kontak jemput</span><b class="mono">08xx-xxxx-4821</b></li></ul></div>`,
   },
   {
-    label: "Tinjauan &amp; Akun",
-    title: "Tinjauan lokasi &amp; pembukaan akun Mengantar",
-    text: "Tim kami memeriksa kelengkapan titik jemput. Begitu disetujui, akun seller Mengantar untuk gerai Anda dibuat dan dihubungkan secara otomatis.",
+    label: "Aktif &amp; Akun",
+    title: "Gerai aktif &amp; pembukaan akun Mengantar",
+    text: "Gerai Anda aktif begitu formulir dikirim. Akun pengiriman Mengantar dibuat dan dihubungkan secara otomatis; bila email Anda sudah punya akun Mengantar, Anda menghubungkannya sendiri dengan API key.",
     who: "Calon mitra",
-    mitra: "Memantau status pengajuan lewat email dan dasbor.",
-    sistem: "Meninjau alamat jemput, lalu membuat dan menghubungkan akun seller Mengantar atas nama usaha Anda.",
+    mitra: "Masuk ke dashboard gerai dan memantau koneksi Mengantar.",
+    sistem: "Mengaktifkan gerai, lalu membuat dan menghubungkan akun seller Mengantar atas nama usaha Anda.",
     card: `<div class="float"><div class="w-head"><span>Status pengajuan</span><span class="chip on">Disetujui</span></div>
-<ul class="w-rows"><li><span>Tinjauan titik jemput</span><b>Selesai</b></li><li><span>Akun seller Mengantar</span><b>Terhubung</b></li><li><span>Diskon ongkir mitra</span><b>Sampai 25%</b></li></ul></div>`,
+<ul class="w-rows"><li><span>Status gerai</span><b>Aktif</b></li><li><span>Akun seller Mengantar</span><b>Terhubung</b></li><li><span>Diskon ongkir mitra</span><b>Sampai 25%</b></li></ul></div>`,
   },
   {
     label: "Profil &amp; Printer",
@@ -924,7 +924,7 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
     "Pendaftaran &amp; Lokasi",
     [
       ["Apakah harus menyewa ruko besar di jalan raya untuk mendaftar?", "Tidak wajib ruko besar. Konter pulsa, fotokopi, toko kelontong, koperasi, maupun usaha rumahan yang memiliki akses masuk motor/mobil kurir penjemput dan jam buka jelas dapat mengajukan pendaftaran titik jemput."],
-      ["Berapa lama pengajuan gerai ditinjau sampai bisa beroperasi?", "Setelah formulir titik jemput dikirim dan email terverifikasi, tim kami meninjau kelayakan alamat penjemputan. Begitu disetujui, akun pengiriman Mengantar dibuat otomatis dan Anda langsung dapat masuk ke ruang kerja kasir."],
+      ["Berapa lama sampai gerai bisa beroperasi?", "Gerai aktif begitu email terverifikasi dan formulir titik jemput dikirim, dan Anda langsung dapat masuk ke ruang kerja kasir. Akun pengiriman Mengantar dibuat otomatis; pengiriman bisa dibuat setelah akun itu terhubung. Pengajuan yang pernah ditolak diperiksa tim kami sebelum aktif kembali."],
       ["Apa fungsi halaman namagerai.geraimitra.com yang didapat setiap mitra?", "Halaman tersebut adalah situs resmi toko Anda sendiri (tanpa bercampur nama gerai lain) yang bisa dibagikan ke grup WhatsApp lingkungan agar pelanggan dapat cek ongkir, mengisi data paket dari rumah menjadi kode QR, dan melacak resi."],
     ],
   ],

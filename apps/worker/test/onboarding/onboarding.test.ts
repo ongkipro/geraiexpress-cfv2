@@ -3,6 +3,8 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { dispatchDue } from "../../src/email/mailer"
+import { renderTemplate } from "../../src/email/templates"
+import { notifyQueuedApplications, reconcileRegistration, retryOnboarding, retryStuckOnboarding, submitApplication } from "../../src/onboarding/service"
 import { hostCache } from "../../src/host/lookup"
 import { mockDiscountBps, mockFaults, resetMock } from "../../src/mengantar/mock"
 import { adminSession, APP, appPost, appUser, application, ownerGet, ownerPost, submit } from "./helpers"
@@ -31,6 +33,234 @@ describe("outlet application (PR-01)", () => {
     const u = await appUser("area@contoh.test")
     const r = await exports.default.fetch(`${APP}/api/app/onboarding/areas?q=coblong`, { headers: { cookie: u.cookie } })
     expect(await r.json()).toMatchObject({ data: { items: [{ id: "5fc62f5df8f44b34aa4c0d8c", label: "Dago, Coblong, Kota Bandung, Jawa Barat" }] } })
+  })
+})
+
+describe("DEC-264: registration activates the gerai without a review queue", () => {
+  it("submit → active, seller connected, system audit, approval email and an admin notice; no review emails", async () => {
+    await adminSession() // an active Super Admin exists to be told
+    const u = await appUser("langsung@contoh.test")
+    const r = await appPost("/onboarding/application", u.cookie, application("langsungaktif", "pemilik.langsung@contoh.test"))
+    expect(r.status).toBe(201)
+    const { tenantId, applicationId, state } = ((await r.json()) as { data: { tenantId: string; applicationId: string; state: string } }).data
+    expect(state).toBe("approved")
+    expect(await env.DB.prepare("SELECT a.state, a.decided_by, a.decision_reason, t.status FROM tenant_applications a JOIN tenants t ON t.id = a.tenant_id WHERE a.id = ?").bind(applicationId).first()).toEqual({
+      state: "approved",
+      decided_by: null,
+      decision_reason: "Aktif otomatis saat pendaftaran: verifikasi seller dilakukan Mengantar (DEC-264)",
+      status: "active",
+    })
+    hostCache.clear()
+    expect((await exports.default.fetch("http://langsungaktif.geraimitra.localhost:8787/")).status).toBe(200)
+    expect(await vaultFor(env, tenantId).connectionView(tenantId)).toMatchObject({ ok: true, value: { onboardingState: "connected", hasKey: true } })
+    expect(await env.DB.prepare("SELECT actor_type, actor_id, action FROM audit_logs WHERE tenant_id = ? AND action LIKE 'tenant.%'").bind(tenantId).all().then((x) => x.results)).toEqual([{ actor_type: "system", actor_id: null, action: "tenant.approve" }])
+    const mails = (await env.DB.prepare("SELECT template_id FROM email_outbox WHERE instr(id, ?1) = 1 OR instr(id, ?2) = 1 OR instr(id, ?3) = 1").bind(`app-decision:${applicationId}:`, `app-submit:${applicationId}:`, `admin-active:${applicationId}:`).all<{ template_id: string }>()).results
+    expect(mails.filter((m) => m.template_id === "application_status")).toHaveLength(1)
+    expect(mails.filter((m) => m.template_id === "application_submitted")).toHaveLength(0)
+    expect(mails.filter((m) => m.template_id === "admin_new_application").length).toBeGreaterThanOrEqual(1)
+    // The same owner cannot register a second gerai, and a Super Admin has nothing left to decide.
+    expect((await appPost("/onboarding/application", u.cookie, application("langsungdua", "dua@contoh.test"))).status).toBe(409)
+    expect((await ownerPost(`/gerai/applications/${applicationId}/approve`, await adminSession(), { reason: "sudah aktif" })).status).toBe(409)
+  })
+
+  it("two submits sent at once activate one gerai; the other is refused and leaves nothing behind", async () => {
+    const u = await appUser("ganda@contoh.test")
+    const [a, b] = await Promise.all([
+      appPost("/onboarding/application", u.cookie, application("gandasatu", "ganda.satu@contoh.test")),
+      appPost("/onboarding/application", u.cookie, application("gandadua", "ganda.dua@contoh.test")),
+    ])
+    expect([a.status, b.status].sort()).toEqual([201, 409])
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_applications WHERE applicant_user_id = ?").bind(u.id).first()).toEqual({ n: 1 })
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenants WHERE owner_user_id = ?").bind(u.id).first()).toEqual({ n: 1 })
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_members WHERE user_id = ?").bind(u.id).first()).toEqual({ n: 1 })
+    // The session points at the gerai that exists.
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions s JOIN tenants t ON t.id = s.active_tenant_id WHERE s.user_id = ? AND t.owner_user_id = ?").bind(u.id, u.id).first()).toEqual({ n: 1 })
+  })
+
+  it("the pickup area must be one Mengantar's search returns for that label", async () => {
+    const u = await appUser("wilayah@contoh.test")
+    const post = (outlet: Record<string, unknown>) => appPost("/onboarding/application", u.cookie, { ...application("wilayahpalsu", "wilayah@contoh.test"), outlet: { ...application("x", "y").outlet, ...outlet } })
+    // A well-formed id that no search ever returned, and a real id under a label it does not belong to.
+    expect(((await (await post({ areaId: "0123456789abcdef01234567" })).json()) as { error: { code: string } }).error.code).toBe("AREA_REQUIRED")
+    expect(((await (await post({ areaLabel: "Tidak Ada, Di Mana Pun" })).json()) as { error: { code: string } }).error.code).toBe("AREA_REQUIRED")
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenants WHERE owner_user_id = ?").bind(u.id).first()).toEqual({ n: 0 })
+    // The text the client sends is only a search hint: the stored label is the one the search gives for the id.
+    expect((await post({ areaLabel: "Dago, Kota Lain, Provinsi Karangan", areaQuery: "dago" })).status).toBe(201)
+    const stored = await env.DB.prepare("SELECT outlet_json FROM tenant_applications WHERE applicant_user_id = ?").bind(u.id).first<{ outlet_json: string }>()
+    expect((JSON.parse(stored!.outlet_json) as { areaLabel: string }).areaLabel).not.toContain("Karangan")
+  })
+
+  it("a registration cut short is read back by the cron, never registered twice blindly", async () => {
+    const u = await appUser("terputus@contoh.test")
+    const r = await appPost("/onboarding/application", u.cookie, application("terputus", "timeout.owner@contoh.test"))
+    const { tenantId, applicationId } = ((await r.json()) as { data: { tenantId: string; applicationId: string; state: string } }).data
+    // The mock times out for this email: the gerai is active, the registration is pending after the read-back.
+    expect(await env.DB.prepare("SELECT t.status, o.onboarding_state, o.last_error_code FROM tenants t JOIN tenant_onboarding o ON o.tenant_id = t.id WHERE t.id = ?").bind(tenantId).first()).toEqual({ status: "active", onboarding_state: "registration_pending", last_error_code: "NOT_FOUND_ON_READBACK" })
+    // Not yet due (touched under 10 minutes ago).
+    expect(await retryStuckOnboarding(env, Date.now())).toBe(0)
+    await env.DB.prepare("UPDATE tenant_applications SET seller_email = 'pulih.cron@contoh.test' WHERE id = ?").bind(applicationId).run()
+    expect(await retryStuckOnboarding(env, Date.now() + 11 * 60_000)).toBeGreaterThanOrEqual(1)
+    expect(await vaultFor(env, tenantId).connectionView(tenantId)).toMatchObject({ ok: true, value: { onboardingState: "connected", hasKey: true } })
+    // A refusal Mengantar gave on purpose is left for a person.
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'registration_pending', last_error_code = 'VALIDATION_ERROR', updated_at = 1 WHERE tenant_id = ?").bind(tenantId).run()
+    const before = await env.DB.prepare("SELECT updated_at FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first()
+    await retryStuckOnboarding(env, Date.now() + 60 * 60_000)
+    expect(await env.DB.prepare("SELECT updated_at FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first()).toEqual(before)
+  })
+
+  it("the cron sends the review emails an interrupted request never stored, once", async () => {
+    await adminSession()
+    const u = await appUser("antre@contoh.test")
+    const now = Date.now()
+    const { applicationId } = await submitApplication(env, u.id, application("antrecron", "antre@contoh.test"), now - 5 * 60_000, undefined, { notifyReview: false })
+    const count = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE instr(id, ?1) = 1 OR instr(id, ?2) = 1").bind(`app-submit:${applicationId}:`, `admin-new-app:${applicationId}:`).first<{ n: number }>())!.n
+    expect(await count()).toBe(0)
+    expect(await notifyQueuedApplications(env, now)).toBeGreaterThanOrEqual(1)
+    const n = await count()
+    expect(n).toBeGreaterThanOrEqual(2)
+    await notifyQueuedApplications(env, now + 60_000)
+    expect(await count()).toBe(n)
+    // Old and still waiting: not skipped for its age.
+    const old = await appUser("antrelama@contoh.test")
+    const late = await submitApplication(env, old.id, application("antrelama", "antrelama@contoh.test"), now - 3 * 24 * 3600_000, undefined, { notifyReview: false })
+    await notifyQueuedApplications(env, now)
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE instr(id, ?) = 1").bind(`app-submit:${late.applicationId}:`).first<{ n: number }>())!.n).toBe(1)
+  })
+
+  it("the cron skips refusals before taking its batch, and gives one gerai six attempts a day", async () => {
+    const u = await appUser("jatah@contoh.test")
+    const r = await appPost("/onboarding/application", u.cookie, application("jatahcron", "timeout.jatah@contoh.test"))
+    const { tenantId } = ((await r.json()) as { data: { tenantId: string } }).data
+    // Twelve older gerai Mengantar refused on purpose do not hide the one that can be retried.
+    for (let i = 0; i < 12; i++) {
+      const id = `t-refused-${i}`
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO tenants (id, slug, name, status, owner_user_id, created_at, updated_at) VALUES (?1, ?1, 'Ditolak', 'active', ?2, 1, 1)").bind(id, u.id),
+        env.DB.prepare("INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, external_user_id, last_error_code, updated_at) VALUES (?1, 'sandbox', 'registration_pending', ?1, 'VALIDATION_ERROR', 1)").bind(id),
+      ])
+    }
+    const at = (i: number) => Date.now() + (i + 1) * 11 * 60_000
+    for (let i = 0; i < 6; i++) expect(await retryStuckOnboarding(env, at(i))).toBe(1)
+    // The seventh run within the day does not call Mengantar for it again.
+    expect(await retryStuckOnboarding(env, at(6))).toBe(0)
+    expect(await env.DB.prepare("SELECT onboarding_state FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first()).toEqual({ onboarding_state: "registration_pending" })
+  })
+
+  it("one seller-setup attempt per gerai at a time: a second caller changes nothing", async () => {
+    const u = await appUser("kunci@contoh.test")
+    const r = await appPost("/onboarding/application", u.cookie, application("kuncisatu", "timeout.kunci@contoh.test"))
+    const { tenantId } = ((await r.json()) as { data: { tenantId: string } }).data
+    await env.DB.prepare("UPDATE tenant_applications SET seller_email = 'kunci.pulih@contoh.test' WHERE tenant_id = ?").bind(tenantId).run()
+    const [a, b] = await Promise.all([retryOnboarding(env, tenantId, Date.now()), retryOnboarding(env, tenantId, Date.now())])
+    expect([a?.code, b?.code].filter((c) => c === "ATTEMPT_IN_PROGRESS")).toHaveLength(1)
+    expect([a?.state, b?.state]).toContain("connected")
+    expect(await env.DB.prepare("SELECT onboarding_state FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first()).toEqual({ onboarding_state: "connected" })
+    // A connected gerai is left alone by a later retry.
+    expect(await retryOnboarding(env, tenantId, Date.now())).toBeNull()
+  })
+
+  it("while an attempt holds the gerai: Detail Gerai and the owner's own key are refused, and the holder's lock stays", async () => {
+    const u = await appUser("sibuk@contoh.test")
+    const r = await appPost("/onboarding/application", u.cookie, application("sibuksatu", "timeout.sibuk@contoh.test"))
+    const { tenantId } = ((await r.json()) as { data: { tenantId: string } }).data
+    const held = Date.now() + 200_000
+    await env.DB.prepare("INSERT INTO auth_throttle (key, count, window_started_at, locked_until) VALUES (?1, 0, ?2, ?3) ON CONFLICT(key) DO UPDATE SET locked_until = ?3").bind(`onboarding-attempt:${tenantId}`, Date.now(), held).run()
+    const retry = await ownerPost("/gerai/sibuksatu/onboarding/retry", await adminSession(), { reason: "uji sibuk" })
+    expect([retry.status, ((await retry.json()) as { error: { code: string } }).error.code]).toEqual([409, "ONBOARDING_BUSY"])
+    const byok = await appPost("/onboarding/byok", u.cookie, { apiKey: "kunci-sendiri-12345" })
+    expect([byok.status, ((await byok.json()) as { error: { code: string } }).error.code]).toEqual([409, "ONBOARDING_BUSY"])
+    expect(await retryStuckOnboarding(env, Date.now() + 11 * 60_000)).toBe(0)
+    // None of them released a lock that was not theirs, and nothing was written.
+    expect(await env.DB.prepare("SELECT locked_until FROM auth_throttle WHERE key = ?").bind(`onboarding-attempt:${tenantId}`).first()).toEqual({ locked_until: held })
+    expect(await env.DB.prepare("SELECT onboarding_state FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first()).toEqual({ onboarding_state: "registration_pending" })
+    // The lock expired (its holder died): the owner's key connects, and a late read-back leaves that key alone.
+    await env.DB.prepare("UPDATE auth_throttle SET locked_until = 1 WHERE key = ?").bind(`onboarding-attempt:${tenantId}`).run()
+    expect((await appPost("/onboarding/byok", u.cookie, { apiKey: "kunci-sendiri-12345" })).status).toBe(200)
+    expect(await reconcileRegistration(env, tenantId, Date.now())).toEqual({ state: "byok_connected" })
+    expect(await vaultFor(env, tenantId).connectionView(tenantId)).toMatchObject({ ok: true, value: { onboardingState: "byok_connected" } })
+  })
+
+  it("a connection the tenant object holds but D1 missed is brought level by the cron; the status page promises a retry only when one will run", async () => {
+    const u = await appUser("salin@contoh.test")
+    const r = await appPost("/onboarding/application", u.cookie, application("salinsatu", "salin@contoh.test"))
+    const { tenantId } = ((await r.json()) as { data: { tenantId: string } }).data
+    const status = async () => ((await (await exports.default.fetch(`${APP}/api/app/onboarding/status`, { headers: { cookie: u.cookie } })).json()) as { data: { application: Record<string, unknown> } }).data.application
+    expect(await status()).toMatchObject({ onboarding_state: "connected" })
+    // The D1 write after the object's failed once: D1 still says the request is in flight.
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'registration_unknown', last_error_code = 'REGISTER_IN_FLIGHT', updated_at = 1 WHERE tenant_id = ?").bind(tenantId).run()
+    expect(await status()).toMatchObject({ onboarding_state: "registration_unknown", auto_retry: true })
+    expect(await status()).not.toHaveProperty("last_error_code")
+    await retryStuckOnboarding(env, Date.now())
+    expect(await env.DB.prepare("SELECT onboarding_state, last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first()).toEqual({ onboarding_state: "connected", last_error_code: null })
+    // A refusal Mengantar gave on purpose is not retried, and the page does not say it is.
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'registration_pending', last_error_code = 'PHONE_NOT_ALLOWED' WHERE tenant_id = ?").bind(tenantId).run()
+    expect(await status()).toMatchObject({ onboarding_state: "registration_pending", auto_retry: false })
+  })
+
+  it("a decision withdraws the review emails of that version that are still waiting to be sent", async () => {
+    await adminSession()
+    const u = await appUser("tarik@contoh.test")
+    const sub = await submitApplication(env, u.id, application("tariksatu", "tarik@contoh.test"), Date.now())
+    const waiting = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE state = 'queued' AND (instr(id, ?1) = 1 OR instr(id, ?2) = 1)").bind(`app-submit:${sub.applicationId}:`, `admin-new-app:${sub.applicationId}:`).first<{ n: number }>())!.n
+    expect(await waiting()).toBeGreaterThanOrEqual(2)
+    expect((await ownerPost(`/gerai/applications/${sub.applicationId}/reject`, await adminSession(), { reason: "Alamat belum jelas" })).status).toBe(200)
+    expect(await waiting()).toBe(0)
+    // The decision email itself is untouched (queued, or already sent by the route).
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE state <> 'expired' AND instr(id, ?) = 1").bind(`app-decision:${sub.applicationId}:`).first<{ n: number }>())!.n).toBe(1)
+  })
+
+  it("a gerai stopped by Mengantar's daily quota waits for 00.00 WIB, then is tried again that day", async () => {
+    const u = await appUser("kuota@contoh.test")
+    const r = await appPost("/onboarding/application", u.cookie, application("kuotasatu", "timeout.kuota@contoh.test"))
+    const { tenantId } = ((await r.json()) as { data: { tenantId: string } }).data
+    const wibMidnight = (ms: number) => Math.floor((ms + 7 * 3600_000) / 86_400_000) * 86_400_000 - 7 * 3600_000
+    const today = wibMidnight(Date.now()) + 86_400_000 // a WIB day that has not started: nothing else has touched it
+    const row = () => env.DB.prepare("SELECT last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first<{ last_error_code: string | null }>()
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'registration_pending', last_error_code = 'DAILY_REGISTRATION_LIMIT', updated_at = ? WHERE tenant_id = ?").bind(today + 3600_000, tenantId).run()
+    // Later the same WIB day: not looked at.
+    await retryStuckOnboarding(env, today + 5 * 3600_000)
+    expect(await row()).toEqual({ last_error_code: "DAILY_REGISTRATION_LIMIT" })
+    // After midnight its attempts for the window are spent: it moves on without keeping yesterday's code …
+    await env.DB.prepare("INSERT INTO auth_throttle (key, count, window_started_at) VALUES (?1, 6, ?2) ON CONFLICT(key) DO UPDATE SET count = 6, window_started_at = ?2").bind(`onboarding-cron:${tenantId}`, today + 86_400_000).run()
+    await retryStuckOnboarding(env, today + 86_400_000 + 5 * 60_000)
+    expect(await row()).toEqual({ last_error_code: null })
+    // … so it is eligible again the same day once its window reopens.
+    const eligible = await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_onboarding WHERE tenant_id = ?1 AND onboarding_state = 'registration_pending' AND last_error_code IS NULL").bind(tenantId).first<{ n: number }>()
+    expect(eligible?.n).toBe(1)
+  })
+
+  it("the cron moves every gerai it looked at to the back, so three that keep failing do not hold a fourth", async () => {
+    const u = await appUser("giliran@contoh.test")
+    const r = await appPost("/onboarding/application", u.cookie, application("giliran", "timeout.giliran@contoh.test"))
+    const { tenantId } = ((await r.json()) as { data: { tenantId: string } }).data
+    // Three older gerai with nothing to retry (no approved application to read).
+    for (let i = 0; i < 3; i++) {
+      const id = `t-gagal-${i}`
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO tenants (id, slug, name, status, owner_user_id, created_at, updated_at) VALUES (?1, ?1, 'Gagal', 'active', ?2, 1, 1)").bind(id, u.id),
+        env.DB.prepare("INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, external_user_id, last_error_code, updated_at) VALUES (?1, 'sandbox', 'registration_unknown', ?1, 'timeout', 1)").bind(id),
+      ])
+    }
+    await env.DB.prepare("UPDATE tenant_applications SET seller_email = 'giliran.pulih@contoh.test' WHERE tenant_id = ?").bind(tenantId).run()
+    const at = Date.now() + 11 * 60_000
+    await retryStuckOnboarding(env, at)
+    await retryStuckOnboarding(env, at + 5 * 60_000)
+    expect(await env.DB.prepare("SELECT onboarding_state FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first()).toEqual({ onboarding_state: "connected" })
+  })
+
+  it("the admin notice names an active gerai and links to Detail Gerai, not to a review", () => {
+    const m = renderTemplate("admin_new_application", { outletName: "Berkah Jaya Cell", slug: "berkahjaya", areaLabel: "Dago, Coblong, Kota Bandung", link: "https://owner.geraiexpress.com/gerai/berkahjaya", active: true }, { legalName: null, supportEmail: null })
+    expect(m.subject).toBe("Gerai baru aktif: Berkah Jaya Cell")
+    expect(m.text).toContain("langsung aktif")
+    expect(m.text).not.toMatch(/tinjau/i)
+    expect(m.html).toContain("Buka Detail Gerai")
+  })
+
+  it("an existing Mengantar account still activates the gerai and asks for the owner's key", async () => {
+    const u = await appUser("punyaotomatis@contoh.test")
+    const r = await appPost("/onboarding/application", u.cookie, application("punyaotomatis", "sudahada@contoh.test"))
+    expect(await r.json()).toMatchObject({ data: { state: "approved" } })
+    expect(await (await exports.default.fetch(`${APP}/api/app/onboarding/status`, { headers: { cookie: u.cookie } })).json()).toMatchObject({ data: { application: { state: "approved", tenant_status: "active", onboarding_state: "existing_account_required" } } })
   })
 })
 
@@ -78,7 +308,12 @@ describe("approve → seller → key stored → connected (PR-02, PR-03)", () =>
     expect(await (await exports.default.fetch(`${APP}/api/app/onboarding/status`, { headers: { cookie: user.cookie } })).json()).toMatchObject({
       data: { application: { state: "rejected", decision_reason: "Foto titik jemput belum jelas", contact_whatsapp: "081234567890", seller_email: "ditolak@contoh.test" } },
     })
-    expect((await appPost("/onboarding/application", user.cookie, application("ditolak", "ditolak@contoh.test"))).status).toBe(201)
+    // DEC-264: a re-submission after a rejection goes back to the queue, never straight to active.
+    const again = await appPost("/onboarding/application", user.cookie, application("ditolak", "ditolak@contoh.test"))
+    expect(again.status).toBe(201)
+    expect(await again.json()).toMatchObject({ data: { state: "submitted" } })
+    expect(await env.DB.prepare("SELECT a.state, t.status FROM tenant_applications a JOIN tenants t ON t.id = a.tenant_id WHERE a.id = ?").bind(applicationId).first()).toEqual({ state: "submitted", status: "pending_review" })
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'admin_new_application' AND instr(id, ?) = 1").bind(`admin-new-app:${applicationId}:`).first<{ n: number }>())!.n).toBeGreaterThanOrEqual(1)
   })
 
   it("registration timeout → registration_unknown → read-back finds nothing → pending; retry connects with the same externalUserId", async () => {
@@ -195,12 +430,31 @@ describe("BYOK vs Partner connection (Sol delta A-3)", () => {
   })
 })
 
+const versionOf = async (applicationId: string) => (await env.DB.prepare("SELECT submitted_at AS v FROM tenant_applications WHERE id = ?").bind(applicationId).first<{ v: number }>())!.v
+
 describe("decision races (Sol delta A-5)", () => {
+  it("a decision applies to the version that was reviewed: a re-submission in between is neither approved nor rejected", async () => {
+    const { approveApplication, rejectApplication, submitApplication } = await import("../../src/onboarding/service")
+    const u = await appUser("versi@contoh.test")
+    const first = await submitApplication(env, u.id, application("versisatu", "versi@contoh.test"), Date.now())
+    const admin = await adminSession()
+    // No version, or a stale one, decides nothing.
+    expect(((await (await ownerPost(`/gerai/applications/${first.applicationId}/approve`, admin, { reason: "tanpa versi", submittedAt: undefined })).json()) as { error: { code: string } }).error.code).toBe("APPLICATION_CHANGED")
+    expect((await ownerPost(`/gerai/applications/${first.applicationId}/reject`, admin, { reason: "Alamat belum jelas" })).status).toBe(200)
+    const second = await submitApplication(env, u.id, application("versisatu", "versi@contoh.test"), Date.now())
+    expect(second.submittedAt).toBeGreaterThan(first.submittedAt)
+    const stale = { applicationId: first.applicationId, version: first.submittedAt, reason: "keputusan lama", origin: "http://owner.geraiexpress.localhost:8787", now: Date.now() }
+    await expect(approveApplication(env, { ...stale, actorId: null })).rejects.toMatchObject({ code: "APPLICATION_CHANGED" })
+    await expect(rejectApplication(env, { ...stale, actorId: "sa-lama" })).rejects.toMatchObject({ code: "APPLICATION_CHANGED" })
+    expect(((await (await ownerPost(`/gerai/applications/${first.applicationId}/approve`, admin, { reason: "versi lama", submittedAt: first.submittedAt })).json()) as { error: { code: string } }).error.code).toBe("APPLICATION_CHANGED")
+    expect(await env.DB.prepare("SELECT state FROM tenant_applications WHERE id = ?").bind(first.applicationId).first()).toEqual({ state: "submitted" })
+  })
+
   it("two rejections by the same admin in the same millisecond: one audit row, one email, one tenant update", async () => {
     const { rejectApplication } = await import("../../src/onboarding/service")
     const { tenantId, applicationId } = await submit("kembar", "kembar@contoh.test")
     const now = Date.now()
-    const input = { applicationId, actorId: "sa-race", reason: "data belum lengkap", origin: "http://owner.geraiexpress.localhost:8787", now }
+    const input = { applicationId, version: await versionOf(applicationId), actorId: "sa-race", reason: "data belum lengkap", origin: "http://owner.geraiexpress.localhost:8787", now }
     const results = await Promise.allSettled([rejectApplication(env, input), rejectApplication(env, input)])
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1)
     const audits = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE tenant_id = ? AND action = 'tenant.reject'").bind(tenantId).first<{ n: number }>()
@@ -213,7 +467,7 @@ describe("decision races (Sol delta A-5)", () => {
     const { approveApplication } = await import("../../src/onboarding/service")
     const { tenantId, applicationId } = await submit("kembardua", "kembardua@contoh.test")
     const v0 = (await env.DB.prepare("SELECT routing_version AS v FROM tenants WHERE id = ?").bind(tenantId).first<{ v: number }>())!.v
-    const input = { applicationId, actorId: "sa-race", reason: "lolos", origin: "http://owner.geraiexpress.localhost:8787", now: Date.now() }
+    const input = { applicationId, version: await versionOf(applicationId), actorId: "sa-race", reason: "lolos", origin: "http://owner.geraiexpress.localhost:8787", now: Date.now() }
     await Promise.allSettled([approveApplication(env, input), approveApplication(env, input)])
     expect((await env.DB.prepare("SELECT routing_version AS v FROM tenants WHERE id = ?").bind(tenantId).first<{ v: number }>())!.v).toBe(v0 + 1)
     expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE tenant_id = ? AND action = 'tenant.approve'").bind(tenantId).first<{ n: number }>())!.n).toBe(1)

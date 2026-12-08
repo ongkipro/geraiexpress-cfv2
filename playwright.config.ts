@@ -30,11 +30,11 @@ export default defineConfig({
     { name: "phone-390", use: { ...chromium, viewport: { width: 390, height: 844 }, hasTouch: true } },
     { name: "tablet-768", use: { ...chromium, viewport: { width: 768, height: 1024 } } },
     { name: "desktop-1280", use: { ...chromium, viewport: { width: 1280, height: 800 } } },
-    // TASK-728: Safari's engine on the phone specs (header search, keyboard fit, print sheet). Same 390×844 size as
+    // TASK-728: Safari's engine on the phone specs (header search, keyboard fit, print sheet, period calendar). Same 390×844 size as
     // phone-390.
     {
       name: "iphone-webkit",
-      testMatch: /(mobile-search|print)\.spec\.ts/,
+      testMatch: /(mobile-search|print|dashboard)\.spec\.ts/,
       use: { ...devices["iPhone 13"], viewport: { width: 390, height: 844 } },
     },
   ],

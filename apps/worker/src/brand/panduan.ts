@@ -65,7 +65,7 @@ export const GUIDES: Guide[] = [
     nav: "Daftar gerai",
     title: "Mendaftar sebagai gerai mitra",
     who: "Pemilik",
-    intro: "Dilakukan satu kali di awal. Anda membuat akun, mengisi data gerai, lalu menentukan alamat tempat kurir menjemput paket. Pengajuan ditinjau tim GeraiExpress sebelum gerai aktif.",
+    intro: "Dilakukan satu kali di awal. Anda membuat akun, mengisi data gerai, lalu menentukan alamat tempat kurir menjemput paket. Gerai aktif begitu formulir dikirim, dan akun pengiriman Mengantar dibuat otomatis.",
     need: ["Alamat email yang aktif (kode verifikasi dikirim ke sini)", "Nomor WhatsApp gerai", "Alamat lengkap toko: kecamatan, kelurahan, nama jalan, nomor, dan nama penanggung jawab penjemputan"],
     parts: [
       {
@@ -106,8 +106,8 @@ export const GUIDES: Guide[] = [
         shot: shot("daftar-5-titik-jemput", "Formulir pendaftaran tahap 3: kolom Wilayah, alamat titik jemput, PIC penjemputan, dan tombol Ajukan Gerai", "Alamat ini yang didatangi kurir saat menjemput paket."),
       },
       {
-        steps: [s(`Selesai. Halaman ${b("Status Pengajuan")} menampilkan perkembangannya dari Diajukan hingga Aktif. Anda juga menerima email saat pengajuan disetujui.`)],
-        shot: shot("daftar-6-status", "Halaman Status Pengajuan setelah formulir dikirim", "Pantau status pengajuan di halaman ini."),
+        steps: [s(`Selesai. Halaman ${b("Status Pengajuan")} menunjukkan gerai sudah aktif dan apakah akun Mengantar sudah terhubung. Tekan ${b("Masuk ke Dashboard")} untuk mulai; Anda juga menerima email konfirmasi.`)],
+        shot: shot("daftar-6-status", "Halaman Status Pengajuan setelah formulir dikirim: gerai aktif", "Gerai langsung aktif setelah formulir dikirim."),
       },
     ],
     tips: [
@@ -119,7 +119,7 @@ export const GUIDES: Guide[] = [
   {
     id: "persiapan",
     nav: "Persiapan pertama",
-    title: "Menyiapkan gerai setelah disetujui",
+    title: "Menyiapkan gerai setelah aktif",
     who: "Pemilik",
     intro: "Empat hal yang perlu disiapkan sebelum melayani pelanggan pertama: profil dan titik jemput, saldo Mengantar, printer label, dan akun untuk kasir. Semuanya ada di menu Pengaturan.",
     parts: [

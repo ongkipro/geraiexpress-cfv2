@@ -16,10 +16,10 @@ Transactional only (Cloudflare permits no marketing or bulk mail on this service
 | `password_reset` | `/lupa-sandi` | account email |
 | `kasir_invite` | owner invites a Kasir | invitee email |
 | `email_change_otp` | `Akun Saya › Ganti Email` | new email |
-| `application_status` | Super Admin approves/rejects an outlet application | owner email |
+| `application_status` | a gerai is activated (by the system at registration, DEC-264, or by a Super Admin) or an application is rejected | owner email |
 | `security_alert` | new-device login of an owner or Super Admin | account email |
-| `application_submitted` | an outlet application is submitted or resubmitted (control `0020`) | applicant email |
-| `admin_new_application` | the same event | each active Super Admin (at most 10) |
+| `application_submitted` | an outlet application enters the review queue (re-submission after a rejection, or a failed activation; control `0020`) | applicant email |
+| `admin_new_application` | every registration: `Gerai baru aktif` with a link to Detail Gerai, or `Pengajuan gerai baru` when it waits for review | each active Super Admin (at most 10) |
 
 No receipts, shipment updates or promotions by email (receipts go to WhatsApp links; promotions are out of scope).
 

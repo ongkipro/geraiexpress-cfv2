@@ -1,9 +1,9 @@
 // Shared fixtures for onboarding and console tests (TASK-203, TASK-207).
 import { env, exports } from "cloudflare:workers"
-import { expect } from "vitest"
 import { createSession } from "../../src/auth/session"
 import { hashPassword } from "../../src/auth/password"
 import { hotp, stepAt } from "../../src/auth/totp"
+import { submitApplication } from "../../src/onboarding/service"
 
 export const APP = "http://app.geraiexpress.localhost:8787"
 export const OWNER = "http://owner.geraiexpress.localhost:8787"
@@ -38,7 +38,14 @@ export async function adminSession() {
 }
 
 export const appPost = (path: string, cookie: string, b: unknown) => exports.default.fetch(`${APP}/api/app${path}`, { method: "POST", headers: { "content-type": "application/json", origin: APP, cookie }, body: JSON.stringify(b) })
-export const ownerPost = (path: string, cookie: string, b: unknown) => exports.default.fetch(`${OWNER}/api/owner${path}`, { method: "POST", headers: { "content-type": "application/json", origin: OWNER, cookie }, body: JSON.stringify(b) })
+const rawOwnerPost = (path: string, cookie: string, b: unknown) => exports.default.fetch(`${OWNER}/api/owner${path}`, { method: "POST", headers: { "content-type": "application/json", origin: OWNER, cookie }, body: JSON.stringify(b) })
+/** A decision carries the version the Super Admin reviewed (`submittedAt`); like the page, this reads the stored one unless the test sends its own. */
+export async function ownerPost(path: string, cookie: string, b: unknown) {
+  const m = /^\/gerai\/applications\/([^/]+)\/(?:approve|reject)$/.exec(path)
+  if (!m || (b && typeof b === "object" && "submittedAt" in b)) return rawOwnerPost(path, cookie, b)
+  const row = await env.DB.prepare("SELECT submitted_at FROM tenant_applications WHERE id = ?").bind(m[1]).first<{ submitted_at: number }>()
+  return rawOwnerPost(path, cookie, { ...(b as object), submittedAt: row?.submitted_at })
+}
 export const ownerGet = (path: string, cookie: string) => exports.default.fetch(`${OWNER}/api/owner${path}`, { headers: { cookie } })
 
 export function application(slug: string, sellerEmail: string) {
@@ -52,12 +59,13 @@ export function application(slug: string, sellerEmail: string) {
   }
 }
 
+/**
+ * An application waiting in the Super Admin queue. The route activates a gerai at once (DEC-264), so the pending state
+ * the review tests need comes from the service the queue fallback uses.
+ */
 export async function submit(slug: string, sellerEmail: string) {
   const u = await appUser(`${slug}@contoh.test`)
-  const r = await appPost("/onboarding/application", u.cookie, application(slug, sellerEmail))
-  expect(r.status).toBe(201)
-  const { tenantId } = ((await r.json()) as { data: { tenantId: string } }).data
-  const app = await env.DB.prepare("SELECT id FROM tenant_applications WHERE tenant_id = ?").bind(tenantId).first<{ id: string }>()
-  return { tenantId, applicationId: app!.id, user: u }
+  const { tenantId, applicationId } = await submitApplication(env, u.id, application(slug, sellerEmail), Date.now(), APP)
+  return { tenantId, applicationId, user: u }
 }
 

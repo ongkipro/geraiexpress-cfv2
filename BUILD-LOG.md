@@ -2231,3 +2231,76 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   `PRODUCTION_READY`, `AWAITING_DEPLOY_APPROVAL` and a `READY` manifest whose `Rollback-Ref` is a commit), while
   `docs/WORKFLOW.md` §8 lists it after the production deploy and `RELEASE.md` keeps a Worker version as
   `Rollback-Ref`. It reports BLOCKED on this repository before and after REL-2026-12-08.
+
+## 2026-12-08 — TASK-736 Registration activates the gerai (DEC-264)
+
+- Owner decision: no GeraiExpress review of a new gerai, because Mengantar reviews the seller.
+- `apps/worker/src/onboarding/service.ts`: `registerGerai` = `submitApplication` (without the review emails) +
+  `approveApplication` as the system (`actorId: null` → audit `actor_type = system`, `decided_by` NULL, reason
+  `AUTO_APPROVE_REASON`). A re-submission after a rejection, or an activation that failed before the decision, goes
+  to the Super Admin queue with the usual emails. A failure after the decision (storage, seller) leaves the gerai
+  active and retryable from Detail Gerai. `POST /onboarding/application` returns `state`.
+- `admin_new_application` gained `active` (`Gerai baru aktif`, link to Detail Gerai): Super Admins are told about
+  every registration.
+- `/daftar/status`: three steps `Data gerai dikirim → Gerai aktif → Akun Mengantar terhubung`; brand home, FAQ,
+  `/panduan` and the onboarding section no longer promise a review.
+- Tests: Workers 535/535 (new: active at submit, system audit, no review emails, admin notice, existing Mengantar
+  account → `existing_account_required`, re-submission stays queued); the review tests take their pending
+  application from `submitApplication`. Rendered: status page and the first Dashboard after registration (1280).
+- Independent review (codex, R3) R1 REQUEST CHANGES — the human review had been covering these; fixed:
+  - one application per account is now decided inside the D1 batch (guarded inserts; statement 0 must change one
+    row), so two submits sent at once create one gerai;
+  - approve / reject / re-submit are bound to the version read (`submitted_at`);
+  - PR-01 on the server: `verifyArea` requires the area id among Mengantar's search results for the label's own
+    leading parts, and a plain-text label;
+  - `provisionSeller` records `registration_unknown` (`REGISTER_IN_FLIGHT`) before the Partner call; the 5-minute
+    cron runs `retryStuckOnboarding` (three gerai a run, untouched for 10 minutes, read-back first; a refusal
+    Mengantar gave on purpose is left for a person); Detail Gerai's retry shares `retryOnboarding` and now passes
+    the gerai WhatsApp to the default outlet; the default outlet write is checked;
+  - review emails follow only a transition that won; `/daftar` reads the stored status when the answer was lost
+    or the application already exists; the status page names a frozen gerai and a restricted Mengantar account;
+  - public copy no longer says what Mengantar verifies; the 3D hero's second step reads `Langsung Aktif` (source
+    and bundle); `/panduan` status screenshots recaptured (desktop + phone).
+- Not done: a decision racing a re-submission has the SQL guard but no test that forces the interleaving; a
+  failure between the submit batch and the review emails leaves a queued application without emails (it still
+  shows in `Gerai › Pengajuan`); concurrent provisioning of one gerai is not serialised (the provider's
+  `externalUserId` is the only guard); the applicant's request still waits for the Partner calls.
+- Independent review R2 REQUEST CHANGES; fixed:
+  - a decision carries the version it was made on (`version` in `approveApplication` / `rejectApplication`, the
+    Super Admin page sends `submittedAt`; a missing or stale one answers `APPLICATION_CHANGED`), so the system never
+    activates a re-submission and a Super Admin never decides one they did not read;
+  - one seller-setup attempt per gerai at a time (`attempt`: a D1 lock in `auth_throttle`, 2-minute expiry, released
+    at the end); inside it a connected gerai is left alone and `registration_unknown` is read back;
+  - the Partner client treats `relay_upstream_error` and `relay_response_too_large` as "may have been sent" (the
+    relay answers them after forwarding); the cron also retries a `relay_*` refusal;
+  - the cron filters eligibility in SQL before its limit, gives one gerai six attempts a day and moves a gerai out
+    of attempts to the back; a read-back that could not run touches the row;
+  - the pickup area is looked up in the search the picker made (`areaQuery`) and the stored label is Mengantar's;
+  - the active-gerai notice is written in the approval batch; review emails are keyed by the application version
+    and `notifyQueuedApplications` (cron) stores the ones an interrupted request never did;
+  - `/daftar` reads the stored status after any failed submit.
+- Independent review R3 REQUEST CHANGES; fixed: the read-back re-checks the stored state inside the lock (a late
+  one no longer puts an old key over a rotated one); the owner's own key (BYOK) takes the same lock; the lock lasts
+  5 minutes and only its holder releases it; the cron spends a gerai's daily attempt only once the lock is held,
+  counts only attempts that ran and moves every gerai it looked at to the back; review emails are guarded on state
+  and version when written and no longer skip an application for its age; Detail Gerai answers `ONBOARDING_BUSY`
+  instead of success when nothing ran.
+- Reviews R4–R7 (codex, then agy with Gemini 4 Carbon and Neon after the owner's directive) and their fixes are
+  listed in `docs/review/TASK-736/REVIEW.md`, with what is accepted and not fixed.
+- Tests: Workers 547/547; Playwright 147 passed on desktop-1280, phone-390 and iphone-webkit.
+- Still not done: the applicant's request waits for the Partner calls.
+
+## 2026-12-08 — TASK-737 Phone choice lists and dates use shadcn components (DEC-265)
+
+- Owner checked staging on an iPhone: the platform menu wrapped every period preset over two lines and the two
+  platform date fields ran past the right edge. Directive: use the shadcn listbox and calendar.
+- `PeriodFilter` on phones: shadcn `Select` (label left, dates right, 44 px rows) and, for `Tanggal tertentu…`, a
+  one-month range `Calendar` in place (44 px days, no future days) with the chosen range and `Terapkan`; a tap on a
+  finished range starts a new one. The typed-draft state of the two date inputs is gone.
+- The movement filter in `/kiriman` and a packing list over six items are the shadcn `Select` on every width.
+- `Masuk ke Ruang Kerja` → `Masuk ke Dashboard` (status page, approval email, guide text).
+- Review R1 (codex) REQUEST CHANGES; fixed: the `today` marker is the WIB day; the month is controlled, so Back to
+  an older range shows its month; choosing the preset that is still applied only closes the draft (no navigation);
+  the field's accessible name follows a draft; a day is never wider than a seventh of the screen (fits at `Ukuran
+  Teks` 125%); a long packing name wraps and its price is never cut.
+- Rendered at 390: open list, calendar with one day chosen, applied range.

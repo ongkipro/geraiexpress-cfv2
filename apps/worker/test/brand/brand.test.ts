@@ -4,8 +4,8 @@
 import { env, exports } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
 
-/** SHA-256 of the home 3D studio hero markup (3D canvas/HUD untouched; stage-pill updated to `sampai 25%` per DEC-256). */
-const HERO_SHA256 = "ef4eae6a4b2d77228b06013b9d0a48ef50b81ff4101c05bc927199d4fb5ed64d"
+/** SHA-256 of the home 3D studio hero markup (3D canvas/HUD untouched; stage-pill updated to `sampai 25%` per DEC-256; step tab `02 Aktif` per DEC-264). */
+const HERO_SHA256 = "837a6a2d4cf90e921f938ecfcb04d4dd7f7a1039d4f2ac22543a8550ffc2e23f"
 
 const APEX = "http://geraiexpress.localhost:8787"
 const get = (path: string, headers: Record<string, string> = {}) => exports.default.fetch(`${APEX}${path}`, { headers })

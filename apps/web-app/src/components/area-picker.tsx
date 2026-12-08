@@ -17,6 +17,8 @@ export interface Area {
   district?: string | null
   city?: string | null
   province?: string | null
+  /** The search that returned this area; the server looks the id up in the same search (registration). */
+  q?: string
 }
 
 const ACRONYMS = new Set(["DKI", "DI", "DIY", "NTB", "NTT", "NAD"])
@@ -525,7 +527,7 @@ export function PreciseAreaPicker({
     const t = setTimeout(() => {
       api<{ items: Area[] }>(`${endpoint}?q=${encodeURIComponent(kecTrim)}`)
         .then((r) => {
-          if (alive) setKecRes({ q: kecTrim, items: r.items, err: null })
+          if (alive) setKecRes({ q: kecTrim, items: r.items.map((a) => ({ ...a, q: kecTrim })), err: null })
         })
         .catch((err) => {
           if (alive) setKecRes({ q: kecTrim, items: [], err: err instanceof ApiError ? err.body.message : "Pencarian wilayah gagal. Coba lagi." })
@@ -557,7 +559,7 @@ export function PreciseAreaPicker({
     api<{ items: Area[] }>(`${endpoint}?q=${encodeURIComponent(districtQuery)}`)
       .then((r) => {
         if (!alive) return
-        const merged = r.items.filter(inDistrict)
+        const merged = r.items.filter(inDistrict).map((a) => ({ ...a, q: districtQuery }))
         setDistrictPool((cur) => {
           const seen = new Map<string, Area>()
           for (const a of cur.key === districtKey ? cur.items : []) seen.set(a.id, a)
@@ -600,7 +602,7 @@ export function PreciseAreaPicker({
     const t = setTimeout(() => {
       api<{ items: Area[] }>(`${endpoint}?q=${encodeURIComponent(remoteKelQuery)}`)
         .then((r) => {
-          if (alive) setKelRemote({ q: remoteKelKey, items: r.items.filter(inDistrict), err: null })
+          if (alive) setKelRemote({ q: remoteKelKey, items: r.items.filter(inDistrict).map((a) => ({ ...a, q: remoteKelQuery })), err: null })
         })
         .catch((err) => {
           if (alive) setKelRemote({ q: remoteKelKey, items: [], err: err instanceof ApiError ? err.body.message : "Pencarian kelurahan gagal. Coba lagi." })

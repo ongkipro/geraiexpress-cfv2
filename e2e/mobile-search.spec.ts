@@ -362,15 +362,13 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
   await expect(page.locator("[data-inline-contact]").getByLabel("Nomor HP penerima")).toHaveAttribute("autocomplete", "off")
   await page.locator("[data-inline-contact]").getByRole("button", { name: "Batal" }).tap()
 
-  // Period (DEC-260): `Tanggal tertentu…` unfolds two native dates in place that split the width; no layer.
+  // Period (DEC-265): `Tanggal tertentu…` unfolds the range calendar in place; no dialog, nothing wider than the screen.
   await page.goto(`${APP}/`)
-  await page.getByRole("combobox", { name: /^Periode:/ }).selectOption("custom")
+  await page.getByRole("combobox", { name: /^Periode:/ }).click()
+  await page.getByRole("option", { name: /^Tanggal tertentu/ }).click()
   await expect(page.getByRole("dialog")).toHaveCount(0)
-  await expect(page.getByLabel("Dari", { exact: true })).toHaveAttribute("type", "date")
-  const dari = (await page.getByLabel("Dari", { exact: true }).boundingBox())!
-  const sampai = (await page.getByLabel("Sampai", { exact: true }).boundingBox())!
-  expect(Math.round(dari.width)).toBe(Math.round(sampai.width))
-  expect(Math.round(dari.y)).toBe(Math.round(sampai.y))
+  await expect(page.locator("[data-period-range]")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
 })
 
 // TASK-722: one Wilayah field replaces Kecamatan → Kelurahan → Kode pos. A kecamatan drills in place (chip + its

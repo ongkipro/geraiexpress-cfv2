@@ -260,7 +260,7 @@ test("DEC-243: utilitas topbar tidak menimpa pencarian; navigasi bulan di HP ≥
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${APP}/`)
-  // DEC-260: the phone period is a 44 px platform <select>, no calendar layer.
+  // DEC-265: the phone period is a 44 px shadcn Select, no calendar layer.
   expect((await page.getByRole("combobox", { name: /^Periode:/ }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
 
   // The Super Admin console (environment + TOTP pills on the right) under the same rule, via the local preview login
