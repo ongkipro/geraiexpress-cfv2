@@ -118,7 +118,7 @@ export function StatusPage() {
               {x.done ? <CircleCheckIcon aria-hidden className="size-5 shrink-0 text-emerald-600" /> : <CircleDashedIcon aria-hidden className={cn("size-5 shrink-0", x.required ? "text-amber-600" : "text-slate-400")} />}
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="text-sm font-medium text-slate-950">{x.label}{x.required ? null : <span className="ml-1.5 text-xs font-normal text-muted-foreground">(opsional)</span>}</span>
-                <span className="text-xs text-muted-foreground">{x.detail}</span>
+                <span className="text-xs break-words text-muted-foreground">{x.detail}</span>
               </span>
               <span className="sr-only">{x.done ? "Selesai" : "Belum selesai"}</span>
               {x.done ? null : <LinkButton variant="outline" size="sm" to={x.to}>{x.ctaLabel}</LinkButton>}
@@ -131,12 +131,12 @@ export function StatusPage() {
         <h2 id="semua-sinyal" className="text-sm font-semibold text-slate-950 md:text-base">Semua Sinyal Sistem</h2>
         <div className="grid gap-3 md:grid-cols-2 md:gap-4">
           {s.signals.map((x) => (
-            <article key={x.id} aria-labelledby={`sig-${x.id}`} className="flex flex-col gap-3 rounded-xl border border-slate-200/85 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] md:p-5">
+            <article key={x.id} aria-labelledby={`sig-${x.id}`} className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200/85 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] md:p-5">
               <div className="flex items-start justify-between gap-2">
                 <h3 id={`sig-${x.id}`} className="text-sm font-semibold text-slate-950">{x.title}</h3>
                 <StatusBadge tone={SIGNAL[x.state].tone}>{SIGNAL[x.state].label}</StatusBadge>
               </div>
-              <p className="text-sm text-slate-700">{x.detail}</p>
+              <p className="text-sm break-words text-slate-700">{x.detail}</p>
               <div className="mt-auto flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3">
                 <span className="text-xs text-muted-foreground">Terakhir: {when(x.lastAt)}</span>
                 <span className="flex gap-2">

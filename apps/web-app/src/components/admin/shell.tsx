@@ -206,6 +206,9 @@ export function AdminShell({
   return (
     <TooltipProvider>
       <SidebarProvider
+        // Visual 07 §1.2: 768–1023 px starts on the 56 px icon rail; the trigger and Ctrl+B still open it.
+        // lazy: read once on load — a window resized across 1024 px keeps its state until the next load.
+        defaultOpen={window.matchMedia("(min-width: 1024px)").matches}
         className="flex-col bg-background"
         // A link opened while the phone search is up (header, account menu, sidebar) ends it — also one to the page
         // already open, which changes no URL (codex R2). React events reach here from portalled menus too.
@@ -278,7 +281,7 @@ export function AdminShell({
               {brand}
               {quickActions ? <div className="group-data-[collapsible=icon]:hidden">{quickActions}</div> : null}
             </SidebarHeader>
-            <SidebarContent className="px-1">
+            <SidebarContent className="px-1 [scrollbar-color:rgb(203_213_225)_transparent]! [&::-webkit-scrollbar-thumb]:bg-slate-300!">
               <nav aria-label={navLabel}>
                 {groups.map((g) => (
                   <SidebarGroup key={g.label} className="py-1">
@@ -343,10 +346,10 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
   return (
     <Collapsible open={open} onOpenChange={setOpen} render={<SidebarMenuItem />}>
       {button}
-      {n.badge ? <SidebarMenuBadge className="right-7" aria-label={n.badge.label}>{n.badge.content}</SidebarMenuBadge> : null}
+      {n.badge ? <SidebarMenuBadge className="right-10 md:right-7" aria-label={n.badge.label}>{n.badge.content}</SidebarMenuBadge> : null}
       <CollapsibleTrigger
         render={
-          <SidebarMenuAction className="top-2! text-slate-400 data-panel-open:rotate-90 md:top-1!" aria-label={`${open ? "Tutup" : "Buka"} submenu ${n.label}`}>
+          <SidebarMenuAction className="top-0! right-0 w-11 text-slate-400 data-panel-open:rotate-90 md:top-1! md:right-1 md:w-7" aria-label={`${open ? "Tutup" : "Buka"} submenu ${n.label}`}>
             <ChevronRightIcon aria-hidden />
           </SidebarMenuAction>
         }

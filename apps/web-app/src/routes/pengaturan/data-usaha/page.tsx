@@ -55,7 +55,7 @@ export function DataUsahaPage() {
               <legend className="text-sm font-medium">Bentuk usaha</legend>
               {f.entityType ? <Button type="button" variant="ghost" size="sm" onClick={() => set({ entityType: "" })}>Kosongkan pilihan</Button> : null}
             </div>
-            <ChoiceGroup label="Bentuk usaha" layout="grid" className="grid-cols-2 sm:grid-cols-3 lg:grid-cols-6" value={f.entityType || null} onValueChange={(v) => set({ entityType: v })} choices={ENTITIES.map(([id, label]) => ({ value: id, label }))} />
+            <ChoiceGroup label="Bentuk usaha" layout="grid" className="grid-cols-2 sm:grid-cols-3 2xl:grid-cols-6" value={f.entityType || null} onValueChange={(v) => set({ entityType: v })} choices={ENTITIES.map(([id, label]) => ({ value: id, label }))} />
           </fieldset>
           <div className="grid gap-4 sm:grid-cols-2">
             {field("legalName", "Nama resmi", { maxLength: 120 })}

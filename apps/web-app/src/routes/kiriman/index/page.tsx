@@ -52,6 +52,11 @@ interface ListResp { items: Row[]; nextCursor: string | null; counts: Record<Tab
 
 // DEC-241: the list keeps only its four status filters; Pickup, Meja Retur and Kendala are workstations of their own
 // (sidebar sub-tree under Kiriman), still served on `?tab=` so links and bookmarks keep working.
+const EMPTY_BODY: Partial<Record<Tab, string>> = {
+  "belum-dibayar": "Kiriman yang belum dibayar di loket akan muncul di sini.",
+  "draf-qr": "Draf dari pemesanan QR pelanggan akan muncul di sini sebelum diproses di loket.",
+  "menunggu-saldo": "Kiriman yang tertahan karena saldo Mengantar belum cukup akan muncul di sini.",
+}
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "semua", label: "Semua" },
   { id: "belum-dibayar", label: "Belum Dibayar" },
@@ -213,7 +218,7 @@ export function KirimanPage() {
         )}
       </PageTitle>
       <nav aria-label="Status kiriman" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-        <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1">
+        <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1 md:w-fit md:max-w-full md:flex-wrap">
           {TABS.map((t) => {
             const active = t.id === tab
             const count = data?.counts[t.id]
@@ -229,7 +234,7 @@ export function KirimanPage() {
         </ul>
       </nav>
       <div className="flex flex-wrap items-end gap-2">
-        <form role="search" className="flex min-w-0 flex-1 items-center gap-1.5 max-md:basis-full" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || undefined }) }}>
+        <form role="search" className="flex min-w-0 flex-1 items-center gap-1.5 max-md:basis-full md:min-w-64" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || undefined }) }}>
           <div className="relative min-w-0 flex-1">
             <label htmlFor="cari-kiriman" className="sr-only">Cari INV, resi, nama, atau HP</label>
             <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -238,11 +243,14 @@ export function KirimanPage() {
           <Button type="submit" variant="outline">Cari</Button>
         </form>
         <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} />
-        <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
-          {(["semua", "belum", "sudah"] as const).map((c) => (
-            <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <div className="flex flex-wrap items-center gap-2">
+          <span aria-hidden className="text-base text-muted-foreground md:text-sm">Cetak:</span>
+          <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
+            {(["semua", "belum", "sudah"] as const).map((c) => (
+              <ToggleGroupItem key={c} value={c}>{c === "semua" ? "Semua" : c === "belum" ? "Belum Cetak" : "Sudah Cetak"}</ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </div>
         {phone ? (
           // Phones: the platform list (DEC-260 §1.3), no popup layer.
           <select aria-label="Pergerakan paket" data-stuck-filter value={macet} onChange={(e) => go({ macet: e.target.value ? Number(e.target.value) : undefined })} className={`h-11 w-full rounded-lg border border-input bg-background px-3 text-base ${macet ? "border-warn/60 text-warn" : ""}`}>
@@ -268,7 +276,7 @@ export function KirimanPage() {
         filtered ? (
           <EmptyState title="Tidak ada yang cocok" body="Tidak ada kiriman dengan pencarian atau filter ini." action={<Button variant="outline" onClick={() => { setQ(""); go({ q: undefined, cetak: undefined, macet: undefined }) }}>Hapus Filter</Button>} />
         ) : (
-          <EmptyState title="Belum ada kiriman di sini" body="Kiriman yang resinya terbit akan muncul di daftar ini." action={<LinkButton to="/kasir">Buat Pengiriman</LinkButton>} />
+          <EmptyState title="Belum ada kiriman di sini" body={EMPTY_BODY[tab] ?? "Kiriman yang resinya terbit akan muncul di daftar ini."} action={<LinkButton to="/kasir">Buat Pengiriman</LinkButton>} />
         )
       ) : (
         <SectionCard id="daftar-kiriman" title="Daftar kiriman" description={`${(data.total ?? rows.length).toLocaleString("id-ID")} kiriman total · maks. ${DEFAULT_PAGE_SIZE} per halaman`} flush>
@@ -289,9 +297,9 @@ export function KirimanPage() {
               />
             }
             columns={[
-              { key: "inv", header: "INV", cell: (r) => <><Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span></> },
-              { key: "kurir", header: "Kurir & resi", cell: (r) => <>{courierLabel(r.courier_code)}<span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
-              { key: "pihak", header: "Pengirim → Penerima", wide: true, className: "whitespace-normal", cell: (r) => <>{r.sender_brand ?? r.sender ?? "—"}<span className="block text-xs text-muted-foreground">→ {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</span></> },
+              { key: "inv", header: "INV", cell: (r) => <><Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* 768–1023 px: the Kurir & resi column is hidden, so courier and AWB stay here. */}<span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground tabular-nums md:max-lg:block">{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
+              { key: "kurir", header: "Kurir & resi", wide: true, cell: (r) => <>{courierLabel(r.courier_code)}<span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
+              { key: "pihak", header: "Pengirim → Penerima", wide: true, wrap: true, cell: (r) => <>{r.sender_brand ?? r.sender ?? "—"}<span className="block text-xs text-muted-foreground">→ {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</span></> },
               { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => <>{rp(r.counter_due_idr)}<span className="block text-xs text-muted-foreground">{MODE[r.cod_fee_mode] ?? r.cod_fee_mode}{r.cod_collection_total_idr ? ` ${rp(r.cod_collection_total_idr)}` : ""}</span>{owner && r.estimated_margin_idr != null ? <span className="block text-xs text-muted-foreground">laba {rp(r.estimated_margin_idr)}</span> : null}</> },
               { key: "bayar", header: "Pembayaran", cell: (r) => <Payment r={r} /> },
               { key: "status", header: "Status", cell: (r) => <StatusBadge tone={r.dispatch_state === "issued" ? "primary" : r.dispatch_state === "cancelled" ? "muted" : "warn"}>{statusLabel(r.dispatch_state === "issued" ? r.status : r.dispatch_state)}</StatusBadge> },

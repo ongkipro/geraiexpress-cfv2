@@ -163,7 +163,7 @@ function OwnerDashboard() {
         </SectionCard>
         <Actions a={d.actions} />
       </div>
-      <div className="grid gap-4 md:gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
+      <div className="grid gap-4 md:gap-5 2xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
         <SectionCard
           id="riwayat"
           title="Riwayat pengiriman"
@@ -184,7 +184,7 @@ function OwnerDashboard() {
             columns={[
               { key: "inv", header: "INV", cell: (r) => <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary tabular-nums underline-offset-4 hover:underline">INV {r.slug.toUpperCase()}</Link> },
               { key: "kurir", header: "Ekspedisi", cell: (r) => courierLabel(r.courier) },
-              { key: "penerima", header: "Penerima", cell: (r) => r.recipient ?? "—", wide: true },
+              { key: "penerima", header: "Penerima", cell: (r) => r.recipient ?? "—", wide: true, wrap: true },
               { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => rp(r.due) },
               { key: "bayar", header: "Pembayaran", cell: (r) => <PaymentBadge payment={r.payment} method={r.method} /> },
               { key: "status", header: "Status", cell: (r) => <StatusBadge tone={statusTone(r.status)}>{statusLabel(r.status)}</StatusBadge> },

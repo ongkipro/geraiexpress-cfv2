@@ -96,7 +96,7 @@ export function KeuanganPage() {
     }
   }
   const header = (
-    <PageTitle title="Keuangan" description={d ? `Sync terakhir: ${ago(d.summary.lastSync.at)}${d.summary.lastSync.status === "error" ? " (gagal)" : ""}` : undefined}>
+    <PageTitle title="Keuangan" description={d ? `Sinkron terakhir: ${ago(d.summary.lastSync.at)}${d.summary.lastSync.status === "error" ? " (gagal)" : ""}` : undefined}>
       <Button onClick={sync} disabled={syncing}><RefreshCwIcon aria-hidden className={syncing ? "animate-spin" : ""} /> {syncing ? "Menyinkronkan…" : "Sinkronkan Sekarang"}</Button>
     </PageTitle>
   )
@@ -122,7 +122,7 @@ export function KeuanganPage() {
         </CalloutAlert>
       ) : null}
       <nav aria-label="Bagian keuangan" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-        <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1">
+        <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1 md:w-fit md:max-w-full md:flex-wrap">
           {TABS.map((t) => (
             <li key={t.id}>
               <Link to="/keuangan" search={{ tab: t.id === "ringkasan" ? undefined : t.id } as never} aria-current={t.id === tab ? "page" : undefined} className={`flex h-11 items-center gap-1.5 rounded-md px-3 text-base whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm ${t.id === tab ? "bg-white font-medium text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`}>
@@ -167,7 +167,7 @@ function Mutations({ rows }: { rows: Mutation[] }) {
   const [page, setPage] = useState(1)
   const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard id="mutasi" title="Mutasi Sync" description="Mutasi saldo dari Mengantar, terbaru di atas">
+    <SectionCard id="mutasi" title="Mutasi Mengantar" description="Mutasi saldo dari Mengantar, terbaru di atas">
       <DataTableShell
         caption="Mutasi saldo Mengantar"
         rows={paged.items}
@@ -177,7 +177,7 @@ function Mutations({ rows }: { rows: Mutation[] }) {
         columns={[
           { key: "waktu", header: "Waktu", cell: (m) => <span className="tabular-nums">{when(m.provider_created_at)}</span> },
           { key: "jenis", header: "Jenis", cell: (m) => <span className="font-medium">{typeLabel(m)}</span> },
-          { key: "ref", header: "Referensi", className: "whitespace-normal", cell: (m) => <span className="tabular-nums">{m.inv_number ?? m.invoice_id}{m.slugs ? ` · INV ${m.slugs.toUpperCase()}` : ""}</span> },
+          { key: "ref", header: "Referensi", cell: (m) => <span className="tabular-nums">{m.inv_number ?? m.invoice_id}{m.slugs ? <span className="block max-w-56 text-xs whitespace-normal text-muted-foreground">INV {m.slugs.toUpperCase()}</span> : null}</span> },
           { key: "status", header: "Status", cell: (m) => <StatusBadge tone={m.link_state === "unlinked" || m.link_state === "partial" ? "warn" : m.status === "statusCleared" || !m.status ? "safe" : "muted"}>{m.link_state === "unlinked" || m.link_state === "partial" ? "Belum cocok semua" : (STATUS_TEXT[m.status ?? "statusCleared"] ?? "Diproses")}</StatusBadge> },
           { key: "jumlah", header: "Jumlah", align: "right", cell: (m) => <span className={(m.amount_idr ?? 0) > 0 ? "font-medium text-safe" : "font-medium"}>{m.amount_idr === null ? "—" : `${m.amount_idr > 0 ? "+" : ""}${rp(m.amount_idr)}`}</span> },
           { key: "saldo", header: "Saldo", align: "right", wide: true, cell: (m) => (m.balance_amount_idr === null ? "—" : rp(m.balance_amount_idr)) },
@@ -198,12 +198,12 @@ function Profits({ rows }: { rows: Profit[] }) {
   const [page, setPage] = useState(1)
   const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard id="laba-inv" title="Laba per INV" description="Estimasi saat resi terbit dan Laba Kas setelah cocok dengan Mengantar">
+    <SectionCard id="laba-inv" title="Laba per Kiriman" description="Estimasi saat resi terbit dan Laba Kas setelah cocok dengan Mengantar">
       <DataTableShell
-        caption="Laba per INV"
+        caption="Laba per Kiriman"
         rows={paged.items}
         rowKey={(p) => p.slug}
-        empty={<EmptyState title="Belum ada kiriman" body="Laba per INV muncul setelah resi terbit." />}
+        empty={<EmptyState title="Belum ada kiriman" body="Laba per kiriman muncul setelah resi terbit." />}
         footer={<PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="kiriman" />}
         columns={[
           { key: "inv", header: "INV", cell: (p) => <Link to="/kiriman/$slug" params={{ slug: p.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-6">INV {p.slug.toUpperCase()}</Link> },

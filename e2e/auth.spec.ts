@@ -77,7 +77,8 @@ test.describe("TASK-105 accounts", () => {
     await page.getByRole("button", { name: "Buat Akun" }).click()
     // The Kasir lands in the workspace: Kasir home, no Keuangan menu.
     await expect(page.getByRole("heading", { name: "Tugas Loket Hari Ini" })).toBeVisible()
-    if ((page.viewportSize()?.width ?? 0) >= 768) await expect(page.locator("[data-slot=sidebar]").getByText("Toko E2E", { exact: true })).toBeVisible()
+    // Below 1024 px the sidebar starts as the icon rail (visual 07 §1.2), which hides the gerai name.
+    if ((page.viewportSize()?.width ?? 0) >= 1024) await expect(page.locator("[data-slot=sidebar]").getByText("Toko E2E", { exact: true })).toBeVisible()
     await expect(page.getByRole("link", { name: "Keuangan" })).toHaveCount(0)
     await context.clearCookies()
     await page.goto(link)

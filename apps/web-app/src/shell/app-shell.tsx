@@ -242,8 +242,10 @@ function CounterStatus({ owner }: { owner: boolean }) {
       window.removeEventListener(COUNTER_STATUS_EVENT, load)
     }
   }, [owner])
-  const connected = Boolean(hook && (hook.onboardingState === "connected" || hook.onboardingState === "byok_connected" || hook.sellerId))
-  const mengantar = !hook ? { value: "—", tone: "muted" as const } : !connected ? { value: "Belum terhubung", tone: "warn" as const } : hook.webhookState === "active" ? { value: "Terhubung", tone: "safe" as const } : { value: "Webhook belum aktif", tone: "warn" as const }
+  const connected = Boolean(hook && (hook.onboardingState === "connected" || hook.onboardingState === "byok_connected"))
+  // The row states the connection, which is what this card knows. The webhook is optional (Pengaturan › Mengantar),
+  // so its absence is not a warning; only a rejected or paused webhook is.
+  const mengantar = !hook ? { value: "—", tone: "muted" as const } : !connected ? { value: "Belum terhubung", tone: "warn" as const } : hook.webhookState === "secret_mismatch" || hook.webhookState === "paused" ? { value: "Webhook perlu dicek", tone: "warn" as const } : { value: "Terhubung", tone: "safe" as const }
   return (
     <SidebarStatusCard
       title="Status loket"
@@ -285,7 +287,7 @@ export function AppShell() {
       n.key === "kiriman" && w.badges.kiriman > 0
         ? { content: w.badges.kiriman, label: `${w.badges.kiriman} kiriman perlu tindakan` }
         : n.key === "pengaturan" && w.hints.mengantarWebhook
-          ? { content: <TriangleAlertIcon className="size-4 text-warn" aria-hidden />, label: "Webhook Mengantar belum aktif" }
+          ? { content: <TriangleAlertIcon className="size-4 text-warn" aria-hidden />, label: "Webhook Mengantar perlu diperiksa" }
           : null,
     children: n.children
       ? (() => {

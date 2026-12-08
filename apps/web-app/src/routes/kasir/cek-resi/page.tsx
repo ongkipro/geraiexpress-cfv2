@@ -1,6 +1,7 @@
-import { courierLabel, statusLabel } from "../../../lib/status"
+import { courierLabel, eventLabel, statusLabel } from "../../../lib/status"
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useRouterState } from "@tanstack/react-router"
+import { mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
 import { CheckIcon, CopyIcon, SearchIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "../../../components/ui/field"
@@ -30,6 +31,17 @@ const COURIER_TRACK: Array<{ key: CourierKey; name: string; url: string }> = [
   { key: "spx", name: "SPX Express", url: "https://spx.co.id/track" },
 ]
 const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms)
+/**
+ * Courier history row: the page's date format, the event's own Indonesian name (never the shipment's summary status)
+ * and the courier's detail text beside it. An unknown category shows the courier's text alone.
+ */
+function historyLine(h: { date: string; status: string | null; category: string | null }) {
+  const raw = h.category ?? h.status
+  const label = eventLabel(raw, mapMengantarCategory(raw))
+  const detail = h.status && h.status.trim().toUpperCase() !== (h.category ?? "").trim().toUpperCase() ? h.status : null
+  const at = parseJakartaMinute(h.date)
+  return { date: at === null ? h.date : when(at), label: label ?? h.status ?? h.category ?? "Status lain", detail: label ? detail : null }
+}
 
 export function CekResiPage() {
   const qs = useRouterState({ select: (s) => { const v = (s.location.search as { q?: unknown }).q; return typeof v === "string" ? v : "" } })
@@ -160,11 +172,11 @@ export function CekResiPage() {
                 </div>
                 <p className="text-base md:text-sm text-muted-foreground">{it.recipient ?? "—"}{it.area ? ` · ${it.area}` : ""} · dibuat {when(it.createdAt)}</p>
                 <ol className="mt-3 flex flex-col gap-2 border-l-2 pl-4">
-                  {(it.history ?? []).slice().reverse().map((h, j) => (
-                    <li key={`h${j}`} className="text-base md:text-sm"><span className="tabular-nums text-muted-foreground">{h.date}</span> · {h.status ?? h.category}</li>
+                  {(it.history ?? []).slice().reverse().map(historyLine).map((h, j) => (
+                    <li key={`h${j}`} className="text-base md:text-sm"><span className="tabular-nums text-muted-foreground">{h.date}</span> · {h.label}{h.detail ? <span className="text-muted-foreground"> — {h.detail}</span> : null}</li>
                   ))}
                   {!it.history?.length && it.events.length === 0 ? <li className="text-base md:text-sm text-muted-foreground">Belum ada riwayat perjalanan.</li> : null}
-                  {!it.history?.length ? it.events.map((e, j) => <li key={`e${j}`} className="text-base md:text-sm"><span className="tabular-nums text-muted-foreground">{when(e.event_at)}</span> · {statusLabel(e.mapped_status)}</li>) : null}
+                  {!it.history?.length ? it.events.map((e, j) => <li key={`e${j}`} className="text-base md:text-sm"><span className="tabular-nums text-muted-foreground">{when(e.event_at)}</span> · {eventLabel(e.raw_category, e.mapped_status) ?? statusLabel(e.mapped_status)}</li>) : null}
                 </ol>
               </Panel>
             ))}

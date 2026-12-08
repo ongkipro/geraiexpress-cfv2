@@ -39,9 +39,10 @@ export function buildGeraiStatus(i: StatusInputs): GeraiStatus {
 
   const setupSteps: SetupStep[] = [
     { id: "mengantar", label: "Akun Seller Mengantar terhubung", detail: connected ? "Akun Mengantar gerai aktif." : "Hubungkan akun Mengantar agar kasir bisa menerbitkan resi.", done: connected, required: true, to: "/pengaturan/mengantar", ctaLabel: "Buka Mengantar" },
-    { id: "profil", label: "Titik jemput & profil gerai lengkap", detail: c?.outletReady ? (c.hasCoordinates ? "Alamat jemput dan titik peta sudah diisi." : "Alamat sudah diisi; titik koordinat belum (wajib untuk Pos Indonesia).") : "Isi kecamatan dan alamat lengkap titik jemput.", done: !!c?.outletReady, required: true, to: "/pengaturan/profil", ctaLabel: "Lengkapi Profil" },
-    { id: "webhook", label: "Webhook status kiriman aktif", detail: i.webhookState === "active" ? "Status kiriman diperbarui otomatis." : "Tempel URL webhook di Mengantar dan simpan Webhook Secret.", done: i.webhookState === "active", required: true, to: "/pengaturan/mengantar", ctaLabel: "Atur Webhook" },
-    { id: "printer", label: "Format printer & struk dipilih", detail: c?.printFormat ? "Format label bawaan sudah dipilih." : "Pilih format label bawaan untuk kasir.", done: !!c?.printFormat, required: false, to: "/pengaturan/printer", ctaLabel: "Buka Printer" },
+    { id: "profil", label: "Alamat titik jemput terisi", detail: c?.outletReady ? (c.hasCoordinates ? "Alamat jemput dan titik peta sudah diisi." : "Alamat jemput sudah diisi. Titik peta hanya diperlukan untuk penjemputan Pos Indonesia.") : "Isi kecamatan dan alamat lengkap titik jemput.", done: !!c?.outletReady, required: true, to: "/pengaturan/profil", ctaLabel: "Lengkapi Profil" },
+    // No webhook step: the webhook is optional (status sync runs hourly without it), so it is a signal card only.
+    // The label format always has a default (`printSettings`), so this step is informational.
+    { id: "printer", label: "Format printer & struk dipilih", detail: c?.printFormat ? "Format label bawaan sudah dipilih." : "Memakai format bawaan; ubah di Printer & Struk bila perlu.", done: true, required: false, to: "/pengaturan/printer", ctaLabel: "Buka Printer" },
     { id: "minisite", label: "Halaman publik gerai aktif", detail: activeDomain ? `Aktif di ${activeDomain.hostname}.` : `Aktif di ${i.miniSiteHost}.`, done: true, required: false, to: "/pengaturan/mini-site", ctaLabel: "Buka Mini-Site" },
   ]
 
@@ -57,13 +58,15 @@ export function buildGeraiStatus(i: StatusInputs): GeraiStatus {
 
   const webhookFault = i.webhookState === "secret_mismatch" || i.webhookState === "paused" || (h?.oldestInboxAgeMs ?? 0) > INBOX_STALE_MS
   const webhookState: SignalState = !connected || i.webhookState === null || i.webhookState === "unconfigured" ? "unknown" : webhookFault ? "degraded" : i.webhookState === "active" ? "healthy" : "unknown"
+  // Only what is known: without a webhook the hourly status check is a schedule, not a verified run.
   const webhookDetail =
-    i.webhookState === "secret_mismatch" ? "Kabar dari Mengantar ditolak: Webhook Secret berbeda."
+    !connected ? "Belum terhubung ke Mengantar."
+    : i.webhookState === "secret_mismatch" ? "Kabar dari Mengantar ditolak: Webhook Secret berbeda."
     : i.webhookState === "paused" ? "Mengantar menjeda webhook gerai ini."
     : (h?.oldestInboxAgeMs ?? 0) > INBOX_STALE_MS ? "Ada kabar status yang belum diproses lebih dari 15 menit."
     : i.webhookState === "active" ? "Webhook aktif."
-    : i.webhookState === "awaiting_seller_setup" ? "Menunggu Webhook Secret disimpan; status tetap diperiksa tiap jam."
-    : "Belum diatur."
+    : i.webhookState === "awaiting_seller_setup" ? "Opsional: Webhook Secret belum disimpan. Tanpa webhook, status kiriman dijadwalkan diperiksa tiap jam."
+    : "Opsional, belum dipasang. Tanpa webhook, status kiriman dijadwalkan diperiksa tiap jam."
 
   const financeAge = c?.financeLastOkAt != null ? i.now - c.financeLastOkAt : null
   const financeFault = connected && ((c?.financeLastError ?? null) !== null || (financeAge !== null && financeAge > FINANCE_STALE_MS) || (c?.discrepancies ?? 0) > 0)
@@ -93,7 +96,7 @@ export function buildGeraiStatus(i: StatusInputs): GeraiStatus {
   const overall =
     tone === "problem" ? { title: `${faults} sinyal perlu ditangani`, summary: "Ada gangguan yang memengaruhi kiriman atau keuangan gerai. Tangani dari kartu di bawah." }
     : tone === "setup" ? { title: "Persiapan loket belum selesai", summary: `${pendingSetup} langkah wajib lagi sebelum loket siap penuh.` }
-    : { title: "Semua sinyal sehat", summary: "Penerbitan resi, webhook, sinkron saldo, dan halaman publik berjalan normal." }
+    : { title: "Semua sinyal sehat", summary: `Tidak ada gangguan terdeteksi pada penerbitan resi, sinkron saldo, dan halaman publik. ${i.webhookState === "active" ? "Webhook status kiriman aktif." : "Status kiriman dijadwalkan diperiksa tiap jam (webhook opsional, belum dipasang)."}` }
   const label = tone === "problem" ? `Status operasional: ${faults} sinyal perlu ditangani` : tone === "setup" ? `Status operasional: ${pendingSetup} langkah persiapan tersisa` : "Status operasional: Semua sinyal sehat"
   return { overall: { tone, ...overall, checkedAt: i.now }, icon: { tone, label, count: tone === "problem" ? faults : tone === "setup" ? pendingSetup : 0 }, setupSteps, signals }
 }

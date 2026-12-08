@@ -79,6 +79,15 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-732 (Gerai workspace review fixes, desktop 1280 + tablet 768, R2, review 2026-12-08):** DONE 2026-12-08
+  (branch `task-732`; codex R1–R3 in `docs/review/TASK-732/`). Requirement: fix the findings of the page-by-page
+  screenshot review. Built: sidebar starts as the 56 px rail below 1024 px; `DataTableShell` `wrap` columns; tablet
+  grids, tab strips and filters no longer collide or cut money/action columns; history events are named in
+  Indonesian (`eventLabel`), no raw status keys; the Mengantar webhook is optional everywhere and readiness is four
+  steps (DEC-262); phone sidebar chevron 44 px; per-tab empty text. Allowed paths: `apps/web-app/src/{components/admin,
+  lib/status.ts,routes,shell}` (not the `/kasir` single-shipment files), `apps/worker/{src,test}/status`,
+  `e2e/{auth,admin-shell}.spec.ts`, `docs/visual/07-*`, DECISIONS/STATUS/TASKS/BUILD-LOG, `docs/review/TASK-732/`.
+  Done when: typecheck, lint, the status unit test and hosted CI pass; before/after renders checked.
 - **TASK-734 (Courier collection is one-way, DEC-261, R2, owner decision 2026-12-08):** DONE 2026-12-08 (branch
   `task-734`; codex R1–R5 in `docs/review/TASK-734/`). Requirement: `Siap dijemput` and `Dalam perjalanan` stay two
   statuses, but a late-sent `PENDING PICKUP` / `ACTIVE` / `PICKUP FAILED` (webhook event time = send time) must never

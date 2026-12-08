@@ -28,10 +28,26 @@ describe("buildGeraiStatus", () => {
     expect(s.signals.map((x) => x.state)).toEqual(["healthy", "healthy", "healthy", "healthy"])
   })
   it("an unfinished setup is `setup`, never a fault", () => {
+    // The webhook is optional: not a setup step, and an unset one never makes the gerai "not ready".
     const s = buildGeraiStatus({ ...base, webhookState: "awaiting_seller_setup" })
-    expect(s.overall.tone).toBe("setup")
-    expect(s.setupSteps.find((x) => x.id === "webhook")!.done).toBe(false)
+    expect(s.overall.tone).toBe("healthy")
+    expect(s.setupSteps.map((x) => x.id)).toEqual(["mengantar", "profil", "printer", "minisite"])
     expect(s.signals.find((x) => x.id === "webhook")!.state).toBe("unknown")
+    // Copy states what is known: a schedule without a webhook, the webhook when it is active, and never a sync promise
+    // for a gerai that is not connected.
+    expect(s.signals.find((x) => x.id === "webhook")!.detail).toContain("dijadwalkan diperiksa tiap jam")
+    expect(s.overall.summary).toContain("dijadwalkan diperiksa tiap jam")
+    expect(buildGeraiStatus(base).overall.summary).toContain("Webhook status kiriman aktif.")
+    for (const webhookState of [null, "unconfigured", "awaiting_seller_setup"] as const) {
+      const off = buildGeraiStatus({ ...base, onboardingState: "not_connected", webhookState, health: null })
+      expect(off.signals.find((x) => x.id === "webhook")).toMatchObject({ state: "unknown", detail: "Belum terhubung ke Mengantar." })
+      expect(JSON.stringify(off)).not.toContain("tiap jam")
+    }
+    // The label format always has a default, so the printer step is never open; the address step names what it checks.
+    const d = buildGeraiStatus({ ...base, counts: { ...base.counts!, printFormat: null, hasCoordinates: false } })
+    expect(d.setupSteps.find((x) => x.id === "printer")!.done).toBe(true)
+    expect(d.setupSteps.find((x) => x.id === "profil")).toMatchObject({ done: true, label: "Alamat titik jemput terisi" })
+    expect(buildGeraiStatus({ ...base, counts: { ...base.counts!, outletReady: false } }).overall.tone).toBe("setup")
     const n = buildGeraiStatus({ ...base, onboardingState: "not_connected", webhookState: null, health: null })
     expect(n.overall.tone).toBe("setup")
     expect(n.signals.every((x) => x.state !== "degraded")).toBe(true)
@@ -52,8 +68,8 @@ describe("GET /status, POST /status/recheck", () => {
   it("owner gets the verdict; Kasir is refused; recheck answers the fresh view and is rate-limited", async () => {
     const o = await seedConnected("statuspemilik")
     const r = (await (await appGet("/status", o.cookie)).json()) as { data: ReturnType<typeof buildGeraiStatus> }
-    expect(r.data.overall.tone).toBe("setup") // webhook not configured yet
-    expect(r.data.setupSteps.map((x) => x.id)).toEqual(["mengantar", "profil", "webhook", "printer", "minisite"])
+    expect(r.data.overall.tone).toBe("setup") // the seeded gerai has no pickup address yet
+    expect(r.data.setupSteps.map((x) => x.id)).toEqual(["mengantar", "profil", "printer", "minisite"])
     expect(ownerOnlyKeysIn(r.data)).toEqual([])
     await configureWebhook(o.cookie)
     const k = await appUser("kasir.status@contoh.test")

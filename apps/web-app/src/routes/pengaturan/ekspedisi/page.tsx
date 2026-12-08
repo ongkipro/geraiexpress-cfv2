@@ -111,7 +111,7 @@ export function PengaturanEkspedisiPage() {
             {rows.map((r) => {
               const id = `kurir-${r.courierCode}`
               return (
-                <li key={r.courierCode} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 px-4 py-3.5 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-center md:px-5", !r.enabled && "bg-slate-50/60")}>
+                <li key={r.courierCode} className={cn("grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-3 px-4 py-3.5 lg:grid-cols-[minmax(0,1fr)_auto_auto] lg:items-center md:px-5", !r.enabled && "bg-slate-50/60")}>
                   <div className="flex min-w-0 items-start gap-3">
                     <CourierLogo code={r.courierCode} name={r.name} decorative className={cn(!r.enabled && "opacity-60")} />
                     <div className="flex min-w-0 flex-col gap-1.5">
@@ -128,8 +128,8 @@ export function PengaturanEkspedisiPage() {
                       {r.note && r.enabled ? <span className="text-xs text-muted-foreground">{r.note}</span> : null}
                     </div>
                   </div>
-                  {/* Phones: switch on the title row, pickup choice full width below; ≥ 640 px: one row. */}
-                  <div className="order-last col-span-2 flex items-center sm:order-none sm:col-span-1 sm:justify-end">
+                  {/* Below 1024 px: switch on the title row, pickup choice full width below; from 1024 px: one row. */}
+                  <div className="order-last col-span-2 flex items-center lg:order-none lg:col-span-1 lg:justify-end">
                     {r.enabled && r.pickupOptions.length > 1 ? (
                       <ChoiceGroup
                         label={`Penjemputan ${r.name}`}
@@ -140,7 +140,8 @@ export function PengaturanEkspedisiPage() {
                         choices={r.pickupOptions.map((m) => ({ value: m, label: MODE_LABEL[m], disabled: pendingCodes.has(r.courierCode) }))}
                       />
                     ) : r.enabled ? (
-                      <span className="text-xs text-muted-foreground">{MODE_LABEL[r.pickupMode]}</span>
+                      // Below 1024 px this sits on the pickup-choice line of the other rows: same frame, one fixed option.
+                      <span className="text-xs text-muted-foreground max-lg:inline-flex max-lg:min-h-12.5 max-lg:items-center md:max-lg:min-h-9.5 max-lg:rounded-lg max-lg:border max-lg:border-slate-200 max-lg:bg-slate-100/80 max-lg:px-3.5 max-lg:text-sm max-lg:font-medium max-lg:text-slate-600">{MODE_LABEL[r.pickupMode]}</span>
                     ) : (
                       <span className="text-xs text-muted-foreground">Nonaktif</span>
                     )}

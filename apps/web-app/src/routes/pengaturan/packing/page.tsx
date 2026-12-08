@@ -41,8 +41,8 @@ export function PackingPage() {
                 <caption className="sr-only">Daftar item packing</caption>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead className="pl-5">Nama item</TableHead>
-                    <TableHead className="w-44">Harga (Rp)</TableHead>
+                    <TableHead className="min-w-44 pl-5">Nama item</TableHead>
+                    <TableHead className="w-36">Harga (Rp)</TableHead>
                     <TableHead className="w-20 text-center">Aktif</TableHead>
                     <TableHead className="w-24 pr-5 text-right">Aksi</TableHead>
                   </TableRow>

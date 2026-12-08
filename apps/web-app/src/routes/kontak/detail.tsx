@@ -207,7 +207,7 @@ function ContactHistorySection({
                 key: "lawan",
                 header: otherLabel,
                 wide: true,
-                className: "whitespace-normal",
+                wrap: true,
                 cell: (r) => (
                   <div>
                     {r.counterparty_id ? (
@@ -228,7 +228,7 @@ function ContactHistorySection({
               {
                 key: "checkpoint",
                 header: "Status & checkpoint terakhir",
-                className: "whitespace-normal",
+                wrap: true,
                 cell: (r) => {
                   const effective = r.dispatch_state === "issued" ? r.status : r.dispatch_state
                   const checkpoint = r.latest_event_text ?? (r.latest_event_status ? statusLabel(r.latest_event_status) : r.latest_event_category)

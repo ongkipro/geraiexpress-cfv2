@@ -2128,3 +2128,25 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Evidence: domain status 13/13 (30,000-permutation property test included), webhook 18/18 (four new cases), Worker
   and domain typecheck clean. Mutations: dropping `collected` from `compareKeys` failed 2 domain + 1 Worker test;
   dropping the webhook guard failed the restore test. Codex R1–R5 (R5 APPROVE) in `docs/review/TASK-734/`.
+
+## 2026-12-08 — TASK-732 gerai workspace review fixes (1280 + 768)
+
+- Review: every gerai page shot at desktop 1280 and tablet 768; 20 findings, each confirmed on the screenshot before
+  a change. Reference for shadcn patterns: the owner's volum-admin (nowrap cells with bounded text columns, layout
+  owns `defaultOpen`); the repo size contract wins on sizes.
+- Shell: `defaultOpen` from `matchMedia("(min-width: 1024px)")` (56 px rail at 768–1023, read once); phone submenu
+  chevron 44 px; sidebar content scrollbar thumb always styled.
+- Tables: `Column.wrap` in `DataTableShell` (bounded wrapping text column; primitives stay nowrap). Kiriman list at
+  768–1023 keeps courier, AWB and print count as a second line under INV; Dashboard tables stack below `2xl`.
+- Status language: `eventLabel` for history rows (Cek Resi, shipment timeline); detail card title follows the status
+  tone (danger / muted / issued). Webhook optional: no webhook step, readiness four steps, sidebar row is
+  `Terhubung` / `Belum terhubung` / `Webhook perlu dicek` (DEC-262).
+- Breakpoints moved for Ekspedisi, Paket Massal, batch totals, Data Usaha, Packing, Keuangan and Kiriman tab strips.
+- Not changed: selected-toggle style (about 22 callers incl. `/kasir`), `TabsList` trigger height, `Riwayat baru`
+  badge and `Selisih Sync` (asserted menu terms). Return-leg event labels are our wording, not yet checked against
+  the Mengantar status sheet.
+- Evidence: web-app typecheck and eslint clean; Worker `status.test.ts` 4/4; scratch renders at 1280/768/390 (before
+  and after compared: sidebar 256 → 56 px at 768, no table wider than its card, no document overflow, 360 px at
+  125 % without overflow); new `admin-shell.spec` rail test passed at tablet-768. The full e2e suite was left to
+  hosted CI (host disk saturated). Not rendered: a `PICKUP FAILED` row in the shipment timeline and the
+  cancelled-by-courier card title (the sandbox cannot produce them). Codex R1–R3 (R3 APPROVE).

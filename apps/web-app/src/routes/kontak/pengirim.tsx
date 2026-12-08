@@ -145,6 +145,7 @@ export function PengirimPage() {
               {
                 key: "pengirim",
                 header: "Pengirim asli (WA retur)",
+                wrap: true,
                 cell: (s) => (
                   <div className="flex flex-col">
                     <Link to="/kontak/pengirim/$id" params={{ id: s.id }} className="font-medium text-primary underline-offset-4 hover:underline">
@@ -159,6 +160,7 @@ export function PengirimPage() {
               {
                 key: "brand",
                 header: "Nama tercetak",
+                wrap: true,
                 cell: (s) => (
                   <span>
                     {s.display_brand_name ?? s.true_name}
@@ -185,7 +187,8 @@ export function PengirimPage() {
                 align: "right",
                 cell: (s) => (
                   <div className="flex justify-end gap-1.5">
-                    <LinkButton variant="ghost" size="sm" to="/kontak/pengirim/$id" params={{ id: s.id } as never}>
+                    {/* Below 1024 px the name and the count already open the history; the row keeps `Ubah` in view. */}
+                    <LinkButton variant="ghost" size="sm" className="max-lg:hidden" to="/kontak/pengirim/$id" params={{ id: s.id } as never}>
                       <HistoryIcon aria-hidden data-icon="inline-start" /> Riwayat
                     </LinkButton>
                     <Button variant="outline" size="sm" onClick={() => setEditing(s)}>Ubah</Button>

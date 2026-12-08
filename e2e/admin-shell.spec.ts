@@ -129,6 +129,17 @@ test("⌘K keeps the keyboard-active option visible; saving the label format upd
   await expect(status.getByText("10×10 · Paket saja")).toBeVisible()
 })
 
+// Visual 07 §1.2: 768–1023 px starts on the 56 px icon rail; the trigger still opens the full sidebar.
+test("tablet 768: sidebar starts as the icon rail and the trigger opens it", async ({ page }, info) => {
+  test.skip(info.project.name !== "tablet-768", "tablet rail")
+  await seeded(page, "e2e-rapi-rail")
+  await page.goto(`${APP}/`)
+  const width = () => page.locator("[data-slot=sidebar-container]").evaluate((e) => Math.round(e.getBoundingClientRect().width))
+  await expect.poll(width).toBe(56)
+  await page.locator("[data-slot=sidebar-trigger]").click()
+  await expect.poll(width).toBe(256)
+})
+
 // DEC-241: the sidebar taxonomy — each job a menu, its screens a sub-tree; tab-backed entries highlight on their tab.
 test("sidebar: Buat Pengiriman, Cek Ongkir & Resi, and Kiriman sub-tree follow the URL", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1280", "desktop sidebar")

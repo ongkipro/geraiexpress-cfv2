@@ -97,10 +97,10 @@ export function BatchPage() {
 function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
   const t = v.totals
   const item = (label: string, value: number) => (
-    <div className="flex flex-col"><dt className="text-base md:text-sm text-muted-foreground">{label}</dt><dd className="text-sm font-semibold md:text-base tabular-nums">{rp(value)}</dd></div>
+    <div className="flex flex-col"><dt className="text-base md:text-sm text-muted-foreground">{label}</dt><dd className="text-sm font-semibold whitespace-nowrap md:text-base tabular-nums">{rp(value)}</dd></div>
   )
   return (
-    <Panel as="dl" className="grid grid-cols-2 gap-4 md:grid-cols-5">
+    <Panel as="dl" className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
       {item("Total tagihan loket", t.due)}
       {item("Ongkir", t.ongkir)}
       {item("COD ditagih", t.codCollected)}

@@ -112,6 +112,7 @@ export function PenerimaPage() {
               {
                 key: "nama",
                 header: "Nama & nomor HP",
+                wrap: true,
                 cell: (r) => (
                   <div className="flex flex-col">
                     <Link to="/kontak/penerima/$id" params={{ id: r.id }} className="font-medium text-primary underline-offset-4 hover:underline">
@@ -124,11 +125,11 @@ export function PenerimaPage() {
               {
                 key: "alamat",
                 header: "Kecamatan & alamat",
-                className: "whitespace-normal",
+                wrap: true,
                 cell: (r) => (
-                  <div className="flex max-w-md flex-col">
+                  <div className="flex flex-col">
                     <span>{r.subdistrict_name ?? "—"}{r.postal_code ? ` ${r.postal_code}` : ""}</span>
-                    <span className="truncate text-xs text-muted-foreground">{r.street_address}</span>
+                    <span className="line-clamp-2 text-xs text-muted-foreground">{r.street_address}</span>
                   </div>
                 ),
               },
@@ -153,7 +154,8 @@ export function PenerimaPage() {
                 align: "right",
                 cell: (r) => (
                   <div className="flex justify-end gap-1.5">
-                    <LinkButton variant="ghost" size="sm" to="/kontak/penerima/$id" params={{ id: r.id } as never}>
+                    {/* Below 1024 px the name and the count already open the history; the row keeps `Ubah` in view. */}
+                    <LinkButton variant="ghost" size="sm" className="max-lg:hidden" to="/kontak/penerima/$id" params={{ id: r.id } as never}>
                       <HistoryIcon aria-hidden data-icon="inline-start" /> Riwayat
                     </LinkButton>
                     <Button variant="outline" size="sm" onClick={() => setEditing(r)}>Ubah</Button>

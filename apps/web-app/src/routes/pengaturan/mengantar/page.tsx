@@ -292,7 +292,8 @@ export function PengaturanMengantarPage() {
             title="Status koneksi"
             description={st.help}
             action={
-              <div className="flex flex-wrap items-center gap-2">
+              // 640–1023 px: button above badge, so the description keeps a readable measure beside them.
+              <div className="flex flex-wrap items-center gap-2 sm:max-lg:max-w-40 sm:max-lg:justify-end">
                 {data.canManualPoll ? (
                   <Button type="button" variant="outline" size="sm" onClick={pollNow} disabled={polling || w.demo}>
                     <RefreshCwIcon aria-hidden className={polling ? "animate-spin" : ""} />

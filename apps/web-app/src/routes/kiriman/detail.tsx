@@ -8,7 +8,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "../../component
 import { Input } from "../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { api, ApiError } from "../../lib/api"
-import { courierLabel, statusLabel } from "../../lib/status"
+import { courierLabel, eventLabel, STATUS_LABEL, statusLabel } from "../../lib/status"
 import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { rp } from "../kasir/quote-panel"
@@ -50,7 +50,7 @@ const STATE_LABEL: Record<string, string> = {
   cancelled: "Dibatalkan",
 }
 const METHOD_NAME: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", deposit: "Deposit" }
-const EVENT_SOURCE: Record<string, string> = { webhook: "Webhook Mengantar", poll: "Sync Mengantar", local: "Loket Gerai" }
+const EVENT_SOURCE: Record<string, string> = { webhook: "Webhook Mengantar", poll: "Sinkron Mengantar", local: "Loket Gerai" }
 const fmtWib = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 const statusTone = (dispatchState: string, status: string): StatusTone => {
   if (dispatchState === "cancelled" || status === "cancelled") return "muted"
@@ -104,7 +104,7 @@ export function KirimanDetailPage() {
       </div>
       <PageTitle
         title={`INV ${slug.toUpperCase()}`}
-        description={`${headlineStatus}${s.created_at ? ` · Dibuat ${fmtWib(Number(s.created_at))} WIB` : ""}`}
+        description={s.created_at ? `Dibuat ${fmtWib(Number(s.created_at))} WIB` : undefined}
       >
         <StatusBadge tone={statusTone(s.dispatch_state, s.status)}>{headlineStatus}</StatusBadge>
       </PageTitle>
@@ -119,7 +119,7 @@ function Summary({ d, owner }: { d: Detail; owner: boolean }) {
   return (
     <SectionCard id="ringkasan" title="Ringkasan (terkunci)">
       <dl className="flex flex-col gap-2 text-base md:text-sm tabular-nums">
-        <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Ekspedisi</dt><dd>{courierLabel(s.courier_code)} · {d.quote?.service_code}</dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Ekspedisi</dt><dd>{courierLabel(s.courier_code)}{d.quote?.service_code && d.quote.service_code.toLowerCase() !== s.courier_code.toLowerCase() ? ` · ${d.quote.service_code}` : ""}</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Berat ditagih</dt><dd>{((d.quote?.billable_weight_gram ?? 0) / 1000).toLocaleString("id-ID")} kg</dd></div>
         {Number(s.item_quantity ?? 1) > 1 ? <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Jumlah barang</dt><dd>{String(s.item_quantity)}</dd></div> : null}
         {d.quote && Number(d.quote.declared_value_idr ?? 0) > 0 ? <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Nilai barang</dt><dd>{rp(Number(d.quote.declared_value_idr))}</dd></div> : null}
@@ -429,7 +429,7 @@ function ShipmentProgress({ dispatchState, status }: { dispatchState: string; st
             }`}
           >
             <Icon aria-hidden className="size-4 shrink-0" />
-            <span className="truncate">{st.label}</span>
+            <span className="min-w-0 leading-tight break-words">{st.label}</span>
           </li>
         )
       })}
@@ -554,9 +554,20 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
           {s.dispatch_state === "issued" ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <p className="flex items-center gap-2 text-sm font-semibold md:text-base text-safe">
-                  <CheckCircle2Icon aria-hidden className="size-5" /> Resi terbit · {statusLabel(s.status)}
-                </p>
+                {statusTone(s.dispatch_state, s.status) === "danger" ? (
+                  <p className="flex items-center gap-2 text-sm font-semibold md:text-base text-danger">
+                    <AlertTriangleIcon aria-hidden className="size-5" /> {statusLabel(s.status)}
+                  </p>
+                ) : statusTone(s.dispatch_state, s.status) === "muted" ? (
+                  // Issued, then cancelled at the courier: neutral, and no "Resi terbit" beside "Dibatalkan".
+                  <p className="flex items-center gap-2 text-sm font-semibold md:text-base text-muted-foreground">
+                    <PackageIcon aria-hidden className="size-5" /> {statusLabel(s.status)}
+                  </p>
+                ) : (
+                  <p className="flex items-center gap-2 text-sm font-semibold md:text-base text-safe">
+                    <CheckCircle2Icon aria-hidden className="size-5" /> Resi terbit · {statusLabel(s.status)}
+                  </p>
+                )}
                 <Button type="button" variant="outline" size="sm" onClick={syncNow} disabled={syncing}>
                   <RefreshCwIcon aria-hidden className={syncing ? "animate-spin" : ""} /> {syncing ? "Menyinkronkan…" : "Sinkronkan Status"}
                 </Button>
@@ -737,7 +748,13 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
             </p>
           ) : (
             <ol className="relative flex flex-col gap-3 border-l border-slate-200 pl-4">
-              {events.map((ev, idx) => (
+              {events.map((ev, idx) => {
+                // Local custody events store their status key as the text: show its label, never the key (AGENTS.md §2).
+                const known = (t: string | null) => (t ? STATUS_LABEL[t] ?? t : null)
+                // The badge names this event (PICKUP FAILED is "Penjemputan gagal", not the summary "Siap dijemput").
+                const event = eventLabel(ev.raw_category, ev.mapped_status)
+                const title = known(ev.status_text) || event || known(ev.raw_category) || "Pembaruan status"
+                return (
                 <li key={`${ev.event_at}-${idx}`} className="relative flex flex-col gap-0.5 text-sm">
                   <span
                     aria-hidden
@@ -745,18 +762,19 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                   />
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-slate-900">
-                      {ev.status_text || (ev.mapped_status ? statusLabel(ev.mapped_status) : ev.raw_category) || "Pembaruan status"}
+                      {title}
                     </span>
-                    {ev.mapped_status ? (
-                      <StatusBadge tone={statusTone("issued", ev.mapped_status)}>{statusLabel(ev.mapped_status)}</StatusBadge>
+                    {ev.mapped_status && event && event !== title ? (
+                      <StatusBadge tone={ev.raw_category?.trim().toUpperCase() === "PICKUP FAILED" ? "warn" : statusTone("issued", ev.mapped_status)}>{event}</StatusBadge>
                     ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground tabular-nums">
                     {fmtWib(ev.event_at)} WIB · {EVENT_SOURCE[ev.source] ?? ev.source}
-                    {ev.raw_category && ev.status_text && ev.raw_category !== ev.status_text ? ` (${ev.raw_category})` : ""}
+                    {ev.raw_category && ev.status_text && ev.raw_category !== ev.status_text ? ` (${known(ev.raw_category)})` : ""}
                   </p>
                 </li>
-              ))}
+                )
+              })}
             </ol>
           )}
         </SectionCard>

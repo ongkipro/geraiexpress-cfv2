@@ -12,6 +12,11 @@ export interface Column<T> {
   align?: "left" | "right"
   /** Hide this column below `lg` (priority columns on tablets). */
   wide?: boolean
+  /**
+   * Free-text column (names, addresses, notes): wraps inside a bounded width so it cannot push the money and action
+   * columns out of the card. Every other column stays on one line (volum-admin: nowrap cells, bounded text columns).
+   */
+  wrap?: boolean
   className?: string
 }
 
@@ -64,7 +69,7 @@ export function DataTableShell<T>({
                 {rows.map((r) => (
                   <TableRow key={rowKey(r)} className="hover:bg-slate-50/80">
                     {columns.map((c) => (
-                      <TableCell key={c.key} className={cn(c.align === "right" && "text-right tabular-nums", c.wide && "hidden lg:table-cell", c.className)}>
+                      <TableCell key={c.key} className={cn(c.align === "right" && "text-right tabular-nums", c.wide && "hidden lg:table-cell", c.wrap && "max-w-72 min-w-36 break-words whitespace-normal", c.className)}>
                         {c.cell(r)}
                       </TableCell>
                     ))}
