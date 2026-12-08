@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { BookOpenIcon, ChevronDownIcon, LifeBuoyIcon, MessageCircleIcon, SearchIcon } from "lucide-react"
+import { BookOpenIcon, ChevronDownIcon, ExternalLinkIcon, LifeBuoyIcon, MessageCircleIcon, SearchIcon } from "lucide-react"
 import { Field, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
 import { api } from "../../lib/api"
@@ -8,75 +8,186 @@ import { isOwner, useWorkspace } from "../../shell/workspace"
 import { Panel, SectionCard } from "../../components/admin/page"
 import { AnchorButton, LinkButton } from "../../components/admin/link-button"
 
-// `Bantuan & Panduan` (visual 07 `/bantuan`): searchable guides (first setup, printer on PC, custom domain, COD flow,
-// returns) and `Hubungi Bantuan` on WhatsApp (contact set by the platform; email as fallback).
-interface Guide { id: string; title: string; steps: string[]; link?: { to: string; label: string; ownerOnly?: boolean } }
+// `Bantuan & Panduan` (visual 07 `/bantuan`): searchable quick-reference guides for daily counter work, linked to both
+// the target in-app screen and the matching illustrated section on `geraiexpress.com/panduan`, plus WhatsApp/email support.
+interface Guide {
+  id: string
+  title: string
+  /** Anchor on `geraiexpress.com/panduan#<anchor>` for the illustrated walkthrough. */
+  anchor: string
+  steps: string[]
+  link?: { to: string; label: string; ownerOnly?: boolean }
+}
+
 const GUIDES: Guide[] = [
   {
     id: "mulai",
     title: "Persiapan pertama gerai",
-    steps: ["Lengkapi Profil Gerai: nama, WhatsApp, dan alamat jemput.", "Hubungkan akun Mengantar dan aktifkan webhook di Pengaturan › Mengantar.", "Pilih ekspedisi yang dipakai di Pengaturan › Ekspedisi Aktif.", "Undang kasir di Pengaturan › Anggota."],
+    anchor: "persiapan",
+    steps: [
+      "Lengkapi Profil Gerai: logo, jam buka, WhatsApp, dan pin lokasi jemput (Pakai lokasi saya) di Pengaturan › Profil Gerai.",
+      "Pastikan koneksi di Pengaturan › Mengantar berstatus Sinkron otomatis aktif, lalu isi saldo Mengantar untuk kiriman Non-COD.",
+      "Pilih format label bawaan dan lakukan Cetak Uji Contoh di Pengaturan › Printer & Struk.",
+      "Atur kurir yang dipakai di Pengaturan › Ekspedisi Aktif dan undang kasir di Pengaturan › Anggota.",
+    ],
     link: { to: "/pengaturan/profil", label: "Buka Profil Gerai", ownerOnly: true },
   },
   {
     id: "mengantar",
     title: "Masuk Seller Web Mengantar & Top-up Saldo",
+    anchor: "persiapan",
     steps: [
-      "Buka app.mengantar.com lalu masuk memakai email akun Mengantar yang Anda daftarkan.",
-      "Bila akun dibuat otomatis oleh GeraiExpress dan belum punya kata sandi, klik Lupa Password di Mengantar untuk membuat kata sandi.",
+      "Buka Pengaturan › Mengantar lalu tekan Buka Mengantar, kemudian masuk memakai email akun Mengantar yang Anda daftarkan.",
+      "Bila akun dibuat otomatis oleh GeraiExpress dan belum punya kata sandi, tekan Lupa Password di Mengantar untuk membuat kata sandi.",
       "Isi saldo Mengantar melalui menu Saldo / Top-up agar kiriman Non-COD langsung terbit resi otomatis.",
-      "Untuk kabar status otomatis, salin URL webhook dari Pengaturan › Mengantar ke Mengantar › Pengaturan › Integrasi (tab Webhook), lalu simpan Webhook Secret-nya.",
+      "Status kiriman sudah diperbarui otomatis setiap jam (dan bisa ditarik kapan saja lewat tombol Sinkronkan Status di detail INV). Webhook real-time bersifat opsional bila fitur itu sudah aktif di akun Mengantar Anda.",
     ],
     link: { to: "/pengaturan/mengantar", label: "Buka Pengaturan Mengantar", ownerOnly: true },
   },
   {
+    id: "kirim",
+    title: "Membuat kiriman & pindai QR dari rumah",
+    anchor: "kirim",
+    steps: [
+      "Tekan Kiriman Baru, pilih pengirim dan penerima (atau tekan Pengirim Baru / Penerima Baru bila pelanggan baru).",
+      "Jika pelanggan sudah mengisi data di situs gerai, pindai kode QR-nya di kotak Pindai QR atau ketik INV agar semua data langsung terisi.",
+      "Isi berat, isi paket, pilih ekspedisi, pilih cara bayar, centang pernyataan bukan barang terlarang, lalu tekan Tandai Lunas & Cetak.",
+      "Punya tablet/HP kedua di loket? Gunakan tombol Layar Pelanggan di kanan atas untuk menampilkan rincian ongkir dan QRIS ke pelanggan.",
+    ],
+    link: { to: "/kasir", label: "Buka Kiriman Satuan" },
+  },
+  {
     id: "printer",
     title: "Printer thermal 100 mm di PC",
-    steps: ["Pasang driver printer dari pabrikannya, lalu tes cetak dari Windows.", "Di pengaturan driver, buat ukuran kertas 100×150 mm (atau 100×100 mm sesuai label).", "Saat dialog cetak muncul, pilih printer thermal, ukuran kertas yang sama, dan skala 100% (Ukuran sebenarnya).", "Matikan header/footer browser dan margin.", "Bila barcode pudar, pilih ketebalan Tebal di Pengaturan › Printer & Struk."],
+    anchor: "cetak",
+    steps: [
+      "Pasang driver printer dari pabrikannya, lalu tes cetak dari Windows.",
+      "Di pengaturan driver, buat ukuran kertas 100×150 mm (atau 100×100 mm sesuai label).",
+      "Saat dialog cetak muncul, pilih printer thermal, ukuran kertas yang sama, dan skala 100% (Ukuran sebenarnya).",
+      "Matikan header/footer browser dan tepi kosong (margin).",
+      "Bila barcode pudar, pilih ketebalan Tebal di Pengaturan › Printer & Struk. Untuk mencetak banyak paket sekaligus (hingga 50 label dalam satu PDF), buka Kiriman › Cetak Resi Massal.",
+    ],
     link: { to: "/pengaturan/printer", label: "Buka Printer & Struk" },
   },
   {
     id: "cod",
-    title: "Alur kiriman COD",
-    steps: ["Verifikasi WhatsApp pengirim sebelum membuat kiriman COD.", "Pilih mode COD saat cek ongkir; sistem menghitung biaya COD dari Mengantar.", "Kurir menagih pembeli; dana COD masuk ke saldo Mengantar setelah paket diterima.", "Bayarkan hak COD pengirim setelah dana cair (Kiriman › detail INV › Cairkan ke Pengirim).", "Pemilik bisa membayar lebih dulu dengan alasan bila diperlukan."],
+    title: "Alur kiriman COD & pencairan ke pengirim",
+    anchor: "cod",
+    steps: [
+      "Verifikasi WhatsApp pengirim dulu langsung dari kartu Pengirim (Kirim pesan uji › Pengirim sudah menerima).",
+      "Pilih COD Barang (atau COD Ongkir), isi Harga barang (COD), lalu pilih penanggung Biaya COD (Dibayar penerima, Dipotong pengirim, atau COD all-in).",
+      "Kurir menagih pembeli; dana COD masuk ke saldo Mengantar setelah paket diterima.",
+      "Buka Kiriman › detail INV › bagian Hak COD pengirim, isi Nominal pencairan, pilih Tunai/Transfer, lalu tekan Cairkan ke Pengirim.",
+      "Pemilik bisa membayar lebih dulu sebelum dana cair dengan mengisi alasan, atau mengizinkan kasir mencairkan COD yang sudah cair lewat Pengaturan › Anggota.",
+    ],
+    link: { to: "/kiriman", label: "Buka Daftar Kiriman" },
+  },
+  {
+    id: "bayar-batal",
+    title: "Melunasi “Bayar nanti” & membatalkan kiriman",
+    anchor: "bayar-batal",
+    steps: [
+      "Untuk melunasi kiriman Bayar nanti: buka Kiriman › tab Belum Dibayar, tekan Tandai Lunas, pilih QRIS/Tunai/Transfer, lalu tekan Simpan Lunas.",
+      "Jika kiriman tertahan di tab Menunggu Saldo karena saldo Mengantar kurang, isi saldo dulu lalu buka detail INV dan tekan Bayar ke Mengantar & Terbitkan Resi.",
+      "Untuk membatalkan kiriman sebelum dibawa kurir: buka detail INV, tekan tautan merah Batalkan kiriman atau pembayaran…, isi Alasan pembatalan (min. 3 karakter), lalu konfirmasi Batalkan Kiriman.",
+    ],
+    link: { to: "/kiriman?tab=belum-dibayar", label: "Buka Belum Dibayar" },
+  },
+  {
+    id: "pickup",
+    title: "Serah terima paket ke kurir (Pickup & Surat Jalan)",
+    anchor: "pickup",
+    steps: [
+      "Buka Kiriman › Pickup & Surat Jalan, lalu tekan Mulai Pindai pada ekspedisi yang kurirnya datang.",
+      "Pindai barcode setiap paket sampai daftar Belum dipindai kosong. Jika muncul peringatan merah SALAH KURIR, sisihkan paket tersebut.",
+      "Isi Nama kurir, No HP kurir, No. polisi, minta kurir tanda tangan, lalu tekan Selesai & Tanda Tangan (atau Diantar Mandiri ke Cabang bila gerai mengantar sendiri).",
+      "Cetak Surat Jalan sebagai bukti serah terima; salinannya tersimpan di riwayat Pickup & Surat Jalan.",
+    ],
+    link: { to: "/kiriman?tab=pickup", label: "Buka Pickup & Surat Jalan" },
   },
   {
     id: "retur",
     title: "Paket retur",
-    steps: ["Paket retur kembali ke alamat gerai, bukan ke pengirim.", "Cek status retur di Kiriman.", "Serahkan paket ke pengirim asli setelah identitasnya dicocokkan.", "Biaya retur dipotong dari saldo Mengantar sesuai tagihan ekspedisi."],
+    anchor: "retur",
+    steps: [
+      "Paket retur kembali ke alamat gerai, bukan ke rumah pengirim. Buka Kiriman › Meja Retur.",
+      "Pindai resi atau INV, pilih kondisi paket (wajib ambil foto bila penyok, rusak, atau terbuka), lalu tekan Terima Paket Retur.",
+      "Tekan Kirim Kode Ambil lalu Buka WhatsApp (atau Salin Kode) untuk mengirim 4 angka Kode Ambil ke pengirim asli.",
+      "Saat pengirim datang, ketik 4 angka Kode Ambil yang disebutkannya lalu tekan Serahkan ke Pengirim (pemilik juga bisa memakai Tanpa kode (cek KTP) bila HP pengirim bermasalah).",
+      "Biaya retur dipotong dari saldo Mengantar sesuai tagihan ekspedisi dan tercatat di menu Keuangan pemilik.",
+    ],
+    link: { to: "/kiriman?tab=retur", label: "Buka Meja Retur" },
+  },
+  {
+    id: "kendala",
+    title: "Paket macet & pengajuan klaim",
+    anchor: "kendala",
+    steps: [
+      "Buka Kiriman › Kendala & Klaim untuk memantau paket Tidak Bergerak, Gagal Antar, Selisih Berat / Tujuan, Bisa Klaim, Status Bertentangan, dan Gagal Terbit / Diperiksa.",
+      "Pada tab Bisa Klaim, perhatikan hitungan mundur batas waktu klaim tiap ekspedisi agar tidak kedaluwarsa.",
+      "Tekan Ajukan Klaim untuk membuat draf, buka tautan Paket klaim untuk mengirim bukti ke layanan bantuan Mengantar, lalu tekan Tandai Sudah Diajukan.",
+    ],
+    link: { to: "/kiriman?tab=kendala", label: "Buka Kendala & Klaim" },
   },
   {
     id: "domain",
     title: "Domain sendiri untuk mini-site",
-    steps: ["Siapkan domain atau subdomain milik gerai.", "Tambahkan domain di Pengaturan › Mini-Site (paket Pro).", "Buat record DNS sesuai petunjuk yang muncul, lalu tunggu verifikasi.", "Sertifikat HTTPS dibuat otomatis setelah DNS benar."],
+    anchor: "situs-gerai",
+    steps: [
+      "Siapkan domain atau subdomain milik gerai.",
+      "Tambahkan domain di Pengaturan › Mini-Site (paket Pro).",
+      "Buat record DNS sesuai petunjuk yang muncul, lalu tunggu verifikasi.",
+      "Sertifikat HTTPS dibuat otomatis setelah DNS benar.",
+    ],
     link: { to: "/pengaturan/mini-site", label: "Buka Pengaturan Mini-Site", ownerOnly: true },
   },
 ]
+
+function brandOrigin(): string {
+  if (typeof window === "undefined") return "https://geraiexpress.com"
+  const { protocol, hostname, port } = window.location
+  if (hostname === "app.geraiexpress.localhost") return `${protocol}//geraiexpress.localhost${port ? `:${port}` : ""}`
+  if (hostname === "app-staging.geraiexpress.com") return "https://staging.geraiexpress.com"
+  return "https://geraiexpress.com"
+}
 
 export function BantuanPage() {
   const w = useWorkspace()
   const owner = isOwner(w)
   const [q, setQ] = useState("")
   const [support, setSupport] = useState<{ whatsapp: string | null; email: string } | null>(null)
+  const panduanBase = `${brandOrigin()}/panduan`
   useEffect(() => {
     api<{ whatsapp: string | null; email: string }>("/support").then(setSupport).catch(() => setSupport({ whatsapp: null, email: "bantuan@geraiexpress.com" }))
   }, [])
   const list = useMemo(() => {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean)
-    return GUIDES.filter((g) => words.every((w) => `${g.title} ${g.steps.join(" ")}`.toLowerCase().includes(w)))
+    return GUIDES.filter((g) => words.every((word) => `${g.title} ${g.steps.join(" ")}`.toLowerCase().includes(word)))
   }, [q])
   const contact = support?.whatsapp
     ? <AnchorButton href={`https://wa.me/${support.whatsapp}`} target="_blank" rel="noopener noreferrer"><MessageCircleIcon aria-hidden /> Hubungi Bantuan</AnchorButton>
     : <AnchorButton href={`mailto:${support?.email ?? "bantuan@geraiexpress.com"}`}><MessageCircleIcon aria-hidden /> Hubungi Bantuan</AnchorButton>
   return (
     <div className="flex w-full max-w-4xl flex-col gap-4 pb-24 md:gap-5 md:pb-0">
-      <PageTitle title="Bantuan & Panduan" description="Panduan singkat untuk pekerjaan sehari-hari di loket." />
+      <PageTitle title="Bantuan & Panduan" description="Panduan ringkas untuk pekerjaan sehari-hari di loket. Huruf terasa kecil? Atur Ukuran Teks (100% / 112% / 125%) di menu profil pojok kanan atas." />
+      <Panel className="flex flex-wrap items-center justify-between gap-3 bg-primary/5 border-primary/15">
+        <div className="flex min-w-0 items-center gap-3">
+          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><BookOpenIcon className="size-4" /></span>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <h2 className="text-sm font-semibold text-slate-950 md:text-base">Panduan bergambar langkah demi langkah</h2>
+            <p className="text-sm text-muted-foreground">Dilengkapi tangkapan layar asli dan penanda nomor untuk pemilik gerai serta kasir baru.</p>
+          </div>
+        </div>
+        <AnchorButton variant="outline" className="bg-white" href={panduanBase} target="_blank" rel="noopener noreferrer">
+          Buka Panduan Bergambar <ExternalLinkIcon aria-hidden />
+        </AnchorButton>
+      </Panel>
       <Panel className="flex flex-col gap-2">
         <Field>
           <FieldLabel htmlFor="cari-panduan">Cari panduan</FieldLabel>
           <div className="relative">
             <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input id="cari-panduan" type="search" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="printer, COD, retur…" />
+            <Input id="cari-panduan" type="search" className="pl-9" value={q} onChange={(e) => setQ(e.target.value)} placeholder="printer, COD, retur, batal, klaim…" />
           </div>
         </Field>
       </Panel>
@@ -103,7 +214,12 @@ export function BantuanPage() {
                       </li>
                     ))}
                   </ol>
-                  {g.link && (!g.link.ownerOnly || owner) ? <LinkButton variant="outline" size="sm" className="mt-3" to={g.link.to}>{g.link.label}</LinkButton> : null}
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {g.link && (!g.link.ownerOnly || owner) ? <LinkButton variant="outline" size="sm" to={g.link.to}>{g.link.label}</LinkButton> : null}
+                    <AnchorButton variant="ghost" size="sm" href={`${panduanBase}#${g.anchor}`} target="_blank" rel="noopener noreferrer">
+                      Lihat panduan bergambar <ExternalLinkIcon aria-hidden />
+                    </AnchorButton>
+                  </div>
                 </div>
               </details>
             </li>

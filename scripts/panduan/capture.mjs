@@ -7,7 +7,7 @@
 //
 // `state.json` comes from scripts/panduan/seed.mjs. Output: PNG files (converted to WebP by optimize.mjs).
 // Screens are captured as Kasir wherever possible: the owner view shows cost and margin, which never appear on a
-// public page (visual 09 §6.2). Owner-only screens (Pengaturan, Keuangan) are captured without cost figures.
+// public page (visual 09 §6.2). Owner-only screens (Pengaturan) are captured without cost, margin, discount or balance.
 /* global document, window, NodeFilter, getComputedStyle -- used only inside page.evaluate() callbacks, which run in the browser */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { chromium } from "@playwright/test"
@@ -64,9 +64,9 @@ const settle = async (page, ms = 450) => {
 }
 
 /**
- * Draws numbered badges and outlines on top of the page. `marks` = [{ n, loc, side?, pad? }]. The overlay is fixed to
- * the viewport, so nothing may scroll between marking and the shot: card shots use a tall viewport instead (`tall`).
- * A mark whose element is missing is skipped with a warning, never fatal.
+ * Draws numbered badges and outlines on top of the page. `marks` = [{ n, loc, side?, pad?, at? }]. The overlay is fixed
+ * to the viewport, so nothing may scroll between marking and the shot: card shots use a tall viewport instead (`tall`).
+ * A mark whose element is missing fails closed in `shot()`.
  */
 async function mark(page, marks) {
   const boxes = []
@@ -107,7 +107,8 @@ async function mark(page, marks) {
       for (const r of range.getClientRects()) if (r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < vh && r.right > 0 && r.left < vw) obstacles.push(r)
     }
     const ruler = document.createElement("canvas").getContext("2d")
-    for (const el of document.querySelectorAll("input, textarea, select, canvas, img, svg")) {
+    for (const el of document.querySelectorAll("input, textarea, select, canvas, img, svg, [data-map-surface]")) {
+      if (el.tagName === "IMG" && el.closest("[data-map-surface]")) continue
       const r = el.getBoundingClientRect()
       if (!(r.width > 1 && r.height > 1 && r.bottom > 0 && r.top < vh)) continue
       if (el.tagName === "INPUT" && !["checkbox", "radio", "file", "range"].includes(el.type)) {
@@ -121,18 +122,18 @@ async function mark(page, marks) {
     const SIZE = 34
     const placed = []
     const hits = (bx, by) => {
-      const a = { l: bx + 3, t: by + 3, r: bx + SIZE - 3, b: by + SIZE - 3 }
+      const a = { l: bx + 2, t: by + 2, r: bx + SIZE - 2, b: by + SIZE - 2 }
       const over = (r) => a.l < r.right && a.r > r.left && a.t < r.bottom && a.b > r.top
       return obstacles.some(over) || placed.some((q) => a.l < q.x + SIZE + 2 && a.r > q.x - 2 && a.t < q.y + SIZE + 2 && a.b > q.y - 2)
     }
 
     for (const b of items) {
-      const x = b.x - b.pad
-      const y = b.y - b.pad
-      const w = b.width + b.pad * 2
-      const h = b.height + b.pad * 2
+      const x = Math.max(0, b.x - b.pad)
+      const y = Math.max(0, b.y - b.pad)
+      const w = Math.min(vw - x, b.x + b.width + b.pad - x)
+      const h = Math.min(vh - y, b.y + b.height + b.pad - y)
       const ring = document.createElement("div")
-      ring.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;border:3px solid #C2410C;border-radius:12px;box-shadow:0 0 0 4px rgba(194,65,12,.16)`
+      ring.style.cssText = `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px;box-sizing:border-box;border:3px solid #C2410C;border-radius:12px;box-shadow:0 0 0 4px rgba(194,65,12,.16)`
       // Candidate badge positions around the ring, the requested `side` first. The first one that covers no text,
       // no control and no other badge wins; the ring itself always shows which control is meant.
       const spots = {
@@ -178,7 +179,6 @@ async function mark(page, marks) {
       root.append(ring, dot)
     }
     document.body.append(root)
-    // Extent of everything drawn, so the caller can widen its crop around it; and any badge that found no free spot.
     const rs = [...root.children].map((el) => el.getBoundingClientRect())
     return rs.length
       ? { count: rs.length / 2, covered: placed.filter((q) => q.covered).map((q) => q.n), x0: Math.min(...rs.map((r) => r.left)), y0: Math.min(...rs.map((r) => r.top)), x1: Math.max(...rs.map((r) => r.right)), y1: Math.max(...rs.map((r) => r.bottom)) }
@@ -195,6 +195,10 @@ const unmark = (page) =>
     for (const el of document.querySelectorAll("[data-gx-orig-ph]")) {
       el.placeholder = el.dataset.gxOrigPh
       delete el.dataset.gxOrigPh
+    }
+    for (const img of document.querySelectorAll("[data-gx-orig-svg]")) {
+      img.setAttribute("src", img.dataset.gxOrigSvg)
+      delete img.dataset.gxOrigSvg
     }
   })
 
@@ -220,11 +224,19 @@ const content = async (page) => {
 async function shot(page, name, { clip, from, margin = 14, marks = [] } = {}) {
   await settle(page)
   // Presentation only, right before the shot: local hosts (`*.geraimitra.localhost:<port>`) read as the production
-  // zone, and every phone number is written redacted (`08xx-xxxx-NNNN`, AGENTS.md "Example data policy").
-  await page.evaluate((port) => {
+  // zone, and every phone number is written redacted (`08xx-xxxx-NNNN`, AGENTS.md "Example data policy"), including
+  // inside SVG thermal-label previews (`data:image/svg+xml`).
+  const leaks = await page.evaluate(async (port) => {
     const phone = /(?<![\dA-Za-z])(?:\+?62[\s-]?|0)8\d{1,2}[- ]?\d{3,4}[- ]?\d{3,5}(?!\d)/g
     const mask = (m) => `08xx-xxxx-${m.replace(/\D/g, "").slice(-4)}`
-    const fix = (t) => t.replaceAll(`.geraimitra.localhost:${port}`, ".geraimitra.com").replaceAll(".geraimitra.localhost", ".geraimitra.com").replace(phone, mask)
+    const fix = (t) =>
+      t
+        .replaceAll(`.geraimitra.localhost:${port}`, ".geraimitra.com")
+        .replaceAll(".geraimitra.localhost", ".geraimitra.com")
+        .replaceAll(`.geraiexpress.localhost:${port}`, ".geraiexpress.com")
+        .replaceAll(".geraiexpress.localhost", ".geraiexpress.com")
+        .replace(phone, mask)
+    const pendingImgs = []
     const walk = (root) => {
       const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
       for (let n = w.nextNode(); n; n = w.nextNode()) {
@@ -248,11 +260,22 @@ async function shot(page, name, { clip, from, margin = 14, marks = [] } = {}) {
       }
       for (const img of root.querySelectorAll?.('img[src^="data:image/svg+xml"]') ?? []) {
         const raw = img.getAttribute("src") ?? ""
-        const next = raw
-          .replaceAll(`.geraimitra.localhost%3A${port}`, ".geraimitra.com")
-          .replaceAll(`.geraimitra.localhost:${port}`, ".geraimitra.com")
-          .replaceAll(".geraimitra.localhost", ".geraimitra.com")
-        if (next !== raw) img.setAttribute("src", next)
+        const comma = raw.indexOf(",")
+        if (comma < 0) continue
+        const prefix = raw.slice(0, comma + 1)
+        const body = raw.slice(comma + 1)
+        let decoded = body
+        try {
+          decoded = decodeURIComponent(body)
+        } catch {
+          // keep raw when not percent-encoded
+        }
+        const nextDecoded = fix(decoded)
+        if (nextDecoded !== decoded) {
+          if (!img.dataset.gxOrigSvg) img.dataset.gxOrigSvg = raw
+          img.setAttribute("src", `${prefix}${encodeURIComponent(nextDecoded)}`)
+          pendingImgs.push(img.decode().catch(() => {}))
+        }
       }
     }
     walk(document.body)
@@ -263,7 +286,28 @@ async function shot(page, name, { clip, from, margin = 14, marks = [] } = {}) {
         /* cross-origin frame: left as is */
       }
     }
+    if (pendingImgs.length) await Promise.all(pendingImgs)
+
+    // Verify zero unredacted phone numbers or `.geraimitra.localhost` remain in visible text or SVG previews.
+    const found = []
+    const check = (text, where) => {
+      if (!text) return
+      if (text.includes(".geraimitra.localhost")) found.push(`${where}:localhost`)
+      const m = text.match(/(?<![\dA-Za-z])(?:\+?62[\s-]?|0)8\d{1,2}[- ]?\d{3,4}[- ]?\d{3,5}(?!\d)/)
+      if (m) found.push(`${where}:phone(${m[0]})`)
+    }
+    for (const img of document.querySelectorAll('img[src^="data:image/svg+xml"]')) {
+      const raw = img.getAttribute("src") ?? ""
+      const comma = raw.indexOf(",")
+      if (comma < 0) continue
+      let dec = raw.slice(comma + 1)
+      try { dec = decodeURIComponent(dec) } catch { /* ignore */ }
+      check(dec, "svg")
+    }
+    return found
   }, st.port)
+  if (leaks.length) throw new Error(`${name}: redaction check failed (${leaks.join(", ")})`)
+
   const file = `${out}/${name}${PHONE ? "-hp" : ""}.png`
   let region
   if (clip) {
@@ -361,14 +405,12 @@ const card = (page, id) => page.locator(`[aria-labelledby="${id}"]`)
 const pickSender = (page, name) => page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name })
 const pickRecipient = (page, name) => page.getByRole("list", { name: "Pilihan penerima" }).getByRole("button", { name })
 const jnt = (page) => page.getByRole("radio", { name: /^J&T Express/ })
-/** The primary that is actually on screen: the summary card's on desktop, the sticky bar's on phones. */
+
 /**
  * Phones only: a normal 390×844 window where the element `last` sits just above the sticky action bar, so the bar
  * (with the primary button) and every control of the step are visible together and nothing is covered.
  */
 async function phoneFrame(page, last, first) {
-  // Tall enough that `first` (the card title) and `last` (the lowest control) both fit between the app header and
-  // the sticky action bar; the window stays a phone, only longer than 844 px when the card needs it.
   await normal(page)
   const need = await last.first().evaluate((el, top) => {
     const t = top ? top.getBoundingClientRect().top : el.getBoundingClientRect().top
@@ -384,30 +426,150 @@ async function phoneFrame(page, last, first) {
 }
 const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last() : page.getByRole("button", { name }).first())
 
-// --- A. Kasir: dashboard, cek ongkir, kiriman satuan, cetak, lacak --------------------------------------------
+// --- A. Kasir: pickup/retur/kendala first (clean queues), then dashboard, cek ongkir, kiriman, cetak, cod, massal, bayar/batal, daftar ---
 {
   const { ctx, page } = await open()
   await login(page, st.kasirEmail)
   await warmUp(page).catch((err) => console.warn(`  (warm-up skipped: ${String(err?.message ?? err).split("\n")[0]})`))
+  const post = api(page)
+  const get = async (path) => (await (await page.context().request.get(`${APP}/api/app${path}`)).json()).data
+  let ids
+  const issue = async (serviceCode) => {
+    ids ??= { senderId: (await get("/contacts/senders")).items[0].id, recipientId: (await get("/contacts/recipients")).items[0].id }
+    const { slug } = await post("/quotes/freeze", { destinationAreaId: TEBET, weightGram: 1000, mode: "none", serviceCode })
+    await post(`/shipments/${slug}/parties`, { ...ids, content: "Pakaian", prohibitedAck: true })
+    await post(`/shipments/${slug}/payment`, { method: "qris" }, { "idempotency-key": `pdn${slug}pay01` })
+    return { slug, awb: (await post(`/shipments/${slug}/dispatch`, {})).awb }
+  }
+
+  await section("pickup", async () => {
+    // Keep exactly 1 J&T parcel + 1 SiCepat parcel so the J&T manifest stays compact (<= 1,400 CSS px on phones).
+    const cur = await get("/pickup")
+    const a = cur.groups?.some((g) => g.courier_code === "JT") ? null : await issue("JT")
+    if (!cur.groups?.some((g) => g.courier_code === "SiCepat")) await issue("SiCepat")
+    await page.goto(`${APP}/kiriman?tab=pickup`)
+    await tall(page, 1700, WN)
+    const start = page.getByRole("listitem").filter({ hasText: "J&T" }).getByRole("button", { name: "Mulai Pindai" })
+    await start.waitFor()
+    await shot(page, "pickup-1-antrean", { clip: await content(page), marks: [{ n: 1, loc: start }] })
+    await start.click()
+    await page.getByRole("heading", { name: "Manifest J&T" }).waitFor()
+    const box = page.getByLabel("Pindai barcode resi atau QR INV")
+    const waiting = main(page).locator('[data-slot="card"]').filter({ hasText: "Belum dipindai" })
+    const codes = new Set(a ? [a.awb] : [])
+    for (const t of await waiting.getByText(/JT\d{10}/).allTextContents()) codes.add(t.match(/JT\d{10}/)[0])
+    if (codes.size > 4) throw new Error(`${codes.size} J&T parcels are waiting: run the pickup section on a fresh state (see README)`)
+    for (const code of codes) {
+      await box.fill(code)
+      await page.getByRole("button", { name: "Tambah" }).click()
+      await page.waitForFunction(() => (document.getElementById("scan")?.value ?? "") === "")
+      await settle(page, 450)
+    }
+    await page.getByRole("heading", { name: "Belum dipindai (0)" }).waitFor({ timeout: 10000 })
+    await page.getByLabel("Nama kurir").fill("Budi Kurir")
+    await page.getByLabel("No HP kurir").fill("0812-9999-0000")
+    await page.getByLabel("No. polisi").fill("D 1234 ABC")
+    const pad = page.getByLabel("Area tanda tangan kurir")
+    const pb = await pad.boundingBox()
+    await page.mouse.move(pb.x + 30, pb.y + pb.height * 0.6)
+    await page.mouse.down()
+    for (let i = 1; i <= 14; i++) await page.mouse.move(pb.x + 30 + i * 14, pb.y + pb.height * (0.55 + 0.2 * Math.sin(i * 0.9)), { steps: 3 })
+    await page.mouse.up()
+    await shot(page, "pickup-2-pindai-serah", {
+      clip: await content(page),
+      marks: [
+        { n: 2, loc: box },
+        { n: 3, loc: [page.getByLabel("Nama kurir"), page.getByLabel("No HP kurir"), page.getByLabel("No. polisi")], pad: 5 },
+        { n: 4, loc: pad, pad: 2, side: "r" },
+        { n: 5, loc: page.getByRole("button", { name: "Selesai & Tanda Tangan" }) },
+      ],
+    })
+    await page.getByRole("button", { name: "Selesai & Tanda Tangan" }).click()
+    const sj = page.getByRole("link", { name: "Cetak Surat Jalan" })
+    await sj.waitFor()
+    await shot(page, "pickup-3-surat-jalan", { clip: await content(page), marks: [{ n: 6, loc: sj, side: "r" }] })
+    await normal(page)
+  })
+
+  await section("retur", async () => {
+    const rt = await issue("JT")
+    await post("/dev/provider-status", { slug: rt.slug, category: "RETURN" })
+    await page.goto(`${APP}/kiriman?tab=retur`)
+    await tall(page, 2000, WN)
+    await page.getByLabel("Pindai resi atau INV").fill(rt.awb)
+    await shot(page, "retur-1-terima", { clip: await content(page), marks: [{ n: 1, loc: page.getByLabel("Pindai resi atau INV") }, { n: 2, loc: page.getByRole("button", { name: "Terima Paket Retur" }), side: "r" }] })
+    await page.getByRole("button", { name: "Terima Paket Retur" }).click()
+    await page.getByText(`INV ${rt.slug.toUpperCase()} diterima di gerai.`).waitFor()
+    await page.getByRole("button", { name: "Kirim Kode Ambil" }).click()
+    await page.getByRole("link", { name: "Buka WhatsApp" }).waitFor()
+    const row = main(page).locator('[data-slot="card"]').filter({ hasText: `INV ${rt.slug.toUpperCase()}` }).last()
+    await shot(page, "retur-2-kode-ambil", {
+      clip: await content(page),
+      marks: [
+        { n: 3, loc: row.getByRole("link", { name: "Buka WhatsApp" }) },
+        { n: 4, loc: row.getByLabel("Kode Ambil") },
+        { n: 5, loc: row.getByRole("button", { name: "Serahkan ke Pengirim" }), side: "r" },
+      ],
+    })
+    await normal(page)
+  })
+
+  await section("kendala", async () => {
+    const lost = await issue("JT")
+    await post("/dev/provider-status", { slug: lost.slug, category: "LOST" })
+    await page.goto(`${APP}/kiriman?tab=kendala&bucket=bisa_klaim`)
+    await tall(page, 1700, WN)
+    const claimBtn = page.getByRole("button", { name: "Ajukan Klaim" }).first()
+    await claimBtn.waitFor()
+    await settle(page, 500)
+    await shot(page, "kendala-1-daftar", {
+      clip: [main(page).locator("h1").first(), page.getByRole("group", { name: "Jenis kendala" }), main(page).locator('[data-slot="card"]').first()],
+      margin: 6,
+      marks: [
+        { n: 1, loc: page.getByRole("group", { name: "Jenis kendala" }), pad: 4, side: "tr" },
+        { n: 2, loc: page.getByText(/^Bisa Klaim — /).first(), pad: 4, side: "tl" },
+        { n: 3, loc: claimBtn, pad: 4, side: "r" },
+      ],
+    })
+    await normal(page)
+  })
 
   await section("mulai", async () => {
     await page.goto(`${APP}/`)
-    await page.setViewportSize({ width: WN, height: PHONE ? 844 : 700 })
+    await page.setViewportSize({ width: WN, height: PHONE ? 920 : 700 })
+    const tugasCard = page.locator('[aria-labelledby="tugas-judul"]')
+    await tugasCard.waitFor()
     await shot(page, "mulai-dashboard", {
       marks: PHONE
         ? [
             { n: 1, loc: page.getByRole("link", { name: "Kiriman Baru" }), pad: 2, side: "tl" },
             { n: 2, loc: page.getByRole("navigation", { name: "Menu bawah" }).getByRole("link", { name: /Cek Ongkir/ }), pad: 0, side: "tl" },
             { n: 3, loc: page.getByRole("navigation", { name: "Menu bawah" }).getByRole("link", { name: /Kiriman/ }).last(), pad: 0, side: "tl" },
-            { n: 4, loc: main(page).locator('[data-slot="card"]').last(), pad: 2, side: "tl" },
+            { n: 4, loc: tugasCard, pad: 2, side: "tl" },
           ]
         : [
-        { n: 1, loc: page.getByRole("button", { name: /Kiriman Baru/ }).first(), side: "tl" },
-        { n: 2, loc: page.getByRole("button", { name: /Cek Ongkir & Resi/ }).or(page.getByRole("link", { name: /Cek Ongkir & Resi/ })), side: "tl" },
-        { n: 3, loc: page.getByRole("button", { name: "Kiriman", exact: true }).or(page.getByRole("link", { name: "Kiriman", exact: true })), side: "tl" },
-        { n: 4, loc: main(page).locator('[data-slot="card"]').last(), pad: 2, side: "tl" },
+            { n: 1, loc: page.getByRole("button", { name: /Kiriman Baru/ }).first(), side: "tl" },
+            { n: 2, loc: page.getByRole("button", { name: /Cek Ongkir & Resi/ }).or(page.getByRole("link", { name: /Cek Ongkir & Resi/ })), side: "tl" },
+            { n: 3, loc: page.getByRole("button", { name: "Kiriman", exact: true }).or(page.getByRole("link", { name: "Kiriman", exact: true })), side: "tl" },
+            { n: 4, loc: tugasCard, pad: 2, side: "tl" },
+          ],
+    })
+    // Part 2 of `mengenal`: top search + account menu with Ukuran Teks (100% / 112% / 125%).
+    await page.setViewportSize({ width: WN, height: PHONE ? 760 : 660 })
+    await page.getByRole("button", { name: /^Menu akun/ }).first().click()
+    const menu = page.getByRole("menu").first()
+    await menu.waitFor()
+    await settle(page, 350)
+    const searchBtn = PHONE ? page.getByRole("button", { name: /Cari menu/i }).first() : page.locator("[data-shell-search]")
+    await shot(page, "mengenal-2-akun", {
+      clip: [page.locator("header").first(), menu],
+      margin: 10,
+      marks: [
+        { n: 5, loc: searchBtn, pad: 4, side: "bl" },
+        { n: 6, loc: [menu.getByText("Ukuran Teks"), menu.getByRole("menuitemradio", { name: /125%/ })], pad: 4, side: "l" },
       ],
     })
+    await page.keyboard.press("Escape")
     await normal(page)
   })
 
@@ -415,7 +577,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await page.goto(`${APP}/kasir/cek-cepat`)
     await tall(page, 1700, WN)
     await page.getByLabel("Kecamatan tujuan").fill("tebet")
-    const hit = page.getByRole("list", { name: "Hasil pencarian wilayah" }).getByRole("button", { name: /Tebet Barat/ })
+    const hit = page.getByRole("option", { name: /Tebet Barat/ }).first()
     await hit.waitFor()
     await shot(page, "ongkir-1-kecamatan", { clip: await content(page), marks: [{ n: 1, loc: page.getByLabel("Kecamatan tujuan") }, { n: 2, loc: hit, pad: 2, side: "br" }] })
     await hit.click()
@@ -494,13 +656,14 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await page.getByTitle("Pratinjau label").waitFor()
     if (PHONE) await tall(page, 1100)
     await settle(page, 1200)
+    const dlg = page.getByRole("dialog")
     await shot(page, "cetak-1-laci", {
-      clip: page.getByRole("dialog"),
+      clip: dlg,
       margin: 0,
       marks: [
-        { n: 1, loc: page.getByRole("dialog").getByText("10×15 · Paket + Bukti").first(), pad: 10, side: "tl" },
-        { n: 2, loc: page.getByTitle("Pratinjau label"), pad: 0, side: "tl" },
-        { n: 3, loc: page.getByRole("button", { name: "Buka PDF / Cetak Sistem" }), side: "tl" },
+        { n: 1, loc: dlg.getByRole("radiogroup", { name: "Format label" }), pad: 4, side: "tr" },
+        { n: 2, loc: dlg.getByTitle("Pratinjau label"), pad: 0, side: "br" },
+        { n: 3, loc: [dlg.getByRole("button", { name: /^Cetak( Ulang)?$/ }).first(), dlg.getByRole("button", { name: "Buka PDF / Cetak Sistem" })], pad: 4, side: "tr" },
       ],
     })
     await page.getByRole("button", { name: "Tutup" }).first().click()
@@ -508,12 +671,10 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
   })
 
   await section("detail kiriman", async () => {
-    // Self-contained: open the newest issued INV from the list (works when this section runs alone).
     const list = await (await page.context().request.get(`${APP}/api/app/shipments`)).json()
     const newest = (list.data.items ?? list.data.rows ?? [])[0]
     await page.goto(`${APP}/kiriman/${newest.slug}`)
     await page.waitForURL(/\/kiriman\/[0-9a-z]{7}$/)
-    // Full desktop width: in a narrower window the stage chips are truncated ("Dibuat …") and unreadable.
     await tall(page, 1700)
     await settle(page, 700)
     const stages = page.locator('[aria-label="Tahapan proses pengiriman"]')
@@ -523,7 +684,6 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
       clip: [main(page).locator("h1").first(), statusCard],
       marks: [
         { n: 2, loc: stages, pad: 4, side: "tl" },
-        // Beside the button: above it sits the status headline, which the badge must not cover.
         { n: 3, loc: page.getByRole("button", { name: /Sinkronkan Status/ }).first(), side: "r" },
       ],
     })
@@ -532,22 +692,40 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
 
   await section("pengirim baru", async () => {
     await page.goto(`${APP}/kasir`)
+    await tall(page, 1700)
     await settle(page)
-    await page.getByRole("button", { name: /Pengirim baru/i }).or(card(page, "pihak-senders").getByRole("button", { name: /Baru/ })).first().click()
-    const dlg = page.getByRole("dialog")
-    await dlg.getByLabel("Nama pengirim asli").fill("Pak Hendra Gunawan")
-    await dlg.getByLabel("Nomor WhatsApp (untuk retur & COD)").fill("081355557777")
+    await card(page, "pihak-senders").getByRole("button", { name: /Pengirim Baru/i }).click()
+    // DEC-260 (TASK-725): desktop uses a dialog; phones unfold the form inline inside the Pengirim card.
+    const box = PHONE ? card(page, "pihak-senders") : page.getByRole("dialog")
+    const nameField = box.getByLabel(/^Nama pengirim/)
+    const phoneField = box.getByLabel(/^Nomor WhatsApp/)
+    const saveBtn = box.getByRole("button", { name: /^Simpan/ })
+    await nameField.waitFor()
+    await nameField.fill("Pak Hendra Gunawan")
+    await phoneField.fill("081355557777")
     await shot(page, "kontak-1-pengirim-baru", {
-      clip: dlg,
-      margin: 0,
+      clip: box,
+      margin: PHONE ? 10 : 0,
       marks: [
-        { n: 1, loc: dlg.getByLabel("Nama pengirim asli") },
-        { n: 2, loc: dlg.getByLabel("Nomor WhatsApp (untuk retur & COD)"), side: "br" },
-        { n: 3, loc: dlg.getByRole("button", { name: "Simpan" }) },
+        { n: 1, loc: nameField },
+        { n: 2, loc: phoneField, side: "br" },
+        { n: 3, loc: saveBtn },
       ],
     })
-    await page.keyboard.press("Escape")
-    await dlg.getByRole("button", { name: /Batal|Tutup/ }).first().click().catch(() => {})
+    // Save the unverified sender so the counter WhatsApp verification box appears on the Pengirim card.
+    await saveBtn.click()
+    const sendTest = card(page, "pihak-senders").getByRole("link", { name: /Kirim pesan uji/ })
+    const confirmWa = card(page, "pihak-senders").getByRole("button", { name: /Pengirim sudah menerima/ })
+    await confirmWa.waitFor()
+    await settle(page, 350)
+    await shot(page, "kontak-2-verifikasi", {
+      clip: card(page, "pihak-senders"),
+      marks: [
+        { n: 4, loc: sendTest, pad: 4, side: "tl" },
+        { n: 5, loc: confirmWa, pad: 4, side: "br" },
+      ],
+    })
+    await normal(page)
   })
 
   await section("cod", async () => {
@@ -582,118 +760,94 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
         { n: 5, loc: primary(page, /Simpan & Cetak/), side: PHONE ? "tr" : "br" },
       ],
     })
+    // Issue the COD shipment, reconcile its mock invoice as owner, then capture COD payout as Kasir (no cost/margin).
+    await primary(page, /Simpan & Cetak/).click()
+    await page.getByText("Resi terbit").first().waitFor()
+    const invLink = await page.getByRole("link", { name: /^Buka INV / }).getAttribute("href")
+    const codSlug = invLink.split("/").pop()
+    const o = await open({ width: 1280, height: 800 }, "198.51.100.94")
+    await login(o.page, st.ownerEmail)
+    const ownerPost = api(o.page)
+    await ownerPost("/dev/mock-invoices", {})
+    await ownerPost("/finance/sync", {})
+    await o.ctx.close()
+
+    await page.goto(`${APP}/kiriman/${codSlug}`)
+    await tall(page, 1800)
+    await page.getByLabel("Nominal pencairan").waitFor()
+    await page.getByLabel("Nominal pencairan").fill("150000")
+    await settle(page, 400)
+    const payCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByLabel("Nominal pencairan") }).first()
+    await shot(page, "cod-3-cairkan", {
+      clip: payCard,
+      marks: [
+        { n: 6, loc: payCard.getByText(/^Hak COD pengirim/), pad: 4, side: "tl" },
+        { n: 7, loc: [payCard.getByLabel("Nominal pencairan"), payCard.getByRole("button", { name: "Transfer" })], pad: 4, side: "tr" },
+        { n: 8, loc: payCard.getByRole("button", { name: "Cairkan ke Pengirim" }), pad: 4, side: "r" },
+      ],
+    })
     await normal(page)
   })
 
   await section("paket massal", async () => {
     await page.goto(`${APP}/kasir/multi`)
-    await tall(page, 2000, WN)
-    await page.getByText(/template/i).first().waitFor()
-    await settle(page, 700)
-    // The three numbered cards are regions labelled by `<id>-judul` (SectionCard); crop from the heading through the last.
+    await tall(page, 2100, WN)
     await card(page, "baris-judul").waitFor({ timeout: 15000 })
-    await settle(page, 900)
-    await shot(page, "massal-1-unggah", {
-      clip: [main(page).locator("h1").first(), card(page, "pengirim-judul"), card(page, "layanan-judul"), card(page, "baris-judul")],
+    await settle(page, 800)
+    await shot(page, "massal-1-layanan", {
+      clip: [main(page).locator("h1").first(), card(page, "pengirim-judul"), card(page, "layanan-judul")],
       marks: [
-        // Phones: a whole card is taller than the picture, so 1 and 2 ring the card titles instead.
         { n: 1, loc: PHONE ? page.locator("#pengirim-judul") : card(page, "pengirim-judul"), pad: PHONE ? 6 : 0, side: PHONE ? "r" : "tl" },
         { n: 2, loc: PHONE ? page.locator("#layanan-judul") : card(page, "layanan-judul"), pad: PHONE ? 6 : 0, side: PHONE ? "r" : "tl" },
-        { n: 3, loc: page.getByText("Unduh Template").first(), side: "r" },
-        { n: 4, loc: page.getByRole("button", { name: /Unggah Excel/ }).or(page.getByText("Unggah Excel/CSV")).first(), side: "tl" },
+      ],
+    })
+    await pickSender(page, /Ibu Siti Nisa/).click()
+    await settle(page, 300)
+    await shot(page, "massal-2-berkas", {
+      clip: [card(page, "baris-judul"), page.getByRole("button", { name: "Periksa Baris" })],
+      marks: [
+        { n: 3, loc: [page.getByText("Unggah Excel/CSV").first(), page.getByText("Unduh Template").first()], pad: 5, side: "tr" },
+        { n: 4, loc: page.getByRole("button", { name: "Periksa Baris" }), pad: 4, side: "r" },
       ],
     })
     await normal(page)
   })
-  await ctx.close()
-}
 
-// --- B. Pickup & Surat Jalan, Meja Retur, Daftar Kiriman -------------------------------------------------------
-{
-  const { ctx, page } = await open()
-  await login(page, st.kasirEmail)
-  const post = api(page)
-  const get = async (path) => (await (await page.context().request.get(`${APP}/api/app${path}`)).json()).data
-  let ids
-  const issue = async (serviceCode) => {
+  await section("bayar batal", async () => {
     ids ??= { senderId: (await get("/contacts/senders")).items[0].id, recipientId: (await get("/contacts/recipients")).items[0].id }
-    const { slug } = await post("/quotes/freeze", { destinationAreaId: TEBET, weightGram: 1000, mode: "none", serviceCode })
-    await post(`/shipments/${slug}/parties`, { ...ids, content: "Pakaian", prohibitedAck: true })
+    const { slug } = await post("/quotes/freeze", { destinationAreaId: TEBET, weightGram: 1000, mode: "none", serviceCode: "JT" })
+    await post(`/shipments/${slug}/parties`, { ...ids, content: "Sepatu", prohibitedAck: true })
+    await post(`/shipments/${slug}/dispatch`, {})
+
+    await page.goto(`${APP}/kiriman?tab=belum-dibayar`)
+    await tall(page, 1700, 1240)
+    await page.getByRole("button", { name: "Tandai Lunas" }).first().waitFor()
+    await settle(page, 500)
+    await shot(page, "batal-1-lunas", {
+      clip: await content(page),
+      marks: [
+        { n: 1, loc: page.getByRole("link", { name: /Belum Dibayar/ }).first(), pad: 4, side: "tl" },
+        { n: 2, loc: page.getByRole("button", { name: "Tandai Lunas" }).first(), pad: 4, side: "r" },
+      ],
+    })
+
+    // Pay the parcel so the detail cancellation fold displays both `Batalkan Pembayaran` and `Batalkan Kiriman`.
     await post(`/shipments/${slug}/payment`, { method: "qris" }, { "idempotency-key": `pdn${slug}pay01` })
-    return { slug, awb: (await post(`/shipments/${slug}/dispatch`, {})).awb }
-  }
-
-  await section("pickup", async () => {
-    const a = await issue("JT")
-    const b = await issue("JT")
-    await issue("SiCepat")
-    await page.goto(`${APP}/kiriman?tab=pickup`)
-    await tall(page, 1700, WN)
-    const start = page.getByRole("listitem").filter({ hasText: "J&T" }).getByRole("button", { name: "Mulai Pindai" })
-    await start.waitFor()
-    await shot(page, "pickup-1-antrean", { clip: await content(page), marks: [{ n: 1, loc: start }] })
-    await start.click()
-    await page.getByRole("heading", { name: "Manifest J&T" }).waitFor()
-    const box = page.getByLabel("Pindai barcode resi atau QR INV")
-    // Scan everything this courier is waiting for (parcels issued by earlier sections too), so the screenshot shows
-    // the state the guide asks for: `Belum dipindai` empty before the courier leaves.
-    const waiting = main(page).locator('[data-slot="card"]').filter({ hasText: "Belum dipindai" })
-    const codes = new Set([a.awb, b.awb])
-    for (const t of await waiting.getByText(/JT\d{10}/).allTextContents()) codes.add(t.match(/JT\d{10}/)[0])
-    if (codes.size > 6) throw new Error(`${codes.size} J&T parcels are waiting: run the pickup section on a fresh state (see README)`)
-    for (const code of codes) {
-      await box.fill(code)
-      await box.press("Enter")
-      await settle(page, 450)
-    }
-    // The caption promises an empty `Belum dipindai` list: do not publish the picture otherwise.
-    await page.getByText("Belum dipindai (0)").waitFor({ timeout: 8000 })
-    await page.getByLabel("Nama kurir").fill("Budi Kurir")
-    await page.getByLabel("No HP kurir").fill("0812-9999-0000")
-    await page.getByLabel("No. polisi").fill("D 1234 ABC")
-    const pad = page.getByLabel("Area tanda tangan kurir")
-    const pb = await pad.boundingBox()
-    await page.mouse.move(pb.x + 30, pb.y + pb.height * 0.6)
-    await page.mouse.down()
-    for (let i = 1; i <= 14; i++) await page.mouse.move(pb.x + 30 + i * 14, pb.y + pb.height * (0.55 + 0.2 * Math.sin(i * 0.9)), { steps: 3 })
-    await page.mouse.up()
-    await shot(page, "pickup-2-pindai-serah", {
-      clip: await content(page),
+    await page.goto(`${APP}/kiriman/${slug}`)
+    await tall(page, 1800)
+    await page.getByRole("button", { name: /^Batalkan kiriman/ }).click()
+    await page.getByLabel("Alasan pembatalan").fill("pengirim batal kirim")
+    await settle(page, 400)
+    const cancelCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByLabel("Alasan pembatalan") }).first()
+    await shot(page, "batal-2-batalkan", {
+      clip: cancelCard,
       marks: [
-        { n: 2, loc: box },
-        { n: 3, loc: [page.getByLabel("Nama kurir"), page.getByLabel("No HP kurir"), page.getByLabel("No. polisi")], pad: 5 },
-        { n: 4, loc: pad, pad: 2, side: "r" },
-        { n: 5, loc: page.getByRole("button", { name: "Selesai & Tanda Tangan" }) },
+        { n: 5, loc: page.getByLabel("Alasan pembatalan"), pad: 4, side: "tr" },
+        { n: 6, loc: page.getByRole("button", { name: "Batalkan Kiriman" }), pad: 4, side: "r" },
       ],
     })
-    await page.getByRole("button", { name: "Selesai & Tanda Tangan" }).click()
-    const sj = page.getByRole("link", { name: "Cetak Surat Jalan" })
-    await sj.waitFor()
-    await shot(page, "pickup-3-surat-jalan", { clip: await content(page), marks: [{ n: 6, loc: sj, side: "r" }] })
-    await normal(page)
-  })
-
-  await section("retur", async () => {
-    const rt = await issue("JT")
-    await post("/dev/provider-status", { slug: rt.slug, category: "RETURN" })
-    await page.goto(`${APP}/kiriman?tab=retur`)
-    await tall(page, 2000, WN)
-    await page.getByLabel("Pindai resi atau INV").fill(rt.awb)
-    await shot(page, "retur-1-terima", { clip: await content(page), marks: [{ n: 1, loc: page.getByLabel("Pindai resi atau INV") }, { n: 2, loc: page.getByRole("button", { name: "Terima Paket Retur" }), side: "r" }] })
-    await page.getByRole("button", { name: "Terima Paket Retur" }).click()
-    await page.getByText(`INV ${rt.slug.toUpperCase()} diterima di gerai.`).waitFor()
-    await page.getByRole("button", { name: "Kirim Kode Ambil" }).click()
-    await page.getByRole("link", { name: "Buka WhatsApp" }).waitFor()
-    // Marks belong to this INV's own card (earlier runs may have left other returned parcels on the desk).
-    const row = main(page).locator('[data-slot="card"]').filter({ hasText: `INV ${rt.slug.toUpperCase()}` }).last()
-    await shot(page, "retur-2-kode-ambil", {
-      clip: await content(page),
-      marks: [
-        { n: 3, loc: row.getByRole("link", { name: "Buka WhatsApp" }) },
-        { n: 4, loc: row.getByLabel("Kode Ambil") },
-        { n: 5, loc: row.getByRole("button", { name: "Serahkan ke Pengirim" }), side: "r" },
-      ],
-    })
+    // Clean up this throwaway parcel so it does not crowd later queues.
+    await post(`/shipments/${slug}/cancel`, { reason: "bersihkan draf panduan" }).catch(() => {})
     await normal(page)
   })
 
@@ -701,71 +855,95 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await page.goto(`${APP}/kiriman`)
     await tall(page, 1900, 1240)
     await settle(page, 800)
-    await shot(page, "lacak-2-daftar-kiriman", { clip: await content(page) })
+    await shot(page, "lacak-2-daftar-kiriman", {
+      clip: await content(page),
+      marks: [{ n: 1, loc: page.getByLabel("Cari INV, resi, nama, atau HP"), pad: 4, side: "tr" }],
+    })
     await normal(page)
   })
   await ctx.close()
 }
 
-// --- C. Owner settings (no cost or margin on these screens) ----------------------------------------------------
+// --- C. Owner settings (no cost, margin, discount or balance on these screens) ---------------------------------
 {
   const { ctx, page } = await open()
   await login(page, st.ownerEmail)
-  const ownerScreens = [
-    [
-      "siap-1-mengantar",
-      "/pengaturan/mengantar",
-      1500,
-      () => [
-        { n: 1, loc: page.getByText("Sinkron otomatis aktif").first(), pad: 4, side: "tl" },
-        { n: 2, loc: page.getByRole("link", { name: /Buka Mengantar/ }).or(page.getByRole("button", { name: /Buka Mengantar/ })).first(), side: "r" },
+
+  await section("siap-0-profil", async () => {
+    await page.goto(`${APP}/pengaturan/profil`)
+    await tall(page, 2300, WN)
+    await page.getByRole("button", { name: /Pakai lokasi saya/i }).waitFor()
+    await settle(page, 1000)
+    const idCard = main(page).locator('[data-slot="card"]').filter({ hasText: "Identitas gerai" }).first()
+    const addrCard = main(page).locator('[data-slot="card"]').filter({ hasText: "Alamat jemput" }).first()
+    await shot(page, "siap-0-profil", {
+      clip: PHONE ? [idCard, addrCard] : [main(page).locator("h1").first(), idCard, addrCard],
+      marks: [
+        { n: 1, loc: page.getByLabel("Jam buka"), pad: 4, side: "tr" },
+        { n: 2, loc: page.getByRole("button", { name: /Pakai lokasi saya/i }), pad: 4, side: "tr" },
       ],
-    ],
-    [
-      "siap-2-anggota",
-      "/pengaturan/anggota",
-      1300,
-      () => [
-        { n: 9, loc: [page.getByLabel(/Email/i).first(), page.getByRole("button", { name: /Kirim Undangan/ }).first()], pad: 6, side: "tr" },
-      ],
-    ],
-    [
-      "siap-3-printer",
-      "/pengaturan/printer",
-      2200,
-      () => [
-        {
-          n: 5,
-          loc: [page.locator("label", { hasText: "10×15 · Paket + Bukti" }), page.locator("label", { hasText: "Roll 58 mm" })],
-          pad: 6,
-          side: "tl",
-        },
-        { n: 6, loc: page.getByRole("button", { name: /Cetak Uji Contoh/ }).first(), side: "tl" },
-        {
-          n: 7,
-          loc: [page.getByRole("button", { name: "Normal", exact: true }), page.getByRole("button", { name: "Tebal", exact: true })],
-          pad: 6,
-          side: "tl",
-        },
-      ],
-    ],
-  ]
-  for (const [name, path, h, marksFn] of ownerScreens) {
-    await section(name, async () => {
-      await page.goto(`${APP}${path}`)
-      await tall(page, h + 500, WN)
-      await settle(page, 1000)
-      await shot(page, name, { clip: await content(page), marks: marksFn() })
-      await normal(page)
     })
-  }
+    await normal(page)
+  })
+
+  await section("siap-1-mengantar", async () => {
+    await page.goto(`${APP}/pengaturan/mengantar`)
+    await tall(page, 2000, WN)
+    await settle(page, 1000)
+    await shot(page, "siap-1-mengantar", {
+      clip: await content(page),
+      marks: [
+        { n: 3, loc: page.getByText("Sinkron otomatis aktif").first(), pad: 4, side: "tl" },
+        { n: 4, loc: page.getByRole("link", { name: /Buka Mengantar/ }).or(page.getByRole("button", { name: /Buka Mengantar/ })).first(), side: "r" },
+      ],
+    })
+    await normal(page)
+  })
+
+  await section("siap-3-printer", async () => {
+    await page.goto(`${APP}/pengaturan/printer`)
+    await tall(page, 2400, WN)
+    await page.getByRole("button", { name: /Cetak Uji Contoh/ }).first().waitFor()
+    await settle(page, 1000)
+    // Capture only the format + preview card (not the left settings rail and never the owner-only commission toggle card).
+    const formatCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Format label & isi struk" }) }).first()
+    await shot(page, "siap-3-printer", {
+      clip: PHONE ? formatCard : [main(page).locator("h1").first(), formatCard],
+      marks: [
+        { n: 7, loc: [page.locator("label", { hasText: "10×15 · Paket + Bukti" }), page.locator("label", { hasText: "Roll 58 mm" })], pad: 6, side: "tr" },
+        { n: 8, loc: page.getByRole("button", { name: /Cetak Uji Contoh/ }).first(), side: "tl" },
+      ],
+    })
+    const deviceCard = main(page).locator('[data-slot="card"]').filter({ has: page.getByRole("heading", { name: "Printer di perangkat ini" }) }).first()
+    await shot(page, "siap-4-tebal", {
+      clip: deviceCard,
+      marks: [
+        { n: 9, loc: [deviceCard.getByRole("button", { name: "Normal", exact: true }), deviceCard.getByRole("button", { name: "Tebal", exact: true })], pad: 6, side: "tr" },
+      ],
+    })
+    await normal(page)
+  })
+
+  await section("siap-2-anggota", async () => {
+    await page.goto(`${APP}/pengaturan/anggota`)
+    await tall(page, 1800, WN)
+    await settle(page, 1000)
+    await shot(page, "siap-2-anggota", {
+      clip: await content(page),
+      marks: [
+        { n: 11, loc: [page.getByLabel(/Email/i).first(), page.getByRole("button", { name: /Kirim Undangan/ }).first()], pad: 6, side: "tr" },
+        { n: 12, loc: page.getByRole("switch", { name: /Kasir boleh bayar COD/i }).first(), pad: 6, side: "l" },
+      ],
+    })
+    await normal(page)
+  })
+
   await ctx.close()
 }
 
 // --- D. Registration (new visitor) -----------------------------------------------------------------------------
 await section("daftar", async () => {
   const { ctx, page } = await open({ width: W, height: PHONE ? 1500 : H }, "198.51.100.91")
-  // The form card (tabs + wizard); on phones the stage column is cropped to it so no empty canvas is published.
   const form = PHONE ? page.locator("[data-auth-col]") : page.locator("[data-auth-main]")
   const email = "rina.toko@contoh.test".replace("rina", `rina${Date.now().toString(36).slice(-4)}`)
   await page.goto(`${APP}/daftar-akun`)
@@ -791,13 +969,26 @@ await section("daftar", async () => {
   await settle(page)
   await shot(page, "daftar-4-gerai", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 8, loc: page.getByLabel("Nama gerai") }, { n: 9, loc: page.getByLabel("Email untuk akun Mengantar") }, { n: 10, loc: page.getByRole("button", { name: "Lanjut" }) }] })
   await page.getByRole("button", { name: "Lanjut" }).click()
-  await page.getByLabel("Kecamatan").fill("coblong")
-  await page.getByRole("option", { name: /Coblong/ }).click()
+  // TASK-722: one `Wilayah` combobox — single-subdistrict kecamatan picks immediately; multi-subdistrict drills in.
+  const wilayah = page.getByLabel("Wilayah")
+  await wilayah.fill("coblong")
+  await page.getByRole("option", { name: /Coblong/ }).first().click()
+  const dago = page.getByRole("option", { name: /Dago/ }).first()
+  if (await dago.isVisible({ timeout: 500 }).catch(() => false)) await dago.click()
   await page.getByLabel("Alamat lengkap titik jemput").fill("Jl. Dago Asri No. 12")
   await page.getByLabel("PIC penjemputan").fill("Bu Rina")
   await page.getByRole("checkbox").check()
   await settle(page)
-  await shot(page, "daftar-5-titik-jemput", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 11, loc: page.getByLabel("Kecamatan") }, { n: 12, loc: page.getByLabel("Alamat lengkap titik jemput") }, { n: 13, loc: page.getByRole("button", { name: "Ajukan Gerai" }), side: "br" }] })
+  await shot(page, "daftar-5-titik-jemput", {
+    clip: form,
+    margin: PHONE ? 12 : 0,
+    marks: [
+      { n: 11, loc: wilayah },
+      { n: 12, loc: page.getByLabel("Alamat lengkap titik jemput") },
+      { n: 13, loc: [page.getByLabel("PIC penjemputan"), page.getByLabel("HP PIC")], pad: 5, side: "tr" },
+      { n: 14, loc: page.getByRole("button", { name: "Ajukan Gerai" }), side: "br" },
+    ],
+  })
   await page.getByRole("button", { name: "Ajukan Gerai" }).click()
   await page.getByRole("heading", { name: "Status Pengajuan" }).waitFor()
   if (PHONE) await page.setViewportSize({ width: W, height: H })
@@ -809,7 +1000,7 @@ await section("daftar", async () => {
 await section("mini-site", async () => {
   const { ctx, page } = await open({ width: MS, height: PHONE ? 2600 : 1500 }, "198.51.100.92")
   await page.goto(`${SITE}/`)
-  await shot(page, "minisite-1-cek-ongkir", { clip: page.locator("body") , margin: 0 })
+  await shot(page, "minisite-1-cek-ongkir", { clip: page.locator("body"), margin: 0 })
   await page.goto(`${SITE}/kirim`)
   await page.getByLabel("Nama pengirim").fill("Ibu Siti Nisa")
   await page.getByLabel("No. WhatsApp pengirim").fill("081234567890")
@@ -825,16 +1016,6 @@ await section("mini-site", async () => {
   await page.waitForURL(/\/kirim\/[0-9a-z]{7}$/)
   await page.setViewportSize({ width: MS, height: PHONE ? 1800 : 1400 })
   await shot(page, "minisite-3-kode-qr", { clip: page.locator("main").first() })
-  await ctx.close()
-})
-
-// --- F. Phone views of the two screens a Kasir uses most -------------------------------------------------------
-await section("hp", async () => {
-  if (PHONE) return
-  const { ctx, page } = await open({ width: 390, height: 844 }, "198.51.100.93")
-  await login(page, st.kasirEmail)
-  await page.goto(`${APP}/`)
-  await shot(page, "hp-1-dashboard", {})
   await ctx.close()
 })
 

@@ -520,14 +520,14 @@ const STEPS: Step[] = [
 <ul class="w-rows"><li><span>Tinjauan titik jemput</span><b>Selesai</b></li><li><span>Akun seller Mengantar</span><b>Terhubung</b></li><li><span>Diskon ongkir mitra</span><b>Sampai 25%</b></li></ul></div>`,
   },
   {
-    label: "Webhook &amp; Printer",
-    title: "Tempel URL webhook &amp; atur printer",
-    text: "Ikuti panduan tiga langkah di menu Pengaturan untuk menyalin Webhook Secret agar status paket diperbarui otomatis, lalu pilih ukuran kertas printer loket.",
+    label: "Profil &amp; Printer",
+    title: "Atur titik jemput, printer &amp; akun kasir",
+    text: "Status paket sudah tersinkron otomatis setiap jam dari Mengantar tanpa perlu pengaturan rumit. Anda tinggal memastikan pin titik jemput toko, memilih ukuran kertas printer, dan mengundang akun kasir. <a href=\"/panduan#persiapan\">Lihat panduan bergambar →</a>",
     who: "Pemilik gerai",
-    mitra: "Menyalin Webhook Secret dan memilih format label 100 mm atau struk 58 mm.",
-    sistem: "Menerima pembaruan status paket dari Mengantar secara otomatis.",
-    card: `<div class="float"><div class="w-head"><span>Pengaturan loket</span><span class="chip">3 langkah</span></div>
-<ul class="w-rows"><li><span>Webhook Secret</span><b>Tersalin</b></li><li><span>Status paket otomatis</span><b>Aktif</b></li><li><span>Format cetak</span><b>Label 100×150 mm</b></li></ul></div>`,
+    mitra: "Menentukan pin lokasi toko, memilih format label 100 mm atau roll 58 mm, dan mengundang kasir.",
+    sistem: "Menghubungkan akun seller Mengantar dan memperbarui status kiriman secara otomatis.",
+    card: `<div class="float"><div class="w-head"><span>Pengaturan loket</span><span class="chip on">Siap pakai</span></div>
+<ul class="w-rows"><li><span>Koneksi Mengantar</span><b>Sinkron otomatis aktif</b></li><li><span>Format cetak</span><b>Label 100×150 mm</b></li><li><span>Akun kasir</span><b>Terpisah dari pemilik</b></li></ul></div>`,
   },
   {
     label: "Saldo &amp; Pelanggan",

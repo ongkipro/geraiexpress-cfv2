@@ -512,15 +512,16 @@ describe("brand site DEC-247", () => {
 describe("brand /panduan user guide", () => {
   const html = (p: string) => get(p).then((r) => r.text())
 
-  it("thirteen guides, each reachable from the table of contents and from a `Kembali ke daftar isi` link", async () => {
+  it("fifteen guides, each reachable from the table of contents and from a `Kembali ke daftar isi` link", async () => {
     const h = await html("/panduan")
-    const ids = [...h.matchAll(/<section class="guide" id="([a-z-]+)" aria-labelledby="\1-title">/g)].map((m) => m[1])
-    expect(ids).toEqual(["daftar", "persiapan", "mengenal", "cek-ongkir", "kirim", "cetak", "cod", "pengirim-baru", "massal", "pickup", "lacak", "retur", "situs-gerai"])
+    const ids = [...h.matchAll(/<section class="guide" id="([a-z-]+)" aria-labelledby="\1-title"/g)].map((m) => m[1])
+    expect(ids).toEqual(["daftar", "persiapan", "mengenal", "cek-ongkir", "kirim", "cetak", "cod", "pengirim-baru", "massal", "bayar-batal", "pickup", "lacak", "retur", "kendala", "situs-gerai"])
     const toc = h.slice(h.indexOf('<nav class="gtoc" id="daftar-isi"'), h.indexOf("</nav>", h.indexOf('<nav class="gtoc"')))
     // The page follows the table of contents: same topics, same order.
     expect([...toc.matchAll(/<a href="#([a-z-]+)">/g)].map((m) => m[1])).toEqual(ids)
     expect(toc.match(/<div class="gtoc-g"><p>/g)?.length).toBe(4)
-    expect(h.match(/<p class="gtop"><a href="#daftar-isi">Kembali ke daftar isi<\/a><\/p>/g)?.length).toBe(13)
+    expect(h.match(/<p class="gtop"><a href="#daftar-isi">Kembali ke daftar isi<\/a><\/p>/g)?.length).toBe(15)
+    expect(h.match(/<p class="gnext"><a href="#[a-z-]+">Berikutnya:/g)?.length).toBe(14)
   })
 
   it("step numbers run through a guide (ol start = previous steps + 1) so they match the markers in its images", async () => {
@@ -540,10 +541,10 @@ describe("brand /panduan user guide", () => {
 
   it("every screenshot: allow-listed WebP, intrinsic size, lazy, alt 10–125 chars, caption, link, and a phone source", async () => {
     const h = await html("/panduan")
-    const figs = [...h.matchAll(/<figure class="gshot(?: narrow)?"><a href="(\/panduan\/([a-z0-9-]+)\.webp)" aria-label="Perbesar gambar: [^"]+"><picture>(<source media="\(max-width:700px\)" srcset="\/panduan\/\2-hp\.webp" width="\d+" height="\d+">)?<img src="\1" width="(\d+)" height="(\d+)" alt="([^"]+)" loading="lazy" decoding="async"><\/picture><\/a><figcaption>[^<]+<\/figcaption><\/figure>/g)]
+    const figs = [...h.matchAll(/<figure class="gshot(?: narrow)?"><a href="(\/panduan\/([a-z0-9-]+)\.webp)" aria-label="Perbesar gambar: [^"]+"><picture>(<source media="\(max-width:700px\)" srcset="\/panduan\/\2-hp\.webp" width="\d+" height="\d+">)<img src="\1" width="(\d+)" height="(\d+)" alt="([^"]+)" loading="lazy" decoding="async"><\/picture><span class="gzoom" aria-hidden="true">Perbesar<\/span><\/a><figcaption>[^<]+<\/figcaption><\/figure>/g)]
     expect(figs.length).toBe(h.match(/<figure/g)?.length)
-    expect(figs.length).toBe(32)
-    expect(new Set(figs.map((f) => f[1])).size).toBe(32)
+    expect(figs.length).toBe(40)
+    expect(new Set(figs.map((f) => f[1])).size).toBe(40)
     for (const f of figs) {
       expect(f[6]!.length, f[1]).toBeGreaterThanOrEqual(10)
       expect(f[6]!.length, f[1]).toBeLessThanOrEqual(125)
@@ -552,13 +553,11 @@ describe("brand /panduan user guide", () => {
     // Side-by-side layout is for pictures of one card or dialog only: a wide picture beside its steps would squeeze
     // the step text into a sliver (it did, once, after a recapture made one picture wider).
     const narrow = [...h.matchAll(/<figure class="gshot narrow"><a href="[^"]+" aria-label="[^"]+"><picture>(?:<source[^>]+>)?<img src="[^"]+" width="(\d+)"/g)].map((m) => Number(m[1]))
-    expect(narrow.length).toBeGreaterThan(2)
+    expect(narrow.length).toBeGreaterThan(1)
     for (const w of narrow) expect(w).toBeLessThanOrEqual(480)
     const wide = [...h.matchAll(/<figure class="gshot"><a href="[^"]+" aria-label="[^"]+"><picture>(?:<source[^>]+>)?<img src="[^"]+" width="(\d+)"/g)].map((m) => Number(m[1]))
     for (const w of wide) expect(w).toBeGreaterThan(480)
     expect(h.match(/<div class="gpair side">/g)?.length).toBe(narrow.length)
-    // A desktop screen scaled to 390 px is unreadable: every shot but the phone-only one carries a phone capture.
-    expect(figs.filter((f) => !f[3]).map((f) => f[2])).toEqual(["hp-1-dashboard"])
     // Served from the allow-list only (the test bundle has no asset files, so the status is 404 or 200, never the SPA).
     const first = await get(figs[0]![1]!)
     expect([200, 404]).toContain(first.status)
@@ -573,16 +572,19 @@ describe("brand /panduan user guide", () => {
     const body = h.slice(h.indexOf('<section class="sec tight gwrap">'), h.indexOf('<section class="closing"'))
     expect(body).not.toMatch(/(?<![\dA-Za-z])(?:\+?62|0)8\d{8,11}(?!\d)/)
     for (const banned of ["harga modal Rp", "margin", "spread", "webhook", "dashboard admin", "click", "submit", "login", "password baru"]) expect(body.toLowerCase(), banned).not.toContain(banned)
-    expect(body).toContain("Ketuk atau klik gambar untuk memperbesar.")
+    expect(body).toContain("Ketuk gambar untuk memperbesar.")
     expect(body).toContain("Angka biru kecil di layar aplikasi adalah nama bagian layar, bukan urutan langkah.")
-    // Button labels stay aligned with the live Kasir UI (Pengirim Baru / Penerima Baru, never stale `+ Baru`).
+    // Button labels stay aligned with the live UI (`Pengirim Baru`, `Penerima Baru`, `Wilayah`, `Nama pengirim`, `Cairkan ke Pengirim`).
     expect(body).toContain("<strong>Pengirim Baru</strong>")
     expect(body).toContain("<strong>Penerima Baru</strong>")
+    expect(body).toContain("<strong>Wilayah</strong>")
+    expect(body).toContain("<strong>Cairkan ke Pengirim</strong>")
     expect(body).not.toContain("<strong>+ Baru</strong>")
-    // The table-of-contents highlighter + phone zoom sync are enhancements only; the page carries no other script.
-    expect(h.match(/IntersectionObserver/g)?.length).toBe(2)
+    // Progressive enhancements: TOC highlighter, phone zoom sync, search/role filter, and native <dialog> lightbox.
     expect(h).toContain('setAttribute("aria-current","location")')
     expect(h).toContain("function syncShots()")
+    expect(h).toContain("function applyFilter()")
+    expect(h).toContain('<dialog class="glight" id="glight"')
   })
 
   it("is linked from the phone menu and the footer, and stays out of the five-item desktop nav", async () => {

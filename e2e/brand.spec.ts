@@ -614,20 +614,40 @@ test("Brand DEC-250: tabel bertumpuk tanpa geser di 390, pill Raka di bawah gamb
   await expect(page.locator("main").getByRole("link", { name: "Lihat Semua Fitur" })).toHaveCount(1)
 })
 
-// /panduan (visual 09 §7): TOC navigation, 32 screenshots loaded without broken images, zoom links match the active
-// viewport source (-hp.webp at <= 700px, desktop .webp above), and zero horizontal overflow.
-test("Brand /panduan: daftar isi, gambar termuat, dan tautan perbesar sesuai layar", async ({ page }, info) => {
+// /panduan (visual 09 §7): TOC navigation, search & role filter, native <dialog> lightbox, 40 screenshots loaded
+// without broken images, zoom links match the active viewport source (-hp.webp at <= 700px, desktop .webp above),
+// and zero horizontal overflow.
+test("Brand /panduan: daftar isi, cari & filter peran, lightbox, gambar termuat", async ({ page }, info) => {
   const apex = APP.replace("app.", "")
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()) })
   await page.goto(`${apex}/panduan`)
-  await expect(page.locator("section.guide")).toHaveCount(13)
-  await expect(page.locator("figure.gshot")).toHaveCount(32)
+  await expect(page.locator("section.guide")).toHaveCount(15)
+  await expect(page.locator("figure.gshot")).toHaveCount(40)
   // Zoom href matches the displayed picture source on phone vs desktop.
-  const firstHref = await page.locator("figure.gshot a").first().getAttribute("href")
+  const firstLink = page.locator("figure.gshot a").first()
+  const firstHref = await firstLink.getAttribute("href")
   if (info.project.name === "phone-390") expect(firstHref).toMatch(/-hp\.webp$/)
   else expect(firstHref).toMatch(/(?<!-hp)\.webp$/)
+  // Clicking a screenshot opens the in-page lightbox <dialog>; Escape closes it and returns focus.
+  await firstLink.click()
+  const lightbox = page.locator("#glight")
+  await expect(lightbox).toBeVisible()
+  await expect(page.locator("#glight-img")).toHaveAttribute("src", firstHref!)
+  await page.keyboard.press("Escape")
+  await expect(lightbox).toBeHidden()
+  await expect(firstLink).toBeFocused()
+  // Role filter & instant search hide non-matching guides and sync the TOC, then reset cleanly.
+  await page.getByRole("button", { name: "Pelanggan", exact: true }).click()
+  await expect(page.locator("section.guide:not(.hidden)")).toHaveCount(1)
+  await expect(page.locator(".gtoc li[data-toc-id]:not(.hidden)")).toHaveCount(1)
+  await page.getByRole("button", { name: /^Semua/ }).click()
+  await expect(page.locator("section.guide:not(.hidden)")).toHaveCount(15)
+  await page.getByLabel("Cari topik panduan").fill("tidak-akan-pernah-ada-xyz")
+  await expect(page.locator("#panduan-empty")).toBeVisible()
+  await page.getByRole("button", { name: "Tampilkan semua panduan" }).click()
+  await expect(page.locator("section.guide:not(.hidden)")).toHaveCount(15)
   // Clicking a TOC link scrolls that guide into view and highlights it.
   await page.locator('.gtoc a[href="#kirim"]').click()
   await expect(page).toHaveURL(/#kirim$/)

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Local only: synthetic data for the /panduan screenshots on a running `wrangler dev` (mock Mengantar).
 // Usage: GX_OPS_TOKEN=<local ops token> node scripts/panduan/seed.mjs [port] > state.json
-// Creates one owner with a connected gerai, one invited Kasir, contacts, and a few issued shipments.
+// Creates one owner with a connected gerai, one invited Kasir, contacts, and outlet settings.
 // Every name, phone and address is synthetic (AGENTS.md "Example data policy").
 const port = process.argv[2] ?? "8911"
 const portNum = Number(port)
@@ -50,6 +50,24 @@ await o.call("/auth/signup/complete", { ticket, name: "Bu Ani Wijaya", password 
 // The slug shows in the screenshots (`berkahjaya.geraimitra.com`): keep it readable. It must be free, so a second
 // run needs a fresh --persist-to folder or `GX_SLUG=<other>`.
 const { slug } = await o.call("/dev/seed-tenant", { slug: process.env.GX_SLUG ?? "berkahjaya", name: "Berkah Jaya Cell", connect: true, masking: true })
+
+// Set realistic synthetic hours + pickup pin (Coblong, Bandung) and allow Kasir COD payout so `cod-3-cairkan` can be
+// captured as Kasir with zero cost/margin figures on screen.
+const curSettings = await o.call("/settings", undefined, "GET")
+if (curSettings?.profile) {
+  await o.call("/settings/profile", {
+    name: curSettings.profile.name,
+    whatsapp: curSettings.profile.whatsapp ?? "081200000000",
+    openingHours: "Senin–Sabtu 08.00–21.00",
+    areaId: curSettings.profile.areaId ?? "",
+    areaLabel: curSettings.profile.areaLabel ?? "",
+    street: curSettings.profile.street ?? "Jl. Dago No. 1, Dago, Coblong, Kota Bandung",
+    postalCode: curSettings.profile.postalCode ?? "40135",
+    latitude: "-6.8915",
+    longitude: "107.6107",
+  })
+}
+await o.call("/settings/cashier-payout", { enabled: true })
 
 const senders = []
 for (const [name, phone] of [["Ibu Siti Nisa", "081234567890"], ["Toko Hijab Nisa", "081298765432"], ["Pak Budi Santoso", "081377776666"]]) {

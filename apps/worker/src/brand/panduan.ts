@@ -1,18 +1,19 @@
 // `/panduan` — step-by-step user guide for gerai owners and Kasir staff (plain Indonesian, readers 35–55+).
 // Content is data (`GUIDES`), rendered by `renderPanduan`. Every screenshot is produced by `scripts/panduan/` from
 // the real screens with synthetic data; the numbered markers in an image match the numbered steps beside it. Screens
-// are captured as Kasir wherever possible so no cost or margin figure appears on a public page (visual 09 §6.2).
+// are captured as Kasir wherever possible so no cost, margin, balance or discount figure appears on a public page
+// (visual 09 §6.2).
 import { escapeHtml as e } from "../http/pages"
 import SHOT_SIZES from "./panduan-shots.json"
 
 export interface GuideShot {
-  /** File stem under `/panduan/` (`<file>.webp`, plus `<file>-hp.webp` for narrow screens when it exists). */
+  /** File stem under `/panduan/` (`<file>.webp`, plus `<file>-hp.webp` for narrow screens). */
   file: string
   /** What the image shows, for screen readers and when images are off (10–125 chars). */
   alt: string
   /** Visible caption under the image. */
   caption: string
-  /** Derived: a picture at most NARROW_MAX_PX wide (a single card, a dialog, a phone screen) sits beside its steps. */
+  /** Derived: a picture at most NARROW_MAX_PX wide (a single card, a dialog) sits beside its steps on desktop. */
   narrow: boolean
 }
 
@@ -33,14 +34,14 @@ export interface Guide {
   /** Short label in the table of contents. */
   nav: string
   title: string
-  /** Who does this: shown as a small badge. */
+  /** Who does this: shown as a small role pill and used by the progressive role filter. */
   who: "Pemilik" | "Kasir" | "Pemilik & Kasir" | "Pelanggan"
   /** One or two sentences: when you need this guide and what you end up with. */
   intro: string
   /** What to have ready before starting. */
   need?: string[]
   parts: GuidePart[]
-  /** "Kalau …" notes: the mistakes people actually make. */
+  /** "Kalau ada kendala" notes: the mistakes people actually make. */
   tips?: string[]
 }
 
@@ -65,7 +66,7 @@ export const GUIDES: Guide[] = [
     title: "Mendaftar sebagai gerai mitra",
     who: "Pemilik",
     intro: "Dilakukan satu kali di awal. Anda membuat akun, mengisi data gerai, lalu menentukan alamat tempat kurir menjemput paket. Pengajuan ditinjau tim GeraiExpress sebelum gerai aktif.",
-    need: ["Alamat email yang aktif (kode verifikasi dikirim ke sini)", "Nomor WhatsApp gerai", "Alamat lengkap toko: kecamatan, kelurahan, nama jalan dan nomor"],
+    need: ["Alamat email yang aktif (kode verifikasi dikirim ke sini)", "Nomor WhatsApp gerai", "Alamat lengkap toko: kecamatan, kelurahan, nama jalan, nomor, dan nama penanggung jawab penjemputan"],
     parts: [
       {
         title: "Tahap 1 dari 3 — Buat akun pemilik",
@@ -75,7 +76,7 @@ export const GUIDES: Guide[] = [
           s(`Buka email, salin kodenya, lalu isi di kolom ${b("Kode verifikasi")}.`),
           s(`Tekan ${b("Verifikasi")}.`),
         ],
-        shot: shot("daftar-2-kode", "Formulir pendaftaran langkah 1: kolom kode verifikasi 6 angka dan tombol Verifikasi", "Kode 6 angka dari email diisi di sini."),
+        shot: shot("daftar-2-kode", "Formulir pendaftaran tahap 1: kolom kode verifikasi 6 angka dan tombol Verifikasi", "Kode 6 angka dari email diisi di sini."),
       },
       {
         steps: [
@@ -88,29 +89,31 @@ export const GUIDES: Guide[] = [
       {
         title: "Tahap 2 dari 3 — Identitas gerai",
         steps: [
-          s(`Isi ${b("Nama gerai")}. Alamat situs gerai (contoh: <code>namagerai.geraimitra.com</code>) dibuat otomatis dari nama ini.`),
-          s(`Isi ${b("WhatsApp gerai")} dan ${b("Email untuk akun Mengantar")}. Email ini dipakai untuk masuk ke akun Mengantar gerai Anda nanti, jadi pakai email yang benar-benar Anda pegang.`),
+          s(`Isi ${b("Nama gerai")}. Alamat situs gerai (contoh: <code>namagerai.geraimitra.com</code>) dibuat otomatis dari nama ini dan bisa diganti lewat tombol ${b("Ubah")}.`),
+          s(`Isi ${b("WhatsApp gerai")} dan ${b("Email untuk akun Mengantar")}. Email ini satu-satunya jalan masuk ke akun Mengantar gerai Anda nanti, jadi pakai email yang benar-benar Anda pegang.`),
           s(`Tekan ${b("Lanjut ke Titik Jemput")}.`),
         ],
-        shot: shot("daftar-4-gerai", "Formulir pendaftaran langkah 2: nama gerai, alamat situs otomatis, WhatsApp gerai, dan email akun Mengantar", "Alamat situs gerai muncul otomatis di bawah nama gerai."),
+        shot: shot("daftar-4-gerai", "Formulir pendaftaran tahap 2: nama gerai, alamat situs otomatis, WhatsApp gerai, dan email akun Mengantar", "Alamat situs gerai muncul otomatis di bawah nama gerai."),
       },
       {
         title: "Tahap 3 dari 3 — Titik jemput kurir",
         steps: [
-          s(`Ketik nama ${b("Kecamatan")}, pilih dari daftar, lalu pilih ${b("Kelurahan / Desa")}. Kode pos terisi sendiri.`),
-          s(`Isi ${b("Alamat lengkap titik jemput")}: nama jalan, nomor, dan patokan.`),
+          s(`Ketik nama kecamatan di kolom ${b("Wilayah")}, pilih kecamatannya, lalu pilih kelurahan atau desa dari daftar yang sama. Kode pos terisi otomatis (tekan ${b("Ubah kode pos")} bila berbeda).`),
+          s(`Isi ${b("Alamat lengkap titik jemput")}: nama jalan, nomor, RT/RW, dan patokan agar kurir mudah menemukan toko.`),
+          s(`Isi ${b("PIC penjemputan")} (nama penanggung jawab di toko) dan ${b("HP PIC")}.`),
           s(`Centang persetujuan, lalu tekan ${b("Ajukan Gerai")}.`),
         ],
-        shot: shot("daftar-5-titik-jemput", "Formulir pendaftaran langkah 3: kecamatan, kelurahan, alamat titik jemput, dan tombol Ajukan Gerai", "Alamat ini yang didatangi kurir saat menjemput paket."),
+        shot: shot("daftar-5-titik-jemput", "Formulir pendaftaran tahap 3: kolom Wilayah, alamat titik jemput, PIC penjemputan, dan tombol Ajukan Gerai", "Alamat ini yang didatangi kurir saat menjemput paket."),
       },
       {
-        steps: [s(`Selesai. Halaman ${b("Status Pengajuan")} menampilkan perkembangannya. Anda juga menerima email saat pengajuan disetujui.`)],
+        steps: [s(`Selesai. Halaman ${b("Status Pengajuan")} menampilkan perkembangannya dari Diajukan hingga Aktif. Anda juga menerima email saat pengajuan disetujui.`)],
         shot: shot("daftar-6-status", "Halaman Status Pengajuan setelah formulir dikirim", "Pantau status pengajuan di halaman ini."),
       },
     ],
     tips: [
-      "Kode verifikasi tidak masuk? Periksa folder Spam, tunggu satu menit, lalu minta kode baru.",
-      "Kecamatan tidak ketemu? Ketik minimal 3 huruf dan pilih dari daftar yang muncul, jangan diketik sampai habis.",
+      "Kode verifikasi tidak masuk? Periksa folder Spam, tunggu satu menit, lalu tekan Kirim ulang.",
+      "Kecamatan tidak ditemukan di kolom Wilayah? Ketik minimal 3 huruf lalu pilih dari daftar yang muncul, jangan diketik sampai habis.",
+      "Pengajuan diminta diperbaiki? Masuk lagi ke akun Anda lalu tekan Perbaiki pengajuan—isian lama sudah tersimpan sehingga Anda tinggal memperbaiki bagian yang diminta.",
     ],
   },
   {
@@ -118,13 +121,21 @@ export const GUIDES: Guide[] = [
     nav: "Persiapan pertama",
     title: "Menyiapkan gerai setelah disetujui",
     who: "Pemilik",
-    intro: "Tiga hal yang perlu beres sebelum melayani pelanggan pertama: saldo Mengantar, printer, dan akun untuk kasir. Semuanya ada di menu Pengaturan.",
+    intro: "Empat hal yang perlu disiapkan sebelum melayani pelanggan pertama: profil dan titik jemput, saldo Mengantar, printer label, dan akun untuk kasir. Semuanya ada di menu Pengaturan.",
     parts: [
+      {
+        title: "Profil gerai dan pin lokasi jemput",
+        steps: [
+          s(`Buka ${b("Pengaturan")} lalu ${b("Profil Gerai")}. Anda bisa mengunggah ${b("Logo & Ikon Gerai")} dan mengisi ${b("Jam buka")} supaya tampil di situs gerai dan struk pelanggan.`),
+          s(`Di bagian ${b("Alamat jemput")}, tekan ${b("Pakai lokasi saya")} saat berada di toko atau geser pin di peta agar kurir (termasuk Pos Indonesia) mendapat titik jemput yang tepat, lalu tekan ${b("Simpan")}.`),
+        ],
+        shot: shot("siap-0-profil", "Halaman Profil Gerai: logo, identitas toko, kolom Wilayah, tombol Pakai lokasi saya, dan peta titik jemput", "Titik pin di peta membantu kurir menemukan lokasi toko tanpa salah alamat."),
+      },
       {
         title: "Akun Mengantar dan saldo ongkir",
         steps: [
           s(`Buka ${b("Pengaturan")} lalu ${b("Mengantar")}. Tulisan ${b("Sinkron otomatis aktif")} berarti gerai sudah terhubung; status kiriman diperbarui sendiri setiap jam.`),
-          s(`Tekan ${b("Buka Mengantar")}. Saat pertama kali masuk, tekan ${b("Lupa Password")} di halaman Mengantar untuk membuat kata sandi, memakai email akun Mengantar yang Anda isi waktu mendaftar.`),
+          s(`Tekan ${b("Buka Mengantar")}. Saat pertama kali masuk, tekan ${b("Lupa Password")} di halaman Mengantar untuk membuat kata sandi, memakai email akun Mengantar yang Anda isi saat mendaftar.`),
           s(`Isi saldo di Mengantar. Saldo inilah yang terpotong setiap kali resi Non-COD terbit.`),
         ],
         shot: shot("siap-1-mengantar", "Halaman Pengaturan Mengantar: status koneksi Sinkron otomatis aktif dan tombol Buka Mengantar", "Koneksi ke Mengantar dan jalan masuk untuk isi saldo."),
@@ -135,23 +146,29 @@ export const GUIDES: Guide[] = [
           s(`Buka ${b("Pengaturan")} lalu ${b("Printer & Struk")}.`),
           s(`Pilih ${b("Format label bawaan")} sesuai kertas di printer Anda. Kalau ragu, pakai ${b("10×15 · Paket + Bukti")}: satu lembar berisi label paket dan bukti kirim untuk pelanggan.`),
           s(`Tekan ${b("Cetak Uji Contoh")}. Ini memakai data contoh: tidak membuat kiriman dan tidak memotong saldo.`),
-          s(`Kalau barcode tampak pudar, ganti ${b("Ketebalan cetak")} ke ${b("Tebal")}.`),
         ],
-        shot: shot("siap-3-printer", "Halaman Printer dan Struk: pilihan format label, pratinjau label, tombol Cetak Uji Contoh, dan ketebalan cetak", "Pratinjau di kanan berubah mengikuti format yang dipilih."),
+        shot: shot("siap-3-printer", "Halaman Printer dan Struk: pilihan format label bawaan, pratinjau label, dan tombol Cetak Uji Contoh", "Pratinjau berubah langsung mengikuti format kertas yang dipilih."),
       },
       {
-        title: "Mengundang kasir",
+        title: "Ketebalan cetak di perangkat ini",
+        steps: [s(`Kalau barcode tampak pudar di kertas thermal tipis, gulir ke bawah lalu ganti ${b("Ketebalan cetak")} ke ${b("Tebal")}. Pengaturan ini langsung tersimpan khusus untuk perangkat yang sedang dipakai.`)],
+        shot: shot("siap-4-tebal", "Kartu Printer di perangkat ini dengan pilihan ketebalan cetak Normal dan Tebal", "Pilihan Tebal membuat garis barcode lebih pekat saat dipindai kurir."),
+      },
+      {
+        title: "Mengundang kasir & mengatur izin COD",
         steps: [
           s(`Buka ${b("Pengaturan")} lalu ${b("Anggota")}.`),
-          s(`Ketik email kasir di ${b("Undang kasir")}, lalu tekan ${b("Kirim Undangan")}.`),
-          s(`Kasir membuka tautan di emailnya, mengisi nama dan kata sandi sendiri. Undangan berlaku 7 hari.`),
+          s(`Ketik email kasir di ${b("Undang kasir")}, lalu tekan ${b("Kirim Undangan")}. Kasir membuka tautan di emailnya untuk mengisi nama dan kata sandi sendiri (undangan berlaku 7 hari).`),
+          s(`Atur tombol geser ${b("Kasir boleh bayar COD")} bila kasir diizinkan menyerahkan uang pencairan COD ke pengirim di loket. Bila dimatikan, hanya pemilik yang boleh mencairkannya.`),
         ],
-        shot: shot("siap-2-anggota", "Halaman Anggota: daftar pemilik dan kasir, serta formulir undang kasir lewat email", "Kasir punya akun sendiri; kata sandi pemilik tidak perlu dibagikan."),
+        shot: shot("siap-2-anggota", "Halaman Anggota: daftar anggota, formulir undang kasir lewat email, dan pengaturan izin kasir bayar COD", "Kasir punya akun sendiri; kata sandi pemilik tidak perlu dibagikan."),
       },
     ],
     tips: [
       "Kasir tidak bisa melihat harga modal, laba, dan saldo. Angka itu hanya tampil di akun pemilik.",
-      "Kasir berhenti bekerja? Buka Anggota, tekan Cabut Akses di sebelah namanya.",
+      "Ingin memilih ekspedisi mana saja yang tampil di kasir, atau mengubah cara serah (Dijemput kurir / Antar ke agen)? Atur di Pengaturan › Ekspedisi Aktif.",
+      "Ingin menawarkan bubble wrap, kardus, atau biaya layanan loket? Tambahkan itemnya di Pengaturan › Packing & Biaya.",
+      "Kasir berhenti bekerja? Buka Pengaturan › Anggota, tekan Cabut Akses di sebelah namanya.",
       "Di komputer, atur ukuran kertas di driver printer sama dengan label (misalnya 100×150 mm) dan skala cetak 100%.",
     ],
   },
@@ -160,22 +177,29 @@ export const GUIDES: Guide[] = [
     nav: "Mengenal layar",
     title: "Mengenal layar utama",
     who: "Pemilik & Kasir",
-    intro: "Begitu masuk, Anda melihat Dashboard. Empat bagian ini yang paling sering dipakai sehari-hari.",
+    intro: "Begitu masuk, Anda melihat Dashboard. Enam bagian ini yang paling sering dipakai sehari-hari, baik di komputer maupun di HP.",
     parts: [
       {
         steps: [
-          s(`${b("Kiriman Baru")}: tombol untuk mulai melayani pelanggan. Di komputer ada di kiri atas; di HP berupa tombol ${b("+")} di tengah bawah.`),
-          s(`${b("Cek Ongkir & Resi")}: bandingkan ongkir tanpa membuat kiriman, atau lacak paket.`),
-          s(`${b("Kiriman")}: daftar semua paket, serah terima ke kurir, dan paket retur.`),
-          s(`${b("Perlu dikerjakan")}: pengingat hari ini, misalnya paket yang menunggu dijemput kurir.`),
+          s(`${b("Kiriman Baru")}: tombol untuk mulai melayani pelanggan. Di komputer ada di kiri atas (di sebelahnya ada tombol ${b("Scan QR")}); di HP berupa tombol ${b("+")} biru di tengah bawah.`),
+          s(`${b("Cek Ongkir & Resi")}: bandingkan ongkir tanpa membuat kiriman, atau lacak paket pelanggan dengan cepat.`),
+          s(`${b("Kiriman")}: daftar semua paket, serah terima ke kurir, cetak resi massal, meja retur, dan kendala klaim.`),
+          s(`${b("Perlu dikerjakan")}: pengingat harian yang langsung bisa diketuk, misalnya paket belum dibayar atau menunggu dijemput kurir.`),
         ],
-        shot: shot("mulai-dashboard", "Dashboard kasir dengan empat penanda: tombol Kiriman Baru, menu Cek Ongkir dan Resi, menu Kiriman, dan kotak Perlu dikerjakan", "Dashboard: tampilan pertama setelah masuk."),
+        shot: shot("mulai-dashboard", "Dashboard kasir dengan empat penanda: tombol Kiriman Baru, Cek Ongkir dan Resi, Kiriman, dan kotak Perlu dikerjakan", "Dashboard: tampilan pertama setelah masuk. Di HP, menu lainnya ada di tombol Lainnya pojok kanan bawah."),
       },
       {
-        title: "Di HP",
-        steps: [s(`Di HP, menu pindah ke bawah layar: ${b("Beranda")}, ${b("Cek Ongkir")}, tombol ${b("+")}, ${b("Kiriman")}, dan ${b("Lainnya")} untuk menu selebihnya.`)],
-        shot: shot("hp-1-dashboard", "Dashboard di layar HP dengan menu di bagian bawah dan tombol tambah di tengah", "Tampilan di HP."),
+        title: "Cari cepat & memperbesar tulisan",
+        steps: [
+          s(`Pakai kotak ${b("Cari menu, INV, resi, atau HP…")} di bagian atas (ikon kaca pembesar di HP) untuk melompat ke menu mana saja atau langsung mencari kiriman tanpa bolak-balik halaman.`),
+          s(`Huruf terasa kecil? Ketuk ikon profil di kanan atas, lalu pilih ${b("Ukuran Teks")} (${b("100%")}, ${b("112%")}, atau ${b("125%")}). Di menu yang sama juga ada tautan ${b("Halaman Publik Gerai")} dan ${b("Bantuan & Panduan")}.`),
+        ],
+        shot: shot("mengenal-2-akun", "Bilah atas dan menu akun dengan kolom pencarian cepat serta pilihan Ukuran Teks 100, 112, dan 125 persen", "Atur ukuran huruf sesuai kenyamanan mata Anda kapan saja."),
       },
+    ],
+    tips: [
+      "Di akun pemilik, Dashboard juga menampilkan ringkasan harian, grafik pengiriman, dan menu Keuangan untuk memantau kas loket serta saldo Mengantar.",
+      "Lupa kata sandi saat mau masuk? Tekan Lupa kata sandi di halaman Masuk, lalu ikuti tautan yang dikirim ke email Anda.",
     ],
   },
   {
@@ -188,21 +212,22 @@ export const GUIDES: Guide[] = [
     parts: [
       {
         steps: [
-          s(`Buka ${b("Cek Ongkir & Resi")} lalu ${b("Cek Ongkir")}. Ketik nama kecamatan tujuan.`),
+          s(`Buka ${b("Cek Ongkir & Resi")} lalu ${b("Cek Ongkir")}. Ketik nama kecamatan tujuan di kolom ${b("Kecamatan tujuan")}.`),
           s(`Pilih kecamatan yang benar dari daftar. Perhatikan kota dan provinsinya, karena nama kecamatan bisa sama.`),
         ],
-        shot: shot("ongkir-1-kecamatan", "Halaman Cek Ongkir Cepat: kolom kecamatan tujuan diisi tebet dan daftar hasil pencarian wilayah", "Ketik beberapa huruf, lalu pilih dari daftar."),
+        shot: shot("ongkir-1-kecamatan", "Halaman Cek Ongkir Cepat: kolom kecamatan tujuan diisi tebet dan daftar hasil pencarian wilayah", "Ketik minimal 3 huruf, lalu pilih dari daftar."),
       },
       {
         steps: [
-          s(`Daftar ekspedisi muncul, diurutkan dari yang paling murah. Tanda ${b("Termurah")} dan ${b("Tercepat")} membantu pelanggan memilih.`),
-          s(`Pelanggan setuju? Tekan ${b("Buat Kiriman dari Tarif Ini")} pada ekspedisi yang dipilih. Anda langsung dibawa ke layar kiriman dengan data yang sudah terisi.`),
+          s(`Daftar ekspedisi muncul otomatis, diurutkan dari yang paling murah. Tanda ${b("Termurah")} dan ${b("Tercepat")} membantu pelanggan memilih; untuk paket 5 kg ke atas (Non-COD), tab ${b("Cargo ≥ 5 kg")} terbuka otomatis.`),
+          s(`Pelanggan setuju? Tekan ${b("Buat Kiriman dari Tarif Ini")} pada ekspedisi yang dipilih. Anda langsung dibawa ke layar kiriman dengan tujuan, berat, dan ekspedisi yang sudah terisi.`),
         ],
         shot: shot("ongkir-2-hasil", "Hasil cek ongkir: daftar ekspedisi dengan tarif publik, tanda Termurah dan Tercepat, serta tombol Buat Kiriman dari Tarif Ini", "Harga yang tampil adalah harga untuk pelanggan."),
       },
     ],
     tips: [
       "Paket besar tapi ringan (bantal, boneka)? Isi juga Ukuran P × L × T. Ongkir memakai berat volume bila lebih besar dari berat timbangan.",
+      "Paket berisi baterai, cairan, atau parfum? Centang Barang berbahaya (DG)—hanya ekspedisi yang mendukung (SiCepat & iDexpress) yang akan tampil.",
       "Beberapa ekspedisi baru menampilkan tarif setelah Nilai barang diisi. Keterangannya tertulis di barisnya.",
     ],
   },
@@ -218,7 +243,7 @@ export const GUIDES: Guide[] = [
         title: "Pengirim dan penerima",
         steps: [
           s(`Tekan ${b("Kiriman Baru")}. Di kotak ${b("Pengirim")}, pilih nama pelanggan. Pelanggan baru? Tekan ${b("Pengirim Baru")}.`),
-          s(`Di kotak ${b("Penerima")}, pilih dari daftar atau tekan ${b("Penerima Baru")}. Kecamatan penerima otomatis menjadi tujuan kiriman.`),
+          s(`Di kotak ${b("Penerima")}, pilih dari daftar atau tekan ${b("Penerima Baru")}. Kecamatan penerima otomatis menjadi tujuan kiriman. Mau cek harga dulu sebelum mendata penerima? Tekan ${b("Cek ongkir tanpa penerima")}.`),
         ],
         shot: shot("kirim-1-pengirim-penerima", "Layar Kiriman Satuan: daftar pilihan pengirim di kiri dan daftar pilihan penerima di kanan", "Pelanggan lama tinggal dipilih; ketik nama atau nomor HP untuk mencari."),
       },
@@ -226,21 +251,21 @@ export const GUIDES: Guide[] = [
         title: "Detail paket",
         steps: [
           s(`Pilih ${b("Non-COD")} bila ongkir dibayar pelanggan di loket.`),
-          s(`Isi berat. Tombol cepat ${b("500 g")}, ${b("1 kg")}, ${b("2 kg")}, ${b("5 kg")} bisa dipakai.`),
-          s(`Tulis ${b("Isi paket")} dengan jujur, misalnya “Pakaian”.`),
+          s(`Isi berat. Tombol cepat ${b("500 g")}, ${b("1 kg")}, ${b("2 kg")}, ${b("5 kg")} bisa dipakai. Bila paket butuh bubble wrap, ukuran P×L×T, atau instruksi kurir, buka ${b("+ Ukuran P×L×T, Packing & Opsi Lain")}.`),
+          s(`Tulis ${b("Isi paket")} dengan jujur, misalnya “Pakaian”, beserta jumlah barangnya.`),
         ],
         shot: shot("kirim-2-detail-paket", "Kotak Detail Paket: pilihan Non-COD, COD Barang, COD Ongkir, berat paket, dan isi paket", "Berat boleh diisi dalam gram atau kg."),
       },
       {
         title: "Pilih ekspedisi",
-        steps: [s(`Ongkir dihitung otomatis. Tekan ${b("Pilih")} pada ekspedisi yang diinginkan pelanggan.`)],
-        shot: shot("kirim-3-pilih-ekspedisi", "Kotak Pilihan Ekspedisi: daftar kurir dengan estimasi dan tarif publik, J&T Express dipilih", "Baris yang dipilih diberi tanda."),
+        steps: [s(`Ongkir dihitung otomatis. Ketuk atau pilih baris ekspedisi yang diinginkan pelanggan (di komputer bisa menekan barisnya atau tombol ${b("Pilih")}).`)],
+        shot: shot("kirim-3-pilih-ekspedisi", "Kotak Pilihan Ekspedisi: daftar kurir dengan estimasi dan tarif publik, J&T Express dipilih", "Baris yang dipilih diberi tanda biru."),
       },
       {
         title: "Bayar dan cetak",
         steps: [
           s(`Pilih cara bayar: ${b("QRIS gerai")}, ${b("Tunai")}, ${b("Transfer")}, atau ${b("Bayar nanti")}.`),
-          s(`Kalau tunai, isi ${b("Uang diterima")}. Kembalian dihitung otomatis.`),
+          s(`Kalau tunai, isi ${b("Uang diterima")} atau tekan tombol cepat ${b("Uang pas")}. Kembalian dihitung otomatis.`),
           s(`Centang ${b("Isi paket bukan barang terlarang atau berbahaya")} setelah menanyakannya ke pelanggan.`),
           s(`Tekan ${b("Tandai Lunas & Cetak")}.`),
         ],
@@ -248,16 +273,17 @@ export const GUIDES: Guide[] = [
       },
       {
         steps: [
-          s(`Resi terbit. Nomor resi dari ekspedisi tampil di layar, setelah tulisan AWB.`),
-          s(`Tekan ${b("Cetak Label")}, tempel label di paket, berikan bukti kirim ke pelanggan.`),
+          s(`Resi terbit. Nomor resi dari ekspedisi tampil di layar setelah tulisan AWB (tekan ${b("Salin Resi")} bila ingin dikirim ke WhatsApp pelanggan).`),
+          s(`Tekan ${b("Cetak Label")}, tempel label di paket, lalu berikan bukti kirim ke pelanggan.`),
         ],
-        shot: shot("kirim-5-resi-terbit", "Layar setelah resi terbit: nomor AWB, status Lunas, dan tombol Cetak Label", "Resi terbit dalam beberapa detik."),
+        shot: shot("kirim-5-resi-terbit", "Layar setelah resi terbit: nomor AWB, tombol Salin Resi, status Lunas, dan tombol Cetak Label", "Resi terbit dalam beberapa detik."),
       },
     ],
     tips: [
-      "Tombol utama tidak bisa ditekan? Biasanya ada yang belum diisi: pengirim, penerima, ekspedisi, isi paket, atau centang barang terlarang.",
-      "Muncul “Menunggu saldo”? Saldo Mengantar gerai tidak cukup. Kiriman tersimpan dan terbit otomatis setelah pemilik mengisi saldo.",
+      "Tombol utama tidak bisa ditekan? Biasanya ada yang belum diisi: pengirim, penerima, ekspedisi, isi paket, uang diterima (jika tunai), atau centang barang terlarang.",
+      "Muncul “Menunggu saldo”? Saldo Mengantar gerai tidak cukup. Kiriman sudah tersimpan—jangan buat ulang; lihat panduan Lunasi & batalkan setelah pemilik mengisi saldo.",
       "Pelanggan belum bayar? Pilih Bayar nanti. Kiriman tercatat “Belum dibayar” dan muncul di pengingat Dashboard.",
+      "Punya tablet atau HP kedua di meja loket? Tekan Layar Pelanggan di kanan atas Kiriman Satuan untuk menampilkan rincian ongkir dan QRIS langsung ke hadapan pelanggan.",
     ],
   },
   {
@@ -269,44 +295,56 @@ export const GUIDES: Guide[] = [
     parts: [
       {
         steps: [
-          s(`Pilih ukuran kertas yang terpasang di printer.`),
+          s(`Pilih ukuran kertas yang terpasang di printer: ${b("10×15 · Paket + Bukti")}, ${b("10×10 · Paket saja")}, ${b("10×15 · Paket saja")}, atau ${b("Roll 58 mm")} (untuk printer thermal Bluetooth).`),
           s(`Periksa pratinjau: nama penerima, tujuan, dan tulisan ${b("NON-COD")} atau ${b("COD")} harus benar.`),
-          s(`Tekan ${b("Cetak")}. Di komputer dengan printer biasa, pakai ${b("Buka PDF / Cetak Sistem")}.`),
+          s(`Tekan ${b("Cetak")} (atau ${b("Cetak Bluetooth")} untuk roll 58 mm). Di komputer dengan printer biasa atau bila ingin mencetak lewat dialog sistem, pakai ${b("Buka PDF / Cetak Sistem")} atau ${b("Unduh PDF")}.`),
         ],
         shot: shot("cetak-1-laci", "Jendela Pratinjau dan Atur Cetak: empat pilihan ukuran kertas, tombol Cetak dan Buka PDF, serta pratinjau label 100×150 mm", "Pratinjau menampilkan label persis seperti yang akan tercetak."),
       },
     ],
     tips: [
-      "Label rusak atau macet? Cetak ulang dari halaman kiriman. Anda diminta menulis alasan singkat (misalnya “label sobek”) supaya tidak ada label ganda yang tertempel di paket lain.",
-      "Hasil cetak terpotong? Ukuran kertas di printer tidak sama dengan format yang dipilih. Samakan dulu, lalu cetak dengan skala 100%.",
+      "Label rusak atau kertas macet? Cetak ulang dari halaman kiriman. Anda diminta menulis alasan singkat (misalnya “label sobek”) supaya tidak ada label ganda yang tertempel di paket lain.",
+      "Mau mencetak banyak resi sekaligus dalam satu PDF? Buka Kiriman › Cetak Resi Massal—pilih hingga 50 paket pada tab Belum Cetak, lalu tekan Cetak.",
+      "Hasil cetak terpotong? Ukuran kertas di printer tidak sama dengan format yang dipilih. Samakan dulu, lalu cetak dengan skala 100% tanpa tepi kosong.",
     ],
   },
   {
     id: "cod",
-    nav: "Kiriman COD",
-    title: "Kiriman COD (bayar di tempat)",
-    who: "Kasir",
-    intro: "Untuk pelanggan yang berjualan online: pembeli membayar ke kurir saat paket tiba. Langkahnya sama dengan kiriman biasa, bedanya ada di Detail Paket.",
-    need: ["Nomor WhatsApp pengirim sudah terverifikasi (lihat tanda “WA terverifikasi” di bawah namanya)", "Harga barang yang harus ditagih ke pembeli"],
+    nav: "Kirim & cairkan COD",
+    title: "Kiriman COD dan pencairan ke pengirim",
+    who: "Pemilik & Kasir",
+    intro: "Untuk pelanggan yang berjualan online: pembeli membayar ke kurir saat paket tiba. Setelah dana masuk ke saldo Mengantar, hak penjual dicairkan dari halaman detail kiriman.",
+    need: ["Nomor WhatsApp pengirim sudah terverifikasi (lihat tanda “WA terverifikasi” di bawah namanya)", "Harga barang yang harus ditagih ke pembeli (minimal Rp10.000)"],
     parts: [
       {
+        title: "Membuat kiriman COD",
         steps: [
           s(`Di Detail Paket, pilih ${b("COD Barang")}.`),
           s(`Isi ${b("Harga barang (COD)")} sesuai harga jual pelanggan.`),
-          s(`Pilih siapa yang menanggung ${b("Biaya COD")}: ${b("Dibayar penerima")} (ditambahkan ke tagihan pembeli) atau ${b("Dipotong pengirim")} (dipotong dari uang yang diterima penjual).`),
+          s(`Pilih siapa yang menanggung ${b("Biaya COD")}: ${b("Dibayar penerima")} (ditambahkan ke tagihan pembeli), ${b("Dipotong pengirim")} (dipotong dari uang penjual), atau ${b("COD all-in")} (pembeli cukup membayar tepat sebesar harga barang).`),
         ],
-        shot: shot("cod-1-harga-barang", "Kotak Detail Paket untuk COD: pilihan COD Barang, kolom harga barang COD, dan pilihan siapa yang menanggung biaya COD", "Tiga isian yang membedakan COD dari kiriman biasa."),
+        shot: shot("cod-1-harga-barang", "Kotak Detail Paket untuk COD: pilihan COD Barang, kolom harga barang COD, dan pilihan penanggung biaya COD", "Tiga isian yang membedakan COD dari kiriman biasa."),
       },
       {
         steps: [
           s(`Periksa ringkasan sebelum mencetak: ${b("Ditagih kurir ke penerima")} adalah uang yang dibayar pembeli; ${b("Estimasi cair ke pengirim")} adalah uang yang nanti diterima penjual.`),
-          s(`Bacakan dua angka itu ke pelanggan, lalu tekan ${b("Simpan & Cetak")}. Tidak ada yang dibayar di loket.`),
+          s(`Bacakan kedua angka itu ke pelanggan, lalu tekan ${b("Simpan & Cetak")}. Tidak ada ongkir yang dibayar di loket (kecuali tambahan packing).`),
         ],
         shot: shot("cod-2-ringkasan", "Ringkasan kiriman COD: ongkir, tagihan kurir ke penerima, estimasi cair ke pengirim, dan bayar di loket Rp 0", "Pastikan pelanggan setuju dengan kedua angka ini."),
       },
+      {
+        title: "Mencairkan uang COD ke pengirim",
+        steps: [
+          s(`Setelah paket diterima pembeli dan dana COD masuk ke saldo Mengantar, buka detail INV di menu ${b("Kiriman")}. Periksa baris ${b("Hak COD pengirim")} untuk melihat sisa yang harus dibayarkan.`),
+          s(`Isi ${b("Nominal pencairan")} lalu pilih cara bayar ke pengirim: ${b("Tunai")} atau ${b("Transfer")}.`),
+          s(`Tekan ${b("Cairkan ke Pengirim")} untuk mencatat uang sudah diserahkan.`),
+        ],
+        shot: shot("cod-3-cairkan", "Detail kiriman COD: hak COD pengirim, kolom nominal pencairan, Tunai atau Transfer, dan tombol Cairkan ke Pengirim", "Pencairan tercatat di riwayat pembayaran kiriman."),
+      },
     ],
     tips: [
-      "Uang COD tidak langsung ada. Kurir menagih pembeli, lalu dana masuk ke saldo Mengantar gerai setelah paket diterima. Baru setelah itu hak penjual dibayarkan dari halaman kiriman.",
+      "Saat memilih penerima, perhatikan lencana Riwayat COD & Skor Mengantar (Aman, Waspada, atau Risiko tinggi) untuk membantu penjual menghindari pembeli yang sering menolak COD.",
+      "Pemilik dapat mencairkan lebih dulu sebelum dana cair di Mengantar dengan mengisi kolom Alasan bayar sebelum cair. Untuk mengizinkan kasir mencairkan COD yang sudah cair, aktifkan Kasir boleh bayar COD di Pengaturan › Anggota.",
       "Pembeli menolak paket? Paket kembali ke gerai sebagai retur. Lihat panduan Paket retur di bawah.",
       "COD Ongkir dipakai bila pembeli hanya membayar ongkirnya saat paket tiba, tanpa harga barang.",
     ],
@@ -314,20 +352,95 @@ export const GUIDES: Guide[] = [
   {
     id: "pengirim-baru",
     nav: "Pelanggan baru",
-    title: "Menambah pengirim baru",
+    title: "Menambah dan memverifikasi pelanggan baru",
     who: "Kasir",
     intro: "Pelanggan yang baru pertama kali kirim cukup didata sekali. Kunjungan berikutnya tinggal dipilih dari daftar.",
     parts: [
       {
+        title: "Menyimpan pengirim baru",
         steps: [
-          s(`Di kotak Pengirim tekan ${b("Pengirim Baru")}, lalu isi ${b("Nama pengirim asli")}.`),
-          s(`Isi ${b("Nomor WhatsApp")}. Nomor ini dipakai untuk menghubungi pengirim bila paket retur dan untuk kiriman COD.`),
-          s(`Tekan ${b("Simpan")}.`),
+          s(`Di kotak Pengirim tekan ${b("Pengirim Baru")}. Pilih ${b("Walk-in")} untuk pelanggan umum, atau ${b("Dropship")} bila pelanggan ingin nama tokonya tercetak di label. Isi ${b("Nama pengirim")} (atau ${b("Nama pengirim asli")} pada mode Dropship).`),
+          s(`Isi ${b("Nomor WhatsApp")}. Nomor ini dipakai untuk mengabari pengirim bila paket retur dan untuk kiriman COD. Alamat pengirim bersifat opsional (di HP ada di bawah ${b("+ Tambah alamat (opsional)")}).`),
+          s(`Tekan ${b("Simpan")} (di HP tertulis ${b("Simpan & pakai")}).`),
         ],
-        shot: shot("kontak-1-pengirim-baru", "Jendela tambah pengirim baru: nama pengirim asli, nomor WhatsApp, dan tombol Simpan", "Jendela ini hanya tertutup lewat tombol Simpan atau Batal, supaya isian tidak hilang karena salah sentuh."),
+        shot: shot("kontak-1-pengirim-baru", "Formulir pengirim baru: pilihan Walk-in atau Dropship, nama pengirim, nomor WhatsApp, dan tombol Simpan", "Di komputer terbuka sebagai jendela; di HP langsung terbuka di dalam kartu Pengirim."),
+      },
+      {
+        title: "Verifikasi WhatsApp pengirim (wajib untuk COD)",
+        steps: [
+          s(`Untuk kiriman COD, tekan ${b("Kirim pesan uji")} di bawah nama pengirim yang baru dipilih, lalu kirim pesan WhatsApp yang terbuka ke nomor pengirim.`),
+          s(`Tanyakan apakah pesan masuk di HP pengirim. Jika sudah diterima, tekan ${b("Pengirim sudah menerima")} agar tanda ${b("WhatsApp terverifikasi di loket")} aktif.`),
+        ],
+        shot: shot("kontak-2-verifikasi", "Kartu pengirim di layar kasir dengan tombol Kirim pesan uji dan Pengirim sudah menerima untuk verifikasi WhatsApp", "Verifikasi cukup dilakukan satu kali untuk setiap nomor WhatsApp pengirim."),
       },
     ],
-    tips: ["Untuk kiriman COD, nomor WhatsApp pengirim perlu dikonfirmasi dulu. Ikuti petunjuk verifikasi yang muncul di layar setelah pengirim disimpan."],
+    tips: [
+      "Menambah Penerima Baru caranya serupa: tekan Penerima Baru, isi nama, nomor HP, lalu ketik kecamatan di kolom Wilayah, pilih kelurahannya (kode pos terisi otomatis), dan tulis alamat jalan.",
+      "Ingin mengubah nomor HP atau melihat semua riwayat paket seorang pelanggan? Buka menu Kontak › Data Pengirim atau Data Penerima.",
+    ],
+  },
+  {
+    id: "massal",
+    nav: "Paket massal",
+    title: "Mengirim banyak paket sekaligus",
+    who: "Kasir",
+    intro: "Untuk pelanggan online shop yang membawa puluhan paket dari satu pengirim. Alamat tidak perlu diketik satu per satu, cukup unggah berkas Excel atau CSV.",
+    need: ["Daftar penerima dalam berkas Excel (.xlsx) atau CSV, maksimal 200 baris dan 1 MB"],
+    parts: [
+      {
+        title: "Pilih pengirim, ekspedisi, dan mode COD",
+        steps: [
+          s(`Buka ${b("Buat Pengiriman")} lalu ${b("Paket Massal")}. Pilih pengirimnya (atau tekan ${b("Pengirim Baru")}).`),
+          s(`Pilih satu ekspedisi (tab ${b("Reguler")} atau ${b("Cargo ≥ 5 kg (Non-COD)")}) dan mode COD untuk seluruh baris paket.`),
+        ],
+        shot: shot("massal-1-layanan", "Halaman Paket Massal bagian atas: daftar pilihan pengirim, pilihan ekspedisi, dan mode COD", "Satu pengirim dan satu ekspedisi untuk semua paket dalam satu kiriman massal."),
+      },
+      {
+        title: "Unggah berkas dan periksa baris",
+        steps: [
+          s(`Tekan ${b("Unggah Excel/CSV")} untuk memilih berkas daftar penerima. Belum punya berkasnya? Tekan ${b("Unduh Template")} di sebelahnya, minta pelanggan mengisi satu baris per paket.`),
+          s(`Tekan ${b("Periksa Baris")}. Baris yang lengkap berstatus siap; baris yang bermasalah diberi keterangan apa yang perlu diperbaiki dan bisa langsung disesuaikan di layar.`),
+          s(`Bayar sekali untuk semua paket yang siap, lalu cetak labelnya sekaligus dari menu ${b("Kiriman")} › ${b("Cetak Resi Massal")}.`),
+        ],
+        shot: shot("massal-2-berkas", "Bagian Daftar paket di Paket Massal: tombol Unggah Excel/CSV, Unduh Template, dan tombol Periksa Baris", "Untuk 2–5 paket saja, Anda juga bisa langsung mengetik di tabel tanpa unggah berkas."),
+      },
+    ],
+    tips: [
+      "Baris dengan nominal COD dikirim sebagai COD; baris tanpa nominal dikirim biasa.",
+      "Berkas Excel dibaca dari lembar (sheet) pertama saja.",
+      "Ingin melihat lagi hasil kiriman massal sebelumnya? Buka Kiriman › Riwayat Massal.",
+    ],
+  },
+  {
+    id: "bayar-batal",
+    nav: "Lunasi & batalkan",
+    title: "Melunasi tagihan dan membatalkan kiriman",
+    who: "Pemilik & Kasir",
+    intro: "Dua hal yang sering terjadi setelah resi terbit: pelanggan datang melunasi paket “Bayar nanti”, atau pelanggan minta batal kirim sebelum paket dibawa kurir.",
+    parts: [
+      {
+        title: "Melunasi kiriman “Bayar nanti”",
+        steps: [
+          s(`Buka ${b("Kiriman")}, lalu ketuk tab ${b("Belum Dibayar")}. Semua kiriman yang belum dilunasi pelanggan terkumpul di sini.`),
+          s(`Tekan ${b("Tandai Lunas")} pada kiriman yang dibayar (atau buka nomor INV-nya lalu tekan ${b("Tandai Lunas")}).`),
+          s(`Pilih cara bayar (${b("QRIS")}, ${b("Tunai")}, atau ${b("Transfer")}), isi uang diterima bila tunai, lalu tekan ${b("Simpan Lunas")}.`),
+        ],
+        shot: shot("batal-1-lunas", "Halaman Kiriman pada tab Belum Dibayar dengan daftar tagihan belum lunas dan tombol Tandai Lunas", "Setelah disimpan lewat Tandai Lunas, status pembayaran langsung berubah menjadi Lunas."),
+      },
+      {
+        title: "Membatalkan kiriman atau pembayaran",
+        steps: [
+          s(`Buka nomor INV yang ingin dibatalkan dari menu ${b("Kiriman")}. Gulir ke bagian bawah kartu status lalu tekan tautan merah ${b("Batalkan kiriman atau pembayaran…")} (atau ${b("Batalkan kiriman…")}).`),
+          s(`Tulis ${b("Alasan pembatalan")} singkat (minimal 3 karakter, misalnya “pengirim batal kirim”).`),
+          s(`Tekan ${b("Batalkan Kiriman")} lalu konfirmasi ${b("Ya, Batalkan Kiriman")}. Jika hanya ingin membatalkan catatan bayar loket tanpa membatalkan resi, tekan ${b("Batalkan Pembayaran")}.`),
+        ],
+        shot: shot("batal-2-batalkan", "Detail kiriman dengan bagian pembatalan terbuka: kolom Alasan pembatalan, tombol Batalkan Pembayaran, dan Batalkan Kiriman", "Pembatalan kiriman hanya bisa dilakukan sebelum paket dipindai naik oleh kurir."),
+      },
+    ],
+    tips: [
+      "Kiriman tertahan di tab Menunggu Saldo karena saldo Mengantar kurang? Setelah pemilik mengisi saldo, buka detail INV-nya lalu tekan Bayar ke Mengantar & Terbitkan Resi—jangan buat kiriman baru.",
+      "Resi yang sudah dibatalkan tidak dapat dipakai lagi; pastikan label kertasnya dirobek supaya tidak ikut terbawa kurir.",
+    ],
   },
   {
     id: "pickup",
@@ -345,13 +458,13 @@ export const GUIDES: Guide[] = [
           s(`Pindai barcode di label setiap paket, atau ketik nomor resinya lalu tekan ${b("Tambah")}. Paket pindah ke daftar ${b("Dipindai")}.`),
           s(`Isi ${b("Nama kurir")}, ${b("No HP kurir")}, dan ${b("No. polisi")} kendaraannya.`),
           s(`Minta kurir tanda tangan di kotak ${b("Tanda tangan kurir")}.`),
-          s(`Tekan ${b("Selesai & Tanda Tangan")}.`),
+          s(`Tekan ${b("Selesai & Tanda Tangan")}. Jika paket diantar sendiri oleh gerai ke agen ekspedisi, pakai ${b("Diantar Mandiri ke Cabang")}.`),
         ],
         shot: shot("pickup-2-pindai-serah", "Halaman Manifest: pindai barcode, daftar dipindai, data kurir, kotak tanda tangan, dan tombol Selesai dan Tanda Tangan", "Daftar Belum dipindai harus kosong sebelum kurir pergi, seperti di gambar."),
       },
       {
-        steps: [s(`Tekan ${b("Cetak Surat Jalan")} bila kurir atau gerai perlu salinan kertasnya.`)],
-        shot: shot("pickup-3-surat-jalan", "Halaman setelah serah terima selesai dengan tautan Cetak Surat Jalan", "Surat Jalan tersimpan dan bisa dicetak kapan saja."),
+        steps: [s(`Tekan ${b("Cetak Surat Jalan")} bila kurir atau gerai perlu salinan kertasnya. Semua riwayat serah terima tersimpan di halaman ${b("Pickup & Surat Jalan")}.`)],
+        shot: shot("pickup-3-surat-jalan", "Halaman setelah serah terima selesai dengan tautan Cetak Surat Jalan", "Surat Jalan tersimpan dan bisa diunduh lagi kapan saja."),
       },
     ],
     tips: [
@@ -365,21 +478,25 @@ export const GUIDES: Guide[] = [
     nav: "Lacak paket",
     title: "Melacak paket",
     who: "Pemilik & Kasir",
-    intro: "Pelanggan menanyakan paketnya sudah sampai mana. Ada dua jalan: lewat daftar kiriman, atau langsung cari nomornya.",
+    intro: "Pelanggan menanyakan paketnya sudah sampai mana. Ada dua jalan: lewat daftar Kiriman, atau langsung cari satu nomor lewat Cek Resi.",
     parts: [
       {
-        steps: [s(`Buka ${b("Kiriman")}. Cari dengan nomor INV, nomor resi, nama, atau nomor HP. Kolom ${b("Status")} menunjukkan posisi terakhir tiap paket.`)],
-        shot: shot("lacak-2-daftar-kiriman", "Halaman Kiriman: kolom pencarian, pilihan periode, dan tabel kiriman berisi kurir, pengirim, penerima, tagihan, dan status", "Semua kiriman gerai dalam satu daftar."),
+        steps: [
+          s(`Buka ${b("Kiriman")}. Cari dengan nomor INV, nomor resi, nama, atau nomor HP. Anda juga bisa menyaring berdasarkan periode, status cetak, atau ${b("Semua pergerakan")} untuk mencari paket yang macet beberapa hari.`),
+        ],
+        shot: shot("lacak-2-daftar-kiriman", "Halaman Kiriman: kolom pencarian, pilihan periode, filter pergerakan, dan daftar kiriman beserta statusnya", "Semua kiriman gerai dalam satu daftar. Di HP, aksi massal ada di tombol titik tiga pojok kanan atas."),
       },
       {
         steps: [
-          s(`Tekan nomor INV untuk membuka rinciannya. Baris tahapan menunjukkan perjalanan paket dari kiri ke kanan.`),
-          s(`Status terasa lama tidak berubah? Tekan ${b("Sinkronkan Status")} untuk mengambil kabar terbaru dari ekspedisi.`),
+          s(`Tekan nomor INV (atau ketuk kartunya di HP) untuk membuka rinciannya. Baris tahapan menunjukkan perjalanan paket dari kiri ke kanan, dilengkapi riwayat lengkap di bawahnya.`),
+          s(`Status terasa lama tidak berubah? Tekan ${b("Sinkronkan Status")} untuk mengambil kabar terbaru langsung dari ekspedisi.`),
+          s(`Dari halaman yang sama, Anda juga bisa menekan ${b("Salin Resi")}, ${b("Cetak Ulang Label")}, melunasi tagihan, atau membatalkan kiriman.`),
         ],
-        shot: shot("lacak-1-detail-inv", "Rincian kiriman: tahapan dari Dibuat hingga Terkirim, tombol Sinkronkan Status, nomor resi, dan tombol Cetak Label", "Tahap yang sedang berjalan diberi warna. Di halaman ini juga ada tombol cetak ulang label dan pembatalan."),
+        shot: shot("lacak-1-detail-inv", "Rincian kiriman: tahapan dari Dibuat hingga Terkirim, tombol Sinkronkan Status, nomor resi, dan tombol Cetak Label", "Tahap yang sedang berjalan diberi warna."),
       },
     ],
     tips: [
+      "Butuh cek satu paket super cepat—atau pelanggan menanyakan resi yang bukan kiriman gerai Anda? Buka Cek Ongkir & Resi › Cek Resi: masukkan INV, resi, atau HP penerima (bila bukan dari gerai Anda, langsung tampil tombol menuju situs lacak 9 ekspedisi).",
       "INV adalah nomor kiriman dari gerai (7 huruf dan angka, tercetak di label dan bukti kirim). Resi atau AWB adalah nomor dari ekspedisi. Keduanya bisa dipakai untuk mencari.",
       "Pelanggan bisa melacak sendiri di situs gerai, menu Lacak Paket, dengan nomor INV atau resinya.",
     ],
@@ -393,14 +510,14 @@ export const GUIDES: Guide[] = [
     parts: [
       {
         steps: [
-          s(`Buka ${b("Kiriman")} lalu ${b("Meja Retur")}. Pindai resi atau INV di paket yang dikembalikan kurir. Pilih kondisi paket; bila penyok atau terbuka, ambil fotonya.`),
-          s(`Tekan ${b("Terima Paket Retur")}. Nama dan nomor pengirim asli langsung tampil.`),
+          s(`Buka ${b("Kiriman")} lalu ${b("Meja Retur")}. Pindai resi atau INV di paket yang dikembalikan kurir. Pilih kondisi paket; bila penyok, rusak, atau terbuka, ambil fotonya lewat ${b("Ambil foto paket")}.`),
+          s(`Tekan ${b("Terima Paket Retur")}. Nama dan nomor pengirim asli langsung tampil di layar.`),
         ],
         shot: shot("retur-1-terima", "Halaman Meja Retur: kolom pindai resi atau INV, pilihan kondisi paket, tombol ambil foto, dan tombol Terima Paket Retur", "Foto wajib untuk paket yang penyok, rusak, atau terbuka."),
       },
       {
         steps: [
-          s(`Tekan ${b("Kirim Kode Ambil")}, lalu ${b("Buka WhatsApp")}. Pesan berisi kode untuk pengirim sudah disiapkan; tinggal kirim.`),
+          s(`Tekan ${b("Kirim Kode Ambil")}, lalu ${b("Buka WhatsApp")} (atau ${b("Salin Kode")} bila mengirim dari HP lain). Pesan berisi 4 angka kode untuk pengirim sudah disiapkan; tinggal kirim.`),
           s(`Saat pengirim datang, minta ia menyebutkan kodenya. Ketik di kolom ${b("Kode Ambil")}.`),
           s(`Tekan ${b("Serahkan ke Pengirim")}. Paket tercatat sudah diambil.`),
         ],
@@ -409,30 +526,32 @@ export const GUIDES: Guide[] = [
     ],
     tips: [
       "Kode salah lima kali berturut-turut akan terkunci 15 menit. Minta pengirim membuka lagi pesan WhatsApp dari gerai.",
+      "HP pengirim hilang atau tidak bisa menerima WhatsApp? Pemilik gerai dapat menyerahkan paket dengan tombol Tanpa kode (cek KTP) sambil mencatat identitas yang diperiksa.",
       "Tanggal “simpan sampai” tertulis di setiap paket retur. Hubungi lagi pengirim sebelum tanggal itu lewat.",
       "Biaya retur dari ekspedisi dipotong dari saldo Mengantar gerai dan tercatat di menu Keuangan (akun pemilik).",
     ],
   },
   {
-    id: "massal",
-    nav: "Paket massal",
-    title: "Mengirim banyak paket sekaligus",
-    who: "Kasir",
-    intro: "Untuk pelanggan online shop yang membawa puluhan paket dari satu pengirim. Alamat tidak diketik satu per satu, melainkan diunggah dari berkas Excel.",
-    need: ["Daftar penerima dalam berkas Excel, paling banyak 200 baris"],
+    id: "kendala",
+    nav: "Paket macet & klaim",
+    title: "Menangani paket macet dan mengajukan klaim",
+    who: "Pemilik & Kasir",
+    intro: "Paket tidak bergerak lebih dari 48 jam, gagal antar, rusak saat retur, atau hilang di ekspedisi? Semua terkumpul di Kendala & Klaim lengkap dengan pengingat batas waktu klaim.",
     parts: [
       {
         steps: [
-          s(`Buka ${b("Buat Pengiriman")} lalu ${b("Paket Massal")}. Pilih pengirimnya.`),
-          s(`Pilih satu ekspedisi untuk semua paket. Bila paketnya COD, pilih juga siapa yang menanggung biaya COD: pembeli atau pengirim.`),
-          s(`Belum punya berkasnya? Tekan ${b("Unduh Template")}, minta pelanggan mengisi satu baris untuk satu paket.`),
-          s(`Tekan ${b("Unggah Excel/CSV")} dan pilih berkasnya. Baris yang lengkap berstatus siap; baris yang bermasalah diberi keterangan apa yang perlu diperbaiki, dan bisa dibetulkan langsung di layar.`),
-          s(`Bayar sekali untuk semua paket yang siap, lalu cetak labelnya dari menu ${b("Cetak Resi Massal")}.`),
+          s(`Buka ${b("Kiriman")} lalu ${b("Kendala & Klaim")}. Pilih kelompok yang ingin diperiksa: ${b("Tidak Bergerak")}, ${b("Gagal Antar")}, ${b("Selisih Berat / Tujuan")}, ${b("Bisa Klaim")}, ${b("Status Bertentangan")}, atau ${b("Gagal Terbit / Diperiksa")}.`),
+          s(`Pada tab ${b("Bisa Klaim")}, perhatikan tanda hitungan mundur batas klaim tiap ekspedisi supaya tidak lewat batas waktu.`),
+          s(`Tekan ${b("Ajukan Klaim")} untuk membuat draf klaim. Setelah muncul tautan ${b("Paket klaim")}, buka dan kirim berkas buktinya ke layanan bantuan Mengantar.`),
+          s(`Setelah berkas dikirim ke Mengantar, tekan ${b("Tandai Sudah Diajukan")}. Saat keputusan keluar, pemilik menandainya ${b("Disetujui")} atau ${b("Ditolak")}.`),
         ],
-        shot: shot("massal-1-unggah", "Halaman Paket Massal: daftar pengirim, pilihan ekspedisi dan COD, tombol Unduh Template, dan tombol Unggah Excel/CSV", "Empat penanda untuk empat langkah pertama; langkah 5 muncul setelah berkas diunggah."),
+        shot: shot("kendala-1-daftar", "Halaman Kendala dan Klaim: tombol kategori kendala, lencana batas waktu Bisa Klaim, dan tombol Ajukan Klaim", "Pantau paket bermasalah sebelum batas klaim ekspedisi habis."),
       },
     ],
-    tips: ["Baris dengan nominal COD dikirim sebagai COD; baris tanpa nominal dikirim biasa.", "Excel dibaca dari lembar (sheet) pertama saja."],
+    tips: [
+      "Batas klaim mengikuti ketentuan tiap ekspedisi di Mengantar. Selalu foto kondisi paket yang penyok atau terbuka saat menerimanya di Meja Retur sebagai bukti klaim.",
+      "Muncul paket di tab Status Bertentangan (misalnya ekspedisi mencatat terkirim padahal paket fisik kembali ke gerai)? Pemilik bisa menuliskan catatan pengecekan lalu menekan Simpan & Tutup setelah selesai diperiksa.",
+    ],
   },
   {
     id: "situs-gerai",
@@ -442,45 +561,61 @@ export const GUIDES: Guide[] = [
     intro: "Setiap gerai punya situs sendiri di alamat namagerai.geraimitra.com. Bagikan alamatnya ke pelanggan: mereka bisa cek ongkir, mengisi data kiriman dari rumah, dan melacak paket tanpa menelepon gerai.",
     parts: [
       {
-        steps: [s(`Halaman depan situs: pelanggan mengisi kecamatan tujuan dan berat, lalu melihat perbandingan ongkir dari gerai Anda.`)],
+        steps: [s(`Halaman depan situs: pelanggan mengisi kecamatan tujuan, berat, dan layanan ${b("Reguler")} atau ${b("Kargo")}, lalu melihat perbandingan ongkir dari gerai Anda beserta jam buka dan tombol ${b("Buka Peta")}.`)],
         shot: shot("minisite-1-cek-ongkir", "Halaman depan situs gerai: formulir cek ongkir, logo ekspedisi yang dilayani, serta lokasi dan jam buka gerai", "Yang dilihat pelanggan saat membuka alamat situs gerai."),
       },
       {
         title: "Kirim dari Rumah",
-        steps: [s(`Pelanggan mengisi nama, nomor HP, dan alamat penerima dari rumah, lalu menekan ${b("Buat Kode QR")}.`)],
+        steps: [s(`Pelanggan membuka menu ${b("Kirim dari Rumah")}, mengisi nama, nomor HP, alamat penerima, serta isi paket dari rumah, lalu menekan ${b("Buat Kode QR")}.`)],
         shot: shot("minisite-2-kirim-dari-rumah", "Formulir Kirim dari Rumah di situs gerai: data pengirim, data penerima, isi paket, dan tombol Buat Kode QR", "Pelanggan mengetik alamat sendiri, tanpa antre."),
       },
       {
         steps: [
-          s(`Pelanggan mendapat kode QR, berlaku 48 jam. Di loket, kasir menekan tombol QR di sebelah ${b("Kiriman Baru")}, memindai kode itu, dan semua data langsung terisi. Tinggal timbang, pilih ekspedisi, bayar.`),
+          s(`Pelanggan mendapat kode QR yang berlaku 48 jam dan bisa menyimpannya lewat ${b("Kirim ke WA Saya")}. Di loket, kasir menekan tombol QR di sebelah ${b("Kiriman Baru")} (atau memindai di kotak ${b("Pindai QR atau ketik INV")}), dan semua data langsung terisi. Tinggal timbang ulang, pilih ekspedisi, bayar.`),
+          s(`Setelah resi terbit, pelanggan bisa memantau perjalanannya sendiri lewat menu ${b("Lacak Paket")} di situs gerai. Nama lengkap penerima tetap terlindungi dan baru terbuka setelah memasukkan 4 angka terakhir nomor HP penerima.`),
         ],
         shot: shot("minisite-3-kode-qr", "Halaman kode QR kiriman di situs gerai: nomor INV, kode QR, tombol Kirim ke WA Saya dan Lacak Paket", "Kode QR ditunjukkan ke kasir saat datang ke gerai."),
       },
     ],
-    tips: ["Pasang alamat situs gerai di status WhatsApp, spanduk, atau nota. Semakin banyak pelanggan mengisi dari rumah, semakin pendek antrean di loket."],
+    tips: [
+      "Pasang alamat situs gerai di status WhatsApp, spanduk, atau nota. Semakin banyak pelanggan mengisi dari rumah, semakin pendek antrean di loket.",
+      "Lupa alamat situs gerai? Buka menu profil di pojok kanan atas aplikasi lalu ketuk Halaman Publik Gerai.",
+      "Ingin memakai domain sendiri seperti kirim.tokoanda.com? Pemilik bisa mengaturnya di Pengaturan › Mini-Site (paket Pro).",
+    ],
   },
 ]
 
-const WHO_NOTE: Record<Guide["who"], string> = {
-  Pemilik: "Dikerjakan pemilik gerai",
-  Kasir: "Dikerjakan kasir (pemilik juga bisa)",
-  "Pemilik & Kasir": "Untuk pemilik dan kasir",
-  Pelanggan: "Yang dilihat pelanggan gerai",
+const WHO_META: Record<Guide["who"], { note: string; cls: string }> = {
+  Pemilik: { note: "Dikerjakan pemilik gerai", cls: "owner" },
+  Kasir: { note: "Dikerjakan kasir (pemilik juga bisa)", cls: "cashier" },
+  "Pemilik & Kasir": { note: "Untuk pemilik dan kasir", cls: "both" },
+  Pelanggan: { note: "Yang dilihat pelanggan gerai", cls: "customer" },
+}
+
+const WHO_FILTER_KEY: Record<Guide["who"], string> = {
+  Pemilik: "pemilik",
+  Kasir: "kasir",
+  "Pemilik & Kasir": "pemilik kasir",
+  Pelanggan: "pelanggan",
 }
 
 /**
  * One screenshot. Phones get the same step captured in a 390 px window (`-hp`, 2×) through `<picture>`: a desktop
- * screen scaled down to a phone is unreadable. The link opens the image on its own for pinch-zoom.
+ * screen scaled down to a phone is unreadable. Without JS the link opens the full image; with JS it opens the
+ * in-page lightbox `<dialog>` so readers never lose their scroll position.
  */
 const figure = (g: GuideShot) => {
   const d = SIZES[g.file]!
   const hp = SIZES[`${g.file}-hp`]
   const source = hp ? `<source media="(max-width:700px)" srcset="/panduan/${g.file}-hp.webp" width="${hp.w}" height="${hp.h}">` : ""
-  return `<figure class="gshot${g.narrow ? " narrow" : ""}"><a href="/panduan/${g.file}.webp" aria-label="Perbesar gambar: ${e(g.caption)}"><picture>${source}<img src="/panduan/${g.file}.webp" width="${d.w}" height="${d.h}" alt="${e(g.alt)}" loading="lazy" decoding="async"></picture></a><figcaption>${e(g.caption)}</figcaption></figure>`
+  return `<figure class="gshot${g.narrow ? " narrow" : ""}"><a href="/panduan/${g.file}.webp" aria-label="Perbesar gambar: ${e(g.caption)}"><picture>${source}<img src="/panduan/${g.file}.webp" width="${d.w}" height="${d.h}" alt="${e(g.alt)}" loading="lazy" decoding="async"></picture><span class="gzoom" aria-hidden="true">Perbesar</span></a><figcaption>${e(g.caption)}</figcaption></figure>`
 }
 
+/** Strip HTML tags to produce plain searchable text for client-side instant filtering. */
+const plain = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().toLowerCase()
+
 /** Renders one guide. Step numbers run through the whole guide so they match the markers drawn in its screenshots. */
-function renderGuide(g: Guide): string {
+function renderGuide(g: Guide, next?: Guide): string {
   let n = 0
   const parts = g.parts
     .map((p) => {
@@ -490,12 +625,16 @@ function renderGuide(g: Guide): string {
       return `<div class="gpart">${p.title ? `<h3>${e(p.title)}</h3>` : ""}<div class="gpair${p.shot?.narrow ? " side" : ""}">${steps}${p.shot ? figure(p.shot) : ""}</div></div>`
     })
     .join("\n")
-  return `<section class="guide" id="${e(g.id)}" aria-labelledby="${e(g.id)}-title">
-<header class="ghead"><p class="gwho">${e(WHO_NOTE[g.who])}</p><h2 id="${e(g.id)}-title">${e(g.title)}</h2><p class="gintro">${e(g.intro)}</p>
+  const searchBlob = plain(
+    [g.nav, g.title, g.who, g.intro, ...(g.need ?? []), ...g.parts.flatMap((p) => [p.title ?? "", ...p.steps.map((x) => x.html), p.shot?.caption ?? ""]), ...(g.tips ?? [])].join(" "),
+  )
+  const wm = WHO_META[g.who]
+  return `<section class="guide" id="${e(g.id)}" aria-labelledby="${e(g.id)}-title" data-who="${WHO_FILTER_KEY[g.who]}" data-search="${e(searchBlob)}">
+<header class="ghead"><p class="gwho gwho-${wm.cls}"><i aria-hidden="true"></i>${e(wm.note)}</p><h2 id="${e(g.id)}-title">${e(g.title)}</h2><p class="gintro">${e(g.intro)}</p>
 ${g.need ? `<div class="gneed"><p>Siapkan dulu</p><ul>${g.need.map((x) => `<li>${e(x)}</li>`).join("")}</ul></div>` : ""}</header>
 ${parts}
 ${g.tips ? `<div class="gtips"><h3>Kalau ada kendala</h3><ul>${g.tips.map((t) => `<li>${e(t)}</li>`).join("")}</ul></div>` : ""}
-<p class="gtop"><a href="#daftar-isi">Kembali ke daftar isi</a></p>
+<div class="gfoot"><p class="gtop"><a href="#daftar-isi">Kembali ke daftar isi</a></p>${next ? `<p class="gnext"><a href="#${e(next.id)}">Berikutnya: ${e(next.nav)} <span aria-hidden="true">→</span></a></p>` : ""}</div>
 </section>`
 }
 
@@ -503,34 +642,136 @@ ${g.tips ? `<div class="gtips"><h3>Kalau ada kendala</h3><ul>${g.tips.map((t) =>
 const GROUPS: Array<[string, string[]]> = [
   ["Mulai", ["daftar", "persiapan", "mengenal"]],
   ["Melayani pelanggan", ["cek-ongkir", "kirim", "cetak", "cod", "pengirim-baru", "massal"]],
-  ["Setelah paket dibuat", ["pickup", "lacak", "retur"]],
+  ["Setelah paket dibuat", ["bayar-batal", "pickup", "lacak", "retur", "kendala"]],
   ["Untuk pelanggan Anda", ["situs-gerai"]],
 ]
 
 export function renderPanduanBody(): string {
   const byId = new Map(GUIDES.map((g) => [g.id, g]))
+  const ordered = GROUPS.flatMap(([, ids]) => ids.map((id) => byId.get(id)!))
   const toc = `<nav class="gtoc" id="daftar-isi" aria-label="Daftar isi panduan">${GROUPS.map(
-    ([label, ids]) => `<div class="gtoc-g"><p>${label}</p><ul>${ids.map((id) => `<li><a href="#${id}">${byId.get(id)!.nav}</a></li>`).join("")}</ul></div>`,
+    ([label, ids]) => `<div class="gtoc-g"><p>${e(label)}</p><ul>${ids.map((id) => {
+      const g = byId.get(id)!
+      return `<li data-toc-id="${e(id)}"><a href="#${e(id)}">${e(g.nav)}</a></li>`
+    }).join("")}</ul></div>`,
   ).join("")}</nav>`
+  const tools = `<div class="gtools" role="search" aria-label="Cari dan saring panduan">
+<div class="gsearch"><label class="sr" for="panduan-cari">Cari topik panduan</label><input id="panduan-cari" type="search" placeholder="Cari topik, tombol, atau kendala (mis. COD, printer, batal)…" autocomplete="off"></div>
+<div class="groles" role="group" aria-label="Saring menurut peran">
+<button type="button" data-role="semua" aria-pressed="true">Semua (${ordered.length})</button>
+<button type="button" data-role="pemilik" aria-pressed="false">Pemilik</button>
+<button type="button" data-role="kasir" aria-pressed="false">Kasir</button>
+<button type="button" data-role="pelanggan" aria-pressed="false">Pelanggan</button>
+</div>
+<p class="gcount" id="panduan-count" aria-live="polite"></p>
+</div>`
   return `<section class="sec tight gwrap"><div class="wrap glayout">
 ${toc}
 <div class="gbody">
-<p class="gnote">Gambar di panduan ini diambil dari aplikasi dengan data contoh. Angka bulat berwarna jingga di gambar sama dengan nomor langkah yang sedang dibaca. Angka biru kecil di layar aplikasi adalah nama bagian layar, bukan urutan langkah. Ketuk atau klik gambar untuk memperbesar.</p>
-${GROUPS.flatMap(([, ids]) => ids.map((id) => renderGuide(byId.get(id)!))).join("\n")}
+<div class="glead">
+${tools}
+<div class="gnote"><p>Gambar di panduan ini diambil dari aplikasi dengan data contoh. <span class="gdot-ex" aria-hidden="true">1</span> Angka bulat berwarna jingga di gambar sama dengan nomor langkah yang sedang dibaca. <span class="gdot-app" aria-hidden="true">1</span> Angka biru kecil di layar aplikasi adalah nama bagian layar, bukan urutan langkah. Ketuk gambar untuk memperbesar.</p></div>
 </div>
-</div></section>`
+<div class="gempty hidden" id="panduan-empty"><p>Tidak ada panduan yang cocok dengan pencarian Anda.</p><button type="button" class="cta sm soft" id="panduan-reset">Tampilkan semua panduan</button></div>
+${ordered.map((g, i) => renderGuide(g, ordered[i + 1])).join("\n")}
+</div>
+</div></section>
+<a href="#daftar-isi" class="gfab" id="gfab" aria-label="Kembali ke daftar isi" hidden>↑ Daftar isi</a>
+<dialog class="glight" id="glight" aria-labelledby="glight-cap">
+<div class="glight-bar"><p id="glight-cap" class="glight-cap"></p><div class="glight-act"><a id="glight-raw" class="cta sm soft" href="#" target="_blank" rel="noopener noreferrer">Buka penuh</a><button type="button" id="glight-close" class="cta sm">Tutup</button></div></div>
+<div class="glight-stage" id="glight-stage"></div>
+</dialog>`
 }
 
-/** Small enhancement only: marks the active guide in the table of contents and matches zoom links to the active picture source. The page works without it. */
+/**
+ * Progressive enhancements (the page works without JS):
+ * (1) Match zoom links to the active picture source (`-hp.webp` at <= 700 px).
+ * (2) Highlight the active guide in the sticky TOC (`aria-current="location"`).
+ * (3) Instant search + role filter across guides and TOC entries.
+ * (4) In-page lightbox `<dialog>` on screenshot click (Escape / backdrop / Tutup closes, focus returns).
+ * (5) Floating "Daftar isi" shortcut on narrow viewports once scrolled past the TOC.
+ */
 export const PANDUAN_SCRIPT = `<script>
 (function(){
-  var mq=matchMedia("(max-width:700px)");
-  function syncShots(){[].forEach.call(document.querySelectorAll(".gshot a"),function(a){var s=a.querySelector("source"),i=a.querySelector("img");if(!s||!i)return;a.setAttribute("href",mq.matches?s.getAttribute("srcset"):i.getAttribute("src"))})}
+  var d=document,mq=matchMedia("(max-width:700px)");
+  function activeSrc(a){var s=a.querySelector("source"),i=a.querySelector("img");if(!i)return "";return mq.matches&&s?s.getAttribute("srcset"):i.getAttribute("src")}
+  function syncShots(){[].forEach.call(d.querySelectorAll(".gshot a"),function(a){var u=activeSrc(a);if(u)a.setAttribute("href",u)})}
   syncShots();if(mq.addEventListener)mq.addEventListener("change",syncShots);
-  var links=[].slice.call(document.querySelectorAll(".gtoc a")),secs=[].slice.call(document.querySelectorAll("section.guide"));
-  if(!links.length||!secs.length||!("IntersectionObserver" in window))return;
-  var io=new IntersectionObserver(function(es){es.forEach(function(en){if(!en.isIntersecting)return;
-    links.forEach(function(a){var on=a.getAttribute("href")==="#"+en.target.id;if(on)a.setAttribute("aria-current","location");else a.removeAttribute("aria-current")})})},{rootMargin:"-20% 0px -70% 0px"});
-  secs.forEach(function(s){io.observe(s)});
+
+  var links=[].slice.call(d.querySelectorAll(".gtoc a")),secs=[].slice.call(d.querySelectorAll("section.guide"));
+  if(links.length&&secs.length&&"IntersectionObserver" in window){
+    var io=new IntersectionObserver(function(es){es.forEach(function(en){if(!en.isIntersecting)return;
+      links.forEach(function(a){var on=a.getAttribute("href")==="#"+en.target.id;if(on)a.setAttribute("aria-current","location");else a.removeAttribute("aria-current")})})},{rootMargin:"-20% 0px -70% 0px"});
+    secs.forEach(function(s){io.observe(s)});
+  }
+
+  var qEl=d.getElementById("panduan-cari"),cnt=d.getElementById("panduan-count"),emp=d.getElementById("panduan-empty"),rst=d.getElementById("panduan-reset");
+  var rBtns=[].slice.call(d.querySelectorAll(".groles button")),tocGroups=[].slice.call(d.querySelectorAll(".gtoc-g"));
+  var role="semua";
+  function applyFilter(){
+    var words=(qEl?qEl.value:"").toLowerCase().trim().split(/\\s+/).filter(Boolean);
+    var shown=0,visible={};
+    secs.forEach(function(sec){
+      var who=(sec.getAttribute("data-who")||"").split(" ");
+      var blob=sec.getAttribute("data-search")||"";
+      var ok=(role==="semua"||who.indexOf(role)!==-1)&&words.every(function(w){return blob.indexOf(w)!==-1});
+      sec.classList.toggle("hidden",!ok);
+      if(ok){shown++;visible[sec.id]=1}
+    });
+    tocGroups.forEach(function(g){
+      var any=false;
+      [].forEach.call(g.querySelectorAll("li[data-toc-id]"),function(li){
+        var ok=!!visible[li.getAttribute("data-toc-id")];
+        li.classList.toggle("hidden",!ok);
+        if(ok)any=true;
+      });
+      g.classList.toggle("hidden",!any);
+    });
+    if(emp)emp.classList.toggle("hidden",shown>0);
+    if(cnt)cnt.textContent=(role!=="semua"||words.length)?"Menampilkan "+shown+" dari "+secs.length+" panduan.":"";
+  }
+  if(qEl)qEl.addEventListener("input",applyFilter);
+  rBtns.forEach(function(btn){btn.addEventListener("click",function(){
+    role=btn.getAttribute("data-role")||"semua";
+    rBtns.forEach(function(b){b.setAttribute("aria-pressed",b===btn?"true":"false")});
+    applyFilter();
+  })});
+  if(rst)rst.addEventListener("click",function(){
+    role="semua";if(qEl)qEl.value="";
+    rBtns.forEach(function(b){b.setAttribute("aria-pressed",b.getAttribute("data-role")==="semua"?"true":"false")});
+    applyFilter();if(qEl)qEl.focus();
+  });
+
+  var dlg=d.getElementById("glight"),dStage=d.getElementById("glight-stage"),dCap=d.getElementById("glight-cap"),dRaw=d.getElementById("glight-raw"),dClose=d.getElementById("glight-close"),opener=null,dImg=null;
+  if(dlg&&dStage&&typeof dlg.showModal==="function"){
+    [].forEach.call(d.querySelectorAll(".gshot a"),function(a){
+      a.addEventListener("click",function(ev){
+        if(ev.metaKey||ev.ctrlKey||ev.shiftKey||ev.altKey||ev.button!==0)return;
+        ev.preventDefault();
+        opener=a;
+        var src=activeSrc(a)||a.getAttribute("href"),img=a.querySelector("img"),cap=a.parentElement.querySelector("figcaption");
+        if(!dImg){dImg=d.createElement("img");dImg.id="glight-img";dStage.appendChild(dImg)}
+        dImg.src=src;dImg.alt=img?img.alt:"";
+        dCap.textContent=cap?cap.textContent:"";
+        dRaw.href=src;
+        dlg.showModal();
+        if(dClose)dClose.focus();
+      });
+    });
+    if(dClose)dClose.addEventListener("click",function(){dlg.close()});
+    dlg.addEventListener("click",function(ev){if(ev.target===dlg)dlg.close()});
+    dlg.addEventListener("close",function(){if(opener){opener.focus();opener=null}});
+  }
+
+  var fab=d.getElementById("gfab"),toc=d.getElementById("daftar-isi");
+  if(fab&&toc&&"IntersectionObserver" in window){
+    var fio=new IntersectionObserver(function(es){
+      var hide=es[0].isIntersecting||matchMedia("(min-width:1000px)").matches;
+      fab.hidden=hide;
+    },{threshold:0});
+    fio.observe(toc);
+    var mqDesk=matchMedia("(min-width:1000px)");
+    if(mqDesk.addEventListener)mqDesk.addEventListener("change",function(){if(mqDesk.matches)fab.hidden=true});
+  }
 })();
 </script>`

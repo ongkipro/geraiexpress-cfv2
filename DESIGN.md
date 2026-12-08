@@ -91,7 +91,7 @@ allow: primary-actions — admin shell: the count includes the header, in-page t
 allow: nav-label — tab labels are the spec's business terms (`Pickup & Manifest`, `Mutasi Sync Mengantar`); shortening them breaks the menu contract in spec 06
 allow: marker-count — status badges are per table row in operational lists; each is dot + text, neutral chip
 allow: emphasis — `/panduan` steps: bold marks the exact label printed on a button or field, the thing the reader has to find on screen; a step that names two controls has two bold runs
-allow: first-viewport-words — `/panduan` < 1000 px: the table of contents (13 topic links) sits right under the page head in two columns; at ≥ 1000 px it sits sticky beside the guide column, so the reader picks a topic immediately in the first viewport
+allow: first-viewport-words — `/panduan` < 1000 px: the table of contents (15 topic links) sits right under the page head in two columns; at ≥ 1000 px it sits sticky beside the guide column, so the reader picks a topic immediately in the first viewport
 allow: icon-overload — settings list on phones: a trailing chevron on every row is the platform cue that the row opens its own page (visual 08 §2.2); no icon tiles
 
 ## Direction — mini-site `<slug>.geraimitra.com` (TASK-501)
