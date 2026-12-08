@@ -108,7 +108,7 @@ function RecipientRisk({ phone }: { phone: string }) {
     <div className="flex flex-wrap items-center gap-1.5">
       {local ? <RiskChip badge={local.badge} delivered={local.delivered} rts={local.rts} rtsBps={local.rtsBps} /> : null}
       {score?.state === "ok" ? (
-        <Badge variant="outline" className="h-auto max-w-full flex-wrap gap-x-1.5 rounded-md border-slate-200 bg-white whitespace-normal text-slate-700">
+        <Badge variant="outline" className="h-auto max-w-full flex-wrap justify-start gap-x-1.5 rounded-md border-slate-200 bg-white text-left whitespace-normal text-slate-700">
           Skor Mengantar <strong className="text-slate-900 tabular-nums">{score.grade ? `${score.approximate ? "≈" : ""}${score.grade}` : "belum ada"}</strong>
           {score.grade ? <span className="text-muted-foreground tabular-nums">· {score.total} COD, {score.rts} retur</span> : null}
         </Badge>
@@ -629,8 +629,10 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24.5rem]">
         {/* Left column: sequential counter input flow (1. Pengirim & 2. Penerima → 3. Detail Paket → 4. Pilihan Ekspedisi) */}
-        <div className="flex min-w-0 flex-col gap-4">
-          <div className="grid items-start gap-4 md:grid-cols-2">
+        <div className="@container flex min-w-0 flex-col gap-4">
+          {/* Side by side only from 768 px AND when this column is ≥ 32 rem (TASK-730): at 768 px beside the sidebar
+              the cards stack, and below 768 px the in-card contact form always has the full width. */}
+          <div className="grid items-start gap-4 md:@lg:grid-cols-2">
             <PartyStep n={1} kind="senders" onAdding={(a) => markAdding("senders", a)} value={sender} onPick={pickSender} onUpdate={(v) => setSender((cur) => (cur?.id === v.id ? v : cur))} error={errors.senderId} destination={sel?.req ?? null} locked={pending}>
               {/* The label preset belongs to the sender (masking needs a verified WhatsApp): shown once one is chosen. */}
               {sender ? <PresetPicker key={sender.id} value={preset} onChange={setPreset} cod={cod} reseller={sender?.sender_kind === "reseller_dropship"} preview={{ sender: sender?.true_name ?? "Pengirim", brand: sender?.display_brand_name ?? null, outlet: w.tenant.name, recipientPhone: recipient?.phone ?? null }} /> : null}

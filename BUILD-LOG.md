@@ -2072,3 +2072,16 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Staging 2026-12-08: `9a849e6` deployed (hosted `ci.yml` `47958345295` green on the first attempt;
   `deploy-staging.yml` `47961271741`, Worker `1b5f617f-c751-431c-97ac-26cc1e83053e`, no D1/DO migration, probes 5/5).
   Production not deployed; waits for the owner's iPhone and desktop check.
+
+## 2026-12-08 — TASK-730 kasir polish after TASK-729
+
+- Re-shot `/kasir` at 390/768/1280 on the TASK-729 state: party cards ~220 px each at 768 px (text breaking
+  mid-line), stacked courier rows still tall, `COD Barang` on two lines at 390, wrapped score chip centred.
+- Party grid `md:@lg:grid-cols-2` on a `@container` left column (compiled:
+  `@media (min-width:48rem){@container (width>=32rem)}`); stacked courier rows `gap-y-1 py-2` (table sizes kept at
+  `@3xl`); payment-kind toggle `grid-cols-[0.8fr_1fr_1fr]` below `sm`; score chip `justify-start text-left`.
+- Hosted CI on `37124ab` (docs only) failed once on `admin-shell.spec` packing chip at desktop-1280 (click not
+  registered); same code was green on `9a849e6`, the test passed 8/8 repeated locally: a flake, re-run requested.
+- Evidence: screenshots after the change (no overflow, cards stacked at 768, paired at 1280, phone page 3070 px vs
+  3286 px); kasir-related specs on Chromium 390/768/1280 and WebKit iPhone where matched: 90 passed on the final state. Codex R1–R2 (R2 APPROVE) in
+  `docs/review/TASK-730/`.

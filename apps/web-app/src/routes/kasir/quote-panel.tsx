@@ -345,7 +345,7 @@ export function PackageFields({ f, disclosure, children, extra, extraFilled = fa
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-col gap-1.5">
-        <ToggleGroup value={[f.kind]} onValueChange={(v) => v[0] && f.setKind(v[0] as Kind)} variant="outline" spacing={0} aria-label="Jenis pembayaran ongkir" className="grid w-full grid-cols-3">
+        <ToggleGroup value={[f.kind]} onValueChange={(v) => v[0] && f.setKind(v[0] as Kind)} variant="outline" spacing={0} aria-label="Jenis pembayaran ongkir" className="grid w-full grid-cols-[0.8fr_1fr_1fr] sm:grid-cols-3">
           {KINDS.map((k) => (
             <ToggleGroupItem key={k.id} value={k.id} className="w-full px-1.5 text-center leading-tight whitespace-normal">{k.label}</ToggleGroupItem>
           ))}
@@ -518,7 +518,8 @@ export function CourierResults({
                           onClick={selectable ? () => select!.onSelect(req!, c) : undefined}
                           onKeyDown={selectable ? (e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), select!.onSelect(req!, c)) : undefined}
                           className={cn(
-                            "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg border px-3 py-2.5 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 @3xl:min-h-14",
+                            // Stacked rows are tighter (TASK-730): ten couriers are one short scroll on a phone.
+                            "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 @3xl:min-h-14 @3xl:gap-y-1.5 @3xl:py-2.5",
                             cols,
                             selectable && "cursor-pointer hover:border-slate-300 hover:bg-slate-50/70",
                             checked ? "border-primary bg-accent/60 hover:border-primary hover:bg-accent/60" : "border-slate-200 bg-white",

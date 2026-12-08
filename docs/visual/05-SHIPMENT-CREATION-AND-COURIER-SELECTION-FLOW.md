@@ -77,6 +77,8 @@ pre-bookings and issued shipments.
   so suggestions are not read as a chosen contact. The label preset (`Label pengirim`) appears only once a sender is
   chosen; a gerai with one preset shows only the `Tercetak di label` preview; option descriptions are dropped (the
   preview explains the chosen one).
+- **Party card layout (TASK-730):** side by side only from 768 px and when their column is ≥ 32 rem
+  (`md:@lg:grid-cols-2`); at 768 px beside the sidebar and on phones they stack.
 - **Weight:** the `= … g` line shows only in `kg` mode.
 - **Pilihan Ekspedisi:** the list is a table only when its own panel is ≥ 48 rem (container query `@3xl`), else
   stacked rows (`Kurir · layanan` on one line, no per-row `Pilih` bar; the chosen row shows `✓ Dipilih`). `Cek Ongkir` /

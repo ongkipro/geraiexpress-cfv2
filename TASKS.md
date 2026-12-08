@@ -79,6 +79,14 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-730 (Kasir polish after TASK-729, R2, re-review 2026-12-08):** DONE 2026-12-08 (branch `task-730`; codex
+  R1–R2 in `docs/review/TASK-730/`). Requirement: re-shot `/kasir` after TASK-729 — at 768 px beside the sidebar the
+  two party cards were ~220 px each (phone and address broke mid-line); stacked courier rows were still tall; `COD
+  Barang` wrapped on phones; the wrapped `Skor Mengantar` chip was centred. Party cards sit side by side only from
+  768 px and a ≥ 32 rem column; stacked rows are tighter; the payment-kind toggle gives `Non-COD` less width below
+  640 px; the chip is left-aligned. Allowed paths: `apps/web-app/src/routes/kasir/{index,quote-panel}.tsx`,
+  `docs/visual/05` §1.1, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-730/`. Done when: no overflow at 390/768/1280,
+  cards stacked at 768 and paired at 1280, kasir specs pass.
 - **TASK-729 (Kasir declutter on desktop and phone + Mengantar return-address refusal, R2, owner review 2026-12-07):**
   DONE 2026-12-07; STAGING `9a849e6` (Worker `1b5f617f`) (branch `task-729`; codex R1–R4 in `docs/review/TASK-729/`). Requirement: the owner found `/kasir`
   too dense and confusing — (a) the courier list broke at 768/1280 (names cut to "J&…", one word per line) and must be
