@@ -2116,3 +2116,15 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   `PICKUP FAILED` webhook can still move `in_transit` back to `ready_for_pickup` (spec 01 §3).
 - Evidence: `vitest` dispatch 35/35 (new DG case; a mutation disabling the DG branch failed it), domain status 11/11
   (new Manifes case), Worker and domain typecheck clean. Codex R1 APPROVE in `docs/review/TASK-731/`.
+
+## 2026-12-08 — TASK-734 courier collection is one-way (DEC-261)
+
+- Provider ordering key gains `collected` (0 only for `ready_for_pickup`) before the event minute: a booking-stage
+  observation never beats a collected status. One lexicographic key, so arrival order and restarts still do not matter.
+- Vault fold: the losing booking event is stored in history, leaves `last_provider_event_at` and `stuck_attention_at`
+  alone; the polling "webhook missed a scan" check skips a change the webhook already delivered (same raw category,
+  sent at or after the scan).
+- Spec 01 §3 and DEC-261 updated. No backfill of stored projections (stated there).
+- Evidence: domain status 13/13 (30,000-permutation property test included), webhook 18/18 (four new cases), Worker
+  and domain typecheck clean. Mutations: dropping `collected` from `compareKeys` failed 2 domain + 1 Worker test;
+  dropping the webhook guard failed the restore test. Codex R1–R5 (R5 APPROVE) in `docs/review/TASK-734/`.

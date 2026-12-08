@@ -139,6 +139,27 @@ describe("ingest → inbox → apply (spec 01 §2.7)", () => {
     expect((await shipment(t.vault, "r1r2r3r")).status).toBe("delivered")
   })
 
+  it("DEC-261: a PENDING PICKUP sent after ON DELIVERY (newer header time) stays in history but never pulls the status back", async () => {
+    const t = await seedConnected("mundur")
+    const { url } = await configureWebhook(t.cookie)
+    await addShipment(t.vault, t.tenantId, "m1m2m3m", "JNE0005")
+    const now = Date.now()
+    await deliver(url, { cnote_no: "JNE0005", status_category: "ON DELIVERY" }, { ts: now - 3 * 60_000 })
+    await appliedKeys(t.vault, t.tenantId)
+    // Flagged as stuck by the sweep: the late booking event must not clear the flag or move the event time.
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec("UPDATE shipments SET stuck_attention_at = 123 WHERE slug = 'm1m2m3m'"))
+    const before = await shipment(t.vault, "m1m2m3m")
+    await deliver(url, { cnote_no: "JNE0005", status_category: "PENDING PICKUP" }, { ts: now - 60_000 })
+    await appliedKeys(t.vault, t.tenantId)
+    const s = await shipment(t.vault, "m1m2m3m")
+    expect(s).toMatchObject({ status: "in_transit", provider_status: "in_transit", last_provider_rank: 30 })
+    expect(s.last_provider_event_at).toBe(before.last_provider_event_at)
+    expect(await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ v: number | null }>("SELECT stuck_attention_at AS v FROM shipments WHERE slug = 'm1m2m3m'").one().v)).toBe(123)
+    const events = await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ raw_category: string; mapped_status: string }>("SELECT raw_category, mapped_status FROM shipment_events WHERE slug = 'm1m2m3m' ORDER BY event_at").toArray())
+    expect(events).toEqual([{ raw_category: "ON DELIVERY", mapped_status: "in_transit" }, { raw_category: "PENDING PICKUP", mapped_status: "ready_for_pickup" }])
+    expect((await inboxRows(t.vault)).map((r) => r.state)).toEqual(["applied", "applied"])
+  })
+
   it("an event for an unknown shipment is kept and marked rejected (no transition)", async () => {
     const t = await seedConnected("asing")
     const { url } = await configureWebhook(t.cookie)
@@ -269,6 +290,40 @@ describe("polling floor (PR-02b)", () => {
     await t.vault.pollStatus(t.tenantId)
     expect(((await (await appGet("/settings/mengantar", t.cookie)).json()) as { data: { webhookState: string } }).data.webhookState).toBe("paused")
     expect((await shipment(t.vault, "j1j1j1j")).status).toBe("delivered")
+  })
+
+  it("DEC-261: a poll that restores a status the webhook already delivered does not mark it paused", async () => {
+    const t = await seedConnected("pulih")
+    const { url } = await configureWebhook(t.cookie)
+    await addShipment(t.vault, t.tenantId, "p1p1p1p", "JNEPULIH1")
+    await deliver(url, { cnote_no: "JNEPULIH1", status_category: "ON DELIVERY" })
+    await appliedKeys(t.vault, t.tenantId)
+    // The projection the old ordering key left behind: pulled back by a late booking event.
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec("UPDATE shipments SET status = 'ready_for_pickup', provider_status = 'ready_for_pickup', last_provider_rank = 10 WHERE slug = 'p1p1p1p'"))
+    mockOrders.set("JNEPULIH1", { cnote_no: "JNEPULIH1", ORDER_ID: "ORD-p1p1p1p", statusCategory: "ON DELIVERY", history: [{ date: "01-11-2026 09:00", statusCategory: "ON DELIVERY" }] })
+    await t.vault.pollStatus(t.tenantId)
+    expect((await shipment(t.vault, "p1p1p1p")).status).toBe("in_transit")
+    expect(((await (await appGet("/settings/mengantar", t.cookie)).json()) as { data: { webhookState: string } }).data.webhookState).toBe("active")
+  })
+
+  it("DEC-261: an older webhook of the same status does not hide a later scan only the poll saw", async () => {
+    const t = await seedConnected("ulang")
+    const { url } = await configureWebhook(t.cookie)
+    await addShipment(t.vault, t.tenantId, "u1u1u1u", "JNEULANG1")
+    await deliver(url, { cnote_no: "OTHER", status_category: "ON DELIVERY" })
+    const old = Date.parse("2026-11-01T02:00:00Z")
+    await runInDurableObject(t.vault, async (_i: GeraiVaultDO, st) => {
+      const { recordProviderObservation } = await import("../../src/do/gerai-vault/status")
+      const { mapMengantarCategory } = await import("@gx/domain/status")
+      const put = (key: string, category: string, at: number) =>
+        recordProviderObservation(st.storage.sql, { slug: "u1u1u1u", eventKey: key, source: "webhook", rawCategory: category, mapped: mapMengantarCategory(category), eventAt: at, eventAtText: null }, Date.now())
+      st.storage.transactionSync(() => (put("w1", "ON DELIVERY", old), put("w2", "UNDELIVERED", old + 3600_000)))
+    })
+    // Second delivery attempt on 3 Nov (WIB): after both webhooks, older than two hours, never sent by webhook.
+    mockOrders.set("JNEULANG1", { cnote_no: "JNEULANG1", ORDER_ID: "ORD-u1u1u1u", statusCategory: "ON DELIVERY", history: [{ date: "03-11-2026 09:00", statusCategory: "ON DELIVERY" }] })
+    await t.vault.pollStatus(t.tenantId)
+    expect((await shipment(t.vault, "u1u1u1u")).status).toBe("in_transit")
+    expect(((await (await appGet("/settings/mengantar", t.cookie)).json()) as { data: { webhookState: string } }).data.webhookState).toBe("paused")
   })
 })
 

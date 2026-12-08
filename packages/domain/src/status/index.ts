@@ -1,5 +1,5 @@
 // Shipment status = two order-independent projections + one pure combine (spec 01 §3). Provider observations are
-// reduced to the maximum key (is_terminal, minute_bucket, rank); custody is a monotone local maximum; the effective
+// reduced to the maximum key (is_terminal, collected, minute_bucket, rank); custody is a monotone local maximum; the effective
 // status = combine(provider, custody). Both inputs are maxima, so arrival order and restarts never change the result.
 
 export type ProviderStatus = "ready_for_pickup" | "in_transit" | "undelivery_hold" | "rts_in_transit" | "provider_returned" | "cancelled" | "lost" | "delivered"
@@ -27,14 +27,18 @@ export interface ProviderObservation {
 
 export interface ProviderKey {
   terminal: 0 | 1
+  /** 1 for every status past `ready_for_pickup`: the courier has collected the parcel (DEC-261). */
+  collected: 0 | 1
   bucket: number
   rank: number
 }
 
-export const keyOf = (o: ProviderObservation): ProviderKey => ({ terminal: TERMINAL.has(o.status) ? 1 : 0, bucket: Math.floor(o.eventAt / 60_000), rank: PROVIDER_RANK[o.status] })
+export const keyOf = (o: ProviderObservation): ProviderKey => ({ terminal: TERMINAL.has(o.status) ? 1 : 0, collected: o.status === "ready_for_pickup" ? 0 : 1, bucket: Math.floor(o.eventAt / 60_000), rank: PROVIDER_RANK[o.status] })
 
+// DEC-261: `collected` sorts before the event minute, so a `ready_for_pickup` observation never beats a collected
+// one, whatever its time (a webhook's event time is its send time, not the scan time). Still one lexicographic key.
 export function compareKeys(a: ProviderKey, b: ProviderKey): number {
-  return a.terminal - b.terminal || a.bucket - b.bucket || a.rank - b.rank
+  return a.terminal - b.terminal || a.collected - b.collected || a.bucket - b.bucket || a.rank - b.rank
 }
 
 /** The provider projection: the observation with the largest key (a maximum over a total order). */

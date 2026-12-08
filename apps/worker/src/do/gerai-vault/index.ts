@@ -2709,7 +2709,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
         if (r.recorded) recorded++
         if (r.changed) changed = true
         if (r.status) latestStatus = r.status
-        if (r.changed && conn?.webhook_state === "active" && o.eventAt < now - 2 * HOUR) pausedWebhook = true
+        // A change the webhook already delivered (same category, sent at or after this scan) is a projection
+        // correction (DEC-261), not a missed scan.
+        const viaWebhook = () => sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND source = 'webhook' AND raw_category = ? AND event_at >= ? LIMIT 1", slug, o.category, o.eventAt).toArray().length > 0
+        if (r.changed && conn?.webhook_state === "active" && o.eventAt < now - 2 * HOUR && !viaWebhook()) pausedWebhook = true
       }
       sql.exec("UPDATE shipments SET last_polled_at = ? WHERE slug = ?", now, slug)
       if (pausedWebhook) sql.exec("UPDATE mengantar_connections SET webhook_state = 'paused'")

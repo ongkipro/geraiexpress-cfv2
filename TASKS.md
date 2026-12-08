@@ -79,6 +79,15 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-734 (Courier collection is one-way, DEC-261, R2, owner decision 2026-12-08):** DONE 2026-12-08 (branch
+  `task-734`; codex R1–R5 in `docs/review/TASK-734/`). Requirement: `Siap dijemput` and `Dalam perjalanan` stay two
+  statuses, but a late-sent `PENDING PICKUP` / `ACTIVE` / `PICKUP FAILED` (webhook event time = send time) must never
+  pull a shipment back from `in_transit` or later. Built: provider key `(is_terminal, collected, minute, rank)`; the
+  losing event stays in history, does not clear the stuck flag, and a poll that restores a status the webhook already
+  delivered does not mark the webhook `paused`. Allowed paths: `packages/domain/{src,test}/status*`,
+  `apps/worker/src/do/gerai-vault/{index.ts,status/index.ts}`, `apps/worker/test/webhooks/webhooks.test.ts`,
+  `docs/spec/01-*`, DECISIONS/STATUS/TASKS/BUILD-LOG, `docs/review/TASK-734/`. Done when: domain status and webhook
+  tests pass with the new cases.
 - **TASK-731 (Follow Mengantar docs 2.0.8 / 2.0.9, R2, audit 2026-12-08):** DONE 2026-12-08 (branch `task-731`; codex
   R1 in `docs/review/TASK-731/`). Requirement: check the five doc changes against the code. Result: pickup address
   validation already mapped (TASK-729) and our `saveAddress` never sends a separate return address; a Dangerous Goods

@@ -169,9 +169,20 @@ provider reports it (custody wins, combine table below).
   1. **Provider projection** (`provider_status`). Every provider observation is normalised to `event_at` (UTC epoch
      ms): webhook `provider_event_at` (§2.7); polling `GET /order` `history[]` `date` (`DD-MM-YYYY HH:mm`,
      Asia/Jakarta) parsed as Asia/Jakarta → UTC ms; the exact value stays in history. Key =
-     `(is_terminal, minute_bucket = floor(event_at / 60000), rank)`; `provider_status` = the observation with the
-     largest key (a maximum over a total order, so arrival order does not matter; polling's minute precision is why
-     the bucket is used).
+     `(is_terminal, collected, minute_bucket = floor(event_at / 60000), rank)`, compared left to right, where
+     `collected` = 0 for `ready_for_pickup` and 1 for every other provider status; `provider_status` = the
+     observation with the largest key (a maximum over a total order, so arrival order does not matter; polling's
+     minute precision is why the bucket is used).
+
+     **Collection is one-way (DEC-261).** Because `collected` precedes the minute bucket, an observation that maps to
+     `ready_for_pickup` (`PENDING PICKUP`, `ACTIVE`, `ACTIVE/WAITING NEXT PROCESS`, `PICKUP FAILED`) never replaces
+     `in_transit` or any later provider status, even when its `event_at` is newer: the webhook `event_at` is the send
+     time (`x-timestamp`), not the scan time, so a late-sent booking event would otherwise win by time. It is still
+     stored in history, and it does not change `last_provider_event_at`. `collected` is an ordering bit, not proof of
+     a pickup (`cancelled` also carries 1). The rule applies to observations folded from now on: a shipment the old
+     key had already pulled back is corrected by its next new courier event (stored projections are not rewritten). Between `ready_for_pickup` observations, and
+     between collected statuses (`in_transit`, `undelivery_hold`, `rts_in_transit`, `provider_returned`, terminals),
+     the order is unchanged: terminal, then minute, then rank.
 
      | Rank | Provider status |
      |---:|---|
@@ -211,14 +222,17 @@ provider reports it (custody wins, combine table below).
      in history and surfaces as a `provider_status_conflict` item in `Kiriman › Kendala & Klaim` for the owner.
   4. Stored: `provider_status`, `last_provider_event_at` (bucket start of the winning provider key),
      `last_provider_rank`, `custody_stage`, `custody_at`, effective `status`. Within one minute a lower-rank provider
-     event after a higher one does not move `provider_status` back; the next minute corrects it (accepted trade-off).
+     event after a higher one does not move `provider_status` back; the next minute corrects it when `is_terminal` and
+     `collected` are equal (accepted trade-off).
   5. `stuck_attention` is **not** a status: a derived alert flag (`stuck_attention_at`) set by the sweep (> 48 h
-     without a provider observation while `in_transit`) and cleared by any newer observation. Pre-issue states
+     without a provider observation while `in_transit`) and cleared by any newer observation, except a
+     `ready_for_pickup` one that lost to a collected status (DEC-261: no sign the parcel moved). Pre-issue states
      (`draft`, `issuing_in_flight`, `reconciliation_needed`, `provider_unpaid_hold`) belong to ADR-0004 dispatch, not
      to this rule.
   6. Required tests (both arrival orders and after restart): webhook `in_transit` 10:15:40 vs poll `rts_in_transit`
      10:15 → `rts_in_transit`; local handover then later provider `ready_for_pickup` → `handed_to_courier`; local
      Meja Retur intake then later provider `in_transit` → `rts_at_gerai`; verified handback then later provider
      `delivered` → `rts_returned_to_sender` + conflict; read-back-confirmed local cancel → effective `cancelled`, still blocked
-     from manifest handover after restart; random permutation property test over mixed observations.
+     from manifest handover after restart; `PENDING PICKUP` / `PICKUP FAILED` with a newer `event_at` after `in_transit`
+     → `in_transit` (DEC-261); random permutation property test over mixed observations.
 - `provider_unpaid_hold` models Mengantar's verified behavior where `POST /order` succeeds with `isPaid: false, cnote_no: null` when seller balance is low, awaiting top-up + `POST /order/pay-unpaid` using the 24-hex `mengantar_batch_object_id`.

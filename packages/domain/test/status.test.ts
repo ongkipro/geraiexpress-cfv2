@@ -39,6 +39,33 @@ describe("status ordering rule (spec 01 §3)", () => {
     // The same Manifes scan after a pickup or transit scan is `OUTGOING`: history only, no observation to reduce.
     expect(mapMengantarCategory("OUTGOING")).toBeNull()
   })
+  it("DEC-261: a ready_for_pickup observation with a NEWER event time never pulls a collected shipment back", () => {
+    const picked = { status: mapMengantarCategory("PICKED UP")!, eventAt: at("09:30:00") }
+    for (const c of ["PENDING PICKUP", "PICKUP FAILED", "ACTIVE", "ACTIVE/WAITING NEXT PROCESS"]) {
+      const late = { status: mapMengantarCategory(c)!, eventAt: at("14:00:00") }
+      expect(late.status, c).toBe("ready_for_pickup")
+      expect(fold([picked, late]), c).toEqual(picked)
+      expect(fold([late, picked]), c).toEqual(picked)
+    }
+  })
+  it("DEC-261 leaves real progress alone: before collection time still decides, and later legs follow by time", () => {
+    const late = { status: "ready_for_pickup" as const, eventAt: at("14:00:00") }
+    // Still uncollected: the newest ready_for_pickup observation wins, as before.
+    expect(fold([{ status: "ready_for_pickup", eventAt: at("08:00:00") }, late])).toEqual(late)
+    // Forward: ready → in transit → failed delivery → delivered.
+    const forward: ProviderObservation[] = [{ status: "ready_for_pickup", eventAt: at("08:00:00") }, { status: "in_transit", eventAt: at("09:30:00") }, { status: "undelivery_hold", eventAt: at("11:00:00") }]
+    expect(fold(forward)!.status).toBe("undelivery_hold")
+    expect(fold([...forward, { status: "delivered", eventAt: at("12:00:00") }])!.status).toBe("delivered")
+    // A newer in_transit after a failed delivery (re-attempt) still wins by time.
+    expect(fold([...forward, { status: "in_transit", eventAt: at("12:00:00") }])!.status).toBe("in_transit")
+    // Return leg: unchanged ordering among collected statuses, in both arrival orders, with the late booking event mixed in.
+    const rts = { status: "rts_in_transit" as const, eventAt: at("12:00:00") }
+    const returned = { status: "provider_returned" as const, eventAt: at("13:00:00") }
+    expect(fold([...forward, rts, late])!.status).toBe("rts_in_transit")
+    expect(fold([late, rts, ...forward])!.status).toBe("rts_in_transit")
+    expect(fold([...forward, rts, returned, late])!.status).toBe("provider_returned")
+    expect(fold([late, returned, rts, ...forward])!.status).toBe("provider_returned")
+  })
   it("custody is monotone", () => {
     expect(reduceCustody("rts_at_gerai", "handed_to_courier")).toBe("rts_at_gerai")
     expect(reduceCustody("handed_to_courier", "rts_returned_to_sender")).toBe("rts_returned_to_sender")

@@ -187,8 +187,9 @@ export function recordProviderObservation(
       last_provider_rank: wins ? PROVIDER_RANK[input.mapped] : s.last_provider_rank,
       custody_stage: s.custody_stage,
       custody_at: s.custody_at,
-      // Any newer observation clears the derived "stuck" flag (spec 01 §3.5).
-      stuck_attention_at: s.last_provider_event_at === null || input.eventAt >= s.last_provider_event_at ? null : s.stuck_attention_at,
+      // Any newer observation clears the derived "stuck" flag (spec 01 §3.5), except a booking-stage one that lost to
+      // a collected status (DEC-261): it is no sign the parcel moved.
+      stuck_attention_at: (s.last_provider_event_at === null || input.eventAt >= s.last_provider_event_at) && !(current && keyOf(incoming).collected < keyOf(current).collected) ? null : s.stuck_attention_at,
     },
     now,
   )
