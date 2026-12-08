@@ -2190,3 +2190,12 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   `48049632046` green on the first attempt, full suite incl. WebKit iPhone; `deploy-staging.yml` `48054139366`,
   Worker `4cad77ab-7bc9-4da6-a59e-4b3bb8f9fbe2`, no D1/DO migration, probes 5/5). Production not deployed; waits for
   the owner's iPhone and desktop check.
+- Follow-up (TASK-732, event names): every category on the Mengantar Order Status Reference Sheet (read 2026-12-08,
+  38 categories across 9 couriers) now has an Indonesian event name; about 20 history-only ones (OUTGOING, INCOMING,
+  IN WAREHOUSE, ON HOLD, REDELIVERY, the PROBLEM family, SHIPMENT DAMAGE, MISSING, CLAIM PROCESS, …) used to reach
+  the operator as raw provider English. Display only: `packages/domain` mapping untouched, the courier's own text
+  still shows. Labels are neutral on purpose — one category groups different scans and several occur on both legs,
+  so none names a place, a direction or a finished action. Detail Kiriman shows the name as a muted badge for
+  unmapped categories too. Not changed: the Cek Resi fallback rows (no provider history) come from an endpoint
+  without `status_text`. Codex R1 REQUEST CHANGES (four labels claimed more than the sheet says; Detail Kiriman hid
+  the new names), R2 APPROVE. Not rendered: needs events in those categories.

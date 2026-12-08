@@ -25,5 +25,15 @@ renders, and made the R2 fixes. Reviewer: codex (`ai-ask codex`, diff-only).
 | R2 | REQUEST CHANGES | P2 name and price overlapped at 390 px / 125 % | Fixed: name wraps inside its column; price on its own row under an 18 rem panel. |
 | R3 | APPROVE | — | — |
 
+## Follow-up: Indonesian names for history-only courier categories
+
+| Round | Verdict | Finding | Disposition |
+|---|---|---|---|
+| R1 | REQUEST CHANGES | P2 ×3 OUTGOING / ORIGIN GATEWAY / ON HOLD labels named a place or an action the sheet does not assert | Fixed: neutral labels. |
+| R1 | | P2 Detail Kiriman hid the new names for unmapped categories | Fixed: muted badge; raw category only when no name exists. |
+| R1 | | P3 RETURN FAILED, REDELIVERY, CLOSE BY SYSTEM, TAKE SELF wording | Fixed. |
+| R1 | | Cek Resi fallback rows ignore `status_text` | Not changed: the endpoint does not return it (worker contract, out of scope). |
+| R2 | APPROVE | — | — |
+
 Left open (recorded in BUILD-LOG): the tab
 trigger height inside `TabsList`, the always-visible sidebar scrollbar thumb (not provable in headless Chrome).

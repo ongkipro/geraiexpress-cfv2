@@ -764,13 +764,14 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                     <span className="font-medium text-slate-900">
                       {title}
                     </span>
-                    {ev.mapped_status && event && event !== title ? (
-                      <StatusBadge tone={ev.raw_category?.trim().toUpperCase() === "PICKUP FAILED" ? "warn" : statusTone("issued", ev.mapped_status)}>{event}</StatusBadge>
+                    {/* History-only categories (no mapped status) still get their Indonesian name, in a neutral tone. */}
+                    {event && event !== title ? (
+                      <StatusBadge tone={ev.raw_category?.trim().toUpperCase() === "PICKUP FAILED" ? "warn" : ev.mapped_status ? statusTone("issued", ev.mapped_status) : "muted"}>{event}</StatusBadge>
                     ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground tabular-nums">
                     {fmtWib(ev.event_at)} WIB · {EVENT_SOURCE[ev.source] ?? ev.source}
-                    {ev.raw_category && ev.status_text && ev.raw_category !== ev.status_text ? ` (${known(ev.raw_category)})` : ""}
+                    {!event && ev.raw_category && ev.status_text && ev.raw_category !== ev.status_text ? ` (${known(ev.raw_category)})` : ""}
                   </p>
                 </li>
                 )

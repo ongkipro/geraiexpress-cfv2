@@ -42,6 +42,33 @@ const EVENT_LABEL: Record<string, string> = {
   RETURNED: "Retur sudah diantar kembali",
   "RTS DELIVERED": "Retur sudah diantar kembali",
   "RETURN DELIVERED": "Retur sudah diantar kembali",
+  "RETURN FAILED": "Pengembalian paket gagal",
+  // Categories below are history-only (no status change, spec 01 §3) except ORIGIN GATEWAY, which maps to
+  // in_transit: named so the operator never reads provider English. Labels stay neutral — one category groups
+  // different courier scans (JNE ORIGIN GATEWAY covers a counter drop and a sorting centre) and several occur on
+  // both the forward and the return leg, so none names a place, a direction or a finished action.
+  // Category names per the Mengantar Order Status Reference Sheet, read 2026-12-08.
+  OUTGOING: "Diproses dalam perjalanan",
+  INCOMING: "Tiba di fasilitas kurir",
+  "IN WAREHOUSE": "Di gudang kurir",
+  "ON TRANSIT": "Dalam perjalanan",
+  "ON PROCESS": "Diproses kurir",
+  "ORIGIN GATEWAY": "Diproses di wilayah asal",
+  "GATEWAY PROCESS": "Diproses dalam jaringan kurir",
+  "INBOUND PROCESS": "Diproses dalam jaringan kurir",
+  "ON HOLD": "Paket menunggu proses lanjutan",
+  REDELIVERY: "Pengantaran ulang",
+  "DELIVERY PROBLEM": "Kendala pengantaran",
+  "SHIPPING PROBLEM": "Kendala pengiriman",
+  "SHIPMENT PROBLEM": "Kendala pengiriman",
+  "SHIPMENT ISSUE": "Kendala pengiriman",
+  "SHIPMENT BREACH": "Kendala pengiriman",
+  IRREGULARITY: "Kendala pengiriman",
+  "SHIPMENT DAMAGE": "Paket rusak",
+  MISSING: "Paket dilaporkan hilang",
+  "CLAIM PROCESS": "Klaim sedang diproses",
+  "CLOSE BY SYSTEM": "Ditutup otomatis",
+  "TAKE SELF": "Pengambilan mandiri",
 }
 
 /** Label of one history event: its own name when the category has one, else the mapped status label; null if neither. */
