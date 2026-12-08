@@ -2186,3 +2186,7 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   super-admin tests and key-rotation + console tests passed; scratch renders at 1280/768/390 looked at (Tarif,
   audit log, gerai directory on phone, dialogs, QRIS portrait). Not rendered: the Integrasi form, a custom-domain
   row, the rotation messages (states need a provider fault). Codex R1–R11 (R11 APPROVE).
+- Staging 2026-12-08 (TASK-734, TASK-732, TASK-733): `6427e3a` deployed (three commits in one push; hosted `ci.yml`
+  `48049632046` green on the first attempt, full suite incl. WebKit iPhone; `deploy-staging.yml` `48054139366`,
+  Worker `4cad77ab-7bc9-4da6-a59e-4b3bb8f9fbe2`, no D1/DO migration, probes 5/5). Production not deployed; waits for
+  the owner's iPhone and desktop check.

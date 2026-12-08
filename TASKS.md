@@ -80,7 +80,7 @@ tenant B's record).
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
 - **TASK-733 (Super Admin console, mini-site and customer display review fixes, R2, review 2026-12-08):** DONE
-  2026-12-08 (branch `task-733`; codex R1–R11 in `docs/review/TASK-733/`). Requirement: fix the findings of the
+  2026-12-08; STAGING `6427e3a` (Worker `4cad77ab`) (branch `task-733`; codex R1–R11 in `docs/review/TASK-733/`). Requirement: fix the findings of the
   screenshot review. Built: Tarif tables keep their action and status; audit log in Indonesian with a `Jenis aksi`
   filter; provider states in operator words; seller key rotation moved from a free-typed slug to Detail Gerai, its
   outcome a persistent message that never claims an unconfirmed key change (`readBack`); dialogs name their target;
@@ -90,8 +90,8 @@ tenant B's record).
   `apps/web-app/src/routes/kasir/layar-pelanggan.tsx`, `apps/worker/src/{minisite,http/pages.ts,ops/bootstrap-admin.ts,
   do/gerai-vault/credentials/rotation.ts}`, `apps/worker/test/key-rotation`, STATUS/TASKS/BUILD-LOG,
   `docs/review/TASK-733/`. Done when: typecheck, lint, minisite and key-rotation tests and hosted CI pass.
-- **TASK-732 (Gerai workspace review fixes, desktop 1280 + tablet 768, R2, review 2026-12-08):** DONE 2026-12-08
-  (branch `task-732`; codex R1–R3 in `docs/review/TASK-732/`). Requirement: fix the findings of the page-by-page
+- **TASK-732 (Gerai workspace review fixes, desktop 1280 + tablet 768, R2, review 2026-12-08):** DONE 2026-12-08;
+  STAGING `6427e3a` (Worker `4cad77ab`) (branch `task-732`; codex R1–R3 in `docs/review/TASK-732/`). Requirement: fix the findings of the page-by-page
   screenshot review. Built: sidebar starts as the 56 px rail below 1024 px; `DataTableShell` `wrap` columns; tablet
   grids, tab strips and filters no longer collide or cut money/action columns; history events are named in
   Indonesian (`eventLabel`), no raw status keys; the Mengantar webhook is optional everywhere and readiness is four
@@ -99,7 +99,7 @@ tenant B's record).
   lib/status.ts,routes,shell}` (not the `/kasir` single-shipment files), `apps/worker/{src,test}/status`,
   `e2e/{auth,admin-shell}.spec.ts`, `docs/visual/07-*`, DECISIONS/STATUS/TASKS/BUILD-LOG, `docs/review/TASK-732/`.
   Done when: typecheck, lint, the status unit test and hosted CI pass; before/after renders checked.
-- **TASK-734 (Courier collection is one-way, DEC-261, R2, owner decision 2026-12-08):** DONE 2026-12-08 (branch
+- **TASK-734 (Courier collection is one-way, DEC-261, R2, owner decision 2026-12-08):** DONE 2026-12-08; STAGING `6427e3a` (Worker `4cad77ab`) (branch
   `task-734`; codex R1–R5 in `docs/review/TASK-734/`). Requirement: `Siap dijemput` and `Dalam perjalanan` stay two
   statuses, but a late-sent `PENDING PICKUP` / `ACTIVE` / `PICKUP FAILED` (webhook event time = send time) must never
   pull a shipment back from `in_transit` or later. Built: provider key `(is_terminal, collected, minute, rank)`; the
