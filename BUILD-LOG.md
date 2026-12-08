@@ -2226,7 +2226,8 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   1280 and 390. The page was not changed.
 - Codex R1 REQUEST CHANGES (filter matched a substring; comment claimed a reflow), R2 APPROVE
   (`docs/review/TASK-735/`). No runtime change, so no deploy.
-- Found, not changed (owner decision): `production-gate` is a pre-deploy gate (it accepts `INTEGRATING`,
+- DEC-263 (owner go-ahead): `production-gate` leaves the release flow (`docs/WORKFLOW.md` §8,
+  `docs/runbooks/production-zones.md`); `deploy-production.yml` is the gate. Reason: `production-gate` is a pre-deploy gate (it accepts `INTEGRATING`,
   `PRODUCTION_READY`, `AWAITING_DEPLOY_APPROVAL` and a `READY` manifest whose `Rollback-Ref` is a commit), while
   `docs/WORKFLOW.md` §8 lists it after the production deploy and `RELEASE.md` keeps a Worker version as
   `Rollback-Ref`. It reports BLOCKED on this repository before and after REL-2026-12-08.

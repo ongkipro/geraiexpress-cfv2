@@ -46,7 +46,7 @@ approval flow (which would also call the live Partner API):
    → the owner confirms 20 `[DRILL]` messages arrive (one per entry of `ALERT_KEYS` in `apps/worker/src/ops/alert-drill.ts`); record in `BUILD-LOG.md`.
 4. Synthetic breach per check (staging first): `pnpm probes --env production --force-fail app-health` (probe alert);
    the operator checks are proven by `apps/worker/test/telemetry/operator-checks.test.ts` (each threshold ± 1).
-5. `RELEASE.md` snapshot → `production-gate` (docs/WORKFLOW.md §8).
+5. `RELEASE.md` snapshot (docs/WORKFLOW.md §8).
 
 ## 4. Rollback
 

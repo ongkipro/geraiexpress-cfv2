@@ -118,7 +118,9 @@ Heavy runs (worker pool, Playwright, builds) go through the device's shared-reso
   holds none, and no repository- or organization-level secret of those names exists.
 - Release order per milestone: staging Worker (`env.staging`) → smoke (`/healthz` on every host, one synthetic tenant
   flow) → owner approval → production deploy → `OBSERVABILITY.md` checks → `RELEASE.md` snapshot
-  (`delivery-ledger snapshot-release`) → `production-gate`.
+  (`delivery-ledger snapshot-release`). The release gate is `deploy-production.yml` itself (commit on `main`, green
+  hosted `ci.yml`, protected `production` environment); the device's generic `production-gate` tool is not part of
+  this flow (DEC-263).
 - Rollback (DEC-254, DEC-255):
   - **Code-only releases (no `TENANT_SCHEMA_VERSION` bump):** `wrangler rollback` to the previous Worker version is
     safe; D1 control migrations remain expand-only.
