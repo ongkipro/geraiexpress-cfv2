@@ -16,5 +16,14 @@ renders, and made the R2 fixes. Reviewer: codex (`ai-ask codex`, diff-only).
 | R2 | | P3 print count missing from the tablet INV line | Fixed. |
 | R3 | APPROVE | — | — |
 
-Left open (recorded in BUILD-LOG): the selected-toggle style (about 22 callers, needs its own render pass), the tab
+## Follow-up: selected-toggle tint and `/kasir` phone courier rows
+
+| Round | Verdict | Finding | Disposition |
+|---|---|---|---|
+| R1 | REQUEST CHANGES | P2 an 11 rem name minimum starved the price column at 125 % text | Fixed: shrinking minimum. |
+| R1 | | P3 joined-edge shadow on the stacked `Biaya COD` items | Fixed: inset only below `sm`. |
+| R2 | REQUEST CHANGES | P2 name and price overlapped at 390 px / 125 % | Fixed: name wraps inside its column; price on its own row under an 18 rem panel. |
+| R3 | APPROVE | — | — |
+
+Left open (recorded in BUILD-LOG): the tab
 trigger height inside `TabsList`, the always-visible sidebar scrollbar thumb (not provable in headless Chrome).

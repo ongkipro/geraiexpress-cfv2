@@ -365,7 +365,7 @@ export function PackageFields({ f, disclosure, children, extra, extraFilled = fa
             <FieldLabel>Biaya COD</FieldLabel>
             <ToggleGroup value={[f.feeMode]} onValueChange={(v) => v[0] && f.setFeeMode(v[0] as Mode)} variant="outline" spacing={0} aria-label="Biaya COD" className="grid w-full grid-cols-1 gap-1.5 sm:grid-cols-3 sm:gap-0">
               {COD_FEE_MODES.map((m) => (
-                <ToggleGroupItem key={m.id} value={m.id} className="w-full px-2 text-center whitespace-normal">{m.label}</ToggleGroupItem>
+                <ToggleGroupItem key={m.id} value={m.id} className="w-full px-2 text-center whitespace-normal max-sm:rounded-lg! max-sm:border-l! max-sm:aria-pressed:shadow-[inset_0_0_0_1px_var(--color-primary)]!">{m.label}</ToggleGroupItem>
               ))}
             </ToggleGroup>
           </Field>
@@ -519,7 +519,7 @@ export function CourierResults({
                           onKeyDown={selectable ? (e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), select!.onSelect(req!, c)) : undefined}
                           className={cn(
                             // Stacked rows are tighter (TASK-730): ten couriers are one short scroll on a phone.
-                            "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 @3xl:min-h-14 @3xl:gap-y-1.5 @3xl:py-2.5",
+                            "grid grid-cols-[minmax(min(11rem,58%),1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 @3xl:min-h-14 @3xl:gap-y-1.5 @3xl:py-2.5",
                             cols,
                             selectable && "cursor-pointer hover:border-slate-300 hover:bg-slate-50/70",
                             checked ? "border-primary bg-accent/60 hover:border-primary hover:bg-accent/60" : "border-slate-200 bg-white",
@@ -529,7 +529,7 @@ export function CourierResults({
                           {/* Ekspedisi. The name is printed beside it: the logo is decorative (cargo/ECO share their courier's logo). */}
                           <span className="flex min-w-0 items-center gap-2.5">
                             <CourierLogo code={c.courierCode ?? c.serviceCode} name={c.courierName || c.name} decorative className={cn(!c.available && "opacity-50")} />
-                            <span className={cn("min-w-0 text-sm font-medium text-slate-900", !c.available && "text-muted-foreground")}>
+                            <span className={cn("min-w-0 text-sm font-medium wrap-anywhere text-slate-900", !c.available && "text-muted-foreground")}>
                               {c.courierName || c.name}
                               {/* Stacked rows: the service joins the name line, one line less per row (TASK-729). */}
                               <span className="font-normal text-slate-600 @3xl:hidden"> · {serviceOf(c)}</span>
@@ -548,14 +548,16 @@ export function CourierResults({
                           <span id={`kurir-${c.serviceCode}-info`} className={cn("text-xs text-muted-foreground tabular-nums", c.available ? "col-span-2 @3xl:col-span-1" : "col-span-2 @3xl:col-span-3")}>
                             {c.available ? [c.eta ?? "—", `tagih ${(c.billableWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? "antar ke agen ekspedisi" : null].filter(Boolean).join(" · ") : c.unavailableReason}
                           </span>
+                          {/* Under 18rem of panel (a phone at 125% text) the price takes its own row instead of squeezing the name. */}
                           {c.available ? (
-                            <span className="col-start-2 row-start-1 flex flex-col items-end text-right tabular-nums @3xl:col-start-auto @3xl:row-start-auto">
+                            <span className="col-start-2 row-start-1 flex flex-col items-end text-right tabular-nums @max-[18rem]:col-span-2 @max-[18rem]:col-start-1 @max-[18rem]:row-start-auto @max-[18rem]:items-start @max-[18rem]:text-left @3xl:col-start-auto @3xl:row-start-auto">
                               {mode === "none" ? (
                                 <span className="text-sm font-semibold text-slate-950">{rp(c.publishShippingIdr)}</span>
                               ) : (
                                 <>
                                   <span className="text-sm font-semibold text-slate-950">{rp(c.codCollectionTotalIdr)}</span>
-                                  <span className="text-xs text-muted-foreground">ongkir {rp(c.publishShippingIdr)} + COD {rp(c.codFeeIdr)}</span>
+                                  {/* Two unbreakable halves: on a phone the price column yields to the courier name instead of crushing it. */}
+                                  <span className="flex flex-wrap justify-end gap-x-1 text-xs text-muted-foreground"><span className="whitespace-nowrap">ongkir {rp(c.publishShippingIdr)}</span><span className="whitespace-nowrap">+ COD {rp(c.codFeeIdr)}</span></span>
                                   {mode !== "dfod" ? <span className="text-xs text-muted-foreground">cair {rp(c.senderCodPayableIdr)}</span> : null}
                                 </>
                               )}

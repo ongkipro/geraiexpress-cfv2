@@ -2153,6 +2153,17 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   125 % without overflow); new `admin-shell.spec` rail test passed at tablet-768. The full e2e suite was left to
   hosted CI (host disk saturated). Not rendered: a `PICKUP FAILED` row in the shipment timeline and the
   cancelled-by-courier card title (the sandbox cannot produce them). Codex R1–R3 (R3 APPROVE).
+- Follow-up (owner request): selected toggles are a tint (`bg-primary/10`, primary text and edge, inset line; joined
+  groups keep a full edge on a non-first selected item) instead of a filled primary — the page's primary action is
+  the only filled control. No weight change on selection: a semibold selected label widened buttons by 1–8 px and
+  moved their neighbours (measured), so it was dropped. Rendered for every `ToggleGroup` caller at 1280/768/390
+  except `Cara pencairan` on a delivered COD shipment (same classes): selected text 6.1–6.6 : 1, focus ring visible,
+  size delta 0.
+- `/kasir` phone rows found on those renders: in COD mode the price column crushed the courier name into four
+  lines. The name column now has a shrinking minimum (`min(11rem,58%)`), the COD breakdown wraps in two unbreakable
+  halves, and under an 18 rem panel (a 390 px phone at 125 % text) the price takes its own row. Stacked `Biaya COD`
+  items keep their own border and radius. Measured at 390/768/1280 at 100 % and 125 %: no name/price overlap, no
+  text outside a row, no document overflow. Codex R1–R3 on this follow-up (R3 APPROVE).
 
 ## 2026-12-08 — TASK-733 Super Admin console, mini-site and customer display review fixes
 

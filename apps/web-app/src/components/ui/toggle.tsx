@@ -5,12 +5,14 @@ import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
 
 const toggleVariants = cva(
-  "group/toggle inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg text-base md:text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow] outline-none hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-primary aria-pressed:hover:bg-primary/90 aria-pressed:active:bg-primary/80 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+  "group/toggle inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg text-base md:text-sm font-medium whitespace-nowrap transition-[color,background-color,border-color,box-shadow] outline-none hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-destructive/20 aria-pressed:bg-primary/10 aria-pressed:text-primary aria-pressed:hover:bg-primary/15 aria-pressed:active:bg-primary/20 aria-pressed:[&>span]:opacity-100 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
   {
     variants: {
       variant: {
         default: "bg-transparent",
-        outline: "border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100 data-pressed:border-primary data-pressed:bg-primary data-pressed:text-primary-foreground data-pressed:hover:border-primary data-pressed:hover:bg-primary/90 data-pressed:active:bg-primary/80 aria-pressed:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground aria-pressed:hover:border-primary aria-pressed:hover:bg-primary/90 aria-pressed:active:bg-primary/80",
+        // Selected = tint, not a filled primary: a choice must not compete with the page's one primary action. The
+        // inset line redraws the edge that joined groups (spacing 0) drop with `border-l-0`.
+        outline: "border border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50 active:bg-slate-100 aria-pressed:border-primary aria-pressed:bg-primary/10 aria-pressed:shadow-[inset_0_0_0_1px_var(--color-primary)] aria-pressed:hover:border-primary aria-pressed:hover:bg-primary/15 aria-pressed:active:bg-primary/20",
       },
       size: {
         default:
