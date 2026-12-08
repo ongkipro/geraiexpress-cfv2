@@ -34,7 +34,7 @@ const MODE_LABEL: Record<PickupMode, string> = { scheduled_pickup: "Dijemput kur
  * shows its catalog name without the courier prefix (`ECO`, `Lite`); cargo is `Cargo`.
  */
 export function serviceLabel(r: Pick<CourierRow, "name" | "courierCode">, s: CourierRow["services"][number]): string {
-  if (s.serviceClass === "cargo") return "Cargo"
+  if (s.serviceClass === "cargo") return "Kargo"
   if (s.serviceCode === r.courierCode) return "Reguler"
   const esc = (x: string) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
   const short = s.name.replace(new RegExp(`^(${esc(r.name)}|${esc(r.name.split(" ")[0]!)})\\s*`, "i"), "").trim()

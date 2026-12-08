@@ -31,7 +31,7 @@ export function parseRows(b: Record<string, unknown>): { source: "manual" | "csv
   }
   const rows = Array.isArray(b.rows) ? (b.rows as unknown[]) : []
   if (rows.length === 0) throw new AppError(422, "NO_ROWS", "Tambahkan minimal satu baris paket.", { rows: "Tambahkan minimal satu baris." })
-  if (rows.length > BULK_MAX_ROWS) throw new AppError(422, "TOO_MANY_ROWS", `Maksimal ${BULK_MAX_ROWS} baris per batch.`)
+  if (rows.length > BULK_MAX_ROWS) throw new AppError(422, "TOO_MANY_ROWS", `Maksimal ${BULK_MAX_ROWS} baris per Paket Massal.`)
   return { source: "manual", rows: rows.map((x, i) => parseRow((x && typeof x === "object" ? x : {}) as Record<string, unknown>, i + 1)) }
 }
 
@@ -60,24 +60,26 @@ export async function matchArea(env: Env, areaText: string, postalCode: string |
 
 const CHECK_CHUNK = 10
 
-/** Checks pending rows of a batch in chunks. Returns `more` when rows remain (rate limit / provider hiccup / chunk). */
-export async function checkBatch(env: Env, tenantId: string, batchId: string, now: number = Date.now()): Promise<{ more: boolean }> {
+/** Checks pending rows of a batch in chunks. Returns `more` when rows remain (rate limit / provider hiccup / chunk) and how many rows this call settled. */
+export async function checkBatch(env: Env, tenantId: string, batchId: string, now: number = Date.now()): Promise<{ more: boolean; checked: number }> {
   const vault = vaultFor(env, tenantId)
   const o = await vault.defaultOutlet(tenantId)
   const origin = o.ok ? o.value?.areaId : null
   const pending = await vault.bulkPending(tenantId, batchId, CHECK_CHUNK)
-  if (!pending.ok || !pending.value) return { more: false }
+  if (!pending.ok || !pending.value) return { more: false, checked: 0 }
   const { codFeeMode, serviceCode, rows } = pending.value
   if (!origin) {
     for (const r of rows) await vault.bulkApplyCheck(tenantId, batchId, r.row_no, { kind: "needs_fix", errors: ["Titik jemput gerai belum diatur"] })
-    return { more: rows.length === CHECK_CHUNK }
+    return { more: rows.length === CHECK_CHUNK, checked: rows.length }
   }
+  let checked = 0
   for (const r of rows) {
     let area: AreaItem | null = r.area_id ? { id: r.area_id, label: r.area_label ?? r.area_text ?? "", postalCode: r.postal_code } : null
     if (!area) {
       const m = await matchArea(env, r.area_text ?? "", r.postal_code)
       if (!m.ok) {
         await vault.bulkApplyCheck(tenantId, batchId, r.row_no, { kind: "needs_fix", errors: [m.reason], candidates: m.candidates.map((c) => ({ id: c.id, label: c.label })) })
+        checked++
         continue
       }
       area = m.area
@@ -95,12 +97,13 @@ export async function checkBatch(env: Env, tenantId: string, batchId: string, no
         check = { kind: "ready", areaId: area.id, areaLabel: area.label, serviceCode: card.serviceCode, P: card.P, F: card.F, due: card.flow.counterDueIdr, C: card.flow.codCollectionTotalIdr, payable: card.flow.senderCodPayableIdr, margin: card.flow.outletMarginIdr, quoteJson: JSON.stringify(snap), quotedAt: q.quotedAt }
       }
     } catch (e) {
-      if (e instanceof AppError && (e.status === 429 || e.status === 502 || e.status === 503)) return { more: true }
+      if (e instanceof AppError && (e.status === 429 || e.status === 502 || e.status === 503)) return { more: true, checked }
       check = { kind: "needs_fix", errors: [e instanceof AppError ? e.userMessage.replace(/\.$/, "") : "Ongkir tidak bisa dihitung"] }
     }
     await vault.bulkApplyCheck(tenantId, batchId, r.row_no, check)
+    checked++
   }
-  return { more: rows.length === CHECK_CHUNK }
+  return { more: rows.length === CHECK_CHUNK, checked }
 }
 
 export async function platformOf(env: Env, tenantId: string) {
@@ -108,7 +111,12 @@ export async function platformOf(env: Env, tenantId: string) {
   return { maskingEnabled: t?.masking_enabled === 1, dailyQuota: t?.masking_daily_quota ?? null }
 }
 
-/** `gx-bulk` consumer: one message per step; `more` → re-delivered later (never blocks the counter). */
+/**
+ * `gx-bulk` consumer: one message per step (never blocks the counter). A step that settled rows and has more to do
+ * continues under a NEW message: `retry()` counts against `max_retries` (3), which stopped a 200-row batch after 40
+ * checked rows and a batch over the 20-per-minute issue limit part-way. Retries are kept for a step that moved
+ * nothing (rate limit, provider down, an exception); the row count bounds the chain.
+ */
 export async function consumeBulkBatch(batch: MessageBatch<BulkMessage>, env: Env): Promise<void> {
   for (const msg of batch.messages) {
     const m = msg.body
@@ -119,12 +127,18 @@ export async function consumeBulkBatch(batch: MessageBatch<BulkMessage>, env: En
     try {
       if (m.kind === "check") {
         const r = await checkBatch(env, m.tenant_id, m.batch_id)
-        if (r.more) msg.retry({ delaySeconds: 5 })
-        else msg.ack()
+        if (r.more && r.checked === 0) msg.retry({ delaySeconds: 30 })
+        else {
+          if (r.more) await env.BULK_QUEUE.send(m, { delaySeconds: 1 })
+          msg.ack()
+        }
       } else {
         const r = await vaultFor(env, m.tenant_id).bulkDispatch(m.tenant_id, m.batch_id, await platformOf(env, m.tenant_id))
-        if (r.ok && r.value.more) msg.retry({ delaySeconds: 30 })
-        else msg.ack()
+        if (r.ok && r.value.more && r.value.issued + r.value.failed === 0) msg.retry({ delaySeconds: 30 })
+        else {
+          if (r.ok && r.value.more) await env.BULK_QUEUE.send(m, { delaySeconds: 30 })
+          msg.ack()
+        }
       }
     } catch {
       msg.retry({ delaySeconds: 30 })

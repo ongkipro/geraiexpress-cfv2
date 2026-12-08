@@ -90,6 +90,13 @@ function statusMeta(data: Settings | null): { label: string; tone: "safe" | "war
       help: "Mengantar menjeda pengiriman webhook. Aktifkan kembali di Mengantar › Pengaturan › Integrasi (tab Webhook). Status kiriman tetap kami periksa berkala setiap jam.",
     }
   }
+  if (data.onboardingState === "registration_unknown" || data.onboardingState === "registration_pending") {
+    return {
+      label: "Sedang dihubungkan",
+      tone: "warn",
+      help: "Akun Mengantar gerai sedang dibuat; sistem memeriksa dan mencoba ulang otomatis. Bila belum terhubung dalam satu jam, hubungi bantuan@geraiexpress.com.",
+    }
+  }
   const connected = data.onboardingState === "connected" || data.onboardingState === "byok_connected"
   if (connected) {
     return {

@@ -252,7 +252,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     }
     // The provider code stays on the server; the page only learns whether the connection is retried without a person.
     const { outlet_json, contact_whatsapp, seller_email, last_error_code, ...rest } = a
-    const base: Record<string, unknown> = { ...rest, auto_retry: autoRetried((a.onboarding_state as string | null) ?? null, (last_error_code as string | null) ?? null) }
+    const base: Record<string, unknown> = { ...rest, platform_host: platformHostOf(c.env, String(a.slug)), auto_retry: autoRetried((a.onboarding_state as string | null) ?? null, (last_error_code as string | null) ?? null) }
     const extra = base.state === "rejected" ? { contact_whatsapp, seller_email, outlet: typeof outlet_json === "string" ? JSON.parse(outlet_json) : null } : {}
     return ok({ application: { ...base, ...extra } })
   })
@@ -490,7 +490,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   }
   const batchId = (c: AppCtx) => {
     const v = c.req.param("batch") ?? ""
-    if (!/^[0-9a-f-]{36}$/.test(v)) throw new AppError(404, "BATCH_NOT_FOUND", "Manifest tidak ditemukan.")
+    if (!/^[0-9a-f-]{36}$/.test(v)) throw new AppError(404, "BATCH_NOT_FOUND", "Surat Jalan tidak ditemukan.")
     return v
   }
   r("GET", "/pickup", "app_member", "role", (c) => pickup(c, { op: "queue" }))
@@ -507,7 +507,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).manifestData(m.tenantId, batchId(c))
     if (!r.ok) return vaultErr(r)
-    if (!r.value) throw new AppError(404, "BATCH_NOT_FOUND", "Manifest tidak ditemukan.")
+    if (!r.value) throw new AppError(404, "BATCH_NOT_FOUND", "Surat Jalan tidak ditemukan.")
     const v = r.value.batch
     const fmt = (ms: number) => `${new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms)} WIB`
     const pdf = suratJalanPdf({
@@ -602,15 +602,16 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   // match + quote run in the `gx-bulk` Queue; INVs dispatch serialized inside the tenant object.
   const batchParam = (c: AppCtx) => {
     const v = c.req.param("batch") ?? ""
-    if (!/^[0-9a-f-]{36}$/.test(v)) throw new AppError(404, "BATCH_NOT_FOUND", "Batch tidak ditemukan.")
+    if (!/^[0-9a-f-]{36}$/.test(v)) throw new AppError(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
     return v
   }
   const bulkView = async (c: AppCtx, id: string) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).bulkView(m.tenantId, id)
     if (!r.ok) return vaultErr(r)
-    if (!r.value) throw new AppError(404, "BATCH_NOT_FOUND", "Batch tidak ditemukan.")
+    if (!r.value) throw new AppError(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
     const v = r.value
+    if (v.nudge) c.executionCtx.waitUntil(enqueue(c.env, { kind: v.nudge, tenant_id: m.tenantId, batch_id: id }))
     // Kasir: customer prices only (no margin) — the projection strips `estimated_margin_idr`.
     const rows = v.rows.map((x) => ({ ...x, raw_json: undefined, quote_json: undefined, errors: x.errors_json ? (JSON.parse(x.errors_json) as string[]) : [], candidates: x.candidates_json ? (JSON.parse(x.candidates_json) as unknown[]) : [], errors_json: undefined, candidates_json: undefined, raw: JSON.parse(x.raw_json) as Record<string, string> }))
     return ok(projectFor(m.role, { batch: v.batch, sender: v.sender, rows, totals: v.totals }))

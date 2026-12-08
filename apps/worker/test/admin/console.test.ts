@@ -27,6 +27,18 @@ async function approved(slug: string) {
 }
 const lastAudit = (action: string) => env.DB.prepare("SELECT actor_id, reason, target_id, metadata_json FROM audit_logs WHERE action = ? ORDER BY at DESC LIMIT 1").bind(action).first<{ actor_id: string; reason: string; target_id: string; metadata_json: string | null }>()
 
+describe("Detail Pendaftaran (PII read)", () => {
+  it("opening an application is audited with the admin, the application and its tenant", async () => {
+    const s = await submit("bacasatu", "bacasatu.seller@contoh.test")
+    const admin = await adminSession()
+    expect((await ownerGet(`/gerai/applications/${s.applicationId}`, admin)).status).toBe(200)
+    const a = await env.DB.prepare("SELECT actor_id, target_id, tenant_id FROM audit_logs WHERE action = 'application.read' ORDER BY at DESC LIMIT 1").first<{ actor_id: string; target_id: string; tenant_id: string }>()
+    const app = await env.DB.prepare("SELECT tenant_id FROM tenant_applications WHERE id = ?").bind(s.applicationId).first<{ tenant_id: string }>()
+    expect(a).toMatchObject({ target_id: String(s.applicationId), tenant_id: app!.tenant_id })
+    expect(a!.actor_id).toBeTruthy()
+  })
+})
+
 describe("Ringkasan", () => {
   it("returns KPI, a 14-day series and recent alerts without PII", async () => {
     const admin = await adminSession()

@@ -17,7 +17,7 @@ export const mockCodFeeUnstable = { on: false, n: 0 }
 export const mockFaults: {
   regenerate?: "timeout_after_apply" | "timeout_before_apply" | "error" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
   apiKey?: "timeout" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
-  order?: "timeout_after_create" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400"
+  order?: "timeout_after_create" | "odd_status_after_create" | "timeout_then_refused" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400"
   deleteOrder?: "timeout_after_delete" | "timeout_before_delete" | "refused"
   readBack?: "timeout"
   /** `GET /order` for these order ids times out (every call while set). */
@@ -65,7 +65,7 @@ export const mockSeller = { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCall
 /** `/invoices` rows this mock seller returns (newest first by `createdAt`); tests push fixtures here. */
 export const mockInvoices: Array<Record<string, unknown>> = []
 
-type MockOrder = { _id: string; ORDER_ID: string; cnote_no: string | null; batch: string; batch_id: string; isPaid: boolean; status: string; statusCategory: string; destinationMark: string; DESTINATION_CODE: string | null; WEIGHT: string; COD_FEE: string; courier: string; cost: number; history: Array<{ date: string; statusCategory: string }>; /** Courier canceled before pickup (v2.0.7: deletable, refunded once). */ courierCanceledBeforePickup?: boolean; refunded?: boolean }
+type MockOrder = { _id: string; ORDER_ID: string; cnote_no: string | null; batch: string; batch_id: string; isPaid: boolean; status: string; statusCategory: string; destinationMark: string; customerName?: string; DESTINATION_CODE: string | null; WEIGHT: string; COD_FEE: string; courier: string; cost: number; history: Array<{ date: string; statusCategory: string }>; /** Courier canceled before pickup (v2.0.7: deletable, refunded once). */ courierCanceledBeforePickup?: boolean; refunded?: boolean }
 /** Orders created through the mock `POST /order`, by ORDER_ID. */
 export const mockCreated = new Map<string, MockOrder>()
 const idempotent = new Map<string, { status: number; body: unknown }>()
@@ -148,7 +148,9 @@ export const mockFetch: typeof fetch = async (input, init) => {
     }
     const kw = url.searchParams.get("keyword")
     if (kw !== null) {
-      const hits = [...mockCreated.values()].filter((o) => o.destinationMark.toUpperCase() === kw.toUpperCase())
+      // As documented: the order number, the AWB and the receiver name, plain text, not case sensitive.
+      const k = kw.toUpperCase()
+      const hits = [...mockCreated.values()].filter((o) => [o.ORDER_ID, o.cnote_no ?? "", o.customerName ?? ""].some((v) => v.toUpperCase().includes(k)))
       return json(200, { success: true, data: hits, nextCursor: null })
     }
     const id = url.searchParams.get("tracking_id") ?? url.searchParams.get("order_id") ?? ""
@@ -223,6 +225,11 @@ export const mockFetch: typeof fetch = async (input, init) => {
     const fault = mockFaults.order
     delete mockFaults.order
     if (fault === "timeout_before_create") throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
+    // Nothing created, and the same request sent again is refused (the key was never held).
+    if (fault === "timeout_then_refused") {
+      mockFaults.order = "validation_error"
+      throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
+    }
     if (fault === "unavailable") return json(503, { success: false, code: "IDEMPOTENCY_UNAVAILABLE", message: "unavailable" })
     const prior = idempotent.get(key)
     if (prior) return new Response(JSON.stringify(prior.body), { status: prior.status, headers: { "content-type": "application/json", "idempotent-replayed": "true" } })
@@ -276,6 +283,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
       status: paid ? "PENDING PICKUP" : "UNPAID",
       statusCategory: paid ? "PENDING PICKUP" : "ACTIVE",
       destinationMark: String(o.destinationMark ?? ""),
+      customerName: String(o.customerName ?? ""),
       DESTINATION_CODE: "BDO-CBL02",
       WEIGHT: String(o.weight),
       COD_FEE: o.COD === undefined ? "0" : String(Math.ceil((Number(o.COD) * 0.028) / 1000) * 1000),
@@ -291,6 +299,8 @@ export const mockFetch: typeof fetch = async (input, init) => {
     }
     idempotent.set(key, { status: 200, body: resBody })
     if (fault === "timeout_after_create") throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
+    // Created, then an answer that is neither 2xx nor 4xx and carries no order (a proxy page, a redirect).
+    if (fault === "odd_status_after_create") return json(302, { success: false, message: "moved" })
     return json(200, resBody)
   }
   if (/^\/api\/public\/[^/]+\/invoices$/.test(p)) {

@@ -26,7 +26,7 @@ export function PengawasanPage() {
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/pengawasan", search: { tab: v === "kiriman" ? undefined : (v as "risiko") } })} className="min-w-0">
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <TabsList aria-label="Bagian pengawasan" className="w-full md:w-max md:max-w-none">
-            <TabsTrigger value="kiriman">Pantauan Kiriman & Sinkronisasi</TabsTrigger>
+            <TabsTrigger value="kiriman">Kiriman & Sinkronisasi</TabsTrigger>
             <TabsTrigger value="risiko">Radar Risiko COD</TabsTrigger>
           </TabsList>
         </div>
@@ -64,7 +64,7 @@ function SyncQueues() {
       {loading ? <LoadingBlock /> : error ? <ErrorBlock message={error} onRetry={reload} /> : (
         <div className="@container">
           <MetricGrid>
-            <MetricCard label="Perlu dicocokkan" value={nf.format(n("reconciliation_needed"))} footer="Status penerbitan belum pasti" tone={n("reconciliation_needed") ? "warn" : undefined} />
+            <MetricCard label={statusLabel("reconciliation_needed")} value={nf.format(n("reconciliation_needed"))} footer="Status penerbitan belum pasti" tone={n("reconciliation_needed") ? "warn" : undefined} />
             <MetricCard label="Menunggu saldo" value={nf.format(n("provider_unpaid_hold"))} footer="Saldo Mengantar gerai kurang" tone={n("provider_unpaid_hold") ? "warn" : undefined} />
             <MetricCard label="Sedang diterbitkan" value={nf.format(n("issuing_in_flight"))} footer="Permintaan resi berjalan" />
             <MetricCard label="Diskon belum sesuai" value={nf.format(data?.discountMismatch ?? 0)} footer="Lihat Tarif › Permintaan" tone={data?.discountMismatch ? "warn" : undefined} to="/tarif?tab=permintaan" />

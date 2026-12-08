@@ -20,7 +20,7 @@ import { loadGeraiOps, opsCacheKey } from "../routes/status/page"
 // DEC-241 taxonomy: a top-level menu is a job (create, check, operate, administer); its sub-tree lists the screens of
 // that job, including the specialist tabs of a page (`/kiriman?tab=pickup`). Pengaturan stays one entry — its ten
 // pages have their own left rail. `Shift Loket` is deferred to post-launch (TASK-704): no menu, command or status row.
-type NavChild = { to: string; label: string }
+type NavChild = { to: string; label: string; onReselect?: () => void }
 type NavDef = { key: string; menu: string; to: string; label: string; icon: typeof HomeIcon; children?: NavChild[]; defaultOpen?: boolean }
 const NAV: NavDef[] = [
   { key: "dashboard", menu: "dashboard", to: "/", label: "Beranda", icon: HomeIcon },
@@ -33,7 +33,8 @@ const NAV: NavDef[] = [
     // DEC-243: the four counter tools (this tree + Cek Ongkir & Resi) are always visible on load.
     defaultOpen: true,
     children: [
-      { to: "/kasir", label: "Kiriman Satuan" },
+      // Chosen again while a shipment is half filled: the next customer starts on a blank form.
+      { to: "/kasir", label: "Kiriman Satuan", onReselect: () => window.dispatchEvent(new Event("gx:kasir-reset")) },
       { to: "/kasir/multi", label: "Paket Massal" },
     ],
   },
@@ -391,18 +392,10 @@ export function AppShell() {
 function SidebarQuickActions({ path }: { path: string }) {
   const navigate = useNavigate()
   const { isMobile, setOpenMobile } = useSidebar()
-  const go = (opts: { to: "/kasir"; search?: { scan: "1" } }) => {
+  const go = (opts: { to: "/kasir"; search: { scan: "1" } }) => {
     if (isMobile) setOpenMobile(false)
-    if (path === "/kasir") {
-      if (opts.search?.scan === "1") {
-        void navigate(opts)
-        window.dispatchEvent(new Event("gx:kasir-scan"))
-      } else {
-        window.dispatchEvent(new Event("gx:kasir-reset"))
-      }
-      return
-    }
     void navigate(opts)
+    if (path === "/kasir") window.dispatchEvent(new Event("gx:kasir-scan"))
   }
   return (
     <div className="flex items-center gap-1.5">

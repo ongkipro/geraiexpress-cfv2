@@ -276,7 +276,7 @@ export const GUIDES: Guide[] = [
           s(`Resi terbit. Nomor resi dari ekspedisi tampil di layar setelah tulisan Resi (tekan ${b("Salin Resi")} bila ingin dikirim ke WhatsApp pelanggan).`),
           s(`Tekan ${b("Cetak Label")}, tempel label di paket, lalu berikan bukti kirim ke pelanggan.`),
         ],
-        shot: shot("kirim-5-resi-terbit", "Layar setelah resi terbit: nomor AWB, tombol Salin Resi, status Lunas, dan tombol Cetak Label", "Resi terbit dalam beberapa detik."),
+        shot: shot("kirim-5-resi-terbit", "Layar setelah resi terbit: nomor resi, tombol Salin Resi, status Lunas, dan tombol Cetak Label", "Resi terbit dalam beberapa detik."),
       },
     ],
     tips: [
@@ -460,7 +460,7 @@ export const GUIDES: Guide[] = [
           s(`Minta kurir tanda tangan di kotak ${b("Tanda tangan kurir")}.`),
           s(`Tekan ${b("Selesai & Tanda Tangan")}. Jika paket diantar sendiri oleh gerai ke agen ekspedisi, pakai ${b("Diantar Mandiri ke Cabang")}.`),
         ],
-        shot: shot("pickup-2-pindai-serah", "Halaman Manifest: pindai barcode, daftar dipindai, data kurir, kotak tanda tangan, dan tombol Selesai dan Tanda Tangan", "Daftar Belum dipindai harus kosong sebelum kurir pergi, seperti di gambar."),
+        shot: shot("pickup-2-pindai-serah", "Halaman Surat Jalan: pindai barcode, daftar dipindai, data kurir, kotak tanda tangan, dan tombol Selesai dan Tanda Tangan", "Daftar Belum dipindai harus kosong sebelum kurir pergi, seperti di gambar."),
       },
       {
         steps: [s(`Tekan ${b("Cetak Surat Jalan")} bila kurir atau gerai perlu salinan kertasnya. Semua riwayat serah terima tersimpan di halaman ${b("Pickup & Surat Jalan")}.`)],
@@ -484,12 +484,12 @@ export const GUIDES: Guide[] = [
         steps: [
           s(`Buka ${b("Kiriman")}. Cari dengan nomor INV, nomor resi, nama, atau nomor HP. Anda juga bisa menyaring berdasarkan periode, status cetak, atau ${b("Semua pergerakan")} untuk mencari paket yang macet beberapa hari.`),
         ],
-        shot: shot("lacak-2-daftar-kiriman", "Halaman Kiriman: kolom pencarian, pilihan periode, filter pergerakan, dan daftar kiriman beserta statusnya", "Semua kiriman gerai dalam satu daftar. Di HP, aksi massal ada di tombol titik tiga pojok kanan atas."),
+        shot: shot("lacak-2-daftar-kiriman", "Halaman Kiriman: kolom pencarian, pilihan periode, filter pergerakan, dan daftar kiriman beserta statusnya", "Semua kiriman gerai dalam satu daftar. Di HP, aksi massal ada di tombol titik tiga di bawah judul Kiriman."),
       },
       {
         steps: [
           s(`Tekan nomor INV (atau ketuk kartunya di HP) untuk membuka rinciannya. Baris tahapan menunjukkan perjalanan paket dari kiri ke kanan, dilengkapi riwayat lengkap di bawahnya.`),
-          s(`Status terasa lama tidak berubah? Tekan ${b("Sinkronkan Status")} untuk mengambil kabar terbaru langsung dari ekspedisi.`),
+          s(`Status terasa lama tidak berubah? Tekan ${b("Sinkronkan Status")} (di HP: ${b("Sinkronkan")}) untuk mengambil kabar terbaru langsung dari ekspedisi.`),
           s(`Dari halaman yang sama, Anda juga bisa menekan ${b("Salin Resi")}, ${b("Cetak Ulang Label")}, melunasi tagihan, atau membatalkan kiriman.`),
         ],
         shot: shot("lacak-1-detail-inv", "Rincian kiriman: tahapan dari Dibuat hingga Terkirim, tombol Sinkronkan Status, nomor resi, dan tombol Cetak Label", "Tahap yang sedang berjalan diberi warna."),
@@ -571,7 +571,7 @@ export const GUIDES: Guide[] = [
       },
       {
         steps: [
-          s(`Pelanggan mendapat kode QR yang berlaku 48 jam dan bisa menyimpannya lewat ${b("Kirim ke WA Saya")}. Di loket, kasir menekan ${b("Pindai QR")} di menu kiri (atau memindai di kotak ${b("Pindai QR atau ketik INV")}), dan semua data langsung terisi. Tinggal timbang ulang, pilih ekspedisi, bayar.`),
+          s(`Pelanggan mendapat kode QR yang berlaku 48 jam dan bisa menyimpannya lewat ${b("Kirim ke WA Saya")}. Di loket, kasir menekan ${b("Pindai QR")} di menu kiri (atau memindai di kotak ${b("Pindai QR / ketik INV")}), dan semua data langsung terisi. Tinggal timbang ulang, pilih ekspedisi, bayar.`),
           s(`Setelah resi terbit, pelanggan bisa memantau perjalanannya sendiri lewat menu ${b("Lacak Paket")} di situs gerai. Nama lengkap penerima tetap terlindungi dan baru terbuka setelah memasukkan 4 angka terakhir nomor HP penerima.`),
         ],
         shot: shot("minisite-3-kode-qr", "Halaman kode QR kiriman di situs gerai: nomor INV, kode QR, tombol Kirim ke WA Saya dan Lacak Paket", "Kode QR ditunjukkan ke kasir saat datang ke gerai."),

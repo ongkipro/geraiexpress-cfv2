@@ -28,6 +28,6 @@ test("Menunggu Saldo → isi saldo → sinkronkan → resi terbit otomatis", asy
   await expect(page.getByText(/Sinkron selesai/)).toBeVisible({ timeout: 15_000 })
   await page.goto(`${APP}/kiriman/${slug}`)
   await expect(page.getByText(/Resi terbit/).first()).toBeVisible()
-  await expect(page.getByText(/AWB JT/)).toBeVisible()
+  await expect(page.getByText(/^JT\d{10}$/).first()).toBeVisible()
   await api.post(`${APP}/api/app/dev/mock-invoices`, { headers: h, data: { sellerBalance: 1_000_000 } })
 })

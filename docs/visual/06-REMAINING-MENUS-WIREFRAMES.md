@@ -100,6 +100,6 @@ All post-checkout parcel workflows live as clean tabs inside one `Kiriman` menu 
    - `Anggota` — invite/revoke `Kasir` accounts, view staff audit trail.
    - `API & MCP` — issue/revoke scoped `gx_live_...` keys, link to `/api/v1/docs` Scalar UI, copy `/mcp` endpoint URL for AI assistants.
 2. **Super Admin `Sistem & Audit > Profil Perusahaan`:** form for `platform_legal_profile` grouped as `Identitas Badan Usaha` (Nama PT, NIB, NPWP, No. Akta & Tanggal, SK Kemenkumham, No. PSE), `Alamat` (Terdaftar, Korespondensi), `Kontak Resmi` (Email Dukungan, WhatsApp Dukungan, Email Pelindungan Data), `Direksi` (Nama Direktur). Empty fields show `Belum diisi`; header badge `Data perusahaan belum lengkap (n kolom)` until launch-required fields are filled. Save requires TOTP + audit reason.
-3. **Super Admin `Gerai > Pengajuan Baru` & `Tarif & Kurir > Diskon Gerai`:**
+3. **Super Admin `Gerai > Perlu Ditinjau` & `Tarif & Kurir > Diskon Gerai`:**
    - One-click **`Setujui & Buka Akun Seller Mengantar`** with Partner relay status & `<slug>.geraimitra.com` readiness check.
    - Per-outlet × courier/service basis-point editor showing `Observed Mengantar Rate` vs `Assigned Outlet Rate` with automatic ceiling enforcement and mandatory TOTP + audit reason.

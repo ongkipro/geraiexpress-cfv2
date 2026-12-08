@@ -51,6 +51,7 @@ KEC. COBLONG, KOTA BANDUNG 40132
 PENGIRIM:
 TOKO HIJAB NISA
 08xx-xxxx-7890      INV: 8K4M2P7
+KOTA BANDUNG
 --------------------------------
 Berat : 1.200 g (Tagih: 2.000 g)
 Ukuran: 30x20x15 cm | Asuransi:-
@@ -95,8 +96,10 @@ Kembali              Rp   23.000
   address, captions) are centred; data fields are left-aligned; amounts are right-aligned.
 - **Gerai name leads the label** (bold, centred) when the print carries outlet branding, then courier and service
   on one bold line (`JNE REG`, `J&T EXPRESS EZ - KARGO`). A Dropship print has no outlet line.
-- **No field is cut at column 32.** The sender's name has its own line, the phone shares a line with `INV:`, and
-  `Isi` wraps to a second line at a word with the quantity kept.
+- **No field is cut at column 32.** The gerai name and the courier line wrap to a second centred line. The
+  sender's name has its own line (two at most, broken at words), the phone shares a line with `INV:`, and the
+  sender location line of §4 follows on its own line. `Isi` wraps at words over as many lines as the content needs
+  (100 characters is five lines at most); the quantity joins the last line or takes its own.
 - **Tracking on the parcel half.** With outlet branding the label ends with `Lacak paket ini:` and the gerai's
   tracking address, so the recipient reaches the gerai's own page. A Dropship label never prints it (the address
   names the gerai to the reseller's customer); the receipt half always does.

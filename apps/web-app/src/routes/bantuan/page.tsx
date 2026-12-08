@@ -50,7 +50,7 @@ const GUIDES: Guide[] = [
     anchor: "kirim",
     steps: [
       "Tekan Buat Kiriman, pilih pengirim dan penerima (atau tekan Pengirim Baru / Penerima Baru bila pelanggan baru).",
-      "Jika pelanggan sudah mengisi data di situs gerai, pindai kode QR-nya di kotak Pindai QR atau ketik INV agar semua data langsung terisi.",
+      "Jika pelanggan sudah mengisi data di situs gerai, pindai kode QR-nya di kotak Pindai QR / ketik INV agar semua data langsung terisi.",
       "Isi berat, isi paket, pilih ekspedisi, pilih cara bayar, centang pernyataan bukan barang terlarang, lalu tekan Tandai Lunas & Cetak.",
       "Punya tablet/HP kedua di loket? Gunakan tombol Layar Pelanggan di kanan atas untuk menampilkan rincian ongkir dan QRIS ke pelanggan.",
     ],

@@ -36,7 +36,7 @@ test("Masking: Label & Privasi → Dropship Toko di kasir → lihat pengirim asl
   await page.getByRole("button", { name: "Lihat Pengirim Asli" }).click()
   await page.getByLabel("Alasan membuka data pengirim asli (dicatat)").fill("paket retur, hubungi pengirim")
   await page.getByRole("button", { name: "Buka", exact: true }).click()
-  await expect(page.getByText("Pengirim asli:")).toContainText("Ibu Siti Nisa")
+  await expect(page.getByText("Pengirim asli", { exact: true }).locator("..")).toContainText("Ibu Siti Nisa")
 
   // Sol delta B-6: "Samarkan HP penerima untuk COD" shows in the preview under Standar Gerai exactly as it prints.
   expect((await api.post(`${APP}/api/app/settings/masking`, { headers: h, data: { offered: true, presetsEnabled: ["standar_gerai", "dropship_toko"], defaultPreset: "standar_gerai", maskRecipientOnCod: true } })).status()).toBe(200)

@@ -452,7 +452,7 @@ describe("brand site DEC-247", () => {
     const block = (x: string, open: string, close: string) => x.slice(x.indexOf(open), x.indexOf(close, x.indexOf(open)) + close.length)
     expect(block(home, '<div class="pricing" data-pricing>', "</fieldset>")).toBe(block(biaya, '<div class="pricing" data-pricing>', "</fieldset>"))
     expect(biaya).toContain('<table class="cmp">')
-    expect(home).toContain('<p class="more"><a href="/biaya-dan-paket">Lihat tabel perbandingan &amp; skema diskon mitra →</a></p>')
+    expect(home).toContain('<p class="more"><a href="/biaya-dan-paket">Lihat tabel perbandingan &amp; skema diskon →</a></p>')
     expect(home).not.toContain("Biaya kemitraan")
     // 4. Five FAQ rows, worded exactly as on /tanya-jawab, plus the link to all questions.
     const faq = block(home, '<section class="sec tight" aria-labelledby="faq-title">', "</section>")

@@ -958,7 +958,7 @@ function Reveal({ slug, preset }: { slug: string; preset: MaskPreset }) {
     >
       <Field data-invalid={error ? true : undefined}>
         <FieldLabel htmlFor="alasan-buka">Alasan membuka data pengirim asli (dicatat)</FieldLabel>
-        <Input id="alasan-buka" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
+        <Input id="alasan-buka" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
         {error ? <FieldError>{error}</FieldError> : <FieldDescription>Minimal 5 karakter.</FieldDescription>}
       </Field>
       <div className="flex gap-2"><Button type="submit" disabled={pending || reason.trim().length < 5}>{pending ? "Membuka…" : "Buka"}</Button><Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>Batal</Button></div>

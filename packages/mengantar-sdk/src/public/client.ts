@@ -322,9 +322,16 @@ export class MengantarPublicClient {
     return item ?? null
   }
 
-  /** Listing by batch code / destinationMark search with cursor pagination. */
-  async listOrders(query: { batch?: string; keyword?: string; size?: number; cursor?: string | null }) {
-    const raw = await request(this.opts, { method: "GET", path: "/order", query: { batch: query.batch, keyword: query.keyword, size: query.size ?? 100, cursor: query.cursor ?? undefined } })
+  /**
+   * Listing with cursor pagination. `keyword` searches the order number, the AWB and the receiver name only (never
+   * `destinationMark`); `dateRange` counts whole WIB days of `createdAt`.
+   */
+  async listOrders(query: { batch?: string; keyword?: string; size?: number; cursor?: string | null; dateRange?: { startDate: string; endDate: string } }) {
+    const raw = await request(this.opts, {
+      method: "GET",
+      path: "/order",
+      query: { batch: query.batch, keyword: query.keyword, size: query.size ?? 100, cursor: query.cursor ?? undefined, dateRange: query.dateRange ? JSON.stringify(query.dateRange) : undefined },
+    })
     const p = parse(OrderListSchema, raw, "/order")
     return { items: Array.isArray(p.data) ? p.data : [p.data], nextCursor: p.nextCursor ?? null }
   }

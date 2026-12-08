@@ -165,6 +165,13 @@ test("sidebar: Buat Kiriman, Cek Ongkir & Resi, and Kiriman sub-tree follow the 
   await page.goto(`${APP}/kiriman?tab=belum-dibayar`)
   await expect(nav.getByRole("link", { name: "Daftar Kiriman" })).toHaveAttribute("aria-current", "page")
 
+  // Kiriman Satuan chosen again while a shipment is half filled starts the next customer on a blank form.
+  await page.goto(`${APP}/kasir`)
+  const isi = page.getByLabel("Isi paket", { exact: true })
+  await isi.fill("Sepatu pelanggan lama")
+  await nav.getByRole("link", { name: "Kiriman Satuan" }).click()
+  await expect(isi).toHaveValue("")
+
   // DEC-240: desktop /pengaturan opens the first section; the rail marks it; J&T ECO is not a second "Reguler" pill.
   await page.goto(`${APP}/pengaturan`)
   await expect(page).toHaveURL(/\/pengaturan\/profil$/)
@@ -374,7 +381,7 @@ test("DEC-244: Super Admin periksa ulang, verifikasi diskon, antrean sinkronisas
 
   await go("/pengawasan")
   await expect(page.getByRole("heading", { name: "Antrean Sinkronisasi" })).toBeVisible()
-  await expect(page.getByText("Perlu dicocokkan")).toBeVisible()
+  await expect(page.getByText("Sedang diperiksa", { exact: true }).first()).toBeVisible()
   await page.getByRole("button", { name: "Menu akun" }).click()
   // DEC-246: the console account menu opens the admin's own `/akun`; no marketing-site link.
   await expect(page.getByRole("menuitem", { name: "Profil Saya" })).toBeVisible()
@@ -498,6 +505,8 @@ test("DEC-260: phone header four items, account menu links, kiriman search row",
   await expect(header.getByRole("link", { name: /^Notifikasi/ })).toBeHidden()
   await expect(header.getByRole("link", { name: /^Status operasional/ })).toBeHidden()
   await expect(header.getByRole("button", { name: "Pindai QR" })).toHaveCount(0)
+  // The count below does not wait: the header must be rendered first.
+  await expect(header.getByRole("button", { name: /^Menu akun/ })).toBeVisible()
   // Exactly four visible items: menu, the full title, search, avatar.
   const controls = await header.locator("button, a").evaluateAll((els) => els.filter((e) => (e as HTMLElement).offsetParent && e.getBoundingClientRect().width > 0).map((e) => e.getAttribute("aria-label") ?? e.textContent?.trim()))
   expect(controls).toEqual([expect.stringMatching(/navigasi/i), expect.stringMatching(/^Cari menu/), expect.stringMatching(/Menu akun/)])

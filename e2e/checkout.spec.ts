@@ -42,13 +42,13 @@ test("Checkout: kasir → INV → lunas tunai → resi terbit (< 45 s)", async (
   const wide = (page.viewportSize()?.width ?? 0) >= 1024
   await page.getByRole("button", { name: wide ? /Tandai Lunas & Cetak · Rp 12\.500/ : "Tandai Lunas & Cetak" }).click()
   await expect(page.getByText("Resi terbit").first()).toBeVisible()
-  await expect(page.getByText(/AWB JT\d{10}/)).toBeVisible()
+  await expect(page.getByText(/Resi JT\d{10}/)).toBeVisible()
   await expect(page.getByText("LUNAS")).toBeVisible()
   expect(Date.now() - started).toBeLessThan(45_000)
   await expect(page).toHaveURL(/\/kasir$/)
   await page.getByRole("link", { name: /Buka INV [0-9A-Z]{7}/ }).click()
   await expect(page).toHaveURL(/\/kiriman\/[0-9a-z]{7}$/)
-  await expect(page.getByText(/AWB JT\d{10}/)).toBeVisible()
+  await expect(page.getByText(/^JT\d{10}$/).first()).toBeVisible()
 })
 
 // DEC-237 (Sol R1 #4): a brand-new sender is added and WhatsApp-verified on the POS, then a COD shipment is issued
@@ -138,7 +138,7 @@ test("Checkout COD: pengirim baru diverifikasi di layar kasir → resi terbit", 
   await page.getByRole("checkbox", { name: "Isi paket bukan barang terlarang atau berbahaya" }).check()
   await page.getByRole("button", { name: /Simpan & Cetak/ }).last().click()
   await expect(page.getByText("Resi terbit").first()).toBeVisible()
-  await expect(page.getByText(/AWB JT\d{10}/)).toBeVisible()
+  await expect(page.getByText(/Resi JT\d{10}/)).toBeVisible()
 })
 
 test("Kasir popup Tambah Penerima: tidak tutup saat klik luar, Batal menutup, cari kecamatan → kelurahan → kode pos otomatis", async ({ page, context, request }, info) => {

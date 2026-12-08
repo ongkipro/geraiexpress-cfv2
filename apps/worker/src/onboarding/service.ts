@@ -110,7 +110,7 @@ export function validateApplication(input: ApplicationInput): { slug: string; bu
  */
 export async function submitApplication(env: Env, userId: string, input: ApplicationInput, now: number, origin?: string, opts: { notifyReview?: boolean } = {}): Promise<{ tenantId: string; applicationId: string; submittedAt: number; resubmitted: boolean }> {
   const v = validateApplication(input)
-  const exists = () => new AppError(409, "APPLICATION_EXISTS", "Pengajuan Anda sudah dikirim. Pantau statusnya di halaman Status Pengajuan.")
+  const exists = () => new AppError(409, "APPLICATION_EXISTS", "Pengajuan Anda sudah dikirim. Pantau statusnya di halaman Status Pendaftaran.")
   const own = await env.DB.prepare("SELECT a.id, a.tenant_id, a.state, a.submitted_at FROM tenant_applications a WHERE a.applicant_user_id = ? ORDER BY a.created_at DESC LIMIT 1").bind(userId).first<{ id: string; tenant_id: string; state: string; submitted_at: number }>()
   // Only a rejected application can be sent again; any other state (submitted, approved, a legacy draft) is final here.
   if (own && own.state !== "rejected") throw exists()
@@ -199,7 +199,7 @@ async function reviewMails(env: Env, a: { applicationId: string; version: number
       id: `app-submit:${applicationId}:${a.version}`,
       templateId: "application_submitted",
       toEmail: applicant.email,
-      vars: { outletName: v.businessName, slug: v.slug, link: `${baseAppOrigin}/daftar/status` },
+      vars: { outletName: v.businessName, slug: platformHostOf(env, v.slug), link: `${baseAppOrigin}/daftar/status` },
       expiresAt: now + 7 * 24 * 3600_000,
       now,
       ...(a.onlyIf ? { onlyIf: a.onlyIf } : {}),
@@ -212,7 +212,7 @@ async function reviewMails(env: Env, a: { applicationId: string; version: number
       id: `${a.active ? "admin-active" : "admin-new-app"}:${applicationId}:${a.version}:${idx}`,
       templateId: "admin_new_application",
       toEmail: adm.email,
-      vars: { outletName: v.businessName, slug: v.slug, areaLabel: v.outlet.areaLabel, link: a.active ? `${baseOwnerOrigin}/gerai/${v.slug}` : `${baseOwnerOrigin}/gerai/pengajuan/${applicationId}`, ...(a.active ? { active: true } : {}) },
+      vars: { outletName: v.businessName, slug: platformHostOf(env, v.slug), areaLabel: v.outlet.areaLabel, link: a.active ? `${baseOwnerOrigin}/gerai/${v.slug}` : `${baseOwnerOrigin}/gerai/pengajuan/${applicationId}`, ...(a.active ? { active: true } : {}) },
       expiresAt: now + 7 * 24 * 3600_000,
       now,
       ...(a.onlyIf ? { onlyIf: a.onlyIf } : {}),
@@ -343,7 +343,7 @@ export async function approveApplication(env: Env, input: { applicationId: strin
     id: `app-decision:${a.id}:${a.submitted_at}`,
     templateId: "application_status",
     toEmail: a.applicant_email,
-    vars: { outletName: a.business_name, decision: "approved", link: `${appOrigin(input.origin)}/`, slug: a.slug },
+    vars: { outletName: a.business_name, decision: "approved", link: `${appOrigin(input.origin)}/`, slug: platformHostOf(env, a.slug) },
     expiresAt: input.now + 7 * 24 * 3600_000,
     now: input.now,
     onlyIf: thisCall,

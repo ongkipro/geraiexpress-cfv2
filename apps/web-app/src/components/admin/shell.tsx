@@ -56,7 +56,7 @@ export interface ShellNavItem {
   active: boolean
   /** Numeric badge (count) or a node (e.g. a warning icon); both carry their own accessible label. */
   badge?: { content: ReactNode; label: string } | null
-  children?: Array<{ to: string; label: string; active: boolean }>
+  children?: Array<{ to: string; label: string; active: boolean; onReselect?: () => void }>
   /** DEC-243: start expanded on every load (primary counter tools), still collapsible by the chevron. */
   defaultOpen?: boolean
 }
@@ -373,7 +373,7 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
         <SidebarMenuSub className="mr-0 gap-0.5 border-slate-200/90 py-1">
           {n.children.map((c) => (
             <SidebarMenuSubItem key={c.to}>
-              <SidebarMenuSubButton isActive={c.active} className="group/sub" render={<NavLink target={c.to} aria-current={c.active ? "page" : undefined} onClick={close} />}>
+              <SidebarMenuSubButton isActive={c.active} className="group/sub" render={<NavLink target={c.to} aria-current={c.active ? "page" : undefined} onClick={() => { close(); if (c.active) c.onReselect?.() }} />}>
                 <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full transition-colors", c.active ? "bg-primary" : "bg-slate-300 group-hover/sub:bg-slate-400")} />
                 <span>{c.label}</span>
               </SidebarMenuSubButton>

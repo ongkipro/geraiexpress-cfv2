@@ -58,6 +58,20 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     expect((await post("/auth/login", { email: "biasa@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" })).status).toBe(401)
   })
 
+  it("bootstrap refuses an empty bearer and an environment with no OPS_TOKEN (an empty compare is never a match)", async () => {
+    await makeUser("tanpatoken@contoh.test")
+    const admins = () => env.DB.prepare("SELECT COUNT(*) AS n FROM super_admins").first<number>("n")
+    const before = await admins()
+    const req = (authorization?: string) =>
+      new Request(`${OWNER}/internal/ops/bootstrap-admin`, { method: "POST", headers: authorization === undefined ? {} : { authorization }, body: JSON.stringify({ email: "tanpatoken@contoh.test" }) })
+    const unset = { ...env, OPS_TOKEN: "" } as unknown as Env
+    expect((await handleBootstrapAdmin(req(""), unset)).status).toBe(401)
+    expect((await handleBootstrapAdmin(req("Bearer "), unset)).status).toBe(401)
+    expect((await handleBootstrapAdmin(req(), unset)).status).toBe(401)
+    expect((await handleBootstrapAdmin(req("Bearer "), env as unknown as Env)).status).toBe(401)
+    expect(await admins()).toBe(before)
+  })
+
   it("aal1 can only complete TOTP; aal2 opens the console; a wrong or replayed code is refused", async () => {
     await makeUser("a1@contoh.test")
     await env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) SELECT id, 'pending', 'active', 1, 1 FROM users WHERE email = 'a1@contoh.test'").run()

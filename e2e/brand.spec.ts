@@ -348,7 +348,7 @@ test("Brand DEC-247: beranda memuat paket, perbandingan, FAQ dan langkah penutup
   await expect(pricing.locator('.readout[data-plan="standar"]')).toBeHidden()
   // DEC-249: the comparison table lives on /biaya-dan-paket; the home links to it.
   await expect(page.locator("table.cmp")).toHaveCount(0)
-  await expect(page.getByRole("link", { name: "Lihat tabel perbandingan & skema diskon mitra →" })).toHaveAttribute("href", "/biaya-dan-paket")
+  await expect(page.getByRole("link", { name: "Lihat tabel perbandingan & skema diskon →" })).toHaveAttribute("href", "/biaya-dan-paket")
   const faq = page.locator('section[aria-labelledby="faq-title"] details')
   await expect(faq).toHaveCount(5)
   const second = faq.nth(1)

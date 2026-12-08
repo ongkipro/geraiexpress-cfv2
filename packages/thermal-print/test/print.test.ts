@@ -151,6 +151,21 @@ describe("58 mm roll — exactly 32 columns", () => {
     expect(rollText(codDropship)).toMatchSnapshot("cod-dropship")
   })
 
+  it("long gerai, sender and content texts wrap at words: no word is lost or cut, every line 32 columns", () => {
+    const d = {
+      ...nonCodStandard,
+      outlet: { ...nonCodStandard.outlet!, name: "Gerai Berkah Jaya Ekspedisi Cabang Cimahi" },
+      sender: { ...nonCodStandard.sender, name: "Toko Hijab dan Gamis Nisa Bandung Raya" },
+      content: "Kemeja katun lengan panjang motif batik ukuran XL warna navy dan celana jeans biru",
+      quantity: 3,
+    }
+    const t = rollText(d)
+    for (const l of t) expect(l.length, JSON.stringify(l)).toBe(COLS)
+    const flat = t.map((l) => l.trim()).join(" ").replace(/\s+/g, " ")
+    for (const w of ["CIMAHI", "Bandung Raya", "batik", "navy", "biru", "(3 pcs)"]) expect(flat).toContain(w)
+    expect(flat).toContain("Kota Bandung")
+  })
+
   it("payment lines: LUNAS · TUNAI with change; inverted BELUM DIBAYAR; COD sender payable", () => {
     const t = rollText(nonCodStandard)
     expect(t).toContain("LUNAS - TUNAI          Rp 50.000")

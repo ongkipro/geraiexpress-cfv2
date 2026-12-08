@@ -330,7 +330,7 @@ test("Sol R3: WA verification of the same sender never cancels a pending Non-COD
   await expect(page.getByText("WhatsApp terverifikasi di loket")).toBeVisible()
   release()
   await expect(page.getByText("Resi terbit").first()).toBeVisible({ timeout: 60_000 })
-  await expect(page.getByText(/AWB JT\d{10}/)).toBeVisible()
+  await expect(page.getByText(/Resi JT\d{10}/)).toBeVisible()
   await page.unroute("**/api/app/quotes/freeze")
 })
 

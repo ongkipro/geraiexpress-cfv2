@@ -79,9 +79,10 @@ export function rollLines(d: LabelData): RollLine[] {
   // --- Parcel label ---
   // The gerai's own name leads the label (white-label: the parcel carries the gerai's brand, not the platform's), then
   // courier and service on one line (`JNE REG`).
-  if (d.outlet?.name) t(center(d.outlet.name.toUpperCase()), { bold: true })
+  if (d.outlet?.name) for (const l of wrapWords(d.outlet.name.toUpperCase(), COLS, 2)) t(center(l), { bold: true })
+  // KARGO and DG/BATERAI are hub-handling badges: they wrap to a second line rather than being cut off.
   const svcBadge = [d.serviceName, d.isCargo ? "KARGO" : null, d.isDangerousGoods ? "DG/BATERAI" : null].filter(Boolean).join(" - ")
-  t(center(`${d.courierName.toUpperCase()} ${svcBadge}`), { bold: true })
+  for (const l of wrapWords(`${d.courierName.toUpperCase()} ${svcBadge}`, COLS, 2)) t(center(l), { bold: true })
   L.push({ barcode: d.awb })
   t(center(groupAwb(d.awb)), { bold: true })
   t(center(d.sortingCode ?? d.destinationFallback), { bold: true, invert: true })
@@ -98,26 +99,24 @@ export function rollLines(d: LabelData): RollLine[] {
   if (d.deliveryInstruction) for (const l of wrap32(`Catatan: ${d.deliveryInstruction}`, 2)) t(l)
   t(rule())
   t(pad("PENGIRIM:"))
-  // Name on its own line, so neither it nor the phone is cut at column 32.
-  t(pad(d.sender.name))
+  // Name on its own line(s), cut at words; the phone shares a line with INV, the area follows (visual 04 §2.1a, §4).
+  for (const l of wrap32(d.sender.name, 2)) t(l)
   t(kv(d.sender.phone ?? d.sender.area ?? "", `INV: ${d.inv.toUpperCase()}`))
+  if (d.sender.phone && d.sender.area) for (const l of wrap32(d.sender.area, 1)) t(l)
   t(rule())
   t(pad(`Berat : ${d.actualWeightGram.toLocaleString("id-ID")} g (Tagih: ${d.billableWeightGram.toLocaleString("id-ID")} g)`))
   t(pad(`Ukuran: ${d.dims ?? "-"} | Asuransi:${d.insuranceIdr === null ? "-" : d.insuranceIdr.toLocaleString("id-ID")}`))
   const qtySuffix = d.quantity && d.quantity > 1 ? ` (${d.quantity} pcs)` : ""
   {
-    // The content wraps to a second line instead of being cut mid-word; the quantity is never dropped.
+    // The content wraps at words over as many rows as it needs (100 characters is at most five rows of 24), so no word
+    // is lost; the quantity joins the last row or takes its own.
     const head = "Isi   : "
     const room = COLS - head.length
-    const rows = wrapWords(d.content, room, 2)
+    const rows = wrapWords(d.content, room, 5)
     if (qtySuffix) {
       const last = rows[rows.length - 1] ?? ""
-      if (last.length + qtySuffix.length <= room || rows.length === 2) {
-        // Cut at a word, not inside one.
-        const max = room - qtySuffix.length
-        const cut = last.length <= max ? last : last.slice(0, max + 1).replace(/\s*\S*$/, "") || last.slice(0, max)
-        rows[rows.length - 1] = cut + qtySuffix
-      } else rows.push(qtySuffix.trim())
+      if (last.length + qtySuffix.length <= room) rows[rows.length - 1] = last + qtySuffix
+      else rows.push(qtySuffix.trim())
     }
     rows.forEach((r, k) => t(pad(`${k === 0 ? head : " ".repeat(head.length)}${r}`)))
   }
@@ -134,7 +133,7 @@ export function rollLines(d: LabelData): RollLine[] {
   t(pad(""))
   // --- Struk Jujur (sender receipt) ---
   const brand = d.outlet ?? { name: d.sender.name, whatsapp: d.sender.phone }
-  t(center(brand.name.toUpperCase()), { bold: true })
+  for (const l of wrapWords(brand.name.toUpperCase(), COLS, 2)) t(center(l), { bold: true })
   if (brand.whatsapp) t(center(`WA: ${brand.whatsapp}`))
   t(center("STRUK BUKTI TERIMA KIRIMAN"))
   t(rule())

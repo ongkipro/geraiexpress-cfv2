@@ -64,8 +64,8 @@ const courierName = (c: string) => COURIER_NAME[c] ?? c
 /** One scan (AWB barcode or INV QR/slug). Blocks never add the parcel; warnings add it with a flag. */
 export function scan(sql: SqlStorage, batchId: string, code: string, actorId: string, now: number): { ok: true; value: ScanResult } | { ok: false; error: PickupError } {
   const b = readBatch(sql, batchId)
-  if (!b) return err(404, "BATCH_NOT_FOUND", "Manifest tidak ditemukan.")
-  if (b.status !== "open") return err(409, "BATCH_CLOSED", "Manifest ini sudah ditutup.")
+  if (!b) return err(404, "BATCH_NOT_FOUND", "Surat Jalan tidak ditemukan.")
+  if (b.status !== "open") return err(409, "BATCH_CLOSED", "Surat Jalan ini sudah ditutup.")
   const raw = code.trim()
   const slug = normalizeSlug(raw)
   const s = sql
@@ -83,7 +83,7 @@ export function scan(sql: SqlStorage, batchId: string, code: string, actorId: st
   if (s.status !== "ready_for_pickup") return { ok: true, value: { result: "blocked", code: "NOT_READY", message: "Paket ini tidak sedang menunggu penjemputan.", slug: s.slug } }
   const inBatch = sql.exec<{ batch_id: string }>("SELECT batch_id FROM pickup_batch_items WHERE slug = ?", s.slug).toArray()[0]
   if (inBatch && inBatch.batch_id === batchId) return { ok: true, value: { result: "duplicate", slug: s.slug, awb: s.awb_number, warning: null } }
-  if (inBatch) return { ok: true, value: { result: "blocked", code: "IN_OTHER_BATCH", message: "Paket ini sudah ada di manifest lain.", slug: s.slug } }
+  if (inBatch) return { ok: true, value: { result: "blocked", code: "IN_OTHER_BATCH", message: "Paket ini sudah ada di Surat Jalan lain.", slug: s.slug } }
   const unpaid = s.counter_payment_status === "unpaid"
   sql.exec("INSERT INTO pickup_batch_items (batch_id, slug, scanned_at, scanned_by, unpaid_warning) VALUES (?, ?, ?, ?, ?)", batchId, s.slug, now, actorId, unpaid ? 1 : 0)
   sql.exec("UPDATE pickup_batches SET scanned_count = (SELECT COUNT(*) FROM pickup_batch_items WHERE batch_id = ?) WHERE id = ?", batchId, batchId)
@@ -92,7 +92,7 @@ export function scan(sql: SqlStorage, batchId: string, code: string, actorId: st
 
 export function unscan(sql: SqlStorage, batchId: string, slug: string): { ok: true } | { ok: false; error: PickupError } {
   const b = readBatch(sql, batchId)
-  if (!b || b.status !== "open") return err(409, "BATCH_CLOSED", "Manifest ini sudah ditutup.")
+  if (!b || b.status !== "open") return err(409, "BATCH_CLOSED", "Surat Jalan ini sudah ditutup.")
   sql.exec("DELETE FROM pickup_batch_items WHERE batch_id = ? AND slug = ?", batchId, slug)
   sql.exec("UPDATE pickup_batches SET scanned_count = (SELECT COUNT(*) FROM pickup_batch_items WHERE batch_id = ?) WHERE id = ?", batchId, batchId)
   return { ok: true }
@@ -134,8 +134,8 @@ export function handover(
   now: number,
 ): { ok: true; value: { handed: number } } | { ok: false; error: PickupError } {
   const b = readBatch(sql, batchId)
-  if (!b) return err(404, "BATCH_NOT_FOUND", "Manifest tidak ditemukan.")
-  if (b.status !== "open") return err(409, "BATCH_CLOSED", "Manifest ini sudah ditutup.")
+  if (!b) return err(404, "BATCH_NOT_FOUND", "Surat Jalan tidak ditemukan.")
+  if (b.status !== "open") return err(409, "BATCH_CLOSED", "Surat Jalan ini sudah ditutup.")
   if (b.scanned_count === 0) return err(422, "EMPTY_BATCH", "Belum ada paket yang dipindai.")
   const fields: Record<string, string> = {}
   const name = typeof p.driverName === "string" ? p.driverName.replace(/\s+/g, " ").trim() : ""

@@ -101,7 +101,7 @@ const courierRule = (code: string, cod: boolean) => {
  */
 const serviceOf = (c: QuoteCard) => {
   const rest = c.courierName && c.name.startsWith(c.courierName) ? c.name.slice(c.courierName.length).replace(/^[\s·–-]+/, "") : c.name
-  return rest || (c.serviceClass === "cargo" ? "Cargo" : "Reguler")
+  return rest || (c.serviceClass === "cargo" ? "Kargo" : "Reguler")
 }
 
 /** Step heading inside a POS card: numbered dot + 14/16px title. */

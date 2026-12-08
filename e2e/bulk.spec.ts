@@ -110,7 +110,7 @@ test("Paket Massal: unggah CSV, perbaiki baris, buat, bayar; Cek Resi", async ({
   await page.getByRole("button", { name: "Buat 2 Kiriman" }).click()
   await expect(page.getByText("2 resi terbit")).toBeVisible({ timeout: 30_000 })
   await page.getByRole("button", { name: /^Tandai Lunas/ }).click()
-  await expect(page.getByText("Batch sudah lunas")).toBeVisible()
+  await expect(page.getByText("Paket Massal sudah lunas", { exact: false })).toBeVisible()
   const inv = (await page.getByRole("link", { name: /^INV / }).first().textContent())!.trim()
 
   await page.goto(`${APP}/kasir/cek-resi`)

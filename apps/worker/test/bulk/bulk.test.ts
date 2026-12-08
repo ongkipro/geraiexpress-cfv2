@@ -6,7 +6,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
-import { checkBatch } from "../../src/bulk/service"
+import { checkBatch, consumeBulkBatch, type BulkMessage } from "../../src/bulk/service"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
@@ -39,6 +39,35 @@ async function seedBatch(t: Awaited<ReturnType<typeof checkoutGerai>>) {
 }
 
 describe("Paket Massal", () => {
+  it("a batch larger than one step continues under new queue messages, never on retries (max_retries is 3)", { timeout: 60_000 }, async () => {
+    const t = await checkoutGerai("massalbesar")
+    const csv = [CSV.split("\r\n")[0]!, ...Array.from({ length: 45 }, (_, i) => `Penerima ${i + 1},0813${String(10000000 + i)},Jl. Mawar No. ${i + 1},"Dago, Coblong, Kota Bandung",40135,Baju,1000,,,,,,`)].join("\r\n")
+    const res = await post("/bulk", t.cookie, { senderId: t.sender, csv, fileName: "besar.csv", serviceCode: "JT", codFeeMode: "none" })
+    const id = ((await res.json()) as { data: { id: string } }).data.id
+    const sent: BulkMessage[] = []
+    const q = { ...env, BULK_QUEUE: { send: async (m: BulkMessage) => void sent.push(m) } } as unknown as Env
+    let retries = 0
+    const step = async (body: BulkMessage) => {
+      let acked = false
+      await consumeBulkBatch({ messages: [{ body, ack: () => void (acked = true), retry: () => void retries++ }] } as unknown as MessageBatch<BulkMessage>, q)
+      return acked
+    }
+    let steps = 0
+    for (let m: BulkMessage | undefined = { kind: "check", tenant_id: t.tenantId, batch_id: id }; m; m = sent.shift()) {
+      expect(await step(m)).toBe(true)
+      steps++
+    }
+    expect(steps).toBeGreaterThan(4) // 45 rows, 10 per step: past what three retries could reach
+    expect(retries).toBe(0)
+    expect((await view(t.cookie, id)).batch).toMatchObject({ state: "ready", ready_count: 45 })
+    // Dispatch: the 20-per-minute issue limit stops the first step, which hands over to a new message.
+    expect((await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })).status).toBe(200)
+    expect(await step({ kind: "dispatch", tenant_id: t.tenantId, batch_id: id })).toBe(true)
+    expect(sent).toEqual([{ kind: "dispatch", tenant_id: t.tenantId, batch_id: id }])
+    expect(retries).toBe(0)
+    expect((await view(t.cookie, id)).rows.filter((r) => r.awb_number).length).toBe(20)
+  })
+
   it("CSV fixture: good rows Siap, bad rows Perlu Diperbaiki with Indonesian reasons; ambiguous area offers a picker", async () => {
     const t = await checkoutGerai("massalcsv")
     const id = await seedBatch(t)
@@ -149,7 +178,7 @@ describe("Paket Massal", () => {
     const bad = await post("/bulk", t.cookie, { senderId: t.sender, csv: "Nama,HP\nA,1", serviceCode: "JT" })
     expect(((await bad.json()) as { error: { message: string } }).error.message).toBe("Kolom wajib tidak lengkap. Gunakan template Paket Massal.")
     const many = await post("/bulk", t.cookie, { senderId: t.sender, rows: Array.from({ length: 201 }, () => ({})), serviceCode: "JT" })
-    expect(((await many.json()) as { error: { message: string } }).error.message).toBe("Maksimal 200 baris per batch.")
+    expect(((await many.json()) as { error: { message: string } }).error.message).toBe("Maksimal 200 baris per Paket Massal.")
   })
 })
 

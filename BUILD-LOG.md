@@ -2381,6 +2381,41 @@ the rest. Each finding was checked in the code before it was changed.
   The underline the owner saw under `Gerai` and `Pemilik` is not in the markup (no underline class on those spans);
   its cause was not found here.
 - `/panduan` screenshots recaptured from this tree (80 files).
+- **Review of `e82f183` (twelve read-only lenses, each finding checked by a second agent: 45 confirmed, 4 refuted).**
+  Fixed in the follow-up commit:
+  - Money path. The create read-back searched `GET /order` by INV, which Mengantar's `keyword` never matches
+    (order number, AWB, receiver name only), so an unknown create read as "not found" and a re-issue made a second
+    order; the mock searched `destinationMark`, so tests passed. Now: read back by receiver name + WIB date range,
+    filter on `destinationMark`; not found → the journaled request is sent again under the same key and body
+    (ADR-0004 §1). The mock follows the documented search. A `pay-unpaid` Mengantar accepted (2xx, or `isPaid: true`
+    on read-back) keeps the batch read-back-only until an AWB appears (`AWB_PENDING`); before, a lagging read-back
+    set it to `failed` and the next sync paid again. `400 "no unpaid orders in this batch"` is read back. A cancel
+    whose DELETE never left answers `CANCEL_NOT_APPLIED`, not "Mengantar refused". The in-flight stamp is taken when
+    the claim is written.
+  - 58 mm roll: gerai name, courier line, sender name and `Isi` wrap at words (no word lost, quantity kept); the
+    sender location line of visual 04 §4 is printed again.
+  - Gerai app: `Kiriman Satuan` chosen again on `/kasir` starts a blank form (the removed sidebar button was the only
+    way); `ConfirmButton` ignores a press within 0.5 s of arming and key repeat, and announces the armed state;
+    `Terapkan` moves focus to the period field; `scroll-padding-bottom` under fixed commit bars; `Sedang dihubungkan`
+    on Pengaturan › Mengantar during registration; server messages say Surat Jalan / Paket Massal; `Kargo` pill.
+  - Console: sync toast names a suspended gerai; `Kiriman & Sinkronisasi` (the longer label was truncated);
+    `geraiHost` on localhost; Status Pendaftaran and emails show the host the Worker serves (`-stg` on staging).
+  - Emails: logo PNG carries a white outline (readable where a client turns the page dark), alt `GE`, Outlook
+    ghost table and `mso-padding-alt` button. Not opened in Outlook or Gmail here.
+  - Tests: accepted-payment lag, interrupted cancel, read-back by receiver name, non-4xx answer, bootstrap token
+    refusal, `application.read` audit, long roll texts, sidebar blank form; stale e2e assertions (`AWB JT`,
+    `Batch sudah lunas`, `Pengirim asli:`) updated. The staging deploy of `e82f183` was stopped: its browser suite
+    failed on those assertions.
+  - Paket Massal (import/export). The `gx-bulk` consumer continued a big batch with `msg.retry()`, which counts
+    against `max_retries: 3`: a 200-row upload stopped after 40 checked rows, and a batch over the 20-per-minute issue
+    limit stopped part-way, both left `Memeriksa`/`Diproses` forever. A step that settled rows now acks and sends a
+    new message; retries are kept for a step that moved nothing. A batch that stays `checking`/`dispatching` 90 s
+    without progress is re-queued by the next view (the screen polls every 2.5 s). Numbers: `1500.5`, `1,5` and
+    `12.50` were read as 15005 / 15 / 1250 (dots stripped); now thousands dots and an all-zero decimal part are read
+    and any other fraction is a row error. Bulk server messages say Paket Massal, not batch. The owner export CSV
+    (`/shipments-export.csv`, formula-injection guarded, 5.000 rows) and the `.xlsx` reader were reviewed unchanged.
+  - Open (not changed): a created order without an AWB is filed as unpaid whatever `isPaid` says (a COD order or a
+    per-order `status: "error"` shows as waiting for balance).
 - Not done: a read-back right after a timeout may run before Mengantar has stored the order (depends on Mengantar's
   read-after-write behaviour); INV slug allocation takes no idempotency key; `finance.last_error` still stores
   provider text.

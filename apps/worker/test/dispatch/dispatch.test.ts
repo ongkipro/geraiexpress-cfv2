@@ -91,7 +91,7 @@ describe("dispatch (ADR-0004 §1)", () => {
     expect((await journal(t.vault, slug))[0]).toMatchObject({ op: "create_order", state: "done" })
   })
 
-  it("timeout before Mengantar created anything, read-back also failing → stays reconciliation_needed; later read-back → draft, safe re-issue", { timeout: 30_000 }, async () => {
+  it("timeout before Mengantar created anything, read-back also failing → stays reconciliation_needed; later the same request under the same key makes the only order", { timeout: 30_000 }, async () => {
     const t = await checkoutGerai("waktudua")
     const slug = await readyInv(t)
     mockFaults.order = "timeout_before_create"
@@ -103,12 +103,35 @@ describe("dispatch (ADR-0004 §1)", () => {
     // Cancel and payment void are refused while unresolved; restart does not lose the state.
     expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "batal" })).status).toBe(409)
     await evictDurableObject(t.vault)
+    // Not found on read-back: the journaled request goes out again under its own key (Mengantar docs: a timeout is
+    // retried with the same key and body), so it is the only order whatever the first attempt did.
     const rr = await post(`/shipments/${slug}/reconcile`, t.cookie, {})
-    expect(((await rr.json()) as { data: { state: string } }).data.state).toBe("draft")
-    const again = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
-    expect(((await again.json()) as { data: { state: string } }).data.state).toBe("issued")
+    expect(((await rr.json()) as { data: { state: string } }).data.state).toBe("issued")
     const keys = (await journal(t.vault, slug)).map((j) => j.idempotency_key)
-    expect(new Set(keys).size).toBe(2) // the second attempt used a NEW key
+    expect(new Set(keys).size).toBe(1)
+    expect(mockSeller.createCalls).toBe(1)
+    // A second reconcile or dispatch sends nothing more.
+    expect(((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { state: string } }).data.state).toBe("issued")
+    expect(mockSeller.createCalls).toBe(1)
+  })
+
+  it("timeout after Mengantar created the order: the read-back finds it by receiver name (the search never covers the INV), no second order", async () => {
+    const t = await checkoutGerai("waktutiga")
+    const slug = await readyInv(t)
+    mockFaults.order = "timeout_after_create"
+    const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    expect(((await r.json()) as { data: { state: string } }).data.state).toBe("issued")
+    expect(mockSeller.createCalls).toBe(1)
+  })
+
+  it("an answer that is neither 2xx nor 4xx (no order id) is not a refusal: read back, never PROVIDER_REJECTED, one order", async () => {
+    const t = await checkoutGerai("waktuaneh")
+    const slug = await readyInv(t)
+    mockFaults.order = "odd_status_after_create"
+    const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    const body = (await r.json()) as { data?: { state: string }; error?: { code: string } }
+    expect(body.error?.code).not.toBe("PROVIDER_REJECTED")
+    expect(body.data?.state).toBe("issued")
     expect(mockSeller.createCalls).toBe(1)
   })
 
@@ -312,9 +335,10 @@ describe("review fixes (final Carbon pass)", () => {
     mockFaults.readBack = "timeout"
     expect(((await (await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "batal" })).json()) as { error: { code: string } }).error.code).toBe("CANCEL_UNKNOWN")
     expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "cancel_unknown" })
-    // Connectivity back; DELETE never applied: the read-back finds an active order → issued, cancel refused cleanly.
+    // Connectivity back; DELETE never applied: the read-back finds an active order → issued, and the answer says the
+    // cancel did not apply (Mengantar refused nothing).
     const r = await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "batal" })
-    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("CANCEL_REFUSED")
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("CANCEL_NOT_APPLIED")
     expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "issued" })
   })
 
@@ -377,9 +401,42 @@ describe("review fixes (final Carbon pass)", () => {
     expect((await journal(t.vault, slug)).filter((j) => j.op === "create_order").map((j) => j.state)).toEqual(["done"])
     // A cancel cut off the same way becomes an unknown outcome that the read-back resolves.
     await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'cancel_in_flight', updated_at = ? WHERE slug = ?", Date.now() - 5 * 60_000, slug))
-    await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "Salah input alamat" })
+    const deletes = mockSeller.deleteCalls
+    const cut = await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "Salah input alamat" })
+    // No DELETE reached Mengantar and none is sent by the read-back: the answer says so instead of "Mengantar refused".
+    expect(await cut.json()).toMatchObject({ error: { code: "CANCEL_NOT_APPLIED" } })
+    expect(mockSeller.deleteCalls).toBe(deletes)
     const state = await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ dispatch_state: string }>("SELECT dispatch_state FROM shipments WHERE slug = ?", slug).one().dispatch_state)
-    expect(state).not.toBe("cancel_in_flight")
+    expect(state).toBe("issued")
+    // The next press sends the DELETE.
+    expect(((await (await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "Salah input alamat" })).json()) as { data: { state: string } }).data.state).toBe("cancelled")
+    expect(mockSeller.deleteCalls).toBe(deletes + 1)
+  })
+
+  it("a payment Mengantar accepted whose AWB is not readable yet is never sent again: not by a click, not by the sync", async () => {
+    const t = await checkoutGerai("bayarlambat")
+    const slug = await readyInv(t)
+    mockSeller.balanceIdr = 0
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    mockSeller.balanceIdr = 50_000
+    const code = await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ c: string }>("SELECT mengantar_order_code AS c FROM shipments WHERE slug = ?", slug).one().c)
+    // Mengantar takes the payment; its order view still shows no AWB.
+    mockFaults.readBackLagFor = new Set([code])
+    expect(await (await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})).json()).toMatchObject({ error: { code: "AWB_PENDING" } })
+    expect(mockSeller.payUnpaidCalls).toBe(1)
+    // More clicks only read back, however often the order still shows no AWB.
+    expect(await (await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})).json()).toMatchObject({ error: { code: "AWB_PENDING" } })
+    expect((await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})).status).toBe(409)
+    // Neither does the sync, although the synced balance would cover the batch.
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec("UPDATE mengantar_connections SET synced_balance_idr = 1000000"))
+    expect(await t.vault.recoverUnpaid(t.tenantId, Date.now() + 61_000)).toMatchObject({ paid: 0 })
+    expect(await t.vault.recoverUnpaid(t.tenantId, Date.now() + 200_000)).toMatchObject({ paid: 0 })
+    expect(mockSeller.payUnpaidCalls).toBe(1)
+    // Once Mengantar's view catches up the INV is issued, still on that one payment.
+    mockFaults.readBackLagFor = undefined
+    await t.vault.recoverUnpaid(t.tenantId, Date.now() + 400_000)
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "issued" })
+    expect(mockSeller.payUnpaidCalls).toBe(1)
   })
 
   it("pay-unpaid after an unknown outcome reads back first instead of paying again", async () => {

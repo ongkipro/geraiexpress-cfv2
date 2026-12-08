@@ -41,7 +41,8 @@ interface GeraiDetail {
 }
 
 interface SyncResult { onboardingState: string; financeSync: "queued" | "skipped"; domainsChecked: number }
-const syncDone = (r: SyncResult) => `Sinkron selesai: keuangan ${r.financeSync === "queued" ? "dijadwalkan" : "dilewati (belum terhubung)"}, ${r.domainsChecked} domain diperiksa.`
+const syncDone = (r: SyncResult, suspended: boolean) =>
+  `Sinkron selesai: keuangan ${r.financeSync === "queued" ? "dijadwalkan" : suspended ? "dilewati (gerai dibekukan)" : "dilewati (belum terhubung)"}, ${r.domainsChecked} domain diperiksa.`
 const HOST_STATE: Record<string, string> = { pending: "Menunggu DNS", active: "Aktif", failed: "Gagal", moved: "DNS berubah", suspended: "Dibekukan" }
 const WEBHOOK: Record<string, string> = { unconfigured: "Belum diatur", awaiting_seller_setup: "Sinkron otomatis (webhook opsional)", active: "Aktif", secret_mismatch: "Secret tidak cocok", paused: "Dijeda Mengantar" }
 const ROTATION: Record<"idle" | "in_flight" | "unknown", string> = { idle: "Normal", in_flight: "Sedang berjalan", unknown: "Perlu pemeriksaan ulang" }
@@ -110,7 +111,7 @@ export function GeraiDetailPage() {
         </Button>
         {data.status === "suspended" ? <StatusBadge tone="danger">Dibekukan</StatusBadge> : <StatusBadge tone="safe">Aktif</StatusBadge>}
         {/* DEC-244: operational sync only — never touches this gerai's shipments (DEC-209). */}
-        <RecheckButton label="Sinkron & Periksa Ulang" busyLabel="Menyinkronkan…" path={`/gerai/${data.slug}/sinkron`} onDone={reload} done={(d) => syncDone(d as SyncResult)} />
+        <RecheckButton label="Sinkron & Periksa Ulang" busyLabel="Menyinkronkan…" path={`/gerai/${data.slug}/sinkron`} onDone={reload} done={(d) => syncDone(d as SyncResult, data.status === "suspended")} />
       </PageHeader>
       <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <SectionCard title="Koneksi Mengantar">

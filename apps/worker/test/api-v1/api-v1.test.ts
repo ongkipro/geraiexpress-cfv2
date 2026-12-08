@@ -205,9 +205,10 @@ describe("/api/v1", () => {
     open()
     expect((await first).status).toBe(200)
     expect(await spent(t.vault, k.id)).toEqual({ n: 22_500, c: 1 })
-    // #5: ambiguous → read back "not found" → draft: the reservation is released; a heavier re-quote is charged in full.
+    // #5: ambiguous → read back "not found" and the same request refused under its key → draft: the reservation is
+    // released; a heavier re-quote is charged in full.
     const b = await draft()
-    mockFaults.order = "timeout_before_create"
+    mockFaults.order = "timeout_then_refused"
     await v1(`/shipments/${b}/issue`, k.token, { method: "POST", headers: { "idempotency-key": `b1-${b}` } })
     expect((await detail(t.cookie, b)).shipment).toMatchObject({ dispatch_state: "draft" })
     expect((await spent(t.vault, k.id)).c).toBe(1)

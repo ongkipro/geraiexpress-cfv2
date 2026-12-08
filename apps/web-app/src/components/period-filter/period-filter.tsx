@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { CalendarIcon, CheckIcon, ChevronDownIcon } from "lucide-react"
 import { id as idLocale } from "react-day-picker/locale"
 import type { DateRange } from "react-day-picker"
@@ -66,6 +66,8 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
   // The calendar is a draft: open only while dates are being chosen, closed again by `Terapkan` (owner 2026-12-09:
   // it stayed open under the field after applying and stacked with the list).
   const [custom, setCustom] = useState(false)
+  // Terapkan unmounts the calendar it sits in: focus moves to the field, whose name reads the applied period.
+  const fieldRef = useRef<HTMLButtonElement>(null)
   const [range, setRange] = useState<DateRange | undefined>(rangeOf(value))
   // Controlled: Back to an older range shows that range's month, not the one last browsed.
   const [month, setMonth] = useState(toDate(value.to))
@@ -96,6 +98,7 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
     // applied: then nothing navigates and the list keeps its page.
     setRange(rangeOf(r.period))
     setMonth(toDate(r.period.to))
+    fieldRef.current?.focus()
     setCustom(false)
     if (keyOf(r.period) !== keyOf(value)) onChange(r.period)
   }
@@ -127,7 +130,7 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
         }}
       >
         {/* While a draft is open over a preset the field shows `Tanggal tertentu…`: its name says the same. */}
-        <SelectTrigger aria-label={custom ? "Periode: Tanggal tertentu, belum diterapkan" : label} className="w-full font-medium tabular-nums">
+        <SelectTrigger ref={fieldRef} aria-label={custom ? "Periode: Tanggal tertentu, belum diterapkan" : label} className="w-full font-medium tabular-nums">
           <CalendarIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <SelectValue className="block min-w-0 truncate">
             {(v: string) => {

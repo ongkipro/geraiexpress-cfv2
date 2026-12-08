@@ -38,7 +38,7 @@ const NAV: Array<{ to: string; label: string; icon: typeof StoreIcon; children?:
     label: "Pengawasan",
     icon: ActivityIcon,
     children: [
-      { to: "/pengawasan", label: "Pantauan Kiriman & Sinkronisasi" },
+      { to: "/pengawasan", label: "Kiriman & Sinkronisasi" },
       { to: "/pengawasan?tab=risiko", label: "Radar Risiko COD" },
     ],
   },

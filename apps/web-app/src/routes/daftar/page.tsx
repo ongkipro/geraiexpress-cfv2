@@ -69,7 +69,8 @@ export function DaftarPage() {
         setBusinessName((cur) => cur || a.business_name)
         setSlug((cur) => {
           if (cur) return cur
-          setSlugEdited(a.slug !== slugify(a.business_name))
+          // An address suggested under the old rule (`gerai-malang`) still counts as the suggestion, not as typed by hand.
+          setSlugEdited(a.slug.replace(/-/g, "") !== slugify(a.business_name))
           return a.slug
         })
         if (a.contact_whatsapp) setWhatsapp((cur) => cur || a.contact_whatsapp!)

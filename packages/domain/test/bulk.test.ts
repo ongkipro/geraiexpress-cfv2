@@ -24,6 +24,11 @@ describe("row validation", () => {
   it("good row normalises phone, defaults content, COD 0", () => {
     expect(validateRow(base)).toMatchObject({ ok: true, row: { phone: "081234567890", content: "Paket", codGoodsIdr: 0, weightGram: 1000, dims: null } })
     expect(validateRow({ ...base, codIdr: "Rp 150.000" })).toMatchObject({ ok: true, row: { codGoodsIdr: 150000 } })
+    // Thousands dots and an all-zero decimal part are read; any other fraction is refused, never multiplied.
+    expect(validateRow({ ...base, weightGram: "1.500", codIdr: "150000,00", declaredIdr: "1.250.000" })).toMatchObject({ ok: true, row: { weightGram: 1500, codGoodsIdr: 150000, declaredIdr: 1250000 } })
+    expect(validateRow({ ...base, weightGram: "1000.0" })).toMatchObject({ ok: true, row: { weightGram: 1000 } })
+    for (const weightGram of ["1500.5", "1.5", "1,5", "12.50"]) expect(validateRow({ ...base, weightGram })).toMatchObject({ ok: false })
+    expect(validateRow({ ...base, codIdr: "150000.75" })).toMatchObject({ ok: false })
   })
   it("bad rows list every reason in Indonesian", () => {
     expect(validateRow({ ...base, name: "", phone: "021", weightGram: "", codIdr: "5000", lengthCm: "10" })).toEqual({

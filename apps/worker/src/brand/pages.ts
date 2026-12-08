@@ -228,7 +228,7 @@ export function renderHome(app: string): string {
 </figure>
 <div class="raka-copy">
 <h2 id="toko-title">Ubah tokomu jadi titik kirim paket warga &amp; penjual online sekitar</h2>
-<p class="sub">Sudah punya meja kasir atau ruko yang buka setiap hari? Tambahkan layanan kirim paket dan nikmati selisih diskon ongkir mitra sampai 25%, sesuai layanan dan akun Mengantar gerai—tanpa biaya waralaba dan tanpa sewa mesin khusus.</p>
+<p class="sub">Sudah punya meja kasir atau ruko yang buka setiap hari? Tambahkan layanan kirim paket dengan selisih diskon ongkir mitra sampai 25%—tanpa biaya waralaba dan tanpa sewa mesin khusus.</p>
 <ul class="chips" aria-label="Jenis usaha yang cocok membuka loket"><li>Konter Pulsa &amp; Kuota</li><li>Fotokopi &amp; Percetakan</li><li>Warung &amp; Toko Kelontong</li><li>Toko ATK &amp; Buku</li><li>Ruko Jasa &amp; Laundry</li><li>Koperasi &amp; BUMDes</li><li>Dropshipper &amp; Reseller</li><li>Gudang UMKM Online</li></ul>
 </div>
 </div></section>
@@ -280,7 +280,7 @@ export function renderHome(app: string): string {
 <section class="sec" aria-labelledby="paket-title"><div class="wrap">
 <div class="shead"><h2 id="paket-title">Pilih cara bermitra</h2><p class="sub">Mulai tanpa biaya langganan aplikasi, lalu tambahkan domain toko sendiri hanya bila dibutuhkan.</p></div>
 ${pricingBlock(app)}
-<p class="more"><a href="/biaya-dan-paket">Lihat tabel perbandingan &amp; skema diskon mitra →</a></p>
+<p class="more"><a href="/biaya-dan-paket">Lihat tabel perbandingan &amp; skema diskon →</a></p>
 </div></section>
 
 <section class="sec tight" aria-labelledby="faq-title"><div class="wrap">

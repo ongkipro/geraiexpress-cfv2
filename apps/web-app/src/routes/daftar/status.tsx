@@ -6,7 +6,7 @@ import { Skeleton } from "../../components/ui/skeleton"
 import { api, ApiError } from "../../lib/api"
 
 interface StatusData {
-  application: { state: string; business_name: string; slug: string; decision_reason: string | null; onboarding_state: string | null; tenant_status: string; auto_retry?: boolean } | null
+  application: { state: string; business_name: string; slug: string; decision_reason: string | null; onboarding_state: string | null; tenant_status: string; auto_retry?: boolean; platform_host?: string } | null
   /** Name of the member's gerai when it is suspended and they have no application of their own. */
   suspendedGerai?: string | null
 }
@@ -45,7 +45,7 @@ export function DaftarStatusPage() {
   const connected = a.onboarding_state === "connected" || a.onboarding_state === "byok_connected"
   const reached = a.state === "approved" ? (connected ? 3 : 2) : 1
   return (
-    <AuthCard title="Status Pendaftaran" description={`${a.business_name} · ${a.slug}.geraimitra.com`} corner={<LogoutLink />}>
+    <AuthCard title="Status Pendaftaran" description={`${a.business_name} · ${a.platform_host ?? `${a.slug}.geraimitra.com`}`} corner={<LogoutLink />}>
       <ol className="flex flex-col gap-3" aria-label="Tahap pendaftaran">
         {STEPS.map((s, i) => (
           <li key={s} className="flex items-center gap-3 text-base md:text-sm">

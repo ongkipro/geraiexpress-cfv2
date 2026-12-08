@@ -269,6 +269,71 @@ export type HealthSnapshot = {
 class CapReached extends Error {}
 
 /** True when any INV of the Mengantar batch has an unresolved `pay_unpaid` attempt (the batch is paid as one). */
+/** WIB calendar day of an instant (`GET /order` `dateRange` counts whole WIB days). */
+const wibDay = (ms: number) => new Date(ms + 7 * 3_600_000).toISOString().slice(0, 10)
+
+type Found = { item: OrderItem; batchId: string | null; batchCode: string | null }
+
+/**
+ * The order an issue created, read back by what `GET /order` searches: the receiver name of the request (the INV
+ * travels as `destinationMark`, which the search does not cover), on the WIB days since the attempt, matched by INV.
+ */
+async function findIssued(client: ReturnType<typeof publicClient>, slug: string, journal: { created_at: number; request_json: string | null } | undefined, recipientJson: string | null, now: number): Promise<OrderItem | null> {
+  const fromRequest = journal?.request_json ? (JSON.parse(journal.request_json) as { orders?: Array<{ customerName?: unknown }> }).orders?.[0]?.customerName : undefined
+  const fromRow = recipientJson ? (JSON.parse(recipientJson) as { name?: unknown }).name : undefined
+  const name = typeof fromRequest === "string" ? fromRequest : typeof fromRow === "string" ? fromRow : ""
+  const dateRange = { startDate: wibDay(journal?.created_at ?? now - 2 * 86_400_000), endDate: wibDay(now) }
+  let cursor: string | null = null
+  // lazy: five pages of 100 orders to one receiver since the attempt; past that the order reads as not found and the
+  // same-key resend below settles it while the key lives.
+  for (let page = 0; page < 5; page++) {
+    const list = await client.listOrders({ keyword: name.trim() || undefined, dateRange, size: 100, cursor })
+    const hit = list.items.find((o) => (o.destinationMark ?? "").toUpperCase() === slug.toUpperCase())
+    if (hit) return hit
+    if (!list.nextCursor) return null
+    cursor = list.nextCursor
+  }
+  return null
+}
+
+/**
+ * The journaled create request sent again under its own key and body (Mengantar docs: a timeout is retried with the
+ * same key and the exact same body). The answer names the order (a replay, or the only create), refuses (nothing was
+ * created, the key is released), or leaves it pending. A replayed failure, a replay without an order, or UNRESOLVED
+ * defers to the read-back that just found nothing, so a new key may follow.
+ */
+async function resendCreate(client: ReturnType<typeof publicClient>, idem: string, requestJson: string): Promise<Found | "refused" | "pending"> {
+  try {
+    const res = await client.createOrder(JSON.parse(requestJson) as Parameters<typeof client.createOrder>[0], idem)
+    const item = res.data[0]
+    if (res.success && item?.ORDER_ID) return { item, batchId: res.batch_id ?? null, batchCode: res.batch ?? null }
+    return "refused"
+  } catch (err) {
+    const e = err as { ambiguous?: boolean; code?: string | null; status?: number | null; idempotentReplayed?: boolean }
+    if (e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS" || e.code === "IDEMPOTENCY_KEY_REUSED") return "pending"
+    if (e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED") return "refused"
+    if (!e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500) return "refused"
+    return "pending"
+  }
+}
+
+/**
+ * Mengantar answered 2xx to a `pay-unpaid` of this batch and no AWB has been read back yet. Such a batch is never paid
+ * again: a read-back without an AWB does not prove "unpaid" (Mengantar's order view can lag behind its payment).
+ * lazy: if the AWB never appears the INV stays held; the operator's way out is Batalkan, then a new INV.
+ */
+function acceptedBatchPay(sql: SqlStorage, batchId: string | null): boolean {
+  return (
+    sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM dispatch_journal j WHERE j.op = 'pay_unpaid' AND j.state IN ('in_flight','unknown') AND json_extract(j.result_json, '$.accepted') = 1
+           AND (json_extract(j.request_json, '$.batch_id') = ?1 OR j.slug IN (SELECT slug FROM shipments WHERE mengantar_batch_object_id = ?1))`,
+        batchId,
+      )
+      .one().n > 0
+  )
+}
+
 function unresolvedBatchPay(sql: SqlStorage, batchId: string | null): boolean {
   return (
     sql
@@ -946,8 +1011,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /**
    * A create or cancel whose object stopped before the outcome was recorded (deploy, eviction) is owned by nobody: the
-   * fence above is memory only. After 90 s (calls time out in 15 s) it becomes the unknown outcome, which the existing
-   * read-back paths resolve; nothing is sent to Mengantar again from here.
+   * fence above is memory only. 90 s after the claim was written (it is stamped when the request is about to leave;
+   * calls time out in 15 s) it becomes the unknown outcome, which the existing read-back paths resolve; nothing is sent
+   * to Mengantar again from here.
    */
   private adoptInterrupted(now: number): void {
     const sql = this.ctx.storage.sql
@@ -1104,8 +1170,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
           if (apiSpend) releaseApiSpend(sql, slug)
           return c
         }
-        sql.exec("INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, created_at, updated_at) VALUES (?, ?, 'create_order', 'in_flight', ?, ?, ?)", idem, slug, JSON.stringify(payload), now, now)
-        setDispatchStatus(sql, slug, "issuing_in_flight", now, {
+        // Stamped now, not at the start of the call: the pickup and dropshipper lookups above can take a minute, and
+        // `adoptInterrupted` measures its 90 s from this row.
+        const claimedAt = Math.max(now, Date.now())
+        sql.exec("INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, created_at, updated_at) VALUES (?, ?, 'create_order', 'in_flight', ?, ?, ?)", idem, slug, JSON.stringify(payload), claimedAt, claimedAt)
+        setDispatchStatus(sql, slug, "issuing_in_flight", claimedAt, {
           dispatch_state: "issuing_in_flight",
           true_sender_json: JSON.stringify({ id: ready.sender.id, name: ready.sender.true_name, phone: ready.sender.true_phone, brand: ready.sender.display_brand_name }),
           true_recipient_json: JSON.stringify({ id: ready.recipient.id, name: ready.recipient.name, phone: ready.recipient.phone, street: ready.recipient.street_address, area: ready.recipient.subdistrict_name }),
@@ -1181,37 +1250,57 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
 
-  /** `reconciliation_needed` → read back by INV (`destinationMark`); found → record, absent → back to draft (safe to retry with a new key). */
+  /**
+   * `reconciliation_needed` → read back, then settle. Found → record. Absent → while Mengantar still remembers the
+   * key (24 h), the same request goes out again under the same key, which settles it either way (a replay names the
+   * order, a fresh create makes the only one, a refusal created nothing). Only a refusal, or an attempt older than the
+   * key, goes back to draft (safe to retry with a new key).
+   */
   async reconcileDispatch(tenantId: string, slug: string, now: number = Date.now()): Promise<{ ok: true; value: { state: string; awb: string | null } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     // Never while this object is still awaiting `POST /order` for the INV (the dispatch path reconciles itself).
     if (this.dispatching.has(slug)) return { ok: false, error: { status: 409, code: "DISPATCH_IN_PROGRESS", message: "Penerbitan masih berjalan. Tunggu sebentar." } }
-    return this.reconcileNow(tenantId, slug, now)
+    // Owned while it reads back and may send the same request again.
+    this.dispatching.add(slug)
+    try {
+      return await this.reconcileNow(tenantId, slug, now)
+    } finally {
+      this.dispatching.delete(slug)
+    }
   }
 
   private async reconcileNow(tenantId: string, slug: string, now: number): Promise<{ ok: true; value: { state: string; awb: string | null } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const sql = this.ctx.storage.sql
     // Only an unresolved issue is reconciled.
-    const cur = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; mask_preset: string | null; sender_contact_id: string | null }) | null
+    const cur = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; mask_preset: string | null; sender_contact_id: string | null; true_recipient_json: string | null }) | null
     if (!cur) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
     if (cur.dispatch_state !== "reconciliation_needed") return { ok: true, value: { state: cur.dispatch_state, awb: cur.awb_number } }
     const key = await this.keyForDispatch(tenantId)
     if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
     const q = latestQuote(sql, slug)
-    let found: OrderItem | null = null
+    const pending = { ok: false as const, error: { status: 503, code: "RECONCILIATION_PENDING", message: "Status kiriman belum pasti. Sistem akan memeriksa lagi; jangan buat ulang kiriman ini." } }
+    const journal = sql
+      .exec<{ idempotency_key: string; created_at: number; request_json: string | null }>("SELECT idempotency_key, created_at, request_json FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC LIMIT 1", slug)
+      .toArray()[0]
+    const client = publicClient(this.env, key.key, tenantId)
+    let found: Found | null = null
     try {
-      const list = await publicClient(this.env, key.key, tenantId).listOrders({ keyword: slug.toUpperCase(), size: 10 })
-      found = list.items.find((o) => (o.destinationMark ?? "").toUpperCase() === slug.toUpperCase()) ?? null
+      const item = await findIssued(client, slug, journal, cur.true_recipient_json, now)
+      if (item) found = { item, batchId: item.batch_id ?? null, batchCode: item.batch ?? null }
     } catch {
-      return { ok: false, error: { status: 503, code: "RECONCILIATION_PENDING", message: "Status kiriman belum pasti. Sistem akan memeriksa lagi; jangan buat ulang kiriman ini." } }
+      return pending
     }
-    const journal = sql.exec<{ idempotency_key: string; created_at: number }>("SELECT idempotency_key, created_at FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC LIMIT 1", slug).toArray()[0]
+    if (!found && journal?.request_json && now - journal.created_at < 23 * 3600_000) {
+      const again = await resendCreate(client, journal.idempotency_key, journal.request_json)
+      if (again === "pending") return pending
+      if (again !== "refused") found = again
+    }
     this.ctx.storage.transactionSync(() => {
       // The state may have moved while the read-back was awaited (another request resolved it): re-check.
       const again = sql.exec<{ dispatch_state: string }>("SELECT dispatch_state FROM shipments WHERE slug = ?", slug).toArray()[0]
       if (again?.dispatch_state !== "reconciliation_needed") return
-      if (found) recordOutcome(sql, slug, journal?.idempotency_key ?? "", { kind: found.cnote_no ? "issued" : "unpaid", item: found, batchId: found.batch_id ?? null, batchCode: found.batch ?? null }, q?.cod_fee_idr ?? 0, now)
+      if (found) recordOutcome(sql, slug, journal?.idempotency_key ?? "", { kind: found.item.cnote_no ? "issued" : "unpaid", item: found.item, batchId: found.batchId, batchCode: found.batchCode }, q?.cod_fee_idr ?? 0, now)
       else {
         setDispatchStatus(sql, slug, "draft", now, { dispatch_state: "draft", dispatch_error: "Tidak ditemukan di Mengantar setelah diperiksa; aman untuk diterbitkan ulang." })
         if (journal) sql.exec("UPDATE dispatch_journal SET state = 'failed', error = 'not found on read-back', updated_at = ? WHERE idempotency_key = ?", now, journal.idempotency_key)
@@ -1275,12 +1364,19 @@ export class GeraiVaultDO extends DurableObject<Env> {
   ): Promise<{ ok: true; value: { state: string; awb: string | null } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const sql = this.ctx.storage.sql
     let payError: string | null = unresolved ? "previous attempt unresolved" : null
+    // Read before this call's own answer is recorded: an earlier attempt of the batch that Mengantar accepted.
+    let accepted = acceptedBatchPay(sql, s.mengantar_batch_object_id)
     try {
-      if (!unresolved) await client.payUnpaid(s.courier_code as Courier, s.mengantar_batch_object_id!)
+      if (!unresolved) {
+        await client.payUnpaid(s.courier_code as Courier, s.mengantar_batch_object_id!)
+        accepted = true
+      }
     } catch (err) {
       const e = err as { ambiguous?: boolean; code?: string | null; message?: string; status?: number | null }
-      // Only a 4xx answer proves nothing was paid.
-      if (!e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500) {
+      // Only a 4xx answer proves nothing was paid — except "no unpaid orders in this batch" (lion, anteraja, pos, spx),
+      // which says the batch is already paid: the read-back below records it.
+      const nothingToPay = /no unpaid orders/i.test(e.message ?? "")
+      if (!nothingToPay && !e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500) {
         this.ctx.storage.transactionSync(() => sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", `${e.code}: ${e.message}`.slice(0, 300), Date.now(), idem))
         // Live Mengantar production returns HTTP 400 `{"success":false,"message":"balance is not enough"}` with no `code` (TASK-604).
         const lowBal = e.code === "INSUFFICIENT_BALANCE" || /balance.*not.*enough|insufficient.*balance|saldo.*tidak.*cukup/i.test(e.message ?? "")
@@ -1293,7 +1389,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           },
         }
       }
-      payError = e.code ?? "ambiguous"
+      payError = nothingToPay ? "nothing to pay" : (e.code ?? "ambiguous")
     }
     // Whatever happened, the truth is the order itself: read it back.
     let item: OrderItem | null = null
@@ -1302,6 +1398,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     } catch {
       item = null
     }
+    // Paid on Mengantar's side while the AWB is still pending (`isPaid: true`, no `cnote_no`): never paid again.
+    if (item?.isPaid === true) accepted = true
     // `pay-unpaid` settles the whole batch: read back the other INVs of the same batch too (no repeat pay later).
     const siblings = sql.exec<{ slug: string; mengantar_order_code: string | null }>("SELECT slug, mengantar_order_code FROM shipments WHERE mengantar_batch_object_id = ? AND slug != ? AND dispatch_state = 'provider_unpaid_hold'", s.mengantar_batch_object_id, slug).toArray()
     const siblingItems: Array<{ slug: string; item: OrderItem }> = []
@@ -1329,22 +1427,26 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // The batch is paid: a sibling whose read-back failed stays read-back-only (an `unknown` row keeps the fence).
         if (siblingsUnknown) sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = 'batch paid; sibling read-back pending', updated_at = ? WHERE idempotency_key = ?", at, idem)
         this.audit(tenantId, at, "user", actorId, "shipment.pay_unpaid", { slug })
-      } else if (item && unresolved && !siblingsUnknown && siblingItems.length === 0 && !issuedLocally) {
-        // The whole batch read back cleanly and still unpaid: the earlier attempts did not pay — the next click may pay.
+      } else if (item && unresolved && !accepted && !siblingsUnknown && siblingItems.length === 0 && !issuedLocally) {
+        // The whole batch read back cleanly and still unpaid, and no attempt was accepted: the earlier attempts did not
+        // pay — the next click may pay.
         sql.exec(`UPDATE dispatch_journal SET state = 'failed', error = 'read back: still unpaid', updated_at = ? WHERE slug IN (${batchSlugs}) AND op = 'pay_unpaid' AND state IN ('in_flight','unknown')`, at, s.mengantar_batch_object_id)
       } else if (unresolved) {
         // Some member is paid or unreadable: stay read-back-only (this attempt stays unknown too; never pay again).
-        sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = 'batch read-back incomplete', updated_at = ? WHERE idempotency_key = ?", at, idem)
+        sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = ?, updated_at = ? WHERE idempotency_key = ?", accepted ? "accepted earlier; no AWB on read-back" : "batch read-back incomplete", at, idem)
       } else {
         // Mengantar accepted the payment (or its answer is unknown) and the read-back shows no AWB yet: the attempt stays
         // unknown, so the next one only reads back and never pays the batch a second time.
-        sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = ?, updated_at = ? WHERE idempotency_key = ?", payError ?? "paid; no AWB on read-back", at, idem)
+        sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = ?, result_json = ?, updated_at = ? WHERE idempotency_key = ?", payError ?? "paid; no AWB on read-back", payError ? null : '{"accepted":true}', at, idem)
       }
     })
     this.scheduleFinanceSync(Date.now())
     await this.armOutbox()
     const after = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
-    if (after?.dispatch_state !== "issued") return { ok: false, error: { status: 409, code: "STILL_UNPAID", message: "Resi belum terbit. Periksa saldo Mengantar lalu coba lagi." } }
+    if (after?.dispatch_state !== "issued") {
+      if (accepted) return { ok: false, error: { status: 409, code: "AWB_PENDING", message: "Mengantar sudah menerima pembayaran, tetapi resi belum terbit. Sistem memeriksa ulang otomatis; jangan bayar lagi." } }
+      return { ok: false, error: { status: 409, code: "STILL_UNPAID", message: "Resi belum terbit. Periksa saldo Mengantar lalu coba lagi." } }
+    }
     return { ok: true, value: { state: "issued", awb: after.awb_number } }
   }
 
@@ -1444,6 +1546,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       setDispatchStatus(sql, slug, s.status, at, { dispatch_state: restored })
     })
     if (!known) return { ok: false, error: { status: 503, code: "CANCEL_UNKNOWN", message: "Hasil pembatalan belum pasti. Sistem akan memeriksa ulang; jangan kirim paket ini dulu." } }
+    // Nothing was refused: the earlier request did not reach Mengantar (or did not apply) and the order is still active.
+    if (!deleted && !refusedByProvider) return { ok: false, error: { status: 409, code: "CANCEL_NOT_APPLIED", message: "Pembatalan belum diterapkan di Mengantar; kiriman masih aktif. Tekan Batalkan sekali lagi bila masih ingin membatalkan." } }
     return { ok: false, error: { status: 409, code: "CANCEL_REFUSED", message: "Mengantar menolak pembatalan. Kiriman mungkin sudah dijemput kurir; periksa status terbarunya." } }
   }
 
@@ -1787,7 +1891,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const client = publicClient(this.env, key.key, tenantId)
     // 1. Crash between call and record: the journal says in_flight/unknown; the order itself says whether it was paid.
     const stale = sql
-      .exec<{ idempotency_key: string; slug: string }>("SELECT idempotency_key, slug FROM dispatch_journal WHERE op = 'pay_unpaid' AND state IN ('in_flight','unknown') AND updated_at < ?", now - 60_000)
+      .exec<{ idempotency_key: string; slug: string; accepted: number | null }>("SELECT idempotency_key, slug, json_extract(result_json, '$.accepted') AS accepted FROM dispatch_journal WHERE op = 'pay_unpaid' AND state IN ('in_flight','unknown') AND updated_at < ?", now - 60_000)
       .toArray()
     for (const j of stale) {
       const s = readShipment(sql, j.slug) as (ShipmentRow & { dispatch_state: string; mengantar_order_code: string | null; mengantar_batch_object_id: string | null }) | null
@@ -1825,7 +1929,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
           recordOutcome(sql, x.slug, j.idempotency_key, { kind: "issued", item: x.item, batchId: s.mengantar_batch_object_id, batchCode: x.item.batch ?? null }, latestQuote(sql, x.slug)?.cod_fee_idr ?? 0, at)
           this.audit(tenantId, at, "system", null, "shipment.pay_unpaid_recovered", { slug: x.slug })
         }
-        const pending = paid && (readFailed || seen.some((x) => !x.item?.cnote_no))
+        // An accepted payment whose AWB is not readable yet counts as paid while any INV of the batch is still held.
+        const acceptedPay = j.accepted === 1 || seen.some((x) => x.item?.isPaid === true)
+        const pending = (paid && (readFailed || seen.some((x) => !x.item?.cnote_no))) || (!paid && acceptedPay && members.length > 0)
         // Paid batch with a member still unread/unissued stays `unknown` (read again next run, never paid again).
         if (pending) sql.exec("UPDATE dispatch_journal SET state = 'unknown', updated_at = ? WHERE idempotency_key = ?", at, j.idempotency_key)
         else if (!readFailed) sql.exec("UPDATE dispatch_journal SET state = ?, updated_at = ? WHERE idempotency_key = ?", paid ? "done" : "failed", at, j.idempotency_key)
@@ -2183,7 +2289,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         }
         case "view": {
           const v = batchView(sql, op.batchId)
-          return v ? { ok: true, value: { kind: "batch", batch: v } } : { ok: false, error: { status: 404, code: "BATCH_NOT_FOUND", message: "Manifest tidak ditemukan." } }
+          return v ? { ok: true, value: { kind: "batch", batch: v } } : { ok: false, error: { status: 404, code: "BATCH_NOT_FOUND", message: "Surat Jalan tidak ditemukan." } }
         }
         case "scan": {
           const r = scanParcel(sql, op.batchId, op.code, actorId, now)
@@ -2391,12 +2497,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: { id: b.id } }
   }
 
-  async bulkView(tenantId: string, batchId: string): Promise<VaultResult<{ batch: BatchRow; sender: { id: string; name: string; phone: string; brand: string | null } | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null }>; totals: ReturnType<typeof totalsOf> } | null>> {
+  async bulkView(tenantId: string, batchId: string): Promise<VaultResult<{ batch: BatchRow; sender: { id: string; name: string; phone: string; brand: string | null } | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null }>; totals: ReturnType<typeof totalsOf>; nudge: "check" | "dispatch" | null } | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     const batch = readBatch(sql, batchId)
     if (!batch) return { ok: true, value: null }
+    // A step whose queue message was lost (send failed, retries spent) is picked up again by whoever is watching:
+    // 90 s without a settled row marks it, and the stamp keeps the 2.5 s poll from asking twice.
+    const now = Date.now()
+    const nudge = (batch.state === "checking" || batch.state === "dispatching") && batch.updated_at < now - 90_000 ? (batch.state === "checking" ? "check" : "dispatch") : null
+    if (nudge) sql.exec("UPDATE bulk_import_batches SET updated_at = ? WHERE id = ?", now, batchId)
     const sender = readSender(sql, batch.sender_contact_id)
     const rows = sql
       .exec<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null }>(
@@ -2405,7 +2516,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         batchId,
       )
       .toArray()
-    return { ok: true, value: { batch, sender: sender ? { id: sender.id, name: sender.true_name, phone: sender.true_phone, brand: sender.display_brand_name } : null, rows, totals: totalsOf(rows) } }
+    return { ok: true, value: { batch, sender: sender ? { id: sender.id, name: sender.true_name, phone: sender.true_phone, brand: sender.display_brand_name } : null, rows, totals: totalsOf(rows), nudge } }
   }
 
   async bulkList(tenantId: string): Promise<VaultResult<Array<BatchRow & { sender_name: string | null; total_due_idr: number }>>> {
@@ -2455,12 +2566,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const sql = this.ctx.storage.sql
     const now = Date.now()
     const b = readBatch(sql, batchId)
-    if (!b) return { ok: false, error: { status: 404, code: "BATCH_NOT_FOUND", message: "Batch tidak ditemukan." } }
-    if (b.state !== "ready") return { ok: false, error: { status: 409, code: "BATCH_NOT_READY", message: b.state === "checking" ? "Masih memeriksa baris. Tunggu sebentar." : "Batch ini tidak bisa dibuat lagi." } }
+    if (!b) return { ok: false, error: { status: 404, code: "BATCH_NOT_FOUND", message: "Paket Massal tidak ditemukan." } }
+    if (b.state !== "ready") return { ok: false, error: { status: 409, code: "BATCH_NOT_READY", message: b.state === "checking" ? "Masih memeriksa baris. Tunggu sebentar." : "Paket Massal ini tidak bisa dibuat lagi." } }
     try {
       return this.bulkMaterializeTx(tenantId, batchId, actorId, b, now, apiSpend)
     } catch (e) {
-      if (e instanceof CapReached) return { ok: false, error: { ...CAP_REACHED, message: "Batas nilai kiriman harian kunci API ini tidak cukup untuk batch ini." } }
+      if (e instanceof CapReached) return { ok: false, error: { ...CAP_REACHED, message: "Batas nilai kiriman harian kunci API ini tidak cukup untuk Paket Massal ini." } }
       throw e
     }
   }
@@ -2544,6 +2655,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const error = r.ok ? null : (r.error?.message ?? "Gerai sedang diperbarui.")
       this.ctx.storage.transactionSync(() => {
         sql.exec("UPDATE bulk_import_rows SET dispatch_attempted_at = ?, dispatch_error = ? WHERE batch_id = ? AND row_no = ?", Date.now(), error, batchId, row.row_no)
+        sql.exec("UPDATE bulk_import_batches SET updated_at = ? WHERE id = ?", Date.now(), batchId)
         // A definitive refusal before anything reached Mengantar (still a draft or failed): the row's API-key cap
         // reservation is given back. Held, in-flight and ambiguous rows keep theirs.
         const st = sql.exec<{ d: string }>("SELECT dispatch_state AS d FROM shipments WHERE slug = ?", row.shipment_slug).toArray()[0]?.d
@@ -2587,7 +2699,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     const b = readBatch(sql, batchId)
-    if (!b) return { ok: false, error: { status: 404, code: "BATCH_NOT_FOUND", message: "Batch tidak ditemukan." } }
+    if (!b) return { ok: false, error: { status: 404, code: "BATCH_NOT_FOUND", message: "Paket Massal tidak ditemukan." } }
     const now = Date.now()
     if (["draft", "checking", "ready"].includes(b.state)) {
       this.ctx.storage.transactionSync(() => {
@@ -3643,7 +3755,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (key && unresolved.length > 0) {
       for (const u of unresolved) {
         if (this.dispatching.has(u.slug)) continue
-        const rec = await this.reconcileNow(tenantId, u.slug, now)
+        this.dispatching.add(u.slug)
+        const rec = await this.reconcileNow(tenantId, u.slug, now).finally(() => this.dispatching.delete(u.slug))
         if (rec.ok) {
           polled++
           if (rec.value.state !== "reconciliation_needed") {

@@ -803,6 +803,13 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     })
     await pickSender(page, /Ibu Siti Nisa/).click()
     await settle(page, 300)
+    if (PHONE) {
+      // `Periksa Baris` sits in a bar fixed to the bottom of the screen: a screen that ends right under the card keeps
+      // the picture free of the empty canvas a tall one would leave between them.
+      const cb = await card(page, "baris-judul").boundingBox()
+      await page.setViewportSize({ width: 390, height: Math.ceil(cb.y + cb.height + 96) })
+      await settle(page, 300)
+    }
     await shot(page, "massal-2-berkas", {
       clip: [card(page, "baris-judul"), page.getByRole("button", { name: "Periksa Baris" })],
       marks: [

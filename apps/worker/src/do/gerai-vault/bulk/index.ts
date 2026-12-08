@@ -156,8 +156,8 @@ function insertRow(sql: SqlStorage, batchId: string, rowNo: number, r: { raw: Re
 /** Inline edit of one row (re-validated by the caller); a picked area skips matching. */
 export function editRow(sql: SqlStorage, batchId: string, rowNo: number, r: { raw: Record<string, string>; valid: ValidRow | null; errors: string[] }, area: { id: string; label: string } | null, now: number): { ok: true } | { ok: false; error: BulkError } {
   const b = readBatch(sql, batchId)
-  if (!b) return err(404, "BATCH_NOT_FOUND", "Batch tidak ditemukan.")
-  if (!["draft", "checking", "ready"].includes(b.state)) return err(409, "BATCH_LOCKED", "Kiriman batch ini sudah dibuat; baris tidak bisa diubah.")
+  if (!b) return err(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
+  if (!["draft", "checking", "ready"].includes(b.state)) return err(409, "BATCH_LOCKED", "Kiriman Paket Massal ini sudah dibuat; baris tidak bisa diubah.")
   const cur = sql.exec<{ state: string }>("SELECT state FROM bulk_import_rows WHERE batch_id = ? AND row_no = ?", batchId, rowNo).toArray()[0]
   if (!cur || cur.state === "created" || cur.state === "removed") return err(404, "ROW_NOT_FOUND", "Baris tidak ditemukan.")
   insertRow(sql, batchId, rowNo, r, now)
@@ -168,8 +168,8 @@ export function editRow(sql: SqlStorage, batchId: string, rowNo: number, r: { ra
 
 export function removeRow(sql: SqlStorage, batchId: string, rowNo: number, now: number): { ok: true } | { ok: false; error: BulkError } {
   const b = readBatch(sql, batchId)
-  if (!b) return err(404, "BATCH_NOT_FOUND", "Batch tidak ditemukan.")
-  if (!["draft", "checking", "ready"].includes(b.state)) return err(409, "BATCH_LOCKED", "Kiriman batch ini sudah dibuat; baris tidak bisa diubah.")
+  if (!b) return err(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
+  if (!["draft", "checking", "ready"].includes(b.state)) return err(409, "BATCH_LOCKED", "Kiriman Paket Massal ini sudah dibuat; baris tidak bisa diubah.")
   sql.exec("UPDATE bulk_import_rows SET state = 'removed' WHERE batch_id = ? AND row_no = ? AND state IN ('pending','needs_fix','ready')", batchId, rowNo)
   refreshCounts(sql, batchId, now)
   return { ok: true }
@@ -229,10 +229,10 @@ export function payBatch(
   now: number,
 ): { ok: true; value: { paid: number; totalIdr: number; changeIdr: number | null; replayed: boolean } } | { ok: false; error: BulkError | PaymentError } {
   const b = readBatch(sql, p.batchId)
-  if (!b) return err(404, "BATCH_NOT_FOUND", "Batch tidak ditemukan.")
+  if (!b) return err(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
   if (b.counter_payment_status === "paid") {
     if (b.payment_idempotency_key === p.idempotencyKey) return { ok: true, value: { paid: 0, totalIdr: 0, changeIdr: b.change_idr, replayed: true } }
-    return err(409, "NOT_UNPAID", "Batch ini sudah lunas.")
+    return err(409, "NOT_UNPAID", "Paket Massal ini sudah lunas.")
   }
   const slugs = sql
     .exec<{ slug: string; counter_due_idr: number }>(
@@ -240,14 +240,14 @@ export function payBatch(
       p.batchId,
     )
     .toArray()
-  if (slugs.length === 0) return err(409, "NOTHING_TO_PAY", "Tidak ada kiriman yang perlu dibayar di batch ini.")
+  if (slugs.length === 0) return err(409, "NOTHING_TO_PAY", "Tidak ada kiriman yang perlu dibayar di Paket Massal ini.")
   const total = slugs.reduce((a, s) => a + s.counter_due_idr, 0)
   const method = p.method as PayMethod
   let change: number | null = null
   let cash: number | null = null
   if (method === "tunai") {
     cash = typeof p.cashReceivedIdr === "number" ? p.cashReceivedIdr : Number(p.cashReceivedIdr)
-    if (!Number.isSafeInteger(cash) || cash < total) return err(422, "CASH_TOO_LOW", "Uang diterima kurang dari total tagihan batch.")
+    if (!Number.isSafeInteger(cash) || cash < total) return err(422, "CASH_TOO_LOW", "Uang diterima kurang dari total tagihan Paket Massal.")
     change = cash - total
   }
   for (const s of slugs) {

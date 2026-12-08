@@ -4,6 +4,8 @@
 /* Phones, on-screen keyboard open (`data-kb`, set by the shell): bars fixed to the bottom would float over the form
    above the keyboard, so they step aside until it closes. */
 @media (max-width: 767px) {
+  /* A bar fixed to the bottom never hides the field that has keyboard focus (WCAG 2.4.11). */
+  html:has([data-commit-bar]) { scroll-padding-bottom: 7rem; }
   html[data-kb] nav[aria-label="Menu bawah"],
   html[data-kb] [data-commit-bar] {
     display: none;
