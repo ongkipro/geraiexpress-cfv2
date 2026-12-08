@@ -1097,7 +1097,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         const item = res.data[0]
         // A replay is a copy of an earlier answer, not proof of what exists now: no order id → read back, never retry blind.
         if (res.idempotentReplayed && !item?.ORDER_ID) outcome = { kind: "ambiguous", reason: "replayed without order" }
-        else if (!res.success || !item) outcome = { kind: "rejected", ...rejectionCopy(res.ordersClosedDestination?.length ? "cannot ship any of the orders to their destination" : null), detail: `HTTP_200 success=${res.success} data=0 closed=${res.ordersClosedDestination?.length ?? 0}` }
+        else if (!res.success || !item) outcome = { kind: "rejected", ...rejectionCopy(res.ordersClosedDestination?.length ? "cannot ship any of the orders to their destination" : null, { dg: ready.q.is_dangerous_goods === 1, cod: ready.q.cod_fee_mode !== "none" }), detail: `HTTP_200 success=${res.success} data=0 closed=${res.ordersClosedDestination?.length ?? 0}` }
         else outcome = { kind: item.cnote_no ? "issued" : "unpaid", item, batchId: res.batch_id ?? null, batchCode: res.batch ?? null }
       } catch (err) {
         const e = err as { ambiguous?: boolean; code?: string | null; message?: string; status?: number | null; idempotentReplayed?: boolean }
@@ -1114,7 +1114,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           // the next issue reserves a fresh `POST /time` instead of failing on the same `time_id` forever.
           sql.exec("DELETE FROM pickup_time_slots WHERE time_id = ?", pickup.value.timeId)
           outcome = { kind: "rejected", code: "PICKUP_TIME_REJECTED", message: "jadwal jemput ditolak. Tekan sekali lagi untuk memesan jadwal baru.", detail }
-        } else outcome = { kind: "rejected", ...rejectionCopy(e.message), detail }
+        } else outcome = { kind: "rejected", ...rejectionCopy(e.message, { dg: ready.q.is_dangerous_goods === 1, cod: ready.q.cod_fee_mode !== "none" }), detail }
       }
       // A rotation that started during the call makes the recorded outcome unsafe to trust: read back instead.
       if (!this.keyVersionCurrent(key.version) && outcome.kind !== "rejected") outcome = { kind: "ambiguous", reason: outcome.kind === "ambiguous" ? `key rotated during dispatch; ${outcome.reason}`.slice(0, 300) : "key rotated during dispatch" }

@@ -30,6 +30,15 @@ describe("status ordering rule (spec 01 §3)", () => {
   it("terminal never regresses; a later non-terminal is ignored", () => {
     expect(fold([{ status: "delivered", eventAt: at("09:00:00") }, { status: "in_transit", eventAt: at("12:00:00") }])!.status).toBe("delivered")
   })
+  it("J&T Manifes (docs 2.0.8): a booking PENDING PICKUP that arrives after PICKED UP never pulls the shipment back", () => {
+    const booking = { status: mapMengantarCategory("PENDING PICKUP")!, eventAt: at("08:00:00") }
+    const picked = { status: mapMengantarCategory("PICKED UP")!, eventAt: at("09:30:00") }
+    expect(booking.status).toBe("ready_for_pickup")
+    expect(fold([picked, booking])!.status).toBe("in_transit")
+    expect(fold([booking, picked])!.status).toBe("in_transit")
+    // The same Manifes scan after a pickup or transit scan is `OUTGOING`: history only, no observation to reduce.
+    expect(mapMengantarCategory("OUTGOING")).toBeNull()
+  })
   it("custody is monotone", () => {
     expect(reduceCustody("rts_at_gerai", "handed_to_courier")).toBe("rts_at_gerai")
     expect(reduceCustody("handed_to_courier", "rts_returned_to_sender")).toBe("rts_returned_to_sender")

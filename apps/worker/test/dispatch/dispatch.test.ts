@@ -139,6 +139,21 @@ describe("dispatch (ADR-0004 §1)", () => {
     expect(mockSeller.createCalls).toBe(0)
   })
 
+  it("TASK-731: a Dangerous Goods order refused as a closed destination names DG, not an unserved address (docs 2.0.9)", async () => {
+    const t = await checkoutGerai("tujuandg")
+    const slug = await readyInv(t, { serviceCode: "SiCepat", dangerousGoods: true })
+    mockFaults.order = "closed_destination"
+    const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    expect(r.status).toBe(422)
+    expect(((await r.json()) as { error: { message: string } }).error.message).toBe("Mengantar menolak kiriman: kurir ini tidak bisa mengantar barang berbahaya (DG) ke alamat tujuan ini. Pilih kurir lain lalu cek ongkir lagi.")
+    const { rejectionCopy } = await import("../../src/do/gerai-vault/dispatch")
+    const closed = "No order was created: the courier cannot ship any of the orders to their destination"
+    expect(rejectionCopy(closed, { dg: true, cod: true })).toEqual({ code: "DESTINATION_CLOSED", message: "kurir ini tidak bisa mengantar barang berbahaya (DG) dengan COD ke alamat tujuan ini. Pilih kurir lain atau cek ongkir tanpa COD." })
+    expect(rejectionCopy(closed, { dg: false, cod: true }).message).toBe("kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi.")
+    // The documented DG 400 means the courier does not serve the destination at all.
+    expect(rejectionCopy("Dangerous goods service is not available for destination of orders[0]", { dg: true })).toEqual({ code: "DESTINATION_CLOSED", message: "kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi." })
+  })
+
   it("TASK-718: a replayed answer without an order id is unknown, not a refusal (no blind re-issue)", { timeout: 30_000 }, async () => {
     const t = await checkoutGerai("replaykosong")
     const slug = await readyInv(t)

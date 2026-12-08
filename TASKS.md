@@ -79,6 +79,16 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-731 (Follow Mengantar docs 2.0.8 / 2.0.9, R2, audit 2026-12-08):** DONE 2026-12-08 (branch `task-731`; codex
+  R1 in `docs/review/TASK-731/`). Requirement: check the five doc changes against the code. Result: pickup address
+  validation already mapped (TASK-729) and our `saveAddress` never sends a separate return address; a Dangerous Goods
+  order returned in `ordersClosedDestination` now gets DG copy (DG, or DG with COD) instead of "kurir ini tidak
+  melayani alamat tujuan", and the documented DG 400 maps to `DESTINATION_CLOSED`; J&T Manifes `PENDING PICKUP` after
+  `PICKED UP` is locked by a reducer test (`OUTGOING` stays history-only); `lastStatusChange` and Print Label PDF are
+  not used by this code. Open decision (not changed): a `ready_for_pickup` webhook sent later than `in_transit` still
+  wins by event time (spec 01 §3). Allowed paths: `apps/worker/src/do/gerai-vault/{dispatch/index.ts,index.ts}`,
+  `apps/worker/test/dispatch/dispatch.test.ts`, `packages/domain/test/status.test.ts`, STATUS/TASKS/BUILD-LOG,
+  `docs/review/TASK-731/`. Done when: dispatch and status unit tests pass with the new cases.
 - **TASK-730 (Kasir polish after TASK-729, R2, re-review 2026-12-08):** DONE 2026-12-08 (branch `task-730`; codex
   R1–R2 in `docs/review/TASK-730/`). Requirement: re-shot `/kasir` after TASK-729 — at 768 px beside the sidebar the
   two party cards were ~220 px each (phone and address broke mid-line); stacked courier rows were still tall; `COD

@@ -251,14 +251,24 @@ export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: O
  * since docs 2.0.7 also refuses a request where no order can be created with a 400. The provider text stays in the
  * journal only. Lower-case: the route prefixes `Mengantar menolak kiriman: `, like `PICKUP_TIME_REJECTED`.
  */
-export function rejectionCopy(providerMessage: string | null | undefined): { code: string; message: string } {
+export function rejectionCopy(providerMessage: string | null | undefined, ship: { dg?: boolean; cod?: boolean } = {}): { code: string; message: string } {
   const m = providerMessage ?? ""
   if (/double coverage/i.test(m)) return { code: "AREA_RESTRICTED", message: "area tujuan dibatasi pengaturan Double Coverage Area di akun Mengantar gerai." }
   // Mengantar 2.0.8 (create-order "Pickup address validation"): a pickup address with a separate return address needs
   // both locations on Java Island; otherwise every courier is refused before any order or balance deduction.
   if (/different return address outside java/i.test(m)) return { code: "PICKUP_RETURN_ADDRESS", message: "alamat jemput gerai di Mengantar memakai alamat retur terpisah, jadi alamat jemput dan alamat retur harus sama-sama di Pulau Jawa. Matikan alamat retur terpisah di akun Mengantar atau pakai alamat jemput lain, lalu coba lagi." }
   // Only the documented destination reason; any other "No order was created: …" cause stays generic.
-  if (/cannot ship any of the orders to their destination/i.test(m)) return { code: "DESTINATION_CLOSED", message: "kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi." }
+  // Mengantar 2.0.9: a Dangerous Goods order on a route the courier serves but does not cover for DG (or for DG with
+  // COD) is not created and comes back in `ordersClosedDestination` like a closed destination, so "the courier does not
+  // serve this address" would be wrong for it. Which of the two it was is not told; the copy names both.
+  if (/cannot ship any of the orders to their destination/i.test(m)) {
+    if (!ship.dg) return { code: "DESTINATION_CLOSED", message: "kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi." }
+    return ship.cod
+      ? { code: "DESTINATION_CLOSED", message: "kurir ini tidak bisa mengantar barang berbahaya (DG) dengan COD ke alamat tujuan ini. Pilih kurir lain atau cek ongkir tanpa COD." }
+      : { code: "DESTINATION_CLOSED", message: "kurir ini tidak bisa mengantar barang berbahaya (DG) ke alamat tujuan ini. Pilih kurir lain lalu cek ongkir lagi." }
+  }
+  // Documented DG 400: the courier does not serve the destination at all (create-order "Dangerous Goods").
+  if (/dangerous goods service is not available for destination/i.test(m)) return { code: "DESTINATION_CLOSED", message: "kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi." }
   return { code: "ORDER_REJECTED", message: "periksa data penerima dan isi paket, lalu coba lagi." }
 }
 

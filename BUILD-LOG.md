@@ -2099,3 +2099,17 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   Local full runs were unreliable while the host disk was saturated (I/O wait 33–49 %, the same COD test also failed
   on the untouched `task-729` build), so the hosted CI run is the gate. Codex R1–R3 on the fix recorded in
   `docs/review/TASK-730/`.
+
+## 2026-12-08 — TASK-731 follow Mengantar docs 2.0.8 / 2.0.9
+
+- Audit of the docs snapshot diff (create-order, get-orders, webhook, print-label, whats-new) against the Worker.
+- `rejectionCopy(message, { dg, cod })`: a closed-destination refusal of a DG shipment names DG (and COD when the
+  quote has a COD fee mode); the DG 400 "Dangerous goods service is not available for destination…" maps to
+  `DESTINATION_CLOSED`; both dispatch call sites pass the frozen quote's `is_dangerous_goods` / `cod_fee_mode`.
+- Already correct / not applicable: pickup + return on Java (`PICKUP_RETURN_ADDRESS`, and `saveAddress` sends no
+  `SHIPPER_*`); `OUTGOING` is history-only; `lastStatusChange` is not read; labels are built locally (no Print Label
+  PDF call, so no rate window to follow).
+- Left as an owner decision: the reducer orders by event minute before rank, so a late-sent `PENDING PICKUP` /
+  `PICKUP FAILED` webhook can still move `in_transit` back to `ready_for_pickup` (spec 01 §3).
+- Evidence: `vitest` dispatch 35/35 (new DG case; a mutation disabling the DG branch failed it), domain status 11/11
+  (new Manifes case), Worker and domain typecheck clean. Codex R1 APPROVE in `docs/review/TASK-731/`.
