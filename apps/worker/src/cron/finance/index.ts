@@ -6,16 +6,22 @@ import { vaultFor } from "../../do/gerai-vault/stub"
 
 export type FinanceMessage = { tenant_id: string; trigger: "cron" | "pending_rescan" }
 
-export async function enqueueFinanceSync(env: Env, trigger: FinanceMessage["trigger"], limit = 500): Promise<number> {
-  const rows = await env.DB.prepare(
-    `SELECT t.id FROM tenants t JOIN tenant_onboarding o ON o.tenant_id = t.id
-     WHERE t.status = 'active' AND o.onboarding_state IN ('connected','byok_connected') ORDER BY t.id LIMIT ?`,
-  )
-    .bind(limit)
-    .all<{ id: string }>()
-  const msgs = rows.results.map((r) => ({ body: { tenant_id: r.id, trigger } satisfies FinanceMessage }))
-  for (let i = 0; i < msgs.length; i += 100) await env.FINANCE_SYNC_QUEUE.sendBatch(msgs.slice(i, i + 100))
-  return msgs.length
+export async function enqueueFinanceSync(env: Env, trigger: FinanceMessage["trigger"], page = 500): Promise<number> {
+  // Every connected gerai, a page at a time: no gerai is left out when there are more than one page of them.
+  let sent = 0
+  for (let after = ""; ; ) {
+    const rows = await env.DB.prepare(
+      `SELECT t.id FROM tenants t JOIN tenant_onboarding o ON o.tenant_id = t.id
+       WHERE t.status = 'active' AND o.onboarding_state IN ('connected','byok_connected') AND t.id > ?1 ORDER BY t.id LIMIT ?2`,
+    )
+      .bind(after, page)
+      .all<{ id: string }>()
+    const msgs = rows.results.map((r) => ({ body: { tenant_id: r.id, trigger } satisfies FinanceMessage }))
+    for (let i = 0; i < msgs.length; i += 100) await env.FINANCE_SYNC_QUEUE.sendBatch(msgs.slice(i, i + 100))
+    sent += msgs.length
+    if (rows.results.length < page) return sent
+    after = rows.results[rows.results.length - 1]!.id
+  }
 }
 
 export async function consumeFinanceBatch(batch: MessageBatch<FinanceMessage>, env: Env): Promise<void> {

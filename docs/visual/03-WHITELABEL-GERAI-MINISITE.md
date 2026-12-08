@@ -50,6 +50,6 @@ Designed for neighborhood WhatsApp groups, shopfront QR banners, and local onlin
 Fixes all five conversion and SEO bottlenecks identified in our v1 landing audit:
 1. **Interactive Live Hero Simulator:** visitors switch destination cities and toggle `1.000 gram` vs `Cargo 12 kg` directly in the hero.
 2. **Direct 1-Click Counter Sandbox (`/simulasi-kasir`):** clicking `Coba Simulasi Kasir` opens an interactive Indonesian POS demo immediately — **never behind a login screen**.
-3. **Full v2 Wedge Shown Clearly:** `Struk Jujur` + Tunai/QRIS shift close, 58mm Bluetooth `Potong Disini` printing, 3-way dropship masking + `Meja Retur`, precision Mengantar financial sync, and **free `<namatoko>.geraimitra.com` promo website for every partner**.
+3. **Full v2 Wedge Shown Clearly:** `Struk Jujur` + Tunai/QRIS shift close, 58mm Bluetooth `Potong di sini` printing, 3-way dropship masking + `Meja Retur`, precision Mengantar financial sync, and **free `<namatoko>.geraimitra.com` promo website for every partner**.
 4. **Shop-Owner-Native Indonesian Copy:** speaks directly to *konter pulsa/HP, fotokopi & ATK, toko kelontong, dan ruko jasa* (no get-rich-quick hype, no hardware lock-in, clear Equipment section stating existing phone/laptop + cheap scale/printer work out of the box).
 5. **Clean Technical SEO:** `<title>` pattern `Judul Halaman - GeraiExpress` (single brand suffix, `-` separator), meta descriptions strictly `120–155` chars, and footer links to `/ketentuan`, `/privasi`, and `/hubungi-kami`.

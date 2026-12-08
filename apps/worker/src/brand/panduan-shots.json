@@ -1,11 +1,11 @@
 {
   "batal-1-lunas": {
     "w": 974,
-    "h": 411
+    "h": 455
   },
   "batal-2-batalkan": {
     "w": 688,
-    "h": 459
+    "h": 516
   },
   "cetak-1-laci": {
     "w": 521,
@@ -13,7 +13,7 @@
   },
   "cod-1-harga-barang": {
     "w": 740,
-    "h": 559
+    "h": 541
   },
   "cod-2-ringkasan": {
     "w": 436,
@@ -21,7 +21,7 @@
   },
   "cod-3-cairkan": {
     "w": 688,
-    "h": 545
+    "h": 602
   },
   "daftar-2-kode": {
     "w": 777,
@@ -49,15 +49,15 @@
   },
   "kirim-1-pengirim-penerima": {
     "w": 740,
-    "h": 414
+    "h": 382
   },
   "kirim-2-detail-paket": {
     "w": 740,
-    "h": 400
+    "h": 382
   },
   "kirim-3-pilih-ekspedisi": {
     "w": 740,
-    "h": 900
+    "h": 1045
   },
   "kirim-4-bayar": {
     "w": 437,
@@ -73,19 +73,19 @@
   },
   "kontak-2-verifikasi": {
     "w": 376,
-    "h": 427
+    "h": 399
   },
   "lacak-1-detail-inv": {
     "w": 705,
-    "h": 411
+    "h": 468
   },
   "lacak-2-daftar-kiriman": {
     "w": 964,
-    "h": 782
+    "h": 773
   },
   "massal-1-layanan": {
     "w": 832,
-    "h": 1051
+    "h": 1071
   },
   "massal-2-berkas": {
     "w": 824,
@@ -113,7 +113,7 @@
   },
   "ongkir-1-kecamatan": {
     "w": 824,
-    "h": 970
+    "h": 964
   },
   "ongkir-2-hasil": {
     "w": 824,
@@ -125,11 +125,11 @@
   },
   "pickup-2-pindai-serah": {
     "w": 824,
-    "h": 1023
+    "h": 942
   },
   "pickup-3-surat-jalan": {
     "w": 834,
-    "h": 332
+    "h": 295
   },
   "retur-1-terima": {
     "w": 824,
@@ -161,11 +161,11 @@
   },
   "batal-1-lunas-hp": {
     "w": 772,
-    "h": 1298
+    "h": 1472
   },
   "batal-2-batalkan-hp": {
     "w": 772,
-    "h": 1224
+    "h": 1162
   },
   "cetak-1-laci-hp": {
     "w": 748,
@@ -173,15 +173,15 @@
   },
   "cod-1-harga-barang-hp": {
     "w": 772,
-    "h": 1524
+    "h": 1488
   },
   "cod-2-ringkasan-hp": {
     "w": 780,
-    "h": 1144
+    "h": 948
   },
   "cod-3-cairkan-hp": {
     "w": 772,
-    "h": 1422
+    "h": 1360
   },
   "daftar-2-kode-hp": {
     "w": 764,
@@ -209,35 +209,35 @@
   },
   "kirim-1-pengirim-penerima-hp": {
     "w": 772,
-    "h": 1668
+    "h": 1548
   },
   "kirim-2-detail-paket-hp": {
     "w": 776,
-    "h": 964
+    "h": 928
   },
   "kirim-3-pilih-ekspedisi-hp": {
     "w": 772,
-    "h": 2600
+    "h": 2246
   },
   "kirim-4-bayar-hp": {
     "w": 780,
-    "h": 1568
+    "h": 1372
   },
   "kirim-5-resi-terbit-hp": {
     "w": 776,
-    "h": 782
+    "h": 894
   },
   "kontak-1-pengirim-baru-hp": {
     "w": 756,
-    "h": 1284
+    "h": 1084
   },
   "kontak-2-verifikasi-hp": {
     "w": 772,
-    "h": 930
+    "h": 866
   },
   "lacak-1-detail-inv-hp": {
-    "w": 772,
-    "h": 1102
+    "w": 776,
+    "h": 1040
   },
   "lacak-2-daftar-kiriman-hp": {
     "w": 772,
@@ -248,8 +248,8 @@
     "h": 2600
   },
   "massal-2-berkas-hp": {
-    "w": 772,
-    "h": 2462
+    "w": 776,
+    "h": 5446
   },
   "mengenal-2-akun-hp": {
     "w": 780,

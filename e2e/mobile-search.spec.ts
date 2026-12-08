@@ -214,6 +214,24 @@ test("Phone keyboard: contact sheet and menu search fit the visible area", async
   ).toEqual([])
   await expect(box).toHaveCSS("font-size", "16px")
   expect((await box.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // The header and the field stay at the top while the results scroll, and follow the visual viewport when the iOS
+  // keyboard pans it (`--vv-top`; owner iPhone 2026-12-09). A real keyboard cannot be opened here, so the pan is set.
+  {
+    const y0 = (await box.boundingBox())!.y
+    await page.evaluate(() => {
+      document.querySelector<HTMLElement>("[data-phone-search]")!.style.paddingBottom = "1500px"
+      window.scrollTo(0, 600)
+    })
+    await expect.poll(async () => (await box.boundingBox())!.y).toBe(y0)
+    await page.evaluate(() => document.documentElement.style.setProperty("--vv-top", "120px"))
+    await expect.poll(async () => (await box.boundingBox())!.y).toBe(y0 + 120)
+    expect((await page.locator("header").first().boundingBox())!.y).toBe(120)
+    await page.evaluate(() => {
+      document.documentElement.style.removeProperty("--vv-top")
+      document.querySelector<HTMLElement>("[data-phone-search]")!.style.paddingBottom = ""
+      window.scrollTo(0, 0)
+    })
+  }
   // Esc and Batal both bring the page back at the same scroll position.
   await box.press("Escape")
   await expect(page.locator("main")).toBeVisible()
@@ -305,10 +323,10 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
   const sheet = page.locator("[data-inline-contact]")
   await expect(sheet).toBeVisible()
   await expect(sheet.getByText("Pengirim baru", { exact: true })).toBeVisible()
-  // Walk-in: name + WhatsApp only; the address opens on request.
+  // Umum: name + WhatsApp only; the address opens on request.
   await expect(sheet.getByLabel("Nomor WhatsApp")).toHaveAttribute("autocomplete", "off")
   await expect(sheet.getByLabel(/^Wilayah pengirim/)).toHaveCount(0)
-  const walkIn = sheet.getByRole("button", { name: "Walk-in", exact: true })
+  const walkIn = sheet.getByRole("button", { name: "Umum", exact: true })
   await expect(walkIn).toHaveAttribute("aria-pressed", "true")
   expect(await walkIn.evaluate((b) => getComputedStyle(b).backgroundColor)).toBe("rgb(255, 255, 255)")
   await sheet.getByRole("button", { name: "Tambah alamat (opsional)" }).tap()
@@ -341,7 +359,7 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
   // walk-in) still shows in the banner.
   await sheet.getByRole("button", { name: "Dropship", exact: true }).tap()
   await sheet.getByLabel("Nomor HP tercetak di label (opsional)").fill("12")
-  await sheet.getByRole("button", { name: "Walk-in", exact: true }).tap()
+  await sheet.getByRole("button", { name: "Umum", exact: true }).tap()
   await name.fill("Pak Budi Santoso")
   await sheet.getByLabel("Nomor WhatsApp").fill("081377776666")
   await sheet.getByRole("button", { name: "Simpan" }).tap()
@@ -352,7 +370,7 @@ test("Phone contact form: two-field walk-in, quiet switch, first error in view",
   await sheet.getByRole("button", { name: "Simpan" }).tap()
   await expect(sheet.getByText("Toko reseller wajib punya nama toko untuk label.")).toBeVisible()
   await expect(sheet.locator("p[role=alert].bg-danger-bg")).toHaveCount(0)
-  await sheet.getByRole("button", { name: "Walk-in", exact: true }).tap()
+  await sheet.getByRole("button", { name: "Umum", exact: true }).tap()
   // codex R3: the banner scrolls into view when it appears (the footer stays put, the banner ends the body).
   await expect(sheet.locator("p[role=alert].bg-danger-bg")).toBeInViewport()
   await sheet.getByRole("button", { name: "Batal" }).tap()

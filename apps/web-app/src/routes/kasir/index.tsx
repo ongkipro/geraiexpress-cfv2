@@ -27,7 +27,7 @@ import { useIsMobile } from "../../hooks/use-mobile"
 import { LinkButton } from "../../components/admin/link-button"
 import { CustomerDisplayButton, useCustomerDisplay, type DisplayInput } from "./display-dialog"
 
-// `Buat Pengiriman › Kiriman Satuan` (DEC-251A, supersedes the DEC-237 layout; visual 05): the counter's mental order on
+// `Buat Kiriman › Kiriman Satuan` (DEC-251A, supersedes the DEC-237 layout; visual 05): the counter's mental order on
 // one screen. Three top cards — `1. Pengirim`, `2. Penerima` (its Mengantar area IS the quote destination; or `Cek
 // kecamatan saja dulu` for a walk-in price check), `3. Detail Paket` — then the full-width auto-quoted `4. Pilihan
 // Ekspedisi`, then `5. Ringkasan, Pembayaran & Cetak`. One primary freezes the quote (INV), attaches the parties,
@@ -297,7 +297,7 @@ export function KasirPage() {
   const w = useWorkspace()
   const owner = isOwner(w)
   const navigate = useNavigate()
-  // The claim and the round live outside the screen: `Kiriman Baru` / a scanned QR remount a fresh screen while the
+  // The claim and the round live outside the screen: `Buat Kiriman` / a scanned QR remount a fresh screen while the
   // customer display (TASK-701) keeps its pairing and channel here.
   const [claim, setClaim] = useState<Claim | null>(null)
   const [round, setRound] = useState(0)
@@ -305,7 +305,7 @@ export function KasirPage() {
   const display = useCustomerDisplay(w.tenant.slug, displayInput)
   const displayButton = <CustomerDisplayButton display={display} owner={owner} />
   const reset = () => {
-    // Clear any stale Cek Ongkir Cepat query params so `Kiriman Baru` opens truly blank.
+    // Clear any stale Cek Ongkir Cepat query params so `Buat Kiriman` opens truly blank.
     void navigate({ to: "/kasir", search: {}, replace: true })
     setClaim(null)
     setRound((n) => n + 1)
@@ -360,7 +360,8 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
         mode: (q("mode") as Mode | undefined) ?? "none",
         declaredValueIdr: Number(q("nilai")) || 0,
         dangerousGoods: q("dg") === "1",
-        dims: q("dim") ? (([l, ww, h]) => ({ l: l!, w: ww!, h: h! }))(q("dim")!.split("x").map(Number)) : null,
+        // A malformed link (`?dim=10x20`) carries no dimensions rather than NaN ones.
+        dims: ((d) => (d.length === 3 && d.every((n) => Number.isFinite(n) && n > 0) ? { l: d[0]!, w: d[1]!, h: d[2]! } : null))((q("dim") ?? "").split("x").map(Number)),
         packingName: q("packing") ?? "",
         serviceFee: q("biaya") !== "0",
       }
@@ -844,7 +845,7 @@ function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Is
   const [copied, setCopied] = useState(false)
   function copyAwb() {
     if (!issued.awb) return
-    navigator.clipboard?.writeText(issued.awb).then(
+    navigator.clipboard?.writeText(issued.awb)?.then(
       () => {
         setCopied(true)
         setTimeout(() => setCopied(false), 2000)
@@ -860,7 +861,7 @@ function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Is
           <>
             <p className="flex items-center gap-2 text-sm font-semibold md:text-base text-safe"><CheckCircle2Icon aria-hidden className="size-5" /> Resi terbit</p>
             <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
-              <span>{issued.courier} · AWB <strong className="font-mono">{issued.awb}</strong></span>
+              <span>{issued.courier} · Resi <strong className="font-mono">{issued.awb}</strong></span>
               {issued.awb ? (
                 <Button type="button" variant="outline" size="sm" onClick={copyAwb}>
                   {copied ? <><CheckIcon aria-hidden /> Tersalin</> : <><CopyIcon aria-hidden /> Salin Resi</>}
@@ -877,7 +878,7 @@ function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Is
           </>
         )}
         <div className="flex flex-wrap gap-2 border-t pt-4">
-          <Button onClick={onNew}><RotateCcwIcon aria-hidden /> Kiriman Baru</Button>
+          <Button onClick={onNew}><RotateCcwIcon aria-hidden /> Buat Kiriman</Button>
           <LinkButton variant="outline" to={`/kiriman/${issued.slug}`}>Buka INV {issued.slug.toUpperCase()}</LinkButton>
         </div>
       </Panel>

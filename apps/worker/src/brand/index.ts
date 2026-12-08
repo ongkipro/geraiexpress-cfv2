@@ -31,6 +31,8 @@ const BRAND_ASSETS = new Set([
   "/favicon.ico",
   "/apple-touch-icon.png",
   "/logo-192.png",
+  // The mark alone on a transparent square, for the email header (`email/templates.ts`).
+  "/logo-email.png",
   "/og-geraiexpress.png",
   "/three.min.js",
   "/hero-studio-3d.min.js",

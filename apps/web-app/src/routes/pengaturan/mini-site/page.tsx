@@ -37,7 +37,7 @@ function Copy({ text }: { text: string }) {
       size="icon-sm"
       aria-label={done ? `Tersalin ${text}` : `Salin ${text}`}
       onClick={() =>
-        void navigator.clipboard?.writeText(text).then(() => {
+        void navigator.clipboard?.writeText(text)?.then(() => {
           setDone(true)
           setTimeout(() => setDone(false), 1800)
         }).catch(() => undefined)

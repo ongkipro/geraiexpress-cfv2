@@ -345,6 +345,43 @@ describe("review fixes (final Carbon pass)", () => {
     expect(after.awb_number).toBeTruthy()
   })
 
+  it("a payment Mengantar accepted whose read-back failed is never sent again", async () => {
+    const t = await checkoutGerai("bayarsatukali")
+    const slug = await readyInv(t)
+    mockSeller.balanceIdr = 0
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    mockSeller.balanceIdr = 50_000
+    mockFaults.readBack = "timeout"
+    const first = await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})
+    expect(first.status).not.toBe(200)
+    expect(mockSeller.payUnpaidCalls).toBe(1)
+    expect((await journal(t.vault, slug)).filter((j) => j.op === "pay_unpaid").map((j) => j.state)).toEqual(["unknown"])
+    // The next attempt only reads the order back: it is paid, so nothing is sent.
+    const second = await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})
+    expect(((await second.json()) as { data: { state: string } }).data.state).toBe("issued")
+    expect(mockSeller.payUnpaidCalls).toBe(1)
+  })
+
+  it("a dispatch cut off before its outcome was recorded is read back: not locked, not sent twice", async () => {
+    const t = await checkoutGerai("putussatu")
+    const slug = await readyInv(t)
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    // Rewind to the moment after the request left: in flight in storage, and no call in memory owns it.
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => {
+      st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'issuing_in_flight', updated_at = ? WHERE slug = ?", Date.now() - 5 * 60_000, slug)
+      st.storage.sql.exec("UPDATE dispatch_journal SET state = 'in_flight' WHERE slug = ? AND op = 'create_order'", slug)
+    })
+    const again = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    expect(((await again.json()) as { data: { state: string } }).data.state).toBe("issued")
+    expect(mockSeller.createCalls).toBe(1)
+    expect((await journal(t.vault, slug)).filter((j) => j.op === "create_order").map((j) => j.state)).toEqual(["done"])
+    // A cancel cut off the same way becomes an unknown outcome that the read-back resolves.
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'cancel_in_flight', updated_at = ? WHERE slug = ?", Date.now() - 5 * 60_000, slug))
+    await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "Salah input alamat" })
+    const state = await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ dispatch_state: string }>("SELECT dispatch_state FROM shipments WHERE slug = ?", slug).one().dispatch_state)
+    expect(state).not.toBe("cancel_in_flight")
+  })
+
   it("pay-unpaid after an unknown outcome reads back first instead of paying again", async () => {
     const t = await checkoutGerai("bayarbelum")
     const slug = await readyInv(t)

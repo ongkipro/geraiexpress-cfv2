@@ -529,23 +529,28 @@ export async function runDiscountVerifier(env: Env, now: number, limitTenants = 
   let observed = 0
   const { vaultFor } = await import("../../do/gerai-vault/stub")
   for (const t of due) {
-    const rules = (await env.DB.prepare("SELECT service_code, service_class FROM tenant_discount_rules WHERE tenant_id = ? AND next_check_at <= ?").bind(t.tenant_id, now).all<{ service_code: string; service_class: "regular" | "cargo" }>()).results
-    const vault = vaultFor(env, t.tenant_id)
-    let areaId = t.area_id
-    if (!areaId) {
-      const def = await vault.defaultOutlet(t.tenant_id).catch(() => null)
-      if (def?.ok && def.value?.areaId) areaId = def.value.areaId
-    }
-    let rates: Record<string, ObservedRate> | null = null
-    if (areaId) {
-      const r = await vault.observeRates(t.tenant_id, areaId).catch(() => null)
-      if (r?.ok) rates = r.value
-    }
-    for (const rule of rules) {
-      const rate = rates?.[rule.service_code]
-      const bps = rate && !rate.unsupported ? observedBpsOf(rule.service_class, rate) : null
-      if (bps !== null) observed++
-      await recordObservation(env, { tenantId: t.tenant_id, serviceCode: rule.service_code, observedBps: bps, now, scheduled: true })
+    // One gerai that throws never stops the check for the others.
+    try {
+      const rules = (await env.DB.prepare("SELECT service_code, service_class FROM tenant_discount_rules WHERE tenant_id = ? AND next_check_at <= ?").bind(t.tenant_id, now).all<{ service_code: string; service_class: "regular" | "cargo" }>()).results
+      const vault = vaultFor(env, t.tenant_id)
+      let areaId = t.area_id
+      if (!areaId) {
+        const def = await vault.defaultOutlet(t.tenant_id).catch(() => null)
+        if (def?.ok && def.value?.areaId) areaId = def.value.areaId
+      }
+      let rates: Record<string, ObservedRate> | null = null
+      if (areaId) {
+        const r = await vault.observeRates(t.tenant_id, areaId).catch(() => null)
+        if (r?.ok) rates = r.value
+      }
+      for (const rule of rules) {
+        const rate = rates?.[rule.service_code]
+        const bps = rate && !rate.unsupported ? observedBpsOf(rule.service_class, rate) : null
+        if (bps !== null) observed++
+        await recordObservation(env, { tenantId: t.tenant_id, serviceCode: rule.service_code, observedBps: bps, now, scheduled: true })
+      }
+    } catch {
+      continue
     }
   }
   return { tenants: due.length, observed }

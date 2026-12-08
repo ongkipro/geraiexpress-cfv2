@@ -7,7 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
 import { EmptyBlock, ErrorBlock, formatDate, LoadingBlock, PageHead, RecheckButton, ReloadButton, Section, StatusChip } from "../../components/page"
 import { MetricCard, MetricGrid, SectionCard } from "@shared/components/admin/page"
 import { DataTableShell } from "@shared/components/admin/data-table"
-import { courierLabel } from "@shared/lib/status"
+import { courierLabel, statusLabel } from "@shared/lib/status"
 import { useApi } from "../../lib/use-api"
 import { api, ApiError } from "../../lib/api"
 import { Textarea } from "@shared/components/ui/textarea"
@@ -15,23 +15,6 @@ import { Textarea } from "@shared/components/ui/textarea"
 // Super Admin `Pengawasan` (visual 07 §3.3): cross-tenant read-only search and the COD risk radar (risk_review +
 // recent TOTP + audited read). No action here changes a gerai's shipments (DEC-209).
 type Tab = "kiriman" | "risiko"
-
-const STATUS_LABEL: Record<string, string> = {
-  none: "Baru",
-  ready_for_pickup: "Menunggu dijemput",
-  handed_to_courier: "Diserahkan ke kurir",
-  in_transit: "Dalam perjalanan",
-  undelivery_hold: "Gagal kirim, ditahan",
-  rts_in_transit: "Retur dalam perjalanan",
-  provider_returned: "Retur sampai",
-  rts_at_gerai: "Retur di gerai",
-  rts_returned_to_sender: "Retur diserahkan ke pengirim",
-  delivered: "Terkirim",
-  cancelled: "Dibatalkan",
-  lost: "Hilang",
-  reconciliation_needed: "Perlu dicocokkan",
-  provider_unpaid_hold: "Menunggu saldo",
-}
 
 export function PengawasanPage() {
   const { tab } = useSearch({ strict: false }) as { tab?: Tab }
@@ -43,7 +26,7 @@ export function PengawasanPage() {
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/pengawasan", search: { tab: v === "kiriman" ? undefined : (v as "risiko") } })} className="min-w-0">
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <TabsList aria-label="Bagian pengawasan" className="w-full md:w-max md:max-w-none">
-            <TabsTrigger value="kiriman">Pantauan Kiriman & Sync</TabsTrigger>
+            <TabsTrigger value="kiriman">Pantauan Kiriman & Sinkronisasi</TabsTrigger>
             <TabsTrigger value="risiko">Radar Risiko COD</TabsTrigger>
           </TabsList>
         </div>
@@ -74,7 +57,7 @@ function SyncQueues() {
       action={
         <span className="flex flex-wrap gap-2">
           <ReloadButton size="sm" onClick={reload} />
-          <RecheckButton size="sm" label="Sync Keuangan Semua Gerai" busyLabel="Menjadwalkan…" path="/pengawasan/sinkron-keuangan" onDone={reload} done={(d) => `${(d as { enqueued: number }).enqueued} gerai dijadwalkan sinkron keuangan.`} />
+          <RecheckButton size="sm" label="Sinkronkan Keuangan Semua Gerai" busyLabel="Menjadwalkan…" path="/pengawasan/sinkron-keuangan" onDone={reload} done={(d) => `${(d as { enqueued: number }).enqueued} gerai dijadwalkan sinkron keuangan.`} />
         </span>
       }
     >
@@ -135,7 +118,7 @@ function ShipmentSearch() {
               { key: "inv", header: "INV", cell: (h) => <span className="font-medium tabular-nums">INV {h.slug.toUpperCase()}</span> },
               { key: "gerai", header: "Gerai", cell: (h) => <Link to="/gerai/$slug" params={{ slug: h.tenant_slug }} className="text-primary underline-offset-4 hover:underline">{h.tenant_name}</Link> },
               { key: "resi", header: "Kurir & resi", cell: (h) => <span className="tabular-nums">{courierLabel(h.courier_code)} · {h.awb_number ?? "belum ada resi"}</span> },
-              { key: "status", header: "Status", cell: (h) => <StatusChip tone="muted">{STATUS_LABEL[h.status] ?? h.status}</StatusChip> },
+              { key: "status", header: "Status", cell: (h) => <StatusChip tone="muted">{statusLabel(h.status)}</StatusChip> },
               { key: "update", header: "Diperbarui", cell: (h) => <span className="text-muted-foreground tabular-nums">{formatDate(h.updated_at)}</span>, wide: true },
             ]}
           />

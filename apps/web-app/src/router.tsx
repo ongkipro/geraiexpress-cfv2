@@ -114,7 +114,7 @@ function NotFound() {
         <h1 className="text-[28px] leading-tight font-semibold">Halaman tidak ditemukan</h1>
         <p className="text-base md:text-sm text-muted-foreground">Alamat yang Anda buka tidak tersedia atau sudah dipindahkan.</p>
         <div className="mt-1 flex flex-wrap justify-center gap-2">
-          <Link to="/" className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4 text-base font-medium text-primary-foreground md:h-9 md:text-sm">Kembali ke Dashboard</Link>
+          <Link to="/" className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4 text-base font-medium text-primary-foreground md:h-9 md:text-sm">Kembali ke Beranda</Link>
           <Link to="/masuk" className="inline-flex h-11 items-center justify-center rounded-lg border border-slate-200 bg-white px-4 text-base font-medium text-slate-900 md:h-9 md:text-sm">Halaman Masuk</Link>
         </div>
       </div>

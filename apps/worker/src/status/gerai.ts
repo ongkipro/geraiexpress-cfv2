@@ -86,7 +86,7 @@ export function buildGeraiStatus(i: StatusInputs): GeraiStatus {
   const signals: Signal[] = [
     { id: "penerbitan", title: "Koneksi & Penerbitan Resi Mengantar", state: issueState, detail: issueDetail, lastAt: null, ...((c?.unpaidHold ?? 0) > 0 ? { actionTo: "/kiriman?tab=menunggu-saldo", actionLabel: "Buka Kiriman Tertahan" } : !connected ? { actionTo: "/pengaturan/mengantar", actionLabel: "Hubungkan Mengantar" } : {}) },
     { id: "webhook", title: "Webhook Status Kiriman", state: webhookState, detail: webhookDetail, lastAt: i.webhookLastEventAt, actionTo: "/pengaturan/mengantar", actionLabel: "Atur Webhook" },
-    { id: "keuangan", title: "Sinkronisasi Saldo & Mutasi", state: financeState, detail: financeDetail, lastAt: c?.financeLastOkAt ?? null, ...(connected ? { recheck: "finance_sync" as const } : {}), ...((c?.discrepancies ?? 0) > 0 ? { actionTo: "/keuangan?tab=selisih", actionLabel: "Buka Selisih Sync" } : {}) },
+    { id: "keuangan", title: "Sinkronisasi Saldo & Mutasi", state: financeState, detail: financeDetail, lastAt: c?.financeLastOkAt ?? null, ...(connected ? { recheck: "finance_sync" as const } : {}), ...((c?.discrepancies ?? 0) > 0 ? { actionTo: "/keuangan?tab=selisih", actionLabel: "Buka Selisih" } : {}) },
     { id: "domain", title: "Halaman Publik & Domain Gerai", state: domainState, detail: domainDetail, lastAt: i.domains.reduce<number | null>((m, d) => (d.lastCheckedAt && (!m || d.lastCheckedAt > m) ? d.lastCheckedAt : m), null), ...(i.domains.length ? { recheck: "domain_check" as const, actionTo: "/pengaturan/mini-site", actionLabel: "Buka Mini-Site" } : {}) },
   ]
 

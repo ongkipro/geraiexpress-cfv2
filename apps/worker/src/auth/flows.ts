@@ -203,7 +203,7 @@ export async function login(
     throw new AppError(401, "LOGIN_FAILED", "Email atau kata sandi salah.")
   }
   const membership = input.ctx === "app"
-    ? await env.DB.prepare("SELECT tenant_id FROM tenant_members WHERE user_id = ? AND status = 'active' ORDER BY created_at LIMIT 1").bind(user.id).first<{ tenant_id: string }>()
+    ? await env.DB.prepare("SELECT m.tenant_id FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ? AND m.status = 'active' ORDER BY (t.status = 'active') DESC, m.created_at LIMIT 1").bind(user.id).first<{ tenant_id: string }>()
     : null
   const session = await createSession(env, { userId: user.id, ctx: input.ctx, activeTenantId: membership?.tenant_id ?? null, deviceHash: input.deviceHash, userAgent: input.userAgent, now: input.now })
   const device = input.deviceHash ?? "unknown"

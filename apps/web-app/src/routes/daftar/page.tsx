@@ -12,9 +12,12 @@ import { CheckboxField } from "../../components/admin/page"
 
 type Step = 2 | 3
 
-/** `Gerai Berkah Jaya` → `gerai-berkah-jaya` (the 3–30 char `*.geraimitra.com` rule; the server stays the judge). */
+/**
+ * `Gerai Berkah Jaya` → `geraiberkahjaya`: the suggested address has no hyphen (owner 2026-12-09: easier to say and to
+ * type on a phone). The owner may still type one; the 3–30 char `*.geraimitra.com` rule is judged by the server.
+ */
 function slugify(name: string): string {
-  return name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, 30).replace(/-+$/, "")
+  return name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 30)
 }
 
 // Outlet application after the account (DEC-250 wizard `Langkah 2 / 3` and `3 / 3`; each step fits one viewport,
@@ -229,13 +232,13 @@ export function DaftarPage() {
             {fieldErrors.streetAddress ? <FieldError>{fieldErrors.streetAddress}</FieldError> : null}
           </Field>
           <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            <TextField label="PIC penjemputan" name="picName" placeholder="Nama penanggung jawab" value={picName} onChange={setPicName} error={fieldErrors.picName} required maxLength={80} />
-            <TextField label="HP PIC" name="picPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={picPhone} onChange={(v) => { setPicPhone(sanitizePhone(v)); setPicPhoneEdited(true) }} error={fieldErrors.picPhone} required />
+            <TextField label="Nama kontak jemput" name="picName" placeholder="Nama penanggung jawab" value={picName} onChange={setPicName} error={fieldErrors.picName} required maxLength={80} />
+            <TextField label="HP kontak jemput" name="picPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={picPhone} onChange={(v) => { setPicPhone(sanitizePhone(v)); setPicPhoneEdited(true) }} error={fieldErrors.picPhone} required />
           </div>
           <CheckboxField id={consentId} align="start" checked={consent} onCheckedChange={setConsent}>
             <span className="text-sm leading-snug">Saya setuju GeraiExpress membuatkan akun seller Mengantar untuk gerai ini dengan email <strong className="font-semibold [overflow-wrap:anywhere] text-slate-900" data-seller-email>{sellerEmail}</strong>, serta menyetujui{" "}<a href="https://www.mengantar.com/terms/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Syarat & Ketentuan</a>{" "}dan{" "}<a href="https://www.mengantar.com/privacy-policy/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Kebijakan Privasi Mengantar</a>. Saldo dan COD gerai dipegang di akun tersebut.</span>
           </CheckboxField>
-          <Button type="submit" size="lg" disabled={pending || !consent || !area}>{pending ? "Mengirim…" : "Ajukan Gerai"}</Button>
+          <Button type="submit" size="lg" disabled={pending || !consent || !area}>{pending ? "Mengirim…" : "Daftarkan Gerai"}</Button>
         </form>
       ) : null}
     </AuthCard>

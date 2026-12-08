@@ -145,7 +145,7 @@ function ContactHistorySection({
       <SectionCard
         id={`riwayat-${kind}-${id}`}
         title={kind === "sender" ? "Riwayat pengiriman aktual" : "Riwayat penerimaan paket"}
-        description="Klik INV untuk membuka detail lengkap, checkpoint kurir, dan sinkronisasi status Mengantar."
+        description="Klik INV untuk membuka detail lengkap, riwayat kurir, dan sinkronisasi status Mengantar."
         flush
       >
         {error ? (
@@ -161,12 +161,7 @@ function ContactHistorySection({
             empty={
               <EmptyState
                 title={kind === "sender" ? "Belum ada riwayat pengiriman" : "Belum ada riwayat penerimaan"}
-                body="Kiriman yang sudah diterbitkan atau diproses untuk kontak ini akan muncul di sini lengkap dengan checkpoint terbarunya."
-                action={
-                  <LinkButton to="/kasir" search={(kind === "sender" ? { pengirim: id } : { penerima: id }) as never}>
-                    <PlusIcon aria-hidden data-icon="inline-start" /> Buat Pengiriman
-                  </LinkButton>
-                }
+                body="Kiriman yang sudah diterbitkan atau diproses untuk kontak ini akan muncul di sini lengkap dengan status terbarunya."
               />
             }
             footer={
@@ -227,7 +222,7 @@ function ContactHistorySection({
               },
               {
                 key: "checkpoint",
-                header: "Status & checkpoint terakhir",
+                header: "Status terakhir",
                 wrap: true,
                 cell: (r) => {
                   const effective = r.dispatch_state === "issued" ? r.status : r.dispatch_state
@@ -357,7 +352,7 @@ export function PengirimDetailPage() {
       </div>
       <PageTitle
         title={sender.display_brand_name ?? sender.true_name}
-        description={sender.sender_kind === "reseller_dropship" ? `Dropship · Pengirim asli: ${sender.true_name}` : "Pengirim Walk-in"}
+        description={sender.sender_kind === "reseller_dropship" ? `Dropship · Pengirim asli: ${sender.true_name}` : "Pengirim Umum"}
       >
         <Button variant="outline" onClick={() => setEditing(true)}>
           <PencilIcon aria-hidden /> Ubah Data
@@ -371,7 +366,7 @@ export function PengirimDetailPage() {
         <div className="flex flex-col gap-1.5 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-slate-950">{sender.true_name}</span>
-            {sender.sender_kind === "reseller_dropship" ? <Badge variant="outline">Dropship</Badge> : <Badge variant="secondary">Walk-in</Badge>}
+            {sender.sender_kind === "reseller_dropship" ? <Badge variant="outline">Dropship</Badge> : <Badge variant="secondary">Umum</Badge>}
             {sender.wa_verified_at ? (
               <span className="inline-flex items-center gap-1 text-xs font-medium text-safe">
                 <CheckIcon aria-hidden className="size-3.5" /> WA terverifikasi

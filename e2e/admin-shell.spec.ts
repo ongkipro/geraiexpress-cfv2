@@ -63,7 +63,7 @@ test("courier rows: one tab stop per category, arrows move from the focused row"
   await page.getByRole("button", { name: "5 kg" }).click()
   const group = page.getByRole("radiogroup", { name: "Pilih ekspedisi" })
   // The auto-quote for 5 kg has landed (no stale notice) and opened the Cargo tab by itself.
-  await expect(page.getByRole("button", { name: /^Cargo ≥ 5 kg/ })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("button", { name: /^Kargo ≥ 5 kg/ })).toHaveAttribute("aria-pressed", "true")
   await expect(page.getByText(/Data paket berubah/)).toHaveCount(0)
   // 5 kg Non-COD opens on Cargo: pick the first cargo row, then switch to Reguler — a row there must be tabbable.
   await group.getByRole("radio").first().click()
@@ -141,7 +141,7 @@ test("tablet 768: sidebar starts as the icon rail and the trigger opens it", asy
 })
 
 // DEC-241: the sidebar taxonomy — each job a menu, its screens a sub-tree; tab-backed entries highlight on their tab.
-test("sidebar: Buat Pengiriman, Cek Ongkir & Resi, and Kiriman sub-tree follow the URL", async ({ page }, info) => {
+test("sidebar: Buat Kiriman, Cek Ongkir & Resi, and Kiriman sub-tree follow the URL", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1280", "desktop sidebar")
   await seeded(page, "e2e-rapi-c")
   const nav = page.getByRole("navigation", { name: "Menu utama" })
@@ -520,7 +520,7 @@ test("DEC-260: phone header four items, account menu links, kiriman search row",
   await page.goto(`${APP}/kiriman`)
   await expect(page.getByRole("button", { name: /^Menu akun\s*,\s*ada yang perlu dilihat$/ })).toBeVisible()
   await page.getByRole("button", { name: /^Menu akun/ }).tap()
-  await expect(page.getByRole("menuitem", { name: /^Ada masalah operasional.*2 perlu ditindaklanjuti/ })).toBeVisible()
+  await expect(page.getByRole("menuitem", { name: /^Status Operasional.*2 perlu ditindaklanjuti/ })).toBeVisible()
   expect(statusCalls).toHaveLength(1)
   await page.keyboard.press("Escape")
   await page.unroute("**/api/app/status")
@@ -528,7 +528,7 @@ test("DEC-260: phone header four items, account menu links, kiriman search row",
   await page.reload()
 
   await page.getByRole("button", { name: /^Menu akun/ }).tap()
-  for (const name of [/^Notifikasi/, /^(Status operasional|Siap|Perlu|Ada)/, /Profil Saya/, /Keluar/]) {
+  for (const name of [/^Notifikasi/, /^(Status Operasional)/, /Profil Saya/, /Keluar/]) {
     const item = page.getByRole("menuitem", { name })
     await expect(item).toBeVisible()
     // Polled: the menu opens with a short zoom-in, so the first box is still scaled down.
@@ -561,7 +561,7 @@ test("DEC-260: phone header four items, account menu links, kiriman search row",
   await expect(kp.getByRole("heading", { name: "Tugas Loket Hari Ini" })).toBeVisible()
   await kp.getByRole("button", { name: /^Menu akun/ }).tap()
   await expect(kp.getByRole("menuitem", { name: /^Notifikasi/ })).toBeVisible()
-  await expect(kp.getByRole("menuitem", { name: /Status operasional|Perlu|Siap|Masalah/ })).toHaveCount(0)
+  await expect(kp.getByRole("menuitem", { name: /Status Operasional|Perlu|Siap|Masalah/ })).toHaveCount(0)
   expect(kasirStatusCalls).toEqual([])
   await k.close()
 })

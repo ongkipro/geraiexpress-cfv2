@@ -15,7 +15,7 @@ import { rp } from "../kasir/quote-panel"
 import { LinkButton } from "../../components/admin/link-button"
 import { linkTo } from "../../components/admin/shell"
 
-// Dashboard (PR-18, DEC-213/221, visual 07 `/`, visual 02 §1): owner = period filter → 4 KPI (kiriman, tercatat
+// Beranda (PR-18, DEC-213/221, visual 07 `/`, visual 02 §1): owner = period filter → 4 KPI (kiriman, tercatat
 // dibayar, belum dibayar, saldo Mengantar aman) + Estimasi Laba / Laba Kas apart → stacked Non-COD/COD chart →
 // riwayat → courier performance + Perlu tindakan. Kasir = `Tugas Loket Hari Ini` without money.
 interface OwnerData {
@@ -77,7 +77,7 @@ function useDashboard(params: Record<string, string>) {
       })
       .catch((e) => {
         if (mine !== gen.current) return
-        setErrState({ qs, msg: e instanceof ApiError ? e.body.message : "Dashboard tidak dapat dimuat." })
+        setErrState({ qs, msg: e instanceof ApiError ? e.body.message : "Beranda tidak dapat dimuat." })
         setLoadedQs(qs)
       })
   }, [qs])
@@ -100,8 +100,8 @@ function OwnerDashboard() {
   const { data, error, loading, load } = useDashboard(paramsOf(period))
   const setPeriod = (p: Period) => void navigate({ to: "/", search: paramsOf(p) as never })
   const header = (
-    <PageHeader title="Dashboard" description={`Periode ${rangeLabel(period)} · WIB${loading && data ? " · Memperbarui…" : ""}`}>
-      {/* No `Buat Pengiriman` here (owner 2026-12-08): the sidebar and the phone `+` already start a shipment. */}
+    <PageHeader title="Beranda" description={`Periode ${rangeLabel(period)} · WIB${loading && data ? " · Memperbarui…" : ""}`}>
+      {/* No `Buat Kiriman` here (owner 2026-12-08): the sidebar and the phone `+` already start a shipment. */}
       <PeriodFilter value={period} onChange={setPeriod} />
     </PageHeader>
   )
@@ -180,7 +180,7 @@ function OwnerDashboard() {
             caption="Riwayat pengiriman"
             rows={d.recent}
             rowKey={(r) => r.slug}
-            empty={<EmptyState title="Belum ada kiriman" body="Kiriman yang resinya sudah terbit di periode ini akan muncul di sini." action={<LinkButton to="/kasir">Buat Pengiriman</LinkButton>} />}
+            empty={<EmptyState title="Belum ada kiriman" body="Kiriman yang resinya sudah terbit di periode ini akan muncul di sini." action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />}
             columns={[
               { key: "inv", header: "INV", cell: (r) => <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary tabular-nums underline-offset-4 hover:underline">INV {r.slug.toUpperCase()}</Link> },
               { key: "kurir", header: "Ekspedisi", cell: (r) => courierLabel(r.courier) },
@@ -339,7 +339,7 @@ function CounterHome({ name }: { name: string }) {
       </MetricGrid>
       <SectionCard id="tugas" title="Perlu dikerjakan">
         {tasks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Semua beres. Mulai kiriman baru dari menu Buat Pengiriman.</p>
+          <p className="text-sm text-muted-foreground">Semua beres. Mulai kiriman baru dari menu Buat Kiriman.</p>
         ) : (
           <ul className="flex flex-wrap gap-2">
             {tasks.map((x) => (

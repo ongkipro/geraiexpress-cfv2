@@ -127,7 +127,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
         <span className="text-base md:text-sm text-muted-foreground tabular-nums">{courierLabel(r.courier)} · {r.awb ?? "—"} · {r.recipient ?? "—"}</span>
       </div>
       <p className="text-base md:text-sm">
-        Scan terakhir {when(r.last_scan_at)}{bandLabel ? ` · tidak bergerak ${bandLabel}` : ""}
+        Pindai terakhir {when(r.last_scan_at)}{bandLabel ? ` · tidak bergerak ${bandLabel}` : ""}
         {r.adjustment_idr ? <span className="font-medium"> · penyesuaian Mengantar {rp(r.adjustment_idr)}</span> : null}
       </p>
       {r.claim_kind ? (

@@ -140,6 +140,7 @@ const ACTION_LABEL: Record<string, string> = {
   "admin.risk_review_revoke": "Izin radar risiko dicabut",
   "audit.read": "Log audit dibuka",
   "risk.read": "Radar risiko COD dicari",
+  "application.read": "Detail pengajuan dibuka",
   "tenant.approve": "Pengajuan gerai disetujui",
   "tenant.reject": "Pengajuan gerai ditolak",
   "tenant.suspend": "Gerai dibekukan",

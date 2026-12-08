@@ -52,7 +52,7 @@ export function PickupQueue() {
       const r = await api<{ batch: { id: string } }>("/pickup/open", { body: { courier } })
       await navigate({ to: "/kiriman/pickup/$batch", params: { batch: r.batch.id } })
     } catch (e) {
-      setActErr(e instanceof ApiError ? e.body.message : "Gagal membuka manifest pickup.")
+      setActErr(e instanceof ApiError ? e.body.message : "Gagal membuka Surat Jalan.")
     } finally {
       setStarting(null)
     }
@@ -85,7 +85,7 @@ export function PickupQueue() {
                 <div className="flex flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-2">
                     <Link to="/kiriman/pickup/$batch" params={{ batch: h.id }} className="font-semibold text-primary underline-offset-4 hover:underline">
-                      Manifest {COURIER[h.courier_code] ?? h.courier_code}
+                      Surat Jalan {COURIER[h.courier_code] ?? h.courier_code}
                     </Link>
                     <StatusBadge tone={h.status === "open" ? "warn" : "safe"}>
                       {h.status === "open" ? "Sedang dipindai" : h.status === "dropped_at_branch" ? "Diantar ke cabang" : "Diserahkan ke kurir"}
@@ -96,15 +96,12 @@ export function PickupQueue() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Link to="/kiriman/pickup/$batch" params={{ batch: h.id }} className="text-xs font-medium text-primary hover:underline">
-                    Detail
-                  </Link>
                   {h.status !== "open" ? (
                     <a
                       href={`/api/app/pickup/${h.id}/surat-jalan.pdf`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-medium text-slate-800 hover:bg-slate-50"
+                      className="inline-flex h-11 md:h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm md:text-xs font-medium text-slate-800 hover:bg-slate-50"
                     >
                       <FileTextIcon aria-hidden className="size-3.5" /> Surat Jalan PDF
                     </a>
@@ -113,7 +110,7 @@ export function PickupQueue() {
               </li>
             ))}
           </ItemList>
-          <PageNav page={pagedHist.page} totalPages={pagedHist.totalPages} total={pagedHist.total} pageSize={pagedHist.pageSize} onPageChange={setHistPage} itemLabel="manifest" />
+          <PageNav page={pagedHist.page} totalPages={pagedHist.totalPages} total={pagedHist.total} pageSize={pagedHist.pageSize} onPageChange={setHistPage} itemLabel="surat jalan" />
         </section>
       ) : null}
     </div>
@@ -163,7 +160,7 @@ export function ManifestPage() {
       })
       .catch((e) => {
         if (mine !== loadGen.current) return
-        setErrState({ batch, msg: e instanceof ApiError ? e.body.message : "Manifest tidak dapat dimuat." })
+        setErrState({ batch, msg: e instanceof ApiError ? e.body.message : "Surat Jalan tidak dapat dimuat." })
         setLoadedBatch(batch)
       })
   }, [batch])
@@ -201,21 +198,21 @@ export function ManifestPage() {
       const r = await api<{ batch: Batch }>(`/pickup/${batch}/unscan`, { body: { slug } })
       setB(r.batch)
     } catch (err) {
-      setLast({ result: "blocked", code: "ERROR", message: err instanceof ApiError ? err.body.message : "Gagal mengeluarkan paket dari manifest.", slug })
+      setLast({ result: "blocked", code: "ERROR", message: err instanceof ApiError ? err.body.message : "Gagal mengeluarkan paket dari Surat Jalan.", slug })
     } finally {
       setUnscanning(null)
     }
   }
   const error = errState?.batch === batch ? errState.msg : null
-  if (error) return <div><PageTitle title="Manifest" /><ErrorState message={error} onRetry={load} /></div>
-  if (!b || loadedBatch !== batch) return <div><PageTitle title="Manifest" /><LoadingState label="Memuat manifest" /></div>
+  if (error) return <div><PageTitle title="Surat Jalan" /><ErrorState message={error} onRetry={load} /></div>
+  if (!b || loadedBatch !== batch) return <div><PageTitle title="Surat Jalan" /><LoadingState label="Memuat Surat Jalan" /></div>
   const name = COURIER[b.courier_code] ?? b.courier_code
   const open = b.status === "open"
   const handedTime = b.handed_over_at ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(b.handed_over_at) : null
   return (
     <div className="min-w-0 pb-24 md:pb-0">
       <PageTitle
-        title={`Manifest ${name}`}
+        title={`Surat Jalan ${name}`}
         description={open ? `${b.scanned_count} paket dipindai` : `Diserahkan · ${b.scanned_count} paket${b.driver_name ? ` · Kurir: ${b.driver_name}` : ""}${handedTime ? ` · ${handedTime} WIB` : ""}`}
       >
         {!open ? <a href={`/api/app/pickup/${b.id}/surat-jalan.pdf`} target="_blank" rel="noopener" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground md:h-9">Cetak Surat Jalan</a> : null}
@@ -233,9 +230,9 @@ export function ManifestPage() {
         last.result === "blocked" ? (
           <p role="alert" className="mb-4 rounded-lg bg-danger px-4 py-3 text-base md:text-sm font-bold text-white">{last.message}</p>
         ) : last.warning ? (
-          <p role="status" className="mb-4 rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm font-medium">INV {last.slug.toUpperCase()} masuk manifest. {last.warning}</p>
+          <p role="status" className="mb-4 rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm font-medium">INV {last.slug.toUpperCase()} masuk Surat Jalan. {last.warning}</p>
         ) : (
-          <p role="status" className="mb-4 rounded-lg border-l-4 border-safe bg-safe-bg px-4 py-3 text-base md:text-sm font-medium">{last.result === "duplicate" ? "Sudah ada di manifest" : "Masuk manifest"}: {last.awb}</p>
+          <p role="status" className="mb-4 rounded-lg border-l-4 border-safe bg-safe-bg px-4 py-3 text-base md:text-sm font-medium">{last.result === "duplicate" ? "Sudah ada di Surat Jalan" : "Masuk Surat Jalan"}: {last.awb}</p>
         )
       ) : null}
       <div className="grid gap-4 md:gap-5 lg:grid-cols-2">

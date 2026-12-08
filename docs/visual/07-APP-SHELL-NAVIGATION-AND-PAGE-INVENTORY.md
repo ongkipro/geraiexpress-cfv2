@@ -17,13 +17,13 @@
 
 ```text
 ┌────────────────────┬──────────────────────────────────────────────────────────────────────────────┐
-│ [B] Berkah Jaya    │ [≡] Dashboard    [Q Cari menu, INV, resi…  Ctrl K]          [●] [B3] (BA)Ani▾│ ← topbar 64 px, 3-column grid (DEC-243)
+│ [B] Berkah Jaya    │ [≡] Beranda    [Q Cari menu, INV, resi…  Ctrl K]          [●] [B3] (BA)Ani▾│ ← topbar 64 px, 3-column grid (DEC-243)
 │ berkahjaya.gerai…  │                                                                              │
-│ [+ Kiriman Baru][⌗]│ ← quick-action row (dashboard-01 NavMain)                                    │
+│ [⌗ Pindai QR     ] │ ← quick action (owner 2026-12-09: no `+ Buat Kiriman` here)                                    │
 ├────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
 │ UTAMA              │  canvas #F6F7F9 · max width 1440 · padding 24–32                             │
-│ ▌Dashboard         │  Dashboard (h1 24 px)                              [Periode ▾]               │
-│  Buat Pengiriman ▸ │  [KPI][KPI][KPI][KPI][KPI][KPI]  ← white rounded-xl tiles, 24 px figures     │
+│ ▌Beranda         │  Beranda (h1 24 px)                              [Periode ▾]               │
+│  Buat Kiriman ▸ │  [KPI][KPI][KPI][KPI][KPI][KPI]  ← white rounded-xl tiles, 24 px figures     │
 │  Cek Ongkir&Resi ▸ │  [Grafik pengiriman ············] [Perlu tindakan ···]                       │
 │ OPERASIONAL        │  [Riwayat pengiriman ···········] [Performa ekspedisi]                       │
 │  Kiriman    22   ▸ │                                                                              │
@@ -43,7 +43,7 @@
 | Zone | Contains | Never contains |
 |---|---|---|
 | Sidebar header | Outlet logo + name (1:1 upload from `Profil Gerai`, or an initial tile) and the mini-site host as plain text. No outlet switcher is built (PR-24); the mini-site opens from `Halaman Publik Gerai` in the account menu | Promo, upgrade banners |
-| Sidebar nav | 7 menus in three groups (DEC-241): **Utama** `Dashboard` · `Buat Pengiriman` ▸ `Kiriman Satuan` · `Paket Massal` · `Cek Ongkir & Resi` ▸ `Cek Ongkir` · `Cek Resi`; **Operasional** `Kiriman` ▸ `Daftar Kiriman` · `Pickup & Surat Jalan` · `Cetak Resi Massal` · `Riwayat Massal` · `Meja Retur` · `Kendala & Klaim`, `Kontak` ▸ `Data Pengirim` · `Data Penerima`; **Administrasi** `Keuangan` ▸ `Ringkasan & Saldo` · `Mutasi Mengantar` · `Laba per Kiriman` · `Cadangan Retur` · `Selisih Sync` (owner), `Pengaturan` (one entry; its 10 pages have their own rail). Collapsible tree (shadcn `sidebar-07`) that opens when its section is active; tab-backed children (`/kiriman?tab=retur`) are active only on their tab. Badge counts only on `Kiriman`; `⚠` on `Pengaturan` only while a configured webhook is rejected or paused (the webhook itself is optional) | Third-level links, settings pages, external links, `Shift Loket` (deferred, TASK-704) |
+| Sidebar nav | 7 menus in three groups (DEC-241): **Utama** `Beranda` · `Buat Kiriman` ▸ `Kiriman Satuan` · `Paket Massal` · `Cek Ongkir & Resi` ▸ `Cek Ongkir` · `Cek Resi`; **Operasional** `Kiriman` ▸ `Daftar Kiriman` · `Pickup & Surat Jalan` · `Cetak Resi Massal` · `Riwayat Massal` · `Meja Retur` · `Kendala & Klaim`, `Kontak` ▸ `Data Pengirim` · `Data Penerima`; **Administrasi** `Keuangan` ▸ `Ringkasan & Saldo` · `Mutasi Mengantar` · `Laba per Kiriman` · `Cadangan Retur` · `Selisih` (owner), `Pengaturan` (one entry; its 10 pages have their own rail). Collapsible tree (shadcn `sidebar-07`) that opens when its section is active; tab-backed children (`/kiriman?tab=retur`) are active only on their tab. Badge counts only on `Kiriman`; `⚠` on `Pengaturan` only while a configured webhook is rejected or paused (the webhook itself is optional) | Third-level links, settings pages, external links, `Shift Loket` (deferred, TASK-704) |
 | Sidebar footer | `Status loket`: label format + Mengantar connection (owner: `Terhubung` / `Belum terhubung`; `Webhook perlu dicek` only for a rejected or paused webhook) | Logout (lives in the account menu), shift state (deferred, DEC-241) |
 | Header (DEC-243) | ≥ 1024 px a 3-column grid `minmax(0,1fr) · minmax(260px,380px) · minmax(0,1fr)`: **left** sidebar trigger + divider + breadcrumb (navigation only; separators are sibling `<li>`s, the current crumb is `aria-current="page"` text); **centre** the `⌘K`/`Ctrl K` search bar, at the same x on every page whatever the breadcrumb length; **right** notifications, divider, account chip (avatar only below 1280 px); the mini-site pill was removed under DEC-244 (the mini-site opens from `Halaman Publik Gerai` in the account menu) — the right track never runs into the search (GPT-6.1 Sol R1). Below 1024 px: flex row, search becomes an icon button; phones (< 768 px, DEC-260) keep four items — menu, title, search, avatar; scanning is on `/kasir` and in the sidebar quick actions, notifications and the owner's operational status are account-menu rows and the avatar carries a dot when either needs attention | Menu duplication, a second QR icon on desktop |
 | Page body | Title row → in-page tabs → filters/toolbar → content → sticky action bar when the page has a commit action | A second navigation sidebar |
@@ -56,7 +56,12 @@ gerai's mini-site host, new tab; Super Admin: none since DEC-246) · `Profil Say
 ### 1.2 Tablet 768–1023 px
 
 Sidebar becomes the 56 px icon rail: icons only, label shown as a tooltip on hover and keyboard focus (as in §1.1). Header keeps search as an icon button
-that opens a full-width search sheet. `+ Kiriman Baru` stays visible.
+that opens a full-width search sheet.
+
+**Owner 2026-12-09:** the sidebar has no `+ Buat Kiriman` button. The `Buat Kiriman` menu opens Kiriman Satuan (its
+default) and lists Paket Massal; the quick action above the menu is `Pindai QR` only. Phones keep the centre `＋`.
+Where the page inventory below names `+ Buat Kiriman` as a page's primary action, that is the menu on desktop and
+the centre `＋` on phones.
 
 ### 1.3 Phone < 768 px (Android 360–412)
 
@@ -69,16 +74,16 @@ that opens a full-width search sheet. `+ Kiriman Baru` stays visible.
 │  tabs scroll horizontally            │
 │                                      │
 ├──────────────────────────────────────┤
-│ Beranda CekOng [ + ]  Kiriman Lainnya│ ← bottom bar 64 px: 5 icon+label items, labels 12 px
+│ Beranda CekOng [ + ]  Kiriman  ☰ Menu│ ← bottom bar 64 px: 5 icon+label items, labels 12 px
 └──────────────────────────────────────┘
 ```
 
-- Bottom bar: `Beranda` (Dashboard) · `Cek Ongkir` (`/kasir/cek-cepat`) · center **`＋`** (= `+ Kiriman Baru`, 48 px) · `Kiriman` · `Lainnya`; labels 12 px.
-  The center `＋` follows the header rule: filled only on `Dashboard`, `/kasir`, `/kiriman`; outline elsewhere.
+- Bottom bar: `Beranda` (Beranda) · `Cek Ongkir` (`/kasir/cek-cepat`) · center **`＋`** (= `+ Buat Kiriman`, 48 px) · `Kiriman` · `Menu` (three-line icon; owner 2026-12-09, was `Lainnya`); labels 12 px.
+  The center `＋` follows the header rule: filled only on `Beranda`, `/kasir`, `/kiriman`; outline elsewhere.
   Commit flows (`/kasir`, `/kasir/multi`, `/kasir/shift` (deferred, direct URL only), `/kiriman/:slug`, `/kiriman/pickup/:batch`,
   `/kiriman/retur/:awb`) replace the bottom bar with their sticky commit bar. Page bodies never repeat a
-  `+ Kiriman Baru` button.
-- `Lainnya` (and the header `☰`) opens the sidebar as a Sheet with the same tree as desktop: `Buat Pengiriman`
+  `+ Buat Kiriman` button.
+- `Menu` (and the header `☰`) opens the sidebar as a Sheet with the same tree as desktop: `Buat Kiriman`
   ▸ `Kiriman Satuan` / `Paket Massal`, `Cek Ongkir & Resi` ▸ `Cek Ongkir` / `Cek Resi`, `Kiriman` and its 6
   workstations, `Kontak` ▸ `Data Pengirim` / `Data Penerima`, `Keuangan` and its 5 views (owner only), `Pengaturan`,
   and the account menu (`Keluar`).
@@ -92,12 +97,12 @@ Same frame, different content:
 
 - Sidebar header: `GeraiExpress` with the line `Konsol Platform · <environment>`.
 - Sidebar nav (DEC-241, each sub-tree mirrors the page tabs on `?tab=`): **Platform** `Ringkasan` · `Gerai`
-  (badge = pending applications) ▸ `Pengajuan Baru` · `Direktori Gerai` · `Domain Mitra`; **Tata Kelola**
+  (badge = pending applications) ▸ `Perlu Ditinjau` · `Direktori Gerai` · `Domain Mitra`; **Tata Kelola**
   `Tarif & Kurir` ▸ `Diskon & Cashback` · `Permintaan Mengantar` · `Kebijakan Diskon`, `Pengawasan` ▸
-  `Pantauan Kiriman & Sync` · `Radar Risiko COD`; **Sistem** `Sistem & Audit` ▸ `Kesehatan & Relay` · `Integrasi Mengantar` · `Log Audit` ·
+  `Pantauan Kiriman & Sinkronisasi` · `Radar Risiko COD`; **Sistem** `Sistem & Audit` ▸ `Kesehatan & Relay` · `Integrasi Mengantar` · `Log Audit` ·
   `Akses Admin` · `Profil Perusahaan`.
 - Header: `⌘K` palette that searches console menus only (cross-tenant INV / AWB search lives in `Pengawasan`); right side: environment badge (≥ 1280 px), `TOTP aktif` badge without a countdown (≥ 1536 px), platform status icon,
-  account menu. **No `+ Kiriman Baru`** — Super Admin never creates shipments (`DEC-209`).
+  account menu. **No `+ Buat Kiriman`** — Super Admin never creates shipments (`DEC-209`).
 - A sensitive action with a stale TOTP redirects to `/totp?mode=required&kembali=<page>`; there is no persistent banner (`Konfirmasi ulang TOTP untuk melanjutkan` is only the API error message).
 - Phone: read-only monitoring layout; approvals and discount edits require ≥ 768 px (shown as a notice, not hidden).
 
@@ -133,9 +138,9 @@ width, 16px above the action. The slot and the submit form one gap-free block, s
 
 | Route | Role | Title | Primary | Content blocks (order) | Notes |
 |---|---|---|---|---|---|
-| `/masuk` | P | Masuk ke ruang kerja gerai | `Masuk` | switcher, email, password (`Lihat` pill), `Lupa kata sandi?`, silent Turnstile + security status | DEC-250 split-studio, zero scroll |
-| `/daftar-akun` → `/daftar` | P → O | Buat akun pemilik · Identitas gerai · Titik jemput kurir | `Kirim Kode` → `Buat Akun` → `Lanjut ke Titik Jemput →` → `Ajukan Gerai` | wizard bar `Langkah 1 / 3` … `3 / 3` (step names kept for assistive technology). **1** email → 6-digit code (mono, `← Kembali` in the bar, quiet `Ganti email` / `Kirim ulang`) → name + password. **2** nama gerai with the live domain pill `slug.geraimitra.com · ✓ Otomatis · [Ubah]` (the address follows the name until `Ubah` or a server slug error opens the `.geraimitra.com` editor; the studio badge mirrors it), WhatsApp gerai \| email akun Mengantar. **3** kecamatan search (results float over the form), street, `PIC penjemputan` \| `HP PIC` (pre-filled from WhatsApp gerai), `+ Titik koordinat peta (opsional)` disclosure, Mengantar consent naming the seller email, `Ajukan Gerai` (`← Kembali` in the bar) | DEC-250, every step zero scroll at 1440×900, 1366×768, 390×844; step 1 → 2 is committed (no back) |
-| `/daftar/status` | O | Status Pengajuan | — | timeline `Data gerai dikirim → Gerai aktif → Akun Mengantar terhubung` (DEC-264: active as soon as the form is sent; `Masuk ke Dashboard`), review line only for a queued application | Shown until approved |
+| `/masuk` | P | Masuk ke Beranda Gerai | `Masuk` | switcher, email, password (`Lihat` pill), `Lupa kata sandi?`, silent Turnstile + security status | DEC-250 split-studio, zero scroll |
+| `/daftar-akun` → `/daftar` | P → O | Buat akun pemilik · Identitas gerai · Titik jemput kurir | `Kirim Kode` → `Buat Akun` → `Lanjut ke Titik Jemput →` → `Daftarkan Gerai` | wizard bar `Langkah 1 / 3` … `3 / 3` (step names kept for assistive technology). **1** email → 6-digit code (mono, `← Kembali` in the bar, quiet `Ganti email` / `Kirim ulang`) → name + password. **2** nama gerai with the live domain pill `slug.geraimitra.com · ✓ Otomatis · [Ubah]` (the address follows the name until `Ubah` or a server slug error opens the `.geraimitra.com` editor; the studio badge mirrors it), WhatsApp gerai \| email akun Mengantar. **3** kecamatan search (results float over the form), street, `PIC penjemputan` \| `HP PIC` (pre-filled from WhatsApp gerai), `+ Titik koordinat peta (opsional)` disclosure, Mengantar consent naming the seller email, `Daftarkan Gerai` (`← Kembali` in the bar) | DEC-250, every step zero scroll at 1440×900, 1366×768, 390×844; step 1 → 2 is committed (no back) |
+| `/daftar/status` | O | Status Pendaftaran | — | timeline `Data gerai dikirim → Gerai aktif → Akun Mengantar terhubung` (DEC-264: active as soon as the form is sent; `Masuk ke Beranda`), review line only for a queued application | Shown until approved |
 | `/undangan/:token` | P | Gabung sebagai Kasir | `Buat Akun` | outlet name, inviter, password form | 7-day single-use |
 | `/lupa-sandi`, `/atur-sandi/:token` | P | Atur Ulang Kata Sandi | `Kirim Tautan` / `Simpan` | — | — |
 
@@ -143,16 +148,16 @@ width, 16px above the action. The slot and the submit form one gap-free block, s
 
 | Route | Role | Title / breadcrumb | Primary | Content blocks (order) | Owner vs Kasir |
 |---|---|---|---|---|---|
-| `/` | O | Dashboard | `+ Kiriman Baru` | period filter (WIB presets + calendar range, default `7 hari terakhir`, DEC-221, visual 08 §1) → 4 KPI (kiriman, tercatat dibayar, belum dibayar, saldo Mengantar aman) → `Grafik pengiriman` (stacked Non-COD/COD bars) → `Riwayat pengiriman` (INV, ekspedisi, penerima, tagihan, pembayaran, status) → courier performance + `Perlu tindakan` | — |
-| `/` | K | Tugas Loket Hari Ini | `+ Kiriman Baru` | 3 tiles (kiriman hari ini, belum dibayar, siap dijemput; no shift tile, DEC-241) → `Siap Pickup` per courier → `Meja Retur` waiting → recent INV list | No money totals, no Mengantar balance |
-| `/kasir` | O K | Buat Pengiriman › Kiriman Satuan | `Tandai Lunas & Cetak · Rp X` (or `Simpan & Cetak`) | 60/40 counter POS (DEC-237): scan QR / buka INV → left: `1. Tujuan & berat` (mode, area, weight, dims, COD goods + fee mode, `Nilai barang`, `Barang berbahaya (DG)`, packing, counter fee) → `2. Pilih ekspedisi` (cards, medals, courier-rule hints) → `3. Pengirim, label & penerima` (pickers + `+ … baru` Sheets, provenance cards, WA state, area check, COD badge + Mengantar score, preset, `Isi paket`, `Jumlah barang`, `Instruksi kurir / patokan`, prohibited-goods check); right (sticky): `Ringkasan & Pembayaran`; after issue `Resi terbit` + `Cetak Label` + `Kiriman Baru` | Margin, `Modal Mengantar`, `Estimasi laba` owner only (server-projected) |
+| `/` | O | Beranda | `+ Buat Kiriman` | period filter (WIB presets + calendar range, default `7 hari terakhir`, DEC-221, visual 08 §1) → 4 KPI (kiriman, tercatat dibayar, belum dibayar, saldo Mengantar aman) → `Grafik pengiriman` (stacked Non-COD/COD bars) → `Riwayat pengiriman` (INV, ekspedisi, penerima, tagihan, pembayaran, status) → courier performance + `Perlu tindakan` | — |
+| `/` | K | Tugas Loket Hari Ini | `+ Buat Kiriman` | 3 tiles (kiriman hari ini, belum dibayar, siap dijemput; no shift tile, DEC-241) → `Siap Pickup` per courier → `Meja Retur` waiting → recent INV list | No money totals, no Mengantar balance |
+| `/kasir` | O K | Buat Kiriman › Kiriman Satuan | `Tandai Lunas & Cetak · Rp X` (or `Simpan & Cetak`) | 60/40 counter POS (DEC-237): scan QR / buka INV → left: `1. Tujuan & berat` (mode, area, weight, dims, COD goods + fee mode, `Nilai barang`, `Barang berbahaya (DG)`, packing, counter fee) → `2. Pilih ekspedisi` (cards, medals, courier-rule hints) → `3. Pengirim, label & penerima` (pickers + `+ … baru` Sheets, provenance cards, WA state, area check, COD badge + Mengantar score, preset, `Isi paket`, `Jumlah barang`, `Instruksi kurir / patokan`, prohibited-goods check); right (sticky): `Ringkasan & Pembayaran`; after issue `Resi terbit` + `Cetak Label` + `Buat Kiriman` | Margin, `Modal Mengantar`, `Estimasi laba` owner only (server-projected) |
 | `/kiriman/:slug` | O K | Kiriman › INV 8K4M2P7 | `Tandai Lunas & Cetak` (or `Simpan & Cetak` when `Bayar nanti`) | left 60 %: tujuan & berat → ekspedisi → pengirim & masking → penerima & isi; right 40 %: locked summary → pembayaran → cetak | Kasir sees customer price only |
 | `/kiriman/:slug` (issued) | O K | Kiriman › INV 8K4M2P7 | `Cetak Ulang` | status stepper → AWB + label preview → payment record → event timeline → actions (`Sinkronkan Status`, `Batalkan`; sharing to WhatsApp is not built); masked INV: `Lihat Pengirim Asli` (reason + audit) | Cost/margin rows owner only |
-| `/kasir/multi` | O K | Buat Pengiriman › Paket Massal | `Buat n Kiriman` then `Tandai Lunas & Cetak Semua` | sender picker → `Tambah Baris` or `Unggah Excel/CSV` (+ `Unduh Template`) → tabs `Siap (n) · Perlu Diperbaiki (n)` with inline edit → batch totals → dispatch progress → print queue (spec 03 §1.3) | Kasir sees customer price only; max 200 rows |
+| `/kasir/multi` | O K | Buat Kiriman › Paket Massal | `Buat n Kiriman` then `Tandai Lunas & Cetak Semua` | sender picker → `Tambah Baris` or `Unggah Excel/CSV` (+ `Unduh Template`) → tabs `Siap (n) · Perlu Diperbaiki (n)` with inline edit → batch totals → dispatch progress → print queue (spec 03 §1.3) | Kasir sees customer price only; max 200 rows |
 | `/kasir/cek-resi` | O K | Cek Ongkir & Resi › Cek Resi | — | one search (INV / AWB / HP) → timeline per koli; foreign AWB → courier link (spec 03 §1.4) | read-only |
 | `/kasir/cek-cepat` | O K | Cek Ongkir & Resi › Cek Ongkir | `Buat Kiriman dari Tarif Ini` (opens `/kasir` prefilled, same service selected) | destination + weight → courier price list → COD risk badge | Creates no draft until the primary is pressed |
 | `/kasir/shift` | O K | Shift Loket (**deferred, DEC-241**: no menu/command/status; direct URL only until TASK-704) | `Buka Shift` / `Tutup Shift` | opening cash → live totals (Tunai/QRIS/Transfer) → closing count → variance | Kasir: own shift; owner: all shifts |
-| `/kiriman` | O K | Kiriman › Daftar Kiriman | `+ Kiriman Baru` | tabs `Semua · Belum Dibayar · Draf QR · Menunggu Saldo` (DEC-241; `?tab=pickup`, `?tab=retur` and `?tab=kendala` render the workstations `Pickup & Surat Jalan`, `Meja Retur`, `Kendala & Klaim` with their own `h1`, reached from the sidebar) → search + period filter (visual 08 §1) → table with `Pembayaran` column and `Tandai Lunas` row action | Cost/margin columns + CSV owner only |
+| `/kiriman` | O K | Kiriman › Daftar Kiriman | `+ Buat Kiriman` | tabs `Semua · Belum Dibayar · Draf QR · Menunggu Saldo` (DEC-241; `?tab=pickup`, `?tab=retur` and `?tab=kendala` render the workstations `Pickup & Surat Jalan`, `Meja Retur`, `Kendala & Klaim` with their own `h1`, reached from the sidebar) → search + period filter (visual 08 §1) → table with `Pembayaran` column and `Tandai Lunas` row action | Cost/margin columns + CSV owner only |
 | `/kiriman/massal/:batch` | O K | Kiriman › Riwayat Massal › 15 Nov 10:12 | `Cetak Semua` | batch header (sender, rows, ready/failed, total) → rows with INV, status, error → `Batalkan yang Belum Terbit` | — |
 | `/kiriman/cetak-massal` | O K | Kiriman › Cetak Resi Massal | `Cetak (n)` | filters: period, courier, `Status Cetak` (`Belum Cetak`/`Sudah Cetak`) → checkbox table with live counter, max 50 → format picker → merged PDF (spec 03 §3.2) | reprints require reason |
 | `/kiriman/pickup/:batch` | O K | Kiriman › Manifest J&T 16:00 | `Selesai & Tanda Tangan` | scan box (wrong courier = red alert + sound) → scanned list → missing list → signature | — |
@@ -161,7 +166,7 @@ width, 16px above the action. The slot and the submit form one gap-free block, s
 | `/kontak/pengirim/:id` | O K | Kontak › Data Pengirim › Riwayat Pengirim | `Buat Kiriman` (opens `/kasir?pengirim=<id>` prefilled) + `Ubah Data` | profile (WA state, label brand, deposit balance for the owner) → shipment history, 20 per page | Deposit balance owner only |
 | `/kontak/penerima` | O K | Kontak › Penerima | `+ Tambah Penerima` | search → table (nama, HP, kota, riwayat COD 🟢🟡🔴) | — |
 | `/kontak/penerima/:id` | O K | Kontak › Data Penerima › Riwayat Penerima | `Buat Kiriman` (opens `/kasir?penerima=<id>` prefilled) + `Ubah Data` | profile with COD risk chip → shipment history, 20 per page | — |
-| `/keuangan` | O | Keuangan | `Sinkronkan Sekarang` | 4 balance cards → `Menunggu Saldo` alert → tabs `Ringkasan & Saldo · Mutasi Mengantar · Laba per Kiriman · Cadangan Retur · Selisih Sync` (= sidebar sub-tree; `Kas Loket & Shift` deferred, DEC-241) | Route and API return 403 for Kasir |
+| `/keuangan` | O | Keuangan | `Sinkronkan Sekarang` | 4 balance cards → `Menunggu Saldo` alert → tabs `Ringkasan & Saldo · Mutasi Mengantar · Laba per Kiriman · Cadangan Retur · Selisih` (= sidebar sub-tree; `Kas Loket & Shift` deferred, DEC-241) | Route and API return 403 for Kasir |
 | `/pengaturan` | O (K: printer only) | Pengaturan | — | ≥ 1024 px opens the first section (`/pengaturan/profil`, Kasir `/pengaturan/printer`, replace); phones get a grouped directory of icon + title + subtitle rows (DEC-240); per `docs/visual/08` §2; item routes `/pengaturan/<item>` listed in visual 08 §2.3 | Kasir sees only `Printer & Struk` (device part, saved locally) |
 | `/kasir/layar-pelanggan` | paired device (no sign-in; `?gerai=&kode=` from the `/kasir` `Layar Pelanggan` dialog) | Layar Pelanggan | — | chromeless `#F6F7F9` canvas + white `rounded-2xl` stage: outlet logo + name → `Menunggu paket` (idle) · `Rincian pembayaran` (courier, berat ditagih, kecamatan/kota, customer lines → `Total Bayar` 40 px bold `tabular-nums` → outlet QRIS card when the method is QRIS) · `Terima kasih` (`Lunas`, INV, AWB, tunai/kembalian, `QR Lacak Paket`; back to idle after 20 s) · `Layar belum terhubung` | PR-22, TASK-701, spec 03 §5; mounted outside the workspace shell; no navigation, no cost/margin/balance, no phone or street |
 | `/pengaturan/<item>` | O (K: `printer`) | Pengaturan › <item> | `Simpan` in sticky save bar, only when dirty | TokoPhi rail (DEC-240): framed `Card` rail (group labels, icon tile + title + one-line subtitle, amber dot on `Mengantar` only while the webhook is `secret_mismatch` or `paused` — statuses otherwise arrive by hourly polling with no setup) beside a flush-left `max-w-4xl` column of `SectionCard`s with 2-col form grids; phones: `← Semua Pengaturan` back link | 403 for Kasir except `printer` |
@@ -169,7 +174,7 @@ width, 16px above the action. The slot and the submit form one gap-free block, s
 | `/status` | O | Status Operasional (DEC-244) | `Periksa Ulang` (live: finance sync + domain refresh, 6/min) | verdict banner (emerald/amber/rose: healthy / setup / problem) → `Perlu Ditangani` (degraded signals with direct actions) → `Kesiapan Loket` checklist (`n/4 siap`; the optional webhook is a signal card, not a step) → `Semua Sinyal Sistem` 2-col cards (penerbitan resi, webhook, sinkron saldo, halaman publik & domain). Topbar icon beside the bell (owner only; cached 5 min, no polling) and `Lihat status` in the sidebar status | Kasir: no icon, route 403, API 403 |
 | `/bantuan` | O K | Bantuan & Panduan | `Hubungi Bantuan` (WhatsApp) | searchable guides: first setup, printer on PC (100 mm driver, paper size, 100 % scale), custom domain DNS, COD flow, returns | opened from the account menu |
 | `/notifikasi` | O K | Notifikasi | `Tandai Semua Dibaca` | grouped by day; each item deep-links | — |
-| `*` 403 / 404 / offline | O K | — | `Kembali ke Dashboard` | plain explanation + who can grant access (403) | Offline: POS queues nothing silently; shows `Koneksi terputus` banner |
+| `*` 403 / 404 / offline | O K | — | `Kembali ke Beranda` | plain explanation + who can grant access (403) | Offline: POS queues nothing silently; shows `Koneksi terputus` banner |
 
 ### 3.3 Super Admin (`owner.`)
 
@@ -180,7 +185,7 @@ width, 16px above the action. The slot and the submit form one gap-free block, s
 | `/gerai/pengajuan/:id` | Gerai › Pengajuan › Berkah Jaya | `Setujui & Buka Akun Seller Mengantar` | applicant data → pickup map → relay status → slug readiness → reject with reason |
 | `/gerai/:slug` | Gerai › Berkah Jaya | — (read-only data) | health, RTS %, Mengantar connection/webhook state; controls (TOTP + reason): masking toggle, `Kuota masking harian`, freeze, `Ambil Ulang API Key` (reads the seller key back, no regeneration), `Tarik & Terapkan dari Mengantar` |
 | `/tarif` | Tarif & Kurir | `Simpan Perubahan` (TOTP + reason) | tabs `Diskon & Cashback · Permintaan · Kebijakan Diskon`; per-gerai editor at `/tarif/:tenantId` with `Tarik & Terapkan dari Mengantar` (TOTP + reason); assigned vs observed bps editor with status `Belum diterapkan / Sesuai / Selisih` and `Tandai sudah diminta ke Mengantar`; policy tab holds default / minimum / maximum per courier (all 20 % default now) |
-| `/pengawasan` | Pengawasan | — | tabs `Pantauan Kiriman & Sync · Radar Risiko COD`; DEC-244: `Antrean Sinkronisasi` 4-tile grid (`/pengawasan/antrean`) with `Muat Ulang` and `Sync Keuangan Semua Gerai`, search hits in a table linking to the gerai; cross-tenant search is read-only |
+| `/pengawasan` | Pengawasan | — | tabs `Pantauan Kiriman & Sinkronisasi · Radar Risiko COD`; DEC-244: `Antrean Sinkronisasi` 4-tile grid (`/pengawasan/antrean`) with `Muat Ulang` and `Sync Keuangan Semua Gerai`, search hits in a table linking to the gerai; cross-tenant search is read-only |
 | `/akun` | Profil & Keamanan Akun (DEC-246; account menu `Profil Saya`, ⌘K) | per card | `max-w-4xl` cards: `Profil Saya` (Nama, Nomor HP) → `Ubah Kata Sandi` (current + new + confirm; other devices signed out) → `Verifikasi 2 Langkah & Cadangan Darurat` (authenticator `Aktif` + `Ganti Perangkat Autentikator` dialog: password → QR → code; recovery codes `N dari 8 kode tersisa` or amber `Belum dibuat`, `Buat 8 Kode Pemulihan Baru` dialog: password → 8 codes in a 2-column mono box + `Salin Semua` + `Unduh .txt`) → `Ubah Alamat Email` (password → 6-digit code) → `Sesi Perangkat Aktif` (`Keluarkan`, `Keluarkan Semua Perangkat Lain`). `TOTP_RECENT_REQUIRED` → `/totp?mode=required&kembali=/akun` |
 | `/totp` | Kode TOTP / Aktifkan TOTP | `Verifikasi` | DEC-246: `mode=required` adds `Tidak bisa akses autentikator? Gunakan kode pemulihan cadangan` → `XXXX-XXXX` field + `Sekaligus daftarkan perangkat autentikator (TOTP) baru` (then the new QR + code in place); `mode=enrol` shows `Simpan 8 Kode Pemulihan Cadangan Anda` (`Salin Semua`, `Unduh .txt`, `Saya Sudah Menyimpan, Lanjut ke Konsol`) after the first confirmation |
 | `/sistem` | Sistem & Audit | `Periksa Ulang Semua Sinyal` (DEC-244); `Simpan` on `Profil Perusahaan` (TOTP + reason) | tabs `Kesehatan & Relay · Integrasi Mengantar · Log Audit · Akses Admin · Profil Perusahaan`; health = verdict banner + 5 signal cards (Partner API & relay, diskon & antrean, onboarding & pemulihan, email 7 hari, kuota domain) feeding the topbar status icon; audit and admins as tables with `Muat Ulang` |

@@ -67,6 +67,8 @@ export function registerGeraiAdmin(app: Hono<any>): void {
       .first<Record<string, unknown> & { outlet_json: string; slug: string }>()
     if (!a) throw new AppError(404, "APPLICATION_NOT_FOUND", "Pengajuan tidak ditemukan.")
     const hostTaken = await c.env.DB.prepare("SELECT tenant_id FROM tenant_hostnames WHERE hostname = ?").bind(platformHostOf(c.env, a.slug)).first<{ tenant_id: string }>()
+    // The answer carries the applicant's phone, emails and pickup address (AGENTS §3.4: PII reads are audited).
+    await auditStatement(c.env, { actorId: c.get("session").user.id, action: "application.read", targetType: "tenant_application", targetId: String(a.id), tenantId: String(a.tenant_id), reason: "lihat detail pengajuan", now: Date.now() }).run()
     const { outlet_json, ...rest } = a
     return ok({ ...rest, outlet: JSON.parse(outlet_json) as OutletInput, slugReady: !hostTaken || hostTaken.tenant_id === a.tenant_id, partnerTransport: c.env.PARTNER_TRANSPORT })
   })
@@ -127,7 +129,8 @@ export function registerGeraiAdmin(app: Hono<any>): void {
       },
       items,
     }
-    return ok({ ...t, connection: conn.ok ? conn.value : null, hostnames: hosts.results, discounts })
+    // `connectionUnavailable`: the vault could not be read just now, which is not the same as "never connected".
+    return ok({ ...t, connection: conn.ok ? conn.value : null, connectionUnavailable: !conn.ok, hostnames: hosts.results, discounts })
   })
 
   // Suspend / unsuspend: bumps routing_version; the mini-site answers 403 within the 30 s isolate cache window.
@@ -239,9 +242,9 @@ export function registerGeraiAdmin(app: Hono<any>): void {
   // verification when connected, custom-domain refresh. Operational reads only — never touches shipments (DEC-209).
   r("POST", "/gerai/:slug/sinkron", "owner_aal2", async (c) => {
     const now = Date.now()
-    const t = await c.env.DB.prepare("SELECT t.id, COALESCE(o.onboarding_state, 'not_connected') AS onboarding_state FROM tenants t LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id WHERE t.slug = ?")
+    const t = await c.env.DB.prepare("SELECT t.id, t.status, COALESCE(o.onboarding_state, 'not_connected') AS onboarding_state FROM tenants t LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id WHERE t.slug = ?")
       .bind(c.req.param("slug"))
-      .first<{ id: string; onboarding_state: string }>()
+      .first<{ id: string; status: string; onboarding_state: string }>()
     if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
     const lim = await hit(c.env.DB, `owner-gerai-sync:${t.id}`, 6, 60_000, now)
     if (!lim.allowed) throw new AppError(429, "RECHECK_RATE_LIMITED", "Tunggu sebentar sebelum sinkron ulang gerai ini.")
@@ -255,7 +258,8 @@ export function registerGeraiAdmin(app: Hono<any>): void {
     // vault from Super Admin code — a sync may end by paying held batches, which a platform admin must never trigger
     // directly (DEC-209, non-impersonation scan).
     let financeSync: "queued" | "skipped" = "skipped"
-    if (onboardingState === "connected" || onboardingState === "byok_connected") {
+    // A suspended gerai gets no finance sync from here either, as in the cron fan-out (`cron/finance`).
+    if (t.status === "active" && (onboardingState === "connected" || onboardingState === "byok_connected")) {
       await c.env.FINANCE_SYNC_QUEUE.send({ tenant_id: t.id, trigger: "cron" } satisfies FinanceMessage)
       financeSync = "queued"
       if (!reconciledNow) {

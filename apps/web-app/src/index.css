@@ -1,2 +1,11 @@
 @import "tailwindcss";
 @import "./styles/theme.css";
+
+/* Phones, on-screen keyboard open (`data-kb`, set by the shell): bars fixed to the bottom would float over the form
+   above the keyboard, so they step aside until it closes. */
+@media (max-width: 767px) {
+  html[data-kb] nav[aria-label="Menu bawah"],
+  html[data-kb] [data-commit-bar] {
+    display: none;
+  }
+}

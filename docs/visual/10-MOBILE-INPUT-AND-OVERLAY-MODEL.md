@@ -12,7 +12,7 @@ changes with it. Scope: the Gerai workspace (`app.`); the Super Admin console on
 
 1. **Inline by default.** Tapping a field edits it where it is. A field never turns into a new layer.
 2. **An overlay only for:** (a) confirming a risky action (`AlertDialog`: cancel, delete, pay, rotate key); (b) global
-   navigation (`Lainnya` sheet; the ⌘K search dialog from 768 px up — below 768 px the menu search is a page in the
+   navigation (`Menu` sheet; the ⌘K search dialog from 768 px up — below 768 px the menu search is a page in the
    document flow that replaces `<main>`, nothing fixed for iOS to pan or scroll behind, TASK-727); (c) print and preview tools; (d) a separate task that cannot live on the
    page. **Never two layers at once.**
 3. **Choice control by size:** ≤ 6 options → chips or a segmented control (all visible, prices on the chip); 7–15 →

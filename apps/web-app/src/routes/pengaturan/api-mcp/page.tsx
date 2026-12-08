@@ -114,7 +114,7 @@ export function ApiMcpPage() {
           <div className="flex flex-col gap-3">
             <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-sm break-all" aria-label="Kunci API baru">{created.token}</p>
             <div className="flex flex-wrap gap-2">
-              <Button variant="outline" onClick={() => void navigator.clipboard?.writeText(created.token).then(() => setMsg({ tone: "safe", text: "Kunci disalin." })).catch(() => setMsg({ tone: "danger", text: "Gagal menyalin kunci. Salin manual dari kotak di atas." }))}><CopyIcon aria-hidden /> Salin Kunci</Button>
+              <Button variant="outline" onClick={() => void navigator.clipboard?.writeText(created.token)?.then(() => setMsg({ tone: "safe", text: "Kunci disalin." })).catch(() => setMsg({ tone: "danger", text: "Gagal menyalin kunci. Salin manual dari kotak di atas." }))}><CopyIcon aria-hidden /> Salin Kunci</Button>
               <Button variant="ghost" onClick={() => setCreated(null)}>Sudah Saya Simpan</Button>
             </div>
           </div>

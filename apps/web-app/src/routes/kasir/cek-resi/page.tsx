@@ -105,7 +105,7 @@ export function CekResiPage() {
   const busy = pending || (initialQ.length >= 4 && loadedInitialQ !== initialQ)
 
   function copyAwb(awb: string) {
-    navigator.clipboard?.writeText(awb).then(
+    navigator.clipboard?.writeText(awb)?.then(
       () => {
         setCopied(awb)
         setTimeout(() => setCopied((c) => (c === awb ? null : c)), 2000)

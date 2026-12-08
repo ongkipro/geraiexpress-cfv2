@@ -12,7 +12,7 @@ test("Brand site: simulasi kasir tanpa login, Daftar Gerai ke app", async ({ pag
   await page.getByLabel("Berat (gram)").fill("2500")
   await page.getByRole("button", { name: /^Pilih J&T Express/ }).click()
   await expect(page.locator("#struk")).toContainText("J&T Express · EZ")
-  await expect(page.locator("#struk")).toContainText("Total Dibayar")
+  await expect(page.locator("#struk")).toContainText("Dibayar di Loket")
   await page.goto(`${apex}/`)
   await expect(page.getByRole("link", { name: "Daftar Gerai" }).first()).toHaveAttribute("href", `${APP}/daftar-akun`)
   const cookies = await page.context().cookies(apex)
@@ -182,7 +182,7 @@ test("Brand DEC-247: menu ponsel [Masuk] [Menu] buka, Escape, klik luar, fokus",
   await expect(menu.getByRole("link", { name: /Fitur/ })).toHaveAttribute("aria-current", "page")
   await expect(menu.getByText("Sembilan kurir mitra, Reguler & Kargo")).toBeVisible()
   await expect(menu.getByRole("link", { name: "Daftar Gerai", exact: true })).toHaveAttribute("href", `${APP}/daftar-akun`)
-  await expect(menu.getByRole("link", { name: "Sudah terdaftar? Masuk ke ruang kerja" })).toHaveAttribute("href", `${APP}/masuk`)
+  await expect(menu.getByRole("link", { name: "Sudah terdaftar? Masuk ke Beranda" })).toHaveAttribute("href", `${APP}/masuk`)
   const vw = page.viewportSize()!.width
   await expect.poll(async () => (await menu.boundingBox())!.y).toBeGreaterThan(40)
   const card = (await menu.boundingBox())!
@@ -348,7 +348,7 @@ test("Brand DEC-247: beranda memuat paket, perbandingan, FAQ dan langkah penutup
   await expect(pricing.locator('.readout[data-plan="standar"]')).toBeHidden()
   // DEC-249: the comparison table lives on /biaya-dan-paket; the home links to it.
   await expect(page.locator("table.cmp")).toHaveCount(0)
-  await expect(page.getByRole("link", { name: "Lihat tabel perbandingan & skema komisi →" })).toHaveAttribute("href", "/biaya-dan-paket")
+  await expect(page.getByRole("link", { name: "Lihat tabel perbandingan & skema diskon mitra →" })).toHaveAttribute("href", "/biaya-dan-paket")
   const faq = page.locator('section[aria-labelledby="faq-title"] details')
   await expect(faq).toHaveCount(5)
   const second = faq.nth(1)

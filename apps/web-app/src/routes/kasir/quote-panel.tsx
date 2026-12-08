@@ -18,7 +18,7 @@ import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectVa
 
 // Quote form + courier results (visual 05 §2, PR-06, DEC-251A). `useQuoteForm` owns the request (destination, weight,
 // COD, options) and the debounced auto-quote; `PackageFields` renders the package card and `CourierResults` the
-// full-width, cheapest-first courier table. `Buat Pengiriman` composes them into its 1·2·3 → 4 → 5 screen;
+// full-width, cheapest-first courier table. `Buat Kiriman` composes them into its 1·2·3 → 4 → 5 screen;
 // `Cek Ongkir Cepat` uses `QuotePanel` (no INV). Kasir responses never contain cost or margin.
 export type Mode = "none" | "buyer_bears_fee" | "sender_bears_fee" | "cod_all_in" | "dfod"
 export interface QuoteCard {
@@ -118,7 +118,7 @@ export function StepTitle({ n, title, id, action }: { n: number; title: string; 
 }
 
 export interface QuoteHooks {
-  /** Run the quote automatically once the request is complete (`Buat Pengiriman`, `Cek Ongkir Cepat`). */
+  /** Run the quote automatically once the request is complete (`Buat Kiriman`, `Cek Ongkir Cepat`). */
   auto: boolean
   onQuoted?: (req: QuoteRequest, cards: QuoteCard[]) => void
   /** The form no longer matches the last quoted request (edited, re-quoting, or the quote failed). */
@@ -451,7 +451,7 @@ export function CourierResults({
         {data ? (
           <ToggleGroup value={[f.tab]} onValueChange={(v) => v[0] && f.setTab(v[0] as typeof f.tab)} variant="outline" spacing={0} aria-label="Kategori layanan" className="grid w-full grid-cols-2 sm:inline-grid sm:w-auto">
             <ToggleGroupItem value="regular" className="gap-1.5 px-3">Reguler <span className="text-xs opacity-80 tabular-nums">({counts.regular})</span></ToggleGroupItem>
-            <ToggleGroupItem value="cargo" className="gap-1.5 px-3">Cargo ≥ 5 kg <span className="text-xs opacity-80 tabular-nums">({counts.cargo})</span></ToggleGroupItem>
+            <ToggleGroupItem value="cargo" className="gap-1.5 px-3">Kargo ≥ 5 kg <span className="text-xs opacity-80 tabular-nums">({counts.cargo})</span></ToggleGroupItem>
           </ToggleGroup>
         ) : null}
       </div>

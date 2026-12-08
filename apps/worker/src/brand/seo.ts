@@ -46,12 +46,12 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
   "/cara-kerja": {
     crumb: "Cara Kerja",
     titleStem: "Cara Daftar & Peralatan Buka Loket Kirim Paket",
-    description: "Panduan lima langkah membuka loket kirim paket di toko Anda: pengajuan titik jemput, koneksi Mengantar, peralatan kasir standar, dan serah terima kurir.",
+    description: "Panduan lima langkah membuka loket kirim paket di toko Anda: isi titik jemput, koneksi Mengantar, peralatan kasir standar, dan serah terima kurir.",
     ogAlt: "Langkah pendaftaran mitra dan peralatan standar meja kasir agen paket GeraiExpress",
   },
   "/biaya-dan-paket": {
     crumb: "Biaya & Paket",
-    titleStem: "Biaya Rp 0 & Komisi Diskon Ongkir Sampai 25%",
+    titleStem: "Biaya Rp 0 & Diskon Ongkir Mitra Sampai 25%",
     description: "Buka loket kirim paket tanpa biaya pendaftaran: nikmati diskon ongkir mitra sampai 25%, halaman publik gratis, dan opsi domain toko sendiri (Pro).",
     ogAlt: "Skema biaya Rp 0 kemitraan loket, diskon ongkir mitra sampai 25%, dan paket domain Pro GeraiExpress",
   },
@@ -70,7 +70,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
   "/tanya-jawab": {
     crumb: "Tanya Jawab",
     titleStem: "Tanya Jawab Syarat & Operasional Agen Paket",
-    description: "Jawaban lengkap seputar syarat lokasi gerai, modal saldo kiriman, jadwal pencairan dana COD, penanganan paket retur, kiriman dropship, dan akses kasir.",
+    description: "Jawaban lengkap seputar syarat lokasi gerai, modal saldo kiriman, alur dana COD, penanganan paket retur, kiriman dropship, dan akses kasir.",
     ogAlt: "Tanya jawab syarat pendaftaran dan operasional harian agen pengiriman GeraiExpress",
   },
   "/hubungi-kami": {
@@ -311,7 +311,7 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" co
 <div class="hact">
 <a class="login-lk" href="${e(o.appOrigin)}/masuk">Masuk</a>
 <a class="cta sm" href="${e(o.appOrigin)}/daftar-akun">Daftar Gerai</a>
-<a class="hround acct" href="${e(o.appOrigin)}/masuk" aria-label="Masuk ke ruang kerja" title="Masuk"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="6.6" r="3.1" stroke="currentColor" stroke-width="1.65"/><path d="M4.4 16.4C5.1 13.7 7.25 12.1 10 12.1C12.75 12.1 14.9 13.7 15.6 16.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg></a>
+<a class="hround acct" href="${e(o.appOrigin)}/masuk" aria-label="Masuk ke Beranda" title="Masuk"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="6.6" r="3.1" stroke="currentColor" stroke-width="1.65"/><path d="M4.4 16.4C5.1 13.7 7.25 12.1 10 12.1C12.75 12.1 14.9 13.7 15.6 16.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg></a>
 <button type="button" id="mnav-btn" class="hround burger" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="mnav"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path class="bar bar-t" d="M4 7H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/><path class="bar bar-b" d="M4 13H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></svg></button>
 <a class="hround nojs-menu" href="#peta-situs" aria-label="Lihat semua halaman"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 7H16M4 13H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></svg></a>
 </div>
@@ -319,7 +319,7 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" co
 <div id="mnav-dim" class="mnav-dim" aria-hidden="true"></div>
 <nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>
 <ul>${MENU_ROWS.map(([h, t, hint]) => `<li><a href="${h}"${o.path === h ? ' aria-current="page"' : ""}><span class="r-t"><span class="r-l">${e(t)}</span><span class="r-h">${e(hint)}</span></span><span class="r-m" aria-hidden="true"></span></a></li>`).join("")}</ul>
-<div class="mnav-foot"><a class="cta" href="${e(o.appOrigin)}/daftar-akun">Daftar Gerai <span aria-hidden="true">→</span></a><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">Sudah terdaftar? <b>Masuk ke ruang kerja</b></a></div>
+<div class="mnav-foot"><a class="cta" href="${e(o.appOrigin)}/daftar-akun">Daftar Gerai <span aria-hidden="true">→</span></a><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">Sudah terdaftar? <b>Masuk ke Beranda</b></a></div>
 </nav>
 ${breadcrumbHtml}
 <main id="konten-utama">${o.body}</main>

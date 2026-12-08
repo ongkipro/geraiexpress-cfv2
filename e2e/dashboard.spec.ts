@@ -3,7 +3,7 @@ import { APP, lastMail, uniqueEmail } from "./helpers"
 
 // TASK-309: owner dashboard with the WIB period filter (preset applies at once, URL state, custom range with
 // Terapkan, 180-day limit) and the Kasir home without money.
-test("Dashboard: filter periode, URL, rentang khusus", async ({ page, context, request }) => {
+test("Beranda: filter periode, URL, rentang khusus", async ({ page, context, request }) => {
   const email = uniqueEmail("e2e-dasbor")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -14,6 +14,14 @@ test("Dashboard: filter periode, URL, rentang khusus", async ({ page, context, r
 
   await page.goto(`${APP}/`)
   if (page.viewportSize()!.width < 768) {
+    // On-screen keyboard open (`data-kb`, set by the shell from the visual viewport; a real keyboard cannot be opened
+    // here): the fixed bottom navigation steps aside instead of floating over the form (owner iPhone 2026-12-09).
+    const bottom = page.getByRole("navigation", { name: "Menu bawah" })
+    await expect(bottom).toBeVisible()
+    await page.evaluate(() => document.documentElement.setAttribute("data-kb", ""))
+    await expect(bottom).toBeHidden()
+    await page.evaluate(() => document.documentElement.removeAttribute("data-kb"))
+    await expect(bottom).toBeVisible()
     // DEC-265 (TASK-737): on phones the period is the shadcn Select; `Tanggal tertentu…` unfolds a one-month range
     // calendar in place with `Terapkan`. No dialog, no platform date input.
     const sel = page.getByRole("combobox", { name: /^Periode: 7 hari terakhir/ })
@@ -48,7 +56,9 @@ test("Dashboard: filter periode, URL, rentang khusus", async ({ page, context, r
     await expect(page).not.toHaveURL(/dari=/)
     await cal.getByRole("button", { name: "Terapkan" }).click()
     await expect(page).toHaveURL(new RegExp(`\\?dari=${iso}&sampai=${iso}$`))
-    await expect(cal).toBeVisible()
+    // `Terapkan` closes the calendar (owner 2026-12-09); the field shows the applied dates.
+    await expect(cal).toHaveCount(0)
+    await expect(page.getByRole("combobox", { name: /^Periode:/ })).not.toContainText("Tanggal tertentu")
     // While a draft is open over a preset the field's name follows what it shows, and choosing the preset that is
     // still applied only closes the draft (no navigation).
     await page.goBack()
@@ -61,6 +71,11 @@ test("Dashboard: filter periode, URL, rentang khusus", async ({ page, context, r
     expect(page.url()).toBe(urlBefore)
     await page.goForward()
     await expect(page).toHaveURL(new RegExp(`dari=${iso}`))
+    // An applied range reopens from the list, which never stays open over the calendar.
+    await expect(cal).toHaveCount(0)
+    await choose(/^Tanggal tertentu/)
+    await expect(cal).toBeVisible()
+    await expect(page.getByRole("listbox")).toHaveCount(0)
     // A range in the previous month, then Back: the calendar shows the month of the range that is applied again.
     const caption = cal.locator(".rdp-month_caption")
     const thisMonth = await caption.innerText()
@@ -77,16 +92,21 @@ test("Dashboard: filter periode, URL, rentang khusus", async ({ page, context, r
     await cal.getByRole("button", { name: "Terapkan" }).click()
     await expect(page).not.toHaveURL(new RegExp(`dari=${iso}`))
     await expect(page).toHaveURL(/dari=\d{4}-\d{2}-02&sampai=\d{4}-\d{2}-05$/)
-    // The field and the calendar keep the full row after applying, and applying the same range again goes nowhere.
+    // The field keeps the full row after applying; reopening shows the applied range, and applying it again goes nowhere.
+    await expect(cal).toHaveCount(0)
     expect((await page.getByRole("combobox", { name: /^Periode:/ }).boundingBox())!.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 40)
-    expect((await days.first().boundingBox())!.height).toBeGreaterThanOrEqual(44)
     const sameUrl = page.url()
+    await choose(/^Tanggal tertentu/)
+    await expect(cal.locator('td[data-selected="true"]')).toHaveCount(4)
+    expect((await days.first().boundingBox())!.height).toBeGreaterThanOrEqual(44)
     await days.nth(1).click()
     await days.nth(4).click()
     await cal.getByRole("button", { name: "Terapkan" }).click()
+    await expect(cal).toHaveCount(0)
     expect(page.url()).toBe(sameUrl)
     await page.goBack()
     await expect(page).toHaveURL(new RegExp(`dari=${iso}`))
+    await choose(/^Tanggal tertentu/)
     await expect(caption).toHaveText(thisMonth)
     // `Ukuran Teks` 125%: the seven columns still fit the screen.
     await page.evaluate(() => { document.documentElement.style.fontSize = "125%" })
@@ -110,7 +130,10 @@ test("Dashboard: filter periode, URL, rentang khusus", async ({ page, context, r
     await expect(page).toHaveURL(/\?periode=30d$/)
     await expect(cal).toHaveCount(0)
     await page.goBack()
-    await expect(cal).toBeVisible()
+    // Back to the applied range: the field shows its dates, the calendar stays closed.
+    await expect(page).toHaveURL(/dari=/)
+    await expect(page.getByRole("combobox", { name: /^Periode:/ })).not.toContainText("hari terakhir")
+    await expect(cal).toHaveCount(0)
     await page.goForward()
     await expect(page.getByRole("combobox", { name: /^Periode: 30 hari terakhir/ })).toBeVisible()
     await expect(cal).toHaveCount(0)

@@ -343,7 +343,7 @@ export async function approveApplication(env: Env, input: { applicationId: strin
     id: `app-decision:${a.id}:${a.submitted_at}`,
     templateId: "application_status",
     toEmail: a.applicant_email,
-    vars: { outletName: a.business_name, decision: "approved", link: `${appOrigin(input.origin)}/` },
+    vars: { outletName: a.business_name, decision: "approved", link: `${appOrigin(input.origin)}/`, slug: a.slug },
     expiresAt: input.now + 7 * 24 * 3600_000,
     now: input.now,
     onlyIf: thisCall,

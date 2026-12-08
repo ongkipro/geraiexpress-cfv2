@@ -42,14 +42,14 @@ test("TASK-203 apply (1 · akun → 2 · gerai → 3 · titik jemput, DEC-248) �
   await expect(page.getByRole("combobox", { name: "Wilayah" })).toHaveValue(/Dago/i)
   await expect(page.getByText(/Kode pos 40135/)).toBeVisible()
   await page.getByLabel("Alamat lengkap titik jemput").fill("Jl. Uji No. 1")
-  await page.getByLabel("PIC penjemputan").fill("Bu Rina")
-  await expect(page.getByLabel("HP PIC")).toHaveValue("081234560000") // pre-filled from WhatsApp gerai
+  await page.getByLabel("Nama kontak jemput").fill("Bu Rina")
+  await expect(page.getByLabel("HP kontak jemput")).toHaveValue("081234560000") // pre-filled from WhatsApp gerai
   await page.getByRole("checkbox").check()
-  await page.getByRole("button", { name: "Ajukan Gerai" }).click()
-  await expect(page.getByRole("heading", { name: "Status Pengajuan" })).toBeVisible()
+  await page.getByRole("button", { name: "Daftarkan Gerai" }).click()
+  await expect(page.getByRole("heading", { name: "Status Pendaftaran" })).toBeVisible()
   // DEC-264: no review queue — the gerai is active when the form returns.
   await expect(page.getByText("Gerai Anda sudah aktif", { exact: false })).toBeVisible()
-  await expect(page.getByRole("link", { name: "Masuk ke Dashboard" })).toBeVisible()
+  await expect(page.getByRole("link", { name: "Masuk ke Beranda" })).toBeVisible()
 
   // Super Admin (first admin bootstrap in this fresh state, or reuse when another test bootstrapped already).
   const adminEmail = uniqueEmail("e2e-sa")

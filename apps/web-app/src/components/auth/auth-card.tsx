@@ -15,7 +15,7 @@ export function brandHome(loc: Pick<Location, "protocol" | "host"> = window.loca
 const PITCH = {
   masuk: {
     title: "Satu pintu ke meja kasir & pembukuan gerai",
-    lead: "Masuk dengan email Anda; ruang kerja gerai langsung terbuka sesuai peran Pemilik atau Kasir.",
+    lead: "Masuk dengan email Anda; Beranda gerai langsung terbuka sesuai peran Pemilik atau Kasir.",
     checks: ["Tarif publik di kasir; modal & margin khusus Pemilik", "9 ekspedisi resmi jaringan Mengantar", "Cetak thermal 100 mm, 58 mm & Layar Pelanggan QRIS"],
   },
   daftar: {
@@ -26,7 +26,7 @@ const PITCH = {
   owner: {
     title: "Konsol pengawasan platform GeraiExpress",
     lead: "Khusus Super Admin. Setiap sesi melewati kata sandi dan kode autentikator.",
-    checks: ["Wajib verifikasi dua langkah TOTP + kode cadangan", "Tinjauan pengajuan gerai & domain kustom", "Audit beralasan di setiap perubahan sensitif"],
+    checks: ["Wajib verifikasi dua langkah TOTP + kode cadangan", "Pemantauan gerai & domain kustom", "Audit beralasan di setiap perubahan sensitif"],
   },
 } as const
 

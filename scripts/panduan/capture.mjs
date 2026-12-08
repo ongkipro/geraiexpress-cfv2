@@ -367,7 +367,7 @@ async function section(title, fn) {
     await fn()
   } catch (err) {
     failed.push(title)
-    console.error(`SECTION FAILED: ${title}: ${String(err?.message ?? err).split("\n")[0]}`)
+    console.error(`SECTION FAILED: ${title}: ${String(err?.message ?? err).split("\n").slice(0, 8).join(" | ")}`)
   }
 }
 const failed = []
@@ -430,7 +430,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
 {
   const { ctx, page } = await open()
   await login(page, st.kasirEmail)
-  await warmUp(page).catch((err) => console.warn(`  (warm-up skipped: ${String(err?.message ?? err).split("\n")[0]})`))
+  await warmUp(page).catch((err) => console.warn(`  (warm-up skipped: ${String(err?.message ?? err).split("\n").slice(0, 8).join(" | ")})`))
   const post = api(page)
   const get = async (path) => (await (await page.context().request.get(`${APP}/api/app${path}`)).json()).data
   let ids
@@ -453,7 +453,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await start.waitFor()
     await shot(page, "pickup-1-antrean", { clip: await content(page), marks: [{ n: 1, loc: start }] })
     await start.click()
-    await page.getByRole("heading", { name: "Manifest J&T" }).waitFor()
+    await page.getByRole("heading", { name: "Surat Jalan J&T" }).waitFor()
     const box = page.getByLabel("Pindai barcode resi atau QR INV")
     const waiting = main(page).locator('[data-slot="card"]').filter({ hasText: "Belum dipindai" })
     const codes = new Set(a ? [a.awb] : [])
@@ -542,13 +542,13 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await shot(page, "mulai-dashboard", {
       marks: PHONE
         ? [
-            { n: 1, loc: page.getByRole("link", { name: "Kiriman Baru" }), pad: 2, side: "tl" },
+            { n: 1, loc: page.getByRole("link", { name: "Buat Kiriman" }), pad: 2, side: "tl" },
             { n: 2, loc: page.getByRole("navigation", { name: "Menu bawah" }).getByRole("link", { name: /Cek Ongkir/ }), pad: 0, side: "tl" },
             { n: 3, loc: page.getByRole("navigation", { name: "Menu bawah" }).getByRole("link", { name: /Kiriman/ }).last(), pad: 0, side: "tl" },
             { n: 4, loc: tugasCard, pad: 2, side: "tl" },
           ]
         : [
-            { n: 1, loc: page.getByRole("button", { name: /Kiriman Baru/ }).first(), side: "tl" },
+            { n: 1, loc: page.getByRole("button", { name: /Buat Kiriman/ }).or(page.getByRole("link", { name: /Buat Kiriman/ })).first(), side: "tl" },
             { n: 2, loc: page.getByRole("button", { name: /Cek Ongkir & Resi/ }).or(page.getByRole("link", { name: /Cek Ongkir & Resi/ })), side: "tl" },
             { n: 3, loc: page.getByRole("button", { name: "Kiriman", exact: true }).or(page.getByRole("link", { name: "Kiriman", exact: true })), side: "tl" },
             { n: 4, loc: tugasCard, pad: 2, side: "tl" },
@@ -640,7 +640,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await shot(page, "kirim-5-resi-terbit", {
       clip: [main(page).locator("h1").first(), main(page).locator('[data-slot="card"]').first()],
       marks: [
-        { n: 11, loc: page.getByText(/AWB JT\d{10}/).first() },
+        { n: 11, loc: page.getByText(/Resi JT\d{10}/).first() },
         { n: 12, loc: page.getByRole("button", { name: "Cetak Label" }).first(), side: "r" },
       ],
     })
@@ -976,7 +976,7 @@ await section("daftar", async () => {
   const dago = page.getByRole("option", { name: /Dago/ }).first()
   if (await dago.isVisible({ timeout: 500 }).catch(() => false)) await dago.click()
   await page.getByLabel("Alamat lengkap titik jemput").fill("Jl. Dago Asri No. 12")
-  await page.getByLabel("PIC penjemputan").fill("Bu Rina")
+  await page.getByLabel("Nama kontak jemput").fill("Bu Rina")
   await page.getByRole("checkbox").check()
   await settle(page)
   await shot(page, "daftar-5-titik-jemput", {
@@ -985,12 +985,12 @@ await section("daftar", async () => {
     marks: [
       { n: 11, loc: wilayah },
       { n: 12, loc: page.getByLabel("Alamat lengkap titik jemput") },
-      { n: 13, loc: [page.getByLabel("PIC penjemputan"), page.getByLabel("HP PIC")], pad: 5, side: "tr" },
-      { n: 14, loc: page.getByRole("button", { name: "Ajukan Gerai" }), side: "br" },
+      { n: 13, loc: [page.getByLabel("Nama kontak jemput"), page.getByLabel("HP kontak jemput")], pad: 5, side: "tr" },
+      { n: 14, loc: page.getByRole("button", { name: "Daftarkan Gerai" }), side: "br" },
     ],
   })
-  await page.getByRole("button", { name: "Ajukan Gerai" }).click()
-  await page.getByRole("heading", { name: "Status Pengajuan" }).waitFor()
+  await page.getByRole("button", { name: "Daftarkan Gerai" }).click()
+  await page.getByRole("heading", { name: "Status Pendaftaran" }).waitFor()
   if (PHONE) await page.setViewportSize({ width: W, height: H })
   await shot(page, "daftar-6-status", { clip: page.locator("main").first(), margin: 0 })
   await ctx.close()

@@ -29,8 +29,8 @@ let nextRowId = 1
 const makeRow = (): Cells => ({ id: `r${nextRowId++}`, name: "", phone: "", street: "", areaText: "", weightGram: "1000", codIdr: "", content: "" })
 const MODES = [
   { id: "none", label: "Tanpa COD" },
-  { id: "buyer_bears_fee", label: "COD, fee ditanggung pembeli" },
-  { id: "sender_bears_fee", label: "COD, fee ditanggung pengirim" },
+  { id: "buyer_bears_fee", label: "COD, biaya ditanggung pembeli" },
+  { id: "sender_bears_fee", label: "COD, biaya ditanggung pengirim" },
 ]
 
 export function PaketMassalPage() {
@@ -244,7 +244,7 @@ export function PaketMassalPage() {
           <div className="flex flex-col gap-4">
           <ToggleGroup value={[tab]} onValueChange={(v) => v[0] && switchTab(v[0] as typeof tab)} variant="outline" spacing={0} aria-label="Kategori layanan" className="flex-wrap">
             <ToggleGroupItem value="regular">Reguler</ToggleGroupItem>
-            <ToggleGroupItem value="cargo" className="whitespace-normal text-center leading-tight">Cargo ≥ 5 kg (Non-COD)</ToggleGroupItem>
+            <ToggleGroupItem value="cargo" className="whitespace-normal text-center leading-tight">Kargo ≥ 5 kg (Non-COD)</ToggleGroupItem>
           </ToggleGroup>
           {servicesError ? (
             <div className="flex flex-wrap items-center gap-3 text-sm text-danger">
@@ -337,7 +337,8 @@ export function PaketMassalPage() {
         </SectionCard>
 
         {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
-        <div className="flex flex-wrap items-center gap-2">
+        {/* Phones: the single primary stays in reach under a long list of rows (DEC-260 §1.5; the bottom nav is off here). */}
+        <div data-commit-bar className="flex flex-wrap items-center gap-2 max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:border-t max-md:bg-card max-md:p-3">
           <Button size="lg" disabled={pending || reading || !sender || !serviceOk} onClick={submit}>{pending ? "Memeriksa…" : reading ? "Membaca berkas…" : "Periksa Baris"}</Button>
           <Link to="/kiriman/massal" className="inline-flex h-11 items-center px-2 text-base md:text-sm text-primary underline-offset-4 hover:underline">Riwayat Massal</Link>
           {!sender ? <span className="text-xs text-muted-foreground">Pilih pengirim dulu untuk mengaktifkan tombol.</span> : !serviceOk ? <span className="text-xs text-muted-foreground">Pilih ekspedisi pada kategori yang aktif.</span> : null}

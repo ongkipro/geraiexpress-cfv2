@@ -90,7 +90,7 @@ function statusMeta(data: Settings | null): { label: string; tone: "safe" | "war
       help: "Mengantar menjeda pengiriman webhook. Aktifkan kembali di Mengantar › Pengaturan › Integrasi (tab Webhook). Status kiriman tetap kami periksa berkala setiap jam.",
     }
   }
-  const connected = data.onboardingState === "connected" || data.onboardingState === "byok_connected" || Boolean(data.sellerId)
+  const connected = data.onboardingState === "connected" || data.onboardingState === "byok_connected"
   if (connected) {
     return {
       label: "Sinkron otomatis aktif",
@@ -257,7 +257,7 @@ export function PengaturanMengantarPage() {
   }
 
   const st = statusMeta(data)
-  const connected = Boolean(data && (data.onboardingState === "connected" || data.onboardingState === "byok_connected" || data.sellerId) && data.onboardingState !== "provider_restricted")
+  const connected = Boolean(data && (data.onboardingState === "connected" || data.onboardingState === "byok_connected"))
   const canByok = Boolean(data && ["existing_account_required", "byok_connected", "registration_pending"].includes(data.onboardingState ?? ""))
   const sellerWebUrl = data?.environment === "sandbox" ? "https://sandbox.mengantar.com" : "https://app.mengantar.com"
   const showWebhookForm =

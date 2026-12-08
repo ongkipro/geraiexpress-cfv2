@@ -21,7 +21,7 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "./tooltip"
-import { PanelLeftIcon } from "lucide-react"
+import { MenuIcon, PanelLeftIcon } from "lucide-react"
 
 const SIDEBAR_COOKIE_NAME = "sidebar_state"
 const SIDEBAR_COOKIE_MAX_AGE = 60 * 60 * 24 * 7
@@ -259,7 +259,9 @@ function SidebarTrigger({
       }}
       {...props}
     >
-      <PanelLeftIcon />
+      {/* Phones: the familiar three-line menu icon; the panel icon is for the collapsible desktop sidebar. */}
+      <MenuIcon className="md:hidden" />
+      <PanelLeftIcon className="max-md:hidden" />
       <span className="sr-only">Buka atau ciutkan navigasi</span>
     </Button>
   )

@@ -2310,3 +2310,77 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   keeps its width without the button beside it (`PageHeader`).
 - Added after the reviews: tests for the BYOK refusal from `registration_unknown` and for two accounts sending one
   slug (Workers onboarding 30/30). Playwright phone-390 + iphone-webkit full run: 66 passed.
+
+## 2026-12-09 — TASK-738 Scan fixes: money path, copy, vocabulary (DEC-267)
+
+Three read-only scans (gerai app, Worker, public site + email + console) after the owner asked to scan and finish
+the rest. Each finding was checked in the code before it was changed.
+
+- Money path (`GeraiVaultDO`, SDK):
+  - Only a 4xx answer from Mengantar is a refusal for create, pay-unpaid and cancel. A 2xx body of an unknown shape
+    (`MengantarError` kind `envelope`) and any error without a status are read back first (before: recorded as
+    refused, so a re-issue could create a second order).
+  - `adoptInterrupted`: a shipment left `issuing_in_flight` / `cancel_in_flight` for 90 s with no call in memory
+    (object restart) becomes `reconciliation_needed` / `cancel_unknown`, which the existing read-back resolves.
+    Runs at the start of dispatch, cancel and the status poll.
+  - pay-unpaid accepted but no AWB on read-back is journalled `unknown` (before: `failed`, so the next sync paid
+    the batch again).
+- `bootstrap-admin` refuses when `OPS_TOKEN` is unset or the header is empty.
+- Finance fan-out pages through every connected gerai (before: the first 500). The discount check isolates one
+  gerai's failure. Reading an application's detail writes an audit row (`application.read`).
+- Copy after DEC-264: activation email (`Gerai … sudah aktif`), receipt email subject, console queue named `Perlu
+  Ditinjau`, English console labels, raw status codes hidden, hero placeholder text in Indonesian, hero texture
+  `AKTIF` (bundle rebuilt), `komisi` → `diskon mitra`, COD receipt demo and FAQ.
+- Gerai app: browser `confirm` replaced by a two-press `ConfirmButton`; duplicate actions removed (contact detail
+  empty state, phone contact cards, timeline `Perbarui`, pickup `Detail`); Cetak Massal and Paket Massal commit
+  bars; 44 px Surat Jalan PDF link on phones.
+- Vocabulary per DEC-267 across the app, `/panduan`, emails, tests and visual docs.
+- `/panduan`: a screenshot has one hairline edge (before: tile padding, rounded image and shadow around the app's
+  own cards).
+- Phone period filter (owner, iPhone on staging `cc5ea58`: the calendar stayed open after `Terapkan` and stacked
+  with the list): the calendar is a draft panel. `Terapkan` closes it, opening the list closes it, and an applied
+  range reopens from `Tanggal tertentu…`. Calendar and `Terapkan` row are one card. `e2e/dashboard.spec.ts`
+  asserts the calendar is gone after applying on phone-390 and iphone-webkit.
+- 58 mm roll (owner, staging label photo: centred bars wider than the left-aligned text, sender line cut at column
+  32, courier and service on two lines): one 32-column block centred on the paper (preview `32ch`, browser print
+  7pt ≈ 48 mm printable width); gerai name leads the label, `JNE REG` on one line; sender name on its own line;
+  `Isi` wraps at a word and keeps the quantity; tracking address on the parcel half when the print carries outlet
+  branding (never on Dropship). Visual 04 §2.1a.
+- Sidebar (owner: one `Buat Kiriman`, default Kiriman Satuan): the `+ Buat Kiriman` quick button is removed; the
+  `Buat Kiriman` menu opens Kiriman Satuan and the quick action is `Pindai QR`. Visual 07 §1.1 note.
+- Phone search (owner, iPhone: header and field scrolled away): with the iOS keyboard open the visual viewport pans
+  and carries `sticky` elements off screen. The header and the field now add `--vv-top` (visual viewport offset) to
+  their `top`. Checked in WebKit that both stay put on scroll and follow the offset; the real keyboard pan can only
+  be checked on a device (not done here).
+- Emails (owner: professional, no template look, logo without a frame): one plain white column, max 520 px — the
+  bare logo (`/logo-email.png`, the mark on a transparent square; PNG because mail clients do not render SVG), title,
+  one muted gerai line (name, mini-site address when the caller has the slug), body, one blue button with the link
+  as text, hairlines only. Codes are large plain digits between two hairlines. `Langkah berikutnya` on activation
+  and kasir invite (each step checked against `/panduan`). Footer: help line with a link to `/panduan`, reason,
+  legal name. The approval email passes `slug`. Rendered at 390 and 640 px in Chromium only; not opened in Gmail or
+  Outlook, and the logo loads in real mail only once production serves the new asset (alt text until then).
+- Staging data: `platform_legal_profile.legal_name` set by a direct D1 update on staging (not through the console,
+  so no audit row). Production is unchanged.
+- Read-only audit of desktop, crash risks and gerai ↔ console consistency, fixed here: `Pengaturan › Mengantar` no
+  longer shows "connected" for a seller id without a key; the console's Pengawasan uses the shared `statusLabel`
+  (same words as the gerai app, no unmapped status); console gerai detail reads the onboarding state from the vault
+  first; `Sinkron & Periksa Ulang` queues no finance sync for a suspended gerai (as the cron fan-out); clipboard
+  calls no longer throw where `navigator.clipboard` is missing; a malformed `?dim=` is ignored; the shell shortcut
+  ignores key events without `key`.
+- Same audit, second batch (owner: do them in stages): a member of a suspended gerai who filed no application
+  sees "Gerai ini sedang dibekukan" (`/onboarding/status` returns `suspendedGerai`; test in `test/dto`); login picks
+  an active gerai before a suspended one; console gerai detail says when the vault could not be read
+  (`connectionUnavailable`); the console detail page uses the Tarif page's words (`Belum diterapkan`, `Diskon Gerai`,
+  `Teramati`, `Verifikasi Ulang`, `Tarik dari Mengantar`); the console shows `<slug>-stg.geraimitra.com` on staging
+  (`lib/gerai-host.ts`).
+- Suggested gerai address has no hyphen (`Gerai Malang` → `geraimalang`, owner 2026-12-09). The owner can still type
+  one; existing gerai keep theirs.
+- Phone navigation (owner, iPhone): the bottom bar's last item is a three-line icon with `Menu` (was `…` `Lainnya`)
+  and the header trigger shows the same icon on phones. Account menu: role in semibold before the gerai name, 20 px
+  icons on phones, the status row is always `Status Operasional` with its count badge (the long sentence wrapped).
+  The underline the owner saw under `Gerai` and `Pemilik` is not in the markup (no underline class on those spans);
+  its cause was not found here.
+- `/panduan` screenshots recaptured from this tree (80 files).
+- Not done: a read-back right after a timeout may run before Mengantar has stored the order (depends on Mengantar's
+  read-after-write behaviour); INV slug allocation takes no idempotency key; `finance.last_error` still stores
+  provider text.

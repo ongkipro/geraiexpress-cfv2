@@ -30,7 +30,7 @@ test("Cek Ongkir Cepat: Non-COD, COD Barang, buat kiriman dari hasil", async ({ 
   const prices = await list.getByRole("listitem").evaluateAll((rows) => rows.map((r) => /Rp ([\d.]+)/.exec(r.textContent ?? "")?.[1]).filter(Boolean).map((v) => Number(v!.replace(/\./g, ""))))
   expect(prices).toEqual([...prices].sort((a, b) => a - b))
   expect(quotes).toBe(1)
-  await page.getByRole("button", { name: /^Cargo ≥ 5 kg/ }).click()
+  await page.getByRole("button", { name: /^Kargo ≥ 5 kg/ }).click()
   await page.getByRole("button", { name: /^Reguler/ }).click()
   await page.getByRole("button", { name: /Lihat modal & margin|Sembunyikan modal/ }).click()
   await page.waitForTimeout(800)

@@ -24,8 +24,9 @@ export class MengantarError extends Error {
   }
   /** An outcome we cannot know (timeout, network, 5xx): callers must read back, never blindly retry (ADR-0004). */
   get ambiguous(): boolean {
-    // Any 5xx (JSON or an HTML gateway page) and an unreadable 2xx body may hide an applied request.
-    return this.kind === "timeout" || this.kind === "network" || (this.status ?? 0) >= 500 || (this.kind === "parse" && (this.status ?? 0) >= 200 && (this.status ?? 0) < 300)
+    // Any 5xx (JSON or an HTML gateway page) and a 2xx body we cannot read or whose shape we do not know may hide an
+    // applied request: Mengantar accepted it, only our reading of the answer failed.
+    return this.kind === "timeout" || this.kind === "network" || (this.status ?? 0) >= 500 || ((this.kind === "parse" || this.kind === "envelope") && (this.status ?? 0) >= 200 && (this.status ?? 0) < 300)
   }
 }
 

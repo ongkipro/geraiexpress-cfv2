@@ -23,7 +23,7 @@ test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan", async ({
 
   await page.goto(`${APP}/kiriman?tab=pickup`)
   await page.getByRole("listitem").filter({ hasText: "J&T" }).getByRole("button", { name: "Mulai Pindai" }).click()
-  await expect(page.getByRole("heading", { name: "Manifest J&T" })).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Surat Jalan J&T" })).toBeVisible()
   const box = page.getByLabel("Pindai barcode resi atau QR INV")
   await box.fill(sc)
   await box.press("Enter")

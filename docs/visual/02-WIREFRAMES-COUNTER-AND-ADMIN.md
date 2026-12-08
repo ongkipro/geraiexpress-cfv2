@@ -9,11 +9,11 @@ This document defines the primary workspace layouts for `app.geraiexpress.com` a
 ```text
 ┌──────────────────┬───────────────────────────────────────────────────────────────────────────────────┐
 │ [G] BERKAH JAYA  │ DASHBOARD GERAI              [Periode ▾ 7 hari terakhir · 8–14 Nov]               │
-│ berkahjaya       │                                                      [📷 Scan QR] [+ Kiriman Baru]│
+│ berkahjaya       │                                                      [📷 Pindai QR] [+ Buat Kiriman]│
 │ .geraimitra.com ↗├───────────────────┬───────────────────┬────────────────────┬──────────────────────┤
 │ ──────────────── │ TOTAL KIRIMAN     │ OMZET KAS LOKET   │ LABA (OWNER)       │ SALDO MENGANTAR SYNC │
 │ ● Dashboard      │ 412 Paket (+18%▲) │ Rp 9.840.000      │ Estimasi Rp 2,19jt │ Aman : Rp 840.000*   │
-│ ○ Buat Pengiriman│ Non 260 · COD 152 │ Tunai 6,1jt·QR 3,7│ Laba Kas Rp 1,98jt │ COD  : Rp 4.850.000  │
+│ ○ Buat Kiriman│ Non 260 · COD 152 │ Tunai 6,1jt·QR 3,7│ Laba Kas Rp 1,98jt │ COD  : Rp 4.850.000  │
 │ ○ Kiriman   (22) ├───────────────────┴───────────────────┴────────────────────┴──────────────────────┤
 │ ○ Kontak ▾       │ *Saldo Mengantar Rp915.000 (Sync 3 mnt lalu ✓) − Cadangan 3 Paket Retur Rp75.000  │
 │   ├─ Pengirim    │                                                                                   │
@@ -35,11 +35,11 @@ This document defines the primary workspace layouts for `app.geraiexpress.com` a
 ```
 *(Dashboard update 2026-11-14, DEC-220..222: the period control is a shadcn dropdown (default `7 hari terakhir`), the trend block is `Grafik pengiriman` (stacked Non-COD/COD bars), a `Riwayat pengiriman` table with `Pembayaran` (Lunas · QRIS/Tunai/Transfer or Belum dibayar) and status follows it, and the money KPI is `Tercatat dibayar` / `Belum dibayar`. The prototype in `prototype/` is the current visual reference.)*
 
-*(Role Rule: When a **Kasir** signs in, `Keuangan` is absent from the left sidebar and `/` renders only **Tugas Loket Hari Ini** — pickup queues, uncollected returns, active shift status, and `+ Kiriman Baru` — with zero profit, cost, or Mengantar balance cards.)*
+*(Role Rule: When a **Kasir** signs in, `Keuangan` is absent from the left sidebar and `/` renders only **Tugas Loket Hari Ini** — pickup queues, uncollected returns, active shift status, and `+ Buat Kiriman` — with zero profit, cost, or Mengantar balance cards.)*
 
 ---
 
-## 2. Counter POS Overview (`Buat Pengiriman › Kiriman Satuan` — `/kasir`, `DEC-225`, `DEC-237`)
+## 2. Counter POS Overview (`Buat Kiriman › Kiriman Satuan` — `/kasir`, `DEC-225`, `DEC-237`)
 
 *(DEC-237: the order-creation tools are a sidebar tree, not tabs — the first row below is the breadcrumb + shift and
 printer status, not a tab bar. The INV number appears once the primary is pressed; `/kiriman/:slug` keeps the same
@@ -49,9 +49,9 @@ layout for existing drafts.)*
 
 ```text
 ┌────────────────────────────────────────────────────────────┬─────────────────────────────────────────┐
-│ Buat Pengiriman › Kiriman Satuan                           │ [Shift Pagi: Rp762rb] [🟢 BT: POS-58]   │
+│ Buat Kiriman › Kiriman Satuan                           │ [Shift Pagi: Rp762rb] [🟢 BT: POS-58]   │
 ├────────────────────────────────────────────────────────────┼─────────────────────────────────────────┤
-│ KIRIMAN BARU — INV #8K4M2P7        [📷 Scan QR dari Rumah]  │ RINGKASAN KUNCI (INV #8K4M2P7)         │
+│ KIRIMAN BARU — INV #8K4M2P7        [📷 Pindai QR dari Rumah]  │ RINGKASAN KUNCI (INV #8K4M2P7)         │
 │ ────────────────────────────────────────────────────────── │ ─────────────────────────────────────── │
 │ 1. TUJUAN & BERAT PAKET                                    │ Mode       : NON-COD (Bayar di Loket)   │
 │ Mode : (●) Non-COD   ( ) COD Barang   ( ) COD Ongkir       │ Tujuan     : Coblong, Kota Bandung      │

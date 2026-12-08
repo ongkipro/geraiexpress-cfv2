@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import { ConfirmButton } from "../../components/admin/confirm-button"
 import { flushSync } from "react-dom"
 import { Link } from "@tanstack/react-router"
 import { CheckIcon, HistoryIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
@@ -97,7 +98,7 @@ export function PengirimPage() {
           >
             <ToggleGroupItem value="all">Semua ({data?.counts.all ?? 0})</ToggleGroupItem>
             <ToggleGroupItem value="reseller_dropship">Dropship ({data?.counts.reseller_dropship ?? 0})</ToggleGroupItem>
-            <ToggleGroupItem value="walk_in">Walk-in ({data?.counts.walk_in ?? 0})</ToggleGroupItem>
+            <ToggleGroupItem value="walk_in">Umum ({data?.counts.walk_in ?? 0})</ToggleGroupItem>
           </ToggleGroup>
         </div>
         <Input
@@ -209,10 +210,7 @@ export function PengirimPage() {
                 </span>
                 {owner && s.deposit_balance_idr ? <span className="text-xs text-muted-foreground tabular-nums">Deposit {rupiah(s.deposit_balance_idr)}</span> : null}
                 <div className="mt-1 flex gap-2">
-                  <LinkButton variant="outline" size="sm" to="/kontak/pengirim/$id" params={{ id: s.id } as never}>
-                    <HistoryIcon aria-hidden data-icon="inline-start" /> Lihat Riwayat
-                  </LinkButton>
-                  <Button variant="ghost" size="sm" onClick={() => setEditing(s)}>Ubah</Button>
+                  <Button variant="outline" size="sm" onClick={() => setEditing(s)}>Ubah</Button>
                 </div>
               </div>
             )}
@@ -345,7 +343,6 @@ export function SenderForm({
   }
   async function archive() {
     if (!sender || pending) return
-    if (!window.confirm(`Arsipkan pengirim “${sender.display_brand_name ?? sender.true_name}”?`)) return
     setPending(true)
     setMsg(null)
     try {
@@ -369,7 +366,7 @@ export function SenderForm({
     <form ref={formRef} onSubmit={submit} className={inline ? "flex flex-col gap-4" : "flex min-h-full flex-col"} noValidate>
       <div className={inline ? "flex flex-col gap-4" : "flex flex-1 flex-col gap-4 px-5 pt-5 pb-12 sm:px-6 sm:pb-8"}>
         <ToggleGroup value={[kind]} onValueChange={(v) => v[0] && setKind(v[0] as Sender["sender_kind"])} aria-label="Jenis pengirim" spacing={1} className="grid w-full grid-cols-2 bg-slate-100 p-1">
-          <ToggleGroupItem value="walk_in" className={KIND_ITEM}>Walk-in</ToggleGroupItem>
+          <ToggleGroupItem value="walk_in" className={KIND_ITEM}>Umum</ToggleGroupItem>
           <ToggleGroupItem value="reseller_dropship" className={KIND_ITEM}>Dropship</ToggleGroupItem>
         </ToggleGroup>
         <div className="grid gap-3.5 sm:grid-cols-2">
@@ -454,7 +451,7 @@ export function SenderForm({
       </div>
       <div className={inline ? "flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-3" : "sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4"}>
         <div className="max-sm:empty:hidden">
-          {sender && owner ? <Button type="button" variant="outline" disabled={pending} onClick={archive}>Arsipkan</Button> : null}
+          {sender && owner ? <ConfirmButton variant="outline" disabled={pending} confirmLabel="Ya, arsipkan" onConfirm={() => void archive()}>Arsipkan</ConfirmButton> : null}
         </div>
         <div className="grid grid-cols-2 gap-2 *:only:col-span-2 sm:flex sm:flex-row sm:items-center">
           {onCancel ? <Button type="button" variant="outline" onClick={onCancel} disabled={pending}>Batal</Button> : null}

@@ -1056,7 +1056,7 @@ export async function seedDemoVault(
     ["demo-note-03", "return", "all", "3 paket retur menunggu diambil pengirim", "Cek Meja Retur untuk mengirim Kode Ambil ke pengirim.", "/kiriman?tab=retur", now - 4 * HOUR, false],
     ["demo-note-04", "finance", "owner", "2 kiriman menunggu saldo Mengantar", "Top-up saldo agar resi 2 kiriman tertahan segera terbit otomatis.", "/kiriman?tab=menunggu-saldo", now - 6 * HOUR, false],
     ["demo-note-05", "pickup", "all", "5 paket siap dijemput kurir hari ini", "Buka Pickup & Surat Jalan sebelum kurir sore tiba di loket.", "/kiriman?tab=pickup", now - 7 * HOUR, false],
-    ["demo-note-06", "finance", "owner", "2 selisih sync perlu ditinjau", "Terdapat penyesuaian berat/potongan di tab Selisih Sync Keuangan.", "/keuangan?tab=selisih", now - 9 * HOUR, false],
+    ["demo-note-06", "finance", "owner", "2 selisih perlu ditinjau", "Terdapat penyesuaian berat/potongan di tab Selisih Keuangan.", "/keuangan?tab=selisih", now - 9 * HOUR, false],
     ["demo-note-07", "return", "all", "1 paket retur tiba kondisi penyok", "Foto bukti sudah diunggah; ajukan klaim sebelum batas waktu kurir.", "/kiriman?tab=retur", now - DAY - 2 * HOUR, true],
     ["demo-note-08", "pickup", "all", "Surat Jalan JNE selesai diserahkan", "4 paket diserahkan ke Darmawan (D 4512 ABC). PDF tersedia di arsip.", "/kiriman?tab=pickup", now - DAY - 5 * HOUR, true],
     ["demo-note-09", "exception", "all", "2 paket gagal antar (penerima tidak di rumah)", "Koordinasikan ulang alamat dengan pengirim melalui daftar Kendala.", "/kiriman?tab=kendala", now - DAY - 8 * HOUR, true],

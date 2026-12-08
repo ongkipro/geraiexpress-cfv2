@@ -239,7 +239,17 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     )
       .bind(c.get("session").user.id)
       .first<Record<string, unknown>>()
-    if (!a) return ok({ application: null })
+    if (!a) {
+      // A Kasir (or any member who did not file the application) of a suspended gerai has no application row: say the
+      // gerai is suspended instead of inviting them to register a new one.
+      const s = c.get("session")
+      const frozen = s.row.active_tenant_id
+        ? await c.env.DB.prepare("SELECT t.name FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ? AND m.tenant_id = ? AND m.status = 'active' AND t.status = 'suspended'")
+            .bind(s.user.id, s.row.active_tenant_id)
+            .first<{ name: string }>()
+        : null
+      return ok({ application: null, suspendedGerai: frozen?.name ?? null })
+    }
     // The provider code stays on the server; the page only learns whether the connection is retried without a person.
     const { outlet_json, contact_whatsapp, seller_email, last_error_code, ...rest } = a
     const base: Record<string, unknown> = { ...rest, auto_retry: autoRetried((a.onboarding_state as string | null) ?? null, (last_error_code as string | null) ?? null) }

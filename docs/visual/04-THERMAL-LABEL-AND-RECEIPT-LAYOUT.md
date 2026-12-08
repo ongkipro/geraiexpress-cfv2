@@ -31,8 +31,7 @@ Designed for 58mm Bluetooth pocket printers (`48mm / 384 dots` printable width).
 ### 2.1 `NON-COD` + `Dropship Toko` Preset (`32-Col Exact Layout`)
 
 ```text
-          J&T EXPRESS           
-       LAYANAN: EZ (REG)        
+         J&T EXPRESS EZ         
 
    ||||||||||||||||||||||||||   
          JX88 2910 4412         
@@ -50,15 +49,15 @@ Jl. Dago Asri No. 14 RT 02/05
 KEC. COBLONG, KOTA BANDUNG 40132
 --------------------------------
 PENGIRIM:
-TOKO HIJAB NISA (08xx-xxxx-7890)
-Kota Bandung        INV: 8K4M2P7
+TOKO HIJAB NISA
+08xx-xxxx-7890      INV: 8K4M2P7
 --------------------------------
 Berat : 1.200 g (Tagih: 2.000 g)
 Ukuran: 30x20x15 cm | Asuransi:-
 Isi   : Pakaian (2 pcs)
 *Wajib video utuh saat buka pkt*
 
-------- ✂ Potong Disini --------
+ ------- Potong di sini ------- 
 
         TOKO HIJAB NISA         
        WA: 0812-xxxx-7890       
@@ -81,12 +80,29 @@ TOTAL                Rp   27.000
 LUNAS · TUNAI        Rp   50.000
 Kembali              Rp   23.000
 --------------------------------
-Lacak & struk digital aman:
+     Lacak & struk digital:     
    berkahjaya.geraimitra.com    
          /lacak/8k4m2p7         
          [ QR 8K4M2P7 ]         
  Simpan struk ini sbg bukti sah 
 ```
+
+### 2.1a Alignment and white-label rules (owner 2026-12-09)
+
+- **One 32-column block, centred on the paper.** Previews and the HTML print path lay the block out as exactly
+  `32ch`; barcode, inverted bars, rules and text share its two edges. Inside the block there are only three
+  alignments: identity lines (gerai name, courier + service, barcode number, sorting code, COD/NON-COD, tracking
+  address, captions) are centred; data fields are left-aligned; amounts are right-aligned.
+- **Gerai name leads the label** (bold, centred) when the print carries outlet branding, then courier and service
+  on one bold line (`JNE REG`, `J&T EXPRESS EZ - KARGO`). A Dropship print has no outlet line.
+- **No field is cut at column 32.** The sender's name has its own line, the phone shares a line with `INV:`, and
+  `Isi` wraps to a second line at a word with the quantity kept.
+- **Tracking on the parcel half.** With outlet branding the label ends with `Lacak paket ini:` and the gerai's
+  tracking address, so the recipient reaches the gerai's own page. A Dropship label never prints it (the address
+  names the gerai to the reseller's customer); the receipt half always does.
+- The platform name is never printed on either half.
+- **Browser print path** (`printRollHtml`): 7pt monospace, so 32 columns span about 48 mm (the printable width
+  of a 58 mm head), centred on the 58 mm page. This matches the ESC/POS path column for column.
 
 ### 2.1b Payment line variants (DEC-220 — payment is recorded, not processed)
 
@@ -305,7 +321,7 @@ Uses the extra 50 mm for a two-line item/weight block and a separate sender line
 | Printed Zone | `1. Standar Gerai` | `2. Dropship Toko` | `3. Privasi Penerima COD` | `4. Full Nama Gerai` |
 |---|---|---|---|---|
 | **Top Outlet Logo & WA** | Shown | **Hidden** (blank clean header) | Follows base (`1` or `2`) | Shown |
-| **Sender Name & Phone** | Walk-in sender | **Reseller Store Name & Phone** | Follows base (`1` or `2`) | **Outlet Name & Business WA** |
+| **Sender Name & Phone** | Umum sender | **Reseller Store Name & Phone** | Follows base (`1` or `2`) | **Outlet Name & Business WA** |
 | **Sender Location Line** | Sender city/area (or street if opted in) | Reseller city only (never outlet street) | Follows base (`1` or `2`) | Outlet district & city |
 | **Recipient Phone on Paper** | Full | Full | **Masked (`08xx-****-8821`)** *(courier app still gets full number)* | Full |
 | **Non-COD Shipping Price** | Optional toggle | **Hidden by default** | Hidden on Non-COD; **COD collect total always shown** | Optional toggle |
@@ -327,7 +343,7 @@ Uses the extra 50 mm for a two-line item/weight block and a separate sender line
 
 1. **Fast Default (No Modal Friction):** When `[🟢 BT: POS-58 Siap]` is connected in the top bar, pressing `Tandai Lunas & Cetak (Ctrl+Enter)` prints immediately using the outlet's saved format (`10×15 · Paket + Bukti`, `10×10 · Paket saja`, `10×15 · Paket saja`, or the 58 mm `Label + Struk` roll).
 2. **Interactive Live Thermal Drawer (`[ 👁 Pratinjau & Atur Cetak ]`):**
-   - Renders a **true-scale paper preview** (white thermal roll with serrated tear edges and animated `✂ Potong Disini` line) that updates live as the operator toggles:
+   - Renders a **true-scale paper preview** (white thermal roll with serrated tear edges and animated `✂ Potong di sini` line) that updates live as the operator toggles:
      - Format: `[● 10×15 · Paket + Bukti]` `[10×10 · Paket saja]` `[10×15 · Paket saja]` `[58 mm roll]` (A4 via `Lainnya ▾`)
      - Isi 58 mm roll: `[● Label + Struk Pelanggan]` `[Hanya Label Paket]` `[Hanya Struk Ulang]`
      - Tampilkan Ongkir di Label Non-COD: `[ Mati ● | Nyala ]`

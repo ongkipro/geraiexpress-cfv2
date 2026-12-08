@@ -85,7 +85,7 @@ describe("finance sync", () => {
     expect(a[cod.slug]).toMatchObject({ credit: 140000 })
   })
 
-  it("a balance gap is flagged as Selisih Sync, never smoothed", async () => {
+  it("a balance gap is flagged as Selisih, never smoothed", async () => {
     const t = await checkoutGerai("financegap")
     mockInvoices.push(
       { _id: "g1", type: "typeAddBalance", status: "statusCleared", amount: 100000, balanceAmount: 100000, createdAt: iso(1) },

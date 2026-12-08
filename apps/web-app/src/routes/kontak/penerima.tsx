@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import { ConfirmButton } from "../../components/admin/confirm-button"
 import { Link } from "@tanstack/react-router"
 import { HistoryIcon, PlusIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
@@ -175,10 +176,7 @@ export function PenerimaPage() {
                 <span className="text-xs text-muted-foreground">{r.subdistrict_name ?? "—"} · {r.street_address}</span>
                 <div><RiskChip badge={r.risk.badge} delivered={r.cod_delivered_count} rts={r.cod_rts_count} rtsBps={r.risk.rtsBps} /></div>
                 <div className="mt-1 flex gap-2">
-                  <LinkButton variant="outline" size="sm" to="/kontak/penerima/$id" params={{ id: r.id } as never}>
-                    <HistoryIcon aria-hidden data-icon="inline-start" /> Lihat Riwayat
-                  </LinkButton>
-                  <Button variant="ghost" size="sm" onClick={() => setEditing(r)}>Ubah</Button>
+                  <Button variant="outline" size="sm" onClick={() => setEditing(r)}>Ubah</Button>
                 </div>
               </div>
             )}
@@ -308,13 +306,12 @@ export function RecipientForm({
       <div className={inline ? "flex flex-col-reverse gap-2 border-t border-slate-200/80 pt-3" : "sticky bottom-0 z-10 flex flex-col-reverse gap-2 border-t border-slate-200/80 bg-slate-50/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-4"}>
         <div className="max-sm:empty:hidden">
           {recipient && canArchive ? (
-            <Button
-              type="button"
+            <ConfirmButton
               variant="outline"
               disabled={pending}
-              onClick={async () => {
+              confirmLabel="Ya, arsipkan"
+              onConfirm={async () => {
                 if (pending) return
-                if (!window.confirm(`Arsipkan penerima “${recipient.name}”?`)) return
                 setPending(true)
                 setMsg(null)
                 try {
@@ -328,7 +325,7 @@ export function RecipientForm({
               }}
             >
               Arsipkan
-            </Button>
+            </ConfirmButton>
           ) : null}
         </div>
         <div className="grid grid-cols-2 gap-2 *:only:col-span-2 sm:flex sm:flex-row sm:items-center">

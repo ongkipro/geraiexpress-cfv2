@@ -19,6 +19,23 @@ describe("projectFor", () => {
 })
 
 describe("per-role DTOs on the wire", () => {
+  it("a Kasir of a suspended gerai is told it is suspended, not invited to register a gerai", async () => {
+    const o = await seedConnected("bekukasir")
+    const k = await appUser("kasir.beku@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(o.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(o.tenantId, k.id),
+    ])
+    const status = async () => ((await (await appGet("/onboarding/status", k.cookie)).json()) as { data: { application: unknown; suspendedGerai?: string | null } }).data
+    expect((await status()).suspendedGerai).toBeNull()
+    await env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = ?").bind(o.tenantId).run()
+    expect((await appGet("/workspace", k.cookie)).status).toBe(403)
+    const frozen = await status()
+    expect(frozen.application).toBeNull()
+    expect(typeof frozen.suspendedGerai).toBe("string")
+    await env.DB.prepare("UPDATE tenants SET status = 'active' WHERE id = ?").bind(o.tenantId).run()
+  })
+
   it("owner workspace: Keuangan + owner hints; cashier: no Keuangan, no owner-only fields", async () => {
     const o = await seedConnected("shellpemilik")
     const ow = (await (await appGet("/workspace", o.cookie)).json()) as { data: { menus: string[]; role: string; tenant: { miniSiteHost: string } } }

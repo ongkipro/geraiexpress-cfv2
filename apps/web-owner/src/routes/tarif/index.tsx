@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react"
+import { geraiHost } from "../../lib/gerai-host"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { CheckIcon, CopyIcon, DownloadIcon, SearchIcon, SlidersHorizontalIcon, SparklesIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
@@ -183,7 +184,7 @@ function GeraiList() {
       cell: (g) => (
         <div className="flex max-w-72 min-w-0 flex-col">
           <span className="truncate font-medium text-slate-950" title={g.name}>{g.name}</span>
-          <span className="text-xs text-muted-foreground">{g.slug}.geraimitra.com</span>
+          <span className="text-xs text-muted-foreground">{geraiHost(g.slug)}</span>
         </div>
       ),
     },
@@ -260,7 +261,7 @@ function GeraiList() {
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-medium text-slate-950">{g.name}</div>
-                  <div className="text-xs text-muted-foreground">{g.slug}.geraimitra.com</div>
+                  <div className="text-xs text-muted-foreground">{geraiHost(g.slug)}</div>
                 </div>
                 <Button size="sm" variant="outline" render={<Link to="/tarif/$tenantId" params={{ tenantId: g.id }} />}>
                   Atur
@@ -838,7 +839,7 @@ function CourierBandDialog({ courier, platform, onClose, onSaved }: { courier: C
           <DialogFooter className="flex-wrap justify-between gap-2 sm:justify-between">
             {courier.band ? (
               <Button type="button" variant="ghost" disabled={pending || reason.trim().length < 5} onClick={() => void resetToPlatform()}>
-                Reset ke Default Platform
+                Kembalikan ke Bawaan Platform
               </Button>
             ) : (
               <span />

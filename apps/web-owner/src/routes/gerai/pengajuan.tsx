@@ -1,4 +1,5 @@
 import { Link, useParams, useRouter } from "@tanstack/react-router"
+import { geraiHost } from "../../lib/gerai-host"
 import { ArrowLeftIcon, ExternalLinkIcon } from "lucide-react"
 import { Button } from "@shared/components/ui/button"
 import { ErrorBlock, formatDate, LoadingBlock, ONBOARDING_LABEL, PageHead, Section, StatusChip } from "../../components/page"
@@ -58,7 +59,7 @@ export function PengajuanPage() {
             <Row label="Pemohon">{data.applicant_name} · {data.applicant_email}</Row>
             <Row label="WhatsApp gerai"><span className="tabular-nums">{maskPhone(data.contact_whatsapp)}</span></Row>
             <Row label="Email akun Mengantar">{data.seller_email}</Row>
-            <Row label="Alamat gerai"><span>{data.slug}.geraimitra.com</span></Row>
+            <Row label="Alamat gerai"><span>{geraiHost(data.slug)}</span></Row>
             <Row label="Titik jemput">
               <div className="flex flex-col gap-1.5">
                 <span>{data.outlet.streetAddress}, {data.outlet.areaLabel}</span>
@@ -88,7 +89,7 @@ export function PengajuanPage() {
           <ul className="flex flex-col gap-3">
             <li><StatusChip tone={data.slugReady ? "safe" : "danger"}>{data.slugReady ? "Alamat gerai siap" : "Alamat gerai sudah dipakai"}</StatusChip></li>
             <li><StatusChip tone="primary">Jalur Partner: {data.partnerTransport === "relay" ? "relay IPv4 statis" : "langsung (sandbox)"}</StatusChip></li>
-            <li className="text-sm text-muted-foreground">Menyetujui akan membuka akun seller Mengantar atas nama gerai, mengaktifkan {data.slug}.geraimitra.com, dan mengirim email keputusan.</li>
+            <li className="text-sm text-muted-foreground">Menyetujui akan membuka akun seller Mengantar atas nama gerai, mengaktifkan {geraiHost(data.slug)}, dan mengirim email keputusan.</li>
           </ul>
           {!decided ? (
             <p className="mt-6 text-xs text-muted-foreground md:hidden">Disarankan memeriksa data di layar ≥ 768 px (tablet atau komputer) sebelum menyetujui.</p>

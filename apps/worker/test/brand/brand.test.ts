@@ -4,8 +4,8 @@
 import { env, exports } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
 
-/** SHA-256 of the home 3D studio hero markup (3D canvas/HUD untouched; stage-pill updated to `sampai 25%` per DEC-256; step tab `02 Aktif` per DEC-264). */
-const HERO_SHA256 = "837a6a2d4cf90e921f938ecfcb04d4dd7f7a1039d4f2ac22543a8550ffc2e23f"
+/** SHA-256 of the home 3D studio hero markup (3D canvas/HUD untouched; stage-pill updated to `sampai 25%` per DEC-256; step tab `02 Aktif` per DEC-264; Indonesian first-step text before the script runs, TASK-738). */
+const HERO_SHA256 = "1136cebbdff825a785f8ec896bee2e7fa055057b40e13b47e984ddb4be6cad3c"
 
 const APEX = "http://geraiexpress.localhost:8787"
 const get = (path: string, headers: Record<string, string> = {}) => exports.default.fetch(`${APEX}${path}`, { headers })
@@ -159,13 +159,13 @@ describe("brand site DEC-247", () => {
       if (["/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir"].includes(p)) expect(nav, p).toContain(`<a href="${p}" aria-current="page">`)
       else expect(nav, p).not.toContain("aria-current")
       expect(h, p).toContain('<a class="login-lk" href="http://app.geraiexpress.localhost:8787/masuk">Masuk</a>')
-      expect(h, p).toContain('<a class="hround acct" href="http://app.geraiexpress.localhost:8787/masuk" aria-label="Masuk ke ruang kerja"')
+      expect(h, p).toContain('<a class="hround acct" href="http://app.geraiexpress.localhost:8787/masuk" aria-label="Masuk ke Beranda"')
       expect(h, p).toContain('<button type="button" id="mnav-btn" class="hround burger" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="mnav">')
       expect(h, p).toContain('<nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>')
       const menu = h.slice(h.indexOf('<nav id="mnav"'), h.indexOf("</nav>", h.indexOf('<nav id="mnav"')))
       expect([...menu.matchAll(/<span class="r-h">([^<]+)<\/span>/g)].length, p).toBe(8)
       expect(menu, p).toContain('Daftar Gerai <span aria-hidden="true">→</span>')
-      expect(menu, p).toContain("Sudah terdaftar? <b>Masuk ke ruang kerja</b>")
+      expect(menu, p).toContain("Sudah terdaftar? <b>Masuk ke Beranda</b>")
       expect(h, p).not.toContain('<details class="mnav"')
       // Without JS the menu button is replaced by a link to the footer site map.
       expect(h, p).toContain('<a class="hround nojs-menu" href="#peta-situs"')
@@ -374,7 +374,7 @@ describe("brand site DEC-247", () => {
       "Calon Mitra &amp; Pemilik Gerai",
       "Pengirim / Penerima Paket di Salah Satu Gerai",
     ])
-    expect(h).toMatch(/<a href="[^"]+\/masuk">Masuk ke ruang kerja gerai<\/a>/)
+    expect(h).toMatch(/<a href="[^"]+\/masuk">Masuk ke Beranda Gerai<\/a>/)
     expect(h).toContain("UU PDP")
     expect(h).not.toContain('class="tile"')
   })
@@ -452,7 +452,7 @@ describe("brand site DEC-247", () => {
     const block = (x: string, open: string, close: string) => x.slice(x.indexOf(open), x.indexOf(close, x.indexOf(open)) + close.length)
     expect(block(home, '<div class="pricing" data-pricing>', "</fieldset>")).toBe(block(biaya, '<div class="pricing" data-pricing>', "</fieldset>"))
     expect(biaya).toContain('<table class="cmp">')
-    expect(home).toContain('<p class="more"><a href="/biaya-dan-paket">Lihat tabel perbandingan &amp; skema komisi →</a></p>')
+    expect(home).toContain('<p class="more"><a href="/biaya-dan-paket">Lihat tabel perbandingan &amp; skema diskon mitra →</a></p>')
     expect(home).not.toContain("Biaya kemitraan")
     // 4. Five FAQ rows, worded exactly as on /tanya-jawab, plus the link to all questions.
     const faq = block(home, '<section class="sec tight" aria-labelledby="faq-title">', "</section>")

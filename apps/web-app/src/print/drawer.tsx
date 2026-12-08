@@ -39,7 +39,8 @@ export function RollPaperPreview({ lines, density, bare = false }: { lines: Roll
       className={`mx-auto w-full max-w-[272px] overflow-hidden rounded-sm border border-slate-200 bg-white px-2.5 py-3 text-slate-950 shadow-sm ${density === "tebal" ? "font-semibold" : ""}`}
     >
       <div className="[container-type:inline-size] w-full overflow-hidden">
-        <div className="font-mono text-[clamp(7.5px,calc(100cqi/20.6),11px)] leading-[1.38]">
+        {/* Exactly 32 columns wide and centred on the paper: bars, rules and centred text share one edge. */}
+        <div className="mx-auto w-[32ch] max-w-full font-mono text-[clamp(7.5px,calc(100cqi/20.6),11px)] leading-[1.38]">
           {lines.map((line, i) => {
             if ("cut" in line) {
               return (
@@ -54,7 +55,7 @@ export function RollPaperPreview({ lines, density, bare = false }: { lines: Roll
               return (
                 <div key={i} className="my-1.5 flex flex-col items-center py-0.5" aria-label={`Barcode ${line.barcode}`}>
                   {svg ? (
-                    <img src={svgDataUri(svg)} alt={`Barcode ${line.barcode}`} className="h-9 w-[92%] object-fill" />
+                    <img src={svgDataUri(svg)} alt={`Barcode ${line.barcode}`} className="h-9 w-full object-fill" />
                   ) : null}
                 </div>
               )
@@ -67,11 +68,11 @@ export function RollPaperPreview({ lines, density, bare = false }: { lines: Roll
                     alt={`QR lacak ${line.qr}`}
                     className="size-20 rounded border border-slate-200 bg-white"
                   />
-                  <span className="font-sans text-[10px] text-slate-600">Scan QR lacak di mini-site</span>
+                  <span className="font-sans text-[10px] text-slate-600">Pindai QR lacak di mini-site</span>
                 </div>
               )
             }
-            const isCutMarker = line.text.includes("Potong Disini")
+            const isCutMarker = line.text.includes("Potong di sini")
             if (isCutMarker) {
               return (
                 <div key={i} className="my-2 flex items-center gap-1.5 border-y border-dashed border-slate-400 py-1 text-[10px] font-medium text-slate-600">

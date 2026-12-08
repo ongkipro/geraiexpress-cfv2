@@ -28,11 +28,11 @@ export function RiwayatMassalPage() {
   const paged = paginate(items, page, DEFAULT_PAGE_SIZE)
   return (
     <div className="flex flex-col gap-4 md:gap-5 pb-24 md:pb-0">
-      <PageTitle title="Riwayat Massal" description="Semua batch Paket Massal gerai ini.">
+      <PageTitle title="Riwayat Massal" description="Semua Paket Massal gerai ini.">
         <Link to="/kasir/multi" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground md:h-10">Paket Massal Baru</Link>
       </PageTitle>
       {items.length === 0 ? (
-        <EmptyState title="Belum ada batch" body="Batch Paket Massal yang dibuat akan muncul di sini." />
+        <EmptyState title="Belum ada Paket Massal" body="Paket Massal yang dibuat akan muncul di sini." />
       ) : (
         <div className="flex flex-col gap-3">
           <ItemList>
@@ -45,7 +45,7 @@ export function RiwayatMassalPage() {
               </li>
             ))}
           </ItemList>
-          <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="batch" />
+          <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="paket massal" />
         </div>
       )}
     </div>

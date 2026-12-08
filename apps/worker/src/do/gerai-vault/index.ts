@@ -944,6 +944,31 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   private dispatching = new Set<string>()
 
+  /**
+   * A create or cancel whose object stopped before the outcome was recorded (deploy, eviction) is owned by nobody: the
+   * fence above is memory only. After 90 s (calls time out in 15 s) it becomes the unknown outcome, which the existing
+   * read-back paths resolve; nothing is sent to Mengantar again from here.
+   */
+  private adoptInterrupted(now: number): void {
+    const sql = this.ctx.storage.sql
+    const stale = sql
+      .exec<{ slug: string; dispatch_state: string; status: string }>("SELECT slug, dispatch_state, status FROM shipments WHERE dispatch_state IN ('issuing_in_flight','cancel_in_flight') AND updated_at < ?", now - 90_000)
+      .toArray()
+      .filter((s) => !this.dispatching.has(s.slug))
+    if (stale.length === 0) return
+    this.ctx.storage.transactionSync(() => {
+      for (const s of stale) {
+        const op = s.dispatch_state === "issuing_in_flight" ? "create_order" : "cancel_order"
+        const j = sql.exec<{ idempotency_key: string }>("SELECT idempotency_key FROM dispatch_journal WHERE slug = ? AND op = ? AND state = 'in_flight' ORDER BY created_at DESC LIMIT 1", s.slug, op).toArray()[0]
+        if (op === "create_order") recordOutcome(sql, s.slug, j?.idempotency_key ?? "", { kind: "ambiguous", reason: "dispatch interrupted" }, 0, now)
+        else {
+          if (j) sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = 'cancel interrupted', updated_at = ? WHERE idempotency_key = ?", now, j.idempotency_key)
+          setDispatchStatus(sql, s.slug, s.status, now, { dispatch_state: "cancel_unknown" })
+        }
+      }
+    })
+  }
+
   /** Detail of one INV for the checkout screen (the API projects it per role). */
   async shipmentDetail(tenantId: string, slug: string, actorId: string): Promise<VaultResult<ShipmentDetail | null>> {
     const refused = this.refusal(tenantId)
@@ -1011,6 +1036,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
+    this.adoptInterrupted(now)
     const cur = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
     if (cur && ["issued", "provider_unpaid_hold", "cancelled"].includes(cur.dispatch_state)) return { ok: true, value: { state: cur.dispatch_state, awb: cur.awb_number } }
     if (cur && cur.dispatch_state === "reconciliation_needed") return this.reconcileDispatch(tenantId, slug, now)
@@ -1105,7 +1131,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // Journal-only provider diagnostics (code, status, text); the shipment and the API answer get Indonesian copy.
         const detail = `${e.code ? `${e.code} ` : ""}HTTP_${e.status ?? 0} ${e.message ?? ""}`.slice(0, 200)
         // Unknown or replayed answers are read back first: a copy of an earlier answer never frees a slot or a retry.
-        if (e.ambiguous || e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED") outcome = { kind: "ambiguous", reason: detail }
+        // Only a 4xx answer from Mengantar is a refusal. Anything else (no status, an error of our own after the request
+        // left) may hide a created order.
+        const refusedByAnswer = typeof e.status === "number" && e.status >= 400 && e.status < 500
+        if (e.ambiguous || !refusedByAnswer || e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED") outcome = { kind: "ambiguous", reason: detail }
         else if (pos) {
           posBlock = pos
           outcome = { kind: "rejected", code: "POS_COD_NOT_ELIGIBLE", message: posCodMessage(pos.status, pos.deliveredRate), detail }
@@ -1249,8 +1278,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     try {
       if (!unresolved) await client.payUnpaid(s.courier_code as Courier, s.mengantar_batch_object_id!)
     } catch (err) {
-      const e = err as { ambiguous?: boolean; code?: string | null; message?: string }
-      if (!e.ambiguous) {
+      const e = err as { ambiguous?: boolean; code?: string | null; message?: string; status?: number | null }
+      // Only a 4xx answer proves nothing was paid.
+      if (!e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500) {
         this.ctx.storage.transactionSync(() => sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", `${e.code}: ${e.message}`.slice(0, 300), Date.now(), idem))
         // Live Mengantar production returns HTTP 400 `{"success":false,"message":"balance is not enough"}` with no `code` (TASK-604).
         const lowBal = e.code === "INSUFFICIENT_BALANCE" || /balance.*not.*enough|insufficient.*balance|saldo.*tidak.*cukup/i.test(e.message ?? "")
@@ -1305,7 +1335,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
       } else if (unresolved) {
         // Some member is paid or unreadable: stay read-back-only (this attempt stays unknown too; never pay again).
         sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = 'batch read-back incomplete', updated_at = ? WHERE idempotency_key = ?", at, idem)
-      } else sql.exec("UPDATE dispatch_journal SET state = ?, error = ?, updated_at = ? WHERE idempotency_key = ?", payError ? "unknown" : "failed", payError ?? "no AWB after pay-unpaid", at, idem)
+      } else {
+        // Mengantar accepted the payment (or its answer is unknown) and the read-back shows no AWB yet: the attempt stays
+        // unknown, so the next one only reads back and never pays the batch a second time.
+        sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = ?, updated_at = ? WHERE idempotency_key = ?", payError ?? "paid; no AWB on read-back", at, idem)
+      }
     })
     this.scheduleFinanceSync(Date.now())
     await this.armOutbox()
@@ -1322,6 +1356,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
+    this.adoptInterrupted(now)
     const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; counter_payment_status: string; mengantar_order_code: string | null; mengantar_order_item_id: string | null }) | null
     if (!s) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
     if (s.dispatch_state === "cancelled") return { ok: true, value: { state: "cancelled" } }
@@ -1377,9 +1412,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
         await client.deleteOrders(s.courier_code as Courier, [String(s.mengantar_order_item_id ?? s.mengantar_order_code)])
         deleted = true
       } catch (err) {
-        const e = err as { ambiguous?: boolean; code?: string | null }
+        const e = err as { ambiguous?: boolean; code?: string | null; status?: number | null }
         // Stored and shown as a code only: provider text is English and never reaches the journal or the operator.
-        if (!e.ambiguous) refusedByProvider = e.code && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "REFUSED"
+        // Only a 4xx answer is a refusal; the read-back below decides everything else.
+        if (!e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500) refusedByProvider = e.code && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "REFUSED"
       }
     }
     // Read back: the order's status is the only truth after DELETE.
@@ -1895,7 +1931,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** `/keuangan` read model (owner only): summary cards + the five tabs. */
-  /** Owner closes a Selisih Sync row after checking it at Mengantar (audited with the reason). */
+  /** Owner closes a Selisih row after checking it at Mengantar (audited with the reason). */
   async resolveDiscrepancy(tenantId: string, id: string, actorId: string, reason: string, now: number = Date.now()): Promise<VaultResult<{ resolved: boolean }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
@@ -1959,7 +1995,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /**
-   * Counter claim (`Scan QR`): the QR's INV opens at the counter; contacts are created (or reused by phone) and the
+   * Counter claim (`Pindai QR`): the QR's INV opens at the counter; contacts are created (or reused by phone) and the
    * draft is marked claimed. The counter then quotes and freezes under the SAME slug, so QR, receipt and tracking
    * share one code. Expired or already-claimed drafts are refused in Indonesian.
    */
@@ -3594,6 +3630,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
+    this.adoptInterrupted(now)
     const conn = readConnection(sql)
     const candidates = pollCandidates(sql, POLL_BATCH)
     const unresolved = sql

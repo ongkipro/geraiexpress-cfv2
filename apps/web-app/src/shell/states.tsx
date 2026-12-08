@@ -11,7 +11,7 @@ export function ComingSoon({ title, body, task }: { title: string; body: string;
     <div>
       <PageHeader title={title} />
       <SectionCard title="Segera hadir">
-        <EmptyState title="Segera hadir" body={body} action={<LinkButton variant="outline" to="/">Kembali ke Dashboard</LinkButton>} />
+        <EmptyState title="Segera hadir" body={body} action={<LinkButton variant="outline" to="/">Kembali ke Beranda</LinkButton>} />
         <p className="sr-only">{task}</p>
       </SectionCard>
     </div>
@@ -23,7 +23,7 @@ export function Forbidden() {
     <div>
       <PageHeader title="Akses ditolak" />
       <SectionCard title="Menu khusus pemilik">
-        <EmptyState title="Menu ini hanya untuk pemilik gerai" body="Minta pemilik gerai membuka menu ini atau mengubah peran akun Anda." action={<LinkButton variant="outline" to="/">Kembali ke Dashboard</LinkButton>} />
+        <EmptyState title="Menu ini hanya untuk pemilik gerai" body="Minta pemilik gerai membuka menu ini atau mengubah peran akun Anda." action={<LinkButton variant="outline" to="/">Kembali ke Beranda</LinkButton>} />
       </SectionCard>
     </div>
   )

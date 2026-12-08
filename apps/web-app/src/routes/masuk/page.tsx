@@ -45,7 +45,7 @@ export function MasukPage() {
   }
 
   return (
-    <AuthCard switcher="masuk" title="Masuk ke ruang kerja gerai" description="Email Pemilik atau Kasir gerai Anda.">
+    <AuthCard switcher="masuk" title="Masuk ke Beranda Gerai" description="Email Pemilik atau Kasir gerai Anda.">
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
         {error ? <FormAlert tone={locked ? "warn" : "danger"}>{error}</FormAlert> : null}
         <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={setEmail} error={fieldErrors.email} required />

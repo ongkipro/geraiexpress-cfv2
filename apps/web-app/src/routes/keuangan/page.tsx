@@ -15,7 +15,7 @@ import { LinkButton } from "../../components/admin/link-button"
 
 // `Keuangan` (visual 06 §3, visual 07 `/keuangan`, spec 09; owner only — the API refuses Kasir): synced balance,
 // Saldo Aman, COD waiting, counter cash → tabs Ringkasan & Saldo · Mutasi Mengantar · Laba per Kiriman · Cadangan Retur ·
-// Selisih Sync (also the Keuangan sidebar sub-tree, DEC-241). The `Kas & Shift` tab is deferred with Shift Loket (TASK-704).
+// Selisih (also the Keuangan sidebar sub-tree, DEC-241). The `Kas & Shift` tab is deferred with Shift Loket (TASK-704).
 interface Summary {
   balance: number | null
   safeBalance: number | null
@@ -39,7 +39,7 @@ const TABS = [
   { id: "mutasi", label: "Mutasi Mengantar" },
   { id: "laba", label: "Laba per Kiriman" },
   { id: "cadangan", label: "Cadangan Retur" },
-  { id: "selisih", label: "Selisih Sync" },
+  { id: "selisih", label: "Selisih" },
 ] as const
 type Tab = (typeof TABS)[number]["id"]
 const TYPE_LABEL: Record<string, string> = { typeAddBalance: "Top-up saldo", typePayment: "Pembayaran", typeReconciliation: "COD cair", typeRefund: "Klaim disetujui", typeWithdraw: "Penarikan ke bank" }
@@ -108,7 +108,7 @@ export function KeuanganPage() {
       {header}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`-mt-2 text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
       <MetricGrid>
-        <MetricCard label="Saldo Mengantar (sync)" value={s.balance === null ? "Belum tersinkron" : rp(s.balance)} footer="Top-up dilakukan di aplikasi Mengantar" />
+        <MetricCard label="Saldo Mengantar" value={s.balance === null ? "Belum sinkron" : rp(s.balance)} footer="Top-up dilakukan di aplikasi Mengantar" />
         <MetricCard label="Saldo aman tersedia" value={s.safeBalance === null ? "—" : rp(s.safeBalance)} footer={`Cadangan retur ${rp(s.reserve)}`} />
         <MetricCard label="COD menunggu cair" value={rp(s.codWaiting.amount)} footer={`${s.codWaiting.count} INV`} />
         <MetricCard label="Kas loket hari ini" value={rp(s.counterToday.tunai + s.counterToday.qris + s.counterToday.transfer)} footer={`Tunai ${rp(s.counterToday.tunai)} · QRIS ${rp(s.counterToday.qris)} · Transfer ${rp(s.counterToday.transfer)}`} />
@@ -139,7 +139,7 @@ export function KeuanganPage() {
             <Separator orientation="vertical" className="hidden sm:block" />
             <Figure label="Laba Kas" value={rp(s.cash_profit_idr)} note="Sudah lunas dan cocok dengan Mengantar" />
             <Separator orientation="vertical" className="hidden sm:block" />
-            <Figure label="Hutang COD ke pengirim" value={rp(s.payableToSenders)} note="Belum dibayarkan ke pengirim" />
+            <Figure label="Utang COD ke pengirim" value={rp(s.payableToSenders)} note="Belum dibayarkan ke pengirim" />
           </div>
         </SectionCard>
       ) : null}
@@ -244,7 +244,7 @@ function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onResolved: 
     }
   }
   return (
-    <SectionCard id="selisih" title="Selisih Sync" description="Mutasi Mengantar yang belum cocok dengan kiriman gerai" flush>
+    <SectionCard id="selisih" title="Selisih" description="Mutasi Mengantar yang belum cocok dengan kiriman gerai" flush>
       <ul className="divide-y">
         {paged.items.map((x) => (
           <li key={x.id} className="flex flex-col gap-2 px-4 py-3 text-base md:text-sm md:px-6">

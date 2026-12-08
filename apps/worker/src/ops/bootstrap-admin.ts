@@ -6,7 +6,9 @@ import { fail, ok } from "../http/envelope"
 
 export async function handleBootstrapAdmin(request: Request, env: Env): Promise<Response> {
   const auth = request.headers.get("authorization") ?? ""
-  if (!(await timingSafeEqualStr(auth.replace(/^Bearer /, ""), env.OPS_TOKEN))) return fail(401, "UNAUTHORIZED", "Akses ditolak.")
+  const token = auth.replace(/^Bearer /, "")
+  // An unset secret must refuse, never match an empty header.
+  if (!token || !env.OPS_TOKEN || !(await timingSafeEqualStr(token, env.OPS_TOKEN))) return fail(401, "UNAUTHORIZED", "Akses ditolak.")
   const b = (await request.json().catch(() => ({}))) as { email?: unknown }
   const email = typeof b.email === "string" ? b.email.trim().toLowerCase() : ""
   const existing = await env.DB.prepare("SELECT COUNT(*) AS n FROM super_admins").first<{ n: number }>()

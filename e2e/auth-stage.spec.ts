@@ -65,7 +65,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
     await page.setViewportSize(size)
     const at = `${size.width}x${size.height}`
     await page.goto(`${APP}/masuk`)
-    await expect(page.getByRole("heading", { name: "Masuk ke ruang kerja gerai" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Masuk ke Beranda Gerai" })).toBeVisible()
     await fits(page, `app /masuk ${at}`)
     await studio(page, `app /masuk ${at}`, true)
     const sw = page.getByRole("navigation", { name: "Masuk atau daftar gerai" })
@@ -143,9 +143,9 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(pill).toContainText("namagerai.geraimitra.com")
   await expect(page.getByLabel("Alamat gerai")).toHaveCount(0)
   await page.getByLabel("Nama gerai").fill("Gerai Berkah Jaya")
-  await expect(pill).toContainText("gerai-berkah-jaya.geraimitra.com")
+  await expect(pill).toContainText("geraiberkahjaya.geraimitra.com")
   await expect(pill).toContainText("✓ Otomatis")
-  await expect(page.locator("[data-auth-slug]")).toHaveText("gerai-berkah-jaya.geraimitra.com")
+  await expect(page.locator("[data-auth-slug]")).toHaveText("geraiberkahjaya.geraimitra.com")
   for (const size of SIZES) {
     await page.setViewportSize(size)
     await fits(page, `tahap 2 ${size.width}x${size.height}`)
@@ -166,7 +166,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
   await expect(page.getByRole("list", { name: "Tahap pendaftaran" }).locator('[aria-current="step"]')).toHaveText("3 · Titik Jemput")
   await expect(page.locator("[data-wizard]")).toContainText("Langkah 3 / 3")
-  await expect(page.getByLabel("HP PIC")).toHaveValue("081234560000")
+  await expect(page.getByLabel("HP kontak jemput")).toHaveValue("081234560000")
   for (const size of SIZES) {
     await page.setViewportSize(size)
     await fits(page, `tahap 3 ${size.width}x${size.height}`)
@@ -179,7 +179,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   // TASK-722: one Wilayah field; the kode pos is text once an area fills it.
   const postalText = (code: string) => page.getByText(new RegExp(`Kode pos ${code}`))
   const postal = page.getByLabel(/^Kode pos$/)
-  await expect(page.getByRole("button", { name: "Ajukan Gerai" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Daftarkan Gerai" })).toBeDisabled()
   await expect(page.getByLabel(/^Kode pos$/)).toHaveCount(0)
   await area.fill("coblong")
   await expect(list.getByRole("option").first()).toBeVisible()
@@ -207,17 +207,17 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await list.getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
   await expect(subList).toBeVisible()
   await expect(area).toBeFocused()
-  // A kecamatan alone is not an area: with consent given, `Ajukan Gerai` stays locked until a kelurahan is picked.
+  // A kecamatan alone is not an area: with consent given, `Daftarkan Gerai` stays locked until a kelurahan is picked.
   await area.press("Escape")
   await page.getByRole("checkbox").check()
-  await expect(page.getByRole("button", { name: "Ajukan Gerai" })).toBeDisabled()
+  await expect(page.getByRole("button", { name: "Daftarkan Gerai" })).toBeDisabled()
   await area.focus()
   await area.press("ArrowDown")
   await subList.getByRole("option", { name: /Panjunan/i }).click()
   await expect(subList).toBeHidden()
   await expect(area).toHaveValue(/Panjunan/i)
   await expect(postalText("61216")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Ajukan Gerai" })).toBeEnabled()
+  await expect(page.getByRole("button", { name: "Daftarkan Gerai" })).toBeEnabled()
   // Typing over a chosen area searches again; a kelurahan name finds its exact area.
   await area.fill("bangsri")
   await list.getByRole("option", { name: /Bangsri, Sukodono/i }).click()
@@ -245,24 +245,24 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(page.getByRole("link", { name: "Syarat & Ketentuan" })).toHaveAttribute("href", "https://www.mengantar.com/terms/")
   await expect(page.getByRole("link", { name: "Kebijakan Privasi Mengantar" })).toHaveAttribute("href", "https://www.mengantar.com/privacy-policy/")
   await page.getByRole("checkbox").check()
-  await expect(page.getByRole("button", { name: "Ajukan Gerai" })).toBeEnabled()
+  await expect(page.getByRole("button", { name: "Daftarkan Gerai" })).toBeEnabled()
   await page.locator("[data-wizard]").getByRole("button", { name: "← Kembali" }).click()
   await expect(page.getByLabel("Nama gerai")).toHaveValue("Toko Uji Satu")
   const seller2 = `seller2-${Date.now().toString(36)}@contoh.test`
   await page.getByLabel("Email untuk akun Mengantar").fill(seller2)
-  // Sol R1: HP PIC follows a corrected WhatsApp gerai while untouched …
+  // Sol R1: HP kontak jemput follows a corrected WhatsApp gerai while untouched …
   await page.getByLabel("WhatsApp gerai").fill("081234569999")
   await page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
   await expect(page.locator("[data-seller-email]")).toHaveText(seller2)
   await expect(page.getByRole("checkbox")).not.toBeChecked()
-  await expect(page.getByRole("button", { name: "Ajukan Gerai" })).toBeDisabled()
-  await expect(page.getByLabel("HP PIC")).toHaveValue("081234569999")
+  await expect(page.getByRole("button", { name: "Daftarkan Gerai" })).toBeDisabled()
+  await expect(page.getByLabel("HP kontak jemput")).toHaveValue("081234569999")
   // … and keeps the applicant's own number once edited.
-  await page.getByLabel("HP PIC").fill("081200000001")
+  await page.getByLabel("HP kontak jemput").fill("081200000001")
   await page.locator("[data-wizard]").getByRole("button", { name: "← Kembali" }).click()
   await page.getByLabel("WhatsApp gerai").fill("081234567777")
   await page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
-  await expect(page.getByLabel("HP PIC")).toHaveValue("081200000001")
+  await expect(page.getByLabel("HP kontak jemput")).toHaveValue("081200000001")
   // Below 3 characters the old results are dropped: an arrow key opens nothing.
   await area.fill("coblong")
   await expect(list).toBeVisible()
@@ -317,7 +317,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
     submitted++
     return route.abort()
   })
-  await page.getByRole("button", { name: "Ajukan Gerai" }).click()
+  await page.getByRole("button", { name: "Daftarkan Gerai" }).click()
   await expect(page.getByText("Kode pos harus 5 angka.")).toBeVisible()
   expect(submitted).toBe(0)
   await page.unroute("**/api/app/onboarding/application")
@@ -325,13 +325,13 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await postal.fill("")
   const sent = page.waitForRequest("**/api/app/onboarding/application")
   await page.route("**/api/app/onboarding/application", (route) => route.abort())
-  await page.getByRole("button", { name: "Ajukan Gerai" }).click()
+  await page.getByRole("button", { name: "Daftarkan Gerai" }).click()
   expect((await sent).postDataJSON().outlet.postalCode).toBe(areaCode)
   await page.unroute("**/api/app/onboarding/application")
   // Sol R1 (supervisor pre-review): on a short viewport (`1280×560`), the form scrolls inside the centre column only;
-  // Kecamatan, Alamat lengkap, and `Ajukan Gerai` stay reachable, and the page itself never scrolls.
+  // Kecamatan, Alamat lengkap, and `Daftarkan Gerai` stay reachable, and the page itself never scrolls.
   await page.setViewportSize({ width: 1280, height: 560 })
-  for (const target of [area, page.getByLabel("Alamat lengkap titik jemput"), page.getByRole("button", { name: "Ajukan Gerai" })]) {
+  for (const target of [area, page.getByLabel("Alamat lengkap titik jemput"), page.getByRole("button", { name: "Daftarkan Gerai" })]) {
     await target.scrollIntoViewIfNeeded()
     await expect(target).toBeInViewport()
   }
@@ -388,7 +388,7 @@ test("TASK-717: rejected application prefill fills the area once and never overw
   await page.getByRole("checkbox").check()
   const sent = page.waitForRequest("**/api/app/onboarding/application")
   await page.route("**/api/app/onboarding/application", (route) => route.abort())
-  await page.getByRole("button", { name: "Ajukan Gerai" }).click()
+  await page.getByRole("button", { name: "Daftarkan Gerai" }).click()
   expect((await sent).postDataJSON().outlet.postalCode).toBeNull()
   await page.unroute("**/api/app/onboarding/application")
   await page.unroute("**/api/app/onboarding/status")

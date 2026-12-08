@@ -83,7 +83,7 @@ export function DaftarAkunPage() {
       title="Buat akun pemilik"
       progress={<WizardBar current={1} onBack={step !== "email" && !pending ? backToEmail : undefined} />}
       description={
-        step === "email" ? "Mulai dengan email pemilik. Kami kirim kode 6 digit." : step === "otp" ? `Kode dikirim ke ${email}. Berlaku 10 menit.` : "Nama dan kata sandi untuk masuk ke ruang kerja."
+        step === "email" ? "Mulai dengan email pemilik. Kami kirim kode 6 digit." : step === "otp" ? `Kode dikirim ke ${email}. Berlaku 10 menit.` : "Nama dan kata sandi untuk masuk ke Beranda gerai."
       }
     >
       {error ? <FormAlert>{error}</FormAlert> : null}

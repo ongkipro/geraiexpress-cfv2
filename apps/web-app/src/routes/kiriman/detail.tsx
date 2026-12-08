@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useParams } from "@tanstack/react-router"
 import { AlertTriangleIcon, ArrowLeftIcon, CheckCircle2Icon, CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, MapPinIcon, PackageIcon, PrinterIcon, RefreshCwIcon, RotateCcwIcon, TruckIcon, UserIcon, UserPlusIcon } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog"
@@ -237,7 +237,7 @@ export function PartyPicker({
               <p className="text-xs text-muted-foreground">
                 {onCreateNew
                   ? "Klik tombol di bawah untuk langsung menambahkan data baru."
-                  : `Tambahkan dulu melalui tombol + ${label} Baru atau menu Kontak.`}
+                  : "Tambahkan dulu di menu Kontak."}
               </p>
             </div>
             {onCreateNew ? (
@@ -484,7 +484,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
     try {
       const r = await api<{ synced: boolean; changed: boolean; status: string; eventsAdded: number; note?: string }>(`/shipments/${s.slug}/sync`, { body: {} })
       if (!r.synced) setMsg({ tone: "danger", text: r.note ?? "Sinkronisasi status ke Mengantar belum berhasil." })
-      else if (r.changed || r.eventsAdded > 0) setMsg({ tone: "safe", text: `Status disinkronkan dari Mengantar: ${statusLabel(r.status)} (${r.eventsAdded} checkpoint baru).` })
+      else if (r.changed || r.eventsAdded > 0) setMsg({ tone: "safe", text: `Status disinkronkan dari Mengantar: ${statusLabel(r.status)} (${r.eventsAdded} kabar baru).` })
       else setMsg({ tone: "safe", text: r.note ?? `Status terbaru di Mengantar: ${statusLabel(r.status)}.` })
       reload()
     } catch (err) {
@@ -523,7 +523,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
   }
   function copyAwb() {
     if (!s.awb_number) return
-    navigator.clipboard?.writeText(s.awb_number).then(
+    navigator.clipboard?.writeText(s.awb_number)?.then(
       () => {
         setCopied(true)
         setTimeout(() => setCopied(false), 2000)
@@ -553,7 +553,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
         <Panel className="flex flex-col gap-4">
           {s.dispatch_state === "issued" ? (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-2">
                 {statusTone(s.dispatch_state, s.status) === "danger" ? (
                   <p className="flex items-center gap-2 text-sm font-semibold md:text-base text-danger">
                     <AlertTriangleIcon aria-hidden className="size-5" /> {statusLabel(s.status)}
@@ -568,44 +568,57 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                     <CheckCircle2Icon aria-hidden className="size-5" /> Resi terbit · {statusLabel(s.status)}
                   </p>
                 )}
-                <Button type="button" variant="outline" size="sm" onClick={syncNow} disabled={syncing}>
-                  <RefreshCwIcon aria-hidden className={syncing ? "animate-spin" : ""} /> {syncing ? "Menyinkronkan…" : "Sinkronkan Status"}
+                <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={syncing ? "Menyinkronkan…" : "Sinkronkan Status"} onClick={syncNow} disabled={syncing}>
+                  <RefreshCwIcon aria-hidden className={syncing ? "animate-spin" : ""} /> {syncing ? "Menyinkronkan…" : <>Sinkronkan<span className="max-md:hidden"> Status</span></>}
                 </Button>
               </div>
               <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} />
-              <div className="flex flex-wrap items-center gap-2 text-base md:text-sm tabular-nums">
-                <span>{courierLabel(s.courier_code)} · AWB <strong className="font-mono">{s.awb_number}</strong>{s.sorting_code ? ` · Kode sortir ${String(s.sorting_code)}` : ""}</span>
-                {s.awb_number ? (
-                  <Button type="button" variant="outline" size="sm" onClick={copyAwb}>
-                    {copied ? <><CheckIcon aria-hidden /> Tersalin</> : <><CopyIcon aria-hidden /> Salin Resi</>}
-                  </Button>
-                ) : null}
+              {/* Owner 2026-12-09 (iPhone): the facts are one list of rows — caption and value at the left edge, the
+                  row's one action at the right edge, hairlines between — instead of loose wrapped lines. */}
+              <div className="divide-y rounded-lg border px-3">
+                <Fact
+                  caption={`Resi · ${courierLabel(s.courier_code)}`}
+                  action={s.awb_number ? (
+                    <Button type="button" variant="outline" size="sm" onClick={copyAwb}>
+                      {copied ? <><CheckIcon aria-hidden /> Tersalin</> : <><CopyIcon aria-hidden /> Salin Resi</>}
+                    </Button>
+                  ) : null}
+                >
+                  <strong className="font-mono break-all tabular-nums">{s.awb_number}</strong>
+                  {s.sorting_code ? <span className="block text-sm font-normal text-muted-foreground md:text-xs">Kode sortir {String(s.sorting_code)}</span> : null}
+                </Fact>
+                <Fact
+                  caption="Pembayaran loket"
+                  action={s.counter_payment_status === "unpaid" ? (
+                    <Button type="button" variant="outline" size="sm" onClick={() => { setPayErr(null); setPayCash(""); setPayOpen(true) }}>
+                      Tandai Lunas
+                    </Button>
+                  ) : null}
+                >
+                  <StatusBadge tone={s.counter_payment_status === "paid" ? "safe" : s.counter_payment_status === "unpaid" ? "warn" : "muted"}>
+                    {s.counter_payment_status === "paid"
+                      ? `LUNAS${s.counter_payment_method ? ` · ${METHOD_NAME[String(s.counter_payment_method)] ?? String(s.counter_payment_method)}` : ""}`
+                      : s.counter_payment_status === "unpaid"
+                        ? "BELUM DIBAYAR"
+                        : "Tanpa tagihan loket"}
+                  </StatusBadge>
+                </Fact>
+                {s.mask_preset && s.mask_preset !== "standar_gerai" ? <Reveal slug={s.slug} preset={s.mask_preset} /> : null}
               </div>
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <StatusBadge tone={s.counter_payment_status === "paid" ? "safe" : s.counter_payment_status === "unpaid" ? "warn" : "muted"}>
-                  {s.counter_payment_status === "paid"
-                    ? `LUNAS${s.counter_payment_method ? ` · ${METHOD_NAME[String(s.counter_payment_method)] ?? String(s.counter_payment_method)}` : ""}`
-                    : s.counter_payment_status === "unpaid"
-                      ? "BELUM DIBAYAR"
-                      : "Tanpa tagihan loket"}
-                </StatusBadge>
-                {s.counter_payment_status === "unpaid" ? (
-                  <Button type="button" variant="outline" size="sm" onClick={() => { setPayErr(null); setPayCash(""); setPayOpen(true) }}>
-                    Tandai Lunas
-                  </Button>
-                ) : null}
-                {isRts ? (
-                  <LinkButton variant="outline" size="sm" to="/kiriman" search={{ tab: "retur" } as never}>
-                    <RotateCcwIcon aria-hidden data-icon="inline-start" /> Buka Meja Retur
-                  </LinkButton>
-                ) : null}
-                {isIssue ? (
-                  <LinkButton variant="outline" size="sm" to="/kiriman" search={{ tab: "kendala" } as never}>
-                    <AlertTriangleIcon aria-hidden data-icon="inline-start" /> Buka Kendala &amp; Klaim
-                  </LinkButton>
-                ) : null}
-              </div>
-              {s.mask_preset && s.mask_preset !== "standar_gerai" ? <Reveal slug={s.slug} preset={s.mask_preset} /> : null}
+              {isRts || isIssue ? (
+                <div className="flex flex-wrap items-center gap-2">
+                  {isRts ? (
+                    <LinkButton variant="outline" size="sm" to="/kiriman" search={{ tab: "retur" } as never}>
+                      <RotateCcwIcon aria-hidden data-icon="inline-start" /> Buka Meja Retur
+                    </LinkButton>
+                  ) : null}
+                  {isIssue ? (
+                    <LinkButton variant="outline" size="sm" to="/kiriman" search={{ tab: "kendala" } as never}>
+                      <AlertTriangleIcon aria-hidden data-icon="inline-start" /> Buka Kendala &amp; Klaim
+                    </LinkButton>
+                  ) : null}
+                </div>
+              ) : null}
               {["buyer_bears_fee", "sender_bears_fee", "cod_all_in"].includes(s.cod_fee_mode) ? <CodPayout d={d} owner={owner} reload={reload} /> : null}
               {/* DEC-260 (TASK-725): on phones `Cetak Label` is the page's one commit bar at the bottom (over the bottom
                   navigation, like the /kasir bar); on desktop it stays in place. */}
@@ -732,19 +745,12 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
 
         <SectionCard
           id="checkpoint-pengiriman"
-          title="Riwayat Proses & Checkpoint"
+          title="Riwayat Proses"
           description={s.last_polled_at ? `Sinkron terakhir ${fmtWib(Number(s.last_polled_at))} WIB` : "Riwayat pergerakan paket dari pickup sampai terkirim atau retur"}
-          action={
-            s.dispatch_state === "issued" ? (
-              <Button type="button" variant="ghost" size="sm" onClick={syncNow} disabled={syncing}>
-                <RefreshCwIcon aria-hidden className={syncing ? "animate-spin" : ""} /> Perbarui
-              </Button>
-            ) : null
-          }
         >
           {events.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              Belum ada checkpoint dari ekspedisi. Klik <strong>Sinkronkan Status</strong> untuk menarik status terbaru dari Mengantar.
+              Belum ada kabar dari ekspedisi. Klik <strong>Sinkronkan Status</strong> untuk menarik status terbaru dari Mengantar.
             </p>
           ) : (
             <ol className="relative flex flex-col gap-3 border-l border-slate-200 pl-4">
@@ -911,14 +917,27 @@ function SimulateStatus({ slug, reload }: { slug: string; reload: () => void }) 
   )
 }
 
+/** One row of the issued-shipment facts: caption over value at the left, the row's action at the right. */
+function Fact({ caption, action, children }: { caption: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex min-h-14 items-center justify-between gap-3 py-2">
+      <div className="min-w-0">
+        <p className="text-xs text-muted-foreground">{caption}</p>
+        <div className="text-base font-medium md:text-sm">{children}</div>
+      </div>
+      {action ? <div className="shrink-0">{action}</div> : null}
+    </div>
+  )
+}
+
 function Reveal({ slug, preset }: { slug: string; preset: MaskPreset }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState("")
   const [who, setWho] = useState<{ name: string; phone: string; brand: string | null } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  if (who) return <p className="rounded-lg bg-muted px-3 py-2 text-base md:text-sm">Pengirim asli: <strong>{who.name}</strong> · {who.phone}{who.brand ? ` (toko ${who.brand})` : ""}</p>
-  if (!open) return <div><Button variant="outline" onClick={() => setOpen(true)}>Lihat Pengirim Asli</Button> <span className="text-base md:text-sm text-muted-foreground">Label: {PRESET_LABEL[preset]}</span></div>
+  if (who) return <Fact caption="Pengirim asli"><strong>{who.name}</strong> · {who.phone}{who.brand ? ` (toko ${who.brand})` : ""}</Fact>
+  if (!open) return <Fact caption="Label" action={<Button variant="outline" size="sm" onClick={() => setOpen(true)}>Lihat Pengirim Asli</Button>}>{PRESET_LABEL[preset]}</Fact>
   return (
     <form
       onSubmit={async (e) => {
@@ -934,7 +953,7 @@ function Reveal({ slug, preset }: { slug: string; preset: MaskPreset }) {
           setPending(false)
         }
       }}
-      className="flex flex-col gap-2 border-t pt-3"
+      className="flex flex-col gap-2 py-3"
       noValidate
     >
       <Field data-invalid={error ? true : undefined}>

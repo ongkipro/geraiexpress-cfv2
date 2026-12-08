@@ -91,9 +91,9 @@ export function RingkasanPage() {
       {header}
       <div className="@container">
         <MetricGrid>
-          <MetricCard icon={StoreIcon} label="Gerai aktif" value={nf.format(k.active_tenants)} footer="Gerai yang sudah disetujui dan aktif" to="/gerai?tab=direktori" />
+          <MetricCard icon={StoreIcon} label="Gerai aktif" value={nf.format(k.active_tenants)} footer="Gerai aktif di seluruh platform" to="/gerai?tab=direktori" />
           <MetricCard icon={PackageIcon} label="Kiriman hari ini" value={nf.format(k.shipments_today)} footer="Semua gerai, sejak 00.00 WIB" to="/pengawasan" />
-          <MetricCard icon={InboxIcon} label="Pengajuan menunggu" value={nf.format(k.pending_applications)} footer={k.pending_applications ? "Perlu ditinjau Super Admin" : "Tidak ada antrean"} to="/gerai" tone={k.pending_applications ? "warn" : undefined} />
+          <MetricCard icon={InboxIcon} label="Pengajuan perlu ditinjau" value={nf.format(k.pending_applications)} footer={k.pending_applications ? "Pengajuan ulang atau aktivasi gagal" : "Tidak ada antrean"} to="/gerai" tone={k.pending_applications ? "warn" : undefined} />
           <MetricCard
             icon={ActivityIcon}
             label="Kesehatan sinkron & relay"

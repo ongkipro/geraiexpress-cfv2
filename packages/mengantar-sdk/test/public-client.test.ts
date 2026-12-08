@@ -97,6 +97,8 @@ describe("Mengantar Public API client (TASK-201)", () => {
     assertNoKey(e5)
     const e6 = await client.invoices({}).catch((e) => e)
     expect(e6).toMatchObject({ kind: "envelope", code: "UNEXPECTED_SHAPE" })
+    // A 2xx answer we cannot read may hide an applied request: callers read back, never treat it as a refusal.
+    expect((e6 as MengantarError).ambiguous).toBe(true)
     assertNoKey(e6)
   })
 

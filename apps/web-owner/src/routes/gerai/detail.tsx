@@ -34,6 +34,8 @@ interface GeraiDetail {
   seller_id: string | null
   last_error_code: string | null
   connection: { onboardingState: string; webhookState: string; sellerId: string | null; hasKey: boolean; keyVersion: number; rotationState: "idle" | "in_flight" | "unknown"; environment: string } | null
+  /** The gerai's vault could not be read for this response; `connection` is then null without meaning "not connected". */
+  connectionUnavailable?: boolean
   hostnames: { hostname: string; kind: string; state: string }[]
   discounts?: { summary: { total: number; sesuai: number; belum: number; selisih: number }; items: DiscountRule[] }
 }
@@ -59,7 +61,7 @@ function resolveMsg(r: RotationResult): ReturnType<typeof rotationMsg> {
 }
 const DISC_STATE: Record<DiscountRule["verification_state"], { label: string; tone: "safe" | "warn" | "danger" }> = {
   sesuai: { label: "Sesuai", tone: "safe" },
-  belum_diterapkan: { label: "Belum diverifikasi", tone: "warn" },
+  belum_diterapkan: { label: "Belum diterapkan", tone: "warn" },
   selisih: { label: "Selisih", tone: "danger" },
 }
 // Partner API "What to do" (Partner docs v2.0.0, Errors), in operator words. Unknown codes fall back to the raw code.
@@ -91,16 +93,18 @@ export function GeraiDetailPage() {
   const [rotated, setRotated] = useState<ReturnType<typeof rotationMsg> | null>(null)
   if (loading) return <div className="flex flex-col gap-4"><PageHeader title={`Gerai ${slug}`} /><LoadingState /></div>
   if (error || !data) return <div className="flex flex-col gap-4"><PageHeader title={`Gerai ${slug}`} /><ErrorState message={error ?? "Gerai tidak ditemukan."} onRetry={reload} /></div>
-  const ob = ONBOARDING_LABEL[data.onboarding_state ?? "not_connected"] ?? ONBOARDING_LABEL.not_connected!
-  const retryable = data.onboarding_state === "registration_pending" || data.onboarding_state === "registration_unknown"
+  // The vault is the source the gerai app shows; the D1 mirror can lag behind it.
+  const obState = data.connection?.onboardingState ?? data.onboarding_state ?? "not_connected"
+  const ob = ONBOARDING_LABEL[obState] ?? ONBOARDING_LABEL.not_connected!
+  const retryable = obState === "registration_pending" || obState === "registration_unknown"
   const sellerId = data.connection?.sellerId ?? data.seller_id
   const rotationState = data.connection?.rotationState ?? "idle"
-  const canSyncKey = data.onboarding_state === "connected" && Boolean(sellerId) && rotationState === "idle"
+  const canSyncKey = obState === "connected" && Boolean(sellerId) && rotationState === "idle"
   const canRotate = Boolean(sellerId) && Boolean(data.connection?.hasKey) && rotationState === "idle"
   const needsResolve = rotationState !== "idle"
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageHeader title={data.name} description={`${data.hostnames.find((h) => h.kind !== "custom")?.hostname ?? data.slug} · disetujui ${formatDate(data.approved_at)}`}>
+      <PageHeader title={data.name} description={`${data.hostnames.find((h) => h.kind !== "custom")?.hostname ?? data.slug} · aktif sejak ${formatDate(data.approved_at)}`}>
         <Button variant="outline" render={<Link to="/gerai" search={{ tab: "direktori" }} />}>
           <ArrowLeftIcon aria-hidden /> Direktori
         </Button>
@@ -110,6 +114,7 @@ export function GeraiDetailPage() {
       </PageHeader>
       <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <SectionCard title="Koneksi Mengantar">
+          {data.connectionUnavailable ? <p role="status" className="mb-3 rounded-lg bg-muted px-3 py-2 text-sm">Data koneksi gerai ini sedang tidak terbaca. Muat ulang beberapa saat lagi; nilai di bawah belum tentu keadaan sebenarnya.</p> : null}
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             <KV label="Status akun seller"><StatusBadge tone={ob.tone}>{ob.label}</StatusBadge></KV>
             <KV label="Webhook">{WEBHOOK[data.connection?.webhookState ?? "unconfigured"]}</KV>
@@ -162,8 +167,8 @@ export function GeraiDetailPage() {
             {data.connection?.hasKey ? (
               <RecheckButton
                 size="sm"
-                label="Cek Diskon Live"
-                busyLabel="Memeriksa…"
+                label="Verifikasi Ulang"
+                busyLabel="Memverifikasi…"
                 path="/tarif/verifikasi-ulang"
                 body={{ tenantId: data.id }}
                 onDone={reload}
@@ -175,7 +180,7 @@ export function GeraiDetailPage() {
             ) : null}
             {data.connection?.hasKey ? (
               <ReasonAction
-                label="Tarik & Terapkan dari Mengantar"
+                label="Tarik dari Mengantar"
                 confirmLabel="Tarik & Terapkan"
                 variant="outline"
                 path={`/tarif/gerai/${data.id}/tarik-mengantar`}
@@ -196,7 +201,7 @@ export function GeraiDetailPage() {
           caption={`Diskon ekspedisi ${data.name}`}
           rows={data.discounts?.items ?? []}
           rowKey={(r) => r.service_code}
-          empty={<EmptyState title="Belum ada aturan diskon" body="Klik Tarik & Terapkan dari Mengantar setelah akun Mengantar aktif." />}
+          empty={<EmptyState title="Belum ada aturan diskon" body="Klik Tarik dari Mengantar setelah akun Mengantar aktif." />}
           columns={[
             {
               key: "svc",
@@ -208,8 +213,8 @@ export function GeraiDetailPage() {
                 </div>
               ),
             },
-            { key: "assigned", header: "Tercatat", align: "right", cell: (r) => pct(r.assigned_bps) },
-            { key: "observed", header: "Aktual Mengantar", align: "right", cell: (r) => <span className="font-medium">{pct(r.observed_bps)}</span> },
+            { key: "assigned", header: "Diskon Gerai", align: "right", cell: (r) => pct(r.assigned_bps) },
+            { key: "observed", header: "Teramati", align: "right", cell: (r) => <span className="font-medium">{pct(r.observed_bps)}</span> },
             { key: "state", header: "Status", cell: (r) => <StatusBadge tone={DISC_STATE[r.verification_state].tone}>{DISC_STATE[r.verification_state].label}</StatusBadge> },
             { key: "at", header: "Diperiksa", wide: true, cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.observed_at)}</span> },
           ]}
@@ -223,8 +228,8 @@ export function GeraiDetailPage() {
                 <StatusBadge tone={DISC_STATE[r.verification_state].tone}>{DISC_STATE[r.verification_state].label}</StatusBadge>
               </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
-                <span>Tercatat: <strong className="text-slate-900">{pct(r.assigned_bps)}</strong></span>
-                <span>Aktual: <strong className="text-slate-900">{pct(r.observed_bps)}</strong></span>
+                <span>Diskon Gerai: <strong className="text-slate-900">{pct(r.assigned_bps)}</strong></span>
+                <span>Teramati: <strong className="text-slate-900">{pct(r.observed_bps)}</strong></span>
               </div>
             </div>
           )}
@@ -239,7 +244,7 @@ export function GeraiDetailPage() {
           columns={[
             { key: "host", header: "Alamat", cell: (h) => <span className="font-mono whitespace-normal break-all">{h.hostname}</span> },
             { key: "kind", header: "Jenis", cell: (h) => (h.kind === "custom" ? "Domain sendiri" : "Bawaan") },
-            { key: "state", header: "Status", cell: (h) => <StatusBadge tone={h.state === "active" ? "safe" : h.state === "pending" ? "warn" : "danger"}>{HOST_STATE[h.state] ?? h.state}</StatusBadge> },
+            { key: "state", header: "Status", cell: (h) => <StatusBadge tone={h.state === "active" ? "safe" : h.state === "pending" ? "warn" : "danger"}>{HOST_STATE[h.state] ?? "Status lain"}</StatusBadge> },
           ]}
         />
       </SectionCard>

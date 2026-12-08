@@ -241,7 +241,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
             variant="outline"
             size="sm"
             onClick={() => {
-              navigator.clipboard?.writeText(share.pickupCode).then(
+              navigator.clipboard?.writeText(share.pickupCode)?.then(
                 () => {
                   setCopied(true)
                   setTimeout(() => setCopied(false), 2000)

@@ -2,8 +2,8 @@ import { expect, test } from "./fixtures"
 import { APP, lastMail, uniqueEmail } from "./helpers"
 
 // TASK-401: Keuangan — issue an INV, Mengantar mutations appear after `Sinkronkan Sekarang`, the INV is linked, an
-// unknown type lands in `Selisih Sync`, a second tap within 30 s is refused politely.
-test("Keuangan: sinkronkan mutasi Mengantar, Selisih Sync", async ({ page, context, request }) => {
+// unknown type lands in `Selisih`, a second tap within 30 s is refused politely.
+test("Keuangan: sinkronkan mutasi Mengantar, Selisih", async ({ page, context, request }) => {
   const email = uniqueEmail("e2e-uang")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -21,10 +21,10 @@ test("Keuangan: sinkronkan mutasi Mengantar, Selisih Sync", async ({ page, conte
   await page.goto(`${APP}/keuangan`)
   await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
   await expect(page.getByText(/Sinkron selesai: \d+ mutasi baru\./)).toBeVisible({ timeout: 15_000 })
-  await expect(page.getByText("Saldo Mengantar (sync)")).toBeVisible()
+  await expect(page.getByText("Saldo Mengantar")).toBeVisible()
   await page.getByRole("main").getByRole("link", { name: "Mutasi Mengantar" }).click()
   await expect(page.getByText(`INV ${slug.toUpperCase()}`).filter({ visible: true }).first()).toBeVisible()
-  await page.getByRole("main").getByRole("link", { name: /Selisih Sync/ }).click()
+  await page.getByRole("main").getByRole("link", { name: /Selisih/ }).click()
   await expect(page.getByText("Tipe belum dikenali")).toBeVisible()
   await page.getByRole("button", { name: "Sinkronkan Sekarang" }).click()
   await expect(page.getByText("Sinkronisasi baru saja dijalankan. Coba lagi dalam 30 detik.")).toBeVisible()

@@ -1,6 +1,6 @@
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { useEffect, useMemo, useState } from "react"
-import { ActivityIcon, BellIcon, GlobeIcon, CalculatorIcon, ContactIcon, HomeIcon, MoreHorizontalIcon, PackageIcon, PlusIcon, QrCodeIcon, SearchIcon, SettingsIcon, TriangleAlertIcon, TruckIcon, WalletIcon } from "lucide-react"
+import { ActivityIcon, BellIcon, GlobeIcon, CalculatorIcon, ContactIcon, HomeIcon, MenuIcon, PackageIcon, PlusIcon, QrCodeIcon, SearchIcon, SettingsIcon, TriangleAlertIcon, TruckIcon, WalletIcon } from "lucide-react"
 import { AdminShell, ShellBrand, SidebarStatusCard, type Crumb, type ShellCommand, type ShellNavGroup, type ShellNavItem } from "../components/admin/shell"
 import { FORMAT_LABEL, type Format } from "../print/print"
 import { CalloutAlert } from "../components/admin/page"
@@ -13,9 +13,9 @@ import { OperationalStatusIcon, opsNeedsAttention, useOpsStatus } from "../compo
 import { loadGeraiOps, opsCacheKey } from "../routes/status/page"
 
 // Gerai workspace shell (visual 07 §1, DEC-213/225, DEC-236, DEC-239, DEC-241): the shared AdminShell — menus in three
-// groups (Keuangan owner only), `+ Kiriman Baru` + `Scan QR` as the sidebar quick-action row, counter status at the
+// groups (Keuangan owner only), `Pindai QR` as the sidebar quick action, counter status at the
 // sidebar foot; topbar = breadcrumb, ⌘K, mini-site link, QR, notifications and the account chip. Phones keep the
-// 5-item counter bottom bar, whose `Lainnya` opens the same sidebar Sheet.
+// 5-item counter bottom bar, whose `Menu` opens the same sidebar Sheet.
 //
 // DEC-241 taxonomy: a top-level menu is a job (create, check, operate, administer); its sub-tree lists the screens of
 // that job, including the specialist tabs of a page (`/kiriman?tab=pickup`). Pengaturan stays one entry — its ten
@@ -23,12 +23,12 @@ import { loadGeraiOps, opsCacheKey } from "../routes/status/page"
 type NavChild = { to: string; label: string }
 type NavDef = { key: string; menu: string; to: string; label: string; icon: typeof HomeIcon; children?: NavChild[]; defaultOpen?: boolean }
 const NAV: NavDef[] = [
-  { key: "dashboard", menu: "dashboard", to: "/", label: "Dashboard", icon: HomeIcon },
+  { key: "dashboard", menu: "dashboard", to: "/", label: "Beranda", icon: HomeIcon },
   {
     key: "buat-pengiriman",
     menu: "buat-pengiriman",
     to: "/kasir",
-    label: "Buat Pengiriman",
+    label: "Buat Kiriman",
     icon: PackageIcon,
     // DEC-243: the four counter tools (this tree + Cek Ongkir & Resi) are always visible on load.
     defaultOpen: true,
@@ -38,7 +38,7 @@ const NAV: NavDef[] = [
     ],
   },
   {
-    // Same audience as Buat Pengiriman (owner and Kasir), so it follows that menu key instead of a new server key.
+    // Same audience as Buat Kiriman (owner and Kasir), so it follows that menu key instead of a new server key.
     key: "cek",
     menu: "buat-pengiriman",
     to: "/kasir/cek-cepat",
@@ -78,7 +78,7 @@ const NAV: NavDef[] = [
       { to: "/keuangan?tab=mutasi", label: "Mutasi Mengantar" },
       { to: "/keuangan?tab=laba", label: "Laba per Kiriman" },
       { to: "/keuangan?tab=cadangan", label: "Cadangan Retur" },
-      { to: "/keuangan?tab=selisih", label: "Selisih Sync" },
+      { to: "/keuangan?tab=selisih", label: "Selisih" },
     ],
   },
   { key: "pengaturan", menu: "pengaturan", to: "/pengaturan", label: "Pengaturan", icon: SettingsIcon },
@@ -102,7 +102,7 @@ export function activeChild(children: NavChild[], path: string, tab: string | un
   return prefix?.to ?? null
 }
 
-/** Which top-level menu owns the path (`/kasir/cek-*` belongs to Cek Ongkir & Resi, not Buat Pengiriman). */
+/** Which top-level menu owns the path (`/kasir/cek-*` belongs to Cek Ongkir & Resi, not Buat Kiriman). */
 export function sectionOf(path: string): string | null {
   if (path === "/") return "dashboard"
   if (/^\/kasir\/cek-(cepat|resi)/.test(path)) return "cek"
@@ -115,14 +115,14 @@ export function sectionOf(path: string): string | null {
 }
 
 const SECTIONS: Array<[RegExp, Crumb[]]> = [
-  [/^\/$/, [{ label: "Dashboard" }]],
-  [/^\/kasir\/multi/, [{ label: "Buat Pengiriman", to: "/kasir" }, { label: "Paket Massal" }]],
+  [/^\/$/, [{ label: "Beranda" }]],
+  [/^\/kasir\/multi/, [{ label: "Buat Kiriman", to: "/kasir" }, { label: "Paket Massal" }]],
   [/^\/kasir\/cek-cepat/, [{ label: "Cek Ongkir & Resi", to: "/kasir/cek-cepat" }, { label: "Cek Ongkir" }]],
   [/^\/kasir\/cek-resi/, [{ label: "Cek Ongkir & Resi", to: "/kasir/cek-cepat" }, { label: "Cek Resi" }]],
   [/^\/kasir\/shift/, [{ label: "Shift Loket" }]],
-  [/^\/kasir$/, [{ label: "Buat Pengiriman", to: "/kasir" }, { label: "Kiriman Satuan" }]],
-  [/^\/kasir/, [{ label: "Buat Pengiriman" }]],
-  [/^\/kiriman\/massal\/.+/, [{ label: "Kiriman", to: "/kiriman" }, { label: "Riwayat Massal", to: "/kiriman/massal" }, { label: "Detail Batch" }]],
+  [/^\/kasir$/, [{ label: "Buat Kiriman", to: "/kasir" }, { label: "Kiriman Satuan" }]],
+  [/^\/kasir/, [{ label: "Buat Kiriman" }]],
+  [/^\/kiriman\/massal\/.+/, [{ label: "Kiriman", to: "/kiriman" }, { label: "Riwayat Massal", to: "/kiriman/massal" }, { label: "Detail Paket Massal" }]],
   [/^\/kiriman\/massal/, [{ label: "Kiriman", to: "/kiriman" }, { label: "Riwayat Massal" }]],
   [/^\/kiriman\/cetak-massal/, [{ label: "Kiriman", to: "/kiriman" }, { label: "Cetak Resi Massal" }]],
   [/^\/kiriman\/pickup/, [{ label: "Kiriman", to: "/kiriman" }, { label: "Pickup & Surat Jalan", to: "/kiriman?tab=pickup" }, { label: "Surat Jalan" }]],
@@ -167,7 +167,7 @@ function crumbsOf(path: string, tab: string | undefined): Crumb[] {
   return found
 }
 
-/** `+ Kiriman Baru` is primary only on Dashboard, /kasir and /kiriman (visual 07 §1.1). */
+/** `+ Buat Kiriman` is primary only on Beranda, /kasir and /kiriman (visual 07 §1.1). */
 const primaryCta = (path: string) => path === "/" || path === "/kasir" || path === "/kiriman"
 
 async function logout() {
@@ -210,7 +210,7 @@ export function commandsFor(menus: string[], owner = false): ShellCommand[] {
     }
   }
   out.push(
-    { label: "Lacak INV, AWB atau HP", description: "Cek Resi", group: "Tugas", to: "/kasir/cek-resi", keywords: "cari resi awb inv lacak", icon: SearchIcon },
+    { label: "Lacak INV, resi, atau HP", description: "Cek Resi", group: "Tugas", to: "/kasir/cek-resi", keywords: "cari resi awb inv lacak", icon: SearchIcon },
     { label: "Notifikasi", group: "Tugas", to: "/notifikasi", icon: BellIcon },
     { label: "Akun Saya", description: "Profil, kata sandi & sesi", group: "Tugas", to: "/akun", keywords: "profil password sandi sesi ukuran teks", icon: SettingsIcon },
     { label: "Bantuan & Panduan", group: "Tugas", to: "/bantuan", keywords: "panduan bantuan kontak cs", icon: GlobeIcon },
@@ -348,7 +348,7 @@ export function AppShell() {
         phoneLinks: [
           { label: "Notifikasi", to: "/notifikasi", icon: BellIcon, badge: unread, badgeLabel: unread ? `${unread} belum dibaca` : undefined },
           ...(owner
-            ? [{ label: ops?.label ?? "Status operasional", to: "/status", icon: opsNeedsAttention(ops) ? TriangleAlertIcon : ActivityIcon, badge: opsNeedsAttention(ops) ? String(Math.min(ops!.count, 9)) + (ops!.count > 9 ? "+" : "") : null, badgeLabel: opsNeedsAttention(ops) ? `${ops!.count} perlu ditindaklanjuti` : undefined }]
+            ? [{ label: "Status Operasional", to: "/status", icon: opsNeedsAttention(ops) ? TriangleAlertIcon : ActivityIcon, badge: opsNeedsAttention(ops) ? String(Math.min(ops!.count, 9)) + (ops!.count > 9 ? "+" : "") : null, badgeLabel: opsNeedsAttention(ops) ? `${ops!.count} perlu ditindaklanjuti` : undefined }]
             : []),
         ],
         attention: Boolean(unread) || opsNeedsAttention(ops),
@@ -406,32 +406,30 @@ function SidebarQuickActions({ path }: { path: string }) {
   }
   return (
     <div className="flex items-center gap-1.5">
-      <Button variant={primaryCta(path) ? "default" : "outline"} className="flex-1" onClick={() => go({ to: "/kasir" })}>
-        <PlusIcon aria-hidden data-icon="inline-start" /> Kiriman Baru
-      </Button>
-      <Button variant="outline" size="icon" aria-label="Scan QR" onClick={() => go({ to: "/kasir", search: { scan: "1" } })}>
-        <QrCodeIcon aria-hidden />
+      {/* Owner 2026-12-09: no `+ Buat Kiriman` button here; the `Buat Kiriman` menu right below opens Kiriman Satuan. */}
+      <Button variant="outline" className="flex-1" onClick={() => go({ to: "/kasir", search: { scan: "1" } })}>
+        <QrCodeIcon aria-hidden data-icon="inline-start" /> Pindai QR
       </Button>
     </div>
   )
 }
 
-/** Phone counter bar (visual 07 §1.2): Beranda · Cek Ongkir · + · Kiriman · Lainnya (opens the sidebar Sheet). */
+/** Phone counter bar (visual 07 §1.2): Beranda · Cek Ongkir · + · Kiriman · Menu (opens the sidebar Sheet). */
 function BottomBar({ path, kiriman }: { path: string; kiriman: number }) {
   const { setOpenMobile, openMobile } = useSidebar()
   return (
     <nav aria-label="Menu bawah" className="fixed inset-x-0 bottom-0 z-20 grid h-16 grid-cols-5 border-t border-slate-200/80 bg-white/95 backdrop-blur md:hidden">
       <BottomLink to="/" label="Beranda" icon={HomeIcon} active={path === "/"} />
       <BottomLink to="/kasir/cek-cepat" label="Cek Ongkir" icon={CalculatorIcon} active={sectionOf(path) === "cek"} />
-      <Link to="/kasir" aria-label="Kiriman Baru" className="group flex items-center justify-center focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+      <Link to="/kasir" aria-label="Buat Kiriman" className="group flex items-center justify-center focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
         <span className={`flex size-12 items-center justify-center rounded-full transition-colors ${primaryCta(path) ? "bg-primary text-primary-foreground group-hover:bg-primary/90 group-active:bg-primary/80" : "border-2 border-primary bg-card text-primary group-hover:bg-primary/5 group-active:bg-primary/10"}`}>
           <PlusIcon aria-hidden className="size-6" />
         </span>
       </Link>
       <BottomLink to="/kiriman" label="Kiriman" icon={TruckIcon} active={path.startsWith("/kiriman")} badge={kiriman} />
       <button type="button" onClick={() => setOpenMobile(true)} aria-expanded={openMobile} className={`flex flex-col items-center justify-center gap-0.5 text-xs transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${openMobile ? "font-medium text-primary" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`}>
-        <MoreHorizontalIcon aria-hidden className="size-5" />
-        Lainnya
+        <MenuIcon aria-hidden className="size-5" />
+        Menu
       </button>
     </nav>
   )

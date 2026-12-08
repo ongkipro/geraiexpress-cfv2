@@ -151,8 +151,8 @@ export function printRollHtml(lines: RollPreviewLine[], density: "normal" | "teb
     .map((line) => {
       if ("cut" in line) return `<div class="cut">--- Potong kertas di sini ---</div>`
       if ("barcode" in line) return `<div class="bar">${code128Svg(line.barcode)}</div>`
-      if ("qr" in line) return `<div class="qr">${qrSvg(line.qr, { title: "QR Lacak" })}<div class="qrcap">Scan untuk lacak paket</div></div>`
-      if (line.text.includes("Potong Disini")) return `<div class="cut">--- Potong di sini ---</div>`
+      if ("qr" in line) return `<div class="qr">${qrSvg(line.qr, { title: "QR Lacak" })}<div class="qrcap">Pindai untuk lacak paket</div></div>`
+      if (line.text.includes("Potong di sini")) return `<div class="cut">--- Potong di sini ---</div>`
       const cls = [line.invert ? "inv" : "", line.bold ? "b" : ""].filter(Boolean).join(" ")
       return `<div class="ln${cls ? ` ${cls}` : ""}">${escHtml(line.text) || "&nbsp;"}</div>`
     })
@@ -160,15 +160,18 @@ export function printRollHtml(lines: RollPreviewLine[], density: "normal" | "teb
   const doc = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Cetak Uji Roll 58 mm</title><style>
 @page{size:58mm auto;margin:0}
 *{box-sizing:border-box}
-body{margin:0;padding:2mm 1.5mm;width:58mm;background:#fff;color:#000;font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:8.2pt;line-height:1.32;${density === "tebal" ? "font-weight:600;" : ""}}
-.ln{white-space:pre;overflow:hidden;letter-spacing:-0.01em}
+body{margin:0;padding:2mm 0;width:58mm;background:#fff;color:#000;font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:7pt;line-height:1.32;${density === "tebal" ? "font-weight:600;" : ""}}
+/* 32 columns at 7pt is about 48 mm: the printable width of a 58 mm head (384 dots), centred on the paper, the same
+   size the ESC/POS path prints. Wider text is clipped by the driver at both edges. */
+.roll{width:32ch;margin:0 auto}
+.ln{white-space:pre;overflow:hidden}
 .b{font-weight:700}
 .inv{background:#000;color:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact;padding:0.4mm 0}
-.bar{margin:1.5mm 0;text-align:center}.bar svg{width:92%;height:11mm;display:block;margin:0 auto}
+.bar{margin:1.5mm 0;text-align:center}.bar svg{width:100%;height:11mm;display:block;margin:0 auto}
 .qr{margin:2mm 0;text-align:center}.qr svg{width:24mm;height:24mm;display:block;margin:0 auto}
 .qrcap{font-size:7pt;margin-top:0.8mm}
 .cut{margin:2.5mm 0;padding:1mm 0;border-top:1px dashed #000;border-bottom:1px dashed #000;text-align:center;font-size:7pt}
-</style></head><body>${rows}</body></html>`
+</style></head><body><div class="roll">${rows}</div></body></html>`
   const frame = document.createElement("iframe")
   frame.dataset.printFrame = "roll58"
   frame.style.position = "fixed"

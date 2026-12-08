@@ -63,7 +63,9 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
   const [now] = useState(() => Date.now())
   const today = wibDay(now)
   const rangeOf = (p: Period): DateRange => ({ from: toDate(p.from), to: toDate(p.to) })
-  const [custom, setCustom] = useState(!value.preset)
+  // The calendar is a draft: open only while dates are being chosen, closed again by `Terapkan` (owner 2026-12-09:
+  // it stayed open under the field after applying and stacked with the list).
+  const [custom, setCustom] = useState(false)
   const [range, setRange] = useState<DateRange | undefined>(rangeOf(value))
   // Controlled: Back to an older range shows that range's month, not the one last browsed.
   const [month, setMonth] = useState(toDate(value.to))
@@ -73,7 +75,7 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
   const [seen, setSeen] = useState(keyOf(value))
   if (keyOf(value) !== seen) {
     setSeen(keyOf(value))
-    setCustom(!value.preset)
+    setCustom(false)
     setRange(rangeOf(value))
     setMonth(toDate(value.to))
     setError(null)
@@ -94,16 +96,26 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
     // applied: then nothing navigates and the list keeps its page.
     setRange(rangeOf(r.period))
     setMonth(toDate(r.period.to))
+    setCustom(false)
     if (keyOf(r.period) !== keyOf(value)) onChange(r.period)
   }
   return (
     <div className="flex w-full flex-col gap-2">
       <Select
-        value={custom ? "custom" : (value.preset ?? "custom")}
+        // An applied custom range is `applied`, not `custom`, so choosing `Tanggal tertentu…` again reopens the calendar.
+        value={custom ? "custom" : (value.preset ?? "applied")}
+        // The list and the calendar are never open together: opening the list closes the draft.
+        onOpenChange={(o) => {
+          if (!o) return
+          setCustom(false)
+          setRange(rangeOf(value))
+          setMonth(toDate(value.to))
+          setError(null)
+        }}
         onValueChange={(v) => {
           setError(null)
           if (v === "custom") return setCustom(true)
-          if (!v) return
+          if (!v || v === "applied") return
           setCustom(false)
           // Back to the preset that is still applied: only the draft closes (no navigation, the list keeps its page).
           if (v === value.preset) {
@@ -115,12 +127,12 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
         }}
       >
         {/* While a draft is open over a preset the field shows `Tanggal tertentu…`: its name says the same. */}
-        <SelectTrigger aria-label={custom && value.preset ? "Periode: Tanggal tertentu, belum diterapkan" : label} className="w-full font-medium tabular-nums">
+        <SelectTrigger aria-label={custom ? "Periode: Tanggal tertentu, belum diterapkan" : label} className="w-full font-medium tabular-nums">
           <CalendarIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <SelectValue className="block min-w-0 truncate">
             {(v: string) => {
               const p = PRESETS.find((x) => x.id === v)
-              return p ? `${p.label} · ${rangeLabel(resolvePreset(p.id, now))}` : value.preset ? "Tanggal tertentu…" : rangeLabel(value)
+              return p ? `${p.label} · ${rangeLabel(resolvePreset(p.id, now))}` : v === "custom" ? "Tanggal tertentu…" : rangeLabel(value)
             }}
           </SelectValue>
         </SelectTrigger>
@@ -143,15 +155,15 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
         // In place under the field (DEC-260: no second layer): one month, 44 px days, `Terapkan` like the desktop popover.
         // `onSelect` makes the highlight ours (without it the library keeps its own range). `today` is the WIB day (the
         // device may be in another zone). A day is 2.75rem but never wider than a seventh of the screen less the page
-        // padding; the block has no frame of its own so that seven 44 px days still fit a 360 px phone at `Ukuran
-        // Teks` 125%. (Not a container query: a size container has no intrinsic width and the header row shrinks it.)
-        <div data-period-range className="flex flex-col gap-2">
-          <Calendar mode="range" locale={idLocale} weekStartsOn={1} selected={range} onSelect={(_r, d, m) => { if (!m.disabled) pickDay(d) }} month={month} onMonthChange={setMonth} today={toDate(today)} disabled={{ after: toDate(today) }} className="w-full p-0 [--cell-size:min(2.75rem,calc((100vw-2rem)/7))]" />
-          <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2">
+        // padding; the block is one card with a hairline edge and no side padding, so that seven 44 px days still fit a
+        // 360 px phone at `Ukuran Teks` 125%. (Not a container query: a size container has no intrinsic width and the header row shrinks it.)
+        <div data-period-range className="flex flex-col overflow-hidden rounded-xl border bg-card">
+          <Calendar mode="range" locale={idLocale} weekStartsOn={1} selected={range} onSelect={(_r, d, m) => { if (!m.disabled) pickDay(d) }} month={month} onMonthChange={setMonth} today={toDate(today)} disabled={{ after: toDate(today) }} className="w-full p-0 [--cell-size:min(2.75rem,calc((100vw-2rem-2px)/7))]" />
+          <div className="flex items-center justify-between gap-2 border-t p-3">
             <p aria-live="polite" className="min-w-0 text-sm text-muted-foreground tabular-nums">{!from || !to ? "Pilih tanggal awal" : range?.to ? rangeLabel({ from, to }) : `${rangeLabel({ from, to })} · pilih tanggal akhir`}</p>
             <Button type="button" className="h-11 shrink-0 px-4 text-base" disabled={!from} onClick={applyRange}>Terapkan</Button>
           </div>
-          {error ? <FieldError>{error}</FieldError> : null}
+          {error ? <div className="px-3 pb-3"><FieldError>{error}</FieldError></div> : null}
         </div>
       ) : null}
     </div>

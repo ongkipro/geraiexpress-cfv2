@@ -182,6 +182,21 @@ export function AdminShell({
     applyShellWide(next)
   }
   useEffect(() => syncShellWideDom(wide), [wide])
+  // iOS keeps `position: fixed` bars on the layout viewport, so with the on-screen keyboard open the bottom navigation
+  // and a page's commit bar float over the form in the middle of the screen (owner, iPhone, 2026-12-09). `data-kb`
+  // marks "keyboard open" (the visual viewport is much shorter than the window); `index.css` hides those bars then.
+  useEffect(() => {
+    const vv = window.visualViewport
+    if (!vv) return
+    const root = document.documentElement
+    const sync = () => root.toggleAttribute("data-kb", window.innerHeight - vv.height * vv.scale > 150)
+    sync()
+    vv.addEventListener("resize", sync)
+    return () => {
+      vv.removeEventListener("resize", sync)
+      root.removeAttribute("data-kb")
+    }
+  }, [])
   useEffect(() => {
     const onSync = (e: Event) => {
       const next = Boolean((e as CustomEvent<boolean>).detail)
@@ -192,7 +207,7 @@ export function AdminShell({
   }, [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
+      if (e.key?.toLowerCase() === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         // Another dialog owns the screen (and the focus): the shortcut waits until it closes (codex R4).
         if (!searchOpen && document.querySelector('[role="dialog"],[role="alertdialog"]')) return
@@ -219,7 +234,7 @@ export function AdminShell({
       >
         {/* DEC-257 full-bleed topbar: spans 100% viewport width with a centered inner rail (`max-w-(--shell-max-w)`:
             1440 px default, full width in SSR wide mode) aligned directly over the in-flow sidebar + main shell. */}
-        <header className="sticky top-0 z-30 h-16 w-full shrink-0 border-b border-slate-200/80 bg-white/95 backdrop-blur">
+        <header className="sticky top-(--vv-top,0px) z-30 h-16 w-full shrink-0 border-b border-slate-200/80 bg-white/95 backdrop-blur">
           <div
             data-shell-topbar-inner
             className="mx-auto flex h-full w-full max-w-(--shell-max-w) items-center gap-2 px-2 md:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(240px,360px)_minmax(0,1fr)] lg:gap-4 lg:in-data-text:grid-cols-[minmax(0,1fr)_minmax(200px,300px)_minmax(0,1fr)] xl:px-4 xl:in-data-text:grid-cols-[minmax(0,1fr)_minmax(240px,360px)_minmax(0,1fr)]"
@@ -529,14 +544,29 @@ function CommandPalette({ open, onOpenChange, search, placeholder }: { open: boo
 
 /**
  * Phones (DEC-260, TASK-727): search is a page, not a layer. It takes the place of the page content under the header —
- * the document scrolls as usual, nothing is `fixed`, so iOS cannot pan or scroll a page behind it. The field sticks
- * under the header; `Batal` (or Esc) brings the page back where it was.
+ * the document scrolls as usual, nothing is `fixed`, so iOS cannot scroll a page behind it. The field sticks under the
+ * header, and both follow the visual viewport while the keyboard is open; `Batal` (or Esc) brings the page back where it was.
  */
 function PhoneSearch({ search, placeholder, onCancel }: { search: CommandSearch; placeholder: string; onCancel: () => void }) {
   const ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
     window.scrollTo(0, 0)
     ref.current?.focus({ preventScroll: true })
+    // iOS does not shrink the layout viewport for the keyboard: it pans the visual viewport instead, which carries a
+    // `sticky` header and this field off the top of the screen (owner, iPhone, 2026-12-09). `--vv-top` moves both down
+    // by the pan so they stay at the top of what is visible.
+    const vv = window.visualViewport
+    if (!vv) return
+    const root = document.documentElement
+    const sync = () => root.style.setProperty("--vv-top", `${Math.max(0, Math.round(vv.offsetTop))}px`)
+    sync()
+    vv.addEventListener("scroll", sync)
+    vv.addEventListener("resize", sync)
+    return () => {
+      vv.removeEventListener("scroll", sync)
+      vv.removeEventListener("resize", sync)
+      root.style.removeProperty("--vv-top")
+    }
   }, [])
   return (
     <section
@@ -551,7 +581,7 @@ function PhoneSearch({ search, placeholder, onCancel }: { search: CommandSearch;
         }
       }}
     >
-      <div className="sticky top-16 z-20 flex items-center gap-2 border-b border-slate-200/80 bg-white px-3 py-2">
+      <div className="sticky top-[calc(4rem+var(--vv-top,0px))] z-20 flex items-center gap-2 border-b border-slate-200/80 bg-white px-3 py-2">
         <div className="relative min-w-0 flex-1">
           <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
           <input
@@ -633,13 +663,16 @@ export function AccountMenu({ name, email, role, status, onLogout, profileTo, he
         </span>
         <ChevronDownIcon aria-hidden className={cn("hidden size-3.5 text-slate-400 in-data-text:hidden!", labelFrom === "2xl" ? "2xl:block" : "xl:block")} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={8} className="w-72">
+      {/* Phones: 20 px icons beside the 16 px labels, so each icon sits on the centre of its first text line. */}
+      <DropdownMenuContent align="end" sideOffset={8} className="w-72 max-md:[&_[role^=menuitem]>svg]:size-5">
         <DropdownMenuGroup>
           <DropdownMenuLabel className="flex flex-col gap-0.5 py-2">
             <span className="truncate text-sm font-semibold text-slate-900">{name}</span>
             <span className="truncate text-xs text-muted-foreground">{email}</span>
+            {/* `Pemilik · Gerai Berkah Jaya`: the role is the stronger word, the gerai name follows in muted text. */}
             <span className="text-xs text-muted-foreground">
-              {role}
+              <span className="font-semibold text-slate-700">{role.split(" · ")[0]}</span>
+              {role.includes(" · ") ? ` · ${role.split(" · ").slice(1).join(" · ")}` : null}
               {status ? <> · {status}</> : null}
             </span>
           </DropdownMenuLabel>
@@ -652,7 +685,7 @@ export function AccountMenu({ name, email, role, status, onLogout, profileTo, he
                   <span>{l.label}</span>
                   {l.sublabel ? <span className="truncate text-xs text-muted-foreground">{l.sublabel}</span> : null}
                 </span>
-                <ArrowUpRightIcon aria-hidden className="mt-0.5 size-3.5 text-muted-foreground" />
+                <ArrowUpRightIcon aria-hidden className="mt-1 size-3.5! text-muted-foreground" />
                 <span className="sr-only">(buka di tab baru)</span>
               </DropdownMenuItem>
             )

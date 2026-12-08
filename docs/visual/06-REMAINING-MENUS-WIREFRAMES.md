@@ -38,7 +38,7 @@ All post-checkout parcel workflows live as clean tabs inside one `Kiriman` menu 
 
 ```text
 ┌─ KONTAK > PENGIRIM (`/kontak/pengirim`) ──────────────────────────────────── [+ Tambah Pengirim] ──┐
-│ Filter: [● Semua (84)]  [🎭 Dropship (26)]  [Walk-in Biasa (58)]   Cari: [ 🔍 ... ]│
+│ Filter: [● Semua (84)]  [🎭 Dropship (26)]  [Umum Biasa (58)]   Cari: [ 🔍 ... ]│
 ├──────────────────────────┬───────────────────────────┬──────────────────┬────────────┬─────────────┤
 │ Pengirim Asli (WA Retur) │ Nama Tercetak ("Sebagai") │ Preset Default   │ Volume     │ Deposit     │
 ├──────────────────────────┼───────────────────────────┼──────────────────┼────────────┼─────────────┤
@@ -73,7 +73,7 @@ All post-checkout parcel workflows live as clean tabs inside one `Kiriman` menu 
 ├────────────────────────┴────────────────────────┴─────────────────────────┴────────────────────────┤
 │ ⚠️ 1 Kiriman (`INV #5N7R3V4` · Rp15.200) menunggu saldo Mengantar → [💳 Bayar Batch Sekarang]      │
 ├────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ Tabs: [Ringkasan] [● Mutasi Sync] [Laba per INV] [Kas & Shift] [Cadangan Retur*] [Selisih Sync]    │
+│ Tabs: [Ringkasan] [● Mutasi Sync] [Laba per INV] [Kas & Shift] [Cadangan Retur*] [Selisih]    │
 ├──────────────────┬────────────────────────┬──────────────────────┬────────────────┬────────────────┤
 │ Waktu & No. Inv  │ Tipe Invoice Mengantar │ Terkait INV / AWB    │ Mutasi (Rp)    │ Saldo Berjalan │
 ├──────────────────┼────────────────────────┼──────────────────────┼────────────────┼────────────────┤

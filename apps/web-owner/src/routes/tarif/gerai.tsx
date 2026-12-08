@@ -1,4 +1,5 @@
 import { useMemo, useState, type FormEvent } from "react"
+import { geraiHost } from "../../lib/gerai-host"
 import { Link, useParams } from "@tanstack/react-router"
 import { ArrowLeftIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
@@ -144,7 +145,7 @@ export function TarifGeraiPage() {
     <div className="flex flex-col gap-4 md:gap-5">
       <PageHeader
         title={`Diskon · ${data.tenant.name}`}
-        description={`${data.tenant.slug}.geraimitra.com · SLA verifikasi Mengantar ${data.applySlaMinutes} menit · Target standar: Master − 5% (maks. 25% reguler, 10% Pos).`}
+        description={`${geraiHost(data.tenant.slug)} · SLA verifikasi Mengantar ${data.applySlaMinutes} menit · Target standar: Master − 5% (maks. 25% reguler, 10% Pos).`}
       >
         <Button variant="outline" render={<Link to="/tarif" search={{}} />}>
           <ArrowLeftIcon aria-hidden /> Semua Gerai

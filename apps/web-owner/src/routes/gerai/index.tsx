@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { geraiHost } from "../../lib/gerai-host"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
 import { SearchIcon } from "lucide-react"
 import { Input } from "@shared/components/ui/input"
@@ -33,24 +34,24 @@ export function GeraiPage() {
       {summary.error && !s ? <ErrorState message={summary.error} onRetry={summary.reload} /> : null}
       <MetricStrip
         items={[
-          { label: "Pengajuan baru", value: s ? nf.format(s.pending) : "—", tone: s?.pending ? "warn" : undefined },
+          { label: "Perlu ditinjau", value: s ? nf.format(s.pending) : "—", tone: s?.pending ? "warn" : undefined },
           { label: "Gerai aktif", value: s ? nf.format(s.active) : "—" },
-          { label: "Onboarding tertunda", value: s ? nf.format(s.onboarding) : "—", tone: s?.onboarding ? "warn" : undefined },
+          { label: "Pendaftaran Mengantar tertunda", value: s ? nf.format(s.onboarding) : "—", tone: s?.onboarding ? "warn" : undefined },
           { label: "Gerai dibekukan", value: s ? nf.format(s.suspended) : "—" },
         ]}
       />
       <div className="@container hidden md:block">
         <MetricGrid>
-          <MetricCard label="Pengajuan baru" value={s ? nf.format(s.pending) : "—"} footer="Menunggu ditinjau" tone={s?.pending ? "warn" : undefined} to="/gerai" />
+          <MetricCard label="Perlu ditinjau" value={s ? nf.format(s.pending) : "—"} footer="Menunggu ditinjau" tone={s?.pending ? "warn" : undefined} to="/gerai" />
           <MetricCard label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Mini-site dan ruang kerja aktif" to="/gerai?tab=direktori" />
-          <MetricCard label="Onboarding tertunda" value={s ? nf.format(s.onboarding) : "—"} footer="Pendaftaran seller belum pasti" tone={s?.onboarding ? "warn" : undefined} />
+          <MetricCard label="Pendaftaran Mengantar tertunda" value={s ? nf.format(s.onboarding) : "—"} footer="Pendaftaran seller belum pasti" tone={s?.onboarding ? "warn" : undefined} />
           <MetricCard label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Mini-site menjawab 403" />
         </MetricGrid>
       </div>
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/gerai", search: { tab: v as Tab } })} className="min-w-0">
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <TabsList aria-label="Bagian gerai" className="w-full md:w-max md:max-w-none">
-            <TabsTrigger value="pengajuan">Pengajuan Baru</TabsTrigger>
+            <TabsTrigger value="pengajuan">Perlu Ditinjau</TabsTrigger>
             <TabsTrigger value="direktori">Direktori Gerai</TabsTrigger>
             <TabsTrigger value="domain">Domain Mitra</TabsTrigger>
           </TabsList>
@@ -65,7 +66,7 @@ function Applications({ refreshTick }: { refreshTick: number }) {
   const { data, error, loading, reload } = useApi<{ items: AppItem[] }>("/gerai/applications")
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
   return (
-    <SectionCard title="Menunggu ditinjau" description="Klik nama gerai untuk meninjau kelengkapan data dan menyetujui pembukaan akun seller Mengantar." flush>
+    <SectionCard title="Menunggu ditinjau" description="Hanya pengajuan ulang setelah ditolak dan aktivasi yang gagal. Gerai baru langsung aktif saat mendaftar." flush>
       {loading ? (
         <div className="p-4 md:p-5"><LoadingState /></div>
       ) : error ? (
@@ -76,7 +77,7 @@ function Applications({ refreshTick }: { refreshTick: number }) {
           caption="Pengajuan gerai menunggu ditinjau"
           rows={data?.items ?? []}
           rowKey={(a) => a.id}
-          empty={<EmptyState title="Tidak ada pengajuan baru" body="Pengajuan gerai yang masuk akan tampil di sini." />}
+          empty={<EmptyState title="Tidak ada pengajuan yang perlu ditinjau" body="Gerai baru langsung aktif dan tampil di Direktori Gerai." />}
           columns={[
             {
               key: "name",
@@ -87,14 +88,14 @@ function Applications({ refreshTick }: { refreshTick: number }) {
                 </Link>
               ),
             },
-            { key: "slug", header: "Alamat gerai", cell: (a) => <span className="font-mono text-xs">{a.slug}.geraimitra.com</span> },
+            { key: "slug", header: "Alamat gerai", cell: (a) => <span className="font-mono text-xs">{geraiHost(a.slug)}</span> },
             { key: "area", header: "Wilayah titik jemput", cell: (a) => a.area ?? "—" },
             { key: "submitted", header: "Diajukan", cell: (a) => <span className="text-muted-foreground tabular-nums">{formatDate(a.submitted_at)}</span> },
           ]}
           mobile={(a) => (
             <Link to="/gerai/pengajuan/$id" params={{ id: a.id }} className="flex min-h-11 flex-col justify-center gap-0.5">
               <span className="font-medium text-primary">{a.business_name}</span>
-              <span className="text-xs text-muted-foreground">{a.slug}.geraimitra.com</span>
+              <span className="text-xs text-muted-foreground">{geraiHost(a.slug)}</span>
               <span className="text-xs text-muted-foreground tabular-nums">{a.area ? `${a.area} · ` : ""}{formatDate(a.submitted_at)}</span>
             </Link>
           )}
@@ -135,7 +136,7 @@ function Directory({ refreshTick }: { refreshTick: number }) {
             caption="Semua gerai"
             rows={data?.items ?? []}
             rowKey={(g) => g.id}
-            empty={<EmptyState title={debouncedQ ? "Tidak ada gerai yang cocok" : "Belum ada gerai aktif"} body={debouncedQ ? "Ubah kata kunci pencarian." : "Gerai yang disetujui akan tampil di sini."} />}
+            empty={<EmptyState title={debouncedQ ? "Tidak ada gerai yang cocok" : "Belum ada gerai aktif"} body={debouncedQ ? "Ubah kata kunci pencarian." : "Gerai yang sudah mendaftar akan tampil di sini."} />}
             columns={[
               {
                 key: "gerai",
@@ -145,7 +146,7 @@ function Directory({ refreshTick }: { refreshTick: number }) {
                     <Link to="/gerai/$slug" params={{ slug: g.slug }} className="font-medium text-primary underline-offset-4 hover:underline">
                       {g.name}
                     </Link>
-                    <span className="text-xs text-muted-foreground">{g.slug}.geraimitra.com</span>
+                    <span className="text-xs text-muted-foreground">{geraiHost(g.slug)}</span>
                   </div>
                 ),
               },
@@ -166,7 +167,7 @@ function Directory({ refreshTick }: { refreshTick: number }) {
                 <div className="flex flex-col gap-2">
                   <div>
                     <Link to="/gerai/$slug" params={{ slug: g.slug }} className="font-medium text-primary">{g.name}</Link>
-                    <div className="text-xs text-muted-foreground">{g.slug}.geraimitra.com</div>
+                    <div className="text-xs text-muted-foreground">{geraiHost(g.slug)}</div>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {g.status === "suspended" ? <StatusBadge tone="danger">Dibekukan</StatusBadge> : <StatusBadge tone="safe">Aktif</StatusBadge>}
@@ -233,7 +234,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
               key: "status",
               header: "Status",
               cell: (d) => {
-                const st = DOMAIN_STATE[d.state] ?? { label: d.state, tone: "warn" as const }
+                const st = DOMAIN_STATE[d.state] ?? { label: "Status lain", tone: "warn" as const }
                 return <StatusBadge tone={st.tone}>{st.label}</StatusBadge>
               },
             },
@@ -245,7 +246,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
             },
             {
               key: "probe",
-              header: "Probe terakhir",
+              header: "Pemeriksaan terakhir",
               wide: true,
               cell: (d) => <span className="text-muted-foreground tabular-nums">{formatDate(d.probe_ok_at)}{d.probe_failures ? ` · gagal ${d.probe_failures}×` : ""}</span>,
             },
@@ -262,7 +263,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
             },
           ]}
           mobile={(d) => {
-            const st = DOMAIN_STATE[d.state] ?? { label: d.state, tone: "warn" as const }
+            const st = DOMAIN_STATE[d.state] ?? { label: "Status lain", tone: "warn" as const }
             return (
               <div className="flex flex-col gap-2 text-sm">
                 <div className="flex flex-wrap items-center gap-2"><span className="break-all">{d.hostname}</span><StatusBadge tone={st.tone}>{st.label}</StatusBadge></div>

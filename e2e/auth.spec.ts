@@ -21,7 +21,7 @@ test.describe("TASK-105 accounts", () => {
     // No gerai yet → the workspace sends the applicant to the application status page.
     await page.goto(`${APP}/`)
     await expect(page).toHaveURL(/\/daftar\/status$/)
-    await expect(page.getByRole("heading", { name: "Status Pengajuan" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Status Pendaftaran" })).toBeVisible()
 
     await page.getByRole("button", { name: "Keluar" }).click()
     await expect(page).toHaveURL(/\/masuk$/)
@@ -31,7 +31,7 @@ test.describe("TASK-105 accounts", () => {
     await expect(page.getByRole("alert")).toHaveText("Email atau kata sandi salah.")
     await page.getByLabel("Kata sandi").fill("sandi-e2e-kuat-1")
     await page.getByRole("button", { name: "Masuk" }).click()
-    await expect(page.getByRole("heading", { name: "Status Pengajuan" })).toBeVisible()
+    await expect(page.getByRole("heading", { name: "Status Pendaftaran" })).toBeVisible()
 
     await page.getByRole("button", { name: "Keluar" }).click()
     await page.getByRole("link", { name: "Lupa kata sandi?" }).click()

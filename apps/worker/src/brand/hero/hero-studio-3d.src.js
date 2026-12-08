@@ -2,7 +2,7 @@
 //   pnpm exec esbuild apps/worker/src/brand/hero/hero-studio-3d.src.js --minify --target=es2019 \
 //     --outfile=apps/web-app/public/hero-studio-3d.min.js
 // Copy rules: no invented claims — the discount is a merchant-side value set per gerai (DEC-230/233), customers pay the
-// publish tariff, onboarding is a team review (no KYC scan), services are Reguler/Ekonomi/Kargo only.
+// publish tariff, registration activates the gerai (DEC-264, no KYC scan), services are Reguler/Ekonomi/Kargo only.
 // Motion rules: the pause control and `prefers-reduced-motion` freeze the whole scene clock, not only the timeline.
 (function(){
 "use strict";
@@ -35,7 +35,7 @@
                 badge: "01 • DAFTAR",
                 metric: "Online",
                 title: "Daftar Akun Pemilik",
-                desc: "Buat akun pemilik dan ajukan titik jemput gerai secara online.",
+                desc: "Buat akun pemilik dan isi titik jemput gerai secara online.",
                 camAzimuth: 0.36,
                 camPolar: 1.06,
                 camDist: 10.8,
@@ -368,7 +368,7 @@
                     ctx.fillStyle = "#0F172A";
                     ctx.font = "800 24px Inter, sans-serif";
                     ctx.textAlign = "center";
-                    ctx.fillText("DISETUJUI", 128, 278);
+                    ctx.fillText("AKTIF", 128, 278);
                 }
             });
         }

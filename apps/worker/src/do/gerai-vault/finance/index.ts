@@ -1,5 +1,5 @@
 // Book 2 — Mengantar seller mirror (TASK-401, spec 09, DEC-216). Pure SQL helpers run inside the tenant object:
-// upsert an `/invoices` row (PII stripped), reconcile it to INVs by type, and record `Selisih Sync` findings.
+// upsert an `/invoices` row (PII stripped), reconcile it to INVs by type, and record `Selisih` findings.
 // Reconciliation is idempotent: re-reading the same invoice sets (never adds) the per-INV provider amounts.
 
 import { markClaimPaid } from "../exceptions"

@@ -147,9 +147,9 @@ export function renderHome(app: string): string {
 <canvas id="webglCanvas"></canvas>
 
 <div id="spatialCallout"><div class="glass-surface callout-card">
-<div class="callout-top"><span id="calloutBadge" class="callout-badge">01 • REGISTER</span><span id="calloutMetric" class="callout-metric">Instan</span></div>
-<div id="calloutTitle" class="callout-title">Registrasi Mitra Mudah</div>
-<div id="calloutDesc" class="callout-desc">Daftar akun Gerai Express secara online tanpa proses rumit.</div>
+<div class="callout-top"><span id="calloutBadge" class="callout-badge">01 • DAFTAR</span><span id="calloutMetric" class="callout-metric">Online</span></div>
+<div id="calloutTitle" class="callout-title">Daftar Akun Pemilik</div>
+<div id="calloutDesc" class="callout-desc">Buat akun pemilik dan isi titik jemput gerai secara online.</div>
 </div></div>
 
 <div class="glass-surface stage-pill"><span class="stage-dot"></span><span>Diskon ongkir mitra</span><span class="stage-off">sampai 25%</span></div>
@@ -228,7 +228,7 @@ export function renderHome(app: string): string {
 </figure>
 <div class="raka-copy">
 <h2 id="toko-title">Ubah tokomu jadi titik kirim paket warga &amp; penjual online sekitar</h2>
-<p class="sub">Sudah punya meja kasir atau ruko yang buka setiap hari? Tambahkan layanan kirim paket dengan komisi diskon ongkir sampai 25% dari setiap transaksi—tanpa biaya waralaba dan tanpa sewa mesin khusus.</p>
+<p class="sub">Sudah punya meja kasir atau ruko yang buka setiap hari? Tambahkan layanan kirim paket dan nikmati selisih diskon ongkir mitra sampai 25%, sesuai layanan dan akun Mengantar gerai—tanpa biaya waralaba dan tanpa sewa mesin khusus.</p>
 <ul class="chips" aria-label="Jenis usaha yang cocok membuka loket"><li>Konter Pulsa &amp; Kuota</li><li>Fotokopi &amp; Percetakan</li><li>Warung &amp; Toko Kelontong</li><li>Toko ATK &amp; Buku</li><li>Ruko Jasa &amp; Laundry</li><li>Koperasi &amp; BUMDes</li><li>Dropshipper &amp; Reseller</li><li>Gudang UMKM Online</li></ul>
 </div>
 </div></section>
@@ -280,7 +280,7 @@ export function renderHome(app: string): string {
 <section class="sec" aria-labelledby="paket-title"><div class="wrap">
 <div class="shead"><h2 id="paket-title">Pilih cara bermitra</h2><p class="sub">Mulai tanpa biaya langganan aplikasi, lalu tambahkan domain toko sendiri hanya bila dibutuhkan.</p></div>
 ${pricingBlock(app)}
-<p class="more"><a href="/biaya-dan-paket">Lihat tabel perbandingan &amp; skema komisi →</a></p>
+<p class="more"><a href="/biaya-dan-paket">Lihat tabel perbandingan &amp; skema diskon mitra →</a></p>
 </div></section>
 
 <section class="sec tight" aria-labelledby="faq-title"><div class="wrap">
@@ -514,9 +514,9 @@ const STEPS: Step[] = [
     title: "Gerai aktif &amp; pembukaan akun Mengantar",
     text: "Gerai Anda aktif begitu formulir dikirim. Akun pengiriman Mengantar dibuat dan dihubungkan secara otomatis; bila email Anda sudah punya akun Mengantar, Anda menghubungkannya sendiri dengan API key.",
     who: "Calon mitra",
-    mitra: "Masuk ke dashboard gerai dan memantau koneksi Mengantar.",
+    mitra: "Masuk ke beranda gerai dan memantau koneksi Mengantar.",
     sistem: "Mengaktifkan gerai, lalu membuat dan menghubungkan akun seller Mengantar atas nama usaha Anda.",
-    card: `<div class="float"><div class="w-head"><span>Status pengajuan</span><span class="chip on">Disetujui</span></div>
+    card: `<div class="float"><div class="w-head"><span>Pendaftaran gerai</span><span class="chip on">Aktif</span></div>
 <ul class="w-rows"><li><span>Status gerai</span><b>Aktif</b></li><li><span>Akun seller Mengantar</span><b>Terhubung</b></li><li><span>Diskon ongkir mitra</span><b>Sampai 25%</b></li></ul></div>`,
   },
   {
@@ -569,7 +569,7 @@ export const CARA_SCRIPT = `<script>
 
 export function renderCaraKerja(app: string): string {
   const n = (i: number) => String(i + 1).padStart(2, "0")
-  return `${pageHead("Alur kemitraan", "Cara daftar &amp; peralatan buka loket kirim paket", "Pendaftaran tanpa biaya waralaba puluhan juta: dari pengajuan lokasi sampai siap menerima paket pelanggan dalam lima tahap yang jelas.")}
+  return `${pageHead("Alur kemitraan", "Cara daftar &amp; peralatan buka loket kirim paket", "Pendaftaran tanpa biaya waralaba puluhan juta: dari mengisi titik jemput sampai siap menerima paket pelanggan dalam lima tahap yang jelas.")}
 
 <section class="sec tight" aria-label="Lima langkah menjadi gerai aktif"><div class="wrap">
 <ol class="jump" aria-label="Lompat ke langkah">${STEPS.map((s, i) => `<li><a href="#langkah-${i + 1}"><span class="jn" aria-hidden="true">${n(i)}</span>${s.label}</a></li>`).join("")}</ol>
@@ -674,7 +674,7 @@ function pricingBlock(app: string): string {
 <div class="readout" data-plan="standar" data-active>
 <div class="r-top"><p class="r-label">Mitra Gerai Standar</p><span class="r-badge">Diskon ongkir mitra sampai 25%</span></div>
 <p class="r-price"><strong>Rp 0</strong><small>biaya pendaftaran &amp; aplikasi kasir</small></p>
-<p class="r-desc">Keuntungan gerai datang dari selisih diskon ongkir mitra sampai 25% pada setiap resi, sementara pelanggan tetap membayar tarif publik.</p>
+<p class="r-desc">Keuntungan gerai datang dari selisih diskon ongkir mitra sampai 25% (besarannya mengikuti layanan), sementara pelanggan tetap membayar tarif publik.</p>
 <a class="cta" href="${e(app)}/daftar-akun">Daftar Gerai</a>
 ${incl(STANDARD_INCLUDES, "Termasuk di Mitra Gerai Standar")}
 </div>
@@ -775,7 +775,7 @@ export const SIM_SCRIPT = `<script>
   function receipt(r){
     chosen=r;
     var p=calc(r),pack=+el("pack").value||0,cod=+el("cod").value||0;
-    var tot=p+pack,inv="INV DEMO"+String(Math.floor(Date.now()/1000)%1000).padStart(3,"0");
+    var tot=(cod>0?0:p)+pack,inv="INV DEMO"+String(Math.floor(Date.now()/1000)%1000).padStart(3,"0");
     var awb="JX"+String(88291000+(p%8999));
     var lines=[
       "GERAI CONTOH NUSANTARA",
@@ -789,8 +789,8 @@ export const SIM_SCRIPT = `<script>
       "Ongkir            "+rp(p)
     ];
     if(pack>0)lines.push("Packing Tambahan  "+rp(pack));
-    if(cod>0)lines.push("Tagihan CODBrg    "+rp(cod));
-    lines.push("Total Dibayar     "+rp(tot));
+    if(cod>0)lines.push("Tagihan COD kurir "+rp(cod));
+    lines.push("Dibayar di Loket  "+rp(tot));
     lines.push("Cara Bayar: "+el("bayar").value);
     lines.push("--------------------------------");
     lines.push("Lacak: namagerai.geraimitra.com/lacak");
@@ -923,7 +923,7 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
     "pendaftaran-lokasi",
     "Pendaftaran &amp; Lokasi",
     [
-      ["Apakah harus menyewa ruko besar di jalan raya untuk mendaftar?", "Tidak wajib ruko besar. Konter pulsa, fotokopi, toko kelontong, koperasi, maupun usaha rumahan yang memiliki akses masuk motor/mobil kurir penjemput dan jam buka jelas dapat mengajukan pendaftaran titik jemput."],
+      ["Apakah harus menyewa ruko besar di jalan raya untuk mendaftar?", "Tidak wajib ruko besar. Konter pulsa, fotokopi, toko kelontong, koperasi, maupun usaha rumahan yang memiliki akses masuk motor/mobil kurir penjemput dan jam buka jelas dapat mendaftar sebagai gerai mitra."],
       ["Berapa lama sampai gerai bisa beroperasi?", "Gerai aktif begitu email terverifikasi dan formulir titik jemput dikirim, dan Anda langsung dapat masuk ke ruang kerja kasir. Akun pengiriman Mengantar dibuat otomatis; pengiriman bisa dibuat setelah akun itu terhubung. Pengajuan yang pernah ditolak diperiksa tim kami sebelum aktif kembali."],
       ["Apa fungsi halaman namagerai.geraimitra.com yang didapat setiap mitra?", "Halaman tersebut adalah situs resmi toko Anda sendiri (tanpa bercampur nama gerai lain) yang bisa dibagikan ke grup WhatsApp lingkungan agar pelanggan dapat cek ongkir, mengisi data paket dari rumah menjadi kode QR, dan melacak resi."],
     ],
@@ -939,11 +939,11 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
   ],
   [
     "saldo-cod-keuangan",
-    "Saldo, Komisi Ongkir &amp; Pencairan COD",
+    "Saldo, Diskon Ongkir &amp; Pencairan COD",
     [
       ["Dari mana keuntungan pemilik gerai berasal?", "Pelanggan di loket membayar tarif pengiriman publik resmi sesuai struk, sedangkan saldo pengiriman gerai dipotong lebih hemat dengan diskon ongkir mitra sampai 25% (mengikuti ketentuan layanan aktif pada akun gerai). Selisih diskon tersebut—ditambah jasa packing bila ada—menjadi laba kotor loket Anda."],
-      ["Bagaimana alur uang untuk paket COD (Bayar di Tempat)?", "Penerima membayar harga barang plus biaya layanan COD kepada kurir pengantar saat paket tiba. Setelah status paket Terkirim dan dana cair ke mutasi akun Mengantar gerai, sistem mencocokkan nilai pencairan per nomor resi secara otomatis."],
-      ["Apa yang dimaksud dengan indikator Saldo Aman di menu Keuangan?", "Saldo Aman adalah saldo akun Mengantar dikurangi estimasi cadangan biaya ongkir pergi-pulang untuk kiriman COD yang masih dalam perjalanan, sehingga pemilik gerai tahu berapa dana yang benar-benar bebas ditarik tanpa mengganggu operasional."],
+      ["Bagaimana alur uang untuk paket COD (Bayar di Tempat)?", "Penerima membayar tagihan COD kepada kurir saat paket tiba. Biaya layanan COD dapat ditambahkan ke tagihan penerima atau dipotong dari hak pengirim, sesuai pilihan saat kiriman dibuat. Setelah paket berstatus Terkirim dan dana masuk ke mutasi akun Mengantar gerai, sistem mencocokkan nilai pencairan per nomor resi."],
+      ["Apa yang dimaksud dengan indikator Saldo Aman di menu Keuangan?", "Saldo Aman adalah saldo akun Mengantar dikurangi estimasi cadangan biaya ongkir pergi-pulang untuk kiriman COD yang masih dalam perjalanan, sehingga pemilik gerai tahu perkiraan dana yang bebas ditarik tanpa mengganggu operasional."],
       ["Apakah karyawan kasir saya bisa melihat besaran diskon modal dan saldo pemilik?", "Tidak bisa. Akun dengan peran Kasir disaring di tingkat server sehingga hanya menerima tarif publik pelanggan dan ringkasan pembayaran loket; angka modal, persentase diskon kurir, mutasi Mengantar, dan laba bersih khusus untuk akun Pemilik."],
     ],
   ],
@@ -954,7 +954,7 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
       ["Bisakah pelanggan online shop mengirim paket atas nama tokonya sendiri?", "Bisa. Fitur penyamaran pengirim tiga pihak memungkinkan label paket mencantumkan nama dan kontak toko reseller/dropshipper untuk penerima, namun alamat fisik pengembalian retur di sistem kurir tetap terkunci kembali ke gerai Anda."],
       ["Bagaimana jika penerima menolak paket dan kiriman dikembalikan (retur)?", "Saat paket retur tiba kembali di gerai, kasir memindainya ke Meja Retur. Sistem mencatat posisi rak dan membuat Kode Ambil unik untuk dikirim ke pengirim asli agar penyerahan barang retur tercatat sah."],
       ["Bagaimana cara mencegah paket salah diserahkan ke kurir ekspedisi lain?", "Gunakan menu Pickup & Surat Jalan sebelum menyerahkan tumpukan paket sore hari. Ketika kasir memilih kurir (misalnya J&T), pemindaian barcode resi milik ekspedisi lain akan langsung ditolak di layar."],
-      ["Apakah data nomor HP penerima aman pada halaman lacak publik?", "Sangat aman. Halaman lacak publik hanya menampilkan inisial nama serta kota/kecamatan sesuai prinsip pelindungan data pribadi (UU PDP). Rincian lengkap hanya terbuka apabila pelacak memasukkan 4 digit terakhir nomor HP penerima yang tepat."],
+      ["Apakah data nomor HP penerima aman pada halaman lacak publik?", "Halaman lacak publik hanya menampilkan inisial nama serta kota/kecamatan sesuai prinsip pelindungan data pribadi (UU PDP). Rincian lengkap hanya terbuka apabila pelacak memasukkan 4 digit terakhir nomor HP penerima yang tepat."],
     ],
   ],
 ]
@@ -997,8 +997,8 @@ ${l?.privacy_contact_email ? `<div><dt>Kontak pelindungan data pribadi</dt><dd><
 ${l?.legal_name ? `<div><dt>Penyelenggara</dt><dd>${e(l.legal_name)}</dd></div>` : ""}
 ${l?.registered_address ? `<div><dt>Alamat terdaftar</dt><dd>${e(l.registered_address)}</dd></div>` : ""}
 </dl>
-<div class="row">${waDigits ? `<a class="cta ghost" href="https://wa.me/62${e(waDigits)}" rel="noopener">${IC.chat} Chat WhatsApp Resmi</a>` : ""}<a class="cta" href="${e(app)}/daftar-akun">Ajukan Pendaftaran Gerai</a></div>
-<p class="cp-note">Sudah punya gerai? <a href="${e(app)}/masuk">Masuk ke ruang kerja gerai</a>.</p>
+<div class="row">${waDigits ? `<a class="cta ghost" href="https://wa.me/62${e(waDigits)}" rel="noopener">${IC.chat} Chat WhatsApp Resmi</a>` : ""}<a class="cta" href="${e(app)}/daftar-akun">Daftar Gerai</a></div>
+<p class="cp-note">Sudah punya gerai? <a href="${e(app)}/masuk">Masuk ke Beranda Gerai</a>.</p>
 </section>
 <section class="cpanel" aria-labelledby="pengirim-title">
 <h2 id="pengirim-title">Pengirim / Penerima Paket di Salah Satu Gerai</h2>

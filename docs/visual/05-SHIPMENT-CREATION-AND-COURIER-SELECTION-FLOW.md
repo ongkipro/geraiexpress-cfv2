@@ -6,21 +6,21 @@ This document details the end-to-end UX of creating a shipment and choosing a co
 
 ## 1. Six-Stage Single-Screen Flow (Zero Page-Reload Friction)
 
-DEC-237: every stage runs on **one** screen, `Buat Pengiriman › Kiriman Satuan` (`/kasir`). At ≥ 1024 px the left
+DEC-237: every stage runs on **one** screen, `Buat Kiriman › Kiriman Satuan` (`/kasir`). At ≥ 1024 px the left
 60 % holds stages 1–4 as three `SectionCard`s and the right 40 % is the sticky `Ringkasan & Pembayaran` card (stage 5);
 below 1024 px it is one column with a sticky bottom checkout bar. The INV is allocated only when the primary is
 pressed (freeze → parties → payment → issue, one tap); `/kiriman/:slug` remains the page for existing drafts, QR
 pre-bookings and issued shipments.
 
 ```text
-┌ Breadcrumb: Buat Pengiriman › Kiriman Satuan ───────────────────────────────────────────────────────┐
+┌ Breadcrumb: Buat Kiriman › Kiriman Satuan ───────────────────────────────────────────────────────┐
 │ [ Pindai QR pelanggan atau ketik INV ________________________ ] [Buka]                              │
 ├──────────────────────────── 60 % ─────────────────────────┬──────────── 40 % (sticky) ──────────────┤
 │ 1. Tujuan & berat                                         │ Ringkasan & Pembayaran                  │
 │  [Non-COD|COD Barang|COD Ongkir]  Kecamatan tujuan        │  Ekspedisi            J&T Express       │
 │  Berat 1000 [gram|kg]  P×L×T   Nilai barang  [ ] DG       │  Berat ditagih        1 kg              │
 │  Packing ▾   [x] Biaya layanan loket   [Cek Ongkir]       │  Ongkir publish       Rp 12.500         │
-│ 2. Pilih ekspedisi  [Reguler (7)|Cargo ≥ 5 kg]  [👁]       │  Biaya layanan loket  Rp 2.000          │
+│ 2. Pilih ekspedisi  [Reguler (7)|Kargo ≥ 5 kg]  [👁]       │  Biaya layanan loket  Rp 2.000          │
 │  J&T Express  Rp 12.500  [Terpilih]                       │  Bayar di loket       Rp 14.500         │
 │  J&T ECO · Termurah  Rp 10.500  Ekonomis · tidak DG [Pilih│  (owner) Modal · Estimasi laba          │
 │ 3. Pengirim, label & penerima                             │  [QRIS|Tunai|Transfer|Bayar nanti]      │
@@ -33,7 +33,7 @@ pre-bookings and issued shipments.
 ```
 
 ```text
-[Open `Kiriman Satuan`]  ──or──►  [Scan QR / Enter `INV` from `<slug>.geraimitra.com`]
+[Open `Kiriman Satuan`]  ──or──►  [Pindai QR / Enter `INV` from `<slug>.geraimitra.com`]
           │                                            │
           ▼                                            ▼
  Empty form (no INV yet)                       Claims the `8k4m2p7` pre-booking
@@ -64,7 +64,7 @@ pre-bookings and issued shipments.
  STAGE 6: Issued AWB State!
           • Auto-prints the outlet's default format (`10×15 · Paket + Bukti`, `10×10 · Paket saja`,
             `10×15 · Paket saja`, or 58 mm roll — DEC-224) + 1-tap WhatsApp receipt share
-          • Quick buttons: `[ + Kiriman Baru ]` or `[ + Tambah Paket Pengirim Ini ]`
+          • Quick buttons: `[ + Buat Kiriman ]` or `[ + Tambah Paket Pengirim Ini ]`
 ```
 
 ### 1.1 Density rules for `/kasir` (TASK-729)
@@ -152,7 +152,7 @@ pre-bookings and issued shipments.
 ┌──────────────────────────────────────┐          ┌──────────────────────────────────────┐
 │ ← INV #8K4M2P7     [🟢 Printer 100mm]│          │ ✅ RESI TERBIT — INV #8K4M2P7        │
 ├──────────────────────────────────────┤          │ J&T EZ · AWB: JX88 2910 4412         │
-│ [📷 Scan QR dari Rumah]              │          │ Kode Sortir : BDO-CBL02              │
+│ [📷 Pindai QR dari Rumah]              │          │ Kode Sortir : BDO-CBL02              │
 │                                      │          │ LUNAS · QRIS gerai · Rp 27.000       │
 │ 1. Tujuan & Berat                    │          ├──────────────────────────────────────┤
 │ [● Non-COD] [COD Barang] [COD Ongkir]│          │ [ 🖨️ Cetak 10×15 Paket + Bukti  ]    │
@@ -161,7 +161,7 @@ pre-bookings and issued shipments.
 │ Ukuran: [30]×[20]×[15] cm → Tagih 2kg│          │ [ 💬 Info Resi ke WA Penerima   ]    │
 │                                      │          ├──────────────────────────────────────┤
 │ 2. Pilih Ekspedisi   [● Reg] [Cargo] │          │ [ + Tambah Paket Pengirim Ini ]      │
-│ (●) J&T EZ (2-3 hr) 🥇    Rp 24.000  │          │ [ + Kiriman Baru (Pelanggan Lain) ]  │
+│ (●) J&T EZ (2-3 hr) 🥇    Rp 24.000  │          │ [ + Buat Kiriman (Pelanggan Lain) ]  │
 │ ( ) SiCepat REG ⚡        Rp 26.000  │          └──────────────────────────────────────┘
 │                                      │
 │ 3. Pengirim: [Toko Hijab Nisa 🎭  ▾] │

@@ -346,7 +346,7 @@ export function CopyField({ label, value, action, copyLabel = "Salin" }: { label
             type="button"
             variant="outline"
             onClick={() => {
-              void navigator.clipboard?.writeText(value).catch(() => undefined)
+              void navigator.clipboard?.writeText(value)?.catch(() => undefined)
               setCopied(true)
               setTimeout(() => setCopied(false), 2000)
             }}

@@ -18,7 +18,7 @@ const NAV: Array<{ to: string; label: string; icon: typeof StoreIcon; children?:
     label: "Gerai",
     icon: StoreIcon,
     children: [
-      { to: "/gerai", label: "Pengajuan Baru" },
+      { to: "/gerai", label: "Perlu Ditinjau" },
       { to: "/gerai?tab=direktori", label: "Direktori Gerai" },
       { to: "/gerai?tab=domain", label: "Domain Mitra" },
     ],
@@ -38,7 +38,7 @@ const NAV: Array<{ to: string; label: string; icon: typeof StoreIcon; children?:
     label: "Pengawasan",
     icon: ActivityIcon,
     children: [
-      { to: "/pengawasan", label: "Pantauan Kiriman & Sync" },
+      { to: "/pengawasan", label: "Pantauan Kiriman & Sinkronisasi" },
       { to: "/pengawasan?tab=risiko", label: "Radar Risiko COD" },
     ],
   },
@@ -57,7 +57,7 @@ const NAV: Array<{ to: string; label: string; icon: typeof StoreIcon; children?:
 ]
 
 const DETAIL: Array<[RegExp, Crumb[]]> = [
-  [/^\/gerai\/pengajuan\//, [{ label: "Gerai", to: "/gerai" }, { label: "Pengajuan Baru", to: "/gerai" }, { label: "Detail Pengajuan" }]],
+  [/^\/gerai\/pengajuan\//, [{ label: "Gerai", to: "/gerai" }, { label: "Perlu Ditinjau", to: "/gerai" }, { label: "Detail Pengajuan" }]],
   [/^\/gerai\/[^/]+$/, [{ label: "Gerai", to: "/gerai" }, { label: "Direktori Gerai", to: "/gerai?tab=direktori" }, { label: "Detail Gerai" }]],
   [/^\/tarif\/[^/]+$/, [{ label: "Tarif & Kurir", to: "/tarif" }, { label: "Tarif Gerai" }]],
 ]
@@ -117,7 +117,7 @@ export function ConsoleShell({ environment, userName, userEmail, pending }: { en
       label: n.label,
       icon: n.icon,
       active: section === n,
-      badge: n.to === "/gerai" && pending > 0 ? { content: pending, label: `${pending} pengajuan baru` } : null,
+      badge: n.to === "/gerai" && pending > 0 ? { content: pending, label: `${pending} pengajuan perlu ditinjau` } : null,
       children: n.children?.map((c) => ({ ...c, active: c === on })),
     }
   }

@@ -7,6 +7,8 @@ import { api, ApiError } from "../../lib/api"
 
 interface StatusData {
   application: { state: string; business_name: string; slug: string; decision_reason: string | null; onboarding_state: string | null; tenant_status: string; auto_retry?: boolean } | null
+  /** Name of the member's gerai when it is suspended and they have no application of their own. */
+  suspendedGerai?: string | null
 }
 
 // DEC-264: a gerai is active as soon as the form is sent; only a re-submission after a rejection waits for a person.
@@ -35,15 +37,16 @@ export function DaftarStatusPage() {
       .catch((e) => setError(e instanceof ApiError ? e.body.message : "Status tidak dapat dimuat."))
   }, [])
   useEffect(load, [load])
-  if (error) return <AuthCard title="Status Pengajuan" corner={<LogoutLink />}><FormAlert>{error}</FormAlert><Button variant="outline" onClick={() => { setError(null); load() }}>Coba lagi</Button></AuthCard>
-  if (!data) return <AuthCard title="Status Pengajuan"><div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat status"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-11 w-full" /></div></AuthCard>
+  if (error) return <AuthCard title="Status Pendaftaran" corner={<LogoutLink />}><FormAlert>{error}</FormAlert><Button variant="outline" onClick={() => { setError(null); load() }}>Coba lagi</Button></AuthCard>
+  if (!data) return <AuthCard title="Status Pendaftaran"><div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat status"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-11 w-full" /></div></AuthCard>
   const a = data.application
-  if (!a) return <AuthCard title="Status Pengajuan" description="Anda belum mengirim pengajuan gerai." corner={<LogoutLink />}><Link to="/daftar" className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground">Isi pengajuan</Link></AuthCard>
+  if (!a && data.suspendedGerai) return <AuthCard title={data.suspendedGerai} corner={<LogoutLink />}><FormAlert>Gerai ini sedang dibekukan oleh GeraiExpress. Hubungi pemilik gerai atau bantuan@geraiexpress.com untuk informasi lebih lanjut.</FormAlert></AuthCard>
+  if (!a) return <AuthCard title="Status Pendaftaran" description="Anda belum mendaftarkan gerai." corner={<LogoutLink />}><Link to="/daftar" className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground">Daftarkan gerai</Link></AuthCard>
   const connected = a.onboarding_state === "connected" || a.onboarding_state === "byok_connected"
   const reached = a.state === "approved" ? (connected ? 3 : 2) : 1
   return (
-    <AuthCard title="Status Pengajuan" description={`${a.business_name} · ${a.slug}.geraimitra.com`} corner={<LogoutLink />}>
-      <ol className="flex flex-col gap-3" aria-label="Tahap pengajuan">
+    <AuthCard title="Status Pendaftaran" description={`${a.business_name} · ${a.slug}.geraimitra.com`} corner={<LogoutLink />}>
+      <ol className="flex flex-col gap-3" aria-label="Tahap pendaftaran">
         {STEPS.map((s, i) => (
           <li key={s} className="flex items-center gap-3 text-base md:text-sm">
             <span className={`flex size-8 items-center justify-center rounded-full border text-base md:text-sm font-semibold tabular-nums ${i < reached ? "border-primary bg-primary text-primary-foreground" : "border-border text-muted-foreground"}`} aria-hidden>{i + 1}</span>
@@ -74,7 +77,7 @@ export function DaftarStatusPage() {
                   ? "Gerai Anda sudah aktif, tetapi akun pengiriman Mengantar belum bisa dibuat dengan data yang dikirim. Hubungi bantuan@geraiexpress.com agar tim kami membantu; pengiriman belum bisa dibuat."
                   : "Gerai Anda sudah aktif dan Anda sudah bisa masuk untuk menyiapkannya. Akun pengiriman Mengantar sedang dihubungkan; sistem mencoba ulang beberapa kali sehari. Bila belum terhubung dalam satu jam, hubungi bantuan@geraiexpress.com."}
           </p>
-          <Link to="/" className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground">Masuk ke Dashboard</Link>
+          <Link to="/" className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground">Masuk ke Beranda</Link>
         </div>
       ) : (
         <p className="text-base md:text-sm text-muted-foreground">Pengajuan ini perlu diperiksa tim GeraiExpress. Kami kirim email saat ada keputusan. Butuh bantuan? Hubungi bantuan@geraiexpress.com.</p>

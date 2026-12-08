@@ -79,6 +79,13 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-738 (Scan fixes: unknown Mengantar answers, interrupted dispatches, copy and vocabulary, DEC-267, R4):**
+  DONE 2026-12-09 (branch `task-736`; `docs/review/TASK-738/`). Requirement: a create, pay or cancel whose answer
+  from Mengantar is not a 4xx refusal is read back, never treated as refused; a dispatch or cancel cut off by an
+  object restart recovers by read-back; an accepted payment without an AWB yet is never sent again; the first
+  Super Admin endpoint refuses when its secret is unset; one word per thing in the workspace (DEC-267); no browser
+  `confirm`; `/panduan` screenshots without nested frames. Done when: `pnpm check` and `pnpm e2e` pass and the
+  new dispatch tests (pay once, interrupted dispatch) pass.
 - **TASK-737 (Phone choice lists and dates use shadcn components, DEC-265, R1, owner directive 2026-12-08):** DONE
   2026-12-08 (branch `task-736`; reviews in `docs/review/TASK-737/`). Requirement: no platform `<select>` or
   `input type="date"` in the gerai workspace. Done-when: `rg -n --case-sensitive '<select[ >]|type="date"' apps/web-app/src` finds no

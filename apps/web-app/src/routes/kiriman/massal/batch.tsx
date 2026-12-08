@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { ConfirmButton } from "../../../components/admin/confirm-button"
 import { Link, useParams } from "@tanstack/react-router"
 import { PrinterIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
@@ -42,7 +43,7 @@ export function BatchPage() {
       })
       .catch((e) => {
         if (mine !== gen.current) return
-        setErrState({ batch, msg: e instanceof ApiError ? e.body.message : "Batch tidak dapat dimuat." })
+        setErrState({ batch, msg: e instanceof ApiError ? e.body.message : "Paket Massal tidak dapat dimuat." })
         setLoadedBatch(batch)
       })
   }, [batch])
@@ -66,7 +67,7 @@ export function BatchPage() {
   }, [busy, load])
   const error = errState?.batch === batch ? errState.msg : null
   if (error) return <div><PageTitle title="Paket Massal" /><ErrorState message={error} onRetry={load} /></div>
-  if (!v || loadedBatch !== batch) return <div><PageTitle title="Paket Massal" /><LoadingState label="Memuat batch" /></div>
+  if (!v || loadedBatch !== batch) return <div><PageTitle title="Paket Massal" /><LoadingState label="Memuat Paket Massal" /></div>
   const ready = v.rows.filter((r) => r.state === "ready")
   const fix = v.rows.filter((r) => r.state === "needs_fix" || r.state === "pending")
   const created = v.rows.filter((r) => r.state === "created")
@@ -257,7 +258,7 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
     try {
       const res = await fetch(`/api/app/bulk/${v.batch.id}/pay`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify({ method, cashReceivedIdr: method === "tunai" ? cashNum : undefined }) })
       const j = (await res.json().catch(() => null)) as { ok: boolean; data?: { totalIdr: number; changeIdr: number | null }; error?: { message: string } } | null
-      if (!j?.ok) setMsg({ tone: "danger", text: j?.error?.message ?? "Pembayaran batch gagal dicatat. Coba lagi." })
+      if (!j?.ok) setMsg({ tone: "danger", text: j?.error?.message ?? "Pembayaran Paket Massal gagal dicatat. Coba lagi." })
       else {
         setMsg({ tone: "safe", text: `Lunas ${rp(j.data!.totalIdr)}${j.data!.changeIdr ? ` · kembalian ${rp(j.data!.changeIdr)}` : ""}.` })
         reload()
@@ -287,7 +288,6 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
   }
   async function cancelUnissued() {
     if (cancelling) return
-    if (!window.confirm(`Batalkan ${unissued.length} kiriman yang belum terbit?`)) return
     setCancelling(true)
     try {
       const r = await api<{ cancelled: number; skipped: number }>(`/bulk/${v.batch.id}/cancel-unissued`, { body: {} })
@@ -303,9 +303,9 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
     <Panel as="div" className="mt-5 flex flex-col gap-4">
       <p className="text-base md:text-sm font-medium">{v.batch.state === "dispatching" ? `Menerbitkan resi… ${issued.length} dari ${v.rows.filter((r) => r.state === "created").length}` : `${issued.length} resi terbit`}</p>
       {paid ? (
-        <p className="text-base md:text-sm text-safe font-medium">Batch sudah lunas{v.batch.change_idr ? ` · kembalian ${rp(v.batch.change_idr)}` : ""}.</p>
+        <p className="text-base md:text-sm text-safe font-medium">Paket Massal sudah lunas{v.batch.change_idr ? ` · kembalian ${rp(v.batch.change_idr)}` : ""}.</p>
       ) : v.batch.counter_payment_status === "not_required" || v.totals.due === 0 ? (
-        <p className="text-base md:text-sm font-medium">Tidak ada pembayaran di loket untuk batch ini (semua COD).</p>
+        <p className="text-base md:text-sm font-medium">Tidak ada pembayaran di loket untuk Paket Massal ini (semua COD).</p>
       ) : (
         <div className="flex flex-wrap items-end gap-3">
           <ToggleGroup value={[method]} onValueChange={(x) => x[0] && setMethod(x[0] as typeof method)} variant="outline" aria-label="Cara bayar" className="flex-wrap">
@@ -329,7 +329,7 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={printing || issued.length === 0} onClick={printAll}><PrinterIcon aria-hidden /> {printing ? "Menyiapkan…" : `Cetak Semua (${issued.length})`}</Button>
-        {unissued.length ? <Button variant="ghost" disabled={cancelling} onClick={cancelUnissued}>{cancelling ? "Membatalkan…" : `Batalkan yang Belum Terbit (${unissued.length})`}</Button> : null}
+        {unissued.length ? <ConfirmButton variant="ghost" disabled={cancelling} confirmLabel={`Ya, batalkan ${unissued.length} kiriman`} onConfirm={() => void cancelUnissued()}>{cancelling ? "Membatalkan…" : `Batalkan yang Belum Terbit (${unissued.length})`}</ConfirmButton> : null}
       </div>
     </Panel>
   )
