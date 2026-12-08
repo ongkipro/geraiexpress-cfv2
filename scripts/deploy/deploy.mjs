@@ -2,6 +2,7 @@
 // Unified zero-downtime deploy pipeline for staging & production:
 //   secrets-env run -- pnpm deploy:staging [--skip-build] [--dry-run]
 //   secrets-env run -- pnpm deploy:production [--skip-build] [--dry-run]
+//   secrets-env run -- pnpm deploy:staging --local-ci   (DEC-266: hosted CI unavailable; runs the CI steps here)
 //
 // Runs the exact ordered pipeline used by CI (deploy-staging.yml / deploy-production.yml):
 //   0. Pre-flight guards: clean git working tree on `main` + hosted `ci.yml` status check (TASK-712)
@@ -19,6 +20,7 @@ const { values } = parseArgs({
     env: { type: "string" },
     "skip-build": { type: "boolean", default: false },
     "dry-run": { type: "boolean", default: false },
+    "local-ci": { type: "boolean", default: false },
   },
 })
 
@@ -139,8 +141,18 @@ console.log(`\n==> [${target}] Pre-flight: main @ ${sha.slice(0, 7)} (clean tree
 
 // Guard 2 (TASK-712 / DEC-253): require a completed, green hosted ci.yml run for the exact HEAD SHA before touching
 // remote migrations or Worker deployment (Sol P1).
+if (values["local-ci"]) {
+  // DEC-266: staging only. The same two steps as ci.yml run here on the exact commit, and a failure stops the deploy.
+  if (target !== "staging") {
+    console.error("deploy: --local-ci is for staging only. Production needs a green hosted ci.yml run.")
+    process.exit(2)
+  }
+  run("Local CI: pnpm check", "pnpm", ["check"])
+  run("Local CI: pnpm e2e", "pnpm", ["e2e"])
+  console.log(`deploy: local CI (${sha.slice(0, 7)}): PASS`)
+}
 let runs
-try {
+if (!values["local-ci"]) try {
   const raw = capture("gh", ["run", "list", "--workflow", "ci.yml", "--commit", sha, "--limit", "5", "--json", "status,conclusion,url"])
   runs = JSON.parse(raw)
 } catch {
@@ -148,7 +160,7 @@ try {
   process.exit(2)
 }
 const passedRun = Array.isArray(runs) ? runs.find((r) => r.status === "completed" && r.conclusion === "success") : null
-if (!passedRun) {
+if (!values["local-ci"] && !passedRun) {
   const latest = Array.isArray(runs) && runs.length > 0 ? runs[0] : null
   console.error(
     latest
@@ -157,7 +169,7 @@ if (!passedRun) {
   )
   process.exit(2)
 }
-console.log(`deploy: hosted ci.yml (${sha.slice(0, 7)}): PASS ${passedRun.url ?? ""}`)
+if (passedRun) console.log(`deploy: hosted ci.yml (${sha.slice(0, 7)}): PASS ${passedRun.url ?? ""}`)
 
 if (!values["skip-build"]) {
   run("Build web-app & web-owner", "pnpm", ["build"])
