@@ -254,6 +254,9 @@ export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: O
 export function rejectionCopy(providerMessage: string | null | undefined): { code: string; message: string } {
   const m = providerMessage ?? ""
   if (/double coverage/i.test(m)) return { code: "AREA_RESTRICTED", message: "area tujuan dibatasi pengaturan Double Coverage Area di akun Mengantar gerai." }
+  // Mengantar 2.0.8 (create-order "Pickup address validation"): a pickup address with a separate return address needs
+  // both locations on Java Island; otherwise every courier is refused before any order or balance deduction.
+  if (/different return address outside java/i.test(m)) return { code: "PICKUP_RETURN_ADDRESS", message: "alamat jemput gerai di Mengantar memakai alamat retur terpisah, jadi alamat jemput dan alamat retur harus sama-sama di Pulau Jawa. Matikan alamat retur terpisah di akun Mengantar atau pakai alamat jemput lain, lalu coba lagi." }
   // Only the documented destination reason; any other "No order was created: …" cause stays generic.
   if (/cannot ship any of the orders to their destination/i.test(m)) return { code: "DESTINATION_CLOSED", message: "kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi." }
   return { code: "ORDER_REJECTED", message: "periksa data penerima dan isi paket, lalu coba lagi." }

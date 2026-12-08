@@ -140,9 +140,10 @@ export function CustomerDisplayButton({ display, owner }: { display: ReturnType<
 
   return (
     <>
-      <Button type="button" variant="outline" onClick={() => { setOpen(true); display.refresh() }} aria-label={`Layar Pelanggan${paired ? " (terhubung)" : ""}`}>
+      <Button type="button" variant="ghost" className="shrink-0 text-slate-600" onClick={() => { setOpen(true); display.refresh() }} aria-label={`Layar Pelanggan${paired ? " (terhubung)" : ""}`}>
         <MonitorIcon aria-hidden />
-        Layar Pelanggan
+        {/* Phones: the icon and the state dot only (a second screen is a desk set-up); the name stays the button's label. */}
+        <span className="hidden sm:inline">Layar Pelanggan</span>
         <span aria-hidden className={`size-2 rounded-full ${paired ? "bg-emerald-500" : "bg-slate-300"}`} />
       </Button>
       {/* Closing drops the one-time QR view: reopening shows the pairing status with `Buat Kode Baru` (Sol R1 F3 path). */}

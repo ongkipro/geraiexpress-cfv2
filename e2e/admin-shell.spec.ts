@@ -56,8 +56,8 @@ test("courier rows: one tab stop per category, arrows move from the focused row"
   test.skip(info.project.name !== "desktop-1280", "keyboard flow checked once on desktop")
   await seeded(page, "e2e-rapi-a")
   await page.goto(`${APP}/kasir`)
-  // DEC-251A: a walk-in price check picks the district in card 2 (`Cek kecamatan tujuan saja dulu`); the quote runs itself.
-  await page.getByRole("button", { name: "Cek kecamatan tujuan saja dulu" }).click()
+  // DEC-251A: a walk-in price check picks the district in card 2 (`Cek ongkir tanpa penerima`); the quote runs itself.
+  await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
   await page.getByRole("button", { name: "5 kg" }).click()

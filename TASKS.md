@@ -79,6 +79,18 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-729 (Kasir declutter on desktop and phone + Mengantar return-address refusal, R2, owner review 2026-12-07):**
+  DONE 2026-12-07 (branch `task-729`; codex R1–R4 in `docs/review/TASK-729/`). Requirement: the owner found `/kasir`
+  too dense and confusing — (a) the courier list broke at 768/1280 (names cut to "J&…", one word per line) and must be
+  a table only when its own panel is ≥ 48 rem, stacked rows otherwise; (b) one header tool row, one filled primary per
+  screen, contact suggestions titled so they are not read as chosen, the label preset only after a sender, the weight
+  conversion only in kg, `Cek Ongkir` only when the request is complete with the panel naming what is missing, a
+  one-line empty summary; (c) Mengantar 2.0.8's 400 "Different return address outside Java" gets its own Indonesian
+  copy (`PICKUP_RETURN_ADDRESS`) instead of the generic recipient hint. Allowed paths:
+  `apps/web-app/src/{routes/kasir/{index,quote-panel,display-dialog}.tsx,routes/kiriman/detail.tsx,components/{weight-input,masking/preset-picker}.tsx}`,
+  `apps/worker/src/do/gerai-vault/dispatch/index.ts`, `apps/worker/test/dispatch/dispatch.test.ts`, kasir e2e specs,
+  `docs/visual/05` §1.1, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-729/`. Done when: no overflow and full service
+  names at 390/768/1280; the missing list equals `ready`; the dispatch unit test maps the new refusal; kasir specs pass.
 - **TASK-728 (Sheets fit above the keyboard, WebKit iPhone project, auth brand tokens, R2, follow-up of TASK-727):**
   DONE 2026-12-07; STAGING `a080c61` (Worker `2bde16c4`) (branch `task-728`; codex R1–R2 in `docs/review/TASK-728/`). Requirement: close the gaps left after
   TASK-727 — (a) on phones with the keyboard open every `Sheet` spans the visible area and scrolls inside it (the

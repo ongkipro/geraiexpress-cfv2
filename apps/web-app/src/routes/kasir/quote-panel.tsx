@@ -254,7 +254,13 @@ export function useQuoteForm(initial: QuoteInitial | undefined, hooks: QuoteHook
   }
 
   // Same 10–100,000 g bounds as the Worker (Sol R1-2): a cleared or out-of-range weight is never quoted.
-  const ready = /^[0-9a-f]{24}$/.test(current.destinationAreaId) && isWeightInBounds(gram) && (kind !== "cod_goods" || (current.codGoodsIdr ?? 0) >= 10_000)
+  // `missing` names each unmet rule so the panel can say what to fix; `ready` is exactly "nothing missing".
+  const missing = [
+    !/^[0-9a-f]{24}$/.test(current.destinationAreaId) ? "tujuan" : null,
+    !isWeightInBounds(gram) ? "berat (10 g–100 kg)" : null,
+    kind === "cod_goods" && (current.codGoodsIdr ?? 0) < 10_000 ? "harga barang COD (min. Rp10.000)" : null,
+  ].filter((x): x is string => !!x)
+  const ready = missing.length === 0
   useLayoutEffect(() => {
     keys.current = { current: currentKey, quoted: quotedKey }
   })
@@ -282,7 +288,7 @@ export function useQuoteForm(initial: QuoteInitial | undefined, hooks: QuoteHook
   return {
     owner, pos, kind, setKind, feeMode, setFeeMode, area, setArea, gram, setGram, dims, setDims, goods, setGoods, declared, setDeclared, dg, setDg,
     tab, setTab, showMargin, toggleMargin, packing, setPacking, serviceFee, setServiceFee, feeAllowed, mode,
-    data, req, errors, error, loading, stale, ready, submit, cards, counts, clearQuoteDestination,
+    data, req, errors, error, loading, stale, ready, missing, submit, cards, counts, clearQuoteDestination,
   }
 }
 export type QuoteForm = ReturnType<typeof useQuoteForm>
@@ -381,14 +387,15 @@ export function PackageFields({ f, disclosure, children, extra, extraFilled = fa
   )
 }
 
-const COLS = "md:grid-cols-[minmax(0,10.5rem)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,7.5rem)_5.5rem]"
-const COLS_MARGIN = "md:grid-cols-[minmax(0,9.5rem)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,7.25rem)_minmax(0,8.25rem)_5.25rem]"
-const COLS_CHOOSE = "md:grid-cols-[minmax(0,10rem)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,8rem)_auto]"
-const COLS_CHOOSE_MARGIN = "md:grid-cols-[minmax(0,9.5rem)_minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,7.5rem)_minmax(0,8.5rem)_auto]"
+const COLS = "@3xl:grid-cols-[minmax(0,10.5rem)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,7.5rem)_5.5rem]"
+const COLS_MARGIN = "@3xl:grid-cols-[minmax(0,9.5rem)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,7.25rem)_minmax(0,8.25rem)_5.25rem]"
+const COLS_CHOOSE = "@3xl:grid-cols-[minmax(0,10rem)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,8rem)_auto]"
+const COLS_CHOOSE_MARGIN = "@3xl:grid-cols-[minmax(0,9.5rem)_minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,7.5rem)_minmax(0,8.5rem)_auto]"
 
 /**
  * `4. Pilihan Ekspedisi`: a compact horizontal control bar (title, destination, Reguler/Cargo tabs, `Cek Ongkir` /
- * `Hitung Ulang`, owner margin toggle) above a full-width cheapest-first courier table from 768px (stacked rows below).
+ * `Hitung Ulang`, owner margin toggle) above a cheapest-first courier table when the panel itself is ≥ 48rem wide
+ * (container query: the `/kasir` column beside the summary is narrower than the viewport), stacked rows below that.
  * `select` is the POS mode — each row is a radio (`aria-checked`, arrows move and select); otherwise each row is a list
  * item with the `onChoose` button.
  */
@@ -414,7 +421,7 @@ export function CourierResults({
   const margin = owner && f.showMargin
   const cols = onChoose ? (margin ? COLS_CHOOSE_MARGIN : COLS_CHOOSE) : margin ? COLS_MARGIN : COLS
   return (
-    <Panel className="flex flex-col gap-4" aria-labelledby="pilih-ekspedisi">
+    <Panel className="@container flex flex-col gap-4" aria-labelledby="pilih-ekspedisi">
       <div className="flex flex-col gap-3 border-b border-slate-100 pb-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
@@ -430,10 +437,14 @@ export function CourierResults({
                 {f.showMargin ? <EyeOffIcon aria-hidden /> : <EyeIcon aria-hidden />} Laba pemilik
               </Button>
             ) : null}
-            <Button type="button" variant={data ? "outline" : "default"} size="sm" onClick={() => void f.submit()} disabled={f.loading}>
-              {data ? <RefreshCwIcon aria-hidden /> : null}
-              {f.loading ? "Menghitung…" : data ? "Hitung Ulang" : "Cek Ongkir"}
-            </Button>
+            {/* Rates come by themselves once the request is complete; the button only skips the wait or refreshes, so it
+                is not offered while something is still missing (the panel says what). */}
+            {f.ready ? (
+              <Button type="button" variant="outline" size="sm" onClick={() => void f.submit()} disabled={f.loading}>
+                {data ? <RefreshCwIcon aria-hidden /> : null}
+                {f.loading ? "Menghitung…" : data ? "Hitung Ulang" : "Cek Ongkir"}
+              </Button>
+            ) : null}
           </div>
         </div>
         {data ? (
@@ -445,18 +456,21 @@ export function CourierResults({
       </div>
 
       <div className="flex min-w-0 flex-col gap-2">
-          {f.loading && !data ? <LoadingState label="Menghitung ongkir semua ekspedisi" rows={4} /> : f.error ? <ErrorState message={f.error} onRetry={() => void f.submit()} /> : !data ? (
-            <p className="rounded-lg border border-dashed border-slate-200 px-4 py-6 text-sm text-muted-foreground">{empty}</p>
+          {f.loading && !data && f.ready ? <LoadingState label="Menghitung ongkir semua ekspedisi" rows={4} /> : f.error && f.ready ? <ErrorState message={f.error} onRetry={() => void f.submit()} /> : !data ? (
+            <div className="rounded-lg border border-dashed border-slate-200 px-4 py-5 text-sm text-muted-foreground">
+              <p>{empty}</p>
+              {f.missing.length ? <p data-quote-missing className="mt-1 font-medium text-slate-700">Perlu dilengkapi: {f.missing.join(", ")}.</p> : null}
+            </div>
           ) : (
             <>
               {stale ? (
                 <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-sm text-warn">
-                  {f.ready ? "Data paket berubah — ongkir dihitung ulang otomatis. Pilih ekspedisi lagi setelah tarif baru tampil." : "Data paket berubah. Lengkapi data lalu tekan Cek Ongkir lagi sebelum memilih ekspedisi."}
+                  {f.ready ? "Data paket berubah — ongkir dihitung ulang otomatis. Pilih ekspedisi lagi setelah tarif baru tampil." : `Data paket berubah. Lengkapi ${f.missing.join(", ")} — ongkir dihitung ulang otomatis.`}
                 </p>
               ) : null}
               {cards.length === 0 ? <p className="text-sm text-muted-foreground">Tidak ada layanan pada kategori ini.</p> : (
                 <>
-                  <div aria-hidden className={cn("hidden gap-3 border-b border-slate-200 px-3 pb-2 text-xs font-medium text-muted-foreground md:grid", cols)}>
+                  <div aria-hidden className={cn("hidden gap-3 border-b border-slate-200 px-3 pb-2 text-xs font-medium text-muted-foreground @3xl:grid", cols)}>
                     <span>Ekspedisi</span>
                     <span>Layanan</span>
                     <span>Estimasi & berat tagih</span>
@@ -504,7 +518,7 @@ export function CourierResults({
                           onClick={selectable ? () => select!.onSelect(req!, c) : undefined}
                           onKeyDown={selectable ? (e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), select!.onSelect(req!, c)) : undefined}
                           className={cn(
-                            "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg border px-3 py-2.5 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 md:min-h-14",
+                            "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-lg border px-3 py-2.5 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 @3xl:min-h-14",
                             cols,
                             selectable && "cursor-pointer hover:border-slate-300 hover:bg-slate-50/70",
                             checked ? "border-primary bg-accent/60 hover:border-primary hover:bg-accent/60" : "border-slate-200 bg-white",
@@ -514,23 +528,27 @@ export function CourierResults({
                           {/* Ekspedisi. The name is printed beside it: the logo is decorative (cargo/ECO share their courier's logo). */}
                           <span className="flex min-w-0 items-center gap-2.5">
                             <CourierLogo code={c.courierCode ?? c.serviceCode} name={c.courierName || c.name} decorative className={cn(!c.available && "opacity-50")} />
-                            <span className={cn("truncate text-sm font-medium text-slate-900", !c.available && "text-muted-foreground")}>{c.courierName || c.name}</span>
+                            <span className={cn("min-w-0 text-sm font-medium text-slate-900", !c.available && "text-muted-foreground")}>
+                              {c.courierName || c.name}
+                              {/* Stacked rows: the service joins the name line, one line less per row (TASK-729). */}
+                              <span className="font-normal text-slate-600 @3xl:hidden"> · {serviceOf(c)}</span>
+                            </span>
                           </span>
                           {/* Layanan, its badges and the courier rule; on phones the price sits at the row end. */}
-                          <span className="col-span-2 flex min-w-0 flex-col gap-1 md:col-span-1">
+                          <span className="col-span-2 flex min-w-0 flex-col gap-1 @3xl:col-span-1">
                             <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-slate-800">
-                              <span className="truncate">{serviceOf(c)}</span>
+                              <span className="hidden min-w-0 break-words @3xl:inline">{serviceOf(c)}</span>
                               {c.available && medal ? <span className="rounded-full bg-safe-bg px-1.5 py-px text-xs font-semibold text-safe">{medal}</span> : null}
                               {c.available && c.dropOffOnly ? <span className="rounded-full bg-slate-100 px-1.5 py-px text-xs font-medium text-slate-600">Antar sendiri</span> : null}
                             </span>
                             {c.available && rule ? <span className="w-fit rounded-md bg-warn-bg px-1.5 py-0.5 text-xs text-warn">{rule}</span> : null}
                           </span>
                           {/* Rules and refusal reasons wrap (never truncated) and describe the radio for assistive tech. */}
-                          <span id={`kurir-${c.serviceCode}-info`} className={cn("text-xs text-muted-foreground tabular-nums", c.available ? "" : "col-span-2 md:col-span-3")}>
+                          <span id={`kurir-${c.serviceCode}-info`} className={cn("text-xs text-muted-foreground tabular-nums", c.available ? "col-span-2 @3xl:col-span-1" : "col-span-2 @3xl:col-span-3")}>
                             {c.available ? [c.eta ?? "—", `tagih ${(c.billableWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? "antar ke agen ekspedisi" : null].filter(Boolean).join(" · ") : c.unavailableReason}
                           </span>
                           {c.available ? (
-                            <span className="col-start-2 row-start-1 flex flex-col items-end text-right tabular-nums md:col-start-auto md:row-start-auto">
+                            <span className="col-start-2 row-start-1 flex flex-col items-end text-right tabular-nums @3xl:col-start-auto @3xl:row-start-auto">
                               {mode === "none" ? (
                                 <span className="text-sm font-semibold text-slate-950">{rp(c.publishShippingIdr)}</span>
                               ) : (
@@ -543,7 +561,7 @@ export function CourierResults({
                             </span>
                           ) : null}
                           {margin && c.available ? (
-                            <span className="col-span-2 text-xs text-muted-foreground tabular-nums md:col-span-1 md:text-right">
+                            <span className="col-span-2 text-xs text-muted-foreground tabular-nums @3xl:col-span-1 @3xl:text-right">
                               {c.providerNetShippingIdr !== undefined ? (
                                 <>
                                   Modal {rp(c.providerNetShippingIdr)}{typeof c.observedBps === "number" ? ` · ${(c.observedBps / 100).toLocaleString("id-ID")}%` : ""}
@@ -551,15 +569,15 @@ export function CourierResults({
                                 </>
                               ) : null}
                             </span>
-                          ) : margin ? <span className="hidden md:block" /> : null}
+                          ) : margin ? <span className="hidden @3xl:block" /> : null}
                           {select ? (
                             c.available ? (
-                              <span aria-hidden className={cn("col-span-2 inline-flex h-8 items-center justify-center rounded-md border px-2.5 text-xs font-medium md:col-span-1 md:justify-self-end", checked ? "border-primary bg-primary text-primary-foreground" : "border-slate-200 bg-white text-slate-700", !selectable && "opacity-50")}>
+                              <span aria-hidden className={cn("h-8 items-center justify-center rounded-md border px-2.5 text-xs font-medium @3xl:inline-flex @3xl:justify-self-end", checked ? "col-span-2 inline-flex w-fit border-primary bg-primary text-primary-foreground @3xl:col-span-1 @3xl:w-auto" : "hidden border-slate-200 bg-white text-slate-700", !selectable && "opacity-50")}>
                                 {checked ? "✓ Dipilih" : "Pilih"}
                               </span>
                             ) : null
                           ) : onChoose && c.available && req && !stale ? (
-                            <Button type="button" size="sm" variant="outline" className="col-span-2 w-full md:col-span-1 md:w-auto md:justify-self-end" disabled={choosing !== null || f.loading} onClick={async () => { setChoosing(c.serviceCode); try { await onChoose(req, c, { area: f.area, packingName: f.packing, serviceFee: f.serviceFee }) } finally { setChoosing(null) } }}>
+                            <Button type="button" size="sm" variant="outline" className="col-span-2 w-full @3xl:col-span-1 @3xl:w-auto @3xl:justify-self-end" disabled={choosing !== null || f.loading} onClick={async () => { setChoosing(c.serviceCode); try { await onChoose(req, c, { area: f.area, packingName: f.packing, serviceFee: f.serviceFee }) } finally { setChoosing(null) } }}>
                               {choosing === c.serviceCode ? "Memproses…" : (chooseLabel ?? "Pilih")}
                             </Button>
                           ) : null}

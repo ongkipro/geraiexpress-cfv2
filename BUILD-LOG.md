@@ -2046,3 +2046,26 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Staging 2026-12-07: `a080c61` deployed (hosted `ci.yml` `47796852112` green on the first attempt, now with the
   WebKit project; `deploy-staging.yml` `47801626173`, Worker `2bde16c4-1e90-4cf3-8916-eb11bb0002cf`, no D1/DO
   migration, probes 5/5). Production not deployed; waits for the owner's iPhone check.
+
+## 2026-12-07 — TASK-729 kasir declutter (desktop + phone); Mengantar return-address refusal
+
+- Screenshots at 390/768/1280 before the change: at 768 and 1280 the courier table sat in the narrow left column
+  (service names cut to "Re…", estimates one word per line, badges overlapping); on phones four header rows, contact
+  suggestions that looked like a chosen contact, the label preset before any sender, the weight shown three ways,
+  a `Cek Ongkir` button beside "prices appear automatically", and a full-width `Pilih` bar per courier row.
+- `CourierResults` uses a container query: table columns at `@3xl` (panel ≥ 48 rem), else stacked rows with
+  `Kurir · layanan` on one line and `✓ Dipilih` only on the chosen row. `useQuoteForm.missing` lists unmet rules and
+  `ready = missing.length === 0`; the refresh button, retry and loading state follow `ready`, the panel says
+  `Perlu dilengkapi: …`.
+- Header: pickup chip as the only description, one wrapping tool row (scan box keeps `min(15rem, 100%)`), `Layar
+  Pelanggan` icon-only on phones. `Pengirim/Penerima Baru` and `Cek ongkir tanpa penerima` (was `Cek kecamatan tujuan
+  saja dulu`) are text buttons. `PartyPicker` titles its rows `Kontak terbaru` / `Hasil pencarian` from the shown
+  response. `PresetPicker` only after a sender, sentence-case legend, no option descriptions, preview adds `ongkir
+  tidak dicetak` for `Privasi Penerima COD`. Weight `= … g` only in kg. Summary: one line when empty, checklist ≥ 1024 px.
+- Worker: `rejectionCopy` maps Mengantar 2.0.8 "Different return address outside Java…" to `PICKUP_RETURN_ADDRESS`
+  (pickup and return must both be on Java); unit test asserts code and copy.
+- Evidence: re-shot `/kasir` at 390/768/1280 (no overflow, full names); kasir specs on Chromium 390/768/1280; full
+  suite 197 passed / 70 skipped / 1 failed on the pre-review state (`auth-stage` 1440 fit on `/masuk`, untouched page;
+  passed 8/8 when re-run alone); final kasir specs (checkout, quote, pos-guards, contacts, mobile-search) 51/51 on the
+  approved state; `pnpm check` PASS (unit 310, Workers 528, bundle audit 182 files, 0 source maps). Codex R1–R4 (R4
+  APPROVE) in `docs/review/TASK-729/`.

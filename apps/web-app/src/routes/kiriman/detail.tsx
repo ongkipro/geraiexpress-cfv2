@@ -186,7 +186,10 @@ export function PartyPicker({
   const shortQ = trimmedQ.length > 26 ? `${trimmedQ.slice(0, 26)}…` : trimmedQ
   return (
     <div className="flex flex-col gap-2">
-      <Input aria-label={`Cari ${label.toLowerCase()}`} placeholder={`Cari ${label.toLowerCase()} (nama atau nomor HP)`} value={q} onChange={(e) => setQ(e.target.value)} type="search" />
+      <Input aria-label={`Cari ${label.toLowerCase()}`} placeholder={`Cari nama atau nomor HP`} value={q} onChange={(e) => setQ(e.target.value)} type="search" />
+      {/* TASK-729: the list is suggestions, not a choice already made — say which list it is. */}
+      {/* Titled by the query the shown rows answer (not the one being typed); the list is by last update, so "terbaru". */}
+      {items.length ? <p className="-mb-1 text-xs font-medium text-muted-foreground">{res.key.slice(`${kind}:${limit}:`.length).trim() ? "Hasil pencarian" : "Kontak terbaru"} · pilih satu</p> : null}
       <ul className="flex flex-col divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white" aria-label={`Pilihan ${label.toLowerCase()}`}>
         {items.map((c) => (
           <li key={c.id}>

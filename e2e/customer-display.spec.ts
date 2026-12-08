@@ -89,8 +89,8 @@ test("Layar Pelanggan: pasangkan HP tanpa login → rincian & QRIS → terima ka
   expect(await device.cookies()).toEqual([])
 
   // Counter selects a courier (QRIS is the default method): the display shows lines, the 40 px total and the QRIS.
-  // DEC-251A: a walk-in price check picks the district in card 2 (`Cek kecamatan tujuan saja dulu`); the quote runs itself.
-  await page.getByRole("button", { name: "Cek kecamatan tujuan saja dulu" }).click()
+  // DEC-251A: a walk-in price check picks the district in card 2 (`Cek ongkir tanpa penerima`); the quote runs itself.
+  await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
   // Sol R1 F6: the first state write after choosing the courier fails at the network; the counter retries by itself

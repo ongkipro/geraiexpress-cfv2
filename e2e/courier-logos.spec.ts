@@ -39,8 +39,8 @@ test("kasir: courier rows carry their official logos; radio names unchanged", as
   const errors = watchErrors(page)
   await seeded(page, "e2e-logo-k")
   await page.goto(`${APP}/kasir`)
-  // DEC-251A: a walk-in price check picks the district in card 2 (`Cek kecamatan tujuan saja dulu`); the quote runs itself.
-  await page.getByRole("button", { name: "Cek kecamatan tujuan saja dulu" }).click()
+  // DEC-251A: a walk-in price check picks the district in card 2 (`Cek ongkir tanpa penerima`); the quote runs itself.
+  await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
   const group = page.getByRole("radiogroup", { name: "Pilih ekspedisi" })

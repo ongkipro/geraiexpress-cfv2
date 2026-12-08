@@ -31,9 +31,10 @@ export function PresetPicker({ value, onChange, preview, reseller, cod }: { valu
   const printedSender = value === "dropship_toko" || (value === "privasi_penerima_cod" && preview.brand) ? (preview.brand ?? preview.sender) : value === "full_nama_gerai" ? preview.outlet : preview.sender
   return (
     <fieldset className="flex flex-col gap-3">
-      <legend className="mb-1 text-xs font-semibold tracking-wider text-muted-foreground uppercase">Label pengirim</legend>
+      <legend className="mb-1 text-sm font-medium text-slate-700">Label pengirim</legend>
+      {/* One preset: nothing to choose — the preview line below says what prints (TASK-729: no extra paragraph). */}
       {s.presets.length === 1 ? (
-        <p className="text-base md:text-sm text-muted-foreground">{s.killSwitchOff ? "Masking label dinonaktifkan GeraiExpress untuk gerai ini." : "Gerai mencetak label Standar Gerai."}</p>
+        s.killSwitchOff ? <p className="text-xs text-muted-foreground">Masking label dinonaktifkan GeraiExpress untuk gerai ini.</p> : null
       ) : (
         <ChoiceGroup
           label="Preset label"
@@ -42,7 +43,8 @@ export function PresetPicker({ value, onChange, preview, reseller, cod }: { valu
           onValueChange={onChange}
           choices={s.presets.map((p) => {
             const blocked = s.quotaExhausted && senderMasked(p, reseller)
-            return { value: p, label: PRESET_LABEL[p], description: blocked ? "Kuota masking hari ini habis" : PRESET_HELP[p], disabled: blocked }
+            // The preview line explains the chosen preset; an option only carries a note when it cannot be chosen.
+            return { value: p, label: PRESET_LABEL[p], description: blocked ? "Kuota masking hari ini habis" : undefined, disabled: blocked }
           })}
         />
       )}
@@ -52,6 +54,7 @@ export function PresetPicker({ value, onChange, preview, reseller, cod }: { valu
         <strong>{printedSender}</strong>
         {value !== "dropship_toko" ? ` · via ${preview.outlet}` : ""}
         {preview.recipientPhone ? ` · HP penerima ${masked(value)}` : ""}
+        {value === "privasi_penerima_cod" ? " · ongkir tidak dicetak" : ""}
       </div>
     </fieldset>
   )

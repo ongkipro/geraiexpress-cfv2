@@ -78,12 +78,12 @@ function ScanBox({ onClaim, autoFocus = false }: { onClaim: (c: Claim) => void; 
     }
   }
   return (
-    <form onSubmit={go} className="flex w-full flex-col gap-1 sm:w-auto" role="search">
+    <form onSubmit={go} className="flex min-w-[min(15rem,100%)] flex-1 flex-col gap-1 lg:flex-none" role="search">
       <div className="flex items-center gap-1.5">
-        <label className="relative min-w-0 flex-1 sm:w-72">
+        <label className="relative min-w-0 flex-1 lg:w-72">
           <span className="sr-only">Pindai QR pelanggan atau ketik INV</span>
           <QrCodeIcon aria-hidden className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-slate-400" />
-          <Input ref={inputRef} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Pindai QR atau ketik INV" autoComplete="off" className="pl-8" disabled={pending} />
+          <Input ref={inputRef} value={code} onChange={(e) => setCode(e.target.value)} placeholder="Pindai QR / ketik INV" autoComplete="off" className="pl-8" disabled={pending} />
         </label>
         <Button type="submit" variant="outline" disabled={pending}>{pending ? "Membuka…" : "Buka Draf"}</Button>
       </div>
@@ -108,7 +108,7 @@ function RecipientRisk({ phone }: { phone: string }) {
     <div className="flex flex-wrap items-center gap-1.5">
       {local ? <RiskChip badge={local.badge} delivered={local.delivered} rts={local.rts} rtsBps={local.rtsBps} /> : null}
       {score?.state === "ok" ? (
-        <Badge variant="outline" className="gap-1.5 border-slate-200 bg-white text-slate-700">
+        <Badge variant="outline" className="h-auto max-w-full flex-wrap gap-x-1.5 rounded-md border-slate-200 bg-white whitespace-normal text-slate-700">
           Skor Mengantar <strong className="text-slate-900 tabular-nums">{score.grade ? `${score.approximate ? "≈" : ""}${score.grade}` : "belum ada"}</strong>
           {score.grade ? <span className="text-muted-foreground tabular-nums">· {score.total} COD, {score.rts} retur</span> : null}
         </Badge>
@@ -131,7 +131,7 @@ function ChosenParty({ c, kind, destinationId, onClear, onChange, locked = false
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 flex-col gap-0.5">
           <span className="truncate text-sm font-semibold text-slate-900">{c.display_brand_name ? `${c.display_brand_name} · ${c.true_name}` : (c.true_name ?? c.name)}</span>
-          <span className="truncate text-xs text-muted-foreground tabular-nums">{phone}{c.subdistrict_name ? ` · ${c.subdistrict_name}${c.postal_code ? ` ${c.postal_code}` : ""}` : ""}</span>
+          <span className="text-xs break-words text-muted-foreground tabular-nums">{phone}{c.subdistrict_name ? ` · ${c.subdistrict_name}${c.postal_code ? ` ${c.postal_code}` : ""}` : ""}</span>
           {kind === "recipients" && c.street_address ? <span className="line-clamp-2 text-xs text-muted-foreground">{c.street_address}</span> : null}
         </div>
         <Button type="button" variant="ghost" size="sm" onClick={onClear} disabled={locked}>Ganti</Button>
@@ -243,16 +243,8 @@ function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initi
         id={`pihak-${kind}`}
         title={label}
         action={
-          <Button
-            ref={triggerRef}
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={locked}
-            onClick={() => setSheet(true, "")}
-            aria-label={`${label} baru`}
-            className="border-primary/30 bg-primary/10 font-semibold text-primary shadow-2xs hover:border-primary/45 hover:bg-primary/15 hover:text-primary"
-          >
+          // A secondary action (TASK-729): one filled primary per screen, the commit button.
+          <Button ref={triggerRef} type="button" variant="ghost" size="sm" disabled={locked} onClick={() => setSheet(true, "")} aria-label={`${label} baru`} className="font-semibold text-primary hover:text-primary">
             <UserPlusIcon aria-hidden /> {label} Baru
           </Button>
         }
@@ -623,8 +615,9 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
 
   return (
     <div className="flex flex-col gap-4 pb-28 lg:pb-24">
-      <PageTitle title="Kiriman Satuan" description={<span className="flex flex-col items-start gap-2"><span>Buat resi dari meja kasir dalam satu layar.</span><PickupChip outlet={pos?.outlet} owner={owner} loaded={pos !== null} /></span>}>
-        <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:flex-wrap sm:items-start">
+      {/* TASK-729: one line of context (the pickup point) and one row of tools — the steps start right under them. */}
+      <PageTitle title="Kiriman Satuan" description={<PickupChip outlet={pos?.outlet} owner={owner} loaded={pos !== null} />}>
+        <div className="flex w-full flex-wrap items-start gap-2 lg:w-auto lg:flex-nowrap">
           <ScanBox onClaim={onClaim} autoFocus={q("scan") === "1"} />
           {displayButton}
         </div>
@@ -639,8 +632,8 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
         <div className="flex min-w-0 flex-col gap-4">
           <div className="grid items-start gap-4 md:grid-cols-2">
             <PartyStep n={1} kind="senders" onAdding={(a) => markAdding("senders", a)} value={sender} onPick={pickSender} onUpdate={(v) => setSender((cur) => (cur?.id === v.id ? v : cur))} error={errors.senderId} destination={sel?.req ?? null} locked={pending}>
-              {/* The label preset belongs to the sender (masking needs a verified WhatsApp). */}
-              <PresetPicker key={sender?.id ?? "none"} value={preset} onChange={setPreset} cod={cod} reseller={sender?.sender_kind === "reseller_dropship"} preview={{ sender: sender?.true_name ?? "Pengirim", brand: sender?.display_brand_name ?? null, outlet: w.tenant.name, recipientPhone: recipient?.phone ?? null }} />
+              {/* The label preset belongs to the sender (masking needs a verified WhatsApp): shown once one is chosen. */}
+              {sender ? <PresetPicker key={sender.id} value={preset} onChange={setPreset} cod={cod} reseller={sender?.sender_kind === "reseller_dropship"} preview={{ sender: sender?.true_name ?? "Pengirim", brand: sender?.display_brand_name ?? null, outlet: w.tenant.name, recipientPhone: recipient?.phone ?? null }} /> : null}
               {errors.maskPreset ? <p role="alert" className="text-xs text-danger">{errors.maskPreset}</p> : null}
             </PartyStep>
             <PartyStep n={2} kind="recipients" onAdding={(a) => markAdding("recipients", a)} value={recipient} onPick={pickRecipient} error={errors.recipientId} destination={sel?.req ?? null} initialArea={recipient ? null : f.area} locked={pending}>
@@ -651,8 +644,8 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
                   {!recipient ? <p className="text-xs text-muted-foreground">Tarif muncul di bagian 4. Setelah pelanggan setuju, pilih atau tambah penerima di kecamatan ini.</p> : null}
                 </div>
               ) : !recipient ? (
-                <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setAreaOnly(true)}>
-                  <MapPinnedIcon aria-hidden /> Cek kecamatan tujuan saja dulu
+                <Button type="button" variant="ghost" size="sm" className="self-start px-1.5 text-primary hover:text-primary" onClick={() => setAreaOnly(true)}>
+                  <MapPinnedIcon aria-hidden /> Cek ongkir tanpa penerima
                 </Button>
               ) : null}
             </PartyStep>
@@ -690,7 +683,7 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
           <CourierResults
             f={f}
             n={4}
-            empty="Pilih penerima (atau cek kecamatan saja) dan isi berat — ongkir semua ekspedisi muncul otomatis di sini."
+            empty="Ongkir semua ekspedisi muncul otomatis di sini setelah tujuan dan berat terisi."
             select={{
               selected: card?.serviceCode ?? null,
               onSelect: (req, c) => {
@@ -707,7 +700,8 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
             <StepTitle n={5} id="ringkasan-judul" title="Ringkasan & Pembayaran" action={frozen ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 tabular-nums">INV {frozen.slug.toUpperCase()}</span> : null} />
 
             {/* Compact live checklist so operator immediately sees what is filled */}
-            <ul className="flex flex-col gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-xs">
+            {/* Desk only: on phones steps 1–3 sit right above, so the checklist would repeat them. */}
+            <ul className="hidden flex-col gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-xs lg:flex">
               <SummaryCheck
                 done={!!sender}
                 label="Pengirim"
@@ -806,7 +800,7 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
                 </fieldset>
               </div>
             ) : (
-              <p className="rounded-lg border border-dashed border-slate-200 px-3.5 py-5 text-sm text-muted-foreground">Cek ongkir lalu pilih ekspedisi. Rincian biaya muncul di sini.</p>
+              <p className="text-sm text-muted-foreground">Cek ongkir lalu pilih ekspedisi. Rincian biaya muncul di sini.</p>
             )}
           </Panel>
         </aside>

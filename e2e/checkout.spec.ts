@@ -26,6 +26,9 @@ test("Checkout: kasir → INV → lunas tunai → resi terbit (< 45 s)", async (
   await page.locator('[aria-labelledby="pihak-recipients"]').getByRole("button", { name: "Ganti" }).click()
   await expect(page.getByRole("radiogroup", { name: "Pilih ekspedisi" })).toHaveCount(0)
   await expect(page.locator('[aria-labelledby="pilih-ekspedisi"]')).toContainText("Belum dipilih")
+  // TASK-729: the panel names what keeps the quote from running and offers no manual button meanwhile.
+  await expect(page.locator("[data-quote-missing]")).toHaveText("Perlu dilengkapi: tujuan.")
+  await expect(page.getByRole("main").getByRole("button", { name: /^(Cek Ongkir|Hitung Ulang)$/ })).toHaveCount(0)
   await expect(page.getByText("Cek ongkir lalu pilih ekspedisi. Rincian biaya muncul di sini.")).toBeVisible()
   await page.getByRole("list", { name: "Pilihan penerima" }).getByRole("button", { name: /Rina Kartika/ }).click()
   await page.getByRole("radio", { name: /^J&T Express/ }).click()

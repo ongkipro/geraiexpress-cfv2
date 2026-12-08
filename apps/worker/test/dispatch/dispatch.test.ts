@@ -155,6 +155,9 @@ describe("dispatch (ADR-0004 §1)", () => {
     expect(rejectionCopy("No order was created: the courier cannot ship any of the orders to their destination").code).toBe("DESTINATION_CLOSED")
     expect(rejectionCopy("Delivery to this area is restricted because Double Coverage Area is enabled on your account").code).toBe("AREA_RESTRICTED")
     expect(rejectionCopy("No order was created: the courier cannot ship parcels over the weight limit").code).toBe("ORDER_REJECTED")
+    const java = rejectionCopy("Different return address outside Java is no longer supported. Use another pickup address or update its return address.")
+    expect(java.code).toBe("PICKUP_RETURN_ADDRESS")
+    expect(java.message).toContain("alamat jemput dan alamat retur harus sama-sama di Pulau Jawa")
     expect(rejectionCopy(null)).toEqual({ code: "ORDER_REJECTED", message: "periksa data penerima dan isi paket, lalu coba lagi." })
   })
 

@@ -67,6 +67,23 @@ pre-bookings and issued shipments.
           • Quick buttons: `[ + Kiriman Baru ]` or `[ + Tambah Paket Pengirim Ini ]`
 ```
 
+### 1.1 Density rules for `/kasir` (TASK-729)
+
+- **Header:** title, the pickup chip as its only description, then one wrapping tool row (scan box + `Buka Draf`,
+  `Layar Pelanggan`; on phones the display button is the icon and its state dot, the name stays its accessible name).
+- **One filled primary per screen** — the commit button. `Pengirim Baru` / `Penerima Baru` and
+  `Cek ongkir tanpa penerima` are text buttons.
+- **Party cards:** the contact list under the search is titled `Kontak terbaru · pilih satu` (or `Hasil pencarian`)
+  so suggestions are not read as a chosen contact. The label preset (`Label pengirim`) appears only once a sender is
+  chosen; a gerai with one preset shows only the `Tercetak di label` preview; option descriptions are dropped (the
+  preview explains the chosen one).
+- **Weight:** the `= … g` line shows only in `kg` mode.
+- **Pilihan Ekspedisi:** the list is a table only when its own panel is ≥ 48 rem (container query `@3xl`), else
+  stacked rows (`Kurir · layanan` on one line, no per-row `Pilih` bar; the chosen row shows `✓ Dipilih`). `Cek Ongkir` /
+  `Hitung Ulang` exist only when the request is complete (`ready`); until then the panel says
+  `Perlu dilengkapi: …` from the same rules (`useQuoteForm.missing`).
+- **Ringkasan:** when nothing is chosen it is one line of text; the 1-2-3 checklist shows at ≥ 1024 px only.
+
 ---
 
 ## 2. Smart Courier Selector States

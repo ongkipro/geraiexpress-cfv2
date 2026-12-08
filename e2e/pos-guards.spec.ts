@@ -124,7 +124,7 @@ test("Sol R1-1: a superseded held freeze never republishes checkout; parties loc
 
   // No recipient (walk-in district check only): the primary asks for one and freezes nothing.
   await page.goto(`${APP}/kasir`)
-  await page.getByRole("button", { name: "Cek kecamatan tujuan saja dulu" }).click()
+  await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
   await page.getByRole("radio", { name: /^J&T Express/ }).click()
@@ -185,7 +185,7 @@ test("Sol R1-5: one request for a manual quote during the debounce; rows locked 
   })
   await page.clock.install()
   await page.goto(`${APP}/kasir`)
-  await page.getByRole("button", { name: "Cek kecamatan tujuan saja dulu" }).click()
+  await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   await page.clock.runFor(500)
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()

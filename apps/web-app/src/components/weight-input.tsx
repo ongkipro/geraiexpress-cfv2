@@ -5,7 +5,6 @@ import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group"
 import { sanitizeDecimal } from "../lib/input"
 
 // DEC-215: integer grams, default 1000, `[ gram ● | kg ]` with live conversion and unit-mistake guards.
-const fmtKg = (g: number) => `${(g / 1000).toLocaleString("id-ID", { maximumFractionDigits: 3 })} kg`
 const fmtForUnit = (g: number, u: "gram" | "kg") => (u === "gram" ? String(g) : String(g / 1000).replace(".", ","))
 
 /** Parse weight input per unit: in gram mode treat Indonesian thousand separators (`1.500` → 1500 g). */
@@ -81,7 +80,7 @@ export function WeightInput({ gram, onChange, error }: { gram: number; onChange:
           ))}
         </div>
       </div>
-      {error ? <FieldError>{error}</FieldError> : <FieldDescription id={`${id}-h`} className={warn ? "text-warn" : undefined}>{warn ?? `= ${gram.toLocaleString("id-ID")} g · ${fmtKg(gram)}`}</FieldDescription>}
+      {error ? <FieldError>{error}</FieldError> : <FieldDescription id={`${id}-h`} className={warn ? "text-warn" : undefined}>{warn ?? (unit === "kg" && gram > 0 ? `= ${gram.toLocaleString("id-ID")} g` : null)}</FieldDescription>}
     </Field>
   )
 }
