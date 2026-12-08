@@ -34,7 +34,7 @@ tenant B's record).
 ## Open
 
 - **TASK-723 (DEC-260 mobile input & overlay model: rules, phone header, list search, targets, R2, owner directive
-  2026-12-05):** DONE 2026-12-06; STAGING `a38c27f` (Worker `5a45661f`), production waits for the owner's iPhone check. Requirement: the owner's iPhone review ("every small input opens a
+  2026-12-05):** DONE 2026-12-06; LIVE 2026-12-08 `3367edd` (staging `a38c27f`, Worker `5a45661f`). Requirement: the owner's iPhone review ("every small input opens a
   popup and it is not precise") and a whole-app 390 px scan (32 Gerai pages, sign-in, Super Admin, 20 input flows)
   showed no shared rule for when a phone input may open a layer. Fix (stage 1 of 4): DEC-260 and
   `docs/visual/10` (inline by default, one overlay layer at most, choice control by option count, four-item phone
@@ -48,7 +48,7 @@ tenant B's record).
   Done when: `pnpm check` green; `e2e/admin-shell.spec.ts` (phone-390) proves the four-item header with an uncut title,
   the menu links at ≥ 44 px, and the full-width kiriman search with `Cari` not covered; the full suite passes on
   390/768/1280.
-- **TASK-724 (DEC-260 stage 2: in-flow area search, chip choices, inline period, R2):** DONE 2026-12-06; STAGING `fba8bf2` (Worker `cc7abff0`) (branch
+- **TASK-724 (DEC-260 stage 2: in-flow area search, chip choices, inline period, R2):** DONE 2026-12-06; LIVE 2026-12-08 `3367edd` (staging `fba8bf2`, Worker `cc7abff0`) (branch
   `task-724`; codex R1–R3 in `docs/review/TASK-724/`). Area fields drop the TASK-719 full-screen search: on phones the
   Base UI Combobox runs `inline`, results render in the page flow under the field (own short scroll box), the field
   scrolls under the header on focus and after typing pauses, Escape closes only the list, help and retry stay the
@@ -61,7 +61,7 @@ tenant B's record).
   styles/theme.css}`, `e2e/{mobile-search,auth-stage,dashboard,admin-shell,quote}.spec.ts`,
   `docs/visual/{08,10}`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-724/`. Done when: no phone area, packing or period
   input opens a layer; the affected specs pass on 390/768/1280.
-- **TASK-725 (DEC-260 stage 3: inline new contact on /kasir, kiriman list and detail, R2):** DONE 2026-12-06; STAGING `3a6e20f` (Worker `a229cedf`) (branch
+- **TASK-725 (DEC-260 stage 3: inline new contact on /kasir, kiriman list and detail, R2):** DONE 2026-12-06; LIVE 2026-12-08 `3367edd` (staging `3a6e20f`, Worker `a229cedf`) (branch
   `task-725`; codex R1–R4 in `docs/review/TASK-725/`). On phones a new sender / recipient unfolds inside its `/kasir`
   card (`Simpan & pakai`, no sheet; desktop keeps the dialog); the container is fixed when the form opens, so a
   rotation across 768 px never remounts it; checkout waits while a contact form is open; a second `X baru` press
@@ -80,7 +80,7 @@ tenant B's record).
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
 - **TASK-733 (Super Admin console, mini-site and customer display review fixes, R2, review 2026-12-08):** DONE
-  2026-12-08; STAGING `6427e3a` (Worker `4cad77ab`) (branch `task-733`; codex R1–R11 in `docs/review/TASK-733/`). Requirement: fix the findings of the
+  2026-12-08; LIVE 2026-12-08 `3367edd` (staging `6427e3a`, Worker `4cad77ab`) (branch `task-733`; codex R1–R11 in `docs/review/TASK-733/`). Requirement: fix the findings of the
   screenshot review. Built: Tarif tables keep their action and status; audit log in Indonesian with a `Jenis aksi`
   filter; provider states in operator words; seller key rotation moved from a free-typed slug to Detail Gerai, its
   outcome a persistent message that never claims an unconfirmed key change (`readBack`); dialogs name their target;
@@ -91,7 +91,7 @@ tenant B's record).
   do/gerai-vault/credentials/rotation.ts}`, `apps/worker/test/key-rotation`, STATUS/TASKS/BUILD-LOG,
   `docs/review/TASK-733/`. Done when: typecheck, lint, minisite and key-rotation tests and hosted CI pass.
 - **TASK-732 (Gerai workspace review fixes, desktop 1280 + tablet 768, R2, review 2026-12-08):** DONE 2026-12-08;
-  STAGING `6427e3a` (Worker `4cad77ab`) (branch `task-732`; codex R1–R3 in `docs/review/TASK-732/`). Requirement: fix the findings of the page-by-page
+  LIVE 2026-12-08 `3367edd` (staging `6427e3a`, Worker `4cad77ab`) (branch `task-732`; codex R1–R3 in `docs/review/TASK-732/`). Requirement: fix the findings of the page-by-page
   screenshot review. Built: sidebar starts as the 56 px rail below 1024 px; `DataTableShell` `wrap` columns; tablet
   grids, tab strips and filters no longer collide or cut money/action columns; history events are named in
   Indonesian (`eventLabel`), no raw status keys; the Mengantar webhook is optional everywhere and readiness is four
@@ -99,7 +99,7 @@ tenant B's record).
   lib/status.ts,routes,shell}` (not the `/kasir` single-shipment files), `apps/worker/{src,test}/status`,
   `e2e/{auth,admin-shell}.spec.ts`, `docs/visual/07-*`, DECISIONS/STATUS/TASKS/BUILD-LOG, `docs/review/TASK-732/`.
   Done when: typecheck, lint, the status unit test and hosted CI pass; before/after renders checked.
-- **TASK-734 (Courier collection is one-way, DEC-261, R2, owner decision 2026-12-08):** DONE 2026-12-08; STAGING `6427e3a` (Worker `4cad77ab`) (branch
+- **TASK-734 (Courier collection is one-way, DEC-261, R2, owner decision 2026-12-08):** DONE 2026-12-08; LIVE 2026-12-08 `3367edd` (staging `6427e3a`, Worker `4cad77ab`) (branch
   `task-734`; codex R1–R5 in `docs/review/TASK-734/`). Requirement: `Siap dijemput` and `Dalam perjalanan` stay two
   statuses, but a late-sent `PENDING PICKUP` / `ACTIVE` / `PICKUP FAILED` (webhook event time = send time) must never
   pull a shipment back from `in_transit` or later. Built: provider key `(is_terminal, collected, minute, rank)`; the
@@ -108,7 +108,7 @@ tenant B's record).
   `apps/worker/src/do/gerai-vault/{index.ts,status/index.ts}`, `apps/worker/test/webhooks/webhooks.test.ts`,
   `docs/spec/01-*`, DECISIONS/STATUS/TASKS/BUILD-LOG, `docs/review/TASK-734/`. Done when: domain status and webhook
   tests pass with the new cases.
-- **TASK-731 (Follow Mengantar docs 2.0.8 / 2.0.9, R2, audit 2026-12-08):** DONE 2026-12-08; STAGING `7beab72` (Worker `1c67c74d`) (branch `task-731`; codex
+- **TASK-731 (Follow Mengantar docs 2.0.8 / 2.0.9, R2, audit 2026-12-08):** DONE 2026-12-08; LIVE 2026-12-08 `3367edd` (staging `7beab72`, Worker `1c67c74d`) (branch `task-731`; codex
   R1 in `docs/review/TASK-731/`). Requirement: check the five doc changes against the code. Result: pickup address
   validation already mapped (TASK-729) and our `saveAddress` never sends a separate return address; a Dangerous Goods
   order returned in `ordersClosedDestination` now gets DG copy (DG, or DG with COD) instead of "kurir ini tidak
@@ -118,7 +118,7 @@ tenant B's record).
   wins by event time (spec 01 §3). Allowed paths: `apps/worker/src/do/gerai-vault/{dispatch/index.ts,index.ts}`,
   `apps/worker/test/dispatch/dispatch.test.ts`, `packages/domain/test/status.test.ts`, STATUS/TASKS/BUILD-LOG,
   `docs/review/TASK-731/`. Done when: dispatch and status unit tests pass with the new cases.
-- **TASK-730 (Kasir polish after TASK-729, R2, re-review 2026-12-08):** DONE 2026-12-08; STAGING `da5f02b` (Worker `0e203381`) (branch `task-730`; codex
+- **TASK-730 (Kasir polish after TASK-729, R2, re-review 2026-12-08):** DONE 2026-12-08; LIVE 2026-12-08 `3367edd` (staging `da5f02b`, Worker `0e203381`) (branch `task-730`; codex
   R1–R2 in `docs/review/TASK-730/`). Requirement: re-shot `/kasir` after TASK-729 — at 768 px beside the sidebar the
   two party cards were ~220 px each (phone and address broke mid-line); stacked courier rows were still tall; `COD
   Barang` wrapped on phones; the wrapped `Skor Mengantar` chip was centred. Party cards sit side by side only from
@@ -127,7 +127,7 @@ tenant B's record).
   `docs/visual/05` §1.1, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-730/`. Done when: no overflow at 390/768/1280,
   cards stacked at 768 and paired at 1280, kasir specs pass.
 - **TASK-729 (Kasir declutter on desktop and phone + Mengantar return-address refusal, R2, owner review 2026-12-07):**
-  DONE 2026-12-07; STAGING `9a849e6` (Worker `1b5f617f`) (branch `task-729`; codex R1–R4 in `docs/review/TASK-729/`). Requirement: the owner found `/kasir`
+  DONE 2026-12-07; LIVE 2026-12-08 `3367edd` (staging `9a849e6`, Worker `1b5f617f`) (branch `task-729`; codex R1–R4 in `docs/review/TASK-729/`). Requirement: the owner found `/kasir`
   too dense and confusing — (a) the courier list broke at 768/1280 (names cut to "J&…", one word per line) and must be
   a table only when its own panel is ≥ 48 rem, stacked rows otherwise; (b) one header tool row, one filled primary per
   screen, contact suggestions titled so they are not read as chosen, the label preset only after a sender, the weight
@@ -139,7 +139,7 @@ tenant B's record).
   `docs/visual/05` §1.1, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-729/`. Done when: no overflow and full service
   names at 390/768/1280; the missing list equals `ready`; the dispatch unit test maps the new refusal; kasir specs pass.
 - **TASK-728 (Sheets fit above the keyboard, WebKit iPhone project, auth brand tokens, R2, follow-up of TASK-727):**
-  DONE 2026-12-07; STAGING `a080c61` (Worker `2bde16c4`) (branch `task-728`; codex R1–R2 in `docs/review/TASK-728/`). Requirement: close the gaps left after
+  DONE 2026-12-07; LIVE 2026-12-08 `3367edd` (staging `a080c61`, Worker `2bde16c4`) (branch `task-728`; codex R1–R2 in `docs/review/TASK-728/`). Requirement: close the gaps left after
   TASK-727 — (a) on phones with the keyboard open every `Sheet` spans the visible area and scrolls inside it (the
   print / reprint sheet's reason field and buttons stay reachable); (b) Playwright gets an `iphone-webkit` project
   (Safari engine, `iPhone 13` profile at 390×844) on the phone specs (`mobile-search`, `print`), run in CI; (c) the
@@ -150,7 +150,7 @@ tenant B's record).
   inside the visible strip with the keyboard open; the WebKit project passes locally and in CI; no raw hex is left in
   `apps/web-app/src` classes.
 - **TASK-727 (Phone menu search as a page + whole-app phone scan, R2, owner iPhone review 2026-12-07):** DONE
-  2026-12-07; STAGING `788113c` (Worker `ef582c8a`) (branch `task-727`; codex R1–R7 in `docs/review/TASK-727/`). Requirement: the header search on iPhone
+  2026-12-07; LIVE 2026-12-08 `3367edd` (staging `788113c`, Worker `ef582c8a`) (branch `task-727`; codex R1–R7 in `docs/review/TASK-727/`). Requirement: the header search on iPhone
   was a fixed dialog — the page scrolled behind it and iOS panned it off its place. Below 768 px the search is now a
   page in the flow (`PhoneSearch` replaces `<main>`, which stays mounted and hidden; the bottom bar is not rendered),
   with a sticky 16 px / 44 px field and `Batal`; one search session (query, active row) is shared with the desktop ⌘K
@@ -162,7 +162,7 @@ tenant B's record).
   `e2e/{mobile-search,admin-shell}.spec.ts`, `docs/visual/10`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-727/`.
   Done when: on a 390 px phone the search has no fixed layer, the page under it does not move, and cancel returns to
   the same scroll position; the full suite and `pnpm check` pass.
-- **TASK-726 (DEC-260 stage 4: pickup address, R2):** DONE 2026-12-07; STAGING `ddc4baf` (Worker `5b11b014`) (branch `task-726`; codex R1–R6 in
+- **TASK-726 (DEC-260 stage 4: pickup address, R2):** DONE 2026-12-07; LIVE 2026-12-08 `3367edd` (staging `ddc4baf`, Worker `5b11b014`) (branch `task-726`; codex R1–R6 in
   `docs/review/TASK-726/`). `LocationPinPicker` (Profil Gerai) shows one way first: `Pakai lokasi saya` (GPS) and the
   map, which centres itself on the chosen area while there is no pin (the `Cari dari Wilayah` button is gone; the pin
   is never placed for the operator). Any operator location action (GPS, tap, drag, zoom, search, paste, typed numbers,
@@ -173,7 +173,7 @@ tenant B's record).
   `e2e/settings.spec.ts`, `docs/visual/10`, STATUS/TASKS/BUILD-LOG, `docs/review/TASK-726/`. Done when: on phones the
   pickup point is the GPS button and the map, with no other way shown until asked; settings and minisite specs pass on
   390/768/1280.
-- **TASK-722 (One Wilayah field for every area picker, R2, owner directive 2026-12-05):** DONE 2026-12-05 (branch
+- **TASK-722 (One Wilayah field for every area picker, R2, owner directive 2026-12-05):** DONE 2026-12-05; LIVE 2026-12-08 `3367edd` (branch
   `task-722`; codex R1–R3 in `docs/review/TASK-722/`). Requirement: stage C of the owner's phone review — the area
   picker took three fields (Kecamatan search, Kelurahan search, Kode pos input), so a phone form spent most of a screen
   on one address. Fix: `PreciseAreaPicker` is one `Wilayah` field. Typing lists kecamatan groups (namesakes stay
@@ -192,7 +192,7 @@ tenant B's record).
   `e2e/mobile-search.spec.ts` proves drill-in, chip/Backspace/list-button back, the kelurahan-filter ✕, a kode pos
   search, the kode pos as text, `Ubah kode pos` focus, `Isi kode pos saja`, and the unfinished-search ✕ keeping the
   kode pos; the affected specs pass on 390/768/1280.
-- **TASK-721 (Phone contact form and popup polish, R2, owner directive 2026-12-05):** DONE 2026-12-05 (branch
+- **TASK-721 (Phone contact form and popup polish, R2, owner directive 2026-12-05):** DONE 2026-12-05; LIVE 2026-12-08 `3367edd` (branch
   `task-721`; codex R1–R3 in `docs/review/TASK-721/`). Requirement: the owner's phone review found the contact popups
   heavy — a walk-in sender showed six fields, boxes sat inside the sheet (DESIGN.md: no card-in-card), most fields
   carried a 12 px helper, a rejected save left its errors scrolled out of sight and repeated them in a banner, the
@@ -212,7 +212,7 @@ tenant B's record).
   the bottom, the neutral switch, `Tambah alamat` opening and taking focus, aligned area fields, the first error focused
   and in view without a duplicate banner, the banner for an off-screen field error (also after a kind switch) in view,
   `autocomplete=off` on both customer numbers, and the period sheet alignment; the affected specs pass on 390/768/1280.
-- **TASK-720 (Phone sheets, keyboard fit and contact copy, R2, owner directive 2026-12-04):** DONE 2026-12-04 (branch
+- **TASK-720 (Phone sheets, keyboard fit and contact copy, R2, owner directive 2026-12-04):** DONE 2026-12-04; LIVE 2026-12-08 `3367edd` (branch
   `task-720`; codex R1–R3 in `docs/review/TASK-720/`). Requirement: on an iPhone (staging, TASK-719) the open keyboard
   let the page behind `Pengirim/Penerima Baru` show and scroll under Batal | Simpan, the menu search (⌘K) reached
   under the keyboard and moved the page, the sender kind `Toko Reseller / Dropship` was cut off, the sheet header was
@@ -230,7 +230,7 @@ tenant B's record).
   contact sheet covers exactly the visible area with Simpan above the keys, a plain dialog stays inside the panned
   visible area, the menu search ends above the keyboard, `Dropship` is not truncated, plus the search sheet title,
   dimmed strip, `Tutup`/backdrop close and placeholders; the full Playwright suite is green on 390/768/1280.
-- **TASK-719 (Mobile area search and contact sheet, R2, owner directive 2026-12-04):** DONE 2026-12-04 (branch
+- **TASK-719 (Mobile area search and contact sheet, R2, owner directive 2026-12-04):** DONE 2026-12-04; LIVE 2026-12-08 `3367edd` (branch
   `task-719`; codex R1–R3 in `docs/review/TASK-719/`). Requirement: on phones (< 768 px) the area search popup was a
   small floating list (60 px tall inside the contact dialog) and the page behind it scrolled with the finger. Every
   area search (`AreaPicker`, `PreciseAreaPicker`: Kasir, Cek Ongkir, Kontak, Profil, `/daftar`) becomes a full-screen

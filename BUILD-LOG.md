@@ -2199,3 +2199,15 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   unmapped categories too. Not changed: the Cek Resi fallback rows (no provider history) come from an endpoint
   without `status_text`. Codex R1 REQUEST CHANGES (four labels claimed more than the sheet says; Detail Kiriman hid
   the new names), R2 APPROVE. Not rendered: needs events in those categories.
+- Staging 2026-12-08 (TASK-732 follow-ups: toggle tint, kasir phone rows, event names): `52aaeb0` hosted `ci.yml`
+  `48054380127` green on attempt 2 (attempt 1: Vitest `EnvironmentTeardownError` in the untouched
+  `admin/recheck.test.ts` after all tests passed); its staging dispatch was denied by the gate, which did not yet
+  list the re-run as successful — nothing deployed. `3367edd` hosted `ci.yml` `48059721541` green on attempt 2
+  (attempt 1: the known `brand.spec` Raka animation test, 201 others passed) → `deploy-staging.yml` `48067602999`,
+  Worker `c0936881-1e91-45e4-a375-3850f00a07d9`, probes 5/5.
+- Release `REL-2026-12-08-phone-kasir-and-review-fixes` (`3367edd`, TASK-719 to TASK-734, DEC-260/261/262): production (owner approval
+  2026-12-08) `deploy-production.yml` `48067867279`: bundle audit PASS (199 files, 0 source maps, 0 secret
+  literals), D1 no migrations, Worker `9ab50d6a-61fc-4305-a0c8-fb0991d4582e`, `do:migrate` 1 initialised
+  (`v0 → v26`) + 5 already current, probes 6/6 PASS (incl. relay). Rollback target `7986bf7f` (code-only range, no
+  schema change). Open after release: stabilise the two flaky gates (Vitest teardown, Raka animation); render the
+  states that need real courier events.
