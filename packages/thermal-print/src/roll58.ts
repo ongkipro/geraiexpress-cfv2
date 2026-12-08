@@ -27,15 +27,28 @@ export const kv = (k: string, v: string) => {
 export const money = (k: string, n: number, neg = false) => kv(k, `${neg ? "-" : ""}Rp ${n.toLocaleString("id-ID").replace(/\u00a0/g, "")}`.padStart(12))
 export const rule = () => "-".repeat(COLS)
 
-/** Word wrap to `room` columns, at most `lines` rows, unpadded (for a value that continues under its label). */
-function wrapWords(text: string, room: number, lines: number): string[] {
+/**
+ * Word wrap to `room` columns, at most `lines` rows, unpadded (for a value that continues under its label). A word
+ * longer than a row is split across rows, never cut; text past the last row ends that row with `...`.
+ */
+export function wrapWords(text: string, room: number, lines: number): string[] {
   const rows: string[] = []
-  for (const w of ascii(text).replace(/\s+/g, " ").trim().split(" ")) {
-    const last = rows[rows.length - 1]
-    if (last !== undefined && last.length + 1 + w.length <= room) rows[rows.length - 1] = `${last} ${w}`
-    else rows.push(w.slice(0, room))
+  for (const word of ascii(text).replace(/\s+/g, " ").trim().split(" ")) {
+    for (let w = word; w; ) {
+      const last = rows[rows.length - 1]
+      if (last !== undefined && last.length + 1 + w.length <= room) {
+        rows[rows.length - 1] = `${last} ${w}`
+        break
+      }
+      rows.push(w.slice(0, room))
+      w = w.slice(room)
+    }
   }
-  return rows.slice(0, lines)
+  if (rows.length > lines) {
+    rows.length = lines
+    rows[lines - 1] = `${rows[lines - 1]!.slice(0, room - 3).trimEnd()}...`
+  }
+  return rows
 }
 
 /** Word wrap to 32 columns, max `lines` lines. */
@@ -79,7 +92,7 @@ export function rollLines(d: LabelData): RollLine[] {
   // --- Parcel label ---
   // The gerai's own name leads the label (white-label: the parcel carries the gerai's brand, not the platform's), then
   // courier and service on one line (`JNE REG`).
-  if (d.outlet?.name) for (const l of wrapWords(d.outlet.name.toUpperCase(), COLS, 2)) t(center(l), { bold: true })
+  if (d.outlet?.name) for (const l of wrapWords(d.outlet.name.toUpperCase(), COLS, 3)) t(center(l), { bold: true })
   // KARGO and DG/BATERAI are hub-handling badges: they wrap to a second line rather than being cut off.
   const svcBadge = [d.serviceName, d.isCargo ? "KARGO" : null, d.isDangerousGoods ? "DG/BATERAI" : null].filter(Boolean).join(" - ")
   for (const l of wrapWords(`${d.courierName.toUpperCase()} ${svcBadge}`, COLS, 2)) t(center(l), { bold: true })
@@ -112,7 +125,7 @@ export function rollLines(d: LabelData): RollLine[] {
     // is lost; the quantity joins the last row or takes its own.
     const head = "Isi   : "
     const room = COLS - head.length
-    const rows = wrapWords(d.content, room, 5)
+    const rows = wrapWords(d.content, room, 6)
     if (qtySuffix) {
       const last = rows[rows.length - 1] ?? ""
       if (last.length + qtySuffix.length <= room) rows[rows.length - 1] = last + qtySuffix
@@ -133,7 +146,7 @@ export function rollLines(d: LabelData): RollLine[] {
   t(pad(""))
   // --- Struk Jujur (sender receipt) ---
   const brand = d.outlet ?? { name: d.sender.name, whatsapp: d.sender.phone }
-  for (const l of wrapWords(brand.name.toUpperCase(), COLS, 2)) t(center(l), { bold: true })
+  for (const l of wrapWords(brand.name.toUpperCase(), COLS, 3)) t(center(l), { bold: true })
   if (brand.whatsapp) t(center(`WA: ${brand.whatsapp}`))
   t(center("STRUK BUKTI TERIMA KIRIMAN"))
   t(rule())

@@ -115,7 +115,7 @@ export interface ValidRow {
 // Dots group thousands (`1.500.000`); a decimal part may only be zeros (`1000,00`, `1000.0`). Any other fraction is
 // an error for the operator to fix, never a guess: stripping the dot turned `1500.5` into 15005.
 const int = (s: string) => {
-  const t = s.replace(/\s/g, "").replace(/^Rp/i, "")
+  const t = s.replace(/\s/g, "").replace(/^Rp\.?/i, "")
   if (t === "") return null
   const m = /^(\d{1,3}(?:\.\d{3})+|\d+)(?:,0+)?$/.exec(t) ?? /^(\d+)\.0{1,2}$/.exec(t)
   return m ? Number(m[1]!.replace(/\./g, "")) : Number.NaN

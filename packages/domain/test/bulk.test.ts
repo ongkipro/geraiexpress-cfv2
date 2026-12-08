@@ -29,6 +29,7 @@ describe("row validation", () => {
     expect(validateRow({ ...base, weightGram: "1000.0" })).toMatchObject({ ok: true, row: { weightGram: 1000 } })
     for (const weightGram of ["1500.5", "1.5", "1,5", "12.50"]) expect(validateRow({ ...base, weightGram })).toMatchObject({ ok: false })
     expect(validateRow({ ...base, codIdr: "150000.75" })).toMatchObject({ ok: false })
+    expect(validateRow({ ...base, codIdr: "Rp. 150.000" })).toMatchObject({ ok: true, row: { codGoodsIdr: 150000 } })
   })
   it("bad rows list every reason in Indonesian", () => {
     expect(validateRow({ ...base, name: "", phone: "021", weightGram: "", codIdr: "5000", lengthCm: "10" })).toEqual({

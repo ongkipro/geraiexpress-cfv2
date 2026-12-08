@@ -6,7 +6,7 @@
 // An ambiguous outcome is never retried blindly: `reconcileDispatch` reads back by `destinationMark` (the INV).
 import { isQuoteDrift } from "@gx/domain/money"
 import { pickupVolume, type CreateOrderInput, type OrderItem, type PickupVolume } from "@gx/mengantar-sdk"
-import { readShipment, setDispatchStatus, markIssued, type ShipmentRow } from "../status"
+import { readShipment, setDispatchStatus, setTimer, markIssued, type ShipmentRow } from "../status"
 import { readRecipient, readSender, type RecipientRow, type SenderRow } from "../contacts"
 
 export type DispatchError = { status: number; code: string; message: string; fields?: Record<string, string> }
@@ -244,6 +244,9 @@ export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: O
   // The reason (provider text, internal note) is journal-only; the shipment shows Indonesian copy (AGENTS §2).
   setDispatchStatus(sql, slug, "reconciliation_needed", now, { dispatch_state: "reconciliation_needed", dispatch_error: "Hasil penerbitan belum pasti; sedang dicocokkan dengan Mengantar. Jangan terbitkan ulang." })
   sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = ?, updated_at = ? WHERE idempotency_key = ?", out.reason.slice(0, 300), now, key)
+  // The follow-up must come while Mengantar still remembers the key (the same-key resend stops at 23 h): the status
+  // poll re-checks in a minute and re-arms itself every minute while anything is unresolved.
+  setTimer(sql, "status_poll", now + 60_000, "earliest")
 }
 
 /**

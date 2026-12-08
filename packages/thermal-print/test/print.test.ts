@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { code128Values, COLS, drawBarcode, escposBytes, labelPage, labelsPdf, labelSvg, MM, PdfPage, QUIET_ZONE_MM, rollLines, rollText, splitUrl, textWidthMm } from "../src"
 import { codDropship, nonCodStandard } from "./fixture"
+import { wrapWords } from "../src/roll58"
 
 const texts0 = (page: { ops: Array<{ kind: string; text?: string }> }) => page.ops.filter((o) => o.kind === "text").map((o) => o.text ?? "")
 const mediaBoxes = (pdf: Uint8Array) => [...new TextDecoder("latin1").decode(pdf).matchAll(/\/MediaBox \[0 0 ([\d.]+) ([\d.]+)\]/g)].map((m) => [Number(m[1]), Number(m[2])])
@@ -215,5 +216,17 @@ describe("58 mm roll — exactly 32 columns", () => {
     expect(s).toContain(`\x1dk\x49${String.fromCharCode(codDropship.awb.length + 2)}{B${codDropship.awb}`)
     expect(s).toContain("\x1d(k")
     expect([...b.slice(-4)]).toEqual([0x1d, 0x56, 66, 0])
+  })
+})
+
+describe("58 mm word wrap", () => {
+  it("splits a word longer than a row instead of cutting it, and marks text past the last row", () => {
+    expect(wrapWords("Sparepart-motor-Honda-Vario-125", 24, 6)).toEqual(["Sparepart-motor-Honda-Va", "rio-125"])
+    const seven = Array.from({ length: 7 }, (_, i) => `Kosmetikabcd${i}`).join(" ") // 7 words of 13 letters, 97 chars
+    const rows = wrapWords(seven, 24, 6)
+    expect(rows).toHaveLength(6)
+    expect(rows.every((r) => r.length <= 24)).toBe(true)
+    expect(rows[5]!.endsWith("...")).toBe(true)
+    expect(wrapWords(seven, 24, 7).join(" ")).toBe(seven)
   })
 })

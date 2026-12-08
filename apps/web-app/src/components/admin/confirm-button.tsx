@@ -22,9 +22,9 @@ export function ConfirmButton({ confirmLabel, onConfirm, children, ...props }: O
         {...props}
         variant={armed ? "destructive" : props.variant}
         onBlur={() => setArmed(false)}
-        // Holding Enter repeats the key: a repeat never presses the button.
+        // Holding Enter or Space repeats the key: a repeat never presses the button (Tab and arrows still move on).
         onKeyDown={(e) => {
-          if (e.repeat) e.preventDefault()
+          if (e.repeat && (e.key === "Enter" || e.key === " ")) e.preventDefault()
         }}
         onClick={(e) => {
           if (!armed) {

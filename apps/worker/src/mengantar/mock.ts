@@ -17,7 +17,7 @@ export const mockCodFeeUnstable = { on: false, n: 0 }
 export const mockFaults: {
   regenerate?: "timeout_after_apply" | "timeout_before_apply" | "error" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
   apiKey?: "timeout" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
-  order?: "timeout_after_create" | "odd_status_after_create" | "timeout_then_refused" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400"
+  order?: "timeout_after_create" | "odd_status_after_create" | "timeout_then_refused" | "timeout_then_rate_limited" | "rate_limited" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400"
   deleteOrder?: "timeout_after_delete" | "timeout_before_delete" | "refused"
   readBack?: "timeout"
   /** `GET /order` for these order ids times out (every call while set). */
@@ -230,6 +230,12 @@ export const mockFetch: typeof fetch = async (input, init) => {
       mockFaults.order = "validation_error"
       throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     }
+    // Nothing created, then an edge rate limit answers before Mengantar reads the key (says nothing about the first try).
+    if (fault === "timeout_then_rate_limited") {
+      mockFaults.order = "rate_limited"
+      throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
+    }
+    if (fault === "rate_limited") return json(429, { success: false, message: "Too Many Requests" })
     if (fault === "unavailable") return json(503, { success: false, code: "IDEMPOTENCY_UNAVAILABLE", message: "unavailable" })
     const prior = idempotent.get(key)
     if (prior) return new Response(JSON.stringify(prior.body), { status: prior.status, headers: { "content-type": "application/json", "idempotent-replayed": "true" } })

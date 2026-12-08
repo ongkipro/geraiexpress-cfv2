@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
+import { toast } from "sonner"
 import { CheckCircle2Icon, CheckIcon, CircleDashedIcon, CopyIcon, MapPinnedIcon, MessageCircleIcon, PrinterIcon, QrCodeIcon, RotateCcwIcon, UserPlusIcon } from "lucide-react"
 import { Badge } from "../../components/ui/badge"
 import { Button } from "../../components/ui/button"
@@ -301,6 +302,9 @@ export function KasirPage() {
   // customer display (TASK-701) keeps its pairing and channel here.
   const [claim, setClaim] = useState<Claim | null>(null)
   const [round, setRound] = useState(0)
+  // Set by the screen while a payment, an issue or a first print is unfinished: the sidebar's `Kiriman Satuan` then
+  // keeps the screen (a blank form would hide a paid INV and invite a second payment and a second order).
+  const busyRef = useRef(false)
   const [displayInput, setDisplayInput] = useState<DisplayInput>({ kind: "idle" })
   const display = useCustomerDisplay(w.tenant.slug, displayInput)
   const displayButton = <CustomerDisplayButton display={display} owner={owner} />
@@ -312,6 +316,10 @@ export function KasirPage() {
   }
   useEffect(() => {
     const onKasirReset = () => {
+      if (busyRef.current) {
+        toast.error("Selesaikan kiriman ini dulu: tunggu resi terbit lalu cetak label.")
+        return
+      }
       void navigate({ to: "/kasir", search: {}, replace: true })
       setClaim(null)
       setRound((n) => n + 1)
@@ -330,11 +338,12 @@ export function KasirPage() {
         setRound((n) => n + 1)
       }}
       onReset={reset}
+      busyRef={busyRef}
     />
   )
 }
 
-function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { claim: Claim | null; displayButton: ReactNode; onDisplay: (d: DisplayInput) => void; onClaim: (c: Claim) => void; onReset: () => void }) {
+function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRef }: { claim: Claim | null; displayButton: ReactNode; onDisplay: (d: DisplayInput) => void; onClaim: (c: Claim) => void; onReset: () => void; busyRef: { current: boolean } }) {
   // Contact forms open right now (TASK-725): checkout waits until each is saved or cancelled.
   const [addingParty, setAddingParty] = useState<ReadonlySet<string>>(new Set())
   const markAdding = useCallback((kind: string, on: boolean) => {
@@ -386,6 +395,11 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset }: { cl
   const [frozen, setFrozen] = useState<{ slug: string; sig: string; paid: boolean; payKey: string; card: QuoteCard } | null>(null)
   const [issued, setIssued] = useState<Issued | null>(null)
   const [prints, setPrints] = useState(0)
+  const unfinished = pending || (!!frozen?.paid && !issued) || (!!issued && prints === 0)
+  useEffect(() => {
+    busyRef.current = unfinished
+    return () => void (busyRef.current = false)
+  }, [busyRef, unfinished])
   // Labels the customer display shows (TASK-701): destination area and packing name from the quote form.
   const [form, setForm] = useState<{ areaLabel: string | null; packingName: string }>({ areaLabel: null, packingName: "" })
   // Sol R1-1: every invalidation (an edit that stales the quote, another recipient, `Ganti`) bumps this; a freeze

@@ -46,6 +46,12 @@ test("Checkout: kasir → INV → lunas tunai → resi terbit (< 45 s)", async (
   await expect(page.getByText("LUNAS")).toBeVisible()
   expect(Date.now() - started).toBeLessThan(45_000)
   await expect(page).toHaveURL(/\/kasir$/)
+  if (wide) {
+    // Kiriman Satuan in the sidebar keeps an issued, never-printed INV on screen (no blank form, no second payment).
+    await page.getByRole("navigation", { name: "Menu utama" }).getByRole("link", { name: "Kiriman Satuan" }).click()
+    await expect(page.getByText("Selesaikan kiriman ini dulu", { exact: false })).toBeVisible()
+    await expect(page.getByText(/Resi JT\d{10}/)).toBeVisible()
+  }
   await page.getByRole("link", { name: /Buka INV [0-9A-Z]{7}/ }).click()
   await expect(page).toHaveURL(/\/kiriman\/[0-9a-z]{7}$/)
   await expect(page.getByText(/^JT\d{10}$/).first()).toBeVisible()

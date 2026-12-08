@@ -100,6 +100,9 @@ describe("dispatch (ADR-0004 §1)", () => {
     expect(r.status).toBe(503)
     expect(((await r.json()) as { error: { code: string } }).error.code).toBe("RECONCILIATION_PENDING")
     expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "reconciliation_needed", status: "reconciliation_needed" })
+    // The follow-up is armed now, not at the next daily poll: the same-key resend must run inside Mengantar's 24 h.
+    const due = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ d: number }>("SELECT due_at AS d FROM vault_timers WHERE name = 'status_poll'").one().d)
+    expect(due).toBeLessThanOrEqual(Date.now() + 60_000)
     // Cancel and payment void are refused while unresolved; restart does not lose the state.
     expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "batal" })).status).toBe(409)
     await evictDurableObject(t.vault)
@@ -113,6 +116,19 @@ describe("dispatch (ADR-0004 §1)", () => {
     // A second reconcile or dispatch sends nothing more.
     expect(((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { state: string } }).data.state).toBe("issued")
     expect(mockSeller.createCalls).toBe(1)
+  })
+
+  it("a resend answered by a rate limit (429) stays pending: never back to draft, never a new key", async () => {
+    const t = await checkoutGerai("waktulimit")
+    const slug = await readyInv(t)
+    mockFaults.order = "timeout_then_rate_limited"
+    const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("RECONCILIATION_PENDING")
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "reconciliation_needed" })
+    mockFaults.order = undefined
+    const rr = await post(`/shipments/${slug}/reconcile`, t.cookie, {})
+    expect(((await rr.json()) as { data: { state: string } }).data.state).toBe("issued")
+    expect(new Set((await journal(t.vault, slug)).map((j) => j.idempotency_key)).size).toBe(1)
   })
 
   it("timeout after Mengantar created the order: the read-back finds it by receiver name (the search never covers the INV), no second order", async () => {

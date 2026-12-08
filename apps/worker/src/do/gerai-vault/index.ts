@@ -312,7 +312,9 @@ async function resendCreate(client: ReturnType<typeof publicClient>, idem: strin
     const e = err as { ambiguous?: boolean; code?: string | null; status?: number | null; idempotentReplayed?: boolean }
     if (e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS" || e.code === "IDEMPOTENCY_KEY_REUSED") return "pending"
     if (e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED") return "refused"
-    if (!e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500) return "refused"
+    // Only a validation refusal says the request itself cannot create an order; 401/403/408/429 are answered before
+    // Mengantar looks at the key and say nothing about the first attempt.
+    if (!e.ambiguous && (e.status === 400 || e.status === 422)) return "refused"
     return "pending"
   }
 }
@@ -1389,7 +1391,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
           },
         }
       }
-      payError = nothingToPay ? "nothing to pay" : (e.code ?? "ambiguous")
+      // "No unpaid orders" means Mengantar holds the batch as paid: an accepted payment, never paid again.
+      if (nothingToPay) accepted = true
+      else payError = e.code ?? "ambiguous"
     }
     // Whatever happened, the truth is the order itself: read it back.
     let item: OrderItem | null = null
@@ -1437,7 +1441,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       } else {
         // Mengantar accepted the payment (or its answer is unknown) and the read-back shows no AWB yet: the attempt stays
         // unknown, so the next one only reads back and never pays the batch a second time.
-        sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = ?, result_json = ?, updated_at = ? WHERE idempotency_key = ?", payError ?? "paid; no AWB on read-back", payError ? null : '{"accepted":true}', at, idem)
+        sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = ?, result_json = ?, updated_at = ? WHERE idempotency_key = ?", payError ?? "paid; no AWB on read-back", accepted ? '{"accepted":true}' : null, at, idem)
       }
     })
     this.scheduleFinanceSync(Date.now())
@@ -2504,9 +2508,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const batch = readBatch(sql, batchId)
     if (!batch) return { ok: true, value: null }
     // A step whose queue message was lost (send failed, retries spent) is picked up again by whoever is watching:
-    // 90 s without a settled row marks it, and the stamp keeps the 2.5 s poll from asking twice.
+    // 5 min without a settled row (past a step's three 30 s retries, so never a second live chain) marks it, and the
+    // stamp keeps the 2.5 s poll from asking twice.
     const now = Date.now()
-    const nudge = (batch.state === "checking" || batch.state === "dispatching") && batch.updated_at < now - 90_000 ? (batch.state === "checking" ? "check" : "dispatch") : null
+    const nudge = (batch.state === "checking" || batch.state === "dispatching") && batch.updated_at < now - 300_000 ? (batch.state === "checking" ? "check" : "dispatch") : null
     if (nudge) sql.exec("UPDATE bulk_import_batches SET updated_at = ? WHERE id = ?", now, batchId)
     const sender = readSender(sql, batch.sender_contact_id)
     const rows = sql

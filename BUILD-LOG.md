@@ -2409,11 +2409,18 @@ the rest. Each finding was checked in the code before it was changed.
   - Paket Massal (import/export). The `gx-bulk` consumer continued a big batch with `msg.retry()`, which counts
     against `max_retries: 3`: a 200-row upload stopped after 40 checked rows, and a batch over the 20-per-minute issue
     limit stopped part-way, both left `Memeriksa`/`Diproses` forever. A step that settled rows now acks and sends a
-    new message; retries are kept for a step that moved nothing. A batch that stays `checking`/`dispatching` 90 s
+    new message; retries are kept for a step that moved nothing. A batch that stays `checking`/`dispatching` 5 min
     without progress is re-queued by the next view (the screen polls every 2.5 s). Numbers: `1500.5`, `1,5` and
     `12.50` were read as 15005 / 15 / 1250 (dots stripped); now thousands dots and an all-zero decimal part are read
     and any other fraction is a row error. Bulk server messages say Paket Massal, not batch. The owner export CSV
     (`/shipments-export.csv`, formula-injection guarded, 5.000 rows) and the `.xlsx` reader were reviewed unchanged.
+  - Second review round (two read-only reviewers on `7b80f2c`), fixed: an unknown create now arms the status poll in
+    60 s (with an active webhook the next poll could be 24 h away, past the 23 h same-key resend window); the resend
+    counts only 400/422 as a refusal (429/401/403/408 stay pending); "no unpaid orders" is recorded as an accepted
+    payment; the stall nudge waits 5 min (past a step's retries, so never a second chain); `Rp. 150.000` parses.
+    `Kiriman Satuan` in the sidebar no longer blanks `/kasir` while a payment, an issue or the first print is
+    unfinished (toast instead); the 58 mm wrap splits over-long words and ends a cut with `...`; the confirm button's
+    key-repeat guard covers Enter/Space only.
   - Open (not changed): a created order without an AWB is filed as unpaid whatever `isPaid` says (a COD order or a
     per-order `status: "error"` shows as waiting for balance).
 - Not done: a read-back right after a timeout may run before Mengantar has stored the order (depends on Mengantar's
