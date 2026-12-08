@@ -2304,3 +2304,9 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   the field's accessible name follows a draft; a day is never wider than a seventh of the screen (fits at `Ukuran
   Teks` 125%); a long packing name wraps and its price is never cut.
 - Rendered at 390: open list, calendar with one day chosen, applied range.
+- Owner on staging (iPhone, 2026-12-08): too many ways to start a shipment on the Dashboard. The header
+  `Buat Pengiriman` button is removed from the owner Dashboard and from the cashier's `Tugas Loket Hari Ini` (the
+  sidebar and the phone `+` start one). On phones the header's action row takes the full width, so the period field
+  keeps its width without the button beside it (`PageHeader`).
+- Added after the reviews: tests for the BYOK refusal from `registration_unknown` and for two accounts sending one
+  slug (Workers onboarding 30/30). Playwright phone-390 + iphone-webkit full run: 66 passed.

@@ -24,8 +24,8 @@ Accepted, not fixed here:
 - `POST /onboarding/byok` answers `BYOK_NOT_AVAILABLE` instead of `ONBOARDING_BUSY` while a registration is in
   flight (data is safe; the state is re-checked in the lock).
 - `doProvision` does not check the result of its fallback default-outlet write (the approval path does).
-- No test yet for: combined-part area lookup without a query, BYOK refused from `registration_unknown`, the slug
-  race between two accounts.
+- No test for the combined-part area lookup without a query (the mock search never truncates its results). The BYOK
+  refusal from `registration_unknown` and the slug race between two accounts got tests after the last round.
 
 Evidence: Workers suite 547/547; Playwright 147 passed on desktop-1280, phone-390 and iphone-webkit before the last
 two rounds, 45 passed on the changed screens after them.

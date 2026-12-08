@@ -101,8 +101,8 @@ function OwnerDashboard() {
   const setPeriod = (p: Period) => void navigate({ to: "/", search: paramsOf(p) as never })
   const header = (
     <PageHeader title="Dashboard" description={`Periode ${rangeLabel(period)} · WIB${loading && data ? " · Memperbarui…" : ""}`}>
+      {/* No `Buat Pengiriman` here (owner 2026-12-08): the sidebar and the phone `+` already start a shipment. */}
       <PeriodFilter value={period} onChange={setPeriod} />
-      <LinkButton to="/kasir">Buat Pengiriman</LinkButton>
     </PageHeader>
   )
   if (error) return <div>{header}<ErrorState message={error} onRetry={load} /></div>
@@ -330,7 +330,6 @@ function CounterHome({ name }: { name: string }) {
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <PageHeader title="Tugas Loket Hari Ini" description={`Halo, ${name}.`}>
-        <LinkButton to="/kasir">Buat Pengiriman</LinkButton>
         <LinkButton variant="outline" to="/kasir/cek-resi">Cek Resi</LinkButton>
       </PageHeader>
       <MetricGrid cols={3}>
@@ -340,7 +339,7 @@ function CounterHome({ name }: { name: string }) {
       </MetricGrid>
       <SectionCard id="tugas" title="Perlu dikerjakan">
         {tasks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Semua beres. Mulai kiriman baru dari tombol Buat Pengiriman.</p>
+          <p className="text-sm text-muted-foreground">Semua beres. Mulai kiriman baru dari menu Buat Pengiriman.</p>
         ) : (
           <ul className="flex flex-wrap gap-2">
             {tasks.map((x) => (

@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { dispatchDue } from "../../src/email/mailer"
 import { renderTemplate } from "../../src/email/templates"
-import { notifyQueuedApplications, reconcileRegistration, retryOnboarding, retryStuckOnboarding, submitApplication } from "../../src/onboarding/service"
+import { connectByok, notifyQueuedApplications, reconcileRegistration, retryOnboarding, retryStuckOnboarding, submitApplication } from "../../src/onboarding/service"
 import { hostCache } from "../../src/host/lookup"
 import { mockDiscountBps, mockFaults, resetMock } from "../../src/mengantar/mock"
 import { adminSession, APP, appPost, appUser, application, ownerGet, ownerPost, submit } from "./helpers"
@@ -227,6 +227,27 @@ describe("DEC-264: registration activates the gerai without a review queue", () 
     // … so it is eligible again the same day once its window reopens.
     const eligible = await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_onboarding WHERE tenant_id = ?1 AND onboarding_state = 'registration_pending' AND last_error_code IS NULL").bind(tenantId).first<{ n: number }>()
     expect(eligible?.n).toBe(1)
+  })
+
+  it("the owner's own key is refused while a request may have reached Mengantar; two accounts sending one slug at once get one gerai", async () => {
+    const u = await appUser("belumpasti@contoh.test")
+    const r = await appPost("/onboarding/application", u.cookie, application("belumpasti", "timeout.belumpasti@contoh.test"))
+    const { tenantId } = ((await r.json()) as { data: { tenantId: string } }).data
+    // The tenant object holds an unknown outcome (the route's own early check is passed by going to the service).
+    await vaultFor(env, tenantId).recordOnboarding(tenantId, { environment: "sandbox", state: "registration_unknown", externalUserId: tenantId })
+    await expect(connectByok(env, tenantId, "kunci-sendiri-12345", Date.now())).rejects.toMatchObject({ code: "BYOK_NOT_AVAILABLE" })
+    expect(await vaultFor(env, tenantId).connectionView(tenantId)).toMatchObject({ ok: true, value: { onboardingState: "registration_unknown", hasKey: false } })
+
+    const [a, b] = [await appUser("slugsatu@contoh.test"), await appUser("slugdua@contoh.test")]
+    const res = await Promise.all([
+      appPost("/onboarding/application", a.cookie, application("slugkembar", "slugsatu@contoh.test")),
+      appPost("/onboarding/application", b.cookie, application("slugkembar", "slugdua@contoh.test")),
+    ])
+    expect(res.map((x) => x.status).sort()).toEqual([201, 409])
+    const lost = res.find((x) => x.status === 409)!
+    expect(((await lost.json()) as { error: { code: string } }).error.code).toBe("SLUG_TAKEN")
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenants WHERE slug = 'slugkembar'").first()).toEqual({ n: 1 })
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_applications WHERE applicant_user_id IN (?, ?)").bind(a.id, b.id).first()).toEqual({ n: 1 })
   })
 
   it("the cron moves every gerai it looked at to the back, so three that keep failing do not hold a fourth", async () => {

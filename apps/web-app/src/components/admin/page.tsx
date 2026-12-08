@@ -28,7 +28,9 @@ export function PageHeader({ title, description, children, className }: { title:
         <h1 className="text-xl leading-tight font-semibold tracking-[-0.02em] text-slate-950 md:text-2xl">{title}</h1>
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </div>
-      {children ? <div className="flex flex-wrap items-center gap-2">{children}</div> : null}
+      {/* Phones: the actions take the whole row under the title, so a full-width control (the period field) is not
+          shrunk to its content. */}
+      {children ? <div className="flex flex-wrap items-center gap-2 max-md:w-full">{children}</div> : null}
     </div>
   )
 }
