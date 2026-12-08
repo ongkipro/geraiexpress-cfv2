@@ -80,7 +80,7 @@ tenant B's record).
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
 - **TASK-729 (Kasir declutter on desktop and phone + Mengantar return-address refusal, R2, owner review 2026-12-07):**
-  DONE 2026-12-07 (branch `task-729`; codex R1–R4 in `docs/review/TASK-729/`). Requirement: the owner found `/kasir`
+  DONE 2026-12-07; STAGING `9a849e6` (Worker `1b5f617f`) (branch `task-729`; codex R1–R4 in `docs/review/TASK-729/`). Requirement: the owner found `/kasir`
   too dense and confusing — (a) the courier list broke at 768/1280 (names cut to "J&…", one word per line) and must be
   a table only when its own panel is ≥ 48 rem, stacked rows otherwise; (b) one header tool row, one filled primary per
   screen, contact suggestions titled so they are not read as chosen, the label preset only after a sender, the weight

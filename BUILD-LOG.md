@@ -2069,3 +2069,6 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   passed 8/8 when re-run alone); final kasir specs (checkout, quote, pos-guards, contacts, mobile-search) 51/51 on the
   approved state; `pnpm check` PASS (unit 310, Workers 528, bundle audit 182 files, 0 source maps). Codex R1–R4 (R4
   APPROVE) in `docs/review/TASK-729/`.
+- Staging 2026-12-08: `9a849e6` deployed (hosted `ci.yml` `47958345295` green on the first attempt;
+  `deploy-staging.yml` `47961271741`, Worker `1b5f617f-c751-431c-97ac-26cc1e83053e`, no D1/DO migration, probes 5/5).
+  Production not deployed; waits for the owner's iPhone and desktop check.
