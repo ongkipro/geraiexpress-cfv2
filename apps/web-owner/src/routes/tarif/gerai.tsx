@@ -166,6 +166,7 @@ export function TarifGeraiPage() {
           variant="outline"
           path={`/tarif/gerai/${data.tenant.id}/terapkan-standar`}
           onDone={reload}
+          target={data.tenant.name}
           hint="Menyamakan diskon layanan reguler ke target kebijakan aktif per ekspedisi (layanan Cargo yang sudah teramati di bawah plafon tetap mengikuti angka aktual Mengantar). Layanan yang berubah statusnya menjadi Belum diterapkan."
         />
         <ReasonAction
@@ -174,6 +175,7 @@ export function TarifGeraiPage() {
           variant="outline"
           path={`/tarif/gerai/${data.tenant.id}/tarik-mengantar`}
           onDone={reload}
+          target={data.tenant.name}
           hint="Membaca diskon aktual per ekspedisi dari akun Mengantar gerai ini lalu menyamakan aturan tarif ke angka tersebut sebagai Sesuai."
         />
       </PageHeader>

@@ -1,12 +1,13 @@
 // Neutral Indonesian status pages. They never reveal whether a tenant exists (spec 11 §3).
-const page = (title: string, body: string) => `<!doctype html>
+const page = (title: string, body: string, action = "") => `<!doctype html>
 <html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex"><title>${title}</title>
-<style>html{font-size:16px;color-scheme:light}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#203551;background:#fff;display:grid;place-items:center;min-height:100vh;padding:24px;box-sizing:border-box}main{max-width:440px;text-align:center}h1{font-size:28px;margin:0 0 12px}p{font-size:16px;line-height:1.5;color:#55657D;margin:0}</style>
-</head><body><main><h1>${title}</h1><p>${body}</p></main></body></html>`
+<style>html{font-size:16px;color-scheme:light}body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#203551;background:#fff;display:grid;place-items:center;min-height:100vh;padding:24px;box-sizing:border-box}main{max-width:440px;text-align:center}h1{font-size:28px;margin:0 0 12px}p{font-size:16px;line-height:1.5;color:#55657D;margin:0}.btn{display:inline-flex;align-items:center;min-height:44px;margin-top:20px;padding:0 20px;border-radius:999px;background:#0B4FE3;color:#fff;font-size:15px;font-weight:600;text-decoration:none}</style>
+</head><body><main><h1>${title}</h1><p>${body}</p>${action}</main></body></html>`
 
-export const notFoundHtml = () =>
-  new Response(page("Halaman tidak ditemukan", "Alamat yang Anda buka tidak tersedia. Periksa kembali alamatnya."), {
+/** `home`: only for a resolved, servable gerai host (the mini-site) — a way back to its front page. Never elsewhere (spec 11 §3). */
+export const notFoundHtml = (home = false) =>
+  new Response(page("Halaman tidak ditemukan", "Alamat yang Anda buka tidak tersedia. Periksa kembali alamatnya.", home ? '<a class="btn" href="/">Kembali ke beranda gerai</a>' : ""), {
     status: 404,
     headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
   })

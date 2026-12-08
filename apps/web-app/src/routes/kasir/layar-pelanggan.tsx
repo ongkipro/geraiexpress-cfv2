@@ -17,7 +17,8 @@ interface View { pairId: string; state: State; updatedAt: number; outlet: { name
 
 const POLL_MS = 2000
 const rp = (n: number) => (n < 0 ? `-Rp ${(-n).toLocaleString("id-ID")}` : `Rp ${(n === 0 ? 0 : n).toLocaleString("id-ID")}`)
-const kg = (g: number) => `${g.toLocaleString("id-ID")} g · ${(g / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} kg`
+// One form only: whole kilograms as kg (`1 kg`, `1,5 kg`), anything finer in grams (`1.250 g`).
+const kg = (g: number) => (g % 100 === 0 ? `${(g / 1000).toLocaleString("id-ID")} kg` : `${g.toLocaleString("id-ID")} g`)
 const METHOD: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", later: "Bayar nanti", deposit: "Deposit" }
 const svgSrc = (svg: string) => `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`
 
@@ -158,7 +159,8 @@ function Checkout({ s, qrisUrl }: { s: Extract<State, { kind: "checkout" }>; qri
         <aside aria-label="Bayar dengan QRIS" className="flex flex-col items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-5 text-center">
           <p className="flex items-center gap-2 text-base font-semibold"><QrCodeIcon aria-hidden className="size-5" />Bayar dengan QRIS</p>
           {qrisUrl ? (
-            <img src={qrisUrl} alt="QRIS gerai" className="aspect-square w-full max-w-[300px] rounded-xl border border-slate-200 bg-white object-contain p-2" />
+            // Any upload shape (square code or portrait standee) fills the panel width, capped by the screen height.
+            <img src={qrisUrl} alt="QRIS gerai" className="max-h-[60svh] w-full object-contain" />
           ) : (
             <p className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-8 text-base text-slate-600">Tunjukkan kode QRIS gerai di meja kasir.</p>
           )}

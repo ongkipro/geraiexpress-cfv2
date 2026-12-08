@@ -128,6 +128,9 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
             const ofClass = q.cards.filter((x) => x.serviceClass === svc)
             const cards = ofClass.filter((x) => x.available).sort((a, b) => a.flow.counterDueIdr - b.flow.counterDueIdr)
             const best = medals(cards, "none")
+            // A badge only when there is something to compare: equal prices (or equal ETAs) crown nobody.
+            const cheaper = new Set(cards.map((x) => x.flow.counterDueIdr)).size > 1
+            const faster = new Set(cards.flatMap((x) => /(\d+)/.exec(x.eta ?? "")?.[1] ?? [])).size > 1
             const kg = (g: number) => `${(g / 1000).toLocaleString("id-ID")} kg`
             const tooLight = svc === "cargo" && !cards.length && ofClass.some((x) => x.unavailableReason === "Cargo untuk paket mulai 5 kg.")
             result = `<div class="out" id="hasil">${
@@ -135,8 +138,8 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
                 ? `<h2>Ongkir ${svc === "cargo" ? "Kargo" : "Reguler"} ke ${e(v.destLabel ?? "")}</h2><ul class="rates">${cards
                     .map((x) => {
                       const tags = [x.eta ?? "", x.billableWeightGram > input.actualWeightGram ? `dihitung ${kg(x.billableWeightGram)}` : ""].filter(Boolean).map((t) => e(t))
-                      if (best.termurah === x.serviceCode) tags.push('<span class="best">Termurah</span>')
-                      if (best.tercepat === x.serviceCode) tags.push('<span class="best">Tercepat</span>')
+                      if (cheaper && best.termurah === x.serviceCode) tags.push('<span class="best">Termurah</span>')
+                      if (faster && best.tercepat === x.serviceCode) tags.push('<span class="best">Tercepat</span>')
                       return `<li><span class="clogo">${courierImg(x.courierCode, true)}</span><span class="rn">${e(x.name.startsWith(x.courierName.split(" ")[0]!) ? x.name : `${x.courierName} · ${x.name}`)}<span class="tag">${tags.join(" · ")}</span></span><span class="num">${rp(x.P)}</span></li>`
                     })
                     .join("")}</ul><p class="hint">Harga publik ekspedisi untuk ${kg(input.actualWeightGram)}${input.dims ? ` (${input.dims.lengthCm}×${input.dims.widthCm}×${input.dims.heightCm} cm)` : ""}. Harga akhir dihitung ulang di kasir saat paket ditimbang.</p><div class="row"><a class="btn pri" href="/kirim?destId=${encodeURIComponent(v.destId ?? "")}&amp;destLabel=${encodeURIComponent(v.destLabel ?? "")}&amp;weight=${input.actualWeightGram}">Isi Alamat dari Rumah</a></div>`
@@ -256,9 +259,9 @@ ${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : Object.key
 
 async function kirimCard(env: Env, c: Ctx, slug: string): Promise<Response> {
   const s = await shell(env, c, "kirim", `INV ${slug.toUpperCase()}`, "Kode QR pre-booking kiriman. Tunjukkan ke kasir gerai.", `/kirim/${slug}`, true)
-  if (!s) return notFoundHtml()
+  if (!s) return notFoundHtml(true)
   const t = await vaultFor(env, c.tenantId).minisiteTrack(c.tenantId, slug)
-  if (!t.ok || !t.value) return notFoundHtml()
+  if (!t.ok || !t.value) return notFoundHtml(true)
   const inv = slug.toUpperCase()
   const share = `Kode kiriman saya di ${s.outlet.name}: INV ${inv}. Lacak: https://${c.canonicalHost ?? c.host}/lacak?q=${inv}`
   // The page's one WhatsApp CTA is "send it to my own WA" (no recipient: the visitor picks the chat), so no gerai chat.
@@ -293,7 +296,7 @@ ${
       : `<form method="post" action="/lacak/${e(t.inv)}/buka" style="margin-top:16px"><label for="last4">Masukkan 4 angka terakhir No. HP penerima untuk membuka rincian penerima</label><input id="last4" name="last4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required data-msg-invalid="Masukkan 4 angka terakhir No. HP penerima." style="max-width:160px"${gateError ? ' aria-invalid="true" aria-describedby="last4-err"' : ""}>${gateError ? `<p class="err" id="last4-err" role="alert">${e(gateError)}</p>` : ""}${turnstile(siteKey)}<div class="row"><button class="btn plain" type="submit">Buka Rincian</button></div></form>`
     : ""
 }
-<p class="hint" style="margin-top:16px">Untuk keamanan, nama ditampilkan sebagai inisial dan nomor HP, alamat, serta nilai COD tidak pernah ditampilkan. Tautan: https://${e(host)}/lacak?q=${e(t.inv.toUpperCase())}</p></div>`
+<p class="hint" style="margin-top:16px">${unlocked ? "Nama penerima hanya tampil di halaman ini setelah 4 angka terakhir No. HP-nya cocok. Nomor HP, alamat, serta nilai COD tidak pernah ditampilkan." : "Untuk keamanan, nama ditampilkan sebagai inisial dan nomor HP, alamat, serta nilai COD tidak pernah ditampilkan."} <a href="https://${e(host)}/lacak?q=${e(t.inv.toUpperCase())}">Tautan lacak paket ini</a></p></div>`
 }
 
 /**
@@ -338,12 +341,12 @@ async function lacak(env: Env, c: Ctx, request: Request, url: URL): Promise<Resp
 
 async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Promise<Response> {
   const s = await shell(env, c, "lacak", "Lacak Paket", "Lacak kiriman dari gerai ini.", "/lacak", true)
-  if (!s) return notFoundHtml()
+  if (!s) return notFoundHtml(true)
   const ip = await ipHash(env.AUTH_SESSION_PEPPER, request)
   const lim = await hit(env.DB, `ms-unlock:${ip}`, 10, 3600_000, Date.now())
   const f = await request.formData()
   const t = await vaultFor(env, c.tenantId).minisiteTrack(c.tenantId, slug)
-  if (!t.ok || !t.value) return notFoundHtml()
+  if (!t.ok || !t.value) return notFoundHtml(true)
   const k = s.turnstileSiteKey
   const found = t.value
   const shareHost = c.canonicalHost ?? c.host
@@ -352,7 +355,7 @@ async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Pro
   // The recipient-name gate is a human check too (no scripted guessing across INVs).
   if (!(await humanOk(env, request, f.get("cf-turnstile-response")))) return view(trackBody(t.value, shareHost, undefined, "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.", k), 400)
   const u = await vaultFor(env, c.tenantId).minisiteUnlock(c.tenantId, slug, String(f.get("last4") ?? "").trim())
-  if (!u.ok) return notFoundHtml()
+  if (!u.ok) return notFoundHtml(true)
   if (u.value.ok) return view(trackBody(t.value, shareHost, u.value.value))
   const msg = u.value.code === "LOCKED" ? "Terlalu banyak angka salah. Coba lagi dalam 15 menit." : u.value.code === "NOT_DELIVERED" ? "Rincian penerima hanya bisa dibuka setelah paket terkirim." : "Angka tidak cocok."
   return view(trackBody(t.value, shareHost, undefined, msg, k), u.value.code === "LOCKED" ? 429 : 400)
@@ -367,7 +370,7 @@ async function logo(env: Env, c: Ctx, method: string): Promise<Response> {
   const r = await vaultFor(env, c.tenantId).minisiteLogo(c.tenantId)
   const m = r.ok ? r.value : null
   const obj = m && m.key.startsWith(`t/${c.tenantId}/logo/`) ? await env.BUCKET.get(m.key) : null
-  if (!m || !obj) return notFoundHtml()
+  if (!m || !obj) return notFoundHtml(true)
   // `/logo?v=<media prefix>` changes with every new logo, so an hour of browser cache never shows a stale one for long.
   return new Response(method === "HEAD" ? null : obj.body, { headers: { ...STATIC_HEADERS, "content-type": m.contentType, "cache-control": "public, max-age=3600" } })
 }
@@ -391,9 +394,9 @@ const COURIER_PATH = /^\/couriers\/([a-z]+)\.svg$/
 /** Courier logos from the app bundle (`/app/couriers/*.svg`), same-origin on the mini-site; strict allow-list. */
 async function courierLogo(env: Env, url: URL, path: string): Promise<Response> {
   const key = COURIER_PATH.exec(path)?.[1]
-  if (!key || !COURIER_KEYS.has(key)) return notFoundHtml()
+  if (!key || !COURIER_KEYS.has(key)) return notFoundHtml(true)
   const res = await env.ASSETS.fetch(new Request(new URL(`/app/couriers/${key}.svg`, url.origin)))
-  if (res.status !== 200) return notFoundHtml()
+  if (res.status !== 200) return notFoundHtml(true)
   return new Response(res.body, { headers: { ...STATIC_HEADERS, "content-type": "image/svg+xml", "cache-control": "public, max-age=86400" } })
 }
 
@@ -428,5 +431,5 @@ export async function handleMinisite(request: Request, env: Env, c: Ctx): Promis
   if (lacakSlug && (m === "GET" || m === "HEAD")) return new Response(null, { status: 302, headers: { location: `/lacak?q=${lacakSlug[1]!.toUpperCase()}` } })
   const gate = /^\/lacak\/([23456789abcdefghjkmnpqrstvwxyz]{7})\/buka$/.exec(path.toLowerCase())
   if (gate && m === "POST") return unlockGate(env, c, request, gate[1]!)
-  return notFoundHtml()
+  return notFoundHtml(true)
 }

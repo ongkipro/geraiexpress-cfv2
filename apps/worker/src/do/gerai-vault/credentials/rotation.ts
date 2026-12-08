@@ -17,9 +17,12 @@ import { quotaFor } from "../../partner-quota"
 import { vaultFor } from "../stub"
 
 export type RotationOutcome =
-  | { state: "rotated"; keyVersion: number; webhookUrlChanged: boolean; secretKnown: boolean }
-  | { state: "unknown"; keyVersion: number; code: string }
-  | { state: "failed"; keyVersion: number; code: string }
+  // `readBack`: the outcome of the regenerate call was unknown and the active key was read back instead. "rotated"
+  // then means the active key is stored (nothing proves it differs from the old one); "failed" means the read was
+  // refused, not that the old key is still valid.
+  | { state: "rotated"; keyVersion: number; webhookUrlChanged: boolean; secretKnown: boolean; readBack?: true }
+  | { state: "unknown"; keyVersion: number; code: string; readBack?: true }
+  | { state: "failed"; keyVersion: number; code: string; readBack?: true }
 
 export type KeySyncOutcome =
   | { state: "synced"; changed: boolean; keyVersion: number; webhookSecretReset: boolean }
@@ -91,7 +94,8 @@ export async function rotateSellerKey(env: Env, input: { tenantId: string; actor
   }
   // maybe_sent: never call regenerate again; read the current key back.
   await vault.markKeyRotationUnknown(input.tenantId, keyVersion, out.reason)
-  return resolveKeyRotation(env, input.tenantId, Date.now())
+  const read = await resolveKeyRotation(env, input.tenantId, Date.now())
+  return { ...read, readBack: true }
 }
 
 /** Read-back after an unknown outcome or a crash mid-rotation (`in_flight` older than 5 min). Never regenerates. */

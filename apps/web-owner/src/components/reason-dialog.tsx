@@ -2,7 +2,7 @@ import { useId, useState, type FormEvent, type ReactNode } from "react"
 import { toast } from "@shared/components/ui/sonner"
 import { Button } from "@shared/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@shared/components/ui/dialog"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
+import { Field, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Textarea } from "@shared/components/ui/textarea"
 import { api, ApiError } from "../lib/api"
 
@@ -18,7 +18,14 @@ export function ReasonAction(props: {
   extra?: Record<string, unknown>
   variant?: "default" | "outline" | "destructive"
   onDone: (data: unknown) => void
+  /** What happens, in operator words; shown in the dialog description. */
   hint?: ReactNode
+  /** Who or what the action applies to (gerai name, domain), named in the dialog so it is never confirmed blind. */
+  target?: string
+  /** The caller reports the outcome itself in `onDone` (no generic success toast). */
+  silent?: boolean
+  /** Refused by the API: lets the caller react to a code (e.g. refresh a page whose state went stale). */
+  onError?: (code: string) => void
 }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState("")
@@ -35,7 +42,7 @@ export function ReasonAction(props: {
       const data = await api(props.path, { body: { ...props.extra, reason } })
       setOpen(false)
       setReason("")
-      toast.success(`${props.label} berhasil dicatat.`)
+      if (!props.silent) toast.success(`${props.label} berhasil dicatat.`)
       props.onDone(data)
     } catch (err) {
       if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") {
@@ -43,6 +50,7 @@ export function ReasonAction(props: {
         return
       }
       setError(err instanceof ApiError ? err.body.message : "Terjadi kesalahan. Silakan coba lagi.")
+      if (err instanceof ApiError) props.onError?.(err.body.code)
     } finally {
       setPending(false)
     }
@@ -62,12 +70,15 @@ export function ReasonAction(props: {
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <DialogHeader>
             <DialogTitle>{props.label}</DialogTitle>
-            <DialogDescription>Tindakan ini dicatat di log audit beserta alasan Anda.</DialogDescription>
+            <DialogDescription>
+              {props.target ? <>Untuk <strong className="font-semibold text-foreground">{props.target}</strong>. </> : null}
+              {props.hint ? <>{props.hint} </> : null}
+              Tindakan ini dicatat di log audit beserta alasan Anda.
+            </DialogDescription>
           </DialogHeader>
           <Field data-invalid={error ? true : undefined}>
             <FieldLabel htmlFor={id}>Alasan (wajib, dicatat di log audit)</FieldLabel>
             <Textarea id={id} value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} aria-invalid={error ? true : undefined} />
-            {props.hint ? <FieldDescription>{props.hint}</FieldDescription> : null}
             {error ? <FieldError>{error}</FieldError> : null}
           </Field>
           <DialogFooter>

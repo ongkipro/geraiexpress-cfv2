@@ -2116,6 +2116,9 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   `PICKUP FAILED` webhook can still move `in_transit` back to `ready_for_pickup` (spec 01 §3).
 - Evidence: `vitest` dispatch 35/35 (new DG case; a mutation disabling the DG branch failed it), domain status 11/11
   (new Manifes case), Worker and domain typecheck clean. Codex R1 APPROVE in `docs/review/TASK-731/`.
+- Staging 2026-12-08: `7beab72` deployed (hosted `ci.yml` `48043281254` green on the first attempt;
+  `deploy-staging.yml` `48047999155`, Worker `1c67c74d-c538-4f99-b33c-1f681dc1f1bd`, no D1/DO migration, probes 5/5).
+  Production not deployed.
 
 ## 2026-12-08 — TASK-734 courier collection is one-way (DEC-261)
 
@@ -2150,3 +2153,25 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   125 % without overflow); new `admin-shell.spec` rail test passed at tablet-768. The full e2e suite was left to
   hosted CI (host disk saturated). Not rendered: a `PICKUP FAILED` row in the shipment timeline and the
   cancelled-by-courier card title (the sandbox cannot produce them). Codex R1–R3 (R3 APPROVE).
+
+## 2026-12-08 — TASK-733 Super Admin console, mini-site and customer display review fixes
+
+- Review: console pages at 1280 and 390, public mini-site pages, customer display; 20 findings, each confirmed on its
+  screenshot. No Super Admin path to create, pay, edit or cancel a gerai shipment was found or added.
+- Console: merged `Status layanan` badge column and truncated gerai names (Tarif); stale search result cleared;
+  audit action labels + `Jenis aksi` filter (groups, then every action); Cloudflare hostname states in Indonesian;
+  `ReasonAction` names its target and gains `onError`; phone KPI strip; `Min · Default · Maks` wording; 44 px
+  targets; TOTP key on its own line with `Salin`; Profil and Integrasi forms keep Simpan visible (disabled until
+  dirty), native date input.
+- Seller key rotation moved to Detail Gerai › Koneksi Mengantar (same endpoint, TOTP and reason; slug fixed by the
+  page). Outcome is a persistent message; `RotationOutcome.readBack` marks the path where the regenerate result was
+  unknown and the active key was read back, so the console never claims an unconfirmed key change;
+  `Status rotasi kunci` is always shown. Audit labels name the attempt, not the result.
+- Customer display: QRIS image `max-h-[60svh] w-full object-contain` (portrait standee 439×614 px at 768, was about
+  210×290); weight printed once. Mini-site: `/lacak` sentence when unlocked, tenant 404 back link, footer links
+  44 px, no `Termurah` / `Tercepat` badge without a real comparison. Bootstrap audit reason written in Indonesian.
+- Reverted before review: gerai chat on the QR card (an existing test forbids it on purpose).
+- Evidence: typecheck for web-owner, web-app and Worker clean; eslint clean; Worker minisite + host routing +
+  super-admin tests and key-rotation + console tests passed; scratch renders at 1280/768/390 looked at (Tarif,
+  audit log, gerai directory on phone, dialogs, QRIS portrait). Not rendered: the Integrasi form, a custom-domain
+  row, the rotation messages (states need a provider fault). Codex R1–R11 (R11 APPROVE).

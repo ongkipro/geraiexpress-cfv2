@@ -5,7 +5,7 @@ import { Input } from "@shared/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { DataTableShell } from "@shared/components/admin/data-table"
-import { formatDate, ONBOARDING_LABEL, RecheckButton, ReloadButton } from "../../components/page"
+import { formatDate, MetricStrip, ONBOARDING_LABEL, RecheckButton, ReloadButton } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { useApi } from "../../lib/use-api"
 
@@ -31,7 +31,15 @@ export function GeraiPage() {
       </PageHeader>
       {/* DEC-244: platform-wide summary strip from /gerai/summary. */}
       {summary.error && !s ? <ErrorState message={summary.error} onRetry={summary.reload} /> : null}
-      <div className="@container">
+      <MetricStrip
+        items={[
+          { label: "Pengajuan baru", value: s ? nf.format(s.pending) : "—", tone: s?.pending ? "warn" : undefined },
+          { label: "Gerai aktif", value: s ? nf.format(s.active) : "—" },
+          { label: "Onboarding tertunda", value: s ? nf.format(s.onboarding) : "—", tone: s?.onboarding ? "warn" : undefined },
+          { label: "Gerai dibekukan", value: s ? nf.format(s.suspended) : "—" },
+        ]}
+      />
+      <div className="@container hidden md:block">
         <MetricGrid>
           <MetricCard label="Pengajuan baru" value={s ? nf.format(s.pending) : "—"} footer="Menunggu ditinjau" tone={s?.pending ? "warn" : undefined} to="/gerai" />
           <MetricCard label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Mini-site dan ruang kerja aktif" to="/gerai?tab=direktori" />
@@ -176,6 +184,9 @@ function Directory({ refreshTick }: { refreshTick: number }) {
 }
 
 interface DomainItem { hostname: string; role: string; state: string; cf_status: string | null; cf_ssl_status: string | null; created_at: number; last_checked_at: number | null; probe_ok_at: number | null; probe_failures: number; slug: string; name: string }
+// Cloudflare custom-hostname and certificate states, in operator words (never the raw provider value, AGENTS.md §2).
+const CF_STATE: Record<string, string> = { active: "aktif", pending: "menunggu DNS", pending_validation: "menunggu validasi", pending_issuance: "menunggu penerbitan sertifikat", pending_deployment: "menunggu pemasangan sertifikat", initializing: "disiapkan", moved: "DNS berubah", blocked: "diblokir", deleted: "dihapus", pending_deletion: "sedang dihapus", expired: "kedaluwarsa", validation_timed_out: "validasi kehabisan waktu", issuance_timed_out: "penerbitan kehabisan waktu" }
+const cfText = (v: string | null) => (v ? (CF_STATE[v] ?? "status lain") : "—")
 const DOMAIN_STATE: Record<string, { label: string; tone: "safe" | "warn" | "danger" }> = { pending: { label: "Menunggu DNS", tone: "warn" }, active: { label: "Aktif", tone: "safe" }, failed: { label: "Gagal", tone: "danger" }, moved: { label: "DNS berubah", tone: "danger" }, suspended: { label: "Dibekukan", tone: "danger" } }
 
 // `Gerai › Domain Mitra` (spec 11 §7): every custom hostname, Cloudflare status, last probe, `Hapus` (TOTP + reason).
@@ -216,7 +227,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
             {
               key: "gerai",
               header: "Gerai",
-              cell: (d) => <Link to="/gerai/$slug" params={{ slug: d.slug }} className="text-primary underline-offset-4 hover:underline">{d.name}</Link>,
+              cell: (d) => <Link to="/gerai/$slug" params={{ slug: d.slug }} title={d.name} className="block max-w-60 truncate text-primary underline-offset-4 hover:underline">{d.name}</Link>,
             },
             {
               key: "status",
@@ -230,7 +241,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
               key: "cf",
               header: "Cloudflare / SSL",
               wide: true,
-              cell: (d) => <span className="text-muted-foreground">{d.cf_status ?? "—"} / {d.cf_ssl_status ?? "—"}</span>,
+              cell: (d) => <span className="text-muted-foreground">Domain {cfText(d.cf_status)} · SSL {cfText(d.cf_ssl_status)}</span>,
             },
             {
               key: "probe",
@@ -245,7 +256,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
               cell: (d) => (
                 <span className="inline-flex gap-2">
                   <RecheckButton size="sm" variant="ghost" label="Periksa Ulang" path="/domains/periksa" body={{ hostname: d.hostname }} onDone={reload} done={done} />
-                  <ReasonAction label="Hapus" confirmLabel="Hapus domain" variant="destructive" path={`/domains/${encodeURIComponent(d.hostname)}/delete`} onDone={reload} hint="Menghapus custom hostname di Cloudflare (berhenti ditagih). Mini-site gerai kembali ke alamat bawaan." />
+                  <ReasonAction label="Hapus" confirmLabel="Hapus domain" variant="destructive" path={`/domains/${encodeURIComponent(d.hostname)}/delete`} onDone={reload} target={`${d.hostname} (${d.name})`} hint="Menghapus custom hostname di Cloudflare (berhenti ditagih). Mini-site gerai kembali ke alamat bawaan." />
                 </span>
               ),
             },
@@ -255,10 +266,11 @@ function Domains({ refreshTick }: { refreshTick: number }) {
             return (
               <div className="flex flex-col gap-2 text-sm">
                 <div className="flex flex-wrap items-center gap-2"><span className="break-all">{d.hostname}</span><StatusBadge tone={st.tone}>{st.label}</StatusBadge></div>
-                <p className="text-xs text-muted-foreground"><Link to="/gerai/$slug" params={{ slug: d.slug }} className="text-primary">{d.name}</Link> · Cloudflare {d.cf_status ?? "—"} / SSL {d.cf_ssl_status ?? "—"}</p>
+                <Link to="/gerai/$slug" params={{ slug: d.slug }} className="flex min-h-11 items-center text-sm font-medium text-primary">{d.name}</Link>
+                <p className="text-xs text-muted-foreground">Cloudflare: domain {cfText(d.cf_status)} · SSL {cfText(d.cf_ssl_status)}</p>
                 <div className="flex flex-wrap gap-2">
                   <RecheckButton size="sm" label="Periksa Ulang" path="/domains/periksa" body={{ hostname: d.hostname }} onDone={reload} done={done} />
-                  <ReasonAction label="Hapus" confirmLabel="Hapus domain" variant="destructive" path={`/domains/${encodeURIComponent(d.hostname)}/delete`} onDone={reload} hint="Menghapus custom hostname di Cloudflare (berhenti ditagih). Mini-site gerai kembali ke alamat bawaan." />
+                  <ReasonAction label="Hapus" confirmLabel="Hapus domain" variant="destructive" path={`/domains/${encodeURIComponent(d.hostname)}/delete`} onDone={reload} target={`${d.hostname} (${d.name})`} hint="Menghapus custom hostname di Cloudflare (berhenti ditagih). Mini-site gerai kembali ke alamat bawaan." />
                 </div>
               </div>
             )

@@ -11,7 +11,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { Textarea } from "@shared/components/ui/textarea"
-import { formatDate, RecheckButton } from "../../components/page"
+import { formatDate, MetricStrip, RecheckButton } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
@@ -71,6 +71,7 @@ interface PolicyData {
 }
 
 const bpsText = (b: number | null | undefined) => (b === null || b === undefined ? "—" : `${(b / 100).toFixed(b % 100 === 0 ? 0 : 2).replace(".", ",")}%`)
+const bandText = (b: Band) => `Min ${bpsText(b.minBps)} · Default ${bpsText(b.defaultBps)} · Maks ${bpsText(b.maxBps)}`
 const toBps = (s: string) => {
   const t = s.trim().replace(",", ".")
   if (t === "") return Number.NaN
@@ -97,7 +98,7 @@ const META: Record<Tab, { title: string; description: string }> = {
 const FILTER_TABS: Array<{ id: GeraiFilter; label: string }> = [
   { id: "semua", label: "Semua" },
   { id: "selisih", label: "Ada selisih" },
-  { id: "belum", label: "Menunggu" },
+  { id: "belum", label: "Belum diterapkan" },
   { id: "sesuai", label: "Semua sesuai" },
 ]
 
@@ -180,29 +181,23 @@ function GeraiList() {
       key: "name",
       header: "Gerai",
       cell: (g) => (
-        <div className="flex min-w-0 flex-col">
-          <span className="font-medium text-slate-950">{g.name}</span>
+        <div className="flex max-w-72 min-w-0 flex-col">
+          <span className="truncate font-medium text-slate-950" title={g.name}>{g.name}</span>
           <span className="text-xs text-muted-foreground">{g.slug}.geraimitra.com</span>
         </div>
       ),
     },
     {
-      key: "sesuai",
-      header: "Sesuai",
-      align: "right",
-      cell: (g) => <StatusBadge tone="safe">{g.sesuai}</StatusBadge>,
-    },
-    {
-      key: "belum",
-      header: "Belum diterapkan",
-      align: "right",
-      cell: (g) => (g.belum > 0 ? <StatusBadge tone="warn">{g.belum}</StatusBadge> : <span className="text-muted-foreground">0</span>),
-    },
-    {
-      key: "selisih",
-      header: "Selisih",
-      align: "right",
-      cell: (g) => (g.selisih > 0 ? <StatusBadge tone="danger">{g.selisih}</StatusBadge> : <span className="text-muted-foreground">0</span>),
+      // One status column (three count columns pushed `Atur Diskon` off a 1280 px screen).
+      key: "status",
+      header: "Status layanan",
+      cell: (g) => (
+        <div className="flex flex-wrap gap-1.5 tabular-nums">
+          <StatusBadge tone="safe">{g.sesuai} sesuai</StatusBadge>
+          {g.belum > 0 ? <StatusBadge tone="warn">{g.belum} belum</StatusBadge> : null}
+          {g.selisih > 0 ? <StatusBadge tone="danger">{g.selisih} selisih</StatusBadge> : null}
+        </div>
+      ),
     },
     {
       key: "total",
@@ -223,14 +218,19 @@ function GeraiList() {
     },
   ]
 
+  const metrics: Array<{ label: string; value: number; tone?: "warn" }> = [
+    { label: "Gerai aktif", value: totals.gerai },
+    { label: "Layanan sesuai", value: totals.sesuai },
+    { label: "Belum diterapkan", value: totals.belum, tone: totals.belum > 0 ? "warn" : undefined },
+    { label: "Ada selisih", value: totals.selisih, tone: totals.selisih > 0 ? "warn" : undefined },
+  ]
+
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <div className="@container">
+      <MetricStrip items={metrics} />
+      <div className="@container hidden md:block">
         <MetricGrid>
-          <MetricCard label="Gerai aktif" value={totals.gerai} />
-          <MetricCard label="Layanan sesuai" value={totals.sesuai} />
-          <MetricCard label="Menunggu Mengantar" value={totals.belum} tone={totals.belum > 0 ? "warn" : undefined} />
-          <MetricCard label="Ada selisih" value={totals.selisih} tone={totals.selisih > 0 ? "warn" : undefined} />
+          {metrics.map((m) => <MetricCard key={m.label} {...m} />)}
         </MetricGrid>
       </div>
 
@@ -340,6 +340,12 @@ function RequestList() {
   const unsentCount = items.filter((r) => !r.request_sent_at).length
   const selisihCount = items.filter((r) => r.verification_state === "selisih").length
 
+  const metrics: Array<{ label: string; value: number; tone?: "warn" }> = [
+    { label: "Total antrean", value: items.length },
+    { label: "Belum dikirim ke Mengantar", value: unsentCount, tone: unsentCount > 0 ? "warn" : undefined },
+    { label: "Melewati SLA (Selisih)", value: selisihCount, tone: selisihCount > 0 ? "warn" : undefined },
+  ]
+
   const cols: Array<Column<ReqRow>> = [
     {
       key: "pick",
@@ -358,9 +364,13 @@ function RequestList() {
       key: "tenant",
       header: "Gerai",
       cell: (r) => (
-        <Link to="/tarif/$tenantId" params={{ tenantId: r.tenant_id }} className="font-medium text-primary hover:underline">
-          {r.tenant_name}
-        </Link>
+        // The request date sits under the name: as its own column it fell off a 1280 px screen.
+        <div className="flex max-w-72 min-w-0 flex-col">
+          <Link to="/tarif/$tenantId" params={{ tenantId: r.tenant_id }} title={r.tenant_name} className="truncate font-medium text-primary hover:underline">
+            {r.tenant_name}
+          </Link>
+          <span className="text-xs text-muted-foreground tabular-nums">Diminta sejak {formatDate(r.requested_at)}</span>
+        </div>
       ),
     },
     {
@@ -373,34 +383,27 @@ function RequestList() {
         </div>
       ),
     },
-    { key: "assigned", header: "Diminta", align: "right", cell: (r) => <span className="font-medium">{bpsText(r.assigned_bps)}</span> },
+    { key: "assigned", header: "Diskon diminta", align: "right", cell: (r) => <span className="font-medium">{bpsText(r.assigned_bps)}</span> },
     { key: "observed", header: "Teramati", align: "right", cell: (r) => bpsText(r.observed_bps) },
     {
       key: "state",
       header: "Status",
       cell: (r) => (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-col items-start gap-0.5">
           <StatusBadge tone={r.verification_state === "selisih" ? "danger" : "warn"}>
             {r.verification_state === "selisih" ? "Selisih" : "Belum diterapkan"}
           </StatusBadge>
-          {r.request_sent_at ? <StatusBadge tone="muted">Sudah diminta</StatusBadge> : null}
+          {r.request_sent_at ? <span className="text-xs text-muted-foreground">Sudah dikirim</span> : null}
         </div>
       ),
-    },
-    {
-      key: "requested_at",
-      header: "Diminta sejak",
-      wide: true,
-      cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.requested_at)}</span>,
     },
   ]
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <div className="grid gap-3 sm:grid-cols-3 md:gap-4">
-        <MetricCard label="Total antrean" value={items.length} />
-        <MetricCard label="Belum dikirim ke Mengantar" value={unsentCount} tone={unsentCount > 0 ? "warn" : undefined} />
-        <MetricCard label="Melewati SLA (Selisih)" value={selisihCount} tone={selisihCount > 0 ? "warn" : undefined} />
+      <MetricStrip items={metrics} />
+      <div className="hidden gap-3 md:grid md:grid-cols-3 md:gap-4">
+        {metrics.map((m) => <MetricCard key={m.label} {...m} />)}
       </div>
 
       <SectionCard
@@ -414,8 +417,9 @@ function RequestList() {
             </Button>
             {keys.length > 0 ? (
               <ReasonAction
-                label={`Tandai Sudah Diminta (${keys.length})`}
+                label={`Tandai Sudah Dikirim (${keys.length})`}
                 confirmLabel="Tandai sekarang"
+                hint="Baris yang ditandai tidak lagi bisa dipilih, supaya permintaan yang sama tidak dikirim dua kali ke CS Partner Mengantar."
                 path="/tarif/permintaan/tandai"
                 extra={{ keys }}
                 onDone={() => {
@@ -457,13 +461,15 @@ function RequestList() {
           mobile={(r) => (
             <div className="flex flex-col gap-2">
               <div className="flex items-start gap-3">
-                <Checkbox
-                  aria-label={`Pilih ${r.tenant_name} ${r.display_name}`}
-                  checked={selected.has(keyOf(r))}
-                  onCheckedChange={() => toggle(keyOf(r))}
-                  disabled={Boolean(r.request_sent_at)}
-                  className="mt-1"
-                />
+                {/* The 20 px box sits in a 44 px label so a thumb can hit it (AGENTS.md §3.6). */}
+                <label className="-m-3 flex size-11 shrink-0 items-center justify-center">
+                  <Checkbox
+                    aria-label={`Pilih ${r.tenant_name} ${r.display_name}`}
+                    checked={selected.has(keyOf(r))}
+                    onCheckedChange={() => toggle(keyOf(r))}
+                    disabled={Boolean(r.request_sent_at)}
+                  />
+                </label>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center justify-between gap-2">
                     <Link to="/tarif/$tenantId" params={{ tenantId: r.tenant_id }} className="font-medium text-primary hover:underline">
@@ -478,9 +484,9 @@ function RequestList() {
                     <span className="text-sm">{r.display_name}</span>
                   </div>
                   <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
-                    <span>Diminta: <strong className="text-slate-900">{bpsText(r.assigned_bps)}</strong></span>
+                    <span>Diskon diminta: <strong className="text-slate-900">{bpsText(r.assigned_bps)}</strong></span>
                     <span>Teramati: {bpsText(r.observed_bps)}</span>
-                    {r.request_sent_at ? <span>Sudah diminta</span> : null}
+                    {r.request_sent_at ? <span>Sudah dikirim</span> : null}
                   </div>
                 </div>
               </div>
@@ -509,7 +515,7 @@ function Policy() {
           <CourierLogo code={c.courierCode} name={c.name} decorative />
           <div className="min-w-0">
             <div className="font-medium text-slate-950">{c.name}</div>
-            {c.schedule?.extraPromoNote ? <div className="text-xs text-muted-foreground">{c.schedule.extraPromoNote}</div> : null}
+            {c.schedule?.extraPromoNote ? <div className="max-w-48 text-xs whitespace-normal text-muted-foreground">{c.schedule.extraPromoNote}</div> : null}
           </div>
         </div>
       ),
@@ -532,7 +538,7 @@ function Policy() {
       key: "margin",
       header: "Margin",
       align: "right",
-      cell: (c) => (c.schedule ? <StatusBadge tone="primary">{bpsText(c.schedule.platformMarginBps)}</StatusBadge> : "—"),
+      cell: (c) => (c.schedule ? <span className="font-medium text-primary">{bpsText(c.schedule.platformMarginBps)}</span> : "—"),
     },
     {
       key: "target",
@@ -547,8 +553,11 @@ function Policy() {
         const eff = c.band ?? data.platform
         return (
           <div className="flex flex-col items-start gap-1 tabular-nums">
-            <span className="whitespace-nowrap text-sm font-medium">{bpsText(eff.minBps)} / {bpsText(eff.defaultBps)} / {bpsText(eff.maxBps)}</span>
-            <StatusBadge tone={c.band ? "safe" : "muted"}>{c.band ? "Khusus kurir" : "Default platform"}</StatusBadge>
+            <span className="whitespace-nowrap text-sm font-medium">Min {bpsText(eff.minBps)} · Maks {bpsText(eff.maxBps)}</span>
+            <span className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium">
+              Default {bpsText(eff.defaultBps)}
+              <StatusBadge tone={c.band ? "safe" : "muted"}>{c.band ? "Khusus kurir" : "Default platform"}</StatusBadge>
+            </span>
           </div>
         )
       },
@@ -560,10 +569,10 @@ function Policy() {
       cell: (c) => (
         <div className="flex justify-end gap-1">
           <Button type="button" size="sm" variant="outline" onClick={() => setEditBandCourier(c)}>
-            Batas
+            Ubah Batas
           </Button>
           <Button type="button" size="sm" variant="ghost" onClick={() => setEditMasterCourier(c)}>
-            Master
+            Ubah Master
           </Button>
         </div>
       ),
@@ -597,15 +606,9 @@ function Policy() {
             const eff = c.band ?? data.platform
             return (
               <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <CourierLogo code={c.courierCode} name={c.name} decorative />
-                    <span className="font-medium text-slate-950">{c.name}</span>
-                  </div>
-                  <div className="flex gap-1.5">
-                    <Button type="button" size="sm" variant="outline" onClick={() => setEditBandCourier(c)}>Batas</Button>
-                    <Button type="button" size="sm" variant="ghost" onClick={() => setEditMasterCourier(c)}>Master</Button>
-                  </div>
+                <div className="flex items-center gap-2.5">
+                  <CourierLogo code={c.courierCode} name={c.name} decorative />
+                  <span className="font-medium text-slate-950">{c.name}</span>
                 </div>
                 <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs tabular-nums">
                   <div>
@@ -622,8 +625,12 @@ function Policy() {
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-                  <span className="text-muted-foreground">Batas aktif: <strong className="text-slate-900">{bpsText(eff.minBps)} / {bpsText(eff.defaultBps)} / {bpsText(eff.maxBps)}</strong></span>
+                  <span className="text-muted-foreground">Batas aktif: <strong className="text-slate-900">{bandText(eff)}</strong></span>
                   <StatusBadge tone={c.band ? "safe" : "muted"}>{c.band ? "Khusus kurir" : "Default platform"}</StatusBadge>
+                </div>
+                <div className="flex gap-1.5">
+                  <Button type="button" size="sm" variant="outline" onClick={() => setEditBandCourier(c)}>Ubah Batas</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setEditMasterCourier(c)}>Ubah Master</Button>
                 </div>
               </div>
             )

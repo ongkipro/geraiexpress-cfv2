@@ -63,13 +63,13 @@ export function PengajuanPage() {
               <div className="flex flex-col gap-1.5">
                 <span>{data.outlet.streetAddress}, {data.outlet.areaLabel}</span>
                 {typeof data.outlet.latitude === "number" && typeof data.outlet.longitude === "number" && Number.isFinite(data.outlet.latitude) && Number.isFinite(data.outlet.longitude) && !(data.outlet.latitude === 0 && data.outlet.longitude === 0) ? (
-                  <span className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+                  <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
                     <span>Pin: {data.outlet.latitude}, {data.outlet.longitude}</span>
                     <a
                       href={`https://www.google.com/maps/search/?api=1&query=${data.outlet.latitude},${data.outlet.longitude}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-primary underline-offset-4 hover:underline"
+                      className="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline md:min-h-0"
                     >
                       Buka di Google Maps <ExternalLinkIcon aria-hidden className="size-3" />
                     </a>
@@ -96,8 +96,8 @@ export function PengajuanPage() {
           {/* DEC-244: the decision is available on every viewport (the note above only advises a larger screen). */}
           {!decided ? (
             <div className="mt-4 flex flex-col gap-3 md:mt-6">
-              <ReasonAction label="Setujui & Buka Akun Seller Mengantar" confirmLabel="Setujui sekarang" path={`/gerai/applications/${data.id}/approve`} onDone={onDecided} hint="Memerlukan TOTP dalam 15 menit terakhir." />
-              <ReasonAction label="Tolak pengajuan" confirmLabel="Tolak" variant="outline" path={`/gerai/applications/${data.id}/reject`} onDone={onDecided} hint="Alasan dikirim ke pemohon lewat email." />
+              <ReasonAction label="Setujui & Buka Akun Seller Mengantar" confirmLabel="Setujui sekarang" path={`/gerai/applications/${data.id}/approve`} onDone={onDecided} target={data.business_name} hint="Memerlukan TOTP dalam 15 menit terakhir." />
+              <ReasonAction label="Tolak pengajuan" confirmLabel="Tolak" variant="outline" path={`/gerai/applications/${data.id}/reject`} onDone={onDecided} target={data.business_name} hint="Alasan dikirim ke pemohon lewat email." />
             </div>
           ) : null}
         </Section>

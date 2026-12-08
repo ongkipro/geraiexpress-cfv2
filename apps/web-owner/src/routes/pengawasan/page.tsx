@@ -7,6 +7,7 @@ import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
 import { EmptyBlock, ErrorBlock, formatDate, LoadingBlock, PageHead, RecheckButton, ReloadButton, Section, StatusChip } from "../../components/page"
 import { MetricCard, MetricGrid, SectionCard } from "@shared/components/admin/page"
 import { DataTableShell } from "@shared/components/admin/data-table"
+import { courierLabel } from "@shared/lib/status"
 import { useApi } from "../../lib/use-api"
 import { api, ApiError } from "../../lib/api"
 import { Textarea } from "@shared/components/ui/textarea"
@@ -103,6 +104,7 @@ function ShipmentSearch() {
     if (pending || q.trim().length < 4) return
     setPending(true)
     setError(null)
+    setItems(null)
     try {
       setItems((await api<{ items: Hit[] }>(`/pengawasan/kiriman?q=${encodeURIComponent(q.trim())}`)).items)
     } catch (err) {
@@ -132,7 +134,7 @@ function ShipmentSearch() {
             columns={[
               { key: "inv", header: "INV", cell: (h) => <span className="font-medium tabular-nums">INV {h.slug.toUpperCase()}</span> },
               { key: "gerai", header: "Gerai", cell: (h) => <Link to="/gerai/$slug" params={{ slug: h.tenant_slug }} className="text-primary underline-offset-4 hover:underline">{h.tenant_name}</Link> },
-              { key: "resi", header: "Kurir & resi", cell: (h) => <span className="tabular-nums">{h.courier_code ?? "—"} · {h.awb_number ?? "belum ada resi"}</span> },
+              { key: "resi", header: "Kurir & resi", cell: (h) => <span className="tabular-nums">{courierLabel(h.courier_code)} · {h.awb_number ?? "belum ada resi"}</span> },
               { key: "status", header: "Status", cell: (h) => <StatusChip tone="muted">{STATUS_LABEL[h.status] ?? h.status}</StatusChip> },
               { key: "update", header: "Diperbarui", cell: (h) => <span className="text-muted-foreground tabular-nums">{formatDate(h.updated_at)}</span>, wide: true },
             ]}
@@ -156,6 +158,8 @@ function RiskRadar() {
     if (pending) return
     setPending(true)
     setError(null)
+    // A previous number's result must never stay on screen under the error of a new search.
+    setResult(null)
     try {
       setResult(await api<RiskResult>("/pengawasan/risiko", { body: { phone, reason } }))
     } catch (err) {

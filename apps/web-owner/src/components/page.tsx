@@ -72,3 +72,20 @@ export function ReloadButton({ onClick, size = "default" }: { onClick: () => voi
     </Button>
   )
 }
+
+/**
+ * Phones only: the KPI tiles as one condensed row, so four cards do not push the list a screen down. Desktop keeps the
+ * `MetricCard` grid (render that inside `hidden md:block`).
+ */
+export function MetricStrip({ items }: { items: Array<{ label: string; value: ReactNode; tone?: "warn" }> }) {
+  return (
+    <dl className="grid auto-cols-fr grid-flow-col divide-x divide-slate-100 rounded-xl border border-slate-200/85 bg-white md:hidden">
+      {items.map((m) => (
+        <div key={m.label} className="flex min-w-0 flex-col-reverse justify-end gap-0.5 px-1.5 py-2 text-center">
+          <dt className="text-xs leading-tight text-muted-foreground">{m.label}</dt>
+          <dd className={`text-lg leading-tight font-bold tabular-nums ${m.tone === "warn" ? "text-warn" : "text-slate-950"}`}>{m.value}</dd>
+        </div>
+      ))}
+    </dl>
+  )
+}

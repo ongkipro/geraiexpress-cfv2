@@ -79,6 +79,17 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-733 (Super Admin console, mini-site and customer display review fixes, R2, review 2026-12-08):** DONE
+  2026-12-08 (branch `task-733`; codex R1–R11 in `docs/review/TASK-733/`). Requirement: fix the findings of the
+  screenshot review. Built: Tarif tables keep their action and status; audit log in Indonesian with a `Jenis aksi`
+  filter; provider states in operator words; seller key rotation moved from a free-typed slug to Detail Gerai, its
+  outcome a persistent message that never claims an unconfirmed key change (`readBack`); dialogs name their target;
+  phone KPI strip; 44 px targets; TOTP key copy; forms with an always-visible Simpan; larger QRIS on the customer
+  display; mini-site `/lacak` unlocked wording, 404 back link, no badge without a comparison. Super Admin still has
+  no path to create, pay, edit or cancel a shipment. Allowed paths: `apps/web-owner/src`,
+  `apps/web-app/src/routes/kasir/layar-pelanggan.tsx`, `apps/worker/src/{minisite,http/pages.ts,ops/bootstrap-admin.ts,
+  do/gerai-vault/credentials/rotation.ts}`, `apps/worker/test/key-rotation`, STATUS/TASKS/BUILD-LOG,
+  `docs/review/TASK-733/`. Done when: typecheck, lint, minisite and key-rotation tests and hosted CI pass.
 - **TASK-732 (Gerai workspace review fixes, desktop 1280 + tablet 768, R2, review 2026-12-08):** DONE 2026-12-08
   (branch `task-732`; codex R1–R3 in `docs/review/TASK-732/`). Requirement: fix the findings of the page-by-page
   screenshot review. Built: sidebar starts as the 56 px rail below 1024 px; `DataTableShell` `wrap` columns; tablet
@@ -97,7 +108,7 @@ tenant B's record).
   `apps/worker/src/do/gerai-vault/{index.ts,status/index.ts}`, `apps/worker/test/webhooks/webhooks.test.ts`,
   `docs/spec/01-*`, DECISIONS/STATUS/TASKS/BUILD-LOG, `docs/review/TASK-734/`. Done when: domain status and webhook
   tests pass with the new cases.
-- **TASK-731 (Follow Mengantar docs 2.0.8 / 2.0.9, R2, audit 2026-12-08):** DONE 2026-12-08 (branch `task-731`; codex
+- **TASK-731 (Follow Mengantar docs 2.0.8 / 2.0.9, R2, audit 2026-12-08):** DONE 2026-12-08; STAGING `7beab72` (Worker `1c67c74d`) (branch `task-731`; codex
   R1 in `docs/review/TASK-731/`). Requirement: check the five doc changes against the code. Result: pickup address
   validation already mapped (TASK-729) and our `saveAddress` never sends a separate return address; a Dangerous Goods
   order returned in `ordersClosedDestination` now gets DG copy (DG, or DG with COD) instead of "kurir ini tidak

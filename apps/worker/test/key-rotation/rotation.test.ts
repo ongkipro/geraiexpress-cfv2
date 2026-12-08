@@ -52,6 +52,7 @@ describe("rotation fence (ADR-0004 §5)", () => {
     const before = await conn(t.vault)
     const out = await rotateSellerKey(env, { tenantId: t.tenantId, actorId: "sa-1", reason: "dugaan kebocoran", now: Date.now() })
     expect(out).toMatchObject({ state: "rotated", keyVersion: before.key_version + 1, webhookUrlChanged: true, secretKnown: true })
+    expect(out).not.toHaveProperty("readBack")
     const after = await conn(t.vault)
     expect(after).toMatchObject({ key_version: before.key_version + 1, rotation_state: "idle", webhook_state: "awaiting_seller_setup", previous_webhook_path_token: oldToken })
     expect(after.webhook_path_token).not.toBe(oldToken)
@@ -101,7 +102,8 @@ describe("rotation fence (ADR-0004 §5)", () => {
     await deliver(url, { cnote_no: "X", status_category: "ON DELIVERY" })
     mockFaults.regenerate = "timeout_after_apply"
     const out = await rotateSellerKey(env, { tenantId: t.tenantId, actorId: "sa", reason: "uji", now: Date.now() })
-    expect(out.state).toBe("rotated")
+    // `readBack`: the console must not claim the key changed — only that the active key was read and stored.
+    expect(out).toMatchObject({ state: "rotated", readBack: true })
     expect(await storedKey(t)).toBe(await mengantarKey(t.sellerId))
     expect((await conn(t.vault)).webhook_state).toBe("secret_mismatch")
     expect(await audits(t.vault)).toEqual(["mengantar.key_rotation_started", "mengantar.key_rotation_unknown", "mengantar.key_rotated"])
@@ -195,7 +197,7 @@ describe("Partner API v2 key sync & terminal refusal handling", () => {
     mockFaults.regenerate = "timeout_before_apply"
     mockFaults.apiKey = "SELLER_DEACTIVATED"
     const out = await rotateSellerKey(env, { tenantId: t.tenantId, actorId: "sa", reason: "uji terminal", now: Date.now() })
-    expect(out).toMatchObject({ state: "failed", code: "SELLER_DEACTIVATED" })
+    expect(out).toMatchObject({ state: "failed", code: "SELLER_DEACTIVATED", readBack: true })
     const c = await conn(t.vault)
     expect(c.rotation_state).toBe("idle")
     const ob = await env.DB.prepare("SELECT onboarding_state, last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(t.tenantId).first<{ onboarding_state: string; last_error_code: string }>()

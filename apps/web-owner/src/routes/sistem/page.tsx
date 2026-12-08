@@ -4,7 +4,7 @@ import { DataTableShell } from "@shared/components/admin/data-table"
 import { rememberOpsStatus, type OpsIcon } from "@shared/components/admin/operational-status"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { Button } from "@shared/components/ui/button"
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@shared/components/ui/alert-dialog"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@shared/components/ui/select"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { toast } from "@shared/components/ui/sonner"
@@ -27,7 +27,7 @@ export function SistemPage() {
   const current: Tab = tab ?? "kesehatan"
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageHead title="Sistem & Audit" description="Kesehatan integrasi, konfigurasi Mengantar API, log audit, akses admin, dan profil perusahaan." />
+      <PageHead title="Sistem & Audit" description="Kesehatan integrasi, konfigurasi Mengantar API, log audit, daftar admin, dan profil perusahaan." />
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/sistem", search: v === "kesehatan" ? {} : { tab: v as Exclude<Tab, "kesehatan"> } })} className="min-w-0">
         <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <TabsList aria-label="Bagian sistem" className="w-full md:w-max md:max-w-none">
@@ -61,7 +61,8 @@ export const loadOwnerOps = async (): Promise<OpsIcon | null> => (await api<Heal
 const SIG: Record<Signal["state"], { tone: "safe" | "danger" | "muted"; label: string }> = { healthy: { tone: "safe", label: "Sehat" }, degraded: { tone: "danger", label: "Perlu dicek" }, unknown: { tone: "muted", label: "Belum ada data" } }
 
 // `Kesehatan & Relay` (DEC-244, AdsBookCMS OperationalStatus): verdict banner + `Periksa Ulang Semua Sinyal` (runs the
-// operator checks now and refreshes the topbar icon), five signal cards, the raw counters, and seller key rotation.
+// operator checks now and refreshes the topbar icon), five signal cards, and the counters the cards do not already
+// state. Seller key rotation lives on the gerai detail page (fixed tenant).
 function Health() {
   const { data, error, loading, reload } = useApi<HealthData>("/sistem/kesehatan")
   const [fresh, setFresh] = useState<HealthData | null>(null)
@@ -103,104 +104,101 @@ function Health() {
           </article>
         ))}
       </div>
-      <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
-        <Section title="Mengantar Partner API">
-          <dl className="flex flex-col gap-3 text-sm">
-            <div className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Jalur</dt><dd>{h.relay.reachable === null ? (h.relay.transport === "relay" ? "Belum diperiksa" : "Langsung (tanpa relay)") : h.relay.reachable ? `Terjangkau · ${h.relay.latencyMs} ms` : "Relay tidak terjangkau"}</dd></div>
-            <div className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Kuota menit ini</dt><dd className="tabular-nums">{h.partnerQuota?.minute ?? "—"} / {h.partnerLimits.perMinute}</dd></div>
-            <div className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Pendaftaran seller hari ini</dt><dd className="tabular-nums">{h.partnerQuota?.day ?? "—"} / {h.partnerLimits.registrationsPerDay}</dd></div>
-          </dl>
-        </Section>
-        <Section title="Data gerai & email">
-          <dl className="flex flex-col gap-3 text-sm">
-            <div className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Gerai dalam pemulihan</dt><dd className="tabular-nums">{h.tenantsInRecovery}</dd></div>
-            {h.onboarding.map((o) => (
-              <div key={o.onboarding_state} className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Seller: {ONBOARDING_LABEL[o.onboarding_state]?.label ?? o.onboarding_state}</dt><dd className="tabular-nums">{o.n}</dd></div>
-            ))}
-            {h.email.map((e) => (
-              <div key={e.state} className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Email 7 hari: {EMAIL_STATE[e.state] ?? e.state}</dt><dd className="tabular-nums">{e.n}</dd></div>
-            ))}
-          </dl>
-        </Section>
-      </div>
-      <Section title="Rotasi Kunci Seller">
-        <RotateKey />
+      {/* Only figures the signal cards above do not already state (route, recovery count and sent/failed email are there). */}
+      <Section title="Rincian kuota & antrean">
+        <dl className="grid gap-x-8 gap-y-3 text-sm sm:grid-cols-2">
+          <div className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Kuota Partner API menit ini</dt><dd className="tabular-nums">{h.partnerQuota?.minute ?? "—"} / {h.partnerLimits.perMinute}</dd></div>
+          <div className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Pendaftaran seller hari ini</dt><dd className="tabular-nums">{h.partnerQuota?.day ?? "—"} / {h.partnerLimits.registrationsPerDay}</dd></div>
+          {h.onboarding.map((o) => (
+            <div key={o.onboarding_state} className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Seller: {ONBOARDING_LABEL[o.onboarding_state]?.label ?? "status lain"}</dt><dd className="tabular-nums">{o.n}</dd></div>
+          ))}
+          {h.email.filter((e) => e.state !== "sent" && e.state !== "failed").map((e) => (
+            <div key={e.state} className="flex flex-wrap justify-between gap-2"><dt className="text-xs text-muted-foreground">Email 7 hari: {EMAIL_STATE[e.state] ?? "status lain"}</dt><dd className="tabular-nums">{e.n}</dd></div>
+          ))}
+        </dl>
       </Section>
+      <p className="text-sm text-muted-foreground">Rotasi kunci seller dilakukan dari Gerai › Direktori Gerai › detail gerai › Koneksi Mengantar, supaya gerainya tidak salah ketik.</p>
     </div>
   )
 }
 
-function RotateKey() {
-  const [slug, setSlug] = useState("")
-  const [reason, setReason] = useState("")
-  const [confirmOpen, setConfirmOpen] = useState(false)
-  const [msg, setMsg] = useState<{ tone: "safe" | "danger" | "warn"; text: string } | null>(null)
-  const [pending, setPending] = useState(false)
-  async function executeRotate() {
-    if (pending) return
-    setPending(true)
-    setMsg(null)
-    try {
-      const r = await api<{ state: "rotated" | "unknown" | "failed"; code?: string; webhookUrlChanged?: boolean; secretKnown?: boolean }>(`/sistem/rotasi-kunci/${encodeURIComponent(slug.trim())}`, { body: { reason } })
-      setMsg(
-        r.state === "rotated"
-          ? {
-              tone: "safe",
-              text: r.webhookUrlChanged
-                ? "Kunci & Webhook Secret diganti otomatis. URL webhook gerai berubah — minta pemilik memperbarui URL webhook di Mengantar."
-                : r.secretKnown
-                  ? "Kunci & Webhook Secret diganti otomatis."
-                  : "Kunci diganti. Jika gerai memakai webhook, minta pemilik menyalin ulang Webhook Secret dari Mengantar.",
-            }
-          : r.state === "unknown"
-            ? { tone: "warn", text: "Hasil rotasi belum pasti. Sistem memeriksa kunci aktif otomatis; jangan ulangi rotasi." }
-            : { tone: "danger", text: `Rotasi ditolak Mengantar (${r.code}). Kunci lama tetap berlaku.` },
-      )
-      setReason("")
-      setConfirmOpen(false)
-    } catch (err) {
-      setConfirmOpen(false)
-      if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") return totpRedirect("/sistem")
-      setMsg({ tone: "danger", text: err instanceof ApiError ? err.body.message : "Gagal merotasi kunci." })
-    } finally {
-      setPending(false)
-    }
-  }
-  function submit(e: FormEvent) {
-    e.preventDefault()
-    if (pending || slug.trim().length < 3 || reason.trim().length < 5) return
-    setConfirmOpen(true)
-  }
+interface AuditRow { id: string; at: number; actor_type: string; actor_name: string | null; tenant_slug: string | null; action: string; target_type: string | null; reason: string | null }
+
+// Known audit action codes in operator words; the code stays as small secondary text. Unknown codes show the code only.
+const ACTION_LABEL: Record<string, string> = {
+  "super_admin.bootstrap": "Super Admin pertama dibuat",
+  "super_admin.enrol": "Super Admin ditambahkan",
+  "super_admin.totp_reset": "TOTP admin direset",
+  "super_admin.totp_rotated": "Autentikator diganti",
+  "super_admin.recovery_codes_regenerate": "Kode pemulihan dibuat",
+  "super_admin.recovery_code_used": "Masuk dengan kode pemulihan",
+  "super_admin.profile_updated": "Profil admin diubah",
+  "super_admin.password_changed": "Kata sandi diubah",
+  "super_admin.email_changed": "Email admin diubah",
+  "super_admin.session_revoked": "Sesi dikeluarkan",
+  "admin.risk_review_grant": "Izin radar risiko diberikan",
+  "admin.risk_review_revoke": "Izin radar risiko dicabut",
+  "audit.read": "Log audit dibuka",
+  "risk.read": "Radar risiko COD dicari",
+  "tenant.approve": "Pengajuan gerai disetujui",
+  "tenant.reject": "Pengajuan gerai ditolak",
+  "tenant.suspend": "Gerai dibekukan",
+  "tenant.unsuspend": "Gerai diaktifkan kembali",
+  "tenant.masking": "Izin masking diubah",
+  "tenant.custom_domain": "Izin domain sendiri diubah",
+  "tenant.onboarding_retry": "Pendaftaran seller diulang",
+  "tenant.sync_recheck": "Gerai disinkronkan ulang",
+  "seller_key.rotate": "Rotasi kunci seller dijalankan",
+  "seller_key.resolve": "Rotasi tertunda diperiksa",
+  "seller_key.sync": "Pengambilan ulang kunci seller dijalankan",
+  "pricing.rule_update": "Diskon gerai diubah",
+  "pricing.rule_bulk_preset": "Target kebijakan diterapkan ke gerai",
+  "pricing.sync_from_mengantar": "Diskon ditarik dari Mengantar",
+  "pricing.request_sent": "Permintaan ditandai sudah dikirim",
+  "pricing.discount_recheck": "Diskon diverifikasi ulang",
+  "pricing.platform_policy_update": "Kebijakan default platform diubah",
+  "pricing.partner_schedule_update": "Jadwal master partner diubah",
+  "pricing.courier_policy_update": "Batas diskon ekspedisi diubah",
+  "pricing.courier_policy_reset": "Batas ekspedisi dikembalikan ke default",
+  "pricing.courier_policy_preset_apply": "Batas standar partner diterapkan",
+  "platform.mengantar_config_updated": "Konfigurasi Mengantar diubah",
+  "platform.mengantar_config_test": "Koneksi Mengantar diuji",
+  "platform.health_recheck": "Sinyal sistem diperiksa ulang",
+  "legal_profile.update": "Profil perusahaan diubah",
+  "hostname.recheck": "Domain diperiksa ulang",
+  "hostname.delete": "Domain dihapus",
+  "finance.fanout": "Sinkron keuangan dijadwalkan",
+}
+// Filter choices = action-code prefixes (`GET /sistem/audit?action=` is a prefix match).
+const ACTION_GROUPS = [
+  { value: "", label: "Semua aksi" },
+  { value: "super_admin.", label: "Akun Super Admin" },
+  { value: "admin.", label: "Izin admin" },
+  { value: "tenant.", label: "Gerai" },
+  { value: "pricing.", label: "Tarif & diskon" },
+  { value: "seller_key.", label: "Kunci seller" },
+  { value: "hostname.", label: "Domain mitra" },
+  { value: "platform.", label: "Integrasi & kesehatan" },
+  { value: "legal_profile.", label: "Profil perusahaan" },
+  { value: "finance.", label: "Sinkron keuangan" },
+  { value: "audit.", label: "Log audit dibuka" },
+  { value: "risk.", label: "Radar risiko COD" },
+]
+// Groups first, then every known action: the API returns the newest 50 of a prefix, so a rare action needs its own filter.
+const ACTION_FILTERS = [...ACTION_GROUPS, ...Object.entries(ACTION_LABEL).map(([value, label]) => ({ value, label }))]
+const ACTOR_LABEL: Record<string, string> = { system: "Sistem", super_admin: "Super Admin", user: "Pengguna gerai" }
+// Rows written before the bootstrap reason was localised at its source (ops/bootstrap-admin.ts).
+const actorText = (a: AuditRow) => a.actor_name ?? ACTOR_LABEL[a.actor_type] ?? "Pelaku lain"
+const reasonText = (a: AuditRow) => (a.reason === "first Super Admin" ? "Super Admin pertama (bootstrap)" : a.reason || null)
+function ActionCell({ code }: { code: string }) {
+  const label = ACTION_LABEL[code]
   return (
-    <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
-      <p className="text-sm text-muted-foreground">Gunakan bila kunci API seller diduga bocor. Pengiriman gerai dijeda sebentar selama rotasi.</p>
-      <Field>
-        <FieldLabel htmlFor="rot-slug">Alamat gerai</FieldLabel>
-        <Input id="rot-slug" value={slug} onChange={(e) => setSlug(e.target.value)} placeholder="berkahjaya" autoComplete="off" />
-      </Field>
-      <Field>
-        <FieldLabel htmlFor="rot-reason">Alasan (wajib, dicatat di log audit)</FieldLabel>
-        <Textarea id="rot-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} />
-      </Field>
-      <div><Button type="submit" variant="destructive" disabled={pending || slug.trim().length < 3 || reason.trim().length < 5}>{pending ? "Memproses…" : "Rotasi Kunci Seller"}</Button></div>
-      {msg ? <p role="status" className={`border-l-4 py-1 pl-3 text-sm font-medium ${msg.tone === "safe" ? "border-safe text-safe" : msg.tone === "warn" ? "border-warn text-warn" : "border-danger text-danger"}`}>{msg.text}</p> : null}
-      <AlertDialog open={confirmOpen} onOpenChange={(o) => !o && !pending && setConfirmOpen(false)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Rotasi kunci seller {slug.trim()}?</AlertDialogTitle>
-            <AlertDialogDescription>Kunci lama gerai <strong className="text-foreground">{slug.trim()}.geraimitra.com</strong> akan diganti dan pengiriman dijeda sebentar selama rotasi.</AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
-            <AlertDialogAction variant="destructive" disabled={pending} onClick={() => void executeRotate()}>{pending ? "Memproses…" : "Ya, Rotasi Kunci"}</AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
-    </form>
+    <span className="flex min-w-0 flex-col">
+      {label ? <span className="font-medium">{label}</span> : null}
+      <span className="font-mono text-xs text-muted-foreground">{code}</span>
+    </span>
   )
 }
-
-interface AuditRow { id: string; at: number; actor_type: string; actor_name: string | null; tenant_slug: string | null; action: string; target_type: string | null; reason: string | null }
 
 function AuditLog() {
   const [action, setAction] = useState("")
@@ -220,8 +218,21 @@ function AuditLog() {
         className="mb-4 grid gap-3 sm:grid-cols-3 sm:items-end"
         role="search"
       >
-        <Field><FieldLabel htmlFor="f-aksi">Aksi (awalan)</FieldLabel><Input id="f-aksi" value={action} onChange={(e) => setAction(e.target.value)} placeholder="pricing." /></Field>
-        <Field><FieldLabel htmlFor="f-gerai">Gerai</FieldLabel><Input id="f-gerai" value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="berkahjaya" /></Field>
+        <Field>
+          <FieldLabel htmlFor="f-aksi">Jenis aksi</FieldLabel>
+          <Select items={ACTION_FILTERS} value={action} onValueChange={(v) => setAction(v ?? "")}>
+            <SelectTrigger id="f-aksi" className="w-full"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectGroup>
+                {ACTION_GROUPS.map((g) => <SelectItem key={g.value || "semua"} value={g.value}>{g.label}</SelectItem>)}
+              </SelectGroup>
+              <SelectGroup>
+                {Object.entries(ACTION_LABEL).map(([code, label]) => <SelectItem key={code} value={code}>{label}</SelectItem>)}
+              </SelectGroup>
+            </SelectContent>
+          </Select>
+        </Field>
+        <Field><FieldLabel htmlFor="f-gerai">Alamat gerai</FieldLabel><Input id="f-gerai" value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="berkahjaya" /></Field>
         <Button type="submit" variant="outline">Terapkan</Button>
       </form>
       {loading ? <LoadingBlock /> : error ? (
@@ -234,16 +245,16 @@ function AuditLog() {
           rows={data.items}
           rowKey={(a) => a.id}
           columns={[
-            { key: "aksi", header: "Aksi", cell: (a) => <span className="font-mono text-xs">{a.action}</span> },
-            { key: "pelaku", header: "Pelaku", cell: (a) => a.actor_name ?? a.actor_type },
+            { key: "aksi", header: "Aksi", cell: (a) => <ActionCell code={a.action} /> },
+            { key: "pelaku", header: "Pelaku", cell: actorText },
             { key: "gerai", header: "Gerai", cell: (a) => a.tenant_slug ?? "—" },
-            { key: "alasan", header: "Alasan", cell: (a) => <span className="block max-w-xs whitespace-normal break-words text-muted-foreground">{a.reason ?? "—"}</span>, wide: true },
+            { key: "alasan", header: "Alasan", cell: (a) => <span className="block max-w-xs whitespace-normal break-words text-muted-foreground">{reasonText(a) ?? "—"}</span>, wide: true },
             { key: "waktu", header: "Waktu", align: "right", cell: (a) => <span className="text-muted-foreground">{formatDate(a.at)}</span> },
           ]}
           mobile={(a) => (
             <div className="flex flex-col gap-1 text-sm">
-              <span className="flex flex-wrap justify-between gap-2"><span className="font-mono text-xs font-medium">{a.action}</span><span className="text-xs text-muted-foreground tabular-nums">{formatDate(a.at)}</span></span>
-              <span className="text-xs text-muted-foreground">{a.actor_name ?? a.actor_type}{a.tenant_slug ? ` · ${a.tenant_slug}` : ""}{a.reason ? ` · “${a.reason}”` : ""}</span>
+              <span className="flex flex-wrap justify-between gap-2"><ActionCell code={a.action} /><span className="text-xs text-muted-foreground tabular-nums">{formatDate(a.at)}</span></span>
+              <span className="text-xs text-muted-foreground">{actorText(a)}{a.tenant_slug ? ` · ${a.tenant_slug}` : ""}{reasonText(a) ? ` · “${reasonText(a)}”` : ""}</span>
             </div>
           )}
         />
@@ -259,7 +270,8 @@ function Admins() {
   if (loading) return <LoadingBlock />
   if (error || !data) return <ErrorBlock message={error ?? "Gagal memuat."} onRetry={reload} />
   return (
-    <Section title="Super Admin" aside={<ReloadButton size="sm" onClick={reload} />}>
+    <Section title="Daftar Super Admin" aside={<ReloadButton size="sm" onClick={reload} />}>
+      <p className="mb-4 text-sm text-muted-foreground">Daftar ini hanya untuk dibaca. Menambah admin, mereset TOTP, dan mengubah izin radar risiko belum tersedia di layar ini; minta tim teknis platform menjalankannya (setiap perubahan tetap dicatat di log audit).</p>
       <DataTableShell
         caption="Daftar Super Admin"
         rows={data.items}
@@ -268,7 +280,7 @@ function Admins() {
           { key: "nama", header: "Nama", cell: (a) => <span className="flex flex-col"><span className="font-medium">{a.name}{a.user_id === data.me ? " (Anda)" : ""}</span><span className="text-xs text-muted-foreground">{a.email}</span></span> },
           { key: "totp", header: "TOTP", cell: (a) => <StatusChip tone={a.totp_state === "active" ? "safe" : "warn"}>{a.totp_state === "active" ? "TOTP aktif" : "TOTP belum aktif"}</StatusChip> },
           { key: "risiko", header: "Radar risiko", cell: (a) => <StatusChip tone={a.risk_review ? "primary" : "muted"}>{a.risk_review ? "Boleh lihat" : "Tidak"}</StatusChip> },
-          { key: "status", header: "Status", cell: (a) => (a.status === "active" ? "Aktif" : a.status), wide: true },
+          { key: "status", header: "Status", cell: (a) => (a.status === "active" ? "Aktif" : "Nonaktif"), wide: true },
         ]}
       />
     </Section>
@@ -280,7 +292,7 @@ const PROFILE_LABEL: Record<string, string> = {
   brand_name: "Nama merek",
   nib: "NIB",
   akta_number: "Nomor akta",
-  akta_date: "Tanggal akta (YYYY-MM-DD)",
+  akta_date: "Tanggal akta",
   sk_kemenkumham_number: "Nomor SK Kemenkumham",
   pse_registration_number: "Nomor PSE",
   registered_address: "Alamat terdaftar",
@@ -336,7 +348,7 @@ function ProfileForm({ data, onSaved }: { data: { fields: Record<string, string 
           {Object.keys(PROFILE_LABEL).map((k) => (
             <Field key={k} data-invalid={errors[k] ? true : undefined}>
               <FieldLabel htmlFor={`lp-${k}`}>{PROFILE_LABEL[k]}</FieldLabel>
-              <Input id={`lp-${k}`} value={v[k] ?? ""} onChange={(e) => setV({ ...v, [k]: e.target.value })} maxLength={300} aria-invalid={errors[k] ? true : undefined} />
+              <Input id={`lp-${k}`} type={k === "akta_date" ? "date" : "text"} value={v[k] ?? ""} onChange={(e) => setV({ ...v, [k]: e.target.value })} maxLength={300} aria-invalid={errors[k] ? true : undefined} />
               {errors[k] ? <FieldError>{errors[k]}</FieldError> : null}
             </Field>
           ))}
@@ -346,15 +358,14 @@ function ProfileForm({ data, onSaved }: { data: { fields: Record<string, string 
             {errors.npwp ? <FieldError>{errors.npwp}</FieldError> : <FieldDescription>Disimpan terenkripsi; hanya 4 digit terakhir yang ditampilkan.</FieldDescription>}
           </Field>
         </div>
-        {dirty ? (
-          <div className="sticky bottom-0 z-10 flex flex-col gap-3 border-t bg-card pt-4 pb-1 sm:flex-row sm:items-end">
-            <Field className="flex-1">
-              <FieldLabel htmlFor="lp-reason">Alasan (wajib, dicatat di log audit)</FieldLabel>
-              <Textarea id="lp-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} />
-            </Field>
-            <Button type="submit" disabled={pending || reason.trim().length < 5}>{pending ? "Menyimpan…" : "Simpan"}</Button>
-          </div>
-        ) : null}
+        {/* Always present (disabled until something changed), so it is a plain footer row, not a sticky bar over the fields. */}
+        <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-end">
+          <Field className="flex-1">
+            <FieldLabel htmlFor="lp-reason">Alasan (wajib, dicatat di log audit)</FieldLabel>
+            <Textarea id="lp-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} />
+          </Field>
+          <Button type="submit" disabled={pending || !dirty || reason.trim().length < 5}>{pending ? "Menyimpan…" : "Simpan"}</Button>
+        </div>
         {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-sm font-medium ${msg.tone === "safe" ? "text-emerald-700" : "text-rose-700"}`}>{msg.text}</p> : null}
       </form>
     </Section>
@@ -553,15 +564,14 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
               {errors.relaySecret ? <FieldError>{errors.relaySecret}</FieldError> : <FieldDescription>{SOURCE_LABEL[data.relaySecretSource]}.</FieldDescription>}
             </Field>
           </div>
-          {dirty ? (
-            <div className="sticky bottom-0 z-10 flex flex-col gap-3 border-t bg-card pt-4 pb-1 sm:flex-row sm:items-end">
-              <Field className="flex-1">
-                <FieldLabel htmlFor="mg-reason">Alasan perubahan (wajib, dicatat di log audit)</FieldLabel>
-                <Textarea id="mg-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} placeholder="Contoh: Isi Partner Secret produksi resmi dari Mengantar" />
-              </Field>
-              <Button type="submit" disabled={pending || reason.trim().length < 5}>{pending ? "Menyimpan…" : "Simpan Konfigurasi"}</Button>
-            </div>
-          ) : null}
+          {/* Always present (disabled until something changed), same as Profil Perusahaan. */}
+          <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-end">
+            <Field className="flex-1">
+              <FieldLabel htmlFor="mg-reason">Alasan perubahan (wajib, dicatat di log audit)</FieldLabel>
+              <Textarea id="mg-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} placeholder="Contoh: Isi Partner Secret produksi resmi dari Mengantar" />
+            </Field>
+            <Button type="submit" disabled={pending || !dirty || reason.trim().length < 5}>{pending ? "Menyimpan…" : "Simpan Konfigurasi"}</Button>
+          </div>
           {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-sm font-medium ${msg.tone === "safe" ? "text-emerald-700" : "text-rose-700"}`}>{msg.text}</p> : null}
         </form>
       </Section>
