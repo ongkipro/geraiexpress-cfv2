@@ -517,8 +517,13 @@ test("Brand DEC-249: beranda ramping, marquee kurir, Raka, dan /fitur diperkaya"
   }
   await page.setViewportSize(initial)
   const raka = page.locator("[data-raka]")
-  await raka.scrollIntoViewIfNeeded()
-  await expect(raka).toHaveClass(/is-playing/)
+  // Hosted CI 2026-12-08: after the resize and one scroll the trace's last frame sat below the Raka stage and the
+  // class was never set. Cause not proven; locally the stage stays put after one scroll (direct and after the same
+  // resize, 12 samples over 5 s each), so the scroll is retried rather than the page changed.
+  await expect(async () => {
+    await raka.scrollIntoViewIfNeeded()
+    await expect(raka).toHaveClass(/is-playing/, { timeout: 1000 })
+  }).toPass({ timeout: 15_000 })
   const render = page.getByRole("img", { name: /^Ilustrasi 3D Raka, mitra loket GeraiExpress/ })
   await expect(render).toBeVisible()
   await expect.poll(() => render.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(1040)

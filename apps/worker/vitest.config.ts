@@ -33,5 +33,11 @@ export default defineConfig({
     // DEC-249: at most 3 workerd pools locally (4 in CI) — 8 on a shared 8-core host starved each other ("bad port",
     // EnvironmentTeardownError) and forced reruns. Override with GX_VITEST_WORKERS.
     maxWorkers: Number(process.env.GX_VITEST_WORKERS ?? (process.env.CI ? 4 : 3)),
+    // A console line still on its way to the reporter when a workerd pool closes is not a test failure: Vitest raises
+    // it as an unhandled rejection after every test passed and fails the run (hosted CI 2026-12-08, twice before).
+    // Only that exact error is ignored; any other unhandled error still fails the run. A late log can still hint at
+    // work that outlives a request: a test that depends on `waitUntil` work must await and assert it.
+    onUnhandledError: (error) =>
+      error.name === "EnvironmentTeardownError" && error.type === "Unhandled Rejection" && error.message === '[vitest-worker]: Closing rpc while "onUserConsoleLog" was pending' ? false : undefined,
   },
 })

@@ -79,6 +79,10 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-735 (Two flaky gates, R1, tests only, owner go-ahead 2026-12-08):** DONE 2026-12-08 (branch `task-735`; codex
+  R1–R2 in `docs/review/TASK-735/`). Requirement: hosted CI must not fail after every assertion passed. Done-when:
+  the teardown reproduction passes 12/12 with the filter while another unhandled rejection still fails;
+  `pnpm exec playwright test e2e/brand.spec.ts -g "DEC-249: beranda ramping" --repeat-each=5` passes.
 - **TASK-733 (Super Admin console, mini-site and customer display review fixes, R2, review 2026-12-08):** DONE
   2026-12-08; LIVE 2026-12-08 `3367edd` (staging `6427e3a`, Worker `4cad77ab`) (branch `task-733`; codex R1–R11 in `docs/review/TASK-733/`). Requirement: fix the findings of the
   screenshot review. Built: Tarif tables keep their action and status; audit log in Indonesian with a `Jenis aksi`

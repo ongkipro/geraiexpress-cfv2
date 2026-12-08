@@ -68,7 +68,8 @@ only: `pnpm typecheck`, the touched Vitest files, and `GX_SKIP_BUILD=1 pnpm exec
 desktop-1280` after one `pnpm build` (`GX_REUSE_SERVER=1` reuses a `wrangler dev` already on `GX_E2E_PORT`). Run the
 full gate once, in the release run. A review-only or doc-only release commit reuses the verified check evidence of
 the same code digest instead of a second five-minute suite. Workers tests run at most `GX_VITEST_WORKERS` (default 3
-locally, 4 in CI) `workerd` pools, so a shared host no longer hits `bad port` / `EnvironmentTeardownError`.
+locally, 4 in CI) `workerd` pools, which reduces pool contention (`bad port`). Worker tests ignore only Vitest's
+`EnvironmentTeardownError` for the pending `onUserConsoleLog` RPC; all other unhandled errors still fail the run.
 
 Heavy runs (worker pool, Playwright, builds) go through the device's shared-resource wrapper (`heavy-run --lock
 <repo>-env -- <cmd>` on devices that have it).

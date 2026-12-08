@@ -2211,3 +2211,22 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   (`v0 → v26`) + 5 already current, probes 6/6 PASS (incl. relay). Rollback target `7986bf7f` (code-only range, no
   schema change). Open after release: stabilise the two flaky gates (Vitest teardown, Raka animation); render the
   states that need real courier events.
+
+## 2026-12-08 — TASK-735 Two flaky gates (test infrastructure only)
+
+- Both failed hosted CI on 2026-12-08 after every real assertion passed, each costing a ~30 min re-run.
+- Vitest Workers: `EnvironmentTeardownError: Closing rpc while "onUserConsoleLog" was pending` — a console line still
+  on its way to the reporter when a `workerd` pool closes. `apps/worker/vitest.config.ts` ignores that exact error
+  (name, type, message) through `test.onUnhandledError`; everything else still fails the run. Evidence: a temporary
+  test that logs during teardown failed 5/12 runs without the filter and 0/12 with it; a temporary test with another
+  unhandled rejection still exits 1.
+- `e2e/brand.spec.ts` Raka `is-playing`: the CI trace's last frame sat below the stage after the 1920→1280 resize
+  and one scroll. Cause not proven: locally the stage never moves after one scroll (12 samples over 5 s, direct and
+  after the same resize, 4 repeats each). The scroll + class check now retries (`toPass`, 15 s); 10/10 passes at
+  1280 and 390. The page was not changed.
+- Codex R1 REQUEST CHANGES (filter matched a substring; comment claimed a reflow), R2 APPROVE
+  (`docs/review/TASK-735/`). No runtime change, so no deploy.
+- Found, not changed (owner decision): `production-gate` is a pre-deploy gate (it accepts `INTEGRATING`,
+  `PRODUCTION_READY`, `AWAITING_DEPLOY_APPROVAL` and a `READY` manifest whose `Rollback-Ref` is a commit), while
+  `docs/WORKFLOW.md` §8 lists it after the production deploy and `RELEASE.md` keeps a Worker version as
+  `Rollback-Ref`. It reports BLOCKED on this repository before and after REL-2026-12-08.
