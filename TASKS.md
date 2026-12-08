@@ -89,7 +89,7 @@ tenant B's record).
   wins by event time (spec 01 §3). Allowed paths: `apps/worker/src/do/gerai-vault/{dispatch/index.ts,index.ts}`,
   `apps/worker/test/dispatch/dispatch.test.ts`, `packages/domain/test/status.test.ts`, STATUS/TASKS/BUILD-LOG,
   `docs/review/TASK-731/`. Done when: dispatch and status unit tests pass with the new cases.
-- **TASK-730 (Kasir polish after TASK-729, R2, re-review 2026-12-08):** DONE 2026-12-08 (branch `task-730`; codex
+- **TASK-730 (Kasir polish after TASK-729, R2, re-review 2026-12-08):** DONE 2026-12-08; STAGING `da5f02b` (Worker `0e203381`) (branch `task-730`; codex
   R1–R2 in `docs/review/TASK-730/`). Requirement: re-shot `/kasir` after TASK-729 — at 768 px beside the sidebar the
   two party cards were ~220 px each (phone and address broke mid-line); stacked courier rows were still tall; `COD
   Barang` wrapped on phones; the wrapped `Skor Mengantar` chip was centred. Party cards sit side by side only from

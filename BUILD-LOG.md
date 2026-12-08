@@ -2099,6 +2099,9 @@ Durable implementation changes, validation evidence and gotchas for the next mai
   Local full runs were unreliable while the host disk was saturated (I/O wait 33–49 %, the same COD test also failed
   on the untouched `task-729` build), so the hosted CI run is the gate. Codex R1–R3 on the fix recorded in
   `docs/review/TASK-730/`.
+- Staging 2026-12-08: `da5f02b` deployed (`1ed1bc1` + the layout-shift fix; hosted `ci.yml` `48038302758` green on the
+  first attempt; `deploy-staging.yml` `48043013591`, Worker `0e203381-95ed-4833-9646-d9e47f1e07d1`, no D1/DO
+  migration, probes 5/5). Production not deployed; waits for the owner's iPhone and desktop check.
 
 ## 2026-12-08 — TASK-731 follow Mengantar docs 2.0.8 / 2.0.9
 
