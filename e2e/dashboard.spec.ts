@@ -122,9 +122,12 @@ test("Beranda: filter periode, URL, rentang khusus", async ({ page, context, req
     await page.getByRole("combobox", { name: /^Periode:/ }).click()
     const opt = (await page.getByRole("option", { name: /^90 hari terakhir/ }).boundingBox())!
     expect(opt.x + opt.width).toBeLessThanOrEqual(360)
-    await page.keyboard.press("Escape")
-    // Wait for the list to finish closing: reopening it mid-exit left the next option click waiting (CI 2026-12-09).
-    await expect(page.getByRole("listbox")).toHaveCount(0)
+    // Escape right after opening can land before the list takes keyboard focus (hosted CI 2026-12-09: the list stayed
+    // open and the next option click waited out the test). Press until it is closed.
+    await expect(async () => {
+      await page.keyboard.press("Escape")
+      await expect(page.getByRole("listbox")).toHaveCount(0, { timeout: 1_000 })
+    }).toPass({ timeout: 10_000 })
     await page.setViewportSize(size)
     await page.evaluate(() => { document.documentElement.style.fontSize = "" })
     // Back / Forward across a preset applied here shows that preset, not a stale date draft (codex R2).
