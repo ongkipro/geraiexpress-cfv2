@@ -2498,3 +2498,9 @@ the rest. Each finding was checked in the code before it was changed.
   `https://hooks-staging.geraiexpress.com/webhooks/mengantar/partner`, production
   `https://hooks.geraiexpress.com/webhooks/mengantar/partner`), then store each returned Webhook Secret as
   `MENGANTAR_PARTNER_WEBHOOK_SECRET` (staging: allowed; production: owner approval).
+- Hosted CI on `37afcda` failed once in `e2e/dashboard.spec.ts` (phone-390): one Escape pressed right after the
+  period list opened did not close it, and the next option click waited out the test. Test-only fixes `c617a29`,
+  `6178eb2` (press Escape until no listbox is open); `ci.yml` `48387555975` PASS.
+- Staging: `deploy-staging.yml` `48391400690` from `6178eb2`, migration 0026 applied, Worker `ff08fc75`, 5/5 probes
+  PASS; `https://hooks-staging.geraiexpress.com/webhooks/mengantar/partner` answers 404 (GET and POST) until the
+  partner Webhook Secret is set.
