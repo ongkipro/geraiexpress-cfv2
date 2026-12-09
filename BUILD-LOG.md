@@ -2311,6 +2311,14 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Added after the reviews: tests for the BYOK refusal from `registration_unknown` and for two accounts sending one
   slug (Workers onboarding 30/30). Playwright phone-390 + iphone-webkit full run: 66 passed.
 
+## 2026-12-09 — REL-2026-12-09-mengantar-key-and-pickup-area live on production
+
+- `563827e` (TASK-739, TASK-740, TASK-741, guide shots): hosted `ci.yml` `48306142732` PASS → `deploy-staging.yml`
+  `48309255815` (Worker `12bb023a`, 5/5 probes) → owner "lanjut ke production" → `deploy-production.yml`
+  `48309456285`: D1 control migrations 0024 and 0025 applied, Worker `a87885e5`, tenant DO 8/8 already current,
+  bundle-audit PASS, 6/6 probes PASS. Backup proof: production D1 Time Travel bookmark
+  `000014d0-00000000-0000513c-8698962b0430c45d6ce2d1df0d316988` read before the migrations. Rollback target `d07d1e99`.
+
 ## 2026-12-09 — TASK-741 Pickup address as Kecamatan → Kelurahan (DEC-270)
 
 - `PreciseAreaPicker` gains `split`: `Kecamatan` (kecamatan-only results) and `Kelurahan / desa`, which opens by itself
