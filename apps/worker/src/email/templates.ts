@@ -13,6 +13,7 @@ export type TemplateId =
   | "security_alert"
   | "application_submitted"
   | "admin_new_application"
+  | "mengantar_key_otp"
 
 export interface LegalFooter {
   legalName: string | null
@@ -24,6 +25,8 @@ export type TemplateVars = {
   password_reset: { link: string }
   kasir_invite: { link: string; outletName: string; inviterName: string }
   email_change_otp: { code: string }
+  /** TASK-740: replacing the gerai's working Mengantar API key. */
+  mengantar_key_otp: { code: string; outletName: string }
   /** `slug`: shown as the mini-site address on the approval; rows queued before it existed render without it. */
   application_status: { outletName: string; decision: "approved" | "rejected"; reason?: string | null; link: string; slug?: string | null }
   security_alert: { when: string; device: string; link: string }
@@ -131,6 +134,22 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
           preheader: `Kode berlaku 10 menit. ${secret}`,
           title: "Kode verifikasi Anda",
           body: `${code(otp, "Berlaku 10 menit")}${muted(secret)}${muted("Jika Anda tidak mendaftar, abaikan email ini.")}`,
+          legal,
+          why,
+        }),
+      }
+    }
+    case "mengantar_key_otp": {
+      const { code: otp, outletName } = vars as TemplateVars["mengantar_key_otp"]
+      const why = `Anda menerima email ini karena ada permintaan mengganti API key Mengantar gerai ${outletName} di GeraiExpress.`
+      const ignore = "Jika bukan Anda yang meminta, abaikan email ini dan segera ganti kata sandi akun GeraiExpress Anda."
+      return {
+        subject: `Kode ganti API key Mengantar: ${otp}`,
+        text: `Kode untuk mengganti API key Mengantar gerai ${outletName}: ${otp}\n\nKode berlaku 10 menit. ${ignore}${textFooter(legal, why)}`,
+        html: layout({
+          preheader: `Kode berlaku 10 menit. ${ignore}`,
+          title: "Kode ganti API key Mengantar",
+          body: `${p(`Kode untuk mengganti API key Mengantar gerai ${esc(outletName)}:`)}${code(otp, "Berlaku 10 menit")}${muted(ignore)}`,
           legal,
           why,
         }),

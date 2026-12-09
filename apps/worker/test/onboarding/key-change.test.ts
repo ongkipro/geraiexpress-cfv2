@@ -1,0 +1,91 @@
+// TASK-740: a working Mengantar key is replaced only with the code sent to the owner's login email; a key Mengantar
+// already refuses is replaced without one; a pasted key Mengantar refuses is never kept.
+import { env } from "cloudflare:workers"
+import { beforeEach, describe, expect, it } from "vitest"
+import { vaultFor } from "../../src/do/gerai-vault/stub"
+import { decryptString } from "../../src/crypto/aead"
+import { mockRejectedKeys, resetMock } from "../../src/mengantar/mock"
+import { adminSession, appPost, ownerPost, submit } from "./helpers"
+
+beforeEach(() => resetMock())
+
+async function byokGerai(slug: string) {
+  const g = await submit(slug, "sudahada@contoh.test")
+  await ownerPost(`/gerai/applications/${g.applicationId}/approve`, await adminSession(), { reason: "email sudah terdaftar" })
+  expect((await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-LAMA-1234" })).status).toBe(200)
+  return g
+}
+
+async function lastCode(): Promise<string> {
+  const row = await env.DB.prepare("SELECT payload_encrypted FROM email_outbox WHERE template_id = 'mengantar_key_otp' ORDER BY created_at DESC LIMIT 1").first<{ payload_encrypted: string }>()
+  return (JSON.parse(await decryptString(env.KEK_SECRET, row!.payload_encrypted, "email")) as { code: string }).code
+}
+
+const errCode = async (r: Response) => ((await r.json()) as { error: { code: string } }).error.code
+
+describe("Mengantar API key change", () => {
+  it("first connection needs no code, but a pasted key Mengantar refuses is not kept", async () => {
+    const g = await submit("kuncipertama", "sudahada@contoh.test")
+    await ownerPost(`/gerai/applications/${g.applicationId}/approve`, await adminSession(), { reason: "email sudah terdaftar" })
+    mockRejectedKeys.add("KUNCI-SALAH-1234")
+    const bad = await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-SALAH-1234" })
+    expect([bad.status, await errCode(bad)]).toEqual([422, "KEY_REJECTED"])
+    expect(await vaultFor(env, g.tenantId).connectionView(g.tenantId)).toMatchObject({ ok: true, value: { onboardingState: "existing_account_required" } })
+    expect((await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-BENAR-1234" })).status).toBe(200)
+  })
+
+  it("a working key: no code → 403; wrong code → 400; the emailed code replaces it once", async () => {
+    const g = await byokGerai("kuncikedua")
+    const noCode = await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-BARU-5678" })
+    expect([noCode.status, await errCode(noCode)]).toEqual([403, "KEY_CODE_REQUIRED"])
+    const start = (await (await appPost("/settings/mengantar/key-change", g.user.cookie, {})).json()) as { data: { needsCode: boolean; otpId: string; email: string } }
+    expect(start.data).toMatchObject({ needsCode: true, email: expect.stringContaining("@") })
+    const wrong = await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-BARU-5678", otpId: start.data.otpId, code: "000000" === (await lastCode()) ? "111111" : "000000" })
+    expect([wrong.status, await errCode(wrong)]).toEqual([400, "OTP_INVALID"])
+    const code = await lastCode()
+    expect((await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-BARU-5678", otpId: start.data.otpId, code })).status).toBe(200)
+    // The code is spent.
+    const again = await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-LAGI-9999", otpId: start.data.otpId, code })
+    expect([again.status, await errCode(again)]).toEqual([400, "OTP_INVALID"])
+  })
+
+  it("a refused new key keeps the code; parallel guesses stop at five; a newer code retires the older one", async () => {
+    const g = await byokGerai("kuncikelima")
+    const start = async () => ((await (await appPost("/settings/mengantar/key-change", g.user.cookie, {})).json()) as { data: { otpId: string } }).data.otpId
+    const first = await start()
+    const code = await lastCode()
+    mockRejectedKeys.add("KUNCI-DITOLAK-1234")
+    const refused = await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-DITOLAK-1234", otpId: first, code })
+    expect([refused.status, await errCode(refused)]).toEqual([422, "KEY_REJECTED"])
+    // A newer code retires the first one, even though the first was never wrong.
+    const second = await start()
+    const old = await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-BARU-5678", otpId: first, code })
+    expect([old.status, await errCode(old)]).toEqual([400, "OTP_INVALID"])
+    // Ten guesses at once: at most five reach the hash; the code is then dead and the user locked.
+    const right = await lastCode()
+    const wrong = right === "000000" ? "111111" : "000000"
+    const wave = await Promise.all(Array.from({ length: 10 }, () => appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-BARU-5678", otpId: second, code: wrong })))
+    expect(wave.every((r) => r.status === 400 || r.status === 429)).toBe(true)
+    expect(await env.DB.prepare("SELECT attempts FROM owner_action_codes WHERE id = ?").bind(second).first("attempts")).toBe(5)
+    const late = await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-BARU-5678", otpId: second, code: right })
+    expect(late.status).toBe(429)
+  })
+
+  it("a key Mengantar already refuses is replaced without a code", async () => {
+    const g = await byokGerai("kunciketiga")
+    const since = Date.now()
+    mockRejectedKeys.add("KUNCI-LAMA-1234")
+    expect(((await (await appPost("/settings/mengantar/key-change", g.user.cookie, {})).json()) as { data: unknown }).data).toEqual({ needsCode: false })
+    expect((await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-BARU-5678" })).status).toBe(200)
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'mengantar_key_otp' AND created_at >= ?").bind(since).first("n")).toBe(0)
+  })
+
+  it("the workspace tells the owner (only) that the gerai still needs its own key", async () => {
+    const g = await submit("kuncikeempat", "sudahada@contoh.test")
+    await ownerPost(`/gerai/applications/${g.applicationId}/approve`, await adminSession(), { reason: "email sudah terdaftar" })
+    const ws = async () => ((await (await import("../webhooks/helpers")).appGet("/workspace", g.user.cookie).then((r) => r.json())) as { data: { hints: { mengantarSetup?: string | null } } }).data.hints
+    expect((await ws()).mengantarSetup).toBe("byok")
+    expect((await appPost("/onboarding/byok", g.user.cookie, { apiKey: "KUNCI-BENAR-1234" })).status).toBe(200)
+    expect((await ws()).mengantarSetup).toBeNull()
+  })
+})

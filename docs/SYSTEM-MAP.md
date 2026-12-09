@@ -72,7 +72,7 @@ Tracked `ts`, `tsx`, `mjs`, `mts`, `sql`, `sh` files.
 Tests: **309** unit cases in 32 files and **520** Workers cases in 67 files (from the `pnpm check` run of 2026-12-03),
 **228** Playwright tests (76 per viewport) in 27 files (`playwright test --list`).
 
-Migrations — control (D1): `0000_baseline` … `0024_mengantar_base_discounts` (25 files). Tenant: `0001_baseline` …
+Migrations — control (D1): `0000_baseline` … `0025_mengantar_key_change_code` (26 files). Tenant: `0001_baseline` …
 `0026_normalize_invoice_mirror`; `TENANT_SCHEMA_VERSION` = 26 (the length of `TENANT_MIGRATIONS`).
 
 ## 3. Runtime hosts
@@ -128,11 +128,11 @@ save is refused (`public_origin` stays in D1 unused).
 
 ## 5. Storage: control plane (D1) and tenant data (`GeraiVaultDO`)
 
-**D1 `DB` — 34 tables**
+**D1 `DB` — 35 tables**
 
 | Area | Tables |
 |---|---|
-| Identity | `users`, `sessions`, `email_otps`, `password_resets`, `invitations`, `auth_throttle`, `known_devices`, `super_admins`, `super_admin_recovery_codes` |
+| Identity | `users`, `sessions`, `email_otps`, `password_resets`, `invitations`, `auth_throttle`, `owner_action_codes` (TASK-740: emailed code to replace a working Mengantar key), `known_devices`, `super_admins`, `super_admin_recovery_codes` |
 | Tenancy | `tenants`, `tenant_members`, `tenant_hostnames`, `custom_hostname_quota`, `tenant_schema_versions`, `tenant_applications`, `tenant_onboarding` |
 | Routing and keys | `webhook_routes`, `tenant_api_keys` |
 | Pricing | `courier_service_catalog`, `platform_pricing_policy`, `courier_discount_policy`, `tenant_discount_rules`, `partner_discount_schedule` (DEC-256/258: per-courier partner rate, platform share, locked gerai target), `mengantar_base_discounts` (DEC-268: Mengantar's public regular-seller discount per service, min/max bps + previous values; never writes a gerai rule or partner default) |

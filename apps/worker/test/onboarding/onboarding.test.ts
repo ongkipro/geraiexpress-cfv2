@@ -6,7 +6,7 @@ import { dispatchDue } from "../../src/email/mailer"
 import { renderTemplate } from "../../src/email/templates"
 import { connectByok, notifyQueuedApplications, reconcileRegistration, retryOnboarding, retryStuckOnboarding, submitApplication } from "../../src/onboarding/service"
 import { hostCache } from "../../src/host/lookup"
-import { mockDiscountBps, mockFaults, resetMock } from "../../src/mengantar/mock"
+import { mockDiscountBps, mockFaults, mockRejectedKeys, resetMock } from "../../src/mengantar/mock"
 import { adminSession, APP, appPost, appUser, application, ownerGet, ownerPost, submit } from "./helpers"
 
 const statusEmails = (tenantId: string) =>
@@ -405,8 +405,12 @@ describe("approve → seller → key stored → connected (PR-02, PR-03)", () =>
     const syncAudit = await env.DB.prepare("SELECT actor_type, actor_id, action FROM audit_logs WHERE tenant_id = ? AND action = 'pricing.sync_from_mengantar'").bind(tenantId).first()
     expect(syncAudit).toEqual({ actor_type: "system", actor_id: "system", action: "pricing.sync_from_mengantar" })
     // Rapid repeated BYOK updates are rate-limited on the auto-sync fan-out (max 3/min) so audit_logs cannot be flooded.
+    // TASK-740: each replaced key is one Mengantar already refuses, so no emailed code is needed.
+    let prev = "BYOK-KEY-12345678"
     for (let i = 0; i < 4; i++) {
-      expect((await appPost("/onboarding/byok", user.cookie, { apiKey: `BYOK-KEY-REPEAT0${i}` })).status).toBe(200)
+      mockRejectedKeys.add(prev)
+      prev = `BYOK-KEY-REPEAT0${i}`
+      expect((await appPost("/onboarding/byok", user.cookie, { apiKey: prev })).status).toBe(200)
     }
     const syncCount = await env.DB.prepare("SELECT COUNT(*) AS n FROM audit_logs WHERE tenant_id = ? AND action = 'pricing.sync_from_mengantar'").bind(tenantId).first<{ n: number }>()
     expect(syncCount!.n).toBe(3)

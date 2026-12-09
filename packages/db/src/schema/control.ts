@@ -122,7 +122,7 @@ export const emailOutbox = sqliteTable(
   {
     id: text("id").primaryKey(),
     templateId: text("template_id", {
-      enum: ["signup_otp", "password_reset", "kasir_invite", "email_change_otp", "application_status", "security_alert", "application_submitted", "admin_new_application"],
+      enum: ["signup_otp", "password_reset", "kasir_invite", "email_change_otp", "application_status", "security_alert", "application_submitted", "admin_new_application", "mengantar_key_otp"],
     }).notNull(),
     toEmailHash: text("to_email_hash").notNull(),
     toEmailEncrypted: text("to_email_encrypted"),
@@ -394,6 +394,19 @@ export const partnerDiscountSchedule = sqliteTable("partner_discount_schedule", 
   platformMarginBps: integer("platform_margin_bps").notNull().default(500),
   updatedAt: integer("updated_at").notNull(),
   updatedBy: text("updated_by"),
+})
+
+// TASK-740: 6-digit codes for owner actions on the gerai (replacing a working Mengantar API key); migration 0025.
+export const ownerActionCodes = sqliteTable("owner_action_codes", {
+  id: text("id").primaryKey(),
+  purpose: text("purpose", { enum: ["mengantar_key"] }).notNull(),
+  userId: text("user_id").notNull(),
+  tenantId: text("tenant_id").notNull(),
+  codeHash: text("code_hash").notNull(),
+  attempts: integer("attempts").notNull().default(0),
+  expiresAt: integer("expires_at").notNull(),
+  consumedAt: integer("consumed_at"),
+  createdAt: integer("created_at").notNull(),
 })
 
 // TASK-739: Mengantar's public base discount per service (reference only; migration 0024).

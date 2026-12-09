@@ -57,6 +57,8 @@ export function scanApiV1(routes, scopes) {
 export const OWNER_FORBIDDEN_PATH = /\/(kiriman|shipments?|orders?|dispatch|bayar|pay|cancel|batal|labels?|resi|refund|topup)(\/|$)/i
 export const OWNER_ALLOWED_VAULT_CALLS = new Set([
   "connectionView",
+  // TASK-740: read-only check whether Mengantar still accepts the stored key (one area search, nothing written).
+  "probeKey",
   "migrate",
   "schemaState",
   "recordOnboarding",

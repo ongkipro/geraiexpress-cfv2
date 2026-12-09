@@ -244,6 +244,9 @@ const INBOX_RESEND_AFTER_MS = 10 * 60_000
 const INBOX_RETENTION_MS = 30 * 24 * HOUR
 const POLL_BATCH = 50
 const ROTATION_STALE_MS = 5 * 60_000
+/** Live Mengantar answers an invalid or replaced key with a bare `403 "Not allowed"`; a coded 403 has another cause. */
+export const isKeyRejected = (err: unknown) => err instanceof MengantarError && err.status === 403 && !err.code && /^not allowed\.?$/i.test(err.message.trim())
+
 export type VaultResult<T> = { ok: true; value: T } | { ok: false; refused: VaultRefusal }
 
 const IDENTITY_DDL = "CREATE TABLE IF NOT EXISTS vault_identity (id INTEGER PRIMARY KEY CHECK (id = 1), tenant_id TEXT NOT NULL CHECK (length(tenant_id) > 0), created_at INTEGER NOT NULL)"
@@ -484,6 +487,23 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * object — a 403 (account not whitelisted) or 429 (daily limit) is cached too, so the counter never hammers it.
    * The score covers every Mengantar seller; it only informs the COD risk badge, never blocks a shipment.
    */
+  /**
+   * TASK-740: does Mengantar still accept the stored key? One keyed area search (Mengantar validates the key there).
+   * `rejected` only for the bare `403 "Not allowed"` an invalid or replaced key gets; any other failure is `unknown`.
+   */
+  async probeKey(tenantId: string): Promise<VaultResult<"ok" | "rejected" | "unknown" | "none">> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const key = await this.sellerKey(tenantId)
+    if (!key) return { ok: true, value: "none" }
+    try {
+      await publicClient(this.env, key.key, tenantId).searchArea("coblong")
+      return { ok: true, value: "ok" }
+    } catch (err) {
+      return { ok: true, value: isKeyRejected(err) ? "rejected" : "unknown" }
+    }
+  }
+
   async receiverScore(tenantId: string, rawPhone: unknown, now: number = Date.now()): Promise<VaultResult<ReceiverScoreView>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }

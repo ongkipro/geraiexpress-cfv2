@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { useRouter } from "@tanstack/react-router"
-import { ChevronDownIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, RefreshCwIcon } from "lucide-react"
+import { CheckCircle2Icon, ChevronDownIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, RefreshCwIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../../../components/ui/card"
 import { CopyField, SectionCard, StatusBadge } from "../../../components/admin/page"
@@ -130,6 +130,12 @@ export function PengaturanMengantarPage() {
   const [polling, setPolling] = useState(false)
   const [pollNote, setPollNote] = useState<{ tone: "safe" | "warn" | "danger"; text: string } | null>(null)
   const [webhookExpanded, setWebhookExpanded] = useState(false)
+  const [secretEditing, setSecretEditing] = useState(false)
+  // TASK-740: a saved key is shown as saved; `Ubah API Key` opens the field, with the emailed code when the key works.
+  const [keyChange, setKeyChange] = useState<null | { otpId: string | null; email: string | null }>(null)
+  const [keyCode, setKeyCode] = useState("")
+  const [keyCodeErr, setKeyCodeErr] = useState<string | undefined>()
+  const [startingChange, setStartingChange] = useState(false)
   const gen = useRef(0)
 
   const load = useCallback(() => {
@@ -168,6 +174,7 @@ export function PengaturanMengantarPage() {
       setData(next)
       setSecret("")
       setSaved(true)
+      setSecretEditing(false)
       refreshCounterStatus()
       void router.invalidate()
     } catch (err) {
@@ -182,21 +189,50 @@ export function PengaturanMengantarPage() {
     e.preventDefault()
     if (byokSaving) return
     setByokErr(undefined)
+    setKeyCodeErr(undefined)
     setByokDone(false)
     setByokSaving(true)
     try {
-      await api("/onboarding/byok", { body: { apiKey: byokKey.trim() } })
+      const code = keyChange?.otpId ? { otpId: keyChange.otpId, code: keyCode.trim() } : {}
+      await api("/onboarding/byok", { body: { apiKey: byokKey.trim(), ...code } })
       setByokKey("")
+      setKeyCode("")
+      setKeyChange(null)
       setByokDone(true)
       refreshCounterStatus()
       void router.invalidate()
       load()
     } catch (err) {
-      if (err instanceof ApiError) setByokErr(err.body.field_errors.apiKey ?? err.body.message)
+      if (err instanceof ApiError && ["OTP_INVALID", "KEY_CODE_REQUIRED", "TOO_MANY_ATTEMPTS"].includes(err.body.code)) setKeyCodeErr(err.body.message)
+      else if (err instanceof ApiError) setByokErr(err.body.field_errors.apiKey ?? err.body.message)
       else setByokErr("Gagal menghubungkan API key. Coba lagi.")
     } finally {
       setByokSaving(false)
     }
+  }
+
+  async function startChange() {
+    if (startingChange) return
+    setStartingChange(true)
+    setByokErr(undefined)
+    setKeyCodeErr(undefined)
+    setByokDone(false)
+    try {
+      const r = await api<{ needsCode: true; otpId: string; email: string } | { needsCode: false }>("/settings/mengantar/key-change", { body: {} })
+      setKeyChange(r.needsCode ? { otpId: r.otpId, email: r.email } : { otpId: null, email: null })
+    } catch (err) {
+      setByokErr(err instanceof ApiError ? err.body.message : "Kode belum terkirim. Coba lagi.")
+    } finally {
+      setStartingChange(false)
+    }
+  }
+
+  function cancelChange() {
+    setKeyChange(null)
+    setByokKey("")
+    setKeyCode("")
+    setByokErr(undefined)
+    setKeyCodeErr(undefined)
   }
 
   async function syncKey() {
@@ -339,24 +375,44 @@ export function PengaturanMengantarPage() {
             ) : null}
           </SectionCard>
 
-          {canByok ? (
-            <Card className="gap-0 py-0 md:py-0">
+          {canByok && data.onboardingState === "byok_connected" && !keyChange ? (
+            <SectionCard
+              title="API Key Mengantar"
+              description="Tersimpan terenkripsi. Mengganti API key yang masih aktif perlu kode verifikasi dari email Anda."
+              action={
+                <Button type="button" variant="outline" size="sm" onClick={startChange} disabled={startingChange || w.demo}>
+                  <KeyRoundIcon aria-hidden />
+                  {startingChange ? "Memeriksa…" : "Ubah API Key"}
+                </Button>
+              }
+            >
+              <div className="flex flex-col gap-3">
+                <SavedRow label="API Key" value={`Tersimpan${data.keyVersion ? ` · Kunci v${data.keyVersion}` : ""}`} />
+                {byokErr ? <FormAlert tone="danger">{byokErr}</FormAlert> : null}
+                {byokDone ? <FormAlert tone="safe">API Key Mengantar tersimpan. Gerai siap cek ongkir dan terbitkan resi.</FormAlert> : null}
+              </div>
+            </SectionCard>
+          ) : canByok ? (
+            <Card className="gap-0 py-0 md:py-0" id="api-key">
               <form onSubmit={connectByok} noValidate>
                 <CardHeader className="border-b border-slate-100 py-3.5 md:py-4">
                   <CardTitle>
-                    <h2 className="text-sm font-semibold text-slate-950 md:text-base">
-                      {data.onboardingState === "byok_connected" ? "Perbarui API Key Mengantar" : "Hubungkan Akun Mengantar Sendiri"}
-                    </h2>
+                    <h2 className="text-sm font-semibold text-slate-950 md:text-base">{keyChange ? "Ganti API Key Mengantar" : "Hubungkan Akun Mengantar"}</h2>
                   </CardTitle>
                   <CardDescription>
-                    {data.onboardingState === "existing_account_required"
-                      ? "Email Anda sudah terdaftar di Mengantar. Tempel API Key dari Seller Web Mengantar agar gerai langsung aktif."
-                      : "Gunakan API Key (diawali API-...) dari Mengantar › Pengaturan › Integrasi, tab API Key."}
+                    {keyChange?.otpId
+                      ? `Kode verifikasi sudah dikirim ke ${keyChange.email}. Masukkan kode itu bersama API key baru.`
+                      : keyChange
+                        ? "API key lama sudah ditolak Mengantar, jadi tidak perlu kode verifikasi. Tempel API key terbaru."
+                        : data.onboardingState === "existing_account_required"
+                          ? "Email Anda sudah terdaftar di Mengantar. Ambil API Key dari akun Mengantar Anda, lalu tempel di sini agar gerai bisa cek ongkir dan menerbitkan resi."
+                          : "Akun Mengantar gerai sedang dibuat otomatis. Punya akun Mengantar sendiri? Tempel API Key-nya di sini."}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4 py-4 md:py-5">
+                  {!keyChange && data.onboardingState === "existing_account_required" ? <KeyTutorial sellerWebUrl={sellerWebUrl} email={data.sellerEmail ?? w.user.email} /> : null}
                   <TextField
-                    label="API Key Mengantar"
+                    label={keyChange ? "API Key baru" : "API Key Mengantar"}
                     name="apiKey"
                     type="password"
                     value={byokKey}
@@ -365,13 +421,27 @@ export function PengaturanMengantarPage() {
                     maxLength={128}
                     required
                     error={byokErr}
-                    hint="Pastikan email dan nomor HP akun Mengantar Anda sudah terverifikasi agar menu pembuatan API Key aktif di Mengantar › Pengaturan › Integrasi, tab API Key."
+                    hint="Salin dari Mengantar › Pengaturan › Integrasi, tab API Key. Kami memeriksanya ke Mengantar sebelum menyimpan."
                   />
-                  {byokDone ? <FormAlert tone="safe">API Key Mengantar terhubung. Gerai siap cek ongkir dan terbitkan resi.</FormAlert> : null}
+                  {keyChange?.otpId ? (
+                    <div className="flex flex-col gap-2">
+                      <TextField label="Kode verifikasi (6 digit)" name="code" value={keyCode} onChange={setKeyCode} inputMode="numeric" autoComplete="one-time-code" maxLength={6} otp required error={keyCodeErr} />
+                      <Button type="button" variant="link" size="sm" className="self-start px-0" onClick={() => { setKeyCode(""); void startChange() }} disabled={startingChange || byokSaving}>
+                        {startingChange ? "Mengirim…" : "Kirim ulang kode"}
+                      </Button>
+                    </div>
+                  ) : keyCodeErr ? (
+                    <FormAlert tone="danger">{keyCodeErr}</FormAlert>
+                  ) : null}
                 </CardContent>
-                <CardFooter className="justify-end gap-2 bg-slate-50/70">
-                  <Button type="submit" className="w-full sm:w-auto" disabled={byokSaving || byokKey.trim().length < 8}>
-                    {byokSaving ? "Menghubungkan…" : data.onboardingState === "byok_connected" ? "Perbarui API Key" : "Hubungkan Akun"}
+                <CardFooter className="flex-col-reverse gap-2 bg-slate-50/70 sm:flex-row sm:justify-end">
+                  {keyChange ? (
+                    <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={cancelChange} disabled={byokSaving}>
+                      Batal
+                    </Button>
+                  ) : null}
+                  <Button type="submit" className="w-full sm:w-auto" disabled={byokSaving || byokKey.trim().length < 8 || Boolean(keyChange?.otpId && !/^\d{6}$/.test(keyCode.trim()))}>
+                    {byokSaving ? "Memeriksa ke Mengantar…" : keyChange ? "Simpan API Key Baru" : "Hubungkan Akun"}
                   </Button>
                 </CardFooter>
               </form>
@@ -487,6 +557,17 @@ export function PengaturanMengantarPage() {
                         <p className="text-xs text-muted-foreground">Rahasiakan URL ini; jangan bagikan ke pihak lain.</p>
                       </div>
 
+                      {data.hasSecret && !secretEditing && data.webhookState !== "secret_mismatch" ? (
+                        <SavedRow
+                          label="Webhook Secret"
+                          value="Tersimpan"
+                          action={
+                            <Button type="button" variant="outline" size="sm" onClick={() => setSecretEditing(true)} disabled={w.demo}>
+                              Ganti
+                            </Button>
+                          }
+                        />
+                      ) : (
                       <TextField
                         label="Webhook Secret (dibuat otomatis oleh Mengantar)"
                         name="secret"
@@ -499,17 +580,25 @@ export function PengaturanMengantarPage() {
                         error={fieldError}
                         hint={
                           data.hasSecret
-                            ? "Secret sudah tersimpan. Isi ulang hanya jika Anda mengganti API Key di Mengantar (mengganti API Key otomatis mengganti Webhook Secret)."
+                            ? "Isi hanya jika Anda mengganti API Key di Mengantar (mengganti API Key otomatis mengganti Webhook Secret)."
                             : "Muncul di Mengantar tepat setelah Anda pertama kali menyimpan URL webhook gerai di atas."
                         }
                       />
+                      )}
                       {saved ? <FormAlert tone="safe">Webhook Secret tersimpan. Status berubah menjadi Webhook aktif setelah kabar pertama dari Mengantar diterima.</FormAlert> : null}
                     </CardContent>
-                    <CardFooter className="justify-end gap-2 bg-slate-50/70">
-                      <Button type="submit" className="w-full sm:w-auto" disabled={saving || secret.trim().length === 0}>
-                        {saving ? "Menyimpan…" : "Simpan secret"}
-                      </Button>
-                    </CardFooter>
+                    {!data.hasSecret || secretEditing || data.webhookState === "secret_mismatch" ? (
+                      <CardFooter className="flex-col-reverse gap-2 bg-slate-50/70 sm:flex-row sm:justify-end">
+                        {secretEditing ? (
+                          <Button type="button" variant="outline" className="w-full sm:w-auto" onClick={() => { setSecretEditing(false); setSecret(""); setFieldError(undefined) }} disabled={saving}>
+                            Batal
+                          </Button>
+                        ) : null}
+                        <Button type="submit" className="w-full sm:w-auto" disabled={saving || secret.trim().length === 0}>
+                          {saving ? "Menyimpan…" : "Simpan secret"}
+                        </Button>
+                      </CardFooter>
+                    ) : null}
                   </>
                 ) : null}
               </form>
@@ -520,5 +609,53 @@ export function PengaturanMengantarPage() {
         </>
       ) : null}
     </SettingsLayout>
+  )
+}
+
+/** A saved value shown as saved (TASK-740): label, state and an optional action, never an empty-looking field. */
+function SavedRow({ label, value, action }: { label: string; value: string; action?: ReactNode }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50/80 px-3.5 py-2.5">
+      <div className="flex min-w-0 items-center gap-2.5">
+        <CheckCircle2Icon aria-hidden className="size-4 shrink-0 text-safe" />
+        <div className="flex min-w-0 flex-col">
+          <span className="text-xs text-muted-foreground">{label}</span>
+          <span className="truncate text-sm font-medium text-slate-950">
+            {value} <span aria-hidden className="font-mono tracking-widest text-slate-400">••••••••</span>
+          </span>
+        </div>
+      </div>
+      {action}
+    </div>
+  )
+}
+
+/** Where a seller finds their Mengantar API key (TASK-740). */
+function KeyTutorial({ sellerWebUrl, email }: { sellerWebUrl: string; email: string }) {
+  const steps = [
+    <>Masuk ke Seller Web Mengantar dengan email <strong className="font-semibold break-all">{email}</strong>. Lupa kata sandi? Pakai <strong>Lupa Password</strong> di halaman masuk.</>,
+    <>Pastikan email dan nomor HP akun Mengantar sudah terverifikasi. Tanpa itu, menu API Key belum aktif.</>,
+    <>Buka <strong>Pengaturan › Integrasi</strong>, tab <strong>API Key</strong>, lalu salin API key (buat dulu bila belum ada).</>,
+    <>Tempel di kolom di bawah, lalu tekan <strong>Hubungkan Akun</strong>.</>,
+  ]
+  return (
+    <div className="flex flex-col gap-3 rounded-lg border border-slate-200 bg-slate-50 p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-slate-950">Cara mengambil API Key</p>
+        <AnchorButton variant="outline" size="sm" href={sellerWebUrl} target="_blank" rel="noopener noreferrer">
+          Buka Mengantar <ExternalLinkIcon aria-hidden />
+        </AnchorButton>
+      </div>
+      <ol className="flex flex-col gap-2.5 text-sm">
+        {steps.map((t, i) => (
+          <li key={i} className="flex gap-2.5">
+            <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-white text-xs font-semibold text-slate-700 ring-1 ring-slate-200">
+              {i + 1}
+            </span>
+            <span>{t}</span>
+          </li>
+        ))}
+      </ol>
+    </div>
   )
 }

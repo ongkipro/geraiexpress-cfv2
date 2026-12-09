@@ -5,6 +5,7 @@ import { AdminShell, ShellBrand, SidebarStatusCard, type Crumb, type ShellComman
 import { FORMAT_LABEL, type Format } from "../print/print"
 import { CalloutAlert } from "../components/admin/page"
 import { Button } from "../components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog"
 import { useSidebar } from "../components/ui/sidebar"
 import { api } from "../lib/api"
 import { COUNTER_STATUS_EVENT, TENANT_LOGO_EVENT, useWorkspace } from "./workspace"
@@ -175,6 +176,7 @@ async function logout() {
   await api("/auth/logout", { body: {} }).catch(() => undefined)
   // The registration draft holds phone numbers and an address: it never outlives the session (TASK-739).
   sessionStorage.removeItem("gx-daftar-draft")
+  sessionStorage.removeItem("gx-mengantar-nudge")
   window.location.assign("/masuk")
 }
 
@@ -376,6 +378,14 @@ export function AppShell() {
           </LinkButton>
         </div>
       ) : null}
+      {w.hints.mengantarSetup === "byok" && path === "/" ? (
+        <div className="mb-5">
+          <CalloutAlert title="Hubungkan akun Mengantar gerai" action={<LinkButton size="sm" to="/pengaturan/mengantar">Hubungkan Sekarang</LinkButton>}>
+            Email gerai sudah terdaftar di Mengantar. Tempel API Key akun Mengantar Anda agar gerai bisa cek ongkir dan menerbitkan resi.
+          </CalloutAlert>
+        </div>
+      ) : null}
+      {w.hints.mengantarSetup === "byok" && !w.demo && path !== "/pengaturan/mengantar" ? <MengantarSetupNudge /> : null}
       {w.hints.mengantarWebhook && path === "/" && (w.hints.mengantarWebhook === "secret_mismatch" || w.hints.mengantarWebhook === "paused") ? (
         <div className="mb-5">
           <CalloutAlert
@@ -388,6 +398,41 @@ export function AppShell() {
       ) : null}
       <Outlet />
     </AdminShell>
+  )
+}
+
+const NUDGE_KEY = "gx-mengantar-nudge"
+
+/** TASK-740: once per tab session, point a new BYOK owner to Pengaturan › Mengantar before their first shipment. */
+function MengantarSetupNudge() {
+  const navigate = useNavigate()
+  const [open, setOpen] = useState(() => sessionStorage.getItem(NUDGE_KEY) !== "1")
+  const close = () => {
+    sessionStorage.setItem(NUDGE_KEY, "1")
+    setOpen(false)
+  }
+  return (
+    <Dialog open={open} onOpenChange={(o) => !o && close()}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>Satu langkah lagi: hubungkan Mengantar</DialogTitle>
+          <DialogDescription>
+            Email gerai sudah terdaftar di Mengantar. Tempel API Key akun Mengantar Anda agar gerai bisa cek ongkir dan menerbitkan resi. Panduan langkahnya ada di halaman pengaturan.
+          </DialogDescription>
+        </DialogHeader>
+        <DialogFooter>
+          <Button variant="outline" onClick={close}>Nanti</Button>
+          <Button
+            onClick={() => {
+              close()
+              void navigate({ to: "/pengaturan/mengantar" })
+            }}
+          >
+            Hubungkan Sekarang
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 

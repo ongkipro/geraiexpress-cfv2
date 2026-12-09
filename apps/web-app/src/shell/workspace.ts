@@ -7,7 +7,8 @@ export interface Workspace {
   role: "gerai_admin" | "cashier"
   menus: string[]
   badges: { kiriman: number; notifications: number }
-  hints: { mengantarWebhook: string | null; sandboxTools?: boolean }
+  /** `mengantarSetup: "byok"`: the owner must paste their own Mengantar API key before the gerai can ship (TASK-740). */
+  hints: { mengantarWebhook: string | null; sandboxTools?: boolean; mengantarSetup?: "byok" | null }
   demo?: boolean
   tenants: Array<{ id: string; name: string; slug: string }>
 }

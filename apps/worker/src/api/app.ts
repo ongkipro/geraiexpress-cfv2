@@ -38,6 +38,7 @@ import { templateCsv } from "@gx/domain/bulk"
 import { periodFromParams, previousOf, resolveCustom, resolvePreset } from "@gx/domain/period"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantId, isDemoTenantSlug } from "../demo/constants"
+import { assertKeyAccepted, checkKeyChangeCode, currentKeyRejected, startKeyChange } from "../onboarding/key-change"
 
 export interface Membership {
   tenantId: string
@@ -272,7 +273,26 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (!conn.ok || !conn.value || !["existing_account_required", "byok_connected", "registration_pending"].includes(conn.value.onboardingState)) {
       throw new AppError(409, "BYOK_NOT_AVAILABLE", "Hubungkan akun sendiri hanya tersedia bila email Anda sudah terdaftar di Mengantar.")
     }
-    return ok(await connectByok(c.env, m.tenantId, typeof b.apiKey === "string" ? b.apiKey : "", now()))
+    const key = typeof b.apiKey === "string" ? b.apiKey.trim() : ""
+    // TASK-740: a key Mengantar still accepts is replaced only with the emailed code; a refused one without. The code
+    // is checked first, the new key next, and the code is spent only once the key is accepted.
+    let code: { spend: () => Promise<void> } | null = null
+    if (conn.value.onboardingState === "byok_connected") {
+      if (b.otpId !== undefined || b.code !== undefined) code = await checkKeyChangeCode(c.env, { tenantId: m.tenantId, userId: c.get("session").user.id, otpId: b.otpId, code: b.code, now: now() })
+      else if (!(await currentKeyRejected(c.env, m.tenantId, now()))) throw new AppError(403, "KEY_CODE_REQUIRED", "Masukkan kode verifikasi dari email untuk mengganti API key.", { code: "Minta kode lewat tombol Ubah API Key." })
+    }
+    await assertKeyAccepted(c.env, m.tenantId, key, now())
+    await code?.spend()
+    return ok(await connectByok(c.env, m.tenantId, key, now()))
+  })
+  // `Ubah API Key` (TASK-740): sends the code to the owner's login email, or answers that none is needed because
+  // Mengantar already refuses the stored key.
+  r("POST", "/settings/mengantar/key-change", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const s = c.get("session")
+    const conn = await vaultFor(c.env, m.tenantId).connectionView(m.tenantId)
+    if (!conn.ok || conn.value?.onboardingState !== "byok_connected") throw new AppError(409, "BYOK_NOT_AVAILABLE", "API key hanya bisa diganti untuk akun Mengantar milik gerai sendiri.")
+    return ok(await startKeyChange(c.env, { tenantId: m.tenantId, userId: s.user.id, email: s.user.email, outletName: m.tenantName, now: now() }))
   })
 
   // Workspace shell (TASK-301): who am I, which menus, badge counts; never money for a cashier.
@@ -283,12 +303,13 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const status = await c.env.DB.prepare("SELECT status FROM tenants WHERE id = ?").bind(m.tenantId).first<{ status: string }>()
     if (status?.status !== "active") throw new AppError(403, "NO_MEMBERSHIP", "Gerai Anda belum aktif.")
     const vault = vaultFor(c.env, m.tenantId)
-    const [notes, webhook, memberships, miniSiteHost, logoIdRes] = await Promise.all([
+    const [notes, webhook, memberships, miniSiteHost, logoIdRes, onboarding] = await Promise.all([
       vault.listNotifications(m.tenantId, { userId: s.user.id, role: m.role }, 1),
       m.role === "gerai_admin" ? vault.webhookStatus(m.tenantId) : Promise.resolve(null),
       c.env.DB.prepare("SELECT t.id, t.name, t.slug FROM tenant_members tm JOIN tenants t ON t.id = tm.tenant_id WHERE tm.user_id = ? AND tm.status = 'active' AND t.status = 'active' ORDER BY t.name").bind(s.user.id).all<{ id: string; name: string; slug: string }>(),
       primaryHost(c.env, m.tenantId, m.tenantSlug),
       vault.outletLogo(m.tenantId),
+      m.role === "gerai_admin" ? c.env.DB.prepare("SELECT onboarding_state FROM tenant_onboarding WHERE tenant_id = ?").bind(m.tenantId).first<{ onboarding_state: string }>() : Promise.resolve(null),
     ])
     const logoUrl = logoIdRes.ok && logoIdRes.value ? await signMediaUrl(c.env.KEK_SECRET, m.tenantId, logoIdRes.value, now()) : null
     const menus = ["dashboard", "buat-pengiriman", "kiriman", "kontak", ...(m.role === "gerai_admin" ? ["keuangan"] : []), "pengaturan"]
@@ -306,6 +327,8 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
               ? webhook.value.webhookState
               : null,
           sandboxTools: c.env.GX_ENV !== "production" && m.role === "gerai_admin",
+          // TASK-740: the owner must paste their own Mengantar API key before the gerai can ship (BYOK).
+          mengantarSetup: onboarding?.onboarding_state === "existing_account_required" ? "byok" : null,
         },
         demo: isDemoTenantSlug(m.tenantSlug) || isDemoEmail(s.user.email),
         tenants: memberships.results,

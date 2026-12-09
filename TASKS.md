@@ -79,6 +79,12 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-740 (Mengantar own-key setup: nudge, tutorial, saved state, code to replace, DEC-269, R3):**
+  DONE 2026-12-09 (branch `task-740`; `docs/review/TASK-740/`). Requirement: an owner whose gerai still needs its own
+  Mengantar key is pointed to Pengaturan › Mengantar and shown where to find the key; a saved key and Webhook Secret
+  read as saved; replacing a working key needs the emailed code; a key Mengantar refuses is never kept. Done when:
+  `pnpm check` passes, `test/onboarding/key-change.test.ts` passes, and `e2e/mengantar-key.spec.ts`,
+  `e2e/onboarding.spec.ts`, `e2e/settings.spec.ts` pass on 390/768/1280.
 - **TASK-739 (Mengantar base discount monitor, owner discount line, registration account last, DEC-268, R3):**
   DONE 2026-12-09 (branch `task-739`; `docs/review/TASK-739/`). Requirement: Mengantar's public base discount per service is read daily and on
   demand, stored, alerted on change and shown beside the partner target without changing any rule; the owner sees

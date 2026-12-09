@@ -7,6 +7,8 @@ export const mockOrders = new Map<string, { cnote_no: string; ORDER_ID: string; 
 
 /** Discount Mengantar currently gives this mock seller, per rate key, in bps (default 2000 regular, 2000 cargo). */
 export const mockDiscountBps = new Map<string, number>()
+/** Seller keys Mengantar answers with a bare `403 "Not allowed"` (replaced or invalid key, TASK-740). */
+export const mockRejectedKeys = new Set<string>()
 /** Base discount answered by the keyless public estimate (`/api/order/allEstimatePublic`), per rate key. */
 export const mockPublicBps = new Map<string, number>()
 
@@ -102,13 +104,14 @@ export const mockFetch: typeof fetch = async (input, init) => {
   if (p.startsWith("/api/public/")) mockLog.push({ path: p.replace(/^\/api\/public\/[^/]+/, ""), method: init?.method ?? "GET", body })
   if (mockFaults.publicIpNotAllowed && p.startsWith("/api/public/")) return json(403, { success: false, code: "IP_NOT_ALLOWED", message: "IP not allowed" })
   if (mockFaults.publicKeyRejected && p.startsWith("/api/public/")) return json(403, { success: false, message: "Not allowed" })
+  if (p.startsWith("/api/public/") && mockRejectedKeys.has(decodeURIComponent(p.split("/")[3] ?? ""))) return json(403, { success: false, message: "Not allowed" })
   if (mockFaults.publicForbiddenOther && p.startsWith("/api/public/")) return json(403, { success: false, message: "Forbidden" })
   if (mockFaults.partnerRedirect && p.startsWith("/api/partner/")) return new Response("<html>301 Moved Permanently</html>", { status: 301, headers: { location: `https://app.mengantar.com${p}`, "content-type": "text/html" } })
   if (p === "/api/partner/v1/sellers") {
     if (String(body.email).startsWith("timeout")) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     const existing = sellers.get(body.externalUserId)
     if (existing) return json(200, { success: true, alreadyRegistered: true, data: existing })
-    if (takenEmails.has(body.email)) return json(409, { success: false, code: "EMAIL_ALREADY_REGISTERED", message: "exists" })
+    if (takenEmails.has(body.email) || String(body.email).startsWith("sudahada-")) return json(409, { success: false, code: "EMAIL_ALREADY_REGISTERED", message: "exists" })
     const seller = { sellerId: crypto.randomUUID().replace(/-/g, "").slice(0, 24), email: body.email, apiKey: `MOCK-${crypto.randomUUID().slice(0, 8)}` }
     sellers.set(body.externalUserId, seller)
     return json(201, { success: true, alreadyRegistered: false, data: seller })
@@ -469,6 +472,7 @@ export function resetMock() {
   sellers.clear()
   mockOrders.clear()
   mockDiscountBps.clear()
+  mockRejectedKeys.clear()
   mockPublicBps.clear()
   mockUnsupported.clear()
   mockCreated.clear()

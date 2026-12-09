@@ -2311,6 +2311,17 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Added after the reviews: tests for the BYOK refusal from `registration_unknown` and for two accounts sending one
   slug (Workers onboarding 30/30). Playwright phone-390 + iphone-webkit full run: 66 passed.
 
+## 2026-12-09 — TASK-740 Mengantar own-key setup (DEC-269)
+
+- Workspace hint `mengantarSetup: "byok"` (owner only) drives a once-per-session dialog and a Beranda callout to
+  Pengaturan › Mengantar; the page carries a four-step key tutorial with the login email and a Seller Web link.
+- `/onboarding/byok` checks a pasted key with one keyed area search (bare 403 `Not allowed` → `422 KEY_REJECTED`,
+  other failures do not block). Replacing a working key: `POST /settings/mengantar/key-change` emails a 6-digit code
+  (`owner_action_codes`, template `mengantar_key_otp`, migration 0025 also widens the `email_outbox` template check);
+  a key Mengantar already refuses (vault `probeKey`) is replaced without one.
+- Saved key and Webhook Secret render as `Tersimpan` rows with `Ubah API Key` / `Ganti`; footers stack on phones.
+- Mock: `mockRejectedKeys`, and `sudahada-*` emails count as already registered (e2e).
+
 ## 2026-12-09 — TASK-739 Mengantar base discount, owner discount line, account-last registration (DEC-268)
 
 - Base discount monitor: `pricing/base-discounts.ts` reads `allEstimatePublic` over three fixed routes (daily cron
