@@ -123,6 +123,8 @@ test("Beranda: filter periode, URL, rentang khusus", async ({ page, context, req
     const opt = (await page.getByRole("option", { name: /^90 hari terakhir/ }).boundingBox())!
     expect(opt.x + opt.width).toBeLessThanOrEqual(360)
     await page.keyboard.press("Escape")
+    // Wait for the list to finish closing: reopening it mid-exit left the next option click waiting (CI 2026-12-09).
+    await expect(page.getByRole("listbox")).toHaveCount(0)
     await page.setViewportSize(size)
     await page.evaluate(() => { document.documentElement.style.fontSize = "" })
     // Back / Forward across a preset applied here shows that preset, not a stale date draft (codex R2).
