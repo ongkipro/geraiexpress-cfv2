@@ -59,19 +59,36 @@ interface PartnerSchedule {
   targetGeraiBps: number
 }
 
+interface BaseRow {
+  serviceCode: string
+  name: string
+  serviceClass: string
+  minBps?: number
+  maxBps?: number
+  label?: string | null
+  prevMinBps?: number | null
+  prevMaxBps?: number | null
+  changedAt?: number | null
+}
+
 interface CourierPolicyRow {
   courierCode: string
   name: string
   band: Band | null
   schedule: PartnerSchedule | null
+  base: BaseRow[]
 }
 
 interface PolicyData {
   platform: Band & { applySlaMinutes: number }
   couriers: CourierPolicyRow[]
+  baseObservedAt: number | null
 }
 
 const bpsText = (b: number | null | undefined) => (b === null || b === undefined ? "—" : `${(b / 100).toFixed(b % 100 === 0 ? 0 : 2).replace(".", ",")}%`)
+const rangeText = (min: number, max: number) => (min === max ? bpsText(min) : `${bpsText(min)}–${bpsText(max)}`)
+/** A change within 7 days of the last check is flagged next to the value. */
+const RECENT_MS = 7 * 86_400_000
 const bandText = (b: Band) => `Min ${bpsText(b.minBps)} · Default ${bpsText(b.defaultBps)} · Maks ${bpsText(b.maxBps)}`
 const toBps = (s: string) => {
   const t = s.trim().replace(",", ".")
@@ -639,6 +656,8 @@ function Policy() {
         />
       </SectionCard>
 
+      <BaseDiscounts data={data} onChecked={reload} />
+
       <SectionCard title="Kebijakan Default Platform" description="Berlaku untuk ekspedisi yang belum memiliki batas khusus kurir serta batas waktu verifikasi penerapan Mengantar (SLA).">
         <PlatformBandForm platform={data.platform} onSaved={reload} />
       </SectionCard>
@@ -666,6 +685,82 @@ function Policy() {
         />
       ) : null}
     </div>
+  )
+}
+
+type BaseLine = BaseRow & { courierCode: string; courierName: string; targetBps: number | null }
+
+/**
+ * `Diskon Dasar Mengantar` (TASK-739): the discount a regular Mengantar seller gets per service, read daily from
+ * Mengantar's public estimate, next to the partner target. Reference only: nothing here changes a gerai or a default.
+ */
+function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () => void }) {
+  // "Recent" is measured from the last check, not the clock (render stays pure).
+  const now = data.baseObservedAt ?? 0
+  const rows: BaseLine[] = data.couriers.flatMap((c) =>
+    c.base.map((b) => ({ ...b, courierCode: c.courierCode, courierName: c.name, targetBps: b.serviceClass === "cargo" ? null : (c.schedule?.targetGeraiBps ?? null) })),
+  )
+  const value = (b: BaseLine) => (b.minBps === undefined || b.maxBps === undefined ? "—" : rangeText(b.minBps, b.maxBps))
+  const changed = (b: BaseLine) =>
+    b.changedAt && now - b.changedAt < RECENT_MS ? (
+      <StatusBadge tone="warn">
+        Berubah {formatDate(b.changedAt)}
+        {b.prevMinBps !== null && b.prevMinBps !== undefined && b.prevMaxBps !== null && b.prevMaxBps !== undefined ? ` (dari ${rangeText(b.prevMinBps, b.prevMaxBps)})` : ""}
+      </StatusBadge>
+    ) : null
+  const cols: Array<Column<BaseLine>> = [
+    {
+      key: "svc",
+      header: "Layanan",
+      cell: (b) => (
+        <div className="flex items-center gap-2.5">
+          <CourierLogo code={b.courierCode} name={b.courierName} decorative />
+          <span className="font-medium text-slate-950">{b.name}</span>
+        </div>
+      ),
+    },
+    { key: "base", header: "Dasar Mengantar", align: "right", cell: (b) => <span className="whitespace-nowrap font-medium tabular-nums">{value(b)}</span> },
+    { key: "target", header: "Target Gerai", align: "right", cell: (b) => <span className="whitespace-nowrap tabular-nums text-emerald-700">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</span> },
+    { key: "chg", header: "Perubahan", cell: (b) => changed(b) ?? <span className="text-muted-foreground">—</span> },
+  ]
+  return (
+    <SectionCard
+      title="Diskon Dasar Mengantar"
+      description={`Diskon seller biasa per layanan, dibaca otomatis tiap hari pukul 02.00 WIB dari cek ongkir publik Mengantar (tiga rute contoh; rentang berarti berbeda per rute). Hanya pembanding: tidak mengubah diskon gerai atau default. ${data.baseObservedAt ? `Terakhir dicek ${formatDate(data.baseObservedAt)}.` : "Belum pernah dicek."}`}
+      action={
+        <RecheckButton
+          label="Cek Sekarang"
+          path="/tarif/kebijakan/dasar-mengantar"
+          onDone={onChecked}
+          done={(d) => {
+            const r = d as { services: number; changed: string[] }
+            return r.changed.length ? `${r.changed.length} layanan berubah: ${r.changed.join("; ")}` : `${r.services} layanan dicek, tidak ada perubahan.`
+          }}
+        />
+      }
+      flush
+    >
+      <DataTableShell
+        bare
+        caption="Diskon dasar Mengantar per layanan"
+        columns={cols}
+        rows={rows}
+        rowKey={(b) => b.serviceCode}
+        mobile={(b) => (
+          <div className="flex flex-col gap-1.5">
+            <div className="flex items-center gap-2.5">
+              <CourierLogo code={b.courierCode} name={b.courierName} decorative />
+              <span className="font-medium text-slate-950">{b.name}</span>
+            </div>
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
+              <span>Dasar Mengantar <strong className="text-slate-950">{value(b)}</strong></span>
+              <span>Target Gerai <strong className="text-emerald-700">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</strong></span>
+            </div>
+            {changed(b)}
+          </div>
+        )}
+      />
+    </SectionCard>
   )
 }
 

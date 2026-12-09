@@ -55,8 +55,8 @@ const lockTxt = (t: string) => `<span class="lock">${IC.lock}${t}</span>`
 /** Closing callout on every page: one quiet centered porcelain stage (title, one sentence, two actions) flowing into the footer. DEC-248 dropped the three-step pills. */
 const closing = (app: string, secondHref: string, secondLabel: string) => `<section class="closing" aria-labelledby="tutup-title"><div class="wrap"><div class="callout">
 <h2 id="tutup-title">Siap membuka loket kirim paket di toko Anda?</h2>
-<p>Gunakan perangkat yang sudah ada di meja kasir. Gerai aktif begitu formulir titik jemput dikirim, dan akun pengiriman Mengantar untuk gerai dibuat otomatis.</p>
-<div class="row"><a class="cta" href="${e(app)}/daftar-akun">Daftar Gerai</a><a class="cta ghost" href="${secondHref}">${e(secondLabel)}</a></div>
+<p>Gunakan perangkat yang sudah ada di meja kasir. Gerai aktif begitu email terverifikasi, dan akun Mengantar gerai dibuat otomatis.</p>
+<div class="row"><a class="cta" href="${e(app)}/daftar">Daftar Gerai</a><a class="cta ghost" href="${secondHref}">${e(secondLabel)}</a></div>
 </div></div></section>`
 
 /** Inner-page opening (adsbook `PageHead` parity): masked dot grid, mono eyebrow pill, centered h1 and lead. */
@@ -178,7 +178,7 @@ export function renderHome(app: string): string {
 <h1 class="intro-title">Aplikasi kasir agen kirim paket multi-ekspedisi</h1>
 <p class="lead">Satu meja kasir untuk konter pulsa, fotokopi, toko kelontong, dan ruko jasa: layani sembilan ekspedisi Reguler maupun Kargo, pelanggan bayar tarif publik resmi, loket Anda nikmati selisih diskon ongkir sampai 25%—tanpa biaya waralaba.</p>
 <div class="row">
-<a class="cta" href="${e(app)}/daftar-akun">Daftar Gerai</a>
+<a class="cta" href="${e(app)}/daftar">Daftar Gerai</a>
 <a class="cta ghost" href="/simulasi-kasir">Coba Simulasi Kasir</a>
 </div>
 <ul class="trust">
@@ -675,7 +675,7 @@ function pricingBlock(app: string): string {
 <div class="r-top"><p class="r-label">Mitra Gerai Standar</p><span class="r-badge">Diskon ongkir mitra sampai 25%</span></div>
 <p class="r-price"><strong>Rp 0</strong><small>biaya pendaftaran &amp; aplikasi kasir</small></p>
 <p class="r-desc">Keuntungan gerai datang dari selisih diskon ongkir mitra sampai 25% (besarannya mengikuti layanan), sementara pelanggan tetap membayar tarif publik.</p>
-<a class="cta" href="${e(app)}/daftar-akun">Daftar Gerai</a>
+<a class="cta" href="${e(app)}/daftar">Daftar Gerai</a>
 ${incl(STANDARD_INCLUDES, "Termasuk di Mitra Gerai Standar")}
 </div>
 <div class="readout" data-plan="pro">
@@ -997,7 +997,7 @@ ${l?.privacy_contact_email ? `<div><dt>Kontak pelindungan data pribadi</dt><dd><
 ${l?.legal_name ? `<div><dt>Penyelenggara</dt><dd>${e(l.legal_name)}</dd></div>` : ""}
 ${l?.registered_address ? `<div><dt>Alamat terdaftar</dt><dd>${e(l.registered_address)}</dd></div>` : ""}
 </dl>
-<div class="row">${waDigits ? `<a class="cta ghost" href="https://wa.me/62${e(waDigits)}" rel="noopener">${IC.chat} Chat WhatsApp Resmi</a>` : ""}<a class="cta" href="${e(app)}/daftar-akun">Daftar Gerai</a></div>
+<div class="row">${waDigits ? `<a class="cta ghost" href="https://wa.me/62${e(waDigits)}" rel="noopener">${IC.chat} Chat WhatsApp Resmi</a>` : ""}<a class="cta" href="${e(app)}/daftar">Daftar Gerai</a></div>
 <p class="cp-note">Sudah punya gerai? <a href="${e(app)}/masuk">Masuk ke Beranda Gerai</a>.</p>
 </section>
 <section class="cpanel" aria-labelledby="pengirim-title">

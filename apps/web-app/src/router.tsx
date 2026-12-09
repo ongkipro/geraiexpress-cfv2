@@ -64,7 +64,6 @@ function lazySettingsPage<K extends string>(loader: () => Promise<Record<K, Comp
 }
 
 const AturSandiPage = lazyPage(() => import("./routes/atur-sandi/page"), "AturSandiPage")
-const DaftarAkunPage = lazyPage(() => import("./routes/daftar-akun/page"), "DaftarAkunPage")
 const LupaSandiPage = lazyPage(() => import("./routes/lupa-sandi/page"), "LupaSandiPage")
 const UndanganPage = lazyPage(() => import("./routes/undangan/page"), "UndanganPage")
 const DaftarPage = lazyPage(() => import("./routes/daftar/page"), "DaftarPage")
@@ -269,25 +268,26 @@ const statusRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/
 const featureRoutes = [manifestRoute, kasirRoute, cekCepatRoute, shiftRoute, multiRoute, cekResiRoute, riwayatMassalRoute, batchRoute, cetakMassalRoute, kirimanDetailRoute, kirimanRoute, kontakIndexRoute, pengirimDetailRoute, penerimaDetailRoute, pengirimRoute, penerimaRoute, keuanganRoute, pengaturanRoute, akunRoute, bantuanRoute, statusRoute] as const
 
 const masukRoute = createRoute({ getParentRoute: () => rootRoute, path: "/masuk", component: MasukPage })
-// DEC-250 Sol R1: an applicant who already has an app session but no gerai continues on `/daftar` — from the auth
-// switcher, the brand `Daftar Gerai` CTA or a typed URL — instead of being sent back to account creation.
+// TASK-739: registration starts with the gerai and ends with the account (email + OTP), all on `/daftar`; the old
+// account-first address keeps working for links already sent.
 const daftarAkunRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/daftar-akun",
-  beforeLoad: async () => {
-    const me = await api<Me>("/auth/me").catch(() => null)
-    if (me && !me.membership) throw redirect({ to: "/daftar" })
+  beforeLoad: () => {
+    throw redirect({ to: "/daftar" })
   },
-  component: DaftarAkunPage,
 })
 const lupaSandiRoute = createRoute({ getParentRoute: () => rootRoute, path: "/lupa-sandi", component: LupaSandiPage })
 const aturSandiRoute = createRoute({ getParentRoute: () => rootRoute, path: "/atur-sandi/$token", component: AturSandiPage })
 const daftarRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/daftar",
+  // Signed out: the wizard ends with the account step. Signed in without a gerai: it ends with the application. A
+  // member of a gerai (owner or Kasir) goes to the workspace instead.
   beforeLoad: async () => {
     const me = await api<Me>("/auth/me").catch(() => null)
-    if (!me) throw redirect({ to: "/daftar-akun" })
+    if (me?.membership) throw redirect({ to: "/" })
+    return { signedIn: Boolean(me) }
   },
   component: DaftarPage,
 })

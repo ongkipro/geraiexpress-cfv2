@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
-import { useNavigate } from "@tanstack/react-router"
+import { useNavigate, useRouteContext } from "@tanstack/react-router"
 import { PreciseAreaPicker, type Area } from "../../components/area-picker"
 import { AuthCard, FormAlert, WizardBar } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
@@ -9,8 +9,37 @@ import { Textarea } from "../../components/ui/textarea"
 import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
 import { CheckboxField } from "../../components/admin/page"
+import { AccountStep } from "./akun"
 
-type Step = 2 | 3
+type Step = 1 | 2 | 3
+
+/**
+ * Browser draft of the gerai and pickup steps (TASK-739): on a phone the owner leaves for the mail app to read the
+ * code and the tab may be reloaded; the draft brings every field back. Session storage only (this tab), never the
+ * password, never the consent tick; cleared once the application is stored.
+ */
+const DRAFT_KEY = "gx-daftar-draft"
+interface Draft {
+  step: 1 | 2
+  businessName: string
+  slug: string
+  slugEdited: boolean
+  whatsapp: string
+  sellerEmail: string
+  picName: string
+  picPhone: string
+  picPhoneEdited: boolean
+  street: string
+  area: Area | null
+  postalCode: string
+}
+function readDraft(): Partial<Draft> {
+  try {
+    return JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "{}") as Partial<Draft>
+  } catch {
+    return {}
+  }
+}
 
 /**
  * `Gerai Berkah Jaya` → `geraiberkahjaya`: the suggested address has no hyphen (owner 2026-12-09: easier to say and to
@@ -20,26 +49,29 @@ function slugify(name: string): string {
   return name.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, "").slice(0, 30)
 }
 
-// Outlet application after the account (DEC-250 wizard `Langkah 2 / 3` and `3 / 3`; each step fits one viewport,
-// the summary step is folded into Tahap 3). PR-01: submission is blocked until the pickup area is chosen from the
-// Mengantar address search.
+// Gerai registration wizard (DEC-250, TASK-739): `Identitas gerai` → `Titik jemput` → `Akun pemilik` (email + OTP,
+// only when signed out). Each step fits one viewport. PR-01: submission is blocked until the pickup area is chosen
+// from the Mengantar address search.
 export function DaftarPage() {
   const navigate = useNavigate()
-  const [step, setStep] = useState<Step>(2)
-  const [businessName, setBusinessName] = useState("")
-  const [slug, setSlug] = useState("")
+  const ctx = useRouteContext({ from: "/daftar" })
+  const [signedIn, setSignedIn] = useState(ctx.signedIn)
+  const [draft] = useState(readDraft)
+  const [step, setStep] = useState<Step>(draft.step ?? 1)
+  const [businessName, setBusinessName] = useState(draft.businessName ?? "")
+  const [slug, setSlug] = useState(draft.slug ?? "")
   // The address follows the name until the applicant opens `Ubah` (or the server rejects it) and types their own.
   const [slugOpen, setSlugOpen] = useState(false)
-  const [slugEdited, setSlugEdited] = useState(false)
-  const [whatsapp, setWhatsapp] = useState("")
-  const [sellerEmail, setSellerEmail] = useState("")
-  const [picName, setPicName] = useState("")
-  const [picPhone, setPicPhone] = useState("")
-  const [street, setStreet] = useState("")
-  const [area, setArea] = useState<Area | null>(null)
-  const [postalCode, setPostalCode] = useState("")
+  const [slugEdited, setSlugEdited] = useState(draft.slugEdited ?? false)
+  const [whatsapp, setWhatsapp] = useState(draft.whatsapp ?? "")
+  const [sellerEmail, setSellerEmail] = useState(draft.sellerEmail ?? "")
+  const [picName, setPicName] = useState(draft.picName ?? "")
+  const [picPhone, setPicPhone] = useState(draft.picPhone ?? "")
+  const [street, setStreet] = useState(draft.street ?? "")
+  const [area, setArea] = useState<Area | null>(draft.area ?? null)
+  const [postalCode, setPostalCode] = useState(draft.postalCode ?? "")
   // A late prefill never overwrites an area or kode pos the applicant already touched (they travel as one pair).
-  const areaTouched = useRef(false)
+  const areaTouched = useRef(Boolean(draft.area))
   const [consent, setConsent] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -47,9 +79,19 @@ export function DaftarPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const consentId = useId()
   // HP PIC follows WhatsApp gerai until the applicant edits it (Sol R1).
-  const [picPhoneEdited, setPicPhoneEdited] = useState(false)
+  const [picPhoneEdited, setPicPhoneEdited] = useState(draft.picPhoneEdited ?? false)
+  useEffect(() => {
+    const d: Draft = { step: step === 1 ? 1 : 2, businessName, slug, slugEdited, whatsapp, sellerEmail, picName, picPhone, picPhoneEdited, street, area, postalCode }
+    if (!businessName && !whatsapp && !sellerEmail && !street && !area) return
+    try {
+      sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d))
+    } catch {
+      // Storage full or blocked (private mode): the wizard still works, only a reload loses the draft.
+    }
+  }, [step, businessName, slug, slugEdited, whatsapp, sellerEmail, picName, picPhone, picPhoneEdited, street, area, postalCode])
   // Prefill rejected application so the applicant can fix fields without re-typing everything.
   useEffect(() => {
+    if (!signedIn) return
     let alive = true
     api<{
       application: {
@@ -95,15 +137,28 @@ export function DaftarPage() {
     return () => {
       alive = false
     }
-  }, [])
+  }, [signedIn])
 
-  async function submit(e: FormEvent) {
+  function toAccount(e: FormEvent) {
     e.preventDefault()
     if (pending) return
-    if (postalCode && !/^\d{5}$/.test(postalCode)) {
-      setFieldErrors({ postalCode: "Kode pos harus 5 angka." })
+    const fe: Record<string, string> = {}
+    if (postalCode && !/^\d{5}$/.test(postalCode)) fe.postalCode = "Kode pos harus 5 angka."
+    if (!street.trim()) fe.streetAddress = "Alamat lengkap wajib diisi."
+    if (!picName.trim()) fe.picName = "Nama kontak wajib diisi."
+    if (!/^(?:\+?62|0)8\d{8,12}$/.test(picPhone.replace(/[\s\-().]/g, ""))) fe.picPhone = "Masukkan nomor HP Indonesia."
+    if (Object.keys(fe).length) {
+      setFieldErrors(fe)
       return
     }
+    if (signedIn) return void submit()
+    setFieldErrors({})
+    setError(null)
+    setStep(3)
+  }
+
+  async function submit() {
+    if (pending) return
     setPending(true)
     setError(null)
     setFieldErrors({})
@@ -118,6 +173,7 @@ export function DaftarPage() {
           outlet: { name: businessName, picName, picPhone, areaId: area?.id ?? "", areaLabel: area?.label ?? "", areaQuery: area?.q, streetAddress: street, postalCode: postalCode || area?.postalCode || null, latitude: null, longitude: null },
         },
       })
+      sessionStorage.removeItem(DRAFT_KEY)
       await navigate({ to: "/daftar/status" })
     } catch (err) {
       const ae = err instanceof ApiError ? err : null
@@ -127,6 +183,7 @@ export function DaftarPage() {
       {
         const stored = await api<{ application: { state: string } | null }>("/onboarding/status").catch(() => null)
         if (stored?.application && stored.application.state !== "rejected") {
+          sessionStorage.removeItem(DRAFT_KEY)
           await navigate({ to: "/daftar/status" })
           return
         }
@@ -134,7 +191,7 @@ export function DaftarPage() {
       setError(ae?.body.message ?? "Terjadi kesalahan. Silakan coba lagi.")
       setFieldErrors(ae?.body.field_errors ?? {})
       const fe = ae?.body.field_errors ?? {}
-      if (fe.slug || fe.businessName || fe.contactWhatsapp || fe.sellerEmail) setStep(2)
+      setStep(fe.slug || fe.businessName || fe.contactWhatsapp || fe.sellerEmail ? 1 : 2)
       if (fe.slug) setSlugOpen(true)
     } finally {
       setPending(false)
@@ -157,20 +214,37 @@ export function DaftarPage() {
     setError(null)
     // Smart default: the pickup contact usually answers the gerai WhatsApp, until the applicant edits HP PIC.
     if (!picPhoneEdited) setPicPhone(whatsapp)
-    setStep(3)
+    setStep(2)
+  }
+
+  if (step === 3 && !signedIn) {
+    return (
+      <AccountStep
+        slug={slug}
+        defaultEmail={sellerEmail}
+        defaultName={picName}
+        onBack={() => setStep(2)}
+        onCreated={async () => {
+          // The account now exists: whatever the application answers, the wizard continues signed in.
+          setSignedIn(true)
+          setStep(2)
+          await submit()
+        }}
+      />
+    )
   }
 
   return (
     <AuthCard
       switcher="daftar"
       slug={slug}
-      title={step === 2 ? "Identitas gerai" : "Titik jemput kurir"}
-      progress={<WizardBar current={step} onBack={step === 3 && !pending ? () => setStep(2) : undefined} />}
-      description={step === 2 ? "Nama dan alamat situs gerai, serta kontak untuk akun Mengantar." : "Tempat kurir menjemput paket gerai Anda."}
+      title={step === 1 ? "Identitas gerai" : "Titik jemput kurir"}
+      progress={<WizardBar current={step} steps={signedIn ? ["Gerai", "Titik Jemput"] : undefined} onBack={step === 2 && !pending ? () => setStep(1) : undefined} />}
+      description={step === 1 ? "Nama dan alamat situs gerai, serta kontak untuk akun Mengantar." : "Tempat kurir menjemput paket gerai Anda."}
     >
       {rejectNote && !error ? <FormAlert tone="warn">Pengajuan sebelumnya perlu diperbaiki: {rejectNote}</FormAlert> : null}
       {error ? <FormAlert>{error}</FormAlert> : null}
-      {step === 2 ? (
+      {step === 1 ? (
         <form className="flex flex-col gap-4" onSubmit={toPickup} noValidate>
           <div className="flex flex-col gap-2">
             <TextField label="Nama gerai" name="businessName" placeholder="Contoh: Gerai Berkah Jaya" value={businessName} onChange={(v) => { setBusinessName(v); if (!slugEdited) setSlug(slugify(v)) }} error={fieldErrors.businessName} required maxLength={80} />
@@ -195,8 +269,8 @@ export function DaftarPage() {
           <Button type="submit" size="lg">Lanjut ke Titik Jemput →</Button>
         </form>
       ) : null}
-      {step === 3 ? (
-        <form className="flex flex-col gap-3.5" onSubmit={submit} noValidate>
+      {step === 2 ? (
+        <form className="flex flex-col gap-3.5" onSubmit={toAccount} noValidate>
           <PreciseAreaPicker
             label="Wilayah"
             endpoint="/onboarding/areas"
@@ -233,13 +307,13 @@ export function DaftarPage() {
             {fieldErrors.streetAddress ? <FieldError>{fieldErrors.streetAddress}</FieldError> : null}
           </Field>
           <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            <TextField label="Nama kontak jemput" name="picName" placeholder="Nama penanggung jawab" value={picName} onChange={setPicName} error={fieldErrors.picName} required maxLength={80} />
+            <TextField label="Nama kontak jemput" name="picName" placeholder="Contoh: Bu Rina" value={picName} onChange={setPicName} error={fieldErrors.picName} required maxLength={80} />
             <TextField label="HP kontak jemput" name="picPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={picPhone} onChange={(v) => { setPicPhone(sanitizePhone(v)); setPicPhoneEdited(true) }} error={fieldErrors.picPhone} required />
           </div>
           <CheckboxField id={consentId} align="start" checked={consent} onCheckedChange={setConsent}>
             <span className="text-sm leading-snug">Saya setuju GeraiExpress membuatkan akun seller Mengantar untuk gerai ini dengan email <strong className="font-semibold [overflow-wrap:anywhere] text-slate-900" data-seller-email>{sellerEmail}</strong>, serta menyetujui{" "}<a href="https://www.mengantar.com/terms/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Syarat & Ketentuan</a>{" "}dan{" "}<a href="https://www.mengantar.com/privacy-policy/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Kebijakan Privasi Mengantar</a>. Saldo dan COD gerai dipegang di akun tersebut.</span>
           </CheckboxField>
-          <Button type="submit" size="lg" disabled={pending || !consent || !area}>{pending ? "Mengirim…" : "Daftarkan Gerai"}</Button>
+          <Button type="submit" size="lg" disabled={pending || !consent || !area}>{pending ? "Mengirim…" : signedIn ? "Daftarkan Gerai" : "Lanjut ke Akun →"}</Button>
         </form>
       ) : null}
     </AuthCard>

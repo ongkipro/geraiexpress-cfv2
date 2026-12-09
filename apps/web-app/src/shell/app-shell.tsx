@@ -173,6 +173,8 @@ const primaryCta = (path: string) => path === "/" || path === "/kasir" || path =
 
 async function logout() {
   await api("/auth/logout", { body: {} }).catch(() => undefined)
+  // The registration draft holds phone numbers and an address: it never outlives the session (TASK-739).
+  sessionStorage.removeItem("gx-daftar-draft")
   window.location.assign("/masuk")
 }
 

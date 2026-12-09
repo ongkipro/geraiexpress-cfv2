@@ -220,7 +220,15 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
 
   // Outlet application (PR-01): pickup area search, geocode helper (KV-cached Nominatim ID proxy), submit, status.
-  r("GET", "/onboarding/areas", "app_session", "none", async (c) => ok({ items: (await searchAreas(c.env, c.req.query("q") ?? "")).items }))
+  // TASK-739: the pickup step comes before the account, so the search is open to a signed-out applicant; it is
+  // throttled per IP (each keystroke search is one Mengantar read on a cache miss).
+  r("GET", "/onboarding/areas", "public", "none", async (c) => {
+    // Under 3 characters nothing is searched, so nothing is counted either.
+    if ((c.req.query("q") ?? "").trim().length < 3) return ok({ items: [] })
+    const lim = await hit(c.env.DB, `onboarding-areas:${await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw)}`, 60, 60_000, now())
+    if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Terlalu banyak pencarian. Tunggu sebentar lalu coba lagi.")
+    return ok({ items: (await searchAreas(c.env, c.req.query("q") ?? "")).items })
+  })
   r("GET", "/geocode", "app_session", "none", async (c) => {
     const res = await geocodeIndonesia(c.env, c.req.query("q") ?? "", (p) => c.executionCtx.waitUntil(p))
     return ok(res)

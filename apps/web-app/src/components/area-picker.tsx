@@ -738,7 +738,7 @@ export function PreciseAreaPicker({
           itemKey={(h) => (h.kind === "group" ? `g:${h.g.key}` : h.a.id)}
           itemText={(h) => (h.kind === "group" ? `Kec. ${h.g.district}` : splitLabel(h.a).primary)}
           listLabel={mode === "kel" ? "Hasil pencarian kelurahan" : "Hasil pencarian wilayah"}
-          placeholder={mode === "kel" ? "Pilih atau ketik kelurahan…" : "Ketik kecamatan atau kode pos"}
+          placeholder={mode === "kel" ? "Ketik kelurahan…" : "Ketik kecamatan atau kode pos"}
           describedBy={`${id}-help`}
           invalid={invalid}
           start={
@@ -823,17 +823,15 @@ export function PreciseAreaPicker({
             <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0" />
             <span className="min-w-0 flex-1">
               {formatPlace(value!.label)}
-              {postalCode && !postalInput ? (
-                <>
-                  {" · "}
-                  <span className="whitespace-nowrap tabular-nums">Kode pos {postalCode}</span>
-                </>
+              {/* TASK-739: the kode pos and its action get their own line, so a 390 px phone never breaks after "·". */}
+              {!postalInput ? (
+                <span className="flex flex-wrap items-center gap-x-1">
+                  {postalCode ? <span className="whitespace-nowrap tabular-nums">Kode pos {postalCode} ·</span> : null}
+                  <button type="button" onClick={openPostal} className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-2 md:min-h-0">
+                    Ubah kode pos
+                  </button>
+                </span>
               ) : null}
-            {!postalInput ? (
-              <button type="button" onClick={openPostal} className="ml-1 inline-flex min-h-11 items-center px-1 align-middle font-medium text-primary underline underline-offset-2 md:min-h-0">
-                Ubah kode pos
-              </button>
-            ) : null}
             </span>
           </p>
         ) : (

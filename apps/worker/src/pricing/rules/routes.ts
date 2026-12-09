@@ -4,6 +4,7 @@ import type { Hono } from "hono"
 import { register } from "../../api/registry"
 import { auditStatement, ownerGuard, requireReason, type OwnerCtx } from "../../api/owner"
 import { hit } from "../../auth/throttle"
+import { readBaseDiscounts, refreshBaseDiscounts, type BaseDiscount } from "../base-discounts"
 import { AppError, ok } from "../../http/envelope"
 import { applyDefaultBandToTenant, applyScheduleBands, courierBands, listRules, runDiscountVerifier, markRequested, partnerSchedules, platformPolicy, requestList, requestListCsv, syncDiscountsFromMengantar, updatePartnerSchedule, updatePlatformPolicy, updateRule, upsertCourierPolicy } from "."
 
@@ -76,12 +77,16 @@ export function registerPricingAdmin(app: Hono<any>): void {
     return ok(await markRequested(c.env, { keys: b.keys as Array<{ tenantId: string; serviceCode: string }>, actorId: c.get("session").user.id, reason: requireReason(b.reason), now: Date.now() }))
   })
   r("GET", "/tarif/kebijakan", "owner_aal2", async (c) => {
-    const [platform, bands, schedules, couriers] = await Promise.all([
+    const [platform, bands, schedules, couriers, services, base] = await Promise.all([
       platformPolicy(c.env.DB),
       courierBands(c.env.DB),
       partnerSchedules(c.env.DB),
       c.env.DB.prepare("SELECT courier_code, MIN(courier_name) AS courier_name FROM courier_service_catalog WHERE is_active = 1 GROUP BY courier_code ORDER BY MIN(sort_order)").all<{ courier_code: string; courier_name: string }>(),
+      c.env.DB.prepare("SELECT service_code, courier_code, display_name, service_class FROM courier_service_catalog WHERE is_active = 1 ORDER BY sort_order").all<{ service_code: string; courier_code: string; display_name: string; service_class: string }>(),
+      readBaseDiscounts(c.env.DB),
     ])
+    const baseOf = new Map<string, BaseDiscount>(base.map((b) => [b.serviceCode, b]))
+    const observedAt = base.length ? Math.max(...base.map((b) => b.observedAt)) : null
     return ok({
       platform,
       couriers: couriers.results.map((x) => ({
@@ -89,8 +94,23 @@ export function registerPricingAdmin(app: Hono<any>): void {
         name: x.courier_name,
         band: bands.get(x.courier_code) ?? null,
         schedule: schedules.get(x.courier_code) ?? null,
+        // Mengantar's regular-seller discount per service of this courier (public estimate, TASK-739).
+        base: services.results
+          .filter((s) => s.courier_code === x.courier_code)
+          .map((s) => ({ serviceCode: s.service_code, name: s.display_name, serviceClass: s.service_class, ...(baseOf.get(s.service_code) ?? null) })),
       })),
+      baseObservedAt: observedAt,
     })
+  })
+  // `Cek Diskon Dasar Mengantar` (TASK-739): read the public estimate now instead of waiting for 02:00 WIB.
+  r("POST", "/tarif/kebijakan/dasar-mengantar", "owner_aal2", async (c) => {
+    const now = Date.now()
+    const lim = await hit(c.env.DB, `owner-base-discount:${c.get("session").user.id}`, 3, 60_000, now)
+    if (!lim.allowed) throw new AppError(429, "RECHECK_RATE_LIMITED", "Tunggu sebentar sebelum memeriksa ulang.")
+    const r = await refreshBaseDiscounts(c.env, now)
+    await auditStatement(c.env, { actorId: c.get("session").user.id, action: "pricing.base_discount_check", targetType: "platform", reason: "Cek diskon dasar Mengantar", now, metadata: { routes: r.routes, services: r.services, changed: r.changed.length } }).run()
+    if (r.services === 0) throw new AppError(502, "MENGANTAR_UNAVAILABLE", "Cek ongkir publik Mengantar belum menjawab di semua rute. Data lama tetap dipakai; coba lagi sebentar lagi.")
+    return ok(r)
   })
   r("POST", "/tarif/kebijakan/platform", "owner_recent", async (c) => {
     const b = await body(c)

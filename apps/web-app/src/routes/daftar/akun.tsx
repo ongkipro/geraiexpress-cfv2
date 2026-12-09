@@ -1,0 +1,139 @@
+import { useState, type FormEvent } from "react"
+import { AuthCard, FormAlert, WizardBar } from "../../components/auth/auth-card"
+import { TextField } from "../../components/auth/text-field"
+import { Button } from "../../components/ui/button"
+import { api, ApiError } from "../../lib/api"
+import { SecurityStatus, TurnstileAction, useTurnstile } from "../../lib/turnstile"
+
+type Sub = "akun" | "otp"
+
+/**
+ * `Langkah 3 / 3` of `/daftar` (TASK-739): the account comes last, after the gerai and its pickup point. One screen asks
+ * email, name and password (email defaults to the Mengantar email, name to the pickup contact), `Kirim Kode` sends the
+ * 6-digit code, and `Verifikasi & Daftarkan` verifies it, creates the account and hands over to the application. The
+ * Mengantar seller account is only created by that application, so nothing exists before the email is proven.
+ */
+export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated }: { slug: string; defaultEmail: string; defaultName: string; onBack: () => void; onCreated: () => Promise<void> }) {
+  const [sub, setSub] = useState<Sub>("akun")
+  const { setContainer: turnstileBox, ...ts } = useTurnstile()
+  const [email, setEmail] = useState(defaultEmail)
+  const [name, setName] = useState(defaultName)
+  const [password, setPassword] = useState("")
+  const [otpId, setOtpId] = useState("")
+  const [code, setCode] = useState("")
+  // A verified code survives a refused name or password: fixing them does not need a new code.
+  const [ticket, setTicket] = useState("")
+  const [pending, setPending] = useState(false)
+  const [resent, setResent] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+
+  async function run(fn: () => Promise<void>) {
+    if (pending) return
+    setPending(true)
+    setError(null)
+    setFieldErrors({})
+    try {
+      await fn()
+    } catch (err) {
+      const ae = err instanceof ApiError ? err : null
+      const fe = ae?.body.field_errors ?? {}
+      setError(ae?.body.message ?? "Terjadi kesalahan. Silakan coba lagi.")
+      setFieldErrors(fe)
+      if (fe.name || fe.password || ae?.body.code === "SIGNUP_TICKET_INVALID") setSub("akun")
+      if (ae?.body.code === "SIGNUP_TICKET_INVALID") setTicket("")
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const create = async (t: string) => {
+    await api("/auth/signup/complete", { body: { ticket: t, name, password } })
+    await onCreated()
+  }
+
+  const sendCode = (e?: FormEvent, isResend = false) => {
+    e?.preventDefault()
+    const fe: Record<string, string> = {}
+    if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(email.trim())) fe.email = "Masukkan alamat email yang valid."
+    if (!name.trim()) fe.name = "Nama wajib diisi."
+    if (password.length < 8) fe.password = "Kata sandi minimal 8 karakter."
+    if (Object.keys(fe).length) {
+      setFieldErrors(fe)
+      return
+    }
+    // Code already verified (only the name or password was refused): create the account straight away.
+    if (ticket && !isResend) return run(() => create(ticket))
+    return run(async () => {
+      try {
+        const r = await api<{ otpId: string }>("/auth/signup/request", { body: { email, turnstileToken: ts.token } })
+        setOtpId(r.otpId)
+        setCode("")
+        setSub("otp")
+        setResent(isResend)
+      } finally {
+        ts.reset()
+      }
+    })
+  }
+  const verify = (e: FormEvent) => {
+    e.preventDefault()
+    return run(async () => {
+      // The code is single use: once verified, a retry (lost answer, network drop) reuses the ticket.
+      const t = ticket || (await api<{ ticket: string }>("/auth/signup/verify", { body: { otpId, code } })).ticket
+      setTicket(t)
+      setResent(false)
+      try {
+        await create(t)
+      } catch (err) {
+        // The account may exist although its answer was lost: a signed-in session continues to the application.
+        const me = await api<{ user: { id: string } }>("/auth/me").catch(() => null)
+        if (me) return onCreated()
+        throw err
+      }
+    })
+  }
+
+  const quiet = "inline-flex min-h-11 items-center text-sm font-medium text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline disabled:opacity-50 md:min-h-9"
+  const backToAkun = () => { setSub("akun"); setCode(""); setResent(false); setError(null); setFieldErrors({}) }
+  return (
+    <AuthCard
+      switcher="daftar"
+      slug={slug}
+      title="Akun pemilik"
+      progress={<WizardBar current={3} onBack={pending ? undefined : sub === "otp" ? backToAkun : onBack} />}
+      description={sub === "akun" ? "Untuk masuk ke aplikasi gerai. Kami kirim kode 6 digit ke email ini." : `Kode dikirim ke ${email}. Berlaku 10 menit.`}
+    >
+      {error ? <FormAlert>{error}</FormAlert> : null}
+      {resent && !error && sub === "otp" ? <FormAlert tone="safe">Kode verifikasi baru telah dikirim ke {email}.</FormAlert> : null}
+      {/* One form for both sub-states (DEC-250 Sol R1): field(s), the single Turnstile slot right above the action
+          (never re-rendered between the two; `Kirim ulang` needs a fresh token), the OTP links, the security status. */}
+      <form className="flex flex-col gap-4" onSubmit={sub === "akun" ? sendCode : verify} noValidate>
+        {sub === "akun" ? (
+          <>
+            <TextField key="email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); setTicket("") }} error={fieldErrors.email} required />
+            <TextField label="Nama lengkap" name="name" autoComplete="name" placeholder="Contoh: Budi Santoso" value={name} onChange={setName} error={fieldErrors.name} required maxLength={80} />
+            <TextField label="Kata sandi" name="password" type="password" autoComplete="new-password" placeholder="Buat kata sandi" value={password} onChange={setPassword} error={fieldErrors.password} hint="Minimal 8 karakter." required />
+          </>
+        ) : (
+          <TextField key="code" label="Kode verifikasi" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder="6 digit" maxLength={6} value={code} onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} error={fieldErrors.code} required otp />
+        )}
+        <TurnstileAction slot={turnstileBox} visible={ts.visible}>
+          {sub === "akun" ? (
+            <Button type="submit" size="lg" disabled={pending || (!ticket && !ts.ready)}>{pending ? "Mengirim…" : ticket ? "Daftarkan Gerai" : "Kirim Kode"}</Button>
+          ) : (
+            <Button type="submit" size="lg" disabled={pending || code.length !== 6}>{pending ? "Mendaftarkan…" : "Verifikasi & Daftarkan"}</Button>
+          )}
+        </TurnstileAction>
+        {sub === "otp" ? (
+          <div className="-mt-1 flex items-center justify-between">
+            <button type="button" className={quiet} disabled={pending} onClick={backToAkun}>Ganti email</button>
+            <button type="button" className={quiet} disabled={pending || !ts.ready} onClick={() => sendCode(undefined, true)}>Kirim ulang</button>
+          </div>
+        ) : null}
+        <SecurityStatus ts={ts} />
+      </form>
+      {ts.failed ? <FormAlert tone="warn">Pemeriksaan keamanan tidak dapat dimuat. Muat ulang halaman lalu coba lagi.</FormAlert> : null}
+    </AuthCard>
+  )
+}

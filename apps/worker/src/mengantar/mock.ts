@@ -7,6 +7,8 @@ export const mockOrders = new Map<string, { cnote_no: string; ORDER_ID: string; 
 
 /** Discount Mengantar currently gives this mock seller, per rate key, in bps (default 2000 regular, 2000 cargo). */
 export const mockDiscountBps = new Map<string, number>()
+/** Base discount answered by the keyless public estimate (`/api/order/allEstimatePublic`), per rate key. */
+export const mockPublicBps = new Map<string, number>()
 
 /** Rate keys answered as `unsupported: true` (coverage gaps); `SiCepatPickup` flags `unsupportedPickup`. */
 export const mockUnsupported = new Set<string>()
@@ -380,7 +382,8 @@ export const mockFetch: typeof fetch = async (input, init) => {
     if (fault === "timeout_after_delete") throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     return json(200, { success: true })
   }
-  if (/^\/api\/public\/[^/]+\/order\/estimate$/.test(p)) {
+  const publicEstimate = p === "/api/order/allEstimatePublic"
+  if (publicEstimate || /^\/api\/public\/[^/]+\/order\/estimate$/.test(p)) {
     // Deterministic offline tariffs: price grows with weight; codFee = 2.8 % of COD_AMOUNT rounded up to Rp1.000
     // (a step function, so fee-inclusive modes reach a fixed point in two or three passes, as on Mengantar);
     // `mockCodFeeUnstable` makes every call return a different fee.
@@ -397,7 +400,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
     for (const k of keys) {
       if (only !== "all" && !(forCourier[only] ?? [only, `${only}Cargo`]).includes(k)) continue
       if (k === "JTEco" && (dg || mockUnsupported.has("JTEco"))) continue
-      const bps = mockDiscountBps.get(k) ?? 2000
+      const bps = (publicEstimate ? mockPublicBps.get(k) : undefined) ?? mockDiscountBps.get(k) ?? 2000
       const fee = codAmount === null ? 0 : mockCodFeeUnstable.on ? ++mockCodFeeUnstable.n * 37 : Math.ceil((codAmount * 0.028) / 1000) * 1000
       if (k.endsWith("Cargo")) {
         const cargoPrice = 60000 + Math.max(0, weight - 5) * 6000
@@ -466,6 +469,7 @@ export function resetMock() {
   sellers.clear()
   mockOrders.clear()
   mockDiscountBps.clear()
+  mockPublicBps.clear()
   mockUnsupported.clear()
   mockCreated.clear()
   mockLog.length = 0

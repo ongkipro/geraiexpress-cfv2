@@ -396,6 +396,18 @@ export const partnerDiscountSchedule = sqliteTable("partner_discount_schedule", 
   updatedBy: text("updated_by"),
 })
 
+// TASK-739: Mengantar's public base discount per service (reference only; migration 0024).
+export const mengantarBaseDiscounts = sqliteTable("mengantar_base_discounts", {
+  serviceCode: text("service_code").primaryKey(),
+  minBps: integer("min_bps").notNull(),
+  maxBps: integer("max_bps").notNull(),
+  label: text("label"),
+  prevMinBps: integer("prev_min_bps"),
+  prevMaxBps: integer("prev_max_bps"),
+  changedAt: integer("changed_at"),
+  observedAt: integer("observed_at").notNull(),
+})
+
 export const tenantDiscountRules = sqliteTable(
   "tenant_discount_rules",
   {

@@ -20,7 +20,7 @@ const PITCH = {
   },
   daftar: {
     title: "Ubah toko Anda jadi loket multi\u2011ekspedisi resmi",
-    lead: "Tiga langkah singkat: akun pemilik, identitas gerai, lalu titik jemput kurir.",
+    lead: "Tiga langkah singkat: identitas gerai, titik jemput kurir, lalu akun pemilik.",
     checks: ["Rp 0 biaya pendaftaran & pemakaian aplikasi kasir", "Halaman publik namagerai.geraimitra.com gratis", "Rekonsiliasi 1:1 kas loket & mutasi Mengantar"],
   },
   owner: {
@@ -103,7 +103,7 @@ export function AuthCard({
   const pitch = PITCH[variant === "owner" ? "owner" : switcher === "daftar" ? "daftar" : "masuk"]
   const year = new Date().getFullYear()
   // SPA tabs. This file is shared with `owner.` (whose router has no register routes); the switcher only renders on `app.`.
-  const tab = (to: "/masuk" | "/daftar-akun" | "/daftar", on: boolean, label: string) => (
+  const tab = (to: "/masuk" | "/daftar", on: boolean, label: string) => (
     <Link
       to={to as "/masuk"}
       aria-current={on ? "page" : undefined}
@@ -124,8 +124,7 @@ export function AuthCard({
           {switcher && variant === "app" ? (
             <nav aria-label="Masuk atau daftar gerai" data-auth-switch className="grid grid-cols-2 gap-1 rounded-full bg-gx-tile p-1">
               {tab("/masuk", switcher === "masuk", "Masuk ke Loket")}
-              {/* On `/daftar` (steps 2–3, the owner account already exists) the active tab stays on `/daftar`. */}
-              {tab(slug !== undefined ? "/daftar" : "/daftar-akun", switcher === "daftar", "Daftar Gerai Baru")}
+              {tab("/daftar", switcher === "daftar", "Daftar Gerai Baru")}
             </nav>
           ) : null}
           <section
@@ -203,8 +202,8 @@ export function AuthCard({
  * an optional quiet `← Kembali`, three thin segments and `Langkah n / 3`. The list keeps the step names for
  * assistive technology (`aria-current="step"`).
  */
-export function WizardBar({ current, onBack }: { current: 1 | 2 | 3; onBack?: () => void }) {
-  const steps = ["Akun", "Gerai", "Titik Jemput"]
+// TASK-739: the account (email + OTP) comes last; an applicant who is already signed in skips it (two steps).
+export function WizardBar({ current, onBack, steps = ["Gerai", "Titik Jemput", "Akun"] }: { current: 1 | 2 | 3; onBack?: () => void; steps?: string[] }) {
   return (
     <div data-wizard className="-mb-1 flex min-h-7 items-center gap-3">
       {onBack ? (
@@ -212,7 +211,7 @@ export function WizardBar({ current, onBack }: { current: 1 | 2 | 3; onBack?: ()
           ← Kembali
         </button>
       ) : null}
-      <ol aria-label="Tahap pendaftaran" className="grid flex-1 grid-cols-3 gap-1.5">
+      <ol aria-label="Tahap pendaftaran" className="grid flex-1 gap-1.5" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
         {steps.map((s, i) => {
           const n = i + 1
           return (
@@ -222,7 +221,7 @@ export function WizardBar({ current, onBack }: { current: 1 | 2 | 3; onBack?: ()
           )
         })}
       </ol>
-      <p aria-hidden className="shrink-0 font-mono text-xs font-semibold text-slate-500 tabular-nums">Langkah {current} / 3</p>
+      <p aria-hidden className="shrink-0 font-mono text-xs font-semibold text-slate-500 tabular-nums">Langkah {current} / {steps.length}</p>
     </div>
   )
 }

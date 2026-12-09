@@ -79,6 +79,12 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-739 (Mengantar base discount monitor, owner discount line, registration account last, DEC-268, R3):**
+  DONE 2026-12-09 (branch `task-739`; `docs/review/TASK-739/`). Requirement: Mengantar's public base discount per service is read daily and on
+  demand, stored, alerted on change and shown beside the partner target without changing any rule; the owner sees
+  the account discount vs the partner target; `/daftar` asks the account and the email code last. Done when:
+  `pnpm check` passes, `test/pricing/base-discounts.test.ts` and the signed-out area search test pass, and
+  `e2e/onboarding.spec.ts`, `e2e/auth-stage.spec.ts`, `e2e/auth.spec.ts` pass on 390/768/1280.
 - **TASK-738 (Scan fixes: unknown Mengantar answers, interrupted dispatches, copy and vocabulary, DEC-267, R4):**
   DONE 2026-12-09 (branch `task-736`; `docs/review/TASK-738/`). Requirement: a create, pay or cancel whose answer
   from Mengantar is not a 4xx refusal is read back, never treated as refused; a dispatch or cancel cut off by an

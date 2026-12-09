@@ -14,6 +14,8 @@ export const PUBLIC_ALLOWLIST = {
     "POST /auth/invitations/:token/accept",
     "GET /customer-display/view",
     "GET /customer-display/media/:kind",
+    // TASK-739: the registration pickup step comes before the account (per-IP throttled area search).
+    "GET /onboarding/areas",
   ],
   owner: ["GET /auth/config", "POST /auth/login"],
 }

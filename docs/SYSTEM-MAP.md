@@ -15,7 +15,8 @@ where, and which command proves it. It states facts read from the tree; it owns 
 | How to change, verify, review, release | [`docs/WORKFLOW.md`](WORKFLOW.md) |
 
 **Verified against** `90e9a89` plus the TASK-715 change set (2026-12-03). Every count, table, route and command below
-was read from that tree.
+was read from that tree. Lines touched by the TASK-739 change set (2026-12-09) were re-read from that branch; §2 file,
+line and test counts were not recounted.
 When the map and the code disagree, the code wins: fix the map in the same change. Refresh it at every milestone close
 and whenever a host, binding, migration, route family or script is added or removed. §10 lists the commands that
 regenerate the numbers.
@@ -32,6 +33,8 @@ regenerate the numbers.
 | Mengantar calls (Public API, Partner API, relay, mock) | `packages/mengantar-sdk/`, `apps/worker/src/mengantar/{factory,mock}.ts`, `do/partner-quota/` |
 | Webhook ingest and status combination | `apps/worker/src/webhooks/{ingest,verify,settings}.ts`, `do/gerai-vault/status/`, `packages/domain/src/status/` |
 | Quotes, discount rules, cashback | `apps/worker/src/pricing/quote/{engine,service,messages}.ts`, `pricing/rules/`, `packages/domain/src/{money,cashback,weight}/` |
+| Mengantar base discount monitor (DEC-268, reference only) | `apps/worker/src/pricing/base-discounts.ts`, `pricing/rules/routes.ts` (`/tarif/kebijakan*`), `apps/web-owner/src/routes/tarif/index.tsx` |
+| Gerai registration wizard | `apps/web-app/src/routes/daftar/{page,akun,status}.tsx`, `apps/worker/src/onboarding/service.ts` |
 | Labels, receipts, printing | `packages/thermal-print/`, `apps/worker/src/labels/build.ts`, `apps/web-app/src/print/` |
 | Finance sync and reconciliation | `apps/worker/src/cron/finance/`, `do/gerai-vault/finance/` |
 | Mini-site and brand site (public SSR) | `apps/worker/src/minisite/{index,html}.ts`, `do/gerai-vault/minisite/`, `apps/worker/src/brand/` |
@@ -55,7 +58,7 @@ Tracked `ts`, `tsx`, `mjs`, `mts`, `sql`, `sh` files.
 | `apps/worker/src` | the one Cloudflare Worker: host classifier, SPA serving, `/api/app`, `/api/owner`, `/api/v1` Partner API + API keys, MCP (outlet + public), `hooks.` ingest, auth + `Akun Saya`, email outbox, onboarding, couriers + area search, pricing (rules + quote engine), labels, bulk queue, finance cron fan-out, analytics, operational status, mini-site + brand SSR, custom domains, Super Admin console APIs (incl. Mengantar Partner config), demo seeder, ops (migrate, bootstrap, backup export/restore, alert drill), operator checks, geocoding (`lib/geocode.ts`), `GeraiVaultDO`, `PartnerQuotaDO` | 109 · 22,725 |
 | `apps/worker/test` | Workers Vitest in `workerd`, one folder per concern (auth, account, admin, host, isolation, migrations, storage, slug, onboarding, partner, webhooks, status, key-rotation, couriers, pricing, contacts, dispatch, masking, labels, shift, bulk, listing, finance, pickup, returns, exceptions, minisite, brand, api-v1, mcp, mengantar-v2, hostnames, backup, telemetry, notifications, email, settings, analytics, customer-display, demo, dto, lib, ci route scan) | 72 · 10,686 |
 | `apps/web-app/src` | Vite + React 19 SPA for `app.`: shell, Dashboard + `PeriodFilter`, `/kasir` (Kiriman Satuan, Paket Massal, Cek Ongkir, Cek Resi, Shift Loket, Layar Pelanggan), `/kiriman` hub (list, pickup + Surat Jalan, Meja Retur, Kendala & Klaim, Riwayat Massal, Cetak Resi Massal, detail), Kontak (+ per-contact shipment history), Keuangan (dual book), Pengaturan (10 pages), Status Operasional, Akun Saya, Bantuan, print client, admin kit (`components/admin/`, incl. `PageNav` pagination), stale-chunk recovery (`lib/chunk-recovery.ts`, shared with the owner SPA) | 117 · 22,549 |
-| `apps/web-owner/src` | Vite + React 19 SPA for `owner.`: login, TOTP, console shell, Ringkasan, Gerai, Tarif & Kurir (incl. partner discount schedule), Pengawasan, Sistem & Audit, Akun | 23 · 4,320 |
+| `apps/web-owner/src` | Vite + React 19 SPA for `owner.`: login, TOTP, console shell, Ringkasan, Gerai, Tarif & Kurir (incl. partner discount schedule and `Diskon Dasar Mengantar`), Pengawasan, Sistem & Audit, Akun | 23 · 4,320 |
 | `packages/domain` | pure functions: integer money, weight, INV slug, status combine, cashback, contacts, masking, bulk CSV, WIB period, courier claim windows, geo (`geo.ts`: coordinate parsing, Indonesia bounds, pin validation) | 23 · 2,003 |
 | `packages/db` | forward-only SQL: `migrations/control` (D1), `migrations/tenant` (every `GeraiVaultDO`); Drizzle schemas in `src/schema/` cover only part of the tables, so the SQL is the reference | 55 · 2,835 |
 | `packages/mengantar-sdk` | Public API client (contract checked against Public docs v2.0.7 and Partner docs v2.0.0 on 2026-12-03; redacting transport, Zod passthrough, order/address/time slots, receiver score, dropshippers, sandbox simulation, Pos COD refusal parser) + Partner client (direct or relay, `maybe_sent`) | 8 · 1,056 |
@@ -69,7 +72,7 @@ Tracked `ts`, `tsx`, `mjs`, `mts`, `sql`, `sh` files.
 Tests: **309** unit cases in 32 files and **520** Workers cases in 67 files (from the `pnpm check` run of 2026-12-03),
 **228** Playwright tests (76 per viewport) in 27 files (`playwright test --list`).
 
-Migrations — control (D1): `0000_baseline` … `0023_lock_partner_target_bands` (24 files). Tenant: `0001_baseline` …
+Migrations — control (D1): `0000_baseline` … `0024_mengantar_base_discounts` (25 files). Tenant: `0001_baseline` …
 `0026_normalize_invoice_mirror`; `TENANT_SCHEMA_VERSION` = 26 (the length of `TENANT_MIGRATIONS`).
 
 ## 3. Runtime hosts
@@ -125,14 +128,14 @@ save is refused (`public_origin` stays in D1 unused).
 
 ## 5. Storage: control plane (D1) and tenant data (`GeraiVaultDO`)
 
-**D1 `DB` — 33 tables**
+**D1 `DB` — 34 tables**
 
 | Area | Tables |
 |---|---|
 | Identity | `users`, `sessions`, `email_otps`, `password_resets`, `invitations`, `auth_throttle`, `known_devices`, `super_admins`, `super_admin_recovery_codes` |
 | Tenancy | `tenants`, `tenant_members`, `tenant_hostnames`, `custom_hostname_quota`, `tenant_schema_versions`, `tenant_applications`, `tenant_onboarding` |
 | Routing and keys | `webhook_routes`, `tenant_api_keys` |
-| Pricing | `courier_service_catalog`, `platform_pricing_policy`, `courier_discount_policy`, `tenant_discount_rules`, `partner_discount_schedule` (DEC-256/258: per-courier partner rate, platform share, locked gerai target) |
+| Pricing | `courier_service_catalog`, `platform_pricing_policy`, `courier_discount_policy`, `tenant_discount_rules`, `partner_discount_schedule` (DEC-256/258: per-courier partner rate, platform share, locked gerai target), `mengantar_base_discounts` (DEC-268: Mengantar's public regular-seller discount per service, min/max bps + previous values; never writes a gerai rule or partner default) |
 | Cross-tenant indexes (written only by the vault outbox) | `shipment_index`, `recipient_risk_index`, `tenant_daily_stats` |
 | Platform config | `platform_partner_config`, `platform_legal_profile` |
 | Operations | `audit_logs`, `alert_state`, `public_api_events`, `email_outbox`, `email_suppressions` |
@@ -207,10 +210,10 @@ projection; the CI route scan fails on any handler mounted another way.
 
 | Auth | Routes |
 |---|---|
-| `public` (11) | `GET /auth/config` · `POST /auth/{signup/request,signup/verify,signup/complete,login,password/forgot,password/reset}` · `GET /auth/invitations/:token`, `POST /auth/invitations/:token/accept` · `GET /customer-display/{view,media/:kind}` (paired display: token hash in that gerai's object, no session, no cookie) |
-| `app_session` (14) | `GET /auth/me`, `POST /auth/logout` · `GET /account`, `POST /account/{profile,password,email/request,email/confirm,sessions/revoke}` · `GET /onboarding/{areas,status}`, `POST /onboarding/application` · `GET /geocode` · `GET /support` · `POST /dev/seed-tenant` |
+| `public` (12) | `GET /auth/config` · `GET /onboarding/areas` (DEC-268: per-IP 60/min, queries under 3 characters answer empty uncounted; on the route-scan public allowlist) · `POST /auth/{signup/request,signup/verify,signup/complete,login,password/forgot,password/reset}` · `GET /auth/invitations/:token`, `POST /auth/invitations/:token/accept` · `GET /customer-display/{view,media/:kind}` (paired display: token hash in that gerai's object, no session, no cookie) |
+| `app_session` (13) | `GET /auth/me`, `POST /auth/logout` · `GET /account`, `POST /account/{profile,password,email/request,email/confirm,sessions/revoke}` · `GET /onboarding/status`, `POST /onboarding/application` (refuses `409 ALREADY_MEMBER` for an active member of another gerai) · `GET /geocode` · `GET /support` · `POST /dev/seed-tenant` |
 | `app_member` (78) | `GET /workspace`, `/pos-config`, `/areas`, `/dashboard`, `/track`, `/masking`, `/exceptions` · `/notifications`, `/notifications/read` · `/contacts/{senders,recipients}` (list, create, `:id`, `:id/shipments`), `/contacts/senders/:id/verify-wa`, `/contacts/{receiver-score,risk-badge}` · `/media`, `/media/:id` · `POST /quotes`, `/quotes/freeze` · `GET /shipments`, `/shipments/:slug`, `POST /shipments/:slug/{parties,payment,dispatch,reconcile,pay-unpaid,cancel,reveal-sender,cod-payout,sync,claim}` · `/claims/:id/{packet,status}` · `/shift`, `/shifts`, `/shift/{open,close}` · `/print`, `/print/{settings,list}` · `/customer-display/{status,pair,state,unpair}` · `GET /settings/{qris,logo}` · `/bulk`, `/bulk/{services,template.csv}`, `/bulk/:batch{,/recheck,/rows/:row,/create,/pay,/cancel-unissued}` · `/pickup`, `/pickup/{history,open}`, `/pickup/:batch{,/scan,/unscan,/handover,/surat-jalan.pdf}` · `/returns`, `/returns/intake`, `/returns/:slug/{code,handback}` · `POST /minisite-drafts/:slug/claim` · `POST /dev/{notify,provider-status}` |
-| `app_owner` (38) | `GET /members`, `POST /members/invitations`, `/members/:userId/revoke` · `POST /onboarding/byok` · `GET /settings`, `POST /settings/{profile,business,receipt,packing,cashier-payout}` · `GET` + `POST /settings/masking` · `GET /settings/mengantar`, `POST /settings/mengantar/{webhook-secret,sync-key,poll}` · `GET /settings/couriers`, `POST /settings/couriers/:code` · `POST /settings/{qris,logo}` · `GET /shipments-export.csv`, `POST /shipments/:slug/conflict-note` · `GET /finance`, `POST /finance/sync`, `/finance/discrepancies/:id/resolve` · `POST /contacts/{senders,recipients}/:id/archive` · `GET` + `POST /api-keys`, `POST /api-keys/:id/revoke` · `GET` + `POST /custom-domain`, `POST /custom-domain/{check,remove}` · `GET /status`, `POST /status/recheck` · `POST /dev/{mock-invoices,simulate-status}` |
+| `app_owner` (38) | `GET /members`, `POST /members/invitations`, `/members/:userId/revoke` · `POST /onboarding/byok` · `GET /settings`, `POST /settings/{profile,business,receipt,packing,cashier-payout}` · `GET` + `POST /settings/masking` · `GET /settings/mengantar`, `POST /settings/mengantar/{webhook-secret,sync-key,poll}` · `GET /settings/couriers` (per service `discount.{assignedBps,observedBps,state}`), `POST /settings/couriers/:code` · `POST /settings/{qris,logo}` · `GET /shipments-export.csv`, `POST /shipments/:slug/conflict-note` · `GET /finance`, `POST /finance/sync`, `/finance/discrepancies/:id/resolve` · `POST /contacts/{senders,recipients}/:id/archive` · `GET` + `POST /api-keys`, `POST /api-keys/:id/revoke` · `GET` + `POST /custom-domain`, `POST /custom-domain/{check,remove}` · `GET /status`, `POST /status/recheck` · `POST /dev/{mock-invoices,simulate-status}` |
 
 Role projection strips seller cost, discount, margin and Mengantar balance from `Kasir` responses on the server.
 
@@ -222,13 +225,13 @@ Demo account: a session of the demo user, or any member of the `demo` tenant, ge
 non-`GET` except login, logout, `POST /quotes` and `POST /print`. The demo mini-site's `Kirim dari Rumah` form and a
 password-reset request for the demo email are refused with the same message.
 
-### 6.3 `/api/owner/*` — 65 routes
+### 6.3 `/api/owner/*` — 66 routes
 
 | Auth | Routes |
 |---|---|
 | `public` (2) | `GET /auth/config`, `POST /auth/login` |
 | `owner_aal1` (4) | `POST /auth/totp/{enrol,verify,recovery}`, `POST /auth/logout` |
-| `owner_aal2` (27) | `GET /auth/me`, `GET /account`, `POST /account/{profile,sessions/revoke}` · `GET /overview` · `GET /gerai`, `/gerai/summary`, `/gerai/applications`, `/gerai/applications/:id`, `/gerai/:slug`, `POST /gerai/:slug/sinkron` · `GET /domains`, `POST /domains/periksa` · `GET /tarif/{gerai,gerai/:tenantId,permintaan,permintaan.csv,kebijakan}`, `POST /tarif/verifikasi-ulang` · `GET /pengawasan/{kiriman,antrean}`, `POST /pengawasan/sinkron-keuangan` · `GET /sistem/{kesehatan,admin,mengantar,profil-perusahaan}`, `POST /sistem/kesehatan/periksa` |
+| `owner_aal2` (28) | `GET /auth/me`, `GET /account`, `POST /account/{profile,sessions/revoke}` · `GET /overview` · `GET /gerai`, `/gerai/summary`, `/gerai/applications`, `/gerai/applications/:id`, `/gerai/:slug`, `POST /gerai/:slug/sinkron` · `GET /domains`, `POST /domains/periksa` · `GET /tarif/{gerai,gerai/:tenantId,permintaan,permintaan.csv,kebijakan}` (`kebijakan` adds `base` per courier and `baseObservedAt`), `POST /tarif/verifikasi-ulang`, `POST /tarif/kebijakan/dasar-mengantar` (3 per minute per admin, audited `pricing.base_discount_check`) · `GET /pengawasan/{kiriman,antrean}`, `POST /pengawasan/sinkron-keuangan` · `GET /sistem/{kesehatan,admin,mengantar,profil-perusahaan}`, `POST /sistem/kesehatan/periksa` |
 | `owner_recent` (32; TOTP ≤ 15 min, reason + audit on changes) | `POST /account/{password,email/request,email/confirm,recovery-codes,totp/rotate-start,totp/rotate-confirm}` · `POST /gerai/applications/:id/{approve,reject}`, `POST /gerai/:slug/{status,masking,custom-domain,onboarding/retry,sinkron-kunci}` · `POST /domains/:hostname/delete` · `POST /tarif/gerai/:tenantId/:serviceCode`, `/tarif/gerai/:tenantId/{tarik-mengantar,terapkan-standar}`, `/tarif/kebijakan/{platform,kurir/:courierCode,master/:courierCode,terapkan-standar}`, `/tarif/permintaan/tandai` · `POST /pengawasan/risiko` · `GET /sistem/audit`, `GET /audit` · `POST /sistem/{mengantar,mengantar/uji,profil-perusahaan,admin/:userId/risk-review,rotasi-kunci/:slug}` · `POST /admins`, `/admins/:userId/totp-reset` |
 
 Super Admin modules are scanned for shipment and money vault RPCs by `scripts/ci/non-impersonation.test.mjs`
@@ -236,7 +239,7 @@ Super Admin modules are scanned for shipment and money vault RPCs by `scripts/ci
 
 ### 6.4 SPA routes
 
-**`app.`** — outside the shell: `/masuk`, `/daftar-akun`, `/daftar`, `/daftar/status`, `/lupa-sandi`,
+**`app.`** — outside the shell: `/masuk`, `/daftar` (wizard `Gerai → Titik jemput → Akun`: email, name, password, OTP; signed-in applicant without a gerai ends with the application; a member → `/`; gerai and pickup fields kept in session storage `gx-daftar-draft`, cleared on success and logout), `/daftar-akun` (→ `/daftar`), `/daftar/status`, `/lupa-sandi`,
 `/atur-sandi/:token`, `/undangan/:token`, `/kasir/layar-pelanggan` (paired display, no sign-in). Inside the shell:
 `/`, `/notifikasi`, `/kasir`, `/kasir/{multi,cek-cepat,cek-resi,shift}`, `/kiriman`,
 `/kiriman/{:slug,massal,massal/:batch,cetak-massal,pickup/:batch}`, `/kontak` (→ `/kontak/pengirim`),
@@ -259,7 +262,7 @@ key: **Utama** `Dashboard` · `Buat Pengiriman` (Kiriman Satuan, Paket Massal) �
 |---|---|
 | Cron `*/5 * * * *` | email outbox dispatch (retries, expiry), operator checks + alerts, discount verifier; on minutes divisible by 15: finance sync fan-out (one message per connected gerai); on minutes divisible by 10: custom-hostname status poll |
 | Cron `0 * * * *` | revoke rotated webhook routes past their grace window |
-| Cron `0 19 * * *` (02:00 WIB) | finance pending-row rescan, hostname reaper + Cloudflare quota check, per-object R2 backup export, prune `public_api_events` older than 2 days |
+| Cron `0 19 * * *` (02:00 WIB) | finance pending-row rescan, hostname reaper + Cloudflare quota check, per-object R2 backup export, Mengantar base discount refresh (`refreshBaseDiscounts`: 3 fixed routes at 1 kg and 10 kg; a run missing a route stores nothing; a change alerts `mengantar_base_discount_changed`), prune `public_api_events` older than 2 days |
 | Queue `gx-mengantar-webhooks` (batch 10, 5 retries) | apply stored webhook events (`applyWebhook`) |
 | Queue `gx-bulk` (batch 1, 3 retries) | Paket Massal row checks and serialized dispatch |
 | Queue `gx-mengantar-finance-sync` (batch 5, 3 retries) | per-tenant finance sync; a `403 "Not allowed"` answer triggers `healRejectedKey` (Partner key read-back, ≤ 1 per tenant per 6 h, else alert `seller_key_rejected.<tenant>`) |
@@ -272,7 +275,7 @@ Queue names carry the suffix `-staging` or `-production` on the remote environme
 
 | System | Reached from | Notes |
 |---|---|---|
-| Mengantar Public API | `GeraiVaultDO`, plus area search in `couriers/areas.ts`, through `publicClient` | per-seller key in the URL path: never log or return upstream URLs |
+| Mengantar Public API | `GeraiVaultDO`, plus area search in `couriers/areas.ts`, through `publicClient`; keyless `GET /api/order/allEstimatePublic` from `pricing/base-discounts.ts` | per-seller key in the URL path: never log or return upstream URLs |
 | Mengantar Partner API | `resolvePartnerClient`: onboarding, seller-key rotation / read-back (manual, and the finance-sync self-heal) and the Super Admin connection test (`POST /sistem/mengantar/uji`, also limited to 6 per minute per admin) all reserve from `PartnerQuotaDO` before each call | production only through the relay to `app.mengantar.com` (`api-public` still 301s Partner routes, spec 10 §5); a 3xx alerts `partner_api_redirect` |
 | Partner relay (`relay.geraiexpress.com`) | Worker `fetch` | static egress IP; spec 10 |
 | Cloudflare for SaaS API | `hostnames/cloudflare.ts` | custom hostnames on the `geraimitra.com` zone; in-process fake when `CF_SAAS_ZONE_ID = mock` |

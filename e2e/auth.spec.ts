@@ -2,22 +2,19 @@ import { expect, test } from "./fixtures"
 import { APP, lastMail, uniqueEmail } from "./helpers"
 
 test.describe("TASK-105 accounts", () => {
-  test("sign up with email OTP, log out, log in, reset password", async ({ page, request }) => {
+  test("account without a gerai: status page, log out, log in, reset password", async ({ page, request, context }) => {
+    // The UI sign-up (gerai → titik jemput → akun + OTP) is covered in onboarding.spec.ts (TASK-739); here the account
+    // is made through the same endpoints so the applicant has no gerai yet.
     const email = uniqueEmail("e2e-owner")
-    await page.goto(`${APP}/daftar-akun`)
-    await expect(page.getByRole("heading", { name: "Buat akun pemilik" })).toBeVisible()
-    await page.getByLabel("Email").fill(email)
-    await page.getByRole("button", { name: "Kirim Kode" }).click()
-    await expect(page.getByText("Kode dikirim ke")).toBeVisible()
+    const api = context.request
+    const h = { origin: APP, "content-type": "application/json" }
+    const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
     const { code } = await lastMail(request, email, "signup_otp")
-    await page.getByLabel("Kode verifikasi").fill(code)
-    await page.getByRole("button", { name: "Verifikasi" }).click()
-    await page.getByLabel("Nama lengkap").fill("Ani Lestari")
-    await page.getByLabel("Kata sandi").fill("sandi-e2e-kuat-1")
-    await page.getByRole("button", { name: "Buat Akun" }).click()
-    // The account step continues into the outlet application (TASK-203).
-    // DEC-250 wizard bar (`Langkah 2 / 3`); the step names stay in the list for assistive technology.
-    await expect(page.getByRole("list", { name: "Tahap pendaftaran" }).locator('[aria-current="step"]')).toHaveText("2 · Gerai")
+    const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code } })).json()) as { data: { ticket: string } }).data
+    expect((await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Ani Lestari", password: "sandi-e2e-kuat-1" } })).status()).toBe(201)
+    // Signed in without a gerai, `/daftar` has two steps (no account step).
+    await page.goto(`${APP}/daftar`)
+    await expect(page.getByText("Langkah 1 / 2")).toBeVisible()
     // No gerai yet → the workspace sends the applicant to the application status page.
     await page.goto(`${APP}/`)
     await expect(page).toHaveURL(/\/daftar\/status$/)

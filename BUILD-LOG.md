@@ -2311,6 +2311,23 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Added after the reviews: tests for the BYOK refusal from `registration_unknown` and for two accounts sending one
   slug (Workers onboarding 30/30). Playwright phone-390 + iphone-webkit full run: 66 passed.
 
+## 2026-12-09 — TASK-739 Mengantar base discount, owner discount line, account-last registration (DEC-268)
+
+- Base discount monitor: `pricing/base-discounts.ts` reads `allEstimatePublic` over three fixed routes (daily cron
+  `0 19 * * *` and `POST /tarif/kebijakan/dasar-mengantar`, audited, 3/min), maps `SAP` → `Sap`, reads cargo services
+  from the `cargoDiscount*` fields, stores min/max per service (migration 0024) and alerts once on a change. Live
+  check 2026-12-09: JNE/iDexpress/lion 20%, JT/spx 20+5%, anteraja 0–20% by route, SiCepat/SAP 0%, pos/JTEco 10%.
+- Console Tarif › Kebijakan: `Diskon Dasar Mengantar` table (phone cards) with `Berubah` + previous value.
+- Pengaturan › Ekspedisi: `diskon akun X% · target mitra Y% · menunggu penyesuaian` or `diskon Y% · sesuai`.
+- `/daftar`: gerai → titik jemput → akun + kode; tab-local draft; public, IP-limited area search; old
+  `/daftar-akun` links redirect. Area picker on phones: kode pos and `Ubah kode pos` on their own line, shorter
+  placeholders. `/panduan` registration steps and `scripts/panduan/capture.mjs` follow the new order (screenshots to
+  be recaptured).
+- Checks: `pnpm check` (one unrelated flake in `test/returns` — a random 4-digit code inside a hash — passed on rerun);
+  e2e: brand, checkout, contacts, onboarding, super-admin, settings, auth-stage, mobile-search, auth,
+  custom-domain — 92 passed, 45 skipped by project. The auth-stage abort race (route removed before its handler ran)
+  is fixed by reading the body inside the handler.
+
 ## 2026-12-09 — TASK-738 Scan fixes: money path, copy, vocabulary (DEC-267)
 
 Three read-only scans (gerai app, Worker, public site + email + console) after the owner asked to scan and finish

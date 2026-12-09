@@ -953,28 +953,13 @@ await section("daftar", async () => {
   const { ctx, page } = await open({ width: W, height: PHONE ? 1500 : H }, "198.51.100.91")
   const form = PHONE ? page.locator("[data-auth-col]") : page.locator("[data-auth-main]")
   const email = "rina.toko@contoh.test".replace("rina", `rina${Date.now().toString(36).slice(-4)}`)
-  await page.goto(`${APP}/daftar-akun`)
-  await page.getByLabel("Email").fill(email)
-  await page.getByRole("button", { name: "Kirim Kode" }).click()
-  await page.getByLabel("Kode verifikasi").waitFor()
-  let code = ""
-  for (let i = 0; i < 30 && !code; i++) {
-    const r = await fetch(`${OWNER}/internal/dev/last-mail?to=${encodeURIComponent(email)}&template=signup_otp`, { headers: { authorization: `Bearer ${ops}` } })
-    if (r.ok) code = (await r.json()).data.code
-    else await new Promise((res) => setTimeout(res, 300))
-  }
-  await page.getByLabel("Kode verifikasi").fill(code)
-  await shot(page, "daftar-2-kode", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 3, loc: page.getByLabel("Kode verifikasi") }, { n: 4, loc: page.getByRole("button", { name: "Verifikasi" }) }] })
-  await page.getByRole("button", { name: "Verifikasi" }).click()
-  await page.getByLabel("Nama lengkap").fill("Bu Rina Marlina")
-  await page.getByLabel("Kata sandi").fill("contoh-kuat-123")
-  await shot(page, "daftar-3-akun", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 5, loc: page.getByLabel("Nama lengkap") }, { n: 6, loc: page.getByLabel("Kata sandi") }, { n: 7, loc: page.getByRole("button", { name: "Buat Akun" }) }] })
-  await page.getByRole("button", { name: "Buat Akun" }).click()
+  // TASK-739: gerai → titik jemput → akun + kode verifikasi.
+  await page.goto(`${APP}/daftar`)
   await page.getByLabel("Nama gerai").fill(`Toko Rina Jaya ${Date.now().toString(36).slice(-2).toUpperCase()}`)
   await page.getByLabel("WhatsApp gerai").fill("081234560000")
   await page.getByLabel("Email untuk akun Mengantar").fill(email)
   await settle(page)
-  await shot(page, "daftar-4-gerai", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 8, loc: page.getByLabel("Nama gerai") }, { n: 9, loc: page.getByLabel("Email untuk akun Mengantar") }, { n: 10, loc: page.getByRole("button", { name: "Lanjut" }) }] })
+  await shot(page, "daftar-4-gerai", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 1, loc: page.getByLabel("Nama gerai") }, { n: 2, loc: page.getByLabel("Email untuk akun Mengantar") }, { n: 3, loc: page.getByRole("button", { name: "Lanjut" }) }] })
   await page.getByRole("button", { name: "Lanjut" }).click()
   // TASK-722: one `Wilayah` combobox — single-subdistrict kecamatan picks immediately; multi-subdistrict drills in.
   const wilayah = page.getByLabel("Wilayah")
@@ -990,13 +975,28 @@ await section("daftar", async () => {
     clip: form,
     margin: PHONE ? 12 : 0,
     marks: [
-      { n: 11, loc: wilayah },
-      { n: 12, loc: page.getByLabel("Alamat lengkap titik jemput") },
-      { n: 13, loc: [page.getByLabel("Nama kontak jemput"), page.getByLabel("HP kontak jemput")], pad: 5, side: "tr" },
-      { n: 14, loc: page.getByRole("button", { name: "Daftarkan Gerai" }), side: "br" },
+      { n: 4, loc: wilayah },
+      { n: 5, loc: page.getByLabel("Alamat lengkap titik jemput") },
+      { n: 6, loc: [page.getByLabel("Nama kontak jemput"), page.getByLabel("HP kontak jemput")], pad: 5, side: "tr" },
+      { n: 7, loc: page.getByRole("button", { name: "Lanjut ke Akun" }), side: "br" },
     ],
   })
-  await page.getByRole("button", { name: "Daftarkan Gerai" }).click()
+  await page.getByRole("button", { name: "Lanjut ke Akun" }).click()
+  await page.getByLabel("Nama lengkap").fill("Bu Rina Marlina")
+  await page.getByLabel("Kata sandi").fill("contoh-kuat-123")
+  await settle(page)
+  await shot(page, "daftar-3-akun", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 8, loc: page.getByLabel("Email") }, { n: 9, loc: page.getByLabel("Kata sandi") }, { n: 10, loc: page.getByRole("button", { name: "Kirim Kode" }) }] })
+  await page.getByRole("button", { name: "Kirim Kode" }).click()
+  await page.getByLabel("Kode verifikasi").waitFor()
+  let code = ""
+  for (let i = 0; i < 30 && !code; i++) {
+    const r = await fetch(`${OWNER}/internal/dev/last-mail?to=${encodeURIComponent(email)}&template=signup_otp`, { headers: { authorization: `Bearer ${ops}` } })
+    if (r.ok) code = (await r.json()).data.code
+    else await new Promise((res) => setTimeout(res, 300))
+  }
+  await page.getByLabel("Kode verifikasi").fill(code)
+  await shot(page, "daftar-2-kode", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 11, loc: page.getByLabel("Kode verifikasi") }, { n: 12, loc: page.getByRole("button", { name: "Verifikasi & Daftarkan" }) }] })
+  await page.getByRole("button", { name: "Verifikasi & Daftarkan" }).click()
   await page.getByRole("heading", { name: "Status Pendaftaran" }).waitFor()
   if (PHONE) await page.setViewportSize({ width: W, height: H })
   await shot(page, "daftar-6-status", { clip: page.locator("main").first(), margin: 0 })

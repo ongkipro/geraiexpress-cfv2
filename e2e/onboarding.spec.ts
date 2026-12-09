@@ -17,26 +17,23 @@ function totp(secretB32: string, at = Date.now()): string {
 }
 
 // Approvals need ≥ 768 px (visual 07 §2); the applicant side runs at every width.
-test("TASK-203 apply (1 · akun → 2 · gerai → 3 · titik jemput, DEC-248) → gerai active at once (DEC-264) → seller connected", async ({ page, browser, request, viewport }) => {
+test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK-739) → gerai active at once (DEC-264) → seller connected", async ({ page, browser, request, viewport }) => {
   test.skip((viewport?.width ?? 0) < 1280, "approval flow: desktop project (single bootstrap per environment)")
   test.setTimeout(120_000)
   const email = uniqueEmail("e2e-apply")
   const slug = `e2e${Date.now().toString(36)}`
+  // Old links to the account-first page land on the wizard.
   await page.goto(`${APP}/daftar-akun`)
-  await page.getByLabel("Email").fill(email)
-  await page.getByRole("button", { name: "Kirim Kode" }).click()
-  await page.getByLabel("Kode verifikasi").fill((await lastMail(request, email, "signup_otp")).code!)
-  await page.getByRole("button", { name: "Verifikasi" }).click()
-  await page.getByLabel("Nama lengkap").fill("Bu Rina")
-  await page.getByLabel("Kata sandi").fill("pemilik-e2e-kuat-1")
-  await page.getByRole("button", { name: "Buat Akun" }).click()
+  await expect(page).toHaveURL(/\/daftar$/)
+  await expect(page.getByRole("list", { name: "Tahap pendaftaran" }).locator('[aria-current="step"]')).toHaveText("1 · Gerai")
   await page.getByLabel("Nama gerai").fill("Toko Uji Coba")
   // DEC-250: the address follows the name in a live pill; `Ubah` opens the editor.
   await page.getByRole("button", { name: "Ubah" }).click()
   await page.getByLabel("Alamat gerai").fill(slug)
   await page.getByLabel("WhatsApp gerai").fill("081234560000")
-  await page.getByLabel("Email untuk akun Mengantar").fill(`seller-${slug}@contoh.test`)
+  await page.getByLabel("Email untuk akun Mengantar").fill(email)
   await page.getByRole("button", { name: "Lanjut" }).click()
+  // Signed out: the area search answers before any account exists.
   await page.getByLabel("Wilayah").fill("coblong")
   await page.getByRole("option", { name: /Coblong/ }).click()
   await expect(page.getByRole("combobox", { name: "Wilayah" })).toHaveValue(/Dago/i)
@@ -45,7 +42,20 @@ test("TASK-203 apply (1 · akun → 2 · gerai → 3 · titik jemput, DEC-248) �
   await page.getByLabel("Nama kontak jemput").fill("Bu Rina")
   await expect(page.getByLabel("HP kontak jemput")).toHaveValue("081234560000") // pre-filled from WhatsApp gerai
   await page.getByRole("checkbox").check()
-  await page.getByRole("button", { name: "Daftarkan Gerai" }).click()
+  // A reload (the phone left for the mail app) keeps the draft; the consent is asked again.
+  await page.reload()
+  await expect(page.getByLabel("Alamat lengkap titik jemput")).toHaveValue("Jl. Uji No. 1")
+  await expect(page.getByRole("combobox", { name: "Wilayah" })).toHaveValue(/Dago/i)
+  await page.getByRole("checkbox").check()
+  await page.getByRole("button", { name: "Lanjut ke Akun" }).click()
+  // Langkah 3: email defaults to the Mengantar email, name to the pickup contact.
+  await expect(page.getByRole("list", { name: "Tahap pendaftaran" }).locator('[aria-current="step"]')).toHaveText("3 · Akun")
+  await expect(page.getByLabel("Email")).toHaveValue(email)
+  await expect(page.getByLabel("Nama lengkap")).toHaveValue("Bu Rina")
+  await page.getByLabel("Kata sandi").fill("pemilik-e2e-kuat-1")
+  await page.getByRole("button", { name: "Kirim Kode" }).click()
+  await page.getByLabel("Kode verifikasi").fill((await lastMail(request, email, "signup_otp")).code!)
+  await page.getByRole("button", { name: "Verifikasi & Daftarkan" }).click()
   await expect(page.getByRole("heading", { name: "Status Pendaftaran" })).toBeVisible()
   // DEC-264: no review queue — the gerai is active when the form returns.
   await expect(page.getByText("Gerai Anda sudah aktif", { exact: false })).toBeVisible()

@@ -19,11 +19,23 @@ interface CourierRow {
   enabled: boolean
   pickupMode: PickupMode
   pickupOptions: PickupMode[]
-  services: Array<{ serviceCode: string; name: string; serviceClass: "regular" | "cargo"; cod: boolean; discount: { assignedBps: number; state: "belum_diterapkan" | "sesuai" | "selisih" } | null }>
+  services: Array<{ serviceCode: string; name: string; serviceClass: "regular" | "cargo"; cod: boolean; discount: { assignedBps: number; observedBps: number | null; state: "belum_diterapkan" | "sesuai" | "selisih" } | null }>
   note: string | null
 }
 
-const DISCOUNT_STATE: Record<string, string> = { belum_diterapkan: "belum diterapkan", sesuai: "sesuai", selisih: "selisih" }
+/**
+ * Discount line for the gerai owner (TASK-739): what the gerai's own Mengantar account gets now, the partner target,
+ * and a plain status. A lower account discount is "menunggu penyesuaian", never an error: the partner rate is applied
+ * by Mengantar's team, and costs always use the lower of the two.
+ */
+export function discountText(d: { assignedBps: number; observedBps: number | null; state: string }): { text: string; done: boolean } {
+  const target = `target mitra ${pct(d.assignedBps)}`
+  if (d.state === "sesuai") return { text: `diskon ${pct(d.observedBps ?? d.assignedBps)} · sesuai`, done: true }
+  if (d.observedBps === null) return { text: `${target} · menunggu penyesuaian`, done: false }
+  // A promo can put the account above the target: nothing to wait for.
+  if (d.observedBps >= d.assignedBps) return { text: `diskon akun ${pct(d.observedBps)} · ${target}`, done: true }
+  return { text: `diskon akun ${pct(d.observedBps)} · ${target} · menunggu penyesuaian`, done: false }
+}
 const pct = (bps: number) => `${(bps / 100).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`
 
 const MODE_LABEL: Record<PickupMode, string> = { scheduled_pickup: "Dijemput kurir", drop_off_only: "Antar ke agen" }
@@ -79,7 +91,9 @@ export function PengaturanEkspedisiPage() {
       const next = await api<CourierRow>(`/settings/couriers/${encodeURIComponent(row.courierCode)}`, { body: patch })
       gen.current++
       setRows((rs) => {
-        const updated = rs?.map((r) => (r.courierCode === next.courierCode ? next : r)) ?? null
+        // The update answer has no discount lines (read-only, owner view): keep the ones already shown.
+        const keep = (r: CourierRow): CourierRow => ({ ...next, services: next.services.map((s) => ({ ...s, discount: s.discount ?? r.services.find((x) => x.serviceCode === s.serviceCode)?.discount ?? null })) })
+        const updated = rs?.map((r) => (r.courierCode === next.courierCode ? keep(r) : r)) ?? null
         if (updated) writeSettingsCache(cacheKey, updated)
         return updated
       })
@@ -95,7 +109,7 @@ export function PengaturanEkspedisiPage() {
   const active = rows?.filter((r) => r.enabled).length ?? 0
 
   return (
-    <SettingsLayout title="Ekspedisi Aktif" description="Pilih ekspedisi yang tampil di kasir dan mini-site gerai. Perubahan langsung tersimpan. Diskon ongkir diatur GeraiExpress dan diterapkan tim Mengantar.">
+    <SettingsLayout title="Ekspedisi Aktif" description="Pilih ekspedisi yang tampil di kasir dan mini-site gerai. Perubahan langsung tersimpan. Pelanggan membayar ongkir normal; diskon dari akun Mengantar gerai menjadi laba gerai. Diskon mitra diterapkan bertahap oleh tim Mengantar.">
       {error ? <ErrorState message={error} onRetry={load} /> : null}
       {!rows && !error ? (
         <div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat ekspedisi">
@@ -121,7 +135,7 @@ export function PengaturanEkspedisiPage() {
                           <span key={s.serviceCode} className="inline-block rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs leading-5 text-slate-700">
                             <span className="font-medium">{serviceLabel(r, s)}</span>
                             {s.cod ? <span className="text-muted-foreground"> · COD</span> : null}
-                            {s.discount ? <span className="text-muted-foreground tabular-nums"> · diskon {pct(s.discount.assignedBps)} ({DISCOUNT_STATE[s.discount.state]})</span> : null}
+                            {s.discount ? <span className={cn("tabular-nums", discountText(s.discount).done ? "text-emerald-700" : "text-muted-foreground")}> · {discountText(s.discount).text}</span> : null}
                           </span>
                         ))}
                       </span>

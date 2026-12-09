@@ -114,6 +114,10 @@ export async function submitApplication(env: Env, userId: string, input: Applica
   const own = await env.DB.prepare("SELECT a.id, a.tenant_id, a.state, a.submitted_at FROM tenant_applications a WHERE a.applicant_user_id = ? ORDER BY a.created_at DESC LIMIT 1").bind(userId).first<{ id: string; tenant_id: string; state: string; submitted_at: number }>()
   // Only a rejected application can be sent again; any other state (submitted, approved, a legacy draft) is final here.
   if (own && own.state !== "rejected") throw exists()
+  // A member of another gerai (an invited Kasir, say) registers a new gerai with its own email, never inside this
+  // account (TASK-739 review: the session would otherwise move to the new tenant).
+  const member = await env.DB.prepare("SELECT 1 FROM tenant_members WHERE user_id = ? AND status = 'active' AND tenant_id IS NOT ?").bind(userId, own?.tenant_id ?? null).first()
+  if (member) throw new AppError(409, "ALREADY_MEMBER", "Akun ini sudah tergabung di gerai lain. Daftarkan gerai baru dengan email lain.")
   // The stored label is the one Mengantar's search gives for the id, never the text the client sent.
   v.outlet.areaLabel = await verifyArea(env, v.outlet.areaId, v.outlet.areaLabel, (input.outlet as { areaQuery?: unknown } | undefined)?.areaQuery)
   const slugOwner = await env.DB.prepare("SELECT id FROM tenants WHERE slug = ?").bind(v.slug).first<{ id: string }>()

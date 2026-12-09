@@ -310,7 +310,7 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" co
 <nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${o.path === h ? ' aria-current="page"' : ""}>${e(t)}</a>`).join("")}</nav>
 <div class="hact">
 <a class="login-lk" href="${e(o.appOrigin)}/masuk">Masuk</a>
-<a class="cta sm" href="${e(o.appOrigin)}/daftar-akun">Daftar Gerai</a>
+<a class="cta sm" href="${e(o.appOrigin)}/daftar">Daftar Gerai</a>
 <a class="hround acct" href="${e(o.appOrigin)}/masuk" aria-label="Masuk ke Beranda" title="Masuk"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="6.6" r="3.1" stroke="currentColor" stroke-width="1.65"/><path d="M4.4 16.4C5.1 13.7 7.25 12.1 10 12.1C12.75 12.1 14.9 13.7 15.6 16.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg></a>
 <button type="button" id="mnav-btn" class="hround burger" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="mnav"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path class="bar bar-t" d="M4 7H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/><path class="bar bar-b" d="M4 13H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></svg></button>
 <a class="hround nojs-menu" href="#peta-situs" aria-label="Lihat semua halaman"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 7H16M4 13H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></svg></a>
@@ -319,7 +319,7 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" co
 <div id="mnav-dim" class="mnav-dim" aria-hidden="true"></div>
 <nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>
 <ul>${MENU_ROWS.map(([h, t, hint]) => `<li><a href="${h}"${o.path === h ? ' aria-current="page"' : ""}><span class="r-t"><span class="r-l">${e(t)}</span><span class="r-h">${e(hint)}</span></span><span class="r-m" aria-hidden="true"></span></a></li>`).join("")}</ul>
-<div class="mnav-foot"><a class="cta" href="${e(o.appOrigin)}/daftar-akun">Daftar Gerai <span aria-hidden="true">→</span></a><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">Sudah terdaftar? <b>Masuk ke Beranda</b></a></div>
+<div class="mnav-foot"><a class="cta" href="${e(o.appOrigin)}/daftar">Daftar Gerai <span aria-hidden="true">→</span></a><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">Sudah terdaftar? <b>Masuk ke Beranda</b></a></div>
 </nav>
 ${breadcrumbHtml}
 <main id="konten-utama">${o.body}</main>
@@ -340,7 +340,7 @@ ${breadcrumbHtml}
 <li><a href="/hubungi-kami">Hubungi Kami</a></li>
 <li><a href="/ketentuan">Ketentuan Layanan</a></li>
 <li><a href="/privasi">Kebijakan Privasi (UU PDP)</a></li>
-<li><a href="${e(o.appOrigin)}/daftar-akun">Daftar Gerai Baru</a></li>
+<li><a href="${e(o.appOrigin)}/daftar">Daftar Gerai Baru</a></li>
 <li><a href="${e(o.appOrigin)}/masuk">Masuk Mitra Terdaftar</a></li>
 </ul></nav>
 </div>

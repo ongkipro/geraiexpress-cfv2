@@ -463,7 +463,7 @@ describe("brand site DEC-247", () => {
     // 5. DEC-248 (owner 2026-11-19): the closing is quiet — title, one sentence, two actions; no three-step pills.
     for (const p of PAGES) {
       const c = block(await html(p), '<section class="closing"', "</section>")
-      expect(c, p).toMatch(/^<section class="closing" aria-labelledby="tutup-title"><div class="wrap"><div class="callout">\n<h2 id="tutup-title">Siap membuka loket kirim paket di toko Anda\?<\/h2>\n<p>[^<]+<\/p>\n<div class="row"><a class="cta" href="[^"]+\/daftar-akun">Daftar Gerai<\/a><a class="cta ghost" href="\/[a-z-]+">[^<]+<\/a><\/div>/)
+      expect(c, p).toMatch(/^<section class="closing" aria-labelledby="tutup-title"><div class="wrap"><div class="callout">\n<h2 id="tutup-title">Siap membuka loket kirim paket di toko Anda\?<\/h2>\n<p>[^<]+<\/p>\n<div class="row"><a class="cta" href="[^"]+\/daftar">Daftar Gerai<\/a><a class="cta ghost" href="\/[a-z-]+">[^<]+<\/a><\/div>/)
       expect(c, p).not.toMatch(/cl-steps|cl-n|<ol/)
     }
     const css = /<style>([\s\S]*?)<\/style>/.exec(h)![1]!

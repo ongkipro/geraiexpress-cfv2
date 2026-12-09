@@ -65,45 +65,43 @@ export const GUIDES: Guide[] = [
     nav: "Daftar gerai",
     title: "Mendaftar sebagai gerai mitra",
     who: "Pemilik",
-    intro: "Dilakukan satu kali di awal. Anda membuat akun, mengisi data gerai, lalu menentukan alamat tempat kurir menjemput paket. Gerai aktif begitu formulir dikirim, dan akun pengiriman Mengantar dibuat otomatis.",
+    intro: "Dilakukan satu kali di awal. Anda mengisi data gerai, menentukan alamat tempat kurir menjemput paket, lalu membuat akun dengan kode verifikasi dari email. Gerai aktif begitu kode benar, dan akun pengiriman Mengantar dibuat otomatis.",
     need: ["Alamat email yang aktif (kode verifikasi dikirim ke sini)", "Nomor WhatsApp gerai", "Alamat lengkap toko: kecamatan, kelurahan, nama jalan, nomor, dan nama penanggung jawab penjemputan"],
     parts: [
       {
-        title: "Tahap 1 dari 3 — Buat akun pemilik",
+        title: "Langkah 1 dari 3 — Identitas gerai",
         steps: [
-          s(`Buka halaman ${b("Daftar Gerai")}, ketik email Anda.`),
-          s(`Tekan ${b("Kirim Kode")}. Kode 6 angka dikirim ke email itu.`),
-          s(`Buka email, salin kodenya, lalu isi di kolom ${b("Kode verifikasi")}.`),
-          s(`Tekan ${b("Verifikasi")}.`),
-        ],
-        shot: shot("daftar-2-kode", "Formulir pendaftaran tahap 1: kolom kode verifikasi 6 angka dan tombol Verifikasi", "Kode 6 angka dari email diisi di sini."),
-      },
-      {
-        steps: [
-          s(`Isi ${b("Nama lengkap")} Anda.`),
-          s(`Buat ${b("Kata sandi")} minimal 8 karakter. Catat di tempat aman.`),
-          s(`Tekan ${b("Buat Akun")}.`),
-        ],
-        shot: shot("daftar-3-akun", "Formulir pendaftaran: nama lengkap, kata sandi, dan tombol Buat Akun", "Nama dan kata sandi untuk masuk ke aplikasi."),
-      },
-      {
-        title: "Tahap 2 dari 3 — Identitas gerai",
-        steps: [
-          s(`Isi ${b("Nama gerai")}. Alamat situs gerai (contoh: <code>namagerai.geraimitra.com</code>) dibuat otomatis dari nama ini dan bisa diganti lewat tombol ${b("Ubah")}.`),
+          s(`Buka halaman ${b("Daftar Gerai")}. Isi ${b("Nama gerai")}. Alamat situs gerai (contoh: <code>namagerai.geraimitra.com</code>) dibuat otomatis dari nama ini dan bisa diganti lewat tombol ${b("Ubah")}.`),
           s(`Isi ${b("WhatsApp gerai")} dan ${b("Email untuk akun Mengantar")}. Email ini satu-satunya jalan masuk ke akun Mengantar gerai Anda nanti, jadi pakai email yang benar-benar Anda pegang.`),
           s(`Tekan ${b("Lanjut ke Titik Jemput")}.`),
         ],
-        shot: shot("daftar-4-gerai", "Formulir pendaftaran tahap 2: nama gerai, alamat situs otomatis, WhatsApp gerai, dan email akun Mengantar", "Alamat situs gerai muncul otomatis di bawah nama gerai."),
+        shot: shot("daftar-4-gerai", "Formulir pendaftaran langkah 1: nama gerai, alamat situs otomatis, WhatsApp gerai, dan email akun Mengantar", "Alamat situs gerai muncul otomatis di bawah nama gerai."),
       },
       {
-        title: "Tahap 3 dari 3 — Titik jemput kurir",
+        title: "Langkah 2 dari 3 — Titik jemput kurir",
         steps: [
           s(`Ketik nama kecamatan di kolom ${b("Wilayah")}, pilih kecamatannya, lalu pilih kelurahan atau desa dari daftar yang sama. Kode pos terisi otomatis (tekan ${b("Ubah kode pos")} bila berbeda).`),
           s(`Isi ${b("Alamat lengkap titik jemput")}: nama jalan, nomor, RT/RW, dan patokan agar kurir mudah menemukan toko.`),
           s(`Isi ${b("Nama kontak jemput")} (nama penanggung jawab di toko) dan ${b("HP kontak jemput")}.`),
-          s(`Centang persetujuan, lalu tekan ${b("Daftarkan Gerai")}.`),
+          s(`Centang persetujuan, lalu tekan ${b("Lanjut ke Akun")}.`),
         ],
-        shot: shot("daftar-5-titik-jemput", "Formulir pendaftaran tahap 3: kolom Wilayah, alamat titik jemput, Nama kontak jemput, dan tombol Daftarkan Gerai", "Alamat ini yang didatangi kurir saat menjemput paket."),
+        shot: shot("daftar-5-titik-jemput", "Formulir pendaftaran langkah 2: kolom Wilayah, alamat titik jemput, Nama kontak jemput, dan tombol Lanjut ke Akun", "Alamat ini yang didatangi kurir saat menjemput paket."),
+      },
+      {
+        title: "Langkah 3 dari 3 — Akun pemilik",
+        steps: [
+          s(`Email terisi dari email akun Mengantar dan nama dari kontak jemput; ganti bila perlu.`),
+          s(`Buat ${b("Kata sandi")} minimal 8 karakter. Catat di tempat aman.`),
+          s(`Tekan ${b("Kirim Kode")}. Kode 6 angka dikirim ke email itu.`),
+        ],
+        shot: shot("daftar-3-akun", "Formulir pendaftaran langkah 3: email, nama lengkap, kata sandi, dan tombol Kirim Kode", "Email dan kata sandi ini dipakai untuk masuk ke aplikasi."),
+      },
+      {
+        steps: [
+          s(`Buka email, salin kodenya, lalu isi di kolom ${b("Kode verifikasi")}. Isian sebelumnya tetap tersimpan selama Anda membuka aplikasi email.`),
+          s(`Tekan ${b("Verifikasi & Daftarkan")}.`),
+        ],
+        shot: shot("daftar-2-kode", "Formulir pendaftaran: kolom kode verifikasi 6 angka dan tombol Verifikasi & Daftarkan", "Kode 6 angka dari email diisi di sini."),
       },
       {
         steps: [s(`Selesai. Halaman ${b("Status Pendaftaran")} menunjukkan gerai sudah aktif dan apakah akun Mengantar sudah terhubung. Tekan ${b("Masuk ke Beranda")} untuk mulai; Anda juga menerima email konfirmasi.`)],
@@ -167,6 +165,7 @@ export const GUIDES: Guide[] = [
     tips: [
       "Kasir tidak bisa melihat harga modal, laba, dan saldo. Angka itu hanya tampil di akun pemilik.",
       "Ingin memilih ekspedisi mana saja yang tampil di kasir, atau mengubah cara serah (Dijemput kurir / Antar ke agen)? Atur di Pengaturan › Ekspedisi Aktif.",
+      "Ingin melihat diskon ongkir gerai? Buka Pengaturan › Ekspedisi Aktif (hanya di akun pemilik). Diskon tertulis di setiap layanan. Tulisan “sesuai” berarti diskon mitra sudah berlaku di akun Mengantar gerai. Tulisan “menunggu penyesuaian” berarti diskon mitra sedang diterapkan oleh tim Mengantar. Selama menunggu, laba gerai dihitung dari diskon yang benar-benar didapat akun gerai. Gerai tidak perlu melakukan apa pun.",
       "Ingin menawarkan bubble wrap, kardus, atau biaya layanan loket? Tambahkan itemnya di Pengaturan › Packing & Biaya.",
       "Kasir berhenti bekerja? Buka Pengaturan › Anggota, tekan Cabut Akses di sebelah namanya.",
       "Di komputer, atur ukuran kertas di driver printer sama dengan label (misalnya 100×150 mm) dan skala cetak 100%.",

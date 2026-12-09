@@ -34,6 +34,28 @@ describe("outlet application (PR-01)", () => {
     const r = await exports.default.fetch(`${APP}/api/app/onboarding/areas?q=coblong`, { headers: { cookie: u.cookie } })
     expect(await r.json()).toMatchObject({ data: { items: [{ id: "5fc62f5df8f44b34aa4c0d8c", label: "Dago, Coblong, Kota Bandung, Jawa Barat" }] } })
   })
+  it("TASK-739 review: a member of a gerai cannot register a new gerai inside that account", async () => {
+    const owner = await appUser("pemilik.lama@contoh.test")
+    expect((await appPost("/onboarding/application", owner.cookie, application("geraipertama", "pertama@contoh.test"))).status).toBe(201)
+    const kasir = await appUser("kasir.lama@contoh.test")
+    const tid = (await env.DB.prepare("SELECT id FROM tenants WHERE slug = 'geraipertama'").first<{ id: string }>())!.id
+    await env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(tid, kasir.id, Date.now()).run()
+    const r = await appPost("/onboarding/application", kasir.cookie, application("geraikedua", "kedua@contoh.test"))
+    expect(r.status).toBe(409)
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("ALREADY_MEMBER")
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenants WHERE slug = 'geraikedua'").first("n")).toBe(0)
+  })
+
+  it("TASK-739: a signed-out applicant searches too (pickup comes before the account), throttled per IP", async () => {
+    const get = () => exports.default.fetch(`${APP}/api/app/onboarding/areas?q=coblong`, { headers: { "cf-connecting-ip": "203.0.113.9" } })
+    const first = await get()
+    expect(first.status).toBe(200)
+    expect(await first.json()).toMatchObject({ data: { items: [{ id: "5fc62f5df8f44b34aa4c0d8c" }] } })
+    for (let i = 1; i < 60; i++) await get()
+    const over = await get()
+    expect(over.status).toBe(429)
+    expect(((await over.json()) as { error: { code: string } }).error.code).toBe("RATE_LIMITED")
+  })
 })
 
 describe("DEC-264: registration activates the gerai without a review queue", () => {

@@ -26,6 +26,7 @@ import { handleOutletMcp } from "./mcp/outlet"
 import { handlePublicMcp } from "./mcp/public"
 import { consumeFinanceBatch, enqueueFinanceSync, type FinanceMessage } from "./cron/finance"
 import { notifyQueuedApplications, retryStuckOnboarding } from "./onboarding/service"
+import { refreshBaseDiscounts } from "./pricing/base-discounts"
 
 export { GeraiVaultDO } from "./do/gerai-vault"
 export { PartnerQuotaDO } from "./do/partner-quota"
@@ -133,6 +134,8 @@ export default {
     if (controller.cron === "0 19 * * *") ctx.waitUntil(reapHosts(env, Date.now()).then(() => checkQuota(env, Date.now())).then(() => undefined))
     // Daily per-object export to R2 (TASK-603, ADR-0006 §7).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(exportAll(env, Date.now()).then(() => undefined))
+    // TASK-739: Mengantar's public base discount per service (reference for Super Admin; alerts on a change).
+    if (controller.cron === "0 19 * * *") ctx.waitUntil(refreshBaseDiscounts(env, Date.now()).then(() => undefined))
     // Public API outcome counters older than 2 days (TASK-602).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(env.DB.prepare("DELETE FROM public_api_events WHERE minute < ?").bind(Math.floor((Date.now() - 2 * 86_400_000) / 60_000)).run().then(() => undefined))
     if (controller.cron === "*/5 * * * *") {
