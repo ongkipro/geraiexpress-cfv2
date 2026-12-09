@@ -2311,6 +2311,13 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Added after the reviews: tests for the BYOK refusal from `registration_unknown` and for two accounts sending one
   slug (Workers onboarding 30/30). Playwright phone-390 + iphone-webkit full run: 66 passed.
 
+## 2026-12-09 — TASK-741 Pickup address as Kecamatan → Kelurahan (DEC-270)
+
+- `PreciseAreaPicker` gains `split`: `Kecamatan` (kecamatan-only results) and `Kelurahan / desa`, which opens by itself
+  on the kecamatan's kelurahan with kode pos (`SearchCombo` `openOnFocus`); used by `/daftar` step 2 and Profil Gerai.
+- Guide copy and the `daftar-*` / `siap-0-profil` screenshots (desktop + phone) updated; capture frames marker 4 on
+  both fields.
+
 ## 2026-12-09 — TASK-740 Mengantar own-key setup (DEC-269)
 
 - Workspace hint `mengantarSetup: "byok"` (owner only) drives a once-per-session dialog and a Beranda callout to

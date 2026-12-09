@@ -80,12 +80,12 @@ export const GUIDES: Guide[] = [
       {
         title: "Langkah 2 dari 3 — Titik jemput kurir",
         steps: [
-          s(`Ketik nama kecamatan di kolom ${b("Wilayah")}, pilih kecamatannya, lalu pilih kelurahan atau desa dari daftar yang sama. Kode pos terisi otomatis (tekan ${b("Ubah kode pos")} bila berbeda).`),
+          s(`Ketik nama kecamatan di kolom ${b("Kecamatan")} lalu pilih dari daftar. Kolom ${b("Kelurahan / desa")} langsung terbuka: pilih kelurahan toko agar titik jemput tepat. Kode pos terisi otomatis (tekan ${b("Ubah kode pos")} bila berbeda).`),
           s(`Isi ${b("Alamat lengkap titik jemput")}: nama jalan, nomor, RT/RW, dan patokan agar kurir mudah menemukan toko.`),
           s(`Isi ${b("Nama kontak jemput")} (nama penanggung jawab di toko) dan ${b("HP kontak jemput")}.`),
           s(`Centang persetujuan, lalu tekan ${b("Lanjut ke Akun")}.`),
         ],
-        shot: shot("daftar-5-titik-jemput", "Formulir pendaftaran langkah 2: kolom Wilayah, alamat titik jemput, Nama kontak jemput, dan tombol Lanjut ke Akun", "Alamat ini yang didatangi kurir saat menjemput paket."),
+        shot: shot("daftar-5-titik-jemput", "Formulir pendaftaran langkah 2: Kecamatan, Kelurahan, alamat titik jemput, kontak jemput, dan tombol Lanjut ke Akun", "Alamat ini yang didatangi kurir saat menjemput paket."),
       },
       {
         title: "Langkah 3 dari 3 — Akun pemilik",
@@ -110,7 +110,7 @@ export const GUIDES: Guide[] = [
     ],
     tips: [
       "Kode verifikasi tidak masuk? Periksa folder Spam, tunggu satu menit, lalu tekan Kirim ulang.",
-      "Kecamatan tidak ditemukan di kolom Wilayah? Ketik minimal 3 huruf lalu pilih dari daftar yang muncul, jangan diketik sampai habis.",
+      "Kecamatan tidak ditemukan? Ketik minimal 3 huruf lalu pilih dari daftar yang muncul, jangan diketik sampai habis.",
       "Pengajuan diminta diperbaiki? Masuk lagi ke akun Anda lalu tekan Perbaiki pengajuan—isian lama sudah tersimpan sehingga Anda tinggal memperbaiki bagian yang diminta.",
     ],
   },
@@ -127,7 +127,7 @@ export const GUIDES: Guide[] = [
           s(`Buka ${b("Pengaturan")} lalu ${b("Profil Gerai")}. Anda bisa mengunggah ${b("Logo & Ikon Gerai")} dan mengisi ${b("Jam buka")} supaya tampil di situs gerai dan struk pelanggan.`),
           s(`Di bagian ${b("Alamat jemput")}, tekan ${b("Pakai lokasi saya")} saat berada di toko atau geser pin di peta agar kurir (termasuk Pos Indonesia) mendapat titik jemput yang tepat, lalu tekan ${b("Simpan")}.`),
         ],
-        shot: shot("siap-0-profil", "Halaman Profil Gerai: logo, identitas toko, kolom Wilayah, tombol Pakai lokasi saya, dan peta titik jemput", "Titik pin di peta membantu kurir menemukan lokasi toko tanpa salah alamat."),
+        shot: shot("siap-0-profil", "Halaman Profil Gerai: logo, identitas toko, kolom Kecamatan dan Kelurahan, tombol Pakai lokasi saya, dan peta titik jemput", "Titik pin di peta membantu kurir menemukan lokasi toko tanpa salah alamat."),
       },
       {
         title: "Akun Mengantar dan saldo ongkir",

@@ -162,16 +162,18 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
     await page.setViewportSize(size)
     await fits(page, `langkah 2 ${size.width}x${size.height}`)
   }
-  // TASK-717: the same shadcn Combobox picker as Pengaturan › Profil (kecamatan → kelurahan → kode pos). The results
-  // float over the form and never grow the page.
-  const area = page.getByRole("combobox", { name: "Wilayah" })
-  const list = page.getByRole("listbox", { name: "Hasil pencarian wilayah" })
-  const subList = page.getByRole("listbox", { name: "Hasil pencarian kelurahan" })
-  // TASK-722: one Wilayah field; the kode pos is text once an area fills it.
+  // TASK-741: the pickup address is two fields — Kecamatan, then Kelurahan / desa, which opens by itself on the
+  // kelurahan of that kecamatan with their kode pos. The kelurahan is always picked; results never grow the desktop page.
+  const area = page.getByRole("combobox", { name: "Kecamatan" })
+  const kel = page.getByRole("combobox", { name: "Kelurahan / desa" })
+  const list = page.getByRole("listbox", { name: "Hasil pencarian kecamatan" })
+  const subList = page.getByRole("listbox", { name: /^Kelurahan di Kec\./ })
   const postalText = (code: string) => page.getByText(new RegExp(`Kode pos ${code}`))
   const postal = page.getByLabel(/^Kode pos$/)
-  await expect(page.getByRole("button", { name: "Lanjut ke Akun" })).toBeDisabled()
-  await expect(page.getByLabel(/^Kode pos$/)).toHaveCount(0)
+  const next = page.getByRole("button", { name: "Lanjut ke Akun" })
+  await expect(next).toBeDisabled()
+  await expect(postal).toHaveCount(0)
+  await expect(kel).toHaveCount(0)
   await area.fill("coblong")
   await expect(list.getByRole("option").first()).toBeVisible()
   // DEC-260 (TASK-724): on phones the results sit in the page flow right under the field, no layer.
@@ -181,54 +183,49 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   }
   // In-flow results may lengthen the phone page (the page scrolls, nothing is clipped); no sideways overflow.
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  // Keyboard: Escape closes, ↓ reopens with the first kecamatan highlighted, Enter picks it.
   await area.press("Escape")
   await expect(list).toBeHidden()
-  await expect(area).toBeFocused()
-  await expect(area).toHaveValue("coblong")
   await area.press("ArrowDown")
   await expect(list).toBeVisible()
   await expect(list.getByRole("option").first()).toHaveAttribute("data-highlighted", "")
   await area.press("Enter")
-  await expect(list).toBeHidden()
-  await expect(area).toHaveValue(/Dago/i)
+  await expect(area).toHaveValue(/Kec\. Coblong/)
+  await expect(kel).toBeFocused()
+  await expect(subList).toBeVisible()
+  await expect(postalText("40135")).toHaveCount(0)
+  // A kecamatan alone is not an area: with consent given, the next step stays locked until a kelurahan is picked.
+  await kel.press("Escape")
+  await page.getByRole("checkbox").check()
+  await expect(next).toBeDisabled()
+  await kel.press("ArrowDown")
+  await subList.getByRole("option", { name: /Dago/i }).click()
+  await expect(subList).toBeHidden()
+  await expect(kel).toHaveValue(/Dago/i)
   await expect(postalText("40135")).toBeVisible()
-  // Multi-kelurahan kecamatan: picking it keeps the search on its kelurahan list; a kelurahan fills the kode pos.
+  await expect(next).toBeEnabled()
+  // A new kecamatan drops the kelurahan and its kode pos; each kelurahan is listed with its own kode pos.
   await area.fill("sukodono")
+  await expect(kel).toHaveCount(0)
   await expect(postalText("40135")).toHaveCount(0)
   await list.getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
-  await expect(subList).toBeVisible()
-  await expect(area).toBeFocused()
-  // A kecamatan alone is not an area: with consent given, `Daftarkan Gerai` stays locked until a kelurahan is picked.
-  await area.press("Escape")
-  await page.getByRole("checkbox").check()
-  await expect(page.getByRole("button", { name: "Lanjut ke Akun" })).toBeDisabled()
-  await area.focus()
-  await area.press("ArrowDown")
+  await expect(subList.getByRole("option", { name: /Panjunan.*61216/ })).toBeVisible()
   await subList.getByRole("option", { name: /Panjunan/i }).click()
-  await expect(subList).toBeHidden()
-  await expect(area).toHaveValue(/Panjunan/i)
   await expect(postalText("61216")).toBeVisible()
-  await expect(page.getByRole("button", { name: "Lanjut ke Akun" })).toBeEnabled()
-  // Typing over a chosen area searches again; a kelurahan name finds its exact area.
-  await area.fill("bangsri")
-  await list.getByRole("option", { name: /Bangsri, Sukodono/i }).click()
+  // Typing in the kelurahan field narrows the list and replaces the choice.
+  await kel.fill("bangsri")
+  await subList.getByRole("option", { name: /Bangsri/i }).click()
+  await expect(kel).toHaveValue(/Bangsri/i)
   await expect(postalText("61258")).toBeVisible()
-  // Focus leaving the picker without a choice closes the overlay.
+  // Focus leaving the kecamatan field without a choice closes its list.
   await area.fill("coblong")
   await expect(list).toBeVisible()
   await page.keyboard.press("Tab")
   await expect(list).toBeHidden()
-  await area.focus()
-  // lazy: phone width (inline list, DEC-260) after a Tab-out, ↓ does not reopen the list; phones have no Tab key in
-  // practice, so the phone path re-types instead. Upgrade path: a controlled highlight once Base UI offers one.
-  if (page.viewportSize()!.width < 768) {
-    await area.fill("coblon")
-    await area.press("g")
-    await list.getByRole("option").first().click()
-  } else {
-    await area.press("ArrowDown")
-    await area.press("Enter")
-  }
+  await area.fill("coblon")
+  await area.press("g")
+  await list.getByRole("option").first().click()
+  await subList.getByRole("option", { name: /Dago/i }).click()
   await expect(postalText("40135")).toBeVisible()
   // Sol R1: the consent names the exact Mengantar email, and changing that email clears the consent.
   await expect(page.locator("[data-seller-email]")).toHaveText(seller1)
@@ -272,7 +269,8 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(page.getByText("Pencarian wilayah sedang bermasalah. Coba lagi sebentar lagi.")).toBeVisible()
   await expect(area).toHaveAttribute("aria-invalid", "true")
   await page.getByRole("button", { name: "Coba lagi" }).click()
-  await expect(list.getByRole("option", { name: /Dago/ }).first()).toBeVisible()
+  // TASK-741: the kecamatan field lists kecamatan only (Dago is a kelurahan of Coblong).
+  await expect(list.getByRole("option", { name: /Kec\. Coblong/ }).first()).toBeVisible()
   await expect(area).toHaveValue("dago")
   await page.unroute("**/api/app/onboarding/areas?q=dago*")
   await area.press("Escape")
@@ -296,6 +294,8 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await page.unroute("**/api/app/onboarding/areas?q=tebet*")
   await area.press("ArrowDown")
   await area.press("Enter")
+  await expect(postal).toHaveCount(0)
+  await page.getByRole("listbox", { name: /^Kelurahan di Kec\./ }).getByRole("option").first().click()
   await expect(page.getByText(/Kode pos \d{5}/)).toBeVisible()
   await page.getByRole("button", { name: "Ubah kode pos" }).click()
   await expect(postal).toHaveValue(/^\d{5}$/)
@@ -406,7 +406,7 @@ test("TASK-717: rejected application prefill fills the area once and never overw
       },
     },
   }
-  const kel = page.getByRole("combobox", { name: "Wilayah" })
+  const kel = page.getByRole("combobox", { name: "Kelurahan / desa" })
   const postal = page.getByLabel(/^Kode pos$/)
   const toStep3 = () => page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
 
@@ -442,9 +442,9 @@ test("TASK-717: rejected application prefill fills the area once and never overw
   await page.getByLabel("WhatsApp gerai").fill("081234561111")
   await page.getByLabel("Email untuk akun Mengantar").fill("baru@contoh.test")
   await toStep3()
-  await kel.fill("sukodono")
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
-  await page.getByRole("listbox", { name: "Hasil pencarian kelurahan" }).getByRole("option", { name: /Panjunan/i }).click()
+  await page.getByRole("combobox", { name: "Kecamatan" }).fill("sukodono")
+  await page.getByRole("listbox", { name: "Hasil pencarian kecamatan" }).getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
+  await page.getByRole("listbox", { name: /^Kelurahan di Kec\. Sukodono/ }).getByRole("option", { name: /Panjunan/i }).click()
   await expect(page.getByText(/Kode pos 61216/)).toBeVisible()
   release()
   await expect(page.getByText(/Alamat titik jemput kurang jelas\./)).toBeVisible()

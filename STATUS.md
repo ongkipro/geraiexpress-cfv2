@@ -13,6 +13,9 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 | Task | State | Evidence |
 |---|---|---|
+| **TASK-741** Pickup address: Kecamatan then Kelurahan (DEC-270, R2) | **STAGING 2026-12-09, awaiting `lanjut production`** | `/daftar` step 2 and Profil Gerai › Alamat jemput: `Kecamatan` lists kecamatan only; `Kelurahan / desa` opens on its kelurahan with kode pos and is always picked. Contacts and destinations keep one `Wilayah` field. |
+| **TASK-740** Mengantar own-key setup: nudge, tutorial, saved state, emailed code to replace (DEC-269, R3) | **STAGING 2026-12-09 (`7d50bf0`), awaiting `lanjut production`** | agy Neon XHigh R1: no P1, P2/P3 fixed (`docs/review/TASK-740/`); migration 0025 on staging D1. |
+| **TASK-739** Mengantar base discount monitor, owner discount line, account-last registration (DEC-268, R3) | **STAGING 2026-12-09 (`5b07e62`, guide shots `129be2c`), awaiting `lanjut production`** | agy R1 6 findings fixed (`docs/review/TASK-739/`); migration 0024 on staging D1. |
 | **TASK-738** Scan fixes: unknown Mengantar answers, interrupted dispatches, copy, vocabulary, phone period filter, 58 mm label (DEC-267, R4) | **LIVE 2026-12-09 (`e8527c4`)** | Only a 4xx from Mengantar is a refusal for create, pay and cancel; anything else is read back before a retry, and a dispatch cut off by an object restart is adopted into the same read-back. One short Indonesian word per thing (DEC-267). Phone period calendar closes on `Terapkan`. 58 mm roll is one centred 32-column block with the gerai name first. `/panduan` screenshots recaptured, one hairline edge. Own review only (owner directive 2026-12-09, no external round): `docs/review/TASK-738/`. Evidence: `BUILD-LOG.md` 2026-12-09. |
 | **TASK-737** Phone choice lists and dates use shadcn components (DEC-265, R1) | **LIVE 2026-12-09 (`e8527c4`)** | Owner checked staging on an iPhone: the platform menu wrapped the period presets and the two platform date fields ran off the screen. The period filter is now the shadcn `Select` plus a one-month range `Calendar` unfolded in place with `Terapkan`; the movement filter and the long packing list are the shadcn `Select` on every width. The status page button reads `Masuk ke Dashboard`. Rendered at 390 px. |
 | **TASK-736** Registration activates the gerai, no review queue (DEC-264, R3) | **LIVE 2026-12-09 (`e8527c4`)** | Owner decision: Mengantar verifies the seller, so a new gerai is active when the form returns (`registerGerai`: system approval, audit `actor_type = system`). A re-submission after a rejection and a failed activation still wait for a Super Admin. Super Admins get `Gerai baru aktif` by email; `Bekukan` is the control after the fact. Status page, brand copy, FAQ and `/panduan` updated. Server now verifies the pickup area, enforces one application per account atomically, and a cron reads back a registration cut short. Open: nobody reads a gerai's name or address before its mini-site is public (accepted in DEC-264). |
@@ -46,8 +49,10 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 ## Next
 
-0. **Resume point (2026-12-09 checkpoint):** `e8527c4` is live everywhere; only `main` is checked out (all task
-   worktrees removed). Owner on-device checks still open: one Kiriman Satuan to a printed 58 mm label (tap `Kiriman
+0. **Resume point (2026-12-09, late):** production runs `e8527c4`; staging runs `main` with TASK-739, TASK-740, the
+   recaptured registration guide and TASK-741 (control migrations 0024 and 0025 applied on staging only). One release
+   carries all of them once the owner says `lanjut production` (production D1 needs 0024 and 0025 first).
+   Earlier (`e8527c4`): Owner on-device checks still open: one Kiriman Satuan to a printed 58 mm label (tap `Kiriman
    Satuan` in the sidebar before printing: the screen must stay), one Paket Massal of 2–3 rows (one with
    `Rp. 150.000`), the registration email in Gmail/Outlook. Known open item (not changed): a created order without an
    AWB is filed as unpaid whatever `isPaid` says (COD or a per-order `status: "error"` shows as waiting for balance).

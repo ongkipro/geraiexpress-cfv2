@@ -318,26 +318,30 @@ test("Profil Gerai: typing replaces a saved kecamatan, kelurahan fills the posta
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `p${Date.now().toString(36)}`, name: "Gerai Profil", connect: true } })).status()).toBe(201)
 
   await page.goto(`${APP}/pengaturan/profil`)
-  const area = page.getByRole("combobox", { name: "Wilayah" })
+  // TASK-741: the pickup address is Kecamatan, then Kelurahan / desa.
+  const area = page.getByRole("combobox", { name: "Kecamatan" })
+  const kel = page.getByRole("combobox", { name: "Kelurahan / desa" })
   const postal = page.getByLabel(/^Kode pos$/)
-  await expect(area).not.toHaveValue("")
+  await expect(area).toHaveValue(/^Kec\. /)
+  await expect(kel).not.toHaveValue("")
   // The seeded profile has an area but no kode pos: the field asks for one (TASK-722; text once an area fills it).
   await postal.fill("40199")
   // A kode pos typed for an area without one stays editable (the input does not close once it is filled; codex R2).
   await expect(postal).toHaveValue("40199")
   await area.fill("sukodono")
   await expect(area).toHaveValue("sukodono")
-  // Typing over the area drops the old postal code; it never survives into the new area (R1 review).
+  // Typing a new kecamatan drops the kelurahan and the old postal code; neither survives into the new area (R1 review).
   await expect(postal).toHaveCount(0)
-  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
-  await expect(area).toBeFocused()
+  await expect(kel).toHaveCount(0)
+  await page.getByRole("listbox", { name: "Hasil pencarian kecamatan" }).getByRole("option", { name: /Kec\. Sukodono.*Sidoarjo/i }).click()
+  await expect(kel).toBeFocused()
   // A namesake kecamatan (Sukodono, Sragen) never leaks into Sukodono, Sidoarjo's kelurahan search (R2 review).
-  await area.fill("baleharjo")
+  await kel.fill("baleharjo")
   await page.waitForTimeout(1500)
   await expect(page.getByRole("option", { name: /Baleharjo/i })).toHaveCount(0)
-  await area.fill("")
-  await page.getByRole("listbox", { name: "Hasil pencarian kelurahan" }).getByRole("option", { name: /Panjunan/i }).click()
-  await expect(area).toHaveValue(/Panjunan/i)
+  await kel.fill("")
+  await page.getByRole("listbox", { name: /^Kelurahan di Kec\. Sukodono/ }).getByRole("option", { name: /Panjunan/i }).click()
+  await expect(kel).toHaveValue(/Panjunan/i)
   await expect(page.getByText(/Kode pos 61216/)).toBeVisible()
 })
 

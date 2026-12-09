@@ -279,7 +279,8 @@ export function ProfilGeraiPage() {
       <SectionCard title="Alamat jemput" description="Alamat ini dipakai kurir saat menjemput paket di gerai.">
         <div className="flex flex-col gap-4">
           <PreciseAreaPicker
-            label="Wilayah"
+            label="Kecamatan"
+            split
             value={f.area}
             postalCode={f.postalCode}
             onChange={(a) => set({ area: a, postalCode: a?.postalCode ?? f.postalCode })}

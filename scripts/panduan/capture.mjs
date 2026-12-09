@@ -961,12 +961,12 @@ await section("daftar", async () => {
   await settle(page)
   await shot(page, "daftar-4-gerai", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 1, loc: page.getByLabel("Nama gerai") }, { n: 2, loc: page.getByLabel("Email untuk akun Mengantar") }, { n: 3, loc: page.getByRole("button", { name: "Lanjut" }) }] })
   await page.getByRole("button", { name: "Lanjut" }).click()
-  // TASK-722: one `Wilayah` combobox — single-subdistrict kecamatan picks immediately; multi-subdistrict drills in.
-  const wilayah = page.getByLabel("Wilayah")
+  // TASK-741: Kecamatan, then the kelurahan of it (the kelurahan list opens by itself).
+  const wilayah = page.getByRole("combobox", { name: "Kecamatan" })
   await wilayah.fill("coblong")
   await page.getByRole("option", { name: /Coblong/ }).first().click()
-  const dago = page.getByRole("option", { name: /Dago/ }).first()
-  if (await dago.isVisible({ timeout: 500 }).catch(() => false)) await dago.click()
+  await page.getByRole("option", { name: /Dago/ }).first().click()
+  const kelurahan = page.getByRole("combobox", { name: "Kelurahan / desa" })
   await page.getByLabel("Alamat lengkap titik jemput").fill("Jl. Dago Asri No. 12")
   await page.getByLabel("Nama kontak jemput").fill("Bu Rina")
   await page.getByRole("checkbox").check()
@@ -975,7 +975,7 @@ await section("daftar", async () => {
     clip: form,
     margin: PHONE ? 12 : 0,
     marks: [
-      { n: 4, loc: wilayah },
+      { n: 4, loc: [wilayah, kelurahan].map((l) => l.locator("xpath=ancestor::*[@data-slot='field'][1]")), pad: 5, side: "tr" },
       { n: 5, loc: page.getByLabel("Alamat lengkap titik jemput") },
       { n: 6, loc: [page.getByLabel("Nama kontak jemput"), page.getByLabel("HP kontak jemput")], pad: 5, side: "tr" },
       { n: 7, loc: page.getByRole("button", { name: "Lanjut ke Akun" }), side: "br" },

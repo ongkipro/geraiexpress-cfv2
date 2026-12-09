@@ -574,10 +574,12 @@ describe("brand /panduan user guide", () => {
     for (const banned of ["harga modal Rp", "margin", "spread", "webhook", "dashboard admin", "click", "submit", "login", "password baru"]) expect(body.toLowerCase(), banned).not.toContain(banned)
     expect(body).toContain("Ketuk gambar untuk memperbesar.")
     expect(body).toContain("Angka biru kecil di layar aplikasi adalah nama bagian layar, bukan urutan langkah.")
-    // Button labels stay aligned with the live UI (`Pengirim Baru`, `Penerima Baru`, `Wilayah`, `Nama pengirim`, `Cairkan ke Pengirim`).
+    // Button labels stay aligned with the live UI (`Pengirim Baru`, `Penerima Baru`, `Kecamatan`, `Nama pengirim`, `Cairkan ke Pengirim`).
     expect(body).toContain("<strong>Pengirim Baru</strong>")
     expect(body).toContain("<strong>Penerima Baru</strong>")
-    expect(body).toContain("<strong>Wilayah</strong>")
+    // TASK-741: the pickup address is two fields.
+    expect(body).toContain("<strong>Kecamatan</strong>")
+    expect(body).toContain("<strong>Kelurahan / desa</strong>")
     expect(body).toContain("<strong>Cairkan ke Pengirim</strong>")
     expect(body).not.toContain("<strong>+ Baru</strong>")
     // Progressive enhancements: TOC highlighter, phone zoom sync, search/role filter, and native <dialog> lightbox.

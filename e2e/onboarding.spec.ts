@@ -34,9 +34,11 @@ test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK
   await page.getByLabel("Email untuk akun Mengantar").fill(email)
   await page.getByRole("button", { name: "Lanjut" }).click()
   // Signed out: the area search answers before any account exists.
-  await page.getByLabel("Wilayah").fill("coblong")
+  // TASK-741: Kecamatan, then the kelurahan of it (with its kode pos).
+  await page.getByRole("combobox", { name: "Kecamatan" }).fill("coblong")
   await page.getByRole("option", { name: /Coblong/ }).click()
-  await expect(page.getByRole("combobox", { name: "Wilayah" })).toHaveValue(/Dago/i)
+  await page.getByRole("option", { name: /Dago/ }).click()
+  await expect(page.getByRole("combobox", { name: "Kelurahan / desa" })).toHaveValue(/Dago/i)
   await expect(page.getByText(/Kode pos 40135/)).toBeVisible()
   await page.getByLabel("Alamat lengkap titik jemput").fill("Jl. Uji No. 1")
   await page.getByLabel("Nama kontak jemput").fill("Bu Rina")
@@ -45,7 +47,7 @@ test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK
   // A reload (the phone left for the mail app) keeps the draft; the consent is asked again.
   await page.reload()
   await expect(page.getByLabel("Alamat lengkap titik jemput")).toHaveValue("Jl. Uji No. 1")
-  await expect(page.getByRole("combobox", { name: "Wilayah" })).toHaveValue(/Dago/i)
+  await expect(page.getByRole("combobox", { name: "Kelurahan / desa" })).toHaveValue(/Dago/i)
   await page.getByRole("checkbox").check()
   await page.getByRole("button", { name: "Lanjut ke Akun" }).click()
   // Langkah 3: email defaults to the Mengantar email, name to the pickup contact.

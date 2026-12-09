@@ -79,6 +79,11 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-741 (Pickup address: Kecamatan then Kelurahan, DEC-270, R2):**
+  DONE 2026-12-09 (branch `task-741`). Requirement: the pickup address in registration and Profil Gerai is chosen as a
+  kecamatan, then one of its kelurahan (listed with kode pos). Done when: `pnpm check` passes and
+  `e2e/auth-stage.spec.ts`, `e2e/onboarding.spec.ts`, `e2e/settings.spec.ts` pass on 390/768/1280; contact and
+  destination pickers are unchanged (`e2e/contacts.spec.ts`, `e2e/checkout.spec.ts`, `e2e/mobile-search.spec.ts`).
 - **TASK-740 (Mengantar own-key setup: nudge, tutorial, saved state, code to replace, DEC-269, R3):**
   DONE 2026-12-09 (branch `task-740`; `docs/review/TASK-740/`). Requirement: an owner whose gerai still needs its own
   Mengantar key is pointed to Pengaturan › Mengantar and shown where to find the key; a saved key and Webhook Secret

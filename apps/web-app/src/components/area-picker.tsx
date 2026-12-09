@@ -115,6 +115,7 @@ function SearchCombo<T>({
   end,
   onEmptyBackspace,
   back,
+  openOnFocus = false,
   children,
 }: {
   id: string
@@ -138,6 +139,8 @@ function SearchCombo<T>({
   onEmptyBackspace?: () => void
   /** A way back out of a drilled-in list inside the open list itself, for screen readers and keyboards (TASK-722). */
   back?: { label: string; onClick: () => void }
+  /** Desktop too: focusing the field shows its list (a short choice list such as the kelurahan of one kecamatan). */
+  openOnFocus?: boolean
   children: (item: T) => ReactNode
 }) {
   // The popup lines up with the whole field (icons included), not only the bare <input>.
@@ -240,7 +243,11 @@ function SearchCombo<T>({
                   // Coming back to a field that still holds a search shows its results again (the old sheet did too).
                   if (items.length > 0) onOpenChange(true)
                 }
-              : undefined
+              : openOnFocus
+                ? () => {
+                    if (items.length > 0) onOpenChange(true)
+                  }
+                : undefined
           }
           onKeyDown={(e) => {
             if (e.key === "Backspace" && !query && onEmptyBackspace) {
@@ -456,6 +463,7 @@ export function PreciseAreaPicker({
   postalError,
   endpoint = "/areas",
   optional = false,
+  split = false,
 }: {
   label: string
   value: Area | null
@@ -466,6 +474,12 @@ export function PreciseAreaPicker({
   postalError?: string
   endpoint?: string
   optional?: boolean
+  /**
+   * TASK-741 (pickup address): two fields — `label` searches kecamatan only; once one is chosen a `Kelurahan / desa`
+   * field lists its kelurahan with kode pos and opens by itself. The kelurahan is always picked by the operator, so a
+   * pickup never lands on a whole kecamatan.
+   */
+  split?: boolean
 }) {
   const initParts = value ? partsOf(value) : null
   const [district, setDistrict] = useState<{ district: string; city: string; province: string } | null>(
@@ -507,6 +521,11 @@ export function PreciseAreaPicker({
   }
 
   const mode: "kec" | "kel" | "chosen" = value ? "chosen" : district ? "kel" : "kec"
+  // The kelurahan list is live while choosing one, and (split) also after, so another kelurahan can be picked directly.
+  const kelActive = mode === "kel" || (split && mode === "chosen" && !!district)
+  const [kelOpen, setKelOpen] = useState(false)
+  const kelRef = useRef<HTMLInputElement>(null)
+  const kelId = useId()
 
   // ---- 1. Kecamatan / kelurahan / kode pos search ----
   const kecTrim = kecQuery.trim()
@@ -517,9 +536,10 @@ export function PreciseAreaPicker({
   const kecHits = useMemo<AreaHit[]>(() => {
     if (!activeKecSearch || kecRes.q !== kecTrim) return []
     // A kode pos names exact areas; a name may name a whole kecamatan.
+    if (split) return groupByDistrict(kecRes.items).map((g) => ({ kind: "group", g }))
     if (/^\d+$/.test(kecTrim)) return kecRes.items.map((a) => ({ kind: "area", a }))
     return groupByDistrict(kecRes.items).map((g) => (g.items.length === 1 ? { kind: "area", a: g.items[0]! } : { kind: "group", g }))
-  }, [activeKecSearch, kecRes, kecTrim])
+  }, [activeKecSearch, kecRes, kecTrim, split])
 
   useEffect(() => {
     if (!activeKecSearch) return
@@ -552,9 +572,9 @@ export function PreciseAreaPicker({
     )
   }
   const districtQuery = district ? [district.district, district.city].filter(Boolean).join(" ").trim() : ""
-  const districtLoading = mode === "kel" && districtQuery.length >= 3 && districtPool.fetchedKey !== districtKey
+  const districtLoading = kelActive && districtQuery.length >= 3 && districtPool.fetchedKey !== districtKey
   useEffect(() => {
-    if (mode !== "kel" || !districtKey || districtQuery.length < 3) return
+    if (!kelActive || !districtKey || districtQuery.length < 3) return
     let alive = true
     api<{ items: Area[] }>(`${endpoint}?q=${encodeURIComponent(districtQuery)}`)
       .then((r) => {
@@ -575,22 +595,22 @@ export function PreciseAreaPicker({
       alive = false
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `inDistrict` reads `district`, already covered by `districtKey`
-  }, [mode, districtKey, districtQuery, endpoint])
+  }, [kelActive, districtKey, districtQuery, endpoint])
 
   // ---- 3. Narrow the kelurahan list; ask the server when the list has no match ----
   const kelTrim = kelQuery.trim()
   const poolItems = useMemo(() => (district && districtPool.key === districtKey ? districtPool.items : []), [district, districtPool, districtKey])
   const localKelMatches = useMemo(() => {
-    if (mode !== "kel") return []
+    if (!kelActive) return []
     if (!kelTrim) return poolItems
     const tokens = norm(kelTrim).split(" ").filter(Boolean)
     return poolItems.filter((a) => {
       const hay = `${norm(partsOf(a).subdistrict)} ${norm(a.label)} ${a.postalCode ?? ""}`
       return tokens.every((tk) => hay.includes(tk))
     })
-  }, [mode, poolItems, kelTrim])
+  }, [kelActive, poolItems, kelTrim])
 
-  const needRemoteKel = mode === "kel" && kelTrim.length >= 3 && localKelMatches.length === 0
+  const needRemoteKel = kelActive && kelTrim.length >= 3 && localKelMatches.length === 0
   const remoteKelQuery = district ? `${kelTrim} ${district.district}`.trim() : kelTrim
   // Results belong to one endpoint + kecamatan identity + query: a namesake kecamatan never inherits them.
   const remoteKelKey = `${endpoint}|${districtKey}|${remoteKelQuery}`
@@ -616,12 +636,12 @@ export function PreciseAreaPicker({
   }, [needRemoteKel, remoteKelQuery, remoteKelKey, endpoint])
 
   const kelOptions = useMemo<AreaHit[]>(() => {
-    if (mode !== "kel") return []
+    if (!kelActive) return []
     const items = localKelMatches.length > 0 ? localKelMatches : needRemoteKel && kelRemote.q === remoteKelKey ? kelRemote.items : []
     return items.map((a) => ({ kind: "area", a }))
-  }, [mode, localKelMatches, needRemoteKel, kelRemote, remoteKelKey])
+  }, [kelActive, localKelMatches, needRemoteKel, kelRemote, remoteKelKey])
   const kelFetchError =
-    mode !== "kel" ? null : needRemoteKel ? (kelRemote.q === remoteKelKey ? kelRemote.err : null) : districtPool.fetchedKey === districtKey && poolItems.length === 0 ? districtPool.err : null
+    !kelActive ? null : needRemoteKel ? (kelRemote.q === remoteKelKey ? kelRemote.err : null) : districtPool.fetchedKey === districtKey && poolItems.length === 0 ? districtPool.err : null
   const kelLoading = (districtLoading && poolItems.length === 0) || kelRemoteLoading
 
   // ---- Choices ----
@@ -634,6 +654,7 @@ export function PreciseAreaPicker({
     onChange(a)
     onPostalCodeChange(a.postalCode ?? "")
     setOpen(false)
+    setKelOpen(false)
   }
 
   /** Into a kecamatan: the search stays open on its kelurahan list (returns true so the field keeps focus). */
@@ -719,6 +740,179 @@ export function PreciseAreaPicker({
   // The kode pos is text once an area fills it; an input only when there is none, it is being changed, it differs from
   // the area's own code (a kept override), or it failed. A saved area without its own code shows the saved code as text.
   const postalInput = editPostal || !!postalError || (value ? !postalCode || (!!value.postalCode && postalCode !== value.postalCode) : false)
+
+  if (split) {
+    /** A kecamatan is chosen: its kelurahan field opens on its list (no automatic pick, even for one kelurahan). */
+    const chooseDistrict = (g: DistrictGroup) => {
+      setDistrict({ district: g.district, city: g.city, province: g.province })
+      setDistrictPool({ key: g.key, fetchedKey: "", items: g.items, err: null })
+      setKelQuery("")
+      setOpen(false)
+      setKelOpen(true)
+      queueMicrotask(() => kelRef.current?.focus())
+    }
+    const typeKec = (q: string) => {
+      if (district || value) {
+        // A new kecamatan search drops the old kecamatan, kelurahan and kode pos together.
+        setPrevValueId(null)
+        setDistrict(null)
+        setKelQuery("")
+        setEditPostal(false)
+        if (value) {
+          onChange(null)
+          onPostalCodeChange("")
+        }
+      }
+      setKecQuery(q)
+      setOpen(true)
+    }
+    const typeKel = (q: string) => {
+      if (value) {
+        setPrevValueId(null)
+        setEditPostal(false)
+        onChange(null)
+        onPostalCodeChange("")
+      }
+      setKelQuery(q)
+      setKelOpen(true)
+    }
+    const kecText = district ? [`Kec. ${district.district}`, district.city].filter(Boolean).join(", ") : kecQuery
+    const kecError = kecFetchError ?? (error && !district ? error : null)
+    const kelError = kelFetchError ?? (error && district ? error : null)
+    const kelStatus = kelLoading ? "Memuat kelurahan…" : kelOptions.length === 0 ? "Kelurahan tidak ditemukan. Coba ejaan lain." : null
+    return (
+      <div className="flex flex-col gap-3.5">
+        <Field data-invalid={kecError ? true : undefined}>
+          <FieldLabel htmlFor={id}>{label}</FieldLabel>
+          <SearchCombo<AreaHit>
+            id={id}
+            inputRef={inputRef}
+            items={district ? [] : kecHits}
+            open={open}
+            onOpenChange={setOpen}
+            query={kecText}
+            onType={typeKec}
+            onPick={(h) => (h.kind === "group" ? chooseDistrict(h.g) : undefined)}
+            itemKey={(h) => (h.kind === "group" ? `g:${h.g.key}` : h.a.id)}
+            itemText={(h) => (h.kind === "group" ? `Kec. ${h.g.district}` : splitLabel(h.a).primary)}
+            listLabel="Hasil pencarian kecamatan"
+            placeholder="Ketik nama kecamatan"
+            describedBy={`${id}-help`}
+            invalid={!!kecError}
+            start={<Search aria-hidden className="size-4" />}
+            end={
+              kecLoading ? (
+                <Spinner />
+              ) : district || kecQuery ? (
+                <FieldIconButton label={district ? "Ganti kecamatan" : "Hapus pencarian kecamatan"} onClick={district ? clearAll : () => typeKec("")}>
+                  <X className="size-4" />
+                </FieldIconButton>
+              ) : null
+            }
+          >
+            {(h) => (h.kind === "group" ? <AreaRow primary={`Kec. ${h.g.district}`} secondary={[h.g.city, h.g.province].filter(Boolean).join(", ")} /> : null)}
+          </SearchCombo>
+          {kecError ? (
+            <FieldError id={`${id}-help`} className="flex flex-wrap items-center gap-x-2">
+              <span>{kecError}</span>
+              {kecFetchError ? (
+                <button type="button" className="min-h-11 font-semibold underline underline-offset-2 md:min-h-0" onClick={retryKec}>
+                  Coba lagi
+                </button>
+              ) : null}
+            </FieldError>
+          ) : district ? (
+            <FieldDescription id={`${id}-help`}>{district.province ? `Provinsi ${district.province}` : "Pilih kelurahan di bawah."}</FieldDescription>
+          ) : (
+            <FieldDescription id={`${id}-help`}>
+              {kecLoading ? "Mencari kecamatan…" : kecSearched && kecHits.length === 0 ? "Kecamatan tidak ditemukan. Coba ejaan lain." : "Ketik minimal 3 huruf nama kecamatan, lalu pilih dari daftar."}
+            </FieldDescription>
+          )}
+        </Field>
+        {district ? (
+          <Field data-invalid={kelError ? true : undefined}>
+            <FieldLabel htmlFor={kelId}>Kelurahan / desa</FieldLabel>
+            <SearchCombo<AreaHit>
+              id={kelId}
+              inputRef={kelRef}
+              items={kelOptions}
+              open={kelOpen}
+              onOpenChange={setKelOpen}
+              query={value ? partsOf(value).subdistrict || formatPlace(value.label) : kelQuery}
+              onType={typeKel}
+              onPick={(h) => (h.kind === "area" ? pickArea(h.a) : undefined)}
+              itemKey={(h) => (h.kind === "group" ? `g:${h.g.key}` : h.a.id)}
+              itemText={(h) => (h.kind === "group" ? h.g.district : partsOf(h.a).subdistrict || formatPlace(h.a.label))}
+              listLabel={`Kelurahan di Kec. ${district.district}`}
+              placeholder="Pilih kelurahan"
+              describedBy={`${kelId}-help`}
+              invalid={!!kelError}
+              openOnFocus
+              start={<Search aria-hidden className="size-4" />}
+              end={
+                kelLoading ? (
+                  <Spinner />
+                ) : value || kelQuery ? (
+                  <FieldIconButton
+                    label={value ? "Ganti kelurahan" : "Hapus pencarian kelurahan"}
+                    onClick={() => {
+                      typeKel("")
+                      kelRef.current?.focus()
+                    }}
+                  >
+                    <X className="size-4" />
+                  </FieldIconButton>
+                ) : null
+              }
+            >
+              {(h) => (h.kind === "area" ? <AreaRow pin={false} primary={partsOf(h.a).subdistrict || formatPlace(h.a.label)} trailing={postal(h.a.postalCode)} /> : null)}
+            </SearchCombo>
+            {kelError ? (
+              <FieldError id={`${kelId}-help`}>{kelError}</FieldError>
+            ) : value ? (
+              <p id={`${kelId}-help`} className="flex items-start gap-x-1.5 text-sm text-safe">
+                <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0" />
+                <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
+                  {postalCode ? <span className="whitespace-nowrap tabular-nums">Kode pos {postalCode}</span> : null}
+                  {!postalInput ? (
+                    <>
+                      {postalCode ? <span aria-hidden>·</span> : null}
+                      <button type="button" onClick={openPostal} className="inline-flex min-h-11 items-center font-medium text-primary underline underline-offset-2 md:min-h-0">
+                        Ubah kode pos
+                      </button>
+                    </>
+                  ) : null}
+                </span>
+              </p>
+            ) : (
+              <FieldDescription id={`${kelId}-help`}>{kelStatus ?? "Pilih kelurahan agar kode pos terisi dan kurir menjemput di titik yang tepat."}</FieldDescription>
+            )}
+          </Field>
+        ) : null}
+        {postalInput && value ? (
+          <Field data-invalid={postalError ? true : undefined} className="max-w-40">
+            <FieldLabel htmlFor={posId}>Kode pos</FieldLabel>
+            <Input
+              ref={posRef}
+              id={posId}
+              inputMode="numeric"
+              maxLength={5}
+              value={postalCode}
+              onChange={(e) => {
+                setEditPostal(true)
+                onPostalCodeChange(e.target.value.replace(/\D/g, "").slice(0, 5))
+              }}
+              placeholder="5 digit"
+              className="tabular-nums"
+              autoComplete="postal-code"
+              aria-invalid={postalError ? true : undefined}
+            />
+            {postalError ? <FieldError>{postalError}</FieldError> : null}
+          </Field>
+        ) : null}
+      </div>
+    )
+  }
 
   return (
     <div className="flex flex-col gap-2">
