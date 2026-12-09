@@ -2332,8 +2332,8 @@ Durable implementation changes, validation evidence and gotchas for the next mai
 - Pengaturan › Ekspedisi: `diskon akun X% · target mitra Y% · menunggu penyesuaian` or `diskon Y% · sesuai`.
 - `/daftar`: gerai → titik jemput → akun + kode; tab-local draft; public, IP-limited area search; old
   `/daftar-akun` links redirect. Area picker on phones: kode pos and `Ubah kode pos` on their own line, shorter
-  placeholders. `/panduan` registration steps and `scripts/panduan/capture.mjs` follow the new order (screenshots to
-  be recaptured).
+  placeholders. `/panduan` registration steps and `scripts/panduan/capture.mjs` follow the new order (the ten
+  registration shots, desktop and phone, recaptured the same day with `GX_ONLY=daftar` and `optimize.mjs --merge`).
 - Checks: `pnpm check` (one unrelated flake in `test/returns` — a random 4-digit code inside a hash — passed on rerun);
   e2e: brand, checkout, contacts, onboarding, super-admin, settings, auth-stage, mobile-search, auth,
   custom-domain — 92 passed, 45 skipped by project. The auth-stage abort race (route removed before its handler ran)
