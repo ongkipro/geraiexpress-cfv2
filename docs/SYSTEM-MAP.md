@@ -72,7 +72,7 @@ Tracked `ts`, `tsx`, `mjs`, `mts`, `sql`, `sh` files.
 Tests: **309** unit cases in 32 files and **520** Workers cases in 67 files (from the `pnpm check` run of 2026-12-03),
 **228** Playwright tests (76 per viewport) in 27 files (`playwright test --list`).
 
-Migrations — control (D1): `0000_baseline` … `0025_mengantar_key_change_code` (26 files). Tenant: `0001_baseline` …
+Migrations — control (D1): `0000_baseline` … `0026_seller_verification` (27 files). Tenant: `0001_baseline` …
 `0026_normalize_invoice_mirror`; `TENANT_SCHEMA_VERSION` = 26 (the length of `TENANT_MIGRATIONS`).
 
 ## 3. Runtime hosts
@@ -85,7 +85,7 @@ on the remote environments.
 | `geraiexpress.com` · `staging.geraiexpress.com` · `geraiexpress.localhost:8787` | `MARKETING_APEX` | public | brand SSR, eleven pages: `/`, `/fitur`, `/ekspedisi`, `/cara-kerja`, `/biaya-dan-paket`, `/panduan`, `/simulasi-kasir`, `/tanya-jawab`, `/hubungi-kami`, `/ketentuan`, `/privasi`; `sitemap.xml`, `robots.txt`; static files from `ASSETS /app/*` through the `BRAND_ASSETS` allow-list (incl. `/panduan/*.webp`); no cookies, no `/api`. `www.geraiexpress.com` (production only) → 301 to the apex |
 | `app.` · `app-staging.` · `app.geraiexpress.localhost` | `GERAI_WORKSPACE` | gerai owner, Kasir; integrations | SPA + `/api/app/*`; `/api/v1/*` and `POST /mcp` (Bearer `gx_live_` keys only) |
 | `owner.` · `owner-staging.` · `owner.geraiexpress.localhost` | `PLATFORM_OWNER` | Super Admin | SPA + `/api/owner/*` + `/internal/ops/*` |
-| `hooks.` · `hooks-staging.` · `hooks.geraiexpress.localhost` | `WEBHOOK_INGEST` | Mengantar | `POST /webhooks/mengantar/:token`; everything else is a bodiless 404 |
+| `hooks.` · `hooks-staging.` · `hooks.geraiexpress.localhost` | `WEBHOOK_INGEST` | Mengantar | `POST /webhooks/mengantar/:token` (BYOK and pre-DEC-271 sellers) and `POST /webhooks/mengantar/partner` (every Partner-registered seller, DEC-271); everything else is a bodiless 404 |
 | `<slug>.geraimitra.com` or an active custom domain · `<slug>-stg.geraimitra.com` · `<slug>.geraimitra.localhost` | tenant (`TENANT_MINISITE`) | public | mini-site SSR: `/` (Cek Ongkir), `/kirim` (form), `/kirim/:slug` (QR card), `/lacak?q=<INV or AWB>`, `/lacak/:slug` (302 → `/lacak?q=`), `POST /lacak/:slug/buka`, `/area` (JSON area search), `/logo`, `/favicon.ico`, `/couriers/<code>.svg`, `robots.txt`, `sitemap.xml`; public `POST /mcp`; a custom `www` twin → 301 to the root once the root is active; canonical = the active custom host |
 | `relay.geraiexpress.com` | — | Worker → relay container (DEC-235, `docs/runbooks/partner-relay-production.md`) | never served by the Worker (404, including `/healthz`) |
 
@@ -199,6 +199,7 @@ projection; the CI route scan fails on any handler mounted another way.
 | any eligible host | `GET /healthz` | none, no storage |
 | tenant candidates | `/.well-known/{acme-challenge,pki-validation}/*` (passed to Cloudflare), `GET /.well-known/geraiexpress-probe/:nonce` | none (HMAC probe) |
 | `hooks.` | `POST /webhooks/mengantar/:token` → token hash → the tenant object verifies (token, HMAC, ±5 min, environment) and stores before 200 → `WEBHOOK_QUEUE` → `applyWebhook` | path token + signature |
+| `hooks.` | `POST /webhooks/mengantar/partner` → platform secret HMAC (±5 min, environment) in the Worker → `externalUserId` names the tenant → `ingestPartnerWebhook` stores only for the same Partner seller → `WEBHOOK_QUEUE` → `applyWebhook` | platform Webhook Secret + seller id match |
 | `app.` | `/api/v1/*`: 24 operations from one route table — `areas`, `quotes`, `shipments` (draft, list, detail, `issue`, `pay-unpaid`, `labels`), `labels/bulk`, `bulk-imports` (create, view, `commit`), `contacts/{senders,recipients}` (list, create, update), `contacts/recipient-risk`, `exceptions`, `returns`, `finance/{summary,analytics,sync}`; plus `openapi.json` (OpenAPI 3.1) and `docs` | Bearer key + scope (`rates:read`, `shipments:draft`, `shipments:issue`, `tracking:read`, `contacts:read`, `contacts:write`, `finance:read`, `finance:sync`); `issue` needs `Idempotency-Key` and stays under the key's daily Rupiah cap |
 | `app.` | `POST /mcp`: 11 outlet tools, adapters over the `/api/v1` table | same Bearer key and scopes |
 | tenant hosts | `POST /mcp`: 5 public tools (outlet info, areas, publish-price quote, pre-booking, privacy-safe tracking) | none; per-IP and per-gerai daily caps |

@@ -67,7 +67,9 @@ export class PartnerClient {
   }
   list(filter: { externalUserId?: string; page?: number; size?: number } = {}) {
     return this.call<{
-      sellers: Array<{ sellerId: string; externalUserId: string | null; name?: string; email?: string; phone?: string; registeredAt?: string; active: boolean }>
+      sellers: Array<{ sellerId: string; externalUserId: string | null; name?: string; email?: string; phone?: string; registeredAt?: string; active: boolean
+        // Partner docs 2.1.0: Mengantar's verification outcome (only the outcome, never documents or reasons).
+        kycStatus?: "unverified" | "pending" | "verified" | "rejected"; emailVerified?: boolean; phoneVerified?: boolean }>
       page?: number
       size?: number
       total: number

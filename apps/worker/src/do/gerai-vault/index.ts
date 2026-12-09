@@ -3683,6 +3683,46 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: { eventKey, duplicate } }
   }
 
+  /**
+   * Partner webhook (DEC-271): the Worker already verified the platform Webhook Secret. The object accepts the update
+   * only for the seller GeraiExpress registered for this gerai (same seller id and externalUserId, Partner-connected),
+   * so a wrong `externalUserId` can never deliver into another gerai. Stored like a seller-webhook delivery.
+   */
+  async ingestPartnerWebhook(
+    tenantId: string,
+    input: { sellerId: string; externalUserId: string; timestamp: string; eventAt: number; rawBody: string },
+    now: number = Date.now(),
+  ): Promise<{ ok: true; value: { eventKey: string; duplicate: boolean } } | { ok: false; refused: VaultRefusal | "UNKNOWN_SELLER" }> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const row = readConnection(this.ctx.storage.sql)
+    const mine =
+      row?.onboarding_state === "connected" &&
+      !!row.seller_id &&
+      (await timingSafeEqualStr(row.seller_id, input.sellerId)) &&
+      (row.external_user_id ?? tenantId) === input.externalUserId
+    if (!mine) return { ok: false, refused: "UNKNOWN_SELLER" }
+    const eventKey = await eventKeyOf(input.timestamp, input.rawBody)
+    let duplicate = false
+    this.ctx.storage.transactionSync(() => {
+      duplicate =
+        this.ctx.storage.sql
+          .exec(
+            "INSERT INTO webhook_inbox (event_key, provider_timestamp_raw, provider_event_at, received_at, raw_body, state) VALUES (?, ?, ?, ?, ?, 'received') ON CONFLICT(event_key) DO NOTHING RETURNING event_key",
+            eventKey,
+            input.timestamp,
+            input.eventAt,
+            now,
+            input.rawBody,
+          )
+          .toArray().length === 0
+      this.ctx.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'active', webhook_last_event_at = ?", now)
+      setTimer(this.ctx.storage.sql, "inbox_sweep", now + INBOX_RESEND_AFTER_MS, "earliest")
+    })
+    await this.armOutbox()
+    return { ok: true, value: { eventKey, duplicate } }
+  }
+
   /** Queue consumer step: apply one stored event idempotently (spec 01 §2.7 Apply). */
   async applyWebhook(tenantId: string, eventKey: string, now: number = Date.now()): Promise<VaultResult<{ state: "applied" | "rejected" | "noop"; status: string | null }>> {
     const refused = this.refusal(tenantId)

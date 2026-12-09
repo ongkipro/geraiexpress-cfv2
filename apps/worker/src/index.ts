@@ -14,6 +14,8 @@ import { runChecks } from "./telemetry/checks"
 import { runDiscountVerifier } from "./pricing/rules"
 import { revokeExpiredRoutes } from "./do/gerai-vault/credentials/rotation"
 import { consumeWebhookBatch, handleMengantarWebhook, type WebhookMessage } from "./webhooks/ingest"
+import { handlePartnerWebhook } from "./webhooks/partner"
+import { refreshSellerVerification } from "./onboarding/seller-status"
 import { consumeBulkBatch, type BulkMessage } from "./bulk/service"
 import { handleMinisite } from "./minisite"
 import { handleBrand } from "./brand"
@@ -106,6 +108,7 @@ export default {
         if (isApiFamily(path)) return notFoundHtml()
         return serveSpa(request, env.ASSETS, "owner")
       case "WEBHOOK_INGEST": {
+        if (path === "/webhooks/mengantar/partner") return handlePartnerWebhook(request, env)
         const m = /^\/webhooks\/mengantar\/([^/]+)$/.exec(path)
         return m ? handleMengantarWebhook(request, env, m[1]!) : new Response(null, { status: 404 })
       }
@@ -136,6 +139,8 @@ export default {
     if (controller.cron === "0 19 * * *") ctx.waitUntil(exportAll(env, Date.now()).then(() => undefined))
     // TASK-739: Mengantar's public base discount per service (reference for Super Admin; alerts on a change).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(refreshBaseDiscounts(env, Date.now()).then(() => undefined))
+    // DEC-271: Mengantar's verification outcome for every Partner-registered seller.
+    if (controller.cron === "0 19 * * *") ctx.waitUntil(refreshSellerVerification(env, Date.now()).then(() => undefined, () => undefined))
     // Public API outcome counters older than 2 days (TASK-602).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(env.DB.prepare("DELETE FROM public_api_events WHERE minute < ?").bind(Math.floor((Date.now() - 2 * 86_400_000) / 60_000)).run().then(() => undefined))
     if (controller.cron === "*/5 * * * *") {

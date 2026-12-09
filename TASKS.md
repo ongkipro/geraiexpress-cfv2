@@ -79,6 +79,11 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-742 (Mengantar partner webhook + seller verification, DEC-271, R3):**
+  DONE 2026-12-10 (branch `task-742`; `docs/review/TASK-742/`). Requirement: status updates of Partner-registered
+  sellers arrive on one verified partner webhook and reach only the gerai whose seller they belong to; Partner gerai
+  are not asked to set up a webhook; the owner and the console see Mengantar's verification outcome. Done when:
+  `pnpm check` passes, `test/webhooks/partner.test.ts` passes, and `e2e/settings.spec.ts` passes on 390/768/1280.
 - **TASK-741 (Pickup address: Kecamatan then Kelurahan, DEC-270, R2):**
   DONE 2026-12-09 (branch `task-741`). Requirement: the pickup address in registration and Profil Gerai is chosen as a
   kecamatan, then one of its kelurahan (listed with kode pos). Done when: `pnpm check` passes and

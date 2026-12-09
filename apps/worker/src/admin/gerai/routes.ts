@@ -102,7 +102,8 @@ export function registerGeraiAdmin(app: Hono<any>): void {
 
   r("GET", "/gerai/:slug", "owner_aal2", async (c) => {
     const t = await c.env.DB.prepare(
-      `SELECT t.id, t.slug, t.name, t.status, t.masking_enabled, t.masking_daily_quota, t.custom_domain_enabled, t.routing_version, t.approved_at, o.onboarding_state, o.seller_id, o.last_error_code
+      `SELECT t.id, t.slug, t.name, t.status, t.masking_enabled, t.masking_daily_quota, t.custom_domain_enabled, t.routing_version, t.approved_at, o.onboarding_state, o.seller_id, o.last_error_code,
+              o.seller_kyc_status, o.seller_email_verified, o.seller_phone_verified, o.seller_active, o.seller_checked_at
        FROM tenants t LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id WHERE t.slug = ?`,
     )
       .bind(c.req.param("slug"))

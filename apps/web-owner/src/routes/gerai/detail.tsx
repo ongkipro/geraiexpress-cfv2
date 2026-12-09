@@ -33,6 +33,12 @@ interface GeraiDetail {
   onboarding_state: string | null
   seller_id: string | null
   last_error_code: string | null
+  // DEC-271: Mengantar's verification outcome for a Partner-registered seller, read daily.
+  seller_kyc_status?: "unverified" | "pending" | "verified" | "rejected" | null
+  seller_email_verified?: number | null
+  seller_phone_verified?: number | null
+  seller_active?: number | null
+  seller_checked_at?: number | null
   connection: { onboardingState: string; webhookState: string; sellerId: string | null; hasKey: boolean; keyVersion: number; rotationState: "idle" | "in_flight" | "unknown"; environment: string } | null
   /** The gerai's vault could not be read for this response; `connection` is then null without meaning "not connected". */
   connectionUnavailable?: boolean
@@ -86,6 +92,8 @@ const ERROR_HINT: Record<string, string> = {
 }
 const errorHint = (code: string) => ERROR_HINT[code] ?? (/^HTTP_3\d\d$/.test(code) ? "Host Partner API dialihkan (redirect). Periksa origin relay di Sistem & Audit › Integrasi Mengantar." : null)
 
+const VERIFIED = (v: number | null | undefined) => (v === 1 ? "terverifikasi" : v === 0 ? "belum" : "—")
+const KYC: Record<string, string> = { verified: "Terverifikasi", pending: "Ditinjau Mengantar", unverified: "Belum diverifikasi", rejected: "Ditolak" }
 const pct = (bps: number | null) => (bps === null ? "—" : `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 2).replace(".", ",")}%`)
 
 export function GeraiDetailPage() {
@@ -122,6 +130,18 @@ export function GeraiDetailPage() {
             <KV label="Kunci API">{data.connection?.hasKey ? `Tersimpan terenkripsi · versi ${data.connection.keyVersion}` : "Belum ada"}</KV>
             <KV label="Lingkungan">{data.connection?.environment === "production" ? "Produksi" : data.connection ? "Sandbox" : "—"}</KV>
             {sellerId ? <KV label="Seller ID Mengantar"><span className="font-mono text-xs break-all">{sellerId}</span></KV> : null}
+            {data.seller_checked_at ? (
+              <KV label="Verifikasi Mengantar">
+                {data.seller_active === 0 ? (
+                  <StatusBadge tone="danger">Dinonaktifkan Mengantar</StatusBadge>
+                ) : (
+                  <StatusBadge tone={data.seller_kyc_status === "verified" ? "safe" : data.seller_kyc_status === "rejected" ? "danger" : "warn"}>{KYC[data.seller_kyc_status ?? ""] ?? "Belum tersedia"}</StatusBadge>
+                )}
+                <span className="mt-1 block text-xs text-muted-foreground">
+                  Email {VERIFIED(data.seller_email_verified)} · HP {VERIFIED(data.seller_phone_verified)} · dibaca {formatDate(data.seller_checked_at)}
+                </span>
+              </KV>
+            ) : null}
             <KV label="Status rotasi kunci"><StatusBadge tone={rotationState === "idle" ? "safe" : "warn"}>{ROTATION[rotationState]}</StatusBadge></KV>
             {data.last_error_code ? <KV label="Kode terakhir"><span className="font-mono">{data.last_error_code}</span>{errorHint(data.last_error_code) ? <span className="mt-1 block text-xs text-muted-foreground">{errorHint(data.last_error_code)}</span> : null}</KV> : null}
           </dl>

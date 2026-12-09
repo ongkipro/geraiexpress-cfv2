@@ -325,6 +325,12 @@ export const tenantOnboarding = sqliteTable("tenant_onboarding", {
   externalUserId: text("external_user_id").notNull(),
   lastErrorCode: text("last_error_code"),
   updatedAt: integer("updated_at").notNull(),
+  // DEC-271: Mengantar's verification outcome for a Partner-registered seller (`sellers/list`), null until read.
+  sellerKycStatus: text("seller_kyc_status", { enum: ["unverified", "pending", "verified", "rejected"] }),
+  sellerEmailVerified: integer("seller_email_verified", { mode: "boolean" }),
+  sellerPhoneVerified: integer("seller_phone_verified", { mode: "boolean" }),
+  sellerActive: integer("seller_active", { mode: "boolean" }),
+  sellerCheckedAt: integer("seller_checked_at"),
 })
 
 export const webhookRoutes = sqliteTable(

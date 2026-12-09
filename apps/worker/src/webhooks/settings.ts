@@ -5,6 +5,7 @@ import { sha256Hex } from "../crypto"
 import { syncSellerKey, type KeySyncOutcome } from "../do/gerai-vault/credentials/rotation"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { WebhookView } from "../do/gerai-vault"
+import { sellerVerificationFor, type SellerVerification } from "../onboarding/seller-status"
 
 export function hooksOrigin(env: Pick<Env, "PLATFORM_APEX" | "GX_ENV">, requestUrl: string): string {
   const u = new URL(requestUrl)
@@ -29,6 +30,10 @@ export interface MengantarSettingsView {
   lastErrorCode: string | null
   canSyncKey: boolean
   canManualPoll: boolean
+  /** DEC-271: Mengantar sends this gerai's statuses to the platform partner webhook; no per-gerai setup. */
+  partnerWebhook: boolean
+  /** DEC-271: Mengantar's verification outcome (Partner-registered sellers only). */
+  verification: SellerVerification | null
 }
 
 async function refusal(r: { ok: false; refused: string }): Promise<never> {
@@ -50,10 +55,11 @@ export async function mengantarSettings(env: Env, tenantId: string, requestUrl: 
       .run()
     url = `${hooksOrigin(env, requestUrl)}/webhooks/mengantar/${t.value.token}`
   }
-  const [w, app, ob] = await Promise.all([
+  const [w, app, ob, verification] = await Promise.all([
     vault.webhookStatus(tenantId),
     env.DB.prepare("SELECT seller_email FROM tenant_applications WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 1").bind(tenantId).first<{ seller_email: string }>(),
     env.DB.prepare("SELECT last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first<{ last_error_code: string | null }>(),
+    sellerVerificationFor(env, tenantId, now),
   ])
   if (!w.ok) return refusal(w)
   const onboardingState = conn.value?.onboardingState ?? null
@@ -76,6 +82,8 @@ export async function mengantarSettings(env: Env, tenantId: string, requestUrl: 
     lastErrorCode: ob?.last_error_code ?? null,
     canSyncKey: onboardingState === "connected" && Boolean(sellerId) && rotationState === "idle",
     canManualPoll: Boolean(conn.value?.hasKey) && rotationState === "idle",
+    partnerWebhook: onboardingState === "connected" && Boolean(sellerId) && Boolean((env as Env & { MENGANTAR_PARTNER_WEBHOOK_SECRET?: string }).MENGANTAR_PARTNER_WEBHOOK_SECRET?.trim()),
+    verification,
   }
 }
 

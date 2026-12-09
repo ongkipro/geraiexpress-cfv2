@@ -13,6 +13,7 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 | Task | State | Evidence |
 |---|---|---|
+| **TASK-742** Mengantar partner webhook + seller verification (DEC-271, R3) | **STAGING 2026-12-10, dormant until the partner Webhook Secret is set** | One partner URL for every Partner-registered seller (`/webhooks/mengantar/partner`), KYC/email/HP outcome from `sellers/list` in Pengaturan › Mengantar and the console; agy R1 no P0/P1, P2/P3 fixed (`docs/review/TASK-742/`); migration 0026 staging only. |
 | **TASK-741** Pickup address: Kecamatan then Kelurahan (DEC-270, R2) | **LIVE 2026-12-09 (`563827e`)** | `/daftar` step 2 and Profil Gerai › Alamat jemput: `Kecamatan` lists kecamatan only; `Kelurahan / desa` opens on its kelurahan with kode pos and is always picked. Contacts and destinations keep one `Wilayah` field. |
 | **TASK-740** Mengantar own-key setup: nudge, tutorial, saved state, emailed code to replace (DEC-269, R3) | **LIVE 2026-12-09 (`563827e`)** | agy Neon XHigh R1: no P1, P2/P3 fixed (`docs/review/TASK-740/`); migration 0025 on staging D1. |
 | **TASK-739** Mengantar base discount monitor, owner discount line, account-last registration (DEC-268, R3) | **LIVE 2026-12-09 (`563827e`)** | agy R1 6 findings fixed (`docs/review/TASK-739/`); migration 0024 on staging D1. |
@@ -49,7 +50,11 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 ## Next
 
-0. **Resume point (2026-12-09, after release):** `563827e` is live everywhere (`REL-2026-12-09-mengantar-key-and-pickup-area`).
+0. **Resume point (2026-12-10):** TASK-742 on staging, not on production (migration 0026 pending there). Owner asks the
+   Mengantar contact to register `https://hooks-staging.geraiexpress.com/webhooks/mengantar/partner` (sandbox) and
+   `https://hooks.geraiexpress.com/webhooks/mengantar/partner` (production) and hands over the Webhook Secrets; until
+   then the URL answers 404 and statuses keep coming from the hourly check. Production needs `lanjut production`.
+   Before that (2026-12-09, after release): `563827e` is live everywhere (`REL-2026-12-09-mengantar-key-and-pickup-area`).
    Owner checks for this release: register a test gerai with an email that already has a Mengantar account (dialog,
    key tutorial, `Tersimpan`, `Ubah API Key` code by email), and Tarif › Kebijakan `Diskon Dasar Mengantar`.
    Earlier (`e8527c4`): Owner on-device checks still open: one Kiriman Satuan to a printed 58 mm label (tap `Kiriman

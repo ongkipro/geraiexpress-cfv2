@@ -33,6 +33,24 @@ interface Settings {
   lastErrorCode?: string | null
   canSyncKey?: boolean
   canManualPoll?: boolean
+  /** DEC-271: Mengantar sends this gerai's statuses to the GeraiExpress partner webhook (nothing to set up). */
+  partnerWebhook?: boolean
+  verification?: {
+    kycStatus: "unverified" | "pending" | "verified" | "rejected" | null
+    emailVerified: boolean | null
+    phoneVerified: boolean | null
+    active: boolean | null
+    checkedAt: number
+  } | null
+}
+
+const KYC_LABEL = { verified: "Terverifikasi", pending: "Sedang ditinjau Mengantar", unverified: "Belum diverifikasi", rejected: "Verifikasi ditolak" } as const
+
+/** One line for the account cell: KYC outcome, then what is still unverified (email, HP). */
+function verificationLine(v: NonNullable<Settings["verification"]>): string {
+  const missing = [v.emailVerified === false ? "email" : null, v.phoneVerified === false ? "nomor HP" : null].filter(Boolean)
+  const kyc = v.kycStatus ? KYC_LABEL[v.kycStatus] : "Status belum tersedia"
+  return missing.length ? `${kyc} · ${missing.join(" dan ")} belum diverifikasi` : kyc
 }
 
 type SyncKeyResponse = {
@@ -71,6 +89,27 @@ function statusMeta(data: Settings | null): { label: string; tone: "safe" | "war
       label: "Rotasi kunci berjalan",
       tone: "warn",
       help: "Kunci API Mengantar sedang diperbarui. Penerbitan resi dijeda sebentar sampai selesai.",
+    }
+  }
+  if (data.verification?.active === false) {
+    return {
+      label: "Dinonaktifkan Mengantar",
+      tone: "danger",
+      help: "Mengantar menonaktifkan akun gerai ini, jadi kiriman baru tidak bisa dibuat. Hubungi Mengantar untuk alasannya.",
+    }
+  }
+  if (data.partnerWebhook) {
+    if (data.webhookState === "paused") {
+      return {
+        label: "Kabar status terlambat",
+        tone: "warn",
+        help: "Kabar terbaru dari Mengantar belum masuk. Status kiriman tetap kami periksa berkala setiap jam.",
+      }
+    }
+    return {
+      label: "Status otomatis aktif",
+      tone: "safe",
+      help: "Akun Mengantar aktif untuk cek ongkir dan cetak resi. Mengantar mengirim kabar status kiriman langsung ke GeraiExpress, jadi tidak ada webhook yang perlu Anda atur.",
     }
   }
   if (data.webhookState === "active") {
@@ -247,8 +286,8 @@ export function PengaturanMengantarPage() {
       if (res.result.state === "synced") {
         if (res.result.changed) {
           setSyncKeyNote({
-            tone: res.result.webhookSecretReset ? "warn" : "safe",
-            text: res.result.webhookSecretReset
+            tone: res.result.webhookSecretReset && !res.settings.partnerWebhook ? "warn" : "safe",
+            text: res.result.webhookSecretReset && !res.settings.partnerWebhook
               ? `API key terbaru (v${res.result.keyVersion}) berhasil diambil dari Mengantar. Karena mengganti API key juga mengganti Webhook Secret, salin ulang Webhook Secret terbaru di formulir bawah.`
               : `API key terbaru (v${res.result.keyVersion}) berhasil disinkronkan dari Mengantar.`,
           })
@@ -356,11 +395,16 @@ export function PengaturanMengantarPage() {
                   {data.sellerEmail ? data.sellerEmail : "—"}
                   {data.keyVersion ? ` · Kunci v${data.keyVersion}` : ""}
                 </dd>
+                {data.verification ? (
+                  <dd className={`text-xs ${data.verification.kycStatus === "verified" ? "text-emerald-700" : data.verification.kycStatus === "rejected" ? "text-red-700" : "text-muted-foreground"}`}>
+                    Verifikasi: {verificationLine(data.verification)}
+                  </dd>
+                ) : null}
               </div>
               <div className="flex flex-col gap-1 px-4 py-3.5 md:px-5">
-                <dt className="text-xs text-muted-foreground">Kabar webhook terakhir</dt>
+                <dt className="text-xs text-muted-foreground">{data.partnerWebhook ? "Kabar status terakhir" : "Kabar webhook terakhir"}</dt>
                 <dd className="text-sm font-medium tabular-nums">{fmt(data.lastEventAt)}</dd>
-                <dd className="text-xs text-muted-foreground">{data.hasSecret ? "Webhook Secret tersimpan" : "Opsional — belum dipasang"}</dd>
+                <dd className="text-xs text-muted-foreground">{data.partnerWebhook ? "Otomatis lewat GeraiExpress" : data.hasSecret ? "Webhook Secret tersimpan" : "Opsional — belum dipasang"}</dd>
               </div>
               <div className="flex flex-col gap-1 px-4 py-3.5 md:px-5">
                 <dt className="text-xs text-muted-foreground">Pemeriksaan berkala terakhir</dt>
@@ -368,6 +412,15 @@ export function PengaturanMengantarPage() {
                 <dd className="text-xs text-muted-foreground">{data.webhookState === "active" ? "Rekonsiliasi harian aktif" : "Otomatis setiap jam"}</dd>
               </div>
             </dl>
+            {data.verification && (data.verification.kycStatus === "rejected" || data.verification.active === false) ? (
+              <div className="border-t border-slate-100 px-4 py-3 md:px-5">
+                <FormAlert tone="danger">
+                  {data.verification.active === false
+                    ? "Mengantar menonaktifkan akun gerai ini, jadi kiriman baru tidak bisa dibuat. Hubungi Mengantar untuk alasannya."
+                    : "Mengantar menolak verifikasi akun. Alasan dan langkah berikutnya ada di akun Mengantar Anda."}
+                </FormAlert>
+              </div>
+            ) : null}
             {pollNote ? (
               <div className="border-t border-slate-100 px-4 py-3 md:px-5">
                 <FormAlert tone={pollNote.tone}>{pollNote.text}</FormAlert>
@@ -496,7 +549,7 @@ export function PengaturanMengantarPage() {
             </Card>
           ) : null}
 
-          {data.webhookUrl ? (
+          {data.webhookUrl && !data.partnerWebhook ? (
             <Card className="gap-0 py-0 md:py-0">
               <form onSubmit={save} noValidate>
                 <CardHeader className={`flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between md:py-4 ${showWebhookForm ? "border-b border-slate-100" : ""}`}>
@@ -603,7 +656,7 @@ export function PengaturanMengantarPage() {
                 ) : null}
               </form>
             </Card>
-          ) : !canByok ? (
+          ) : !canByok && !data.partnerWebhook ? (
             <FormAlert tone="warn">Gerai belum terhubung ke Mengantar. Pengaturan webhook tersedia setelah akun Mengantar aktif.</FormAlert>
           ) : null}
         </>

@@ -21,6 +21,7 @@ export default defineConfig({
           CF_SAAS_API_TOKEN: "test-cf-token",
           OPS_TOKEN: "test-ops-token",
           ALERT_WEBHOOK_URL: "",
+          MENGANTAR_PARTNER_WEBHOOK_SECRET: "test-partner-webhook-secret",
         },
       },
     })),

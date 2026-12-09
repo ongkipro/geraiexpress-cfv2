@@ -2,7 +2,7 @@
 // same transaction → enqueue `{ tenant_id, event_key }` → 200. Unknown or revoked tokens are a bodiless 404.
 import { sha256Hex } from "../crypto"
 import { vaultFor } from "../do/gerai-vault/stub"
-import { PATH_TOKEN_RE } from "./verify"
+import { PATH_TOKEN_RE, readCappedText } from "./verify"
 
 const MAX_BODY_BYTES = 16 * 1024
 const empty = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } })
@@ -16,10 +16,8 @@ export async function handleMengantarWebhook(request: Request, env: Env, token: 
   if (request.method !== "POST" || !PATH_TOKEN_RE.test(token)) return empty(404)
   const route = await env.DB.prepare("SELECT tenant_id FROM webhook_routes WHERE token_hash = ? AND state IN ('active','rotating')").bind(await sha256Hex(token)).first<{ tenant_id: string }>()
   if (!route) return empty(404)
-  const declared = Number(request.headers.get("content-length") ?? "0")
-  if (declared > MAX_BODY_BYTES) return empty(413)
-  const rawBody = await request.text()
-  if (new TextEncoder().encode(rawBody).byteLength > MAX_BODY_BYTES) return empty(413)
+  const rawBody = await readCappedText(request, MAX_BODY_BYTES)
+  if (rawBody === null) return empty(413)
   const r = await vaultFor(env, route.tenant_id).ingestWebhook(route.tenant_id, {
     token,
     timestamp: request.headers.get("x-timestamp"),

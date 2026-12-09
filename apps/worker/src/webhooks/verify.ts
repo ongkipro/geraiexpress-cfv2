@@ -36,3 +36,33 @@ export function newPathToken(): string {
   return btoa(String.fromCharCode(...b)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "")
 }
 export const PATH_TOKEN_RE = /^[A-Za-z0-9_-]{43}$/
+
+/**
+ * Reads a request body as text, refusing it once it passes `max` bytes while streaming (a chunked body or a missing
+ * or wrong `content-length` cannot make the Worker buffer more than `max`). `null` = too large.
+ */
+export async function readCappedText(request: Request, max: number): Promise<string | null> {
+  const declared = Number(request.headers.get("content-length"))
+  if (Number.isFinite(declared) && declared > max) return null
+  if (!request.body) return ""
+  const reader = request.body.getReader()
+  const parts: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > max) {
+      await reader.cancel().catch(() => undefined)
+      return null
+    }
+    parts.push(value)
+  }
+  const all = new Uint8Array(total)
+  let at = 0
+  for (const p of parts) {
+    all.set(p, at)
+    at += p.byteLength
+  }
+  return new TextDecoder().decode(all)
+}

@@ -9,6 +9,8 @@ export const mockOrders = new Map<string, { cnote_no: string; ORDER_ID: string; 
 export const mockDiscountBps = new Map<string, number>()
 /** Seller keys Mengantar answers with a bare `403 "Not allowed"` (replaced or invalid key, TASK-740). */
 export const mockRejectedKeys = new Set<string>()
+/** Verification outcome `sellers/list` reports per externalUserId (Partner docs 2.1.0); default unverified, nothing verified. */
+export const mockSellerVerification = new Map<string, { kycStatus: "unverified" | "pending" | "verified" | "rejected"; emailVerified: boolean; phoneVerified: boolean; active?: boolean }>()
 /** Base discount answered by the keyless public estimate (`/api/order/allEstimatePublic`), per rate key. */
 export const mockPublicBps = new Map<string, number>()
 
@@ -65,7 +67,7 @@ const mockTimes = new Set<string>()
 const mockDropshippers = new Map<string, { id: string; name: string; phone: string }>()
 
 /** Seller balance per mock key (IDR); an order the balance cannot cover is created unpaid (no AWB). */
-export const mockSeller = { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCalls: 0, deleteCalls: 0, invoiceCalls: 0, keyReadCalls: 0 }
+export const mockSeller = { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCalls: 0, deleteCalls: 0, invoiceCalls: 0, keyReadCalls: 0, listCalls: 0 }
 /** `/invoices` rows this mock seller returns (newest first by `createdAt`); tests push fixtures here. */
 export const mockInvoices: Array<Record<string, unknown>> = []
 
@@ -117,9 +119,14 @@ export const mockFetch: typeof fetch = async (input, init) => {
     return json(201, { success: true, alreadyRegistered: false, data: seller })
   }
   if (p === "/api/partner/v1/sellers/list") {
+    mockSeller.listCalls++
     const s = body.externalUserId ? sellers.get(body.externalUserId) : null
-    const all = [...sellers.entries()].map(([k, v]) => ({ ...v, externalUserId: k, active: true }))
-    const list = mockFaults.listIgnoresFilter ? all : body.externalUserId ? (s ? [{ ...s, externalUserId: body.externalUserId, active: true }] : []) : all
+    const verification = (k: string) => {
+      const v = mockSellerVerification.get(k) ?? { kycStatus: "unverified" as const, emailVerified: false, phoneVerified: false }
+      return { active: v.active ?? true, kycStatus: v.kycStatus, emailVerified: v.emailVerified, phoneVerified: v.phoneVerified }
+    }
+    const all = [...sellers.entries()].map(([k, v]) => ({ ...v, externalUserId: k, ...verification(k) }))
+    const list = mockFaults.listIgnoresFilter ? all : body.externalUserId ? (s ? [{ ...s, externalUserId: body.externalUserId, ...verification(body.externalUserId) }] : []) : all
     return json(200, { success: true, data: { sellers: list.map(({ apiKey: _k, callbackSecret: _c, ...r }) => r), page: 1, size: 50, total: list.length, totalPages: 1 } })
   }
   if (p === "/api/partner/v1/sellers/api-key" || p === "/api/partner/v1/sellers/api-key/regenerate") {
@@ -473,6 +480,7 @@ export function resetMock() {
   mockOrders.clear()
   mockDiscountBps.clear()
   mockRejectedKeys.clear()
+  mockSellerVerification.clear()
   mockPublicBps.clear()
   mockUnsupported.clear()
   mockCreated.clear()
@@ -482,7 +490,7 @@ export function resetMock() {
   mockTimes.clear()
   mockDropshippers.clear()
   idempotent.clear()
-  Object.assign(mockSeller, { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCalls: 0, deleteCalls: 0, invoiceCalls: 0, keyReadCalls: 0 })
+  Object.assign(mockSeller, { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCalls: 0, deleteCalls: 0, invoiceCalls: 0, keyReadCalls: 0, listCalls: 0 })
   mockInvoices.length = 0
   mockCodFeeUnstable.on = false
   mockCodFeeUnstable.n = 0

@@ -2472,3 +2472,29 @@ the rest. Each finding was checked in the code before it was changed.
 - Not done: a read-back right after a timeout may run before Mengantar has stored the order (depends on Mengantar's
   read-after-write behaviour); INV slug allocation takes no idempotency key; `finance.last_error` still stores
   provider text.
+
+## 2026-12-10 — TASK-742 Mengantar partner webhook + seller verification (DEC-271)
+
+- Partner docs re-read live (v2.2.0; private snapshot `~/.config/ai-local/mengantar/partner-docs-2026-12-10/`). New
+  since 2026-12-03: one partner Webhook URL + Webhook Secret for every registered seller (2.1.0), `sellers/list`
+  carries `kycStatus`, `emailVerified`, `phoneVerified` (2.1.0), and test deliveries marked `x-webhook-test` (2.2.0).
+  Unchanged: an email that already has a Mengantar account is refused with `409 EMAIL_ALREADY_REGISTERED` and its key
+  cannot be read, so those owners keep pasting their own key (DEC-269).
+- `POST hooks./webhooks/mengantar/partner` (`webhooks/partner.ts`): platform secret verified in the Worker (±5 min,
+  production refuses sandbox), test delivery acknowledged without storing, `externalUserId` names the tenant and
+  `GeraiVaultDO.ingestPartnerWebhook` stores it only for the same Partner seller; then the existing inbox → queue →
+  apply path. Dormant (404) until `MENGANTAR_PARTNER_WEBHOOK_SECRET` is set.
+- Migration `0026_seller_verification` (expand-only, D1 `tenant_onboarding`); `onboarding/seller-status.ts` reads
+  `sellers/list` daily (cron `0 19 * * *`, 200 per page) and on demand when older than one hour.
+- Pengaturan › Mengantar: Partner gerai see `Status otomatis aktif`, no webhook form, and a `Verifikasi:` line
+  (rejected or deactivated → red notice); BYOK gerai unchanged. Console Detail Gerai shows `Verifikasi Mengantar`.
+- Verified: `pnpm check` (unit 315, Worker 575 incl. `test/webhooks/partner.test.ts` 5); local render at 390 and
+  1280 (no overflow, no webhook form, verification line).
+- Review (R3): agy Gemini 4 Neon XHigh R1, no P0/P1; five P2 and three P3 fixed with tests
+  (`docs/review/TASK-742/review-r1.md`): streamed 16 KB body cap (also the per-gerai ingest), D1 check before waking a
+  gerai object, one on-demand Partner read per gerai per 10 minutes, cron paging fallback and telemetry, `NULL` kept
+  unknown, deactivated seller shown in the owner badge and the console.
+- Owner action before it carries traffic: send the Webhook URLs to the Mengantar contact (sandbox
+  `https://hooks-staging.geraiexpress.com/webhooks/mengantar/partner`, production
+  `https://hooks.geraiexpress.com/webhooks/mengantar/partner`), then store each returned Webhook Secret as
+  `MENGANTAR_PARTNER_WEBHOOK_SECRET` (staging: allowed; production: owner approval).
