@@ -2504,3 +2504,8 @@ the rest. Each finding was checked in the code before it was changed.
 - Staging: `deploy-staging.yml` `48391400690` from `6178eb2`, migration 0026 applied, Worker `ff08fc75`, 5/5 probes
   PASS; `https://hooks-staging.geraiexpress.com/webhooks/mengantar/partner` answers 404 (GET and POST) until the
   partner Webhook Secret is set.
+- Production (owner: "point 3 lanjut production", 2026-12-10): `deploy-production.yml` `48449786677` from `f77a402`
+  (hosted `ci.yml` `48391734390` PASS), bundle-audit PASS, migration 0026 applied, Worker `7a4307e5`, `do:migrate`
+  8/8 already current, 6/6 probes PASS. Backup bookmark before 0026:
+  `0000157b-00000014-0000513d-d8c93d6fd5037c87ae1d0229e3652bad`. `https://hooks.geraiexpress.com/webhooks/mengantar/partner`
+  answers 404 (GET and POST) until the partner Webhook Secret is set. Owner action (send URLs, get secrets) recorded open.

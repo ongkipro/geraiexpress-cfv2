@@ -1,42 +1,38 @@
 # Release Manifest — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Release-ID: REL-2026-12-09-mengantar-key-and-pickup-area
-Base: e8527c4
-Head: 563827e
+Release-ID: REL-2026-12-10-mengantar-partner-webhook
+Base: 563827e
+Head: f77a402
 Environment: production
 Declared-Risk: R3
-Staging-Worker: 12bb023a-a857-43cb-a456-d74e522366a4
-Production-Worker: a87885e5-3a33-46e2-88bb-e742b3fc6305
-Rollback-Ref: d07d1e99-00a2-4eed-9dbc-102f6a8335d1
-Rollback-Command: pnpm exec wrangler rollback d07d1e99-00a2-4eed-9dbc-102f6a8335d1 --env production
-Backup-Proof: D1 Time Travel bookmark 000014d0-00000000-0000513c-8698962b0430c45d6ce2d1df0d316988 (production `DB`, read 2026-12-09 before migrations 0024/0025)
-Status: DEPLOYED (2026-12-09)
+Staging-Worker: ff08fc75-5d52-47ea-8c3e-784792febe1c
+Production-Worker: 7a4307e5-c96f-439d-b62c-412921bcc9b6
+Rollback-Ref: a87885e5-3a33-46e2-88bb-e742b3fc6305
+Rollback-Command: pnpm exec wrangler rollback a87885e5-3a33-46e2-88bb-e742b3fc6305 --env production
+Backup-Proof: D1 Time Travel bookmark 0000157b-00000014-0000513d-d8c93d6fd5037c87ae1d0229e3652bad (production `DB`, read 2026-12-10 before migration 0026)
+Status: DEPLOYED (2026-12-10)
 
 ## Contract
 
 This file defines the current release boundary and MUST describe only the latest release.
-The current live production Worker is version `a87885e5-3a33-46e2-88bb-e742b3fc6305` (deployed 2026-12-09 from
-`563827e` by `deploy-production.yml` run `48309456285`, hosted `ci.yml` `48306142732` PASS, D1 control migrations
-`0024_mengantar_base_discounts` and `0025_mengantar_key_change_code` applied, tenant DO 8/8 already current,
-bundle-audit PASS, 6/6 production probes PASS); staging `12bb023a-a857-43cb-a456-d74e522366a4` by
-`deploy-staging.yml` `48309255815`, 5/5 probes PASS. Owner approval: "lanjut ke production" (2026-12-09).
+The current live production Worker is version `7a4307e5-c96f-439d-b62c-412921bcc9b6` (deployed 2026-12-10 from
+`f77a402` by `deploy-production.yml` run `48449786677`, hosted `ci.yml` `48391734390` PASS, D1 control migration
+`0026_seller_verification` applied, tenant DO 8/8 already current, bundle-audit PASS, 6/6 production probes PASS);
+staging `ff08fc75-5d52-47ea-8c3e-784792febe1c` by `deploy-staging.yml` `48391400690`, 5/5 probes PASS. Owner
+approval: "point 3 lanjut production" (2026-12-10).
 
-- `Base` is the last deployed commit (`e8527c4`) and is an ancestor of `HEAD`.
+- `Base` is the last deployed commit (`563827e`) and is an ancestor of `HEAD`.
 - `Declared-Risk` is `R3`:
-  - TASK-740 (R3, DEC-269): a gerai's own Mengantar key is checked against Mengantar before it is kept; replacing a
-    working key needs a 6-digit code to the owner's login email (atomic five attempts per code, spent only after the
-    new key is accepted); a refused stored key is replaced without one; owner nudge dialog and key tutorial; saved
-    key and Webhook Secret shown as saved. Review: agy Gemini 4 Neon XHigh, no P1, P2/P3 fixed
-    (`docs/review/TASK-740/`).
-  - TASK-739 (R3, DEC-268): Mengantar public base discount monitor (daily + on demand, never adopted), owner
-    discount line, `/daftar` asks the account and email code last. Review: agy, 6 findings fixed
-    (`docs/review/TASK-739/`).
-  - TASK-741 (R2, DEC-270): pickup address picked as Kecamatan, then Kelurahan with kode pos.
-  - Guide: registration and Profil Gerai screenshots recaptured (desktop + phone).
-- **Rollback rule (DEC-254, DEC-255, `docs/WORKFLOW.md` §8):** no `TENANT_SCHEMA_VERSION` bump. D1 control
-  migrations are expand-only: 0024 adds `mengantar_base_discounts`; 0025 adds `owner_action_codes` and rebuilds
-  `email_outbox` with the same columns and a wider template check (rows copied by explicit column list). The previous
-  Worker never reads the new tables and every template it writes is still allowed, so `Rollback-Command` to
-  `d07d1e99` is safe with owner approval; data restore uses the `Backup-Proof` bookmark.
+  - TASK-742 (R3, DEC-271): one Mengantar partner webhook URL (`hooks./webhooks/mengantar/partner`) for every
+    Partner-registered seller, verified with the platform Webhook Secret and routed only to a connected gerai whose
+    seller id matches; Mengantar KYC/email/phone/active outcome from `sellers/list` (daily cron + on demand, throttled)
+    shown in Pengaturan › Mengantar and the Super Admin console; streamed 16 KB body cap on both webhook routes.
+    Review: agy Gemini 4 Neon XHigh R1, no P0/P1, five P2 and three P3 fixed (`docs/review/TASK-742/`).
+  - Test-only: `e2e/dashboard.spec.ts` presses Escape until the phone period list closes.
+  - Dormant: without `MENGANTAR_PARTNER_WEBHOOK_SECRET` the partner URL answers 404 (owner action open: Webhook
+    Secrets from Mengantar; the production secret needs owner approval).
+- **Rollback rule (DEC-254, DEC-255, `docs/WORKFLOW.md` §8):** no `TENANT_SCHEMA_VERSION` bump. D1 control migration
+  0026 is expand-only (five nullable `tenant_onboarding` columns); the previous Worker never reads them, so
+  `Rollback-Command` to `a87885e5` is safe with owner approval; data restore uses the `Backup-Proof` bookmark.
 - Set `Status: READY` only after the release commits are finalized on `main`, `pnpm check` and hosted `ci.yml` pass,
   and owner approval gates every deploy.

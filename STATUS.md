@@ -1,7 +1,7 @@
 # Status — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-12-09
-Status: **LIVE** on dedicated Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`), commit `563827e` (`REL-2026-12-09-mengantar-key-and-pickup-area`: TASK-739 to TASK-741, DEC-268 to DEC-270) deployed 2026-12-09: production Worker `a87885e5`, staging `12bb023a`, D1 migrations 0024/0025 applied, 6/6 production probes PASS.
+Updated: 2026-12-10
+Status: **LIVE** on dedicated Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`), commit `f77a402` (`REL-2026-12-10-mengantar-partner-webhook`: TASK-742, DEC-271) deployed 2026-12-10: production Worker `7a4307e5`, staging `ff08fc75`, D1 migration 0026 applied, 6/6 production probes PASS. Partner webhook dormant until the Webhook Secret is set.
 State: LIVE
 Review-Risk: R2 (released; TASK-719 to TASK-734 codex to APPROVE per task, no open P0–P2; hosted `ci.yml` `48059721541` full Playwright matrix incl. WebKit iPhone PASS on attempt 2; prior `34584d1` TASK-718 live since 2026-12-04).
 Independent-Review: `9cbbcbc` (`DEC-258` locked Partner Target bands, onboarding auto-sync, Cargo adoption, cashback UI cleanup) isolated R3 reviewer `9c44d1a9` R1 (1 P1 + 5 P2 fixed) → R2 **APPROVE** (0 P0/P1/P2); `cc4f56c` (`DEC-256` Super Admin partner discount schedule + UI/UX parity) isolated reviewer `7d5b9633` (1 P1 + 4 P2 fixed and re-verified); `DEC-257` (`3a59636`/`b447d1b`, centered app shell + SSR wide mode) R1–R2 **APPROVE** (`9ad2ce47`); `a1f0647` (`do:migrate` stale-isolate guard) R1–R3 **APPROVE** (`2a4441e5`); `16c2f20` (`TASK-604` live Mengantar drifts) R1–R2 **APPROVE** (`944d5612`); `TASK-706..714` R1–R4 **APPROVE** (`cx/gpt-6.2-sol`, `claude`). Prior history archived verbatim in `docs/archive/STATUS-HISTORY-2026-11-25.md`.
@@ -13,7 +13,7 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 | Task | State | Evidence |
 |---|---|---|
-| **TASK-742** Mengantar partner webhook + seller verification (DEC-271, R3) | **STAGING 2026-12-10, dormant until the partner Webhook Secret is set** | One partner URL for every Partner-registered seller (`/webhooks/mengantar/partner`), KYC/email/HP outcome from `sellers/list` in Pengaturan › Mengantar and the console; agy R1 no P0/P1, P2/P3 fixed (`docs/review/TASK-742/`); migration 0026 staging only. |
+| **TASK-742** Mengantar partner webhook + seller verification (DEC-271, R3) | **LIVE 2026-12-10 (`f77a402`), dormant until the partner Webhook Secret is set** | One partner URL for every Partner-registered seller (`/webhooks/mengantar/partner`), KYC/email/HP outcome from `sellers/list` in Pengaturan › Mengantar and the console; agy R1 no P0/P1, P2/P3 fixed (`docs/review/TASK-742/`); migration 0026 on staging and production. Owner action open: Webhook Secrets from Mengantar. |
 | **TASK-741** Pickup address: Kecamatan then Kelurahan (DEC-270, R2) | **LIVE 2026-12-09 (`563827e`)** | `/daftar` step 2 and Profil Gerai › Alamat jemput: `Kecamatan` lists kecamatan only; `Kelurahan / desa` opens on its kelurahan with kode pos and is always picked. Contacts and destinations keep one `Wilayah` field. |
 | **TASK-740** Mengantar own-key setup: nudge, tutorial, saved state, emailed code to replace (DEC-269, R3) | **LIVE 2026-12-09 (`563827e`)** | agy Neon XHigh R1: no P1, P2/P3 fixed (`docs/review/TASK-740/`); migration 0025 on staging D1. |
 | **TASK-739** Mengantar base discount monitor, owner discount line, account-last registration (DEC-268, R3) | **LIVE 2026-12-09 (`563827e`)** | agy R1 6 findings fixed (`docs/review/TASK-739/`); migration 0024 on staging D1. |
@@ -50,10 +50,13 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 ## Next
 
-0. **Resume point (2026-12-10):** TASK-742 on staging, not on production (migration 0026 pending there). Owner asks the
-   Mengantar contact to register `https://hooks-staging.geraiexpress.com/webhooks/mengantar/partner` (sandbox) and
-   `https://hooks.geraiexpress.com/webhooks/mengantar/partner` (production) and hands over the Webhook Secrets; until
-   then the URL answers 404 and statuses keep coming from the hourly check. Production needs `lanjut production`.
+0. **Resume point (2026-12-10):** TASK-742 live on production (`f77a402`, Worker `7a4307e5`, migration 0026).
+   **Owner action (open, recorded 2026-12-10):** ask the Mengantar contact to register
+   `https://hooks-staging.geraiexpress.com/webhooks/mengantar/partner` (sandbox) and
+   `https://hooks.geraiexpress.com/webhooks/mengantar/partner` (production) and hand over both Webhook Secrets. Then:
+   set `MENGANTAR_PARTNER_WEBHOOK_SECRET` on staging (allowed) and ask Mengantar for a test delivery
+   (`x-webhook-test`, expect `webhook.inbox` outcome `partner_test`); production `wrangler secret put` needs owner
+   approval. Until then both URLs answer 404 and statuses keep coming from the hourly check.
    Before that (2026-12-09, after release): `563827e` is live everywhere (`REL-2026-12-09-mengantar-key-and-pickup-area`).
    Owner checks for this release: register a test gerai with an email that already has a Mengantar account (dialog,
    key tutorial, `Tersimpan`, `Ubah API Key` code by email), and Tarif › Kebijakan `Diskon Dasar Mengantar`.
