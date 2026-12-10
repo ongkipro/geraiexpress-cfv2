@@ -2538,3 +2538,6 @@ the rest. Each finding was checked in the code before it was changed.
   just before `getAlarm()`; not fixed, watch); attempt 2 passed that and failed `e2e/dashboard.spec.ts` phone-390 on
   the overflow check made right after `setViewportSize(360)`. Test-only fix: poll that check until the resize settles
   (a real overflow still fails); dashboard 3/3 on phone-390 + iphone-webkit locally.
+- Production (owner: "setelah keseluruhan selesai lanjut production"): `deploy-production.yml` `48523932412` from
+  `b48e912` (hosted `ci.yml` `48520186750` PASS), bundle-audit PASS, no migration, Worker `ff168f89`, `do:migrate` 8/8
+  current, 6/6 probes PASS; `app.geraiexpress.com` serves the new Cek Ongkir bundle. Rollback: `7a4307e5`.

@@ -1,38 +1,34 @@
 # Release Manifest — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Release-ID: REL-2026-12-10-mengantar-partner-webhook
-Base: 563827e
-Head: f77a402
+Release-ID: REL-2026-12-10-cek-ongkir-tidy
+Base: f77a402
+Head: b48e912
 Environment: production
-Declared-Risk: R3
-Staging-Worker: ff08fc75-5d52-47ea-8c3e-784792febe1c
-Production-Worker: 7a4307e5-c96f-439d-b62c-412921bcc9b6
-Rollback-Ref: a87885e5-3a33-46e2-88bb-e742b3fc6305
-Rollback-Command: pnpm exec wrangler rollback a87885e5-3a33-46e2-88bb-e742b3fc6305 --env production
-Backup-Proof: D1 Time Travel bookmark 0000157b-00000014-0000513d-d8c93d6fd5037c87ae1d0229e3652bad (production `DB`, read 2026-12-10 before migration 0026)
+Declared-Risk: R2
+Staging-Worker: fe8ecca4-7a0e-40b8-aae1-a3cf6ccfc09a
+Production-Worker: ff168f89-f07a-4b36-9c10-fa57d647cc53
+Rollback-Ref: 7a4307e5-c96f-439d-b62c-412921bcc9b6
+Rollback-Command: pnpm exec wrangler rollback 7a4307e5-c96f-439d-b62c-412921bcc9b6 --env production
+Backup-Proof: D1 Time Travel bookmark 000015f9-00000000-0000513d-4417cb557350417d3069625e690c4c46 (production `DB`, read 2026-12-10 before deploy; no migration in this release)
 Status: DEPLOYED (2026-12-10)
 
 ## Contract
 
 This file defines the current release boundary and MUST describe only the latest release.
-The current live production Worker is version `7a4307e5-c96f-439d-b62c-412921bcc9b6` (deployed 2026-12-10 from
-`f77a402` by `deploy-production.yml` run `48449786677`, hosted `ci.yml` `48391734390` PASS, D1 control migration
-`0026_seller_verification` applied, tenant DO 8/8 already current, bundle-audit PASS, 6/6 production probes PASS);
-staging `ff08fc75-5d52-47ea-8c3e-784792febe1c` by `deploy-staging.yml` `48391400690`, 5/5 probes PASS. Owner
-approval: "point 3 lanjut production" (2026-12-10).
+The current live production Worker is version `ff168f89-f07a-4b36-9c10-fa57d647cc53` (deployed 2026-12-10 from
+`b48e912` by `deploy-production.yml` run `48523932412`, hosted `ci.yml` `48520186750` PASS, no D1 migration, tenant
+DO 8/8 already current, bundle-audit PASS, 6/6 production probes PASS); staging `fe8ecca4` by `deploy-staging.yml`
+`48512231412` (`3f79821`; later commits are docs and one e2e test), 5/5 probes PASS. Owner approval: "setelah
+keseluruhan selesai lanjut production" (2026-12-10).
 
-- `Base` is the last deployed commit (`563827e`) and is an ancestor of `HEAD`.
-- `Declared-Risk` is `R3`:
-  - TASK-742 (R3, DEC-271): one Mengantar partner webhook URL (`hooks./webhooks/mengantar/partner`) for every
-    Partner-registered seller, verified with the platform Webhook Secret and routed only to a connected gerai whose
-    seller id matches; Mengantar KYC/email/phone/active outcome from `sellers/list` (daily cron + on demand, throttled)
-    shown in Pengaturan › Mengantar and the Super Admin console; streamed 16 KB body cap on both webhook routes.
-    Review: agy Gemini 4 Neon XHigh R1, no P0/P1, five P2 and three P3 fixed (`docs/review/TASK-742/`).
-  - Test-only: `e2e/dashboard.spec.ts` presses Escape until the phone period list closes.
-  - Dormant: without `MENGANTAR_PARTNER_WEBHOOK_SECRET` the partner URL answers 404 (owner action open: Webhook
-    Secrets from Mengantar; the production secret needs owner approval).
-- **Rollback rule (DEC-254, DEC-255, `docs/WORKFLOW.md` §8):** no `TENANT_SCHEMA_VERSION` bump. D1 control migration
-  0026 is expand-only (five nullable `tenant_onboarding` columns); the previous Worker never reads them, so
-  `Rollback-Command` to `a87885e5` is safe with owner approval; data restore uses the `Backup-Proof` bookmark.
+- `Base` is the last deployed commit (`f77a402`) and is an ancestor of `HEAD`.
+- `Declared-Risk` is `R2`:
+  - TASK-743 (R2, DEC-272): Cek Ongkir tidy-up. Non-COD courier price is the counter amount (shipping + packing +
+    counter fee) with a line naming what it includes; rows render the request they were quoted for (no stale `Rp 0`
+    after switching to COD); `Nilai barang` under the weight on Cek Ongkir and Kiriman Satuan; Cek Ongkir options
+    folded; row action `Buat Kiriman`; title `Cek Ongkir`. Review + UAT U1–U10 PASS (`docs/review/TASK-743/uat.md`).
+  - Test-only: `e2e/dashboard.spec.ts` polls the phone overflow check after resizing to 360 px.
+- **Rollback rule (DEC-254, DEC-255, `docs/WORKFLOW.md` §8):** frontend-only change, no `TENANT_SCHEMA_VERSION` bump,
+  no D1 migration, so `Rollback-Command` to `7a4307e5` is safe with owner approval.
 - Set `Status: READY` only after the release commits are finalized on `main`, `pnpm check` and hosted `ci.yml` pass,
   and owner approval gates every deploy.
