@@ -2533,3 +2533,8 @@ the rest. Each finding was checked in the code before it was changed.
 - UAT (owner: "rekomendasimu kerjakan, review dan sempurnakan"; "setelah keseluruhan selesai lanjut production"):
   U1–U10 run in a real browser at 390/768/1280 on a local build of `18c458a` (mock Mengantar), all PASS; screenshots
   reviewed, no new finding (`docs/review/TASK-743/uat.md`).
+- Hosted `ci.yml` `48513373684` on `e7aa4e4` (docs only): attempt 1 failed `test/exceptions/exceptions.test.ts:147`
+  (claim alarm read as `null`; passes 3/3 locally, unchanged since the green `3f79821` run; likely the alarm firing
+  just before `getAlarm()`; not fixed, watch); attempt 2 passed that and failed `e2e/dashboard.spec.ts` phone-390 on
+  the overflow check made right after `setViewportSize(360)`. Test-only fix: poll that check until the resize settles
+  (a real overflow still fails); dashboard 3/3 on phone-390 + iphone-webkit locally.

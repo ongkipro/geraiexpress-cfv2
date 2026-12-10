@@ -116,9 +116,10 @@ test("Beranda: filter periode, URL, rentang khusus", async ({ page, context, req
     // A 360 px phone at 125%: still inside the screen, and a day is still a 44 px target.
     const size = page.viewportSize()!
     await page.setViewportSize({ width: 360, height: size.height })
+    // The resize settles over a frame or two (hosted CI 2026-12-10 measured mid-reflow): poll; a real overflow still fails.
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
     const day = (await cal.locator("td button").first().boundingBox())!
     expect(Math.min(day.width, day.height)).toBeGreaterThanOrEqual(44)
-    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
     await page.getByRole("combobox", { name: /^Periode:/ }).click()
     const opt = (await page.getByRole("option", { name: /^90 hari terakhir/ }).boundingBox())!
     expect(opt.x + opt.width).toBeLessThanOrEqual(360)
