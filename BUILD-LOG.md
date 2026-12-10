@@ -2530,3 +2530,6 @@ the rest. Each finding was checked in the code before it was changed.
   `customer-display`, `mobile-search`, `kiriman`, `bulk`, `print` PASS.
 - Hosted `ci.yml` `48509288502` PASS on `3f79821`. Staging: `deploy-staging.yml` `48512231412`, Worker `fe8ecca4`,
   5/5 probes PASS. Production waits for owner UAT and `lanjut production`.
+- UAT (owner: "rekomendasimu kerjakan, review dan sempurnakan"; "setelah keseluruhan selesai lanjut production"):
+  U1–U10 run in a real browser at 390/768/1280 on a local build of `18c458a` (mock Mengantar), all PASS; screenshots
+  reviewed, no new finding (`docs/review/TASK-743/uat.md`).

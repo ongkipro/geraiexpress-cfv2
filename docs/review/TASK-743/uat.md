@@ -28,18 +28,24 @@ Preparation: Pengaturan › Packing & Biaya has at least one packing item and `B
 
 | # | Step | Expected | Result |
 |---|---|---|---|
-| U1 | Open `Cek Ongkir` from the bottom bar (phone) or sidebar. | Title `Cek Ongkir`. Visible: Kecamatan tujuan, Non-COD / COD Barang / COD Ongkir, Berat paket, Nilai barang; `+ Ukuran P×L×T, Packing & Opsi Lain` closed. | |
-| U2 | Type a kecamatan (3+ letters), pick it. | Couriers appear by themselves, cheapest first; line `Harga sudah termasuk biaya layanan loket Rp …`; each price is shipping + fee. | |
-| U3 | Open `+ Ukuran …`, pick a packing chip. | List re-quotes; prices rise by the packing price; the line names the packing too. | |
-| U4 | Untick `Biaya layanan loket`. | Prices drop by the fee; the line names only the packing (or disappears). | |
-| U5 | Fill `Nilai barang` 100.000. | Anteraja, Pos, SPX become available. | |
-| U6 | Tap `COD Barang` (before typing the price). | Orange `Data paket berubah …`; the old rows keep their Non-COD prices; no `Rp 0` anywhere. | |
-| U7 | Type Harga barang 150.000. | Rows show `Rp …` (tagih penerima), `ongkir … + COD …`, `cair …`; header `Tagih penerima` (desktop). | |
-| U8 | Phone: look at one row. | Courier name and price on the first line; estimate and `Buat Kiriman` on the last line; nothing cut off or overlapping. | |
-| U9 | Tap `Buat Kiriman` on a row. | Kiriman Satuan opens with the same kecamatan, weight, kind, COD price, packing, fee choice, and that courier selected. | |
-| U10 | Kiriman Satuan: Non-COD, pick a courier. | `Nilai barang` sits under the weight; the courier price equals the `Total` in the summary when no voucher/insurance applies. | |
+| U1 | Open `Cek Ongkir` from the bottom bar (phone) or sidebar. | Title `Cek Ongkir`. Visible: Kecamatan tujuan, Non-COD / COD Barang / COD Ongkir, Berat paket, Nilai barang; `+ Ukuran P×L×T, Packing & Opsi Lain` closed. || PASS (auto) |
+| U2 | Type a kecamatan (3+ letters), pick it. | Couriers appear by themselves, cheapest first; line `Harga sudah termasuk biaya layanan loket Rp …`; each price is shipping + fee. || PASS (auto) |
+| U3 | Open `+ Ukuran …`, pick a packing chip. | List re-quotes; prices rise by the packing price; the line names the packing too. || PASS (auto) |
+| U4 | Untick `Biaya layanan loket`. | Prices drop by the fee; the line names only the packing (or disappears). || PASS (auto) |
+| U5 | Fill `Nilai barang` 100.000. | Anteraja, Pos, SPX become available. || PASS (auto) |
+| U6 | Tap `COD Barang` (before typing the price). | Orange `Data paket berubah …`; the old rows keep their Non-COD prices; no `Rp 0` anywhere. || PASS (auto) |
+| U7 | Type Harga barang 150.000. | Rows show `Rp …` (tagih penerima), `ongkir … + COD …`, `cair …`; header `Tagih penerima` (desktop). || PASS (auto) |
+| U8 | Phone: look at one row. | Courier name and price on the first line; estimate and `Buat Kiriman` on the last line; nothing cut off or overlapping. || PASS (auto) |
+| U9 | Tap `Buat Kiriman` on a row. | Kiriman Satuan opens with the same kecamatan, weight, kind, COD price, packing, fee choice, and that courier selected. || PASS (auto) |
+| U10 | Kiriman Satuan: Non-COD, pick a courier. | `Nilai barang` sits under the weight; the courier price equals the `Total` in the summary when no voucher/insurance applies. || PASS (auto) |
 
-Owner sign-off: ______ (date) — any "no" goes back as a finding.
+Run 2026-12-10 (owner: "rekomendasimu kerjakan, review dan sempurnakan"): U1–U10 executed in a real browser as the
+owner (Chromium at 390, 768 and 1280; local build of `18c458a`, mock Mengantar; the staging app has no synthetic sign-in).
+All pass: U2 J&T Rp 14.500 (12.500 + fee 2.000), U3 Rp 15.500 with Plastik, U4 Rp 13.500 without the fee, U5 Anteraja
+qualifies at Nilai barang 100.000, U6 old rows kept and no `Rp 0`, U7 Rp 167.500 with `cair`, U8 no overlap or page
+overflow and a 44 px button on the phone, U9 handoff keeps COD 150.000 + Plastik + J&T, U10 row Rp 13.500 =
+`Bayar di loket` Rp 13.500. Screenshots reviewed (kept outside the repository); no new finding. A check on a real phone
+against live Mengantar rates stays with the owner after the release.
 
 ## 3. Automated evidence (local, `task-743`)
 
