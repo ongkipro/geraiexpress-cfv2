@@ -295,14 +295,14 @@ export function useQuoteForm(initial: QuoteInitial | undefined, hooks: QuoteHook
 export type QuoteForm = ReturnType<typeof useQuoteForm>
 
 /**
- * `3. Detail Paket`: the shipment kind (with its one-line meaning), weight, the caller's contents fields, COD price and
- * fee, then the options. With `disclosure` the options sit in `+ Ukuran P×L×T, Packing & Opsi Lain`, opened by itself
+ * `3. Detail Paket`: the shipment kind (with its one-line meaning), weight, the caller's contents fields, the goods value
+ * (Non-COD) or COD price and fee, then the options in `+ Ukuran P×L×T, Packing & Opsi Lain`, opened by itself
  * whenever one of them holds a value (a QR draft or a Cek Ongkir handoff).
  */
-export function PackageFields({ f, disclosure, children, extra, extraFilled = false }: { f: QuoteForm; disclosure: boolean; children?: ReactNode; extra?: ReactNode; extraFilled?: boolean }) {
+export function PackageFields({ f, children, extra, extraFilled = false }: { f: QuoteForm; children?: ReactNode; extra?: ReactNode; extraFilled?: boolean }) {
   const { pos } = f
-  const hasOptionError = !!(f.errors.declaredValueIdr || f.errors.dims)
-  const filled = !!(f.dims.l || f.dims.w || f.dims.h || f.packing || f.dg || (f.kind === "non_cod" && f.declared) || (f.feeAllowed && pos?.serviceFeeIdr && !f.serviceFee) || extraFilled || hasOptionError)
+  const hasOptionError = !!f.errors.dims
+  const filled = !!(f.dims.l || f.dims.w || f.dims.h || f.packing || f.dg || (f.feeAllowed && pos?.serviceFeeIdr && !f.serviceFee) || extraFilled || hasOptionError)
   // Opens by itself while an option holds a value or error; once the operator toggles it, their choice wins.
   const [openChoice, setOpen] = useState<boolean | null>(null)
   const open = hasOptionError ? true : (openChoice ?? filled)
@@ -320,14 +320,6 @@ export function PackageFields({ f, disclosure, children, extra, extraFilled = fa
       {pos && pos.packingItems.length ? (
         <Field>
           <PackingChoice items={pos.packingItems} value={f.packing} onChange={f.setPacking} />
-        </Field>
-      ) : null}
-      {f.kind === "non_cod" ? (
-        <Field data-invalid={f.errors.declaredValueIdr ? true : undefined}>
-          <FieldLabel htmlFor="nilai-barang">Nilai barang (opsional)</FieldLabel>
-          <Input id="nilai-barang" inputMode="numeric" value={f.declared} onChange={(e) => f.setDeclared(money(e.target.value))} className="tabular-nums" placeholder="0" />
-          <FieldDescription>Wajib Anteraja, Pos, SPX (Rp1.000–Rp10 jt).{Number(f.declared.replace(/\D/g, "")) >= 500_000 ? " Di atas Rp500.000: tawarkan asuransi." : ""}</FieldDescription>
-          {f.errors.declaredValueIdr ? <FieldError>{f.errors.declaredValueIdr}</FieldError> : null}
         </Field>
       ) : null}
       <div className="flex flex-col gap-1 sm:col-span-2">
@@ -355,6 +347,15 @@ export function PackageFields({ f, disclosure, children, extra, extraFilled = fa
       </div>
       <WeightInput gram={f.gram} onChange={f.setGram} error={f.errors.weightGram} />
       {children}
+      {/* Outside the options: Anteraja, Pos and SPX refuse a Non-COD parcel without it (TASK-743). */}
+      {f.kind === "non_cod" ? (
+        <Field data-invalid={f.errors.declaredValueIdr ? true : undefined}>
+          <FieldLabel htmlFor="nilai-barang">Nilai barang (opsional)</FieldLabel>
+          <Input id="nilai-barang" inputMode="numeric" value={f.declared} onChange={(e) => f.setDeclared(money(e.target.value))} className="tabular-nums sm:max-w-xs" placeholder="0" />
+          <FieldDescription>Wajib Anteraja, Pos, SPX (Rp1.000–Rp10 jt).{Number(f.declared.replace(/\D/g, "")) >= 500_000 ? " Di atas Rp500.000: tawarkan asuransi." : ""}</FieldDescription>
+          {f.errors.declaredValueIdr ? <FieldError>{f.errors.declaredValueIdr}</FieldError> : null}
+        </Field>
+      ) : null}
       {f.kind === "cod_goods" ? (
         <div className="grid gap-4">
           <Field data-invalid={f.errors.codGoodsIdr ? true : undefined}>
@@ -372,25 +373,21 @@ export function PackageFields({ f, disclosure, children, extra, extraFilled = fa
           </Field>
         </div>
       ) : null}
-      {disclosure ? (
-        <details open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} className="group rounded-lg border border-slate-200">
-          <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-3 text-sm font-medium text-slate-700 hover:text-slate-950 md:min-h-9 [&::-webkit-details-marker]:hidden">
-            <span aria-hidden className="group-open:hidden">+</span>
-            <span aria-hidden className="hidden group-open:inline">−</span>
-            Ukuran P×L×T, Packing & Opsi Lain
-          </summary>
-          <div className="border-t border-slate-200 p-3">{options}</div>
-        </details>
-      ) : (
-        options
-      )}
+      <details open={open} onToggle={(e) => setOpen((e.target as HTMLDetailsElement).open)} className="group rounded-lg border border-slate-200">
+        <summary className="flex min-h-11 cursor-pointer list-none items-center gap-1.5 px-3 text-sm font-medium text-slate-700 hover:text-slate-950 md:min-h-9 [&::-webkit-details-marker]:hidden">
+          <span aria-hidden className="group-open:hidden">+</span>
+          <span aria-hidden className="hidden group-open:inline">−</span>
+          Ukuran P×L×T, Packing & Opsi Lain
+        </summary>
+        <div className="border-t border-slate-200 p-3">{options}</div>
+      </details>
     </div>
   )
 }
 
 const COLS = "@3xl:grid-cols-[minmax(0,10.5rem)_minmax(0,1.25fr)_minmax(0,1fr)_minmax(0,7.5rem)_5.5rem]"
 const COLS_MARGIN = "@3xl:grid-cols-[minmax(0,9.5rem)_minmax(0,1.1fr)_minmax(0,0.9fr)_minmax(0,7.25rem)_minmax(0,8.25rem)_5.25rem]"
-const COLS_CHOOSE = "@3xl:grid-cols-[minmax(0,10rem)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,8rem)_auto]"
+const COLS_CHOOSE = "@3xl:grid-cols-[minmax(0,10rem)_minmax(0,1.3fr)_minmax(0,1fr)_minmax(0,12.5rem)_auto]"
 const COLS_CHOOSE_MARGIN = "@3xl:grid-cols-[minmax(0,9.5rem)_minmax(0,1.2fr)_minmax(0,0.9fr)_minmax(0,7.5rem)_minmax(0,8.5rem)_auto]"
 
 /**
@@ -418,7 +415,12 @@ export function CourierResults({
   empty: string
 }) {
   const [choosing, setChoosing] = useState<string | null>(null)
-  const { data, req, stale, cards, counts, mode, owner } = f
+  const { data, req, stale, cards, counts, owner } = f
+  // Rows show the request they were quoted for: while a switch to COD re-quotes, the Non-COD rows must not read `Rp 0`.
+  const mode = req?.mode ?? f.mode
+  // Packing and the counter fee are part of the price (Non-COD: paid at the counter with the shipping; COD: paid by the
+  // sender at the counter), so the operator quotes what the customer actually pays (TASK-743).
+  const extras = [req?.packingIdr ? `packing ${rp(req.packingIdr)}` : null, req?.serviceFeeIdr ? `biaya layanan loket ${rp(req.serviceFeeIdr)}` : null].filter(Boolean).join(" dan ")
   const margin = owner && f.showMargin
   const cols = onChoose ? (margin ? COLS_CHOOSE_MARGIN : COLS_CHOOSE) : margin ? COLS_MARGIN : COLS
   return (
@@ -469,13 +471,16 @@ export function CourierResults({
                   {f.ready ? "Data paket berubah — ongkir dihitung ulang otomatis. Pilih ekspedisi lagi setelah tarif baru tampil." : `Data paket berubah. Lengkapi ${f.missing.join(", ")} — ongkir dihitung ulang otomatis.`}
                 </p>
               ) : null}
+              {extras && cards.some((c) => c.available) ? (
+                <p data-quote-extras className="text-xs text-muted-foreground">{mode === "none" ? `Harga sudah termasuk ${extras}.` : `Pengirim membayar ${extras} di loket.`}</p>
+              ) : null}
               {cards.length === 0 ? <p className="text-sm text-muted-foreground">Tidak ada layanan pada kategori ini.</p> : (
                 <>
                   <div aria-hidden className={cn("hidden gap-3 border-b border-slate-200 px-3 pb-2 text-xs font-medium text-muted-foreground @3xl:grid", cols)}>
                     <span>Ekspedisi</span>
                     <span>Layanan</span>
                     <span>Estimasi & berat tagih</span>
-                    <span className="text-right">Tarif publik</span>
+                    <span className="text-right">{mode === "none" ? "Bayar di loket" : "Tagih penerima"}</span>
                     {margin ? <span className="text-right">Modal & laba</span> : null}
                     <span className="text-right">Aksi</span>
                   </div>
@@ -512,7 +517,7 @@ export function CourierResults({
                           id={`kurir-${c.serviceCode}`}
                           role={select ? "radio" : "listitem"}
                           aria-checked={select ? checked : undefined}
-                          aria-label={select ? `${c.name}${c.available ? `, ${rp(mode === "none" ? c.publishShippingIdr : c.codCollectionTotalIdr)}, ${c.eta ?? ""}` : ", tidak tersedia"}` : undefined}
+                          aria-label={select ? `${c.name}${c.available ? `, ${rp(mode === "none" ? c.counterDueIdr : c.codCollectionTotalIdr)}, ${c.eta ?? ""}` : ", tidak tersedia"}` : undefined}
                           aria-describedby={select ? `kurir-${c.serviceCode}-info` : undefined}
                           aria-disabled={select && !selectable ? true : undefined}
                           tabIndex={selectable ? (tabStop === c.serviceCode ? 0 : -1) : undefined}
@@ -546,14 +551,23 @@ export function CourierResults({
                             {c.available && rule ? <span className="w-fit rounded-md bg-warn-bg px-1.5 py-0.5 text-xs text-warn">{rule}</span> : null}
                           </span>
                           {/* Rules and refusal reasons wrap (never truncated) and describe the radio for assistive tech. */}
-                          <span id={`kurir-${c.serviceCode}-info`} className={cn("text-xs text-muted-foreground tabular-nums", c.available ? "col-span-2 @3xl:col-span-1" : "col-span-2 @3xl:col-span-3")}>
-                            {c.available ? [c.eta ?? "—", `tagih ${(c.billableWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? "antar ke agen ekspedisi" : null].filter(Boolean).join(" · ") : c.unavailableReason}
+                          {/* Stacked rows: the estimate and `Buat Kiriman` share one line, so the button never widens the price column
+                              (and squeezes the courier name); in the table both are cells again (`contents`, button last). */}
+                          <span className="col-span-2 flex min-w-0 items-center justify-between gap-3 @3xl:contents">
+                            <span id={`kurir-${c.serviceCode}-info`} className={cn("min-w-0 text-xs text-muted-foreground tabular-nums", c.available ? "@3xl:col-span-1" : "@3xl:col-span-3")}>
+                              {c.available ? [c.eta ?? "—", `tagih ${(c.billableWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? "antar ke agen ekspedisi" : null].filter(Boolean).join(" · ") : c.unavailableReason}
+                            </span>
+                            {!select && onChoose && c.available && req && !stale ? (
+                              <Button type="button" size="sm" variant="outline" aria-label={`${chooseLabel ?? "Pilih"} ${c.courierName || c.name} ${serviceOf(c)}`} className="shrink-0 @3xl:order-last @3xl:justify-self-end" disabled={choosing !== null || f.loading} onClick={async () => { setChoosing(c.serviceCode); try { await onChoose(req, c, { area: f.area, packingName: f.packing, serviceFee: f.serviceFee }) } finally { setChoosing(null) } }}>
+                                {choosing === c.serviceCode ? "Memproses…" : (chooseLabel ?? "Pilih")}
+                              </Button>
+                            ) : null}
                           </span>
                           {/* Under 18rem of panel (a phone at 125% text) the price takes its own row instead of squeezing the name. */}
                           {c.available ? (
                             <span className="col-start-2 row-start-1 flex flex-col items-end text-right tabular-nums @max-[18rem]:col-span-2 @max-[18rem]:col-start-1 @max-[18rem]:row-start-auto @max-[18rem]:items-start @max-[18rem]:text-left @3xl:col-start-auto @3xl:row-start-auto">
                               {mode === "none" ? (
-                                <span className="text-sm font-semibold text-slate-950">{rp(c.publishShippingIdr)}</span>
+                                <span className="text-sm font-semibold text-slate-950">{rp(c.counterDueIdr)}</span>
                               ) : (
                                 <>
                                   <span className="text-sm font-semibold text-slate-950">{rp(c.codCollectionTotalIdr)}</span>
@@ -580,10 +594,6 @@ export function CourierResults({
                                 {checked ? "✓ Dipilih" : "Pilih"}
                               </span>
                             ) : null
-                          ) : onChoose && c.available && req && !stale ? (
-                            <Button type="button" size="sm" variant="outline" className="col-span-2 w-full @3xl:col-span-1 @3xl:w-auto @3xl:justify-self-end" disabled={choosing !== null || f.loading} onClick={async () => { setChoosing(c.serviceCode); try { await onChoose(req, c, { area: f.area, packingName: f.packing, serviceFee: f.serviceFee }) } finally { setChoosing(null) } }}>
-                              {choosing === c.serviceCode ? "Memproses…" : (chooseLabel ?? "Pilih")}
-                            </Button>
                           ) : null}
                         </div>
                       )
@@ -608,7 +618,7 @@ export function QuotePanel({ onChoose, chooseLabel, footer, initial }: { onChoos
         <StepTitle n={1} title="Tujuan & spesifikasi paket" />
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)] lg:gap-6">
           <AreaPicker label="Kecamatan tujuan" value={f.area} onChange={f.setArea} error={f.errors.destinationAreaId} />
-          <PackageFields f={f} disclosure={false} />
+          <PackageFields f={f} />
         </div>
       </Panel>
       <CourierResults f={f} n={2} onChoose={onChoose} chooseLabel={chooseLabel} footer={footer} empty="Pilih kecamatan tujuan dan isi berat — ongkir semua ekspedisi muncul otomatis." />

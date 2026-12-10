@@ -2509,3 +2509,22 @@ the rest. Each finding was checked in the code before it was changed.
   8/8 already current, 6/6 probes PASS. Backup bookmark before 0026:
   `0000157b-00000014-0000513d-d8c93d6fd5037c87ae1d0229e3652bad`. `https://hooks.geraiexpress.com/webhooks/mengantar/partner`
   answers 404 (GET and POST) until the partner Webhook Secret is set. Owner action (send URLs, get secrets) recorded open.
+
+## 2026-12-10 — TASK-743 Cek Ongkir tidy-up (DEC-272)
+
+- Owner: "review … /kasir/cek-cepat … UX-nya kurang rapi; riset, review, analisa, buat UAT, sempurnakan". Rendered the
+  page locally at 390/768/1280 (Non-COD, COD Barang, options open) before and after; findings F1–F7 and the owner UAT
+  script in `docs/review/TASK-743/uat.md`.
+- F1 (bug): after switching Non-COD → COD Barang the old rows were drawn under the new kind (`Rp 0`, `cair Rp 0`)
+  until the re-quote landed; rows now render the mode they were quoted for (`e2e/quote.spec.ts` asserts it).
+- F2: a Non-COD courier price is `counterDueIdr` (shipping + packing + counter fee) on Cek Ongkir and Kiriman Satuan,
+  with one line naming what it includes; COD lists name what the sender pays at the counter.
+- F3–F7: `Nilai barang` under the weight on both screens; Cek Ongkir folds size, packing, DG and the counter fee like
+  Kiriman Satuan (the `disclosure` prop is gone); row action `Buat Kiriman` on the estimate line on phones; title
+  `Cek Ongkir`; wider desktop price column.
+- Own review only (R2, UI and price display; no Worker or money-engine change).
+
+- Checks: `pnpm check` typecheck, lint, unit 315, build PASS; the Worker pool failed to start one file
+  (`hostnames/lifecycle.test.ts`, `fetch failed: bad port`, harness start, no test ran), re-run 70 files / 576 PASS;
+  bundle-audit PASS. E2E 390/768/1280: `quote`, `admin-shell`, `courier-logos`, `pos-guards`, `checkout`,
+  `customer-display`, `mobile-search`, `kiriman`, `bulk`, `print` PASS.

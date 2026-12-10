@@ -61,7 +61,7 @@ test("kasir: courier rows carry their official logos; radio names unchanged", as
   expect(clipped).toEqual([])
   expect(await overflow(page)).toBe(0)
 
-  // Cek Ongkir Cepat: the same rows as a list, one logo each.
+  // Cek Ongkir: the same rows as a list, one logo each.
   await page.goto(`${APP}/kasir/cek-cepat`)
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()

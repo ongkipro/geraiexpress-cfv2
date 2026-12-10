@@ -1,9 +1,9 @@
 import { expect, test } from "./fixtures"
 import { APP, lastMail, uniqueEmail } from "./helpers"
 
-// TASK-303 + DEC-237 + DEC-251A: Cek Ongkir Cepat auto-quotes → cheapest-first courier table (Non-COD and COD Barang) →
-// "Buat Kiriman dari Tarif Ini" prefills Kiriman Satuan with the same request and service.
-test("Cek Ongkir Cepat: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, context, request }) => {
+// TASK-303 + DEC-237 + DEC-251A + TASK-743: Cek Ongkir auto-quotes → cheapest-first courier table (Non-COD and COD
+// Barang) → a row's "Buat Kiriman" prefills Kiriman Satuan with the same request and service.
+test("Cek Ongkir: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, context, request }) => {
   const email = uniqueEmail("e2e-kuota")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -16,7 +16,10 @@ test("Cek Ongkir Cepat: Non-COD, COD Barang, buat kiriman dari hasil", async ({ 
   expect((await api.post(`${APP}/api/app/settings/packing`, { headers: h, data: { items: [{ name: "Plastik", priceIdr: 1000, active: true }], serviceFeeEnabled: true, serviceFeeIdr: 2000 } })).status()).toBe(200)
 
   await page.goto(`${APP}/kasir/cek-cepat`)
-  await expect(page.getByText("Biaya layanan loket Rp 2.000")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Cek Ongkir", exact: true })).toBeVisible()
+  // TASK-743: the goods value stays in view (it decides Anteraja, Pos, SPX); packing and the counter fee are folded away.
+  await expect(page.getByLabel("Nilai barang (opsional)")).toBeVisible()
+  await expect(page.getByText("Biaya layanan loket Rp 2.000")).toBeHidden()
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   // DEC-251A: no `Cek Ongkir` press — the quote runs itself once the district and weight are set.
   let quotes = 0
@@ -24,7 +27,9 @@ test("Cek Ongkir Cepat: Non-COD, COD Barang, buat kiriman dari hasil", async ({ 
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
   const list = page.getByRole("list", { name: "Daftar ekspedisi" })
   await expect(list.locator("#kurir-JT")).toContainText("J&T Express")
-  await expect(list.getByText("Rp 12.500")).toBeVisible()
+  // TASK-743: a Non-COD price is what the customer pays at the counter (J&T Rp 12.500 + counter fee Rp 2.000).
+  await expect(list.getByText("Rp 14.500")).toBeVisible()
+  await expect(page.getByText("Harga sudah termasuk biaya layanan loket Rp 2.000.")).toBeVisible()
   await expect(list.getByText("Termurah").first()).toBeVisible()
   // Cheapest first among the available rows; switching tabs or the margin view costs no request.
   const prices = await list.getByRole("listitem").evaluateAll((rows) => rows.map((r) => /Rp ([\d.]+)/.exec(r.textContent ?? "")?.[1]).filter(Boolean).map((v) => Number(v!.replace(/\./g, ""))))
@@ -38,10 +43,11 @@ test("Cek Ongkir Cepat: Non-COD, COD Barang, buat kiriman dari hasil", async ({ 
 
   // Non-COD handoff keeps packing and the counter-fee choice (Sol R1 #6): pick packing, turn the fee off.
   // DEC-260: a short packing catalogue is chips with the price on the chip.
+  await page.getByText("Ukuran P×L×T, Packing & Opsi Lain").click()
   await page.getByRole("group", { name: "Packing (opsional)" }).getByRole("button", { name: /Plastik/ }).click()
   await page.getByRole("checkbox", { name: /Biaya layanan loket/ }).uncheck()
   await expect(page.getByText(/Data paket berubah/)).toHaveCount(0)
-  await page.locator("#kurir-JT").getByRole("button", { name: "Buat Kiriman dari Tarif Ini" }).click()
+  await page.locator("#kurir-JT").getByRole("button", { name: /^Buat Kiriman J&T Express/ }).click()
   await expect(page).toHaveURL(/\/kasir\?.*packing=Plastik/)
   await expect(page.getByRole("radio", { name: /^J&T Express/ })).toHaveAttribute("aria-checked", "true")
   await expect(page.getByRole("checkbox", { name: /Biaya layanan loket/ })).not.toBeChecked()
@@ -60,13 +66,19 @@ test("Cek Ongkir Cepat: Non-COD, COD Barang, buat kiriman dari hasil", async ({ 
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
 
+  await expect(list.locator("#kurir-JT")).toContainText("Rp 14.500")
   await page.getByRole("button", { name: "COD Barang" }).click()
-  await expect(page.getByText("Biaya layanan loket Rp 2.000")).toHaveCount(0)
+  // TASK-743: until the COD price is typed the Non-COD rows stay as quoted (never `Rp 0` under the new kind).
+  await expect(page.getByText(/Data paket berubah/)).toBeVisible()
+  await expect(list.locator("#kurir-JT")).toContainText("Rp 14.500")
+  await expect(list.getByText(/^Rp 0$/)).toHaveCount(0)
+  // COD Barang never carries the counter fee (the option leaves the form).
+  await expect(page.getByRole("checkbox", { name: /Biaya layanan loket/ })).toHaveCount(0)
   await page.getByLabel("Harga barang (COD)").fill("150000")
   await expect(list.getByText("Rp 167.500").first()).toBeVisible()
 
   // DEC-237: the result prefills Kiriman Satuan (no INV until the POS primary); the chosen service stays selected.
-  await page.locator("#kurir-JT").getByRole("button", { name: "Buat Kiriman dari Tarif Ini" }).click()
+  await page.locator("#kurir-JT").getByRole("button", { name: /^Buat Kiriman J&T Express/ }).click()
   await expect(page).toHaveURL(/\/kasir\?/)
   await expect(page.getByRole("radio", { name: /^J&T Express/ })).toHaveAttribute("aria-checked", "true")
   await expect(page.getByLabel("Harga barang (COD)")).toHaveValue("150.000")

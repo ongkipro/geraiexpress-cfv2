@@ -79,6 +79,12 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-743 (Cek Ongkir tidy-up: counter price, goods value in view, folded options, DEC-272, R2):**
+  DONE 2026-12-10 (branch `task-743`; UAT `docs/review/TASK-743/uat.md`). Requirement: Cek Ongkir shows each courier's
+  price as the customer pays it, keeps the fields that decide eligibility in view, folds the rest, and never shows a
+  stale `Rp 0` row while re-quoting. Done when: `pnpm check` passes and `e2e/quote.spec.ts`, `e2e/admin-shell.spec.ts`,
+  `e2e/courier-logos.spec.ts`, `e2e/pos-guards.spec.ts`, `e2e/checkout.spec.ts`, `e2e/kiriman.spec.ts` pass on
+  390/768/1280.
 - **TASK-742 (Mengantar partner webhook + seller verification, DEC-271, R3):**
   DONE 2026-12-10 (branch `task-742`; `docs/review/TASK-742/`). Requirement: status updates of Partner-registered
   sellers arrive on one verified partner webhook and reach only the gerai whose seller they belong to; Partner gerai

@@ -20,7 +20,7 @@ test("Phone area search: results in the page flow, no layer", async ({ page, con
     expect(await page.evaluate(() => [...document.querySelectorAll("[data-search-inline], [data-search-inline] *")].some((e) => getComputedStyle(e).position === "fixed"))).toBe(false)
   }
 
-  // On a page (Cek Ongkir Cepat): the list sits under the field, inside the page.
+  // On a page (Cek Ongkir): the list sits under the field, inside the page.
   await page.goto(`${APP}/kasir/cek-cepat`)
   const dest = page.getByLabel("Kecamatan tujuan")
   // A focus lift still pending when focus moves on is cancelled: the page stays where the next field put it (codex R3/R4).

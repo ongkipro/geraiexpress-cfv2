@@ -673,7 +673,6 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRe
             <StepTitle n={3} id="paket-judul" title="Detail Paket" />
             <PackageFields
               f={f}
-              disclosure
               extraFilled={!!note}
               extra={
                 <Field data-invalid={errors.deliveryInstruction ? true : undefined}>

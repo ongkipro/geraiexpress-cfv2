@@ -13,6 +13,7 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 | Task | State | Evidence |
 |---|---|---|
+| **TASK-743** Cek Ongkir tidy-up: counter price, goods value in view, folded options (DEC-272, R2) | **DONE 2026-12-10 (branch `task-743`), owner UAT open** | Review + UAT `docs/review/TASK-743/uat.md` (F1 stale `Rp 0` rows fixed, F2 Non-COD price = counter amount, F3–F7 layout); e2e 390/768/1280 pass. |
 | **TASK-742** Mengantar partner webhook + seller verification (DEC-271, R3) | **LIVE 2026-12-10 (`f77a402`), dormant until the partner Webhook Secret is set** | One partner URL for every Partner-registered seller (`/webhooks/mengantar/partner`), KYC/email/HP outcome from `sellers/list` in Pengaturan › Mengantar and the console; agy R1 no P0/P1, P2/P3 fixed (`docs/review/TASK-742/`); migration 0026 on staging and production. Owner action open: Webhook Secrets from Mengantar. |
 | **TASK-741** Pickup address: Kecamatan then Kelurahan (DEC-270, R2) | **LIVE 2026-12-09 (`563827e`)** | `/daftar` step 2 and Profil Gerai › Alamat jemput: `Kecamatan` lists kecamatan only; `Kelurahan / desa` opens on its kelurahan with kode pos and is always picked. Contacts and destinations keep one `Wilayah` field. |
 | **TASK-740** Mengantar own-key setup: nudge, tutorial, saved state, emailed code to replace (DEC-269, R3) | **LIVE 2026-12-09 (`563827e`)** | agy Neon XHigh R1: no P1, P2/P3 fixed (`docs/review/TASK-740/`); migration 0025 on staging D1. |
