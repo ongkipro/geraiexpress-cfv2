@@ -2528,3 +2528,5 @@ the rest. Each finding was checked in the code before it was changed.
   (`hostnames/lifecycle.test.ts`, `fetch failed: bad port`, harness start, no test ran), re-run 70 files / 576 PASS;
   bundle-audit PASS. E2E 390/768/1280: `quote`, `admin-shell`, `courier-logos`, `pos-guards`, `checkout`,
   `customer-display`, `mobile-search`, `kiriman`, `bulk`, `print` PASS.
+- Hosted `ci.yml` `48509288502` PASS on `3f79821`. Staging: `deploy-staging.yml` `48512231412`, Worker `fe8ecca4`,
+  5/5 probes PASS. Production waits for owner UAT and `lanjut production`.
