@@ -2568,3 +2568,9 @@ the rest. Each finding was checked in the code before it was changed.
   reasons in `docs/review/TASK-744/review-r1.md`.
 - Not done here: the Ticket feature (TASK-745, owner: sidebar menu + page); `~/Projects/mengantar-documentation` and the
   `mengantar-api` skill reference still describe 2.0.7 (owner-only repo; not touched).
+- Staging 2026-12-11: hosted `ci.yml` `48769848230` on `4b481ac` was not started by GitHub (account billing / spending
+  limit), so staging went out per DEC-266: `secrets-env run -- pnpm deploy:staging --local-ci` on clean `main`
+  (`.delivery/releases/` added to the local `.git/info/exclude` so the untracked snapshots do not block the clean-tree
+  guard): local CI PASS (unit 315, Worker 584, e2e 209/209), bundle-audit PASS, Worker
+  `df86679a-e269-44c9-b242-5e75de290f39`, `do:migrate` 0 migrated / 2 current, probes 5/5. Production needs the owner's
+  go-ahead and a green hosted `ci.yml` run (blocked until GitHub billing is fixed).
