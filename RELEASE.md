@@ -1,34 +1,33 @@
 # Release Manifest — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Release-ID: REL-2026-12-10-cek-ongkir-tidy
-Base: f77a402
-Head: b48e912
+Release-ID: REL-2026-12-12-mengantar-2-2
+Base: b48e912
+Head: (the `main` commit that records this manifest)
 Environment: production
-Declared-Risk: R2
-Staging-Worker: fe8ecca4-7a0e-40b8-aae1-a3cf6ccfc09a
-Production-Worker: ff168f89-f07a-4b36-9c10-fa57d647cc53
-Rollback-Ref: 7a4307e5-c96f-439d-b62c-412921bcc9b6
-Rollback-Command: pnpm exec wrangler rollback 7a4307e5-c96f-439d-b62c-412921bcc9b6 --env production
-Backup-Proof: D1 Time Travel bookmark 000015f9-00000000-0000513d-4417cb557350417d3069625e690c4c46 (production `DB`, read 2026-12-10 before deploy; no migration in this release)
-Status: DEPLOYED (2026-12-10)
+Declared-Risk: R4
+Staging-Worker: df86679a-e269-44c9-b242-5e75de290f39
+Production-Worker: (pending)
+Rollback-Ref: ff168f89-f07a-4b36-9c10-fa57d647cc53
+Rollback-Command: pnpm exec wrangler rollback ff168f89-f07a-4b36-9c10-fa57d647cc53 --env production
+Backup-Proof: D1 Time Travel bookmark 000017ce-00000020-0000513e-6589649b15b6c3aab19d64a43eb21c76 (production `DB`, read 2026-12-12 before deploy; no migration in this release)
+Status: READY
 
 ## Contract
 
 This file defines the current release boundary and MUST describe only the latest release.
-The current live production Worker is version `ff168f89-f07a-4b36-9c10-fa57d647cc53` (deployed 2026-12-10 from
-`b48e912` by `deploy-production.yml` run `48523932412`, hosted `ci.yml` `48520186750` PASS, no D1 migration, tenant
-DO 8/8 already current, bundle-audit PASS, 6/6 production probes PASS); staging `fe8ecca4` by `deploy-staging.yml`
-`48512231412` (`3f79821`; later commits are docs and one e2e test), 5/5 probes PASS. Owner approval: "setelah
-keseluruhan selesai lanjut production" (2026-12-10).
+The live production Worker before this release is `ff168f89-f07a-4b36-9c10-fa57d647cc53` (`b48e912`, 2026-12-10).
+Owner approval: "Deploy aja kalo tetep private karena local hujah hijau. Deploy ke production" (2026-12-12).
 
-- `Base` is the last deployed commit (`f77a402`) and is an ancestor of `HEAD`.
-- `Declared-Risk` is `R2`:
-  - TASK-743 (R2, DEC-272): Cek Ongkir tidy-up. Non-COD courier price is the counter amount (shipping + packing +
-    counter fee) with a line naming what it includes; rows render the request they were quoted for (no stale `Rp 0`
-    after switching to COD); `Nilai barang` under the weight on Cek Ongkir and Kiriman Satuan; Cek Ongkir options
-    folded; row action `Buat Kiriman`; title `Cek Ongkir`. Review + UAT U1–U10 PASS (`docs/review/TASK-743/uat.md`).
-  - Test-only: `e2e/dashboard.spec.ts` polls the phone overflow check after resizing to 360 px.
-- **Rollback rule (DEC-254, DEC-255, `docs/WORKFLOW.md` §8):** frontend-only change, no `TENANT_SCHEMA_VERSION` bump,
-  no D1 migration, so `Rollback-Command` to `7a4307e5` is safe with owner approval.
-- Set `Status: READY` only after the release commits are finalized on `main`, `pnpm check` and hosted `ci.yml` pass,
-  and owner approval gates every deploy.
+- `Base` is the last deployed commit (`b48e912`) and is an ancestor of `HEAD`.
+- **CI evidence (DEC-274):** hosted `ci.yml` is refused by GitHub for account billing (runs `48769848230`,
+  `48773940529`), so the gate is local CI: `pnpm deploy:production --local-ci` runs `pnpm check` and `pnpm e2e` on the
+  exact `HEAD` and deploys only when both pass. Staging local CI on `4b481ac` passed (Worker 584, unit 315, e2e 209).
+- `Declared-Risk` is `R4`:
+  - TASK-744 (R4, DEC-273): follow Mengantar Public API 2.1.0–2.2.0. `pay-unpaid` sends an `idempotencyKey` (a lost
+    answer is retried under the same key; IN_PROGRESS/UNRESOLVED go to read-back) and reads both answer shapes;
+    finance rescan uses `GET /invoices?updatedSince=` with a capped, resumable pass; Lion Minipack at the counter only
+    (≤ 300 g, warning chip). agy Neon XHigh R1 + verification, no P0 (`docs/review/TASK-744/review-r1.md`).
+  - DEC-274: `scripts/deploy/deploy.mjs` accepts `--local-ci` for production.
+- **Rollback rule (DEC-254, DEC-255, `docs/WORKFLOW.md` §8):** no `TENANT_SCHEMA_VERSION` bump and no D1 migration, so
+  `Rollback-Command` to `ff168f89` is safe with owner approval. Pay-unpaid journal rows written by the new code carry
+  extra JSON fields that the old code ignores.
