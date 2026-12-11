@@ -109,6 +109,8 @@ export const InvoiceItemSchema = z
     amount: num.optional(),
     balanceAmount: numOrNull,
     createdAt: z.string().optional(),
+    /** v2.1.0: last change (ISO 8601 UTC); the `updatedSince` sync resumes from it. */
+    updatedAt: z.string().nullable().optional(),
     subItems: z.array(z.object({ amount: num.optional() }).passthrough()).optional(),
   })
   .passthrough()
@@ -123,7 +125,17 @@ export const InvoicesSchema = z
 export type InvoicesResult = z.infer<typeof InvoicesSchema>
 
 export const SaveAddressSchema = z.object({ success: z.literal(true), _id: z.string().optional(), data: z.object({ _id: z.string() }).passthrough().optional() }).passthrough()
-export const PayUnpaidSchema = z.object({ success: z.literal(true), data: z.object({ count: num.optional(), cnote_no: z.array(z.string()).optional() }).passthrough().optional() }).passthrough()
+/**
+ * `JNE`, `SiCepat`, `Sap`, `iDexpress`, `JT` answer `data: <count>` with a top-level `cnote_no`; `lion`, `anteraja`,
+ * `pos`, `spx` answer `data: { cnote_no, count }` (docs "Pay unpaid").
+ */
+export const PayUnpaidSchema = z
+  .object({
+    success: z.literal(true),
+    data: z.union([num, z.object({ count: num.nullable().optional(), cnote_no: z.array(z.string().nullable()).nullable().optional() }).passthrough()]).nullable().optional(),
+    cnote_no: z.array(z.string().nullable()).nullable().optional(),
+  })
+  .passthrough()
 export const DeleteOrderSchema = z.object({ success: z.boolean() }).passthrough()
 
 const CourierScoreSchema = z.object({ total: numOrNull, delivered: numOrNull, rts: numOrNull, undelivered: numOrNull, inProgress: numOrNull, rate: numOrNull }).passthrough()
@@ -336,19 +348,29 @@ export class MengantarPublicClient {
     return { items: Array.isArray(p.data) ? p.data : [p.data], nextCursor: p.nextCursor ?? null }
   }
 
-  async invoices(query: { cursor?: string | null; size?: number; invoiceFilter?: string; dateRange?: { startDate: string; endDate: string } }): Promise<InvoicesResult> {
+  /**
+   * `updatedSince` (v2.1.0, ISO 8601): only invoices changed at or after it, oldest change first; page on with
+   * `cursor` only (a cursor of the other list shape is refused with 400).
+   */
+  async invoices(query: { cursor?: string | null; size?: number; invoiceFilter?: string; dateRange?: { startDate: string; endDate: string }; updatedSince?: string }): Promise<InvoicesResult> {
     const raw = await request(this.opts, {
       method: "GET",
       path: "/invoices",
-      query: { size: query.size ?? 50, cursor: query.cursor ?? undefined, invoiceFilter: query.invoiceFilter ?? "all", dateRange: query.dateRange ? JSON.stringify(query.dateRange) : undefined },
+      query: { size: query.size ?? 50, cursor: query.cursor ?? undefined, invoiceFilter: query.invoiceFilter ?? "all", dateRange: query.dateRange ? JSON.stringify(query.dateRange) : undefined, updatedSince: query.updatedSince },
     })
     return parse(InvoicesSchema, raw, "/invoices")
   }
 
-  async payUnpaid(courier: Courier, batchId: string) {
+  /**
+   * `idempotencyKey` (v2.1.0, optional, 24 h): a retry with the same key and body replays the first answer; a retry
+   * while the first runs gets 409 `IDEMPOTENCY_REQUEST_IN_PROGRESS`. Every error carries a `code`.
+   */
+  async payUnpaid(courier: Courier, batchId: string, idempotencyKey?: string) {
     if (!/^[0-9a-f]{24}$/i.test(batchId)) throw new MengantarError("envelope", "/order/pay-unpaid", null, "BATCH_ID_INVALID", "batch_id tidak valid.")
-    const raw = await request(this.opts, { method: "POST", path: "/order/pay-unpaid", body: { courier, batch_id: batchId } })
-    return parse(PayUnpaidSchema, raw, "/order/pay-unpaid")
+    if (idempotencyKey !== undefined && (!/^\S.{0,48}\S$|^\S$/.test(idempotencyKey) || idempotencyKey.length > 50)) throw new MengantarError("envelope", "/order/pay-unpaid", null, "IDEMPOTENCY_KEY_INVALID", "Kunci idempotensi tidak valid.")
+    const raw = await request(this.opts, { method: "POST", path: "/order/pay-unpaid", body: { courier, batch_id: batchId }, ...(idempotencyKey ? { headers: { idempotencyKey } } : {}) })
+    const out = parse(PayUnpaidSchema, raw, "/order/pay-unpaid")
+    return { ...out, idempotentReplayed: raw.headers.get("idempotent-replayed") === "true" || (out as { idempotentReplayed?: unknown }).idempotentReplayed === true }
   }
 
   /** GET /getReceiverScoreByNumberUser: one phone per call. 403 (not whitelisted) and 429 (daily limit) are thrown. */

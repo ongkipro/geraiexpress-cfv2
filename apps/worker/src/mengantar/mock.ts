@@ -34,7 +34,7 @@ export const mockFaults: {
   /** Optional top-level `balance` returned by `GET /invoices` when no cleared invoice exists (tests `topBalance` fallback). */
   topBalance?: number
   /** `POST /order/pay-unpaid` returns live Mengantar's exact HTTP 400 `"balance is not enough"` (no `code`). */
-  payUnpaid?: "live_low_balance"
+  payUnpaid?: "live_low_balance" | "in_progress" | "timeout" | "unresolved"
   /** `sellers/list` ignores the externalUserId filter and returns every seller (loose provider filter). */
   listIgnoresFilter?: true
   /** Every Public API call answers `403 IP_NOT_ALLOWED` (DEC-232 alert drill). */
@@ -70,6 +70,10 @@ const mockDropshippers = new Map<string, { id: string; name: string; phone: stri
 export const mockSeller = { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCalls: 0, deleteCalls: 0, invoiceCalls: 0, keyReadCalls: 0, listCalls: 0 }
 /** `/invoices` rows this mock seller returns (newest first by `createdAt`); tests push fixtures here. */
 export const mockInvoices: Array<Record<string, unknown>> = []
+/** `pay-unpaid` answers remembered per `idempotencyKey` (replayed with `Idempotent-Replayed: true`). */
+export const mockPayReplies = new Map<string, Record<string, unknown>>()
+export const lastPayUnpaidKey: { value: string | null } = { value: null }
+export const lastInvoiceQuery: { updatedSince: string | null } = { updatedSince: null }
 
 type MockOrder = { _id: string; ORDER_ID: string; cnote_no: string | null; batch: string; batch_id: string; isPaid: boolean; status: string; statusCategory: string; destinationMark: string; customerName?: string; DESTINATION_CODE: string | null; WEIGHT: string; COD_FEE: string; courier: string; cost: number; history: Array<{ date: string; statusCategory: string }>; /** Courier canceled before pickup (v2.0.7: deletable, refunded once). */ courierCanceledBeforePickup?: boolean; refunded?: boolean }
 /** Orders created through the mock `POST /order`, by ORDER_ID. */
@@ -328,7 +332,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
       return json(503, { success: false, code: "UPSTREAM_ERROR", message: "unavailable" })
     }
     // Newest first; cursor = index of the next item; optional dateRange filters on createdAt (WIB day).
-    const size = Math.min(50, Number(url.searchParams.get("size") ?? "50"))
+    const size = Math.min(100, Number(url.searchParams.get("size") ?? "50"))
     const start = Number(url.searchParams.get("cursor") ?? "0")
     const range = url.searchParams.get("dateRange")
     // Per seller: rows tagged with `_seller` belong only to that key (a shared dev server serves many gerai).
@@ -345,14 +349,40 @@ export const mockFetch: typeof fetch = async (input, init) => {
         return Number.isFinite(t) && t >= lo && t <= hi
       })
     }
+    // `updatedSince` (v2.1.0): changed at or after it (a row without `updatedAt` changed at `createdAt`), oldest first.
+    const since = url.searchParams.get("updatedSince")
+    const changedAt = (i: Record<string, unknown>) => Date.parse(String(i.updatedAt ?? i.createdAt))
+    if (since !== null) {
+      if (!Number.isFinite(Date.parse(since))) return json(400, { success: false, message: "updatedSince must be a date-time in ISO 8601 format, for example 2026-12-01T00:00:00.000Z" })
+      list = list.filter((i) => changedAt(i) >= Date.parse(since)).sort((a, b) => changedAt(a) - changedAt(b))
+    }
+    lastInvoiceQuery.updatedSince = since
     const page = list.slice(start, start + size)
-    const next = start + size < list.length ? String(start + size) : null
+    // Live Mengantar answers an empty string on the last page of an `updatedSince` list.
+    const next = start + size < list.length ? String(start + size) : since !== null ? "" : null
     const newestCleared = list.find((i) => i.status === "statusCleared")
     const bal = (newestCleared?.balanceAmount as number | undefined) ?? mockFaults.topBalance ?? null
     return json(200, { success: true, data: page, balance: bal, nextCursor: next })
   }
   if (/^\/api\/public\/[^/]+\/order\/pay-unpaid$/.test(p)) {
     mockSeller.payUnpaidCalls++
+    const payKey = new Headers(init?.headers).get("idempotencyKey")
+    lastPayUnpaidKey.value = payKey
+    if (mockFaults.payUnpaid === "in_progress") {
+      delete mockFaults.payUnpaid
+      return json(409, { success: false, code: "IDEMPOTENCY_REQUEST_IN_PROGRESS", message: "in progress" })
+    }
+    if (mockFaults.payUnpaid === "unresolved") {
+      delete mockFaults.payUnpaid
+      return json(409, { success: false, code: "IDEMPOTENCY_REQUEST_UNRESOLVED", message: "unresolved" })
+    }
+    // The answer is lost before Mengantar pays (nothing charged).
+    if (mockFaults.payUnpaid === "timeout") {
+      delete mockFaults.payUnpaid
+      throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
+    }
+    const replay = payKey ? mockPayReplies.get(payKey) : undefined
+    if (replay) return new Response(JSON.stringify({ ...replay, idempotentReplayed: true }), { status: 200, headers: { "content-type": "application/json", "Idempotent-Replayed": "true" } })
     if (mockFaults.payUnpaid === "live_low_balance") {
       delete mockFaults.payUnpaid
       return json(400, { success: false, message: "balance is not enough" })
@@ -368,7 +398,11 @@ export const mockFetch: typeof fetch = async (input, init) => {
       o.statusCategory = "PENDING PICKUP"
       o.history.push({ date: jakartaNow(), statusCategory: "PENDING PICKUP" })
     }
-    return json(200, { success: true, data: { count: hit.length, cnote_no: hit.map((o) => o.cnote_no) } })
+    // JT-family couriers answer `data: <count>` with a top-level `cnote_no`; lion/anteraja/pos/spx nest both.
+    const nested = ["lion", "anteraja", "pos", "spx"].includes(String(body.courier))
+    const reply = nested ? { success: true, data: { count: hit.length, cnote_no: hit.map((o) => o.cnote_no) } } : { success: true, data: hit.length, cnote_no: hit.map((o) => o.cnote_no) }
+    if (payKey) mockPayReplies.set(payKey, reply)
+    return json(200, reply)
   }
   if (/^\/api\/public\/[^/]+\/order$/.test(p) && init?.method === "DELETE") {
     mockSeller.deleteCalls++
@@ -419,8 +453,11 @@ export const mockFetch: typeof fetch = async (input, init) => {
         data[k] = { unsupported: false, unsupported_cod: true, price: 0, discountPercent: 0, discount: 0, codFee: 0, cargoPrice, cargoDiscount, cargoDiscountExtra, cargoEstimatedPrice: cargoPrice, cargoEstimatedSpecialPrice: cargoPrice - cargoDiscount - cargoDiscountExtra, minimumWeightCargo: 5, estimate_delivery: "3 - 5 hari" }
         continue
       }
-      const price = base[k]! * weight
-      const discount = Math.floor((price * bps) / 10000)
+      // Lion Minipack (v2.2.0): a keyed `lion` estimate of at most 0.3 kg is priced at the Minipack rate with its own
+      // discount (10 %), unless `mockUnsupported` holds `lionMinipack` (route or account without Minipack).
+      const minipack = k === "lion" && !publicEstimate && Number(url.searchParams.get("weight") ?? "1") <= 0.3 && !mockUnsupported.has("lionMinipack")
+      const price = minipack ? 8000 : base[k]! * weight
+      const discount = Math.floor((price * (minipack ? 1000 : bps)) / 10000)
       const extraBps = mockDiscountExtraBps.get(k) ?? 0
       const discountExtra = Math.floor((price * extraBps) / 10000)
       const heavy = ["anteraja", "pos", "spx"].includes(k) && weight > 50
@@ -429,8 +466,9 @@ export const mockFetch: typeof fetch = async (input, init) => {
         unsupported_cod: false,
         unsupportedPickup: k === "SiCepat" && mockUnsupported.has("SiCepatPickup"),
         price,
-        discountPercent: bps / 100,
+        discountPercent: minipack ? 10 : bps / 100,
         discount,
+        ...(minipack ? { isMinipack: true, price1kg: base.lion!, minipackDiscount: base.lion! - price } : {}),
         codFee: fee,
         estimatedPrice: price + fee,
         discountExtra,
@@ -492,6 +530,9 @@ export function resetMock() {
   idempotent.clear()
   Object.assign(mockSeller, { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCalls: 0, deleteCalls: 0, invoiceCalls: 0, keyReadCalls: 0, listCalls: 0 })
   mockInvoices.length = 0
+  mockPayReplies.clear()
+  lastPayUnpaidKey.value = null
+  lastInvoiceQuery.updatedSince = null
   mockCodFeeUnstable.on = false
   mockCodFeeUnstable.n = 0
   for (const k of Object.keys(mockFaults)) delete mockFaults[k as keyof typeof mockFaults]

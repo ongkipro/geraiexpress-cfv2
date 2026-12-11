@@ -369,7 +369,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/quotes", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const input = parseQuoteInput(await body(c), await quoteOrigin(c))
-    const q = await runQuote(c.env, m.tenantId, input, now(), { skipObserve: isDemoTenantSlug(m.tenantSlug) })
+    const q = await runQuote(c.env, m.tenantId, input, now(), { skipObserve: isDemoTenantSlug(m.tenantSlug), minipack: true })
     const view = m.role === "gerai_admin" ? q.cards.map(ownerCard) : q.cards.map(cashierCard)
     return ok(projectFor(m.role, { cards: view, medals: q.medals, quotedAt: q.quotedAt, expiresAt: q.expiresAt }))
   })
@@ -377,7 +377,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const m = c.get("membership")!
     const b = await body(c)
     const input = parseQuoteInput(b, await quoteOrigin(c))
-    const q = await runQuote(c.env, m.tenantId, input, now())
+    const q = await runQuote(c.env, m.tenantId, input, now(), { minipack: true })
     const card = q.cards.find((x) => x.serviceCode === b.serviceCode && x.available)
     if (!card) throw new AppError(409, "SERVICE_UNAVAILABLE", "Layanan ini tidak tersedia lagi. Pilih ekspedisi lain.")
     const vault = vaultFor(c.env, m.tenantId)

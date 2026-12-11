@@ -2550,3 +2550,21 @@ the rest. Each finding was checked in the code before it was changed.
   EMAIL_ALREADY_REGISTERED` → `existing_account_required` (paste-your-own-key). No code change.
 - Open: no real production Partner registration recorded; partner Webhook Secret still with the owner (TASK-742);
   CI flake `exceptions.test.ts:147` watched. Next action in `STATUS.md` § Next item 0.
+
+## 2026-12-11 — TASK-744 follow Mengantar Public API 2.1.0–2.2.0 (DEC-273, R4)
+
+- Source: Mengantar release note 2026-12-09 (owner PDF) and the live Public API docs read 2026-12-11 (sandbox host
+  `llms.txt` + pages) against the 2.0.7 snapshot: new since our last sync (2.0.9) are pay-unpaid `idempotencyKey` and
+  error `code`s, invoices `updatedSince` / `updatedAt`, Lion Minipack (2.2.0) and the Ticket endpoints.
+- `packages/mengantar-sdk`: `invoices({ updatedSince })`, `updatedAt`; `payUnpaid(courier, batch, key?)` with both
+  answer shapes (`data: <count>` + top-level `cnote_no` for JNE/SiCepat/Sap/iDexpress/JT was read as an unexpected
+  shape before and only settled by the read-back).
+- Vault: pay-unpaid sends a key and re-sends a lost one (retired once Mengantar decided it); pending rescan by
+  `updatedSince` (100 × 10 a run, continued by a new queue message). Quote: Lion ≤ 300 g at its own weight on the
+  counter only, `Minipack` chip + weight warning, cost = Mengantar net, no verifier feed, COD tariff guard.
+- Checks: `pnpm check` PASS (unit 315, Worker 70 files / 584 tests, bundle-audit PASS); e2e `quote`, `bulk`,
+  `checkout` 21/21 on phone-390 + desktop-1280; Minipack row screenshots at 390 and 1280 reviewed.
+- Review: agy Neon XHigh R1 (no P0; 5 P1 / 5 P2 / 2 P3) + verification (2 new P1, 1 P2), all fixed or declined with
+  reasons in `docs/review/TASK-744/review-r1.md`.
+- Not done here: the Ticket feature (TASK-745, owner: sidebar menu + page); `~/Projects/mengantar-documentation` and the
+  `mengantar-api` skill reference still describe 2.0.7 (owner-only repo; not touched).

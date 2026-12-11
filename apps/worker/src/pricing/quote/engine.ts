@@ -134,17 +134,23 @@ export interface CardBase {
   providerWeightKg: number
   eta: string | null
   dropOffOnly: boolean
+  /** Priced at the Lion Minipack rate: Lion cancels the parcel if it weighs more than 0.3 kg. */
+  minipack: boolean
   available: boolean
   unavailableReason: string | null
 }
 
+/** Lion Minipack (Mengantar 2.2.0): a `lion` parcel of at most 0.3 kg, sent at its own weight, may get the Minipack rate. */
+export const MINIPACK_MAX_GRAM = 300
+
 /** Which services can be quoted for this request, and at which provider weight (cargo rules, mode, prefs). */
-export function eligibleServices(catalog: CatalogEntry[], disabledCouriers: Set<string>, input: QuoteInput): Array<{ entry: CatalogEntry; billable: number; weightKg: number; reason: string | null }> {
+export function eligibleServices(catalog: CatalogEntry[], disabledCouriers: Set<string>, input: QuoteInput, minipack = false): Array<{ entry: CatalogEntry; billable: number; weightKg: number; reason: string | null }> {
   return catalog
     .filter((c) => !disabledCouriers.has(c.courier_code))
     .map((c) => {
       const billable = billableGram(c.service_code, input.actualWeightGram, input.dims)
-      const weightKg = providerWeightKg(billable, c.min_weight_gram ?? 1000, c.rounding_tolerance_gram)
+      // Lion checks the weight sent for Minipack, so a parcel within its limit goes at its own weight, not the 1 kg minimum.
+      const weightKg = minipack && c.service_code === "lion" && billable <= MINIPACK_MAX_GRAM ? billable / 1000 : providerWeightKg(billable, c.min_weight_gram ?? 1000, c.rounding_tolerance_gram)
       let reason: string | null = null
       // DFOD collects the shipping fee as COD, so only `none` sends `goodsValue`.
       const nonCod = input.mode === "none"

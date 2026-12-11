@@ -106,6 +106,8 @@ export interface ObservedRate {
   minimumWeightCargo: number | null
   /** Only with an `isDangerousGoods=true` estimate. */
   dgSupported?: boolean | null
+  /** `lion` priced at the Lion Minipack rate (v2.2.0: ≤ 0.3 kg, qualifying account); its discount is Minipack's own. */
+  minipack?: boolean
   eta: string | null
 }
 
@@ -947,6 +949,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         cargoEstimatedSpecialPrice: n(r.cargoEstimatedSpecialPrice),
         minimumWeightCargo: n(r.minimumWeightCargo),
         dgSupported: typeof r.isDangerousGoodsSupported === "boolean" ? r.isDangerousGoodsSupported : null,
+        minipack: r.isMinipack === true,
         eta: t(r.estimate_delivery) ?? t(r.estimatedDate),
       }
     }
@@ -1345,8 +1348,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; mengantar_batch_object_id: string | null; mengantar_order_code: string | null }) | null
     if (!s) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
     if (s.dispatch_state !== "provider_unpaid_hold" || !s.mengantar_batch_object_id) return { ok: false, error: { status: 409, code: "NOT_UNPAID_HOLD", message: "Kiriman ini tidak menunggu saldo." } }
-    // `POST /order/pay-unpaid` has no idempotency key: one call per batch at a time, and after an unknown outcome the
-    // order is read back first instead of paying again (ADR-0004).
+    // One call per batch at a time, and after an unknown outcome the order is read back first instead of paying again
+    // (ADR-0004). Each call also carries its journal key as Mengantar's `idempotencyKey` (v2.1.0), so a request
+    // Mengantar is still running is refused instead of paying the batch a second time.
     // The fence is taken before the first await and released only by this invocation.
     const fence = `pay:${s.mengantar_batch_object_id}`
     if (this.dispatching.has(fence)) return { ok: false, error: { status: 409, code: "PAY_IN_PROGRESS", message: "Pembayaran ke Mengantar sedang diproses. Tunggu sebentar." } }
@@ -1356,7 +1360,25 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
       // Any unresolved attempt for ANY INV of this batch (pay-unpaid settles the whole batch) → read back, never pay.
       const unresolved = unresolvedBatchPay(sql, s.mengantar_batch_object_id)
-      const idem = `gx-pay-${slug}-${now}-${crypto.randomUUID().slice(0, 8)}`
+      // At most 50 characters (Mengantar's key limit): `gx-pay-` + a UUID.
+      const idem = `gx-pay-${crypto.randomUUID()}`
+      // The key Mengantar remembers (24 h from its first use): after an attempt whose answer never arrived and that was
+      // later closed as unpaid (by a read-back, manual or `recoverUnpaid`), the next payment sends that same key again, so
+      // Mengantar replays its answer or refuses while it still runs, instead of running a second payment. A key Mengantar
+      // answered for certain (a 4xx it decided, a replay, `UNRESOLVED`) is retired: the next payment uses a new one.
+      const providerKey = unresolved
+        ? idem
+        : (sql
+            .exec<{ k: string }>(
+              `SELECT j.idempotency_key AS k FROM dispatch_journal j WHERE j.op = 'pay_unpaid' AND j.state = 'failed'
+                 AND json_extract(j.request_json, '$.providerKey') = j.idempotency_key AND j.created_at > ?2
+                 AND (json_extract(j.request_json, '$.batch_id') = ?1 OR j.slug IN (SELECT slug FROM shipments WHERE mengantar_batch_object_id = ?1))
+                 AND NOT EXISTS (SELECT 1 FROM dispatch_journal x WHERE x.op = 'pay_unpaid' AND json_extract(x.request_json, '$.providerKey') = j.idempotency_key AND json_extract(x.request_json, '$.retired') = 1)
+               ORDER BY j.created_at DESC LIMIT 1`,
+              s.mengantar_batch_object_id,
+              now - 23 * 3_600_000,
+            )
+            .toArray()[0]?.k ?? idem)
       // An API key pays the whole held batch: every held INV of it counts once against its daily cap.
       const capped = this.ctx.storage.transactionSync((): "cap" | "reserved" | "already" | null => {
         let r: "cap" | "reserved" | "already" | null = null
@@ -1365,11 +1387,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
           r = reserveApiSpend(sql, apiSpend, held.map((h) => ({ slug: h.slug, amount: spendAmount(latestQuote(sql, h.slug)) })), now)
           if (r === "cap") return r
         }
-        sql.exec("INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, created_at, updated_at) VALUES (?, ?, 'pay_unpaid', 'in_flight', ?, ?, ?)", idem, slug, JSON.stringify({ batch_id: s.mengantar_batch_object_id, readBackOnly: unresolved }), now, now)
+        sql.exec("INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, created_at, updated_at) VALUES (?, ?, 'pay_unpaid', 'in_flight', ?, ?, ?)", idem, slug, JSON.stringify({ batch_id: s.mengantar_batch_object_id, readBackOnly: unresolved, providerKey: unresolved ? null : providerKey }), now, now)
         return r
       })
       if (capped === "cap") return { ok: false, error: CAP_REACHED }
-      return await this.payUnpaidFenced(tenantId, slug, actorId, s, publicClient(this.env, key.key, tenantId), idem, unresolved)
+      return await this.payUnpaidFenced(tenantId, slug, actorId, s, publicClient(this.env, key.key, tenantId), idem, unresolved, providerKey)
     } finally {
       this.dispatching.delete(fence)
     }
@@ -1383,6 +1405,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     client: ReturnType<typeof publicClient>,
     idem: string,
     unresolved: boolean,
+    providerKey: string = idem,
   ): Promise<{ ok: true; value: { state: string; awb: string | null } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const sql = this.ctx.storage.sql
     let payError: string | null = unresolved ? "previous attempt unresolved" : null
@@ -1390,15 +1413,21 @@ export class GeraiVaultDO extends DurableObject<Env> {
     let accepted = acceptedBatchPay(sql, s.mengantar_batch_object_id)
     try {
       if (!unresolved) {
-        await client.payUnpaid(s.courier_code as Courier, s.mengantar_batch_object_id!)
+        await client.payUnpaid(s.courier_code as Courier, s.mengantar_batch_object_id!, providerKey)
         accepted = true
       }
     } catch (err) {
-      const e = err as { ambiguous?: boolean; code?: string | null; message?: string; status?: number | null }
+      const e = err as { ambiguous?: boolean; code?: string | null; message?: string; status?: number | null; idempotentReplayed?: boolean }
       // Only a 4xx answer proves nothing was paid — except "no unpaid orders in this batch" (lion, anteraja, pos, spx),
       // which says the batch is already paid: the read-back below records it.
       const nothingToPay = /no unpaid orders/i.test(e.message ?? "")
-      if (!nothingToPay && !e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500) {
+      // The same key still running, or a first run that never finished (it may have paid part of the batch): unknown.
+      const unknownRun = e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS" || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED"
+      // Mengantar answered this key for certain (an unresolved key is never run again; a decided 4xx, e.g. a low balance,
+      // would be replayed to every retry): retire it. 401/403/408/429 are refused before the key is looked at.
+      const decided = e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED" || e.idempotentReplayed === true || (!e.ambiguous && !unknownRun && typeof e.status === "number" && e.status >= 400 && e.status < 500 && ![401, 403, 408, 429].includes(e.status))
+      if (decided) sql.exec("UPDATE dispatch_journal SET request_json = json_set(request_json, '$.retired', 1) WHERE idempotency_key = ?", idem)
+      if (!nothingToPay && !unknownRun && !e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500) {
         this.ctx.storage.transactionSync(() => sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", `${e.code}: ${e.message}`.slice(0, 300), Date.now(), idem))
         // Live Mengantar production returns HTTP 400 `{"success":false,"message":"balance is not enough"}` with no `code` (TASK-604).
         const lowBal = e.code === "INSUFFICIENT_BALANCE" || /balance.*not.*enough|insufficient.*balance|saldo.*tidak.*cukup/i.test(e.message ?? "")
@@ -1771,7 +1800,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   /**
    * One bounded `/invoices` sync (spec 09 §4): newest first, size 50, at most 5 pages, stop at the first page whose
    * rows are all already final in the mirror. Serialized per tenant; a run already in flight is joined.
-   * `pending_rescan` re-reads non-final mirror rows by date range (daily). Manual runs: 1 per 30 s.
+   * `pending_rescan` reads the invoices changed since its last pass (`updatedSince`, daily). Manual runs: 1 per 30 s.
    */
   async financeSync(tenantId: string, trigger: "cron" | "mutation" | "manual" | "pending_rescan", now: number = Date.now()): Promise<{ ok: true; value: FinanceRun } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
     const refused = this.refusal(tenantId)
@@ -1809,33 +1838,45 @@ export class GeraiVaultDO extends DurableObject<Env> {
     let topBalance: number | null = null
     try {
       if (trigger === "pending_rescan") {
-        // Non-final rows: re-read their creation date range (spec 09 §4). Live Mengantar parses `dateRange` as UTC
-        // timestamps (equal bare `YYYY-MM-DD` strings return 0 rows, TASK-604), so always send full ISO day bounds.
-        // Any legacy bare-date `rescan_range` (saved in WIB before this release) is discarded alongside its cursor so
-        // `00:00–06:59 WIB` rows are never dropped and a stale cursor is never sent against a mutated range.
-        const utcDay = (t: number) => new Date(t).toISOString().slice(0, 10)
-        const isIso = (d: string) => /^\d{4}-\d{2}-\d{2}T/.test(d)
+        // Changed rows only (`updatedSince`, v2.1.0; spec 09 §4): every invoice that changed since the last pass,
+        // oldest change first, also one created long ago (a top-up that cleared later). The mark is the last
+        // `updatedAt` read minus 5 minutes (Mengantar: a change can become visible just after a later one); rows
+        // come back again, and `applyInvoice` sets amounts, never adds. An unfinished pass keeps its mark and cursor.
+        // `rescan_range` holds `{ updatedSince }`; any other shape (the old date range) starts a fresh pass.
         const saved = sql.exec<{ c: string | null; r: string | null }>("SELECT rescan_cursor AS c, rescan_range AS r FROM finance_sync_state WHERE id = 1").one()
-        const parsed = saved.r ? (JSON.parse(saved.r) as { startDate: string; endDate: string }) : null
-        const validSaved = parsed !== null && isIso(parsed.startDate) && isIso(parsed.endDate)
-        let range: { startDate: string; endDate: string } | null = validSaved ? parsed : null
-        let cursor: string | null = validSaved ? saved.c : null
-        if (!range) {
-          const span = sql.exec<{ lo: number | null; hi: number | null }>("SELECT MIN(provider_created_at) AS lo, MAX(provider_created_at) AS hi FROM mengantar_invoice_mirror WHERE status IS NULL OR status NOT IN ('statusCleared','statusExpired')").one()
-          range = span.lo !== null && span.hi !== null ? { startDate: `${utcDay(span.lo)}T00:00:00.000Z`, endDate: `${utcDay(span.hi)}T23:59:59.999Z` } : null
+        let mark: string | null = null
+        let seen: number | null = null
+        try {
+          const v = saved.r ? (JSON.parse(saved.r) as { updatedSince?: unknown; seen?: unknown }) : null
+          if (typeof v?.updatedSince === "string" && Number.isFinite(Date.parse(v.updatedSince))) mark = v.updatedSince
+          if (typeof v?.seen === "string" && Number.isFinite(Date.parse(v.seen))) seen = Date.parse(v.seen)
+        } catch {
+          mark = null
         }
-        if (range) {
-          do {
-            const page = await client.invoices({ cursor, size: 50, dateRange: range })
-            result.pages++
-            this.ctx.storage.transactionSync(() => {
-              for (const item of page.data) this.tallyInvoice(result, applyInvoice(sql, item as Record<string, unknown>, now))
-            })
-            cursor = page.nextCursor ?? null
-          } while (cursor && result.pages < 5)
-          result.capped = !!cursor
+        let cursor: string | null = mark ? saved.c : null
+        if (!mark) {
+          // First pass: from the oldest row not yet final (its changes cannot predate its creation), else from now.
+          const lo = sql.exec<{ lo: number | null }>("SELECT MIN(provider_created_at) AS lo FROM mengantar_invoice_mirror WHERE status IS NULL OR status NOT IN ('statusCleared','statusExpired')").one().lo
+          mark = new Date((lo ?? now) - 5 * 60_000).toISOString()
         }
-        sql.exec("UPDATE finance_sync_state SET last_pending_rescan_at = ?, rescan_cursor = ?, rescan_range = ? WHERE id = 1", now, cursor, cursor && range ? JSON.stringify(range) : null)
+        // `seen`: the newest change read so far in an unfinished pass (kept across runs, so a capped pass moves on).
+        let last = cursor && seen !== null ? seen : Date.parse(mark)
+        do {
+          // Every change counts here (each paid batch too): 100 a page, up to 10 pages a run.
+          const page = await client.invoices({ cursor, size: 100, updatedSince: mark })
+          result.pages++
+          this.ctx.storage.transactionSync(() => {
+            for (const item of page.data) {
+              this.tallyInvoice(result, applyInvoice(sql, item as Record<string, unknown>, now))
+              const t = Date.parse(String((item as { updatedAt?: unknown; createdAt?: unknown }).updatedAt ?? (item as { createdAt?: unknown }).createdAt ?? ""))
+              if (Number.isFinite(t) && t > last) last = t
+            }
+          })
+          cursor = page.nextCursor || null
+        } while (cursor && result.pages < 10)
+        result.capped = !!cursor
+        const next = cursor ? { updatedSince: mark, seen: new Date(last).toISOString() } : { updatedSince: new Date(Math.max(Date.parse(mark), last - 5 * 60_000)).toISOString() }
+        sql.exec("UPDATE finance_sync_state SET last_pending_rescan_at = ?, rescan_cursor = ?, rescan_range = ? WHERE id = 1", now, cursor, JSON.stringify(next))
       } else {
         // Newest first until a fully known final page; then, with the remaining page budget, continue an unfinished
         // backfill from the stored cursor (a capped history is completed over the next runs, never orphaned).
@@ -1877,7 +1918,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         const finalBalance = b.balance ?? topBalance
         if (finalBalance !== null) sql.exec("UPDATE mengantar_connections SET synced_balance_idr = ?, last_invoice_synced_at = ?, last_sync_status = 'ok'", finalBalance, now)
         else sql.exec("UPDATE mengantar_connections SET last_invoice_synced_at = ?, last_sync_status = 'ok'", now)
-        if (result.capped) sql.exec("INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, detail, created_at) VALUES (?, 'sync', 'balance_gap', '', 'Mutasi lebih dari 5 halaman; sisanya diperiksa pada sinkronisasi berikutnya.', ?) ON CONFLICT(invoice_id, kind, shipment_slug) DO UPDATE SET resolved_at = NULL", crypto.randomUUID(), now)
+        if (result.capped) sql.exec("INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, detail, created_at) VALUES (?, 'sync', 'balance_gap', '', 'Mutasi terlalu banyak untuk satu kali sinkronisasi; sisanya diperiksa pada sinkronisasi berikutnya.', ?) ON CONFLICT(invoice_id, kind, shipment_slug) DO UPDATE SET resolved_at = NULL", crypto.randomUUID(), now)
         else if (trigger !== "pending_rescan") sql.exec("UPDATE finance_discrepancies SET resolved_at = ? WHERE invoice_id = 'sync' AND resolved_at IS NULL", now)
         // A later run that links an earlier unmatched row (or a now-consistent balance) closes the old flag.
         sql.exec(
@@ -1895,6 +1936,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // (IP_NOT_ALLOWED, a permission refusal) has another cause and must not spend the tenant's 6 h heal slot.
       if (err instanceof MengantarError && err.status === 403 && !err.code && /^not allowed\.?$/i.test(err.message.trim())) result.keyRejected = true
       sql.exec("UPDATE finance_sync_state SET running_since = NULL, last_error = ? WHERE id = 1", result.error)
+      // A refused cursor must not wedge the daily pass: the next one restarts from the same mark.
+      if (trigger === "pending_rescan" && err instanceof MengantarError && err.status === 400) sql.exec("UPDATE finance_sync_state SET rescan_cursor = NULL WHERE id = 1")
       sql.exec("UPDATE mengantar_connections SET last_sync_status = 'error'")
     }
     if (!result.error) result.recovery = await this.recoverUnpaid(tenantId, Date.now())

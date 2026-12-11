@@ -6,7 +6,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { roundIdr, signedAmountIdr } from "../../src/do/gerai-vault/finance"
 import { hostCache } from "../../src/host/lookup"
-import { mockFaults, mockInvoices, mockSeller, resetMock } from "../../src/mengantar/mock"
+import { lastInvoiceQuery, mockFaults, mockInvoices, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
@@ -298,6 +298,38 @@ describe("finance sync", () => {
     mockInvoices.push({ _id: "lv7", type: "typeWithdraw", status: "statusCleared", amount: 10000, total: 10000, balanceAmount: 51812, createdAt: iso(7) })
     await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("UPDATE finance_sync_state SET last_manual_at = 0"))
     expect(await t.vault.financeSync(t.tenantId, "manual")).toMatchObject({ ok: true, value: { gaps: 1, balance: 51812 } })
+  })
+
+  it("pending_rescan reads only invoices changed since its mark (updatedSince), then moves the mark (TASK-744)", async () => {
+    const t = await checkoutGerai("financeubah")
+    mockInvoices.push({ _id: "u1", type: "typeAddBalance", status: "statusPending", amount: 50000, balanceAmount: null, createdAt: "2026-10-01T02:00:00.000Z", updatedAt: "2026-10-01T02:00:00.000Z" })
+    await t.vault.financeSync(t.tenantId, "manual")
+    // Cleared weeks later: only its updatedAt moves, its creation date does not.
+    Object.assign(mockInvoices[0]!, { status: "statusCleared", balanceAmount: 50000, updatedAt: "2026-11-20T03:00:00.000Z" })
+    expect(await t.vault.financeSync(t.tenantId, "pending_rescan")).toMatchObject({ ok: true, value: { balance: 50000, rows: 1 } })
+    expect(lastInvoiceQuery.updatedSince).toBe("2026-10-01T01:55:00.000Z")
+    const mark = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ r: string; c: string | null }>("SELECT rescan_range AS r, rescan_cursor AS c FROM finance_sync_state WHERE id = 1").one())
+    expect(JSON.parse(mark.r)).toEqual({ updatedSince: "2026-11-20T02:55:00.000Z" })
+    expect(mark.c).toBeNull()
+    // The next pass starts from that mark: the unchanged row comes back only inside the 5-minute overlap.
+    await t.vault.financeSync(t.tenantId, "pending_rescan")
+    expect(lastInvoiceQuery.updatedSince).toBe("2026-11-20T02:55:00.000Z")
+  })
+
+  it("a capped updatedSince pass continues from its cursor and then moves the mark past what it read (TASK-744)", { timeout: 40_000 }, async () => {
+    const t = await checkoutGerai("financebanyak")
+    const at = (i: number) => new Date(Date.UTC(2026, 10, 1, 0, i)).toISOString()
+    mockInvoices.push({ _id: "pend-old", type: "typeAddBalance", status: "statusPending", amount: 1000, balanceAmount: null, createdAt: at(0), updatedAt: at(0) })
+    await t.vault.financeSync(t.tenantId, "manual")
+    for (let i = 1; i <= 1100; i++) mockInvoices.push({ _id: `chg-${i}`, type: "typeAddBalance", status: "statusCleared", amount: 1000, balanceAmount: 1000 * i, createdAt: at(i), updatedAt: at(i) })
+    const first = await t.vault.financeSync(t.tenantId, "pending_rescan")
+    expect(first).toMatchObject({ ok: true, value: { capped: true } })
+    const second = await t.vault.financeSync(t.tenantId, "pending_rescan")
+    expect(second).toMatchObject({ ok: true, value: { capped: false } })
+    const saved = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ r: string; c: string | null }>("SELECT rescan_range AS r, rescan_cursor AS c FROM finance_sync_state WHERE id = 1").one())
+    expect(saved.c).toBeNull()
+    // The newest change read was minute 1100: the next pass starts 5 minutes before it, not from the old mark.
+    expect(JSON.parse(saved.r)).toEqual({ updatedSince: new Date(Date.parse(at(1100)) - 5 * 60_000).toISOString() })
   })
 
   it("pending_rescan discards legacy bare WIB rescan_range + stale cursor so 00:00–06:59 WIB rows are never dropped (TASK-604)", async () => {

@@ -89,6 +89,7 @@ export async function checkBatch(env: Env, tenantId: string, batchId: string, no
     let check: RowCheck
     try {
       const input = parseQuoteInput({ destinationAreaId: area.id, weightGram: r.weight_gram, lengthCm: r.length_cm, widthCm: r.width_cm, heightCm: r.height_cm, mode, codGoodsIdr: r.cod_goods_idr, declaredValueIdr: r.declared_value_idr }, origin)
+      // Paket Massal weights are typed estimates with no per-row Minipack warning: Lion keeps its 1 kg minimum (DEC-273).
       const q = await runQuote(env, tenantId, input, now, { rateKey: `bulkquote:${tenantId}`, perMinute: 240, serviceCode })
       const card = q.cards.find((c) => c.serviceCode === serviceCode)
       if (!card || !card.available) check = { kind: "needs_fix", errors: [card?.unavailableReason?.replace(/\.$/, "") ?? "Kurir tidak melayani rute"] }

@@ -30,6 +30,7 @@ export interface QuoteCard {
   billableWeightGram: number
   eta: string | null
   dropOffOnly: boolean
+  minipack?: boolean
   available: boolean
   unavailableReason: string | null
   publishShippingIdr: number
@@ -547,8 +548,10 @@ export function CourierResults({
                               <span className="hidden min-w-0 break-words @3xl:inline">{serviceOf(c)}</span>
                               {c.available && medal ? <span className="rounded-full bg-safe-bg px-1.5 py-px text-xs font-semibold text-safe">{medal}</span> : null}
                               {c.available && c.dropOffOnly ? <span className="rounded-full bg-slate-100 px-1.5 py-px text-xs font-medium text-slate-600">Antar sendiri</span> : null}
+                              {c.available && c.minipack ? <span className="rounded-full bg-slate-100 px-1.5 py-px text-xs font-medium text-slate-600">Minipack</span> : null}
                             </span>
                             {c.available && rule ? <span className="w-fit rounded-md bg-warn-bg px-1.5 py-0.5 text-xs text-warn">{rule}</span> : null}
+                            {c.available && c.minipack ? <span className="w-fit rounded-md bg-warn-bg px-1.5 py-0.5 text-xs text-warn">Maks. 0,3 kg, lebih berat dibatalkan Lion</span> : null}
                           </span>
                           {/* Rules and refusal reasons wrap (never truncated) and describe the radio for assistive tech. */}
                           {/* Stacked rows: the estimate and `Buat Kiriman` share one line, so the button never widens the price column

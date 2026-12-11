@@ -79,6 +79,18 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-745 (Tiket: Mengantar complaints and claims in GeraiExpress, DEC-273 §4, R3):**
+  OPEN (owner 2026-12-11: "nanti kau buat sistemnya -> menu sidebar dan halamannya (tiket)"). Requirement: the owner
+  raises, follows and replies to Mengantar shipment tickets and claims (`/ticket` endpoints: create, attachment upload,
+  list with changes, detail, reply, summary) from a `Tiket` sidebar entry and its page, linked from Detail Kiriman;
+  status changes are polled (Mengantar sends no ticket webhook yet). Starts with a screen contract and the role rules
+  (Kasir view, Super Admin read-only). Done when: spec + visual contract accepted, `pnpm check` and the new e2e pass on
+  390/768/1280, one sandbox ticket round-trip recorded.
+- **TASK-744 (Follow Mengantar Public API 2.1.0–2.2.0: pay-unpaid key, invoices `updatedSince`, Lion Minipack, DEC-273, R4):**
+  DONE 2026-12-11 (branch `task-744`; review `docs/review/TASK-744/review-r1.md`). Requirement: DEC-273 §1–3. Done
+  when: `pnpm check` passes (new tests in `test/finance/recovery.test.ts`, `test/finance/finance.test.ts`,
+  `test/pricing/quote.test.ts`), `e2e/quote.spec.ts`, `e2e/bulk.spec.ts`, `e2e/checkout.spec.ts` pass on 390 and 1280,
+  and the agy Neon XHigh review has no open P0/P1.
 - **TASK-743 (Cek Ongkir tidy-up: counter price, goods value in view, folded options, DEC-272, R2):**
   DONE 2026-12-10 (branch `task-743`; UAT `docs/review/TASK-743/uat.md`). Requirement: Cek Ongkir shows each courier's
   price as the customer pays it, keeps the fields that decide eligibility in view, folds the rest, and never shows a

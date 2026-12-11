@@ -4,7 +4,7 @@
 import { healRejectedKey } from "../../do/gerai-vault/credentials/rotation"
 import { vaultFor } from "../../do/gerai-vault/stub"
 
-export type FinanceMessage = { tenant_id: string; trigger: "cron" | "pending_rescan" }
+export type FinanceMessage = { tenant_id: string; trigger: "cron" | "pending_rescan"; /** Continuations of one capped pending rescan. */ step?: number }
 
 export async function enqueueFinanceSync(env: Env, trigger: FinanceMessage["trigger"], page = 500): Promise<number> {
   // Every connected gerai, a page at a time: no gerai is left out when there are more than one page of them.
@@ -38,6 +38,12 @@ export async function consumeFinanceBatch(batch: MessageBatch<FinanceMessage>, e
       if (!r.ok && r.refused === "TENANT_NOT_READY") msg.retry({ delaySeconds: 120 })
       // A daily rescan that hit a provider error is retried (the next one is a day away).
       else if (r.ok && m.trigger === "pending_rescan" && r.value.error && r.value.error !== "NO_KEY") msg.retry({ delaySeconds: 300 })
+      // More changes than one run reads: continue the same pass in 2 minutes with a new message (bounded by `step`,
+      // so it never spends the queue's retry budget meant for errors).
+      else if (r.ok && m.trigger === "pending_rescan" && r.value.capped && (m.step ?? 0) < 20) {
+        await env.FINANCE_SYNC_QUEUE.send({ tenant_id: m.tenant_id, trigger: "pending_rescan", step: (m.step ?? 0) + 1 } satisfies FinanceMessage, { delaySeconds: 120 })
+        msg.ack()
+      }
       else msg.ack()
     } catch {
       msg.retry({ delaySeconds: 60 })

@@ -7,7 +7,7 @@ import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { hostCache } from "../../src/host/lookup"
 import { mockCodFeeUnstable, mockDiscountBps, mockUnsupported, resetMock } from "../../src/mengantar/mock"
-import { buildCard, priceOf } from "../../src/pricing/quote/engine"
+import { buildCard, eligibleServices, priceOf } from "../../src/pricing/quote/engine"
 import { appUser } from "../onboarding/helpers"
 import { appPost, seedConnected } from "../webhooks/helpers"
 
@@ -63,7 +63,7 @@ describe("five collection modes (mock: JT publish 12.500, 20 % discount → N 10
     const row = (codFee: number) => ({ unsupported: false, unsupportedCod: false, unsupportedPickup: false, price: 12000, discount: 2400, discountPercent: 20, codFee, estimatedPrice: 12000 + codFee, estimatedSpecialPrice: 9600 + codFee, cargoPrice: null, cargoDiscount: null, cargoEstimatedPrice: null, cargoEstimatedSpecialPrice: null, minimumWeightCargo: null, eta: "2 - 3 hari" })
     const p = priceOf("regular", row(5560))!
     expect(p).toMatchObject({ P: 12000, N: 9600, F: 5560, observedBps: 2000 })
-    const c = buildCard({ serviceCode: "JT", courierCode: "JT", courierName: "J&T", name: "J&T", serviceClass: "regular", billableWeightGram: 1000, providerWeightKg: 1, eta: null, dropOffOnly: false, available: true, unavailableReason: null }, p, { originAreaId: ORIGIN, destinationAreaId: DEST, mode: "buyer_bears_fee", actualWeightGram: 1000, dims: null, codGoodsIdr: 150000, packingIdr: 3000, serviceFeeIdr: 0, promoIdr: 0, declaredValueIdr: 0, dangerousGoods: false }, 2000)
+    const c = buildCard({ serviceCode: "JT", courierCode: "JT", courierName: "J&T", name: "J&T", serviceClass: "regular", billableWeightGram: 1000, providerWeightKg: 1, eta: null, dropOffOnly: false, minipack: false, available: true, unavailableReason: null }, p, { originAreaId: ORIGIN, destinationAreaId: DEST, mode: "buyer_bears_fee", actualWeightGram: 1000, dims: null, codGoodsIdr: 150000, packingIdr: 3000, serviceFeeIdr: 0, promoIdr: 0, declaredValueIdr: 0, dangerousGoods: false }, 2000)
     // spec 02 §3.4 worked example row `buyer_bears_fee`.
     expect(c.flow).toMatchObject({ counterDueIdr: 3000, codCollectionTotalIdr: 167560, expectedProviderCodCreditIdr: 152400, senderCodPayableIdr: 150000, outletMarginIdr: 5400 })
   })
@@ -92,6 +92,38 @@ describe("cargo, coverage and preferences", () => {
     expect(card(after, "pos")).toMatchObject({ available: false, unavailableReason: "Layanan tidak tersedia untuk rute ini." })
     expect(after.find((c) => c.serviceCode === "anteraja")).toBeUndefined()
     expect(after.find((c) => c.serviceCode === "ninja")).toBeUndefined()
+  })
+})
+
+describe("Lion Minipack (Mengantar 2.2.0, TASK-744)", () => {
+  it("a lion parcel of at most 300 g goes at its own weight; the Minipack row is flagged and never feeds the verifier", async () => {
+    const t = await geraiWithOutlet("kuotamini")
+    const small = (await quote(t.cookie, { mode: "none", weightGram: 250 })).body.data.cards as Array<Card & { minipack?: boolean; billableWeightGram?: number }>
+    expect(card(small, "lion")).toMatchObject({ available: true, minipack: true, publishShippingIdr: 8000, billableWeightGram: 250 })
+    // Every other service keeps the 1 kg minimum.
+    expect(card(small, "JT")).toMatchObject({ publishShippingIdr: 12500, minipack: false })
+    const rules = await env.DB.prepare("SELECT service_code, observed_bps FROM tenant_discount_rules WHERE tenant_id = ? AND service_code IN ('lion','JT')").bind(t.tenantId).all<{ service_code: string; observed_bps: number | null }>()
+    const obs = Object.fromEntries(rules.results.map((r) => [r.service_code, r.observed_bps]))
+    expect(obs.lion).toBeNull()
+    expect(obs.JT).not.toBeNull()
+    // 310 g is past the Minipack limit: the regular lion rate at the 1 kg minimum.
+    const over = (await quote(t.cookie, { mode: "none", weightGram: 310 })).body.data.cards as Array<Card & { minipack?: boolean }>
+    expect(card(over, "lion")).toMatchObject({ minipack: false, publishShippingIdr: 11200 })
+    // A route or account without Minipack answers the regular rate at the parcel's own weight.
+    mockUnsupported.add("lionMinipack")
+    const none = (await quote(t.cookie, { mode: "none", weightGram: 250 })).body.data.cards as Array<Card & { minipack?: boolean }>
+    expect(card(none, "lion")).toMatchObject({ minipack: false, publishShippingIdr: 11200 })
+  })
+
+  it("eligibleServices: only lion within 300 g leaves the 1 kg minimum", () => {
+    const entry = (service_code: string) => ({ service_code, courier_code: service_code, courier_name: service_code, display_name: service_code, service_class: "regular", cod_supported: 1, rounding_tolerance_gram: 300, min_weight_gram: null, max_weight_gram: null, min_cod_idr: null, max_cod_idr: null, min_goods_value_idr: null, max_goods_value_idr: null, dg_supported: 0, booking_eco: 0 }) as unknown as Parameters<typeof eligibleServices>[0][number]
+    const input = { mode: "none", actualWeightGram: 300, dims: null, dangerousGoods: false, declaredValueIdr: 0 } as unknown as Parameters<typeof eligibleServices>[2]
+    const kg = Object.fromEntries(eligibleServices([entry("lion"), entry("JT")], new Set(), input, true).map((s) => [s.entry.service_code, s.weightKg]))
+    expect(kg).toEqual({ lion: 0.3, JT: 1 })
+    const heavier = Object.fromEntries(eligibleServices([entry("lion")], new Set(), { ...input, actualWeightGram: 301 }, true).map((s) => [s.entry.service_code, s.weightKg]))
+    expect(heavier.lion).toBe(1)
+    // Off unless the caller weighs the parcel and warns (only the counter quote opts in).
+    expect(eligibleServices([entry("lion")], new Set(), input)[0]!.weightKg).toBe(1)
   })
 })
 

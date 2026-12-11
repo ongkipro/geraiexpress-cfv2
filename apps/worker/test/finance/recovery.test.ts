@@ -5,7 +5,7 @@ import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { mockCreated, mockInvoices, mockSeller, resetMock } from "../../src/mengantar/mock"
+import { lastPayUnpaidKey, mockCreated, mockFaults, mockInvoices, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
@@ -29,6 +29,76 @@ async function held(t: Awaited<ReturnType<typeof checkoutGerai>>) {
 }
 
 describe("unpaid recovery", () => {
+  it("pay-unpaid sends its journal key as idempotencyKey (<= 50 chars) and reads the JT `data: <count>` answer (TASK-744)", async () => {
+    const t = await checkoutGerai("pulihkunci")
+    const slug = await held(t)
+    mockSeller.balanceIdr = 100_000
+    const r = ((await (await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})).json()) as { data: { state: string } }).data
+    expect(r.state).toBe("issued")
+    const j = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ idempotency_key: string; state: string; error: string | null }>("SELECT idempotency_key, state, error FROM dispatch_journal WHERE op = 'pay_unpaid'").one())
+    expect(lastPayUnpaidKey.value).toBe(j.idempotency_key)
+    expect(j.idempotency_key.length).toBeLessThanOrEqual(50)
+    expect(j.error).toBeNull()
+  })
+
+  it("after a lost answer the next payment re-sends the same key; an unresolved key is retired for a new one (TASK-744)", async () => {
+    const t = await checkoutGerai("pulihulang")
+    const slug = await held(t)
+    mockSeller.balanceIdr = 100_000
+    const pay = async () => (await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})).status
+    const firstKey = async () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ k: string }>("SELECT idempotency_key AS k FROM dispatch_journal WHERE op = 'pay_unpaid' ORDER BY created_at, rowid LIMIT 1").one().k)
+    // 1. The answer is lost: unknown, read back unpaid.
+    mockFaults.payUnpaid = "timeout"
+    await pay()
+    const k1 = await firstKey()
+    expect(lastPayUnpaidKey.value).toBe(k1)
+    // 2. Read-back only (no call): the batch is still unpaid, so the attempt is closed.
+    const calls = mockSeller.payUnpaidCalls
+    await pay()
+    expect(mockSeller.payUnpaidCalls).toBe(calls)
+    // 3. The next payment re-sends k1; Mengantar says it never finished, so k1 is retired.
+    mockFaults.payUnpaid = "unresolved"
+    await pay()
+    expect(lastPayUnpaidKey.value).toBe(k1)
+    // 4. Read-back only again, then 5. a new key pays the batch once.
+    await pay()
+    expect(await pay()).toBe(200)
+    expect(lastPayUnpaidKey.value).not.toBe(k1)
+    expect((await detail(t.cookie, slug)).shipment.dispatch_state).toBe("issued")
+  })
+
+  it("recoverUnpaid re-sends the lost key; a decided 4xx on a re-sent key retires it so a top-up can pay (TASK-744)", async () => {
+    const t = await checkoutGerai("pulihotomatis")
+    const slug = await held(t)
+    mockSeller.balanceIdr = 100_000
+    mockFaults.payUnpaid = "timeout"
+    await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})
+    const k1 = lastPayUnpaidKey.value
+    // The automatic recovery (a minute later) closes the lost attempt by read-back, then pays with the same key.
+    await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("UPDATE dispatch_journal SET updated_at = updated_at - 120000"))
+    mockFaults.payUnpaid = "live_low_balance"
+    mockInvoices.push({ _id: "topx", type: "typeAddBalance", status: "statusCleared", amount: 100_000, balanceAmount: 100_000, createdAt: iso(1) })
+    await t.vault.financeSync(t.tenantId, "cron")
+    expect(lastPayUnpaidKey.value).toBe(k1)
+    // Mengantar decided that key (low balance): the next payment uses a new key and pays.
+    const r = await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})
+    expect(r.status).toBe(200)
+    expect(lastPayUnpaidKey.value).not.toBe(k1)
+    expect((await detail(t.cookie, slug)).shipment.dispatch_state).toBe("issued")
+  })
+
+  it("409 IDEMPOTENCY_REQUEST_IN_PROGRESS is an unknown outcome: never reported as failed, the order is read back (TASK-744)", async () => {
+    const t = await checkoutGerai("pulihjalan")
+    const slug = await held(t)
+    mockSeller.balanceIdr = 100_000
+    mockFaults.payUnpaid = "in_progress"
+    const res = await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})
+    expect(res.status).not.toBe(402)
+    const j = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ state: string }>("SELECT state FROM dispatch_journal WHERE op = 'pay_unpaid'").one().state)
+    expect(j).not.toBe("failed")
+    expect((await detail(t.cookie, slug)).shipment.dispatch_state).toBe("provider_unpaid_hold")
+  })
+
   it("top-up sync → held batch paid once by the system → AWB; owner notified; a second sync does not call again", async () => {
     const t = await checkoutGerai("pulihsatu")
     const slug = await held(t)

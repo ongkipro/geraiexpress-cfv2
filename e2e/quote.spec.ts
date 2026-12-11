@@ -84,6 +84,29 @@ test("Cek Ongkir: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, 
   await expect(page.getByLabel("Harga barang (COD)")).toHaveValue("150.000")
 })
 
+// TASK-744: a Lion parcel of at most 300 g is priced at Lion Minipack and the row says so, with the weight limit.
+test("Cek Ongkir: Lion Minipack for a 250 g parcel", async ({ page, context, request }) => {
+  const email = uniqueEmail("e2e-mini")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Mini", password: "mini-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `m${Date.now().toString(36)}`, name: "Gerai Mini", connect: true } })).status()).toBe(201)
+
+  await page.goto(`${APP}/kasir/cek-cepat`)
+  await page.getByLabel("Berat paket").fill("250")
+  await page.getByLabel("Kecamatan tujuan").fill("tebet")
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  const list = page.getByRole("list", { name: "Daftar ekspedisi" })
+  const lion = list.locator("#kurir-lion")
+  await expect(lion).toContainText("Rp 8.000")
+  await expect(lion).toContainText("Minipack")
+  await expect(lion).toContainText("Maks. 0,3 kg, lebih berat dibatalkan Lion")
+  await expect(list.locator("#kurir-JT")).not.toContainText("Minipack")
+  await page.screenshot({ path: test.info().outputPath("minipack.png"), fullPage: true })
+})
+
 // TASK-716: the area search is a shadcn Combobox (Base UI) — combobox/listbox/option semantics, keyboard pick, and Esc
 // closes the list without rewriting what the operator typed.
 test("area search: combobox semantics, ↓ + Enter picks, Esc keeps the typed text", async ({ page, context, request }) => {

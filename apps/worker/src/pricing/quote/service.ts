@@ -65,7 +65,7 @@ export interface QuoteResult {
 }
 
 /** Runs a quote for a tenant. Throws `AppError` 429 when the per-tenant quote limit is exceeded. */
-export async function runQuote(env: Env, tenantId: string, input: QuoteInput, now: number, opts: { rateKey?: string; perMinute?: number; serviceCode?: string | null; skipObserve?: boolean } = {}): Promise<QuoteResult> {
+export async function runQuote(env: Env, tenantId: string, input: QuoteInput, now: number, opts: { rateKey?: string; perMinute?: number; serviceCode?: string | null; skipObserve?: boolean; /** Lion Minipack weights: only where the parcel is weighed and the row warns (the counter, DEC-273). */ minipack?: boolean } = {}): Promise<QuoteResult> {
   const limit = await hit(env.DB, opts.rateKey ?? `quote:${tenantId}`, opts.perMinute ?? QUOTES_PER_MINUTE, 60_000, now)
   if (!limit.allowed) throw new AppError(429, "QUOTE_RATE_LIMITED", "Terlalu banyak cek ongkir. Coba lagi sebentar lagi.", {}, { "retry-after": String(Math.ceil(limit.retryAfterMs / 1000)) })
   const vault = vaultFor(env, tenantId)
@@ -83,7 +83,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
   const codBlocked = new Map(prefs.value.filter((p) => p.cod_blocked_at !== null && now - (p.cod_blocked_at ?? 0) < COD_BLOCK_TTL_MS).map((p) => [p.courier_code, p]))
   const assigned = new Map(rules.results.map((r) => [r.service_code, r.assigned_bps]))
   // Paket Massal quotes one chosen service per row (spec 03 §1.3): never fan out COD passes across the whole catalog.
-  const services = eligibleServices(opts.serviceCode ? catalog.results.filter((c) => c.service_code === opts.serviceCode) : catalog.results, disabled, input)
+  const services = eligibleServices(opts.serviceCode ? catalog.results.filter((c) => c.service_code === opts.serviceCode) : catalog.results, disabled, input, opts.minipack === true)
 
   // Pass 1: one Non-COD `courier=all` estimate per distinct provider weight (usually one).
   const weights = [...new Set(services.filter((s) => !s.reason).map((s) => s.weightKg))]
@@ -111,6 +111,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
         providerWeightKg: weightKg,
         eta: null as string | null,
         dropOffOnly: dropOff.has(entry.courier_code),
+        minipack: false,
         available: false,
         unavailableReason: reason,
       }
@@ -120,15 +121,19 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       if (input.dangerousGoods && row.dgSupported === false) return void cards.push(unavailable({ ...base, unavailableReason: "Kurir ini tidak menerima barang berbahaya untuk rute ini." }))
       base.eta = row.eta
       base.dropOffOnly = base.dropOffOnly || row.unsupportedPickup
+      base.minipack = row.minipack === true
+      // A Minipack row carries Minipack's own discount: the gerai's Lion rate does not cap it (cost = Mengantar's net).
+      const rate = base.minipack ? null : (assigned.get(entry.service_code) ?? null)
       const p1 = priceOf(entry.service_class, row)
       if (!p1) return void cards.push(unavailable({ ...base, unavailableReason: "Layanan tidak tersedia untuk rute ini." }))
-      if (p1.observedBps !== null) observations.push({ serviceCode: entry.service_code, bps: p1.observedBps })
+      // A Minipack row carries Minipack's own discount, not the gerai's Lion rate: never fed to the discount verifier.
+      if (p1.observedBps !== null && !base.minipack) observations.push({ serviceCode: entry.service_code, bps: p1.observedBps })
       if (input.mode !== "none" && row.unsupportedCod) return void cards.push(unavailable({ ...base, unavailableReason: "COD tidak tersedia untuk rute ini." }))
       const blocked = input.mode !== "none" ? codBlocked.get(entry.courier_code) : undefined
       if (blocked) return void cards.push(unavailable({ ...base, unavailableReason: posCodMessage(blocked.cod_blocked_status, blocked.cod_delivered_rate) }))
       try {
         if (input.mode === "none") {
-          cards.push({ ...buildCard({ ...base, available: true }, { ...p1, F: 0 }, input, assigned.get(entry.service_code) ?? null) })
+          cards.push({ ...buildCard({ ...base, available: true }, { ...p1, F: 0 }, input, rate) })
           return
         }
         // COD passes: F from the estimate whose COD_AMOUNT equals the final collection C; N re-read from that row.
@@ -144,7 +149,10 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
         })
         const fin = finalRow ? priceOf("regular", finalRow) : null
         if (!fin || fin.F !== F) throw new MoneyRuleError("COD_FEE_UNSTABLE", "Biaya COD berubah, ulangi cek ongkir.")
-        const card = buildCard({ ...base, available: true }, fin, input, assigned.get(entry.service_code) ?? null)
+        // The COD amount was solved with the first row's tariff: a different tariff (e.g. Lion Minipack on one row and
+        // not the other) would collect the wrong amount.
+        if (fin.P !== p1.P || (finalRow as ObservedRate | null)?.minipack !== row.minipack) throw new MoneyRuleError("COD_FEE_UNSTABLE", "Tarif berubah, ulangi cek ongkir.")
+        const card = buildCard({ ...base, available: true }, fin, input, rate)
         // Mengantar rejects a COD outside the courier's bounds at create-order: say so before the counter sells it.
         const over = codLimitReason(entry, card.flow.codCollectionTotalIdr)
         void C
@@ -177,6 +185,7 @@ export function cashierCard(c: QuoteCard) {
     billableWeightGram: c.billableWeightGram,
     eta: c.eta,
     dropOffOnly: c.dropOffOnly,
+    minipack: c.minipack,
     available: c.available,
     unavailableReason: c.unavailableReason,
     publishShippingIdr: c.P,
