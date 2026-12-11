@@ -23,6 +23,11 @@ test("Pengaturan dan Akun Saya", async ({ page, context, request }) => {
   await expect(page.getByText("Ada perubahan belum disimpan")).toHaveCount(0)
   await expect(page.locator("body")).not.toContainText("012345678901234")
 
+  // Headless Chrome cannot open the system print dialog; a real print() in the test-print iframe can stall the page and
+  // swallow the next click. Stub it in every frame (init scripts also run in the srcdoc print iframes).
+  await page.addInitScript(() => {
+    window.print = () => undefined
+  })
   await page.goto(`${APP}/pengaturan/printer`)
   // Roll 58 mm preview fits strictly within the paper box (zero horizontal overflow) with real SVG barcode & QR,
   // and Cetak Uji Contoh works for both Roll 58 mm (USB/system print iframe) and 10×15 PDF formats.

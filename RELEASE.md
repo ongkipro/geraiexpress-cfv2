@@ -28,6 +28,8 @@ Owner approval: "Deploy aja kalo tetep private karena local hujah hijau. Deploy 
     finance rescan uses `GET /invoices?updatedSince=` with a capped, resumable pass; Lion Minipack at the counter only
     (≤ 300 g, warning chip). agy Neon XHigh R1 + verification, no P0 (`docs/review/TASK-744/review-r1.md`).
   - DEC-274: `scripts/deploy/deploy.mjs` accepts `--local-ci` for production.
+  - Test-only: `e2e/settings.spec.ts` stubs `window.print` (headless print in the test-print iframe could swallow the
+    next click; 1 of 50 runs failed before, 100 of 100 passed after).
 - **Rollback rule (DEC-254, DEC-255, `docs/WORKFLOW.md` §8):** no `TENANT_SCHEMA_VERSION` bump and no D1 migration, so
   `Rollback-Command` to `ff168f89` is safe with owner approval. Pay-unpaid journal rows written by the new code carry
   extra JSON fields that the old code ignores.
