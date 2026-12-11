@@ -51,7 +51,14 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 ## Next
 
-0. **Resume point (2026-12-10):** TASK-742 live on production (`f77a402`, Worker `7a4307e5`, migration 0026).
+0. **Resume point (2026-12-11):** `b48e912` live (`REL-2026-12-10-cek-ongkir-tidy`, TASK-743, Worker `ff168f89`,
+   rollback `7a4307e5`); nothing in progress, tree clean. Partner docs re-read 2026-12-10: still 2.2.0, no new
+   contract; a new `/daftar` registration already provisions the Mengantar seller and stores its key with no owner
+   input (DEC-203/264/268), BYOK only on `EMAIL_ALREADY_REGISTERED` (DEC-269/271).
+   **Next verified action (owner):** register one test gerai on production with an email that has no Mengantar
+   account, then check in the console that onboarding is `connected`, the key is stored and Cek Ongkir shows rates
+   (no real production Partner registration recorded yet). Watch `exceptions.test.ts:147` (CI flake, not fixed).
+   TASK-742 live on production since `f77a402` (migration 0026).
    **Owner action (open, recorded 2026-12-10):** ask the Mengantar contact to register
    `https://hooks-staging.geraiexpress.com/webhooks/mengantar/partner` (sandbox) and
    `https://hooks.geraiexpress.com/webhooks/mengantar/partner` (production) and hand over both Webhook Secrets. Then:

@@ -2541,3 +2541,12 @@ the rest. Each finding was checked in the code before it was changed.
 - Production (owner: "setelah keseluruhan selesai lanjut production"): `deploy-production.yml` `48523932412` from
   `b48e912` (hosted `ci.yml` `48520186750` PASS), bundle-audit PASS, no migration, Worker `ff168f89`, `do:migrate` 8/8
   current, 6/6 probes PASS; `app.geraiexpress.com` serves the new Cek Ongkir bundle. Rollback: `7a4307e5`.
+
+## 2026-12-11 — Checkpoint after TASK-743
+
+- Owner question "API auto tersetup di gerai admin?": Mengantar Partner docs (sandbox host `llms.txt` and
+  `whats-new.md`, read 2026-12-10) match the 2026-12-10 device snapshot, version 2.2.0, no new contract. Code path
+  confirmed: `apps/worker/src/onboarding/service.ts` registers the seller and reads its key; `409
+  EMAIL_ALREADY_REGISTERED` → `existing_account_required` (paste-your-own-key). No code change.
+- Open: no real production Partner registration recorded; partner Webhook Secret still with the owner (TASK-742);
+  CI flake `exceptions.test.ts:147` watched. Next action in `STATUS.md` § Next item 0.
