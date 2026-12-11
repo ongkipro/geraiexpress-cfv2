@@ -2574,3 +2574,10 @@ the rest. Each finding was checked in the code before it was changed.
   guard): local CI PASS (unit 315, Worker 584, e2e 209/209), bundle-audit PASS, Worker
   `df86679a-e269-44c9-b242-5e75de290f39`, `do:migrate` 0 migrated / 2 current, probes 5/5. Production needs the owner's
   go-ahead and a green hosted `ci.yml` run (blocked until GitHub billing is fixed).
+- Production 2026-12-12 (REL-2026-12-12-mengantar-2-2): owner kept the repository private and approved production on
+  local CI (DEC-274; `deploy.mjs` now accepts `--local-ci` for production). First run on `e47683b` stopped at the gate:
+  `e2e/settings.spec.ts` failed 1/209 (headless `print()` in the test-print iframe swallowed the next click; 1/50 on
+  repeat). Fixed by stubbing `window.print` via `addInitScript` (100/100 on repeat, `1907c73`). Second run: local CI
+  PASS (unit 315, Worker 584, e2e 209/209), bundle-audit PASS, no D1 migration, Worker
+  `ba9551e2-2633-46ca-87fa-962a2c2c937c`, `do:migrate` 0 migrated / 9 current, 6/6 production probes PASS. Rollback:
+  `ff168f89`; D1 bookmark `000017ce-00000020-0000513e-6589649b15b6c3aab19d64a43eb21c76`.

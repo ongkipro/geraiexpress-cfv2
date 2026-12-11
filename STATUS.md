@@ -13,7 +13,7 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 | Task | State | Evidence |
 |---|---|---|
-| **TASK-744** Follow Mengantar Public API 2.1.0–2.2.0: pay-unpaid key, invoices `updatedSince`, Lion Minipack (DEC-273, R4) | **STAGING 2026-12-11 (`4b481ac`, Worker `df86679a`)** | agy Neon XHigh R1 + verification: no P0; P1/P2 fixed or declined with reasons (`docs/review/TASK-744/review-r1.md`). Production waits for hosted CI (GitHub billing) and owner approval. |
+| **TASK-744** Follow Mengantar Public API 2.1.0–2.2.0: pay-unpaid key, invoices `updatedSince`, Lion Minipack (DEC-273, R4) | **LIVE 2026-12-12 (`1907c73`, Worker `ba9551e2`; staging `df86679a`)** | agy Neon XHigh R1 + verification: no P0; P1/P2 fixed or declined with reasons (`docs/review/TASK-744/review-r1.md`). Production via local CI (DEC-274). |
 | **TASK-743** Cek Ongkir tidy-up: counter price, goods value in view, folded options (DEC-272, R2) | **LIVE 2026-12-10 (`b48e912`, Worker `ff168f89`), UAT U1–U10 PASS (automated)** | Review + UAT `docs/review/TASK-743/uat.md` (F1 stale `Rp 0` rows fixed, F2 Non-COD price = counter amount, F3–F7 layout); e2e 390/768/1280 pass. |
 | **TASK-742** Mengantar partner webhook + seller verification (DEC-271, R3) | **LIVE 2026-12-10 (`f77a402`), dormant until the partner Webhook Secret is set** | One partner URL for every Partner-registered seller (`/webhooks/mengantar/partner`), KYC/email/HP outcome from `sellers/list` in Pengaturan › Mengantar and the console; agy R1 no P0/P1, P2/P3 fixed (`docs/review/TASK-742/`); migration 0026 on staging and production. Owner action open: Webhook Secrets from Mengantar. |
 | **TASK-741** Pickup address: Kecamatan then Kelurahan (DEC-270, R2) | **LIVE 2026-12-09 (`563827e`)** | `/daftar` step 2 and Profil Gerai › Alamat jemput: `Kecamatan` lists kecamatan only; `Kelurahan / desa` opens on its kelurahan with kode pos and is always picked. Contacts and destinations keep one `Wilayah` field. |
@@ -52,10 +52,9 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 ## Next
 
-0. **TASK-744 (DEC-273) on staging 2026-12-11** (`4b481ac`, Worker `df86679a`, local CI PASS per DEC-266). Production
-   blocked: hosted `ci.yml` is refused by GitHub (account billing / spending limit) and production needs a green hosted
-   run plus the owner's go-ahead. Next: owner fixes GitHub billing → re-run `ci.yml` on `4b481ac` → owner approval →
-   `deploy-production.yml`. TASK-745 (Tiket menu + page) is open, after TASK-744 is live.
+0. **TASK-744 (DEC-273) LIVE on production 2026-12-12** (`1907c73`, Worker `ba9551e2`, rollback `ff168f89`). Hosted
+   GitHub Actions is still refused for billing, so production went out on local CI per DEC-274 (owner-approved per
+   release; the repository stays private). Next: TASK-745 (Tiket menu + page); owner fixes GitHub billing when possible.
    **Earlier resume point (2026-12-11):** `b48e912` live (`REL-2026-12-10-cek-ongkir-tidy`, TASK-743, Worker `ff168f89`,
    rollback `7a4307e5`); nothing in progress, tree clean. Partner docs re-read 2026-12-10: still 2.2.0, no new
    contract; a new `/daftar` registration already provisions the Mengantar seller and stores its key with no owner
