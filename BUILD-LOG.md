@@ -2586,3 +2586,7 @@ the rest. Each finding was checked in the code before it was changed.
   (connected 2026-12-13 04:15 UTC, key v1, webhook route active) looked keyless to the owner. e2e settings +
   mengantar-key 12/12 at 390/1280; screenshots reviewed. Seen once under load: `settings.spec.ts:361` (titik jemput)
   failed, then 10/10 on repeat.
+- Staging 2026-12-13 (TASK-746, `2453720`): local CI PASS (unit 315, Worker 584, e2e 209/209), Worker
+  `72a67f43-3c0e-4ddd-be31-f56ddcb6cad4`, `do:migrate` 0 / 2 current, probes 5/5. Two earlier local-CI stops were test
+  infrastructure, not product: workerd pool "bad port" on one file, and `finance.test.ts` PII regex matching `7890`
+  inside a random mock cnote (now `\*{6}7890`).
