@@ -135,6 +135,41 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
       "content-type": "text/html; charset=utf-8",
       "cache-control": "public, max-age=300",
       "x-content-type-options": "nosniff",
+      "referrer-policy": "strict-origin-when-cross-origin",
+      "x-frame-options": "DENY",
+      "content-security-policy": await brandCsp(html),
     },
   })
+}
+
+// TASK-747: the brand pages carry a few static inline scripts. Each is allowed by its SHA-256 instead of
+// 'unsafe-inline', so an injected <script> or event-handler attribute does not run. JSON-LD (`type=` set) is data,
+// not script, and `src` scripts load from 'self'.
+const INLINE_SCRIPT = /<script>([\s\S]*?)<\/script>/g
+const hashCache = new Map<string, string>()
+
+async function sha256(src: string): Promise<string> {
+  let h = hashCache.get(src)
+  if (!h) {
+    const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(src)))
+    h = `'sha256-${btoa(String.fromCharCode(...d))}'`
+    if (hashCache.size > 64) hashCache.clear() // lazy: scripts are static per deploy; the bound only guards drift.
+    hashCache.set(src, h)
+  }
+  return h
+}
+
+export async function brandCsp(html: string): Promise<string> {
+  const hashes = await Promise.all([...html.matchAll(INLINE_SCRIPT)].map((m) => sha256(m[1]!)))
+  return [
+    "default-src 'self'",
+    `script-src 'self' ${[...new Set(hashes)].join(" ")}`.trim(),
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "frame-ancestors 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+  ].join("; ")
 }

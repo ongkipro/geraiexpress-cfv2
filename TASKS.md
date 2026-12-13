@@ -79,6 +79,19 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-747 (Cloudflare precision and first-load weight: HSTS, apex CSP, D1 index, route splitting, R2) — DONE
+  2026-12-14:** owner question 2026-12-14 ("cloudflare sudah presisi?") and audit: no HSTS on any host, no CSP on the
+  apex brand site, the 5-minute `publicApiAuthSpike` check read ~940 D1 rows per run (1.9M of ~2.1M rows read per
+  week in production, `wrangler d1 insights`), and the Owner console shipped one 364 KB-gzip bundle. Fix: HSTS
+  `max-age=31536000` (no includeSubDomains/preload) on every platform-owned host over HTTPS, never on customer custom
+  domains (`apps/worker/src/http/hsts.ts`); apex pages get a CSP whose inline scripts are allowed by SHA-256 (no
+  `'unsafe-inline'` script; the simulator `onsubmit` attribute moved into its script), `x-frame-options: DENY` and a
+  referrer policy; migration 0027 adds the covering index `public_api_events(outcome, minute, tenant_id, count)`;
+  Owner console pages load per route (`lazyRouteComponent`; the ops-status loader moved to `lib/ops-status.ts` so the
+  shell does not pull `/sistem`), and the gerai dashboard chart loads Recharts in its own chunk. Measured initial JS
+  (gzip): Owner 364 → 210 KB, Gerai 431 → 350 KB. Done when: `test/http/hsts.test.ts`, the brand CSP test (every
+  inline script hash present, no inline handler) and the query-plan assertion in `operator-checks.test.ts` pass;
+  brand/dashboard/super-admin/admin-shell e2e pass at 390 and 1280 with zero CSP errors.
 - **TASK-746 (Pengaturan › Mengantar: show the stored key for Partner-registered gerai, R1) — DONE 2026-12-13:**
   owner report: a newly registered gerai (connected, key v1 stored, webhook route active) looked as if it had no API
   key, because only BYOK gerai got an "API Key Mengantar" card. A `connected` gerai now gets the same card with

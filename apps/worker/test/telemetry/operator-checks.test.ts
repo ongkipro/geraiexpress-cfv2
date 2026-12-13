@@ -45,6 +45,9 @@ describe("operator checks fire on a synthetic breach (TASK-602)", () => {
     expect(await publicApiAuthSpike(e, NOW, ctx([]))).toBeNull()
     await env.DB.prepare("INSERT INTO public_api_events (tenant_id, minute, outcome, route, count) VALUES ('spike-t', ?, 'forbidden', '/order', 1)").bind(m - 5).run()
     expect((await publicApiAuthSpike(e, NOW, ctx([])))!.key).toBe("public_api_auth_spike")
+    // TASK-747: the 5-minute check reads only 401/403 rows through the covering index, not every counter of the hour.
+    const plan = await env.DB.prepare("EXPLAIN QUERY PLAN SELECT tenant_id, SUM(count) AS n FROM public_api_events WHERE outcome IN ('unauthorized','forbidden') AND minute >= ? GROUP BY tenant_id ORDER BY n DESC LIMIT 1").bind(m - 60).all<{ detail: string }>()
+    expect(plan.results.map((r) => r.detail).join(" | ")).toContain("COVERING INDEX public_api_events_outcome_minute")
   })
 
   it("relay down ≥ 5 minutes (two checks), cleared when reachable", async () => {

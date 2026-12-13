@@ -596,4 +596,21 @@ describe("brand /panduan user guide", () => {
     const nav = /<nav class="dnav" aria-label="Menu utama">(.*?)<\/nav>/.exec(h)![1]!
     expect(nav).not.toContain("/panduan")
   })
+
+  it("CSP (TASK-747): every inline script is allowed by its hash, no 'unsafe-inline' script, no inline handlers", async () => {
+    for (const p of PAGES) {
+      const r = await get(p)
+      const csp = r.headers.get("content-security-policy") ?? ""
+      expect(r.headers.get("x-frame-options"), p).toBe("DENY")
+      const scriptSrc = csp.split("; ").find((d) => d.startsWith("script-src ")) ?? ""
+      expect(scriptSrc, p).not.toContain("unsafe-inline")
+      expect(csp, p).toContain("frame-ancestors 'none'")
+      const html = await r.text()
+      expect(html, p).not.toMatch(/<[a-z][^>]*\son[a-z]+=/i)
+      for (const m of html.matchAll(/<script>([\s\S]*?)<\/script>/g)) {
+        const d = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(m[1]!)))
+        expect(scriptSrc, p).toContain(`'sha256-${btoa(String.fromCharCode(...d))}'`)
+      }
+    }
+  })
 })

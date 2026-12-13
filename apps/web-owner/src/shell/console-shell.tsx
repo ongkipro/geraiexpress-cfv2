@@ -3,7 +3,7 @@ import { ActivityIcon, LayoutDashboardIcon, ShieldCheckIcon, StoreIcon, TagIcon,
 import { AdminShell, ShellBrand, SidebarStatusCard, type Crumb, type ShellCommand, type ShellNavGroup, type ShellNavItem } from "@shared/components/admin/shell"
 import { StatusBadge } from "@shared/components/admin/page"
 import { OperationalStatusIcon } from "@shared/components/admin/operational-status"
-import { loadOwnerOps, OWNER_OPS_KEY } from "../routes/sistem/page"
+import { loadOwnerOps, OWNER_OPS_KEY } from "../lib/ops-status"
 import { api } from "../lib/api"
 
 // Super Admin shell (visual 07 §2, DEC-209, DEC-236, DEC-239, DEC-241): the same AdminShell as Gerai Admin — 5 menus in

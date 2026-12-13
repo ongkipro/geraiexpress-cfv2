@@ -6,7 +6,7 @@ import { paramsOf, periodFromParams, previousOf, rangeLabel, type Period } from 
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { api, ApiError } from "../../lib/api"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { AdminBarChart } from "../../components/admin/bar-chart"
+import { LazyBarChart } from "../../components/admin/lazy-bar-chart"
 import { DataTableShell } from "../../components/admin/data-table"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, ShareBar, StatusBadge, type StatusTone } from "../../components/admin/page"
 import { Badge } from "../../components/ui/badge"
@@ -149,7 +149,7 @@ function OwnerDashboard() {
         >
           {d.chart.every((r) => r.nonCod + r.cod === 0) ? (
             <EmptyState title="Belum ada kiriman pada periode ini" body="Grafik Non-COD dan COD muncul setelah resi pertama di periode ini terbit." />
-          ) : <AdminBarChart
+          ) : <LazyBarChart
             data={d.chart}
             xKey="bucket"
             stacked

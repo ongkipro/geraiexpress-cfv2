@@ -1,21 +1,25 @@
 import { useEffect } from "react"
-import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, type ErrorComponentProps } from "@tanstack/react-router"
+import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect, type ErrorComponentProps } from "@tanstack/react-router"
 import { isChunkLoadError, recoverFromChunkError } from "@shared/lib/chunk-recovery"
 import { api, ApiError } from "./lib/api"
 import { ErrorBlock } from "./components/page"
 import { OwnerMasukPage } from "./routes/masuk/page"
-import { TotpPage } from "./routes/totp/page"
 import { ConsoleShell } from "./shell/console-shell"
-import { GeraiPage } from "./routes/gerai/index"
-import { PengajuanPage } from "./routes/gerai/pengajuan"
-import { GeraiDetailPage } from "./routes/gerai/detail"
-import { RingkasanPage } from "./routes/index/page"
-import { PengawasanPage } from "./routes/pengawasan/page"
-import { SistemPage } from "./routes/sistem/page"
-import { TarifPage } from "./routes/tarif/index"
-import { TarifGeraiPage } from "./routes/tarif/gerai"
-import { OwnerAkunPage } from "./routes/akun/page"
 import { safeReturnPath } from "./lib/return-path"
+
+// Route-level code splitting (TASK-747): each console page is its own chunk, so the sign-in screen does not download
+// Recharts or the tariff editor. The router preloads a chunk on link intent; a stale chunk after a deploy reaches
+// `PageError`, which reloads into the new bundle.
+const GeraiPage = lazyRouteComponent(() => import("./routes/gerai/index"), "GeraiPage")
+const PengajuanPage = lazyRouteComponent(() => import("./routes/gerai/pengajuan"), "PengajuanPage")
+const GeraiDetailPage = lazyRouteComponent(() => import("./routes/gerai/detail"), "GeraiDetailPage")
+const RingkasanPage = lazyRouteComponent(() => import("./routes/index/page"), "RingkasanPage")
+const PengawasanPage = lazyRouteComponent(() => import("./routes/pengawasan/page"), "PengawasanPage")
+const SistemPage = lazyRouteComponent(() => import("./routes/sistem/page"), "SistemPage")
+const TarifPage = lazyRouteComponent(() => import("./routes/tarif/index"), "TarifPage")
+const TarifGeraiPage = lazyRouteComponent(() => import("./routes/tarif/gerai"), "TarifGeraiPage")
+const OwnerAkunPage = lazyRouteComponent(() => import("./routes/akun/page"), "OwnerAkunPage")
+const TotpPage = lazyRouteComponent(() => import("./routes/totp/page"), "TotpPage")
 
 export interface OwnerMe {
   user: { id: string; name: string; email: string }

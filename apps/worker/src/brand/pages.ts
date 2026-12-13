@@ -828,6 +828,7 @@ export const SIM_SCRIPT = `<script>
   el("berat").addEventListener("input",draw);
   ["kota","bayar","pack"].forEach(function(id){el(id).addEventListener("change",draw)});
   el("cod").addEventListener("change",draw);
+  el("sim").addEventListener("submit",function(ev){ev.preventDefault()});
   draw();
 })();
 </script>`
@@ -883,7 +884,7 @@ export const SEL_SCRIPT = `<script>
 export function renderSimulasi(app: string): string {
   return `${pageHead("Simulasi meja kasir", "Simulasi meja kasir &amp; struk agen kirim paket", "Coba alur kasir GeraiExpress dengan data sintetis, tanpa mendaftar akun dan tanpa membuat tagihan ekspedisi sungguhan.")}
 <section class="sec tight"><div class="wrap sim">
-<form class="sim-stage" id="sim" onsubmit="return false" aria-labelledby="sim-1">
+<form class="sim-stage" id="sim" aria-labelledby="sim-1">
 <h2 id="sim-1">1. Rincian paket pelanggan</h2>
 <div class="sim-fields">
 ${selBox("kota", "Kota tujuan", SIM_CITIES.map(([c], i): SelOpt => { const [main, sub] = c.split(", "); return [String(i), main!, sub] }))}

@@ -12,6 +12,7 @@ import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
 import { EmptyBlock, ErrorBlock, formatDate, LoadingBlock, ONBOARDING_LABEL, PageHead, RecheckButton, ReloadButton, Section, StatusChip } from "../../components/page"
 import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
+import { loadOwnerOps, OWNER_OPS_KEY } from "../../lib/ops-status"
 import { Textarea } from "@shared/components/ui/textarea"
 
 // Super Admin `Sistem & Audit` (visual 07 §3.3): integration & relay health, Mengantar Partner API config, audit log, admin access, company profile.
@@ -56,8 +57,6 @@ interface HealthData {
   overall: { tone: "healthy" | "problem"; title: string; checkedAt: number }
   icon: OpsIcon
 }
-export const OWNER_OPS_KEY = "gx:ops-status:owner:v1"
-export const loadOwnerOps = async (): Promise<OpsIcon | null> => (await api<HealthData>("/sistem/kesehatan")).icon
 const SIG: Record<Signal["state"], { tone: "safe" | "danger" | "muted"; label: string }> = { healthy: { tone: "safe", label: "Sehat" }, degraded: { tone: "danger", label: "Perlu dicek" }, unknown: { tone: "muted", label: "Belum ada data" } }
 
 // `Kesehatan & Relay` (DEC-244, AdsBookCMS OperationalStatus): verdict banner + `Periksa Ulang Semua Sinyal` (runs the

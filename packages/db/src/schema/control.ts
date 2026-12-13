@@ -512,7 +512,7 @@ export const publicApiEvents = sqliteTable(
     route: text("route").notNull(),
     count: integer("count").notNull(),
   },
-  (t) => [primaryKey({ columns: [t.tenantId, t.minute, t.outcome, t.route] }), index("public_api_events_minute").on(t.minute)],
+  (t) => [primaryKey({ columns: [t.tenantId, t.minute, t.outcome, t.route] }), index("public_api_events_minute").on(t.minute), index("public_api_events_outcome_minute").on(t.outcome, t.minute, t.tenantId, t.count)],
 )
 
 // Super Admin Mengantar Partner API runtime configuration (secrets encrypted under KEK_SECRET; fallback to Worker env).

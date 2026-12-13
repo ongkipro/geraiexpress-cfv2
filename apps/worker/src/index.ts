@@ -4,6 +4,7 @@ import { serveSpa } from "./assets/spa"
 import { classify, hostShape, normalizeHost, probeSignature } from "./host/classify"
 import { d1HostLookup, hostCache, hostNames, platformHostOf } from "./host/lookup"
 import { healthz, notFoundHtml, recoveryHtml, suspendedHtml } from "./http/pages"
+import { withHsts } from "./http/hsts"
 import { handleDevLastMail } from "./ops/dev-mail"
 import { handleDevPreview } from "./ops/dev-preview"
 import { handleDoMigrate } from "./ops/do-migrate"
@@ -44,79 +45,83 @@ const OWNER_API = ownerApi()
 const API_FAMILIES = [/^\/api\//, /^\/webhooks\//, /^\/internal\//, /^\/mcp(\/|$)/]
 const isApiFamily = (path: string) => API_FAMILIES.some((re) => re.test(path))
 
+async function route(request: Request, env: Env, exec: ExecutionContext): Promise<Response> {
+  const url = new URL(request.url)
+  const names = hostNames(env)
+
+  // Liveness without storage (spec 07 §2), only on hosts this Worker may serve (never relay., never IP literals).
+  if (url.pathname === "/healthz" && (request.method === "GET" || request.method === "HEAD")) {
+    const host = normalizeHost(request.headers.get("host") ?? url.host)
+    return host && hostShape(host, names) !== "never" ? healthz() : notFoundHtml()
+  }
+
+  const c = await classify(request, names, d1HostLookup(env.DB), hostCache)
+  switch (c.outcome) {
+    case "dcv":
+      // HTTP DCV for custom hostnames must reach Cloudflare untouched (spec 11 §3 step 1).
+      return env.GX_ENV === "local" ? notFoundHtml() : fetch(request)
+    case "probe":
+      return new Response(await probeSignature(env.PROBE_SECRET, c.host, c.nonce), {
+        headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
+      })
+    case "bad_request":
+    case "not_found":
+      return notFoundHtml()
+    case "suspended":
+      return suspendedHtml()
+    case "recovery":
+      return recoveryHtml()
+  }
+
+  const ctx = c.ctx
+  const path = url.pathname
+  if (ctx.kind === "tenant") {
+    // Mini-site (TASK-501): API families are foreign on tenant hosts (ADR-0002) — except the public MCP (TASK-504).
+    if (path === "/mcp") return handlePublicMcp(request, env, { tenantId: ctx.tenantId, tenantSlug: ctx.tenantSlug, host: ctx.host })
+    if (isApiFamily(path)) return notFoundHtml()
+    // `www` twin of a root custom domain: permanent redirect to the primary (spec 11 §6 root_primary).
+    // Only once the root itself is an active custom host (spec 11 §6): never redirect `www` to the platform subdomain.
+    if (ctx.role === "redirect" && (request.method === "GET" || request.method === "HEAD")) {
+      const primary = await primaryHost(env, ctx.tenantId, ctx.tenantSlug)
+      if (primary !== ctx.host && primary !== platformHostOf(env, ctx.tenantSlug)) return new Response(null, { status: 301, headers: { location: `https://${primary}${url.pathname}${url.search}`, "cache-control": "public, max-age=3600" } })
+    }
+    return handleMinisite(request, env, { tenantId: ctx.tenantId, tenantSlug: ctx.tenantSlug, host: ctx.host, canonicalHost: await primaryHost(env, ctx.tenantId, ctx.tenantSlug) })
+  }
+  switch (ctx.context) {
+    case "GERAI_WORKSPACE":
+      if (path.startsWith("/api/app/")) return APP_API.fetch(request, env, exec)
+      if (path === "/internal/dev/preview") return handleDevPreview(request, env, "app")
+      // Partner API (TASK-503) and outlet MCP (TASK-504): Bearer only; every other API family is foreign here.
+      if (path === "/api/v1" || path.startsWith("/api/v1/")) return handleApiV1(request, env, exec)
+      if (path === "/mcp") return handleOutletMcp(request, env, exec)
+      if (isApiFamily(path)) return notFoundHtml()
+      return serveSpa(request, env.ASSETS, "app")
+    case "PLATFORM_OWNER":
+      if (path === "/internal/ops/do-migrate" && request.method === "POST") return handleDoMigrate(request, env)
+      if (path === "/internal/dev/last-mail" && request.method === "GET") return handleDevLastMail(request, env)
+      if (path === "/internal/ops/bootstrap-admin" && request.method === "POST") return handleBootstrapAdmin(request, env)
+      if (path === "/internal/ops/seed-demo" && request.method === "POST") return handleSeedDemo(request, env)
+      if (path === "/internal/ops/alert-drill" && request.method === "POST") return handleAlertDrill(request, env)
+      if ((path === "/internal/ops/backup-export" || path === "/internal/ops/backup-restore") && request.method === "POST") return handleBackupOps(request, env, path)
+      if (path === "/internal/dev/preview") return handleDevPreview(request, env, "owner")
+      if (path.startsWith("/api/owner/")) return OWNER_API.fetch(request, env, exec)
+      if (isApiFamily(path)) return notFoundHtml()
+      return serveSpa(request, env.ASSETS, "owner")
+    case "WEBHOOK_INGEST": {
+      if (path === "/webhooks/mengantar/partner") return handlePartnerWebhook(request, env)
+      const m = /^\/webhooks\/mengantar\/([^/]+)$/.exec(path)
+      return m ? handleMengantarWebhook(request, env, m[1]!) : new Response(null, { status: 404 })
+    }
+    case "MARKETING_APEX":
+      // Brand site (TASK-502). API families are foreign on the apex (ADR-0002); no cookies are set here.
+      if (isApiFamily(path)) return notFoundHtml()
+      return handleBrand(request, env, ctx.host)
+  }
+}
+
 export default {
   async fetch(request, env, exec): Promise<Response> {
-    const url = new URL(request.url)
-    const names = hostNames(env)
-
-    // Liveness without storage (spec 07 §2), only on hosts this Worker may serve (never relay., never IP literals).
-    if (url.pathname === "/healthz" && (request.method === "GET" || request.method === "HEAD")) {
-      const host = normalizeHost(request.headers.get("host") ?? url.host)
-      return host && hostShape(host, names) !== "never" ? healthz() : notFoundHtml()
-    }
-
-    const c = await classify(request, names, d1HostLookup(env.DB), hostCache)
-    switch (c.outcome) {
-      case "dcv":
-        // HTTP DCV for custom hostnames must reach Cloudflare untouched (spec 11 §3 step 1).
-        return env.GX_ENV === "local" ? notFoundHtml() : fetch(request)
-      case "probe":
-        return new Response(await probeSignature(env.PROBE_SECRET, c.host, c.nonce), {
-          headers: { "content-type": "text/plain; charset=utf-8", "cache-control": "no-store" },
-        })
-      case "bad_request":
-      case "not_found":
-        return notFoundHtml()
-      case "suspended":
-        return suspendedHtml()
-      case "recovery":
-        return recoveryHtml()
-    }
-
-    const ctx = c.ctx
-    const path = url.pathname
-    if (ctx.kind === "tenant") {
-      // Mini-site (TASK-501): API families are foreign on tenant hosts (ADR-0002) — except the public MCP (TASK-504).
-      if (path === "/mcp") return handlePublicMcp(request, env, { tenantId: ctx.tenantId, tenantSlug: ctx.tenantSlug, host: ctx.host })
-      if (isApiFamily(path)) return notFoundHtml()
-      // `www` twin of a root custom domain: permanent redirect to the primary (spec 11 §6 root_primary).
-      // Only once the root itself is an active custom host (spec 11 §6): never redirect `www` to the platform subdomain.
-      if (ctx.role === "redirect" && (request.method === "GET" || request.method === "HEAD")) {
-        const primary = await primaryHost(env, ctx.tenantId, ctx.tenantSlug)
-        if (primary !== ctx.host && primary !== platformHostOf(env, ctx.tenantSlug)) return new Response(null, { status: 301, headers: { location: `https://${primary}${url.pathname}${url.search}`, "cache-control": "public, max-age=3600" } })
-      }
-      return handleMinisite(request, env, { tenantId: ctx.tenantId, tenantSlug: ctx.tenantSlug, host: ctx.host, canonicalHost: await primaryHost(env, ctx.tenantId, ctx.tenantSlug) })
-    }
-    switch (ctx.context) {
-      case "GERAI_WORKSPACE":
-        if (path.startsWith("/api/app/")) return APP_API.fetch(request, env, exec)
-        if (path === "/internal/dev/preview") return handleDevPreview(request, env, "app")
-        // Partner API (TASK-503) and outlet MCP (TASK-504): Bearer only; every other API family is foreign here.
-        if (path === "/api/v1" || path.startsWith("/api/v1/")) return handleApiV1(request, env, exec)
-        if (path === "/mcp") return handleOutletMcp(request, env, exec)
-        if (isApiFamily(path)) return notFoundHtml()
-        return serveSpa(request, env.ASSETS, "app")
-      case "PLATFORM_OWNER":
-        if (path === "/internal/ops/do-migrate" && request.method === "POST") return handleDoMigrate(request, env)
-        if (path === "/internal/dev/last-mail" && request.method === "GET") return handleDevLastMail(request, env)
-        if (path === "/internal/ops/bootstrap-admin" && request.method === "POST") return handleBootstrapAdmin(request, env)
-        if (path === "/internal/ops/seed-demo" && request.method === "POST") return handleSeedDemo(request, env)
-        if (path === "/internal/ops/alert-drill" && request.method === "POST") return handleAlertDrill(request, env)
-        if ((path === "/internal/ops/backup-export" || path === "/internal/ops/backup-restore") && request.method === "POST") return handleBackupOps(request, env, path)
-        if (path === "/internal/dev/preview") return handleDevPreview(request, env, "owner")
-        if (path.startsWith("/api/owner/")) return OWNER_API.fetch(request, env, exec)
-        if (isApiFamily(path)) return notFoundHtml()
-        return serveSpa(request, env.ASSETS, "owner")
-      case "WEBHOOK_INGEST": {
-        if (path === "/webhooks/mengantar/partner") return handlePartnerWebhook(request, env)
-        const m = /^\/webhooks\/mengantar\/([^/]+)$/.exec(path)
-        return m ? handleMengantarWebhook(request, env, m[1]!) : new Response(null, { status: 404 })
-      }
-      case "MARKETING_APEX":
-        // Brand site (TASK-502). API families are foreign on the apex (ADR-0002); no cookies are set here.
-        if (isApiFamily(path)) return notFoundHtml()
-        return handleBrand(request, env, ctx.host)
-    }
+    return withHsts(new URL(request.url), env, await route(request, env, exec))
   },
   async queue(batch, env): Promise<void> {
     if (batch.queue.startsWith("gx-mengantar-webhooks")) return consumeWebhookBatch(batch as MessageBatch<WebhookMessage>, env)
