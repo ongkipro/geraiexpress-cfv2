@@ -81,6 +81,10 @@ describe("Super Admin Mengantar Partner API config & registration notifications"
 
     // Connection test runs cleanly against the configured client (mock locally), reserves PartnerQuotaDO, and audits.
     const { quotaFor, PER_MINUTE } = await import("../../src/do/partner-quota")
+    // PartnerQuotaDO counts per calendar minute: start the usage/limit checks away from a minute boundary, or a rollover
+    // between filling the bucket and the throttled request resets it (seen as 200 instead of 429).
+    const left = 60_000 - (Date.now() % 60_000)
+    if (left < 10_000) await new Promise((r) => setTimeout(r, left + 50))
     const beforeUsage = await quotaFor(env).usage(Date.now())
     const testRes = await ownerPost("/sistem/mengantar/uji", cookie, {})
     expect(testRes.status).toBe(200)
@@ -94,7 +98,7 @@ describe("Super Admin Mengantar Partner API config & registration notifications"
     const throttled = await ownerPost("/sistem/mengantar/uji", cookie, {})
     expect(throttled.status).toBe(429)
     expect(((await throttled.json()) as { error: { code: string } }).error.code).toBe("RATE_LIMITED")
-  })
+  }, 30_000)
 
   it("enqueues both applicant confirmation and Super Admin notification emails on new outlet registration", async () => {
     await adminSession()
