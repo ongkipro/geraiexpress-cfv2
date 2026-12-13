@@ -79,6 +79,13 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-746 (Pengaturan › Mengantar: show the stored key for Partner-registered gerai, R1) — DONE 2026-12-13:**
+  owner report: a newly registered gerai (connected, key v1 stored, webhook route active) looked as if it had no API
+  key, because only BYOK gerai got an "API Key Mengantar" card. A `connected` gerai now gets the same card with
+  `Tersimpan otomatis · Kunci vN`, no input field, and `Sinkronkan API Key` moved into it (out of the Seller Web card).
+  The masked dots are hidden below `sm` so the row does not truncate at 390 px. Done when: `e2e/settings.spec.ts`
+  asserts the card, the stored line and no key input for a Partner-connected gerai; settings + mengantar-key specs
+  pass at 390 and 1280; screenshots reviewed.
 - **TASK-745 (Tiket: Mengantar complaints and claims in GeraiExpress, DEC-273 §4, R3):**
   OPEN (owner 2026-12-11: "nanti kau buat sistemnya -> menu sidebar dan halamannya (tiket)"). Requirement: the owner
   raises, follows and replies to Mengantar shipment tickets and claims (`/ticket` endpoints: create, attachment upload,

@@ -445,6 +445,29 @@ export function PengaturanMengantarPage() {
                 {byokDone ? <FormAlert tone="safe">API Key Mengantar tersimpan. Gerai siap cek ongkir dan terbitkan resi.</FormAlert> : null}
               </div>
             </SectionCard>
+          ) : data.onboardingState === "connected" ? (
+            <SectionCard
+              title="API Key Mengantar"
+              description="Dibuat dan dipasang otomatis saat gerai terdaftar. Tersimpan terenkripsi, jadi Anda tidak perlu mengisinya."
+              action={
+                data.canSyncKey ? (
+                  <Button type="button" variant="outline" size="sm" onClick={syncKey} disabled={syncingKey || w.demo}>
+                    <KeyRoundIcon aria-hidden />
+                    {syncingKey ? "Menyinkronkan…" : "Sinkronkan API Key"}
+                  </Button>
+                ) : null
+              }
+            >
+              <div className="flex flex-col gap-3">
+                <SavedRow label="API Key" value={`Tersimpan otomatis${data.keyVersion ? ` · Kunci v${data.keyVersion}` : ""}`} />
+                {data.canSyncKey ? (
+                  <p className="text-xs text-muted-foreground">
+                    Pakai Sinkronkan API Key hanya bila Anda mengganti (Regenerate) API Key di Seller Web Mengantar dan pengiriman dari GeraiExpress ditolak.
+                  </p>
+                ) : null}
+                {syncKeyNote ? <FormAlert tone={syncKeyNote.tone}>{syncKeyNote.text}</FormAlert> : null}
+              </div>
+            </SectionCard>
           ) : canByok ? (
             <Card className="gap-0 py-0 md:py-0" id="api-key">
               <form onSubmit={connectByok} noValidate>
@@ -528,23 +551,6 @@ export function PengaturanMengantarPage() {
                   ) : null}
                 </div>
 
-                {data.canSyncKey ? (
-                  <div className="flex flex-col gap-3 rounded-lg border border-slate-200/90 bg-slate-50/80 p-3.5">
-                    <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="flex min-w-0 flex-col gap-0.5">
-                        <p className="text-sm font-medium text-slate-950">Sinkronkan API Key dari Mengantar</p>
-                        <p className="text-xs text-muted-foreground">
-                          Gunakan tombol ini bila Anda baru mengganti (Regenerate) API Key di Seller Web Mengantar sehingga pengiriman dari GeraiExpress ditolak.
-                        </p>
-                      </div>
-                      <Button type="button" variant="outline" size="sm" className="shrink-0" onClick={syncKey} disabled={syncingKey || w.demo}>
-                        <KeyRoundIcon aria-hidden />
-                        {syncingKey ? "Menyinkronkan…" : "Sinkronkan API Key"}
-                      </Button>
-                    </div>
-                    {syncKeyNote ? <FormAlert tone={syncKeyNote.tone}>{syncKeyNote.text}</FormAlert> : null}
-                  </div>
-                ) : null}
               </CardContent>
             </Card>
           ) : null}
@@ -674,7 +680,7 @@ function SavedRow({ label, value, action }: { label: string; value: string; acti
         <div className="flex min-w-0 flex-col">
           <span className="text-xs text-muted-foreground">{label}</span>
           <span className="truncate text-sm font-medium text-slate-950">
-            {value} <span aria-hidden className="font-mono tracking-widest text-slate-400">••••••••</span>
+            {value} <span aria-hidden className="font-mono tracking-widest text-slate-400 max-sm:hidden">••••••••</span>
           </span>
         </div>
       </div>

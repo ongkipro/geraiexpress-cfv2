@@ -210,6 +210,11 @@ test("Pengaturan › Mengantar: sinkron otomatis aktif tanpa titik peringatan, s
   // Webhook form is collapsed by default so normal sellers aren't forced to configure it.
   await expect(page.getByText("Menu Webhook belum muncul di Mengantar?")).toHaveCount(0)
 
+  // A Partner-registered gerai sees its key as stored (no empty field to fill), with the sync action beside it.
+  await expect(page.getByRole("heading", { name: "API Key Mengantar" })).toBeVisible()
+  await expect(page.getByText(/Tersimpan otomatis · Kunci v\d+/)).toBeVisible()
+  await expect(page.getByLabel("API Key Mengantar")).toHaveCount(0)
+
   // Manual status poll + Partner API key sync both work inline.
   await page.getByRole("button", { name: "Periksa Status" }).click()
   await expect(page.getByText(/Tidak ada kiriman aktif|kiriman aktif diperiksa/)).toBeVisible()

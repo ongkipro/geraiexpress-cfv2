@@ -2581,3 +2581,8 @@ the rest. Each finding was checked in the code before it was changed.
   PASS (unit 315, Worker 584, e2e 209/209), bundle-audit PASS, no D1 migration, Worker
   `ba9551e2-2633-46ca-87fa-962a2c2c937c`, `do:migrate` 0 migrated / 9 current, 6/6 production probes PASS. Rollback:
   `ff168f89`; D1 bookmark `000017ce-00000020-0000513e-6589649b15b6c3aab19d64a43eb21c76`.
+- TASK-746 (2026-12-13, R1): Pengaturan › Mengantar shows an `API Key Mengantar` card for Partner-registered gerai
+  (`Tersimpan otomatis · Kunci vN`, sync button inside, no input). Trigger: production gerai `tholabiexpress`
+  (connected 2026-12-13 04:15 UTC, key v1, webhook route active) looked keyless to the owner. e2e settings +
+  mengantar-key 12/12 at 390/1280; screenshots reviewed. Seen once under load: `settings.spec.ts:361` (titik jemput)
+  failed, then 10/10 on repeat.
