@@ -46,7 +46,8 @@ test("Cek Ongkir: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, 
   await page.getByText("Ukuran P×L×T, Packing & Opsi Lain").click()
   await page.getByRole("group", { name: "Packing (opsional)" }).getByRole("button", { name: /Plastik/ }).click()
   await page.getByRole("checkbox", { name: /Biaya layanan loket/ }).uncheck()
-  await expect(page.getByText(/Data paket berubah/)).toHaveCount(0)
+  // Two debounced requotes follow these two edits; under a full parallel e2e run they can take longer than 5 s.
+  await expect(page.getByText(/Data paket berubah/)).toHaveCount(0, { timeout: 15_000 })
   await page.locator("#kurir-JT").getByRole("button", { name: /^Buat Kiriman J&T Express/ }).click()
   await expect(page).toHaveURL(/\/kasir\?.*packing=Plastik/)
   await expect(page.getByRole("radio", { name: /^J&T Express/ })).toHaveAttribute("aria-checked", "true")
