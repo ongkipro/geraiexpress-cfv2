@@ -89,7 +89,7 @@ tenant B's record).
   referrer policy; migration 0027 adds the covering index `public_api_events(outcome, minute, tenant_id, count)`;
   Owner console pages load per route (`lazyRouteComponent`; the ops-status loader moved to `lib/ops-status.ts` so the
   shell does not pull `/sistem`), and the gerai dashboard chart loads Recharts in its own chunk. Measured initial JS
-  (gzip): Owner 364 → 210 KB, Gerai 431 → 350 KB. Done when: `test/http/hsts.test.ts`, the brand CSP test (every
+  (gzip): Owner 364 → 210 KB, Gerai ~450 → ~355 KB. Done when: `test/http/hsts.test.ts`, the brand CSP test (every
   inline script hash present, no inline handler) and the query-plan assertion in `operator-checks.test.ts` pass;
   brand/dashboard/super-admin/admin-shell e2e pass at 390 and 1280 with zero CSP errors.
 - **TASK-746 (Pengaturan › Mengantar: show the stored key for Partner-registered gerai, R1) — DONE 2026-12-13:**
