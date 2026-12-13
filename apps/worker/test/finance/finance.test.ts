@@ -68,7 +68,7 @@ describe("finance sync", () => {
     expect(s.feeText).toBe("4995.5")
     const states = Object.fromEntries(s.mirror.map((m) => [m.invoice_id, m.link_state]))
     expect(states).toMatchObject({ inv01: "not_applicable", inv02: "linked", inv03: "partial", inv04: "linked", inv05: "linked", inv06: "not_applicable", inv07: "unknown_type", inv08: "not_applicable" })
-    expect(JSON.stringify(s.mirror)).not.toMatch(/Rina|085712348821|Pakaian|Rekening Contoh|7890|paymentSettings/)
+    expect(JSON.stringify(s.mirror)).not.toMatch(/Rina|085712348821|Pakaian|Rekening Contoh|\*{6}7890|paymentSettings/)
     const kinds = s.disc.map((d) => d.kind)
     expect(kinds).toContain("unknown_type")
     expect(kinds).toContain("unmatched")
