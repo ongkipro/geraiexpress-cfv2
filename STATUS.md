@@ -52,7 +52,11 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 ## Next
 
-0. **TASK-744 (DEC-273) LIVE on production 2026-12-12** (`1907c73`, Worker `ba9551e2`, rollback `ff168f89`). Hosted
+0. **TASK-746 LIVE on production 2026-12-13** (`98f4259`, Worker `082abe61`, rollback `ba9551e2`): Partner-registered
+   gerai see `API Key Mengantar · Tersimpan otomatis · Kunci vN` in Pengaturan › Mengantar. Local CI on this shared
+   machine is load-sensitive: five gate stops before a clean run (timeouts while other projects ran browsers/tests);
+   wait for load < 2 before a production gate until hosted Actions billing is fixed. Next: TASK-745 (Tiket).
+   0. **TASK-744 (DEC-273) LIVE on production 2026-12-12** (`1907c73`, Worker `ba9551e2`, rollback `ff168f89`). Hosted
    GitHub Actions is still refused for billing, so production went out on local CI per DEC-274 (owner-approved per
    release; the repository stays private). Next: TASK-745 (Tiket menu + page); owner fixes GitHub billing when possible.
    **Earlier resume point (2026-12-11):** `b48e912` live (`REL-2026-12-10-cek-ongkir-tidy`, TASK-743, Worker `ff168f89`,

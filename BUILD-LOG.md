@@ -2590,3 +2590,9 @@ the rest. Each finding was checked in the code before it was changed.
   `72a67f43-3c0e-4ddd-be31-f56ddcb6cad4`, `do:migrate` 0 / 2 current, probes 5/5. Two earlier local-CI stops were test
   infrastructure, not product: workerd pool "bad port" on one file, and `finance.test.ts` PII regex matching `7890`
   inside a random mock cnote (now `\*{6}7890`).
+- Production 2026-12-13 (REL-2026-12-13-mengantar-key-card, TASK-746): Worker `082abe61-ea0b-4956-a4b2-c8166cb67984`
+  from `98f4259` via `--local-ci` (DEC-274): unit 315, Worker 584, e2e 209/209, do:migrate 0 / 10 current, probes 6/6.
+  Five earlier gate stops, none product: 21 then 2 Worker timeouts under load from other projects; e2e timeouts in
+  `quote.spec.ts` (requote wait raised to 15 s), `mengantar-key.spec.ts` and `mobile-search.spec.ts:310` (both pass
+  8/8 and 16/16 in isolation); `mengantar-config.test.ts` 200 instead of 429 when the Partner quota bucket rolled over
+  to a new minute (test now starts away from a minute boundary). The clean run waited for load < 2.
