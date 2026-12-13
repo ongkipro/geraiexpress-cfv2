@@ -2596,3 +2596,13 @@ the rest. Each finding was checked in the code before it was changed.
   `quote.spec.ts` (requote wait raised to 15 s), `mengantar-key.spec.ts` and `mobile-search.spec.ts:310` (both pass
   8/8 and 16/16 in isolation); `mengantar-config.test.ts` 200 instead of 429 when the Partner quota bucket rolled over
   to a new minute (test now starts away from a minute boundary). The clean run waited for load < 2.
+- TASK-747 (2026-12-14, R2): HSTS `max-age=31536000` on platform-owned hosts over HTTPS (not customer custom domains,
+  no includeSubDomains/preload); apex brand CSP with SHA-256 per inline script (simulator `onsubmit` moved into its
+  script); migration 0027 covering index `public_api_events(outcome, minute, tenant_id, count)` for the 5-minute
+  auth-spike check (it was ~90% of production D1 rows read per week); Owner console pages per route and the gerai
+  dashboard chart in its own chunk. Initial JS gzip: Owner 364 → 210 KB, Gerai ~450 → ~355 KB. Worker tests 64/64 on
+  the touched files; e2e brand/dashboard/super-admin/admin-shell 43 passed at 390/1280 with zero CSP errors.
+  Gotcha: a worktree without the `.dev.vars` symlink fails every signup-based e2e (`otpId` undefined), not product.
+- Staging 2026-12-14 (TASK-747, `44f465e`): local CI PASS (e2e 209/209), D1 migration 0027 applied, Worker
+  `22ec8ad5-511d-49b0-88b1-7a3d05302514`, `do:migrate` 0 / 2 current, probes 5/5. Live check: HSTS on apex/app/owner
+  staging, apex CSP carries script hashes, owner shell loads the split entry.
