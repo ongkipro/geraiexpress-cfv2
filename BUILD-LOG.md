@@ -2617,3 +2617,6 @@ the rest. Each finding was checked in the code before it was changed.
   PASS); the first run stopped on `thermal-print/test/scan.test.ts` 5 s timeout under load 4.9 (6/6 in isolation), not
   product. Mutation: dropping `lastIssueError` fails the five-refusal test. Not deployed; the Mengantar refusal text for
   that gerai is still unknown (ask Mengantar with idempotency keys `gx-<inv>-1..5`, or read the journal).
+- Staging 2026-12-16 (TASK-748, `9b10008`): `pnpm deploy:staging --local-ci` on clean `main`: local CI PASS (unit 315,
+  Worker 590, bundle-audit PASS, e2e 209/209), Worker `4caeeaa6-7c74-4c69-a281-fcc48df21f48`, `do:migrate` 0 / 2
+  current, probes 5/5. Production waits for the owner's go-ahead.
