@@ -2620,3 +2620,8 @@ the rest. Each finding was checked in the code before it was changed.
 - Staging 2026-12-16 (TASK-748, `9b10008`): `pnpm deploy:staging --local-ci` on clean `main`: local CI PASS (unit 315,
   Worker 590, bundle-audit PASS, e2e 209/209), Worker `4caeeaa6-7c74-4c69-a281-fcc48df21f48`, `do:migrate` 0 / 2
   current, probes 5/5. Production waits for the owner's go-ahead.
+- Production 2026-12-17 (REL-2026-12-17-issue-refusals-hsts, TASK-747 + TASK-748): Worker
+  `e83db6ca-435b-48ac-b2a9-d663e7ef0029` from `54b7fc5` via `--local-ci` (DEC-274): unit 315, Worker 590,
+  bundle-audit PASS, e2e 209/209, D1 migration 0027 applied (index present, nothing left to apply), do:migrate 0 / 11
+  current, probes 6/6, HSTS `max-age=31536000` on apex/app/owner. Rollback `082abe61`; D1 bookmark
+  `00001e37-00000028-00005143-e6870bf6bb0552d6acdd6fe9c644153a` read before the migration.

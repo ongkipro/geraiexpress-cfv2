@@ -80,7 +80,7 @@ tenant B's record).
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
 - **TASK-748 (Issue refusals visible to the operator; refusal copy that does not blame the recipient, R2) — DONE
-  2026-12-16 (branch `task-748`, not deployed):** trigger: production gerai `tholabiexpress` (Partner-registered,
+  2026-12-16, LIVE 2026-12-17 (`54b7fc5`, REL-2026-12-17-issue-refusals-hsts):** trigger: production gerai `tholabiexpress` (Partner-registered,
   `connected` 2026-12-13, KYC `unverified`) could not print a label because its first `POST /order` was refused 5×
   (2026-12-16 11:26–11:29 WIB, D1 `public_api_events` outcome `error`, alert `issue_failed_streak` 11:30). The
   counter saw `ORDER_REJECTED: periksa data penerima dan isi paket, lalu coba lagi.` (an English code plus a guess),
@@ -96,7 +96,7 @@ tenant B's record).
   OBSERVABILITY/STATUS/TASKS/BUILD-LOG. Done when: `pnpm check` green; the five-refusal test fails when
   `lastIssueError` is dropped (verified). Open (owner): the actual Mengantar refusal text for `tholabiexpress`.
 - **TASK-747 (Cloudflare precision and first-load weight: HSTS, apex CSP, D1 index, route splitting, R2) — DONE
-  2026-12-14:** owner question 2026-12-14 ("cloudflare sudah presisi?") and audit: no HSTS on any host, no CSP on the
+  2026-12-14, LIVE 2026-12-17 (`54b7fc5`, REL-2026-12-17-issue-refusals-hsts):** owner question 2026-12-14 ("cloudflare sudah presisi?") and audit: no HSTS on any host, no CSP on the
   apex brand site, the 5-minute `publicApiAuthSpike` check read ~940 D1 rows per run (1.9M of ~2.1M rows read per
   week in production, `wrangler d1 insights`), and the Owner console shipped one 364 KB-gzip bundle. Fix: HSTS
   `max-age=31536000` (no includeSubDomains/preload) on every platform-owned host over HTTPS, never on customer custom
