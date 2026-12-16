@@ -13,6 +13,7 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 | Task | State | Evidence |
 |---|---|---|
+| **TASK-748** Issue refusals visible to the operator; refusal copy that does not blame the recipient (R2) | **DONE 2026-12-16 on branch `task-748`, not deployed** | `pnpm check` (see BUILD-LOG); trigger `tholabiexpress` first order refused 5× |
 | **TASK-744** Follow Mengantar Public API 2.1.0–2.2.0: pay-unpaid key, invoices `updatedSince`, Lion Minipack (DEC-273, R4) | **LIVE 2026-12-12 (`1907c73`, Worker `ba9551e2`; staging `df86679a`)** | agy Neon XHigh R1 + verification: no P0; P1/P2 fixed or declined with reasons (`docs/review/TASK-744/review-r1.md`). Production via local CI (DEC-274). |
 | **TASK-743** Cek Ongkir tidy-up: counter price, goods value in view, folded options (DEC-272, R2) | **LIVE 2026-12-10 (`b48e912`, Worker `ff168f89`), UAT U1–U10 PASS (automated)** | Review + UAT `docs/review/TASK-743/uat.md` (F1 stale `Rp 0` rows fixed, F2 Non-COD price = counter amount, F3–F7 layout); e2e 390/768/1280 pass. |
 | **TASK-742** Mengantar partner webhook + seller verification (DEC-271, R3) | **LIVE 2026-12-10 (`f77a402`), dormant until the partner Webhook Secret is set** | One partner URL for every Partner-registered seller (`/webhooks/mengantar/partner`), KYC/email/HP outcome from `sellers/list` in Pengaturan › Mengantar and the console; agy R1 no P0/P1, P2/P3 fixed (`docs/review/TASK-742/`); migration 0026 on staging and production. Owner action open: Webhook Secrets from Mengantar. |

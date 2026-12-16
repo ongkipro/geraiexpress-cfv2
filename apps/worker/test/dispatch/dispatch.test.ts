@@ -2,7 +2,7 @@
 // payUnpaid after top-up; cancel with unknown outcome → read-back; payment state machine; rate limits; shipment_index.
 import { env } from "cloudflare:workers"
 import { evictDurableObject, runInDurableObject } from "cloudflare:test"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { d1UpsertStatement, type OutboxRow } from "../../src/do/gerai-vault/core/outbox"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
@@ -11,6 +11,7 @@ import { mockCreated, mockFaults, mockSeller, resetMock } from "../../src/mengan
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
 import { checkoutGerai, DEST, ORIGIN, post, readyInv } from "./helpers"
+import { providerReason } from "../../src/do/gerai-vault/dispatch"
 
 beforeEach(() => {
   resetMock()
@@ -158,8 +159,38 @@ describe("dispatch (ADR-0004 §1)", () => {
     const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
     expect(r.status).toBe(422)
     const failed = (await detail(t.cookie, slug)).shipment
-    expect(failed).toMatchObject({ dispatch_state: "failed", dispatch_error: "ORDER_REJECTED: periksa data penerima dan isi paket, lalu coba lagi." })
+    // TASK-748: Indonesian copy only on the shipment (no English code), and it does not blame the recipient data.
+    expect(failed).toMatchObject({ dispatch_state: "failed", dispatch_error: "Mengantar menolak kiriman: alasannya belum dikenali sistem dan sudah dicatat untuk admin GeraiExpress. Jangan diulang berkali-kali; hubungi admin dengan nomor INV ini." })
+    // The provider's own reason is kept for the operator in the journal and in the health snapshot's streak reason.
+    const jerr = await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ error: string }>("SELECT error FROM dispatch_journal WHERE slug = ? AND state = 'failed'", slug).one().error)
+    expect(jerr).toBe("ORDER_REJECTED: VALIDATION_ERROR HTTP_400 customerPhone must be 10-15 digits")
     expect(((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { state: string } }).data.state).toBe("issued")
+  })
+
+  it("TASK-748: five refusals in a row → health snapshot carries the redacted provider reason; each emits shipment.issue failed", async () => {
+    const t = await checkoutGerai("tolaklima")
+    const slug = await readyInv(t)
+    const lines: string[] = []
+    const spy = vi.spyOn(console, "warn").mockImplementation((l: unknown) => void lines.push(String(l)))
+    try {
+      for (let i = 0; i < 5; i++) {
+        mockFaults.order = "validation_error" // one-shot in the mock
+        expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(422)
+      }
+    } finally {
+      spy.mockRestore()
+    }
+    const issues = lines.map((l) => JSON.parse(l) as { event: string; labels: Record<string, string>; attrs: Record<string, unknown> }).filter((r) => r.event === "shipment.issue")
+    expect(issues).toHaveLength(5)
+    expect(issues[0]).toMatchObject({ labels: { outcome: "failed" }, attrs: { slug, code: "ORDER_REJECTED", reason: "VALIDATION_ERROR HTTP_400 customerPhone must be 10-15 digits" } })
+    const h = await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.healthSnapshot(t.tenantId))
+    expect(h).toMatchObject({ ok: true, value: { failedStreak: true, lastIssueError: "ORDER_REJECTED: VALIDATION_ERROR HTTP_400 customerPhone must be 10-15 digits" } })
+  })
+
+  it("TASK-748: the journal reason keeps the body's hint fields, redacted, never the rest of the body", () => {
+    expect(providerReason({ message: "Bad request", body: { message: "Bad request", errors: ["customerAddress is required"], orders: [{ customerName: "Budi", customerPhone: "081234567890" }] } })).toBe('Bad request | ["customerAddress is required"]')
+    expect(providerReason({ message: "rejected for 0812-3456-7890", body: null })).toBe("rejected for 08xx-xxxx-7890")
+    expect(providerReason({})).toBe("")
   })
 
   it("TASK-718: a docs 2.0.7 'no order was created' 400 shows Indonesian copy; the provider text stays in the journal only", async () => {
@@ -171,10 +202,10 @@ describe("dispatch (ADR-0004 §1)", () => {
     const body = (await r.json()) as { error: { message: string } }
     expect(body.error.message).toBe("Mengantar menolak kiriman: kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi.")
     const s = (await detail(t.cookie, slug)).shipment
-    expect(s.dispatch_error).toBe("DESTINATION_CLOSED: kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi.")
+    expect(s.dispatch_error).toBe("Mengantar menolak kiriman: kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi.")
     expect(JSON.stringify(s)).not.toMatch(/No order was created|cannot ship/)
     const err = await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ error: string }>("SELECT error FROM dispatch_journal WHERE slug = ? AND state = 'failed'", slug).one().error)
-    expect(err).toBe("DESTINATION_CLOSED: HTTP_400 No order was created: the courier cannot ship any of the orders to their destination")
+    expect(err).toBe("DESTINATION_CLOSED: HTTP_400 No order was created: the courier cannot ship any of the orders to their destination | The courier cannot ship this order to its destination")
     expect(mockSeller.createCalls).toBe(0)
   })
 
@@ -212,7 +243,7 @@ describe("dispatch (ADR-0004 §1)", () => {
     const java = rejectionCopy("Different return address outside Java is no longer supported. Use another pickup address or update its return address.")
     expect(java.code).toBe("PICKUP_RETURN_ADDRESS")
     expect(java.message).toContain("alamat jemput dan alamat retur harus sama-sama di Pulau Jawa")
-    expect(rejectionCopy(null)).toEqual({ code: "ORDER_REJECTED", message: "periksa data penerima dan isi paket, lalu coba lagi." })
+    expect(rejectionCopy(null)).toEqual({ code: "ORDER_REJECTED", message: "alasannya belum dikenali sistem dan sudah dicatat untuk admin GeraiExpress. Jangan diulang berkali-kali; hubungi admin dengan nomor INV ini." })
   })
 
   it("low balance → provider_unpaid_hold (no AWB, label blocked) → top-up → payUnpaid → AWB", async () => {

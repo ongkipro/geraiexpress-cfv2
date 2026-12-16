@@ -2606,3 +2606,14 @@ the rest. Each finding was checked in the code before it was changed.
 - Staging 2026-12-14 (TASK-747, `44f465e`): local CI PASS (e2e 209/209), D1 migration 0027 applied, Worker
   `22ec8ad5-511d-49b0-88b1-7a3d05302514`, `do:migrate` 0 / 2 current, probes 5/5. Live check: HSTS on apex/app/owner
   staging, apex CSP carries script hashes, owner shell loads the split entry.
+- TASK-748 (2026-12-16, R2): production gerai `tholabiexpress` (Partner-registered, KYC `unverified`) could not print:
+  its first `POST /order` was refused 5× on 2026-12-16 11:26–11:29 WIB (D1 `public_api_events` `/order` outcome
+  `error`; `/address` and `/time` `ok` the same minute), so no AWB, and alert `issue_failed_streak` fired 11:30 without
+  naming the gerai or the reason. It was the first order ever from a Partner-registered seller in production (the only
+  `/order` `ok` came from a BYOK gerai). The counter was shown `ORDER_REJECTED: periksa data penerima …`; the provider
+  text lived only in the tenant object's journal. Fix: Indonesian-only `dispatch_error`, a catch-all copy that does not
+  blame the recipient, journal reason with body hint fields (`providerReason`, redacted), `shipment.issue` events, and
+  `lastIssueError` in the health snapshot and the streak alert. `pnpm check` EXIT 0 (unit 315, Worker 590, bundle-audit
+  PASS); the first run stopped on `thermal-print/test/scan.test.ts` 5 s timeout under load 4.9 (6/6 in isolation), not
+  product. Mutation: dropping `lastIssueError` fails the five-refusal test. Not deployed; the Mengantar refusal text for
+  that gerai is still unknown (ask Mengantar with idempotency keys `gx-<inv>-1..5`, or read the journal).

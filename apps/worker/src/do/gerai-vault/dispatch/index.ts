@@ -5,6 +5,7 @@
 //   3. record the outcome (commit): issued / provider_unpaid_hold / failed / reconciliation_needed (ambiguous)
 // An ambiguous outcome is never retried blindly: `reconcileDispatch` reads back by `destinationMark` (the INV).
 import { isQuoteDrift } from "@gx/domain/money"
+import { redactString } from "@gx/telemetry"
 import { pickupVolume, type CreateOrderInput, type OrderItem, type PickupVolume } from "@gx/mengantar-sdk"
 import { readShipment, setDispatchStatus, setTimer, markIssued, type ShipmentRow } from "../status"
 import { readRecipient, readSender, type RecipientRow, type SenderRow } from "../contacts"
@@ -237,7 +238,8 @@ export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: O
     return
   }
   if (out.kind === "rejected") {
-    setDispatchStatus(sql, slug, "draft", now, { dispatch_state: "failed", dispatch_error: `${out.code}: ${out.message}`.slice(0, 300) })
+    // The shipment shows Indonesian copy only (AGENTS §2); the English code and provider text stay in the journal.
+    setDispatchStatus(sql, slug, "draft", now, { dispatch_state: "failed", dispatch_error: `Mengantar menolak kiriman: ${out.message}`.slice(0, 300) })
     sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", `${out.code}: ${out.detail ?? out.message}`.slice(0, 300), now, key)
     return
   }
@@ -272,7 +274,24 @@ export function rejectionCopy(providerMessage: string | null | undefined, ship: 
   }
   // Documented DG 400: the courier does not serve the destination at all (create-order "Dangerous Goods").
   if (/dangerous goods service is not available for destination/i.test(m)) return { code: "DESTINATION_CLOSED", message: "kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi." }
-  return { code: "ORDER_REJECTED", message: "periksa data penerima dan isi paket, lalu coba lagi." }
+  // Any other refusal: the reason is not known here, so the copy must not blame the recipient data (TASK-748: an
+  // account-level refusal read as "periksa data penerima" made the counter retry the same order five times).
+  return { code: "ORDER_REJECTED", message: "alasannya belum dikenali sistem dan sudah dicatat untuk admin GeraiExpress. Jangan diulang berkali-kali; hubungi admin dengan nomor INV ini." }
+}
+
+/**
+ * Journal-only summary of a Mengantar refusal: `message` plus the narrow hint fields of the body (`errors`, `error`,
+ * `ordersClosedDestination[].message`), never the whole body (it can echo the order's recipient). Redacted and bounded;
+ * the caller keeps it out of anything a gerai user sees.
+ */
+export function providerReason(e: { message?: string; body?: unknown }): string {
+  const b = (e.body && typeof e.body === "object" ? e.body : {}) as { errors?: unknown; error?: unknown; ordersClosedDestination?: Array<{ message?: unknown }> }
+  const hints = [
+    b.errors === undefined ? null : JSON.stringify(b.errors),
+    typeof b.error === "string" ? b.error : null,
+    ...(Array.isArray(b.ordersClosedDestination) ? b.ordersClosedDestination.map((x) => (typeof x?.message === "string" ? x.message : null)) : []),
+  ].filter((x): x is string => !!x && x !== e.message)
+  return redactString([e.message ?? "", ...new Set(hints)].filter(Boolean).join(" | ")).slice(0, 240)
 }
 
 export const dispatchKey = (slug: string, attempt: number) => `gx-${slug}-${attempt}`

@@ -11,7 +11,7 @@ import { mockFaults, resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai } from "../dispatch/helpers"
 
 const NOW = 2_100_000_000_000
-const base: HealthSnapshot = { oldestInboxAgeMs: null, issues30m: 0, reconciliation30m: 0, failedStreak: false, financeLastOkAgeMs: 1000, financeEverRan: true, connected: true, issuesLastHour: 0, issuesBaselineHourly: 0 }
+const base: HealthSnapshot = { oldestInboxAgeMs: null, issues30m: 0, reconciliation30m: 0, failedStreak: false, lastIssueError: null, financeLastOkAgeMs: 1000, financeEverRan: true, connected: true, issuesLastHour: 0, issuesBaselineHourly: 0 }
 const ctx = (snaps: Array<Partial<HealthSnapshot>>, fetchImpl: typeof fetch = fetch) => ({ snapshots: async () => snaps.map((s, i) => ({ tenantId: `t${i}`, s: { ...base, ...s } })), fetchImpl })
 const e = { DB: env.DB, GX_ENV: "staging" as const }
 
@@ -22,6 +22,12 @@ describe("operator checks fire on a synthetic breach (TASK-602)", () => {
     expect(await issueHealth(e, NOW, ctx([{ issues30m: 100, reconciliation30m: 2 }]))).toBeNull()
     expect((await issueHealth(e, NOW, ctx([{ issues30m: 100, reconciliation30m: 3 }])))!.key).toBe("issue_reconciliation_rate")
     expect((await issueHealth(e, NOW, ctx([{ failedStreak: true }])))!.key).toBe("issue_failed_streak")
+    // TASK-748: the alert names the gerai (slug from D1, id when unknown) and the newest refusal from the journal.
+    await env.DB.prepare("INSERT OR IGNORE INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('t0', 'tokostreak', 'Toko Streak', 'active', 0, 0)").run()
+    const streak = (await issueHealth(e, NOW, ctx([{ failedStreak: true, lastIssueError: "ORDER_REJECTED: HTTP_400 Seller is not allowed to create order" }, { failedStreak: true }])))!
+    expect(streak.text).toContain("2 gerai gagal menerbitkan resi")
+    expect(streak.text).toContain("tokostreak: ORDER_REJECTED: HTTP_400 Seller is not allowed to create order")
+    expect(streak.text).toContain("t1: alasan tidak tercatat")
     // Separate checks: a streak at one gerai never hides a reconciliation storm elsewhere.
     const { issueReconciliationRate } = await import("../../src/telemetry/checks")
     expect((await issueReconciliationRate(e, NOW, ctx([{ failedStreak: true }, { issues30m: 100, reconciliation30m: 10 }])))!.key).toBe("issue_reconciliation_rate")

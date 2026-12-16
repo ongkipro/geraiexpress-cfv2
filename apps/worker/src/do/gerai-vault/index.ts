@@ -13,10 +13,11 @@ import { publicClient, resolvePartnerClient } from "../../mengantar/factory"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
 import { MengantarError, nextPickupSlot, pickupVolume, posCodRefusal, type Courier, type CourierRate, type OrderItem } from "@gx/mengantar-sdk"
+import { emit, redactString } from "@gx/telemetry"
 import { safeLink, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recordCodOutcome, searchRecipients, searchSenders, senderCounts, updateRecipient, updateSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
 import { phoneHmac } from "../../admin/monitor"
-import { dispatchKey, ensureDraft, latestQuote, orderPayload, readyToDispatch, recordOutcome, rejectionCopy, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
+import { dispatchKey, ensureDraft, latestQuote, orderPayload, providerReason, readyToDispatch, recordOutcome, rejectionCopy, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { markPaid, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
 import { displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
@@ -263,6 +264,8 @@ export type HealthSnapshot = {
   issues30m: number
   reconciliation30m: number
   failedStreak: boolean
+  /** The newest failed issue's journal reason (code + provider text, redacted, ≤ 200 chars) while `failedStreak`. */
+  lastIssueError: string | null
   financeLastOkAgeMs: number | null
   financeEverRan: boolean
   connected: boolean
@@ -1223,7 +1226,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         const e = err as { ambiguous?: boolean; code?: string | null; message?: string; status?: number | null; idempotentReplayed?: boolean }
         const pos = ready.q.courier_code === "pos" && ready.q.cod_fee_mode !== "none" ? posCodRefusal(err) : null
         // Journal-only provider diagnostics (code, status, text); the shipment and the API answer get Indonesian copy.
-        const detail = `${e.code ? `${e.code} ` : ""}HTTP_${e.status ?? 0} ${e.message ?? ""}`.slice(0, 200)
+        const detail = `${e.code ? `${e.code} ` : ""}HTTP_${e.status ?? 0} ${providerReason(err as { message?: string; body?: unknown })}`.slice(0, 280)
         // Unknown or replayed answers are read back first: a copy of an earlier answer never frees a slot or a retry.
         // Only a 4xx answer from Mengantar is a refusal. Anything else (no status, an error of our own after the request
         // left) may hide a created order.
@@ -1267,6 +1270,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
         this.audit(tenantId, at, "user", actorId, "shipment.dispatch", { slug, outcome: outcome.kind, preset })
       })
       await this.armOutbox()
+      // OBSERVABILITY.md "Are counters able to issue?": one event per known outcome; the provider reason (redacted,
+      // journal copy) is an attribute for the operator, never a label and never shown to the gerai.
+      const issueOutcome = { issued: "issued", unpaid: "unpaid_hold", ambiguous: "reconciliation_needed", rejected: "failed" } as const
+      emit(
+        "shipment.issue",
+        { outcome: issueOutcome[outcome.kind], courier: ready.q.courier_code },
+        { tenantId, slug, ...(outcome.kind === "rejected" ? { code: outcome.code, reason: outcome.detail ?? null } : outcome.kind === "ambiguous" ? { reason: outcome.reason } : {}) },
+        { env: this.env.GX_ENV, severity: outcome.kind === "rejected" || outcome.kind === "ambiguous" ? "warn" : "info" },
+      )
       if (outcome.kind === "ambiguous") return this.reconcileNow(tenantId, slug, at)
       if (posBlock) return { ok: false, error: { status: 422, code: "POS_COD_NOT_ELIGIBLE", message: posCodMessage(posBlock.status, posBlock.deliveredRate) } }
       if (outcome.kind === "rejected") return { ok: false, error: { status: 422, code: "PROVIDER_REJECTED", message: `Mengantar menolak kiriman: ${outcome.message}` } }
@@ -3343,9 +3355,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
       now - 5 * 60_000,
       win,
     )
-    const recent = sql.exec<{ state: string; created_at: number }>("SELECT state, created_at FROM dispatch_journal WHERE op = 'create_order' ORDER BY created_at DESC LIMIT 5").toArray()
+    const recent = sql.exec<{ state: string; created_at: number; error: string | null }>("SELECT state, created_at, error FROM dispatch_journal WHERE op = 'create_order' ORDER BY created_at DESC LIMIT 5").toArray()
     // A streak counts only while it is current (newest attempt within 30 min): an old one never re-pages.
     const recentStates = recent.length && recent[0]!.created_at >= now - 30 * 60_000 ? recent.map((r) => r.state) : []
+    const failedStreak = recentStates.length === 5 && recentStates.every((x) => x === "failed")
     const fin = one<{ ok: number | null; run: number | null }>("SELECT last_ok_at AS ok, last_run_at AS run FROM finance_sync_state WHERE id = 1")
     const connRow = sql.exec<{ s: string; t: number | null }>("SELECT onboarding_state AS s, updated_at AS t FROM mengantar_connections LIMIT 1").toArray()[0]
     const conn = connRow?.s ?? "not_connected"
@@ -3358,7 +3371,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         oldestInboxAgeMs: inbox.t === null ? null : now - inbox.t,
         issues30m: issues.total,
         reconciliation30m: issues.recon,
-        failedStreak: recentStates.length === 5 && recentStates.every((x) => x === "failed"),
+        failedStreak,
+        lastIssueError: failedStreak && recent[0]!.error ? redactString(recent[0]!.error).slice(0, 200) : null,
         // Never synced: measured from when the connection was made (a dead finance queue still alerts after 60 min).
         financeLastOkAgeMs: fin.ok !== null ? now - fin.ok : connectedAt !== null ? now - connectedAt : null,
         financeEverRan: fin.run !== null,

@@ -79,6 +79,22 @@ tenant B's record).
   actions are one `⋯` menu (a menu, not a field turned layer: §1.1), and the cancel flow opens only its final
   confirmation (§1.2 a); the affected
   specs pass on 390/768/1280.
+- **TASK-748 (Issue refusals visible to the operator; refusal copy that does not blame the recipient, R2) — DONE
+  2026-12-16 (branch `task-748`, not deployed):** trigger: production gerai `tholabiexpress` (Partner-registered,
+  `connected` 2026-12-13, KYC `unverified`) could not print a label because its first `POST /order` was refused 5×
+  (2026-12-16 11:26–11:29 WIB, D1 `public_api_events` outcome `error`, alert `issue_failed_streak` 11:30). The
+  counter saw `ORDER_REJECTED: periksa data penerima dan isi paket, lalu coba lagi.` (an English code plus a guess),
+  and the provider text existed only in the tenant object's `dispatch_journal`. Fix: (1) `shipments.dispatch_error`
+  holds Indonesian copy only (`Mengantar menolak kiriman: …`); the code and provider text stay in the journal; (2) the
+  catch-all `ORDER_REJECTED` copy says the reason is not recognised and recorded for the admin, not "check the
+  recipient"; (3) the journal reason keeps the body's hint fields (`errors`, `error`, `ordersClosedDestination[].message`)
+  via `providerReason`, redacted, never the rest of the body; (4) `shipment.issue` is emitted per known outcome
+  (OBSERVABILITY.md listed it, nothing sent it), reason as an attribute; (5) `HealthSnapshot.lastIssueError` and the
+  `issue_failed_streak` alert name the gerai slug and the newest refusal. Allowed paths:
+  `apps/worker/src/do/gerai-vault/{index.ts,dispatch/index.ts}`, `apps/worker/src/telemetry/checks.ts`,
+  `apps/worker/test/{dispatch/dispatch.test.ts,telemetry/operator-checks.test.ts,status/status.test.ts}`,
+  OBSERVABILITY/STATUS/TASKS/BUILD-LOG. Done when: `pnpm check` green; the five-refusal test fails when
+  `lastIssueError` is dropped (verified). Open (owner): the actual Mengantar refusal text for `tholabiexpress`.
 - **TASK-747 (Cloudflare precision and first-load weight: HSTS, apex CSP, D1 index, route splitting, R2) — DONE
   2026-12-14:** owner question 2026-12-14 ("cloudflare sudah presisi?") and audit: no HSTS on any host, no CSP on the
   apex brand site, the 5-minute `publicApiAuthSpike` check read ~940 D1 rows per run (1.9M of ~2.1M rows read per

@@ -37,9 +37,18 @@ export const issueReconciliationRate: Check = async (_env, _now, ctx) => {
 }
 
 /** A recent streak of 5 failed issues (newest within 30 min) — a separate alert, never masking the rate above. */
-export const issueFailedStreak: Check = async (_env, _now, ctx) => {
-  const streak = (await ctx.snapshots()).filter((x) => x.s.failedStreak).length
-  return streak > 0 ? { key: "issue_failed_streak", severity: "error", text: `${streak} gerai gagal menerbitkan resi 5 kali berturut-turut. Periksa status Mengantar dan kunci seller.` } : null
+export const issueFailedStreak: Check = async (env, _now, ctx) => {
+  const hit = (await ctx.snapshots()).filter((x) => x.s.failedStreak)
+  if (!hit.length) return null
+  // TASK-748: name the gerai and the newest refusal, so the operator does not need the tenant object to see why.
+  const lines = await Promise.all(
+    hit.slice(0, 3).map(async (x) => {
+      const slug = (await env.DB.prepare("SELECT slug FROM tenants WHERE id = ?").bind(x.tenantId).first<{ slug: string }>())?.slug ?? x.tenantId
+      return `${slug}: ${x.s.lastIssueError ?? "alasan tidak tercatat"}`
+    }),
+  )
+  const more = hit.length > 3 ? ` (+${hit.length - 3} gerai lain)` : ""
+  return { key: "issue_failed_streak", severity: "error", text: `${hit.length} gerai gagal menerbitkan resi 5 kali berturut-turut${more}. Penolakan terakhir dari Mengantar: ${lines.join("; ")}. Periksa akun seller dan kunci Mengantar.` }
 }
 
 /** Backwards-compatible name used by tests: either issue alert. */

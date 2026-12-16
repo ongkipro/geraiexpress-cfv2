@@ -14,7 +14,7 @@ const base: StatusInputs = {
   onboardingState: "connected",
   webhookState: "active",
   webhookLastEventAt: NOW - 60_000,
-  health: { oldestInboxAgeMs: null, issues30m: 3, reconciliation30m: 0, failedStreak: false, financeLastOkAgeMs: 60_000, financeEverRan: true, connected: true, issuesLastHour: 1, issuesBaselineHourly: 1 },
+  health: { oldestInboxAgeMs: null, issues30m: 3, reconciliation30m: 0, failedStreak: false, lastIssueError: null, financeLastOkAgeMs: 60_000, financeEverRan: true, connected: true, issuesLastHour: 1, issuesBaselineHourly: 1 },
   counts: { reconciliationNeeded: 0, unpaidHold: 0, failed24h: 0, discrepancies: 0, financeLastOkAt: NOW - 60_000, financeLastRunAt: NOW - 60_000, financeLastError: null, printFormat: "label_10x15_with_stub", outletReady: true, hasCoordinates: true },
   miniSiteHost: "sinarjaya.geraimitra.com",
   domains: [],
