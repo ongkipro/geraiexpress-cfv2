@@ -2666,3 +2666,6 @@ the rest. Each finding was checked in the code before it was changed.
 - Staging `2f10272` (DEC-279 tablet Beranda + coloured MetricCard icons, TASK-756): local CI PASS (unit 341/35, Workers
   612/73, e2e 222 passed); Worker `d40edbe4-0e42-4aab-b743-1d6c8de9f649`; `do:migrate` PASS (already current 2); probes
   PASS 5/5.
+- Staging `0c57dad` (TASK-757) FAILED at local CI, nothing deployed: unit 341, Workers 612 pass; e2e 221 passed, 1
+  failed — `mobile-search.spec.ts:310` phone, `Tanggal tertentu` option detached: the phone Beranda swapped its loading
+  header for the hero and remounted the open period list. Fixed in TASK-758.

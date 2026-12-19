@@ -1,6 +1,6 @@
 import type { Page } from "@playwright/test"
 import { expect, test } from "./fixtures"
-import { APP, OWNER, lastMail, uniqueEmail } from "./helpers"
+import { APP, OWNER, isPhone, lastMail, uniqueEmail } from "./helpers"
 
 // DEC-239 shell + POS keyboard behaviour (GPT-6.1 Sol review R1 #1, #3, #7): the courier radio group always has a tab
 // stop in the visible category and arrows move from the focused row; the ⌘K palette keeps the active option in view;
@@ -685,4 +685,28 @@ test("DEC-276: phone bottom bar, + sheet, hidden on deep routes", async ({ page 
     await expect(page.locator("header [data-shell-topbar-inner]")).toBeVisible()
     await expect(bar).toHaveCount(0)
   }
+})
+
+// DEC-280: the Kasir progress bar — five steps, the next one marked `step`, a finished step reads "selesai", a tap
+// scrolls to its section; sticky under the topbar on phones, and never wider than the screen.
+test("DEC-280: Kasir progress bar", async ({ page }, info) => {
+  test.skip(!["desktop-1280", "phone-390"].includes(info.project.name), "390 and 1280 only")
+  await seeded(page, "e2e-kasir-prog")
+  await page.goto(`${APP}/kasir`)
+  const bar = page.getByRole("navigation", { name: "Langkah kiriman" })
+  const steps = bar.getByRole("button")
+  await expect(steps).toHaveText([/^1\s*Pengirim/, /^2\s*Penerima/, /^3\s*Paket/, /^4\s*Ekspedisi/, /^5\s*Bayar/])
+  await expect(steps.nth(0)).toHaveAttribute("aria-current", "step")
+  await expect(steps.nth(2)).not.toContainText("selesai")
+  await page.getByLabel("Isi paket").fill("Pakaian")
+  await expect(steps.nth(2)).toContainText("(selesai)")
+  await expect(page.getByRole("heading", { name: "Detail Paket" }).locator("svg")).toHaveCount(1)
+  await steps.nth(3).click()
+  await expect(page.getByRole("heading", { name: "Pilihan Ekspedisi" })).toBeInViewport()
+  if (isPhone(info)) {
+    await page.mouse.wheel(0, 900)
+    await expect.poll(async () => Math.round((await bar.boundingBox())!.y)).toBe(56)
+    expect((await steps.nth(0).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1)
 })

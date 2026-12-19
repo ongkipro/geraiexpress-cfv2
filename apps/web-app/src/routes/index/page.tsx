@@ -121,10 +121,29 @@ function OwnerDashboard() {
       <PeriodFilter value={period} onChange={setPeriod} />
     </PageHeader>
   )
+  // Phones and tablets: the hero (with the period control) is the first child in the loading and the loaded tree alike,
+  // so React keeps the same PeriodFilter instance — an open period list is not torn down when the data arrives.
+  const hero = (stats?: Array<{ label: string; value: string }>) => (
+    <MobileHero
+      greeting={`Halo, ${w.user.name}`}
+      tenant={`${w.tenant.name}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
+      stats={stats ?? [{ label: "Kiriman", value: "…" }, { label: "Dibayar", value: "…" }, { label: "Belum dibayar", value: "…" }]}
+      footer={<PeriodFilter value={period} onChange={setPeriod} />}
+    />
+  )
   if (error) return <div>{header}<ErrorState message={error} onRetry={load} /></div>
-  if (!data || data.kind !== "owner") return <div>{header}<LoadingState label="Memuat dashboard" rows={4} /></div>
+  if (!data || data.kind !== "owner") {
+    if (phone) return <div className="flex flex-col gap-5">{hero()}<Shortcuts items={OWNER_SHORTCUTS} /><LoadingState label="Memuat dashboard" rows={4} /></div>
+    if (tablet) return <div className="flex flex-col gap-4 md:gap-5"><>{hero()}<Shortcuts items={OWNER_SHORTCUTS} /></><LoadingState label="Memuat dashboard" rows={4} /></div>
+    return <div>{header}<LoadingState label="Memuat dashboard" rows={4} /></div>
+  }
   const d = data.data
   const k = d.kpi
+  const heroStats = [
+    { label: "Kiriman", value: `${nf.format(k.shipments)} paket` },
+    { label: "Dibayar", value: short(k.paidIdr) },
+    { label: "Belum dibayar", value: short(k.unpaidIdr) },
+  ]
   const vs = `vs ${rangeLabel(previousOf(period))}`
   const shipTrend = pct(k.shipments, k.shipmentsPrev)
   const paidTrend = pct(k.paidIdr, k.paidPrevIdr)
@@ -251,16 +270,7 @@ function OwnerDashboard() {
   if (phone) {
     return (
       <div className={`flex flex-col gap-5 ${loading ? "opacity-75 transition-opacity" : ""}`}>
-        <MobileHero
-          greeting={`Halo, ${w.user.name}`}
-          tenant={`${w.tenant.name}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
-          stats={[
-            { label: "Kiriman", value: `${nf.format(k.shipments)} paket` },
-            { label: "Dibayar", value: short(k.paidIdr) },
-            { label: "Belum dibayar", value: short(k.unpaidIdr) },
-          ]}
-          footer={<PeriodFilter value={period} onChange={setPeriod} />}
-        />
+        {hero(heroStats)}
         <Shortcuts items={OWNER_SHORTCUTS} />
         <MobileWork groups={ownerWork(d.actions)} />
         <FigureRail label="Ringkasan periode" items={[
@@ -278,16 +288,7 @@ function OwnerDashboard() {
     <div className={`flex flex-col gap-4 md:gap-5 ${loading ? "opacity-75 transition-opacity" : ""}`}>
       {tablet ? (
         <>
-          <MobileHero
-            greeting={`Halo, ${w.user.name}`}
-            tenant={`${w.tenant.name}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
-            stats={[
-              { label: "Kiriman", value: `${nf.format(k.shipments)} paket` },
-              { label: "Dibayar", value: short(k.paidIdr) },
-              { label: "Belum dibayar", value: short(k.unpaidIdr) },
-            ]}
-            footer={<PeriodFilter value={period} onChange={setPeriod} />}
-          />
+          {hero(heroStats)}
           <Shortcuts items={OWNER_SHORTCUTS} />
         </>
       ) : header}

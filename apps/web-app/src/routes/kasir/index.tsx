@@ -927,7 +927,8 @@ function KasirProgress({ steps }: { steps: Array<{ label: string; target: string
       <div aria-hidden className="mb-2 h-1 overflow-hidden rounded-full bg-slate-100 lg:hidden">
         <div className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
       </div>
-      <ol className="flex gap-1.5 overflow-x-auto lg:gap-2">
+      {/* `relative`: the sr-only state text is absolutely positioned and must stay inside this scroller (no page overflow). */}
+      <ol className="relative flex gap-1.5 overflow-x-auto lg:gap-2">
         {steps.map((s, i) => {
           const current = i === next
           return (

@@ -42,6 +42,15 @@ tenant B's record).
   `UNKNOWN_TARGET` (object on the previous Worker version, seen on staging 2026-12-19) as a stale isolate to retry, not
   `recovery`. Checks: typecheck/lint 0; Workers analytics + do-migrate + exceptions 19/19; web unit 63/63; e2e
   kendala + admin-shell + tiket 18 passed / 24 skipped by design, new kendala case 4 passed.
+- **TASK-758 (DEC-280 Kasir progress + brand colour, R2) — DONE 2026-12-20:** `KasirProgress` and `StepTitle done`
+  (`routes/kasir/index.tsx`, `quote-panel.tsx`), blue `Bayar di loket`, one-line breadcrumb parent
+  (`components/admin/shell.tsx`). Also fixes a real race the TASK-757 staging gate caught (`mobile-search` phone,
+  period list detached): on phones and tablets the Beranda hero (with the period control) now renders during loading
+  too, so the open period list survives the data arriving (`routes/index/page.tsx`). Checks: typecheck/lint 0; new e2e
+  `DEC-280: Kasir progress bar` (390/1280) pass; mobile-search, beranda, checkout, quote, pos-guards, customer-display,
+  masking, admin-shell pass, except `Wilayah field` on iphone-webkit 2/12 failures on the first run after a build (12
+  later runs pass; staging gate decides); screenshots 390/768/1280 reviewed. TASK-757 staging gate failed on that race
+  (nothing deployed); it ships with this task.
 - **TASK-757 (DEC-277..279 polish, R1) — DONE 2026-12-20:** audit of every menu at 390/768 plus Super Admin. Icon tiles
   on every remaining `MetricCard` (Keuangan, Kontak detail, Super Admin Gerai, Pengawasan, Tarif, Diskon Gerai); Tiket
   `Perlu Dibalas` count amber and Kendala bucket counts red when non-zero; leftover DEC-239 shadows and `slate-200/85`
