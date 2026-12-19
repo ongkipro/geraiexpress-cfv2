@@ -16,6 +16,7 @@ import { PresetPicker, PRESET_LABEL, type MaskPreset } from "../../components/ma
 import { PrintDrawer } from "../../print/drawer"
 import { CheckboxField, Panel, SectionCard, StatusBadge, type StatusTone } from "../../components/admin/page"
 import { LinkButton } from "../../components/admin/link-button"
+import { ShipmentTicketsCard } from "../tiket/shipment-section"
 
 // `/kiriman/:slug` checkout & INV detail (visual 07 §3.2, visual 05 stages 3–6, DEC-220): sender → recipient & contents
 // → locked summary → payment → live Mengantar sync + checkpoint timeline + print + cancel.
@@ -789,6 +790,8 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
 
       <div className="flex flex-col gap-4 md:gap-5">
         <Summary d={d} owner={owner} />
+        {/* DEC-275: Mengantar tickets need a resi (courier and resi come from this INV on the server). */}
+        {s.dispatch_state === "issued" && s.awb_number ? <ShipmentTicketsCard slug={s.slug} courier={s.courier_code} trackingId={s.awb_number} /> : null}
         {d.receipts.length > 0 ? (
           <SectionCard id="riwayat-bayar" title="Riwayat Pembayaran Loket">
             <ul className="divide-y divide-slate-100 text-sm">
