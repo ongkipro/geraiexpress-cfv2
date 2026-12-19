@@ -2657,3 +2657,5 @@ the rest. Each finding was checked in the code before it was changed.
 - Staging `a7e9e37` (DEC-276 first slice, TASK-749..752): local CI PASS (unit 339/34, Workers 612/73, e2e 222 passed,
   bundle-audit 234 files / 0 maps / 0 secrets); Worker `b89a9aef-9029-4cb6-9182-4c68d885f2ac`; `do:migrate` PASS
   (already current 2); probes PASS 5/5.
+- Staging `3daaf96` (TASK-753): local CI PASS (Workers 612/73, e2e 222 passed, bundle-audit 234 files / 0 maps /
+  0 secrets); Worker `79398840-cc0e-4b97-ad38-27081af3faa2`; `do:migrate` PASS (already current 2); probes PASS 5/5.
