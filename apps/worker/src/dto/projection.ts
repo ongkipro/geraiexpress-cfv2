@@ -56,6 +56,9 @@ export const OWNER_ONLY_KEYS: ReadonlySet<string> = new Set([
   "mengantar_balance_idr",
   "safe_balance_idr",
   "reserve_idr",
+  // Mengantar claim value (spec 04 §4.1, DEC-275: owner only)
+  "claimAmountIdr",
+  "claim_amount_idr",
   // realised profit (spec 02 §3.5)
   "cash_profit_idr",
   "estimated_debit_idr",

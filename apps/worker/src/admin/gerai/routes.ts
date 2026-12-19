@@ -134,6 +134,17 @@ export function registerGeraiAdmin(app: Hono<any>): void {
     return ok({ ...t, connection: conn.ok ? conn.value : null, connectionUnavailable: !conn.ok, hostnames: hosts.results, discounts })
   })
 
+  // Tiket on Detail Gerai (DEC-275, spec 04 §4.6): the gerai's ticket mirror counts only — no messages, no amounts, no
+  // upstream call; the cross-tenant read is audited.
+  r("GET", "/gerai/:slug/tickets", "owner_aal2", async (c) => {
+    const t = await c.env.DB.prepare("SELECT id FROM tenants WHERE slug = ?").bind(c.req.param("slug")).first<{ id: string }>()
+    if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
+    const counts = await vaultFor(c.env, t.id).ticketCounts(t.id)
+    if (!counts.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
+    await auditStatement(c.env, { actorId: c.get("session").user.id, action: "tenant.ticket_counts.read", targetType: "tenant", targetId: t.id, tenantId: t.id, reason: "lihat jumlah tiket gerai", now: Date.now() }).run()
+    return ok(counts.value)
+  })
+
   // Suspend / unsuspend: bumps routing_version; the mini-site answers 403 within the 30 s isolate cache window.
   r("POST", "/gerai/:slug/status", "owner_recent", async (c) => {
     const b = await body(c)

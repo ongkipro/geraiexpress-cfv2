@@ -19,7 +19,8 @@ import { projectFor } from "../dto/projection"
 import { escposBytes, initials, labelsPdf, labelSvg, qrSvg, rollLines, rollText, suratJalanPdf } from "@gx/thermal-print"
 import { resolvePartnerClient } from "../mengantar/factory"
 import { cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
-import type { ContactOp, GeraiVaultDO } from "../do/gerai-vault"
+import type { ContactOp, GeraiVaultDO, TicketsOp } from "../do/gerai-vault"
+import { checkAttachment, parseCreate, parseReply, TICKET_COPY, TICKET_TABS, VIDEO_MAX_BYTES, type ListQuery as TicketListQuery, type TicketTab } from "../do/gerai-vault/tickets"
 import { publicationSeq, type DisplayState } from "../do/gerai-vault/customer-display"
 import { STUCK_DAYS, TABS, type ListQuery, type Tab } from "../do/gerai-vault/listing"
 import type { RecipientInput, SenderInput } from "../do/gerai-vault/contacts"
@@ -303,13 +304,15 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const status = await c.env.DB.prepare("SELECT status FROM tenants WHERE id = ?").bind(m.tenantId).first<{ status: string }>()
     if (status?.status !== "active") throw new AppError(403, "NO_MEMBERSHIP", "Gerai Anda belum aktif.")
     const vault = vaultFor(c.env, m.tenantId)
-    const [notes, webhook, memberships, miniSiteHost, logoIdRes, onboarding] = await Promise.all([
+    const [notes, webhook, memberships, miniSiteHost, logoIdRes, onboarding, ticketBadge] = await Promise.all([
       vault.listNotifications(m.tenantId, { userId: s.user.id, role: m.role }, 1),
       m.role === "gerai_admin" ? vault.webhookStatus(m.tenantId) : Promise.resolve(null),
       c.env.DB.prepare("SELECT t.id, t.name, t.slug FROM tenant_members tm JOIN tenants t ON t.id = tm.tenant_id WHERE tm.user_id = ? AND tm.status = 'active' AND t.status = 'active' ORDER BY t.name").bind(s.user.id).all<{ id: string; name: string; slug: string }>(),
       primaryHost(c.env, m.tenantId, m.tenantSlug),
       vault.outletLogo(m.tenantId),
       m.role === "gerai_admin" ? c.env.DB.prepare("SELECT onboarding_state FROM tenant_onboarding WHERE tenant_id = ?").bind(m.tenantId).first<{ onboarding_state: string }>() : Promise.resolve(null),
+      // `Tiket` sidebar badge (DEC-275): count of `Replied` rows in the mirror, never an upstream call.
+      vault.ticketBadge(m.tenantId),
     ])
     const logoUrl = logoIdRes.ok && logoIdRes.value ? await signMediaUrl(c.env.KEK_SECRET, m.tenantId, logoIdRes.value, now()) : null
     const menus = ["dashboard", "buat-pengiriman", "kiriman", "kontak", ...(m.role === "gerai_admin" ? ["keuangan"] : []), "pengaturan"]
@@ -319,7 +322,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
         tenant: { id: m.tenantId, name: m.tenantName, slug: m.tenantSlug, miniSiteHost, logoUrl },
         role: m.role,
         menus,
-        badges: { kiriman: 0, notifications: notes.ok ? notes.value.unread : 0 },
+        badges: { kiriman: 0, notifications: notes.ok ? notes.value.unread : 0, tiket: ticketBadge.ok ? ticketBadge.value : 0 },
         hints: {
           // Only flag actionable webhook issues (secret mismatch or paused); normal accounts run automatically via hourly polling.
           mengantarWebhook:
@@ -493,6 +496,62 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     void _k
     return ok(projectFor(m.role, { ...rest, evidence: links }))
   })
+
+  // Tiket (TASK-745, DEC-275, spec 04 §4): Mengantar tickets & claims, called with the gerai's own key inside its
+  // object. Courier and resi of a new ticket come from the INV, never the body; claims and `claimAmountIdr` are owner-only.
+  const tickets = async (c: AppCtx, op: TicketsOp) => {
+    const m = c.get("membership")!
+    const r = await vaultFor(c.env, m.tenantId).ticketsOp(m.tenantId, actorOf(c), op)
+    if (!r.ok) {
+      const e = r.error
+      if (e?.retryAt) {
+        const secs = String(Math.max(1, Math.ceil((e.retryAt - now()) / 1000)))
+        return Response.json({ ok: false, error: { code: e.code, message: e.message, field_errors: {}, retryAt: e.retryAt } }, { status: e.status, headers: { "cache-control": "no-store", "retry-after": secs } })
+      }
+      return vaultErr(r)
+    }
+    return ok(projectFor(m.role, r.value))
+  }
+  const ticketQuery = (c: AppCtx): TicketListQuery => {
+    const tab = c.req.query("tab") ?? ""
+    const type = c.req.query("type")
+    return { tab: (TICKET_TABS as readonly string[]).includes(tab) ? (tab as TicketTab) : null, type: type === "order" || type === "klaim" ? type : null, q: c.req.query("q") ?? null, page: Number(c.req.query("page") ?? "1") }
+  }
+  const ticketIdParam = (c: AppCtx) => (c.req.param("ticketId") ?? "").slice(0, 64)
+  r("GET", "/tickets", "app_member", "role", (c) => tickets(c, { op: "list", query: ticketQuery(c) }))
+  r("POST", "/tickets/sync", "app_member", "role", (c) => tickets(c, { op: "sync", query: ticketQuery(c) }))
+  r("POST", "/tickets/attachments", "app_member", "role", async (c) => {
+    // One photo or video, checked here (name, content, size) before it is forwarded to Mengantar; never stored in R2.
+    const tooLarge = () => new AppError(413, "FILE_TOO_LARGE", "File terlalu besar. Foto maksimal 2 MB, video maksimal 10 MB.", { file: "File terlalu besar." })
+    if (Number(c.req.header("content-length") ?? "0") > VIDEO_MAX_BYTES + 64 * 1024) throw tooLarge()
+    let form: FormData
+    try {
+      form = await c.req.raw.formData()
+    } catch {
+      throw new AppError(422, "INVALID_ATTACHMENT", "Kirim satu file foto atau video.", { file: "Pilih satu file." })
+    }
+    const files = form.getAll("file")
+    if (files.length !== 1 || typeof files[0] === "string") throw new AppError(422, "INVALID_ATTACHMENT", "Kirim satu file foto atau video per unggahan.", { file: "Pilih satu file." })
+    const file = files[0] as File
+    const bytes = await file.arrayBuffer()
+    const checked = checkAttachment(file.name, bytes.byteLength, new Uint8Array(bytes.slice(0, 16)))
+    if ("code" in checked) throw new AppError(checked.status, checked.code, checked.message, checked.fields ?? {})
+    const name = file.name.replace(/[^\w.\- ]+/g, "_").slice(-120)
+    return tickets(c, { op: "upload", bytes, fileName: name, contentType: checked.contentType })
+  })
+  r("GET", "/tickets/:ticketId", "app_member", "role", (c) => tickets(c, { op: "detail", ticketId: ticketIdParam(c) }))
+  r("POST", "/tickets", "app_member", "role", async (c) => {
+    const parsed = parseCreate(await body(c))
+    if ("code" in parsed) throw new AppError(parsed.status, parsed.code, parsed.message, parsed.fields ?? {})
+    if (parsed.type !== "order" && c.get("membership")!.role !== "gerai_admin") throw new AppError(403, "CLAIM_OWNER_ONLY", TICKET_COPY.claimOwnerOnly)
+    return tickets(c, { op: "create", input: parsed })
+  })
+  r("POST", "/tickets/:ticketId/reply", "app_member", "role", async (c) => {
+    const parsed = parseReply(await body(c))
+    if ("code" in parsed) throw new AppError(parsed.status, parsed.code, parsed.message, parsed.fields ?? {})
+    return tickets(c, { op: "reply", ticketId: ticketIdParam(c), message: parsed.message, attachments: parsed.attachments })
+  })
+  r("GET", "/shipments/:slug/tickets", "app_member", "role", (c) => tickets(c, { op: "shipment", slug: slugParam(c) }))
 
   // Meja Retur (TASK-404, spec 04 §2, ADR-0005): Kasir and owner; ID override is owner-only (checked in the object).
   const returns = async (c: AppCtx, op: Parameters<GeraiVaultDO["returnsOp"]>[2]) => {
@@ -1457,6 +1516,18 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const r = await vaultFor(c.env, m.tenantId).simulateProviderStatus(m.tenantId, String(b.slug ?? "").toLowerCase(), status as "ON DELIVERY" | "DELIVERED" | "RTS", c.get("session").user.id)
     if (!r.ok) return vaultErr(r)
     return ok(r.value)
+  })
+
+  // Non-production with the mock Mengantar only (e2e, TASK-745): Mengantar answers a mock ticket of this gerai; the
+  // object resets its 5-minute ticket gate and walks once, so the mirror and `badges.tiket` show `Replied` at once.
+  r("POST", "/dev/ticket-reply", "app_member", "role", async (c) => {
+    if (c.env.GX_ENV === "production" || c.env.MENGANTAR_PUBLIC_ORIGIN !== "mock") return fail(404, "NOT_FOUND", "Alamat tidak ditemukan.")
+    const m = c.get("membership")!
+    const b = await body(c)
+    const msg = typeof b.message === "string" && b.message.trim() ? b.message.trim().slice(0, 2000) : "Sudah kami teruskan ke kurir, mohon ditunggu."
+    const r = await vaultFor(c.env, m.tenantId).devTicketAnswer(m.tenantId, String(b.ticketId ?? "").slice(0, 64), b.from === "EXPEDITION" ? "EXPEDITION" : "MENGANTAR", msg)
+    if (!r.ok) return vaultErr(r)
+    return ok(projectFor(m.role, { ticket: r.value }))
   })
 
   // Local only: add a synthetic notification to the caller's gerai (renders `/notifikasi` states).

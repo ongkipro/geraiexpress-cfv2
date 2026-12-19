@@ -10,9 +10,10 @@ import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt, t
 import { mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
 import { sha256Hex, timingSafeEqualStr } from "../../crypto"
 import { publicClient, resolvePartnerClient } from "../../mengantar/factory"
+import { mockTicketAnswer, mockTickets } from "../../mengantar/mock"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
-import { MengantarError, nextPickupSlot, pickupVolume, posCodRefusal, type Courier, type CourierRate, type OrderItem } from "@gx/mengantar-sdk"
+import { existingTicketOf, MengantarError, nextPickupSlot, pickupVolume, posCodRefusal, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
 import { safeLink, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recordCodOutcome, searchRecipients, searchSenders, senderCounts, updateRecipient, updateSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
@@ -46,6 +47,31 @@ import { labelDataFrom } from "../../labels/build"
 import type { MediaPurpose } from "../../media"
 import { eventKeyOf, newPathToken, verifySignature, type VerifyFailure } from "../../webhooks/verify"
 import { dueTimers, flagStuck, nextTimerAt, pollCandidates, readShipment, recordProviderObservation, setDispatchStatus, setTimer, findShipment, type ShipmentRow, type TimerName } from "./status"
+import {
+  armTicketTimer,
+  isTicketId,
+  listTicketRows,
+  msOf,
+  readMirror,
+  readSync,
+  rowOf,
+  syncRetryAt,
+  TICKET_COPY,
+  ticketBadge,
+  ticketCounts,
+  ticketCourier,
+  ticketError,
+  ticketTiming,
+  upsertTicket,
+  walkTickets,
+  type CreateInput,
+  type FieldError,
+  type ListQuery as TicketListQuery,
+  type SyncState,
+  type TicketCounts,
+  type TicketMirror,
+  type TicketRow,
+} from "./tickets"
 
 export type ContactOp =
   | { op: "list_senders"; q?: string; filter?: "all" | "walk_in" | "reseller_dropship"; page?: number; limit?: number }
@@ -225,6 +251,25 @@ export type ExceptionsValue =
 export type ClaimPacket = { slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidenceKeys: string[]; awb_number: string; courier_code: string; mengantar_order_code: string | null; actual_weight_gram: number | null; billable_weight_gram: number | null; content_declaration_text: string | null; cod_goods_amount_idr: number | null; issued_at: number | null }
 
 export type { PublicProfile, PublicShell, PublicTrack, DraftRow }
+export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState }
+export type TicketMessageView = { from: string; senderName: string | null; message: string; attachments: string[]; createdAt: number | null }
+export type TicketDetailValue = { ticket: TicketRow; messages: TicketMessageView[]; deadlines: { returnClaim: string | null; lostClaim: string | null; damagedClaim: string | null }; canReply: boolean }
+export type TicketsOp =
+  | { op: "list"; query: TicketListQuery }
+  | { op: "sync"; query: TicketListQuery }
+  | { op: "detail"; ticketId: string }
+  | { op: "create"; input: CreateInput }
+  | { op: "reply"; ticketId: string; message: string; attachments: string[] }
+  | { op: "shipment"; slug: string }
+  | { op: "upload"; bytes: ArrayBuffer; fileName: string; contentType: string }
+export type TicketsValue =
+  | TicketListValue
+  | TicketDetailValue
+  | { ticket: TicketRow; warning: string | null; existing?: boolean }
+  | { items: TicketRow[]; canCreate: Record<TicketType, true | string> }
+  | { url: string; fileName: string; fileType: string; size: number }
+type TicketsError = FieldError & { retryAt?: number }
+
 
 export type VaultRefusal = "TENANT_MISMATCH" | "TENANT_NOT_PROVISIONED" | "TENANT_NOT_READY"
 export type WebhookRefusal = VaultRefusal | VerifyFailure | "UNKNOWN_TOKEN"
@@ -2294,6 +2339,287 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   // ---- Meja Retur (TASK-404) -------------------------------------------------------------------------------------
 
+  // ---- Tiket: Mengantar tickets & claims (TASK-745, DEC-275, spec 04 §4) ---------------------------------------------
+
+  private ticketWalking: Promise<void> | null = null
+  /** Tickets with a reply on its way: a second reply waits (a reply is not idempotent upstream). */
+  private ticketReplying = new Set<string>()
+
+  /** Workspace badge: one SQL read, never an upstream call. */
+  async ticketBadge(tenantId: string): Promise<VaultResult<number>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: ticketBadge(this.ctx.storage.sql) }
+  }
+
+  /** Super Admin Detail Gerai: mirror counts only (no messages, no amounts). */
+  async ticketCounts(tenantId: string): Promise<VaultResult<{ perlu_dibalas: number; diproses: number; selesai: number }>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const c = ticketCounts(this.ctx.storage.sql)
+    return { ok: true, value: { perlu_dibalas: c.perlu_dibalas, diproses: c.diproses, selesai: c.selesai } }
+  }
+
+  /**
+   * One incremental walk when the 5-minute gate allows it (shared by list reads, `Perbarui` and the timer). Returns
+   * false when the gate held it back. Upstream failure only changes `state`; the mirror stays.
+   */
+  private async ticketSync(tenantId: string, now: number): Promise<boolean> {
+    if (this.ticketWalking) {
+      await this.ticketWalking
+      return true
+    }
+    const sql = this.ctx.storage.sql
+    if (syncRetryAt(readSync(sql), now) !== null) return false
+    // Claimed before the first await: a concurrent request sees the gate closed.
+    sql.exec("UPDATE ticket_sync SET last_sync_at = ? WHERE id = 1", now)
+    this.ticketWalking = (async () => {
+      const key = await this.sellerKey(tenantId)
+      if (!key) {
+        sql.exec("UPDATE ticket_sync SET state = ? WHERE id = 1", readConnection(sql)?.encrypted_api_key ? "failed" : "key_missing")
+        return
+      }
+      const r = await walkTickets(sql, publicClient(this.env, key.key, tenantId), now)
+      if (r.error) {
+        const e = r.error as { status?: number | null; code?: string | null; message?: string }
+        sql.exec("UPDATE ticket_sync SET state = ? WHERE id = 1", e.status === 403 ? "forbidden" : "failed")
+        // Provider text is logged redacted only (never the keyed URL, never shown to the operator).
+        console.warn("TIKET_SYNC_FAILED", JSON.stringify({ status: e.status ?? 0, code: e.code ?? null, message: redactString(String(e.message ?? "")).slice(0, 200), pages: r.pages }))
+      } else sql.exec("UPDATE ticket_sync SET state = 'ok', last_ok_at = ? WHERE id = 1", now)
+      for (const row of r.replied) await this.notifyTicketReplied(tenantId, row, now)
+      armTicketTimer(sql, now)
+      await this.armAlarm()
+    })().finally(() => {
+      this.ticketWalking = null
+    })
+    await this.ticketWalking
+    return true
+  }
+
+  /**
+   * Local mock only (e2e): Mengantar answers one of this gerai's mock tickets, then the 5-minute gate is reset and one
+   * walk runs at once, so the mirror (and the badge) show `Replied` immediately. Never with a live or sandbox origin.
+   */
+  async devTicketAnswer(tenantId: string, ticketId: string, from: "MENGANTAR" | "EXPEDITION", message: string): Promise<{ ok: true; value: TicketRow | null } | { ok: false; refused?: VaultRefusal; error?: TicketsError }> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    if (this.env.GX_ENV === "production" || this.env.MENGANTAR_PUBLIC_ORIGIN !== "mock") return { ok: true, value: null }
+    const key = await this.sellerKey(tenantId)
+    const t = mockTickets.get(ticketId)
+    if (!key || !t || t.owner !== key.key) return { ok: false, error: { status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." } }
+    mockTicketAnswer(ticketId, from, message)
+    const sql = this.ctx.storage.sql
+    sql.exec("UPDATE ticket_sync SET last_sync_at = NULL WHERE id = 1")
+    await this.ticketSync(tenantId, Date.now())
+    const row = readMirror(sql, ticketId)
+    return { ok: true, value: row ? rowOf(row) : null }
+  }
+
+  private async notifyTicketReplied(tenantId: string, row: TicketMirror, now: number): Promise<void> {
+    await this.addNotification(tenantId, { kind: "ticket_replied", audience: "all", title: `Tiket ${row.ticket_id} perlu dibalas`, link: `/tiket/${row.ticket_id}`, dedupeKey: `ticket_replied:${row.ticket_id}:${row.last_reply_at ?? row.updated_at}` }, now)
+  }
+
+  /** Upserts a header read live (detail, create, reply read-back), then notifies and keeps the timer in step. */
+  private async mirrorTicket(tenantId: string, t: Ticket, now: number, seen: boolean): Promise<TicketMirror | null> {
+    const sql = this.ctx.storage.sql
+    const u = upsertTicket(sql, t, now, readSync(sql).first_walk_done === 1)
+    if (!u) return null
+    if (seen) sql.exec("UPDATE mengantar_tickets SET seen_at = ? WHERE ticket_id = ?", now, t.ticketId)
+    if (u.becameReplied) await this.notifyTicketReplied(tenantId, u.row, now)
+    armTicketTimer(sql, now)
+    await this.armAlarm()
+    return readMirror(sql, t.ticketId)
+  }
+
+  private ticketList(query: TicketListQuery): TicketListValue {
+    const sql = this.ctx.storage.sql
+    const s = readSync(sql)
+    return { ...listTicketRows(sql, query), syncedAt: s.last_ok_at, syncState: s.state }
+  }
+
+  async ticketsOp(tenantId: string, actor: { userId: string; role: "gerai_admin" | "cashier" }, op: TicketsOp, now: number = Date.now()): Promise<{ ok: true; value: TicketsValue } | { ok: false; refused?: VaultRefusal; error?: TicketsError }> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const sql = this.ctx.storage.sql
+    const fail = (error: TicketsError) => ({ ok: false as const, error })
+    if (op.op === "list") {
+      await this.ticketSync(tenantId, now)
+      return { ok: true, value: this.ticketList(op.query) }
+    }
+    if (op.op === "sync") {
+      const retryAt = syncRetryAt(readSync(sql), now)
+      if (retryAt !== null && !this.ticketWalking) {
+        const d = new Date(retryAt + 7 * 3_600_000)
+        const hhmm = `${String(d.getUTCHours()).padStart(2, "0")}.${String(d.getUTCMinutes()).padStart(2, "0")}`
+        return fail({ status: 409, code: "TICKET_SYNC_TOO_SOON", message: `Tiket baru saja diperbarui. Perbarui lagi setelah pukul ${hhmm} WIB.`, retryAt })
+      }
+      await this.ticketSync(tenantId, now)
+      return { ok: true, value: this.ticketList(op.query) }
+    }
+    if (op.op === "shipment") {
+      const ship = sql.exec<{ awb_number: string | null; courier_code: string | null; provider_status: string | null; custody_stage: string }>("SELECT awb_number, courier_code, provider_status, custody_stage FROM shipments WHERE slug = ?", op.slug).toArray()[0]
+      if (!ship) return fail({ status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." })
+      const rows = sql.exec<TicketMirror>("SELECT * FROM mengantar_tickets WHERE shipment_slug = ? ORDER BY updated_at DESC", op.slug).toArray()
+      const has = (t: TicketType) => rows.some((r) => r.type === t)
+      const reason = (t: TicketType): string | null => {
+        if (!ship.awb_number) return "Belum ada resi"
+        if (has(t)) return "Tiket jenis ini sudah ada"
+        if (t !== "order" && actor.role !== "gerai_admin") return "Klaim hanya untuk pemilik gerai"
+        if (t === "rts" && ship.courier_code === "spx") return "Klaim retur tidak tersedia untuk SPX"
+        // A hint from the local status only; Mengantar decides on create. A damaged/lost claim is never blocked here
+        // (Mengantar can enable it for an order whatever its status).
+        const rts = ship.provider_status === "rts_in_transit" || ship.provider_status === "provider_returned" || ship.custody_stage === "rts_at_gerai" || ship.custody_stage === "rts_returned_to_sender"
+        if (t === "rts" && !rts) return "Klaim retur hanya untuk status RTS"
+        return null
+      }
+      const can = (t: TicketType): true | string => reason(t) ?? true
+      return { ok: true, value: { items: rows.map(rowOf), canCreate: { order: can("order"), rts: can("rts"), damaged: can("damaged") } } }
+    }
+    // Everything below calls Mengantar with the gerai's own key.
+    const key = await this.sellerKey(tenantId)
+    if (!key) return fail({ status: 409, code: "TICKET_KEY_MISSING", message: TICKET_COPY.keyMissing })
+    const client = publicClient(this.env, key.key, tenantId)
+    const logRefusal = (where: string, err: unknown) => {
+      const e = err as { status?: number | null; code?: string | null; message?: string }
+      console.warn("TIKET_REFUSED", JSON.stringify({ where, status: e.status ?? 0, code: e.code ?? null, message: redactString(String(e.message ?? "")).slice(0, 200) }))
+    }
+
+    if (op.op === "detail") {
+      if (!isTicketId(op.ticketId)) return fail({ status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." })
+      let t: Ticket
+      try {
+        t = await client.getTicket({ ticketId: op.ticketId })
+      } catch (err) {
+        logRefusal("detail", err)
+        return fail(ticketError(err))
+      }
+      const row = await this.mirrorTicket(tenantId, t, now, true)
+      if (!row) return fail({ status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." })
+      return {
+        ok: true,
+        value: {
+          ticket: rowOf(row),
+          messages: (t.messages ?? []).map((m) => ({ from: m.from, senderName: m.senderName ?? null, message: m.message ?? "", attachments: m.attachments ?? [], createdAt: msOf(m.createdAt) })),
+          deadlines: { returnClaim: t.returnClaimDeadline ?? null, lostClaim: t.lostClaimDeadline ?? null, damagedClaim: t.damagedClaimDeadline ?? null },
+          canReply: !t.isForceClosed,
+        },
+      }
+    }
+
+    if (op.op === "upload") {
+      try {
+        const out = await client.uploadTicketAttachment(new Blob([op.bytes], { type: op.contentType }), op.fileName)
+        return { ok: true, value: { url: out.url, fileName: out.fileName, fileType: out.fileType, size: out.size } }
+      } catch (err) {
+        logRefusal("upload", err)
+        return fail(ticketError(err))
+      }
+    }
+
+    if (op.op === "create") {
+      const i = op.input
+      if (i.type !== "order" && actor.role !== "gerai_admin") return fail({ status: 403, code: "CLAIM_OWNER_ONLY", message: TICKET_COPY.claimOwnerOnly })
+      const ship = sql.exec<{ awb_number: string | null; courier_code: string | null }>("SELECT awb_number, courier_code FROM shipments WHERE slug = ?", i.slug).toArray()[0]
+      if (!ship) return fail({ status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." })
+      if (!ship.awb_number) return fail({ status: 422, code: "NO_TRACKING_NUMBER", message: TICKET_COPY.noAwb })
+      const courier = ticketCourier(ship.courier_code)
+      const ref = { courier, trackingId: ship.awb_number, type: i.type }
+      const input = { ...ref, category: i.category ?? undefined, priority: i.priority, packageReceived: i.packageReceived ?? undefined, message: i.message, attachments: i.attachments }
+      const done = async (t: Ticket, warning: string | null, existing: boolean) => {
+        const row = await this.mirrorTicket(tenantId, t, now, true)
+        if (!row) return fail({ status: 502, code: "TICKET_UPSTREAM_UNAVAILABLE", message: TICKET_COPY.unreachable })
+        return { ok: true as const, value: { ticket: rowOf(row), warning, existing } }
+      }
+      const openExisting = async (err: unknown) => {
+        const ex = existingTicketOf(err)
+        const t = await client.getTicket(ex ? { ticketId: ex.ticketId } : ref)
+        return done(t, null, true)
+      }
+      // Create is safe to retry (one ticket per resi and type): a lost answer is read back first, then sent once more.
+      let inProgressRetried = false
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const r = await client.createTicket(input)
+          return await done(r.ticket, r.warning ? TICKET_COPY.pastDeadline : null, false)
+        } catch (err) {
+          try {
+            if (err instanceof MengantarError && err.code === "TICKET_ALREADY_EXISTS") return await openExisting(err)
+            if (err instanceof MengantarError && err.code === "REQUEST_IN_PROGRESS" && !inProgressRetried) {
+              inProgressRetried = true
+              await new Promise((res) => setTimeout(res, ticketTiming.inProgressRetryMs))
+              continue
+            }
+            if (!(err instanceof MengantarError) || !err.ambiguous || attempt > 0) {
+              logRefusal("create", err)
+              return fail(err instanceof MengantarError && err.ambiguous ? { status: 502, code: "TICKET_CREATE_UNCERTAIN", message: TICKET_COPY.createUncertain } : ticketError(err))
+            }
+            try {
+              return await done(await client.getTicket(ref), null, false)
+            } catch (readErr) {
+              if (!(readErr instanceof MengantarError) || readErr.code !== "TICKET_NOT_FOUND") return fail({ status: 502, code: "TICKET_CREATE_UNCERTAIN", message: TICKET_COPY.createUncertain })
+            }
+          } catch (inner) {
+            logRefusal("create", inner)
+            return fail(ticketError(inner))
+          }
+        }
+      }
+      return fail({ status: 502, code: "TICKET_CREATE_UNCERTAIN", message: TICKET_COPY.createUncertain })
+    }
+
+    // op === "reply": never resent blindly — an unknown outcome reads the conversation back.
+    if (!isTicketId(op.ticketId)) return fail({ status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." })
+    if (this.ticketReplying.has(op.ticketId)) return fail({ status: 409, code: "TICKET_REPLY_IN_FLIGHT", message: TICKET_COPY.replyInFlight })
+    this.ticketReplying.add(op.ticketId)
+    try {
+      let m = readMirror(sql, op.ticketId)
+      if (!m || !m.tracking_id) {
+        try {
+          m = await this.mirrorTicket(tenantId, await client.getTicket({ ticketId: op.ticketId }), now, false)
+        } catch (err) {
+          logRefusal("reply", err)
+          return fail(ticketError(err))
+        }
+        if (!m?.tracking_id) return fail({ status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." })
+      }
+      const ref = { courier: ticketCourier(m.courier), trackingId: m.tracking_id, type: m.type }
+      try {
+        const r = await client.replyTicket({ ...ref, message: op.message, attachments: op.attachments })
+        const at = msOf(r.message.createdAt) ?? now
+        sql.exec(
+          "UPDATE mengantar_tickets SET status = ?, claim_result = COALESCE(?, claim_result), last_reply_from = 'SELLER', last_reply_at = ?, updated_at = MAX(updated_at, ?), seen_at = ?, mirrored_at = ? WHERE ticket_id = ?",
+          r.status,
+          r.claimResult ?? null,
+          at,
+          at,
+          now,
+          now,
+          m.ticket_id,
+        )
+        armTicketTimer(sql, now)
+        await this.armAlarm()
+        return { ok: true, value: { ticket: rowOf(readMirror(sql, m.ticket_id)!), warning: null } }
+      } catch (err) {
+        if (!(err instanceof MengantarError) || !err.ambiguous) {
+          logRefusal("reply", err)
+          return fail(ticketError(err))
+        }
+        // Read back: is our reply in the conversation now? Never send it again from here.
+        try {
+          const t = await client.getTicket({ ticketId: m.ticket_id })
+          const landed = (t.messages ?? []).some((x) => x.from === "SELLER" && (x.message ?? "").trim() === op.message && (msOf(x.createdAt) ?? 0) >= now - 10 * 60_000)
+          const row = await this.mirrorTicket(tenantId, t, now, true)
+          if (!landed) return fail({ status: 502, code: "TICKET_REPLY_UNCERTAIN", message: TICKET_COPY.replyUncertain })
+          return { ok: true, value: { ticket: rowOf(row ?? m), warning: null } }
+        } catch {
+          return fail({ status: 502, code: "TICKET_REPLY_UNCERTAIN", message: TICKET_COPY.replyUncertain })
+        }
+      }
+    } finally {
+      this.ticketReplying.delete(op.ticketId)
+    }
+  }
+
   async returnsOp(
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
@@ -3596,6 +3922,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (name === "status_poll") await this.pollStatus(tenantId, now)
       if (name === "inbox_sweep") await this.sweepInbox(tenantId, now)
       if (name === "claim_expiry") this.ctx.storage.transactionSync(() => void expireClaims(this.ctx.storage.sql, now))
+      if (name === "ticket_sync") {
+        // Re-armed for another 30 minutes only while a non-Closed ticket is mirrored (the 5-minute gate still applies).
+        this.ctx.storage.sql.exec("DELETE FROM vault_timers WHERE name = 'ticket_sync'")
+        await this.ticketSync(tenantId, now)
+        armTicketTimer(this.ctx.storage.sql, now)
+      }
       if (name === "key_rotation_check") {
         const r = await this.resolveKeyRotation(tenantId, now)
         if (r.ok && r.value.state === "none") {

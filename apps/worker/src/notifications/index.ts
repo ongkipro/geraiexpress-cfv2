@@ -8,6 +8,8 @@ export type NotificationKind =
   | "pickup_ready"
   | "return_waiting"
   | "member_joined"
+  /** A Mengantar ticket moved to `Replied` (Perlu Dibalas), TASK-745. */
+  | "ticket_replied"
   | "system"
 
 export interface NotificationItem {

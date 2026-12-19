@@ -1,0 +1,231 @@
+// TASK-745 Tiket sync (spec 04 §4.3): the 5-minute gate shared by reads and `Perbarui`, the first 90-day walk and its
+// cursor continuation, the header-only mirror, the 30-minute timer only while a ticket is open, `ticket_replied`,
+// the workspace badge, failure keeps the mirror, cross-tenant isolation and the Super Admin counts.
+import { env } from "cloudflare:workers"
+import { runInDurableObject } from "cloudflare:test"
+import { beforeEach, describe, expect, it } from "vitest"
+import { hostCache } from "../../src/host/lookup"
+import { lastTicketListQuery, mockFaults, mockSeedTicket, mockTicketAnswer, mockTicketCalls, mockTickets, resetMock } from "../../src/mengantar/mock"
+import { TICKET_FIRST_WINDOW_MS, TICKET_SYNC_GAP_MS, TICKET_TIMER_MS } from "../../src/do/gerai-vault/tickets"
+import { adminSession, ownerGet } from "../onboarding/helpers"
+import { appGet, appPost } from "../webhooks/helpers"
+import { addInv, json, mirrorCount, rewind, syncRow, ticketTimer, tiketGerai } from "./helpers"
+import "../../src/index"
+
+beforeEach(() => {
+  resetMock()
+  hostCache.clear()
+})
+
+type ListBody = { data: { items: Array<Record<string, unknown>>; counts: Record<string, number>; tab: string; page: number; pages: number; syncedAt: number | null; syncState: string } }
+const iso = (ms: number) => new Date(ms).toISOString()
+
+describe("Tiket list and the 5-minute sync gate", () => {
+  it("a read walks once; a second read inside 5 minutes makes no upstream call; Perbarui answers 409 with retryAt", async () => {
+    const t = await tiketGerai("tiketgate")
+    await addInv(t, "k7p2qxa", "JX0000001234")
+    const now = Date.now()
+    mockSeedTicket(t.key, { ticketId: "TK0000001", trackingId: "JX0000001234", status: "Replied", lastReplyFrom: "MENGANTAR", updatedAt: iso(now - 3_600_000) })
+    mockSeedTicket(t.key, { ticketId: "TK0000002", trackingId: "SP0000009999", courier: "spx", status: "Open", updatedAt: iso(now - 7_200_000) })
+    const first = await json<ListBody>(await appGet("/tickets", t.cookie))
+    expect(mockTicketCalls.list).toBe(1)
+    // Default tab: Perlu Dibalas when it has rows.
+    expect(first.data).toMatchObject({ tab: "perlu_dibalas", counts: { perlu_dibalas: 1, diproses: 1, selesai: 0, semua: 2 }, page: 1, pages: 1, total: 1, syncState: "ok" })
+    expect(first.data.syncedAt).toBeGreaterThanOrEqual(now)
+    expect(first.data.items.map((i) => i.ticketId)).toEqual(["TK0000001"])
+    // The INV is linked by resi; a ticket of an order GeraiExpress did not create links to none.
+    expect(first.data.items[0]).toMatchObject({ slug: "k7p2qxa", status: "Replied", unread: true, type: "order", courier: "JT", trackingId: "JX0000001234" })
+    const all = await json<ListBody>(await appGet("/tickets?tab=semua", t.cookie))
+    expect(all.data.items.find((i) => i.ticketId === "TK0000002")).toMatchObject({ slug: null })
+    expect(mockTicketCalls.list).toBe(1)
+    const sync = await appPost("/tickets/sync", t.cookie, {})
+    expect(sync.status).toBe(409)
+    const err = await json<{ error: { code: string; message: string; retryAt: number } }>(sync)
+    const last = (await syncRow(t)).last_sync_at!
+    expect(err.error).toMatchObject({ code: "TICKET_SYNC_TOO_SOON", retryAt: last + TICKET_SYNC_GAP_MS })
+    expect(err.error.message).toMatch(/^Tiket baru saja diperbarui\. Perbarui lagi setelah pukul \d{2}\.\d{2} WIB\.$/)
+    expect(Number(sync.headers.get("retry-after"))).toBeGreaterThan(0)
+    expect(mockTicketCalls.list).toBe(1)
+    await rewind(t)
+    const again = await appPost("/tickets/sync", t.cookie, {})
+    expect(again.status).toBe(200)
+    expect(mockTicketCalls.list).toBe(2)
+    // Filters and search over the mirror only (no upstream call).
+    const q = await json<ListBody>(await appGet("/tickets?tab=semua&q=K7P2QXA", t.cookie))
+    expect(q.data.items.map((i) => i.ticketId)).toEqual(["TK0000001"])
+    expect((await json<ListBody>(await appGet("/tickets?tab=semua&q=SP0000009999", t.cookie))).data.items.map((i) => i.ticketId)).toEqual(["TK0000002"])
+    expect((await json<ListBody>(await appGet("/tickets?tab=semua&type=klaim", t.cookie))).data.items).toEqual([])
+    expect(mockTicketCalls.list).toBe(2)
+  })
+
+  it("first walk starts at now − 90 days, stops after 5 pages and keeps the cursor; the next walk continues it", async () => {
+    const t = await tiketGerai("tiketwalk")
+    const base = Date.now() - 30 * 86_400_000
+    // Synthetic headers: 650 inside the window, one older than 90 days (never listed by the walk).
+    for (let i = 0; i < 650; i++) mockSeedTicket(t.key, { ticketId: `TW${String(i).padStart(5, "0")}`, trackingId: `JX${i}`, status: "Closed", updatedAt: iso(base + i * 1000) })
+    mockSeedTicket(t.key, { ticketId: "TWOLD", trackingId: "JXOLD", status: "Closed", updatedAt: iso(Date.now() - 100 * 86_400_000) })
+    const before = Date.now()
+    await appGet("/tickets", t.cookie)
+    expect(mockTicketCalls.list).toBe(5)
+    const q0 = lastTicketListQuery[0]!
+    expect(q0).toMatchObject({ sort: "updatedAt", asc: "1", size: "100" })
+    expect(q0.cursor).toBeUndefined()
+    const from = Date.parse(q0.updatedFrom!)
+    expect(from).toBeGreaterThanOrEqual(before - TICKET_FIRST_WINDOW_MS - 1000)
+    expect(from).toBeLessThanOrEqual(Date.now() - TICKET_FIRST_WINDOW_MS)
+    expect(await mirrorCount(t)).toBe(500)
+    const paused = await syncRow(t)
+    expect(paused).toMatchObject({ mark: from, first_walk_done: 0 })
+    expect(paused.cursor).toBeTruthy()
+    await rewind(t)
+    await appGet("/tickets", t.cookie)
+    expect(mockTicketCalls.list).toBe(7)
+    // Same filters with the kept cursor.
+    expect(lastTicketListQuery[5]).toMatchObject({ updatedFrom: q0.updatedFrom, cursor: paused.cursor })
+    expect(await mirrorCount(t)).toBe(650)
+    const done = await syncRow(t)
+    expect(done).toMatchObject({ cursor: null, walk_max: null, first_walk_done: 1, mark: base + 649 * 1000 })
+    // Next walk: from the newest updatedAt read; the boundary ticket comes back unchanged and is skipped.
+    await rewind(t)
+    const mirroredAt = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ mirrored_at: number }>("SELECT mirrored_at FROM mengantar_tickets WHERE ticket_id = 'TW00649'").one().mirrored_at)
+    await appGet("/tickets", t.cookie)
+    expect(lastTicketListQuery[7]).toMatchObject({ updatedFrom: iso(base + 649 * 1000) })
+    expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ mirrored_at: number }>("SELECT mirrored_at FROM mengantar_tickets WHERE ticket_id = 'TW00649'").one().mirrored_at)).toBe(mirroredAt)
+    expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("SELECT ticket_id FROM mengantar_tickets WHERE ticket_id = 'TWOLD'").toArray())).toEqual([])
+  })
+
+  it("an upstream failure keeps the mirror and reports syncState; a refused key reads as forbidden", async () => {
+    const t = await tiketGerai("tiketfail")
+    mockSeedTicket(t.key, { ticketId: "TF0000001", trackingId: "JX1", status: "Open" })
+    await appGet("/tickets", t.cookie)
+    const okAt = (await syncRow(t)).last_ok_at
+    mockFaults.ticketList = "error"
+    await rewind(t)
+    const failed = await json<ListBody>(await appGet("/tickets", t.cookie))
+    expect(failed.data).toMatchObject({ syncState: "failed", syncedAt: okAt, counts: { semua: 1 } })
+    expect(failed.data.items).toHaveLength(1)
+    delete mockFaults.ticketList
+    mockFaults.publicKeyRejected = true
+    await rewind(t)
+    expect((await json<ListBody>(await appGet("/tickets", t.cookie))).data).toMatchObject({ syncState: "forbidden", counts: { semua: 1 } })
+  })
+
+  it("a gerai without a stored key lists its mirror with key_missing and creates nothing", async () => {
+    const t = await tiketGerai("tiketnokey")
+    await addInv(t, "m3r8tzb", "JX0000005555")
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE mengantar_connections SET encrypted_api_key = NULL"))
+    expect((await json<ListBody>(await appGet("/tickets", t.cookie))).data).toMatchObject({ syncState: "key_missing", items: [] })
+    const r = await appPost("/tickets", t.cookie, { slug: "m3r8tzb", type: "order", category: "StuckProgress", message: "Paket belum bergerak sejak tiga hari, mohon dicek ke kurir ya." })
+    expect(r.status).toBe(409)
+    expect((await json<{ error: { code: string; message: string } }>(r)).error).toEqual({ code: "TICKET_KEY_MISSING", message: "Hubungkan API Key Mengantar di Pengaturan untuk memakai tiket.", field_errors: {} })
+    expect(mockTicketCalls.list + mockTicketCalls.create).toBe(0)
+  })
+})
+
+describe("ticket_sync timer, ticket_replied and badges.tiket", () => {
+  it("timer only while a non-Closed ticket is mirrored; a move to Replied notifies once and raises the badge", async () => {
+    const t = await tiketGerai("tikettimer")
+    mockSeedTicket(t.key, { ticketId: "TT0000001", trackingId: "JX1", status: "Closed" })
+    await appGet("/tickets", t.cookie)
+    expect(await ticketTimer(t)).toBeNull()
+    const open = mockSeedTicket(t.key, { ticketId: "TT0000002", trackingId: "JX2", status: "Open" })
+    await rewind(t)
+    const before = Date.now()
+    await appGet("/tickets", t.cookie)
+    const due = (await ticketTimer(t))!
+    expect(due).toBeGreaterThanOrEqual(before + TICKET_TIMER_MS)
+    expect(due).toBeLessThanOrEqual(Date.now() + TICKET_TIMER_MS)
+    const badge = async () => (await json<{ data: { badges: { tiket: number } } }>(await appGet("/workspace", t.cookie))).data.badges.tiket
+    expect(await badge()).toBe(0)
+    // Mengantar answers; the timer is due; the walk (gate open) mirrors Replied and notifies.
+    mockTicketAnswer(open.ticketId)
+    await rewind(t)
+    await runInDurableObject(t.vault, async (inst, s) => {
+      s.storage.sql.exec("UPDATE vault_timers SET due_at = ? WHERE name = 'ticket_sync'", Date.now() - 1)
+      expect(await inst.runTimers(Date.now())).toContain("ticket_sync")
+    })
+    const notes = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ kind: string; title: string; link: string; audience: string }>("SELECT kind, title, link, audience FROM notifications WHERE kind = 'ticket_replied'").toArray())
+    expect(notes).toEqual([{ kind: "ticket_replied", title: "Tiket TT0000002 perlu dibalas", link: "/tiket/TT0000002", audience: "all" }])
+    expect(await badge()).toBe(1)
+    expect(await ticketTimer(t)).toBeGreaterThan(Date.now() + TICKET_TIMER_MS - 60_000)
+    // The timer inside the 5-minute window makes no upstream call (the gate is shared).
+    const calls = mockTicketCalls.list
+    await runInDurableObject(t.vault, async (inst, s) => {
+      s.storage.sql.exec("UPDATE vault_timers SET due_at = ? WHERE name = 'ticket_sync'", Date.now() - 1)
+      await inst.runTimers(Date.now())
+    })
+    expect(mockTicketCalls.list).toBe(calls)
+    // The same reply seen again never notifies twice; once every ticket is Closed the timer is gone.
+    Object.assign(mockTickets.get(open.ticketId)!, { status: "Closed", updatedAt: new Date(Date.now() + 5).toISOString() })
+    await rewind(t)
+    await runInDurableObject(t.vault, async (inst, s) => {
+      s.storage.sql.exec("UPDATE vault_timers SET due_at = ? WHERE name = 'ticket_sync'", Date.now() - 1)
+      await inst.runTimers(Date.now())
+    })
+    expect(await ticketTimer(t)).toBeNull()
+    expect(await badge()).toBe(0)
+    expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM notifications WHERE kind = 'ticket_replied'").one().n)).toBe(1)
+  })
+
+  it("the first 90-day walk raises no notification for tickets already Replied (no burst)", async () => {
+    const t = await tiketGerai("tiketburst")
+    for (let i = 0; i < 3; i++) mockSeedTicket(t.key, { ticketId: `TB000000${i}`, trackingId: `JX${i}`, status: "Replied", lastReplyFrom: "EXPEDITION" })
+    await appGet("/tickets", t.cookie)
+    expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM notifications").one().n)).toBe(0)
+    expect((await json<{ data: { badges: { tiket: number } } }>(await appGet("/workspace", t.cookie))).data.badges.tiket).toBe(3)
+  })
+})
+
+describe("dev hook (mock only, never production)", () => {
+  it("POST /dev/ticket-reply answers a mock ticket, resets the gate and walks at once (badge 1)", async () => {
+    const t = await tiketGerai("tiketdev")
+    mockSeedTicket(t.key, { ticketId: "TD0000001", trackingId: "JX1", status: "Open" })
+    const other = await tiketGerai("tiketdevb")
+    mockSeedTicket(other.key, { ticketId: "TD0000009", trackingId: "JX9", status: "Open" })
+    await appGet("/tickets", t.cookie)
+    const r = await appPost("/dev/ticket-reply", t.cookie, { ticketId: "TD0000001", from: "MENGANTAR", message: "Sudah kami cek ke kurir." })
+    expect(r.status).toBe(200)
+    expect((await json<{ data: { ticket: { status: string; unread: boolean } } }>(r)).data.ticket).toMatchObject({ status: "Replied", unread: true })
+    expect(mockTicketCalls.list).toBe(2)
+    expect((await json<{ data: { badges: { tiket: number } } }>(await appGet("/workspace", t.cookie))).data.badges.tiket).toBe(1)
+    // Another gerai's ticket is not found through this gerai's key.
+    expect((await appPost("/dev/ticket-reply", t.cookie, { ticketId: "TD0000009" })).status).toBe(404)
+  })
+})
+
+describe("isolation and Super Admin", () => {
+  it("tenant B cannot read, reply to or list tenant A's ticket", async () => {
+    const a = await tiketGerai("tiketisoa")
+    const b = await tiketGerai("tiketisob")
+    await addInv(a, "p9w4hkc", "JX0000007777")
+    const created = await json<{ data: { ticket: { ticketId: string } } }>(await appPost("/tickets", a.cookie, { slug: "p9w4hkc", type: "order", category: "StuckProgress", message: "Paket belum bergerak sejak tiga hari, mohon dicek ke kurir ya." }))
+    const id = created.data.ticket.ticketId
+    expect((await appGet(`/tickets/${id}`, a.cookie)).status).toBe(200)
+    const read = await appGet(`/tickets/${id}`, b.cookie)
+    expect(read.status).toBe(404)
+    expect((await json<{ error: { code: string; message: string } }>(read)).error).toMatchObject({ code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." })
+    expect((await appPost(`/tickets/${id}/reply`, b.cookie, { message: "Halo, mohon dicek" })).status).toBe(404)
+    expect((await json<ListBody>(await appGet("/tickets?tab=semua", b.cookie))).data.items).toEqual([])
+    expect(await mirrorCount(b)).toBe(0)
+    // B's INV namespace is its own: A's slug is not found for B.
+    expect((await appGet("/shipments/p9w4hkc/tickets", b.cookie)).status).toBe(404)
+  })
+
+  it("Detail Gerai shows mirror counts only, and the read is audited", async () => {
+    const t = await tiketGerai("tiketsa")
+    mockSeedTicket(t.key, { ticketId: "TS0000001", trackingId: "JX1", status: "Replied", type: "damaged", claimAmount: 150_000 })
+    mockSeedTicket(t.key, { ticketId: "TS0000002", trackingId: "JX2", status: "Pending" })
+    mockSeedTicket(t.key, { ticketId: "TS0000003", trackingId: "JX3", status: "Open" })
+    mockSeedTicket(t.key, { ticketId: "TS0000004", trackingId: "JX4", status: "Closed" })
+    await appGet("/tickets", t.cookie)
+    const admin = await adminSession()
+    const r = await ownerGet("/gerai/tiketsa/tickets", admin)
+    expect(r.status).toBe(200)
+    const body = await json<{ data: unknown }>(r)
+    expect(body.data).toEqual({ perlu_dibalas: 1, diproses: 2, selesai: 1 })
+    expect((await ownerGet("/gerai/tidakada/tickets", admin)).status).toBe(404)
+    expect(JSON.stringify(body)).not.toMatch(/claimAmount|claim_amount|TS000000/)
+    const audit = await env.DB.prepare("SELECT tenant_id, target_id, actor_type FROM audit_logs WHERE action = 'tenant.ticket_counts.read' ORDER BY at DESC LIMIT 1").first()
+    expect(audit).toEqual({ tenant_id: t.tenantId, target_id: t.tenantId, actor_type: "super_admin" })
+  })
+})

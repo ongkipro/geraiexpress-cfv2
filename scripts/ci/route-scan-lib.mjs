@@ -67,6 +67,8 @@ export const OWNER_ALLOWED_VAULT_CALLS = new Set([
   // read-only: provisioning retry checks whether that outlet exists before creating it
   "defaultOutlet",
   "webhookStatus",
+  // TASK-745: Detail Gerai shows the ticket mirror counts only (no messages, no amounts, nothing written).
+  "ticketCounts",
   "courierPrefs",
   "observeRates",
   "beginKeyRotation",
