@@ -33,6 +33,41 @@ tenant B's record).
 
 ## Open
 
+- **TASK-749 (Beranda queue accuracy: tickets, claims, stuck by age, read time, INV jump, R2) — DONE 2026-12-19
+  `c512003`, `46b8885`:** owner "Ya, kerjakan" (research 05 proposals 2, 3, 5, 6, 8). `Perlu tindakan` adds `Tiket perlu
+  dibalas` and `Klaim sedang diproses` (Kasir: tiket), replaces `Tertahan > 48 jam` with `Tidak bergerak 2–4 hari` and
+  `5 hari lebih` computed with the Kendala predicate (`last_provider_event_at`) and opened with `umur` on
+  `GET /exceptions`, so each count equals its list; `Diperbarui HH.mm` on both Beranda headers and a re-read on tab
+  return after 5 min; an INV typed in ⌘K opens Detail Kiriman (Cek Resi stays next). `do:migrate` now treats
+  `UNKNOWN_TARGET` (object on the previous Worker version, seen on staging 2026-12-19) as a stale isolate to retry, not
+  `recovery`. Checks: typecheck/lint 0; Workers analytics + do-migrate + exceptions 19/19; web unit 63/63; e2e
+  kendala + admin-shell + tiket 18 passed / 24 skipped by design, new kendala case 4 passed.
+- **TASK-750 (DEC-276 Beranda "Perlu dikerjakan", R2):** Requirement: `docs/visual/11` §3 — owner and Kasir Beranda
+  lead with one `Perlu dikerjakan` card in three columns (Mendesak · Hari ini · Menunggu orang lain; stacked on phones,
+  44 px rows), then one row of linked figures (no tiles), then chart (behind `Tampilkan grafik` on phones) and recent
+  INVs; one-line empty states. Server payload unchanged (cashier projection kept). Allowed paths:
+  `apps/web-app/src/routes/index/page.tsx`, `e2e/beranda.spec.ts` (new) or the existing Beranda cases. Done when:
+  typecheck/lint 0; e2e at 390/1280 proves column order, every row's link target, no money text for Kasir, and the
+  all-clear line; screenshots 390/1280 reviewed.
+- **TASK-751 (DEC-276 shell: `+ Buat`, bell pop-over, `?` cheat sheet, phone bottom bar, R2):** Requirement:
+  `docs/visual/11` §2. `+ Buat` menu (role-projected; Kiriman Satuan, Paket Massal, Cek Ongkir, Buat Tiket →
+  `/tiket?buat=1`, Tambah Kontak → `/kontak?tambah=1`), primary where `+ Buat Kiriman` was; bell pop-over of the latest
+  8 from `GET /notifications` with `Tandai dibaca` and `Lihat semua`; `?` outside a field opens `Pintasan keyboard`;
+  phone bottom bar (Beranda · Kiriman · + · Tiket with badge · Menu, ≥ 44 px, safe-area, hidden on deep routes and while
+  a sheet is open). Allowed paths: `apps/web-app/src/{shell/app-shell.tsx,components/admin/shell.tsx}`, the `?buat=1` /
+  `?tambah=1` readers in `routes/tiket/page.tsx` and `routes/kontak/`, `e2e/admin-shell.spec.ts`. Done when:
+  typecheck/lint 0; e2e at 390/768/1280 proves menu entries per role, pop-over open/close with Esc and focus return,
+  cheat sheet, bottom bar targets ≥ 44 px and not covering the last row of a list; existing shell cases still pass.
+- **TASK-752 (DEC-276 Kiriman list: side panel, bulk bar, `Arti status`, R2):** Requirement: `docs/visual/11` §4. On
+  ≥ 1024 px a row (click, `↗`, Enter) opens a 480 px right panel addressed by `?lihat=<slug>` (Back and Esc close it,
+  focus returns to the row) with `Ringkasan · Riwayat` from the existing detail read and `Buka halaman penuh`; no
+  payment/cancel/re-issue in the panel. Phones/tablets keep the full route. Row selection (checkbox, Shift-click range,
+  rows with a resi only, max 50) shows a bottom-centre bar `N dipilih · Cetak Resi · ✕`; `Cetak Resi` opens Cetak Massal
+  preselected via `?pilih=`. `ⓘ` in the Status head opens `Arti status`. Allowed paths:
+  `apps/web-app/src/routes/kiriman/{index/page.tsx,peek.tsx,cetak-massal/page.tsx}`, `e2e/kiriman-peek.spec.ts` (new).
+  Done when: typecheck/lint 0; e2e 1280 proves panel open/close/URL/focus and the bulk bar → Cetak Massal preselection;
+  390 proves rows still open the full route; screenshots reviewed.
+
 - **TASK-723 (DEC-260 mobile input & overlay model: rules, phone header, list search, targets, R2, owner directive
   2026-12-05):** DONE 2026-12-06; LIVE 2026-12-08 `3367edd` (staging `a38c27f`, Worker `5a45661f`). Requirement: the owner's iPhone review ("every small input opens a
   popup and it is not precise") and a whole-app 390 px scan (32 Gerai pages, sign-in, Super Admin, 20 input flows)

@@ -2642,3 +2642,15 @@ the rest. Each finding was checked in the code before it was changed.
   - Checks: `pnpm check` PASS at `4e6f8c5` (unit 338, Workers 610/610 in 73 files, bundle-audit 233 files / 0 maps / 0 secrets); after the r2 fixes, web tiket unit 17/17 and e2e tiket + admin-shell 15 passed at 390/768/1280.
   - Gotcha: `vite preview` on 8797 collided with another repo's `workerd`; screenshots used 8798.
   - Not verified: a sandbox round-trip (`sandbox.mengantar.com` unreachable), the keyboard lift on a real iPhone, and `admin-geometry` on `/tiket` (it cannot sign in; desk-scale probes and e2e target sizes stand in).
+
+## 2026-12-19 — TASK-745 on staging; `do:migrate` UNKNOWN_TARGET; TASK-749
+
+- Staging `efa29bf` (`pnpm deploy:staging --local-ci`): local CI PASS (unit 339/34 files, Workers 610/73, e2e 213
+  passed, bundle-audit 233 files / 0 maps / 0 secrets); D1 no migrations; Worker version `cf7b07e9-8665-4b08-bad4-a4d61ee2572c`.
+- `do:migrate` stopped at `demo-tenant-001` with `UNKNOWN_TARGET`: the object still answered from the v26 Worker
+  isolate, which does not know target 27, and the sweep parked the tenant in `recovery`. A re-run minutes later
+  migrated `demo-tenant-001` and `probe` v26 → v27 (PASS) and cleared `recovery`; probes PASS 5/5. Fix (TASK-749):
+  `isStaleRefusal()` in `apps/worker/src/ops/do-migrate.ts` treats `UNKNOWN_TARGET` like `FORWARD_ONLY` (revert our
+  own `migrating` marker, answer `409 STALE_ISOLATE`, the driver retries). Invariant: a refusal that only means
+  "another code version answered" must never mark `recovery`.
+- TASK-749 merged `c512003`, `46b8885` (see TASKS). Direction for the next slices: DEC-276, `docs/visual/11`.

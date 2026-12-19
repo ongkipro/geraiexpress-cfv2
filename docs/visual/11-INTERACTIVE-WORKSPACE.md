@@ -1,0 +1,127 @@
+# 11 — Interactive Workspace Model (DEC-276)
+
+Status: Accepted direction (owner 2026-12-19: "Buat interaktif dengan navigasi mudah, abaikan keputusan sebelumnya,
+kita sempurnakan seperti UI/UX monday.com, ClickUp, Mekari … gabungkan untuk menciptakan UI/UX interaktif keseluruhan
+admin dashboard"). Evidence: `docs/research/05-ADMIN-DASHBOARD-BENCHMARK.md` §1–§3 and §6 (monday.com, ClickUp 4.0,
+Mekari Talenta/Jurnal/Qontak, read 2026-12-19). Supersedes the DEC-239 owner-Beranda composition (6-tile strip first).
+The DEC-239 size contract, DEC-260 overlay rules and the DEC-275 sidebar remain in force.
+
+## 1. Principles
+
+1. **Work first, figures second.** Home answers "what do I do now?" before "how is business?" (monday My Work, Talenta
+   home shortcuts). Every count is a link to the list holding exactly those rows.
+2. **One stable layout per role.** No user-built views, widgets, reordered cards or custom sidebars: support scripts
+   and 35–55+ operators need one layout (research §6 reject list).
+3. **Reach anything in two steps.** Search (`⌘K` / visible field) jumps to an INV; `+ Buat` reaches every create flow;
+   the bell shows what waits without leaving the page.
+4. **Look without leaving.** On ≥ 1024 px a list row opens a side panel (ClickUp Sidebar mode); phones keep the full
+   route. Creating, paying, cancelling and shift close never run from a panel.
+5. **Money confirms before, never undoes after.** Inline editing only for local, non-money metadata. Balance-affecting
+   actions keep their dialog + `idempotency_key` path (AGENTS §3.3).
+6. **Light.** No polling or sockets: data is read on navigation, on tab return (≥ 5 min old) and after an action. New
+   UI uses installed primitives (shadcn/Base UI, lucide); no new runtime dependency; the app entry stays within budget.
+
+## 2. Shell (all Gerai pages)
+
+Desktop ≥ 1024 px:
+
+```
+┌ Sidebar (DEC-275, 8 entries) ┐┌ Topbar ───────────────────────────────────────────────────────────────────┐
+│ Gerai Mawar ▾                ││ Beranda › …        [🔍 Cari menu, INV, resi, atau HP…  ⌘K]  [+ Buat ▾] 🔔3 (AK)│
+│ Utama                        │└────────────────────────────────────────────────────────────────────────────┘
+│  Beranda                     │   + Buat ▾ (role-projected)        🔔 pop-over (one layer)
+│ Operasional                  │   ├ Kiriman Satuan      ⌘⇧K        ┌ Notifikasi ───────── Tandai dibaca ┐
+│  Buat Kiriman ▸              │   ├ Paket Massal                   │ ● Tiket TK-11 dibalas CS · 5 mnt   │
+│  Cek Ongkir & Resi ▸         │   ├ Cek Ongkir                     │ ● INV 7k2m… gagal terbit · 1 jam   │
+│  Kiriman ▸                   │   ├ Buat Tiket                     │   Saldo menipis · kemarin          │
+│  Tiket          3            │   └ Tambah Kontak                  │            Lihat semua notifikasi ›│
+│ …                            │                                    └────────────────────────────────────┘
+```
+
+- `+ Buat` replaces the single `+ Buat Kiriman` button. It is primary on Beranda, `/kasir` and `/kiriman`, outline
+  elsewhere. Each entry links to an existing route. `Buat Tiket` opens `/tiket?buat=1`; `Tambah Kontak` opens
+  `/kontak?tambah=1`. Kasir sees only the Kasir entries.
+- The bell opens a pop-over with the latest 8 notifications (existing `/notifications` read, no new endpoint), `Tandai
+  dibaca`, and `Lihat semua notifikasi ›`. On phones the bell stays in the account menu (DEC-260).
+- `?` (outside a field) opens `Pintasan keyboard`: ⌘K, Esc, Enter, ↑↓, `?`. No single-letter shortcuts.
+
+Phone < 768 px: the DEC-260 four-item header stays. A **bottom bar** is added on Gerai pages:
+
+```
+┌──────────────────────────────────────────────┐
+│ ⌂ Beranda │ ▤ Kiriman │ ( + ) │ ✉ Tiket 3 │ ☰ Menu │   56 px, safe-area inset, hidden while a sheet or the
+└──────────────────────────────────────────────┘   keyboard is up and on deep detail routes
+```
+
+`( + )` opens the same `+ Buat` list as a bottom sheet (one layer). `Menu` opens the existing sidebar sheet. Labels
+are always shown under the icons.
+
+## 3. Beranda — "Kerja Saya" (supersedes DEC-239 composition)
+
+Owner, desktop:
+
+```
+Beranda                                                Hari ini · WIB · Diperbarui 14.05   [Hari ini ▾]
+┌ Perlu dikerjakan ───────────────────────────────────────────────────────────────────────────────┐
+│ Mendesak                         │ Hari ini                          │ Menunggu orang lain           │
+│ ● Gagal diterbitkan         2 ›  │ ● INV belum dibayar          5 ›  │ ● Tiket perlu dibalas     3 › │
+│ ● Menunggu saldo            1 ›  │ ● Siap dijemput kurir       12 ›  │ ● Klaim sedang diproses   2 › │
+│ ● Tidak bergerak 5+ hari    1 ›  │ ● Tidak bergerak 2–4 hari    4 ›  │                               │
+│ ● Selisih kas               1 ›  │                                   │                               │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+ Kiriman 48 · ▲12%   Tercatat dibayar Rp 3.450.000   Belum dibayar Rp 420.000   Estimasi Laba …   Laba Kas …
+ ── one row of figures (24 px, tabular), each a link (Jurnal clickable summary) ──────────────────────────
+┌ Grafik pengiriman ───────────────────────────────┐┌ Kiriman terakhir ─────────────────────────────────┐
+│ …                                                ││ INV · penerima · status pill · Rp                 │
+```
+
+- Columns: **Mendesak** (blocks money or a parcel now), **Hari ini** (counter work due today), **Menunggu orang
+  lain** (Mengantar CS, couriers). An empty column says `Tidak ada` in one muted line. When every column is empty the
+  card shows one line, `Semua beres. Mulai kiriman baru dari + Buat.`
+- Figures: one row, not tiles. Kasir sees no money (server projection unchanged).
+- Phone: the three columns stack in that order, each row 44 px; figures wrap 2 per line; the chart sits behind
+  `Tampilkan grafik`.
+- Kasir Beranda uses the same card with Kasir rows (unpaid, pickup, saldo, failed, tiket) and the 3 day figures.
+
+## 4. Lists (Kiriman first, then Tiket, Kontak, Keuangan)
+
+```
+Kiriman                                                                        [+ Buat ▾]
+[Semua 120] [Belum Dibayar 5] [Draf QR 2] [Menunggu Saldo 1] [Kendala 7] …      ← preset tabs with counts (DEC-241)
+[🔍 Cari INV, resi, penerima]  [Periode ▾] [Kurir ▾] [Cetak ▾]
+┌─┬──────────┬───────────────┬────────────┬──────────┬─────────┬───┐
+│☐│ INV      │ Penerima      │ Kurir/Resi │ Status ⓘ │ Total   │ ⋯ │   row click or ↗ opens the side panel
+│☑│ 7K2M9QP  │ Rina K. Tebet │ J&T JX…    │ Dikirim  │ 15.500  │ ⋯ │   (≥ 1024 px), Enter on a focused row too
+└─┴──────────┴───────────────┴────────────┴──────────┴─────────┴───┘
+                 ┌──────────────────────────────────────────────┐
+                 │ 3 dipilih        Cetak Resi            ✕      │   floating bulk bar, bottom centre
+                 └──────────────────────────────────────────────┘
+```
+
+- **Side panel** (≥ 1024 px, 480 px wide, right): header (INV, status pill, `Buka halaman penuh ↗`, ✕), tabs
+  `Ringkasan · Riwayat`. The panel state is in the URL (`?lihat=<slug>`) so it can be shared and Back closes it; Esc
+  closes it and returns focus to the row. The panel reads the existing detail endpoint. Payment, cancel and re-issue
+  stay on the full page (a button there, not in the panel).
+- **Bulk bar**: appears on first selection, shows the count, and offers only the non-money bulk action that already
+  exists: `Cetak Resi` opens Cetak Massal with the selection preselected (`?pilih=<slug>,…`, at most 50). ✕ clears.
+  Shift-click selects a range. Rows without a resi cannot be selected.
+- **Status pill ⓘ**: a pill keeps text + colour; the header `ⓘ` opens `Arti status` (a short Indonesian list of every
+  status this list can show). No hover-only information on touch.
+- **Row actions**: visible `⋯` button on every row (touch-safe), status-dependent items.
+
+## 5. Interaction rules
+
+| Pattern | Rule |
+|---|---|
+| Undo toast | ~10 s, only for reversible local actions (mark read, hide). Never for money or provider calls. |
+| Inline edit | Local metadata only (contact name/phone, internal note). Enter saves, Esc cancels, failure rolls back with a message. |
+| Freshness | `Diperbarui HH.mm` on Beranda and list headers; re-read on tab return when older than 5 min. |
+| Keyboard | ⌘K, Esc, Enter, ↑↓ everywhere; `?` cheat sheet. No single letters. |
+| Motion | 150–200 ms opacity/translate for panel, pop-over and bulk bar; none under `prefers-reduced-motion`. |
+| Targets | Phones ≥ 44 px; desktop 36 px controls (DEC-239). |
+
+## 6. Rejected (research §6)
+
+Kanban drag to change status (status comes from Mengantar), calendar/Gantt/timeline views, dashboard or automation
+builders, user-customised navigation or home, real-time sync, spreadsheet cell editing of money, a second notification
+surface, English UI labels.
