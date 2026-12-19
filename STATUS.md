@@ -1,6 +1,6 @@
 # Status — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-12-17
+Updated: 2026-12-20
 Status: **LIVE** on dedicated Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`), commit `54b7fc5` (`REL-2026-12-17-issue-refusals-hsts`: TASK-747, TASK-748) deployed 2026-12-17: production Worker `e83db6ca`, staging `4caeeaa6`, D1 migration 0027, 6/6 probes PASS. Next verified action: read why Mengantar refused `tholabiexpress` (the next refusal now names it in the `issue_failed_streak` alert; or ask Mengantar with idempotency keys `gx-<inv>-1..5`).
 State: LIVE
 Review-Risk: R2 (released; TASK-719 to TASK-734 codex to APPROVE per task, no open P0–P2; hosted `ci.yml` `48059721541` full Playwright matrix incl. WebKit iPhone PASS on attempt 2; prior `34584d1` TASK-718 live since 2026-12-04).
@@ -16,6 +16,11 @@ columns, counts equal their lists), topbar `+ Buat` and bell pop-over, `?` short
 panel (`?lihat=`) and bulk bar → Cetak Massal (`?pilih=`), `Arti status`. Contract `docs/visual/11`; research
 `docs/research/05`. TASK-745 is live on staging (`efa29bf`, Worker `cf7b07e9`); this slice and TASK-753 are on staging (`3daaf96`, Worker `79398840`).
 Production for both waits for the owner's approval.
+
+**DEC-277..279 visual overhaul 2026-12-19/20 (TASK-754..756):** volum-admin inset shell and zinc surfaces, brand-blue
+colour layer (tinted status chips, coloured queues, tab counts, figure icons on every dashboard page), phone-only and
+tablet Beranda compositions (`docs/visual/11` §7–§8). TASK-754/755 on staging (`7df6012`, Worker `17154faf`); TASK-756
+follows. Production waits for the owner's approval.
 
 **TASK-745 (Tiket, R3) built 2026-12-19, on its way to staging:** contract (DEC-275, spec 04 §4, visual 06 §5);
 backend and frontend built in parallel and integrated; inbox UX benchmark (`docs/research/04-TIKET-INBOX-UX-BENCHMARK.md`)

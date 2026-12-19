@@ -599,7 +599,8 @@ function MobileHero({ greeting, tenant, stats, footer, title = "Beranda" }: { gr
           </div>
         ))}
       </dl>
-      {footer ? <div className="mt-3 flex items-center gap-3">{footer}</div> : null}
+      {/* The period control keeps its own (dark) text on the white button, not the hero's white. */}
+      {footer ? <div className="mt-3 flex items-center gap-3 text-foreground">{footer}</div> : null}
     </section>
   )
 }

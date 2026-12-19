@@ -2659,3 +2659,7 @@ the rest. Each finding was checked in the code before it was changed.
   (already current 2); probes PASS 5/5.
 - Staging `3daaf96` (TASK-753): local CI PASS (Workers 612/73, e2e 222 passed, bundle-audit 234 files / 0 maps /
   0 secrets); Worker `79398840-cc0e-4b97-ad38-27081af3faa2`; `do:migrate` PASS (already current 2); probes PASS 5/5.
+- Staging `7df6012` (DEC-277 volum-admin visual system + DEC-278 brand-blue colour layer and phone Beranda, TASK-754,
+  TASK-755): local CI PASS (unit 341/35, Workers 612/73, e2e 222 passed); Worker
+  `17154faf-77e9-4236-af97-f2b3f3d1fb09`; `do:migrate` PASS (already current 2); probes PASS 5/5. The first attempt
+  stopped at the clean-tree guard (uncommitted edits), nothing deployed.

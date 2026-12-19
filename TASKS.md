@@ -42,6 +42,11 @@ tenant B's record).
   `UNKNOWN_TARGET` (object on the previous Worker version, seen on staging 2026-12-19) as a stale isolate to retry, not
   `recovery`. Checks: typecheck/lint 0; Workers analytics + do-migrate + exceptions 19/19; web unit 63/63; e2e
   kendala + admin-shell + tiket 18 passed / 24 skipped by design, new kendala case 4 passed.
+- **TASK-756 (DEC-279 tablet Beranda + coloured MetricCard icons, R2) — DONE 2026-12-20:** `useIsTablet`
+  (`hooks/use-mobile.ts`); tablet hero + 8-shortcut row for owner and Kasir (`routes/index/page.tsx`); the hero's period
+  control keeps dark text; `MetricCard` icon tile (`components/admin/page.tsx`). Checks: typecheck/lint 0 (both apps);
+  beranda + admin-shell + dashboard e2e 21 passed; screenshots tablet 768 / desktop 1280 of Beranda, Keuangan and Super
+  Admin Ringkasan reviewed; full suite in the staging deploy.
 - **TASK-755 (DEC-278 brand-blue colour layer + phone Beranda, R2) — DONE 2026-12-19:** tokens `brand-tint`,
   `brand-tint-strong`, `brand-deep`, `violet` (`styles/theme.css`); blue-tint active nav (`components/admin/shell.tsx`,
   `components/ui/sidebar.tsx`); tinted `StatusBadge` + `statusColour` (`components/admin/page.tsx`, `lib/status.ts`);
