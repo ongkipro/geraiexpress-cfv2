@@ -5,19 +5,6 @@ import { LinkButton } from "../components/admin/link-button"
 export { EmptyState, ErrorState, LoadingState } from "../components/admin/page"
 export const PageTitle = PageHeader
 
-/** A workspace page whose feature task has not landed yet: honest notice instead of a dead link. */
-export function ComingSoon({ title, body, task }: { title: string; body: string; task: string }) {
-  return (
-    <div>
-      <PageHeader title={title} />
-      <SectionCard title="Segera hadir">
-        <EmptyState title="Segera hadir" body={body} action={<LinkButton variant="outline" to="/">Kembali ke Beranda</LinkButton>} />
-        <p className="sr-only">{task}</p>
-      </SectionCard>
-    </div>
-  )
-}
-
 export function Forbidden() {
   return (
     <div>

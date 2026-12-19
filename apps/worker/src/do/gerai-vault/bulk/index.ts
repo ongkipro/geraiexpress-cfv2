@@ -72,10 +72,6 @@ export function readBatch(sql: SqlStorage, id: string): BatchRow | null {
   return sql.exec<BatchRow>("SELECT * FROM bulk_import_batches WHERE id = ?", id).toArray()[0] ?? null
 }
 
-export function readRows(sql: SqlStorage, id: string): BulkRow[] {
-  return sql.exec<BulkRow>("SELECT * FROM bulk_import_rows WHERE batch_id = ? AND state != 'removed' ORDER BY row_no", id).toArray()
-}
-
 /** Recomputes the batch counters and lifecycle state from its rows. */
 export function refreshCounts(sql: SqlStorage, id: string, now: number): BatchRow | null {
   const c = sql

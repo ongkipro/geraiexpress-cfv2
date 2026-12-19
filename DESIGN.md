@@ -30,7 +30,7 @@ download) and C (Geist + teal — loses the Mengantar-network identity). Gate ev
   `AdminShell` (DEC-236).
 - C0: one kit for both consoles (DEC-236): `apps/web-app/src/components/admin/` — `PageHeader`, `SectionCard`,
   `Panel`, `ItemList`, `MetricCard`, `StatusBadge` (dot + label), `CalloutAlert`, state blocks, `DataTableShell`,
-  `AdminBarChart`, `CheckboxField`, `ChoiceGroup`, `DetailList`; Sonner for toasts. No hand-rolled cards or controls.
+  `AdminBarChart`, `CheckboxField`, `ChoiceGroup`; Sonner for toasts. No hand-rolled cards or controls.
 - C2: phone shell = 64 px header (four items, C11) + 64 px bottom bar with a center `＋`; POS (`/kasir`, `/kiriman/:slug`) replaces the
   bottom bar with a sticky checkout bar; the menu opens as a Sheet with the same tree (visual 07 §1.3).
 - C3: list pages = title → in-page tabs with counts → filter bar → table; tables become cards under 768 px.

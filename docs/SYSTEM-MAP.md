@@ -14,9 +14,9 @@ where, and which command proves it. It states facts read from the tree; it owns 
 | Change history per release | [`BUILD-LOG.md`](../BUILD-LOG.md) |
 | How to change, verify, review, release | [`docs/WORKFLOW.md`](WORKFLOW.md) |
 
-**Verified against** `90e9a89` plus the TASK-715 change set (2026-12-03). Every count, table, route and command below
-was read from that tree. Lines touched by the TASK-739 change set (2026-12-09) were re-read from that branch; §2 file,
-line and test counts were not recounted.
+**Verified against** `5ebe004` (2026-12-19): §2 file, line and test counts and the migration list were recounted
+with §10; other sections were last read on `90e9a89` + TASK-715 and touched per task since. File-level index:
+[`CODEMAP.md`](../CODEMAP.md) (`codemap --find`, `codemap --check`).
 When the map and the code disagree, the code wins: fix the map in the same change. Refresh it at every milestone close
 and whenever a host, binding, migration, route family or script is added or removed. §10 lists the commands that
 regenerate the numbers.
@@ -55,24 +55,24 @@ Tracked `ts`, `tsx`, `mjs`, `mts`, `sql`, `sh` files.
 
 | Path | What | Files · lines |
 |---|---|---|
-| `apps/worker/src` | the one Cloudflare Worker: host classifier, SPA serving, `/api/app`, `/api/owner`, `/api/v1` Partner API + API keys, MCP (outlet + public), `hooks.` ingest, auth + `Akun Saya`, email outbox, onboarding, couriers + area search, pricing (rules + quote engine), labels, bulk queue, finance cron fan-out, analytics, operational status, mini-site + brand SSR, custom domains, Super Admin console APIs (incl. Mengantar Partner config), demo seeder, ops (migrate, bootstrap, backup export/restore, alert drill), operator checks, geocoding (`lib/geocode.ts`), `GeraiVaultDO`, `PartnerQuotaDO` | 109 · 22,725 |
-| `apps/worker/test` | Workers Vitest in `workerd`, one folder per concern (auth, account, admin, host, isolation, migrations, storage, slug, onboarding, partner, webhooks, status, key-rotation, couriers, pricing, contacts, dispatch, masking, labels, shift, bulk, listing, finance, pickup, returns, exceptions, minisite, brand, api-v1, mcp, mengantar-v2, hostnames, backup, telemetry, notifications, email, settings, analytics, customer-display, demo, dto, lib, ci route scan) | 72 · 10,686 |
-| `apps/web-app/src` | Vite + React 19 SPA for `app.`: shell, Dashboard + `PeriodFilter`, `/kasir` (Kiriman Satuan, Paket Massal, Cek Ongkir, Cek Resi, Shift Loket, Layar Pelanggan), `/kiriman` hub (list, pickup + Surat Jalan, Meja Retur, Kendala & Klaim, Riwayat Massal, Cetak Resi Massal, detail), Kontak (+ per-contact shipment history), Keuangan (dual book), Pengaturan (10 pages), Status Operasional, Akun Saya, Bantuan, print client, admin kit (`components/admin/`, incl. `PageNav` pagination), stale-chunk recovery (`lib/chunk-recovery.ts`, shared with the owner SPA) | 117 · 22,549 |
-| `apps/web-owner/src` | Vite + React 19 SPA for `owner.`: login, TOTP, console shell, Ringkasan, Gerai, Tarif & Kurir (incl. partner discount schedule and `Diskon Dasar Mengantar`), Pengawasan, Sistem & Audit, Akun | 23 · 4,320 |
-| `packages/domain` | pure functions: integer money, weight, INV slug, status combine, cashback, contacts, masking, bulk CSV, WIB period, courier claim windows, geo (`geo.ts`: coordinate parsing, Indonesia bounds, pin validation) | 23 · 2,003 |
-| `packages/db` | forward-only SQL: `migrations/control` (D1), `migrations/tenant` (every `GeraiVaultDO`); Drizzle schemas in `src/schema/` cover only part of the tables, so the SQL is the reference | 55 · 2,835 |
-| `packages/mengantar-sdk` | Public API client (contract checked against Public docs v2.0.7 and Partner docs v2.0.0 on 2026-12-03; redacting transport, Zod passthrough, order/address/time slots, receiver score, dropshippers, sandbox simulation, Pos COD refusal parser) + Partner client (direct or relay, `maybe_sent`) | 8 · 1,056 |
+| `apps/worker/src` | the one Cloudflare Worker: host classifier, SPA serving, `/api/app`, `/api/owner`, `/api/v1` Partner API + API keys, MCP (outlet + public), `hooks.` ingest, auth + `Akun Saya`, email outbox, onboarding, couriers + area search, pricing (rules + quote engine), labels, bulk queue, finance cron fan-out, analytics, operational status, mini-site + brand SSR, custom domains, Super Admin console APIs (incl. Mengantar Partner config), demo seeder, ops (migrate, bootstrap, backup export/restore, alert drill), operator checks, geocoding (`lib/geocode.ts`), `GeraiVaultDO`, `PartnerQuotaDO` | 114 · 24,545 |
+| `apps/worker/test` | Workers Vitest in `workerd`, one folder per concern (auth, account, admin, host, isolation, migrations, storage, slug, onboarding, partner, webhooks, status, key-rotation, couriers, pricing, contacts, dispatch, masking, labels, shift, bulk, listing, finance, pickup, returns, exceptions, minisite, brand, api-v1, mcp, mengantar-v2, hostnames, backup, telemetry, notifications, email, settings, analytics, customer-display, demo, dto, lib, ci route scan) | 76 · 11,981 |
+| `apps/web-app/src` | Vite + React 19 SPA for `app.`: shell, Dashboard + `PeriodFilter`, `/kasir` (Kiriman Satuan, Paket Massal, Cek Ongkir, Cek Resi, Shift Loket, Layar Pelanggan), `/kiriman` hub (list, pickup + Surat Jalan, Meja Retur, Kendala & Klaim, Riwayat Massal, Cetak Resi Massal, detail), Kontak (+ per-contact shipment history), Keuangan (dual book), Pengaturan (10 pages), Status Operasional, Akun Saya, Bantuan, print client, admin kit (`components/admin/`, incl. `PageNav` pagination), stale-chunk recovery (`lib/chunk-recovery.ts`, shared with the owner SPA) | 121 · 23,978 |
+| `apps/web-owner/src` | Vite + React 19 SPA for `owner.`: login, TOTP, console shell, Ringkasan, Gerai, Tarif & Kurir (incl. partner discount schedule and `Diskon Dasar Mengantar`), Pengawasan, Sistem & Audit, Akun | 25 · 4,572 |
+| `packages/domain` | pure functions: integer money, weight, INV slug, status combine, cashback, contacts, masking, bulk CSV, WIB period, courier claim windows, geo (`geo.ts`: coordinate parsing, Indonesia bounds, pin validation) | 23 · 2,053 |
+| `packages/db` | forward-only SQL: `migrations/control` (D1), `migrations/tenant` (every `GeraiVaultDO`); Drizzle schemas in `src/schema/` cover only part of the tables, so the SQL is the reference | 59 · 2,932 |
+| `packages/mengantar-sdk` | Public API client (contract checked against Public docs v2.0.7 and Partner docs v2.0.0 on 2026-12-03; redacting transport, Zod passthrough, order/address/time slots, receiver score, dropshippers, sandbox simulation, Pos COD refusal parser) + Partner client (direct or relay, `maybe_sent`) | 8 · 1,103 |
 | `packages/telemetry` | structured events, redaction, Public API anomaly evaluators | 2 · 294 |
-| `packages/thermal-print` | Code128, QR (PDF and SVG), label pages as PDF and SVG preview (`label_10x15_with_stub`, `label_10x10`, `label_10x15`), vector courier marks, 58 mm ESC/POS roll, A4 Surat Jalan | 14 · 1,693 |
+| `packages/thermal-print` | Code128, QR (PDF and SVG), label pages as PDF and SVG preview (`label_10x15_with_stub`, `label_10x10`, `label_10x15`), vector courier marks, 58 mm ESC/POS roll, A4 Surat Jalan | 14 · 1,769 |
 | `infra/partner-relay` | stateless static-egress relay (Node: `relay.mjs` + `server.mjs`), digest-pinned `Dockerfile`, `compose.yaml`, `verify.mjs` (spec 10 §6) | 6 · 347 |
-| `scripts/` | `ci/` (bundle audit, route scan library, non-impersonation scan, red fixtures, integrated gate, staging `deploy-dispatch-gate`), `do-migrate/`, `probes/`, `email/` deliverability, `dev/` (`seed-preview`, `clean-e2e-state`), `deploy/deploy.mjs`, `backup/d1-local-dump`, `panduan/` (seed, capture, optimize the `/panduan` screenshots) | 28 · 2,829 |
-| `e2e/` | Playwright, 27 specs + `fixtures.ts` + `helpers.ts`, three projects (`phone-390`, `tablet-768`, `desktop-1280`) | 29 · 4,219 |
+| `scripts/` | `ci/` (bundle audit, route scan library, non-impersonation scan, red fixtures, integrated gate, staging `deploy-dispatch-gate`), `do-migrate/`, `probes/`, `email/` deliverability, `dev/` (`seed-preview`, `clean-e2e-state`), `deploy/deploy.mjs`, `backup/d1-local-dump`, `panduan/` (seed, capture, optimize the `/panduan` screenshots) | 28 · 3,048 |
+| `e2e/` | Playwright, 29 specs + `fixtures.ts` + `helpers.ts`, four projects (`phone-390`, `tablet-768`, `desktop-1280`, `iphone-webkit`) | 31 · 5,692 |
 | `.github/workflows` | `ci.yml` (push to `main` and every PR: `pnpm check` + `pnpm e2e`), `deploy-staging.yml` (owner-dispatched, secret-less `verify` gate, environment `staging-deploy`, DEC-253), `deploy-production.yml` (manual, environment `production`) | 3 |
 
-Tests: **309** unit cases in 32 files and **520** Workers cases in 67 files (from the `pnpm check` run of 2026-12-03),
-**228** Playwright tests (76 per viewport) in 27 files (`playwright test --list`).
+Tests (2026-12-19: `pnpm check` run for Vitest, `playwright test --list` for e2e): **315** unit cases in 32 files,
+**590** Workers cases in 71 files, **281** Playwright tests in 29 files over four projects.
 
-Migrations — control (D1): `0000_baseline` … `0026_seller_verification` (27 files). Tenant: `0001_baseline` …
+Migrations — control (D1): `0000_baseline` … `0027_public_api_events_outcome_index` (28 files). Tenant: `0001_baseline` …
 `0026_normalize_invoice_mirror`; `TENANT_SCHEMA_VERSION` = 26 (the length of `TENANT_MIGRATIONS`).
 
 ## 3. Runtime hosts

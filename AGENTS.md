@@ -11,6 +11,8 @@ Every engineer and AI agent working in `geraiexpress-cfv2` must follow these rul
 Fix drift in the owning file; never silently work around a specification contradiction in code.
 
 How to change, verify, review and release: [`docs/WORKFLOW.md`](docs/WORKFLOW.md). Read it before starting a task.
+Where code lives: [`CODEMAP.md`](CODEMAP.md) — `codemap --find <terms>` before scanning; after a change that adds,
+removes or moves a module, `codemap --changed <base>` then `codemap --check`.
 
 ## 2. Language Split (Docs vs Product Output)
 - **Engineering artifacts** (specs, ADRs, code comments, commit messages, identifiers, OpenAPI/MCP descriptions): write in concise, exact **English**.

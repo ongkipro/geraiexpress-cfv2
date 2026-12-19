@@ -7,7 +7,8 @@
 ## Start Here
 
 1. Rules and invariants: [`AGENTS.md`](AGENTS.md). Working agreement: [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
-2. Where things are (hosts, bindings, storage, routes, background jobs, commands): [`docs/SYSTEM-MAP.md`](docs/SYSTEM-MAP.md).
+2. Where things are: per module and file, [`CODEMAP.md`](CODEMAP.md) (`codemap --find <terms>`); hosts, bindings, storage,
+   routes, background jobs and commands, [`docs/SYSTEM-MAP.md`](docs/SYSTEM-MAP.md).
 3. Toolchain, local setup and test layers: [`docs/spec/07-DEVELOPMENT-GUIDE-AND-WORKFLOW.md`](docs/spec/07-DEVELOPMENT-GUIDE-AND-WORKFLOW.md).
 
 ---
@@ -63,6 +64,7 @@ geraiexpress-cfv2/
 ├── BUILD-LOG.md                       # Durable implementation notes and evidence
 ├── TASKS.md                           # Sole execution queue
 ├── STATUS.md                          # Only workflow-state authority: Now / Next / Blockers
+├── CODEMAP.md                         # Module and file index (`codemap --find`, `codemap --check`)
 ├── DESIGN.md                          # UI direction, composition contract and tokens (dotuiux)
 ├── design/                            # brief.md, refs/ teardowns, admin-contract.json (desk-scale size contract, DEC-239)
 └── docs/
@@ -113,4 +115,4 @@ geraiexpress-cfv2/
     └── archive/                       # Superseded work queues
 ```
 
-Code layout (`apps/`, `packages/`, `infra/`, `scripts/`, `e2e/`): [`docs/SYSTEM-MAP.md`](docs/SYSTEM-MAP.md) §2.
+Code layout (`apps/`, `packages/`, `infra/`, `scripts/`, `e2e/`): [`CODEMAP.md`](CODEMAP.md); counts in [`docs/SYSTEM-MAP.md`](docs/SYSTEM-MAP.md) §2.

@@ -210,20 +210,6 @@ export function ShareBar({ label, value, total, suffix }: { label: string; value
   )
 }
 
-/** Label/value rows (detail cards). */
-export function DetailList({ rows }: { rows: Array<{ label: string; value: ReactNode }> }) {
-  return (
-    <dl className="grid gap-x-6 gap-y-2.5 text-sm sm:grid-cols-[max-content_1fr]">
-      {rows.map((r) => (
-        <div key={r.label} className="contents">
-          <dt className="text-muted-foreground">{r.label}</dt>
-          <dd className="min-w-0 break-words">{r.value}</dd>
-        </div>
-      ))}
-    </dl>
-  )
-}
-
 /**
  * Checkbox with its label as a full ≥ 44px row (comfort `labelTarget`): base-nova `Checkbox` keeps a native input
  * underneath, so `getByLabel(...)`/`.check()` and form semantics behave like the native control it replaces.
