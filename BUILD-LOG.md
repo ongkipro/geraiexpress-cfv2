@@ -2654,3 +2654,6 @@ the rest. Each finding was checked in the code before it was changed.
   own `migrating` marker, answer `409 STALE_ISOLATE`, the driver retries). Invariant: a refusal that only means
   "another code version answered" must never mark `recovery`.
 - TASK-749 merged `c512003`, `46b8885` (see TASKS). Direction for the next slices: DEC-276, `docs/visual/11`.
+- Staging `a7e9e37` (DEC-276 first slice, TASK-749..752): local CI PASS (unit 339/34, Workers 612/73, e2e 222 passed,
+  bundle-audit 234 files / 0 maps / 0 secrets); Worker `b89a9aef-9029-4cb6-9182-4c68d885f2ac`; `do:migrate` PASS
+  (already current 2); probes PASS 5/5.
