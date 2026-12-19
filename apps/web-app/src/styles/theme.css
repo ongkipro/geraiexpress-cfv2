@@ -17,6 +17,13 @@
   --color-gx-action-active: #062f8f;
   --color-gx-action-tint: #eef4ff;
   --color-gx-tile: #f4f6fa;
+  /* DEC-278 brand-blue colour layer (visual 11 §7): the tint behind active/selected things, its stronger step, and the
+     hover/pressed shade of the action blue. Violet is the existing return/pickup colour. */
+  --color-brand-tint: #eef1fb;
+  --color-brand-tint-strong: #dce2f7;
+  --color-brand-deep: #24399a;
+  --color-violet: var(--pickup-warn);
+  --color-violet-bg: var(--pickup-warn-bg);
   --font-heading: var(--font-sans);
   --font-sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
   --font-mono: ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;

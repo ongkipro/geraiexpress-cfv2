@@ -125,3 +125,52 @@ Kiriman                                                                        [
 Kanban drag to change status (status comes from Mengantar), calendar/Gantt/timeline views, dashboard or automation
 builders, user-customised navigation or home, real-time sync, spreadsheet cell editing of money, a second notification
 surface, English UI labels.
+
+## 7. Brand-blue colour layer (DEC-278, on the DEC-277 neutral surfaces)
+
+Owner 2026-12-19: "Warna visual isi interaktif … pewarnaan dengan warna brand, biru." Surfaces stay neutral
+(volum-admin); everything the operator acts on carries colour, led by Mengantar blue `#2E47BA` (monday.com and ClickUp
+colour the work, Mekari/Stripe/Shopify keep one brand action colour).
+
+| Element | Colour |
+|---|---|
+| Primary buttons, links, focus ring | Blue `#2E47BA` (hover `#24399A`) |
+| Active sidebar entry, active tab, selected chip | Blue tint `#EEF1FB` fill + blue text and icon |
+| Tab counts | Blue tint badge; warn/danger tint when the tab needs action (Belum Dibayar, Menunggu Saldo, Kendala) |
+| Figure icons (stat strip) | Blue-tint tile with a blue icon; a figure that needs action is amber |
+| `Perlu dikerjakan` columns | Mendesak red tile, Hari ini blue tile, Menunggu orang lain violet tile; the count takes the column colour |
+| Status chips | Tinted fill + coloured text + dot: delivered/paid green, in transit / ready blue, unpaid / waiting amber, failed / problem red, return violet, draft/cancelled grey |
+| Charts | Blue series first (Non-COD), orange second (COD) |
+
+Every pair meets 4.5:1 for text (3:1 for icons); status is never colour alone.
+
+## 8. Mobile web-app dashboard (< 768 px)
+
+Phones get their own composition, not the desktop stacked (Talenta Mobile, MyPertamina, banking apps):
+
+```
+┌──────────────────────────────────────┐
+│▓▓ Brand-blue hero ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓│  gradient #2E47BA → #24399A, white text
+│ Halo, Bu Lihat · Gerai Lihat          │
+│ Kiriman hari ini          12 paket    │
+│ Dibayar Rp 3.450.000 · Belum Rp 420rb │  (Kasir: counts only)
+│ [7 hari terakhir ▾]   Diperbarui 14.05│
+└──────────────────────────────────────┘
+ ┌────┐ ┌────┐ ┌────┐ ┌────┐
+ │ 📦 │ │ ▤▤ │ │ 🧮 │ │ 🔍 │   shortcut grid, 4 per row, blue-tint tiles, 44 px+
+ │Satu│ │Mass│ │Ongk│ │Resi│   Kiriman Satuan · Paket Massal · Cek Ongkir · Cek Resi
+ └────┘ └────┘ └────┘ └────┘   Buat Tiket · Pindai QR · Kontak · Keuangan (owner)
+ Perlu dikerjakan
+ [● Mendesak 2] [● Hari ini 3] [● Menunggu 1]   segmented chips, one list below
+ ┌──────────────────────────────────────┐
+ │ ● INV belum dibayar              5 › │  64 px tappable rows, coloured count
+ │ ● Siap dijemput kurir           12 › │
+ └──────────────────────────────────────┘
+ Ringkasan ◂ swipe ▸  [Kiriman][Belum dibayar][Laba Kas]…  snap cards, 150 px wide
+ Kiriman terakhir  (cards, status chips)            Semua ›
+ ═ bottom bar: Beranda · Kiriman · ( + ) · Tiket · Menu ═
+```
+
+- One overlay layer at most (DEC-260): the chips switch the list in place; the period filter keeps its sheet.
+- The chart stays behind `Tampilkan grafik`.
+- The hero never shows money to a Kasir (server projection unchanged).

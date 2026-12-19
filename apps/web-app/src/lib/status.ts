@@ -97,3 +97,29 @@ const CLAIM_KIND_LABEL: Record<string, string> = {
 }
 
 export const claimKindLabel = (kind: string | null | undefined): string => (kind ? CLAIM_KIND_LABEL[kind] ?? "lainnya" : "—")
+
+/**
+ * DEC-278 status colour (visual 11 §7): delivered green, moving blue, waiting amber, problem red, return violet,
+ * finished-without-delivery grey. Unknown statuses stay blue (in progress), never red.
+ */
+export type StatusColour = "safe" | "primary" | "warn" | "danger" | "violet" | "muted"
+const COLOUR: Record<string, StatusColour> = {
+  delivered: "safe",
+  received_at_gerai: "safe",
+  draft: "muted",
+  cancelled: "muted",
+  cancelled_local: "muted",
+  issuing_in_flight: "warn",
+  reconciliation_needed: "warn",
+  provider_unpaid_hold: "warn",
+  cancel_in_flight: "warn",
+  cancel_unknown: "warn",
+  failed: "danger",
+  undelivery_hold: "danger",
+  lost: "danger",
+  rts_in_transit: "violet",
+  provider_returned: "violet",
+  rts_at_gerai: "violet",
+  rts_returned_to_sender: "violet",
+}
+export const statusColour = (s: string | null | undefined): StatusColour => (s ? COLOUR[s] ?? "primary" : "muted")

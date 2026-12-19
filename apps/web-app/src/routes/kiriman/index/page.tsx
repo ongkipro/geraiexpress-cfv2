@@ -1,4 +1,4 @@
-import { courierLabel, statusLabel } from "../../../lib/status"
+import { courierLabel, statusColour, statusLabel } from "../../../lib/status"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
 import { ArrowUpRightIcon, DownloadIcon, EllipsisIcon, InfoIcon, LayersIcon, PrinterIcon, SearchIcon, XIcon } from "lucide-react"
@@ -338,11 +338,11 @@ export function KirimanPage() {
           {TABS.map((t) => {
             const active = t.id === tab
             const count = data?.counts[t.id]
-            const cls = `flex h-11 items-center gap-1.5 rounded-md px-3 text-base whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm ${active ? "bg-white font-medium text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`
+            const cls = `flex h-11 items-center gap-1.5 rounded-md px-3 text-base whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm ${active ? "bg-white font-medium text-primary shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`
             return (
               <li key={t.id}>
                 <Link to="/kiriman" search={{ ...search, tab: t.id === "semua" ? undefined : t.id, page: undefined, lihat: undefined } as never} aria-current={active ? "page" : undefined} className={cls}>
-                  {t.label}{count !== undefined && count !== null ? <span className={`rounded-full px-1.5 text-xs tabular-nums ${active ? "bg-slate-100 text-slate-600" : "text-muted-foreground"}`}>{count}</span> : null}
+                  {t.label}{count !== undefined && count !== null ? <span className={`rounded-full px-1.5 text-xs font-medium tabular-nums ${countTone(t.id, count, active)}`}>{count}</span> : null}
                 </Link>
               </li>
             )
@@ -505,7 +505,8 @@ export function KirimanPage() {
 
 /** The list's status pill (also the side panel header): issued INVs show their delivery status, others their dispatch state. */
 export function ListStatus({ dispatchState, status }: { dispatchState: string; status: string }) {
-  return <StatusBadge tone={dispatchState === "issued" ? "primary" : dispatchState === "cancelled" ? "muted" : "warn"}>{statusLabel(dispatchState === "issued" ? status : dispatchState)}</StatusBadge>
+  const s = dispatchState === "issued" ? status : dispatchState
+  return <StatusBadge tone={statusColour(s)}>{statusLabel(s)}</StatusBadge>
 }
 
 /** One row's print checkbox; Shift held on the press selects the range from the last toggled row (desktop). */
@@ -561,4 +562,11 @@ export function Payment({ r }: { r: Pick<Row, "counter_payment_status" | "counte
   if (r.counter_payment_status === "unpaid") return <StatusBadge tone="warn">Belum dibayar</StatusBadge>
   if (r.counter_payment_status === "voided") return <StatusBadge tone="muted">Dibatalkan</StatusBadge>
   return <StatusBadge tone="muted">Tanpa tagihan</StatusBadge>
+}
+
+/** DEC-278: a tab count is amber or red when that tab is work waiting (Belum Dibayar, Menunggu Saldo), blue when active. */
+function countTone(tab: string, n: number, active: boolean): string {
+  if (n > 0 && tab === "menunggu-saldo") return "bg-danger-bg text-danger"
+  if (n > 0 && (tab === "belum-dibayar" || tab === "draf-qr")) return "bg-warn-bg text-warn"
+  return active ? "bg-brand-tint text-primary" : "bg-slate-100 text-slate-600"
 }

@@ -1,7 +1,7 @@
-import { courierLabel, statusLabel } from "../../lib/status"
+import { courierLabel, statusColour, statusLabel } from "../../lib/status"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { ArrowRightIcon, ChartColumnIcon, ChevronRightIcon, CircleCheckIcon } from "lucide-react"
+import { ArrowRightIcon, BanknoteIcon, CalculatorIcon, CalendarClockIcon, ChartColumnIcon, ChevronRightIcon, CircleCheckIcon, ContactIcon, HourglassIcon, LayersIcon, PackageIcon, ReceiptIcon, SearchIcon, TicketIcon, TriangleAlertIcon, TruckIcon, WalletIcon, type LucideIcon } from "lucide-react"
 import { paramsOf, periodFromParams, previousOf, rangeLabel, type Period } from "@gx/domain/period"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { api, ApiError } from "../../lib/api"
@@ -60,7 +60,7 @@ const CHANNEL: Record<string, string> = { counter_pos: "Input di loket", counter
 
 export function DashboardPage() {
   const w = useWorkspace()
-  return isOwner(w) ? <OwnerDashboard /> : <CounterHome name={w.user.name} />
+  return isOwner(w) ? <OwnerDashboard /> : <CounterHome name={w.user.name} tenant={w.tenant.name} />
 }
 
 function useDashboard(params: Record<string, string>) {
@@ -111,6 +111,8 @@ function OwnerDashboard() {
   const [mountedAt] = useState(() => Date.now())
   const period = useMemo(() => periodFromParams(search, mountedAt), [search, mountedAt])
   const { data, error, loading, load, loadedAt } = useDashboard(paramsOf(period))
+  const phone = useIsMobile()
+  const w = useWorkspace()
   const setPeriod = (p: Period) => void navigate({ to: "/", search: paramsOf(p) as never })
   const header = (
     <PageHeader title="Beranda" description={`Periode ${rangeLabel(period)} · WIB${loading && data ? " · Memperbarui…" : loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}>
@@ -131,25 +133,8 @@ function OwnerDashboard() {
     `Transfer ${short(k.paidByMethod.transfer)}`,
     ...(k.paidByMethod.deposit ? [`Deposit ${short(k.paidByMethod.deposit)}`] : []),
   ].join(" · ")
-  return (
-    <div className={`flex flex-col gap-4 md:gap-5 ${loading ? "opacity-75 transition-opacity" : ""}`}>
-      {header}
-      <WorkCard groups={ownerWork(d.actions)} />
-      {/* DEC-276: one row of linked figures (Jurnal clickable summary), not tiles. Estimasi Laba and Laba Kas stay two
-          separate figures, never summed. */}
-      <Figures label="Ringkasan periode">
-        <Figure label="Kiriman" value={`${nf.format(k.shipments)} paket`} trend={shipTrend === null ? null : { value: shipTrend, label: vs }} footer={`Non-COD ${nf.format(k.nonCod)} · COD ${nf.format(k.cod)}`} to="/kiriman" />
-        <Figure label="Tercatat dibayar" value={short(k.paidIdr)} trend={paidTrend === null ? null : { value: paidTrend, label: vs }} footer={paidFooter} to="/keuangan" />
-        <Figure label="Belum dibayar" value={short(k.unpaidIdr)} footer={`${nf.format(k.unpaidCount)} INV menunggu pembayaran`} to={k.unpaidCount ? "/kiriman?tab=belum-dibayar" : undefined} warn={k.unpaidCount > 0} />
-        <Figure
-          label="Saldo Mengantar aman"
-          value={k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr)}
-          footer={k.balance.synced_balance_idr === null ? "Aktif setelah Keuangan tersambung" : `Saldo ${short(k.balance.synced_balance_idr)} − retur ${short(k.balance.reserve_idr)}`}
-          to="/keuangan"
-        />
-        <Figure label="Estimasi Laba" value={short(k.estimated_margin_idr)} footer="Selisih tarif saat resi terbit" to="/keuangan?tab=laba" />
-        <Figure label="Laba Kas" value={short(k.cash_profit_idr)} footer={k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : "Cocok dengan tagihan Mengantar"} to="/keuangan?tab=laba" />
-      </Figures>
+  const rest = (
+    <>
       <ChartCard
         description={`${nf.format(d.chart.reduce((a, r) => a + r.nonCod + r.cod, 0))} paket · ${period.granularity === "hour" ? "per jam" : period.granularity === "day" ? "per hari" : "per minggu"}`}
       >
@@ -260,14 +245,61 @@ function OwnerDashboard() {
           )}
         </SectionCard>
       </div>
+    </>
+  )
+  if (phone) {
+    return (
+      <div className={`flex flex-col gap-5 ${loading ? "opacity-75 transition-opacity" : ""}`}>
+        <MobileHero
+          greeting={`Halo, ${w.user.name}`}
+          tenant={`${w.tenant.name}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
+          stats={[
+            { label: "Kiriman", value: `${nf.format(k.shipments)} paket` },
+            { label: "Dibayar", value: short(k.paidIdr) },
+            { label: "Belum dibayar", value: short(k.unpaidIdr) },
+          ]}
+          footer={<PeriodFilter value={period} onChange={setPeriod} />}
+        />
+        <Shortcuts items={OWNER_SHORTCUTS} />
+        <MobileWork groups={ownerWork(d.actions)} />
+        <FigureRail label="Ringkasan periode" items={[
+          { icon: PackageIcon, label: "Kiriman", value: `${nf.format(k.shipments)} paket`, to: "/kiriman" },
+          { icon: ReceiptIcon, label: "Belum dibayar", value: short(k.unpaidIdr), to: k.unpaidCount ? "/kiriman?tab=belum-dibayar" : undefined, warn: k.unpaidCount > 0 },
+          { icon: WalletIcon, label: "Saldo aman", value: k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr), to: "/keuangan" },
+          { icon: ChartColumnIcon, label: "Estimasi Laba", value: short(k.estimated_margin_idr), to: "/keuangan?tab=laba" },
+          { icon: CircleCheckIcon, label: "Laba Kas", value: short(k.cash_profit_idr), to: "/keuangan?tab=laba" },
+        ]} />
+        {rest}
+      </div>
+    )
+  }
+  return (
+    <div className={`flex flex-col gap-4 md:gap-5 ${loading ? "opacity-75 transition-opacity" : ""}`}>
+      {header}
+      <WorkCard groups={ownerWork(d.actions)} />
+      {/* DEC-276: one row of linked figures (Jurnal clickable summary), not tiles. Estimasi Laba and Laba Kas stay two
+          separate figures, never summed. */}
+      <Figures label="Ringkasan periode">
+        <Figure icon={PackageIcon} label="Kiriman" value={`${nf.format(k.shipments)} paket`} trend={shipTrend === null ? null : { value: shipTrend, label: vs }} footer={`Non-COD ${nf.format(k.nonCod)} · COD ${nf.format(k.cod)}`} to="/kiriman" />
+        <Figure icon={BanknoteIcon} label="Tercatat dibayar" value={short(k.paidIdr)} trend={paidTrend === null ? null : { value: paidTrend, label: vs }} footer={paidFooter} to="/keuangan" />
+        <Figure icon={ReceiptIcon} label="Belum dibayar" value={short(k.unpaidIdr)} footer={`${nf.format(k.unpaidCount)} INV menunggu pembayaran`} to={k.unpaidCount ? "/kiriman?tab=belum-dibayar" : undefined} warn={k.unpaidCount > 0} />
+        <Figure
+          icon={WalletIcon} label="Saldo Mengantar aman"
+          value={k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr)}
+          footer={k.balance.synced_balance_idr === null ? "Aktif setelah Keuangan tersambung" : `Saldo ${short(k.balance.synced_balance_idr)} − retur ${short(k.balance.reserve_idr)}`}
+          to="/keuangan"
+        />
+        <Figure icon={ChartColumnIcon} label="Estimasi Laba" value={short(k.estimated_margin_idr)} footer="Selisih tarif saat resi terbit" to="/keuangan?tab=laba" />
+        <Figure icon={CircleCheckIcon} label="Laba Kas" value={short(k.cash_profit_idr)} footer={k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : "Cocok dengan tagihan Mengantar"} to="/keuangan?tab=laba" />
+      </Figures>
+      {rest}
     </div>
   )
 }
 
 const pct = (a: number, b: number) => (b === 0 ? null : Math.round(((a - b) / b) * 100))
 
-const statusTone = (s: string): StatusTone =>
-  ["delivered", "rts_returned_to_sender"].includes(s) ? "safe" : ["undelivery_hold", "lost", "cancelled", "failed"].includes(s) ? "danger" : ["draft", "provider_unpaid_hold"].includes(s) ? "warn" : "primary"
+const statusTone = (s: string): StatusTone => statusColour(s)
 
 function PaymentBadge({ payment, method }: { payment: string; method: string | null }) {
   if (payment === "paid") {
@@ -279,7 +311,12 @@ function PaymentBadge({ payment, method }: { payment: string; method: string | n
 }
 
 type WorkItem = { n: number; label: string; to: string; tone: "warn" | "danger" }
-type WorkGroup = { title: string; items: WorkItem[] }
+type GroupTone = "danger" | "primary" | "violet"
+type WorkGroup = { title: string; tone: GroupTone; icon: LucideIcon; items: WorkItem[] }
+// DEC-278 (visual 11 §7): each column carries its colour — tile, dot and count.
+const GROUP_TILE: Record<GroupTone, string> = { danger: "bg-danger-bg text-danger", primary: "bg-brand-tint text-primary", violet: "bg-violet-bg text-violet" }
+const GROUP_TEXT: Record<GroupTone, string> = { danger: "text-danger", primary: "text-primary", violet: "text-violet" }
+const GROUP_DOT: Record<GroupTone, string> = { danger: "bg-danger", primary: "bg-primary", violet: "bg-violet" }
 
 // DEC-276 / visual 11 §3: Mendesak blocks money or a parcel now, Hari ini is counter work due today, Menunggu orang
 // lain waits on Mengantar CS or couriers. Same predicates as the lists they open (Kendala `umur`, Tiket tabs), so a
@@ -287,6 +324,8 @@ type WorkGroup = { title: string; items: WorkItem[] }
 const ownerWork = (a: OwnerData["actions"]): WorkGroup[] => [
   {
     title: "Mendesak",
+    tone: "danger",
+    icon: TriangleAlertIcon,
     items: [
       { n: a.failed, label: "Gagal diterbitkan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
       { n: a.unpaidHold, label: "Menunggu saldo Mengantar", to: "/kiriman?tab=menunggu-saldo", tone: "danger" },
@@ -296,6 +335,8 @@ const ownerWork = (a: OwnerData["actions"]): WorkGroup[] => [
   },
   {
     title: "Hari ini",
+    tone: "primary",
+    icon: CalendarClockIcon,
     items: [
       { n: a.unpaid, label: "INV belum dibayar", to: "/kiriman?tab=belum-dibayar", tone: "warn" },
       { n: a.readyForPickup, label: "Siap dijemput kurir", to: "/kiriman?tab=pickup", tone: "warn" },
@@ -304,6 +345,8 @@ const ownerWork = (a: OwnerData["actions"]): WorkGroup[] => [
   },
   {
     title: "Menunggu orang lain",
+    tone: "violet",
+    icon: HourglassIcon,
     items: [
       { n: a.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" },
       { n: a.claimsOpen, label: "Klaim sedang diproses", to: "/tiket?tab=diproses&type=klaim", tone: "warn" },
@@ -314,6 +357,8 @@ const ownerWork = (a: OwnerData["actions"]): WorkGroup[] => [
 const counterWork = (a: CounterData["actions"]): WorkGroup[] => [
   {
     title: "Mendesak",
+    tone: "danger",
+    icon: TriangleAlertIcon,
     items: [
       { n: a.failed, label: "Gagal diterbitkan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
       { n: a.unpaidHold, label: "Menunggu saldo Mengantar", to: "/kiriman?tab=menunggu-saldo", tone: "danger" },
@@ -321,12 +366,14 @@ const counterWork = (a: CounterData["actions"]): WorkGroup[] => [
   },
   {
     title: "Hari ini",
+    tone: "primary",
+    icon: CalendarClockIcon,
     items: [
       { n: a.unpaid, label: "INV belum dibayar", to: "/kiriman?tab=belum-dibayar", tone: "warn" },
       { n: a.readyForPickup, label: "Siap dijemput kurir", to: "/kiriman?tab=pickup", tone: "warn" },
     ],
   },
-  { title: "Menunggu orang lain", items: [{ n: a.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" }] },
+  { title: "Menunggu orang lain", tone: "violet", icon: HourglassIcon, items: [{ n: a.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" }] },
 ]
 
 /** `Perlu dikerjakan` (monday My Work): three columns, rows with 0 hidden, one muted line per empty column. */
@@ -343,7 +390,10 @@ function WorkCard({ groups }: { groups: WorkGroup[] }) {
         <div className="-my-1 grid divide-y divide-slate-100 md:grid-cols-3 md:divide-x md:divide-y-0">
           {open.map((g, i) => (
             <section key={g.title} aria-labelledby={`kerja-${i}`} className="py-3 first:pt-0 last:pb-0 md:px-4 md:py-0 md:first:pl-0 md:last:pr-0">
-              <h3 id={`kerja-${i}`} className="mb-1 text-sm font-semibold text-slate-900">{g.title}</h3>
+              <h3 id={`kerja-${i}`} className="mb-1.5 flex items-center gap-2 text-sm font-semibold text-slate-900">
+                <span aria-hidden className={`grid size-7 place-items-center rounded-lg ${GROUP_TILE[g.tone]}`}><g.icon className="size-4" /></span>
+                {g.title}
+              </h3>
               {g.items.length === 0 ? (
                 <p className="flex min-h-11 items-center text-sm text-muted-foreground md:min-h-10">Tidak ada</p>
               ) : (
@@ -351,9 +401,9 @@ function WorkCard({ groups }: { groups: WorkGroup[] }) {
                   {g.items.map((x) => (
                     <li key={x.label}>
                       <Link {...(linkTo(x.to) as { to: string })} className="group flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-10">
-                        <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${x.tone === "danger" ? "bg-danger" : "bg-warn"}`} />
+                        <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${GROUP_DOT[g.tone]}`} />
                         <span className="min-w-0 flex-1 text-slate-700">{x.label}</span>
-                        <span className={`text-base font-semibold tabular-nums ${x.tone === "danger" ? "text-danger" : "text-warn"}`}>{nf.format(x.n)}</span>
+                        <span className={`text-base font-semibold tabular-nums ${GROUP_TEXT[g.tone]}`}>{nf.format(x.n)}</span>
                         <ChevronRightIcon aria-hidden className="size-4 text-slate-300 group-hover:text-muted-foreground" />
                       </Link>
                     </li>
@@ -378,9 +428,10 @@ function Figures({ label, children }: { label: string; children: ReactNode }) {
   )
 }
 
-function Figure({ label, value, trend, footer, to, warn }: { label: string; value: string; trend?: Trend | null; footer?: string; to?: string; warn?: boolean }) {
+function Figure({ label, value, trend, footer, to, warn, icon: Icon }: { label: string; value: string; trend?: Trend | null; footer?: string; to?: string; warn?: boolean; icon?: LucideIcon }) {
   const body = (
     <>
+      {Icon ? <span aria-hidden className={`mb-2 grid size-7 place-items-center rounded-lg ${warn ? "bg-warn-bg text-warn" : "bg-brand-tint text-primary"}`}><Icon className="size-4" /></span> : null}
       <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-muted-foreground">
         <span className="min-w-0">{label}</span>
         {trend ? <TrendBadge trend={trend} /> : null}
@@ -430,11 +481,31 @@ function bucketLabel(p: Period, b: string): string {
   return `${Number(d)}/${Number(m)}`
 }
 
-function CounterHome({ name }: { name: string }) {
+function CounterHome({ name, tenant }: { name: string; tenant: string }) {
   const { data, error, load, loadedAt } = useDashboard({})
+  const phone = useIsMobile()
   if (error) return <div><PageHeader title="Tugas Loket Hari Ini" /><ErrorState message={error} onRetry={load} /></div>
   if (!data || data.kind !== "counter") return <div><PageHeader title="Tugas Loket Hari Ini" /><LoadingState label="Memuat tugas loket" /></div>
   const d = data.data
+  if (phone) {
+    return (
+      <div className="flex flex-col gap-5">
+        <MobileHero
+          title="Tugas Loket Hari Ini"
+          greeting={`Halo, ${name}`}
+          tenant={`${tenant}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
+          stats={[
+            { label: "Kiriman hari ini", value: `${nf.format(d.today.shipments)} paket` },
+            { label: "Belum dibayar", value: `${nf.format(d.today.unpaid)} INV` },
+            { label: "Siap dijemput", value: `${nf.format(d.actions.readyForPickup)} paket` },
+          ]}
+          footer={null}
+        />
+        <Shortcuts items={COUNTER_SHORTCUTS} />
+        <MobileWork groups={counterWork(d.actions)} />
+      </div>
+    )
+  }
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <PageHeader title="Tugas Loket Hari Ini" description={`Halo, ${name}.${loadedAt ? ` Diperbarui ${wibClock(loadedAt)} WIB.` : ""}`}>
@@ -443,9 +514,9 @@ function CounterHome({ name }: { name: string }) {
       <WorkCard groups={counterWork(d.actions)} />
       {/* Counts only: the cashier projection carries no money (AGENTS §3.4). */}
       <Figures label="Angka hari ini">
-        <Figure label="Kiriman hari ini" value={`${nf.format(d.today.shipments)} paket`} footer="Semua INV yang dibuat hari ini (WIB)" />
-        <Figure label="Belum dibayar hari ini" value={`${nf.format(d.today.unpaid)} INV`} footer="Tagih sebelum resi diserahkan" to={d.today.unpaid ? "/kiriman?tab=belum-dibayar" : undefined} warn={d.today.unpaid > 0} />
-        <Figure label="Siap dijemput kurir" value={`${nf.format(d.actions.readyForPickup)} paket`} footer="Serahkan lewat Pickup & Surat Jalan" to="/kiriman?tab=pickup" />
+        <Figure icon={PackageIcon} label="Kiriman hari ini" value={`${nf.format(d.today.shipments)} paket`} footer="Semua INV yang dibuat hari ini (WIB)" />
+        <Figure icon={ReceiptIcon} label="Belum dibayar hari ini" value={`${nf.format(d.today.unpaid)} INV`} footer="Tagih sebelum resi diserahkan" to={d.today.unpaid ? "/kiriman?tab=belum-dibayar" : undefined} warn={d.today.unpaid > 0} />
+        <Figure icon={TruckIcon} label="Siap dijemput kurir" value={`${nf.format(d.actions.readyForPickup)} paket`} footer="Serahkan lewat Pickup & Surat Jalan" to="/kiriman?tab=pickup" />
       </Figures>
       {d.drafts.length ? (
         <SectionCard id="draf" title="Draf terakhir" description="INV yang belum diterbitkan">
@@ -462,5 +533,133 @@ function CounterHome({ name }: { name: string }) {
         </SectionCard>
       ) : null}
     </div>
+  )
+}
+
+// ── Phone composition (DEC-278, visual 11 §8): a brand-blue hero, a shortcut grid, the queue behind three chips and a
+//    swipeable figure rail; the lower sections (chart behind a button, recent INVs) are shared with desktop.
+
+type Shortcut = { label: string; to: string; icon: LucideIcon }
+const OWNER_SHORTCUTS: Shortcut[] = [
+  { label: "Kiriman Satuan", to: "/kasir", icon: PackageIcon },
+  { label: "Paket Massal", to: "/kasir/multi", icon: LayersIcon },
+  { label: "Cek Ongkir", to: "/kasir/cek-cepat", icon: CalculatorIcon },
+  { label: "Cek Resi", to: "/kasir/cek-resi", icon: SearchIcon },
+  { label: "Buat Tiket", to: "/tiket?buat=1", icon: TicketIcon },
+  { label: "Pickup", to: "/kiriman?tab=pickup", icon: TruckIcon },
+  { label: "Kontak", to: "/kontak/pengirim", icon: ContactIcon },
+  { label: "Keuangan", to: "/keuangan", icon: WalletIcon },
+]
+// Kasir has no Keuangan (server menu keys); Kendala takes its place.
+const COUNTER_SHORTCUTS: Shortcut[] = [...OWNER_SHORTCUTS.slice(0, 7), { label: "Kendala", to: "/kiriman?tab=kendala", icon: TriangleAlertIcon }]
+
+function MobileHero({ greeting, tenant, stats, footer, title = "Beranda" }: { greeting: string; tenant: string; stats: Array<{ label: string; value: string }>; footer: ReactNode; title?: string }) {
+  return (
+    <section aria-labelledby="hero-title" className="-mx-4 -mt-5 bg-linear-to-br from-primary to-brand-deep px-4 pt-5 pb-4 text-white">
+      <p className="text-sm text-white/85">{greeting} · {tenant}</p>
+      <h1 id="hero-title" className="mt-0.5 text-2xl font-bold tracking-[-0.02em]">{title}</h1>
+      <dl className="mt-4 grid grid-cols-3 gap-2">
+        {stats.map((x) => (
+          <div key={x.label} className="min-w-0 rounded-xl bg-white/12 px-2.5 py-2">
+            <dt className="truncate text-xs text-white/80">{x.label}</dt>
+            <dd className="mt-0.5 truncate text-base font-semibold tabular-nums">{x.value}</dd>
+          </div>
+        ))}
+      </dl>
+      {footer ? <div className="mt-3 flex items-center gap-3">{footer}</div> : null}
+    </section>
+  )
+}
+
+function Shortcuts({ items }: { items: Shortcut[] }) {
+  return (
+    <nav aria-label="Pintasan" className="grid grid-cols-4 gap-x-2 gap-y-3">
+      {items.map((x) => (
+        <Link key={x.label} {...(linkTo(x.to) as { to: string })} className="group flex min-h-11 flex-col items-center gap-1.5 rounded-xl text-center focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+          <span aria-hidden className="grid size-12 place-items-center rounded-2xl bg-brand-tint text-primary transition-colors group-active:bg-brand-tint-strong"><x.icon className="size-5" /></span>
+          <span className="text-xs leading-tight font-medium text-slate-700">{x.label}</span>
+        </Link>
+      ))}
+    </nav>
+  )
+}
+
+/** The three queues as chips (one list below, switched in place — no overlay, DEC-260). */
+function MobileWork({ groups }: { groups: WorkGroup[] }) {
+  const open = groups.map((g) => ({ ...g, items: g.items.filter((x) => x.n > 0) }))
+  const firstOpen = Math.max(0, open.findIndex((g) => g.items.length > 0))
+  const [pick, setPick] = useState<number | null>(null)
+  const sel = pick ?? firstOpen
+  const total = open.reduce((a, g) => a + g.items.length, 0)
+  const g = open[sel]!
+  return (
+    <section aria-labelledby="kerja-m" className="flex flex-col gap-2.5">
+      <h2 id="kerja-m" className="text-base font-semibold text-slate-900">Perlu dikerjakan</h2>
+      {total === 0 ? (
+        <p className="flex items-center gap-2 rounded-xl border border-slate-200 px-4 py-3 text-sm text-safe">
+          <CircleCheckIcon aria-hidden className="size-4" /> Semua beres. Mulai kiriman baru dari + Buat.
+        </p>
+      ) : (
+        <>
+          <div role="group" aria-label="Jenis antrean" className="flex gap-2 overflow-x-auto pb-0.5">
+            {open.map((x, i) => {
+              const n = x.items.reduce((a, it) => a + it.n, 0)
+              const on = i === sel
+              return (
+                <button key={x.title} type="button" aria-pressed={on} onClick={() => setPick(i)} className={`flex h-11 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${on ? "border-primary bg-primary text-white" : "border-slate-200 bg-white text-slate-700 active:bg-slate-100"}`}>
+                  <span aria-hidden className={`size-2 rounded-full ${on ? "bg-white" : GROUP_DOT[x.tone]}`} />
+                  {x.title}
+                  <span className={`rounded-full px-1.5 text-xs tabular-nums ${on ? "bg-white/20" : GROUP_TILE[x.tone]}`}>{nf.format(n)}</span>
+                </button>
+              )
+            })}
+          </div>
+          {g.items.length === 0 ? (
+            <p className="rounded-xl border border-slate-200 px-4 py-3 text-sm text-muted-foreground">Tidak ada</p>
+          ) : (
+            <ul className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200">
+              {g.items.map((x) => (
+                <li key={x.label}>
+                  <Link {...(linkTo(x.to) as { to: string })} className="flex min-h-16 items-center gap-3 px-4 active:bg-slate-50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none">
+                    <span aria-hidden className={`grid size-9 shrink-0 place-items-center rounded-xl ${GROUP_TILE[g.tone]}`}><g.icon className="size-4" /></span>
+                    <span className="min-w-0 flex-1 text-sm text-slate-800">{x.label}</span>
+                    <span className={`text-lg font-semibold tabular-nums ${GROUP_TEXT[g.tone]}`}>{nf.format(x.n)}</span>
+                    <ChevronRightIcon aria-hidden className="size-4 text-slate-300" />
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </section>
+  )
+}
+
+type RailItem = { icon: LucideIcon; label: string; value: string; to?: string; warn?: boolean }
+
+/** Swipeable figure cards (scroll-snap, no carousel library). */
+function FigureRail({ label, items }: { label: string; items: RailItem[] }) {
+  return (
+    <section aria-label={label} className="-mx-4">
+      <h2 className="px-4 pb-2 text-base font-semibold text-slate-900">{label}</h2>
+      <ul className="flex snap-x snap-mandatory gap-2.5 overflow-x-auto scroll-px-4 px-4 pb-1">
+        {items.map((x) => {
+          const body = (
+            <>
+              <span aria-hidden className={`grid size-8 place-items-center rounded-lg ${x.warn ? "bg-warn-bg text-warn" : "bg-brand-tint text-primary"}`}><x.icon className="size-4" /></span>
+              <span className="mt-2.5 block text-xs text-muted-foreground">{x.label}</span>
+              <span className={`mt-0.5 block truncate text-lg font-bold tabular-nums ${x.warn ? "text-warn" : "text-slate-950"}`}>{x.value}</span>
+            </>
+          )
+          const cls = "block h-full w-36 rounded-xl border border-slate-200 bg-card p-3"
+          return (
+            <li key={x.label} className="shrink-0 snap-start">
+              {x.to ? <Link {...(linkTo(x.to) as { to: string })} className={`${cls} active:bg-slate-50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none`}>{body}</Link> : <div className={cls}>{body}</div>}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
   )
 }

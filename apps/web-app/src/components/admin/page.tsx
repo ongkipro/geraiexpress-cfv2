@@ -133,13 +133,23 @@ export function MetricGrid({ children, cols = 4 }: { children: ReactNode; cols?:
   return <div className={cn("grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset", cols === 4 ? "xl:grid-cols-4" : "lg:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1")}>{children}</div>
 }
 
-const DOT = { safe: "bg-safe", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted-foreground", primary: "bg-primary" } as const
+const DOT = { safe: "bg-safe", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted-foreground", primary: "bg-primary", violet: "bg-violet" } as const
 export type StatusTone = keyof typeof DOT
 
-/** Status = dot + Indonesian label (never colour alone); a neutral outline badge keeps accent surfaces within contract. */
+const CHIP: Record<StatusTone, string> = {
+  safe: "bg-safe-bg text-safe",
+  warn: "bg-warn-bg text-warn",
+  danger: "bg-danger-bg text-danger",
+  muted: "bg-slate-100 text-slate-600",
+  primary: "bg-brand-tint text-primary",
+  violet: "bg-violet-bg text-violet",
+}
+
+/** Status = dot + Indonesian label (never colour alone) on a tinted chip (DEC-278: monday/ClickUp status colours; every
+ *  pair ≥ 4.5:1). */
 export function StatusBadge({ tone, children, className }: { tone: StatusTone; children: ReactNode; className?: string }) {
   return (
-    <Badge variant="outline" className={cn("gap-1.5 border-slate-200 bg-white text-slate-700", className)}>
+    <Badge variant="outline" className={cn("gap-1.5 border-transparent font-medium", CHIP[tone], className)}>
       <span className={cn("size-1.5 shrink-0 rounded-full", DOT[tone])} aria-hidden />
       {children}
     </Badge>

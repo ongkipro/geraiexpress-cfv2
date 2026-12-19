@@ -341,7 +341,7 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
     <SidebarMenuButton
       isActive={n.active}
       tooltip={n.label}
-      className="relative data-active:bg-white data-active:text-primary data-active:shadow-[0_1px_2px_rgba(15,23,42,0.06)] data-active:hover:bg-white data-active:hover:text-primary data-active:active:bg-white data-active:active:text-primary"
+      className="relative data-active:bg-brand-tint data-active:text-primary data-active:hover:bg-brand-tint data-active:hover:text-primary data-active:active:bg-brand-tint-strong data-active:active:text-primary"
       render={<NavLink target={n.to} aria-current={self ? "page" : undefined} onClick={close} />}
     >
       {n.active ? <span aria-hidden className="absolute top-1.5 bottom-1.5 left-0 w-1 rounded-r-full bg-primary group-data-[collapsible=icon]:hidden" /> : null}

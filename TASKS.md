@@ -42,6 +42,13 @@ tenant B's record).
   `UNKNOWN_TARGET` (object on the previous Worker version, seen on staging 2026-12-19) as a stale isolate to retry, not
   `recovery`. Checks: typecheck/lint 0; Workers analytics + do-migrate + exceptions 19/19; web unit 63/63; e2e
   kendala + admin-shell + tiket 18 passed / 24 skipped by design, new kendala case 4 passed.
+- **TASK-755 (DEC-278 brand-blue colour layer + phone Beranda, R2) — DONE 2026-12-19:** tokens `brand-tint`,
+  `brand-tint-strong`, `brand-deep`, `violet` (`styles/theme.css`); blue-tint active nav (`components/admin/shell.tsx`,
+  `components/ui/sidebar.tsx`); tinted `StatusBadge` + `statusColour` (`components/admin/page.tsx`, `lib/status.ts`);
+  coloured Kiriman tab counts; coloured `Perlu dikerjakan` columns and figure icons; phone hero, `Pintasan` grid, chip
+  queue and figure rail (`routes/index/page.tsx`). Checks: typecheck/lint 0; beranda e2e rewritten for the phone
+  composition (owner + Kasir, 390/1280) pass; admin-shell DEC-243/DEC-277 pass (DEC-243 ×3); screenshots at 390/768/1280
+  reviewed; full suite in the staging deploy.
 - **TASK-754 (DEC-277 volum-admin visual system, R2) — DONE 2026-12-19:** owner "Rombak UI/UX-nya admin dashboard pakai
   volum admin". Tokens (`styles/theme.css`: zinc surfaces, slate→zinc remap, radius 10 px, white page), inset shell
   (`components/admin/shell.tsx`, `components/ui/sidebar.tsx`: sidebar sticky full height on the canvas, topbar inside the

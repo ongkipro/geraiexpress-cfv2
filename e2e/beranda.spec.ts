@@ -5,7 +5,8 @@ import type { APIRequestContext, Page } from "@playwright/test"
 // TASK-750 (DEC-276, visual 11 §3): Beranda leads with `Perlu dikerjakan` in three columns (Mendesak · Hari ini ·
 // Menunggu orang lain), stacked in that order on phones; an empty gerai shows one all-clear line; every row links to
 // the list holding exactly those rows; then one row of figures; on phones the chart waits behind `Tampilkan grafik`.
-// Kasir gets the same card and no money text.
+// Kasir gets the same card and no money text. DEC-278 (visual 11 §8): phones get their own composition — a brand-blue
+// hero, shortcuts, the three queues as chips switching one list in place, and a swipeable figure rail.
 const COLUMNS = ["Mendesak", "Hari ini", "Menunggu orang lain"]
 const h = { origin: APP, "content-type": "application/json" }
 
@@ -27,9 +28,17 @@ async function seedUnpaid(api: APIRequestContext) {
   return slug
 }
 
-/** The three column headings, in DOM order, and laid out side by side (desktop) or stacked (phone). */
+/** The three queues in order: column headings side by side (desktop) or chips in one row (phone). */
 async function expectColumns(page: Page, phone: boolean) {
   const card = page.getByRole("region", { name: "Perlu dikerjakan" })
+  if (phone) {
+    const chips = card.getByRole("group", { name: "Jenis antrean" }).getByRole("button")
+    await expect(chips).toHaveText(COLUMNS.map((c) => new RegExp(`^${c}\\s*\\d+$`)))
+    const boxes = await Promise.all(COLUMNS.map(async (_, i) => (await chips.nth(i).boundingBox())!))
+    for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.x).toBeGreaterThan(boxes[i - 1]!.x)
+    expect(boxes[0]!.height).toBeGreaterThanOrEqual(44)
+    return card
+  }
   const heads = card.getByRole("heading", { level: 3 })
   await expect(heads).toHaveText(COLUMNS)
   const boxes = await Promise.all(COLUMNS.map(async (_, i) => (await heads.nth(i).boundingBox())!))
@@ -61,8 +70,15 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
   await page.reload()
   await expectColumns(page, phone)
   await expect(card.getByText("Semua beres. Mulai kiriman baru dari + Buat.")).toHaveCount(0)
-  // Nothing waits on Mengantar CS in a fresh gerai: that column says so in one muted line.
-  await expect(card.getByRole("region", { name: "Menunggu orang lain" }).getByText("Tidak ada", { exact: true })).toBeVisible()
+  // Nothing waits on Mengantar CS in a fresh gerai: that column (phone: that chip) says so in one muted line.
+  if (phone) {
+    const chip = (n: string) => card.getByRole("button", { name: new RegExp(`^${n}`) })
+    await expect(chip("Hari ini")).toHaveAttribute("aria-pressed", "true")
+    await chip("Menunggu orang lain").click()
+    await expect(card.getByText("Tidak ada", { exact: true })).toBeVisible()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+    await chip("Hari ini").click()
+  } else await expect(card.getByRole("region", { name: "Menunggu orang lain" }).getByText("Tidak ada", { exact: true })).toBeVisible()
   const row = card.getByRole("link", { name: /^INV belum dibayar\s*1$/ })
   await expect(row).toHaveAttribute("href", "/kiriman?tab=belum-dibayar")
   expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(phone ? 44 : 40)
@@ -74,14 +90,17 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
   await expect(figures.getByRole("link", { name: /^Belum dibayar/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar")
   expect((await figures.boundingBox())!.y).toBeGreaterThan((await card.boundingBox())!.y)
   await expect(figures.locator("[data-slot=card]")).toHaveCount(0)
-  const sizes = await figures.getByRole("link", { name: /^Estimasi Laba/ }).evaluate((a) => [...a.children].map((c) => parseFloat(getComputedStyle(c).fontSize)))
-  expect(sizes.slice(0, 2)).toEqual([12, 24])
+  const sizes = await figures.getByRole("link", { name: /^Estimasi Laba/ }).evaluate((a) => [...a.children].filter((c) => !c.hasAttribute("aria-hidden")).map((c) => parseFloat(getComputedStyle(c).fontSize)))
+  expect(sizes.slice(0, 2)).toEqual(phone ? [12, 18] : [12, 24])
   if (phone) {
-    // Two figures per line on phones.
+    // Phones: one swipeable rail (cards side by side, wider than the screen); shortcuts above the queue.
     const links = figures.getByRole("link")
-    const [a, b, c] = await Promise.all([0, 1, 2].map(async (i) => (await links.nth(i).boundingBox())!))
+    const [a, b] = await Promise.all([0, 1].map(async (i) => (await links.nth(i).boundingBox())!))
     expect(Math.abs(a!.y - b!.y)).toBeLessThan(2)
-    expect(c!.y).toBeGreaterThan(a!.y)
+    expect(await figures.getByRole("list").evaluate((u) => u.scrollWidth > u.clientWidth)).toBe(true)
+    const nav = page.getByRole("navigation", { name: "Pintasan" })
+    await expect(nav.getByRole("link", { name: "Kiriman Satuan" })).toHaveAttribute("href", "/kasir")
+    await expect(nav.getByRole("link", { name: "Keuangan" })).toBeVisible()
   }
 
   // Chart: on phones behind an inline `Tampilkan grafik` (no overlay); on desktop shown at once.
@@ -121,6 +140,16 @@ test("Beranda Kasir: kartu yang sama tanpa uang", async ({ page, context, reques
 
   const card = await expectColumns(kp, phone)
   await expect(card.getByRole("link", { name: /^INV belum dibayar\s*1$/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar")
+  if (phone) {
+    // Phone hero carries the counts; the Kasir shortcuts have no Keuangan.
+    await expect(kp.getByRole("region", { name: "Tugas Loket Hari Ini" })).toContainText("Kiriman hari ini")
+    const nav = kp.getByRole("navigation", { name: "Pintasan" })
+    await expect(nav.getByRole("link", { name: "Kendala" })).toBeVisible()
+    await expect(nav.getByRole("link", { name: "Keuangan" })).toHaveCount(0)
+    await expect(kp.getByRole("main")).not.toContainText(/Rp\s?\d|Laba/)
+    await k.close()
+    return
+  }
   const figures = kp.getByRole("region", { name: "Angka hari ini" })
   await expect(figures.getByText("Kiriman hari ini", { exact: true })).toBeVisible()
   await expect(figures.getByRole("link", { name: /^Belum dibayar hari ini/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar")
