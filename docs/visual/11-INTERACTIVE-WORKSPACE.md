@@ -40,7 +40,7 @@ Desktop ≥ 1024 px:
 
 - `+ Buat` replaces the single `+ Buat Kiriman` button. It is primary on Beranda, `/kasir` and `/kiriman`, outline
   elsewhere. Each entry links to an existing route. `Buat Tiket` opens `/tiket?buat=1`; `Tambah Kontak` opens
-  `/kontak?tambah=1`. Kasir sees only the Kasir entries.
+  `/kontak/pengirim?tambah=1`. Kasir sees only the Kasir entries.
 - The bell opens a pop-over with the latest 8 notifications (existing `/notifications` read, no new endpoint), `Tandai
   dibaca`, and `Lihat semua notifikasi ›`. On phones the bell stays in the account menu (DEC-260).
 - `?` (outside a field) opens `Pintasan keyboard`: ⌘K, Esc, Enter, ↑↓, `?`. No single-letter shortcuts.

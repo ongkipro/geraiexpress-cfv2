@@ -51,7 +51,7 @@ tenant B's record).
   all-clear line; screenshots 390/1280 reviewed.
 - **TASK-751 (DEC-276 shell: `+ Buat`, bell pop-over, `?` cheat sheet, phone bottom bar, R2):** Requirement:
   `docs/visual/11` §2. `+ Buat` menu (role-projected; Kiriman Satuan, Paket Massal, Cek Ongkir, Buat Tiket →
-  `/tiket?buat=1`, Tambah Kontak → `/kontak?tambah=1`), primary where `+ Buat Kiriman` was; bell pop-over of the latest
+  `/tiket?buat=1`, Tambah Kontak → `/kontak/pengirim?tambah=1`), primary where `+ Buat Kiriman` was; bell pop-over of the latest
   8 from `GET /notifications` with `Tandai dibaca` and `Lihat semua`; `?` outside a field opens `Pintasan keyboard`;
   phone bottom bar (Beranda · Kiriman · + · Tiket with badge · Menu, ≥ 44 px, safe-area, hidden on deep routes and while
   a sheet is open). Allowed paths: `apps/web-app/src/{shell/app-shell.tsx,components/admin/shell.tsx}`, the `?buat=1` /

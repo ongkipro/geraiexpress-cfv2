@@ -16,7 +16,7 @@ test("Beranda: filter periode, URL, rentang khusus", async ({ page, context, req
   if (page.viewportSize()!.width < 768) {
     // On-screen keyboard open (`data-kb`, set by the shell from the visual viewport; a real keyboard cannot be opened
     // here): the fixed bottom navigation steps aside instead of floating over the form (owner iPhone 2026-12-09).
-    const bottom = page.getByRole("navigation", { name: "Menu bawah" })
+    const bottom = page.getByRole("navigation", { name: "Navigasi utama" })
     await expect(bottom).toBeVisible()
     await page.evaluate(() => document.documentElement.setAttribute("data-kb", ""))
     await expect(bottom).toBeHidden()

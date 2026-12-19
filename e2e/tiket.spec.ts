@@ -26,7 +26,7 @@ async function seedIssued(api: APIRequestContext, request: APIRequestContext, ta
 
 /** The sidebar `Tiket` entry; on phones the sidebar is the `Menu` sheet. */
 async function openTiketFromSidebar(page: Page, phone: boolean) {
-  if (phone) await page.getByRole("navigation", { name: "Menu bawah" }).getByRole("button", { name: "Menu" }).click()
+  if (phone) await page.getByRole("navigation", { name: "Navigasi utama" }).getByRole("button", { name: "Menu" }).click()
   await page.getByRole("navigation", { name: "Menu utama" }).getByRole("link", { name: /^Tiket/ }).click()
   await expect(page).toHaveURL(/\/tiket$/)
   await expect(page.getByRole("heading", { name: "Tiket", level: 1 })).toBeVisible()
