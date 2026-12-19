@@ -123,3 +123,8 @@ const COLOUR: Record<string, StatusColour> = {
   rts_returned_to_sender: "violet",
 }
 export const statusColour = (s: string | null | undefined): StatusColour => (s ? COLOUR[s] ?? "primary" : "muted")
+
+/** A shipment row's colour: its dispatch state until a resi is issued, then the courier status (DEC-278). */
+export const shipmentColour = (dispatchState: string, status: string | null | undefined): StatusColour =>
+  statusColour(dispatchState === "issued" ? status : dispatchState)
+

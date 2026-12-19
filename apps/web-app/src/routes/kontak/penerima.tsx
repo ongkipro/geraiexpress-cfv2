@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import { useLoadedAt, useTabReturnReload } from "../../lib/use-fresh"
+import { wibClock } from "../../lib/utils"
 import { ConfirmButton } from "../../components/admin/confirm-button"
 import { Link } from "@tanstack/react-router"
 import { HistoryIcon, PlusIcon } from "lucide-react"
@@ -44,6 +46,7 @@ export function PenerimaPage() {
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Recipient | "new" | null>(null)
   const gen = useRef(0)
+  const { loadedAt, mark } = useLoadedAt()
   const load = useCallback(() => {
     const mine = ++gen.current
     setLoading(true)
@@ -52,19 +55,21 @@ export function PenerimaPage() {
         if (mine !== gen.current) return
         setError(null)
         setData(d)
+        mark()
       })
       .catch((e) => mine === gen.current && setError(e instanceof ApiError ? e.body.message : "Daftar penerima tidak dapat dimuat."))
       .finally(() => {
         if (mine === gen.current) setLoading(false)
       })
-  }, [q, page])
+  }, [q, page], mark])
+  useTabReturnReload(load, loadedAt)
   useEffect(() => {
     const t = setTimeout(load, q ? 250 : 0)
     return () => clearTimeout(t)
   }, [load, q])
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageTitle title="Penerima" description="Klik nama penerima atau Riwayat untuk melihat semua paket yang pernah diterima dan status INV.">
+      <PageTitle title="Penerima" description={`Klik nama penerima atau Riwayat untuk melihat semua paket yang pernah diterima dan status INV.${loadedAt ? ` Diperbarui ${wibClock(loadedAt)} WIB.` : ""}`}>
         <Button onClick={() => setEditing("new")}>
           <PlusIcon aria-hidden /> Tambah Penerima
         </Button>

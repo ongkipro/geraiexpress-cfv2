@@ -8,7 +8,7 @@ import { DEFAULT_PAGE_SIZE, PageNav } from "../../components/admin/pagination"
 import { Badge } from "../../components/ui/badge"
 import { Button } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
-import { courierLabel, statusLabel } from "../../lib/status"
+import { courierLabel, shipmentColour, statusLabel } from "../../lib/status"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { rp } from "../kasir/quote-panel"
@@ -95,13 +95,8 @@ const waHref = (phone: string) => {
   const digits = phone.replace(/\D/g, "")
   return digits ? `https://wa.me/62${digits.replace(/^(62|0)/, "")}` : null
 }
-const statusTone = (dispatchState: string, status: string): StatusTone => {
-  if (dispatchState === "cancelled" || status === "cancelled") return "muted"
-  if (dispatchState !== "issued") return "warn"
-  if (status === "delivered") return "safe"
-  if (status.startsWith("rts_") || status === "provider_returned" || status === "undelivery_hold" || status === "lost") return "danger"
-  return "primary"
-}
+// DEC-278: one shipment colour map for every page (`lib/status.ts`).
+const statusTone = (dispatchState: string, status: string): StatusTone => shipmentColour(dispatchState, status)
 const METHOD_LABEL: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", deposit: "Deposit" }
 
 function PaymentPill({ status, method }: { status: string; method: string | null }) {

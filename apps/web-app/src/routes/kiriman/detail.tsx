@@ -8,7 +8,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "../../component
 import { Input } from "../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { api, ApiError } from "../../lib/api"
-import { courierLabel, eventLabel, STATUS_LABEL, statusLabel } from "../../lib/status"
+import { STATUS_LABEL, courierLabel, eventLabel, shipmentColour, statusLabel } from "../../lib/status"
 import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { rp } from "../kasir/quote-panel"
@@ -53,13 +53,8 @@ const STATE_LABEL: Record<string, string> = {
 const METHOD_NAME: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", deposit: "Deposit" }
 const EVENT_SOURCE: Record<string, string> = { webhook: "Webhook Mengantar", poll: "Sinkron Mengantar", local: "Loket Gerai" }
 const fmtWib = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
-const statusTone = (dispatchState: string, status: string): StatusTone => {
-  if (dispatchState === "cancelled" || status === "cancelled") return "muted"
-  if (dispatchState !== "issued") return "warn"
-  if (status === "delivered") return "safe"
-  if (status.startsWith("rts_") || status === "provider_returned" || status === "undelivery_hold" || status === "lost") return "danger"
-  return "primary"
-}
+// DEC-278: one shipment colour map for every page (`lib/status.ts`).
+const statusTone = (dispatchState: string, status: string): StatusTone => shipmentColour(dispatchState, status)
 const newKey = () => crypto.randomUUID().replace(/-/g, "")
 
 export function KirimanDetailPage() {

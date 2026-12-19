@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useState, type ChangeEvent, type FormEvent } from "react"
+import { QuickPeek } from "../quick-peek"
+import { FreshLine } from "../../../components/admin/fresh-line"
+import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
 import { Link } from "@tanstack/react-router"
 import { CameraIcon, CheckIcon, CopyIcon, MessageCircleIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
@@ -34,15 +37,18 @@ export function MejaRetur() {
   const [error, setError] = useState<string | null>(null)
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
   const [last, setLast] = useState<Intake | null>(null)
+  const { loadedAt, mark } = useLoadedAt()
   const load = useCallback(() => {
     api<Desk>("/returns")
       .then((x) => {
         setError(null)
         setD(x)
+        mark()
       })
       .catch((e) => setError(e instanceof ApiError ? e.body.message : "Meja Retur tidak dapat dimuat."))
-  }, [])
+  }, [mark])
   useEffect(load, [load])
+  useTabReturnReload(load, loadedAt)
   if (error) return <ErrorState message={error} onRetry={load} />
   if (!d) return <LoadingState label="Memuat Meja Retur" />
   const openPaged = paginate(d.open, openPage, DEFAULT_PAGE_SIZE)
@@ -50,6 +56,7 @@ export function MejaRetur() {
   const returnedPaged = paginate(d.returned, returnedPage, DEFAULT_PAGE_SIZE)
   return (
     <div className="mb-6 flex flex-col gap-6">
+      <FreshLine at={loadedAt} onRefresh={load} />
       <IntakeForm onDone={(r) => { setLast(r); setMsg(null); load() }} />
       {last ? <LastIntake r={last} /> : null}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}
@@ -71,7 +78,7 @@ export function MejaRetur() {
             {incomingPaged.items.map((i) => (
               <li key={i.slug} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-base md:text-sm tabular-nums">
                 <span>
-                  <Link to="/kiriman/$slug" params={{ slug: i.slug }} className="font-medium text-primary underline-offset-4 hover:underline">INV {i.slug.toUpperCase()}</Link>
+                  <Link to="/kiriman/$slug" params={{ slug: i.slug }} className="font-medium text-primary underline-offset-4 hover:underline">INV {i.slug.toUpperCase()}</Link><QuickPeek slug={i.slug} />
                   {" · "}{courierLabel(i.courier_code)}{i.awb_number ? ` · ${i.awb_number}` : ""}
                 </span>
               </li>
@@ -87,7 +94,7 @@ export function MejaRetur() {
             {returnedPaged.items.map((r) => (
               <li key={r.slug} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-base md:text-sm tabular-nums">
                 <span>
-                  <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary underline-offset-4 hover:underline">INV {r.slug.toUpperCase()}</Link>
+                  <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary underline-offset-4 hover:underline">INV {r.slug.toUpperCase()}</Link><QuickPeek slug={r.slug} />
                   {r.handback_at ? ` · ${when(r.handback_at)}` : ""} · {r.handback_method === "code" ? "dengan Kode Ambil" : "cek identitas oleh pemilik"}
                 </span>
               </li>
@@ -227,7 +234,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
   return (
     <Panel as="li" className="flex flex-col gap-3 md:p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-6">INV {r.slug.toUpperCase()}</Link>
+        <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-6">INV {r.slug.toUpperCase()}</Link><QuickPeek slug={r.slug} />
         <span className="text-base md:text-sm text-muted-foreground tabular-nums">{courierLabel(r.courier_code)} · {r.awb_number} · diterima {when(r.intake_at)}</span>
       </div>
       <p className="text-base md:text-sm">Kondisi: {COND_LABEL[r.condition] ?? r.condition} · simpan sampai {day(r.storage_deadline_at)}{r.conflict ? <span className="font-medium text-danger"> · status bertentangan</span> : null}</p>

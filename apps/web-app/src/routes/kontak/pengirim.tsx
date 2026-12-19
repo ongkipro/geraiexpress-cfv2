@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
+import { useLoadedAt, useTabReturnReload } from "../../lib/use-fresh"
+import { wibClock } from "../../lib/utils"
 import { ConfirmButton } from "../../components/admin/confirm-button"
 import { flushSync } from "react-dom"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
@@ -63,6 +65,7 @@ export function PengirimPage() {
     if (wantsAdd) void navigate({ to: "/kontak/pengirim", search: {} as never, replace: true })
   }, [wantsAdd, navigate])
   const gen = useRef(0)
+  const { loadedAt, mark } = useLoadedAt()
   const load = useCallback(() => {
     const mine = ++gen.current
     setLoading(true)
@@ -71,12 +74,14 @@ export function PengirimPage() {
         if (mine !== gen.current) return
         setError(null)
         setData(d)
+        mark()
       })
       .catch((e) => mine === gen.current && setError(e instanceof ApiError ? e.body.message : "Daftar pengirim tidak dapat dimuat."))
       .finally(() => {
         if (mine === gen.current) setLoading(false)
       })
-  }, [filter, q, page])
+  }, [filter, q, page], mark])
+  useTabReturnReload(load, loadedAt)
   useEffect(() => {
     const t = setTimeout(load, q ? 250 : 0)
     return () => clearTimeout(t)
@@ -85,7 +90,7 @@ export function PengirimPage() {
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageTitle title="Pengirim" description="Klik nama pengirim atau Riwayat untuk melihat seluruh riwayat kiriman dan status INV.">
+      <PageTitle title="Pengirim" description={`Klik nama pengirim atau Riwayat untuk melihat seluruh riwayat kiriman dan status INV.${loadedAt ? ` Diperbarui ${wibClock(loadedAt)} WIB.` : ""}`}>
         <Button onClick={() => setEditing("new")}>
           <PlusIcon aria-hidden /> Tambah Pengirim
         </Button>

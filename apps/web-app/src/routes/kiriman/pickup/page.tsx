@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react"
+import { FreshLine } from "../../../components/admin/fresh-line"
+import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
 import { FileTextIcon, ScanLineIcon, TruckIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
@@ -31,6 +33,7 @@ export function PickupQueue() {
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState<string | null>(null)
   const [actErr, setActErr] = useState<string | null>(null)
+  const { loadedAt, mark } = useLoadedAt()
   const load = useCallback(() => {
     Promise.all([
       api<{ groups: Group[] }>("/pickup"),
@@ -40,10 +43,12 @@ export function PickupQueue() {
         setError(null)
         setGroups(d.groups)
         setHistory(h.batches ?? [])
+        mark()
       })
       .catch((e) => setError(e instanceof ApiError ? e.body.message : "Antrean pickup tidak dapat dimuat."))
-  }, [])
+  }, [mark])
   useEffect(load, [load])
+  useTabReturnReload(load, loadedAt)
   async function start(courier: string) {
     if (starting) return
     setStarting(courier)
@@ -62,6 +67,7 @@ export function PickupQueue() {
   const pagedHist = paginate(history, histPage, DEFAULT_PAGE_SIZE)
   return (
     <div className="mb-5 flex flex-col gap-5">
+      <FreshLine at={loadedAt} onRefresh={load} />
       {actErr ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{actErr}</p> : null}
       {!groups.length ? (
         <EmptyState title="Tidak ada paket menunggu kurir" body="Paket yang resinya terbit dan belum diserahkan akan muncul di sini per ekspedisi." />

@@ -1,4 +1,4 @@
-import { courierLabel, statusColour, statusLabel } from "../../../lib/status"
+import { courierLabel, shipmentColour, statusLabel } from "../../../lib/status"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
 import { ArrowUpRightIcon, DownloadIcon, EllipsisIcon, InfoIcon, LayersIcon, PrinterIcon, SearchIcon, XIcon } from "lucide-react"
@@ -505,8 +505,7 @@ export function KirimanPage() {
 
 /** The list's status pill (also the side panel header): issued INVs show their delivery status, others their dispatch state. */
 export function ListStatus({ dispatchState, status }: { dispatchState: string; status: string }) {
-  const s = dispatchState === "issued" ? status : dispatchState
-  return <StatusBadge tone={statusColour(s)}>{statusLabel(s)}</StatusBadge>
+  return <StatusBadge tone={shipmentColour(dispatchState, status)}>{statusLabel(dispatchState === "issued" ? status : dispatchState)}</StatusBadge>
 }
 
 /** One row's print checkbox; Shift held on the press selects the range from the last toggled row (desktop). */

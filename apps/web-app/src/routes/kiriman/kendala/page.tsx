@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { QuickPeek } from "../quick-peek"
+import { FreshLine } from "../../../components/admin/fresh-line"
+import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
 import { Button } from "../../../components/ui/button"
@@ -54,6 +57,7 @@ export function Kendala() {
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
   // Only the latest bucket request may paint (a slower earlier bucket must not overwrite the one now selected).
   const gen = useRef(0)
+  const { loadedAt, mark } = useLoadedAt()
   const load = useCallback(() => {
     const mine = ++gen.current
     api<{ counts: Record<Bucket, number>; rows: Row[] }>(`/exceptions?bucket=${bucket}${umur ? `&umur=${encodeURIComponent(umur)}` : ""}`)
@@ -62,13 +66,15 @@ export function Kendala() {
         setErrState(null)
         setD(x)
         setLoadedView(view)
+        mark()
       })
       .catch((e) => {
         if (mine !== gen.current) return
         setErrState({ view, msg: e instanceof ApiError ? e.body.message : "Kendala tidak dapat dimuat." })
         setLoadedView(view)
       })
-  }, [bucket, umur, view])
+  }, [bucket, umur, view, mark])
+  useTabReturnReload(load, loadedAt)
   useEffect(() => {
     load()
     const g = gen
@@ -92,6 +98,7 @@ export function Kendala() {
   }
   return (
     <div className="mb-6 flex flex-col gap-4">
+      <FreshLine at={loadedAt} onRefresh={load} />
       <div role="group" aria-label="Jenis kendala" className="flex flex-wrap gap-2">
         {BUCKETS.map((b) => (
           <button key={b.id} type="button" aria-pressed={bucket === b.id} onClick={() => selectBucket(b.id)} className={`h-11 rounded-lg border px-3.5 text-base transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-9 md:text-sm ${bucket === b.id ? "border-primary bg-primary/10 font-medium text-primary" : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 active:bg-slate-100"}`}>
@@ -138,7 +145,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
   return (
     <Panel as="li" className="flex flex-col gap-2 md:p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">INV {r.slug.toUpperCase()}</Link>
+        <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">INV {r.slug.toUpperCase()}</Link><QuickPeek slug={r.slug} />
         <span className="flex flex-wrap items-center gap-2">
           <span className="text-base md:text-sm text-muted-foreground tabular-nums">{courierLabel(r.courier)} · {r.awb ?? "—"} · {r.recipient ?? "—"}</span>
           {/* DEC-275, spec 04 §4.7: a Mengantar ticket for this INV, type suggested by the bucket (needs a resi). */}
