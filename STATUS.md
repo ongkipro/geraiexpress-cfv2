@@ -11,6 +11,12 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 ## Now
 
+**DEC-276 interactive workspace, first slice built 2026-12-19 (TASK-749..752):** Beranda `Perlu dikerjakan` (three
+columns, counts equal their lists), topbar `+ Buat` and bell pop-over, `?` shortcuts, phone bottom bar, Kiriman side
+panel (`?lihat=`) and bulk bar → Cetak Massal (`?pilih=`), `Arti status`. Contract `docs/visual/11`; research
+`docs/research/05`. TASK-745 is live on staging (`efa29bf`, Worker `cf7b07e9`); this slice goes to staging next.
+Production for both waits for the owner's approval.
+
 **TASK-745 (Tiket, R3) built 2026-12-19, on its way to staging:** contract (DEC-275, spec 04 §4, visual 06 §5);
 backend and frontend built in parallel and integrated; inbox UX benchmark (`docs/research/04-TIKET-INBOX-UX-BENCHMARK.md`)
 added oldest-wait-first, tab-return refresh, reply drafts and saved replies. `pnpm check` PASS (unit 338, Workers
