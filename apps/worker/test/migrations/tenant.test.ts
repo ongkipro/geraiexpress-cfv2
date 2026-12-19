@@ -117,6 +117,32 @@ describe("GeraiVaultDO storage foundation (TASK-103, ADR-0006)", () => {
     })
   })
 
+  it("an object at v26 upgrades to v27 with the ticket header mirror and one sync row; data kept (TASK-745)", async () => {
+    const stub = vault("tenant-v26")
+    expect(await stub.migrate("tenant-v26", 26)).toMatchObject({ ok: true, to: 26 })
+    await runInDurableObject(stub, (_i: GeraiVaultDO, s) => {
+      s.storage.sql.exec("INSERT INTO tenant_outlets (id, tenant_id, name, is_default, created_at, updated_at) VALUES ('o1', 'tenant-v26', 'Gerai Lama', 1, 1, 1)")
+      expect(tables(s)).not.toContain("mengantar_tickets")
+    })
+    expect(await stub.migrate("tenant-v26")).toMatchObject({ ok: true, to: TENANT_SCHEMA_VERSION })
+    await runInDurableObject(stub, (_i: GeraiVaultDO, s) => {
+      expect(tables(s)).toEqual(expect.arrayContaining(["mengantar_tickets", "ticket_sync"]))
+      expect(s.storage.sql.exec("SELECT name FROM tenant_outlets").one()).toEqual({ name: "Gerai Lama" })
+      expect(s.storage.sql.exec("SELECT id, last_sync_at, mark, cursor, first_walk_done, state FROM ticket_sync").toArray()).toEqual([{ id: 1, last_sync_at: null, mark: null, cursor: null, first_walk_done: 0, state: "ok" }])
+      // Headers only: no column for message text or attachment links.
+      const cols = s.storage.sql.exec<{ name: string }>("PRAGMA table_info(mengantar_tickets)").toArray().map((c) => c.name)
+      expect(cols).toEqual(expect.arrayContaining(["ticket_id", "shipment_slug", "claim_amount_idr", "seen_at", "updated_at"]))
+      expect(cols.some((c) => /message|attachment/.test(c))).toBe(false)
+      const idx = s.storage.sql.exec<{ name: string }>("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'mengantar_tickets'").toArray().map((r) => r.name)
+      expect(idx).toEqual(expect.arrayContaining(["mengantar_tickets_status_updated", "mengantar_tickets_slug"]))
+      // NULL claim amount stays NULL (≠ 0); an unknown type and a second sync row are refused.
+      s.storage.sql.exec("INSERT INTO mengantar_tickets (ticket_id, type, status, updated_at, mirrored_at) VALUES ('T1', 'order', 'Open', 1, 1)")
+      expect(s.storage.sql.exec("SELECT claim_amount_idr FROM mengantar_tickets").one()).toEqual({ claim_amount_idr: null })
+      expect(() => s.storage.sql.exec("INSERT INTO mengantar_tickets (ticket_id, type, status, updated_at, mirrored_at) VALUES ('T2', 'pickup', 'Open', 1, 1)")).toThrow()
+      expect(() => s.storage.sql.exec("INSERT INTO ticket_sync (id) VALUES (2)")).toThrow()
+    })
+  })
+
   it("N−1 → N upgrade keeps data", async () => {
     const stub = vault("tenant-upgrade")
     await runInDurableObject(stub, (_i: GeraiVaultDO, s) => {
