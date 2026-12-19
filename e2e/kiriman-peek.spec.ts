@@ -110,6 +110,10 @@ test("Kiriman 390: kartu membuka halaman penuh, tanpa panel samping", async ({ p
   // The print checkbox sits above the card's stretched link: a tap selects, it does not navigate.
   await card.getByRole("checkbox", { name: `Pilih ${INV} untuk cetak` }).tap()
   await expect(page.getByRole("region", { name: "Kiriman dipilih" })).toContainText("1 dipilih")
+  // The bulk bar sits above the phone bottom navigation, never over it.
+  const barBox = (await page.getByRole("region", { name: "Kiriman dipilih" }).boundingBox())!
+  const navBox = (await page.getByRole("navigation", { name: "Navigasi utama" }).boundingBox())!
+  expect(barBox.y + barBox.height).toBeLessThanOrEqual(navBox.y)
   await expect(page).toHaveURL(/\/kiriman$/)
   await card.getByRole("link", { name: INV }).tap()
   await expect(page).toHaveURL(new RegExp(`/kiriman/${slug}$`))
