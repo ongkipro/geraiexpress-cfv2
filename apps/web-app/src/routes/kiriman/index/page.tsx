@@ -1,7 +1,8 @@
 import { courierLabel, statusLabel } from "../../../lib/status"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
-import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { DownloadIcon, EllipsisIcon, LayersIcon, PrinterIcon, SearchIcon } from "lucide-react"
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react"
+import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
+import { ArrowUpRightIcon, DownloadIcon, EllipsisIcon, InfoIcon, LayersIcon, PrinterIcon, SearchIcon, XIcon } from "lucide-react"
+import { Checkbox } from "../../../components/ui/checkbox"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../components/ui/dropdown-menu"
 import { useIsMobile } from "../../../hooks/use-mobile"
 import { paramsOf, periodFromParams, resolvePreset, type Period } from "@gx/domain/period"
@@ -10,7 +11,7 @@ import { DataTableShell } from "../../../components/admin/data-table"
 import { SectionCard, StatusBadge } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../../components/admin/pagination"
 import { Button } from "../../../components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../../components/ui/dialog"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../../../components/ui/dialog"
 import { Field, FieldLabel } from "../../../components/ui/field"
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
 import { Input } from "../../../components/ui/input"
@@ -73,7 +74,43 @@ const METHOD: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer:
 const time = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 const newKey = () => crypto.randomUUID().replace(/-/g, "")
 
-type Search = { tab?: Tab; q?: string; periode?: string; dari?: string; sampai?: string; cetak?: string; macet?: number | string; page?: number | string }
+type Search = { tab?: Tab; q?: string; periode?: string; dari?: string; sampai?: string; cetak?: string; macet?: number | string; page?: number | string; lihat?: string }
+
+// DEC-276 (visual 11 §4, TASK-752): the side panel is its own chunk, fetched on the first open.
+const LazyPeek = lazy(() => import("../peek").then((m) => ({ default: m.KirimanPeek })))
+// The panel exists only at ≥ 1024 px; narrower screens keep the full route (row → `/kiriman/$slug`).
+const WIDE = "(min-width: 1024px)"
+const subscribeWide = (f: () => void) => {
+  const m = window.matchMedia(WIDE)
+  m.addEventListener("change", f)
+  return () => m.removeEventListener("change", f)
+}
+const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => false)
+// Cetak Massal prints only issued INVs with a resi, at most 50 at once (`/print/list`, MAX in cetak-massal/page.tsx).
+const MAX_PILIH = 50
+const printable = (r: Row) => r.dispatch_state === "issued" && !!r.awb_number
+// `Arti status`: every label the Status pill of this list can show (`statusLabel(issued ? status : dispatch_state)`),
+// in list order. Each sentence says what the status means here and nothing about Mengantar beyond that.
+const ARTI_STATUS: Array<[string, string]> = [
+  ["draft", "Kiriman masih disiapkan di loket dan belum dikirim ke Mengantar."],
+  ["issuing_in_flight", "Permintaan resi sedang dikirim ke Mengantar. Tunggu sebentar."],
+  ["reconciliation_needed", "Hasil penerbitan resi belum pasti, jadi diperiksa ulang sebelum ada tindakan lain."],
+  ["provider_unpaid_hold", "Kiriman sudah tercatat di Mengantar, tetapi resi belum terbit karena saldo belum cukup."],
+  ["failed", "Resi tidak terbit. Buka detail kiriman untuk melihat alasannya."],
+  ["cancel_in_flight", "Permintaan pembatalan sedang dikirim ke Mengantar."],
+  ["cancel_unknown", "Hasil pembatalan belum pasti dan sedang diperiksa ulang."],
+  ["cancelled", "Kiriman dibatalkan dan tidak diproses lagi."],
+  ["ready_for_pickup", "Resi sudah terbit; paket menunggu dijemput atau diserahkan ke kurir."],
+  ["handed_to_courier", "Gerai mencatat paket sudah diserahkan ke kurir."],
+  ["in_transit", "Paket sudah diterima kurir dan sedang dalam perjalanan."],
+  ["undelivery_hold", "Kurir melaporkan paket belum berhasil diantar ke penerima."],
+  ["delivered", "Kurir melaporkan paket sudah sampai di penerima."],
+  ["rts_in_transit", "Paket sedang dikirim kembali (retur)."],
+  ["provider_returned", "Kurir melaporkan paket retur sudah dikembalikan; gerai belum mencatat paket itu diterima."],
+  ["rts_at_gerai", "Paket retur sudah diterima di gerai dan menunggu diambil pengirim."],
+  ["rts_returned_to_sender", "Paket retur sudah diserahkan kembali ke pengirim."],
+  ["lost", "Kurir melaporkan paket hilang. Pantau di Kendala & Klaim."],
+]
 // DEC-251C `Pergerakan`: issued INVs the courier has not scanned for N days (from the last courier event or issue time).
 // The URL carries a plain number (`?macet=3`); a string would be JSON-quoted by the router.
 const STUCK = [
@@ -113,6 +150,15 @@ export function KirimanPage() {
   const [payErr, setPayErr] = useState<string | null>(null)
   const [payKey, setPayKey] = useState(newKey)
   const station = STATION[tab]
+  const wide = useWide()
+  const router = useRouter()
+  const lihat = wide && search.lihat ? String(search.lihat) : null
+  const [peekMounted, setPeekMounted] = useState(false)
+  if (lihat && !peekMounted) setPeekMounted(true)
+  // The slug whose panel this page pushed as a history entry: closing it then goes Back instead of pushing again.
+  const [pushedPeek, setPushedPeek] = useState<string | null>(null)
+  const peekReturn = useRef<string | null>(null)
+  const tableRef = useRef<HTMLDivElement>(null)
   const macet = STUCK.some((o) => o.value && o.value === String(search.macet ?? "")) ? String(search.macet) : ""
   const rawPage = Number(search.page)
   const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1
@@ -146,7 +192,66 @@ export function KirimanPage() {
   const refreshing = !station && data !== null && loadedQs !== qs && !error
   const go = (p: Partial<Search>) => {
     const resetPage = !("page" in p)
-    void navigate({ to: "/kiriman", search: { ...search, ...p, ...(resetPage ? { page: undefined } : {}) } as never })
+    void navigate({ to: "/kiriman", search: { ...search, ...p, lihat: undefined, ...(resetPage ? { page: undefined } : {}) } as never })
+  }
+  // Bulk selection (visual 11 §4): printable rows only, at most 50, cleared when the tab or a filter changes.
+  const [sel, setSel] = useState<string[]>([])
+  const [selFor, setSelFor] = useState(filterQs)
+  const [selMsg, setSelMsg] = useState<string | null>(null)
+  if (selFor !== filterQs) {
+    setSelFor(filterQs)
+    setSel([])
+    setSelMsg(null)
+  }
+  const anchor = useRef<string | null>(null)
+  const shiftHeld = useRef(false)
+  function toggleRow(slug: string, checked: boolean) {
+    const onPage = (data?.items ?? []).filter(printable).map((r) => r.slug)
+    const from = anchor.current ? onPage.indexOf(anchor.current) : -1
+    const to = onPage.indexOf(slug)
+    const range = shiftHeld.current && from >= 0 && to >= 0 ? onPage.slice(Math.min(from, to), Math.max(from, to) + 1) : [slug]
+    shiftHeld.current = false
+    anchor.current = slug
+    if (!checked) {
+      setSel(sel.filter((x) => !range.includes(x)))
+      setSelMsg(null)
+      return
+    }
+    const add = range.filter((x) => !sel.includes(x))
+    const room = Math.max(MAX_PILIH - sel.length, 0)
+    setSelMsg(add.length > room ? `Maksimal ${MAX_PILIH} kiriman sekali cetak.` : null)
+    setSel([...sel, ...add.slice(0, room)])
+  }
+  function clearSel() {
+    setSel([])
+    setSelMsg(null)
+    anchor.current = null
+  }
+  function openPeek(slug: string) {
+    peekReturn.current = slug
+    setPushedPeek(slug)
+    void navigate({ to: "/kiriman", search: { ...search, lihat: slug } as never })
+  }
+  function closePeek() {
+    const pushed = pushedPeek !== null && pushedPeek === lihat
+    // Opened from a shared link: focus still lands on that row's ↗ when it is on this page.
+    peekReturn.current ??= lihat
+    setPushedPeek(null)
+    if (pushed) router.history.back()
+    else void navigate({ to: "/kiriman", search: { ...search, lihat: undefined } as never, replace: true })
+  }
+  const peekFocus = () => {
+    const slug = peekReturn.current ?? lihat
+    return slug ? tableRef.current?.querySelector<HTMLElement>(`[data-peek="${slug}"]`) ?? null : null
+  }
+  // ≥ 1024 px: a click anywhere on a table row (not on its link, button or checkbox) opens the panel.
+  function onTableClick(e: MouseEvent) {
+    if (!wide) return
+    const t = e.target as HTMLElement
+    if (t.closest("a, button, input, label, [role=checkbox]")) return
+    const btn = t.closest("tr")?.querySelector<HTMLElement>("[data-peek]")
+    const slug = btn?.dataset.peek
+    if (slug) openPeek(slug)
   }
   function openPayDialog(r: Row) {
     setPayRow(r)
@@ -195,7 +300,7 @@ export function KirimanPage() {
     )
   }
   return (
-    <div className={`flex flex-col gap-4 md:gap-5 min-w-0 ${refreshing ? "opacity-75 transition-opacity" : ""}`}>
+    <div className={`flex flex-col gap-4 md:gap-5 min-w-0 ${refreshing ? "opacity-75 transition-opacity" : ""} ${sel.length ? "pb-24" : ""}`}>
       <PageTitle title="Kiriman">
         {phone ? (
           // DEC-260 (TASK-725): the bulk actions sit under one `⋯` on phones instead of two rows of buttons.
@@ -225,7 +330,7 @@ export function KirimanPage() {
             const cls = `flex h-11 items-center gap-1.5 rounded-md px-3 text-base whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm ${active ? "bg-white font-medium text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`
             return (
               <li key={t.id}>
-                <Link to="/kiriman" search={{ ...search, tab: t.id === "semua" ? undefined : t.id, page: undefined } as never} aria-current={active ? "page" : undefined} className={cls}>
+                <Link to="/kiriman" search={{ ...search, tab: t.id === "semua" ? undefined : t.id, page: undefined, lihat: undefined } as never} aria-current={active ? "page" : undefined} className={cls}>
                   {t.label}{count !== undefined && count !== null ? <span className={`rounded-full px-1.5 text-xs tabular-nums ${active ? "bg-slate-100 text-slate-600" : "text-muted-foreground"}`}>{count}</span> : null}
                 </Link>
               </li>
@@ -273,6 +378,8 @@ export function KirimanPage() {
         )
       ) : (
         <SectionCard id="daftar-kiriman" title="Daftar kiriman" description={`${(data.total ?? rows.length).toLocaleString("id-ID")} kiriman total · maks. ${DEFAULT_PAGE_SIZE} per halaman`} flush>
+          <div className="px-4 pb-1 md:hidden"><ArtiStatus trigger="link" /></div>
+          <div ref={tableRef} onClick={onTableClick} className="lg:[&_tbody_tr]:cursor-pointer">
           <DataTableShell
             bare
             caption="Daftar kiriman"
@@ -290,31 +397,61 @@ export function KirimanPage() {
               />
             }
             columns={[
+              { key: "pilih", header: <span className="sr-only">Pilih untuk cetak</span>, className: "w-10 pr-0", cell: (r) => (printable(r) ? <RowCheck r={r} checked={sel.includes(r.slug)} onChange={toggleRow} shiftRef={shiftHeld} /> : null) },
               { key: "inv", header: "INV", cell: (r) => <><Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* 768–1023 px: the Kurir & resi column is hidden, so courier and AWB stay here. */}<span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground tabular-nums md:max-lg:block">{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
               { key: "kurir", header: "Kurir & resi", wide: true, cell: (r) => <>{courierLabel(r.courier_code)}<span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
               { key: "pihak", header: "Pengirim → Penerima", wide: true, wrap: true, cell: (r) => <>{r.sender_brand ?? r.sender ?? "—"}<span className="block text-xs text-muted-foreground">→ {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</span></> },
               { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => <>{rp(r.counter_due_idr)}<span className="block text-xs text-muted-foreground">{MODE[r.cod_fee_mode] ?? r.cod_fee_mode}{r.cod_collection_total_idr ? ` ${rp(r.cod_collection_total_idr)}` : ""}</span>{owner && r.estimated_margin_idr != null ? <span className="block text-xs text-muted-foreground">laba {rp(r.estimated_margin_idr)}</span> : null}</> },
               { key: "bayar", header: "Pembayaran", cell: (r) => <Payment r={r} /> },
-              { key: "status", header: "Status", cell: (r) => <StatusBadge tone={r.dispatch_state === "issued" ? "primary" : r.dispatch_state === "cancelled" ? "muted" : "warn"}>{statusLabel(r.dispatch_state === "issued" ? r.status : r.dispatch_state)}</StatusBadge> },
-              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", cell: (r) => (r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null) },
+              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, cell: (r) => <ListStatus dispatchState={r.dispatch_state} status={r.status} /> },
+              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", cell: (r) => (
+                <span className="inline-flex items-center justify-end gap-1.5">
+                  {r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
+                  {/* ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes. */}
+                  <Button variant="ghost" size="icon-sm" className="hidden lg:inline-flex" data-peek={r.slug} aria-label={`Lihat ringkasan INV ${r.slug.toUpperCase()}`} onClick={() => openPeek(r.slug)}>
+                    <ArrowUpRightIcon aria-hidden />
+                  </Button>
+                </span>
+              ) },
             ]}
             mobile={(r) => (
               // The whole card opens the shipment (stretched link, DEC-260); `Tandai Lunas` sits above it.
               // `-mx-4 -my-3 px-4 py-3` reaches over the row's own padding, so the edges are part of the target too.
               <div className="relative -mx-4 -my-3 flex flex-col gap-1.5 px-4 py-3 text-base md:text-sm">
-                <div className="flex items-baseline justify-between gap-2">
-                  <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary underline-offset-4 after:absolute after:inset-0 after:content-[''] hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="flex min-h-11 items-center gap-3">
+                    {printable(r) ? <RowCheck r={r} checked={sel.includes(r.slug)} onChange={toggleRow} shiftRef={shiftHeld} /> : null}
+                    <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary underline-offset-4 after:absolute after:inset-0 after:content-[''] hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link>
+                  </span>
                   <span className="text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>
                 </div>
                 <p>{courierLabel(r.courier_code)} · <span className="tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span></p>
                 <p className="text-xs text-muted-foreground">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}</p>
-                <p className="flex flex-wrap items-center gap-2 tabular-nums">{rp(r.counter_due_idr)} <Payment r={r} /> <StatusBadge tone={r.dispatch_state === "issued" ? "primary" : r.dispatch_state === "cancelled" ? "muted" : "warn"}>{statusLabel(r.dispatch_state === "issued" ? r.status : r.dispatch_state)}</StatusBadge></p>
+                <p className="flex flex-wrap items-center gap-2 tabular-nums">{rp(r.counter_due_idr)} <Payment r={r} /> <ListStatus dispatchState={r.dispatch_state} status={r.status} /></p>
                 {r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" ? <Button variant="outline" className="relative z-10 mt-1 w-fit" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
               </div>
             )}
           />
+          </div>
         </SectionCard>
       )}
+      {sel.length > 0 ? (
+        <div role="region" aria-label="Kiriman dipilih" data-bulk-bar className="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] left-1/2 z-30 flex w-[min(28rem,calc(100vw-2rem))] -translate-x-1/2 flex-col gap-1 rounded-xl border bg-white px-3 py-2 shadow-lg motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-bottom-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-base font-medium tabular-nums md:text-sm" aria-live="polite">{sel.length} dipilih</span>
+            <span className="flex items-center gap-1">
+              <LinkButton to="/kiriman/cetak-massal" search={{ pilih: sel.join(",") } as never} className="h-11 md:h-9"><PrinterIcon aria-hidden data-icon="inline-start" /> Cetak Resi</LinkButton>
+              <Button variant="ghost" size="icon" className="size-11 md:size-9" aria-label="Batal pilih" onClick={clearSel}><XIcon aria-hidden /></Button>
+            </span>
+          </div>
+          {selMsg ? <p role="alert" className="text-sm text-warn">{selMsg}</p> : null}
+        </div>
+      ) : null}
+      {peekMounted ? (
+        <Suspense fallback={null}>
+          <LazyPeek slug={lihat} onClose={closePeek} returnFocus={peekFocus} />
+        </Suspense>
+      ) : null}
       <Dialog open={payRow !== null} onOpenChange={(o) => !o && !paying && setPayRow(null)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
@@ -355,7 +492,57 @@ export function KirimanPage() {
   )
 }
 
-function Payment({ r }: { r: Row }) {
+/** The list's status pill (also the side panel header): issued INVs show their delivery status, others their dispatch state. */
+export function ListStatus({ dispatchState, status }: { dispatchState: string; status: string }) {
+  return <StatusBadge tone={dispatchState === "issued" ? "primary" : dispatchState === "cancelled" ? "muted" : "warn"}>{statusLabel(dispatchState === "issued" ? status : dispatchState)}</StatusBadge>
+}
+
+/** One row's print checkbox; Shift held on the press selects the range from the last toggled row (desktop). */
+function RowCheck({ r, checked, onChange, shiftRef }: { r: Row; checked: boolean; onChange: (slug: string, v: boolean) => void; shiftRef: RefObject<boolean> }) {
+  return (
+    <Checkbox
+      className="z-10"
+      aria-label={`Pilih INV ${r.slug.toUpperCase()} untuk cetak`}
+      checked={checked}
+      onPointerDown={(e) => { shiftRef.current = e.shiftKey }}
+      onKeyDown={(e) => { shiftRef.current = e.shiftKey }}
+      onCheckedChange={(v) => onChange(r.slug, v)}
+    />
+  )
+}
+
+/** `Arti status`: the header `ⓘ` (tablet/desktop) or a text link above the cards (phones) opens the explainer. */
+function ArtiStatus({ trigger }: { trigger: "icon" | "link" }) {
+  return (
+    <Dialog>
+      {trigger === "icon" ? (
+        <DialogTrigger render={<Button variant="ghost" size="icon-xs" aria-label="Arti status" className="text-muted-foreground" />}>
+          <InfoIcon aria-hidden />
+        </DialogTrigger>
+      ) : (
+        <DialogTrigger render={<button type="button" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-primary underline-offset-4 hover:underline" />}>
+          <InfoIcon aria-hidden className="size-4" /> Arti status
+        </DialogTrigger>
+      )}
+      <DialogContent className="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Arti status</DialogTitle>
+          <DialogDescription>Status yang bisa muncul di daftar kiriman ini.</DialogDescription>
+        </DialogHeader>
+        <dl className="-mx-1 flex max-h-[60vh] flex-col divide-y overflow-y-auto px-1 text-sm">
+          {ARTI_STATUS.map(([key, text]) => (
+            <div key={key} className="flex flex-col gap-0.5 py-2">
+              <dt className="font-medium">{statusLabel(key)}</dt>
+              <dd className="text-muted-foreground">{text}</dd>
+            </div>
+          ))}
+        </dl>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+export function Payment({ r }: { r: Pick<Row, "counter_payment_status" | "counter_payment_method"> }) {
   if (r.counter_payment_status === "paid") {
     const m = r.counter_payment_method ? METHOD[r.counter_payment_method] ?? r.counter_payment_method : null
     return <StatusBadge tone="safe">{m ? `Lunas · ${m}` : "Lunas"}</StatusBadge>

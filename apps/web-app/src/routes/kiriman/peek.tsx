@@ -1,0 +1,164 @@
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { Link } from "@tanstack/react-router"
+import { ArrowUpRightIcon } from "lucide-react"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../../components/ui/sheet"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs"
+import { ErrorState, LoadingState } from "../../shell/states"
+import { api, ApiError } from "../../lib/api"
+import { courierLabel, eventLabel, STATUS_LABEL } from "../../lib/status"
+import { rp } from "../kasir/quote-panel"
+import { ListStatus, Payment } from "./index/page"
+
+// DEC-276 side panel (visual 11 §4, TASK-752): a look at one INV without leaving the list, ≥ 1024 px only. It reads the
+// same `GET /shipments/:slug` as Detail Kiriman (already role-projected by the server) and shows only fields that read
+// returns. It carries no payment, cancel, re-issue or print action: those stay on the full page.
+interface PeekEvent { source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number }
+interface PeekDetail {
+  shipment: {
+    slug: string
+    status: string
+    dispatch_state: string
+    courier_code: string
+    awb_number: string | null
+    cod_fee_mode: string
+    counter_payment_status: string
+    counter_payment_method?: string | null
+    counter_due_idr: number
+    publish_shipping_idr: number
+    packing_addon_idr: number
+    cod_collection_total_idr: number
+    created_at?: number
+  }
+  quote: { service_code: string; billable_weight_gram: number } | null
+  recipient: { name?: string; phone?: string; street_address?: string; subdistrict_name?: string | null; postal_code?: string | null } | null
+  events: PeekEvent[]
+}
+
+const EVENT_SOURCE: Record<string, string> = { webhook: "Webhook Mengantar", poll: "Sinkron Mengantar", local: "Loket Gerai" }
+const fmtWib = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
+
+export function KirimanPeek({ slug, onClose, returnFocus }: { slug: string | null; onClose: () => void; returnFocus: () => HTMLElement | null }) {
+  // The last slug stays rendered while the panel slides out after `?lihat` is gone.
+  const [shown, setShown] = useState(slug)
+  if (slug && slug !== shown) setShown(slug)
+  const [d, setD] = useState<PeekDetail | null>(null)
+  const [loaded, setLoaded] = useState<string | null>(null)
+  const [err, setErr] = useState<{ slug: string; msg: string } | null>(null)
+  const [tab, setTab] = useState<"ringkasan" | "riwayat">("ringkasan")
+  const [tabFor, setTabFor] = useState(slug)
+  if (slug && slug !== tabFor) {
+    setTabFor(slug)
+    setTab("ringkasan")
+  }
+  const gen = useRef(0)
+  const load = useCallback(() => {
+    if (!slug) return
+    const mine = ++gen.current
+    api<PeekDetail>(`/shipments/${slug}`)
+      .then((x) => {
+        if (mine !== gen.current) return
+        setErr(null)
+        setD(x)
+        setLoaded(slug)
+      })
+      .catch((e) => {
+        if (mine !== gen.current) return
+        setErr({ slug, msg: e instanceof ApiError ? e.body.message : "Kiriman tidak dapat dimuat." })
+        setLoaded(slug)
+      })
+  }, [slug])
+  useEffect(() => {
+    load()
+    const g = gen
+    return () => { g.current++ }
+  }, [load])
+  const error = err?.slug === shown ? err.msg : null
+  const ready = d && loaded === shown && d.shipment.slug === shown ? d : null
+  const s = ready?.shipment
+  return (
+    <Sheet open={slug !== null} onOpenChange={(o) => { if (!o) onClose() }}>
+      <SheetContent
+        side="right"
+        data-kiriman-peek
+        finalFocus={() => returnFocus() ?? true}
+        className="gap-0 overflow-y-auto data-[side=right]:w-[480px] data-[side=right]:sm:max-w-[480px]"
+      >
+        <SheetHeader className="gap-2 border-b pr-12">
+          <SheetTitle className="text-lg font-semibold tabular-nums md:text-base">INV {shown?.toUpperCase()}</SheetTitle>
+          <SheetDescription className="sr-only">Ringkasan dan riwayat kiriman. Pembayaran, pembatalan, dan cetak ada di halaman penuh.</SheetDescription>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            {s ? <ListStatus dispatchState={s.dispatch_state} status={s.status} /> : <span />}
+            {shown ? (
+              <Link to="/kiriman/$slug" params={{ slug: shown }} className="inline-flex min-h-9 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
+                Buka halaman penuh <ArrowUpRightIcon aria-hidden className="size-4" />
+              </Link>
+            ) : null}
+          </div>
+        </SheetHeader>
+        <div className="p-4">
+          {error ? <ErrorState message={error} onRetry={load} /> : !ready || !s ? <LoadingState label="Memuat kiriman" rows={4} /> : (
+            <Tabs value={tab} onValueChange={(v) => setTab(v as typeof tab)}>
+              <TabsList className="w-full">
+                <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
+                <TabsTrigger value="riwayat">Riwayat</TabsTrigger>
+              </TabsList>
+              <TabsContent value="ringkasan" className="pt-2">
+                <dl className="flex flex-col divide-y text-sm">
+                  <Row label="Penerima">
+                    {ready.recipient ? (
+                      <>
+                        <span className="font-medium">{ready.recipient.name ?? "—"}</span>
+                        {ready.recipient.phone ? <span className="block text-muted-foreground tabular-nums">{ready.recipient.phone}</span> : null}
+                        {ready.recipient.street_address ? <span className="block text-xs text-muted-foreground">{ready.recipient.street_address}{ready.recipient.subdistrict_name ? `, ${ready.recipient.subdistrict_name}` : ""}{ready.recipient.postal_code ? ` ${ready.recipient.postal_code}` : ""}</span> : null}
+                      </>
+                    ) : "Belum tercatat"}
+                  </Row>
+                  <Row label="Kurir & resi">
+                    {courierLabel(s.courier_code)}{ready.quote?.service_code && ready.quote.service_code.toLowerCase() !== s.courier_code.toLowerCase() ? ` · ${ready.quote.service_code}` : ""}
+                    <span className="block font-mono text-muted-foreground tabular-nums">{s.awb_number ?? "Resi belum terbit"}</span>
+                  </Row>
+                  {ready.quote ? <Row label="Berat ditagih"><span className="tabular-nums">{(ready.quote.billable_weight_gram / 1000).toLocaleString("id-ID")} kg</span></Row> : null}
+                  <Row label="Pembayaran loket"><Payment r={{ counter_payment_status: s.counter_payment_status, counter_payment_method: s.counter_payment_method ?? null }} /></Row>
+                  <Row label="Ongkir"><span className="tabular-nums">{rp(s.publish_shipping_idr)}</span></Row>
+                  {s.packing_addon_idr ? <Row label="Packing"><span className="tabular-nums">{rp(s.packing_addon_idr)}</span></Row> : null}
+                  {s.cod_fee_mode !== "none" ? <Row label="Ditagih kurir ke penerima"><span className="tabular-nums">{rp(s.cod_collection_total_idr)}</span></Row> : null}
+                  <Row label="Bayar di loket"><strong className="tabular-nums">{rp(s.counter_due_idr)}</strong></Row>
+                  {s.created_at ? <Row label="Dibuat"><span className="tabular-nums">{fmtWib(Number(s.created_at))} WIB</span></Row> : null}
+                </dl>
+              </TabsContent>
+              <TabsContent value="riwayat" className="pt-3">
+                {ready.events.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">Belum ada kabar dari ekspedisi.</p>
+                ) : (
+                  <ol aria-label="Riwayat proses" className="relative flex flex-col gap-3 border-l border-slate-200 pl-4">
+                    {ready.events.map((ev, idx) => {
+                      // As Detail Kiriman: local custody events store their status key as the text; show its label.
+                      const known = (t: string | null) => (t ? STATUS_LABEL[t] ?? t : null)
+                      const title = known(ev.status_text) || eventLabel(ev.raw_category, ev.mapped_status) || known(ev.raw_category) || "Pembaruan status"
+                      return (
+                        <li key={`${ev.event_at}-${idx}`} className="relative flex flex-col gap-0.5 text-sm">
+                          <span aria-hidden className={`absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-white ${idx === 0 ? "bg-primary" : "bg-slate-300"}`} />
+                          <span className="font-medium text-slate-900">{title}</span>
+                          <span className="text-xs text-muted-foreground tabular-nums">{fmtWib(ev.event_at)} WIB · {EVENT_SOURCE[ev.source] ?? ev.source}</span>
+                        </li>
+                      )
+                    })}
+                  </ol>
+                )}
+              </TabsContent>
+            </Tabs>
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex justify-between gap-4 py-2.5">
+      <dt className="shrink-0 text-xs text-muted-foreground">{label}</dt>
+      <dd className="min-w-0 text-right break-words">{children}</dd>
+    </div>
+  )
+}

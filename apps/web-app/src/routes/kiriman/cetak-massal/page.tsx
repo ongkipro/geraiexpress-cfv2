@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Link } from "@tanstack/react-router"
+import { Link, useSearch } from "@tanstack/react-router"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
@@ -12,13 +12,20 @@ import { CheckboxField, Panel } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 
 // `Cetak Resi Massal` (visual 07, DEC-225/229): filter Belum/Sudah Cetak, select up to 50 with a live counter, one
-// merged exact-size PDF; reprints require a reason.
+// merged exact-size PDF; reprints require a reason. `?pilih=<slug>,…` (the Kiriman bulk bar, DEC-276) opens on
+// `Semua` with those INVs ticked; a slug this list does not hold (no resi, not this gerai, beyond its 200 rows) is ignored.
 interface Row { slug: string; awb: string; courier: string; recipient: string; print_count: number; issued_at: number }
 const MAX = 50
 const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 
+type Status = "belum" | "sudah" | "semua"
+
 export function CetakMassalPage() {
-  const [status, setStatus] = useState<"belum" | "sudah">("belum")
+  const { pilih } = useSearch({ strict: false }) as { pilih?: unknown }
+  // Read once: the preselection applies to the first list only; later loads (after printing) clear as before.
+  const [wanted] = useState(() => (pilih === undefined || pilih === null ? [] : String(pilih).toLowerCase().split(",").map((x) => x.trim()).filter(Boolean)))
+  const pre = useRef(wanted.length > 0)
+  const [status, setStatus] = useState<Status>(wanted.length ? "semua" : "belum")
   const [page, setPage] = useState(1)
   const [rows, setRows] = useState<Row[] | null>(null)
   const [errState, setErrState] = useState<{ status: string; msg: string } | null>(null)
@@ -37,7 +44,11 @@ export function CetakMassalPage() {
         if (mine !== gen.current) return
         setErrState(null)
         setRows(d.items)
-        setSel(new Set())
+        if (pre.current) {
+          pre.current = false
+          const listed = new Set(d.items.map((r) => r.slug))
+          setSel(new Set(wanted.filter((x) => listed.has(x)).slice(0, MAX)))
+        } else setSel(new Set())
         setLoadedStatus(status)
       })
       .catch((e) => {
@@ -45,7 +56,7 @@ export function CetakMassalPage() {
         setErrState({ status, msg: e instanceof ApiError ? e.body.message : "Daftar tidak dapat dimuat." })
         setLoadedStatus(status)
       })
-  }, [status])
+  }, [status, wanted])
   useEffect(() => {
     load()
     const g = gen
@@ -90,7 +101,7 @@ export function CetakMassalPage() {
             value={[status]}
             onValueChange={(v) => {
               if (v[0]) {
-                setStatus(v[0] as "belum" | "sudah")
+                setStatus(v[0] as Status)
                 setPage(1)
               }
             }}
@@ -99,6 +110,7 @@ export function CetakMassalPage() {
           >
             <ToggleGroupItem value="belum">Belum Cetak</ToggleGroupItem>
             <ToggleGroupItem value="sudah">Sudah Cetak</ToggleGroupItem>
+            <ToggleGroupItem value="semua">Semua</ToggleGroupItem>
           </ToggleGroup>
           {rows && rows.length > 0 ? (
             <Button type="button" variant="outline" size="sm" onClick={toggleAll}>
@@ -112,7 +124,7 @@ export function CetakMassalPage() {
       </div>
       <Panel className="p-0 md:p-0">
         {error ? <div className="p-4"><ErrorState message={error} onRetry={load} /></div> : !rows || loading ? <div className="p-4"><LoadingState label="Memuat kiriman" /></div> : rows.length === 0 ? (
-          <EmptyState title={status === "belum" ? "Semua resi sudah dicetak" : "Belum ada resi yang dicetak"} body="Kiriman dengan resi terbit akan tampil di sini." />
+          <EmptyState title={status === "belum" ? "Semua resi sudah dicetak" : status === "sudah" ? "Belum ada resi yang dicetak" : "Belum ada resi yang terbit"} body="Kiriman dengan resi terbit akan tampil di sini." />
         ) : (() => {
           const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
           return (
