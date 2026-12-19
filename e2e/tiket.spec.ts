@@ -96,10 +96,18 @@ test("Tiket: owner raises a shipment ticket from Detail Kiriman, replies, and se
   const composer = page.getByRole("form", { name: "Balas tiket" })
   await composer.getByLabel("Tulis balasan").fill("Oke")
   await expect(composer.getByRole("button", { name: "Kirim Balasan" })).toBeDisabled()
+  // A saved reply is inserted after what was typed (never over it), and the unsent draft survives a reload.
+  await composer.getByRole("button", { name: "Template" }).click()
+  await page.getByRole("menuitem", { name: /^Mohon dibantu cek posisi terakhir paket/ }).click()
+  await expect(composer.getByLabel("Tulis balasan")).toHaveValue("Oke Mohon dibantu cek posisi terakhir paket dan perkiraan tiba di penerima.")
+  await page.reload()
+  await expect(page.getByRole("form", { name: "Balas tiket" }).getByLabel("Tulis balasan")).toHaveValue(/^Oke Mohon dibantu/)
   await composer.getByLabel("Tulis balasan").fill(REPLY)
   await composer.getByRole("button", { name: "Kirim Balasan" }).click()
   await expect(thread.getByText(REPLY)).toBeVisible({ timeout: 15_000 })
   await expect(composer.getByLabel("Tulis balasan")).toHaveValue("")
+  await page.reload()
+  await expect(page.getByRole("form", { name: "Balas tiket" }).getByLabel("Tulis balasan")).toHaveValue("")
 
   // Mengantar answers (mock): opening the ticket reads it live and the mirror moves to `Replied` → badge 1.
   expect((await api.post(`${APP}/api/app/dev/ticket-reply`, { headers: h, data: { ticketId, from: "MENGANTAR", message: "Sudah kami teruskan ke kurir, ditunggu." } })).ok()).toBe(true)

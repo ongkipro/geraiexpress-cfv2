@@ -130,7 +130,7 @@ a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation wi
 │   TK-0001102  Klaim Retur · Disetujui   │               Paket tertahan di gudang transit, …      │
 │   INV P9W4LKC · SPX           12 Des    │ ────────────────────────────────────────────────────── │
 │ …                                       │ [Tulis balasan… (min. 5 karakter)              ]       │
-│ [‹] Halaman 1 dari 3 [›]                │ [📎 Lampiran 0/9]                    [Kirim Balasan]   │
+│ [‹] Halaman 1 dari 3 [›]                │ [📎 Lampiran 0/9] [Template]         [Kirim Balasan]   │
 └─────────────────────────────────────────┴────────────────────────────────────────────────────────┘
 ```
 
@@ -139,6 +139,11 @@ a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation wi
 - No ticket selected → right pane shows a quiet empty state (`Pilih tiket untuk melihat percakapan`).
 - Claim header adds `Batas klaim: 22 Des 2026` (or `Lewat batas waktu`) and, for the owner only, `Nilai klaim Rp 150.000`.
 - Locked ticket (`isForceClosed`): composer replaced by `Tiket ditutup karena klaim disetujui penuh.`
+- `Perlu Dibalas` lists the longest wait first; the other tabs list the newest change first. Returning to the browser tab
+  re-reads the list once it is 5 minutes old (no timer).
+- Composer: `Template` opens `Sisipkan balasan` (a fixed set of polite replies) and inserts the choice at the cursor,
+  never over the text; an unsent reply is kept per ticket for this browser tab and cleared once it is sent
+  (benchmark: `docs/research/04-TIKET-INBOX-UX-BENCHMARK.md`).
 - Message bubbles: own (`SELLER`) right on `gx` tint; Mengantar / Kurir left on white with a hairline; `SYSTEM` as a
   centred muted line. Attachments are link chips (`Foto 1`, `Video 1`) opening in a new tab.
 

@@ -200,6 +200,28 @@ export function claimDeadline(type: TicketType | string, d: TicketDetail["deadli
 export const MESSAGE_MAX = 2000
 export const CREATE_MIN = 30
 export const REPLY_MIN = 5
+
+/** Saved replies (docs/research/04 §3): a fixed, polite set; inserting never replaces what the operator wrote. */
+export const REPLY_TEMPLATES = [
+  "Mohon dibantu cek posisi terakhir paket dan perkiraan tiba di penerima.",
+  "Penerima masih menunggu paketnya. Mohon dibantu dipercepat pengantarannya.",
+  "Mohon dibantu jadwalkan pengantaran ulang ke alamat penerima yang sama.",
+  "Berikut kami lampirkan foto paket sebagai bukti. Mohon dibantu ditindaklanjuti.",
+  "Terima kasih atas infonya. Kami tunggu kabar berikutnya.",
+] as const
+
+/** Inserts `snippet` at the cursor (never over a selection), with a space or line break where it meets other text. */
+export function insertSnippet(text: string, snippet: string, at = text.length): { text: string; caret: number } {
+  const before = text.slice(0, at)
+  const after = text.slice(at)
+  const lead = before && !/\s$/.test(before) ? " " : ""
+  const tail = after && !/^\s/.test(after) ? " " : ""
+  const next = `${before}${lead}${snippet}${tail}${after}`
+  return { text: next, caret: before.length + lead.length + snippet.length }
+}
+
+/** Unsent reply per ticket, kept for this browser tab only (a shared counter PC forgets it with the tab). */
+export const draftKey = (ticketId: string) => `tiket-draft:${ticketId}`
 export const MAX_ATTACHMENTS = 9
 export const PHOTO_MAX = 2 * 1024 * 1024
 export const VIDEO_MAX = 10 * 1024 * 1024

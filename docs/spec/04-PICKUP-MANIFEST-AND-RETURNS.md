@@ -84,7 +84,9 @@ message text and attachment links never persist in GeraiExpress).
 | `last_reply_from` NULL, `last_reply_at`, `created_at`, `updated_at` | ms since epoch (`NULL` kept) |
 | `seen_at` INTEGER NULL | last time a member opened the ticket after `last_reply_at` (drives `Perlu Dibalas` unread dot) |
 
-`ticket_sync` (single row): `last_sync_at`, `mark` (the newest `updatedAt` read), `cursor` (a paused walk), `state`
+`ticket_sync` (single row): `last_sync_at` (the gate; not stamped while no key is stored), `last_ok_at`, `mark` (the
+newest `updatedAt` read; a new walk clamps it to `now − 175 days`, inside Mengantar's 6-month range), `cursor` and
+`walk_max` (a paused walk), `first_walk_done` (no `ticket_replied` burst on the first 90-day walk), `state`
 (`ok` \| `key_missing` \| `forbidden` \| `failed`). Indexes: `(status, updated_at DESC)`, `(shipment_slug)`.
 
 ### 4.3 Sync (light by construction)
@@ -115,6 +117,8 @@ message text and attachment links never persist in GeraiExpress).
 `TicketRow` = `{ ticketId, type, courier, trackingId, slug, category, priority, status, claimResult, claimAmountIdr
 (owner only), isPrioritized, priorityProgress, isForceClosed, isPastDeadline, lastReplyFrom, lastReplyAt, createdAt,
 updatedAt, unread }`. Tabs: `perlu_dibalas` = `Replied`; `diproses` = `Open` or `Pending`; `selesai` = `Closed`.
+Order: `perlu_dibalas` by `last_reply_at` ascending (longest wait for the gerai's answer first); the other tabs by
+`updated_at` descending. Tab counts are over the whole mirror and ignore `type` and `q`.
 Workspace `badges.tiket` = count of `Replied` rows.
 
 Validation before the upstream call (Indonesian field errors): message 30–2,000 characters on create, 5–2,000 on
@@ -134,8 +138,9 @@ for claims; photo JPG/JPEG/PNG ≤ 2 MB, video MP4/MOV ≤ 10 MB.
 
 ### 4.6 Super Admin
 
-Detail Gerai shows the mirror counts only (`Perlu Dibalas`, `Diproses`, `Selesai`); no messages, no amounts; the read is
-audited like every cross-tenant read.
+Detail Gerai shows the mirror counts only (`Perlu Dibalas`, `Diproses`, `Selesai`) from
+`GET /api/owner/gerai/:slug/tickets`; no messages, no amounts; the read is audited (`tenant.ticket_counts.read`) like
+every cross-tenant read.
 
 ### 4.7 Relation to `Kendala & Klaim` (§3)
 

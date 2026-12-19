@@ -1,18 +1,19 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useRouter } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
-import { ArrowLeftIcon, ExternalLinkIcon, LockIcon, SendHorizontalIcon } from "lucide-react"
+import { ArrowLeftIcon, ExternalLinkIcon, LockIcon, MessageSquareTextIcon, SendHorizontalIcon } from "lucide-react"
 import { cn } from "cn"
 import { toast } from "sonner"
 import { CalloutAlert, StatusBadge } from "../../components/admin/page"
-import { Button } from "../../components/ui/button"
+import { Button, buttonVariants } from "../../components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "../../components/ui/dropdown-menu"
 import { Skeleton } from "../../components/ui/skeleton"
 import { Textarea } from "../../components/ui/textarea"
 import { useVisualViewport } from "../../hooks/use-visual-viewport"
 import { api, ApiError } from "../../lib/api"
 import { courierLabel } from "../../lib/status"
 import { AttachButton, AttachmentList, useAttachments } from "./attachments"
-import { attachmentChips, claimDeadline, claimLabel, claimTone, isClaim, isUncertainReply, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, senderLabel, statusLabel, statusTone, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
+import { attachmentChips, claimDeadline, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, senderLabel, statusLabel, statusTone, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
 import { errorMessage, invalidateLists, lateClaims, patchRow, tiketKeys, useNow, useTicketDetail } from "./queries"
 
 const LATE = "Diajukan setelah batas waktu kurir; Mengantar bisa menolak."
@@ -182,8 +183,11 @@ function Bubble({ from, who, when, attachments, children }: { from: string; who:
 function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
   const qc = useQueryClient()
   const router = useRouter()
-  const [text, setText] = useState("")
+  const [text, setText] = useState(() => readDraft(ticket.ticketId))
   const [error, setError] = useState<string | null>(null)
+  const area = useRef<HTMLTextAreaElement>(null)
+  // The unsent reply survives leaving the ticket (sessionStorage: this tab only).
+  useEffect(() => writeDraft(ticket.ticketId, text), [ticket.ticketId, text])
   const [uncertain, setUncertain] = useState(false)
   const [pending, setPending] = useState(false)
   const inFlight = useRef(false)
@@ -206,6 +210,7 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
     try {
       const r = await api<{ ticket: TicketRow }>(`/tickets/${encodeURIComponent(ticket.ticketId)}/reply`, { body: { message: text.trim(), attachments: a.urls.length ? a.urls : undefined } })
       setText("")
+      writeDraft(ticket.ticketId, "")
       a.clear()
       patchRow(qc, ticket.ticketId, r.ticket)
       toast.success("Balasan terkirim ke Mengantar.")
@@ -258,6 +263,7 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
         {page ? <AttachButton a={a} id={`${fieldId}-file`} compact disabled={pending} /> : null}
         <label htmlFor={fieldId} className="sr-only">Tulis balasan</label>
         <Textarea
+          ref={area}
           id={fieldId}
           value={text}
           maxLength={MESSAGE_MAX}
@@ -286,7 +292,23 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
         ) : null}
       </div>
       <div className="flex items-center justify-between gap-2">
-        {!page ? <AttachButton a={a} id={`${fieldId}-file`} disabled={pending} /> : null}
+        <div className="flex items-center gap-2">
+          {!page ? <AttachButton a={a} id={`${fieldId}-file`} disabled={pending} /> : null}
+          <TemplateMenu
+            disabled={pending}
+            onPick={(snippet) => {
+              const el = area.current
+              const r = insertSnippet(text, snippet, el ? el.selectionEnd : text.length)
+              if (r.text.length > MESSAGE_MAX) return setError(`Balasan paling banyak ${MESSAGE_MAX.toLocaleString("id-ID")} karakter.`)
+              setText(r.text)
+              setError(null)
+              requestAnimationFrame(() => {
+                el?.focus()
+                el?.setSelectionRange(r.caret, r.caret)
+              })
+            }}
+          />
+        </div>
         <span id={`${fieldId}-count`} className={cn("text-xs tabular-nums", counter > 0 && counter < REPLY_MIN ? "text-warn" : "text-muted-foreground", page && "ml-auto")}>
           {counter.toLocaleString("id-ID")}/{MESSAGE_MAX.toLocaleString("id-ID")}
           {counter < REPLY_MIN ? ` · min. ${REPLY_MIN} karakter` : ""}
@@ -308,5 +330,44 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
     </>
   ) : (
     form
+  )
+}
+
+function readDraft(ticketId: string): string {
+  try {
+    return sessionStorage.getItem(draftKey(ticketId)) ?? ""
+  } catch {
+    return ""
+  }
+}
+
+function writeDraft(ticketId: string, text: string) {
+  try {
+    if (text.trim()) sessionStorage.setItem(draftKey(ticketId), text)
+    else sessionStorage.removeItem(draftKey(ticketId))
+  } catch {
+    // Storage full or blocked: the draft just is not kept.
+  }
+}
+
+/** `Template`: inserts a saved reply at the cursor (docs/research/04 §3). */
+function TemplateMenu({ disabled, onPick }: { disabled?: boolean; onPick: (snippet: string) => void }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger disabled={disabled} className={buttonVariants({ variant: "outline" })}>
+        <MessageSquareTextIcon aria-hidden data-icon="inline-start" />
+        Template
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" className="w-[min(22rem,calc(100vw-2rem))]">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Sisipkan balasan</DropdownMenuLabel>
+          {REPLY_TEMPLATES.map((t) => (
+            <DropdownMenuItem key={t} onClick={() => onPick(t)} className="min-h-11 py-2 whitespace-normal md:min-h-9">
+              {t}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

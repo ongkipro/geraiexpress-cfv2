@@ -277,7 +277,9 @@ export function listTicketRows(sql: SqlStorage, q: ListQuery): { items: TicketRo
   const total = sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM mengantar_tickets ${w}`, ...args).one().n
   const pages = Math.max(1, Math.ceil(total / TICKET_LIST_PAGE))
   const page = Math.min(Math.max(1, Math.floor(q.page) || 1), pages)
-  const rows = sql.exec<TicketMirror>(`SELECT * FROM mengantar_tickets ${w} ORDER BY updated_at DESC, ticket_id LIMIT ? OFFSET ?`, ...args, TICKET_LIST_PAGE, (page - 1) * TICKET_LIST_PAGE).toArray()
+  // `Perlu Dibalas` is a queue: the longest wait for our answer comes first (docs/research/04 §3). Other tabs: newest first.
+  const order = tab === "perlu_dibalas" ? "COALESCE(last_reply_at, updated_at) ASC" : "updated_at DESC"
+  const rows = sql.exec<TicketMirror>(`SELECT * FROM mengantar_tickets ${w} ORDER BY ${order}, ticket_id LIMIT ? OFFSET ?`, ...args, TICKET_LIST_PAGE, (page - 1) * TICKET_LIST_PAGE).toArray()
   return { items: rows.map(rowOf), counts, tab, page, pages, total }
 }
 

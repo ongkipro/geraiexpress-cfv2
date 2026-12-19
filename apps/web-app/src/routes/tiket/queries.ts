@@ -4,7 +4,7 @@ import { api, ApiError } from "../../lib/api"
 import { listQuery, type ShipmentTickets, type TicketDetail, type TicketList, type TicketRow, type TicketTab, type TypeFilter, type UploadedAttachment } from "./model"
 
 // No browser polling (DEC-275 §3): the server syncs on read at most every 5 minutes; the client keeps answers for 60 s
-// and refreshes only on `Perbarui`, a reply or a new ticket.
+// and refreshes on `Perbarui`, a reply, a new ticket, or (the list only) a return to the tab after 5 minutes.
 const STALE = 60_000
 
 export const tiketKeys = {
@@ -18,7 +18,9 @@ export function useTicketList(f: { tab?: TicketTab; type?: TypeFilter; q?: strin
   return useQuery({
     queryKey: tiketKeys.list(f),
     queryFn: () => api<TicketList>(`/tickets?${listQuery(f)}`),
-    staleTime: STALE,
+    // Coming back to the tab re-reads the mirror once the answer is 5 minutes old (the server gate decides any upstream walk).
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: true,
     placeholderData: keepPreviousData,
   })
 }

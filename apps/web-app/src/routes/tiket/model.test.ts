@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { agoLabel, attachmentChips, attachmentError, claimDeadline, deadlineDate, defaultTab, initialType, isUncertainReply, listQuery, listTime, messageError, messageTime, parsePage, subjectOf, suggestionFor, typeBlock, type CanCreate } from "./model"
+import { agoLabel, attachmentChips, attachmentError, claimDeadline, deadlineDate, defaultTab, initialType, insertSnippet, isUncertainReply, listQuery, listTime, messageError, messageTime, parsePage, subjectOf, suggestionFor, typeBlock, type CanCreate } from "./model"
 
 // 2026-12-19 10:15 WIB = 03:15 UTC.
 const NOW = Date.parse("2026-12-19T03:15:00Z")
@@ -102,5 +102,13 @@ describe("list plumbing", () => {
     expect(isUncertainReply(502, "UPSTREAM")).toBe(true)
     expect(isUncertainReply(409, "TICKET_REPLY_UNCERTAIN")).toBe(true)
     expect(isUncertainReply(400, "VALIDATION")).toBe(false)
+  })
+})
+
+describe("insertSnippet", () => {
+  it("appends to an empty draft, joins with a space, and inserts at the cursor", () => {
+    expect(insertSnippet("", "Halo.")).toEqual({ text: "Halo.", caret: 5 })
+    expect(insertSnippet("Paket JX1", "Mohon dicek.")).toEqual({ text: "Paket JX1 Mohon dicek.", caret: 22 })
+    expect(insertSnippet("Awal akhir", "TENGAH", 5)).toEqual({ text: "Awal TENGAH akhir", caret: 11 })
   })
 })

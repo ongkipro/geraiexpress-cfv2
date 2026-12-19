@@ -123,6 +123,17 @@ describe("Tiket list and the 5-minute sync gate", () => {
     expect((await syncRow(t)).last_sync_at).toBeNull()
   })
 
+  it("Perlu Dibalas lists the longest wait first; Semua stays newest first", async () => {
+    const t = await tiketGerai("tiketorder")
+    const now = Date.now()
+    mockSeedTicket(t.key, { ticketId: "TK0000081", trackingId: "JX81", status: "Replied", lastReplyFrom: "MENGANTAR", lastReplyAt: iso(now - 60_000), updatedAt: iso(now - 60_000) })
+    mockSeedTicket(t.key, { ticketId: "TK0000082", trackingId: "JX82", status: "Replied", lastReplyFrom: "EXPEDITION", lastReplyAt: iso(now - 7_200_000), updatedAt: iso(now - 7_200_000) })
+    const queue = await json<ListBody>(await appGet("/tickets", t.cookie))
+    expect(queue.data.items.map((i) => i.ticketId)).toEqual(["TK0000082", "TK0000081"])
+    const all = await json<ListBody>(await appGet("/tickets?tab=semua", t.cookie))
+    expect(all.data.items.map((i) => i.ticketId)).toEqual(["TK0000081", "TK0000082"])
+  })
+
   it("a mark older than Mengantar's 6-month range is clamped, so a quiet gerai never strands its sync", async () => {
     const t = await tiketGerai("tiketmark")
     const now = Date.now()
