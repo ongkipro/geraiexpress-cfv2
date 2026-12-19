@@ -85,8 +85,9 @@ export function MetricCard({ label, value, trend, footer, to, tone, icon: Icon }
   const body = (
     <Card data-metric className={cn("h-full gap-0 p-4 md:p-5", to && "transition-colors group-hover/metric:border-slate-300 group-hover/metric:bg-slate-50/60 group-active/metric:bg-slate-100/70")}>
       <div className="flex items-center justify-between gap-2">
-        <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          {Icon ? <Icon aria-hidden className="size-3.5 shrink-0" /> : null}
+        <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
+          {/* DEC-278: blue-tint icon tile, amber when the figure needs action. */}
+          {Icon ? <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-lg", tone === "warn" ? "bg-warn-bg text-warn" : "bg-brand-tint text-primary")}><Icon className="size-4" /></span> : null}
           {/* Phones: two narrow tiles per row, so a label or a word value wraps instead of ending in "…" (DEC-260). */}
           <span className="line-clamp-2 md:truncate">{label}</span>
         </span>

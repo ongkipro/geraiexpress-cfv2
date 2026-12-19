@@ -16,3 +16,19 @@ export function useIsMobile() {
     () => false,
   )
 }
+
+// DEC-279: tablets (768–1023 px) get their own dashboard composition.
+const tabletQuery = `(min-width: ${MOBILE_BREAKPOINT}px) and (max-width: 1023px)`
+function subscribeTablet(onChange: () => void) {
+  const mql = window.matchMedia(tabletQuery)
+  mql.addEventListener("change", onChange)
+  return () => mql.removeEventListener("change", onChange)
+}
+
+export function useIsTablet() {
+  return React.useSyncExternalStore(
+    subscribeTablet,
+    () => window.matchMedia(tabletQuery).matches,
+    () => false,
+  )
+}

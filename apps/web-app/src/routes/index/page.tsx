@@ -11,7 +11,7 @@ import { LazyBarChart } from "../../components/admin/lazy-bar-chart"
 import { DataTableShell } from "../../components/admin/data-table"
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, ShareBar, StatusBadge, TrendBadge, type StatusTone, type Trend } from "../../components/admin/page"
 import { Button } from "../../components/ui/button"
-import { useIsMobile } from "../../hooks/use-mobile"
+import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
 import { Badge } from "../../components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table"
 import { rp } from "../kasir/quote-panel"
@@ -112,6 +112,7 @@ function OwnerDashboard() {
   const period = useMemo(() => periodFromParams(search, mountedAt), [search, mountedAt])
   const { data, error, loading, load, loadedAt } = useDashboard(paramsOf(period))
   const phone = useIsMobile()
+  const tablet = useIsTablet()
   const w = useWorkspace()
   const setPeriod = (p: Period) => void navigate({ to: "/", search: paramsOf(p) as never })
   const header = (
@@ -275,7 +276,21 @@ function OwnerDashboard() {
   }
   return (
     <div className={`flex flex-col gap-4 md:gap-5 ${loading ? "opacity-75 transition-opacity" : ""}`}>
-      {header}
+      {tablet ? (
+        <>
+          <MobileHero
+            greeting={`Halo, ${w.user.name}`}
+            tenant={`${w.tenant.name}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
+            stats={[
+              { label: "Kiriman", value: `${nf.format(k.shipments)} paket` },
+              { label: "Dibayar", value: short(k.paidIdr) },
+              { label: "Belum dibayar", value: short(k.unpaidIdr) },
+            ]}
+            footer={<PeriodFilter value={period} onChange={setPeriod} />}
+          />
+          <Shortcuts items={OWNER_SHORTCUTS} />
+        </>
+      ) : header}
       <WorkCard groups={ownerWork(d.actions)} />
       {/* DEC-276: one row of linked figures (Jurnal clickable summary), not tiles. Estimasi Laba and Laba Kas stay two
           separate figures, never summed. */}
@@ -484,6 +499,7 @@ function bucketLabel(p: Period, b: string): string {
 function CounterHome({ name, tenant }: { name: string; tenant: string }) {
   const { data, error, load, loadedAt } = useDashboard({})
   const phone = useIsMobile()
+  const tablet = useIsTablet()
   if (error) return <div><PageHeader title="Tugas Loket Hari Ini" /><ErrorState message={error} onRetry={load} /></div>
   if (!data || data.kind !== "counter") return <div><PageHeader title="Tugas Loket Hari Ini" /><LoadingState label="Memuat tugas loket" /></div>
   const d = data.data
@@ -508,9 +524,26 @@ function CounterHome({ name, tenant }: { name: string; tenant: string }) {
   }
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageHeader title="Tugas Loket Hari Ini" description={`Halo, ${name}.${loadedAt ? ` Diperbarui ${wibClock(loadedAt)} WIB.` : ""}`}>
-        <LinkButton variant="outline" to="/kasir/cek-resi">Cek Resi</LinkButton>
-      </PageHeader>
+      {tablet ? (
+        <>
+          <MobileHero
+            title="Tugas Loket Hari Ini"
+            greeting={`Halo, ${name}`}
+            tenant={`${tenant}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
+            stats={[
+              { label: "Kiriman hari ini", value: `${nf.format(d.today.shipments)} paket` },
+              { label: "Belum dibayar", value: `${nf.format(d.today.unpaid)} INV` },
+              { label: "Siap dijemput", value: `${nf.format(d.actions.readyForPickup)} paket` },
+            ]}
+            footer={null}
+          />
+          <Shortcuts items={COUNTER_SHORTCUTS} />
+        </>
+      ) : (
+        <PageHeader title="Tugas Loket Hari Ini" description={`Halo, ${name}.${loadedAt ? ` Diperbarui ${wibClock(loadedAt)} WIB.` : ""}`}>
+          <LinkButton variant="outline" to="/kasir/cek-resi">Cek Resi</LinkButton>
+        </PageHeader>
+      )}
       <WorkCard groups={counterWork(d.actions)} />
       {/* Counts only: the cashier projection carries no money (AGENTS §3.4). */}
       <Figures label="Angka hari ini">
@@ -555,10 +588,10 @@ const COUNTER_SHORTCUTS: Shortcut[] = [...OWNER_SHORTCUTS.slice(0, 7), { label: 
 
 function MobileHero({ greeting, tenant, stats, footer, title = "Beranda" }: { greeting: string; tenant: string; stats: Array<{ label: string; value: string }>; footer: ReactNode; title?: string }) {
   return (
-    <section aria-labelledby="hero-title" className="-mx-4 -mt-5 bg-linear-to-br from-primary to-brand-deep px-4 pt-5 pb-4 text-white">
+    <section aria-labelledby="hero-title" className="-mx-4 -mt-5 bg-linear-to-br from-primary to-brand-deep px-4 pt-5 pb-4 text-white md:mx-0 md:mt-0 md:rounded-2xl md:px-6 md:pt-6 md:pb-5">
       <p className="text-sm text-white/85">{greeting} · {tenant}</p>
       <h1 id="hero-title" className="mt-0.5 text-2xl font-bold tracking-[-0.02em]">{title}</h1>
-      <dl className="mt-4 grid grid-cols-3 gap-2">
+      <dl className="mt-4 grid grid-cols-3 gap-2 md:gap-3">
         {stats.map((x) => (
           <div key={x.label} className="min-w-0 rounded-xl bg-white/12 px-2.5 py-2">
             <dt className="truncate text-xs text-white/80">{x.label}</dt>
@@ -573,7 +606,7 @@ function MobileHero({ greeting, tenant, stats, footer, title = "Beranda" }: { gr
 
 function Shortcuts({ items }: { items: Shortcut[] }) {
   return (
-    <nav aria-label="Pintasan" className="grid grid-cols-4 gap-x-2 gap-y-3">
+    <nav aria-label="Pintasan" className="grid grid-cols-4 gap-x-2 gap-y-3 md:grid-cols-8">
       {items.map((x) => (
         <Link key={x.label} {...(linkTo(x.to) as { to: string })} className="group flex min-h-11 flex-col items-center gap-1.5 rounded-xl text-center focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
           <span aria-hidden className="grid size-12 place-items-center rounded-2xl bg-brand-tint text-primary transition-colors group-active:bg-brand-tint-strong"><x.icon className="size-5" /></span>
