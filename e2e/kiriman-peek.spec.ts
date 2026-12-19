@@ -42,7 +42,7 @@ test("Kiriman 1280: panel samping, Esc mengembalikan fokus, bar pilihan → Ceta
   await expect(panel.getByRole("button", { name: /Tandai Lunas|Batalkan|Cetak|Bayar|Terbitkan/ })).toHaveCount(0)
   await panel.getByRole("tab", { name: "Riwayat" }).click()
   await expect(panel.getByRole("tab", { name: "Riwayat" })).toHaveAttribute("aria-selected", "true")
-  await expect(panel.getByRole("tabpanel")).toContainText(/WIB|Belum ada kabar/)
+  await expect(panel.getByRole("tabpanel", { name: "Riwayat" })).toContainText(/WIB|Belum ada kabar/)
 
   // Esc closes it, drops `?lihat` and returns focus to the row.
   await page.keyboard.press("Escape")
