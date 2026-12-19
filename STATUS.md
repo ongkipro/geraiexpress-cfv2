@@ -11,7 +11,10 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 ## Now
 
-Nothing in progress; tree being tidied (2026-12-19: `CODEMAP.md` adopted, `SYSTEM-MAP.md` recounted, `prototype/` and
+**TASK-745 (Tiket, R3) in progress 2026-12-19:** contract written (DEC-275, spec 04 §4, visual 06 §5); backend and
+frontend streams run in parallel worktrees, then one integration run, review and staging.
+
+Earlier today: tree tidied (2026-12-19: `CODEMAP.md` adopted, `SYSTEM-MAP.md` recounted, `prototype/` and
 dead code removed). Latest release `REL-2026-12-17-issue-refusals-hsts` (TASK-747, TASK-748): production Worker
 `e83db6ca`, staging `4caeeaa6`, D1 migration 0027, 6/6 probes PASS. Every task through TASK-748 is LIVE or DONE; the
 per-task table up to `5ebe004` is in [`docs/archive/STATUS-HISTORY-2026-12-19.md`](docs/archive/STATUS-HISTORY-2026-12-19.md).

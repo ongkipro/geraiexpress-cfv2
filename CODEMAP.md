@@ -158,7 +158,7 @@ infra/partner-relay/*
 - [apps/web-app/src/main.tsx](apps/web-app/src/main.tsx), [apps/web-app/src/app.tsx](apps/web-app/src/app.tsx): Boot: no English browser validation bubble reaches an operator (DEC-247); query client and router.
 - [apps/web-app/src/router.tsx](apps/web-app/src/router.tsx): Route tree with code splitting and hover preloading.
 - [apps/web-app/src/index.css](apps/web-app/src/index.css), [apps/web-app/src/styles](apps/web-app/src/styles): Tailwind entry and `theme.css` (light-only palette, DEC-222), shared with the owner SPA.
-- [apps/web-app/src/shell](apps/web-app/src/shell): App shell and sidebar (6 menu keys, 7 entries, DEC-241), page states, workspace session (already projected by role).
+- [apps/web-app/src/shell](apps/web-app/src/shell): App shell and sidebar (6 menu keys, 8 entries, DEC-241/DEC-275), page states, workspace session (already projected by role).
 - [apps/web-app/src/lib](apps/web-app/src/lib): Same-origin `/api/app` client (Indonesian server messages), XLSX reader, POS config, Turnstile, stale-chunk recovery.
 - [apps/web-app/src/hooks](apps/web-app/src/hooks): Viewport hooks (mobile breakpoint, visual viewport for the on-screen keyboard).
 - [apps/web-app/src/print](apps/web-app/src/print): Print client: exact-size PDF in the browser print dialog, ESC/POS for 58 mm (DEC-224).

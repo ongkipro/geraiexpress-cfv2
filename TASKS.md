@@ -115,13 +115,26 @@ tenant B's record).
   The masked dots are hidden below `sm` so the row does not truncate at 390 px. Done when: `e2e/settings.spec.ts`
   asserts the card, the stored line and no key input for a Partner-connected gerai; settings + mengantar-key specs
   pass at 390 and 1280; screenshots reviewed.
-- **TASK-745 (Tiket: Mengantar complaints and claims in GeraiExpress, DEC-273 §4, R3):**
-  OPEN (owner 2026-12-11: "nanti kau buat sistemnya -> menu sidebar dan halamannya (tiket)"). Requirement: the owner
-  raises, follows and replies to Mengantar shipment tickets and claims (`/ticket` endpoints: create, attachment upload,
-  list with changes, detail, reply, summary) from a `Tiket` sidebar entry and its page, linked from Detail Kiriman;
-  status changes are polled (Mengantar sends no ticket webhook yet). Starts with a screen contract and the role rules
-  (Kasir view, Super Admin read-only). Done when: spec + visual contract accepted, `pnpm check` and the new e2e pass on
-  390/768/1280, one sandbox ticket round-trip recorded.
+- **TASK-745 (Tiket: Mengantar tickets and claims in GeraiExpress, DEC-275, DEC-273 §4, R3):**
+  IN PROGRESS 2026-12-19 (owner 2026-12-11: "nanti kau buat sistemnya -> menu sidebar dan halamannya (tiket)"; 2026-12-19:
+  "kamu buat sketch-nya dulu, breakdown, baru kamu lakukan development paralel"). Requirement: spec 04 §4 and visual 06
+  §5 (contract written 2026-12-19 from Mengantar Public API 2.3.0). Two parallel streams, disjoint paths, meeting at
+  the API contract (spec 04 §4.4):
+  - **B (backend) — SDK + mock:** `packages/mengantar-sdk/src/public/**` (ticket methods: `createTicket`, `uploadTicketAttachment`,
+    `listTickets`, `getTicket`, `replyTicket`; Zod-parsed; `MengantarError.code` carries the ticket rejection code),
+    `apps/worker/src/mengantar/mock.ts` (in-memory tickets for local dev and e2e). 
+  - **B (backend) — Worker + tenant object:** `packages/db/migrations/tenant/0027_mengantar_tickets.sql`, `packages/db/src/tenant.ts`,
+    `apps/worker/src/do/gerai-vault/tickets/**`, the ticket RPCs in `do/gerai-vault/index.ts`, `TimerName`
+    `ticket_sync`, notification kind `ticket_replied`, the routes in `apps/worker/src/api/app.ts`, `badges.tiket`,
+    `dto/projection.ts`, Super Admin counts in `apps/worker/src/admin/gerai/routes.ts`, `apps/worker/test/tickets/**`. Done when: SDK unit tests, `pnpm test:worker
+    test/tickets/` and `test/migrations/tenant.test.ts` pass, including cashier projection, cashier claim refusal,
+    cross-tenant negative and the 5-minute sync gate.
+  - **F (frontend):** `apps/web-app/src/routes/tiket/**`, `router.tsx`, `shell/app-shell.tsx` (sidebar entry, badge,
+    breadcrumbs), `routes/kiriman/detail.tsx` (Tiket section), `routes/kiriman/kendala/**` (`Buat Tiket`), Super Admin counts on `apps/web-owner/src/routes/gerai/**`, `e2e/tiket.spec.ts`.
+    Done when: `e2e/tiket.spec.ts` and `e2e/admin-shell.spec.ts` pass on 390/768/1280, admin geometry 0 FAIL.
+  Integration (one session): `pnpm check`, browser proof, one agy Neon XHigh review of the diff, staging deploy; one
+  sandbox ticket round-trip when the sandbox is reachable (sandbox docs host unreachable on 2026-12-19). Release is
+  roll-forward only (tenant migration).
 - **TASK-744 (Follow Mengantar Public API 2.1.0–2.2.0: pay-unpaid key, invoices `updatedSince`, Lion Minipack, DEC-273, R4):**
   DONE 2026-12-11 (branch `task-744`; review `docs/review/TASK-744/review-r1.md`). Requirement: DEC-273 §1–3. Done
   when: `pnpm check` passes (new tests in `test/finance/recovery.test.ts`, `test/finance/finance.test.ts`,

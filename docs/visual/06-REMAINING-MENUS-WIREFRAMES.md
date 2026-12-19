@@ -103,3 +103,99 @@ All post-checkout parcel workflows live as clean tabs inside one `Kiriman` menu 
 3. **Super Admin `Gerai > Perlu Ditinjau` & `Tarif & Kurir > Diskon Gerai`:**
    - One-click **`Setujui & Buka Akun Seller Mengantar`** with Partner relay status & `<slug>.geraimitra.com` readiness check.
    - Per-outlet × courier/service basis-point editor showing `Observed Mengantar Rate` vs `Assigned Outlet Rate` with automatic ceiling enforcement and mandatory TOTP + audit reason.
+
+## 5. `Tiket` — Mengantar tickets & claims (`/tiket`, DEC-275, spec 04 §4)
+
+One workstation, not a KPI dashboard: the tab counts **are** the summary, the list is the work queue, the open ticket is
+a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation with a pinned composer on phones (Stockbit
+/ Uber support chat, chamjo). Shared kit only (`PageHeader`, `DataTableShell`-style list, `StatusBadge`, `Sheet`,
+`Textarea`, Sonner); desk scale per `design/admin-contract.json`.
+
+### 5.1 Desktop ≥ 1024 px — split pane
+
+```text
+┌──────────────────────────────────────────────────────────────────────────────────────────────────┐
+│ Tiket                       Diperbarui 3 menit lalu  [↻ Perbarui]  [+ Buat Tiket]                │
+│ Pertanyaan dan klaim ke Mengantar & kurir.                                                       │
+├─────────────────────────────────────────┬────────────────────────────────────────────────────────┤
+│ [Perlu Dibalas 2] [Diproses 5]          │ TK-0001234 · Masalah Pengiriman                        │
+│ [Selesai 41] [Semua 48]                 │ ● Perlu Dibalas · Tidak ada update · Mendesak          │
+│ [🔍 INV, resi, atau nomor tiket     ]   │ INV K7P2QXA ↗ · J&T · JX0000001234                     │
+│ Jenis: (Semua) (Pengiriman) (Klaim)     │ ────────────────────────────────────────────────────── │
+│ ─────────────────────────────────────── │ Anda · 18 Des 09.12                                    │
+│ ● TK-0001234  Tidak ada update  10.15   │ Paket belum bergerak sejak 14 Des, mohon dicek.        │
+│   INV K7P2QXA · J&T                     │                            Mengantar · 18 Des 13.40    │
+│   TK-0001190  Klaim Rusak/Hilang        │                Sudah kami teruskan ke kurir, ditunggu. │
+│   INV M3R8TZB · SiCepat · Dicek         │                               Kurir · 19 Des 10.15     │
+│   TK-0001102  Klaim Retur · Disetujui   │               Paket tertahan di gudang transit, …      │
+│   INV P9W4LKC · SPX           12 Des    │ ────────────────────────────────────────────────────── │
+│ …                                       │ [Tulis balasan… (min. 5 karakter)              ]       │
+│ [‹] Halaman 1 dari 3 [›]                │ [📎 Lampiran 0/9]                    [Kirim Balasan]   │
+└─────────────────────────────────────────┴────────────────────────────────────────────────────────┘
+```
+
+- List row: unread dot (reply newer than `seen_at`), ticket number, type label + category, INV link, courier, time
+  (today `HH.mm`, else `D MMM`); claims show the decision (`Dicek`, `Disetujui`, `Ditolak — bisa banding`).
+- No ticket selected → right pane shows a quiet empty state (`Pilih tiket untuk melihat percakapan`).
+- Claim header adds `Batas klaim: 22 Des 2026` (or `Lewat batas waktu`) and, for the owner only, `Nilai klaim Rp 150.000`.
+- Locked ticket (`isForceClosed`): composer replaced by `Tiket ditutup karena klaim disetujui penuh.`
+- Message bubbles: own (`SELLER`) right on `gx` tint; Mengantar / Kurir left on white with a hairline; `SYSTEM` as a
+  centred muted line. Attachments are link chips (`Foto 1`, `Video 1`) opening in a new tab.
+
+### 5.2 768–1023 px
+
+List full width; selecting a ticket opens the conversation as a right `Sheet` (one overlay layer, DEC-260).
+
+### 5.3 Phone < 768 px — list page, then conversation page
+
+```text
+┌────────────────────────────┐   ┌────────────────────────────┐
+│ ☰  Tiket             🔍 (A)│   │ ←  TK-0001234              │
+│ [Perlu Dibalas 2] [Diproses│   │ ● Perlu Dibalas · Mendesak │
+│ [🔍 INV, resi, nomor tiket]│   │ INV K7P2QXA · J&T ↗        │
+│ ┌────────────────────────┐ │   │ ────────────────────────── │
+│ │● TK-0001234     10.15  │ │   │ Anda · 18 Des 09.12        │
+│ │ Tidak ada update · J&T │ │   │ Paket belum bergerak …     │
+│ │ INV K7P2QXA            │ │   │        Mengantar · 13.40   │
+│ └────────────────────────┘ │   │        Sudah kami teruskan…│
+│ ┌────────────────────────┐ │   │                            │
+│ │  TK-0001190    Kemarin │ │   │                            │
+│ │ Klaim Rusak · Dicek    │ │   │ ────────────────────────── │
+│ └────────────────────────┘ │   │ [📎] [Tulis balasan…  ] [➤]│
+│          [＋ Buat Tiket]   │   └────────────────────────────┘
+└────────────────────────────┘
+```
+
+Tabs scroll horizontally; every target ≥ 44 px; the conversation is a route (`/tiket/:ticketId`), so Back works.
+
+### 5.4 `Buat Tiket` sheet (desktop right sheet 480 px, phone full-height sheet)
+
+```text
+Buat Tiket
+INV *            [K7P2QXA · J&T · JX0000001234   ▾]   (prefilled from Detail Kiriman / Kendala)
+Jenis *          (●) Masalah pengiriman  ( ) Klaim retur  ( ) Klaim rusak / hilang   ← claims: owner only
+Kategori *       [Pengiriman tidak ada update ▾]      (order only, 6 options)
+Prioritas        (●) Normal ( ) Tinggi ( ) Mendesak    (order only)
+Paket diterima?* (●) Belum diterima ( ) Sudah diterima (claims only)
+Pesan *          [                                   ]  0/2000 · min. 30 karakter
+Lampiran         [📎 Tambah foto/video]  Foto ≤ 2 MB (JPG, PNG) · Video ≤ 10 MB (MP4, MOV) · maks. 9
+                                                    [Batal] [Kirim ke Mengantar]
+```
+
+Ineligible types are shown disabled with the reason (`Klaim retur hanya untuk status RTS`, `Belum ada resi`); after
+submit the sheet closes on the new ticket. Entry points: `Detail Kiriman › Tiket` (its tickets or `Buat Tiket`) and the
+`Kendala & Klaim` row action (spec 04 §4.7).
+
+### 5.5 States
+
+Loading: list skeleton rows (no spinner page). Empty (no ticket ever): `Belum ada tiket. Buat tiket dari Detail Kiriman
+bila paket bermasalah.` Sync failure: inline callout above the list with the last good time; the list stays. Key
+missing: `Hubungkan API Key Mengantar di Pengaturan untuk memakai tiket.` with a link.
+
+### 5.6 Labels (Mengantar's seller labels, spec 04 §4)
+
+Status `Open` → `Menunggu Balasan`, `Replied` → `Perlu Dibalas`, `Pending` → `Sedang Diproses`, `Closed` → `Ditutup`.
+Type `order` → `Masalah Pengiriman`, `rts` → `Klaim Retur`, `damaged` → `Klaim Rusak/Hilang`. Claim decision `Pending`
+→ `Diajukan`, `Checking` → `Dicek`, `Waiting` → `Menunggu Info`, `Appeal` → `Banding`, `Approved` → `Disetujui`,
+`Disapproved` → `Ditolak — bisa banding`. Priority `Medium` → `Normal`, `High` → `Tinggi`, `Urgent` → `Mendesak`.
+Sender `MENGANTAR` → `Mengantar`, `EXPEDITION` → `Kurir`, `SELLER` → `Anda` (or the sub-user name), `SYSTEM` → centred.
