@@ -213,13 +213,13 @@ function Sidebar({
       data-side={side}
       data-slot="sidebar"
     >
-      {/* In-flow sticky desktop sidebar (DEC-257): lives inside the centered max-w-[1440px] (or wide) app shell,
-          pinned beneath the 64 px full-bleed topbar and sharing the uniform #F6F7F9 inner canvas. */}
+      {/* In-flow sticky desktop sidebar (DEC-277 inset shell): full viewport height on the #FAFAFA canvas, beside the
+          white inset page panel that holds the topbar. */}
       <div
         data-slot="sidebar-container"
         data-side={side}
         className={cn(
-          "sticky top-16 z-10 flex h-[calc(100dvh-4rem)] w-(--sidebar-width) flex-col transition-[width] duration-200 ease-linear",
+          "sticky top-0 z-10 flex h-dvh w-(--sidebar-width) flex-col transition-[width] duration-200 ease-linear",
           variant === "floating" || variant === "inset"
             ? "p-2 group-data-[collapsible=icon]:w-[calc(var(--sidebar-width-icon)+(--spacing(4))+2px)]"
             : "group-data-[collapsible=icon]:w-(--sidebar-width-icon) group-data-[collapsible=offcanvas]:w-0 group-data-[collapsible=offcanvas]:overflow-hidden",
@@ -230,7 +230,7 @@ function Sidebar({
         <div
           data-sidebar="sidebar"
           data-slot="sidebar-inner"
-          className="flex size-full flex-col bg-background group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:bg-sidebar group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
+          className="flex size-full flex-col bg-background group-data-[variant=inset]:bg-sidebar group-data-[variant=floating]:rounded-lg group-data-[variant=floating]:bg-sidebar group-data-[variant=floating]:shadow-sm group-data-[variant=floating]:ring-1 group-data-[variant=floating]:ring-sidebar-border"
         >
           {children}
         </div>
@@ -390,7 +390,7 @@ function SidebarGroupLabel({
     props: mergeProps<"div">(
       {
         className: cn(
-          "flex h-6 shrink-0 items-center rounded-md px-2 text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
+          "flex h-6 shrink-0 items-center rounded-md px-2 text-xs font-medium text-muted-foreground ring-sidebar-ring outline-hidden transition-[margin,opacity] duration-200 ease-linear group-data-[collapsible=icon]:-mt-8 group-data-[collapsible=icon]:opacity-0 focus-visible:ring-2 [&>svg]:size-4 [&>svg]:shrink-0",
           className
         ),
       },
@@ -465,7 +465,7 @@ function SidebarMenuItem({ className, ...props }: React.ComponentProps<"li">) {
 }
 
 const sidebarMenuButtonVariants = cva(
-  "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-lg p-2 text-left text-base md:text-sm text-slate-600 ring-sidebar-ring outline-hidden transition-[width,height,padding,color,background-color] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:p-2! hover:bg-slate-200/60 hover:text-slate-900 focus-visible:ring-2 active:bg-slate-200/80 active:text-slate-950 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-slate-200/60 data-open:hover:text-slate-900 data-active:bg-white data-active:font-medium data-active:text-primary [&_svg]:size-[17px] [&_svg]:shrink-0 [&>span:last-child]:truncate",
+  "peer/menu-button group/menu-button flex w-full items-center gap-2 overflow-hidden rounded-lg p-2 text-left text-base md:text-sm text-slate-600 ring-sidebar-ring outline-hidden transition-[width,height,padding,color,background-color] group-has-data-[sidebar=menu-action]/menu-item:pr-8 group-data-[collapsible=icon]:size-10! group-data-[collapsible=icon]:p-2! hover:bg-slate-200/60 hover:text-slate-900 focus-visible:ring-2 active:bg-slate-200/80 active:text-slate-950 disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-open:hover:bg-slate-200/60 data-open:hover:text-slate-900 data-active:bg-slate-200/70 data-active:font-medium data-active:text-slate-950 [&_svg]:size-[17px] [&_svg]:shrink-0 [&>span:last-child]:truncate",
   {
     variants: {
       variant: {

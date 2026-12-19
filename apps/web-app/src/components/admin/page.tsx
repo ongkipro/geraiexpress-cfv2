@@ -83,7 +83,7 @@ export type Trend = { value: number; label: string; goodWhen?: "up" | "down" }
  */
 export function MetricCard({ label, value, trend, footer, to, tone, icon: Icon }: { label: string; value: ReactNode; trend?: Trend | null; footer?: ReactNode; to?: string; tone?: "warn"; icon?: typeof ArrowUpRightIcon }) {
   const body = (
-    <Card className={cn("h-full gap-0 p-4 md:p-5", to && "transition-colors group-hover/metric:border-slate-300 group-hover/metric:bg-slate-50/60 group-active/metric:bg-slate-100/70")}>
+    <Card data-metric className={cn("h-full gap-0 p-4 md:p-5", to && "transition-colors group-hover/metric:border-slate-300 group-hover/metric:bg-slate-50/60 group-active/metric:bg-slate-100/70")}>
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
           {Icon ? <Icon aria-hidden className="size-3.5 shrink-0" /> : null}
@@ -97,7 +97,7 @@ export function MetricCard({ label, value, trend, footer, to, tone, icon: Icon }
     </Card>
   )
   return to ? (
-    <Link {...(linkTo(to) as { to: string })} className="group/metric block rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+    <Link {...(linkTo(to) as { to: string })} data-metric-link className="group/metric block rounded-xl focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
       {body}
     </Link>
   ) : (
@@ -125,9 +125,12 @@ export function TrendBadge({ trend }: { trend: Trend }) {
   )
 }
 
-/** Grid for MetricCards: 2 columns on phones (with an odd 3rd tile spanning full width), `cols` on wide screens. */
+/**
+ * DEC-277 segmented stat strip (volum-admin): MetricCards share one bordered panel split by 1 px rules (the panel's
+ * grey shows through a 1 px gap). 2 columns on phones (an odd 3rd tile spans full width), `cols` on wide screens.
+ */
 export function MetricGrid({ children, cols = 4 }: { children: ReactNode; cols?: 3 | 4 }) {
-  return <div className={cn("grid grid-cols-2 gap-2.5 sm:gap-3", cols === 4 ? "xl:grid-cols-4" : "lg:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1")}>{children}</div>
+  return <div className={cn("grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 [&_[data-metric]]:rounded-none [&_[data-metric]]:border-0 [&_[data-metric-link]]:rounded-none [&_[data-metric-link]]:focus-visible:ring-inset", cols === 4 ? "xl:grid-cols-4" : "lg:grid-cols-3 [&>*:last-child:nth-child(odd)]:col-span-2 lg:[&>*:last-child:nth-child(odd)]:col-span-1")}>{children}</div>
 }
 
 const DOT = { safe: "bg-safe", warn: "bg-warn", danger: "bg-danger", muted: "bg-muted-foreground", primary: "bg-primary" } as const
@@ -354,7 +357,7 @@ export function CopyField({ label, value, action, copyLabel = "Salin" }: { label
 export function Panel({ as = "section", className, children, ...rest }: { as?: "section" | "div" | "form" | "li" | "details" | "dl"; className?: string; children: ReactNode } & Record<string, unknown>) {
   const Tag = as as "section"
   return (
-    <Tag data-slot="card" className={cn("min-w-0 rounded-xl border border-slate-200/85 bg-card p-4 text-sm text-card-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)] md:p-5", className)} {...rest}>
+    <Tag data-slot="card" className={cn("min-w-0 rounded-xl border border-slate-200 bg-card p-4 text-sm text-card-foreground md:p-5", className)} {...rest}>
       {children}
     </Tag>
   )
@@ -363,7 +366,7 @@ export function Panel({ as = "section", className, children, ...rest }: { as?: "
 /** A card list with row dividers (DEC-236): replaces hand-rolled `ul.divide-y.rounded-lg.border.bg-card`. */
 export function ItemList({ className, children, ...rest }: { className?: string; children: ReactNode } & Record<string, unknown>) {
   return (
-    <ul data-slot="card" className={cn("min-w-0 divide-y divide-slate-100 rounded-xl border border-slate-200/85 bg-card text-sm text-card-foreground shadow-[0_1px_2px_rgba(15,23,42,0.03)]", className)} {...rest}>
+    <ul data-slot="card" className={cn("min-w-0 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-card text-sm text-card-foreground", className)} {...rest}>
       {children}
     </ul>
   )

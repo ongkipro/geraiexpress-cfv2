@@ -135,7 +135,8 @@ test("tablet 768: sidebar starts as the icon rail and the trigger opens it", asy
   await seeded(page, "e2e-rapi-rail")
   await page.goto(`${APP}/`)
   const width = () => page.locator("[data-slot=sidebar-container]").evaluate((e) => Math.round(e.getBoundingClientRect().width))
-  await expect.poll(width).toBe(56)
+  // 56 px icon rail + the inset gutter (DEC-277).
+  await expect.poll(width).toBe(74)
   await page.locator("[data-slot=sidebar-trigger]").click()
   await expect.poll(width).toBe(256)
 })
@@ -389,61 +390,50 @@ test("DEC-244: Super Admin periksa ulang, verifikasi diskon, antrean sinkronisas
 })
 
 // DEC-257: full-bleed topbar + centered 1440 px app shell + in-flow sticky sidebar + uniform inner canvas + SSR wide mode.
-test("DEC-257: full-bleed topbar, centered 1440px shell, in-flow sidebar, uniform canvas, SSR wide-mode toggle", async ({ page }, info) => {
+test("DEC-277: inset shell — topbar inside the white panel, sticky full-height sidebar on the canvas, 1440px content, SSR wide-mode toggle", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1280", "ultrawide layout checked once on desktop project")
   await page.setViewportSize({ width: 1920, height: 900 })
   await seeded(page, "e2e-rapi-wide")
   await page.goto(`${APP}/pengaturan/profil`)
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
 
-  // 1. Full-bleed topbar spans viewport; inner rail & app shell center at 1440 px; sidebar is in-flow sticky & aligned.
-  const centered = await page.evaluate(() => {
-    const header = document.querySelector("header")!.getBoundingClientRect()
-    const topInner = document.querySelector("[data-shell-topbar-inner]")!.getBoundingClientRect()
-    const frame = document.querySelector("[data-shell-frame]")!.getBoundingClientRect()
+  // 1. The topbar spans the inset panel (not the viewport); page content is capped at 1440 px; the sidebar is sticky
+  //    from y = 0 on the canvas colour while the panel is white.
+  const r = await page.evaluate(() => {
+    const inset = document.querySelector("[data-slot=sidebar-inset]")!
+    const header = inset.querySelector("header")!.getBoundingClientRect()
     const sidebar = document.querySelector("[data-slot=sidebar-container]")!
-    const sidebarBox = sidebar.getBoundingClientRect()
-    const sidebarStyle = getComputedStyle(sidebar)
-    const bodyBg = getComputedStyle(document.body).backgroundColor
-    const sidebarBg = getComputedStyle(document.querySelector("[data-slot=sidebar-inner]")!).backgroundColor
-    const insetBg = getComputedStyle(document.querySelector("[data-slot=sidebar-inset]")!).backgroundColor
     return {
-      vw: document.documentElement.clientWidth,
+      insetW: inset.getBoundingClientRect().width,
       headerW: header.width,
       headerH: header.height,
-      topInnerW: topInner.width,
-      topInnerX: topInner.left,
-      frameW: frame.width,
-      frameX: frame.left,
-      sidebarPos: sidebarStyle.position,
-      sidebarX: sidebarBox.left,
-      sidebarY: sidebarBox.top,
-      sidebarW: sidebarBox.width,
-      bodyBg,
-      sidebarBg,
-      insetBg,
+      mainW: inset.querySelector("main")!.getBoundingClientRect().width,
+      sidebarPos: getComputedStyle(sidebar).position,
+      sidebarY: Math.round(sidebar.getBoundingClientRect().top),
+      sidebarW: Math.round(sidebar.getBoundingClientRect().width),
+      canvasBg: getComputedStyle(document.querySelector("[data-shell-frame]")!).backgroundColor,
+      sidebarBg: getComputedStyle(document.querySelector("[data-slot=sidebar-inner]")!).backgroundColor,
+      insetBg: getComputedStyle(inset).backgroundColor,
       wideAttr: document.documentElement.dataset.shellWide ?? null,
     }
   })
-  expect(centered.headerW).toBe(centered.vw)
-  expect(centered.headerH).toBe(64)
-  expect(centered.topInnerW).toBe(1440)
-  expect(centered.frameW).toBe(1440)
-  expect(Math.abs(centered.topInnerX - centered.frameX)).toBeLessThan(1)
-  expect(centered.sidebarPos).toBe("sticky")
-  expect(Math.abs(centered.sidebarX - centered.frameX)).toBeLessThan(1)
-  expect(centered.sidebarY).toBe(64)
-  expect(centered.sidebarW).toBe(256)
-  expect(centered.sidebarBg).toBe(centered.bodyBg)
-  expect(centered.insetBg).toBe(centered.bodyBg)
-  expect(centered.wideAttr).toBeNull()
+  expect(Math.abs(r.headerW - r.insetW)).toBeLessThan(3)
+  expect(r.headerH).toBe(56)
+  expect(r.mainW).toBe(1440)
+  expect(r.sidebarPos).toBe("sticky")
+  expect(r.sidebarY).toBe(0)
+  expect(r.sidebarW).toBe(256)
+  expect(r.sidebarBg).toBe(r.canvasBg)
+  expect(r.insetBg).toBe("rgb(255, 255, 255)")
+  expect(r.insetBg).not.toBe(r.canvasBg)
+  expect(r.wideAttr).toBeNull()
 
-  // 2. Sticky in-flow sidebar stays pinned at y = 64 while scrolling, and Ctrl+B collapses 256 -> 56 -> 256.
+  // 2. The sticky sidebar stays at y = 0 while scrolling, and Ctrl+B collapses 256 -> 74 (56 px rail + inset gutter) -> 256.
   await page.evaluate(() => window.scrollTo(0, 600))
-  expect(await page.locator("[data-slot=sidebar-container]").evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBe(64)
+  expect(await page.locator("[data-slot=sidebar-container]").evaluate((e) => Math.round(e.getBoundingClientRect().top))).toBe(0)
   await page.evaluate(() => window.scrollTo(0, 0))
   await page.keyboard.press("Control+b")
-  await expect.poll(() => page.locator("[data-slot=sidebar-container]").evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(56)
+  await expect.poll(() => page.locator("[data-slot=sidebar-container]").evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(74)
   await page.keyboard.press("Control+b")
   await expect.poll(() => page.locator("[data-slot=sidebar-container]").evaluate((e) => Math.round(e.getBoundingClientRect().width))).toBe(256)
 
@@ -455,20 +445,18 @@ test("DEC-257: full-bleed topbar, centered 1440px shell, in-flow sidebar, unifor
   await toggle.click()
   await expect(toggle).toHaveAttribute("aria-pressed", "true")
   expect(await page.evaluate(() => document.documentElement.dataset.shellWide)).toBe("1")
-  expect(await page.locator("[data-shell-frame]").evaluate((e) => e.getBoundingClientRect().width)).toBeGreaterThan(1440)
+  expect(await page.locator("[data-slot=sidebar-inset] main").evaluate((e) => e.getBoundingClientRect().width)).toBeGreaterThan(1440)
 
   // Verify SSR HTML itself carries data-shell-wide="1" on reload (true SSR wide mode).
   const reloadRes = await page.reload()
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
   expect(await reloadRes!.text()).toContain('data-shell-wide="1"')
-  const wideRects = await page.evaluate(() => ({
-    vw: document.documentElement.clientWidth,
-    topInnerW: document.querySelector("[data-shell-topbar-inner]")!.getBoundingClientRect().width,
-    frameW: document.querySelector("[data-shell-frame]")!.getBoundingClientRect().width,
-    sidebarX: document.querySelector("[data-slot=sidebar-container]")!.getBoundingClientRect().left,
-  }))
-  expect(wideRects.topInnerW).toBe(wideRects.vw)
-  expect(wideRects.frameW).toBe(wideRects.vw)
+  const wideRects = await page.evaluate(() => {
+    const inset = document.querySelector("[data-slot=sidebar-inset]")!
+    return { insetW: inset.getBoundingClientRect().width, mainW: inset.querySelector("main")!.getBoundingClientRect().width, sidebarX: document.querySelector("[data-slot=sidebar-container]")!.getBoundingClientRect().left }
+  })
+  // Wide mode: content fills the panel (only the panel's own border remains).
+  expect(wideRects.insetW - wideRects.mainW).toBeLessThan(3)
   expect(wideRects.sidebarX).toBe(0)
 
   // 4. Cross-host isolation: app. gx_wide=1 must never leak onto owner. (host-only cookie), and owner. toggles cleanly.
@@ -477,13 +465,13 @@ test("DEC-257: full-bleed topbar, centered 1440px shell, in-flow sidebar, unifor
   await page.goto(`${OWNER}/internal/dev/preview?token=${ops}&as=${encodeURIComponent(admin)}&to=%2Fgerai`)
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.dataset.shellWide ?? null)).toBeNull()
-  expect(await page.locator("[data-shell-frame]").evaluate((e) => e.getBoundingClientRect().width)).toBe(1440)
+  expect(await page.locator("[data-slot=sidebar-inset] main").evaluate((e) => e.getBoundingClientRect().width)).toBe(1440)
   await page.locator("[data-shell-wide-toggle]").click()
   await expect(page.locator("[data-shell-wide-toggle]")).toHaveAttribute("aria-pressed", "true")
   const ownerReload = await page.reload()
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
   expect(await ownerReload!.text()).toContain('data-shell-wide="1"')
-  expect(await page.locator("[data-shell-frame]").evaluate((e) => e.getBoundingClientRect().width)).toBeGreaterThan(1440)
+  expect(await page.locator("[data-slot=sidebar-inset] main").evaluate((e) => e.getBoundingClientRect().width)).toBeGreaterThan(1440)
 
   // 5. Toggle back to standard 1440 px via AccountMenu radio and confirm SSR clears data-shell-wide.
   await page.getByRole("button", { name: "Menu akun" }).click()
@@ -492,7 +480,7 @@ test("DEC-257: full-bleed topbar, centered 1440px shell, in-flow sidebar, unifor
   await page.reload()
   await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.dataset.shellWide ?? null)).toBeNull()
-  expect(await page.locator("[data-shell-frame]").evaluate((e) => e.getBoundingClientRect().width)).toBe(1440)
+  expect(await page.locator("[data-slot=sidebar-inset] main").evaluate((e) => e.getBoundingClientRect().width)).toBe(1440)
 })
 
 // DEC-260 (TASK-723): the phone header keeps four items (menu, full title, search, avatar); notifications and the

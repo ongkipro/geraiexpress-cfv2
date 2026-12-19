@@ -225,7 +225,7 @@ export function AdminShell({
         // Visual 07 §1.2: 768–1023 px starts on the 56 px icon rail; the trigger and Ctrl+B still open it.
         // lazy: read once on load — a window resized across 1024 px keeps its state until the next load.
         defaultOpen={window.matchMedia("(min-width: 1024px)").matches}
-        className="flex-col bg-background"
+        className="flex-col bg-sidebar"
         // A link opened while the phone search is up (header, account menu, sidebar) ends it — also one to the page
         // already open, which changes no URL (codex R2). React events reach here from portalled menus too.
         onClickCapture={(e) => {
@@ -233,66 +233,10 @@ export function AdminShell({
           if (phoneSearch && t.closest("a[href]:not([target=_blank])") && !t.closest("[data-phone-search]")) closeSearch(false)
         }}
       >
-        {/* DEC-257 full-bleed topbar: spans 100% viewport width with a centered inner rail (`max-w-(--shell-max-w)`:
-            1440 px default, full width in SSR wide mode) aligned directly over the in-flow sidebar + main shell. */}
-        <header className="sticky top-(--vv-top,0px) z-30 h-16 w-full shrink-0 border-b border-slate-200/80 bg-white/95 backdrop-blur">
-          <div
-            data-shell-topbar-inner
-            className="mx-auto flex h-full w-full max-w-(--shell-max-w) items-center gap-2 px-2 md:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(240px,360px)_minmax(0,1fr)] lg:gap-4 lg:in-data-text:grid-cols-[minmax(0,1fr)_minmax(200px,300px)_minmax(0,1fr)] xl:px-4 xl:in-data-text:grid-cols-[minmax(0,1fr)_minmax(240px,360px)_minmax(0,1fr)]"
-          >
-            <div className="flex min-w-0 items-center gap-2">
-              <SidebarTrigger className="size-11 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 md:size-9" />
-              <span aria-hidden className="hidden h-4 w-px shrink-0 bg-slate-200 md:block" />
-              <SiteBreadcrumb crumbs={crumbs} />
-            </div>
-            <button
-              type="button"
-              ref={searchBar}
-              data-shell-search
-              onClick={openSearch}
-              className="group hidden h-9 w-full items-center gap-2.5 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3 text-left text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors hover:border-slate-300 hover:bg-slate-100/70 hover:text-slate-800 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none lg:flex"
-            >
-              <SearchIcon aria-hidden className="size-4 shrink-0 text-slate-400" />
-              <span className="min-w-0 flex-1 truncate">{searchPlaceholder}</span>
-              <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-sans text-xs font-medium text-slate-500">{shortcutLabel()}</kbd>
-            </button>
-            <div className="ml-auto flex min-w-0 shrink-0 items-center justify-end gap-1 md:gap-1.5 lg:ml-0">
-              <button
-                ref={searchButton}
-                type="button"
-                onClick={() => (phoneSearch ? closeSearch(true) : openSearch())}
-                aria-label={searchPlaceholder.replace(/…$/, "")}
-                aria-expanded={phone ? phoneSearch : undefined}
-                aria-controls={phoneSearch ? "phone-search" : undefined}
-                className="grid size-11 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:size-9 lg:hidden"
-              >
-                <SearchIcon aria-hidden className="size-[18px]" />
-              </button>
-              {toolbar}
-              {/* Visible only above 1440 px where centered vs wide mode actually changes width; also in AccountMenu. */}
-              <button
-                type="button"
-                data-shell-wide-toggle
-                aria-pressed={wide}
-                aria-label="Mode lebar penuh"
-                title={wide ? "Kembali ke lebar standar (1440px)" : "Aktifkan mode lebar penuh"}
-                onClick={() => updateWide(!wide)}
-                className={cn(
-                  "hidden size-9 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none min-[1441px]:inline-flex",
-                  wide ? "bg-accent text-primary hover:bg-accent/80 active:bg-primary/15" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70",
-                )}
-              >
-                {wide ? <Minimize2Icon aria-hidden className="size-4" /> : <Maximize2Icon aria-hidden className="size-4" />}
-              </button>
-              <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-slate-200/80 sm:block" />
-              <AccountMenu {...user} wide={wide} onWideChange={updateWide} />
-            </div>
-          </div>
-        </header>
-
-        {/* Centered App Shell (`max-w-[1440px]` default, full-width in SSR wide mode) on a uniform `#F6F7F9` canvas. */}
-        <div data-admin-shell data-shell-frame className="mx-auto flex w-full max-w-(--shell-max-w) flex-1 bg-background">
-          <Sidebar collapsible="icon" className="border-r border-slate-200/70">
+        {/* DEC-277 inset shell (volum-admin): the sidebar sits on the #FAFAFA canvas, the page is one white rounded panel
+            with its sticky topbar inside; page content keeps `--shell-max-w` (1440 px default, none in SSR wide mode). */}
+        <div data-admin-shell data-shell-frame className="flex w-full flex-1 bg-sidebar">
+          <Sidebar collapsible="icon" variant="inset">
             <SidebarHeader className="gap-1.5 px-3 pt-2.5 pb-0.5">
               {brand}
               {quickActions ? <div className="group-data-[collapsible=icon]:hidden">{quickActions}</div> : null}
@@ -313,9 +257,63 @@ export function AdminShell({
             </SidebarContent>
             {sidebarStatus ? <SidebarFooter className="px-3 py-2 group-data-[collapsible=icon]:hidden">{sidebarStatus}</SidebarFooter> : null}
           </Sidebar>
-          <SidebarInset className="min-w-0 bg-background">
+          <SidebarInset className="min-w-0 border-slate-200 bg-background md:border md:shadow-none">
+            <header className="sticky top-(--vv-top,0px) z-30 h-14 w-full shrink-0 border-b border-slate-200 bg-white/95 backdrop-blur md:rounded-t-xl md:h-14">
+              <div
+                data-shell-topbar-inner
+                className="flex h-full w-full items-center gap-2 px-2 md:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(180px,340px)_auto] lg:gap-3 xl:px-4"
+              >
+                <div className="flex min-w-0 items-center gap-2">
+                  <SidebarTrigger className="size-11 rounded-lg text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 md:size-9" />
+                  <span aria-hidden className="hidden h-4 w-px shrink-0 bg-slate-200 md:block" />
+                  <SiteBreadcrumb crumbs={crumbs} />
+                </div>
+                <button
+                  type="button"
+                  ref={searchBar}
+                  data-shell-search
+                  onClick={openSearch}
+                  className="group hidden h-9 w-full items-center gap-2.5 rounded-lg border border-slate-200/90 bg-slate-50/80 px-3 text-left text-sm text-slate-500 shadow-[0_1px_2px_rgba(15,23,42,0.02)] transition-colors hover:border-slate-300 hover:bg-slate-100/70 hover:text-slate-800 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none lg:flex"
+                >
+                  <SearchIcon aria-hidden className="size-4 shrink-0 text-slate-400" />
+                  <span className="min-w-0 flex-1 truncate">{searchPlaceholder}</span>
+                  <kbd className="rounded border border-slate-200 bg-white px-1.5 py-0.5 font-sans text-xs font-medium text-slate-500">{shortcutLabel()}</kbd>
+                </button>
+                <div className="ml-auto flex min-w-0 shrink-0 items-center justify-end gap-1 md:gap-1.5 lg:ml-0">
+                  <button
+                    ref={searchButton}
+                    type="button"
+                    onClick={() => (phoneSearch ? closeSearch(true) : openSearch())}
+                    aria-label={searchPlaceholder.replace(/…$/, "")}
+                    aria-expanded={phone ? phoneSearch : undefined}
+                    aria-controls={phoneSearch ? "phone-search" : undefined}
+                    className="grid size-11 place-items-center rounded-lg text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:size-9 lg:hidden"
+                  >
+                    <SearchIcon aria-hidden className="size-[18px]" />
+                  </button>
+                  {toolbar}
+                  {/* Visible only above 1440 px where centered vs wide mode actually changes width; also in AccountMenu. */}
+                  <button
+                    type="button"
+                    data-shell-wide-toggle
+                    aria-pressed={wide}
+                    aria-label="Mode lebar penuh"
+                    title={wide ? "Kembali ke lebar standar (1440px)" : "Aktifkan mode lebar penuh"}
+                    onClick={() => updateWide(!wide)}
+                    className={cn(
+                      "hidden size-9 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none min-[1441px]:inline-flex",
+                      wide ? "bg-accent text-primary hover:bg-accent/80 active:bg-primary/15" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70",
+                    )}
+                  >
+                    {wide ? <Minimize2Icon aria-hidden className="size-4" /> : <Maximize2Icon aria-hidden className="size-4" />}
+                  </button>
+                  <span aria-hidden className="mx-0.5 hidden h-5 w-px bg-slate-200/80 sm:block" />
+                  <AccountMenu {...user} wide={wide} onWideChange={updateWide} />
+                </div>
+              </div>
+            </header>
             {phoneSearch ? <PhoneSearch search={search} placeholder={searchPlaceholder} onCancel={() => closeSearch(true)} /> : null}
-            <main hidden={phoneSearch} className={cn("w-full min-w-0 flex-1 px-4 pt-5 pb-8 md:px-6 md:pt-6 xl:px-8", bottomBar && "pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8")}>{children}</main>
+            <main hidden={phoneSearch} className={cn("mx-auto w-full max-w-(--shell-max-w) min-w-0 flex-1 px-4 pt-5 pb-8 md:px-6 md:pt-6 xl:px-8", bottomBar && "pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8")}>{children}</main>
             {phoneSearch ? null : bottomBar}
           </SidebarInset>
         </div>
@@ -586,7 +584,7 @@ function PhoneSearch({ search, placeholder, onCancel }: { search: CommandSearch;
         }
       }}
     >
-      <div className="sticky top-[calc(4rem+var(--vv-top,0px))] z-20 flex items-center gap-2 border-b border-slate-200/80 bg-white px-3 py-2">
+      <div className="sticky top-[calc(3.5rem+var(--vv-top,0px))] z-20 flex items-center gap-2 border-b border-slate-200/80 bg-white px-3 py-2">
         <div className="relative min-w-0 flex-1">
           <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-slate-400" />
           <input
@@ -780,7 +778,7 @@ export function SidebarStatusCard({ title, rows, link }: { title: string; rows: 
   return (
     <div className="border-t border-slate-200/80 px-2 pt-3">
       <div className="mb-1.5 flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">{title}</p>
+        <p className="text-xs font-medium text-muted-foreground">{title}</p>
         {link ? (
           <Link to={link.to} onClick={() => isMobile && setOpenMobile(false)} className="inline-flex min-h-11 items-center text-xs font-medium text-primary underline-offset-4 transition-colors hover:underline active:opacity-80 md:min-h-6">
             {link.label}

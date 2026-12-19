@@ -372,7 +372,8 @@ function WorkCard({ groups }: { groups: WorkGroup[] }) {
 function Figures({ label, children }: { label: string; children: ReactNode }) {
   return (
     <section aria-label={label} className="@container">
-      <div className="grid grid-cols-2 gap-x-4 gap-y-3 @[640px]:grid-cols-3 @[880px]:auto-cols-fr @[880px]:grid-flow-col @[880px]:grid-cols-none">{children}</div>
+      {/* DEC-277 segmented stat strip (volum-admin): one bordered panel split by 1 px rules. */}
+      <div className="grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200 @[640px]:grid-cols-3 @[880px]:auto-cols-fr @[880px]:grid-flow-col @[880px]:grid-cols-none [&>*:last-child:nth-child(odd)]:col-span-2 @[640px]:[&>*:last-child:nth-child(odd)]:col-span-1">{children}</div>
     </section>
   )
 }
@@ -388,10 +389,10 @@ function Figure({ label, value, trend, footer, to, warn }: { label: string; valu
       {footer ? <span className="mt-0.5 line-clamp-2 text-xs text-muted-foreground tabular-nums">{footer}</span> : null}
     </>
   )
-  const box = "-mx-2 block min-w-0 rounded-lg px-2 py-1.5"
+  const box = "block h-full min-w-0 bg-card px-4 py-3.5"
   return to ? (
-    <div>
-      <Link {...(linkTo(to) as { to: string })} className={`${box} transition-colors hover:bg-slate-100/70 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none`}>
+    <div className="bg-card">
+      <Link {...(linkTo(to) as { to: string })} className={`${box} transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none`}>
         {body}
       </Link>
     </div>

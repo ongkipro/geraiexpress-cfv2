@@ -42,6 +42,14 @@ tenant B's record).
   `UNKNOWN_TARGET` (object on the previous Worker version, seen on staging 2026-12-19) as a stale isolate to retry, not
   `recovery`. Checks: typecheck/lint 0; Workers analytics + do-migrate + exceptions 19/19; web unit 63/63; e2e
   kendala + admin-shell + tiket 18 passed / 24 skipped by design, new kendala case 4 passed.
+- **TASK-754 (DEC-277 volum-admin visual system, R2) — DONE 2026-12-19:** owner "Rombak UI/UX-nya admin dashboard pakai
+  volum admin". Tokens (`styles/theme.css`: zinc surfaces, slate→zinc remap, radius 10 px, white page), inset shell
+  (`components/admin/shell.tsx`, `components/ui/sidebar.tsx`: sidebar sticky full height on the canvas, topbar inside the
+  panel, 56 px, content capped by `--shell-max-w`), segmented `MetricGrid` and Beranda figures, borderless-shadow cards,
+  sentence-case table heads and sidebar labels; both consoles. The DEC-257 geometry e2e is rewritten for DEC-277 and the
+  tablet rail measures 74 px. Checks: typecheck/lint 0; admin-shell e2e (DEC-277 + tablet rail) pass; screenshots of
+  Beranda, Kiriman, Kasir, Keuangan, Tiket, Pengaturan, Super Admin at 390/768/1280 reviewed; full suite runs in the
+  staging deploy.
 - **TASK-753 (DEC-276 slice 2: list freshness, slug params kept as typed, R1) — DONE 2026-12-19:** owner "Lanjut
   staging". Kiriman list header shows `Diperbarui HH.mm WIB` and re-reads on tab return after 5 min (visual 11 §5);
   `?lihat=` and `?pilih=` are read raw (`rawParam`), so a numeric-looking slug such as `2e45678` stays a string (closes

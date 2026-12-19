@@ -1,6 +1,6 @@
-/* Direction A (DESIGN.md, DEC-222) on the DEC-239 desk scale: system UI stack, Mengantar blue, light only. The page
-   canvas is cool slate #F6F7F9 and the sidebar shares it (DEC-257, active row a white pill); topbar and cards are white
-   and sit on it. Shared by both SPAs. */
+/* DEC-277 (volum-admin visual system) on the DEC-239 desk scale: neutral zinc surfaces, Mengantar blue kept for the
+   action colour and focus ring, light only. The sidebar sits on the #FAFAFA canvas and the page is one white inset
+   panel; cards are white with a 1 px border and no shadow. Shared by both SPAs. */
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
@@ -66,41 +66,54 @@
   --radius-2xl: calc(var(--radius) * 1.5);
   --radius-3xl: calc(var(--radius) * 1.5);
   --radius-4xl: calc(var(--radius) * 1.5);
+  /* DEC-277: the codebase's `slate-*` utilities render as volum-admin's neutral zinc (one remap instead of renaming
+     hundreds of classes). Status colours (safe/warn/danger) are separate tokens and unchanged. */
+  --color-slate-50: #fafafa;
+  --color-slate-100: #f4f4f5;
+  --color-slate-200: #e4e4e7;
+  --color-slate-300: #d4d4d8;
+  --color-slate-400: #a1a1aa;
+  --color-slate-500: #68686f;
+  --color-slate-600: #52525b;
+  --color-slate-700: #3f3f46;
+  --color-slate-800: #27272a;
+  --color-slate-900: #18181b;
+  --color-slate-950: #09090b;
 }
 
 :root {
   color-scheme: light;
-  --background: #f6f7f9;
-  --foreground: #203551;
+  --background: #ffffff;
+  --foreground: #18181b;
   --card: #ffffff;
-  --card-foreground: #203551;
+  --card-foreground: #18181b;
   --popover: #ffffff;
-  --popover-foreground: #203551;
+  --popover-foreground: #18181b;
   --primary: #2e47ba;
   --primary-foreground: #ffffff;
-  --secondary: #eef1fb;
-  --secondary-foreground: #2e47ba;
-  --muted: #f1f5f9;
-  --muted-foreground: #55657d;
-  --accent: #eef1fb;
-  --accent-foreground: #2e47ba;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #68686f;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
   --destructive: #c92a2a;
-  --border: #e2e8f0;
-  --input: #7b879c;
+  --border: #e4e4e7;
+  --input: #8e8e98;
   --ring: #2e47ba;
   --chart-1: #2e47ba;
   --chart-2: #e07a2f;
   --chart-3: #1e7e34;
   --chart-4: #6b2fba;
-  --chart-5: #55657d;
-  --radius: 0.5rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #203551;
+  --chart-5: #68686f;
+  --radius: 0.625rem;
+  --sidebar: #fafafa;
+  --sidebar-foreground: #18181b;
   --sidebar-primary: #2e47ba;
   --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #eef1fb;
-  --sidebar-accent-foreground: #2e47ba;
-  --sidebar-border: #e3e8f0;
+  --sidebar-accent: #ececee;
+  --sidebar-accent-foreground: #18181b;
+  --sidebar-border: #e4e4e7;
   --sidebar-ring: #2e47ba;
   --safe: #1e7e34;
   --safe-bg: #eaf7ed;
