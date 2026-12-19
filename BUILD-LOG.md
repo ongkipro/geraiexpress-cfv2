@@ -2663,3 +2663,6 @@ the rest. Each finding was checked in the code before it was changed.
   TASK-755): local CI PASS (unit 341/35, Workers 612/73, e2e 222 passed); Worker
   `17154faf-77e9-4236-af97-f2b3f3d1fb09`; `do:migrate` PASS (already current 2); probes PASS 5/5. The first attempt
   stopped at the clean-tree guard (uncommitted edits), nothing deployed.
+- Staging `2f10272` (DEC-279 tablet Beranda + coloured MetricCard icons, TASK-756): local CI PASS (unit 341/35, Workers
+  612/73, e2e 222 passed); Worker `d40edbe4-0e42-4aab-b743-1d6c8de9f649`; `do:migrate` PASS (already current 2); probes
+  PASS 5/5.

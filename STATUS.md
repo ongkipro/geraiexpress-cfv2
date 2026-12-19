@@ -19,8 +19,8 @@ Production for both waits for the owner's approval.
 
 **DEC-277..279 visual overhaul 2026-12-19/20 (TASK-754..756):** volum-admin inset shell and zinc surfaces, brand-blue
 colour layer (tinted status chips, coloured queues, tab counts, figure icons on every dashboard page), phone-only and
-tablet Beranda compositions (`docs/visual/11` §7–§8). TASK-754/755 on staging (`7df6012`, Worker `17154faf`); TASK-756
-follows. Production waits for the owner's approval.
+tablet Beranda compositions (`docs/visual/11` §7–§8). TASK-754..756 on staging (`2f10272`, Worker
+`d40edbe4`). Production waits for the owner's approval.
 
 **TASK-745 (Tiket, R3) built 2026-12-19, on its way to staging:** contract (DEC-275, spec 04 §4, visual 06 §5);
 backend and frontend built in parallel and integrated; inbox UX benchmark (`docs/research/04-TIKET-INBOX-UX-BENCHMARK.md`)
