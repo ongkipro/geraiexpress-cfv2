@@ -241,6 +241,7 @@ function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initi
     <Panel className="flex min-w-0 flex-col gap-3" aria-labelledby={`pihak-${kind}`}>
       <StepTitle
         n={n}
+        done={!!value}
         id={`pihak-${kind}`}
         title={label}
         action={
@@ -642,6 +643,15 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRe
         <p role="status" className="rounded-lg border border-primary/20 bg-accent px-3 py-2 text-sm text-slate-700">Kiriman dari rumah <span className="font-semibold tabular-nums">INV {claim.slug.toUpperCase()}</span>: tujuan, berat, pengirim dan penerima sudah terisi. Timbang ulang paket, lalu pilih ekspedisi.</p>
       ) : null}
       {claimLoadError ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{claimLoadError}</p> : null}
+      <KasirProgress
+        steps={[
+          { label: "Pengirim", target: "pihak-senders", done: !!sender },
+          { label: "Penerima", target: "pihak-recipients", done: !!recipient },
+          { label: "Paket", target: "paket-judul", done: !!content.trim() },
+          { label: "Ekspedisi", target: "pilih-ekspedisi", done: !!card },
+          { label: "Bayar", target: "ringkasan-judul", done: !!card && ack },
+        ]}
+      />
 
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_22rem] xl:grid-cols-[minmax(0,1fr)_24.5rem]">
         {/* Left column: sequential counter input flow (1. Pengirim & 2. Penerima → 3. Detail Paket → 4. Pilihan Ekspedisi) */}
@@ -670,7 +680,7 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRe
           </div>
 
           <Panel className="flex min-w-0 flex-col gap-3" aria-labelledby="paket-judul">
-            <StepTitle n={3} id="paket-judul" title="Detail Paket" />
+            <StepTitle n={3} id="paket-judul" title="Detail Paket" done={!!content.trim()} />
             <PackageFields
               f={f}
               extraFilled={!!note}
@@ -714,7 +724,7 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRe
         {/* Right column: sticky live summary, payment & checkout */}
         <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20">
           <Panel className="flex flex-col gap-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto" aria-labelledby="ringkasan-judul">
-            <StepTitle n={5} id="ringkasan-judul" title="Ringkasan & Pembayaran" action={frozen ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 tabular-nums">INV {frozen.slug.toUpperCase()}</span> : null} />
+            <StepTitle n={5} id="ringkasan-judul" title="Ringkasan & Pembayaran" done={!!card && ack} action={frozen ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 tabular-nums">INV {frozen.slug.toUpperCase()}</span> : null} />
 
             {/* Compact live checklist so operator immediately sees what is filled */}
             {/* Desk only: on phones steps 1–3 sit right above, so the checklist would repeat them. */}
@@ -759,9 +769,10 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRe
                       {sel.req.mode !== "dfod" ? <Row label="Estimasi cair ke pengirim" value={rp(card.senderCodPayableIdr)} /> : null}
                     </>
                   ) : null}
-                  <div className="mt-1.5 flex items-baseline justify-between gap-3 border-t border-dashed border-slate-300 pt-2.5">
-                    <dt className="text-sm font-semibold text-slate-900">Bayar di loket</dt>
-                    <dd className="text-2xl font-bold text-slate-950">{rp(due)}</dd>
+                  {/* DEC-280: the amount to collect is the one brand-blue figure on the counter. */}
+                  <div className="mt-1.5 flex items-baseline justify-between gap-3 rounded-lg bg-brand-tint px-3 py-2.5">
+                    <dt className="text-sm font-semibold text-primary">Bayar di loket</dt>
+                    <dd className="text-2xl font-bold text-primary">{rp(due)}</dd>
                   </div>
                 </dl>
 
@@ -824,7 +835,7 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRe
       </div>
       {card ? (
         <div data-commit-bar className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t border-slate-200/80 bg-white/95 p-3 backdrop-blur lg:hidden">
-          <span className="flex flex-col text-sm tabular-nums"><span className="text-xs text-muted-foreground">Bayar di loket</span><strong className="text-base md:text-sm">{rp(due)}</strong></span>
+          <span className="flex flex-col text-sm tabular-nums"><span className="text-xs text-muted-foreground">Bayar di loket</span><strong className="text-lg text-primary">{rp(due)}</strong></span>
           <Button className="flex-1" size="lg" onClick={submit} disabled={disabled}>
             {pending ? "Memproses…" : alreadyPaid ? "Terbitkan & Cetak" : needPay ? "Tandai Lunas & Cetak" : "Simpan & Cetak"}
           </Button>
@@ -898,3 +909,45 @@ function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Is
     </div>
   )
 }
+
+/**
+ * DEC-280 counter progress: the five steps as one bar (ClickUp/monday progress), finished steps green, the next one
+ * blue; a tap scrolls to that step. Sticky under the topbar on phones and tablets, inline on desktop.
+ */
+function KasirProgress({ steps }: { steps: Array<{ label: string; target: string; done: boolean }> }) {
+  const next = steps.findIndex((s) => !s.done)
+  const doneCount = steps.filter((s) => s.done).length
+  const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+  return (
+    <nav aria-label="Langkah kiriman" className="sticky top-[calc(3.5rem+var(--vv-top,0px))] z-20 -mx-4 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6 lg:static lg:mx-0 lg:rounded-xl lg:border lg:px-3">
+      <div className="mb-1.5 flex items-center justify-between text-xs lg:hidden">
+        <span className="font-medium text-slate-700">{doneCount === steps.length ? "Siap dicetak" : `Langkah ${next + 1} dari ${steps.length}`}</span>
+        <span className="text-muted-foreground tabular-nums">{doneCount}/{steps.length} selesai</span>
+      </div>
+      <div aria-hidden className="mb-2 h-1 overflow-hidden rounded-full bg-slate-100 lg:hidden">
+        <div className="h-full rounded-full bg-primary transition-[width] duration-300 motion-reduce:transition-none" style={{ width: `${(doneCount / steps.length) * 100}%` }} />
+      </div>
+      <ol className="flex gap-1.5 overflow-x-auto lg:gap-2">
+        {steps.map((s, i) => {
+          const current = i === next
+          return (
+            <li key={s.target} className="flex shrink-0 items-center gap-1.5 lg:flex-1 lg:gap-2">
+              <button
+                type="button"
+                onClick={() => go(s.target)}
+                aria-current={current ? "step" : undefined}
+                className={`flex h-11 items-center gap-2 rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-9 lg:w-full lg:justify-center ${s.done ? "bg-safe-bg text-safe" : current ? "bg-primary text-white" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}
+              >
+                <span aria-hidden className={`grid size-5 place-items-center rounded-full text-xs font-semibold ${s.done ? "bg-safe text-white" : current ? "bg-white text-primary" : "bg-white text-slate-500"}`}>{s.done ? <CheckIcon className="size-3" strokeWidth={3} /> : i + 1}</span>
+                {s.label}
+                <span className="sr-only">{s.done ? " (selesai)" : current ? " (langkah berikutnya)" : ""}</span>
+              </button>
+              {i < steps.length - 1 ? <span aria-hidden className={`hidden h-px w-4 shrink-0 lg:block ${s.done ? "bg-safe" : "bg-slate-200"}`} /> : null}
+            </li>
+          )
+        })}
+      </ol>
+    </nav>
+  )
+}
+

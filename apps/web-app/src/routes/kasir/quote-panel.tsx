@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { cn } from "cn"
-import { EyeIcon, EyeOffIcon, RefreshCwIcon } from "lucide-react"
+import { CheckIcon, EyeIcon, EyeOffIcon, RefreshCwIcon } from "lucide-react"
 import { AreaPicker, type Area } from "../../components/area-picker"
 import { WeightInput } from "../../components/weight-input"
 import { Button } from "../../components/ui/button"
@@ -106,11 +106,12 @@ const serviceOf = (c: QuoteCard) => {
 }
 
 /** Step heading inside a POS card: numbered dot + 14/16px title. */
-export function StepTitle({ n, title, id, action }: { n: number; title: string; id?: string; action?: ReactNode }) {
+/** A numbered step heading; a finished step shows a green check instead of its number (DEC-280). */
+export function StepTitle({ n, title, id, action, done = false }: { n: number; title: string; id?: string; action?: ReactNode; done?: boolean }) {
   return (
     <div className="flex min-h-7 flex-wrap items-center justify-between gap-2">
-      <h2 id={id} className="flex items-center gap-2 text-sm font-semibold text-slate-950 md:text-base">
-        <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">{n}</span>
+      <h2 id={id} className="flex scroll-mt-32 items-center gap-2 text-sm font-semibold text-slate-950 md:text-base">
+        <span aria-hidden className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-semibold text-white transition-colors ${done ? "bg-safe" : "bg-primary"}`}>{done ? <CheckIcon className="size-3.5" strokeWidth={3} /> : n}</span>
         {title}
       </h2>
       {action}
@@ -429,7 +430,7 @@ export function CourierResults({
       <div className="flex flex-col gap-3 border-b border-slate-100 pb-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
-            <StepTitle n={n} title="Pilihan Ekspedisi" id="pilih-ekspedisi" />
+            <StepTitle n={n} title="Pilihan Ekspedisi" id="pilih-ekspedisi" done={!!select?.selected} />
             <span className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs text-slate-600">
               <span className="shrink-0 text-muted-foreground">Tujuan:</span>
               <span className="truncate font-medium text-slate-900">{f.area?.label || "Belum dipilih"}</span>
