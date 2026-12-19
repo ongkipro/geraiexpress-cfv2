@@ -69,11 +69,11 @@ Tracked `ts`, `tsx`, `mjs`, `mts`, `sql`, `sh` files.
 | `e2e/` | Playwright, 29 specs + `fixtures.ts` + `helpers.ts`, four projects (`phone-390`, `tablet-768`, `desktop-1280`, `iphone-webkit`) | 31 · 5,692 |
 | `.github/workflows` | `ci.yml` (push to `main` and every PR: `pnpm check` + `pnpm e2e`), `deploy-staging.yml` (owner-dispatched, secret-less `verify` gate, environment `staging-deploy`, DEC-253), `deploy-production.yml` (manual, environment `production`) | 3 |
 
-Tests (2026-12-19: `pnpm check` run for Vitest, `playwright test --list` for e2e): **315** unit cases in 32 files,
-**590** Workers cases in 71 files, **281** Playwright tests in 29 files over four projects.
+Tests (2026-12-19, TASK-745 at `7f96f57`: `pnpm check` for Vitest, `playwright test --list` for e2e): **339** unit
+cases in 34 files, **610** Workers cases in 73 files, **287** Playwright tests in 30 files over four projects.
 
 Migrations — control (D1): `0000_baseline` … `0027_public_api_events_outcome_index` (28 files). Tenant: `0001_baseline` …
-`0026_normalize_invoice_mirror`; `TENANT_SCHEMA_VERSION` = 26 (the length of `TENANT_MIGRATIONS`).
+`0027_mengantar_tickets` (TASK-745); `TENANT_SCHEMA_VERSION` = 27 (the length of `TENANT_MIGRATIONS`).
 
 ## 3. Runtime hosts
 

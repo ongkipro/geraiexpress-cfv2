@@ -11,8 +11,12 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 ## Now
 
-**TASK-745 (Tiket, R3) in progress 2026-12-19:** contract written (DEC-275, spec 04 §4, visual 06 §5); backend and
-frontend streams run in parallel worktrees, then one integration run, review and staging.
+**TASK-745 (Tiket, R3) built 2026-12-19, on its way to staging:** contract (DEC-275, spec 04 §4, visual 06 §5);
+backend and frontend built in parallel and integrated; inbox UX benchmark (`docs/research/04-TIKET-INBOX-UX-BENCHMARK.md`)
+added oldest-wait-first, tab-return refresh, reply drafts and saved replies. `pnpm check` PASS (unit 338, Workers
+610/610, bundle-audit PASS); e2e tiket + admin-shell 15 passed at 390/768/1280; agy Neon XHigh review 2 rounds, all
+findings fixed (`docs/review/TASK-745/DISPOSITION.md`). Tenant migration 0027: a release with it is roll-forward only
+(DEC-254). Not checked yet: a real Mengantar sandbox round-trip (sandbox host unreachable), a real iPhone keyboard pass.
 
 Earlier today: tree tidied (2026-12-19: `CODEMAP.md` adopted, `SYSTEM-MAP.md` recounted, `prototype/` and
 dead code removed). Latest release `REL-2026-12-17-issue-refusals-hsts` (TASK-747, TASK-748): production Worker
@@ -25,8 +29,8 @@ re-read (sandbox docs host unreachable); last read 2.2.0 on 2026-12-10.
 
 ## Next
 
-1. **TASK-745 (Tiket, R3):** the official Ticket API (Public 2.3.0) is now published; start with the screen contract and
-   role rules, then build (polling, no ticket webhook).
+1. **TASK-745 (Tiket, R3):** staging, then production on the owner's go-ahead; one sandbox ticket round-trip (create,
+   reply, list) once `sandbox.mengantar.com` answers.
 2. **Owner on-device checks (open):**
    - `e8527c4`: one Kiriman Satuan to a printed 58 mm label (tap `Kiriman Satuan` in the sidebar before printing: the
      screen must stay), one Paket Massal of 2–3 rows (one with `Rp. 150.000`), the registration email in Gmail/Outlook.

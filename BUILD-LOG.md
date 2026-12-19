@@ -2625,3 +2625,20 @@ the rest. Each finding was checked in the code before it was changed.
   bundle-audit PASS, e2e 209/209, D1 migration 0027 applied (index present, nothing left to apply), do:migrate 0 / 11
   current, probes 6/6, HSTS `max-age=31536000` on apex/app/owner. Rollback `082abe61`; D1 bookmark
   `00001e37-00000028-00005143-e6870bf6bb0552d6acdd6fe9c644153a` read before the migration.
+- TASK-745 (2026-12-19, R3): `Tiket` — Mengantar tickets and claims (Public API 2.3.0) in the tenant object.
+  - Mirror: headers only (`0027_mengantar_tickets`, `ticket_sync`).
+  - Sync: on read at most every 5 minutes per gerai, plus a 30-minute timer only while a ticket is open.
+  - Create: by INV. Replies are never resent blindly. Cashier cannot file claims and never receives `claimAmountIdr`.
+  - Super Admin sees counts only (audited).
+  - UI: split pane at ≥ 1024 px, a conversation route on phones, the `Buat Tiket` sheet from Detail Kiriman and Kendala.
+  - Built as two parallel streams (backend, frontend), then integrated.
+  - Inbox benchmark (`docs/research/04-TIKET-INBOX-UX-BENCHMARK.md`, 35 sources plus chamjo) added four deltas: `Perlu Dibalas` with the longest wait first, a list re-read on tab return after 5 minutes, per-ticket reply drafts (sessionStorage, per gerai and member, cleared on `Keluar`), and `Template` saved replies inserted at the cursor. It rejected a claim countdown on ticket rows: the deadline is for filing, which Kendala owns.
+  - Review: agy Gemini 4 Neon XHigh, read-only, 2 rounds (`docs/review/TASK-745/`), all fixed.
+    - P1: the sync `mark` could age past Mengantar's 6-month `updatedFrom` range and strand the sync. Fix: clamp to `now − 175 days`.
+    - P2: `isPastDeadline` from the detail read was dropped.
+    - P2: `key_missing` stamped the 5-minute gate.
+    - P2: drafts were not scoped per member and survived `Keluar`.
+    - P2: the client cached `key_missing`.
+  - Checks: `pnpm check` PASS at `4e6f8c5` (unit 338, Workers 610/610 in 73 files, bundle-audit 233 files / 0 maps / 0 secrets); after the r2 fixes, web tiket unit 17/17 and e2e tiket + admin-shell 15 passed at 390/768/1280.
+  - Gotcha: `vite preview` on 8797 collided with another repo's `workerd`; screenshots used 8798.
+  - Not verified: a sandbox round-trip (`sandbox.mengantar.com` unreachable), the keyboard lift on a real iPhone, and `admin-geometry` on `/tiket` (it cannot sign in; desk-scale probes and e2e target sizes stand in).
