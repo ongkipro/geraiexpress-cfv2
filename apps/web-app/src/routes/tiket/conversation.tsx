@@ -10,6 +10,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { Skeleton } from "../../components/ui/skeleton"
 import { Textarea } from "../../components/ui/textarea"
 import { useVisualViewport } from "../../hooks/use-visual-viewport"
+import { useWorkspace } from "../../shell/workspace"
 import { api, ApiError } from "../../lib/api"
 import { courierLabel } from "../../lib/status"
 import { AttachButton, AttachmentList, useAttachments } from "./attachments"
@@ -183,11 +184,13 @@ function Bubble({ from, who, when, attachments, children }: { from: string; who:
 function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
   const qc = useQueryClient()
   const router = useRouter()
-  const [text, setText] = useState(() => readDraft(ticket.ticketId))
+  const w = useWorkspace()
+  const dKey = draftKey(w.tenant.id, w.user.id, ticket.ticketId)
+  const [text, setText] = useState(() => readDraft(dKey))
   const [error, setError] = useState<string | null>(null)
   const area = useRef<HTMLTextAreaElement>(null)
   // The unsent reply survives leaving the ticket (sessionStorage: this tab only).
-  useEffect(() => writeDraft(ticket.ticketId, text), [ticket.ticketId, text])
+  useEffect(() => writeDraft(dKey, text), [dKey, text])
   const [uncertain, setUncertain] = useState(false)
   const [pending, setPending] = useState(false)
   const inFlight = useRef(false)
@@ -210,7 +213,7 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
     try {
       const r = await api<{ ticket: TicketRow }>(`/tickets/${encodeURIComponent(ticket.ticketId)}/reply`, { body: { message: text.trim(), attachments: a.urls.length ? a.urls : undefined } })
       setText("")
-      writeDraft(ticket.ticketId, "")
+      writeDraft(dKey, "")
       a.clear()
       patchRow(qc, ticket.ticketId, r.ticket)
       toast.success("Balasan terkirim ke Mengantar.")
@@ -333,18 +336,18 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
   )
 }
 
-function readDraft(ticketId: string): string {
+function readDraft(key: string): string {
   try {
-    return sessionStorage.getItem(draftKey(ticketId)) ?? ""
+    return sessionStorage.getItem(key) ?? ""
   } catch {
     return ""
   }
 }
 
-function writeDraft(ticketId: string, text: string) {
+function writeDraft(key: string, text: string) {
   try {
-    if (text.trim()) sessionStorage.setItem(draftKey(ticketId), text)
-    else sessionStorage.removeItem(draftKey(ticketId))
+    if (text.trim()) sessionStorage.setItem(key, text)
+    else sessionStorage.removeItem(key)
   } catch {
     // Storage full or blocked: the draft just is not kept.
   }

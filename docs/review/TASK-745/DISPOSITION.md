@@ -13,3 +13,19 @@ Tree hash before and after the run was identical. Verdict: REQUEST_CHANGES (1 ×
 | 6 | P3 | Attachment links not restricted to `https://`, duplicate keys; `waitText` showed a date near WIB midnight | **Fixed.** Chips keep `https://` URLs only, keyed by index; `waitText` formats with `messageTime(retryAt, retryAt)` (clock time). |
 
 Checks after the fixes: `pnpm typecheck`, `pnpm lint` 0; Workers `test/tickets` + `test/migrations` 36/36; web `routes/tiket` 15/15.
+
+## Round 2 (verification)
+
+Same reviewer and mode over `git diff f127993..4e6f8c5` (round-1 fixes plus the UX deltas of
+`docs/research/04-TIKET-INBOX-UX-BENCHMARK.md`). Tree hash unchanged. All six round-1 findings FIXED; two new P2;
+verdict REQUEST_CHANGES.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| R2-1 | P2 | Reply drafts keyed by ticket only and kept after `Keluar`: on a shared counter PC the next member in the same tab sees them | **Fixed.** Key `tiket-draft:<tenantId>:<userId>:<ticketId>`; `logout()` removes every `tiket-draft:` key with the other session drafts. Unit test on the key. |
+| R2-2 | P2 | 5-minute client stale time keeps a `key_missing` answer after the key is saved | **Fixed.** `staleTime` is 0 while `syncState` is `key_missing` (the server makes no upstream call in that state). |
+
+The reviewer confirmed: the clamped mark cannot skip an update; a paused cursor keeps its filters; the key_missing return
+keeps the concurrency claim and the forbidden/failed states; focus refetch adds no upstream call beyond the gate.
+Checks after round 2: typecheck and lint 0; web `routes/tiket` 17/17; e2e `tiket` + `admin-shell` 15 passed at
+390/768/1280 (24 skipped by design); earlier full `pnpm check` at `4e6f8c5`: unit 338, Workers 610/610, bundle-audit PASS.

@@ -19,7 +19,8 @@ export function useTicketList(f: { tab?: TicketTab; type?: TypeFilter; q?: strin
     queryKey: tiketKeys.list(f),
     queryFn: () => api<TicketList>(`/tickets?${listQuery(f)}`),
     // Coming back to the tab re-reads the mirror once the answer is 5 minutes old (the server gate decides any upstream walk).
-    staleTime: 5 * 60_000,
+    // `key_missing` is re-asked at once (the key may have just been saved; the server makes no upstream call then).
+    staleTime: (q) => (q.state.data?.syncState === "key_missing" ? 0 : 5 * 60_000),
     refetchOnWindowFocus: true,
     placeholderData: keepPreviousData,
   })

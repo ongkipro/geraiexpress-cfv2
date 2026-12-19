@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { agoLabel, attachmentChips, attachmentError, claimDeadline, deadlineDate, defaultTab, initialType, insertSnippet, isUncertainReply, listQuery, listTime, messageError, messageTime, parsePage, subjectOf, suggestionFor, typeBlock, type CanCreate } from "./model"
+import { agoLabel, attachmentChips, attachmentError, claimDeadline, deadlineDate, defaultTab, draftKey, initialType, insertSnippet, isUncertainReply, listQuery, listTime, messageError, messageTime, parsePage, subjectOf, suggestionFor, typeBlock, type CanCreate } from "./model"
 
 // 2026-12-19 10:15 WIB = 03:15 UTC.
 const NOW = Date.parse("2026-12-19T03:15:00Z")
@@ -111,4 +111,9 @@ describe("insertSnippet", () => {
     expect(insertSnippet("Paket JX1", "Mohon dicek.")).toEqual({ text: "Paket JX1 Mohon dicek.", caret: 22 })
     expect(insertSnippet("Awal akhir", "TENGAH", 5)).toEqual({ text: "Awal TENGAH akhir", caret: 11 })
   })
+})
+
+it("draft keys are per gerai and member, under the prefix `Keluar` clears (app-shell logout)", () => {
+  expect(draftKey("t1", "u1", "TK1")).toBe("tiket-draft:t1:u1:TK1")
+  expect(draftKey("t1", "u2", "TK1")).not.toBe(draftKey("t1", "u1", "TK1"))
 })

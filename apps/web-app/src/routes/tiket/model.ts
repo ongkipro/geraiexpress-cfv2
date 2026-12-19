@@ -220,8 +220,9 @@ export function insertSnippet(text: string, snippet: string, at = text.length): 
   return { text: next, caret: before.length + lead.length + snippet.length }
 }
 
-/** Unsent reply per ticket, kept for this browser tab only (a shared counter PC forgets it with the tab). */
-export const draftKey = (ticketId: string) => `tiket-draft:${ticketId}`
+/** Unsent reply per ticket, kept for this browser tab only, per gerai and member; `Keluar` clears every one. */
+export const DRAFT_PREFIX = "tiket-draft:"
+export const draftKey = (tenantId: string, userId: string, ticketId: string) => `${DRAFT_PREFIX}${tenantId}:${userId}:${ticketId}`
 export const MAX_ATTACHMENTS = 9
 export const PHOTO_MAX = 2 * 1024 * 1024
 export const VIDEO_MAX = 10 * 1024 * 1024
