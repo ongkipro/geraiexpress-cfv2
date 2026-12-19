@@ -42,6 +42,11 @@ tenant B's record).
   `UNKNOWN_TARGET` (object on the previous Worker version, seen on staging 2026-12-19) as a stale isolate to retry, not
   `recovery`. Checks: typecheck/lint 0; Workers analytics + do-migrate + exceptions 19/19; web unit 63/63; e2e
   kendala + admin-shell + tiket 18 passed / 24 skipped by design, new kendala case 4 passed.
+- **TASK-753 (DEC-276 slice 2: list freshness, slug params kept as typed, R1) — DONE 2026-12-19:** owner "Lanjut
+  staging". Kiriman list header shows `Diperbarui HH.mm WIB` and re-reads on tab return after 5 min (visual 11 §5);
+  `?lihat=` and `?pilih=` are read raw (`rawParam`), so a numeric-looking slug such as `2e45678` stays a string (closes
+  the TASK-752 lazy note); `wibClock` shared by Beranda and Kiriman. Checks: typecheck/lint 0; `lib/utils.test.ts` 2/2;
+  e2e kiriman-peek + kiriman + print + beranda 13 passed / 10 skipped.
 - **TASK-750 (DEC-276 Beranda "Perlu dikerjakan", R2) — DONE 2026-12-19 `6997713`:** e2e beranda + auth + tiket 14 passed / 4 skipped; screenshots 390/1280 reviewed. Gap: only the unpaid row's link target is asserted. Original requirement: `docs/visual/11` §3 — owner and Kasir Beranda
   lead with one `Perlu dikerjakan` card in three columns (Mendesak · Hari ini · Menunggu orang lain; stacked on phones,
   44 px rows), then one row of linked figures (no tiles), then chart (behind `Tampilkan grafik` on phones) and recent
@@ -58,7 +63,7 @@ tenant B's record).
   `?tambah=1` readers in `routes/tiket/page.tsx` and `routes/kontak/`, `e2e/admin-shell.spec.ts`. Done when:
   typecheck/lint 0; e2e at 390/768/1280 proves menu entries per role, pop-over open/close with Esc and focus return,
   cheat sheet, bottom bar targets ≥ 44 px and not covering the last row of a list; existing shell cases still pass.
-- **TASK-752 (DEC-276 Kiriman list: side panel, bulk bar, `Arti status`, R2) — DONE 2026-12-19 `7345efe`:** panel is a lazy chunk (2.3 KB gzip), INV link still opens the full page, row click / `↗` opens the panel; Cetak Massal opens on `Semua` with `?pilih` preselected; e2e kiriman-peek + kiriman + print pass; screenshots reviewed. Lazy: a hand-typed numeric-looking `?lihat=` slug (e.g. `2e45678`) is parsed as a number by the router; app links quote it. Original requirement: `docs/visual/11` §4. On
+- **TASK-752 (DEC-276 Kiriman list: side panel, bulk bar, `Arti status`, R2) — DONE 2026-12-19 `7345efe`:** panel is a lazy chunk (2.3 KB gzip), INV link still opens the full page, row click / `↗` opens the panel; Cetak Massal opens on `Semua` with `?pilih` preselected; e2e kiriman-peek + kiriman + print pass; screenshots reviewed. A hand-typed numeric-looking slug is fixed in TASK-753. Original requirement: `docs/visual/11` §4. On
   ≥ 1024 px a row (click, `↗`, Enter) opens a 480 px right panel addressed by `?lihat=<slug>` (Back and Esc close it,
   focus returns to the row) with `Ringkasan · Riwayat` from the existing detail read and `Buka halaman penuh`; no
   payment/cancel/re-issue in the panel. Phones/tablets keep the full route. Row selection (checkbox, Shift-click range,

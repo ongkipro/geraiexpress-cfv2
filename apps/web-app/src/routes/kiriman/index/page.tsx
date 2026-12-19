@@ -17,6 +17,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-grou
 import { Input } from "../../../components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../../../components/ui/select"
 import { api, ApiError } from "../../../lib/api"
+import { rawParam, wibClock } from "../../../lib/utils"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { rp } from "../../kasir/quote-panel"
@@ -152,7 +153,7 @@ export function KirimanPage() {
   const station = STATION[tab]
   const wide = useWide()
   const router = useRouter()
-  const lihat = wide && search.lihat ? String(search.lihat) : null
+  const lihat = wide && search.lihat !== undefined ? rawParam("lihat") : null
   const [peekMounted, setPeekMounted] = useState(false)
   if (lihat && !peekMounted) setPeekMounted(true)
   // The slug whose panel this page pushed as a history entry: closing it then goes Back instead of pushing again.
@@ -166,6 +167,7 @@ export function KirimanPage() {
   const qs = useMemo(() => `${filterQs}&page=${page}&limit=${DEFAULT_PAGE_SIZE}`, [filterQs, page])
   // Only the latest request may paint: an earlier (e.g. unfiltered) response that resolves after a search must not
   // overwrite the filtered list.
+  const [loadedAt, setLoadedAt] = useState<number | null>(null)
   const gen = useRef(0)
   const load = useCallback(() => {
     const mine = ++gen.current
@@ -176,6 +178,7 @@ export function KirimanPage() {
         setErrState(null)
         setData(d)
         setLoadedQs(qs)
+        setLoadedAt(Date.now())
       })
       .catch((e) => {
         if (mine !== gen.current) return
@@ -188,6 +191,14 @@ export function KirimanPage() {
     const g = gen
     return () => { g.current++ }
   }, [load])
+  // DEC-276: no polling; coming back to the tab re-reads the list once it is 5 minutes old.
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState === "visible" && loadedAt !== null && Date.now() - loadedAt > 5 * 60_000) load()
+    }
+    document.addEventListener("visibilitychange", onShow)
+    return () => document.removeEventListener("visibilitychange", onShow)
+  }, [load, loadedAt])
   const error = errState?.qs === qs ? errState.msg : null
   const refreshing = !station && data !== null && loadedQs !== qs && !error
   const go = (p: Partial<Search>) => {
@@ -377,7 +388,7 @@ export function KirimanPage() {
           <EmptyState title="Belum ada kiriman di sini" body={EMPTY_BODY[tab] ?? "Kiriman yang resinya terbit akan muncul di daftar ini."} action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />
         )
       ) : (
-        <SectionCard id="daftar-kiriman" title="Daftar kiriman" description={`${(data.total ?? rows.length).toLocaleString("id-ID")} kiriman total · maks. ${DEFAULT_PAGE_SIZE} per halaman`} flush>
+        <SectionCard id="daftar-kiriman" title="Daftar kiriman" description={`${(data.total ?? rows.length).toLocaleString("id-ID")} kiriman total · maks. ${DEFAULT_PAGE_SIZE} per halaman${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)} WIB` : ""}`} flush>
           <div className="px-4 pb-1 md:hidden"><ArtiStatus trigger="link" /></div>
           <div ref={tableRef} onClick={onTableClick} className="lg:[&_tbody_tr]:cursor-pointer">
           <DataTableShell

@@ -6,6 +6,7 @@ import { Input } from "../../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
 import { api, ApiError } from "../../../lib/api"
 import { courierLabel } from "../../../lib/status"
+import { rawParam } from "../../../lib/utils"
 import { FORMAT_LABEL, fetchPrint, printPdf, PrintError, type Format } from "../../../print/print"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { CheckboxField, Panel } from "../../../components/admin/page"
@@ -23,7 +24,7 @@ type Status = "belum" | "sudah" | "semua"
 export function CetakMassalPage() {
   const { pilih } = useSearch({ strict: false }) as { pilih?: unknown }
   // Read once: the preselection applies to the first list only; later loads (after printing) clear as before.
-  const [wanted] = useState(() => (pilih === undefined || pilih === null ? [] : String(pilih).toLowerCase().split(",").map((x) => x.trim()).filter(Boolean)))
+  const [wanted] = useState(() => (pilih === undefined || pilih === null ? [] : (rawParam("pilih") ?? "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean)))
   const pre = useRef(wanted.length > 0)
   const [status, setStatus] = useState<Status>(wanted.length ? "semua" : "belum")
   const [page, setPage] = useState(1)

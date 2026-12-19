@@ -5,6 +5,7 @@ import { ArrowRightIcon, ChartColumnIcon, ChevronRightIcon, CircleCheckIcon } fr
 import { paramsOf, periodFromParams, previousOf, rangeLabel, type Period } from "@gx/domain/period"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { api, ApiError } from "../../lib/api"
+import { wibClock } from "../../lib/utils"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { LazyBarChart } from "../../components/admin/lazy-bar-chart"
 import { DataTableShell } from "../../components/admin/data-table"
@@ -112,7 +113,7 @@ function OwnerDashboard() {
   const { data, error, loading, load, loadedAt } = useDashboard(paramsOf(period))
   const setPeriod = (p: Period) => void navigate({ to: "/", search: paramsOf(p) as never })
   const header = (
-    <PageHeader title="Beranda" description={`Periode ${rangeLabel(period)} · WIB${loading && data ? " · Memperbarui…" : loadedAt ? ` · Diperbarui ${clock(loadedAt)}` : ""}`}>
+    <PageHeader title="Beranda" description={`Periode ${rangeLabel(period)} · WIB${loading && data ? " · Memperbarui…" : loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}>
       {/* No `Buat Kiriman` here (owner 2026-12-08): the sidebar and the phone `+` already start a shipment. */}
       <PeriodFilter value={period} onChange={setPeriod} />
     </PageHeader>
@@ -435,7 +436,7 @@ function CounterHome({ name }: { name: string }) {
   const d = data.data
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageHeader title="Tugas Loket Hari Ini" description={`Halo, ${name}.${loadedAt ? ` Diperbarui ${clock(loadedAt)} WIB.` : ""}`}>
+      <PageHeader title="Tugas Loket Hari Ini" description={`Halo, ${name}.${loadedAt ? ` Diperbarui ${wibClock(loadedAt)} WIB.` : ""}`}>
         <LinkButton variant="outline" to="/kasir/cek-resi">Cek Resi</LinkButton>
       </PageHeader>
       <WorkCard groups={counterWork(d.actions)} />
@@ -462,6 +463,3 @@ function CounterHome({ name }: { name: string }) {
     </div>
   )
 }
-
-/** `14.05` (WIB). */
-const clock = (ms: number) => new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
