@@ -1,23 +1,25 @@
 import { courierLabel, statusLabel } from "../../lib/status"
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { ArrowRightIcon, BanknoteIcon, ChevronRightIcon, CircleCheckIcon, PackageIcon, ReceiptIcon, TrendingUpIcon, WalletIcon } from "lucide-react"
+import { ArrowRightIcon, ChartColumnIcon, ChevronRightIcon, CircleCheckIcon } from "lucide-react"
 import { paramsOf, periodFromParams, previousOf, rangeLabel, type Period } from "@gx/domain/period"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { api, ApiError } from "../../lib/api"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { LazyBarChart } from "../../components/admin/lazy-bar-chart"
 import { DataTableShell } from "../../components/admin/data-table"
-import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, ShareBar, StatusBadge, type StatusTone } from "../../components/admin/page"
+import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, ShareBar, StatusBadge, TrendBadge, type StatusTone, type Trend } from "../../components/admin/page"
+import { Button } from "../../components/ui/button"
+import { useIsMobile } from "../../hooks/use-mobile"
 import { Badge } from "../../components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table"
 import { rp } from "../kasir/quote-panel"
 import { LinkButton } from "../../components/admin/link-button"
 import { linkTo } from "../../components/admin/shell"
 
-// Beranda (PR-18, DEC-213/221, visual 07 `/`, visual 02 §1): owner = period filter → 4 KPI (kiriman, tercatat
-// dibayar, belum dibayar, saldo Mengantar aman) + Estimasi Laba / Laba Kas apart → stacked Non-COD/COD chart →
-// riwayat → courier performance + Perlu tindakan. Kasir = `Tugas Loket Hari Ini` without money.
+// Beranda (DEC-276, visual 11 §3; supersedes the DEC-239 tile strip): owner = period filter → `Perlu dikerjakan`
+// (Mendesak · Hari ini · Menunggu orang lain) → one row of linked figures (Estimasi Laba / Laba Kas apart) → stacked
+// Non-COD/COD chart → riwayat → courier performance. Kasir = the same card and its day figures, without money.
 interface OwnerData {
   kpi: {
     shipments: number
@@ -131,48 +133,39 @@ function OwnerDashboard() {
   return (
     <div className={`flex flex-col gap-4 md:gap-5 ${loading ? "opacity-75 transition-opacity" : ""}`}>
       {header}
-      {/* One KPI strip (TokoPhi money strip): volume, money in, money owed, safe balance and the two profit figures —
-          Estimasi Laba and Laba Kas stay two separate tiles, never summed. */}
-      {/* DEC-257: scope @container strictly to the KPI wrapper (never <main>, which hosts mobile fixed bottom bars)
-          so the 6-column strip activates only when ≥ 1280 px is available (wide mode), staying 3×2 in 1440 px mode. */}
-      <div className="@container">
-        <div className="grid grid-cols-2 gap-2.5 sm:gap-3 lg:grid-cols-3 @[1280px]:grid-cols-6">
-          <MetricCard icon={PackageIcon} label="Kiriman" value={`${nf.format(k.shipments)} paket`} trend={shipTrend === null ? null : { value: shipTrend, label: vs }} footer={`Non-COD ${nf.format(k.nonCod)} · COD ${nf.format(k.cod)}`} to="/kiriman" />
-          <MetricCard icon={BanknoteIcon} label="Tercatat dibayar" value={short(k.paidIdr)} trend={paidTrend === null ? null : { value: paidTrend, label: vs }} footer={paidFooter} to="/keuangan" />
-          <MetricCard icon={ReceiptIcon} label="Belum dibayar" value={short(k.unpaidIdr)} footer={`${nf.format(k.unpaidCount)} INV menunggu pembayaran`} to={k.unpaidCount ? "/kiriman?tab=belum-dibayar" : undefined} tone={k.unpaidCount ? "warn" : undefined} />
-          <MetricCard
-            icon={WalletIcon}
-            label="Saldo Mengantar aman"
-            value={k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr)}
-            footer={k.balance.synced_balance_idr === null ? "Aktif setelah Keuangan tersambung" : `Saldo ${short(k.balance.synced_balance_idr)} − retur ${short(k.balance.reserve_idr)}`}
-            to="/keuangan"
-          />
-          <MetricCard icon={TrendingUpIcon} label="Estimasi Laba" value={short(k.estimated_margin_idr)} footer="Selisih tarif saat resi terbit" to="/keuangan?tab=laba" />
-          <MetricCard icon={CircleCheckIcon} label="Laba Kas" value={short(k.cash_profit_idr)} footer={k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : "Cocok dengan tagihan Mengantar"} to="/keuangan?tab=laba" />
-        </div>
-      </div>
-      <div className="grid gap-4 md:gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(300px,1fr)]">
-        <SectionCard
-          id="grafik"
-          title="Grafik pengiriman"
-          description={`${nf.format(d.chart.reduce((a, r) => a + r.nonCod + r.cod, 0))} paket · ${period.granularity === "hour" ? "per jam" : period.granularity === "day" ? "per hari" : "per minggu"}`}
-        >
-          {d.chart.every((r) => r.nonCod + r.cod === 0) ? (
-            <EmptyState title="Belum ada kiriman pada periode ini" body="Grafik Non-COD dan COD muncul setelah resi pertama di periode ini terbit." />
-          ) : <LazyBarChart
-            data={d.chart}
-            xKey="bucket"
-            stacked
-            series={[
-              { key: "nonCod", label: "Non-COD", color: "var(--chart-1)" },
-              { key: "cod", label: "COD", color: "var(--chart-2)" },
-            ]}
-            xLabel={(b) => bucketLabel(period, String(b))}
-            caption={`Jumlah kiriman Non-COD dan COD ${rangeLabel(period)}`}
-          />}
-        </SectionCard>
-        <Actions a={d.actions} />
-      </div>
+      <WorkCard groups={ownerWork(d.actions)} />
+      {/* DEC-276: one row of linked figures (Jurnal clickable summary), not tiles. Estimasi Laba and Laba Kas stay two
+          separate figures, never summed. */}
+      <Figures label="Ringkasan periode">
+        <Figure label="Kiriman" value={`${nf.format(k.shipments)} paket`} trend={shipTrend === null ? null : { value: shipTrend, label: vs }} footer={`Non-COD ${nf.format(k.nonCod)} · COD ${nf.format(k.cod)}`} to="/kiriman" />
+        <Figure label="Tercatat dibayar" value={short(k.paidIdr)} trend={paidTrend === null ? null : { value: paidTrend, label: vs }} footer={paidFooter} to="/keuangan" />
+        <Figure label="Belum dibayar" value={short(k.unpaidIdr)} footer={`${nf.format(k.unpaidCount)} INV menunggu pembayaran`} to={k.unpaidCount ? "/kiriman?tab=belum-dibayar" : undefined} warn={k.unpaidCount > 0} />
+        <Figure
+          label="Saldo Mengantar aman"
+          value={k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr)}
+          footer={k.balance.synced_balance_idr === null ? "Aktif setelah Keuangan tersambung" : `Saldo ${short(k.balance.synced_balance_idr)} − retur ${short(k.balance.reserve_idr)}`}
+          to="/keuangan"
+        />
+        <Figure label="Estimasi Laba" value={short(k.estimated_margin_idr)} footer="Selisih tarif saat resi terbit" to="/keuangan?tab=laba" />
+        <Figure label="Laba Kas" value={short(k.cash_profit_idr)} footer={k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : "Cocok dengan tagihan Mengantar"} to="/keuangan?tab=laba" />
+      </Figures>
+      <ChartCard
+        description={`${nf.format(d.chart.reduce((a, r) => a + r.nonCod + r.cod, 0))} paket · ${period.granularity === "hour" ? "per jam" : period.granularity === "day" ? "per hari" : "per minggu"}`}
+      >
+        {d.chart.every((r) => r.nonCod + r.cod === 0) ? (
+          <EmptyState title="Belum ada kiriman pada periode ini" body="Grafik Non-COD dan COD muncul setelah resi pertama di periode ini terbit." />
+        ) : <LazyBarChart
+          data={d.chart}
+          xKey="bucket"
+          stacked
+          series={[
+            { key: "nonCod", label: "Non-COD", color: "var(--chart-1)" },
+            { key: "cod", label: "COD", color: "var(--chart-2)" },
+          ]}
+          xLabel={(b) => bucketLabel(period, String(b))}
+          caption={`Jumlah kiriman Non-COD dan COD ${rangeLabel(period)}`}
+        />}
+      </ChartCard>
       <div className="grid gap-4 md:gap-5 2xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
         <SectionCard
           id="riwayat"
@@ -284,40 +277,147 @@ function PaymentBadge({ payment, method }: { payment: string; method: string | n
   return <StatusBadge tone="muted">Tanpa tagihan</StatusBadge>
 }
 
-/** `Perlu tindakan` (AdsBookCMS "Action needed"): one row per open queue with its count; a quiet line when none. */
-function Actions({ a }: { a: OwnerData["actions"] }) {
-  const items = ([
-    { n: a.unpaid, label: "INV belum dibayar", to: "/kiriman?tab=belum-dibayar", tone: "warn" },
-    { n: a.unpaidHold, label: "Menunggu saldo Mengantar", to: "/kiriman?tab=menunggu-saldo", tone: "danger" },
-    { n: a.failed, label: "Gagal diterbitkan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
-    // Same predicates as the lists they open (Kendala `umur`, Tiket tabs): a count equals its list.
-    { n: a.stuck5plus, label: "Tidak bergerak 5 hari lebih", to: "/kiriman?tab=kendala&bucket=tidak_bergerak&umur=5%2B", tone: "danger" },
-    { n: a.stuck2to4, label: "Tidak bergerak 2–4 hari", to: "/kiriman?tab=kendala&bucket=tidak_bergerak&umur=2-4", tone: "warn" },
-    { n: a.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" },
-    { n: a.claimsOpen, label: "Klaim sedang diproses", to: "/tiket?tab=diproses&type=klaim", tone: "warn" },
-    { n: a.variance, label: "Selisih kas & rekonsiliasi", to: "/keuangan?tab=selisih", tone: "danger" },
-    { n: a.readyForPickup, label: "Siap dijemput kurir", to: "/kiriman?tab=pickup", tone: "warn" },
-  ] satisfies Array<{ n: number; label: string; to: string; tone: StatusTone }>).filter((x) => x.n > 0)
+type WorkItem = { n: number; label: string; to: string; tone: "warn" | "danger" }
+type WorkGroup = { title: string; items: WorkItem[] }
+
+// DEC-276 / visual 11 §3: Mendesak blocks money or a parcel now, Hari ini is counter work due today, Menunggu orang
+// lain waits on Mengantar CS or couriers. Same predicates as the lists they open (Kendala `umur`, Tiket tabs), so a
+// count equals its list.
+const ownerWork = (a: OwnerData["actions"]): WorkGroup[] => [
+  {
+    title: "Mendesak",
+    items: [
+      { n: a.failed, label: "Gagal diterbitkan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
+      { n: a.unpaidHold, label: "Menunggu saldo Mengantar", to: "/kiriman?tab=menunggu-saldo", tone: "danger" },
+      { n: a.stuck5plus, label: "Tidak bergerak 5 hari lebih", to: "/kiriman?tab=kendala&bucket=tidak_bergerak&umur=5%2B", tone: "danger" },
+      { n: a.variance, label: "Selisih kas & rekonsiliasi", to: "/keuangan?tab=selisih", tone: "danger" },
+    ],
+  },
+  {
+    title: "Hari ini",
+    items: [
+      { n: a.unpaid, label: "INV belum dibayar", to: "/kiriman?tab=belum-dibayar", tone: "warn" },
+      { n: a.readyForPickup, label: "Siap dijemput kurir", to: "/kiriman?tab=pickup", tone: "warn" },
+      { n: a.stuck2to4, label: "Tidak bergerak 2–4 hari", to: "/kiriman?tab=kendala&bucket=tidak_bergerak&umur=2-4", tone: "warn" },
+    ],
+  },
+  {
+    title: "Menunggu orang lain",
+    items: [
+      { n: a.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" },
+      { n: a.claimsOpen, label: "Klaim sedang diproses", to: "/tiket?tab=diproses&type=klaim", tone: "warn" },
+    ],
+  },
+]
+
+const counterWork = (a: CounterData["actions"]): WorkGroup[] => [
+  {
+    title: "Mendesak",
+    items: [
+      { n: a.failed, label: "Gagal diterbitkan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
+      { n: a.unpaidHold, label: "Menunggu saldo Mengantar", to: "/kiriman?tab=menunggu-saldo", tone: "danger" },
+    ],
+  },
+  {
+    title: "Hari ini",
+    items: [
+      { n: a.unpaid, label: "INV belum dibayar", to: "/kiriman?tab=belum-dibayar", tone: "warn" },
+      { n: a.readyForPickup, label: "Siap dijemput kurir", to: "/kiriman?tab=pickup", tone: "warn" },
+    ],
+  },
+  { title: "Menunggu orang lain", items: [{ n: a.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" }] },
+]
+
+/** `Perlu dikerjakan` (monday My Work): three columns, rows with 0 hidden, one muted line per empty column. */
+function WorkCard({ groups }: { groups: WorkGroup[] }) {
+  const open = groups.map((g) => ({ ...g, items: g.items.filter((x) => x.n > 0) }))
+  const total = open.reduce((a, g) => a + g.items.length, 0)
   return (
-    <SectionCard id="tindakan" title="Perlu tindakan" description={items.length ? `${nf.format(items.length)} antrean terbuka` : "Semua antrean beres"}>
-      {items.length === 0 ? (
+    <SectionCard id="kerja" title="Perlu dikerjakan" description={total ? `${nf.format(total)} antrean terbuka` : undefined}>
+      {total === 0 ? (
         <p className="flex items-center gap-2 text-sm text-safe">
-          <CircleCheckIcon aria-hidden className="size-4" /> Tidak ada yang perlu ditindaklanjuti sekarang.
+          <CircleCheckIcon aria-hidden className="size-4" /> Semua beres. Mulai kiriman baru dari + Buat.
         </p>
       ) : (
-        <ul className="-mx-2 -my-1 flex flex-col">
-          {items.map((x) => (
-            <li key={x.label}>
-              <Link {...(linkTo(x.to) as { to: string })} className="group flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-10">
-                <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${x.tone === "danger" ? "bg-danger" : "bg-warn"}`} />
-                <span className="min-w-0 flex-1 truncate text-slate-700">{x.label}</span>
-                <span className={`text-base font-semibold tabular-nums ${x.tone === "danger" ? "text-danger" : "text-warn"}`}>{nf.format(x.n)}</span>
-                <ChevronRightIcon aria-hidden className="size-4 text-slate-300 group-hover:text-muted-foreground" />
-              </Link>
-            </li>
+        <div className="-my-1 grid divide-y divide-slate-100 md:grid-cols-3 md:divide-x md:divide-y-0">
+          {open.map((g, i) => (
+            <section key={g.title} aria-labelledby={`kerja-${i}`} className="py-3 first:pt-0 last:pb-0 md:px-4 md:py-0 md:first:pl-0 md:last:pr-0">
+              <h3 id={`kerja-${i}`} className="mb-1 text-sm font-semibold text-slate-900">{g.title}</h3>
+              {g.items.length === 0 ? (
+                <p className="flex min-h-11 items-center text-sm text-muted-foreground md:min-h-10">Tidak ada</p>
+              ) : (
+                <ul className="-mx-2 flex flex-col">
+                  {g.items.map((x) => (
+                    <li key={x.label}>
+                      <Link {...(linkTo(x.to) as { to: string })} className="group flex min-h-11 items-center gap-2.5 rounded-lg px-2 py-1.5 text-sm transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-10">
+                        <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${x.tone === "danger" ? "bg-danger" : "bg-warn"}`} />
+                        <span className="min-w-0 flex-1 text-slate-700">{x.label}</span>
+                        <span className={`text-base font-semibold tabular-nums ${x.tone === "danger" ? "text-danger" : "text-warn"}`}>{nf.format(x.n)}</span>
+                        <ChevronRightIcon aria-hidden className="size-4 text-slate-300 group-hover:text-muted-foreground" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
           ))}
-        </ul>
+        </div>
       )}
+    </SectionCard>
+  )
+}
+
+/** One row of figures (no tiles): 2 per line on phones, 3 on medium widths, all on one line from 880 px of room. */
+function Figures({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <section aria-label={label} className="@container">
+      <div className="grid grid-cols-2 gap-x-4 gap-y-3 @[640px]:grid-cols-3 @[880px]:auto-cols-fr @[880px]:grid-flow-col @[880px]:grid-cols-none">{children}</div>
+    </section>
+  )
+}
+
+function Figure({ label, value, trend, footer, to, warn }: { label: string; value: string; trend?: Trend | null; footer?: string; to?: string; warn?: boolean }) {
+  const body = (
+    <>
+      <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-medium text-muted-foreground">
+        <span className="min-w-0">{label}</span>
+        {trend ? <TrendBadge trend={trend} /> : null}
+      </span>
+      <span className={`mt-1 block text-2xl leading-tight font-bold tracking-[-0.02em] break-words tabular-nums ${warn ? "text-warn" : "text-slate-950"}`}>{value}</span>
+      {footer ? <span className="mt-0.5 line-clamp-2 text-xs text-muted-foreground tabular-nums">{footer}</span> : null}
+    </>
+  )
+  const box = "-mx-2 block min-w-0 rounded-lg px-2 py-1.5"
+  return to ? (
+    <div>
+      <Link {...(linkTo(to) as { to: string })} className={`${box} transition-colors hover:bg-slate-100/70 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none`}>
+        {body}
+      </Link>
+    </div>
+  ) : (
+    <div className={box}>{body}</div>
+  )
+}
+
+/** Grafik pengiriman. Phones: behind `Tampilkan grafik` (inline, no overlay), so the chart chunk loads only on demand. */
+function ChartCard({ description, children }: { description: string; children: ReactNode }) {
+  const phone = useIsMobile()
+  const [shown, setShown] = useState(false)
+  if (phone && !shown) {
+    return (
+      <Button variant="outline" className="w-full" aria-expanded={false} onClick={() => setShown(true)}>
+        <ChartColumnIcon aria-hidden data-icon="inline-start" /> Tampilkan grafik
+      </Button>
+    )
+  }
+  return (
+    <SectionCard
+      id="grafik"
+      title="Grafik pengiriman"
+      description={description}
+      action={phone ? <Button variant="outline" size="sm" aria-expanded aria-controls="grafik" onClick={() => setShown(false)}>Sembunyikan</Button> : undefined}
+    >
+      <div id="grafik">{children}</div>
     </SectionCard>
   )
 }
@@ -333,41 +433,18 @@ function CounterHome({ name }: { name: string }) {
   if (error) return <div><PageHeader title="Tugas Loket Hari Ini" /><ErrorState message={error} onRetry={load} /></div>
   if (!data || data.kind !== "counter") return <div><PageHeader title="Tugas Loket Hari Ini" /><LoadingState label="Memuat tugas loket" /></div>
   const d = data.data
-  const tasks: Array<{ n: number; label: string; to: string; tone: "warn" | "danger" }> = (
-    [
-      { n: d.actions.unpaid, label: "INV belum dibayar", to: "/kiriman?tab=belum-dibayar", tone: "warn" },
-      { n: d.actions.readyForPickup, label: "Paket siap dijemput kurir", to: "/kiriman?tab=pickup", tone: "warn" },
-      { n: d.actions.unpaidHold, label: "Menunggu saldo Mengantar", to: "/kiriman?tab=menunggu-saldo", tone: "danger" },
-      { n: d.actions.failed, label: "Gagal diterbitkan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
-      { n: d.actions.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" },
-    ] as const
-  ).filter((x) => x.n > 0)
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <PageHeader title="Tugas Loket Hari Ini" description={`Halo, ${name}.${loadedAt ? ` Diperbarui ${clock(loadedAt)} WIB.` : ""}`}>
         <LinkButton variant="outline" to="/kasir/cek-resi">Cek Resi</LinkButton>
       </PageHeader>
-      <MetricGrid cols={3}>
-        <MetricCard label="Kiriman hari ini" value={`${nf.format(d.today.shipments)} paket`} footer="Semua INV yang dibuat hari ini (WIB)" />
-        <MetricCard label="Belum dibayar hari ini" value={`${nf.format(d.today.unpaid)} INV`} footer="Tagih sebelum resi diserahkan" to={d.today.unpaid ? "/kiriman?tab=belum-dibayar" : undefined} tone={d.today.unpaid ? "warn" : undefined} />
-        <MetricCard label="Siap dijemput kurir" value={`${nf.format(d.actions.readyForPickup)} paket`} footer="Serahkan lewat Pickup & Surat Jalan" to="/kiriman?tab=pickup" />
-      </MetricGrid>
-      <SectionCard id="tugas" title="Perlu dikerjakan">
-        {tasks.length === 0 ? (
-          <p className="text-sm text-muted-foreground">Semua beres. Mulai kiriman baru dari menu Buat Kiriman.</p>
-        ) : (
-          <ul className="flex flex-wrap gap-2">
-            {tasks.map((x) => (
-              <li key={x.label}>
-                <LinkButton variant="outline" className="gap-2" {...(linkTo(x.to) as { to: string })}>
-                  <span aria-hidden className={`size-2 rounded-full ${x.tone === "danger" ? "bg-danger" : "bg-warn"}`} />
-                  <span className="font-semibold tabular-nums">{nf.format(x.n)}</span> {x.label}
-                </LinkButton>
-              </li>
-            ))}
-          </ul>
-        )}
-      </SectionCard>
+      <WorkCard groups={counterWork(d.actions)} />
+      {/* Counts only: the cashier projection carries no money (AGENTS §3.4). */}
+      <Figures label="Angka hari ini">
+        <Figure label="Kiriman hari ini" value={`${nf.format(d.today.shipments)} paket`} footer="Semua INV yang dibuat hari ini (WIB)" />
+        <Figure label="Belum dibayar hari ini" value={`${nf.format(d.today.unpaid)} INV`} footer="Tagih sebelum resi diserahkan" to={d.today.unpaid ? "/kiriman?tab=belum-dibayar" : undefined} warn={d.today.unpaid > 0} />
+        <Figure label="Siap dijemput kurir" value={`${nf.format(d.actions.readyForPickup)} paket`} footer="Serahkan lewat Pickup & Surat Jalan" to="/kiriman?tab=pickup" />
+      </Figures>
       {d.drafts.length ? (
         <SectionCard id="draf" title="Draf terakhir" description="INV yang belum diterbitkan">
           <DataTableShell

@@ -1,0 +1,130 @@
+import { expect, test } from "./fixtures"
+import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
+import type { APIRequestContext, Page } from "@playwright/test"
+
+// TASK-750 (DEC-276, visual 11 §3): Beranda leads with `Perlu dikerjakan` in three columns (Mendesak · Hari ini ·
+// Menunggu orang lain), stacked in that order on phones; an empty gerai shows one all-clear line; every row links to
+// the list holding exactly those rows; then one row of figures; on phones the chart waits behind `Tampilkan grafik`.
+// Kasir gets the same card and no money text.
+const COLUMNS = ["Mendesak", "Hari ini", "Menunggu orang lain"]
+const h = { origin: APP, "content-type": "application/json" }
+
+async function signupOwner(api: APIRequestContext, request: APIRequestContext) {
+  const email = uniqueEmail("e2e-beranda")
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Beranda", password: "beranda-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `b${Date.now().toString(36)}`, name: "Gerai Beranda", connect: true } })).status()).toBe(201)
+}
+
+/** One issued INV the sender has not paid yet (counter payment `unpaid`). */
+async function seedUnpaid(api: APIRequestContext) {
+  const s = ((await (await api.post(`${APP}/api/app/contacts/senders`, { headers: h, data: { name: "Ibu Siti", phone: "081234567890" } })).json()) as { data: { item: { id: string } } }).data.item.id
+  const r = ((await (await api.post(`${APP}/api/app/contacts/recipients`, { headers: h, data: { name: "Rina Kartika", phone: "085712348821", street: "Jl. Tebet Barat No. 14", areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat" } })).json()) as { data: { item: { id: string } } }).data.item.id
+  const slug = ((await (await api.post(`${APP}/api/app/quotes/freeze`, { headers: h, data: { destinationAreaId: "5fc64714f8f44b34aa4cdd60", weightGram: 1000, mode: "none", serviceCode: "JT" } })).json()) as { data: { slug: string } }).data.slug
+  await api.post(`${APP}/api/app/shipments/${slug}/parties`, { headers: h, data: { senderId: s, recipientId: r, content: "Pakaian", prohibitedAck: true } })
+  expect((await api.post(`${APP}/api/app/shipments/${slug}/dispatch`, { headers: h, data: {} })).status()).toBe(200)
+  return slug
+}
+
+/** The three column headings, in DOM order, and laid out side by side (desktop) or stacked (phone). */
+async function expectColumns(page: Page, phone: boolean) {
+  const card = page.getByRole("region", { name: "Perlu dikerjakan" })
+  const heads = card.getByRole("heading", { level: 3 })
+  await expect(heads).toHaveText(COLUMNS)
+  const boxes = await Promise.all(COLUMNS.map(async (_, i) => (await heads.nth(i).boundingBox())!))
+  for (let i = 1; i < boxes.length; i++) {
+    if (phone) expect(boxes[i]!.y).toBeGreaterThan(boxes[i - 1]!.y)
+    else {
+      expect(boxes[i]!.x).toBeGreaterThan(boxes[i - 1]!.x)
+      expect(Math.abs(boxes[i]!.y - boxes[0]!.y)).toBeLessThan(2)
+    }
+  }
+  return card
+}
+
+test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka, grafik", async ({ page, context, request }, info) => {
+  test.skip(!["desktop-1280", "phone-390"].includes(info.project.name), "390 and 1280 only")
+  const phone = isPhone(info)
+  const api = context.request
+  await signupOwner(api, request)
+
+  // Empty gerai: one all-clear line, no columns.
+  await page.goto(`${APP}/`)
+  const card = page.getByRole("region", { name: "Perlu dikerjakan" })
+  await expect(card.getByText("Semua beres. Mulai kiriman baru dari + Buat.")).toBeVisible()
+  await expect(card.getByRole("heading", { level: 3 })).toHaveCount(0)
+  await expect(page.getByText(/Diperbarui \d{2}\.\d{2}/)).toBeVisible()
+
+  // One unpaid INV: three columns in order; the row opens exactly the Belum Dibayar list.
+  await seedUnpaid(api)
+  await page.reload()
+  await expectColumns(page, phone)
+  await expect(card.getByText("Semua beres. Mulai kiriman baru dari + Buat.")).toHaveCount(0)
+  // Nothing waits on Mengantar CS in a fresh gerai: that column says so in one muted line.
+  await expect(card.getByRole("region", { name: "Menunggu orang lain" }).getByText("Tidak ada", { exact: true })).toBeVisible()
+  const row = card.getByRole("link", { name: /^INV belum dibayar\s*1$/ })
+  await expect(row).toHaveAttribute("href", "/kiriman?tab=belum-dibayar")
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(phone ? 44 : 40)
+
+  // Figures: one row of plain figures after the card (no tiles), 24 px with a 12 px label; the unpaid figure links too.
+  const figures = page.getByRole("region", { name: "Ringkasan periode" })
+  await expect(figures.getByText("Estimasi Laba", { exact: true })).toBeVisible()
+  await expect(figures.getByText("Laba Kas", { exact: true })).toBeVisible()
+  await expect(figures.getByRole("link", { name: /^Belum dibayar/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar")
+  expect((await figures.boundingBox())!.y).toBeGreaterThan((await card.boundingBox())!.y)
+  await expect(figures.locator("[data-slot=card]")).toHaveCount(0)
+  const sizes = await figures.getByRole("link", { name: /^Estimasi Laba/ }).evaluate((a) => [...a.children].map((c) => parseFloat(getComputedStyle(c).fontSize)))
+  expect(sizes.slice(0, 2)).toEqual([12, 24])
+  if (phone) {
+    // Two figures per line on phones.
+    const links = figures.getByRole("link")
+    const [a, b, c] = await Promise.all([0, 1, 2].map(async (i) => (await links.nth(i).boundingBox())!))
+    expect(Math.abs(a!.y - b!.y)).toBeLessThan(2)
+    expect(c!.y).toBeGreaterThan(a!.y)
+  }
+
+  // Chart: on phones behind an inline `Tampilkan grafik` (no overlay); on desktop shown at once.
+  const chart = page.getByRole("heading", { name: "Grafik pengiriman" })
+  if (phone) {
+    await expect(chart).toHaveCount(0)
+    const show = page.getByRole("button", { name: "Tampilkan grafik" })
+    expect((await show.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await show.click()
+    await expect(chart).toBeVisible()
+    await expect(page.getByRole("dialog")).toHaveCount(0)
+  } else await expect(chart).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Riwayat pengiriman" })).toBeVisible()
+
+  await row.click()
+  await expect(page).toHaveURL(/\/kiriman\?tab=belum-dibayar$/)
+})
+
+test("Beranda Kasir: kartu yang sama tanpa uang", async ({ page, context, request, browser }, info) => {
+  test.skip(!["desktop-1280", "phone-390"].includes(info.project.name), "390 and 1280 only")
+  const phone = isPhone(info)
+  const api = context.request
+  await signupOwner(api, request)
+  await seedUnpaid(api)
+  await page.goto(`${APP}/`)
+
+  const kasir = uniqueEmail("e2e-beranda-k")
+  expect((await api.post(`${APP}/api/app/members/invitations`, { headers: h, data: { email: kasir } })).status()).toBe(201)
+  const { link } = await lastMail(request, kasir, "kasir_invite")
+  const k = await browser.newContext({ viewport: page.viewportSize(), hasTouch: phone })
+  const kp = await k.newPage()
+  await kp.goto(link!)
+  await kp.getByLabel("Nama lengkap").fill("Kasir Beranda")
+  await kp.getByLabel("Buat kata sandi").fill("kasir-beranda-kuat-1")
+  await kp.getByRole("button", { name: "Buat Akun" }).click()
+  await expect(kp.getByRole("heading", { name: "Tugas Loket Hari Ini" })).toBeVisible()
+
+  const card = await expectColumns(kp, phone)
+  await expect(card.getByRole("link", { name: /^INV belum dibayar\s*1$/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar")
+  const figures = kp.getByRole("region", { name: "Angka hari ini" })
+  await expect(figures.getByText("Kiriman hari ini", { exact: true })).toBeVisible()
+  await expect(figures.getByRole("link", { name: /^Belum dibayar hari ini/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar")
+  // No money on the Kasir Beranda (server projection; nothing added in the UI).
+  await expect(kp.getByRole("main")).not.toContainText(/Rp\s?\d|Laba/)
+  await k.close()
+})
