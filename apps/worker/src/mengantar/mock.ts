@@ -55,6 +55,14 @@ export const mockFaults: {
   receiverScore?: 403 | 429
   /** `/dropshippers` answers 403 "feature not enabled". */
   dropshipperDisabled?: true
+  /** `POST /ticket`: lost answer after the ticket was made, before it was made, or one `REQUEST_IN_PROGRESS` first. */
+  ticketCreate?: "timeout_after_create" | "timeout_before_create" | "in_progress_once"
+  /** `POST /ticket/reply`: lost answer after the reply was stored, or before. */
+  ticketReply?: "timeout_after_reply" | "timeout_before_reply"
+  /** `GET /ticket` (list) answers a 500 while set. */
+  ticketList?: "error"
+  /** New claims are answered past the courier deadline (with `warning`). */
+  ticketPastDeadline?: true
 } = {}
 
 /** Requests the mock received, for contract assertions (path without the key, method, parsed body). */
@@ -105,13 +113,14 @@ export function mockSellerSelfRegenerate(sellerId: string, nextApiKey: string): 
 
 export const mockFetch: typeof fetch = async (input, init) => {
   const url = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url)
-  const body = init?.body ? JSON.parse(String(init.body)) : {}
+  const body = init?.body && !(init.body instanceof FormData) ? JSON.parse(String(init.body)) : {}
   const p = url.pathname
   if (p.startsWith("/api/public/")) mockLog.push({ path: p.replace(/^\/api\/public\/[^/]+/, ""), method: init?.method ?? "GET", body })
   if (mockFaults.publicIpNotAllowed && p.startsWith("/api/public/")) return json(403, { success: false, code: "IP_NOT_ALLOWED", message: "IP not allowed" })
   if (mockFaults.publicKeyRejected && p.startsWith("/api/public/")) return json(403, { success: false, message: "Not allowed" })
   if (p.startsWith("/api/public/") && mockRejectedKeys.has(decodeURIComponent(p.split("/")[3] ?? ""))) return json(403, { success: false, message: "Not allowed" })
   if (mockFaults.publicForbiddenOther && p.startsWith("/api/public/")) return json(403, { success: false, message: "Forbidden" })
+  if (/^\/api\/public\/[^/]+\/ticket(\/|$)/.test(p)) return ticketRoute(decodeURIComponent(p.split("/")[3] ?? ""), p.replace(/^\/api\/public\/[^/]+/, ""), url, init, body)
   if (mockFaults.partnerRedirect && p.startsWith("/api/partner/")) return new Response("<html>301 Moved Permanently</html>", { status: 301, headers: { location: `https://app.mengantar.com${p}`, "content-type": "text/html" } })
   if (p === "/api/partner/v1/sellers") {
     if (String(body.email).startsWith("timeout")) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
@@ -535,5 +544,214 @@ export function resetMock() {
   lastInvoiceQuery.updatedSince = null
   mockCodFeeUnstable.on = false
   mockCodFeeUnstable.n = 0
+  mockTickets.clear()
+  mockTicketAttachments.clear()
+  Object.assign(mockTicketCalls, { list: 0, detail: 0, create: 0, reply: 0, upload: 0 })
+  lastTicketListQuery.length = 0
+  ticketClock.last = 0
   for (const k of Object.keys(mockFaults)) delete mockFaults[k as keyof typeof mockFaults]
+}
+
+// ---- Tickets (Public API 2.3.0, TASK-745) -----------------------------------------------------------------------
+// Per account (the seller key): a key never sees another account's tickets (answered as not found, like Mengantar).
+
+export type MockTicket = {
+  owner: string
+  ticketId: string
+  type: "order" | "rts" | "damaged"
+  courier: string
+  trackingId: string
+  orderId: string
+  category: string | null
+  priority: string
+  status: "Open" | "Replied" | "Pending" | "Closed"
+  claimResult: string | null
+  claimAmount: number | null
+  packageReceived: string | null
+  isPrioritized: boolean
+  priorityProgress: string | null
+  isForceClosed: boolean
+  lastReplyFrom: string | null
+  lastReplyAt: string | null
+  createdAt: string
+  updatedAt: string
+  isPastDeadline: boolean
+  messages: Array<{ from: string; senderName: string; message: string; attachments: string[]; createdAt: string }>
+}
+/** Every mock ticket by ticket number. Tests read and seed it (`mockSeedTicket`). */
+export const mockTickets = new Map<string, MockTicket>()
+/** Attachment URLs uploaded per account (only those are accepted in `attachments`). */
+const mockTicketAttachments = new Map<string, Set<string>>()
+export const mockTicketCalls = { list: 0, detail: 0, create: 0, reply: 0, upload: 0 }
+/** Query strings of every `GET /ticket` (list) call, oldest first. */
+export const lastTicketListQuery: Array<Record<string, string>> = []
+/** Strictly increasing ISO time, so two changes in the same millisecond still order. */
+const ticketClock = { last: 0 }
+const tick = () => new Date((ticketClock.last = Math.max(Date.now(), ticketClock.last + 1))).toISOString()
+const TICKET_COURIERS = ["JNE", "SiCepat", "Sap", "iDexpress", "JT", "lion", "anteraja", "pos", "spx"]
+const TICKET_CATEGORIES = ["StuckProgress", "RequestRedelivery", "RequestUpdateStatus", "RequestTakeself", "CancelShipment", "RequestHold"]
+const refuse = (status: number, code: string, message: string, data?: unknown) => json(status, { success: false, code, message, ...(data ? { data } : {}) })
+const header = ({ owner: _o, messages: _m, ...t }: MockTicket) => t
+const detailOf = ({ owner: _o, ...t }: MockTicket) => ({
+  ...t,
+  forceClosedReason: t.isForceClosed ? "claim approved" : null,
+  ...(t.type === "rts" ? { returnClaimDeadline: "2026-12-22" } : t.type === "damaged" ? { lostClaimDeadline: "2026-12-21", damagedClaimDeadline: "2026-12-12" } : {}),
+})
+
+/** Test/dev helper: a ticket of this account (e.g. older, or of an order GeraiExpress did not create). */
+export function mockSeedTicket(owner: string, t: Partial<MockTicket> & { trackingId: string }): MockTicket {
+  const at = t.updatedAt ?? tick()
+  const row: MockTicket = {
+    owner,
+    ticketId: t.ticketId ?? `TK${digits(9)}`,
+    type: "order",
+    courier: "JT",
+    orderId: `MGR${digits(8)}`,
+    category: t.type && t.type !== "order" ? null : "StuckProgress",
+    priority: "Medium",
+    status: "Open",
+    claimResult: t.type && t.type !== "order" ? "Pending" : null,
+    claimAmount: t.type && t.type !== "order" ? 150_000 : null,
+    packageReceived: t.type && t.type !== "order" ? "received" : null,
+    isPrioritized: false,
+    priorityProgress: null,
+    isForceClosed: false,
+    lastReplyFrom: "SELLER",
+    lastReplyAt: at,
+    createdAt: at,
+    isPastDeadline: false,
+    messages: [],
+    ...t,
+    updatedAt: at,
+  }
+  mockTickets.set(row.ticketId, row)
+  return row
+}
+
+/** Test/dev helper: Mengantar CS or the courier answers, so the ticket becomes `Replied` (Perlu Dibalas). */
+export function mockTicketAnswer(ticketId: string, from: "MENGANTAR" | "EXPEDITION" = "MENGANTAR", message = "Sudah kami teruskan ke kurir, mohon ditunggu."): MockTicket | null {
+  const t = mockTickets.get(ticketId)
+  if (!t) return null
+  const at = tick()
+  t.messages.push({ from, senderName: from === "MENGANTAR" ? "Mengantar" : "Expedition", message, attachments: [], createdAt: at })
+  Object.assign(t, { status: "Replied", lastReplyFrom: from, lastReplyAt: at, updatedAt: at })
+  return t
+}
+
+function findTicket(owner: string, courier: string, trackingId: string, type: string): MockTicket | undefined {
+  return [...mockTickets.values()].find((t) => t.owner === owner && t.trackingId === trackingId && t.type === type && (courier === "all" || t.courier === courier))
+}
+
+async function ticketRoute(owner: string, path: string, url: URL, init: RequestInit | undefined, body: Record<string, unknown>): Promise<Response> {
+  const method = init?.method ?? "GET"
+  const timeout = () => Object.assign(new Error("timeout"), { name: "TimeoutError" })
+  if (path === "/ticket/attachment" && method === "POST") {
+    mockTicketCalls.upload++
+    const form = init?.body instanceof FormData ? init.body : null
+    const files = form ? form.getAll("file") : []
+    if (files.length !== 1 || typeof files[0] === "string") return refuse(400, "INVALID_PARAMETER", 'Send exactly one file in the "file" field.')
+    const file = files[0] as File
+    const ext = (/\.([a-z0-9]+)$/i.exec(file.name)?.[1] ?? "").toLowerCase()
+    const kind = ["jpg", "jpeg", "png"].includes(ext) ? "image" : ["mp4", "mov"].includes(ext) ? "video" : null
+    if (!kind) return refuse(415, "UNSUPPORTED_FILE_TYPE", "Unsupported file type. Send a JPG, JPEG or PNG photo, or an MP4 or MOV video.")
+    if (file.size > (kind === "image" ? 2_097_152 : 10_485_760)) return refuse(413, "FILE_TOO_LARGE", "The file is too large. Photos may be up to 2 MB and videos up to 10 MB.")
+    const out = `https://storage.googleapis.com/mengantar-mock/ticket_file_public/${crypto.randomUUID()}.${ext}`
+    if (!mockTicketAttachments.has(owner)) mockTicketAttachments.set(owner, new Set())
+    mockTicketAttachments.get(owner)!.add(out)
+    return json(200, { success: true, data: { url: out, fileName: file.name, fileType: kind, size: file.size } })
+  }
+  const attachmentsOk = (a: unknown) => a === undefined || (Array.isArray(a) && a.every((u) => typeof u === "string" && mockTicketAttachments.get(owner)?.has(u)))
+  if (path === "/ticket" && method === "GET") {
+    mockTicketCalls.list++
+    lastTicketListQuery.push(Object.fromEntries(url.searchParams))
+    if (mockFaults.ticketList === "error") return json(500, { success: false, message: "Internal Server Error" })
+    const q = url.searchParams
+    const size = Math.min(100, Number(q.get("size") ?? 50))
+    const from = q.get("updatedFrom") ? Date.parse(q.get("updatedFrom")!) : null
+    const types = q.get("type")?.split(",") ?? null
+    const rows = [...mockTickets.values()]
+      .filter((t) => t.owner === owner && (from === null || Date.parse(t.updatedAt) >= from) && (!types || types.includes(t.type)) && (!q.get("trackingId") || t.trackingId === q.get("trackingId")) && (!q.get("ticketId") || t.ticketId === q.get("ticketId")))
+      .sort((a, b) => Date.parse(a.updatedAt) - Date.parse(b.updatedAt) || a.ticketId.localeCompare(b.ticketId))
+    const offset = q.get("cursor") ? Number(atob(q.get("cursor")!)) : 0
+    const page = rows.slice(offset, offset + size)
+    const next = offset + size < rows.length ? btoa(String(offset + size)) : ""
+    return json(200, { success: true, data: page.map(header), total: rows.length, nextCursor: next })
+  }
+  if (path === "/ticket/detail" && method === "GET") {
+    mockTicketCalls.detail++
+    const q = url.searchParams
+    const t = q.get("ticketId") ? mockTickets.get(q.get("ticketId")!) : findTicket(owner, q.get("courier") ?? "", q.get("trackingId") ?? "", q.get("type") ?? "")
+    if (!t || t.owner !== owner) return refuse(404, "TICKET_NOT_FOUND", "Ticket not found.")
+    return json(200, { success: true, data: detailOf(t) })
+  }
+  if (path === "/ticket" && method === "POST") {
+    mockTicketCalls.create++
+    const fault = mockFaults.ticketCreate
+    if (fault !== "in_progress_once") delete mockFaults.ticketCreate
+    if (fault === "in_progress_once") {
+      delete mockFaults.ticketCreate
+      return refuse(409, "REQUEST_IN_PROGRESS", "Another request for this tracking number and ticket type is still being processed. Retry in a few seconds.")
+    }
+    if (fault === "timeout_before_create") throw timeout()
+    const courier = String(body.courier ?? "")
+    const type = String(body.type ?? "") as MockTicket["type"]
+    const message = String(body.message ?? "").trim()
+    if (courier !== "all" && !TICKET_COURIERS.includes(courier)) return refuse(400, "INVALID_PARAMETER", "courier must be one of JNE, SiCepat, Sap, iDexpress, JT, lion, anteraja, pos, spx, all.")
+    if (!["order", "rts", "damaged"].includes(type)) return refuse(400, "INVALID_PARAMETER", "type must be one of order, rts, damaged.")
+    if (type === "order" && !TICKET_CATEGORIES.includes(String(body.category))) return refuse(400, "INVALID_PARAMETER", "category must be one of StuckProgress, RequestRedelivery, RequestUpdateStatus, RequestTakeself, CancelShipment, RequestHold.")
+    if (type !== "order" && !["received", "not_received"].includes(String(body.packageReceived))) return refuse(400, "INVALID_PARAMETER", "packageReceived must be received or not_received.")
+    if (message.length < 30 || message.length > 2000) return refuse(400, "INVALID_PARAMETER", "message must be 30 to 2000 characters, not counting spaces at the start and end.")
+    if (Array.isArray(body.attachments) && body.attachments.length > 9) return refuse(400, "TOO_MANY_ATTACHMENTS", "Too many attachments: send at most 9.")
+    if (!attachmentsOk(body.attachments)) return refuse(400, "INVALID_ATTACHMENT", "One or more attachments are not valid.")
+    const trackingId = String(body.trackingId ?? "")
+    if (!trackingId || trackingId.startsWith("NOTFOUND")) return refuse(404, "ORDER_NOT_FOUND", "Order not found.")
+    const order = [...mockCreated.values()].find((o) => o.cnote_no === trackingId)
+    const orderCourier = courier === "all" ? (order?.courier ?? "JT") : courier
+    const existing = findTicket(owner, orderCourier, trackingId, type)
+    if (existing) return refuse(409, "TICKET_ALREADY_EXISTS", `A ticket (type ${type}) already exists for this tracking number. Use Reply ticket to continue it.`, { existingTicket: { ticketId: existing.ticketId, status: existing.status } })
+    if (type === "rts" && orderCourier === "spx") return refuse(422, "NOT_AVAILABLE_FOR_COURIER", "Return claims (type rts) are not available for SPX Express.")
+    if (type === "rts" && order && order.statusCategory !== "RTS") return refuse(422, "STATUS_NOT_ELIGIBLE", "A return claim (type rts) needs the order status RTS.")
+    if (type === "rts" && body.packageReceived !== "received") return refuse(422, "PACKAGE_DECLARED_NOT_RECEIVED", "A return claim (type rts) needs packageReceived received.")
+    const at = tick()
+    const claim = type !== "order"
+    const t = mockSeedTicket(owner, {
+      ticketId: `${digits(10)}${String.fromCharCode(65 + (mockTickets.size % 26))}${digits(2)}`,
+      type,
+      courier: orderCourier,
+      trackingId,
+      orderId: order?.ORDER_ID ?? `MGR${digits(8)}`,
+      category: claim ? null : String(body.category),
+      priority: claim ? "Medium" : String(body.priority ?? "Medium"),
+      claimResult: claim ? "Pending" : null,
+      claimAmount: claim ? (type === "rts" ? 9_500 : 150_000) : null,
+      packageReceived: claim ? String(body.packageReceived) : null,
+      isPastDeadline: claim && !!mockFaults.ticketPastDeadline,
+      lastReplyAt: at,
+      createdAt: at,
+      updatedAt: at,
+      messages: [{ from: "SELLER", senderName: "Toko Mock", message, attachments: (body.attachments as string[] | undefined) ?? [], createdAt: at }],
+    })
+    if (fault === "timeout_after_create") throw timeout()
+    return json(201, { success: true, data: detailOf(t), ...(t.isPastDeadline ? { warning: "The claim was submitted after the courier's claim deadline and may be rejected by the courier." } : {}) })
+  }
+  if (path === "/ticket/reply" && method === "POST") {
+    mockTicketCalls.reply++
+    const fault = mockFaults.ticketReply
+    delete mockFaults.ticketReply
+    if (fault === "timeout_before_reply") throw timeout()
+    const message = String(body.message ?? "").trim()
+    if (message.length < 5 || message.length > 2000) return refuse(400, "INVALID_PARAMETER", "message must be 5 to 2000 characters, not counting leading and trailing spaces.")
+    if (Array.isArray(body.attachments) && body.attachments.length > 9) return refuse(400, "TOO_MANY_ATTACHMENTS", "Too many attachments: send at most 9.")
+    if (!attachmentsOk(body.attachments)) return refuse(400, "INVALID_ATTACHMENT", "One or more attachments are not valid.")
+    const t = findTicket(owner, String(body.courier ?? ""), String(body.trackingId ?? ""), String(body.type ?? ""))
+    if (!t) return refuse(404, "TICKET_NOT_FOUND", "Ticket not found.")
+    if (t.isForceClosed) return refuse(409, "TICKET_LOCKED", "The ticket is locked and cannot be replied to.")
+    const at = tick()
+    const saved = { from: "SELLER", senderName: "Toko Mock", message, attachments: [...new Set((body.attachments as string[] | undefined) ?? [])], createdAt: at }
+    t.messages.push(saved)
+    Object.assign(t, { status: "Open", lastReplyFrom: "SELLER", lastReplyAt: at, updatedAt: at, claimResult: t.claimResult === "Disapproved" ? "Appeal" : t.claimResult })
+    if (fault === "timeout_after_reply") throw timeout()
+    return json(200, { success: true, data: { message: saved, ticketId: t.ticketId, status: t.status, ...(t.claimResult ? { claimResult: t.claimResult } : {}) } })
+  }
+  return json(404, { success: false, message: "mock: route not implemented" })
 }
