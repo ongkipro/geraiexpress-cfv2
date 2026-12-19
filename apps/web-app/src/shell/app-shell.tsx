@@ -1,6 +1,6 @@
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { useEffect, useMemo, useState } from "react"
-import { ActivityIcon, BellIcon, GlobeIcon, CalculatorIcon, ContactIcon, HomeIcon, MenuIcon, PackageIcon, PlusIcon, QrCodeIcon, SearchIcon, SettingsIcon, TriangleAlertIcon, TruckIcon, WalletIcon } from "lucide-react"
+import { ActivityIcon, BellIcon, GlobeIcon, CalculatorIcon, ContactIcon, HomeIcon, MenuIcon, PackageIcon, PlusIcon, QrCodeIcon, SearchIcon, SettingsIcon, TicketIcon, TriangleAlertIcon, TruckIcon, WalletIcon } from "lucide-react"
 import { AdminShell, ShellBrand, SidebarStatusCard, type Crumb, type ShellCommand, type ShellNavGroup, type ShellNavItem } from "../components/admin/shell"
 import { FORMAT_LABEL, type Format } from "../print/print"
 import { CalloutAlert } from "../components/admin/page"
@@ -68,6 +68,8 @@ const NAV: NavDef[] = [
       { to: "/kiriman?tab=kendala", label: "Kendala & Klaim" },
     ],
   },
+  // DEC-275: Mengantar tickets and claims, gated by the `kiriman` menu key (owner and Kasir), badge = `Perlu Dibalas`.
+  { key: "tiket", menu: "kiriman", to: "/tiket", label: "Tiket", icon: TicketIcon },
   { key: "kontak", menu: "kontak", to: "/kontak/pengirim", label: "Kontak", icon: ContactIcon, children: [{ to: "/kontak/pengirim", label: "Data Pengirim" }, { to: "/kontak/penerima", label: "Data Penerima" }] },
   {
     key: "keuangan",
@@ -110,6 +112,7 @@ export function sectionOf(path: string): string | null {
   if (/^\/kasir\/cek-(cepat|resi)/.test(path)) return "cek"
   if (path.startsWith("/kasir")) return "buat-pengiriman"
   if (path.startsWith("/kiriman")) return "kiriman"
+  if (path === "/tiket" || path.startsWith("/tiket/")) return "tiket"
   if (path.startsWith("/kontak")) return "kontak"
   if (path.startsWith("/keuangan")) return "keuangan"
   if (path.startsWith("/pengaturan")) return "pengaturan"
@@ -130,6 +133,8 @@ const SECTIONS: Array<[RegExp, Crumb[]]> = [
   [/^\/kiriman\/pickup/, [{ label: "Kiriman", to: "/kiriman" }, { label: "Pickup & Surat Jalan", to: "/kiriman?tab=pickup" }, { label: "Surat Jalan" }]],
   [/^\/kiriman\/[a-z0-9]{7}$/i, [{ label: "Kiriman", to: "/kiriman" }, { label: "Detail Kiriman" }]],
   [/^\/kiriman/, [{ label: "Kiriman" }]],
+  [/^\/tiket\/.+/, [{ label: "Tiket", to: "/tiket" }, { label: "Percakapan" }]],
+  [/^\/tiket/, [{ label: "Tiket" }]],
   [/^\/kontak\/pengirim\/.+/, [{ label: "Kontak", to: "/kontak/pengirim" }, { label: "Data Pengirim", to: "/kontak/pengirim" }, { label: "Riwayat Pengirim" }]],
   [/^\/kontak\/penerima\/.+/, [{ label: "Kontak", to: "/kontak/pengirim" }, { label: "Data Penerima", to: "/kontak/penerima" }, { label: "Riwayat Penerima" }]],
   [/^\/kontak\/pengirim/, [{ label: "Kontak", to: "/kontak/pengirim" }, { label: "Data Pengirim" }]],
@@ -183,7 +188,7 @@ async function logout() {
 /** Sidebar groups (DEC-239/241): Utama · Operasional · Administrasi; visibility follows the server's `w.menus`. */
 const GROUPS: Array<{ label: string; keys: string[] }> = [
   { label: "Utama", keys: ["dashboard", "buat-pengiriman", "cek"] },
-  { label: "Operasional", keys: ["kiriman", "kontak"] },
+  { label: "Operasional", keys: ["kiriman", "tiket", "kontak"] },
   { label: "Administrasi", keys: ["keuangan", "pengaturan"] },
 ]
 
@@ -279,7 +284,8 @@ export function AppShell() {
   const tab = useRouterState({ select: (s) => (s.location.search as { tab?: unknown }).tab })
   const tabStr = typeof tab === "string" ? tab : undefined
   // Commit flows own the bottom of the phone screen (their checkout / bulk print bar); the menu stays in the header Sheet.
-  const commitFlow = path === "/kasir" || path === "/kiriman/cetak-massal" || /^\/kiriman\/[a-z0-9]{7}$/i.test(path) || /^\/kasir\/(multi|shift)/.test(path) || /^\/kiriman\/(pickup|retur)\//.test(path)
+  // The phone conversation page pins its reply composer to the bottom (visual 06 §5.3).
+  const commitFlow = /^\/tiket\/.+/.test(path) || path === "/kasir" || path === "/kiriman/cetak-massal" || /^\/kiriman\/[a-z0-9]{7}$/i.test(path) || /^\/kasir\/(multi|shift)/.test(path) || /^\/kiriman\/(pickup|retur)\//.test(path)
   const section = sectionOf(path)
   const item = (n: NavDef): ShellNavItem => ({
     key: n.key,
@@ -291,7 +297,9 @@ export function AppShell() {
     badge:
       n.key === "kiriman" && w.badges.kiriman > 0
         ? { content: w.badges.kiriman, label: `${w.badges.kiriman} kiriman perlu tindakan` }
-        : n.key === "pengaturan" && w.hints.mengantarWebhook
+        : n.key === "tiket" && (w.badges.tiket ?? 0) > 0
+          ? { content: w.badges.tiket!, label: `${w.badges.tiket} tiket perlu dibalas` }
+          : n.key === "pengaturan" && w.hints.mengantarWebhook
           ? { content: <TriangleAlertIcon className="size-4 text-warn" aria-hidden />, label: "Webhook Mengantar perlu diperiksa" }
           : null,
     children: n.children

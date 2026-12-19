@@ -10,6 +10,8 @@ import { EmptyState, ErrorState, LoadingState } from "../../../shell/states"
 import { rp } from "../../kasir/quote-panel"
 import { Panel } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
+import { CreateTicketLauncher } from "../../tiket/shipment-section"
+import { suggestionFor } from "../../tiket/model"
 
 // `Kendala & Klaim` (spec 04 §3): five sub-filters, per-courier claim countdown chips (Mengantar help 8140017),
 // claim records with a ready-to-send packet, owner notes on `Status Bertentangan`.
@@ -119,13 +121,19 @@ export function Kendala() {
 function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; owner: boolean; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => Promise<void> }) {
   const [note, setNote] = useState(r.conflict_note ?? "")
   const [confirmDecision, setConfirmDecision] = useState<"approved" | "rejected" | null>(null)
+  const [ticketOpen, setTicketOpen] = useState(false)
   const bandLabel = r.band ? BAND[r.band] ?? r.band : null
   return (
     <Panel as="li" className="flex flex-col gap-2 md:p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">INV {r.slug.toUpperCase()}</Link>
-        <span className="text-base md:text-sm text-muted-foreground tabular-nums">{courierLabel(r.courier)} · {r.awb ?? "—"} · {r.recipient ?? "—"}</span>
+        <span className="flex flex-wrap items-center gap-2">
+          <span className="text-base md:text-sm text-muted-foreground tabular-nums">{courierLabel(r.courier)} · {r.awb ?? "—"} · {r.recipient ?? "—"}</span>
+          {/* DEC-275, spec 04 §4.7: a Mengantar ticket for this INV, type suggested by the bucket (needs a resi). */}
+          {r.awb ? <Button variant="outline" size="sm" onClick={() => setTicketOpen(true)}>Buat Tiket</Button> : null}
+        </span>
       </div>
+      {r.awb ? <CreateTicketLauncher open={ticketOpen} onOpenChange={setTicketOpen} shipment={{ slug: r.slug, courier: r.courier, trackingId: r.awb }} suggested={suggestionFor(bucket)} /> : null}
       <p className="text-base md:text-sm">
         Pindai terakhir {when(r.last_scan_at)}{bandLabel ? ` · tidak bergerak ${bandLabel}` : ""}
         {r.adjustment_idr ? <span className="font-medium"> · penyesuaian Mengantar {rp(r.adjustment_idr)}</span> : null}

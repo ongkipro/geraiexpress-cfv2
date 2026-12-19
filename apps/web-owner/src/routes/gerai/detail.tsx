@@ -96,6 +96,26 @@ const VERIFIED = (v: number | null | undefined) => (v === 1 ? "terverifikasi" : 
 const KYC: Record<string, string> = { verified: "Terverifikasi", pending: "Ditinjau Mengantar", unverified: "Belum diverifikasi", rejected: "Ditolak" }
 const pct = (bps: number | null) => (bps === null ? "—" : `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 2).replace(".", ",")}%`)
 
+/** DEC-275, spec 04 §4.6: the gerai's Mengantar ticket mirror as counts only — no messages, no amounts (audited read). */
+function TicketCounts({ slug }: { slug: string }) {
+  const { data, error } = useApi<{ perlu_dibalas: number; diproses: number; selesai: number }>(`/gerai/${encodeURIComponent(slug)}/tickets`)
+  return (
+    <SectionCard title="Tiket Mengantar" description="Jumlah tiket dan klaim gerai ke Mengantar (hanya baca)">
+      {error ? (
+        <p className="text-sm text-muted-foreground">Jumlah tiket belum dapat dibaca.</p>
+      ) : (
+        <dl className="grid grid-cols-3 gap-3">
+          {([["Perlu Dibalas", data?.perlu_dibalas], ["Diproses", data?.diproses], ["Selesai", data?.selesai]] as const).map(([label, n]) => (
+            <KV key={label} label={label}>
+              <span className="text-xl font-semibold text-slate-950 tabular-nums">{typeof n === "number" ? n.toLocaleString("id-ID") : "—"}</span>
+            </KV>
+          ))}
+        </dl>
+      )}
+    </SectionCard>
+  )
+}
+
 export function GeraiDetailPage() {
   const { slug } = useParams({ strict: false }) as { slug: string }
   const { data, error, loading, reload } = useApi<GeraiDetail>(`/gerai/${encodeURIComponent(slug)}`)
@@ -172,6 +192,7 @@ export function GeraiDetailPage() {
           </ul>
         </SectionCard>
       </div>
+      <TicketCounts slug={data.slug} />
       <SectionCard
         title="Diskon Ekspedisi Mengantar"
         description={

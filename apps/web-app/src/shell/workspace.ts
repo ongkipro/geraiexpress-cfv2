@@ -6,7 +6,8 @@ export interface Workspace {
   tenant: { id: string; name: string; slug: string; miniSiteHost: string; logoUrl?: string | null }
   role: "gerai_admin" | "cashier"
   menus: string[]
-  badges: { kiriman: number; notifications: number }
+  /** `tiket`: tickets waiting for the gerai's reply (`Replied`, DEC-275); absent on an older server = 0. */
+  badges: { kiriman: number; notifications: number; tiket?: number }
   /** `mengantarSetup: "byok"`: the owner must paste their own Mengantar API key before the gerai can ship (TASK-740). */
   hints: { mengantarWebhook: string | null; sandboxTools?: boolean; mengantarSetup?: "byok" | null }
   demo?: boolean

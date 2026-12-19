@@ -1,0 +1,106 @@
+import { describe, expect, it } from "vitest"
+import { agoLabel, attachmentChips, attachmentError, claimDeadline, deadlineDate, defaultTab, initialType, isUncertainReply, listQuery, listTime, messageError, messageTime, parsePage, subjectOf, suggestionFor, typeBlock, type CanCreate } from "./model"
+
+// 2026-12-19 10:15 WIB = 03:15 UTC.
+const NOW = Date.parse("2026-12-19T03:15:00Z")
+
+describe("WIB times", () => {
+  it("today shows HH.mm, earlier days D MMM, another year adds the year", () => {
+    expect(listTime(Date.parse("2026-12-19T01:05:00Z"), NOW)).toBe("08.05")
+    // 23:30 WIB on the 18th is still "yesterday" although it is the 18th 16:30 UTC.
+    expect(listTime(Date.parse("2026-12-18T16:30:00Z"), NOW)).toBe("18 Des")
+    // 00:30 WIB on the 19th (17:30 UTC on the 18th) is today.
+    expect(listTime(Date.parse("2026-12-18T17:30:00Z"), NOW)).toBe("00.30")
+    expect(listTime(Date.parse("2025-12-12T03:00:00Z"), NOW)).toBe("12 Des 2025")
+    expect(listTime(null, NOW)).toBe("—")
+  })
+  it("message time accepts ISO strings", () => {
+    expect(messageTime("2026-12-18T02:12:00.000Z", NOW)).toBe("18 Des 09.12")
+    expect(messageTime("2026-12-19T03:00:00.000Z", NOW)).toBe("10.00")
+    expect(messageTime("bukan tanggal", NOW)).toBe("")
+  })
+  it("relative refresh label", () => {
+    expect(agoLabel(NOW - 20_000, NOW)).toBe("Diperbarui baru saja")
+    expect(agoLabel(NOW - 3 * 60_000, NOW)).toBe("Diperbarui 3 menit lalu")
+    expect(agoLabel(NOW - 2 * 3_600_000, NOW)).toBe("Diperbarui 2 jam lalu")
+    expect(agoLabel(null, NOW)).toBe("Belum pernah diperbarui")
+  })
+  it("claim deadlines from Mengantar dates", () => {
+    expect(deadlineDate("2026-12-22")).toBe("22 Des 2026")
+    expect(deadlineDate(null)).toBeNull()
+    expect(claimDeadline("rts", { returnClaim: "2026-12-22", lostClaim: null, damagedClaim: null })).toBe("22 Des 2026")
+    expect(claimDeadline("damaged", { returnClaim: null, lostClaim: "2026-12-21", damagedClaim: null })).toBe("21 Des 2026")
+    expect(claimDeadline("order", { returnClaim: "2026-12-22", lostClaim: null, damagedClaim: null })).toBeNull()
+  })
+})
+
+describe("validation mirrors the server", () => {
+  it("message length is counted trimmed", () => {
+    expect(messageError("   ", 5)).toBe("Pesan wajib diisi.")
+    expect(messageError("  abcd  ", 5)).toBe("Pesan minimal 5 karakter.")
+    expect(messageError("  abcde  ", 5)).toBeNull()
+    expect(messageError("x".repeat(29), 30)).toBe("Pesan minimal 30 karakter.")
+    expect(messageError("x".repeat(2001), 30)).toBe("Pesan maksimal 2.000 karakter.")
+  })
+  it("attachments: JPG/JPEG/PNG ≤ 2 MB, MP4/MOV ≤ 10 MB", () => {
+    expect(attachmentError({ name: "a.JPG", size: 2 * 1024 * 1024 })).toBeNull()
+    expect(attachmentError({ name: "a.png", size: 2 * 1024 * 1024 + 1 })).toBe("Foto lebih dari 2 MB.")
+    expect(attachmentError({ name: "a.mov", size: 10 * 1024 * 1024 })).toBeNull()
+    expect(attachmentError({ name: "a.mp4", size: 10 * 1024 * 1024 + 1 })).toBe("Video lebih dari 10 MB.")
+    expect(attachmentError({ name: "a.heic", size: 10 })).toMatch(/^Format tidak didukung/)
+    expect(attachmentError({ name: "a.gif", size: 10 })).toMatch(/^Format tidak didukung/)
+  })
+  it("attachment chips are numbered per kind", () => {
+    expect(attachmentChips(["https://x/a.jpg", "https://x/b.MP4?sig=1", "https://x/c.png"]).map((c) => c.label)).toEqual(["Foto 1", "Video 1", "Foto 2"])
+  })
+})
+
+describe("create sheet eligibility", () => {
+  const all: CanCreate = { order: true, rts: false, damaged: true }
+  it("a Kasir never gets a claim type; no resi blocks every type", () => {
+    expect(typeBlock("damaged", all, { hasAwb: true, owner: false })).toBe("Klaim hanya bisa diajukan pemilik gerai")
+    expect(typeBlock("order", all, { hasAwb: false, owner: true })).toBe("Belum ada resi")
+    expect(typeBlock("rts", all, { hasAwb: true, owner: true })).toBe("Klaim retur hanya untuk status RTS")
+    expect(typeBlock("order", { ...all, order: "Tiket pengiriman sudah ada" }, { hasAwb: true, owner: true })).toBe("Tiket pengiriman sudah ada")
+  })
+  it("starts on the suggestion when allowed, else the first allowed type", () => {
+    expect(initialType("damaged", all, { hasAwb: true, owner: true })).toBe("damaged")
+    expect(initialType("damaged", all, { hasAwb: true, owner: false })).toBe("order")
+    expect(initialType("rts", { order: false, rts: false, damaged: false }, { hasAwb: true, owner: true })).toBeNull()
+  })
+  it("Kendala & Klaim buckets suggest a type (spec 04 §4.7)", () => {
+    expect(suggestionFor("tidak_bergerak")).toEqual({ type: "order", category: "StuckProgress" })
+    expect(suggestionFor("gagal_antar")).toEqual({ type: "order", category: "RequestRedelivery" })
+    expect(suggestionFor("bisa_klaim")).toEqual({ type: "damaged" })
+    expect(suggestionFor("selisih_berat")).toEqual({ type: "order" })
+  })
+})
+
+describe("list plumbing", () => {
+  it("query string drops empty filters and page 1", () => {
+    expect(listQuery({})).toBe("")
+    expect(listQuery({ tab: "diproses", type: "klaim", q: "  k7p2qxa ", page: 1 })).toBe("tab=diproses&type=klaim&q=k7p2qxa")
+    expect(listQuery({ page: 3 })).toBe("page=3")
+  })
+  it("default tab follows the server rule", () => {
+    expect(defaultTab({ perlu_dibalas: 2, diproses: 0, selesai: 0, semua: 2 })).toBe("perlu_dibalas")
+    expect(defaultTab({ perlu_dibalas: 0, diproses: 3, selesai: 0, semua: 3 })).toBe("semua")
+    expect(defaultTab(undefined)).toBe("semua")
+  })
+  it("page param", () => {
+    expect(parsePage("2")).toBe(2)
+    expect(parsePage(0)).toBe(1)
+    expect(parsePage("x")).toBe(1)
+  })
+  it("subject: category for shipment tickets, kind for claims", () => {
+    expect(subjectOf({ type: "order", category: "StuckProgress" })).toBe("Pengiriman tidak ada update")
+    expect(subjectOf({ type: "order", category: "Others" })).toBe("Lainnya")
+    expect(subjectOf({ type: "damaged", category: null })).toBe("Klaim Rusak/Hilang")
+  })
+  it("an unknown reply outcome is never treated as a plain failure", () => {
+    expect(isUncertainReply(0, "NETWORK")).toBe(true)
+    expect(isUncertainReply(502, "UPSTREAM")).toBe(true)
+    expect(isUncertainReply(409, "TICKET_REPLY_UNCERTAIN")).toBe(true)
+    expect(isUncertainReply(400, "VALIDATION")).toBe(false)
+  })
+})
