@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
+import { WalletIcon } from "lucide-react"
 import { Button } from "../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
@@ -113,7 +114,7 @@ function OpenShift({ shift, totals, onClosed }: { shift: Shift; totals: Totals; 
   )
   return (
     <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
-      <SectionCard id="laci" title="Isi laci (langsung)">
+      <SectionCard id="laci" icon={WalletIcon} title="Isi laci (langsung)">
         <dl className="flex flex-col gap-2 text-base md:text-sm tabular-nums">
           {row("Modal awal", shift.opening_float_idr)}
           {row("Tunai masuk", totals.tunaiIn)}

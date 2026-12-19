@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { ShieldCheckIcon } from "lucide-react"
 import { QuickPeek } from "../quick-peek"
 import { FreshLine } from "../../../components/admin/fresh-line"
 import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
@@ -120,7 +121,7 @@ export function Kendala() {
       ) : !d ? (
         <LoadingState label="Memuat kendala" />
       ) : d.rows.length === 0 ? (
-        <EmptyState title="Tidak ada kendala" body="Kiriman di kategori ini akan muncul di sini." />
+        <EmptyState icon={ShieldCheckIcon} tone="safe" title="Tidak ada kendala" body="Kiriman di kategori ini akan muncul di sini." />
       ) : (() => {
         const paged = paginate(d.rows, page, DEFAULT_PAGE_SIZE)
         return (

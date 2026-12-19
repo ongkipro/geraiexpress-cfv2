@@ -139,7 +139,7 @@ export function MiniSitePage() {
         </div>
       </SectionCard>
       <SectionCard
-        title="Domain Sendiri"
+        icon={GlobeIcon} title="Domain Sendiri"
         description="Pakai domain toko Anda, misalnya kirim.tokoanda.id, untuk mini-site gerai."
         action={!v.pro ? <StatusBadge tone="muted">Paket Pro</StatusBadge> : primary ? <StatusBadge tone={tone(primary)}>{STATE[primary.state]?.label ?? primary.state}</StatusBadge> : null}
       >

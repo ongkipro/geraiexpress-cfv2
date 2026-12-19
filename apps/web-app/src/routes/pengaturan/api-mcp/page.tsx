@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
-import { CopyIcon, ExternalLinkIcon } from "lucide-react"
+import { CopyIcon, ExternalLinkIcon, KeyRoundIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
 import { AnchorButton } from "../../../components/admin/link-button"
@@ -121,7 +121,7 @@ export function ApiMcpPage() {
         </SectionCard>
       ) : null}
       <CreateKey scopes={d.scopes} onCreated={(x) => { setCreated(x); setMsg(null); load() }} />
-      <SectionCard title="Kunci aktif" description={<span className="tabular-nums">{live.length} kunci</span>} flush>
+      <SectionCard icon={KeyRoundIcon} title="Kunci aktif" description={<span className="tabular-nums">{live.length} kunci</span>} flush>
         {live.length === 0 ? <p className="px-4 py-6 text-center text-sm text-muted-foreground md:px-5">Belum ada kunci aktif.</p> : (
           <DataTableShell
             bare
@@ -188,7 +188,7 @@ function CreateKey({ scopes, onCreated }: { scopes: string[]; onCreated: (x: { n
     }
   }
   return (
-    <SectionCard title="Buat kunci baru" description="Satu kunci per integrasi agar mudah dicabut.">
+    <SectionCard icon={KeyRoundIcon} title="Buat kunci baru" description="Satu kunci per integrasi agar mudah dicabut.">
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <Field className="sm:max-w-md" data-invalid={fields.name ? true : undefined}><FieldLabel htmlFor="key-name">Nama kunci</FieldLabel><Input id="key-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Toko Shopify Nisa" />{fields.name ? <FieldError>{fields.name}</FieldError> : null}</Field>
           <fieldset className="flex flex-col gap-2">

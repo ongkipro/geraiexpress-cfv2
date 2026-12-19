@@ -1,6 +1,6 @@
 import { lazy, Suspense, useState } from "react"
 import { Link } from "@tanstack/react-router"
-import { PlusIcon } from "lucide-react"
+import { PlusIcon, TicketIcon } from "lucide-react"
 import { SectionCard, StatusBadge } from "../../components/admin/page"
 import { Button } from "../../components/ui/button"
 import { claimLabel, isClaim, listTime, statusLabel, statusTone, subjectOf, type CanCreate, type Category, type TicketType } from "./model"
@@ -32,7 +32,7 @@ export function ShipmentTicketsCard({ slug, courier, trackingId }: { slug: strin
   return (
     <SectionCard
       id="tiket-kiriman"
-      title="Tiket"
+      icon={TicketIcon} title="Tiket"
       description="Pertanyaan dan klaim ke Mengantar untuk kiriman ini"
       action={
         <Button variant="outline" size="sm" disabled={!anyAllowed || q.isPending} onClick={() => setOpen(true)}>

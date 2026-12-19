@@ -43,7 +43,7 @@ test("Checkout: kasir → INV → lunas tunai → resi terbit (< 45 s)", async (
   await page.getByRole("button", { name: wide ? /Tandai Lunas & Cetak · Rp 12\.500/ : "Tandai Lunas & Cetak" }).click()
   await expect(page.getByText("Resi terbit").first()).toBeVisible()
   await expect(page.getByText(/Resi JT\d{10}/)).toBeVisible()
-  await expect(page.getByText("LUNAS")).toBeVisible()
+  await expect(page.getByText("Lunas", { exact: true })).toBeVisible()
   expect(Date.now() - started).toBeLessThan(45_000)
   await expect(page).toHaveURL(/\/kasir$/)
   if (wide) {

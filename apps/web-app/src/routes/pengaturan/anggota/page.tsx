@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Button } from "../../../components/ui/button"
-import { MailIcon } from "lucide-react"
+import { HandCoinsIcon, MailIcon, UserPlusIcon, UsersIcon } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
 import { SectionCard, StatusBadge, ToggleRow } from "../../../components/admin/page"
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
@@ -107,7 +107,7 @@ export function AnggotaPage() {
   if (!data) return <SettingsLayout title="Anggota"><LoadingState label="Memuat anggota" /></SettingsLayout>
   return (
     <SettingsLayout title="Anggota" description="Pemilik dan kasir yang bisa masuk ke gerai ini.">
-      <SectionCard title="Daftar anggota" description={<span className="tabular-nums">{data.members.length} anggota{data.invitations.length ? ` · ${data.invitations.length} undangan` : ""}</span>} flush>
+      <SectionCard icon={UsersIcon} title="Daftar anggota" description={<span className="tabular-nums">{data.members.length} anggota{data.invitations.length ? ` · ${data.invitations.length} undangan` : ""}</span>} flush>
         <ul className="divide-y divide-slate-100">
           {data.members.map((m) => (
             <li key={m.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center md:px-5">
@@ -137,7 +137,7 @@ export function AnggotaPage() {
           ))}
         </ul>
       </SectionCard>
-      <SectionCard title="Undang kasir" description="Kasir menerima email berisi tautan. Undangan berlaku 7 hari.">
+      <SectionCard icon={UserPlusIcon} title="Undang kasir" description="Kasir menerima email berisi tautan. Undangan berlaku 7 hari.">
         <form onSubmit={invite} className="flex flex-col gap-2 sm:flex-row sm:items-start" noValidate>
           <Field className="min-w-0 flex-1" data-invalid={inviteErr ? true : undefined}>
             <FieldLabel htmlFor="inv-email" className="sr-only">Email kasir</FieldLabel>
@@ -147,7 +147,7 @@ export function AnggotaPage() {
           <Button type="submit" disabled={!email.trim() || inviting}><MailIcon aria-hidden /> {inviting ? "Mengirim…" : "Kirim Undangan"}</Button>
         </form>
       </SectionCard>
-      <SectionCard title="Pembayaran COD ke pengirim" description="Perubahan langsung tersimpan.">
+      <SectionCard icon={HandCoinsIcon} title="Pembayaran COD ke pengirim" description="Perubahan langsung tersimpan.">
         <ToggleRow id="cashier-pay" title="Kasir boleh bayar COD" description="Bila mati, hanya pemilik yang boleh mencairkan hak COD pengirim di loket." checked={!!mayPay} disabled={toggling} onCheckedChange={togglePay} />
       </SectionCard>
       <AlertDialog open={!!confirm} onOpenChange={(o) => !o && !revoking && setConfirm(null)}>

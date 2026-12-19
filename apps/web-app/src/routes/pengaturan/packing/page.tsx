@@ -1,4 +1,4 @@
-import { PlusIcon, Trash2Icon } from "lucide-react"
+import { BanknoteIcon, PackageIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../../components/ui/table"
 import { SectionCard, ToggleRow } from "../../../components/admin/page"
@@ -26,7 +26,7 @@ export function PackingPage() {
   return (
     <SettingsLayout title="Packing & Biaya" description="Harga packing dan biaya layanan loket sepenuhnya milik gerai.">
       <SectionCard
-        title="Daftar packing"
+        icon={PackageIcon} title="Daftar packing"
         description={`Item aktif muncul sebagai pilihan tambahan di kasir. ${f.items.length}/20 item.`}
         action={<Button variant="outline" size="sm" disabled={f.items.length >= 20} onClick={add}><PlusIcon aria-hidden /> Tambah Item</Button>}
         flush
@@ -89,7 +89,7 @@ export function PackingPage() {
           </>
         )}
       </SectionCard>
-      <SectionCard title="Biaya Layanan Loket" description="Opsional. Dicetak sebagai baris tersendiri di struk, hanya untuk kiriman Non-COD dan COD Ongkir.">
+      <SectionCard icon={BanknoteIcon} title="Biaya Layanan Loket" description="Opsional. Dicetak sebagai baris tersendiri di struk, hanya untuk kiriman Non-COD dan COD Ongkir.">
         <ToggleRow id="fee-on" title="Aktifkan biaya layanan" description="Kasir bisa mengubah nominalnya per kiriman." checked={f.serviceFeeEnabled} onCheckedChange={(v) => s.setForm({ ...f, serviceFeeEnabled: v, serviceFeeIdr: f.serviceFeeIdr ?? 2000 })}>
           {f.serviceFeeEnabled ? (
             <Field className="mt-3 w-full sm:w-56" data-invalid={s.fields.serviceFeeIdr ? true : undefined}>

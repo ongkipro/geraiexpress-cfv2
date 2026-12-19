@@ -1,6 +1,6 @@
 import { useState } from "react"
 import { Link, useParams } from "@tanstack/react-router"
-import { ArrowLeftIcon } from "lucide-react"
+import { ArrowLeftIcon, PercentIcon, PlugZapIcon, SlidersHorizontalIcon, TicketIcon } from "lucide-react"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell } from "@shared/components/admin/data-table"
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
@@ -100,7 +100,7 @@ const pct = (bps: number | null) => (bps === null ? "—" : `${(bps / 100).toFix
 function TicketCounts({ slug }: { slug: string }) {
   const { data, error } = useApi<{ perlu_dibalas: number; diproses: number; selesai: number }>(`/gerai/${encodeURIComponent(slug)}/tickets`)
   return (
-    <SectionCard title="Tiket Mengantar" description="Jumlah tiket dan klaim gerai ke Mengantar (hanya baca)">
+    <SectionCard icon={TicketIcon} title="Tiket Mengantar" description="Jumlah tiket dan klaim gerai ke Mengantar (hanya baca)">
       {error ? (
         <p className="text-sm text-muted-foreground">Jumlah tiket belum dapat dibaca.</p>
       ) : (
@@ -142,7 +142,7 @@ export function GeraiDetailPage() {
         <RecheckButton label="Sinkron & Periksa Ulang" busyLabel="Menyinkronkan…" path={`/gerai/${data.slug}/sinkron`} onDone={reload} done={(d) => syncDone(d as SyncResult, data.status === "suspended")} />
       </PageHeader>
       <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
-        <SectionCard title="Koneksi Mengantar">
+        <SectionCard icon={PlugZapIcon} title="Koneksi Mengantar">
           {data.connectionUnavailable ? <p role="status" className="mb-3 rounded-lg bg-muted px-3 py-2 text-sm">Data koneksi gerai ini sedang tidak terbaca. Muat ulang beberapa saat lagi; nilai di bawah belum tentu keadaan sebenarnya.</p> : null}
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             <KV label="Status akun seller"><StatusBadge tone={ob.tone}>{ob.label}</StatusBadge></KV>
@@ -175,7 +175,7 @@ export function GeraiDetailPage() {
           ) : null}
           {rotated ? <p role={rotated.tone === "danger" ? "alert" : "status"} className={`mt-3 border-l-4 py-1 pl-3 text-sm font-medium ${rotated.tone === "safe" ? "border-safe text-safe" : rotated.tone === "warn" ? "border-warn text-warn" : "border-danger text-danger"}`}>{rotated.text}</p> : null}
         </SectionCard>
-        <SectionCard title="Kontrol">
+        <SectionCard icon={SlidersHorizontalIcon} title="Kontrol">
           <ul className="flex flex-col divide-y divide-slate-100">
             <li className="flex flex-wrap items-center justify-between gap-3 pb-3">
               <span className="flex flex-col"><span className="text-sm font-medium">Masking label</span><span className="text-xs text-muted-foreground">{data.masking_enabled ? "Aktif" : "Nonaktif"} · kuota harian <span className="tabular-nums">{data.masking_daily_quota ?? "tanpa batas"}</span></span></span>
@@ -194,7 +194,7 @@ export function GeraiDetailPage() {
       </div>
       <TicketCounts slug={data.slug} />
       <SectionCard
-        title="Diskon Ekspedisi Mengantar"
+        icon={PercentIcon} title="Diskon Ekspedisi Mengantar"
         description={
           data.discounts?.summary ? (
             <span className="flex flex-wrap gap-1.5 tabular-nums">
@@ -243,7 +243,7 @@ export function GeraiDetailPage() {
           caption={`Diskon ekspedisi ${data.name}`}
           rows={data.discounts?.items ?? []}
           rowKey={(r) => r.service_code}
-          empty={<EmptyState title="Belum ada aturan diskon" body="Klik Tarik dari Mengantar setelah akun Mengantar aktif." />}
+          empty={<EmptyState icon={PercentIcon} title="Belum ada aturan diskon" body="Klik Tarik dari Mengantar setelah akun Mengantar aktif." />}
           columns={[
             {
               key: "svc",

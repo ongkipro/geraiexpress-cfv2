@@ -1,7 +1,7 @@
 import { courierLabel, statusColour, statusLabel } from "../../lib/status"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { ArrowRightIcon, BanknoteIcon, CalculatorIcon, CalendarClockIcon, ChartColumnIcon, ChevronRightIcon, CircleCheckIcon, ContactIcon, HourglassIcon, LayersIcon, PackageIcon, ReceiptIcon, SearchIcon, TicketIcon, TriangleAlertIcon, TruckIcon, WalletIcon, type LucideIcon } from "lucide-react"
+import { ArrowRightIcon, BanknoteIcon, CalculatorIcon, CalendarClockIcon, ChartColumnIcon, ChevronRightIcon, CircleCheckIcon, ContactIcon, FileClockIcon, GaugeIcon, HourglassIcon, LayersIcon, ListChecksIcon, PackageIcon, PieChartIcon, ReceiptIcon, SearchIcon, TicketIcon, TriangleAlertIcon, TrophyIcon, TruckIcon, type LucideIcon, WalletIcon } from "lucide-react"
 import { paramsOf, periodFromParams, previousOf, rangeLabel, type Period } from "@gx/domain/period"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { api, ApiError } from "../../lib/api"
@@ -159,7 +159,7 @@ function OwnerDashboard() {
         description={`${nf.format(d.chart.reduce((a, r) => a + r.nonCod + r.cod, 0))} paket · ${period.granularity === "hour" ? "per jam" : period.granularity === "day" ? "per hari" : "per minggu"}`}
       >
         {d.chart.every((r) => r.nonCod + r.cod === 0) ? (
-          <EmptyState title="Belum ada kiriman pada periode ini" body="Grafik Non-COD dan COD muncul setelah resi pertama di periode ini terbit." />
+          <EmptyState icon={ChartColumnIcon} title="Belum ada kiriman pada periode ini" body="Grafik Non-COD dan COD muncul setelah resi pertama di periode ini terbit." />
         ) : <LazyBarChart
           data={d.chart}
           xKey="bucket"
@@ -189,7 +189,7 @@ function OwnerDashboard() {
             caption="Riwayat pengiriman"
             rows={d.recent}
             rowKey={(r) => r.slug}
-            empty={<EmptyState title="Belum ada kiriman" body="Kiriman yang resinya sudah terbit di periode ini akan muncul di sini." action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />}
+            empty={<EmptyState icon={PackageIcon} title="Belum ada kiriman" body="Kiriman yang resinya sudah terbit di periode ini akan muncul di sini." action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />}
             columns={[
               { key: "inv", header: "INV", cell: (r) => <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary tabular-nums underline-offset-4 hover:underline">INV {r.slug.toUpperCase()}</Link> },
               { key: "kurir", header: "Ekspedisi", cell: (r) => courierLabel(r.courier) },
@@ -213,7 +213,7 @@ function OwnerDashboard() {
             )}
           />
         </SectionCard>
-        <SectionCard id="kurir" title="Performa ekspedisi" description="Paket, laba dan retur per kurir" flush>
+        <SectionCard id="kurir" icon={GaugeIcon} title="Performa ekspedisi" description="Paket, laba dan retur per kurir" flush>
           {d.couriers.length === 0 ? (
             <p className="px-4 py-4 text-sm text-muted-foreground md:px-5">Belum ada kiriman di periode ini.</p>
           ) : (
@@ -242,7 +242,7 @@ function OwnerDashboard() {
         </SectionCard>
       </div>
       <div className="grid gap-4 md:grid-cols-2 md:gap-5">
-        <SectionCard id="top" title="Pengirim teratas" description="Berdasarkan jumlah paket di periode ini">
+        <SectionCard id="top" icon={TrophyIcon} title="Pengirim teratas" description="Berdasarkan jumlah paket di periode ini">
           {d.topSenders.length === 0 ? (
             <p className="text-sm text-muted-foreground">Belum ada data.</p>
           ) : (
@@ -253,7 +253,7 @@ function OwnerDashboard() {
             </div>
           )}
         </SectionCard>
-        <SectionCard id="sumber" title="Sumber order" description="Bagian dari seluruh kiriman periode ini">
+        <SectionCard id="sumber" icon={PieChartIcon} title="Sumber order" description="Bagian dari seluruh kiriman periode ini">
           {d.sources.length === 0 ? (
             <p className="text-sm text-muted-foreground">Belum ada data.</p>
           ) : (
@@ -397,7 +397,7 @@ function WorkCard({ groups }: { groups: WorkGroup[] }) {
   const open = groups.map((g) => ({ ...g, items: g.items.filter((x) => x.n > 0) }))
   const total = open.reduce((a, g) => a + g.items.length, 0)
   return (
-    <SectionCard id="kerja" title="Perlu dikerjakan" description={total ? `${nf.format(total)} antrean terbuka` : undefined}>
+    <SectionCard id="kerja" icon={ListChecksIcon} title="Perlu dikerjakan" description={total ? `${nf.format(total)} antrean terbuka` : undefined}>
       {total === 0 ? (
         <p className="flex items-center gap-2 text-sm text-safe">
           <CircleCheckIcon aria-hidden className="size-4" /> Semua beres. Mulai kiriman baru dari + Buat.
@@ -553,7 +553,7 @@ function CounterHome({ name, tenant }: { name: string; tenant: string }) {
         <Figure icon={TruckIcon} label="Siap dijemput kurir" value={`${nf.format(d.actions.readyForPickup)} paket`} footer="Serahkan lewat Pickup & Surat Jalan" to="/kiriman?tab=pickup" />
       </Figures>
       {d.drafts.length ? (
-        <SectionCard id="draf" title="Draf terakhir" description="INV yang belum diterbitkan">
+        <SectionCard id="draf" icon={FileClockIcon} title="Draf terakhir" description="INV yang belum diterbitkan">
           <DataTableShell
             caption="Draf terakhir"
             rows={d.drafts}

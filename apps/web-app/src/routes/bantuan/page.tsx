@@ -191,7 +191,7 @@ export function BantuanPage() {
           </div>
         </Field>
       </Panel>
-      <SectionCard title="Panduan" description={<span className="tabular-nums">{list.length} dari {GUIDES.length} panduan</span>} flush>
+      <SectionCard icon={BookOpenIcon} title="Panduan" description={<span className="tabular-nums">{list.length} dari {GUIDES.length} panduan</span>} flush>
         {list.length === 0 ? <p className="px-4 py-6 text-center text-sm text-muted-foreground md:px-5">Tidak ada panduan yang cocok. Coba kata lain atau hubungi bantuan.</p> : null}
         <ul className="divide-y divide-slate-100">
           {list.map((g) => (

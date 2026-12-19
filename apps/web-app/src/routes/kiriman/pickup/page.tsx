@@ -70,13 +70,13 @@ export function PickupQueue() {
       <FreshLine at={loadedAt} onRefresh={load} />
       {actErr ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{actErr}</p> : null}
       {!groups.length ? (
-        <EmptyState title="Tidak ada paket menunggu kurir" body="Paket yang resinya terbit dan belum diserahkan akan muncul di sini per ekspedisi." />
+        <EmptyState icon={TruckIcon} title="Tidak ada paket menunggu kurir" body="Paket yang resinya terbit dan belum diserahkan akan muncul di sini per ekspedisi." />
       ) : (
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {groups.map((g) => (
             <Panel as="li" key={g.courier_code} className="flex flex-col gap-2 md:p-4">
               <p className="flex items-center justify-between gap-2 text-sm font-semibold md:text-base">{COURIER[g.courier_code] ?? g.courier_code}<span className="text-base md:text-sm font-normal text-muted-foreground tabular-nums">{g.ready} paket · {kg(g.weight_gram)}</span></p>
-              <p className="flex items-center gap-2 text-base md:text-sm text-muted-foreground"><TruckIcon aria-hidden className="size-4" /> Kendaraan: {g.vehicle}{g.unpaid ? ` · ${g.unpaid} belum dibayar` : ""}</p>
+              <p className="flex items-center gap-2 text-base md:text-sm text-muted-foreground"><TruckIcon aria-hidden className="size-4" /> Kendaraan: {g.vehicle}{g.unpaid ? <span className="font-medium text-warn"> · {g.unpaid} belum dibayar</span> : null}</p>
               <div><Button disabled={starting !== null} onClick={() => start(g.courier_code)}><ScanLineIcon aria-hidden /> {starting === g.courier_code ? "Membuka…" : g.open_batch ? `Lanjutkan Pindai (${g.scanned})` : "Mulai Pindai"}</Button></div>
             </Panel>
           ))}
@@ -337,7 +337,7 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
     }
   }
   return (
-    <SectionCard id="serah" className="mt-5" title="Serah terima ke kurir">
+    <SectionCard id="serah" className="mt-5" icon={TruckIcon} title="Serah terima ke kurir">
       <div className="flex flex-col gap-4">
       <div className="grid gap-4 md:grid-cols-3">
         <Field data-invalid={fields.driverName ? true : undefined}><FieldLabel htmlFor="drv-name">Nama kurir</FieldLabel><Input id="drv-name" maxLength={60} value={name} onChange={(e) => setName(e.target.value)} />{fields.driverName ? <FieldError>{fields.driverName}</FieldError> : null}</Field>

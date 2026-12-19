@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react"
 import { useRouter } from "@tanstack/react-router"
-import { KeyRoundIcon, MonitorSmartphoneIcon, ShieldCheckIcon, SmartphoneIcon } from "lucide-react"
+import { KeyRoundIcon, LockKeyholeIcon, MailIcon, MonitorSmartphoneIcon, ShieldCheckIcon, SmartphoneIcon, UserRoundIcon } from "lucide-react"
 import { FormAlert } from "@shared/components/auth/auth-card"
 import { ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
@@ -121,7 +121,7 @@ function ProfileCard({ p, onSaved }: { p: Account["profile"]; onSaved: () => voi
     }
   }
   return (
-    <SectionCard title="Profil Saya" description="Nama tampil di log audit dan menu akun.">
+    <SectionCard icon={UserRoundIcon} title="Profil Saya" description="Nama tampil di log audit dan menu akun.">
       <form onSubmit={save} className="flex flex-col gap-4" noValidate>
         <div className="grid items-start gap-4 sm:grid-cols-2">
           <TextInput id="pf-name" label="Nama" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} error={fields.name} />
@@ -164,7 +164,7 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
     }
   }
   return (
-    <SectionCard title="Ubah Kata Sandi" description="Setelah diganti, semua perangkat lain (konsol dan aplikasi gerai) dikeluarkan otomatis.">
+    <SectionCard icon={LockKeyholeIcon} title="Ubah Kata Sandi" description="Setelah diganti, semua perangkat lain (konsol dan aplikasi gerai) dikeluarkan otomatis.">
       <form onSubmit={save} className="flex flex-col gap-4" noValidate>
         <div className="grid items-start gap-4 sm:grid-cols-3">
           <TextInput id="pw-cur" label="Kata sandi saat ini" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} error={fields.current} />
@@ -181,7 +181,7 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
 function SecondFactorCard({ a, onChanged }: { a: Account; onChanged: () => void }) {
   const { remaining, generatedAt } = a.recoveryCodes
   return (
-    <SectionCard title="Verifikasi 2 Langkah & Cadangan Darurat" description="Autentikator dipakai setiap masuk; kode pemulihan menggantikannya sekali pakai bila HP hilang, rusak, atau diganti." flush>
+    <SectionCard icon={ShieldCheckIcon} title="Verifikasi 2 Langkah & Cadangan Darurat" description="Autentikator dipakai setiap masuk; kode pemulihan menggantikannya sekali pakai bila HP hilang, rusak, atau diganti." flush>
       <ul className="divide-y divide-slate-100">
         <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center md:px-5">
           <span className="flex min-w-0 flex-1 items-start gap-3">
@@ -418,7 +418,7 @@ function EmailCard({ current, onChanged }: { current: string; onChanged: () => v
     }, "Kode tidak cocok.")
   }
   return (
-    <SectionCard title="Ubah Alamat Email" description={<>Email sekarang: <span className="font-medium text-slate-700">{current}</span>. Kode verifikasi dikirim ke email baru.</>}>
+    <SectionCard icon={MailIcon} title="Ubah Alamat Email" description={<>Email sekarang: <span className="font-medium text-slate-700">{current}</span>. Kode verifikasi dikirim ke email baru.</>}>
       {otpId ? (
         <form onSubmit={confirm} className="flex flex-col gap-4" noValidate>
           <TextInput id="em-code" label="Kode dari email baru" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="w-40 tabular-nums" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} error={fields.code} />
@@ -459,7 +459,7 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
   const others = sessions.filter((s) => !s.current)
   return (
     <SectionCard
-      title="Sesi Perangkat Aktif"
+      icon={MonitorSmartphoneIcon} title="Sesi Perangkat Aktif"
       description={<span className="tabular-nums">{sessions.length} perangkat masuk ke konsol atau aplikasi gerai</span>}
       flush
     >

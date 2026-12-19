@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { EyeOffIcon, StoreIcon } from "lucide-react"
 import { FormAlert } from "../../../components/auth/auth-card"
 import { PRESET_HELP, PRESET_LABEL, type MaskPreset } from "../../../components/masking/preset-picker"
 import { api, ApiError } from "../../../lib/api"
@@ -76,7 +77,7 @@ export function LabelPrivasiPage() {
   return (
     <SettingsLayout title="Label & Privasi" description="Atur apa yang tercetak di label pengirim. Kurir selalu menjemput di alamat gerai, dan paket retur selalu kembali ke gerai.">
       {locked ? <FormAlert tone="warn">Masking label sedang dinonaktifkan GeraiExpress untuk gerai ini. Kasir hanya bisa mencetak Standar Gerai.</FormAlert> : null}
-      <SectionCard title="Masking label" description={`Bila nonaktif, kasir hanya mencetak Standar Gerai.${form.dailyQuota !== null ? ` Kuota masking: ${form.dailyQuota} kiriman per hari.` : ""}`}>
+      <SectionCard icon={EyeOffIcon} title="Masking label" description={`Bila nonaktif, kasir hanya mencetak Standar Gerai.${form.dailyQuota !== null ? ` Kuota masking: ${form.dailyQuota} kiriman per hari.` : ""}`}>
         <div className="flex flex-col divide-y divide-slate-100">
           <ToggleRow id="mask-on" title="Aktifkan masking label" description="Kasir boleh memilih preset selain Standar Gerai saat mencetak." checked={form.offered} disabled={locked} onCheckedChange={(v) => set({ offered: v })} />
           <fieldset className="py-3" disabled={off}>
@@ -102,7 +103,7 @@ export function LabelPrivasiPage() {
           <ToggleRow id="mask-cod" className="pt-3" title="Samarkan HP penerima untuk kiriman COD" description="Contoh cetak: 0857****8821." checked={form.maskRecipientOnCod} disabled={off} onCheckedChange={(v) => set({ maskRecipientOnCod: v })} />
         </div>
       </SectionCard>
-      <SectionCard title="Dropshipper" description="Fitur Dropshipper harus aktif di Seller Web Mengantar; bila belum, label gerai tetap memakai nama toko.">
+      <SectionCard icon={StoreIcon} title="Dropshipper" description="Fitur Dropshipper harus aktif di Seller Web Mengantar; bila belum, label gerai tetap memakai nama toko.">
         <ToggleRow id="dropship" title="Kirim nama toko reseller ke Mengantar (Dropshipper)" description="Nama dan HP toko juga tampil di resi dan pelacakan kurir." checked={form.dropshipperSync} disabled={off} onCheckedChange={(v) => set({ dropshipperSync: v })}>
           {form.dropshipperSync && form.dropshipperState === "disabled" ? <div className="mt-3"><CalloutAlert title="Mengantar menolak">Fitur Dropshipper belum aktif di akun ini. Aktifkan di Seller Web Mengantar.</CalloutAlert></div> : null}
         </ToggleRow>

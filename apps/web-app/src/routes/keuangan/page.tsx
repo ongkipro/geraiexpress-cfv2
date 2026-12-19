@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, useSearch } from "@tanstack/react-router"
-import { BanknoteIcon, RefreshCwIcon, ShieldCheckIcon, StoreIcon, WalletIcon } from "lucide-react"
+import { ArrowLeftRightIcon, BanknoteIcon, CircleCheckIcon, PackageIcon, RefreshCwIcon, ScaleIcon, ShieldCheckIcon, StoreIcon, TrendingUpIcon, Undo2Icon, WalletIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
 import { CalloutAlert, MetricCard, MetricGrid, SectionCard, StatusBadge } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../components/admin/pagination"
@@ -133,7 +133,7 @@ export function KeuanganPage() {
         </ul>
       </nav>
       {tab === "ringkasan" ? (
-        <SectionCard id="laba" title="Ringkasan laba" description="30 hari terakhir · dua angka laba tidak pernah dijumlahkan">
+        <SectionCard id="laba" icon={TrendingUpIcon} title="Ringkasan laba" description="30 hari terakhir · dua angka laba tidak pernah dijumlahkan">
           <div className="grid gap-5 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
             <Figure label="Estimasi Laba" value={rp(s.estimated_margin_idr)} note="Dari selisih tarif saat resi terbit" />
             <Separator orientation="vertical" className="hidden sm:block" />
@@ -167,12 +167,12 @@ function Mutations({ rows }: { rows: Mutation[] }) {
   const [page, setPage] = useState(1)
   const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard id="mutasi" title="Mutasi Mengantar" description="Mutasi saldo dari Mengantar, terbaru di atas">
+    <SectionCard id="mutasi" icon={ArrowLeftRightIcon} title="Mutasi Mengantar" description="Mutasi saldo dari Mengantar, terbaru di atas">
       <DataTableShell
         caption="Mutasi saldo Mengantar"
         rows={paged.items}
         rowKey={(m) => m.invoice_id}
-        empty={<EmptyState title="Belum ada mutasi" body="Tekan Sinkronkan Sekarang untuk menarik mutasi saldo dari Mengantar." />}
+        empty={<EmptyState icon={ArrowLeftRightIcon} title="Belum ada mutasi" body="Tekan Sinkronkan Sekarang untuk menarik mutasi saldo dari Mengantar." />}
         footer={<PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="mutasi" />}
         columns={[
           { key: "waktu", header: "Waktu", cell: (m) => <span className="tabular-nums">{when(m.provider_created_at)}</span> },
@@ -198,12 +198,12 @@ function Profits({ rows }: { rows: Profit[] }) {
   const [page, setPage] = useState(1)
   const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard id="laba-inv" title="Laba per Kiriman" description="Estimasi saat resi terbit dan Laba Kas setelah cocok dengan Mengantar">
+    <SectionCard id="laba-inv" icon={TrendingUpIcon} title="Laba per Kiriman" description="Estimasi saat resi terbit dan Laba Kas setelah cocok dengan Mengantar">
       <DataTableShell
         caption="Laba per Kiriman"
         rows={paged.items}
         rowKey={(p) => p.slug}
-        empty={<EmptyState title="Belum ada kiriman" body="Laba per kiriman muncul setelah resi terbit." />}
+        empty={<EmptyState icon={PackageIcon} title="Belum ada kiriman" body="Laba per kiriman muncul setelah resi terbit." />}
         footer={<PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="kiriman" />}
         columns={[
           { key: "inv", header: "INV", cell: (p) => <Link to="/kiriman/$slug" params={{ slug: p.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-6">INV {p.slug.toUpperCase()}</Link> },
@@ -225,7 +225,7 @@ function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onResolved: 
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const open = rows.filter((x) => !done.has(x.id))
-  if (!open.length) return <EmptyState title="Tidak ada selisih" body="Semua mutasi Mengantar cocok dengan kiriman gerai." />
+  if (!open.length) return <EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada selisih" body="Semua mutasi Mengantar cocok dengan kiriman gerai." />
   const paged = paginate(open, page, DEFAULT_PAGE_SIZE)
   async function resolve(id: string) {
     if (pending) return
@@ -244,7 +244,7 @@ function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onResolved: 
     }
   }
   return (
-    <SectionCard id="selisih" title="Selisih" description="Mutasi Mengantar yang belum cocok dengan kiriman gerai" flush>
+    <SectionCard id="selisih" icon={ScaleIcon} title="Selisih" description="Mutasi Mengantar yang belum cocok dengan kiriman gerai" flush>
       <ul className="divide-y">
         {paged.items.map((x) => (
           <li key={x.id} className="flex flex-col gap-2 px-4 py-3 text-base md:text-sm md:px-6">
@@ -277,12 +277,12 @@ function ReserveList({ rows }: { rows: Reserve[] }) {
   const [page, setPage] = useState(1)
   const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard id="cadangan" title="Cadangan Retur" description="Saldo yang ditahan untuk retur atau sengketa">
+    <SectionCard id="cadangan" icon={Undo2Icon} title="Cadangan Retur" description="Saldo yang ditahan untuk retur atau sengketa">
       <DataTableShell
         caption="Cadangan retur"
         rows={paged.items}
         rowKey={(r) => `${r.kind}-${r.slug}`}
-        empty={<EmptyState title="Tidak ada cadangan" body="Saldo tidak ditahan untuk retur atau sengketa saat ini." />}
+        empty={<EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada cadangan" body="Saldo tidak ditahan untuk retur atau sengketa saat ini." />}
         footer={<PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="cadangan" />}
         columns={[
           { key: "inv", header: "INV", cell: (r) => <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-6">INV {r.slug.toUpperCase()}</Link> },

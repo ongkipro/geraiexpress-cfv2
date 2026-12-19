@@ -193,7 +193,7 @@ export function PaketMassalPage() {
       <div className="flex flex-col gap-4 md:gap-5">
         <SectionCard
           id="pengirim"
-          title="1. Pengirim"
+          title={<span className="inline-flex items-center gap-2"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-white">1</span>Pengirim</span>}
           action={
             !sender ? (
               <Button
@@ -240,7 +240,7 @@ export function PaketMassalPage() {
           </ContactDialog>
         </SectionCard>
 
-        <SectionCard id="layanan" title="2. Ekspedisi & COD untuk semua baris">
+        <SectionCard id="layanan" title={<span className="inline-flex items-center gap-2"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-white">2</span>Ekspedisi & COD untuk semua baris</span>}>
           <div className="flex flex-col gap-4">
           <ToggleGroup value={[tab]} onValueChange={(v) => v[0] && switchTab(v[0] as typeof tab)} variant="outline" spacing={0} aria-label="Kategori layanan" className="flex-wrap">
             <ToggleGroupItem value="regular">Reguler</ToggleGroupItem>
@@ -297,7 +297,7 @@ export function PaketMassalPage() {
         </div>
         </SectionCard>
 
-        <SectionCard id="baris" title="3. Daftar paket">
+        <SectionCard id="baris" title={<span className="inline-flex items-center gap-2"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-white">3</span>Daftar paket</span>}>
           <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-base font-medium focus-within:ring-2 focus-within:ring-ring md:h-9 md:text-sm">

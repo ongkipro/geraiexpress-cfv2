@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
-import { AlertCircleIcon, ArrowDownRightIcon, ArrowUpRightIcon, CheckIcon, CopyIcon, MinusIcon } from "lucide-react"
+import { AlertCircleIcon, ArrowDownRightIcon, ArrowUpRightIcon, CheckIcon, CopyIcon, InboxIcon, MinusIcon, type LucideIcon } from "lucide-react"
 import { cn } from "cn"
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "../ui/alert"
 import { Badge } from "../ui/badge"
@@ -48,7 +48,9 @@ export function SectionCard({
   flush,
   className,
   id,
+  icon: Icon,
 }: {
+  icon?: LucideIcon
   title: ReactNode
   description?: ReactNode
   action?: ReactNode
@@ -63,7 +65,10 @@ export function SectionCard({
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
       <CardHeader className="border-b border-slate-100 py-3.5 md:py-4">
         <CardTitle>
-          <h2 id={headingId} className="text-sm font-semibold text-slate-950 md:text-base">{title}</h2>
+          <h2 id={headingId} className={cn("text-sm font-semibold text-slate-950 md:text-base", Icon && "flex items-center gap-2.5")}>
+            {Icon ? <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-tint text-primary"><Icon className="size-4" /></span> : null}
+            {title}
+          </h2>
         </CardTitle>
         {description ? <CardDescription>{description}</CardDescription> : null}
         {action ? <CardAction>{action}</CardAction> : null}
@@ -87,7 +92,8 @@ export function MetricCard({ label, value, trend, footer, to, tone, icon: Icon }
       <div className="flex items-center justify-between gap-2">
         <span className="flex min-w-0 items-center gap-2 text-xs font-medium text-muted-foreground">
           {/* DEC-278: blue-tint icon tile, amber when the figure needs action. */}
-          {Icon ? <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-lg", tone === "warn" ? "bg-warn-bg text-warn" : "bg-brand-tint text-primary")}><Icon className="size-4" /></span> : null}
+          {/* DEC-281: on a linked card the tile answers hover (CSS only, no motion under reduced-motion). */}
+          {Icon ? <span aria-hidden className={cn("grid size-7 shrink-0 place-items-center rounded-lg transition motion-safe:duration-200", tone === "warn" ? "bg-warn-bg text-warn" : "bg-brand-tint text-primary", to && (tone === "warn" ? "group-hover/metric:bg-warn group-hover/metric:text-white" : "group-hover/metric:bg-primary group-hover/metric:text-white"), to && "motion-safe:group-hover/metric:scale-110")}><Icon className="size-4" /></span> : null}
           {/* Phones: two narrow tiles per row, so a label or a word value wraps instead of ending in "…" (DEC-260). */}
           <span className="line-clamp-2 md:truncate">{label}</span>
         </span>
@@ -196,10 +202,15 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
   )
 }
 
-export function EmptyState({ title, body, action }: { title: string; body: string; action?: ReactNode }) {
+/** DEC-281: an empty state leads with a meaning icon on a tinted tile (green when "nothing to do" is good news); it
+ *  settles in with a short fade/zoom, none under reduced motion. */
+export function EmptyState({ title, body, action, icon: Icon = InboxIcon, tone = "primary" }: { title: string; body: string; action?: ReactNode; icon?: LucideIcon; tone?: "primary" | "safe" }) {
   return (
     <Empty className="border-0 py-10">
       <EmptyHeader>
+        <span aria-hidden className={cn("mb-1 grid size-12 place-items-center rounded-xl motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-90 motion-safe:duration-300", tone === "safe" ? "bg-safe-bg text-safe" : "bg-brand-tint text-primary")}>
+          <Icon className="size-6" strokeWidth={1.75} />
+        </span>
         <EmptyTitle>{title}</EmptyTitle>
         <EmptyDescription>{body}</EmptyDescription>
       </EmptyHeader>

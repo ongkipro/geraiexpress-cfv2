@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { useRouter } from "@tanstack/react-router"
-import { CheckCircle2Icon, ChevronDownIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, RefreshCwIcon } from "lucide-react"
+import { CheckCircle2Icon, ChevronDownIcon, ExternalLinkIcon, InfoIcon, KeyRoundIcon, PlugZapIcon, RefreshCwIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../../../components/ui/card"
 import { CopyField, SectionCard, StatusBadge } from "../../../components/admin/page"
@@ -371,7 +371,7 @@ export function PengaturanMengantarPage() {
       {data ? (
         <>
           <SectionCard
-            title="Status koneksi"
+            icon={PlugZapIcon} title="Status koneksi"
             description={st.help}
             action={
               // 640–1023 px: button above badge, so the description keeps a readable measure beside them.
@@ -430,7 +430,7 @@ export function PengaturanMengantarPage() {
 
           {canByok && data.onboardingState === "byok_connected" && !keyChange ? (
             <SectionCard
-              title="API Key Mengantar"
+              icon={KeyRoundIcon} title="API Key Mengantar"
               description="Tersimpan terenkripsi. Mengganti API key yang masih aktif perlu kode verifikasi dari email Anda."
               action={
                 <Button type="button" variant="outline" size="sm" onClick={startChange} disabled={startingChange || w.demo}>
@@ -447,7 +447,7 @@ export function PengaturanMengantarPage() {
             </SectionCard>
           ) : data.onboardingState === "connected" ? (
             <SectionCard
-              title="API Key Mengantar"
+              icon={KeyRoundIcon} title="API Key Mengantar"
               description="Dibuat dan dipasang otomatis saat gerai terdaftar. Tersimpan terenkripsi, jadi Anda tidak perlu mengisinya."
               action={
                 data.canSyncKey ? (

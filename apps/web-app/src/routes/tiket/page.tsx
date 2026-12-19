@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react"
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
-import { MessageSquareIcon, PlusIcon, RefreshCwIcon, SearchIcon } from "lucide-react"
+import { MessageSquareIcon, PlusIcon, RefreshCwIcon, SearchIcon, TicketIcon } from "lucide-react"
 import { cn } from "cn"
 import { CalloutAlert, EmptyState, PageHeader } from "../../components/admin/page"
 import { LinkButton } from "../../components/admin/link-button"
@@ -261,9 +261,9 @@ function Rows({ list, selected, now, filtered, desktop }: { list: ReturnType<typ
   const d = list.data
   if (d.items.length === 0) {
     return d.counts.semua === 0 && !filtered ? (
-      <EmptyState title="Belum ada tiket" body="Belum ada tiket. Buat tiket dari Detail Kiriman bila paket bermasalah." />
+      <EmptyState icon={TicketIcon} title="Belum ada tiket" body="Belum ada tiket. Buat tiket dari Detail Kiriman bila paket bermasalah." />
     ) : (
-      <EmptyState title="Tidak ada tiket di sini" body={filtered ? "Tidak ada tiket yang cocok dengan pencarian atau jenis ini." : "Tiket dengan status ini akan muncul di sini."} />
+      <EmptyState icon={TicketIcon} title="Tidak ada tiket di sini" body={filtered ? "Tidak ada tiket yang cocok dengan pencarian atau jenis ini." : "Tiket dengan status ini akan muncul di sini."} />
     )
   }
   return (

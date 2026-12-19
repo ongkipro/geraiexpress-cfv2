@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
-import { HourglassIcon, InboxIcon, PauseCircleIcon, SearchIcon, StoreIcon } from "lucide-react"
+import { CircleCheckIcon, GlobeIcon, HourglassIcon, InboxIcon, PauseCircleIcon, SearchIcon, StoreIcon } from "lucide-react"
 import { Input } from "@shared/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
@@ -66,7 +66,7 @@ function Applications({ refreshTick }: { refreshTick: number }) {
   const { data, error, loading, reload } = useApi<{ items: AppItem[] }>("/gerai/applications")
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
   return (
-    <SectionCard title="Menunggu ditinjau" description="Hanya pengajuan ulang setelah ditolak dan aktivasi yang gagal. Gerai baru langsung aktif saat mendaftar." flush>
+    <SectionCard icon={HourglassIcon} title="Menunggu ditinjau" description="Hanya pengajuan ulang setelah ditolak dan aktivasi yang gagal. Gerai baru langsung aktif saat mendaftar." flush>
       {loading ? (
         <div className="p-4 md:p-5"><LoadingState /></div>
       ) : error ? (
@@ -77,7 +77,7 @@ function Applications({ refreshTick }: { refreshTick: number }) {
           caption="Pengajuan gerai menunggu ditinjau"
           rows={data?.items ?? []}
           rowKey={(a) => a.id}
-          empty={<EmptyState title="Tidak ada pengajuan yang perlu ditinjau" body="Gerai baru langsung aktif dan tampil di Direktori Gerai." />}
+          empty={<EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada pengajuan yang perlu ditinjau" body="Gerai baru langsung aktif dan tampil di Direktori Gerai." />}
           columns={[
             {
               key: "name",
@@ -116,7 +116,7 @@ function Directory({ refreshTick }: { refreshTick: number }) {
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
   return (
     <SectionCard
-      title="Semua gerai"
+      icon={StoreIcon} title="Semua gerai"
       action={
         <div className="relative w-full sm:w-64">
           <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -198,7 +198,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
   const done = (d: unknown) => `Pemeriksaan selesai: ${(d as { checked?: number }).checked ?? 0} domain diperiksa.`
   return (
     <SectionCard
-      title="Domain Mitra"
+      icon={GlobeIcon} title="Domain Mitra"
       description={quota}
       action={<RecheckButton size="sm" label="Periksa Semua Domain" path="/domains/periksa" onDone={reload} done={done} />}
       flush
@@ -213,7 +213,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
           caption="Domain Mitra"
           rows={data?.items ?? []}
           rowKey={(d) => d.hostname}
-          empty={<EmptyState title="Belum ada domain sendiri" body="Setiap gerai aktif memakai alamat <slug>.geraimitra.com. Domain sendiri gerai Pro tampil di sini." />}
+          empty={<EmptyState icon={GlobeIcon} title="Belum ada domain sendiri" body="Setiap gerai aktif memakai alamat <slug>.geraimitra.com. Domain sendiri gerai Pro tampil di sini." />}
           columns={[
             {
               key: "host",

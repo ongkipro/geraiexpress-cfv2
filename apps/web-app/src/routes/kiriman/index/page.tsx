@@ -1,7 +1,7 @@
 import { courierLabel, shipmentColour, statusLabel } from "../../../lib/status"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
-import { ArrowUpRightIcon, DownloadIcon, EllipsisIcon, InfoIcon, LayersIcon, PrinterIcon, SearchIcon, XIcon } from "lucide-react"
+import { ArrowUpRightIcon, DownloadIcon, EllipsisIcon, InfoIcon, LayersIcon, PackageIcon, PrinterIcon, SearchIcon, SearchXIcon, XIcon } from "lucide-react"
 import { Checkbox } from "../../../components/ui/checkbox"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../components/ui/dropdown-menu"
 import { useIsMobile } from "../../../hooks/use-mobile"
@@ -383,12 +383,12 @@ export function KirimanPage() {
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
       {error ? <ErrorState message={error} onRetry={load} /> : !data ? <LoadingState label="Memuat kiriman" rows={5} /> : rows.length === 0 ? (
         filtered ? (
-          <EmptyState title="Tidak ada yang cocok" body="Tidak ada kiriman dengan pencarian atau filter ini." action={<Button variant="outline" onClick={() => { setQ(""); go({ q: undefined, cetak: undefined, macet: undefined }) }}>Hapus Filter</Button>} />
+          <EmptyState icon={SearchXIcon} title="Tidak ada yang cocok" body="Tidak ada kiriman dengan pencarian atau filter ini." action={<Button variant="outline" onClick={() => { setQ(""); go({ q: undefined, cetak: undefined, macet: undefined }) }}>Hapus Filter</Button>} />
         ) : (
-          <EmptyState title="Belum ada kiriman di sini" body={EMPTY_BODY[tab] ?? "Kiriman yang resinya terbit akan muncul di daftar ini."} action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />
+          <EmptyState icon={PackageIcon} title="Belum ada kiriman di sini" body={EMPTY_BODY[tab] ?? "Kiriman yang resinya terbit akan muncul di daftar ini."} action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />
         )
       ) : (
-        <SectionCard id="daftar-kiriman" title="Daftar kiriman" description={`${(data.total ?? rows.length).toLocaleString("id-ID")} kiriman total · maks. ${DEFAULT_PAGE_SIZE} per halaman${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)} WIB` : ""}`} flush>
+        <SectionCard id="daftar-kiriman" icon={PackageIcon} title="Daftar kiriman" description={`${(data.total ?? rows.length).toLocaleString("id-ID")} kiriman total · maks. ${DEFAULT_PAGE_SIZE} per halaman${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)} WIB` : ""}`} flush>
           <div className="px-4 pb-1 md:hidden"><ArtiStatus trigger="link" /></div>
           <div ref={tableRef} onClick={onTableClick} className="lg:[&_tbody_tr]:cursor-pointer">
           <DataTableShell

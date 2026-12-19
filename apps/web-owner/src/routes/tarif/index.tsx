@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { CheckIcon, ClockIcon, CopyIcon, DownloadIcon, InboxIcon, SearchIcon, SendIcon, SlidersHorizontalIcon, SparklesIcon, StoreIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react"
+import { CheckIcon, CircleCheckIcon, ClockIcon, CopyIcon, DownloadIcon, Grid3x3Icon, InboxIcon, PercentIcon, SearchIcon, SendIcon, Settings2Icon, SlidersHorizontalIcon, SparklesIcon, StoreIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell, type Column } from "@shared/components/admin/data-table"
@@ -252,7 +252,7 @@ function GeraiList() {
         </MetricGrid>
       </div>
 
-      <SectionCard title="Ringkasan Diskon per Gerai" description="Klik Atur Diskon untuk melihat perbandingan Master Mengantar, Margin Platform, dan Diskon Gerai per layanan." flush>
+      <SectionCard icon={PercentIcon} title="Ringkasan Diskon per Gerai" description="Klik Atur Diskon untuk melihat perbandingan Master Mengantar, Margin Platform, dan Diskon Gerai per layanan." flush>
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5">
           <div className="relative w-full md:max-w-xs">
             <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
@@ -475,7 +475,7 @@ function RequestList() {
           columns={cols}
           rows={filtered}
           rowKey={keyOf}
-          empty={<EmptyState title="Tidak ada permintaan tertunda" body="Semua aturan diskon gerai sudah sesuai dengan diskon aktif di Mengantar." />}
+          empty={<EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada permintaan tertunda" body="Semua aturan diskon gerai sudah sesuai dengan diskon aktif di Mengantar." />}
           mobile={(r) => (
             <div className="flex flex-col gap-2">
               <div className="flex items-start gap-3">
@@ -600,7 +600,7 @@ function Policy() {
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <SectionCard
-        title="Matriks Master Partner Mengantar & Batas per Ekspedisi"
+        icon={Grid3x3Icon} title="Matriks Master Partner Mengantar & Batas per Ekspedisi"
         description="Tarif master dari Mengantar dikurangi Margin Platform (5%) menghasilkan Target Diskon Gerai (maks. 25% reguler, 10% Pos). Mengubah batas tidak otomatis menimpa aturan gerai yang sudah berjalan."
         action={
           <ReasonAction
@@ -658,7 +658,7 @@ function Policy() {
 
       <BaseDiscounts data={data} onChecked={reload} />
 
-      <SectionCard title="Kebijakan Default Platform" description="Berlaku untuk ekspedisi yang belum memiliki batas khusus kurir serta batas waktu verifikasi penerapan Mengantar (SLA).">
+      <SectionCard icon={Settings2Icon} title="Kebijakan Default Platform" description="Berlaku untuk ekspedisi yang belum memiliki batas khusus kurir serta batas waktu verifikasi penerapan Mengantar (SLA).">
         <PlatformBandForm platform={data.platform} onSaved={reload} />
       </SectionCard>
 
@@ -725,7 +725,7 @@ function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () =>
   ]
   return (
     <SectionCard
-      title="Diskon Dasar Mengantar"
+      icon={PercentIcon} title="Diskon Dasar Mengantar"
       description={`Diskon seller biasa per layanan, dibaca otomatis tiap hari pukul 02.00 WIB dari cek ongkir publik Mengantar (tiga rute contoh; rentang berarti berbeda per rute). Hanya pembanding: tidak mengubah diskon gerai atau default. ${data.baseObservedAt ? `Terakhir dicek ${formatDate(data.baseObservedAt)}.` : "Belum pernah dicek."}`}
       action={
         <RecheckButton

@@ -398,15 +398,16 @@ function SiteBreadcrumb({ crumbs }: { crumbs: Crumb[] }) {
         {/* Item and separator are sibling <li>s (DEC-243): a separator nested inside an item is invalid HTML. */}
         {crumbs.slice(0, -1).map((c) => (
           <Fragment key={c.label}>
-            <BreadcrumbItem className="hidden shrink-0 whitespace-nowrap md:inline-flex">
+            <BreadcrumbItem className="hidden min-w-0 shrink whitespace-nowrap md:inline-flex [&>*]:truncate">
               {c.to ? <BreadcrumbLink className="text-muted-foreground hover:text-slate-900 active:text-slate-950" render={<NavLink target={c.to} />}>{c.label}</BreadcrumbLink> : <span className="text-muted-foreground">{c.label}</span>}
             </BreadcrumbItem>
             <BreadcrumbSeparator className="hidden md:inline-flex" />
           </Fragment>
         ))}
+        {/* The page name keeps its width; a long parent truncates first. */}
         {last ? (
-          <BreadcrumbItem className="min-w-0">
-            <BreadcrumbPage className="min-w-0 font-medium break-words text-slate-900 max-md:line-clamp-2 max-md:leading-tight md:truncate">{last.label}</BreadcrumbPage>
+          <BreadcrumbItem className="min-w-0 md:shrink-0">
+            <BreadcrumbPage className="min-w-0 font-medium break-words text-slate-900 max-md:line-clamp-2 max-md:leading-tight md:whitespace-nowrap">{last.label}</BreadcrumbPage>
           </BreadcrumbItem>
         ) : null}
       </BreadcrumbList>
@@ -491,7 +492,7 @@ function CommandResults({ search, className }: { search: CommandSearch; classNam
       <div id="cmdk-list" role="listbox" aria-label="Hasil">
       {groups.map((g) => (
         <div key={g} role="group" aria-label={g} className="mb-1">
-          <p className="px-2 pt-2 pb-1 text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">{g}</p>
+          <p className="px-2 pt-2 pb-1 text-xs font-medium text-muted-foreground">{g}</p>
           {results
             .filter((r) => r.group === g)
             .map((c) => {

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
+import { LayersIcon } from "lucide-react"
 import { Link } from "@tanstack/react-router"
 import { api, ApiError } from "../../../lib/api"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
@@ -32,7 +33,7 @@ export function RiwayatMassalPage() {
         <Link to="/kasir/multi" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground md:h-10">Paket Massal Baru</Link>
       </PageTitle>
       {items.length === 0 ? (
-        <EmptyState title="Belum ada Paket Massal" body="Paket Massal yang dibuat akan muncul di sini." />
+        <EmptyState icon={LayersIcon} title="Belum ada Paket Massal" body="Paket Massal yang dibuat akan muncul di sini." />
       ) : (
         <div className="flex flex-col gap-3">
           <ItemList>

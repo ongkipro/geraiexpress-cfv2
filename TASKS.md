@@ -42,6 +42,8 @@ tenant B's record).
   `UNKNOWN_TARGET` (object on the previous Worker version, seen on staging 2026-12-19) as a stale isolate to retry, not
   `recovery`. Checks: typecheck/lint 0; Workers analytics + do-migrate + exceptions 19/19; web unit 63/63; e2e
   kendala + admin-shell + tiket 18 passed / 24 skipped by design, new kendala case 4 passed.
+- **TASK-760 (DEC-281 meaning icons + page audit, R2) — DONE 2026-12-20:** icons on 96 cards/empty states across Gerai and Super Admin; hover response on linked figures; sentence-case group labels and payment chips; Paket Massal numbered step heads; pickup unpaid count amber; Notifikasi `Tandai Semua Dibaca` outline and only when unread; breadcrumb page name never truncated before its parent. Full-page audit of 23 Gerai pages at 390/768/1280: no horizontal overflow. Done when: typecheck + lint 0 (both apps), touched e2e green, audit screenshots reviewed.
+- **TASK-759 (benchmark coverage on every Gerai list, R2) — DONE 2026-12-20:** freshness line + tab-return re-read on Kendala, Retur, Pickup, Kontak; side panel from Kendala/Retur rows; one `shipmentColour` map. Pengaturan form pages: N/A (no list). Kasir sticky progress keeps focus clear via `--sticky-offset` scroll margin (root scroll padding broke focus return to the topbar, `mobile-search.spec.ts:146`).
 - **TASK-758 (DEC-280 Kasir progress + brand colour, R2) — DONE 2026-12-20:** `KasirProgress` and `StepTitle done`
   (`routes/kasir/index.tsx`, `quote-panel.tsx`), blue `Bayar di loket`, one-line breadcrumb parent
   (`components/admin/shell.tsx`). Also fixes a real race the TASK-757 staging gate caught (`mobile-search` phone,

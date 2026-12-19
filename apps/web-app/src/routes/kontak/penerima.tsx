@@ -3,7 +3,7 @@ import { useLoadedAt, useTabReturnReload } from "../../lib/use-fresh"
 import { wibClock } from "../../lib/utils"
 import { ConfirmButton } from "../../components/admin/confirm-button"
 import { Link } from "@tanstack/react-router"
-import { HistoryIcon, PlusIcon } from "lucide-react"
+import { HistoryIcon, MapPinIcon, PlusIcon, SearchXIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
 import { LinkButton } from "../../components/admin/link-button"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../components/admin/pagination"
@@ -61,7 +61,7 @@ export function PenerimaPage() {
       .finally(() => {
         if (mine === gen.current) setLoading(false)
       })
-  }, [q, page], mark])
+  }, [q, page, mark])
   useTabReturnReload(load, loadedAt)
   useEffect(() => {
     const t = setTimeout(load, q ? 250 : 0)
@@ -98,9 +98,9 @@ export function PenerimaPage() {
             rowKey={(r) => r.id}
             empty={
               q ? (
-                <EmptyState title="Tidak ada yang cocok" body="Coba kata kunci lain." action={<Button variant="outline" onClick={() => { setQ(""); setPage(1) }}>Hapus filter</Button>} />
+                <EmptyState icon={SearchXIcon} title="Tidak ada yang cocok" body="Coba kata kunci lain." action={<Button variant="outline" onClick={() => { setQ(""); setPage(1) }}>Hapus filter</Button>} />
               ) : (
-                <EmptyState title="Belum ada penerima" body="Penerima tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Penerima</Button>} />
+                <EmptyState icon={MapPinIcon} title="Belum ada penerima" body="Penerima tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Penerima</Button>} />
               )
             }
             footer={

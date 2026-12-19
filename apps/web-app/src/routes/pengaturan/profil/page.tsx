@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react"
-import { GlobeIcon, ImageUpIcon, Trash2Icon } from "lucide-react"
+import { GlobeIcon, ImageIcon, ImageUpIcon, MapPinIcon, StoreIcon, Trash2Icon } from "lucide-react"
 import { PreciseAreaPicker, type Area } from "../../../components/area-picker"
 import { LocationPinPicker } from "../../../components/location-pin-picker"
 import { SectionCard } from "../../../components/admin/page"
@@ -167,7 +167,7 @@ function LogoCard({ outletName }: { outletName: string }) {
   const initial = shownName.slice(0, 1).toUpperCase() || "G"
 
   return (
-    <SectionCard title="Logo & Ikon Gerai (1:1)" description="Otomatis dipakai sebagai logo gerai, favicon tab browser mini-site, layar pelanggan, dan header label thermal.">
+    <SectionCard icon={ImageIcon} title="Logo & Ikon Gerai (1:1)" description="Otomatis dipakai sebagai logo gerai, favicon tab browser mini-site, layar pelanggan, dan header label thermal.">
       {loadErr ? (
         <div className="flex flex-wrap items-center gap-3 text-sm text-danger">
           <span>{loadErr}</span>
@@ -269,14 +269,14 @@ export function ProfilGeraiPage() {
   return (
     <SettingsLayout title="Profil Gerai" description="Logo, nama, dan alamat ini dipakai untuk mini-site, penjemputan kurir, dan struk pelanggan.">
       <LogoCard outletName={f.name} />
-      <SectionCard title="Identitas gerai" description="Tampil di struk, label, dan mini-site.">
+      <SectionCard icon={StoreIcon} title="Identitas gerai" description="Tampil di struk, label, dan mini-site.">
         <div className="grid gap-4 sm:grid-cols-2">
           {field("name", "Nama gerai", "Boleh huruf dan angka, contoh: Gerai Express 88.", { maxLength: 80 })}
           {field("whatsapp", "WhatsApp gerai", "Tampil di struk bila pelanggan perlu menghubungi gerai.", { type: "tel", inputMode: "tel", autoComplete: "tel", maxLength: 20, placeholder: "0812-3456-7890" }, sanitizePhone)}
           {field("openingHours", "Jam buka", "Contoh: Senin–Sabtu 08.00–21.00", { maxLength: 80 })}
         </div>
       </SectionCard>
-      <SectionCard title="Alamat jemput" description="Alamat ini dipakai kurir saat menjemput paket di gerai.">
+      <SectionCard icon={MapPinIcon} title="Alamat jemput" description="Alamat ini dipakai kurir saat menjemput paket di gerai.">
         <div className="flex flex-col gap-4">
           <PreciseAreaPicker
             label="Kecamatan"

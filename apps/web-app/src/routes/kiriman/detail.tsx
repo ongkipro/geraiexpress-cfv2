@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useParams } from "@tanstack/react-router"
-import { AlertTriangleIcon, ArrowLeftIcon, CheckCircle2Icon, CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, MapPinIcon, PackageIcon, PrinterIcon, RefreshCwIcon, RotateCcwIcon, TruckIcon, UserIcon, UserPlusIcon } from "lucide-react"
+import { AlertTriangleIcon, ArrowLeftIcon, BanknoteIcon, CheckCircle2Icon, CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, HistoryIcon, MapPinIcon, PackageIcon, PackageOpenIcon, PrinterIcon, ReceiptIcon, ReceiptTextIcon, RefreshCwIcon, RotateCcwIcon, SendIcon, TruckIcon, UserIcon, UserPlusIcon } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog"
 import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog"
@@ -113,7 +113,7 @@ function Summary({ d, owner }: { d: Detail; owner: boolean }) {
   const s = d.shipment
   const cod = s.cod_fee_mode !== "none"
   return (
-    <SectionCard id="ringkasan" title="Ringkasan (terkunci)">
+    <SectionCard id="ringkasan" icon={ReceiptTextIcon} title="Ringkasan (terkunci)">
       <dl className="flex flex-col gap-2 text-base md:text-sm tabular-nums">
         <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Ekspedisi</dt><dd>{courierLabel(s.courier_code)}{d.quote?.service_code && d.quote.service_code.toLowerCase() !== s.courier_code.toLowerCase() ? ` · ${d.quote.service_code}` : ""}</dd></div>
         <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Berat ditagih</dt><dd>{((d.quote?.billable_weight_gram ?? 0) / 1000).toLocaleString("id-ID")} kg</dd></div>
@@ -305,7 +305,7 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
   return (
     <div className="grid gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
       <div className="flex flex-col gap-4 md:gap-5">
-        <SectionCard id="pengirim" title="Pengirim">
+        <SectionCard id="pengirim" icon={SendIcon} title="Pengirim">
           <div className="flex flex-col gap-3">
           <PartyPicker kind="senders" value={sender} onPick={setSender} />
           {errors.senderId ? <p role="alert" className="text-base md:text-sm text-danger">{errors.senderId}</p> : null}
@@ -313,7 +313,7 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
           {errors.maskPreset ? <p role="alert" className="text-base md:text-sm text-danger">{errors.maskPreset}</p> : null}
         </div>
         </SectionCard>
-        <SectionCard id="penerima" title="Penerima & isi paket">
+        <SectionCard id="penerima" icon={PackageOpenIcon} title="Penerima & isi paket">
           <div className="flex flex-col gap-3">
           <PartyPicker kind="recipients" value={recipient} onPick={setRecipient} />
           {errors.recipientId ? <p role="alert" className="text-base md:text-sm text-danger">{errors.recipientId}</p> : null}
@@ -331,7 +331,7 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
       </div>
       <div className="flex flex-col gap-4 md:gap-5">
         <Summary d={d} owner={owner} />
-        <SectionCard id="bayar" title="Pembayaran loket">
+        <SectionCard id="bayar" icon={BanknoteIcon} title="Pembayaran loket">
           <div className="flex flex-col gap-3">
           {alreadyPaid ? (
             <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">Pembayaran sudah tercatat lunas. Tekan tombol di bawah untuk menerbitkan resi.</p>
@@ -593,9 +593,9 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                 >
                   <StatusBadge tone={s.counter_payment_status === "paid" ? "safe" : s.counter_payment_status === "unpaid" ? "warn" : "muted"}>
                     {s.counter_payment_status === "paid"
-                      ? `LUNAS${s.counter_payment_method ? ` · ${METHOD_NAME[String(s.counter_payment_method)] ?? String(s.counter_payment_method)}` : ""}`
+                      ? `Lunas${s.counter_payment_method ? ` · ${METHOD_NAME[String(s.counter_payment_method)] ?? String(s.counter_payment_method)}` : ""}`
                       : s.counter_payment_status === "unpaid"
-                        ? "BELUM DIBAYAR"
+                        ? "Belum dibayar"
                         : "Tanpa tagihan loket"}
                   </StatusBadge>
                 </Fact>
@@ -678,7 +678,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
         <div className="grid gap-4 sm:grid-cols-2">
           <SectionCard
             id="info-pengirim"
-            title="Pengirim"
+            icon={SendIcon} title="Pengirim"
             action={
               d.sender ? (
                 <Link to="/kontak/pengirim/$id" params={{ id: d.sender.id }} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline max-md:min-h-11 max-md:text-sm">
@@ -708,7 +708,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
 
           <SectionCard
             id="info-penerima"
-            title="Penerima"
+            icon={MapPinIcon} title="Penerima"
             action={
               d.recipient ? (
                 <Link to="/kontak/penerima/$id" params={{ id: d.recipient.id }} className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline max-md:min-h-11 max-md:text-sm">
@@ -741,7 +741,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
 
         <SectionCard
           id="checkpoint-pengiriman"
-          title="Riwayat Proses"
+          icon={HistoryIcon} title="Riwayat Proses"
           description={s.last_polled_at ? `Sinkron terakhir ${fmtWib(Number(s.last_polled_at))} WIB` : "Riwayat pergerakan paket dari pickup sampai terkirim atau retur"}
         >
           {events.length === 0 ? (
@@ -788,7 +788,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
         {/* DEC-275: Mengantar tickets need a resi (courier and resi come from this INV on the server). */}
         {s.dispatch_state === "issued" && s.awb_number ? <ShipmentTicketsCard slug={s.slug} courier={s.courier_code} trackingId={s.awb_number} /> : null}
         {d.receipts.length > 0 ? (
-          <SectionCard id="riwayat-bayar" title="Riwayat Pembayaran Loket">
+          <SectionCard id="riwayat-bayar" icon={ReceiptIcon} title="Riwayat Pembayaran Loket">
             <ul className="divide-y divide-slate-100 text-sm">
               {d.receipts.map((rc) => {
                 const isVoid = rc.event === "void_payment" || rc.event === "void"

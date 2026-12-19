@@ -11,7 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { api, ApiError } from "../../lib/api"
 import { PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { CheckboxField, Panel } from "../../components/admin/page"
+import { CheckboxField, Panel, StatusBadge } from "../../components/admin/page"
 import { CourierLogo } from "../../components/admin/courier-logo"
 import { PresetPicker, type MaskPreset } from "../../components/masking/preset-picker"
 import { PrintDrawer } from "../../print/drawer"
@@ -892,7 +892,7 @@ function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Is
                 </Button>
               ) : null}
             </div>
-            <p className="text-sm font-medium">{issued.paid ? "LUNAS" : "BELUM DIBAYAR"}</p>
+            <div>{issued.paid ? <StatusBadge tone="safe">Lunas</StatusBadge> : <StatusBadge tone="warn">Belum dibayar</StatusBadge>}</div>
             <div><PrintDrawer slug={issued.slug} printCount={prints} firstPrintedAt={null} onPrinted={onPrinted} /></div>
           </>
         ) : (

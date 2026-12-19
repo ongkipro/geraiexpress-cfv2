@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { FileBadgeIcon, UserRoundCheckIcon } from "lucide-react"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { Textarea } from "../../../components/ui/textarea"
@@ -78,7 +79,7 @@ export function DataUsahaPage() {
         </div>
       </SectionCard>
       <SectionCard
-        title="Legalitas"
+        icon={FileBadgeIcon} title="Legalitas"
         description="NPWP disimpan terenkripsi. Setelah disimpan, hanya 4 angka terakhir yang ditampilkan."
         action={f.npwpMasked && !f.clearNpwp ? <StatusBadge tone="safe" className="tabular-nums">Tersimpan: {f.npwpMasked}</StatusBadge> : null}
       >
@@ -98,7 +99,7 @@ export function DataUsahaPage() {
           </div>
         </div>
       </SectionCard>
-      <SectionCard title="Penanggung jawab" description="Orang yang dihubungi untuk urusan administrasi.">
+      <SectionCard icon={UserRoundCheckIcon} title="Penanggung jawab" description="Orang yang dihubungi untuk urusan administrasi.">
         <div className="grid gap-4 sm:grid-cols-2">
           {field("picName", "Nama", { maxLength: 80 })}
           {field("picRole", "Jabatan", { maxLength: 60 })}

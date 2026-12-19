@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { Link } from "@tanstack/react-router"
-import { CircleCheckIcon, CircleDashedIcon, ListTodoIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react"
+import { CircleCheckIcon, CircleDashedIcon, ClipboardCheckIcon, ListTodoIcon, RefreshCwIcon, TriangleAlertIcon } from "lucide-react"
 import { cn } from "cn"
 import { Button } from "../../components/ui/button"
 import { LinkButton } from "../../components/admin/link-button"
@@ -93,7 +93,7 @@ export function StatusPage() {
       </section>
 
       {faults.length ? (
-        <SectionCard title="Perlu Ditangani" description="Mulai dari sini." flush>
+        <SectionCard icon={TriangleAlertIcon} title="Perlu Ditangani" description="Mulai dari sini." flush>
           <ul className="divide-y divide-slate-100">
             {faults.map((f) => (
               <li key={f.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between md:px-5">
@@ -111,7 +111,7 @@ export function StatusPage() {
         </SectionCard>
       ) : null}
 
-      <SectionCard title="Kesiapan Loket" description="Langkah persiapan gerai." action={<StatusBadge tone={done === s.setupSteps.length ? "safe" : "warn"} className="tabular-nums">{done}/{s.setupSteps.length} siap</StatusBadge>} flush>
+      <SectionCard icon={ClipboardCheckIcon} title="Kesiapan Loket" description="Langkah persiapan gerai." action={<StatusBadge tone={done === s.setupSteps.length ? "safe" : "warn"} className="tabular-nums">{done}/{s.setupSteps.length} siap</StatusBadge>} flush>
         <ul className="divide-y divide-slate-100">
           {s.setupSteps.map((x) => (
             <li key={x.id} className="flex items-center gap-3 px-4 py-3 md:px-5">

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { TruckIcon } from "lucide-react"
 import { cn } from "cn"
 import { Skeleton } from "../../../components/ui/skeleton"
 import { Switch } from "../../../components/ui/switch"
@@ -120,7 +121,7 @@ export function PengaturanEkspedisiPage() {
       ) : null}
 
       {rows ? (
-        <SectionCard title="Daftar ekspedisi" description={<span className="tabular-nums">{active} dari {rows.length} aktif</span>} flush>
+        <SectionCard icon={TruckIcon} title="Daftar ekspedisi" description={<span className="tabular-nums">{active} dari {rows.length} aktif</span>} flush>
           <ul className="divide-y divide-slate-100">
             {rows.map((r) => {
               const id = `kurir-${r.courierCode}`

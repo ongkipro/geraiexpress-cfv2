@@ -98,7 +98,7 @@ function SettingsRail() {
         <nav aria-label="Menu pengaturan">
           {visibleGroups(owner).map((g) => (
             <div key={g.label} className="not-first:mt-1 not-first:border-t not-first:border-slate-100 not-first:pt-1">
-              <p className="px-2.5 pt-1.5 pb-1 text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">{g.label}</p>
+              <p className="px-2.5 pt-1.5 pb-1 text-xs font-medium text-muted-foreground">{g.label}</p>
               <ul className="flex flex-col gap-0.5">
                 {g.items.map((i) => (
                   <li key={i.to}>
@@ -197,7 +197,7 @@ export function PengaturanIndexPage() {
       </div>
       {groups.map((g) => (
         <section key={g.label} aria-labelledby={`g-${g.label}`} className="flex flex-col gap-2">
-          <h2 id={`g-${g.label}`} className="px-1 text-xs font-semibold tracking-[0.06em] text-muted-foreground uppercase">{g.label}</h2>
+          <h2 id={`g-${g.label}`} className="px-1 text-xs font-medium text-muted-foreground">{g.label}</h2>
           <Card className="gap-0 py-0 md:py-0">
             <ul className="divide-y divide-slate-100">
               {g.items.map((i) => (

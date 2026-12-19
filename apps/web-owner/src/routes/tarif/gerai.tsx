@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useParams } from "@tanstack/react-router"
-import { ArrowLeftIcon, CheckIcon, ClockIcon, LayersIcon, TriangleAlertIcon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, ClockIcon, Grid3x3Icon, LayersIcon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell, type Column } from "@shared/components/admin/data-table"
@@ -191,7 +191,7 @@ export function TarifGeraiPage() {
       </div>
 
       <SectionCard
-        title="Matriks Diskon per Layanan"
+        icon={Grid3x3Icon} title="Matriks Diskon per Layanan"
         description="Estimasi Margin layanan reguler dihitung dari Master Mengantar dikurangi Diskon Gerai (belum termasuk promo ekstra bersyarat SPX/J&T EZ). Layanan Cargo mengikuti diskon aktual Mengantar."
         flush
       >

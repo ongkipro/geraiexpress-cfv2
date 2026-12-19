@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ChangeEvent } from "react"
-import { ImageUpIcon, Trash2Icon } from "lucide-react"
+import { ImageUpIcon, MonitorIcon, PrinterIcon, QrCodeIcon, Trash2Icon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
@@ -36,7 +36,7 @@ export function PrinterPage() {
 
 function DeviceCard({ density, onChange }: { density: "normal" | "tebal"; onChange: (d: "normal" | "tebal") => void }) {
   return (
-    <SectionCard title="Printer di perangkat ini" description="Langsung tersimpan di perangkat ini saja.">
+    <SectionCard icon={PrinterIcon} title="Printer di perangkat ini" description="Langsung tersimpan di perangkat ini saja.">
       <div className="flex flex-col gap-4">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-col gap-0.5">
@@ -75,7 +75,7 @@ function KasirFormatInfo({ density }: { density: "normal" | "tebal" }) {
   }, [cacheKey])
   useEffect(load, [load])
   return (
-    <SectionCard title="Format label gerai" description="Format bawaan diatur oleh pemilik gerai.">
+    <SectionCard icon={PrinterIcon} title="Format label gerai" description="Format bawaan diatur oleh pemilik gerai.">
       {err ? (
         <div className="flex flex-wrap items-center gap-3 text-sm text-danger">
           <span>{err}</span>
@@ -117,7 +117,7 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
   const set = s.patchForm
   return (
     <>
-      <SectionCard title="Format label & isi struk" description="Dipakai setiap kali kasir mencetak label; pratinjau di samping berubah langsung sesuai pilihan Anda.">
+      <SectionCard icon={PrinterIcon} title="Format label & isi struk" description="Dipakai setiap kali kasir mencetak label; pratinjau di samping berubah langsung sesuai pilihan Anda.">
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_308px]">
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
@@ -154,7 +154,7 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
           </div>
         </div>
       </SectionCard>
-      <SectionCard title="Tampilan layar kasir" description="Hanya tampil di layar pemilik; tidak pernah dicetak di struk pelanggan maupun terlihat oleh kasir.">
+      <SectionCard icon={MonitorIcon} title="Tampilan layar kasir" description="Hanya tampil di layar pemilik; tidak pernah dicetak di struk pelanggan maupun terlihat oleh kasir.">
         <ToggleRow
           id="show-commission"
           title="Tampilkan Modal & Laba saat cek ongkir"
@@ -236,7 +236,7 @@ function QrisCard({ owner }: { owner: boolean }) {
     }
   }
   return (
-    <SectionCard title="QRIS Loket (Layar Pelanggan)" description={owner ? "Gambar QRIS statis gerai. Tampil di layar pelanggan saat kasir memilih QRIS." : "Diatur oleh pemilik gerai. Tampil di layar pelanggan saat Anda memilih QRIS."}>
+    <SectionCard icon={QrCodeIcon} title="QRIS Loket (Layar Pelanggan)" description={owner ? "Gambar QRIS statis gerai. Tampil di layar pelanggan saat kasir memilih QRIS." : "Diatur oleh pemilik gerai. Tampil di layar pelanggan saat Anda memilih QRIS."}>
       {loadErr ? (
         <div className="flex flex-wrap items-center gap-3 text-sm text-danger">
           <span>{loadErr}</span>

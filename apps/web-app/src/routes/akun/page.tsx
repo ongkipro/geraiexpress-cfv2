@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { useRouter } from "@tanstack/react-router"
 import { Button } from "../../components/ui/button"
-import { MonitorSmartphoneIcon } from "lucide-react"
+import { LockKeyholeIcon, MailIcon, MonitorSmartphoneIcon, TypeIcon, UserRoundIcon } from "lucide-react"
 import { SectionCard } from "../../components/admin/page"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
@@ -76,7 +76,7 @@ function ProfileCard({ p, onSaved }: { p: Account["profile"]; onSaved: () => voi
     }
   }
   return (
-    <SectionCard title="Profil" description="Nama tampil di log aktivitas gerai.">
+    <SectionCard icon={UserRoundIcon} title="Profil" description="Nama tampil di log aktivitas gerai.">
       <form onSubmit={save} className="flex flex-col gap-4" noValidate>
         <div className="grid gap-4 sm:grid-cols-2">
           <Field data-invalid={fields.name ? true : undefined}><FieldLabel htmlFor="ak-name">Nama</FieldLabel><Input id="ak-name" maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />{fields.name ? <FieldError>{fields.name}</FieldError> : null}</Field>
@@ -115,7 +115,7 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
     }
   }
   return (
-    <SectionCard title="Ganti Kata Sandi" description="Perangkat lain akan dikeluarkan setelah kata sandi diganti.">
+    <SectionCard icon={LockKeyholeIcon} title="Ganti Kata Sandi" description="Perangkat lain akan dikeluarkan setelah kata sandi diganti.">
         <form onSubmit={save} className="flex flex-col gap-4" noValidate>
           <div className="grid items-start gap-4 sm:grid-cols-2">
           <Field data-invalid={fields.current ? true : undefined}><FieldLabel htmlFor="pw-cur">Kata sandi saat ini</FieldLabel><Input id="pw-cur" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />{fields.current ? <FieldError>{fields.current}</FieldError> : null}</Field>
@@ -176,7 +176,7 @@ function EmailCard({ current, onChanged }: { current: string; onChanged: () => v
     }
   }
   return (
-    <SectionCard title="Ganti Email" description={<>Email sekarang: <span className="font-medium text-slate-700">{current}</span>. Kode verifikasi dikirim ke email baru.</>}>
+    <SectionCard icon={MailIcon} title="Ganti Email" description={<>Email sekarang: <span className="font-medium text-slate-700">{current}</span>. Kode verifikasi dikirim ke email baru.</>}>
         {otpId ? (
           <form onSubmit={confirm} className="flex flex-col gap-4" noValidate>
             <Field data-invalid={fields.code ? true : undefined}><FieldLabel htmlFor="em-code">Kode dari email baru</FieldLabel><Input id="em-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="w-40 tabular-nums" value={code} onChange={(e) => setCode(sanitizeDigits(e.target.value, 6))} />{fields.code ? <FieldError>{fields.code}</FieldError> : null}</Field>
@@ -216,7 +216,7 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
   const others = sessions.filter((s) => !s.current)
   return (
     <SectionCard
-      title="Perangkat yang masuk"
+      icon={MonitorSmartphoneIcon} title="Perangkat yang masuk"
       description={<span className="tabular-nums">{sessions.length} perangkat</span>}
       action={others.length ? <Button variant="outline" size="sm" disabled={pending} onClick={() => revoke({ all: true })}>Keluar dari Semua Perangkat Lain</Button> : null}
       flush
@@ -246,7 +246,7 @@ function TextSizeCard() {
     return () => window.removeEventListener(TEXT_SIZE_EVENT, sync)
   }, [])
   return (
-    <SectionCard title="Ukuran teks" description="Berlaku di perangkat ini.">
+    <SectionCard icon={TypeIcon} title="Ukuran teks" description="Berlaku di perangkat ini.">
         <ToggleGroup value={[size]} onValueChange={(v) => {
           const s = (v[0] as TextSize) ?? size
           setSize(s)

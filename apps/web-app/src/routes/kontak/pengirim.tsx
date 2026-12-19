@@ -4,7 +4,7 @@ import { wibClock } from "../../lib/utils"
 import { ConfirmButton } from "../../components/admin/confirm-button"
 import { flushSync } from "react-dom"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { CheckIcon, HistoryIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
+import { CheckIcon, HistoryIcon, MessageCircleIcon, PlusIcon, SearchXIcon, SendIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
 import { LinkButton } from "../../components/admin/link-button"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../components/admin/pagination"
@@ -80,7 +80,7 @@ export function PengirimPage() {
       .finally(() => {
         if (mine === gen.current) setLoading(false)
       })
-  }, [filter, q, page], mark])
+  }, [filter, q, page, mark])
   useTabReturnReload(load, loadedAt)
   useEffect(() => {
     const t = setTimeout(load, q ? 250 : 0)
@@ -138,9 +138,9 @@ export function PengirimPage() {
             rowKey={(s) => s.id}
             empty={
               filtered ? (
-                <EmptyState title="Tidak ada yang cocok" body="Coba kata kunci lain atau hapus filter." action={<Button variant="outline" onClick={() => { setQ(""); setFilter("all"); setPage(1) }}>Hapus filter</Button>} />
+                <EmptyState icon={SearchXIcon} title="Tidak ada yang cocok" body="Coba kata kunci lain atau hapus filter." action={<Button variant="outline" onClick={() => { setQ(""); setFilter("all"); setPage(1) }}>Hapus filter</Button>} />
               ) : (
-                <EmptyState title="Belum ada pengirim" body="Pengirim tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Pengirim</Button>} />
+                <EmptyState icon={SendIcon} title="Belum ada pengirim" body="Pengirim tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Pengirim</Button>} />
               )
             }
             footer={

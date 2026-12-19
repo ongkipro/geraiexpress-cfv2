@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router"
-import { ActivityIcon, ArrowRightIcon, ChevronRightIcon, InboxIcon, PackageIcon, StoreIcon } from "lucide-react"
+import { ActivityIcon, ArrowRightIcon, ChartColumnIcon, ChevronRightIcon, InboxIcon, PackageIcon, ShieldCheckIcon, StoreIcon } from "lucide-react"
 import { AdminBarChart } from "@shared/components/admin/bar-chart"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, type StatusTone } from "@shared/components/admin/page"
 import { formatDate } from "../../components/page"
@@ -105,7 +105,7 @@ export function RingkasanPage() {
         </MetricGrid>
       </div>
       <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
-        <SectionCard id="volume" title="Kiriman 14 hari terakhir" description={`${nf.format(total14)} paket · per hari · semua gerai`}>
+        <SectionCard id="volume" icon={ChartColumnIcon} title="Kiriman 14 hari terakhir" description={`${nf.format(total14)} paket · per hari · semua gerai`}>
           <AdminBarChart
             data={data.series}
             xKey="day"
@@ -128,7 +128,7 @@ export function RingkasanPage() {
           }
         >
           {rows.length === 0 ? (
-            <EmptyState title="Semua aman" body="Tidak ada peringatan dalam 7 hari terakhir." />
+            <EmptyState icon={ShieldCheckIcon} tone="safe" title="Semua aman" body="Tidak ada peringatan dalam 7 hari terakhir." />
           ) : (
             <ul className="flex flex-col divide-y divide-slate-100">
               {rows.slice(0, 6).map((r) => (

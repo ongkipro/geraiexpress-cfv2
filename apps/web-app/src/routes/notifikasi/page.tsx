@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
+import { BellIcon } from "lucide-react"
 import { Link, useRouter } from "@tanstack/react-router"
 import { Button } from "../../components/ui/button"
 import { FormAlert } from "../../components/auth/auth-card"
@@ -77,13 +78,14 @@ export function NotifikasiPage() {
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <PageTitle title="Notifikasi">
-        <Button onClick={markAll} disabled={pending || !data?.unread}>
+        {/* Secondary, and only when something is unread (no disabled filled button on an empty inbox). */}
+        {data?.unread ? <Button variant="outline" onClick={markAll} disabled={pending}>
           {pending ? "Memproses…" : "Tandai Semua Dibaca"}
-        </Button>
+        </Button> : null}
       </PageTitle>
       {actionError ? <div><FormAlert>{actionError}</FormAlert></div> : null}
       {error ? <ErrorState message={error} onRetry={load} /> : !data ? <LoadingState label="Memuat notifikasi" /> : data.items.length === 0 ? (
-        <Panel className="p-0 md:p-0"><EmptyState title="Belum ada notifikasi" body="Kabar penting soal kiriman, penjemputan dan akun Mengantar akan tampil di sini." /></Panel>
+        <Panel className="p-0 md:p-0"><EmptyState icon={BellIcon} title="Belum ada notifikasi" body="Kabar penting soal kiriman, penjemputan dan akun Mengantar akan tampil di sini." /></Panel>
       ) : (
         <div className="flex flex-col gap-4 md:gap-5">
           {[...groups.entries()].map(([k, items]) => (
