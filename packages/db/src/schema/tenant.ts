@@ -797,3 +797,44 @@ export const customerDisplaySessions = sqliteTable(
   },
   (t) => [index("customer_display_sessions_creator").on(t.createdByUserId).where(sql`revoked_at IS NULL`), index("customer_display_sessions_shift").on(t.shiftId).where(sql`shift_id IS NOT NULL`)],
 )
+
+// TASK-745 (DEC-275, spec 04 §4.2): Mengantar ticket headers only (never messages or attachment links) and the one-row
+// incremental sync state.
+export const mengantarTickets = sqliteTable(
+  "mengantar_tickets",
+  {
+    ticketId: text("ticket_id").primaryKey(),
+    type: text("type", { enum: ["order", "rts", "damaged"] }).notNull(),
+    courier: text("courier"),
+    trackingId: text("tracking_id"),
+    orderId: text("order_id"),
+    shipmentSlug: text("shipment_slug"),
+    category: text("category"),
+    priority: text("priority"),
+    status: text("status").notNull(),
+    claimResult: text("claim_result"),
+    claimAmountIdr: integer("claim_amount_idr"),
+    priorityProgress: text("priority_progress"),
+    isPrioritized: integer("is_prioritized").notNull().default(0),
+    isForceClosed: integer("is_force_closed").notNull().default(0),
+    isPastDeadline: integer("is_past_deadline").notNull().default(0),
+    lastReplyFrom: text("last_reply_from"),
+    lastReplyAt: integer("last_reply_at"),
+    createdAt: integer("created_at"),
+    updatedAt: integer("updated_at").notNull(),
+    seenAt: integer("seen_at"),
+    mirroredAt: integer("mirrored_at").notNull(),
+  },
+  (t) => [index("mengantar_tickets_status_updated").on(t.status, t.updatedAt), index("mengantar_tickets_slug").on(t.shipmentSlug)],
+)
+
+export const ticketSync = sqliteTable("ticket_sync", {
+  id: integer("id").primaryKey(),
+  lastSyncAt: integer("last_sync_at"),
+  lastOkAt: integer("last_ok_at"),
+  mark: integer("mark"),
+  cursor: text("cursor"),
+  walkMax: integer("walk_max"),
+  firstWalkDone: integer("first_walk_done").notNull().default(0),
+  state: text("state", { enum: ["ok", "key_missing", "forbidden", "failed"] }).notNull().default("ok"),
+})
