@@ -404,6 +404,9 @@ test("Wilayah field: drill into a kecamatan, back out, kode pos search, kode pos
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `w${Date.now().toString(36)}`, name: "Gerai Wilayah", connect: true } })).status()).toBe(201)
 
   await page.goto(`${APP}/kasir`)
+  // The contact lists settle first: an empty gerai swaps "Memuat …" for the taller empty state, which moves the
+  // Penerima card (a known one-time shift, `rememberedRows` in kiriman/detail.tsx); a tap mid-shift misses.
+  await expect(page.getByText(/^Memuat (pengirim|penerima)…$/)).toHaveCount(0)
   await page.getByRole("button", { name: "Penerima baru" }).click()
   const sheet = phone ? page.locator("[data-inline-contact]") : page.getByRole("dialog", { name: "Penerima Baru" })
   const area = sheet.getByLabel("Wilayah tujuan")

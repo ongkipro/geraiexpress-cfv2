@@ -2669,3 +2669,6 @@ the rest. Each finding was checked in the code before it was changed.
 - Staging `0c57dad` (TASK-757) FAILED at local CI, nothing deployed: unit 341, Workers 612 pass; e2e 221 passed, 1
   failed — `mobile-search.spec.ts:310` phone, `Tanggal tertentu` option detached: the phone Beranda swapped its loading
   header for the hero and remounted the open period list. Fixed in TASK-758.
+- Staging `ed09369` (TASK-757 + TASK-758) FAILED at local CI, nothing deployed: e2e 223 passed, 1 failed —
+  `mobile-search.spec.ts:395` iphone-webkit, the tap on `Penerima Baru` landed mid layout shift (contact lists loading →
+  empty state). Test waits for the lists; scroll padding under the sticky Kasir bar added.

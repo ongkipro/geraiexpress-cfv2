@@ -918,8 +918,28 @@ function KasirProgress({ steps }: { steps: Array<{ label: string; target: string
   const next = steps.findIndex((s) => !s.done)
   const doneCount = steps.filter((s) => s.done).length
   const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
+  const ref = useRef<HTMLElement>(null)
+  // While the bar is sticky (phones, tablets), the page reserves its height as scroll padding, so focus and
+  // scrollIntoView never land a control under the topbar + bar (WCAG 2.4.11 focus not obscured).
+  useEffect(() => {
+    const nav = ref.current
+    if (!nav) return
+    const root = document.documentElement
+    const sync = () => {
+      root.style.scrollPaddingTop = getComputedStyle(nav).position === "sticky" ? `${Math.ceil(nav.getBoundingClientRect().height) + 64}px` : ""
+    }
+    sync()
+    const ro = new ResizeObserver(sync)
+    ro.observe(nav)
+    window.addEventListener("resize", sync)
+    return () => {
+      ro.disconnect()
+      window.removeEventListener("resize", sync)
+      root.style.scrollPaddingTop = ""
+    }
+  }, [])
   return (
-    <nav aria-label="Langkah kiriman" className="sticky top-[calc(3.5rem+var(--vv-top,0px))] z-20 -mx-4 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6 lg:static lg:mx-0 lg:rounded-xl lg:border lg:px-3">
+    <nav ref={ref} aria-label="Langkah kiriman" className="sticky top-[calc(3.5rem+var(--vv-top,0px))] z-20 -mx-4 border-b border-slate-200 bg-white/95 px-4 py-2 backdrop-blur md:-mx-6 md:px-6 lg:static lg:mx-0 lg:rounded-xl lg:border lg:px-3">
       <div className="mb-1.5 flex items-center justify-between text-xs lg:hidden">
         <span className="font-medium text-slate-700">{doneCount === steps.length ? "Siap dicetak" : `Langkah ${next + 1} dari ${steps.length}`}</span>
         <span className="text-muted-foreground tabular-nums">{doneCount}/{steps.length} selesai</span>

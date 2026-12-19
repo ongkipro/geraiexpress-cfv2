@@ -48,8 +48,11 @@ tenant B's record).
   period list detached): on phones and tablets the Beranda hero (with the period control) now renders during loading
   too, so the open period list survives the data arriving (`routes/index/page.tsx`). Checks: typecheck/lint 0; new e2e
   `DEC-280: Kasir progress bar` (390/1280) pass; mobile-search, beranda, checkout, quote, pos-guards, customer-display,
-  masking, admin-shell pass, except `Wilayah field` on iphone-webkit 2/12 failures on the first run after a build (12
-  later runs pass; staging gate decides); screenshots 390/768/1280 reviewed. TASK-757 staging gate failed on that race
+  masking, admin-shell pass; screenshots 390/768/1280 reviewed. The staging gate at `ed09369` then failed
+  `mobile-search` `Wilayah field` on iphone-webkit (trace: the tap landed while the empty gerai's contact lists swapped
+  "Memuat …" for the taller empty state, moving `Penerima Baru` ~50 px — the known one-time shift in
+  `rememberedRows`); the test now waits for the lists to settle, 15/15 on webkit/390/1280 after a fresh build. While
+  the progress bar is sticky the page reserves its height as `scroll-padding-top` (focus never lands under it). TASK-757 staging gate failed on that race
   (nothing deployed); it ships with this task.
 - **TASK-757 (DEC-277..279 polish, R1) — DONE 2026-12-20:** audit of every menu at 390/768 plus Super Admin. Icon tiles
   on every remaining `MetricCard` (Keuangan, Kontak detail, Super Admin Gerai, Pengawasan, Tarif, Diskon Gerai); Tiket
