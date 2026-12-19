@@ -58,6 +58,8 @@ export interface RequestSpec {
   keyed?: boolean
   query?: Record<string, string | number | boolean | undefined>
   body?: unknown
+  /** Multipart body (ticket attachment upload); fetch sets the boundary header itself. Excludes `body`. */
+  form?: FormData
   headers?: Record<string, string>
   timeoutMs?: number
 }
@@ -87,8 +89,8 @@ export async function request(opts: TransportOptions, spec: RequestSpec): Promis
   try {
     res = await (opts.fetchImpl ?? fetch)(url.toString(), {
       method: spec.method,
-      headers: { accept: "application/json", ...(spec.body === undefined ? {} : { "content-type": "application/json" }), ...spec.headers },
-      body: spec.body === undefined ? undefined : JSON.stringify(spec.body),
+      headers: { accept: "application/json", ...(spec.body === undefined || spec.form ? {} : { "content-type": "application/json" }), ...spec.headers },
+      body: spec.form ?? (spec.body === undefined ? undefined : JSON.stringify(spec.body)),
       signal: AbortSignal.timeout(spec.timeoutMs ?? opts.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     })
   } catch (err) {

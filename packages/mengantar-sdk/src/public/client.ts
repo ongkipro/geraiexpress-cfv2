@@ -169,6 +169,95 @@ export const DropshipperSaveSchema = z.object({ success: z.literal(true), data: 
 export const DropshipperListSchema = z.object({ success: z.literal(true), data: z.array(DropshipperSchema).default([]) }).passthrough()
 export const SimulationSchema = z.object({ success: z.literal(true), data: z.object({ orderId: z.string().optional(), trackingNumber: z.string().nullable().optional(), statusCategory: z.string().optional() }).passthrough() }).passthrough()
 
+// Tickets (Public API 2.3.0, `/ticket`, DEC-275). Values are kept as strings so a new status or category never fails
+// a whole sync; callers narrow them.
+const strOrNull = z.string().nullable().optional()
+const boolOrNull = z.boolean().nullable().optional()
+
+export const TicketMessageSchema = z
+  .object({ from: z.string(), senderName: strOrNull, message: strOrNull, attachments: z.array(z.string()).nullable().optional(), createdAt: strOrNull })
+  .passthrough()
+export type TicketMessage = z.infer<typeof TicketMessageSchema>
+
+export const TicketSchema = z
+  .object({
+    ticketId: z.string().min(1),
+    type: z.string(),
+    courier: strOrNull,
+    trackingId: strOrNull,
+    orderId: strOrNull,
+    category: strOrNull,
+    priority: strOrNull,
+    status: z.string(),
+    claimResult: strOrNull,
+    claimAmount: numOrNull,
+    packageReceived: strOrNull,
+    isPrioritized: boolOrNull,
+    priorityProgress: strOrNull,
+    isForceClosed: boolOrNull,
+    lastReplyFrom: strOrNull,
+    lastReplyAt: strOrNull,
+    createdAt: strOrNull,
+    updatedAt: z.string(),
+    forceClosedReason: strOrNull,
+    returnClaimDeadline: strOrNull,
+    lostClaimDeadline: strOrNull,
+    damagedClaimDeadline: strOrNull,
+    isPastDeadline: boolOrNull,
+    /** Detail, create: the whole conversation, oldest first. Absent on a list item. */
+    messages: z.array(TicketMessageSchema).optional(),
+  })
+  .passthrough()
+export type Ticket = z.infer<typeof TicketSchema>
+
+export const TicketListSchema = z.object({ success: z.literal(true), data: z.array(TicketSchema), total: numOrNull, nextCursor: strOrNull }).passthrough()
+export const TicketOneSchema = z.object({ success: z.literal(true), data: TicketSchema, warning: strOrNull }).passthrough()
+export const TicketReplySchema = z
+  .object({ success: z.literal(true), data: z.object({ message: TicketMessageSchema, ticketId: z.string(), status: z.string(), claimResult: strOrNull }).passthrough() })
+  .passthrough()
+export const TicketAttachmentSchema = z
+  .object({ success: z.literal(true), data: z.object({ url: z.string().url(), fileName: z.string(), fileType: z.string(), size: num }).passthrough() })
+  .passthrough()
+
+export const TICKET_TYPES = ["order", "rts", "damaged"] as const
+export type TicketType = (typeof TICKET_TYPES)[number]
+/** Categories Create ticket accepts (`Others` and `UpdatedbySystem` are read-only). */
+export const TICKET_CATEGORIES = ["StuckProgress", "RequestRedelivery", "RequestUpdateStatus", "RequestTakeself", "CancelShipment", "RequestHold"] as const
+export type TicketCategory = (typeof TICKET_CATEGORIES)[number]
+export const TICKET_PRIORITIES = ["Medium", "High", "Urgent"] as const
+export type TicketPriority = (typeof TICKET_PRIORITIES)[number]
+
+export interface CreateTicketInput {
+  courier: Courier | "all"
+  trackingId: string
+  type: TicketType
+  /** Required for `order`; ignored for a claim. */
+  category?: TicketCategory
+  /** `order` only; a claim always gets `Medium`. */
+  priority?: TicketPriority
+  /** Required for `rts` and `damaged`. */
+  packageReceived?: "received" | "not_received"
+  message: string
+  attachments?: string[]
+}
+
+export interface ListTicketsQuery {
+  courier?: Courier | "all"
+  ticketId?: string
+  trackingId?: string
+  trackingIds?: string[]
+  type?: TicketType | TicketType[]
+  status?: string[]
+  /** ISO 8601 with a timezone, or a WIB `YYYY-MM-DD`. */
+  updatedFrom?: string
+  sort?: "updatedAt" | "createdAt"
+  asc?: 1 | -1
+  size?: number
+  cursor?: string | null
+}
+
+export type TicketRef = { ticketId: string } | { courier: Courier | "all"; trackingId: string; type: TicketType }
+
 // ---------------------------------------------------------------------------------------------------------------
 // Client
 
@@ -253,6 +342,13 @@ export function posCodRefusal(err: unknown): { status: "new_seller" | "insuffici
   const b = err.body as { status?: unknown; deliveredRate?: unknown; minimumDeliveredRate?: unknown } | null
   if (b?.status !== "new_seller" && b?.status !== "insufficient" && b?.status !== "blocked") return null
   return { status: b.status, deliveredRate: typeof b.deliveredRate === "number" ? b.deliveredRate : null, minimumDeliveredRate: typeof b.minimumDeliveredRate === "number" ? b.minimumDeliveredRate : 82 }
+}
+
+/** `409 TICKET_ALREADY_EXISTS` names the ticket that already exists (`data.existingTicket`), else null. */
+export function existingTicketOf(err: unknown): { ticketId: string; status: string | null } | null {
+  if (!(err instanceof MengantarError) || err.code !== "TICKET_ALREADY_EXISTS") return null
+  const t = (err.body as { data?: { existingTicket?: { ticketId?: unknown; status?: unknown } } } | null)?.data?.existingTicket
+  return typeof t?.ticketId === "string" && t.ticketId ? { ticketId: t.ticketId, status: typeof t.status === "string" ? t.status : null } : null
 }
 
 const GRADE = /^(≈)?\s*([A-E]-?)$/
@@ -402,5 +498,70 @@ export class MengantarPublicClient {
   async deleteOrders(courier: Courier, ids: string[]) {
     const raw = await request(this.opts, { method: "DELETE", path: "/order", body: { courier, ids } })
     return parse(DeleteOrderSchema, raw, "/order")
+  }
+
+  // ---- Tickets (Public API 2.3.0) --------------------------------------------------------------------------------
+
+  /**
+   * POST /ticket. Safe to retry: one ticket per tracking number and type (`TICKET_ALREADY_EXISTS` carries
+   * `data.existingTicket` in the error body). `warning` is set only for a claim past the courier deadline.
+   */
+  async createTicket(input: CreateTicketInput): Promise<{ ticket: Ticket; warning: string | null }> {
+    const body: Record<string, unknown> = { courier: input.courier, trackingId: input.trackingId, type: input.type, message: input.message }
+    if (input.type === "order") {
+      body.category = input.category
+      if (input.priority) body.priority = input.priority
+    } else body.packageReceived = input.packageReceived
+    if (input.attachments?.length) body.attachments = input.attachments
+    const raw = await request(this.opts, { method: "POST", path: "/ticket", body })
+    const out = parse(TicketOneSchema, raw, "/ticket")
+    return { ticket: out.data, warning: out.warning ?? null }
+  }
+
+  /** POST /ticket/attachment: one photo or video as `multipart/form-data` field `file`; returns its public URL. */
+  async uploadTicketAttachment(file: Blob, fileName: string) {
+    const form = new FormData()
+    form.append("file", file, fileName)
+    const raw = await request(this.opts, { method: "POST", path: "/ticket/attachment", form, timeoutMs: 30_000 })
+    return parse(TicketAttachmentSchema, raw, "/ticket/attachment").data
+  }
+
+  /** GET /ticket: headers only (no conversation). `nextCursor` is null on the last page (Mengantar sends ""). */
+  async listTickets(q: ListTicketsQuery = {}): Promise<{ items: Ticket[]; total: number | null; nextCursor: string | null }> {
+    const list = (v: string | string[] | undefined) => (Array.isArray(v) ? (v.length ? v.join(",") : undefined) : v)
+    const raw = await request(this.opts, {
+      method: "GET",
+      path: "/ticket",
+      query: {
+        courier: q.courier,
+        ticketId: q.ticketId,
+        trackingId: q.trackingId,
+        trackingIds: list(q.trackingIds),
+        type: list(q.type),
+        status: list(q.status),
+        updatedFrom: q.updatedFrom,
+        sort: q.sort,
+        asc: q.asc,
+        size: q.size,
+        cursor: q.cursor ?? undefined,
+      },
+    })
+    const p = parse(TicketListSchema, raw, "/ticket")
+    return { items: p.data, total: p.total ?? null, nextCursor: p.nextCursor ? p.nextCursor : null }
+  }
+
+  /** GET /ticket/detail by ticket number, or by courier + tracking number + type (never both). */
+  async getTicket(ref: TicketRef): Promise<Ticket> {
+    const query = "ticketId" in ref ? { ticketId: ref.ticketId } : { courier: ref.courier, trackingId: ref.trackingId, type: ref.type }
+    const raw = await request(this.opts, { method: "GET", path: "/ticket/detail", query })
+    return parse(TicketOneSchema, raw, "/ticket/detail").data
+  }
+
+  /** POST /ticket/reply. NOT idempotent: a resend is stored twice, so on an ambiguous outcome read the detail back. */
+  async replyTicket(input: { courier: Courier | "all"; trackingId: string; type: TicketType; message: string; attachments?: string[] }) {
+    const body: Record<string, unknown> = { courier: input.courier, trackingId: input.trackingId, type: input.type, message: input.message }
+    if (input.attachments?.length) body.attachments = input.attachments
+    const raw = await request(this.opts, { method: "POST", path: "/ticket/reply", body })
+    return parse(TicketReplySchema, raw, "/ticket/reply").data
   }
 }
