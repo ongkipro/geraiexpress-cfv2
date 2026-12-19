@@ -2672,3 +2672,9 @@ the rest. Each finding was checked in the code before it was changed.
 - Staging `ed09369` (TASK-757 + TASK-758) FAILED at local CI, nothing deployed: e2e 223 passed, 1 failed —
   `mobile-search.spec.ts:395` iphone-webkit, the tap on `Penerima Baru` landed mid layout shift (contact lists loading →
   empty state). Test waits for the lists; scroll padding under the sticky Kasir bar added.
+- Staging `aba8a4b` FAILED at local CI, nothing deployed: e2e 222 passed, 2 failed — `mobile-search.spec.ts:146` phone +
+  iphone-webkit, the root scroll padding made focus returning to the sticky topbar scroll the page to the top. Replaced
+  by a `--sticky-offset` scroll margin on `main *` (`edd7ad0`).
+- Staging `dabc9a1` (TASK-757..760, DEC-280/281): local CI PASS (unit 341/35, Workers 612/73, e2e 224 passed); Worker
+  `2cbbaf46-d180-457e-90de-0d095b7165b0`; `do:migrate` PASS (already current 2); probes PASS 5/5. Production waits for
+  the owner's approval.
