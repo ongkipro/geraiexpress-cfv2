@@ -77,13 +77,13 @@ function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: b
         <StatusBadge tone={statusTone(t.status)}>{statusLabel(t.status)}</StatusBadge>
         {t.type === "order" ? <span>{subjectOf(t)}</span> : null}
         {claim && t.claimResult ? <StatusBadge tone={claimTone(t.claimResult)}>{claimLabel(t.claimResult)}</StatusBadge> : null}
-        {prio && t.priority !== "Medium" ? <span>· {prio}</span> : null}
+        {prio && t.priority !== "Medium" ? <StatusBadge tone={t.priority === "Urgent" ? "danger" : "warn"}>{prio}</StatusBadge> : null}
         {progress ? <span>· Diprioritaskan: {progress}</span> : null}
       </div>
       <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-700 tabular-nums">
         {t.slug ? (
           <Link to="/kiriman/$slug" params={{ slug: t.slug }} className="inline-flex min-h-11 items-center gap-1 font-medium text-primary hover:underline md:min-h-0">
-            INV {t.slug.toUpperCase()} <ExternalLinkIcon aria-hidden className="size-3.5" />
+            INV {t.slug.toUpperCase()}
           </Link>
         ) : (
           <span className="text-muted-foreground">Bukan kiriman GeraiExpress</span>

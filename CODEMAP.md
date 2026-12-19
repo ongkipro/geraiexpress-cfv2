@@ -42,9 +42,9 @@ infra/partner-relay/*
 | `*` | 14 |
 | `apps/*` | 3 |
 | `apps/worker/src/*` | 34 |
-| `apps/worker/src/do/gerai-vault/*` | 23 |
+| `apps/worker/src/do/gerai-vault/*` | 24 |
 | `apps/web-app/src/*` | 11 |
-| `apps/web-app/src/routes/*` | 15 |
+| `apps/web-app/src/routes/*` | 16 |
 | `apps/web-app/src/components/*` | 8 |
 | `apps/web-owner/src/*` | 8 |
 | `apps/web-owner/src/routes/*` | 8 |
@@ -141,6 +141,7 @@ infra/partner-relay/*
 - [apps/worker/src/do/gerai-vault/listing](apps/worker/src/do/gerai-vault/listing): `Kiriman` list: tab counts, search by INV/AWB/name/phone, WIB period, keyset pagination.
 - [apps/worker/src/do/gerai-vault/pickup](apps/worker/src/do/gerai-vault/pickup): `Surat Jalan`: one open batch per courier; scan guard refuses wrong courier, cancelled, AWB-less or already handed-over INVs.
 - [apps/worker/src/do/gerai-vault/returns](apps/worker/src/do/gerai-vault/returns): Meja Retur: intake, audited sender reveal, one-time 4-digit `Kode Ambil`.
+- [apps/worker/src/do/gerai-vault/tickets](apps/worker/src/do/gerai-vault/tickets): Mengantar ticket mirror (headers only, DEC-275): sync at most every 5 min per gerai (read, `POST /tickets/sync`, 30-min `ticket_sync` timer while a ticket is open), create by INV (courier/resi from the INV), reply never resent blindly.
 - [apps/worker/src/do/gerai-vault/exceptions](apps/worker/src/do/gerai-vault/exceptions): `Kendala & Klaim`: five sub-filters, per-courier claim countdowns, claim packets, stuck sweep.
 - [apps/worker/src/do/gerai-vault/finance](apps/worker/src/do/gerai-vault/finance): Book 2 Mengantar mirror: `/invoices` upsert with PII stripped, reconcile to INVs, `Selisih` findings; never mixed with the counter book.
 - [apps/worker/src/do/gerai-vault/shift](apps/worker/src/do/gerai-vault/shift): Cash drawer shifts and sender COD payout; money counts in the shift where its receipt was written.
@@ -178,6 +179,7 @@ infra/partner-relay/*
 - [apps/web-app/src/routes/kontak](apps/web-app/src/routes/kontak): Contacts with per-contact shipment history and risk.
 - [apps/web-app/src/routes/keuangan](apps/web-app/src/routes/keuangan): Dual book; owner only (the API refuses Kasir).
 - [apps/web-app/src/routes/pengaturan](apps/web-app/src/routes/pengaturan): Settings pages: profile, members, Mengantar key, printer, masking, mini-site, domain, API keys and more.
+- [apps/web-app/src/routes/tiket](apps/web-app/src/routes/tiket): `Tiket` workstation (visual 06 §5): tab counts as the summary, split pane ≥ 1024, conversation route on phones, reply composer with attachments, `Buat Tiket` sheet; no browser polling.
 - [apps/web-app/src/routes/status](apps/web-app/src/routes/status): `Status Operasional` (owner only).
 - [apps/web-app/src/routes/notifikasi](apps/web-app/src/routes/notifikasi): Notifications grouped by WIB day.
 - [apps/web-app/src/routes/akun](apps/web-app/src/routes/akun): `Akun Saya`: profile, password, email change by OTP, sessions.
