@@ -1,22 +1,26 @@
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router"
 import { useEffect, useMemo, useState } from "react"
-import { ActivityIcon, BellIcon, GlobeIcon, CalculatorIcon, ContactIcon, HomeIcon, MenuIcon, PackageIcon, PlusIcon, QrCodeIcon, SearchIcon, SettingsIcon, TicketIcon, TriangleAlertIcon, TruckIcon, WalletIcon } from "lucide-react"
-import { AdminShell, ShellBrand, SidebarStatusCard, type Crumb, type ShellCommand, type ShellNavGroup, type ShellNavItem } from "../components/admin/shell"
+import { ActivityIcon, BellIcon, GlobeIcon, CalculatorIcon, ChevronDownIcon, ContactIcon, HomeIcon, LayersIcon, MenuIcon, PackageIcon, PlusIcon, QrCodeIcon, SearchIcon, SettingsIcon, TicketIcon, TriangleAlertIcon, TruckIcon, WalletIcon } from "lucide-react"
+import { AdminShell, linkTo, ShellBrand, SidebarStatusCard, type Crumb, type ShellCommand, type ShellNavGroup, type ShellNavItem } from "../components/admin/shell"
 import { FORMAT_LABEL, type Format } from "../print/print"
 import { CalloutAlert } from "../components/admin/page"
 import { Button } from "../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../components/ui/dialog"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuTrigger } from "../components/ui/dropdown-menu"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../components/ui/sheet"
 import { useSidebar } from "../components/ui/sidebar"
 import { api } from "../lib/api"
 import { COUNTER_STATUS_EVENT, TENANT_LOGO_EVENT, useWorkspace } from "./workspace"
 import { LinkButton } from "../components/admin/link-button"
 import { OperationalStatusIcon, opsNeedsAttention, useOpsStatus } from "../components/admin/operational-status"
 import { loadGeraiOps, opsCacheKey } from "../routes/status/page"
+import { KeyboardShortcuts, NotificationsBell } from "./topbar-panels"
 
-// Gerai workspace shell (visual 07 §1, DEC-213/225, DEC-236, DEC-239, DEC-241): the shared AdminShell — menus in three
-// groups (Keuangan owner only), `Pindai QR` as the sidebar quick action, counter status at the
-// sidebar foot; topbar = breadcrumb, ⌘K, mini-site link, QR, notifications and the account chip. Phones keep the
-// 5-item counter bottom bar, whose `Menu` opens the same sidebar Sheet.
+// Gerai workspace shell (visual 07 §1, DEC-213/225, DEC-236, DEC-239, DEC-241, DEC-276): the shared AdminShell — menus
+// in three groups (Keuangan owner only), `Pindai QR` as the sidebar quick action, counter status at the sidebar foot;
+// topbar = breadcrumb, ⌘K, `+ Buat` menu, operational status, the notifications pop-over and the account chip; `?`
+// opens the keyboard cheat sheet. Phones keep the four-item header and the 5-item bottom bar (visual 11 §2), whose
+// `+` opens the `+ Buat` list as a bottom sheet and `Menu` the same sidebar Sheet.
 //
 // DEC-241 taxonomy: a top-level menu is a job (create, check, operate, administer); its sub-tree lists the screens of
 // that job, including the specialist tabs of a page (`/kiriman?tab=pickup`). Pengaturan stays one entry — its ten
@@ -174,8 +178,39 @@ function crumbsOf(path: string, tab: string | undefined): Crumb[] {
   return found
 }
 
-/** `+ Buat Kiriman` is primary only on Beranda, /kasir and /kiriman (visual 07 §1.1). */
+/** `+ Buat` is primary only on Beranda, /kasir and /kiriman, outline elsewhere (visual 11 §2). */
 const primaryCta = (path: string) => path === "/" || path === "/kasir" || path === "/kiriman"
+
+/**
+ * `+ Buat` (DEC-276): every create flow, each an existing route, projected by the same server menu keys as the sidebar
+ * (Cek Ongkir follows `buat-pengiriman`, Buat Tiket `kiriman`, as their sidebar entries do). `/kontak` redirects to
+ * Data Pengirim without its query, so Tambah Kontak opens that page directly.
+ */
+type CreateEntry = { to: string; label: string; menu: string; icon: typeof HomeIcon }
+const CREATE: CreateEntry[] = [
+  { to: "/kasir", label: "Kiriman Satuan", menu: "buat-pengiriman", icon: PackageIcon },
+  { to: "/kasir/multi", label: "Paket Massal", menu: "buat-pengiriman", icon: LayersIcon },
+  { to: "/kasir/cek-cepat", label: "Cek Ongkir", menu: "buat-pengiriman", icon: CalculatorIcon },
+  { to: "/tiket?buat=1", label: "Buat Tiket", menu: "kiriman", icon: TicketIcon },
+  { to: "/kontak/pengirim?tambah=1", label: "Tambah Kontak", menu: "kontak", icon: ContactIcon },
+]
+export const createEntriesFor = (menus: string[]) => CREATE.filter((e) => menus.includes(e.menu))
+
+/** Kiriman Satuan chosen on /kasir changes no URL: like the sidebar entry, the next customer starts on a blank form. */
+const onCreatePick = (e: CreateEntry, path: string) => {
+  if (e.to === "/kasir" && path === "/kasir") window.dispatchEvent(new Event("gx:kasir-reset"))
+}
+
+/** Deep routes own the bottom of the phone screen (commit / reply bar) or are one Back from their list: no bottom bar. */
+const DEEP_ROUTES: RegExp[] = [
+  /^\/kasir$/, // Kiriman Satuan checkout bar
+  /^\/kasir\/(multi|shift)/, // Paket Massal commit bar
+  /^\/kiriman\/[a-z0-9]{7}$/i, // Detail Kiriman pay / print bar
+  /^\/kiriman\/cetak-massal/, // bulk print bar
+  /^\/kiriman\/(pickup|retur)\//, // manifest screens
+  /^\/tiket\/.+/, // phone conversation page, reply composer pinned to the bottom (visual 06 §5.3)
+]
+export const isDeepRoute = (path: string) => DEEP_ROUTES.some((re) => re.test(path))
 
 async function logout() {
   await api("/auth/logout", { body: {} }).catch(() => undefined)
@@ -286,9 +321,8 @@ export function AppShell() {
   const path = useRouterState({ select: (s) => s.location.pathname })
   const tab = useRouterState({ select: (s) => (s.location.search as { tab?: unknown }).tab })
   const tabStr = typeof tab === "string" ? tab : undefined
-  // Commit flows own the bottom of the phone screen (their checkout / bulk print bar); the menu stays in the header Sheet.
-  // The phone conversation page pins its reply composer to the bottom (visual 06 §5.3).
-  const commitFlow = /^\/tiket\/.+/.test(path) || path === "/kasir" || path === "/kiriman/cetak-massal" || /^\/kiriman\/[a-z0-9]{7}$/i.test(path) || /^\/kasir\/(multi|shift)/.test(path) || /^\/kiriman\/(pickup|retur)\//.test(path)
+  // Deep routes: the menu stays in the header Sheet.
+  const commitFlow = isDeepRoute(path)
   const section = sectionOf(path)
   const item = (n: NavDef): ShellNavItem => ({
     key: n.key,
@@ -315,6 +349,7 @@ export function AppShell() {
   const groups: ShellNavGroup[] = GROUPS.map((g) => ({ label: g.label, items: NAV.filter((n) => g.keys.includes(n.key) && w.menus.includes(n.menu)).map(item) })).filter((g) => g.items.length)
   const owner = w.role === "gerai_admin"
   const commands = useMemo(() => commandsFor(w.menus, owner), [w.menus, owner])
+  const creates = useMemo(() => createEntriesFor(w.menus), [w.menus])
 
   // DEC-244: owner only — a Kasir never loads it. One answer for the desktop icon and the phone account menu (DEC-260).
   const ops = useOpsStatus(opsCacheKey(w.tenant.id), loadGeraiOps, owner)
@@ -323,20 +358,15 @@ export function AppShell() {
     <>
       {/* DEC-260: phones keep four header items (menu, title, search, avatar); scanning lives on /kasir and in the
           sidebar quick actions, notifications and the operational status move into the account menu. */}
+      {creates.length ? <CreateMenu entries={creates} primary={primaryCta(path)} path={path} /> : null}
       {/* DEC-244: owner only — Kasir never renders it nor calls /status. */}
       {owner ? (
         <span className="hidden md:contents">
           <OperationalStatusIcon to="/status" cacheKey={opsCacheKey(w.tenant.id)} load={loadGeraiOps} active={path === "/status"} status={ops} />
         </span>
       ) : null}
-      <LinkButton variant="ghost" size="icon" className="relative hidden rounded-lg md:inline-flex text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70" aria-label={w.badges.notifications ? `Notifikasi, ${w.badges.notifications} belum dibaca` : "Notifikasi"} to="/notifikasi">
-        <BellIcon aria-hidden />
-        {w.badges.notifications ? (
-          <span className="absolute -top-0.5 -right-0.5 grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1 text-xs leading-none font-semibold text-white tabular-nums ring-2 ring-white" aria-hidden>
-            {w.badges.notifications > 9 ? "9+" : w.badges.notifications}
-          </span>
-        ) : null}
-      </LinkButton>
+      {/* DEC-276: one-layer pop-over on ≥ 768 px; phones reach notifications from the account menu (DEC-260). */}
+      <NotificationsBell unread={w.badges.notifications} />
     </>
   )
 
@@ -375,7 +405,7 @@ export function AppShell() {
       }}
       crumbs={crumbsOf(path, tabStr)}
       toolbar={toolbar}
-      bottomBar={commitFlow ? undefined : <BottomBar path={path} kiriman={w.badges.kiriman} />}
+      bottomBar={commitFlow ? undefined : <BottomBar path={path} menus={w.menus} creates={creates} kiriman={w.badges.kiriman} tiket={w.badges.tiket ?? 0} />}
     >
       {w.demo ? (
         <div role="status" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-blue-200/90 bg-blue-50/80 px-3.5 py-2.5 text-sm text-slate-800">
@@ -408,6 +438,7 @@ export function AppShell() {
         </div>
       ) : null}
       <Outlet />
+      <KeyboardShortcuts />
     </AdminShell>
   )
 }
@@ -465,33 +496,89 @@ function SidebarQuickActions({ path }: { path: string }) {
   )
 }
 
-/** Phone counter bar (visual 07 §1.2): Beranda · Cek Ongkir · + · Kiriman · Menu (opens the sidebar Sheet). */
-function BottomBar({ path, kiriman }: { path: string; kiriman: number }) {
-  const { setOpenMobile, openMobile } = useSidebar()
+/** `+ Buat ▾` in the topbar (≥ 768 px; phones use the bottom bar `+`). Items 44 px on touch widths, 36 px on desktop. */
+function CreateMenu({ entries, primary, path }: { entries: CreateEntry[]; primary: boolean; path: string }) {
   return (
-    <nav aria-label="Menu bawah" className="fixed inset-x-0 bottom-0 z-20 grid h-16 grid-cols-5 border-t border-slate-200/80 bg-white/95 backdrop-blur md:hidden">
-      <BottomLink to="/" label="Beranda" icon={HomeIcon} active={path === "/"} />
-      <BottomLink to="/kasir/cek-cepat" label="Cek Ongkir" icon={CalculatorIcon} active={sectionOf(path) === "cek"} />
-      <Link to="/kasir" aria-label="Buat Kiriman" className="group flex items-center justify-center focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-        <span className={`flex size-12 items-center justify-center rounded-full transition-colors ${primaryCta(path) ? "bg-primary text-primary-foreground group-hover:bg-primary/90 group-active:bg-primary/80" : "border-2 border-primary bg-card text-primary group-hover:bg-primary/5 group-active:bg-primary/10"}`}>
-          <PlusIcon aria-hidden className="size-6" />
-        </span>
-      </Link>
-      <BottomLink to="/kiriman" label="Kiriman" icon={TruckIcon} active={path.startsWith("/kiriman")} badge={kiriman} />
-      <button type="button" onClick={() => setOpenMobile(true)} aria-expanded={openMobile} className={`flex flex-col items-center justify-center gap-0.5 text-xs transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${openMobile ? "font-medium text-primary" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`}>
-        <MenuIcon aria-hidden className="size-5" />
-        Menu
-      </button>
-    </nav>
+    <DropdownMenu>
+      <DropdownMenuTrigger render={<Button variant={primary ? "default" : "outline"} className="hidden md:inline-flex" />}>
+        <PlusIcon aria-hidden data-icon="inline-start" />
+        Buat
+        <ChevronDownIcon aria-hidden data-icon="inline-end" className="size-3.5 opacity-70" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={8} className="w-56 duration-150 motion-reduce:data-open:animate-none motion-reduce:data-closed:animate-none">
+        <DropdownMenuGroup>
+          {entries.map((e) => (
+            <DropdownMenuItem key={e.to} render={<Link {...(linkTo(e.to) as { to: string })} />} onClick={() => onCreatePick(e, path)} className="min-h-11 md:min-h-9">
+              <e.icon aria-hidden /> {e.label}
+            </DropdownMenuItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 
-function BottomLink({ to, label, icon: Icon, active, badge }: { to: string; label: string; icon: typeof HomeIcon; active: boolean; badge?: number }) {
+/**
+ * Phone bar (visual 11 §2): Beranda · Kiriman · + · Tiket · Menu, labels always shown, every target the full 64 px
+ * cell. Entries follow the role's menus; `+` opens the `+ Buat` list as a bottom sheet (one layer, DEC-260) and
+ * `Menu` the sidebar Sheet. It steps aside while the on-screen keyboard is up (`data-kb`, set by the AdminShell).
+ */
+function BottomBar({ path, menus, creates, kiriman, tiket }: { path: string; menus: string[]; creates: CreateEntry[]; kiriman: number; tiket: number }) {
+  const { setOpenMobile, openMobile } = useSidebar()
+  const [createOpen, setCreateOpen] = useState(false)
+  const section = sectionOf(path)
+  const cells = [
+    menus.includes("dashboard") ? <BottomLink key="beranda" to="/" label="Beranda" icon={HomeIcon} active={section === "dashboard"} /> : null,
+    menus.includes("kiriman") ? <BottomLink key="kiriman" to="/kiriman" label="Kiriman" icon={TruckIcon} active={section === "kiriman"} badge={kiriman ? { count: kiriman, label: `${kiriman} perlu tindakan` } : undefined} /> : null,
+    creates.length ? (
+      <button key="buat" type="button" onClick={() => setCreateOpen(true)} aria-haspopup="dialog" aria-expanded={createOpen} className="group flex flex-col items-center justify-center gap-0.5 text-xs text-muted-foreground focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
+        <span aria-hidden className={`flex size-9 items-center justify-center rounded-full transition-colors motion-reduce:transition-none ${primaryCta(path) ? "bg-primary text-primary-foreground group-hover:bg-primary/90 group-active:bg-primary/80" : "border-2 border-primary bg-card text-primary group-hover:bg-primary/5 group-active:bg-primary/10"}`}>
+          <PlusIcon className="size-5" />
+        </span>
+        Buat
+      </button>
+    ) : null,
+    menus.includes("kiriman") ? <BottomLink key="tiket" to="/tiket" label="Tiket" icon={TicketIcon} active={section === "tiket"} badge={tiket ? { count: tiket, label: `${tiket} perlu dibalas` } : undefined} /> : null,
+    <button key="menu" type="button" onClick={() => setOpenMobile(true)} aria-expanded={openMobile} className={`flex flex-col items-center justify-center gap-0.5 text-xs transition-colors motion-reduce:transition-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${openMobile ? "font-medium text-primary" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`}>
+      <MenuIcon aria-hidden className="size-5" />
+      Menu
+    </button>,
+  ].filter(Boolean)
   return (
-    <Link to={to} aria-current={active ? "page" : undefined} aria-label={badge ? `${label}, ${badge} perlu tindakan` : undefined} className={`relative flex flex-col items-center justify-center gap-0.5 text-xs transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${active ? "font-medium text-primary" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`}>
+    <>
+      <nav aria-label="Navigasi utama" className="fixed inset-x-0 bottom-0 z-20 border-t border-slate-200/80 bg-white/95 pb-[env(safe-area-inset-bottom)] backdrop-blur in-data-kb:hidden md:hidden">
+        <div className="grid h-16" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0, 1fr))` }}>
+          {cells}
+        </div>
+      </nav>
+      <Sheet open={createOpen} onOpenChange={setCreateOpen}>
+        <SheetContent side="bottom" className="gap-0 rounded-t-2xl pb-[env(safe-area-inset-bottom)] motion-reduce:transition-none">
+          <SheetHeader className="pr-14 pb-2">
+            <SheetTitle>Buat baru</SheetTitle>
+            <SheetDescription className="sr-only">Pilih yang ingin dibuat.</SheetDescription>
+          </SheetHeader>
+          <ul className="flex flex-col px-2 pb-3">
+            {creates.map((e) => (
+              <li key={e.to}>
+                <Link {...(linkTo(e.to) as { to: string })} onClick={() => { setCreateOpen(false); onCreatePick(e, path) }} className="flex min-h-11 items-center gap-3 rounded-lg px-3 py-2 text-base text-slate-900 hover:bg-muted active:bg-slate-100 focus-visible:bg-muted focus-visible:outline-none">
+                  <e.icon aria-hidden className="size-5 text-muted-foreground" />
+                  {e.label}
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </SheetContent>
+      </Sheet>
+    </>
+  )
+}
+
+function BottomLink({ to, label, icon: Icon, active, badge }: { to: string; label: string; icon: typeof HomeIcon; active: boolean; badge?: { count: number; label: string } }) {
+  return (
+    <Link to={to} aria-current={active ? "page" : undefined} aria-label={badge ? `${label}, ${badge.label}` : undefined} className={`relative flex flex-col items-center justify-center gap-0.5 text-xs transition-colors motion-reduce:transition-none focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${active ? "font-medium text-primary" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`}>
       <Icon aria-hidden className="size-5" />
       {label}
-      {badge ? <span aria-hidden className="absolute top-1.5 right-[24%] grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1 text-xs leading-none font-semibold text-white tabular-nums ring-2 ring-white">{badge > 99 ? "99+" : badge}</span> : null}
+      {badge ? <span aria-hidden className="absolute top-1.5 right-[24%] grid h-[18px] min-w-[18px] place-items-center rounded-full bg-danger px-1 text-xs leading-none font-semibold text-white tabular-nums ring-2 ring-white">{badge.count > 99 ? "99+" : badge.count}</span> : null}
     </Link>
   )
 }

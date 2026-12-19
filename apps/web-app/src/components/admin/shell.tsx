@@ -128,7 +128,7 @@ export function AdminShell({
   searchPlaceholder?: string
   toolbar?: ReactNode
   children: ReactNode
-  /** Optional phone bottom bar (Gerai counter shortcuts); the main area reserves room for it. */
+  /** Optional phone bottom bar (Gerai navigation, DEC-276); the main area reserves its height plus the safe area. */
   bottomBar?: ReactNode
 }) {
   const phone = useIsMobile()
@@ -315,7 +315,7 @@ export function AdminShell({
           </Sidebar>
           <SidebarInset className="min-w-0 bg-background">
             {phoneSearch ? <PhoneSearch search={search} placeholder={searchPlaceholder} onCancel={() => closeSearch(true)} /> : null}
-            <main hidden={phoneSearch} className={cn("w-full min-w-0 flex-1 px-4 pt-5 pb-8 md:px-6 md:pt-6 xl:px-8", bottomBar && "pb-24 md:pb-8")}>{children}</main>
+            <main hidden={phoneSearch} className={cn("w-full min-w-0 flex-1 px-4 pt-5 pb-8 md:px-6 md:pt-6 xl:px-8", bottomBar && "pb-[calc(6rem+env(safe-area-inset-bottom))] md:pb-8")}>{children}</main>
             {phoneSearch ? null : bottomBar}
           </SidebarInset>
         </div>

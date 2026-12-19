@@ -43,6 +43,16 @@ export function TiketPage() {
   const search: Search = { tab: parseTab(raw.tab), jenis: parseType(raw.jenis), q: typeof raw.q === "string" ? raw.q : undefined, page: parsePage(raw.page) }
   const navigate = useNavigate()
   const [createOpen, setCreateOpen] = useState(false)
+  // `+ Buat › Buat Tiket` (DEC-276) lands on `/tiket?buat=1`: open the sheet, then drop the flag so Back and a reload
+  // never reopen it.
+  const wantsCreate = raw.buat != null
+  if (wantsCreate && !createOpen) setCreateOpen(true)
+  useEffect(() => {
+    if (!wantsCreate) return
+    const { buat: _buat, ...rest } = raw
+    void navigate({ to: ticketId ? "/tiket/$ticketId" : "/tiket", params: ticketId ? { ticketId } : undefined, search: rest as never, replace: true })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantsCreate])
 
   // Phone: the conversation is its own page (the list is one Back away).
   if (layout === "phone" && ticketId) {

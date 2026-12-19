@@ -574,3 +574,125 @@ test("DEC-260: phone header four items, account menu links, kiriman search row",
   expect(kasirStatusCalls).toEqual([])
   await k.close()
 })
+
+// DEC-276 (TASK-751, visual 11 §2): the topbar `+ Buat` menu (primary on Beranda/Kasir/Kiriman, outline elsewhere; the
+// entries follow the role's menu keys), `?buat=1` / `?tambah=1` open the create sheet / form once, the bell pop-over
+// reads on open and Esc returns focus to the bell, and `?` outside a field opens `Pintasan keyboard`.
+test("DEC-276: + Buat menu, bell pop-over, ? cheat sheet (owner and Kasir)", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "desktop topbar")
+  await seeded(page, "e2e-rapi-buat")
+  await page.goto(`${APP}/`)
+  await expect(page.getByRole("heading", { level: 1 })).toBeVisible()
+  const header = page.locator("header [data-shell-topbar-inner]")
+  const buat = header.getByRole("button", { name: "Buat", exact: true })
+  await expect(buat).toHaveClass(/\bbg-primary\b/)
+  const entries = ["Kiriman Satuan", "Paket Massal", "Cek Ongkir", "Buat Tiket", "Tambah Kontak"]
+  await buat.click()
+  await expect(page.getByRole("menuitem")).toHaveText(entries)
+  // Polled: the menu opens with a short zoom-in, so the first box is still scaled down.
+  for (const name of entries) await expect.poll(async () => (await page.getByRole("menuitem", { name, exact: true }).boundingBox())!.height, { message: name }).toBeGreaterThanOrEqual(36)
+  await page.getByRole("menuitem", { name: "Tambah Kontak" }).click()
+  await expect(page).toHaveURL(/\/kontak\/pengirim$/)
+  await expect(page.getByRole("dialog", { name: "Pengirim Baru" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog", { name: "Pengirim Baru" })).toHaveCount(0)
+
+  // Outline away from Beranda, /kasir and /kiriman; Buat Tiket opens the existing sheet and drops `?buat=1`.
+  await expect(buat).not.toHaveClass(/\bbg-primary\b/)
+  await buat.click()
+  await page.getByRole("menuitem", { name: "Buat Tiket" }).click()
+  await expect(page).toHaveURL(/\/tiket$/)
+  const ticketSheet = page.getByRole("dialog", { name: "Buat Tiket" })
+  await expect(ticketSheet).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(ticketSheet).toHaveCount(0)
+
+  // Bell: one `/notifications` read on open, `Tandai dibaca`, `Lihat semua`; Esc closes and focus is back on the bell.
+  const bell = header.getByRole("button", { name: /^Notifikasi/ })
+  const read = page.waitForResponse((r) => r.url().endsWith("/api/app/notifications") && r.request().method() === "GET")
+  await bell.click()
+  expect((await read).status()).toBe(200)
+  const pop = page.getByRole("dialog", { name: "Notifikasi" })
+  await expect(pop).toBeVisible()
+  await expect(pop.getByRole("button", { name: "Tandai dibaca" })).toBeVisible()
+  await expect(pop.getByRole("link", { name: /Lihat semua notifikasi/ })).toHaveAttribute("href", "/notifikasi")
+  await page.keyboard.press("Escape")
+  await expect(pop).toHaveCount(0)
+  await expect(bell).toBeFocused()
+
+  // `?` outside a field opens the cheat sheet; typed into a field it is text.
+  await page.locator("main").click({ position: { x: 4, y: 4 } })
+  await page.keyboard.press("?")
+  const keys = page.getByRole("dialog", { name: "Pintasan keyboard" })
+  await expect(keys).toBeVisible()
+  for (const k of ["Ctrl K", "Esc", "Enter", "↑", "↓", "?"]) await expect(keys.getByText(k, { exact: true })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(keys).toHaveCount(0)
+  const field = page.getByLabel("Cari INV, resi, atau nomor tiket")
+  await field.focus()
+  await page.keyboard.press("?")
+  await expect(field).toHaveValue("?")
+  await expect(keys).toHaveCount(0)
+
+  // Kasir: the same entries — its menus differ from the owner's only by Keuangan, which has no create entry.
+  const api = page.context().request
+  const h = { origin: APP, "content-type": "application/json" }
+  const kasir = uniqueEmail("e2e-rapi-bk")
+  expect((await api.post(`${APP}/api/app/members/invitations`, { headers: h, data: { email: kasir } })).status()).toBe(201)
+  const { link } = await lastMail(page.context().request, kasir, "kasir_invite")
+  const k = await context.browser()!.newContext({ viewport: { width: 1280, height: 800 } })
+  const kp = await k.newPage()
+  await kp.goto(link!)
+  await kp.getByLabel("Nama lengkap").fill("Kasir Buat")
+  await kp.getByLabel("Buat kata sandi").fill("kasir-buat-kuat-1")
+  await kp.getByRole("button", { name: "Buat Akun" }).click()
+  await expect(kp.getByRole("heading", { name: "Tugas Loket Hari Ini" })).toBeVisible()
+  await kp.locator("header").getByRole("button", { name: "Buat", exact: true }).click()
+  await expect(kp.getByRole("menuitem")).toHaveText(entries)
+  await k.close()
+})
+
+// DEC-276 (TASK-751): the phone bottom bar — five labelled ≥ 44 px entries, the current one marked, content padded
+// clear of it, `+` opens the `+ Buat` list as one bottom sheet, `Menu` the sidebar sheet, none on deep routes.
+test("DEC-276: phone bottom bar, + sheet, hidden on deep routes", async ({ page }, info) => {
+  test.skip(info.project.name !== "phone-390", "phone shell")
+  await seeded(page, "e2e-rapi-bar")
+  await page.goto(`${APP}/kiriman`)
+  const bar = page.getByRole("navigation", { name: "Navigasi utama" })
+  await expect(bar).toBeVisible()
+  const items = bar.locator("a, button")
+  await expect(items).toHaveText(["Beranda", /^Kiriman/, "Buat", /^Tiket/, "Menu"])
+  for (let i = 0; i < 5; i++) expect((await items.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(bar.getByRole("link", { name: /^Kiriman/ })).toHaveAttribute("aria-current", "page")
+  await expect(bar.getByRole("link", { name: "Beranda" })).not.toHaveAttribute("aria-current", "page")
+  // The page's last row can scroll clear of the bar.
+  const { pad, barH } = await page.evaluate(() => ({
+    pad: parseFloat(getComputedStyle(document.querySelector("main")!).paddingBottom),
+    barH: document.querySelector('nav[aria-label="Navigasi utama"]')!.getBoundingClientRect().height,
+  }))
+  expect(pad).toBeGreaterThan(barH)
+
+  await bar.getByRole("button", { name: "Buat" }).tap()
+  const sheet = page.getByRole("dialog", { name: "Buat baru" })
+  await expect(sheet).toBeVisible()
+  const links = sheet.getByRole("link")
+  await expect(links).toHaveText(["Kiriman Satuan", "Paket Massal", "Cek Ongkir", "Buat Tiket", "Tambah Kontak"])
+  for (let i = 0; i < 5; i++) expect((await links.nth(i).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await sheet.getByRole("link", { name: "Buat Tiket" }).tap()
+  await expect(page).toHaveURL(/\/tiket$/)
+  await expect(sheet).toHaveCount(0)
+  await expect(page.getByRole("dialog", { name: "Buat Tiket" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(bar.getByRole("link", { name: /^Tiket/ })).toHaveAttribute("aria-current", "page")
+
+  await bar.getByRole("button", { name: "Menu" }).tap()
+  await expect(page.getByRole("navigation", { name: "Menu utama" })).toBeVisible()
+  await page.keyboard.press("Escape")
+
+  // Deep routes own the bottom of the screen: Kiriman Satuan and a Detail Kiriman.
+  for (const to of ["/kasir", "/kiriman/zzzzzzz"]) {
+    await page.goto(`${APP}${to}`)
+    await expect(page.locator("header [data-shell-topbar-inner]")).toBeVisible()
+    await expect(bar).toHaveCount(0)
+  }
+})

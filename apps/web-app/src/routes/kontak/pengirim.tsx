@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { ConfirmButton } from "../../components/admin/confirm-button"
 import { flushSync } from "react-dom"
-import { Link } from "@tanstack/react-router"
+import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { CheckIcon, HistoryIcon, MessageCircleIcon, PlusIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
 import { LinkButton } from "../../components/admin/link-button"
@@ -55,6 +55,13 @@ export function PengirimPage() {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Sender | "new" | null>(null)
+  // `+ Buat › Tambah Kontak` (DEC-276) lands on `?tambah=1`: open the new-sender form, then drop the flag (replace).
+  const navigate = useNavigate()
+  const wantsAdd = (useSearch({ strict: false }) as Record<string, unknown>).tambah != null
+  if (wantsAdd && editing === null) setEditing("new")
+  useEffect(() => {
+    if (wantsAdd) void navigate({ to: "/kontak/pengirim", search: {} as never, replace: true })
+  }, [wantsAdd, navigate])
   const gen = useRef(0)
   const load = useCallback(() => {
     const mine = ++gen.current
