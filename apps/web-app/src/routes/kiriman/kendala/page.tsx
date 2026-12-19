@@ -33,45 +33,49 @@ const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { day
 export function Kendala() {
   const w = useWorkspace()
   const owner = isOwner(w)
-  const search = useSearch({ strict: false }) as { tab?: string; bucket?: string }
+  const search = useSearch({ strict: false }) as { tab?: string; bucket?: string; umur?: string }
   const navigate = useNavigate()
   const bucket: Bucket = BUCKETS.some((b) => b.id === search.bucket) ? (search.bucket as Bucket) : "tidak_bergerak"
-  const [pageState, setPageState] = useState<{ bucket: Bucket; page: number }>({ bucket, page: 1 })
-  const page = pageState.bucket === bucket ? pageState.page : 1
-  const setPage = (nextPage: number) => setPageState({ bucket, page: nextPage })
-  const selectBucket = (next: Bucket) => {
-    setPageState({ bucket: next, page: 1 })
-    void navigate({ to: "/kiriman", search: { ...search, tab: "kendala", bucket: next } as never, replace: true })
+  // `umur` (from Beranda): the same age bands as its count, so the list holds exactly what was counted.
+  const umur = bucket === "tidak_bergerak" && (search.umur === "2-4" || search.umur === "5+") ? search.umur : null
+  const view = umur ? `${bucket}:${umur}` : bucket
+  const [pageState, setPageState] = useState<{ view: string; page: number }>({ view, page: 1 })
+  const page = pageState.view === view ? pageState.page : 1
+  const setPage = (nextPage: number) => setPageState({ view, page: nextPage })
+  const selectBucket = (next: Bucket, age: string | null = null) => {
+    setPageState({ view: age ? `${next}:${age}` : next, page: 1 })
+    const { umur: _u, ...rest } = search
+    void navigate({ to: "/kiriman", search: { ...rest, tab: "kendala", bucket: next, ...(age ? { umur: age } : {}) } as never, replace: true })
   }
   const [d, setD] = useState<{ counts: Record<Bucket, number>; rows: Row[] } | null>(null)
-  const [loadedBucket, setLoadedBucket] = useState<Bucket | null>(null)
+  const [loadedView, setLoadedView] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [errState, setErrState] = useState<{ bucket: Bucket; msg: string } | null>(null)
+  const [errState, setErrState] = useState<{ view: string; msg: string } | null>(null)
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
   // Only the latest bucket request may paint (a slower earlier bucket must not overwrite the one now selected).
   const gen = useRef(0)
   const load = useCallback(() => {
     const mine = ++gen.current
-    api<{ counts: Record<Bucket, number>; rows: Row[] }>(`/exceptions?bucket=${bucket}`)
+    api<{ counts: Record<Bucket, number>; rows: Row[] }>(`/exceptions?bucket=${bucket}${umur ? `&umur=${encodeURIComponent(umur)}` : ""}`)
       .then((x) => {
         if (mine !== gen.current) return
         setErrState(null)
         setD(x)
-        setLoadedBucket(bucket)
+        setLoadedView(view)
       })
       .catch((e) => {
         if (mine !== gen.current) return
-        setErrState({ bucket, msg: e instanceof ApiError ? e.body.message : "Kendala tidak dapat dimuat." })
-        setLoadedBucket(bucket)
+        setErrState({ view, msg: e instanceof ApiError ? e.body.message : "Kendala tidak dapat dimuat." })
+        setLoadedView(view)
       })
-  }, [bucket])
+  }, [bucket, umur, view])
   useEffect(() => {
     load()
     const g = gen
     return () => { g.current++ }
   }, [load])
-  const error = errState?.bucket === bucket ? errState.msg : null
-  const loading = loadedBucket !== bucket && !error
+  const error = errState?.view === view ? errState.msg : null
+  const loading = loadedView !== view && !error
   const act = async (fn: () => Promise<unknown>, ok: string) => {
     if (busy) return
     setBusy(true)
@@ -95,6 +99,14 @@ export function Kendala() {
           </button>
         ))}
       </div>
+      {umur ? (
+        <div className="flex flex-wrap items-center gap-2 text-sm text-slate-700">
+          <span>Tidak bergerak {umur === "2-4" ? "2–4 hari" : "5 hari lebih"}</span>
+          <Button type="button" variant="outline" className="h-11 md:h-8" onClick={() => selectBucket("tidak_bergerak")}>
+            Tampilkan semua
+          </Button>
+        </div>
+      ) : null}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}
       {error ? (
         <ErrorState message={error} onRetry={load} />

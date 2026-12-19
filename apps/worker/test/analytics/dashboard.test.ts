@@ -52,6 +52,30 @@ describe("dashboard", () => {
     expect(afterDisc.data.actions.variance).toBe(1)
   })
 
+  it("Perlu tindakan: stuck split by age equals the Kendala list it opens; replied tickets and open claims are counted", async () => {
+    const t = await checkoutGerai("dasborumur")
+    const a = await readyInv(t)
+    const b = await readyInv(t)
+    await post(`/shipments/${a}/dispatch`, t.cookie, {})
+    await post(`/shipments/${b}/dispatch`, t.cookie, {})
+    const now = Date.now()
+    await runInDurableObject(t.vault, (_i, st) => {
+      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 3 * 86_400_000, a)
+      st.storage.sql.exec("UPDATE shipments SET status = 'in_transit', last_provider_event_at = ? WHERE slug = ?", now - 9 * 86_400_000, b)
+      const ins = "INSERT INTO mengantar_tickets (ticket_id, type, courier, tracking_id, status, created_at, updated_at, mirrored_at) VALUES (?, ?, 'JT', 'JX1', ?, ?, ?, ?)"
+      st.storage.sql.exec(ins, "TK1", "order", "Replied", now, now, now)
+      st.storage.sql.exec(ins, "TK2", "damaged", "Pending", now, now, now)
+      st.storage.sql.exec(ins, "TK3", "rts", "Closed", now, now, now)
+    })
+    const d = ((await (await dash(t.cookie)).json()) as { data: { data: { actions: Record<string, number> } } }).data.data.actions
+    expect(d).toMatchObject({ stuck: 2, stuck2to4: 1, stuck5plus: 1, ticketsReplied: 1, claimsOpen: 1 })
+    type List = { data: { rows: Array<{ slug: string }> } }
+    const young = (await (await appGet("/exceptions?bucket=tidak_bergerak&umur=2-4", t.cookie)).json()) as List
+    const old = (await (await appGet("/exceptions?bucket=tidak_bergerak&umur=5%2B", t.cookie)).json()) as List
+    expect(young.data.rows.map((r) => r.slug)).toEqual([a])
+    expect(old.data.rows.map((r) => r.slug)).toEqual([b])
+  })
+
   it("COD Laba Kas counts only once the COD credit is reconciled and the counter side is settled", async () => {
     const t = await checkoutGerai("dasborcod")
     const s = await readyInv(t, { mode: "sender_bears_fee", codGoodsIdr: 150000 })

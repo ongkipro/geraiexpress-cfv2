@@ -472,7 +472,8 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   }
   r("GET", "/exceptions", "app_member", "role", (c) => {
     const b = c.req.query("bucket")
-    return exceptions(c, { op: "list", bucket: (BUCKETS as readonly string[]).includes(b ?? "") ? (b as (typeof BUCKETS)[number]) : "tidak_bergerak" })
+    const u = c.req.query("umur")
+    return exceptions(c, { op: "list", bucket: (BUCKETS as readonly string[]).includes(b ?? "") ? (b as (typeof BUCKETS)[number]) : "tidak_bergerak", age: u === "2-4" || u === "5+" ? u : undefined })
   })
   r("POST", "/shipments/:slug/claim", "app_member", "role", async (c) => {
     const b = await body(c)

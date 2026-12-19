@@ -83,13 +83,31 @@ export function bucketCounts(sql: SqlStorage, now: number): Record<Bucket, numbe
   return out
 }
 
-export function listBucket(sql: SqlStorage, bucket: Bucket, now: number): ExceptionRow[] {
+/**
+ * Age of a `tidak_bergerak` row, on the bands of `stuckBand` (@gx/domain/claims): `2-4` = 2 to 4 days without a scan,
+ * `5+` = 5 days or more. Beranda counts and the Kendala list use this same predicate, so a count equals its list.
+ */
+export type StuckAge = "2-4" | "5+"
+export const STUCK_AGES: readonly StuckAge[] = ["2-4", "5+"]
+const AGE_SQL: Record<StuckAge, string> = { "2-4": " AND s.last_provider_event_at >= ?", "5+": " AND s.last_provider_event_at < ?" }
+/** Both bands split at 5 days without a scan. */
+const fiveDays = (now: number) => now - 5 * 86_400_000
+
+export function stuckAgeCounts(sql: SqlStorage, now: number): Record<StuckAge, number> {
+  const out = {} as Record<StuckAge, number>
+  for (const a of STUCK_AGES) out[a] = sql.exec<{ c: number }>(`SELECT COUNT(*) AS c FROM shipments s WHERE ${BUCKET_WHERE.tidak_bergerak}${AGE_SQL[a]}`, now - 48 * 3600_000, fiveDays(now)).one().c
+  return out
+}
+
+export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: StuckAge): ExceptionRow[] {
+  const aged = bucket === "tidak_bergerak" && age ? age : null
   const rows = sql
     .exec<Ship>(
       `SELECT s.slug, s.awb_number, s.courier_code, s.status, s.provider_status, s.custody_stage, s.last_provider_event_at, s.issued_at, s.stuck_attention_at,
               s.provider_status_conflict_at, s.conflict_note, s.conflict_resolved_at, s.true_recipient_json
-       FROM shipments s WHERE ${BUCKET_WHERE[bucket]} ORDER BY COALESCE(s.last_provider_event_at, s.issued_at) LIMIT 200`,
+       FROM shipments s WHERE ${BUCKET_WHERE[bucket]}${aged ? AGE_SQL[aged] : ""} ORDER BY COALESCE(s.last_provider_event_at, s.issued_at) LIMIT 200`,
       ...(bucket === "tidak_bergerak" ? [now - 48 * 3600_000] : []),
+      ...(aged ? [fiveDays(now)] : []),
     )
     .toArray()
   return rows.map((s) => {

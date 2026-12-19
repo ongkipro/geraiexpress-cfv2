@@ -83,9 +83,11 @@ export async function handleDoMigrate(request: Request, env: Env): Promise<Respo
     } catch (e) {
       error = `RPC_FAILED: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300)
     }
-    if (error === "FORWARD_ONLY") {
-      // Concurrent lazy-upgrade on a newer isolate raced between schemaState() and migrate(): conditionally revert
-      // ONLY our own `migrating` write so a newer isolate's committed `ok(vN+1)` row is never clobbered.
+    if (isStaleRefusal(error)) {
+      // FORWARD_ONLY: a concurrent lazy-upgrade on a newer isolate raced between schemaState() and migrate().
+      // UNKNOWN_TARGET: the object still runs the previous Worker version and does not know this target yet (seen on
+      // staging 2026-12-19, v26 → v27). Both are transient: conditionally revert ONLY our own `migrating` write (a newer
+      // isolate's committed `ok(vN+1)` row is never clobbered) and let the driver retry instead of marking `recovery`.
       await revertMigratingProgress(env, id, { version: state.version, updatedAt: migratingAt }, { version: d1_version, state: d1_state, lastError: d1_last_error })
       return fail(409, "STALE_ISOLATE", `Objek sudah melampaui isolate v${TENANT_SCHEMA_VERSION}.`)
     }
@@ -137,3 +139,6 @@ async function setProgress(env: Env, tenantId: string, version: number, state: P
   if (routingChanged) hostCache.clear()
   return now
 }
+
+/** Refusals that mean "another code version is answering", retried by the driver rather than parked in `recovery`. */
+export const isStaleRefusal = (error: string | null): boolean => error === "FORWARD_ONLY" || error === "UNKNOWN_TARGET"

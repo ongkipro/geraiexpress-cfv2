@@ -1,5 +1,6 @@
 import { forwardRef, Fragment, useEffect, useMemo, useRef, useState, type ChangeEvent, type ComponentProps, type ForwardedRef, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from "react"
 import { Link, useLinkProps, useLocation, useNavigate } from "@tanstack/react-router"
+import { normalizeSlug } from "@gx/domain/slug"
 import { ArrowUpRightIcon, ChevronDownIcon, ChevronRightIcon, CornerDownLeftIcon, GlobeIcon, HelpCircleIcon, LogOutIcon, Maximize2Icon, Minimize2Icon, SearchIcon, UserIcon } from "lucide-react"
 import { applyShellWide, applyTextSize, SHELL_WIDE_EVENT, storedShellWide, storedTextSize, syncShellWideDom, TEXT_SIZE_EVENT, TEXT_SIZES, type TextSize } from "../../shell/workspace"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "../ui/breadcrumb"
@@ -426,8 +427,12 @@ function useCommandSearch(commands: ShellCommand[], onDone: () => void) {
     const matched = t ? commands.filter((c) => `${c.label} ${c.description ?? ""} ${c.keywords ?? ""} ${c.group}`.toLowerCase().includes(t)) : commands
     const hasTrack = commands.some((c) => c.to === "/kasir/cek-resi")
     const looksLikeTracking = raw.length >= 4 && !/\s{2,}/.test(raw) && (/\d/.test(raw) || /^inv\s+\S+/i.test(raw))
-    if (hasTrack && looksLikeTracking) {
+    // An INV number opens its Detail Kiriman directly (Stripe-style ID jump); Cek Resi stays as the next choice.
+    const slug = hasTrack ? normalizeSlug(raw) : null
+    const open: ShellCommand[] = slug ? [{ label: `Buka INV ${slug.toUpperCase()}`, description: "Detail Kiriman", group: "Lacak Cepat", to: `/kiriman/${slug}`, icon: ArrowUpRightIcon }] : []
+    if (hasTrack && (looksLikeTracking || slug)) {
       return [
+        ...open,
         ...matched,
         { label: `Lacak “${raw}” di Cek Resi`, description: "Cari nomor INV, resi kurir, atau HP penerima", group: "Lacak Cepat", to: `/kasir/cek-resi?q=${encodeURIComponent(raw)}`, icon: SearchIcon },
       ]

@@ -37,7 +37,7 @@ import { financeView, type FinanceView } from "./finance/view"
 import { balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchRow as PickupBatchRow, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
 import { desk as returnDesk, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, type ReturnError } from "./returns"
-import { bucketCounts, expireClaims, listBucket, moveClaim, noteConflict, openClaim, type Bucket, type ExceptionError, type ExceptionRow } from "./exceptions"
+import { bucketCounts, expireClaims, listBucket, moveClaim, noteConflict, openClaim, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
@@ -2273,7 +2273,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
     op:
-      | { op: "list"; bucket: Bucket }
+      | { op: "list"; bucket: Bucket; age?: StuckAge }
       | { op: "claim"; slug: string; kind: unknown; note: unknown; evidenceIds: string[] }
       | { op: "move"; id: string; to: unknown }
       | { op: "conflict"; slug: string; note: unknown; resolve: boolean },
@@ -2298,7 +2298,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (op.op === "list") {
         // Draft claims expire on read too (not only when the status poll happens to run).
         expireClaims(sql, now)
-        return { ok: true, value: { kind: "list", counts: bucketCounts(sql, now), rows: listBucket(sql, op.bucket, now) } }
+        return { ok: true, value: { kind: "list", counts: bucketCounts(sql, now), rows: listBucket(sql, op.bucket, now, op.age) } }
       }
       if (op.op === "claim") {
         // Only claim evidence (never a logo or a signature) can be attached, plus the Meja Retur photo. (No counter

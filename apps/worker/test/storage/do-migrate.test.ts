@@ -2,7 +2,7 @@ import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { describe, expect, it } from "vitest"
 import { TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
-import { revertMigratingProgress } from "../../src/ops/do-migrate"
+import { isStaleRefusal, revertMigratingProgress } from "../../src/ops/do-migrate"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { hostCache } from "../../src/host/lookup"
 
@@ -188,5 +188,15 @@ describe("do:migrate ops endpoint (TASK-103, spec 07 §6)", () => {
       state: "ok",
       last_error: null,
     })
+  })
+})
+
+describe("isStaleRefusal", () => {
+  it("retries FORWARD_ONLY and UNKNOWN_TARGET (an object on the previous Worker version); other errors go to recovery", () => {
+    expect(isStaleRefusal("FORWARD_ONLY")).toBe(true)
+    expect(isStaleRefusal("UNKNOWN_TARGET")).toBe(true)
+    expect(isStaleRefusal("TENANT_MISMATCH")).toBe(false)
+    expect(isStaleRefusal("RPC_FAILED: boom")).toBe(false)
+    expect(isStaleRefusal(null)).toBe(false)
   })
 })

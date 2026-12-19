@@ -39,13 +39,13 @@ interface OwnerData {
   couriers: Array<{ courier: string; shipments: number; delivered: number; rts: number; estimated_margin_idr: number }>
   topSenders: Array<{ id: string; name: string; reseller: boolean; shipments: number }>
   sources: Array<{ channel: string; shipments: number }>
-  actions: { unpaid: number; unpaidHold: number; stuck: number; failed: number; variance: number; readyForPickup: number }
+  actions: { unpaid: number; unpaidHold: number; stuck: number; stuck2to4: number; stuck5plus: number; failed: number; variance: number; readyForPickup: number; ticketsReplied: number; claimsOpen: number }
 }
 interface CounterData {
   /** Still served by the API; Shift Loket UI is deferred (DEC-241, TASK-704). */
   shift: { id: string; opened_at: number } | null
   today: { shipments: number; unpaid: number }
-  actions: { unpaid: number; unpaidHold: number; failed: number; readyForPickup: number }
+  actions: { unpaid: number; unpaidHold: number; failed: number; readyForPickup: number; ticketsReplied: number }
   drafts: Array<{ slug: string; recipient: string | null; created_at: number }>
 }
 type Resp = { kind: "owner"; data: OwnerData; period: Period } | { kind: "counter"; data: CounterData; period: Period }
@@ -64,6 +64,7 @@ function useDashboard(params: Record<string, string>) {
   const [data, setData] = useState<Resp | null>(null)
   const [loadedQs, setLoadedQs] = useState<string | null>(null)
   const [errState, setErrState] = useState<{ qs: string; msg: string } | null>(null)
+  const [loadedAt, setLoadedAt] = useState<number | null>(null)
   const gen = useRef(0)
   const qs = new URLSearchParams(params).toString()
   const load = useCallback(() => {
@@ -74,6 +75,7 @@ function useDashboard(params: Record<string, string>) {
         setErrState(null)
         setData(r)
         setLoadedQs(qs)
+        setLoadedAt(Date.now())
       })
       .catch((e) => {
         if (mine !== gen.current) return
@@ -86,9 +88,17 @@ function useDashboard(params: Record<string, string>) {
     const g = gen
     return () => { g.current++ }
   }, [load])
+  // No polling: coming back to the tab re-reads Beranda once it is 5 minutes old (one tenant-object read, no upstream call).
+  useEffect(() => {
+    const onShow = () => {
+      if (document.visibilityState === "visible" && loadedAt !== null && Date.now() - loadedAt > 5 * 60_000) load()
+    }
+    document.addEventListener("visibilitychange", onShow)
+    return () => document.removeEventListener("visibilitychange", onShow)
+  }, [load, loadedAt])
   const error = errState?.qs === qs ? errState.msg : null
   const loading = loadedQs !== qs && !error
-  return { data, error, loading, load }
+  return { data, error, loading, load, loadedAt }
 }
 
 function OwnerDashboard() {
@@ -97,10 +107,10 @@ function OwnerDashboard() {
   // The WIB "today" is read once per mount (a dashboard open across midnight keeps its range until reload).
   const [mountedAt] = useState(() => Date.now())
   const period = useMemo(() => periodFromParams(search, mountedAt), [search, mountedAt])
-  const { data, error, loading, load } = useDashboard(paramsOf(period))
+  const { data, error, loading, load, loadedAt } = useDashboard(paramsOf(period))
   const setPeriod = (p: Period) => void navigate({ to: "/", search: paramsOf(p) as never })
   const header = (
-    <PageHeader title="Beranda" description={`Periode ${rangeLabel(period)} · WIB${loading && data ? " · Memperbarui…" : ""}`}>
+    <PageHeader title="Beranda" description={`Periode ${rangeLabel(period)} · WIB${loading && data ? " · Memperbarui…" : loadedAt ? ` · Diperbarui ${clock(loadedAt)}` : ""}`}>
       {/* No `Buat Kiriman` here (owner 2026-12-08): the sidebar and the phone `+` already start a shipment. */}
       <PeriodFilter value={period} onChange={setPeriod} />
     </PageHeader>
@@ -280,7 +290,11 @@ function Actions({ a }: { a: OwnerData["actions"] }) {
     { n: a.unpaid, label: "INV belum dibayar", to: "/kiriman?tab=belum-dibayar", tone: "warn" },
     { n: a.unpaidHold, label: "Menunggu saldo Mengantar", to: "/kiriman?tab=menunggu-saldo", tone: "danger" },
     { n: a.failed, label: "Gagal diterbitkan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
-    { n: a.stuck, label: "Tertahan > 48 jam", to: "/kiriman?tab=kendala&bucket=tidak_bergerak", tone: "warn" },
+    // Same predicates as the lists they open (Kendala `umur`, Tiket tabs): a count equals its list.
+    { n: a.stuck5plus, label: "Tidak bergerak 5 hari lebih", to: "/kiriman?tab=kendala&bucket=tidak_bergerak&umur=5%2B", tone: "danger" },
+    { n: a.stuck2to4, label: "Tidak bergerak 2–4 hari", to: "/kiriman?tab=kendala&bucket=tidak_bergerak&umur=2-4", tone: "warn" },
+    { n: a.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" },
+    { n: a.claimsOpen, label: "Klaim sedang diproses", to: "/tiket?tab=diproses&type=klaim", tone: "warn" },
     { n: a.variance, label: "Selisih kas & rekonsiliasi", to: "/keuangan?tab=selisih", tone: "danger" },
     { n: a.readyForPickup, label: "Siap dijemput kurir", to: "/kiriman?tab=pickup", tone: "warn" },
   ] satisfies Array<{ n: number; label: string; to: string; tone: StatusTone }>).filter((x) => x.n > 0)
@@ -315,7 +329,7 @@ function bucketLabel(p: Period, b: string): string {
 }
 
 function CounterHome({ name }: { name: string }) {
-  const { data, error, load } = useDashboard({})
+  const { data, error, load, loadedAt } = useDashboard({})
   if (error) return <div><PageHeader title="Tugas Loket Hari Ini" /><ErrorState message={error} onRetry={load} /></div>
   if (!data || data.kind !== "counter") return <div><PageHeader title="Tugas Loket Hari Ini" /><LoadingState label="Memuat tugas loket" /></div>
   const d = data.data
@@ -325,11 +339,12 @@ function CounterHome({ name }: { name: string }) {
       { n: d.actions.readyForPickup, label: "Paket siap dijemput kurir", to: "/kiriman?tab=pickup", tone: "warn" },
       { n: d.actions.unpaidHold, label: "Menunggu saldo Mengantar", to: "/kiriman?tab=menunggu-saldo", tone: "danger" },
       { n: d.actions.failed, label: "Gagal diterbitkan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
+      { n: d.actions.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" },
     ] as const
   ).filter((x) => x.n > 0)
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageHeader title="Tugas Loket Hari Ini" description={`Halo, ${name}.`}>
+      <PageHeader title="Tugas Loket Hari Ini" description={`Halo, ${name}.${loadedAt ? ` Diperbarui ${clock(loadedAt)} WIB.` : ""}`}>
         <LinkButton variant="outline" to="/kasir/cek-resi">Cek Resi</LinkButton>
       </PageHeader>
       <MetricGrid cols={3}>
@@ -370,3 +385,6 @@ function CounterHome({ name }: { name: string }) {
     </div>
   )
 }
+
+/** `14.05` (WIB). */
+const clock = (ms: number) => new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)

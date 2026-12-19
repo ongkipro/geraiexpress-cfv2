@@ -4,6 +4,7 @@
 import { bucketOf, bucketsOf, type Period } from "@gx/domain/period"
 import { CASH_PROFIT_SQL } from "../do/gerai-vault/finance/view"
 import { reserveOf } from "../do/gerai-vault/finance/reserve"
+import { stuckAgeCounts } from "../do/gerai-vault/exceptions"
 
 const ISSUED = "dispatch_state IN ('issued','provider_unpaid_hold') AND issued_at IS NOT NULL"
 
@@ -28,7 +29,7 @@ export interface OwnerDashboard {
   couriers: Array<{ courier: string; shipments: number; delivered: number; rts: number; estimated_margin_idr: number }>
   topSenders: Array<{ id: string; name: string; reseller: boolean; shipments: number }>
   sources: Array<{ channel: string; shipments: number }>
-  actions: { unpaid: number; unpaidHold: number; stuck: number; failed: number; variance: number; readyForPickup: number }
+  actions: { unpaid: number; unpaidHold: number; stuck: number; stuck2to4: number; stuck5plus: number; failed: number; variance: number; readyForPickup: number; ticketsReplied: number; claimsOpen: number }
 }
 
 const n = (v: unknown) => (typeof v === "number" ? v : 0)
@@ -140,9 +141,9 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
 /** `Perlu tindakan` — counts that need a person now (not period-bound). */
 export function actionsOf(sql: SqlStorage, now: number): OwnerDashboard["actions"] {
   const r = sql
-    .exec<{ unpaid: number; hold: number; stuck: number; failed: number; ready: number }>(
+    .exec<{ unpaid: number; hold: number; failed: number; ready: number }>(
       `SELECT SUM(dispatch_state = 'issued' AND counter_payment_status = 'unpaid') AS unpaid, SUM(dispatch_state = 'provider_unpaid_hold') AS hold,
-              SUM(stuck_attention_at IS NOT NULL AND status = 'in_transit') AS stuck, SUM(dispatch_state = 'failed') AS failed,
+              SUM(dispatch_state = 'failed') AS failed,
               SUM(dispatch_state = 'issued' AND status = 'ready_for_pickup') AS ready
        FROM shipments`,
     )
@@ -150,13 +151,27 @@ export function actionsOf(sql: SqlStorage, now: number): OwnerDashboard["actions
   const shiftVariance = n(sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM cashier_shifts WHERE state = 'closed' AND variance_idr != 0 AND closed_at >= ?", now - 7 * 86_400_000).one().c)
   const openDiscrepancies = n(sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM finance_discrepancies WHERE resolved_at IS NULL").one().c)
   const variance = shiftVariance + openDiscrepancies
-  return { unpaid: n(r.unpaid), unpaidHold: n(r.hold), stuck: n(r.stuck), failed: n(r.failed), variance, readyForPickup: n(r.ready) }
+  // Same predicates as the Kendala buckets (a count opens the list it counts) and the Tiket tabs.
+  const age = stuckAgeCounts(sql, now)
+  const t = sql.exec<{ r: number | null; k: number | null }>("SELECT SUM(status = 'Replied') AS r, SUM(type IN ('rts','damaged') AND status IN ('Open','Pending')) AS k FROM mengantar_tickets").one()
+  return {
+    unpaid: n(r.unpaid),
+    unpaidHold: n(r.hold),
+    stuck: age["2-4"] + age["5+"],
+    stuck2to4: age["2-4"],
+    stuck5plus: age["5+"],
+    failed: n(r.failed),
+    variance,
+    readyForPickup: n(r.ready),
+    ticketsReplied: n(t.r),
+    claimsOpen: n(t.k),
+  }
 }
 
 export interface CounterHome {
   shift: { id: string; opened_at: number } | null
   today: { shipments: number; unpaid: number }
-  actions: { unpaid: number; unpaidHold: number; failed: number; readyForPickup: number }
+  actions: { unpaid: number; unpaidHold: number; failed: number; readyForPickup: number; ticketsReplied: number }
   drafts: Array<{ slug: string; recipient: string | null; created_at: number }>
 }
 
@@ -169,7 +184,7 @@ export function counterHome(sql: SqlStorage, userId: string, today: Period, now:
     .exec<{ slug: string; recipient_contact_id: string | null; created_at: number }>("SELECT slug, recipient_contact_id, created_at FROM shipments WHERE dispatch_state = 'draft' AND created_at >= ? ORDER BY created_at DESC LIMIT 5", now - 2 * 86_400_000)
     .toArray()
     .map((d) => ({ slug: d.slug, created_at: d.created_at, recipient: d.recipient_contact_id ? (sql.exec<{ name: string }>("SELECT name FROM recipient_contacts WHERE id = ?", d.recipient_contact_id).toArray()[0]?.name ?? null) : null }))
-  return { shift, today: { shipments: n(t.c), unpaid: n(t.u) }, actions: { unpaid: a.unpaid, unpaidHold: a.unpaidHold, failed: a.failed, readyForPickup: a.readyForPickup }, drafts }
+  return { shift, today: { shipments: n(t.c), unpaid: n(t.u) }, actions: { unpaid: a.unpaid, unpaidHold: a.unpaidHold, failed: a.failed, readyForPickup: a.readyForPickup, ticketsReplied: a.ticketsReplied }, drafts }
 }
 
 /** Absolute per-WIB-day counters pushed to D1 `tenant_daily_stats` through the outbox (Super Admin, no PII). */
