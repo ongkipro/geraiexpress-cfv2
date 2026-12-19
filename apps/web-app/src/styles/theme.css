@@ -175,3 +175,12 @@ html[data-shell-wide="1"] { --shell-max-w: none; }
   &::-webkit-scrollbar-thumb { background: transparent; border-radius: 9999px; }
   &:hover::-webkit-scrollbar-thumb { background: rgb(226 232 240 / 0.8); }
 }
+
+/* DEC-280: a sticky bar inside the page (Kasir progress) sets --sticky-offset; focused or scrolled-to content keeps
+   clear of it. */
+@layer base {
+  main * {
+    scroll-margin-top: var(--sticky-offset, 0px);
+  }
+}
+

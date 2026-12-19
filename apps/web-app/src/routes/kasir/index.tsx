@@ -919,14 +919,17 @@ function KasirProgress({ steps }: { steps: Array<{ label: string; target: string
   const doneCount = steps.filter((s) => s.done).length
   const go = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" })
   const ref = useRef<HTMLElement>(null)
-  // While the bar is sticky (phones, tablets), the page reserves its height as scroll padding, so focus and
-  // scrollIntoView never land a control under the topbar + bar (WCAG 2.4.11 focus not obscured).
+  // While the bar is sticky (phones, tablets), content in `main` keeps the topbar + bar height as scroll margin, so
+  // focus and scrollIntoView never land a control under them (WCAG 2.4.11). A margin on `main *`, not the root's
+  // scroll padding: that would also push focus returning to the sticky topbar, scrolling the page to the top.
   useEffect(() => {
     const nav = ref.current
     if (!nav) return
     const root = document.documentElement
     const sync = () => {
-      root.style.scrollPaddingTop = getComputedStyle(nav).position === "sticky" ? `${Math.ceil(nav.getBoundingClientRect().height) + 64}px` : ""
+      const h = nav.getBoundingClientRect().height
+      if (getComputedStyle(nav).position === "sticky" && h > 0) root.style.setProperty("--sticky-offset", `${Math.ceil(h) + 64}px`)
+      else root.style.removeProperty("--sticky-offset")
     }
     sync()
     const ro = new ResizeObserver(sync)
@@ -935,7 +938,7 @@ function KasirProgress({ steps }: { steps: Array<{ label: string; target: string
     return () => {
       ro.disconnect()
       window.removeEventListener("resize", sync)
-      root.style.scrollPaddingTop = ""
+      root.style.removeProperty("--sticky-offset")
     }
   }, [])
   return (
