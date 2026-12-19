@@ -97,6 +97,8 @@ const KirimanDetailPage = lazyPage(() => import("./routes/kiriman/detail"), "Kir
 const LabelPrivasiPage = lazySettingsPage(() => import("./routes/pengaturan/label-privasi/page"), "LabelPrivasiPage")
 const CetakMassalPage = lazyPage(() => import("./routes/kiriman/cetak-massal/page"), "CetakMassalPage")
 const LayarPelangganPage = lazyPage(() => import("./routes/kasir/layar-pelanggan"), "LayarPelangganPage")
+// TASK-745: one chunk for the list and the conversation (both routes render the same workstation).
+const TiketPage = lazyPage(() => import("./routes/tiket/page"), "TiketPage")
 
 // Route table for the app SPA. Feature tasks add their routes under src/routes/** and register them here.
 export interface Me {
@@ -265,7 +267,14 @@ const keuanganRoute = createRoute({ getParentRoute: () => workspaceRoute, path: 
 const akunRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/akun", loader: AkunPage.preload, component: AkunPage })
 const bantuanRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/bantuan", loader: BantuanPage.preload, component: BantuanPage })
 const statusRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/status", loader: StatusPage.preload, component: ownerOnly(StatusPage) })
-const featureRoutes = [manifestRoute, kasirRoute, cekCepatRoute, shiftRoute, multiRoute, cekResiRoute, riwayatMassalRoute, batchRoute, cetakMassalRoute, kirimanDetailRoute, kirimanRoute, kontakIndexRoute, pengirimDetailRoute, penerimaDetailRoute, pengirimRoute, penerimaRoute, keuanganRoute, pengaturanRoute, akunRoute, bantuanRoute, statusRoute] as const
+// The workstation is the layout and stays mounted while a ticket opens or closes (list scroll, search text); the
+// children only carry the URL (`/tiket/:ticketId` = the open conversation).
+const tiketLayoutRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/tiket", loader: TiketPage.preload, component: TiketPage })
+const tiketRoute = tiketLayoutRoute.addChildren([
+  createRoute({ getParentRoute: () => tiketLayoutRoute, path: "/" }),
+  createRoute({ getParentRoute: () => tiketLayoutRoute, path: "$ticketId" }),
+])
+const featureRoutes = [tiketRoute, manifestRoute, kasirRoute, cekCepatRoute, shiftRoute, multiRoute, cekResiRoute, riwayatMassalRoute, batchRoute, cetakMassalRoute, kirimanDetailRoute, kirimanRoute, kontakIndexRoute, pengirimDetailRoute, penerimaDetailRoute, pengirimRoute, penerimaRoute, keuanganRoute, pengaturanRoute, akunRoute, bantuanRoute, statusRoute] as const
 
 const masukRoute = createRoute({ getParentRoute: () => rootRoute, path: "/masuk", component: MasukPage })
 // TASK-739: registration starts with the gerai and ends with the account (email + OTP), all on `/daftar`; the old
