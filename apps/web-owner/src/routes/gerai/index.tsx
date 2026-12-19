@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
-import { SearchIcon } from "lucide-react"
+import { HourglassIcon, InboxIcon, PauseCircleIcon, SearchIcon, StoreIcon } from "lucide-react"
 import { Input } from "@shared/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
@@ -42,10 +42,10 @@ export function GeraiPage() {
       />
       <div className="@container hidden md:block">
         <MetricGrid>
-          <MetricCard label="Perlu ditinjau" value={s ? nf.format(s.pending) : "—"} footer="Menunggu ditinjau" tone={s?.pending ? "warn" : undefined} to="/gerai" />
-          <MetricCard label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Mini-site dan ruang kerja aktif" to="/gerai?tab=direktori" />
-          <MetricCard label="Pendaftaran Mengantar tertunda" value={s ? nf.format(s.onboarding) : "—"} footer="Pendaftaran seller belum pasti" tone={s?.onboarding ? "warn" : undefined} />
-          <MetricCard label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Mini-site menjawab 403" />
+          <MetricCard icon={InboxIcon} label="Perlu ditinjau" value={s ? nf.format(s.pending) : "—"} footer="Menunggu ditinjau" tone={s?.pending ? "warn" : undefined} to="/gerai" />
+          <MetricCard icon={StoreIcon} label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Mini-site dan ruang kerja aktif" to="/gerai?tab=direktori" />
+          <MetricCard icon={HourglassIcon} label="Pendaftaran Mengantar tertunda" value={s ? nf.format(s.onboarding) : "—"} footer="Pendaftaran seller belum pasti" tone={s?.onboarding ? "warn" : undefined} />
+          <MetricCard icon={PauseCircleIcon} label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Mini-site menjawab 403" />
         </MetricGrid>
       </div>
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/gerai", search: { tab: v as Tab } })} className="min-w-0">

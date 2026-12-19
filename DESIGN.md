@@ -23,10 +23,11 @@ download) and C (Geist + teal — loses the Mengantar-network identity). Gate ev
 - C1: desktop shell (DEC-239) = white 256 px sidebar: brand mark + name/domain, quick-action row (`+ Kiriman Baru` +
   Scan QR) on Gerai, menus grouped `UTAMA · OPERASIONAL · ADMINISTRASI` (Super Admin `PLATFORM · TATA KELOLA · SISTEM`)
   with a left accent bar on the active item, `Buat Pengiriman` and `Kontak` as Collapsible trees with dot sub-items
-  (DEC-237), and a status block at the foot (Shift + label format; Super Admin: environment + TOTP). White 64 px topbar:
+  (DEC-237), and a status block at the foot (Shift + label format; Super Admin: environment + TOTP). White 56 px topbar inside the page panel (DEC-277):
   trigger + breadcrumb (navigation only), `⌘K` command pill (jump to any menu or task), page actions, and the account
-  chip at the right (profile, Ukuran Teks, bantuan, Keluar). The page owns its single `h1` (`PageHeader`); content on the
-  `#F6F7F9` canvas in a centered shell, max 1440 px (`none` in wide mode, DEC-257). Super Admin uses the same
+  chip at the right (profile, Ukuran Teks, bantuan, Keluar). The page owns its single `h1` (`PageHeader`); DEC-277 inset
+  shell: the sidebar sits full height on the `#FAFAFA` canvas, the page is one white rounded panel (1 px border, no
+  shadow) holding the topbar; content max 1440 px (`none` in wide mode); icon rail 74 px (56 + gutter). Super Admin uses the same
   `AdminShell` (DEC-236).
 - C0: one kit for both consoles (DEC-236): `apps/web-app/src/components/admin/` — `PageHeader`, `SectionCard`,
   `Panel`, `ItemList`, `MetricCard`, `StatusBadge` (dot + label), `CalloutAlert`, state blocks, `DataTableShell`,
@@ -59,10 +60,12 @@ download) and C (Geist + teal — loses the Mengantar-network identity). Gate ev
 ## Tokens
 
 ### Colour
-Mengantar blue, light only (DEC-222) on the DEC-239 surface model: page canvas cool slate `#F6F7F9`, shared by the
-sidebar (active row a white pill, DEC-257); topbar (`white/95` + blur) and cards white with `#E2E8F0` hairlines (`slate-200/85`) and a 1px `0 1px 2px rgba(15,23,42,.03)`
-shadow; accent
-`#2E47BA`, tint `#EEF1FB`; ink `#203551`, muted `#55657D`; inputs `#7B879C`; chart Non-COD `#2E47BA`, COD `#E07A2F`
+Mengantar blue, light only (DEC-222) on the DEC-277 volum-admin surfaces: canvas `#FAFAFA` shared by the sidebar;
+page panel, topbar (`white/95` + blur) and cards white with `#E4E4E7` hairlines, no shadow, radius 10 px; zinc ink
+`#18181B`, muted `#68686F`, inputs `#8E8E98` (`slate-*` utilities remapped to zinc in `styles/theme.css`). DEC-278
+brand-blue layer: accent `#2E47BA` (hover `#24399A`), tint `#EEF1FB` for the active nav row, active tab, selected chip
+and figure icon tiles; status chips tinted (green / blue / amber / red / violet / grey, `statusColour`); Beranda queue
+columns red / blue / violet; chart Non-COD `#2E47BA`, COD `#E07A2F`
 (always with legend). `color-scheme: light`; no dark palette at launch.
 Status pairs as in `docs/visual/01` §2 (safe, warn, danger, pickup-warn).
 

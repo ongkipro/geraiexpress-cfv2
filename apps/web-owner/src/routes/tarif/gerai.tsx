@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useParams } from "@tanstack/react-router"
-import { ArrowLeftIcon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, ClockIcon, LayersIcon, TriangleAlertIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell, type Column } from "@shared/components/admin/data-table"
@@ -183,10 +183,10 @@ export function TarifGeraiPage() {
 
       <div className="@container">
         <MetricGrid>
-          <MetricCard label="Total layanan" value={summary.total} />
-          <MetricCard label="Sesuai Mengantar" value={summary.sesuai} />
-          <MetricCard label="Belum diterapkan" value={summary.belum} tone={summary.belum > 0 ? "warn" : undefined} />
-          <MetricCard label="Selisih" value={summary.selisih} tone={summary.selisih > 0 ? "warn" : undefined} />
+          <MetricCard icon={LayersIcon} label="Total layanan" value={summary.total} />
+          <MetricCard icon={CheckIcon} label="Sesuai Mengantar" value={summary.sesuai} />
+          <MetricCard icon={ClockIcon} label="Belum diterapkan" value={summary.belum} tone={summary.belum > 0 ? "warn" : undefined} />
+          <MetricCard icon={TriangleAlertIcon} label="Selisih" value={summary.selisih} tone={summary.selisih > 0 ? "warn" : undefined} />
         </MetricGrid>
       </div>
 

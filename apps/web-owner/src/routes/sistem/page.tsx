@@ -96,7 +96,7 @@ function Health() {
       </section>
       <div className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
         {h.signals.map((x) => (
-          <article key={x.id} aria-labelledby={`sig-${x.id}`} className="flex flex-col gap-2 rounded-xl border border-slate-200/85 bg-white p-4 md:p-5">
+          <article key={x.id} aria-labelledby={`sig-${x.id}`} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 md:p-5">
             <div className="flex items-start justify-between gap-2"><h3 id={`sig-${x.id}`} className="text-sm font-semibold text-slate-950">{x.title}</h3><StatusChip tone={SIG[x.state].tone}>{SIG[x.state].label}</StatusChip></div>
             <p className="text-sm text-slate-700">{x.detail}</p>
             {x.lastAt ? <p className="mt-auto text-xs text-muted-foreground">Terakhir {formatDate(x.lastAt)}</p> : null}

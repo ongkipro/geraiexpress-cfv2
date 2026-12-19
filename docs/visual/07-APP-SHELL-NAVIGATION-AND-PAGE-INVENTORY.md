@@ -17,11 +17,11 @@
 
 ```text
 ┌────────────────────┬──────────────────────────────────────────────────────────────────────────────┐
-│ [B] Berkah Jaya    │ [≡] Beranda    [Q Cari menu, INV, resi…  Ctrl K]          [●] [B3] (BA)Ani▾│ ← topbar 64 px, 3-column grid (DEC-243)
+│ [B] Berkah Jaya    │ [≡] Beranda    [Q Cari menu, INV, resi…  Ctrl K]          [●] [B3] (BA)Ani▾│ ← topbar 56 px inside the panel, 3-column grid (DEC-243, DEC-277)
 │ berkahjaya.gerai…  │                                                                              │
 │ [⌗ Pindai QR     ] │ ← quick action (owner 2026-12-09: no `+ Buat Kiriman` here)                                    │
 ├────────────────────┼──────────────────────────────────────────────────────────────────────────────┤
-│ UTAMA              │  canvas #F6F7F9 · max width 1440 · padding 24–32                             │
+│ UTAMA              │  white panel on the #FAFAFA canvas (DEC-277) · max width 1440 · padding 24–32│
 │ ▌Beranda         │  Beranda (h1 24 px)                              [Periode ▾]               │
 │  Buat Kiriman ▸ │  [KPI][KPI][KPI][KPI][KPI][KPI]  ← white rounded-xl tiles, 24 px figures     │
 │  Cek Ongkir&Resi ▸ │  [Grafik pengiriman ············] [Perlu tindakan ···]                       │

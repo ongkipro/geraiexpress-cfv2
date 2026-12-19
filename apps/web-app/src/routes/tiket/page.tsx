@@ -143,13 +143,14 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
   const callouts = <SyncCallouts data={data} owner={owner} syncError={syncError} now={now} />
 
   const queue = (
-    <section aria-label="Daftar tiket" className={cn("flex min-w-0 flex-col gap-3", layout === "desktop" && "min-h-0 rounded-xl border border-slate-200/85 bg-card p-3 shadow-[0_1px_2px_rgba(15,23,42,0.03)]")}>
+    <section aria-label="Daftar tiket" className={cn("flex min-w-0 flex-col gap-3", layout === "desktop" && "min-h-0 rounded-xl border border-slate-200 bg-card p-3")}>
       <Tabs value={tab} onValueChange={(v) => go({ tab: v as TicketTab, page: undefined })}>
         <TabsList aria-label="Status tiket" className="w-full max-md:flex-nowrap max-md:justify-start">
           {TABS.map((t) => (
             <TabsTrigger key={t.id} value={t.id} className="max-md:flex-none lg:px-2">
               {t.label}
-              {data ? <span className="text-muted-foreground tabular-nums">{data.counts[t.id].toLocaleString("id-ID")}</span> : null}
+              {/* DEC-278: the reply queue's count is amber while it holds tickets. */}
+              {data ? <span className={cn("rounded-full px-1.5 text-xs font-medium tabular-nums", t.id === "perlu_dibalas" && data.counts[t.id] > 0 ? "bg-warn-bg text-warn" : "text-muted-foreground")}>{data.counts[t.id].toLocaleString("id-ID")}</span> : null}
             </TabsTrigger>
           ))}
         </TabsList>
@@ -201,7 +202,7 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
       {callouts}
       <div className="grid min-h-0 flex-1 grid-cols-[minmax(420px,2fr)_3fr] gap-4">
         {queue}
-        <section aria-label="Percakapan" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200/85 bg-card shadow-[0_1px_2px_rgba(15,23,42,0.03)]">
+        <section aria-label="Percakapan" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-card">
           {selected ? (
             <Conversation key={selected} id={selected} variant="pane" owner={owner} />
           ) : (

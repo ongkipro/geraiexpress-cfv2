@@ -588,7 +588,7 @@ const COUNTER_SHORTCUTS: Shortcut[] = [...OWNER_SHORTCUTS.slice(0, 7), { label: 
 
 function MobileHero({ greeting, tenant, stats, footer, title = "Beranda" }: { greeting: string; tenant: string; stats: Array<{ label: string; value: string }>; footer: ReactNode; title?: string }) {
   return (
-    <section aria-labelledby="hero-title" className="-mx-4 -mt-5 bg-linear-to-br from-primary to-brand-deep px-4 pt-5 pb-4 text-white md:mx-0 md:mt-0 md:rounded-2xl md:px-6 md:pt-6 md:pb-5">
+    <section aria-labelledby="hero-title" className="-mx-4 -mt-5 bg-linear-to-br from-primary to-brand-deep px-4 pt-5 pb-4 text-white md:mx-0 md:mt-0 md:rounded-xl md:px-6 md:pt-6 md:pb-5">
       <p className="text-sm text-white/85">{greeting} · {tenant}</p>
       <h1 id="hero-title" className="mt-0.5 text-2xl font-bold tracking-[-0.02em]">{title}</h1>
       <dl className="mt-4 grid grid-cols-3 gap-2 md:gap-3">
@@ -610,7 +610,7 @@ function Shortcuts({ items }: { items: Shortcut[] }) {
     <nav aria-label="Pintasan" className="grid grid-cols-4 gap-x-2 gap-y-3 md:grid-cols-8">
       {items.map((x) => (
         <Link key={x.label} {...(linkTo(x.to) as { to: string })} className="group flex min-h-11 flex-col items-center gap-1.5 rounded-xl text-center focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-          <span aria-hidden className="grid size-12 place-items-center rounded-2xl bg-brand-tint text-primary transition-colors group-active:bg-brand-tint-strong"><x.icon className="size-5" /></span>
+          <span aria-hidden className="grid size-12 place-items-center rounded-xl bg-brand-tint text-primary transition-colors group-active:bg-brand-tint-strong"><x.icon className="size-5" /></span>
           <span className="text-xs leading-tight font-medium text-slate-700">{x.label}</span>
         </Link>
       ))}

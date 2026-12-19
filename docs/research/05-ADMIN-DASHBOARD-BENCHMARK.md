@@ -146,3 +146,15 @@ Not found: a ClickUp density toggle, Jurnal home widgets, Mekari Pixel pattern b
 label in Mekari products. Rejected for GeraiExpress (server load, JS weight, operator fit, or status owned by
 Mengantar): Kanban drag-to-status, calendar/Gantt, dashboard and automation builders, customisable navigation/home,
 real-time sync, cell-editable money, a second notification surface, English UI labels (Talenta mixes them; AGENTS §2).
+
+## 7. Visual system follow-up (2026-12-19/20)
+
+The owner asked to restyle both consoles "pakai volum admin" with the benchmark above, coloured in the brand blue.
+Combined result:
+- **volum-admin** (`~/Projects/volum-admin`, read and rendered 2026-12-19): inset shell, neutral zinc surfaces,
+  segmented stat strip, borders without shadows, sentence-case heads → DEC-277.
+- **monday.com / ClickUp** (§6): colour carries meaning on status and queues; **Mekari, Stripe, Shopify**: one brand
+  action colour → DEC-278 brand-blue layer on neutral surfaces.
+- **Talenta Mobile, MyPertamina** (chamjo, §1): a coloured hero, a shortcut grid and a short queue on the phone home →
+  DEC-278 phone Beranda; the same hero and shortcut row on tablets → DEC-279.
+

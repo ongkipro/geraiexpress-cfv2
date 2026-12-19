@@ -97,7 +97,7 @@ export function LayarPelangganPage() {
         </div>
         {offline && !ended ? <p role="status" className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">Koneksi terputus, mencoba lagi…</p> : null}
       </header>
-      <section aria-live="polite" className="mx-auto mt-4 flex w-full max-w-6xl flex-1 flex-col rounded-2xl border border-slate-200/85 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-8 lg:p-10">
+      <section aria-live="polite" className="mx-auto mt-4 flex w-full max-w-6xl flex-1 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-8 lg:p-10">
         {ended ? <Disconnected message={ended} /> : !view ? <p className="m-auto text-base text-slate-500">Menghubungkan layar…</p> : <Stage view={view} />}
       </section>
     </main>

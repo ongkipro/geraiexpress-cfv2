@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, useSearch } from "@tanstack/react-router"
-import { RefreshCwIcon } from "lucide-react"
+import { BanknoteIcon, RefreshCwIcon, ShieldCheckIcon, StoreIcon, WalletIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
 import { CalloutAlert, MetricCard, MetricGrid, SectionCard, StatusBadge } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../components/admin/pagination"
@@ -108,10 +108,10 @@ export function KeuanganPage() {
       {header}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`-mt-2 text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
       <MetricGrid>
-        <MetricCard label="Saldo Mengantar" value={s.balance === null ? "Belum sinkron" : rp(s.balance)} footer="Top-up dilakukan di aplikasi Mengantar" />
-        <MetricCard label="Saldo aman tersedia" value={s.safeBalance === null ? "—" : rp(s.safeBalance)} footer={`Cadangan retur ${rp(s.reserve)}`} />
-        <MetricCard label="COD menunggu cair" value={rp(s.codWaiting.amount)} footer={`${s.codWaiting.count} INV`} />
-        <MetricCard label="Kas loket hari ini" value={rp(s.counterToday.tunai + s.counterToday.qris + s.counterToday.transfer)} footer={`Tunai ${rp(s.counterToday.tunai)} · QRIS ${rp(s.counterToday.qris)} · Transfer ${rp(s.counterToday.transfer)}`} />
+        <MetricCard icon={WalletIcon} label="Saldo Mengantar" value={s.balance === null ? "Belum sinkron" : rp(s.balance)} footer="Top-up dilakukan di aplikasi Mengantar" />
+        <MetricCard icon={ShieldCheckIcon} label="Saldo aman tersedia" value={s.safeBalance === null ? "—" : rp(s.safeBalance)} footer={`Cadangan retur ${rp(s.reserve)}`} />
+        <MetricCard icon={BanknoteIcon} label="COD menunggu cair" value={rp(s.codWaiting.amount)} footer={`${s.codWaiting.count} INV`} />
+        <MetricCard icon={StoreIcon} label="Kas loket hari ini" value={rp(s.counterToday.tunai + s.counterToday.qris + s.counterToday.transfer)} footer={`Tunai ${rp(s.counterToday.tunai)} · QRIS ${rp(s.counterToday.qris)} · Transfer ${rp(s.counterToday.transfer)}`} />
       </MetricGrid>
       {s.unpaidHold.count ? (
         <CalloutAlert

@@ -53,7 +53,7 @@ export function DataTableShell<T>({
         (empty ?? null)
       ) : (
         <>
-          <div className={cn("hidden overflow-hidden md:block", !bare && "rounded-xl border border-slate-200/85 bg-white")}>
+          <div className={cn("hidden overflow-hidden md:block", !bare && "rounded-xl border border-slate-200 bg-white")}>
             <Table>
               <caption className="sr-only">{caption}</caption>
               <TableHeader>
@@ -78,7 +78,7 @@ export function DataTableShell<T>({
               </TableBody>
             </Table>
           </div>
-          <ul className={cn("flex flex-col divide-y divide-slate-100 md:hidden", !bare && "rounded-xl border border-slate-200/85 bg-white")} aria-label={caption}>
+          <ul className={cn("flex flex-col divide-y divide-slate-100 md:hidden", !bare && "rounded-xl border border-slate-200 bg-white")} aria-label={caption}>
             {rows.map((r) => (
               <li key={rowKey(r)} className="px-4 py-3">
                 {mobile ? (

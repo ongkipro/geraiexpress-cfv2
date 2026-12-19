@@ -1,7 +1,7 @@
 import { useMemo, useState, type FormEvent } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { CheckIcon, CopyIcon, DownloadIcon, SearchIcon, SlidersHorizontalIcon, SparklesIcon } from "lucide-react"
+import { CheckIcon, ClockIcon, CopyIcon, DownloadIcon, InboxIcon, SearchIcon, SendIcon, SlidersHorizontalIcon, SparklesIcon, StoreIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell, type Column } from "@shared/components/admin/data-table"
@@ -236,11 +236,11 @@ function GeraiList() {
     },
   ]
 
-  const metrics: Array<{ label: string; value: number; tone?: "warn" }> = [
-    { label: "Gerai aktif", value: totals.gerai },
-    { label: "Layanan sesuai", value: totals.sesuai },
-    { label: "Belum diterapkan", value: totals.belum, tone: totals.belum > 0 ? "warn" : undefined },
-    { label: "Ada selisih", value: totals.selisih, tone: totals.selisih > 0 ? "warn" : undefined },
+  const metrics: Array<{ label: string; value: number; tone?: "warn"; icon: LucideIcon }> = [
+    { icon: StoreIcon, label: "Gerai aktif", value: totals.gerai },
+    { icon: CheckIcon, label: "Layanan sesuai", value: totals.sesuai },
+    { icon: ClockIcon, label: "Belum diterapkan", value: totals.belum, tone: totals.belum > 0 ? "warn" : undefined },
+    { icon: TriangleAlertIcon, label: "Ada selisih", value: totals.selisih, tone: totals.selisih > 0 ? "warn" : undefined },
   ]
 
   return (
@@ -358,10 +358,10 @@ function RequestList() {
   const unsentCount = items.filter((r) => !r.request_sent_at).length
   const selisihCount = items.filter((r) => r.verification_state === "selisih").length
 
-  const metrics: Array<{ label: string; value: number; tone?: "warn" }> = [
-    { label: "Total antrean", value: items.length },
-    { label: "Belum dikirim ke Mengantar", value: unsentCount, tone: unsentCount > 0 ? "warn" : undefined },
-    { label: "Melewati SLA (Selisih)", value: selisihCount, tone: selisihCount > 0 ? "warn" : undefined },
+  const metrics: Array<{ label: string; value: number; tone?: "warn"; icon: LucideIcon }> = [
+    { icon: InboxIcon, label: "Total antrean", value: items.length },
+    { icon: SendIcon, label: "Belum dikirim ke Mengantar", value: unsentCount, tone: unsentCount > 0 ? "warn" : undefined },
+    { icon: TriangleAlertIcon, label: "Melewati SLA (Selisih)", value: selisihCount, tone: selisihCount > 0 ? "warn" : undefined },
   ]
 
   const cols: Array<Column<ReqRow>> = [

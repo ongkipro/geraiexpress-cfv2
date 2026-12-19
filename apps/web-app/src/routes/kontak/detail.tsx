@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, useParams } from "@tanstack/react-router"
-import { ArrowLeftIcon, CheckIcon, MapPinIcon, MessageCircleIcon, PencilIcon, PlusIcon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, MapPinIcon, MessageCircleIcon, PackageCheckIcon, PackageIcon, PencilIcon, PlusIcon, TruckIcon, Undo2Icon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
 import { LinkButton } from "../../components/admin/link-button"
 import { MetricCard, MetricGrid, Panel, SectionCard, StatusBadge, type StatusTone } from "../../components/admin/page"
@@ -135,10 +135,10 @@ function ContactHistorySection({
     <div className="flex flex-col gap-5">
       {history ? (
         <MetricGrid>
-          <MetricCard label="Total kiriman" value={history.summary.total.toLocaleString("id-ID")} footer={history.summary.last_shipment_at ? `Terakhir ${when(history.summary.last_shipment_at)}` : "Belum pernah kirim"} />
-          <MetricCard label="Dalam proses" value={history.summary.in_progress.toLocaleString("id-ID")} footer="Siap jemput hingga diantar kurir" />
-          <MetricCard label="Terkirim" value={history.summary.delivered.toLocaleString("id-ID")} footer="Sudah diterima tujuan" />
-          <MetricCard label="Retur" value={history.summary.rts.toLocaleString("id-ID")} tone={history.summary.rts > 0 ? "warn" : undefined} footer={history.summary.cancelled > 0 ? `${history.summary.cancelled} dibatalkan` : "Paket kembali ke gerai"} />
+          <MetricCard icon={PackageIcon} label="Total kiriman" value={history.summary.total.toLocaleString("id-ID")} footer={history.summary.last_shipment_at ? `Terakhir ${when(history.summary.last_shipment_at)}` : "Belum pernah kirim"} />
+          <MetricCard icon={TruckIcon} label="Dalam proses" value={history.summary.in_progress.toLocaleString("id-ID")} footer="Siap jemput hingga diantar kurir" />
+          <MetricCard icon={PackageCheckIcon} label="Terkirim" value={history.summary.delivered.toLocaleString("id-ID")} footer="Sudah diterima tujuan" />
+          <MetricCard icon={Undo2Icon} label="Retur" value={history.summary.rts.toLocaleString("id-ID")} tone={history.summary.rts > 0 ? "warn" : undefined} footer={history.summary.cancelled > 0 ? `${history.summary.cancelled} dibatalkan` : "Paket kembali ke gerai"} />
         </MetricGrid>
       ) : null}
 

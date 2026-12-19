@@ -131,7 +131,7 @@ export function StatusPage() {
         <h2 id="semua-sinyal" className="text-sm font-semibold text-slate-950 md:text-base">Semua Sinyal Sistem</h2>
         <div className="grid gap-3 md:grid-cols-2 md:gap-4">
           {s.signals.map((x) => (
-            <article key={x.id} aria-labelledby={`sig-${x.id}`} className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200/85 bg-white p-4 shadow-[0_1px_2px_rgba(15,23,42,0.03)] md:p-5">
+            <article key={x.id} aria-labelledby={`sig-${x.id}`} className="flex min-w-0 flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 md:p-5">
               <div className="flex items-start justify-between gap-2">
                 <h3 id={`sig-${x.id}`} className="text-sm font-semibold text-slate-950">{x.title}</h3>
                 <StatusBadge tone={SIGNAL[x.state].tone}>{SIGNAL[x.state].label}</StatusBadge>

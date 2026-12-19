@@ -42,6 +42,14 @@ tenant B's record).
   `UNKNOWN_TARGET` (object on the previous Worker version, seen on staging 2026-12-19) as a stale isolate to retry, not
   `recovery`. Checks: typecheck/lint 0; Workers analytics + do-migrate + exceptions 19/19; web unit 63/63; e2e
   kendala + admin-shell + tiket 18 passed / 24 skipped by design, new kendala case 4 passed.
+- **TASK-757 (DEC-277..279 polish, R1) — DONE 2026-12-20:** audit of every menu at 390/768 plus Super Admin. Icon tiles
+  on every remaining `MetricCard` (Keuangan, Kontak detail, Super Admin Gerai, Pengawasan, Tarif, Diskon Gerai); Tiket
+  `Perlu Dibalas` count amber and Kendala bucket counts red when non-zero; leftover DEC-239 shadows and `slate-200/85`
+  borders removed (data table, Tiket panes, Status, customer display, Super Admin); hero and shortcut tiles kept within
+  the 12 px radius contract; `design/admin-contract.json` header 56 px and sidebar 256/74 px; DESIGN.md colour/shell,
+  visual 07 sketch and research 05 §7 updated. Sign-in pages keep their DEC-250 public palette. Checks: typecheck/lint 0
+  (both apps); e2e beranda, tiket, kendala, keuangan, contacts, super-admin, customer-display, dashboard 25 passed;
+  screenshots reviewed. `ui-audit check` not run: it cannot sign in to the admin pages.
 - **TASK-756 (DEC-279 tablet Beranda + coloured MetricCard icons, R2) — DONE 2026-12-20:** `useIsTablet`
   (`hooks/use-mobile.ts`); tablet hero + 8-shortcut row for owner and Kasir (`routes/index/page.tsx`); the hero's period
   control keeps dark text; `MetricCard` icon tile (`components/admin/page.tsx`). Checks: typecheck/lint 0 (both apps);
