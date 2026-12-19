@@ -235,7 +235,7 @@ export function attachmentError(file: { name: string; size: number }): string | 
 export function attachmentChips(urls: string[]): Array<{ url: string; label: string }> {
   let photo = 0
   let video = 0
-  return urls.map((url) => {
+  return urls.filter((url) => url.startsWith("https://")).map((url) => {
     const isVideo = attachmentKind(url.split(/[?#]/)[0] ?? "") === "video"
     return { url, label: isVideo ? `Video ${++video}` : `Foto ${++photo}` }
   })

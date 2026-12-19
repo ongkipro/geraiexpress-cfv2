@@ -591,7 +591,8 @@ const tick = () => new Date((ticketClock.last = Math.max(Date.now(), ticketClock
 const TICKET_COURIERS = ["JNE", "SiCepat", "Sap", "iDexpress", "JT", "lion", "anteraja", "pos", "spx"]
 const TICKET_CATEGORIES = ["StuckProgress", "RequestRedelivery", "RequestUpdateStatus", "RequestTakeself", "CancelShipment", "RequestHold"]
 const refuse = (status: number, code: string, message: string, data?: unknown) => json(status, { success: false, code, message, ...(data ? { data } : {}) })
-const header = ({ owner: _o, messages: _m, ...t }: MockTicket) => t
+// Mengantar's list items carry no `isPastDeadline` (detail and create only).
+const header = ({ owner: _o, messages: _m, isPastDeadline: _p, ...t }: MockTicket) => t
 const detailOf = ({ owner: _o, ...t }: MockTicket) => ({
   ...t,
   forceClosedReason: t.isForceClosed ? "claim approved" : null,
@@ -668,6 +669,8 @@ async function ticketRoute(owner: string, path: string, url: URL, init: RequestI
     const q = url.searchParams
     const size = Math.min(100, Number(q.get("size") ?? 50))
     const from = q.get("updatedFrom") ? Date.parse(q.get("updatedFrom")!) : null
+    // Mengantar refuses a range longer than 6 months (get-tickets.md).
+    if (from !== null && Date.now() - from > 183 * 86_400_000) return refuse(400, "INVALID_PARAMETER", "updatedFrom to updatedTo must not be longer than 6 months.")
     const types = q.get("type")?.split(",") ?? null
     const rows = [...mockTickets.values()]
       .filter((t) => t.owner === owner && (from === null || Date.parse(t.updatedAt) >= from) && (!types || types.includes(t.type)) && (!q.get("trackingId") || t.trackingId === q.get("trackingId")) && (!q.get("ticketId") || t.ticketId === q.get("ticketId")))

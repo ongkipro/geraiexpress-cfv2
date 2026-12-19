@@ -8,6 +8,8 @@ export const TICKET_SYNC_GAP_MS = 5 * 60_000
 /** Background walk while a non-`Closed` ticket is mirrored. */
 export const TICKET_TIMER_MS = 30 * 60_000
 export const TICKET_FIRST_WINDOW_MS = 90 * 86_400_000
+/** `GET /ticket` refuses an `updatedFrom` range longer than 6 months (400 INVALID_PARAMETER); stay inside it with margin. */
+export const TICKET_MAX_WINDOW_MS = 175 * 86_400_000
 export const TICKET_WALK_PAGES = 5
 export const TICKET_PAGE_SIZE = 100
 export const TICKET_LIST_PAGE = 20
@@ -135,7 +137,14 @@ export function upsertTicket(sql: SqlStorage, t: Ticket, now: number, notifyNew:
   const updatedAt = msOf(t.updatedAt)
   if (updatedAt === null) return null
   const prev = readMirror(sql, t.ticketId)
-  if (prev && prev.updated_at === updatedAt) return { row: prev, changed: false, becameReplied: false }
+  if (prev && prev.updated_at === updatedAt) {
+    // `isPastDeadline` comes only from detail/create and can flip without `updatedAt` moving.
+    if (typeof t.isPastDeadline === "boolean" && (t.isPastDeadline ? 1 : 0) !== prev.is_past_deadline) {
+      sql.exec("UPDATE mengantar_tickets SET is_past_deadline = ? WHERE ticket_id = ?", t.isPastDeadline ? 1 : 0, t.ticketId)
+      return { row: readMirror(sql, t.ticketId)!, changed: true, becameReplied: false }
+    }
+    return { row: prev, changed: false, becameReplied: false }
+  }
   const slug =
     prev?.shipment_slug ?? (t.trackingId ? (sql.exec<{ slug: string }>("SELECT slug FROM shipments WHERE awb_number = ? ORDER BY created_at DESC LIMIT 1", t.trackingId).toArray()[0]?.slug ?? null) : null)
   const amount = typeof t.claimAmount === "number" && Number.isFinite(t.claimAmount) ? Math.round(t.claimAmount) : null
@@ -196,8 +205,9 @@ export interface WalkResult {
  */
 export async function walkTickets(sql: SqlStorage, client: MengantarPublicClient, now: number): Promise<WalkResult> {
   const s = readSync(sql)
-  const from = s.mark ?? now - TICKET_FIRST_WINDOW_MS
-  if (s.mark === null) sql.exec("UPDATE ticket_sync SET mark = ? WHERE id = 1", from)
+  // A paused cursor keeps its filters; a new walk clamps `mark` inside Mengantar's 6-month range.
+  const from = s.mark === null ? now - TICKET_FIRST_WINDOW_MS : s.cursor ? s.mark : Math.max(s.mark, now - TICKET_MAX_WINDOW_MS)
+  if (s.mark !== from) sql.exec("UPDATE ticket_sync SET mark = ? WHERE id = 1", from)
   let cursor = s.cursor
   let max = s.walk_max
   const out: WalkResult = { pages: 0, upserted: 0, replied: [], complete: false, error: null }
@@ -214,7 +224,7 @@ export async function walkTickets(sql: SqlStorage, client: MengantarPublicClient
       }
       cursor = res.nextCursor
       if (!cursor) {
-        sql.exec("UPDATE ticket_sync SET mark = COALESCE(?, mark), cursor = NULL, walk_max = NULL, first_walk_done = 1 WHERE id = 1", max)
+        sql.exec("UPDATE ticket_sync SET mark = ?, cursor = NULL, walk_max = NULL, first_walk_done = 1 WHERE id = 1", max ?? from)
         out.complete = true
         break
       }

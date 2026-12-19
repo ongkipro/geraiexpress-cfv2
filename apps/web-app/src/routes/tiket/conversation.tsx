@@ -168,8 +168,8 @@ function Bubble({ from, who, when, attachments, children }: { from: string; who:
       <div className={cn("rounded-2xl px-3.5 py-2.5 text-base break-words whitespace-pre-line text-slate-900 md:text-sm", own ? "rounded-br-md bg-accent" : "rounded-bl-md border border-slate-200 bg-white")}>{children}</div>
       {chips.length ? (
         <div className="flex flex-wrap gap-1.5">
-          {chips.map((c) => (
-            <a key={c.url} href={c.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-sm font-medium text-primary hover:bg-slate-50 md:min-h-8 md:text-xs">
+          {chips.map((c, i) => (
+            <a key={`${i}-${c.url}`} href={c.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 text-sm font-medium text-primary hover:bg-slate-50 md:min-h-8 md:text-xs">
               {c.label} <ExternalLinkIcon aria-hidden className="size-3" />
             </a>
           ))}

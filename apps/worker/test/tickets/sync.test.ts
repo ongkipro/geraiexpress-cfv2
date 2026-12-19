@@ -6,7 +6,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { lastTicketListQuery, mockFaults, mockSeedTicket, mockTicketAnswer, mockTicketCalls, mockTickets, resetMock } from "../../src/mengantar/mock"
-import { TICKET_FIRST_WINDOW_MS, TICKET_SYNC_GAP_MS, TICKET_TIMER_MS } from "../../src/do/gerai-vault/tickets"
+import { TICKET_FIRST_WINDOW_MS, TICKET_MAX_WINDOW_MS, TICKET_SYNC_GAP_MS, TICKET_TIMER_MS } from "../../src/do/gerai-vault/tickets"
 import { adminSession, ownerGet } from "../onboarding/helpers"
 import { appGet, appPost } from "../webhooks/helpers"
 import { addInv, json, mirrorCount, rewind, syncRow, ticketTimer, tiketGerai } from "./helpers"
@@ -119,6 +119,29 @@ describe("Tiket list and the 5-minute sync gate", () => {
     expect(r.status).toBe(409)
     expect((await json<{ error: { code: string; message: string } }>(r)).error).toEqual({ code: "TICKET_KEY_MISSING", message: "Hubungkan API Key Mengantar di Pengaturan untuk memakai tiket.", field_errors: {} })
     expect(mockTicketCalls.list + mockTicketCalls.create).toBe(0)
+    // The read without a key did not close the 5-minute gate: saving the key lets the next read walk at once.
+    expect((await syncRow(t)).last_sync_at).toBeNull()
+  })
+
+  it("a mark older than Mengantar's 6-month range is clamped, so a quiet gerai never strands its sync", async () => {
+    const t = await tiketGerai("tiketmark")
+    const now = Date.now()
+    await appGet("/tickets", t.cookie)
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE ticket_sync SET mark = ?, last_sync_at = NULL WHERE id = 1", now - 200 * 86_400_000))
+    const r = await json<ListBody>(await appGet("/tickets", t.cookie))
+    expect(r.data.syncState).toBe("ok")
+    expect(Date.parse(lastTicketListQuery.at(-1)!.updatedFrom!)).toBeGreaterThanOrEqual(now - TICKET_MAX_WINDOW_MS)
+    expect((await syncRow(t)).mark).toBeGreaterThanOrEqual(now - TICKET_MAX_WINDOW_MS)
+  })
+
+  it("a late claim mirrored from the list gets isPastDeadline from the live detail read", async () => {
+    const t = await tiketGerai("tiketlate")
+    await addInv(t, "q4w8rtc", "JX0000007777", "JT", "returned")
+    mockSeedTicket(t.key, { ticketId: "TK0000077", trackingId: "JX0000007777", type: "rts", status: "Open", isPastDeadline: true, updatedAt: iso(Date.now() - 60_000) })
+    const list = await json<ListBody>(await appGet("/tickets?tab=semua", t.cookie))
+    expect(list.data.items[0]).toMatchObject({ ticketId: "TK0000077", isPastDeadline: false })
+    const d = await json<{ data: { ticket: { isPastDeadline: boolean } } }>(await appGet("/tickets/TK0000077", t.cookie))
+    expect(d.data.ticket.isPastDeadline).toBe(true)
   })
 })
 

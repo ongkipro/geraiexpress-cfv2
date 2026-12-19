@@ -16,7 +16,7 @@ import { courierLabel } from "../../lib/status"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { Conversation } from "./conversation"
 import { CreateTicketSheet } from "./create-sheet"
-import { agoLabel, claimLabel, defaultTab, isClaim, listQuery, listTime, parsePage, parseTab, parseType, subjectOf, TABS, type TicketList, type TicketRow, type TicketTab, type TypeFilter } from "./model"
+import { agoLabel, claimLabel, defaultTab, isClaim, listQuery, listTime, messageTime, parsePage, parseTab, parseType, subjectOf, TABS, type TicketList, type TicketRow, type TicketTab, type TypeFilter } from "./model"
 import { errorMessage, tiketKeys, useNow, useTicketList } from "./queries"
 
 // `Tiket` (visual 06 §5, DEC-275): one workstation — tab counts are the summary, the list is the queue, the open ticket
@@ -114,7 +114,7 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
       setSyncing(false)
     }
   }
-  const waitText = retryAt && retryAt > now ? `Bisa diperbarui lagi pukul ${listTime(retryAt, now)}` : null
+  const waitText = retryAt && retryAt > now ? `Bisa diperbarui lagi pukul ${messageTime(retryAt, retryAt)}` : null
 
   const header = (
     <PageHeader title="Tiket" description="Pertanyaan dan klaim ke Mengantar & kurir." className={layout === "desktop" ? "mb-4" : undefined}>

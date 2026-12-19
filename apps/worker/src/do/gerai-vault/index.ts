@@ -2371,6 +2371,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
     const sql = this.ctx.storage.sql
     if (syncRetryAt(readSync(sql), now) !== null) return false
+    // No key yet: nothing to call, so the 5-minute gate stays open for the moment the key is saved.
+    if (!readConnection(sql)?.encrypted_api_key) {
+      sql.exec("UPDATE ticket_sync SET state = 'key_missing' WHERE id = 1")
+      return false
+    }
     // Claimed before the first await: a concurrent request sees the gate closed.
     sql.exec("UPDATE ticket_sync SET last_sync_at = ? WHERE id = 1", now)
     this.ticketWalking = (async () => {
@@ -2424,7 +2429,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const sql = this.ctx.storage.sql
     const u = upsertTicket(sql, t, now, readSync(sql).first_walk_done === 1)
     if (!u) return null
-    if (seen) sql.exec("UPDATE mengantar_tickets SET seen_at = ? WHERE ticket_id = ?", now, t.ticketId)
+    if (seen) sql.exec("UPDATE mengantar_tickets SET seen_at = MAX(?, COALESCE(last_reply_at, 0)) WHERE ticket_id = ?", now, t.ticketId)
     if (u.becameReplied) await this.notifyTicketReplied(tenantId, u.row, now)
     armTicketTimer(sql, now)
     await this.armAlarm()
@@ -2607,7 +2612,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // Read back: is our reply in the conversation now? Never send it again from here.
         try {
           const t = await client.getTicket({ ticketId: m.ticket_id })
-          const landed = (t.messages ?? []).some((x) => x.from === "SELLER" && (x.message ?? "").trim() === op.message && (msOf(x.createdAt) ?? 0) >= now - 10 * 60_000)
+          // Only a message created around this request counts, with the same number of attachments.
+          const landed = (t.messages ?? []).some(
+            (x) => x.from === "SELLER" && (x.message ?? "").trim() === op.message && (msOf(x.createdAt) ?? 0) >= now - 60_000 && (x.attachments?.length ?? 0) === (op.attachments?.length ?? 0),
+          )
           const row = await this.mirrorTicket(tenantId, t, now, true)
           if (!landed) return fail({ status: 502, code: "TICKET_REPLY_UNCERTAIN", message: TICKET_COPY.replyUncertain })
           return { ok: true, value: { ticket: rowOf(row ?? m), warning: null } }
