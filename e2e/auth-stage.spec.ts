@@ -93,9 +93,9 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
     await expect(page.getByRole("heading", { name: "Masuk ke Beranda Gerai" })).toBeVisible()
     await fits(page, `app /masuk ${at}`)
     await studio(page, `app /masuk ${at}`, true)
-    const sw = page.getByRole("navigation", { name: "Masuk atau daftar gerai" })
-    await expect(sw.getByRole("link", { name: "Masuk ke Loket" })).toHaveAttribute("aria-current", "page")
-    await expect(sw.getByRole("link", { name: "Daftar Gerai Baru" })).toHaveAttribute("href", "/daftar")
+    // DEC-282: no tab switcher; the page links sit under the form.
+    await expect(page.locator("[data-auth-switch]")).toHaveCount(0)
+    await expect(page.locator("[data-auth-help]").getByRole("link", { name: "Daftar Sekarang" })).toHaveAttribute("href", "/daftar")
     if (size.width >= 960) await expect(page.locator("[data-auth-panel] h2")).toHaveText("Satu pintu ke meja kasir & pembukuan gerai.")
     await page.goto(`${OWNER}/masuk`)
     await expect(page.getByRole("heading", { name: "Masuk Super Admin" })).toBeVisible()
@@ -105,7 +105,8 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
     await page.goto(`${APP}/daftar`)
     await expect(page.getByRole("list", { name: "Tahap pendaftaran" }).locator('[aria-current="step"]')).toHaveText("1 · Gerai")
     await expect(page.locator("[data-wizard]")).toContainText("Langkah 1 / 3")
-    await expect(page.getByRole("navigation", { name: "Masuk atau daftar gerai" }).getByRole("link", { name: "Daftar Gerai Baru" })).toHaveAttribute("aria-current", "page")
+    await expect(page.locator("[data-auth-switch]")).toHaveCount(0)
+    await expect(page.locator("[data-auth-help]").getByRole("link", { name: "Masuk", exact: true })).toHaveAttribute("href", "/masuk")
     await fits(page, `/daftar ${at}`)
     await studio(page, `/daftar ${at}`, true)
     if (size.width >= 960) await expect(page.locator("[data-auth-slug]")).toHaveText("namagerai.geraimitra.com")
@@ -357,12 +358,11 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(page.getByRole("heading", { name: "Titik jemput kurir" })).toBeVisible()
   await expect(page.locator("[data-wizard]")).toContainText("Langkah 2 / 2")
   await expect(page.getByRole("button", { name: "Daftarkan Gerai" })).toBeVisible()
-  // Sol R1 (P1): `Masuk ke Loket` → `Daftar Gerai Baru` lands back on /daftar with the draft, and a typed /daftar-akun
-  // does the same.
-  const sw = page.getByRole("navigation", { name: "Masuk atau daftar gerai" })
-  await sw.getByRole("link", { name: "Masuk ke Loket" }).click()
-  await expect(page).toHaveURL(/\/masuk$/)
-  await page.getByRole("navigation", { name: "Masuk atau daftar gerai" }).getByRole("link", { name: "Daftar Gerai Baru" }).click()
+  // Sol R1 (P1): /masuk → `Daftar Sekarang` lands back on /daftar with the draft, and a typed /daftar-akun does the same.
+  // A signed-in applicant sees no `Sudah punya akun? Masuk` (DEC-282).
+  await expect(page.locator("[data-auth-help]")).toHaveCount(0)
+  await page.goto(`${APP}/masuk`)
+  await page.locator("[data-auth-help]").getByRole("link", { name: "Daftar Sekarang" }).click()
   await expect(page).toHaveURL(/\/daftar$/)
   await expect(page.getByRole("heading", { name: "Titik jemput kurir" })).toBeVisible()
   await page.goto(`${APP}/daftar-akun`)
@@ -613,12 +613,18 @@ test("auth navigation: Masuk links to Daftar and help; step 1 checks the address
   await page.goto(`${APP}/masuk`)
   const help = page.locator("[data-auth-help]")
   await expect(help.getByRole("link", { name: "Daftar Sekarang" })).toHaveAttribute("href", "/daftar")
-  await expect(help.getByRole("link", { name: "Butuh bantuan?" })).toHaveAttribute("href", `${APP.replace("app.", "")}/hubungi-kami`)
+  await expect(help.getByRole("link", { name: "Hubungi kami" })).toHaveAttribute("href", `${APP.replace("app.", "")}/hubungi-kami`)
   await expect(page.getByText("Kasir: pakai email yang diundang Pemilik gerai.")).toBeVisible()
+  // A field's error goes once that field is edited; the other field keeps its own.
+  await page.getByRole("button", { name: "Masuk", exact: true }).click()
+  await expect(page.getByText("Kata sandi wajib diisi.")).toBeVisible()
+  await page.getByLabel("Kata sandi").fill("abc12345")
+  await expect(page.getByText("Kata sandi wajib diisi.")).toHaveCount(0)
+  await expect(page.getByText("Email wajib diisi.")).toBeVisible()
   await help.getByRole("link", { name: "Daftar Sekarang" }).click()
   await expect(page.getByRole("heading", { name: "Identitas gerai" })).toBeVisible()
-  // The way back to Masuk is the switcher tab (the card has no second link: each step fits one phone screen).
-  await expect(page.getByRole("link", { name: "Masuk ke Loket" })).toHaveAttribute("href", "/masuk")
+  // DEC-282: the way back to Masuk sits under the form.
+  await expect(page.locator("[data-auth-help]").getByRole("link", { name: "Masuk", exact: true })).toHaveAttribute("href", "/masuk")
   const pill = page.locator("[data-domain-pill]")
   // A free address (real check against the local control plane).
   await page.getByLabel("Nama gerai").fill(`Gerai Bebas ${Date.now().toString(36)}`)
@@ -633,10 +639,15 @@ test("auth navigation: Masuk links to Daftar and help; step 1 checks the address
   await expect(page.getByRole("heading", { name: "Identitas gerai" })).toBeVisible()
   await expect(page.getByLabel("Alamat gerai")).toBeVisible()
   await page.unroute("**/api/app/onboarding/slug?*")
+  // Review P2: with the editor opened by the error and `Ubah` pressed, typing keeps the field on screen.
+  await pill.getByRole("button", { name: "Ubah" }).click()
+  await page.getByLabel("Alamat gerai").pressSequentially("x")
+  await expect(page.getByLabel("Alamat gerai")).toBeVisible()
   await page.getByLabel("Alamat gerai").fill(`ada${Date.now().toString(36)}`)
   await expect(pill.locator('[data-slug-state="free"]')).toContainText("Tersedia · Diubah manual")
   await page.getByRole("button", { name: "Lanjut" }).click()
   await expect(page.getByRole("heading", { name: "Titik jemput kurir" })).toBeVisible()
-  // The wizard says what comes next.
-  await expect(page.locator("[data-wizard-next]")).toHaveText("Berikutnya: Akun")
+  // The stepper names every step on screen; the first is done, the second is current.
+  await expect(page.locator("[data-wizard] li")).toHaveText(["1 · Gerai", "2 · Titik Jemput", "3 · Akun"])
+  await expect(page.locator("[data-wizard] li").nth(1)).toHaveAttribute("aria-current", "step")
 })

@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react"
-import { AuthCard, FormAlert, WizardBar } from "../../components/auth/auth-card"
+import { AuthCard, FormAlert, SignInLink, WizardBar } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
@@ -36,6 +36,8 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
     return () => clearTimeout(t)
   }, [wait])
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // A field's error goes as soon as that field is edited (operators read a red line as "still wrong").
+  const clearErr = (k: string) => setFieldErrors((f) => (f[k] ? { ...f, [k]: "" } : f))
 
   async function run(fn: () => Promise<void>) {
     if (pending) return
@@ -110,7 +112,8 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
   const backToAkun = () => { setSub("akun"); setCode(""); setResent(false); setError(null); setFieldErrors({}) }
   return (
     <AuthCard
-      switcher="daftar"
+      flow="daftar"
+      corner={<SignInLink />}
       slug={slug}
       title="Akun pemilik"
       progress={<WizardBar current={3} onBack={pending ? undefined : sub === "otp" ? backToAkun : onBack} />}
@@ -124,7 +127,7 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
         {sub === "akun" ? (
           <>
             {emailOpen ? (
-              <TextField key="email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); setTicket("") }} error={fieldErrors.email} required />
+              <TextField key="email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); setTicket(""); clearErr("email") }} error={fieldErrors.email} required />
             ) : (
               <div data-email-row className="flex items-center gap-3 rounded-2xl bg-gx-tile py-1.5 pr-1.5 pl-3.5">
                 <span className="flex min-w-0 flex-1 flex-col">
@@ -136,11 +139,11 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
                 </button>
               </div>
             )}
-            <TextField label="Nama lengkap" name="name" autoComplete="name" placeholder="Contoh: Budi Santoso" value={name} onChange={setName} error={fieldErrors.name} required maxLength={80} />
-            <TextField label="Kata sandi" name="password" type="password" autoComplete="new-password" placeholder="Buat kata sandi" value={password} onChange={setPassword} error={fieldErrors.password} hint="Minimal 8 karakter." required />
+            <TextField label="Nama lengkap" name="name" autoComplete="name" placeholder="Contoh: Budi Santoso" value={name} onChange={(v) => { setName(v); clearErr("name") }} error={fieldErrors.name} required maxLength={80} />
+            <TextField label="Kata sandi" name="password" type="password" autoComplete="new-password" placeholder="Buat kata sandi" value={password} onChange={(v) => { setPassword(v); clearErr("password") }} error={fieldErrors.password} hint="Minimal 8 karakter." required />
           </>
         ) : (
-          <TextField key="code" label="Kode verifikasi" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder="6 digit" maxLength={6} value={code} onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} error={fieldErrors.code} hint="Belum masuk? Periksa folder Spam atau Promosi." required otp />
+          <TextField key="code" label="Kode verifikasi" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder="6 digit" maxLength={6} value={code} onChange={(v) => { setCode(v.replace(/\D/g, "").slice(0, 6)); clearErr("code") }} error={fieldErrors.code} hint="Belum masuk? Periksa folder Spam atau Promosi." required otp />
         )}
         <TurnstileAction slot={turnstileBox} visible={ts.visible}>
           {sub === "akun" ? (
@@ -151,7 +154,7 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
         </TurnstileAction>
         {sub === "otp" ? (
           <div className="-mt-1 flex items-center justify-between">
-            <button type="button" className={quiet} disabled={pending} onClick={backToAkun}>Ganti email</button>
+            <button type="button" className={quiet} disabled={pending} onClick={() => { backToAkun(); setEmailOpen(true) }}>Ganti email</button>
             <button type="button" className={`${quiet} tabular-nums`} disabled={pending || !ts.ready || wait > 0} onClick={() => sendCode(undefined, true)}>
               {wait > 0 ? `Kirim ulang (0:${String(wait).padStart(2, "0")})` : "Kirim ulang"}
             </button>

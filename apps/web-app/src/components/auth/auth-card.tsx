@@ -72,8 +72,8 @@ function HomeLink({ home }: { home: string }) {
 
 /**
  * The 100dvh split-studio for every sign-in/sign-up route (DEC-250, `AuthSplit` parity; supersedes the DEC-248 stage):
- * no header, no footer, no page scroll. Left (5.4fr, white): the `Masuk ke Loket` / `Daftar Gerai Baru` switcher over
- * one floating card, centred. Right (4.6fr, from 960px): a porcelain studio panel — the mark and `← Beranda` on top,
+ * no header, no footer, no page scroll. Left (5.4fr, white): one floating card, centred
+ * (DEC-282: no tab switcher; the page links sit under the form). Right (4.6fr, from 960px): a porcelain studio panel — the mark and `← Beranda` on top,
  * the 3D visual with a contextual pitch in the middle, one legal line at its foot. Below 960px the panel folds away and
  * a compact mark bar sits above the card. Only the left column may scroll, and only when the viewport is too short.
  */
@@ -83,7 +83,7 @@ export function AuthCard({
   children,
   corner,
   progress,
-  switcher,
+  flow,
   variant = "app",
   slug,
 }: {
@@ -94,26 +94,17 @@ export function AuthCard({
   corner?: ReactNode
   /** Above the title (the `WizardBar` of the register flow). */
   progress?: ReactNode
-  /** The public pill switcher above the card (app sign-in and register routes only). */
-  switcher?: "masuk" | "daftar"
+  /** Which app flow this page belongs to (pitch and the live address badge). DEC-282: Masuk and Daftar are two pages
+   * linked under the form, never tabs above it (0 of 8 benchmarked Indonesian products use tabs). */
+  flow?: "masuk" | "daftar"
   /** `owner` = the internal console: static mark, no `← Beranda`, no switcher, console pitch. */
   variant?: "app" | "owner"
   /** Mirrors the store address live onto the panel badge (register routes). */
   slug?: string
 }) {
   const home = variant === "owner" ? null : brandHome()
-  const pitch = PITCH[variant === "owner" ? "owner" : switcher === "daftar" ? "daftar" : "masuk"]
+  const pitch = PITCH[variant === "owner" ? "owner" : flow === "daftar" ? "daftar" : "masuk"]
   const year = new Date().getFullYear()
-  // SPA tabs. This file is shared with `owner.` (whose router has no register routes); the switcher only renders on `app.`.
-  const tab = (to: "/masuk" | "/daftar", on: boolean, label: string) => (
-    <Link
-      to={to as "/masuk"}
-      aria-current={on ? "page" : undefined}
-      className={`flex min-h-11 items-center justify-center rounded-full px-3 text-center text-sm font-bold transition-[color,background-color,box-shadow] duration-200 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none motion-reduce:transition-none ${on ? "bg-white text-gx-action shadow-[0_1px_2px_rgb(15_23_42/0.06),0_4px_10px_-4px_rgb(15_23_42/0.12)]" : "text-slate-600 hover:text-slate-900 active:text-gx-action"}`}
-    >
-      {label}
-    </Link>
-  )
   return (
     <div data-auth-stage className="grid h-dvh w-full overflow-hidden bg-white text-slate-900 min-[960px]:grid-cols-[minmax(0,5.4fr)_minmax(0,4.6fr)]">
       <style>{STAGE_CSS}</style>
@@ -123,12 +114,6 @@ export function AuthCard({
           {home ? <HomeLink home={home} /> : null}
         </div>
         <div data-auth-col className="mx-auto my-auto flex w-full max-w-[460px] flex-col gap-3 py-1 min-[960px]:py-2">
-          {switcher && variant === "app" ? (
-            <nav aria-label="Masuk atau daftar gerai" data-auth-switch className="grid grid-cols-2 gap-1 rounded-full bg-gx-tile p-1">
-              {tab("/masuk", switcher === "masuk", "Masuk ke Loket")}
-              {tab("/daftar", switcher === "daftar", "Daftar Gerai Baru")}
-            </nav>
-          ) : null}
           <section
             data-auth-card
             className="flex flex-col gap-4 rounded-[22px] border border-slate-900/[0.06] bg-white p-4 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.09),0_2px_6px_-1px_rgba(15,23,42,0.04)] min-[960px]:p-8 sm:p-5 [@media(min-width:960px)_and_(max-height:820px)]:px-7 [@media(min-width:960px)_and_(max-height:820px)]:py-6 [&_[data-slot=input]]:h-11 md:[&_[data-slot=input]]:h-10 [&_[data-slot=button][type=submit]]:bg-gx-action [&_[data-slot=button][type=submit]:hover]:bg-gx-action-hover [&_[data-slot=button][type=submit]:active]:bg-gx-action-active"
@@ -169,7 +154,7 @@ export function AuthCard({
             <span aria-hidden className="text-gx-action">.</span>
           </h2>
           <p className="text-[15px] leading-relaxed text-slate-600">{pitch.lead}</p>
-          {switcher === "daftar" && variant === "app" ? (
+          {flow === "daftar" && variant === "app" ? (
             <p data-auth-slug className="inline-flex w-fit max-w-full items-center gap-2 rounded-full bg-white px-3 py-1.5 font-mono text-[13px] font-semibold text-slate-900 shadow-[0_1px_2px_rgb(15_23_42/0.08)]">
               <span aria-hidden className="size-2 shrink-0 rounded-full bg-gx-action" />
               <span className="min-w-0 [overflow-wrap:anywhere]">{slug || "namagerai"}.geraimitra.com</span>
@@ -200,38 +185,62 @@ export function AuthCard({
 }
 
 /**
- * The register wizard bar (DEC-250, AUTH-MINIMALIST-STEP-UX-SPEC §4; replaces the DEC-248 `1 · Akun` text row):
- * an optional quiet `← Kembali`, three thin segments and `Langkah n / 3`. The list keeps the step names for
- * assistive technology (`aria-current="step"`).
+ * The register stepper (DEC-282, supersedes the DEC-250 thin segments): numbered discs with the step names on screen
+ * (benchmark: Shopee Seller names its steps), a done step shows a check, `Kembali` sits under it. Each item's text stays
+ * `n · Name` for assistive technology; `Langkah n / N` is read once.
  */
 // TASK-739: the account (email + OTP) comes last; an applicant who is already signed in skips it (two steps).
 export function WizardBar({ current, onBack, steps = ["Gerai", "Titik Jemput", "Akun"] }: { current: 1 | 2 | 3; onBack?: () => void; steps?: string[] }) {
   return (
-    <div data-wizard className="-mb-1 flex min-h-7 items-start gap-3">
-      {onBack ? (
-        <button type="button" onClick={onBack} className="-my-2 inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xs text-sm font-bold text-slate-500 transition-colors hover:text-gx-action active:text-gx-action-hover focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9">
-          <ArrowLeftIcon aria-hidden className="size-4" />
-          Kembali
-        </button>
-      ) : null}
-      <div className="flex min-w-0 flex-1 flex-col gap-1.5 pt-1.5">
-      <ol aria-label="Tahap pendaftaran" className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+    <div data-wizard className="-mb-1 flex flex-col gap-2">
+      <span className="sr-only">Langkah {current} / {steps.length}</span>
+      <ol aria-label="Tahap pendaftaran" className="grid" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
         {steps.map((s, i) => {
           const n = i + 1
+          const done = n < current
+          const on = n === current
           return (
-            <li key={s} aria-current={n === current ? "step" : undefined} data-on={n <= current} className={`h-1 rounded-full transition-colors duration-200 motion-reduce:transition-none ${n <= current ? "bg-gx-action" : "bg-slate-200"}`}>
-              <span className="sr-only">{n} · {s}</span>
+            <li
+              key={s}
+              aria-current={on ? "step" : undefined}
+              data-on={n <= current}
+              // A classic stepper: disc on top, name under it, a line from this disc to the next (never squeezed by the name).
+              className={`relative flex min-w-0 flex-col items-center gap-1 text-center text-xs leading-tight font-semibold after:absolute after:top-3 after:left-[calc(50%+18px)] after:right-[calc(-50%+18px)] after:h-0.5 after:rounded-full last:after:hidden ${done ? "text-slate-700 after:bg-gx-action" : on ? "text-gx-action after:bg-slate-200" : "text-slate-500 after:bg-slate-200"}`}
+            >
+              <span
+                className={`grid size-6 shrink-0 place-items-center rounded-full text-xs font-bold tabular-nums transition-colors duration-200 motion-reduce:transition-none ${done ? "bg-gx-action text-white" : on ? "bg-gx-action text-white ring-4 ring-gx-action/15" : "bg-slate-100 text-slate-500"}`}
+              >
+                {done ? (
+                  <>
+                    <CheckIcon aria-hidden strokeWidth={3} className="size-3.5" />
+                    <span className="sr-only">{n}</span>
+                  </>
+                ) : (
+                  n
+                )}
+              </span>
+              <span className="sr-only"> · </span>
+              <span className="max-w-full">{s}</span>
             </li>
           )
         })}
       </ol>
-      {/* What comes next, on screen (the card title already names this step; the list above carries all names for AT). */}
-      <p aria-hidden data-wizard-next className="text-xs leading-none font-semibold text-slate-500">
-        {current < steps.length ? `Berikutnya: ${steps[current]}` : "Langkah terakhir"}
-      </p>
-      </div>
-      <p aria-hidden className="shrink-0 pt-0.5 font-mono text-xs font-semibold text-slate-500 tabular-nums">Langkah {current} / {steps.length}</p>
+      {onBack ? (
+        <button type="button" onClick={onBack} className="-my-1.5 inline-flex min-h-11 w-fit items-center gap-1 rounded-xs text-sm font-bold text-slate-500 transition-colors hover:text-gx-action active:text-gx-action-hover focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9">
+          <ArrowLeftIcon aria-hidden className="size-4" />
+          Kembali
+        </button>
+      ) : null}
     </div>
+  )
+}
+
+/** DEC-282: the way from Daftar to Masuk sits under the form (no tab switcher above the card). App routes only. */
+export function SignInLink() {
+  return (
+    <span data-auth-help>
+      Sudah punya akun? <Link to="/masuk">Masuk</Link>
+    </span>
   )
 }
 

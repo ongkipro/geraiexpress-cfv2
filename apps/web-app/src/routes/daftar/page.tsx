@@ -1,8 +1,8 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
-import { CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react"
+import { ArrowRightIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react"
 import { PreciseAreaPicker, type Area } from "../../components/area-picker"
-import { AuthCard, FormAlert, WizardBar } from "../../components/auth/auth-card"
+import { AuthCard, FormAlert, SignInLink, WizardBar } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../components/ui/field"
@@ -78,6 +78,8 @@ export function DaftarPage() {
   const [error, setError] = useState<string | null>(null)
   const [rejectNote, setRejectNote] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // A field's error goes as soon as that field is edited (operators read a red line as "still wrong").
+  const clearErr = (k: string) => setFieldErrors((f) => (f[k] ? { ...f, [k]: "" } : f))
   const consentId = useId()
   // Live address check (benchmark gap: a taken address used to surface only after the OTP). `ownSlug` is the address of
   // this applicant's own rejected application, which the server would accept again.
@@ -260,8 +262,10 @@ export function DaftarPage() {
 
   return (
     <AuthCard
-      switcher="daftar"
+      flow="daftar"
       slug={slug}
+      // Step 1 (the start) and the account step carry `Sudah punya akun? Masuk`; step 2 keeps one phone screen.
+      corner={signedIn || step !== 1 ? undefined : <SignInLink />}
       title={step === 1 ? "Identitas gerai" : "Titik jemput kurir"}
       progress={<WizardBar current={step} steps={signedIn ? ["Gerai", "Titik Jemput"] : undefined} onBack={step === 2 && !pending ? () => setStep(1) : undefined} />}
       description={step === 1 ? "Nama dan alamat situs gerai, serta kontak untuk akun Mengantar." : "Tempat kurir menjemput paket gerai Anda."}
@@ -271,7 +275,7 @@ export function DaftarPage() {
       {step === 1 ? (
         <form className="flex flex-col gap-4" onSubmit={toPickup} noValidate>
           <div className="flex flex-col gap-2">
-            <TextField label="Nama gerai" name="businessName" placeholder="Contoh: Gerai Berkah Jaya" value={businessName} onChange={(v) => { setBusinessName(v); if (!slugEdited) setSlug(slugify(v)) }} error={fieldErrors.businessName} required maxLength={80} />
+            <TextField label="Nama gerai" name="businessName" placeholder="Contoh: Gerai Berkah Jaya" value={businessName} onChange={(v) => { setBusinessName(v); clearErr("businessName"); if (!slugEdited) { setSlug(slugify(v)); clearErr("slug") } }} error={fieldErrors.businessName} required maxLength={80} />
             {/* DEC-250: the live address pill; `Ubah` (or a server slug error) opens the editor. */}
             <div data-domain-pill className="flex items-center gap-2 rounded-2xl bg-gx-tile py-1.5 pr-1.5 pl-3 sm:gap-3 sm:pl-3.5">
               <span className="flex min-w-0 flex-1 flex-col">
@@ -284,13 +288,16 @@ export function DaftarPage() {
             </div>
             {slugOpen || fieldErrors.slug ? (
               <div id="slug-editor">
-                <TextField label="Alamat gerai" name="slug" placeholder="gerai-berkah-jaya" value={slug} onChange={(v) => { setSlug(v.toLowerCase()); setSlugEdited(true) }} error={fieldErrors.slug} suffix=".geraimitra.com" required maxLength={30} />
+                <TextField label="Alamat gerai" name="slug" placeholder="gerai-berkah-jaya" value={slug} onChange={(v) => { setSlug(v.toLowerCase()); setSlugEdited(true); setSlugOpen(true); clearErr("slug") }} error={fieldErrors.slug} suffix=".geraimitra.com" required maxLength={30} />
               </div>
             ) : null}
           </div>
-          <TextField label="WhatsApp gerai" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={whatsapp} onChange={(v) => setWhatsapp(sanitizePhone(v))} error={fieldErrors.contactWhatsapp} hint="Pastikan nomor ini aktif di WhatsApp." required />
-          <TextField label="Email untuk akun Mengantar" name="sellerEmail" type="email" inputMode="email" placeholder="gerai@gmail.com" value={sellerEmail} onChange={(v) => { setSellerEmail(v); setConsent(false) }} error={fieldErrors.sellerEmail} hint="Satu-satunya jalan masuk ke akun Mengantar." required />
-          <Button type="submit" size="lg">Lanjut ke Titik Jemput →</Button>
+          <TextField label="WhatsApp gerai" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={whatsapp} onChange={(v) => { setWhatsapp(sanitizePhone(v)); clearErr("contactWhatsapp") }} error={fieldErrors.contactWhatsapp} hint="Pastikan nomor ini aktif di WhatsApp." required />
+          <TextField label="Email untuk akun Mengantar" name="sellerEmail" type="email" inputMode="email" placeholder="gerai@gmail.com" value={sellerEmail} onChange={(v) => { setSellerEmail(v); clearErr("sellerEmail"); setConsent(false) }} error={fieldErrors.sellerEmail} hint="Satu-satunya jalan masuk ke akun Mengantar." required />
+          <Button type="submit" size="lg">
+            Lanjut ke Titik Jemput
+            <ArrowRightIcon aria-hidden data-icon="inline-end" />
+          </Button>
         </form>
       ) : null}
       {step === 2 ? (
@@ -305,11 +312,12 @@ export function DaftarPage() {
               areaTouched.current = true
               setArea(a)
               // A new choice answers the server's refusal of the previous one.
-              setFieldErrors((f) => ({ ...f, areaId: "" }))
+              setFieldErrors((f) => ({ ...f, areaId: "", postalCode: "" }))
               if (a) setPostalCode(a.postalCode ?? "")
             }}
             onPostalCodeChange={(zip) => {
               areaTouched.current = true
+              clearErr("postalCode")
               setPostalCode(zip)
             }}
             error={fieldErrors.areaId}
@@ -324,7 +332,7 @@ export function DaftarPage() {
               className="min-h-14"
               placeholder="Jl. Merdeka No. 12, RT 02/RW 05 (dekat patokan)"
               value={street}
-              onChange={(e) => setStreet(e.target.value)}
+              onChange={(e) => { setStreet(e.target.value); clearErr("streetAddress") }}
               required
               maxLength={200}
               aria-invalid={fieldErrors.streetAddress ? true : undefined}
@@ -332,13 +340,13 @@ export function DaftarPage() {
             {fieldErrors.streetAddress ? <FieldError>{fieldErrors.streetAddress}</FieldError> : null}
           </Field>
           <div className="grid grid-cols-2 gap-3 sm:gap-4">
-            <TextField label="Nama kontak jemput" name="picName" placeholder="Contoh: Bu Rina" value={picName} onChange={setPicName} error={fieldErrors.picName} required maxLength={80} />
-            <TextField label="HP kontak jemput" name="picPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={picPhone} onChange={(v) => { setPicPhone(sanitizePhone(v)); setPicPhoneEdited(true) }} error={fieldErrors.picPhone} required />
+            <TextField label="Nama kontak jemput" name="picName" placeholder="Contoh: Bu Rina" value={picName} onChange={(v) => { setPicName(v); clearErr("picName") }} error={fieldErrors.picName} required maxLength={80} />
+            <TextField label="HP kontak jemput" name="picPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={picPhone} onChange={(v) => { setPicPhone(sanitizePhone(v)); clearErr("picPhone"); setPicPhoneEdited(true) }} error={fieldErrors.picPhone} required />
           </div>
           <CheckboxField id={consentId} align="start" checked={consent} onCheckedChange={setConsent}>
-            <span className="text-sm leading-snug">Saya setuju GeraiExpress membuatkan akun seller Mengantar untuk gerai ini dengan email <strong className="font-semibold [overflow-wrap:anywhere] text-slate-900" data-seller-email>{sellerEmail}</strong>, serta menyetujui{" "}<a href="https://www.mengantar.com/terms/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Syarat & Ketentuan</a>{" "}dan{" "}<a href="https://www.mengantar.com/privacy-policy/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Kebijakan Privasi Mengantar</a>. Saldo dan COD gerai dipegang di akun tersebut.</span>
+            <span className="text-sm leading-snug">Saya setuju GeraiExpress membuatkan akun seller Mengantar dengan email <strong className="font-semibold [overflow-wrap:anywhere] text-slate-900" data-seller-email>{sellerEmail}</strong> dan menyetujui{" "}<a href="https://www.mengantar.com/terms/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Syarat & Ketentuan</a>{" "}dan{" "}<a href="https://www.mengantar.com/privacy-policy/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Kebijakan Privasi Mengantar</a>. Saldo dan COD gerai dipegang di akun itu.</span>
           </CheckboxField>
-          <Button type="submit" size="lg" disabled={pending || !consent || !area}>{pending ? "Mengirim…" : signedIn ? "Daftarkan Gerai" : "Lanjut ke Akun →"}</Button>
+          <Button type="submit" size="lg" disabled={pending || !consent || !area}>{pending ? "Mengirim…" : signedIn ? "Daftarkan Gerai" : <>Lanjut ke Akun<ArrowRightIcon aria-hidden data-icon="inline-end" /></>}</Button>
         </form>
       ) : null}
     </AuthCard>

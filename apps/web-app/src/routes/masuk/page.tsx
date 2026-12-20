@@ -13,6 +13,8 @@ export function MasukPage() {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
+  // A field's error goes as soon as that field is edited (operators read a red line as "still wrong").
+  const clearErr = (k: string) => setFieldErrors((f) => (f[k] ? { ...f, [k]: "" } : f))
   const [locked, setLocked] = useState(false)
 
   const { setContainer: turnstileBox, ...ts } = useTurnstile()
@@ -47,23 +49,28 @@ export function MasukPage() {
 
   return (
     <AuthCard
-      switcher="masuk"
+      flow="masuk"
       title="Masuk ke Beranda Gerai"
       description="Email Pemilik atau Kasir gerai Anda."
       corner={
         // Benchmark (Mengantar, KiriminAja, Olsera, Shopee): the way to sign up and a way to get help sit under the form.
-        <div data-auth-help className="flex flex-wrap items-center justify-between gap-x-4">
+        // Two label + link lines, left-aligned (one pattern; a phone never wraps a lone link onto its own line).
+        <div data-auth-help className="flex flex-col">
           <span>
             Belum punya gerai? <Link to="/daftar">Daftar Sekarang</Link>
           </span>
-          {home ? <a href={`${home}/hubungi-kami`}>Butuh bantuan?</a> : null}
+          {home ? (
+            <span>
+              Butuh bantuan? <a href={`${home}/hubungi-kami`}>Hubungi kami</a>
+            </span>
+          ) : null}
         </div>
       }
     >
       <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
         {error ? <FormAlert tone={locked ? "warn" : "danger"}>{error}</FormAlert> : null}
-        <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={setEmail} error={fieldErrors.email} hint="Kasir: pakai email yang diundang Pemilik gerai." required />
-        <TextField label="Kata sandi" name="password" type="password" autoComplete="current-password" placeholder="Masukkan kata sandi" value={password} onChange={setPassword} error={fieldErrors.password} required />
+        <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); clearErr("email") }} error={fieldErrors.email} hint="Kasir: pakai email yang diundang Pemilik gerai." required />
+        <TextField label="Kata sandi" name="password" type="password" autoComplete="current-password" placeholder="Masukkan kata sandi" value={password} onChange={(v) => { setPassword(v); clearErr("password") }} error={fieldErrors.password} required />
         <div className="-mt-1 flex justify-end">
           <Link to="/lupa-sandi" className="inline-flex min-h-11 items-center text-sm font-medium text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline md:min-h-9">
             Lupa kata sandi?

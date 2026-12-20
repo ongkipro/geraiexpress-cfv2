@@ -41,7 +41,7 @@ export function AturSandiPage() {
       {done ? (
         <div className="flex flex-col gap-5">
           <FormAlert tone="safe">Kata sandi sudah diganti. Semua perangkat lain sudah dikeluarkan dari akun.</FormAlert>
-          <Link to="/masuk" className="inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground">Masuk</Link>
+          <Link to="/masuk" className="inline-flex h-11 items-center justify-center rounded-lg bg-gx-action px-4 text-base md:text-sm font-medium text-white transition-colors hover:bg-gx-action-hover active:bg-gx-action-active">Masuk</Link>
         </div>
       ) : (
         <form className="flex flex-col gap-5" onSubmit={submit} noValidate>
@@ -51,7 +51,7 @@ export function AturSandiPage() {
           <Button type="submit" size="lg" disabled={pending}>{pending ? "Menyimpan…" : "Simpan"}</Button>
           <p className="text-center text-xs text-slate-500">
             Tautan kedaluwarsa?{" "}
-            <Link to="/lupa-sandi" className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline md:min-h-9">Minta tautan baru</Link>
+            <Link to="/lupa-sandi" className="inline-flex min-h-11 items-center font-medium text-gx-action underline-offset-4 hover:underline md:min-h-9">Minta tautan baru</Link>
           </p>
         </form>
       )}

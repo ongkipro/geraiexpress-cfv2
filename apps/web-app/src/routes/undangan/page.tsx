@@ -57,7 +57,7 @@ export function UndanganPage() {
     return (
       <AuthCard title="Gabung sebagai Kasir">
         <FormAlert>{loadError}</FormAlert>
-        <Link to="/masuk" className="inline-flex min-h-11 items-center text-base font-medium text-primary underline-offset-4 hover:underline md:min-h-9 md:text-sm">Kembali ke Masuk</Link>
+        <Link to="/masuk" className="inline-flex min-h-11 items-center text-base font-medium text-gx-action underline-offset-4 hover:underline md:min-h-9 md:text-sm">Kembali ke Masuk</Link>
       </AuthCard>
     )
   }
@@ -91,7 +91,7 @@ export function UndanganPage() {
           required
         />
         {inv.accountExists ? (
-          <Link to="/lupa-sandi" className="-mt-2 inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-9">Lupa kata sandi?</Link>
+          <Link to="/lupa-sandi" className="-mt-2 inline-flex min-h-11 items-center text-sm font-medium text-gx-action underline-offset-4 hover:underline md:min-h-9">Lupa kata sandi?</Link>
         ) : null}
         <Button type="submit" size="lg" disabled={pending}>{pending ? "Memproses…" : inv.accountExists ? "Gabung" : "Buat Akun"}</Button>
       </form>
