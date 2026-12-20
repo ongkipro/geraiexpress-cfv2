@@ -381,16 +381,28 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
   )
 }
 
-function ShipmentProgress({ dispatchState, status }: { dispatchState: string; status: string }) {
+function ShipmentProgress({ dispatchState, status, events = [], createdAt, courier }: { dispatchState: string; status: string; events?: ShipmentEvent[]; createdAt?: number | null; courier?: string | null }) {
   const isCancelled = dispatchState === "cancelled" || status === "cancelled"
   const isRts = status.startsWith("rts_") || status === "provider_returned"
   const isHold = status === "undelivery_hold" || status === "lost"
   const steps = [
-    { key: "created", label: "Dibuat & Resi", icon: PackageIcon },
-    { key: "pickup", label: "Pickup Kurir", icon: TruckIcon },
-    { key: "transit", label: "Dalam Perjalanan", icon: ClockIcon },
-    { key: "final", label: isRts ? "Retur" : isHold ? "Kendala Antar" : "Terkirim", icon: isRts ? RotateCcwIcon : isHold ? AlertTriangleIcon : CheckCircle2Icon },
+    { key: "created", label: "Dibuat & Resi", icon: PackageIcon, note: "INV dibuat di gerai dan resi diterbitkan lewat Mengantar." },
+    { key: "pickup", label: "Pickup Kurir", icon: TruckIcon, note: `Paket menunggu dijemput atau diserahkan ke kurir${courier ? ` ${courier}` : ""}.`, doneNote: `Paket sudah diterima kurir${courier ? ` ${courier}` : ""}.` },
+    { key: "transit", label: "Dalam Perjalanan", icon: ClockIcon, note: "Paket bergerak di jaringan kurir menuju alamat penerima.", doneNote: "Paket sudah melewati jaringan kurir." },
+    {
+      key: "final",
+      label: isRts ? "Retur" : isHold ? "Kendala Antar" : "Terkirim",
+      icon: isRts ? RotateCcwIcon : isHold ? AlertTriangleIcon : CheckCircle2Icon,
+      note: isRts ? "Paket dikembalikan; terima di Meja Retur lalu serahkan ke pengirim." : isHold ? "Kurir belum berhasil mengantar; pantau di Kendala & Klaim." : "Paket diterima di alamat penerima.",
+    },
   ]
+  // When each step was reached: the earliest history event of that step's statuses (events arrive newest first).
+  const STEP_STATUS: string[][] = [[], ["ready_for_pickup", "handed_to_courier"], ["in_transit"], ["delivered", "undelivery_hold", "lost", "rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender"]]
+  const at = STEP_STATUS.map((keys, i) => {
+    if (i === 0) return createdAt ?? null
+    const hit = events.filter((e) => e.mapped_status && keys.includes(e.mapped_status)).at(-1)
+    return hit ? Number(hit.event_at) : null
+  })
   let reached = 0
   if (dispatchState === "issued") {
     if (status === "ready_for_pickup") reached = 1
@@ -405,32 +417,73 @@ function ShipmentProgress({ dispatchState, status }: { dispatchState: string; st
       </div>
     )
   }
+  const view = steps.map((st, idx) => {
+    const active = idx + 1 === reached
+    const danger = idx === 3 && (isRts || isHold)
+    const done = !danger && (idx + 1 < reached || (idx === 3 && status === "delivered"))
+    const tone: "danger" | "safe" | "primary" | "idle" = danger ? "danger" : done ? "safe" : active ? "primary" : "idle"
+    const state = danger ? (isRts ? "Retur" : "Perlu ditangani") : done ? "Selesai" : active ? "Sedang berlangsung" : "Belum"
+    const when = at[idx] && tone !== "idle" ? `${fmtWib(at[idx]!)} WIB` : null
+    return { ...st, note: done && "doneNote" in st && st.doneNote ? st.doneNote : st.note, active, done, danger, tone, state, when }
+  })
+  const DISC = { danger: "bg-danger text-white", safe: "bg-safe text-white", primary: "bg-primary text-white shadow-[0_0_0_4px] shadow-primary/15", idle: "bg-slate-100 text-slate-400" }
+  const STATE = { danger: "text-danger", safe: "text-safe", primary: "text-primary", idle: "text-muted-foreground" }
+  const current = view.find((v) => v.active || v.danger) ?? view.findLast((v) => v.done)
+  const Disc = ({ v, size }: { v: (typeof view)[number]; size: string }) => {
+    const Icon = v.done ? CheckIcon : v.icon
+    return (
+      <span aria-hidden className={`relative z-10 grid shrink-0 place-items-center rounded-full ring-4 ring-card transition-colors ${size} ${DISC[v.tone]}`}>
+        <Icon className="size-4" />
+      </span>
+    )
+  }
+  const label = (v: (typeof view)[number]) => `${v.label}: ${v.state}${v.when ? `, ${v.when}` : ""}`
   return (
-    <ol aria-label="Tahapan proses pengiriman" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-      {steps.map((st, idx) => {
-        const active = idx + 1 === reached
-        const doneStep = idx + 1 < reached || (idx === 3 && status === "delivered")
-        const isDangerStep = idx === 3 && (isRts || isHold)
-        const Icon = st.icon
-        return (
-          <li
-            key={st.key}
-            className={`flex items-center gap-2 rounded-lg border px-2.5 py-2 text-xs font-medium ${
-              isDangerStep
-                ? "border-danger/40 bg-danger-bg text-danger"
-                : doneStep
-                  ? "border-emerald-200 bg-emerald-50 text-emerald-800"
-                  : active
-                    ? "border-primary/40 bg-accent/60 text-slate-950"
-                    : "border-slate-200/80 bg-slate-50/70 text-muted-foreground"
-            }`}
-          >
-            <Icon aria-hidden className="size-4 shrink-0" />
-            <span className="min-w-0 leading-tight break-words">{st.label}</span>
-          </li>
-        )
-      })}
+    <>
+    {/* Owner 2026-12-20 (screenshot, circled): desktop and tablet read the steps top to bottom, each with what it
+        means, its state and when it was reached (from Mengantar history); a line joins the discs, coloured up to the
+        current step. Phones: one row of discs on a progress line, the current step's note under it. */}
+    <ol aria-label="Tahapan proses pengiriman" className="hidden flex-col rounded-lg border border-slate-200/80 bg-slate-50/50 p-4 md:flex">
+      {view.map((v, idx) => (
+        <li
+          key={v.key}
+          aria-current={v.active ? "step" : undefined}
+          aria-label={label(v)}
+          className={`relative flex gap-3 pb-5 last:pb-0 before:absolute before:top-8 before:bottom-0 before:left-[15.5px] before:w-0.5 last:before:hidden ${v.done && idx + 1 < reached ? "before:bg-safe" : "before:bg-slate-200"}`}
+        >
+          <Disc v={v} size="size-8" />
+          <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-1">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+              <span className={`text-sm font-semibold ${v.danger ? "text-danger" : v.tone === "idle" ? "text-muted-foreground" : "text-slate-950"}`}>{v.label}</span>
+              <span className={`text-xs font-medium tabular-nums ${STATE[v.tone]}`}>{v.state}{v.when ? ` · ${v.when}` : ""}</span>
+            </div>
+            <p className={`text-xs ${v.tone === "idle" ? "text-muted-foreground/80" : "text-muted-foreground"}`}>{v.note}</p>
+          </div>
+        </li>
+      ))}
     </ol>
+    <div className="flex flex-col gap-2.5 rounded-lg border border-slate-200/80 bg-slate-50/50 px-3 py-3 md:hidden">
+      <ol aria-label="Tahapan proses pengiriman" className="grid grid-cols-4">
+        {view.map((v, idx) => (
+          <li
+            key={v.key}
+            aria-current={v.active ? "step" : undefined}
+            aria-label={label(v)}
+            className={`relative flex flex-col items-center gap-1.5 text-center before:absolute before:top-4 before:right-1/2 before:-left-1/2 before:h-0.5 first:before:hidden ${idx < reached && (v.done || v.active || v.danger) ? "before:bg-safe" : "before:bg-slate-200"}`}
+          >
+            <Disc v={v} size="size-8" />
+            <span className={`text-xs leading-tight font-medium ${v.danger ? "text-danger" : v.tone === "idle" ? "text-muted-foreground" : "text-slate-900"}`}>{v.label}</span>
+          </li>
+        ))}
+      </ol>
+      {current ? (
+        <p className="border-t border-slate-200/80 pt-2.5 text-xs text-muted-foreground">
+          <span className={`font-semibold ${STATE[current.tone]}`}>{current.label}</span>
+          {current.when ? <span className="tabular-nums"> · {current.when}</span> : null} — {current.note}
+        </p>
+      ) : null}
+    </div>
+    </>
   )
 }
 
@@ -569,7 +622,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                   <RefreshCwIcon aria-hidden className={syncing ? "animate-spin" : ""} /> {syncing ? "Menyinkronkan…" : <>Sinkronkan<span className="max-md:hidden"> Status</span></>}
                 </Button>
               </div>
-              <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} />
+              <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
               {/* Owner 2026-12-09 (iPhone): the facts are one list of rows — caption and value at the left edge, the
                   row's one action at the right edge, hairlines between — instead of loose wrapped lines. */}
               <div className="divide-y rounded-lg border px-3">
@@ -641,7 +694,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               </div>
             </>
           ) : (
-            <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} />
+            <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
           )}
           {msg ? (
             <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>
