@@ -2676,5 +2676,11 @@ the rest. Each finding was checked in the code before it was changed.
   iphone-webkit, the root scroll padding made focus returning to the sticky topbar scroll the page to the top. Replaced
   by a `--sticky-offset` scroll margin on `main *` (`edd7ad0`).
 - Staging `dabc9a1` (TASK-757..760, DEC-280/281): local CI PASS (unit 341/35, Workers 612/73, e2e 224 passed); Worker
-  `2cbbaf46-d180-457e-90de-0d095b7165b0`; `do:migrate` PASS (already current 2); probes PASS 5/5. Production waits for
-  the owner's approval.
+  `2cbbaf46-d180-457e-90de-0d095b7165b0`; `do:migrate` PASS (already current 2); probes PASS 5/5.
+- Staging `9c3442a` (timeline event icons): local CI PASS (unit 343, Workers 612, e2e 224); Worker `268738ff`.
+- Staging `e2126d8` (Detail step tracker): local CI PASS (unit 343, Workers 612, e2e 224); Worker `15cc8866`.
+- Production 2026-12-20 (REL-2026-12-20-tiket-admin-ui; owner: "Lanjut production"): Worker
+  `283e7056-72a0-4591-a484-b9c672bbcc14` from `e2126d8` via `--local-ci` (DEC-274): unit 343, Worker 612, bundle-audit
+  PASS (240 files, 0 maps, 0 secrets), e2e 224/224; D1 control: nothing to apply; tenant DO 11 migrated v26 → v27;
+  probes 6/6. Roll-forward only; previous Worker `e83db6ca`; D1 bookmark
+  `00002283-00000000-00005147-7232c135dfbfd64ed9f571563fa456d6` read before the deploy.

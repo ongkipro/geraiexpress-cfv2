@@ -15,14 +15,14 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 columns, counts equal their lists), topbar `+ Buat` and bell pop-over, `?` shortcuts, phone bottom bar, Kiriman side
 panel (`?lihat=`) and bulk bar → Cetak Massal (`?pilih=`), `Arti status`. Contract `docs/visual/11`; research
 `docs/research/05`. TASK-745 is live on staging (`efa29bf`, Worker `cf7b07e9`); this slice and TASK-753 are on staging (`3daaf96`, Worker `79398840`).
-Production for both waits for the owner's approval.
+Production 2026-12-20: REL-2026-12-20-tiket-admin-ui (Worker `283e7056`).
 
 **DEC-277..279 visual overhaul 2026-12-19/20 (TASK-754..756):** volum-admin inset shell and zinc surfaces, brand-blue
 colour layer (tinted status chips, coloured queues, tab counts, figure icons on every dashboard page), phone-only and
 tablet Beranda compositions (`docs/visual/11` §7–§8). Kasir progress bar (DEC-280), benchmark coverage on every Gerai list (TASK-759),
-meaning icons on every card and empty state (DEC-281). TASK-754..760 on staging (`dabc9a1`, Worker `2cbbaf46`). Production waits for the owner's approval.
+meaning icons on every card and empty state (DEC-281). TASK-754..760 in production 2026-12-20 (`e2126d8`, Worker `283e7056`, REL-2026-12-20-tiket-admin-ui).
 
-**TASK-745 (Tiket, R3) built 2026-12-19, on its way to staging:** contract (DEC-275, spec 04 §4, visual 06 §5);
+**TASK-745 (Tiket, R3) built 2026-12-19, in production 2026-12-20 (tenant v27, 11 gerai migrated):** contract (DEC-275, spec 04 §4, visual 06 §5);
 backend and frontend built in parallel and integrated; inbox UX benchmark (`docs/research/04-TIKET-INBOX-UX-BENCHMARK.md`)
 added oldest-wait-first, tab-return refresh, reply drafts and saved replies. `pnpm check` PASS (unit 338, Workers
 610/610, bundle-audit PASS); e2e tiket + admin-shell 15 passed at 390/768/1280; agy Neon XHigh review 2 rounds, all
