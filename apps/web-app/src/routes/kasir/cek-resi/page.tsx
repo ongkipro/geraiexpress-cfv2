@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useRouterState } from "@tanstack/react-router"
 import { mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
 import { CheckIcon, CopyIcon, SearchIcon } from "lucide-react"
+import { EventIcon, TIMELINE_ROW } from "../../../components/admin/event-icon"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
@@ -40,7 +41,7 @@ function historyLine(h: { date: string; status: string | null; category: string 
   const label = eventLabel(raw, mapMengantarCategory(raw))
   const detail = h.status && h.status.trim().toUpperCase() !== (h.category ?? "").trim().toUpperCase() ? h.status : null
   const at = parseJakartaMinute(h.date)
-  return { date: at === null ? h.date : when(at), label: label ?? h.status ?? h.category ?? "Status lain", detail: label ? detail : null }
+  return { date: at === null ? h.date : when(at), label: label ?? h.status ?? h.category ?? "Status lain", detail: label ? detail : null, raw, mapped: mapMengantarCategory(raw) }
 }
 
 export function CekResiPage() {
@@ -171,12 +172,12 @@ export function CekResiPage() {
                   </div>
                 </div>
                 <p className="text-base md:text-sm text-muted-foreground">{it.recipient ?? "—"}{it.area ? ` · ${it.area}` : ""} · dibuat {when(it.createdAt)}</p>
-                <ol className="mt-3 flex flex-col gap-2 border-l-2 pl-4">
+                <ol className="mt-3 flex flex-col">
                   {(it.history ?? []).slice().reverse().map(historyLine).map((h, j) => (
-                    <li key={`h${j}`} className="text-base md:text-sm"><span className="tabular-nums text-muted-foreground">{h.date}</span> · {h.label}{h.detail ? <span className="text-muted-foreground"> — {h.detail}</span> : null}</li>
+                    <li key={`h${j}`} className={TIMELINE_ROW}><EventIcon category={h.raw} status={h.mapped} latest={j === 0} /><span className="min-w-0 pt-0.5 text-base md:text-sm"><span className="font-medium text-slate-900">{h.label}</span>{h.detail ? <span className="text-muted-foreground"> — {h.detail}</span> : null}<span className="block text-xs tabular-nums text-muted-foreground">{h.date}</span></span></li>
                   ))}
                   {!it.history?.length && it.events.length === 0 ? <li className="text-base md:text-sm text-muted-foreground">Belum ada riwayat perjalanan.</li> : null}
-                  {!it.history?.length ? it.events.map((e, j) => <li key={`e${j}`} className="text-base md:text-sm"><span className="tabular-nums text-muted-foreground">{when(e.event_at)}</span> · {eventLabel(e.raw_category, e.mapped_status) ?? statusLabel(e.mapped_status)}</li>) : null}
+                  {!it.history?.length ? it.events.map((e, j) => <li key={`e${j}`} className={TIMELINE_ROW}><EventIcon category={e.raw_category} status={e.mapped_status} latest={j === 0} /><span className="min-w-0 pt-0.5 text-base md:text-sm"><span className="font-medium text-slate-900">{eventLabel(e.raw_category, e.mapped_status) ?? statusLabel(e.mapped_status)}</span><span className="block text-xs tabular-nums text-muted-foreground">{when(e.event_at)}</span></span></li>) : null}
                 </ol>
               </Panel>
             ))}

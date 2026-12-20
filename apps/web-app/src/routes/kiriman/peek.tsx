@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { ArrowUpRightIcon } from "lucide-react"
+import { EventIcon, TIMELINE_ROW } from "../../components/admin/event-icon"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../../components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs"
 import { ErrorState, LoadingState } from "../../shell/states"
@@ -130,16 +131,18 @@ export function KirimanPeek({ slug, onClose, returnFocus }: { slug: string | nul
                 {ready.events.length === 0 ? (
                   <p className="text-sm text-muted-foreground">Belum ada kabar dari ekspedisi.</p>
                 ) : (
-                  <ol aria-label="Riwayat proses" className="relative flex flex-col gap-3 border-l border-slate-200 pl-4">
+                  <ol aria-label="Riwayat proses" className="flex flex-col">
                     {ready.events.map((ev, idx) => {
                       // As Detail Kiriman: local custody events store their status key as the text; show its label.
                       const known = (t: string | null) => (t ? STATUS_LABEL[t] ?? t : null)
                       const title = known(ev.status_text) || eventLabel(ev.raw_category, ev.mapped_status) || known(ev.raw_category) || "Pembaruan status"
                       return (
-                        <li key={`${ev.event_at}-${idx}`} className="relative flex flex-col gap-0.5 text-sm">
-                          <span aria-hidden className={`absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-white ${idx === 0 ? "bg-primary" : "bg-slate-300"}`} />
-                          <span className="font-medium text-slate-900">{title}</span>
-                          <span className="text-xs text-muted-foreground tabular-nums">{fmtWib(ev.event_at)} WIB · {EVENT_SOURCE[ev.source] ?? ev.source}</span>
+                        <li key={`${ev.event_at}-${idx}`} className={TIMELINE_ROW}>
+                          <EventIcon category={ev.raw_category} status={ev.mapped_status ?? ev.status_text} latest={idx === 0} />
+                          <span className="flex min-w-0 flex-col gap-0.5 pt-0.5 text-sm">
+                            <span className="font-medium text-slate-900">{title}</span>
+                            <span className="text-xs text-muted-foreground tabular-nums">{fmtWib(ev.event_at)} WIB · {EVENT_SOURCE[ev.source] ?? ev.source}</span>
+                          </span>
                         </li>
                       )
                     })}

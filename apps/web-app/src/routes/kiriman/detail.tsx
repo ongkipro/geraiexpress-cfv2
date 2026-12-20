@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useParams } from "@tanstack/react-router"
 import { AlertTriangleIcon, ArrowLeftIcon, BanknoteIcon, CheckCircle2Icon, CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, HistoryIcon, MapPinIcon, PackageIcon, PackageOpenIcon, PrinterIcon, ReceiptIcon, ReceiptTextIcon, RefreshCwIcon, RotateCcwIcon, SendIcon, TruckIcon, UserIcon, UserPlusIcon } from "lucide-react"
+import { EventIcon, TIMELINE_ROW } from "../../components/admin/event-icon"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog"
 import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog"
@@ -749,7 +750,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               Belum ada kabar dari ekspedisi. Klik <strong>Sinkronkan Status</strong> untuk menarik status terbaru dari Mengantar.
             </p>
           ) : (
-            <ol className="relative flex flex-col gap-3 border-l border-slate-200 pl-4">
+            <ol className="flex flex-col">
               {events.map((ev, idx) => {
                 // Local custody events store their status key as the text: show its label, never the key (AGENTS.md §2).
                 const known = (t: string | null) => (t ? STATUS_LABEL[t] ?? t : null)
@@ -757,11 +758,9 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                 const event = eventLabel(ev.raw_category, ev.mapped_status)
                 const title = known(ev.status_text) || event || known(ev.raw_category) || "Pembaruan status"
                 return (
-                <li key={`${ev.event_at}-${idx}`} className="relative flex flex-col gap-0.5 text-sm">
-                  <span
-                    aria-hidden
-                    className={`absolute top-1.5 -left-[21px] size-2.5 rounded-full border-2 border-white ${idx === 0 ? "bg-primary" : "bg-slate-300"}`}
-                  />
+                <li key={`${ev.event_at}-${idx}`} className={TIMELINE_ROW}>
+                  <EventIcon category={ev.raw_category} status={ev.mapped_status ?? ev.status_text} latest={idx === 0} />
+                  <div className="flex min-w-0 flex-col gap-0.5 pt-0.5 text-sm">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium text-slate-900">
                       {title}
@@ -775,6 +774,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                     {fmtWib(ev.event_at)} WIB · {EVENT_SOURCE[ev.source] ?? ev.source}
                     {!event && ev.raw_category && ev.status_text && ev.raw_category !== ev.status_text ? ` (${known(ev.raw_category)})` : ""}
                   </p>
+                  </div>
                 </li>
                 )
               })}
