@@ -25,6 +25,7 @@ production probes PASS. Owner approval: "Lanjut produktion" (2026-12-20), after 
 - `Declared-Risk` is `R1`: Detail Kiriman step tracker — an issued resi makes Pickup the current step (it showed
   "Dibuat & Resi: Sedang berlangsung" for `ready_for_pickup`); the demo seed writes the live `counter_multi` channel and
   Beranda's order-source card never shows a raw channel key. Found by the demo walkthrough after the previous release.
-- Not done: the production demo vault still holds rows seeded with the old `bulk` key (shown as "Saluran lain") until
-  the demo is reseeded, which is a production write and waits for the owner.
+- Production demo reseeded 2026-12-20 after release (owner: "Rekomendasimu kerjakan"): `POST /internal/ops/seed-demo`
+  → 201, 68 shipments / 24 senders / 32 recipients; D1 shows `demo-tenant-001` schema `27:ok`, 68 `shipment_index`
+  rows, 0 API keys, status `active`. Old `bulk` rows are gone; the demo password stays the published default.
 - **Rollback rule:** code-only and the previous Worker already runs schema v27, so `Rollback-Command` is safe.

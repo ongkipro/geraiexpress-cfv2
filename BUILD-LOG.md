@@ -2691,3 +2691,5 @@ the rest. Each finding was checked in the code before it was changed.
 - Production 2026-12-20 (REL-2026-12-20-stepper-fix; owner: "Lanjut produktion"): Worker
   `9604e397-40f7-4044-aef9-a0cdd43d97be` from `7d27457` via `--local-ci`: unit 343, Worker 612, bundle-audit PASS,
   e2e 224/224; no migration (11 tenants current at v27); probes 6/6. Rollback `283e7056`.
+- Production demo reseed 2026-12-20 (owner: "Rekomendasimu kerjakan"): `seed-demo` 201 (68 shipments); D1 demo tenant
+  schema `27:ok`, 68 index rows, 0 API keys. Old `bulk` channel rows replaced by `counter_multi` ("Paket Massal").
