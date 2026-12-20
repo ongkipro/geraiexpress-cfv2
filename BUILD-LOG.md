@@ -2684,3 +2684,10 @@ the rest. Each finding was checked in the code before it was changed.
   PASS (240 files, 0 maps, 0 secrets), e2e 224/224; D1 control: nothing to apply; tenant DO 11 migrated v26 → v27;
   probes 6/6. Roll-forward only; previous Worker `e83db6ca`; D1 bookmark
   `00002283-00000000-00005147-7232c135dfbfd64ed9f571563fa456d6` read before the deploy.
+- Demo walkthrough (local, same code; production login is behind Turnstile and was not bypassed): no API 5xx or page
+  error; demo Tiket runs on the Mengantar mock. Found: `ready_for_pickup` shown as "Dibuat & Resi" in progress, and
+  Beranda "Sumber order" showing the raw key `bulk`. Fixed in `7d27457`.
+- Staging `7d27457`: local CI PASS (unit 343, Workers 612, e2e 224); Worker `7a548af3`.
+- Production 2026-12-20 (REL-2026-12-20-stepper-fix; owner: "Lanjut produktion"): Worker
+  `9604e397-40f7-4044-aef9-a0cdd43d97be` from `7d27457` via `--local-ci`: unit 343, Worker 612, bundle-audit PASS,
+  e2e 224/224; no migration (11 tenants current at v27); probes 6/6. Rollback `283e7056`.

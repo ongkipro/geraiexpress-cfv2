@@ -15,7 +15,7 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 columns, counts equal their lists), topbar `+ Buat` and bell pop-over, `?` shortcuts, phone bottom bar, Kiriman side
 panel (`?lihat=`) and bulk bar → Cetak Massal (`?pilih=`), `Arti status`. Contract `docs/visual/11`; research
 `docs/research/05`. TASK-745 is live on staging (`efa29bf`, Worker `cf7b07e9`); this slice and TASK-753 are on staging (`3daaf96`, Worker `79398840`).
-Production 2026-12-20: REL-2026-12-20-tiket-admin-ui (Worker `283e7056`).
+Production 2026-12-20: REL-2026-12-20-tiket-admin-ui (Worker `283e7056`), then REL-2026-12-20-stepper-fix (Worker `9604e397`, live).
 
 **DEC-277..279 visual overhaul 2026-12-19/20 (TASK-754..756):** volum-admin inset shell and zinc surfaces, brand-blue
 colour layer (tinted status chips, coloured queues, tab counts, figure icons on every dashboard page), phone-only and
