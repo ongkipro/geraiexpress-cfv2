@@ -149,7 +149,7 @@ const ITEMS = [
 ]
 
 const METHODS = ["qris", "tunai", "transfer", "deposit"] as const
-const CHANNELS = ["counter_pos", "counter_pos", "counter_pos", "bulk", "minisite_qr"] as const
+const CHANNELS = ["counter_pos", "counter_pos", "counter_pos", "counter_pos", "minisite_qr"] as const
 
 type DemoStatus =
   | "delivered"
@@ -558,7 +558,8 @@ export async function seedDemoVault(
         bb.rows++
       }
     }
-    const channel = attachBulk ? "bulk" : CHANNELS[i % CHANNELS.length]!
+    // Same entry_channel keys as live dispatch (`counter_multi` for Paket Massal), so Beranda names every source.
+    const channel = attachBulk ? "counter_multi" : CHANNELS[i % CHANNELS.length]!
     const isPaid = dispatchState !== "cancelled" && !plan.unpaid
     const counterPaymentStatus = dispatchState === "cancelled" ? "voided" : counterDue === 0 ? "not_required" : isPaid ? "paid" : "unpaid"
     const reconciled = hasAwb && plan.status === "delivered"
@@ -636,7 +637,7 @@ export async function seedDemoVault(
       area: "Dago, Coblong, Kota Bandung 40135",
     })
 
-    sql.exec("INSERT INTO inv_slugs (slug, purpose, created_at) VALUES (?, ?, ?)", slug, channel === "bulk" ? "bulk" : channel === "minisite_qr" ? "minisite_qr" : "draft", issuedAt - 120_000)
+    sql.exec("INSERT INTO inv_slugs (slug, purpose, created_at) VALUES (?, ?, ?)", slug, channel === "counter_multi" ? "bulk" : channel === "minisite_qr" ? "minisite_qr" : "draft", issuedAt - 120_000)
 
     sql.exec(
       `INSERT INTO quote_snapshots (id, tenant_id, shipment_slug, origin_area_id, destination_area_id, cod_fee_mode, actual_weight_gram, length_cm, width_cm, height_cm, volumetric_divisor, billable_weight_gram, provider_weight_kg_text, courier_code, service_code, service_class, publish_shipping_idr, provider_net_shipping_idr, raw_discount_percent, provider_observed_discount_bps, assigned_gerai_discount_bps, effective_gerai_cost_idr, insurance_fee_idr, cod_fee_idr, cod_goods_amount_idr, cod_collection_total_idr, counter_due_idr, sender_cod_payable_idr, expected_provider_cod_credit_idr, packing_addon_idr, estimated_margin_idr, quoted_at, expires_at, counter_service_fee_idr, promo_discount_idr, declared_value_idr, is_dangerous_goods)

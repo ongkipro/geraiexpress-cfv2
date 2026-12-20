@@ -403,13 +403,9 @@ function ShipmentProgress({ dispatchState, status, events = [], createdAt, couri
     const hit = events.filter((e) => e.mapped_status && keys.includes(e.mapped_status)).at(-1)
     return hit ? Number(hit.event_at) : null
   })
-  let reached = 0
-  if (dispatchState === "issued") {
-    if (status === "ready_for_pickup") reached = 1
-    else if (status === "handed_to_courier") reached = 2
-    else if (status === "in_transit") reached = 3
-    else if (status === "delivered" || isRts || isHold) reached = 4
-  }
+  // The current step (0-based; 4 = all done). An issued resi finishes "Dibuat & Resi", so waiting for the courier is
+  // the Pickup step; once the courier has the parcel it is on its way.
+  const cur = dispatchState !== "issued" ? 0 : status === "delivered" ? 4 : isRts || isHold ? 3 : status === "handed_to_courier" || status === "in_transit" ? 2 : 1
   if (isCancelled) {
     return (
       <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-muted-foreground">
@@ -418,9 +414,9 @@ function ShipmentProgress({ dispatchState, status, events = [], createdAt, couri
     )
   }
   const view = steps.map((st, idx) => {
-    const active = idx + 1 === reached
     const danger = idx === 3 && (isRts || isHold)
-    const done = !danger && (idx + 1 < reached || (idx === 3 && status === "delivered"))
+    const active = idx === cur && !danger
+    const done = idx < cur
     const tone: "danger" | "safe" | "primary" | "idle" = danger ? "danger" : done ? "safe" : active ? "primary" : "idle"
     const state = danger ? (isRts ? "Retur" : "Perlu ditangani") : done ? "Selesai" : active ? "Sedang berlangsung" : "Belum"
     const when = at[idx] && tone !== "idle" ? `${fmtWib(at[idx]!)} WIB` : null
@@ -449,7 +445,7 @@ function ShipmentProgress({ dispatchState, status, events = [], createdAt, couri
           key={v.key}
           aria-current={v.active ? "step" : undefined}
           aria-label={label(v)}
-          className={`relative flex gap-3 pb-5 last:pb-0 before:absolute before:top-8 before:bottom-0 before:left-[15.5px] before:w-0.5 last:before:hidden ${v.done && idx + 1 < reached ? "before:bg-safe" : "before:bg-slate-200"}`}
+          className={`relative flex gap-3 pb-5 last:pb-0 before:absolute before:top-8 before:bottom-0 before:left-[15.5px] before:w-0.5 last:before:hidden ${idx < cur ? "before:bg-safe" : "before:bg-slate-200"}`}
         >
           <Disc v={v} size="size-8" />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5 pt-1">
@@ -469,7 +465,7 @@ function ShipmentProgress({ dispatchState, status, events = [], createdAt, couri
             key={v.key}
             aria-current={v.active ? "step" : undefined}
             aria-label={label(v)}
-            className={`relative flex flex-col items-center gap-1.5 text-center before:absolute before:top-4 before:right-1/2 before:-left-1/2 before:h-0.5 first:before:hidden ${idx < reached && (v.done || v.active || v.danger) ? "before:bg-safe" : "before:bg-slate-200"}`}
+            className={`relative flex flex-col items-center gap-1.5 text-center before:absolute before:top-4 before:right-1/2 before:-left-1/2 before:h-0.5 first:before:hidden ${idx <= cur ? "before:bg-safe" : "before:bg-slate-200"}`}
           >
             <Disc v={v} size="size-8" />
             <span className={`text-xs leading-tight font-medium ${v.danger ? "text-danger" : v.tone === "idle" ? "text-muted-foreground" : "text-slate-900"}`}>{v.label}</span>

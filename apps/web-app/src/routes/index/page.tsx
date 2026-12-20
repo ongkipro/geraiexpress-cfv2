@@ -259,7 +259,7 @@ function OwnerDashboard() {
           ) : (
             <div className="flex flex-col gap-4">
               {d.sources.map((s) => (
-                <ShareBar key={s.channel} label={CHANNEL[s.channel] ?? s.channel} value={s.shipments} total={Math.max(1, k.shipments)} />
+                <ShareBar key={s.channel} label={CHANNEL[s.channel] ?? "Saluran lain"} value={s.shipments} total={Math.max(1, k.shipments)} />
               ))}
             </div>
           )}
