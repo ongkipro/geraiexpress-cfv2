@@ -11,7 +11,7 @@ import { AppError, fail, fromError, ok } from "../http/envelope"
 import { hostOrigin, ipHash } from "../http/request"
 import { ALLOWED_MIDDLEWARE, register, type AuthLevel } from "./registry"
 import { dispatchDue } from "../email/mailer"
-import { autoRetried, connectByok, registerGerai } from "../onboarding/service"
+import { autoRetried, connectByok, registerGerai, slugAvailability } from "../onboarding/service"
 import { mengantarSettings, pollOwnStatus, saveWebhookSecret, syncOwnSellerKey } from "../webhooks/settings"
 import { searchAreas } from "../couriers/areas"
 import { geocodeIndonesia } from "../lib/geocode"
@@ -230,6 +230,12 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const lim = await hit(c.env.DB, `onboarding-areas:${await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw)}`, 60, 60_000, now())
     if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Terlalu banyak pencarian. Tunggu sebentar lalu coba lagi.")
     return ok({ items: (await searchAreas(c.env, c.req.query("q") ?? "")).items })
+  })
+  // Step 1 address check while the name is typed (debounced by the client); throttled per IP like the area search.
+  r("GET", "/onboarding/slug", "public", "none", async (c) => {
+    const lim = await hit(c.env.DB, `onboarding-slug:${await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw)}`, 60, 60_000, now())
+    if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Terlalu banyak pemeriksaan. Tunggu sebentar lalu coba lagi.")
+    return ok(await slugAvailability(c.env, c.req.query("slug") ?? ""))
   })
   r("GET", "/geocode", "app_session", "none", async (c) => {
     const res = await geocodeIndonesia(c.env, c.req.query("q") ?? "", (p) => c.executionCtx.waitUntil(p))

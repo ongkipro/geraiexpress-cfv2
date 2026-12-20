@@ -56,6 +56,19 @@ describe("outlet application (PR-01)", () => {
     expect(over.status).toBe(429)
     expect(((await over.json()) as { error: { code: string } }).error.code).toBe("RATE_LIMITED")
   })
+
+  it("step 1 address check: free, taken, reserved and malformed slugs, signed out, throttled per IP", async () => {
+    const u = await appUser("slug.cek@contoh.test")
+    expect((await appPost("/onboarding/application", u.cookie, application("geraisudahada", "slug.cek.m@contoh.test"))).status).toBe(201)
+    const get = (slug: string) => exports.default.fetch(`${APP}/api/app/onboarding/slug?slug=${encodeURIComponent(slug)}`, { headers: { "cf-connecting-ip": "203.0.113.21" } })
+    const data = async (slug: string) => ((await (await get(slug)).json()) as { data: { available: boolean; message: string | null } }).data
+    expect(await data("geraibarusekali")).toEqual({ available: true, message: null })
+    expect(await data("GeraiSudahAda")).toEqual({ available: false, message: "Alamat gerai sudah dipakai. Pilih nama lain." })
+    expect((await data("demo")).available).toBe(false)
+    expect((await data("ab")).available).toBe(false)
+    for (let i = 4; i < 60; i++) await get("geraibarusekali")
+    expect((await get("geraibarusekali")).status).toBe(429)
+  })
 })
 
 describe("DEC-264: registration activates the gerai without a review queue", () => {

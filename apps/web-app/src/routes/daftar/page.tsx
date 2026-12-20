@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
+import { CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react"
 import { PreciseAreaPicker, type Area } from "../../components/area-picker"
 import { AuthCard, FormAlert, WizardBar } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
@@ -78,6 +79,27 @@ export function DaftarPage() {
   const [rejectNote, setRejectNote] = useState<string | null>(null)
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const consentId = useId()
+  // Live address check (benchmark gap: a taken address used to surface only after the OTP). `ownSlug` is the address of
+  // this applicant's own rejected application, which the server would accept again.
+  const [slugCheck, setSlugCheck] = useState<{ slug: string; state: "checking" | "free" | "taken"; message?: string } | null>(null)
+  const ownSlug = useRef("")
+  useEffect(() => {
+    const s = slug.trim()
+    if (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(s) || s === ownSlug.current) return setSlugCheck(null)
+    setSlugCheck({ slug: s, state: "checking" })
+    let alive = true
+    const t = setTimeout(() => {
+      api<{ available: boolean; message: string | null }>(`/onboarding/slug?slug=${encodeURIComponent(s)}`)
+        .then((r) => alive && setSlugCheck({ slug: s, state: r.available ? "free" : "taken", message: r.message ?? undefined }))
+        // A failed check (offline, throttled) says nothing; the submit still checks.
+        .catch(() => alive && setSlugCheck(null))
+    }, 400)
+    return () => {
+      alive = false
+      clearTimeout(t)
+    }
+  }, [slug])
+  const slugTaken = slugCheck?.slug === slug.trim() && slugCheck.state === "taken"
   // HP PIC follows WhatsApp gerai until the applicant edits it (Sol R1).
   const [picPhoneEdited, setPicPhoneEdited] = useState(draft.picPhoneEdited ?? false)
   useEffect(() => {
@@ -113,6 +135,7 @@ export function DaftarPage() {
           if (cur) return cur
           // An address suggested under the old rule (`gerai-malang`) still counts as the suggestion, not as typed by hand.
           setSlugEdited(a.slug.replace(/-/g, "") !== slugify(a.business_name))
+          ownSlug.current = a.slug
           return a.slug
         })
         if (a.contact_whatsapp) setWhatsapp((cur) => cur || a.contact_whatsapp!)
@@ -205,6 +228,7 @@ export function DaftarPage() {
     if (!/^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/.test(slug.trim())) fe.slug = "Alamat gerai 3–30 karakter (huruf kecil, angka, tanda hubung)."
     if (!/^(?:\+?62|0)8\d{8,12}$/.test(whatsapp.replace(/[\s\-().]/g, ""))) fe.contactWhatsapp = "Masukkan nomor WhatsApp Indonesia (contoh: 0812xxxxxxxx)."
     if (!/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(sellerEmail.trim())) fe.sellerEmail = "Masukkan alamat email yang valid."
+    if (!fe.slug && slugTaken) fe.slug = slugCheck?.message ?? "Alamat gerai sudah dipakai. Pilih nama lain."
     if (Object.keys(fe).length) {
       setFieldErrors(fe)
       if (fe.slug) setSlugOpen(true)
@@ -252,7 +276,7 @@ export function DaftarPage() {
             <div data-domain-pill className="flex items-center gap-2 rounded-2xl bg-gx-tile py-1.5 pr-1.5 pl-3 sm:gap-3 sm:pl-3.5">
               <span className="flex min-w-0 flex-1 flex-col">
                 <span className="font-mono text-xs font-semibold [overflow-wrap:anywhere] text-slate-900 sm:text-[13px]">{slug || "namagerai"}.geraimitra.com</span>
-                <span className={`text-xs font-semibold ${!slugEdited && slug ? "text-green-700" : "text-slate-500"}`}>{slugEdited ? "Diubah manual" : slug ? "✓ Otomatis" : "Diisi dari nama gerai"}</span>
+                <SlugStatus check={slugCheck?.slug === slug.trim() ? slugCheck : null} slug={slug} edited={slugEdited} />
               </span>
               <button type="button" aria-expanded={slugOpen || Boolean(fieldErrors.slug)} aria-controls="slug-editor" onClick={() => setSlugOpen((v) => !v)} className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-white px-3 text-[13px] sm:px-4 font-bold text-gx-action shadow-[0_1px_2px_rgb(15_23_42/0.08)] hover:bg-gx-action-tint md:min-h-9">
                 Ubah
@@ -264,7 +288,7 @@ export function DaftarPage() {
               </div>
             ) : null}
           </div>
-          <TextField label="WhatsApp gerai" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={whatsapp} onChange={(v) => setWhatsapp(sanitizePhone(v))} error={fieldErrors.contactWhatsapp} required />
+          <TextField label="WhatsApp gerai" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={whatsapp} onChange={(v) => setWhatsapp(sanitizePhone(v))} error={fieldErrors.contactWhatsapp} hint="Pastikan nomor ini aktif di WhatsApp." required />
           <TextField label="Email untuk akun Mengantar" name="sellerEmail" type="email" inputMode="email" placeholder="gerai@gmail.com" value={sellerEmail} onChange={(v) => { setSellerEmail(v); setConsent(false) }} error={fieldErrors.sellerEmail} hint="Satu-satunya jalan masuk ke akun Mengantar." required />
           <Button type="submit" size="lg">Lanjut ke Titik Jemput →</Button>
         </form>
@@ -319,4 +343,31 @@ export function DaftarPage() {
       ) : null}
     </AuthCard>
   )
+}
+
+/** The second line of the address pill: the live check when there is one, else how the address was made. */
+function SlugStatus({ check, slug, edited }: { check: { state: "checking" | "free" | "taken"; message?: string } | null; slug: string; edited: boolean }) {
+  const how = edited ? "Diubah manual" : "Otomatis"
+  if (check?.state === "checking")
+    return (
+      <span data-slug-state="checking" className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500">
+        <LoaderCircleIcon aria-hidden className="size-3.5 motion-safe:animate-spin" />
+        Memeriksa ketersediaan…
+      </span>
+    )
+  if (check?.state === "taken")
+    return (
+      <span data-slug-state="taken" role="alert" className="inline-flex items-center gap-1 text-xs font-semibold text-danger">
+        <CircleAlertIcon aria-hidden className="size-3.5 shrink-0" />
+        {check.message ?? "Sudah dipakai."}
+      </span>
+    )
+  if (check?.state === "free")
+    return (
+      <span data-slug-state="free" className="inline-flex items-center gap-1 text-xs font-semibold text-green-700">
+        <CheckIcon aria-hidden strokeWidth={3} className="size-3.5" />
+        Tersedia · {how}
+      </span>
+    )
+  return <span className="text-xs font-semibold text-slate-500">{slug ? how : "Diisi dari nama gerai"}</span>
 }

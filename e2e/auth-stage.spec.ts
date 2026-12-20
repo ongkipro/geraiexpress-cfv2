@@ -61,7 +61,7 @@ async function studio(page: Page, what: string, app: boolean) {
   expect(await mark.innerText(), what).not.toContain("←")
   const home = page.locator(wide ? "[data-auth-panel] [data-auth-home]" : "[data-auth-bar] [data-auth-home]")
   if (app) {
-    await expect(home, what).toHaveText("← Beranda")
+    await expect(home, what).toHaveText("Beranda")
     await expect(home, what).toHaveAttribute("href", APP.replace("app.", ""))
     await expect(mark, what).toHaveAttribute("href", APP.replace("app.", ""))
   } else {
@@ -135,7 +135,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(page.getByLabel("Alamat gerai")).toHaveCount(0)
   await page.getByLabel("Nama gerai").fill("Gerai Berkah Jaya")
   await expect(pill).toContainText("geraiberkahjaya.geraimitra.com")
-  await expect(pill).toContainText("✓ Otomatis")
+  await expect(pill).toContainText("Otomatis")
   await expect(page.locator("[data-auth-slug]")).toHaveText("geraiberkahjaya.geraimitra.com")
   for (const size of SIZES) {
     await page.setViewportSize(size)
@@ -234,7 +234,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(page.getByRole("link", { name: "Kebijakan Privasi Mengantar" })).toHaveAttribute("href", "https://www.mengantar.com/privacy-policy/")
   await page.getByRole("checkbox").check()
   await expect(page.getByRole("button", { name: "Lanjut ke Akun" })).toBeEnabled()
-  await page.locator("[data-wizard]").getByRole("button", { name: "← Kembali" }).click()
+  await page.locator("[data-wizard]").getByRole("button", { name: "Kembali" }).click()
   await expect(page.getByLabel("Nama gerai")).toHaveValue("Toko Uji Satu")
   const seller2 = `seller2-${Date.now().toString(36)}@contoh.test`
   await page.getByLabel("Email untuk akun Mengantar").fill(seller2)
@@ -247,7 +247,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(page.getByLabel("HP kontak jemput")).toHaveValue("081234569999")
   // … and keeps the applicant's own number once edited.
   await page.getByLabel("HP kontak jemput").fill("081200000001")
-  await page.locator("[data-wizard]").getByRole("button", { name: "← Kembali" }).click()
+  await page.locator("[data-wizard]").getByRole("button", { name: "Kembali" }).click()
   await page.getByLabel("WhatsApp gerai").fill("081234567777")
   await page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
   await expect(page.getByLabel("HP kontak jemput")).toHaveValue("081200000001")
@@ -313,9 +313,13 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   // Langkah 3 / 3: email defaults to the Mengantar email, name to the pickup contact.
   await expect(page.getByRole("list", { name: "Tahap pendaftaran" }).locator('[aria-current="step"]')).toHaveText("3 · Akun")
   await expect(page.locator("[data-wizard]")).toContainText("Langkah 3 / 3")
-  await expect(page.getByLabel("Email")).toHaveValue(seller2)
+  // The step 1 email is not asked again: a filled row with `Ganti` opens the field.
+  await expect(page.locator("[data-email-row]")).toContainText(seller2)
+  await expect(page.getByLabel("Email")).toHaveCount(0)
   await expect(page.getByLabel("Nama lengkap")).toHaveValue("Bu Rina")
   const email = uniqueEmail("e2e-248")
+  await page.locator("[data-email-row]").getByRole("button", { name: "Ganti" }).click()
+  await expect(page.getByLabel("Email")).toHaveValue(seller2)
   await page.getByLabel("Email").fill(email)
   await page.getByLabel("Kata sandi").fill("pemilik-e2e-kuat-1")
   for (const size of SIZES) {
@@ -331,7 +335,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(page.getByRole("status")).toHaveCount(0)
   await fits(page, "otp 1366x768")
   // The wizard bar's quiet `← Kembali` returns from the OTP to the account form (nothing lost); a fresh code continues.
-  await page.locator("[data-wizard]").getByRole("button", { name: "← Kembali" }).click()
+  await page.locator("[data-wizard]").getByRole("button", { name: "Kembali" }).click()
   await expect(page.getByLabel("Email")).toHaveValue(email)
   await expect(page.getByLabel("Kata sandi")).toHaveValue("pemilik-e2e-kuat-1")
   await page.getByRole("button", { name: "Kirim Kode" }).click()
@@ -527,6 +531,7 @@ test("DEC-250: Turnstile interaction-only tanpa kotak kosong, status keamanan, t
   // between the code and `Verifikasi`, in Tab order too.
   await page.route("**/api/app/auth/signup/request", (r) => r.fulfill({ json: { ok: true, data: { otpId: "otp-e2e-stub" } } }))
   await toAkun(page, "?challenge=late")
+  await page.locator("[data-email-row]").getByRole("button", { name: "Ganti" }).click()
   await page.getByLabel("Email").fill(uniqueEmail("e2e-250-otp"))
   await page.getByLabel("Kata sandi").fill("pemilik-e2e-kuat-1")
   await expect(page.getByRole("button", { name: "Kirim Kode" })).toBeEnabled()
@@ -601,4 +606,37 @@ test("DEC-250: owner /totp split-studio tanpa scroll di 1440, 1366 dan 390", asy
   await page.getByRole("button", { name: "Verifikasi" }).click()
   await expect(page.getByRole("button", { name: "Saya Sudah Menyimpan, Lanjut ke Konsol" })).toBeVisible()
   await studio(page, "owner /totp recovery codes 390x844", false)
+})
+
+test("auth navigation: Masuk links to Daftar and help; step 1 checks the address live and blocks a taken one", async ({ page }, info) => {
+  test.skip(info.project.name === "iphone-webkit", "layout covered by phone-390")
+  await page.goto(`${APP}/masuk`)
+  const help = page.locator("[data-auth-help]")
+  await expect(help.getByRole("link", { name: "Daftar Sekarang" })).toHaveAttribute("href", "/daftar")
+  await expect(help.getByRole("link", { name: "Butuh bantuan?" })).toHaveAttribute("href", `${APP.replace("app.", "")}/hubungi-kami`)
+  await expect(page.getByText("Kasir: pakai email yang diundang Pemilik gerai.")).toBeVisible()
+  await help.getByRole("link", { name: "Daftar Sekarang" }).click()
+  await expect(page.getByRole("heading", { name: "Identitas gerai" })).toBeVisible()
+  // The way back to Masuk is the switcher tab (the card has no second link: each step fits one phone screen).
+  await expect(page.getByRole("link", { name: "Masuk ke Loket" })).toHaveAttribute("href", "/masuk")
+  const pill = page.locator("[data-domain-pill]")
+  // A free address (real check against the local control plane).
+  await page.getByLabel("Nama gerai").fill(`Gerai Bebas ${Date.now().toString(36)}`)
+  await expect(pill.locator('[data-slug-state="free"]')).toContainText("Tersedia · Otomatis")
+  // A taken one: the pill says so before any account exists, and `Lanjut` opens the editor instead of moving on.
+  await page.route("**/api/app/onboarding/slug?*", (r) => r.fulfill({ json: { ok: true, data: { available: false, message: "Alamat gerai sudah dipakai. Pilih nama lain." } } }))
+  await page.getByLabel("Nama gerai").fill("Gerai Sudah Ada")
+  await expect(pill.locator('[data-slug-state="taken"]')).toHaveText("Alamat gerai sudah dipakai. Pilih nama lain.")
+  await page.getByLabel("WhatsApp gerai").fill("081234560000")
+  await page.getByLabel("Email untuk akun Mengantar").fill("gerai.ada@contoh.test")
+  await page.getByRole("button", { name: "Lanjut" }).click()
+  await expect(page.getByRole("heading", { name: "Identitas gerai" })).toBeVisible()
+  await expect(page.getByLabel("Alamat gerai")).toBeVisible()
+  await page.unroute("**/api/app/onboarding/slug?*")
+  await page.getByLabel("Alamat gerai").fill(`ada${Date.now().toString(36)}`)
+  await expect(pill.locator('[data-slug-state="free"]')).toContainText("Tersedia · Diubah manual")
+  await page.getByRole("button", { name: "Lanjut" }).click()
+  await expect(page.getByRole("heading", { name: "Titik jemput kurir" })).toBeVisible()
+  // The wizard says what comes next.
+  await expect(page.locator("[data-wizard-next]")).toHaveText("Berikutnya: Akun")
 })

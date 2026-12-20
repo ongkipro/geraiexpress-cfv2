@@ -33,6 +33,19 @@ export function slugProblem(slug: string): string | null {
   return null
 }
 
+/**
+ * Step 1 of `/daftar` asks this while the name is typed, so a taken address is caught before the account and OTP
+ * (it used to surface only on submit, after the OTP, and send the applicant back to step 1). Advisory only: the submit
+ * re-checks inside its batch. Slugs are public subdomains already, so availability reveals nothing new.
+ */
+export async function slugAvailability(env: Env, raw: string): Promise<{ available: boolean; message: string | null }> {
+  const slug = raw.trim().toLowerCase()
+  const problem = slugProblem(slug)
+  if (problem) return { available: false, message: problem }
+  const taken = await env.DB.prepare("SELECT 1 FROM tenants WHERE slug = ?").bind(slug).first()
+  return taken ? { available: false, message: "Alamat gerai sudah dipakai. Pilih nama lain." } : { available: true, message: null }
+}
+
 const PHONE_RE = /^(?:\+?62|0)8\d{8,12}$/
 export const normalizePhone = (raw: string) => raw.replace(/[\s\-().]/g, "")
 

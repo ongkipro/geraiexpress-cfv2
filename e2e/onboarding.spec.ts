@@ -52,7 +52,7 @@ test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK
   await page.getByRole("button", { name: "Lanjut ke Akun" }).click()
   // Langkah 3: email defaults to the Mengantar email, name to the pickup contact.
   await expect(page.getByRole("list", { name: "Tahap pendaftaran" }).locator('[aria-current="step"]')).toHaveText("3 · Akun")
-  await expect(page.getByLabel("Email")).toHaveValue(email)
+  await expect(page.locator("[data-email-row]")).toContainText(email)
   await expect(page.getByLabel("Nama lengkap")).toHaveValue("Bu Rina")
   await page.getByLabel("Kata sandi").fill("pemilik-e2e-kuat-1")
   await page.getByRole("button", { name: "Kirim Kode" }).click()

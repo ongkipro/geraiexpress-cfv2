@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent } from "react"
 import { AuthCard, FormAlert, WizardBar } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
@@ -26,6 +26,15 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
   const [pending, setPending] = useState(false)
   const [resent, setResent] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The email of step 1 is asked once: it shows as a filled row with `Ganti` (benchmark: no field is asked twice).
+  const [emailOpen, setEmailOpen] = useState(!defaultEmail)
+  // `Kirim ulang` waits 30 s after each code (BukuWarung's resend wait); the code itself stays valid 10 minutes.
+  const [wait, setWait] = useState(0)
+  useEffect(() => {
+    if (wait <= 0) return
+    const t = setTimeout(() => setWait((w) => w - 1), 1000)
+    return () => clearTimeout(t)
+  }, [wait])
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   async function run(fn: () => Promise<void>) {
@@ -40,7 +49,8 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
       const fe = ae?.body.field_errors ?? {}
       setError(ae?.body.message ?? "Terjadi kesalahan. Silakan coba lagi.")
       setFieldErrors(fe)
-      if (fe.name || fe.password || ae?.body.code === "SIGNUP_TICKET_INVALID") setSub("akun")
+      if (fe.name || fe.password || fe.email || ae?.body.code === "SIGNUP_TICKET_INVALID") setSub("akun")
+      if (fe.email) setEmailOpen(true)
       if (ae?.body.code === "SIGNUP_TICKET_INVALID") setTicket("")
     } finally {
       setPending(false)
@@ -60,6 +70,7 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
     if (password.length < 8) fe.password = "Kata sandi minimal 8 karakter."
     if (Object.keys(fe).length) {
       setFieldErrors(fe)
+      if (fe.email) setEmailOpen(true)
       return
     }
     // Code already verified (only the name or password was refused): create the account straight away.
@@ -68,6 +79,7 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
       try {
         const r = await api<{ otpId: string }>("/auth/signup/request", { body: { email, turnstileToken: ts.token } })
         setOtpId(r.otpId)
+        setWait(30)
         setCode("")
         setSub("otp")
         setResent(isResend)
@@ -111,12 +123,24 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
       <form className="flex flex-col gap-4" onSubmit={sub === "akun" ? sendCode : verify} noValidate>
         {sub === "akun" ? (
           <>
-            <TextField key="email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); setTicket("") }} error={fieldErrors.email} required />
+            {emailOpen ? (
+              <TextField key="email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); setTicket("") }} error={fieldErrors.email} required />
+            ) : (
+              <div data-email-row className="flex items-center gap-3 rounded-2xl bg-gx-tile py-1.5 pr-1.5 pl-3.5">
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-xs font-semibold text-slate-500">Email (sama dengan akun Mengantar)</span>
+                  <span className="text-sm font-semibold [overflow-wrap:anywhere] text-slate-900">{email}</span>
+                </span>
+                <button type="button" onClick={() => setEmailOpen(true)} className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-white px-3 text-[13px] font-bold text-gx-action shadow-[0_1px_2px_rgb(15_23_42/0.08)] hover:bg-gx-action-tint sm:px-4 md:min-h-9">
+                  Ganti
+                </button>
+              </div>
+            )}
             <TextField label="Nama lengkap" name="name" autoComplete="name" placeholder="Contoh: Budi Santoso" value={name} onChange={setName} error={fieldErrors.name} required maxLength={80} />
             <TextField label="Kata sandi" name="password" type="password" autoComplete="new-password" placeholder="Buat kata sandi" value={password} onChange={setPassword} error={fieldErrors.password} hint="Minimal 8 karakter." required />
           </>
         ) : (
-          <TextField key="code" label="Kode verifikasi" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder="6 digit" maxLength={6} value={code} onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} error={fieldErrors.code} required otp />
+          <TextField key="code" label="Kode verifikasi" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder="6 digit" maxLength={6} value={code} onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))} error={fieldErrors.code} hint="Belum masuk? Periksa folder Spam atau Promosi." required otp />
         )}
         <TurnstileAction slot={turnstileBox} visible={ts.visible}>
           {sub === "akun" ? (
@@ -128,7 +152,9 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
         {sub === "otp" ? (
           <div className="-mt-1 flex items-center justify-between">
             <button type="button" className={quiet} disabled={pending} onClick={backToAkun}>Ganti email</button>
-            <button type="button" className={quiet} disabled={pending || !ts.ready} onClick={() => sendCode(undefined, true)}>Kirim ulang</button>
+            <button type="button" className={`${quiet} tabular-nums`} disabled={pending || !ts.ready || wait > 0} onClick={() => sendCode(undefined, true)}>
+              {wait > 0 ? `Kirim ulang (0:${String(wait).padStart(2, "0")})` : "Kirim ulang"}
+            </button>
           </div>
         ) : null}
         <SecurityStatus ts={ts} />

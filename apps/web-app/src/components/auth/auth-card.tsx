@@ -1,5 +1,6 @@
 import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
+import { ArrowLeftIcon, CheckIcon } from "lucide-react"
 
 /**
  * The brand site for an `app.` host (`app.geraiexpress.com` → `geraiexpress.com`, `app-staging.` → `staging.`,
@@ -62,8 +63,9 @@ function Mark({ home, size }: { home: string | null; size: "bar" | "panel" }) {
 
 function HomeLink({ home }: { home: string }) {
   return (
-    <a href={home} data-auth-home className="inline-flex min-h-11 items-center text-sm font-semibold text-slate-600 transition-colors hover:text-gx-action active:text-gx-action-hover">
-      ← Beranda
+    <a href={home} data-auth-home className="inline-flex min-h-11 items-center gap-1.5 text-sm font-semibold text-slate-600 transition-colors hover:text-gx-action active:text-gx-action-hover">
+      <ArrowLeftIcon aria-hidden className="size-4" />
+      Beranda
     </a>
   )
 }
@@ -176,7 +178,7 @@ export function AuthCard({
           <ul className="flex flex-col gap-2.5">
             {pitch.checks.map((c) => (
               <li key={c} className="grid grid-cols-[1.25rem_minmax(0,1fr)] items-baseline gap-2 text-[15px] font-semibold text-slate-900">
-                <span aria-hidden className="font-extrabold text-gx-action">✓</span>
+                <CheckIcon aria-hidden strokeWidth={3} className="size-4 translate-y-0.5 text-gx-action" />
                 {c}
               </li>
             ))}
@@ -205,13 +207,15 @@ export function AuthCard({
 // TASK-739: the account (email + OTP) comes last; an applicant who is already signed in skips it (two steps).
 export function WizardBar({ current, onBack, steps = ["Gerai", "Titik Jemput", "Akun"] }: { current: 1 | 2 | 3; onBack?: () => void; steps?: string[] }) {
   return (
-    <div data-wizard className="-mb-1 flex min-h-7 items-center gap-3">
+    <div data-wizard className="-mb-1 flex min-h-7 items-start gap-3">
       {onBack ? (
-        <button type="button" onClick={onBack} className="-my-2 inline-flex min-h-11 shrink-0 items-center rounded-xs text-sm font-bold text-slate-500 transition-colors hover:text-gx-action active:text-gx-action-hover focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9">
-          ← Kembali
+        <button type="button" onClick={onBack} className="-my-2 inline-flex min-h-11 shrink-0 items-center gap-1 rounded-xs text-sm font-bold text-slate-500 transition-colors hover:text-gx-action active:text-gx-action-hover focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9">
+          <ArrowLeftIcon aria-hidden className="size-4" />
+          Kembali
         </button>
       ) : null}
-      <ol aria-label="Tahap pendaftaran" className="grid flex-1 gap-1.5" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
+      <div className="flex min-w-0 flex-1 flex-col gap-1.5 pt-1.5">
+      <ol aria-label="Tahap pendaftaran" className="grid gap-1.5" style={{ gridTemplateColumns: `repeat(${steps.length}, minmax(0, 1fr))` }}>
         {steps.map((s, i) => {
           const n = i + 1
           return (
@@ -221,7 +225,12 @@ export function WizardBar({ current, onBack, steps = ["Gerai", "Titik Jemput", "
           )
         })}
       </ol>
-      <p aria-hidden className="shrink-0 font-mono text-xs font-semibold text-slate-500 tabular-nums">Langkah {current} / {steps.length}</p>
+      {/* What comes next, on screen (the card title already names this step; the list above carries all names for AT). */}
+      <p aria-hidden data-wizard-next className="text-xs leading-none font-semibold text-slate-500">
+        {current < steps.length ? `Berikutnya: ${steps[current]}` : "Langkah terakhir"}
+      </p>
+      </div>
+      <p aria-hidden className="shrink-0 pt-0.5 font-mono text-xs font-semibold text-slate-500 tabular-nums">Langkah {current} / {steps.length}</p>
     </div>
   )
 }
