@@ -2693,3 +2693,10 @@ the rest. Each finding was checked in the code before it was changed.
   e2e 224/224; no migration (11 tenants current at v27); probes 6/6. Rollback `283e7056`.
 - Production demo reseed 2026-12-20 (owner: "Rekomendasimu kerjakan"): `seed-demo` 201 (68 shipments); D1 demo tenant
   schema `27:ok`, 68 index rows, 0 API keys. Old `bulk` channel rows replaced by `counter_multi` ("Paket Massal").
+- Staging `799f263` (DEC-282 / TASK-762, Masuk and Daftar without tabs): local CI PASS (unit 343, Workers 613, e2e 227);
+  Worker `ea93a374`. First attempt failed at the local e2e webServer (migration "bad port": another project's workerd
+  held inspector port 9229); rerun after the port freed.
+- Production 2026-12-20 (REL-2026-12-20-auth-navigation; owner: "Comit push deploy"): Worker
+  `00a2ddab-1977-47a3-81f1-8c13292ad5a9` from `799f263` via `--local-ci`: unit 343, Worker 613, bundle-audit PASS,
+  e2e 227/227; no migration (11 tenants current at v27); probes 6/6. Rollback `9604e397`; D1 bookmark
+  `0000230f-00000000-00005147-c13c291133d3001f2fefab4c6ae0aefd` read before the deploy.
