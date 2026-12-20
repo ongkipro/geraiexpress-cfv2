@@ -16,6 +16,8 @@ export const PUBLIC_ALLOWLIST = {
     "GET /customer-display/media/:kind",
     // TASK-739: the registration pickup step comes before the account (per-IP throttled area search).
     "GET /onboarding/areas",
+    // TASK-761: the registration step 1 address check (per-IP throttled, answers only availability).
+    "GET /onboarding/slug",
   ],
   owner: ["GET /auth/config", "POST /auth/login"],
 }
