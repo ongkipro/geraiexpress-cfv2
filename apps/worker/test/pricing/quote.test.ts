@@ -7,7 +7,7 @@ import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { hostCache } from "../../src/host/lookup"
 import { mockCargoMinKg, mockCodFeeUnstable, mockDiscountBps, mockRejectedKeys, mockSellerSelfRegenerate, mockUnsupported, resetMock } from "../../src/mengantar/mock"
-import { partnerClient } from "../../src/mengantar/factory"
+import { resolvePartnerClient } from "../../src/mengantar/factory"
 import { canonicalEta } from "../../src/do/gerai-vault/customer-display"
 import { buildCard, eligibleServices, priceOf } from "../../src/pricing/quote/engine"
 import { appUser } from "../onboarding/helpers"
@@ -210,7 +210,7 @@ describe("quick check, freeze, rate limit, observations, projection", () => {
 describe("a seller key Mengantar no longer takes", () => {
   it("the quote reads the current key back and answers; when there is none, it says which account trouble it is", async () => {
     const t = await geraiWithOutlet("kunciganti")
-    const reg = await partnerClient(env).register({ name: "Gerai", email: "kunciganti@seller.test", phone: "081200000000", externalUserId: t.tenantId })
+    const reg = await (await resolvePartnerClient(env)).register({ name: "Gerai", email: "kunciganti@seller.test", phone: "081200000000", externalUserId: t.tenantId })
     if (reg.kind !== "ok" || !reg.data.apiKey) throw new Error("mock register failed")
     await t.vault.recordOnboarding(t.tenantId, { environment: "sandbox", state: "connected", sellerId: reg.data.sellerId, externalUserId: t.tenantId, apiKey: reg.data.apiKey })
     mockRejectedKeys.add(reg.data.apiKey)

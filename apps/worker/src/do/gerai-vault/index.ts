@@ -9,7 +9,7 @@ import { decryptString, encryptString } from "../../crypto/aead"
 import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt, type OutboxTopic } from "./core/outbox"
 import { mapMengantarCategory, type ProviderStatus } from "@gx/domain/status"
 import { sha256Hex, timingSafeEqualStr } from "../../crypto"
-import { isPlatformRefusal, publicClient, resolvePartnerClient } from "../../mengantar/factory"
+import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient } from "../../mengantar/factory"
 import { mockTicketAnswer, mockTickets } from "../../mengantar/mock"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
@@ -4309,6 +4309,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // No Worker call is behind this read-back, so the D1 copy is written here (finance cron, console).
         if (r.ok && r.value.state === "failed" && r.value.code !== "SELLER_NOT_FOUND") {
           await this.env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'provider_restricted', last_error_code = ?, updated_at = ? WHERE tenant_id = ? AND onboarding_state = 'connected'").bind(r.value.code, now, tenantId).run().catch(() => undefined)
+          await alertRestricted(this.env, tenantId, r.value.code ?? "UNKNOWN", now)
         }
         if (r.ok && r.value.state === "none") {
           // Still in flight but not yet stale: check again when it would be.

@@ -17,6 +17,10 @@ const trimmed = (v: string | undefined): string => (v ?? "").trim()
 export const PLATFORM_CODES = ["UNAUTHORIZED", "INVALID_TIMESTAMP", "IP_NOT_ALLOWED", "PARTNER_DEACTIVATED"]
 export const isPlatformRefusal = (code: string | null | undefined): boolean => !!code && (PLATFORM_CODES.includes(code) || /^HTTP_3\d\d$/.test(code))
 
+/** A restriction found without a person watching (the object's timer, a lagging D1 copy): the console has to hear of it. */
+export const alertRestricted = (env: Env, tenantId: string, code: string, now: number) =>
+  sendAlert(env, { key: `seller_key_rejected.${tenantId}`.slice(0, 80), severity: "warn", text: `Akun seller gerai ${tenantId} dibatasi Mengantar (${code}): gerai ini belum bisa menerbitkan resi. Periksa Detail Gerai.` }, now).catch(() => undefined)
+
 export interface ResolvedMengantarConfig {
   partnerId: string
   partnerOrigin: string

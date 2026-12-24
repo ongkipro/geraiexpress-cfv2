@@ -8,6 +8,7 @@ import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { insertShipment, readShipment } from "../../src/do/gerai-vault/status"
 import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockSeller, mockSellerVerification, resetMock } from "../../src/mengantar/mock"
+import { quotaFor } from "../../src/do/partner-quota"
 import { handlePartnerWebhook } from "../../src/webhooks/partner"
 import { refreshSellerVerification } from "../../src/onboarding/seller-status"
 import { appGet, seedConnected } from "./helpers"
@@ -174,6 +175,11 @@ describe("seller verification (sellers/list)", () => {
     mockFaults.list = "timeout"
     expect(await refreshSellerVerification(env, Date.now() + 86_400_000, wait)).toMatchObject({ pages: 1, stopped: null })
     expect(waits).toEqual([7000, 5000])
+    // Each call takes its unit from the minute it is made in, whatever time the run was started for.
+    const runStart = Date.now() - 5 * 60_000
+    const used = (await quotaFor(env).usage(runStart)).minute
+    await refreshSellerVerification(env, runStart, wait)
+    expect((await quotaFor(env).usage(runStart)).minute).toBe(used)
     const alert = await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = ?").bind(`seller_deactivated.${t.tenantId}`).first<{ count: number }>()
     expect(alert?.count).toBe(1)
     expect(await env.DB.prepare("SELECT onboarding_state, seller_active FROM tenant_onboarding WHERE tenant_id = ?").bind(t.tenantId).first()).toEqual({ onboarding_state: "connected", seller_active: 0 })
