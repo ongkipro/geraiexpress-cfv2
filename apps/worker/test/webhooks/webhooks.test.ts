@@ -298,6 +298,24 @@ describe("polling floor (PR-02b)", () => {
     expect((await shipment(t.vault, "j1j1j1j")).status).toBe("delivered")
   })
 
+  it("a pause is still found after the 30-day clean-up emptied the inbox, but never for a change before the last delivery", async () => {
+    const t = await seedConnected("jedalama")
+    const { url } = await configureWebhook(t.cookie)
+    await deliver(url, { cnote_no: "OTHER", status_category: "ON DELIVERY" })
+    const quietSince = Date.parse("2026-10-20T00:00:00Z")
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => {
+      s.storage.sql.exec("DELETE FROM webhook_inbox")
+      s.storage.sql.exec("UPDATE mengantar_connections SET webhook_last_event_at = ?", quietSince)
+    })
+    await addShipment(t.vault, t.tenantId, "j3j3j3j", "JNEJEDA3")
+    mockOrders.set("JNEJEDA3", { cnote_no: "JNEJEDA3", ORDER_ID: "ORD-j3j3j3j", status: "ON DELIVERY", history: [mockScan("JNE", "ON DELIVERY", "19-10-2026 09:00")] })
+    await t.vault.pollStatus(t.tenantId)
+    expect(await webhookState(t.cookie)).toBe("active")
+    mockOrders.set("JNEJEDA3", { cnote_no: "JNEJEDA3", ORDER_ID: "ORD-j3j3j3j", status: "DELIVERED", history: [mockScan("JNE", "ON DELIVERY", "19-10-2026 09:00"), mockScan("JNE", "DELIVERED", "01-11-2026 09:00")] })
+    await t.vault.pollStatus(t.tenantId)
+    expect(await webhookState(t.cookie)).toBe("paused")
+  })
+
   it("DEC-261: a poll that restores a status the webhook already delivered does not mark it paused", async () => {
     const t = await seedConnected("pulih")
     const { url } = await configureWebhook(t.cookie)

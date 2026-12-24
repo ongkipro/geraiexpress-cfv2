@@ -188,11 +188,12 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
 
   Way back from `provider_restricted`: once Mengantar confirms the restriction is lifted, a Super Admin runs `Ambil Ulang
   API Key` on the gerai page. It reads `sellers/api-key` (after `sellers/list` by `externalUserId` when no seller id is
-  stored), never regenerates; a key in the answer sets `connected`, a refusal leaves the state. Never automatic.
+  stored; a seller the list still shows as inactive stays restricted), never regenerates; a key in the answer sets `connected`, a refusal leaves the state. Never automatic.
 
 - **Owner correction of refused seller data:** while the state is `registration_pending` with `INVALID_EMAIL`,
   `INVALID_PHONE` or `PHONE_NOT_ALLOWED`, `Pengaturan › Mengantar` shows `Perbaiki Data Akun Mengantar`
-  (`POST /settings/mengantar/registration`, gerai owner, current password, 5 attempts per 15 minutes). The refused field must
+  (`POST /settings/mengantar/registration`, gerai owner, current password, 5 password attempts per 15 minutes; the data is checked first and a
+  mistake there spends none). The refused field must
   change; a new email needs a new consent (`consent_mengantar_at`). The change, its audit row
   (`tenant.registration_correct`, which fields changed, never the values) and one registration with the same
   `externalUserId` run inside the attempt lock, so a connected gerai is never touched and no second seller is created.

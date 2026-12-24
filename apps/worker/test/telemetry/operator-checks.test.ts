@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import type { HealthSnapshot } from "../../src/do/gerai-vault"
 import { discountOverdue, emailFailureRate, financeSyncAge, issueHealth, issueVolumeSpike, publicApiAuthSpike, relayDown, webhookInboxAge } from "../../src/telemetry/checks"
 import { ALERT_KEYS } from "../../src/ops/alert-drill"
-import { publicClient, routeLabel } from "../../src/mengantar/factory"
+import { clearMengantarConfigCache, publicClient, routeLabel } from "../../src/mengantar/factory"
 import { mockFaults, resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai } from "../dispatch/helpers"
 
@@ -66,6 +66,23 @@ describe("operator checks fire on a synthetic breach (TASK-602)", () => {
     expect((await relayDown(relayEnv, NOW + 5 * 60_000, ctx([], down)))!.key).toBe("relay_down")
     expect(await relayDown(relayEnv, NOW + 6 * 60_000, ctx([], up))).toBeNull()
     expect(await relayDown(relayEnv, NOW + 7 * 60_000, ctx([], down))).toBeNull()
+  })
+
+  it("relay check probes the address saved in the console, not the deploy variable it replaced", async () => {
+    const relayEnv = { ...e, PARTNER_RELAY_URL: "https://relay-lama.test", PARTNER_TRANSPORT: "relay" as const }
+    const seen: string[] = []
+    const onlyNew = (async (u: string) => (seen.push(String(u)), new Response("{}", { status: String(u).startsWith("https://relay-baru.test/") ? 200 : 502 }))) as unknown as typeof fetch
+    await env.DB.prepare("DELETE FROM alert_state WHERE alert_key = 'relay_down_since'").run()
+    await env.DB.prepare("UPDATE platform_partner_config SET relay_url = 'https://relay-baru.test' WHERE id = 1").run()
+    clearMengantarConfigCache()
+    try {
+      expect(await relayDown(relayEnv, NOW, ctx([], onlyNew))).toBeNull()
+      expect(await relayDown(relayEnv, NOW + 6 * 60_000, ctx([], onlyNew))).toBeNull()
+      expect(seen).toEqual(["https://relay-baru.test/healthz", "https://relay-baru.test/healthz"])
+    } finally {
+      await env.DB.prepare("UPDATE platform_partner_config SET relay_url = NULL WHERE id = 1").run()
+      clearMengantarConfigCache()
+    }
   })
 
   it("email failure > 5 % of ≥ 20 per hour; discount rules past 2 × SLA", async () => {

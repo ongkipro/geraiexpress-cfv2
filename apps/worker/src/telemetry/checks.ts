@@ -7,7 +7,7 @@ import { authFailureSpikeAlert, emit, issueVolumeSpikeAlert } from "@gx/telemetr
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { HealthSnapshot } from "../do/gerai-vault"
 import { relayHealth } from "../admin/audit"
-import { isPlaceholderSecret } from "../mengantar/factory"
+import { isPlaceholderSecret, loadMengantarConfig } from "../mengantar/factory"
 import { sendAlert, type Alert } from "./alerts"
 
 export type AlertEnv = Pick<Env, "DB" | "GX_ENV"> & Partial<Pick<Env, "GERAI_VAULT" | "PARTNER_RELAY_URL" | "PARTNER_TRANSPORT" | "MENGANTAR_PUBLIC_ORIGIN" | "MENGANTAR_PUBLIC_READ_KEY">> & { ALERT_WEBHOOK_URL?: string }
@@ -91,8 +91,11 @@ export const publicApiAuthSpike: Check = async (env, now) => {
 
 /** "Is the Partner relay usable?" — relay `/healthz` failing for 5 minutes (two consecutive checks). */
 export const relayDown: Check = async (env, now, ctx) => {
-  if (env.PARTNER_TRANSPORT !== "relay" || !env.PARTNER_RELAY_URL || env.GX_ENV === "local") return null
-  const h = await relayHealth({ PARTNER_RELAY_URL: env.PARTNER_RELAY_URL, PARTNER_TRANSPORT: env.PARTNER_TRANSPORT, GX_ENV: env.GX_ENV }, ctx.fetchImpl)
+  if (env.PARTNER_TRANSPORT !== "relay" || env.GX_ENV === "local") return null
+  // The address the Partner client really uses: the one saved in the console wins over the deploy variable.
+  const cfg = await loadMengantarConfig(env as Env)
+  if (cfg.transport !== "relay" || !cfg.relayUrl) return null
+  const h = await relayHealth({ PARTNER_RELAY_URL: cfg.relayUrl, PARTNER_TRANSPORT: cfg.transport, GX_ENV: env.GX_ENV }, ctx.fetchImpl)
   if (h.reachable) {
     await env.DB.prepare("DELETE FROM alert_state WHERE alert_key = 'relay_down_since'").run()
     return null

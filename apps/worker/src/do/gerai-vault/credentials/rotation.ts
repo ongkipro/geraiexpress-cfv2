@@ -35,7 +35,7 @@ async function markRestricted(
   sellerId: string | null,
   code: string,
   now: number,
-  expect?: { sellerId: string; keyVersion: number },
+  expect?: { sellerId: string | null; keyVersion: number },
 ): Promise<"written" | "stale"> {
   const environment = env.GX_ENV === "production" ? "production" : "sandbox"
   // Authoritative tenant DO must persist the restriction before we report `restricted` (TASK-707 Sol P2).
@@ -143,6 +143,13 @@ export async function syncSellerKey(
     throw new AppError(409, "ROTATION_IN_PROGRESS", "Rotasi kunci sedang berlangsung. Selesaikan pemeriksaan kunci terlebih dahulu.")
   }
   const client = await resolvePartnerClient(env)
+  // Same fence as the key write, checked inside the tenant object's write: a rotation or key change that landed after
+  // this read wins over an older refusal or "no key" answer.
+  const fence = { sellerId: conn.value.sellerId, keyVersion: conn.value.keyVersion }
+  const restricted = async (seller: string | null, code: string): Promise<KeySyncOutcome> => {
+    const marked = await markRestricted(env, input.tenantId, seller, code, Date.now(), fence)
+    return marked === "stale" ? { state: "failed", code: "KEY_ROTATING" } : { state: "restricted", code }
+  }
   let sellerId = conn.value.sellerId
   if (!sellerId) {
     // Restricted at registration: no seller id was stored. Only the seller whose externalUserId is exactly this tenant.
@@ -152,6 +159,9 @@ export async function syncSellerKey(
     if (listed.kind !== "ok") return { state: "failed", code: listed.kind === "maybe_sent" ? listed.reason : listed.code }
     const seller = listed.data.sellers.find((x) => x.externalUserId === input.tenantId)
     if (!seller) return { state: "failed", code: "SELLER_NOT_FOUND" }
+    // Still off at Mengantar, whatever the key route answers. The seller id stays unstored, so the next try asks the
+    // list again.
+    if (seller.active === false) return restricted(null, "SELLER_DEACTIVATED")
     sellerId = seller.sellerId
   }
   const quota = await quotaFor(env).reserve("call", input.now)
@@ -159,14 +169,7 @@ export async function syncSellerKey(
   const out = await client.apiKey(sellerId)
   emit("mengantar.partner_api", { route: "/sellers/api-key", status: "status" in out ? out.status : 0, outcome: out.kind }, { tenantId: input.tenantId }, { env: env.GX_ENV })
   if (out.kind === "ok") {
-    if (!out.data.apiKey) {
-      // Same fence as the key write, checked inside the tenant object's write: a rotation or key change that landed
-      // after this read wins over the older "no key" answer.
-      const fence = conn.value.sellerId ? { sellerId: conn.value.sellerId, keyVersion: conn.value.keyVersion } : undefined
-      const marked = await markRestricted(env, input.tenantId, sellerId, "API_KEY_DISABLED", Date.now(), fence)
-      if (marked === "stale") return { state: "failed", code: "KEY_ROTATING" }
-      return { state: "restricted", code: "API_KEY_DISABLED" }
-    }
+    if (!out.data.apiKey) return restricted(sellerId, "API_KEY_DISABLED")
     const stored = await vault.syncSellerKeyFromPartner(input.tenantId, {
       apiKey: out.data.apiKey,
       // A rotation that finished while Partner answered must not be overwritten by this older read.
@@ -189,10 +192,7 @@ export async function syncSellerKey(
       .run()
     return { state: "synced", ...stored.value }
   }
-  if (out.kind === "error" && (out.code === "SELLER_DEACTIVATED" || out.code === "API_KEY_DISABLED")) {
-    await markRestricted(env, input.tenantId, sellerId, out.code, Date.now())
-    return { state: "restricted", code: out.code }
-  }
+  if (out.kind === "error" && (out.code === "SELLER_DEACTIVATED" || out.code === "API_KEY_DISABLED")) return restricted(sellerId, out.code)
   if (out.kind === "error") return { state: "failed", code: out.code, ...(out.retryAfterSeconds !== undefined ? { retryAfterSeconds: out.retryAfterSeconds } : {}) }
   if (out.kind === "relay_refused") return { state: "failed", code: out.code }
   return { state: "failed", code: out.reason }

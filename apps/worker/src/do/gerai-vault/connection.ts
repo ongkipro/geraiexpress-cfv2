@@ -28,6 +28,7 @@ export type ConnectionRow = {
   previous_webhook_path_token: string | null
   encrypted_previous_webhook_secret: string | null
   previous_token_expires_at: number | null
+  webhook_last_event_at: number | null
 }
 
 /** Non-secret projection for owner/Super Admin screens (never the key or secret). */
