@@ -2240,10 +2240,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
          ORDER BY COALESCE(last_polled_at, 0), created_at LIMIT 20`,
       )
       .toArray()
-    const paidWithoutAwb = new Set<string>()
+    const confirmedUnpaid = new Set<string>()
     let adopted = 0
-    for (const h of heldRows) {
-      if (h.batch && this.dispatching.has(`pay:${h.batch}`)) continue
+    const readHeld = async (h: { slug: string; code: string; batch: string | null }): Promise<void> => {
+      if (h.batch && this.dispatching.has(`pay:${h.batch}`)) return
       let item: OrderItem | null
       try {
         item = await client.getOrder({ orderId: h.code })
@@ -2261,15 +2261,22 @@ export class GeraiVaultDO extends DurableObject<Env> {
           this.audit(tenantId, at, "system", null, "shipment.pay_unpaid_recovered", { slug: h.slug })
           adopted++
         } else if (o.kind === "rejected") this.recordRefused(h.slug, "", o, at)
-        else if (item.isPaid === true) paidWithoutAwb.add(h.slug)
+        else if (o.kind === "unpaid") confirmedUnpaid.add(h.slug)
+        // Paid at Mengantar, AWB still pending: recorded as an accepted payment, so no click and no later run pays it.
+        else if (item.isPaid === true && h.batch && !unresolvedBatchPay(sql, h.batch))
+          sql.exec(
+            `INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, result_json, error, created_at, updated_at)
+             VALUES (?, ?, 'pay_unpaid', 'unknown', ?, '{"accepted":true}', 'read back: paid, no AWB yet', ?, ?)`,
+            `gx-pay-${crypto.randomUUID()}`, h.slug, JSON.stringify({ batch_id: h.batch, readBackOnly: true, providerKey: null }), at, at,
+          )
       })
     }
-    if (adopted) await this.notifyRecovered(tenantId, adopted, "read", now)
-    // 3. Pay held batches the synced balance can cover (oldest first, one call per batch). COD orders are not charged at
-    // creation (docs "Unpaid orders"), so they never count here; the owner can still press pay on one.
+    for (const h of heldRows) await readHeld(h)
+    // 3. Pay held batches the synced balance can cover (oldest first, one call per batch), only when this run read every
+    // held INV of the batch back as unpaid: what step 2's limit left out is read here, right before its payment. COD
+    // orders are not charged at creation (docs "Unpaid orders"), so they never count here; the owner can still pay one.
     const balance = sql.exec<{ b: number | null }>("SELECT synced_balance_idr AS b FROM mengantar_connections LIMIT 1").toArray()[0]?.b ?? null
-    if (balance === null) return out
-    const batches = sql
+    const batches = balance === null ? [] : sql
       .exec<{ batch: string; slug: string; need: number }>(
         // Mengantar debits the provider net + insurance (N + I0, spec 02 §2), not the gerai cost M. A batch with any
         // unresolved pay-unpaid attempt is left to the read-back above (never paid twice).
@@ -2277,15 +2284,20 @@ export class GeraiVaultDO extends DurableObject<Env> {
                 SUM(COALESCE(q.provider_net_shipping_idr, s.gerai_shipping_cost_idr, 0) + COALESCE(s.insurance_fee_idr, 0)) AS need
          FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
          WHERE s.dispatch_state = 'provider_unpaid_hold' AND s.mengantar_batch_object_id IS NOT NULL
-           AND COALESCE(s.cod_fee_mode, 'none') = 'none' AND s.slug NOT IN (SELECT value FROM json_each(?))
+           AND COALESCE(s.cod_fee_mode, 'none') = 'none'
            AND s.mengantar_batch_object_id NOT IN (${unresolvedBatch})
          GROUP BY s.mengantar_batch_object_id ORDER BY MIN(s.created_at)`,
-        JSON.stringify([...paidWithoutAwb]),
       )
       .toArray()
-    let left = balance
+    let left = balance ?? 0
     for (const b of batches) {
       if (b.need > left) {
+        out.skipped++
+        continue
+      }
+      const members = sql.exec<{ slug: string; code: string | null }>("SELECT slug, mengantar_order_code AS code FROM shipments WHERE mengantar_batch_object_id = ? AND dispatch_state = 'provider_unpaid_hold'", b.batch).toArray()
+      for (const m of members) if (m.code && !confirmedUnpaid.has(m.slug)) await readHeld({ slug: m.slug, code: m.code, batch: b.batch })
+      if (!members.every((m) => confirmedUnpaid.has(m.slug))) {
         out.skipped++
         continue
       }
@@ -2295,6 +2307,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         left -= b.need
       } else out.skipped++
     }
+    if (adopted) await this.notifyRecovered(tenantId, adopted, "read", now)
     if (out.paid) await this.notifyRecovered(tenantId, out.paid, "paid", now)
     return out
   }
