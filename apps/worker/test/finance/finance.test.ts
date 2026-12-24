@@ -136,6 +136,21 @@ describe("finance sync", () => {
     expect(cursor).toBeNull()
   })
 
+  it("a failed catch-up over a complete history re-reads only up to the known rows, without a false Selisih", async () => {
+    const t = await checkoutGerai("financesusul")
+    const row = (i: number) => ({ _id: `k${String(i).padStart(3, "0")}`, type: "typeWithdraw", status: "statusCleared", amount: 0, balanceAmount: 1000, createdAt: iso(i) })
+    for (let i = 0; i < 300; i++) mockInvoices.push(row(i))
+    for (let i = 0; i < 2; i++) await t.vault.financeSync(t.tenantId, "cron")
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { pages: 1, capped: false } })
+    for (let i = 300; i < 360; i++) mockInvoices.push(row(i))
+    mockFaults.invoices = "error_on_cursor"
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { error: expect.any(String) } })
+    // Page 1 (known), the interrupted page 2 with the last 10 new rows, and one fully known page: done.
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { pages: 3, newRows: 10, capped: false } })
+    const open = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM finance_discrepancies WHERE resolved_at IS NULL").one().n)
+    expect(open).toBe(0)
+  })
+
   it("a payment links by the order number in the sub-item description while the INV has no AWB yet", async () => {
     const t = await checkoutGerai("financenomor")
     const { non } = await issuedPair(t)

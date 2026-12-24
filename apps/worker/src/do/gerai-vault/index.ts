@@ -1968,10 +1968,19 @@ export class GeraiVaultDO extends DurableObject<Env> {
           return { next: page.nextCursor || null, allKnownFinal }
         }
         let cursor: string | null = null
-        let backfill = sql.exec<{ c: string | null }>("SELECT backfill_cursor AS c FROM finance_sync_state WHERE id = 1").one().c
+        const st = sql.exec<{ c: string | null; ok: number | null }>("SELECT backfill_cursor AS c, last_ok_at AS ok FROM finance_sync_state WHERE id = 1").one()
+        let backfill = st.c
+        // History complete before this run: a catch-up interrupted now may later stop at the first fully known page
+        // instead of reading the whole history again. The key names the saved cursor this holds for.
+        const kv = this.ctx.storage.kv
+        const complete = st.c === null && st.ok !== null
         for (;;) {
           // Only a page with unseen rows moves the saved place up; it then also covers any older unfinished backfill.
-          const r = await readPage(cursor, (next, hasNew) => (hasNew && next ? next : backfill))
+          const r = await readPage(cursor, (next, hasNew) => {
+            if (!hasNew || !next) return backfill
+            if (complete) kv.put("finance_catch_up", next)
+            return next
+          })
           cursor = r.next
           if (!cursor || r.allKnownFinal) break
           if (result.pages >= 5) {
@@ -1980,9 +1989,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
           }
         }
         while (backfill && result.pages < 5) {
-          const r = await readPage(backfill, (next) => next)
-          backfill = r.next
+          const catchUp = kv.get("finance_catch_up") === backfill
+          const r = await readPage(backfill, (next) => {
+            if (catchUp && next) kv.put("finance_catch_up", next)
+            return next
+          })
+          backfill = catchUp && r.allKnownFinal ? null : r.next
         }
+        if (!backfill) kv.delete("finance_catch_up")
         result.capped = !!backfill
         sql.exec("UPDATE finance_sync_state SET backfill_cursor = ? WHERE id = 1", backfill)
       }
