@@ -22,6 +22,8 @@ import { linkTo } from "../../components/admin/shell"
 // (Mendesak · Hari ini · Menunggu orang lain) → one row of linked figures (Estimasi Laba / Laba Kas apart) → stacked
 // Non-COD/COD chart → riwayat → courier performance. Kasir = the same card and its day figures, without money.
 interface OwnerData {
+  /** Any resi ever issued, not period-bound. */
+  hasIssued: boolean
   kpi: {
     shipments: number
     shipmentsPrev: number
@@ -149,11 +151,11 @@ function OwnerDashboard() {
     { label: "Dibayar", value: short(k.paidIdr) },
     { label: "Belum dibayar", value: short(k.unpaidIdr) },
   ]
-  // Until the first resi: the checklist takes the place of an empty queue ("Semua beres" would mislead). While a
-  // Mengantar setup callout is up (shell), that callout is the one next step and the checklist waits.
+  // Until the first resi an empty queue is not shown ("Semua beres" would mislead); the checklist takes its place. While
+  // a Mengantar setup callout is up (shell), that callout is the one next step and the checklist waits.
   const first = w.hints.mengantarSetup ? null : data.firstShipment
   const work = ownerWork(d.actions)
-  const showWork = !first || work.some((g) => g.items.some((x) => x.n > 0))
+  const showWork = d.hasIssued || work.some((g) => g.items.some((x) => x.n > 0))
   const vs = `vs ${rangeLabel(previousOf(period))}`
   // A period figure opens the list on the same period; the `Perlu dikerjakan` counts are all-time and open it without one.
   const inPeriod = (to: string) => `${to}${to.includes("?") ? "&" : "?"}${new URLSearchParams(paramsOf(period)).toString()}`

@@ -97,8 +97,8 @@ Beranda                                                Hari ini · WIB · Diperb
   gerai never reads `Semua beres`. Five rows: Mengantar connected · pickup address · Mengantar balance (Non-COD) · test
   print · first resi. A row is ticked only when the server knows it is done; an unknown (`NULL`) balance says
   `Saldo belum diketahui`, never Rp 0, and the test print is a link that is never ticked. An unverified KYC outcome is
-  one information line, never a blocker. The card waits while the Mengantar setup callout is shown. Kasir gets neither
-  the card nor its data.
+  one information line, never a blocker. The card waits while the Mengantar setup callout is shown; that callout then
+  stands alone, still without `Semua beres`. Kasir gets neither the card nor its data.
 - Figures: one row, not tiles. Kasir sees no money (server projection unchanged).
 - Phone: the three columns stack in that order, each row 44 px; figures wrap 2 per line; the chart sits behind
   `Tampilkan grafik`.
