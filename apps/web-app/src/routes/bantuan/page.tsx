@@ -101,6 +101,7 @@ const GUIDES: Guide[] = [
       "Buka Kiriman › Pickup & Surat Jalan, lalu tekan Mulai Pindai pada ekspedisi yang kurirnya datang.",
       "Pindai barcode setiap paket sampai daftar Belum dipindai kosong. Jika muncul peringatan merah SALAH KURIR, sisihkan paket tersebut.",
       "Isi Nama kurir, No HP kurir, No. polisi, minta kurir tanda tangan, lalu tekan Selesai & Tanda Tangan (atau Diantar Mandiri ke Cabang bila gerai mengantar sendiri).",
+      "Kurir tidak bisa tanda tangan di layar? Tekan Cetak untuk Ditandatangani, minta kurir tanda tangan di kertas, lalu unggah lewat Foto Surat Jalan.",
       "Cetak Surat Jalan sebagai bukti serah terima; salinannya tersimpan di riwayat Pickup & Surat Jalan.",
     ],
     link: { to: "/kiriman?tab=pickup", label: "Buka Pickup & Surat Jalan" },

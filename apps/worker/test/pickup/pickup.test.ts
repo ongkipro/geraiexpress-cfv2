@@ -87,6 +87,57 @@ describe("pickup manifest", () => {
     expect(text).not.toContain("Rina")
   })
 
+  it("paper path: the open sheet carries no handover time; an evidence photo alone completes the handover", async () => {
+    const t = await checkoutGerai("pickupfoto")
+    const a = await issue(t)
+    const open = ((await (await post("/pickup/open", t.cookie, { courier: "JT" })).json()) as { data: { batch: { id: string } } }).data.batch.id
+    await post(`/pickup/${open}/scan`, t.cookie, { code: a.awb })
+    const sheet = async () => new TextDecoder("latin1").decode(await (await appGet(`/pickup/${open}/surat-jalan.pdf`, t.cookie)).arrayBuffer())
+    const before = await sheet()
+    expect(before).toContain("sebelum serah terima")
+    expect(before).toContain("Waktu serah: ________________")
+    const { exports } = await import("cloudflare:workers")
+    const { APP } = await import("../webhooks/helpers")
+    const upload = async (purpose: string) => {
+      const up = await exports.default.fetch(`${APP}/api/app/media?purpose=${purpose}`, { method: "POST", headers: { origin: APP, cookie: t.cookie, "content-type": "image/jpeg" }, body: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0, 0, 0, 0]) })
+      return ((await up.json()) as { data: { id: string } }).data.id
+    }
+    const driver = { driverName: "Budi Kurir", driverPhone: "0812-9999-0000", vehicleNo: "D 1234 ABC" }
+    // Media of another purpose is not proof of a signed sheet.
+    expect((await post(`/pickup/${open}/handover`, t.cookie, { ...driver, photoId: await upload("return_photo") })).status).toBe(422)
+    expect((await post(`/pickup/${open}/handover`, t.cookie, { ...driver, photoId: await upload("evidence") })).status).toBe(200)
+    const b = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ status: string; signature_r2_key: string | null; photo: string | null }>("SELECT status, signature_r2_key, signed_manifest_photo_r2_key AS photo FROM pickup_batches WHERE id = ?", open).one())
+    expect(b).toMatchObject({ status: "handed_over", signature_r2_key: null })
+    expect(b.photo).toContain("/evidence/")
+    expect(await sheet()).not.toContain("sebelum serah terima")
+  })
+
+  it("queue shows the earliest slot the waiting INVs were booked on, never an unrelated slot; drop-off has none", async () => {
+    const t = await checkoutGerai("pickupslot")
+    const slot = async () => ((await (await appGet("/pickup", t.cookie)).json()) as { data: { groups: Array<{ courier_code: string; next_slot_at: number | null }> } }).data.groups
+    const sql = <T>(fn: (s: SqlStorage) => T) => runInDurableObject(t.vault, (_i, st) => fn(st.storage.sql))
+    const a = await issue(t)
+    const booked = await sql((s) => s.exec<{ starts_at: number; time_id: string }>("SELECT starts_at, time_id FROM pickup_time_slots").one())
+    // A reserved slot no waiting INV uses, earlier than the booked one, must not be shown.
+    await sql((s) => s.exec("INSERT INTO pickup_time_slots (address_id, slot_date, slot_time, time_id, starts_at, created_at) VALUES ('other', '01-01-2026', '09:00', 'unused', 1000, 1)"))
+    expect((await slot()).find((g) => g.courier_code === "JT")!.next_slot_at).toBe(booked.starts_at)
+    // A second INV booked on a later slot leaves the earliest in place; once the first is handed over the later one shows.
+    const b = await issue(t)
+    const later = booked.starts_at + 3_600_000
+    await sql((s) => {
+      s.exec("INSERT INTO pickup_time_slots (address_id, slot_date, slot_time, time_id, starts_at, created_at) VALUES ('other', '01-01-2026', '10:00', 'later', ?, 1)", later)
+      s.exec("UPDATE dispatch_journal SET request_json = json_set(request_json, '$.pickup.time_id', 'later') WHERE slug = ?", b.slug)
+    })
+    expect((await slot()).find((g) => g.courier_code === "JT")!.next_slot_at).toBe(booked.starts_at)
+    const open = ((await (await post("/pickup/open", t.cookie, { courier: "JT" })).json()) as { data: { batch: { id: string } } }).data.batch.id
+    await post(`/pickup/${open}/scan`, t.cookie, { code: a.slug })
+    await post(`/pickup/${open}/handover`, t.cookie, { mode: "dropped_at_branch" })
+    expect((await slot()).find((g) => g.courier_code === "JT")!.next_slot_at).toBe(later)
+    await sql((s) => s.exec("INSERT INTO tenant_courier_prefs (tenant_id, courier_code, enabled, pickup_mode, updated_at, updated_by) VALUES (?, 'SiCepat', 1, 'drop_off_only', 1, 'test') ON CONFLICT(tenant_id, courier_code) DO UPDATE SET pickup_mode = 'drop_off_only'", t.tenantId))
+    await issue(t, { service: "SiCepat" })
+    expect((await slot()).find((g) => g.courier_code === "SiCepat")!.next_slot_at).toBeNull()
+  })
+
   it("branch drop-off needs no driver fields and still records custody", async () => {
     const t = await checkoutGerai("pickupcabang")
     const a = await issue(t)

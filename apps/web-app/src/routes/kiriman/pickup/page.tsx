@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent, type PointerEvent } from "react"
 import { FreshLine } from "../../../components/admin/fresh-line"
 import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
-import { FileTextIcon, ScanLineIcon, TruckIcon } from "lucide-react"
+import { CameraIcon, ClockIcon, FileTextIcon, ScanLineIcon, TruckIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
@@ -11,10 +11,12 @@ import { sanitizePhone } from "../../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { ItemList, Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
+import { slotText } from "./slot"
 
 // `Pickup & Manifest` (spec 04 §1, visual 07 `/kiriman/pickup/:batch`): per-courier queue → scan into the manifest
-// (red banner + tone on block, amber on counter-unpaid) → driver fields + on-screen signature → Surat Jalan PDF.
-interface Group { courier_code: string; ready: number; weight_gram: number; vehicle: string; open_batch: string | null; scanned: number; unpaid: number }
+// (red banner + tone on block, amber on counter-unpaid) → driver fields + on-screen signature, or a photo of the
+// printed sheet the courier signed → Surat Jalan PDF.
+interface Group { courier_code: string; ready: number; weight_gram: number; vehicle: string; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null }
 interface Item { slug: string; awb: string | null; recipient: string | null; weight_gram: number | null; unpaid_warning: number }
 interface Batch { id: string; courier_code: string; status: string; scanned_count: number; driver_name: string | null; handed_over_at: number | null; items: Item[]; missing: Array<{ slug: string; awb: string | null; recipient: string | null }> }
 type ScanRes = { result: "added" | "duplicate"; slug: string; awb: string; warning: string | null } | { result: "blocked"; code: string; message: string; slug: string | null }
@@ -34,6 +36,12 @@ export function PickupQueue() {
   const [starting, setStarting] = useState<string | null>(null)
   const [actErr, setActErr] = useState<string | null>(null)
   const { loadedAt, mark } = useLoadedAt()
+  // The remaining time to a booked slot keeps counting while the queue stays open on the desk.
+  const [now, setNow] = useState(() => Date.now())
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(t)
+  }, [])
   const load = useCallback(() => {
     Promise.all([
       api<{ groups: Group[] }>("/pickup"),
@@ -77,6 +85,7 @@ export function PickupQueue() {
             <Panel as="li" key={g.courier_code} className="flex flex-col gap-2 md:p-4">
               <p className="flex items-center justify-between gap-2 text-sm font-semibold md:text-base">{COURIER[g.courier_code] ?? g.courier_code}<span className="text-base md:text-sm font-normal text-muted-foreground tabular-nums">{g.ready} paket · {kg(g.weight_gram)}</span></p>
               <p className="flex items-center gap-2 text-base md:text-sm text-muted-foreground"><TruckIcon aria-hidden className="size-4" /> Kendaraan: {g.vehicle}{g.unpaid ? <span className="font-medium text-warn"> · {g.unpaid} belum dibayar</span> : null}</p>
+              {g.next_slot_at !== null ? <p className="flex items-start gap-2 text-base md:text-sm text-muted-foreground tabular-nums"><ClockIcon aria-hidden className="mt-1 size-4 shrink-0 md:mt-0.5" /> <span>Jadwal jemput terdekat: {slotText(g.next_slot_at, now)}</span></p> : null}
               <div><Button disabled={starting !== null} onClick={() => start(g.courier_code)}><ScanLineIcon aria-hidden /> {starting === g.courier_code ? "Membuka…" : g.open_batch ? `Lanjutkan Pindai (${g.scanned})` : "Mulai Pindai"}</Button></div>
             </Panel>
           ))}
@@ -284,6 +293,25 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
   const canvas = useRef<HTMLCanvasElement>(null)
   const drawing = useRef(false)
   const [signed, setSigned] = useState(false)
+  const [photo, setPhoto] = useState<{ id: string; name: string } | null>(null)
+  const [uploading, setUploading] = useState(false)
+  async function pick(e: ChangeEvent<HTMLInputElement>) {
+    const f = e.target.files?.[0]
+    e.target.value = ""
+    if (!f) return
+    setUploading(true)
+    setFields((cur) => ({ ...cur, signature: "", photo: "" }))
+    try {
+      const up = await fetch("/api/app/media?purpose=evidence", { method: "POST", credentials: "same-origin", headers: { "content-type": f.type || "image/jpeg" }, body: f })
+      const j = (await up.json().catch(() => null)) as { ok: boolean; data?: { id: string }; error?: { message: string } } | null
+      if (j?.ok) setPhoto({ id: j.data!.id, name: f.name })
+      else setFields((cur) => ({ ...cur, photo: j?.error?.message ?? "Foto gagal diunggah. Coba lagi." }))
+    } catch {
+      setFields((cur) => ({ ...cur, photo: "Koneksi terputus saat mengunggah foto." }))
+    } finally {
+      setUploading(false)
+    }
+  }
   const pos = (e: PointerEvent<HTMLCanvasElement>) => {
     const r = e.currentTarget.getBoundingClientRect()
     return [((e.clientX - r.left) * e.currentTarget.width) / r.width, ((e.clientY - r.top) * e.currentTarget.height) / r.height] as const
@@ -310,7 +338,7 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
     setSigned(false)
   }
   async function submit(mode: "handed_over" | "dropped_at_branch") {
-    if (pending) return
+    if (pending || uploading) return
     setPending(true)
     setFields({})
     setMsg(null)
@@ -325,7 +353,7 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
           signatureId = j.data!.id
         }
       }
-      await api(`/pickup/${batchId}/handover`, { body: { mode, driverName: name, driverPhone: phone, vehicleNo: plate, signatureId } })
+      await api(`/pickup/${batchId}/handover`, { body: { mode, driverName: name, driverPhone: phone, vehicleNo: plate, signatureId, photoId: mode === "handed_over" ? (photo?.id ?? null) : null } })
       onDone()
     } catch (e) {
       if (e instanceof ApiError) {
@@ -350,10 +378,23 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
         {fields.signature ? <FieldError>{fields.signature}</FieldError> : null}
         <div><Button variant="ghost" onClick={clear}>Hapus tanda tangan</Button></div>
       </div>
+      <div className="flex flex-col gap-2">
+        <p className="text-base md:text-sm font-medium">Atau tanda tangan di kertas</p>
+        <p className="text-base md:text-sm text-muted-foreground">Cetak Surat Jalan setelah semua paket dipindai, minta kurir tanda tangan, lalu foto lembarnya.</p>
+        <div className="flex flex-wrap gap-2">
+          <a href={`/api/app/pickup/${batchId}/surat-jalan.pdf`} target="_blank" rel="noopener" className="inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-base md:h-9 md:text-sm font-medium"><FileTextIcon aria-hidden className="size-4" /> Cetak untuk Ditandatangani</a>
+          <label className="inline-flex h-11 max-w-full cursor-pointer items-center gap-2 rounded-lg border px-4 text-base md:h-9 md:text-sm font-medium focus-within:ring-2 focus-within:ring-ring">
+            <CameraIcon aria-hidden className="size-4 shrink-0" /> <span className="truncate">{uploading ? "Mengunggah foto…" : photo ? `Foto: ${photo.name}` : "Foto Surat Jalan"}</span>
+            <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={uploading || pending} onChange={pick} />
+          </label>
+          {photo ? <Button variant="ghost" disabled={uploading || pending} onClick={() => setPhoto(null)}>Hapus foto</Button> : null}
+        </div>
+        {fields.photo ? <FieldError>{fields.photo}</FieldError> : null}
+      </div>
       {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
       <div className="flex flex-wrap gap-2">
-        <Button size="lg" disabled={pending} onClick={() => submit("handed_over")}>{pending ? "Menyimpan…" : "Selesai & Tanda Tangan"}</Button>
-        <Button variant="outline" disabled={pending} onClick={() => submit("dropped_at_branch")}>{pending ? "Menyimpan…" : "Diantar Mandiri ke Cabang"}</Button>
+        <Button size="lg" disabled={pending || uploading} onClick={() => submit("handed_over")}>{pending ? "Menyimpan…" : "Selesai & Tanda Tangan"}</Button>
+        <Button variant="outline" disabled={pending || uploading} onClick={() => submit("dropped_at_branch")}>{pending ? "Menyimpan…" : "Diantar Mandiri ke Cabang"}</Button>
       </div>
     </div>
     </SectionCard>
