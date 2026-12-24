@@ -207,6 +207,15 @@ export function ownerCard(c: QuoteCard) {
   return { ...cashierCard(c), providerNetShippingIdr: c.N, observedBps: c.observedBps, assignedBps: c.assignedBps, effectiveGeraiCostIdr: c.effectiveCostIdr, estimatedProfitIdr: c.flow.outletMarginIdr }
 }
 
+/**
+ * The gerai bears `absorbIdr` of a price that rose after the customer paid (spec 02 §2): added to the outlet-funded
+ * promo, so the counter amount and the margin drop by exactly that. Throws `PROMO_EXCEEDS_DUE` above the promo cap.
+ */
+export function absorbShortfall(q: QuoteResult, c: QuoteCard, absorbIdr: number): { q: QuoteResult; card: QuoteCard } {
+  const input = { ...q.input, promoIdr: q.input.promoIdr + absorbIdr }
+  return { q: { ...q, input }, card: buildCard(c, c, input, c.assignedBps) }
+}
+
 /** Frozen snapshot of the chosen card for an allocated INV slug (create-order sends these values unchanged). */
 export function frozenFrom(slug: string, q: QuoteResult, c: QuoteCard): FrozenQuote {
   const { input } = q
