@@ -46,7 +46,8 @@ Four layers:
 
 Creating the production bucket needs the owner's approval. Order matters: the deploy scripts pass
 `--no-experimental-provision`, so a deploy with a missing bucket fails instead of creating one without a location or lock.
-For the same reason never run a bare `wrangler deploy --env <env>`.
+For the same reason never run a bare `wrangler deploy --env <env>`. The failure comes after the D1 control migrations step;
+the previous Worker keeps serving. Create the bucket, then run the same deploy again.
 
 ```sh
 pnpm exec wrangler r2 bucket create geraiexpress-media-backup-<env> --location apac
@@ -68,7 +69,9 @@ off: the bucket holds photos and signatures.
    -d '{"prefix":"t/<tenant>/"}'` — `prefix` is one full original key, one gerai (`t/<tenant>/`) or everything (`t/`).
 2. Answer: `{ copied, existing, failed, complete }`. Repeat while `complete` is `false`. `existing` files were left as they
    are: a damaged file that still exists is not replaced; check it by hand first.
-3. `404 NOT_IN_BACKUP`: nothing with that prefix was ever copied. A lost daily export comes back the same way; then use the
+3. A file that was deleted on purpose (a deletion request) comes back too while its copy still exists. Delete it again after a
+   restore of a whole gerai or of everything.
+4. `404 NOT_IN_BACKUP`: nothing with that prefix was ever copied. A lost daily export comes back the same way; then use the
    restore drill below.
 
 Staging check after the first deploy: upload a test photo, run `media-copy`, save the file's SHA-256, delete the original

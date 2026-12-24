@@ -9,7 +9,7 @@
 //   1. Build SPA bundles + security:bundle-audit (unless --skip-build)
 //   2. Pre-deploy roll-forward check (roll-forward-check.mjs): refuse a tenant schema downgrade, warn on a bump (DEC-254/255)
 //   3. Apply D1 control-plane migrations (`wrangler d1 migrations apply DB --remote --env <env>`)
-//   4. Deploy Worker + static assets (`wrangler deploy --env <env>`)
+//   4. Deploy Worker + static assets (`wrangler deploy --env <env> --no-experimental-provision`)
 //   5. Sweep tenant GeraiVaultDO schema versions & reconcile D1 (`pnpm do:migrate --env <env>`)
 //   6. Verify live liveness probes (`pnpm probes --env <env>`)
 import { execFileSync } from "node:child_process"

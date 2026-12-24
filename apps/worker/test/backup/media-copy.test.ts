@@ -1,10 +1,12 @@
 // Second copy of media and exports (owner decision 2026-12-25): a lost file comes back byte for byte, a second run
 // copies nothing, nothing is ever overwritten, a failure and a stale run raise an alert, and an environment without the
 // backup bucket keeps working and says so in the ops view.
+import { createExecutionContext, createScheduledController, waitOnExecutionContext } from "cloudflare:test"
 import { env, exports } from "cloudflare:workers"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import worker from "../../src/index"
 import { copyIfDue, copyToBackup, mediaCopySignal, restoreFromBackup } from "../../src/cron/media-backup"
-import { mediaCopyStale, MEDIA_COPY_LAST_OK } from "../../src/telemetry/checks"
+import { CHECKS, mediaCopyStale, MEDIA_COPY_LAST_OK } from "../../src/telemetry/checks"
 import { adminSession, ownerGet } from "../onboarding/helpers"
 
 const H = 3600_000
@@ -49,6 +51,28 @@ describe("daily copy to the backup bucket", () => {
     expect(await env.DB.prepare("SELECT 1 FROM alert_state WHERE alert_key = ?").bind(MEDIA_COPY_LAST_OK).first()).toBeNull()
     expect(await copyToBackup(env, NOW, 2)).toEqual({ copied: 2, existing: 2, failed: 0, complete: false })
     expect(await copyToBackup(env, NOW, 2)).toEqual({ copied: 1, existing: 4, failed: 0, complete: true })
+  })
+
+  it("stops after four minutes, before the next five-minute tick", async () => {
+    await seed(media(1))
+    await seed(media(2))
+    let t = NOW
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => t)
+    const slow = new Proxy(env.MEDIA_BACKUP, { get: (b, k) => (k === "put" ? (...a: [string, ReadableStream, R2PutOptions]) => { t += 4 * 60_000; return b.put(...a) } : (Reflect.get(b, k) as (...a: unknown[]) => unknown).bind(b)) })
+    try {
+      expect(await copyToBackup(with_(slow), NOW)).toEqual({ copied: 1, existing: 0, failed: 0, complete: false })
+    } finally {
+      clock.mockRestore()
+    }
+  })
+
+  it("the five-minute cron runs the copy, and the stale check is one of the operator checks", async () => {
+    await seed(media(1))
+    const ctx = createExecutionContext()
+    await worker.scheduled!(createScheduledController({ cron: "*/5 * * * *", scheduledTime: Date.now() }), env, ctx)
+    await waitOnExecutionContext(ctx)
+    expect(await env.MEDIA_BACKUP.head(`media/${media(1)}`)).not.toBeNull()
+    expect(CHECKS).toContain(mediaCopyStale)
   })
 
   it("follows both listings past one page (1,000 keys)", async () => {
