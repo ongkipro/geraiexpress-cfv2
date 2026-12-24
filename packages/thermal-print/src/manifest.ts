@@ -8,7 +8,10 @@ export interface ManifestData {
   outlet: { name: string; address: string | null; phone: string | null }
   courierName: string
   batchId: string
-  handedOverAt: string // already formatted WIB, e.g. "16 Nov 2026 15.40 WIB"
+  /** Formatted WIB, e.g. "16 Nov 2026 15.40 WIB"; `null` = not handed over yet (sheet printed for the courier to sign). */
+  handedOverAt: string | null
+  /** Formatted WIB print time; shown only while `handedOverAt` is `null`. */
+  printedAt: string
   driver: { name: string | null; phone: string | null; vehicleNo: string | null }
   mode: "handed_over" | "dropped_at_branch"
   items: Array<{ inv: string; awb: string; recipientInitials: string; weightGram: number | null }>
@@ -35,7 +38,7 @@ function header(p: PdfPage, d: ManifestData, page: number, pages: number): numbe
   p.text(M, M + 12, 9, d.outlet.name)
   if (d.outlet.address) p.text(M, M + 16.5, 8, d.outlet.address.slice(0, 110))
   if (d.outlet.phone) p.text(M, M + 21, 8, `WA ${d.outlet.phone}`)
-  p.text(W - M, M + 12, 8, d.handedOverAt, { align: "right" })
+  p.text(W - M, M + 12, 8, d.handedOverAt ?? `Dicetak ${d.printedAt} · sebelum serah terima`, { align: "right" })
   p.text(W - M, M + 16.5, 8, `Manifest ${d.batchId.slice(0, 8).toUpperCase()} · hal. ${page}/${pages}`, { align: "right" })
   drawBarcode(p, d.batchId.slice(0, 8).toUpperCase(), W - M - 60, M + 18, 60, 6)
   const y = M + 30
@@ -62,6 +65,7 @@ function footer(p: PdfPage, d: ManifestData, y: number): void {
   p.text(M, by + 6, 9, `Nama: ${d.driver.name ?? "________________"}`)
   p.text(M, by + 11, 9, `HP: ${d.driver.phone ?? "________________"}`)
   p.text(M, by + 16, 9, `No. polisi: ${d.driver.vehicleNo ?? "________________"}`)
+  if (d.handedOverAt === null) p.text(M, by + 21, 9, "Waktu serah: ________________")
   const boxW = 60
   for (const [i, label] of ["Tanda tangan kurir", "Tanda tangan gerai"].entries()) {
     const x = W - M - boxW * (2 - i) - (i === 0 ? 6 : 0)
