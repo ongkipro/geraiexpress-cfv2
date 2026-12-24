@@ -157,6 +157,82 @@ test("Detail Kiriman: a check or a payment the courier refused shows the refusal
   await expect(page.getByText("Pemeriksaan selesai: resi sudah terbit.")).toBeVisible()
 })
 
+test("Detail Kiriman: a payment whose answer was lost and that was then voided never reopens its dialog nor resends its key", async ({ page }, info) => {
+  const { slug } = await seeded(page, "e2e-bayarputus")
+  const keys: string[] = []
+  let drop = true
+  await page.route(`**/api/app/shipments/${slug}/payment`, async (route) => {
+    if ((route.request().postDataJSON() as { op?: string }).op === "void_payment") return route.continue()
+    keys.push(route.request().headers()["idempotency-key"]!)
+    // The server records the payment; the answer never reaches the page.
+    const res = await route.fetch()
+    if (drop) return route.abort()
+    return route.fulfill({ response: res })
+  })
+  await page.goto(`${APP}/kiriman/${slug}`)
+  const mark = page.getByRole("button", { name: "Tandai Lunas", exact: true })
+  const dialog = page.getByRole("dialog", { name: /^Tandai Lunas INV/ })
+  await mark.click()
+  await dialog.getByRole("button", { name: "Simpan Lunas" }).click()
+  await expect(page.getByText(/^Lunas · QRIS/).first()).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  await page.getByRole("button", { name: /^Batalkan kiriman atau pembayaran/ }).click()
+  await page.getByLabel("Alasan pembatalan").fill("salah cara bayar")
+  await page.getByRole("button", { name: "Batalkan Pembayaran" }).click()
+  await page.getByRole("button", { name: "Ya, Batalkan Pembayaran" }).click()
+  await expect(page.getByText("Belum dibayar").first()).toBeVisible()
+  await expect(dialog).toHaveCount(0)
+  drop = false
+  await mark.click()
+  await expect(dialog.getByRole("alert")).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("pay-again.png"), fullPage: true })
+  await dialog.getByRole("button", { name: "Simpan Lunas" }).click()
+  await expect(page.getByText(/ditandai lunas/)).toBeVisible()
+  await expect(page.getByText(/^Lunas · QRIS/).first()).toBeVisible()
+  expect(new Set(keys).size).toBe(2)
+  const { data } = (await (await page.context().request.get(`${APP}/api/app/shipments/${slug}`)).json()) as { data: { shipment: { counter_payment_status: string } } }
+  expect(data.shipment.counter_payment_status).toBe("paid")
+})
+
+test("Detail Kiriman: closing the payment dialog before the re-read still retires the key of a payment that was recorded", async ({ page }) => {
+  const { slug } = await seeded(page, "e2e-bayartutup")
+  const keys: string[] = []
+  let release = () => {}
+  let held: Promise<void> | null = null
+  await page.route(`**/api/app/shipments/${slug}`, async (route) => {
+    await held
+    return route.continue()
+  })
+  await page.route(`**/api/app/shipments/${slug}/payment`, async (route) => {
+    if ((route.request().postDataJSON() as { op?: string }).op === "void_payment") return route.continue()
+    keys.push(route.request().headers()["idempotency-key"]!)
+    if (keys.length > 1) return route.continue()
+    // Recorded, but the answer is lost and the re-read is slow.
+    await route.fetch()
+    held = new Promise((r) => (release = r))
+    return route.abort()
+  })
+  await page.goto(`${APP}/kiriman/${slug}`)
+  const mark = page.getByRole("button", { name: "Tandai Lunas", exact: true })
+  const dialog = page.getByRole("dialog", { name: /^Tandai Lunas INV/ })
+  await mark.click()
+  await dialog.getByRole("button", { name: "Simpan Lunas" }).click()
+  await expect(dialog.getByRole("alert")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+  release()
+  await expect(page.getByText(/^Lunas · QRIS/).first()).toBeVisible()
+  await page.getByRole("button", { name: /^Batalkan kiriman atau pembayaran/ }).click()
+  await page.getByLabel("Alasan pembatalan").fill("salah cara bayar")
+  await page.getByRole("button", { name: "Batalkan Pembayaran" }).click()
+  await page.getByRole("button", { name: "Ya, Batalkan Pembayaran" }).click()
+  await expect(page.getByText("Belum dibayar").first()).toBeVisible()
+  await mark.click()
+  await dialog.getByRole("button", { name: "Simpan Lunas" }).click()
+  await expect(page.getByText(/ditandai lunas/)).toBeVisible()
+  expect(new Set(keys).size).toBe(2)
+})
+
 test("Kasir: a new round after Cek Ongkir Cepat opens blank", async ({ page }) => {
   await seeded(page, "e2e-kosong")
   await page.goto(`${APP}/kasir?tujuan=${AREA}&wilayah=Tebet%20Barat&berat=2000&mode=buyer_bears_fee&cod=150000&layanan=JT`)
@@ -248,13 +324,14 @@ test("Cetak: proof and bulk print wait for the gerai's saved format", async ({ p
   await expect(page.getByRole("button", { name: "10×10", exact: false })).toHaveAttribute("aria-pressed", "true")
 })
 
-test("Kiriman: an INV the courier refused does not offer Tandai Lunas", async ({ page }, info) => {
+test("Kiriman: an INV the courier refused, or whose cancel is not settled, does not offer Tandai Lunas", async ({ page }, info) => {
   const { slug } = await seeded(page, "e2e-tolakdaftar")
   let refused = false
+  let state = "failed"
   await page.route("**/api/app/shipments?*", async (route) => {
     const res = await route.fetch()
     const j = (await res.json()) as { data: { items: Array<Record<string, unknown>> } }
-    for (const r of j.data.items) if (r.slug === slug) Object.assign(r, { dispatch_state: "failed", awb_number: null, courier_refused: refused ? 1 : 0 })
+    for (const r of j.data.items) if (r.slug === slug) Object.assign(r, { dispatch_state: state, awb_number: null, courier_refused: refused ? 1 : 0 })
     await route.fulfill({ response: res, json: j })
   })
   await page.goto(`${APP}/kiriman`)
@@ -265,6 +342,12 @@ test("Kiriman: an INV the courier refused does not offer Tandai Lunas", async ({
   await expect(page.getByRole("link", { name: `INV ${slug.toUpperCase()}` }).first()).toBeVisible()
   await expect(page.getByRole("button", { name: "Tandai Lunas" })).toHaveCount(0)
   await page.screenshot({ path: info.outputPath("list-refused.png"), fullPage: true })
+  // Neither does one whose cancel is not settled.
+  refused = false
+  state = "cancel_unknown"
+  await page.reload()
+  await expect(page.getByText("Pembatalan belum pasti").filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Tandai Lunas" })).toHaveCount(0)
 })
 
 test("Super Admin: after the TOTP step-up the dialog belongs to the button on screen and gives focus back to it", async ({ page }) => {
