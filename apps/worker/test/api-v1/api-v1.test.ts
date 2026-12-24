@@ -285,6 +285,50 @@ describe("/api/v1", () => {
     expect((await v1("/docs", null)).headers.get("content-type")).toContain("text/html")
   })
 
+  it("OpenAPI responses: real 201s, binary labels, and quote/shipment schemas that match the real answers with and without finance:read", async () => {
+    const { ROUTES } = await import("../../src/api-v1")
+    type Media = { schema: { format?: string; properties?: { data: { properties?: Record<string, unknown> } } } }
+    const doc = (await (await v1("/openapi.json", null)).json()) as { paths: Record<string, Record<string, { responses: Record<string, { content: Record<string, Media> }> }>> }
+    const res = (m: string, p: string) => doc.paths[p]![m]!.responses
+    const created = Object.entries(doc.paths).flatMap(([p, ops]) => Object.entries(ops).filter(([, o]) => o.responses["201"]).map(([m]) => `${m} ${p}`))
+    expect(created.sort()).toEqual(["post /bulk-imports", "post /contacts/recipients", "post /contacts/senders", "post /shipments"])
+    expect(res("post", "/shipments")["200"]).toBeUndefined()
+    for (const p of ["/shipments/{slug}/labels", "/labels/bulk"]) expect(res("post", p)["200"]!.content).toEqual({ "application/pdf": { schema: { type: "string", format: "binary" } }, "application/octet-stream": { schema: { type: "string", format: "binary" } } })
+    expect(Object.keys(res("post", "/quotes")["200"]!.content["application/json"]!.schema.properties!.data.properties!)).toEqual(["cards", "medals", "quoted_at", "expires_at"])
+
+    const t = await checkoutGerai("apiskema")
+    const scopes = ["rates:read", "shipments:draft", "shipments:issue", "tracking:read", "contacts:write"]
+    for (const [i, extra] of [[], ["finance:read"]].entries()) {
+      const k = await key(t.cookie, [...scopes, ...extra], { dailyIssueCapIdr: 1_000_000 })
+      // The documented schema accepts the real answer, on the documented status code.
+      const call = async (method: "GET" | "POST", route: string, path: string, body?: unknown) => {
+        const r = ROUTES.find((x) => x.method === method && x.path === route)!
+        const a = await v1(path, k.token, { method, body, headers: { "idempotency-key": `skema-${i}-${path.length}` } })
+        expect(a.status, `${method} ${route}`).toBe(r.status ?? 200)
+        const { data } = (await a.json()) as { data: Record<string, unknown> }
+        const parsed = r.response!.safeParse(data)
+        expect(parsed.error?.issues ?? [], `${method} ${route}`).toEqual([])
+        return data
+      }
+      const documented = (s: unknown) => Object.keys((s as { shape: Record<string, unknown> }).shape)
+      const q = (await call("POST", "/quotes", "/quotes", { destination_area_id: DEST, length_cm: 30, width_cm: 20, height_cm: 15 })) as { cards: Array<Record<string, unknown>> }
+      const quoteShape = ROUTES.find((x) => x.path === "/quotes")!.response as unknown as { shape: { cards: { element: unknown } } }
+      expect(documented(quoteShape.shape.cards.element)).toEqual(expect.arrayContaining(Object.keys(q.cards[0]!)))
+      expect(q.cards.find((c) => c.serviceCode === "JNE")).toMatchObject({ volumetricDivisor: 4000, billableWeightGram: 2250 })
+      expect(q.cards.find((c) => c.serviceCode === "JT")).toMatchObject({ volumetricDivisor: 6000, billableWeightGram: 1500 })
+      const d = (await call("POST", "/shipments", "/shipments", { destination_area_id: DEST, service_code: "JT", sender_id: t.sender, recipient_id: t.recipient, content: "Pakaian" })) as { slug: string }
+      await call("GET", "/shipments/{slug}", `/shipments/${d.slug}`)
+      await post(`/shipments/${d.slug}/parties`, t.cookie, { prohibitedAck: true })
+      expect(await call("POST", "/shipments/{slug}/issue", `/shipments/${d.slug}/issue`)).toMatchObject({ state: "issued" })
+      await call("GET", "/shipments/{slug}", `/shipments/${d.slug}`)
+      const l = (await call("GET", "/shipments", "/shipments")) as { items: Array<Record<string, unknown>> }
+      const listShape = ROUTES.find((x) => x.method === "GET" && x.path === "/shipments")!.response as unknown as { shape: { items: { element: unknown } } }
+      expect(documented(listShape.shape.items.element)).toEqual(expect.arrayContaining(Object.keys(l.items[0]!)))
+      const label = await v1(`/shipments/${d.slug}/labels`, k.token, { method: "POST", body: { format: "roll_58mm" } })
+      expect([label.status, label.headers.get("content-type")]).toEqual([200, "application/octet-stream"])
+    }
+  })
+
   it("route scan: every route has a known scope and no counter-payment path (fixture goes red)", async () => {
     const { ROUTES } = await import("../../src/api-v1")
     const { SCOPES } = await import("../../src/api-v1/keys")

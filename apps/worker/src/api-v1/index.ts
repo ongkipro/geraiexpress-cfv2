@@ -31,6 +31,12 @@ interface Route {
   query?: z.ZodObject
   body?: z.ZodType
   idempotent?: boolean
+  /** Success status when it is not 200. */
+  status?: 201
+  /** Schema of `data` in the success envelope; documentation only, checked against real answers in the tests. */
+  response?: z.ZodType
+  /** Binary answers: the media types returned instead of the JSON envelope. */
+  produces?: string[]
   handler: Handler
 }
 
@@ -72,6 +78,120 @@ const DraftBody = QuoteBody.extend({
 const ContactBody = z.object({ name: z.string().min(1).max(80), phone: z.string().min(6).max(20), street: z.string().max(200).optional(), area_id: AREA.optional(), area_label: z.string().max(200).optional(), postal_code: z.string().regex(/^\d{5}$/).optional() })
 const LabelBody = z.object({ format: z.enum(["label_10x15_with_stub", "label_10x10", "label_10x15", "roll_58mm"]).default("label_10x15_with_stub"), reprint_reason: z.string().min(3).max(200).optional() })
 
+// ---- Response shapes (spec 08 §1). Open objects: a new field is not a breaking change. Fields marked optional are left
+// out for keys without `finance:read`.
+
+const idr = z.number().int().describe("Rupiah")
+const ms = z.number().int().describe("Unix time in milliseconds")
+const CardResponse = z.looseObject({
+  serviceCode: z.string(),
+  courierCode: z.string(),
+  courierName: z.string(),
+  name: z.string(),
+  serviceClass: z.enum(["regular", "cargo"]),
+  billableWeightGram: z.number().int(),
+  volumetricDivisor: z.union([z.literal(6000), z.literal(4000)]).describe("Volumetric weight in kg = L × W × H (cm) / this divisor"),
+  eta: z.string().nullable(),
+  dropOffOnly: z.boolean(),
+  minipack: z.boolean(),
+  available: z.boolean(),
+  unavailableReason: z.string().nullable().describe("Indonesian reason; every amount is 0 when `available` is false"),
+  publishShippingIdr: idr,
+  codFeeIdr: idr,
+  counterDueIdr: idr,
+  codCollectionTotalIdr: idr,
+  senderCodPayableIdr: idr,
+})
+const FINANCE_ONLY = "Only with `finance:read`"
+const QuotesResponse = z.looseObject({
+  cards: z.array(
+    CardResponse.extend({
+      providerNetShippingIdr: idr.optional().describe(FINANCE_ONLY),
+      observedBps: z.number().int().nullable().optional().describe(FINANCE_ONLY),
+      assignedBps: z.number().int().nullable().optional().describe(FINANCE_ONLY),
+      effectiveGeraiCostIdr: idr.optional().describe(FINANCE_ONLY),
+      estimatedProfitIdr: idr.optional().describe(FINANCE_ONLY),
+    }),
+  ),
+  medals: z.looseObject({ termurah: z.string().nullable(), tercepat: z.string().nullable(), cairTerbesar: z.string().nullable() }).describe("Service code of the cheapest, the fastest and the largest COD payout"),
+  quoted_at: ms,
+  expires_at: ms,
+})
+const DraftResponse = z.looseObject({ slug, inv: z.string(), expires_at: ms, card: CardResponse, counter_url: z.string() })
+const ShipmentListResponse = z.looseObject({
+  items: z.array(
+    z.looseObject({
+      slug,
+      created_at: ms,
+      issued_at: ms.nullable(),
+      courier_code: z.string(),
+      service_code: z.string(),
+      awb_number: z.string().nullable(),
+      print_count: z.number().int(),
+      sender: z.string().nullable(),
+      sender_brand: z.string().nullable(),
+      recipient: z.string().nullable(),
+      recipient_area: z.string().nullable(),
+      cod_fee_mode: z.string(),
+      counter_due_idr: idr,
+      cod_collection_total_idr: idr,
+      counter_payment_status: z.string(),
+      counter_payment_method: z.string().nullable(),
+      status: z.string(),
+      dispatch_state: z.string(),
+      bulk_batch_id: z.string().nullable(),
+      effective_gerai_cost_idr: idr.nullable().optional().describe(FINANCE_ONLY),
+      estimated_margin_idr: idr.nullable().optional().describe(FINANCE_ONLY),
+    }),
+  ),
+  next_cursor: z.string().nullable(),
+})
+const ShipmentResponse = z.looseObject({
+  shipment: z
+    .looseObject({
+      slug,
+      courier_code: z.string().nullable(),
+      service_code: z.string().nullable(),
+      awb_number: z.string().nullable(),
+      status: z.string(),
+      dispatch_state: z.string(),
+      dispatch_error: z.string().nullable().describe("Indonesian"),
+      cod_fee_mode: z.string().nullable(),
+      actual_weight_gram: z.number().int().nullable(),
+      billable_weight_gram: z.number().int().nullable(),
+      counter_due_idr: idr.nullable(),
+      cod_collection_total_idr: idr.nullable(),
+      counter_payment_status: z.string(),
+      created_at: ms,
+      updated_at: ms,
+      issued_at: ms.nullable(),
+      cancelled_at: ms.nullable(),
+    })
+    .describe("The fields to rely on; the answer carries more columns of the record"),
+  quote: z
+    .looseObject({
+      service_code: z.string(),
+      service_class: z.string(),
+      actual_weight_gram: z.number().int(),
+      length_cm: z.number().int().nullable(),
+      width_cm: z.number().int().nullable(),
+      height_cm: z.number().int().nullable(),
+      volumetric_divisor: z.number().int(),
+      billable_weight_gram: z.number().int(),
+      publish_shipping_idr: idr,
+      cod_fee_idr: idr,
+      counter_due_idr: idr,
+      cod_collection_total_idr: idr,
+      quoted_at: ms,
+      expires_at: ms,
+    })
+    .nullable(),
+  events: z.array(z.looseObject({ source: z.string(), raw_category: z.string().nullable(), mapped_status: z.string().nullable(), status_text: z.string().nullable(), event_at: ms, event_at_text: z.string().nullable() })),
+  preflight: z.looseObject({ balance_sufficient: z.boolean().nullable() }),
+})
+const DispatchResponse = z.looseObject({ state: z.string().describe("`dispatch_state` after the call, e.g. `issued` or `provider_unpaid_hold`"), awb: z.string().nullable() })
+const LABEL_TYPES = ["application/pdf", "application/octet-stream"]
+
 export const ROUTES: Route[] = [
   {
     method: "GET",
@@ -88,6 +208,7 @@ export const ROUTES: Route[] = [
     summary: "Bandingkan tarif ekspedisi",
     description: "Customer tariffs; net cost and margin only with `finance:read`.",
     body: QuoteBody,
+    response: QuotesResponse,
     handler: async (c) => {
       const b = c.body as z.infer<typeof QuoteBody>
       const input = parseQuoteInput(toQuoteInput(b), await originOf(c.env, c.key.tenantId))
@@ -102,6 +223,8 @@ export const ROUTES: Route[] = [
     scope: "shipments:draft",
     summary: "Buat draf INV (pra-pesan) untuk ditimbang & dibayar di kasir",
     body: DraftBody,
+    status: 201,
+    response: DraftResponse,
     handler: async (c) => {
       const b = c.body as z.infer<typeof DraftBody>
       const input = parseQuoteInput(toQuoteInput(b), await originOf(c.env, c.key.tenantId))
@@ -126,6 +249,7 @@ export const ROUTES: Route[] = [
     scope: "tracking:read",
     summary: "Daftar kiriman",
     query: z.object({ tab: z.enum(["semua", "belum-dibayar", "menunggu-saldo", "pickup", "kendala", "retur"]).optional(), q: z.string().max(60).optional(), awb: z.string().max(40).optional(), cursor: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(100).optional() }),
+    response: ShipmentListResponse,
     handler: async (c) => {
       const now = Date.now()
       const r = await vaultFor(c.env, c.key.tenantId).shipmentList(c.key.tenantId, { tab: (c.query.get("tab") as "semua") ?? "semua", q: c.query.get("awb") ?? c.query.get("q") ?? "", fromMs: now - 180 * 86_400_000, toMs: now + 60_000, courier: null, printed: "semua", cursor: c.query.get("cursor"), limit: Number(c.query.get("limit") ?? 50) })
@@ -138,6 +262,7 @@ export const ROUTES: Route[] = [
     path: "/shipments/{slug}",
     scope: "tracking:read",
     summary: "Detail kiriman",
+    response: ShipmentResponse,
     handler: async (c) => {
       const r = await vaultFor(c.env, c.key.tenantId).shipmentDetail(c.key.tenantId, slug.parse(c.params.slug), c.actor)
       if (!r.ok) return vaultErr(r)
@@ -152,6 +277,7 @@ export const ROUTES: Route[] = [
     scope: "shipments:issue",
     summary: "Terbitkan resi di Mengantar (Idempotency-Key wajib)",
     idempotent: true,
+    response: DispatchResponse,
     handler: async (c) => {
       const s = slug.parse(c.params.slug)
       const vault = vaultFor(c.env, c.key.tenantId)
@@ -170,6 +296,7 @@ export const ROUTES: Route[] = [
     scope: "shipments:issue",
     summary: "Bayar kiriman yang menunggu saldo Mengantar",
     idempotent: true,
+    response: DispatchResponse,
     handler: async (c) => {
       const s = slug.parse(c.params.slug)
       // Paying a held batch spends Mengantar balance: each held INV counts once against this key's cap (an INV the
@@ -184,7 +311,9 @@ export const ROUTES: Route[] = [
     path: "/shipments/{slug}/labels",
     scope: "shipments:issue",
     summary: "Label 100 mm (PDF) atau roll 58 mm (ESC/POS)",
+    description: "PDF for the 100 mm formats, raw ESC/POS bytes for `roll_58mm`.",
     body: LabelBody,
+    produces: LABEL_TYPES,
     handler: async (c) => labels(c, [slug.parse(c.params.slug)]),
   },
   {
@@ -192,7 +321,9 @@ export const ROUTES: Route[] = [
     path: "/labels/bulk",
     scope: "shipments:issue",
     summary: "Gabungkan label 1–50 INV dalam satu PDF",
+    description: "PDF for the 100 mm formats, raw ESC/POS bytes for `roll_58mm`.",
     body: LabelBody.extend({ slugs: z.array(slug).min(1) }),
+    produces: LABEL_TYPES,
     handler: async (c) => {
       const b = c.body as { slugs: string[] }
       if (b.slugs.length > 50) throw new AppError(422, "BULK_LIMIT_EXCEEDED", "Maksimal 50 kiriman per cetak.")
@@ -205,6 +336,8 @@ export const ROUTES: Route[] = [
     scope: "shipments:issue",
     summary: "Unggah Paket Massal (CSV atau baris JSON, ≤ 200)",
     body: z.object({ sender_id: z.string().uuid(), service_code: z.string().min(2).max(30), cod_fee_mode: z.enum(["none", "buyer_bears_fee", "sender_bears_fee", "cod_all_in"]).default("none"), csv: z.string().max(1_048_576).optional(), rows: z.array(z.record(z.string(), z.union([z.string(), z.number()]))).max(200).optional() }),
+    status: 201,
+    response: z.looseObject({ id: z.string() }),
     handler: async (c) => {
       const b = c.body as { sender_id: string; service_code: string; cod_fee_mode: string; csv?: string; rows?: Array<Record<string, string | number>> }
       let rows: Array<{ raw: Record<string, string>; valid: ReturnType<typeof validateRow> extends infer V ? (V extends { ok: true; row: infer R } ? R : never) | null : never; errors: string[] }>
@@ -273,6 +406,7 @@ export const ROUTES: Route[] = [
     path: "/contacts/senders",
     scope: "contacts:write",
     summary: "Tambah pengirim",
+    status: 201,
     description: "`wa_verified_*` is read-only over the API.",
     body: ContactBody.extend({ store_name: z.string().max(60).optional() }),
     handler: async (c) => {
@@ -293,6 +427,7 @@ export const ROUTES: Route[] = [
     path: "/contacts/recipients",
     scope: "contacts:write",
     summary: "Tambah penerima",
+    status: 201,
     body: ContactBody.extend({ street: z.string().min(5).max(200), area_id: AREA }),
     handler: async (c) => {
       const b = c.body as z.infer<typeof ContactBody>
@@ -501,6 +636,12 @@ export async function handleApiV1(request: Request, env: Env, exec: ExecutionCon
 
 const ErrorSchema = { type: "object", properties: { ok: { const: false }, error: { type: "object", properties: { code: { type: "string" }, message: { type: "string", description: "Indonesian, user-facing" }, field_errors: { type: "object", additionalProperties: { type: "string" } } }, required: ["code", "message"] } }, required: ["ok", "error"] }
 
+/** JSON Schema of a response, without the per-schema dialect marker (the document declares it once). */
+const schemaOf = (s: z.ZodType) => {
+  const { $schema: _dialect, ...schema } = z.toJSONSchema(s)
+  return schema
+}
+
 export function openApi(server: string): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {}
   for (const r of ROUTES) {
@@ -515,7 +656,12 @@ export function openApi(server: string): Record<string, unknown> {
       security: [{ bearer: [r.scope] }],
       parameters: [...params, ...query, ...headers],
       responses: {
-        "200": { description: "OK", content: { "application/json": { schema: { type: "object", properties: { ok: { const: true }, data: {} }, required: ["ok", "data"] } } } },
+        [String(r.status ?? 200)]: {
+          description: r.status === 201 ? "Created" : "OK",
+          content: r.produces
+            ? Object.fromEntries(r.produces.map((t) => [t, { schema: { type: "string", format: "binary" } }]))
+            : { "application/json": { schema: { type: "object", properties: { ok: { const: true }, data: r.response ? schemaOf(r.response) : {} }, required: ["ok", "data"] } } },
+        },
         "401": { description: "Kunci API tidak valid", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
         "403": { description: "Scope kurang", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
         "422": { description: "Data tidak valid", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
