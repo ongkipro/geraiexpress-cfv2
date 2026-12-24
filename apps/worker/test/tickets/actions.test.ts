@@ -177,7 +177,7 @@ describe("reply", () => {
 
   it("an appeal on a delivered parcel comes back Closed but stays Diproses, keeps the timer and counts on Beranda", async () => {
     const t = await tiketGerai("tiketbanding")
-    mockOrders.set("JX0000007001", { cnote_no: "JX0000007001", ORDER_ID: "ORD-b1", statusCategory: "DELIVERED", history: [] })
+    mockOrders.set("JX0000007001", { cnote_no: "JX0000007001", ORDER_ID: "ORD-b1", status: "DELIVERED", history: [] })
     mockSeedTicket(t.key, { ticketId: "TA0000001", trackingId: "JX0000007001", type: "damaged", status: "Replied", claimResult: "Disapproved", lastReplyFrom: "MENGANTAR" })
     type L = { data: { items: Array<{ ticketId: string }>; counts: Record<string, number> } }
     const tab = async (id: string) => (await json<L>(await appGet(`/tickets?tab=${id}`, t.cookie))).data
