@@ -39,7 +39,9 @@ export const mockFaults: {
   registerRefused?: "PHONE_NOT_ALLOWED" | "INVALID_PHONE" | "INVALID_EMAIL"
   regenerate?: "timeout_after_apply" | "timeout_before_apply" | "error" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
   apiKey?: "timeout" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
-  order?: "timeout_after_create" | "odd_status_after_create" | "timeout_then_refused" | "timeout_then_rate_limited" | "rate_limited" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400" | "courier_refused" | "awb_pending"
+  order?: "timeout_after_create" | "odd_status_after_create" | "timeout_then_refused" | "timeout_then_rate_limited" | "rate_limited" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400" | "courier_refused" | "awb_pending" | "cod_no_resi"
+  /** The next `POST /order` answers exactly this and creates nothing. */
+  orderRefusal?: { status: number; body: Record<string, unknown> }
   deleteOrder?: "timeout_after_delete" | "timeout_before_delete" | "refused" | "skipped"
   readBack?: "timeout"
   /** Every estimate fails while set. */
@@ -48,15 +50,16 @@ export const mockFaults: {
   readBackFailFor?: Set<string>
   /** `GET /order` for these order ids shows them still unpaid (a lagging provider view) while set. */
   readBackLagFor?: Set<string>
-  /** `"error"`: the next page fails; `"error_on_cursor"`: the next page after the first one fails. */
-  invoices?: "error" | "error_on_cursor"
+  /** `"error"`: the next page fails; `"error_on_cursor"`: the next page after the first one fails; `"timeout"`: no answer
+   *  in time (once); `"forbidden"`: the key has no `Check balance` permission (while set). */
+  invoices?: "error" | "error_on_cursor" | "timeout" | "forbidden"
   /** Optional top-level `balance` returned by `GET /invoices` when no cleared invoice exists (tests `topBalance` fallback). */
   topBalance?: number
   /** Top-level current `balance` of `GET /invoices`, whatever the rows say. */
   currentBalance?: number
   /** `live_low_balance`: live Mengantar's exact HTTP 400 `"balance is not enough"` (no `code`). `failed_after_pay` /
    *  `failed_before_pay`: the documented 400 `PAY_UNPAID_FAILED`, with the orders already paid or not. */
-  payUnpaid?: "live_low_balance" | "in_progress" | "timeout" | "unresolved" | "failed_after_pay" | "failed_before_pay"
+  payUnpaid?: "live_low_balance" | "in_progress" | "timeout" | "unresolved" | "failed_after_pay" | "failed_before_pay" | "not_allowed"
   /** `sellers/list` ignores the externalUserId filter and returns every seller (loose provider filter). */
   listIgnoresFilter?: true
   /** Every Public API call answers `403 IP_NOT_ALLOWED` (DEC-232 alert drill). */
@@ -293,6 +296,11 @@ export const mockFetch: typeof fetch = async (input, init) => {
       throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     }
     if (fault === "rate_limited") return json(429, { success: false, message: "Too Many Requests" })
+    if (mockFaults.orderRefusal) {
+      const { status, body: answer } = mockFaults.orderRefusal
+      delete mockFaults.orderRefusal
+      return json(status, answer)
+    }
     if (fault === "unavailable") return json(503, { success: false, code: "IDEMPOTENCY_UNAVAILABLE", message: "unavailable" })
     const prior = idempotent.get(key)
     if (prior) return new Response(JSON.stringify(prior.body), { status: prior.status, headers: { "content-type": "application/json", "idempotent-replayed": "true" } })
@@ -332,11 +340,12 @@ export const mockFetch: typeof fetch = async (input, init) => {
       return json(403, { success: false, message: "Pos Indonesia COD is not available for this account", status, deliveredRate: status === "new_seller" ? 0 : status === "insufficient" ? 40 : 70, minimumDeliveredRate: 82 })
     }
     mockSeller.createCalls++
-    // The debit the mock charges: 10.000 per kg (deterministic, independent of the quote mock's tariffs).
-    const cost = 10_000 * Math.max(1, Math.ceil(Number(o.weight ?? 1)))
+    // The debit the mock charges: 10.000 per kg (deterministic, independent of the quote mock's tariffs). A COD order is
+    // not charged when it is created (docs "Unpaid orders"), so it never waits for balance.
+    const cost = o.COD !== undefined ? 0 : 10_000 * Math.max(1, Math.ceil(Number(o.weight ?? 1)))
     const refused = fault === "courier_refused"
     const awbPending = fault === "awb_pending"
-    const paid = !refused && mockSeller.balanceIdr >= cost
+    const paid = !refused && fault !== "cod_no_resi" && mockSeller.balanceIdr >= cost
     if (paid) mockSeller.balanceIdr -= cost
     const batch_id = hex24()
     const order: MockOrder = {
@@ -372,6 +381,11 @@ export const mockFetch: typeof fetch = async (input, init) => {
   }
   if (/^\/api\/public\/[^/]+\/invoices$/.test(p)) {
     mockSeller.invoiceCalls++
+    if (mockFaults.invoices === "forbidden") return json(403, { success: false, message: "Not allowed" })
+    if (mockFaults.invoices === "timeout") {
+      delete mockFaults.invoices
+      throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
+    }
     if (mockFaults.invoices === "error" || (mockFaults.invoices === "error_on_cursor" && url.searchParams.has("cursor"))) {
       delete mockFaults.invoices
       return json(503, { success: false, code: "UPSTREAM_ERROR", message: "unavailable" })
@@ -435,6 +449,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
     }
     const failed = mockFaults.payUnpaid
     delete mockFaults.payUnpaid
+    if (failed === "not_allowed") return json(403, { success: false, code: "NOT_ALLOWED", message: "Not allowed" })
     if (failed === "failed_before_pay") return json(400, { success: false, code: "PAY_UNPAID_FAILED", message: "Error on payUnpaid" })
     const hit = [...mockCreated.values()].filter((o) => o.batch_id === body.batch_id && !o.isPaid && !o.isDeleted && o.status !== "error")
     const need = hit.reduce((n, o) => n + o.cost, 0)

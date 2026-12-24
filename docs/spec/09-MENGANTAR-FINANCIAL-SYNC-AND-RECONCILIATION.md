@@ -54,13 +54,40 @@ Query parameters sent by the SDK (`packages/mengantar-sdk/src/public/client.ts`)
 
 When seller balance is insufficient on Non-COD `POST /order`, Mengantar returns HTTP 200 with `ORDER_ID`, `batch` (code), `batch_id` (**24-hex `_id`**), `isPaid: false`, and `cnote_no: null` (verified live 2026-11-26). Calling `POST /order/pay-unpaid` while balance is still insufficient returns HTTP `400 {"success":false,"message":"balance is not enough"}` (no `code` field); `GeraiVaultDO.payUnpaid` maps both `INSUFFICIENT_BALANCE` and message patterns (`balance is not enough` / `saldo tidak cukup`) to HTTP `402 INSUFFICIENT_BALANCE` with the Indonesian message.
 
-1. **Role-Safe Pre-Flight Warning (Never Leaks Balance to Cashiers):**
-   - API returns boolean `balance_sufficient` to POS.
-   - **`Gerai Admin` sees:** *"Saldo Mengantar tercatat Rp12.000, estimasi debet Rp19.200."*
-   - **`Kasir` sees only:** *"Saldo pengiriman gerai belum mencukupi untuk menerbitkan AWB sekarang. Kiriman akan disimpan sebagai Menunggu Saldo — silakan beri tahu pemilik gerai."* (Zero balance or net-cost numbers exposed, preserving `AGENTS.md §3.4`).
+Only a **Non-COD** order can be in this state. A COD order without a resi, also one with `isPaid: false`, is `reconciliation_needed` and is read back; `payUnpaid` refuses it (`409 COD_NOT_PAYABLE`), and a COD hold stored before this rule moves there on its next read-back.
+
+1. **Balance advice before issuing (role-safe, advisory):**
+   - Non-COD only: Mengantar does not charge a COD order at creation, so COD never gets the advice and never waits for balance. The issue button is never disabled by it.
+   - **What is compared:** Mengantar's own balance against the debit (`provider_net_shipping_idr` + insurance). The return reserve lowers `Saldo Aman` only (spec 02 §4); Mengantar does not hold it back. For a held INV the debit is that of its whole held batch; for a Paket Massal in state `ready` it is the sum of its Non-COD rows, and one row with an unknown cost makes the total unknown (`NULL`, not 0).
+   - **How fresh:** `GET /invoices?size=1` on demand (`balance` is the current one), 3 s timeout, one call at a time per gerai, never polled. A known balance that covers the debit costs no call. A low balance is claimed only from a value at most 60 s old; after an `INSUFFICIENT_BALANCE`, a new hold or `Cek Saldo` at most 10 s. A failed try is reused for the same time and claims nothing (`balance_sufficient: null`); issuing goes on. The read time shown is the newer of this read and the last finance sync; the read itself is not a finance sync and leaves `last_invoice_synced_at` alone.
+   - **`Gerai Admin` sees:** *"Saldo Mengantar Rp12.000 (dicek 14.05 WIB), perkiraan potongan Rp19.200. Resi mungkin menunggu saldo. Kiriman COD tetap bisa dikirim."* with `Cek Saldo` (`POST /api/app/balance/refresh`, owner only). A `403` on the read says *"Saldo belum bisa dibaca: periksa izin Check balance pada API key di Mengantar."*
+   - **`Kasir` sees only:** *"Saldo pengiriman gerai sepertinya belum cukup, jadi resi mungkin menunggu saldo. Beri tahu pemilik gerai. Kiriman COD tetap bisa dikirim."* The API sends a Kasir the boolean alone (`balance_sufficient`, and `balanceSufficient` per Non-COD card of `/quotes`); balance, debit, read time and read error are owner-only keys (`AGENTS.md §3.4`).
 2. **Crash-Safe `pay-unpaid` Settlement:**
    - Because repeat-call idempotency on an already-paid batch is treated as **non-idempotent**, `GeraiVaultDO` serializes per batch (`pay:<batch_id>`), writes a `pay_unpaid` `in_flight` journal before calling `{ courier, batch_id: mengantar_batch_object_id }`, and **always reads back `GET /order?order_id=`** per member before retrying or unlocking label printing. A 400 `PAY_UNPAID_FAILED` may follow a partial payment: every member is read back, paid ones are issued, and the rest may be paid again with a new key only after a clean read-back.
-3. **Recovery after a finance sync (`recoverUnpaid`):** held INVs are read back first, whatever the balance (at most 20 a run, least recently read first): one with an AWB is recorded as issued, one the courier refused (`status: "error"`) becomes `failed`. Then the oldest held Non-COD batches the synced balance covers are paid once each, and only when every held INV of the batch was read back as unpaid in the same run (one beyond the 20 is read right before its payment). COD orders are not charged at creation, so they never count in that need and are never paid automatically; a suspended gerai is read back but never paid by the system (TASK-770); an order Mengantar already reports `isPaid: true` without an AWB is journaled as an accepted payment, so neither a click nor a later run pays it, and is left to the read-back.
+3. **Recovery after a finance sync (`recoverUnpaid`):** held INVs are read back first, whatever the balance (at most 20 a run, least recently read first): one with an AWB is recorded as issued, one the courier refused (`status: "error"`) becomes `failed`. Then the oldest held Non-COD batches the synced balance covers are paid once each, and only when every held INV of the batch was read back as unpaid in the same run (one beyond the 20 is read right before its payment). COD orders are not charged at creation, so they are never held, never count in that need and are never paid; a suspended gerai is read back but never paid by the system (TASK-770); an order Mengantar already reports `isPaid: true` without an AWB is journaled as an accepted payment, so neither a click nor a later run pays it, and is left to the read-back.
+
+### 3.2 Why there is no resi (`cause`)
+
+One rule (`apps/worker/src/do/gerai-vault/dispatch/cause.ts`) names the cause for the INV page, issue and pay answers, Paket Massal rows, label printing, the pickup scan and API v1 / MCP (`cause` + Indonesian `cause_message`). It reads recorded evidence only (dispatch state, COD mode, payment journal, code of the last refused create) and never guesses. The text is the same for both roles and holds no amount.
+
+| `cause` | When | What the operator does |
+|---|---|---|
+| `balance` | Non-COD hold, no accepted or unresolved payment | owner tops up, then `Bayar ke Mengantar & Terbitkan Resi` |
+| `awb_pending` | Mengantar accepted the payment, no AWB read back yet | wait; never pay again |
+| `unknown` | reconciliation, unresolved payment or cancel, COD without a resi | wait or check again; never create it again |
+| `courier` | the courier refused the created order | cancel the INV, new shipment with another courier |
+| `access` | `KEY_REJECTED` (`403 Not allowed`, bare or `NOT_ALLOWED`) or `ACCESS_BLOCKED` (`IP_NOT_ALLOWED`, `Forbidden`) | owner checks `Pengaturan › Mengantar`, or GeraiExpress admin |
+| `route`, `limit`, `cod_rule`, `address_data`, `pickup`, `busy` | the named refusal of the create | as the stored text says |
+| `unrecognized` | refused with a text no rule knows | contact the admin; do not repeat |
+| `not_issued`, `in_progress`, `cancelled` | draft, request running, cancelled | issue it, wait, nothing |
+
+- Refusals are recognised by status, then by the documented texts in `message`, `errors` (English) and `errorsFront` (Indonesian); these are matched, never displayed. `429` and an uncoded `409` are `PROVIDER_BUSY`. `IDEMPOTENCY_REQUEST_IN_PROGRESS` on a create is an unknown result, not a refusal. A refused pickup slot is forgotten, so the next issue books a new one.
+- An access refusal answers `409 KEY_REJECTED` / `409 ACCESS_BLOCKED` on issue (order, pickup address, pickup slot) and on pay. `KEY_REJECTED` starts the key read-back of spec 10 §4.4, at most once per 6 h.
+
+### 3.3 Paket Massal
+
+- `summary` puts every created INV in one group: `Terbit · Menunggu saldo · Ditolak · Belum pasti · Belum dikirim · Dibatalkan`. A held INV is not issued. Rows show the cause of the INV as it is now, not the error stored when it was tried.
+- An access refusal stops the run: that row and the rest stay unattempted, the batch stays `dispatching`. It goes on at once when the read-back brought a new key, otherwise when the open batch page asks again (5 min after its last progress). `PROVIDER_BUSY` pauses the run like the issue rate limit.
 
 ---
 

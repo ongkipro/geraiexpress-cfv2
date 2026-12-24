@@ -42,7 +42,7 @@ describe("pickup manifest", () => {
     expect((await scan(`INV ${jtUnpaid.slug.toUpperCase()}`)).scan).toMatchObject({ result: "added", warning: "Belum dibayar pelanggan — tagih dulu." })
     expect((await scan(sc.awb!)).scan).toMatchObject({ result: "blocked", code: "WRONG_COURIER", message: "SALAH KURIR! Paket ini milik SiCepat, bukan J&T." })
     expect((await scan(cancelled.slug)).scan).toMatchObject({ result: "blocked", code: "CANCELLED" })
-    expect((await scan(held.slug)).scan).toMatchObject({ result: "blocked", code: "NO_AWB" })
+    expect((await scan(held.slug)).scan).toMatchObject({ result: "blocked", code: "NO_AWB", message: expect.stringMatching(/^Resi belum terbit karena saldo Mengantar.* Jangan serahkan ke kurir\.$/) })
     expect((await scan("JX0000000000")).scan).toMatchObject({ result: "blocked", code: "NOT_FOUND" })
     const v = await scan(jt.awb!)
     expect(v.batch.scanned_count).toBe(2)

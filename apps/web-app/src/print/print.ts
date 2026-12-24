@@ -61,13 +61,19 @@ export class PrintError extends Error {
   }
 }
 
-export async function fetchPrint(body: { slugs: string[]; format: Format; reason?: string; part?: "proof"; preview?: boolean; density?: "normal" | "tebal"; as?: "svg" }): Promise<{ blob: Blob; refused: number }> {
+export async function fetchPrint(body: { slugs: string[]; format: Format; reason?: string; part?: "proof"; preview?: boolean; density?: "normal" | "tebal"; as?: "svg" }): Promise<{ blob: Blob; refused: number; reasons: Array<{ message: string; slugs: string[] }> }> {
   const res = await fetch("/api/app/print", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
   if (!res.ok) {
     const j = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null
     throw new PrintError(j?.error?.code ?? "PRINT_FAILED", j?.error?.message ?? "Gagal menyiapkan label.")
   }
-  return { blob: await res.blob(), refused: Number(res.headers.get("x-refused") ?? "0") }
+  let reasons: Array<{ message: string; slugs: string[] }> = []
+  try {
+    reasons = JSON.parse(decodeURIComponent(res.headers.get("x-refused-detail") ?? "[]")) as typeof reasons
+  } catch {
+    // The count below still says that something was skipped.
+  }
+  return { blob: await res.blob(), refused: Number(res.headers.get("x-refused") ?? "0"), reasons }
 }
 
 /** Renders a real, scannable Code 128 SVG with 10-module quiet zones on both sides (for 58 mm preview & USB print). */

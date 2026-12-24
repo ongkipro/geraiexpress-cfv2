@@ -309,6 +309,8 @@ describe("/api/v1", () => {
     expect(res("post", "/shipments")["200"]).toBeUndefined()
     for (const p of ["/shipments/{slug}/labels", "/labels/bulk"]) expect(res("post", p)["200"]!.content).toEqual({ "application/pdf": { schema: { type: "string", format: "binary" } }, "application/octet-stream": { schema: { type: "string", format: "binary" } } })
     expect(Object.keys(res("post", "/quotes")["200"]!.content["application/json"]!.schema.properties!.data.properties!)).toEqual(["cards", "medals", "quoted_at", "expires_at"])
+    const issueShape = res("post", "/shipments/{slug}/issue")["200"]!.content["application/json"]!.schema.properties!.data.properties!
+    expect(Object.keys(issueShape)).toEqual(["state", "awb", "cause", "cause_message"])
 
     const t = await checkoutGerai("apiskema")
     const scopes = ["rates:read", "shipments:draft", "shipments:issue", "tracking:read", "contacts:write"]
@@ -341,9 +343,10 @@ describe("/api/v1", () => {
       await call("POST", "/bulk-imports", "/bulk-imports", { sender_id: t.sender, service_code: "JT", rows: [{ name: "Rina Contoh" }] })
       const held = await readyInv(t)
       mockSeller.balanceIdr = 0
-      expect(await call("POST", "/shipments/{slug}/issue", `/shipments/${held}/issue`)).toMatchObject({ state: "provider_unpaid_hold" })
+      expect(await call("POST", "/shipments/{slug}/issue", `/shipments/${held}/issue`)).toMatchObject({ state: "provider_unpaid_hold", cause: "balance", cause_message: expect.any(String) })
+      expect(await call("GET", "/shipments/{slug}", `/shipments/${held}`)).toMatchObject({ cause: "balance" })
       mockSeller.balanceIdr = 1_000_000
-      expect(await call("POST", "/shipments/{slug}/pay-unpaid", `/shipments/${held}/pay-unpaid`)).toMatchObject({ state: "issued" })
+      expect(await call("POST", "/shipments/{slug}/pay-unpaid", `/shipments/${held}/pay-unpaid`)).toMatchObject({ state: "issued", cause: null })
       const label = await v1(`/shipments/${d.slug}/labels`, k.token, { method: "POST", body: { format: "roll_58mm" } })
       expect([label.status, label.headers.get("content-type")]).toEqual([200, "application/octet-stream"])
     }

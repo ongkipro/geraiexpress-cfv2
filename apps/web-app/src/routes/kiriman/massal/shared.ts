@@ -1,4 +1,6 @@
 // Shared Paket Massal types and labels (spec 03 §1.3).
+import type { BalanceInfo } from "../../../components/balance-advice"
+
 export interface BulkRow {
   row_no: number
   state: "pending" | "needs_fix" | "ready" | "created"
@@ -19,6 +21,10 @@ export interface BulkRow {
   dispatch_state: string | null
   awb_number: string | null
   dispatch_error: string | null
+  /** Why there is no resi (spec 09 §3.2), from the INV as it is now. */
+  cause: string | null
+  cause_message: string | null
+  dispatch_attempted_at: number | null
   counter_payment_status: string | null
   print_count: number | null
   /** Another INV of the last 24 hours to this recipient, and an earlier row to the same recipient. */
@@ -44,6 +50,10 @@ export interface BulkView {
   sender: { id: string; name: string; phone: string; brand: string | null } | null
   rows: BulkRow[]
   totals: { ongkir: number; codCollected: number; codFee: number; senderPayable: number; due: number; outstanding: number; estimated_margin_idr?: number }
+  /** Every created INV in exactly one group. */
+  summary: { issued: number; waiting_balance: number; rejected: number; unknown: number; not_sent: number; cancelled: number }
+  /** Non-COD rows about to be created against the Mengantar balance; only while the batch is `ready`. */
+  balance: (BalanceInfo & { non_cod_count: number; balance_sufficient: boolean | null; estimated_debit_idr?: number | null }) | null
 }
 export const BATCH_STATE: Record<string, string> = {
   draft: "Perlu diperbaiki",

@@ -175,13 +175,17 @@ describe("unpaid recovery", () => {
     expect(mockSeller.payUnpaidCalls).toBe(0)
   })
 
-  it("whatever the balance: a hold paid in Mengantar's dashboard is adopted, a refused one leaves the queue, COD is never auto-paid", { timeout: 30_000 }, async () => {
+  it("whatever the balance: a hold paid in Mengantar's dashboard is adopted, a refused one leaves the queue, an old COD hold becomes an unknown issue and is never paid", { timeout: 30_000 }, async () => {
     const t = await checkoutGerai("pulihbaca")
     const orderOf = (slug: string) => [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!
     const paidOutside = await held(t)
     const refused = await held(t)
     const cod = await readyInv(t, { mode: "buyer_bears_fee", codGoodsIdr: 100_000 })
+    // A COD hold as the app stored it before COD was known to need no balance.
+    mockFaults.order = "cod_no_resi"
     await post(`/shipments/${cod}/dispatch`, t.cookie, {})
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'provider_unpaid_hold', mengantar_order_code = ?, mengantar_batch_object_id = ? WHERE slug = ?", orderOf(cod).ORDER_ID, orderOf(cod).batch_id, cod))
+    expect(await (await post(`/shipments/${cod}/pay-unpaid`, t.cookie, {})).json()).toMatchObject({ error: { code: "COD_NOT_PAYABLE" } })
     Object.assign(orderOf(paidOutside), { isPaid: true, cnote_no: "JT9999000333", status: "PENDING PICKUP" })
     Object.assign(orderOf(refused), { status: "error", error: "Not covered" })
     expect(await t.vault.recoverUnpaid(t.tenantId)).toMatchObject({ paid: 0 })
@@ -189,13 +193,13 @@ describe("unpaid recovery", () => {
     expect((await detail(t.cookie, refused)).shipment).toMatchObject({ dispatch_state: "failed", awb_number: null })
     const reason = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ error: string | null }>("SELECT error FROM dispatch_journal WHERE slug = ? AND op = 'create_order'", refused).one().error)
     expect(reason).toBe("COURIER_REFUSED: HTTP_200 status=error Not covered")
-    // Balance for everything: the COD hold is still only read back, never paid by the system.
+    expect((await detail(t.cookie, cod)).shipment.dispatch_state).toBe("reconciliation_needed")
+    // Balance for everything: the COD order is still only read back, never paid.
     mockInvoices.push({ _id: "top9", type: "typeAddBalance", status: "statusCleared", amount: 900_000, balanceAmount: 900_000, createdAt: iso(1) })
     await t.vault.financeSync(t.tenantId, "cron")
     expect(mockSeller.payUnpaidCalls).toBe(0)
-    expect((await detail(t.cookie, cod)).shipment.dispatch_state).toBe("provider_unpaid_hold")
     orderOf(cod).cnote_no = "JT9999000444"
-    await t.vault.recoverUnpaid(t.tenantId)
+    await t.vault.reconcileDispatch(t.tenantId, cod)
     expect((await detail(t.cookie, cod)).shipment).toMatchObject({ dispatch_state: "issued", awb_number: "JT9999000444" })
   })
 
@@ -312,11 +316,11 @@ describe("Saldo Aman and pre-flight", () => {
   it("pre-flight: owner sees balance and debit; Kasir only the boolean; never claims without a synced balance", async () => {
     const t = await checkoutGerai("amanpre")
     const slug = await readyInv(t)
-    expect((await detail(t.cookie, slug)).preflight).toEqual({ balance_sufficient: null, synced_balance_idr: null, estimated_debit_idr: expect.any(Number) })
+    expect((await detail(t.cookie, slug)).preflight).toMatchObject({ balance_sufficient: null, synced_balance_idr: null, balance_at: null, estimated_debit_idr: expect.any(Number) })
     mockInvoices.push({ _id: "p1", type: "typeAddBalance", status: "statusCleared", amount: 5_000, balanceAmount: 5_000, createdAt: iso(1) })
     await t.vault.financeSync(t.tenantId, "cron")
     const owner = (await detail(t.cookie, slug)).preflight
-    expect(owner).toMatchObject({ balance_sufficient: false, synced_balance_idr: 5_000 })
+    expect(owner).toMatchObject({ balance_sufficient: false, synced_balance_idr: 5_000, balance_at: expect.any(Number) })
     const k = await appUser("kasir.aman@contoh.test")
     await env.DB.batch([
       env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),

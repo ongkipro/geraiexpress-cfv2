@@ -49,7 +49,7 @@ Desktop ≥ 1024 px:
 
   | Kind | Audience | Raised when | Opens |
   |---|---|---|---|
-  | `provider_unpaid_hold` (waiting) | owner | an order is held for Mengantar balance | `Menunggu Saldo` |
+  | `provider_unpaid_hold` (waiting) | owner | a Non-COD order is held for Mengantar balance | `Menunggu Saldo` |
   | `reconciliation_needed` (waiting) | owner + Kasir | the result of an issue is unknown | `Kendala & Klaim › Gagal Terbit / Diperiksa` |
   | `return_waiting` (waiting) | owner + Kasir | a returned parcel is taken in at the desk | `Meja Retur` |
   | `webhook_inactive` (waiting) | owner | a missed scan marks the webhook `paused` | `Pengaturan › Mengantar` |
@@ -99,7 +99,7 @@ Beranda                                                Hari ini · WIB · Diperb
   `Saldo belum diketahui`, never Rp 0, and the test print is a link that is never ticked. An unverified KYC outcome is
   one information line, never a blocker. The card waits while the Mengantar setup callout is shown; that callout then
   stands alone, still without `Semua beres`. Kasir gets neither the card nor its data.
-- Figures: one row, not tiles. Kasir sees no money (server projection unchanged).
+- Figures: one row, not tiles. Kasir sees no money (server projection unchanged). `Saldo Mengantar aman` says when the balance was read (`dicek 14.05 WIB`).
 - Phone: the three columns stack in that order, each row 44 px; figures wrap 2 per line; the chart sits behind
   `Tampilkan grafik`.
 - Kasir Beranda uses the same card with Kasir rows (unpaid, pickup, saldo, failed, tiket) and the 3 day figures.

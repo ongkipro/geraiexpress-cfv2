@@ -235,6 +235,9 @@ Safe_Available_Balance_Idr  = Synced_Mengantar_Balance_Idr - (Active_Return_Expo
 
 Every Rupiah in `Active_Return_Exposure_Idr` links directly to its contributing `INV` slugs in `/keuangan`.
 
+The reserve is advice about what to keep; Mengantar does not hold it back. The pre-flight before issuing (spec 09 §3.1)
+therefore compares the debit with the raw synced balance, never with `Safe_Available_Balance_Idr`.
+
 ---
 
 ## 5. Server-Enforced Role Field Projection

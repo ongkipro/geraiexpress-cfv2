@@ -4,6 +4,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { ArrowRightIcon, BanknoteIcon, CalculatorIcon, CalendarClockIcon, ChartColumnIcon, ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, ClipboardCheckIcon, ContactIcon, FileClockIcon, GaugeIcon, HourglassIcon, LayersIcon, ListChecksIcon, PackageIcon, PieChartIcon, ReceiptIcon, SearchIcon, TicketIcon, TriangleAlertIcon, TrophyIcon, TruckIcon, type LucideIcon, WalletIcon } from "lucide-react"
 import { paramsOf, periodFromParams, previousOf, rangeLabel, type Period } from "@gx/domain/period"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
+import { readTime } from "../../components/balance-advice"
 import { api, ApiError } from "../../lib/api"
 import { wibClock } from "../../lib/utils"
 import { isOwner, useWorkspace } from "../../shell/workspace"
@@ -318,7 +319,7 @@ function OwnerDashboard() {
         <Figure
           icon={WalletIcon} label="Saldo Mengantar aman"
           value={k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr)}
-          footer={k.balance.synced_balance_idr === null ? "Aktif setelah Keuangan tersambung" : `Saldo ${short(k.balance.synced_balance_idr)} − retur ${short(k.balance.reserve_idr)}`}
+          footer={k.balance.synced_balance_idr === null ? "Aktif setelah Keuangan tersambung" : `Saldo ${short(k.balance.synced_balance_idr)} − retur ${short(k.balance.reserve_idr)}${k.balance.syncedAt ? ` · dicek ${readTime(k.balance.syncedAt)}` : ""}`}
           to="/keuangan"
         />
         <Figure icon={ChartColumnIcon} label="Estimasi Laba" value={short(k.estimated_margin_idr)} footer="Selisih tarif saat resi terbit" to="/keuangan?tab=laba" />

@@ -9,6 +9,7 @@ import { redactString } from "@gx/telemetry"
 import { pickupVolume, type CreateOrderInput, type OrderItem, type PickupVolume } from "@gx/mengantar-sdk"
 import { readShipment, setDispatchStatus, setTimer, markIssued, type ShipmentRow } from "../status"
 import { readRecipient, readSender, type RecipientRow, type SenderRow } from "../contacts"
+import { isAccessCode, REJECTED_PREFIX, UNRECOGNIZED_COPY } from "./cause"
 
 export type DispatchError = { status: number; code: string; message: string; fields?: Record<string, string> }
 
@@ -254,18 +255,22 @@ export type OrderOutcome =
 
 /**
  * What one Mengantar order says about the issue (docs "Read the result"): an AWB = issued; `status: "error"` = the
- * courier refused it (never charged, a top-up cannot issue it); `isPaid: false` = waiting for balance. Anything else
- * without an AWB is not known yet and is read back.
+ * courier refused it (never charged, a top-up cannot issue it); `isPaid: false` on a Non-COD order = waiting for
+ * balance. A COD order is not charged at creation, so its `isPaid: false` says nothing about the balance: like anything
+ * else without an AWB it is not known yet and is read back.
  */
-export function outcomeOf(item: OrderItem, batchId: string | null, batchCode: string | null): OrderOutcome {
+export function outcomeOf(item: OrderItem, batchId: string | null, batchCode: string | null, cod: boolean): OrderOutcome {
   if (item.cnote_no) return { kind: "issued", item, batchId, batchCode }
   if ([item.status, item.statusCategory].some((v) => v?.trim().toLowerCase() === "error")) {
     const reason = typeof item.error === "string" ? providerReason({ message: item.error }) : ""
     return { kind: "rejected", code: "COURIER_REFUSED", message: "kurir menolak kiriman ini sehingga resi tidak terbit. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain.", detail: `HTTP_200 status=error ${reason}`.trim(), order: { item, batchId, batchCode } }
   }
-  if (item.isPaid === false) return { kind: "unpaid", item, batchId, batchCode }
-  return { kind: "ambiguous", reason: "order exists without an AWB and is not reported unpaid" }
+  if (item.isPaid === false && !cod) return { kind: "unpaid", item, batchId, batchCode }
+  return { kind: "ambiguous", reason: cod ? "COD order exists without an AWB" : "order exists without an AWB and is not reported unpaid" }
 }
+
+/** Operator text of a refusal; an access refusal is about the account, so it must not read as "this parcel was refused". */
+export const rejectedMessage = (out: { code: string; message: string }) => (isAccessCode(out.code) ? out.message : REJECTED_PREFIX + out.message)
 
 /** Records a known outcome on the shipment + journal (inside `transactionSync`). */
 export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: OrderOutcome, frozenCodFee: number, now: number): void {
@@ -298,7 +303,7 @@ export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: O
     // The shipment shows Indonesian copy only (AGENTS §2); the English code and provider text stay in the journal.
     setDispatchStatus(sql, slug, "draft", now, {
       dispatch_state: "failed",
-      dispatch_error: `Mengantar menolak kiriman: ${out.message}`.slice(0, 300),
+      dispatch_error: rejectedMessage(out).slice(0, 300),
       ...(out.order
         ? { mengantar_order_item_id: out.order.item._id ?? null, mengantar_order_code: out.order.item.ORDER_ID ?? null, mengantar_batch_object_id: out.order.batchId, mengantar_batch_code: out.order.batchCode, payment_sync_state: "unissued" }
         : {}),
@@ -339,9 +344,14 @@ export function rejectionCopy(providerMessage: string | null | undefined, ship: 
   }
   // Documented DG 400: the courier does not serve the destination at all (create-order "Dangerous Goods").
   if (/dangerous goods service is not available for destination/i.test(m)) return { code: "DESTINATION_CLOSED", message: "kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi." }
+  // Request validation (400 `Error in orders`): the reason sits in `errors` / `errorsFront`. Matched here, never displayed.
+  if (/(customerPhone|(?<!pic )\bphone\b)[^|]{0,60}(10\s*(-|–|to)\s*15|not valid|invalid)|(nomor|no\.?)\s*(hp|telepon|telp)[^|]{0,60}(10\s*(-|–|sampai)\s*15|tidak valid)/i.test(m)) return { code: "PHONE_INVALID", message: "nomor HP penerima ditolak. Mengantar butuh 10 sampai 15 angka. Perbaiki nomornya di Kontak, lalu terbitkan lagi." }
+  if (/(COD value is less than|nilai COD kurang dari)/i.test(m)) return { code: "COD_BELOW_MIN", message: "total COD di bawah batas minimal. Ubah nilai COD, lalu terbitkan lagi." }
+  if (/(COD value is more than|nilai COD[^|]{0,30}(lebih dari|melebihi))/i.test(m)) return { code: "COD_ABOVE_MAX", message: "total COD melebihi batas maksimal kurir ini. Pilih kurir lain atau ubah nilai COD." }
+  if (/weight max is|(berat|weight)[^|]{0,40}(maks|melebihi|exceed)/i.test(m)) return { code: "WEIGHT_LIMIT", message: "berat paket melebihi batas kurir ini. Pilih kurir lain atau layanan kargo." }
   // Any other refusal: the reason is not known here, so the copy must not blame the recipient data (TASK-748: an
   // account-level refusal read as "periksa data penerima" made the counter retry the same order five times).
-  return { code: "ORDER_REJECTED", message: "alasannya belum dikenali sistem dan sudah dicatat untuk admin GeraiExpress. Jangan diulang berkali-kali; hubungi admin dengan nomor INV ini." }
+  return { code: "ORDER_REJECTED", message: UNRECOGNIZED_COPY }
 }
 
 /**
@@ -358,5 +368,15 @@ export function providerReason(e: { message?: string; body?: unknown }): string 
   ].filter((x): x is string => !!x && x !== e.message)
   return redactString([e.message ?? "", ...new Set(hints)].filter(Boolean).join(" | ")).slice(0, 240)
 }
+
+/** Everything a refusal says, for matching only: `message`, `errors` (English) and `errorsFront` (Indonesian). */
+export function refusalText(e: { message?: string; body?: unknown }): string {
+  const b = (e.body && typeof e.body === "object" ? e.body : {}) as { errors?: unknown; errorsFront?: unknown }
+  return [e.message ?? "", ...[b.errors, b.errorsFront].map((x) => (x === undefined ? "" : JSON.stringify(x)))].filter(Boolean).join(" | ")
+}
+
+/** The refused pickup slot: `time_id` unknown or taken, closer than 90 minutes, or outside the courier's open windows. */
+export const isPickupTimeRefusal = (text: string) =>
+  /invalid pickup time|pickup\.time_id is invalid|waktu penjemputan harus|(pickup|penjemputan)[^|]{0,60}(slot|schedule|jadwal)|(slot|schedule|jadwal)[^|]{0,60}(pickup|penjemputan|jemput)/i.test(text)
 
 export const dispatchKey = (slug: string, attempt: number) => `gx-${slug}-${attempt}`

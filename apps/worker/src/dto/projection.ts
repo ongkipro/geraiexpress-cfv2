@@ -54,6 +54,9 @@ export const OWNER_ONLY_KEYS: ReadonlySet<string> = new Set([
   "balance_idr",
   "balanceIdr",
   "mengantar_balance_idr",
+  // when that balance was read, and why it could not be (spec 09 §3.1): Kasir only gets `balance_sufficient`
+  "balance_at",
+  "balance_note",
   "safe_balance_idr",
   "reserve_idr",
   // Mengantar claim value (spec 04 §4.1, DEC-275: owner only)

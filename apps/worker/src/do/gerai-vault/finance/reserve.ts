@@ -32,9 +32,16 @@ export function reserveOf(sql: SqlStorage): { returnExposure: number; disputeExp
   return { returnExposure, disputeExposure, total: returnExposure + disputeExposure, rows: [...returns, ...disputes] }
 }
 
-/** Pre-flight for a Non-COD issue (spec 09 §3.1): `null` when the balance was never synced (no claim either way). */
-export function balanceSufficient(sql: SqlStorage, estimatedDebitIdr: number): { sufficient: boolean | null; balance: number | null } {
-  const b = sql.exec<{ b: number | null }>("SELECT synced_balance_idr AS b FROM mengantar_connections LIMIT 1").toArray()[0]?.b ?? null
-  if (b === null) return { sufficient: null, balance: null }
-  return { sufficient: b - reserveOf(sql).total >= estimatedDebitIdr, balance: b }
+/** A low balance is claimed only from a value this fresh (spec 09 §3.1). */
+export const BALANCE_FRESH_MS = 60_000
+
+/**
+ * Pre-flight for a Non-COD debit (spec 09 §3.1). Mengantar compares its own balance with the debit, so this compares the
+ * raw balance; the return reserve only lowers Saldo Aman. `null` = no claim: unknown balance, unknown debit, or a low
+ * value too old to be trusted (the gerai may have topped up since).
+ */
+export function balanceSufficient(balance: { idr: number | null; at: number | null }, debitIdr: number | null, now: number): boolean | null {
+  if (balance.idr === null || debitIdr === null) return null
+  if (balance.idr >= debitIdr) return true
+  return balance.at !== null && now - balance.at <= BALANCE_FRESH_MS ? false : null
 }

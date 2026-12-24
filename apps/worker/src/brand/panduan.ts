@@ -283,7 +283,7 @@ export const GUIDES: Guide[] = [
     ],
     tips: [
       "Tombol utama tidak bisa ditekan? Biasanya ada yang belum diisi: pengirim, penerima, ekspedisi, isi paket, uang diterima (jika tunai), atau centang barang terlarang.",
-      "Muncul “Menunggu saldo”? Saldo Mengantar gerai tidak cukup. Kiriman sudah tersimpan—jangan buat ulang; lihat panduan Lunasi & batalkan setelah pemilik mengisi saldo.",
+      "Muncul “Menunggu saldo”? Saldo Mengantar gerai tidak cukup (hanya untuk Non-COD; kiriman COD tidak memakai saldo). Kiriman sudah tersimpan—jangan buat ulang; lihat panduan Lunasi & batalkan setelah pemilik mengisi saldo.",
       "Pelanggan belum bayar? Pilih Bayar nanti. Kiriman tercatat “Belum dibayar” dan muncul di pengingat Beranda.",
       "Punya tablet atau HP kedua di meja loket? Tekan Layar Pelanggan di kanan atas Kiriman Satuan untuk menampilkan rincian ongkir dan QRIS langsung ke hadapan pelanggan.",
     ],

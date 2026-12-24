@@ -183,11 +183,11 @@ describe("dispatch (ADR-0004 §1)", () => {
     const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
     expect(r.status).toBe(422)
     const failed = (await detail(t.cookie, slug)).shipment
-    // TASK-748: Indonesian copy only on the shipment (no English code), and it does not blame the recipient data.
-    expect(failed).toMatchObject({ dispatch_state: "failed", dispatch_error: "Mengantar menolak kiriman: alasannya belum dikenali sistem dan sudah dicatat untuk admin GeraiExpress. Jangan diulang berkali-kali; hubungi admin dengan nomor INV ini." })
+    // Indonesian copy only on the shipment (no English code), naming what to fix.
+    expect(failed).toMatchObject({ dispatch_state: "failed", dispatch_error: "Mengantar menolak kiriman: nomor HP penerima ditolak. Mengantar butuh 10 sampai 15 angka. Perbaiki nomornya di Kontak, lalu terbitkan lagi." })
     // The provider's own reason is kept for the operator in the journal and in the health snapshot's streak reason.
     const jerr = await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ error: string }>("SELECT error FROM dispatch_journal WHERE slug = ? AND state = 'failed'", slug).one().error)
-    expect(jerr).toBe("ORDER_REJECTED: VALIDATION_ERROR HTTP_400 customerPhone must be 10-15 digits")
+    expect(jerr).toBe("PHONE_INVALID: VALIDATION_ERROR HTTP_400 customerPhone must be 10-15 digits")
     expect(((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { state: string } }).data.state).toBe("issued")
   })
 
@@ -198,7 +198,8 @@ describe("dispatch (ADR-0004 §1)", () => {
     const spy = vi.spyOn(console, "warn").mockImplementation((l: unknown) => void lines.push(String(l)))
     try {
       for (let i = 0; i < 5; i++) {
-        mockFaults.order = "validation_error" // one-shot in the mock
+        // One-shot in the mock; a text no rule knows, so the operator copy must not blame the recipient data.
+        mockFaults.orderRefusal = { status: 400, body: { success: false, code: "VALIDATION_ERROR", message: "Seller plan is paused" } }
         expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(422)
       }
     } finally {
@@ -206,9 +207,10 @@ describe("dispatch (ADR-0004 §1)", () => {
     }
     const issues = lines.map((l) => JSON.parse(l) as { event: string; labels: Record<string, string>; attrs: Record<string, unknown> }).filter((r) => r.event === "shipment.issue")
     expect(issues).toHaveLength(5)
-    expect(issues[0]).toMatchObject({ labels: { outcome: "failed" }, attrs: { slug, code: "ORDER_REJECTED", reason: "VALIDATION_ERROR HTTP_400 customerPhone must be 10-15 digits" } })
+    expect(issues[0]).toMatchObject({ labels: { outcome: "failed" }, attrs: { slug, code: "ORDER_REJECTED", reason: "VALIDATION_ERROR HTTP_400 Seller plan is paused" } })
+    expect((await detail(t.cookie, slug)).shipment.dispatch_error).toBe("Mengantar menolak kiriman: alasannya belum dikenali sistem dan sudah dicatat untuk admin GeraiExpress. Jangan diulang berkali-kali; hubungi admin dengan nomor INV ini.")
     const h = await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.healthSnapshot(t.tenantId))
-    expect(h).toMatchObject({ ok: true, value: { failedStreak: true, lastIssueError: "ORDER_REJECTED: VALIDATION_ERROR HTTP_400 customerPhone must be 10-15 digits" } })
+    expect(h).toMatchObject({ ok: true, value: { failedStreak: true, lastIssueError: "ORDER_REJECTED: VALIDATION_ERROR HTTP_400 Seller plan is paused" } })
   })
 
   it("TASK-748: the journal reason keeps the body's hint fields, redacted, never the rest of the body", () => {
@@ -276,7 +278,7 @@ describe("dispatch (ADR-0004 §1)", () => {
     const slug = await readyInv(t)
     mockSeller.balanceIdr = 0
     const r = ((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { state: string; awb: string | null } }).data
-    expect(r).toEqual({ state: "provider_unpaid_hold", awb: null })
+    expect(r).toEqual({ state: "provider_unpaid_hold", awb: null, cause: "balance", cause_message: expect.stringContaining("saldo Mengantar gerai belum cukup") })
     expect((await detail(t.cookie, slug)).shipment).toMatchObject({ status: "provider_unpaid_hold", payment_sync_state: "provider_unpaid" })
     const still = await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})
     expect(still.status).toBe(402)

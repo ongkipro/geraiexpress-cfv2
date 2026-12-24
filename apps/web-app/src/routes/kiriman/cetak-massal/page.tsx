@@ -52,6 +52,7 @@ export function CetakMassalPage() {
   }, [])
   const [loadedQs, setLoadedQs] = useState<string | null>(null)
   const [reason, setReason] = useState("")
+  const [skipped, setSkipped] = useState<Array<{ message: string; slugs: string[] }>>([])
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
   const [pending, setPending] = useState(false)
   const qs = new URLSearchParams({ status, ...(courier ? { courier } : {}), ...(period ? paramsOf(period) : {}) }).toString()
@@ -114,10 +115,12 @@ export function CetakMassalPage() {
     if (pending) return
     setPending(true)
     setMsg(null)
+    setSkipped([])
     try {
-      const { blob, refused } = await fetchPrint({ slugs: [...sel], format, reason: anyReprint ? reason : undefined })
+      const { blob, refused, reasons } = await fetchPrint({ slugs: [...sel], format, reason: anyReprint ? reason : undefined })
       printPdf(blob)
-      setMsg({ tone: "safe", text: `${sel.size - refused} label disiapkan${refused ? `, ${refused} dilewati (belum ada resi)` : ""}.` })
+      setSkipped(reasons)
+      setMsg({ tone: "safe", text: `${sel.size - refused} label disiapkan${refused ? `, ${refused} dilewati` : ""}.` })
       load()
     } catch (e) {
       setMsg({ tone: "danger", text: e instanceof PrintError ? e.message : "Gagal mencetak." })
@@ -193,6 +196,11 @@ export function CetakMassalPage() {
         </Field>
       ) : null}
       {msg ? <p role="status" className={`mt-4 border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "safe" ? "border-safe text-safe" : "border-danger text-danger"}`}>{msg.text}</p> : null}
+      {skipped.length ? (
+        <ul aria-label="Kiriman yang dilewati" className="mt-2 flex flex-col gap-1 text-base md:text-sm">
+          {skipped.map((x) => <li key={x.message}><span className="font-medium tabular-nums">{x.slugs.map((s) => `INV ${s.toUpperCase()}`).join(", ")}</span>: {x.message}</li>)}
+        </ul>
+      ) : null}
       <div data-commit-bar className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t bg-card p-3 md:static md:mt-4 md:border-0 md:bg-transparent md:p-0">
         <span className="text-base md:text-sm tabular-nums">{sel.size} / {MAX} dipilih</span>
         <Button size="lg" onClick={go} disabled={pending || (picked ?? saved) === null || sel.size === 0 || (anyReprint && reason.trim().length < 3)}>{pending ? "Menyiapkan…" : `Cetak (${sel.size})`}</Button>

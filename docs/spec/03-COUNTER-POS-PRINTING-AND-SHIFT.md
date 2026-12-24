@@ -44,7 +44,7 @@ and recipients can be added in a Sheet without leaving the screen.
    - `Catat pembayaran` segmented control: `QRIS gerai` · `Tunai` (cash received → change) · `Transfer` · `Bayar nanti`.
    - QRIS/Transfer: the cashier checks the outlet's own QRIS notification or bank mutation and confirms; no proof upload.
    - Primary button: `Tandai Lunas & Cetak · Rp…` or, for `Bayar nanti`, `Simpan & Cetak (belum dibayar)`.
-   - An unpaid INV shows `Belum dibayar` on the receipt preview, in Kiriman (`Belum Dibayar` tab, `Tandai Lunas` row action), on the Dashboard KPI, and as a **warning (not a block)** when the parcel is scanned into a pickup manifest. Only `provider_unpaid_hold` (Mengantar balance too low, no AWB) **blocks** handover.
+   - An unpaid INV shows `Belum dibayar` on the receipt preview, in Kiriman (`Belum Dibayar` tab, `Tandai Lunas` row action), on the Dashboard KPI, and as a **warning (not a block)** when the parcel is scanned into a pickup manifest. An INV without an AWB **blocks** handover, whatever the cause (spec 09 §3.2). With a low Mengantar balance the counter shows the advice of spec 09 §3.1 before issuing (Non-COD only). When the courier refuses an INV that is already paid, the counter says not to charge again and to void the payment and cancel the INV on its page.
 
 ### 1.1 Counter payment state machine (DEC-220)
 
@@ -137,14 +137,14 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    snapshot) and one `bulk_import_batches` record. Dispatch to Mengantar is **queued and serialized per seller** (spec
    04/ADR-0004: J&T Premium and SiCepat generate AWBs sequentially per account); the screen shows progress and never
    blocks the counter. A quote that would expire within the batch's issuing time (20 per minute) plus 2 minutes is
-   checked again before any INV is created. Rows that fail dispatch stay `Perlu Tindakan` with the provider error; no blind retry.
+   checked again before any INV is created. Rows that fail dispatch stay `Perlu Tindakan` with their cause (spec 09 §3.2–3.3); no blind retry. While the batch is `ready`, the panel with `Buat n Kiriman` carries the balance advice for its Non-COD rows.
    A gerai suspended meanwhile issues no further row: the batch stays `dispatching` with its rows unattempted, and
    opening it once the gerai is active again resumes it, at the latest 5 minutes after its last progress (TASK-770).
    A row whose 30-minute quote expired meanwhile is refused, never issued at the old price: it needs a new quote on its INV.
 5. **Pay & print:** one counter payment record for the batch total (`counter_receipts` row per INV, sharing a
    `bulk_batch_id`; INVs already paid one by one are left out of the amount), then `Cetak Semua` (merged 100 mm PDF, ≤ 50 per file; larger batches split automatically).
 6. **History:** `Kiriman › Riwayat Massal` lists batches (date, sender, rows, ready/failed, total, status) with
-   payment shown from the batch's own INVs, also when paid one by one; `Lihat`, `Cetak Semua` and `Batalkan yang Belum Terbit` (cancels only INVs without AWB; issued ones follow the normal
+   payment shown from the batch's own INVs, also when paid one by one; `Lihat`, `Cetak Semua` and `Batalkan yang Belum Terbit` (counts and cancels only draft and refused INVs; a held or unknown one exists at Mengantar and is cancelled on its own page; issued ones follow the normal
    cancel rules with read-back).
 
 Data: `bulk_import_batches`, `bulk_import_rows` and the atomic batch payment are defined in spec 01 §2.5.

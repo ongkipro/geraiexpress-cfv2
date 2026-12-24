@@ -10,6 +10,8 @@ import { projectFor } from "../dto/projection"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { escposBytes, labelsPdf, rollLines } from "@gx/thermal-print"
 import { platformOf, enqueue } from "../bulk/service"
+import { healRejectedKey } from "../do/gerai-vault/credentials/rotation"
+import type { NoResiCode } from "../do/gerai-vault/dispatch/cause"
 import { rowsFromCsv, validateRow } from "@gx/domain/bulk"
 import { primaryHost } from "../hostnames/service"
 import { periodFromParams, previousOf, resolvePreset } from "@gx/domain/period"
@@ -47,6 +49,11 @@ const project = <T>(k: ApiKeyPrincipal, v: T) => projectFor(k.scopes.has("financ
 const vaultErr = (r: { refused?: string; error?: { status: number; code: string; message: string; fields?: Record<string, string> } }): never => {
   if (r.error) throw new AppError(r.error.status, r.error.code, r.error.message, r.error.fields ?? {})
   throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
+}
+/** Mengantar refused the stored seller key while issuing: read the current one back (once per 6 h, never regenerated). */
+const issueErr = (c: Ctx, r: Parameters<typeof vaultErr>[0]): never => {
+  if (r.error?.code === "KEY_REJECTED") c.exec.waitUntil(healRejectedKey(c.env, c.key.tenantId, Date.now()).catch(() => undefined))
+  return vaultErr(r)
 }
 const originOf = async (env: Env, tenantId: string) => {
   const o = await vaultFor(env, tenantId).defaultOutlet(tenantId)
@@ -146,6 +153,11 @@ const ShipmentListResponse = z.looseObject({
   ),
   next_cursor: z.string().nullable(),
 })
+const CAUSES = ["balance", "awb_pending", "unknown", "courier", "access", "route", "limit", "cod_rule", "address_data", "pickup", "busy", "unrecognized", "not_issued", "in_progress", "cancelled"] as const satisfies readonly NoResiCode[]
+const CauseFields = {
+  cause: z.enum(CAUSES).nullable().optional().describe("Why there is no resi; `null` once there is one. `balance` = the Mengantar balance is too low (Non-COD only); `courier`, `route`, `limit`, `cod_rule`, `address_data`, `pickup`, `unrecognized` = refused; `access` = the seller key or this system was refused; `busy` = try again shortly; `unknown`, `awb_pending`, `in_progress` = do not create the shipment again"),
+  cause_message: z.string().nullable().optional().describe("Indonesian"),
+}
 const ShipmentResponse = z.looseObject({
   shipment: z
     .looseObject({
@@ -187,9 +199,10 @@ const ShipmentResponse = z.looseObject({
     })
     .nullable(),
   events: z.array(z.looseObject({ source: z.string(), raw_category: z.string().nullable(), mapped_status: z.string().nullable(), status_text: z.string().nullable(), event_at: ms, event_at_text: z.string().nullable() })),
-  preflight: z.looseObject({ balance_sufficient: z.boolean().nullable() }),
+  preflight: z.looseObject({ balance_sufficient: z.boolean().nullable().describe("Non-COD draft or balance hold only; `null` = no claim") }),
+  ...CauseFields,
 })
-const DispatchResponse = z.looseObject({ state: z.string().describe("`dispatch_state` after the call, e.g. `issued` or `provider_unpaid_hold`"), awb: z.string().nullable() })
+const DispatchResponse = z.looseObject({ state: z.string().describe("`dispatch_state` after the call, e.g. `issued` or `provider_unpaid_hold`"), awb: z.string().nullable(), ...CauseFields })
 const LABEL_TYPES = ["application/pdf", "application/octet-stream"]
 
 export const ROUTES: Route[] = [
@@ -269,7 +282,7 @@ export const ROUTES: Route[] = [
       if (!r.ok) return vaultErr(r)
       if (!r.value) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
       const v = r.value
-      return ok(project(c.key, { shipment: v.shipment, quote: v.quote, events: v.events, preflight: v.preflight }))
+      return ok(project(c.key, { shipment: v.shipment, quote: v.quote, events: v.events, preflight: v.preflight, cause: v.cause, cause_message: v.cause_message }))
     },
   },
   {
@@ -287,7 +300,7 @@ export const ROUTES: Route[] = [
       // The daily Rupiah cap is reserved inside the tenant object, in the same transaction as the dispatch journal
       // (one reservation per INV, kept for held/ambiguous orders, released when non-issue is established).
       const r = await vault.dispatchShipment(c.key.tenantId, s, c.actor, Date.now(), await platformOf(c.env, c.key.tenantId), spendOf(c.key))
-      if (!r.ok) return vaultErr(r)
+      if (!r.ok) return issueErr(c, r)
       return ok(r.value)
     },
   },
@@ -303,7 +316,7 @@ export const ROUTES: Route[] = [
       // Paying a held batch spends Mengantar balance: each held INV counts once against this key's cap (an INV the
       // key issued into a hold already counts).
       const r = await vaultFor(c.env, c.key.tenantId).payUnpaid(c.key.tenantId, s, c.actor, Date.now(), spendOf(c.key))
-      if (!r.ok) return vaultErr(r)
+      if (!r.ok) return issueErr(c, r)
       return ok(r.value)
     },
   },
@@ -372,7 +385,7 @@ export const ROUTES: Route[] = [
       if (!r.ok) return vaultErr(r)
       if (!r.value) throw new AppError(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
       if (r.value.nudge) c.exec.waitUntil(enqueue(c.env, { kind: r.value.nudge, tenant_id: c.key.tenantId, batch_id: r.value.batch.id }))
-      return ok(project(c.key, { batch: r.value.batch, rows: r.value.rows.map((x) => ({ row_no: x.row_no, state: x.state, errors: x.errors_json ? JSON.parse(x.errors_json) : [], shipment_slug: x.shipment_slug, awb: x.awb_number, counter_due_idr: x.counter_due_idr, estimated_margin_idr: x.estimated_margin_idr })), totals: r.value.totals }))
+      return ok(project(c.key, { batch: r.value.batch, rows: r.value.rows.map((x) => ({ row_no: x.row_no, state: x.state, errors: x.errors_json ? JSON.parse(x.errors_json) : [], shipment_slug: x.shipment_slug, dispatch_state: x.dispatch_state, awb: x.awb_number, cause: x.cause, cause_message: x.cause_message, counter_due_idr: x.counter_due_idr, estimated_margin_idr: x.estimated_margin_idr })), totals: r.value.totals, summary: r.value.summary }))
     },
   },
   {
