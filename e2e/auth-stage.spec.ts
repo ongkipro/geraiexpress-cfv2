@@ -548,6 +548,10 @@ test("DEC-250: Turnstile interaction-only tanpa kotak kosong, status keamanan, t
     await expect(page.getByRole("button", { name: next, exact: true })).toBeFocused()
   }
   await expect(page.getByRole("button", { name: "Kirim ulang" })).toBeDisabled()
+  // A widget error in the code step explains why resending waits, never asks for a reload (it would lose the code).
+  await page.evaluate(() => (window as unknown as { __tsOpts: Record<string, () => void> }).__tsOpts["error-callback"]!())
+  await expect(page.getByText(/kode belum bisa dikirim ulang/)).toBeVisible()
+  await expect(page.getByText(/Muat ulang halaman/)).toHaveCount(0)
   await page.unroute("**/api/app/auth/signup/request")
   // Widget-enabled retry: a failed sign-in resets the widget; `Masuk` waits for the fresh token.
   await page.setViewportSize(SIZES[0]!)

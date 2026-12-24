@@ -168,6 +168,7 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
       </form>
       {/* Only where the check blocks the action: in the code step a reload would throw the sent code away. */}
       {ts.failed && sub === "akun" && !ticket ? <FormAlert tone="warn">Pemeriksaan keamanan tidak dapat dimuat. Muat ulang halaman lalu coba lagi.</FormAlert> : null}
+      {ts.failed && sub === "otp" ? <FormAlert tone="warn">Pemeriksaan keamanan gagal, jadi kode belum bisa dikirim ulang. Kode yang sudah Anda terima tetap bisa dipakai.</FormAlert> : null}
     </AuthCard>
   )
 }
