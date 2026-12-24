@@ -46,7 +46,8 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
    - `Selisih Berat / Cordest` (INVs with an unresolved Mengantar adjustment invoice and its amount; no counter scale photo is captured),
    - `Bisa Klaim` (eligible lost/damaged shipments).
    - `Status Bertentangan` (`provider_status_conflict`, spec 01 §3: e.g. Mengantar reports `delivered` after the outlet
-     verified a handback; the outlet's custody status stays, the owner checks with the courier and records a note).
+     verified a handback; the outlet's custody status stays, the owner checks with the courier and records a note; a resolved
+     item returns when Mengantar reports a different contradicting status).
 2. **Per-Courier Claim Deadlines (Grounded in Mengantar Help `5207011 / 8140017`):**
    - Tracks exact filing windows per courier and claim kind (`rusak`, `hilang`, `isi_kurang`), encoded as data in `@gx/domain/claims` from Mengantar Help article 8140017 (updated 2026-11-05) — e.g. J&T lost `3×24h` from the lost status, damage `5 days` from the last status; SiCepat lost `14 days`; SAP lost `60 days` from pickup. A courier without a published window shows `Batas tidak diketahui` (never a guessed deadline); working-day windows are shown as calendar time (earlier, safe side). The deadline is frozen on the claim record when it is opened; drafts past it expire in the daily sweep.
    - Displays color-coded countdown badges (`Bisa Klaim — sisa 18 jam` / `Kedaluwarsa`) and bundles the INV facts, counter weight, uploaded claim evidence and the `Meja Retur` photo into a ready-to-submit claim packet for Mengantar Live Chat / ticket escalation. `Ajukan Klaim` takes an optional note and up to 5 photos; `Paket klaim` shows the packet as Indonesian text with `Salin Paket Klaim` and signed photo links (10 minutes). It never names the sender.

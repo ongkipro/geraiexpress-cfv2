@@ -15,7 +15,7 @@ import { CourierLogo, type CourierKey } from "../../../components/admin/courier-
 
 // `/kasir/cek-resi` (spec 03 §1.4, DEC-229): one search (INV / AWB / HP penerima) → timeline per koli. An AWB not
 // created by this gerai gets the courier's public tracking page instead (Mengantar only returns the seller's orders).
-interface Item { slug: string; awb: string | null; courier: string; service: string; status: string; dispatchState: string; recipient: string | null; area: string | null; createdAt: number; history: Array<{ date: string; status: string | null; category: string | null }> | null; events: Array<{ source: string; raw_category: string | null; mapped_status: string | null; event_at: number }> }
+interface Item { slug: string; awb: string | null; courier: string; service: string; status: string; dispatchState: string; recipient: string | null; area: string | null; createdAt: number; history: Array<{ date: string; status: string | null; category: string | null }> | null; events: Array<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number }> }
 type Result = { kind: "found"; items: Item[] } | { kind: "foreign"; awb: string } | { kind: "none" }
 // The nine active Mengantar couriers' own public tracking pages (DEC-247), checked on the couriers' official sites on
 // 2026-11-18. None is prefilled with the AWB: JNE and J&T gate the lookup behind a captcha and no other site documents
@@ -180,7 +180,7 @@ export function CekResiPage() {
                     <li key={`h${j}`} className={TIMELINE_ROW}><EventIcon category={h.raw} status={h.mapped} latest={j === 0} /><span className="min-w-0 pt-0.5 text-base md:text-sm"><span className="font-medium text-slate-900">{h.label}</span>{h.detail ? <span className="text-muted-foreground"> — {h.detail}</span> : null}<span className="block text-xs tabular-nums text-muted-foreground">{h.date}</span></span></li>
                   ))}
                   {!it.history?.length && it.events.length === 0 ? <li className="text-base md:text-sm text-muted-foreground">Belum ada riwayat perjalanan.</li> : null}
-                  {!it.history?.length ? it.events.map((e, j) => <li key={`e${j}`} className={TIMELINE_ROW}><EventIcon category={e.raw_category} status={e.mapped_status} latest={j === 0} /><span className="min-w-0 pt-0.5 text-base md:text-sm"><span className="font-medium text-slate-900">{eventLabel(e.raw_category, e.mapped_status) ?? statusLabel(e.mapped_status)}</span><span className="block text-xs tabular-nums text-muted-foreground">{when(e.event_at)}</span></span></li>) : null}
+                  {!it.history?.length ? it.events.map((e, j) => <li key={`e${j}`} className={TIMELINE_ROW}><EventIcon category={e.raw_category} status={e.mapped_status} latest={j === 0} /><span className="min-w-0 pt-0.5 text-base md:text-sm"><span className="font-medium text-slate-900">{eventLabel(e.raw_category, e.mapped_status) ?? e.status_text ?? statusLabel(e.mapped_status)}</span><span className="block text-xs tabular-nums text-muted-foreground">{when(e.event_at)}</span></span></li>) : null}
                 </ol>
               </Panel>
             ))}

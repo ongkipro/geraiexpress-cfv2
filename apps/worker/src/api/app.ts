@@ -443,6 +443,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const { shipment: s, quote: old, recipient } = d.value
     const locked = () => new AppError(409, "SHIPMENT_LOCKED", "Kiriman ini sudah diterbitkan atau sedang diproses, jadi ongkirnya tidak bisa diubah. Muat ulang halaman ini.")
     if (!["draft", "failed"].includes(String(s.dispatch_state))) throw locked()
+    if (s.dispatch_state === "failed" && s.mengantar_order_code) throw new AppError(409, "REFUSED_ORDER_OPEN", "Kurir sudah menolak INV ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain.")
     const input = parseQuoteInput(
       {
         destinationAreaId: recipient?.mengantar_area_id ?? old.destination_area_id,

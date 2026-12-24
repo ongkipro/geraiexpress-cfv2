@@ -51,9 +51,10 @@ describe("Mengantar Public API client (TASK-201)", () => {
   })
 
   it("GET /order history read-back; invoices with balance and unknown types; pay-unpaid; delete", async () => {
-    const { calls, client } = fake([{ json: ORDER_HISTORY }, { json: INVOICES }, { json: PAY_UNPAID }, { json: { success: true } }])
+    const { calls, client } = fake([{ json: ORDER_HISTORY }, { json: INVOICES }, { json: PAY_UNPAID }, { json: { success: true, deletedCount: 0, deletedOrderIds: [] } }])
     const o = await client.getOrder({ orderId: "MGT-0001" })
-    expect(o?.history).toHaveLength(2)
+    expect(o?.status).toBe("ON DELIVERY")
+    expect(o?.history?.map((h) => [h.code, h.desc])).toEqual([["PICKED UP", "Paket diterima"], ["ON DELIVERY", "Paket akan dikirim ke alamat penerima"]])
     expect(o?.DESTINATION_CODE).toBe("BDO-CBL02")
     const inv = await client.invoices({ cursor: null })
     expect(inv.balance).toBe(250000)
@@ -61,7 +62,7 @@ describe("Mengantar Public API client (TASK-201)", () => {
     expect(inv.nextCursor).toBe("c2")
     expect(await client.payUnpaid("JT", "665f00000000000000000002")).toMatchObject({ data: { count: 1 } })
     expect(JSON.parse(String(calls[2]!.init.body))).toEqual({ courier: "JT", batch_id: "665f00000000000000000002" })
-    expect(await client.deleteOrders("JT", ["665f000000000000000000aa"])).toMatchObject({ success: true })
+    expect(await client.deleteOrders("JT", ["665f000000000000000000aa"])).toMatchObject({ success: true, deletedCount: 0 })
     expect(calls[3]!.init.method).toBe("DELETE")
     await expect(client.payUnpaid("JT", "B-JT-0002")).rejects.toMatchObject({ code: "BATCH_ID_INVALID" })
   })

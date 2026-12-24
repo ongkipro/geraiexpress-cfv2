@@ -8,7 +8,7 @@ import { vaultFor } from "../../src/do/gerai-vault/stub"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { blocksManifestHandover, insertShipment, readShipment, recordCustody } from "../../src/do/gerai-vault/status"
 import { hostCache } from "../../src/host/lookup"
-import { mockOrders, resetMock } from "../../src/mengantar/mock"
+import { mockOrders, mockScan, resetMock } from "../../src/mengantar/mock"
 import { verifySignature } from "../../src/webhooks/verify"
 import { appGet, appPost, configureWebhook, deliver, WEBHOOK_TEST_VALUE, seedConnected } from "./helpers"
 
@@ -20,6 +20,11 @@ async function addShipment(vault: ReturnType<typeof vaultFor>, tenantId: string,
 }
 const shipment = (vault: ReturnType<typeof vaultFor>, slug: string) => runInDurableObject(vault, (_i: GeraiVaultDO, s) => readShipment(s.storage.sql, slug)!)
 const inboxRows = (vault: ReturnType<typeof vaultFor>) => runInDurableObject(vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ event_key: string; state: string; provider_event_at: number }>("SELECT event_key, state, provider_event_at FROM webhook_inbox ORDER BY received_at").toArray())
+/** The webhook has been delivering since before the scans of this test. */
+const deliveringSince = (vault: ReturnType<typeof vaultFor>, at: string) => runInDurableObject(vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE webhook_inbox SET received_at = ?", Date.parse(at)))
+type Ev = { source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at_text: string | null }
+const eventsOf = (vault: ReturnType<typeof vaultFor>, slug: string) => runInDurableObject(vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<Ev>("SELECT source, raw_category, mapped_status, status_text, event_at_text FROM shipment_events WHERE slug = ? ORDER BY event_at, recorded_at", slug).toArray())
+const webhookState = async (cookie: string) => ((await (await appGet("/settings/mengantar", cookie)).json()) as { data: { webhookState: string } }).data.webhookState
 const appliedKeys = async (vault: ReturnType<typeof vaultFor>, tenantId: string) => {
   for (const r of await inboxRows(vault)) if (r.state === "received") await vault.applyWebhook(tenantId, r.event_key)
 }
@@ -247,7 +252,7 @@ describe("polling floor (PR-02b)", () => {
   it("hourly while the webhook is not active; history entries become observations; daily after activation", { timeout: 30_000 }, async () => {
     const t = await seedConnected("poll")
     await addShipment(t.vault, t.tenantId, "q1q1q1q", "JNEPOLL1")
-    mockOrders.set("JNEPOLL1", { cnote_no: "JNEPOLL1", ORDER_ID: "ORD-q1q1q1q", statusCategory: "ON DELIVERY", history: [{ date: "15-11-2026 09:00", statusCategory: "PENDING PICKUP" }, { date: "15-11-2026 10:15", statusCategory: "ON DELIVERY" }] })
+    mockOrders.set("JNEPOLL1", { cnote_no: "JNEPOLL1", ORDER_ID: "ORD-q1q1q1q", status: "ON DELIVERY", history: [mockScan("JNE", "PENDING PICKUP", "15-11-2026 09:00"), mockScan("JNE", "ON DELIVERY", "15-11-2026 10:15")] })
     const now = Date.now()
     expect(await t.vault.pollStatus(t.tenantId, now)).toEqual({ ok: true, value: { polled: 1, changed: 1, failed: 0 } })
     expect((await shipment(t.vault, "q1q1q1q")).status).toBe("in_transit")
@@ -268,7 +273,7 @@ describe("polling floor (PR-02b)", () => {
   it("replacing an active webhook secret starts the hourly floor at once (Sol delta A-2)", async () => {
     const t = await seedConnected("gantirahasia")
     await addShipment(t.vault, t.tenantId, "r2r2r2r", "JNEGANTI1")
-    mockOrders.set("JNEGANTI1", { cnote_no: "JNEGANTI1", ORDER_ID: "ORD-r2r2r2r", statusCategory: "ON DELIVERY", history: [] })
+    mockOrders.set("JNEGANTI1", { cnote_no: "JNEGANTI1", ORDER_ID: "ORD-r2r2r2r", status: "ON DELIVERY", history: [] })
     const { url } = await configureWebhook(t.cookie)
     await deliver(url, { cnote_no: "OTHER", status_category: "ON DELIVERY" })
     const now = Date.now()
@@ -285,8 +290,9 @@ describe("polling floor (PR-02b)", () => {
     const t = await seedConnected("jeda")
     const { url } = await configureWebhook(t.cookie)
     await deliver(url, { cnote_no: "OTHER", status_category: "ON DELIVERY" })
+    await deliveringSince(t.vault, "2026-10-20T00:00:00Z")
     await addShipment(t.vault, t.tenantId, "j1j1j1j", "JNEJEDA1")
-    mockOrders.set("JNEJEDA1", { cnote_no: "JNEJEDA1", ORDER_ID: "ORD-j1j1j1j", statusCategory: "DELIVERED", history: [{ date: "01-11-2026 09:00", statusCategory: "DELIVERED" }] })
+    mockOrders.set("JNEJEDA1", { cnote_no: "JNEJEDA1", ORDER_ID: "ORD-j1j1j1j", status: "DELIVERED", history: [mockScan("JNE", "DELIVERED", "01-11-2026 09:00")] })
     await t.vault.pollStatus(t.tenantId)
     expect(((await (await appGet("/settings/mengantar", t.cookie)).json()) as { data: { webhookState: string } }).data.webhookState).toBe("paused")
     expect((await shipment(t.vault, "j1j1j1j")).status).toBe("delivered")
@@ -300,7 +306,7 @@ describe("polling floor (PR-02b)", () => {
     await appliedKeys(t.vault, t.tenantId)
     // The projection the old ordering key left behind: pulled back by a late booking event.
     await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec("UPDATE shipments SET status = 'ready_for_pickup', provider_status = 'ready_for_pickup', last_provider_rank = 10 WHERE slug = 'p1p1p1p'"))
-    mockOrders.set("JNEPULIH1", { cnote_no: "JNEPULIH1", ORDER_ID: "ORD-p1p1p1p", statusCategory: "ON DELIVERY", history: [{ date: "01-11-2026 09:00", statusCategory: "ON DELIVERY" }] })
+    mockOrders.set("JNEPULIH1", { cnote_no: "JNEPULIH1", ORDER_ID: "ORD-p1p1p1p", status: "ON DELIVERY", history: [mockScan("JNE", "ON DELIVERY", "01-11-2026 09:00")] })
     await t.vault.pollStatus(t.tenantId)
     expect((await shipment(t.vault, "p1p1p1p")).status).toBe("in_transit")
     expect(((await (await appGet("/settings/mengantar", t.cookie)).json()) as { data: { webhookState: string } }).data.webhookState).toBe("active")
@@ -311,6 +317,7 @@ describe("polling floor (PR-02b)", () => {
     const { url } = await configureWebhook(t.cookie)
     await addShipment(t.vault, t.tenantId, "u1u1u1u", "JNEULANG1")
     await deliver(url, { cnote_no: "OTHER", status_category: "ON DELIVERY" })
+    await deliveringSince(t.vault, "2026-10-20T00:00:00Z")
     const old = Date.parse("2026-11-01T02:00:00Z")
     await runInDurableObject(t.vault, async (_i: GeraiVaultDO, st) => {
       const { recordProviderObservation } = await import("../../src/do/gerai-vault/status")
@@ -320,10 +327,105 @@ describe("polling floor (PR-02b)", () => {
       st.storage.transactionSync(() => (put("w1", "ON DELIVERY", old), put("w2", "UNDELIVERED", old + 3600_000)))
     })
     // Second delivery attempt on 3 Nov (WIB): after both webhooks, older than two hours, never sent by webhook.
-    mockOrders.set("JNEULANG1", { cnote_no: "JNEULANG1", ORDER_ID: "ORD-u1u1u1u", statusCategory: "ON DELIVERY", history: [{ date: "03-11-2026 09:00", statusCategory: "ON DELIVERY" }] })
+    mockOrders.set("JNEULANG1", { cnote_no: "JNEULANG1", ORDER_ID: "ORD-u1u1u1u", status: "ON DELIVERY", history: [mockScan("JNE", "ON DELIVERY", "03-11-2026 09:00")] })
     await t.vault.pollStatus(t.tenantId)
     expect((await shipment(t.vault, "u1u1u1u")).status).toBe("in_transit")
     expect(((await (await appGet("/settings/mengantar", t.cookie)).json()) as { data: { webhookState: string } }).data.webhookState).toBe("paused")
+  })
+})
+
+describe("polled order in the live shape (production 2026-12-24)", () => {
+  it("JNE: the order's status drives the shipment, scan codes stay history-only, later scans never duplicate rows", { timeout: 30_000 }, async () => {
+    const t = await seedConnected("bentukjne")
+    await addShipment(t.vault, t.tenantId, "b1b1b1b", "JNEBENTUK1")
+    const h1 = [mockScan("JNE", "PENDING PICKUP", "15-11-2026 09:00"), mockScan("JNE", "ON DELIVERY", "15-11-2026 10:15")]
+    mockOrders.set("JNEBENTUK1", { cnote_no: "JNEBENTUK1", ORDER_ID: "ORD-b1b1b1b", status: "DELIVERY COURIER", history: h1 })
+    await t.vault.pollStatus(t.tenantId)
+    expect((await shipment(t.vault, "b1b1b1b")).status).toBe("in_transit")
+    mockOrders.set("JNEBENTUK1", { cnote_no: "JNEBENTUK1", ORDER_ID: "ORD-b1b1b1b", status: "DELIVERED", history: [...h1, mockScan("JNE", "DELIVERED", "15-11-2026 13:30")] })
+    await t.vault.pollStatus(t.tenantId)
+    await t.vault.pollStatus(t.tenantId)
+    const s = await shipment(t.vault, "b1b1b1b")
+    expect(s).toMatchObject({ status: "delivered", last_provider_event_at: Date.parse("2026-11-15T13:30:00+07:00") })
+    expect((await eventsOf(t.vault, "b1b1b1b")).map((e) => [e.raw_category, e.mapped_status, e.status_text])).toEqual([
+      ["RC1", null, "SHIPMENT RECEIVED AT [BANDUNG]"],
+      ["DELIVERY COURIER", "in_transit", "WITH DELIVERY COURIER [BANDUNG]"],
+      ["DELIVERED", "delivered", "DELIVERED TO [PENERIMA | BANDUNG]"],
+    ])
+  })
+
+  it("a status that changes without a new scan is recorded once; an entry's own 'delivered' never beats an order in return", async () => {
+    const t = await seedConnected("bentuktetap")
+    await addShipment(t.vault, t.tenantId, "b2b2b2b", "JNEBENTUK2")
+    const history = [mockScan("JNE", "ON DELIVERY", "15-11-2026 10:15")]
+    const put = (status: string) => mockOrders.set("JNEBENTUK2", { cnote_no: "JNEBENTUK2", ORDER_ID: "ORD-b2b2b2b", status, history })
+    put("ON DELIVERY")
+    await t.vault.pollStatus(t.tenantId)
+    put("UNDELIVERED")
+    await t.vault.pollStatus(t.tenantId)
+    await t.vault.pollStatus(t.tenantId)
+    expect((await shipment(t.vault, "b2b2b2b")).status).toBe("undelivery_hold")
+    expect((await eventsOf(t.vault, "b2b2b2b")).map((e) => e.raw_category)).toEqual(["ON DELIVERY", "UNDELIVERED"])
+
+    await addShipment(t.vault, t.tenantId, "b3b3b3b", "JTBENTUK3")
+    mockOrders.set("JTBENTUK3", { cnote_no: "JTBENTUK3", ORDER_ID: "ORD-b3b3b3b", status: "SHIPMENT RETURN", history: [mockScan("JT", "RTS", "15-11-2026 10:15"), mockScan("JT", "DELIVERED", "16-11-2026 10:15")] })
+    await t.vault.pollStatus(t.tenantId)
+    expect((await shipment(t.vault, "b3b3b3b")).status).toBe("rts_in_transit")
+  })
+
+  it("iDexpress without codes and an order without history: status from the order, never dated in the future", async () => {
+    const t = await seedConnected("bentukide")
+    await addShipment(t.vault, t.tenantId, "b4b4b4b", "IDEBENTUK4")
+    await addShipment(t.vault, t.tenantId, "b5b5b5b", "IDEBENTUK5")
+    const now = Date.now()
+    mockOrders.set("IDEBENTUK4", { cnote_no: "IDEBENTUK4", ORDER_ID: "ORD-b4b4b4b", status: "DELIVERED", history: [mockScan("iDexpress", "PICKED UP", "15-11-2026 09:00"), mockScan("iDexpress", "DELIVERED", "16-11-2026 09:00")] })
+    // WIB clock text with a `Z`: five hours ahead when read as UTC, two hours ago in fact.
+    mockOrders.set("IDEBENTUK5", { cnote_no: "IDEBENTUK5", ORDER_ID: "ORD-b5b5b5b", status: "ON DELIVERY", lastStatusChange: new Date(now + 5 * 3600_000).toISOString(), history: [] })
+    await t.vault.pollStatus(t.tenantId, now)
+    await t.vault.pollStatus(t.tenantId, now)
+    expect((await shipment(t.vault, "b4b4b4b")).status).toBe("delivered")
+    expect((await eventsOf(t.vault, "b4b4b4b")).map((e) => [e.raw_category, e.status_text])).toEqual([[null, "Paket: PICKED UP"], ["DELIVERED", "Paket: DELIVERED"]])
+    const s = await shipment(t.vault, "b5b5b5b")
+    expect(s.status).toBe("in_transit")
+    expect(s.last_provider_event_at).toBe(Math.floor((now - 2 * 3600_000) / 60_000) * 60_000)
+    expect(await eventsOf(t.vault, "b5b5b5b")).toHaveLength(1)
+  })
+
+  it("Cek Resi shows the courier's sentence; courier staff, phones and the receiver's name are never stored or returned", async () => {
+    const t = await seedConnected("bentukcek")
+    await addShipment(t.vault, t.tenantId, "b6b6b6b", "JNEBENTUK6")
+    mockOrders.set("JNEBENTUK6", {
+      cnote_no: "JNEBENTUK6",
+      ORDER_ID: "ORD-b6b6b6b",
+      status: "DELIVERED",
+      history: [
+        { date: "15-11-2026 09:00", code: "U05", desc: "Kurir 081200001111 menuju alamat", name: "STAFRAHASIA", phone: "081200002222", driverName: "STAFRAHASIA", counter_name: "STAFRAHASIA", note: "STAFRAHASIA", photo1: "https://foto.test/x.jpg" },
+        { date: "15-11-2026 10:00", code: "D02", desc: "DELIVERED TO [NAMAPENERIMA | 15-11-2026 10:00 | BANDUNG ]" },
+        { date: "15-11-2026 10:01", code: "X1", desc: "Paket telah diterima oleh [NAMAPENERIMA]" },
+        { date: "15-11-2026 10:02", code: "X2", desc: "Dibawa STAFRAHASIA ke gudang", driverName: "STAFRAHASIA" },
+      ],
+    })
+    const body = await (await appGet("/track?q=JNEBENTUK6", t.cookie)).text()
+    const item = (JSON.parse(body) as { data: { items: Array<{ status: string; history: unknown }> } }).data.items[0]!
+    expect(item.status).toBe("delivered")
+    expect(item.history).toEqual([
+      { date: "15-11-2026 09:00", status: "Kurir 08xx-xxxx-1111 menuju alamat", category: "U05" },
+      { date: "15-11-2026 10:00", status: "DELIVERED TO [PENERIMA | 15-11-2026 10:00 | BANDUNG ]", category: "D02" },
+      { date: "15-11-2026 10:01", status: "Paket telah diterima oleh penerima", category: "X1" },
+      { date: "15-11-2026 10:02", status: "Dibawa (nama disamarkan) ke gudang", category: "DELIVERED" },
+    ])
+    for (const text of [body, JSON.stringify(await eventsOf(t.vault, "b6b6b6b"))]) expect(text).not.toMatch(/STAFRAHASIA|NAMAPENERIMA|0812000|foto\.test/)
+  })
+
+  it("a change from before the webhook started delivering is recorded without marking the webhook paused", async () => {
+    const t = await seedConnected("bentukhook")
+    const { url } = await configureWebhook(t.cookie)
+    await deliver(url, { cnote_no: "OTHER", status_category: "ON DELIVERY" })
+    await addShipment(t.vault, t.tenantId, "b7b7b7b", "JNEBENTUK7")
+    mockOrders.set("JNEBENTUK7", { cnote_no: "JNEBENTUK7", ORDER_ID: "ORD-b7b7b7b", status: "DELIVERED", history: [mockScan("JNE", "DELIVERED", "01-11-2026 09:00")] })
+    await t.vault.pollStatus(t.tenantId)
+    expect((await shipment(t.vault, "b7b7b7b")).status).toBe("delivered")
+    expect(await webhookState(t.cookie)).toBe("active")
   })
 })
 

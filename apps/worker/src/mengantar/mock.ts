@@ -2,8 +2,22 @@
 // explicit sandbox keys). Shapes follow the recorded fixtures of TASK-201/202; values are synthetic.
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } })
 
-/** Order read-back fixtures keyed by AWB or ORDER_ID (`history[].date` is Asia/Jakarta `DD-MM-YYYY HH:mm`). */
-export const mockOrders = new Map<string, { cnote_no: string; ORDER_ID: string; statusCategory: string; history: Array<{ date: string; statusCategory: string }> }>()
+/**
+ * One history entry in the live shape (production, 2026-12-24): never `status` / `statusCategory`; `date` is Asia/Jakarta
+ * `DD-MM-YYYY HH:mm`, oldest first; the other keys (`name`, `phone`, `driverName`, …) are personal data.
+ */
+export type MockScan = { date: string; desc: string; code?: string; [k: string]: unknown }
+/** Order read-back fixtures keyed by AWB or ORDER_ID; the current category is the order's `status`. */
+export const mockOrders = new Map<string, { cnote_no: string; ORDER_ID: string; status: string; lastStatusChange?: string; history: MockScan[] }>()
+/** The per-courier entry shapes seen live. JNE's own scan codes are not categories; iDexpress sends no code. */
+export function mockScan(courier: string, category: string, date: string): MockScan {
+  if (courier === "JNE") {
+    const [code, desc] = { "PENDING PICKUP": ["RC1", "SHIPMENT RECEIVED AT [BANDUNG]"], "ON DELIVERY": ["IP3", "WITH DELIVERY COURIER [BANDUNG]"], DELIVERED: ["D02", "DELIVERED TO [CONTOH | BANDUNG]"], RTS: ["R01", "SHIPMENT RETURN [BANDUNG]"] }[category] ?? ["U05", category]
+    return { date, desc: desc!, code: code!, location: "BANDUNG", photo1: "", type: "cnote" }
+  }
+  if (courier === "iDexpress") return { date, desc: `Paket: ${category}`, counter_name: "Konter Contoh" }
+  return { date, desc: `Paket: ${category}`, code: category, name: "Kurir Contoh", phone: "", note: "", counter_name: "Konter Contoh" }
+}
 
 /** Discount Mengantar currently gives this mock seller, per rate key, in bps (default 2000 regular, 2000 cargo). */
 export const mockDiscountBps = new Map<string, number>()
@@ -25,8 +39,8 @@ export const mockFaults: {
   registerRefused?: "PHONE_NOT_ALLOWED" | "INVALID_PHONE" | "INVALID_EMAIL"
   regenerate?: "timeout_after_apply" | "timeout_before_apply" | "error" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
   apiKey?: "timeout" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
-  order?: "timeout_after_create" | "odd_status_after_create" | "timeout_then_refused" | "timeout_then_rate_limited" | "rate_limited" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400"
-  deleteOrder?: "timeout_after_delete" | "timeout_before_delete" | "refused"
+  order?: "timeout_after_create" | "odd_status_after_create" | "timeout_then_refused" | "timeout_then_rate_limited" | "rate_limited" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400" | "courier_refused" | "awb_pending"
+  deleteOrder?: "timeout_after_delete" | "timeout_before_delete" | "refused" | "skipped"
   readBack?: "timeout"
   /** `GET /order` for these order ids times out (every call while set). */
   readBackFailFor?: Set<string>
@@ -91,9 +105,11 @@ export const mockPayReplies = new Map<string, Record<string, unknown>>()
 export const lastPayUnpaidKey: { value: string | null } = { value: null }
 export const lastInvoiceQuery: { updatedSince: string | null } = { updatedSince: null }
 
-type MockOrder = { _id: string; ORDER_ID: string; cnote_no: string | null; batch: string; batch_id: string; isPaid: boolean; status: string; statusCategory: string; destinationMark: string; customerName?: string; DESTINATION_CODE: string | null; WEIGHT: string; COD_FEE: string; courier: string; cost: number; history: Array<{ date: string; statusCategory: string }>; /** Courier canceled before pickup (v2.0.7: deletable, refunded once). */ courierCanceledBeforePickup?: boolean; refunded?: boolean }
+type MockOrder = { _id: string; ORDER_ID: string; cnote_no: string | null; batch: string; batch_id: string; isPaid: boolean; status: string; statusCategory: string; destinationMark: string; customerName?: string; DESTINATION_CODE: string | null; WEIGHT: string; COD_FEE: string; courier: string; cost: number; history: MockScan[]; /** Message of the courier on a refused order (`status: "error"`). */ error?: string; /** Deleted orders are not listed any more. */ isDeleted?: boolean; /** Courier canceled before pickup (v2.0.7: deletable, refunded once). */ courierCanceledBeforePickup?: boolean; refunded?: boolean }
 /** Orders created through the mock `POST /order`, by ORDER_ID. */
 export const mockCreated = new Map<string, MockOrder>()
+/** `GET /order` as Mengantar answers it: no `statusCategory`, no mock bookkeeping. */
+const listed = ({ statusCategory: _c, cost: _n, courierCanceledBeforePickup: _p, refunded: _r, isDeleted: _d, ...o }: MockOrder) => ({ ...o, isDeleted: false })
 const idempotent = new Map<string, { status: number; body: unknown }>()
 const hex24 = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), (b) => b.toString(16).padStart(2, "0")).join("")
 const jakartaNow = () => {
@@ -184,16 +200,18 @@ export const mockFetch: typeof fetch = async (input, init) => {
     if (kw !== null) {
       // As documented: the order number, the AWB and the receiver name, plain text, not case sensitive.
       const k = kw.toUpperCase()
-      const hits = [...mockCreated.values()].filter((o) => [o.ORDER_ID, o.cnote_no ?? "", o.customerName ?? ""].some((v) => v.toUpperCase().includes(k)))
-      return json(200, { success: true, data: hits, nextCursor: null })
+      const hits = [...mockCreated.values()].filter((o) => !o.isDeleted && [o.ORDER_ID, o.cnote_no ?? "", o.customerName ?? ""].some((v) => v.toUpperCase().includes(k)))
+      return json(200, { success: true, data: hits.map(listed), nextCursor: null })
     }
     const id = url.searchParams.get("tracking_id") ?? url.searchParams.get("order_id") ?? ""
     if (mockFaults.readBackFailFor?.has(id)) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
+    // A deleted order, like an unknown one, answers 200 with an empty list (docs "Get orders").
+    const none = json(200, { success: true, data: [], nextCursor: "" })
     const created = mockCreated.get(id) ?? [...mockCreated.values()].find((o) => o.cnote_no === id)
-    if (created && mockFaults.readBackLagFor?.has(created.ORDER_ID)) return json(200, { success: true, data: { ...created, isPaid: false, cnote_no: null, status: "UNPAID" } })
-    if (created) return json(200, { success: true, data: created })
+    if (created && mockFaults.readBackLagFor?.has(created.ORDER_ID)) return json(200, { success: true, data: [{ ...listed(created), isPaid: false, cnote_no: null, status: "active" }] })
+    if (created) return created.isDeleted ? none : json(200, { success: true, data: [listed(created)] })
     const o = mockOrders.get(id)
-    return o ? json(200, { success: true, data: o }) : json(404, { success: false, code: "ORDER_NOT_FOUND", message: "not found" })
+    return o ? json(200, { success: true, data: [o] }) : none
   }
   if (/^\/api\/public\/[^/]+\/address$/.test(p) && init?.method === "POST" && mockFaults.addressGate) {
     const gate = mockFaults.addressGate
@@ -253,7 +271,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
     const previous = o.statusCategory
     o.status = next
     o.statusCategory = next
-    o.history.push({ date: jakartaNow(), statusCategory: next })
+    o.history.push(mockScan(o.courier, next, jakartaNow()))
     return json(200, { success: true, data: { orderId: o.ORDER_ID, trackingNumber: o.cnote_no, courier: o.courier, previousStatusCategory: previous, statusCategory: next, history: o.history } })
   }
   if (/^\/api\/public\/[^/]+\/order$/.test(p) && init?.method === "POST") {
@@ -314,18 +332,21 @@ export const mockFetch: typeof fetch = async (input, init) => {
     mockSeller.createCalls++
     // The debit the mock charges: 10.000 per kg (deterministic, independent of the quote mock's tariffs).
     const cost = 10_000 * Math.max(1, Math.ceil(Number(o.weight ?? 1)))
-    const paid = mockSeller.balanceIdr >= cost
+    const refused = fault === "courier_refused"
+    const awbPending = fault === "awb_pending"
+    const paid = !refused && mockSeller.balanceIdr >= cost
     if (paid) mockSeller.balanceIdr -= cost
     const batch_id = hex24()
     const order: MockOrder = {
       _id: hex24(),
       ORDER_ID: `MGT-${digits(8)}`,
-      cnote_no: paid ? awbFor(courier) : null,
+      cnote_no: paid && !awbPending ? awbFor(courier) : null,
       batch: `B-${batch_id.slice(0, 6).toUpperCase()}`,
       batch_id,
       isPaid: paid,
-      status: paid ? "PENDING PICKUP" : "UNPAID",
-      statusCategory: paid ? "PENDING PICKUP" : "ACTIVE",
+      status: refused ? "error" : paid ? "PENDING PICKUP" : "active",
+      statusCategory: refused ? "error" : paid ? "PENDING PICKUP" : "active",
+      ...(refused ? { error: "Destination is not covered by this service, contact 081234567890" } : {}),
       destinationMark: String(o.destinationMark ?? ""),
       customerName: String(o.customerName ?? ""),
       DESTINATION_CODE: "BDO-CBL02",
@@ -333,7 +354,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
       COD_FEE: o.COD === undefined ? "0" : String(Math.ceil((Number(o.COD) * 0.028) / 1000) * 1000),
       courier,
       cost,
-      history: [{ date: jakartaNow(), statusCategory: paid ? "PENDING PICKUP" : "ACTIVE" }],
+      history: paid ? [mockScan(courier, "PENDING PICKUP", jakartaNow())] : [],
     }
     mockCreated.set(order.ORDER_ID, order)
     const resBody = { success: true, data: [order], batch_id, batch: order.batch, errors: [] }
@@ -413,7 +434,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
     const failed = mockFaults.payUnpaid
     delete mockFaults.payUnpaid
     if (failed === "failed_before_pay") return json(400, { success: false, code: "PAY_UNPAID_FAILED", message: "Error on payUnpaid" })
-    const hit = [...mockCreated.values()].filter((o) => o.batch_id === body.batch_id && !o.isPaid)
+    const hit = [...mockCreated.values()].filter((o) => o.batch_id === body.batch_id && !o.isPaid && !o.isDeleted && o.status !== "error")
     const need = hit.reduce((n, o) => n + o.cost, 0)
     if (mockSeller.balanceIdr < need) return json(402, { success: false, code: "INSUFFICIENT_BALANCE", message: "Saldo tidak cukup" })
     mockSeller.balanceIdr -= need
@@ -422,7 +443,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
       o.cnote_no = awbFor(o.courier)
       o.status = "PENDING PICKUP"
       o.statusCategory = "PENDING PICKUP"
-      o.history.push({ date: jakartaNow(), statusCategory: "PENDING PICKUP" })
+      o.history.push(mockScan(o.courier, "PENDING PICKUP", jakartaNow()))
     }
     if (failed === "failed_after_pay") return json(400, { success: false, code: "PAY_UNPAID_FAILED", message: "Error on payUnpaid" })
     // JT-family couriers answer `data: <count>` with a top-level `cnote_no`; lion/anteraja/pos/spx nest both.
@@ -437,21 +458,29 @@ export const mockFetch: typeof fetch = async (input, init) => {
     delete mockFaults.deleteOrder
     if (fault === "refused") return json(400, { success: false, code: "CANNOT_CANCEL", message: "Order sudah dijemput" })
     if (fault === "timeout_before_delete") throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
-    for (const id of body.ids ?? []) {
+    const deleted: string[] = []
+    let matched = 0
+    for (const id of fault === "skipped" ? [] : (body.ids ?? [])) {
       const o = mockCreated.get(id) ?? [...mockCreated.values()].find((x) => x._id === id || x.cnote_no === id)
-      if (o && ["PENDING PICKUP", "ACTIVE", "UNPAID"].includes(o.status)) {
+      if (!o || o.isDeleted) continue
+      matched++
+      if (["PENDING PICKUP", "ACTIVE", "ERROR", "UNPAID"].includes(o.status.toUpperCase())) {
         if (o.isPaid) mockSeller.balanceIdr += o.cost
         o.status = "CANCELED"
         o.statusCategory = "CANCELED"
-        o.history.push({ date: jakartaNow(), statusCategory: "CANCELED" })
-      } else if (o && ["CANCELED", "CANCELLED"].includes(o.status) && o.courierCanceledBeforePickup && !o.refunded) {
+        o.isDeleted = true
+        deleted.push(o._id)
+      } else if (["CANCELED", "CANCELLED"].includes(o.status) && o.courierCanceledBeforePickup && !o.refunded) {
         // Docs v2.0.7: an order the courier canceled before pickup is deleted on Mengantar's side and refunded once.
         if (o.isPaid) mockSeller.balanceIdr += o.cost
         o.refunded = true
+        o.isDeleted = true
+        deleted.push(o._id)
       }
     }
     if (fault === "timeout_after_delete") throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
-    return json(200, { success: true })
+    if (matched === 0 && fault !== "skipped") return json(200, { success: false, message: "Orders already deleted" })
+    return json(200, { success: true, message: `${deleted.length} orders are deleted from ${body.ids.length} selected orders`, deletedCount: deleted.length, deletedOrderIds: deleted })
   }
   const publicEstimate = p === "/api/order/allEstimatePublic"
   if (publicEstimate || /^\/api\/public\/[^/]+\/order\/estimate$/.test(p)) {

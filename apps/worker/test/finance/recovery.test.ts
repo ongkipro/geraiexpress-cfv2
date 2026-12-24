@@ -159,6 +159,43 @@ describe("unpaid recovery", () => {
     expect(mockSeller.payUnpaidCalls).toBe(0)
   })
 
+  it("whatever the balance: a hold paid in Mengantar's dashboard is adopted, a refused one leaves the queue, COD is never auto-paid", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("pulihbaca")
+    const orderOf = (slug: string) => [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!
+    const paidOutside = await held(t)
+    const refused = await held(t)
+    const cod = await readyInv(t, { mode: "buyer_bears_fee", codGoodsIdr: 100_000 })
+    await post(`/shipments/${cod}/dispatch`, t.cookie, {})
+    Object.assign(orderOf(paidOutside), { isPaid: true, cnote_no: "JT9999000333", status: "PENDING PICKUP" })
+    Object.assign(orderOf(refused), { status: "error", error: "Not covered" })
+    expect(await t.vault.recoverUnpaid(t.tenantId)).toMatchObject({ paid: 0 })
+    expect((await detail(t.cookie, paidOutside)).shipment).toMatchObject({ dispatch_state: "issued", awb_number: "JT9999000333" })
+    expect((await detail(t.cookie, refused)).shipment).toMatchObject({ dispatch_state: "failed", awb_number: null })
+    const reason = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ error: string | null }>("SELECT error FROM dispatch_journal WHERE slug = ? AND op = 'create_order'", refused).one().error)
+    expect(reason).toBe("COURIER_REFUSED: HTTP_200 status=error Not covered")
+    // Balance for everything: the COD hold is still only read back, never paid by the system.
+    mockInvoices.push({ _id: "top9", type: "typeAddBalance", status: "statusCleared", amount: 900_000, balanceAmount: 900_000, createdAt: iso(1) })
+    await t.vault.financeSync(t.tenantId, "cron")
+    expect(mockSeller.payUnpaidCalls).toBe(0)
+    expect((await detail(t.cookie, cod)).shipment.dispatch_state).toBe("provider_unpaid_hold")
+    orderOf(cod).cnote_no = "JT9999000444"
+    await t.vault.recoverUnpaid(t.tenantId)
+    expect((await detail(t.cookie, cod)).shipment).toMatchObject({ dispatch_state: "issued", awb_number: "JT9999000444" })
+  })
+
+  it("paying a hold the courier refused answers with the refusal, not 'sudah menerima pembayaran', and closes the attempt", async () => {
+    const t = await checkoutGerai("bayartolak")
+    const slug = await held(t)
+    Object.assign([...mockCreated.values()][0]!, { status: "error" })
+    mockSeller.balanceIdr = 100_000
+    const r = await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})
+    expect(r.status).toBe(422)
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("PROVIDER_REJECTED")
+    expect((await detail(t.cookie, slug)).shipment.dispatch_state).toBe("failed")
+    const j = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ state: string }>("SELECT state FROM dispatch_journal WHERE op = 'pay_unpaid'").one().state)
+    expect(j).toBe("failed")
+  })
+
   it("crash between call and record: the journal stays in_flight; recovery reads the order back and records it without a second call", async () => {
     const t = await checkoutGerai("pulihcrash")
     const slug = await held(t)

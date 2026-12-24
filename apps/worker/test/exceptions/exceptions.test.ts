@@ -102,6 +102,13 @@ describe("Kendala & Klaim", () => {
     expect((await post(`/shipments/${x.slug}/conflict-note`, t.cookie, { note: "ok" })).status).toBe(422)
     expect((await post(`/shipments/${x.slug}/conflict-note`, t.cookie, { note: "Kurir J&T konfirmasi paket ada di gerai", resolve: true })).status).toBe(200)
     expect((await list(t.cookie, "bertentangan")).counts.bertentangan).toBe(0)
+    // The same status again stays resolved; a different contradicting status opens it again, the note kept.
+    await observe(t, x.slug, "delivered", Date.now() + 180_000)
+    expect((await list(t.cookie, "bertentangan")).counts.bertentangan).toBe(0)
+    await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("UPDATE shipments SET provider_status = 'lost', last_provider_rank = 91 WHERE slug = ?", x.slug))
+    await observe(t, x.slug, "delivered", Date.now() + 240_000)
+    const reopened = (await list(t.cookie, "bertentangan")).rows as Array<{ slug: string; conflict_note?: string | null }>
+    expect(reopened).toMatchObject([{ slug: x.slug, conflict_note: "Kurir J&T konfirmasi paket ada di gerai" }])
   })
 
   it("the Kendala tab badge equals what the buckets show (a failed issue appears under Gagal Terbit)", async () => {

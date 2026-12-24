@@ -169,7 +169,15 @@ provider reports it (custody wins, combine table below).
 - **Status = two order-independent projections + one combine function (webhook, polling and local actions):**
   1. **Provider projection** (`provider_status`). Every provider observation is normalised to `event_at` (UTC epoch
      ms): webhook `provider_event_at` (§2.7); polling `GET /order` `history[]` `date` (`DD-MM-YYYY HH:mm`,
-     Asia/Jakarta) parsed as Asia/Jakarta → UTC ms; the exact value stays in history. Key =
+     Asia/Jakarta) parsed as Asia/Jakarta → UTC ms; the exact value stays in history. A polled answer (live shape,
+     production 2026-12-24) carries the category in the order's own `status`; a history entry has `date`, `desc` and a
+     courier `code` (none on iDexpress) that is a category only on some couriers. The order's status is therefore one
+     observation at the newest readable history date (carried by that entry when its own code is no category), or at
+     `lastStatusChange` when no entry has a date: that field is not reliably UTC, so a future value is read as WIB.
+     Every other code is history-only, and so is an entry's own `delivered` / `cancelled` / `lost` when the order does
+     not say the same. Only `date`, `code` and `desc` (phone numbers and the receiver's name removed) are kept; names,
+     phones, notes and photos of the history are never stored or returned. A polled change marks an active webhook
+     `paused` only when it happened after the webhook began delivering and no webhook brought that status. Key =
      `(is_terminal, collected, minute_bucket = floor(event_at / 60000), rank)`, compared left to right, where
      `collected` = 0 for `ready_for_pickup` and 1 for every other provider status; `provider_status` = the
      observation with the largest key (a maximum over a total order, so arrival order does not matter; polling's
@@ -199,7 +207,7 @@ provider reports it (custody wins, combine table below).
      Category mapping (`mapMengantarCategory`, checked against the Mengantar Order Status Reference Sheet on
      2026-12-03): forward pickup scans `PICKED UP`, `PICKED` (SiCepat), `ORIGIN GATEWAY` (JNE), `HANDOVER COURIER`
      (SAP), plus `ON DELIVERY` and `DELIVERY COURIER` → `in_transit`; `RTS`, `RETURN IN PROGRESS`, `PREPARING FOR
-     RTS`, `DELIVERY RETURN` → `rts_in_transit`. Middle-mile names shared by both legs (`OUTGOING`, `INCOMING`,
+     RTS`, `DELIVERY RETURN`, `SHIPMENT RETURN` (order status seen in production) → `rts_in_transit`. Middle-mile names shared by both legs (`OUTGOING`, `INCOMING`,
      `IN WAREHOUSE`, `ON TRANSIT`, `ON PROCESS`, `GATEWAY PROCESS`, `INBOUND PROCESS`) and problem categories stay
      history-only (`null`): because the key orders by minute before rank, mapping them would pull a returning parcel
      back to `in_transit`.
@@ -220,7 +228,8 @@ provider reports it (custody wins, combine table below).
 
      Both inputs are maxima and `combine` is a pure function, so the effective status is the same in every arrival
      order and after a restart. Verified local custody is never undone by a provider event; a contradiction is kept
-     in history and surfaces as a `provider_status_conflict` item in `Kiriman › Kendala & Klaim` for the owner.
+     in history and surfaces as a `provider_status_conflict` item in `Kiriman › Kendala & Klaim` for the owner. An
+     item the owner resolved opens again when a different provider status contradicts custody; its note is kept.
   4. Stored: `provider_status`, `last_provider_event_at` (bucket start of the winning provider key),
      `last_provider_rank`, `custody_stage`, `custody_at`, effective `status`. Within one minute a lower-rank provider
      event after a higher one does not move `provider_status` back; the next minute corrects it when `is_terminal` and
@@ -236,4 +245,5 @@ provider reports it (custody wins, combine table below).
      `delivered` → `rts_returned_to_sender` + conflict; read-back-confirmed local cancel → effective `cancelled`, still blocked
      from manifest handover after restart; `PENDING PICKUP` / `PICKUP FAILED` with a newer `event_at` after `in_transit`
      → `in_transit` (DEC-261); random permutation property test over mixed observations.
-- `provider_unpaid_hold` models Mengantar's verified behavior where `POST /order` succeeds with `isPaid: false, cnote_no: null` when seller balance is low, awaiting top-up + `POST /order/pay-unpaid` using the 24-hex `mengantar_batch_object_id`.
+- `provider_unpaid_hold` models Mengantar's verified behavior where `POST /order` succeeds with `isPaid: false, cnote_no: null` when seller balance is low, awaiting top-up + `POST /order/pay-unpaid` using the 24-hex `mengantar_batch_object_id`. Only `isPaid: false` is this state. An order with `status: "error"` was refused by the courier: the INV becomes `failed`, keeps the Mengantar order id (reason in the journal only), cannot be issued or paid at the counter (alone or in a Paket Massal, whose total leaves it out) and leaves through `Batalkan`. An order with neither an AWB, `isPaid: false` nor `error` stays `reconciliation_needed` and is read back.
+- **Cancel (`DELETE /order`):** `deletedCount` ≥ 1 is the proof. `deletedCount: 0` or a 4xx is a refusal: the INV keeps its state. Any other answer is read back: Mengantar does not list deleted orders, so an empty 200 after a delete that was not refused means deleted, while a failed read leaves `cancel_unknown`.
