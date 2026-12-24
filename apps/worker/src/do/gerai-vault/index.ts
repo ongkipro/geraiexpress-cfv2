@@ -2547,8 +2547,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         return { ok: true, value: { kind: "list", counts: bucketCounts(sql, now), rows: listBucket(sql, op.bucket, now, op.age) } }
       }
       if (op.op === "claim") {
-        // Only claim evidence (never a logo or a signature) can be attached, plus the Meja Retur photo. (No counter
-        // scale photo is captured yet — spec 01 `scale_photo_r2_key` has no writer; listed as a deferred gap.)
+        // Only claim evidence (never a logo or a signature) can be attached, plus the Meja Retur photo. (The
+        // app stores no scale photo: a weight appeal goes through Mengantar Live Chat, spec 04 §3.3.)
         const keys = op.evidenceIds.filter((x) => /^[0-9a-f-]{36}$/.test(x)).map((x) => sql.exec<{ r2_key: string }>("SELECT r2_key FROM media_objects WHERE id = ? AND purpose IN ('claim','evidence','return_photo')", x).toArray()[0]?.r2_key).filter((k): k is string => !!k)
         const intakePhoto = sql.exec<{ photo_r2_key: string | null }>("SELECT photo_r2_key FROM return_intakes WHERE slug = ?", op.slug).toArray()[0]?.photo_r2_key
         const r = openClaim(sql, tenantId, { slug: op.slug, kind: op.kind, note: op.note, evidence: [...(intakePhoto ? [intakePhoto] : []), ...keys], actorId: actor.userId }, now)

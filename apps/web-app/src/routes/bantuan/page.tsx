@@ -2,7 +2,9 @@ import { useEffect, useMemo, useState } from "react"
 import { BookOpenIcon, ChevronDownIcon, ExternalLinkIcon, LifeBuoyIcon, MessageCircleIcon, SearchIcon, TicketIcon } from "lucide-react"
 import { Field, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
+import { appealRuleText, WEIGHT_APPEAL_RULES, WEIGHT_APPEAL_SOURCE } from "@gx/domain/claims"
 import { api } from "../../lib/api"
+import { brandOrigin } from "../../lib/brand-origin"
 import { PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { Panel, SectionCard } from "../../components/admin/page"
@@ -153,13 +155,12 @@ const GUIDES: Guide[] = [
     anchor: "banding-berat",
     steps: [
       "Sebelum paket diserahkan ke kurir, foto paket di atas timbangan. Nomor resi, kondisi paket, dan angka timbangan harus terbaca. Simpan fotonya di HP atau komputer gerai karena aplikasi ini tidak menyimpan foto timbangan.",
-      "Bila berat yang ditagih berbeda, buka Kiriman › Kendala & Klaim › Selisih Berat / Tujuan dan catat nomor resinya.",
-      "JNE, SiCepat, dan SAP: ajukan paling lambat tanggal 10 bulan berikutnya, dihitung dari bulan pesanan dibuat.",
-      "J&T: paling lambat tanggal 5 bulan berikutnya, dihitung dari bulan pesanan dibuat. iDexpress dan Lion Parcel: tanggal 5 bulan berikutnya, dihitung dari bulan paket terkirim atau dikembalikan ke pengirim. SPX: tanggal 5 bulan berikutnya, dihitung dari bulan paket terkirim.",
-      "Pemilik menghubungi Live Chat Mengantar, menyebut “banding selisih berat”, lalu mengirim nomor resi dan foto. Banding tidak lewat Tiket dan tidak otomatis disetujui.",
+      "Bila berat yang ditagih berbeda, buka Kiriman › Kendala & Klaim › Selisih Berat / Tujuan, lalu tekan Ajukan Banding untuk melihat batas pengajuan dan menyalin pesannya.",
+      `Batas pengajuannya berbeda. ${WEIGHT_APPEAL_RULES.map((r) => `${r.names}: ${appealRuleText(r)}.`).join(" ")} Untuk Anteraja dan Pos Indonesia, Mengantar tidak menyebut tanggal batasnya.`,
+      "Pemilik menghubungi Live Chat Mengantar, menyebut “banding selisih berat”, lalu menempel pesan tadi dan mengirim fotonya. Banding tidak lewat Tiket dan tidak otomatis disetujui.",
     ],
     link: { to: "/kiriman?tab=kendala&bucket=selisih_berat", label: "Buka Selisih Berat" },
-    source: { href: "https://help.mengantar.com/id/articles/14715375-cara-mengajukan-banding-selisih-berat-paket-di-mengantar", title: "Cara Mengajukan Banding Selisih Berat", readOn: "25 Desember 2026" },
+    source: WEIGHT_APPEAL_SOURCE,
   },
   {
     id: "cod-fiktif",
@@ -188,14 +189,6 @@ const GUIDES: Guide[] = [
     link: { to: "/pengaturan/mini-site", label: "Buka Pengaturan Mini-Site", ownerOnly: true },
   },
 ]
-
-function brandOrigin(): string {
-  if (typeof window === "undefined") return "https://geraiexpress.com"
-  const { protocol, hostname, port } = window.location
-  if (hostname === "app.geraiexpress.localhost") return `${protocol}//geraiexpress.localhost${port ? `:${port}` : ""}`
-  if (hostname === "app-staging.geraiexpress.com") return "https://staging.geraiexpress.com"
-  return "https://geraiexpress.com"
-}
 
 export function BantuanPage() {
   const w = useWorkspace()

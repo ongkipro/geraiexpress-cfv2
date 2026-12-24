@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { claimText, type ClaimPacket } from "./packet"
+import { appealText, claimText, type ClaimPacket } from "./packet"
 
 const P: ClaimPacket = {
   slug: "8k4m2p7", kind: "rusak", deadline_at: Date.UTC(2026, 11, 20), note: "Dus penyok di satu sisi", awb_number: "JX0000000001", courier_code: "JT", mengantar_order_code: "MGT-1",
@@ -19,5 +19,17 @@ describe("claimText", () => {
     for (const line of ["Berat di loket: tidak tercatat", "Tanggal resi terbit: tidak tercatat", "Isi paket: tidak tercatat", "Batas pengajuan klaim: tidak diketahui", "Nilai barang COD: tidak ada", "Foto bukti: belum ada"]) expect(t).toContain(line)
     expect(t).not.toContain("Keterangan")
     expect(claimText({ ...P, cod_goods_amount_idr: null })).toContain("Nilai barang COD: tidak tercatat")
+  })
+})
+
+describe("appealText", () => {
+  const R = { awb: "JX0000000001", courier: "JT", actual_weight_gram: 1200, billable_weight_gram: 2000 }
+  it("says `banding selisih berat`, the resi and both gerai weights, with no amount and no refund request", () => {
+    const t = appealText(R)
+    for (const line of ["banding selisih berat", "Nomor resi: JX0000000001", "Ekspedisi: J&T Express", "Berat saat ditimbang di gerai: 1.200 gram", "Berat yang dipakai saat pesanan dibuat: 2.000 gram"]) expect(t).toContain(line)
+    expect(t).not.toMatch(/Rp|refund|kembali|null/)
+  })
+  it("names an unknown weight as unknown", () => {
+    expect(appealText({ ...R, actual_weight_gram: null })).toContain("Berat saat ditimbang di gerai: tidak tercatat")
   })
 })

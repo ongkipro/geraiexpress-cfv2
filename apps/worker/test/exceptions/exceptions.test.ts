@@ -54,6 +54,48 @@ describe("Kendala & Klaim", () => {
     expect(claimable.deadline_at! - (now + 60_000)).toBeLessThanOrEqual(72 * 3600_000)
   })
 
+  it("weight appeal: counts from the order month (not the later resi) or the final status, only in `Selisih Berat`; Kasir gets no amount", async () => {
+    const t = await checkoutGerai("kendalabanding")
+    const at = (s: string) => Date.parse(`${s}+07:00`)
+    const adjusted = async (courier: string) => {
+      const x = await issued(t)
+      await runInDurableObject(t.vault, (_i, st) => {
+        const sql = st.storage.sql
+        // The order was created in the last minute of August WIB, held for balance, and got its resi in September.
+        sql.exec("UPDATE dispatch_journal SET created_at = ? WHERE slug = ? AND op = 'create_order'", at("2026-08-31T23:59:00"), x.slug)
+        sql.exec("UPDATE shipments SET courier_code = ?, issued_at = ? WHERE slug = ?", courier, at("2026-09-01T00:05:00"), x.slug)
+      })
+      mockInvoices.push({ _id: `adj-${x.slug}`, type: "typePayment", status: "statusCleared", amount: -3_000, balanceAmount: 1, createdAt: new Date().toISOString(), description: "Biaya penyesuaian berat", cnote_no: x.awb })
+      return x.slug
+    }
+    const jne = await adjusted("JNE")
+    const lion = await adjusted("lion")
+    const rts = await adjusted("iDexpress")
+    const waiting = await adjusted("spx")
+    const silent = await adjusted("anteraja")
+    await observe(t, lion, "delivered", at("2026-10-01T00:00:00"))
+    await observe(t, rts, "rts_in_transit", at("2026-09-20T10:00:00"))
+    await t.vault.financeSync(t.tenantId, "cron")
+    const appeals = async (cookie: string, bucket = "selisih_berat") => Object.fromEntries(((await list(cookie, bucket)).rows as Array<Row & { weight_appeal: unknown }>).map((r) => [r.slug, r.weight_appeal]))
+    const got = await appeals(t.cookie)
+    expect(got[jne]).toMatchObject({ state: "dated", deadline: "2026-09-10" })
+    expect(got[lion]).toMatchObject({ state: "dated", deadline: "2026-11-05" })
+    // Still on its way back is not `dikembalikan ke pengirim`.
+    expect(got[rts]).toMatchObject({ state: "waiting" })
+    expect(got[waiting]).toMatchObject({ state: "waiting", from: "paket berstatus terkirim" })
+    expect(got[silent]).toEqual({ state: "unknown" })
+    expect(Object.values(await appeals(t.cookie, "tidak_bergerak")).every((x) => x === null)).toBe(true)
+
+    const k = await appUser("kasir.banding@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    const raw = await (await appGet("/exceptions?bucket=selisih_berat", k.cookie)).text()
+    expect(raw).toContain('"deadline":"2026-09-10"')
+    expect(raw).not.toContain("adjustment_idr")
+  })
+
   it("claim lifecycle with a frozen deadline; Kasir may submit but not record outcomes; refund sync marks paid", async () => {
     const t = await checkoutGerai("kendalaklaim")
     const lost = await issued(t)

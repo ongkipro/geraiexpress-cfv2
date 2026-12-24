@@ -21,8 +21,8 @@ name every table or column. Known differences between this document and the sche
   functions in `packages/domain/src/cashback/`, but nothing persists an accrual (`cashback_ledger` was never built).
 - **QR pre-bookings** live in `minisite_drafts` (`expires_at` = +48 h), not on `shipments`; expired unclaimed rows are
   deleted by the object's `status_poll` timer, not by Cron.
-- **`shipments`** has no `cod_mode`, `declared_item_value_idr`, `customer_shipping_idr`, `length_cm` / `width_cm` /
-  `height_cm` or `scale_photo_r2_key` column (COD mode follows `cod_fee_mode`, `none` = non-COD; the declared goods
+- **`shipments`** has no `cod_mode`, `declared_item_value_idr`, `customer_shipping_idr`, `length_cm` / `width_cm` or
+  `height_cm` column (COD mode follows `cod_fee_mode`, `none` = non-COD; the declared goods
   value is `quote_snapshots.declared_value_idr`; dimensions live on the quote). It additionally has `dispatch_state`, `dispatch_error`,
   `issued_at`, `cancelled_at`, `quote_drift`, `mask_preset`, `provider_status_conflict_at`, `conflict_note`,
   `conflict_resolved_at`, `last_polled_at` and `index_version`.
@@ -104,7 +104,7 @@ tenants (Gerai — identified publicly by `slug`, e.g., `berkahjaya`)
   - **Immutable Three-Way Identity Snapshots:** `pickup_snapshot_json`, `true_sender_json`, `true_recipient_json`, `mask_snapshot_json`.
   - **Integer Money Columns (`_idr`, spec 02 §3):**
     `declared_item_value_idr`, `cod_goods_amount_idr`, `publish_shipping_idr`, `customer_shipping_idr`, `gerai_shipping_cost_idr` (*expected outlet cost*), `provider_reconciled_cost_idr` (*total actual Mengantar debit for this INV — shipping plus insurance — from `/invoices`, `NULL` until synced*), `packing_addon_idr`, `counter_service_fee_idr`, `promo_discount_idr`, `insurance_fee_idr`, `cod_service_fee_idr` (*sourced strictly from integer seller-estimate `codFee`, never rounded from float order `COD_FEE`*), `cod_collection_total_idr`, `counter_due_idr`, `counter_total_paid_idr`, `expected_provider_cod_credit_idr` (*Mengantar seller credit*), `reconciled_provider_cod_credit_idr` (*from `typeReconciliation` integer `subItem.amount`, `NULL` until synced*), `sender_cod_payable_idr` (*what the outlet owes the walk-in sender — never equal to the seller credit when the outlet earns a shipping spread*), `sender_cod_paid_idr` (*`NULL` until the outlet pays the sender*), `reconciled_extra_adjustment_idr` (*synced return shipping + weight/Cordest adjustments*).
-  - **Weights & Evidence:** `actual_weight_gram`, `length_cm`, `width_cm`, `height_cm`, `billable_weight_gram`, `content_declaration_text`, `prohibited_ack_at`, `scale_photo_r2_key`, `first_printed_at`, `print_count`.
+  - **Weights & Evidence:** `actual_weight_gram`, `length_cm`, `width_cm`, `height_cm`, `billable_weight_gram`, `content_declaration_text`, `prohibited_ack_at`, `first_printed_at`, `print_count`.
 
 ### 2.4 Counter Receipts, Manifests & Tenant Settings
 

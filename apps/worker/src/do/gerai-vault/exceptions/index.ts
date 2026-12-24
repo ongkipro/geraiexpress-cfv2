@@ -1,6 +1,6 @@
 // `Kendala & Klaim` (TASK-405, spec 04 §3): five sub-filters over this tenant's INVs, per-courier claim countdowns
 // (data in `@gx/domain/claims`), claim records with a ready-to-send packet, conflict notes, and the stuck sweep.
-import { claimDeadline, countdown, stuckBand, type Anchors, type ClaimKind } from "@gx/domain/claims"
+import { claimDeadline, countdown, stuckBand, weightAppeal, type Anchors, type ClaimKind, type WeightAppeal } from "@gx/domain/claims"
 
 export type ExceptionError = { status: number; code: string; message: string; fields?: Record<string, string> }
 const err = (status: number, code: string, message: string, fields?: Record<string, string>): { ok: false; error: ExceptionError } => ({ ok: false, error: { status, code, message, fields } })
@@ -24,6 +24,8 @@ export type ExceptionRow = {
   /** Weighed and billed at the counter, frozen at issue; the courier's own weight is not reported by Mengantar. */
   actual_weight_gram: number | null
   billable_weight_gram: number | null
+  /** Filing deadline of a weight appeal; only in the `selisih_berat` bucket. */
+  weight_appeal: WeightAppeal | null
   conflict_note: string | null
 }
 
@@ -48,6 +50,13 @@ function anchorsOf(sql: SqlStorage, s: Ship): Anchors {
   const first = (m: string[]) => ev.find((e) => e.mapped_status && m.includes(e.mapped_status))?.event_at ?? null
   const pickedUp = sql.exec<{ t: number | null }>("SELECT MIN(event_at) AS t FROM shipment_events WHERE slug = ? AND (mapped_status = 'in_transit' OR raw_category = 'handed_to_courier')", s.slug).one().t
   return { lastStatusAt: s.last_provider_event_at, lostAt: first(["lost"]), pickedUpAt: pickedUp ?? s.issued_at, deliveredOrRtsAt: first(["delivered", "rts_in_transit", "provider_returned"]) }
+}
+
+function weightAppealOf(sql: SqlStorage, s: Ship, now: number): WeightAppeal {
+  // The order exists at Mengantar from its successful `create_order`; an order held for balance gets `issued_at` later.
+  const created = sql.exec<{ t: number | null }>("SELECT MIN(created_at) AS t FROM dispatch_journal WHERE slug = ? AND op = 'create_order' AND state = 'done'", s.slug).one().t
+  const first = (m: string) => sql.exec<{ t: number | null }>("SELECT MIN(event_at) AS t FROM shipment_events WHERE slug = ? AND source != 'local' AND mapped_status = ?", s.slug, m).one().t
+  return weightAppeal(s.courier_code, { createdAt: created ?? s.issued_at, deliveredAt: first("delivered"), returnedAt: first("provider_returned") }, now)
 }
 
 /** Which claim the INV qualifies for (if any): lost → hilang; damaged at Meja Retur → rusak; else any open claim. */
@@ -134,6 +143,7 @@ export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: S
       adjustment_idr: adj,
       actual_weight_gram: s.actual_weight_gram,
       billable_weight_gram: s.billable_weight_gram,
+      weight_appeal: bucket === "selisih_berat" ? weightAppealOf(sql, s, now) : null,
       conflict_note: s.conflict_note,
     }
   })

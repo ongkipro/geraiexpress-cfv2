@@ -3,6 +3,7 @@
 // the real screens with synthetic data; the numbered markers in an image match the numbered steps beside it. Screens
 // are captured as Kasir wherever possible so no cost, margin, balance or discount figure appears on a public page
 // (visual 09 §6.2).
+import { appealRuleText, WEIGHT_APPEAL_RULES, WEIGHT_APPEAL_SOURCE } from "@gx/domain/claims"
 import { escapeHtml as e } from "../http/pages"
 import SHOT_SIZES from "./panduan-shots.json"
 
@@ -618,18 +619,19 @@ export const GUIDES: Guide[] = [
       {
         title: "Saat ada selisih berat",
         steps: [
-          s(`Buka ${b("Kiriman")}, ${b("Kendala & Klaim")}, lalu ${b("Selisih Berat / Tujuan")}. Catat nomor resi dan berat di loket.`),
-          s("Periksa batas pengajuannya. <strong>JNE, SiCepat, SAP:</strong> tanggal 10 bulan berikutnya, dihitung dari bulan pesanan dibuat. <strong>J&amp;T:</strong> tanggal 5 bulan berikutnya, dihitung dari bulan pesanan dibuat. <strong>iDexpress, Lion Parcel:</strong> tanggal 5 bulan berikutnya, dihitung dari bulan paket terkirim atau dikembalikan ke pengirim. <strong>SPX:</strong> tanggal 5 bulan berikutnya, dihitung dari bulan paket terkirim."),
-          s("Pemilik menghubungi Live Chat Mengantar, menyebut “banding selisih berat”, lalu mengirim nomor resi, foto timbangan, dan/atau foto label yang menunjukkan berat."),
+          s(`Buka ${b("Kiriman")}, ${b("Kendala & Klaim")}, lalu ${b("Selisih Berat / Tujuan")}. Tekan ${b("Ajukan Banding")} untuk melihat batas pengajuan paket itu dan menyalin pesannya.`),
+          s(`Periksa batas pengajuannya. ${WEIGHT_APPEAL_RULES.map((r) => `${b(`${e(r.names)}:`)} ${appealRuleText(r)}.`).join(" ")}`),
+          s("Pemilik menghubungi Live Chat Mengantar, menyebut “banding selisih berat”, lalu menempel pesan tadi dan mengirim foto timbangan dan/atau foto label yang menunjukkan berat."),
         ],
       },
     ],
     tips: [
       "Banding diperiksa oleh Mengantar dan ekspedisi, dan tidak otomatis disetujui.",
       "Sudah lewat batas? Menurut Mengantar, banding masih bisa dicoba lewat Live Chat untuk dicek, tetapi belum tentu diproses.",
+      "Anteraja: Mengantar tidak menyebut batas pengajuannya. Tanyakan lewat Live Chat secepatnya.",
       "Pos Indonesia: paket seharusnya tidak diberangkatkan sebelum Anda mengonfirmasi perbedaan berat. Bila berat berubah tanpa konfirmasi, laporkan ke Mengantar.",
     ],
-    source: { href: "https://help.mengantar.com/id/articles/14715375-cara-mengajukan-banding-selisih-berat-paket-di-mengantar", title: "Cara Mengajukan Banding Selisih Berat Paket di Mengantar", readOn: "25 Desember 2026" },
+    source: WEIGHT_APPEAL_SOURCE,
   },
   {
     id: "situs-gerai",
