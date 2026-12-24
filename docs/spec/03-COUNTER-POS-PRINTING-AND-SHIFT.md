@@ -165,7 +165,7 @@ Built for budget Bluetooth printers (`POS-5890`, Zjiang, Eppos, VSC, Bixolon, Ep
 - Outlet default in `Pengaturan › Printer & Struk`; per-print override in the print drawer. Sharing the proof to the sender's WhatsApp after a `Paket saja` print is not built.
 - No A4 label layout exists: the formats are exactly `label_10x15_with_stub`, `label_10x10`, `label_10x15` and `roll_58mm` (`packages/thermal-print/src/model.ts`); A4 is used only for the Surat Jalan manifest.
 - Generates crisp vector PDFs with **borderless horizontal barcode bands** (preserving >= 3 mm left/right `Code128` quiet zones so laser scanners never misread vertical box borders).
-- Tracks `print_count` and `first_printed_at` per `INV`, warning operators before duplicate reprints so one AWB is never taped onto two boxes. `Cetak Ulang Bukti` (stub 100×50 mm or 58 mm receipt only, paid INVs) is not counted; layout in `docs/visual/04` §3.5.
+- Tracks `print_count` and `first_printed_at` per `INV`, warning operators before duplicate reprints so one AWB is never taped onto two boxes. `Cetak Ulang Bukti` (stub 100×50 mm or 58 mm receipt only, paid INVs) is not counted; each one leaves an audit row `label.proof_reprint` (actor and INV only; none for previews or the demo gerai); layout in `docs/visual/04` §3.5.
 - **Bulk Label Print (`Cetak Resi Massal`, `DEC-225`):** in `Kiriman`, operators filter by `Status Cetak` (`Belum Cetak` / `Sudah Cetak`), select up to **50 `INV`s**, and generate one merged 100 mm thermal PDF in 1 click.
 
 ---
