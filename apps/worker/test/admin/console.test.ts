@@ -188,6 +188,9 @@ describe("Sistem & Audit", () => {
     const admin = await adminSession()
     const list = ((await (await ownerGet("/sistem/admin", admin)).json()) as { data: { items: Array<{ user_id: string }>; me: string } }).data
     expect((await ownerPost(`/sistem/admin/${list.me}/risk-review`, admin, { enabled: true, reason: "izin radar" })).status).toBe(409)
+    // An account that is no Super Admin: refused, and no grant is recorded.
+    expect((await ownerPost("/sistem/admin/bukan-admin/risk-review", admin, { enabled: true, reason: "izin radar" })).status).toBe(404)
+    expect(await env.DB.prepare("SELECT 1 FROM audit_logs WHERE target_id = 'bukan-admin'").first()).toBeNull()
   })
 })
 

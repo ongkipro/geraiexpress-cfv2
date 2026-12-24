@@ -76,9 +76,9 @@ async function body(c: OwnerCtx): Promise<Record<string, unknown>> {
 }
 
 /** Audit row for platform-scope actions (D1 audit_logs). Reason is required for every Super Admin mutation. */
-export function auditStatement(env: Env, input: { actorId: string; actorType?: "super_admin" | "system" | "user"; action: string; targetType?: string; targetId?: string; tenantId?: string | null; reason: string; metadata?: unknown; now: number }) {
+export function auditStatement(env: Env, input: { actorId: string; actorType?: "super_admin" | "system" | "user"; action: string; targetType?: string; targetId?: string; tenantId?: string | null; reason: string; metadata?: unknown; now: number; /** In a batch: only when the statement right before it changed one row. */ onlyIfChanged?: true }) {
   return env.DB.prepare(
-    "INSERT INTO audit_logs (id, at, actor_type, actor_id, tenant_id, action, target_type, target_id, reason, metadata_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    `INSERT INTO audit_logs (id, at, actor_type, actor_id, tenant_id, action, target_type, target_id, reason, metadata_json) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?${input.onlyIfChanged ? " WHERE changes() = 1" : ""}`,
   ).bind(crypto.randomUUID(), input.now, input.actorType ?? "super_admin", input.actorId, input.tenantId ?? null, input.action, input.targetType ?? null, input.targetId ?? null, input.reason, input.metadata ? JSON.stringify(input.metadata) : null)
 }
 
@@ -281,11 +281,11 @@ export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const t = now()
     const res = await c.env.DB.batch([
       c.env.DB.prepare("UPDATE super_admins SET totp_secret_encrypted = NULL, totp_state = 'reset', totp_last_step = NULL, updated_at = ? WHERE user_id = ?").bind(t, target),
+      auditStatement(c.env, { actorId: actor.id, action: "super_admin.totp_reset", targetType: "user", targetId: target, reason, now: t, onlyIfChanged: true }),
       // The reset admin's sessions end immediately.
       c.env.DB.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND host_context = 'owner' AND revoked_at IS NULL").bind(t, target),
       // DEC-246: the old backup codes belong to the old enrolment; a new set comes with the next confirmation.
       c.env.DB.prepare("DELETE FROM super_admin_recovery_codes WHERE user_id = ?").bind(target),
-      auditStatement(c.env, { actorId: actor.id, action: "super_admin.totp_reset", targetType: "user", targetId: target, reason, now: t }),
     ])
     if ((res[0]?.meta.changes ?? 0) !== 1) throw new AppError(404, "ADMIN_NOT_FOUND", "Super Admin tidak ditemukan.")
     return ok({ reset: true })
