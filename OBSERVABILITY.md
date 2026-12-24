@@ -1,6 +1,6 @@
 # Observability Contract — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-11-25
+Updated: 2026-12-25
 Status: REQUIRED (staging and production hosts are deployed, `docs/runbooks/production-zones.md` §5.1; every probe below is mandatory)
 
 Probe format:
@@ -24,9 +24,10 @@ Run: `pnpm probes --env <local|staging|production> [--port 8787]` (exit 1 on any
 to `ALERT_WEBHOOK_URL` (the owner's chat incoming webhook) or prints it with `--alert-dry-run`; `--force-fail <name>`
 is the synthetic-breach drill.
 
-**When they run:** at the end of every deploy, and on a schedule requested for every 30 minutes from GitHub Actions
-(`.github/workflows/probes-production.yml`), outside the Worker, so a dead Worker, route or DNS record is still
-noticed. A scheduled run alerts only when two rounds one minute apart both fail; it then repeats on every run until the
+**When they run:** at the end of every deploy, every 10 minutes from the external prober (next section, once deployed),
+and on a schedule requested for every 30 minutes from GitHub Actions (`.github/workflows/probes-production.yml`). Both
+schedules run outside the app Worker, so a dead Worker, route or DNS record is still
+noticed. A GitHub run alerts only when two rounds one minute apart both fail; it then repeats on every run until the
 probes pass. Its webhook is the repository secret `PROBES_ALERT_WEBHOOK_URL` (owner sets it to the same channel; DEC-253
 keeps the name `ALERT_WEBHOOK_URL` out of repository-level secrets). Until it is set, a failure is only a failed GitHub
 run and every run shows a warning. GitHub delays or drops scheduled runs under load and disables schedules after 60 days
@@ -34,6 +35,32 @@ without repository activity. Expect a few runs per day, not 48: a `*/10` workflo
 owner ran about 3 times per day (82 runs, 2026-11-25 to 2026-12-24; median gap 7 h, longest 26 h), and its first run came
 9.6 h after the workflow was registered. So this is a safety net that can miss an outage of hours, not an uptime monitor;
 start a check by hand with `gh workflow run probes-production.yml --ref main`.
+
+**External prober (`infra/prober`, Worker `geraiexpress-prober`):** a small Worker of its own with a `*/10` Cron Trigger.
+It bundles the probe lines above and `scripts/probes/probes-lib.mjs`, so it runs the same production probes; a changed
+probe line reaches it only after `pnpm deploy:prober`.
+
+- A probe is down when it fails twice, one minute apart. The owner gets one message when it goes down and one when it
+  recovers (`probe pulih`), with no repeats in between; probes that change together share a message. A Durable Object
+  remembers which failures were delivered. An undelivered message is retried on the next run; in the rare case that the
+  object stops between delivery and saving, a message can arrive twice.
+- The webhook is the prober's own optional secret `ALERT_WEBHOOK_URL`. Without it, every failed run is only logged
+  (`alert.fired` with `outcome: "no_webhook"`) and the run still succeeds. Each probe result is a `probe.check` event in
+  the prober's Workers Logs.
+- Reaching the app: platform hosts are Custom Domains, which other Workers may fetch
+  ([Custom Domains](https://developers.cloudflare.com/workers/configuration/routing/custom-domains/)); mini-sites are on a
+  Worker route, which needs `global_fetch_strictly_public`
+  ([fetch](https://developers.cloudflare.com/workers/runtime-apis/fetch/), error 1042 in
+  [errors](https://developers.cloudflare.com/workers/observability/errors/)). The flag has no effect in local `workerd`,
+  so only the first production run proves this path. Every probe sends `User-Agent: GeraiExpress-Probe/1.0`: a Worker sends
+  none by itself, and [Browser Integrity Check](https://developers.cloudflare.com/waf/tools/browser-integrity-check/), on by
+  default, challenges such requests.
+- **What it cannot detect:** a Cloudflare-wide outage, or a failure of Workers, Cron Triggers or Durable Objects, stops the
+  prober together with the app and no message is sent. It runs in the same Cloudflare account, so an account suspension or
+  billing stop silences it too. It checks from inside Cloudflare's network, so it does not see a DNS registrar problem or
+  an Indonesian ISP that blocks or cannot reach the hosts. An outage that starts and ends between two runs is not seen, and one
+  that ends before its alert could be delivered is only in the logs. Nothing watches the prober itself: silence is not proof of
+  health. The GitHub workflow stays because it runs outside Cloudflare, late as it may be; in an outage both can alert.
 
 **Operator checks (TASK-602):** `apps/worker/src/telemetry/checks.ts` evaluates every row of the table below on the `*/5` cron from D1 and each tenant object's read-only `healthSnapshot` (≤ 200 tenants per tick); Public API outcomes are counted per tenant/minute in D1 `public_api_events` (no key or URL) and `IP_NOT_ALLOWED` alerts at once. Alert keys: `issue_reconciliation_rate`, `issue_failed_streak`, `webhook_inbox_age`, `finance_sync_age`, `public_api_ip_not_allowed`, `partner_api_ip_not_allowed`, `partner_api_deactivated`, `partner_api_redirect`, `seller_key_rejected.*`, `public_api_auth_spike`, `public_api_issue_volume_spike`, `relay_down`, `discount_overdue`, `discount_selisih.*`, `email_failure_rate`, `email_bounce_rate`, `hostname_quota`, `hostname_probe.*`, `tenant_recovery`, `tenant_backup_failed`, `tenant_backup_stale`, `media_copy_failed`, `media_copy_stale`, `tenant_object_unreachable`. `issue_failed_streak` names the gerai slug and its newest refusal (journal reason, redacted; TASK-748), and every known issue outcome emits `shipment.issue` with the provider reason as an attribute. Drill: `POST /internal/ops/alert-drill` (OPS_TOKEN) sends one `[DRILL]` message per key (`drill.` prefix, never suppresses a real alert).
 

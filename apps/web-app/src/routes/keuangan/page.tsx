@@ -318,6 +318,8 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
   if (!d) return <LoadingState label="Memuat aktivitas anggota" rows={5} />
   const sum = (x: Sum) => (x.count ? <span>{rp(x.idr)}<span className="block text-xs text-muted-foreground">{x.count} kali</span></span> : <span className="text-muted-foreground">—</span>)
   const count = (n: number) => (n ? n.toLocaleString("id-ID") : <span className="text-muted-foreground">—</span>)
+  // Deposit is no longer a payment method; it shows only where old receipts still carry it.
+  const methods = METHODS.filter(([m]) => m !== "deposit" || d.people.some((p) => p.paid.deposit.count))
   const who = (p: Person) => <span className="font-medium">{p.name}{p.role ? <span className="block text-xs font-normal text-muted-foreground">{ROLE_LABEL[p.role]}</span> : null}</span>
   const what = (v: Void) => (v.kind === "cancel" ? "INV dibatalkan" : `Pembayaran${v.method ? ` ${METHOD_LABEL[v.method] ?? ""}` : ""} dibatalkan`)
   return (
@@ -331,7 +333,7 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
           columns={[
             { key: "nama", header: "Nama", cell: who, wrap: true },
             { key: "inv", header: "INV dibuat", align: "right", cell: (p) => count(p.inv) },
-            ...METHODS.map(([m, label]) => ({ key: m, header: label, align: "right" as const, cell: (p: Person) => sum(p.paid[m]) })),
+            ...methods.map(([m, label]) => ({ key: m, header: label, align: "right" as const, cell: (p: Person) => sum(p.paid[m]) })),
             { key: "void", header: "Bayar dibatalkan", align: "right", cell: (p) => sum(p.voids) },
             { key: "batal", header: "INV dibatalkan", align: "right", cell: (p) => count(p.cancelled) },
           ]}
@@ -341,7 +343,7 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
               <dl className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-1 tabular-nums">
                 {[
                   ["INV dibuat", p.inv ? p.inv.toLocaleString("id-ID") : null],
-                  ...METHODS.map(([m, label]) => [`${label} tercatat`, p.paid[m].count ? `${rp(p.paid[m].idr)} · ${p.paid[m].count} kali` : null]),
+                  ...methods.map(([m, label]) => [`${label} tercatat`, p.paid[m].count ? `${rp(p.paid[m].idr)} · ${p.paid[m].count} kali` : null]),
                   ["Bayar dibatalkan", p.voids.count ? `${rp(p.voids.idr)} · ${p.voids.count} kali` : null],
                   ["INV dibatalkan", p.cancelled ? p.cancelled.toLocaleString("id-ID") : null],
                 ].map(([label, value]) => (value ? <div key={label} className="contents"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-medium">{value}</dd></div> : null))}

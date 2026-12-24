@@ -4,10 +4,10 @@
 // one with a recorded payment is, also before its resi is issued or after that payment was voided.
 import type { AppRole } from "../../../dto/projection"
 import { pageOf, type Paged, type Range } from "./lists"
-import type { PayMethod } from "../payment"
+import type { ReceiptMethod } from "../payment"
 
 type Sum = { count: number; idr: number }
-interface Counts { inv: number; cancelled: number; paid: Record<PayMethod, Sum>; voids: Sum }
+interface Counts { inv: number; cancelled: number; paid: Record<ReceiptMethod, Sum>; voids: Sum }
 interface VoidSql { id: string; kind: "void_payment" | "cancel"; slug: string; at: number; actor: string; amount_idr: number | null; method: string | null; reason: string | null }
 /** `actor` is a user id, or `api` / `system` for what no person did or nobody recorded. */
 export interface ActivityFacts { actors: Array<Counts & { actor: string }>; voids: Paged<VoidSql> }
@@ -30,7 +30,7 @@ export function activityFacts(sql: SqlStorage, r: Range, page: number): Activity
     r.fromMs,
     r.toMs,
   )) of(x.actor).inv = x.c
-  for (const x of sql.exec<{ actor: string; method: PayMethod; c: number; s: number }>(
+  for (const x of sql.exec<{ actor: string; method: ReceiptMethod; c: number; s: number }>(
     `SELECT ${actorSql("actor_user_id")} AS actor, method, COUNT(*) AS c, SUM(amount_idr) AS s FROM counter_receipts WHERE event = 'mark_paid' AND created_at >= ? AND created_at < ? GROUP BY 1, 2`,
     r.fromMs,
     r.toMs,
@@ -58,7 +58,7 @@ export function namedActivity(f: ActivityFacts, members: ActivityMember[]) {
   const add = (a: Sum, b: Sum) => ({ count: a.count + b.count, idr: a.idr + b.idr })
   for (const { actor, ...c } of f.actors) {
     const t = sums.get(keyOf(actor)) ?? none()
-    for (const m of Object.keys(t.paid) as PayMethod[]) t.paid[m] = add(t.paid[m], c.paid[m])
+    for (const m of Object.keys(t.paid) as ReceiptMethod[]) t.paid[m] = add(t.paid[m], c.paid[m])
     sums.set(keyOf(actor), { inv: t.inv + c.inv, cancelled: t.cancelled + c.cancelled, paid: t.paid, voids: add(t.voids, c.voids) })
   }
   const order = [...members].sort((a, b) => a.name.localeCompare(b.name, "id") || a.id.localeCompare(b.id)).map((m) => m.id)

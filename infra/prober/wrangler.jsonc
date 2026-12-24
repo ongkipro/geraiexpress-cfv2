@@ -1,0 +1,24 @@
+// External production prober (OBSERVABILITY.md): a Worker of its own, so a broken app Worker or app deploy cannot stop it.
+// No route, no fetch handler, no binding to the app. Deploy: `pnpm deploy:prober` (owner approval).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "account_id": "f235ecdb5517054b386c6d413569a103",
+  "name": "geraiexpress-prober",
+  "main": "worker.mjs",
+  "compatibility_date": "2026-11-15",
+  // Without this flag a fetch to a Worker on a route of the same zone fails (error 1042) or skips Worker, WAF and Access.
+  // https://developers.cloudflare.com/workers/configuration/compatibility-flags/#global-fetch-strictly-public
+  "compatibility_flags": ["global_fetch_strictly_public"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "upload_source_maps": false,
+  "observability": { "enabled": true },
+  // OBSERVABILITY.md is bundled as text: the probe lines have one source.
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
+  "triggers": { "crons": ["*/10 * * * *"] },
+  "durable_objects": { "bindings": [{ "name": "PROBER", "class_name": "ProberDO" }] },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["ProberDO"] }],
+  // FORCE_FAIL is a probe name for the alert drill (docs/runbooks/production-zones.md §3). The optional secret
+  // ALERT_WEBHOOK_URL is deliberately not listed as required: without it the Worker only logs.
+  "vars": { "CONFIRM_DELAY_MS": 60000, "FORCE_FAIL": "" }
+}

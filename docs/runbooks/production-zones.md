@@ -64,6 +64,20 @@ First run after this section is added: compare the widget's list with every acti
    the operator checks are proven by `apps/worker/test/telemetry/operator-checks.test.ts` (each threshold ± 1).
 5. `RELEASE.md` snapshot (docs/WORKFLOW.md §8).
 
+### 3.1 External prober (`geraiexpress-prober`)
+
+What it does and cannot detect: `OBSERVABILITY.md`. Every step is a production action (owner approval), from a clean `main`.
+
+1. `pnpm deploy:prober`. It creates the Worker, its Cron Trigger and its Durable Object; no other resource is needed. A new
+   trigger can take up to 15 minutes to propagate.
+2. `pnpm exec wrangler secret put ALERT_WEBHOOK_URL --config infra/prober/wrangler.jsonc` (same owner channel as the app).
+3. Read the first run in Workers Logs of `geraiexpress-prober`: six `probe.check` events with outcome `ok`. If only
+   `minisite-probe` fails, look for error 1042 (route access) first. If probes fail with status 403 while a browser gets 200,
+   look in Security › Events of the zone for a rule that blocks `GeraiExpress-Probe/1.0`.
+4. Drill: `pnpm deploy:prober --var FORCE_FAIL:app-health` → exactly one `probe gagal` message, also after two more runs;
+   then `pnpm deploy:prober` → one `probe pulih` message.
+5. Stop it: `pnpm exec wrangler delete --config infra/prober/wrangler.jsonc`.
+
 ## 4. Rollback
 
 `pnpm exec wrangler rollback <version-id> --env production` (owner approval). D1/DO migrations are expand-only within a
