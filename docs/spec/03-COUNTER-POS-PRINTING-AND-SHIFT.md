@@ -111,7 +111,8 @@ Data: `bulk_import_batches`, `bulk_import_rows` and the atomic batch payment are
 ### 1.4 `Cek Resi` (`/kasir/cek-resi`, DEC-229)
 
 One search box: `INV`, AWB, or recipient phone. INV/AWB of **this gerai** opens the shipment timeline (provider
-`history[]` read through `GET /order?tracking_id=`, cached 5 min). An AWB not created through this gerai shows
+`history[]` read through `GET /order?tracking_id=`, cached 5 min; a scan whose code is not a known category shows the
+courier's own sentence). An AWB not created through this gerai shows
 `Resi ini bukan kiriman gerai Anda` and a link to the courier's public tracking page; the Mengantar API only returns
 history for the seller's own orders. Multi-koli shows each koli.
 
