@@ -344,15 +344,27 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await page.getByLabel("Kode verifikasi").fill((await lastMail(request, email, "signup_otp")).code!)
   // An emptied kode pos sends the area's own code (empty is only for areas Mengantar has no code for).
   // The body is read inside the handler, so the request is aborted before the route is removed (no race).
-  const sent = new Promise<{ outlet: { postalCode: string | null } }>((resolve) =>
+  const sent = new Promise<{ sellerEmail: string; outlet: { postalCode: string | null } }>((resolve) =>
     void page.route("**/api/app/onboarding/application", async (route) => {
-      const body = route.request().postDataJSON() as { outlet: { postalCode: string | null } }
+      const body = route.request().postDataJSON() as { sellerEmail: string; outlet: { postalCode: string | null } }
       await route.abort()
       resolve(body)
     }),
   )
   await page.getByRole("button", { name: "Verifikasi & Daftarkan" }).click()
-  expect((await sent).outlet.postalCode).toBe(areaCode)
+  // The login email was changed in step 3: the seller account is not made on the step 1 address unasked.
+  const choice = page.locator("[data-email-choice]")
+  await expect(choice.getByRole("button", { name: `Tetap ${seller2}` })).toBeVisible()
+  await fits(page, "pilih email 1366x768")
+  await choice.getByRole("button", { name: `Pakai ${email}` }).click()
+  await expect(choice).toHaveCount(0)
+  await expect(page.locator("[data-seller-email]")).toHaveText(email)
+  await expect(page.getByRole("checkbox")).not.toBeChecked()
+  await page.getByRole("checkbox").check()
+  await page.getByRole("button", { name: "Daftarkan Gerai" }).click()
+  const body = await sent
+  expect(body.sellerEmail).toBe(email)
+  expect(body.outlet.postalCode).toBe(areaCode)
   await page.unroute("**/api/app/onboarding/application")
   // The account exists although the application did not arrive: back on Titik jemput, signed in, two steps left.
   await expect(page.getByRole("heading", { name: "Titik jemput kurir" })).toBeVisible()

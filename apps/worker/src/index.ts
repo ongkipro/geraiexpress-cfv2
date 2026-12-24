@@ -111,7 +111,7 @@ async function route(request: Request, env: Env, exec: ExecutionContext): Promis
       if (isApiFamily(path)) return notFoundHtml()
       return serveSpa(request, env.ASSETS, "owner")
     case "WEBHOOK_INGEST": {
-      if (path === "/webhooks/mengantar/partner") return handlePartnerWebhook(request, env)
+      if (path === "/webhooks/mengantar/partner") return handlePartnerWebhook(request, env, Date.now(), (p) => exec.waitUntil(p))
       const m = /^\/webhooks\/mengantar\/([^/]+)$/.exec(path)
       return m ? handleMengantarWebhook(request, env, m[1]!) : new Response(null, { status: 404 })
     }

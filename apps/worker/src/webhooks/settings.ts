@@ -5,7 +5,8 @@ import { sha256Hex } from "../crypto"
 import { syncSellerKey, type KeySyncOutcome } from "../do/gerai-vault/credentials/rotation"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { WebhookView } from "../do/gerai-vault"
-import { refusedField } from "../onboarding/service"
+import { connectWait, refusedField, type ConnectWait } from "../onboarding/service"
+import { usesPartnerWebhook } from "./verify"
 import { sellerVerificationFor, type SellerVerification } from "../onboarding/seller-status"
 
 export function hooksOrigin(env: Pick<Env, "PLATFORM_APEX" | "GX_ENV">, requestUrl: string): string {
@@ -25,6 +26,8 @@ export interface MengantarSettingsView {
   onboardingState: string | null
   sellerId: string | null
   sellerEmail: string | null
+  /** The number registered on the seller account GeraiExpress created (the pickup contact's), null for BYOK. */
+  sellerPhone: string | null
   environment: "sandbox" | "production" | null
   keyVersion: number
   rotationState: "idle" | "in_flight" | "unknown"
@@ -37,6 +40,8 @@ export interface MengantarSettingsView {
   verification: SellerVerification | null
   /** Mengantar refused the seller phone or email: the owner corrects it here. `phone` is the number that was sent. */
   correction: { field: "phone" | "email"; phone: string } | null
+  /** While the account is not connected yet: what the owner can expect. Null in every other state. */
+  connectWait: ConnectWait | null
 }
 
 async function refusal(r: { ok: false; refused: string }): Promise<never> {
@@ -80,15 +85,17 @@ export async function mengantarSettings(env: Env, tenantId: string, requestUrl: 
     onboardingState,
     sellerId,
     sellerEmail: app?.seller_email ?? null,
+    sellerPhone: onboardingState === "connected" ? (app?.phone ?? null) : null,
     environment: conn.value?.environment ?? null,
     keyVersion: conn.value?.keyVersion ?? 0,
     rotationState,
     lastErrorCode: ob?.last_error_code ?? null,
     canSyncKey: onboardingState === "connected" && Boolean(sellerId) && rotationState === "idle",
     canManualPoll: Boolean(conn.value?.hasKey) && rotationState === "idle",
-    partnerWebhook: onboardingState === "connected" && Boolean(sellerId) && Boolean((env as Env & { MENGANTAR_PARTNER_WEBHOOK_SECRET?: string }).MENGANTAR_PARTNER_WEBHOOK_SECRET?.trim()),
+    partnerWebhook: usesPartnerWebhook(env, { state: onboardingState, sellerId }),
     verification,
     correction: refused ? { field: refused, phone: app?.phone ?? "" } : null,
+    connectWait: connectWait(onboardingState, ob?.last_error_code ?? null),
   }
 }
 

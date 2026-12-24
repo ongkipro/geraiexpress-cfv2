@@ -32,6 +32,12 @@ const ALERT_TEXT: Record<string, string> = {
   finance_sync_age: "Sinkron keuangan terlambat",
   public_api_ip_not_allowed: "Mengantar menolak IP (API Publik)",
   partner_api_ip_not_allowed: "Mengantar menolak IP (API Partner)",
+  partner_api_unauthorized: "Mengantar menolak kredensial Partner API",
+  partner_api_deactivated: "Akses Partner API Mengantar dinonaktifkan",
+  partner_api_redirect: "Host Partner API Mengantar berpindah",
+  partner_webhook_rejected: "Kabar status dari webhook partner ditolak",
+  seller_key_rejected: "API key gerai ditolak Mengantar",
+  seller_deactivated: "Akun seller gerai dinonaktifkan Mengantar",
   public_api_auth_spike: "Lonjakan penolakan kunci API Mengantar",
   public_api_issue_volume_spike: "Lonjakan penerbitan resi tidak wajar",
   relay_down: "Relay Partner tidak terjangkau",
@@ -70,6 +76,7 @@ function alertTarget(key: string): { to: string; search?: Record<string, string>
   const base = (key.startsWith("drill.") ? key.slice(6) : key).split(".")[0]!
   if (base.startsWith("discount_")) return { to: "/tarif", search: { tab: "permintaan" }, action: "Buka Tarif" }
   if (base.startsWith("hostname_")) return { to: "/gerai", search: { tab: "domain" }, action: "Buka Domain" }
+  if (base.startsWith("seller_")) return { to: "/gerai", search: { tab: "direktori" }, action: "Buka Direktori" }
   if (base === "relay_down" || base.startsWith("partner_api_") || base.startsWith("public_api_")) return { to: "/sistem", search: { tab: "mengantar" }, action: "Buka Integrasi" }
   return { to: "/sistem", action: "Buka Sistem" }
 }

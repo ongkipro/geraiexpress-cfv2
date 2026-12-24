@@ -49,7 +49,7 @@ describe("PartnerClient direct", () => {
     expect(await client.register({ name: "T", email: "e", phone: "08", externalUserId: "t2" })).toMatchObject({ kind: "error", status: 409, code: "EMAIL_ALREADY_REGISTERED" })
     expect(await client.register({ name: "T", email: "e", phone: "08", externalUserId: "t2b" })).toMatchObject({ kind: "error", status: 429, code: "RATE_LIMITED", retryAfterSeconds: 42 })
     expect(await client.register({ name: "T", email: "e", phone: "08", externalUserId: "t3" })).toMatchObject({ kind: "error", status: 503, code: "KEY_PROVISIONING_FAILED" })
-    expect(await client.list()).toEqual({ kind: "maybe_sent", reason: "upstream_5xx" })
+    expect(await client.list()).toEqual({ kind: "maybe_sent", reason: "upstream_5xx", status: 500, code: "INTERNAL_ERROR" })
     expect(await client.regenerate("s1")).toEqual({ kind: "maybe_sent", reason: "timeout" })
   })
 

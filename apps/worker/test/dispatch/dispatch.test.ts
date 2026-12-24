@@ -268,6 +268,7 @@ describe("dispatch (ADR-0004 §1)", () => {
     const java = rejectionCopy("Different return address outside Java is no longer supported. Use another pickup address or update its return address.")
     expect(java.code).toBe("PICKUP_RETURN_ADDRESS")
     expect(java.message).toContain("alamat jemput dan alamat retur harus sama-sama di Pulau Jawa")
+    expect(rejectionCopy("Not allowed").code).toBe("KEY_REJECTED")
     expect(rejectionCopy(null)).toEqual({ code: "ORDER_REJECTED", message: "alasannya belum dikenali sistem dan sudah dicatat untuk admin GeraiExpress. Jangan diulang berkali-kali; hubungi admin dengan nomor INV ini." })
   })
 

@@ -121,7 +121,7 @@ mock mode, area search answers `503 AREA_SEARCH_UNAVAILABLE` and `areaSearchKeyC
 `PARTNER_RELAY_URL`, `PARTNER_RELAY_SECRET`, `CF_SAAS_API_TOKEN` (production only; staging omits it and sets
 `CF_SAAS_ZONE_ID = "disabled"` per DEC-255), `OPS_TOKEN`, `ALERT_WEBHOOK_URL`.
 Optional, not in `secrets.required`: `MENGANTAR_PARTNER_WEBHOOK_SECRET`; without it `POST /webhooks/mengantar/partner`
-answers 404.
+answers 404. `MENGANTAR_PARTNER_WEBHOOK_SECRET_PREVIOUS` holds the old value only while that secret is being replaced.
 
 Mengantar Partner settings resolve in `mengantar/factory.ts`: the singleton D1 row `platform_partner_config` (Super
 Admin `Sistem & Audit › Integrasi Mengantar`; secrets encrypted with `KEK_SECRET`, only a tail is ever returned)

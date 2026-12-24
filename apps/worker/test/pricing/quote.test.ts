@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { hostCache } from "../../src/host/lookup"
-import { mockCargoMinKg, mockCodFeeUnstable, mockDiscountBps, mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { mockCargoMinKg, mockCodFeeUnstable, mockDiscountBps, mockRejectedKeys, mockSellerSelfRegenerate, mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { partnerClient } from "../../src/mengantar/factory"
 import { canonicalEta } from "../../src/do/gerai-vault/customer-display"
 import { buildCard, eligibleServices, priceOf } from "../../src/pricing/quote/engine"
 import { appUser } from "../onboarding/helpers"
@@ -203,5 +204,27 @@ describe("quick check, freeze, rate limit, observations, projection", () => {
     expect(jt.publishShippingIdr).toBe(12500)
     const bad = await quote(k.cookie, { mode: "sender_bears_fee", codGoodsIdr: 500, destinationAreaId: "x" })
     expect(bad.status).toBe(422)
+  })
+})
+
+describe("a seller key Mengantar no longer takes", () => {
+  it("the quote reads the current key back and answers; when there is none, it says which account trouble it is", async () => {
+    const t = await geraiWithOutlet("kunciganti")
+    const reg = await partnerClient(env).register({ name: "Gerai", email: "kunciganti@seller.test", phone: "081200000000", externalUserId: t.tenantId })
+    if (reg.kind !== "ok" || !reg.data.apiKey) throw new Error("mock register failed")
+    await t.vault.recordOnboarding(t.tenantId, { environment: "sandbox", state: "connected", sellerId: reg.data.sellerId, externalUserId: t.tenantId, apiKey: reg.data.apiKey })
+    mockRejectedKeys.add(reg.data.apiKey)
+    mockSellerSelfRegenerate(reg.data.sellerId, "API-KUNCI-BARU-1")
+    const healed = await quote(t.cookie, { mode: "none" })
+    expect(healed.status).toBe(200)
+    expect(card(healed.body.data.cards, "JT").available).toBe(true)
+    // Refused again within the window: no second read, and never "Mengantar cannot be reached".
+    mockRejectedKeys.add("API-KUNCI-BARU-1")
+    expect((await quote(t.cookie, { mode: "none" })).body.error).toMatchObject({ code: "KEY_REJECTED" })
+    const area = { destinationAreaId: DEST, weightGram: 1000, mode: "none" }
+    const { parseQuoteInput, runQuote } = await import("../../src/pricing/quote/service")
+    await expect(runQuote(env, t.tenantId, parseQuoteInput(area, ORIGIN), Date.now(), { publicPage: true })).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" })
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE mengantar_connections SET onboarding_state = 'provider_restricted'"))
+    expect((await quote(t.cookie, { mode: "none" })).body.error).toMatchObject({ code: "SELLER_RESTRICTED" })
   })
 })

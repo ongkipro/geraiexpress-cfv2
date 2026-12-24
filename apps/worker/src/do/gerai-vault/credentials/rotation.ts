@@ -5,10 +5,10 @@
 //   2. `regenerate` is called exactly once. ok → `completeKeyRotation` stores the new key, the new callback secret and
 //      a new webhook path token in one transaction (old token keeps verifying for 24 h).
 //   3. A lost response (`maybe_sent`) is never retried: the object goes to `unknown` and `resolveKeyRotation` reads the
-//      current key with `POST /sellers/api-key`; the callback secret is then unknown → `secret_mismatch` if the webhook
-//      was active (the owner copies the new secret from Mengantar).
+//      current key with `POST /sellers/api-key`; the callback secret is then unknown → `secret_mismatch` if the gerai's
+//      own webhook was active (the owner copies the new secret from Mengantar). The partner webhook is not affected.
 import { emit } from "@gx/telemetry"
-import { hit } from "../../../auth/throttle"
+import { hit, lock } from "../../../auth/throttle"
 import { sha256Hex } from "../../../crypto"
 import { sendAlert } from "../../../telemetry/alerts"
 import { AppError } from "../../../http/envelope"
@@ -20,7 +20,8 @@ export type RotationOutcome =
   // `readBack`: the outcome of the regenerate call was unknown and the active key was read back instead. "rotated"
   // then means the active key is stored (nothing proves it differs from the old one); "failed" means the read was
   // refused, not that the old key is still valid.
-  | { state: "rotated"; keyVersion: number; webhookUrlChanged: boolean; secretKnown: boolean; readBack?: true }
+  // `webhookSecretReset`: the gerai's own webhook was active and its new secret is unknown: the owner copies it again.
+  | { state: "rotated"; keyVersion: number; webhookUrlChanged: boolean; secretKnown: boolean; webhookSecretReset: boolean; readBack?: true }
   | { state: "unknown"; keyVersion: number; code: string; readBack?: true }
   | { state: "failed"; keyVersion: number; code: string; readBack?: true }
 
@@ -79,10 +80,10 @@ export async function rotateSellerKey(env: Env, input: { tenantId: string; actor
   const out = await (await resolvePartnerClient(env)).regenerate(sellerId)
   emit("mengantar.partner_api", { route: "/sellers/api-key/regenerate", status: "status" in out ? out.status : 0, outcome: out.kind }, { tenantId: input.tenantId }, { env: env.GX_ENV })
   if (out.kind === "ok") {
-    const done = await vault.completeKeyRotation(input.tenantId, keyVersion, { apiKey: out.data.apiKey, callbackSecret: out.data.callbackSecret ?? null }, Date.now())
+    const done = await vault.completeKeyRotation(input.tenantId, keyVersion, { apiKey: out.data.apiKey, callbackSecret: out.data.callbackSecret }, Date.now())
     if (!done.ok) return { state: "unknown", keyVersion, code: done.refused }
     await publishRoutes(env, input.tenantId, done.value.routes, Date.now())
-    return { state: "rotated", keyVersion, webhookUrlChanged: done.value.routes.previous !== null, secretKnown: out.data.callbackSecret != null }
+    return { state: "rotated", keyVersion, webhookUrlChanged: done.value.routes.previous !== null, secretKnown: out.data.callbackSecret != null, webhookSecretReset: done.value.webhookSecretReset }
   }
   if (out.kind === "error" || out.kind === "relay_refused") {
     // Mengantar (or the relay, before Mengantar) answered: the old key is still valid.
@@ -113,7 +114,7 @@ export async function resolveKeyRotation(env: Env, tenantId: string, now: number
     }
     return { state: "failed", keyVersion: r.value.keyVersion!, code }
   }
-  return { state: "rotated", keyVersion: r.value.keyVersion!, webhookUrlChanged: false, secretKnown: false }
+  return { state: "rotated", keyVersion: r.value.keyVersion!, webhookUrlChanged: false, secretKnown: false, webhookSecretReset: r.value.webhookSecretReset === true }
 }
 
 /**
@@ -185,8 +186,9 @@ export async function syncSellerKey(
       throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
     }
     // The tenant object holds the truth; bring a restricted D1 copy level (also on a repeat, if this write once failed),
-    // so the finance cron, the KYC refresh and the partner webhook serve the gerai again.
-    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected', seller_id = ?1, last_error_code = NULL, updated_at = ?2 WHERE tenant_id = ?3 AND onboarding_state = 'provider_restricted'")
+    // so the finance cron, the KYC refresh and the partner webhook serve the gerai again. The list has just shown the
+    // seller as not deactivated, so an older `seller_active = 0` goes with the restriction.
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected', seller_id = ?1, seller_active = 1, last_error_code = NULL, updated_at = ?2 WHERE tenant_id = ?3 AND onboarding_state = 'provider_restricted'")
       .bind(sellerId, Date.now(), input.tenantId)
       .run()
     return { state: "synced", ...stored.value }
@@ -198,25 +200,38 @@ export async function syncSellerKey(
 }
 
 export const KEY_HEAL_WINDOW_MS = 6 * 3600_000
+const KEY_HEAL_RETRY_MS = 15 * 60_000
+const KEY_HEAL_TRIES = 4
 
 /**
  * Self-heal after a scheduled sync saw `403 "Not allowed"` (Partner docs: "when a call starts answering with an invalid
- * key, fetch the current one"). At most once per tenant per 6 h it runs the same non-rotating read-back as the manual
- * button (`syncSellerKey`, never `regenerate`). When the key did not change, or the gerai is BYOK (nothing to fetch),
- * the owner is alerted instead: the refusal then has another cause (key disabled, permission, IP).
+ * key, fetch the current one"). It runs the same non-rotating read-back as the manual button (`syncSellerKey`, never
+ * `regenerate`): once per tenant per 6 h when the read gave an answer; a read that did not get through (limit, timeout,
+ * platform refusal) is tried again after 15 minutes, four times per window. When the key did not change, or the gerai
+ * is BYOK (nothing to fetch), the owner is alerted instead: the refusal then has another cause.
  */
 export async function healRejectedKey(env: Env, tenantId: string, now: number): Promise<KeySyncOutcome | "skipped" | "byok"> {
-  const lim = await hit(env.DB, `key-heal:${tenantId}`, 1, KEY_HEAL_WINDOW_MS, now)
-  if (!lim.allowed) return "skipped"
+  const conn = await vaultFor(env, tenantId).connectionView(tenantId)
+  const held = conn.ok ? conn.value?.onboardingState : undefined
+  if (held === "provider_restricted") {
+    // Already restricted in the tenant object and only the D1 copy is behind: level it, never ask Mengantar again.
+    const levelled = await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'provider_restricted', last_error_code = COALESCE(last_error_code, 'SEE_TENANT'), updated_at = ? WHERE tenant_id = ? AND onboarding_state = 'connected' RETURNING last_error_code").bind(now, tenantId).first<{ last_error_code: string }>()
+    return levelled ? { state: "restricted", code: levelled.last_error_code } : "skipped"
+  }
+  const slot = `key-heal:${tenantId}`
+  if (!(await hit(env.DB, `key-heal-gap:${tenantId}`, 1, KEY_HEAL_RETRY_MS, now)).allowed) return "skipped"
+  if (!(await hit(env.DB, slot, KEY_HEAL_TRIES, KEY_HEAL_WINDOW_MS, now)).allowed) return "skipped"
   let out: KeySyncOutcome | "byok"
   try {
     out = await syncSellerKey(env, { tenantId, actorId: "system", actorType: "system", reason: "Sinkron otomatis: API key ditolak Mengantar (403)", now })
   } catch (e) {
-    // The 6 h slot is already spent: any other failure must still reach the owner (code only, never message or URL).
-    out = e instanceof AppError && e.code === "NOT_PARTNER_SELLER" ? "byok" : { state: "failed", code: e instanceof AppError ? e.code : "UNEXPECTED" }
+    // Any other failure must still reach the owner (code only, never message or URL).
+    out = held === "byok_connected" ? "byok" : { state: "failed", code: e instanceof AppError ? e.code : "UNEXPECTED" }
   }
   // `syncSellerKey` already emits `mengantar.partner_api` and audits `mengantar.key_synced_from_partner` (system actor).
-  const outcome = out === "byok" ? "byok" : out.state === "synced" ? (out.changed ? "key_updated" : "key_unchanged") : out.state
+  // A settled answer closes the window; anything else leaves the next try open.
+  if (out === "byok" || out.state !== "failed" || out.code === "SELLER_NOT_FOUND") await lock(env.DB, slot, now + KEY_HEAL_WINDOW_MS, now).run()
+  const outcome = out === "byok" ? "byok" : out.state === "synced" ? (out.changed ? "key_updated" : "key_unchanged") : `${out.state}: ${out.code}`
   if (outcome !== "key_updated") {
     await sendAlert(
       env,

@@ -3,7 +3,7 @@
 import { createServer } from "node:http"
 import { createRelay } from "./relay.mjs"
 
-const relay = createRelay({ secret: process.env.RELAY_SECRET, previousSecret: process.env.RELAY_SECRET_PREVIOUS, upstreamOrigin: process.env.MENGANTAR_PARTNER_ORIGIN })
+const relay = createRelay({ secret: process.env.RELAY_SECRET?.trim(), previousSecret: process.env.RELAY_SECRET_PREVIOUS?.trim(), upstreamOrigin: process.env.MENGANTAR_PARTNER_ORIGIN })
 const send = (res, status, body, headers = { "content-type": "application/json" }) => {
   if (!res.headersSent) res.writeHead(status, headers).end(body)
 }

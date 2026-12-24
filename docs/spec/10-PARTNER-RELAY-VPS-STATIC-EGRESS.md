@@ -156,15 +156,17 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
   - `POST /sellers`: reconcile with `POST /sellers/list { externalUserId }` before any retry.
   - `POST /sellers/list`, `POST /sellers/api-key`: safe to retry with a fresh signature.
   - `POST /sellers/api-key/regenerate`: **never retried automatically.** Read the current key with
-    `POST /sellers/api-key { sellerId }`; if `webhook_state = 'active'`, set it to `secret_mismatch` and ask the
+    `POST /sellers/api-key { sellerId }`; if the gerai uses its own webhook (`usesPartnerWebhook` is
+    false) and `webhook_state = 'active'`, set it to `secret_mismatch` and ask the
     owner to copy the rotated Webhook Secret from Mengantar `Pengaturan › Integrasi` (tab Webhook) into
     `Pengaturan › Mengantar` (`/pengaturan/mengantar`) (PR-02b). Super Admin sees
     `Kunci diganti — perbarui secret webhook`.
 - **Stale seller key (self-heal, TASK-715):** the Partner docs say "when a call starts answering with an invalid key,
   fetch the current one". The Public API answers an invalid, replaced or deactivated key with `403 "Not allowed"`
   without a code (an IP refusal carries `IP_NOT_ALLOWED` and is excluded). When the scheduled finance sync sees that
-  answer, the queue consumer runs `healRejectedKey`: at most once per tenant per 6 h, the same non-rotating read-back
-  as the manual button (`POST /sellers/api-key`, never `regenerate`), audited as the `system` actor. A changed key is
+  answer, the queue consumer runs `healRejectedKey` (a refused quote runs it too, and answers with the new key): once per
+  tenant per 6 h when the read gave an answer, otherwise again after 15 minutes and at most four times per window; the
+  same non-rotating read-back as the manual button (`POST /sellers/api-key`, never `regenerate`), audited as the `system` actor. A changed key is
   stored under a new `key_version`; an unchanged key, a terminal refusal, or a BYOK gerai raises the owner alert
   `seller_key_rejected.<tenant>` instead.
 - Relay unreachable → the outlet stays `registration_pending`; Super Admin sees **`Relay tidak terjangkau`** in
@@ -182,8 +184,8 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
   | `409 EMAIL_ALREADY_REGISTERED` | `existing_account_required` | released | owner pastes own key (BYOK) |
   | `403 SELLER_DEACTIVATED`, `403 API_KEY_DISABLED` | `provider_restricted` | released | stop retrying; Mengantar contact, then `Ambil Ulang API Key` |
   | `503 KEY_PROVISIONING_FAILED` | `registration_unknown` → read-back | spent | `sellers/list` + `sellers/api-key` |
-  | `400 MISSING_FIELDS`, `INVALID_NAME`, `INVALID_EMAIL`, `INVALID_PHONE`, `INVALID_EXTERNAL_USER_ID`, `PASSWORD_NOT_ALLOWED`, `PHONE_NOT_ALLOWED` | `registration_pending` + code | released | fix the data first; a manual retry unchanged gets the same answer (no automatic retry exists). `INVALID_EMAIL`, `INVALID_PHONE`, `PHONE_NOT_ALLOWED`: the owner corrects it (below) |
-  | `401 INVALID_TIMESTAMP`, `401 UNAUTHORIZED`, `403 IP_NOT_ALLOWED`, `403 PARTNER_DEACTIVATED`, `429`, 3xx | `registration_pending` + code | released | platform fix; the 403s and 3xx alert at once |
+  | `400 MISSING_FIELDS`, `INVALID_NAME`, `INVALID_EMAIL`, `INVALID_PHONE`, `INVALID_EXTERNAL_USER_ID`, `PASSWORD_NOT_ALLOWED`, `PHONE_NOT_ALLOWED` | `registration_pending` + code | released | fix the data first; a manual retry unchanged gets the same answer (no automatic retry exists). `INVALID_EMAIL`, `INVALID_PHONE`, `PHONE_NOT_ALLOWED`: the owner corrects it (below). `INVALID_NAME`: a new name saved in Profil Gerai makes the cron try again |
+  | `401 INVALID_TIMESTAMP`, `401 UNAUTHORIZED`, `403 IP_NOT_ALLOWED`, `403 PARTNER_DEACTIVATED`, `429`, 3xx | `registration_pending` + code | released | `429`: the cron tries again. The others are refusals of the platform (`isPlatformRefusal`): each alerts at once, no gerai is retried while they last, and the first accepted `sellers/list` (daily refresh, `Uji Koneksi`) makes every stopped registration eligible for the cron again |
   | timeout, network, relay duplicate, 5xx | `registration_unknown` → read-back | kept | never register blindly |
 
   Way back from `provider_restricted`: once Mengantar confirms the restriction is lifted, a Super Admin runs `Ambil Ulang

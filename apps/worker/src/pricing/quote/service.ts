@@ -6,6 +6,7 @@ import { codAmountBase, MoneyRuleError, resolveCodFee, type CodFeeMode } from "@
 import { isWeightInBounds } from "@gx/domain/weight"
 import type { Courier } from "@gx/mengantar-sdk"
 import { hit } from "../../auth/throttle"
+import { healRejectedKey } from "../../do/gerai-vault/credentials/rotation"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import type { FrozenQuote, ObservedRate } from "../../do/gerai-vault"
 import { AppError } from "../../http/envelope"
@@ -66,7 +67,7 @@ export interface QuoteResult {
 }
 
 /** Runs a quote for a tenant. Throws `AppError` 429 when the per-tenant quote limit is exceeded. */
-export async function runQuote(env: Env, tenantId: string, input: QuoteInput, now: number, opts: { rateKey?: string; perMinute?: number; serviceCode?: string | null; /** Lion Minipack weights: only where the parcel is weighed and the row warns (the counter, DEC-273). */ minipack?: boolean } = {}): Promise<QuoteResult> {
+export async function runQuote(env: Env, tenantId: string, input: QuoteInput, now: number, opts: { rateKey?: string; perMinute?: number; /** Customers read the answer: never the gerai's account trouble. */ publicPage?: boolean; serviceCode?: string | null; /** Lion Minipack weights: only where the parcel is weighed and the row warns (the counter, DEC-273). */ minipack?: boolean } = {}): Promise<QuoteResult> {
   const limit = await hit(env.DB, opts.rateKey ?? `quote:${tenantId}`, opts.perMinute ?? QUOTES_PER_MINUTE, 60_000, now)
   if (!limit.allowed) throw new AppError(429, "QUOTE_RATE_LIMITED", "Terlalu banyak cek ongkir. Coba lagi sebentar lagi.", {}, { "retry-after": String(Math.ceil(limit.retryAfterMs / 1000)) })
   const vault = vaultFor(env, tenantId)
@@ -89,13 +90,30 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
   // Pass 1: one Non-COD `courier=all` estimate per distinct provider weight (usually one).
   const weights = [...new Set(services.filter((s) => !s.reason).map((s) => s.weightKg))]
   const pass1 = new Map<number, Record<string, ObservedRate> | null>()
-  await Promise.all(
+  let keyRejected = false
+  const estimateAll = () => Promise.all(
     weights.map(async (w) => {
       const r = await vault.estimateRates(tenantId, { originId: input.originAreaId, destinationId: input.destinationAreaId, courier: "all", weightKg: w, dangerousGoods: input.dangerousGoods })
       if (!r.ok && r.refused === "NO_KEY") throw new AppError(409, "NOT_CONNECTED", "Gerai belum terhubung ke Mengantar atau kunci sedang dirotasi.")
+      if (!r.ok && r.refused === "KEY_REJECTED") keyRejected = true
       pass1.set(w, r.ok ? r.value : null)
     }),
   )
+  await estimateAll()
+  if (keyRejected) {
+    // The stored key stopped working (the seller made a new one, or Mengantar switched it off): read the current one
+    // back (throttled per gerai) instead of leaving the counter down until the next finance sync.
+    const healed = await healRejectedKey(env, tenantId, now).catch(() => "skipped" as const)
+    if (typeof healed === "object" && healed.state === "synced" && healed.changed) {
+      keyRejected = false
+      await estimateAll()
+    }
+    if (keyRejected && !opts.publicPage) {
+      const conn = await vault.connectionView(tenantId)
+      if (conn.ok && conn.value?.onboardingState === "provider_restricted") throw new AppError(502, "SELLER_RESTRICTED", "Akun Mengantar gerai ini dibatasi Mengantar, jadi ongkir dan resi belum bisa dibuat. Pemilik gerai perlu menghubungi bantuan@geraiexpress.com.")
+      throw new AppError(502, "KEY_REJECTED", conn.ok && conn.value?.onboardingState === "byok_connected" ? "Mengantar menolak API key gerai. Pemilik gerai perlu memasang API key terbaru di Pengaturan › Mengantar." : "Mengantar menolak API key gerai. Sistem mengambil kunci terbaru otomatis; coba lagi beberapa menit lagi, atau minta pemilik menekan Sinkronkan API Key di Pengaturan › Mengantar.")
+    }
+  }
   if (weights.length && [...pass1.values()].every((v) => v === null)) throw new AppError(502, "PROVIDER_UNAVAILABLE", "Mengantar sedang tidak bisa dihubungi. Coba lagi sebentar lagi.")
 
   const cards: QuoteCard[] = []

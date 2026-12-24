@@ -11,7 +11,7 @@ This specification is the single source of truth for **host routing**, **unified
 | `geraiexpress.com` | Prospective outlet owners | Indonesian brand landing site, live tariff simulator, 1-click POS sandbox, sign-up entry | Public (no session cookie) |
 | `app.geraiexpress.com` | **Gerai Admin** & **Kasir** | Daily counter POS, shipments, contacts, Mengantar finance sync, and outlet settings | `__Host-ge_app` |
 | `owner.geraiexpress.com` | **Super Admin** | Outlet approvals, Mengantar provisioning, discount rules, cross-outlet risk & sync oversight | `__Host-ge_owner` + **TOTP** |
-| `hooks.geraiexpress.com` | Mengantar webhook sender | `POST /webhooks/mengantar/:token` HMAC-verified status ingest → Queue | HMAC signature only |
+| `hooks.geraiexpress.com` | Mengantar webhook sender | `POST /webhooks/mengantar/:token` and `POST /webhooks/mengantar/partner` (DEC-271) HMAC-verified status ingest → Queue | HMAC signature only |
 | **`<gerai-slug>.geraimitra.com`** | Walk-in neighbors & local resellers | **Outlet White-Label Mini-Site**: store profile/map/WA, rate check, QR pre-booking, safe tracking & digital receipt | Public (separate `eTLD+1` — zero cookie overlap) |
 | `relay.geraiexpress.com` | `apps/worker` only | Production Partner API egress relay, co-hosted on `99ribu-prod` (`149.28.129.53`, DEC-235, `docs/spec/10`); **not** served by the Worker | HMAC `X-Relay-Signature` |
 | `cname.geraimitra.com` *(CNAME target, DEC-228)* | Pro outlets with their own domain (e.g., `kirim.tokobudi.id`) | *Cloudflare for SaaS* custom hostname → same Worker; lifecycle, root-domain branches and routing rules in `docs/spec/11` | Public (same as mini-site) |

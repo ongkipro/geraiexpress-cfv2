@@ -339,6 +339,8 @@ export function rejectionCopy(providerMessage: string | null | undefined, ship: 
   }
   // Documented DG 400: the courier does not serve the destination at all (create-order "Dangerous Goods").
   if (/dangerous goods service is not available for destination/i.test(m)) return { code: "DESTINATION_CLOSED", message: "kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi." }
+  // Live Mengantar's bare refusal of a replaced, invalid or disabled seller key (`isKeyRejected`).
+  if (/^not allowed\.?$/i.test(m.trim())) return { code: "KEY_REJECTED", message: "API key Mengantar gerai ini tidak diterima. Cek ongkir lagi agar sistem mengambil kunci terbaru; bila tetap ditolak, pemilik perlu membuka Pengaturan › Mengantar." }
   // Any other refusal: the reason is not known here, so the copy must not blame the recipient data (TASK-748: an
   // account-level refusal read as "periksa data penerima" made the counter retry the same order five times).
   return { code: "ORDER_REJECTED", message: "alasannya belum dikenali sistem dan sudah dicatat untuk admin GeraiExpress. Jangan diulang berkali-kali; hubungi admin dengan nomor INV ini." }

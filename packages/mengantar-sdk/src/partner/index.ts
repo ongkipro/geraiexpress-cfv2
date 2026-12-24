@@ -33,7 +33,7 @@ export type PartnerOutcome<T> =
   | { kind: "ok"; status: number; data: T; alreadyRegistered?: boolean }
   | { kind: "error"; status: number; code: string; message: string; field?: string; retryAfterSeconds?: number }
   /** The request may have reached Mengantar (timeout after send, relay duplicate, 5xx): reconcile per route. */
-  | { kind: "maybe_sent"; reason: "timeout" | "network" | "relay_duplicate" | "upstream_5xx" }
+  | { kind: "maybe_sent"; reason: "timeout" | "network" | "relay_duplicate" | "upstream_5xx"; /** Of a 5xx answer, for telemetry only. */ status?: number; code?: string }
   /** The relay refused before Mengantar was called (never a Mengantar answer). */
   | { kind: "relay_refused"; status: number; code: string }
 
@@ -118,7 +118,7 @@ export class PartnerClient {
       // Headers arrived but the body is unreadable: on 2xx/5xx the call may have been applied (never a refusal).
       if (res.ok || res.status >= 500) {
         const name = (err as { name?: string })?.name
-        return { kind: "maybe_sent", reason: name === "TimeoutError" || name === "AbortError" ? "timeout" : res.ok ? "network" : "upstream_5xx" }
+        return { kind: "maybe_sent", reason: name === "TimeoutError" || name === "AbortError" ? "timeout" : res.ok ? "network" : "upstream_5xx", status: res.status }
       }
       json = null
     }
@@ -133,7 +133,7 @@ export class PartnerClient {
     if (res.ok && json?.success && json.data !== undefined) {
       return { kind: "ok", status: res.status, data: json.data, ...(typeof json.alreadyRegistered === "boolean" ? { alreadyRegistered: json.alreadyRegistered } : {}) }
     }
-    if (res.status >= 500 && code !== "KEY_PROVISIONING_FAILED") return { kind: "maybe_sent", reason: "upstream_5xx" }
+    if (res.status >= 500 && code !== "KEY_PROVISIONING_FAILED") return { kind: "maybe_sent", reason: "upstream_5xx", status: res.status, ...(code ? { code } : {}) }
     // A 2xx without a readable success/error envelope (`{}`, `null`, success without data) proves nothing: unknown.
     if (res.ok && !(json && typeof json === "object" && json.success === false && code)) return { kind: "maybe_sent", reason: "network" }
     const raRaw = res.headers.get("retry-after")
