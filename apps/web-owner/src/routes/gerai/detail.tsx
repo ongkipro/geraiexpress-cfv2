@@ -74,9 +74,9 @@ const DISC_STATE: Record<DiscountRule["verification_state"], { label: string; to
 // Partner API "What to do" (Partner docs v2.0.0, Errors), in operator words. Unknown codes fall back to the raw code.
 const ERROR_HINT: Record<string, string> = {
   EMAIL_ALREADY_REGISTERED: "Email sudah punya akun Mengantar. Minta pemilik menempelkan API key sendiri.",
-  PHONE_NOT_ALLOWED: "Nomor HP penanggung jawab diblokir Mengantar. Minta nomor lain atau minta pemilik menghubungi Mengantar.",
-  INVALID_PHONE: "Nomor HP penanggung jawab ditolak. Perbaiki datanya sebelum mengulang.",
-  INVALID_EMAIL: "Email seller ditolak. Perbaiki datanya sebelum mengulang.",
+  PHONE_NOT_ALLOWED: "Nomor HP penanggung jawab diblokir Mengantar. Minta pemilik mengganti nomornya di Pengaturan › Mengantar, atau menghubungi Mengantar.",
+  INVALID_PHONE: "Nomor HP penanggung jawab ditolak. Minta pemilik memperbaikinya di Pengaturan › Mengantar.",
+  INVALID_EMAIL: "Email seller ditolak. Minta pemilik memperbaikinya di Pengaturan › Mengantar.",
   INVALID_NAME: "Nama usaha ditolak. Perbaiki datanya sebelum mengulang.",
   MISSING_FIELDS: "Data pendaftaran tidak lengkap. Perbaiki datanya sebelum mengulang.",
   DAILY_REGISTRATION_LIMIT: "Kuota pendaftaran harian habis. Ulangi setelah pukul 00.00 WIB.",

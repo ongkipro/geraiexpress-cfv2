@@ -7,7 +7,7 @@ import { Skeleton } from "../../components/ui/skeleton"
 import { api, ApiError } from "../../lib/api"
 
 interface StatusData {
-  application: { state: string; business_name: string; slug: string; decision_reason: string | null; onboarding_state: string | null; tenant_status: string; auto_retry?: boolean; platform_host?: string } | null
+  application: { state: string; business_name: string; slug: string; decision_reason: string | null; onboarding_state: string | null; tenant_status: string; auto_retry?: boolean; needs_correction?: boolean; platform_host?: string } | null
   /** Name of the member's gerai when it is suspended and they have no application of their own. */
   suspendedGerai?: string | null
 }
@@ -68,6 +68,11 @@ export function DaftarStatusPage() {
         <div className="flex flex-col gap-3">
           <FormAlert tone="warn">Email ini sudah punya akun Mengantar. Hubungkan dengan API key akun Anda di Pengaturan › Mengantar.</FormAlert>
           <Link to="/pengaturan/mengantar" className="inline-flex h-11 items-center justify-center rounded-lg bg-gx-action px-4 text-base md:text-sm font-medium text-white transition-colors hover:bg-gx-action-hover active:bg-gx-action-active">Hubungkan di Pengaturan › Mengantar</Link>
+        </div>
+      ) : a.needs_correction ? (
+        <div className="flex flex-col gap-3">
+          <FormAlert tone="warn">Mengantar menolak nomor HP atau email yang didaftarkan. Perbaiki datanya di Pengaturan › Mengantar agar pengiriman bisa dibuat.</FormAlert>
+          <Link to="/pengaturan/mengantar" className="inline-flex h-11 items-center justify-center rounded-lg bg-gx-action px-4 text-base md:text-sm font-medium text-white transition-colors hover:bg-gx-action-hover active:bg-gx-action-active">Perbaiki di Pengaturan › Mengantar</Link>
         </div>
       ) : a.state === "approved" && a.tenant_status === "active" ? (
         <div className="flex flex-col gap-3">

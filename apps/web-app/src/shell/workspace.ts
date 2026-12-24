@@ -8,8 +8,9 @@ export interface Workspace {
   menus: string[]
   /** `tiket`: tickets waiting for the gerai's reply (`Replied`, DEC-275); absent on an older server = 0. */
   badges: { kiriman: number; notifications: number; tiket?: number }
-  /** `mengantarSetup: "byok"`: the owner must paste their own Mengantar API key before the gerai can ship (TASK-740). */
-  hints: { mengantarWebhook: string | null; sandboxTools?: boolean; mengantarSetup?: "byok" | null }
+  /** `mengantarSetup: "byok"`: the owner must paste their own Mengantar API key before the gerai can ship (TASK-740);
+   *  `"correct"`: Mengantar refused the seller phone or email. */
+  hints: { mengantarWebhook: string | null; sandboxTools?: boolean; mengantarSetup?: "byok" | "correct" | null }
   demo?: boolean
   tenants: Array<{ id: string; name: string; slug: string }>
 }
