@@ -73,6 +73,8 @@ export type ListRow = {
   counter_payment_method: string | null
   status: string
   dispatch_state: string
+  /** 1 when the courier refused the order at Mengantar: no counter payment, only cancellation (`recordPayment`). */
+  refused_by_courier: number
   bulk_batch_id: string | null
   // owner-only (stripped for Kasir by the API projection)
   effective_gerai_cost_idr: number | null
@@ -155,7 +157,7 @@ export function listShipments(
     .exec<ListRow>(
       `SELECT s.slug, s.created_at, s.issued_at, s.courier_code, s.service_code, s.awb_number, s.print_count, ${SENDER_COLUMNS},
               r.name AS recipient, r.subdistrict_name AS recipient_area, s.cod_fee_mode, s.counter_due_idr, s.cod_collection_total_idr, s.counter_payment_status,
-              s.counter_payment_method, s.status, s.dispatch_state, s.bulk_batch_id, q.effective_gerai_cost_idr, q.estimated_margin_idr
+              s.counter_payment_method, s.status, s.dispatch_state, (s.dispatch_state = 'failed' AND s.mengantar_order_code IS NOT NULL) AS refused_by_courier, s.bulk_batch_id, q.effective_gerai_cost_idr, q.estimated_margin_idr
        ${FROM} WHERE ${parts.join(" AND ")} ORDER BY s.created_at DESC, s.slug DESC LIMIT ? OFFSET ?`,
       ...params,
       limit + 1,

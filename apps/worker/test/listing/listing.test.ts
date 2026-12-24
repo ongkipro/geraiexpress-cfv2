@@ -4,7 +4,7 @@ import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { resetMock } from "../../src/mengantar/mock"
+import { mockFaults, resetMock } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
@@ -16,7 +16,7 @@ beforeEach(() => {
   hostCache.clear()
 })
 
-type Row = { slug: string; counter_payment_status: string; awb_number: string | null; effective_gerai_cost_idr?: number; estimated_margin_idr?: number; recipient: string }
+type Row = { slug: string; refused_by_courier: number; counter_payment_status: string; awb_number: string | null; effective_gerai_cost_idr?: number; estimated_margin_idr?: number; recipient: string }
 type List = { items: Row[]; nextCursor: string | null; counts: Record<string, number> }
 const list = async (cookie: string, qs = "") => ((await (await appGet(`/shipments${qs}`, cookie)).json()) as { data: List }).data
 
@@ -55,6 +55,20 @@ describe("Kiriman list", () => {
     const after = await list(t.cookie, "?tab=belum-dibayar")
     expect(after.items).toHaveLength(0)
     expect(after.counts["belum-dibayar"]).toBe(0)
+  })
+
+  it("marks the INVs the courier refused: exactly those the counter payment refuses", async () => {
+    const t = await checkoutGerai("listtolak")
+    const fine = await issued(t, false)
+    const refused = await readyInv(t)
+    mockFaults.order = "courier_refused"
+    expect((await post(`/shipments/${refused}/dispatch`, t.cookie, {})).status).toBe(422)
+    // Failed without an order at Mengantar: it can still be paid and issued again.
+    const failed = await readyInv(t)
+    await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("UPDATE shipments SET dispatch_state = 'failed' WHERE slug = ?", failed))
+    const marks = Object.fromEntries((await list(t.cookie, "?tab=belum-dibayar")).items.map((r) => [r.slug, r.refused_by_courier]))
+    expect(marks).toEqual({ [fine]: 0, [refused]: 1, [failed]: 0 })
+    for (const slug of [fine, refused, failed]) expect((await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `tolak-${slug}`)).status).toBe(slug === refused ? 409 : 200)
   })
 
   it("backlog tabs: without a period every open INV is listed and equals the Beranda count; a chosen period still bounds it", async () => {
