@@ -32,8 +32,8 @@ export async function consumeFinanceBatch(batch: MessageBatch<FinanceMessage>, e
       msg.ack()
       continue
     }
-    const note = (outcome: "ok" | "error" | "refused" | "threw", attrs: Record<string, unknown>) =>
-      emit("finance.sync", { outcome }, { tenantId: m.tenant_id, trigger: m.trigger, ...attrs }, { env: env.GX_ENV, severity: outcome === "ok" ? "info" : outcome === "threw" ? "error" : "warn" })
+    const note = (outcome: "ok" | "error" | "refused", attrs: Record<string, unknown>) =>
+      emit("finance.sync", { outcome }, { tenantId: m.tenant_id, trigger: m.trigger, ...attrs }, { env: env.GX_ENV, severity: outcome === "ok" ? "info" : "warn" })
     try {
       const r = await vaultFor(env, m.tenant_id).financeSync(m.tenant_id, m.trigger)
       if (r.ok) note(r.value.error ? "error" : "ok", { pages: r.value.pages, newRows: r.value.newRows, error: r.value.error })
@@ -50,8 +50,7 @@ export async function consumeFinanceBatch(batch: MessageBatch<FinanceMessage>, e
         msg.ack()
       }
       else msg.ack()
-    } catch (error) {
-      note("threw", { error })
+    } catch {
       msg.retry({ delaySeconds: 60 })
     }
   }

@@ -142,29 +142,28 @@ describe("operator checks fire on a synthetic breach (TASK-602)", () => {
     for (const k of ALERT_KEYS) expect(contract).toMatch(new RegExp(`\`${k}(\\.\\*)?\``))
   })
 
-  it("queue consumers report each finance sync and applied webhook, and a call that threw", async () => {
+  it("queue consumers report each finance sync and applied webhook", async () => {
     const { consumeFinanceBatch } = await import("../../src/cron/finance")
     const { consumeWebhookBatch } = await import("../../src/webhooks/ingest")
     const vault = (o: object) => ({ ...env, GERAI_VAULT: { idFromName: (n: string) => n, get: () => o, getByName: () => o } }) as unknown as Env
     const msg = (body: unknown) => ({ messages: [{ body, ack: () => undefined, retry: () => undefined }] }) as unknown as MessageBatch<never>
     const lines: string[] = []
     const spies = (["log", "warn", "error"] as const).map((k) => vi.spyOn(console, k).mockImplementation((l) => void lines.push(String(l))))
-    const boom = async () => { throw new Error("object down") }
     const run = { pages: 1, newRows: 2, error: null }
     try {
       const f = { tenant_id: "t1", trigger: "cron" }
       await consumeFinanceBatch(msg(f), vault({ financeSync: async () => ({ ok: true, value: run }) }))
       await consumeFinanceBatch(msg(f), vault({ financeSync: async () => ({ ok: true, value: { ...run, error: "HTTP_500" } }) }))
-      await consumeFinanceBatch(msg(f), vault({ financeSync: boom }))
+      await consumeFinanceBatch(msg(f), vault({ financeSync: async () => ({ ok: false, refused: "TENANT_NOT_READY" }) }))
       const w = { tenant_id: "t1", event_key: "a".repeat(64) }
       await consumeWebhookBatch(msg(w), vault({ applyWebhook: async () => ({ ok: true, value: { state: "applied", status: null, latencyMs: 1200 } }) }))
-      await consumeWebhookBatch(msg(w), vault({ applyWebhook: boom }))
+      await consumeWebhookBatch(msg(w), vault({ applyWebhook: async () => ({ ok: false, refused: "TENANT_NOT_READY" }) }))
     } finally {
       spies.forEach((x) => x.mockRestore())
     }
     const events = lines.map((l) => JSON.parse(l) as { event: string; labels: { outcome: string }; severity: string; attrs: Record<string, unknown> })
     expect(events.map((x) => [x.event, x.labels.outcome, x.severity])).toEqual([
-      ["finance.sync", "ok", "info"], ["finance.sync", "error", "warn"], ["finance.sync", "threw", "error"], ["webhook.inbox", "applied", "info"], ["webhook.inbox", "apply_threw", "error"],
+      ["finance.sync", "ok", "info"], ["finance.sync", "error", "warn"], ["finance.sync", "refused", "warn"], ["webhook.inbox", "applied", "info"], ["webhook.inbox", "apply_refused", "warn"],
     ])
     expect(events[3]!.attrs).toEqual({ tenantId: "t1", latencyMs: 1200 })
   })

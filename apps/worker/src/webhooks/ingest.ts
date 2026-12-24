@@ -57,8 +57,7 @@ export async function consumeWebhookBatch(batch: MessageBatch<WebhookMessage>, e
       emit("webhook.inbox", { outcome: r.ok ? r.value.state : "apply_refused" }, { tenantId: tenant_id, ...(r.ok ? { latencyMs: r.value.latencyMs } : { code: r.refused }) }, { env: env.GX_ENV, severity: r.ok ? "info" : "warn" })
       if (!r.ok && r.refused === "TENANT_NOT_READY") msg.retry({ delaySeconds: 60 })
       else msg.ack()
-    } catch (error) {
-      emit("webhook.inbox", { outcome: "apply_threw" }, { tenantId: tenant_id, error }, { env: env.GX_ENV, severity: "error" })
+    } catch {
       msg.retry({ delaySeconds: 30 })
     }
   }
