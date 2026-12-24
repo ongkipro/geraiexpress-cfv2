@@ -345,7 +345,7 @@ function EditRuleDialog({ tenantId, rule, draft, onClose, onSaved }: { tenantId:
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-          {draft ? <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">TOTP sudah dikonfirmasi, tetapi perubahan ini <strong>belum tersimpan</strong>. Periksa kembali, lalu tekan Simpan.</p> : null}
+          {draft ? <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">Perubahan ini <strong>belum tersimpan</strong>. Periksa kembali, lalu tekan Simpan.</p> : null}
           <Field>
             <FieldLabel htmlFor="rule-disc">Diskon gerai (%)</FieldLabel>
             <Input id="rule-disc" inputMode="decimal" value={disc} onChange={(e) => setDisc(e.target.value)} className="tabular-nums" />

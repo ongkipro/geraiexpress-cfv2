@@ -74,7 +74,7 @@ const consoleRoute = createRoute({
     const { me, pending } = consoleRoute.useLoaderData()
     // Back from a TOTP step-up that interrupted a form whose values are not kept.
     useEffect(() => {
-      if (takeDraft(NOT_SAVED)) toast.warning("TOTP sudah dikonfirmasi, tetapi perubahan tadi belum tersimpan. Silakan isi dan kirim lagi.", { duration: 10_000 })
+      if (takeDraft(NOT_SAVED)) toast.warning("Perubahan tadi belum tersimpan. Silakan isi dan kirim lagi.", { duration: 10_000 })
     }, [])
     return <ConsoleShell environment={import.meta.env.MODE === "production" && location.hostname === "owner.geraiexpress.com" ? "Produksi" : "Sandbox"} userName={me.user.name} userEmail={me.user.email} pending={pending} />
   },

@@ -108,7 +108,7 @@ export function ReasonAction(props: {
               Tindakan ini dicatat di log audit beserta alasan Anda.
             </DialogDescription>
           </DialogHeader>
-          {restored ? <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">TOTP sudah dikonfirmasi, tetapi tindakan ini <strong>belum dijalankan</strong>. Periksa kembali, lalu tekan {props.confirmLabel}.</p> : null}
+          {restored ? <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">Tindakan ini <strong>belum dijalankan</strong>. Periksa kembali, lalu tekan {props.confirmLabel}.</p> : null}
           {props.field ? (
             <Field>
               <FieldLabel htmlFor={`${id}-nilai`}>{props.field.label}</FieldLabel>
