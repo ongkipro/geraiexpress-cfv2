@@ -34,14 +34,15 @@ async function send(token: string, path: string, body?: unknown, idempotencyKey:
   const j = (await r.json()) as { data?: Record<string, unknown>; error?: { code: string } }
   return { status: r.status, ...(j.data ? { data: j.data } : {}), ...(j.error ? { code: j.error.code } : {}) }
 }
-async function mcpIssue(token: string, inv: string) {
+async function mcp(token: string, name: string, args: Record<string, unknown>) {
   const r = await exports.default.fetch(`${APP}/mcp`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json", accept: "application/json, text/event-stream", "cf-connecting-ip": "192.0.2.79" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "issue_paid_shipment", arguments: { inv, idempotency_key: KEY } } }),
+    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }),
   })
   return ((await r.json()) as { result: { isError: boolean; structuredContent: Record<string, unknown> } }).result
 }
+const mcpIssue = (token: string, inv: string) => mcp(token, "issue_paid_shipment", { inv, idempotency_key: KEY })
 const count = (t: Gerai, query: string, ...args: string[]) => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ n: number }>(query, ...args).one().n)
 /** Orders this gerai sent to Mengantar (its own journal: the queue of an earlier test may still be sending others). */
 const orders = (t: Gerai) => count(t, "SELECT COUNT(*) AS n FROM dispatch_journal WHERE op = 'create_order'")
@@ -88,9 +89,24 @@ describe("issue", () => {
     expect(await send(k.token, `/shipments/${refused}/issue`)).toMatchObject({ status: 422, code: "PROVIDER_REJECTED" })
     const failed = await exports.default.fetch(`${APP}/api/v1/exceptions?bucket=perlu_tindakan`, { headers: { authorization: `Bearer ${k.token}`, "cf-connecting-ip": "192.0.2.79" } })
     expect(await failed.json()).toMatchObject({ data: { counts: { perlu_tindakan: 1 }, items: [{ slug: refused }] } })
+    expect(await mcp(k.token, "list_attention_shipments", { bucket: "perlu_tindakan" })).toMatchObject({ isError: false, structuredContent: { items: [{ slug: refused }] } })
     mockFaults.order = undefined
     expect(await send(k.token, `/shipments/${refused}/issue`)).toMatchObject({ status: 200, data: { state: "issued" } })
     expect(mockCreated.size).toBe(2)
+  })
+
+  it("a gerai that is being updated answers 503 to a repeat, never that the INV does not exist (a client would order again)", async () => {
+    const t = await checkoutGerai("idempulih")
+    const k = await apiKey(t)
+    const slug = await readyInv(t)
+    const first = await send(k.token, `/shipments/${slug}/issue`)
+    const state = (v: string) => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE schema_version SET state = ? WHERE id = 1", v))
+    await state("recovery")
+    for (const path of [`/shipments/${slug}/issue`, `/shipments/${slug}/pay-unpaid`]) expect(await send(k.token, path)).toEqual({ status: 503, code: "TENANT_NOT_READY" })
+    expect(await mcpIssue(k.token, slug)).toMatchObject({ isError: true, structuredContent: { error: { code: "TENANT_NOT_READY" } } })
+    await state("ok")
+    expect(await send(k.token, `/shipments/${slug}/issue`)).toEqual(first)
+    expect(await orders(t)).toBe(1)
   })
 
   it("one key value on another INV or in another gerai never mixes them up", async () => {

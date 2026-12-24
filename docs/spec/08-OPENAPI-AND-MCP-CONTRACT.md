@@ -71,6 +71,10 @@ repeat with another key, another API key of the gerai, or `issue_paid_shipment` 
 | `pay-unpaid` | `200 { state: "issued", awb }`; Mengantar is not paid again | `409 PAY_IN_PROGRESS` or the `200` | `402`: this INV was not paid, so the same key may try again. Unknown answer: read back, never paid blindly |
 | `bulk-imports/:id/commit` | `200` with the number of INVs the first commit created | Same as after success | `409`/`429`: nothing was created, so the same key may try again |
 
+`503 TENANT_NOT_READY` (the gerai's data is being updated) says nothing about the INV or batch: repeat the same call,
+never make a new INV. The `200` of a commit means the INVs exist, not that they are issued: read their AWBs with
+`GET /bulk-imports/:id`, which, like a repeated commit, also restarts a dispatch that has not moved for five minutes.
+
 A key value reused for another INV, batch or gerai acts only on the resource named in the path. `quotes` stores no INV;
 `shipments` and `bulk-imports` take no key: each call makes a new draft or batch, which spends nothing until it is issued
 or committed.

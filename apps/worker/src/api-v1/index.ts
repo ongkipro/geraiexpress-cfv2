@@ -286,7 +286,8 @@ export const ROUTES: Route[] = [
       const s = slug.parse(c.params.slug)
       const vault = vaultFor(c.env, c.key.tenantId)
       const d = await vault.shipmentDetail(c.key.tenantId, s, c.actor)
-      if (!d.ok || !d.value) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
+      if (!d.ok) return vaultErr(d)
+      if (!d.value) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
       // The daily Rupiah cap is reserved inside the tenant object, in the same transaction as the dispatch journal
       // (one reservation per INV, kept for held/ambiguous orders, released when non-issue is established).
       const r = await vault.dispatchShipment(c.key.tenantId, s, c.actor, Date.now(), await platformOf(c.env, c.key.tenantId), spendOf(c.key))
