@@ -5,6 +5,7 @@ import { sha256Hex } from "../crypto"
 import { syncSellerKey, type KeySyncOutcome } from "../do/gerai-vault/credentials/rotation"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { WebhookView } from "../do/gerai-vault"
+import { refusedField } from "../onboarding/service"
 import { sellerVerificationFor, type SellerVerification } from "../onboarding/seller-status"
 
 export function hooksOrigin(env: Pick<Env, "PLATFORM_APEX" | "GX_ENV">, requestUrl: string): string {
@@ -34,6 +35,8 @@ export interface MengantarSettingsView {
   partnerWebhook: boolean
   /** DEC-271: Mengantar's verification outcome (Partner-registered sellers only). */
   verification: SellerVerification | null
+  /** Mengantar refused the seller phone or email: the owner corrects it here. `phone` is the number that was sent. */
+  correction: { field: "phone" | "email"; phone: string } | null
 }
 
 async function refusal(r: { ok: false; refused: string }): Promise<never> {
@@ -57,13 +60,14 @@ export async function mengantarSettings(env: Env, tenantId: string, requestUrl: 
   }
   const [w, app, ob, verification] = await Promise.all([
     vault.webhookStatus(tenantId),
-    env.DB.prepare("SELECT seller_email FROM tenant_applications WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 1").bind(tenantId).first<{ seller_email: string }>(),
+    env.DB.prepare("SELECT seller_email, json_extract(outlet_json, '$.picPhone') AS phone FROM tenant_applications WHERE tenant_id = ? ORDER BY created_at DESC LIMIT 1").bind(tenantId).first<{ seller_email: string; phone: string | null }>(),
     env.DB.prepare("SELECT last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first<{ last_error_code: string | null }>(),
     sellerVerificationFor(env, tenantId, now),
   ])
   if (!w.ok) return refusal(w)
   const onboardingState = conn.value?.onboardingState ?? null
   const sellerId = conn.value?.sellerId ?? null
+  const refused = refusedField(onboardingState, ob?.last_error_code ?? null)
   const rotationState = conn.value?.rotationState ?? "idle"
   return {
     webhookUrl: url,
@@ -84,6 +88,7 @@ export async function mengantarSettings(env: Env, tenantId: string, requestUrl: 
     canManualPoll: Boolean(conn.value?.hasKey) && rotationState === "idle",
     partnerWebhook: onboardingState === "connected" && Boolean(sellerId) && Boolean((env as Env & { MENGANTAR_PARTNER_WEBHOOK_SECRET?: string }).MENGANTAR_PARTNER_WEBHOOK_SECRET?.trim()),
     verification,
+    correction: refused ? { field: refused, phone: app?.phone ?? "" } : null,
   }
 }
 

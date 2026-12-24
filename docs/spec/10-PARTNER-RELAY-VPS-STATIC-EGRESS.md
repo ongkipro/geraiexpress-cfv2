@@ -181,9 +181,17 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
   | `409 EMAIL_ALREADY_REGISTERED` | `existing_account_required` | released | owner pastes own key (BYOK) |
   | `403 SELLER_DEACTIVATED`, `403 API_KEY_DISABLED` | `provider_restricted` | released | stop retrying; Mengantar contact |
   | `503 KEY_PROVISIONING_FAILED` | `registration_unknown` → read-back | spent | `sellers/list` + `sellers/api-key` |
-  | `400 MISSING_FIELDS`, `INVALID_NAME`, `INVALID_EMAIL`, `INVALID_PHONE`, `INVALID_EXTERNAL_USER_ID`, `PASSWORD_NOT_ALLOWED`, `PHONE_NOT_ALLOWED` | `registration_pending` + code | released | fix the data first; a manual retry unchanged gets the same answer (no automatic retry exists) |
+  | `400 MISSING_FIELDS`, `INVALID_NAME`, `INVALID_EMAIL`, `INVALID_PHONE`, `INVALID_EXTERNAL_USER_ID`, `PASSWORD_NOT_ALLOWED`, `PHONE_NOT_ALLOWED` | `registration_pending` + code | released | fix the data first; a manual retry unchanged gets the same answer (no automatic retry exists). `INVALID_EMAIL`, `INVALID_PHONE`, `PHONE_NOT_ALLOWED`: the owner corrects it (below) |
   | `401 INVALID_TIMESTAMP`, `401 UNAUTHORIZED`, `403 IP_NOT_ALLOWED`, `403 PARTNER_DEACTIVATED`, `429`, 3xx | `registration_pending` + code | released | platform fix; the 403s and 3xx alert at once |
   | timeout, network, relay duplicate, 5xx | `registration_unknown` → read-back | kept | never register blindly |
+
+- **Owner correction of refused seller data:** while the state is `registration_pending` with `INVALID_EMAIL`,
+  `INVALID_PHONE` or `PHONE_NOT_ALLOWED`, `Pengaturan › Mengantar` shows `Perbaiki Data Akun Mengantar`
+  (`POST /settings/mengantar/registration`, gerai owner, current password, 5 attempts per 15 minutes). The refused field must
+  change; a new email needs a new consent (`consent_mengantar_at`). The change, its audit row
+  (`tenant.registration_correct`, which fields changed, never the values) and one registration with the same
+  `externalUserId` run inside the attempt lock, so a connected gerai is never touched and no second seller is created.
+  The Super Admin cannot edit the data: the consent is the owner's.
 
 ### 4.4 Public API hardening without an IP allowlist (DEC-232)
 

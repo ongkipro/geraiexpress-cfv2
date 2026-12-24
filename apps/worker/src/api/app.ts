@@ -11,7 +11,7 @@ import { AppError, fail, fromError, ok } from "../http/envelope"
 import { hostOrigin, ipHash } from "../http/request"
 import { ALLOWED_MIDDLEWARE, register, type AuthLevel } from "./registry"
 import { dispatchDue } from "../email/mailer"
-import { autoRetried, connectByok, registerGerai, slugAvailability } from "../onboarding/service"
+import { autoRetried, connectByok, correctRegistration, refusedField, registerGerai, slugAvailability } from "../onboarding/service"
 import { mengantarSettings, pollOwnStatus, saveWebhookSecret, syncOwnSellerKey } from "../webhooks/settings"
 import { searchAreas } from "../couriers/areas"
 import { geocodeIndonesia } from "../lib/geocode"
@@ -34,7 +34,7 @@ import { hit } from "../auth/throttle"
 import { newToken } from "../auth/tokens"
 import { buildGeraiStatus } from "../status/gerai"
 import { platformHostOf } from "../host/lookup"
-import { changePassword, confirmEmailChange, listSessions, requestEmailChange, revokeSessions, updateProfile } from "../auth/account"
+import { changePassword, confirmEmailChange, confirmPassword, listSessions, requestEmailChange, revokeSessions, updateProfile } from "../auth/account"
 import { templateCsv } from "@gx/domain/bulk"
 import { periodFromParams, previousOf, resolveCustom, resolvePreset } from "@gx/domain/period"
 import { vaultFor } from "../do/gerai-vault/stub"
@@ -268,7 +268,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     }
     // The provider code stays on the server; the page only learns whether the connection is retried without a person.
     const { outlet_json, contact_whatsapp, seller_email, last_error_code, ...rest } = a
-    const base: Record<string, unknown> = { ...rest, platform_host: platformHostOf(c.env, String(a.slug)), auto_retry: autoRetried((a.onboarding_state as string | null) ?? null, (last_error_code as string | null) ?? null) }
+    const base: Record<string, unknown> = { ...rest, platform_host: platformHostOf(c.env, String(a.slug)), auto_retry: autoRetried((a.onboarding_state as string | null) ?? null, (last_error_code as string | null) ?? null), needs_correction: refusedField((a.onboarding_state as string | null) ?? null, (last_error_code as string | null) ?? null) !== null }
     const extra = base.state === "rejected" ? { contact_whatsapp, seller_email, outlet: typeof outlet_json === "string" ? JSON.parse(outlet_json) : null } : {}
     return ok({ application: { ...base, ...extra } })
   })
@@ -316,7 +316,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
       c.env.DB.prepare("SELECT t.id, t.name, t.slug FROM tenant_members tm JOIN tenants t ON t.id = tm.tenant_id WHERE tm.user_id = ? AND tm.status = 'active' AND t.status = 'active' ORDER BY t.name").bind(s.user.id).all<{ id: string; name: string; slug: string }>(),
       primaryHost(c.env, m.tenantId, m.tenantSlug),
       vault.outletLogo(m.tenantId),
-      m.role === "gerai_admin" ? c.env.DB.prepare("SELECT onboarding_state FROM tenant_onboarding WHERE tenant_id = ?").bind(m.tenantId).first<{ onboarding_state: string }>() : Promise.resolve(null),
+      m.role === "gerai_admin" ? c.env.DB.prepare("SELECT onboarding_state, last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(m.tenantId).first<{ onboarding_state: string; last_error_code: string | null }>() : Promise.resolve(null),
       // `Tiket` sidebar badge (DEC-275): count of `Replied` rows in the mirror, never an upstream call.
       vault.ticketBadge(m.tenantId),
     ])
@@ -336,8 +336,9 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
               ? webhook.value.webhookState
               : null,
           sandboxTools: c.env.GX_ENV !== "production" && m.role === "gerai_admin",
-          // TASK-740: the owner must paste their own Mengantar API key before the gerai can ship (BYOK).
-          mengantarSetup: onboarding?.onboarding_state === "existing_account_required" ? "byok" : null,
+          // The owner must act before the gerai can ship: paste their own Mengantar API key (BYOK, TASK-740), or
+          // correct the phone or email Mengantar refused.
+          mengantarSetup: onboarding?.onboarding_state === "existing_account_required" ? "byok" : refusedField(onboarding?.onboarding_state ?? null, onboarding?.last_error_code ?? null) ? "correct" : null,
         },
         demo: isDemoTenantSlug(m.tenantSlug) || isDemoEmail(s.user.email),
         tenants: memberships.results,
@@ -1404,6 +1405,16 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
 
   // Pengaturan › Mengantar (PR-02b): webhook URL, secret, status chip, polling floor, Partner key sync.
   r("GET", "/settings/mengantar", "app_owner", "role", async (c) => ok(await mengantarSettings(c.env, c.get("membership")!.tenantId, c.req.url, now())))
+  // Seller data Mengantar refused: the owner confirms with their password, corrects it, and the registration runs again.
+  r("POST", "/settings/mengantar/registration", "app_owner", "role", async (c) => {
+    const b = await body(c)
+    const m = c.get("membership")!
+    const userId = c.get("session").user.id
+    const t = now()
+    await confirmPassword(c.env, userId, b.password, t)
+    const result = await correctRegistration(c.env, { tenantId: m.tenantId, actorId: userId, sellerEmail: b.sellerEmail, picPhone: b.picPhone, consentMengantar: b.consentMengantar, now: t })
+    return ok({ state: result.state, settings: await mengantarSettings(c.env, m.tenantId, c.req.url, now()) })
+  })
   r("POST", "/settings/mengantar/webhook-secret", "app_owner", "role", async (c) => {
     const b = await body(c)
     return ok(await saveWebhookSecret(c.env, c.get("membership")!.tenantId, c.get("session").user.id, b.secret, c.req.url, now()))

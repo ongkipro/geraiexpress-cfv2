@@ -16,6 +16,7 @@ This contract enforces role permissions, Cloudflare Worker cryptography, Indones
 | Scan pickup manifests & process `Meja Retur` | – | ✓ | ✓ | Read summary |
 | View net discounted cost, margin/spread, & Mengantar balance | **✗** | **✗ (Stripped in API)** | **✓** | **✓** |
 | Manage active couriers, mini-site, packing prices, staff, API/MCP keys | **✗** | **✗** | **✓** | – |
+| Correct seller phone/email Mengantar refused (`registration_pending` only) | **✗** | **✗** | **✓ (current password)** | **✗** |
 | Approve outlet → provision Mengantar seller account | **✗** | **✗** | **✗** | **✓ (Requires TOTP `aal2`)** |
 | Configure per-outlet × courier discount/cashback, masking kill-switch & `masking_daily_quota` | **✗** | **✗** | **✗** | **✓ (TOTP + Audit reason)** |
 | Inspect cross-outlet COD phone risk history | **✗** | Sees 3-color badge only | Sees 3-color badge only | **✓ (`risk_review` + Audit; hashed-phone index, spec 01 §2.6)** |
