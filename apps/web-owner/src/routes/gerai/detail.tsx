@@ -93,6 +93,7 @@ const ERROR_HINT: Record<string, string> = {
   SELLER_DEACTIVATED: "Akun seller dinonaktifkan Mengantar. Hubungi tim Mengantar; setelah dipulihkan, tekan Ambil Ulang API Key.",
   API_KEY_DISABLED: "API key seller dimatikan Mengantar. Hubungi tim Mengantar; setelah dipulihkan, tekan Ambil Ulang API Key.",
   SELLER_NOT_FOUND: "Seller tidak ditemukan di akun partner kita. Periksa Seller ID.",
+  SELLER_STATUS_UNKNOWN: "Daftar seller Mengantar belum memastikan akun ini. Coba lagi nanti atau tanyakan ke tim Mengantar.",
   KEY_PROVISIONING_FAILED: "Seller sudah dibuat tetapi kunci belum terbit. Ulangi pendaftaran untuk mengambil kuncinya.",
   NOT_FOUND_ON_READBACK: "Mengantar belum membuat seller ini. Ulangi pendaftaran.",
   IP_NOT_ALLOWED: "IP server tidak ada di allowlist Mengantar. Periksa relay.",

@@ -40,8 +40,10 @@ const audits = (vault: Vault) =>
       .map((r) => r.action),
   )
 
-beforeEach(() => {
+beforeEach(async () => {
   resetMock()
+  // The whole file runs inside one or two minutes: the global Partner budget (60/min) starts fresh for each test.
+  await runInDurableObject(env.PARTNER_QUOTA.getByName("global"), (_i, s) => void s.storage.sql.exec("DROP TABLE IF EXISTS quota"))
   hostCache.clear()
 })
 
@@ -419,6 +421,74 @@ describe("reconnect: the seller list must confirm the seller, and an older refus
     expect(held).toBe(true)
     expect((await conn(t.vault)).onboarding_state).toBe("connected")
     expect(await d1State(t.tenantId)).toBe("connected")
+  })
+})
+
+describe("reconnect and read-back races found by the second review", () => {
+  const sync = (e: Env, tenantId: string, actorType: "super_admin" | "system") => syncSellerKey(e, { tenantId, actorId: "sa-1", actorType, reason: "uji balapan", now: Date.now() })
+
+  it("a late refusal of a second read-back never restricts a gerai whose rotation the first one finished", async () => {
+    const t = await seedRotatable("balap1")
+    const f = await t.vault.beginKeyRotation(t.tenantId, { actorId: "sa", reason: "uji", now: Date.now() })
+    await t.vault.markKeyRotationUnknown(t.tenantId, f.ok ? f.value.keyVersion : 0, "timeout")
+    const read = PartnerClient.prototype.apiKey
+    const spy = vi.spyOn(PartnerClient.prototype, "apiKey").mockImplementationOnce(async function (this: PartnerClient, sellerId: string) {
+      mockFaults.apiKey = "API_KEY_DISABLED"
+      const refused = await read.call(this, sellerId)
+      expect(await resolveKeyRotation(env, t.tenantId, Date.now())).toMatchObject({ state: "rotated" })
+      return refused
+    })
+    try {
+      expect(await resolveKeyRotation(env, t.tenantId, Date.now())).toMatchObject({ state: "unknown", code: "STALE_KEY_VERSION" })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(await conn(t.vault)).toMatchObject({ onboarding_state: "connected", rotation_state: "idle" })
+    expect(await audits(t.vault)).not.toContain("mengantar.key_rotation_failed")
+  })
+
+  it("a reconnect between the two writes of a restriction leaves D1 connected too", async () => {
+    const t = await seedRotatable("balap2")
+    // Hold the D1 write of the restriction until a Super Admin has reconnected the gerai.
+    const slow = new Proxy(env, {
+      get: (e, k) =>
+        k !== "DB"
+          ? Reflect.get(e, k)
+          : {
+              batch: env.DB.batch.bind(env.DB),
+              prepare: (sql: string) => {
+                const st = env.DB.prepare(sql)
+                if (!sql.includes("'provider_restricted', ?3, ?1, ?4")) return st
+                return {
+                  bind: (...a: unknown[]) => ({
+                    run: async () => {
+                      expect(await sync(env, t.tenantId, "super_admin")).toMatchObject({ state: "synced", changed: false })
+                      return st.bind(...a).run()
+                    },
+                  }),
+                }
+              },
+            },
+    }) as Env
+    mockFaults.apiKey = "API_KEY_DISABLED"
+    expect(await sync(slow, t.tenantId, "system")).toEqual({ state: "failed", code: "KEY_ROTATING" })
+    expect((await conn(t.vault)).onboarding_state).toBe("connected")
+    expect(await env.DB.prepare("SELECT onboarding_state, last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(t.tenantId).first()).toEqual({ onboarding_state: "connected", last_error_code: null })
+  })
+
+  it("a list that caps its pages without saying so is still walked to the seller", async () => {
+    const t = await seedRotatable("balap3")
+    mockFaults.apiKey = "API_KEY_DISABLED"
+    expect(await sync(env, t.tenantId, "system")).toMatchObject({ state: "restricted" })
+    // 50 rows a page whatever `size` was asked, no `size` or `totalPages` in the answer.
+    const all = [...Array.from({ length: 60 }, (_, i) => ({ sellerId: `S-${i}`, externalUserId: `lain-${i}`, active: true })), { sellerId: t.sellerId, externalUserId: t.tenantId, active: true }]
+    const spy = vi.spyOn(PartnerClient.prototype, "list").mockImplementation(async (f = {}) => ({ kind: "ok", status: 200, data: { sellers: all.slice(((f.page ?? 1) - 1) * 50, (f.page ?? 1) * 50), total: all.length } }) as never)
+    try {
+      expect(await sync(env, t.tenantId, "super_admin")).toMatchObject({ state: "synced" })
+      expect(spy).toHaveBeenCalledTimes(2)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
 

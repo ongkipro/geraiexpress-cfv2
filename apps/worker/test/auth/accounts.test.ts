@@ -278,6 +278,18 @@ describe("Kasir invitations (single use, 7 days)", () => {
     }
   })
 
+  it("asking for a code while the address is locked sends nothing and never uses up its limit", async () => {
+    const email = "kunci-kuota@contoh.test"
+    const ask = async () => (await post("/auth/signup/request", { email, turnstileToken: "ok" }, { "cf-connecting-ip": "203.0.113.94" })).status
+    expect(await ask()).toBe(200)
+    const row = await env.DB.prepare("SELECT key FROM auth_throttle WHERE key LIKE 'otp-send:%' ORDER BY window_started_at DESC, rowid DESC LIMIT 1").first<{ key: string }>()
+    const lock = row!.key.replace("otp-send:", "otp-lock:")
+    await env.DB.prepare("INSERT INTO auth_throttle (key, count, window_started_at, locked_until) VALUES (?, 0, ?, ?)").bind(lock, Date.now(), Date.now() + 60_000).run()
+    for (let i = 0; i < 3; i++) expect(await ask()).toBe(429)
+    await env.DB.prepare("DELETE FROM auth_throttle WHERE key = ?").bind(lock).run()
+    expect(await ask()).toBe(200)
+  })
+
   it("owner cancels an open invitation: the link stops working; other gerai, Kasir and used invitations are refused", async () => {
     const owner = await ownerWithTenant("owner-batal@contoh.test", "tenant-batal")
     const other = await ownerWithTenant("owner-lain@contoh.test", "tenant-lain")

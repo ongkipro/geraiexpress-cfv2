@@ -61,13 +61,13 @@ const tooMany = (retryAfterMs: number) =>
 export async function requestSignupOtp(env: AuthEnv, input: { email: unknown; ipHash: string; origin: string; now: number }): Promise<{ otpId: string }> {
   const email = validEmail(input.email)
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
-  // The IP first: a request it refuses sends nothing and must not use up the address's own limit.
+  // The IP and the lock first: a request they refuse sends nothing and must not use up the address's own limit.
   const perIp = await throttle.hit(env.DB, `otp-send-ip:${input.ipHash}`, OTP_PER_IP.limit, OTP_PER_IP.windowMs, input.now)
   if (!perIp.allowed) throw tooMany(perIp.retryAfterMs)
-  const perEmail = await throttle.hit(env.DB, `otp-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
-  if (!perEmail.allowed) throw tooMany(perEmail.retryAfterMs)
   const locked = await throttle.lockedUntil(env.DB, `otp-lock:${eh}`, input.now)
   if (locked) throw tooMany(locked - input.now)
+  const perEmail = await throttle.hit(env.DB, `otp-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
+  if (!perEmail.allowed) throw tooMany(perEmail.retryAfterMs)
   const otpId = crypto.randomUUID()
   const expiresAt = input.now + OTP_TTL_MS
   const existing = await env.DB.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()

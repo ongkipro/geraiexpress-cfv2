@@ -30,18 +30,25 @@ export type KeySyncOutcome =
   | { state: "restricted"; code: string }
   | { state: "failed"; code: string; retryAfterSeconds?: number }
 
+/** Lifts a restriction in the D1 copy once the tenant object is connected (`writtenAt`: only the one written then). */
+const mirrorConnected = (env: Env, tenantId: string, sellerId: string | null, now: number, writtenAt: number | null = null) =>
+  env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected', seller_id = COALESCE(?1, seller_id), last_error_code = NULL, updated_at = ?2 WHERE tenant_id = ?3 AND onboarding_state = 'provider_restricted' AND (?4 IS NULL OR updated_at = ?4)")
+    .bind(sellerId, now, tenantId, writtenAt)
+    .run()
+
 async function markRestricted(
   env: Env,
   tenantId: string,
   sellerId: string | null,
   code: string,
   now: number,
-  expect?: { sellerId: string | null; keyVersion: number },
+  expect: { sellerId: string | null; keyVersion: number },
 ): Promise<"written" | "stale"> {
   const environment = env.GX_ENV === "production" ? "production" : "sandbox"
   // Authoritative tenant DO must persist the restriction before we report `restricted` (TASK-707 Sol P2).
-  const doRes = await vaultFor(env, tenantId).recordOnboarding(tenantId, { environment, state: "provider_restricted", sellerId, ...(expect ? { expect } : {}) })
-  if (!doRes.ok && doRes.refused === "KEY_ROTATING" && expect) return "stale"
+  const vault = vaultFor(env, tenantId)
+  const doRes = await vault.recordOnboarding(tenantId, { environment, state: "provider_restricted", sellerId, expect })
+  if (!doRes.ok && doRes.refused === "KEY_ROTATING") return "stale"
   if (!doRes.ok) {
     throw new AppError(503, "TENANT_NOT_READY", "Gagal mencatat pembatasan akun seller pada data gerai. Coba lagi sebentar lagi.")
   }
@@ -51,6 +58,13 @@ async function markRestricted(
   )
     .bind(tenantId, environment, sellerId, code, now)
     .run()
+  // Two stores, no shared transaction: a reconnect that landed between the writes left the object connected, and this
+  // D1 write came after its own. The object holds the truth, so bring D1 level again.
+  const after = await vault.connectionView(tenantId)
+  if (after.ok && after.value?.onboardingState === "connected") {
+    await mirrorConnected(env, tenantId, after.value.sellerId, Date.now(), now)
+    return "stale"
+  }
   return "written"
 }
 
@@ -124,9 +138,11 @@ const LIST_MAX_PAGES = 10 // lazy: 2,000 sellers when Mengantar ignores the filt
 
 /**
  * This tenant's row in `sellers/list`, by `externalUserId` and, when one is stored, the seller id. The filter normally
- * answers one row; if Mengantar ignores it, the pages are walked. `null` means not shown: unknown, never deactivated.
+ * answers one row; if Mengantar ignores it, the pages are walked until every row it counts was seen (the page size it
+ * really used may be smaller than asked). `null` means the whole list does not show it: unknown, never deactivated.
  */
-async function listedSeller(env: Env, client: PartnerClient, tenantId: string, sellerId: string | null, now: number) {
+export async function listedSeller(env: Env, client: PartnerClient, tenantId: string, sellerId: string | null, now: number) {
+  let seen = 0
   for (let page = 1; page <= LIST_MAX_PAGES; page++) {
     const quota = await quotaFor(env).reserve("call", now)
     if (!quota.ok) return { ok: false as const, failed: { state: "failed" as const, code: "RATE_LIMITED", retryAfterSeconds: quota.retryAfterSeconds } }
@@ -134,10 +150,10 @@ async function listedSeller(env: Env, client: PartnerClient, tenantId: string, s
     if (r.kind !== "ok") return { ok: false as const, failed: { state: "failed" as const, code: r.kind === "maybe_sent" ? r.reason : r.code } }
     const seller = r.data.sellers.find((x) => x.externalUserId === tenantId && (!sellerId || x.sellerId === sellerId))
     if (seller) return { ok: true as const, seller }
-    const totalPages = r.data.totalPages ?? Math.ceil((r.data.total ?? 0) / (r.data.size || LIST_PAGE))
-    if (r.data.sellers.length === 0 || page >= totalPages) break
+    seen += r.data.sellers.length
+    if (r.data.sellers.length === 0 || seen >= r.data.total) return { ok: true as const, seller: null }
   }
-  return { ok: true as const, seller: null }
+  return { ok: false as const, failed: { state: "failed" as const, code: "SELLER_STATUS_UNKNOWN" } }
 }
 
 /**
@@ -209,9 +225,7 @@ export async function syncSellerKey(
     }
     // The tenant object holds the truth; bring a restricted D1 copy level (also on a repeat, if this write once failed),
     // so the finance cron, the KYC refresh and the partner webhook serve the gerai again.
-    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected', seller_id = ?1, last_error_code = NULL, updated_at = ?2 WHERE tenant_id = ?3 AND onboarding_state = 'provider_restricted'")
-      .bind(sellerId, Date.now(), input.tenantId)
-      .run()
+    await mirrorConnected(env, input.tenantId, sellerId, Date.now())
     return { state: "synced", ...stored.value }
   }
   if (out.kind === "error" && (out.code === "SELLER_DEACTIVATED" || out.code === "API_KEY_DISABLED")) return restricted(sellerId, out.code)

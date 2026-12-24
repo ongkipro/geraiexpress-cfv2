@@ -3879,7 +3879,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const code = key.kind === "error" || key.kind === "relay_refused" ? key.code : key.reason
       if (key.kind === "error" && (code === "SELLER_DEACTIVATED" || code === "API_KEY_DISABLED" || code === "SELLER_NOT_FOUND")) {
         const restricted = code === "SELLER_DEACTIVATED" || code === "API_KEY_DISABLED"
-        this.ctx.storage.transactionSync(() => {
+        // Another read-back (alarm, console) may have finished this rotation meanwhile: then this refusal is old.
+        const stale = this.ctx.storage.transactionSync(() => {
+          const cur = readConnection(this.ctx.storage.sql)
+          if (!cur || cur.key_version !== keyVersion || cur.rotation_state === "idle") return true
           this.ctx.storage.sql.exec(
             restricted
               ? "UPDATE mengantar_connections SET rotation_state = 'idle', rotation_started_at = NULL, onboarding_state = 'provider_restricted', updated_at = ? WHERE key_version = ?"
@@ -3889,7 +3892,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
           )
           this.ctx.storage.sql.exec("DELETE FROM vault_timers WHERE name = 'key_rotation_check'")
           this.audit(tenantId, now, "system", null, "mengantar.key_rotation_failed", { keyVersion, code, terminal: true })
+          return false
         })
+        if (stale) return { ok: true, value: { state: "unknown", keyVersion, code: "STALE_KEY_VERSION" } }
         await this.armAlarm()
         return { ok: true, value: { state: "failed", keyVersion, code } }
       }
