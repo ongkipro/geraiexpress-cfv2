@@ -53,7 +53,8 @@ and recipients can be added in a Sheet without leaving the screen.
 | `unpaid` / `not_required` | INV cancelled | `voided` | O K | — (event in `shipment_events`) |
 | `paid` | INV cancelled | `voided` | O (void payment first, reason required) | `void_payment` then cancel |
 
-- `mark_paid` requires method and, for `tunai`, `cash_received_idr >= counter_due_idr`; an `Idempotency-Key` makes a
+- `mark_paid` requires a method (`qris`, `tunai` or `transfer`; any other value, including the retired `deposit`, is
+  refused with `INVALID_METHOD`) and, for `tunai`, `cash_received_idr >= counter_due_idr`; an `Idempotency-Key` makes a
   double tap a no-op (same receipt returned).
 - `void_payment` (owner, or Kasir within the same open shift) appends a negative receipt in the **current** shift;
   re-payment appends a new `mark_paid`.

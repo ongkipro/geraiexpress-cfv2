@@ -49,3 +49,23 @@ test("Kontak: tambah pengirim reseller, verifikasi WA, tambah penerima", async (
   await expect(page.getByText("Rina Kartika", { exact: true })).toBeVisible()
   await expect(page.getByText(/085712348821 · Dago, Coblong/)).toBeVisible()
 })
+
+// Deposit Reseller was removed: the owner sees no deposit figure on the sender list or detail page.
+test("Kontak: daftar dan detail pengirim tanpa angka deposit", async ({ page, context, request }) => {
+  const email = uniqueEmail("e2e-tanpa-deposit")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Kontak", password: "kontak-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `d${Date.now().toString(36)}`, name: "Gerai Kontak" } })).status()).toBe(201)
+  expect((await api.post(`${APP}/api/app/contacts/senders`, { headers: h, data: { name: "Ibu Siti Nisa", phone: "081234567890", senderKind: "reseller_dropship", brandName: "TOKO HIJAB NISA" } })).status()).toBe(201)
+
+  await page.goto(`${APP}/kontak/pengirim`)
+  await expect(page.locator("main").getByText(/TOKO HIJAB NISA/).filter({ visible: true }).first()).toBeVisible()
+  await expect(page.locator("main")).not.toContainText("Deposit")
+  await page.locator("main").getByRole("link", { name: /Ibu Siti Nisa|TOKO HIJAB NISA/ }).filter({ visible: true }).first().click()
+  await expect(page).toHaveURL(/\/kontak\/pengirim\/.+/)
+  await expect(page.getByText(/WhatsApp: 081234567890/)).toBeVisible()
+  await expect(page.locator("main")).not.toContainText("Deposit")
+})

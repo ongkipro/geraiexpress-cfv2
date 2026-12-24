@@ -34,6 +34,12 @@ describe("100 mm PDFs (DEC-224)", () => {
     expect(texts0(labelPage(big, "label_10x15_with_stub")).some((t) => t.includes(`TOTAL`))).toBe(true)
   })
 
+  it("an old `deposit` receipt still prints its method on the stub and the 58 mm receipt", () => {
+    const old = { ...nonCodStandard, stub: { ...nonCodStandard.stub, payment: { status: "paid" as const, method: "deposit" as const, cashIdr: null, changeIdr: null } } }
+    expect(texts0(labelPage(old, "label_10x15_with_stub"))).toContain("LUNAS · DEPOSIT Rp 27.000")
+    expect(rollText(old, receiptLines(old)).join("\n")).toContain("LUNAS - DEPOSIT")
+  })
+
   it("DEC-234: the stub's `Lacak:` line never runs under the stub QR, even for a 30-char slug on geraimitra.com", () => {
     for (const slug of ["berkahjaya", "toko-sembako-berkah-jaya-makmur", "tokosembakoberkahjayamakmurabcd"]) {
       for (const base of [codDropship, nonCodStandard]) {

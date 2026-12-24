@@ -18,6 +18,7 @@ export interface OwnerDashboard {
     cod: number
     paidIdr: number
     paidPrevIdr: number
+    /** `deposit` is retired: only receipts recorded before the removal count there. */
     paidByMethod: { qris: number; tunai: number; transfer: number; deposit: number }
     unpaidCount: number
     unpaidIdr: number

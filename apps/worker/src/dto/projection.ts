@@ -45,7 +45,7 @@ export const OWNER_ONLY_KEYS: ReadonlySet<string> = new Set([
   "cashback_bps",
   "cashbackBps",
   "cashback_idr",
-  // reseller deposit (visual 07 `/kontak/pengirim`: deposit column owner only)
+  // unused reseller deposit column: no response carries it; kept here so a raw row could never show it to Kasir
   "deposit_balance_idr",
   "depositBalanceIdr",
   // Mengantar account balance

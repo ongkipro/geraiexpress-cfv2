@@ -22,12 +22,12 @@ import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { ContactDialog, focusFirstInvalid, prefillContactQuery, rupiah, useContactListUrl, useRevealBanner } from "./shared"
+import { ContactDialog, focusFirstInvalid, prefillContactQuery, useContactListUrl, useRevealBanner } from "./shared"
 import { useIsMobile } from "../../hooks/use-mobile"
 import { Panel } from "../../components/admin/page"
 
-// Kontak › Pengirim (visual 06 §2, visual 07, DEC-212): walk-in senders and reseller/dropship brands. Deposit column
-// owner only (the server strips it for Kasir). WA verification = operator confirms at the counter after a click-to-chat.
+// Kontak › Pengirim (visual 06 §2, visual 07, DEC-212): walk-in senders and reseller/dropship brands. WA verification =
+// operator confirms at the counter after a click-to-chat.
 interface Sender {
   id: string
   sender_kind: "walk_in" | "reseller_dropship"
@@ -42,7 +42,6 @@ interface Sender {
   display_brand_phone: string | null
   hide_gerai_branding: number
   shipments_count: number
-  deposit_balance_idr?: number
 }
 type Filter = "all" | "reseller_dropship" | "walk_in"
 
@@ -184,9 +183,6 @@ export function PengirimPage() {
                   </Link>
                 ),
               },
-              ...(owner
-                ? [{ key: "deposit", header: "Deposit", align: "right" as const, cell: (s: Sender) => (s.deposit_balance_idr ? rupiah(s.deposit_balance_idr) : "—") }]
-                : []),
               {
                 key: "aksi",
                 header: <span className="sr-only">Aksi</span>,
@@ -213,7 +209,6 @@ export function PengirimPage() {
                 <span className="text-muted-foreground tabular-nums">
                   {s.true_name} · {s.true_phone}{s.wa_verified_at ? " · terverifikasi" : ""}
                 </span>
-                {owner && s.deposit_balance_idr ? <span className="text-xs text-muted-foreground tabular-nums">Deposit {rupiah(s.deposit_balance_idr)}</span> : null}
                 <div className="mt-1 flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => setEditing(s)}>Ubah</Button>
                 </div>

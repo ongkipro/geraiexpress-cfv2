@@ -10,7 +10,7 @@
 Under Scheme 1 (`DEC-203`), each outlet owns its Mengantar seller balance (top-ups, Non-COD shipping debits, return-shipping debits, weight adjustments, COD payouts, claim refunds, and bank withdrawals happen in Mengantar), while walk-in cash/QRIS collection and packing add-ons happen physically at the outlet's counter.
 
 `geraiexpress-cfv2` maintains **two linked, append-only books** per outlet:
-1. **Book 1 — Local Counter Cash Book (`counter_receipts` + `cashier_shifts`):** authoritative for physical counter money (`Tunai`, `QRIS`, `Transfer`, `Deposit Reseller`, `Void`, shop `Packing Add-Ons`, and `Cashier Shift` drawer counts).
+1. **Book 1 — Local Counter Cash Book (`counter_receipts` + `cashier_shifts`):** authoritative for physical counter money (`Tunai`, `QRIS`, `Transfer`, `Void`, shop `Packing Add-Ons`, and `Cashier Shift` drawer counts).
 2. **Book 2 — Mengantar Seller Mirror Book (`mengantar_invoice_mirror` & `mengantar_invoice_subitems`):** an idempotent mirror of Mengantar's `GET /api/public/{API_KEY}/invoices` stream, reconciled 1:1 to local `shipments` (`(tenant_id, slug)`) via `cnote_no` (AWB) first, then `ORDER_ID`. The `batch` code is stored on the mirror row but is not used for matching.
 
 **Realized vs Estimated Profit:**

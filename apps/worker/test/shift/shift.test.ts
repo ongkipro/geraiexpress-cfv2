@@ -1,11 +1,13 @@
 // TASK-307 cash drawer and sender COD payout (spec 03 §1.2, §4): expected_cash = float + Σ tunai in − Σ tunai out;
 // money counts in the shift where it moved; every tunai payout needs an open shift; variance needs a reason code.
-import { env } from "cloudflare:workers"
+import { env, exports } from "cloudflare:workers"
+import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
+import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
 import { appUser } from "../onboarding/helpers"
-import { appGet } from "../webhooks/helpers"
+import { APP, appGet } from "../webhooks/helpers"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 
 beforeEach(() => {
@@ -13,7 +15,7 @@ beforeEach(() => {
   hostCache.clear()
 })
 
-type Totals = { tunaiIn: number; tunaiOut: number; voidTunai: number; codPayoutTunai: number; qris: number; transfer: number; expectedCash: number }
+type Totals = { tunaiIn: number; tunaiOut: number; voidTunai: number; codPayoutTunai: number; qris: number; transfer: number; deposit: number; expectedCash: number }
 type View = { shift: { id: string; state: string; opening_float_idr: number; variance_idr: number | null } | null; totals: Totals | null; shifts: Array<{ id: string; cashier_user_id: string }> }
 const view = async (cookie: string, path = "/shift") => ((await (await appGet(path, cookie)).json()) as { data: View }).data
 
@@ -78,6 +80,41 @@ describe("shift drawer", () => {
     // Kasir A cannot void a payment taken in shift B.
     await post("/shift/open", k1.cookie, { openingFloatIdr: 0 })
     expect((await post(`/shipments/${inv}/payment`, k1.cookie, { op: "void_payment", reason: "coba" }, `ka-void-${inv}`)).status).toBe(403)
+  })
+})
+
+describe("retired `deposit` method (spec 03 §1.1)", () => {
+  it("a new payment is refused and records nothing; an old receipt still counts, prints and can be voided", async () => {
+    const t = await checkoutGerai("shiftdeposit")
+    const k = await cashier(t.tenantId, "kasir.deposit@contoh.test")
+    await post("/shift/open", k.cookie, { openingFloatIdr: 100000 })
+    const inv = await readyInv(t)
+    const no = await post(`/shipments/${inv}/payment`, k.cookie, { method: "deposit" }, `kd-${inv}-1`)
+    expect(no.status).toBe(422)
+    expect(((await no.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: "INVALID_METHOD", message: "Pilih cara bayar: QRIS gerai, Tunai, atau Transfer." })
+    const state = () =>
+      runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => ({
+        status: s.storage.sql.exec<{ v: string }>("SELECT counter_payment_status AS v FROM shipments WHERE slug = ?", inv).one().v,
+        methods: s.storage.sql.exec<{ method: string }>("SELECT method FROM counter_receipts WHERE shipment_slug = ? ORDER BY created_at", inv).toArray().map((r) => r.method),
+      }))
+    expect(await state()).toEqual({ status: "unpaid", methods: [] })
+
+    // A receipt recorded by an earlier release.
+    expect((await post(`/shipments/${inv}/payment`, k.cookie, { method: "qris" }, `kd-${inv}-2`)).status).toBe(200)
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => {
+      s.storage.sql.exec("UPDATE counter_receipts SET method = 'deposit' WHERE shipment_slug = ?", inv)
+      s.storage.sql.exec("UPDATE shipments SET counter_payment_method = 'deposit' WHERE slug = ?", inv)
+    })
+    expect((await view(k.cookie)).totals).toMatchObject({ deposit: 15500, qris: 0, tunaiIn: 0, expectedCash: 100000 })
+    const dash = ((await (await appGet("/dashboard?periode=hari-ini", t.cookie)).json()) as { data: { data: { kpi: { paidIdr: number; paidByMethod: Record<string, number> } } } }).data.data.kpi
+    expect(dash).toMatchObject({ paidIdr: 15500, paidByMethod: { deposit: 15500 } })
+    expect((await post(`/shipments/${inv}/dispatch`, t.cookie, {})).status).toBe(200)
+    const roll = await exports.default.fetch(`${APP}/api/app/print`, { method: "POST", headers: { "content-type": "application/json", origin: APP, cookie: t.cookie }, body: JSON.stringify({ slugs: [inv], part: "proof", format: "roll_58mm", as: "text" }) })
+    expect(JSON.stringify(await roll.json())).toContain("LUNAS - DEPOSIT")
+
+    expect((await post(`/shipments/${inv}/payment`, k.cookie, { op: "void_payment", reason: "salah catat" }, `kd-${inv}-3`)).status).toBe(200)
+    expect(await state()).toEqual({ status: "unpaid", methods: ["deposit", "deposit"] })
+    expect((await view(k.cookie)).totals).toMatchObject({ deposit: 0, expectedCash: 100000 })
   })
 })
 

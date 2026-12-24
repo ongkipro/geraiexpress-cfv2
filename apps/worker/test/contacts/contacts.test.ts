@@ -1,4 +1,4 @@
-// TASK-302 contacts: validation in Indonesian, WA verification reset on phone change, owner-only deposit, local risk
+// TASK-302 contacts: validation in Indonesian, WA verification reset on phone change, unused deposit column stays inside, local risk
 // badge, risk index lost-ack retry.
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
@@ -51,10 +51,18 @@ describe("Kontak › Pengirim", () => {
     expect(walk.counts).toMatchObject({ all: 1, reseller_dropship: 1 })
   })
 
-  it("deposit is owner-only on the wire; a Kasir can verify WA but cannot archive", async () => {
+  it("the unused deposit column never leaves the object; a Kasir can verify WA but cannot archive", async () => {
     const o = await seedConnected("kontakdua")
-    const s = ((await (await appPost("/contacts/senders", o.cookie, { name: "Pak Hendra", phone: "081211112222" })).json()) as { data: { item: { id: string; deposit_balance_idr: number } } }).data.item
-    expect(s.deposit_balance_idr).toBe(0)
+    const s = ((await (await appPost("/contacts/senders", o.cookie, { name: "Pak Hendra", phone: "081211112222" })).json()) as { data: { item: { id: string } } }).data.item
+    expect(s).not.toHaveProperty("deposit_balance_idr")
+    // A value left by an earlier release: the owner does not get it either (list, detail, change).
+    await runInDurableObject(o.vault, (_i: GeraiVaultDO, st) => void st.storage.sql.exec("UPDATE sender_contacts SET deposit_balance_idr = 125000 WHERE id = ?", s.id))
+    for (const r of [await appGet("/contacts/senders", o.cookie), await appGet(`/contacts/senders/${s.id}`, o.cookie), await appPost(`/contacts/senders/${s.id}`, o.cookie, { name: "Pak Hendra W" })]) {
+      expect(r.status).toBe(200)
+      const text = await r.text()
+      expect(text).toContain(s.id)
+      expect(text).not.toContain("deposit")
+    }
     const k = await withCashier(o.tenantId, "kasir.kontak@contoh.test")
     const list = await (await appGet("/contacts/senders", k.cookie)).json()
     expect(ownerOnlyKeysIn(list)).toEqual([])

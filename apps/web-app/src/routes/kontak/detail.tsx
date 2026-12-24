@@ -15,7 +15,7 @@ import { isOwner, useWorkspace } from "../../shell/workspace"
 import { rp } from "../kasir/quote-panel"
 import { RecipientForm } from "./penerima"
 import { SenderForm } from "./pengirim"
-import { ContactDialog, RiskChip, rupiah, type RiskBadge } from "./shared"
+import { ContactDialog, RiskChip, type RiskBadge } from "./shared"
 
 interface SenderDetail {
   id: string
@@ -31,7 +31,6 @@ interface SenderDetail {
   display_brand_phone: string | null
   hide_gerai_branding: number
   shipments_count: number
-  deposit_balance_idr?: number
 }
 
 interface RecipientDetail {
@@ -375,7 +374,6 @@ export function PengirimDetailPage() {
           <p className="text-muted-foreground tabular-nums">
             WhatsApp: <span className="font-medium text-slate-800">{sender.true_phone}</span>
             {sender.display_brand_phone ? ` · HP label: ${sender.display_brand_phone}` : ""}
-            {owner && typeof sender.deposit_balance_idr === "number" ? ` · Deposit: ${rupiah(sender.deposit_balance_idr)}` : ""}
           </p>
           {sender.true_street || sender.true_area_label ? (
             <p className="flex items-start gap-1.5 text-muted-foreground">
