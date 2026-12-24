@@ -1,7 +1,7 @@
 // Shipment status inside the tenant object (spec 01 §2.7, §3). Synchronous SQL helpers: callers run them inside
 // `transactionSync` so the observation, the history row, the projection and the `shipment_index` outbox row commit
 // together.
-import { combine, CUSTODY_LEVEL, keyOf, compareKeys, reduceCustody, type CustodyStage, type EffectiveStatus, type ProviderObservation, type ProviderStatus, PROVIDER_RANK, mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
+import { combine, keyOf, compareKeys, reduceCustody, type CustodyStage, type EffectiveStatus, type ProviderObservation, type ProviderStatus, PROVIDER_RANK, mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
 import type { OrderItem } from "@gx/mengantar-sdk"
 import { redactString } from "@gx/telemetry"
 import { raiseWaiting, settleWaiting } from "../../../notifications"
@@ -27,11 +27,6 @@ export type ShipmentRow = {
   updated_at: number
 }
 
-/** Effective statuses after which neither polling nor a webhook can change the outcome for the counter. */
-export const SETTLED: readonly string[] = ["delivered", "cancelled", "lost", "rts_returned_to_sender"]
-/** A cancelled or settled shipment can never be handed to a courier again (spec 04 manifest guard). */
-export const blocksManifestHandover = (status: string) => SETTLED.includes(status)
-
 export function readShipment(sql: SqlStorage, slug: string): ShipmentRow | null {
   return sql.exec<ShipmentRow>("SELECT * FROM shipments WHERE slug = ?", slug).toArray()[0] ?? null
 }
@@ -46,7 +41,7 @@ export function findShipment(sql: SqlStorage, ref: { awb?: string | null; orderC
   return null
 }
 
-/** Creates the status projection for an issued shipment (dispatch, TASK-304, calls this inside its transaction). */
+/** Test fixture only: dispatch writes the projection with `ensureDraft` and `setDispatchStatus`. */
 export function insertShipment(
   sql: SqlStorage,
   row: { tenantId: string; slug: string; courierCode: string | null; orderCode: string | null; awb: string | null; status?: EffectiveStatus | string },
@@ -334,5 +329,3 @@ export function dueTimers(sql: SqlStorage, now: number): TimerName[] {
 export function nextTimerAt(sql: SqlStorage): number | null {
   return sql.exec<{ at: number | null }>("SELECT MIN(due_at) AS at FROM vault_timers").toArray()[0]?.at ?? null
 }
-
-export { CUSTODY_LEVEL }

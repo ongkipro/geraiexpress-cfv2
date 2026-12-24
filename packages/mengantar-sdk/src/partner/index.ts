@@ -9,7 +9,6 @@ export const PARTNER_ROUTES = {
   regenerate: "/api/partner/v1/sellers/api-key/regenerate",
 } as const
 export type PartnerRoute = keyof typeof PARTNER_ROUTES
-export const PARTNER_PATHS: readonly string[] = Object.values(PARTNER_ROUTES)
 
 const te = new TextEncoder()
 const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("")

@@ -101,7 +101,7 @@ export const mockSeller = { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCall
 /** `/invoices` rows this mock seller returns (newest first by `createdAt`); tests push fixtures here. */
 export const mockInvoices: Array<Record<string, unknown>> = []
 /** `pay-unpaid` answers remembered per `idempotencyKey` (replayed with `Idempotent-Replayed: true`). */
-export const mockPayReplies = new Map<string, Record<string, unknown>>()
+const mockPayReplies = new Map<string, Record<string, unknown>>()
 export const lastPayUnpaidKey: { value: string | null } = { value: null }
 export const lastInvoiceQuery: { updatedSince: string | null } = { updatedSince: null }
 

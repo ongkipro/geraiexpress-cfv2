@@ -286,9 +286,7 @@ export type Courier = (typeof COURIERS)[number]
 function parse<T>(schema: z.ZodType<T>, raw: RawResponse, path: string): T {
   const r = schema.safeParse(raw.json)
   if (!r.success) {
-    const body = raw.json as { message?: unknown } | null
     // Never echo provider text (it may contain the keyed URL and is not Indonesian UI copy).
-    void body
     throw new MengantarError("envelope", path, raw.status, "UNEXPECTED_SHAPE", "Respons Mengantar tidak sesuai format.")
   }
   return r.data
@@ -304,12 +302,8 @@ export interface EstimateQuery {
   dangerousGoods?: boolean
 }
 
-/** `SAP` / `SAPLite` / `JTEco` rate keys (courier=all) mapped to the catalog code; booking courier for each code. */
+/** `courier=all` rate keys that differ from the catalog code. */
 export const RATE_KEY_ALIASES: Record<string, string> = { SAP: "Sap", SAPCargo: "SapCargo" }
-export const BOOKING_COURIER: Record<string, { courier: Courier; eco?: true; cargo?: true }> = {
-  JTEco: { courier: "JT", eco: true },
-  SAPLite: { courier: "Sap" },
-}
 
 export interface CreateOrderInput {
   courier: Courier

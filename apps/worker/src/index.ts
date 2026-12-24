@@ -148,7 +148,7 @@ export default {
     // TASK-739: Mengantar's public base discount per service (reference for Super Admin; alerts on a change).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(refreshBaseDiscounts(env, Date.now()).then(() => undefined))
     // DEC-271: Mengantar's verification outcome for every Partner-registered seller.
-    if (controller.cron === "0 19 * * *") ctx.waitUntil(refreshSellerVerification(env, Date.now()).then(() => undefined, () => undefined))
+    if (controller.cron === "0 19 * * *") ctx.waitUntil(refreshSellerVerification(env, Date.now()).then(() => undefined))
     // Public API outcome counters older than 2 days (TASK-602).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(env.DB.prepare("DELETE FROM public_api_events WHERE minute < ?").bind(Math.floor((Date.now() - 2 * 86_400_000) / 60_000)).run().then(() => undefined))
     // Expired sign-in rows, finished emails, old invitations and unused devices (periods in `cron/prune`, spec 05 §2).

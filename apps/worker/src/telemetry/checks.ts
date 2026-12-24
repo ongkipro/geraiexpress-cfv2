@@ -3,7 +3,7 @@
 // Per-tenant signals come from each object's read-only `healthSnapshot` (bounded fan-out); D1 signals are queried
 // directly. Alerts raised elsewhere (event-time): `discount_selisih.*` (verifier), `hostname_quota` and
 // `hostname_probe.*` (custom domains), `tenant_backup_failed` (one gerai in the daily export), `media_copy_failed` (daily copy to the second bucket), `public_api_ip_not_allowed` (SDK hook).
-import { authFailureSpikeAlert, emit, issueVolumeSpikeAlert } from "@gx/telemetry"
+import { AUTH_SPIKE_MIN, emit, isIssueVolumeSpike } from "@gx/telemetry"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { HealthSnapshot } from "../do/gerai-vault"
 import { relayHealth } from "../admin/audit"
@@ -41,23 +41,22 @@ export const issueReconciliationRate: Check = async (_env, _now, ctx) => {
   return null
 }
 
+/** `slug: note` for the first three gerai (the id when D1 does not know it), so the operator knows where to look. */
+async function named(env: AlertEnv, hits: Array<{ tenantId: string; note: string }>): Promise<string> {
+  const lines = await Promise.all(
+    hits.slice(0, 3).map(async (x) => `${(await env.DB.prepare("SELECT slug FROM tenants WHERE id = ?").bind(x.tenantId).first<{ slug: string }>())?.slug ?? x.tenantId}: ${x.note}`),
+  )
+  return `${lines.join("; ")}${hits.length > 3 ? `; dan ${hits.length - 3} gerai lain` : ""}`
+}
+
 /** A recent streak of 5 failed issues (newest within 30 min) — a separate alert, never masking the rate above. */
 export const issueFailedStreak: Check = async (env, _now, ctx) => {
   const hit = (await ctx.snapshots()).filter((x) => x.s.failedStreak)
   if (!hit.length) return null
   // TASK-748: name the gerai and the newest refusal, so the operator does not need the tenant object to see why.
-  const lines = await Promise.all(
-    hit.slice(0, 3).map(async (x) => {
-      const slug = (await env.DB.prepare("SELECT slug FROM tenants WHERE id = ?").bind(x.tenantId).first<{ slug: string }>())?.slug ?? x.tenantId
-      return `${slug}: ${x.s.lastIssueError ?? "alasan tidak tercatat"}`
-    }),
-  )
-  const more = hit.length > 3 ? ` (+${hit.length - 3} gerai lain)` : ""
-  return { key: "issue_failed_streak", severity: "error", text: `${hit.length} gerai gagal menerbitkan resi 5 kali berturut-turut${more}. Penolakan terakhir dari Mengantar: ${lines.join("; ")}. Periksa akun seller dan kunci Mengantar.` }
+  const lines = await named(env, hit.map((x) => ({ tenantId: x.tenantId, note: x.s.lastIssueError ?? "alasan tidak tercatat" })))
+  return { key: "issue_failed_streak", severity: "error", text: `${hit.length} gerai gagal menerbitkan resi 5 kali berturut-turut. Penolakan terakhir dari Mengantar: ${lines}. Periksa akun seller dan kunci Mengantar.` }
 }
-
-/** Backwards-compatible name used by tests: either issue alert. */
-export const issueHealth: Check = async (env, now, ctx) => (await issueFailedStreak(env, now, ctx)) ?? (await issueReconciliationRate(env, now, ctx))
 
 /** "Are provider statuses fresh?" — oldest `received` webhook older than 15 minutes. */
 export const webhookInboxAge: Check = async (_env, _now, ctx) => {
@@ -74,21 +73,23 @@ export const financeSyncAge: Check = async (_env, _now, ctx) => {
 }
 
 /** "Is a seller key being misused?" — issue volume > 3× the 7-day hourly baseline (floor 20/h). */
-export const issueVolumeSpike: Check = async (_env, _now, ctx) => {
-  for (const x of await ctx.snapshots()) {
-    const a = issueVolumeSpikeAlert(x.tenantId, x.s.issuesLastHour, x.s.issuesBaselineHourly)
-    if (a) return { key: a.key, severity: a.severity, text: a.text }
-  }
-  return null
+export const issueVolumeSpike: Check = async (env, _now, ctx) => {
+  const hit = (await ctx.snapshots()).filter((x) => isIssueVolumeSpike(x.s.issuesLastHour, x.s.issuesBaselineHourly))
+  if (!hit.length) return null
+  const lines = await named(env, hit.map((x) => ({ tenantId: x.tenantId, note: `${x.s.issuesLastHour}/jam, biasanya ${x.s.issuesBaselineHourly.toFixed(1)}/jam` })))
+  return { key: "public_api_issue_volume_spike", severity: "warn", text: `Penerbitan resi di atas 3× rata-rata 7 hari di ${hit.length} gerai (${lines}). Pastikan kunci seller tidak disalahgunakan.` }
 }
 
 /** Public API 401/403 spike per tenant (last hour), from the `public_api_events` counters written by the SDK hook. */
 export const publicApiAuthSpike: Check = async (env, now) => {
-  const r = await env.DB.prepare("SELECT tenant_id, SUM(count) AS n FROM public_api_events WHERE outcome IN ('unauthorized','forbidden') AND minute >= ? GROUP BY tenant_id ORDER BY n DESC LIMIT 1")
-    .bind(Math.floor((now - 3600_000) / 60_000))
-    .first<{ tenant_id: string; n: number }>()
-  const a = r ? authFailureSpikeAlert(r.tenant_id, r.n) : null
-  return a ? { key: a.key, severity: a.severity, text: a.text } : null
+  const hit = (
+    await env.DB.prepare("SELECT tenant_id, SUM(count) AS n FROM public_api_events WHERE outcome IN ('unauthorized','forbidden') AND minute >= ? GROUP BY tenant_id HAVING SUM(count) >= ? ORDER BY n DESC")
+      .bind(Math.floor((now - 3600_000) / 60_000), AUTH_SPIKE_MIN)
+      .all<{ tenant_id: string; n: number }>()
+  ).results
+  if (!hit.length) return null
+  const lines = await named(env, hit.map((x) => ({ tenantId: x.tenant_id, note: `${x.n} kali` })))
+  return { key: "public_api_auth_spike", severity: "warn", text: `Lonjakan penolakan 401/403 dari Mengantar dalam 1 jam di ${hit.length} gerai (${lines}). Periksa kunci seller; rotasi bila perlu.` }
 }
 
 /** "Is the Partner relay usable?" — relay `/healthz` failing for 5 minutes (two consecutive checks). */

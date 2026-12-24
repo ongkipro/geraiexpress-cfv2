@@ -2,7 +2,7 @@
 // modes the per-service COD passes (`resolveCodFee`: fixed modes 1 estimate, fee-inclusive ≤ 3, else
 // COD_FEE_UNSTABLE). Records `observed_bps` per service class for the TASK-207 verifier on every quote. Per-tenant
 // quote rate limit (spec 10 §4.4). Quick check (`cek cepat`) allocates no slug and stores nothing but observations.
-import { codAmountBase, MoneyRuleError, resolveCodFee, type CodFeeMode } from "@gx/domain/money"
+import { MoneyRuleError, resolveCodFee, type CodFeeMode } from "@gx/domain/money"
 import { isWeightInBounds } from "@gx/domain/weight"
 import type { Courier } from "@gx/mengantar-sdk"
 import { hit } from "../../auth/throttle"
@@ -258,4 +258,3 @@ export function frozenFrom(slug: string, q: QuoteResult, c: QuoteCard): FrozenQu
   }
 }
 
-export { codAmountBase }

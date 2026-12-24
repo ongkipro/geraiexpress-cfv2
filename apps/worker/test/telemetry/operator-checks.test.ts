@@ -2,9 +2,11 @@
 // threshold; the Public API hook counts outcomes without a key and alerts on IP_NOT_ALLOWED; the drill endpoint
 // sends one message per alert key.
 import { env, exports } from "cloudflare:workers"
-import { beforeEach, describe, expect, it } from "vitest"
+import { runInDurableObject } from "cloudflare:test"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { enqueueOutbox } from "../../src/do/gerai-vault/core/outbox"
 import type { HealthSnapshot } from "../../src/do/gerai-vault"
-import { discountOverdue, emailFailureRate, financeSyncAge, issueHealth, issueVolumeSpike, publicApiAuthSpike, relayDown, webhookInboxAge } from "../../src/telemetry/checks"
+import { discountOverdue, emailFailureRate, financeSyncAge, issueFailedStreak, issueReconciliationRate, issueVolumeSpike, publicApiAuthSpike, relayDown, webhookInboxAge } from "../../src/telemetry/checks"
 import { ALERT_KEYS } from "../../src/ops/alert-drill"
 import { clearMengantarConfigCache, publicClient, routeLabel } from "../../src/mengantar/factory"
 import { mockFaults, resetMock } from "../../src/mengantar/mock"
@@ -19,17 +21,16 @@ beforeEach(() => resetMock())
 
 describe("operator checks fire on a synthetic breach (TASK-602)", () => {
   it("issue health: reconciliation > 2 % of ≥ 10 issues; failed streak", async () => {
-    expect(await issueHealth(e, NOW, ctx([{ issues30m: 100, reconciliation30m: 2 }]))).toBeNull()
-    expect((await issueHealth(e, NOW, ctx([{ issues30m: 100, reconciliation30m: 3 }])))!.key).toBe("issue_reconciliation_rate")
-    expect((await issueHealth(e, NOW, ctx([{ failedStreak: true }])))!.key).toBe("issue_failed_streak")
+    expect(await issueReconciliationRate(e, NOW, ctx([{ issues30m: 100, reconciliation30m: 2 }]))).toBeNull()
+    expect((await issueReconciliationRate(e, NOW, ctx([{ issues30m: 100, reconciliation30m: 3 }])))!.key).toBe("issue_reconciliation_rate")
+    expect((await issueFailedStreak(e, NOW, ctx([{ failedStreak: true }])))!.key).toBe("issue_failed_streak")
     // TASK-748: the alert names the gerai (slug from D1, id when unknown) and the newest refusal from the journal.
     await env.DB.prepare("INSERT OR IGNORE INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('t0', 'tokostreak', 'Toko Streak', 'active', 0, 0)").run()
-    const streak = (await issueHealth(e, NOW, ctx([{ failedStreak: true, lastIssueError: "ORDER_REJECTED: HTTP_400 Seller is not allowed to create order" }, { failedStreak: true }])))!
+    const streak = (await issueFailedStreak(e, NOW, ctx([{ failedStreak: true, lastIssueError: "ORDER_REJECTED: HTTP_400 Seller is not allowed to create order" }, { failedStreak: true }])))!
     expect(streak.text).toContain("2 gerai gagal menerbitkan resi")
     expect(streak.text).toContain("tokostreak: ORDER_REJECTED: HTTP_400 Seller is not allowed to create order")
     expect(streak.text).toContain("t1: alasan tidak tercatat")
     // Separate checks: a streak at one gerai never hides a reconciliation storm elsewhere.
-    const { issueReconciliationRate } = await import("../../src/telemetry/checks")
     expect((await issueReconciliationRate(e, NOW, ctx([{ failedStreak: true }, { issues30m: 100, reconciliation30m: 10 }])))!.key).toBe("issue_reconciliation_rate")
   })
 
@@ -51,8 +52,17 @@ describe("operator checks fire on a synthetic breach (TASK-602)", () => {
     expect(await publicApiAuthSpike(e, NOW, ctx([]))).toBeNull()
     await env.DB.prepare("INSERT INTO public_api_events (tenant_id, minute, outcome, route, count) VALUES ('spike-t', ?, 'forbidden', '/order', 1)").bind(m - 5).run()
     expect((await publicApiAuthSpike(e, NOW, ctx([])))!.key).toBe("public_api_auth_spike")
+    // Every gerai over the limit is named (slug from D1, id when unknown), worst first: one never hides another.
+    await env.DB.batch([
+      env.DB.prepare("INSERT OR IGNORE INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('spike-u', 'tokolonjak', 'Toko Lonjak', 'active', 0, 0)"),
+      env.DB.prepare("INSERT INTO public_api_events (tenant_id, minute, outcome, route, count) VALUES ('spike-u', ?, 'forbidden', '/order', 9)").bind(m - 5),
+    ])
+    expect((await publicApiAuthSpike(e, NOW, ctx([])))!.text).toContain("2 gerai (tokolonjak: 9 kali; spike-t: 5 kali)")
+    const volume = await issueVolumeSpike(e, NOW, ctx([{ issuesLastHour: 31, issuesBaselineHourly: 10 }, { issuesLastHour: 30, issuesBaselineHourly: 10 }, { issuesLastHour: 40, issuesBaselineHourly: 2 }]))
+    expect(volume!.text).toContain("2 gerai")
+    expect(volume!.text).toContain("t2: 40/jam, biasanya 2.0/jam")
     // TASK-747: the 5-minute check reads only 401/403 rows through the covering index, not every counter of the hour.
-    const plan = await env.DB.prepare("EXPLAIN QUERY PLAN SELECT tenant_id, SUM(count) AS n FROM public_api_events WHERE outcome IN ('unauthorized','forbidden') AND minute >= ? GROUP BY tenant_id ORDER BY n DESC LIMIT 1").bind(m - 60).all<{ detail: string }>()
+    const plan = await env.DB.prepare("EXPLAIN QUERY PLAN SELECT tenant_id, SUM(count) AS n FROM public_api_events WHERE outcome IN ('unauthorized','forbidden') AND minute >= ? GROUP BY tenant_id HAVING SUM(count) >= ? ORDER BY n DESC").bind(m - 60, 5).all<{ detail: string }>()
     expect(plan.results.map((r) => r.detail).join(" | ")).toContain("COVERING INDEX public_api_events_outcome_minute")
   })
 
@@ -120,6 +130,65 @@ describe("operator checks fire on a synthetic breach (TASK-602)", () => {
     expect(rows.results).toEqual([{ outcome: "ip_not_allowed", route: "/address/search", count: 1 }, { outcome: "ok", route: "/address/search", count: 1 }])
     expect(JSON.stringify(rows.results)).not.toContain("SECRETKEY123")
     expect(await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = 'public_api_ip_not_allowed'").first()).toEqual({ count: 1 })
+  })
+
+  it("every alert key in the code is in the drill and in OBSERVABILITY.md", () => {
+    const sources = import.meta.glob("../../src/**/*.ts", { query: "?raw", import: "default", eager: true })
+    const contract = Object.values(import.meta.glob("../../../../OBSERVABILITY.md", { query: "?raw", import: "default", eager: true }))[0]!
+    const keys = new Set(Object.values(sources).flatMap((src) => [...src.matchAll(/key: ["`]([a-z_]+)(?:\.\$\{[^"`]*)?["`][^\n]*,\s*severity:/g)].map((x) => x[1]!)))
+    keys.delete("drill")
+    keys.add("public_api_ip_not_allowed") // built in @gx/telemetry
+    expect([...keys].sort()).toEqual([...ALERT_KEYS].sort())
+    for (const k of ALERT_KEYS) expect(contract).toMatch(new RegExp(`\`${k}(\\.\\*)?\``))
+  })
+
+  it("queue consumers report each finance sync and applied webhook, and a call that threw", async () => {
+    const { consumeFinanceBatch } = await import("../../src/cron/finance")
+    const { consumeWebhookBatch } = await import("../../src/webhooks/ingest")
+    const vault = (o: object) => ({ ...env, GERAI_VAULT: { idFromName: (n: string) => n, get: () => o, getByName: () => o } }) as unknown as Env
+    const msg = (body: unknown) => ({ messages: [{ body, ack: () => undefined, retry: () => undefined }] }) as unknown as MessageBatch<never>
+    const lines: string[] = []
+    const spies = (["log", "warn", "error"] as const).map((k) => vi.spyOn(console, k).mockImplementation((l) => void lines.push(String(l))))
+    const boom = async () => { throw new Error("object down") }
+    const run = { pages: 1, newRows: 2, error: null }
+    try {
+      const f = { tenant_id: "t1", trigger: "cron" }
+      await consumeFinanceBatch(msg(f), vault({ financeSync: async () => ({ ok: true, value: run }) }))
+      await consumeFinanceBatch(msg(f), vault({ financeSync: async () => ({ ok: true, value: { ...run, error: "HTTP_500" } }) }))
+      await consumeFinanceBatch(msg(f), vault({ financeSync: boom }))
+      const w = { tenant_id: "t1", event_key: "a".repeat(64) }
+      await consumeWebhookBatch(msg(w), vault({ applyWebhook: async () => ({ ok: true, value: { state: "applied", status: null, latencyMs: 1200 } }) }))
+      await consumeWebhookBatch(msg(w), vault({ applyWebhook: boom }))
+    } finally {
+      spies.forEach((x) => x.mockRestore())
+    }
+    const events = lines.map((l) => JSON.parse(l) as { event: string; labels: { outcome: string }; severity: string; attrs: Record<string, unknown> })
+    expect(events.map((x) => [x.event, x.labels.outcome, x.severity])).toEqual([
+      ["finance.sync", "ok", "info"], ["finance.sync", "error", "warn"], ["finance.sync", "threw", "error"], ["webhook.inbox", "applied", "info"], ["webhook.inbox", "apply_threw", "error"],
+    ])
+    expect(events[3]!.attrs).toEqual({ tenantId: "t1", latencyMs: 1200 })
+  })
+
+  it("an object that cannot write a row to D1 says so and keeps the row; its audit rows name what was acted on", async () => {
+    const g = await checkoutGerai("alertoutbox")
+    const warned = vi.spyOn(console, "warn").mockImplementation(() => undefined)
+    try {
+      const left = await runInDurableObject(g.vault, async (o, s) => {
+        await o.flushOutbox()
+        s.storage.sql.exec("DELETE FROM outbox")
+        enqueueOutbox(s.storage.sql, "shipment_index", "x1x1x1x", 1, { status: null }, Date.now())
+        await o.flushOutbox()
+        return s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM outbox WHERE attempts = 1").one().n
+      })
+      expect(left).toBe(1)
+      const events = warned.mock.calls.map((c) => JSON.parse(String(c[0])) as { event: string; labels: unknown; attrs: Record<string, unknown> })
+      expect(events.find((x) => x.event === "tenant.object")).toMatchObject({ labels: { outcome: "outbox_failed" }, attrs: { tenantId: g.tenantId, delivered: 0, failed: 1 } })
+    } finally {
+      warned.mockRestore()
+    }
+    const targets = await runInDurableObject(g.vault, (_o, s) => s.storage.sql.exec<{ action: string; target_type: string }>("SELECT DISTINCT action, target_type FROM audit_logs WHERE action LIKE 'contact.%'").toArray())
+    expect(targets.length).toBeGreaterThan(0)
+    expect(targets.every((x) => x.target_type === "contact")).toBe(true)
   })
 
   it("no complete daily export for 26 h alerts; a complete run resets it, a failed one does not", async () => {

@@ -10,7 +10,7 @@ import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { consumeFinanceBatch, type FinanceMessage } from "../../src/cron/finance"
 import { healRejectedKey, revokeExpiredRoutes, resolveKeyRotation, rotateSellerKey, syncSellerKey } from "../../src/do/gerai-vault/credentials/rotation"
 import { hostCache } from "../../src/host/lookup"
-import { partnerClient } from "../../src/mengantar/factory"
+import { resolvePartnerClient } from "../../src/mengantar/factory"
 import { mockFaults, mockSeller, mockSellerSelfRegenerate, mockSellerVerification, resetMock } from "../../src/mengantar/mock"
 import { appGet, appPost, configureWebhook, deliver, seedConnected } from "../webhooks/helpers"
 
@@ -19,7 +19,7 @@ type Vault = Awaited<ReturnType<typeof seedConnected>>["vault"]
 async function seedRotatable(slug: string) {
   const t = await seedConnected(slug)
   // A real (mock) seller so regenerate / api-key answer.
-  const reg = await partnerClient(env).register({ name: slug, email: `${slug}@seller.test`, phone: "081200000000", externalUserId: t.tenantId })
+  const reg = await (await resolvePartnerClient(env)).register({ name: slug, email: `${slug}@seller.test`, phone: "081200000000", externalUserId: t.tenantId })
   if (reg.kind !== "ok" || !reg.data.apiKey) throw new Error("mock register failed")
   await t.vault.recordOnboarding(t.tenantId, { environment: "sandbox", state: "connected", sellerId: reg.data.sellerId, externalUserId: t.tenantId, apiKey: reg.data.apiKey })
   return { ...t, sellerId: reg.data.sellerId }
@@ -28,7 +28,7 @@ type Conn = { key_version: number; rotation_state: string; onboarding_state: str
 const conn = (vault: Vault) => runInDurableObject(vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<Conn>("SELECT * FROM mengantar_connections").one())
 const storedKey = async (t: { vault: Vault; tenantId: string }) => decryptString(env.KEK_SECRET, (await conn(t.vault)).encrypted_api_key, `seller-key:${t.tenantId}`)
 async function mengantarKey(sellerId: string) {
-  const r = await partnerClient(env).apiKey(sellerId)
+  const r = await (await resolvePartnerClient(env)).apiKey(sellerId)
   if (r.kind !== "ok") throw new Error("mock apiKey failed")
   return r.data.apiKey
 }
@@ -390,7 +390,7 @@ describe("scheduled self-heal of a stale seller key (Partner docs: fetch the cur
 
   it("a Partner 3xx (wrong relay origin host) is an error, never followed, and alerts partner_api_redirect", async () => {
     mockFaults.partnerRedirect = true
-    const out = await partnerClient(env).list({ externalUserId: "t-redirect" })
+    const out = await (await resolvePartnerClient(env)).list({ externalUserId: "t-redirect" })
     expect(out).toMatchObject({ kind: "error", status: 301, code: "HTTP_301" })
     const alert = await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = 'partner_api_redirect'").first<{ count: number }>()
     expect(alert?.count).toBe(1)

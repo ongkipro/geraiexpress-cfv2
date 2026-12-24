@@ -2,7 +2,7 @@ import { Link, useParams, useRouter } from "@tanstack/react-router"
 import { geraiHost } from "../../lib/gerai-host"
 import { ArrowLeftIcon, ExternalLinkIcon } from "lucide-react"
 import { Button } from "@shared/components/ui/button"
-import { ErrorBlock, formatDate, LoadingBlock, ONBOARDING_LABEL, PageHead, Section, StatusChip } from "../../components/page"
+import { ErrorBlock, formatDate, LoadingBlock, PageHead, Section, StatusChip } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { useApi } from "../../lib/use-api"
 
@@ -106,5 +106,3 @@ export function PengajuanPage() {
     </div>
   )
 }
-
-export { ONBOARDING_LABEL }

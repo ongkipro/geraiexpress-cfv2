@@ -205,6 +205,7 @@ describe("dispatch (ADR-0004 §1)", () => {
       spy.mockRestore()
     }
     const issues = lines.map((l) => JSON.parse(l) as { event: string; labels: Record<string, string>; attrs: Record<string, unknown> }).filter((r) => r.event === "shipment.issue")
+    for (const x of issues) expect(x.attrs.latencyMs).toBeGreaterThanOrEqual(0)
     expect(issues).toHaveLength(5)
     expect(issues[0]).toMatchObject({ labels: { outcome: "failed" }, attrs: { slug, code: "ORDER_REJECTED", reason: "VALIDATION_ERROR HTTP_400 customerPhone must be 10-15 digits" } })
     const h = await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.healthSnapshot(t.tenantId))

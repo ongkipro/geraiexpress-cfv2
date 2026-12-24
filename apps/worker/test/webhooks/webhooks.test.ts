@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hmacSha256Hex } from "../../src/crypto"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
-import { blocksManifestHandover, insertShipment, readShipment, recordCustody } from "../../src/do/gerai-vault/status"
+import { insertShipment, readShipment, recordCustody } from "../../src/do/gerai-vault/status"
 import { hostCache } from "../../src/host/lookup"
 import { mockOrders, mockScan, resetMock } from "../../src/mengantar/mock"
 import { verifySignature } from "../../src/webhooks/verify"
@@ -223,7 +223,6 @@ describe("status combine in the object (spec 01 §3.6, both orders and after res
     await evictDurableObject(t.vault)
     const k4 = await shipment(t.vault, "k4k4k4k")
     expect(k4.status).toBe("cancelled")
-    expect(blocksManifestHandover(k4.status)).toBe(true)
   })
 
   it("permutation property: random arrival orders of mixed observations and restarts give one stored status", { timeout: 60_000 }, async () => {

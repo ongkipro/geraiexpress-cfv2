@@ -6,7 +6,7 @@
 // An ambiguous outcome is never retried blindly: `reconcileDispatch` reads back by `destinationMark` (the INV).
 import { isQuoteDrift } from "@gx/domain/money"
 import { redactString } from "@gx/telemetry"
-import { pickupVolume, type CreateOrderInput, type OrderItem, type PickupVolume } from "@gx/mengantar-sdk"
+import { type CreateOrderInput, type OrderItem, type PickupVolume } from "@gx/mengantar-sdk"
 import { readShipment, setDispatchStatus, setTimer, markIssued, type ShipmentRow } from "../status"
 import { readRecipient, readSender, type RecipientRow, type SenderRow } from "../contacts"
 
@@ -218,7 +218,7 @@ export type PickupRef = { addressId: string; type: "scheduledPickup"; timeId: st
  * v2.0.0 shape: `scheduledPickup` carries `time_id` + `volume`, `dropOff` neither; non-COD sends the declared
  * `goodsValue`; J&T ECO books `courier: "JT"` + `eco: true`; DG is a JSON boolean.
  */
-export function orderPayload(q: QuoteRow, sender: SenderRow, recipient: RecipientRow, ship: { content: string; quantity: number; instruction: string | null }, slug: string, pickup: PickupRef): CreateOrderInput {
+export function orderPayload(q: QuoteRow, recipient: RecipientRow, ship: { content: string; quantity: number; instruction: string | null }, slug: string, pickup: PickupRef): CreateOrderInput {
   const cod = q.cod_fee_mode !== "none"
   const order: Record<string, unknown> = {
     customerName: recipient.name,
@@ -235,15 +235,12 @@ export function orderPayload(q: QuoteRow, sender: SenderRow, recipient: Recipien
     ...(q.service_code === "JTEco" ? { eco: true } : {}),
     ...(q.is_dangerous_goods === 1 ? { isDangerousGoods: true } : {}),
   }
-  void sender
   return {
     courier: q.courier_code as CreateOrderInput["courier"],
     pickup: pickup.type === "scheduledPickup" ? { type: "scheduledPickup", address_id: pickup.addressId, time_id: pickup.timeId, volume: pickup.volume } : { type: "dropOff", address_id: pickup.addressId },
     orders: [order],
   }
 }
-
-export { pickupVolume }
 
 export type OrderOutcome =
   | { kind: "issued"; item: OrderItem; batchId: string | null; batchCode: string | null }

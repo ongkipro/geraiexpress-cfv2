@@ -1,5 +1,6 @@
 // `hooks.` ingest (spec 01 §2.7): token hash → D1 route → that tenant's object verifies and stores the raw body in the
 // same transaction → enqueue `{ tenant_id, event_key }` → 200. Unknown or revoked tokens are a bodiless 404.
+import { emit } from "@gx/telemetry"
 import { sha256Hex } from "../crypto"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { PATH_TOKEN_RE, readCappedText } from "./verify"
@@ -25,7 +26,9 @@ export async function handleMengantarWebhook(request: Request, env: Env, token: 
     environmentHeader: request.headers.get("x-environment"),
     rawBody,
   })
+  const note = (outcome: string, severity: "info" | "warn") => emit("webhook.inbox", { outcome }, { tenantId: route.tenant_id }, { env: env.GX_ENV, severity })
   if (!r.ok) {
+    note(`gerai_${r.refused.toLowerCase()}`, "warn")
     // Recovery/not-ready → 503 so Mengantar retries; everything else is the caller's fault.
     if (r.refused === "TENANT_NOT_READY" || r.refused === "TENANT_NOT_PROVISIONED") return empty(503)
     return empty(r.refused === "NOT_CONFIGURED" || r.refused === "UNKNOWN_TOKEN" ? 404 : 401)
@@ -37,6 +40,7 @@ export async function handleMengantarWebhook(request: Request, env: Env, token: 
       // The row is committed as `received`; the object's inbox sweep re-enqueues it (spec 01 §2.7).
     }
   }
+  note("gerai_received", "info")
   return empty(200)
 }
 
@@ -50,9 +54,11 @@ export async function consumeWebhookBatch(batch: MessageBatch<WebhookMessage>, e
     }
     try {
       const r = await vaultFor(env, tenant_id).applyWebhook(tenant_id, event_key)
+      emit("webhook.inbox", { outcome: r.ok ? r.value.state : "apply_refused" }, { tenantId: tenant_id, ...(r.ok ? { latencyMs: r.value.latencyMs } : { code: r.refused }) }, { env: env.GX_ENV, severity: r.ok ? "info" : "warn" })
       if (!r.ok && r.refused === "TENANT_NOT_READY") msg.retry({ delaySeconds: 60 })
       else msg.ack()
-    } catch {
+    } catch (error) {
+      emit("webhook.inbox", { outcome: "apply_threw" }, { tenantId: tenant_id, error }, { env: env.GX_ENV, severity: "error" })
       msg.retry({ delaySeconds: 30 })
     }
   }

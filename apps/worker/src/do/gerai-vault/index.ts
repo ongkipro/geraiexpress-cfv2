@@ -1261,7 +1261,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!pickup.ok) return { ok: false, error: pickup.error }
     const attempt = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM dispatch_journal WHERE slug = ? AND op = 'create_order'", slug).one().n + 1
     const idem = dispatchKey(slug, attempt)
-    const payload = orderPayload(ready.q, ready.sender, ready.recipient, { content: String(ready.s.content_declaration_text), quantity: Number(ready.s.item_quantity ?? 1), instruction: (ready.s.delivery_instruction as string | null) ?? null }, slug, pickup.value)
+    const payload = orderPayload(ready.q, ready.recipient, { content: String(ready.s.content_declaration_text), quantity: Number(ready.s.item_quantity ?? 1), instruction: (ready.s.delivery_instruction as string | null) ?? null }, slug, pickup.value)
     const preset = (ready.s.mask_preset ?? "standar_gerai") as MaskPreset
     const reseller = ready.sender.sender_kind === "reseller_dropship"
     const outlet = sql.exec<{ name: string; pic_phone: string | null; street_address: string | null; subdistrict_name: string | null }>("SELECT name, COALESCE(whatsapp, pic_phone) AS pic_phone, street_address, subdistrict_name FROM tenant_outlets WHERE id = ?", pickup.value.outletId).toArray()[0]
@@ -1379,7 +1379,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       emit(
         "shipment.issue",
         { outcome: issueOutcome[outcome.kind], courier: ready.q.courier_code },
-        { tenantId, slug, ...(outcome.kind === "rejected" ? { code: outcome.code, reason: outcome.detail ?? null } : outcome.kind === "ambiguous" ? { reason: outcome.reason } : {}) },
+        { tenantId, slug, latencyMs: at - now, ...(outcome.kind === "rejected" ? { code: outcome.code, reason: outcome.detail ?? null } : outcome.kind === "ambiguous" ? { reason: outcome.reason } : {}) },
         { env: this.env.GX_ENV, severity: outcome.kind === "rejected" || outcome.kind === "ambiguous" ? "warn" : "info" },
       )
       if (outcome.kind === "ambiguous") return this.reconcileNow(tenantId, slug, at)
@@ -2015,13 +2015,6 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (r.ok && !r.replayed) this.audit(tenantId, now, "user", actor.userId, "cod.sender_payout_void", { slug: op.slug, receiptId: op.receiptId })
       return r.ok ? { ok: true as const, value: { receipt: r.value, replayed: r.replayed } } : r
     })
-  }
-
-  /** Test/finance hook: records Mengantar's reconciled COD credit for an INV (TASK-401 writes this from /invoices). */
-  async setReconciledCodCredit(tenantId: string, slug: string, amountIdr: number): Promise<VaultResult<boolean>> {
-    const refused = this.refusal(tenantId)
-    if (refused) return { ok: false, refused }
-    return { ok: true, value: this.ctx.storage.sql.exec("UPDATE shipments SET reconciled_provider_cod_credit_idr = ? WHERE slug = ? RETURNING slug", amountIdr, slug).toArray().length > 0 }
   }
 
   // ---- Finance sync, dual book (TASK-401, spec 09) ----------------------------------------------------------------
@@ -4177,7 +4170,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       kind,
       actorId,
       action,
-      action.startsWith("courier.") ? "courier_pref" : "mengantar_connection",
+      action.startsWith("courier.") ? "courier_pref" : action.startsWith("mengantar.") ? "mengantar_connection" : action.split(".")[0]!,
       JSON.stringify(meta),
     )
   }
@@ -4243,6 +4236,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (current === null || current > safety) await this.ctx.storage.setAlarm(safety)
     let delivered = 0
     let failed = 0
+    let lastError = ""
     for (const row of rows) {
       try {
         await d1UpsertStatement(this.env.DB, tenantId, row).run()
@@ -4250,11 +4244,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
         delivered++
       } catch (err) {
         failed++
-        const message = (err instanceof Error ? err.message : String(err)).slice(0, 300)
+        const message = (lastError = (err instanceof Error ? err.message : String(err)).slice(0, 300))
         const r = this.ctx.storage.sql.exec<{ attempts: number }>("UPDATE outbox SET attempts = attempts + 1, last_error = ? WHERE id = ? RETURNING attempts", message, row.id).toArray()[0]
         if (r) this.ctx.storage.sql.exec("UPDATE outbox SET next_attempt_at = ? WHERE id = ?", now + backoffMs(r.attempts), row.id)
       }
     }
+    if (failed) emit("tenant.object", { outcome: "outbox_failed" }, { tenantId, delivered, failed, error: lastError }, { env: this.env.GX_ENV, severity: "warn" })
     await this.ctx.storage.deleteAlarm()
     await this.armAlarm()
     return { delivered, failed }
@@ -4473,14 +4468,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** Queue consumer step: apply one stored event idempotently (spec 01 §2.7 Apply). */
-  async applyWebhook(tenantId: string, eventKey: string, now: number = Date.now()): Promise<VaultResult<{ state: "applied" | "rejected" | "noop"; status: string | null }>> {
+  async applyWebhook(tenantId: string, eventKey: string, now: number = Date.now()): Promise<VaultResult<{ state: "applied" | "rejected" | "noop"; status: string | null; latencyMs?: number }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
-    let out: { state: "applied" | "rejected" | "noop"; status: string | null } = { state: "noop", status: null }
+    let out: { state: "applied" | "rejected" | "noop"; status: string | null; latencyMs?: number } = { state: "noop", status: null }
     let codTransition: { recipientId: string; outcome: "delivered" | "rts" } | null = null
     this.ctx.storage.transactionSync(() => {
-      const row = sql.exec<{ raw_body: string; provider_event_at: number; state: string }>("SELECT raw_body, provider_event_at, state FROM webhook_inbox WHERE event_key = ?", eventKey).toArray()[0]
+      const row = sql.exec<{ raw_body: string; provider_event_at: number; received_at: number; state: string }>("SELECT raw_body, provider_event_at, received_at, state FROM webhook_inbox WHERE event_key = ?", eventKey).toArray()[0]
       if (!row || row.state !== "received") return
       let body: { cnote_no?: unknown; order_id?: unknown; status_category?: unknown; status?: unknown } = {}
       try {
@@ -4500,7 +4495,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const prevTerminal = codOutcomeOf(ship.status)
       const r = recordProviderObservation(sql, { slug: ship.slug, eventKey: `wh:${eventKey}`, source: "webhook", rawCategory: category, statusText, mapped: mapMengantarCategory(category), eventAt: row.provider_event_at, eventAtText: null }, now)
       sql.exec("UPDATE webhook_inbox SET state = 'applied', applied_at = ? WHERE event_key = ?", now, eventKey)
-      out = { state: "applied", status: r.status }
+      out = { state: "applied", status: r.status, latencyMs: now - row.received_at }
       const nextTerminal = codOutcomeOf(r.status)
       if (!prevTerminal && nextTerminal) {
         const meta = sql.exec<{ cod_fee_mode: string | null; recipient_contact_id: string | null }>("SELECT cod_fee_mode, recipient_contact_id FROM shipments WHERE slug = ?", ship.slug).toArray()[0]
