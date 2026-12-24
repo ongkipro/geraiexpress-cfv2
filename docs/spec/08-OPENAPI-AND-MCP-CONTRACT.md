@@ -72,6 +72,9 @@
 > `dangerous_goods` (boolean; only SiCepat / iDexpress quote); `POST /api/v1/shipments` also accepts `quantity`
 > (`1`–`999`) and `delivery_instruction` (≤ 120 chars). Courier limits (COD caps, goods-value bounds, 50 kg) surface
 > as unavailable cards with Indonesian reasons.
+>
+> **TASK-766:** a courier without pickup at the gerai's area is an unavailable card for REST and MCP alike (spec 04 §1),
+> and `/issue` answers `409 PICKUP_UNAVAILABLE`. `dropOffOnly` is true only when the gerai chose `Antar ke agen`.
 
 ---
 

@@ -47,7 +47,7 @@ pre-bookings and issued shipments.
                                 ▼
  STAGE 2: Smart Courier Selector (`Reguler` vs `Cargo` — Cargo offered on `Non-COD` only at launch)
           • Medal highlights (`🥇 Termurah`, `⚡ Tercepat`, `💰 Cair COD Terbesar`)
-          • Local outlet/network RTS % badge (`⚪ Riwayat Baru` when 0 prior parcels) + purple `Drop-off saja` warning (`tenant_courier_prefs.pickup_mode` + SiCepat `unsupportedPickup`)
+          • Local outlet/network RTS % badge (`⚪ Riwayat Baru` when 0 prior parcels) + purple `Drop-off saja` warning (only from `tenant_courier_prefs.pickup_mode`; a courier without pickup at the gerai's area is unavailable with its reason, spec 04 §1)
           • Courier-rule hints from Mengantar v2.0.0 (DEC-238): COD caps (Rp2.000.000 Sap/Anteraja/Pos,
             Rp5.000.000 others), Lion COD min Rp10.000, 50 kg Anteraja/Pos/SPX/J&T, Pos COD ≥ 82 % delivered rate,
             J&T ECO (economy, not with cargo or DG); a card outside a limit is unavailable with the reason

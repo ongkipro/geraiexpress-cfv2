@@ -27,7 +27,7 @@ import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vault"
 import { QUOTE_TTL_MS } from "../../pricing/quote/engine"
-import { posCodMessage } from "../../pricing/quote/messages"
+import { noPickupMessage, posCodMessage } from "../../pricing/quote/messages"
 import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type OwnerDashboard } from "../../analytics/queries"
 import { resolvePreset, type Period } from "@gx/domain/period"
 import { DEFAULT_PACKING, maskNpwp, parseBusiness, parsePacking, parseProfile, parseReceipt } from "./settings"
@@ -115,6 +115,7 @@ export type CourierPrefRow = { courier_code: string; enabled: number; pickup_mod
 export interface ObservedRate {
   unsupported: boolean
   unsupportedCod: boolean
+  /** Mengantar says the courier does not pick up at the origin. False also covers "not stated": unknown never blocks. */
   unsupportedPickup: boolean
   price: number | null
   discount: number | null
@@ -149,6 +150,9 @@ const MENGANTAR_MIN_LEAD_MS = 90 * 60_000
 
 /** `courier=all` rate keys that differ from the catalog service code (v2.0.0 answers `SAP`, books `Sap`). */
 const RATE_KEY_TO_SERVICE: Record<string, string> = { SAP: "Sap", SAPCargo: "SapCargo" }
+
+/** Any of the flags Seller Web reads as "Pickup tidak tercover"; a missing or null flag is unknown, not "no pickup". */
+const noPickup = (r: CourierRate) => r.unsupportedPickup === true || r.unsupportedOriginSicepat === true || r.unsupportedOriginSpx === true
 
 export type FrozenQuote = {
   shipment_slug: string
@@ -986,7 +990,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       value[k] = {
         unsupported: r.unsupported === true,
         unsupportedCod: r.unsupported_cod === true,
-        unsupportedPickup: r.unsupportedPickup === true || r.unsupportedOriginSicepat === true,
+        unsupportedPickup: noPickup(r),
         price: n(r.price),
         discount: n(r.discount),
         discountPercent: n(r.discountPercent),
@@ -1800,9 +1804,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * Pickup reference for one create-order (Mengantar v2.0.0, DEC-238): registers the outlet address once (with
    * `PICKUP_PIC`/`PICKUP_PIC_PHONE`, and `pinpointData` when the outlet has coordinates); a `scheduledPickup` reuses or
    * reserves a `POST /time` slot ≥ 120 min ahead in WIB (SPX: inside an open `pickupSchedule` window) and sends the
-   * vehicle `volume` from the billable weight. Pos Indonesia scheduled pickup needs the outlet coordinates.
+   * vehicle `volume` from the billable weight. Pos Indonesia scheduled pickup needs the outlet coordinates. A courier
+   * that does not pick up at the origin is refused unless the gerai chose `Antar ke agen`; the mode is never switched.
    */
-  private async pickupFor(tenantId: string, q: { courier_code: string; billable_weight_gram: number; origin_area_id: string; destination_area_id: string; provider_weight_kg_text: string }, apiKey: string, now: number): Promise<{ ok: true; value: PickupRef & { outletId: string } } | { ok: false; error: DispatchError }> {
+  private async pickupFor(tenantId: string, q: { courier_code: string; service_code: string; billable_weight_gram: number; destination_area_id: string; provider_weight_kg_text: string }, apiKey: string, now: number): Promise<{ ok: true; value: PickupRef & { outletId: string } } | { ok: false; error: DispatchError }> {
     const sql = this.ctx.storage.sql
     const o = sql.exec<{ id: string; name: string; pic_name: string | null; pic_phone: string | null; whatsapp: string | null; mengantar_area_id: string | null; mengantar_address_id: string | null; street_address: string | null; latitude: number | null; longitude: number | null }>(
       "SELECT id, name, pic_name, pic_phone, whatsapp, mengantar_area_id, mengantar_address_id, street_address, latitude, longitude FROM tenant_outlets WHERE is_default = 1 LIMIT 1",
@@ -1813,12 +1818,23 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return { ok: false, error: { status: 409, code: "PICKUP_CONTACT_REQUIRED", message: "Alamat lengkap dan nomor WhatsApp gerai belum diisi. Lengkapi di Pengaturan › Profil Gerai." } }
     }
     const pref = sql.exec<{ pickup_mode: string }>("SELECT pickup_mode FROM tenant_courier_prefs WHERE courier_code = ?", q.courier_code).toArray()[0]
-    let type: "dropOff" | "scheduledPickup" = pref?.pickup_mode === "drop_off_only" ? "dropOff" : "scheduledPickup"
+    const type: "dropOff" | "scheduledPickup" = pref?.pickup_mode === "drop_off_only" ? "dropOff" : "scheduledPickup"
     const pinpoint = typeof o.latitude === "number" && typeof o.longitude === "number" ? { lat: o.latitude, lng: o.longitude } : null
     if (type === "scheduledPickup" && q.courier_code === "pos" && !pinpoint) {
       return { ok: false, error: { status: 409, code: "PICKUP_PINPOINT_REQUIRED", message: "Penjemputan Pos Indonesia butuh titik koordinat gerai. Isi Latitude dan Longitude di Pengaturan › Profil Gerai." } }
     }
     const client = publicClient(this.env, apiKey, tenantId)
+    // SPX only books inside a slot it has open; the estimate tells which (absent → no SPX-specific narrowing).
+    let windows: Record<string, Array<{ start: string; end: string }>> | null = null
+    if (type === "scheduledPickup") {
+      // Coverage is read again here, for the area the courier is sent to now: the quote may be older than a change of
+      // coverage, outlet or the gerai's own choice. A failed estimate says nothing about pickup, so it refuses nothing.
+      const est = await client.estimate({ originId: o.mengantar_area_id, destinationId: q.destination_area_id, courier: q.courier_code as Courier, weightKg: Number(q.provider_weight_kg_text) }).catch(() => null)
+      if (Object.entries(est ?? {}).some(([k, r]) => [q.courier_code, q.service_code].includes(RATE_KEY_TO_SERVICE[k] ?? k) && noPickup(r))) {
+        return { ok: false, error: { status: 409, code: "PICKUP_UNAVAILABLE", message: `${noPickupMessage(q.courier_code)} Kiriman belum diterbitkan.` } }
+      }
+      windows = est?.spx?.pickupSchedule ?? null
+    }
     let addressId = o.mengantar_address_id
     if (!addressId) {
       try {
@@ -1828,19 +1844,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       }
       sql.exec("UPDATE tenant_outlets SET mengantar_address_id = ?, updated_at = ? WHERE id = ?", addressId, Date.now(), o.id)
     }
-    // SiCepat has areas without pickup, where the quote card says `antar ke agen ekspedisi`: book what the counter was
-    // told. A failed estimate keeps the gerai's own pickup mode.
-    if (type === "scheduledPickup" && q.courier_code === "SiCepat") {
-      const est = await client.estimate({ originId: q.origin_area_id, destinationId: q.destination_area_id, courier: "SiCepat", weightKg: Number(q.provider_weight_kg_text) }).catch(() => null)
-      if (est?.SiCepat?.unsupportedPickup === true || est?.SiCepat?.unsupportedOriginSicepat === true) type = "dropOff"
-    }
     if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
-    // SPX only books inside a slot it has open; the estimate tells which (absent → no SPX-specific narrowing).
-    let windows: Record<string, Array<{ start: string; end: string }>> | null = null
-    if (q.courier_code === "spx") {
-      const est = await client.estimate({ originId: q.origin_area_id, destinationId: q.destination_area_id, courier: "spx", weightKg: Number(q.provider_weight_kg_text) }).catch(() => null)
-      windows = est?.spx?.pickupSchedule ?? null
-    }
     // Reuse the earliest slot already reserved for this address while it is still ≥ 90 min ahead (Mengantar's floor);
     // only a NEW reservation needs our stricter 120 min lead. For SPX the slot must also sit in an open window, and JNE
     // and Anteraja never take another courier's Sunday slot.

@@ -92,7 +92,7 @@ const CardResponse = z.looseObject({
   billableWeightGram: z.number().int(),
   volumetricDivisor: z.union([z.literal(6000), z.literal(4000)]).describe("Volumetric weight in kg = L × W × H (cm) / this divisor"),
   eta: z.string().nullable(),
-  dropOffOnly: z.boolean(),
+  dropOffOnly: z.boolean().describe("The outlet chose to bring this courier's parcels to an agent; no pickup is booked"),
   minipack: z.boolean(),
   available: z.boolean(),
   unavailableReason: z.string().nullable().describe("Indonesian reason; every amount is 0 when `available` is false"),
