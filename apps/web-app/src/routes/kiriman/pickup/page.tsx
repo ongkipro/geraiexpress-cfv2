@@ -16,13 +16,24 @@ import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/
 // (red banner + tone on block, amber on counter-unpaid) → driver fields + on-screen signature → Surat Jalan PDF.
 interface Group { courier_code: string; ready: number; weight_gram: number; vehicle: string; open_batch: string | null; scanned: number; unpaid: number }
 interface Item { slug: string; awb: string | null; recipient: string | null; weight_gram: number | null; unpaid_warning: number }
-interface Batch { id: string; courier_code: string; status: string; scanned_count: number; driver_name: string | null; handed_over_at: number | null; items: Item[]; missing: Array<{ slug: string; awb: string | null; recipient: string | null }> }
+interface Batch { id: string; courier_code: string; status: string; scanned_count: number; driver_name: string | null; handed_over_at: number | null; has_signature?: boolean; has_signed_manifest_photo?: boolean; items: Item[]; missing: Array<{ slug: string; awb: string | null; recipient: string | null }> }
 type ScanRes = { result: "added" | "duplicate"; slug: string; awb: string; warning: string | null } | { result: "blocked"; code: string; message: string; slug: string | null }
 const COURIER: Record<string, string> = { JT: "J&T", JNE: "JNE", SiCepat: "SiCepat", Sap: "SAP Express", iDexpress: "iDexpress", lion: "Lion Parcel", anteraja: "Anteraja", pos: "Pos Indonesia", spx: "SPX", ninja: "Ninja Xpress" }
 const kg = (g: number) => `${(g / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} kg`
 
-interface HistoryBatch { id: string; courier_code: string; status: string; scanned_count: number; driver_name: string | null; created_at: number; handed_over_at: number | null }
+interface HistoryBatch { id: string; courier_code: string; status: string; scanned_count: number; driver_name: string | null; created_at: number; handed_over_at: number | null; has_signature?: boolean; has_signed_manifest_photo?: boolean }
 const whenPickup = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
+
+/** The handover evidence the courier left: opens the stored signature or the photo of the signed paper. */
+function HandoverProof({ b }: { b: { id: string; has_signature?: boolean; has_signed_manifest_photo?: boolean } }) {
+  const cls = "inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-9 md:text-xs"
+  return (
+    <>
+      {b.has_signature ? <a href={`/api/app/pickup/${b.id}/bukti/tanda-tangan`} target="_blank" rel="noopener noreferrer" className={cls}>Tanda tangan kurir</a> : null}
+      {b.has_signed_manifest_photo ? <a href={`/api/app/pickup/${b.id}/bukti/foto`} target="_blank" rel="noopener noreferrer" className={cls}>Foto Surat Jalan</a> : null}
+    </>
+  )
+}
 
 /** Queue + past manifest history shown inside the `Pickup & Manifest` tab. */
 export function PickupQueue() {
@@ -101,7 +112,8 @@ export function PickupQueue() {
                     {h.scanned_count} paket{h.driver_name ? ` · Kurir: ${h.driver_name}` : ""} · {whenPickup(h.handed_over_at ?? h.created_at)} WIB
                   </span>
                 </div>
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                  <HandoverProof b={h} />
                   {h.status !== "open" ? (
                     <a
                       href={`/api/app/pickup/${h.id}/surat-jalan.pdf`}
@@ -221,6 +233,7 @@ export function ManifestPage() {
         title={`Surat Jalan ${name}`}
         description={open ? `${b.scanned_count} paket dipindai` : `Diserahkan · ${b.scanned_count} paket${b.driver_name ? ` · Kurir: ${b.driver_name}` : ""}${handedTime ? ` · ${handedTime} WIB` : ""}`}
       >
+        {!open ? <HandoverProof b={b} /> : null}
         {!open ? <a href={`/api/app/pickup/${b.id}/surat-jalan.pdf`} target="_blank" rel="noopener" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground md:h-9">Cetak Surat Jalan</a> : null}
       </PageTitle>
       {open ? (

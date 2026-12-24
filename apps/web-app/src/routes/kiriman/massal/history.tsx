@@ -5,11 +5,12 @@ import { api, ApiError } from "../../../lib/api"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { rp } from "../../kasir/quote-panel"
 import { BATCH_STATE, when, type Batch } from "./shared"
-import { ItemList } from "../../../components/admin/page"
+import { ItemList, StatusBadge, type StatusTone } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 
 // `Kiriman › Riwayat Massal` (spec 03 §1.3 step 6): batches with date, sender, rows, ready/failed, total, status.
-type Item = Batch & { sender_name: string | null; total_due_idr: number }
+type Item = Batch & { sender_name: string | null; total_due_idr: number; paid_count: number; unpaid_count: number }
+const TONE: Record<string, StatusTone> = { draft: "warn", done: "safe", partially_failed: "danger", cancelled: "muted" }
 
 export function RiwayatMassalPage() {
   const [items, setItems] = useState<Item[] | null>(null)
@@ -41,7 +42,11 @@ export function RiwayatMassalPage() {
               <li key={b.id}>
                 <Link to="/kiriman/massal/$batch" params={{ batch: b.id }} className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm hover:bg-muted">
                   <span><span className="font-medium">{when(b.created_at)}</span> · {b.sender_name ?? "—"} · {b.row_count} baris</span>
-                  <span className="tabular-nums">{b.ready_count} siap{b.failed_count ? ` · ${b.failed_count} perlu diperbaiki` : ""} · {rp(b.total_due_idr)} · <span className={b.state === "partially_failed" ? "font-medium text-danger" : "text-muted-foreground"}>{BATCH_STATE[b.state] ?? b.state}</span>{b.counter_payment_status === "paid" ? " · Lunas" : ""}</span>
+                  <span className="flex flex-wrap items-center gap-2 tabular-nums"><span>{b.ready_count} siap{b.failed_count ? ` · ${b.failed_count} perlu diperbaiki` : ""} · {rp(b.total_due_idr)}</span>
+                    <StatusBadge tone={TONE[b.state] ?? "primary"}>{BATCH_STATE[b.state] ?? "Status lain"}</StatusBadge>
+                    {/* From the INVs, so a batch whose INVs were paid one by one also reads Lunas. */}
+                    {b.unpaid_count > 0 ? <StatusBadge tone="warn">Belum dibayar</StatusBadge> : b.paid_count > 0 ? <StatusBadge tone="safe">Lunas</StatusBadge> : null}
+                  </span>
                 </Link>
               </li>
             ))}

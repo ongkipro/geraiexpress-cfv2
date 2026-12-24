@@ -20,6 +20,7 @@ export interface BulkRow {
   awb_number: string | null
   dispatch_error: string | null
   counter_payment_status: string | null
+  print_count: number | null
 }
 export interface Batch {
   id: string
