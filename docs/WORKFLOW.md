@@ -131,8 +131,9 @@ Heavy runs (worker pool, Playwright, builds) go through the device's shared-reso
   - **Releases that bump `TENANT_SCHEMA_VERSION`:** **roll-forward only.** Under DEC-254, healthy tenant objects
     lazy-upgrade on their first request after deploy and refuse code older than their schema with `TENANT_NOT_READY`;
     rolling the Worker back across a tenant migration takes already-upgraded gerai offline until newer code is
-    redeployed. Fix forward and redeploy instead. `scripts/deploy/deploy.mjs` warns before deploy whenever a tenant DO
-    migration is pending.
+    redeployed. Fix forward and redeploy instead. `scripts/deploy/deploy.mjs` and both deploy workflows run
+    `scripts/deploy/roll-forward-check.mjs` first: it refuses a schema downgrade and warns whenever a tenant DO migration
+    is pending. The workflows also refuse a commit older than that script or an unreadable live version.
 
 ## 9. Known traps
 

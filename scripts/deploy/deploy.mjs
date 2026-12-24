@@ -7,13 +7,14 @@
 // Runs the exact ordered pipeline used by CI (deploy-staging.yml / deploy-production.yml):
 //   0. Pre-flight guards: clean git working tree on `main` + hosted `ci.yml` status check (TASK-712)
 //   1. Build SPA bundles + security:bundle-audit (unless --skip-build)
-//   2. Pre-deploy DO migration check: warn if release ships a tenant DO migration (roll-forward only, DEC-254/255)
+//   2. Pre-deploy roll-forward check (roll-forward-check.mjs): refuse a tenant schema downgrade, warn on a bump (DEC-254/255)
 //   3. Apply D1 control-plane migrations (`wrangler d1 migrations apply DB --remote --env <env>`)
 //   4. Deploy Worker + static assets (`wrangler deploy --env <env>`)
 //   5. Sweep tenant GeraiVaultDO schema versions & reconcile D1 (`pnpm do:migrate --env <env>`)
 //   6. Verify live liveness probes (`pnpm probes --env <env>`)
 import { execFileSync } from "node:child_process"
 import { parseArgs } from "node:util"
+import { checkTenantMigrationSafety } from "./roll-forward-check.mjs"
 
 const { values } = parseArgs({
   options: {
@@ -51,73 +52,14 @@ function capture(cmd, args) {
   return execFileSync(cmd, args, { encoding: "utf8", env: childEnv }).trim()
 }
 
-/**
- * Guard 3 (TASK-710 / DEC-254 / DEC-255): inspect live vs local TENANT_SCHEMA_VERSION and pending tenant DO migrations
- * before deploy. Refuses roll-backward deploys (`localVersion < targetVersion`), warns prominently on any roll-forward
- * migration (`pending > 0` or `localVersion > targetVersion`), and warns `UNKNOWN ROLLBACK SAFETY` if version cannot be determined.
- */
-function checkTenantMigrationSafety() {
-  let dryJson
-  try {
-    dryJson = JSON.parse(capture("node", ["scripts/do-migrate/do-migrate.mjs", "--env", target, "--dry-run", "--json"]))
-    if (!dryJson || !Number.isSafeInteger(dryJson.pending) || dryJson.pending < 0) {
-      throw new Error("invalid do-migrate dry-run JSON payload")
-    }
-  } catch {
-    console.warn(
-      [
-        "",
-        "========================================================================",
-        `WARNING (DEC-254/DEC-255): UNKNOWN ROLLBACK SAFETY on ${target}!`,
-        "Pre-deploy DO migration probe failed; verify TENANT_SCHEMA_VERSION manually",
-        "before assuming 'wrangler rollback' is safe after this deploy.",
-        "========================================================================",
-        "",
-      ].join("\n"),
-    )
-    return
-  }
-  const versionKnown = Number.isSafeInteger(dryJson.targetVersion) && Number.isSafeInteger(dryJson.localVersion)
-  if (versionKnown && dryJson.localVersion < dryJson.targetVersion) {
-    console.error(
-      `deploy: refusing to downgrade TENANT_SCHEMA_VERSION v${dryJson.targetVersion} → v${dryJson.localVersion} on ${target} — roll-forward only (DEC-254/DEC-255).`,
-    )
-    process.exit(2)
-  }
-  const schemaBump = versionKnown && dryJson.localVersion > dryJson.targetVersion
-  if (dryJson.pending > 0 || schemaBump) {
-    const detail = schemaBump
-      ? `TENANT_SCHEMA_VERSION bump v${dryJson.targetVersion} → v${dryJson.localVersion} on ${target}`
-      : `${dryJson.pending} tenant DO migration(s) pending on ${target}`
-    console.warn(
-      [
-        "",
-        "========================================================================",
-        `WARNING (DEC-254/DEC-255): ${detail}!`,
-        "Once deployed, healthy gerai objects lazy-upgrade on their first request.",
-        "This release is ROLL-FORWARD ONLY: 'wrangler rollback' will refuse upgraded",
-        "gerai with 503 TENANT_NOT_READY until newer code is redeployed.",
-        "========================================================================",
-        "",
-      ].join("\n"),
-    )
-  } else if (!versionKnown) {
-    console.warn(
-      [
-        "",
-        "========================================================================",
-        `WARNING (DEC-254/DEC-255): UNKNOWN ROLLBACK SAFETY on ${target}!`,
-        `Live (v${dryJson.targetVersion ?? "?"}) or local (v${dryJson.localVersion ?? "?"}) TENANT_SCHEMA_VERSION unavailable;`,
-        "verify manually before assuming 'wrangler rollback' is safe after this deploy.",
-        "========================================================================",
-        "",
-      ].join("\n"),
-    )
-  }
+// Guard 3 (TASK-710 / DEC-254 / DEC-255): refuses a TENANT_SCHEMA_VERSION downgrade before anything is published and
+// warns on a roll-forward-only release or an unreadable live version.
+function guardRollForward() {
+  if (!checkTenantMigrationSafety(target, { env: childEnv })) process.exit(2)
 }
 
 if (values["dry-run"]) {
-  checkTenantMigrationSafety()
+  guardRollForward()
   run("Dry-run tenant DO migrations", "node", ["scripts/do-migrate/do-migrate.mjs", "--env", target, "--dry-run"])
   run("Live probes", "node", ["scripts/probes/probes.mjs", "--env", target])
   console.log(`\ndeploy: DRY RUN PASS (${target})`)
@@ -173,7 +115,7 @@ if (!values["skip-build"]) {
   run("Bundle security audit", "pnpm", ["security:bundle-audit"])
 }
 
-checkTenantMigrationSafety()
+guardRollForward()
 
 run("Apply D1 control migrations", "pnpm", [
   "exec",
