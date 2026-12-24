@@ -36,9 +36,11 @@ export function markPaid(
 ): { ok: true; value: Receipt; replayed: boolean } | { ok: false; error: PaymentError } {
   const prior = existing(sql, p.idempotencyKey)
   if (prior) return prior.shipment_slug === p.slug && prior.event === "mark_paid" ? { ok: true, value: prior, replayed: true } : err(409, "IDEMPOTENCY_KEY_REUSED", "Permintaan ini sudah dipakai untuk transaksi lain.")
-  const s = sql.exec<{ counter_payment_status: string; counter_due_idr: number; dispatch_state: string }>("SELECT counter_payment_status, counter_due_idr, dispatch_state FROM shipments WHERE slug = ?", p.slug).toArray()[0]
+  const s = sql.exec<{ counter_payment_status: string; counter_due_idr: number; dispatch_state: string; mengantar_order_code: string | null }>("SELECT counter_payment_status, counter_due_idr, dispatch_state, mengantar_order_code FROM shipments WHERE slug = ?", p.slug).toArray()[0]
   if (!s) return err(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
   if (s.dispatch_state === "cancelled") return err(409, "SHIPMENT_CANCELLED", "Kiriman sudah dibatalkan.")
+  // The courier refused this INV for good (spec 01 §3): no money is taken for a parcel that cannot leave under it.
+  if (s.dispatch_state === "failed" && s.mengantar_order_code) return err(409, "REFUSED_ORDER_OPEN", "Kurir sudah menolak INV ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain.")
   if (s.counter_payment_status !== "unpaid") return err(409, "NOT_UNPAID", s.counter_payment_status === "paid" ? "Kiriman ini sudah lunas." : "Kiriman ini tidak perlu dibayar di loket.")
   const method = p.method as PayMethod
   if (!["qris", "tunai", "transfer", "deposit"].includes(method)) return err(422, "INVALID_METHOD", "Pilih cara bayar: QRIS gerai, Tunai, Transfer atau Deposit.")

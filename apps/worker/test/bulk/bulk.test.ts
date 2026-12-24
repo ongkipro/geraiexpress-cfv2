@@ -173,6 +173,22 @@ describe("Paket Massal", () => {
     expect(list[0]).toMatchObject({ id, sender_name: "Ibu Siti" })
   })
 
+  it("an INV the courier refused is not owed: the batch total and the batch payment leave it out", async () => {
+    const t = await checkoutGerai("massaltolak")
+    const id = await seedBatch(t)
+    mockFaults.order = "courier_refused"
+    await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })
+    await t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
+    const v = await view(t.cookie, id)
+    const good = v.rows.find((x) => x.awb_number)!
+    expect(v.rows.filter((x) => x.shipment_slug).map((x) => x.dispatch_state).sort()).toEqual(["failed", "issued"])
+    expect(v.totals.due).toBe(good.counter_due_idr)
+    const list = ((await (await appGet("/bulk", t.cookie)).json()) as { data: { items: Array<{ total_due_idr: number }> } }).data.items
+    expect(list[0]!.total_due_idr).toBe(good.counter_due_idr)
+    const paid = await post(`/bulk/${id}/pay`, t.cookie, { method: "qris" }, "batchpay-tolak")
+    expect(((await paid.json()) as { data: { paid: number; totalIdr: number } }).data).toMatchObject({ paid: 1, totalIdr: good.counter_due_idr })
+  })
+
   it("rejects more than 200 rows and a file without the template columns", async () => {
     const t = await checkoutGerai("massalbatas")
     const bad = await post("/bulk", t.cookie, { senderId: t.sender, csv: "Nama,HP\nA,1", serviceCode: "JT" })

@@ -51,6 +51,8 @@ const STATE_LABEL: Record<string, string> = {
   cancel_unknown: "Pembatalan belum pasti",
   cancelled: "Dibatalkan",
 }
+/** The courier refused the order at Mengantar: the INV cannot be issued or paid any more, only cancelled. */
+const refusedByCourier = (s: Detail["shipment"]) => s.dispatch_state === "failed" && !!s.mengantar_order_code
 const METHOD_NAME: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", deposit: "Deposit" }
 const EVENT_SOURCE: Record<string, string> = { webhook: "Webhook Mengantar", poll: "Sinkron Mengantar", local: "Loket Gerai" }
 const fmtWib = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
@@ -90,7 +92,7 @@ export function KirimanDetailPage() {
   if (error) return <div><PageTitle title={`INV ${slug.toUpperCase()}`} /><ErrorState message={error} onRetry={load} /></div>
   if (!d || loadedSlug !== slug) return <div><PageTitle title={`INV ${slug.toUpperCase()}`} /><LoadingState label="Memuat kiriman" rows={5} /></div>
   const s = d.shipment
-  const done = ["issued", "provider_unpaid_hold", "cancelled", "reconciliation_needed", "cancel_unknown"].includes(s.dispatch_state)
+  const done = ["issued", "provider_unpaid_hold", "cancelled", "reconciliation_needed", "cancel_unknown"].includes(s.dispatch_state) || refusedByCourier(s)
   const headlineStatus = s.dispatch_state === "issued" ? statusLabel(s.status) : (STATE_LABEL[s.dispatch_state] ?? statusLabel(s.status))
   return (
     <div className="pb-32 md:pb-0">
@@ -688,6 +690,11 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                   <RefreshCwIcon aria-hidden className={pending ? "animate-spin" : ""} /> {pending ? "Memeriksa…" : "Periksa Status ke Mengantar"}
                 </Button>
               </div>
+            </>
+          ) : refusedByCourier(s) ? (
+            <>
+              <p className="text-sm font-semibold md:text-base text-danger">{STATE_LABEL.failed}</p>
+              <p className="text-base md:text-sm">{s.dispatch_error ?? "Kurir menolak kiriman ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain."}</p>
             </>
           ) : (
             <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
