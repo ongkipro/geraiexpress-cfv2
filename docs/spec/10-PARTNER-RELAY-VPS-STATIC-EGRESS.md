@@ -177,13 +177,17 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
   | Partner answer | State | Registration unit | Next step |
   |---|---|---|---|
   | `201`/`200` with `apiKey` (incl. `alreadyRegistered: true`) | `connected` | spent | none |
-  | `200` with `apiKey: null` (key disabled at Mengantar) | `provider_restricted` | spent | Mengantar contact |
+  | `200` with `apiKey: null` (key disabled at Mengantar) | `provider_restricted` | spent | Mengantar contact, then `Ambil Ulang API Key` |
   | `409 EMAIL_ALREADY_REGISTERED` | `existing_account_required` | released | owner pastes own key (BYOK) |
-  | `403 SELLER_DEACTIVATED`, `403 API_KEY_DISABLED` | `provider_restricted` | released | stop retrying; Mengantar contact |
+  | `403 SELLER_DEACTIVATED`, `403 API_KEY_DISABLED` | `provider_restricted` | released | stop retrying; Mengantar contact, then `Ambil Ulang API Key` |
   | `503 KEY_PROVISIONING_FAILED` | `registration_unknown` → read-back | spent | `sellers/list` + `sellers/api-key` |
   | `400 MISSING_FIELDS`, `INVALID_NAME`, `INVALID_EMAIL`, `INVALID_PHONE`, `INVALID_EXTERNAL_USER_ID`, `PASSWORD_NOT_ALLOWED`, `PHONE_NOT_ALLOWED` | `registration_pending` + code | released | fix the data first; a manual retry unchanged gets the same answer (no automatic retry exists) |
   | `401 INVALID_TIMESTAMP`, `401 UNAUTHORIZED`, `403 IP_NOT_ALLOWED`, `403 PARTNER_DEACTIVATED`, `429`, 3xx | `registration_pending` + code | released | platform fix; the 403s and 3xx alert at once |
   | timeout, network, relay duplicate, 5xx | `registration_unknown` → read-back | kept | never register blindly |
+
+  Way back from `provider_restricted`: once Mengantar confirms the restriction is lifted, a Super Admin runs `Ambil Ulang
+  API Key` on the gerai page. It reads `sellers/api-key` (after `sellers/list` by `externalUserId` when no seller id is
+  stored), never regenerates; a key in the answer sets `connected`, a refusal leaves the state. Never automatic.
 
 ### 4.4 Public API hardening without an IP allowlist (DEC-232)
 
