@@ -103,7 +103,7 @@ export function StatusPage() {
                 </span>
                 <span className="flex shrink-0 gap-2 pl-6 sm:pl-0">
                   {f.recheck ? <Button variant="outline" size="sm" onClick={recheck} disabled={checking}>{f.recheck === "finance_sync" ? "Sinkronkan Saldo" : "Periksa Domain"}</Button> : null}
-                  {f.actionTo && f.actionLabel ? <LinkButton size="sm" to={f.actionTo.split("?")[0]!} search={Object.fromEntries(new URLSearchParams(f.actionTo.split("?")[1] ?? "")) as never}>{f.actionLabel}</LinkButton> : null}
+                  {f.actionTo && f.actionLabel ? <LinkButton variant="outline" size="sm" to={f.actionTo.split("?")[0]!} search={Object.fromEntries(new URLSearchParams(f.actionTo.split("?")[1] ?? "")) as never}>{f.actionLabel}</LinkButton> : null}
                 </span>
               </li>
             ))}

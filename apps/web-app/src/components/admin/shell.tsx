@@ -398,13 +398,13 @@ function SiteBreadcrumb({ crumbs }: { crumbs: Crumb[] }) {
         {/* Item and separator are sibling <li>s (DEC-243): a separator nested inside an item is invalid HTML. */}
         {crumbs.slice(0, -1).map((c) => (
           <Fragment key={c.label}>
-            <BreadcrumbItem className="hidden min-w-0 shrink whitespace-nowrap md:inline-flex [&>*]:truncate">
+            <BreadcrumbItem className="hidden min-w-0 shrink whitespace-nowrap 2xl:inline-flex [&>*]:truncate">
               {c.to ? <BreadcrumbLink className="text-muted-foreground hover:text-slate-900 active:text-slate-950" render={<NavLink target={c.to} />}>{c.label}</BreadcrumbLink> : <span className="text-muted-foreground">{c.label}</span>}
             </BreadcrumbItem>
-            <BreadcrumbSeparator className="hidden md:inline-flex" />
+            <BreadcrumbSeparator className="hidden 2xl:inline-flex" />
           </Fragment>
         ))}
-        {/* The page name keeps its width; a long parent truncates first. */}
+        {/* The page name keeps its width; parents show from 2xl only (below it they shrank to a letter; the sidebar marks the section). */}
         {last ? (
           <BreadcrumbItem className="min-w-0 md:shrink-0">
             <BreadcrumbPage className="min-w-0 font-medium break-words text-slate-900 max-md:line-clamp-2 max-md:leading-tight md:whitespace-nowrap">{last.label}</BreadcrumbPage>
