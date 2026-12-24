@@ -333,11 +333,12 @@ export function flagStuck(sql: SqlStorage, now: number): number {
   return sql.exec("UPDATE shipments SET stuck_attention_at = ? WHERE status = 'in_transit' AND stuck_attention_at IS NULL AND last_provider_event_at < ? RETURNING slug", now, now - 48 * 3600_000).toArray().length
 }
 
-/** Shipments the polling floor should read, least recently polled first; also a held one whose cancel is unknown. */
+/** Shipments the polling floor should read, least recently polled first; also one whose cancel is unknown in any
+ * state but the courier's `CANCELED`: held ones need their AWB, and a finished one was moved, so its cancel is settled. */
 export function pollCandidates(sql: SqlStorage, limit: number): ShipmentRow[] {
   return sql
     .exec<ShipmentRow>(
-      `SELECT * FROM shipments WHERE (status NOT IN ('delivered','cancelled','lost','rts_returned_to_sender','draft','issuing_in_flight','reconciliation_needed','provider_unpaid_hold') OR (dispatch_state = 'cancel_unknown' AND awb_number IS NULL)) AND (awb_number IS NOT NULL OR mengantar_order_code IS NOT NULL)
+      `SELECT * FROM shipments WHERE (status NOT IN ('delivered','cancelled','lost','rts_returned_to_sender','draft','issuing_in_flight','reconciliation_needed','provider_unpaid_hold') OR (dispatch_state = 'cancel_unknown' AND (awb_number IS NULL OR status != 'cancelled'))) AND (awb_number IS NOT NULL OR mengantar_order_code IS NOT NULL)
        ORDER BY COALESCE(last_polled_at, 0) ASC LIMIT ?`,
       limit,
     )

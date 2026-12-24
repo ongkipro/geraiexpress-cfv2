@@ -194,6 +194,45 @@ test("Detail Kiriman: a payment whose answer was lost and that was then voided n
   expect(data.shipment.counter_payment_status).toBe("paid")
 })
 
+test("Detail Kiriman: closing the payment dialog before the re-read still retires the key of a payment that was recorded", async ({ page }) => {
+  const { slug } = await seeded(page, "e2e-bayartutup")
+  const keys: string[] = []
+  let release = () => {}
+  let held: Promise<void> | null = null
+  await page.route(`**/api/app/shipments/${slug}`, async (route) => {
+    await held
+    return route.continue()
+  })
+  await page.route(`**/api/app/shipments/${slug}/payment`, async (route) => {
+    if ((route.request().postDataJSON() as { op?: string }).op === "void_payment") return route.continue()
+    keys.push(route.request().headers()["idempotency-key"]!)
+    if (keys.length > 1) return route.continue()
+    // Recorded, but the answer is lost and the re-read is slow.
+    await route.fetch()
+    held = new Promise((r) => (release = r))
+    return route.abort()
+  })
+  await page.goto(`${APP}/kiriman/${slug}`)
+  const mark = page.getByRole("button", { name: "Tandai Lunas", exact: true })
+  const dialog = page.getByRole("dialog", { name: /^Tandai Lunas INV/ })
+  await mark.click()
+  await dialog.getByRole("button", { name: "Simpan Lunas" }).click()
+  await expect(dialog.getByRole("alert")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(dialog).toHaveCount(0)
+  release()
+  await expect(page.getByText(/^Lunas · QRIS/).first()).toBeVisible()
+  await page.getByRole("button", { name: /^Batalkan kiriman atau pembayaran/ }).click()
+  await page.getByLabel("Alasan pembatalan").fill("salah cara bayar")
+  await page.getByRole("button", { name: "Batalkan Pembayaran" }).click()
+  await page.getByRole("button", { name: "Ya, Batalkan Pembayaran" }).click()
+  await expect(page.getByText("Belum dibayar").first()).toBeVisible()
+  await mark.click()
+  await dialog.getByRole("button", { name: "Simpan Lunas" }).click()
+  await expect(page.getByText(/ditandai lunas/)).toBeVisible()
+  expect(new Set(keys).size).toBe(2)
+})
+
 test("Kasir: a new round after Cek Ongkir Cepat opens blank", async ({ page }) => {
   await seeded(page, "e2e-kosong")
   await page.goto(`${APP}/kasir?tujuan=${AREA}&wilayah=Tebet%20Barat&berat=2000&mode=buyer_bears_fee&cod=150000&layanan=JT`)

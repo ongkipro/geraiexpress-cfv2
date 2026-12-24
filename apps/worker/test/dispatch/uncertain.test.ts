@@ -179,6 +179,37 @@ describe("counter money and an unsettled cancel", () => {
     expect(mockSeller.deleteCalls).toBe(deletes)
   })
 
+  it("a paid INV whose order the courier canceled, or whose last DELETE was refused, is finished by a void and one more press", async () => {
+    const t = await checkoutGerai("uangkurir")
+    const pay = (slug: string) => post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `bayar-${slug}`)
+    const giveBack = (slug: string) => post(`/shipments/${slug}/payment`, t.cookie, { op: "void_payment", reason: "kiriman batal" }, `void-${slug}`)
+    const a = await issue(t)
+    await pay(a)
+    Object.assign(orderOf(a), { status: "CANCELED", courierCanceledBeforePickup: true })
+    await sql(t, "UPDATE shipments SET dispatch_state = 'cancel_unknown', status = 'cancelled', provider_status = 'cancelled' WHERE slug = ?", a)
+    // The read-back itself fails: nothing is concluded and nothing is lost.
+    mockFaults.readBack = "timeout"
+    expect((await cancel(t, a)).error?.code).toBe("CANCEL_UNKNOWN")
+    expect((await cancel(t, a)).error?.code).toBe("VOID_PAYMENT_FIRST")
+    expect(await ship(t, a)).toMatchObject({ dispatch_state: "cancel_unknown", counter_payment_status: "paid" })
+    expect(mockSeller.deleteCalls).toBe(0)
+    expect((await giveBack(a)).status).toBe(200)
+    expect((await cancel(t, a)).data?.state).toBe("cancelled")
+    // The refusal survives a press that only read back: the unlisted order alone never finishes it, DELETE goes out again.
+    const b = await issue(t)
+    await pay(b)
+    await sql(t, "UPDATE shipments SET dispatch_state = 'cancel_unknown' WHERE slug = ?", b)
+    await sql(t, "INSERT INTO dispatch_journal (idempotency_key, slug, op, state, error, created_at, updated_at) VALUES ('gx-cancel-lama', ?, 'cancel_order', 'unknown', 'REFUSED', 1, 1)", b)
+    orderOf(b).isDeleted = true
+    const deletes = mockSeller.deleteCalls
+    expect((await cancel(t, b)).error?.code).toBe("VOID_PAYMENT_FIRST")
+    expect(mockSeller.deleteCalls).toBe(deletes)
+    expect((await giveBack(b)).status).toBe(200)
+    expect((await cancel(t, b)).data?.state).toBe("cancelled")
+    expect(mockSeller.deleteCalls).toBe(deletes + 1)
+    expect(await ship(t, b)).toMatchObject({ counter_payment_status: "voided", counter_total_paid_idr: 0 })
+  })
+
   it("a paid INV keeps VOID_PAYMENT_FIRST for an ordinary cancel", async () => {
     const t = await checkoutGerai("uangbiasa")
     const slug = await issue(t)
@@ -245,6 +276,18 @@ describe("cancel_unknown answered by the courier (webhook, poll and manual sync 
     if (via === "webhook") await webhook(t, { cnote_no: orderOf(slug).cnote_no, status_category: "CANCELED", status: "Dibatalkan kurir" })
     else await sources[via](t, slug)
     expect(await ship(t, slug)).toMatchObject({ dispatch_state: "cancel_unknown", provider_status: "cancelled" })
+  })
+
+  it("an INV that reached a final status before this rule existed is still read and issued again", async () => {
+    const t = await checkoutGerai("jalantuntas")
+    const slug = await issue(t)
+    await sql(t, "UPDATE shipments SET dispatch_state = 'cancel_unknown', status = 'delivered', provider_status = 'delivered' WHERE slug = ?", slug)
+    Object.assign(orderOf(slug), { status: "DELIVERED", history: [{ date: wibNow(), code: "DELIVERED", desc: "Paket diterima" }] })
+    await t.vault.pollStatus(t.tenantId)
+    expect(await ship(t, slug)).toMatchObject({ dispatch_state: "issued", status: "delivered" })
+    await sql(t, "UPDATE shipments SET last_polled_at = 1 WHERE slug = ?", slug)
+    await t.vault.pollStatus(t.tenantId)
+    expect((await ship(t, slug)).last_polled_at).toBe(1) // settled: read no more
   })
 
   it("a held order that is still unpaid, or paid but not collected, stays an unknown cancel and is never paid from here", async () => {
