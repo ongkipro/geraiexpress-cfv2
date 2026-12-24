@@ -130,8 +130,11 @@ describe("dispatch (ADR-0004 §1)", () => {
     const setStatus = (v: string) => env.DB.prepare("UPDATE tenants SET status = ? WHERE id = ?").bind(v, t.tenantId).run()
     await setStatus("suspended")
     // The issued parcel is polled as before; the unknown one stays unknown.
-    expect(await t.vault.pollStatus(t.tenantId)).toMatchObject({ ok: true, value: { polled: 1 } })
+    const at = Date.now()
+    expect(await t.vault.pollStatus(t.tenantId, at)).toMatchObject({ ok: true, value: { polled: 1, failed: 0 } })
     expect(mockSeller.createCalls).toBe(1)
+    // Waiting for the reactivation is not retried every minute.
+    expect(await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ d: number }>("SELECT due_at AS d FROM vault_timers WHERE name = 'status_poll'").one().d)).toBe(at + 600_000)
     const state = () => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ d: string }>("SELECT dispatch_state AS d FROM shipments WHERE slug = ?", slug).one().d)
     expect(await state()).toBe("reconciliation_needed")
     await setStatus("active")

@@ -120,6 +120,26 @@ describe("Paket Massal", () => {
     expect(mockSeller.createCalls).toBe(1)
   })
 
+  it("a suspension during the pickup lookup of a row sends no order, journals nothing and leaves the row unmarked", async () => {
+    const t = await checkoutGerai("massaljeda")
+    const id = await seedBatch(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
+    const r = await runInDurableObject(t.vault, async (o: GeraiVaultDO) => {
+      const inner = o as unknown as { pickupFor: (...a: unknown[]) => Promise<unknown> }
+      const real = inner.pickupFor.bind(o)
+      inner.pickupFor = async (...a) => {
+        const x = await real(...a)
+        await env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = ?").bind(t.tenantId).run()
+        return x
+      }
+      return o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
+    })
+    expect(r).toEqual({ ok: true, value: { issued: 0, failed: 0, more: false } })
+    expect(mockSeller.createCalls).toBe(0)
+    const left = await runInDurableObject(t.vault, (_i, s) => ({ journal: s.storage.sql.exec("SELECT 1 FROM dispatch_journal").toArray().length, tried: s.storage.sql.exec("SELECT 1 FROM bulk_import_rows WHERE dispatch_attempted_at IS NOT NULL").toArray().length }))
+    expect(left).toEqual({ journal: 0, tried: 0 })
+  })
+
   it("resumed after its quotes expired, a batch issues nothing at the old price and says why; an unreadable gerai status marks no row", async () => {
     const t = await checkoutGerai("massalbasi")
     const id = await seedBatch(t)

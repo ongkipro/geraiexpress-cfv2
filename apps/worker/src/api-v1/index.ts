@@ -370,6 +370,7 @@ export const ROUTES: Route[] = [
       const r = await vaultFor(c.env, c.key.tenantId).bulkView(c.key.tenantId, z.string().uuid().parse(c.params.id))
       if (!r.ok) return vaultErr(r)
       if (!r.value) throw new AppError(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
+      if (r.value.nudge) c.exec.waitUntil(enqueue(c.env, { kind: r.value.nudge, tenant_id: c.key.tenantId, batch_id: r.value.batch.id }))
       return ok(project(c.key, { batch: r.value.batch, rows: r.value.rows.map((x) => ({ row_no: x.row_no, state: x.state, errors: x.errors_json ? JSON.parse(x.errors_json) : [], shipment_slug: x.shipment_slug, awb: x.awb_number, counter_due_idr: x.counter_due_idr, estimated_margin_idr: x.estimated_margin_idr })), totals: r.value.totals }))
     },
   },
