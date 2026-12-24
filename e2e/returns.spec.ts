@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 
 // TASK-404: Meja Retur — a returned parcel is received (true sender shown), `Kirim Kode Ambil` builds the WhatsApp
 // message, the sender says the code and the parcel is handed back (`rts_returned_to_sender`).
@@ -34,3 +34,37 @@ test("Meja Retur: terima → Kode Ambil → serahkan", async ({ page, context, r
   await expect(page.getByText(`INV ${slug.toUpperCase()} sudah diserahkan ke pengirim.`)).toBeVisible()
   await expect(page.getByText("Sudah diserahkan (7 hari)")).toBeVisible()
 })
+
+// Spec 04 §4.7: a damaged return leads to its claim. Only the owner is offered a return claim, and only where Mengantar
+// pays the fee back: a COD order outside SPX without such a ticket.
+for (const role of ["gerai_admin", "cashier"] as const) {
+  test(`Meja Retur: jalan ke klaim paket rusak (${role === "gerai_admin" ? "pemilik" : "Kasir"})`, async ({ page }, info) => {
+    await stubWorkspace(page, role)
+    const row = (slug: string, over: Record<string, unknown>) => ({ slug, awb_number: `RESI-${slug.toUpperCase()}`, courier_code: "JT", condition: "penyok_rusak", intake_at: Date.UTC(2026, 11, 20, 3), storage_deadline_at: Date.UTC(2027, 0, 3, 3), code_issued_at: null, handback_at: null, handback_method: null, claim_offered: 1, conflict: 0, cod: 1, tickets: [], sender: "Ibu Siti", sender_brand: null, recipient: "Rina Kartika", ...over })
+    const open = [
+      row("aaaaaa2", {}),
+      row("aaaaaa3", { courier_code: "spx" }),
+      row("aaaaaa4", { cod: 0 }),
+      row("aaaaaa5", { tickets: [{ ticketId: "TK0000001", type: "rts", status: "Open" }] }),
+      row("aaaaaa6", { tickets: [{ ticketId: "TK0000002", type: "damaged", status: "Replied" }] }),
+      row("aaaaaa7", { condition: "baik", claim_offered: 0 }),
+    ]
+    await page.route("**/api/app/returns", (r) => r.fulfill({ json: { ok: true, data: { kind: "desk", open, returned: [], incoming: [] } } }))
+    await page.goto(`${APP}/kiriman?tab=retur`)
+    const item = (slug: string) => page.locator("li", { hasText: `INV ${slug.toUpperCase()}` })
+    const create = (slug: string) => item(slug).getByRole("button", { name: "Buat Tiket" })
+    await expect(item("aaaaaa2").getByRole("link", { name: "Buka Bisa Klaim" })).toHaveAttribute("href", "/kiriman?tab=kendala&bucket=bisa_klaim")
+    await expect(item("aaaaaa2").getByText("Keputusan klaim ada di Mengantar dan ekspedisi.")).toBeVisible()
+    await expect(item("aaaaaa7").getByRole("link", { name: "Buka Bisa Klaim" })).toHaveCount(0)
+    await expect(item("aaaaaa6").getByRole("link", { name: "Lihat Tiket · Perlu Dibalas" })).toHaveAttribute("href", "/tiket/TK0000002")
+    for (const slug of ["aaaaaa3", "aaaaaa4", "aaaaaa5", "aaaaaa7"]) await expect(create(slug)).toHaveCount(0)
+    await expect(create("aaaaaa2")).toHaveCount(role === "gerai_admin" ? 1 : 0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    if (info.project.name === "phone-390") for (const b of await page.locator('main li [data-slot="button"]:visible').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/retur-${role}-${info.project.name}.png`, fullPage: true })
+    if (role === "cashier") return
+    await page.route("**/api/app/shipments/aaaaaa2/tickets", (r) => r.fulfill({ json: { ok: true, data: { items: [], canCreate: { order: true, rts: true, damaged: true } } } }))
+    await create("aaaaaa2").click()
+    await expect(page.getByRole("dialog", { name: "Buat Tiket" }).getByRole("radio", { name: /Klaim Retur/ })).toBeChecked()
+  })
+}
