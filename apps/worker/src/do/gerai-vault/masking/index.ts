@@ -14,7 +14,7 @@ export function readSettings(sql: SqlStorage, platform: Platform): MaskingSettin
   ).toArray()[0]
   let presets: MaskPreset[]
   try {
-    presets = (JSON.parse(r?.masking_presets_enabled ?? "[]") as string[]).filter((p): p is MaskPreset => (MASK_PRESETS as readonly string[]).includes(p))
+    presets = (JSON.parse(r?.masking_presets_enabled ?? "[]") as string[]).filter((p): p is MaskPreset => (MASK_PRESETS as readonly string[]).includes(p) && p !== "standar_gerai")
   } catch {
     presets = []
   }

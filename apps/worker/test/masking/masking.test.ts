@@ -40,6 +40,18 @@ describe("settings (Label & Privasi)", () => {
   })
 })
 
+describe("stored presets", () => {
+  it("Standar Gerai stored in the list is not returned as an optional preset, and is still offered once", async () => {
+    const t = await checkoutGerai("maskganda")
+    await platform(t.tenantId, 1, null)
+    await appPost("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "standar_gerai" })
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec(`UPDATE tenant_settings SET masking_presets_enabled = '["standar_gerai","dropship_toko"]'`))
+    const view = (await (await appGet("/settings/masking", t.cookie)).json()) as { data: { presetsEnabled: string[] } }
+    expect(view.data.presetsEnabled).toEqual(["dropship_toko"])
+    expect((await state(t.cookie)).presets).toEqual(["standar_gerai", "dropship_toko"])
+  })
+})
+
 describe("issue with a masked preset", () => {
   it("Dropship Toko prints the reseller brand, never the outlet; snapshot stored; quota counted", async () => {
     const t = await resellerGerai("maskdrop")
