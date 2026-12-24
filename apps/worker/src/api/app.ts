@@ -20,8 +20,8 @@ import { escposBytes, initials, labelsPdf, labelSvg, proofPage, qrSvg, receiptLi
 import { resolvePartnerClient } from "../mengantar/factory"
 import { MoneyRuleError } from "@gx/domain/money"
 import { absorbShortfall, cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
-import type { ContactOp, GeraiVaultDO, TicketsOp } from "../do/gerai-vault"
-import { checkAttachment, parseCreate, parseReply, TICKET_COPY, TICKET_TABS, VIDEO_MAX_BYTES, type ListQuery as TicketListQuery, type TicketTab } from "../do/gerai-vault/tickets"
+import type { ContactOp, GeraiVaultDO, TicketDetailValue, TicketsOp, TicketsValue } from "../do/gerai-vault"
+import { checkAttachment, labelAuthors, parseCreate, parseReply, TICKET_COPY, TICKET_TABS, VIDEO_MAX_BYTES, type ListQuery as TicketListQuery, type TicketTab } from "../do/gerai-vault/tickets"
 import { FINANCE_KINDS, type FinanceKind } from "../do/gerai-vault/finance/lists"
 import { namedActivity, type ActivityMember } from "../do/gerai-vault/finance/activity"
 import { publicationSeq, type DisplayState } from "../do/gerai-vault/customer-display"
@@ -604,7 +604,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
 
   // Tiket (TASK-745, DEC-275, spec 04 §4): Mengantar tickets & claims, called with the gerai's own key inside its
   // object. Courier and resi of a new ticket come from the INV, never the body; claims and `claimAmountIdr` are owner-only.
-  const tickets = async (c: AppCtx, op: TicketsOp) => {
+  const tickets = async (c: AppCtx, op: TicketsOp, shape: (v: TicketsValue) => unknown = (v) => v) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).ticketsOp(m.tenantId, actorOf(c), op)
     if (!r.ok) {
@@ -615,7 +615,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
       }
       return vaultErr(r)
     }
-    return ok(projectFor(m.role, r.value))
+    return ok(projectFor(m.role, await shape(r.value)))
   }
   const ticketQuery = (c: AppCtx): TicketListQuery => {
     const tab = c.req.query("tab") ?? ""
@@ -644,7 +644,18 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const name = file.name.replace(/[^\w.\- ]+/g, "_").slice(-120)
     return tickets(c, { op: "upload", bytes, fileName: name, contentType: checked.contentType })
   })
-  r("GET", "/tickets/:ticketId", "app_member", "role", (c) => tickets(c, { op: "detail", ticketId: ticketIdParam(c) }))
+  r("GET", "/tickets/:ticketId", "app_member", "role", (c) =>
+    tickets(c, { op: "detail", ticketId: ticketIdParam(c) }, async (v) => {
+      const d = v as TicketDetailValue
+      const me = c.get("session").user.id
+      // Names of this gerai's active members only, read when a colleague (or a former member) wrote a message; ids stay here.
+      const others = d.messages.some((m) => m.authorId !== null && m.authorId !== me)
+      const members = others
+        ? await c.env.DB.prepare("SELECT u.id, u.name FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND m.status = 'active'").bind(c.get("membership")!.tenantId).all<{ id: string; name: string }>()
+        : { results: [] }
+      return { ...d, messages: labelAuthors(d.messages, me, new Map(members.results.map((u) => [u.id, u.name]))) }
+    }),
+  )
   r("POST", "/tickets", "app_member", "role", async (c) => {
     const parsed = parseCreate(await body(c))
     if ("code" in parsed) throw new AppError(parsed.status, parsed.code, parsed.message, parsed.fields ?? {})

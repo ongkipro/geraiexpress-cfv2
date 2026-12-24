@@ -1,7 +1,7 @@
 // Mengantar tickets & claims (TASK-745, DEC-275, spec 04 §4): the header mirror, the incremental walk, list/tab SQL,
 // input validation and the one-sentence Indonesian copy for every provider refusal. The conversation is never stored.
 import { normalizeSlug } from "@gx/domain/slug"
-import { COURIERS, MengantarError, TICKET_CATEGORIES, TICKET_TYPES, type Courier, type MengantarPublicClient, type Ticket, type TicketCategory, type TicketPriority, type TicketType } from "@gx/mengantar-sdk"
+import { COURIERS, MengantarError, TICKET_CATEGORIES, TICKET_TYPES, type Courier, type MengantarPublicClient, type Ticket, type TicketMessage, type TicketCategory, type TicketPriority, type TicketType } from "@gx/mengantar-sdk"
 
 /** Mengantar asks for at most one sync per 5 minutes per account; read-trigger, `Perbarui` and the timer share it. */
 export const TICKET_SYNC_GAP_MS = 5 * 60_000
@@ -293,9 +293,60 @@ export function listTicketRows(sql: SqlStorage, q: ListQuery): { items: TicketRo
 /** Mengantar courier for a shipment's `courier_code` (`all` lets Mengantar find it when the code is not a booking courier). */
 export const ticketCourier = (code: string | null): Courier | "all" => ((COURIERS as readonly string[]).includes(code ?? "") ? (code as Courier) : "all")
 
-/** Is this message, with the same number of attachments (Mengantar drops duplicates), in the ticket's conversation? */
-export const hasSellerMessage = (t: Ticket, message: string, attachments: string[], since = 0): boolean =>
-  (t.messages ?? []).some((x) => x.from === "SELLER" && (x.message ?? "").trim() === message && (msOf(x.createdAt) ?? 0) >= since && (x.attachments?.length ?? 0) === new Set(attachments).size)
+/** The newest copy of this message, with the same number of attachments (Mengantar drops duplicates), in the ticket's conversation. */
+export const findSellerMessage = (t: Ticket, message: string, attachments: string[], since = 0): TicketMessage | undefined =>
+  (t.messages ?? []).findLast((x) => x.from === "SELLER" && (x.message ?? "").trim() === message && (msOf(x.createdAt) ?? 0) >= since && (x.attachments?.length ?? 0) === new Set(attachments).size)
+
+// ---- Who wrote it (spec 04 §4.4) ------------------------------------------------------------------------------------
+
+/** Members who created or answered this ticket here: `at` is Mengantar's time of the message. `from` bounds the audit scan. */
+export function ticketAuthors(sql: SqlStorage, ticketId: string, from: number): Array<{ at: number; actorId: string }> {
+  return sql
+    .exec<{ at: number; actorId: string }>(
+      `SELECT json_extract(metadata_json, '$.at') AS at, actor_id AS actorId FROM audit_logs
+       WHERE at >= ? AND action IN ('ticket.create','ticket.reply') AND actor_id IS NOT NULL AND json_extract(metadata_json, '$.ticketId') = ?`,
+      from,
+      ticketId,
+    )
+    .toArray()
+}
+
+/** The member whose recorded message is closest to `at`, at most one second away (the same stored time, however it is rounded). */
+export function authorAt(rows: Array<{ at: number; actorId: string }>, at: number | null): string | null {
+  if (at === null) return null
+  const near = rows.filter((x) => Math.abs(x.at - at) <= 1000).sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at))
+  return near[0]?.actorId ?? null
+}
+
+/**
+ * Replaces the member id of each gerai message with a label: `Anda` for the viewer, the name of an active member of this
+ * gerai, `Anggota lama` for one who left, and Mengantar's sender name when the message was not written here.
+ */
+export function labelAuthors<M extends { from: string; senderName: string | null; authorId: string | null }>(messages: M[], viewerId: string, names: Map<string, string>) {
+  return messages.map(({ authorId, ...m }) => {
+    const isMe = authorId === viewerId
+    const name = authorId ? (names.get(authorId) ?? "Anggota lama") : m.senderName?.trim()
+    return { ...m, author: m.from === "SELLER" ? { label: isMe ? "Anda" : name ? `Gerai · ${name}` : "Gerai", isMe } : null }
+  })
+}
+
+// ---- Hints before a new ticket (they warn, never block; the local status can lag) -----------------------------------
+
+const NO_AUTO_RETURN_CLAIM: readonly string[] = ["JNE", "SiCepat", "iDexpress", "spx"]
+type HintShip = { courier_code: string | null; provider_status: string | null; custody_stage: string }
+
+/** The parcel is on its way back or already returned. */
+export const isReturn = (s: HintShip): boolean => s.provider_status === "rts_in_transit" || s.provider_status === "provider_returned" || s.custody_stage === "rts_at_gerai" || s.custody_stage === "rts_returned_to_sender"
+
+export function ticketHints(ship: HintShip, owner: boolean, has: (t: TicketType) => boolean): { order?: string; damaged?: string } {
+  const back = isReturn(ship)
+  const hints: { order?: string; damaged?: string } = {}
+  if (owner && !has("damaged") && !back && ship.provider_status !== "delivered" && ship.provider_status !== "lost") hints.damaged = "Biasanya klaim ini diterima setelah paket sampai, kembali, atau dinyatakan hilang."
+  // Mengantar approves a return claim at once only while the order has no shipment ticket, and never for these couriers.
+  if (back && !has("order") && !has("rts") && !NO_AUTO_RETURN_CLAIM.includes(ship.courier_code ?? ""))
+    hints.order = owner ? "Klaim Retur bisa langsung disetujui selama belum ada tiket pengiriman. Pertimbangkan ajukan Klaim Retur dulu." : "Paket ini berstatus retur. Tanyakan pemilik gerai dulu sebelum membuat tiket."
+  return hints
+}
 
 // ---- Validation (Indonesian field errors, before any upstream call) ---------------------------------------------
 
