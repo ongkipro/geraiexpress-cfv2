@@ -65,7 +65,7 @@
 > effective gerai cost per INV), accounted in the tenant object (`api_key_spend`, tenant `0022`) in the same
 > transaction as the dispatch journal, pay-unpaid journal or bulk materialization: one reservation per INV, kept for
 > held and ambiguous orders, released only when non-issue is established (rejected, not found, cancelled). Audit rows written by a key carry
-> `actor_type = 'api_key'`. Not yet built: `part: stub_only` on labels (no stub-only renderer exists) — ignored if sent.
+> `actor_type = 'api_key'`. Not yet built: `part: stub_only` on labels (the proof-only print exists in the outlet app only) — ignored if sent.
 >
 > **DEC-238 (2026-11-17):** `POST /api/v1/quotes` and `POST /api/v1/shipments` accept `declared_value_idr` (Non-COD
 > goods value `0`–`10.000.000`, sent to Mengantar as `goodsValue`; replaces the unused `declared_item_value_idr`) and

@@ -3304,12 +3304,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
   /**
    * Label data for issued INVs and a print record: the first print sets `first_printed_at`; any later print needs a
    * reason (audited). Shipments without an AWB (unpaid hold, draft, cancelled) are refused per slug.
+   * `proof`: data for the sender's stub/receipt only (visual 05 §4). It needs a paid INV and never records a print.
    */
-  async preparePrint(tenantId: string, p: { slugs: string[]; reason?: string; actorId: string; trackingHost: string; record: boolean }): Promise<{ ok: true; value: { items: LabelData[]; refused: Array<{ slug: string; code: string; message: string }> } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
+  async preparePrint(tenantId: string, p: { slugs: string[]; reason?: string; actorId: string; trackingHost: string; record: boolean; proof?: boolean }): Promise<{ ok: true; value: { items: LabelData[]; refused: Array<{ slug: string; code: string; message: string }> } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     if (p.slugs.length === 0 || p.slugs.length > 50) return { ok: false, error: { status: 422, code: "BULK_LIMIT", message: "Pilih 1 sampai 50 kiriman untuk dicetak." } }
     const sql = this.ctx.storage.sql
+    const record = p.record && !p.proof
     const settings = sql.exec<{ unboxing_remark_text: string }>("SELECT unboxing_remark_text FROM tenant_settings LIMIT 1").toArray()[0]
     const remark = settings?.unboxing_remark_text ?? "Rekam video saat buka paket untuk klaim"
     const now = Date.now()
@@ -3317,7 +3319,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const out: Array<{ slug: string; code: string; message: string }> = []
     const reason = (p.reason ?? "").trim()
     const reprints = p.slugs.filter((slug) => (sql.exec<{ print_count: number }>("SELECT print_count FROM shipments WHERE slug = ?", slug).toArray()[0]?.print_count ?? 0) > 0)
-    if (p.record && reprints.length && (reason.length < 3 || reason.length > 200)) return { ok: false, error: { status: 422, code: "REPRINT_REASON_REQUIRED", message: "Kiriman ini sudah pernah dicetak. Tulis alasan cetak ulang.", fields: { reason: "Wajib untuk cetak ulang." } } }
+    if (record && reprints.length && (reason.length < 3 || reason.length > 200)) return { ok: false, error: { status: 422, code: "REPRINT_REASON_REQUIRED", message: "Kiriman ini sudah pernah dicetak. Tulis alasan cetak ulang.", fields: { reason: "Wajib untuk cetak ulang." } } }
     this.ctx.storage.transactionSync(() => {
       for (const slug of p.slugs) {
         const s = readShipment(sql, slug) as unknown as Record<string, SqlStorageValue> | null
@@ -3329,15 +3331,19 @@ export class GeraiVaultDO extends DurableObject<Env> {
           out.push({ slug, code: "NO_AWB", message: s.dispatch_state === "provider_unpaid_hold" ? "Resi belum terbit (menunggu saldo Mengantar)." : "Label hanya bisa dicetak setelah resi terbit." })
           continue
         }
+        if (p.proof && s.counter_payment_status !== "paid") {
+          out.push({ slug, code: "PROOF_NOT_PAID", message: "Bukti bayar hanya bisa dicetak setelah kiriman ditandai lunas." })
+          continue
+        }
         const pay = sql.exec<Record<string, SqlStorageValue>>("SELECT * FROM counter_receipts WHERE shipment_slug = ? AND event = 'mark_paid' ORDER BY created_at DESC LIMIT 1", slug).toArray()[0] ?? null
-        const reprint = Number(s.print_count ?? 0) > 0
+        const reprint = p.proof || Number(s.print_count ?? 0) > 0
         const d = labelDataFrom(s, { quote: (latestQuote(sql, slug) as unknown as Record<string, SqlStorageValue>) ?? null, lastPayment: pay, remark, trackingHost: p.trackingHost, now, reprint })
         if (!d) {
           out.push({ slug, code: "LABEL_DATA_MISSING", message: "Data label belum lengkap." })
           continue
         }
         items.push(d)
-        if (p.record) {
+        if (record) {
           sql.exec("UPDATE shipments SET print_count = print_count + 1, first_printed_at = COALESCE(first_printed_at, ?), updated_at = ? WHERE slug = ?", now, now, slug)
           if (reprint) this.audit(tenantId, now, "user", p.actorId, "label.reprint", { slug, reason })
         }

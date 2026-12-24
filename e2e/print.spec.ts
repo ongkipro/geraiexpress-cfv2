@@ -34,6 +34,8 @@ test("Cetak: drawer, PDF, cetak ulang dengan alasan, cetak massal", async ({ pag
   await expect(page.getByRole("button", { name: "Cetak Ulang", exact: true })).toBeDisabled()
   await page.getByRole("button", { name: "Tutup" }).click()
   await expect(page.getByRole("button", { name: /Cetak Ulang Label \(sudah dicetak 1×/ })).toBeVisible()
+  // Paid and printed: the sender's proof can be reprinted on its own (no second parcel label).
+  await expect(page.getByRole("button", { name: "Cetak Ulang Bukti" })).toBeVisible()
   await page.getByRole("button", { name: /Cetak Ulang Label/ }).click()
   await page.getByLabel("Alasan cetak ulang (dicatat)").fill("label sobek")
   await expect(page.getByRole("button", { name: "Cetak Ulang", exact: true })).toBeEnabled()

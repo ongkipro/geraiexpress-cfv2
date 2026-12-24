@@ -24,7 +24,7 @@ is finished on `/kiriman/:slug`. Senders and recipients can be added in a Sheet 
 
 1. **Weight & Destination First:**
    - Weight defaults to **`1000`** with an inline 1-click **`[ gram ● | kg ]`** segmented toggle (`1250` `[gram ●]` ⇄ `1,25` `[kg ●]`), quick chips (`500 g`, `1.000 g`, `2 kg`, `5 kg`, `10 kg`), and helper text `= 1,25 kg · Masuk tarif 1 kg (toleransi s.d. 1.300 g)`.
-   - **Unit-Mistake Guard:** entering `< 10` in `gram` mode (e.g., typing `2` intending `2 kg`) or `>= 100` in `kg` mode (e.g., typing `1000` intending `1000 g`) displays a 1-click yellow fix chip and blocks submission until confirmed.
+   - **Unit-Mistake Guard:** entering `< 10` in `gram` mode (e.g., typing `2` intending `2 kg`) or `>= 100` in `kg` mode (e.g., typing `1000` intending `1000 g`) displays a 1-click yellow fix chip (`Ubah ke 2 kg`, `Ubah ke 1.000 g`) that reads the same number in the other unit. Weights outside 10 g–100 kg are refused by the quote.
    - Selecting destination subdistrict immediately streams parallel courier cards.
 2. **Sender (`Kontak > Pengirim`) & 3-Way Masking Preset:** masked or COD sends need `wa_verified_at`; an unverified sender shows `Verifikasi WA` (opens click-to-chat, cashier confirms) before `Tandai Lunas & Cetak` unlocks. Sender-masked presets are disabled when `masking_daily_quota` is used up.
 3. **Recipient (`Kontak > Penerima`), Local COD Phone Risk Badge & Anti-Cordest Validation:** auto-normalizes `+62` → `08`, blocks URLs/markup, requires >= 2 street words, and checks this gerai's `recipient_contacts` delivery/RTS counters (tenant object) (`⚪ Baru` when 0 history; `🟢 / 🟡 / 🔴` once local history exists — RTS share ≤ 20 % 🟢, ≤ 40 % 🟡, above 🔴 (`@gx/domain/contacts` `riskBadge`); optional Mengantar `getReceiverScoreByNumberUser` enrichment only if the seller account is production-whitelisted).
@@ -147,7 +147,7 @@ Built for budget Bluetooth printers (`POS-5890`, Zjiang, Eppos, VSC, Bixolon, Ep
 - Outlet default in `Pengaturan › Printer & Struk`; per-print override in the print drawer. Sharing the proof to the sender's WhatsApp after a `Paket saja` print is not built.
 - No A4 label layout exists: the formats are exactly `label_10x15_with_stub`, `label_10x10`, `label_10x15` and `roll_58mm` (`packages/thermal-print/src/model.ts`); A4 is used only for the Surat Jalan manifest.
 - Generates crisp vector PDFs with **borderless horizontal barcode bands** (preserving >= 3 mm left/right `Code128` quiet zones so laser scanners never misread vertical box borders).
-- Tracks `print_count` and `first_printed_at` per `INV`, warning operators before duplicate reprints so one AWB is never taped onto two boxes.
+- Tracks `print_count` and `first_printed_at` per `INV`, warning operators before duplicate reprints so one AWB is never taped onto two boxes. `Cetak Ulang Bukti` (stub 100×50 mm or 58 mm receipt only, paid INVs) is not counted; layout in `docs/visual/04` §3.5.
 - **Bulk Label Print (`Cetak Resi Massal`, `DEC-225`):** in `Kiriman`, operators filter by `Status Cetak` (`Belum Cetak` / `Sudah Cetak`), select up to **50 `INV`s**, and generate one merged 100 mm thermal PDF in 1 click.
 
 ---

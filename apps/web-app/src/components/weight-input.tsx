@@ -2,24 +2,11 @@ import { useEffect, useId, useRef, useState } from "react"
 import { Field, FieldDescription, FieldError, FieldLabel } from "./ui/field"
 import { Input } from "./ui/input"
 import { ToggleGroup, ToggleGroupItem } from "./ui/toggle-group"
-import { sanitizeDecimal } from "../lib/input"
+import { Button } from "./ui/button"
+import { parseWeight, sanitizeDecimal, weightUnitFix } from "../lib/input"
 
 // DEC-215: integer grams, default 1000, `[ gram ● | kg ]` with live conversion and unit-mistake guards.
 const fmtForUnit = (g: number, u: "gram" | "kg") => (u === "gram" ? String(g) : String(g / 1000).replace(".", ","))
-
-/** Parse weight input per unit: in gram mode treat Indonesian thousand separators (`1.500` → 1500 g). */
-function parseWeight(raw: string, u: "gram" | "kg"): number {
-  const s = raw.trim()
-  if (!s) return 0
-  if (u === "gram") {
-    // Strip dot thousand grouping (`1.500`, `10.000`) while still tolerating a decimal comma (`1000,5`).
-    const normalized = /^\d{1,3}(\.\d{3})+$/.test(s) ? s.replace(/\./g, "") : s.replace(",", ".")
-    const n = Number(normalized)
-    return Number.isFinite(n) && n > 0 ? Math.round(n) : 0
-  }
-  const n = Number(s.replace(",", "."))
-  return Number.isFinite(n) && n > 0 ? Math.round(n * 1000) : 0
-}
 
 export function WeightInput({ gram, onChange, error }: { gram: number; onChange: (g: number) => void; error?: string }) {
   const id = useId()
@@ -36,6 +23,7 @@ export function WeightInput({ gram, onChange, error }: { gram: number; onChange:
   const parsed = parseWeight(text, unit)
   const displayNum = unit === "gram" ? parsed : parsed / 1000
   const warn = parsed > 0 ? (unit === "gram" && displayNum < 10 ? "Berat kurang dari 10 gram. Maksudnya kilogram?" : unit === "kg" && displayNum >= 100 ? "Berat 100 kg atau lebih. Maksudnya gram?" : null) : null
+  const fix = weightUnitFix(text, unit)
   function set(v: string, u = unit) {
     setText(v)
     // Sol R1-2: an empty, non-numeric or zero entry is reported as 0 g, so the form drops its quote and selection
@@ -63,7 +51,7 @@ export function WeightInput({ gram, onChange, error }: { gram: number; onChange:
           <ToggleGroupItem value="kg">kg</ToggleGroupItem>
         </ToggleGroup>
         <div className="flex flex-wrap gap-1" aria-label="Pilihan cepat">
-          {[500, 1000, 2000, 5000].map((g) => (
+          {[500, 1000, 2000, 5000, 10000].map((g) => (
             <button
               key={g}
               type="button"
@@ -81,6 +69,20 @@ export function WeightInput({ gram, onChange, error }: { gram: number; onChange:
         </div>
       </div>
       {error ? <FieldError>{error}</FieldError> : <FieldDescription id={`${id}-h`} className={warn ? "text-warn" : undefined}>{warn ?? (unit === "kg" && gram > 0 ? `= ${gram.toLocaleString("id-ID")} g` : null)}</FieldDescription>}
+      {fix ? (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          className="w-fit self-start border-warn text-warn"
+          onClick={() => {
+            setUnit(fix.unit)
+            set(fmtForUnit(fix.gram, fix.unit), fix.unit)
+          }}
+        >
+          Ubah ke {fix.unit === "kg" ? `${fmtForUnit(fix.gram, "kg")} kg` : `${fix.gram.toLocaleString("id-ID")} g`}
+        </Button>
+      ) : null}
     </Field>
   )
 }

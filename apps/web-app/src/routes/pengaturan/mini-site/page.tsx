@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
-import { CheckIcon, CopyIcon, ExternalLinkIcon, GlobeIcon } from "lucide-react"
+import { POSTER_SIZE_MM, posterSvg, type PosterSize } from "@gx/thermal-print"
+import { CheckIcon, CopyIcon, ExternalLinkIcon, GlobeIcon, PrinterIcon, QrCodeIcon } from "lucide-react"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../../components/ui/table"
 import { AnchorButton, LinkButton } from "../../../components/admin/link-button"
@@ -7,6 +8,7 @@ import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { api, ApiError } from "../../../lib/api"
+import { printSvgHtml } from "../../../print/print"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
 import { Notice, readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
@@ -138,6 +140,7 @@ export function MiniSitePage() {
           {v.primaryHost !== v.platformHost ? <p className="text-xs text-muted-foreground">Alamat bawaan <span className="font-medium text-foreground">{v.platformHost}</span> tetap bisa dipakai.</p> : null}
         </div>
       </SectionCard>
+      <QrPoster outletName={w.tenant.name} host={v.primaryHost} />
       <SectionCard
         icon={GlobeIcon} title="Domain Sendiri"
         description="Pakai domain toko Anda, misalnya kirim.tokoanda.id, untuk mini-site gerai."
@@ -156,6 +159,21 @@ export function MiniSitePage() {
       </SectionCard>
       <Notice msg={msg} />
     </SettingsLayout>
+  )
+}
+
+function QrPoster({ outletName, host }: { outletName: string; host: string }) {
+  const [size, setSize] = useState<PosterSize>("A4")
+  return (
+    <SectionCard icon={QrCodeIcon} title="Poster QR loket" description="Tempel di loket agar pelanggan bisa membuka mini-site dengan kamera HP.">
+      <div className="flex flex-wrap items-center gap-3">
+        <ChoiceGroup label="Ukuran poster" value={size} onValueChange={setSize} choices={[{ value: "A4" as const, label: "A4" }, { value: "A5" as const, label: "A5" }]} />
+        <Button type="button" variant="outline" onClick={() => printSvgHtml(posterSvg({ outletName, host, size }), POSTER_SIZE_MM[size], `Poster QR ${outletName}`)}>
+          <PrinterIcon aria-hidden /> Cetak Poster QR
+        </Button>
+      </div>
+      <p className="mt-2 text-xs text-muted-foreground">Pilih kertas {size} di dialog cetak. Jika alamat mini-site berubah, cetak poster baru.</p>
+    </SectionCard>
   )
 }
 

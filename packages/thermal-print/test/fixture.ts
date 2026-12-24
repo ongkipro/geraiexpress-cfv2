@@ -18,6 +18,7 @@ export const codDropship: LabelData = {
   actualWeightGram: 1200,
   billableWeightGram: 2000,
   dims: "30×20×15 cm",
+  volumetric: { divisor: 6000, gram: 1500 },
   insuranceIdr: null,
   remark: "Rekam video saat buka paket untuk klaim",
   trackingUrl: "berkahjaya.geraimitra.com/lacak/8k4m2p7",

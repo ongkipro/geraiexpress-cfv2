@@ -16,7 +16,7 @@ import { mengantarSettings, pollOwnStatus, saveWebhookSecret, syncOwnSellerKey }
 import { searchAreas } from "../couriers/areas"
 import { geocodeIndonesia } from "../lib/geocode"
 import { projectFor } from "../dto/projection"
-import { escposBytes, initials, labelsPdf, labelSvg, qrSvg, rollLines, rollText, suratJalanPdf } from "@gx/thermal-print"
+import { escposBytes, initials, labelsPdf, labelSvg, proofPage, qrSvg, receiptLines, renderPdf, renderSvg, rollLines, rollText, suratJalanPdf } from "@gx/thermal-print"
 import { resolvePartnerClient } from "../mengantar/factory"
 import { cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import type { ContactOp, GeraiVaultDO, TicketsOp } from "../do/gerai-vault"
@@ -1051,12 +1051,14 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const slugs = Array.isArray(b.slugs) ? [...new Set((b.slugs as unknown[]).filter((x): x is string => typeof x === "string" && /^[0-9a-hjkmnp-tv-z]{7}$/.test(x)))] : []
     const format = (FORMATS as readonly string[]).includes(String(b.format)) ? (b.format as (typeof FORMATS)[number]) : "label_10x15_with_stub"
     const preview = b.preview === true
+    // `part: "proof"` = the sender's stub (100×50 mm) or 58 mm receipt alone, for a paid INV; never counted as a print.
+    const proof = b.part === "proof"
     const vault = vaultFor(c.env, m.tenantId)
-    const r = await vault.preparePrint(m.tenantId, { slugs, reason: typeof b.reason === "string" ? b.reason : undefined, actorId: c.get("session").user.id, trackingHost: await trackingHost(c), record: !preview && !isDemoTenantSlug(m.tenantSlug) })
+    const r = await vault.preparePrint(m.tenantId, { slugs, reason: typeof b.reason === "string" ? b.reason : undefined, actorId: c.get("session").user.id, trackingHost: await trackingHost(c), record: !preview && !isDemoTenantSlug(m.tenantSlug), proof })
     if (!r.ok) return vaultErr(r)
     if (r.value.items.length === 0) throw new AppError(409, r.value.refused[0]?.code ?? "NOTHING_TO_PRINT", r.value.refused[0]?.message ?? "Tidak ada label yang bisa dicetak.")
     // Attach uploaded outlet logo (when present and non-dropship) so both SVG preview and 100 mm PDF show the gerai mark.
-    if (format !== "roll_58mm" && r.value.items.some((it) => it.outlet !== null)) {
+    if (format !== "roll_58mm" && !proof && r.value.items.some((it) => it.outlet !== null)) {
       const logoRef = await vault.minisiteLogo(m.tenantId).catch(() => null)
       if (logoRef?.ok && logoRef.value) {
         const obj = await c.env.BUCKET.get(logoRef.value.key).catch(() => null)
@@ -1080,16 +1082,17 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
       }
     }
     if (format === "roll_58mm") {
-      if (b.as === "text") return ok({ lines: r.value.items.map((d) => rollText(d)), styled: r.value.items.map((d) => rollLines(d)), refused: r.value.refused })
-      const bytes = new Uint8Array(r.value.items.flatMap((d) => [...escposBytes(rollLines(d), b.density === "tebal" ? "tebal" : "normal")]))
+      const roll = proof ? receiptLines : rollLines
+      if (b.as === "text") return ok({ lines: r.value.items.map((d) => rollText(d, roll(d))), styled: r.value.items.map(roll), refused: r.value.refused })
+      const bytes = new Uint8Array(r.value.items.flatMap((d) => [...escposBytes(roll(d), b.density === "tebal" ? "tebal" : "normal")]))
       return new Response(bytes, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store", "x-refused": String(r.value.refused.length) } })
     }
     if (b.as === "svg") {
-      const svg = labelSvg(r.value.items[0]!, format)
+      const svg = proof ? renderSvg(proofPage(r.value.items[0]!)) : labelSvg(r.value.items[0]!, format)
       return new Response(svg, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "no-store", "x-refused": String(r.value.refused.length) } })
     }
-    const pdf = labelsPdf(r.value.items, format)
-    return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="label-${slugs.length === 1 ? slugs[0] : "massal"}.pdf"`, "cache-control": "no-store", "x-refused": String(r.value.refused.length) } })
+    const pdf = proof ? renderPdf(r.value.items.map(proofPage)) : labelsPdf(r.value.items, format)
+    return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${proof ? "bukti" : "label"}-${slugs.length === 1 ? slugs[0] : "massal"}.pdf"`, "cache-control": "no-store", "x-refused": String(r.value.refused.length) } })
   })
   r("GET", "/print/list", "app_member", "role", async (c) => {
     const m = c.get("membership")!

@@ -39,6 +39,8 @@ export interface LabelData {
   actualWeightGram: number
   billableWeightGram: number
   dims: string | null // "30×20×15 cm"
+  /** Volumetric weight of `dims` at the divisor frozen in the quote; absent/null = not known, never recomputed here. */
+  volumetric?: { divisor: number; gram: number } | null
   insuranceIdr: number | null
   remark: string // unboxing remark, may be ""
   trackingUrl: string // "berkahjaya.geraimitra.com/lacak/8k4m2p7"
@@ -61,4 +63,7 @@ export interface LabelData {
 export const idr = (n: number) => `Rp ${n.toLocaleString("id-ID")}`.replace(/\u00a0/g, " ")
 export const groupAwb = (awb: string) => awb.replace(/(.{4})(?=.)/g, "$1 ")
 export const kg = (g: number) => `${(g / 1000).toLocaleString("id-ID", { maximumFractionDigits: 3 })} kg`
+/** Volumetric math as two parts (`30×20×15 / 6000`, `1,5 kg`), or null without dimensions or a frozen divisor. */
+export const volumeMath = (d: Pick<LabelData, "dims" | "volumetric">): { formula: string; result: string } | null =>
+  d.dims && d.volumetric ? { formula: `${d.dims.replace(/ cm$/, "")} / ${d.volumetric.divisor}`, result: kg(d.volumetric.gram) } : null
 export const grams = (g: number) => `${g.toLocaleString("id-ID")} g`

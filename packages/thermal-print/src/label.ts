@@ -10,7 +10,7 @@ import { encode } from "uqr"
 import { code128Modules, totalModules } from "./code128"
 import { COURIER_MARKS, courierMarkKey } from "./courier-marks"
 import { PdfPage, renderPdf, renderSvg, textWidthMm, wrapMm } from "./pdf"
-import { FORMAT_SIZE_MM, groupAwb, idr, kg, type LabelData, type LabelFormat } from "./model"
+import { FORMAT_SIZE_MM, groupAwb, idr, kg, volumeMath, type LabelData, type LabelFormat } from "./model"
 
 export const QUIET_ZONE_MM = 3
 export const BAR_HEIGHT_MM = 15
@@ -340,15 +340,21 @@ export function chargeLines(items: string[], widthMm: number, sizePt: number): s
   return lines
 }
 
-function stubBlock(p: PdfPage, d: LabelData, y0: number) {
+const STUB_H = 50
+
+/** 100×50 mm sender stub from `y0`; the cut line is drawn only when a parcel label sits above it. */
+function stubBlock(p: PdfPage, d: LabelData, y0: number, cutLine: boolean) {
   const s = d.stub
+  const bottom = y0 + STUB_H
   // Cut line at y0 with clean white gap around the label so dashes never cross the words.
   const cutY = y0
-  for (let x = PAD; x < W - PAD; x += 2.6) {
-    if (x > 37 && x < 63) continue
-    p.rect(x, cutY, 1.5, 0.3)
+  if (cutLine) {
+    for (let x = PAD; x < W - PAD; x += 2.6) {
+      if (x > 37 && x < 63) continue
+      p.rect(x, cutY, 1.5, 0.3)
+    }
+    p.text(W / 2, cutY + 1.0, 6.2, "POTONG DI SINI", { font: "B", align: "center" })
   }
-  p.text(W / 2, cutY + 1.0, 6.2, "POTONG DI SINI", { font: "B", align: "center" })
 
   // Header row: BUKTI KIRIM · INV + Brand/Outlet name
   let y = cutY + 6.2
@@ -365,6 +371,11 @@ function stubBlock(p: PdfPage, d: LabelData, y0: number) {
   y += 3.4
   p.text(PAD, y, 7.2, clampText(`Tujuan: ${d.recipient.name} (${d.destinationFallback}) · Tagih ${kg(d.billableWeightGram)}`, IW, 7.2, "R"))
   y += 3.4
+  const vol = volumeMath(d)
+  if (vol) {
+    p.text(PAD, y, 7.2, `Berat ${kg(d.actualWeightGram)} · Volume ${vol.formula} = ${vol.result}`)
+    y += 3.4
+  }
 
   // Charge lines: items wrap within the 94 mm content width so nothing clips even with max service fee + promo.
   const charges =
@@ -399,7 +410,7 @@ function stubBlock(p: PdfPage, d: LabelData, y0: number) {
   }
 
   // Stub QR anchored cleanly at bottom-right (up to 14 mm for effortless phone-camera scanning on thermal paper).
-  const maxQrY = 150 - PAD
+  const maxQrY = bottom - PAD
   const minQrY = boxY + boxH + 1.2
   const qr = Math.max(12, Math.min(14, maxQrY - minQrY))
   const qrX = W - PAD - qr
@@ -418,11 +429,11 @@ function stubBlock(p: PdfPage, d: LabelData, y0: number) {
     if (i) y += 3.0
     p.text(PAD, y, 7.1, line)
   }
-  if (d.outlet?.whatsapp && y + 3.0 <= 147.2) {
+  if (d.outlet?.whatsapp && y + 3.0 <= bottom - 2.8) {
     y += 3.1
     p.text(PAD, y, 6.8, `WA gerai: ${d.outlet.whatsapp}`)
   }
-  if (y + 3.0 <= 147.5) {
+  if (y + 3.0 <= bottom - 2.5) {
     y += 3.0
     p.text(PAD, y, 6.4, "Simpan bukti ini sebagai tanda terima & klaim")
   }
@@ -433,7 +444,14 @@ export function labelPage(d: LabelData, format: Exclude<LabelFormat, "roll_58mm"
   const p = new PdfPage(size.w, size.h)
   const roomy = format === "label_10x15"
   parcelSticker(p, d, roomy)
-  if (format === "label_10x15_with_stub") stubBlock(p, d, 100)
+  if (format === "label_10x15_with_stub") stubBlock(p, d, 100, true)
+  return p
+}
+
+/** Proof-only page (100×50 mm): the sender stub alone, never a parcel label or an AWB barcode. */
+export function proofPage(d: LabelData): PdfPage {
+  const p = new PdfPage(W, STUB_H)
+  stubBlock(p, d, 0, false)
   return p
 }
 

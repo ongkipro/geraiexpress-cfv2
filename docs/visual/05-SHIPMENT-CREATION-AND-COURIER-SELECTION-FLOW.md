@@ -196,5 +196,5 @@ Pos and SPX).
  `Cetak Ulang Label (sudah dicetak 1x · 14:22)` and asks for a reason.
  Bluetooth failure → [Buka PDF / Cetak Sistem] in the same drawer; the AWB is never lost.
  Unpaid INV (`Bayar nanti`) prints with the stub/receipt line `BELUM DIBAYAR`; marking it paid later offers
- `Cetak ulang bukti` (stub or 58 mm receipt only, never a second parcel label).
+ `Cetak Ulang Bukti` (stub or 58 mm receipt only, never a second parcel label) in the INV page's payment row.
 ```

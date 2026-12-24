@@ -16,6 +16,10 @@ test("Domain Sendiri: tambah, lihat record DNS, periksa lagi, hapus", async ({ p
   const domain = `${slug}-${info.project.name.replace(/[^a-z0-9]/g, "")}.id`
   await page.goto(`${APP}/pengaturan/mini-site`)
   await expect(page.getByRole("heading", { name: "Mini-Site", level: 1 }).last()).toBeVisible()
+  // Counter QR poster: one browser print page in the chosen paper size.
+  await page.getByRole("radio", { name: "A5" }).click()
+  await page.getByRole("button", { name: "Cetak Poster QR" }).click()
+  await expect(page.locator('iframe[data-print-frame="label"]')).toHaveCount(1)
   await page.getByLabel("Domain").fill(domain)
   await expect(page.getByRole("radio", { name: new RegExp(`^${domain.replace(".", "\\.")} \\(www`) })).toHaveAttribute("aria-checked", "true")
   await page.getByRole("button", { name: "Tambah Domain" }).click()

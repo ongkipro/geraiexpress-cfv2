@@ -1,5 +1,6 @@
+import { encode } from "uqr"
 import { describe, expect, it } from "vitest"
-import { code128Values, COLS, drawBarcode, escposBytes, labelPage, labelsPdf, labelSvg, MM, PdfPage, QUIET_ZONE_MM, rollLines, rollText, splitUrl, textWidthMm } from "../src"
+import { code128Values, COLS, drawBarcode, escposBytes, labelPage, labelsPdf, labelSvg, MM, PdfPage, posterPage, proofPage, QUIET_ZONE_MM, receiptLines, rollLines, rollText, splitUrl, textWidthMm } from "../src"
 import { codDropship, nonCodStandard } from "./fixture"
 import { wrapWords } from "../src/roll58"
 
@@ -228,5 +229,74 @@ describe("58 mm word wrap", () => {
     expect(rows.every((r) => r.length <= 24)).toBe(true)
     expect(rows[5]!.endsWith("...")).toBe(true)
     expect(wrapWords(seven, 24, 7).join(" ")).toBe(seven)
+  })
+})
+
+describe("volumetric math (PR-05)", () => {
+  it("prints P×L×T / divisor = result on the stub and the receipt, and nothing when the divisor is unknown", () => {
+    expect(texts0(labelPage(codDropship, "label_10x15_with_stub"))).toContain("Berat 1,2 kg · Volume 30×20×15 / 6000 = 1,5 kg")
+    const t = rollText(codDropship).map((l) => l.trimEnd())
+    const i = t.indexOf("Berat    : 1.200 g")
+    expect(t.slice(i, i + 4)).toEqual(["Berat    : 1.200 g", "Volume   : 30x20x15 / 6000", "           = 1,5 kg", "Tagih    : 2 kg"])
+    const largest = rollText({ ...codDropship, dims: "300×300×300 cm", volumetric: { divisor: 4000, gram: 6_750_000 } })
+    expect(largest.map((l) => l.trimEnd())).toContain("Volume   : 300x300x300 / 4000")
+    for (const none of [{ ...codDropship, volumetric: null }, { ...codDropship, dims: null }]) {
+      expect(rollText(none).join()).not.toContain("Volume")
+      expect(texts0(labelPage(none, "label_10x15_with_stub")).join()).not.toContain("Volume")
+    }
+  })
+})
+
+describe("proof-only reprint (visual 05 §4)", () => {
+  const late = { ...nonCodStandard, stub: { ...nonCodStandard.stub, reprint: true } }
+  it("100×50 mm stub: paid proof without a barcode, cut line or recipient address, everything inside the page", () => {
+    for (const d of [late, codDropship, { ...codDropship, trackingUrl: "tokosembakoberkahjayamakmurabcd.geraimitra.com/lacak/8k4m2p7", stub: { ...codDropship.stub, packingIdr: 5000, serviceFeeIdr: 200000, promoIdr: 2000 } }]) {
+      const page = proofPage(d)
+      expect([page.widthMm, page.heightMm]).toEqual([100, 50])
+      const t = texts0(page).join("\n")
+      expect(t).not.toContain("POTONG DI SINI")
+      expect(t).not.toContain(d.recipient.street)
+      expect(page.ops.some((o) => o.kind === "rect" && o.h >= 5.5)).toBe(false) // no Code 128 bars
+      for (const o of page.ops) {
+        if (o.kind === "text") expect(o.y, o.text).toBeLessThanOrEqual(49)
+        if (o.kind === "rect") expect(o.y + o.h).toBeLessThanOrEqual(50)
+      }
+    }
+    expect(texts0(proofPage(late)).join("\n")).toContain("(ULANG)")
+    expect(texts0(proofPage(late)).join("\n")).toContain("LUNAS · TUNAI Rp 50.000")
+  })
+  it("58 mm receipt is exactly the lower half of the roll, without the AWB barcode", () => {
+    const roll = rollLines(late)
+    const receipt = receiptLines(late)
+    expect(roll.slice(-receipt.length)).toEqual(receipt)
+    expect(receipt.some((l) => "barcode" in l)).toBe(false)
+    expect(receipt.at(-1)).toEqual({ cut: true })
+  })
+})
+
+describe("counter QR poster (visual 08 §2.3)", () => {
+  it("A4 and A5: outlet name, address and QR stay inside the page with a quiet zone", () => {
+    for (const [size, w, h] of [["A4", 210, 297], ["A5", 148, 210]] as const) {
+      for (const outletName of ["Berkah Jaya", "Gerai Sembako dan Ekspedisi Berkah Jaya Makmur Cabang Cimahi"]) {
+        const page = posterPage({ outletName, host: "toko-sembako-berkah-jaya-makmur.geraimitra.com", size })
+        expect([page.widthMm, page.heightMm]).toEqual([w, h])
+        const texts = page.ops.filter((o): o is Extract<(typeof page.ops)[number], { kind: "text" }> => o.kind === "text")
+        for (const t of texts) expect(textWidthMm(t.text, t.size, t.font), t.text).toBeLessThanOrEqual(w * 0.88)
+        const all = texts.map((t) => t.text).join(" ")
+        for (const word of outletName.split(" ")) expect(all).toContain(word)
+        expect(all.replace(/ /g, "")).toContain("toko-sembako-berkah-jaya-makmur.geraimitra.com")
+        expect(all).not.toMatch(/geraiexpress/i)
+        const cells = page.ops.filter((o): o is Extract<(typeof page.ops)[number], { kind: "rect" }> => o.kind === "rect")
+        const top = Math.min(...cells.map((c) => c.y))
+        const bottom = Math.max(...cells.map((c) => c.y + c.h))
+        // Every drawn module is the encoder's module for the mini-site address.
+        const { data } = encode("https://toko-sembako-berkah-jaya-makmur.geraimitra.com", { ecc: "M", border: 0 })
+        const left = Math.min(...cells.map((c) => c.x))
+        const drawn = new Set(cells.map((c) => `${Math.round((c.y - top) / c.h)},${Math.round((c.x - left) / c.w)}`))
+        expect(drawn).toEqual(new Set(data.flatMap((row, r) => row.flatMap((on, col) => (on ? [`${r},${col}`] : [])))))
+        const quiet = cells[0]!.w * 4
+        for (const t of texts) expect(t.y < top - quiet || t.y - t.size * 0.3528 > bottom + quiet, t.text).toBe(true)
+      }
+    }
   })
 })

@@ -69,8 +69,10 @@ Tanggal  : 12/11/2026 14:22 WIB
 Kurir    : J&T EZ
 No. Resi : JX8829104412
 Tujuan   : Rina K. (Coblong BDG)
-Berat    : 1.200g / Vol 1.500g
-           (Masuk tarif 2 kg)
+Berat    : 1.200 g
+Volume   : 30x20x15 / 6000
+           = 1,5 kg
+Tagih    : 2 kg
 --------------------------------
 Ongkos Kirim         Rp   24.000
 Asuransi                       -
@@ -122,7 +124,7 @@ Kembali              Rp   23.000
 
 - `BELUM DIBAYAR` is printed inverted (white on black) so neither the sender nor the cashier mistakes an unpaid
   receipt for a paid one. When the INV is later marked paid, `Cetak Ulang` prints the receipt with the paid line
-  and `Dicetak ulang` under the INV number; the old paper is not valid proof of payment.
+  and `(ULANG)` after the INV number, and `Cetak Ulang Bukti` prints the receipt or stub alone (§3.5); the old paper is not valid proof of payment.
 - The parcel label never shows payment status (it is a customer–outlet matter, not a courier one).
 
 ### 2.2 `COD BARANG` Variation Block (What Changes on Paper)
@@ -318,6 +320,17 @@ Uses the extra 50 mm for a two-line item/weight block and a separate sender line
   page; 100 mm printers are driven through the OS print driver. No TSPL or raster path exists. `print_count` and
   `first_printed_at` track duplicates (§5).
 - No A4 label layout exists (A4 is used only for the Surat Jalan manifest).
+
+### 3.5 Volumetric line and proof-only print
+
+- **Volumetric math (PR-05):** when the quote has dimensions, the stub prints
+  `Berat 1,2 kg · Volume 30×20×15 / 6000 = 1,5 kg` and the 58 mm receipt prints the `Berat / Volume / Tagih` lines of
+  §2.1. The divisor and dimensions come from the frozen quote; the billed weight is printed as frozen, never
+  recomputed.
+- **`Cetak Ulang Bukti`:** the stub alone on a `100×50 mm` page, or the receipt half of the 58 mm roll when that is the
+  outlet's default format. No parcel label or AWB barcode, always marked `(ULANG)`, same masking as the first print.
+  Only for a paid INV; it does not change `print_count` or `first_printed_at` and asks for no reason. Without
+  Bluetooth the 58 mm receipt goes to the browser print dialog.
 
 ## 4. Four Masking Presets — Exact Paper Matrix
 
