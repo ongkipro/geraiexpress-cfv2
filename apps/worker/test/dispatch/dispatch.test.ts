@@ -537,6 +537,23 @@ describe("pay-unpaid batch fence (Sol delta B-1 / C-1)", () => {
     expect((await detail(t.cookie, a)).shipment).toMatchObject({ dispatch_state: "issued" })
   })
 
+  it("PAY_UNPAID_FAILED after only A was paid: A is issued, B stays held and may be paid by the next click", async () => {
+    const { t, a, b, batch } = await twoHeldInOneBatch("pagarsebagian")
+    mockSeller.balanceIdr = 100_000
+    const calls = mockSeller.payUnpaidCalls
+    // Only A belongs to the batch at Mengantar while the run fails, so B is left unpaid and readable.
+    mockCreated.get(batch.codeB)!.batch_id = "other-batch"
+    mockFaults.payUnpaid = "failed_after_pay"
+    const res = await post(`/shipments/${b}/pay-unpaid`, t.cookie, {})
+    expect(res.status).toBe(402)
+    expect((await detail(t.cookie, a)).shipment).toMatchObject({ dispatch_state: "issued", awb_number: expect.any(String) })
+    expect((await detail(t.cookie, b)).shipment).toMatchObject({ dispatch_state: "provider_unpaid_hold", awb_number: null })
+    mockCreated.get(batch.codeB)!.batch_id = batch.id
+    expect((await post(`/shipments/${b}/pay-unpaid`, t.cookie, {})).status).toBe(200)
+    expect((await detail(t.cookie, b)).shipment).toMatchObject({ dispatch_state: "issued" })
+    expect(mockSeller.payUnpaidCalls).toBe(calls + 2)
+  })
+
   it("paid through A with B unreadable: a later call through B never clears the fence or pays again (Sol R2 #1)", async () => {
     const { t, a, b, batch } = await twoHeldInOneBatch("pagarterbayar")
     mockSeller.balanceIdr = 100_000

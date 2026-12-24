@@ -37,7 +37,7 @@ interface Detail {
   quote: (Record<string, unknown> & { service_code: string; billable_weight_gram: number; expires_at: number; cod_fee_idr: number }) | null
   sender: Contact | null
   recipient: Contact | null
-  receipts: Array<{ id: string; event: string; amount_idr: number; method: string; created_at: number }>
+  receipts: Array<{ id: string; event: string; amount_idr: number; method: string; created_at: number; voids_receipt_id?: string | null }>
   events: ShipmentEvent[]
   preflight?: { balance_sufficient: boolean | null; synced_balance_idr?: number | null; estimated_debit_idr?: number | null }
 }
@@ -855,7 +855,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                 const tone = isVoid || isVoidPayout ? "text-danger" : isPayout ? "text-primary" : "text-safe"
                 const prefix = isVoid || isPayout ? "-" : ""
                 return (
-                  <li key={rc.id} className="flex items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 tabular-nums">
+                  <li key={rc.id} className="flex flex-wrap items-center justify-between gap-2 py-2 first:pt-0 last:pb-0 tabular-nums">
                     <div>
                       <span className="font-medium">{title}</span>
                       <span className="block text-xs text-muted-foreground">{fmtWib(rc.created_at)} WIB</span>
@@ -863,6 +863,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                     <span className={`font-semibold ${tone}`}>
                       {prefix}{rp(rc.amount_idr)}
                     </span>
+                    {owner && isPayout && !d.receipts.some((x) => x.voids_receipt_id === rc.id) ? <VoidPayout slug={s.slug} receiptId={rc.id} reload={reload} /> : null}
                   </li>
                 )
               })}
@@ -1010,6 +1011,45 @@ function Reveal({ slug, preset }: { slug: string; preset: MaskPreset }) {
         {error ? <FieldError>{error}</FieldError> : <FieldDescription>Minimal 5 karakter.</FieldDescription>}
       </Field>
       <div className="flex gap-2"><Button type="submit" disabled={pending || reason.trim().length < 5}>{pending ? "Membuka…" : "Buka"}</Button><Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>Batal</Button></div>
+    </form>
+  )
+}
+
+/** Owner-only reversal of one recorded sender payout (spec 03 §1.2, `void_sender_payout`); corrects the record only. */
+function VoidPayout({ slug, receiptId, reload }: { slug: string; receiptId: string; reload: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [reason, setReason] = useState("")
+  const [error, setError] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  const [key] = useState(newKey)
+  if (!open) return <div className="w-full"><Button variant="outline" size="sm" className="max-md:h-11" onClick={() => setOpen(true)}>Batalkan pencairan</Button></div>
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault()
+        if (pending || reason.trim().length < 5) return
+        setPending(true)
+        setError(null)
+        try {
+          const res = await fetch(`/api/app/shipments/${slug}/cod-payout`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify({ op: "void", receiptId, reason: reason.trim() }) })
+          const j = (await res.json().catch(() => null)) as { ok: boolean; error?: { message: string } } | null
+          if (j?.ok) reload()
+          else setError(j?.error?.message ?? "Pembatalan pencairan gagal dicatat.")
+        } catch {
+          setError("Koneksi terputus saat membatalkan pencairan. Coba lagi.")
+        } finally {
+          setPending(false)
+        }
+      }}
+      className="flex w-full flex-col gap-2"
+      noValidate
+    >
+      <Field data-invalid={error ? true : undefined}>
+        <FieldLabel htmlFor={`batal-cair-${receiptId}`}>Alasan membatalkan pencairan (dicatat)</FieldLabel>
+        <Input id={`batal-cair-${receiptId}`} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
+        {error ? <FieldError>{error}</FieldError> : <FieldDescription>Minimal 5 karakter. Hanya catatan gerai yang dikoreksi; uang yang sudah diserahkan tidak ikut kembali.</FieldDescription>}
+      </Field>
+      <div className="flex gap-2"><Button type="submit" disabled={pending || reason.trim().length < 5}>{pending ? "Menyimpan…" : "Ya, Batalkan Pencairan"}</Button><Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>Kembali</Button></div>
     </form>
   )
 }

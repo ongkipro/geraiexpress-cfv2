@@ -99,6 +99,43 @@ describe("unpaid recovery", () => {
     expect((await detail(t.cookie, slug)).shipment.dispatch_state).toBe("provider_unpaid_hold")
   })
 
+  it("PAY_UNPAID_FAILED after the order was paid: the read-back issues the AWB, never reported as failed", async () => {
+    const t = await checkoutGerai("pulihsebagian")
+    const slug = await held(t)
+    mockSeller.balanceIdr = 100_000
+    mockFaults.payUnpaid = "failed_after_pay"
+    expect((await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})).status).toBe(200)
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "issued", awb_number: expect.stringMatching(/^JT/) })
+    expect(mockSeller.payUnpaidCalls).toBe(1)
+  })
+
+  it("PAY_UNPAID_FAILED with the order still unpaid: reported as failed, then the next click pays with a new key", async () => {
+    const t = await checkoutGerai("pulihgagalbayar")
+    const slug = await held(t)
+    mockSeller.balanceIdr = 100_000
+    mockFaults.payUnpaid = "failed_before_pay"
+    const res = await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})
+    expect(res.status).toBe(402)
+    expect(await res.json()).toMatchObject({ error: { code: "PAY_UNPAID_FAILED" } })
+    const k1 = lastPayUnpaidKey.value
+    expect((await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})).status).toBe(200)
+    expect(lastPayUnpaidKey.value).not.toBe(k1)
+    expect((await detail(t.cookie, slug)).shipment.dispatch_state).toBe("issued")
+  })
+
+  it("PAY_UNPAID_FAILED with an unreadable order stays unknown: the next click only reads back, never pays blind", async () => {
+    const t = await checkoutGerai("pulihtakterbaca")
+    const slug = await held(t)
+    const code = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ c: string }>("SELECT mengantar_order_code AS c FROM shipments WHERE slug = ?", slug).one().c)
+    mockSeller.balanceIdr = 100_000
+    mockFaults.payUnpaid = "failed_after_pay"
+    mockFaults.readBackFailFor = new Set([code])
+    expect((await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})).status).toBe(409)
+    delete mockFaults.readBackFailFor
+    expect((await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})).status).toBe(200)
+    expect(mockSeller.payUnpaidCalls).toBe(1)
+  })
+
   it("top-up sync → held batch paid once by the system → AWB; owner notified; a second sync does not call again", async () => {
     const t = await checkoutGerai("pulihsatu")
     const slug = await held(t)

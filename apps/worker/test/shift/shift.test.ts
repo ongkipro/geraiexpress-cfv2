@@ -120,6 +120,9 @@ describe("sender COD payout (spec 03 §1.2)", () => {
     const tunaiPayout = list.find((r) => r.event === "sender_cod_payout" && r.method === "tunai" && r.id !== ns.receipt.id)!
     const v = await post(`/shipments/${slug}/cod-payout`, t.cookie, { op: "void", receiptId: tunaiPayout.id, reason: "salah nominal" }, "po-void-xxxx")
     expect(v.status).toBe(200)
+    // The INV detail links the reversal to its payout, so the owner's screen offers it only once.
+    const linked = ((await (await appGet(`/shipments/${slug}`, t.cookie)).json()) as { data: { receipts: Array<{ event: string; voids_receipt_id: string | null }> } }).data.receipts
+    expect(linked.filter((r) => r.event === "void_sender_payout").map((r) => r.voids_receipt_id)).toContain(tunaiPayout.id)
     const tot = (await view(t.cookie)).totals as { codPayoutTunai: number; expectedCash: number; tunaiIn: number; voidTunai: number }
     expect(tot).toMatchObject({ codPayoutTunai: 0, expectedCash: 200000 })
     // The displayed lines add up to the drawer: Modal + Tunai masuk − Void − Pencairan COD = Seharusnya di laci.

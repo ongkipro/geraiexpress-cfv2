@@ -1468,6 +1468,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     let payError: string | null = unresolved ? "previous attempt unresolved" : null
     // Read before this call's own answer is recorded: an earlier attempt of the batch that Mengantar accepted.
     let accepted = acceptedBatchPay(sql, s.mengantar_batch_object_id)
+    let partial = false
     try {
       if (!unresolved) {
         await client.payUnpaid(s.courier_code as Courier, s.mengantar_batch_object_id!, providerKey)
@@ -1480,11 +1481,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const nothingToPay = /no unpaid orders/i.test(e.message ?? "")
       // The same key still running, or a first run that never finished (it may have paid part of the batch): unknown.
       const unknownRun = e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS" || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED"
+      // The run ended with an error, but orders paid before it keep their AWB: the read-back below tells which.
+      partial = e.status === 400 && (e.code === "PAY_UNPAID_FAILED" || (!e.code && /^error on payunpaid/i.test(e.message ?? "")))
       // Mengantar answered this key for certain (an unresolved key is never run again; a decided 4xx, e.g. a low balance,
       // would be replayed to every retry): retire it. 401/403/408/429 are refused before the key is looked at.
       const decided = e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED" || e.idempotentReplayed === true || (!e.ambiguous && !unknownRun && typeof e.status === "number" && e.status >= 400 && e.status < 500 && ![401, 403, 408, 429].includes(e.status))
       if (decided) sql.exec("UPDATE dispatch_journal SET request_json = json_set(request_json, '$.retired', 1) WHERE idempotency_key = ?", idem)
-      if (!nothingToPay && !unknownRun && !e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500) {
+      if (!nothingToPay && !unknownRun && !partial && !e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500) {
         this.ctx.storage.transactionSync(() => sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", `${e.code}: ${e.message}`.slice(0, 300), Date.now(), idem))
         // Live Mengantar production returns HTTP 400 `{"success":false,"message":"balance is not enough"}` with no `code` (TASK-604).
         const lowBal = e.code === "INSUFFICIENT_BALANCE" || /balance.*not.*enough|insufficient.*balance|saldo.*tidak.*cukup/i.test(e.message ?? "")
@@ -1516,17 +1519,20 @@ export class GeraiVaultDO extends DurableObject<Env> {
     let siblingsUnknown = false
     // Paid, or a read-back-only call: every held sibling is read back too (an unknown attempt is cleared only when
     // the WHOLE batch reads back unpaid; any paid or unreadable member keeps the batch read-back-only).
-    if (item?.cnote_no || unresolved) {
+    if (item?.cnote_no || unresolved || partial) {
       for (const sib of siblings) {
         const it = sib.mengantar_order_code ? await client.getOrder({ orderId: sib.mengantar_order_code }).catch(() => null) : null
         if (it?.cnote_no) siblingItems.push({ slug: sib.slug, item: it })
         // Unreadable, or readable without an AWB while the batch is known paid (Mengantar's view may lag): unresolved.
-        else if (!it || item?.cnote_no) siblingsUnknown = true
+        // After a payment that failed midway, a member readable as unpaid is simply still unpaid.
+        else if (!it || it.isPaid === true || (item?.cnote_no && !partial)) siblingsUnknown = true
       }
     }
     // Members already recorded as issued from this batch mean the batch was paid.
     const issuedLocally = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM shipments WHERE mengantar_batch_object_id = ? AND dispatch_state = 'issued'", s.mengantar_batch_object_id).one().n > 0
     const at = Date.now()
+    // A failed run whose whole batch is readable: what has no AWB was not paid, and the next click may pay it.
+    const stillUnpaid = partial && !!item && !item.cnote_no && !accepted && !siblingsUnknown
     const batchSlugs = "SELECT slug FROM shipments WHERE mengantar_batch_object_id = ?"
     this.ctx.storage.transactionSync(() => {
       for (const sib of siblingItems) recordOutcome(sql, sib.slug, idem, { kind: "issued", item: sib.item, batchId: s.mengantar_batch_object_id, batchCode: sib.item.batch ?? null }, latestQuote(sql, sib.slug)?.cod_fee_idr ?? 0, at)
@@ -1541,6 +1547,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // The whole batch read back cleanly and still unpaid, and no attempt was accepted: the earlier attempts did not
         // pay — the next click may pay.
         sql.exec(`UPDATE dispatch_journal SET state = 'failed', error = 'read back: still unpaid', updated_at = ? WHERE slug IN (${batchSlugs}) AND op = 'pay_unpaid' AND state IN ('in_flight','unknown')`, at, s.mengantar_batch_object_id)
+      } else if (stillUnpaid) {
+        sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", payError, at, idem)
       } else if (unresolved) {
         // Some member is paid or unreadable: stay read-back-only (this attempt stays unknown too; never pay again).
         sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = ?, updated_at = ? WHERE idempotency_key = ?", accepted ? "accepted earlier; no AWB on read-back" : "batch read-back incomplete", at, idem)
@@ -1550,10 +1558,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
         sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = ?, result_json = ?, updated_at = ? WHERE idempotency_key = ?", payError ?? "paid; no AWB on read-back", accepted ? '{"accepted":true}' : null, at, idem)
       }
     })
-    this.scheduleFinanceSync(Date.now())
+    // Nothing was paid: no sync (it would pay again every minute while the provider error lasts).
+    if (!stillUnpaid || siblingItems.length) this.scheduleFinanceSync(Date.now())
     await this.armOutbox()
     const after = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
     if (after?.dispatch_state !== "issued") {
+      if (stillUnpaid) return { ok: false, error: { status: 402, code: "PAY_UNPAID_FAILED", message: "Pembayaran ke Mengantar gagal." } }
       if (accepted) return { ok: false, error: { status: 409, code: "AWB_PENDING", message: "Mengantar sudah menerima pembayaran, tetapi resi belum terbit. Sistem memeriksa ulang otomatis; jangan bayar lagi." } }
       return { ok: false, error: { status: 409, code: "STILL_UNPAID", message: "Resi belum terbit. Periksa saldo Mengantar lalu coba lagi." } }
     }
@@ -1913,7 +1923,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         let cursor: string | null = mark ? saved.c : null
         if (!mark) {
           // First pass: from the oldest row not yet final (its changes cannot predate its creation), else from now.
-          const lo = sql.exec<{ lo: number | null }>("SELECT MIN(provider_created_at) AS lo FROM mengantar_invoice_mirror WHERE status IS NULL OR status NOT IN ('statusCleared','statusExpired')").one().lo
+          const lo = sql.exec<{ lo: number | null }>("SELECT MIN(provider_created_at) AS lo FROM mengantar_invoice_mirror WHERE status IS NULL OR status NOT IN ('statusCleared','statusExpired','statusFailed')").one().lo
           mark = new Date((lo ?? now) - 5 * 60_000).toISOString()
         }
         // `seen`: the newest change read so far in an unfinished pass (kept across runs, so a capped pass moves on).
@@ -1921,6 +1931,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         do {
           // Every change counts here (each paid batch too): 100 a page, up to 10 pages a run.
           const page = await client.invoices({ cursor, size: 100, updatedSince: mark })
+          topBalance = roundIdr(page.balance) ?? topBalance
           result.pages++
           this.ctx.storage.transactionSync(() => {
             for (const item of page.data) {
@@ -1937,25 +1948,39 @@ export class GeraiVaultDO extends DurableObject<Env> {
       } else {
         // Newest first until a fully known final page; then, with the remaining page budget, continue an unfinished
         // backfill from the stored cursor (a capped history is completed over the next runs, never orphaned).
-        const readPage = async (cursor: string | null) => {
+        // The place to continue is saved with each page: a page that fails later never orphans the older history.
+        const readPage = async (cursor: string | null, resumeAt: (next: string | null, hasNew: boolean) => string | null) => {
           const page = await client.invoices({ cursor, size: 50 })
-          if (cursor === null && topBalance === null) topBalance = roundIdr(page.balance)
+          topBalance = roundIdr(page.balance) ?? topBalance
           result.pages++
           let allKnownFinal = page.data.length > 0
+          let hasNew = false
           this.ctx.storage.transactionSync(() => {
             for (const item of page.data) {
               const prior = sql.exec<{ status: string | null }>("SELECT status FROM mengantar_invoice_mirror WHERE invoice_id = ?", String((item as { _id?: string })._id ?? "")).toArray()[0]
               const o = applyInvoice(sql, item as Record<string, unknown>, now)
               this.tallyInvoice(result, o)
+              if (!prior) hasNew = true
               if (!prior || !FINAL_STATUSES.has(prior.status ?? "")) allKnownFinal = false
             }
+            sql.exec("UPDATE finance_sync_state SET backfill_cursor = ? WHERE id = 1", resumeAt(page.nextCursor || null, hasNew))
           })
-          return { next: page.nextCursor ?? null, allKnownFinal }
+          return { next: page.nextCursor || null, allKnownFinal }
         }
         let cursor: string | null = null
-        let backfill = sql.exec<{ c: string | null }>("SELECT backfill_cursor AS c FROM finance_sync_state WHERE id = 1").one().c
+        const st = sql.exec<{ c: string | null; ok: number | null }>("SELECT backfill_cursor AS c, last_ok_at AS ok FROM finance_sync_state WHERE id = 1").one()
+        let backfill = st.c
+        // History complete before this run: a catch-up interrupted now may later stop at the first fully known page
+        // instead of reading the whole history again. The key names the saved cursor this holds for.
+        const kv = this.ctx.storage.kv
+        const complete = st.c === null && st.ok !== null
         for (;;) {
-          const r = await readPage(cursor)
+          // Only a page with unseen rows moves the saved place up; it then also covers any older unfinished backfill.
+          const r = await readPage(cursor, (next, hasNew) => {
+            if (!hasNew || !next) return backfill
+            if (complete) kv.put("finance_catch_up", next)
+            return next
+          })
           cursor = r.next
           if (!cursor || r.allKnownFinal) break
           if (result.pages >= 5) {
@@ -1964,15 +1989,21 @@ export class GeraiVaultDO extends DurableObject<Env> {
           }
         }
         while (backfill && result.pages < 5) {
-          const r = await readPage(backfill)
-          backfill = r.next
+          const catchUp = kv.get("finance_catch_up") === backfill
+          const r = await readPage(backfill, (next) => {
+            if (catchUp && next) kv.put("finance_catch_up", next)
+            return next
+          })
+          backfill = catchUp && r.allKnownFinal ? null : r.next
         }
+        if (!backfill) kv.delete("finance_catch_up")
         result.capped = !!backfill
         sql.exec("UPDATE finance_sync_state SET backfill_cursor = ? WHERE id = 1", backfill)
       }
       const settled = this.ctx.storage.transactionSync(() => {
         const b = settleBalance(sql, now)
-        const finalBalance = b.balance ?? topBalance
+        // Mengantar's own current balance first; a row's `balanceAmount` is the balance after that row and may be missing.
+        const finalBalance = topBalance ?? b.balance
         if (finalBalance !== null) sql.exec("UPDATE mengantar_connections SET synced_balance_idr = ?, last_invoice_synced_at = ?, last_sync_status = 'ok'", finalBalance, now)
         else sql.exec("UPDATE mengantar_connections SET last_invoice_synced_at = ?, last_sync_status = 'ok'", now)
         if (result.capped) sql.exec("INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, detail, created_at) VALUES (?, 'sync', 'balance_gap', '', 'Mutasi terlalu banyak untuk satu kali sinkronisasi; sisanya diperiksa pada sinkronisasi berikutnya.', ?) ON CONFLICT(invoice_id, kind, shipment_slug) DO UPDATE SET resolved_at = NULL", crypto.randomUUID(), now)
