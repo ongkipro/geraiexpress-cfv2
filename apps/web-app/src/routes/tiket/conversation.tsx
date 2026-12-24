@@ -14,7 +14,7 @@ import { useWorkspace } from "../../shell/workspace"
 import { api, ApiError } from "../../lib/api"
 import { courierLabel } from "../../lib/status"
 import { AttachButton, AttachmentList, useAttachments } from "./attachments"
-import { attachmentChips, claimDeadlines, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, senderLabel, statusLabel, statusTone, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
+import { attachmentChips, claimDeadlines, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, joinDraft, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, senderLabel, statusLabel, statusTone, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
 import { errorMessage, invalidateLists, lateClaims, onDraftAppended, patchRow, readDraft, tiketKeys, useNow, useTicketDetail, writeDraft } from "./queries"
 
 const LATE = "Diajukan setelah batas waktu kurir; Mengantar bisa menolak."
@@ -192,7 +192,7 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
   // The unsent reply survives leaving the ticket (sessionStorage: this tab only).
   useEffect(() => writeDraft(dKey, text), [dKey, text])
   // `Buat Tiket` over this open conversation left its unsent message here.
-  useEffect(() => onDraftAppended(dKey, setText), [dKey])
+  useEffect(() => onDraftAppended(dKey, (message) => setText((cur) => joinDraft(cur, message))), [dKey])
   const [uncertain, setUncertain] = useState(false)
   const [pending, setPending] = useState(false)
   const inFlight = useRef(false)

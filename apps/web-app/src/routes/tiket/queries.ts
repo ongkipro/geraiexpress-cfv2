@@ -124,12 +124,13 @@ const DRAFT_EVENT = "gx:tiket-draft"
 /** Adds a message to a ticket's draft from outside its reply field; a field already open on that ticket takes it over. */
 export function appendDraft(key: string, message: string) {
   writeDraft(key, joinDraft(readDraft(key), message))
-  window.dispatchEvent(new CustomEvent(DRAFT_EVENT, { detail: key }))
+  window.dispatchEvent(new CustomEvent(DRAFT_EVENT, { detail: { key, message } }))
 }
-/** Calls `f` with the new draft when `appendDraft` changed this ticket's; returns the unsubscribe. */
-export function onDraftAppended(key: string, f: (text: string) => void): () => void {
+/** Calls `f` with the message `appendDraft` added to this ticket (not the stored draft: storage may be blocked); returns the unsubscribe. */
+export function onDraftAppended(key: string, f: (message: string) => void): () => void {
   const on = (e: Event) => {
-    if ((e as CustomEvent<string>).detail === key) f(readDraft(key))
+    const d = (e as CustomEvent<{ key: string; message: string }>).detail
+    if (d.key === key) f(d.message)
   }
   window.addEventListener(DRAFT_EVENT, on)
   return () => window.removeEventListener(DRAFT_EVENT, on)
