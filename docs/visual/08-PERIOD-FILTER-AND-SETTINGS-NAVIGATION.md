@@ -102,7 +102,7 @@ TASK-724 (DEC-260, visual 10 §2 F) the phone has no `Drawer`: the platform `<se
   held for balance appears once its resi is issued. Lists: 20 rows per server page.
 - `Ekspor CSV`: the whole period, newest first, at most 5,000 rows. Past that the page warns `CSV akan terpotong` before the
   download and the file name ends in `-terpotong`. An unknown amount is an empty cell, never 0.
-- `Aktivitas Anggota` lists, by name and never as a ranking: INVs created (no unpaid drafts), payments recorded per method
+- `Aktivitas Anggota` lists, by name and never as a ranking: INVs created (a draft counts from its first recorded payment, also after a void), payments recorded per method
   (gross), payment voids and INV cancellations; below it every void and cancellation with time, person and reason. Former
   members are one `Anggota lama` row, API keys and MCP `API`, and actors that were not stored `Tidak tercatat`.
 

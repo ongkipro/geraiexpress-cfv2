@@ -202,6 +202,8 @@ describe("Aktivitas Anggota", () => {
     await readyInv({ ...t, cookie: k.cookie })
     expect((await activity(t)).people).toMatchObject([{ key: k.id, inv: 1, paid: { tunai: { count: 1, idr: due } } }])
     expect((await post(`/shipments/${slug}/payment`, t.cookie, { op: "void_payment", reason: "Salah cara bayar" }, `v-${slug}`)).status).toBe(200)
+    // Voided and waiting for another payment method: the INV was still created, so the count does not drop back.
+    expect((await activity(t)).people.find((p) => p.key === k.id)).toMatchObject({ inv: 1, paid: { tunai: { count: 1, idr: due } } })
     expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "Pelanggan batal kirim" })).status).toBe(200)
     const a = await activity(t)
     const zero = { count: 0, idr: 0 }

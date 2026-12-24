@@ -1,7 +1,7 @@
 // `Aktivitas Anggota` (TASK-1225): what each member recorded in one WIB period — INVs created, counter payments by
 // method, payment voids and cancellations. Owner only. These are records in this app, not proof of cash in a drawer;
 // payments are gross and voids stand beside them, never netted. An untouched draft is not an INV yet;
-// a paid one is, also before its resi is issued.
+// one with a recorded payment is, also before its resi is issued or after that payment was voided.
 import type { AppRole } from "../../../dto/projection"
 import { pageOf, type Paged, type Range } from "./lists"
 import type { PayMethod } from "../payment"
@@ -26,7 +26,7 @@ export function activityFacts(sql: SqlStorage, r: Range, page: number): Activity
   const by = new Map<string, Counts>()
   const of = (actor: string) => by.get(actor) ?? by.set(actor, none()).get(actor)!
   for (const x of sql.exec<{ actor: string; c: number }>(
-    `SELECT CASE WHEN entry_channel = 'api_mcp' THEN 'api' ELSE ${actorSql("created_by_user_id")} END AS actor, COUNT(*) AS c FROM shipments WHERE (dispatch_state != 'draft' OR counter_payment_status = 'paid') AND created_at >= ? AND created_at < ? GROUP BY 1`,
+    `SELECT CASE WHEN entry_channel = 'api_mcp' THEN 'api' ELSE ${actorSql("created_by_user_id")} END AS actor, COUNT(*) AS c FROM shipments WHERE (dispatch_state != 'draft' OR EXISTS (SELECT 1 FROM counter_receipts r WHERE r.shipment_slug = shipments.slug AND r.event = 'mark_paid')) AND created_at >= ? AND created_at < ? GROUP BY 1`,
     r.fromMs,
     r.toMs,
   )) of(x.actor).inv = x.c
