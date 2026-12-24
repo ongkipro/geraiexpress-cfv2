@@ -14,6 +14,7 @@ Three layers, newest first:
   (`exportBackup` RPC): gzip JSON of every table + DDL, R2 metadata `checksum` (SHA-256 of sorted content).
 - Idempotent per WIB day; files older than 35 days are deleted by the next export.
 - Any failure → one owner alert `tenant_backup_failed` (30-min dedupe) and a `tenant.object` event `backup_partial`.
+- No complete run (every gerai exported) for 26 h, for example because the cron did not fire → `tenant_backup_stale`.
 
 ## Restore drill (before the first production release, then quarterly)
 

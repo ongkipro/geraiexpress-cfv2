@@ -26,6 +26,10 @@ describe("host routing through D1 tenant_hostnames (TASK-102)", () => {
     const a = await get("berkahjaya.geraimitra.localhost")
     expect(a.status).toBe(200)
     expect(await a.text()).toContain("berkahjaya")
+    // `minisite-probe` (OBSERVABILITY.md) reads /robots.txt: unlike /healthz it needs the D1 host row.
+    expect(await (await get("berkahjaya.geraimitra.localhost", "/robots.txt")).text()).toContain("Disallow: /lacak")
+    expect((await get("tidakada.geraimitra.localhost", "/robots.txt")).status).toBe(404)
+    expect((await get("tidakada.geraimitra.localhost", "/healthz")).status).toBe(200)
     for (const h of ["tidakada.geraimitra.localhost", "tunggu.geraimitra.localhost", "toko.example.com"]) {
       const r = await get(h)
       expect(r.status, h).toBe(404)

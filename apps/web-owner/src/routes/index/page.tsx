@@ -37,6 +37,8 @@ const ALERT_TEXT: Record<string, string> = {
   hostname_probe: "Domain sendiri gerai gagal diperiksa",
   tenant_recovery: "Gerai dalam pemulihan data",
   tenant_backup_failed: "Cadangan data gerai gagal",
+  tenant_backup_stale: "Cadangan harian terlambat",
+  tenant_object_unreachable: "Data gerai tidak merespons",
 }
 
 /** `drill.<key>` = alert drill (TASK-602); `<key>.<scope>` = scoped alert. */

@@ -2,7 +2,7 @@
 // reads authoritative state and raises at most one de-duplicated owner alert (30 min per key, `alert_state`).
 // Per-tenant signals come from each object's read-only `healthSnapshot` (bounded fan-out); D1 signals are queried
 // directly. Alerts raised elsewhere (event-time): `discount_selisih.*` (verifier), `hostname_quota` and
-// `hostname_probe.*` (custom domains), `tenant_backup_failed` (daily export), `public_api_ip_not_allowed` (SDK hook).
+// `hostname_probe.*` (custom domains), `tenant_backup_failed` (one gerai in the daily export), `public_api_ip_not_allowed` (SDK hook).
 import { authFailureSpikeAlert, emit, issueVolumeSpikeAlert } from "@gx/telemetry"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { HealthSnapshot } from "../do/gerai-vault"
@@ -12,8 +12,11 @@ import { sendAlert, type Alert } from "./alerts"
 
 export type AlertEnv = Pick<Env, "DB" | "GX_ENV"> & Partial<Pick<Env, "GERAI_VAULT" | "PARTNER_RELAY_URL" | "PARTNER_TRANSPORT" | "MENGANTAR_PUBLIC_ORIGIN" | "MENGANTAR_PUBLIC_READ_KEY">> & { ALERT_WEBHOOK_URL?: string }
 type Check = (env: AlertEnv, now: number, ctx: CheckCtx) => Promise<Alert | null>
-type CheckCtx = { snapshots: () => Promise<Array<{ tenantId: string; s: HealthSnapshot }>>; fetchImpl: typeof fetch }
+type CheckCtx = { snapshots: () => Promise<Array<{ tenantId: string; s: HealthSnapshot }>>; fetchImpl: typeof fetch; unreachable?: () => Promise<string[]> }
 
+/** `alert_state` marker (not an alert): when every gerai was last exported by one complete daily run. */
+export const BACKUP_LAST_OK = "backup_last_ok"
+export const BACKUP_MAX_AGE_MS = 26 * 3600_000
 export const INBOX_MAX_AGE_MS = 15 * 60_000
 export const FINANCE_MAX_AGE_MS = 60 * 60_000
 export const RECON_RATE_BPS = 200 // 2 %
@@ -123,6 +126,22 @@ export const discountOverdue: Check = async (env, now) => {
   return r && r.n > 0 ? { key: "discount_overdue", severity: "warn", text: `${r.n} aturan diskon belum diterapkan Mengantar lewat 2× SLA (${sla} menit). Periksa Tarif & Kurir.` } : null
 }
 
+/** "Is a tenant object unhealthy?" — active gerai whose object did not answer `healthSnapshot`, also not on a retry. */
+export const objectUnreachable: Check = async (_env, _now, ctx) => {
+  const ids = (await ctx.unreachable?.()) ?? []
+  if (!ids.length) return null
+  const more = ids.length > 3 ? ` (+${ids.length - 3} gerai lain)` : ""
+  return { key: "tenant_object_unreachable", severity: "error", text: `Data ${ids.length} gerai tidak merespons pemeriksaan: ${ids.slice(0, 3).join(", ")}${more}. Pemeriksaan resi, webhook, dan keuangan gerai itu tidak berjalan. Periksa log GeraiVaultDO.` }
+}
+
+/** The last complete daily export is older than 26 h: the cron did not fire, was cut off, or kept failing. */
+export const backupStale: Check = async (env, now) => {
+  // The first check on a new environment starts the clock, so a cron that never fires is noticed too.
+  const r = await env.DB.prepare("INSERT INTO alert_state (alert_key, last_sent_at, count) VALUES (?1, ?2, 0) ON CONFLICT(alert_key) DO UPDATE SET count = count RETURNING last_sent_at").bind(BACKUP_LAST_OK, now).first<{ last_sent_at: number }>()
+  if (!r || now - r.last_sent_at <= BACKUP_MAX_AGE_MS) return null
+  return { key: "tenant_backup_stale", severity: "error", text: `Cadangan harian terakhir yang lengkap sudah ${Math.floor((now - r.last_sent_at) / 3600_000)} jam lalu. Periksa cron 02.00 WIB dan log tenant.object, lalu jalankan backup-export.` }
+}
+
 /** Area search (`GET /address/search`) requires a real `MENGANTAR_PUBLIC_READ_KEY` outside local/mock mode (TASK-713c). */
 export const areaSearchKeyConfigured: Check = async (env) => {
   if (env.GX_ENV === "local" || !env.MENGANTAR_PUBLIC_ORIGIN || env.MENGANTAR_PUBLIC_ORIGIN === "mock") return null
@@ -135,30 +154,41 @@ export const areaSearchKeyConfigured: Check = async (env) => {
   }
 }
 
-export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, discountOverdue, areaSearchKeyConfigured]
+export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, discountOverdue, areaSearchKeyConfigured, objectUnreachable, backupStale]
 
 /** Bounded per-tenant fan-out, computed once per tick and shared by every check. */
-function snapshotLoader(env: AlertEnv, now: number): CheckCtx["snapshots"] {
-  let cache: Promise<Array<{ tenantId: string; s: HealthSnapshot }>> | null = null
-  return () =>
+function snapshotLoader(env: AlertEnv, now: number): Required<Pick<CheckCtx, "snapshots" | "unreachable">> {
+  let cache: Promise<{ out: Array<{ tenantId: string; s: HealthSnapshot }>; unreachable: string[] }> | null = null
+  const load = () =>
     (cache ??= (async () => {
-      if (!env.GERAI_VAULT) return []
+      if (!env.GERAI_VAULT) return { out: [], unreachable: [] }
+      const vaults = { GERAI_VAULT: env.GERAI_VAULT }
       // Rotate the slice tick by tick so every active tenant is checked even past MAX_TENANTS_PER_TICK.
       const total = (await env.DB.prepare("SELECT COUNT(*) AS n FROM tenants WHERE status = 'active'").first<{ n: number }>())?.n ?? 0
       const offset = total > MAX_TENANTS_PER_TICK ? (Math.floor(now / 300_000) * MAX_TENANTS_PER_TICK) % total : 0
       const ids = (await env.DB.prepare("SELECT id FROM tenants WHERE status = 'active' ORDER BY id LIMIT ? OFFSET ?").bind(MAX_TENANTS_PER_TICK, offset).all<{ id: string }>()).results
       const out: Array<{ tenantId: string; s: HealthSnapshot }> = []
-      for (const { id } of ids) {
-        const r = await vaultFor({ GERAI_VAULT: env.GERAI_VAULT }, id).healthSnapshot(id, now).catch(() => null)
-        if (r && r.ok) out.push({ tenantId: id, s: r.value })
+      /** Returns the tenants that did not answer; an object that was never provisioned is not a failure. */
+      const read = async (list: string[]) => {
+        const missed: string[] = []
+        for (const id of list) {
+          const r = await vaultFor(vaults, id).healthSnapshot(id, now).catch(() => null)
+          if (r?.ok) out.push({ tenantId: id, s: r.value })
+          else if (r?.refused !== "TENANT_NOT_PROVISIONED") missed.push(id)
+        }
+        return missed
       }
-      return out
+      // A one-off error (deploy, eviction) is gone on the second pass.
+      const unreachable = await read(await read(ids.map((x) => x.id)))
+      if (unreachable.length) emit("tenant.object", { outcome: "unreachable" }, { tenants: unreachable.length }, { env: env.GX_ENV, severity: "error", now })
+      return { out, unreachable }
     })())
+  return { snapshots: async () => (await load()).out, unreachable: async () => (await load()).unreachable }
 }
 
 export async function runChecks(env: AlertEnv, now = Date.now(), fetchImpl: typeof fetch = fetch) {
   const results: { key: string; outcome: string }[] = []
-  const ctx: CheckCtx = { snapshots: snapshotLoader(env, now), fetchImpl }
+  const ctx: CheckCtx = { ...snapshotLoader(env, now), fetchImpl }
   for (const check of CHECKS) {
     try {
       const alert = await check(env, now, ctx)

@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // `pnpm probes --env <local|staging|production> [--port 8787] [--alert-dry-run] [--force-fail <probe>]`
-// Runs the OBSERVABILITY.md probes (liveness, no database or provider call) and exits 1 on any failure. A failure posts
+// Runs the OBSERVABILITY.md probes (liveness, no provider call) and exits 1 on any failure. A failure posts
 // one alert to ALERT_WEBHOOK_URL (owner channel) when set; `--alert-dry-run` prints the payload instead.
 import { readFileSync } from "node:fs"
 import { parseArgs } from "node:util"

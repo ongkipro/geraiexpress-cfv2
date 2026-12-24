@@ -36,7 +36,7 @@ Also: a synthetic `probe` tenant + D1 row `probe.geraimitra.com` (`probe-stg.ger
 for the `minisite-probe` probe (OBSERVABILITY.md). `probe` is a reserved slug, so it is seeded directly, never through the
 approval flow (which would also call the live Partner API):
 `wrangler d1 execute DB --remote --env <env> --command "INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('probe', 'probe', 'Probe', 'active', 0, 0); INSERT INTO tenant_hostnames (hostname, tenant_id, kind, state, created_at, activated_at) VALUES ('probe.geraimitra.com', 'probe', 'platform_subdomain', 'active', 0, 0)"`
-(owner approval; `/healthz` answers without touching the tenant object).
+(owner approval; the probe reads `/robots.txt`, which needs this D1 row but not the tenant object).
 
 ## 3. Deploy and verify
 

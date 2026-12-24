@@ -105,6 +105,38 @@ describe("operator checks fire on a synthetic breach (TASK-602)", () => {
     expect(await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = 'public_api_ip_not_allowed'").first()).toEqual({ count: 1 })
   })
 
+  it("no complete daily export for 26 h alerts; a complete run resets it, a failed one does not", async () => {
+    const { backupStale, BACKUP_LAST_OK } = await import("../../src/telemetry/checks")
+    const { exportAll } = await import("../../src/cron/backup")
+    const H = 3600_000
+    const g = await checkoutGerai("alertbackup")
+    await env.DB.prepare("DELETE FROM alert_state WHERE alert_key = ?").bind(BACKUP_LAST_OK).run()
+    expect(await backupStale(e, NOW, ctx([]))).toBeNull() // first check starts the clock
+    expect(await backupStale(e, NOW + 26 * H, ctx([]))).toBeNull()
+    expect((await backupStale(e, NOW + 26 * H + 1, ctx([])))!.key).toBe("tenant_backup_stale")
+    const broken = new Proxy(env, { get: (t, k) => (k === "GERAI_VAULT" ? { idFromName: () => { throw new Error("down") }, getByName: () => { throw new Error("down") } } : Reflect.get(t, k)) }) as Env
+    expect((await exportAll(broken, NOW + 27 * H)).failed).toContain(g.tenantId)
+    expect((await backupStale(e, NOW + 27 * H, ctx([])))!.key).toBe("tenant_backup_stale")
+    expect((await exportAll(env, NOW + 28 * H)).failed).toEqual([])
+    expect(await backupStale(e, NOW + 29 * H, ctx([]))).toBeNull()
+  })
+
+  it("a gerai whose object does not answer alerts after one retry; a one-off error and an unprovisioned gerai do not", async () => {
+    const { runChecks } = await import("../../src/telemetry/checks")
+    const g = await checkoutGerai("alertmati")
+    await env.DB.prepare("INSERT OR IGNORE INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('belum-siap', 'belumsiap', 'Belum Siap', 'active', 0, 0)").run()
+    const { vaultFor } = await import("../../src/do/gerai-vault/stub")
+    const run = async (failures: number, at: number) => {
+      let left = failures
+      const pick = (id: string) => (id === g.tenantId && left-- > 0 ? { healthSnapshot: async () => { throw new Error("overloaded") } } : vaultFor(env, id))
+      const ns = { idFromName: (n: string) => n, get: pick, getByName: pick } as unknown as Env["GERAI_VAULT"]
+      return (await runChecks({ DB: env.DB, GX_ENV: "local", GERAI_VAULT: ns }, at)).filter((r) => r.key === "tenant_object_unreachable")
+    }
+    expect(await run(0, NOW)).toEqual([])
+    expect(await run(1, NOW)).toEqual([])
+    expect(await run(2, NOW)).toEqual([{ key: "tenant_object_unreachable", outcome: "logged" }])
+  })
+
   it("health snapshot from a real object; drill endpoint sends one message per alert key", async () => {
     const g = await checkoutGerai("alertsnap")
     const { vaultFor } = await import("../../src/do/gerai-vault/stub")

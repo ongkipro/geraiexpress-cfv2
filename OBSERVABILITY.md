@@ -9,14 +9,14 @@ Probe format:
 Probe: <name>|<url>|<expected-status>|<contains-or-TBD>|<max-latency-ms>
 ```
 
-## Probes (liveness, no database or provider call — spec 07 §2)
+## Probes (liveness, no provider call — spec 07 §2; only `minisite-probe` reads D1)
 
 ```text
 Probe: brand-health|https://geraiexpress.com/healthz|200|"ok":true|1000
 Probe: app-health|https://app.geraiexpress.com/healthz|200|"ok":true|1000
 Probe: owner-health|https://owner.geraiexpress.com/healthz|200|"ok":true|1000
 Probe: hooks-health|https://hooks.geraiexpress.com/healthz|200|"ok":true|1000
-Probe: minisite-probe|https://probe.geraimitra.com/healthz|200|"ok":true|1000
+Probe: minisite-probe|https://probe.geraimitra.com/robots.txt|200|Disallow: /lacak|1500
 Probe: relay-health|https://relay.geraiexpress.com/healthz|200|"ok":true|1500
 ```
 
@@ -24,7 +24,7 @@ Run: `pnpm probes --env <local|staging|production> [--port 8787]` (exit 1 on any
 to `ALERT_WEBHOOK_URL` (the owner's chat incoming webhook) or prints it with `--alert-dry-run`; `--force-fail <name>`
 is the synthetic-breach drill.
 
-**Operator checks (TASK-602):** `apps/worker/src/telemetry/checks.ts` evaluates every row of the table below on the `*/5` cron from D1 and each tenant object's read-only `healthSnapshot` (≤ 200 tenants per tick); Public API outcomes are counted per tenant/minute in D1 `public_api_events` (no key or URL) and `IP_NOT_ALLOWED` alerts at once. Alert keys: `issue_reconciliation_rate`, `issue_failed_streak`, `webhook_inbox_age`, `finance_sync_age`, `public_api_ip_not_allowed`, `partner_api_ip_not_allowed`, `partner_api_deactivated`, `partner_api_redirect`, `seller_key_rejected.*`, `public_api_auth_spike`, `public_api_issue_volume_spike`, `relay_down`, `discount_overdue`, `discount_selisih.*`, `email_failure_rate`, `email_bounce_rate`, `hostname_quota`, `hostname_probe.*`, `tenant_recovery`, `tenant_backup_failed`. `issue_failed_streak` names the gerai slug and its newest refusal (journal reason, redacted; TASK-748), and every known issue outcome emits `shipment.issue` with the provider reason as an attribute. Drill: `POST /internal/ops/alert-drill` (OPS_TOKEN) sends one `[DRILL]` message per key (`drill.` prefix, never suppresses a real alert).
+**Operator checks (TASK-602):** `apps/worker/src/telemetry/checks.ts` evaluates every row of the table below on the `*/5` cron from D1 and each tenant object's read-only `healthSnapshot` (≤ 200 tenants per tick); Public API outcomes are counted per tenant/minute in D1 `public_api_events` (no key or URL) and `IP_NOT_ALLOWED` alerts at once. Alert keys: `issue_reconciliation_rate`, `issue_failed_streak`, `webhook_inbox_age`, `finance_sync_age`, `public_api_ip_not_allowed`, `partner_api_ip_not_allowed`, `partner_api_deactivated`, `partner_api_redirect`, `seller_key_rejected.*`, `public_api_auth_spike`, `public_api_issue_volume_spike`, `relay_down`, `discount_overdue`, `discount_selisih.*`, `email_failure_rate`, `email_bounce_rate`, `hostname_quota`, `hostname_probe.*`, `tenant_recovery`, `tenant_backup_failed`, `tenant_backup_stale`, `tenant_object_unreachable`. `issue_failed_streak` names the gerai slug and its newest refusal (journal reason, redacted; TASK-748), and every known issue outcome emits `shipment.issue` with the provider reason as an attribute. Drill: `POST /internal/ops/alert-drill` (OPS_TOKEN) sends one `[DRILL]` message per key (`drill.` prefix, never suppresses a real alert).
 
 **Alert channel (TASK-110):** the Worker's `*/5` cron runs the operator checks in `apps/worker/src/telemetry/checks.ts`
 and sends each alert once per 30 min per key (`alert_state` in D1) to the `ALERT_WEBHOOK_URL` secret; without it the
@@ -33,7 +33,7 @@ pass `@gx/telemetry` redaction (keys in URL paths, bearer/`gx_live_` keys, phone
 fields). Staging/production channel: owner provides the webhook URL and sets it with `wrangler secret put
 ALERT_WEBHOOK_URL --env <env>` (owner-approved action).
 
-`probe` is a platform-owned synthetic tenant (reserved slug, no real data) that exists only to prove tenant routing. Staging uses the same probes on the staging
+`probe` is a platform-owned synthetic tenant (reserved slug, no real data) that exists only to prove tenant routing: `/robots.txt` is answered only after the D1 host lookup (`/healthz` answers before it). Staging uses the same probes on the staging
 hosts of spec 07 §7.
 
 ## Operator decisions and signals
@@ -48,7 +48,7 @@ hosts of spec 07 §7.
 | Are discounts applied at Mengantar? | rules by `verification_state` (`belum_diterapkan`, `sesuai`, `selisih`) and age (DEC-230) | `belum_diterapkan` older than 2 × `apply_sla_minutes` (default 2 h) becomes `selisih`; any `selisih` → Super Admin |
 | Can people sign up and log in? | `email_outbox` sent/failed/expired counts, delivery latency, OTP verify success rate | failed or expired > 5 % per hour; bounce > 5 % per day (spec 12 §7) |
 | Are custom domains healthy? | hostnames by state, quota `used/allocated`, probe failures (`hostname.lifecycle` events; D1 `custom_hostname_quota`, `tenant_hostnames.probe_failures`) | quota ≥ 80 % (`hostname_quota`, daily 02:00 WIB); an active host fails its probe 3 polls in a row (`hostname_probe.<host>`, 10-min poll) |
-| Is a tenant object unhealthy? | DO RPC error rate and `overloaded` errors, tenants in `recovery`, daily backup outcome (`tenant.object` `backup_ok`/`backup_partial`) | any tenant in `recovery`; any daily export failure (`tenant_backup_failed`) |
+| Is a tenant object unhealthy? | DO RPC error rate and `overloaded` errors, tenants in `recovery`, daily backup outcome (`tenant.object` `backup_ok`/`backup_partial`) | any tenant in `recovery`; an active object that does not answer `healthSnapshot` twice in one tick (`tenant_object_unreachable`); any daily export failure (`tenant_backup_failed`); no complete daily export for 26 h (`tenant_backup_stale`) |
 
 Telemetry is diagnostic and may be sampled; it is never the audit trail (`audit_logs` in D1 and the tenant object are).
 Never log credentials, cookies, OTPs, reset links, raw webhook bodies or full phone numbers.
