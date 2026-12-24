@@ -37,7 +37,7 @@ GeraiExpress v2 sits between them: an aggregator-grade engine (Mengantar) under 
 | 7 | COD WhatsApp scams (data leak) | 12 | Privacy tracking, phone gate, recipient masking — PR-15, PR-19 |
 | 8 | Courier pickup late / no-show | 8 | Pickup queue, cut-off timer, `Diantar Mandiri ke Cabang` — PR-16 |
 | 9 | Unexpected fees | 7 | Line-by-line `Struk Jujur` — PR-07 |
-| 10 | Weight / price changed after the fact | 5 (+ press reports) | Scale photo + agreed weight on receipt, `Selisih Berat` tab — PR-05, PR-20 |
+| 10 | Weight / price changed after the fact | 5 (+ press reports) | Agreed weight on receipt, `Selisih Berat` tab with the Mengantar appeal deadline and text (spec 04 §3.3; the scale photo stays with the gerai) — PR-05, PR-20 |
 | 11 | Receipt / Bluetooth printing | 5 | Web-Bluetooth ESC/POS + PDF fallback + test print — PR-08 |
 | 12 | "Commission too small" | 0 | Discounts attract sign-ups; reliability keeps outlets — pricing is not the wedge |
 

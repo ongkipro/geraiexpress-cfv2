@@ -41,3 +41,15 @@ export function claimText(p: ClaimPacket): string {
     `Foto bukti: ${p.evidence.length ? `${p.evidence.length} lampiran, dikirim bersama pesan ini` : "belum ada"}`,
   ].join("\n")
 }
+
+/** Weight appeal as a message for Mengantar Live Chat (spec 04 §3.3). No amounts, so a Kasir may copy it for the owner. */
+export function appealText(r: { awb: string | null; courier: string; actual_weight_gram: number | null; billable_weight_gram: number | null }): string {
+  return [
+    "Halo Tim Mengantar, saya ingin mengajukan banding selisih berat.",
+    `Nomor resi: ${r.awb ?? UNKNOWN}`,
+    `Ekspedisi: ${courierLabel(r.courier)}`,
+    `Berat saat ditimbang di gerai: ${gram(r.actual_weight_gram)}`,
+    `Berat yang dipakai saat pesanan dibuat: ${gram(r.billable_weight_gram)}`,
+    "Bersama pesan ini saya kirim foto paket di atas timbangan dan/atau foto label pengiriman. Mohon dibantu periksa berat yang ditagihkan ekspedisi.",
+  ].join("\n")
+}

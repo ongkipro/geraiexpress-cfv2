@@ -63,3 +63,5 @@ export function stuckBand(lastScanAt: number | null, now: number): "48j-4h" | "5
   if (days <= 30) return "15-30h"
   return ">30h"
 }
+
+export * from "./weight-appeal"

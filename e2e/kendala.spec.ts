@@ -63,3 +63,47 @@ test("Lacak cepat: INV dari Ctrl+K membuka Detail Kiriman; Beranda menulis waktu
   await expect(page.getByText("Tidak bergerak 5 hari lebih")).toHaveCount(0)
   await expect(page).not.toHaveURL(/umur=/)
 })
+
+// Spec 04 §3.3: `Selisih Berat` shows the appeal deadline per courier and a message for Mengantar Live Chat. The rows are
+// stubbed so every deadline state is on one screen; the real values are proven in the worker test.
+test("Selisih Berat: batas banding per ekspedisi dan pesan Live Chat", async ({ page, context, request }, info) => {
+  const email = uniqueEmail("e2e-banding")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Banding", password: "banding-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `b${Date.now().toString(36)}`, name: "Gerai Banding", connect: true } })).status()).toBe(201)
+  const row = (slug: string, courier: string, weight_appeal: unknown) => ({ slug, awb: `RESI-${slug.toUpperCase()}`, courier, status: "delivered", recipient: "Rina Kartika", last_scan_at: Date.UTC(2026, 11, 20, 3), band: null, claim_kind: null, countdown: null, claim: null, adjustment_idr: 7500, actual_weight_gram: 1200, billable_weight_gram: 2000, weight_appeal, conflict_note: null })
+  const rows = [
+    row("aaaaaa2", "JNE", { state: "dated", deadline: "2027-01-10", days_left: 16 }),
+    row("aaaaaa3", "JT", { state: "dated", deadline: "2026-12-05", days_left: -20 }),
+    row("aaaaaa4", "lion", { state: "waiting", from: "paket terkirim atau dikembalikan ke pengirim" }),
+    row("aaaaaa5", "anteraja", { state: "unknown" }),
+  ]
+  await page.route("**/api/app/exceptions?bucket=selisih_berat*", (r) => r.fulfill({ json: { ok: true, data: { kind: "list", counts: { tidak_bergerak: 0, gagal_antar: 0, selisih_berat: rows.length, bisa_klaim: 0, bertentangan: 0, perlu_tindakan: 0 }, rows } } }))
+  await page.goto(`${APP}/kiriman?tab=kendala&bucket=selisih_berat`)
+  await expect(page.getByText("Batas banding 10 Jan 2027 · sisa 16 hari")).toBeVisible()
+  await expect(page.getByText("Batas banding 5 Des 2026 sudah lewat")).toBeVisible()
+  await expect(page.getByText("Batas dihitung setelah paket terkirim atau dikembalikan ke pengirim")).toBeVisible()
+  await expect(page.getByText("Batas tidak diketahui", { exact: true })).toBeVisible()
+
+  const open = (i: number) => page.getByRole("button", { name: "Ajukan Banding" }).nth(i)
+  await open(0).click()
+  const panel = page.getByRole("region", { name: "Banding selisih berat INV AAAAAA2" })
+  await expect(panel.getByText("Nomor resi: RESI-AAAAAA2")).toBeVisible()
+  await expect(panel.getByText(/dibaca dari Pusat Bantuan Mengantar pada \d+ \S+ \d{4}/)).toBeVisible()
+  await expect(panel.getByRole("link", { name: "Panduan Banding" })).toHaveAttribute("href", /\/\/geraiexpress\.localhost(:\d+)?\/panduan#banding-berat$/)
+  await expect(panel).not.toContainText("Rp")
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await panel.getByRole("button", { name: "Salin Pesan" }).click()
+  await expect(panel.getByRole("button", { name: "Tersalin" })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^Halo Tim Mengantar, saya ingin mengajukan banding selisih berat\.\nNomor resi: RESI-AAAAAA2\n/)
+  await open(1).click()
+  await expect(page.getByText("Batasnya sudah lewat. Banding masih bisa dicoba lewat Live Chat, tetapi belum tentu diproses.")).toBeVisible()
+  await open(3).click()
+  await expect(page.getByText("Mengantar tidak menyebut batas untuk ekspedisi ini. Sebaiknya ajukan secepatnya.")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  if (info.project.name === "phone-390") for (const b of await panel.locator('[data-slot="button"], a').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-banding-${info.project.name}.png`, fullPage: true })
+})

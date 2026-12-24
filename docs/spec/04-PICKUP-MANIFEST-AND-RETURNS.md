@@ -51,6 +51,21 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
 2. **Per-Courier Claim Deadlines (Grounded in Mengantar Help `5207011 / 8140017`):**
    - Tracks exact filing windows per courier and claim kind (`rusak`, `hilang`, `isi_kurang`), encoded as data in `@gx/domain/claims` from Mengantar Help article 8140017 (updated 2026-11-05) — e.g. J&T lost `3×24h` from the lost status, damage `5 days` from the last status; SiCepat lost `14 days`; SAP lost `60 days` from pickup. A courier without a published window shows `Batas tidak diketahui` (never a guessed deadline); working-day windows are shown as calendar time (earlier, safe side). The deadline is frozen on the claim record when it is opened; drafts past it expire in the daily sweep.
    - Displays color-coded countdown badges (`Bisa Klaim — sisa 18 jam` / `Kedaluwarsa`) and bundles the INV facts, counter weight, uploaded claim evidence and the `Meja Retur` photo into a ready-to-submit claim packet for the owner's Mengantar claim ticket (§4). `Ajukan Klaim` takes an optional note and up to 5 photos; `Paket klaim` shows the packet as Indonesian text with `Salin Paket Klaim` and signed photo links (10 minutes). It never names the sender.
+3. **Weight Appeal (`Banding selisih berat`, Mengantar Help [`14715375`](https://help.mengantar.com/id/articles/14715375-cara-mengajukan-banding-selisih-berat-paket-di-mengantar), updated 2026-12-16, read 2026-12-25):**
+   - An appeal goes through **Mengantar Live Chat**, not a ticket: the ticket API has no weight type. The app sends nothing and records no appeal; Mengantar and the courier decide, and the copy promises no approval and no money back.
+   - Deadlines are data in `@gx/domain/claims` (`WEIGHT_APPEAL_RULES`), the one source for this screen, `/bantuan` and `/panduan#banding-berat`. The date is a WIB calendar day in the month after the anchor's month and is itself still on time:
+
+     | Courier | Last day | Counted from the month of |
+     |---|---|---|
+     | JNE, SiCepat, SAP | 10th | order created |
+     | J&T | 5th | order created |
+     | iDexpress, Lion Parcel | 5th | first `delivered` or `provider_returned` |
+     | SPX | 5th | first `delivered` (Mengantar does not bill returned SPX parcels) |
+     | Anteraja, Pos Indonesia, any other | — | `Batas tidak diketahui` (no date in the article; Pos Indonesia has its own report-at-once rule) |
+
+     "Order created" is the successful `create_order` in `dispatch_journal`, not `issued_at`: an order held for balance gets its resi later, maybe in the next month. A courier that counts from a final status shows `Batas dihitung setelah paket …` until that status arrives.
+   - `GET /exceptions?bucket=selisih_berat` returns `weight_appeal` per row (`null` in other buckets). `Ajukan Banding` unfolds in the row: ready-to-paste text (resi, courier, the two gerai weights, no amount), `Salin Pesan`, a link to the guide, and the article with its read date. After the deadline the panel stays available, because Mengantar still accepts an attempt without promising to process it.
+   - The scale photo stays on the gerai's own phone or computer; the app neither captures nor stores one.
 
 ## 4. Mengantar Tickets & Claims (`Tiket` — `/tiket`, DEC-275, TASK-745)
 
