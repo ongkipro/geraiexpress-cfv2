@@ -65,9 +65,9 @@ Tracked `ts`, `tsx`, `mjs`, `mts`, `sql`, `sh` files.
 | `packages/telemetry` | structured events, redaction, Public API anomaly evaluators | 2 · 294 |
 | `packages/thermal-print` | Code128, QR (PDF and SVG), label pages as PDF and SVG preview (`label_10x15_with_stub`, `label_10x10`, `label_10x15`), vector courier marks, 58 mm ESC/POS roll, A4 Surat Jalan | 14 · 1,769 |
 | `infra/partner-relay` | stateless static-egress relay (Node: `relay.mjs` + `server.mjs`), digest-pinned `Dockerfile`, `compose.yaml`, `verify.mjs` (spec 10 §6) | 6 · 347 |
-| `scripts/` | `ci/` (bundle audit, route scan library, non-impersonation scan, red fixtures, integrated gate, staging `deploy-dispatch-gate`), `do-migrate/`, `probes/`, `email/` deliverability, `dev/` (`seed-preview`, `clean-e2e-state`), `deploy/deploy.mjs`, `backup/d1-local-dump`, `panduan/` (seed, capture, optimize the `/panduan` screenshots) | 28 · 3,052 |
+| `scripts/` | `ci/` (bundle audit, route scan library, non-impersonation scan, red fixtures, integrated gate, `deploy-dispatch-gate`), `do-migrate/`, `probes/`, `email/` deliverability, `dev/` (`seed-preview`, `clean-e2e-state`), `deploy/deploy.mjs`, `backup/d1-local-dump`, `panduan/` (seed, capture, optimize the `/panduan` screenshots) | 28 · 3,052 |
 | `e2e/` | Playwright, 32 specs + `fixtures.ts` + `helpers.ts`, four projects (`phone-390`, `tablet-768`, `desktop-1280`, `iphone-webkit`) | 34 · 6,336 |
-| `.github/workflows` | `ci.yml` (push to `main` and every PR: `pnpm check` + `pnpm e2e`), `deploy-staging.yml` (owner-dispatched, secret-less `verify` gate, environment `staging-deploy`, DEC-253), `deploy-production.yml` (manual, environment `production`) | 3 |
+| `.github/workflows` | `ci.yml` (push to `main` and every PR: `pnpm check` + `pnpm e2e`), `deploy-staging.yml` (owner-dispatched, secret-less `verify` gate, environment `staging-deploy`, DEC-253), `deploy-production.yml` (owner-dispatched, same `verify` gate, environment `production`), `probes-production.yml` (scheduled `OBSERVABILITY.md` probes, no deploy secret) | 4 |
 
 Tests (2026-12-19, TASK-745 at `7f96f57`: `pnpm check` for Vitest, `playwright test --list` for e2e): **339** unit
 cases in 34 files, **610** Workers cases in 73 files, **287** Playwright tests in 30 files over four projects.
@@ -285,7 +285,7 @@ Queue names carry the suffix `-staging` or `-production` on the remote environme
 | Cloudflare Turnstile | auth pages, mini-site forms | `challenges.cloudflare.com` is the only third-party script origin in the SPA CSP |
 | Cloudflare Email Sending | `email/mailer.ts` | nine templates: `signup_otp`, `password_reset`, `kasir_invite`, `email_change_otp`, `application_status`, `security_alert`, `application_submitted`, `admin_new_application`, `mengantar_key_otp` |
 | OpenStreetMap | `GET /api/app/geocode` → `lib/geocode.ts` → Nominatim (server side, KV-cached); raster tiles from `tile.openstreetmap.org` in the `app.` SPA only | outlet pin picker; local runs answer with fixed coordinates and make no network call |
-| Owner alert webhook | `telemetry/alerts.ts`, `pnpm probes` | `ALERT_WEBHOOK_URL` |
+| Owner alert webhook | `telemetry/alerts.ts`, `pnpm probes` | `ALERT_WEBHOOK_URL`; the scheduled probes read it from the GitHub secret `PROBES_ALERT_WEBHOOK_URL` |
 | API reference viewer | `/api/v1/docs` | loads its viewer script from `cdn.jsdelivr.net` |
 
 ## 9. Commands
@@ -306,7 +306,7 @@ Queue names carry the suffix `-staging` or `-production` on the remote environme
 | `pnpm gate <TASK-x99>` | integrated run, sequential and fail-fast, each gate recorded in `delivery-ledger`: typecheck, lint, unit, build, worker, migrations, isolation, security, e2e |
 | `pnpm security:bundle-audit` | `*.map`, source-map comments, secret-shaped literals, client secret names |
 | `pnpm ci:red-fixtures` | prove a broken test, a `.map`, a secret literal and an unprotected route each fail their gate |
-| `node scripts/ci/deploy-dispatch-gate.mjs` | the secret-less staging deploy gate that `deploy-staging.yml` runs before the `staging-deploy` environment (DEC-253) |
+| `node scripts/ci/deploy-dispatch-gate.mjs` | the secret-less deploy gate that `deploy-staging.yml` and `deploy-production.yml` run before their GitHub environment (DEC-253) |
 | `pnpm do:migrate --env <local\|staging\|production> [--dry-run] [--batch <n>]` | migrate every tenant object and reconcile D1 `tenant_schema_versions`, stop at the first failure |
 | `secrets-env run -- pnpm deploy:staging` · `pnpm deploy:production` (`[--skip-build] [--dry-run] [--local-ci]`) | DEC-254 manual pipeline (`scripts/deploy/deploy.mjs`): build + bundle audit → remote D1 control migrations → `wrangler deploy` → `do:migrate` → probes. Every step is a production action that needs the owner's approval; it refuses a branch other than `main`, a dirty tree, or a commit without a green hosted `ci.yml` run; `--local-ci` runs `pnpm check` + `pnpm e2e` instead (DEC-266, DEC-274) |
 | `pnpm probes --env <local\|staging\|production> [--port <n>] [--force-fail <probe>] [--alert-dry-run]` | `OBSERVABILITY.md` probes + owner alert |

@@ -113,8 +113,12 @@ are manual, labelled, and never part of CI.
   actor and re-run actor, the SHA on main and a green `ci.yml` push run on main for it; then the `deploy` job (GitHub
   environment `staging-deploy`, `main` only, current-attempt gate) deploys that exact SHA with
   `wrangler deploy --env staging` with a scoped `CLOUDFLARE_API_TOKEN` (environment secret) and a `/healthz` smoke on
-  every host. Production deploy is a separate manual workflow requiring the owner's
-  approval in the GitHub environment (AGENTS approval gate), never automatic.
+  every host.
+- `deploy-production.yml`: the same owner-dispatched `verify` gate and current-attempt `deploy` condition as staging, in
+  the GitHub environment `production`, never automatic. The workflow file cannot prove the environment's protection:
+  `main` only and the owner as required reviewer are owner settings in GitHub.
+- `probes-production.yml`: `pnpm probes --env production` every 30 minutes from GitHub, outside the Worker
+  (`OBSERVABILITY.md`); `contents: read`, no Cloudflare credential, no GitHub environment.
 - Tenant DO migrations on deploy: `pnpm do:migrate --env <env>` walks tenants in batches, records progress in D1
   `tenant_schema_versions`, and stops on the first failure (that tenant enters `recovery`).
 
