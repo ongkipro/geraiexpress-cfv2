@@ -1,7 +1,7 @@
 # Status — GeraiExpress v2 (`geraiexpress-cfv2`)
 
 Updated: 2026-12-24
-Status: **LIVE** on dedicated Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`), commit `799f263` (`REL-2026-12-20-auth-navigation`: TASK-761, TASK-762, DEC-282) deployed 2026-12-20: production Worker `00a2ddab`, staging `ea93a374`, D1 migration 0027, tenant schema v27 (11 production and 2 staging gerai, re-read 2026-12-24), 6/6 probes PASS at release. Next verified action: read why Mengantar refused `tholabiexpress` (the next refusal now names it in the `issue_failed_streak` alert; or ask Mengantar with idempotency keys `gx-<inv>-1..5`).
+Status: **LIVE** on dedicated Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`), commit `799f263` (`REL-2026-12-20-auth-navigation`: TASK-761, TASK-762, DEC-282) deployed 2026-12-20: production Worker `00a2ddab`, staging `ea93a374`, D1 migration 0027, tenant schema v27 (11 production and 2 staging gerai, re-read 2026-12-24), 6/6 probes PASS at release. Next verified action: read why Mengantar refused one Partner-registered gerai (the next refusal now names it in the `issue_failed_streak` alert; or ask Mengantar with idempotency keys `gx-<inv>-1..5`).
 State: LIVE
 Review-Risk: R2 (released; TASK-719 to TASK-734 codex to APPROVE per task, no open P0–P2; hosted `ci.yml` `48059721541` full Playwright matrix incl. WebKit iPhone PASS on attempt 2; prior `34584d1` TASK-718 live since 2026-12-04).
 Independent-Review: `9cbbcbc` (`DEC-258` locked Partner Target bands, onboarding auto-sync, Cargo adoption, cashback UI cleanup) isolated R3 reviewer `9c44d1a9` R1 (1 P1 + 5 P2 fixed) → R2 **APPROVE** (0 P0/P1/P2); `cc4f56c` (`DEC-256` Super Admin partner discount schedule + UI/UX parity) isolated reviewer `7d5b9633` (1 P1 + 4 P2 fixed and re-verified); `DEC-257` (`3a59636`/`b447d1b`, centered app shell + SSR wide mode) R1–R2 **APPROVE** (`9ad2ce47`); `a1f0647` (`do:migrate` stale-isolate guard) R1–R3 **APPROVE** (`2a4441e5`); `16c2f20` (`TASK-604` live Mengantar drifts) R1–R2 **APPROVE** (`944d5612`); `TASK-706..714` R1–R4 **APPROVE** (`cx/gpt-6.2-sol`, `claude`). Prior history archived verbatim in `docs/archive/STATUS-HISTORY-2026-11-25.md`.
@@ -57,7 +57,7 @@ writes, which GeraiExpress never sends. The sandbox host answers again.
    `https://hooks.geraiexpress.com/webhooks/mengantar/partner` (production) and hand over both Webhook Secrets; then set
    `MENGANTAR_PARTNER_WEBHOOK_SECRET` on staging and ask for a test delivery (`x-webhook-test`, expect `webhook.inbox`
    outcome `partner_test`); production `wrangler secret put` needs owner approval. Until then both URLs answer 404.
-   Also ask why `tholabiexpress`'s first order was refused 5× (idempotency keys `gx-<inv>-1..5`), or read the next
+   Also ask why one Partner-registered gerai's first order was refused 5× (idempotency keys `gx-<inv>-1..5`), or read the next
    `issue_failed_streak` alert, which now names the reason.
 4. **Known open items (not changed):** a created order without an AWB is filed as unpaid whatever `isPaid` says (COD or a
    per-order `status: "error"` shows as waiting for balance); forward-leg monotonic status needs an owner decision
