@@ -6,6 +6,7 @@ import { z } from "zod"
 import { AppError, fail, fromError, ok } from "../http/envelope"
 import { searchAreas } from "../couriers/areas"
 import { cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
+import { cleanText } from "@gx/domain/contacts"
 import { projectFor } from "../dto/projection"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { escposBytes, labelsPdf, rollLines } from "@gx/thermal-print"
@@ -99,7 +100,19 @@ const DraftBody = QuoteBody.extend({
   quantity: z.number().int().min(1).max(999).optional(),
   delivery_instruction: z.string().max(120).optional(),
 })
-const ContactBody = z.object({ name: z.string().min(1).max(80), phone: z.string().min(6).max(20), street: z.string().max(200).optional(), area_id: AREA.optional(), area_label: z.string().max(200).optional(), postal_code: z.string().regex(/^\d{5}$/).optional() })
+// The gerai's object cannot look a district up by its id, and the label prints this text: never an area without it.
+const AREA_LABEL_NEEDED = "Isi nama kecamatan (area_label) dari hasil pencarian wilayah."
+const AREA_LABEL = z
+  .string({ error: AREA_LABEL_NEEDED })
+  .trim()
+  .min(1, AREA_LABEL_NEEDED)
+  .max(200)
+  .refine((v) => cleanText(v, 200) !== null, AREA_LABEL_NEEDED)
+  .describe("The `label` of the item chosen in GET /areas; it is printed as the district on the parcel label")
+const POSTAL_CODE = z.string().regex(/^\d{5}$/).describe("Changing `area_id` without it clears the stored postal code")
+const CONTACT = z.object({ name: z.string().min(1).max(80), phone: z.string().min(6).max(20), postal_code: POSTAL_CODE.optional() })
+const RecipientBody = CONTACT.extend({ street: z.string().min(5).max(200), area_id: AREA, area_label: AREA_LABEL })
+export const SenderBody = CONTACT.extend({ street: z.string().max(200).optional(), area_id: AREA.optional(), area_label: AREA_LABEL.optional().describe("Required with `area_id`: the `label` of the item chosen in GET /areas"), store_name: z.string().max(60).optional().describe("Store name printed on the label (dropship)") }).refine((b) => !b.area_id || b.area_label, { path: ["area_label"], error: AREA_LABEL_NEEDED })
 const LabelBody = z.object({ format: z.enum(["label_10x15_with_stub", "label_10x10", "label_10x15", "roll_58mm"]).default("label_10x15_with_stub"), reprint_reason: z.string().min(3).max(200).optional() })
 
 // ---- Response shapes (spec 08 §1). Open objects: a new field is not a breaking change. Fields marked optional are left
@@ -444,9 +457,9 @@ export const ROUTES: Route[] = [
     summary: "Tambah pengirim",
     status: 201,
     description: "`wa_verified_*` is read-only over the API.",
-    body: ContactBody.extend({ store_name: z.string().max(60).optional() }),
+    body: SenderBody,
     handler: async (c) => {
-      const b = c.body as z.infer<typeof ContactBody> & { store_name?: string }
+      const b = c.body as z.infer<typeof SenderBody>
       return contacts(c, { op: "create_sender", input: { senderKind: b.store_name ? "reseller_dropship" : "walk_in", name: b.name, phone: b.phone, street: b.street, areaId: b.area_id, areaLabel: b.area_label, postalCode: b.postal_code, brandName: b.store_name } }, 201)
     },
   },
@@ -464,9 +477,9 @@ export const ROUTES: Route[] = [
     scope: "contacts:write",
     summary: "Tambah penerima",
     status: 201,
-    body: ContactBody.extend({ street: z.string().min(5).max(200), area_id: AREA }),
+    body: RecipientBody,
     handler: async (c) => {
-      const b = c.body as z.infer<typeof ContactBody>
+      const b = c.body as z.infer<typeof RecipientBody>
       return contacts(c, { op: "create_recipient", input: { name: b.name, phone: b.phone, street: b.street, areaId: b.area_id, areaLabel: b.area_label, postalCode: b.postal_code } }, 201)
     },
   },
@@ -476,9 +489,9 @@ export const ROUTES: Route[] = [
     scope: "contacts:write",
     summary: "Ubah pengirim",
     description: "Changing the phone clears `wa_verified_*`.",
-    body: ContactBody.extend({ store_name: z.string().max(60).optional() }),
+    body: SenderBody,
     handler: async (c) => {
-      const b = c.body as z.infer<typeof ContactBody> & { store_name?: string }
+      const b = c.body as z.infer<typeof SenderBody>
       // An omitted store_name keeps the sender's kind and brand (partial update).
       const brand = b.store_name === undefined ? {} : { senderKind: b.store_name ? ("reseller_dropship" as const) : ("walk_in" as const), brandName: b.store_name }
       return contacts(c, { op: "update_sender", id: z.string().uuid().parse(c.params.id), input: { name: b.name, phone: b.phone, street: b.street, areaId: b.area_id, areaLabel: b.area_label, postalCode: b.postal_code, ...brand } })
@@ -489,9 +502,9 @@ export const ROUTES: Route[] = [
     path: "/contacts/recipients/{id}",
     scope: "contacts:write",
     summary: "Ubah penerima",
-    body: ContactBody.extend({ street: z.string().min(5).max(200), area_id: AREA }),
+    body: RecipientBody,
     handler: async (c) => {
-      const b = c.body as z.infer<typeof ContactBody>
+      const b = c.body as z.infer<typeof RecipientBody>
       return contacts(c, { op: "update_recipient", id: z.string().uuid().parse(c.params.id), input: { name: b.name, phone: b.phone, street: b.street, areaId: b.area_id, areaLabel: b.area_label, postalCode: b.postal_code } })
     },
   },

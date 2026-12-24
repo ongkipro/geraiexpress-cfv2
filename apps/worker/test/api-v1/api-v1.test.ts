@@ -8,7 +8,7 @@ import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
 import { mockSeller, resetMock } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
-import { checkoutGerai, post, readyInv, DEST } from "../dispatch/helpers"
+import { checkoutGerai, post, readyInv, DEST, ORIGIN } from "../dispatch/helpers"
 
 const detail = async (cookie: string, slug: string) => ((await (await appGet(`/shipments/${slug}`, cookie)).json()) as { data: { shipment: Record<string, unknown> } }).data
 import { APP, appGet } from "../webhooks/helpers"
@@ -369,6 +369,42 @@ describe("/api/v1", () => {
     for (const f of STAFF) expect(withContacts.shipment, f).not.toHaveProperty(f)
     expect(ownerOnlyKeysIn(withContacts)).toEqual([])
     expect((await read(["tracking:read", "finance:read"])).shipment).toHaveProperty("gerai_shipping_cost_idr")
+  })
+
+  it("a contact never gets an area without its district name; a move prints the new district and drops the old postal code (API-16)", async () => {
+    const t = await checkoutGerai("apiwilayah")
+    const k = await key(t.cookie, ["contacts:write", "contacts:read"])
+    const LABEL = "Isi nama kecamatan (area_label) dari hasil pencarian wilayah."
+    const send = async (path: string, body: unknown) => {
+      const r = await v1(path, k.token, { method: "POST", body })
+      return { status: r.status, ...((await r.json()) as { data?: { item: Record<string, unknown> }; error?: { field_errors: Record<string, string> } }) }
+    }
+    const who = { name: "Rina Contoh", phone: "085712340001", street: "Jl. Dago Asri No. 14" }
+    for (const label of [{}, { area_label: "   " }, { area_label: "<b>Dago</b>" }]) {
+      for (const path of ["/contacts/recipients", `/contacts/recipients/${t.recipient}`, "/contacts/senders", `/contacts/senders/${t.sender}`]) {
+        const r = await send(path, { ...who, area_id: ORIGIN, ...label })
+        expect(r.status, `${path} ${JSON.stringify(label)}`).toBe(422)
+        expect(r.error!.field_errors).toEqual({ area_label: LABEL })
+      }
+    }
+    await post(`/contacts/recipients/${t.recipient}`, t.cookie, { postalCode: "12810" })
+    const moved = await send(`/contacts/recipients/${t.recipient}`, { ...who, area_id: ORIGIN, area_label: "Dago, Coblong, Kota Bandung" })
+    expect(moved.data!.item).toMatchObject({ mengantar_area_id: ORIGIN, subdistrict_name: "Dago, Coblong, Kota Bandung", postal_code: null })
+    // The printed destination is that district.
+    const d = await v1("/shipments", (await key(t.cookie, ["shipments:draft"])).token, { method: "POST", body: { destination_area_id: ORIGIN, service_code: "JT", sender_id: t.sender, recipient_id: t.recipient, content: "Pakaian" } })
+    const slug = ((await d.json()) as { data: { slug: string } }).data.slug
+    await post(`/shipments/${slug}/parties`, t.cookie, { prohibitedAck: true })
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    const printed = await t.vault.preparePrint(t.tenantId, { slugs: [slug], actorId: t.userId, trackingHost: "contoh.test", record: false })
+    expect(JSON.stringify(printed)).toContain("Dago")
+    expect(JSON.stringify(printed)).not.toContain("Tebet")
+    // Same area again keeps the postal code; so does a sender update without any area.
+    const zip = { ...who, area_id: ORIGIN, area_label: "Dago, Coblong, Kota Bandung" }
+    expect((await send(`/contacts/recipients/${t.recipient}`, { ...zip, postal_code: "40135" })).data!.item.postal_code).toBe("40135")
+    expect((await send(`/contacts/recipients/${t.recipient}`, zip)).data!.item.postal_code).toBe("40135")
+    expect((await send(`/contacts/senders/${t.sender}`, { ...zip, phone: "081234567890", postal_code: "40135" })).status).toBe(200)
+    expect((await send(`/contacts/senders/${t.sender}`, { name: "Ibu Siti", phone: "081234567890" })).data!.item).toMatchObject({ true_postal_code: "40135", true_area_id: ORIGIN })
+    expect((await send(`/contacts/senders/${t.sender}`, { ...zip, phone: "081234567890", area_id: DEST, area_label: "Tebet Barat" })).data!.item).toMatchObject({ true_postal_code: null, true_area_label: "Tebet Barat" })
   })
 
   it("route scan: every route has a known scope and no counter-payment path (fixture goes red)", async () => {
