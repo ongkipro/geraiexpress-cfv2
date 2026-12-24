@@ -1,6 +1,6 @@
 # Tasks — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-12-03
+Updated: 2026-12-24
 
 Open and in-progress tasks only, newest milestone first. Finished contracts move to `docs/archive/TASKS-*.md` and
 leave one index line. Hard limit 50 KB (`~/.config/ai/policies/planning-artifacts.md`).
@@ -35,6 +35,49 @@ tenant B's record).
 - **TASK-714 (`/panduan` illustrated user guide, R2):** DONE & LIVE 2026-11-26 (`b923860`, staging `ccbb248e`, prod
   `c603faca`, hosted `ci.yml` `45802206472` green, SEO 11/11 0 fail 0 warn, `cx/gpt-6.2-sol` R4 APPROVE in
   `docs/review/panduan/`).
+
+## Agent-ready (handoff 2026-12-24, in this order)
+
+Follow `docs/WORKFLOW.md` §2. Line numbers are as of `345cd93`; search the symbol when they moved.
+
+- **TASK-764 (scheduled production probes really run, DEC-288, R1) — OPEN:** `.github/workflows/probes-production.yml`
+  (cron `13,43 * * * *`) is active, but had 0 runs at 2026-12-24 13:22 UTC, about an hour after it reached `main`.
+  Done when: `gh run list --workflow probes-production.yml` shows a green `schedule` run. If none appears, find out why;
+  a manual `workflow_dispatch` proves the script, not the schedule.
+- **TASK-765 (`/panduan` registration screenshots, DEC-282, R0) — OPEN:** `apps/web-app/public/panduan/daftar-*.webp` were
+  last committed 2026-12-09, before Masuk and Daftar became two pages (2026-12-20). Recapture desktop and phone with
+  synthetic data. Done when: each image matches the current `/daftar` step and its text on `/panduan`.
+- **TASK-766 (areas without pickup for couriers other than SiCepat, R4) — OPEN, research first:** the quote card shows
+  drop-off for any courier with `unsupportedPickup` (`pricing/quote/service.ts:124`), but the issue path switches to
+  `dropOff` only for SiCepat (`do/gerai-vault/index.ts:1805`), so SPX still books a pickup. Read the current Mengantar
+  create-order docs: which couriers accept `dropOff`? Done when: a worker test in `test/dispatch` proves that the booked
+  type equals what the card said, or, if the docs do not settle it, the question is under `Owner decisions`.
+- **TASK-767 (`exceptions.test.ts` CI flake, R1) — OPEN:** the claim-expiry part (from line 147) sets a deadline one
+  second ahead and depends on a real alarm. That is a suspect, not a proven cause. Done when: the cause is shown by a
+  failing repeat, and 20 repeats pass under load without weaker assertions.
+- **TASK-768 (audit record for a proof reprint, R2) — OPEN:** `POST /print` with `part: "proof"` is not counted as a label
+  print (`api/app.ts:1145`). Check whether it leaves any audit row; if not, add one with actor and INV, without personal
+  data. Done when: a worker test finds that row and the label print count stays the same.
+- **TASK-769 (`TASKS.md` over its 50 KB limit, R0) — OPEN:** the file is above 60 KB because finished tasks still sit
+  under `Open`. Move DONE entries verbatim to `docs/archive/` and leave one index line each. Done when: the file is under
+  50 KB and no text is lost.
+
+### Owner decisions (do not build before an answer)
+
+- Who bears the difference when a paid INV can only be issued at a new price (DEC-285; today: void and record again).
+- Restore procedure for a real gerai (R4). Today `restoreBackup` accepts only an empty `drill-*` object.
+- A backup for uploaded media, for example a second bucket. Today there is none (`docs/runbooks/backups-and-restore.md`).
+- Should a queued Paket Massal stop when its gerai is suspended? `bulk/service.ts` `consumeBulkBatch` reads no tenant
+  status and no contract covers it. Suggested: stop, and leave the rows unissued.
+- Retention for `invitations`, `known_devices` and `email_outbox` (`cron/prune/index.ts` keeps them on purpose).
+- `Deposit Reseller` as a payment method: keep in the specs or drop. Discount edits on phones: visual 07 and DEC-244 differ.
+- Counter scale or packing photo for weight disputes: build or remove from the specs.
+
+### Owner actions (an agent cannot do these)
+
+- TASK-604 courier pilot with real parcels, one real ticket round-trip, and one real cancel.
+- `ALERT_WEBHOOK_URL` (TASK-602) and the repository secret `PROBES_ALERT_WEBHOOK_URL`.
+- With Mengantar: the partner webhook secrets, and why one gerai's first order was refused five times (`STATUS.md` › Next 3).
 
 ## Open
 
