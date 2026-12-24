@@ -45,6 +45,22 @@ interface Route {
 
 const slug = z.string().regex(/^[23456789abcdefghjkmnpqrstvwxyz]{7}$/).describe("INV slug, e.g. 8k4m2p7")
 const AREA = z.string().regex(/^[0-9a-f]{24}$/).describe("Mengantar area id (from GET /areas)")
+// What a key may read of the shipment row. A column added later stays out until it is listed here.
+const SHIPMENT_FIELDS = [
+  ...["slug", "status", "dispatch_state", "dispatch_error", "provider_status", "entry_channel", "bulk_batch_id", "pickup_batch_id", "outlet_id", "quote_snapshot_id"],
+  ...["courier_code", "service_code", "is_cargo", "awb_number", "sorting_code", "mengantar_order_code", "mengantar_order_item_id", "mengantar_batch_code", "mengantar_batch_object_id"],
+  ...["created_at", "updated_at", "issued_at", "cancelled_at", "first_printed_at", "print_count", "prohibited_ack_at"],
+  ...["last_provider_event_at", "provider_status_conflict_at", "conflict_resolved_at", "stuck_attention_at", "custody_stage", "custody_at"],
+  ...["content_declaration_text", "item_quantity", "actual_weight_gram", "billable_weight_gram", "provider_echoed_weight_kg_text", "mask_preset"],
+  ...["cod_fee_mode", "payment_sync_state", "counter_payment_status", "counter_payment_method", "counter_paid_at", "quote_drift", "provider_cod_fee_raw_text"],
+  ...["publish_shipping_idr", "packing_addon_idr", "counter_service_fee_idr", "promo_discount_idr", "insurance_fee_idr", "cod_goods_amount_idr", "cod_service_fee_idr", "cod_collection_total_idr", "counter_due_idr", "counter_total_paid_idr", "sender_cod_payable_idr", "sender_cod_paid_idr"],
+  // Owner money: `project` still strips these without `finance:read`.
+  ...["gerai_shipping_cost_idr", "expected_provider_cod_credit_idr", "reconciled_provider_cod_credit_idr", "provider_reconciled_cost_idr", "reconciled_extra_adjustment_idr"],
+]
+/** Phones, addresses and contact ids: only with `contacts:read`. Staff ids and counter notes go to no key at all. */
+const PARTY_FIELDS = ["true_sender_json", "true_recipient_json", "mask_snapshot_json", "pickup_snapshot_json", "sender_contact_id", "recipient_contact_id", "delivery_instruction"]
+const pick = (row: Record<string, unknown>, fields: string[]) => Object.fromEntries(fields.filter((f) => f in row).map((f) => [f, row[f]]))
+const shipmentFor = (k: ApiKeyPrincipal, row: Record<string, unknown>) => pick(row, k.scopes.has("contacts:read") ? [...SHIPMENT_FIELDS, ...PARTY_FIELDS] : SHIPMENT_FIELDS)
 // A key's response is projected like a Kasir's unless it carries `finance:read` (spec 08 §2).
 const project = <T>(k: ApiKeyPrincipal, v: T) => projectFor(k.scopes.has("finance:read") ? "gerai_admin" : "cashier", v)
 const vaultErr = (r: { refused?: string; error?: { status: number; code: string; message: string; fields?: Record<string, string> } }): never => {
@@ -106,6 +122,7 @@ const CardResponse = z.looseObject({
   senderCodPayableIdr: idr,
 })
 const FINANCE_ONLY = "Only with `finance:read`"
+const CONTACTS_ONLY = "Only with `contacts:read`"
 const QuotesResponse = z.looseObject({
   cards: z.array(
     CardResponse.extend({
@@ -169,8 +186,12 @@ const ShipmentResponse = z.looseObject({
       updated_at: ms,
       issued_at: ms.nullable(),
       cancelled_at: ms.nullable(),
+      sender_contact_id: z.string().nullable().optional().describe(`${CONTACTS_ONLY}; \`null\` when the sender's identity is hidden on the label`),
+      recipient_contact_id: z.string().nullable().optional().describe(CONTACTS_ONLY),
+      true_sender_json: z.string().nullable().optional().describe(`${CONTACTS_ONLY}. JSON text { id, name, phone, brand } from issue on; \`null\` when the sender's identity is hidden on the label`),
+      true_recipient_json: z.string().nullable().optional().describe(`${CONTACTS_ONLY}. JSON text { id, name, phone, street, area } from issue on`),
     })
-    .describe("The fields to rely on; the answer carries more columns of the record"),
+    .describe("The fields to rely on; the answer also carries weights, dates and amounts of the record. Phone numbers, addresses and contact ids need `contacts:read`"),
   quote: z
     .looseObject({
       service_code: z.string(),
@@ -266,12 +287,13 @@ export const ROUTES: Route[] = [
     path: "/shipments/{slug}",
     scope: "tracking:read",
     summary: "Detail kiriman",
+    description: "Status, dates and amounts of one shipment. Phone numbers, addresses and contact ids of the sender and recipient are included only when the key also has `contacts:read`.",
     response: ShipmentResponse,
     handler: async (c) => {
       const r = await vaultFor(c.env, c.key.tenantId).shipmentDetail(c.key.tenantId, slug.parse(c.params.slug), c.actor)
       if (!r.ok) return vaultErr(r)
       if (!r.value) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
-      const v = r.value
+      const v = { ...r.value, shipment: shipmentFor(c.key, r.value.shipment) }
       return ok(project(c.key, { shipment: v.shipment, quote: v.quote, events: v.events, preflight: v.preflight }))
     },
   },

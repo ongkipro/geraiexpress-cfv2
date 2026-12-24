@@ -87,6 +87,10 @@ describe("outlet MCP", () => {
     const byAwb = await call(MCP, bot, "get_shipment_by_inv_or_awb", { awb })
     expect((byAwb.structuredContent as { shipment: { slug: string } }).shipment.slug).toBe(slugs[0])
     expect(ownerOnlyKeysIn(byAwb.structuredContent)).toEqual([])
+    // IAM-01: no phone, address or contact id without contacts:read, whichever way the INV was found.
+    for (const r of [byInv, byAwb]) for (const pii of ["085712348821", "081234567890", "Tebet Barat No. 14", t.sender, t.recipient]) expect(JSON.stringify(r), pii).not.toContain(pii)
+    const reader = await key(t.cookie, ["tracking:read", "contacts:read"])
+    expect(JSON.stringify(await call(MCP, reader, "get_shipment_by_inv_or_awb", { inv: slugs[0]! }))).toContain("085712348821")
     expect((await call(MCP, bot, "get_shipment_by_inv_or_awb", { inv: "INV 2222222" })).structuredContent).toMatchObject({ error: { code: "SHIPMENT_NOT_FOUND" } })
   })
 

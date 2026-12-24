@@ -35,7 +35,7 @@
 - `contacts:read` / `contacts:write` — read/manage `Kontak > Pengirim` and `Kontak > Penerima`.
 - `shipments:draft` — create `INV` pre-booking drafts ready to weigh & pay at the counter *(recommended default scope for reseller store integrations & WA bots — zero balance spend risk)*.
 - `shipments:issue` — issue paid shipments or trigger `pay-unpaid` via `GeraiVaultDO` *(requires `Idempotency-Key` header + per-key daily Rupiah cap)*.
-- `tracking:read` — read shipment statuses, exception buckets, and `Meja Retur` queues.
+- `tracking:read` — read shipment statuses and history, exception buckets, and `Meja Retur` queues. The list names the sender, the recipient and the recipient's area; phone numbers, addresses and contact ids in the shipment detail need `contacts:read` as well. The detail is built from a field allow-list: staff ids and counter notes reach no key, and a sender whose identity is hidden on the label (ADR-0005) stays hidden, id included, for every key.
 
 ---
 

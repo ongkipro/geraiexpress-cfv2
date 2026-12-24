@@ -349,6 +349,28 @@ describe("/api/v1", () => {
     }
   })
 
+  it("a tracking-only key reads status and money as before, never a phone, address, contact id or staff id; contacts:read gets the recipient (IAM-01)", async () => {
+    const t = await checkoutGerai("apipribadi")
+    const slug = await readyInv(t)
+    await post(`/shipments/${slug}/parties`, t.cookie, { deliveryInstruction: "Titip pos satpam" })
+    await post(`/shipments/${slug}/payment`, t.cookie, { op: "mark_paid", method: "tunai", cashReceivedIdr: 100_000 }, `bayar-${slug}`)
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    const read = async (scopes: string[]) => ((await (await v1(`/shipments/${slug}`, (await key(t.cookie, scopes)).token)).json()) as { data: { shipment: Record<string, unknown> } }).data
+    const PARTY = ["true_recipient_json", "true_sender_json", "mask_snapshot_json", "pickup_snapshot_json", "sender_contact_id", "recipient_contact_id", "delivery_instruction"]
+    const STAFF = ["created_by_user_id", "counter_paid_by", "counter_payment_note", "cashier_shift_id", "conflict_note", "tenant_id"]
+    const only = await read(["tracking:read"])
+    for (const f of [...PARTY, ...STAFF]) expect(only.shipment, f).not.toHaveProperty(f)
+    for (const pii of ["085712348821", "081234567890", "Tebet Barat No. 14", "satpam", t.sender, t.recipient, t.userId]) expect(JSON.stringify(only), pii).not.toContain(pii)
+    expect(only.shipment).toMatchObject({ slug, dispatch_state: "issued", awb_number: expect.any(String), counter_due_idr: expect.any(Number), publish_shipping_idr: expect.any(Number) })
+    expect(ownerOnlyKeysIn(only)).toEqual([])
+    const withContacts = await read(["tracking:read", "contacts:read"])
+    expect(JSON.parse(String(withContacts.shipment.true_recipient_json))).toMatchObject({ phone: "085712348821", street: "Jl. Tebet Barat No. 14" })
+    expect(withContacts.shipment).toMatchObject({ sender_contact_id: t.sender, recipient_contact_id: t.recipient })
+    for (const f of STAFF) expect(withContacts.shipment, f).not.toHaveProperty(f)
+    expect(ownerOnlyKeysIn(withContacts)).toEqual([])
+    expect((await read(["tracking:read", "finance:read"])).shipment).toHaveProperty("gerai_shipping_cost_idr")
+  })
+
   it("route scan: every route has a known scope and no counter-payment path (fixture goes red)", async () => {
     const { ROUTES } = await import("../../src/api-v1")
     const { SCOPES } = await import("../../src/api-v1/keys")
