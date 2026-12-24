@@ -94,6 +94,55 @@ describe("outlet MCP", () => {
     expect((await call(MCP, bot, "get_shipment_by_inv_or_awb", { inv: "INV 2222222" })).structuredContent).toMatchObject({ error: { code: "SHIPMENT_NOT_FOUND" } })
   })
 
+  it("tools take what their REST route takes: same couriers, same stored draft, every body property (API-01)", async () => {
+    const t = await checkoutGerai("mcpsetara")
+    const k = await key(t.cookie, ["rates:read", "shipments:draft", "contacts:write", "tracking:read"])
+    const rest = async (body: unknown) => ((await (await exports.default.fetch(`${APP}/api/v1/quotes`, { method: "POST", headers: { authorization: `Bearer ${k}`, "cf-connecting-ip": "192.0.2.50" }, body: JSON.stringify(body) })).json()) as { data: unknown }).data
+    const open = (d: unknown) => (d as { cards: Array<{ serviceCode: string; available: boolean }> }).cards.filter((c) => c.available).map((c) => c.serviceCode)
+    const plain = open(await rest({ destination_area_id: DEST }))
+    for (const extra of [{ dangerous_goods: true }, { declared_value_idr: 500_000 }]) {
+      const body = { destination_area_id: DEST, ...extra }
+      const viaRest = open(await rest(body))
+      expect(viaRest).not.toEqual(plain)
+      expect(open((await call(MCP, k, "compare_courier_rates", body)).structuredContent)).toEqual(viaRest)
+    }
+    const stored = async (extra: Record<string, unknown>, service_code: string) => {
+      const d = await call(MCP, k, "create_shipment_inv_draft", { destination_area_id: DEST, service_code, sender_id: t.sender, recipient_id: t.recipient, content: "Pakaian", ...extra })
+      const slug = (d.structuredContent as { slug: string }).slug
+      return runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("SELECT s.item_quantity, s.delivery_instruction, q.declared_value_idr, q.is_dangerous_goods FROM shipments s JOIN quote_snapshots q ON q.shipment_slug = s.slug WHERE s.slug = ?", slug).one())
+    }
+    expect(await stored({ quantity: 3, delivery_instruction: "Titip pos satpam", declared_value_idr: 500_000 }, "anteraja")).toEqual({ item_quantity: 3, delivery_instruction: "Titip pos satpam", declared_value_idr: 500_000, is_dangerous_goods: 0 })
+    expect(await stored({ dangerous_goods: true }, "SiCepat")).toMatchObject({ is_dangerous_goods: 1 })
+
+    const tools = (await j(await rpc(MCP, k, "tools/list"))).result!.tools! as unknown as Array<{ name: string; inputSchema: { properties: object; additionalProperties: boolean } }>
+    const doc = (await (await exports.default.fetch(`${APP}/api/v1/openapi.json`)).json()) as { paths: Record<string, { post: { requestBody: { content: Record<string, { schema: { properties: object } }> } } }> }
+    for (const [name, path] of [["compare_courier_rates", "/quotes"], ["create_shipment_inv_draft", "/shipments"], ["upsert_sender_or_recipient_contact", "/contacts/senders"], ["upsert_sender_or_recipient_contact", "/contacts/recipients"]] as const) {
+      const props = Object.keys(tools.find((x) => x.name === name)!.inputSchema.properties)
+      expect(props, name).toEqual(expect.arrayContaining(Object.keys(doc.paths[path]!.post.requestBody.content["application/json"]!.schema.properties)))
+    }
+    for (const x of tools) expect(x.inputSchema.additionalProperties, x.name).toBe(false)
+    const unknown = await call(MCP, k, "compare_courier_rates", { destination_area_id: DEST, insurance: true, weight_gram: 5 })
+    expect(unknown).toMatchObject({ isError: true, structuredContent: { error: { code: "INVALID_ARGUMENTS", field_errors: { insurance: "Kolom ini tidak dikenal.", weight_gram: "Minimal 10." } } } })
+  })
+
+  it("a refused tool names every field, in text and structured content (API-15)", async () => {
+    const t = await checkoutGerai("mcpgalat")
+    const k = await key(t.cookie, ["rates:read", "shipments:draft", "shipments:issue", "contacts:write"], 100_000)
+    const LABEL = "Isi nama kecamatan (area_label) dari hasil pencarian wilayah."
+    const who = { kind: "recipient", name: "Rina Contoh", phone: "085712340001" }
+    for (const id of [{}, { id: t.recipient }]) {
+      const r = await call(MCP, k, "upsert_sender_or_recipient_contact", { ...who, ...id })
+      expect(r.structuredContent).toEqual({ error: { code: "INVALID_REQUEST", message: "Data permintaan tidak valid.", field_errors: { street: "Wajib diisi.", area_id: "Wajib diisi.", area_label: LABEL } } })
+      expect(JSON.parse((r as { content: Array<{ text: string }> }).content[0]!.text)).toEqual(r.structuredContent)
+    }
+    expect((await call(MCP, k, "upsert_sender_or_recipient_contact", { ...who, kind: "sender", area_id: DEST })).structuredContent).toMatchObject({ error: { field_errors: { area_label: LABEL } } })
+    const d = await call(MCP, k, "create_shipment_inv_draft", { destination_area_id: DEST, service_code: "JT" })
+    const issue = await call(MCP, k, "issue_paid_shipment", { inv: (d.structuredContent as { slug: string }).slug, idempotency_key: "galat-0001" })
+    expect(issue.structuredContent).toMatchObject({ error: { code: "COUNTER_CHECK_REQUIRED", field_errors: { sender_id: expect.any(String), recipient_id: expect.any(String), content: expect.any(String) } } })
+    // API-10 through the tool: the courier's own reason, not "this route".
+    expect((await call(MCP, k, "create_shipment_inv_draft", { destination_area_id: DEST, service_code: "anteraja" })).structuredContent).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE", message: "Isi Nilai Barang minimal Rp1.000 untuk kurir ini." } })
+  })
+
   it("untrusted text comes back as structured data, never as protocol instructions", async () => {
     const t = await checkoutGerai("mcpinject")
     const k = await key(t.cookie, ["contacts:write", "contacts:read", "tracking:read"])

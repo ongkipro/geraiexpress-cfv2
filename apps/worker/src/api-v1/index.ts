@@ -7,6 +7,8 @@ import { AppError, fail, fromError, ok } from "../http/envelope"
 import { searchAreas } from "../couriers/areas"
 import { cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import { cleanText } from "@gx/domain/contacts"
+import { normalizeSlug } from "@gx/domain/slug"
+import { zodFieldErrors, zodMessage } from "../http/zod-errors"
 import { projectFor } from "../dto/projection"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { escposBytes, labelsPdf, rollLines } from "@gx/thermal-print"
@@ -44,6 +46,12 @@ interface Route {
   handler: Handler
 }
 
+/** An INV as people write it: `8k4m2p7`, `8K4M2P7` or `INV 8K4M2P7` → the slug (the pattern accepts what `normalizeSlug` does). */
+export const INV_CODE = z
+  .string()
+  .regex(/^\s*(?:[Ii][Nn][Vv]\s*[:#-]?\s*)?#?[2-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{7}\s*$/)
+  .transform((v) => normalizeSlug(v)!)
+  .describe("INV code in any spelling: 8k4m2p7, 8K4M2P7 or INV 8K4M2P7")
 const slug = z.string().regex(/^[23456789abcdefghjkmnpqrstvwxyz]{7}$/).describe("INV slug, e.g. 8k4m2p7")
 const AREA = z.string().regex(/^[0-9a-f]{24}$/).describe("Mengantar area id (from GET /areas)")
 // What a key may read of the shipment row. A column added later stays out until it is listed here.
@@ -79,7 +87,7 @@ const originOf = async (env: Env, tenantId: string) => {
   return o.value.areaId
 }
 
-const QuoteBody = z.object({
+export const QuoteBody = z.object({
   destination_area_id: AREA,
   weight_gram: z.number().int().min(10).max(100_000).default(1000),
   length_cm: z.number().int().min(1).max(300).optional(),
@@ -92,7 +100,7 @@ const QuoteBody = z.object({
 })
 const toQuoteInput = (b: z.infer<typeof QuoteBody>) => ({ destinationAreaId: b.destination_area_id, weightGram: b.weight_gram, lengthCm: b.length_cm, widthCm: b.width_cm, heightCm: b.height_cm, mode: b.cod_fee_mode, codGoodsIdr: b.cod_goods_amount_idr, declaredValueIdr: b.declared_value_idr, dangerousGoods: b.dangerous_goods })
 
-const DraftBody = QuoteBody.extend({
+export const DraftBody = QuoteBody.extend({
   service_code: z.string().min(2).max(30).describe("Courier service from POST /quotes (e.g. JT)"),
   sender_id: z.string().uuid().optional().describe("Existing sender contact id (contacts:read)"),
   recipient_id: z.string().uuid().optional().describe("Existing recipient contact id"),
@@ -254,7 +262,7 @@ export const ROUTES: Route[] = [
     handler: async (c) => {
       const b = c.body as z.infer<typeof QuoteBody>
       const input = parseQuoteInput(toQuoteInput(b), await originOf(c.env, c.key.tenantId))
-      const q = await runQuote(c.env, c.key.tenantId, input, Date.now())
+      const q = await runQuote(c.env, c.key.tenantId, input, Date.now(), { rateKey: `v1quote:${c.key.tenantId}` })
       const cards = q.cards.map((x) => (c.key.scopes.has("finance:read") ? ownerCard(x) : cashierCard(x)))
       return ok(project(c.key, { cards, medals: q.medals, quoted_at: q.quotedAt, expires_at: q.expiresAt }))
     },
@@ -270,9 +278,11 @@ export const ROUTES: Route[] = [
     handler: async (c) => {
       const b = c.body as z.infer<typeof DraftBody>
       const input = parseQuoteInput(toQuoteInput(b), await originOf(c.env, c.key.tenantId))
-      const q = await runQuote(c.env, c.key.tenantId, input, Date.now())
-      const card = q.cards.find((x) => x.serviceCode === b.service_code && x.available)
-      if (!card) throw new AppError(409, "SERVICE_UNAVAILABLE", "Layanan ini tidak tersedia untuk rute ini.")
+      const q = await runQuote(c.env, c.key.tenantId, input, Date.now(), { rateKey: `v1quote:${c.key.tenantId}` })
+      const card = q.cards.find((x) => x.serviceCode === b.service_code)
+      // No card: an unknown code, or a courier this gerai switched off.
+      if (!card) throw new AppError(409, "SERVICE_UNAVAILABLE", "Layanan ini tidak tersedia di gerai ini.")
+      if (!card.available) throw new AppError(409, "SERVICE_UNAVAILABLE", card.unavailableReason || "Layanan ini tidak tersedia untuk rute ini.")
       const vault = vaultFor(c.env, c.key.tenantId)
       const s = await vault.allocateSlug(c.key.tenantId, "api")
       if (!s.ok) return vaultErr(s)
@@ -308,7 +318,7 @@ export const ROUTES: Route[] = [
     description: "Status, dates and amounts of one shipment. Phone numbers, addresses and contact ids of the sender and recipient are included only when the key also has `contacts:read`.",
     response: ShipmentResponse,
     handler: async (c) => {
-      const r = await vaultFor(c.env, c.key.tenantId).shipmentDetail(c.key.tenantId, slug.parse(c.params.slug), c.actor)
+      const r = await vaultFor(c.env, c.key.tenantId).shipmentDetail(c.key.tenantId, INV_CODE.parse(c.params.slug), c.actor)
       if (!r.ok) return vaultErr(r)
       if (!r.value) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
       const v = { ...r.value, shipment: shipmentFor(c.key, r.value.shipment) }
@@ -323,7 +333,7 @@ export const ROUTES: Route[] = [
     idempotent: true,
     response: DispatchResponse,
     handler: async (c) => {
-      const s = slug.parse(c.params.slug)
+      const s = INV_CODE.parse(c.params.slug)
       const vault = vaultFor(c.env, c.key.tenantId)
       const d = await vault.shipmentDetail(c.key.tenantId, s, c.actor)
       if (!d.ok) return vaultErr(d)
@@ -343,7 +353,7 @@ export const ROUTES: Route[] = [
     idempotent: true,
     response: DispatchResponse,
     handler: async (c) => {
-      const s = slug.parse(c.params.slug)
+      const s = INV_CODE.parse(c.params.slug)
       // Paying a held batch spends Mengantar balance: each held INV counts once against this key's cap (an INV the
       // key issued into a hold already counts).
       const r = await vaultFor(c.env, c.key.tenantId).payUnpaid(c.key.tenantId, s, c.actor, Date.now(), spendOf(c.key))
@@ -365,7 +375,7 @@ export const ROUTES: Route[] = [
     description: "PDF for the 100 mm formats, raw ESC/POS bytes for `roll_58mm`.",
     body: LabelBody,
     produces: LABEL_TYPES,
-    handler: async (c) => labels(c, [slug.parse(c.params.slug)]),
+    handler: async (c) => labels(c, [INV_CODE.parse(c.params.slug)]),
   },
   {
     method: "POST",
@@ -373,7 +383,7 @@ export const ROUTES: Route[] = [
     scope: "shipments:issue",
     summary: "Gabungkan label 1–50 INV dalam satu PDF",
     description: "PDF for the 100 mm formats, raw ESC/POS bytes for `roll_58mm`.",
-    body: LabelBody.extend({ slugs: z.array(slug).min(1) }),
+    body: LabelBody.extend({ slugs: z.array(INV_CODE).min(1) }),
     produces: LABEL_TYPES,
     handler: async (c) => {
       const b = c.body as { slugs: string[] }
@@ -612,7 +622,46 @@ const match = (pattern: string, path: string): Record<string, string> | null => 
   const names: string[] = []
   const re = new RegExp(`^${pattern.replace(/\{(\w+)\}/g, (_m, n: string) => (names.push(n), "([^/]+)"))}$`)
   const m = re.exec(path)
-  return m ? Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1]!)])) : null
+  try {
+    return m ? Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1]!)])) : null
+  } catch {
+    return null // a broken %-sequence names nothing: 404
+  }
+}
+
+/** Field names of the outlet app's own services → the names of this contract. Any other name passes unchanged. */
+const REQUEST_FIELD: Record<string, string> = {
+  destinationAreaId: "destination_area_id",
+  weightGram: "weight_gram",
+  dims: "length_cm",
+  codGoodsIdr: "cod_goods_amount_idr",
+  declaredValueIdr: "declared_value_idr",
+  dangerousGoods: "dangerous_goods",
+  senderId: "sender_id",
+  recipientId: "recipient_id",
+  deliveryInstruction: "delivery_instruction",
+  prohibitedAck: "prohibited_ack",
+  areaId: "area_id",
+  areaLabel: "area_label",
+  postalCode: "postal_code",
+  brandName: "store_name",
+  reason: "reprint_reason",
+  file: "csv",
+}
+
+/** An error of the shared services as this contract answers it: request field names, and how long to wait on a 429. */
+function v1Error(e: AppError, now = Date.now()): AppError {
+  const { prohibitedAck, ...rest } = e.fieldErrors
+  // Only the counter confirms what is in the parcel (ADR-0005): a key has no field for it, so say where it happens.
+  const counter = e.code === "NOT_READY" && prohibitedAck !== undefined
+  const fields = Object.fromEntries(Object.entries(counter ? rest : e.fieldErrors).map(([k, m]) => [REQUEST_FIELD[k] ?? k, m]))
+  const headers = e.status === 429 && !e.headers["retry-after"] ? { ...e.headers, "retry-after": String(retryAfter(e.code, now)) } : e.headers
+  return counter ? new AppError(422, "COUNTER_CHECK_REQUIRED", "Kiriman ini perlu diperiksa di loket gerai sebelum resi diterbitkan.", fields, headers) : new AppError(e.status, e.code, e.userMessage, fields, headers)
+}
+const retryAfter = (code: string, now: number) => {
+  if (code === "DAILY_CAP_REACHED") return Math.ceil((resolvePreset("today", now).toMs - now) / 1000)
+  // Issues are counted per clock minute; a finance sync runs at most once per 30 seconds.
+  return code === "SYNC_RATE_LIMITED" ? 30 : Math.ceil((60_000 - (now % 60_000)) / 1000)
 }
 
 const issueKey = (h: string | null) => (h && /^[A-Za-z0-9_-]{8,64}$/.test(h) ? h : null)
@@ -634,19 +683,21 @@ export async function invoke(
     if (r.idempotent && !issueKey(input.idempotencyKey ?? null)) return fail(400, "IDEMPOTENCY_KEY_REQUIRED", "Header Idempotency-Key wajib untuk aksi ini.")
     let body: unknown = undefined
     if (r.body) {
-      const parsed = r.body.safeParse(input.body ?? {})
-      if (!parsed.success) return fail(422, "INVALID_REQUEST", "Data permintaan tidak valid.", Object.fromEntries(parsed.error.issues.map((i) => [i.path.join(".") || "body", i.message])))
+      const parsed = r.body.safeParse(input.body === undefined ? {} : input.body, { error: zodMessage })
+      if (!parsed.success) return fail(422, "INVALID_REQUEST", "Data permintaan tidak valid.", zodFieldErrors(parsed.error, "body"))
       body = parsed.data
     }
-    const query = new URLSearchParams(input.query ?? {})
+    let query = new URLSearchParams(input.query ?? {})
     if (r.query) {
-      const parsed = r.query.safeParse(Object.fromEntries(query))
-      if (!parsed.success) return fail(422, "INVALID_REQUEST", "Parameter tidak valid.", Object.fromEntries(parsed.error.issues.map((i) => [i.path.join(".") || "query", i.message])))
+      const parsed = r.query.safeParse(Object.fromEntries(query), { error: zodMessage })
+      if (!parsed.success) return fail(422, "INVALID_REQUEST", "Parameter tidak valid.", zodFieldErrors(parsed.error, "query"))
+      query = new URLSearchParams(Object.entries(parsed.data).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]])))
     }
     return await r.handler({ env, key, actor, params: input.params ?? {}, query, body, exec })
   } catch (err) {
     if (err instanceof z.ZodError) return fail(404, "NOT_FOUND", "Data tidak ditemukan.")
-    if (!(err instanceof AppError)) console.error("API_V1_ERROR", err instanceof Error ? err.message : String(err))
+    if (err instanceof AppError) return fromError(v1Error(err))
+    console.error("API_V1_ERROR", err instanceof Error ? err.message : String(err))
     return fromError(err)
   }
 }
@@ -659,7 +710,7 @@ export async function gate(env: Env, request: Request): Promise<{ key: ApiKeyPri
   if (!key) return { res: fail(401, "UNAUTHENTICATED", "Kunci API tidak valid atau sudah dicabut.", {}, { "www-authenticate": 'Bearer realm="geraiexpress"' }) }
   const ip = request.headers.get("cf-connecting-ip") ?? "x"
   const { success } = env.RATE_LIMITER ? await env.RATE_LIMITER.limit({ key: `v1:${key.keyId}:${ip}` }) : { success: true }
-  if (!success) return { res: fail(429, "RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi sebentar lagi.") }
+  if (!success) return { res: fail(429, "RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi sebentar lagi.", {}, { "retry-after": "60" }) }
   return { key }
 }
 
@@ -675,7 +726,14 @@ export async function handleApiV1(request: Request, env: Env, exec: ExecutionCon
     const g = await gate(env, request)
     if ("res" in g) return g.res
     let body: unknown = undefined
-    if (r.body) body = await request.json().catch(() => ({}))
+    if (r.body) {
+      const text = await request.text()
+      try {
+        body = text.trim() ? JSON.parse(text) : undefined
+      } catch {
+        return fail(400, "INVALID_JSON", "Isi permintaan bukan JSON yang valid.")
+      }
+    }
     return invoke(env, exec, g.key, `apikey:${g.key.keyId}`, r, { params, query: Object.fromEntries(url.searchParams), body, idempotencyKey: request.headers.get("idempotency-key") })
   }
   return fail(404, "NOT_FOUND", "Alamat API tidak ditemukan.")
