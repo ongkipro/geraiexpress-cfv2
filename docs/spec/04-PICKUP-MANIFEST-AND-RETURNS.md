@@ -16,7 +16,7 @@ Because every shipment uses the outlet's physical address as its upstream pickup
    - When the courier arrives, the cashier scans each parcel's barcode into that courier's manifest.
    - Scanning a parcel belonging to a **different courier**, a `cancelled` INV, or a `provider_unpaid_hold` INV (no AWB) **blocks** with an audible error tone + red banner (`"SALAH KURIR! Paket ini milik SiCepat, bukan J&T"`). A counter-`unpaid` INV (DEC-220) only shows an amber warning `Belum dibayar pelanggan — tagih dulu` and may still be handed over.
 4. **Courier Signature & Custody Proof:**
-   - Cashier records `driver_name`, `driver_phone`, `driver_vehicle_no` (all required, spec 01 §2.4); the driver signs on screen (or the cashier photographs the signed printed Surat Jalan, stored in R2), transitioning scanned `INV`s to `handed_to_courier` and generating the Surat Jalan PDF.
+   - Cashier records `driver_name`, `driver_phone`, `driver_vehicle_no` (all required, spec 01 §2.4); the driver signs on screen (or the cashier photographs the signed printed Surat Jalan, stored in R2), transitioning scanned `INV`s to `handed_to_courier` and generating the Surat Jalan PDF. The signature or photo stays viewable by the outlet from the closed batch and `Riwayat Surat Jalan`.
 5. **Branch Drop-Off Fallback:** if a courier misses pickup, the cashier can mark the batch `Diantar Mandiri ke Cabang` with an automatic reminder to drop within the same subdistrict (`kecamatan`) to avoid carrier rayon holds.
 
 ---
@@ -24,6 +24,8 @@ Because every shipment uses the outlet's physical address as its upstream pickup
 ## 2. Mandatory Outlet Return Intake (`Meja Retur` — `/kiriman?tab=retur`)
 
 Under `ADR-0005`, 100% of failed deliveries (`RTS`) return to the outlet's address — even when the printed sender was masked as a dropshipper's store.
+
+The desk lists each return as `Pengirim → Penerima`; a masked INV shows only its printed sender there.
 
 1. **Step 1 — Scan Arriving Return:** cashier scans the returned AWB (or `INV` slug printed on the label) → records physical box condition (`Baik | Penyok/Rusak | Terbuka`) + 1 R2 evidence photo → status becomes `rts_at_gerai`.
 2. **Step 2 — Unmask True Sender & Send 4-Digit Pickup OTP:**
@@ -46,7 +48,7 @@ Under `ADR-0005`, 100% of failed deliveries (`RTS`) return to the outlet's addre
      verified a handback; the outlet's custody status stays, the owner checks with the courier and records a note).
 2. **Per-Courier Claim Deadlines (Grounded in Mengantar Help `5207011 / 8140017`):**
    - Tracks exact filing windows per courier and claim kind (`rusak`, `hilang`, `isi_kurang`), encoded as data in `@gx/domain/claims` from Mengantar Help article 8140017 (updated 2026-11-05) — e.g. J&T lost `3×24h` from the lost status, damage `5 days` from the last status; SiCepat lost `14 days`; SAP lost `60 days` from pickup. A courier without a published window shows `Batas tidak diketahui` (never a guessed deadline); working-day windows are shown as calendar time (earlier, safe side). The deadline is frozen on the claim record when it is opened; drafts past it expire in the daily sweep.
-   - Displays color-coded countdown badges (`Bisa Klaim — sisa 18 jam` / `Kedaluwarsa`) and bundles the counter's initial R2 scale/packing photo + receipt into a ready-to-submit claim packet for Mengantar Live Chat / ticket escalation.
+   - Displays color-coded countdown badges (`Bisa Klaim — sisa 18 jam` / `Kedaluwarsa`) and bundles the counter's initial R2 scale/packing photo + receipt into a ready-to-submit claim packet for Mengantar Live Chat / ticket escalation. `Ajukan Klaim` takes an optional note and up to 5 photos; `Paket klaim` shows the packet as Indonesian text with `Salin Paket Klaim` and signed photo links (10 minutes). It never names the sender. (The counter scale photo is not captured yet.)
 
 ## 4. Mengantar Tickets & Claims (`Tiket` — `/tiket`, DEC-275, TASK-745)
 
