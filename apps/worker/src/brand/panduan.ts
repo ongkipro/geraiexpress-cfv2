@@ -71,7 +71,7 @@ export const GUIDES: Guide[] = [
       {
         title: "Langkah 1 dari 3 — Identitas gerai",
         steps: [
-          s(`Buka halaman ${b("Daftar Gerai")}. Isi ${b("Nama gerai")}. Alamat situs gerai (contoh: <code>namagerai.geraimitra.com</code>) dibuat otomatis dari nama ini dan bisa diganti lewat tombol ${b("Ubah")}.`),
+          s(`Buka halaman ${b("Daftar Gerai")}. Isi ${b("Nama gerai")}. Alamat situs gerai (contoh: <code>namagerai.geraimitra.com</code>) dibuat otomatis dari nama ini, langsung diperiksa ketersediaannya, dan bisa diganti lewat tombol ${b("Ubah")}.`),
           s(`Isi ${b("WhatsApp gerai")} dan ${b("Email untuk akun Mengantar")}. Email ini satu-satunya jalan masuk ke akun Mengantar gerai Anda nanti, jadi pakai email yang benar-benar Anda pegang.`),
           s(`Tekan ${b("Lanjut ke Titik Jemput")}.`),
         ],
@@ -90,7 +90,7 @@ export const GUIDES: Guide[] = [
       {
         title: "Langkah 3 dari 3 — Akun pemilik",
         steps: [
-          s(`Email terisi dari email akun Mengantar dan nama dari kontak jemput; ganti bila perlu.`),
+          s(`Email terisi dari email akun Mengantar (tekan ${b("Ganti")} bila ingin memakai email lain) dan ${b("Nama lengkap")} dari kontak jemput; ubah bila perlu.`),
           s(`Buat ${b("Kata sandi")} minimal 8 karakter. Catat di tempat aman.`),
           s(`Tekan ${b("Kirim Kode")}. Kode 6 angka dikirim ke email itu.`),
         ],
@@ -109,7 +109,7 @@ export const GUIDES: Guide[] = [
       },
     ],
     tips: [
-      "Kode verifikasi tidak masuk? Periksa folder Spam, tunggu satu menit, lalu tekan Kirim ulang.",
+      "Kode verifikasi tidak masuk? Periksa folder Spam atau Promosi. Tombol Kirim ulang bisa ditekan setelah 30 detik.",
       "Kecamatan tidak ditemukan? Ketik minimal 3 huruf lalu pilih dari daftar yang muncul, jangan diketik sampai habis.",
       "Pengajuan diminta diperbaiki? Masuk lagi ke akun Anda lalu tekan Perbaiki pengajuan—isian lama sudah tersimpan sehingga Anda tinggal memperbaiki bagian yang diminta.",
     ],
@@ -180,8 +180,8 @@ export const GUIDES: Guide[] = [
     parts: [
       {
         steps: [
-          s(`${b("Buat Kiriman")}: menu untuk mulai melayani pelanggan. Di komputer ada di menu kiri (di atasnya ada tombol ${b("Pindai QR")}); di HP berupa tombol ${b("+")} biru di tengah bawah.`),
-          s(`${b("Cek Ongkir & Resi")}: bandingkan ongkir tanpa membuat kiriman, atau lacak paket pelanggan dengan cepat.`),
+          s(`${b("Buat Kiriman")}: menu untuk mulai melayani pelanggan. Di komputer ada di menu kiri (di atasnya ada tombol ${b("Pindai QR")}); di HP berupa tombol ${b("+ Buat")} di tengah bawah.`),
+          s(`${b("Cek Ongkir & Resi")}: bandingkan ongkir tanpa membuat kiriman, atau lacak paket pelanggan dengan cepat. Di HP ada di deretan pintasan Beranda.`),
           s(`${b("Kiriman")}: daftar semua paket, serah terima ke kurir, cetak resi massal, meja retur, dan kendala klaim.`),
           s(`${b("Perlu dikerjakan")}: pengingat harian yang langsung bisa diketuk, misalnya paket belum dibayar atau menunggu dijemput kurir.`),
         ],
@@ -214,19 +214,19 @@ export const GUIDES: Guide[] = [
           s(`Buka ${b("Cek Ongkir & Resi")} lalu ${b("Cek Ongkir")}. Ketik nama kecamatan tujuan di kolom ${b("Kecamatan tujuan")}.`),
           s(`Pilih kecamatan yang benar dari daftar. Perhatikan kota dan provinsinya, karena nama kecamatan bisa sama.`),
         ],
-        shot: shot("ongkir-1-kecamatan", "Halaman Cek Ongkir Cepat: kolom kecamatan tujuan diisi tebet dan daftar hasil pencarian wilayah", "Ketik minimal 3 huruf, lalu pilih dari daftar."),
+        shot: shot("ongkir-1-kecamatan", "Halaman Cek Ongkir: kolom kecamatan tujuan diisi tebet dan daftar hasil pencarian wilayah", "Ketik minimal 3 huruf, lalu pilih dari daftar."),
       },
       {
         steps: [
           s(`Daftar ekspedisi muncul otomatis, diurutkan dari yang paling murah. Tanda ${b("Termurah")} dan ${b("Tercepat")} membantu pelanggan memilih; untuk paket 5 kg ke atas (Non-COD), tab ${b("Kargo ≥ 5 kg")} terbuka otomatis.`),
-          s(`Pelanggan setuju? Tekan ${b("Buat Kiriman dari Tarif Ini")} pada ekspedisi yang dipilih. Anda langsung dibawa ke layar kiriman dengan tujuan, berat, dan ekspedisi yang sudah terisi.`),
+          s(`Pelanggan setuju? Tekan ${b("Buat Kiriman")} pada ekspedisi yang dipilih. Anda langsung dibawa ke layar kiriman dengan tujuan, berat, dan ekspedisi yang sudah terisi.`),
         ],
-        shot: shot("ongkir-2-hasil", "Hasil cek ongkir: daftar ekspedisi dengan tarif publik, tanda Termurah dan Tercepat, serta tombol Buat Kiriman dari Tarif Ini", "Harga yang tampil adalah harga untuk pelanggan."),
+        shot: shot("ongkir-2-hasil", "Hasil cek ongkir: daftar ekspedisi dengan tarif publik, tanda Termurah dan Tercepat, serta tombol Buat Kiriman", "Harga yang tampil adalah harga untuk pelanggan."),
       },
     ],
     tips: [
-      "Paket besar tapi ringan (bantal, boneka)? Isi juga Ukuran P × L × T. Ongkir memakai berat volume bila lebih besar dari berat timbangan.",
-      "Paket berisi baterai, cairan, atau parfum? Centang Barang berbahaya (DG)—hanya ekspedisi yang mendukung (SiCepat & iDexpress) yang akan tampil.",
+      "Paket besar tapi ringan (bantal, boneka)? Buka + Ukuran P×L×T, Packing & Opsi Lain lalu isi ukurannya. Ongkir memakai berat volume bila lebih besar dari berat timbangan.",
+      "Paket berisi baterai, cairan, atau parfum? Centang Barang berbahaya (DG) di bagian yang sama—hanya ekspedisi yang mendukung (SiCepat & iDexpress) yang akan tampil.",
       "Beberapa ekspedisi baru menampilkan tarif setelah Nilai barang diisi. Keterangannya tertulis di barisnya.",
     ],
   },
@@ -250,7 +250,7 @@ export const GUIDES: Guide[] = [
         title: "Detail paket",
         steps: [
           s(`Pilih ${b("Non-COD")} bila ongkir dibayar pelanggan di loket.`),
-          s(`Isi berat. Tombol cepat ${b("500 g")}, ${b("1 kg")}, ${b("2 kg")}, ${b("5 kg")} bisa dipakai. Bila paket butuh bubble wrap, ukuran P×L×T, atau instruksi kurir, buka ${b("+ Ukuran P×L×T, Packing & Opsi Lain")}.`),
+          s(`Isi berat. Tombol cepat ${b("500 g")}, ${b("1 kg")}, ${b("2 kg")}, ${b("5 kg")}, ${b("10 kg")} bisa dipakai. Bila paket butuh bubble wrap, ukuran P×L×T, atau instruksi kurir, buka ${b("+ Ukuran P×L×T, Packing & Opsi Lain")}.`),
           s(`Tulis ${b("Isi paket")} dengan jujur, misalnya “Pakaian”, beserta jumlah barangnya.`),
         ],
         shot: shot("kirim-2-detail-paket", "Kotak Detail Paket: pilihan Non-COD, COD Barang, COD Ongkir, berat paket, dan isi paket", "Berat boleh diisi dalam gram atau kg."),
@@ -273,9 +273,9 @@ export const GUIDES: Guide[] = [
       {
         steps: [
           s(`Resi terbit. Nomor resi dari ekspedisi tampil di layar setelah tulisan Resi (tekan ${b("Salin Resi")} bila ingin dikirim ke WhatsApp pelanggan).`),
-          s(`Tekan ${b("Cetak Label")}, tempel label di paket, lalu berikan bukti kirim ke pelanggan.`),
+          s(`Jendela cetak terbuka otomatis; bila sudah ditutup, tekan ${b("Cetak Label")}. Tempel label di paket, lalu berikan bukti kirim ke pelanggan.`),
         ],
-        shot: shot("kirim-5-resi-terbit", "Layar setelah resi terbit: nomor resi, tombol Salin Resi, status Lunas, dan tombol Cetak Label", "Resi terbit dalam beberapa detik."),
+        shot: shot("kirim-5-resi-terbit", "Layar setelah resi terbit: uang kembalian, nomor resi, tombol Salin Resi, status Lunas, dan tombol Cetak Label", "Resi terbit dalam beberapa detik."),
       },
     ],
     tips: [
@@ -456,7 +456,7 @@ export const GUIDES: Guide[] = [
         steps: [
           s(`Pindai barcode di label setiap paket, atau ketik nomor resinya lalu tekan ${b("Tambah")}. Paket pindah ke daftar ${b("Dipindai")}.`),
           s(`Isi ${b("Nama kurir")}, ${b("No HP kurir")}, dan ${b("No. polisi")} kendaraannya.`),
-          s(`Minta kurir tanda tangan di kotak ${b("Tanda tangan kurir")}.`),
+          s(`Minta kurir tanda tangan di kotak ${b("Tanda tangan kurir")}. Lebih suka di kertas? Tekan ${b("Cetak untuk Ditandatangani")}, minta kurir tanda tangan, lalu unggah fotonya lewat ${b("Foto Surat Jalan")}.`),
           s(`Tekan ${b("Selesai & Tanda Tangan")}. Jika paket diantar sendiri oleh gerai ke agen ekspedisi, pakai ${b("Diantar Mandiri ke Cabang")}.`),
         ],
         shot: shot("pickup-2-pindai-serah", "Halaman Surat Jalan: pindai barcode, daftar dipindai, data kurir, kotak tanda tangan, dan tombol Selesai dan Tanda Tangan", "Daftar Belum dipindai harus kosong sebelum kurir pergi, seperti di gambar."),
@@ -481,13 +481,13 @@ export const GUIDES: Guide[] = [
     parts: [
       {
         steps: [
-          s(`Buka ${b("Kiriman")}. Cari dengan nomor INV, nomor resi, nama, atau nomor HP. Anda juga bisa menyaring berdasarkan periode, status cetak, atau ${b("Semua pergerakan")} untuk mencari paket yang macet beberapa hari.`),
+          s(`Buka ${b("Kiriman")}. Cari dengan nomor INV, nomor resi, nama, atau nomor HP. Anda juga bisa menyaring berdasarkan periode, kurir, status cetak, atau ${b("Semua pergerakan")} untuk mencari paket yang macet beberapa hari.`),
         ],
         shot: shot("lacak-2-daftar-kiriman", "Halaman Kiriman: kolom pencarian, pilihan periode, filter pergerakan, dan daftar kiriman beserta statusnya", "Semua kiriman gerai dalam satu daftar. Di HP, aksi massal ada di tombol titik tiga di bawah judul Kiriman."),
       },
       {
         steps: [
-          s(`Tekan nomor INV (atau ketuk kartunya di HP) untuk membuka rinciannya. Baris tahapan menunjukkan perjalanan paket dari kiri ke kanan, dilengkapi riwayat lengkap di bawahnya.`),
+          s(`Tekan nomor INV (atau ketuk kartunya di HP) untuk membuka rinciannya. Daftar tahapan menunjukkan perjalanan paket dari atas ke bawah (di HP: dari kiri ke kanan), dilengkapi riwayat lengkapnya.`),
           s(`Status terasa lama tidak berubah? Tekan ${b("Sinkronkan Status")} (di HP: ${b("Sinkronkan")}) untuk mengambil kabar terbaru langsung dari ekspedisi.`),
           s(`Dari halaman yang sama, Anda juga bisa menekan ${b("Salin Resi")}, ${b("Cetak Ulang Label")}, melunasi tagihan, atau membatalkan kiriman.`),
         ],
