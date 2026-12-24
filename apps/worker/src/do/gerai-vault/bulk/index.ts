@@ -266,12 +266,17 @@ export class BatchPaymentAbort extends Error {
   }
 }
 
-export function listBatches(sql: SqlStorage, limit = 50): Array<BatchRow & { sender_name: string | null; total_due_idr: number }> {
+/** A batch in `Riwayat Massal`; paid and unpaid count its INVs, because one paid singly never touches the batch flag. */
+export type BatchListRow = BatchRow & { sender_name: string | null; total_due_idr: number; paid_count: number; unpaid_count: number }
+
+export function listBatches(sql: SqlStorage, limit = 50): BatchListRow[] {
   return sql
-    .exec<BatchRow & { sender_name: string | null; total_due_idr: number }>(
+    .exec<BatchListRow>(
       `SELECT b.*, s.true_name AS sender_name,
          (SELECT COALESCE(SUM(r.counter_due_idr), 0) FROM bulk_import_rows r LEFT JOIN shipments s2 ON s2.slug = r.shipment_slug
-           WHERE r.batch_id = b.id AND r.state IN ('ready','created') AND COALESCE(s2.dispatch_state, '') != 'cancelled') AS total_due_idr
+           WHERE r.batch_id = b.id AND r.state IN ('ready','created') AND COALESCE(s2.dispatch_state, '') != 'cancelled') AS total_due_idr,
+         (SELECT COUNT(*) FROM bulk_import_rows r JOIN shipments s3 ON s3.slug = r.shipment_slug WHERE r.batch_id = b.id AND s3.dispatch_state != 'cancelled' AND s3.counter_payment_status = 'paid') AS paid_count,
+         (SELECT COUNT(*) FROM bulk_import_rows r JOIN shipments s4 ON s4.slug = r.shipment_slug WHERE r.batch_id = b.id AND s4.dispatch_state != 'cancelled' AND s4.counter_payment_status = 'unpaid') AS unpaid_count
        FROM bulk_import_batches b LEFT JOIN sender_contacts s ON s.id = b.sender_contact_id ORDER BY b.created_at DESC LIMIT ?`,
       Math.min(200, limit),
     )

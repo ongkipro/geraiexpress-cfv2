@@ -3,7 +3,7 @@ import { ConfirmButton } from "../../../components/admin/confirm-button"
 import { Link, useParams } from "@tanstack/react-router"
 import { PrinterIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
-import { Field, FieldLabel } from "../../../components/ui/field"
+import { Field, FieldDescription, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { Textarea } from "../../../components/ui/textarea"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../../components/ui/tabs"
@@ -11,7 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-grou
 import { AreaPicker, type Area } from "../../../components/area-picker"
 import { api, ApiError } from "../../../lib/api"
 import { sanitizeDigits, sanitizePhone } from "../../../lib/input"
-import { fetchPrint, printPdf, PrintError } from "../../../print/print"
+import { fetchPrint, printPdf, PrintError, savedPdfFormat } from "../../../print/print"
 import { ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { rp } from "../../kasir/quote-panel"
@@ -254,7 +254,10 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
   const [pending, setPending] = useState(false)
   const [printing, setPrinting] = useState(false)
   const [cancelling, setCancelling] = useState(false)
+  const [reason, setReason] = useState("")
   const issued = v.rows.filter((r) => r.awb_number).map((r) => r.shipment_slug!)
+  // Any label printed before makes the server ask for a reason (it is recorded), as in Cetak Resi Massal.
+  const reprint = v.rows.some((r) => r.awb_number && (r.print_count ?? 0) > 0)
   const unissued = v.rows.filter((r) => r.state === "created" && !r.awb_number && r.dispatch_state !== "cancelled")
   const paid = v.batch.counter_payment_status === "paid"
   const outstanding = v.totals.outstanding
@@ -284,15 +287,18 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
     setPrinting(true)
     setMsg(null)
     try {
+      const format = await savedPdfFormat()
       // Print first batch of up to 50 labels; if more than 50, open subsequent chunks sequentially.
       for (let i = 0; i < issued.length; i += 50) {
-        const { blob } = await fetchPrint({ slugs: issued.slice(i, i + 50), format: "label_10x15_with_stub" })
+        const { blob } = await fetchPrint({ slugs: issued.slice(i, i + 50), format, reason: reprint ? reason.trim() : undefined })
         printPdf(blob)
       }
-      reload()
+      setReason("")
     } catch (e) {
       setMsg({ tone: "danger", text: e instanceof PrintError ? e.message : "Gagal menyiapkan label." })
     } finally {
+      // Also after an error: labels of an earlier part may already count as printed.
+      reload()
       setPrinting(false)
     }
   }
@@ -337,8 +343,15 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
         </div>
       )}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}
+      {reprint ? (
+        <Field>
+          <FieldLabel htmlFor="alasan-paket">Alasan cetak ulang (dicatat)</FieldLabel>
+          <Input id="alasan-paket" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: label sobek" />
+          <FieldDescription>Sebagian label sudah pernah dicetak. Isi minimal 3 karakter untuk mencetak lagi.</FieldDescription>
+        </Field>
+      ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button variant="outline" disabled={printing || issued.length === 0} onClick={printAll}><PrinterIcon aria-hidden /> {printing ? "Menyiapkan…" : `Cetak Semua (${issued.length})`}</Button>
+        <Button variant="outline" disabled={printing || issued.length === 0 || (reprint && reason.trim().length < 3)} onClick={printAll}><PrinterIcon aria-hidden /> {printing ? "Menyiapkan…" : `Cetak Semua (${issued.length})`}</Button>
         {unissued.length ? <ConfirmButton variant="ghost" disabled={cancelling} confirmLabel={`Ya, batalkan ${unissued.length} kiriman`} onConfirm={() => void cancelUnissued()}>{cancelling ? "Membatalkan…" : `Batalkan yang Belum Terbit (${unissued.length})`}</ConfirmButton> : null}
       </div>
     </Panel>

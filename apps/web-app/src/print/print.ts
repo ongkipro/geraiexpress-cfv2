@@ -1,6 +1,7 @@
 // Print client (TASK-306, DEC-224): PC-first = open the exact-size PDF in the browser's print dialog (the OS driver
 // prints at 100 % on the 100 mm thermal printer). 58 mm = ESC/POS bytes sent over Web Bluetooth when available,
 // otherwise a 58 mm `@page` HTML print document (for USB 58 mm thermal printers) or the PDF path.
+import { api } from "../lib/api"
 import { code128Modules, qrSvg, totalModules } from "@gx/thermal-print"
 
 export type Format = "label_10x15_with_stub" | "label_10x10" | "label_10x15" | "roll_58mm"
@@ -25,6 +26,12 @@ export async function fetchRollPreview(slug: string, part?: "proof"): Promise<Ro
   const j = (await res.json().catch(() => null)) as { ok?: boolean; data?: { styled?: RollPreviewLine[][] }; error?: { code?: string; message?: string } } | null
   if (!res.ok || !j?.ok) throw new PrintError(j?.error?.code ?? "PRINT_FAILED", j?.error?.message ?? "Pratinjau 58 mm gagal dimuat.")
   return j.data?.styled?.[0] ?? []
+}
+
+/** The gerai's saved label format for a merged PDF; the 58 mm roll has no merged PDF, so it falls back to 10×15 with stub. */
+export async function savedPdfFormat(): Promise<Format> {
+  const saved = await api<{ format: Format }>("/print/settings").then((s) => s.format).catch(() => null)
+  return saved && saved in FORMAT_LABEL && saved !== "roll_58mm" ? saved : "label_10x15_with_stub"
 }
 
 /** This device's print density (device-local per spec 01 §2.4; Kasir may change it). */

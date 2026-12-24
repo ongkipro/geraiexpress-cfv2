@@ -72,6 +72,7 @@ One component, one behaviour everywhere.
 |---|---|
 | Default | `7 hari terakhir` = today and the 6 previous WIB days |
 | Presets | Hari ini · Kemarin · 7 hari terakhir · 30 hari terakhir · Bulan ini · Bulan lalu · 90 hari terakhir |
+| `Semua waktu` | Only on lists that can run without a period (`Belum Dibayar`, `Menunggu Saldo`, Cetak Resi Massal): first option, no URL parameter |
 | Preset click | Applies immediately and closes (no `Terapkan` needed) |
 | Calendar | Two months on desktop, one on phones (phones: replaced by native dates in TASK-724, DEC-260); first click = start, second = end; hover previews the range |
 | Typed dates | `Dari` / `Sampai` inputs accept `dd/mm/yyyy`; invalid → field error `Tanggal tidak valid` |

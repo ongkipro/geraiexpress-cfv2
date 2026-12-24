@@ -115,6 +115,23 @@ describe("print API", () => {
     expect(((await tooMany.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: "BULK_LIMIT", message: "Pilih 1 sampai 50 kiriman untuk dicetak." })
   })
 
+  it("list filters: courier, issue period, total, and INVs asked for by name outside the filters", async () => {
+    const t = await checkoutGerai("cetakfilter")
+    const a = await issued(t)
+    const old = await issued(t)
+    const { runInDurableObject } = await import("cloudflare:test")
+    await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("UPDATE shipments SET issued_at = ?, courier_code = 'JNE' WHERE slug = ?", Date.now() - 60 * 86_400_000, old))
+    const get = async (qs: string) => {
+      const d = ((await (await appGet(`/print/list?${qs}`, t.cookie)).json()) as { data: { items: Array<{ slug: string }>; total: number } }).data
+      return { slugs: d.items.map((x) => x.slug), total: d.total }
+    }
+    expect(await get("status=belum")).toEqual({ slugs: [a, old], total: 2 })
+    expect(await get("status=belum&courier=JNE")).toEqual({ slugs: [old], total: 1 })
+    expect(await get("status=belum&periode=30d")).toEqual({ slugs: [a], total: 1 })
+    expect(await get(`status=belum&periode=30d&pilih=${old},zzzzzzz`)).toEqual({ slugs: [old, a], total: 1 })
+    expect((await appGet("/print/list?dari=2020-01-01&sampai=2026-01-01", t.cookie)).status).toBe(422)
+  })
+
   it("58 mm: text lines are 32 columns and the masked Dropship receipt shows the reseller, not the outlet", async () => {
     const t = await checkoutGerai("cetakroll")
     await env.DB.prepare("UPDATE tenants SET masking_enabled = 1, masking_daily_quota = 20 WHERE id = ?").bind(t.tenantId).run()

@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { Link, useSearch } from "@tanstack/react-router"
+import { Link, useNavigate, useSearch } from "@tanstack/react-router"
+import { paramsOf, periodFromParams, resolvePreset, type Period } from "@gx/domain/period"
+import { CourierFilter } from "../../../components/admin/courier-filter"
+import { PeriodFilter } from "../../../components/period-filter/period-filter"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
@@ -7,64 +10,93 @@ import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-grou
 import { api, ApiError } from "../../../lib/api"
 import { courierLabel } from "../../../lib/status"
 import { rawParam } from "../../../lib/utils"
-import { FORMAT_LABEL, fetchPrint, printPdf, PrintError, type Format } from "../../../print/print"
+import { FORMAT_LABEL, fetchPrint, printPdf, PrintError, savedPdfFormat, type Format } from "../../../print/print"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
+import { QuickPeek } from "../quick-peek"
 import { CheckboxField, Panel } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 
-// `Cetak Resi Massal` (visual 07, DEC-225/229): filter Belum/Sudah Cetak, select up to 50 with a live counter, one
-// merged exact-size PDF; reprints require a reason. `?pilih=<slug>,…` (the Kiriman bulk bar, DEC-276) opens on
-// `Semua` with those INVs ticked; a slug this list does not hold (no resi, not this gerai, beyond its 200 rows) is ignored.
+// `Cetak Resi Massal` (visual 07, DEC-225/229): filter by print status, courier and period, select up to 50 with a live
+// counter, one merged exact-size PDF; reprints require a reason. `?pilih=<slug>,…` (the Kiriman bulk bar, DEC-276) opens
+// on `Semua` with those INVs ticked, fetched by name; a slug without a resi or of another gerai is ignored. Filters, page
+// and selection are mirrored to the URL, so Back from a detail finds the same list and the same ticks.
 interface Row { slug: string; awb: string; courier: string; recipient: string; print_count: number; issued_at: number }
 const MAX = 50
+// `/print/list` returns at most this many rows per filter (printableList).
+const LIST_MAX = 200
 const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 
 type Status = "belum" | "sudah" | "semua"
 
 export function CetakMassalPage() {
-  const { pilih } = useSearch({ strict: false }) as { pilih?: unknown }
+  const search = useSearch({ strict: false }) as Record<string, unknown> & { periode?: string; dari?: string; sampai?: string }
+  const navigate = useNavigate()
+  const [mountedAt] = useState(() => Date.now())
   // Read once: the preselection applies to the first list only; later loads (after printing) clear as before.
-  const [wanted] = useState(() => (pilih === undefined || pilih === null ? [] : (rawParam("pilih") ?? "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean)))
+  const [wanted] = useState(() => (search.pilih === undefined || search.pilih === null ? [] : (rawParam("pilih") ?? "").toLowerCase().split(",").map((x) => x.trim()).filter(Boolean)))
   const pre = useRef(wanted.length > 0)
-  const [status, setStatus] = useState<Status>(wanted.length ? "semua" : "belum")
-  const [page, setPage] = useState(1)
-  const [rows, setRows] = useState<Row[] | null>(null)
-  const [errState, setErrState] = useState<{ status: string; msg: string } | null>(null)
+  const [status, setStatus] = useState<Status>(search.status === "belum" || search.status === "sudah" || search.status === "semua" ? search.status : wanted.length ? "semua" : "belum")
+  const [courier, setCourier] = useState(typeof search.kurir === "string" ? search.kurir : "")
+  const [period, setPeriod] = useState<Period | null>(() => (search.periode || (search.dari && search.sampai) ? periodFromParams(search, mountedAt) : null))
+  const [page, setPage] = useState(() => Math.max(1, Math.trunc(Number(search.page)) || 1))
+  const [data, setData] = useState<{ items: Row[]; total: number } | null>(null)
+  const rows = data?.items ?? null
+  const [errState, setErrState] = useState<{ qs: string; msg: string } | null>(null)
   const [sel, setSel] = useState<Set<string>>(new Set())
-  const [format, setFormat] = useState<Format>("label_10x15_with_stub")
-  const [loadedStatus, setLoadedStatus] = useState<string | null>(null)
+  // The gerai's saved format until the operator picks one here.
+  const [saved, setSaved] = useState<Format | null>(null)
+  const [picked, setPicked] = useState<Format | null>(null)
+  const format = picked ?? saved ?? "label_10x15_with_stub"
+  useEffect(() => {
+    void savedPdfFormat().then(setSaved)
+  }, [])
+  const [loadedQs, setLoadedQs] = useState<string | null>(null)
   const [reason, setReason] = useState("")
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
   const [pending, setPending] = useState(false)
+  const qs = new URLSearchParams({ status, ...(courier ? { courier } : {}), ...(period ? paramsOf(period) : {}) }).toString()
   // Only the latest request may paint: the first (Belum Cetak) list must not overwrite Sudah Cetak when it resolves late.
   const gen = useRef(0)
   const load = useCallback(() => {
     const mine = ++gen.current
-    api<{ items: Row[] }>(`/print/list?status=${status}`)
+    api<{ items: Row[]; total: number }>(`/print/list?${qs}${pre.current ? `&pilih=${encodeURIComponent(wanted.slice(0, MAX).join(","))}` : ""}`)
       .then((d) => {
         if (mine !== gen.current) return
         setErrState(null)
-        setRows(d.items)
+        setData(d)
         if (pre.current) {
           pre.current = false
           const listed = new Set(d.items.map((r) => r.slug))
           setSel(new Set(wanted.filter((x) => listed.has(x)).slice(0, MAX)))
         } else setSel(new Set())
-        setLoadedStatus(status)
+        setLoadedQs(qs)
       })
       .catch((e) => {
         if (mine !== gen.current) return
-        setErrState({ status, msg: e instanceof ApiError ? e.body.message : "Daftar tidak dapat dimuat." })
-        setLoadedStatus(status)
+        setErrState({ qs, msg: e instanceof ApiError ? e.body.message : "Daftar tidak dapat dimuat." })
+        setLoadedQs(qs)
       })
-  }, [status, wanted])
+  }, [qs, wanted])
   useEffect(() => {
     load()
     const g = gen
     return () => { g.current++ }
   }, [load])
-  const error = errState?.status === status ? errState.msg : null
-  const loading = loadedStatus !== status && !error
+  const error = errState?.qs === qs ? errState.msg : null
+  const loading = loadedQs !== qs && !error
+  // Mirror to the URL (replace) once the first list is painted; before that `?pilih` is still the request.
+  const pilih = [...sel].join(",")
+  const ready = data !== null
+  useEffect(() => {
+    // Not while the next page is loading: this effect must not pull the operator back here.
+    if (!ready || window.location.pathname.replace(/\/$/, "") !== "/kiriman/cetak-massal") return
+    const next = { ...(pilih ? { pilih } : {}), ...(status !== (pilih ? "semua" : "belum") ? { status } : {}), ...(courier ? { kurir: courier } : {}), ...(period ? paramsOf(period) : {}), ...(page > 1 ? { page } : {}) }
+    void navigate({ to: "/kiriman/cetak-massal", search: next as never, replace: true, resetScroll: false })
+  }, [ready, pilih, status, courier, period, page, navigate])
+  const refilter = (f: () => void) => {
+    f()
+    setPage(1)
+  }
   const toggle = (slug: string) => setSel((s) => {
     const n = new Set(s)
     if (n.has(slug)) n.delete(slug)
@@ -83,7 +115,7 @@ export function CetakMassalPage() {
     setPending(true)
     setMsg(null)
     try {
-      const { blob, refused } = await fetchPrint({ slugs: [...sel], format: format === "roll_58mm" ? "label_10x15_with_stub" : format, reason: anyReprint ? reason : undefined })
+      const { blob, refused } = await fetchPrint({ slugs: [...sel], format, reason: anyReprint ? reason : undefined })
       printPdf(blob)
       setMsg({ tone: "safe", text: `${sel.size - refused} label disiapkan${refused ? `, ${refused} dilewati (belum ada resi)` : ""}.` })
       load()
@@ -101,10 +133,7 @@ export function CetakMassalPage() {
           <ToggleGroup
             value={[status]}
             onValueChange={(v) => {
-              if (v[0]) {
-                setStatus(v[0] as Status)
-                setPage(1)
-              }
+              if (v[0]) refilter(() => setStatus(v[0] as Status))
             }}
             variant="outline"
             aria-label="Status cetak"
@@ -113,23 +142,26 @@ export function CetakMassalPage() {
             <ToggleGroupItem value="sudah">Sudah Cetak</ToggleGroupItem>
             <ToggleGroupItem value="semua">Semua</ToggleGroupItem>
           </ToggleGroup>
+          <CourierFilter value={courier} onChange={(c) => refilter(() => setCourier(c))} />
+          <PeriodFilter value={period ?? resolvePreset("30d", mountedAt)} onChange={(p) => refilter(() => setPeriod(p))} allTime={{ active: period === null, onPick: () => refilter(() => setPeriod(null)) }} />
           {rows && rows.length > 0 ? (
             <Button type="button" variant="outline" size="sm" onClick={toggleAll}>
               {allSelected ? "Batal Pilih Semua" : `Pilih Semua (${selectableCount})`}
             </Button>
           ) : null}
         </div>
-        <ToggleGroup value={[format]} onValueChange={(v) => v[0] && setFormat(v[0] as Format)} variant="outline" aria-label="Format label" className="flex-wrap">
+        <ToggleGroup value={[format]} onValueChange={(v) => v[0] && setPicked(v[0] as Format)} variant="outline" aria-label="Format label" className="flex-wrap">
           {(["label_10x15_with_stub", "label_10x10", "label_10x15"] as Format[]).map((f) => <ToggleGroupItem key={f} value={f}>{FORMAT_LABEL[f]}</ToggleGroupItem>)}
         </ToggleGroup>
       </div>
       <Panel className="p-0 md:p-0">
         {error ? <div className="p-4"><ErrorState message={error} onRetry={load} /></div> : !rows || loading ? <div className="p-4"><LoadingState label="Memuat kiriman" /></div> : rows.length === 0 ? (
-          <EmptyState title={status === "belum" ? "Semua resi sudah dicetak" : status === "sudah" ? "Belum ada resi yang dicetak" : "Belum ada resi yang terbit"} body="Kiriman dengan resi terbit akan tampil di sini." />
+          courier || period ? <EmptyState title="Tidak ada yang cocok" body="Tidak ada resi dengan kurir, periode, dan status cetak ini." /> : <EmptyState title={status === "belum" ? "Semua resi sudah dicetak" : status === "sudah" ? "Belum ada resi yang dicetak" : "Belum ada resi yang terbit"} body="Kiriman dengan resi terbit akan tampil di sini." />
         ) : (() => {
           const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
           return (
             <>
+              {data!.total > LIST_MAX ? <p role="status" className="border-b px-4 py-3 text-base text-warn md:text-sm">Menampilkan {LIST_MAX} resi terbaru dari {data!.total.toLocaleString("id-ID")}. Pilih kurir atau periode untuk melihat yang lain.</p> : null}
               <ul className="divide-y" aria-label="Kiriman siap cetak">
                 {paged.items.map((r) => (
                   <li key={r.slug} className="flex items-center justify-between gap-2 pr-3">
@@ -142,6 +174,7 @@ export function CetakMassalPage() {
                     <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex shrink-0 items-center text-xs font-medium text-primary underline-offset-4 hover:underline max-md:min-h-11 max-md:px-2 max-md:text-sm">
                       Detail
                     </Link>
+                    <QuickPeek slug={r.slug} />
                   </li>
                 ))}
               </ul>

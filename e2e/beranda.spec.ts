@@ -87,7 +87,7 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
   const figures = page.getByRole("region", { name: "Ringkasan periode" })
   await expect(figures.getByText("Estimasi Laba", { exact: true })).toBeVisible()
   await expect(figures.getByText("Laba Kas", { exact: true })).toBeVisible()
-  await expect(figures.getByRole("link", { name: /^Belum dibayar/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar")
+  await expect(figures.getByRole("link", { name: /^Belum dibayar/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar&periode=7d")
   expect((await figures.boundingBox())!.y).toBeGreaterThan((await card.boundingBox())!.y)
   await expect(figures.locator("[data-slot=card]")).toHaveCount(0)
   const sizes = await figures.getByRole("link", { name: /^Estimasi Laba/ }).evaluate((a) => [...a.children].filter((c) => !c.hasAttribute("aria-hidden")).map((c) => parseFloat(getComputedStyle(c).fontSize)))
@@ -169,7 +169,7 @@ test("Beranda Kasir: kartu yang sama tanpa uang", async ({ page, context, reques
   }
   const figures = kp.getByRole("region", { name: "Angka hari ini" })
   await expect(figures.getByText("Kiriman hari ini", { exact: true })).toBeVisible()
-  await expect(figures.getByRole("link", { name: /^Belum dibayar hari ini/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar")
+  await expect(figures.getByRole("link", { name: /^Belum dibayar hari ini/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar&periode=hari-ini")
   // No money on the Kasir Beranda (server projection; nothing added in the UI).
   await expect(kp.getByRole("main")).not.toContainText(/Rp\s?\d|Laba/)
   await k.close()

@@ -51,6 +51,22 @@ describe("Meja Retur", () => {
     expect((await post(`/returns/${slug}/handback`, t.cookie, { code })).status).toBe(409)
   })
 
+  it("the desk names sender and recipient; a masked parcel shows only its printed sender", async () => {
+    const t = await checkoutGerai("returnama")
+    const plain = await inReturn(t)
+    const masked = await inReturn(t)
+    await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("UPDATE shipments SET mask_preset = 'dropship_toko', mask_snapshot_json = ? WHERE slug = ?", JSON.stringify({ sender: { name: "TOKO HIJAB NISA" } }), masked.slug))
+    type Desk = { data: { open: Array<Record<string, unknown>>; incoming: Array<Record<string, unknown>> } }
+    const desk = async () => ((await (await appGet("/returns", t.cookie)).json()) as Desk).data
+    const before = await desk()
+    expect(before.incoming.find((r) => r.slug === plain.slug)).toMatchObject({ sender: "Ibu Siti", recipient: "Rina Kartika" })
+    expect(before.incoming.find((r) => r.slug === masked.slug)).toMatchObject({ sender: "TOKO HIJAB NISA", sender_brand: null, recipient: "Rina Kartika" })
+    await post("/returns/intake", t.cookie, { code: masked.awb, condition: "baik" })
+    const row = (await desk()).open.find((r) => r.slug === masked.slug)
+    expect(row).toMatchObject({ sender: "TOKO HIJAB NISA", recipient: "Rina Kartika" })
+    expect(JSON.stringify(row)).not.toContain("Siti")
+  })
+
   it("five wrong codes lock; a Kasir cannot use the ID override; the owner can with a reason", async () => {
     const t = await checkoutGerai("returkunci")
     const { slug, awb } = await inReturn(t)

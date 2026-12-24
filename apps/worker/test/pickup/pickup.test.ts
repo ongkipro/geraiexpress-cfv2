@@ -79,6 +79,15 @@ describe("pickup manifest", () => {
     const next = ((await (await post("/pickup/open", t.cookie, { courier: "JT" })).json()) as { data: { batch: { id: string } } }).data.batch.id
     expect(next).not.toBe(open)
     expect(((await (await post(`/pickup/${next}/scan`, t.cookie, { code: a.awb })).json()) as Scan).data.scan).toMatchObject({ result: "blocked", code: "ALREADY_HANDED" })
+    // The courier's signature can be opened again by this gerai only.
+    const hist = ((await (await appGet("/pickup/history", t.cookie)).json()) as { data: { batches: Array<Record<string, unknown>> } }).data.batches[0]!
+    expect(hist).toMatchObject({ has_signature: true, has_signed_manifest_photo: false })
+    const proof = await appGet(`/pickup/${open}/bukti/tanda-tangan`, t.cookie)
+    expect(proof.headers.get("content-type")).toBe("image/png")
+    expect(new Uint8Array(await proof.arrayBuffer())).toEqual(png)
+    expect((await appGet(`/pickup/${open}/bukti/foto`, t.cookie)).status).toBe(404)
+    const other = await checkoutGerai("pickuplain")
+    expect((await appGet(`/pickup/${open}/bukti/tanda-tangan`, other.cookie)).status).toBe(404)
     const pdf = await appGet(`/pickup/${open}/surat-jalan.pdf`, t.cookie)
     expect(pdf.headers.get("content-type")).toBe("application/pdf")
     const text = new TextDecoder("latin1").decode(await pdf.arrayBuffer())

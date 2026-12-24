@@ -107,6 +107,8 @@ Kiriman                                                                        [
   Shift-click selects a range. Rows without a resi cannot be selected.
 - **Status pill ⓘ**: a pill keeps text + colour; the header `ⓘ` opens `Arti status` (a short Indonesian list of every
   status this list can show). No hover-only information on touch.
+- **Back**: a detail page opened from a list goes back to the same tab, search, filters and page (Kiriman, Kontak); the
+  Kontak search, filter and page are in the URL.
 - **Row actions**: visible `⋯` button on every row (touch-safe), status-dependent items.
 
 ## 5. Interaction rules

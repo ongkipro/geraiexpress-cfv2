@@ -119,10 +119,15 @@ describe("Paket Massal", () => {
 
     // A row paid on its own is skipped by the batch payment; too little cash refuses and writes nothing.
     const [a, b] = created.map((x) => x.shipment_slug!)
+    // Riwayat Massal counts the INVs themselves, and the rows carry the print count (a reprint needs a reason).
+    const hist = async () => ((await (await appGet("/bulk", t.cookie)).json()) as { data: { items: Array<Record<string, unknown>> } }).data.items.find((x) => x.id === id)
+    expect(await hist()).toMatchObject({ paid_count: 0, unpaid_count: 2 })
+    expect(created.map((x) => (x as { print_count?: number }).print_count)).toEqual([0, 0])
     await post(`/shipments/${a}/payment`, t.cookie, { method: "qris" }, `single-${a}`)
     // The INV paid on its own page is no longer part of what the batch asks for.
     const left = await view(t.cookie, id)
     expect(left.totals.outstanding).toBe(left.totals.due - left.rows.find((r) => r.shipment_slug === a)!.counter_due_idr!)
+    expect(await hist()).toMatchObject({ paid_count: 1, unpaid_count: 1 })
     const low = await post(`/bulk/${id}/pay`, t.cookie, { method: "tunai", cashReceivedIdr: 1000 }, "batchpay-low")
     expect(((await low.json()) as { error: { code: string } }).error.code).toBe("CASH_TOO_LOW")
     const receipts = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM counter_receipts WHERE bulk_batch_id IS NOT NULL").one().n)

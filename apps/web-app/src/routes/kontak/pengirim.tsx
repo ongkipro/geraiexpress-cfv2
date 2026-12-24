@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useLoadedAt, useTabReturnReload } from "../../lib/use-fresh"
+import { FROM_LIST } from "../../lib/use-back-to-list"
 import { wibClock } from "../../lib/utils"
 import { ConfirmButton } from "../../components/admin/confirm-button"
 import { flushSync } from "react-dom"
-import { Link, useNavigate, useSearch } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { CheckIcon, HistoryIcon, MessageCircleIcon, PlusIcon, SearchXIcon, SendIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
 import { LinkButton } from "../../components/admin/link-button"
@@ -21,7 +22,7 @@ import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { ContactDialog, focusFirstInvalid, prefillContactQuery, rupiah, useRevealBanner } from "./shared"
+import { ContactDialog, focusFirstInvalid, prefillContactQuery, rupiah, useContactListUrl, useRevealBanner } from "./shared"
 import { useIsMobile } from "../../hooks/use-mobile"
 import { Panel } from "../../components/admin/page"
 
@@ -50,26 +51,24 @@ type SendersResp = { items: Sender[]; counts: Record<Filter, number>; total: num
 export function PengirimPage() {
   const w = useWorkspace()
   const owner = isOwner(w)
-  const [filter, setFilter] = useState<Filter>("all")
-  const [q, setQ] = useState("")
-  const [page, setPage] = useState(1)
+  const { search, q, setQ, urlQ, page, setPage, set } = useContactListUrl("/kontak/pengirim")
+  const filter: Filter = search.jenis === "reseller_dropship" || search.jenis === "walk_in" ? search.jenis : "all"
   const [data, setData] = useState<SendersResp | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [editing, setEditing] = useState<Sender | "new" | null>(null)
   // `+ Buat › Tambah Kontak` (DEC-276) lands on `?tambah=1`: open the new-sender form, then drop the flag (replace).
-  const navigate = useNavigate()
-  const wantsAdd = (useSearch({ strict: false }) as Record<string, unknown>).tambah != null
+  const wantsAdd = search.tambah != null
   if (wantsAdd && editing === null) setEditing("new")
   useEffect(() => {
-    if (wantsAdd) void navigate({ to: "/kontak/pengirim", search: {} as never, replace: true })
-  }, [wantsAdd, navigate])
+    if (wantsAdd) set({ tambah: undefined })
+  }, [wantsAdd, set])
   const gen = useRef(0)
   const { loadedAt, mark } = useLoadedAt()
   const load = useCallback(() => {
     const mine = ++gen.current
     setLoading(true)
-    api<SendersResp>(`/contacts/senders?jenis=${filter}&q=${encodeURIComponent(q)}&page=${page}&limit=${DEFAULT_PAGE_SIZE}`)
+    api<SendersResp>(`/contacts/senders?jenis=${filter}&q=${encodeURIComponent(urlQ)}&page=${page}&limit=${DEFAULT_PAGE_SIZE}`)
       .then((d) => {
         if (mine !== gen.current) return
         setError(null)
@@ -80,13 +79,13 @@ export function PengirimPage() {
       .finally(() => {
         if (mine === gen.current) setLoading(false)
       })
-  }, [filter, q, page, mark])
+  }, [filter, urlQ, page, mark])
   useTabReturnReload(load, loadedAt)
   useEffect(() => {
-    const t = setTimeout(load, q ? 250 : 0)
+    const t = setTimeout(load, 0)
     return () => clearTimeout(t)
-  }, [load, q])
-  const filtered = q.trim().length > 0 || filter !== "all"
+  }, [load])
+  const filtered = urlQ.length > 0 || filter !== "all"
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
@@ -100,10 +99,7 @@ export function PengirimPage() {
           <ToggleGroup
             value={[filter]}
             onValueChange={(v) => {
-              if (v[0]) {
-                setFilter(v[0] as Filter)
-                setPage(1)
-              }
+              if (v[0]) set({ jenis: v[0] === "all" ? undefined : v[0], page: undefined })
             }}
             aria-label="Jenis pengirim"
             variant="outline"
@@ -117,10 +113,7 @@ export function PengirimPage() {
           aria-label="Cari nama, toko atau nomor HP"
           placeholder="Cari nama, toko atau nomor HP"
           value={q}
-          onChange={(e) => {
-            setQ(e.target.value)
-            setPage(1)
-          }}
+          onChange={(e) => setQ(e.target.value)}
           className="lg:w-80"
           type="search"
         />
@@ -138,7 +131,7 @@ export function PengirimPage() {
             rowKey={(s) => s.id}
             empty={
               filtered ? (
-                <EmptyState icon={SearchXIcon} title="Tidak ada yang cocok" body="Coba kata kunci lain atau hapus filter." action={<Button variant="outline" onClick={() => { setQ(""); setFilter("all"); setPage(1) }}>Hapus filter</Button>} />
+                <EmptyState icon={SearchXIcon} title="Tidak ada yang cocok" body="Coba kata kunci lain atau hapus filter." action={<Button variant="outline" onClick={() => { setQ(""); set({ q: undefined, jenis: undefined, page: undefined }) }}>Hapus filter</Button>} />
               ) : (
                 <EmptyState icon={SendIcon} title="Belum ada pengirim" body="Pengirim tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Pengirim</Button>} />
               )
@@ -161,7 +154,7 @@ export function PengirimPage() {
                 wrap: true,
                 cell: (s) => (
                   <div className="flex flex-col">
-                    <Link to="/kontak/pengirim/$id" params={{ id: s.id }} className="font-medium text-primary underline-offset-4 hover:underline">
+                    <Link to="/kontak/pengirim/$id" params={{ id: s.id }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline">
                       {s.true_name}
                     </Link>
                     <span className="text-xs text-muted-foreground tabular-nums">
@@ -186,7 +179,7 @@ export function PengirimPage() {
                 header: "Kiriman",
                 align: "right",
                 cell: (s) => (
-                  <Link to="/kontak/pengirim/$id" params={{ id: s.id }} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">
+                  <Link to="/kontak/pengirim/$id" params={{ id: s.id }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">
                     {s.shipments_count}
                   </Link>
                 ),
@@ -201,7 +194,7 @@ export function PengirimPage() {
                 cell: (s) => (
                   <div className="flex justify-end gap-1.5">
                     {/* Below 1024 px the name and the count already open the history; the row keeps `Ubah` in view. */}
-                    <LinkButton variant="ghost" size="sm" className="max-lg:hidden" to="/kontak/pengirim/$id" params={{ id: s.id } as never}>
+                    <LinkButton variant="ghost" size="sm" className="max-lg:hidden" to="/kontak/pengirim/$id" params={{ id: s.id } as never} state={FROM_LIST}>
                       <HistoryIcon aria-hidden data-icon="inline-start" /> Riwayat
                     </LinkButton>
                     <Button variant="outline" size="sm" onClick={() => setEditing(s)}>Ubah</Button>
@@ -212,7 +205,7 @@ export function PengirimPage() {
             mobile={(s) => (
               <div className="flex flex-col gap-1.5 text-sm">
                 <div className="flex items-start justify-between gap-2">
-                  <Link to="/kontak/pengirim/$id" params={{ id: s.id }} className="-my-3 inline-block py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
+                  <Link to="/kontak/pengirim/$id" params={{ id: s.id }} state={FROM_LIST} className="-my-3 inline-block py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
                     {s.display_brand_name ?? s.true_name}
                   </Link>
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">{s.shipments_count} kiriman</span>

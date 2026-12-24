@@ -145,6 +145,8 @@ function OwnerDashboard() {
     { label: "Belum dibayar", value: short(k.unpaidIdr) },
   ]
   const vs = `vs ${rangeLabel(previousOf(period))}`
+  // A period figure opens the list on the same period; the `Perlu dikerjakan` counts are all-time and open it without one.
+  const inPeriod = (to: string) => `${to}${to.includes("?") ? "&" : "?"}${new URLSearchParams(paramsOf(period)).toString()}`
   const shipTrend = pct(k.shipments, k.shipmentsPrev)
   const paidTrend = pct(k.paidIdr, k.paidPrevIdr)
   const paidFooter = [
@@ -274,8 +276,8 @@ function OwnerDashboard() {
         <Shortcuts items={OWNER_SHORTCUTS} />
         <MobileWork groups={ownerWork(d.actions)} />
         <FigureRail label="Ringkasan periode" items={[
-          { icon: PackageIcon, label: "Kiriman", value: `${nf.format(k.shipments)} paket`, to: "/kiriman" },
-          { icon: ReceiptIcon, label: "Belum dibayar", value: short(k.unpaidIdr), to: k.unpaidCount ? "/kiriman?tab=belum-dibayar" : undefined, warn: k.unpaidCount > 0 },
+          { icon: PackageIcon, label: "Kiriman", value: `${nf.format(k.shipments)} paket`, to: inPeriod("/kiriman") },
+          { icon: ReceiptIcon, label: "Belum dibayar", value: short(k.unpaidIdr), to: k.unpaidCount ? inPeriod("/kiriman?tab=belum-dibayar") : undefined, warn: k.unpaidCount > 0 },
           { icon: WalletIcon, label: "Saldo aman", value: k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr), to: "/keuangan" },
           { icon: ChartColumnIcon, label: "Estimasi Laba", value: short(k.estimated_margin_idr), to: "/keuangan?tab=laba" },
           { icon: CircleCheckIcon, label: "Laba Kas", value: short(k.cash_profit_idr), to: "/keuangan?tab=laba" },
@@ -296,9 +298,9 @@ function OwnerDashboard() {
       {/* DEC-276: one row of linked figures (Jurnal clickable summary), not tiles. Estimasi Laba and Laba Kas stay two
           separate figures, never summed. */}
       <Figures label="Ringkasan periode">
-        <Figure icon={PackageIcon} label="Kiriman" value={`${nf.format(k.shipments)} paket`} trend={shipTrend === null ? null : { value: shipTrend, label: vs }} footer={`Non-COD ${nf.format(k.nonCod)} · COD ${nf.format(k.cod)}`} to="/kiriman" />
+        <Figure icon={PackageIcon} label="Kiriman" value={`${nf.format(k.shipments)} paket`} trend={shipTrend === null ? null : { value: shipTrend, label: vs }} footer={`Non-COD ${nf.format(k.nonCod)} · COD ${nf.format(k.cod)}`} to={inPeriod("/kiriman")} />
         <Figure icon={BanknoteIcon} label="Tercatat dibayar" value={short(k.paidIdr)} trend={paidTrend === null ? null : { value: paidTrend, label: vs }} footer={paidFooter} to="/keuangan" />
-        <Figure icon={ReceiptIcon} label="Belum dibayar" value={short(k.unpaidIdr)} footer={`${nf.format(k.unpaidCount)} INV menunggu pembayaran`} to={k.unpaidCount ? "/kiriman?tab=belum-dibayar" : undefined} warn={k.unpaidCount > 0} />
+        <Figure icon={ReceiptIcon} label="Belum dibayar" value={short(k.unpaidIdr)} footer={`${nf.format(k.unpaidCount)} INV menunggu pembayaran`} to={k.unpaidCount ? inPeriod("/kiriman?tab=belum-dibayar") : undefined} warn={k.unpaidCount > 0} />
         <Figure
           icon={WalletIcon} label="Saldo Mengantar aman"
           value={k.balance.safe_balance_idr === null ? "Belum sinkron" : short(k.balance.safe_balance_idr)}
@@ -453,7 +455,7 @@ function Figure({ label, value, trend, footer, to, warn, icon: Icon }: { label: 
         {trend ? <TrendBadge trend={trend} /> : null}
       </span>
       <span className={`mt-1 block text-2xl leading-tight font-bold tracking-[-0.02em] break-words tabular-nums ${warn ? "text-warn" : "text-slate-950"}`}>{value}</span>
-      {footer ? <span className="mt-0.5 line-clamp-2 text-xs text-muted-foreground tabular-nums">{footer}</span> : null}
+      {footer ? <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums">{footer}</span> : null}
     </>
   )
   const box = "block h-full min-w-0 bg-card px-4 py-3.5"
@@ -549,7 +551,7 @@ function CounterHome({ name, tenant }: { name: string; tenant: string }) {
       {/* Counts only: the cashier projection carries no money (AGENTS §3.4). */}
       <Figures label="Angka hari ini">
         <Figure icon={PackageIcon} label="Kiriman hari ini" value={`${nf.format(d.today.shipments)} paket`} footer="Semua INV yang dibuat hari ini (WIB)" />
-        <Figure icon={ReceiptIcon} label="Belum dibayar hari ini" value={`${nf.format(d.today.unpaid)} INV`} footer="Tagih sebelum resi diserahkan" to={d.today.unpaid ? "/kiriman?tab=belum-dibayar" : undefined} warn={d.today.unpaid > 0} />
+        <Figure icon={ReceiptIcon} label="Belum dibayar hari ini" value={`${nf.format(d.today.unpaid)} INV`} footer="Tagih sebelum resi diserahkan" to={d.today.unpaid ? "/kiriman?tab=belum-dibayar&periode=hari-ini" : undefined} warn={d.today.unpaid > 0} />
         <Figure icon={TruckIcon} label="Siap dijemput kurir" value={`${nf.format(d.actions.readyForPickup)} paket`} footer="Serahkan lewat Pickup & Surat Jalan" to="/kiriman?tab=pickup" />
       </Figures>
       {d.drafts.length ? (
