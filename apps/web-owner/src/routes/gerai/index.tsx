@@ -7,7 +7,7 @@ import { Input } from "@shared/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { DataTableShell } from "@shared/components/admin/data-table"
-import { formatDate, MetricStrip, ONBOARDING_LABEL, RecheckButton, ReloadButton } from "../../components/page"
+import { formatDate, MetricStrip, ONBOARDING_LABEL, RecheckButton, ReloadButton, returnRateText, type ReturnRate } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { useApi } from "../../lib/use-api"
 
@@ -23,7 +23,7 @@ const DIR_LIMIT = 200
 const nf = new Intl.NumberFormat("id-ID")
 
 interface AppItem { id: string; business_name: string; slug: string; area: string | null; submitted_at: number; state: string }
-interface GeraiItem { id: string; slug: string; name: string; status: string; onboarding_state: string | null; masking_enabled: number; approved_at: number | null }
+interface GeraiItem { id: string; slug: string; name: string; status: string; onboarding_state: string | null; masking_enabled: number; approved_at: number | null; returns: ReturnRate }
 interface Summary { pending: number; active: number; suspended: number; onboarding: number }
 
 export function GeraiPage() {
@@ -177,6 +177,7 @@ function Directory({ refreshTick, status }: { refreshTick: number; status?: DirS
                   return <StatusBadge tone={ob.tone}>{ob.label}</StatusBadge>
                 },
               },
+              { key: "returns", header: "Retur 30 hari", cell: (g) => <span className="tabular-nums">{returnRateText(g.returns)}</span> },
               { key: "masking", header: "Masking", cell: (g) => (g.masking_enabled ? "Aktif" : "Nonaktif") },
             ]}
             mobile={(g) => {
@@ -192,6 +193,7 @@ function Directory({ refreshTick, status }: { refreshTick: number; status?: DirS
                     <StatusBadge tone={ob.tone}>{ob.label}</StatusBadge>
                     <StatusBadge tone="muted">Masking: {g.masking_enabled ? "Aktif" : "Nonaktif"}</StatusBadge>
                   </div>
+                  <p className="text-xs text-muted-foreground tabular-nums">Retur 30 hari: {returnRateText(g.returns)}</p>
                 </div>
               )
             }}

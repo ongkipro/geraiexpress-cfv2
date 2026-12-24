@@ -50,6 +50,26 @@ describe("Ringkasan", () => {
   })
 })
 
+describe("Return rate per gerai", () => {
+  it("counts finished shipments of the last 30 days, with the sample size, and is null when none finished", async () => {
+    const g = await approved("tingkatretur")
+    const now = Date.now()
+    const rate = async () => {
+      const dir = (await (await ownerGet("/gerai?q=tingkatretur", g.admin)).json()) as { data: { items: Array<{ slug: string; returns: unknown }> } }
+      const det = (await (await ownerGet("/gerai/tingkatretur", g.admin)).json()) as { data: { returns: unknown } }
+      expect(det.data.returns).toEqual(dir.data.items[0]!.returns)
+      return det.data.returns
+    }
+    const add = (tenant: string, rows: Array<[string, string, number]>) =>
+      env.DB.batch(rows.map(([slug, status, days]) => env.DB.prepare("INSERT INTO shipment_index (tenant_id, slug, status, created_at, updated_at, version) VALUES (?, ?, ?, ?, ?, 1)").bind(tenant, slug, status, now - 60 * 86_400_000, now - days * 86_400_000)))
+    await add(g.tenantId, [["rr22222", "in_transit", 1], ["rr33333", "cancelled", 1], ["rr44444", "delivered", 31]])
+    expect(await rate()).toEqual({ days: 30, delivered: 0, returned: 0, rts_bps: null })
+    await add(g.tenantId, [["rr55555", "delivered", 2], ["rr66666", "delivered", 29], ["rr77777", "rts_at_gerai", 1]])
+    await add("gerai-lain", [["rr88888", "rts_in_transit", 1]])
+    expect(await rate()).toEqual({ days: 30, delivered: 2, returned: 1, rts_bps: 3333 })
+  })
+})
+
 describe("Ringkasan and Pengawasan name what is wrong", () => {
   it("held shipments turn the landing verdict to attention, like the topbar, and are listed per gerai", async () => {
     const g = await approved("tertahansatu")

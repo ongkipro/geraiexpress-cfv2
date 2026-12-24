@@ -26,6 +26,12 @@ export type Tone = StatusTone
 export const formatDate = (ms: number | null | undefined) =>
   ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "—"
 
+/** `returns` of `GET /gerai` and `GET /gerai/:slug`: finished shipments of the last `days` days. */
+export interface ReturnRate { days: number; delivered: number; returned: number; rts_bps: number | null }
+/** `12,5% (3 dari 24 selesai)`; a dash when nothing finished, so an idle gerai never reads as 0%. */
+export const returnRateText = (r: ReturnRate) =>
+  r.rts_bps === null ? "—" : `${(r.rts_bps / 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}% (${r.returned.toLocaleString("id-ID")} dari ${(r.delivered + r.returned).toLocaleString("id-ID")} selesai)`
+
 /** `Tarik dari Mengantar` on both screens that offer it: it can adopt values outside the policy band. */
 export const TARIK_HINT =
   "Membaca diskon aktual per ekspedisi (reguler & cargo) dari akun Mengantar gerai ini lalu menyamakan aturan tarif ke angka tersebut, termasuk nilai di luar batas standar kebijakan. Estimasi margin platform bisa menjadi 0% atau negatif. Layanan tanpa estimasi aktif dilewati."
