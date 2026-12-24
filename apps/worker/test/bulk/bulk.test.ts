@@ -226,6 +226,10 @@ describe("Paket Massal", () => {
     expect(((await low.json()) as { error: { code: string } }).error.code).toBe("CASH_TOO_LOW")
     const receipts = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM counter_receipts WHERE bulk_batch_id IS NOT NULL").one().n)
     expect(receipts).toBe(0)
+    // The retired method is refused for the whole batch too.
+    const dep = await post(`/bulk/${id}/pay`, t.cookie, { method: "deposit" }, "batchpay-deposit")
+    expect(((await dep.json()) as { error: { code: string } }).error.code).toBe("INVALID_METHOD")
+    expect(await hist()).toMatchObject({ paid_count: 1, unpaid_count: 1 })
     const ok1 = await post(`/bulk/${id}/pay`, t.cookie, { method: "qris" }, "batchpay-1")
     expect(((await ok1.json()) as { data: { paid: number } }).data.paid).toBe(1)
     const again = await post(`/bulk/${id}/pay`, t.cookie, { method: "qris" }, "batchpay-1")

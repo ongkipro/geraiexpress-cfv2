@@ -37,6 +37,7 @@ export interface ShiftTotals {
   codPayoutTunai: number
   qris: number
   transfer: number
+  /** Receipts recorded before `deposit` was retired; new ones are refused (`markPaid`). */
   deposit: number
   expectedCash: number
 }

@@ -314,6 +314,7 @@ export const senderContacts = sqliteTable(
     displayBrandPhone: text("display_brand_phone"),
     hideGeraiBranding: integer("hide_gerai_branding").notNull().default(0),
     defaultMaskPreset: text("default_mask_preset"),
+    // Unused since Deposit Reseller was removed; never read or written.
     depositBalanceIdr: integer("deposit_balance_idr").notNull().default(0),
     shipmentsCount: integer("shipments_count").notNull().default(0),
     isArchived: integer("is_archived").notNull().default(0),
@@ -432,6 +433,7 @@ export const counterReceipts = sqliteTable(
     event: text("event", { enum: ["mark_paid", "void_payment", "sender_cod_payout", "void_sender_payout"] }).notNull(),
     direction: text("direction", { enum: ["in", "out"] }).notNull(),
     amountIdr: integer("amount_idr").notNull(),
+    // `deposit`: receipts from before its removal only; `markPaid` refuses it.
     method: text("method", { enum: ["qris", "tunai", "transfer", "deposit"] }).notNull(),
     cashReceivedIdr: integer("cash_received_idr"),
     changeIdr: integer("change_idr"),

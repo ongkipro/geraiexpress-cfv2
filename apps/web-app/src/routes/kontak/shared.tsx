@@ -82,8 +82,6 @@ export function RiskChip({ badge, delivered, rts, rtsBps }: { badge: RiskBadge; 
   )
 }
 
-export const rupiah = (n: number) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(n)
-
 /**
  * Centered contact form popup that never auto-closes on outside clicks so counter operators do not lose half-typed
  * addresses by tapping the page behind it. Closes only via explicit `Batal`, the top-right `X`, `Escape`, or save.

@@ -52,6 +52,7 @@ export interface LabelData {
     serviceFeeIdr?: number
     promoIdr: number
     totalIdr: number
+    // `deposit` is retired; it stays so a receipt recorded before the removal still prints.
     payment: { status: "paid"; method: "qris" | "tunai" | "transfer" | "deposit"; cashIdr: number | null; changeIdr: number | null } | { status: "unpaid" | "not_required" }
     codGoodsIdr: number | null
     senderPayableIdr: number | null

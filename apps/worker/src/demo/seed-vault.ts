@@ -148,7 +148,7 @@ const ITEMS = [
   "Suplemen Herbal Imunitas (2 btl)",
 ]
 
-const METHODS = ["qris", "tunai", "transfer", "deposit"] as const
+const METHODS = ["qris", "tunai", "transfer"] as const
 const CHANNELS = ["counter_pos", "counter_pos", "counter_pos", "counter_pos", "minisite_qr"] as const
 
 type DemoStatus =
@@ -375,8 +375,8 @@ export async function seedDemoVault(
   SENDERS.forEach((s, i) => {
     const created = now - (45 - Math.min(40, i)) * DAY
     sql.exec(
-      `INSERT INTO sender_contacts (id, tenant_id, sender_kind, true_name, true_phone, wa_verified_at, wa_verified_by, wa_verify_method, true_street, true_area_id, true_area_label, true_postal_code, display_brand_name, display_brand_phone, hide_gerai_branding, default_mask_preset, deposit_balance_idr, shipments_count, is_archived, created_at, updated_at)
-       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '5fc62f5df8f44b34aa4c0d8c', ?10, ?11, ?12, ?13, 0, ?14, ?15, ?16, 0, ?17, ?17)`,
+      `INSERT INTO sender_contacts (id, tenant_id, sender_kind, true_name, true_phone, wa_verified_at, wa_verified_by, wa_verify_method, true_street, true_area_id, true_area_label, true_postal_code, display_brand_name, display_brand_phone, hide_gerai_branding, default_mask_preset, shipments_count, is_archived, created_at, updated_at)
+       VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, '5fc62f5df8f44b34aa4c0d8c', ?10, ?11, ?12, ?13, 0, ?14, ?15, 0, ?16, ?16)`,
       s.id,
       tenantId,
       s.kind,
@@ -391,7 +391,6 @@ export async function seedDemoVault(
       s.brand,
       s.brandPhone,
       s.kind === "reseller_dropship" ? "dropship_toko" : "standar_gerai",
-      s.kind === "reseller_dropship" ? (i + 1) * 125_000 : 0,
       senderCounts[i]!,
       created,
     )

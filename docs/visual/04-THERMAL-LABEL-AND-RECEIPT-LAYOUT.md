@@ -116,12 +116,12 @@ The line under `TOTAL` always states the recorded payment status. Each is exactl
 ```text
 LUNAS · QRIS GERAI   Rp   27.000
 LUNAS · TRANSFER     Rp   27.000
-LUNAS · DEPOSIT      Rp   27.000
 LUNAS · TUNAI        Rp   50.000
 Kembali              Rp   23.000
 ████ BELUM DIBAYAR Rp 27.000 ███
 ```
 
+- A receipt recorded with `deposit` before its removal (2026-12-25) still prints `LUNAS · DEPOSIT`; no new one can be recorded.
 - `BELUM DIBAYAR` is printed inverted (white on black) so neither the sender nor the cashier mistakes an unpaid
   receipt for a paid one. When the INV is later marked paid, `Cetak Ulang` prints the receipt with the paid line
   and `(ULANG)` after the INV number, and `Cetak Ulang Bukti` prints the receipt or stub alone (§3.5); the old paper is not valid proof of payment.

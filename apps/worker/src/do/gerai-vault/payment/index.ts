@@ -3,7 +3,11 @@
 // idempotency key makes a double tap return the first receipt.
 import { latestQuote } from "../dispatch"
 
-export type PayMethod = "qris" | "tunai" | "transfer" | "deposit"
+/** Counter payment methods the server accepts (spec 03 §1.1). */
+const PAY_METHODS = ["qris", "tunai", "transfer"] as const
+export type PayMethod = (typeof PAY_METHODS)[number]
+/** `deposit` is retired: a receipt recorded before the removal still counts, prints and can be voided. */
+export type ReceiptMethod = PayMethod | "deposit"
 export type PaymentError = { code: string; message: string; status: number }
 
 export interface Receipt {
@@ -12,7 +16,7 @@ export interface Receipt {
   event: "mark_paid" | "void_payment" | "sender_cod_payout" | "void_sender_payout"
   direction: "in" | "out"
   amount_idr: number
-  method: PayMethod
+  method: ReceiptMethod
   cash_received_idr: number | null
   change_idr: number | null
   shift_id: string | null
@@ -53,7 +57,7 @@ export function markPaid(
   // The amount the operator saw and collected: a re-quote from another screen may have changed the bill meanwhile.
   if (p.expectedDueIdr !== undefined && p.expectedDueIdr !== s.counter_due_idr) return err(409, "AMOUNT_CHANGED", `Tagihan INV ${p.slug.toUpperCase()} sudah berubah, pembayaran belum dicatat. Buka halaman kiriman dan periksa tagihan terbaru.`)
   const method = p.method as PayMethod
-  if (!["qris", "tunai", "transfer", "deposit"].includes(method)) return err(422, "INVALID_METHOD", "Pilih cara bayar: QRIS gerai, Tunai, Transfer atau Deposit.")
+  if (!PAY_METHODS.includes(method)) return err(422, "INVALID_METHOD", "Pilih cara bayar: QRIS gerai, Tunai, atau Transfer.")
   let cash: number | null = null
   let change: number | null = null
   if (method === "tunai") {

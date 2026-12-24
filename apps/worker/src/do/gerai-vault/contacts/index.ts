@@ -20,7 +20,6 @@ export type SenderRow = {
   display_brand_phone: string | null
   hide_gerai_branding: number
   default_mask_preset: string | null
-  deposit_balance_idr: number
   shipments_count: number
   is_archived: number
   created_at: number
@@ -110,7 +109,7 @@ export interface RecipientInput {
 const AREA_ID = /^[0-9a-f]{24}$/
 const POSTAL = /^\d{5}$/
 
-function parseSender(i: SenderInput): ContactResult<Omit<SenderRow, "id" | "wa_verified_at" | "wa_verified_by" | "default_mask_preset" | "deposit_balance_idr" | "shipments_count" | "is_archived" | "created_at" | "updated_at">> {
+function parseSender(i: SenderInput): ContactResult<Omit<SenderRow, "id" | "wa_verified_at" | "wa_verified_by" | "default_mask_preset" | "shipments_count" | "is_archived" | "created_at" | "updated_at">> {
   const errors: ContactError[] = []
   const name = cleanText(i.name, 80)
   if (!name) errors.push({ field: "name", message: "Isi nama pengirim (maks. 80 huruf)." })
@@ -231,8 +230,15 @@ export function markWaVerified(sql: SqlStorage, id: string, actorId: string, now
   return readSender(sql, id)
 }
 
+/** `deposit_balance_idr` is an unused column (Deposit Reseller was removed): it never leaves the object. */
+function withoutDeposit(row: SenderRow & { deposit_balance_idr?: number }): SenderRow {
+  const { deposit_balance_idr: _unused, ...sender } = row
+  return sender
+}
+
 export function readSender(sql: SqlStorage, id: string): SenderRow | null {
-  return sql.exec<SenderRow>("SELECT * FROM sender_contacts WHERE id = ?", id).toArray()[0] ?? null
+  const row = sql.exec<SenderRow>("SELECT * FROM sender_contacts WHERE id = ?", id).toArray()[0]
+  return row ? withoutDeposit(row) : null
 }
 
 export function createRecipient(sql: SqlStorage, tenantId: string, input: RecipientInput, now: number): ContactResult<RecipientRow> {
@@ -319,6 +325,7 @@ export function searchSenders(
       offset,
     )
     .toArray()
+    .map(withoutDeposit)
   return { items, total, page: cur, pageSize, totalPages }
 }
 

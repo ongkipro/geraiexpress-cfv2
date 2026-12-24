@@ -40,11 +40,11 @@ All post-checkout parcel workflows live as clean tabs inside one `Kiriman` menu 
 ┌─ KONTAK > PENGIRIM (`/kontak/pengirim`) ──────────────────────────────────── [+ Tambah Pengirim] ──┐
 │ Filter: [● Semua (84)]  [🎭 Dropship (26)]  [Umum Biasa (58)]   Cari: [ 🔍 ... ]│
 ├──────────────────────────┬───────────────────────────┬──────────────────┬────────────┬─────────────┤
-│ Pengirim Asli (WA Retur) │ Nama Tercetak ("Sebagai") │ Preset Default   │ Volume     │ Deposit     │
+│ Pengirim Asli (WA Retur) │ Nama Tercetak ("Sebagai") │ Preset Default   │ Volume     │ Aksi        │
 ├──────────────────────────┼───────────────────────────┼──────────────────┼────────────┼─────────────┤
-│ Ibu Siti Nisa            │ TOKO HIJAB NISA           │ Dropship Toko    │ 94 kiriman │ Rp 250.000  │
-│ WA: 08xx-xxxx-7890 ✓     │ HP Label: 08xx-xxxx-7890  │ (Tanpa Gerai)    │ Bulan ini  │ [Mutasi]    │
-│ Bpk Hendra Wijaya        │ Hendra Wijaya             │ Standar Gerai    │ 29 kiriman │ —           │
+│ Ibu Siti Nisa            │ TOKO HIJAB NISA           │ Dropship Toko    │ 94 kiriman │ [Riwayat]   │
+│ WA: 08xx-xxxx-7890 ✓     │ HP Label: 08xx-xxxx-7890  │ (Tanpa Gerai)    │ Bulan ini  │ [Ubah]      │
+│ Bpk Hendra Wijaya        │ Hendra Wijaya             │ Standar Gerai    │ 29 kiriman │ [Riwayat]   │
 └──────────────────────────┴───────────────────────────┴──────────────────┴────────────┴─────────────┘
 
 ┌─ KONTAK > PENERIMA (`/kontak/penerima`) ──────────────────────────────────── [+ Tambah Penerima] ──┐
@@ -59,8 +59,8 @@ All post-checkout parcel workflows live as clean tabs inside one `Kiriman` menu 
 └──────────────────────────┴────────────────────────────────────────┴──────────────────┴─────────────┘
 ```
 
-The `Deposit` column (owner only) reads a stored figure that nothing in the app updates, so a real gerai shows `—`
-(`Rp0` on the sender's detail page); there is no deposit ledger and no `[Mutasi]` action.
+There is no reseller deposit figure on the list or the detail page (removed 2026-12-25); a gerai that takes prepayment
+keeps its own record.
 
 ---
 

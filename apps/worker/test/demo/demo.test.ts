@@ -81,6 +81,11 @@ describe("Demo Account", () => {
     expect(dash.data.couriers.length).toBeGreaterThanOrEqual(5)
     expect(dash.data.topSenders.length).toBeGreaterThanOrEqual(3)
 
+    // No demo receipt or sender uses the retired reseller deposit.
+    expect((dash.data.kpi as unknown as { paidByMethod: { deposit: number } }).paidByMethod.deposit).toBe(0)
+    const deposits = await runInDurableObject(vaultFor(env, "demo-tenant-001"), (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ n: number }>("SELECT (SELECT COUNT(*) FROM counter_receipts WHERE method = 'deposit') + (SELECT COUNT(*) FROM shipments WHERE counter_payment_method = 'deposit') + (SELECT COUNT(*) FROM sender_contacts WHERE deposit_balance_idr != 0) AS n").one().n)
+    expect(deposits).toBe(0)
+
     const todayDash = ((await (await get("/dashboard?periode=hari-ini")).json()) as { data: { kind: string; data: { kpi: { shipments: number } } } }).data
     expect(todayDash.data.kpi.shipments).toBe(8)
 

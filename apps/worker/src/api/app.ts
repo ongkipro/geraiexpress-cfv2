@@ -1308,8 +1308,8 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return ok(r.value)
   })
 
-  // Kontak › Pengirim / Penerima (TASK-302, DEC-212). Deposit is owner-only (projection); WA verification only by an
-  // interactive counter action of a signed-in member (API keys never reach these routes).
+  // Kontak › Pengirim / Penerima (TASK-302, DEC-212). WA verification only by an interactive counter action of a
+  // signed-in member (API keys never reach these routes).
   const contacts = async (c: AppCtx, op: ContactOp, status = 200) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).contacts(m.tenantId, op, c.get("session").user.id)
