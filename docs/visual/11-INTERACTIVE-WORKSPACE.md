@@ -52,8 +52,10 @@ Desktop ≥ 1024 px:
   | `provider_unpaid_hold` (waiting) | owner | an order is held for Mengantar balance | `Menunggu Saldo` |
   | `reconciliation_needed` (waiting) | owner + Kasir | the result of an issue is unknown | `Kendala & Klaim › Gagal Terbit / Diperiksa` |
   | `return_waiting` (waiting) | owner + Kasir | a returned parcel is taken in at the desk | `Meja Retur` |
+  | `claim_waiting` (waiting) | owner + Kasir | a parcel becomes lost or a damaged return is taken in, and nobody filed its claim | `Kendala & Klaim › Bisa Klaim` |
   | `webhook_inactive` (waiting) | owner | a missed scan marks the webhook `paused` | `Pengaturan › Mengantar` |
   | `ticket_replied` | owner + Kasir | a Mengantar ticket needs an answer (one item per reply) | the ticket |
+  | `claim_decided` | owner | Mengantar approves or disapproves a claim (no amount) | the ticket |
   | `system` | owner | held orders were issued after a top-up; a shift closed with a difference | the related list |
 - `?` (outside a field) opens `Pintasan keyboard`: ⌘K, Esc, Enter, ↑↓, `?`. No single-letter shortcuts.
 
