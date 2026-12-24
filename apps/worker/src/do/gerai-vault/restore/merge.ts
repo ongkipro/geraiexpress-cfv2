@@ -145,6 +145,8 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
   for (const o of missing("tenant_outlets", "id", (r) => outlets.has(String(r.id)))) if (hasDefault) sql.exec("UPDATE tenant_outlets SET is_default = 0 WHERE id = ?", String(o.id))
   missing("shipment_events", "event_key", (r) => taken.has(String(r.slug)))
   take("minisite_drafts", "slug", snap("minisite_drafts").filter((d) => taken.has(String(d.slug))))
+  // Pre-bookings made since: the customer holds the QR and nobody at the gerai has seen it yet.
+  missing("minisite_drafts", "slug")
   // A Paket Massal whose rows became INVs after the restore point must not offer the same rows again.
   const rRows = new Map(live("bulk_import_rows").map((r) => [`${String(r.batch_id)}|${String(r.row_no)}`, r]))
   const batches = new Set(
@@ -163,11 +165,13 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
   missing("audit_logs", "id")
   missing("media_objects", "id")
   missing("webhook_inbox", "event_key", (r) => r.state === "received")
+  // A customer display closed after the restore point must not open again; the counter opens a new one.
+  sql.exec("UPDATE customer_display_sessions SET revoked_at = ? WHERE revoked_at IS NULL", now)
   sql.exec("DELETE FROM mengantar_connections")
   insert("mengantar_connections", snap("mengantar_connections"))
 
   // What was rolled back and stays so. The other tables are handled row by row above or are the object's own bookkeeping.
-  const HANDLED = new Set(["dispatch_journal", "counter_receipts", "pickup_batches", "pickup_batch_items", "return_intakes", "shipment_claims", "api_key_spend", "masking_usage", "outbox", "vault_timers", "vault_rate", "schema_version", "vault_identity", "shipments"])
+  const HANDLED = new Set(["dispatch_journal", "counter_receipts", "pickup_batches", "pickup_batch_items", "return_intakes", "shipment_claims", "api_key_spend", "masking_usage", "outbox", "vault_timers", "vault_rate", "schema_version", "vault_identity", "customer_display_sessions", "shipments"])
   for (const [t, dump] of Object.entries(input.snapshot)) {
     if (HANDLED.has(t)) continue
     const present = new Set(live(t).map((r) => JSON.stringify(dump.columns.map((c) => r[c] ?? null))))

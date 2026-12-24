@@ -194,7 +194,8 @@ async function release(env: Env, t: Tenant, row: RestoreRow, now: number, audit:
   if (!r.ok) {
     // A release that was cut off before it reached the object goes back to a step that can still be undone or repeated.
     await moveRestore(env.DB, row.id, ["releasing"], row.state !== "releasing" ? row.state : row.target_at ? "restored" : "held")
-    throw refuse(r.code)
+    // Nothing was restored here, so there is nothing to repair: the data moved after the snapshot.
+    throw refuse(r.code === "NOT_REPAIRED" && (row.state === "held" || row.state === "undone") ? "SNAPSHOT_STALE" : r.code)
   }
   await env.DB.batch([
     env.DB.prepare("UPDATE tenants SET status = ?1, routing_version = routing_version + 1, updated_at = ?2 WHERE id = ?3").bind(row.prior_status, now, t.id),

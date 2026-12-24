@@ -72,7 +72,7 @@ gx_restore '{"action":"hold","slug":"<slug>","confirmSlug":"<slug>","admin":"<em
 | Step | Extra fields | What it does | State after |
 |---|---|---|---|
 | `hold` | none | Suspends the gerai, stops its object (requests, alarm, webhooks, queues, outbox), writes `t/<tenant>/restore/<id>.json.gz` and reads it back against its checksum. Repeat it when it answers `WORK_RUNNING`, `KEY_ROTATING` or `SNAPSHOT_STALE` | `held` |
-| `restore` | `at`: ISO time with offset, such as `2026-12-25T09:30:00+07:00` | At the earliest 60 s after the hold. Refuses while a provider call runs or when the data no longer equals the snapshot. Saves the undo bookmark in D1, then restarts the object | `restored` |
+| `restore` | `at`: ISO time with offset, such as `2026-12-25T09:30:00+07:00` (Cloudflare calls the moment approximate, so choose one clearly before the damage) | At the earliest 60 s after the hold. Refuses while a provider call runs or when the data no longer equals the snapshot. Saves the undo bookmark in D1, then restarts the object | `restored` |
 | `repair` | optional `accept`: list of INV | Copies back provider calls, receipts, new INVs, scans, the current Mengantar connection and the audit log; raises the versions of the D1 copies; reads up to 40 orders back per call. Repeat until `unresolved` is empty | `restored`, then `repaired` |
 | `undo` | none | Before release only: returns to the moment before the restore; `matchesSnapshot` must be `true` | `undone` |
 | `release` | none | Lifts the hold, gives the gerai its earlier status and queues a finance sync. Refuses while anything is unresolved, or when the data is neither the snapshot nor a repaired restore | `released` |
@@ -94,11 +94,12 @@ is finished first, and its result is the answer.
 | `AWB_DIFFERS` | the airway bill differs from Mengantar's; a person checks it there |
 | `NO_INV_ROW` | a provider call exists without its INV; a person checks it at Mengantar |
 
-`accept` closes an INV by hand after somebody checked it at Mengantar. It works only on an INV that was read at least
-once and is written to the audit log with its reason. `receiptsToReview` lists INVs whose counter receipt differs between
-the two copies: the restored receipt stays and a person compares it with the shop. `keptRestored` counts rows per table
+`accept` closes an INV by hand after somebody checked it at Mengantar. It works only after `repair` has tried to read the
+INV at least once (a failed read counts, so check it at Mengantar first), and is written to the audit log with its
+reason. `receiptsToReview` lists INVs whose counter receipt differs between the two copies: the restored receipt stays and a person compares it with the shop. `keptRestored` counts rows per table
 that changed after the restore point and stay rolled back (settings, contacts, notifications): the gerai enters those
-again. The snapshot still holds them.
+again. The snapshot still holds them. Pre-bookings from the mini-site are kept. Customer displays are closed: the counter
+opens a new one.
 
 **Rules while a gerai is on hold**
 
@@ -106,7 +107,9 @@ again. The snapshot still holds them.
 - Do not rewind D1 with Time Travel: the restore row, its undo bookmark and the hold live there.
 - The gerai's status cannot be changed in the Super Admin console (`RESTORE_OPEN`).
 - Webhooks are refused, and Mengantar may stop repeating them. The release schedules a status and invoice read instead.
-- Paket Massal steps wait in the queue as new messages, every 10 minutes.
+- Paket Massal steps wait in the queue as new messages, every 10 minutes, so a batch may go on up to 10 minutes after the
+  release.
+- `release` that answers `SNAPSHOT_STALE` means the data moved after the snapshot: repeat `hold`, then `release`.
 - The snapshot is deleted 35 days after the release. It holds the same customer data as a daily export.
 - There is no way past a missing or unverified snapshot. A gerai too damaged to be exported needs a code change.
 
@@ -132,7 +135,9 @@ result. Keep `wrangler tail --env staging --format json` running into a file for
 
 5. `hold`. Start the RTO clock. Check: the mini-site and workspace answer as suspended; a sandbox webhook is refused.
 6. Directly before `restore`, read `status` and note `object.alarmAt` as `alarm(before)`. The case needs a value here: if
-   the alarm already fired during the hold it is null, and the case counts as "no alarm waiting" (step 11).
+   the alarm already fired during the hold it is null, and the case counts as "no alarm waiting" (step 11). The last
+   change of step 3 arms an alarm at most five minutes ahead, so take steps 4 to 7 within that time, or `release`,
+   change a setting and `hold` again.
 7. `restore` with `at` = `T0`. Note `alarmAt` from the answer as `alarm(after)`: it is read before any code can set it.
 8. Compare, and write the result down:
 
@@ -140,7 +145,10 @@ result. Keep `wrangler tail --env staging --format json` running into a file for
    |---|---|
    | equals `alarm(T0)` | the alarm is rolled back with the data |
    | equals `alarm(before)` | the alarm is left as it was |
-   | null | the restart or the restore removed it |
+   | null, and the tail shows `alarm_held` after `restore` | the rolled-back alarm was already due and fired at once (only if `alarm(before)` still lay ahead) |
+   | null, and no `alarm_held` within five minutes | the restart or the restore removed it |
+
+   The two values must differ, or the first two rows cannot be told apart: then write the case down as undecided.
 
    If it is not null, wait until that time has passed plus one minute. The tail must show `tenant.object` with
    `alarm_held` for this gerai after `restore_applied`, and no Mengantar call, no outbox delivery and no finance run.
@@ -150,8 +158,9 @@ result. Keep `wrangler tail --env staging --format json` running into a file for
 **Second restore, without an alarm waiting**
 
 10. `status` must show `object.alarmAt` null. If it does not, wait until it has fired as `alarm_held`.
-11. `restore` with the same `T0`, and note `alarm(after)`. A value here can only come from the restored moment. Repeat the
-    check of step 8. Both cases together answer the question that Cloudflare's documentation leaves open.
+11. `restore` with the same `T0`, and note `alarm(after)`. A value here, or an `alarm_held` in the tail with no
+    value, can only come from the restored moment. Repeat the check of step 8. Both cases together
+    answer the question that Cloudflare's documentation leaves open.
 12. `repair` until `unresolved` is empty. The report must name INV-C and INV-D in `invs`, the create, pay and cancel
     calls in `providerCalls`, and both receipts in `receipts`.
 13. `release`. Stop the RTO clock when the workspace opens again.

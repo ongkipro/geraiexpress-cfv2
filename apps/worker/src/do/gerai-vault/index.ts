@@ -47,7 +47,7 @@ import { labelDataFrom } from "../../labels/build"
 import type { MediaPurpose } from "../../media"
 import { eventKeyOf, newPathToken, verifySignature, type VerifyFailure } from "../../webhooks/verify"
 import { mergeSnapshot, type MergeReport } from "./restore/merge"
-import { holdToKeep, moveRestore, restoreSnapshotKey } from "./restore/state"
+import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./restore/state"
 import { codOutcomeOf, dueTimers, flagStuck, nextTimerAt, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, setDispatchStatus, setTimer, findShipment, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
 import {
   armTicketTimer,
@@ -4092,7 +4092,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       cursor = page.truncated ? page.cursor : undefined
     } while (cursor)
     // On hold for a restore: the verified snapshot is the copy of record, and this one would hold half-repaired data.
-    if (existing.includes(key) || this.holdId() !== null) return { ok: true, value: { key, bytes: 0, tables: 0, rows: 0, checksum: "", skipped: true } }
+    if (existing.includes(key) || (await this.onHold(tenantId))) return { ok: true, value: { key, bytes: 0, tables: 0, rows: 0, checksum: "", skipped: true } }
     const sql = this.ctx.storage.sql
     // Phone lookups are cached for 24 h; rows expired for 30 days go before the daily export, bounded per run. An object
     // not yet migrated to tenant 0023 has no such table and must still be backed up.
@@ -4161,6 +4161,16 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /**
+   * A restore point inside an earlier restore brings that one's hold and repair report back with the data. Kept, they
+   * would make this repair believe it was done already, so they go when another restore takes the hold.
+   */
+  private putHold(restoreId: string): void {
+    const kv = this.ctx.storage.kv
+    if (this.holdId() !== restoreId) for (const k of ["restore_report", "restore_unresolved"]) kv.delete(k)
+    kv.put("restore_hold", restoreId)
+  }
+
+  /**
    * The hold inside the object is rolled back with everything else, so work that can start without the ops route
    * (alarm, webhooks, queues) asks D1 once per start of the object and puts the hold back.
    */
@@ -4168,7 +4178,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!this.holdChecked && this.holdId() === null) {
       const id = await holdToKeep(this.env.DB, tenantId)
       // Taken or lifted while D1 was read: that is the later word.
-      if (!this.holdChecked && id) this.ctx.storage.kv.put("restore_hold", id)
+      if (!this.holdChecked && id) this.putHold(id)
       this.holdChecked = true
     }
     return this.holdId() !== null
@@ -4199,14 +4209,16 @@ export class GeraiVaultDO extends DurableObject<Env> {
       this.refusal(tenantId)
       if (tableExists(this.ctx.storage, "mengantar_connections") && readConnection(this.ctx.storage.sql)?.rotation_state === "in_flight") return { ok: false, code: "KEY_ROTATING" }
     }
-    this.ctx.storage.kv.put("restore_hold", restoreId)
+    this.putHold(restoreId)
     this.holdChecked = true
     return { ok: true }
   }
 
   /** Step 2: a full export under the restore's own key, read back from R2 and compared before it counts. */
-  async holdSnapshot(tenantId: string, restoreId: string, now: number = Date.now()): Promise<{ ok: true; value: BackupSummary & { alarmAt: number | null } } | { ok: false; code: "NOT_HELD" | "WORK_RUNNING" | "SNAPSHOT_UNVERIFIED"; detail?: string }> {
+  async holdSnapshot(tenantId: string, restoreId: string, now: number = Date.now()): Promise<{ ok: true; value: BackupSummary & { alarmAt: number | null } } | { ok: false; code: "NOT_HELD" | "WORK_RUNNING" | "STATE_CHANGED" | "SNAPSHOT_UNVERIFIED"; detail?: string }> {
     if (this.tenantId() !== tenantId || this.holdId() !== restoreId) return { ok: false, code: "NOT_HELD" }
+    // A late `hold` call must never write the rolled-back data over the snapshot. The restart itself ends this call.
+    if (!["holding", "held", "undone"].includes((await readRestore(this.env.DB, restoreId))?.state ?? "")) return { ok: false, code: "STATE_CHANGED" }
     if (tableExists(this.ctx.storage, "dispatch_journal")) this.adoptInterrupted(now)
     const running = this.unfinishedWork(now)
     if (running.length) return { ok: false, code: "WORK_RUNNING", detail: running.join(",") }
@@ -4257,7 +4269,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   /** First call after the restart: the hold goes back in before anything else, then the outcome is read. */
   async finishRestart(tenantId: string, restoreId: string, nonce: string): Promise<{ applied: boolean; provisioned: boolean; schemaVersion: number; alarmAt: number | null; checksum: string }> {
     const storage = this.ctx.storage
-    storage.kv.put("restore_hold", restoreId)
+    this.putHold(restoreId)
     this.holdChecked = true
     // Read before anything here could arm it: what the restore did to the alarm is not documented (staging drill).
     const alarmAt = await storage.getAlarm()
@@ -4287,9 +4299,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
   ): Promise<{ ok: true; value: { report: MergeReport; unresolved: UnresolvedInv[] } } | { ok: false; code: "NOT_HELD" | "NOT_READY" | "SNAPSHOT_UNVERIFIED" | "WORK_RUNNING" }> {
     const storage = this.ctx.storage
     const sql = storage.sql
-    if (this.holdId() !== restoreId || this.tenantId() !== tenantId) return { ok: false, code: "NOT_HELD" }
+    if (this.holdId() !== restoreId) return { ok: false, code: "NOT_HELD" }
     const schema = readSchemaState(storage)
-    if (schema.state !== "ok" || schema.version !== TENANT_SCHEMA_VERSION) return { ok: false, code: "NOT_READY" }
+    // No identity: the restore point lies before this object was set up. Only an undo helps.
+    if (this.tenantId() !== tenantId || schema.state !== "ok" || schema.version !== TENANT_SCHEMA_VERSION) return { ok: false, code: "NOT_READY" }
     if (this.repairing) return { ok: false, code: "WORK_RUNNING" }
     this.repairing = true
     try {

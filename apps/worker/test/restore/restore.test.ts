@@ -15,6 +15,7 @@ import { mockCreated, mockFaults, mockLog, mockSeller, resetMock } from "../../s
 import { handleTenantRestore } from "../../src/ops/tenant-restore"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 import { configureWebhook, deliver } from "../webhooks/helpers"
+import wrangler from "../../../../wrangler.jsonc?raw"
 import { fakePitr, iso, OPS, pause, restoreCall, settle, superAdmin } from "./helpers"
 
 beforeEach(async () => {
@@ -55,6 +56,12 @@ describe("who may restore a gerai", () => {
     expect(await t.vault.restartInto(t.tenantId, "r1", { at: 1 }, "x")).toEqual({ ok: false, code: "RESTORE_DISABLED" })
   })
 
+  it("is off in the production config", () => {
+    const [before, production] = wrangler.split('"production": {') as [string, string]
+    expect(production.match(/"TENANT_RESTORE": "(\w+)"/g)).toEqual(['"TENANT_RESTORE": "off"'])
+    expect(before).toContain('"TENANT_RESTORE": "on"')
+  })
+
   it("needs a Super Admin's own fresh code, a reason and the slug typed twice; a refusal changes nothing", async () => {
     const t = await checkoutGerai("plhsiapa")
     const admin = await superAdmin("siapa@pulih.test")
@@ -83,6 +90,9 @@ describe("hold", () => {
     const hook = await configureWebhook(t.cookie)
     const inv = await readyInv(t)
     await issue(t, inv)
+    // Lets a delivery the alarm started end, and leaves one waiting: the snapshot holds it, so it must survive the test.
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.flushOutbox())
+    await rows(t.tenantId, "INSERT INTO outbox (topic, entity_key, version, payload_json, next_attempt_at, created_at) VALUES ('shipment_index', ?, 998, '{}', 9999999999999, 1) RETURNING id", inv)
     const held = await restoreCall(admin, "plhtahan", "hold")
     expect(held).toMatchObject({ status: 200, data: { state: "held" } })
     expect(await tenantStatus(t.tenantId)).toBe("suspended")
@@ -116,7 +126,7 @@ describe("hold", () => {
     expect((await exportAll(env, later)).failed).toEqual([])
     expect((await env.BUCKET.list({ prefix: `t/${t.tenantId}/backup/` })).objects).toEqual([])
     expect(await env.BUCKET.head(row.snapshot_key!)).not.toBeNull()
-    await rows(t.tenantId, "DELETE FROM outbox RETURNING id")
+    await rows(t.tenantId, "DELETE FROM outbox WHERE version = 999 RETURNING id")
 
     // Nothing was restored: release gives back the earlier status and the timers.
     expect(await restoreCall(admin, "plhtahan", "release")).toMatchObject({ status: 200, data: { state: "released", status: "active" } })
@@ -161,7 +171,74 @@ describe("hold", () => {
   })
 })
 
+describe("hold, continued", () => {
+  it("Paket Massal waits while the hold is still being taken, and when the hold ends a step half-way", async () => {
+    const t = await checkoutGerai("plhantre")
+    const admin = await superAdmin("antre@pulih.test")
+    const body: BulkMessage = { kind: "dispatch", tenant_id: t.tenantId, batch_id: "b1" }
+    const step = async (before?: () => Promise<unknown>, over: Record<string, unknown> = {}) => {
+      const sent: unknown[] = []
+      const DB = before
+        ? { prepare: (q: string) => { const st = env.DB.prepare(q); return q.includes("masking_enabled") ? { bind: () => ({ first: async () => (await before(), null) }) } : st } }
+        : env.DB
+      const e = { ...env, DB, BULK_QUEUE: { send: async (m: BulkMessage) => void sent.push(m) }, ...over } as unknown as Env
+      await consumeBulkBatch({ messages: [{ body, ack: () => undefined, retry: () => expect.unreachable() }] } as unknown as MessageBatch<BulkMessage>, e)
+      return sent
+    }
+    expect(await step()).toEqual([]) // no restore: an unknown batch simply ends
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => void (i as unknown as { dispatching: Set<string> }).dispatching.add("inv0001"))
+    // The gerai is put on hold after the consumer looked, before the object is asked.
+    expect(await step(async () => expect((await restoreCall(admin, "plhantre", "hold")).error?.code).toBe("WORK_RUNNING"))).toEqual([body])
+    expect((await openRestore(env.DB, t.tenantId))!.state).toBe("holding")
+    // D1 alone decides then: a rolled-back object that forgot its hold is not even asked.
+    expect(await step(undefined, { GERAI_VAULT: undefined })).toEqual([body])
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => (i as unknown as { dispatching: Set<string> }).dispatching.clear())
+    expect((await restoreCall(admin, "plhantre", "release")).status).toBe(200)
+  })
+
+  it("data that moved during the hold asks for a new snapshot, not for a repair that is impossible there", async () => {
+    const t = await checkoutGerai("plhgeser")
+    const admin = await superAdmin("geser@pulih.test")
+    expect((await restoreCall(admin, "plhgeser", "hold")).status).toBe(200)
+    await rows(t.tenantId, "INSERT INTO packing_items (id, name, price_idr, updated_at) VALUES ('p1', 'Kardus', 3000, 1) RETURNING id")
+    expect(await restoreCall(admin, "plhgeser", "release")).toMatchObject({ status: 409, error: { code: "SNAPSHOT_STALE" } })
+    expect((await restoreCall(admin, "plhgeser", "hold")).status).toBe(200)
+    expect((await restoreCall(admin, "plhgeser", "release")).status).toBe(200)
+  })
+
+  it("a snapshot that cannot be deleted does not cost anybody the daily export", async () => {
+    const t = await checkoutGerai("plhhapus")
+    await env.DB.prepare("INSERT INTO tenant_restores (id, tenant_id, state, prior_status, reason, requested_by, snapshot_key, created_at, updated_at, released_at) VALUES ('old1', ?, 'released', 'active', 'x', 'x', 't/x/restore/old1.json.gz', 1, 1, 1)").bind(t.tenantId).run()
+    const e = { ...env, BUCKET: { delete: async () => Promise.reject(new Error("R2 down")) } } as unknown as Env
+    expect((await exportAll(e, Date.now())).failed).toEqual([])
+    expect((await env.BUCKET.list({ prefix: `t/${t.tenantId}/backup/` })).objects).toHaveLength(1)
+    expect(await env.DB.prepare("SELECT snapshot_key FROM tenant_restores WHERE id = 'old1'").first("snapshot_key")).not.toBeNull()
+    await env.DB.prepare("DELETE FROM tenant_restores WHERE id = 'old1'").run()
+  })
+})
+
 describe("restore and undo", () => {
+  it("a late hold call never replaces the snapshot with rolled-back data, and the daily export skips an object that forgot its hold", async () => {
+    const t = await checkoutGerai("plhtelat")
+    const admin = await superAdmin("telat@pulih.test")
+    const pitr = await fakePitr(t.tenantId)
+    await pause()
+    const at = await pitr.mark()
+    await pause()
+    await readyInv(t)
+    await holdAndRestore(admin, t, "plhtelat", at)
+    const row = (await openRestore(env.DB, t.tenantId))!
+    expect(await t.vault.holdSnapshot(t.tenantId, row.id)).toEqual({ ok: false, code: "STATE_CHANGED" })
+    // As after the restart, before anything put the hold back.
+    await runInDurableObject(t.vault, (i, s) => {
+      s.storage.kv.delete("restore_hold")
+      ;(i as unknown as { holdChecked: boolean }).holdChecked = false
+    })
+    expect(await t.vault.exportBackup(t.tenantId)).toMatchObject({ ok: true, value: { skipped: true } })
+    expect((await env.BUCKET.list({ prefix: `t/${t.tenantId}/backup/` })).objects).toEqual([])
+    expect(await restoreCall(admin, "plhtelat", "repair")).toMatchObject({ data: { state: "repaired" } })
+  })
+
   it("rolls the object back, keeps the hold through the restart, and undo returns exactly the snapshot", async () => {
     const t = await checkoutGerai("plhbalik")
     const admin = await superAdmin("balik@pulih.test")
@@ -254,6 +331,44 @@ describe("restore and undo", () => {
 })
 
 describe("repair and release", () => {
+  it("a restore point inside an earlier restore is repaired again instead of trusting that one's report", async () => {
+    const t = await checkoutGerai("plhulang")
+    const admin = await superAdmin("ulang@pulih.test")
+    const pitr = await fakePitr(t.tenantId)
+    await pause()
+    const at = await pitr.mark()
+    await pause()
+    await holdAndRestore(admin, t, "plhulang", at)
+    expect(await restoreCall(admin, "plhulang", "repair")).toMatchObject({ data: { state: "repaired" } })
+    const inside = await pitr.mark() // on hold and repaired by the first restore
+    expect((await restoreCall(admin, "plhulang", "release")).status).toBe(200)
+    await pause()
+    const inv = await readyInv(t)
+    await issue(t, inv)
+    await holdAndRestore(admin, t, "plhulang", inside)
+    expect(await restoreCall(admin, "plhulang", "repair")).toMatchObject({ data: { state: "repaired", report: { invs: [inv] } } })
+    expect((await restoreCall(admin, "plhulang", "release")).status).toBe(200)
+    expect(await rows(t.tenantId, "SELECT dispatch_state FROM shipments WHERE slug = ?", inv)).toEqual([{ dispatch_state: "issued" }])
+  })
+
+  it("a customer's pre-booking made after the restore point stays, and a closed customer display stays closed", async () => {
+    const t = await checkoutGerai("plhqr")
+    const admin = await superAdmin("qr@pulih.test")
+    const display = "INSERT INTO customer_display_sessions (id, token_hash, created_by_user_id, state_json, state_updated_at, created_at, expires_at) VALUES ('d1', ?, 'k1', '{}', 1, 1, ?) RETURNING id"
+    await rows(t.tenantId, display, "a".repeat(64), Date.now() + 3600_000)
+    const pitr = await fakePitr(t.tenantId)
+    await pause()
+    const at = await pitr.mark()
+    await pause()
+    await rows(t.tenantId, "UPDATE customer_display_sessions SET revoked_at = 5 RETURNING id")
+    await rows(t.tenantId, "INSERT INTO inv_slugs (slug, purpose, created_at) VALUES ('abcdefg', 'minisite_qr', 1) RETURNING slug")
+    await rows(t.tenantId, "INSERT INTO minisite_drafts (slug, tenant_id, cod, sender_name, sender_phone, recipient_name, recipient_phone, recipient_area_id, recipient_street, content, weight_gram, ip_hash, created_at, expires_at) VALUES ('abcdefg', ?, 0, 'A', '08', 'B', '08', 'x', 'Jl', 'Baju', 1000, 'h', 1, ?) RETURNING slug", t.tenantId, Date.now() + 3600_000)
+    await holdAndRestore(admin, t, "plhqr", at)
+    expect(await restoreCall(admin, "plhqr", "repair")).toMatchObject({ data: { state: "repaired" } })
+    expect(await rows(t.tenantId, "SELECT slug FROM minisite_drafts")).toEqual([{ slug: "abcdefg" }])
+    expect(await rows(t.tenantId, "SELECT id FROM customer_display_sessions WHERE revoked_at IS NULL")).toEqual([])
+  })
+
   it("brings back INV, money and key from after the restore point, never calls Mengantar to write, and D1 follows", async () => {
     const t = await checkoutGerai("plhutuh")
     const admin = await superAdmin("utuh@pulih.test")
