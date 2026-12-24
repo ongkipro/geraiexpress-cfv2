@@ -43,6 +43,8 @@ export interface Guide {
   parts: GuidePart[]
   /** "Kalau ada kendala" notes: the mistakes people actually make. */
   tips?: string[]
+  /** Mengantar help article the rules come from. Its rules can change, so the day we read it is shown. */
+  source?: { href: string; title: string; readOn: string }
 }
 
 /** Pixel sizes of every WebP, written by scripts/panduan/optimize.mjs. */
@@ -349,6 +351,28 @@ export const GUIDES: Guide[] = [
     ],
   },
   {
+    id: "cod-fiktif",
+    nav: "Kenali COD fiktif",
+    title: "Mengenali order COD fiktif",
+    who: "Pemilik & Kasir",
+    intro: "Kiriman memakai akun Mengantar gerai, jadi order COD fiktif dari pengirim bisa berdampak ke akun gerai. Periksa sebelum resi terbit.",
+    parts: [
+      {
+        steps: [
+          s("Untuk pengirim yang baru dikenal, minta lihat bukti pesanannya. Cocokkan nama penerima, isi paket, dan harga barang COD."),
+          s("Waspadai tanda ini: barang tidak dipesan penerima, isi tidak sesuai pesanan, banyak nomor penerima yang salah, minta resi tanpa membawa paket, atau COD hanya dipakai untuk mencairkan uang tunai."),
+          s("Lihat lencana riwayat COD di bawah nama penerima. Lencana itu tanda untuk memeriksa lagi, bukan bukti penipuan."),
+          s("Bila masih ragu, jangan terbitkan resi dulu dan beri tahu pemilik gerai."),
+        ],
+      },
+    ],
+    tips: [
+      "Menurut Mengantar, akun yang terbukti melanggar dapat ditinjau selama 90 hari. Dana yang tertahan tidak bisa ditarik selama peninjauan.",
+      "Tanyakan dengan sopan. Pengirim baru belum tentu bermasalah, dan bukti pesanan biasanya mudah ditunjukkan.",
+    ],
+    source: { href: "https://help.mengantar.com/id/articles/14715377-kenali-aktivitas-fraud-dan-penyalahgunaan-layanan-mengantar", title: "Kenali Aktivitas Fraud dan Penyalahgunaan Layanan Mengantar", readOn: "25 Desember 2026" },
+  },
+  {
     id: "pengirim-baru",
     nav: "Pelanggan baru",
     title: "Menambah dan memverifikasi pelanggan baru",
@@ -541,16 +565,71 @@ export const GUIDES: Guide[] = [
         steps: [
           s(`Buka ${b("Kiriman")} lalu ${b("Kendala & Klaim")}. Pilih kelompok yang ingin diperiksa: ${b("Tidak Bergerak")}, ${b("Gagal Antar")}, ${b("Selisih Berat / Tujuan")}, ${b("Bisa Klaim")}, ${b("Status Bertentangan")}, atau ${b("Gagal Terbit / Diperiksa")}.`),
           s(`Pada tab ${b("Bisa Klaim")}, perhatikan tanda hitungan mundur batas klaim tiap ekspedisi supaya tidak lewat batas waktu.`),
-          s(`Tekan ${b("Ajukan Klaim")} untuk membuat draf klaim. Setelah muncul tautan ${b("Paket klaim")}, buka dan kirim berkas buktinya ke layanan bantuan Mengantar.`),
-          s(`Setelah berkas dikirim ke Mengantar, tekan ${b("Tandai Sudah Diajukan")}. Saat keputusan keluar, pemilik menandainya ${b("Disetujui")} atau ${b("Ditolak")}.`),
+          s(`Tekan ${b("Ajukan Klaim")} untuk mengumpulkan keterangan dan foto bukti dalam draf. Setelah muncul tautan ${b("Paket klaim")}, buka lalu tekan ${b("Salin Paket Klaim")}.`),
+          s(`Pemilik menekan ${b("Buat Tiket")} pada kiriman itu, memilih ${b("Klaim Retur")} atau ${b("Klaim Rusak/Hilang")}, menempel isi paket klaim, melampirkan fotonya, lalu menekan ${b("Kirim ke Mengantar")}.`),
+          s(`Setelah tiket klaim terkirim, tekan ${b("Tandai Sudah Diajukan")}. Saat keputusan keluar, pemilik menandainya ${b("Disetujui")} atau ${b("Ditolak")}.`),
         ],
         shot: shot("kendala-1-daftar", "Halaman Kendala dan Klaim: tombol kategori kendala, lencana batas waktu Bisa Klaim, dan tombol Ajukan Klaim", "Pantau paket bermasalah sebelum batas klaim ekspedisi habis."),
       },
     ],
     tips: [
+      "Paket tidak bergerak atau gagal antar? Kasir juga bisa menekan Buat Tiket pada kiriman itu. Untuk selisih berat, lihat panduan Banding selisih berat.",
       "Batas klaim mengikuti ketentuan tiap ekspedisi di Mengantar. Selalu foto kondisi paket yang penyok atau terbuka saat menerimanya di Meja Retur sebagai bukti klaim.",
       "Muncul paket di tab Status Bertentangan (misalnya ekspedisi mencatat terkirim padahal paket fisik kembali ke gerai)? Pemilik bisa menuliskan catatan pengecekan lalu menekan Simpan & Tutup setelah selesai diperiksa.",
     ],
+  },
+  {
+    id: "tiket",
+    nav: "Tiket & klaim",
+    title: "Membuat tiket dan klaim ke Mengantar",
+    who: "Pemilik & Kasir",
+    intro: "Tiket dipakai untuk bertanya atau melaporkan masalah satu kiriman ke Mengantar dan kurir. Jawabannya masuk ke menu Tiket, jadi semua orang di loket bisa melihatnya.",
+    need: ["Nomor INV atau nomor resi (kiriman tanpa resi belum bisa dibuatkan tiket)", "Foto atau video paket bila ada"],
+    parts: [
+      {
+        steps: [
+          s(`Buka ${b("Tiket")}, tekan ${b("Buat Tiket")}, lalu cari INV atau nomor resinya.`),
+          s(`Pilih ${b("Masalah Pengiriman")} untuk paket tidak ada update, kirim ulang, tahan paket, atau pengembalian, lalu pilih ${b("Kategori")}. ${b("Klaim Retur")} dan ${b("Klaim Rusak/Hilang")} hanya bisa diajukan pemilik gerai.`),
+          s(`Tulis kendalanya di ${b("Pesan")}, minimal 30 karakter. Tambahkan lampiran bila ada, lalu tekan ${b("Kirim ke Mengantar")}.`),
+          s(`Periksa tab ${b("Perlu Dibalas")}. Buka tiketnya dan balas di sana supaya percakapan tetap dalam satu tempat.`),
+        ],
+      },
+    ],
+    tips: [
+      "Jenis klaim tidak bisa dipilih? Alasannya tertulis di bawah pilihan itu, misalnya status kiriman belum memenuhi syarat.",
+      "Keputusan klaim ada di Mengantar dan ekspedisi. Jangan menjanjikan ganti rugi ke pelanggan sebelum ada keputusan.",
+      "Masalah aplikasi atau akun GeraiExpress tidak lewat Tiket. Buka Bantuan & Panduan di aplikasi, lalu tekan Hubungi Bantuan.",
+    ],
+  },
+  {
+    id: "banding-berat",
+    nav: "Banding selisih berat",
+    title: "Mengajukan banding selisih berat",
+    who: "Pemilik & Kasir",
+    intro: "Dipakai saat berat yang ditagih ekspedisi berbeda dengan berat di loket. Bukti utamanya foto timbangan, dan foto itu harus diambil sebelum paket diserahkan ke kurir.",
+    parts: [
+      {
+        title: "Sebelum paket diserahkan",
+        steps: [
+          s("Foto paket di atas timbangan. Nomor resi, kondisi paket, dan angka timbangan harus terbaca jelas."),
+          s("Simpan fotonya di HP atau komputer gerai. Aplikasi GeraiExpress tidak menyimpan foto timbangan."),
+        ],
+      },
+      {
+        title: "Saat ada selisih berat",
+        steps: [
+          s(`Buka ${b("Kiriman")}, ${b("Kendala & Klaim")}, lalu ${b("Selisih Berat / Tujuan")}. Catat nomor resi dan berat di loket.`),
+          s("Periksa batas pengajuannya. <strong>JNE, SiCepat, SAP:</strong> tanggal 10 bulan berikutnya, dihitung dari bulan pesanan dibuat. <strong>J&amp;T:</strong> tanggal 5 bulan berikutnya, dihitung dari bulan pesanan dibuat. <strong>iDexpress, Lion Parcel:</strong> tanggal 5 bulan berikutnya, dihitung dari bulan paket terkirim atau dikembalikan ke pengirim. <strong>SPX:</strong> tanggal 5 bulan berikutnya, dihitung dari bulan paket terkirim."),
+          s("Pemilik menghubungi Live Chat Mengantar, menyebut “banding selisih berat”, lalu mengirim nomor resi, foto timbangan, dan/atau foto label yang menunjukkan berat."),
+        ],
+      },
+    ],
+    tips: [
+      "Banding diperiksa oleh Mengantar dan ekspedisi, dan tidak otomatis disetujui.",
+      "Sudah lewat batas? Menurut Mengantar, banding masih bisa dicoba lewat Live Chat untuk dicek, tetapi belum tentu diproses.",
+      "Pos Indonesia: paket seharusnya tidak diberangkatkan sebelum Anda mengonfirmasi perbedaan berat. Bila berat berubah tanpa konfirmasi, laporkan ke Mengantar.",
+    ],
+    source: { href: "https://help.mengantar.com/id/articles/14715375-cara-mengajukan-banding-selisih-berat-paket-di-mengantar", title: "Cara Mengajukan Banding Selisih Berat Paket di Mengantar", readOn: "25 Desember 2026" },
   },
   {
     id: "situs-gerai",
@@ -633,6 +712,7 @@ function renderGuide(g: Guide, next?: Guide): string {
 ${g.need ? `<div class="gneed"><p>Siapkan dulu</p><ul>${g.need.map((x) => `<li>${e(x)}</li>`).join("")}</ul></div>` : ""}</header>
 ${parts}
 ${g.tips ? `<div class="gtips"><h3>Kalau ada kendala</h3><ul>${g.tips.map((t) => `<li>${e(t)}</li>`).join("")}</ul></div>` : ""}
+${g.source ? `<p class="gsrc">Sumber: Pusat Bantuan Mengantar, dibaca ${e(g.source.readOn)}. Ketentuannya bisa berubah; yang terbaru ada di artikelnya. <a href="${e(g.source.href)}" target="_blank" rel="noopener noreferrer">${e(g.source.title)}</a></p>` : ""}
 <div class="gfoot"><p class="gtop"><a href="#daftar-isi">Kembali ke daftar isi</a></p>${next ? `<p class="gnext"><a href="#${e(next.id)}">Berikutnya: ${e(next.nav)} <span aria-hidden="true">→</span></a></p>` : ""}</div>
 </section>`
 }
@@ -640,8 +720,8 @@ ${g.tips ? `<div class="gtips"><h3>Kalau ada kendala</h3><ul>${g.tips.map((t) =>
 /** Guides grouped for the table of contents, in the order a new gerai meets them. */
 const GROUPS: Array<[string, string[]]> = [
   ["Mulai", ["daftar", "persiapan", "mengenal"]],
-  ["Melayani pelanggan", ["cek-ongkir", "kirim", "cetak", "cod", "pengirim-baru", "massal"]],
-  ["Setelah paket dibuat", ["bayar-batal", "pickup", "lacak", "retur", "kendala"]],
+  ["Melayani pelanggan", ["cek-ongkir", "kirim", "cetak", "cod", "cod-fiktif", "pengirim-baru", "massal"]],
+  ["Setelah paket dibuat", ["bayar-batal", "pickup", "lacak", "retur", "kendala", "tiket", "banding-berat"]],
   ["Untuk pelanggan Anda", ["situs-gerai"]],
 ]
 

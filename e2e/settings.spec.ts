@@ -101,6 +101,17 @@ test("Pengaturan dan Akun Saya", async ({ page, context, request }, info) => {
   await page.getByLabel("Cari panduan").fill("printer")
   await expect(page.getByText("Printer thermal 100 mm di PC")).toBeVisible()
   await expect(page.getByText("Paket retur")).toHaveCount(0)
+  // A Mengantar rule names its source and the day it was read; parcel problems go to Tiket, app problems to support.
+  await page.getByLabel("Cari panduan").fill("banding selisih")
+  await expect(page.getByText(/Pusat Bantuan Mengantar, dibaca \d+ \S+ \d{4}/)).toBeVisible()
+  await expect(page.getByRole("link", { name: "Cara Mengajukan Banding Selisih Berat" })).toHaveAttribute("href", /help\.mengantar\.com\/id\/articles\/14715375/)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  await expect(page.getByRole("link", { name: "Hubungi Bantuan" })).toHaveAttribute("href", "mailto:bantuan@geraiexpress.com")
+  await page.getByRole("link", { name: "Buka Selisih Berat" }).click()
+  await expect(page.getByRole("button", { name: /^Selisih Berat/ })).toHaveAttribute("aria-pressed", "true")
+  await page.goto(`${APP}/bantuan`)
+  await page.getByRole("link", { name: "Buka Tiket" }).last().click()
+  await expect(page.getByRole("heading", { name: "Tiket", level: 1 })).toBeVisible()
 })
 
 // DEC-242: the Pengaturan rail is a secondary sidebar — scrolling the form never moves it, and the rail scrolls on its

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
-import { BookOpenIcon, ChevronDownIcon, ExternalLinkIcon, LifeBuoyIcon, MessageCircleIcon, SearchIcon } from "lucide-react"
+import { BookOpenIcon, ChevronDownIcon, ExternalLinkIcon, LifeBuoyIcon, MessageCircleIcon, SearchIcon, TicketIcon } from "lucide-react"
 import { Field, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
 import { api } from "../../lib/api"
@@ -17,6 +17,8 @@ interface Guide {
   anchor: string
   steps: string[]
   link?: { to: string; label: string; ownerOnly?: boolean }
+  /** Mengantar help article the rules come from. Its rules can change, so the day we read it is shown. */
+  source?: { href: string; title: string; readOn: string }
 }
 
 const GUIDES: Guide[] = [
@@ -126,9 +128,52 @@ const GUIDES: Guide[] = [
     steps: [
       "Buka Kiriman › Kendala & Klaim untuk memantau paket Tidak Bergerak, Gagal Antar, Selisih Berat / Tujuan, Bisa Klaim, Status Bertentangan, dan Gagal Terbit / Diperiksa.",
       "Pada tab Bisa Klaim, perhatikan hitungan mundur batas waktu klaim tiap ekspedisi agar tidak kedaluwarsa.",
-      "Tekan Ajukan Klaim untuk membuat draf, buka tautan Paket klaim untuk mengirim bukti ke layanan bantuan Mengantar, lalu tekan Tandai Sudah Diajukan.",
+      "Tekan Ajukan Klaim untuk mengumpulkan keterangan dan foto bukti dalam draf. Buka Paket klaim, lalu tekan Salin Paket Klaim.",
+      "Pemilik menekan Buat Tiket pada kiriman itu, memilih Klaim Retur atau Klaim Rusak/Hilang, menempel isi paket klaim, dan melampirkan fotonya. Setelah terkirim, tekan Tandai Sudah Diajukan.",
+      "Paket tidak bergerak atau gagal antar? Kasir juga bisa menekan Buat Tiket. Untuk selisih berat, ikuti panduan Banding selisih berat.",
     ],
     link: { to: "/kiriman?tab=kendala", label: "Buka Kendala & Klaim" },
+  },
+  {
+    id: "tiket",
+    title: "Tiket & klaim",
+    anchor: "tiket",
+    steps: [
+      "Buka Tiket › Buat Tiket, lalu cari INV atau nomor resi. Tiket hanya bisa dibuat untuk kiriman yang sudah punya resi.",
+      "Pilih Masalah Pengiriman untuk paket tidak ada update, kirim ulang, tahan paket, atau pengembalian. Klaim Retur dan Klaim Rusak/Hilang hanya bisa diajukan pemilik gerai.",
+      "Tulis kendalanya minimal 30 karakter, tambahkan foto atau video bila ada, lalu tekan Kirim ke Mengantar.",
+      "Periksa tab Perlu Dibalas. Buka tiketnya dan balas di sana supaya percakapan tetap dalam satu tempat.",
+      "Keputusan klaim ada di Mengantar dan ekspedisi. Jangan menjanjikan ganti rugi ke pelanggan sebelum ada keputusan.",
+    ],
+    link: { to: "/tiket", label: "Buka Tiket" },
+  },
+  {
+    id: "banding-berat",
+    title: "Banding selisih berat",
+    anchor: "banding-berat",
+    steps: [
+      "Sebelum paket diserahkan ke kurir, foto paket di atas timbangan. Nomor resi, kondisi paket, dan angka timbangan harus terbaca. Simpan fotonya di HP atau komputer gerai karena aplikasi ini tidak menyimpan foto timbangan.",
+      "Bila berat yang ditagih berbeda, buka Kiriman › Kendala & Klaim › Selisih Berat / Tujuan dan catat nomor resinya.",
+      "JNE, SiCepat, dan SAP: ajukan paling lambat tanggal 10 bulan berikutnya, dihitung dari bulan pesanan dibuat.",
+      "J&T: paling lambat tanggal 5 bulan berikutnya, dihitung dari bulan pesanan dibuat. iDexpress dan Lion Parcel: tanggal 5 bulan berikutnya, dihitung dari bulan paket terkirim atau dikembalikan ke pengirim. SPX: tanggal 5 bulan berikutnya, dihitung dari bulan paket terkirim.",
+      "Pemilik menghubungi Live Chat Mengantar, menyebut “banding selisih berat”, lalu mengirim nomor resi dan foto. Banding tidak lewat Tiket dan tidak otomatis disetujui.",
+    ],
+    link: { to: "/kiriman?tab=kendala&bucket=selisih_berat", label: "Buka Selisih Berat" },
+    source: { href: "https://help.mengantar.com/id/articles/14715375-cara-mengajukan-banding-selisih-berat-paket-di-mengantar", title: "Cara Mengajukan Banding Selisih Berat", readOn: "25 Desember 2026" },
+  },
+  {
+    id: "cod-fiktif",
+    title: "Kenali order COD fiktif",
+    anchor: "cod-fiktif",
+    steps: [
+      "Untuk pengirim yang baru dikenal, minta lihat bukti pesanannya. Cocokkan nama penerima, isi paket, dan harga barang COD.",
+      "Waspadai barang yang tidak dipesan penerima, banyak nomor penerima yang salah, permintaan resi tanpa paket, atau COD yang hanya dipakai untuk mencairkan uang tunai.",
+      "Lihat lencana riwayat COD penerima di Kiriman Satuan. Lencana itu tanda untuk memeriksa lagi, bukan bukti penipuan.",
+      "Bila masih ragu, jangan terbitkan resi dulu dan beri tahu pemilik gerai.",
+      "Kiriman memakai akun Mengantar gerai. Akun yang terbukti melanggar dapat ditinjau selama 90 hari, dan dana yang tertahan tidak bisa ditarik selama peninjauan.",
+    ],
+    link: { to: "/kasir", label: "Buka Kiriman Satuan" },
+    source: { href: "https://help.mengantar.com/id/articles/14715377-kenali-aktivitas-fraud-dan-penyalahgunaan-layanan-mengantar", title: "Kenali Aktivitas Fraud dan Penyalahgunaan Layanan", readOn: "25 Desember 2026" },
   },
   {
     id: "domain",
@@ -215,10 +260,18 @@ export function BantuanPage() {
                       </li>
                     ))}
                   </ol>
+                  {g.source ? (
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      Sumber: Pusat Bantuan Mengantar, dibaca {g.source.readOn}. Ketentuannya bisa berubah; yang terbaru ada di artikelnya.{" "}
+                      <a href={g.source.href} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline md:min-h-0">
+                        {g.source.title} <ExternalLinkIcon aria-hidden className="size-3.5 shrink-0" />
+                      </a>
+                    </p>
+                  ) : null}
                   <div className="mt-3 flex flex-wrap gap-2">
                     {g.link && (!g.link.ownerOnly || owner) ? <LinkButton variant="outline" size="sm" to={g.link.to}>{g.link.label}</LinkButton> : null}
                     <AnchorButton variant="ghost" size="sm" href={`${panduanBase}#${g.anchor}`} target="_blank" rel="noopener noreferrer">
-                      Lihat panduan bergambar <ExternalLinkIcon aria-hidden />
+                      Lihat panduan lengkap <ExternalLinkIcon aria-hidden />
                     </AnchorButton>
                   </div>
                 </div>
@@ -232,10 +285,14 @@ export function BantuanPage() {
           <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><LifeBuoyIcon className="size-4" /></span>
           <div className="flex min-w-0 flex-col gap-0.5">
             <h2 className="text-sm font-semibold md:text-base">Masih butuh bantuan?</h2>
-            <p className="text-sm text-muted-foreground">Tim GeraiExpress siap membantu lewat WhatsApp atau email.</p>
+            <p className="text-sm text-muted-foreground">Masalah paket atau klaim: buat Tiket ke Mengantar dan kurir.</p>
+            <p className="text-sm text-muted-foreground">Masalah aplikasi atau akun: hubungi tim GeraiExpress{support && !support.whatsapp ? <> di <span className="break-words">{support.email}</span></> : null}.</p>
           </div>
         </div>
-        {contact}
+        <div className="flex flex-wrap gap-2">
+          <LinkButton variant="outline" to="/tiket"><TicketIcon aria-hidden /> Buka Tiket</LinkButton>
+          {contact}
+        </div>
       </Panel>
     </div>
   )

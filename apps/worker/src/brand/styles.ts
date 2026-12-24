@@ -609,6 +609,7 @@ html:not(.js) .gtools,html:not(.js) .gfab,html:not(.js) .glight{display:none!imp
 .gshot figcaption{font-size:.9375rem;color:var(--body);max-width:60ch}
 .gtips{padding:18px 22px;border-radius:16px;background:#FFF7ED;box-shadow:inset 4px 0 0 #C2410C;max-width:760px;width:100%}
 .gtips h3{margin:0 0 8px;font-size:1.0625rem;color:var(--ink)}
+.gsrc{margin:0;font-size:.9375rem;color:var(--body);max-width:760px}.gsrc a{display:inline-flex;align-items:center;min-height:44px;font-weight:600}
 .gfoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 20px;max-width:760px}
 .gtop,.gnext{margin:0;font-size:.9375rem}
 .gtop a,.gnext a{display:inline-flex;align-items:center;gap:6px;min-height:44px;font-weight:600;text-decoration:none}

@@ -23,6 +23,19 @@ async function secondSession(userId: string) {
 }
 const status = async (cookie: string) => (await appGet("/account", cookie)).status
 
+describe("Bantuan", () => {
+  it("GET /support: the support email of the legal profile, else the default address", async () => {
+    const u = await appUser("kontak.bantuan@contoh.test")
+    const email = async () => ((await (await appGet("/support", u.cookie)).json()) as { data: { email: string } }).data.email
+    const set = (v: string | null) => env.DB.prepare("UPDATE platform_legal_profile SET support_email = ? WHERE id = 1").bind(v).run()
+    await set(null)
+    expect(await email()).toBe("bantuan@geraiexpress.com")
+    await set("tolong@contoh.test")
+    expect(await email()).toBe("tolong@contoh.test")
+    await set(null)
+  })
+})
+
 describe("Akun Saya", () => {
   it("email change: code goes to the new address; wrong code refused; right code switches email and signs others out", async () => {
     const u = await appUser("lama.akun@contoh.test")

@@ -2567,7 +2567,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     })
   }
 
-  /** Claim packet for Mengantar Live Chat (spec 04 §3.2): INV facts, counter weight, frozen quote, evidence links. */
+  /** Claim packet for a Mengantar claim ticket (spec 04 §3.2): INV facts, counter weight, frozen quote, evidence links. */
   async claimPacket(tenantId: string, id: string): Promise<VaultResult<ClaimPacket | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }

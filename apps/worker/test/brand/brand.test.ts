@@ -512,16 +512,27 @@ describe("brand site DEC-247", () => {
 describe("brand /panduan user guide", () => {
   const html = (p: string) => get(p).then((r) => r.text())
 
-  it("fifteen guides, each reachable from the table of contents and from a `Kembali ke daftar isi` link", async () => {
+  it("eighteen guides, each reachable from the table of contents and from a `Kembali ke daftar isi` link", async () => {
     const h = await html("/panduan")
     const ids = [...h.matchAll(/<section class="guide" id="([a-z-]+)" aria-labelledby="\1-title"/g)].map((m) => m[1])
-    expect(ids).toEqual(["daftar", "persiapan", "mengenal", "cek-ongkir", "kirim", "cetak", "cod", "pengirim-baru", "massal", "bayar-batal", "pickup", "lacak", "retur", "kendala", "situs-gerai"])
+    expect(ids).toEqual(["daftar", "persiapan", "mengenal", "cek-ongkir", "kirim", "cetak", "cod", "cod-fiktif", "pengirim-baru", "massal", "bayar-batal", "pickup", "lacak", "retur", "kendala", "tiket", "banding-berat", "situs-gerai"])
     const toc = h.slice(h.indexOf('<nav class="gtoc" id="daftar-isi"'), h.indexOf("</nav>", h.indexOf('<nav class="gtoc"')))
     // The page follows the table of contents: same topics, same order.
     expect([...toc.matchAll(/<a href="#([a-z-]+)">/g)].map((m) => m[1])).toEqual(ids)
     expect(toc.match(/<div class="gtoc-g"><p>/g)?.length).toBe(4)
-    expect(h.match(/<p class="gtop"><a href="#daftar-isi">Kembali ke daftar isi<\/a><\/p>/g)?.length).toBe(15)
-    expect(h.match(/<p class="gnext"><a href="#[a-z-]+">Berikutnya:/g)?.length).toBe(14)
+    expect(h.match(/<p class="gtop"><a href="#daftar-isi">Kembali ke daftar isi<\/a><\/p>/g)?.length).toBe(18)
+    expect(h.match(/<p class="gnext"><a href="#[a-z-]+">Berikutnya:/g)?.length).toBe(17)
+  })
+
+  it("guides that repeat a Mengantar rule link its article with the day it was read; claims stay owner-only", async () => {
+    const h = await html("/panduan")
+    const guide = (id: string) => h.slice(h.indexOf(`<section class="guide" id="${id}"`)).split("</section>")[0]!
+    for (const [id, article] of [["banding-berat", "14715375"], ["cod-fiktif", "14715377"]] as const) {
+      expect(guide(id)).toMatch(new RegExp(`<p class="gsrc">Sumber: Pusat Bantuan Mengantar, dibaca \\d+ [A-Z][a-z]+ \\d{4}\\.[^<]+<a href="https://help\\.mengantar\\.com/id/articles/${article}-`))
+    }
+    expect(guide("tiket")).toContain("hanya bisa diajukan pemilik gerai")
+    expect(guide("kendala")).toContain("<strong>Buat Tiket</strong>")
+    expect(h).not.toContain("layanan bantuan Mengantar")
   })
 
   it("step numbers run through a guide (ol start = previous steps + 1) so they match the markers in its images", async () => {
