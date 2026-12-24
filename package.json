@@ -24,6 +24,7 @@
     "deploy:staging": "node scripts/deploy/deploy.mjs --env staging",
     "deploy:production": "node scripts/deploy/deploy.mjs --env production",
     "probes": "node scripts/probes/probes.mjs",
+    "deploy:prober": "wrangler deploy --config infra/prober/wrangler.jsonc",
     "ci:red-fixtures": "bash scripts/ci/red-fixtures.sh",
     "email:deliverability": "node scripts/email/deliverability.mjs",
     "test:migrations": "pnpm --filter @gx/worker exec vitest run test/migrations",

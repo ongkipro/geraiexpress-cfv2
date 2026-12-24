@@ -122,6 +122,9 @@ are manual, labelled, and never part of CI.
   so is a deploy when the live version cannot be read; only the manual pipeline continues then, with a warning.
 - `probes-production.yml`: `pnpm probes --env production`, cron every 30 minutes but best effort at GitHub, outside the Worker
   (`OBSERVABILITY.md`); `contents: read`, no Cloudflare credential, no GitHub environment.
+- `infra/prober` is a separate Worker (`geraiexpress-prober`, cron every 10 minutes, same probes, `OBSERVABILITY.md`). No
+  workflow deploys it: `pnpm deploy:prober` is a production action with owner approval, needed again after a change to
+  `infra/prober`, `scripts/probes/probes-lib.mjs`, `packages/telemetry` or a probe line (docs/runbooks/production-zones.md §3.1).
 - Tenant DO migrations on deploy: `pnpm do:migrate --env <env>` walks tenants in batches, records progress in D1
   `tenant_schema_versions`, and stops on the first failure (that tenant enters `recovery`).
 
