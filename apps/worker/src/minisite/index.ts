@@ -133,6 +133,7 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
             const faster = new Set(cards.flatMap((x) => /(\d+)/.exec(x.eta ?? "")?.[1] ?? [])).size > 1
             const kg = (g: number) => `${(g / 1000).toLocaleString("id-ID")} kg`
             const tooLight = svc === "cargo" && !cards.length && ofClass.some((x) => x.unavailableReason === "Cargo untuk paket mulai 5 kg.")
+            const belowMin = svc === "cargo" && !cards.length && ofClass.some((x) => x.unavailableReason?.startsWith("Cargo kurir ini mulai "))
             result = `<div class="out" id="hasil">${
               cards.length
                 ? `<h2>Ongkir ${svc === "cargo" ? "Kargo" : "Reguler"} ke ${e(v.destLabel ?? "")}</h2><ul class="rates">${cards
@@ -143,7 +144,7 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
                       return `<li><span class="clogo">${courierImg(x.courierCode, true)}</span><span class="rn">${e(x.name.startsWith(x.courierName.split(" ")[0]!) ? x.name : `${x.courierName} · ${x.name}`)}<span class="tag">${tags.join(" · ")}</span></span><span class="num">${rp(x.P)}</span></li>`
                     })
                     .join("")}</ul><p class="hint">Harga publik ekspedisi untuk ${kg(input.actualWeightGram)}${input.dims ? ` (${input.dims.lengthCm}×${input.dims.widthCm}×${input.dims.heightCm} cm)` : ""}. Harga akhir dihitung ulang di kasir saat paket ditimbang.</p><div class="row"><a class="btn pri" href="/kirim?destId=${encodeURIComponent(v.destId ?? "")}&amp;destLabel=${encodeURIComponent(v.destLabel ?? "")}&amp;weight=${input.actualWeightGram}">Isi Alamat dari Rumah</a></div>`
-                : `<p class="err">${tooLight ? "Kargo untuk paket mulai 5 kg (berat asli atau berat volume). Pilih Reguler untuk paket lebih ringan." : "Belum ada ekspedisi yang melayani rute ini dari gerai."}</p>`
+                : `<p class="err">${tooLight ? "Kargo untuk paket mulai 5 kg (berat asli atau berat volume). Pilih Reguler untuk paket lebih ringan." : belowMin ? "Berat paket masih di bawah batas minimal kargo untuk rute ini. Pilih Reguler untuk paket ini." : "Belum ada ekspedisi yang melayani rute ini dari gerai."}</p>`
             }</div>`
           } catch (err) {
             if (err instanceof AppError) errors = { ...err.fieldErrors, form: Object.keys(err.fieldErrors).length ? "" : err.userMessage }

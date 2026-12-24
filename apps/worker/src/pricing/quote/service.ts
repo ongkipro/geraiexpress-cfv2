@@ -120,7 +120,8 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       if (!row) return void cards.push(unavailable({ ...base, unavailableReason: entry.booking_eco ? "J&T ECO tidak tersedia untuk rute ini." : "Layanan tidak tersedia untuk rute ini." }))
       if (input.dangerousGoods && row.dgSupported === false) return void cards.push(unavailable({ ...base, unavailableReason: "Kurir ini tidak menerima barang berbahaya untuk rute ini." }))
       base.eta = row.eta
-      base.dropOffOnly = base.dropOffOnly || row.unsupportedPickup
+      // A cargo row may not repeat the pickup flag, but the issue reads the courier's own row: same answer on both.
+      base.dropOffOnly = base.dropOffOnly || row.unsupportedPickup || (entry.service_class === "cargo" && pass1.get(weightKg)?.[entry.courier_code]?.unsupportedPickup === true)
       base.minipack = row.minipack === true
       // A Minipack row carries Minipack's own discount: the gerai's Lion rate does not cap it (cost = Mengantar's net).
       const rate = base.minipack ? null : (assigned.get(entry.service_code) ?? null)

@@ -263,7 +263,7 @@ export function rejectionCopy(providerMessage: string | null | undefined, ship: 
   // both locations on Java Island; otherwise every courier is refused before any order or balance deduction.
   if (/different return address outside java/i.test(m)) return { code: "PICKUP_RETURN_ADDRESS", message: "alamat jemput gerai di Mengantar memakai alamat retur terpisah, jadi alamat jemput dan alamat retur harus sama-sama di Pulau Jawa. Matikan alamat retur terpisah di akun Mengantar atau pakai alamat jemput lain, lalu coba lagi." }
   // `Ekspedisi Anteraja tidak mendukung penjemputan pada hari Minggu`: slots already skip the documented days.
-  if (/tidak mendukung penjemputan pada hari/i.test(m)) return { code: "PICKUP_DAY_CLOSED", message: "kurir ini tidak menjemput paket pada hari yang dijadwalkan. Pilih kurir lain atau terbitkan lagi di hari berikutnya." }
+  if (/tidak mendukung penjemputan pada hari/i.test(m)) return { code: "PICKUP_DAY_CLOSED", message: "kurir ini tidak menjemput paket pada hari yang dijadwalkan. Pilih kurir lain atau terbitkan lagi setelah hari itu lewat." }
   // Only the documented destination reason; any other "No order was created: …" cause stays generic.
   // Mengantar 2.0.9: a Dangerous Goods order on a route the courier serves but does not cover for DG (or for DG with
   // COD) is not created and comes back in `ordersClosedDestination` like a closed destination, so "the courier does not

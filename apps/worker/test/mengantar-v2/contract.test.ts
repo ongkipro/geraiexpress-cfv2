@@ -259,6 +259,8 @@ describe("pickup booking follows the courier and the saved address", () => {
     const t = await checkoutGerai("sicepatagen")
     mockUnsupported.add("SiCepatPickup")
     expect(card(await quote(t.cookie, { mode: "none" }), "SiCepat")).toMatchObject({ dropOffOnly: true })
+    // The cargo row carries no flag of its own, yet its order is booked as dropOff too: the counter must be told.
+    expect(card(await quote(t.cookie, { mode: "none", weightGram: 6000 }), "SiCepatCargo")).toMatchObject({ available: true, dropOffOnly: true })
     const slug = await readyInv(t, { serviceCode: "SiCepat" })
     expect((await dispatch(t, slug)).body.data).toMatchObject({ state: "issued" })
     expect(sentOrder().pickup).toEqual({ type: "dropOff", address_id: expect.any(String) })

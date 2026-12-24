@@ -6,7 +6,7 @@ import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { resetMock } from "../../src/mengantar/mock"
+import { mockCargoMinKg, resetMock } from "../../src/mengantar/mock"
 import { COD_SCRIPT, favicon, MENU_SCRIPT, VALIDATION_SCRIPT } from "../../src/minisite/html"
 import { checkoutGerai, DEST, ORIGIN, post } from "../dispatch/helpers"
 import { APP } from "../webhooks/helpers"
@@ -166,6 +166,11 @@ describe("mini-site identity (DEC-247)", () => {
     expect(c).toMatch(/<span class="clogo"><img src="\/couriers\/jne\.svg" alt=""[^>]*><\/span><span class="rn">JNE Cargo</)
     expect(c).toContain("Rp 66.000")
     expect(c).not.toMatch(/<span class="rn">J&amp;T/)
+    // Every cargo courier's own minimum is higher: a weight problem, never "no courier serves this route".
+    for (const k of ["JNECargo", "SiCepatCargo", "SapCargo", "iDexpressCargo"]) mockCargoMinKg.set(k, 10)
+    const below = await (await q({ weight: "6", svc: "cargo" })).text()
+    expect(below).toContain("Berat paket masih di bawah batas minimal kargo untuk rute ini.")
+    expect(below).not.toContain("Belum ada ekspedisi")
     // Volumetric: a light but large parcel is billed by volume (shown per row), regular only.
     const vol = await (await q({ weight: "1", svc: "regular", lengthCm: "50", widthCm: "40", heightCm: "30" })).text()
     expect(vol).toContain("Ongkir Reguler ke Tebet")
