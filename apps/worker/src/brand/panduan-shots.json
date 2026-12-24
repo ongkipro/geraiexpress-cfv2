@@ -1,27 +1,27 @@
 {
   "batal-1-lunas": {
-    "w": 974,
-    "h": 455
+    "w": 954,
+    "h": 487
   },
   "batal-2-batalkan": {
-    "w": 688,
-    "h": 516
+    "w": 682,
+    "h": 744
   },
   "cetak-1-laci": {
     "w": 521,
-    "h": 900
+    "h": 980
   },
   "cod-1-harga-barang": {
-    "w": 740,
+    "w": 730,
     "h": 541
   },
   "cod-2-ringkasan": {
     "w": 436,
-    "h": 569
+    "h": 578
   },
   "cod-3-cairkan": {
-    "w": 688,
-    "h": 602
+    "w": 682,
+    "h": 830
   },
   "daftar-2-kode": {
     "w": 777,
@@ -44,56 +44,56 @@
     "h": 900
   },
   "kendala-1-daftar": {
-    "w": 816,
-    "h": 323
+    "w": 806,
+    "h": 371
   },
   "kirim-1-pengirim-penerima": {
-    "w": 740,
+    "w": 730,
     "h": 382
   },
   "kirim-2-detail-paket": {
-    "w": 740,
-    "h": 382
+    "w": 730,
+    "h": 487
   },
   "kirim-3-pilih-ekspedisi": {
-    "w": 740,
-    "h": 1045
+    "w": 730,
+    "h": 1065
   },
   "kirim-4-bayar": {
     "w": 437,
-    "h": 746
+    "h": 755
   },
   "kirim-5-resi-terbit": {
     "w": 700,
-    "h": 355
+    "h": 442
   },
   "kontak-1-pengirim-baru": {
     "w": 576,
     "h": 639
   },
   "kontak-2-verifikasi": {
-    "w": 376,
+    "w": 371,
     "h": 399
   },
   "lacak-1-detail-inv": {
-    "w": 705,
-    "h": 468
+    "w": 699,
+    "h": 696
   },
   "lacak-2-daftar-kiriman": {
-    "w": 964,
-    "h": 773
+    "w": 954,
+    "h": 781
   },
   "massal-1-layanan": {
-    "w": 832,
-    "h": 1071
+    "w": 822,
+    "h": 1092
   },
   "massal-2-berkas": {
-    "w": 824,
-    "h": 591
+    "w": 814,
+    "h": 592
   },
   "mengenal-2-akun": {
-    "w": 1100,
-    "h": 402
+    "w": 853,
+    "h": 406
   },
   "minisite-1-cek-ongkir": {
     "w": 1000,
@@ -112,60 +112,60 @@
     "h": 700
   },
   "ongkir-1-kecamatan": {
-    "w": 824,
-    "h": 964
+    "w": 814,
+    "h": 733
   },
   "ongkir-2-hasil": {
-    "w": 824,
-    "h": 1620
+    "w": 814,
+    "h": 1619
   },
   "pickup-1-antrean": {
-    "w": 824,
-    "h": 226
+    "w": 814,
+    "h": 314
   },
   "pickup-2-pindai-serah": {
-    "w": 824,
-    "h": 942
+    "w": 814,
+    "h": 1058
   },
   "pickup-3-surat-jalan": {
-    "w": 834,
+    "w": 833,
     "h": 295
   },
   "retur-1-terima": {
-    "w": 824,
-    "h": 720
+    "w": 814,
+    "h": 796
   },
   "retur-2-kode-ambil": {
-    "w": 824,
-    "h": 911
+    "w": 814,
+    "h": 995
   },
   "siap-0-profil": {
-    "w": 540,
-    "h": 1818
+    "w": 530,
+    "h": 1842
   },
   "siap-1-mengantar": {
-    "w": 834,
-    "h": 1085
+    "w": 831,
+    "h": 1274
   },
   "siap-2-anggota": {
-    "w": 824,
-    "h": 710
+    "w": 814,
+    "h": 744
   },
   "siap-3-printer": {
-    "w": 540,
-    "h": 1157
+    "w": 530,
+    "h": 1165
   },
   "siap-4-tebal": {
-    "w": 540,
-    "h": 257
+    "w": 530,
+    "h": 281
   },
   "batal-1-lunas-hp": {
     "w": 772,
-    "h": 1472
+    "h": 1768
   },
   "batal-2-batalkan-hp": {
     "w": 772,
-    "h": 1162
+    "h": 1304
   },
   "cetak-1-laci-hp": {
     "w": 748,
@@ -177,27 +177,27 @@
   },
   "cod-2-ringkasan-hp": {
     "w": 780,
-    "h": 948
+    "h": 966
   },
   "cod-3-cairkan-hp": {
     "w": 772,
-    "h": 1360
+    "h": 1502
   },
   "daftar-2-kode-hp": {
     "w": 764,
-    "h": 894
+    "h": 1066
   },
   "daftar-3-akun-hp": {
     "w": 764,
-    "h": 1194
+    "h": 1278
   },
   "daftar-4-gerai-hp": {
     "w": 764,
-    "h": 1322
+    "h": 1414
   },
   "daftar-5-titik-jemput-hp": {
     "w": 764,
-    "h": 1802
+    "h": 1784
   },
   "daftar-6-status-hp": {
     "w": 780,
@@ -205,7 +205,7 @@
   },
   "kendala-1-daftar-hp": {
     "w": 756,
-    "h": 1150
+    "h": 1358
   },
   "kirim-1-pengirim-penerima-hp": {
     "w": 772,
@@ -213,7 +213,7 @@
   },
   "kirim-2-detail-paket-hp": {
     "w": 776,
-    "h": 928
+    "h": 1160
   },
   "kirim-3-pilih-ekspedisi-hp": {
     "w": 772,
@@ -221,11 +221,11 @@
   },
   "kirim-4-bayar-hp": {
     "w": 780,
-    "h": 1372
+    "h": 1390
   },
   "kirim-5-resi-terbit-hp": {
     "w": 776,
-    "h": 894
+    "h": 1300
   },
   "kontak-1-pengirim-baru-hp": {
     "w": 756,
@@ -237,7 +237,7 @@
   },
   "lacak-1-detail-inv-hp": {
     "w": 776,
-    "h": 1040
+    "h": 1182
   },
   "lacak-2-daftar-kiriman-hp": {
     "w": 772,
@@ -249,11 +249,11 @@
   },
   "massal-2-berkas-hp": {
     "w": 776,
-    "h": 2506
+    "h": 2514
   },
   "mengenal-2-akun-hp": {
     "w": 780,
-    "h": 1098
+    "h": 1090
   },
   "minisite-1-cek-ongkir-hp": {
     "w": 780,
@@ -273,19 +273,19 @@
   },
   "ongkir-1-kecamatan-hp": {
     "w": 772,
-    "h": 2600
+    "h": 1980
   },
   "ongkir-2-hasil-hp": {
-    "w": 772,
+    "w": 776,
     "h": 2600
   },
   "pickup-1-antrean-hp": {
     "w": 772,
-    "h": 814
+    "h": 1150
   },
   "pickup-2-pindai-serah-hp": {
     "w": 772,
-    "h": 2682
+    "h": 3174
   },
   "pickup-3-surat-jalan-hp": {
     "w": 772,
@@ -293,11 +293,11 @@
   },
   "retur-1-terima-hp": {
     "w": 772,
-    "h": 1726
+    "h": 1886
   },
   "retur-2-kode-ambil-hp": {
     "w": 772,
-    "h": 2514
+    "h": 2530
   },
   "siap-0-profil-hp": {
     "w": 772,
@@ -309,14 +309,14 @@
   },
   "siap-2-anggota-hp": {
     "w": 772,
-    "h": 1554
+    "h": 1626
   },
   "siap-3-printer-hp": {
     "w": 772,
-    "h": 2542
+    "h": 2566
   },
   "siap-4-tebal-hp": {
     "w": 772,
-    "h": 606
+    "h": 630
   }
 }

@@ -424,6 +424,13 @@ async function phoneFrame(page, last, first) {
   })
   await settle(page, 400)
 }
+/** The print sheet opens by itself after an issue; closing it uncovers the result screen. */
+async function closePrintSheet(page) {
+  const sheet = page.getByRole("dialog", { name: "Pratinjau & Atur Cetak" })
+  await sheet.waitFor()
+  await sheet.getByRole("button", { name: "Tutup" }).first().click()
+  await sheet.waitFor({ state: "hidden" })
+}
 const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last() : page.getByRole("button", { name }).first())
 
 // --- A. Kasir: pickup/retur/kendala first (clean queues), then dashboard, cek ongkir, kiriman, cetak, cod, massal, bayar/batal, daftar ---
@@ -537,14 +544,14 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
   await section("mulai", async () => {
     await page.goto(`${APP}/`)
     await page.setViewportSize({ width: WN, height: PHONE ? 920 : 700 })
-    const tugasCard = page.locator('[aria-labelledby="tugas-judul"]')
+    const tugasCard = page.locator('[data-slot="card"], section').filter({ has: page.getByRole("heading", { name: "Perlu dikerjakan" }) }).last()
     await tugasCard.waitFor()
     await shot(page, "mulai-dashboard", {
       marks: PHONE
         ? [
-            { n: 1, loc: page.getByRole("link", { name: "Buat Kiriman" }), pad: 2, side: "tl" },
-            { n: 2, loc: page.getByRole("navigation", { name: "Menu bawah" }).getByRole("link", { name: /Cek Ongkir/ }), pad: 0, side: "tl" },
-            { n: 3, loc: page.getByRole("navigation", { name: "Menu bawah" }).getByRole("link", { name: /Kiriman/ }).last(), pad: 0, side: "tl" },
+            { n: 1, loc: page.getByRole("navigation", { name: "Navigasi utama" }).getByRole("button", { name: "Buat" }), pad: 0, side: "tl" },
+            { n: 2, loc: page.getByRole("navigation", { name: "Pintasan" }).getByRole("link", { name: "Cek Ongkir" }), pad: 2, side: "tl" },
+            { n: 3, loc: page.getByRole("navigation", { name: "Navigasi utama" }).getByRole("link", { name: /^Kiriman/ }), pad: 0, side: "tl" },
             { n: 4, loc: tugasCard, pad: 2, side: "tl" },
           ]
         : [
@@ -588,7 +595,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
       clip: await content(page),
       marks: [
         { n: 3, loc: list.getByRole("listitem").first(), pad: 2, side: "tl" },
-        { n: 4, loc: page.locator("#kurir-JT").getByRole("button", { name: "Buat Kiriman dari Tarif Ini" }), side: "tl" },
+        { n: 4, loc: page.locator("#kurir-JT").getByRole("button", { name: /^Buat Kiriman/ }), side: "tl" },
       ],
     })
     await normal(page)
@@ -596,7 +603,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
 
   await section("kiriman satuan", async () => {
     await page.goto(`${APP}/kasir`)
-    await tall(page)
+    await tall(page, 2200)
     await settle(page)
     await shot(page, "kirim-1-pengirim-penerima", {
       clip: [card(page, "pihak-senders"), card(page, "pihak-recipients")],
@@ -636,6 +643,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     })
     await primary(page, /Tandai Lunas & Cetak/).click()
     await page.getByText("Resi terbit").first().waitFor()
+    await closePrintSheet(page)
     await normal(page)
     await shot(page, "kirim-5-resi-terbit", {
       clip: [main(page).locator("h1").first(), main(page).locator('[data-slot="card"]').first()],
@@ -654,7 +662,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     }
     await page.getByRole("button", { name: /^Cetak (Ulang )?Label/ }).first().click()
     await page.getByTitle("Pratinjau label").waitFor()
-    if (PHONE) await tall(page, 1100)
+    await tall(page, PHONE ? 1100 : 980) // desktop: the change notice pushes the label down
     await settle(page, 1200)
     const dlg = page.getByRole("dialog")
     await shot(page, "cetak-1-laci", {
@@ -677,7 +685,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     await page.waitForURL(/\/kiriman\/[0-9a-z]{7}$/)
     await tall(page, 1700)
     await settle(page, 700)
-    const stages = page.locator('[aria-label="Tahapan proses pengiriman"]')
+    const stages = page.locator('[aria-label="Tahapan proses pengiriman"]:visible')
     await stages.waitFor()
     const statusCard = main(page).locator('[data-slot="card"]').filter({ has: stages }).first()
     await shot(page, "lacak-1-detail-inv", {
@@ -763,6 +771,7 @@ const primary = (page, name) => (PHONE ? page.getByRole("button", { name }).last
     // Issue the COD shipment, reconcile its mock invoice as owner, then capture COD payout as Kasir (no cost/margin).
     await primary(page, /Simpan & Cetak/).click()
     await page.getByText("Resi terbit").first().waitFor()
+    await closePrintSheet(page)
     const invLink = await page.getByRole("link", { name: /^Buka INV / }).getAttribute("href")
     const codSlug = invLink.split("/").pop()
     const o = await open({ width: 1280, height: 800 }, "198.51.100.94")
@@ -985,7 +994,7 @@ await section("daftar", async () => {
   await page.getByLabel("Nama lengkap").fill("Bu Rina Marlina")
   await page.getByLabel("Kata sandi").fill("contoh-kuat-123")
   await settle(page)
-  await shot(page, "daftar-3-akun", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 8, loc: page.getByLabel("Email") }, { n: 9, loc: page.getByLabel("Kata sandi") }, { n: 10, loc: page.getByRole("button", { name: "Kirim Kode" }) }] })
+  await shot(page, "daftar-3-akun", { clip: form, margin: PHONE ? 12 : 0, marks: [{ n: 8, loc: page.locator("[data-email-row]") }, { n: 9, loc: page.getByLabel("Kata sandi") }, { n: 10, loc: page.getByRole("button", { name: "Kirim Kode" }) }] })
   await page.getByRole("button", { name: "Kirim Kode" }).click()
   await page.getByLabel("Kode verifikasi").waitFor()
   let code = ""
