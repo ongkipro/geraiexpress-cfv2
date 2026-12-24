@@ -1058,7 +1058,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * Stores a server-computed frozen quote for an allocated INV slug (TASK-304 dispatch sends these values). `requote`
    * (the INV page) also accepts an INV Mengantar refused, and a paid one only when the counter amount stays exactly what
    * was paid: the recorded payment is never changed here. `absorbedIdr` is the part of the promo with which the gerai
-   * bears a higher price for an INV already paid; it exists only while that payment does, and it is audited.
+   * bears a higher price for an INV already paid: it can be added only while the INV is paid, and it is audited. A void
+   * keeps it on the bill until the next re-quote, so a payment recorded with the wrong method can be entered again.
    */
   async freezeQuote(tenantId: string, snap: FrozenQuote, requote: { actorId: string; absorbedIdr?: number } | null = null): Promise<VaultResult<string> | { ok: false; refused: "UNKNOWN_SLUG" | "SHIPMENT_LOCKED" | "PAID_AMOUNT_DIFFERS" | "PAYMENT_CHANGED" }> {
     const refused = this.refusal(tenantId)

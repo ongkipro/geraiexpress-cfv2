@@ -77,7 +77,8 @@ and recipients can be added in a Sheet without leaving the screen.
   the promo cap `422 PROMO_EXCEEDS_DUE`, not exactly today's difference `409 PRICE_CHANGED`, payment voided meanwhile
   `409 PAYMENT_CHANGED`. Audited as `shipment.requote` with `absorbed`.
   - `X` belongs to that quote only: the next re-quote compares and prices without it, so a later drop is not shown as
-    money owed to the customer, and a customer who pays anew after a void and a re-quote pays the full price.
+    money owed to the customer, and a customer who pays anew after a void and a re-quote pays the full price. A void alone
+    keeps the bill as it was (as for any promo), so a payment recorded with the wrong method can be entered again.
   - An equal price is used directly; a lower one keeps the void flow, and the gerai settles the excess at its own counter.
   - COD: the counter due holds only packing, service fee and promo, so a new tariff does not change it and there is no
     difference to bear here.

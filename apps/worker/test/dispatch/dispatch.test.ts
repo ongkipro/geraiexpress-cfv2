@@ -1035,6 +1035,8 @@ describe("the gerai bears the price difference of a paid INV", () => {
     expect((await card(t.cookie, slug, "JT")).counterDueIdr).toBe(15_000)
     expect((await card(t.cookie, slug, "SiCepat")).counterDueIdr).toBe(sc.counterDueIdr)
     await post(`/shipments/${slug}/payment`, t.cookie, { op: "void_payment", reason: "ganti ekspedisi" }, `void-${slug}`)
+    // The void alone keeps the bill (a payment entered with the wrong method is recorded again at the same amount).
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ counter_due_idr: 15_000, counter_payment_status: "unpaid" })
     // Nothing is paid any more, so there is no difference to bear; the next customer payment is the full price.
     expect(await refusal(await requote(t.cookie, slug, { ...sc, absorbIdr: 500 }))).toEqual({ status: 409, code: "PAYMENT_CHANGED" })
     expect((await requote(t.cookie, slug, sc)).status).toBe(200)

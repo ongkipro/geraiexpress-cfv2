@@ -521,7 +521,7 @@ function RequoteCard({ s, owner, expired, pending, act }: { s: Detail["shipment"
                       </p>
                       {profit === undefined ? null : (
                         <p className={`tabular-nums ${profit - diff < 0 ? "font-medium text-danger" : "text-muted-foreground"}`}>
-                          Estimasi laba INV ini: {rp(profit)} − {rp(diff)} = <span className="whitespace-nowrap">{rp(profit - diff)}</span>{profit - diff < 0 ? ". Gerai rugi di INV ini." : "."}
+                          Estimasi laba INV ini: <span className="whitespace-nowrap">{rp(profit)}</span> − <span className="whitespace-nowrap">{rp(diff)}</span> = <span className="whitespace-nowrap">{rp(profit - diff)}</span>{profit - diff < 0 ? ". Gerai rugi di INV ini." : "."}
                         </p>
                       )}
                       <div className="flex flex-wrap gap-2">
