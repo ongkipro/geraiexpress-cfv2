@@ -25,13 +25,15 @@ test("Pengaturan dan Akun Saya", async ({ page, context, request }, info) => {
 
   // A rejected save brings the wrong field into view and focus; `Batal` restores the saved form.
   const nib = page.getByLabel("NIB", { exact: true })
+  // The toast repeats the first field message, so match the text under the field only.
+  const nibError = page.locator("[data-slot=field-error]").filter({ hasText: "NIB terdiri dari 13 angka." })
   await nib.fill("123")
   await page.getByRole("button", { name: "Simpan" }).click()
-  await expect(page.getByText("NIB terdiri dari 13 angka.")).toBeInViewport()
+  await expect(nibError).toBeInViewport()
   await expect(nib).toBeFocused()
   await page.getByRole("button", { name: "Batal", exact: true }).click()
   await expect(nib).toHaveValue("")
-  await expect(page.getByText("NIB terdiri dari 13 angka.")).toHaveCount(0)
+  await expect(nibError).toHaveCount(0)
 
   // Unsaved edits survive another settings page (visual 08 §2.4 rule 3); a typed NPWP does not.
   if (info.project.name === "desktop-1280") {
