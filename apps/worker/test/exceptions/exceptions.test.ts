@@ -3,7 +3,7 @@
 // conflicts take an owner note; Kasir cannot record outcomes.
 import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mockInvoices, resetMock } from "../../src/mengantar/mock"
 import { recordProviderObservation } from "../../src/do/gerai-vault/status"
@@ -141,6 +141,12 @@ describe("Kendala & Klaim", () => {
     })
     const lost = await issued(t)
     await observe(t, lost.slug, "lost", Date.now())
+    // Deliver the outbox row `observe` left behind. A row still due would arm the claim's alarm at "now"; it fires at
+    // once and `getAlarm()` reads null while that handler runs (the CI flake of 2026-11-26 and 2026-12-10, TASK-767).
+    await vi.waitFor(async () => {
+      await t.vault.flushOutbox()
+      expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM outbox").one().n)).toBe(0)
+    })
     // An idle object: no other timer and no alarm before the claim is opened.
     await runInDurableObject(t.vault, async (_i, st) => {
       st.storage.sql.exec("DELETE FROM vault_timers")
