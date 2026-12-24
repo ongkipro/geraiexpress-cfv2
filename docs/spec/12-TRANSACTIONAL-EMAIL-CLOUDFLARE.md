@@ -17,7 +17,7 @@ Transactional only (Cloudflare permits no marketing or bulk mail on this service
 | `kasir_invite` | owner invites a Kasir | invitee email |
 | `email_change_otp` | `Akun Saya › Ganti Email` | new email |
 | `application_status` | a gerai is activated (by the system at registration, DEC-264, or by a Super Admin) or an application is rejected | owner email |
-| `security_alert` | new-device login of an owner or Super Admin | account email |
+| `security_alert` | new-device login of an owner or Super Admin; links to `/akun`, on `owner.` for a Super Admin (either host) and on `app.` for a gerai owner | account email |
 | `application_submitted` | an outlet application enters the review queue (re-submission after a rejection, or a failed activation; control `0020`) | applicant email |
 | `admin_new_application` | every registration: `Gerai baru aktif` with a link to Detail Gerai, or `Pengajuan gerai baru` when it waits for review | each active Super Admin (at most 10) |
 

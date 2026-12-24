@@ -1,7 +1,7 @@
 // `/api/app/*` on app.geraiexpress.com (Hono). Every route is registered through `register()` with an auth level and
 // a projection (spec 05 §4 gate 3). Unsafe methods require same-origin (CSRF); the tenant comes only from the session.
 import { Hono, type Context, type MiddlewareHandler } from "hono"
-import { acceptInvitation, cancelInvitation, completeSignup, createInvitation, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
+import { acceptInvitation, cancelInvitation, completeSignup, createInvitation, isSuperAdmin, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
 import { clearSessionCookie, isSecureRequest, setSessionCookie } from "../auth/cookies"
 import { sameOriginOk } from "../auth/csrf"
 import { readSession, revokeSession, type Session } from "../auth/session"
@@ -1089,7 +1089,11 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return ok({ whatsapp: wa, email: p?.support_email || REPLY_TO })
   })
 
-  // Akun Saya (TASK-310, DEC-229): every signed-in user, own account only.
+  // Akun Saya (TASK-310, DEC-229): every signed-in user, own account only. This session needs no TOTP and writes no
+  // audit row, so a Super Admin's password and email change only in the console (DEC-246, `/akun` on owner.).
+  const refuseSuperAdmin = async (c: AppCtx) => {
+    if (await isSuperAdmin(c.env, c.get("session").user.id)) throw new AppError(403, "SUPER_ADMIN_ACCOUNT", "Akun Super Admin hanya bisa diubah dari konsol Super Admin, menu Profil Saya.")
+  }
   r("GET", "/account", "app_session", "self", async (c) => {
     const s = c.get("session")
     const u = await c.env.DB.prepare("SELECT name, email, phone FROM users WHERE id = ?").bind(s.user.id).first<{ name: string; email: string; phone: string | null }>()
@@ -1097,16 +1101,19 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
   r("POST", "/account/profile", "app_session", "self", async (c) => ok(await updateProfile(c.env, c.get("session").user.id, await body(c), now())))
   r("POST", "/account/password", "app_session", "self", async (c) => {
+    await refuseSuperAdmin(c)
     const s = c.get("session")
     await changePassword(c.env, s.user.id, s.row.token_hash, await body(c), now())
     return ok({ changed: true })
   })
   r("POST", "/account/email/request", "app_session", "self", async (c) => {
+    await refuseSuperAdmin(c)
     const r = await requestEmailChange(c.env, c.get("session").user.id, await body(c), await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), now())
     c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
     return ok(r)
   })
   r("POST", "/account/email/confirm", "app_session", "self", async (c) => {
+    await refuseSuperAdmin(c)
     const s = c.get("session")
     return ok(await confirmEmailChange(c.env, s.user.id, s.row.token_hash, await body(c), now()))
   })

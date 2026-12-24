@@ -219,22 +219,31 @@ export async function login(
     deviceSeen(env.DB, user.id, input.deviceHash, input.now),
   ]
   const newDevice = !known && !demo
-  // security_alert on a new device for gerai owners (app) and Super Admins (owner) — spec 12 §1 (suppressed for demo).
-  const isOwnerRole = !demo && (input.ctx === "owner" || (await env.DB.prepare("SELECT 1 FROM tenant_members WHERE user_id = ? AND role = 'gerai_admin' AND status = 'active'").bind(user.id).first()))
-  if (newDevice && isOwnerRole) {
-    const when = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(input.now) + " WIB"
-    const mail = await enqueueEmailStatement(env, {
-      templateId: "security_alert",
-      toEmail: email,
-      // `Akun Saya` (password, sessions) lives on app. for every account, Super Admins included.
-      vars: { when, device: describeDevice(input.userAgent), link: `${input.origin.replace("://owner-staging.", "://app-staging.").replace("://owner.", "://app.")}/akun` },
-      expiresAt: input.now + 24 * 3600_000,
-      now: input.now,
-    })
-    stmts.push(mail.statement)
-  }
+  if (newDevice) stmts.push(...(await newDeviceAlert(env, { userId: user.id, email, ctx: input.ctx, userAgent: input.userAgent, origin: input.origin, now: input.now })))
   await env.DB.batch(stmts)
   return { sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, userId: user.id, newDevice }
+}
+
+/** `security_alert` for a sign-in from a new device of a gerai owner or a Super Admin (spec 12 §1); nobody else. */
+async function newDeviceAlert(env: AuthEnv, input: { userId: string; email: string; ctx: HostContextName; userAgent: string | null; origin: string; now: number }): Promise<D1PreparedStatement[]> {
+  const admin = input.ctx === "owner" || (await isSuperAdmin(env, input.userId))
+  if (!admin && !(await env.DB.prepare("SELECT 1 FROM tenant_members WHERE user_id = ? AND role = 'gerai_admin' AND status = 'active'").bind(input.userId).first())) return []
+  const when = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(input.now) + " WIB"
+  // A Super Admin changes password and email only in the console (`/akun` on owner.); everyone else on app.
+  const origin = admin ? input.origin.replace("://app-staging.", "://owner-staging.").replace("://app.", "://owner.") : input.origin
+  const mail = await enqueueEmailStatement(env, {
+    templateId: "security_alert",
+    toEmail: input.email,
+    vars: { when, device: describeDevice(input.userAgent), link: `${origin}/akun` },
+    expiresAt: input.now + 24 * 3600_000,
+    now: input.now,
+  })
+  return [mail.statement]
+}
+
+/** An account with active console access. */
+export async function isSuperAdmin(env: Pick<Env, "DB">, userId: string): Promise<boolean> {
+  return (await env.DB.prepare("SELECT 1 FROM super_admins WHERE user_id = ? AND status = 'active'").bind(userId).first()) !== null
 }
 
 export function describeDevice(ua: string | null): string {
