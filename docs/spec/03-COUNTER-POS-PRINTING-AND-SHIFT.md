@@ -11,7 +11,7 @@ This contract governs daily counter execution in `app.geraiexpress.com` so opera
 2. Cashier scans QR or types `8k4m2p7` → the pre-booking is claimed (`POST /api/app/minisite-drafts/:slug/claim`) and `/kasir` is prefilled in place under the same slug (a code that is not an open pre-booking opens `/kiriman/8k4m2p7`) with sender, masking preset, recipient, destination `area_id`, and item declaration pre-populated.
 3. Cashier performs three physical steps:
    - places parcel on scale, verifies `actual_weight_gram` (`[ gram ● | kg ]`) + optional `P×L×T`,
-   - confirms parcel contents are permitted (+ optional 1-tap scale photo),
+   - confirms parcel contents are permitted (no scale photo is captured at the counter),
    - records `QRIS gerai / Tunai / Transfer / Bayar nanti` → presses **`Tandai Lunas & Cetak`** (DEC-220; no keyboard shortcut is built). After issue the screen shows `Resi terbit` with a `Cetak Label` button that opens the print drawer.
 
 ### Path B — Direct Walk-In POS (`< 45s`)

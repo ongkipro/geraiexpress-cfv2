@@ -8,6 +8,17 @@ Three layers, newest first:
 | DO point-in-time recovery | each `GeraiVaultDO` SQLite | 30 days | in-object `await getBookmarkForTime(t)` → `await onNextSessionRestoreBookmark(b)` (returns an undo bookmark — record it) → `ctx.abort()`. Not supported in local development; no RPC exposes it yet (adding one is an R4 change with owner approval, used only after the R2 path is ruled out) |
 | Daily R2 export | each provisioned tenant object | 35 days (`t/<tenant>/backup/<WIB day>.json.gz`) | `POST /internal/ops/backup-restore` into an empty scratch object, checksum compared |
 
+**What these layers do not give you:**
+
+- **No return to service for a real gerai.** Every restore path in the code accepts only an empty `drill-*` object that
+  no host routes to. A damaged gerai's rows can be recovered and checked there, but putting them back into the live
+  object needs new code (the R4 change above), reviewed and deployed during the incident.
+- **No copy of uploaded media.** The daily export holds SQL tables only. Logos, QRIS images, claim evidence, return
+  photos and manifest signatures exist once, in R2; a restored gerai has their `media_objects` rows, not the files.
+- **Exports share the media bucket.** They live in the same `geraiexpress-media-<env>` bucket and Cloudflare account, so
+  losing or wrongly deleting that bucket loses the media and the exports together. D1 Time Travel and Durable Object
+  point-in-time recovery do not depend on it.
+
 ## Daily export
 
 - Cron `0 19 * * *` (02:00 WIB) → `exportAll`: every `active`/`suspended` tenant whose schema is `ok` exports itself
@@ -36,5 +47,9 @@ Three layers, newest first:
 
 ## Targets
 
-- RPO: D1 ≤ 1 minute (Time Travel); tenant objects ≤ 1 minute inside 30 days (PITR), ≤ 24 h beyond (daily export).
-- RTO: one tenant ≤ 15 minutes (restore into a scratch object + verification); control plane ≤ 30 minutes.
+- RPO, control plane: D1 ≤ 1 minute (Time Travel).
+- RPO, tenant objects: ≤ 24 h (daily export, kept 35 days). Point-in-time recovery could reach ≤ 1 minute inside 30 days,
+  but only once an RPC exposes it.
+- RPO, uploaded media: none; it is not backed up.
+- RTO: control plane ≤ 30 minutes. One tenant ≤ 15 minutes **to a verified scratch copy only**; there is no RTO for
+  returning a real gerai to service until the restore RPC exists.

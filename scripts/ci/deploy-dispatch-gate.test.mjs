@@ -53,7 +53,7 @@ function mockApi(over = {}) {
   return { api, calls }
 }
 
-describe("staging dispatch gate (DEC-253)", () => {
+describe("deploy dispatch gate (DEC-253)", () => {
   it("passes the owner's dispatch of a main commit with a green ci.yml push run", async () => {
     const { api, calls } = mockApi()
     expect(await verifyDispatch(ctx, api)).toEqual({ ok: true, sha: SHA, ciRun: run.html_url })
@@ -123,7 +123,7 @@ describe("staging dispatch gate (DEC-253)", () => {
   })
 })
 
-describe("staging dispatch gate CLI (environment wiring)", () => {
+describe("deploy dispatch gate CLI (environment wiring)", () => {
   const script = fileURLToPath(new URL("./deploy-dispatch-gate.mjs", import.meta.url))
 
   async function cli(envPatch, routes) {
@@ -210,8 +210,11 @@ describe("staging dispatch gate CLI (environment wiring)", () => {
   })
 })
 
-describe("deploy-staging.yml deploy condition (DEC-253 supervisor finding)", () => {
-  const yml = readFileSync(fileURLToPath(new URL("../../.github/workflows/deploy-staging.yml", import.meta.url)), "utf8")
+describe.each([
+  { target: "staging", environment: "staging-deploy" },
+  { target: "production", environment: "production" },
+])("deploy-$target.yml deploy condition (DEC-253 supervisor finding)", ({ target, environment }) => {
+  const yml = readFileSync(fileURLToPath(new URL(`../../.github/workflows/deploy-${target}.yml`, import.meta.url)), "utf8")
   const job = (name) => {
     const m = yml.match(new RegExp(`\\n  ${name}:\\n([\\s\\S]*?)(?=\\n  [a-z-]+:\\n|$)`))
     if (!m) throw new Error(`job ${name} not found`)
@@ -248,22 +251,25 @@ describe("deploy-staging.yml deploy condition (DEC-253 supervisor finding)", () 
     expect(code).not.toMatch(/workflow_run|^\s+push:|pull_request/m)
     expect(verify).not.toMatch(/secrets\.|environment:/)
     expect(verify).toMatch(/attempt: \$\{\{ steps\.gate\.outputs\.attempt \}\}/)
-    expect(deploy).toMatch(/^ {4}environment: staging-deploy$/m)
+    expect(verify).toMatch(/^ {8}run: node scripts\/ci\/deploy-dispatch-gate\.mjs$/m)
+    expect(verify).toMatch(/^ {10}DEPLOY_OWNER: ongkipro$/m)
+    expect(deploy).toMatch(new RegExp(`^ {4}environment: ${environment}$`, "m"))
     // Only the gated job may name a deploy environment; the legacy `staging` environment is never referenced.
     expect(yml.match(/^\s+environment:/gm)).toHaveLength(1)
     expect(yml).not.toMatch(/environment: staging$/m)
     // The Wrangler target is unchanged.
     const runs = deploy.match(/^ {8}run: .+$/gm).map((l) => l.trim())
-    for (const cmd of ["pnpm exec wrangler d1 migrations apply DB --remote --env staging", "pnpm exec wrangler deploy --env staging", "pnpm do:migrate --env staging", "pnpm probes --env staging"]) {
+    for (const cmd of [`pnpm exec wrangler d1 migrations apply DB --remote --env ${target}`, `pnpm exec wrangler deploy --env ${target}`, `pnpm do:migrate --env ${target}`, `pnpm probes --env ${target}`]) {
       expect(runs).toContain(`run: ${cmd}`)
     }
     expect(deploy).toMatch(/ref: \$\{\{ needs\.verify\.outputs\.sha \}\}/)
+    expect(deploy).toMatch(/run: test "\$\(git rev-parse HEAD\)" = "\$VERIFIED_SHA"/)
   })
 
   it("holds the deployment concurrency slot only in the authorized deploy job", () => {
     expect(yml).not.toMatch(/^concurrency:/m)
     expect(verify).not.toMatch(/concurrency:/)
-    expect(deploy).toMatch(/^ {4}concurrency:\n {6}group: deploy-staging\n {6}cancel-in-progress: false$/m)
+    expect(deploy).toMatch(new RegExp(`^ {4}concurrency:\\n {6}group: deploy-${target}\\n {6}cancel-in-progress: false$`, "m"))
   })
 
   // Retries, by which jobs GitHub actually re-runs in the new attempt. The evaluator checks the context values each

@@ -58,7 +58,7 @@ pre-bookings and issued shipments.
                                 ▼
  STAGE 4: Recipient (`Kontak > Penerima`) + Live COD Phone Risk Score + Item & Packing Add-Ons
                                 ▼
- STAGE 5: Locked `INV #8K4M2P7` Summary → Record payment (`QRIS gerai | Tunai | Transfer | Deposit Reseller | Bayar nanti`, DEC-220) → `Tandai Lunas & Cetak (Ctrl+Enter)` or `Simpan & Cetak (belum dibayar)`
+ STAGE 5: Locked `INV #8K4M2P7` Summary → Record payment (`QRIS gerai | Tunai | Transfer | Bayar nanti`, DEC-220) → `Tandai Lunas & Cetak (Ctrl+Enter)` or `Simpan & Cetak (belum dibayar)`
           • Serialized through `GeraiVaultDO` (handles `provider_unpaid_hold` gracefully if balance is low)
                                 ▼
  STAGE 6: Issued AWB State!
@@ -108,14 +108,14 @@ pre-bookings and issued shipments.
 │                                                                                                    │
 │ ┌────────────────────────────────────────────────────────────────────────────────────────────────┐ │
 │ │ (●) [J&T]  J&T Express · EZ (Reguler)            Estimasi 2–3 hari            Rp 12.000        │ │
-│ │            ✓ Dijemput ke gerai (cut-off 16:00) · Sukses antar kec. tujuan 98%                  │ │
+│ │            ✓ Dijemput ke gerai (cut-off 16:00)                                                 │ │
 │ │            [🔒 Info Owner (👁): Modal Rp 9.600 (Diskon 20%) · Margin Ongkir +Rp 2.400]          │ │
 │ ├────────────────────────────────────────────────────────────────────────────────────────────────┤ │
 │ │ ( ) [LION] Lion Parcel · REGPACK  [🥇 TERMURAH]  Estimasi 2–3 hari            Rp 11.500        │ │
 │ │            ✓ Dijemput ke gerai · Catatan: Wajib pilih jenis komoditas & kode pos               │ │
 │ ├────────────────────────────────────────────────────────────────────────────────────────────────┤ │
 │ │ ( ) [SCP]  SiCepat · REG                         Estimasi 1–2 hari            Rp 13.000        │ │
-│ │            ✓ Dijemput ke gerai (cut-off 15:00) · Sukses antar kec. tujuan 97%                  │ │
+│ │            ✓ Dijemput ke gerai (cut-off 15:00)                                                 │ │
 │ ├────────────────────────────────────────────────────────────────────────────────────────────────┤ │
 │ │ ( ) [SPX]  SPX Express · Standard                Estimasi 2–4 hari            Rp 11.800        │ │
 │ │            [🟣 Drop-off mandiri ke cabang — pickup belum tercover di kecamatan gerai Anda]     │ │
@@ -123,6 +123,10 @@ pre-bookings and issued shipments.
 └────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 *(Security invariant: the `[🔒 Info Owner (👁): ...]` row is opt-in hidden by default when facing a customer, and is **physically absent from API JSON** when a `Kasir` account is logged in.)*
+
+Cards show no delivery success rate: Mengantar's `getPerformancePublic` is not integrated. It scores a destination
+**city** (not a kecamatan), needs a whitelisted account in production, and `0` means "no score" (always so for Anteraja,
+Pos and SPX).
 
 ### 2.2 `COD BARANG` Quote Panel (Two-Pass Gross-Up Aware)
 

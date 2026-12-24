@@ -40,13 +40,13 @@ Under `ADR-0005`, 100% of failed deliveries (`RTS`) return to the outlet's addre
 1. **Five Live Operational Sub-Filters:**
    - `Tidak Bergerak` (`48 jam–4 hari`, `5–14 hari`, `15–30 hari`, `>30 hari` without a tracking scan),
    - `Gagal Antar / Butuh Instruksi` (`DELIVERY PROBLEM` / `undelivery_hold`),
-   - `Selisih Berat / Cordest` (compares counter `actual_weight_gram` + R2 scale photo against Mengantar adjustment invoices),
+   - `Selisih Berat / Cordest` (INVs with an unresolved Mengantar adjustment invoice and its amount; no counter scale photo is captured),
    - `Bisa Klaim` (eligible lost/damaged shipments).
    - `Status Bertentangan` (`provider_status_conflict`, spec 01 §3: e.g. Mengantar reports `delivered` after the outlet
      verified a handback; the outlet's custody status stays, the owner checks with the courier and records a note).
 2. **Per-Courier Claim Deadlines (Grounded in Mengantar Help `5207011 / 8140017`):**
    - Tracks exact filing windows per courier and claim kind (`rusak`, `hilang`, `isi_kurang`), encoded as data in `@gx/domain/claims` from Mengantar Help article 8140017 (updated 2026-11-05) — e.g. J&T lost `3×24h` from the lost status, damage `5 days` from the last status; SiCepat lost `14 days`; SAP lost `60 days` from pickup. A courier without a published window shows `Batas tidak diketahui` (never a guessed deadline); working-day windows are shown as calendar time (earlier, safe side). The deadline is frozen on the claim record when it is opened; drafts past it expire in the daily sweep.
-   - Displays color-coded countdown badges (`Bisa Klaim — sisa 18 jam` / `Kedaluwarsa`) and bundles the counter's initial R2 scale/packing photo + receipt into a ready-to-submit claim packet for Mengantar Live Chat / ticket escalation.
+   - Displays color-coded countdown badges (`Bisa Klaim — sisa 18 jam` / `Kedaluwarsa`) and bundles the INV facts, counter weight, uploaded claim evidence and the `Meja Retur` photo into a ready-to-submit claim packet for Mengantar Live Chat / ticket escalation.
 
 ## 4. Mengantar Tickets & Claims (`Tiket` — `/tiket`, DEC-275, TASK-745)
 

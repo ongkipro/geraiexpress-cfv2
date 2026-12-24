@@ -10,7 +10,7 @@ This contract enforces role permissions, Cloudflare Worker cryptography, Indones
 |---|:---:|:---:|:---:|:---:|
 | Publish rate check & create QR Pre-Booking (`INV` draft) | ✓ (Turnstile + IP limit) | ✓ | ✓ | – |
 | Anonymous parcel tracking (initials + city only) | ✓ | ✓ (full for own outlet) | ✓ (full for own outlet) | ✓ (cross-outlet monitor) |
-| Unlock full delivery recipient details (& POD photo if supplied by provider) | Requires last 4 digits of recipient phone | ✓ | ✓ | ✓ |
+| Unlock the full recipient name after delivery | Requires last 4 digits of recipient phone | ✓ | ✓ | ✓ |
 | Issue paid shipments, collect cash/QRIS, print label & receipt | – | ✓ | ✓ | **✗ (Never acts as outlet)** |
 | Open/close own cash shift | – | ✓ | ✓ (all shifts in outlet) | Read summary |
 | Scan pickup manifests & process `Meja Retur` | – | ✓ | ✓ | Read summary |
@@ -49,7 +49,7 @@ In `geraiexpress-cfv2`, public tracking is server-rendered on the mini-site (`GE
 - **Returned to anonymous visitors:** `INV` slug, AWB, courier & service name, current status badge, hub scan timeline (timestamp + hub city), origin city → destination district/city, ETA, and outlet help contact (omitted when `RESELLER_DROPSHIP` preset is active, showing reseller store name instead).
 - **Masked on server:** sender and recipient names reduced to initials (`Rina Kartika` → `R*** K******`).
 - **Physically omitted from anonymous JSON:** sender/recipient/driver phone numbers, street/RT/RW lines, COD Rupiah amount, item descriptions, and POD photo URLs.
-- **Verified Unlock Gate:** Entering the **exact last 4 digits of the recipient's phone number** + Turnstile token under strict per-IP rate limiting unlocks full delivery recipient confirmation (`history` consignee note, full recipient name, and POD photo asset *when supplied by the upstream courier/provider response*).
+- **Verified Unlock Gate:** Entering the **exact last 4 digits of the recipient's phone number** + Turnstile token under strict per-IP rate limiting unlocks the full recipient name of a **delivered** parcel, and nothing else today. No delivery note is shown: the stored `history` category is an English enum, not a consignee note. The POD photo that DEC-207 allows "if supplied by upstream" is **not built**: Mengantar returns `proofHistory[].photo` (order lookup by `order_id`) and, for JNE, `history[].proofUrl`, but the app does not read either field.
 
 ---
 

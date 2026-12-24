@@ -24,6 +24,14 @@ Run: `pnpm probes --env <local|staging|production> [--port 8787]` (exit 1 on any
 to `ALERT_WEBHOOK_URL` (the owner's chat incoming webhook) or prints it with `--alert-dry-run`; `--force-fail <name>`
 is the synthetic-breach drill.
 
+**When they run:** at the end of every deploy, and every 30 minutes from GitHub Actions
+(`.github/workflows/probes-production.yml`), outside the Worker, so a dead Worker, route or DNS record is still
+noticed. A scheduled run alerts only when two rounds one minute apart both fail; it then repeats on every run until the
+probes pass. Its webhook is the repository secret `PROBES_ALERT_WEBHOOK_URL` (owner sets it to the same channel; DEC-253
+keeps the name `ALERT_WEBHOOK_URL` out of repository-level secrets). Until it is set, a failure is only a failed GitHub
+run and every run shows a warning. GitHub may delay a scheduled run and disables schedules after 60 days without
+repository activity, so this is a safety net, not an uptime SLA.
+
 **Operator checks (TASK-602):** `apps/worker/src/telemetry/checks.ts` evaluates every row of the table below on the `*/5` cron from D1 and each tenant object's read-only `healthSnapshot` (≤ 200 tenants per tick); Public API outcomes are counted per tenant/minute in D1 `public_api_events` (no key or URL) and `IP_NOT_ALLOWED` alerts at once. Alert keys: `issue_reconciliation_rate`, `issue_failed_streak`, `webhook_inbox_age`, `finance_sync_age`, `public_api_ip_not_allowed`, `partner_api_ip_not_allowed`, `partner_api_deactivated`, `partner_api_redirect`, `seller_key_rejected.*`, `public_api_auth_spike`, `public_api_issue_volume_spike`, `relay_down`, `discount_overdue`, `discount_selisih.*`, `email_failure_rate`, `email_bounce_rate`, `hostname_quota`, `hostname_probe.*`, `tenant_recovery`, `tenant_backup_failed`. `issue_failed_streak` names the gerai slug and its newest refusal (journal reason, redacted; TASK-748), and every known issue outcome emits `shipment.issue` with the provider reason as an attribute. Drill: `POST /internal/ops/alert-drill` (OPS_TOKEN) sends one `[DRILL]` message per key (`drill.` prefix, never suppresses a real alert).
 
 **Alert channel (TASK-110):** the Worker's `*/5` cron runs the operator checks in `apps/worker/src/telemetry/checks.ts`

@@ -2,8 +2,7 @@
 
 Every step below that touches Vultr, Coolify, Cloudflare DNS/WAF or Mengantar is a **production action: the owner
 approves each one** before it runs. `BUILD-LOG.md` (2026-11-23) records the relay rolled out on `99ribu-prod` with
-`RELAY VERIFY PASS (6 checks)` and `relay-health` passing; `STATUS.md` still lists TASK-601 as awaiting the owner, so
-the owner has to close or correct that row.
+`RELAY VERIFY PASS (6 checks)` and `relay-health` passing; TASK-601 is DONE (`TASKS.md`).
 
 ## 0. Inputs
 

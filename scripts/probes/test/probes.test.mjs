@@ -1,4 +1,7 @@
-import { readFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, expect, it } from "vitest"
 import { alertPayload, parseProbes, postAlert, probeUrlsFor, runProbe } from "../probes-lib.mjs"
 
@@ -44,5 +47,55 @@ describe("probes (OBSERVABILITY.md)", () => {
     expect(await postAlert("https://hook.example/secret", a, async () => new Response("no", { status: 500 }))).toEqual({ ok: false, status: 500 })
     const thrown = await postAlert("not a url", a, async () => { throw new TypeError("Invalid URL: not a url") })
     expect(JSON.stringify(thrown)).not.toContain("not a url")
+  })
+})
+
+describe("probes-production.yml (scheduled probes)", () => {
+  const yml = readFileSync(new URL("../../../.github/workflows/probes-production.yml", import.meta.url), "utf8")
+  const code = yml.replace(/^\s*#.*\n/gm, "")
+
+  it("is scheduled, read-only, pinned, and reaches no deploy secret or environment", () => {
+    expect(code).toMatch(/^ {2}schedule:\n {4}- cron: "/m)
+    expect(code).toMatch(/^permissions:\n {2}contents: read\n\S/m)
+    expect(code.match(/permissions:/g)).toHaveLength(1)
+    expect(code).toMatch(/^ {4}timeout-minutes: \d+$/m)
+    expect(code).not.toMatch(/environment:|CLOUDFLARE|GX_OPS_TOKEN|wrangler/)
+    expect(code.match(/secrets\.\w+/g)).toEqual(["secrets.PROBES_ALERT_WEBHOOK_URL"])
+    for (const u of code.match(/uses: .+/g)) expect(u).toMatch(/@[0-9a-f]{40} # v/)
+  })
+
+  // Runs the real step script with `node` and `sleep` stubbed; `codes` are the exit codes of successive probe rounds.
+  function step(codes, hook) {
+    const script = code.match(/ {8}run: \|\n((?: {10}.*\n?)+)/)[1].replace(/^ {10}/gm, "")
+    const dir = mkdtempSync(join(tmpdir(), "gx-probes-"))
+    const stub = (name, body) => {
+      writeFileSync(join(dir, name), `#!/bin/bash\n${body}\n`)
+      chmodSync(join(dir, name), 0o755)
+    }
+    stub("sleep", ":")
+    stub("node", `echo "CALL $*"; n=$(cat "${dir}/n" 2>/dev/null || echo 0); echo $((n+1)) > "${dir}/n"; codes=(${codes.join(" ")}); exit \${codes[$n]}`)
+    try {
+      const out = execFileSync("bash", ["-e", "-c", script], { env: { PATH: `${dir}:${process.env.PATH}`, ALERT_WEBHOOK_URL: hook }, encoding: "utf8" })
+      return { code: 0, out }
+    } catch (e) {
+      return { code: e.status, out: e.stdout }
+    }
+  }
+  const calls = (out) => out.match(/^CALL .*$/gm)
+
+  it("sends no alert on one bad round, and alerts and fails when the second round fails too", () => {
+    expect(calls(step([0], "https://hook.example/x").out)).toEqual(["CALL scripts/probes/probes.mjs --env production --alert-dry-run"])
+    expect(step([1, 0], "https://hook.example/x").code).toBe(0)
+    const down = step([1, 1], "https://hook.example/x")
+    expect(down.code).toBe(1)
+    expect(calls(down.out)[1]).toBe("CALL scripts/probes/probes.mjs --env production")
+    expect(down.out).not.toContain("::warning::")
+  })
+
+  it("a missing webhook secret neither fails a healthy run nor passes silently", () => {
+    const healthy = step([0], "")
+    expect(healthy.code).toBe(0)
+    expect(healthy.out).toContain("::warning::PROBES_ALERT_WEBHOOK_URL is not set")
+    expect(step([1, 1], "").code).toBe(1)
   })
 })

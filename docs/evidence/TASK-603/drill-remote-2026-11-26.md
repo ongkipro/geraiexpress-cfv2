@@ -43,8 +43,11 @@
 | Metric | Target (`docs/runbooks/backups-and-restore.md`) | Measured (2026-11-26 remote) | Verdict |
 |---|---|---|---|
 | D1 control plane RPO | ≤ 1 min (Time Travel) | Time Travel bookmark resolved to exact UTC timestamp on both staging & production | **PASS** |
-| Tenant DO RPO | ≤ 1 min PITR / ≤ 24 h daily R2 export | Daily 02:00 WIB R2 export present for 2/2 staging & 4/4 production tenants | **PASS** |
-| Tenant DO RTO (single tenant) | ≤ 15 min | **0.52–0.88 s** (894-row demo object restored & SHA-256 verified) | **PASS** |
+| Tenant DO RPO | ≤ 1 min PITR / ≤ 24 h daily R2 export | Daily 02:00 WIB R2 export present for 2/2 staging & 4/4 production tenants | **PASS** for the daily export; PITR was not exercised (no RPC exposes it) |
+| Tenant DO RTO (single tenant) | ≤ 15 min | **0.52–0.88 s** (894-row demo object restored & SHA-256 verified) | **PASS** for a verified scratch copy; not a return to service |
 | Control plane D1 RTO | ≤ 30 min | **~15 s active** (export + download + remote scratch D1 upload & 197-query import in 4.92 s) | **PASS** |
+
+*Correction (2026-12-24): the tenant verdicts above first read as an unqualified PASS. The drill restored into `drill-*`
+objects only; restoring a real gerai's live object is not available (`docs/runbooks/backups-and-restore.md`).*
 
 *Cleanup (2026-11-26, owner-approved): Temporary scratch D1 `geraiexpress-drill-20261126` (`2e271970-a7d8-4398-b2d9-ecb248b62011`) deleted cleanly via `wrangler d1 delete geraiexpress-drill-20261126 --skip-confirmation`; `wrangler d1 list` confirmed only `geraiexpress-control-staging` and `geraiexpress-control-production` remain.*
