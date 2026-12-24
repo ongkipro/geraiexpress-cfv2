@@ -22,7 +22,8 @@ interface Budget { left: number; until: number }
 /** The generated type assumes every binding exists; an environment deployed without it must keep working. */
 const backupBucket = (env: Env) => env.MEDIA_BACKUP as R2Bucket | undefined
 const exportDay = (key: string) => /^t\/[^/]+\/backup\/(\d{4}-\d{2}-\d{2})\.json\.gz$/.exec(key)?.[1] ?? null
-const isExport = (key: string) => /^t\/[^/]+\/backup\//.test(key)
+/** Gerai data, not media: exports have their own expiring copy; a pre-restore snapshot must not outlive its 35 days. */
+const isGeraiData = (key: string) => /^t\/[^/]+\/(?:backup|restore)\//.test(key)
 const newBudget = (limit: number): Budget => ({ left: limit, until: Date.now() + RUN_MS })
 const newReport = (): CopyReport => ({ copied: 0, existing: 0, failed: 0, complete: true })
 
@@ -98,7 +99,7 @@ export async function copyToBackup(env: Env, now: number, limit = COPY_BATCH): P
   const oldest = wibDayOf(now - (BACKUP_KEEP_DAYS - 1) * DAY)
   try {
     await copyMissing(env.BUCKET, "", backup, "exports/", "t/", (k) => (exportDay(k) ?? "") >= oldest, budget, report)
-    await copyMissing(env.BUCKET, "", backup, "media/", "t/", (k) => !isExport(k), budget, report)
+    await copyMissing(env.BUCKET, "", backup, "media/", "t/", (k) => !isGeraiData(k), budget, report)
   } catch {
     // Listing failed: the bucket does not exist or does not answer.
     report.failed++

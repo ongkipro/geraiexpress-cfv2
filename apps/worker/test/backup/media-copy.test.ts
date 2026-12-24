@@ -35,6 +35,7 @@ describe("daily copy to the backup bucket", () => {
     await seed("t/gerai-a/backup/2026-12-26.json.gz", "ekspor")
     await seed("t/gerai-a/backup/2026-11-22.json.gz", "kemarin-dulu") // day 34: still kept
     await seed("t/gerai-lama/backup/2026-11-21.json.gz", "lama") // day 35: about to expire
+    await seed("t/gerai-a/restore/r1.json.gz", "potret") // pre-restore snapshot: gerai data, never in the unexpiring copy
     expect(await copyToBackup(env, NOW)).toEqual({ copied: 4, existing: 0, failed: 0, complete: true })
     expect((await env.MEDIA_BACKUP.list()).objects.map((o) => o.key)).toEqual([
       "exports/t/gerai-a/backup/2026-11-22.json.gz",
