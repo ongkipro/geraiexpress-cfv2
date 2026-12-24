@@ -9,6 +9,7 @@ import { normalizeHost, probeSignature } from "../host/classify"
 import { AppError } from "../http/envelope"
 import { hit } from "../auth/throttle"
 import { sendAlert } from "../telemetry/alerts"
+import { retryFailed } from "../telemetry/queue"
 import { CfError, saasClient, type CfHostname, type SaasClient } from "./cloudflare"
 
 export const CNAME_TARGET = (env: Pick<Env, "TENANT_ZONE">) => `cname.${env.TENANT_ZONE}`
@@ -140,7 +141,7 @@ export async function createAtCloudflare(env: Env2, hostname: string, now: numbe
   } catch (e) {
     // 1406 = already exists in the zone (a previous attempt succeeded but we lost the reply, or another account
     // holds it): record and let the owner see the remedy instead of retrying forever.
-    if (e instanceof CfError && e.status >= 400 && e.status < 500) {
+    if (e instanceof CfError && e.status >= 400 && e.status < 500 && e.status !== 429) {
       await env.DB.prepare("UPDATE tenant_hostnames SET state = 'failed', state_changed_at = ?1, verification_errors_json = ?2, last_checked_at = ?1 WHERE hostname = ?3 AND state = 'pending'").bind(now, JSON.stringify([e.message.slice(0, 200)]), hostname).run()
       emit("hostname.lifecycle", { state: "create_failed" }, { status: e.status }, { env: env.GX_ENV, severity: "warn" })
       return "skipped"
@@ -234,11 +235,15 @@ async function setState(env: Env, row: DomainRow, state: DomainRow["state"], now
   emit("hostname.lifecycle", { state }, {}, { env: env.GX_ENV })
 }
 
-/** Cron every 10 min: poll pending/failed/active/moved hosts not checked in the last 9 minutes (bounded batch). */
+/**
+ * Cron every 10 min: poll pending/failed/active/moved hosts not checked in the last 9 minutes (bounded batch). A host
+ * still without a Cloudflare id 10 minutes after its request lost its `create` message (retries spent, or the send
+ * failed): `refreshHost` queues it again.
+ */
 export async function pollHosts(env: Env2, now: number, probeFetch: ProbeFetch, saas: SaasClient = saasClient(env)): Promise<number> {
   const rows = (
-    await env.DB.prepare("SELECT hostname FROM tenant_hostnames WHERE kind = 'custom' AND state IN ('pending','active','failed','moved') AND cf_custom_hostname_id IS NOT NULL AND COALESCE(last_checked_at, 0) <= ? ORDER BY COALESCE(last_checked_at, 0) LIMIT 100")
-      .bind(now - POLL_EVERY_MS + 60_000)
+    await env.DB.prepare("SELECT hostname FROM tenant_hostnames WHERE kind = 'custom' AND state IN ('pending','active','failed','moved') AND (cf_custom_hostname_id IS NOT NULL OR (state = 'pending' AND created_at <= ?2)) AND COALESCE(last_checked_at, 0) <= ?1 ORDER BY COALESCE(last_checked_at, 0) LIMIT 100")
+      .bind(now - POLL_EVERY_MS + 60_000, now - POLL_EVERY_MS)
       .all<{ hostname: string }>()
   ).results
   let n = 0
@@ -326,8 +331,8 @@ export async function consumeHostnameBatch(batch: MessageBatch<HostMessage>, env
         if (r === "created") await env.HOSTNAME_QUEUE.send({ kind: "refresh", hostname: m.body.hostname } satisfies HostMessage, { delaySeconds: 30 })
       } else await refreshHost(env, m.body.hostname, Date.now(), { probeFetch })
       m.ack()
-    } catch {
-      m.retry({ delaySeconds: 60 })
+    } catch (e) {
+      retryFailed(env, batch.queue, m, 60, e)
     }
   }
 }

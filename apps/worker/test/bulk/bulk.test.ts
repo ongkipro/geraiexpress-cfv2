@@ -69,6 +69,28 @@ describe("Paket Massal", () => {
     expect((await view(t.cookie, id)).rows.filter((r) => r.awb_number).length).toBe(20)
   })
 
+  it("a step that meets a gerai being migrated, or throws, is retried (and the throw is logged), never dropped", async () => {
+    const t = await checkoutGerai("massalmigrasi")
+    const id = await seedBatch(t)
+    const step = async (kind: BulkMessage["kind"], tenantId = t.tenantId) => {
+      const out: string[] = []
+      await consumeBulkBatch({ queue: "gx-bulk", messages: [{ attempts: 2, body: { kind, tenant_id: tenantId, batch_id: id }, ack: () => out.push("ack"), retry: () => out.push("retry") }] } as unknown as MessageBatch<BulkMessage>, env)
+      return out
+    }
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE schema_version SET state = 'recovery'"))
+    expect(await step("check")).toEqual(["retry"])
+    expect(await step("dispatch")).toEqual(["retry"])
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE schema_version SET state = 'ok'"))
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    const broken = { ...env, GERAI_VAULT: { getByName: () => { throw new Error("overloaded") } } } as unknown as Env
+    const out: string[] = []
+    await consumeBulkBatch({ queue: "gx-bulk", messages: [{ attempts: 4, body: { kind: "check", tenant_id: t.tenantId, batch_id: id }, ack: () => out.push("ack"), retry: () => out.push("retry") }] } as unknown as MessageBatch<BulkMessage>, broken)
+    const line = JSON.parse(String(log.mock.calls.at(-1)![0])) as Record<string, unknown>
+    log.mockRestore()
+    expect(out).toEqual(["retry"])
+    expect(line).toMatchObject({ event: "queue.message", severity: "error", labels: { queue: "gx-bulk" }, attrs: { attempts: 4, error: { message: "overloaded" } } })
+  })
+
   it("a queued batch of a suspended gerai issues nothing and marks no row; the screen's nudge resumes it once active (TASK-770)", { timeout: 20_000 }, async () => {
     const t = await checkoutGerai("massalbeku")
     const id = await seedBatch(t)

@@ -131,8 +131,8 @@ export default {
     if (batch.queue.startsWith("gx-bulk")) return consumeBulkBatch(batch as MessageBatch<BulkMessage>, env)
     if (batch.queue.startsWith("gx-mengantar-finance-sync")) return consumeFinanceBatch(batch as MessageBatch<FinanceMessage>, env)
     if (batch.queue.startsWith("gx-hostnames")) return consumeHostnameBatch(batch as MessageBatch<HostMessage>, env, probeFetch)
-    // Other consumers arrive with their tasks: acknowledge so nothing is redelivered into a missing handler.
-    batch.ackAll()
+    // A queue bound without a handler is a deploy mistake: fail (retried, visible in the logs), never drop its messages.
+    throw new Error(`no consumer for queue ${batch.queue}`)
   },
   async scheduled(controller, env, ctx): Promise<void> {
     // Every 5 min: email outbox retries/expiry (TASK-104) and operator checks with owner alerts (TASK-110).

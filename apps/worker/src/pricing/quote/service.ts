@@ -9,7 +9,7 @@ import { hit } from "../../auth/throttle"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import type { FrozenQuote, ObservedRate } from "../../do/gerai-vault"
 import { AppError } from "../../http/envelope"
-import { recordObservation } from "../rules"
+import { recordObservations } from "../rules"
 import { isDemoTenantId } from "../../demo/constants"
 import { COD_BLOCK_TTL_MS, posCodMessage } from "./messages"
 import { buildCard, codLimitReason, divisorFor, eligibleServices, medals, priceOf, QUOTE_TTL_MS, type CatalogEntry, type QuoteCard, type QuoteInput } from "./engine"
@@ -169,7 +169,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
   )
   // Every quote feeds the discount verifier (spec 02 §2.1); best effort, never blocks the counter. The demo gerai is
   // skipped on every surface: its rates are simulated.
-  if (!isDemoTenantId(tenantId)) await Promise.allSettled(observations.map((o) => recordObservation(env, { tenantId, serviceCode: o.serviceCode, observedBps: o.bps, now, scheduled: false })))
+  if (!isDemoTenantId(tenantId)) await recordObservations(env, { tenantId, observed: observations, now, scheduled: false }).catch(() => undefined)
   const order = new Map(catalog.results.map((c, i) => [c.service_code, i]))
   cards.sort((a, b) => Number(b.available) - Number(a.available) || (order.get(a.serviceCode) ?? 0) - (order.get(b.serviceCode) ?? 0))
   return { input, cards, medals: medals(cards, input.mode), quotedAt: now, expiresAt: now + QUOTE_TTL_MS }

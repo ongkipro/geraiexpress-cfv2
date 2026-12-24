@@ -5,7 +5,7 @@ import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { probeSignature } from "../../src/host/classify"
-import { mockCf } from "../../src/hostnames/cloudflare"
+import { CfError, mockCf, type SaasClient } from "../../src/hostnames/cloudflare"
 import { checkQuota, createAtCloudflare, planDomain, pollHosts, POLL_EVERY_MS, primaryHost, reapHosts, REAP_AFTER_MS, refreshHost, remedyOf, type DomainRow } from "../../src/hostnames/service"
 import { appGet, appPost, seedConnected } from "../webhooks/helpers"
 import { checkoutGerai } from "../dispatch/helpers"
@@ -140,6 +140,25 @@ describe("custom domain lifecycle", () => {
     expect((await row("kirim.tokopoll.id"))!.state).toBe("moved")
     hostCache.clear()
     expect((await site("kirim.tokopoll.id")).status).toBe(404)
+  })
+
+  it("a host whose create message was lost is queued again by the poll after 10 minutes; a 429 from Cloudflare is not a refusal", async () => {
+    const t = await pro("cdhilang")
+    const t0 = Date.now()
+    const add = (h: string, state: string, at: number) =>
+      env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, ssl_method, created_at, state_changed_at, probe_failures) VALUES (?, ?, 'custom', 'primary', ?, 'http', ?, ?, 0)").bind(h, t.tenantId, state, at, at).run()
+    await add("hilang.tokopoll.id", "pending", t0 - POLL_EVERY_MS)
+    await add("baru.tokopoll.id", "pending", t0 - POLL_EVERY_MS + 1)
+    await add("ditolak.tokopoll.id", "failed", t0 - POLL_EVERY_MS)
+    const sent: Array<{ kind: string; hostname: string }> = []
+    await pollHosts({ ...env, HOSTNAME_QUEUE: { send: async (m: (typeof sent)[number]) => void sent.push(m) } } as unknown as Env, t0, wrongProbe)
+    const mine = sent.map((m) => m.hostname)
+    expect(sent).toContainEqual({ kind: "create", hostname: "hilang.tokopoll.id" })
+    expect(mine).not.toContain("baru.tokopoll.id")
+    expect(mine).not.toContain("ditolak.tokopoll.id")
+    const busy = { create: async () => Promise.reject(new CfError(429, [], "rate limited")) } as unknown as SaasClient
+    await expect(createAtCloudflare(env, "hilang.tokopoll.id", t0, busy)).rejects.toThrow("rate limited")
+    expect((await row("hilang.tokopoll.id"))!.state).toBe("pending")
   })
 
   it("reaper: pending/failed ≥ 7 days and moved are deleted at Cloudflare and purged; younger pending and active stay", async () => {
