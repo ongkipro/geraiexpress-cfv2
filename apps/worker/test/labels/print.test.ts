@@ -51,6 +51,36 @@ describe("print API", () => {
     expect((await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ print_count: number }>("SELECT print_count FROM shipments WHERE slug = ?", slug).one())).print_count).toBe(2)
   })
 
+  it("proof only: paid INV gets the stub or receipt without a parcel label, a reason or a print count", async () => {
+    const t = await checkoutGerai("cetakbukti")
+    const slug = await readyInv(t, { lengthCm: 30, widthCm: 20, heightCm: 15 })
+    // `Bayar nanti`: issued and printed unpaid, no proof yet.
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    expect((await print(t.cookie, { slugs: [slug], format: "label_10x10" })).status).toBe(200)
+    const early = await print(t.cookie, { slugs: [slug], part: "proof" })
+    expect(early.status).toBe(409)
+    expect(((await early.json()) as { error: { code: string } }).error.code).toBe("PROOF_NOT_PAID")
+
+    await post(`/shipments/${slug}/payment`, t.cookie, { method: "tunai", cashReceivedIdr: 100000 }, `key-${slug}-late`)
+    const row = () => runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<Record<string, SqlStorageValue>>("SELECT print_count, first_printed_at, updated_at, awb_number, effective_gerai_cost_idr FROM shipments JOIN quote_snapshots q ON q.id = quote_snapshot_id WHERE slug = ?", slug).one())
+    const before = await row()
+    const r = await print(t.cookie, { slugs: [slug], part: "proof" })
+    expect(r.status).toBe(200)
+    const pdf = new TextDecoder("latin1").decode(new Uint8Array(await r.arrayBuffer()))
+    expect(pdf).toMatch(/\/MediaBox \[0 0 283\.465 141\.732\]/)
+    expect(pdf).toContain("LUNAS \\267 TUNAI")
+    expect(pdf).toContain("Volume 30\\32720\\32715 / 6000 = 1,5 kg")
+    expect(pdf).not.toContain("DESTINASI")
+    const roll = await print(t.cookie, { slugs: [slug], part: "proof", format: "roll_58mm", as: "text" })
+    const lines = ((await roll.json()) as { data: { lines: string[][] } }).data.lines[0]!
+    expect(lines.join("\n")).toContain("STRUK BUKTI TERIMA KIRIMAN")
+    expect(lines.join("\n")).not.toMatch(/BARCODE|PENERIMA:/)
+    // Seller cost never reaches the paper, and nothing was recorded.
+    expect(lines.join("\n") + pdf).not.toContain(Number(before.effective_gerai_cost_idr).toLocaleString("id-ID"))
+    expect(await row()).toEqual(before)
+    expect(await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec("SELECT 1 FROM audit_logs WHERE action = 'label.reprint'").toArray())).toHaveLength(0)
+  })
+
   it("no AWB → no label (draft and unpaid hold refused)", async () => {
     const t = await checkoutGerai("cetakdua")
     const draft = await readyInv(t)

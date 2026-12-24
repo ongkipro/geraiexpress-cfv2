@@ -1,6 +1,6 @@
 // 58 mm roll (visual 04 §2): label + `Struk Jujur` in exactly 32 columns per line. Text layout is pure so it can be
 // snapshot-tested; `escpos.ts` turns it into printer bytes (barcode/QR via native ESC/POS commands).
-import { groupAwb, type LabelData } from "./model"
+import { groupAwb, kg, volumeMath, type LabelData } from "./model"
 
 export const COLS = 32
 /** The tear line between the parcel label and the sender's receipt (previews draw a scissors row for it). */
@@ -144,7 +144,13 @@ export function rollLines(d: LabelData): RollLine[] {
   t(pad(""))
   t(center(CUT_MARK))
   t(pad(""))
-  // --- Struk Jujur (sender receipt) ---
+  return [...L, ...receiptLines(d)]
+}
+
+/** `Struk Jujur` (sender receipt) alone: the lower half of the roll, also printed by itself as a proof reprint. */
+export function receiptLines(d: LabelData): RollLine[] {
+  const L: RollLine[] = []
+  const t = (text: string, o: { bold?: boolean; invert?: boolean } = {}) => L.push({ text, ...o })
   const brand = d.outlet ?? { name: d.sender.name, whatsapp: d.sender.phone }
   for (const l of wrapWords(brand.name.toUpperCase(), COLS, 3)) t(center(l), { bold: true })
   if (brand.whatsapp) t(center(`WA: ${brand.whatsapp}`))
@@ -164,6 +170,13 @@ export function rollLines(d: LabelData): RollLine[] {
     if (name.length > room) name = (parts[0] ?? name).slice(0, Math.max(1, room)).trimEnd()
     t(pad(`Tujuan   : ${name}${area}`.slice(0, COLS)))
   }
+  t(pad(`Berat    : ${d.actualWeightGram.toLocaleString("id-ID")} g`))
+  const vol = volumeMath(d)
+  if (vol) {
+    t(pad(`Volume   : ${vol.formula}`))
+    t(pad(`           = ${vol.result}`))
+  }
+  t(pad(`Tagih    : ${kg(d.billableWeightGram)}`))
   t(rule())
   const s = d.stub
   if (s.feeMode === "none") {
@@ -206,6 +219,6 @@ export function rollLines(d: LabelData): RollLine[] {
 }
 
 /** Text-only view (snapshots and the preview): barcode/QR rendered as placeholders. */
-export function rollText(d: LabelData): string[] {
-  return rollLines(d).map((l) => ("text" in l ? l.text : "barcode" in l ? center(`[BARCODE ${l.barcode}]`) : "qr" in l ? center("[QR]") : center("")))
+export function rollText(d: LabelData, lines: RollLine[] = rollLines(d)): string[] {
+  return lines.map((l) => ("text" in l ? l.text : "barcode" in l ? center(`[BARCODE ${l.barcode}]`) : "qr" in l ? center("[QR]") : center("")))
 }

@@ -15,6 +15,7 @@ import { isOwner, useWorkspace } from "../../shell/workspace"
 import { rp } from "../kasir/quote-panel"
 import { PresetPicker, PRESET_LABEL, type MaskPreset } from "../../components/masking/preset-picker"
 import { PrintDrawer } from "../../print/drawer"
+import { ProofButton } from "../../print/proof"
 import { CheckboxField, Panel, SectionCard, StatusBadge, type StatusTone } from "../../components/admin/page"
 import { LinkButton } from "../../components/admin/link-button"
 import { ShipmentTicketsCard } from "../tiket/shipment-section"
@@ -639,7 +640,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                     <Button type="button" variant="outline" size="sm" onClick={() => { setPayErr(null); setPayCash(""); setPayOpen(true) }}>
                       Tandai Lunas
                     </Button>
-                  ) : null}
+                  ) : s.counter_payment_status === "paid" && Number(s.print_count ?? 0) > 0 ? <ProofButton slug={s.slug} /> : null}
                 >
                   <StatusBadge tone={s.counter_payment_status === "paid" ? "safe" : s.counter_payment_status === "unpaid" ? "warn" : "muted"}>
                     {s.counter_payment_status === "paid"

@@ -1,6 +1,7 @@
 // Builds `LabelData` from an issued shipment's immutable snapshots (TASK-306, visual 04): masking is already resolved
 // in `mask_snapshot_json`, amounts come from the shipment projection, and the last receipt gives the payment line.
 import type { LabelData } from "@gx/thermal-print"
+import { volumetricWeightGram } from "@gx/domain/weight"
 
 type Row = Record<string, SqlStorageValue>
 const courierNames: Record<string, string> = { JNE: "JNE", SiCepat: "SiCepat", Sap: "SAP Express", iDexpress: "iDexpress", JT: "J&T Express", lion: "Lion Parcel", anteraja: "Anteraja", pos: "Pos Indonesia", spx: "SPX Express" }
@@ -62,6 +63,12 @@ export function labelDataFrom(s: Row, opts: { quote: Row | null; lastPayment: Ro
           ? { status: "unpaid" }
           : { status: "not_required" }
   const dims = opts.quote && opts.quote.length_cm ? `${opts.quote.length_cm}×${opts.quote.width_cm}×${opts.quote.height_cm} cm` : null
+  // The divisor frozen with the quote, never the courier's current one; the billed weight stays the frozen value.
+  const divisor = Number(opts.quote?.volumetric_divisor)
+  const volumetric =
+    dims && (divisor === 6000 || divisor === 4000)
+      ? { divisor, gram: volumetricWeightGram({ lengthCm: Number(opts.quote!.length_cm), widthCm: Number(opts.quote!.width_cm), heightCm: Number(opts.quote!.height_cm) }, divisor) }
+      : null
   const svcCode = String(s.service_code ?? s.courier_code)
   const isCargo = opts.quote?.service_class === "cargo" || /cargo|jtr|gokil/i.test(svcCode)
   const isDangerousGoods = Number(opts.quote?.is_dangerous_goods ?? 0) === 1
@@ -89,6 +96,7 @@ export function labelDataFrom(s: Row, opts: { quote: Row | null; lastPayment: Ro
     actualWeightGram: Number(s.actual_weight_gram ?? 1000),
     billableWeightGram: Number(s.billable_weight_gram ?? 1000),
     dims,
+    volumetric,
     insuranceIdr: (s.insurance_fee_idr as number | null) ?? null,
     remark: opts.remark,
     trackingUrl: `${opts.trackingHost}/lacak/${slug}`,

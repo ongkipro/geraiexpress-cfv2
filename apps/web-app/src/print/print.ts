@@ -15,12 +15,12 @@ export const PAPER_HINT: Record<Format, string> = { label_10x15_with_stub: "Paka
 
 export type RollPreviewLine = { text: string; bold?: boolean; invert?: boolean } | { barcode: string } | { qr: string } | { cut: true }
 
-export async function fetchRollPreview(slug: string): Promise<RollPreviewLine[]> {
+export async function fetchRollPreview(slug: string, part?: "proof"): Promise<RollPreviewLine[]> {
   const res = await fetch("/api/app/print", {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ slugs: [slug], format: "roll_58mm", preview: true, as: "text" }),
+    body: JSON.stringify({ slugs: [slug], format: "roll_58mm", preview: true, as: "text", part }),
   })
   const j = (await res.json().catch(() => null)) as { ok?: boolean; data?: { styled?: RollPreviewLine[][] }; error?: { code?: string; message?: string } } | null
   if (!res.ok || !j?.ok) throw new PrintError(j?.error?.code ?? "PRINT_FAILED", j?.error?.message ?? "Pratinjau 58 mm gagal dimuat.")
@@ -52,7 +52,7 @@ export class PrintError extends Error {
   }
 }
 
-export async function fetchPrint(body: { slugs: string[]; format: Format; reason?: string; preview?: boolean; density?: "normal" | "tebal"; as?: "svg" }): Promise<{ blob: Blob; refused: number }> {
+export async function fetchPrint(body: { slugs: string[]; format: Format; reason?: string; part?: "proof"; preview?: boolean; density?: "normal" | "tebal"; as?: "svg" }): Promise<{ blob: Blob; refused: number }> {
   const res = await fetch("/api/app/print", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
   if (!res.ok) {
     const j = (await res.json().catch(() => null)) as { error?: { code: string; message: string } } | null
@@ -146,7 +146,7 @@ svg{display:block;width:${sizeMm.w}mm;height:${sizeMm.h}mm}
 }
 
 /** Prints a 58 mm thermal roll receipt via the browser print dialog (`@page { size: 58mm auto; margin: 0 }`) for USB printers. */
-export function printRollHtml(lines: RollPreviewLine[], density: "normal" | "tebal"): void {
+export function printRollHtml(lines: RollPreviewLine[], density: "normal" | "tebal", title = "Cetak Uji Roll 58 mm"): void {
   const rows = lines
     .map((line) => {
       if ("cut" in line) return `<div class="cut">--- Potong kertas di sini ---</div>`
@@ -157,7 +157,7 @@ export function printRollHtml(lines: RollPreviewLine[], density: "normal" | "teb
       return `<div class="ln${cls ? ` ${cls}` : ""}">${escHtml(line.text) || "&nbsp;"}</div>`
     })
     .join("")
-  const doc = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Cetak Uji Roll 58 mm</title><style>
+  const doc = `<!doctype html><html lang="id"><head><meta charset="utf-8"><title>${escHtml(title)}</title><style>
 @page{size:58mm auto;margin:0}
 *{box-sizing:border-box}
 body{margin:0;padding:2mm 0;width:58mm;background:#fff;color:#000;font-family:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;font-size:7pt;line-height:1.32;${density === "tebal" ? "font-weight:600;" : ""}}
