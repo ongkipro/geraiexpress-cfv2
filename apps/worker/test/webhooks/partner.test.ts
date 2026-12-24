@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hmacSha256Hex } from "../../src/crypto"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { insertShipment, readShipment } from "../../src/do/gerai-vault/status"
+import { quotaFor } from "../../src/do/partner-quota"
 import { hostCache } from "../../src/host/lookup"
 import { mockSeller, mockSellerVerification, resetMock } from "../../src/mengantar/mock"
 import { handlePartnerWebhook } from "../../src/webhooks/partner"
@@ -127,7 +128,10 @@ describe("seller verification (sellers/list)", () => {
     expect(s.data.verification).toMatchObject({ kycStatus: "pending", emailVerified: true, phoneVerified: false, active: true })
     mockSellerVerification.set(a.tenantId, { kycStatus: "verified", emailVerified: true, phoneVerified: true })
     mockSellerVerification.set(b.tenantId, { kycStatus: "rejected", emailVerified: true, phoneVerified: true, active: false })
-    expect(await refreshSellerVerification(env, Date.now())).toMatchObject({ pages: 1 })
+    // A run that started an hour ago still counts its call in the minute the call is made.
+    const started = Date.now() - 3600_000
+    expect(await refreshSellerVerification(env, started)).toMatchObject({ pages: 1 })
+    expect((await quotaFor(env).usage(started)).minute).toBe(0)
     const rows = await env.DB.prepare("SELECT tenant_id, seller_kyc_status, seller_phone_verified, seller_active FROM tenant_onboarding WHERE tenant_id IN (?, ?) ORDER BY tenant_id").bind(a.tenantId, b.tenantId).all()
     expect(rows.results).toEqual([
       { tenant_id: a.tenantId, seller_kyc_status: "verified", seller_phone_verified: 1, seller_active: 1 },

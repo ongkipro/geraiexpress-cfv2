@@ -17,6 +17,7 @@ export const EVENTS = {
   "auth.otp": ["outcome"],
   "hostname.lifecycle": ["state"],
   "tenant.object": ["outcome"],
+  "queue.message": ["queue"],
   "probe.check": ["probe", "outcome"],
   "alert.fired": ["alert"],
 } as const satisfies Record<string, readonly string[]>

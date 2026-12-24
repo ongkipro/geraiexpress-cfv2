@@ -3,6 +3,7 @@
 // day (02:00 WIB cron) the same fan-out asks for the pending-row rescan.
 import { healRejectedKey } from "../../do/gerai-vault/credentials/rotation"
 import { vaultFor } from "../../do/gerai-vault/stub"
+import { retryFailed } from "../../telemetry/queue"
 
 export type FinanceMessage = { tenant_id: string; trigger: "cron" | "pending_rescan"; /** Continuations of one capped pending rescan. */ step?: number }
 
@@ -45,8 +46,8 @@ export async function consumeFinanceBatch(batch: MessageBatch<FinanceMessage>, e
         msg.ack()
       }
       else msg.ack()
-    } catch {
-      msg.retry({ delaySeconds: 60 })
+    } catch (e) {
+      retryFailed(env, batch.queue, msg, 60, e)
     }
   }
 }

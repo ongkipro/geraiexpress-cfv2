@@ -7,7 +7,7 @@ import type { ObservedRate } from "../../do/gerai-vault"
 import { observedCargoBps, observedRegularBps } from "../quote/engine"
 import { auditStatement } from "../../api/owner"
 import { AppError } from "../../http/envelope"
-import { sendAlert } from "../../telemetry/alerts"
+import { sendAlert, type Alert } from "../../telemetry/alerts"
 
 export interface PlatformPolicy extends DiscountBand {
   applySlaMinutes: number
@@ -403,19 +403,42 @@ export function observedBpsOf(
 }
 
 /**
- * Apply one observation to a rule (scheduled check, immediate onboarding check, or a quote).
+ * Apply one estimate's observations to the gerai's rules (scheduled check, immediate onboarding check, or a quote):
+ * two reads and one batch however many services the estimate covers. Returns the state per service with a rule.
  * - Unmodified system-seeded Cargo rules (`service_class = 'cargo'`, `updated_by = 'system'`, `belum_diterapkan`)
  *   adopt the first valid `observedBps <= assigned_bps` as `sesuai` (DEC-258) so Mengantar's dynamic 5%–20% Cargo
  *   discounts never raise false `selisih` alarms, while still alerting if Cargo exceeds the ceiling or drifts later.
  * - All other observations follow spec 02 §2.1 strictly without rewriting `assigned_bps`.
  */
-export async function recordObservation(env: Env, input: { tenantId: string; serviceCode: string; observedBps: number | null; now: number; scheduled: boolean }) {
-  const [rule, policy] = await Promise.all([
-    env.DB.prepare("SELECT * FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = ?").bind(input.tenantId, input.serviceCode).first<RuleRow>(),
+export async function recordObservations(env: Env, batch: { tenantId: string; observed: Array<{ serviceCode: string; bps: number | null }>; now: number; scheduled: boolean }): Promise<Map<string, VerificationState>> {
+  const states = new Map<string, VerificationState>()
+  if (!batch.observed.length) return states
+  const [rules, policy] = await Promise.all([
+    env.DB.prepare("SELECT * FROM tenant_discount_rules WHERE tenant_id = ?").bind(batch.tenantId).all<RuleRow>(),
     platformPolicy(env.DB),
   ])
-  if (!rule) return null
+  const byService = new Map(rules.results.map((r) => [r.service_code, r]))
+  const writes = batch.observed.flatMap((o) => {
+    const rule = byService.get(o.serviceCode)
+    return rule ? [observationWrite(env, rule, policy, { tenantId: batch.tenantId, serviceCode: o.serviceCode, observedBps: o.bps, now: batch.now, scheduled: batch.scheduled })] : []
+  })
+  if (!writes.length) return states
+  const res = await env.DB.batch(writes.map((w) => w.stmt))
+  const alerts: Alert[] = []
+  for (const [i, w] of writes.entries()) {
+    // A rule edited meanwhile (optimistic lock lost): this observation belongs to the old rule — no alert, no state.
+    const applied = (res[i]!.meta.changes ?? 0) === 1
+    states.set(w.rule.service_code, applied ? w.next : w.rule.verification_state)
+    if (applied && w.alert) alerts.push(w.alert)
+  }
+  // Together, not in turn: a quote waits for this, and one slow or failed delivery must not hold back or drop the rest.
+  await Promise.allSettled(alerts.map((a) => sendAlert(env, a, batch.now)))
+  return states
+}
 
+type ObservationWrite = { rule: RuleRow; stmt: D1PreparedStatement; next: VerificationState; alert: Alert | null }
+
+function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input: { tenantId: string; serviceCode: string; observedBps: number | null; now: number; scheduled: boolean }): ObservationWrite {
   const autoAdoptCargo =
     rule.service_class === "cargo" &&
     rule.updated_by === "system" &&
@@ -429,7 +452,7 @@ export async function recordObservation(env: Env, input: { tenantId: string; ser
   if (autoAdoptCargo && input.observedBps !== null) {
     const nextDaily = input.now + 24 * 3600_000
     const nextStep = Math.max(rule.check_step, 3)
-    const res = await env.DB.prepare(
+    const stmt = env.DB.prepare(
       `UPDATE tenant_discount_rules
        SET assigned_bps = ?1, observed_bps = ?1, observed_at = ?2, verified_at = ?2,
            applied_at = COALESCE(applied_at, ?2), verification_state = 'sesuai',
@@ -439,9 +462,7 @@ export async function recordObservation(env: Env, input: { tenantId: string; ser
        WHERE tenant_id = ?5 AND service_code = ?6 AND updated_at = ?7 AND updated_by = 'system' AND verified_at IS NULL AND verification_state != 'sesuai'`,
     )
       .bind(input.observedBps, input.now, nextDaily, nextStep, input.tenantId, input.serviceCode, rule.updated_at)
-      .run()
-    if ((res.meta.changes ?? 0) !== 1) return rule.verification_state
-    return "sesuai" as VerificationState
+    return { rule, stmt, next: "sesuai", alert: null }
   }
 
   const next = nextVerificationState({ state: rule.verification_state, assignedBps: rule.assigned_bps, observedBps: input.observedBps, requestedAt: rule.requested_at, now: input.now, applySlaMinutes: policy.applySlaMinutes })
@@ -460,20 +481,19 @@ export async function recordObservation(env: Env, input: { tenantId: string; ser
       ? input.now + 24 * 3600_000
       : rule.next_check_at
   const alert = next === "selisih" && rule.verification_state !== "selisih"
-  const res = await env.DB.prepare(
+  const stmt = env.DB.prepare(
     `UPDATE tenant_discount_rules SET verification_state = ?1, observed_bps = COALESCE(?2, observed_bps), observed_at = CASE WHEN ?2 IS NULL THEN observed_at ELSE ?3 END,
        verified_at = CASE WHEN ?4 THEN ?3 ELSE verified_at END, applied_at = CASE WHEN ?4 AND applied_at IS NULL THEN ?3 ELSE applied_at END,
        next_check_at = ?5, check_step = ?6, alerted_at = CASE WHEN ?7 THEN ?3 ELSE alerted_at END
      WHERE tenant_id = ?8 AND service_code = ?9 AND updated_at = ?10`,
   )
     .bind(next, input.observedBps, input.now, becameSesuai ? 1 : 0, nextCheck, step, alert ? 1 : 0, input.tenantId, input.serviceCode, rule.updated_at)
-    .run()
-  // A rule edited meanwhile (optimistic lock lost): this observation belongs to the old rule — no alert, no state.
-  if ((res.meta.changes ?? 0) !== 1) return rule.verification_state
-  if (alert) {
-    await sendAlert(env, { key: `discount_selisih.${input.tenantId}.${input.serviceCode}`.toLowerCase().replace(/[^a-z0-9_.-]/g, "-").slice(0, 80), severity: "warn", text: `Diskon gerai belum sesuai di Mengantar (${input.serviceCode}): diminta ${rule.assigned_bps / 100}%, teramati ${input.observedBps === null ? "—" : `${input.observedBps / 100}%`}.` }, input.now)
+  return {
+    rule,
+    stmt,
+    next,
+    alert: alert ? { key: `discount_selisih.${input.tenantId}.${input.serviceCode}`.toLowerCase().replace(/[^a-z0-9_.-]/g, "-").slice(0, 80), severity: "warn", text: `Diskon gerai belum sesuai di Mengantar (${input.serviceCode}): diminta ${rule.assigned_bps / 100}%, teramati ${input.observedBps === null ? "—" : `${input.observedBps / 100}%`}.` } : null,
   }
-  return next
 }
 
 /**
@@ -498,15 +518,15 @@ export async function verifyTenantDiscountsNow(env: Env, tenantId: string, now: 
   if (!areaId) return { observed: 0 }
   const ratesRes = await vault.observeRates(tenantId, areaId).catch(() => null)
   if (!ratesRes?.ok) return { observed: 0 }
-  const tasks: Array<Promise<unknown>> = []
+  const observed: Array<{ serviceCode: string; bps: number }> = []
   for (const rule of rulesRes.results) {
     const rate = ratesRes.value[rule.service_code]
     const bps = rate && !rate.unsupported ? observedBpsOf(rule.service_class, rate) : null
     if (bps === null) continue
-    tasks.push(recordObservation(env, { tenantId, serviceCode: rule.service_code, observedBps: bps, now, scheduled: false }))
+    observed.push({ serviceCode: rule.service_code, bps })
   }
-  await Promise.allSettled(tasks)
-  return { observed: tasks.length }
+  await recordObservations(env, { tenantId, observed, now, scheduled: false })
+  return { observed: observed.length }
 }
 
 /**
@@ -543,12 +563,12 @@ export async function runDiscountVerifier(env: Env, now: number, limitTenants = 
         const r = await vault.observeRates(t.tenant_id, areaId).catch(() => null)
         if (r?.ok) rates = r.value
       }
-      for (const rule of rules) {
+      const seen = rules.map((rule) => {
         const rate = rates?.[rule.service_code]
-        const bps = rate && !rate.unsupported ? observedBpsOf(rule.service_class, rate) : null
-        if (bps !== null) observed++
-        await recordObservation(env, { tenantId: t.tenant_id, serviceCode: rule.service_code, observedBps: bps, now, scheduled: true })
-      }
+        return { serviceCode: rule.service_code, bps: rate && !rate.unsupported ? observedBpsOf(rule.service_class, rate) : null }
+      })
+      await recordObservations(env, { tenantId: t.tenant_id, observed: seen, now, scheduled: true })
+      observed += seen.filter((o) => o.bps !== null).length
     } catch {
       continue
     }

@@ -6,6 +6,7 @@ import { AppError } from "../http/envelope"
 import { frozenFrom, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { openRestore } from "../do/gerai-vault/restore/state"
+import { retryFailed } from "../telemetry/queue"
 import type { RowCheck } from "../do/gerai-vault/bulk"
 import type { CodFeeMode } from "@gx/domain/money"
 
@@ -65,9 +66,13 @@ const CHECK_CHUNK = 10
 export async function checkBatch(env: Env, tenantId: string, batchId: string, now: number = Date.now()): Promise<{ more: boolean; checked: number }> {
   const vault = vaultFor(env, tenantId)
   const o = await vault.defaultOutlet(tenantId)
-  const origin = o.ok ? o.value?.areaId : null
+  // Not ready (a deploy still rolling out, a migration in recovery) is not an answer about the rows: the step is
+  // retried, never dropped, and never read as "no pickup point".
+  if (!o.ok) return { more: o.refused === "TENANT_NOT_READY", checked: 0 }
+  const origin = o.value?.areaId
   const pending = await vault.bulkPending(tenantId, batchId, CHECK_CHUNK)
-  if (!pending.ok || !pending.value) return { more: false, checked: 0 }
+  if (!pending.ok) return { more: pending.refused === "TENANT_NOT_READY", checked: 0 }
+  if (!pending.value) return { more: false, checked: 0 }
   const { codFeeMode, serviceCode, rows } = pending.value
   if (!origin) {
     for (const r of rows) await vault.bulkApplyCheck(tenantId, batchId, r.row_no, { kind: "needs_fix", errors: ["Titik jemput gerai belum diatur"] })
@@ -147,14 +152,14 @@ export async function consumeBulkBatch(batch: MessageBatch<BulkMessage>, env: En
       } else {
         const r = await vaultFor(env, m.tenant_id).bulkDispatch(m.tenant_id, m.batch_id, await platformOf(env, m.tenant_id))
         if (!(r.ok && r.value.more) && (await waits())) continue
-        if (r.ok && r.value.more && r.value.issued + r.value.failed === 0) msg.retry({ delaySeconds: 30 })
+        if (r.ok ? r.value.more && r.value.issued + r.value.failed === 0 : r.refused === "TENANT_NOT_READY") msg.retry({ delaySeconds: 30 })
         else {
           if (r.ok && r.value.more) await env.BULK_QUEUE.send(m, { delaySeconds: 30 })
           msg.ack()
         }
       }
-    } catch {
-      msg.retry({ delaySeconds: 30 })
+    } catch (e) {
+      retryFailed(env, batch.queue, msg, 30, e)
     }
   }
 }

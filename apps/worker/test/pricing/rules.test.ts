@@ -3,7 +3,7 @@ import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mockDiscountBps, resetMock } from "../../src/mengantar/mock"
-import { observedBpsOf, recordObservation, runDiscountVerifier } from "../../src/pricing/rules"
+import { observedBpsOf, recordObservations, runDiscountVerifier } from "../../src/pricing/rules"
 import { adminSession, appUser, ownerGet, ownerPost, submit } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
 
@@ -14,6 +14,9 @@ beforeEach(() => {
 
 type Rule = { service_code: string; courier_code: string; service_class: string; assigned_bps: number; verification_state: string; observed_bps: number | null; requested_at: number; next_check_at: number | null; check_step: number; band: { minBps: number; maxBps: number } }
 const rules = async (admin: string, tenantId: string) => ((await (await ownerGet(`/tarif/gerai/${tenantId}`, admin)).json()) as { data: { items: Rule[] } }).data.items
+/** One service's observation, as a quote records it; returns the rule's state. */
+const observe = async (o: { tenantId: string; serviceCode: string; observedBps: number | null; now: number; scheduled: boolean }) =>
+  (await recordObservations(env, { tenantId: o.tenantId, observed: [{ serviceCode: o.serviceCode, bps: o.observedBps }], now: o.now, scheduled: o.scheduled })).get(o.serviceCode)
 const ruleOf = async (tenantId: string, service: string) => env.DB.prepare("SELECT * FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = ?").bind(tenantId, service).first<Rule>()
 
 async function approved(slug: string) {
@@ -53,7 +56,7 @@ describe("seeding on approval & immediate Mengantar sync (DEC-233, DEC-258)", ()
     // Verified rules move directly to daily drift cadence (~24h) instead of hitting Mengantar at +15/+60/+120 min.
     expect((bySvc.get("JNE")!.next_check_at ?? 0) - bySvc.get("JNE")!.requested_at).toBeGreaterThanOrEqual(23 * 3600_000)
     // Once Cargo is `sesuai`, a later drift to 1000 flags `selisih` (never silently re-adopted).
-    expect(await recordObservation(env, { tenantId: g.tenantId, serviceCode: "JNECargo", observedBps: 1000, now: Date.now(), scheduled: false })).toBe("selisih")
+    expect(await observe({ tenantId: g.tenantId, serviceCode: "JNECargo", observedBps: 1000, now: Date.now(), scheduled: false })).toBe("selisih")
   })
 
   it("never auto-adopts Cargo above the locked 25% ceiling (e.g. Mengantar mistakenly gives 30%)", async () => {
@@ -76,7 +79,7 @@ describe("seeding on approval & immediate Mengantar sync (DEC-233, DEC-258)", ()
       .bind(beforeAt, g.tenantId)
       .run()
     // Even with `now === beforeAt` (same-ms approval/verify), updated_at MUST strictly advance to invalidate stale optimistic locks.
-    expect(await recordObservation(env, { tenantId: g.tenantId, serviceCode: "JNECargo", observedBps: 1500, now: beforeAt, scheduled: false })).toBe("sesuai")
+    expect(await observe({ tenantId: g.tenantId, serviceCode: "JNECargo", observedBps: 1500, now: beforeAt, scheduled: false })).toBe("sesuai")
     const after = await env.DB.prepare("SELECT assigned_bps, observed_bps, verification_state, updated_at, verified_at FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = 'JNECargo'")
       .bind(g.tenantId)
       .first<{ assigned_bps: number; observed_bps: number; verification_state: string; updated_at: number; verified_at: number | null }>()
@@ -146,9 +149,61 @@ describe("verification (fake clock)", () => {
   it("a verified rule drifting to 1000 → Selisih; back within 1 bp → Sesuai; 2500 vs 2499 → Sesuai", async () => {
     const g = await approved("tarifgeser")
     const now = Date.now()
-    expect(await recordObservation(env, { tenantId: g.tenantId, serviceCode: "SiCepat", observedBps: 2499, now, scheduled: false })).toBe("sesuai")
-    expect(await recordObservation(env, { tenantId: g.tenantId, serviceCode: "SiCepat", observedBps: 1000, now, scheduled: false })).toBe("selisih")
-    expect(await recordObservation(env, { tenantId: g.tenantId, serviceCode: "SiCepat", observedBps: 2501, now, scheduled: false })).toBe("sesuai")
+    expect(await observe({ tenantId: g.tenantId, serviceCode: "SiCepat", observedBps: 2499, now, scheduled: false })).toBe("sesuai")
+    expect(await observe({ tenantId: g.tenantId, serviceCode: "SiCepat", observedBps: 1000, now, scheduled: false })).toBe("selisih")
+    expect(await observe({ tenantId: g.tenantId, serviceCode: "SiCepat", observedBps: 2501, now, scheduled: false })).toBe("sesuai")
+  })
+
+  it("an estimate's observations cost two reads and one batch, whatever the number of services; a rule edited meanwhile keeps its state", async () => {
+    const g = await approved("tarifhemat")
+    const services = (await rules(g.admin, g.tenantId)).map((r) => r.service_code)
+    expect(services.length).toBeGreaterThan(10)
+    let reads = 0
+    let batches = 0
+    const db = new Proxy(env.DB, {
+      get(target, prop) {
+        if (prop === "prepare") return (q: string) => (q.startsWith("SELECT") && reads++, target.prepare(q))
+        if (prop === "batch")
+          return async (stmts: D1PreparedStatement[]) => {
+            batches++
+            // An admin edit lands between the read and the write.
+            await target.prepare("UPDATE tenant_discount_rules SET updated_at = updated_at + 1 WHERE tenant_id = ? AND service_code = 'JNE'").bind(g.tenantId).run()
+            return target.batch(stmts)
+          }
+        const v = Reflect.get(target, prop)
+        return typeof v === "function" ? v.bind(target) : v
+      },
+    })
+    const now = Date.now()
+    await env.DB.prepare("UPDATE tenant_discount_rules SET verification_state = 'belum_diterapkan', assigned_bps = 2500, observed_bps = 2000, updated_by = 'admin' WHERE tenant_id = ?").bind(g.tenantId).run()
+    const states = await recordObservations({ ...env, DB: db }, { tenantId: g.tenantId, observed: [...services, "tidak-ada"].map((serviceCode) => ({ serviceCode, bps: 2500 })), now, scheduled: false })
+    expect({ reads, batches }).toEqual({ reads: 2, batches: 1 })
+    expect(states.size).toBe(services.length)
+    expect(states.get("JNE")).toBe("belum_diterapkan")
+    expect(await ruleOf(g.tenantId, "JNE")).toMatchObject({ verification_state: "belum_diterapkan", observed_bps: 2000 })
+    for (const s of services.filter((x) => x !== "JNE")) expect(await ruleOf(g.tenantId, s), s).toMatchObject({ verification_state: "sesuai", observed_bps: 2500 })
+  })
+
+  it("one alert that cannot be sent neither fails the write nor drops the other services' alerts", async () => {
+    const g = await approved("tarifalarm")
+    await env.DB.prepare("UPDATE tenant_discount_rules SET verification_state = 'sesuai', assigned_bps = 2500, updated_by = 'admin' WHERE tenant_id = ?").bind(g.tenantId).run()
+    let claims = 0
+    const db = new Proxy(env.DB, {
+      get(target, prop) {
+        if (prop === "prepare")
+          return (q: string) => {
+            if (q.includes("INTO alert_state") && ++claims === 1) throw new Error("D1 busy")
+            return target.prepare(q)
+          }
+        const v = Reflect.get(target, prop)
+        return typeof v === "function" ? v.bind(target) : v
+      },
+    })
+    const observed = ["JNE", "SiCepat", "JT"].map((serviceCode) => ({ serviceCode, bps: 1000 }))
+    const states = await recordObservations({ ...env, DB: db }, { tenantId: g.tenantId, observed, now: Date.now(), scheduled: false })
+    expect([...states.values()]).toEqual(["selisih", "selisih", "selisih"])
+    const sent = await env.DB.prepare("SELECT alert_key FROM alert_state WHERE instr(alert_key, ?) = 1 ORDER BY alert_key").bind(`discount_selisih.${g.tenantId.toLowerCase()}.`).all<{ alert_key: string }>()
+    expect(sent.results.map((r) => r.alert_key.split(".").at(-1))).toEqual(["jt", "sicepat"])
   })
 
   it("a cargo fixture whose regular and cargo discounts differ verifies strictly against an admin-edited cargo value", async () => {
@@ -385,7 +440,7 @@ describe("DEC-256 partner master schedule, margin split, and standard presets", 
     expect((await ruleOf(g.tenantId, "SiCepatCargo"))).toMatchObject({ assigned_bps: 2500, verification_state: "belum_diterapkan" })
     const sapCargo = await env.DB.prepare("SELECT assigned_bps, updated_by FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = 'SapCargo'").bind(g.tenantId).first<{ assigned_bps: number; updated_by: string | null }>()
     expect(sapCargo).toEqual({ assigned_bps: 2500, updated_by: "system" })
-    expect(await recordObservation(env, { tenantId: g.tenantId, serviceCode: "SapCargo", observedBps: 1500, now: Date.now(), scheduled: false })).toBe("sesuai")
+    expect(await observe({ tenantId: g.tenantId, serviceCode: "SapCargo", observedBps: 1500, now: Date.now(), scheduled: false })).toBe("sesuai")
     expect((await ruleOf(g.tenantId, "SapCargo"))).toMatchObject({ assigned_bps: 1500, observed_bps: 1500, verification_state: "sesuai" })
   })
 })

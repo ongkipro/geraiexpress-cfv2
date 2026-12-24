@@ -64,6 +64,14 @@ probe line reaches it only after `pnpm deploy:prober`.
 
 **Operator checks (TASK-602):** `apps/worker/src/telemetry/checks.ts` evaluates every row of the table below on the `*/5` cron from D1 and each tenant object's read-only `healthSnapshot` (≤ 200 tenants per tick); Public API outcomes are counted per tenant/minute in D1 `public_api_events` (no key or URL) and `IP_NOT_ALLOWED` alerts at once. Alert keys: `issue_reconciliation_rate`, `issue_failed_streak`, `webhook_inbox_age`, `finance_sync_age`, `public_api_ip_not_allowed`, `partner_api_ip_not_allowed`, `partner_api_deactivated`, `partner_api_redirect`, `seller_key_rejected.*`, `public_api_auth_spike`, `public_api_issue_volume_spike`, `relay_down`, `discount_overdue`, `discount_selisih.*`, `email_failure_rate`, `email_bounce_rate`, `hostname_quota`, `hostname_probe.*`, `tenant_recovery`, `tenant_backup_failed`, `tenant_backup_stale`, `media_copy_failed`, `media_copy_stale`, `tenant_object_unreachable`. `issue_failed_streak` names the gerai slug and its newest refusal (journal reason, redacted; TASK-748), and every known issue outcome emits `shipment.issue` with the provider reason as an attribute. Drill: `POST /internal/ops/alert-drill` (OPS_TOKEN) sends one `[DRILL]` message per key (`drill.` prefix, never suppresses a real alert).
 
+**Queue consumers:** a message whose step throws emits `queue.message` (label `queue`; attributes `attempts`, redacted
+error) at `error` severity and is retried; `attempts` above the consumer's `max_retries` means Cloudflare dropped it. No
+alert and no dead-letter queue: a message only points at stored state, and a lost one is repaired or watched from that
+state — webhooks by the inbox alarm and `webhook_inbox_age`, finance by the next cron and `finance_sync_age`, custom domains
+by the 10-min poll, Paket Massal when the batch is next read by the screen or the API (a step without progress for
+5 min is queued again; nothing watches a batch that nobody opens). A step that only waits (throttled, object not ready)
+is retried without an event.
+
 **Alert channel (TASK-110):** the Worker's `*/5` cron runs the operator checks in `apps/worker/src/telemetry/checks.ts`
 and sends each alert once per 30 min per key (`alert_state` in D1) to the `ALERT_WEBHOOK_URL` secret; without it the
 alert is only an `alert.fired` event in Workers Logs. Telemetry events are structured JSON with bounded labels and

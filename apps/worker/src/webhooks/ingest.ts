@@ -2,6 +2,7 @@
 // same transaction → enqueue `{ tenant_id, event_key }` → 200. Unknown or revoked tokens are a bodiless 404.
 import { sha256Hex } from "../crypto"
 import { vaultFor } from "../do/gerai-vault/stub"
+import { retryFailed } from "../telemetry/queue"
 import { PATH_TOKEN_RE, readCappedText } from "./verify"
 
 const MAX_BODY_BYTES = 16 * 1024
@@ -52,8 +53,8 @@ export async function consumeWebhookBatch(batch: MessageBatch<WebhookMessage>, e
       const r = await vaultFor(env, tenant_id).applyWebhook(tenant_id, event_key)
       if (!r.ok && r.refused === "TENANT_NOT_READY") msg.retry({ delaySeconds: 60 })
       else msg.ack()
-    } catch {
-      msg.retry({ delaySeconds: 30 })
+    } catch (e) {
+      retryFailed(env, batch.queue, msg, 30, e)
     }
   }
 }

@@ -41,7 +41,8 @@ export async function refreshSellerVerification(env: Env, now: number): Promise<
   let sellers = 0
   let stopped: string | null = "max_pages"
   for (let page = 1; page <= MAX_PAGES; page++) {
-    if (!(await quotaFor(env).reserve("call", now)).ok) {
+    // The clock of this page, not of the run: each call counts in the minute Mengantar sees it.
+    if (!(await quotaFor(env).reserve("call")).ok) {
       stopped = "rate_limited"
       break
     }

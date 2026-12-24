@@ -114,7 +114,9 @@ Services / Let's Encrypt in CAA; `Blocked` → owner releases the zone hold, the
 > **Implementation note (TASK-505, 2026-11-16):** `apps/worker/src/hostnames/` (`cloudflare.ts` client + local fake,
 > `service.ts` lifecycle). Pro entitlement = `tenants.custom_domain_enabled` (Super Admin, TOTP + reason). Request
 > writes `pending` rows and enqueues `gx-hostnames`; the consumer creates at Cloudflare (D1-throttled 15/min; a lost
-> race deletes its duplicate) and re-reads DCV records 30 s later. Cron: poll every 10 min (`*/5` tick, minute % 10),
+> race deletes its duplicate) and re-reads DCV records 30 s later. Cron: poll every 10 min (`*/5` tick, minute % 10;
+> a `pending` host still without a Cloudflare id 10 min after its request is queued for creation again, and a Cloudflare
+> `429` on create is retried, not recorded as a refusal),
 > reaper + quota at `0 19 * * *`. Probe fetch uses `redirect: manual` and a 10 s timeout. `www` of `root_primary`
 > answers 301 to the root once the root is active; canonical/QR/receipt/API hosts read `primaryHost()` (custom only
 > after a probe). Without a 32-hex `CF_SAAS_ZONE_ID` + token outside local, every Cloudflare call fails closed.
