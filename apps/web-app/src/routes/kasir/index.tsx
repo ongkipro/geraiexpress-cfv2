@@ -640,13 +640,18 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
     } catch (err) {
       if (err instanceof ApiError) {
         setErrors(err.body.field_errors)
-        if (inv?.paid && ["QUOTE_EXPIRED", "PROVIDER_REJECTED", "POS_COD_NOT_ELIGIBLE"].includes(err.body.code)) {
+        if (inv?.paid && ["QUOTE_EXPIRED", "PROVIDER_REJECTED", "POS_COD_NOT_ELIGIBLE", "PICKUP_UNAVAILABLE"].includes(err.body.code)) {
           setMsg(`${err.body.message} Pembayaran sudah tercatat, jangan ditagih lagi. Buka halaman kiriman untuk hitung ulang ongkir atau memilih ekspedisi lain.`)
         } else if (inv && err.body.code === "QUOTE_EXPIRED") {
           // Nothing was collected: drop the expired price, quote again and keep the same courier when it is still offered.
           setFrozen(null)
           preselect.current = sel.card.serviceCode
           setMsg("Ongkir tadi sudah kedaluwarsa dan dihitung ulang; pembayaran belum dicatat. Periksa ringkasan lalu tekan lagi.")
+          void f.submit()
+        } else if (inv && err.body.code === "PICKUP_UNAVAILABLE") {
+          // Nothing was collected and this courier cannot be booked: quote again, so its row says why.
+          setFrozen(null)
+          setMsg(`${err.body.message} Pilih ekspedisi lain.`)
           void f.submit()
         } else setMsg(err.body.message)
       } else setMsg("Gagal memproses. Coba lagi.")

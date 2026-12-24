@@ -91,6 +91,34 @@ test("a changed sender COD payout also stops for confirmation (R2-C)", async ({ 
   expect(d.shipment.dispatch_state).toBe("draft")
 })
 
+// TASK-766: SPX stops picking up at the gerai's area after the quote (the outlet moves to Baleharjo, where the mock says
+// so). Unpaid: the counter quotes again and SPX says why. Paid: never charged twice, the INV page changes the courier.
+for (const paid of [false, true]) {
+  test(`issue refused for no pickup, ${paid ? "after the payment" : "nothing collected"}`, async ({ page }) => {
+    const api = await seeded(page, paid ? "e2e-jaga-jp" : "e2e-jaga-jb")
+    await page.goto(`${APP}/kasir`)
+    await page.getByRole("list", { name: "Pilihan penerima" }).getByRole("button", { name: /Rina Kartika/ }).click()
+    await page.getByLabel(/^Nilai barang/).fill("100000")
+    await page.getByRole("radio", { name: /^SPX Express/ }).click()
+    await parties(page)
+    if (!paid) await page.getByRole("button", { name: "Bayar nanti" }).click()
+    await page.route("**/api/app/shipments/*/dispatch", async (route) => {
+      await api.post(`${APP}/api/app/settings/profile`, { headers: { origin: APP, "content-type": "application/json" }, data: { name: "Gerai Jaga", whatsapp: "081200000000", street: "Jl. Contoh No. 1", areaId: "5fc641c1f8f44b34aa4cbe15", areaLabel: "Baleharjo, Sukodono, Sragen" } })
+      await route.continue()
+    })
+    await primary(page).click()
+    const alert = page.getByRole("alert").filter({ hasText: "Kiriman belum diterbitkan.", visible: true })
+    await expect(alert).toContainText("Tidak tersedia: kurir tidak menjemput di wilayah gerai.")
+    if (paid) await expect(alert).toContainText("Pembayaran sudah tercatat, jangan ditagih lagi.")
+    else {
+      await expect(alert).toContainText("Pilih ekspedisi lain.")
+      await expect(page.locator("#kurir-spx")).toContainText("kurir tidak menjemput")
+      await expect(primary(page)).toHaveCount(0)
+    }
+    await page.screenshot({ path: test.info().outputPath("tolak-jemput.png") })
+  })
+}
+
 // Sol R1-1: while a press waits, the parties are locked; an edit that stales the quote supersedes the held freeze —
 // its answer (even a re-priced one) never republishes the checkout; and no party, no freeze.
 test("Sol R1-1: a superseded held freeze never republishes checkout; parties lock while pending; no recipient, no freeze", async ({ page }) => {
