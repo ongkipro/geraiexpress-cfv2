@@ -141,9 +141,16 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
   )
 
   // The tabs can be wider than the pane (large counts, 125% text) and scroll without a scrollbar: keep the active one in view.
+  // Only the tab list moves: scrollIntoView would also pull a scrolled phone page back up when the counts change.
   const tabs = useRef<HTMLDivElement>(null)
   useEffect(() => {
-    tabs.current?.querySelector('[role="tab"][aria-selected="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest" })
+    const bar = tabs.current
+    const active = bar?.querySelector('[role="tab"][aria-selected="true"]')
+    if (!bar || !active) return
+    const b = bar.getBoundingClientRect()
+    const a = active.getBoundingClientRect()
+    if (a.left < b.left) bar.scrollLeft -= b.left - a.left
+    else if (a.right > b.right) bar.scrollLeft += a.right - b.right
   }, [tab, data?.counts, layout])
 
   const callouts = <SyncCallouts data={data} owner={owner} syncError={syncError} now={now} />

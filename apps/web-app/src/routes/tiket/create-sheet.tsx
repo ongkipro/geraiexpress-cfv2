@@ -115,9 +115,11 @@ function CreateForm({ initial, canCreate, suggested, onDone }: { initial: Ticket
       // The ticket already existed and Mengantar added nothing to it: keep the message as that ticket's reply draft.
       if (r.messageSent === false) {
         const key = draftKey(w.tenant.id, w.user.id, r.ticket.ticketId)
-        writeDraft(key, joinDraft(readDraft(key), body.message))
+        // A locked ticket has no reply field, so there is nowhere to keep the message.
+        const locked = r.ticket.isForceClosed
+        if (!locked) writeDraft(key, joinDraft(readDraft(key), body.message))
         toast.warning("Tiket jenis ini sudah ada. Pesan Anda belum terkirim.", {
-          description: `Pesan disimpan di kolom balasan. Periksa lalu kirim sebagai balasan.${a.urls.length ? " Lampiran perlu ditambahkan lagi." : ""}`,
+          description: locked ? "Tiket itu ditutup karena klaim disetujui penuh, jadi tidak bisa dibalas." : `Pesan disimpan di kolom balasan. Periksa lalu kirim sebagai balasan.${a.urls.length ? " Lampiran perlu ditambahkan lagi." : ""}`,
           duration: 12_000,
         })
       }

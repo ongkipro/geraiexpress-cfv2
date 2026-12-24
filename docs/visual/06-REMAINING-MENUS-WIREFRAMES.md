@@ -191,7 +191,7 @@ Lampiran         [📎 Tambah foto/video]  Foto ≤ 2 MB (JPG, PNG) · Video ≤
 
 Ineligible types are shown disabled with the reason (`Klaim retur hanya untuk status RTS`, `Belum ada resi`); after
 submit the sheet closes on the new ticket. When that ticket already existed and the message was not added, a notice says so
-and the message waits in its reply field. Entry points: `Detail Kiriman › Tiket` (its tickets or `Buat Tiket`) and the
+and the message waits in its reply field (a locked ticket has none, so the notice says it cannot be replied to). Entry points: `Detail Kiriman › Tiket` (its tickets or `Buat Tiket`) and the
 `Kendala & Klaim` row action (spec 04 §4.7).
 
 ### 5.5 States
