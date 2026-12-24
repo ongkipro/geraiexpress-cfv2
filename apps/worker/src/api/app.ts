@@ -18,7 +18,8 @@ import { geocodeIndonesia } from "../lib/geocode"
 import { projectFor } from "../dto/projection"
 import { escposBytes, initials, labelsPdf, labelSvg, proofPage, qrSvg, receiptLines, renderPdf, renderSvg, rollLines, rollText, suratJalanPdf } from "@gx/thermal-print"
 import { resolvePartnerClient } from "../mengantar/factory"
-import { cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
+import { MoneyRuleError } from "@gx/domain/money"
+import { absorbShortfall, cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import type { ContactOp, GeraiVaultDO, TicketsOp } from "../do/gerai-vault"
 import { checkAttachment, parseCreate, parseReply, TICKET_COPY, TICKET_TABS, VIDEO_MAX_BYTES, type ListQuery as TicketListQuery, type TicketTab } from "../do/gerai-vault/tickets"
 import { FINANCE_KINDS, type FinanceKind } from "../do/gerai-vault/finance/lists"
@@ -434,11 +435,16 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   // INV page: re-quote an INV that is not issued yet (quote expired, refused by Mengantar, or another courier wanted).
   // Weight, COD and add-ons come from the frozen quote, the destination from the attached recipient. Without
   // `serviceCode` it lists today's cards; with it, the card is frozen only while its customer amounts are the ones the
-  // operator saw. A paid INV keeps its payment, so only an equal counter amount is accepted.
+  // operator saw. A paid INV keeps its payment, so only an equal counter amount is accepted; for a higher one the owner
+  // may send `absorbIdr`, exactly the difference on screen, and the gerai bears it as outlet-funded promo.
   r("POST", "/shipments/:slug/requote", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const slug = slugParam(c)
     const b = await body(c)
+    if (b.absorbIdr !== undefined) {
+      if (m.role !== "gerai_admin") throw new AppError(403, "OWNER_ONLY", "Hanya pemilik gerai yang bisa menanggung selisih ongkir. Minta pemilik membuka kiriman ini, atau batalkan pembayaran lama lalu catat pembayaran baru.")
+      if (!Number.isSafeInteger(b.absorbIdr) || Number(b.absorbIdr) <= 0) throw new AppError(422, "INVALID_AMOUNT", "Nominal selisih tidak valid. Hitung ulang ongkir lalu pilih lagi.")
+    }
     const actorId = c.get("session").user.id
     const vault = vaultFor(c.env, m.tenantId)
     const d = await vault.shipmentDetail(m.tenantId, slug, actorId)
@@ -459,7 +465,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
         codGoodsIdr: old.cod_goods_amount_idr,
         packingIdr: old.packing_addon_idr,
         serviceFeeIdr: old.counter_service_fee_idr,
-        promoIdr: old.promo_discount_idr,
+        promoIdr: d.value.ownPromoIdr,
         declaredValueIdr: old.declared_value_idr,
         dangerousGoods: old.is_dangerous_goods === 1,
       },
@@ -472,8 +478,23 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const card = q.cards.find((x) => x.serviceCode === b.serviceCode && x.available)
     if (!card) throw new AppError(409, "SERVICE_UNAVAILABLE", "Layanan ini tidak tersedia lagi. Pilih ekspedisi lain.")
     const f = card.flow
-    if (b.counterDueIdr !== f.counterDueIdr || b.codCollectionTotalIdr !== f.codCollectionTotalIdr || b.senderCodPayableIdr !== f.senderCodPayableIdr) throw new AppError(409, "PRICE_CHANGED", "Ongkir baru saja berubah dan belum dipakai. Hitung ulang lalu pilih lagi.")
-    const frozen = await vault.freezeQuote(m.tenantId, frozenFrom(slug, q, card), { actorId })
+    const moved = () => new AppError(409, "PRICE_CHANGED", "Ongkir baru saja berubah dan belum dipakai. Hitung ulang lalu pilih lagi.")
+    const paymentChanged = () => new AppError(409, "PAYMENT_CHANGED", "Pembayaran INV ini sudah berubah, jadi selisihnya belum ditanggung gerai. Muat ulang halaman ini.")
+    if (b.counterDueIdr !== f.counterDueIdr || b.codCollectionTotalIdr !== f.codCollectionTotalIdr || b.senderCodPayableIdr !== f.senderCodPayableIdr) throw moved()
+    let chosen = { q, card }
+    const absorbedIdr = b.absorbIdr as number | undefined
+    if (absorbedIdr !== undefined) {
+      if (paidIdr === null) throw paymentChanged()
+      try {
+        chosen = absorbShortfall(q, card, absorbedIdr)
+      } catch (err) {
+        if (err instanceof MoneyRuleError) throw new AppError(422, err.code, err.userMessage)
+        throw err
+      }
+      if (chosen.card.flow.counterDueIdr !== paidIdr) throw moved()
+    }
+    const frozen = await vault.freezeQuote(m.tenantId, frozenFrom(slug, chosen.q, chosen.card), { actorId, absorbedIdr })
+    if (!frozen.ok && frozen.refused === "PAYMENT_CHANGED") throw paymentChanged()
     if (!frozen.ok && frozen.refused === "PAID_AMOUNT_DIFFERS") throw new AppError(409, "PAID_AMOUNT_DIFFERS", "Tagihan baru berbeda dengan pembayaran yang sudah tercatat, jadi ongkir belum diganti. Batalkan pembayaran lama dulu, lalu hitung ulang ongkir dan catat pembayaran baru.")
     if (!frozen.ok && frozen.refused === "SHIPMENT_LOCKED") throw locked()
     if (!frozen.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")

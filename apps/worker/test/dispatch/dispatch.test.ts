@@ -917,6 +917,142 @@ describe("INV page re-quote (expired or refused INV)", () => {
   })
 })
 
+// The customer paid in time, the resi was not issued, and today's price is higher: the gerai may bear the difference (spec 03 §1.1).
+describe("the gerai bears the price difference of a paid INV", () => {
+  type Card = { serviceCode: string; available: boolean; counterDueIdr: number; codCollectionTotalIdr: number; senderCodPayableIdr: number; estimatedProfitIdr?: number }
+  type T = Awaited<ReturnType<typeof checkoutGerai>>
+  type Err = { error: { code: string; message: string } }
+  const requote = (cookie: string, slug: string, b: unknown = {}) => post(`/shipments/${slug}/requote`, cookie, b)
+  const cards = async (cookie: string, slug: string) => ((await (await requote(cookie, slug)).json()) as { data: { cards: Card[]; paidIdr: number | null } }).data
+  const card = async (cookie: string, slug: string, code: string) => (await cards(cookie, slug)).cards.find((c) => c.serviceCode === code)!
+  const refusal = async (r: Response) => ({ status: r.status, code: ((await r.json()) as Err).error.code })
+  const audits = (vault: T["vault"]) =>
+    runInDurableObject(vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ actor_id: string; metadata_json: string }>("SELECT actor_id, metadata_json FROM audit_logs WHERE action = 'shipment.requote' ORDER BY rowid").toArray().map((a): Record<string, unknown> => ({ actor: a.actor_id, ...(JSON.parse(a.metadata_json) as Record<string, unknown>) })))
+  const quotes = (vault: T["vault"]) => runInDurableObject(vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM quote_snapshots").one().n)
+  /** Paid by QRIS at J&T (Rp12.500 + packing Rp3.000), not issued, quote expired. */
+  const paidInv = async (name: string, quote: Record<string, unknown> = {}) => {
+    const t = await checkoutGerai(name)
+    const slug = await readyInv(t, quote)
+    expect((await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `pay-${slug}`)).status).toBe(200)
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE quote_snapshots SET expires_at = 1"))
+    return { t, slug, before: await detail(t.cookie, slug) }
+  }
+  const cashier = async (t: T, name: string) => {
+    const k = await appUser(`${name}@contoh.test`)
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    return k
+  }
+
+  it("owner: a higher price is absorbed as promo, the receipt and the paid amount stay, the margin drops by exactly X, and it is audited", async () => {
+    const { t, slug, before } = await paidInv("tanggungsatu")
+    const sc = await card(t.cookie, slug, "SiCepat")
+    const x = sc.counterDueIdr - 15_500
+    expect(x).toBe(500)
+    expect((await requote(t.cookie, slug, { ...sc, absorbIdr: x })).status).toBe(200)
+    const d = await detail(t.cookie, slug)
+    expect(d.shipment).toMatchObject({ service_code: "SiCepat", publish_shipping_idr: 13_000, promo_discount_idr: x, counter_due_idr: 15_500, counter_total_paid_idr: 15_500, counter_payment_status: "paid", dispatch_state: "draft" })
+    expect(d.shipment.estimated_profit_idr).toBe(sc.estimatedProfitIdr! - x)
+    expect(d.receipts).toEqual(before.receipts)
+    const log = await audits(t.vault)
+    expect(log).toHaveLength(1)
+    expect(log[0]).toMatchObject({ slug, service: "SiCepat", due: 15_500, paid: true, absorbed: x })
+    expect(log[0]!.actor).toBeTruthy()
+    // A second tap of the same click never adds X twice.
+    expect((await requote(t.cookie, slug, { ...sc, absorbIdr: x })).status).toBe(200)
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ promo_discount_idr: x, counter_due_idr: 15_500 })
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    expect(await detail(t.cookie, slug)).toMatchObject({ shipment: { dispatch_state: "issued" }, receipts: before.receipts })
+  })
+
+  it("never automatic: without the owner's click the higher price stays refused and nothing is written", async () => {
+    const { t, slug } = await paidInv("tanggungdua")
+    const sc = await card(t.cookie, slug, "SiCepat")
+    const n = await quotes(t.vault)
+    expect(await refusal(await requote(t.cookie, slug, sc))).toEqual({ status: 409, code: "PAID_AMOUNT_DIFFERS" })
+    for (const bad of [0, -1, 1.5, "500", null]) expect(await refusal(await requote(t.cookie, slug, { ...sc, absorbIdr: bad }))).toEqual({ status: 422, code: "INVALID_AMOUNT" })
+    expect(await quotes(t.vault)).toBe(n)
+    expect(await audits(t.vault)).toEqual([])
+  })
+
+  it("Kasir is refused, told to ask the owner, and sees no cost or margin", async () => {
+    const { t, slug, before } = await paidInv("tanggungkasir")
+    const k = await cashier(t, "kasir.tanggung")
+    const list = await cards(k.cookie, slug)
+    expect(ownerOnlyKeysIn(list)).toEqual([])
+    const sc = list.cards.find((c) => c.serviceCode === "SiCepat")!
+    const r = await requote(k.cookie, slug, { ...sc, absorbIdr: 500 })
+    expect(r.status).toBe(403)
+    const e = ((await r.json()) as Err).error
+    expect(e.code).toBe("OWNER_ONLY")
+    expect(e.message).toContain("Minta pemilik")
+    expect(await detail(t.cookie, slug)).toEqual({ ...before, serverNow: expect.any(Number) })
+    // After the owner absorbed it, the Kasir issues the resi and still sees customer amounts only.
+    expect((await requote(t.cookie, slug, { ...sc, absorbIdr: 500 })).status).toBe(200)
+    const seen = await detail(k.cookie, slug)
+    expect(seen.shipment).toMatchObject({ promo_discount_idr: 500, counter_due_idr: 15_500 })
+    expect(ownerOnlyKeysIn(seen)).toEqual([])
+    expect((await post(`/shipments/${slug}/dispatch`, k.cookie, {})).status).toBe(200)
+  })
+
+  it("X above the promo cap is refused, for Non-COD and for COD where the promo covers only packing and service fee", async () => {
+    for (const [name, quote, cap] of [["tanggungbatas", {}, 16_000], ["tanggungcod", { mode: "buyer_bears_fee", codGoodsIdr: 150_000 }, 3_000]] as const) {
+      const { t, slug } = await paidInv(name, quote)
+      const sc = await card(t.cookie, slug, "SiCepat")
+      expect(sc.counterDueIdr).toBe(cap)
+      const n = await quotes(t.vault)
+      expect(await refusal(await requote(t.cookie, slug, { ...sc, absorbIdr: cap + 1 }))).toEqual({ status: 422, code: "PROMO_EXCEEDS_DUE" })
+      expect(await quotes(t.vault)).toBe(n)
+    }
+  })
+
+  it("an amount that is not exactly today's difference → PRICE_CHANGED; equal and lower prices behave as before", async () => {
+    const { t, slug, before } = await paidInv("tanggunggeser")
+    const all = await cards(t.cookie, slug)
+    const by = (c: string) => all.cards.find((x) => x.serviceCode === c)!
+    const moved = { status: 409, code: "PRICE_CHANGED" }
+    // The price moved again: the screen showed Rp200 less, with the difference that belonged to it.
+    expect(await refusal(await requote(t.cookie, slug, { ...by("SiCepat"), counterDueIdr: by("SiCepat").counterDueIdr - 200, absorbIdr: 300 }))).toEqual(moved)
+    expect(await refusal(await requote(t.cookie, slug, { ...by("SiCepat"), absorbIdr: 499 }))).toEqual(moved)
+    expect(await refusal(await requote(t.cookie, slug, { ...by("SiCepat"), absorbIdr: 501 }))).toEqual(moved)
+    expect(await refusal(await requote(t.cookie, slug, { ...by("JT"), absorbIdr: 1 }))).toEqual(moved)
+    expect(await refusal(await requote(t.cookie, slug, { ...by("JNE"), absorbIdr: 500 }))).toEqual(moved)
+    expect(await detail(t.cookie, slug)).toEqual({ ...before, serverNow: expect.any(Number) })
+    expect(await refusal(await requote(t.cookie, slug, by("JNE")))).toEqual({ status: 409, code: "PAID_AMOUNT_DIFFERS" })
+    expect((await requote(t.cookie, slug, by("JT"))).status).toBe(200)
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ promo_discount_idr: 0, counter_due_idr: 15_500 })
+    expect((await audits(t.vault))[0]).not.toHaveProperty("absorbed")
+  })
+
+  it("an absorbed difference is not carried into the next re-quote; the outlet's own promo is", async () => {
+    const { t, slug } = await paidInv("tanggungulang", { promoIdr: 500 })
+    const sc = await card(t.cookie, slug, "SiCepat")
+    expect((await requote(t.cookie, slug, { ...sc, absorbIdr: sc.counterDueIdr - 15_000 })).status).toBe(200)
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ promo_discount_idr: 1_000, counter_due_idr: 15_000 })
+    // J&T is again at the paid amount, not "Rp500 too much".
+    expect((await card(t.cookie, slug, "JT")).counterDueIdr).toBe(15_000)
+    expect((await card(t.cookie, slug, "SiCepat")).counterDueIdr).toBe(sc.counterDueIdr)
+    await post(`/shipments/${slug}/payment`, t.cookie, { op: "void_payment", reason: "ganti ekspedisi" }, `void-${slug}`)
+    // The void alone keeps the bill (a payment entered with the wrong method is recorded again at the same amount).
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ counter_due_idr: 15_000, counter_payment_status: "unpaid" })
+    // Nothing is paid any more, so there is no difference to bear; the next customer payment is the full price.
+    expect(await refusal(await requote(t.cookie, slug, { ...sc, absorbIdr: 500 }))).toEqual({ status: 409, code: "PAYMENT_CHANGED" })
+    expect((await requote(t.cookie, slug, sc)).status).toBe(200)
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ promo_discount_idr: 500, counter_due_idr: sc.counterDueIdr, counter_payment_status: "unpaid" })
+  })
+
+  it("a payment voided while the quote runs: the object never puts the difference on an unpaid INV", async () => {
+    const { t, slug } = await paidInv("tanggungbalap")
+    const { frozenFrom, parseQuoteInput, runQuote } = await import("../../src/pricing/quote/service")
+    const q = await runQuote(env, t.tenantId, parseQuoteInput({ destinationAreaId: DEST, weightGram: 1000, mode: "none", packingIdr: 3000, promoIdr: 500 }, ORIGIN), Date.now())
+    await post(`/shipments/${slug}/payment`, t.cookie, { op: "void_payment", reason: "batal bayar" }, `void-${slug}`)
+    expect(await t.vault.freezeQuote(t.tenantId, frozenFrom(slug, q, q.cards.find((c) => c.serviceCode === "SiCepat")!), { actorId: "u", absorbedIdr: 500 })).toMatchObject({ ok: false, refused: "PAYMENT_CHANGED" })
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ service_code: "JT", promo_discount_idr: 0 })
+  })
+})
+
 describe("rate limits and projection", () => {
   it("per-tenant issue and cancel rate limits (20/min) in the object", async () => {
     const t = await checkoutGerai("lajusatu")

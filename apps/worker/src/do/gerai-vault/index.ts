@@ -193,6 +193,8 @@ export type FrozenQuote = {
 export interface ShipmentDetail {
   shipment: Record<string, SqlStorageValue>
   quote: Record<string, SqlStorageValue> | null
+  /** Counter promo of this INV without any price difference the gerai bore on an earlier re-quote (spec 03 §1.1). */
+  ownPromoIdr: number
   sender: SenderRow | null
   recipient: RecipientRow | null
   receipts: Receipt[]
@@ -1057,16 +1059,18 @@ export class GeraiVaultDO extends DurableObject<Env> {
   /**
    * Stores a server-computed frozen quote for an allocated INV slug (TASK-304 dispatch sends these values). `requote`
    * (the INV page) also accepts an INV Mengantar refused, and a paid one only when the counter amount stays exactly what
-   * was paid: the recorded payment is never changed here.
+   * was paid: the recorded payment is never changed here. `absorbedIdr` is the part of the promo with which the gerai
+   * bears a higher price for an INV already paid: it can be added only while the INV is paid, and it is audited. A void
+   * keeps it on the bill until the next re-quote, so a payment recorded with the wrong method can be entered again.
    */
-  async freezeQuote(tenantId: string, snap: FrozenQuote, requote: { actorId: string } | null = null): Promise<VaultResult<string> | { ok: false; refused: "UNKNOWN_SLUG" | "SHIPMENT_LOCKED" | "PAID_AMOUNT_DIFFERS" }> {
+  async freezeQuote(tenantId: string, snap: FrozenQuote, requote: { actorId: string; absorbedIdr?: number } | null = null): Promise<VaultResult<string> | { ok: false; refused: "UNKNOWN_SLUG" | "SHIPMENT_LOCKED" | "PAID_AMOUNT_DIFFERS" | "PAYMENT_CHANGED" }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     if (!slugTaken(this.ctx.storage, snap.shipment_slug)) return { ok: false, refused: "UNKNOWN_SLUG" }
     const sql = this.ctx.storage.sql
     const id = crypto.randomUUID()
     const cols = Object.keys(snap) as (keyof FrozenQuote)[]
-    return this.ctx.storage.transactionSync((): VaultResult<string> | { ok: false; refused: "SHIPMENT_LOCKED" | "PAID_AMOUNT_DIFFERS" } => {
+    return this.ctx.storage.transactionSync((): VaultResult<string> | { ok: false; refused: "SHIPMENT_LOCKED" | "PAID_AMOUNT_DIFFERS" | "PAYMENT_CHANGED" } => {
       // Re-quoting is allowed only while the INV is an unpaid draft; then the draft follows the new quote, so the
       // counter amount, courier and weight can never disagree with what is dispatched.
       const cur = sql.exec<{ dispatch_state: string; counter_payment_status: string; counter_due_idr: number; mengantar_order_code: string | null }>("SELECT dispatch_state, counter_payment_status, counter_due_idr, mengantar_order_code FROM shipments WHERE slug = ?", snap.shipment_slug).toArray()[0]
@@ -1079,6 +1083,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (cur && sql.exec("SELECT 1 FROM api_key_spend WHERE slug = ?", snap.shipment_slug).toArray().length) return { ok: false, refused: "SHIPMENT_LOCKED" }
       // A dispatch that already read this draft's quote (awaiting key/pickup) owns it until it journals or gives up.
       if (this.dispatching.has(snap.shipment_slug)) return { ok: false, refused: "SHIPMENT_LOCKED" }
+      if (requote?.absorbedIdr && !paid) return { ok: false, refused: "PAYMENT_CHANGED" }
       if (cur && paid && cur.counter_due_idr !== snap.counter_due_idr) return { ok: false, refused: "PAID_AMOUNT_DIFFERS" }
       sql.exec(`INSERT INTO quote_snapshots (id, tenant_id, ${cols.join(", ")}) VALUES (?, ?, ${cols.map(() => "?").join(", ")})`, id, tenantId, ...cols.map((c) => snap[c] as SqlStorageValue))
       if (cur) {
@@ -1103,7 +1108,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
            WHERE shipment_slug = ?`,
           snap.service_code, snap.publish_shipping_idr, snap.cod_fee_idr, snap.counter_due_idr, snap.cod_collection_total_idr, snap.sender_cod_payable_idr, snap.estimated_margin_idr, snap.shipment_slug,
         )
-        this.audit(tenantId, Date.now(), "user", requote.actorId, "shipment.requote", { slug: snap.shipment_slug, service: snap.service_code, due: snap.counter_due_idr, paid })
+        this.audit(tenantId, Date.now(), "user", requote.actorId, "shipment.requote", { slug: snap.shipment_slug, service: snap.service_code, due: snap.counter_due_idr, paid, ...(requote.absorbedIdr ? { absorbed: requote.absorbedIdr } : {}) })
       }
       return { ok: true, value: id }
     })
@@ -1168,6 +1173,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
       value: {
         shipment: s,
         quote: q as unknown as Record<string, SqlStorageValue> | null,
+        // lazy: the smallest promo this INV was ever quoted with, as only a borne difference raises it and no screen edits
+        // a promo; an editable promo needs its own column for the borne part.
+        ownPromoIdr: sql.exec<{ v: number | null }>("SELECT MIN(promo_discount_idr) AS v FROM quote_snapshots WHERE shipment_slug = ?", slug).one().v ?? 0,
         sender: hidden ? null : s.sender_contact_id ? readSender(sql, String(s.sender_contact_id)) : null,
         recipient: s.recipient_contact_id ? readRecipient(sql, String(s.recipient_contact_id)) : null,
         receipts: receiptsFor(sql, slug),

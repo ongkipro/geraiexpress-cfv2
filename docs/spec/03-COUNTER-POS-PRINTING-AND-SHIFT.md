@@ -70,6 +70,19 @@ and recipients can be added in a Sheet without leaving the screen.
   accepted, and the resi is issued without collecting again. A different amount is refused (`PAID_AMOUNT_DIFFERS`) and
   the screen states the difference; the operator voids the old payment, re-quotes and records the new payment. Nothing
   adjusts a recorded payment automatically.
+- **Higher price after payment — the gerai bears it:** the customer paid the price shown, so the gerai owner may take the
+  difference `X = new counter due − amount paid`. Owner only, one inline confirmation that names `X` and the estimated
+  margin left (a loss is said), never automatic. The same re-quote call carries `absorbIdr = X`; `X` is added to the
+  outlet-funded promo (spec 02 §2), so the amount due equals the amount paid, no receipt is written or changed, and
+  `Estimasi Laba` drops by exactly `X`. Refusals write nothing: Kasir `403 OWNER_ONLY` (told to ask the owner), above
+  the promo cap `422 PROMO_EXCEEDS_DUE`, not exactly today's difference `409 PRICE_CHANGED`, payment voided meanwhile
+  `409 PAYMENT_CHANGED`. Audited as `shipment.requote` with `absorbed`.
+  - `X` belongs to that quote only: the next re-quote compares and prices without it, so a later drop is not shown as
+    money owed to the customer, and a customer who pays anew after a void and a re-quote pays the full price. A void alone
+    keeps the bill as it was (as for any promo), so a payment recorded with the wrong method can be entered again.
+  - An equal price is used directly; a lower one keeps the void flow, and the gerai settles the excess at its own counter.
+  - COD: the counter due holds only packing, service fee and promo, so a new tariff does not change it and there is no
+    difference to bear here.
 - **Amount on screen:** the counter sends the amount it showed (`expectedDueIdr`, for a batch `expectedTotalIdr`); if the
   bill changed meanwhile the payment is refused (`AMOUNT_CHANGED`) and nothing is recorded. The batch payment asks only
   for INVs still unpaid (`totals.outstanding`); an INV paid on its own page is not collected again.

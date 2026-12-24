@@ -387,7 +387,7 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
       </div>
       <div className="flex flex-col gap-4 md:gap-5">
         <Summary d={d} owner={owner} />
-        {busy ? null : <RequoteCard s={s} expired={expired} pending={pending} act={act} />}
+        {busy ? null : <RequoteCard s={s} owner={owner} expired={expired} pending={pending} act={act} />}
         <SectionCard id="bayar" icon={BanknoteIcon} title="Pembayaran loket">
           <div className="flex flex-col gap-3">
           {alreadyPaid ? (
@@ -444,15 +444,18 @@ interface Requote { cards: QuoteCard[]; serviceCode: string; paidIdr: number | n
 /**
  * Re-quote an INV that is not issued yet: its quote expired, Mengantar refused it, or the customer wants another courier.
  * A recorded payment is never changed: with one, only a service with the same counter amount can be used directly; any
- * other shows the difference and needs the old payment voided first.
+ * other shows the difference. For a higher one the owner may let the gerai bear it (inline, exact amount, never by
+ * itself); otherwise the old payment is voided first.
  */
-function RequoteCard({ s, expired, pending, act }: { s: Detail["shipment"]; expired: boolean; pending: boolean; act: Act }) {
+function RequoteCard({ s, owner, expired, pending, act }: { s: Detail["shipment"]; owner: boolean; expired: boolean; pending: boolean; act: Act }) {
   const [list, setList] = useState<Requote | null>(null)
+  const [asking, setAsking] = useState<string | null>(null)
   const paid = s.counter_payment_status === "paid" ? s.counter_due_idr : null
   const cod = s.cod_fee_mode !== "none"
   const price = (c: QuoteCard) => (cod ? c.codCollectionTotalIdr : c.counterDueIdr)
   const cards = (list?.cards ?? []).filter((c) => c.available).sort((a, b) => price(a) - price(b))
   async function load() {
+    setAsking(null)
     try {
       setList(await api<Requote>(`/shipments/${s.slug}/requote`, { body: {} }))
     } catch (err) {
@@ -460,10 +463,13 @@ function RequoteCard({ s, expired, pending, act }: { s: Detail["shipment"]; expi
       throw err
     }
   }
-  const use = async (c: QuoteCard) => {
-    const body = { serviceCode: c.serviceCode, counterDueIdr: c.counterDueIdr, codCollectionTotalIdr: c.codCollectionTotalIdr, senderCodPayableIdr: c.senderCodPayableIdr }
+  const use = async (c: QuoteCard, absorbIdr?: number) => {
+    const body = { serviceCode: c.serviceCode, counterDueIdr: c.counterDueIdr, codCollectionTotalIdr: c.codCollectionTotalIdr, senderCodPayableIdr: c.senderCodPayableIdr, absorbIdr }
     // Used or refused (the price moved), the list on screen is spent.
-    await act(() => api(`/shipments/${s.slug}/requote`, { body }), `Ongkir diperbarui: ${c.name}, bayar di loket ${rp(c.counterDueIdr)}.`)
+    await act(
+      () => api(`/shipments/${s.slug}/requote`, { body }),
+      absorbIdr ? `Ongkir diperbarui: ${c.name}. Selisih ${rp(absorbIdr)} ditanggung gerai, pelanggan tidak ditagih lagi.` : `Ongkir diperbarui: ${c.name}, bayar di loket ${rp(c.counterDueIdr)}.`,
+    )
     setList(null)
   }
   return (
@@ -483,7 +489,7 @@ function RequoteCard({ s, expired, pending, act }: { s: Detail["shipment"]; expi
         </div>
         {list && paid !== null ? (
           <p className="text-base md:text-sm text-muted-foreground">
-            Sudah dibayar <strong className="text-foreground tabular-nums">{rp(paid)}</strong>. Ekspedisi dengan tagihan yang sama bisa langsung dipakai tanpa menagih lagi. Bila tagihannya berbeda, batalkan pembayaran lama dulu (di bagian Pembayaran loket), pakai ekspedisinya, lalu catat pembayaran baru.
+            Sudah dibayar <strong className="text-foreground tabular-nums">{rp(paid)}</strong>. Ekspedisi dengan tagihan yang sama bisa langsung dipakai tanpa menagih lagi. {cards.some((c) => c.counterDueIdr > paid) ? (owner ? "Bila tagihannya lebih besar, gerai bisa menanggung selisihnya. " : "Bila tagihannya lebih besar, minta pemilik gerai menanggung selisihnya dari halaman ini. ") : ""}Cara lain untuk tagihan yang berbeda: batalkan pembayaran lama dulu (di bagian Pembayaran loket), pakai ekspedisinya, lalu catat pembayaran baru.
           </p>
         ) : null}
         {list && cards.length === 0 ? <p className="text-base md:text-sm text-muted-foreground">Tidak ada ekspedisi yang tersedia untuk kiriman ini. Batalkan pembayaran dan kiriman ini, lalu buat kiriman baru.</p> : null}
@@ -491,15 +497,39 @@ function RequoteCard({ s, expired, pending, act }: { s: Detail["shipment"]; expi
           <ul aria-label="Ekspedisi yang tersedia" className="divide-y rounded-lg border">
             {cards.map((c) => {
               const diff = paid === null ? 0 : c.counterDueIdr - paid
+              const absorb = owner && diff > 0
+              const profit = c.estimatedProfitIdr
               return (
-                <li key={c.serviceCode} className="flex items-center justify-between gap-3 px-3 py-2">
-                  <div className="min-w-0 text-base md:text-sm">
-                    <p className="font-medium">{c.name}{c.serviceCode === list?.serviceCode ? <span className="font-normal text-muted-foreground"> · dipakai sekarang</span> : null}</p>
-                    <p className="text-muted-foreground tabular-nums">Bayar di loket {rp(c.counterDueIdr)}{cod ? ` · ditagih ke penerima ${rp(c.codCollectionTotalIdr)}` : ""}{cod && s.cod_fee_mode !== "dfod" ? ` · cair ke pengirim ${rp(c.senderCodPayableIdr)}` : ""}{c.eta ? ` · ${c.eta}` : ""}</p>
-                    {c.minipack ? <p className="text-sm text-warn md:text-xs">Minipack: maks. 0,3 kg, lebih berat dibatalkan Lion</p> : null}
-                    {diff ? <p className="font-medium text-warn tabular-nums">{diff > 0 ? `Kurang ${rp(diff)}` : `Lebih ${rp(-diff)}`} dari yang sudah dibayar</p> : null}
+                <li key={c.serviceCode} className="px-3 py-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="min-w-0 text-base md:text-sm">
+                      <p className="font-medium">{c.name}{c.serviceCode === list?.serviceCode ? <span className="font-normal text-muted-foreground"> · dipakai sekarang</span> : null}</p>
+                      <p className="text-muted-foreground tabular-nums">Bayar di loket {rp(c.counterDueIdr)}{cod ? ` · ditagih ke penerima ${rp(c.codCollectionTotalIdr)}` : ""}{cod && s.cod_fee_mode !== "dfod" ? ` · cair ke pengirim ${rp(c.senderCodPayableIdr)}` : ""}{c.eta ? ` · ${c.eta}` : ""}</p>
+                      {c.minipack ? <p className="text-sm text-warn md:text-xs">Minipack: maks. 0,3 kg, lebih berat dibatalkan Lion</p> : null}
+                      {diff ? <p className="font-medium text-warn tabular-nums">{diff > 0 ? `Kurang ${rp(diff)}` : `Lebih ${rp(-diff)}`} dari yang sudah dibayar</p> : null}
+                    </div>
+                    {absorb ? (
+                      <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={`Tanggung selisih ${c.name}`} aria-expanded={asking === c.serviceCode} disabled={pending} onClick={() => setAsking(asking === c.serviceCode ? null : c.serviceCode)}>Tanggung selisih</Button>
+                    ) : (
+                      <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={`Pakai ${c.name}`} disabled={pending || diff !== 0} onClick={() => void use(c)}>Pakai</Button>
+                    )}
                   </div>
-                  <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={`Pakai ${c.name}`} disabled={pending || diff !== 0} onClick={() => void use(c)}>Pakai</Button>
+                  {absorb && asking === c.serviceCode ? (
+                    <div role="group" aria-label={`Gerai tanggung selisih ${c.name}`} className="mt-2 flex flex-col gap-2 border-t pt-3 pb-1 text-base md:text-sm">
+                      <p>
+                        Pelanggan tidak ditagih lagi dan bukti bayarnya tetap {rp(paid ?? 0)}. Selisih <strong className="whitespace-nowrap tabular-nums">{rp(diff)}</strong> dicatat sebagai promo dari gerai.
+                      </p>
+                      {profit === undefined ? null : (
+                        <p className={`tabular-nums ${profit - diff < 0 ? "font-medium text-danger" : "text-muted-foreground"}`}>
+                          Estimasi laba INV ini: <span className="whitespace-nowrap">{rp(profit)}</span> − <span className="whitespace-nowrap">{rp(diff)}</span> = <span className="whitespace-nowrap">{rp(profit - diff)}</span>{profit - diff < 0 ? ". Gerai rugi di INV ini." : "."}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap gap-2">
+                        <Button type="button" className="tabular-nums" disabled={pending} onClick={() => void use(c, diff)}>Gerai tanggung selisih {rp(diff)}</Button>
+                        <Button type="button" variant="ghost" disabled={pending} onClick={(e) => { e.currentTarget.closest("li")?.querySelector<HTMLElement>("[aria-expanded]")?.focus(); setAsking(null) }}>Tidak jadi</Button>
+                      </div>
+                    </div>
+                  ) : null}
                 </li>
               )
             })}
