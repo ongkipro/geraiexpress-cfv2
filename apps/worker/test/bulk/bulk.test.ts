@@ -3,7 +3,7 @@
 // atomic batch payment → Riwayat Massal; Cek Resi finds own INV/AWB/HP and refuses a foreign AWB.
 import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { checkBatch, consumeBulkBatch, type BulkMessage } from "../../src/bulk/service"
@@ -66,6 +66,57 @@ describe("Paket Massal", () => {
     expect(sent).toEqual([{ kind: "dispatch", tenant_id: t.tenantId, batch_id: id }])
     expect(retries).toBe(0)
     expect((await view(t.cookie, id)).rows.filter((r) => r.awb_number).length).toBe(20)
+  })
+
+  it("a queued batch of a suspended gerai issues nothing and marks no row; the screen's nudge resumes it once active (TASK-770)", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massalbeku")
+    const id = await seedBatch(t)
+    const setStatus = (s: "active" | "suspended") => env.DB.prepare("UPDATE tenants SET status = ? WHERE id = ?").bind(s, t.tenantId).run()
+    const sent: BulkMessage[] = []
+    const q = { ...env, BULK_QUEUE: { send: async (m: BulkMessage) => void sent.push(m) } } as unknown as Env
+    const step = async () => {
+      const out = { acked: 0, retried: 0 }
+      await consumeBulkBatch({ messages: [{ body: { kind: "dispatch", tenant_id: t.tenantId, batch_id: id }, ack: () => void out.acked++, retry: () => void out.retried++ }] } as unknown as MessageBatch<BulkMessage>, q)
+      return out
+    }
+    const rows = () => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ tried: number | null; error: string | null; state: string }>("SELECT r.dispatch_attempted_at AS tried, r.dispatch_error AS error, s.dispatch_state AS state FROM bulk_import_rows r JOIN shipments s ON s.slug = r.shipment_slug ORDER BY r.row_no").toArray())
+    // Queued, then suspended before the step runs (the INVs are made in the object, so no real message races the test).
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 2 } })
+    await setStatus("suspended")
+    expect(await step()).toEqual({ acked: 1, retried: 0 })
+    expect(sent).toEqual([])
+    expect(mockSeller.createCalls).toBe(0)
+    expect(await rows()).toEqual([{ tried: null, error: null, state: "draft" }, { tried: null, error: null, state: "draft" }])
+    // The counter is closed to a suspended gerai, so nothing there can queue the batch again.
+    expect((await appGet(`/bulk/${id}`, t.cookie)).status).toBe(403)
+    expect((await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })).status).toBe(403)
+
+    await setStatus("active")
+    const left = await view(t.cookie, id)
+    expect(left.batch.state).toBe("dispatching")
+    // Five minutes without a settled row: the open screen asks for the step again.
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE bulk_import_batches SET updated_at = ? WHERE id = ?", Date.now() - 301_000, id))
+    await view(t.cookie, id)
+    await vi.waitFor(async () => expect((await view(t.cookie, id)).batch.state).toBe("done"), { timeout: 10_000, interval: 100 })
+    expect(mockSeller.createCalls).toBe(2)
+    expect((await rows()).map((r) => r.state)).toEqual(["issued", "issued"])
+  })
+
+  it("a suspension stops a batch that is already being issued before its next row", async () => {
+    const t = await checkoutGerai("massalhenti")
+    const id = await seedBatch(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
+    const r = await runInDurableObject(t.vault, async (o) => {
+      const real = o.dispatchShipment.bind(o)
+      o.dispatchShipment = async (...a: Parameters<typeof real>) => {
+        const x = await real(...a)
+        await env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = ?").bind(t.tenantId).run()
+        return x
+      }
+      return o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
+    })
+    expect(r).toEqual({ ok: true, value: { issued: 1, failed: 0, more: false } })
+    expect(mockSeller.createCalls).toBe(1)
   })
 
   it("CSV fixture: good rows Siap, bad rows Perlu Diperbaiki with Indonesian reasons; ambiguous area offers a picker", async () => {

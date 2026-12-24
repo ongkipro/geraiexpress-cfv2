@@ -1106,6 +1106,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   private dispatching = new Set<string>()
 
+  /** Tenant status from D1, for background work: the routes already refuse a suspended gerai, a queue or timer does not. */
+  private async suspended(tenantId: string): Promise<boolean> {
+    return (await this.env.DB.prepare("SELECT status FROM tenants WHERE id = ?").bind(tenantId).first<{ status: string }>())?.status === "suspended"
+  }
+
   /**
    * A create or cancel whose object stopped before the outcome was recorded (deploy, eviction) is owned by nobody: the
    * fence above is memory only. 90 s after the claim was written (it is stamped when the request is about to leave;
@@ -1407,6 +1412,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return pending
     }
     if (!found && journal?.request_json && now - journal.created_at < 23 * 3600_000) {
+      // The resend may create the order: not for a suspended gerai (TASK-770). It stays unknown and is read back again.
+      if (await this.suspended(tenantId).catch(() => true)) return pending
       const again = await resendCreate(client, journal.idempotency_key, journal.request_json)
       if (again === "pending") return pending
       if (again !== "refused") found = again
@@ -2286,6 +2293,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         out.skipped++
         continue
       }
+      // No automatic payment for a suspended gerai (TASK-770); an unreadable status waits for the next sync.
+      if (await this.suspended(tenantId).catch(() => true)) break
       const r = await this.payUnpaid(tenantId, b.slug, "system", Date.now())
       if (r.ok) {
         out.paid++
@@ -3264,7 +3273,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
   /**
    * Issues the batch INVs at Mengantar one at a time (spec 04 / ADR-0004: AWBs are generated sequentially per seller
    * account). Calls for any batch of this tenant are chained, so two batches never interleave. A failed row keeps its
-   * provider error and is never retried blindly. Returns `more: true` when the issue rate limit stopped the run.
+   * provider error and is never retried blindly. Returns `more: true` when the issue rate limit stopped the run. A
+   * suspended gerai issues nothing more (TASK-770): untouched rows stay unattempted.
    */
   async bulkDispatch(tenantId: string, batchId: string, platform: Platform): Promise<VaultResult<{ issued: number; failed: number; more: boolean }>> {
     const refused = this.refusal(tenantId)
@@ -3286,6 +3296,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         )
         .toArray()[0]
       if (!row) break
+      // Suspended: stop before this row and leave the batch `dispatching`, so `bulkView` nudges it on once active.
+      if (await this.suspended(tenantId)) return { issued, failed, more: false }
       const r = await this.dispatchShipment(tenantId, row.shipment_slug, row.created_by, Date.now(), platform)
       if (!r.ok && r.error && ["ISSUE_RATE_LIMITED", "KEY_ROTATING", "DISPATCH_IN_PROGRESS"].includes(r.error.code)) return { issued, failed, more: true }
       const error = r.ok ? null : (r.error?.message ?? "Gerai sedang diperbarui.")

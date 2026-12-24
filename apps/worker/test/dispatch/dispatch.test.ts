@@ -119,6 +119,27 @@ describe("dispatch (ADR-0004 §1)", () => {
     expect(mockSeller.createCalls).toBe(1)
   })
 
+  it("the background poll of a suspended gerai still reads parcels back but never re-sends a create; it settles once active (TASK-770)", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("waktubeku")
+    const sent = await readyInv(t)
+    expect((await post(`/shipments/${sent}/dispatch`, t.cookie, {})).status).toBe(200)
+    const slug = await readyInv(t)
+    mockFaults.order = "timeout_before_create"
+    mockFaults.readBack = "timeout"
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(503)
+    const setStatus = (v: string) => env.DB.prepare("UPDATE tenants SET status = ? WHERE id = ?").bind(v, t.tenantId).run()
+    await setStatus("suspended")
+    // The issued parcel is polled as before; the unknown one stays unknown.
+    expect(await t.vault.pollStatus(t.tenantId)).toMatchObject({ ok: true, value: { polled: 1 } })
+    expect(mockSeller.createCalls).toBe(1)
+    const state = () => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ d: string }>("SELECT dispatch_state AS d FROM shipments WHERE slug = ?", slug).one().d)
+    expect(await state()).toBe("reconciliation_needed")
+    await setStatus("active")
+    await t.vault.pollStatus(t.tenantId)
+    expect(await state()).toBe("issued")
+    expect(mockSeller.createCalls).toBe(2)
+  })
+
   it("a resend answered by a rate limit (429) stays pending: never back to draft, never a new key", async () => {
     const t = await checkoutGerai("waktulimit")
     const slug = await readyInv(t)

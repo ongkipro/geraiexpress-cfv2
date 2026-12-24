@@ -151,6 +151,22 @@ describe("unpaid recovery", () => {
     expect(mockSeller.payUnpaidCalls).toBe(1)
   })
 
+  it("a suspended gerai's held batch is read back but never paid by the system; paid after it is active again (TASK-770)", async () => {
+    const t = await checkoutGerai("pulihbeku")
+    const slug = await held(t)
+    mockSeller.balanceIdr = 100_000
+    mockInvoices.push({ _id: "top1b", type: "typeAddBalance", status: "statusCleared", amount: 100_000, balanceAmount: 100_000, createdAt: iso(1) })
+    const setStatus = (s: string) => env.DB.prepare("UPDATE tenants SET status = ? WHERE id = ?").bind(s, t.tenantId).run()
+    await setStatus("suspended")
+    // The object's own timer after a mutation, and a cron message queued before the suspension, both end here.
+    for (const trigger of ["mutation", "cron"] as const) expect(await t.vault.financeSync(t.tenantId, trigger)).toMatchObject({ ok: true, value: { error: null, recovery: { paid: 0 } } })
+    expect(mockSeller.payUnpaidCalls).toBe(0)
+    expect((await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})).status).toBe(403)
+    await setStatus("active")
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { recovery: { paid: 1 } } })
+    expect(mockSeller.payUnpaidCalls).toBe(1)
+  })
+
   it("balance below the held debit: skipped, never called", async () => {
     const t = await checkoutGerai("pulihkurang")
     await held(t)
