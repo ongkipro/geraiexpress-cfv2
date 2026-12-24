@@ -1,9 +1,15 @@
 // TASK-301 notification read state is per user; owner-only items never reach a cashier.
 import { env } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
+import { insertShipment } from "../../src/do/gerai-vault/status"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
+import { runInDurableObject } from "cloudflare:test"
+import { mockFaults, mockOrders, mockSeller, resetMock } from "../../src/mengantar/mock"
+import { raiseWaiting } from "../../src/notifications"
+import { ownerOnlyKeysIn } from "../../src/dto/projection"
+import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 import { appUser } from "../onboarding/helpers"
-import { appGet, appPost, seedConnected } from "../webhooks/helpers"
+import { appGet, appPost, configureWebhook, deliver, seedConnected } from "../webhooks/helpers"
 
 type List = { data: { items: Array<{ id: string; title: string; readAt: number | null; link: string | null }>; unread: number } }
 const list = async (cookie: string) => ((await (await appGet("/notifications", cookie)).json()) as List).data
@@ -17,8 +23,8 @@ describe("notifications", () => {
       env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(o.tenantId, k.id),
     ])
     const v = vaultFor(env, o.tenantId)
-    const a = await v.addNotification(o.tenantId, { kind: "pickup_ready", audience: "all", title: "3 paket siap dijemput J&T", link: "/kiriman?tab=pickup" })
-    await v.addNotification(o.tenantId, { kind: "discount_selisih", audience: "owner", title: "Diskon JNE belum sesuai", link: "https://evil.example/x" })
+    const a = await v.addNotification(o.tenantId, { kind: "return_waiting", audience: "all", title: "3 paket siap dijemput J&T", link: "/kiriman?tab=pickup" })
+    await v.addNotification(o.tenantId, { kind: "system", audience: "owner", title: "Diskon JNE belum sesuai", link: "https://evil.example/x" })
     const ownerList = await list(o.cookie)
     expect(ownerList.items).toHaveLength(2)
     expect(ownerList.items.find((x) => x.title.startsWith("Diskon"))!.link).toBeNull() // external link dropped
@@ -44,5 +50,111 @@ describe("notifications", () => {
     const b = await seedConnected("notiftiga")
     await vaultFor(env, a.tenantId).addNotification(a.tenantId, { kind: "system", audience: "all", title: "Hanya untuk gerai A" })
     expect((await list(b.cookie)).items.map((x) => x.title)).not.toContain("Hanya untuk gerai A")
+  })
+
+  const kasirOf = async (tenantId: string, email: string) => {
+    const k = await appUser(email)
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(tenantId, k.id),
+    ])
+    return k.cookie
+  }
+  const kinds = async (cookie: string) => (await list(cookie)).items.map((x) => (x as unknown as { kind: string }).kind)
+
+  it("held for balance: one owner item for several orders, unread again on a new one, gone when none waits; never for Kasir", async () => {
+    resetMock()
+    const t = await checkoutGerai("notifsaldo")
+    const kasir = await kasirOf(t.tenantId, "kasir.saldo@contoh.test")
+    const slugs = [await readyInv(t), await readyInv(t), await readyInv(t)]
+    mockSeller.balanceIdr = 0
+    await post(`/shipments/${slugs[0]}/dispatch`, t.cookie, {})
+    await post(`/shipments/${slugs[1]}/dispatch`, t.cookie, {})
+    expect(await list(t.cookie)).toMatchObject({ unread: 1, items: [{ kind: "provider_unpaid_hold", link: "/kiriman?tab=menunggu-saldo", readAt: null }] })
+    expect(await list(kasir)).toEqual({ items: [], unread: 0 })
+    await appPost("/notifications/read", t.cookie, { all: true })
+    expect((await list(t.cookie)).unread).toBe(0)
+    await post(`/shipments/${slugs[2]}/dispatch`, t.cookie, {})
+    expect(await kinds(t.cookie)).toEqual(["provider_unpaid_hold"])
+    expect((await list(t.cookie)).unread).toBe(1)
+    mockSeller.balanceIdr = 1_000_000
+    for (const s of slugs.slice(0, 2)) expect((await post(`/shipments/${s}/pay-unpaid`, t.cookie, {})).status).toBe(200)
+    expect(await kinds(t.cookie)).toEqual(["provider_unpaid_hold"])
+    expect((await post(`/shipments/${slugs[2]}/pay-unpaid`, t.cookie, {})).status).toBe(200)
+    expect(await kinds(t.cookie)).toEqual([])
+  })
+
+  it("held for balance: a cancel with an unknown outcome leaves no item, a refused one brings it back", async () => {
+    resetMock()
+    const t = await checkoutGerai("notifbatal")
+    const slug = await readyInv(t)
+    mockSeller.balanceIdr = 0
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    expect(await kinds(t.cookie)).toEqual(["provider_unpaid_hold"])
+    mockFaults.deleteOrder = "refused"
+    expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "Pengirim batal" })).status).toBe(409)
+    expect(await kinds(t.cookie)).toEqual(["provider_unpaid_hold"])
+    mockFaults.deleteOrder = "timeout_before_delete"
+    mockFaults.readBack = "timeout"
+    expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "Pengirim batal" })).status).toBe(503)
+    expect(await kinds(t.cookie)).toEqual([]) // `Menunggu Saldo` is empty too
+  })
+
+  it("unknown issue result: shown to Kasir without PII or money, gone once resolved; a result resolved at once leaves nothing", async () => {
+    resetMock()
+    const t = await checkoutGerai("notifpasti")
+    const kasir = await kasirOf(t.tenantId, "kasir.pasti@contoh.test")
+    const quick = await readyInv(t)
+    mockFaults.order = "timeout_after_create"
+    expect((await post(`/shipments/${quick}/dispatch`, t.cookie, {})).status).toBe(200)
+    expect(await kinds(kasir)).toEqual([])
+    const slug = await readyInv(t)
+    mockFaults.order = "timeout_before_create"
+    mockFaults.readBack = "timeout"
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(503)
+    const seen = await list(kasir)
+    expect(seen).toMatchObject({ unread: 1, items: [{ kind: "reconciliation_needed" }] })
+    expect(ownerOnlyKeysIn(seen)).toEqual([])
+    expect(JSON.stringify(seen)).not.toMatch(new RegExp(`${slug}|Rina|Siti|08\\d|Rp`, "i"))
+    mockFaults.order = undefined
+    mockFaults.readBack = undefined
+    expect((await post(`/shipments/${slug}/reconcile`, t.cookie, {})).status).toBe(200)
+    expect(await kinds(kasir)).toEqual([])
+  })
+
+  it("return taken in at the desk waits until the last handback", async () => {
+    resetMock()
+    const t = await checkoutGerai("notifretur")
+    const slug = await readyInv(t)
+    const awb = ((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { awb: string } }).data.awb
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET custody_stage = 'handed_to_courier' WHERE slug = ?", slug))
+    expect((await post("/returns/intake", t.cookie, { code: awb, condition: "baik" })).status).toBe(200)
+    expect(await kinds(t.cookie)).toEqual(["return_waiting"])
+    const code = ((await (await post(`/returns/${slug}/code`, t.cookie, {})).json()) as { data: { code: string } }).data.code
+    expect((await post(`/returns/${slug}/handback`, t.cookie, { code })).status).toBe(200)
+    expect(await kinds(t.cookie)).toEqual([])
+  })
+
+  it("paused webhook: an owner item until the next accepted delivery", async () => {
+    resetMock()
+    const t = await seedConnected("notifjeda")
+    const kasir = await kasirOf(t.tenantId, "kasir.jeda@contoh.test")
+    const { url } = await configureWebhook(t.cookie)
+    await deliver(url, { cnote_no: "OTHER", status_category: "ON DELIVERY" })
+    await runInDurableObject(t.vault, (_i, st) => insertShipment(st.storage.sql, { tenantId: t.tenantId, slug: "j2j2j2j", courierCode: "JNE", orderCode: "ORD-j2j2j2j", awb: "JNEJEDA2", status: "ready_for_pickup" }, Date.now()))
+    mockOrders.set("JNEJEDA2", { cnote_no: "JNEJEDA2", ORDER_ID: "ORD-j2j2j2j", statusCategory: "DELIVERED", history: [{ date: "01-11-2026 09:00", statusCategory: "DELIVERED" }] })
+    await t.vault.pollStatus(t.tenantId)
+    expect(await kinds(t.cookie)).toEqual(["webhook_inactive"])
+    expect(await kinds(kasir)).toEqual([])
+    await deliver(url, { cnote_no: "OTHER2", status_category: "ON DELIVERY" })
+    expect(await kinds(t.cookie)).toEqual([])
+    // Saving the secret again is the owner's repair: the item goes without waiting for a delivery.
+    await runInDurableObject(t.vault, (_i, st) => {
+      st.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'paused'")
+      raiseWaiting(st.storage.sql, t.tenantId, "webhook_inactive", Date.now())
+    })
+    expect(await kinds(t.cookie)).toEqual(["webhook_inactive"])
+    await t.vault.saveWebhookSecret(t.tenantId, "rahasia-contoh-baru", "pemilik")
+    expect(await kinds(t.cookie)).toEqual([])
   })
 })

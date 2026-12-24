@@ -43,7 +43,7 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
 1. **Five Live Operational Sub-Filters:**
    - `Tidak Bergerak` (`48 jam–4 hari`, `5–14 hari`, `15–30 hari`, `>30 hari` without a tracking scan),
    - `Gagal Antar / Butuh Instruksi` (`DELIVERY PROBLEM` / `undelivery_hold`),
-   - `Selisih Berat / Cordest` (INVs with an unresolved Mengantar adjustment invoice and its amount; no counter scale photo is captured),
+   - `Selisih Berat / Cordest` (INVs with an unresolved Mengantar adjustment invoice, with the outlet's recorded and billed weight and, for the owner, the adjustment amount; the courier's own weight is not reported by Mengantar and is never shown; no counter scale photo is captured),
    - `Bisa Klaim` (eligible lost/damaged shipments).
    - `Status Bertentangan` (`provider_status_conflict`, spec 01 §3: e.g. Mengantar reports `delivered` after the outlet
      verified a handback; the outlet's custody status stays, the owner checks with the courier and records a note; a resolved

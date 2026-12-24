@@ -11,7 +11,7 @@ import type { FrozenQuote, ObservedRate } from "../../do/gerai-vault"
 import { AppError } from "../../http/envelope"
 import { recordObservation } from "../rules"
 import { COD_BLOCK_TTL_MS, posCodMessage } from "./messages"
-import { buildCard, codLimitReason, eligibleServices, medals, priceOf, QUOTE_TTL_MS, type CatalogEntry, type QuoteCard, type QuoteInput } from "./engine"
+import { buildCard, codLimitReason, divisorFor, eligibleServices, medals, priceOf, QUOTE_TTL_MS, type CatalogEntry, type QuoteCard, type QuoteInput } from "./engine"
 
 export const QUOTES_PER_MINUTE = 30
 const AREA = /^[0-9a-f]{24}$/
@@ -186,6 +186,7 @@ export function cashierCard(c: QuoteCard) {
     name: c.name,
     serviceClass: c.serviceClass,
     billableWeightGram: c.billableWeightGram,
+    volumetricDivisor: divisorFor(c.serviceCode),
     eta: c.eta,
     dropOffOnly: c.dropOffOnly,
     minipack: c.minipack,
@@ -216,7 +217,7 @@ export function frozenFrom(slug: string, q: QuoteResult, c: QuoteCard): FrozenQu
     length_cm: input.dims?.lengthCm ?? null,
     width_cm: input.dims?.widthCm ?? null,
     height_cm: input.dims?.heightCm ?? null,
-    volumetric_divisor: c.serviceCode === "JNE" || c.serviceCode === "iDexpressCargo" ? 4000 : 6000,
+    volumetric_divisor: divisorFor(c.serviceCode),
     billable_weight_gram: c.billableWeightGram,
     provider_weight_kg_text: String(c.providerWeightKg),
     courier_code: c.courierCode,

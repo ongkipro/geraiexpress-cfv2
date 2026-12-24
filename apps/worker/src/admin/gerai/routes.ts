@@ -33,6 +33,30 @@ async function body(c: OwnerCtx): Promise<Record<string, unknown>> {
   }
 }
 
+const RETURN_RATE_DAYS = 30
+export type ReturnRate = { days: number; delivered: number; returned: number; rts_bps: number | null }
+
+/**
+ * Return rate per gerai (spec 06 §4): of the shipments whose outcome (delivered, or on the way back / returned) was
+ * last reported in the past 30 days, the share that came back. `rts_bps` is null when nothing finished. The statuses
+ * are those of the courier return rate on the Gerai Dashboard. One read over the listed gerai only (at most 200).
+ */
+async function returnRates(env: Env, tenantIds: string[], now: number): Promise<(tenantId: string) => ReturnRate> {
+  const rows = await env.DB.prepare(
+    `SELECT tenant_id, SUM(status = 'delivered') AS delivered, SUM(status != 'delivered') AS returned FROM shipment_index
+     WHERE tenant_id IN (SELECT value FROM json_each(?1)) AND updated_at >= ?2
+       AND status IN ('delivered','rts_in_transit','provider_returned','rts_at_gerai','rts_returned_to_sender') GROUP BY tenant_id`,
+  )
+    .bind(JSON.stringify(tenantIds), now - RETURN_RATE_DAYS * 86_400_000)
+    .all<{ tenant_id: string; delivered: number; returned: number }>()
+  const by = new Map(rows.results.map((x) => [x.tenant_id, x]))
+  return (id) => {
+    const { delivered = 0, returned = 0 } = by.get(id) ?? {}
+    const finished = delivered + returned
+    return { days: RETURN_RATE_DAYS, delivered, returned, rts_bps: finished > 0 ? Math.floor((returned * 10_000) / finished) : null }
+  }
+}
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function registerGeraiAdmin(app: Hono<any>): void {
   const r = (method: "GET" | "POST", path: string, auth: "owner_aal2" | "owner_recent", handler: (c: OwnerCtx) => Promise<Response>) =>
@@ -98,8 +122,9 @@ export function registerGeraiAdmin(app: Hono<any>): void {
        ORDER BY t.approved_at DESC LIMIT 200`,
     )
       .bind(q)
-      .all()
-    return ok({ items: rows.results })
+      .all<{ id: string } & Record<string, unknown>>()
+    const rate = await returnRates(c.env, rows.results.map((x) => x.id), Date.now())
+    return ok({ items: rows.results.map((x) => ({ ...x, returns: rate(x.id) })) })
   })
 
   r("GET", "/gerai/:slug", "owner_aal2", async (c) => {
@@ -111,9 +136,10 @@ export function registerGeraiAdmin(app: Hono<any>): void {
       .bind(c.req.param("slug"))
       .first<{ id: string } & Record<string, unknown>>()
     if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
-    const [conn, hosts, discRows] = await Promise.all([
+    const [conn, hosts, rate, discRows] = await Promise.all([
       vaultFor(c.env, t.id).connectionView(t.id),
       c.env.DB.prepare("SELECT hostname, kind, state FROM tenant_hostnames WHERE tenant_id = ?").bind(t.id).all(),
+      returnRates(c.env, [t.id], Date.now()),
       c.env.DB.prepare(
         `SELECT r.service_code, c.display_name, c.courier_name, r.service_class, r.assigned_bps, r.observed_bps, r.verification_state, r.observed_at
          FROM tenant_discount_rules r JOIN courier_service_catalog c ON c.service_code = r.service_code
@@ -133,7 +159,7 @@ export function registerGeraiAdmin(app: Hono<any>): void {
       items,
     }
     // `connectionUnavailable`: the vault could not be read just now, which is not the same as "never connected".
-    return ok({ ...t, connection: conn.ok ? conn.value : null, connectionUnavailable: !conn.ok, hostnames: hosts.results, discounts })
+    return ok({ ...t, connection: conn.ok ? conn.value : null, connectionUnavailable: !conn.ok, hostnames: hosts.results, discounts, returns: rate(t.id) })
   })
 
   // Tiket on Detail Gerai (DEC-275, spec 04 §4.6): the gerai's ticket mirror counts only — no messages, no amounts, no

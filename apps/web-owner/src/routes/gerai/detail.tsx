@@ -5,7 +5,7 @@ import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell } from "@shared/components/admin/data-table"
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
-import { formatDate, ONBOARDING_LABEL, RecheckButton, TARIK_HINT } from "../../components/page"
+import { formatDate, ONBOARDING_LABEL, RecheckButton, TARIK_HINT, returnRateText, type ReturnRate } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { useApi } from "../../lib/use-api"
 
@@ -43,6 +43,7 @@ interface GeraiDetail {
   /** The gerai's vault could not be read for this response; `connection` is then null without meaning "not connected". */
   connectionUnavailable?: boolean
   hostnames: { hostname: string; kind: string; state: string }[]
+  returns: ReturnRate
   discounts?: { summary: { total: number; sesuai: number; belum: number; selisih: number }; items: DiscountRule[] }
 }
 
@@ -171,6 +172,7 @@ export function GeraiDetailPage() {
                 </span>
               </KV>
             ) : null}
+            <KV label="Tingkat retur 30 hari terakhir"><span className="tabular-nums">{returnRateText(data.returns)}</span></KV>
             <KV label="Status rotasi kunci"><StatusBadge tone={rotationState === "idle" ? "safe" : "warn"}>{ROTATION[rotationState]}</StatusBadge></KV>
             {data.last_error_code ? <KV label="Kode terakhir"><span className="font-mono">{data.last_error_code}</span>{errorHint(data.last_error_code) ? <span className="mt-1 block text-xs text-muted-foreground">{errorHint(data.last_error_code)}</span> : null}</KV> : null}
           </dl>

@@ -6,7 +6,7 @@
 
 ## 1. Single-Source Schema Pipeline (`Zod → OpenAPI 3.1 + TypeScript + MCP`)
 
-1. All `/api/v1` request/response contracts are Zod schemas in **one route table** (`apps/worker/src/api-v1/index.ts`) that drives validation, scope checks and `/api/v1/openapi.json` (OpenAPI 3.1 through `z.toJSONSchema`). `@hono/zod-openapi` is not used, and `/api/v1` is a plain handler, not a Hono router.
+1. All `/api/v1` request/response contracts are Zod schemas in **one route table** (`apps/worker/src/api-v1/index.ts`) that drives validation, scope checks and `/api/v1/openapi.json` (OpenAPI 3.1 through `z.toJSONSchema`). A route also names its success code when it is `201`, its media types when it answers a file (labels), and the schema of `data` for quotes, shipments, issue, pay-unpaid and bulk creation, which the tests check against real answers; the other routes still publish an untyped `data`. `@hono/zod-openapi` is not used, and `/api/v1` is a plain handler, not a Hono router.
 2. That single schema generates:
    - runtime validation and role-based DTO filtering inside the Worker,
    - `/api/v1/openapi.json` (OpenAPI 3.1.0) and interactive **Scalar API Reference (`/api/v1/docs`)**,

@@ -43,6 +43,18 @@ Desktop ≥ 1024 px:
   `/kontak/pengirim?tambah=1`. Kasir sees only the Kasir entries.
 - The bell opens a pop-over with the latest 8 notifications (existing `/notifications` read, no new endpoint), `Tandai
   dibaca`, and `Lihat semua notifikasi ›`. On phones the bell stays in the account menu (DEC-260).
+- Bell items, the final set (`apps/worker/src/notifications/index.ts`). *Waiting* kinds keep one item per gerai: a new
+  case moves it to the top and makes it unread again, and it disappears when nothing waits any more. Their copy is
+  fixed: no name, phone, INV, count or amount.
+
+  | Kind | Audience | Raised when | Opens |
+  |---|---|---|---|
+  | `provider_unpaid_hold` (waiting) | owner | an order is held for Mengantar balance | `Menunggu Saldo` |
+  | `reconciliation_needed` (waiting) | owner + Kasir | the result of an issue is unknown | `Kendala & Klaim › Gagal Terbit / Diperiksa` |
+  | `return_waiting` (waiting) | owner + Kasir | a returned parcel is taken in at the desk | `Meja Retur` |
+  | `webhook_inactive` (waiting) | owner | a missed scan marks the webhook `paused` | `Pengaturan › Mengantar` |
+  | `ticket_replied` | owner + Kasir | a Mengantar ticket needs an answer (one item per reply) | the ticket |
+  | `system` | owner | held orders were issued after a top-up; a shift closed with a difference | the related list |
 - `?` (outside a field) opens `Pintasan keyboard`: ⌘K, Esc, Enter, ↑↓, `?`. No single-letter shortcuts.
 
 Phone < 768 px: the DEC-260 four-item header stays. A **bottom bar** is added on Gerai pages:
@@ -67,7 +79,7 @@ Beranda                                                Hari ini · WIB · Diperb
 │ ● Gagal diterbitkan         2 ›  │ ● INV belum dibayar          5 ›  │ ● Tiket perlu dibalas     3 › │
 │ ● Menunggu saldo            1 ›  │ ● Siap dijemput kurir       12 ›  │ ● Klaim sedang diproses   2 › │
 │ ● Tidak bergerak 5+ hari    1 ›  │ ● Tidak bergerak 2–4 hari    4 ›  │                               │
-│ ● Selisih kas               1 ›  │                                   │                               │
+│ ● Selisih rekonsiliasi      1 ›  │                                   │                               │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
  Kiriman 48 · ▲12%   Tercatat dibayar Rp 3.450.000   Belum dibayar Rp 420.000   Estimasi Laba …   Laba Kas …
  ── one row of figures (24 px, tabular), each a link (Jurnal clickable summary) ──────────────────────────
@@ -75,6 +87,8 @@ Beranda                                                Hari ini · WIB · Diperb
 │ …                                                ││ INV · penerima · status pill · Rp                 │
 ```
 
+- `Selisih rekonsiliasi` counts only the open rows of `Keuangan › Selisih`; a shift cash difference joins it when
+  Shift Loket ships (DEC-241).
 - Columns: **Mendesak** (blocks money or a parcel now), **Hari ini** (counter work due today), **Menunggu orang
   lain** (Mengantar CS, couriers). An empty column says `Tidak ada` in one muted line. When every column is empty the
   card shows one line, `Semua beres. Mulai kiriman baru dari + Buat.`
