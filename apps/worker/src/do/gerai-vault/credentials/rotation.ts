@@ -151,18 +151,17 @@ export async function syncSellerKey(
     return marked === "stale" ? { state: "failed", code: "KEY_ROTATING" } : { state: "restricted", code }
   }
   let sellerId = conn.value.sellerId
-  if (!sellerId) {
-    // Restricted at registration: no seller id was stored. Only the seller whose externalUserId is exactly this tenant.
+  if (reconnect || !sellerId) {
+    // Out of a restriction the list decides first, stored seller id or not: only it says whether the seller is active.
+    // A gerai restricted at registration may have no seller id: only the seller whose externalUserId is this tenant.
     const listQuota = await quotaFor(env).reserve("call", input.now)
     if (!listQuota.ok) return { state: "failed", code: "RATE_LIMITED", retryAfterSeconds: listQuota.retryAfterSeconds }
     const listed = await client.list({ externalUserId: input.tenantId })
     if (listed.kind !== "ok") return { state: "failed", code: listed.kind === "maybe_sent" ? listed.reason : listed.code }
     const seller = listed.data.sellers.find((x) => x.externalUserId === input.tenantId)
-    if (!seller) return { state: "failed", code: "SELLER_NOT_FOUND" }
-    // Still off at Mengantar, whatever the key route answers. The seller id stays unstored, so the next try asks the
-    // list again.
-    if (seller.active === false) return restricted(null, "SELLER_DEACTIVATED")
-    sellerId = seller.sellerId
+    if (seller?.active === false) return restricted(sellerId, "SELLER_DEACTIVATED")
+    sellerId ??= seller?.sellerId ?? null
+    if (!sellerId) return { state: "failed", code: "SELLER_NOT_FOUND" }
   }
   const quota = await quotaFor(env).reserve("call", input.now)
   if (!quota.ok) return { state: "failed", code: "RATE_LIMITED", retryAfterSeconds: quota.retryAfterSeconds }

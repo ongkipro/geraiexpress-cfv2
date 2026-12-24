@@ -270,6 +270,18 @@ describe("Super Admin reconnects a gerai after Mengantar lifts a restriction", (
     expect((await conn(t.vault)).onboarding_state).toBe("connected")
   })
 
+  it("a stored seller id does not skip that check: still inactive in the list stays restricted", async () => {
+    const t = await seedRotatable("lift6")
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE mengantar_connections SET onboarding_state = 'provider_restricted'"))
+    const v = { kycStatus: "rejected" as const, emailVerified: true, phoneVerified: true }
+    mockSellerVerification.set(t.tenantId, { ...v, active: false })
+    expect(await sync(t.tenantId)).toEqual({ state: "restricted", code: "SELLER_DEACTIVATED" })
+    expect(await conn(t.vault)).toMatchObject({ onboarding_state: "provider_restricted", seller_id: t.sellerId })
+    mockSellerVerification.set(t.tenantId, { ...v, active: true })
+    expect(await sync(t.tenantId)).toMatchObject({ state: "synced" })
+    expect(await conn(t.vault)).toMatchObject({ onboarding_state: "connected", seller_id: t.sellerId })
+  })
+
   it("a refusal read before a finished rotation never restricts the gerai", async () => {
     const t = await seedRotatable("lift5")
     const read = PartnerClient.prototype.apiKey
