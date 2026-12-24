@@ -88,7 +88,8 @@ export function CetakMassalPage() {
   const pilih = [...sel].join(",")
   const ready = data !== null
   useEffect(() => {
-    if (!ready) return
+    // Not while the next page is loading: this effect must not pull the operator back here.
+    if (!ready || window.location.pathname.replace(/\/$/, "") !== "/kiriman/cetak-massal") return
     const next = { ...(pilih ? { pilih } : {}), ...(status !== (pilih ? "semua" : "belum") ? { status } : {}), ...(courier ? { kurir: courier } : {}), ...(period ? paramsOf(period) : {}), ...(page > 1 ? { page } : {}) }
     void navigate({ to: "/kiriman/cetak-massal", search: next as never, replace: true, resetScroll: false })
   }, [ready, pilih, status, courier, period, page, navigate])

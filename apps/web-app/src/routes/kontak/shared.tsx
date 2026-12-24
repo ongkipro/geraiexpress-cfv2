@@ -62,11 +62,13 @@ export function useContactListUrl(to: "/kontak/pengirim" | "/kontak/penerima") {
     const next = q.trim()
     if (next === urlQ) return
     const t = setTimeout(() => {
+      // Already on the way to a contact (its page is still loading): never pull the operator back to the list.
+      if (window.location.pathname.replace(/\/$/, "") !== to) return
       setSent(next)
       set({ q: next || undefined, page: undefined })
     }, 250)
     return () => clearTimeout(t)
-  }, [q, urlQ, set])
+  }, [q, urlQ, set, to])
   return { search, q, setQ, urlQ, page, setPage: (n: number) => set({ page: n > 1 ? n : undefined }), set }
 }
 
