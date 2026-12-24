@@ -21,6 +21,8 @@ import { resolvePartnerClient } from "../mengantar/factory"
 import { cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import type { ContactOp, GeraiVaultDO, TicketsOp } from "../do/gerai-vault"
 import { checkAttachment, parseCreate, parseReply, TICKET_COPY, TICKET_TABS, VIDEO_MAX_BYTES, type ListQuery as TicketListQuery, type TicketTab } from "../do/gerai-vault/tickets"
+import { FINANCE_KINDS, type FinanceKind } from "../do/gerai-vault/finance/lists"
+import { namedActivity, type ActivityMember } from "../do/gerai-vault/finance/activity"
 import { publicationSeq, type DisplayState } from "../do/gerai-vault/customer-display"
 import { STUCK_DAYS, TABS, type ListQuery, type Tab } from "../do/gerai-vault/listing"
 import type { RecipientInput, SenderInput } from "../do/gerai-vault/contacts"
@@ -708,12 +710,55 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="surat-jalan-${v.courier_code}.pdf"`, "cache-control": "no-store" } })
   })
 
-  // Keuangan (TASK-401, spec 09): owner only; manual sync limited to 1 per 30 s inside the tenant object.
+  /** The period the URL asks for (`periode`, or `dari` and `sampai`), or null when it names none. */
+  const askedPeriod = (c: AppCtx, t: number): Period | null => {
+    const dari = c.req.query("dari")
+    const sampai = c.req.query("sampai")
+    if (dari && sampai) {
+      const cst = resolveCustom(dari, sampai, t)
+      if (!cst.ok) throw new AppError(422, `PERIOD_${cst.error}`, cst.message, { periode: cst.message })
+    }
+    return c.req.query("periode") || (dari && sampai) ? periodFromParams({ periode: c.req.query("periode"), dari, sampai }, t) : null
+  }
+
+  // Keuangan (TASK-401, spec 09): owner only; manual sync limited to 1 per 30 s inside the tenant object. The period
+  // (TASK-1225, default 30 days, WIB) moves the profit summary, the two lists, the CSV and `Aktivitas Anggota`.
+  const financePeriod = (c: AppCtx, t: number) => askedPeriod(c, t) ?? resolvePreset("30d", t)
+  const financeKind = (c: AppCtx): FinanceKind => {
+    const kind = FINANCE_KINDS.find((k) => k === c.req.query("kind"))
+    if (!kind) throw new AppError(422, "INVALID_KIND", "Pilih Mutasi Mengantar atau Laba per Kiriman.")
+    return kind
+  }
   r("GET", "/finance", "app_owner", "role", async (c) => {
     const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).financeView(m.tenantId)
+    const t = now()
+    const r = await vaultFor(c.env, m.tenantId).financeView(m.tenantId, t, financePeriod(c, t))
     if (!r.ok) return vaultErr(r)
     return ok(r.value)
+  })
+  r("GET", "/finance/rows", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const r = await vaultFor(c.env, m.tenantId).financeRows(m.tenantId, financeKind(c), financePeriod(c, now()), Number(c.req.query("page")))
+    if (!r.ok) return vaultErr(r)
+    return ok(r.value)
+  })
+  r("GET", "/finance-export.csv", "app_owner", "none", async (c) => {
+    const m = c.get("membership")!
+    const kind = financeKind(c)
+    const p = financePeriod(c, now())
+    const r = await vaultFor(c.env, m.tenantId).financeCsv(m.tenantId, kind, p)
+    if (!r.ok) return vaultErr(r)
+    const name = `${kind}-${m.tenantSlug}-${p.from}-${p.to}${r.value.truncated ? "-terpotong" : ""}.csv`
+    return new Response(r.value.csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store", "x-rows": String(r.value.rows), "x-truncated": String(r.value.truncated) } })
+  })
+  r("GET", "/finance/activity", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const [r, members] = await Promise.all([
+      vaultFor(c.env, m.tenantId).memberActivity(m.tenantId, financePeriod(c, now()), Number(c.req.query("page"))),
+      c.env.DB.prepare("SELECT u.id, u.name, m.role FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND m.status = 'active'").bind(m.tenantId).all<ActivityMember>(),
+    ])
+    if (!r.ok) return vaultErr(r)
+    return ok(namedActivity(r.value, members.results))
   })
   r("POST", "/finance/discrepancies/:id/resolve", "app_owner", "role", async (c) => {
     const m = c.get("membership")!
@@ -733,16 +778,6 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
 
   // Kiriman list (TASK-311, DEC-213/220): tabs with counts, search, period (default 30 days, WIB; `Belum Dibayar` and
   // `Menunggu Saldo` default to every open INV), courier and print filters, keyset pages. Kasir rows lose cost/margin through the projection; the CSV is owner-only.
-  /** The period the URL asks for (`periode`, or `dari` and `sampai`), or null when it names none. */
-  const askedPeriod = (c: AppCtx, t: number): Period | null => {
-    const dari = c.req.query("dari")
-    const sampai = c.req.query("sampai")
-    if (dari && sampai) {
-      const cst = resolveCustom(dari, sampai, t)
-      if (!cst.ok) throw new AppError(422, `PERIOD_${cst.error}`, cst.message, { periode: cst.message })
-    }
-    return c.req.query("periode") || (dari && sampai) ? periodFromParams({ periode: c.req.query("periode"), dari, sampai }, t) : null
-  }
   const listQuery = (c: AppCtx) => {
     const t = now()
     const asked = askedPeriod(c, t)
@@ -1258,7 +1293,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const m = c.get("membership")!
     const slug = slugParam(c)
     const b = await body(c)
-    const r = await vaultFor(c.env, m.tenantId).setShipmentParties(m.tenantId, slug, { senderId: b.senderId, recipientId: b.recipientId, content: b.content, prohibitedAck: b.prohibitedAck, maskPreset: b.maskPreset, quantity: b.quantity, deliveryInstruction: b.deliveryInstruction })
+    const r = await vaultFor(c.env, m.tenantId).setShipmentParties(m.tenantId, slug, { senderId: b.senderId, recipientId: b.recipientId, content: b.content, prohibitedAck: b.prohibitedAck, maskPreset: b.maskPreset, quantity: b.quantity, deliveryInstruction: b.deliveryInstruction }, undefined, c.get("session").user.id)
     if (!r.ok) return vaultErr(r)
     return detail(c, slug)
   })

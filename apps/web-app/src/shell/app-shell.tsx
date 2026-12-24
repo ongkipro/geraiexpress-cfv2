@@ -85,6 +85,7 @@ const NAV: NavDef[] = [
       { to: "/keuangan", label: "Ringkasan & Saldo" },
       { to: "/keuangan?tab=mutasi", label: "Mutasi Mengantar" },
       { to: "/keuangan?tab=laba", label: "Laba per Kiriman" },
+      { to: "/keuangan?tab=aktivitas", label: "Aktivitas Anggota" },
       { to: "/keuangan?tab=cadangan", label: "Cadangan Retur" },
       { to: "/keuangan?tab=selisih", label: "Selisih" },
     ],

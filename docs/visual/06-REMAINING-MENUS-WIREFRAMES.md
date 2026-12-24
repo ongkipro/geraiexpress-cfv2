@@ -76,7 +76,7 @@ keeps its own record.
 ├────────────────────────┴────────────────────────┴─────────────────────────┴────────────────────────┤
 │ ⚠️ 1 Kiriman (`INV #5N7R3V4` · Rp15.200) menunggu saldo Mengantar → [💳 Bayar Batch Sekarang]      │
 ├────────────────────────────────────────────────────────────────────────────────────────────────────┤
-│ Tabs: [Ringkasan] [● Mutasi Sync] [Laba per INV] [Kas & Shift] [Cadangan Retur*] [Selisih]    │
+│ Tabs: [Ringkasan] [● Mutasi Sync] [Laba per INV] [Aktivitas] [Cadangan Retur*] [Selisih]      │
 ├──────────────────┬────────────────────────┬──────────────────────┬────────────────┬────────────────┤
 │ Waktu & No. Inv  │ Tipe Invoice Mengantar │ Terkait INV / AWB    │ Mutasi (Rp)    │ Saldo Berjalan │
 ├──────────────────┼────────────────────────┼──────────────────────┼────────────────┼────────────────┤

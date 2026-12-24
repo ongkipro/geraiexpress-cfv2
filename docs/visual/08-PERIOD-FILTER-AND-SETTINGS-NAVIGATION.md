@@ -10,7 +10,7 @@
 
 ## 1. Period filter (`PeriodFilter`)
 
-Used on: Dashboard and Kiriman (the only two screens that import `PeriodFilter` today); Keuangan and the Super Admin console do not use it.
+Used on: Dashboard, Kiriman (and Cetak Resi Massal) and Keuangan (§1.6); the Super Admin console does not use it.
 One component, one behaviour everywhere.
 
 ### 1.1 Trigger (closed)
@@ -91,6 +91,20 @@ One component, one behaviour everywhere.
 locale → two `Input` in `Field` → footer `Button` outline `Batal` + `Button` `Terapkan`. Sizes from the desk
 contract (day cells about 31 px on desktop, 44 px on phones; 12 px day numbers). Phones until TASK-724 only; from
 TASK-724 (DEC-260, visual 10 §2 F) the phone has no `Drawer`: the platform `<select>` of the seven presets (each option shows its dates; a preset applies at once) plus `Tanggal tertentu…`, which unfolds two native `<input type="date">` fields in place that apply as soon as both are valid.
+
+### 1.6 Keuangan (TASK-1225)
+
+- Default `30 hari terakhir`, no URL parameter; the period and nothing else is kept when the tab changes. The filter shows on
+  `Ringkasan & Saldo`, `Mutasi Mengantar`, `Laba per Kiriman` and `Aktivitas Anggota`.
+- It moves Estimasi Laba, Laba Kas, both lists, their CSV and `Aktivitas Anggota`. Saldo, cadangan, COD menunggu cair, utang COD
+  and Selisih are the state now, and the page says so. API v1 and MCP summaries stay on the last 30 days.
+- Mutasi counts on Mengantar's date (first sync when Mengantar sent none, shown as `—`); laba counts on the issue time, so an INV
+  held for balance appears once its resi is issued. Lists: 20 rows per server page.
+- `Ekspor CSV`: the whole period, newest first, at most 5,000 rows. Past that the page warns `CSV akan terpotong` before the
+  download and the file name ends in `-terpotong`. An unknown amount is an empty cell, never 0.
+- `Aktivitas Anggota` lists, by name and never as a ranking: INVs created (a draft counts from its first recorded payment, also after a void), payments recorded per method
+  (gross), payment voids and INV cancellations; below it every void and cancellation with time, person and reason. Former
+  members are one `Anggota lama` row, API keys and MCP `API`, and actors that were not stored `Tidak tercatat`.
 
 ---
 
