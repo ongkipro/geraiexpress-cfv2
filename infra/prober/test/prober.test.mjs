@@ -16,6 +16,7 @@ const server = createTestHarness(worker({ ALERT_WEBHOOK_URL: HOOK }))
 
 let broken // probe URL -> number of requests that still fail
 let hookStatus
+let hookDelay
 let sent
 let requested
 let agents
@@ -26,6 +27,7 @@ afterAll(() => server.close())
 beforeEach(() => {
   broken = new Map()
   hookStatus = 200
+  hookDelay = 0
   sent = []
   requested = []
   agents = new Set()
@@ -33,6 +35,7 @@ beforeEach(() => {
     const req = new Request(input, init)
     if (["localhost", "127.0.0.1"].includes(new URL(req.url).hostname)) return real(input, init)
     if (req.url === HOOK) {
+      await new Promise((resolve) => setTimeout(resolve, hookDelay))
       if (hookStatus === 200) sent.push((await req.json()).text)
       return new Response("", { status: hookStatus })
     }
@@ -97,6 +100,7 @@ describe("external prober Worker", () => {
 
   it("two deliveries of the same cron event alert once", async () => {
     broken.set(APP, Infinity)
+    hookDelay = 500 // the second delivery arrives while the first alert is still being sent
     await Promise.all([cron(), cron()])
     expect(sent).toEqual([down("app-health")])
   })

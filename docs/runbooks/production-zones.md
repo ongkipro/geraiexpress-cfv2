@@ -71,7 +71,8 @@ What it does and cannot detect: `OBSERVABILITY.md`. Every step is a production a
    trigger can take up to 15 minutes to propagate.
 2. `pnpm exec wrangler secret put ALERT_WEBHOOK_URL --config infra/prober/wrangler.jsonc` (same owner channel as the app).
 3. Read the first run in Workers Logs of `geraiexpress-prober`: six `probe.check` events with outcome `ok`. If only
-   `minisite-probe` fails, look for error 1042 (route access) first.
+   `minisite-probe` fails, look for error 1042 (route access) first. If probes fail with status 403 while a browser gets 200,
+   look in Security › Events of the zone for a rule that blocks `GeraiExpress-Probe/1.0`.
 4. Drill: `pnpm deploy:prober --var FORCE_FAIL:app-health` → exactly one `probe gagal` message, also after two more runs;
    then `pnpm deploy:prober` → one `probe pulih` message.
 5. Stop it: `pnpm exec wrangler delete --config infra/prober/wrangler.jsonc`.

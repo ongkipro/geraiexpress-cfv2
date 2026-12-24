@@ -65,7 +65,7 @@ Tracked `ts`, `tsx`, `mjs`, `mts`, `sql`, `sh` files.
 | `packages/telemetry` | structured events, redaction, Public API anomaly evaluators | 2 · 294 |
 | `packages/thermal-print` | Code128, QR (PDF and SVG), label pages as PDF and SVG preview (`label_10x15_with_stub`, `label_10x10`, `label_10x15`), vector courier marks, 58 mm ESC/POS roll, A4 Surat Jalan | 14 · 1,769 |
 | `infra/partner-relay` | stateless static-egress relay (Node: `relay.mjs` + `server.mjs`), digest-pinned `Dockerfile`, `compose.yaml`, `verify.mjs` (spec 10 §6) | 6 · 347 |
-| `infra/prober` | separate Worker `geraiexpress-prober`: the `OBSERVABILITY.md` production probes every 10 minutes, one alert per outage and one on recovery | 3 · 242 |
+| `infra/prober` | separate Worker `geraiexpress-prober`: the `OBSERVABILITY.md` production probes every 10 minutes, one alert per outage and one on recovery | 2 · 223 |
 | `scripts/` | `ci/` (bundle audit, route scan library, non-impersonation scan, red fixtures, integrated gate, `deploy-dispatch-gate`), `do-migrate/`, `probes/`, `email/` deliverability, `dev/` (`seed-preview`, `clean-e2e-state`), `deploy/deploy.mjs`, `backup/d1-local-dump`, `panduan/` (seed, capture, optimize the `/panduan` screenshots) | 28 · 3,052 |
 | `e2e/` | Playwright, 32 specs + `fixtures.ts` + `helpers.ts`, four projects (`phone-390`, `tablet-768`, `desktop-1280`, `iphone-webkit`) | 34 · 6,336 |
 | `.github/workflows` | `ci.yml` (push to `main` and every PR: `pnpm check` + `pnpm e2e`), `deploy-staging.yml` (owner-dispatched, secret-less `verify` gate, environment `staging-deploy`, DEC-253), `deploy-production.yml` (owner-dispatched, same `verify` gate, environment `production`), `probes-production.yml` (scheduled `OBSERVABILITY.md` probes, no deploy secret) | 4 |
