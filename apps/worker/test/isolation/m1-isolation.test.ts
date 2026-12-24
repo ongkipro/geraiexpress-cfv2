@@ -85,7 +85,7 @@ describe("sessions and cookies", () => {
         ["POST", "/quotes", { destinationAreaId: "5fc62f5df8f44b34aa4c0d8c", weightGram: 1000, mode: "none" }],
       ] as Array<[string, string, unknown?]>) expect(await code(await call(method, path, body)), `${status} ${method} ${path}`).toEqual([403, "NO_MEMBERSHIP"])
       // What the applicant still needs: who am I, the registration status, the account and the help contact.
-      expect(await (await me(C.ownerCookie)).json()).toMatchObject({ data: { membership: { tenantId: C.tenantId, role: "gerai_admin" } } })
+      expect(await (await me(C.ownerCookie)).json()).toMatchObject({ data: { membership: { tenantId: C.tenantId, role: "gerai_admin", active: false } } })
       for (const path of ["/onboarding/status", "/account", "/support"]) expect((await call("GET", path)).status, `${status} ${path}`).toBe(200)
       expect((await call("GET", `/auth/invitations/${token}`)).status).toBe(400)
       expect((await call("POST", `/auth/invitations/${token}/accept`, { name: "Budi", password: "kasir-kuat-123" })).status).toBe(400)
@@ -96,6 +96,7 @@ describe("sessions and cookies", () => {
     await env.DB.prepare("UPDATE tenants SET status = 'active' WHERE id = ?").bind(C.tenantId).run()
     expect((await call("GET", "/workspace")).status).toBe(200)
     expect((await call("GET", `/auth/invitations/${token}`)).status).toBe(200)
+    expect(await (await me(C.ownerCookie)).json()).toMatchObject({ data: { membership: { tenantId: C.tenantId, active: true } } })
   })
 
   it("an app cookie means nothing on owner., a tenant host, or the apex; and a request body cannot pick the tenant", async () => {

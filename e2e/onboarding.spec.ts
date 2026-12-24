@@ -1,9 +1,7 @@
 import { expect, test } from "./fixtures"
 import { createHmac } from "node:crypto"
-import { readFileSync } from "node:fs"
-import { APP, OWNER, lastMail, uniqueEmail } from "./helpers"
+import { APP, OWNER, lastMail, opsToken, uniqueEmail } from "./helpers"
 
-const opsToken = () => (readFileSync(".dev.vars", "utf8").match(/^OPS_TOKEN=(.*)$/m)?.[1] ?? "").trim().replace(/^(["'])(.*)\1$/, "$2")
 function totp(secretB32: string, at = Date.now()): string {
   const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
   let bits = ""
