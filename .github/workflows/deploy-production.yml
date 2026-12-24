@@ -1,45 +1,65 @@
-# Production deploy: manual only, from main, behind the protected `production` environment (owner approval, AGENTS
-# approval gate). Deploys the commit the operator names after verifying it is on main and CI passed for it.
+# Production deploy: the owner's manual `workflow_dispatch` only (AGENTS approval gate). The secret-less `verify` job is
+# the same dispatch gate as staging (DEC-253, scripts/ci/deploy-dispatch-gate.mjs): dispatch ref refs/heads/main, the
+# dispatching and any re-running actor is the repository owner, the input is a full SHA on main, and a ci.yml push run
+# on main succeeded for that SHA. The `deploy` job condition repeats the owner/ref checks and requires that `verify`
+# succeeded IN THIS RUN ATTEMPT, so retry with "Re-run all jobs" ("Re-run failed jobs" after a deploy failure is skipped).
+# Owner settings this file cannot enforce: the `production` environment allows branch `main` only and has the owner as
+# required reviewer. A dispatch from another ref runs that ref's own copy of this file, so only those settings stop it.
 name: deploy-production
 on:
   workflow_dispatch:
     inputs:
       sha:
-        description: Full commit SHA on main that passed CI and staging
+        description: Full 40-char commit SHA on main that passed CI (ci.yml push run) and staging
         required: true
         type: string
 permissions: {}
-concurrency:
-  group: deploy-production
-  cancel-in-progress: false
 jobs:
   verify:
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: read
       actions: read
+    outputs:
+      sha: ${{ steps.gate.outputs.sha }}
+      attempt: ${{ steps.gate.outputs.attempt }}
     steps:
-      - name: Commit is on main and CI passed for it
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/ci/deploy-dispatch-gate.mjs
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Dispatch gate (ref, owner, SHA on main, green ci.yml push run)
+        id: gate
         env:
           GH_TOKEN: ${{ github.token }}
-          SHA: ${{ inputs.sha }}
-          REPO: ${{ github.repository }}
-        run: |
-          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { echo "sha must be a full 40-char commit"; exit 1; }
-          gh api "repos/$REPO/compare/main...$SHA" --jq '.status' | grep -Eq '^(identical|behind)$' || { echo "commit is not on main"; exit 1; }
-          gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$SHA&status=success" --jq '.total_count' | grep -qv '^0$' || { echo "no green CI run for this commit"; exit 1; }
+          DEPLOY_OWNER: ongkipro
+          DISPATCH_SHA: ${{ inputs.sha }}
+        run: node scripts/ci/deploy-dispatch-gate.mjs
   deploy:
     needs: verify
+    if: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository_owner == 'ongkipro' && github.actor == 'ongkipro' && github.triggering_actor == 'ongkipro' && needs.verify.result == 'success' && needs.verify.outputs.sha != '' && needs.verify.outputs.attempt == github.run_attempt }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.sha }}
+          ref: ${{ needs.verify.outputs.sha }}
           persist-credentials: false
+      - name: Checked-out commit is the verified SHA
+        env:
+          VERIFIED_SHA: ${{ needs.verify.outputs.sha }}
+        run: test "$(git rev-parse HEAD)" = "$VERIFIED_SHA"
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:

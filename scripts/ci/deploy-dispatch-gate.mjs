@@ -1,6 +1,7 @@
-// Staging dispatch gate (DEC-253). Runs in the secret-less `verify` job of `deploy-staging.yml` before any job can
-// reach the `staging-deploy` environment. Owner approval is the owner's own `workflow_dispatch`; this is NOT GitHub Required
-// reviewers. Every check fails closed: an API error, a missing field or an unexpected shape denies the deploy.
+// Deploy dispatch gate (DEC-253). Runs in the secret-less `verify` job of `deploy-staging.yml` and
+// `deploy-production.yml` before any job can reach the `staging-deploy` or `production` environment. Owner approval
+// is the owner's own `workflow_dispatch`; this is NOT GitHub Required reviewers. Every check fails closed: an API error,
+// a missing field or an unexpected shape denies the deploy.
 import { appendFileSync } from "node:fs"
 import { pathToFileURL } from "node:url"
 

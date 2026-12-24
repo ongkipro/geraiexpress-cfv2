@@ -40,7 +40,7 @@ approval flow (which would also call the live Partner API):
 
 ## 3. Deploy and verify
 
-1. `deploy-production.yml` (manual, protected environment) on the verified SHA; D1 migrations; `pnpm do:migrate --env production`.
+1. `deploy-production.yml` (owner-dispatched from `main`, `production` environment) on the verified SHA; D1 migrations; `pnpm do:migrate --env production`.
 2. `pnpm probes --env production` → all 6 probes PASS (brand, app, owner, hooks, minisite-probe, relay).
 3. Alert drill: `curl -X POST -H "authorization: Bearer $OPS_TOKEN" https://owner.geraiexpress.com/internal/ops/alert-drill`
    → the owner confirms 20 `[DRILL]` messages arrive (one per entry of `ALERT_KEYS` in `apps/worker/src/ops/alert-drill.ts`); record in `BUILD-LOG.md`.

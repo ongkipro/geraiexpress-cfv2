@@ -109,21 +109,21 @@ Heavy runs (worker pool, Playwright, builds) go through the device's shared-reso
   non-noreply author.
 - **Approval per action:** every `wrangler deploy` (staging only by the owner's own `workflow_dispatch` of
   `deploy-staging.yml` with the full SHA, which its secret-less gate verifies before the `staging-deploy` environment is
-  reached — DEC-253, not GitHub Required reviewers; production through the manual production workflow), D1/DO migrations on production, DNS, Cloudflare for SaaS settings,
+  reached — DEC-253, not GitHub Required reviewers; production through `deploy-production.yml`, which runs the same gate), D1/DO migrations on production, DNS, Cloudflare for SaaS settings,
   custom-hostname create/delete, Email Sending domain onboarding, Mengantar production calls, relay VPS changes.
 - **Staging without hosted CI (DEC-266):** when GitHub Actions cannot run, `secrets-env run -- pnpm deploy:staging
   --local-ci` from a clean `main` runs `pnpm check` and `pnpm e2e` first and deploys only when both pass. Production
   may use `pnpm deploy:production --local-ci` only while hosted Actions cannot run and only with the owner's approval of
   that release (DEC-274); the release record names the local CI result instead of a hosted run.
-- **Staging deploy retries (DEC-253):** `deploy` runs only when `verify` succeeded in the same run attempt. After a
+- **Deploy workflow retries (DEC-253, staging and production):** `deploy` runs only when `verify` succeeded in the same run attempt. After a
   failed deploy, use "Re-run all jobs" (or re-run `verify`, which re-runs its dependent `deploy`); "Re-run failed jobs"
   re-runs `deploy` alone with the previous attempt's gate result, so it is skipped by design. Cutover prerequisites:
   GitHub environment `staging-deploy` is `main`-only and holds the deploy secrets, the legacy `staging` environment
   holds none, and no repository- or organization-level secret of those names exists.
 - Release order per milestone: staging Worker (`env.staging`) → smoke (`/healthz` on every host, one synthetic tenant
   flow) → owner approval → production deploy → `OBSERVABILITY.md` checks → `RELEASE.md` snapshot
-  (`delivery-ledger snapshot-release`). The release gate is `deploy-production.yml` itself (commit on `main`, green
-  hosted `ci.yml`, protected `production` environment); the device's generic `production-gate` tool is not part of
+  (`delivery-ledger snapshot-release`). The release gate is `deploy-production.yml` itself (owner's dispatch from
+  `main`, commit on `main`, green hosted `ci.yml` push run, `production` environment); the device's generic `production-gate` tool is not part of
   this flow (DEC-263).
 - Rollback (DEC-254, DEC-255):
   - **Code-only releases (no `TENANT_SCHEMA_VERSION` bump):** `wrangler rollback` to the previous Worker version is

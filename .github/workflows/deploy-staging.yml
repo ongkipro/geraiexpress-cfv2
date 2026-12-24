@@ -1,6 +1,6 @@
 # Staging deploy (spec 07 §6, WORKFLOW §8, DEC-253): owner-dispatched only. The owner's own `workflow_dispatch` of a
-# commit is the per-run approval; this is NOT GitHub "Required reviewers" (unavailable for this private personal
-# repository). The secret-less `verify` job must pass before the `deploy` job can reach the GitHub environment
+# commit is the per-run approval; this is NOT GitHub "Required reviewers" (unavailable while the repository was
+# private, when DEC-253 was decided). The secret-less `verify` job must pass before the `deploy` job can reach the GitHub environment
 # `staging-deploy` and its secrets: dispatch ref is refs/heads/main, the dispatching and any re-running actor is the
 # repository owner, the input is a full SHA on main, and a ci.yml push run on main succeeded for that SHA
 # (scripts/ci/deploy-dispatch-gate.mjs). The Wrangler target stays `--env staging`.
