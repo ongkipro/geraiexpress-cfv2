@@ -977,6 +977,17 @@ describe("the gerai bears the price difference of a paid INV", () => {
     expect(await audits(t.vault)).toEqual([])
   })
 
+  it("a promo at the counter is the owner's to give: a Kasir asking for one through the API is refused, a normal quote is not", async () => {
+    const t = await checkoutGerai("promokasir")
+    const k = await cashier(t, "kasir.promo")
+    const quote = { destinationAreaId: DEST, weightGram: 1000, mode: "none", serviceCode: "JT", packingIdr: 3000 }
+    const r = await post("/quotes/freeze", k.cookie, { ...quote, promoIdr: 1000 })
+    expect(r.status).toBe(403)
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("OWNER_ONLY")
+    expect((await post("/quotes/freeze", k.cookie, quote)).status).toBe(201)
+    expect((await post("/quotes/freeze", t.cookie, { ...quote, promoIdr: 1000 })).status).toBe(201)
+  })
+
   it("Kasir is refused, told to ask the owner, and sees no cost or margin", async () => {
     const { t, slug, before } = await paidInv("tanggungkasir")
     const k = await cashier(t, "kasir.tanggung")

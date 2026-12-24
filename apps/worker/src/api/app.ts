@@ -413,6 +413,8 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const m = c.get("membership")!
     const b = await body(c)
     const input = parseQuoteInput(b, await quoteOrigin(c))
+    // Outlet-funded promo is the owner's to give (spec 02 §1); no Kasir screen sends it.
+    if (input.promoIdr > 0 && m.role !== "gerai_admin") throw new AppError(403, "OWNER_ONLY", "Hanya pemilik gerai yang bisa memberi promo.")
     const q = await runQuote(c.env, m.tenantId, input, now(), { minipack: true })
     const card = q.cards.find((x) => x.serviceCode === b.serviceCode && x.available)
     if (!card) throw new AppError(409, "SERVICE_UNAVAILABLE", "Layanan ini tidak tersedia lagi. Pilih ekspedisi lain.")
