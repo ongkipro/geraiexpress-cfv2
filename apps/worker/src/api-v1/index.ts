@@ -61,6 +61,11 @@ const SHIPMENT_FIELDS = [
 const PARTY_FIELDS = ["true_sender_json", "true_recipient_json", "mask_snapshot_json", "pickup_snapshot_json", "sender_contact_id", "recipient_contact_id", "delivery_instruction"]
 const pick = (row: Record<string, unknown>, fields: string[]) => Object.fromEntries(fields.filter((f) => f in row).map((f) => [f, row[f]]))
 const shipmentFor = (k: ApiKeyPrincipal, row: Record<string, unknown>) => pick(row, k.scopes.has("contacts:read") ? [...SHIPMENT_FIELDS, ...PARTY_FIELDS] : SHIPMENT_FIELDS)
+/** A Paket Massal without its counter cash and staff columns; a masked batch does not name its sender either (ADR-0005). */
+const batchFor = (b: Record<string, unknown>) => ({
+  ...pick(b, ["id", "source", "file_name", "mask_preset", "cod_fee_mode", "service_code", "state", "row_count", "ready_count", "failed_count", "counter_payment_status", "created_at", "updated_at"]),
+  sender_contact_id: b.mask_preset === "standar_gerai" ? b.sender_contact_id : null,
+})
 // A key's response is projected like a Kasir's unless it carries `finance:read` (spec 08 §2).
 const project = <T>(k: ApiKeyPrincipal, v: T) => projectFor(k.scopes.has("finance:read") ? "gerai_admin" : "cashier", v)
 const vaultErr = (r: { refused?: string; error?: { status: number; code: string; message: string; fields?: Record<string, string> } }): never => {
@@ -393,7 +398,7 @@ export const ROUTES: Route[] = [
       if (!r.ok) return vaultErr(r)
       if (!r.value) throw new AppError(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
       if (r.value.nudge) c.exec.waitUntil(enqueue(c.env, { kind: r.value.nudge, tenant_id: c.key.tenantId, batch_id: r.value.batch.id }))
-      return ok(project(c.key, { batch: r.value.batch, rows: r.value.rows.map((x) => ({ row_no: x.row_no, state: x.state, errors: x.errors_json ? JSON.parse(x.errors_json) : [], shipment_slug: x.shipment_slug, awb: x.awb_number, counter_due_idr: x.counter_due_idr, estimated_margin_idr: x.estimated_margin_idr })), totals: r.value.totals }))
+      return ok(project(c.key, { batch: batchFor(r.value.batch), rows: r.value.rows.map((x) => ({ row_no: x.row_no, state: x.state, errors: x.errors_json ? JSON.parse(x.errors_json) : [], shipment_slug: x.shipment_slug, awb: x.awb_number, counter_due_idr: x.counter_due_idr, estimated_margin_idr: x.estimated_margin_idr })), totals: r.value.totals }))
     },
   },
   {
