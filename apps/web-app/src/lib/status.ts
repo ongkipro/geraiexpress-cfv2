@@ -17,7 +17,7 @@ export const STATUS_LABEL: Record<string, string> = {
   rts_at_gerai: "Retur di gerai",
   rts_returned_to_sender: "Retur sudah diambil pengirim",
   cancel_in_flight: "Sedang dibatalkan",
-  cancel_unknown: "Pembatalan diperiksa",
+  cancel_unknown: "Pembatalan belum pasti",
   cancelled: "Dibatalkan",
   cancelled_local: "Dibatalkan di gerai",
   lost: "Hilang",

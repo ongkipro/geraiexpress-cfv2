@@ -539,6 +539,8 @@ describe("review fixes (final Carbon pass)", () => {
     expect((await journal(t.vault, slug)).filter((j) => j.op === "create_order").map((j) => j.state)).toEqual(["done"])
     // A cancel cut off the same way becomes an unknown outcome that the read-back resolves.
     await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'cancel_in_flight', updated_at = ? WHERE slug = ?", Date.now() - 5 * 60_000, slug))
+    // Opening the INV already shows it: the page then offers to continue the cancellation.
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "cancel_unknown" })
     const deletes = mockSeller.deleteCalls
     const cut = await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "Salah input alamat" })
     // No DELETE reached Mengantar and none is sent by the read-back: the answer says so instead of "Mengantar refused".

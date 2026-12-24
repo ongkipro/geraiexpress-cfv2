@@ -1137,6 +1137,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
+    // A create or cancel cut off long ago opens as the unknown outcome, whose page offers the way out.
+    this.adoptInterrupted(Date.now())
     let draft: ShipmentRow | null = null
     this.ctx.storage.transactionSync(() => {
       const r = ensureDraft(sql, tenantId, slug, actorId, Date.now())

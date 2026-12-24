@@ -53,9 +53,12 @@ const STATE_LABEL: Record<string, string> = {
   provider_unpaid_hold: "Menunggu saldo Mengantar",
   issued: "Resi terbit",
   failed: "Gagal diterbitkan",
+  cancel_in_flight: "Sedang dibatalkan",
   cancel_unknown: "Pembatalan belum pasti",
   cancelled: "Dibatalkan",
 }
+/** Not settled at Mengantar yet: nothing said about such an INV is shown as a success. */
+const UNSETTLED = ["reconciliation_needed", "cancel_in_flight", "cancel_unknown"]
 /** The courier refused the order at Mengantar: the INV cannot be issued or paid any more, only cancelled. */
 const refusedByCourier = (s: Detail["shipment"]) => s.dispatch_state === "failed" && !!s.mengantar_order_code
 const METHOD_NAME: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", deposit: "Deposit" }
@@ -98,7 +101,7 @@ export function KirimanDetailPage() {
   if (error) return <div><PageTitle title={`INV ${slug.toUpperCase()}`} /><ErrorState message={error} onRetry={load} /></div>
   if (!d || loadedSlug !== slug) return <div><PageTitle title={`INV ${slug.toUpperCase()}`} /><LoadingState label="Memuat kiriman" rows={5} /></div>
   const s = d.shipment
-  const done = ["issued", "provider_unpaid_hold", "cancelled", "reconciliation_needed", "cancel_unknown"].includes(s.dispatch_state) || refusedByCourier(s)
+  const done = ["issued", "provider_unpaid_hold", "cancelled", ...UNSETTLED].includes(s.dispatch_state) || refusedByCourier(s)
   const headlineStatus = s.dispatch_state === "issued" ? statusLabel(s.status) : (STATE_LABEL[s.dispatch_state] ?? statusLabel(s.status))
   return (
     <div className="pb-32 md:pb-0">
@@ -896,6 +899,14 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               <p className="text-base md:text-sm">Kiriman sudah tercatat di Mengantar tetapi resi belum terbit karena saldo kurang. Isi saldo, lalu tekan tombol di bawah. Label belum bisa dicetak.</p>
               <div><Button onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : "Bayar ke Mengantar & Terbitkan Resi"}</Button></div>
             </>
+          ) : s.dispatch_state === "cancel_in_flight" ? (
+            <>
+              <p className="text-sm font-semibold md:text-base text-warn">{STATE_LABEL.cancel_in_flight}</p>
+              <p className="text-base md:text-sm">Pembatalan sedang diproses di Mengantar. <strong>Jangan serahkan paket ini ke kurir dulu.</strong> Tunggu sebentar, lalu muat ulang.</p>
+              <div>
+                <Button variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button>
+              </div>
+            </>
           ) : s.dispatch_state === "cancel_unknown" ? (
             // No separate check here: Mengantar's answer is read only by the cancellation itself (`CancelSection` below).
             <>
@@ -921,11 +932,11 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
             <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
           )}
           {msg ? (
-            <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>
+            <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : UNSETTLED.includes(s.dispatch_state) ? "border-border" : "border-safe text-safe"}`}>
               {msg.text}
             </p>
           ) : null}
-          {s.dispatch_state !== "cancelled" ? <CancelSection s={s} pending={pending} act={act} /> : null}
+          {s.dispatch_state !== "cancelled" && s.dispatch_state !== "cancel_in_flight" ? <CancelSection s={s} pending={pending} act={act} /> : null}
         </Panel>
 
         <div className="grid gap-4 sm:grid-cols-2">
