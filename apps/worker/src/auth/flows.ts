@@ -23,6 +23,9 @@ export const OTP_PER_IP = { limit: 10, windowMs: 3600_000 }
 export const TICKET_TTL_MS = 30 * 60_000
 export const RESET_TTL_MS = 30 * 60_000
 export const INVITE_TTL_MS = 7 * 24 * 3600_000
+/** `kasir_invite` emails one gerai may send, to anyone and to one address (they leave from the platform's own sender). */
+export const INVITE_PER_TENANT = { limit: 20, windowMs: 3600_000 }
+export const INVITE_PER_EMAIL = { limit: 3, windowMs: 3600_000 }
 export const LOGIN_MAX_FAILS = 10
 export const LOGIN_LOCK_MS = 15 * 60_000
 
@@ -297,7 +300,13 @@ export async function createInvitation(
   const member = await env.DB.prepare("SELECT 1 FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND u.email = ? AND m.status = 'active'").bind(input.tenantId, email).first()
   if (member) throw new AppError(409, "ALREADY_MEMBER", "Email ini sudah menjadi anggota gerai.")
   // An address that bounced before is told now, not silently dropped by the mailer (spec 12 §3).
-  if (await env.DB.prepare("SELECT 1 FROM email_suppressions WHERE to_email_hash = ?").bind(await emailHash(env.AUTH_SESSION_PEPPER, email)).first()) throw new AppError(422, "EMAIL_SUPPRESSED", USER_MESSAGE_SUPPRESSED, { email: USER_MESSAGE_SUPPRESSED })
+  const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
+  if (await env.DB.prepare("SELECT 1 FROM email_suppressions WHERE to_email_hash = ?").bind(eh).first()) throw new AppError(422, "EMAIL_SUPPRESSED", USER_MESSAGE_SUPPRESSED, { email: USER_MESSAGE_SUPPRESSED })
+  const limited = (retryAfterMs: number, message: string) => new AppError(429, "TOO_MANY_ATTEMPTS", message, {}, { "retry-after": String(Math.ceil(retryAfterMs / 1000)) })
+  const perEmail = await throttle.hit(env.DB, `invite-to:${input.tenantId}:${eh}`, INVITE_PER_EMAIL.limit, INVITE_PER_EMAIL.windowMs, input.now)
+  if (!perEmail.allowed) throw limited(perEmail.retryAfterMs, "Undangan ke email ini sudah dikirim beberapa kali. Coba lagi dalam 1 jam.")
+  const perTenant = await throttle.hit(env.DB, `invite:${input.tenantId}`, INVITE_PER_TENANT.limit, INVITE_PER_TENANT.windowMs, input.now)
+  if (!perTenant.allowed) throw limited(perTenant.retryAfterMs, "Terlalu banyak undangan dikirim dari gerai ini. Coba lagi dalam 1 jam.")
   const token = newToken()
   const expiresAt = input.now + INVITE_TTL_MS
   const mail = await enqueueEmailStatement(env, {
@@ -312,7 +321,7 @@ export async function createInvitation(
     env.DB.prepare("UPDATE invitations SET revoked_at = ? WHERE tenant_id = ? AND email = ? AND consumed_at IS NULL AND revoked_at IS NULL").bind(input.now, input.tenantId, email),
     env.DB.prepare(
       "INSERT INTO invitations (token_hash, tenant_id, email_hash, email, role, invited_by, expires_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-    ).bind(await tokenHash(env.AUTH_SESSION_PEPPER, "invite", token), input.tenantId, await emailHash(env.AUTH_SESSION_PEPPER, email), email, input.role ?? "cashier", input.inviterId, expiresAt, input.now),
+    ).bind(await tokenHash(env.AUTH_SESSION_PEPPER, "invite", token), input.tenantId, eh, email, input.role ?? "cashier", input.inviterId, expiresAt, input.now),
     mail.statement,
   ])
   return { expiresAt }
@@ -344,7 +353,7 @@ async function openInvitation(env: AuthEnv, token: string, now: number) {
   )
     .bind(th)
     .first<{ token_hash: string; tenant_id: string; email: string; role: "cashier" | "gerai_admin"; expires_at: number; consumed_at: number | null; revoked_at: number | null; outlet_name: string; tenant_status: string; inviter_name: string }>()
-  if (!row || row.consumed_at !== null || row.revoked_at !== null || now >= row.expires_at || row.tenant_status === "suspended") throw invalid()
+  if (!row || row.consumed_at !== null || row.revoked_at !== null || now >= row.expires_at || row.tenant_status !== "active") throw invalid()
   return row
 }
 

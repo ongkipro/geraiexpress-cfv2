@@ -1,10 +1,12 @@
 // Locked demo account (`demo@geraiexpress.com` / `geraiexpress123`): idempotent seed via OPS_TOKEN, populated
 // analytics/shipments/contacts/finance/returns/claims, simulated quotes & non-recording label preview allowed,
 // and every mutating route blocked server-side with 403 DEMO_READ_ONLY.
-import { SELF } from "cloudflare:test"
+import { runInDurableObject, SELF } from "cloudflare:test"
 import { env } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
 import { TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
+import type { GeraiVaultDO } from "../../src/do/gerai-vault"
+import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { DEMO_DEFAULT_PASSWORD, DEMO_EMAIL } from "../../src/demo/constants"
 
 const APP = "http://app.geraiexpress.localhost"
@@ -200,6 +202,29 @@ describe("Demo Account", () => {
     expect(reseed.status).toBe(201)
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_api_keys WHERE tenant_id = 'demo-tenant-001'").first<{ n: number }>()).toEqual({ n: 0 })
     expect(await env.DB.prepare("SELECT count FROM auth_throttle WHERE key = 'login-lock:unrelated-user'").first<{ count: number }>()).toEqual({ count: 5 })
+  })
+
+  it("public mini-site and MCP: no pre-booking is stored, and a rate check never touches the demo discount rules", async () => {
+    const SITE = "http://demo.geraimitra.localhost"
+    const mcp = async (name: string, args: Record<string, unknown>) => {
+      const r = await SELF.fetch(`${SITE}/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } }) })
+      return JSON.stringify(await r.json())
+    }
+    const AREA = "5fc62f5df8f44b34aa4c0d8c"
+    const drafts = () => runInDurableObject(vaultFor(env, "demo-tenant-001"), (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM minisite_drafts").one().n)
+    const before = await drafts()
+    const booking = await mcp("create_public_prebooking_inv", { sender_name: "Contoh Pengirim", sender_phone: "081200000001", recipient_name: "Contoh Penerima", recipient_phone: "081200000002", recipient_area_id: AREA, recipient_street: "Jl. Contoh No. 1", content: "Baju", weight_gram: 1000 })
+    expect(booking).toContain("DEMO_READ_ONLY")
+    expect(await drafts()).toBe(before)
+
+    const rules = async () => (await env.DB.prepare("SELECT service_code, verification_state, observed_bps, observed_at FROM tenant_discount_rules WHERE tenant_id = 'demo-tenant-001' ORDER BY service_code").all()).results
+    const rulesBefore = await rules()
+    expect(rulesBefore.length).toBeGreaterThan(0)
+    expect(await mcp("quote_public_shipping_rates", { destination_area_id: AREA, weight_gram: 1000 })).toContain("price_idr")
+    const page = await SELF.fetch(`${SITE}/`, { method: "POST", headers: { origin: SITE, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ destId: AREA, destLabel: "Dago, Coblong, Kota Bandung", weight: "1000", unit: "g", svc: "regular", "cf-turnstile-response": "ok" }) })
+    expect(await page.text()).toContain('class="rates"')
+    expect(await rules()).toEqual(rulesBefore)
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM alert_state WHERE alert_key LIKE 'discount_selisih.demo%'").first()).toEqual({ n: 0 })
   })
 
   it("limits area search and geocoding per IP and for the whole demo account; a real gerai is not counted", async () => {

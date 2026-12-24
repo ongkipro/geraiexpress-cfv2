@@ -46,6 +46,8 @@ export interface Membership {
   tenantName: string
   tenantSlug: string
   role: "gerai_admin" | "cashier"
+  /** False while the application waits for review or was rejected: the gerai has no workspace yet. */
+  active: boolean
 }
 
 type Vars = { session: Session; membership: Membership | null; rolledCookie: string | null }
@@ -77,12 +79,12 @@ async function deviceHash(c: AppCtx): Promise<string | null> {
 async function loadMembership(env: Env, session: Session): Promise<Membership | null> {
   if (!session.row.active_tenant_id) return null
   const m = await env.DB.prepare(
-    `SELECT m.tenant_id, m.role, t.name, t.slug FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id
+    `SELECT m.tenant_id, m.role, t.name, t.slug, t.status FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id
      WHERE m.user_id = ? AND m.tenant_id = ? AND m.status = 'active' AND t.status IN ('active','pending_review','draft_application')`,
   )
     .bind(session.user.id, session.row.active_tenant_id)
-    .first<{ tenant_id: string; role: "gerai_admin" | "cashier"; name: string; slug: string }>()
-  return m ? { tenantId: m.tenant_id, tenantName: m.name, tenantSlug: m.slug, role: m.role } : null
+    .first<{ tenant_id: string; role: "gerai_admin" | "cashier"; name: string; slug: string; status: string }>()
+  return m ? { tenantId: m.tenant_id, tenantName: m.name, tenantSlug: m.slug, role: m.role, active: m.status === "active" } : null
 }
 
 export function guard(level: AuthLevel): MiddlewareHandler<{ Bindings: Env; Variables: Vars }> {
@@ -100,6 +102,9 @@ export function guard(level: AuthLevel): MiddlewareHandler<{ Bindings: Env; Vari
     }
     const m = await loadMembership(c.env, s.session)
     if (!m) return fail(403, "NO_MEMBERSHIP", "Akun Anda belum terhubung ke gerai mana pun.")
+    // A gerai still under review (or rejected and being corrected) has no workspace yet: the SPA shows /daftar/status.
+    // Everything its applicant needs (status, re-submission, account, help) is `app_session`.
+    if (!m.active) return fail(403, "NO_MEMBERSHIP", "Gerai Anda belum aktif.")
     if (level === "app_owner" && m.role !== "gerai_admin") return fail(403, "FORBIDDEN", "Menu ini hanya untuk pemilik gerai.")
     if (level !== "app_member" && level !== "app_owner") return fail(403, "FORBIDDEN", "Akses ditolak.")
     if ((demoUser || isDemoTenantSlug(m.tenantSlug)) && c.req.method !== "GET" && !isDemoAllowedAppPost(c.req.path)) {
@@ -327,9 +332,6 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("GET", "/workspace", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const s = c.get("session")
-    // A gerai still under review (or rejected and being corrected) has no workspace yet: the SPA shows /daftar/status.
-    const status = await c.env.DB.prepare("SELECT status FROM tenants WHERE id = ?").bind(m.tenantId).first<{ status: string }>()
-    if (status?.status !== "active") throw new AppError(403, "NO_MEMBERSHIP", "Gerai Anda belum aktif.")
     const vault = vaultFor(c.env, m.tenantId)
     const [notes, webhook, memberships, miniSiteHost, logoIdRes, onboarding, ticketBadge] = await Promise.all([
       vault.listNotifications(m.tenantId, { userId: s.user.id, role: m.role }, 1),
@@ -400,7 +402,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/quotes", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const input = parseQuoteInput(await body(c), await quoteOrigin(c))
-    const q = await runQuote(c.env, m.tenantId, input, now(), { skipObserve: isDemoTenantSlug(m.tenantSlug), minipack: true })
+    const q = await runQuote(c.env, m.tenantId, input, now(), { minipack: true })
     const view = m.role === "gerai_admin" ? q.cards.map(ownerCard) : q.cards.map(cashierCard)
     return ok(projectFor(m.role, { cards: view, medals: q.medals, quotedAt: q.quotedAt, expiresAt: q.expiresAt }))
   })
@@ -462,7 +464,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
       await quoteOrigin(c),
     )
     // Paket Massal weights are typed estimates: no Lion Minipack there (DEC-273), as when the batch was quoted.
-    const q = await runQuote(c.env, m.tenantId, input, now(), { skipObserve: isDemoTenantSlug(m.tenantSlug), minipack: s.bulk_batch_id === null })
+    const q = await runQuote(c.env, m.tenantId, input, now(), { minipack: s.bulk_batch_id === null })
     const paidIdr = s.counter_payment_status === "paid" ? Number(s.counter_due_idr) : null
     if (b.serviceCode === undefined) return ok(projectFor(m.role, { cards: q.cards.map(m.role === "gerai_admin" ? ownerCard : cashierCard), serviceCode: old.service_code, paidIdr, expiresAt: q.expiresAt }))
     const card = q.cards.find((x) => x.serviceCode === b.serviceCode && x.available)
@@ -1511,8 +1513,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const m = c.get("membership")!
     const userId = c.get("session").user.id
     const t = now()
-    await confirmPassword(c.env, userId, b.password, t)
-    const result = await correctRegistration(c.env, { tenantId: m.tenantId, actorId: userId, sellerEmail: b.sellerEmail, picPhone: b.picPhone, consentMengantar: b.consentMengantar, now: t })
+    const result = await correctRegistration(c.env, { tenantId: m.tenantId, actorId: userId, sellerEmail: b.sellerEmail, picPhone: b.picPhone, consentMengantar: b.consentMengantar, now: t, confirm: () => confirmPassword(c.env, userId, b.password, t) })
     return ok({ state: result.state, settings: await mengantarSettings(c.env, m.tenantId, c.req.url, now()) })
     })
   // Read live only when the owner opens the page: a separate return address is set in Seller Web, never here.

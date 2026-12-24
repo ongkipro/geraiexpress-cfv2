@@ -5,6 +5,7 @@ import { createExecutionContext, runInDurableObject } from "cloudflare:test"
 import worker from "../../src/index"
 import { beforeAll, describe, expect, it } from "vitest"
 import { createSession } from "../../src/auth/session"
+import { decryptString } from "../../src/crypto/aead"
 import { hashPassword } from "../../src/auth/password"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { hostCache } from "../../src/host/lookup"
@@ -63,6 +64,38 @@ describe("sessions and cookies", () => {
     // And owner-only routes refuse it.
     const inv = await exports.default.fetch(`${APP}/api/app/members/invitations`, { method: "POST", headers: { cookie: `dev_ge_app=${forged.token}`, origin: APP, "content-type": "application/json" }, body: JSON.stringify({ email: "x@iso.test" }) })
     expect(inv.status).toBe(403)
+  })
+
+  it("a rejected or waiting applicant keeps the account and registration routes only; its invitations stay closed", async () => {
+    const C = await seedTenant("isowait")
+    const call = (method: string, path: string, body?: unknown) =>
+      exports.default.fetch(`${APP}/api/app${path}`, { method, headers: { cookie: C.ownerCookie, origin: APP, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) })
+    expect((await call("POST", "/members/invitations", { email: "kasir-isowait@iso.test" })).status).toBe(201)
+    const mail = await env.DB.prepare("SELECT payload_encrypted FROM email_outbox WHERE template_id = 'kasir_invite' ORDER BY created_at DESC, rowid DESC LIMIT 1").first<{ payload_encrypted: string }>()
+    const token = (JSON.parse(await decryptString(env.KEK_SECRET, mail!.payload_encrypted, "email")) as { link: string }).link.split("/undangan/")[1]!
+    const code = async (r: Response) => [r.status, ((await r.json()) as { error: { code: string } }).error.code]
+    for (const status of ["draft_application", "pending_review"]) {
+      await env.DB.prepare("UPDATE tenants SET status = ? WHERE id = ?").bind(status, C.tenantId).run()
+      for (const [method, path, body] of [
+        ["GET", "/workspace"],
+        ["GET", "/shipments"],
+        ["GET", "/settings"],
+        ["POST", "/members/invitations", { email: "lain-isowait@iso.test" }],
+        ["POST", "/api-keys", { name: "Kunci", scopes: ["rates:read"] }],
+        ["POST", "/quotes", { destinationAreaId: "5fc62f5df8f44b34aa4c0d8c", weightGram: 1000, mode: "none" }],
+      ] as Array<[string, string, unknown?]>) expect(await code(await call(method, path, body)), `${status} ${method} ${path}`).toEqual([403, "NO_MEMBERSHIP"])
+      // What the applicant still needs: who am I, the registration status, the account and the help contact.
+      expect(await (await me(C.ownerCookie)).json()).toMatchObject({ data: { membership: { tenantId: C.tenantId, role: "gerai_admin" } } })
+      for (const path of ["/onboarding/status", "/account", "/support"]) expect((await call("GET", path)).status, `${status} ${path}`).toBe(200)
+      expect((await call("GET", `/auth/invitations/${token}`)).status).toBe(400)
+      expect((await call("POST", `/auth/invitations/${token}/accept`, { name: "Budi", password: "kasir-kuat-123" })).status).toBe(400)
+    }
+    expect(await env.DB.prepare("SELECT 1 FROM tenant_api_keys WHERE tenant_id = ?").bind(C.tenantId).first()).toBeNull()
+    expect(await env.DB.prepare("SELECT 1 FROM users WHERE email = 'kasir-isowait@iso.test'").first()).toBeNull()
+    // Approved again: the same session and the same open invitation work.
+    await env.DB.prepare("UPDATE tenants SET status = 'active' WHERE id = ?").bind(C.tenantId).run()
+    expect((await call("GET", "/workspace")).status).toBe(200)
+    expect((await call("GET", `/auth/invitations/${token}`)).status).toBe(200)
   })
 
   it("an app cookie means nothing on owner., a tenant host, or the apex; and a request body cannot pick the tenant", async () => {

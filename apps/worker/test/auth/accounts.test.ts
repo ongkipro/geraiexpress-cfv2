@@ -237,6 +237,25 @@ describe("Kasir invitations (single use, 7 days)", () => {
     expect((await get(`/auth/invitations/${t2}`)).status).toBe(400)
   })
 
+  it("invitations are limited per recipient and per gerai; a refused one sends nothing and another gerai is not counted", async () => {
+    const owner = await ownerWithTenant("owner-batas@contoh.test", "tenant-batas")
+    const other = await ownerWithTenant("owner-batas2@contoh.test", "tenant-batas2")
+    const invite = async (email: string, cookie = owner) => {
+      const r = await post("/members/invitations", { email }, { cookie })
+      return r.status === 201 ? 201 : [r.status, ((await r.json()) as { error: { code: string } }).error.code]
+    }
+    const mails = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'kasir_invite'").first<{ n: number }>())!.n
+    for (let i = 0; i < 3; i++) expect(await invite("ulang@contoh.test")).toBe(201)
+    const sent = await mails()
+    expect(await invite("ulang@contoh.test")).toEqual([429, "TOO_MANY_ATTEMPTS"])
+    expect(await mails()).toBe(sent)
+    expect(await invite("ulang@contoh.test", other)).toBe(201)
+    // The refused repeat did not use up the gerai's own limit of 20 per hour.
+    for (let i = 0; i < 17; i++) expect(await invite(`tim${i}@contoh.test`)).toBe(201)
+    expect(await invite("tim-lebih@contoh.test")).toEqual([429, "TOO_MANY_ATTEMPTS"])
+    expect(await invite("tim-lebih@contoh.test", other)).toBe(201)
+  })
+
   it("owner cancels an open invitation: the link stops working; other gerai, Kasir and used invitations are refused", async () => {
     const owner = await ownerWithTenant("owner-batal@contoh.test", "tenant-batal")
     const other = await ownerWithTenant("owner-lain@contoh.test", "tenant-lain")
