@@ -3925,20 +3925,23 @@ export class GeraiVaultDO extends DurableObject<Env> {
       !!c && c.rotation_state === "idle" && c.key_version === input.expectedKeyVersion && c.onboarding_state === row.onboarding_state && (c.seller_id === input.sellerId || (reconnect && !c.seller_id))
     if (!same(row)) return { ok: false, refused: "KEY_ROTATING" }
     const markConnected = (sql: SqlStorage) => {
-      if (reconnect) sql.exec("UPDATE mengantar_connections SET onboarding_state = 'connected', seller_id = ?, external_user_id = ?, updated_at = ?", input.sellerId, tenantId, input.now)
+      // A reconnect always gets a new `key_version`, the same key included: a refusal Mengantar gave before it then
+      // fails the `expect` fence of `recordOnboarding` instead of restricting the gerai again.
+      if (reconnect) sql.exec("UPDATE mengantar_connections SET onboarding_state = 'connected', key_version = key_version + 1, seller_id = ?, external_user_id = ?, updated_at = ?", input.sellerId, tenantId, input.now)
     }
     const oldKey = row.encrypted_api_key ? await decryptString(this.env.KEK_SECRET, row.encrypted_api_key, `seller-key:${tenantId}`) : null
     if (oldKey === input.apiKey) {
       if (!same(readConnection(this.ctx.storage.sql))) return { ok: false, refused: "KEY_ROTATING" }
       markConnected(this.ctx.storage.sql)
+      const keyVersion = row.key_version + (reconnect ? 1 : 0)
       this.audit(tenantId, input.now, who, whoId, "mengantar.key_synced_from_partner", {
         changed: false,
         ...(reconnect ? { reconnected: true } : {}),
-        keyVersion: row.key_version,
+        keyVersion,
         initiatedBy: input.actorType,
         reason: input.reason,
       })
-      return { ok: true, value: { changed: false, keyVersion: row.key_version, webhookSecretReset: false } }
+      return { ok: true, value: { changed: false, keyVersion, webhookSecretReset: false } }
     }
     const encKey = await encryptString(this.env.KEK_SECRET, input.apiKey, `seller-key:${tenantId}`)
     let result: { changed: boolean; keyVersion: number; webhookSecretReset: boolean } | null = null

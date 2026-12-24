@@ -13,6 +13,7 @@ import { sha256Hex } from "../../../crypto"
 import { sendAlert } from "../../../telemetry/alerts"
 import { AppError } from "../../../http/envelope"
 import { resolvePartnerClient } from "../../../mengantar/factory"
+import type { PartnerClient } from "@gx/mengantar-sdk"
 import { quotaFor } from "../../partner-quota"
 import { vaultFor } from "../stub"
 
@@ -88,7 +89,8 @@ export async function rotateSellerKey(env: Env, input: { tenantId: string; actor
     // Mengantar (or the relay, before Mengantar) answered: the old key is still valid.
     await vault.abortKeyRotation(input.tenantId, keyVersion, out.code)
     if (out.kind === "error" && (out.code === "SELLER_DEACTIVATED" || out.code === "API_KEY_DISABLED")) {
-      await markRestricted(env, input.tenantId, sellerId, out.code, Date.now())
+      // Fenced like every refusal: a reconnect that landed after the abort wins over this older answer.
+      await markRestricted(env, input.tenantId, sellerId, out.code, Date.now(), { sellerId, keyVersion })
     }
     return { state: "failed", keyVersion, code: out.code }
   }
@@ -109,11 +111,33 @@ export async function resolveKeyRotation(env: Env, tenantId: string, now: number
     const code = r.value.code ?? "UNKNOWN"
     if (code === "SELLER_DEACTIVATED" || code === "API_KEY_DISABLED") {
       const c = await vault.connectionView(tenantId)
-      await markRestricted(env, tenantId, c.ok ? (c.value?.sellerId ?? null) : null, code, now)
+      const sellerId = c.ok ? (c.value?.sellerId ?? null) : null
+      await markRestricted(env, tenantId, sellerId, code, now, { sellerId, keyVersion: r.value.keyVersion! })
     }
     return { state: "failed", keyVersion: r.value.keyVersion!, code }
   }
   return { state: "rotated", keyVersion: r.value.keyVersion!, webhookUrlChanged: false, secretKnown: false }
+}
+
+const LIST_PAGE = 200
+const LIST_MAX_PAGES = 10 // lazy: 2,000 sellers when Mengantar ignores the filter; raise it with the per-minute quota.
+
+/**
+ * This tenant's row in `sellers/list`, by `externalUserId` and, when one is stored, the seller id. The filter normally
+ * answers one row; if Mengantar ignores it, the pages are walked. `null` means not shown: unknown, never deactivated.
+ */
+async function listedSeller(env: Env, client: PartnerClient, tenantId: string, sellerId: string | null, now: number) {
+  for (let page = 1; page <= LIST_MAX_PAGES; page++) {
+    const quota = await quotaFor(env).reserve("call", now)
+    if (!quota.ok) return { ok: false as const, failed: { state: "failed" as const, code: "RATE_LIMITED", retryAfterSeconds: quota.retryAfterSeconds } }
+    const r = await client.list({ externalUserId: tenantId, page, size: LIST_PAGE })
+    if (r.kind !== "ok") return { ok: false as const, failed: { state: "failed" as const, code: r.kind === "maybe_sent" ? r.reason : r.code } }
+    const seller = r.data.sellers.find((x) => x.externalUserId === tenantId && (!sellerId || x.sellerId === sellerId))
+    if (seller) return { ok: true as const, seller }
+    const totalPages = r.data.totalPages ?? Math.ceil((r.data.total ?? 0) / (r.data.size || LIST_PAGE))
+    if (r.data.sellers.length === 0 || page >= totalPages) break
+  }
+  return { ok: true as const, seller: null }
 }
 
 /**
@@ -152,16 +176,15 @@ export async function syncSellerKey(
   }
   let sellerId = conn.value.sellerId
   if (reconnect || !sellerId) {
-    // Out of a restriction the list decides first, stored seller id or not: only it says whether the seller is active.
-    // A gerai restricted at registration may have no seller id: only the seller whose externalUserId is this tenant.
-    const listQuota = await quotaFor(env).reserve("call", input.now)
-    if (!listQuota.ok) return { state: "failed", code: "RATE_LIMITED", retryAfterSeconds: listQuota.retryAfterSeconds }
-    const listed = await client.list({ externalUserId: input.tenantId })
-    if (listed.kind !== "ok") return { state: "failed", code: listed.kind === "maybe_sent" ? listed.reason : listed.code }
-    const seller = listed.data.sellers.find((x) => x.externalUserId === input.tenantId)
-    if (seller?.active === false) return restricted(sellerId, "SELLER_DEACTIVATED")
-    sellerId ??= seller?.sellerId ?? null
-    if (!sellerId) return { state: "failed", code: "SELLER_NOT_FOUND" }
+    // Out of a restriction the list decides first, stored seller id or not: only it says whether the seller is active
+    // (`sellers/api-key` may still answer with a key for a deactivated one). Not shown, or shown without a clear
+    // `active`, is unknown: the stored state stays as it is and the Super Admin can try again.
+    const listed = await listedSeller(env, client, input.tenantId, sellerId, input.now)
+    if (!listed.ok) return listed.failed
+    if (!listed.seller) return { state: "failed", code: sellerId ? "SELLER_STATUS_UNKNOWN" : "SELLER_NOT_FOUND" }
+    if (listed.seller.active === false) return restricted(sellerId, "SELLER_DEACTIVATED")
+    if (listed.seller.active !== true) return { state: "failed", code: "SELLER_STATUS_UNKNOWN" }
+    sellerId = listed.seller.sellerId
   }
   const quota = await quotaFor(env).reserve("call", input.now)
   if (!quota.ok) return { state: "failed", code: "RATE_LIMITED", retryAfterSeconds: quota.retryAfterSeconds }

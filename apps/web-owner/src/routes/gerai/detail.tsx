@@ -70,6 +70,7 @@ function resolveMsg(r: RotationResult): ReturnType<typeof rotationMsg> {
 type KeySyncResult = { state: "synced"; changed: boolean; webhookSecretReset: boolean } | { state: "restricted"; code: string } | { state: "failed"; code: string }
 function keySyncMsg(r: KeySyncResult, wasRestricted: boolean): ReturnType<typeof rotationMsg> {
   if (r.state === "restricted") return { tone: "danger", text: `Mengantar masih membatasi akun seller ini (${r.code}). Hubungi tim Mengantar, lalu coba lagi setelah pembatasannya dicabut.` }
+  if (r.state === "failed" && r.code === "SELLER_STATUS_UNKNOWN") return { tone: "warn", text: "Daftar seller Mengantar belum memastikan akun ini aktif, jadi pembatasannya belum dilepas. Data gerai tidak diubah; coba lagi nanti atau tanyakan status akunnya ke tim Mengantar." }
   if (r.state === "failed") return { tone: "danger", text: `Kunci belum terbaca dari Mengantar (${r.code}). Data gerai tidak diubah; coba lagi beberapa saat lagi.` }
   const text = wasRestricted ? "Gerai terhubung kembali dengan Mengantar." : r.changed ? "Kunci terbaru dari Mengantar tersimpan." : "Kunci yang tersimpan masih sama dengan kunci aktif di Mengantar."
   return r.webhookSecretReset ? { tone: "warn", text: `${text} Minta pemilik menyalin ulang Webhook Secret dari Mengantar.` } : { tone: "safe", text }
