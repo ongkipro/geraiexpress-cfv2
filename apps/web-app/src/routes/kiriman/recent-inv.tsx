@@ -4,7 +4,7 @@ import { Link } from "@tanstack/react-router"
 /** Amber note for a parcel that may already have an INV. Opens in a new tab: the form on screen is not saved yet. */
 export function RecentInvNote({ slug, children }: { slug: string | null; children?: ReactNode }) {
   return (
-    <p role="status" className="flex flex-wrap items-center gap-x-1 text-sm text-warn">
+    <p className="flex flex-wrap items-center gap-x-1 text-sm text-warn">
       {slug ? (
         <>
           <span>Sudah ada</span>

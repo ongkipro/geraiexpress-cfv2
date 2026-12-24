@@ -160,6 +160,11 @@ test("Paket Massal & Kasir: paket yang mungkin sudah dibuat ditandai, tidak dibl
   await expect(card.getByText("untuk penerima ini dalam 24 jam terakhir.")).toBeVisible()
   const link = card.getByRole("link", { name: inv })
   if (page.viewportSize()!.width < 768) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // A new recipient being typed is not the one the note is about.
+  await card.getByRole("button", { name: "Penerima baru" }).click()
+  await expect(page.getByText("untuk penerima ini dalam 24 jam terakhir.")).toHaveCount(0)
+  await page.getByRole("button", { name: "Batal", exact: true }).click()
+  await expect(card.getByText("untuk penerima ini dalam 24 jam terakhir.")).toBeVisible()
   // The price and the button work as before.
   await page.getByRole("radio", { name: /^J&T Express/ }).click()
   await expect(page.getByRole("button", { name: /Tandai Lunas & Cetak/ }).first()).toBeEnabled()

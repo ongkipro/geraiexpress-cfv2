@@ -118,8 +118,8 @@ function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
   )
 }
 
-const isMarked = (r: BulkRow) => r.recent_slug !== null || r.same_as_row !== null
-const RowNote = ({ r }: { r: BulkRow }) => (isMarked(r) ? <RecentInvNote slug={r.recent_slug}>{r.same_as_row !== null ? <span>Penerima sama dengan baris #{r.same_as_row}.</span> : null}</RecentInvNote> : null)
+const isMarked = (r: BulkRow) => r.recent_slug != null || r.same_as_row != null
+const RowNote = ({ r }: { r: BulkRow }) => (isMarked(r) ? <RecentInvNote slug={r.recent_slug}>{r.same_as_row != null ? <span>Penerima sama dengan baris #{r.same_as_row}.</span> : null}</RecentInvNote> : null)
 
 function ReadyList({ rows, owner }: { rows: BulkRow[]; owner: boolean }) {
   if (!rows.length) return <p className="py-4 text-base md:text-sm text-muted-foreground">Belum ada baris yang siap.</p>

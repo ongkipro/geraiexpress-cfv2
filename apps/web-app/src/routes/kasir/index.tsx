@@ -136,7 +136,7 @@ function RecentInv({ senderId, recipientId, own }: { senderId: string; recipient
     }
   }, [senderId, recipientId])
   const slug = slugs.find((s) => s !== own)
-  return slug ? <RecentInvNote slug={slug} /> : null
+  return slug ? <div role="status"><RecentInvNote slug={slug} /></div> : null
 }
 
 /** The chosen contact as a provenance card (name, phone, WA / area check), with `Ganti`. */
@@ -698,7 +698,8 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRe
               {errors.maskPreset ? <p role="alert" className="text-xs text-danger">{errors.maskPreset}</p> : null}
             </PartyStep>
             <PartyStep n={2} kind="recipients" onAdding={(a) => markAdding("recipients", a)} value={recipient} onPick={pickRecipient} error={errors.recipientId} destination={sel?.req ?? null} initialArea={recipient ? null : f.area} locked={pending}>
-              {sender && recipient ? <RecentInv key={`${sender.id}-${recipient.id}`} senderId={sender.id} recipientId={recipient.id} own={frozen?.slug ?? claim?.slug} /> : null}
+              {/* Not under an open `Penerima Baru` form: there it would read as a note about the new recipient. */}
+              {sender && recipient && !addingParty.has("recipients") ? <RecentInv key={`${sender.id}-${recipient.id}`} senderId={sender.id} recipientId={recipient.id} own={frozen?.slug ?? claim?.slug} /> : null}
               {pickedArea ? (
                 <div data-area-only className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                   {recipient && !recipientArea ? <p className="text-xs text-warn">Penerima ini belum punya kecamatan Mengantar. Pilih kecamatan tujuan.</p> : null}
