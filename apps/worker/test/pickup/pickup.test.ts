@@ -4,7 +4,7 @@
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { mockSeller, resetMock } from "../../src/mengantar/mock"
+import { mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { appGet } from "../webhooks/helpers"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 
@@ -46,6 +46,18 @@ describe("pickup manifest", () => {
     expect((await scan("JX0000000000")).scan).toMatchObject({ result: "blocked", code: "NOT_FOUND" })
     const v = await scan(jt.awb!)
     expect(v.batch.scanned_count).toBe(2)
+  })
+
+  it("scan guard: a parcel whose cancel is not settled is refused at the scan, not only at handover", async () => {
+    const t = await checkoutGerai("pickupragu")
+    const p = await issue(t, { pay: false })
+    mockFaults.deleteOrder = "timeout_before_delete"
+    mockFaults.readBack = "timeout"
+    await post(`/shipments/${p.slug}/cancel`, t.cookie, { reason: "salah alamat" })
+    const open = ((await (await post("/pickup/open", t.cookie, { courier: "JT" })).json()) as { data: { batch: { id: string } } }).data.batch.id
+    const r = ((await (await post(`/pickup/${open}/scan`, t.cookie, { code: p.awb })).json()) as Scan).data
+    expect(r.scan).toMatchObject({ result: "blocked", code: "CANCEL_UNRESOLVED" })
+    expect(r.batch.scanned_count).toBe(0)
   })
 
   it("handover: driver fields required in Indonesian; custody handed_to_courier; no second manifest; Surat Jalan PDF", async () => {
