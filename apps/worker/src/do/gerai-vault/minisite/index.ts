@@ -167,24 +167,32 @@ export type PublicTrack = {
   unlocked?: { recipientName: string; note: string | null }
 }
 
-type Ship = { slug: string; awb_number: string | null; courier_code: string; service_code: string; status: string; true_sender_json: string | null; true_recipient_json: string | null; mask_preset: MaskPreset | null; mask_snapshot_json: string | null; pickup_snapshot_json: string | null; recipient_contact_id: string | null }
+type Ship = { slug: string; dispatch_state: string; entry_channel: string; counter_payment_status: string; sender_contact_id: string | null; awb_number: string | null; courier_code: string; service_code: string; status: string; true_sender_json: string | null; true_recipient_json: string | null; mask_preset: MaskPreset | null; mask_snapshot_json: string | null; pickup_snapshot_json: string | null; recipient_contact_id: string | null }
 
-/** Public lookup by INV slug or AWB. Drafts (not yet at the counter) answer with a neutral "waiting" state. */
+/** Before the resi exists there is no printed identity yet: the page shows only the INV and a neutral state. */
+const PRE_ISSUE = ["draft", "failed", "issuing_in_flight", "reconciliation_needed"]
+const AT_COUNTER = "Sedang diproses gerai"
+
+/** Public lookup by INV slug or AWB. INVs without a resi yet answer with a neutral "waiting" or "in process" state. */
 export function publicTrack(sql: SqlStorage, code: string, now: number = Date.now()): PublicTrack | null {
   const raw = code.trim()
   const slug = normalizeSlug(raw)
   const s = sql
     .exec<Ship>(
-      "SELECT slug, awb_number, courier_code, service_code, status, true_sender_json, true_recipient_json, mask_preset, mask_snapshot_json, pickup_snapshot_json, recipient_contact_id FROM shipments WHERE (slug = ? OR UPPER(awb_number) = ?) AND dispatch_state IN ('issued','cancelled','provider_unpaid_hold') LIMIT 1",
+      "SELECT slug, dispatch_state, entry_channel, counter_payment_status, sender_contact_id, awb_number, courier_code, service_code, status, true_sender_json, true_recipient_json, mask_preset, mask_snapshot_json, pickup_snapshot_json, recipient_contact_id FROM shipments WHERE slug = ? OR UPPER(awb_number) = ? LIMIT 1",
       slug ?? "~",
       raw.replace(/\s+/g, "").toUpperCase(),
     )
     .toArray()[0]
-  if (!s) {
-    const d = slug ? readDraft(sql, slug) : null
-    // An unclaimed pre-booking past its 48 h is gone for the public (the QR card no longer works).
-    if (!d || d.claimed_at || d.expires_at < now) return null
-    return { inv: d.slug, awb: null, courier: null, service: null, status: "draft", statusLabel: STATUS_LABEL.draft!, sender: initialsMask(d.sender_store ?? d.sender_name), recipient: initialsMask(d.recipient_name), originArea: null, destinationArea: areaCity(d.recipient_area_label), timeline: [], delivered: false, outletContact: null, maskedOutlet: Boolean(d.sender_store) }
+  if (!s || PRE_ISSUE.includes(s.dispatch_state)) {
+    const d = s ? readDraft(sql, s.slug) : slug ? readDraft(sql, slug) : null
+    // A pre-booking past its 48 h that never became a shipment is gone for the public (the QR card no longer works).
+    if (!s && (!d || d.expires_at < now)) return null
+    // Only an unpaid API/MCP draft or an unclaimed pre-booking still waits for the customer to come to the counter.
+    const waiting = s ? s.entry_channel === "api_mcp" && s.dispatch_state === "draft" && s.counter_payment_status !== "paid" : !d!.claimed_at
+    // ADR-0005: a store sender's page never shows the outlet, also before the label is printed.
+    const store = Boolean(d?.sender_store) || s?.mask_preset === "dropship_toko" || (!!s?.sender_contact_id && sql.exec("SELECT 1 FROM sender_contacts WHERE id = ? AND sender_kind = 'reseller_dropship'", s.sender_contact_id).toArray().length > 0)
+    return { inv: s?.slug ?? d!.slug, awb: null, courier: null, service: null, status: "draft", statusLabel: waiting ? STATUS_LABEL.draft! : AT_COUNTER, sender: d ? initialsMask(d.sender_store ?? d.sender_name) : null, recipient: d ? initialsMask(d.recipient_name) : null, originArea: null, destinationArea: d ? areaCity(d.recipient_area_label) : null, timeline: [], delivered: false, outletContact: null, maskedOutlet: store }
   }
   const sender = s.true_sender_json ? (JSON.parse(s.true_sender_json) as { name?: string; brand?: string | null }) : null
   const recipient = s.true_recipient_json ? (JSON.parse(s.true_recipient_json) as { name?: string; area?: string | null }) : null

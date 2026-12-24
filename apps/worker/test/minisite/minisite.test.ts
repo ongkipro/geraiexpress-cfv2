@@ -83,6 +83,13 @@ describe("mini-site", () => {
     // Counter: claim → quote frozen under the same INV → parties → dispatch.
     const claim = ((await (await post(`/minisite-drafts/${slug}/claim`, t.cookie, {})).json()) as { data: { senderId: string; recipientId: string; destination: { id: string }; weightGram: number } }).data
     expect(claim.destination.id).toBe(DEST)
+    // Claimed but not issued yet: the customer's link keeps working (spec 06 §2) and names no outlet for a store sender.
+    const claimed = await get(`${t.base}/lacak?q=${slug}`)
+    expect(claimed.status).toBe(200)
+    const claimedPage = await claimed.text()
+    expect(claimedPage).toContain("Sedang diproses gerai")
+    expect(claimedPage).toContain("R*** K******")
+    expect(claimedPage).toContain("<h1>Lacak Paket</h1>")
     const f = ((await (await post("/quotes/freeze", t.cookie, { slug, destinationAreaId: DEST, weightGram: claim.weightGram, mode: "none", serviceCode: "JT" })).json()) as { data: { slug: string } }).data
     expect(f.slug).toBe(slug)
     await post(`/contacts/senders/${claim.senderId}/verify-wa`, t.cookie, {})

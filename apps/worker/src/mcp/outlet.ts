@@ -76,9 +76,9 @@ export const OUTLET_TOOLS: Tool<Ctx>[] = [
   {
     name: "create_shipment_inv_draft",
     title: "Buat draf INV",
-    description: "Create an INV pre-booking the customer shows at the counter to be weighed and paid. Spends no balance.",
+    description: "Create an INV pre-booking the customer shows at the counter to be weighed and paid. Spends no balance. Every call creates a new INV, so never repeat a call that already succeeded.",
     input: quoteInput.extend({ service_code: z.string().min(2).max(30), sender_id: z.string().uuid().optional(), recipient_id: z.string().uuid().optional(), content: z.string().min(3).max(100).optional() }),
-    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     scope: "shipments:draft",
     run: (c, a) => call(c, routeOf("POST", "/shipments"), { body: a }),
   },

@@ -112,6 +112,28 @@ describe("/api/v1", () => {
     expect(ownerOnlyKeysIn(detail)).toEqual([])
   })
 
+  it("draft: counter_url opens before the resi exists, and the audit names the key", async () => {
+    const t = await checkoutGerai("apidraf")
+    await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, state, created_at, activated_at) VALUES ('apidraf.geraimitra.localhost', ?1, 'platform_subdomain', 'active', 1, 1) ON CONFLICT DO NOTHING").bind(t.tenantId).run()
+    const k = await key(t.cookie, ["shipments:draft", "tracking:read"])
+    const d = ((await (await v1("/shipments", k.token, { method: "POST", body: { destination_area_id: DEST, weight_gram: 1000, service_code: "JT" } })).json()) as { data: { slug: string; counter_url: string } }).data
+    const u = new URL(d.counter_url)
+    const open = () => exports.default.fetch(`http://${u.host}:8787${u.pathname}${u.search}`, { headers: { "cf-connecting-ip": "192.0.2.78" } })
+    const page = await open()
+    expect(page.status).toBe(200)
+    expect(await page.text()).toContain("Menunggu diserahkan ke gerai")
+    const audit = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ actor_type: string; actor_id: string; metadata_json: string }>("SELECT actor_type, actor_id, metadata_json FROM audit_logs WHERE action = 'shipment.draft_create'").toArray())
+    expect(audit).toEqual([{ actor_type: "api_key", actor_id: `apikey:${k.id}`, metadata_json: JSON.stringify({ slug: d.slug }) }])
+    // Every state before the resi answers neutrally: no courier, resi, outlet chat or names.
+    for (const [state, label] of [["issuing_in_flight", "Sedang diproses gerai"], ["reconciliation_needed", "Sedang diproses gerai"], ["failed", "Sedang diproses gerai"]] as const) {
+      await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE shipments SET dispatch_state = ? WHERE slug = ?", state, d.slug))
+      expect((await t.vault.minisiteTrack(t.tenantId, d.slug)) as unknown, state).toMatchObject({ ok: true, value: { statusLabel: label, awb: null, courier: null, sender: null, recipient: null, outletContact: null } })
+    }
+    // ADR-0005: a store sender's page hides the outlet before the label is printed too.
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE shipments SET mask_preset = 'dropship_toko' WHERE slug = ?", d.slug))
+    expect((await t.vault.minisiteTrack(t.tenantId, d.slug)) as unknown).toMatchObject({ value: { maskedOutlet: true } })
+  })
+
   it("cap: a balance-held issue keeps its reservation (recovery cannot exceed the cap), pay-unpaid never counts it twice; a rejection releases; finance/sync hides the balance (Sol delta C-2)", async () => {
     const t = await checkoutGerai("apicapsaldo")
     const k = await key(t.cookie, ["rates:read", "shipments:draft", "shipments:issue", "tracking:read", "finance:sync"], { dailyIssueCapIdr: 30_000 })

@@ -44,6 +44,8 @@ describe("outlet MCP", () => {
     expect(tools.map((x) => x.name).sort()).toEqual(["check_cod_recipient_risk", "compare_courier_rates", "create_shipment_inv_draft", "get_gerai_financial_analytics", "get_shipment_by_inv_or_awb", "issue_paid_shipment", "list_attention_shipments", "list_pending_returns_at_gerai", "search_subdistrict_areas", "sync_mengantar_finance", "upsert_sender_or_recipient_contact"])
     const issue = tools.find((x) => x.name === "issue_paid_shipment")!
     expect(issue.annotations).toMatchObject({ destructiveHint: true, idempotentHint: true, openWorldHint: true, readOnlyHint: false })
+    // Every draft call allocates a new INV, so a client must not treat a retry as safe.
+    expect(tools.find((x) => x.name === "create_shipment_inv_draft")!.annotations).toMatchObject({ idempotentHint: false })
     expect(tools.find((x) => x.name === "compare_courier_rates")!.annotations.readOnlyHint).toBe(true)
     expect(tools.find((x) => x.name === "compare_courier_rates")!.inputSchema.properties.weight_gram!.default).toBe(1000)
     expect(JSON.stringify(tools)).not.toMatch(/mark_paid|payout|void_payment/)

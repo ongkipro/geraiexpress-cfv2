@@ -286,7 +286,7 @@ function trackBody(t: PublicTrack, host: string, unlocked?: { recipientName: str
   const logo = courierImg(t.courier, true)
   return `<div class="out" id="hasil"><h2>INV ${e(t.inv.toUpperCase())}${t.awb ? ` · ${e(t.awb)}` : ""}</h2>
 <div class="trk">${logo ? `<span class="clogo">${logo}</span>` : ""}<div><p class="st">${e(t.statusLabel)}</p>${courier ? `<p class="tag">${e(courier)}</p>` : ""}</div></div>
-<p>${t.sender ? `Dari ${e(t.sender)}` : ""}${t.originArea ? ` (${e(t.originArea)})` : ""}${t.recipient ? ` → ${e(t.recipient)}` : ""}${t.destinationArea ? ` (${e(t.destinationArea)})` : ""}</p>
+${t.sender || t.recipient ? `<p>${t.sender ? `Dari ${e(t.sender)}` : ""}${t.originArea ? ` (${e(t.originArea)})` : ""}${t.recipient ? ` → ${e(t.recipient)}` : ""}${t.destinationArea ? ` (${e(t.destinationArea)})` : ""}</p>` : ""}
 ${NO_STEPPER.has(t.status) ? "" : `<ol class="steps" aria-label="Tahap pengiriman">${STEPS.map((x, i) => `<li${i === step ? ' aria-current="step"' : i < step ? ' class="done"' : ""}>${x}</li>`).join("")}</ol>`}
 ${t.timeline.length ? `<h3>Riwayat</h3><ul class="rates">${t.timeline.map((x) => `<li><span class="rn">${e(x.label)}</span><span class="tag">${when(x.at)}</span></li>`).join("")}</ul>` : ""}
 ${

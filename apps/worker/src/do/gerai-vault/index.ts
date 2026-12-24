@@ -1139,12 +1139,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
 
-  async setShipmentParties(tenantId: string, slug: string, p: { senderId?: unknown; recipientId?: unknown; content?: unknown; prohibitedAck?: unknown; maskPreset?: unknown; quantity?: unknown; deliveryInstruction?: unknown }): Promise<{ ok: true } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
+  async setShipmentParties(tenantId: string, slug: string, p: { senderId?: unknown; recipientId?: unknown; content?: unknown; prohibitedAck?: unknown; maskPreset?: unknown; quantity?: unknown; deliveryInstruction?: unknown }, apiActor?: string): Promise<{ ok: true } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     let e: DispatchError | null = null
     this.ctx.storage.transactionSync(() => {
-      const d = ensureDraft(this.ctx.storage.sql, tenantId, slug, "system", Date.now())
+      const isNew = !readShipment(this.ctx.storage.sql, slug)
+      const d = ensureDraft(this.ctx.storage.sql, tenantId, slug, apiActor ?? "system", Date.now())
+      // Spec 08 §5: a draft created by an API key or MCP client names that key, also when its parties are refused below.
+      if (d.ok && isNew && apiActor) this.audit(tenantId, Date.now(), "user", apiActor, "shipment.draft_create", { slug })
       e = d.ok ? setParties(this.ctx.storage.sql, slug, p, Date.now()) : d.error
     })
     return e ? { ok: false, error: e } : { ok: true }
