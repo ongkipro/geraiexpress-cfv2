@@ -105,6 +105,7 @@ export function LabelPrivasiPage() {
       </SectionCard>
       <SectionCard icon={StoreIcon} title="Dropshipper" description="Fitur Dropshipper harus aktif di Seller Web Mengantar; bila belum, label gerai tetap memakai nama toko.">
         <ToggleRow id="dropship" title="Kirim nama toko reseller ke Mengantar (Dropshipper)" description="Nama dan HP toko juga tampil di resi dan pelacakan kurir." checked={form.dropshipperSync} disabled={off} onCheckedChange={(v) => set({ dropshipperSync: v })}>
+          {off && !locked ? <p className="mt-2 text-xs text-muted-foreground">Nyalakan opsi masking di atas terlebih dahulu untuk mengubah pengaturan ini.</p> : null}
           {form.dropshipperSync && form.dropshipperState === "disabled" ? <div className="mt-3"><CalloutAlert title="Mengantar menolak">Fitur Dropshipper belum aktif di akun ini. Aktifkan di Seller Web Mengantar.</CalloutAlert></div> : null}
         </ToggleRow>
       </SectionCard>

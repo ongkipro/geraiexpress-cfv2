@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
-import { CopyIcon, ExternalLinkIcon, KeyRoundIcon } from "lucide-react"
+import { Code2Icon, CopyIcon, ExternalLinkIcon, KeyRoundIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
 import { AnchorButton } from "../../../components/admin/link-button"
@@ -11,7 +11,7 @@ import { rp } from "../../kasir/quote-panel"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
 import { Notice, readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
-import { CheckboxField, CopyField, SectionCard } from "../../../components/admin/page"
+import { CheckboxField, CopyField, EmptyState, SectionCard } from "../../../components/admin/page"
 
 // Pengaturan › API & MCP (spec 08 §2, visual 08 §2.3): keys table, `Buat Kunci` (the token is shown once), revoke with
 // a confirm naming the key, links to the API reference and the MCP endpoint.
@@ -103,14 +103,14 @@ export function ApiMcpPage() {
   const confirmed = live.find((k) => k.id === confirm) ?? null
   return (
     <SettingsLayout title="API & MCP" description="Hubungkan toko online, bot WhatsApp, atau asisten AI ke gerai Anda.">
-      <SectionCard title="Alamat integrasi" description="Berikan alamat ini bersama kunci API kepada pengembang integrasi.">
+      <SectionCard icon={Code2Icon} title="Alamat integrasi" description="Berikan alamat ini bersama kunci API kepada pengembang integrasi.">
         <div className="flex flex-col gap-4">
           <CopyField label="REST API (OpenAPI v1)" value={`${origin}/api/v1`} action={<AnchorButton variant="outline" href="/api/v1/docs" target="_blank" rel="noopener">Dokumentasi <ExternalLinkIcon aria-hidden /></AnchorButton>} />
           <CopyField label="MCP Server" value={`${origin}/mcp`} />
         </div>
       </SectionCard>
       {created ? (
-        <SectionCard title={`Kunci ${created.name} dibuat`} description="Salin sekarang. Kunci ini hanya ditampilkan sekali dan tidak bisa dilihat lagi." className="border-primary/50">
+        <SectionCard icon={KeyRoundIcon} title={`Kunci ${created.name} dibuat`} description="Salin sekarang. Kunci ini hanya ditampilkan sekali dan tidak bisa dilihat lagi." className="border-primary/50">
           <div className="flex flex-col gap-3">
             <p className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2.5 font-mono text-sm break-all" aria-label="Kunci API baru">{created.token}</p>
             <div className="flex flex-wrap gap-2">
@@ -122,7 +122,13 @@ export function ApiMcpPage() {
       ) : null}
       <CreateKey scopes={d.scopes} onCreated={(x) => { setCreated(x); setMsg(null); load() }} />
       <SectionCard icon={KeyRoundIcon} title="Kunci aktif" description={<span className="tabular-nums">{live.length} kunci</span>} flush>
-        {live.length === 0 ? <p className="px-4 py-6 text-center text-sm text-muted-foreground md:px-5">Belum ada kunci aktif.</p> : (
+        {live.length === 0 ? (
+          <EmptyState
+            icon={KeyRoundIcon}
+            title="Belum ada kunci aktif"
+            body="Buat kunci baru di atas untuk menghubungkan toko online, bot WhatsApp, atau asisten AI."
+          />
+        ) : (
           <DataTableShell
             bare
             caption="Kunci API aktif"
@@ -195,7 +201,7 @@ function CreateKey({ scopes, onCreated }: { scopes: string[]; onCreated: (x: { n
             <legend className="mb-2 text-sm font-medium">Izin</legend>
             <div className="grid gap-2 sm:grid-cols-2">
               {scopes.map((s) => (
-                <CheckboxField key={s} align="start" className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 hover:bg-slate-50 has-data-checked:border-primary has-data-checked:bg-accent/50 md:py-2.5" checked={picked.has(s)} onCheckedChange={(on) => setPicked((p) => { const n = new Set(p); if (on) n.add(s); else n.delete(s); return n })}>
+                <CheckboxField key={s} align="start" className="rounded-lg border border-slate-200 bg-white px-3 py-2.5 hover:bg-slate-50 has-data-checked:border-primary has-data-checked:bg-brand-tint/70 md:py-2.5" checked={picked.has(s)} onCheckedChange={(on) => setPicked((p) => { const n = new Set(p); if (on) n.add(s); else n.delete(s); return n })}>
                   <span className="flex flex-col gap-0.5"><span className="font-medium">{SCOPE_LABEL[s] ?? s}</span>{SCOPE_HINT[s] ? <span className="text-xs text-muted-foreground">{SCOPE_HINT[s]}</span> : null}</span>
                 </CheckboxField>
               ))}

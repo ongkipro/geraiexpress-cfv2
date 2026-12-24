@@ -76,7 +76,7 @@ export function linkTo(target: string): { to: string; search?: Record<string, st
  * `/kiriman?tab=retur` (prefix path + subset search) and stamps `aria-current="page"` after every prop, which would
  * announce two current pages in a sub-tree; the shell computes the current entry itself (query-aware, DEC-241).
  */
-const NavLink = forwardRef<HTMLAnchorElement, Omit<ComponentProps<"a">, "href" | "target"> & { target: string }>(function NavLink({ target, "aria-current": current, ...rest }, ref) {
+export const NavLink = forwardRef<HTMLAnchorElement, Omit<ComponentProps<"a">, "href" | "target"> & { target: string }>(function NavLink({ target, "aria-current": current, ...rest }, ref) {
   const props = useLinkProps({ ...(linkTo(target) as { to: string }), ...rest }, ref as ForwardedRef<Element>)
   return <a {...props} aria-current={current} data-status={undefined} />
 })
@@ -236,7 +236,7 @@ export function AdminShell({
         {/* DEC-277 inset shell (volum-admin): the sidebar sits on the #FAFAFA canvas, the page is one white rounded panel
             with its sticky topbar inside; page content keeps `--shell-max-w` (1440 px default, none in SSR wide mode). */}
         <div data-admin-shell data-shell-frame className="flex w-full flex-1 bg-sidebar">
-          <Sidebar collapsible="icon" variant="inset">
+          <Sidebar collapsible="icon" variant="inset" mobileDescription={navLabel}>
             <SidebarHeader className="gap-1.5 px-3 pt-2.5 pb-0.5">
               {brand}
               {quickActions ? <div className="group-data-[collapsible=icon]:hidden">{quickActions}</div> : null}
@@ -302,7 +302,7 @@ export function AdminShell({
                     onClick={() => updateWide(!wide)}
                     className={cn(
                       "hidden size-9 shrink-0 items-center justify-center rounded-lg transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none min-[1441px]:inline-flex",
-                      wide ? "bg-accent text-primary hover:bg-accent/80 active:bg-primary/15" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70",
+                      wide ? "bg-brand-tint text-primary hover:bg-brand-tint-strong/70 active:bg-brand-tint-strong" : "text-slate-500 hover:bg-slate-100 hover:text-slate-900 active:bg-slate-200/70",
                     )}
                   >
                     {wide ? <Minimize2Icon aria-hidden className="size-4" /> : <Maximize2Icon aria-hidden className="size-4" />}
@@ -325,7 +325,7 @@ export function AdminShell({
 }
 
 function NavItem({ item: n }: { item: ShellNavItem }) {
-  const { isMobile, setOpenMobile } = useSidebar()
+  const { isMobile, setOpenMobile, state } = useSidebar()
   const close = () => isMobile && setOpenMobile(false)
   // DEC-237: a menu with children is a collapsible tree (sidebar-07); it opens when the section is active and the
   // chevron toggles it without navigating. Without children: a plain link.
@@ -354,6 +354,49 @@ function NavItem({ item: n }: { item: ShellNavItem }) {
       <SidebarMenuItem>
         {button}
         {n.badge ? <SidebarMenuBadge aria-label={n.badge.label}>{n.badge.content}</SidebarMenuBadge> : null}
+      </SidebarMenuItem>
+    )
+  }
+  // Collapsed tablet/desktop icon rail (volum-admin): open child routes in a right-side submenu flyout on click
+  // so sub-views remain reachable in one tap without expanding the 74px rail.
+  if (state === "collapsed" && !isMobile) {
+    return (
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <SidebarMenuButton
+                isActive={n.active}
+                title={n.label}
+                aria-label={n.badge ? `${n.label} (${n.badge.label})` : n.label}
+                className="relative overflow-visible data-active:bg-brand-tint data-active:text-primary data-active:hover:bg-brand-tint data-active:hover:text-primary data-active:active:bg-brand-tint-strong data-active:active:text-primary"
+              />
+            }
+          >
+            {n.badge ? <span aria-hidden className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary ring-2 ring-sidebar" /> : null}
+            <n.icon aria-hidden />
+            <span className="sr-only">{n.label}</span>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="start" sideOffset={8} className="min-w-52">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel className="flex items-center justify-between gap-2 text-xs font-semibold text-slate-900">
+                <span>{n.label}</span>
+                {n.badge ? <span className="rounded-full bg-brand-tint px-1.5 py-0.5 text-xs font-semibold text-primary tabular-nums">{n.badge.content}</span> : null}
+              </DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {n.children.map((c) => (
+                <DropdownMenuItem
+                  key={c.to}
+                  render={<NavLink target={c.to} aria-current={c.active ? "page" : undefined} onClick={() => { if (c.active) c.onReselect?.() }} />}
+                  className={cn(c.active && "bg-brand-tint font-medium text-primary")}
+                >
+                  <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", c.active ? "bg-primary" : "bg-slate-300")} />
+                  <span>{c.label}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </SidebarMenuItem>
     )
   }

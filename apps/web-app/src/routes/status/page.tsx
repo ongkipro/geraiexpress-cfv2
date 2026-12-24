@@ -4,6 +4,7 @@ import { CircleCheckIcon, CircleDashedIcon, ClipboardCheckIcon, ListTodoIcon, Re
 import { cn } from "cn"
 import { Button } from "../../components/ui/button"
 import { LinkButton } from "../../components/admin/link-button"
+import { linkTo } from "../../components/admin/shell"
 import { ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge, type StatusTone } from "../../components/admin/page"
 import { rememberOpsStatus, type OpsIcon } from "../../components/admin/operational-status"
 import { api, ApiError } from "../../lib/api"
@@ -26,9 +27,9 @@ export const loadGeraiOps = async (): Promise<OpsIcon | null> => (await api<Stat
 
 const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "—")
 const BANNER: Record<Tone, { icon: typeof CircleCheckIcon; box: string; iconCls: string }> = {
-  healthy: { icon: CircleCheckIcon, box: "border-emerald-200 bg-emerald-50/60", iconCls: "bg-emerald-100 text-emerald-700" },
-  setup: { icon: ListTodoIcon, box: "border-amber-200 bg-amber-50/60", iconCls: "bg-amber-100 text-amber-800" },
-  problem: { icon: TriangleAlertIcon, box: "border-rose-200 bg-rose-50/60", iconCls: "bg-rose-100 text-rose-700" },
+  healthy: { icon: CircleCheckIcon, box: "border-safe/25 bg-safe-bg/60", iconCls: "bg-safe-bg text-safe" },
+  setup: { icon: ListTodoIcon, box: "border-warn/25 bg-warn-bg/60", iconCls: "bg-warn-bg text-warn" },
+  problem: { icon: TriangleAlertIcon, box: "border-danger/25 bg-danger-bg/60", iconCls: "bg-danger-bg text-danger" },
 }
 const SIGNAL: Record<Status["signals"][number]["state"], { tone: StatusTone; label: string }> = {
   healthy: { tone: "safe", label: "Sehat" },
@@ -98,12 +99,12 @@ export function StatusPage() {
             {faults.map((f) => (
               <li key={f.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:justify-between md:px-5">
                 <span className="flex min-w-0 items-start gap-2.5">
-                  <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-rose-600" />
+                  <TriangleAlertIcon aria-hidden className="mt-0.5 size-4 shrink-0 text-danger" />
                   <span className="flex min-w-0 flex-col"><span className="text-sm font-medium text-slate-950">{f.title}</span><span className="text-xs text-muted-foreground">{f.detail}</span></span>
                 </span>
-                <span className="flex shrink-0 gap-2 pl-6 sm:pl-0">
+                <span className="flex shrink-0 flex-wrap gap-2 pl-6 sm:pl-0">
                   {f.recheck ? <Button variant="outline" size="sm" onClick={recheck} disabled={checking}>{f.recheck === "finance_sync" ? "Sinkronkan Saldo" : "Periksa Domain"}</Button> : null}
-                  {f.actionTo && f.actionLabel ? <LinkButton variant="outline" size="sm" to={f.actionTo.split("?")[0]!} search={Object.fromEntries(new URLSearchParams(f.actionTo.split("?")[1] ?? "")) as never}>{f.actionLabel}</LinkButton> : null}
+                  {f.actionTo && f.actionLabel ? <LinkButton variant="outline" size="sm" to={f.actionTo}>{f.actionLabel}</LinkButton> : null}
                 </span>
               </li>
             ))}
@@ -111,17 +112,19 @@ export function StatusPage() {
         </SectionCard>
       ) : null}
 
-      <SectionCard icon={ClipboardCheckIcon} title="Kesiapan Loket" description="Langkah persiapan gerai." action={<StatusBadge tone={done === s.setupSteps.length ? "safe" : "warn"} className="tabular-nums">{done}/{s.setupSteps.length} siap</StatusBadge>} flush>
+      <SectionCard icon={ClipboardCheckIcon} title="Kesiapan Loket" description="Langkah persiapan gerai." inlineAction action={<StatusBadge tone={done === s.setupSteps.length ? "safe" : "warn"} className="tabular-nums">{done}/{s.setupSteps.length} siap</StatusBadge>} flush>
         <ul className="divide-y divide-slate-100">
           {s.setupSteps.map((x) => (
-            <li key={x.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
-              {x.done ? <CircleCheckIcon aria-hidden className="size-5 shrink-0 text-emerald-600" /> : <CircleDashedIcon aria-hidden className={cn("size-5 shrink-0", x.required ? "text-amber-600" : "text-slate-400")} />}
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-sm font-medium text-slate-950">{x.label}{x.required ? null : <span className="ml-1.5 text-xs font-normal text-muted-foreground">(opsional)</span>}</span>
-                <span className="text-xs break-words text-muted-foreground">{x.detail}</span>
-              </span>
+            <li key={x.id} className="flex flex-col items-start gap-2.5 px-4 py-3 sm:flex-row sm:items-center sm:gap-3 md:px-5">
+              <div className="flex w-full min-w-0 flex-1 items-start gap-3 sm:items-center">
+                {x.done ? <CircleCheckIcon aria-hidden className="mt-0.5 size-5 shrink-0 text-safe sm:mt-0" /> : <CircleDashedIcon aria-hidden className={cn("mt-0.5 size-5 shrink-0 sm:mt-0", x.required ? "text-warn" : "text-slate-400")} />}
+                <span className="flex min-w-0 flex-1 flex-col">
+                  <span className="text-sm font-medium text-slate-950">{x.label}{x.required ? null : <span className="ml-1.5 text-xs font-normal text-muted-foreground">(opsional)</span>}</span>
+                  <span className="text-xs break-words text-muted-foreground">{x.detail}</span>
+                </span>
+              </div>
               <span className="sr-only">{x.done ? "Selesai" : "Belum selesai"}</span>
-              {x.done ? null : <LinkButton variant="outline" size="sm" to={x.to}>{x.ctaLabel}</LinkButton>}
+              {x.done ? null : <LinkButton variant="outline" size="sm" className="ml-8 sm:ml-0" to={x.to}>{x.ctaLabel}</LinkButton>}
             </li>
           ))}
         </ul>
@@ -141,7 +144,7 @@ export function StatusPage() {
                 <span className="text-xs text-muted-foreground">Terakhir: {when(x.lastAt)}</span>
                 <span className="flex gap-2">
                   {x.recheck ? <Button variant="ghost" size="sm" onClick={recheck} disabled={checking}><RefreshCwIcon aria-hidden /> Periksa</Button> : null}
-                  {x.actionTo && x.actionLabel ? <Link to={x.actionTo.split("?")[0]!} search={Object.fromEntries(new URLSearchParams(x.actionTo.split("?")[1] ?? "")) as never} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-8">{x.actionLabel}</Link> : null}
+                  {x.actionTo && x.actionLabel ? <Link {...(linkTo(x.actionTo) as { to: string })} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-8">{x.actionLabel}</Link> : null}
                 </span>
               </div>
             </article>

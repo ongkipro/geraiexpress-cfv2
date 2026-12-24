@@ -80,12 +80,12 @@ export function PageNav({
             disabled={loading || safePage <= 1}
             onClick={() => onPageChange(safePage - 1)}
             aria-label="Halaman sebelumnya"
-            className="h-11 px-3 md:h-8 md:px-2.5"
+            className="h-11 min-w-11 px-3 md:h-8 md:min-w-0 md:px-2.5"
           >
             <ChevronLeftIcon aria-hidden className="size-4" />
             <span className="hidden sm:inline">Sebelumnya</span>
           </Button>
-          <div className="flex items-center gap-1" role="list">
+          <div className="flex items-center gap-1">
             {pages.map((p, idx) =>
               p === "…" ? (
                 <span key={`e-${idx}`} aria-hidden className="inline-flex h-11 min-w-7 items-center justify-center text-xs text-muted-foreground md:h-8">
@@ -118,7 +118,7 @@ export function PageNav({
             disabled={loading || safePage >= totalPages}
             onClick={() => onPageChange(safePage + 1)}
             aria-label="Halaman berikutnya"
-            className="h-11 px-3 md:h-8 md:px-2.5"
+            className="h-11 min-w-11 px-3 md:h-8 md:min-w-0 md:px-2.5"
           >
             <span className="hidden sm:inline">Berikutnya</span>
             <ChevronRightIcon aria-hidden className="size-4" />

@@ -3,10 +3,12 @@ import { useRouter } from "@tanstack/react-router"
 import { Button } from "../../components/ui/button"
 import { LockKeyholeIcon, MailIcon, MonitorSmartphoneIcon, TypeIcon, UserRoundIcon } from "lucide-react"
 import { SectionCard } from "../../components/admin/page"
-import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/ui/field"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog"
+import { Field, FieldError, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { FormAlert } from "../../components/auth/auth-card"
+import { TextField } from "../../components/auth/text-field"
 import { api, ApiError } from "../../lib/api"
 import { sanitizeDigits, sanitizePhone } from "../../lib/input"
 import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
@@ -118,8 +120,8 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
     <SectionCard icon={LockKeyholeIcon} title="Ganti Kata Sandi" description="Perangkat lain akan dikeluarkan setelah kata sandi diganti.">
         <form onSubmit={save} className="flex flex-col gap-4" noValidate>
           <div className="grid items-start gap-4 sm:grid-cols-2">
-          <Field data-invalid={fields.current ? true : undefined}><FieldLabel htmlFor="pw-cur">Kata sandi saat ini</FieldLabel><Input id="pw-cur" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />{fields.current ? <FieldError>{fields.current}</FieldError> : null}</Field>
-          <Field data-invalid={fields.next ? true : undefined}><FieldLabel htmlFor="pw-new">Kata sandi baru</FieldLabel><Input id="pw-new" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />{fields.next ? <FieldError>{fields.next}</FieldError> : <FieldDescription>Minimal 8 karakter.</FieldDescription>}</Field>
+            <TextField label="Kata sandi saat ini" name="current-password" type="password" autoComplete="current-password" value={current} onChange={setCurrent} error={fields.current} />
+            <TextField label="Kata sandi baru" name="new-password" type="password" autoComplete="new-password" value={next} onChange={setNext} error={fields.next} hint="Minimal 8 karakter." />
           </div>
           {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
           <div className="flex justify-end"><Button type="submit" disabled={!current || !next || pending}>{pending ? "Menyimpan…" : "Ganti Kata Sandi"}</Button></div>
@@ -186,8 +188,8 @@ function EmailCard({ current, onChanged }: { current: string; onChanged: () => v
         ) : (
           <form onSubmit={request} className="flex flex-col gap-4" noValidate>
             <div className="grid items-start gap-4 sm:grid-cols-2">
-            <Field data-invalid={fields.email ? true : undefined}><FieldLabel htmlFor="em-new">Email baru</FieldLabel><Input id="em-new" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />{fields.email ? <FieldError>{fields.email}</FieldError> : null}</Field>
-            <Field data-invalid={fields.password ? true : undefined}><FieldLabel htmlFor="em-pw">Kata sandi saat ini</FieldLabel><Input id="em-pw" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />{fields.password ? <FieldError>{fields.password}</FieldError> : null}</Field>
+              <Field data-invalid={fields.email ? true : undefined}><FieldLabel htmlFor="em-new">Email baru</FieldLabel><Input id="em-new" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />{fields.email ? <FieldError>{fields.email}</FieldError> : null}</Field>
+              <TextField label="Kata sandi saat ini" name="email-current-password" type="password" autoComplete="current-password" value={password} onChange={setPassword} error={fields.password} />
             </div>
             {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
             <div className="flex justify-end"><Button type="submit" disabled={!email || !password || pending}>{pending ? "Mengirim…" : "Kirim Kode"}</Button></div>
@@ -200,15 +202,19 @@ function EmailCard({ current, onChanged }: { current: string; onChanged: () => v
 function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged: () => void }) {
   const [msg, setMsg] = useState<Msg>(null)
   const [pending, setPending] = useState(false)
+  const [confirmTarget, setConfirmTarget] = useState<{ kind: "one"; session: Session } | { kind: "all" } | null>(null)
+  const [confirmErr, setConfirmErr] = useState<string | null>(null)
   async function revoke(body: { id?: string; all?: boolean }) {
     if (pending) return
     setPending(true)
+    setConfirmErr(null)
     try {
       const r = await api<{ revoked: number }>("/account/sessions/revoke", { body })
       setMsg({ tone: "safe", text: `${r.revoked} perangkat dikeluarkan.` })
+      setConfirmTarget(null)
       onChanged()
     } catch (err) {
-      setMsg({ tone: "danger", text: errOf(err, "Gagal mengeluarkan perangkat.").msg })
+      setConfirmErr(errOf(err, "Gagal mengeluarkan perangkat.").msg)
     } finally {
       setPending(false)
     }
@@ -218,7 +224,7 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
     <SectionCard
       icon={MonitorSmartphoneIcon} title="Perangkat yang masuk"
       description={<span className="tabular-nums">{sessions.length} perangkat</span>}
-      action={others.length ? <Button variant="outline" size="sm" disabled={pending} onClick={() => revoke({ all: true })}>Keluar dari Semua Perangkat Lain</Button> : null}
+      action={others.length ? <Button variant="outline" size="sm" disabled={pending} onClick={() => { setConfirmErr(null); setConfirmTarget({ kind: "all" }) }}>Keluar dari Semua Perangkat Lain</Button> : null}
       flush
     >
       <ul className="divide-y divide-slate-100">
@@ -229,11 +235,39 @@ function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged:
               <span className="flex flex-wrap items-center gap-2 text-sm font-medium">{s.device}{s.current ? <span className="text-xs font-medium text-safe">· perangkat ini</span> : null}</span>
               <span className="text-xs text-muted-foreground">Terakhir aktif {when(s.lastSeenAt)}</span>
             </span>
-            {s.current ? null : <Button variant="outline" size="sm" disabled={pending} onClick={() => revoke({ id: s.id })}>Keluarkan</Button>}
+            {s.current ? null : <Button variant="outline" size="sm" disabled={pending} onClick={() => { setConfirmErr(null); setConfirmTarget({ kind: "one", session: s }) }}>Keluarkan</Button>}
           </li>
         ))}
       </ul>
       {msg ? <div className="border-t border-slate-100 px-4 py-3 md:px-5"><FormAlert tone={msg.tone}>{msg.text}</FormAlert></div> : null}
+      <AlertDialog open={!!confirmTarget} onOpenChange={(o) => !o && !pending && setConfirmTarget(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirmTarget?.kind === "all" ? "Keluar dari semua perangkat lain?" : `Keluarkan ${confirmTarget?.session.device ?? "perangkat ini"}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmTarget?.kind === "all"
+                ? `${others.length} perangkat lain harus masuk ulang memakai email dan kata sandi.`
+                : "Perangkat ini langsung keluar dan harus masuk ulang memakai email dan kata sandi."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {confirmErr ? <p role="alert" className="text-sm font-medium text-danger">{confirmErr}</p> : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={pending}
+              onClick={() => {
+                if (!confirmTarget) return
+                void revoke(confirmTarget.kind === "all" ? { all: true } : { id: confirmTarget.session.id })
+              }}
+            >
+              {pending ? "Mengeluarkan…" : confirmTarget?.kind === "all" ? "Ya, Keluar Semua" : "Ya, Keluarkan"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </SectionCard>
   )
 }

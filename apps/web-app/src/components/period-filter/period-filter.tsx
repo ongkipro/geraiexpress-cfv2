@@ -219,14 +219,14 @@ function Body({ value, onPick, onCancel, months, allTime }: { allTime?: AllTime;
   )
   const fields = (
     <>
-      <Field className="w-28 gap-1">
+      <Field className="w-32 gap-1">
         <FieldLabel htmlFor="periode-dari" className="text-xs text-muted-foreground">Dari</FieldLabel>
-        <Input id="periode-dari" value={dari} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className="md:h-8 md:text-xs tabular-nums" onChange={(e) => { setDari(sanitizeDateDmy(e.target.value)); setError(null) }} />
+        <Input id="periode-dari" value={dari} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className="tabular-nums" onChange={(e) => { setDari(sanitizeDateDmy(e.target.value)); setError(null) }} />
       </Field>
-      <span aria-hidden className="pb-1.5 text-xs text-muted-foreground">–</span>
-      <Field className="w-28 gap-1">
+      <span aria-hidden className="pb-2 text-xs text-muted-foreground">–</span>
+      <Field className="w-32 gap-1">
         <FieldLabel htmlFor="periode-sampai" className="text-xs text-muted-foreground">Sampai</FieldLabel>
-        <Input id="periode-sampai" value={sampai} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className="md:h-8 md:text-xs tabular-nums" onChange={(e) => { setSampai(sanitizeDateDmy(e.target.value)); setError(null) }} />
+        <Input id="periode-sampai" value={sampai} inputMode="numeric" maxLength={10} placeholder="dd/mm/yyyy" className="tabular-nums" onChange={(e) => { setSampai(sanitizeDateDmy(e.target.value)); setError(null) }} />
       </Field>
     </>
   )
@@ -238,8 +238,8 @@ function Body({ value, onPick, onCancel, months, allTime }: { allTime?: AllTime;
       <div className="flex flex-wrap items-end justify-between gap-2 border-t border-slate-100 pt-2.5">
         <div className="flex items-end gap-1.5">{fields}</div>
         <div className="flex items-center gap-1.5">
-          <Button variant="outline" size="sm" className="text-xs" onClick={onCancel}>Batal</Button>
-          <Button size="sm" className="text-xs" onClick={apply}>Terapkan</Button>
+          <Button variant="outline" onClick={onCancel}>Batal</Button>
+          <Button onClick={apply}>Terapkan</Button>
         </div>
       </div>
       {error ? <FieldError>{error}</FieldError> : null}

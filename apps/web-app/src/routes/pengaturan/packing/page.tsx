@@ -1,7 +1,7 @@
 import { BanknoteIcon, PackageIcon, PlusIcon, Trash2Icon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../../components/ui/table"
-import { SectionCard, ToggleRow } from "../../../components/admin/page"
+import { EmptyState, SectionCard, ToggleRow } from "../../../components/admin/page"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { Switch } from "../../../components/ui/switch"
@@ -32,7 +32,12 @@ export function PackingPage() {
         flush
       >
         {f.items.length === 0 ? (
-          <p className="px-4 py-6 text-center text-sm text-muted-foreground md:px-5">Belum ada item packing. Tekan Tambah Item untuk membuat yang pertama.</p>
+          <EmptyState
+            icon={PackageIcon}
+            title="Belum ada item packing"
+            body="Tambahkan plastik, bubble wrap, atau kardus agar kasir bisa memilihnya di loket."
+            action={<Button variant="outline" size="sm" onClick={add}><PlusIcon aria-hidden /> Tambah Item</Button>}
+          />
         ) : (
           <>
             {/* Desktop/tablet: one header row instead of a label on every field. */}
@@ -42,7 +47,7 @@ export function PackingPage() {
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     <TableHead className="min-w-44 pl-5">Nama item</TableHead>
-                    <TableHead className="w-36">Harga (Rp)</TableHead>
+                    <TableHead className="w-36 text-right">Harga (Rp)</TableHead>
                     <TableHead className="w-20 text-center">Aktif</TableHead>
                     <TableHead className="w-24 pr-5 text-right">Aksi</TableHead>
                   </TableRow>
@@ -90,7 +95,7 @@ export function PackingPage() {
         )}
       </SectionCard>
       <SectionCard icon={BanknoteIcon} title="Biaya Layanan Loket" description="Opsional. Dicetak sebagai baris tersendiri di struk, hanya untuk kiriman Non-COD dan COD Ongkir.">
-        <ToggleRow id="fee-on" title="Aktifkan biaya layanan" description="Kasir bisa mengubah nominalnya per kiriman." checked={f.serviceFeeEnabled} onCheckedChange={(v) => s.setForm({ ...f, serviceFeeEnabled: v, serviceFeeIdr: f.serviceFeeIdr ?? 2000 })}>
+        <ToggleRow id="fee-on" title="Aktifkan biaya layanan" description="Kasir bisa mengaktifkan atau menonaktifkannya per kiriman." checked={f.serviceFeeEnabled} onCheckedChange={(v) => s.setForm({ ...f, serviceFeeEnabled: v, serviceFeeIdr: f.serviceFeeIdr ?? 2000 })}>
           {f.serviceFeeEnabled ? (
             <Field className="mt-3 w-full sm:w-56" data-invalid={s.fields.serviceFeeIdr ? true : undefined}>
               <FieldLabel htmlFor="fee">Nominal bawaan (Rp)</FieldLabel>

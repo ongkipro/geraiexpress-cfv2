@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { AlertCircleIcon, ArrowDownRightIcon, ArrowUpRightIcon, CheckIcon, CopyIcon, InboxIcon, MinusIcon, type LucideIcon } from "lucide-react"
 import { cn } from "cn"
@@ -10,7 +10,7 @@ import { RadioGroup, RadioGroupItem } from "../ui/radio-group"
 import { Card, CardAction, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../ui/card"
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty"
 import { Skeleton } from "../ui/skeleton"
-import { linkTo } from "./shell"
+import { linkTo, NavLink } from "./shell"
 import { Switch } from "../ui/switch"
 
 // Shared admin kit (DEC-236, DEC-239): one page vocabulary for Gerai Admin (`app.`) and Super Admin (`owner.`), built
@@ -21,16 +21,15 @@ import { Switch } from "../ui/switch"
  * Page heading row — the page's only `h1` (the topbar breadcrumb is navigation, never a second title): 24px title,
  * one muted line, actions on the right (they wrap under the title on phones).
  */
-export function PageHeader({ title, description, children, className }: { title: string; description?: ReactNode; children?: ReactNode; className?: string }) {
+export function PageHeader({ title, description, children, inlineActions, className }: { title: string; description?: ReactNode; children?: ReactNode; inlineActions?: boolean; className?: string }) {
   return (
     <div className={cn("mb-5 flex flex-wrap items-end justify-between gap-3 [.flex-col>&]:mb-0", className)}>
       <div className="flex min-w-0 flex-col gap-1">
         <h1 className="text-xl leading-tight font-semibold tracking-[-0.02em] text-slate-950 md:text-2xl">{title}</h1>
         {description ? <p className="text-sm text-muted-foreground">{description}</p> : null}
       </div>
-      {/* Phones: the actions take the whole row under the title, so a full-width control (the period field) is not
-          shrunk to its content. */}
-      {children ? <div className="flex flex-wrap items-center gap-2 max-md:w-full">{children}</div> : null}
+      {/* Phones: full-row actions by default (e.g. PeriodFilter); `inlineActions` keeps compact buttons beside `h1`. */}
+      {children ? <div className={cn("flex flex-wrap items-center gap-2", !inlineActions && "max-md:w-full")}>{children}</div> : null}
     </div>
   )
 }
@@ -43,6 +42,7 @@ export function SectionCard({
   title,
   description,
   action,
+  inlineAction,
   children,
   footer,
   flush,
@@ -54,6 +54,8 @@ export function SectionCard({
   title: ReactNode
   description?: ReactNode
   action?: ReactNode
+  /** Keep a compact action (badge or short button) on the title row at 390px instead of wrapping beneath description. */
+  inlineAction?: boolean
   children: ReactNode
   footer?: ReactNode
   flush?: boolean
@@ -63,7 +65,7 @@ export function SectionCard({
   const headingId = id ? `${id}-judul` : undefined
   return (
     <Card className={cn("min-w-0 gap-0 py-0", className)} aria-labelledby={headingId} role="region">
-      <CardHeader className="border-b border-slate-100 py-3.5 md:py-4">
+      <CardHeader className={cn("border-b border-slate-100 py-3.5 md:py-4", inlineAction && "has-data-[slot=card-action]:grid-cols-[1fr_auto]")}>
         <CardTitle>
           <h2 id={headingId} className={cn("text-sm font-semibold text-slate-950 md:text-base", Icon && "flex items-center gap-2.5")}>
             {Icon ? <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-lg bg-brand-tint text-primary"><Icon className="size-4" /></span> : null}
@@ -71,7 +73,7 @@ export function SectionCard({
           </h2>
         </CardTitle>
         {description ? <CardDescription>{description}</CardDescription> : null}
-        {action ? <CardAction>{action}</CardAction> : null}
+        {action ? <CardAction className={inlineAction ? "col-start-2 row-span-2 row-start-1 mt-0 justify-self-end" : undefined}>{action}</CardAction> : null}
       </CardHeader>
       <CardContent className={cn("py-4 md:py-5", flush && "px-0 py-0 md:py-0")}>{children}</CardContent>
       {footer ? <CardFooter>{footer}</CardFooter> : null}
@@ -308,8 +310,8 @@ export function ChoiceGroup<V extends string>({
           key={c.value}
           className={cn(
             seg
-              ? "relative flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-slate-600 transition-colors hover:text-slate-950 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-data-checked:bg-white has-data-checked:text-slate-950 has-data-checked:shadow-[0_1px_2px_rgba(15,23,42,0.08)] has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60 md:min-h-8"
-              : "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-base md:text-sm transition-colors hover:bg-slate-50 has-data-checked:border-primary has-data-checked:bg-accent has-data-checked:text-accent-foreground has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60 md:min-h-9 md:text-sm",
+              ? "relative flex min-h-11 flex-1 cursor-pointer items-center justify-center rounded-md px-3 text-sm font-medium whitespace-nowrap text-slate-600 transition-colors hover:text-slate-950 has-focus-visible:ring-3 has-focus-visible:ring-ring/50 has-data-checked:bg-white has-data-checked:text-primary has-data-checked:shadow-[0_1px_2px_rgba(15,23,42,0.08)] has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60 md:min-h-8"
+              : "flex min-h-11 cursor-pointer items-center gap-2.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-base md:text-sm transition-colors hover:bg-slate-50 has-data-checked:border-primary has-data-checked:bg-brand-tint has-data-checked:text-primary has-data-disabled:cursor-not-allowed has-data-disabled:opacity-60 md:min-h-9 md:text-sm",
             !seg && c.description && "items-start",
           )}
         >
@@ -357,9 +359,13 @@ export function CopyField({ label, value, action, copyLabel = "Salin" }: { label
             type="button"
             variant="outline"
             onClick={() => {
-              void navigator.clipboard?.writeText(value)?.catch(() => undefined)
-              setCopied(true)
-              setTimeout(() => setCopied(false), 2000)
+              void navigator.clipboard
+                ?.writeText(value)
+                ?.then(() => {
+                  setCopied(true)
+                  setTimeout(() => setCopied(false), 2000)
+                })
+                .catch(() => undefined)
             }}
           >
             {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
@@ -391,5 +397,79 @@ export function ItemList({ className, children, ...rest }: { className?: string;
     <ul data-slot="card" className={cn("min-w-0 divide-y divide-slate-100 rounded-xl border border-slate-200 bg-card text-sm text-card-foreground", className)} {...rest}>
       {children}
     </ul>
+  )
+}
+
+export type TabStripItem = {
+  id: string
+  label: ReactNode
+  badge?: { count: ReactNode; tone?: "danger" | "warn" | "primary" } | null
+} & ({ to: string; onClick?: never } | { to?: never; onClick: () => void })
+
+const TAB_BADGE: Record<"danger" | "warn" | "primary", string> = {
+  danger: "bg-danger-bg text-danger",
+  warn: "bg-warn-bg text-warn",
+  primary: "bg-brand-tint text-primary",
+}
+
+/**
+ * Shared route-backed (`to`) or state-backed (`onClick`) tab strip (DEC-278 brand-blue active text, phone horizontal
+ * scroll centering `[aria-current=page],[aria-pressed=true]`, and `explicitUndefined` for query-param base routes).
+ */
+export function TabStrip({
+  items,
+  activeId,
+  ariaLabel,
+  className,
+}: {
+  items: ReadonlyArray<TabStripItem>
+  activeId: string
+  ariaLabel: string
+  className?: string
+}) {
+  const strip = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const nav = strip.current
+    const active = nav?.querySelector<HTMLElement>("[aria-current=page],[aria-pressed=true]")
+    if (!nav || !active) return
+    const n = nav.getBoundingClientRect()
+    const a = active.getBoundingClientRect()
+    nav.scrollLeft += a.left + a.width / 2 - (n.left + n.width / 2)
+  }, [activeId])
+  return (
+    <nav ref={strip} aria-label={ariaLabel} className={cn("-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0", className)}>
+      <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1 md:w-fit md:max-w-full md:flex-wrap">
+        {items.map((t) => {
+          const active = t.id === activeId
+          const itemClass = cn(
+            "flex h-11 cursor-pointer items-center gap-1.5 rounded-md px-3 text-base whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm",
+            active ? "bg-white font-medium text-primary shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-muted-foreground hover:text-slate-900 active:text-slate-950",
+          )
+          const content = (
+            <>
+              {t.label}
+              {t.badge ? (
+                <span className={cn("rounded-full px-1.5 text-xs font-semibold tabular-nums", TAB_BADGE[t.badge.tone ?? "danger"])}>
+                  {t.badge.count}
+                </span>
+              ) : null}
+            </>
+          )
+          return (
+            <li key={t.id}>
+              {"to" in t && typeof t.to === "string" ? (
+                <NavLink target={t.to} aria-current={active ? "page" : undefined} className={itemClass}>
+                  {content}
+                </NavLink>
+              ) : (
+                <button type="button" aria-pressed={active} onClick={t.onClick} className={itemClass}>
+                  {content}
+                </button>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </nav>
   )
 }

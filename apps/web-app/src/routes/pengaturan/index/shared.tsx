@@ -75,10 +75,10 @@ function SettingsLink({ item, active, warn, size }: { item: SettingsItem; active
       className={cn(
         "flex items-center gap-3 rounded-lg transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
         size === "rail" ? "px-2.5 py-1.5" : "min-h-16 px-4 py-3",
-        active ? "bg-primary/8 text-primary" : "text-slate-900 hover:bg-slate-50 active:bg-slate-100",
+        active ? "bg-brand-tint text-primary" : "text-slate-900 hover:bg-slate-50 active:bg-slate-100",
       )}
     >
-      <span className={cn("relative grid size-8 shrink-0 place-items-center rounded-md [&_svg]:size-4", active ? "bg-primary/12 text-primary" : "bg-slate-100 text-slate-600")}>
+      <span className={cn("relative grid size-8 shrink-0 place-items-center rounded-md [&_svg]:size-4", active ? "bg-brand-tint-strong/70 text-primary" : "bg-slate-100 text-slate-600")}>
         <Icon aria-hidden />
         {warn ? <span className="absolute -top-0.5 -right-0.5 size-2.5 rounded-full border-2 border-white bg-warn" aria-hidden /> : null}
       </span>
@@ -226,7 +226,7 @@ export function SaveBar({ dirty, pending, onCancel, onSave }: { dirty: boolean; 
   }, [dirty])
   if (!dirty) return null
   return (
-    <div data-commit-bar className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-end gap-2 border-t bg-white p-3 shadow-[0_-1px_2px_rgba(15,23,42,0.04)] md:sticky md:bottom-4 md:rounded-xl md:border md:border-slate-200 md:px-4">
+    <div data-commit-bar className="fixed inset-x-0 bottom-0 z-30 flex flex-wrap items-center justify-end gap-2 border-t bg-white p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-1px_2px_rgba(15,23,42,0.04)] md:sticky md:bottom-4 md:rounded-xl md:border md:border-slate-200 md:px-4 md:pb-3">
       <span className="mr-auto flex items-center gap-2 text-sm text-muted-foreground"><span aria-hidden className="size-2 rounded-full bg-warn" />Ada perubahan belum disimpan</span>
       <Button variant="outline" onClick={onCancel} disabled={pending}>Batal</Button>
       <Button onClick={onSave} disabled={pending}>{pending ? "Menyimpan…" : "Simpan"}</Button>

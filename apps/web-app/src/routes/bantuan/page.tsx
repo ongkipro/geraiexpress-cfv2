@@ -7,7 +7,8 @@ import { api } from "../../lib/api"
 import { brandOrigin } from "../../lib/brand-origin"
 import { PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { Panel, SectionCard } from "../../components/admin/page"
+import { Button } from "../../components/ui/button"
+import { EmptyState, Panel, SectionCard } from "../../components/admin/page"
 import { AnchorButton, LinkButton } from "../../components/admin/link-button"
 
 // `Bantuan & Panduan` (visual 07 `/bantuan`): searchable quick-reference guides for daily counter work, linked to both
@@ -209,9 +210,9 @@ export function BantuanPage() {
   return (
     <div className="flex w-full max-w-4xl flex-col gap-4 pb-24 md:gap-5 md:pb-0">
       <PageTitle title="Bantuan & Panduan" description="Panduan ringkas untuk pekerjaan sehari-hari di loket. Huruf terasa kecil? Atur Ukuran Teks (100% / 112% / 125%) di menu profil pojok kanan atas." />
-      <Panel className="flex flex-wrap items-center justify-between gap-3 bg-primary/5 border-primary/15">
+      <Panel className="flex flex-wrap items-center justify-between gap-3 border-primary/20 bg-brand-tint/60">
         <div className="flex min-w-0 items-center gap-3">
-          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary"><BookOpenIcon className="size-4" /></span>
+          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-lg bg-brand-tint text-primary"><BookOpenIcon className="size-4" /></span>
           <div className="flex min-w-0 flex-col gap-0.5">
             <h2 className="text-sm font-semibold text-slate-950 md:text-base">Panduan bergambar langkah demi langkah</h2>
             <p className="text-sm text-muted-foreground">Dilengkapi tangkapan layar asli dan penanda nomor untuk pemilik gerai serta kasir baru.</p>
@@ -231,20 +232,27 @@ export function BantuanPage() {
         </Field>
       </Panel>
       <SectionCard icon={BookOpenIcon} title="Panduan" description={<span className="tabular-nums">{list.length} dari {GUIDES.length} panduan</span>} flush>
-        {list.length === 0 ? <p className="px-4 py-6 text-center text-sm text-muted-foreground md:px-5">Tidak ada panduan yang cocok. Coba kata lain atau hubungi bantuan.</p> : null}
+        {list.length === 0 ? (
+          <EmptyState
+            icon={SearchIcon}
+            title="Panduan tidak ditemukan"
+            body="Coba kata kunci lain seperti printer, COD, retur, atau klaim."
+            action={<Button type="button" variant="outline" size="sm" onClick={() => setQ("")}>Hapus Pencarian</Button>}
+          />
+        ) : null}
         <ul className="divide-y divide-slate-100">
           {list.map((g) => (
             <li key={g.id}>
               <details open={q.length > 0} className="group px-4 md:px-5">
-                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 py-2 [&::-webkit-details-marker]:hidden">
-                  <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-600"><BookOpenIcon className="size-4" /></span>
+                <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 rounded-lg py-2 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none [&::-webkit-details-marker]:hidden">
+                  <span aria-hidden className="grid size-8 shrink-0 place-items-center rounded-md bg-slate-100 text-slate-600 transition-colors group-open:bg-brand-tint group-open:text-primary"><BookOpenIcon className="size-4" /></span>
                   <span className="flex min-w-0 flex-1 flex-col">
                     <span className="text-sm font-semibold text-slate-950">{g.title}</span>
                     <span className="text-xs text-muted-foreground">{g.steps.length} langkah</span>
                   </span>
                   <ChevronDownIcon aria-hidden className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-180" />
                 </summary>
-                <div className="pb-4 pl-11">
+                <div className="pb-4 pl-0 sm:pl-11">
                   <ol className="flex flex-col gap-2 text-sm">
                     {g.steps.map((s, i) => (
                       <li key={s} className="flex gap-2.5">

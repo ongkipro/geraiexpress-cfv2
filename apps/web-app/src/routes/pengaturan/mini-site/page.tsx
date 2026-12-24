@@ -11,7 +11,7 @@ import { api, ApiError } from "../../../lib/api"
 import { printSvgHtml } from "../../../print/print"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
-import { Notice, readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
+import { Notice, readSettingsCache, saveOk, SettingsLayout, writeSettingsCache } from "../index/shared"
 import { CalloutAlert, ChoiceGroup, CopyField, SectionCard, StatusBadge, type StatusTone } from "../../../components/admin/page"
 
 // Pengaturan › Mini-Site (visual 08 §2.3) with `Domain Sendiri` (spec 11 §5–6): DNS record to add, steps,
@@ -118,6 +118,7 @@ export function MiniSitePage() {
       writeSettingsCache(cacheKey, next)
       setV(next)
       setMsg({ tone: "safe", text: ok })
+      saveOk(ok)
       return null
     } catch (e) {
       const text = e instanceof ApiError ? e.body.message : "Permintaan gagal. Coba lagi."
@@ -134,7 +135,7 @@ export function MiniSitePage() {
   const tone = (d: Domain): StatusTone => (d.state === "active" ? "safe" : d.state === "pending" ? "warn" : "danger")
   return (
     <SettingsLayout title="Mini-Site" description="Halaman cek ongkir, kirim dari rumah, dan lacak paket untuk pelanggan gerai Anda.">
-      <SectionCard title="Alamat mini-site" description="Alamat ini dicetak di struk dan kode QR.">
+      <SectionCard icon={GlobeIcon} title="Alamat mini-site" description="Alamat ini dicetak di struk dan kode QR.">
         <div className="flex flex-col gap-2">
           <CopyField label="Alamat aktif" value={`https://${v.primaryHost}`} action={<AnchorButton variant="outline" href={`https://${v.primaryHost}`} target="_blank" rel="noreferrer">Buka Mini-Site <ExternalLinkIcon aria-hidden /></AnchorButton>} />
           {v.primaryHost !== v.platformHost ? <p className="text-xs text-muted-foreground">Alamat bawaan <span className="font-medium text-foreground">{v.platformHost}</span> tetap bisa dipakai.</p> : null}

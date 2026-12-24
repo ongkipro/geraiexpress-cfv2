@@ -3,7 +3,7 @@ import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { paramsOf, periodFromParams, rangeLabel, resolvePreset, type Period } from "@gx/domain/period"
 import { ArrowLeftRightIcon, BanIcon, BanknoteIcon, CircleCheckIcon, DownloadIcon, PackageIcon, RefreshCwIcon, ScaleIcon, ShieldCheckIcon, StoreIcon, TrendingUpIcon, Undo2Icon, UsersIcon, WalletIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
-import { CalloutAlert, MetricCard, MetricGrid, SectionCard, StatusBadge } from "../../components/admin/page"
+import { CalloutAlert, MetricCard, MetricGrid, SectionCard, StatusBadge, TabStrip } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../components/admin/pagination"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { Button } from "../../components/ui/button"
@@ -110,17 +110,14 @@ export function KeuanganPage() {
   const [syncs, setSyncs] = useState(0)
   const go = (p: Partial<Search>) => void navigate({ to: "/keuangan", search: { ...search, page: undefined, ...p } as never })
   const list = { qs: periodQs, page, onPage: (n: number) => go({ page: n === 1 ? undefined : n }), periodLabel: rangeLabel(period, true) }
-  // Phone: keep the active tab visible in its strip (scrolls the strip only, never the page).
-  const strip = useRef<HTMLElement>(null)
-  const loaded = d !== null
-  useEffect(() => {
-    const nav = strip.current
-    const active = nav?.querySelector<HTMLElement>("[aria-current=page]")
-    if (!nav || !active) return
-    const n = nav.getBoundingClientRect()
-    const a = active.getBoundingClientRect()
-    nav.scrollLeft += a.left + a.width / 2 - (n.left + n.width / 2)
-  }, [tab, loaded])
+  const tabHref = (id: Tab) => {
+    const sp = new URLSearchParams()
+    for (const [k, v] of Object.entries({ ...search, tab: id === "ringkasan" ? undefined : id, page: undefined })) {
+      if (v !== undefined && v !== "") sp.set(k, String(v))
+    }
+    const q = sp.toString()
+    return q ? `/keuangan?${q}` : "/keuangan"
+  }
   async function sync() {
     if (syncing) return
     setSyncing(true)
@@ -173,18 +170,16 @@ export function KeuanganPage() {
           </CalloutAlert>
         ) : null}
       </div>
-      <nav ref={strip} aria-label="Bagian keuangan" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-        <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1 md:w-fit md:max-w-full md:flex-wrap">
-          {TABS.map((t) => (
-            <li key={t.id}>
-              {/* `explicitUndefined`: otherwise the router marks Ringkasan (no `tab`) as current on every tab. */}
-              <Link to="/keuangan" search={{ ...search, tab: t.id === "ringkasan" ? undefined : t.id, page: undefined } as never} activeOptions={{ explicitUndefined: true }} aria-current={t.id === tab ? "page" : undefined} className={`flex h-11 items-center gap-1.5 rounded-md px-3 text-base whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm ${t.id === tab ? "bg-white font-medium text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`}>
-                {t.label}{t.id === "selisih" && d.discrepancies.length ? <span className="rounded-full bg-danger-bg px-1.5 text-xs font-semibold text-danger tabular-nums">{d.discrepancies.length >= LIST_LIMIT ? `${LIST_LIMIT}+` : d.discrepancies.length}</span> : null}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      </nav>
+      <TabStrip
+        ariaLabel="Bagian keuangan"
+        activeId={tab}
+        items={TABS.map((t) => ({
+          id: t.id,
+          label: t.label,
+          to: tabHref(t.id),
+          badge: t.id === "selisih" && d.discrepancies.length ? { count: d.discrepancies.length >= LIST_LIMIT ? `${LIST_LIMIT}+` : d.discrepancies.length, tone: "danger" as const } : null,
+        }))}
+      />
       {/* One instance on every period tab, so switching tabs never tears down an open period list. */}
       {PERIOD_TABS.has(tab) ? <div className="flex min-w-0"><PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} /></div> : null}
       {tab === "ringkasan" ? (
@@ -240,8 +235,9 @@ function Mutations({ qs, page, onPage, periodLabel }: ListProps) {
   return (
     <div className={`flex min-w-0 flex-col gap-4 ${fade(stale)}`} aria-busy={stale}>
       <CsvCut total={d.total} />
-      <SectionCard id="mutasi" icon={ArrowLeftRightIcon} title="Mutasi Mengantar" description="Mutasi saldo dari Mengantar, terbaru di atas" action={<CsvButton kind="mutasi" qs={qs} total={d.total} />}>
+      <SectionCard id="mutasi" icon={ArrowLeftRightIcon} title="Mutasi Mengantar" description="Mutasi saldo dari Mengantar, terbaru di atas" action={<CsvButton kind="mutasi" qs={qs} total={d.total} />} flush>
         <DataTableShell
+          bare
           caption="Mutasi saldo Mengantar"
           rows={d.items}
           rowKey={(m) => m.invoice_id}
@@ -280,8 +276,9 @@ function Profits({ qs, page, onPage, periodLabel }: ListProps) {
   return (
     <div className={`flex min-w-0 flex-col gap-4 ${fade(stale)}`} aria-busy={stale}>
       <CsvCut total={d.total} />
-      <SectionCard id="laba-inv" icon={TrendingUpIcon} title="Laba per Kiriman" description="Estimasi saat resi terbit dan Laba Kas setelah cocok dengan Mengantar" action={<CsvButton kind="laba" qs={qs} total={d.total} />}>
+      <SectionCard id="laba-inv" icon={TrendingUpIcon} title="Laba per Kiriman" description="Estimasi saat resi terbit dan Laba Kas setelah cocok dengan Mengantar" action={<CsvButton kind="laba" qs={qs} total={d.total} />} flush>
         <DataTableShell
+          bare
           caption="Laba per Kiriman"
           rows={d.items}
           rowKey={(p) => p.slug}
@@ -324,8 +321,9 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
   const what = (v: Void) => (v.kind === "cancel" ? "INV dibatalkan" : `Pembayaran${v.method ? ` ${METHOD_LABEL[v.method] ?? ""}` : ""} dibatalkan`)
   return (
     <div className={`flex min-w-0 flex-col gap-4 md:gap-5 ${fade(stale)}`} aria-busy={stale}>
-      <SectionCard id="aktivitas" icon={UsersIcon} title="Aktivitas Anggota" description="Yang tercatat di aplikasi menurut orang yang mencatat, bukan bukti uang di laci. Pembayaran belum dikurangi pembatalan.">
+      <SectionCard id="aktivitas" icon={UsersIcon} title="Aktivitas Anggota" description="Yang tercatat di aplikasi menurut orang yang mencatat, bukan bukti uang di laci. Pembayaran belum dikurangi pembatalan." flush>
         <DataTableShell
+          bare
           caption="Aktivitas per anggota"
           rows={d.people}
           rowKey={(p) => p.key}
@@ -353,8 +351,9 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
         />
       </SectionCard>
       {d.voids.total ? (
-        <SectionCard id="pembatalan" icon={BanIcon} title="Daftar pembatalan" description="Pembayaran dan INV yang dibatalkan di aplikasi, terbaru di atas">
+        <SectionCard id="pembatalan" icon={BanIcon} title="Daftar pembatalan" description="Pembayaran dan INV yang dibatalkan di aplikasi, terbaru di atas" flush>
           <DataTableShell
+            bare
             caption="Daftar pembatalan"
             rows={d.voids.items}
             rowKey={(v) => v.id}
@@ -389,7 +388,13 @@ function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onResolved: 
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const open = rows.filter((x) => !done.has(x.id))
-  if (!open.length) return <EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada selisih" body="Semua mutasi Mengantar cocok dengan kiriman gerai." />
+  if (!open.length) {
+    return (
+      <SectionCard id="selisih" icon={ScaleIcon} title="Selisih" description="Semua mutasi cocok dengan kiriman gerai">
+        <EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada selisih" body="Semua mutasi Mengantar cocok dengan kiriman gerai." />
+      </SectionCard>
+    )
+  }
   const paged = paginate(open, page, DEFAULT_PAGE_SIZE)
   async function resolve(id: string) {
     if (pending) return
@@ -418,7 +423,7 @@ function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onResolved: 
               <div className="flex flex-wrap items-end gap-2">
                 <Field className="min-w-0 flex-1">
                   <FieldLabel htmlFor={`alasan-${x.id}`}>Alasan (dicatat, min. 5 karakter)</FieldLabel>
-                  <Input id={`alasan-${x.id}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
+                  <Input id={`alasan-${x.id}`} placeholder="Contoh: selisih pembulatan sudah dikonfirmasi CS Mengantar" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} />
                 </Field>
                 <Button variant="outline" disabled={pending} onClick={() => setClosing(null)}>Batal</Button>
                 <Button disabled={pending || reason.trim().length < 5} onClick={() => resolve(x.id)}>{pending ? "Menyimpan…" : "Tandai Selesai"}</Button>
@@ -441,8 +446,9 @@ function ReserveList({ rows }: { rows: Reserve[] }) {
   const [page, setPage] = useState(1)
   const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard id="cadangan" icon={Undo2Icon} title="Cadangan Retur" description="Saldo yang saat ini ditahan untuk retur atau sengketa">
+    <SectionCard id="cadangan" icon={Undo2Icon} title="Cadangan Retur" description="Saldo yang saat ini ditahan untuk retur atau sengketa" flush>
       <DataTableShell
+        bare
         caption="Cadangan retur"
         rows={paged.items}
         rowKey={(r) => `${r.kind}-${r.slug}`}

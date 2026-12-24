@@ -9,7 +9,7 @@ import { api, ApiError } from "../../../lib/api"
 import { deviceDensity, FORMAT_LABEL, PAPER_HINT, setDeviceDensity, type Format } from "../../../print/print"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { ErrorState, LoadingState } from "../../../shell/states"
-import { readSettingsCache, SaveBar, SettingsLayout, useSettingsForm, writeSettingsCache, type SettingsView } from "../index/shared"
+import { readSettingsCache, SaveBar, saveOk, SettingsLayout, useSettingsForm, writeSettingsCache, type SettingsView } from "../index/shared"
 import { ChoiceGroup, SectionCard, ToggleRow } from "../../../components/admin/page"
 import { LabelPreview } from "./preview"
 
@@ -85,7 +85,7 @@ function KasirFormatInfo({ density }: { density: "normal" | "tebal" }) {
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_308px]">
           <div className="flex flex-col gap-2">
             <p className="text-sm"><span className="font-medium text-slate-950">{FORMAT_LABEL[fmt]}</span> — {PAPER_HINT[fmt]}.</p>
-            <p className="text-xs text-muted-foreground">Gunakan tombol Cetak Uji Contoh di samping untuk memastikan ukuran kertas dan skala 100% printer loket sudah pas sebelum mulai shift.</p>
+            <p className="text-xs text-muted-foreground">Gunakan tombol Cetak Uji Contoh untuk memastikan ukuran kertas dan skala 100% printer loket sudah pas sebelum mulai melayani.</p>
           </div>
           <LabelPreview
             format={fmt}
@@ -117,7 +117,7 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
   const set = s.patchForm
   return (
     <>
-      <SectionCard icon={PrinterIcon} title="Format label & isi struk" description="Dipakai setiap kali kasir mencetak label; pratinjau di samping berubah langsung sesuai pilihan Anda.">
+      <SectionCard icon={PrinterIcon} title="Format label & isi struk" description="Dipakai setiap kali kasir mencetak label; pratinjau berubah langsung sesuai pilihan Anda.">
         <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_308px]">
           <div className="flex flex-col gap-5">
             <div className="flex flex-col gap-2">
@@ -158,7 +158,7 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
         <ToggleRow
           id="show-commission"
           title="Tampilkan Modal & Laba saat cek ongkir"
-          description="Menampilkan harga modal Mengantar dan estimasi laba gerai secara otomatis di layar Kasir & Cek Ongkir Cepat. Tidak dicetak di struk; khusus pemilik."
+          description="Menampilkan harga modal Mengantar dan estimasi laba gerai secara otomatis di layar Kiriman Satuan & Cek Ongkir. Tidak dicetak di struk; khusus pemilik."
           checked={f.showCommission}
           onCheckedChange={(v) => set({ showCommission: v })}
         />
@@ -211,6 +211,7 @@ function QrisCard({ owner }: { owner: boolean }) {
       const next = await api<{ hasQris: boolean; url: string | null }>("/settings/qris", { body: { mediaId: j.data!.id } })
       writeSettingsCache(cacheKey, next)
       setQ(next)
+      saveOk("Gambar QRIS berhasil disimpan.")
     } catch (err) {
       // Sol R1 F7: only the server's own (Indonesian) message is shown; a browser/network error never leaks its English text.
       setMsg(err instanceof ApiError ? err.body.message : QRIS_UPLOAD_FAILED)
@@ -228,6 +229,7 @@ function QrisCard({ owner }: { owner: boolean }) {
       writeSettingsCache(cacheKey, next)
       setQ(next)
       setConfirm(false)
+      saveOk("QRIS gerai dihapus.")
     } catch (err) {
       setDelErr(err instanceof ApiError ? err.body.message : "Gagal menghapus. Coba lagi.")
     } finally {

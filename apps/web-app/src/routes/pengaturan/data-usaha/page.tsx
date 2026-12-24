@@ -1,5 +1,5 @@
 import { useState } from "react"
-import { FileBadgeIcon, UserRoundCheckIcon } from "lucide-react"
+import { Building2Icon, FileBadgeIcon, UserRoundCheckIcon } from "lucide-react"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { Textarea } from "../../../components/ui/textarea"
@@ -50,7 +50,7 @@ export function DataUsahaPage() {
   )
   return (
     <SettingsLayout title="Data Usaha" description="Semua isian boleh dikosongkan. Data ini dipakai bila Anda meminta faktur atas nama usaha.">
-      <SectionCard title="Badan usaha" description="Bentuk dan nama resmi usaha gerai.">
+      <SectionCard icon={Building2Icon} title="Badan usaha" description="Bentuk dan nama resmi usaha gerai.">
         <div className="flex flex-col gap-4">
           <fieldset className="flex flex-col gap-2">
             <div className="mb-1 flex items-center justify-between gap-2">

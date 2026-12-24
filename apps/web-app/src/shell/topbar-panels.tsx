@@ -5,6 +5,7 @@ import { linkTo } from "../components/admin/shell"
 import { Button } from "../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../components/ui/dialog"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "../components/ui/popover"
+import { Skeleton } from "../components/ui/skeleton"
 import { api, ApiError } from "../lib/api"
 
 // DEC-276 (visual 11 §2): the topbar bell opens a one-layer pop-over of the latest notifications, and `?` outside a
@@ -98,9 +99,25 @@ export function NotificationsBell({ unread }: { unread: number }) {
         </div>
         {error ? <p role="alert" className="border-b border-slate-200/80 px-3 py-2 text-sm text-danger">{error}</p> : null}
         {!data && !error ? (
-          <p role="status" className="px-3 py-6 text-center text-sm text-muted-foreground">Memuat notifikasi…</p>
+          <div role="status" aria-busy="true" aria-label="Memuat notifikasi" className="flex flex-col divide-y divide-slate-100">
+            {[0, 1, 2].map((n) => (
+              <div key={n} className="flex items-start gap-2.5 px-3 py-2.5">
+                <Skeleton className="mt-1.5 size-2 shrink-0 rounded-full" />
+                <div className="flex flex-1 flex-col gap-1.5">
+                  <Skeleton className="h-3.5 w-3/4" />
+                  <Skeleton className="h-3 w-full" />
+                </div>
+                <Skeleton className="h-3 w-10 shrink-0" />
+              </div>
+            ))}
+          </div>
         ) : data && items.length === 0 ? (
-          <p className="px-3 py-6 text-center text-sm text-muted-foreground">Belum ada notifikasi.</p>
+          <div className="flex flex-col items-center gap-2 px-4 py-7 text-center">
+            <span aria-hidden className="grid size-9 place-items-center rounded-xl bg-brand-tint text-primary">
+              <BellIcon className="size-4" />
+            </span>
+            <p className="text-sm text-muted-foreground">Belum ada notifikasi.</p>
+          </div>
         ) : items.length ? (
           <ul className="max-h-[min(60vh,26rem)] divide-y divide-slate-100 overflow-y-auto overscroll-contain">
             {items.map((i) => {

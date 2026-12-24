@@ -230,7 +230,7 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
         type="button"
         onClick={() => setZoomOpen(true)}
         aria-label={`Perbesar pratinjau ${FORMAT_LABEL[format]}`}
-        className="group relative mx-auto block w-full max-w-[272px] cursor-zoom-in overflow-hidden rounded-sm border border-slate-300/90 bg-white shadow-sm transition-shadow hover:shadow-md focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        className="group relative mx-auto block w-full max-w-[272px] cursor-zoom-in overflow-hidden rounded-sm border border-slate-300/90 bg-white shadow-sm transition-colors hover:border-slate-400 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
       >
         <img
           src={svgUrl}
@@ -268,8 +268,8 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
           size="sm"
           aria-label="Jenis contoh label"
         >
-          <ToggleGroupItem value="non_cod" className="h-11 px-3 text-sm md:h-7 md:px-2.5 md:text-xs">Non-COD</ToggleGroupItem>
-          <ToggleGroupItem value="cod" className="h-11 px-3 text-sm md:h-7 md:px-2.5 md:text-xs">COD</ToggleGroupItem>
+          <ToggleGroupItem value="non_cod" className="h-11 px-3 text-sm md:h-8 md:px-2.5 md:text-xs">Non-COD</ToggleGroupItem>
+          <ToggleGroupItem value="cod" className="h-11 px-3 text-sm md:h-8 md:px-2.5 md:text-xs">COD</ToggleGroupItem>
         </ToggleGroup>
       </div>
 
@@ -283,7 +283,7 @@ export function LabelPreview({ format, remark, density, outletName, outletWhatsa
         </Button>
         {format === "roll_58mm" && hasBluetooth ? (
           <Button type="button" variant="outline" size="sm" onClick={() => void testPrint("bluetooth")} disabled={printing} className="shrink-0 bg-white" title="Kirim contoh langsung ke printer Bluetooth 58 mm">
-            <BluetoothIcon aria-hidden /> BT
+            <BluetoothIcon aria-hidden /> Bluetooth
           </Button>
         ) : null}
         <Button type="button" variant="ghost" size="sm" onClick={() => setZoomOpen(true)} className="shrink-0">

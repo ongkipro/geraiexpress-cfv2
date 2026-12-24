@@ -8,7 +8,7 @@ export function FreshLine({ at, onRefresh }: { at: number | null; onRefresh: () 
   return (
     <p className="flex items-center gap-2 text-xs text-muted-foreground tabular-nums">
       Diperbarui {wibClock(at)} WIB
-      <Button type="button" variant="ghost" size="sm" className="-my-1 h-11 px-2 text-xs text-primary hover:text-primary md:h-7" onClick={onRefresh}>
+      <Button type="button" variant="ghost" size="sm" className="-my-1 h-11 px-2 text-xs text-primary hover:text-primary md:h-8" onClick={onRefresh}>
         <RefreshCwIcon aria-hidden className="size-3.5" /> Perbarui
       </Button>
     </p>

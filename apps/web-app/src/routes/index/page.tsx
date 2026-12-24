@@ -1,19 +1,18 @@
 import { courierLabel, KYC_LABEL, statusColour, statusLabel } from "../../lib/status"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { ArrowRightIcon, BanknoteIcon, CalculatorIcon, CalendarClockIcon, ChartColumnIcon, ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, ClipboardCheckIcon, ContactIcon, FileClockIcon, GaugeIcon, HourglassIcon, LayersIcon, ListChecksIcon, PackageIcon, PieChartIcon, ReceiptIcon, SearchIcon, TicketIcon, TriangleAlertIcon, TrophyIcon, TruckIcon, type LucideIcon, WalletIcon } from "lucide-react"
+import { ArrowRightIcon, BanknoteIcon, CalculatorIcon, CalendarClockIcon, ChartColumnIcon, ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, ClipboardCheckIcon, ContactIcon, FileClockIcon, GaugeIcon, HistoryIcon, HourglassIcon, LayersIcon, ListChecksIcon, PackageIcon, PieChartIcon, ReceiptIcon, SearchIcon, TicketIcon, TriangleAlertIcon, TrophyIcon, TruckIcon, type LucideIcon, WalletIcon } from "lucide-react"
 import { paramsOf, periodFromParams, previousOf, rangeLabel, type Period } from "@gx/domain/period"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { api, ApiError } from "../../lib/api"
 import { wibClock } from "../../lib/utils"
 import { isOwner, useWorkspace } from "../../shell/workspace"
+import { CourierLogo } from "../../components/admin/courier-logo"
 import { LazyBarChart } from "../../components/admin/lazy-bar-chart"
 import { DataTableShell } from "../../components/admin/data-table"
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, ShareBar, StatusBadge, TrendBadge, type StatusTone, type Trend } from "../../components/admin/page"
 import { Button } from "../../components/ui/button"
 import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
-import { Badge } from "../../components/ui/badge"
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../../components/ui/table"
 import { rp } from "../kasir/quote-panel"
 import { LinkButton } from "../../components/admin/link-button"
 import { linkTo } from "../../components/admin/shell"
@@ -140,9 +139,9 @@ function OwnerDashboard() {
   )
   if (error) return <div>{header}<ErrorState message={error} onRetry={load} /></div>
   if (!data || data.kind !== "owner") {
-    if (phone) return <div className="flex flex-col gap-5">{hero()}<Shortcuts items={OWNER_SHORTCUTS} /><LoadingState label="Memuat dashboard" rows={4} /></div>
-    if (tablet) return <div className="flex flex-col gap-4 md:gap-5"><>{hero()}<Shortcuts items={OWNER_SHORTCUTS} /></><LoadingState label="Memuat dashboard" rows={4} /></div>
-    return <div>{header}<LoadingState label="Memuat dashboard" rows={4} /></div>
+    if (phone) return <div className="flex flex-col gap-5">{hero()}<Shortcuts items={OWNER_SHORTCUTS} /><LoadingState label="Memuat beranda" rows={4} /></div>
+    if (tablet) return <div className="flex flex-col gap-4 md:gap-5"><>{hero()}<Shortcuts items={OWNER_SHORTCUTS} /></><LoadingState label="Memuat beranda" rows={4} /></div>
+    return <div>{header}<LoadingState label="Memuat beranda" rows={4} /></div>
   }
   const d = data.data
   const k = d.kpi
@@ -189,8 +188,10 @@ function OwnerDashboard() {
       <div className="grid gap-4 md:gap-5 2xl:grid-cols-[minmax(0,2fr)_minmax(340px,1fr)]">
         <SectionCard
           id="riwayat"
+          icon={HistoryIcon}
           title="Riwayat pengiriman"
           description="Kiriman terbaru di periode ini"
+          inlineAction
           action={
             <LinkButton variant="outline" size="sm" to="/kiriman">
               Semua <ArrowRightIcon aria-hidden data-icon="inline-end" />
@@ -228,37 +229,49 @@ function OwnerDashboard() {
           />
         </SectionCard>
         <SectionCard id="kurir" icon={GaugeIcon} title="Performa ekspedisi" description="Paket, laba dan retur per kurir" flush>
-          {d.couriers.length === 0 ? (
-            <p className="px-4 py-4 text-sm text-muted-foreground md:px-5">Belum ada kiriman di periode ini.</p>
-          ) : (
-            <Table>
-              <caption className="sr-only">Performa ekspedisi</caption>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead className="pl-4 md:pl-5">Kurir</TableHead>
-                  <TableHead className="text-right">Paket</TableHead>
-                  <TableHead className="text-right">Laba</TableHead>
-                  <TableHead className="pr-4 text-right md:pr-5">Retur</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {d.couriers.map((c) => (
-                  <TableRow key={c.courier}>
-                    <TableCell className="pl-4 font-medium md:pl-6">{courierLabel(c.courier)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{nf.format(c.shipments)}</TableCell>
-                    <TableCell className="text-right tabular-nums">{short(c.estimated_margin_idr)}</TableCell>
-                    <TableCell className="pr-4 text-right tabular-nums md:pr-6">{c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—"}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
+          <DataTableShell
+            bare
+            caption="Performa ekspedisi"
+            rows={d.couriers}
+            rowKey={(c) => c.courier}
+            empty={<EmptyState icon={GaugeIcon} title="Belum ada kiriman" body="Performa tiap ekspedisi muncul setelah resi pertama terbit pada periode ini." />}
+            columns={[
+              {
+                key: "kurir",
+                header: "Kurir",
+                cell: (c) => (
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <CourierLogo code={c.courier} name={courierLabel(c.courier)} decorative size="sm" />
+                    <span>{courierLabel(c.courier)}</span>
+                  </span>
+                ),
+              },
+              { key: "paket", header: "Paket", align: "right", cell: (c) => nf.format(c.shipments) },
+              { key: "laba", header: "Laba", align: "right", cell: (c) => short(c.estimated_margin_idr) },
+              { key: "retur", header: "Retur", align: "right", cell: (c) => (c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—") },
+            ]}
+            mobile={(c) => (
+              <div className="flex flex-col gap-1.5 text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    <CourierLogo code={c.courier} name={courierLabel(c.courier)} decorative size="sm" />
+                    <span>{courierLabel(c.courier)}</span>
+                  </span>
+                  <span className="font-semibold tabular-nums">{nf.format(c.shipments)} paket</span>
+                </div>
+                <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                  <span>Laba {short(c.estimated_margin_idr)}</span>
+                  <span>Retur {c.shipments ? `${((c.rts / c.shipments) * 100).toLocaleString("id-ID", { maximumFractionDigits: 1 })}%` : "—"}</span>
+                </div>
+              </div>
+            )}
+          />
         </SectionCard>
       </div>
       <div className="grid gap-4 md:grid-cols-2 md:gap-5">
         <SectionCard id="top" icon={TrophyIcon} title="Pengirim teratas" description="Berdasarkan jumlah paket di periode ini">
           {d.topSenders.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Belum ada data.</p>
+            <p className="text-sm text-muted-foreground">Belum ada pengirim pada periode ini.</p>
           ) : (
             <div className="flex flex-col gap-4">
               {d.topSenders.map((s, i) => (
@@ -269,7 +282,7 @@ function OwnerDashboard() {
         </SectionCard>
         <SectionCard id="sumber" icon={PieChartIcon} title="Sumber order" description="Bagian dari seluruh kiriman periode ini">
           {d.sources.length === 0 ? (
-            <p className="text-sm text-muted-foreground">Belum ada data.</p>
+            <p className="text-sm text-muted-foreground">Belum ada kiriman pada periode ini.</p>
           ) : (
             <div className="flex flex-col gap-4">
               {d.sources.map((s) => (
@@ -540,8 +553,10 @@ function ChartCard({ description, children }: { description: string; children: R
   return (
     <SectionCard
       id="grafik"
+      icon={ChartColumnIcon}
       title="Grafik pengiriman"
       description={description}
+      inlineAction
       action={phone ? <Button variant="outline" size="sm" aria-expanded aria-controls="grafik" onClick={() => setShown(false)}>Sembunyikan</Button> : undefined}
     >
       <div id="grafik">{children}</div>
@@ -559,25 +574,64 @@ function CounterHome({ name, tenant }: { name: string; tenant: string }) {
   const { data, error, load, loadedAt } = useDashboard({})
   const phone = useIsMobile()
   const tablet = useIsTablet()
+  const counterHero = (stats: Array<{ label: string; value: string }>) => (
+    <MobileHero
+      title="Tugas Loket Hari Ini"
+      greeting={`Halo, ${name}`}
+      tenant={`${tenant}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
+      stats={stats}
+      footer={null}
+    />
+  )
+  const loadingStats = [
+    { label: "Kiriman hari ini", value: "…" },
+    { label: "Belum dibayar", value: "…" },
+    { label: "Siap dijemput", value: "…" },
+  ]
   if (error) return <div><PageHeader title="Tugas Loket Hari Ini" /><ErrorState message={error} onRetry={load} /></div>
-  if (!data || data.kind !== "counter") return <div><PageHeader title="Tugas Loket Hari Ini" /><LoadingState label="Memuat tugas loket" /></div>
+  if (!data || data.kind !== "counter") {
+    if (phone) return <div className="flex flex-col gap-5">{counterHero(loadingStats)}<Shortcuts items={COUNTER_SHORTCUTS} /><LoadingState label="Memuat tugas loket" /></div>
+    if (tablet) return <div className="flex flex-col gap-4 md:gap-5">{counterHero(loadingStats)}<Shortcuts items={COUNTER_SHORTCUTS} /><LoadingState label="Memuat tugas loket" /></div>
+    return <div><PageHeader title="Tugas Loket Hari Ini" /><LoadingState label="Memuat tugas loket" /></div>
+  }
   const d = data.data
+  const stats = [
+    { label: "Kiriman hari ini", value: `${nf.format(d.today.shipments)} paket` },
+    { label: "Belum dibayar", value: `${nf.format(d.today.unpaid)} INV` },
+    { label: "Siap dijemput", value: `${nf.format(d.actions.readyForPickup)} paket` },
+  ]
+  // Counts/slugs only: the cashier projection carries no money (AGENTS §3.4).
+  const draftsCard = d.drafts.length ? (
+    <SectionCard id="draf" icon={FileClockIcon} title="Draf terakhir" description="INV yang belum diterbitkan" flush>
+      <DataTableShell
+        bare
+        caption="Draf terakhir"
+        rows={d.drafts}
+        rowKey={(x) => x.slug}
+        columns={[
+          { key: "inv", header: "INV", cell: (x) => <Link to="/kiriman/$slug" params={{ slug: x.slug }} className="font-medium text-primary tabular-nums underline-offset-4 hover:underline">INV {x.slug.toUpperCase()}</Link> },
+          { key: "penerima", header: "Penerima", cell: (x) => x.recipient ?? "Belum ada penerima" },
+          { key: "status", header: "Status", cell: () => <StatusBadge tone="muted">Draf</StatusBadge> },
+        ]}
+        mobile={(x) => (
+          <Link to="/kiriman/$slug" params={{ slug: x.slug }} className="flex items-center justify-between gap-3 text-sm">
+            <span className="flex min-w-0 flex-col gap-0.5">
+              <span className="font-medium text-primary tabular-nums">INV {x.slug.toUpperCase()}</span>
+              <span className="truncate text-muted-foreground">{x.recipient ?? "Belum ada penerima"}</span>
+            </span>
+            <StatusBadge tone="muted">Draf</StatusBadge>
+          </Link>
+        )}
+      />
+    </SectionCard>
+  ) : null
   if (phone) {
     return (
       <div className="flex flex-col gap-5">
-        <MobileHero
-          title="Tugas Loket Hari Ini"
-          greeting={`Halo, ${name}`}
-          tenant={`${tenant}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
-          stats={[
-            { label: "Kiriman hari ini", value: `${nf.format(d.today.shipments)} paket` },
-            { label: "Belum dibayar", value: `${nf.format(d.today.unpaid)} INV` },
-            { label: "Siap dijemput", value: `${nf.format(d.actions.readyForPickup)} paket` },
-          ]}
-          footer={null}
-        />
+        {counterHero(stats)}
         <Shortcuts items={COUNTER_SHORTCUTS} />
         <MobileWork groups={counterWork(d.actions)} />
+        {draftsCard}
       </div>
     )
   }
@@ -585,17 +639,7 @@ function CounterHome({ name, tenant }: { name: string; tenant: string }) {
     <div className="flex flex-col gap-4 md:gap-5">
       {tablet ? (
         <>
-          <MobileHero
-            title="Tugas Loket Hari Ini"
-            greeting={`Halo, ${name}`}
-            tenant={`${tenant}${loadedAt ? ` · Diperbarui ${wibClock(loadedAt)}` : ""}`}
-            stats={[
-              { label: "Kiriman hari ini", value: `${nf.format(d.today.shipments)} paket` },
-              { label: "Belum dibayar", value: `${nf.format(d.today.unpaid)} INV` },
-              { label: "Siap dijemput", value: `${nf.format(d.actions.readyForPickup)} paket` },
-            ]}
-            footer={null}
-          />
+          {counterHero(stats)}
           <Shortcuts items={COUNTER_SHORTCUTS} />
         </>
       ) : (
@@ -610,20 +654,7 @@ function CounterHome({ name, tenant }: { name: string; tenant: string }) {
         <Figure icon={ReceiptIcon} label="Belum dibayar hari ini" value={`${nf.format(d.today.unpaid)} INV`} footer="Tagih sebelum resi diserahkan" to={d.today.unpaid ? "/kiriman?tab=belum-dibayar&periode=hari-ini" : undefined} warn={d.today.unpaid > 0} />
         <Figure icon={TruckIcon} label="Siap dijemput kurir" value={`${nf.format(d.actions.readyForPickup)} paket`} footer="Serahkan lewat Pickup & Surat Jalan" to="/kiriman?tab=pickup" />
       </Figures>
-      {d.drafts.length ? (
-        <SectionCard id="draf" icon={FileClockIcon} title="Draf terakhir" description="INV yang belum diterbitkan">
-          <DataTableShell
-            caption="Draf terakhir"
-            rows={d.drafts}
-            rowKey={(x) => x.slug}
-            columns={[
-              { key: "inv", header: "INV", cell: (x) => <Link to="/kiriman/$slug" params={{ slug: x.slug }} className="font-medium text-primary tabular-nums underline-offset-4 hover:underline">INV {x.slug.toUpperCase()}</Link> },
-              { key: "penerima", header: "Penerima", cell: (x) => x.recipient ?? "Belum ada penerima" },
-              { key: "status", header: "Status", cell: () => <Badge variant="outline">Draf</Badge> },
-            ]}
-          />
-        </SectionCard>
-      ) : null}
+      {draftsCard}
     </div>
   )
 }
@@ -694,14 +725,20 @@ function MobileWork({ groups }: { groups: WorkGroup[] }) {
         </p>
       ) : (
         <>
-          <div role="group" aria-label="Jenis antrean" className="flex gap-2 overflow-x-auto pb-0.5">
+          <div role="group" aria-label="Jenis antrean" className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
             {open.map((x, i) => {
               const n = x.items.reduce((a, it) => a + it.n, 0)
               const on = i === sel
               return (
-                <button key={x.title} type="button" aria-pressed={on} onClick={() => setPick(i)} className={`flex h-11 shrink-0 items-center gap-2 rounded-full border px-3.5 text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${on ? "border-primary bg-primary text-white" : "border-slate-200 bg-white text-slate-700 active:bg-slate-100"}`}>
-                  <span aria-hidden className={`size-2 rounded-full ${on ? "bg-white" : GROUP_DOT[x.tone]}`} />
-                  {x.title}
+                <button key={x.title} type="button" aria-pressed={on} onClick={() => setPick(i)} className={`flex h-11 shrink-0 items-center gap-1 rounded-full border px-2.5 text-sm font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${on ? "border-primary bg-primary text-white" : "border-slate-200 bg-white text-slate-700 active:bg-slate-100"}`}>
+                  <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${on ? "bg-white" : GROUP_DOT[x.tone]}`} />
+                  {x.title === "Menunggu orang lain" ? (
+                    <>
+                      Menunggu<span className="sr-only"> orang lain</span>
+                    </>
+                  ) : (
+                    x.title
+                  )}
                   <span className={`rounded-full px-1.5 text-xs tabular-nums ${on ? "bg-white/20" : GROUP_TILE[x.tone]}`}>{nf.format(n)}</span>
                 </button>
               )
