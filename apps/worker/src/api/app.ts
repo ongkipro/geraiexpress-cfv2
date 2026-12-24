@@ -1404,6 +1404,13 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
 
   // Pengaturan › Mengantar (PR-02b): webhook URL, secret, status chip, polling floor, Partner key sync.
   r("GET", "/settings/mengantar", "app_owner", "role", async (c) => ok(await mengantarSettings(c.env, c.get("membership")!.tenantId, c.req.url, now())))
+  // Read live only when the owner opens the page: a separate return address is set in Seller Web, never here.
+  r("GET", "/settings/mengantar/return-address", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const x = await vaultFor(c.env, m.tenantId).returnsElsewhere(m.tenantId)
+    if (!x.ok) return vaultErr(x)
+    return ok({ different: x.value })
+  })
   r("POST", "/settings/mengantar/webhook-secret", "app_owner", "role", async (c) => {
     const b = await body(c)
     return ok(await saveWebhookSecret(c.env, c.get("membership")!.tenantId, c.get("session").user.id, b.secret, c.req.url, now()))

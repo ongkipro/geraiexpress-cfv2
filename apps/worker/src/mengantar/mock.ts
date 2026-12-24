@@ -69,8 +69,10 @@ export const mockFaults: {
 export const mockLog: Array<{ path: string; method: string; body: Record<string, unknown> }> = []
 /** Extra promo per rate key in bps (v2.0.0 `discountExtra`, already netted in `estimatedSpecialPrice`). */
 export const mockDiscountExtraBps = new Map<string, number>()
+/** Cargo minimum in kg per cargo rate key (default 5). */
+export const mockCargoMinKg = new Map<string, number>()
 /** Saved pickup addresses by `_id` (to validate `pinpointData` for a Pos scheduled pickup). */
-const mockAddresses = new Map<string, Record<string, unknown>>()
+export const mockAddresses = new Map<string, Record<string, unknown>>()
 const mockTimes = new Set<string>()
 const mockDropshippers = new Map<string, { id: string; name: string; phone: string }>()
 
@@ -198,6 +200,9 @@ export const mockFetch: typeof fetch = async (input, init) => {
     mockAddresses.set(id, { ...(mockAddresses.get(id) ?? {}), ...body })
     return json(200, { success: true, data: { _id: id } })
   }
+  if (/^\/api\/public\/[^/]+\/address$/.test(p) && (init?.method ?? "GET") === "GET") {
+    return json(200, { success: true, data: [...mockAddresses].map(([_id, a]) => ({ _id, isReturnDifferentFromPickup: a.isReturnDifferentFromPickup === true })) })
+  }
   if (/^\/api\/public\/[^/]+\/time$/.test(p) && init?.method === "POST") {
     if (!/^\d{2}-\d{2}-\d{4}$/.test(String(body.date))) return json(400, { success: false, message: "Error on add time" })
     if (!/^(09|1\d|20):00$/.test(String(body.time))) return json(400, { success: false, message: "Time allowed 09:00, 10:00, 11:00, 12:00, 13:00, 14:00, 15:00, 16:00, 17:00, 18:00, 19:00, 20:00" })
@@ -284,6 +289,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
     } else if (pk.type === "dropOff") {
       if (courier === "anteraja") return bad("anteraja does not support dropOff")
     } else return bad("pickup.type is required")
+    if (!mockAddresses.has(String(pk.address_id))) return bad("Pickup address not found")
     if (o.eco !== undefined && (courier !== "JT" || o.cargo || o.isDangerousGoods || typeof o.eco !== "boolean")) return bad("orders[0].eco is only available for courier JT")
     if (o.isDangerousGoods !== undefined && typeof o.isDangerousGoods !== "boolean") return bad("orders[0].isDangerousGoods must be a boolean")
     if (o.isDangerousGoods === true && o.cargo) return bad("Dangerous goods cannot be combined with cargo service")
@@ -459,7 +465,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
         const cargoPrice = 60000 + Math.max(0, weight - 5) * 6000
         const cargoDiscount = Math.floor((cargoPrice * bps) / 10000)
         const cargoDiscountExtra = Math.floor((cargoPrice * (mockDiscountExtraBps.get(k) ?? 0)) / 10000)
-        data[k] = { unsupported: false, unsupported_cod: true, price: 0, discountPercent: 0, discount: 0, codFee: 0, cargoPrice, cargoDiscount, cargoDiscountExtra, cargoEstimatedPrice: cargoPrice, cargoEstimatedSpecialPrice: cargoPrice - cargoDiscount - cargoDiscountExtra, minimumWeightCargo: 5, estimate_delivery: "3 - 5 hari" }
+        data[k] = { unsupported: false, unsupported_cod: true, price: 0, discountPercent: 0, discount: 0, codFee: 0, cargoPrice, cargoDiscount, cargoDiscountExtra, cargoEstimatedPrice: cargoPrice, cargoEstimatedSpecialPrice: cargoPrice - cargoDiscount - cargoDiscountExtra, minimumWeightCargo: mockCargoMinKg.get(k) ?? 5, estimate_delivery: "3 - 5 hari" }
         continue
       }
       // Lion Minipack (v2.2.0): a keyed `lion` estimate of at most 0.3 kg is priced at the Minipack rate with its own
@@ -483,7 +489,9 @@ export const mockFetch: typeof fetch = async (input, init) => {
         discountExtra,
         discountExtraPercent: extraBps / 100,
         estimatedSpecialPrice: price - discount - discountExtra + fee,
-        estimate_delivery: k === "SiCepat" ? "1 - 2 hari" : "2 - 3 hari",
+        // The documented strings: English for most couriers, `-` for J&T (then `estimatedDate` applies).
+        estimate_delivery: k === "SiCepat" ? "1 - 2 Days" : k === "JT" ? "-" : "2 - 3 days",
+        estimatedDate: "2-4 hari",
         ...(dg ? { isDangerousGoodsSupported: k === "SiCepat" || k === "iDexpress" } : {}),
         ...(k === "spx" ? { pickupSchedule: spxSchedule() } : {}),
       }
@@ -534,6 +542,7 @@ export function resetMock() {
   mockLog.length = 0
   mockDiscountExtraBps.clear()
   mockAddresses.clear()
+  mockCargoMinKg.clear()
   mockTimes.clear()
   mockDropshippers.clear()
   idempotent.clear()

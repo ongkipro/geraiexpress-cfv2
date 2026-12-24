@@ -13,7 +13,7 @@ import { publicClient, resolvePartnerClient } from "../../mengantar/factory"
 import { mockTicketAnswer, mockTickets } from "../../mengantar/mock"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
-import { existingTicketOf, MengantarError, nextPickupSlot, pickupVolume, posCodRefusal, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
+import { existingTicketOf, MengantarError, nextPickupSlot, picksUpOn, pickupVolume, posCodRefusal, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
 import { safeLink, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recordCodOutcome, searchRecipients, searchSenders, senderCounts, updateRecipient, updateSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
@@ -21,7 +21,7 @@ import { phoneHmac } from "../../admin/monitor"
 import { dispatchKey, ensureDraft, latestQuote, orderPayload, providerReason, readyToDispatch, recordOutcome, rejectionCopy, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { markPaid, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
-import { displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
+import { canonicalEta, displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
 import { applyCheck, BatchPaymentAbort, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, totalsOf, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
 import type { ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
@@ -972,14 +972,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return { ok: false, refused: "PROVIDER_ERROR", message: err instanceof Error ? err.message.slice(0, 200) : "estimate failed" }
     }
     const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null)
-    const t = (v: unknown) => (typeof v === "string" ? v.slice(0, 40) : null)
     const value: Record<string, ObservedRate> = {}
     for (const [rawKey, r] of Object.entries(rates)) {
       const k = RATE_KEY_TO_SERVICE[rawKey] ?? rawKey
       value[k] = {
         unsupported: r.unsupported === true,
         unsupportedCod: r.unsupported_cod === true,
-        unsupportedPickup: r.unsupportedPickup === true,
+        unsupportedPickup: r.unsupportedPickup === true || r.unsupportedOriginSicepat === true,
         price: n(r.price),
         discount: n(r.discount),
         discountPercent: n(r.discountPercent),
@@ -998,7 +997,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         minimumWeightCargo: n(r.minimumWeightCargo),
         dgSupported: typeof r.isDangerousGoodsSupported === "boolean" ? r.isDangerousGoodsSupported : null,
         minipack: r.isMinipack === true,
-        eta: t(r.estimate_delivery) ?? t(r.estimatedDate),
+        // Some couriers answer `-` (J&T) or "undefined", others English ("1 - 2 days"): one Indonesian form or none.
+        eta: canonicalEta(r.estimate_delivery) ?? canonicalEta(r.estimatedDate),
       }
     }
     return { ok: true, value }
@@ -1285,6 +1285,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
           // the next issue reserves a fresh `POST /time` instead of failing on the same `time_id` forever.
           sql.exec("DELETE FROM pickup_time_slots WHERE time_id = ?", pickup.value.timeId)
           outcome = { kind: "rejected", code: "PICKUP_TIME_REJECTED", message: "jadwal jemput ditolak. Tekan sekali lagi untuk memesan jadwal baru.", detail }
+        } else if (e.status === 400 && /pickup address not found/i.test(e.message ?? "")) {
+          // The saved address is gone (deleted in Seller Web, or the key now belongs to another account). A drop-off or a
+          // cached slot never calls `POST /time`, so its 404 recovery does not run: forget both, the next issue registers.
+          sql.exec("DELETE FROM pickup_time_slots WHERE address_id = ?", pickup.value.addressId)
+          sql.exec("UPDATE tenant_outlets SET mengantar_address_id = NULL WHERE mengantar_address_id = ?", pickup.value.addressId)
+          outcome = { kind: "rejected", code: "PICKUP_ADDRESS_REJECTED", message: "alamat jemput gerai tidak ditemukan di akun Mengantar. Tekan sekali lagi untuk mendaftarkan ulang alamat gerai.", detail }
         } else outcome = { kind: "rejected", ...rejectionCopy(e.message, { dg: ready.q.is_dangerous_goods === 1, cod: ready.q.cod_fee_mode !== "none" }), detail }
       }
       // A rotation that started during the call makes the recorded outcome unsafe to trust: read back instead.
@@ -1692,7 +1698,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return { ok: false, error: { status: 409, code: "PICKUP_CONTACT_REQUIRED", message: "Alamat lengkap dan nomor WhatsApp gerai belum diisi. Lengkapi di Pengaturan › Profil Gerai." } }
     }
     const pref = sql.exec<{ pickup_mode: string }>("SELECT pickup_mode FROM tenant_courier_prefs WHERE courier_code = ?", q.courier_code).toArray()[0]
-    const type = pref?.pickup_mode === "drop_off_only" ? "dropOff" : "scheduledPickup"
+    let type: "dropOff" | "scheduledPickup" = pref?.pickup_mode === "drop_off_only" ? "dropOff" : "scheduledPickup"
     const pinpoint = typeof o.latitude === "number" && typeof o.longitude === "number" ? { lat: o.latitude, lng: o.longitude } : null
     if (type === "scheduledPickup" && q.courier_code === "pos" && !pinpoint) {
       return { ok: false, error: { status: 409, code: "PICKUP_PINPOINT_REQUIRED", message: "Penjemputan Pos Indonesia butuh titik koordinat gerai. Isi Latitude dan Longitude di Pengaturan › Profil Gerai." } }
@@ -1707,6 +1713,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
       }
       sql.exec("UPDATE tenant_outlets SET mengantar_address_id = ?, updated_at = ? WHERE id = ?", addressId, Date.now(), o.id)
     }
+    // SiCepat has areas without pickup, where the quote card says `antar ke agen ekspedisi`: book what the counter was
+    // told. A failed estimate keeps the gerai's own pickup mode.
+    if (type === "scheduledPickup" && q.courier_code === "SiCepat") {
+      const est = await client.estimate({ originId: q.origin_area_id, destinationId: q.destination_area_id, courier: "SiCepat", weightKg: Number(q.provider_weight_kg_text) }).catch(() => null)
+      if (est?.SiCepat?.unsupportedPickup === true || est?.SiCepat?.unsupportedOriginSicepat === true) type = "dropOff"
+    }
     if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
     // SPX only books inside a slot it has open; the estimate tells which (absent → no SPX-specific narrowing).
     let windows: Record<string, Array<{ start: string; end: string }>> | null = null
@@ -1715,7 +1727,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       windows = est?.spx?.pickupSchedule ?? null
     }
     // Reuse the earliest slot already reserved for this address while it is still ≥ 90 min ahead (Mengantar's floor);
-    // only a NEW reservation needs our stricter 120 min lead. For SPX the slot must also sit in an open window.
+    // only a NEW reservation needs our stricter 120 min lead. For SPX the slot must also sit in an open window, and JNE
+    // and Anteraja never take another courier's Sunday slot.
     const inWindow = (date: string, time: string) => {
       if (!windows) return true
       const [m, d, y] = date.split("-")
@@ -1724,9 +1737,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const reused = sql
       .exec<{ time_id: string; slot_date: string; slot_time: string }>("SELECT time_id, slot_date, slot_time FROM pickup_time_slots WHERE address_id = ? AND starts_at - ? >= ? ORDER BY starts_at", addressId, now, MENGANTAR_MIN_LEAD_MS)
       .toArray()
-      .find((r) => inWindow(r.slot_date, r.slot_time))
+      .find((r) => inWindow(r.slot_date, r.slot_time) && picksUpOn(q.courier_code, r.slot_date))
     if (reused) return { ok: true, value: { type, addressId, timeId: reused.time_id, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
-    const slot = nextPickupSlot(now, PICKUP_LEAD_MINUTES, windows)
+    const slot = nextPickupSlot(now, PICKUP_LEAD_MINUTES, windows, q.courier_code)
     if (!slot) return { ok: false, error: { status: 409, code: "NO_PICKUP_SLOT", message: "Belum ada jadwal jemput yang tersedia untuk kurir ini. Coba lagi nanti atau pilih Antar ke Agen." } }
     let timeId: string
     {
@@ -1748,6 +1761,41 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
     void tenantId
     return { ok: true, value: { type, addressId, timeId, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
+  }
+
+  /** The contact Mengantar has (or should have) on the registered pickup address; null while none is registered. */
+  private registeredContact() {
+    return this.ctx.storage.sql
+      .exec<{ address_id: string; area_id: string; name: string; pic: string; phone: string | null; street: string | null }>(
+        "SELECT mengantar_address_id AS address_id, mengantar_area_id AS area_id, name, COALESCE(pic_name, name) AS pic, COALESCE(whatsapp, pic_phone) AS phone, street_address AS street FROM tenant_outlets WHERE is_default = 1 AND mengantar_address_id IS NOT NULL AND mengantar_area_id IS NOT NULL LIMIT 1",
+      )
+      .toArray()[0] ?? null
+  }
+
+  /**
+   * A new gerai name or WhatsApp number follows to the registered pickup address (couriers call that number). The PUT
+   * keeps the address id and whatever else is set on it; when it fails, the address is registered again on the next issue.
+   */
+  private async syncPickupContact(tenantId: string, before: ReturnType<GeraiVaultDO["registeredContact"]>): Promise<void> {
+    const o = this.registeredContact()
+    if (!before || !o || !o.phone || !o.street || (o.name === before.name && o.pic === before.pic && o.phone === before.phone)) return
+    try {
+      const key = await this.sellerKey(tenantId)
+      if (!key) throw new Error("NO_KEY")
+      await publicClient(this.env, key.key, tenantId).saveAddress({ _id: o.address_id, areaId: o.area_id, name: o.name, pic: o.pic, phone: o.phone, address: o.street })
+    } catch {
+      this.ctx.storage.sql.exec("UPDATE tenant_outlets SET mengantar_address_id = NULL WHERE mengantar_address_id = ?", o.address_id)
+    }
+  }
+
+  /** Whether Mengantar returns this gerai's parcels to another address (read live, owner page only); null = unknown. */
+  async returnsElsewhere(tenantId: string): Promise<VaultResult<boolean | null>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const id = this.registeredContact()?.address_id
+    const key = id ? await this.sellerKey(tenantId) : null
+    if (!id || !key) return { ok: true, value: null }
+    return { ok: true, value: await publicClient(this.env, key.key, tenantId).returnsElsewhere(id).catch(() => null) }
   }
 
   /** Saved Mengantar dropshipper for a sender brand (cached on the contact by exact name|phone), or null. */
@@ -2792,6 +2840,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (!r.ok) return invalid(r.errors)
       const v = r.value
       if (v.logoMediaId && !sql.exec("SELECT 1 FROM media_objects WHERE id = ? AND purpose = 'logo'", v.logoMediaId).toArray().length) return invalid({ logoMediaId: "Logo tidak ditemukan. Unggah ulang." })
+      const contactBefore = this.registeredContact()
       await this.upsertDefaultOutlet(tenantId, { name: v.name, areaId: v.areaId, areaLabel: v.areaLabel, street: v.street, postalCode: v.postalCode, latitude: v.latitude, longitude: v.longitude }, now)
       this.ctx.storage.transactionSync(() => {
         sql.exec(
@@ -2804,6 +2853,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         )
         this.audit(tenantId, now, "user", actorId, "settings.profile", {})
       })
+      await this.syncPickupContact(tenantId, contactBefore)
       return { ok: true }
     }
     if (form === "business") {

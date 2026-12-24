@@ -239,6 +239,7 @@ describe("dispatch (ADR-0004 §1)", () => {
     const { rejectionCopy } = await import("../../src/do/gerai-vault/dispatch")
     expect(rejectionCopy("No order was created: the courier cannot ship any of the orders to their destination").code).toBe("DESTINATION_CLOSED")
     expect(rejectionCopy("Delivery to this area is restricted because Double Coverage Area is enabled on your account").code).toBe("AREA_RESTRICTED")
+    expect(rejectionCopy("Ekspedisi Anteraja tidak mendukung penjemputan pada hari Minggu").code).toBe("PICKUP_DAY_CLOSED")
     expect(rejectionCopy("No order was created: the courier cannot ship parcels over the weight limit").code).toBe("ORDER_REJECTED")
     const java = rejectionCopy("Different return address outside Java is no longer supported. Use another pickup address or update its return address.")
     expect(java.code).toBe("PICKUP_RETURN_ADDRESS")

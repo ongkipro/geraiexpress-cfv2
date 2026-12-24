@@ -128,6 +128,8 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       if (!p1) return void cards.push(unavailable({ ...base, unavailableReason: "Layanan tidak tersedia untuk rute ini." }))
       // A Minipack row carries Minipack's own discount, not the gerai's Lion rate: never fed to the discount verifier.
       if (p1.observedBps !== null && !base.minipack) observations.push({ serviceCode: entry.service_code, bps: p1.observedBps })
+      // The courier's own cargo minimum, when the estimate states one (kg, compared with the weight Mengantar receives).
+      if (entry.service_class === "cargo" && row.minimumWeightCargo !== null && weightKg < row.minimumWeightCargo) return void cards.push(unavailable({ ...base, unavailableReason: `Cargo kurir ini mulai ${row.minimumWeightCargo.toLocaleString("id-ID")} kg.` }))
       if (input.mode !== "none" && row.unsupportedCod) return void cards.push(unavailable({ ...base, unavailableReason: "COD tidak tersedia untuk rute ini." }))
       const blocked = input.mode !== "none" ? codBlocked.get(entry.courier_code) : undefined
       if (blocked) return void cards.push(unavailable({ ...base, unavailableReason: posCodMessage(blocked.cod_blocked_status, blocked.cod_delivered_rate) }))

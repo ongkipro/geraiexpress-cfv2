@@ -52,7 +52,7 @@ describe("per-role DTOs on the wire", () => {
     expect(kr.data.hints.mengantarWebhook).toBeNull()
     expect(ownerOnlyKeysIn(kr.data)).toEqual([])
     // Every owner-only settings/finance route refuses a cashier.
-    for (const p of ["/settings/couriers", "/settings/mengantar"]) expect((await appGet(p, k.cookie)).status).toBe(403)
+    for (const p of ["/settings/couriers", "/settings/mengantar", "/settings/mengantar/return-address"]) expect((await appGet(p, k.cookie)).status).toBe(403)
   })
 
   it("a gerai under review has no workspace yet (the SPA shows the application status)", async () => {
