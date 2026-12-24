@@ -324,12 +324,17 @@ export function registerGeraiAdmin(app: Hono<any>): void {
     const t = await c.env.DB.prepare("SELECT t.id FROM tenants t JOIN tenant_applications a ON a.tenant_id = t.id WHERE t.slug = ? AND a.state = 'approved'").bind(c.req.param("slug")).first<{ id: string }>()
     if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
     const now = Date.now()
-    await auditStatement(c.env, { actorId: c.get("session").user.id, action: "tenant.onboarding_retry", targetType: "tenant", targetId: t.id, tenantId: t.id, reason, now }).run()
-    const res = await retryOnboarding(c.env, t.id, now)
+    const audit = () => auditStatement(c.env, { actorId: c.get("session").user.id, action: "tenant.onboarding_retry", targetType: "tenant", targetId: t.id, tenantId: t.id, reason, now }).run()
+    // An attempt that failed half-way may have reached Mengantar: it is recorded too.
+    const res = await retryOnboarding(c.env, t.id, now).catch(async (err: unknown) => {
+      await audit()
+      throw err
+    })
     // Nothing ran: say so instead of recording a retry that did not happen.
     if (attemptBusy(res)) throw new AppError(409, "ONBOARDING_BUSY", "Percobaan lain sedang berjalan untuk gerai ini. Tunggu beberapa menit lalu muat ulang.")
-    if (res) return ok(res)
-    throw new AppError(409, "NOTHING_TO_RETRY", "Tidak ada proses pendaftaran yang perlu diulang.")
+    if (!res) throw new AppError(409, "NOTHING_TO_RETRY", "Tidak ada proses pendaftaran yang perlu diulang.")
+    await audit()
+    return ok(res)
   })
 
   // Read-back current seller API key (`POST /sellers/api-key`, never regenerates): use when the seller rotated the key in

@@ -488,7 +488,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       externalUserId?: string | null
       apiKey?: string | null
       /** Write only if the row still has this seller and key version with no rotation running (stale-read fence). */
-      expect?: { sellerId: string; keyVersion: number }
+      expect?: { sellerId: string | null; keyVersion: number }
     },
   ): Promise<VaultResult<ConnectionView | null> | { ok: false; refused: "KEY_ROTATING" | "ALREADY_CONNECTED" }> {
     const refused = this.refusal(tenantId)
@@ -838,9 +838,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
       safeLink(n.link),
       now,
     )
-    // Keep the table bounded: 90 days.
-    this.ctx.storage.sql.exec("DELETE FROM notification_reads WHERE notification_id IN (SELECT id FROM notifications WHERE created_at < ?)", now - 90 * 24 * 3600_000)
-    this.ctx.storage.sql.exec("DELETE FROM notifications WHERE created_at < ?", now - 90 * 24 * 3600_000)
+    // Keep the table bounded: 90 days. A `waiting:*` item (one per kind) is open work: only `settleWaiting` removes it.
+    this.ctx.storage.sql.exec("DELETE FROM notification_reads WHERE notification_id IN (SELECT id FROM notifications WHERE created_at < ? AND id NOT LIKE 'waiting:%')", now - 90 * 24 * 3600_000)
+    this.ctx.storage.sql.exec("DELETE FROM notifications WHERE created_at < ? AND id NOT LIKE 'waiting:%'", now - 90 * 24 * 3600_000)
     return { ok: true, value: id }
   }
 
@@ -3519,8 +3519,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       const before = sql.exec<{ status: string; cod_fee_mode: string | null; recipient_contact_id: string | null }>("SELECT status, cod_fee_mode, recipient_contact_id FROM shipments WHERE slug = ?", slug).toArray()[0]
       const prevTerminal = codOutcomeOf(before?.status ?? null)
-      // A webhook can only have missed what happened after it started delivering.
-      const webhookSince = sql.exec<{ t: number | null }>("SELECT MIN(received_at) AS t FROM webhook_inbox").one().t
+      // A webhook can only have missed what happened after it started delivering. The inbox keeps 30 days: after
+      // a longer silence it is empty, and the last delivery on record is the safe lower bound.
+      const webhookSince = sql.exec<{ t: number | null }>("SELECT MIN(received_at) AS t FROM webhook_inbox").one().t ?? conn?.webhook_last_event_at ?? null
       const observe = (o: { key: string; category: string | null; text: string | null; mapped: ProviderStatus | null; eventAt: number; date: string }, exactTime: boolean) => {
         const r = recordProviderObservation(sql, { slug, eventKey: o.key, source: "poll", rawCategory: o.category, statusText: o.text, mapped: o.mapped, eventAt: o.eventAt, eventAtText: o.date }, now)
         if (r.recorded) recorded++

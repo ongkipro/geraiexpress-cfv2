@@ -9,6 +9,7 @@ import { hit } from "../auth/throttle"
 import { ipHash } from "../http/request"
 import { AppError } from "../http/envelope"
 import { parseQuoteInput, runQuote } from "../pricing/quote/service"
+import { DEMO_READ_ONLY_MESSAGE, isDemoTenantSlug } from "../demo/constants"
 import { serveMcp, type Tool } from "./protocol"
 
 type Ctx = { env: Env; tenantId: string; tenantSlug: string; host: string; ip: string }
@@ -90,6 +91,8 @@ export const PUBLIC_TOOLS: Tool<Ctx>[] = [
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     run: (c, a) =>
       wrap(async () => {
+        // The demo gerai is read only on every surface, as its `Kirim dari Rumah` form already is.
+        if (isDemoTenantSlug(c.tenantSlug)) throw new AppError(403, "DEMO_READ_ONLY", DEMO_READ_ONLY_MESSAGE)
         const now = Date.now()
         // Validate before spending any quota (an invalid call never uses up the gerai's daily allowance).
         const { parseDraft } = await import("../do/gerai-vault/minisite")

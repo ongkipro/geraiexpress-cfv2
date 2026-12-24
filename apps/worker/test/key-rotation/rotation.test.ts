@@ -2,7 +2,8 @@
 // the old version rejected, regenerate never repeated, webhook route rotation 24 h.
 import { env } from "cloudflare:workers"
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { PartnerClient } from "@gx/mengantar-sdk"
 import { sha256Hex } from "../../src/crypto"
 import { decryptString } from "../../src/crypto/aead"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
@@ -10,7 +11,7 @@ import { consumeFinanceBatch, type FinanceMessage } from "../../src/cron/finance
 import { healRejectedKey, revokeExpiredRoutes, resolveKeyRotation, rotateSellerKey, syncSellerKey } from "../../src/do/gerai-vault/credentials/rotation"
 import { hostCache } from "../../src/host/lookup"
 import { partnerClient } from "../../src/mengantar/factory"
-import { mockFaults, mockSeller, mockSellerSelfRegenerate, resetMock } from "../../src/mengantar/mock"
+import { mockFaults, mockSeller, mockSellerSelfRegenerate, mockSellerVerification, resetMock } from "../../src/mengantar/mock"
 import { appGet, appPost, configureWebhook, deliver, seedConnected } from "../webhooks/helpers"
 
 type Vault = Awaited<ReturnType<typeof seedConnected>>["vault"]
@@ -253,6 +254,49 @@ describe("Super Admin reconnects a gerai after Mengantar lifts a restriction", (
     expect(t.sellerId).not.toBe(other.sellerId)
     expect(await storedKey(t)).toBe(await mengantarKey(t.sellerId))
     expect(await d1(t.tenantId)).toEqual({ onboarding_state: "connected", seller_id: t.sellerId, last_error_code: null })
+  })
+
+  it("restricted at registration and still inactive in the seller list: stays restricted on every try, until it is active", async () => {
+    const t = await seedRotatable("lift4")
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE mengantar_connections SET onboarding_state = 'provider_restricted', seller_id = NULL, encrypted_api_key = NULL"))
+    const v = { kycStatus: "rejected" as const, emailVerified: true, phoneVerified: true }
+    mockSellerVerification.set(t.tenantId, { ...v, active: false })
+    // The key route still answers with a key here: only the list says the seller is off.
+    for (let i = 0; i < 2; i++) expect(await sync(t.tenantId)).toEqual({ state: "restricted", code: "SELLER_DEACTIVATED" })
+    expect(await conn(t.vault)).toMatchObject({ onboarding_state: "provider_restricted", encrypted_api_key: null })
+    expect(await d1(t.tenantId)).toMatchObject({ onboarding_state: "provider_restricted", last_error_code: "SELLER_DEACTIVATED" })
+    mockSellerVerification.set(t.tenantId, { ...v, active: true })
+    expect(await sync(t.tenantId)).toMatchObject({ state: "synced" })
+    expect((await conn(t.vault)).onboarding_state).toBe("connected")
+  })
+
+  it("a stored seller id does not skip that check: still inactive in the list stays restricted", async () => {
+    const t = await seedRotatable("lift6")
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE mengantar_connections SET onboarding_state = 'provider_restricted'"))
+    const v = { kycStatus: "rejected" as const, emailVerified: true, phoneVerified: true }
+    mockSellerVerification.set(t.tenantId, { ...v, active: false })
+    expect(await sync(t.tenantId)).toEqual({ state: "restricted", code: "SELLER_DEACTIVATED" })
+    expect(await conn(t.vault)).toMatchObject({ onboarding_state: "provider_restricted", seller_id: t.sellerId })
+    mockSellerVerification.set(t.tenantId, { ...v, active: true })
+    expect(await sync(t.tenantId)).toMatchObject({ state: "synced" })
+    expect(await conn(t.vault)).toMatchObject({ onboarding_state: "connected", seller_id: t.sellerId })
+  })
+
+  it("a refusal read before a finished rotation never restricts the gerai", async () => {
+    const t = await seedRotatable("lift5")
+    const read = PartnerClient.prototype.apiKey
+    const spy = vi.spyOn(PartnerClient.prototype, "apiKey").mockImplementationOnce(async function (this: PartnerClient, sellerId: string) {
+      mockFaults.apiKey = "API_KEY_DISABLED"
+      const refused = await read.call(this, sellerId)
+      expect(await rotateSellerKey(env, { tenantId: t.tenantId, actorId: "sa-1", reason: "rotasi bersamaan", now: Date.now() })).toMatchObject({ state: "rotated" })
+      return refused
+    })
+    try {
+      expect(await sync(t.tenantId, "system")).toEqual({ state: "failed", code: "KEY_ROTATING" })
+    } finally {
+      spy.mockRestore()
+    }
+    expect((await conn(t.vault)).onboarding_state).toBe("connected")
   })
 })
 

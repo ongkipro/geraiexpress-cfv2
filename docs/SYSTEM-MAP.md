@@ -225,8 +225,11 @@ and `ticket-reply` need the mock Mengantar origin; `simulate-status` answers eve
 staging.
 
 Demo account: a session of the demo user, or any member of the `demo` tenant, gets `403 DEMO_READ_ONLY` on every
-non-`GET` except login, logout, `POST /quotes` and `POST /print`. The demo mini-site's `Kirim dari Rumah` form and a
-password-reset request for the demo email are refused with the same message.
+non-`GET` except login, logout, `POST /quotes` and `POST /print`. The demo mini-site's `Kirim dari Rumah` form, its public MCP
+pre-booking tool and a password-reset request for the demo email are refused with the same message.
+
+A gerai in `pending_review` or `draft_application`: every `app_member` / `app_owner` route answers `403 NO_MEMBERSHIP`;
+its applicant keeps the `app_session` routes.
 
 ### 6.3 `/api/owner/*` — 67 routes
 
@@ -307,6 +310,7 @@ Queue names carry the suffix `-staging` or `-production` on the remote environme
 | `pnpm security:bundle-audit` | `*.map`, source-map comments, secret-shaped literals, client secret names |
 | `pnpm ci:red-fixtures` | prove a broken test, a `.map`, a secret literal and an unprotected route each fail their gate |
 | `node scripts/ci/deploy-dispatch-gate.mjs` | the secret-less deploy gate that `deploy-staging.yml` and `deploy-production.yml` run before their GitHub environment (DEC-253) |
+| `node scripts/deploy/roll-forward-check.mjs --env <staging\|production>` | refuses a tenant schema downgrade or an unreadable live version; both deploy workflows and `deploy.mjs` (which only warns on unreadable) use it before the first remote change |
 | `pnpm do:migrate --env <local\|staging\|production> [--dry-run] [--batch <n>]` | migrate every tenant object and reconcile D1 `tenant_schema_versions`, stop at the first failure |
 | `secrets-env run -- pnpm deploy:staging` · `pnpm deploy:production` (`[--skip-build] [--dry-run] [--local-ci]`) | DEC-254 manual pipeline (`scripts/deploy/deploy.mjs`): build + bundle audit → remote D1 control migrations → `wrangler deploy` → `do:migrate` → probes. Every step is a production action that needs the owner's approval; it refuses a branch other than `main`, a dirty tree, or a commit without a green hosted `ci.yml` run; `--local-ci` runs `pnpm check` + `pnpm e2e` instead (DEC-266, DEC-274) |
 | `pnpm probes --env <local\|staging\|production> [--port <n>] [--force-fail <probe>] [--alert-dry-run]` | `OBSERVABILITY.md` probes + owner alert |

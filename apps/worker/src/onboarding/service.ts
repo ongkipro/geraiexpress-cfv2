@@ -731,7 +731,7 @@ export const refusedField = (state: string | null, code: string | null): "phone"
  * (a connected or possibly registered gerai is never touched) and the last answer a refusal of that data. A new email
  * needs a new consent. The pickup contact in Profil Gerai is separate and stays as it is.
  */
-export async function correctRegistration(env: Env, input: { tenantId: string; actorId: string; sellerEmail: unknown; picPhone: unknown; consentMengantar: unknown; now: number }): Promise<{ state: OnboardingState; code?: string }> {
+export async function correctRegistration(env: Env, input: { tenantId: string; actorId: string; sellerEmail: unknown; picPhone: unknown; consentMengantar: unknown; now: number; /** Password check, run once the data is known to be correctable: a mistake in the form never spends an attempt. */ confirm: () => Promise<void> }): Promise<{ state: OnboardingState; code?: string }> {
   const email = sellerEmailOf(input.sellerEmail)
   const phone = picPhoneOf(input.picPhone)
   const unavailable = () => new AppError(409, "CORRECTION_NOT_AVAILABLE", "Data akun Mengantar gerai ini tidak perlu diperbaiki. Muat ulang halaman untuk melihat status terbaru.")
@@ -755,6 +755,7 @@ export async function correctRegistration(env: Env, input: { tenantId: string; a
     if (field === "phone" && !phoneChanged) throw new AppError(422, "UNCHANGED", "Mengantar menolak nomor HP ini. Masukkan nomor lain.", { picPhone: "Masukkan nomor lain." })
     if (field === "email" && !emailChanged) throw new AppError(422, "UNCHANGED", "Mengantar menolak email ini. Masukkan email lain.", { sellerEmail: "Masukkan email lain." })
     if (emailChanged) requireConsent(input.consentMengantar)
+    await input.confirm()
     const res = await env.DB.batch([
       env.DB.prepare(
         "UPDATE tenant_applications SET seller_email = ?1, outlet_json = ?2, consent_mengantar_at = CASE WHEN ?3 = 1 THEN ?4 ELSE consent_mengantar_at END, updated_at = ?4 WHERE id = ?5 AND state = 'approved' AND EXISTS (SELECT 1 FROM tenant_onboarding WHERE tenant_id = ?6 AND onboarding_state = 'registration_pending')",

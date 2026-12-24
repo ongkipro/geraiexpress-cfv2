@@ -166,7 +166,7 @@ export function registerSystem(app: Hono<any>): void {
     const now = Date.now()
     const res = await c.env.DB.batch([
       c.env.DB.prepare("UPDATE super_admins SET risk_review = ?, updated_at = ? WHERE user_id = ?").bind(enabled, now, target),
-      auditStatement(c.env, { actorId: actor, action: enabled ? "admin.risk_review_grant" : "admin.risk_review_revoke", targetType: "super_admin", targetId: target, reason, now }),
+      auditStatement(c.env, { actorId: actor, action: enabled ? "admin.risk_review_grant" : "admin.risk_review_revoke", targetType: "super_admin", targetId: target, reason, now, onlyIfChanged: true }),
     ])
     if ((res[0]?.meta.changes ?? 0) !== 1) throw new AppError(404, "ADMIN_NOT_FOUND", "Super Admin tidak ditemukan.")
     return ok({ userId: target, riskReview: enabled === 1 })

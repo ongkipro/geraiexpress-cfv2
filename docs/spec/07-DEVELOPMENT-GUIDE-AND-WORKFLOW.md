@@ -117,6 +117,9 @@ are manual, labelled, and never part of CI.
 - `deploy-production.yml`: the same owner-dispatched `verify` gate and current-attempt `deploy` condition as staging, in
   the GitHub environment `production`, never automatic. The workflow file cannot prove the environment's protection:
   `main` only and the owner as required reviewer are owner settings in GitHub.
+- Both deploy workflows run `scripts/deploy/roll-forward-check.mjs` (shared with `scripts/deploy/deploy.mjs`) before the
+  first remote change: a commit whose `TENANT_SCHEMA_VERSION` is below the live Worker's is refused (DEC-254/DEC-255), and
+  so is a deploy when the live version cannot be read; only the manual pipeline continues then, with a warning.
 - `probes-production.yml`: `pnpm probes --env production`, cron every 30 minutes but best effort at GitHub, outside the Worker
   (`OBSERVABILITY.md`); `contents: read`, no Cloudflare credential, no GitHub environment.
 - Tenant DO migrations on deploy: `pnpm do:migrate --env <env>` walks tenants in batches, records progress in D1

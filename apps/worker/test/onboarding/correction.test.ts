@@ -68,6 +68,18 @@ describe("owner corrects refused seller data", () => {
     expect(after!.consent).toBeGreaterThan(1)
   })
 
+  it("mistakes in the form never use up the password attempts; wrong passwords still lock after five", async () => {
+    const g = await refusedGerai("perbaikisalah", "PHONE_NOT_ALLOWED")
+    const b = { sellerEmail: g.email, picPhone: "081200001111", password: PW }
+    for (let i = 0; i < 6; i++) expect(await errCode(await appPost(PATH, g.u.cookie, { ...b, picPhone: "+62 812-3456-7890" }))).toEqual([422, "UNCHANGED"])
+    expect(await errCode(await appPost(PATH, g.u.cookie, { ...b, picPhone: "12345" }))).toEqual([422, "INVALID_PHONE"])
+    const before = await stored(g.tenantId)
+    for (let i = 0; i < 5; i++) expect(await errCode(await appPost(PATH, g.u.cookie, { ...b, password: "salah-sekali-1" }))).toEqual([400, "WRONG_PASSWORD"])
+    expect(await errCode(await appPost(PATH, g.u.cookie, b))).toEqual([429, "TOO_MANY_ATTEMPTS"])
+    expect(await stored(g.tenantId)).toEqual(before)
+    expect(await audits(g.tenantId)).toEqual([])
+  })
+
   it("refused when D1 lags behind a connected tenant object, for other codes, while an attempt runs, and for a Kasir", async () => {
     const g = await refusedGerai("perbaikitolak", "PHONE_NOT_ALLOWED")
     const b = { sellerEmail: g.email, picPhone: "081200001111", password: PW }

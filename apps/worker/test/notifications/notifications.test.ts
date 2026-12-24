@@ -148,6 +148,11 @@ describe("notifications", () => {
     await t.vault.pollStatus(t.tenantId)
     expect(await kinds(t.cookie)).toEqual(["webhook_inactive"])
     expect(await kinds(kasir)).toEqual([])
+    // Still open after 90 days: the clean-up that runs with every new notification drops old news, not open work.
+    await t.vault.addNotification(t.tenantId, { kind: "system", audience: "all", title: "Lama" }, Date.now() - 1000)
+    await t.vault.addNotification(t.tenantId, { kind: "system", audience: "all", title: "Baru" }, Date.now() + 91 * 24 * 3600_000)
+    expect((await list(t.cookie)).items.map((x) => (x as unknown as { title: string }).title).sort()).toEqual(["Baru", "Webhook Mengantar dijeda"])
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("DELETE FROM notifications WHERE title = 'Baru'"))
     await deliver(url, { cnote_no: "OTHER2", status_category: "ON DELIVERY" })
     expect(await kinds(t.cookie)).toEqual([])
     // Saving the secret again is the owner's repair: the item goes without waiting for a delivery.

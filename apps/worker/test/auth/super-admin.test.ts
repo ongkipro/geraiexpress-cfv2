@@ -136,6 +136,9 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     expect((await post(`/admins/${targetId}/totp-reset`, {}, actor.cookie)).status).toBe(422) // reason required
     expect((await post(`/admins/${actorId}/totp-reset`, { reason: "uji diri sendiri" }, actor.cookie)).status).toBe(409)
     expect((await post(`/admins/${targetId}/totp-reset`, { reason: "HP admin hilang" }, actor.cookie)).status).toBe(200)
+    // An account that is no Super Admin: nothing changed, so nothing is recorded.
+    expect((await post("/admins/bukan-admin/totp-reset", { reason: "salah pilih akun" }, actor.cookie)).status).toBe(404)
+    expect(await env.DB.prepare("SELECT 1 FROM audit_logs WHERE target_id = 'bukan-admin'").first()).toBeNull()
     expect((await get("/auth/me", target.cookie)).status).toBe(401)
     const audit = await env.DB.prepare("SELECT actor_id, action, target_id, reason FROM audit_logs WHERE action = 'super_admin.totp_reset' AND target_id = ?").bind(targetId).first()
     expect(audit).toEqual({ actor_id: actorId, action: "super_admin.totp_reset", target_id: targetId, reason: "HP admin hilang" })

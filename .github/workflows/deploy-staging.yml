@@ -78,6 +78,12 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
       - run: pnpm security:bundle-audit
+      # The dispatch gate accepts any earlier commit on main; gerai objects refuse code older than their schema (DEC-254).
+      # Runs from the deployed commit: a commit older than this check does not have it and is refused too.
+      - name: Roll-forward check (staging)
+        env:
+          GX_OPS_TOKEN: ${{ secrets.GX_OPS_TOKEN }}
+        run: node scripts/deploy/roll-forward-check.mjs --env staging
       - name: Apply D1 control migrations (staging)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
