@@ -94,7 +94,10 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    **or** `Unggah Excel/CSV`:
    - Template download is CSV (`GET /api/app/bulk/template.csv`; no `.xlsx` template exists) with Indonesian headers: `Nama Penerima`, `No HP`,
      `Alamat`, `Kecamatan/Kota`, `Kode Pos`, `Isi Paket`, `Berat (gram)`, `Panjang`, `Lebar`, `Tinggi`, `COD (Rp)`,
-     `Nilai Barang (Rp)`, `Catatan`.
+     `Nilai Barang (Rp)`, `Catatan`. `Catatan` (≤ 120 characters, no link; a longer one is `Perlu Diperbaiki`) is
+     that parcel's `deliveryInstruction`, for a new and a known recipient; it is not saved on the contact.
+   - A row with a COD amount is sent as COD even when the batch mode is `Tanpa COD`: the buyer then pays the COD fee.
+     The upload screen says so and the batch totals show who pays it (`Biaya COD`).
    - Max **200 rows** and 1 MB per file; parsed in the browser and validated again on the server. `.csv` needs no
      library. Upload accepts `.csv` and `.xlsx`; an `.xlsx` file is converted to CSV in the browser by the in-repo,
      zero-dependency reader `apps/web-app/src/lib/xlsx-reader.ts` (DEC-251).
@@ -107,7 +110,9 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
 4. **Create:** `Buat n Kiriman` creates one `INV` per ready row inside `GeraiVaultDO` (each with its own slug and quote
    snapshot) and one `bulk_import_batches` record. Dispatch to Mengantar is **queued and serialized per seller** (spec
    04/ADR-0004: J&T Premium and SiCepat generate AWBs sequentially per account); the screen shows progress and never
-   blocks the counter. Rows that fail dispatch stay `Perlu Tindakan` with the provider error; no blind retry.
+   blocks the counter. A quote that
+   would expire within the batch's issuing time (20 per minute) plus 2 minutes is checked again before any INV is
+   created. Rows that fail dispatch stay `Perlu Tindakan` with the provider error; no blind retry.
 5. **Pay & print:** one counter payment record for the batch total (`counter_receipts` row per INV, sharing a
    `bulk_batch_id`), then `Cetak Semua` (merged 100 mm PDF, ≤ 50 per file; larger batches split automatically).
 6. **History:** `Kiriman › Riwayat Massal` lists batches (date, sender, rows, ready/failed, total, status) with

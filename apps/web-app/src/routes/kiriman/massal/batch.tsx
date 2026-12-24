@@ -95,6 +95,9 @@ export function BatchPage() {
   )
 }
 
+/** Who pays the COD fee of this batch's COD rows. A `none` batch still sends rows with a COD amount as buyer-pays. */
+const codFeePayer = (mode: string) => (mode === "sender_bears_fee" ? "Ditanggung pengirim" : mode === "cod_all_in" ? "Termasuk harga COD" : "Ditanggung pembeli")
+
 function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
   const t = v.totals
   const item = (label: string, value: number) => (
@@ -105,6 +108,9 @@ function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
       {item("Total tagihan loket", t.due)}
       {item("Ongkir", t.ongkir)}
       {item("COD ditagih", t.codCollected)}
+      {v.rows.some((r) => r.cod_goods_idr > 0) ? (
+        <div className="flex flex-col"><dt className="text-base md:text-sm text-muted-foreground">Biaya COD</dt><dd className="text-sm font-semibold md:text-base">{codFeePayer(v.batch.cod_fee_mode)}</dd></div>
+      ) : null}
       {item("Hak pengirim", t.senderPayable)}
       {owner && t.estimated_margin_idr !== undefined ? item("Perkiraan laba", t.estimated_margin_idr) : null}
     </Panel>
@@ -183,6 +189,7 @@ function FixRow({ batch, r, onChange }: { batch: string; r: BulkRow; onChange: (
         <Field className="md:col-span-3"><FieldLabel htmlFor={`fa${r.row_no}`}>Alamat</FieldLabel><Textarea id={`fa${r.row_no}`} rows={3} className="min-h-[5.5rem]" maxLength={200} value={cells.street ?? ""} onChange={(e) => set("street", e.target.value)} /></Field>
         <Field><FieldLabel htmlFor={`fb${r.row_no}`}>Berat (gram)</FieldLabel><Input id={`fb${r.row_no}`} inputMode="numeric" maxLength={6} className="tabular-nums" value={cells.weightGram ?? ""} onChange={(e) => set("weightGram", sanitizeDigits(e.target.value, 6))} /></Field>
         <Field><FieldLabel htmlFor={`fc${r.row_no}`}>COD (Rp)</FieldLabel><Input id={`fc${r.row_no}`} inputMode="numeric" maxLength={9} className="tabular-nums" value={cells.codIdr ?? ""} onChange={(e) => set("codIdr", sanitizeDigits(e.target.value, 9))} /></Field>
+        <Field className="md:col-span-3"><FieldLabel htmlFor={`ft${r.row_no}`}>Catatan untuk kurir (opsional)</FieldLabel><Input id={`ft${r.row_no}`} maxLength={200} value={cells.note ?? ""} onChange={(e) => set("note", e.target.value)} placeholder="Maksimal 120 huruf, tanpa tautan" /></Field>
       </div>
       {msg ? <p role="alert" className="text-base md:text-sm text-danger">{msg}</p> : null}
       <div className="flex flex-wrap gap-2">

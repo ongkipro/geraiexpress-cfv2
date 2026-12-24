@@ -291,8 +291,8 @@ export function PaketMassalPage() {
           <ToggleGroup value={[mode]} onValueChange={(v) => v[0] && setMode(v[0])} variant="outline" aria-label="Mode COD" aria-describedby="mode-cod-info" className="flex-wrap">
             {MODES.map((m) => <ToggleGroupItem key={m.id} value={m.id} disabled={!!codLock && m.id !== "none"}>{m.label}</ToggleGroupItem>)}
           </ToggleGroup>
-          <p id="mode-cod-info" className={cn("text-base md:text-sm", codLock ? "font-medium text-slate-900" : "text-muted-foreground")}>
-            {codLock ?? "Baris dengan nominal COD memakai mode COD di atas; baris tanpa COD dikirim biasa."}
+          <p id="mode-cod-info" className={cn("text-base md:text-sm", codLock ? "font-medium text-slate-900" : mode === "none" && file ? "font-medium text-warn" : "text-muted-foreground")}>
+            {codLock ?? (mode === "none" ? "Baris dengan nominal COD di berkas tetap dikirim COD, biaya ditanggung pembeli. Kosongkan kolom COD bila tidak ingin COD." : "Baris dengan nominal COD memakai mode COD di atas; baris tanpa COD dikirim biasa.")}
           </p>
         </div>
         </SectionCard>

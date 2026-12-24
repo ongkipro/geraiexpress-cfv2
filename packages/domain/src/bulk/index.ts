@@ -97,6 +97,10 @@ export function rowsFromCsv(text: string): { ok: true; rows: BulkRowInput[] } | 
   }
 }
 
+/** `Catatan` travels as the order's `deliveryInstruction` (Mengantar: at most 120 characters). */
+export const BULK_NOTE_MAX = 120
+export const BULK_NOTE_ERROR = "Catatan maksimal 120 huruf, tanpa tautan"
+
 export interface ValidRow {
   rowNo: number
   name: string
@@ -143,6 +147,8 @@ export function validateRow(r: BulkRowInput): { ok: true; row: ValidRow } | { ok
   if (declared !== null && (!Number.isSafeInteger(declared) || declared < 0)) errors.push("Nilai barang tidak valid")
   const content = cleanText(r.content || "Paket", 60)
   if (!content) errors.push("Isi paket tidak valid")
+  const note = cleanText(r.note, BULK_NOTE_MAX)
+  if (!note && r.note.trim()) errors.push(BULK_NOTE_ERROR)
   const postal = /^\d{5}$/.test(r.postalCode) ? r.postalCode : null
   if (errors.length) return { ok: false, errors }
   return {
@@ -159,7 +165,7 @@ export function validateRow(r: BulkRowInput): { ok: true; row: ValidRow } | { ok
       dims: anyDim ? { lengthCm: dimsRaw[0]!, widthCm: dimsRaw[1]!, heightCm: dimsRaw[2]! } : null,
       codGoodsIdr: cod ?? 0,
       declaredIdr: declared ?? 0,
-      note: cleanText(r.note, 200),
+      note,
     },
   }
 }
