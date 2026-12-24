@@ -4,6 +4,7 @@
 import { emit } from "@gx/telemetry"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import { sendAlert } from "../../telemetry/alerts"
+import { BACKUP_LAST_OK } from "../../telemetry/checks"
 
 export async function exportAll(env: Env, now: number): Promise<{ exported: number; skipped: number; failed: string[] }> {
   // Every live tenant; the object itself decides (an unprovisioned object refuses and is not a failure).
@@ -25,6 +26,8 @@ export async function exportAll(env: Env, now: number): Promise<{ exported: numb
   }
   emit("tenant.object", { outcome: failed.length ? "backup_partial" : "backup_ok" }, { exported, skipped, failed: failed.length }, { env: env.GX_ENV, severity: failed.length ? "error" : "info", now })
   if (failed.length) await sendAlert(env, { key: "tenant_backup_failed", severity: "error", text: `Cadangan harian gagal untuk ${failed.length} gerai. Periksa log tenant.object.` }, now)
+  // Read by the `tenant_backup_stale` check: a run that never fires, is cut off or fails must not stay silent.
+  else await env.DB.prepare("INSERT INTO alert_state (alert_key, last_sent_at, count) VALUES (?1, ?2, 0) ON CONFLICT(alert_key) DO UPDATE SET last_sent_at = excluded.last_sent_at").bind(BACKUP_LAST_OK, now).run()
   return { exported, skipped, failed }
 }
 

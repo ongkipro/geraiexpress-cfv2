@@ -295,7 +295,7 @@ ${closing(app, "/fitur", "Lihat Semua Fitur")}`
 const FITUR_SHOWCASE = `<section class="sec" aria-labelledby="satu-layar-title"><div class="wrap show-grid">
 <div>
 <h2 id="satu-layar-title">Lihat jelas untung loket, saldo Mengantar, dan status tiap resi dalam satu layar</h2>
-<p class="sub">Setiap resi tunai, QRIS, maupun COD tercatat otomatis antara laci kasir dan mutasi akun seller Mengantar. Anda melihat perhitungan Saldo Aman dari sinkronisasi terakhir setelah cadangan ongkir retur, serta paket yang menunggu dijemput kurir.</p>
+<p class="sub">Kas loket untuk resi tunai, QRIS, maupun COD dicatat per resi, lalu dibandingkan dengan mutasi akun seller Mengantar setelah sinkronisasi. Anda melihat perhitungan Saldo Aman dari sinkronisasi terakhir setelah cadangan ongkir retur, serta paket yang menunggu dijemput kurir.</p>
 <ul class="chk">
 <li>${IC.check}<span>Kasir melihat tarif publik; modal dan margin hanya di akun Pemilik</span></li>
 <li>${IC.check}<span>Rekonsiliasi per resi antara kas loket dan mutasi Mengantar</span></li>
@@ -324,7 +324,7 @@ const FITUR_SHOWCASE = `<section class="sec" aria-labelledby="satu-layar-title">
 <section class="sec" aria-labelledby="bukti-title"><div class="wrap">
 <div class="shead"><h2 id="bukti-title">Setelah sinkronisasi, tinjau selisih kas loket dan mutasi Mengantar, termasuk per resi jika sudah tercocokkan</h2><p class="sub">Dua kebiasaan loket yang paling sering memakan waktu kini dikerjakan sistem.</p></div>
 <div class="proof">
-<div class="tile"><span class="idx">01</span><h3>Dari catatan campur ke rekonsiliasi 1:1 per resi</h3><p>Catatan manual sering menyisakan selisih ongkir dan potongan COD yang belum cair. GeraiExpress mencocokkan kas loket dengan mutasi Mengantar untuk setiap nomor resi.</p>
+<div class="tile"><span class="idx">01</span><h3>Dari catatan campur ke rekonsiliasi 1:1 per resi</h3><p>Catatan manual sering menyisakan selisih ongkir dan potongan COD yang belum cair. Setelah sinkronisasi, GeraiExpress mencocokkan kas loket dengan mutasi Mengantar per resi; yang belum cocok ditandai untuk ditinjau.</p>
 <div class="float rb" aria-label="Contoh perbandingan catatan manual dan rekonsiliasi per resi (data contoh)">
 <div class="rb-row"><span>Catatan manual</span><span class="rb-bar"><i style="width:62%"></i></span><span class="num">Selisih</span></div>
 <div class="rb-row"><span>Potongan COD</span><span class="rb-bar"><i style="width:41%"></i></span><span class="num">Belum cair</span></div>
@@ -373,15 +373,15 @@ const PILLARS: Pillar[] = [
   },
   {
     id: "paket-massal",
-    label: "Paket massal CSV",
+    label: "Paket massal Excel/CSV",
     title: "Puluhan paket toko online terbit dari satu berkas",
     points: [
-      "Pelanggan toko online mengunggah berkas CSV hingga 200 baris sekaligus.",
+      "Kasir mengunggah berkas Excel atau CSV dari pelanggan toko online, hingga 200 baris sekaligus.",
       "Baris dengan alamat atau kecamatan yang kurang tepat ditandai untuk dibetulkan lebih dulu.",
       "Resi diterbitkan lalu dicetak massal ke label thermal 100 mm.",
     ],
     visual: spec("Angka paket massal dan cetak", [
-      ["200 baris", "per unggahan berkas CSV"],
+      ["200 baris", "per unggahan berkas Excel/CSV"],
       ["100×150 mm", "label paket siap tempel"],
       ["58 mm", "struk pelanggan dari printer Bluetooth"],
       ["9 kurir", "mitra Mengantar dalam satu akun gerai"],
@@ -607,7 +607,7 @@ ${closing(app, "/biaya-dan-paket", "Lihat Biaya & Paket")}`
 
 const STANDARD_INCLUDES = [
   "<strong>Diskon ongkir mitra sampai 25%</strong> sesuai ketentuan layanan aktif",
-  "Kasir satuan, paket massal CSV, cetak label 100 mm &amp; struk 58 mm",
+  "Kasir satuan, paket massal Excel/CSV, cetak label 100 mm &amp; struk 58 mm",
   "Akun pemilik dan akun kasir terpisah (angka margin tidak bocor)",
   "Halaman publik <strong>namagerai.geraimitra.com</strong> dengan QR kirim dari rumah",
   "Sinkronisasi mutasi saldo, pelacak COD cair, dan Meja Retur",

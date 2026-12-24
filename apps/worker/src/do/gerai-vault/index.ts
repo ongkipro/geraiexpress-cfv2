@@ -1140,12 +1140,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
 
-  async setShipmentParties(tenantId: string, slug: string, p: { senderId?: unknown; recipientId?: unknown; content?: unknown; prohibitedAck?: unknown; maskPreset?: unknown; quantity?: unknown; deliveryInstruction?: unknown }): Promise<{ ok: true } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
+  async setShipmentParties(tenantId: string, slug: string, p: { senderId?: unknown; recipientId?: unknown; content?: unknown; prohibitedAck?: unknown; maskPreset?: unknown; quantity?: unknown; deliveryInstruction?: unknown }, apiActor?: string): Promise<{ ok: true } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     let e: DispatchError | null = null
     this.ctx.storage.transactionSync(() => {
-      const d = ensureDraft(this.ctx.storage.sql, tenantId, slug, "system", Date.now())
+      const isNew = !readShipment(this.ctx.storage.sql, slug)
+      const d = ensureDraft(this.ctx.storage.sql, tenantId, slug, apiActor ?? "system", Date.now())
+      // Spec 08 §5: a draft created by an API key or MCP client names that key, also when its parties are refused below.
+      if (d.ok && isNew && apiActor) this.audit(tenantId, Date.now(), "user", apiActor, "shipment.draft_create", { slug })
       e = d.ok ? setParties(this.ctx.storage.sql, slug, p, Date.now()) : d.error
     })
     return e ? { ok: false, error: e } : { ok: true }
@@ -3871,6 +3874,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     } while (cursor)
     if (existing.includes(key)) return { ok: true, value: { key, bytes: 0, tables: 0, rows: 0, checksum: "", skipped: true } }
     const sql = this.ctx.storage.sql
+    // Phone lookups are cached for 24 h; rows expired for 30 days go before the daily export, bounded per run. An object
+    // not yet migrated to tenant 0023 has no such table and must still be backed up.
+    if (readSchemaState(this.ctx.storage).version >= 23) sql.exec("DELETE FROM receiver_score_cache WHERE phone IN (SELECT phone FROM receiver_score_cache WHERE fetched_at < ? LIMIT 5000)", now - RECEIVER_SCORE_TTL_MS - 30 * 86_400_000)
     const tables = dumpTables(sql)
     const backup: TenantBackup = { format: BACKUP_FORMAT, tenantId, schemaVersion: readSchemaState(this.ctx.storage).version, exportedAt: now, ddl: schemaDdl(sql), tables }
     const checksum = await checksumOf(tables)

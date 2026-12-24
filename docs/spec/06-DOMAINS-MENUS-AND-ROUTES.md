@@ -79,7 +79,7 @@ All routes require `aal2` TOTP verification and enforce strict non-impersonation
 
 1. **Outlet Mini-Site (`https://<gerai-slug>.geraimitra.com`):**
    - Three separate pages share the storefront header (logo, hours, map pin, WA CTA): `/` — `Cek Ongkir`; `/kirim` — `Kirim dari Rumah` form (GET/POST); `/lacak` — `Lacak Paket`.
-   - `/kirim/:slug` — Shareable QR Pre-Booking card (`INV 8K4M2P7`) ready for counter scan.
+   - `/kirim/:slug` — Shareable QR Pre-Booking card (`INV 8K4M2P7`) ready for counter scan. Once the counter has claimed the pre-booking (and for any other INV) it redirects 302 to `/lacak?q=<INV>`.
    - `/lacak?q=<INV or AWB>` — Privacy-safe tracking; `/lacak/:slug` redirects 302 to it; `POST /lacak/:slug/buka` is the 4-digit recipient phone gate that unlocks the recipient details after delivery.
    - `/area` — JSON area search for the forms (60 per minute per IP). `/logo` and `/favicon.ico` — the outlet's own uploaded logo (the favicon falls back to an initial tile, never the platform mark). `/couriers/<key>.svg` — allow-listed courier logos shown beside each rate. `robots.txt`, `sitemap.xml`.
    - No `/inv/:slug` page and no `/api/public/*` family exist: every `/api/` path on a tenant host is a 404 (ADR-0002).

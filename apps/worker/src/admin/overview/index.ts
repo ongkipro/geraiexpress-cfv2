@@ -32,7 +32,7 @@ export function registerOverview(app: Hono<any>): void {
       ctx.env.DB.prepare(`SELECT ((created_at + ${WIB}) / ${DAY}) * ${DAY} - ${WIB} AS day, COUNT(*) AS n FROM shipment_index WHERE created_at >= ? GROUP BY day ORDER BY day`)
         .bind(from)
         .all<{ day: number; n: number }>(),
-      ctx.env.DB.prepare("SELECT alert_key, last_sent_at, count FROM alert_state WHERE last_sent_at >= ? ORDER BY last_sent_at DESC LIMIT 20").bind(now - 7 * DAY).all<{ alert_key: string; last_sent_at: number; count: number }>(),
+      ctx.env.DB.prepare("SELECT alert_key, last_sent_at, count FROM alert_state WHERE last_sent_at >= ? AND alert_key NOT IN ('relay_down_since','backup_last_ok') ORDER BY last_sent_at DESC LIMIT 20").bind(now - 7 * DAY).all<{ alert_key: string; last_sent_at: number; count: number }>(),
       // One verdict for the landing page, the topbar icon and `Sistem & Audit` (DEC-244).
       platformHealth(ctx.env, now),
     ])

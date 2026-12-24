@@ -45,7 +45,7 @@
 |---|---|---|
 | `GET /api/v1/areas?q=coblong` | `rates:read` | Search Mengantar subdistricts & postcodes (KV-cached). |
 | `POST /api/v1/quotes` | `rates:read` | Input `destination_area_id`, `weight_gram` *(default `1000`)*, optional `length_cm/width_cm/height_cm`, `cod_fee_mode` (`none`, `buyer_bears_fee`, `sender_bears_fee`, `cod_all_in`, `dfod`), `cod_goods_amount_idr`, `declared_value_idr` → returns active couriers, `billable_weight_gram`, customer tariffs, dynamic courier requirements, and (if `finance:read`) net cost & margin. |
-| `POST /api/v1/shipments` | `shipments:draft` | Allocates a new `INV` slug (e.g., `"8k4m2p7"`), stores draft/pre-booking, and returns `counter_url` (`https://<mini-site host>/lacak?q=<INV>`); no QR image is returned. |
+| `POST /api/v1/shipments` | `shipments:draft` | Allocates a new `INV` slug (e.g., `"8k4m2p7"`), stores draft/pre-booking, and returns `counter_url` (`https://<mini-site host>/lacak?q=<INV>`, which shows "Menunggu diserahkan ke gerai" until the counter takes the parcel); every call allocates a new INV; audited as `shipment.draft_create`; no QR image is returned. |
 | `GET /api/v1/shipments` & `GET /api/v1/shipments/:slug` | `tracking:read` | List or fetch shipment details by `INV` slug or `?awb=`. |
 | `POST /api/v1/shipments/:slug/issue` | `shipments:issue` | Atomically dispatches order to Mengantar via `GeraiVaultDO` (`Idempotency-Key` required). |
 | `POST /api/v1/shipments/:slug/pay-unpaid` | `shipments:issue` | Completes payment via Mengantar `POST /order/pay-unpaid` after balance top-up. |
@@ -81,7 +81,7 @@
 - `search_subdistrict_areas` (`readOnlyHint: true`, `rates:read`)
 - `compare_courier_rates` (`readOnlyHint: true`, `rates:read` — `weight_gram` defaults to `1000`)
 - `check_cod_recipient_risk` (`readOnlyHint: true`, `tracking:read`)
-- `create_shipment_inv_draft` (`idempotentHint: true`, `shipments:draft` — creates `INV` draft + QR for counter handover)
+- `create_shipment_inv_draft` (`idempotentHint: false`, `shipments:draft` — creates an `INV` draft for counter handover; every call allocates a new INV)
 - `issue_paid_shipment` (`idempotentHint: true`, `destructiveHint: true`, `openWorldHint: true`, `shipments:issue` — gated by `GeraiVaultDO` + daily cap)
 - `get_shipment_by_inv_or_awb` (`readOnlyHint: true`, `tracking:read`)
 - `list_attention_shipments` (`readOnlyHint: true`, `tracking:read` — stuck >48h, undelivery, weight diff, claim expiring)

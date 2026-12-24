@@ -83,6 +83,19 @@ describe("mini-site", () => {
     // Counter: claim → quote frozen under the same INV → parties → dispatch.
     const claim = ((await (await post(`/minisite-drafts/${slug}/claim`, t.cookie, {})).json()) as { data: { senderId: string; recipientId: string; destination: { id: string }; weightGram: number } }).data
     expect(claim.destination.id).toBe(DEST)
+    // Claimed but not issued yet: the customer's link keeps working (spec 06 §2) and names no outlet for a store sender.
+    const claimed = await get(`${t.base}/lacak?q=${slug}`)
+    expect(claimed.status).toBe(200)
+    const claimedPage = await claimed.text()
+    expect(claimedPage).toContain("Sedang diproses gerai")
+    expect(claimedPage).toContain("R*** K******")
+    expect(claimedPage).toContain("<h1>Lacak Paket</h1>")
+    // The QR card (it names the outlet and asks to bring the parcel) is only for an open pre-booking.
+    const usedCard = async () => {
+      const r = await exports.default.fetch(`${t.base}/kirim/${slug}`, { headers: { "cf-connecting-ip": ip() }, redirect: "manual" })
+      return [r.status, r.headers.get("location")]
+    }
+    expect(await usedCard()).toEqual([302, `/lacak?q=${slug.toUpperCase()}`])
     const f = ((await (await post("/quotes/freeze", t.cookie, { slug, destinationAreaId: DEST, weightGram: claim.weightGram, mode: "none", serviceCode: "JT" })).json()) as { data: { slug: string } }).data
     expect(f.slug).toBe(slug)
     await post(`/contacts/senders/${claim.senderId}/verify-wa`, t.cookie, {})
@@ -91,6 +104,7 @@ describe("mini-site", () => {
     expect(awb).toMatch(/^JT/)
     const ch = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ entry_channel: string }>("SELECT entry_channel FROM shipments WHERE slug = ?", slug).one().entry_channel)
     expect(ch).toBe("minisite_qr")
+    expect(await usedCard()).toEqual([302, `/lacak?q=${slug.toUpperCase()}`])
     // QR code on sender receipt/stub links straight to `/lacak/<slug>` (GET & HEAD) → 302 `/lacak?q=<SLUG>`.
     for (const method of ["GET", "HEAD"] as const) {
       const qrHit = await exports.default.fetch(`${t.base}/lacak/${slug}`, { method, headers: { "cf-connecting-ip": ip() }, redirect: "manual" })

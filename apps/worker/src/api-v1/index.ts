@@ -113,10 +113,9 @@ export const ROUTES: Route[] = [
       if (!s.ok) return vaultErr(s)
       const f = await vault.freezeQuote(c.key.tenantId, frozenFrom(s.value, q, card))
       if (!f.ok) return vaultErr({})
-      if (b.sender_id || b.recipient_id || b.content || b.quantity || b.delivery_instruction) {
-        const p = await vault.setShipmentParties(c.key.tenantId, s.value, { senderId: b.sender_id, recipientId: b.recipient_id, content: b.content, quantity: b.quantity, deliveryInstruction: b.delivery_instruction })
-        if (!p.ok) return vaultErr(p)
-      }
+      // Always, even without parties: this creates (and audits) the shipment row that `counter_url` reads.
+      const p = await vault.setShipmentParties(c.key.tenantId, s.value, { senderId: b.sender_id, recipientId: b.recipient_id, content: b.content, quantity: b.quantity, deliveryInstruction: b.delivery_instruction }, c.actor)
+      if (!p.ok) return vaultErr(p)
       const host = await primaryHost(c.env, c.key.tenantId, c.key.tenantSlug)
       return ok(project(c.key, { slug: s.value, inv: `INV ${s.value.toUpperCase()}`, expires_at: q.expiresAt, card: cashierCard(card), counter_url: `https://${host}/lacak?q=${s.value.toUpperCase()}` }), 201)
     },

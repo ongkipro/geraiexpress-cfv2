@@ -283,6 +283,9 @@ async function kirimCard(env: Env, c: Ctx, slug: string): Promise<Response> {
   const t = await vaultFor(env, c.tenantId).minisiteTrack(c.tenantId, slug)
   if (!t.ok || !t.value) return notFoundHtml(true)
   const inv = slug.toUpperCase()
+  // Once the counter has the parcel the QR has done its job. The card also names the outlet, which a store sender's
+  // buyer must not see (ADR-0005), so every other INV goes to the tracking page.
+  if (!t.value.openPreBooking) return new Response(null, { status: 302, headers: { location: `/lacak?q=${inv}`, "cache-control": "no-store" } })
   const share = `Kode kiriman saya di ${s.outlet.name}: INV ${inv}. Lacak: https://${c.canonicalHost ?? c.host}/lacak?q=${inv}`
   // The page's one WhatsApp CTA is "send it to my own WA" (no recipient: the visitor picks the chat), so no gerai chat.
   const body = `<div class="stage"><div class="card"><h2>Kode QR kiriman Anda</h2><p class="inv">INV ${e(inv)}</p>
@@ -306,7 +309,7 @@ function trackBody(t: PublicTrack, host: string, unlocked?: { recipientName: str
   const logo = courierImg(t.courier, true)
   return `<div class="out" id="hasil"><h2>INV ${e(t.inv.toUpperCase())}${t.awb ? ` · ${e(t.awb)}` : ""}</h2>
 <div class="trk">${logo ? `<span class="clogo">${logo}</span>` : ""}<div><p class="st">${e(t.statusLabel)}</p>${courier ? `<p class="tag">${e(courier)}</p>` : ""}</div></div>
-<p>${t.sender ? `Dari ${e(t.sender)}` : ""}${t.originArea ? ` (${e(t.originArea)})` : ""}${t.recipient ? ` → ${e(t.recipient)}` : ""}${t.destinationArea ? ` (${e(t.destinationArea)})` : ""}</p>
+${t.sender || t.recipient ? `<p>${t.sender ? `Dari ${e(t.sender)}` : ""}${t.originArea ? ` (${e(t.originArea)})` : ""}${t.recipient ? ` → ${e(t.recipient)}` : ""}${t.destinationArea ? ` (${e(t.destinationArea)})` : ""}</p>` : ""}
 ${NO_STEPPER.has(t.status) ? "" : `<ol class="steps" aria-label="Tahap pengiriman">${STEPS.map((x, i) => `<li${i === step ? ' aria-current="step"' : i < step ? ' class="done"' : ""}>${x}</li>`).join("")}</ol>`}
 ${t.timeline.length ? `<h3>Riwayat</h3><ul class="rates">${t.timeline.map((x) => `<li><span class="rn">${e(x.label)}</span><span class="tag">${when(x.at)}</span></li>`).join("")}</ul>` : ""}
 ${

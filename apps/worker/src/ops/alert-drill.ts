@@ -26,6 +26,8 @@ export const ALERT_KEYS = [
   "hostname_probe",
   "tenant_recovery",
   "tenant_backup_failed",
+  "tenant_backup_stale",
+  "tenant_object_unreachable",
 ] as const
 
 export async function handleAlertDrill(request: Request, env: Env): Promise<Response> {
