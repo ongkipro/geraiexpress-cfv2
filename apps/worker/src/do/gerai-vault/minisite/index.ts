@@ -164,6 +164,8 @@ export type PublicTrack = {
   outletContact: { name: string; whatsapp: string | null } | null
   /** ADR-0005: a dropship (or outlet-unbranded) label: the public page must not show the outlet's mark, name, place or chat. */
   maskedOutlet: boolean
+  /** A mini-site pre-booking the counter has not claimed: the only state in which `/kirim/:slug` shows its QR card. */
+  openPreBooking: boolean
   unlocked?: { recipientName: string; note: string | null }
 }
 
@@ -192,7 +194,7 @@ export function publicTrack(sql: SqlStorage, code: string, now: number = Date.no
     const waiting = s ? s.entry_channel === "api_mcp" && s.dispatch_state === "draft" && s.counter_payment_status !== "paid" : !d!.claimed_at
     // ADR-0005: a store sender's page never shows the outlet, also before the label is printed.
     const store = Boolean(d?.sender_store) || s?.mask_preset === "dropship_toko" || (!!s?.sender_contact_id && sql.exec("SELECT 1 FROM sender_contacts WHERE id = ? AND sender_kind = 'reseller_dropship'", s.sender_contact_id).toArray().length > 0)
-    return { inv: s?.slug ?? d!.slug, awb: null, courier: null, service: null, status: "draft", statusLabel: waiting ? STATUS_LABEL.draft! : AT_COUNTER, sender: d ? initialsMask(d.sender_store ?? d.sender_name) : null, recipient: d ? initialsMask(d.recipient_name) : null, originArea: null, destinationArea: d ? areaCity(d.recipient_area_label) : null, timeline: [], delivered: false, outletContact: null, maskedOutlet: store }
+    return { inv: s?.slug ?? d!.slug, awb: null, courier: null, service: null, status: "draft", statusLabel: waiting ? STATUS_LABEL.draft! : AT_COUNTER, sender: d ? initialsMask(d.sender_store ?? d.sender_name) : null, recipient: d ? initialsMask(d.recipient_name) : null, originArea: null, destinationArea: d ? areaCity(d.recipient_area_label) : null, timeline: [], delivered: false, outletContact: null, maskedOutlet: store, openPreBooking: !s && waiting }
   }
   const sender = s.true_sender_json ? (JSON.parse(s.true_sender_json) as { name?: string; brand?: string | null }) : null
   const recipient = s.true_recipient_json ? (JSON.parse(s.true_recipient_json) as { name?: string; area?: string | null }) : null
@@ -221,6 +223,7 @@ export function publicTrack(sql: SqlStorage, code: string, now: number = Date.no
     delivered: s.status === "delivered",
     outletContact: reseller || !outlet ? null : { name: outlet.name, whatsapp: outlet.whatsapp },
     maskedOutlet: reseller,
+    openPreBooking: false,
   }
 }
 

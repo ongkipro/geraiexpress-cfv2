@@ -122,6 +122,9 @@ describe("/api/v1", () => {
     const page = await open()
     expect(page.status).toBe(200)
     expect(await page.text()).toContain("Menunggu diserahkan ke gerai")
+    // An API draft has no mini-site QR card (48 h, outlet name): that address leads to the tracking page.
+    const card = await exports.default.fetch(`http://${u.host}:8787/kirim/${d.slug}`, { headers: { "cf-connecting-ip": "192.0.2.78" }, redirect: "manual" })
+    expect([card.status, card.headers.get("location")]).toEqual([302, `/lacak?q=${d.slug.toUpperCase()}`])
     const audit = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ actor_type: string; actor_id: string; metadata_json: string }>("SELECT actor_type, actor_id, metadata_json FROM audit_logs WHERE action = 'shipment.draft_create'").toArray())
     expect(audit).toEqual([{ actor_type: "api_key", actor_id: `apikey:${k.id}`, metadata_json: JSON.stringify({ slug: d.slug }) }])
     // Every state before the resi answers neutrally: no courier, resi, outlet chat or names.

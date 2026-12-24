@@ -263,6 +263,9 @@ async function kirimCard(env: Env, c: Ctx, slug: string): Promise<Response> {
   const t = await vaultFor(env, c.tenantId).minisiteTrack(c.tenantId, slug)
   if (!t.ok || !t.value) return notFoundHtml(true)
   const inv = slug.toUpperCase()
+  // Once the counter has the parcel the QR has done its job. The card also names the outlet, which a store sender's
+  // buyer must not see (ADR-0005), so every other INV goes to the tracking page.
+  if (!t.value.openPreBooking) return new Response(null, { status: 302, headers: { location: `/lacak?q=${inv}`, "cache-control": "no-store" } })
   const share = `Kode kiriman saya di ${s.outlet.name}: INV ${inv}. Lacak: https://${c.canonicalHost ?? c.host}/lacak?q=${inv}`
   // The page's one WhatsApp CTA is "send it to my own WA" (no recipient: the visitor picks the chat), so no gerai chat.
   const body = `<div class="stage"><div class="card"><h2>Kode QR kiriman Anda</h2><p class="inv">INV ${e(inv)}</p>
