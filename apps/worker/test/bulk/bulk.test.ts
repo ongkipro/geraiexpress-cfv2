@@ -27,7 +27,7 @@ const CSV = [
 ].join("\r\n")
 
 type Row = { row_no: number; state: string; errors: string[]; candidates: Array<{ id: string; label: string }>; shipment_slug: string | null; dispatch_state: string | null; awb_number: string | null; counter_due_idr: number | null; estimated_margin_idr?: number }
-type View = { batch: { id: string; state: string; ready_count: number; failed_count: number; counter_payment_status: string }; rows: Row[]; totals: { due: number; ongkir: number; estimated_margin_idr?: number } }
+type View = { batch: { id: string; state: string; ready_count: number; failed_count: number; counter_payment_status: string }; rows: Row[]; totals: { due: number; outstanding: number; ongkir: number; estimated_margin_idr?: number } }
 const view = async (cookie: string, id: string) => ((await (await appGet(`/bulk/${id}`, cookie)).json()) as { data: View }).data
 
 async function seedBatch(t: Awaited<ReturnType<typeof checkoutGerai>>) {
@@ -120,6 +120,9 @@ describe("Paket Massal", () => {
     // A row paid on its own is skipped by the batch payment; too little cash refuses and writes nothing.
     const [a, b] = created.map((x) => x.shipment_slug!)
     await post(`/shipments/${a}/payment`, t.cookie, { method: "qris" }, `single-${a}`)
+    // The INV paid on its own page is no longer part of what the batch asks for.
+    const left = await view(t.cookie, id)
+    expect(left.totals.outstanding).toBe(left.totals.due - left.rows.find((r) => r.shipment_slug === a)!.counter_due_idr!)
     const low = await post(`/bulk/${id}/pay`, t.cookie, { method: "tunai", cashReceivedIdr: 1000 }, "batchpay-low")
     expect(((await low.json()) as { error: { code: string } }).error.code).toBe("CASH_TOO_LOW")
     const receipts = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM counter_receipts WHERE bulk_batch_id IS NOT NULL").one().n)
@@ -172,7 +175,10 @@ describe("Paket Massal", () => {
     expect((await post(`/shipments/${failed.shipment_slug}/requote`, t.cookie, other)).status).toBe(200)
     const after = await view(t.cookie, id)
     expect(after.totals.due).toBe(before.totals.due - failed.counter_due_idr! + other.counterDueIdr)
-    const paid = await post(`/bulk/${id}/pay`, t.cookie, { method: "qris" }, "batchpay-ulang")
+    // The total an older screen still shows is never recorded as the new one.
+    const stale = await post(`/bulk/${id}/pay`, t.cookie, { method: "qris", expectedTotalIdr: before.totals.outstanding }, "batchpay-ulang")
+    expect(((await stale.json()) as { error: { code: string } }).error.code).toBe("AMOUNT_CHANGED")
+    const paid = await post(`/bulk/${id}/pay`, t.cookie, { method: "qris", expectedTotalIdr: after.totals.outstanding }, "batchpay-ulang")
     expect(((await paid.json()) as { data: { totalIdr: number } }).data.totalIdr).toBe(after.totals.due)
   })
 

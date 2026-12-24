@@ -65,6 +65,9 @@ and recipients can be added in a Sheet without leaving the screen.
   accepted, and the resi is issued without collecting again. A different amount is refused (`PAID_AMOUNT_DIFFERS`) and
   the screen states the difference; the operator voids the old payment, re-quotes and records the new payment. Nothing
   adjusts a recorded payment automatically.
+- **Amount on screen:** the counter sends the amount it showed (`expectedDueIdr`, for a batch `expectedTotalIdr`); if the
+  bill changed meanwhile the payment is refused (`AMOUNT_CHANGED`) and nothing is recorded. The batch payment asks only
+  for INVs still unpaid (`totals.outstanding`); an INV paid on its own page is not collected again.
 - Shift attribution: money counts in the shift where `mark_paid` happened (`counter_receipts.shift_id`), not the shift
   that created the INV.
 - `not_required`: COD Barang modes with `K + S - V = 0` (nothing collected at the counter).
@@ -112,9 +115,8 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
 4. **Create:** `Buat n Kiriman` creates one `INV` per ready row inside `GeraiVaultDO` (each with its own slug and quote
    snapshot) and one `bulk_import_batches` record. Dispatch to Mengantar is **queued and serialized per seller** (spec
    04/ADR-0004: J&T Premium and SiCepat generate AWBs sequentially per account); the screen shows progress and never
-   blocks the counter. A quote that
-   would expire within the batch's issuing time (20 per minute) plus 2 minutes is checked again before any INV is
-   created. Rows that fail dispatch stay `Perlu Tindakan` with the provider error; no blind retry.
+   blocks the counter. A quote that would expire within the batch's issuing time (20 per minute) plus 2 minutes is
+   checked again before any INV is created. Rows that fail dispatch stay `Perlu Tindakan` with the provider error; no blind retry.
 5. **Pay & print:** one counter payment record for the batch total (`counter_receipts` row per INV, sharing a
    `bulk_batch_id`), then `Cetak Semua` (merged 100 mm PDF, ≤ 50 per file; larger batches split automatically).
 6. **History:** `Kiriman › Riwayat Massal` lists batches (date, sender, rows, ready/failed, total, status) with

@@ -33,7 +33,7 @@ function existing(sql: SqlStorage, key: string): Receipt | null {
 export function markPaid(
   sql: SqlStorage,
   tenantId: string,
-  p: { slug: string; method: unknown; cashReceivedIdr?: unknown; note?: unknown; idempotencyKey: string; actorId: string; shiftId: string | null },
+  p: { slug: string; method: unknown; cashReceivedIdr?: unknown; expectedDueIdr?: unknown; note?: unknown; idempotencyKey: string; actorId: string; shiftId: string | null },
   now: number,
 ): { ok: true; value: Receipt; replayed: boolean } | { ok: false; error: PaymentError } {
   const prior = existing(sql, p.idempotencyKey)
@@ -48,6 +48,8 @@ export function markPaid(
     if (q && q.expires_at < now) return err(409, "QUOTE_EXPIRED", `Ongkir INV ${p.slug.toUpperCase()} sudah kedaluwarsa, pembayaran belum dicatat. Buka halaman kiriman dan hitung ulang ongkir dulu.`)
   }
   if (s.counter_payment_status !== "unpaid") return err(409, "NOT_UNPAID", s.counter_payment_status === "paid" ? "Kiriman ini sudah lunas." : "Kiriman ini tidak perlu dibayar di loket.")
+  // The amount the operator saw and collected: a re-quote from another screen may have changed the bill meanwhile.
+  if (p.expectedDueIdr !== undefined && p.expectedDueIdr !== s.counter_due_idr) return err(409, "AMOUNT_CHANGED", `Tagihan INV ${p.slug.toUpperCase()} sudah berubah, pembayaran belum dicatat. Buka halaman kiriman dan periksa tagihan terbaru.`)
   const method = p.method as PayMethod
   if (!["qris", "tunai", "transfer", "deposit"].includes(method)) return err(422, "INVALID_METHOD", "Pilih cara bayar: QRIS gerai, Tunai, Transfer atau Deposit.")
   let cash: number | null = null

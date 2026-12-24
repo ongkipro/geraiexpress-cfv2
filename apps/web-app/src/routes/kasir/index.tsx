@@ -608,7 +608,7 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRe
       await api(`/shipments/${inv.slug}/parties`, { body: { senderId: sender?.id, recipientId: recipient?.id, content, prohibitedAck: ack, maskPreset: preset, quantity: Number(qty) || 1, deliveryInstruction: note } })
       if (superseded()) return
       if (payNow && !inv.paid) {
-        const res = await fetch(`/api/app/shipments/${inv.slug}/payment`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": inv.payKey }, body: JSON.stringify({ method, cashReceivedIdr: method === "tunai" ? cashNum : undefined }) })
+        const res = await fetch(`/api/app/shipments/${inv.slug}/payment`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": inv.payKey }, body: JSON.stringify({ method, expectedDueIdr: inv.card.counterDueIdr, cashReceivedIdr: method === "tunai" ? cashNum : undefined }) })
         const j = (await res.json().catch(() => null)) as { ok: boolean; error?: { code: string; message: string; field_errors: Record<string, string> } } | null
         if (!j) throw new ApiError(res.status, { code: "BAD_RESPONSE", message: "Respons server tidak valid saat mencatat pembayaran. Coba lagi.", field_errors: {} })
         if (!j.ok) throw new ApiError(res.status, { code: j.error?.code ?? "PAYMENT_FAILED", message: j.error?.message ?? "Pembayaran gagal dicatat.", field_errors: j.error?.field_errors ?? {} })
@@ -620,7 +620,7 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRe
     } catch (err) {
       if (err instanceof ApiError) {
         setErrors(err.body.field_errors)
-        if (inv?.paid && ["QUOTE_EXPIRED", "PROVIDER_REJECTED"].includes(err.body.code)) {
+        if (inv?.paid && ["QUOTE_EXPIRED", "PROVIDER_REJECTED", "POS_COD_NOT_ELIGIBLE"].includes(err.body.code)) {
           setMsg(`${err.body.message} Pembayaran sudah tercatat, jangan ditagih lagi. Buka halaman kiriman untuk hitung ulang ongkir atau memilih ekspedisi lain.`)
         } else if (inv && err.body.code === "QUOTE_EXPIRED") {
           // Nothing was collected: drop the expired price, quote again and keep the same courier when it is still offered.
@@ -903,6 +903,14 @@ function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Is
     <div>
       <PageTitle title="Kiriman Satuan" description={`INV ${issued.slug.toUpperCase()}`}>{actions}</PageTitle>
       <Panel className="flex max-w-2xl flex-col gap-3">
+        {/* Change is handed back whether the resi is out or still on hold. */}
+        {issued.cash ? (
+          <dl className="flex max-w-xs flex-col gap-1.5 text-base tabular-nums md:text-sm">
+            <Row label="Tagihan" value={rp(issued.dueIdr)} />
+            <Row label="Dibayar tunai" value={rp(issued.cash.receivedIdr)} />
+            <div className="flex justify-between gap-3 font-semibold"><dt>Kembalian</dt><dd>{rp(issued.cash.changeIdr)}</dd></div>
+          </dl>
+        ) : null}
         {ok ? (
           <>
             <p className="flex items-center gap-2 text-sm font-semibold md:text-base text-safe"><CheckCircle2Icon aria-hidden className="size-5" /> Resi terbit</p>
@@ -915,13 +923,6 @@ function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Is
               ) : null}
             </div>
             <div>{issued.paid ? <StatusBadge tone="safe">Lunas</StatusBadge> : <StatusBadge tone="warn">Belum dibayar</StatusBadge>}</div>
-            {issued.cash ? (
-              <dl className="flex max-w-xs flex-col gap-1.5 text-base tabular-nums md:text-sm">
-                <Row label="Tagihan" value={rp(issued.dueIdr)} />
-                <Row label="Dibayar tunai" value={rp(issued.cash.receivedIdr)} />
-                <div className="flex justify-between gap-3 font-semibold"><dt>Kembalian</dt><dd>{rp(issued.cash.changeIdr)}</dd></div>
-              </dl>
-            ) : null}
             {/* The pressed button says `& Cetak`: the print sheet is already open, with the change still in sight. */}
             <div><PrintDrawer slug={issued.slug} printCount={prints} firstPrintedAt={null} onPrinted={onPrinted} defaultOpen={prints === 0} notice={issued.cash && issued.cash.changeIdr > 0 ? `Kembalian ${rp(issued.cash.changeIdr)}` : undefined} /></div>
           </>

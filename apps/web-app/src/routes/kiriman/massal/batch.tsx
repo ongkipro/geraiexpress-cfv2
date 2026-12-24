@@ -257,16 +257,19 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
   const issued = v.rows.filter((r) => r.awb_number).map((r) => r.shipment_slug!)
   const unissued = v.rows.filter((r) => r.state === "created" && !r.awb_number && r.dispatch_state !== "cancelled")
   const paid = v.batch.counter_payment_status === "paid"
+  const outstanding = v.totals.outstanding
   const cashNum = Number(cash.replace(/\D/g, ""))
   async function pay() {
     if (pending) return
     setPending(true)
     setMsg(null)
     try {
-      const res = await fetch(`/api/app/bulk/${v.batch.id}/pay`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify({ method, cashReceivedIdr: method === "tunai" ? cashNum : undefined }) })
+      const res = await fetch(`/api/app/bulk/${v.batch.id}/pay`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify({ method, expectedTotalIdr: outstanding, cashReceivedIdr: method === "tunai" ? cashNum : undefined }) })
       const j = (await res.json().catch(() => null)) as { ok: boolean; data?: { totalIdr: number; changeIdr: number | null }; error?: { message: string } } | null
-      if (!j?.ok) setMsg({ tone: "danger", text: j?.error?.message ?? "Pembayaran Paket Massal gagal dicatat. Coba lagi." })
-      else {
+      if (!j?.ok) {
+        setMsg({ tone: "danger", text: j?.error?.message ?? "Pembayaran Paket Massal gagal dicatat. Coba lagi." })
+        reload()
+      } else {
         setMsg({ tone: "safe", text: `Lunas ${rp(j.data!.totalIdr)}${j.data!.changeIdr ? ` · kembalian ${rp(j.data!.changeIdr)}` : ""}.` })
         reload()
       }
@@ -311,8 +314,8 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
       <p className="text-base md:text-sm font-medium">{v.batch.state === "dispatching" ? `Menerbitkan resi… ${issued.length} dari ${v.rows.filter((r) => r.state === "created").length}` : `${issued.length} resi terbit`}</p>
       {paid ? (
         <p className="text-base md:text-sm text-safe font-medium">Paket Massal sudah lunas{v.batch.change_idr ? ` · kembalian ${rp(v.batch.change_idr)}` : ""}.</p>
-      ) : v.batch.counter_payment_status === "not_required" || v.totals.due === 0 ? (
-        <p className="text-base md:text-sm font-medium">Tidak ada pembayaran di loket untuk Paket Massal ini (semua COD).</p>
+      ) : v.batch.counter_payment_status === "not_required" || outstanding === 0 ? (
+        <p className="text-base md:text-sm font-medium">{v.totals.due > 0 ? "Semua tagihan loket Paket Massal ini sudah dibayar per INV." : "Tidak ada pembayaran di loket untuk Paket Massal ini (semua COD)."}</p>
       ) : (
         <div className="flex flex-wrap items-end gap-3">
           <ToggleGroup value={[method]} onValueChange={(x) => x[0] && setMethod(x[0] as typeof method)} variant="outline" aria-label="Cara bayar" className="flex-wrap">
@@ -325,12 +328,12 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
               <FieldLabel htmlFor="uang">Uang diterima</FieldLabel>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Input id="uang" inputMode="numeric" className="w-40 tabular-nums" value={cash} onChange={(e) => setCash(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} />
-                <Button type="button" variant="outline" size="sm" onClick={() => setCash(v.totals.due.toLocaleString("id-ID"))}>Uang pas</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => setCash(outstanding.toLocaleString("id-ID"))}>Uang pas</Button>
               </div>
-              {cashNum >= v.totals.due ? <p className="text-xs font-medium text-safe tabular-nums">Kembalian {rp(cashNum - v.totals.due)}</p> : <p className="text-xs text-muted-foreground">Minimal {rp(v.totals.due)}.</p>}
+              {cashNum >= outstanding ? <p className="text-xs font-medium text-safe tabular-nums">Kembalian {rp(cashNum - outstanding)}</p> : <p className="text-xs text-muted-foreground">Minimal {rp(outstanding)}.</p>}
             </Field>
           ) : null}
-          <Button size="lg" disabled={pending || (method === "tunai" && cashNum < v.totals.due)} onClick={pay}>{pending ? "Memproses…" : `Tandai Lunas ${rp(v.totals.due)}`}</Button>
+          <Button size="lg" disabled={pending || (method === "tunai" && cashNum < outstanding)} onClick={pay}>{pending ? "Memproses…" : `Tandai Lunas ${rp(outstanding)}`}</Button>
         </div>
       )}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}

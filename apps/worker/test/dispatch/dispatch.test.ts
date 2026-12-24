@@ -711,7 +711,10 @@ describe("INV page re-quote (expired or refused INV)", () => {
     // Another courier at another price: void (recorded), re-quote, pay the new amount once.
     await post(`/shipments/${slug}/payment`, t.cookie, { op: "void_payment", reason: "ganti ekspedisi" }, `void-${slug}`)
     expect((await post(`/shipments/${slug}/requote`, t.cookie, other)).status).toBe(200)
-    await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `paid2-${slug}`)
+    // A second screen that still shows the old bill cannot record it against the re-quoted INV.
+    expect(await code(await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris", expectedDueIdr: jt.counterDueIdr }, `paid2-${slug}`))).toBe("AMOUNT_CHANGED")
+    expect((await detail(t.cookie, slug)).receipts).toHaveLength(2)
+    expect((await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris", expectedDueIdr: other.counterDueIdr }, `paid2-${slug}`)).status).toBe(200)
     expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
     const d = await detail(t.cookie, slug)
     expect(d.shipment).toMatchObject({ dispatch_state: "issued", service_code: other.serviceCode, counter_total_paid_idr: other.counterDueIdr })

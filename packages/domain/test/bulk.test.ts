@@ -34,7 +34,10 @@ describe("row validation", () => {
   it("Catatan is the courier instruction: kept up to 120 characters, longer or with a link is reported, never dropped", () => {
     expect(validateRow({ ...base, note: " dekat  masjid " })).toMatchObject({ ok: true, row: { note: "dekat masjid" } })
     expect(validateRow(base)).toMatchObject({ ok: true, row: { note: null } })
-    for (const note of ["a".repeat(121), "lihat https://contoh.test"]) expect(validateRow({ ...base, note })).toEqual({ ok: false, errors: ["Catatan maksimal 120 huruf, tanpa tautan"] })
+    for (const note of ["a".repeat(121), "lihat https://contoh.test", "lantai >2"]) expect(validateRow({ ...base, note })).toEqual({ ok: false, errors: ["Catatan maksimal 120 huruf, tanpa tautan"] })
+  })
+  it("contents the INV would refuse are reported on the row, not left to fail the whole batch", () => {
+    for (const content of ["HP", "Kabel <2m"]) expect(validateRow({ ...base, content })).toEqual({ ok: false, errors: ["Isi paket 3–60 huruf, tanpa tautan"] })
   })
   it("bad rows list every reason in Indonesian", () => {
     expect(validateRow({ ...base, name: "", phone: "021", weightGram: "", codIdr: "5000", lengthCm: "10" })).toEqual({

@@ -473,7 +473,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     // Kasir: no cost/margin/discount; owner sees the frozen cost and estimated margin.
     // `cod_credit_settled` is the role-safe boolean the counter needs (the amount itself is owner-only).
     const shipment = { ...v.shipment, effective_gerai_cost_idr: v.quote?.effective_gerai_cost_idr, estimated_profit_idr: v.quote?.estimated_margin_idr, cod_credit_settled: v.shipment.reconciled_provider_cod_credit_idr !== null && v.shipment.reconciled_provider_cod_credit_idr !== undefined }
-    return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, events: v.events, preflight: v.preflight }))
+    return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, events: v.events, preflight: v.preflight, serverNow: now() }))
   }
   const idemKey = (c: AppCtx) => {
     const k = c.req.header("idempotency-key") ?? ""
@@ -834,7 +834,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const m = c.get("membership")!
     const id = batchParam(c)
     const b = await body(c)
-    const x = await vaultFor(c.env, m.tenantId).bulkPay(m.tenantId, { batchId: id, method: b.method, cashReceivedIdr: b.cashReceivedIdr, idempotencyKey: idemKey(c), actorId: c.get("session").user.id })
+    const x = await vaultFor(c.env, m.tenantId).bulkPay(m.tenantId, { batchId: id, method: b.method, cashReceivedIdr: b.cashReceivedIdr, expectedTotalIdr: b.expectedTotalIdr, idempotencyKey: idemKey(c), actorId: c.get("session").user.id })
     if (!x.ok) return vaultErr(x)
     return ok(x.value)
   })
@@ -1195,7 +1195,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const b = await body(c)
     const op = b.op === "void_payment" ? "void_payment" : "mark_paid"
     // Kasir may void only within the same open shift (spec 03 §1.1); with no shift (TASK-307) the object refuses it.
-    const r = await vaultFor(c.env, m.tenantId).recordPayment(m.tenantId, { op, slug, method: b.method, cashReceivedIdr: b.cashReceivedIdr, note: b.note, reason: b.reason, idempotencyKey: idemKey(c), actorId: c.get("session").user.id, role: m.role })
+    const r = await vaultFor(c.env, m.tenantId).recordPayment(m.tenantId, { op, slug, method: b.method, cashReceivedIdr: b.cashReceivedIdr, expectedDueIdr: b.expectedDueIdr, note: b.note, reason: b.reason, idempotencyKey: idemKey(c), actorId: c.get("session").user.id, role: m.role })
     if (!r.ok) return vaultErr(r)
     return ok({ receipt: r.value, replayed: r.replayed })
   })

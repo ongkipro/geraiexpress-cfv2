@@ -282,7 +282,7 @@ export function KirimanPage() {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json", "idempotency-key": payKey },
-        body: JSON.stringify({ method: payMethod, cashReceivedIdr: payMethod === "tunai" ? payCashNum : undefined }),
+        body: JSON.stringify({ method: payMethod, expectedDueIdr: payRow.counter_due_idr, cashReceivedIdr: payMethod === "tunai" ? payCashNum : undefined }),
       })
       const j = (await res.json().catch(() => null)) as { ok: boolean; error?: { message: string } } | null
       if (!j?.ok) {

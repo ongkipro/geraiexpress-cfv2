@@ -23,7 +23,7 @@ import { markPaid, receiptsFor, voidPayment, type PaymentError, type Receipt } f
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
 import { displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
 import { applyCheck, BatchPaymentAbort, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, totalsOf, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
-import { BULK_NOTE_ERROR, BULK_NOTE_MAX, type ValidRow } from "@gx/domain/bulk"
+import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vault"
 import { QUOTE_TTL_MS } from "../../pricing/quote/engine"
@@ -1088,7 +1088,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         sql.exec("UPDATE shipments SET dispatch_state = 'draft', dispatch_error = NULL WHERE slug = ?", snap.shipment_slug)
         // Paket Massal totals and its one batch payment are shown from the row: they follow the INV.
         sql.exec(
-          `UPDATE bulk_import_rows SET service_code = ?, publish_shipping_idr = ?, cod_fee_idr = ?, counter_due_idr = ?, cod_collection_total_idr = ?, sender_cod_payable_idr = ?, estimated_margin_idr = ?, dispatch_error = NULL
+          `UPDATE bulk_import_rows SET service_code = ?, publish_shipping_idr = ?, cod_fee_idr = ?, counter_due_idr = ?, cod_collection_total_idr = ?, sender_cod_payable_idr = ?, estimated_margin_idr = ?,
+             dispatch_error = CASE WHEN dispatch_attempted_at IS NULL THEN NULL ELSE 'Ongkir sudah dihitung ulang. Terbitkan resinya dari halaman INV ini.' END
            WHERE shipment_slug = ?`,
           snap.service_code, snap.publish_shipping_idr, snap.cod_fee_idr, snap.counter_due_idr, snap.cod_collection_total_idr, snap.sender_cod_payable_idr, snap.estimated_margin_idr, snap.shipment_slug,
         )
@@ -1172,7 +1173,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   async recordPayment(
     tenantId: string,
-    p: { op: "mark_paid" | "void_payment"; slug: string; method?: unknown; cashReceivedIdr?: unknown; note?: unknown; reason?: unknown; idempotencyKey: string; actorId: string; role: "gerai_admin" | "cashier"; shiftId?: string | null },
+    p: { op: "mark_paid" | "void_payment"; slug: string; method?: unknown; cashReceivedIdr?: unknown; expectedDueIdr?: unknown; note?: unknown; reason?: unknown; idempotencyKey: string; actorId: string; role: "gerai_admin" | "cashier"; shiftId?: string | null },
   ): Promise<{ ok: true; value: Receipt; replayed: boolean } | { ok: false; refused?: VaultRefusal; error?: PaymentError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
@@ -3030,9 +3031,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
           .exec<{ id: string; address_note: string | null }>("SELECT id, address_note FROM recipient_contacts WHERE phone = ? AND mengantar_area_id = ? AND street_address = ? AND is_archived = 0 LIMIT 1", r.recipient_phone, r.area_id, r.street)
           .toArray()[0]
         const contact = existing ? { ok: true as const, value: { id: existing.id } } : createRecipient(sql, tenantId, { name: r.recipient_name, phone: r.recipient_phone, street: r.street, areaId: r.area_id, areaLabel: r.area_label, postalCode: r.postal_code }, now)
-        // `Catatan` is this parcel's courier instruction, for a new and a known recipient alike. The length is checked
-        // again here for rows stored before the 120-character limit.
-        const errors = !contact.ok ? contact.errors.map((e) => e.message) : (r.note?.length ?? 0) > BULK_NOTE_MAX ? [BULK_NOTE_ERROR] : []
+        // `Catatan` is this parcel's courier instruction, for a new and a known recipient alike. It is checked again
+        // here for rows stored before the 120-character limit.
+        const errors = !contact.ok ? contact.errors.map((e) => e.message) : r.note && !bulkNote(r.note) ? [BULK_NOTE_ERROR] : []
         if (!contact.ok || errors.length) {
           sql.exec("UPDATE bulk_import_rows SET state = 'needs_fix', errors_json = ? WHERE batch_id = ? AND row_no = ?", JSON.stringify(errors), batchId, r.row_no)
           continue
@@ -3115,7 +3116,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** One counter payment for the whole batch (spec 01 §2.5): every INV receipt commits, or none does. */
-  async bulkPay(tenantId: string, p: { batchId: string; method: unknown; cashReceivedIdr?: unknown; idempotencyKey: string; actorId: string }): Promise<{ ok: true; value: { paid: number; totalIdr: number; changeIdr: number | null; replayed: boolean } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
+  async bulkPay(tenantId: string, p: { batchId: string; method: unknown; cashReceivedIdr?: unknown; expectedTotalIdr?: unknown; idempotencyKey: string; actorId: string }): Promise<{ ok: true; value: { paid: number; totalIdr: number; changeIdr: number | null; replayed: boolean } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql

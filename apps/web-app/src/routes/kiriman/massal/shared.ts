@@ -39,7 +39,7 @@ export interface BulkView {
   batch: Batch
   sender: { id: string; name: string; phone: string; brand: string | null } | null
   rows: BulkRow[]
-  totals: { ongkir: number; codCollected: number; codFee: number; senderPayable: number; due: number; estimated_margin_idr?: number }
+  totals: { ongkir: number; codCollected: number; codFee: number; senderPayable: number; due: number; outstanding: number; estimated_margin_idr?: number }
 }
 export const BATCH_STATE: Record<string, string> = {
   draft: "Perlu diperbaiki",

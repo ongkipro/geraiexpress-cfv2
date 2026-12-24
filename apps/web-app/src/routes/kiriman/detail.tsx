@@ -38,6 +38,9 @@ interface Detail {
   recipient: Contact | null
   receipts: Array<{ id: string; event: string; amount_idr: number; method: string; created_at: number }>
   events: ShipmentEvent[]
+  /** Server clock: quote expiry is judged by it, not by a counter PC whose clock may be wrong. */
+  serverNow: number
+  skew?: number
   preflight?: { balance_sufficient: boolean | null; synced_balance_idr?: number | null; estimated_debit_idr?: number | null }
 }
 
@@ -72,7 +75,7 @@ export function KirimanDetailPage() {
       .then((x) => {
         if (mine !== gen.current) return
         setErrState(null)
-        setD(x)
+        setD({ ...x, skew: x.serverNow - Date.now() })
         setLoadedSlug(slug)
       })
       .catch((e) => {
@@ -280,13 +283,14 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
   const [payKey, setPayKey] = useState(newKey)
   // The quote can run out while the page is open: money is not taken, and the resi not issued, on an expired one.
   const expiresAt = d.quote?.expires_at ?? null
+  const skew = d.skew ?? 0
   const [clock, setClock] = useState(() => Date.now())
   useEffect(() => {
     if (expiresAt === null) return
-    const t = setTimeout(() => setClock(Date.now()), Math.max(0, expiresAt - Date.now()) + 50)
+    const t = setTimeout(() => setClock(Date.now()), Math.max(0, expiresAt - skew - Date.now()) + 50)
     return () => clearTimeout(t)
-  }, [expiresAt])
-  const expired = expiresAt !== null && expiresAt < clock
+  }, [expiresAt, skew])
+  const expired = expiresAt !== null && expiresAt < clock + skew
   const due = s.counter_due_idr
   const alreadyPaid = s.counter_payment_status === "paid"
   const needPay = s.counter_payment_status === "unpaid" && method !== "later"
@@ -301,7 +305,7 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
     try {
       await api(`/shipments/${s.slug}/parties`, { body: { senderId: sender?.id, recipientId: recipient?.id, content, prohibitedAck: ack, maskPreset: preset } })
       if (needPay) {
-        const res = await fetch(`/api/app/shipments/${s.slug}/payment`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": payKey }, body: JSON.stringify({ method, cashReceivedIdr: method === "tunai" ? cashNum : undefined }) })
+        const res = await fetch(`/api/app/shipments/${s.slug}/payment`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": payKey }, body: JSON.stringify({ method, expectedDueIdr: due, cashReceivedIdr: method === "tunai" ? cashNum : undefined }) })
         const j = (await res.json().catch(() => null)) as { ok: boolean; error?: { message: string; field_errors: Record<string, string> } } | null
         if (!j?.ok) throw new ApiError(res.status, { code: "PAYMENT", message: j?.error?.message ?? "Pembayaran gagal dicatat.", field_errors: j?.error?.field_errors ?? {} })
         setPayKey(newKey())
@@ -480,7 +484,7 @@ function RequoteCard({ s, expired, pending, act }: { s: Detail["shipment"]; expi
                 <li key={c.serviceCode} className="flex items-center justify-between gap-3 px-3 py-2">
                   <div className="min-w-0 text-base md:text-sm">
                     <p className="font-medium">{c.name}{c.serviceCode === list?.serviceCode ? <span className="font-normal text-muted-foreground"> · dipakai sekarang</span> : null}</p>
-                    <p className="text-muted-foreground tabular-nums">Bayar di loket {rp(c.counterDueIdr)}{cod ? ` · ditagih ke penerima ${rp(c.codCollectionTotalIdr)}` : ""}{c.eta ? ` · ${c.eta}` : ""}</p>
+                    <p className="text-muted-foreground tabular-nums">Bayar di loket {rp(c.counterDueIdr)}{cod ? ` · ditagih ke penerima ${rp(c.codCollectionTotalIdr)}` : ""}{cod && s.cod_fee_mode !== "dfod" ? ` · cair ke pengirim ${rp(c.senderCodPayableIdr)}` : ""}{c.eta ? ` · ${c.eta}` : ""}</p>
                     {c.minipack ? <p className="text-sm text-warn md:text-xs">Minipack: maks. 0,3 kg, lebih berat dibatalkan Lion</p> : null}
                     {diff ? <p className="font-medium text-warn tabular-nums">{diff > 0 ? `Kurang ${rp(diff)}` : `Lebih ${rp(-diff)}`} dari yang sudah dibayar</p> : null}
                   </div>

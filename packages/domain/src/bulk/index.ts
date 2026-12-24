@@ -100,6 +100,9 @@ export function rowsFromCsv(text: string): { ok: true; rows: BulkRowInput[] } | 
 /** `Catatan` travels as the order's `deliveryInstruction` (Mengantar: at most 120 characters). */
 export const BULK_NOTE_MAX = 120
 export const BULK_NOTE_ERROR = "Catatan maksimal 120 huruf, tanpa tautan"
+/** The INV refuses any `<` or `>` (`setParties`), which `cleanText` lets through: one such row would fail the whole batch. */
+const inv = (s: string | null) => (s && !/[<>]/.test(s) ? s : null)
+export const bulkNote = (raw: string): string | null => inv(cleanText(raw, BULK_NOTE_MAX))
 
 export interface ValidRow {
   rowNo: number
@@ -145,9 +148,9 @@ export function validateRow(r: BulkRowInput): { ok: true; row: ValidRow } | { ok
   if (cod !== null && (!Number.isSafeInteger(cod) || (cod !== 0 && (cod < 10_000 || cod > 5_000_000)))) errors.push("COD di luar batas (Rp10.000–Rp5.000.000)")
   const declared = int(r.declaredIdr)
   if (declared !== null && (!Number.isSafeInteger(declared) || declared < 0)) errors.push("Nilai barang tidak valid")
-  const content = cleanText(r.content || "Paket", 60)
-  if (!content) errors.push("Isi paket tidak valid")
-  const note = cleanText(r.note, BULK_NOTE_MAX)
+  const content = inv(cleanText(r.content || "Paket", 60))
+  if (!content || content.length < 3) errors.push("Isi paket 3–60 huruf, tanpa tautan")
+  const note = bulkNote(r.note)
   if (!note && r.note.trim()) errors.push(BULK_NOTE_ERROR)
   const postal = /^\d{5}$/.test(r.postalCode) ? r.postalCode : null
   if (errors.length) return { ok: false, errors }
