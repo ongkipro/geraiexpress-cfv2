@@ -89,10 +89,12 @@ export function registerGeraiAdmin(app: Hono<any>): void {
 
   r("GET", "/gerai", "owner_aal2", async (c) => {
     const q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 60)
+    const status = c.req.query("status")
+    const only = status === "dibekukan" ? "AND t.status = 'suspended'" : status === "tertunda" ? "AND o.onboarding_state IN ('registration_pending','registration_unknown')" : ""
     const rows = await c.env.DB.prepare(
       `SELECT t.id, t.slug, t.name, t.status, t.masking_enabled, t.masking_daily_quota, t.approved_at, o.onboarding_state, o.last_error_code
        FROM tenants t LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id
-       WHERE t.status IN ('active','suspended') AND (?1 = '' OR t.slug LIKE '%' || ?1 || '%' OR lower(t.name) LIKE '%' || ?1 || '%')
+       WHERE t.status IN ('active','suspended') AND (?1 = '' OR t.slug LIKE '%' || ?1 || '%' OR lower(t.name) LIKE '%' || ?1 || '%') ${only}
        ORDER BY t.approved_at DESC LIMIT 200`,
     )
       .bind(q)
@@ -304,7 +306,8 @@ export function registerGeraiAdmin(app: Hono<any>): void {
     throw new AppError(409, "NOTHING_TO_RETRY", "Tidak ada proses pendaftaran yang perlu diulang.")
   })
 
-  // Read-back current seller API key (`POST /sellers/api-key`, never regenerates): use when seller rotated key in Mengantar.
+  // Read-back current seller API key (`POST /sellers/api-key`, never regenerates): use when the seller rotated the key in
+  // Mengantar, or after Mengantar lifted a restriction (`provider_restricted` → `connected`).
   r("POST", "/gerai/:slug/sinkron-kunci", "owner_recent", async (c) => {
     const b = await body(c)
     const reason = requireReason(b.reason)

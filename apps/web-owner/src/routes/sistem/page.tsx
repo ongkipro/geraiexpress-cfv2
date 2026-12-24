@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from "react"
 import { CircleCheckIcon, TriangleAlertIcon } from "lucide-react"
 import { DataTableShell } from "@shared/components/admin/data-table"
 import { rememberOpsStatus, type OpsIcon } from "@shared/components/admin/operational-status"
-import { useNavigate, useSearch } from "@tanstack/react-router"
+import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { Button } from "@shared/components/ui/button"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@shared/components/ui/select"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
@@ -14,12 +14,15 @@ import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
 import { loadOwnerOps, OWNER_OPS_KEY } from "../../lib/ops-status"
 import { Textarea } from "@shared/components/ui/textarea"
+import { ReasonAction } from "../../components/reason-dialog"
+import { stepUp } from "../../lib/step-up"
 
 // Super Admin `Sistem & Audit` (visual 07 §3.3): integration & relay health, Mengantar Partner API config, audit log, admin access, company profile.
 type Tab = "kesehatan" | "mengantar" | "audit" | "admin" | "profil"
 
 const EMAIL_STATE: Record<string, string> = { queued: "antre", sending: "sedang dikirim", sent: "terkirim", failed: "gagal", expired: "kedaluwarsa", suppressed: "diblokir penerima" }
 
+// Reads only; a form uses `stepUp`, which also says on return that nothing was saved.
 const totpRedirect = (back: string) => window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent(back)}`)
 
 export function SistemPage() {
@@ -99,6 +102,7 @@ function Health() {
           <article key={x.id} aria-labelledby={`sig-${x.id}`} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 md:p-5">
             <div className="flex items-start justify-between gap-2"><h3 id={`sig-${x.id}`} className="text-sm font-semibold text-slate-950">{x.title}</h3><StatusChip tone={SIG[x.state].tone}>{SIG[x.state].label}</StatusChip></div>
             <p className="text-sm text-slate-700">{x.detail}</p>
+            {x.id === "diskon" && x.state === "degraded" ? <Link to="/pengawasan" className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-0">Lihat antrean per gerai</Link> : null}
             {x.lastAt ? <p className="mt-auto text-xs text-muted-foreground">Terakhir {formatDate(x.lastAt)}</p> : null}
           </article>
         ))}
@@ -127,6 +131,7 @@ interface AuditRow { id: string; at: number; actor_type: string; actor_name: str
 const ACTION_LABEL: Record<string, string> = {
   "super_admin.bootstrap": "Super Admin pertama dibuat",
   "super_admin.enrol": "Super Admin ditambahkan",
+  "super_admin.disable": "Akses Super Admin dicabut",
   "super_admin.totp_reset": "TOTP admin direset",
   "super_admin.totp_rotated": "Autentikator diganti",
   "super_admin.recovery_codes_regenerate": "Kode pemulihan dibuat",
@@ -148,6 +153,7 @@ const ACTION_LABEL: Record<string, string> = {
   "tenant.custom_domain": "Izin domain sendiri diubah",
   "tenant.onboarding_retry": "Pendaftaran seller diulang",
   "tenant.registration_correct": "Data akun Mengantar diperbaiki pemilik",
+  "tenant.ticket_counts.read": "Jumlah tiket gerai dibuka",
   "tenant.sync_recheck": "Gerai disinkronkan ulang",
   "seller_key.rotate": "Rotasi kunci seller dijalankan",
   "seller_key.resolve": "Rotasi tertunda diperiksa",
@@ -157,6 +163,7 @@ const ACTION_LABEL: Record<string, string> = {
   "pricing.sync_from_mengantar": "Diskon ditarik dari Mengantar",
   "pricing.request_sent": "Permintaan ditandai sudah dikirim",
   "pricing.discount_recheck": "Diskon diverifikasi ulang",
+  "pricing.base_discount_check": "Diskon dasar Mengantar dicek",
   "pricing.platform_policy_update": "Kebijakan default platform diubah",
   "pricing.partner_schedule_update": "Jadwal master partner diubah",
   "pricing.courier_policy_update": "Batas diskon ekspedisi diubah",
@@ -185,7 +192,7 @@ const ACTION_GROUPS = [
   { value: "audit.", label: "Log audit dibuka" },
   { value: "risk.", label: "Radar risiko COD" },
 ]
-// Groups first, then every known action: the API returns the newest 50 of a prefix, so a rare action needs its own filter.
+// Groups first, then every known action: the page opens with the newest 50 of a prefix, so a rare action has its own filter.
 const ACTION_FILTERS = [...ACTION_GROUPS, ...Object.entries(ACTION_LABEL).map(([value, label]) => ({ value, label }))]
 const ACTOR_LABEL: Record<string, string> = { system: "Sistem", super_admin: "Super Admin", user: "Pengguna gerai" }
 // Rows written before the bootstrap reason was localised at its source (ops/bootstrap-admin.ts).
@@ -201,11 +208,33 @@ function ActionCell({ code }: { code: string }) {
   )
 }
 
+interface AuditPage { items: AuditRow[]; hasMore: boolean }
+
 function AuditLog() {
   const [action, setAction] = useState("")
   const [tenant, setTenant] = useState("")
   const [path, setPath] = useState("/sistem/audit")
-  const { data, error, errorCode, loading, reload } = useApi<{ items: AuditRow[] }>(path)
+  const { data, error, errorCode, loading, reload } = useApi<AuditPage>(path)
+  // Older pages belong to the first page they continue; a reload or another filter starts over.
+  const [older, setOlder] = useState<{ first: AuditPage; items: AuditRow[]; hasMore: boolean } | null>(null)
+  const [loadingOlder, setLoadingOlder] = useState(false)
+  const rest = older && older.first === data ? older : null
+  const items = [...(data?.items ?? []), ...(rest?.items ?? [])]
+  const hasMore = rest ? rest.hasMore : (data?.hasMore ?? false)
+  async function loadOlder() {
+    const last = items.at(-1)
+    if (!data || !last || loadingOlder) return
+    setLoadingOlder(true)
+    try {
+      const page = await api<AuditPage>(`${path}${path.includes("?") ? "&" : "?"}before=${last.at}&before_id=${encodeURIComponent(last.id)}`)
+      setOlder({ first: data, items: [...(rest?.items ?? []), ...page.items], hasMore: page.hasMore })
+    } catch (e) {
+      if (e instanceof ApiError && e.body.code === "TOTP_RECENT_REQUIRED") return totpRedirect("/sistem?tab=audit")
+      toast.error(e instanceof ApiError ? e.body.message : "Catatan yang lebih lama gagal dimuat. Coba lagi.")
+    } finally {
+      setLoadingOlder(false)
+    }
+  }
   const needsTotp = errorCode === "TOTP_RECENT_REQUIRED"
   return (
     <Section title="Log audit" aside={<ReloadButton size="sm" onClick={reload} />}>
@@ -238,12 +267,18 @@ function AuditLog() {
       </form>
       {loading ? <LoadingBlock /> : error ? (
         needsTotp ? <div className="flex flex-col items-start gap-3"><p className="text-sm">Melihat log audit butuh verifikasi TOTP terbaru.</p><Button onClick={() => totpRedirect("/sistem?tab=audit")}>Verifikasi TOTP</Button></div> : <ErrorBlock message={error} onRetry={reload} />
-      ) : !data?.items.length ? (
+      ) : !items.length ? (
         <EmptyBlock title="Tidak ada catatan" body="Coba ubah filter." />
       ) : (
         <DataTableShell
           caption="Log audit"
-          rows={data.items}
+          rows={items}
+          footer={
+            <>
+              <span>{hasMore ? `${items.length} catatan terbaru ditampilkan.` : `Semua ${items.length} catatan sudah ditampilkan.`}</span>
+              {hasMore ? <Button type="button" variant="outline" size="sm" onClick={() => void loadOlder()} disabled={loadingOlder}>{loadingOlder ? "Memuat…" : "Muat yang lebih lama"}</Button> : null}
+            </>
+          }
           rowKey={(a) => a.id}
           columns={[
             { key: "aksi", header: "Aksi", cell: (a) => <ActionCell code={a.action} /> },
@@ -266,13 +301,41 @@ function AuditLog() {
 
 interface AdminRow { user_id: string; name: string; email: string; totp_state: string; status: string; risk_review: number }
 
+function AdminActions({ a, onDone }: { a: AdminRow; onDone: () => void }) {
+  const target = `${a.name} (${a.email})`
+  const id = encodeURIComponent(a.user_id)
+  if (a.status !== "active") return <ReasonAction label="Aktifkan kembali" confirmLabel="Aktifkan" variant="outline" path="/admins" extra={{ email: a.email }} onDone={onDone} target={target} hint="Akses konsol dibuka lagi dengan TOTP dan izin radar risiko yang terakhir berlaku." />
+  return (
+    <span className="flex flex-wrap gap-2">
+      <ReasonAction label="Reset TOTP" confirmLabel="Reset TOTP" variant="outline" path={`/admins/${id}/totp-reset`} onDone={onDone} target={target} hint="Gunakan bila admin ini kehilangan HP dan kode pemulihannya. Sesi konsolnya berakhir, kode pemulihannya dihapus, dan ia mendaftarkan TOTP baru saat masuk lagi." />
+      <ReasonAction label={a.risk_review ? "Cabut radar risiko" : "Izinkan radar risiko"} confirmLabel={a.risk_review ? "Cabut izin" : "Beri izin"} variant="outline" path={`/sistem/admin/${id}/risk-review`} extra={{ enabled: !a.risk_review }} onDone={onDone} target={target} hint="Radar Risiko COD menampilkan riwayat penerima COD lintas gerai." />
+      <ReasonAction label="Cabut akses" confirmLabel="Ya, cabut akses" variant="destructive" path={`/admins/${id}/disable`} onDone={onDone} target={target} hint="Admin ini langsung keluar dari konsol dan tidak bisa masuk lagi sampai diaktifkan kembali. Akun gerainya, bila ada, tidak berubah." />
+    </span>
+  )
+}
+
 function Admins() {
   const { data, error, loading, reload } = useApi<{ items: AdminRow[]; me: string }>("/sistem/admin")
   if (loading) return <LoadingBlock />
   if (error || !data) return <ErrorBlock message={error ?? "Gagal memuat."} onRetry={reload} />
   return (
-    <Section title="Daftar Super Admin" aside={<ReloadButton size="sm" onClick={reload} />}>
-      <p className="mb-4 text-sm text-muted-foreground">Daftar ini hanya untuk dibaca. Menambah admin, mereset TOTP, dan mengubah izin radar risiko belum tersedia di layar ini; minta tim teknis platform menjalankannya (setiap perubahan tetap dicatat di log audit).</p>
+    <Section
+      title="Daftar Super Admin"
+      aside={
+        <span className="flex flex-wrap gap-2">
+          <ReloadButton size="sm" onClick={reload} />
+          <ReasonAction
+            label="Tambah Admin"
+            confirmLabel="Beri akses"
+            path="/admins"
+            onDone={reload}
+            hint="Orang ini mendapat akses pantauan ke semua gerai. Ia harus sudah punya akun GeraiExpress dan mendaftarkan TOTP saat pertama masuk ke konsol."
+            field={{ name: "email", label: "Email akun", inputMode: "email", invalid: "Isi email yang valid.", parse: (raw) => (/^\S+@\S+\.\S+$/.test(raw) ? raw : undefined) }}
+          />
+        </span>
+      }
+    >
+      <p className="mb-4 text-sm text-muted-foreground">Setiap perubahan butuh TOTP terbaru dan alasan, lalu dicatat di log audit. Akses Anda sendiri hanya bisa diubah oleh admin lain.</p>
       <DataTableShell
         caption="Daftar Super Admin"
         rows={data.items}
@@ -281,7 +344,8 @@ function Admins() {
           { key: "nama", header: "Nama", cell: (a) => <span className="flex flex-col"><span className="font-medium">{a.name}{a.user_id === data.me ? " (Anda)" : ""}</span><span className="text-xs text-muted-foreground">{a.email}</span></span> },
           { key: "totp", header: "TOTP", cell: (a) => <StatusChip tone={a.totp_state === "active" ? "safe" : "warn"}>{a.totp_state === "active" ? "TOTP aktif" : "TOTP belum aktif"}</StatusChip> },
           { key: "risiko", header: "Radar risiko", cell: (a) => <StatusChip tone={a.risk_review ? "primary" : "muted"}>{a.risk_review ? "Boleh lihat" : "Tidak"}</StatusChip> },
-          { key: "status", header: "Status", cell: (a) => (a.status === "active" ? "Aktif" : "Nonaktif"), wide: true },
+          { key: "status", header: "Status", cell: (a) => <StatusChip tone={a.status === "active" ? "safe" : "muted"}>{a.status === "active" ? "Aktif" : "Nonaktif"}</StatusChip> },
+          { key: "aksi", header: "Aksi", cell: (a) => (a.user_id === data.me ? <span className="text-muted-foreground">—</span> : <AdminActions a={a} onDone={reload} />) },
         ]}
       />
     </Section>
@@ -332,7 +396,7 @@ function ProfileForm({ data, onSaved }: { data: { fields: Record<string, string 
       setMsg({ tone: "safe", text: "Profil perusahaan tersimpan." })
       onSaved()
     } catch (err) {
-      if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") return totpRedirect("/sistem?tab=profil")
+      if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") return stepUp("/sistem?tab=profil")
       if (err instanceof ApiError) {
         setErrors(err.body.field_errors)
         setMsg({ tone: "danger", text: err.body.message })
@@ -451,7 +515,7 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
         })
         .catch(() => undefined)
     } catch (err) {
-      if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") return totpRedirect("/sistem?tab=mengantar")
+      if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") return stepUp("/sistem?tab=mengantar")
       if (err instanceof ApiError) {
         setErrors(err.body.field_errors)
         setMsg({ tone: "danger", text: err.body.message })
@@ -471,7 +535,7 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
       const r = await api<{ ok: boolean; message: string; latencyMs: number }>("/sistem/mengantar/uji", { body: {} })
       setTestOut(r)
     } catch (err) {
-      if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") return totpRedirect("/sistem?tab=mengantar")
+      if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") return stepUp("/sistem?tab=mengantar")
       setTestOut({ ok: false, message: err instanceof ApiError ? err.body.message : "Gagal menguji koneksi.", latencyMs: 0 })
     } finally {
       setTesting(false)

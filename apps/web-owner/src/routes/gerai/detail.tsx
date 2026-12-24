@@ -5,7 +5,7 @@ import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell } from "@shared/components/admin/data-table"
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
-import { formatDate, ONBOARDING_LABEL, RecheckButton } from "../../components/page"
+import { formatDate, ONBOARDING_LABEL, RecheckButton, TARIK_HINT } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { useApi } from "../../lib/use-api"
 
@@ -66,6 +66,13 @@ function resolveMsg(r: RotationResult): ReturnType<typeof rotationMsg> {
   if (r.state === "unknown") return { tone: "warn", text: "Kunci aktif belum bisa dipastikan. Coba periksa lagi beberapa saat lagi; jangan ulangi rotasi." }
   return { tone: "danger", text: `Pemeriksaan kunci ditolak Mengantar (${r.code}). Lihat Kode terakhir di atas untuk langkah berikutnya.` }
 }
+type KeySyncResult = { state: "synced"; changed: boolean; webhookSecretReset: boolean } | { state: "restricted"; code: string } | { state: "failed"; code: string }
+function keySyncMsg(r: KeySyncResult, wasRestricted: boolean): ReturnType<typeof rotationMsg> {
+  if (r.state === "restricted") return { tone: "danger", text: `Mengantar masih membatasi akun seller ini (${r.code}). Hubungi tim Mengantar, lalu coba lagi setelah pembatasannya dicabut.` }
+  if (r.state === "failed") return { tone: "danger", text: `Kunci belum terbaca dari Mengantar (${r.code}). Data gerai tidak diubah; coba lagi beberapa saat lagi.` }
+  const text = wasRestricted ? "Gerai terhubung kembali dengan Mengantar." : r.changed ? "Kunci terbaru dari Mengantar tersimpan." : "Kunci yang tersimpan masih sama dengan kunci aktif di Mengantar."
+  return r.webhookSecretReset ? { tone: "warn", text: `${text} Minta pemilik menyalin ulang Webhook Secret dari Mengantar.` } : { tone: "safe", text }
+}
 const DISC_STATE: Record<DiscountRule["verification_state"], { label: string; tone: "safe" | "warn" | "danger" }> = {
   sesuai: { label: "Sesuai", tone: "safe" },
   belum_diterapkan: { label: "Belum diterapkan", tone: "warn" },
@@ -81,8 +88,8 @@ const ERROR_HINT: Record<string, string> = {
   MISSING_FIELDS: "Data pendaftaran tidak lengkap. Perbaiki datanya sebelum mengulang.",
   DAILY_REGISTRATION_LIMIT: "Kuota pendaftaran harian habis. Ulangi setelah pukul 00.00 WIB.",
   RATE_LIMITED: "Batas permintaan per menit tercapai. Ulangi sebentar lagi.",
-  SELLER_DEACTIVATED: "Akun seller dinonaktifkan Mengantar. Jangan diulang; hubungi tim Mengantar.",
-  API_KEY_DISABLED: "API key seller dimatikan Mengantar. Jangan diulang; hubungi tim Mengantar.",
+  SELLER_DEACTIVATED: "Akun seller dinonaktifkan Mengantar. Hubungi tim Mengantar; setelah dipulihkan, tekan Ambil Ulang API Key.",
+  API_KEY_DISABLED: "API key seller dimatikan Mengantar. Hubungi tim Mengantar; setelah dipulihkan, tekan Ambil Ulang API Key.",
   SELLER_NOT_FOUND: "Seller tidak ditemukan di akun partner kita. Periksa Seller ID.",
   KEY_PROVISIONING_FAILED: "Seller sudah dibuat tetapi kunci belum terbit. Ulangi pendaftaran untuk mengambil kuncinya.",
   NOT_FOUND_ON_READBACK: "Mengantar belum membuat seller ini. Ulangi pendaftaran.",
@@ -128,7 +135,9 @@ export function GeraiDetailPage() {
   const retryable = obState === "registration_pending" || obState === "registration_unknown"
   const sellerId = data.connection?.sellerId ?? data.seller_id
   const rotationState = data.connection?.rotationState ?? "idle"
-  const canSyncKey = obState === "connected" && Boolean(sellerId) && rotationState === "idle"
+  // Restricted: the same read-back reconnects the gerai once Mengantar has lifted it (a refusal changes nothing).
+  const restricted = obState === "provider_restricted"
+  const canSyncKey = Boolean(data.connection) && (restricted || (obState === "connected" && Boolean(sellerId))) && rotationState === "idle"
   const canRotate = Boolean(sellerId) && Boolean(data.connection?.hasKey) && rotationState === "idle"
   const needsResolve = rotationState !== "idle"
   return (
@@ -168,7 +177,7 @@ export function GeraiDetailPage() {
           {retryable || canSyncKey || canRotate || needsResolve ? (
             <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
               {retryable ? <ReasonAction label="Ulangi pendaftaran seller" confirmLabel="Ulangi" variant="outline" path={`/gerai/${data.slug}/onboarding/retry`} onDone={reload} target={data.name} hint="Status belum pasti diperiksa ulang ke Mengantar, tidak mendaftar dua kali." /> : null}
-              {canSyncKey ? <ReasonAction label="Ambil Ulang API Key" confirmLabel="Ambil Ulang" variant="outline" path={`/gerai/${data.slug}/sinkron-kunci`} onDone={reload} target={data.name} hint="Membaca kunci aktif terbaru dari Mengantar (tanpa merotasi) bila pemilik mengganti kunci langsung di Seller Web Mengantar." /> : null}
+              {canSyncKey ? <ReasonAction label="Ambil Ulang API Key" confirmLabel="Ambil Ulang" variant="outline" path={`/gerai/${data.slug}/sinkron-kunci`} silent onDone={(r) => { setRotated(keySyncMsg(r as KeySyncResult, restricted)); reload() }} target={data.name} hint={restricted ? "Jalankan setelah tim Mengantar memastikan pembatasan akun seller ini sudah dicabut. Bila Mengantar memberikan kuncinya, gerai terhubung kembali; bila masih ditolak, status tidak berubah." : "Membaca kunci aktif terbaru dari Mengantar (tanpa merotasi) bila pemilik mengganti kunci langsung di Seller Web Mengantar."} /> : null}
               {canRotate ? <ReasonAction label="Rotasi Kunci Seller" confirmLabel="Ya, Rotasi Kunci" variant="destructive" path={`/sistem/rotasi-kunci/${data.slug}`} silent onDone={(r) => { const out = r as RotationResult; setRotated(out.readBack ? resolveMsg(out) : rotationMsg(out)); reload() }} target={`${data.name} (${data.slug})`} hint="Gunakan bila kunci API seller diduga bocor. Kunci lama diganti dan pengiriman gerai ini dijeda sebentar selama rotasi." /> : null}
               {needsResolve ? <ReasonAction label="Selesaikan Rotasi Tertunda" confirmLabel="Periksa Kunci" variant="outline" path={`/sistem/rotasi-kunci/${data.slug}`} extra={{ mode: "resolve" }} silent onError={(code) => { if (code === "NO_ROTATION_PENDING") { setRotated({ tone: "warn", text: "Belum ada rotasi yang bisa diperiksa sekarang. Status di halaman ini dimuat ulang; lihat Status rotasi kunci di atas. Pemeriksaan otomatis tidak memastikan kunci sudah berganti: jika kunci lama masih diduga bocor, jalankan Rotasi Kunci Seller lagi setelah statusnya Normal." }); reload() } }} onDone={(r) => { setRotated(resolveMsg(r as RotationResult)); reload() }} target={data.name} hint="Membaca kunci aktif dari Mengantar untuk menutup rotasi yang belum selesai tanpa merotasi ulang." /> : null}
             </div>
@@ -179,7 +188,27 @@ export function GeraiDetailPage() {
           <ul className="flex flex-col divide-y divide-slate-100">
             <li className="flex flex-wrap items-center justify-between gap-3 pb-3">
               <span className="flex flex-col"><span className="text-sm font-medium">Masking label</span><span className="text-xs text-muted-foreground">{data.masking_enabled ? "Aktif" : "Nonaktif"} · kuota harian <span className="tabular-nums">{data.masking_daily_quota ?? "tanpa batas"}</span></span></span>
-              <ReasonAction label={data.masking_enabled ? "Nonaktifkan masking" : "Aktifkan masking"} confirmLabel="Simpan" variant="outline" path={`/gerai/${data.slug}/masking`} extra={{ enabled: !data.masking_enabled, dailyQuota: data.masking_daily_quota }} onDone={reload} target={data.name} />
+              <span className="flex flex-wrap gap-2">
+                <ReasonAction
+                  label="Ubah kuota"
+                  confirmLabel="Simpan kuota"
+                  variant="outline"
+                  path={`/gerai/${data.slug}/masking`}
+                  extra={{ enabled: Boolean(data.masking_enabled) }}
+                  onDone={reload}
+                  target={data.name}
+                  field={{
+                    name: "dailyQuota",
+                    label: "Kuota masking per hari",
+                    initial: data.masking_daily_quota === null ? "" : String(data.masking_daily_quota),
+                    description: "0–10.000 kiriman dengan pengirim disamarkan. Kosongkan untuk tanpa batas.",
+                    inputMode: "numeric",
+                    invalid: "Isi kuota dengan angka 0–10.000 tanpa titik, atau kosongkan untuk tanpa batas.",
+                    parse: (raw) => (raw === "" ? null : /^\d{1,5}$/.test(raw) && Number(raw) <= 10_000 ? Number(raw) : undefined),
+                  }}
+                />
+                <ReasonAction label={data.masking_enabled ? "Nonaktifkan masking" : "Aktifkan masking"} confirmLabel="Simpan" variant="outline" path={`/gerai/${data.slug}/masking`} extra={{ enabled: !data.masking_enabled, dailyQuota: data.masking_daily_quota }} onDone={reload} target={data.name} />
+              </span>
             </li>
             <li className="flex flex-wrap items-center justify-between gap-3 py-3">
               <span className="flex flex-col"><span className="text-sm font-medium">Domain sendiri (Pro)</span><span className="text-xs text-muted-foreground">{data.custom_domain_enabled ? "Diizinkan" : "Tidak diizinkan"}</span></span>
@@ -228,7 +257,7 @@ export function GeraiDetailPage() {
                 path={`/tarif/gerai/${data.id}/tarik-mengantar`}
                 onDone={reload}
                 target={data.name}
-                hint="Membaca diskon aktual per ekspedisi (reguler & cargo) dari akun Mengantar gerai ini lalu menyamakan aturan tarif ke angka tersebut — termasuk nilai di luar batas standar kebijakan. Layanan tanpa estimasi aktif dilewati."
+                hint={TARIK_HINT}
               />
             ) : null}
             <Button size="sm" variant="outline" render={<Link to="/tarif/$tenantId" params={{ tenantId: data.id }} />}>

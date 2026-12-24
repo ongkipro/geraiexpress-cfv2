@@ -221,6 +221,41 @@ describe("Partner API v2 key sync & terminal refusal handling", () => {
   })
 })
 
+describe("Super Admin reconnects a gerai after Mengantar lifts a restriction", () => {
+  const sync = (tenantId: string, actorType: "super_admin" | "user" | "system" = "super_admin") => syncSellerKey(env, { tenantId, actorId: "sa-1", actorType, reason: "pembatasan sudah dicabut", now: Date.now() })
+  const d1 = (tenantId: string) => env.DB.prepare("SELECT onboarding_state, seller_id, last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first()
+
+  it("with a stored key: refused while restricted, connected again (same key, no regenerate) once lifted", async () => {
+    const t = await seedRotatable("lift1")
+    const key = await storedKey(t)
+    mockFaults.apiKey = "API_KEY_DISABLED"
+    expect(await sync(t.tenantId)).toMatchObject({ state: "restricted" })
+    mockFaults.apiKey = "SELLER_DEACTIVATED"
+    expect(await sync(t.tenantId)).toEqual({ state: "restricted", code: "SELLER_DEACTIVATED" })
+    expect((await conn(t.vault)).onboarding_state).toBe("provider_restricted")
+    // Only a person in the console does this, never the owner's button or the cron.
+    await expect(sync(t.tenantId, "user")).rejects.toMatchObject({ code: "NOT_PARTNER_SELLER" })
+    await expect(sync(t.tenantId, "system")).rejects.toMatchObject({ code: "NOT_PARTNER_SELLER" })
+    expect(await sync(t.tenantId)).toMatchObject({ state: "synced", changed: false })
+    expect((await conn(t.vault)).onboarding_state).toBe("connected")
+    expect(await storedKey(t)).toBe(key)
+    expect(await d1(t.tenantId)).toEqual({ onboarding_state: "connected", seller_id: t.sellerId, last_error_code: null })
+  })
+
+  it("restricted at registration (no seller id, no key): the seller is found by externalUserId only", async () => {
+    const t = await seedRotatable("lift2")
+    const other = await seedRotatable("lift3")
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE mengantar_connections SET onboarding_state = 'provider_restricted', seller_id = NULL, encrypted_api_key = NULL"))
+    await env.DB.prepare("INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, seller_id, external_user_id, last_error_code, updated_at) VALUES (?1, 'sandbox', 'provider_restricted', NULL, ?1, 'SELLER_DEACTIVATED', 1) ON CONFLICT(tenant_id) DO UPDATE SET onboarding_state = 'provider_restricted', seller_id = NULL, last_error_code = 'SELLER_DEACTIVATED'").bind(t.tenantId).run()
+    mockFaults.listIgnoresFilter = true
+    expect(await sync(t.tenantId)).toMatchObject({ state: "synced", changed: true })
+    expect(await conn(t.vault)).toMatchObject({ onboarding_state: "connected", seller_id: t.sellerId })
+    expect(t.sellerId).not.toBe(other.sellerId)
+    expect(await storedKey(t)).toBe(await mengantarKey(t.sellerId))
+    expect(await d1(t.tenantId)).toEqual({ onboarding_state: "connected", seller_id: t.sellerId, last_error_code: null })
+  })
+})
+
 describe("scheduled self-heal of a stale seller key (Partner docs: fetch the current key on an invalid-key answer)", () => {
   const cronBatch = (tenantId: string) => {
     const acked: string[] = []

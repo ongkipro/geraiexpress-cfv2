@@ -92,6 +92,7 @@ export async function platformHealth(env: Env, now: number) {
     onboarding: onboarding.results,
     email: email.results,
     tenantsInRecovery: recoveryN,
+    stuckShipments: stuck,
     recentRotations: rotations.results,
     signals,
     overall: { tone, title: faults ? `${faults} sinyal perlu ditangani` : "Semua sinyal sehat", checkedAt: now },
@@ -120,10 +121,12 @@ export function registerSystem(app: Hono<any>): void {
   r("GET", "/sistem/audit", "owner_recent", async (c) => {
     const limit = Math.min(200, Math.max(1, Number(c.req.query("limit")) || 50))
     const before = Number(c.req.query("before")) || Date.now() + 1
+    const beforeId = (c.req.query("before_id") ?? "").trim()
     const action = (c.req.query("action") ?? "").trim()
     const tenant = (c.req.query("tenant") ?? "").trim()
-    const where = ["a.at < ?1"]
-    const binds: unknown[] = [before]
+    // Cursor (at, id): rows written in the same millisecond are neither skipped nor repeated between pages.
+    const where = [beforeId ? "a.at <= ?1 AND (a.at < ?1 OR a.id < ?2)" : "a.at < ?1"]
+    const binds: unknown[] = beforeId ? [before, beforeId] : [before]
     if (action) {
       // Escape LIKE wildcards (never strip them: almost every action name has an underscore).
       where.push(`a.action LIKE ?${binds.length + 1} ESCAPE '\\'`)
@@ -133,16 +136,16 @@ export function registerSystem(app: Hono<any>): void {
       where.push(`(t.slug = ?${binds.length + 1} OR a.tenant_id = ?${binds.length + 1})`)
       binds.push(tenant)
     }
-    binds.push(limit)
+    binds.push(limit + 1)
     const rows = await c.env.DB.prepare(
       `SELECT a.id, a.at, a.actor_type, u.name AS actor_name, a.tenant_id, t.slug AS tenant_slug, a.action, a.target_type, a.target_id, a.reason
        FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id LEFT JOIN tenants t ON t.id = a.tenant_id
-       WHERE ${where.join(" AND ")} ORDER BY a.at DESC LIMIT ?${binds.length}`,
+       WHERE ${where.join(" AND ")} ORDER BY a.at DESC, a.id DESC LIMIT ?${binds.length}`,
     )
       .bind(...binds)
       .all()
     await auditStatement(c.env, { actorId: c.get("session").user.id, action: "audit.read", reason: "lihat log audit", metadata: { action: action || null, tenant: tenant || null }, now: Date.now() }).run()
-    return ok({ items: rows.results })
+    return ok({ items: rows.results.slice(0, limit), hasMore: rows.results.length > limit })
   })
 
   r("GET", "/sistem/admin", "owner_aal2", async (c) => {

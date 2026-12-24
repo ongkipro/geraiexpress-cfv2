@@ -2,6 +2,7 @@ import { useEffect, useState } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
 import { CircleCheckIcon, GlobeIcon, HourglassIcon, InboxIcon, PauseCircleIcon, SearchIcon, StoreIcon } from "lucide-react"
+import { Button } from "@shared/components/ui/button"
 import { Input } from "@shared/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
@@ -11,6 +12,14 @@ import { ReasonAction } from "../../components/reason-dialog"
 import { useApi } from "../../lib/use-api"
 
 type Tab = "pengajuan" | "direktori" | "domain"
+type DirStatus = "tertunda" | "dibekukan"
+const DIR_FILTERS: Array<[DirStatus | undefined, string]> = [
+  [undefined, "Semua"],
+  ["tertunda", "Pendaftaran tertunda"],
+  ["dibekukan", "Dibekukan"],
+]
+/** `GET /gerai` returns at most this many rows, newest first. */
+const DIR_LIMIT = 200
 const nf = new Intl.NumberFormat("id-ID")
 
 interface AppItem { id: string; business_name: string; slug: string; area: string | null; submitted_at: number; state: string }
@@ -18,7 +27,7 @@ interface GeraiItem { id: string; slug: string; name: string; status: string; on
 interface Summary { pending: number; active: number; suspended: number; onboarding: number }
 
 export function GeraiPage() {
-  const { tab } = useSearch({ strict: false }) as { tab?: Tab }
+  const { tab, status } = useSearch({ strict: false }) as { tab?: Tab; status?: DirStatus }
   const navigate = useNavigate()
   const router = useRouter()
   const current: Tab = tab ?? "pengajuan"
@@ -44,8 +53,8 @@ export function GeraiPage() {
         <MetricGrid>
           <MetricCard icon={InboxIcon} label="Perlu ditinjau" value={s ? nf.format(s.pending) : "—"} footer="Menunggu ditinjau" tone={s?.pending ? "warn" : undefined} to="/gerai" />
           <MetricCard icon={StoreIcon} label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Mini-site dan ruang kerja aktif" to="/gerai?tab=direktori" />
-          <MetricCard icon={HourglassIcon} label="Pendaftaran Mengantar tertunda" value={s ? nf.format(s.onboarding) : "—"} footer="Pendaftaran seller belum pasti" tone={s?.onboarding ? "warn" : undefined} />
-          <MetricCard icon={PauseCircleIcon} label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Mini-site menjawab 403" />
+          <MetricCard icon={HourglassIcon} label="Pendaftaran Mengantar tertunda" value={s ? nf.format(s.onboarding) : "—"} footer="Pendaftaran seller belum pasti" tone={s?.onboarding ? "warn" : undefined} to="/gerai?tab=direktori&status=tertunda" />
+          <MetricCard icon={PauseCircleIcon} label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Mini-site menjawab 403" to="/gerai?tab=direktori&status=dibekukan" />
         </MetricGrid>
       </div>
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/gerai", search: { tab: v as Tab } })} className="min-w-0">
@@ -57,7 +66,7 @@ export function GeraiPage() {
           </TabsList>
         </div>
       </Tabs>
-      {current === "pengajuan" ? <Applications refreshTick={refreshTick} /> : current === "direktori" ? <Directory refreshTick={refreshTick} /> : <Domains refreshTick={refreshTick} />}
+      {current === "pengajuan" ? <Applications refreshTick={refreshTick} /> : current === "direktori" ? <Directory refreshTick={refreshTick} status={status} /> : <Domains refreshTick={refreshTick} />}
     </div>
   )
 }
@@ -105,14 +114,15 @@ function Applications({ refreshTick }: { refreshTick: number }) {
   )
 }
 
-function Directory({ refreshTick }: { refreshTick: number }) {
+function Directory({ refreshTick, status }: { refreshTick: number; status?: DirStatus }) {
+  const navigate = useNavigate()
   const [q, setQ] = useState("")
   const [debouncedQ, setDebouncedQ] = useState("")
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q.trim()), 250)
     return () => clearTimeout(t)
   }, [q])
-  const { data, error, loading, refreshing, reload } = useApi<{ items: GeraiItem[] }>(`/gerai?q=${encodeURIComponent(debouncedQ)}`, { keepPrevious: true })
+  const { data, error, loading, refreshing, reload } = useApi<{ items: GeraiItem[] }>(`/gerai?q=${encodeURIComponent(debouncedQ)}${status ? `&status=${status}` : ""}`, { keepPrevious: true })
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
   return (
     <SectionCard
@@ -125,6 +135,13 @@ function Directory({ refreshTick }: { refreshTick: number }) {
       }
       flush
     >
+      <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 px-4 py-3 md:px-5" role="group" aria-label="Filter status gerai">
+        {DIR_FILTERS.map(([id, label]) => (
+          <Button key={label} type="button" size="sm" variant={status === id ? "default" : "outline"} aria-pressed={status === id} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status: id } })}>
+            {label}
+          </Button>
+        ))}
+      </div>
       {loading ? (
         <div className="p-4 md:p-5"><LoadingState /></div>
       ) : error ? (
@@ -136,7 +153,8 @@ function Directory({ refreshTick }: { refreshTick: number }) {
             caption="Semua gerai"
             rows={data?.items ?? []}
             rowKey={(g) => g.id}
-            empty={<EmptyState title={debouncedQ ? "Tidak ada gerai yang cocok" : "Belum ada gerai aktif"} body={debouncedQ ? "Ubah kata kunci pencarian." : "Gerai yang sudah mendaftar akan tampil di sini."} />}
+            footer={(data?.items.length ?? 0) >= DIR_LIMIT ? `Menampilkan ${DIR_LIMIT} gerai terbaru. Gunakan pencarian untuk menemukan gerai lainnya.` : undefined}
+            empty={<EmptyState title={debouncedQ || status ? "Tidak ada gerai yang cocok" : "Belum ada gerai aktif"} body={debouncedQ || status ? "Ubah kata kunci atau filter status." : "Gerai yang sudah mendaftar akan tampil di sini."} />}
             columns={[
               {
                 key: "gerai",

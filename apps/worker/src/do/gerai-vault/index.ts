@@ -3692,22 +3692,34 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * Non-rotating key read-back sync: when a Partner-registered seller regenerated their own key inside Mengantar
    * Seller Web, store the fetched current key without calling `regenerate`. If the key changed while webhooks were
    * active, transition webhook state to `secret_mismatch` because Mengantar replaces the Webhook Secret on key change.
+   * `reconnect` (Super Admin only): Mengantar answered with a key for a `provider_restricted` gerai, so it is `connected`
+   * again; the seller id is recorded when the restriction came before one was stored.
    */
   async syncSellerKeyFromPartner(
     tenantId: string,
-    input: { apiKey: string; sellerId: string; expectedKeyVersion: number; actorId: string; actorType: "user" | "super_admin" | "system"; reason: string; now: number },
+    input: { apiKey: string; sellerId: string; expectedKeyVersion: number; reconnect?: boolean; actorId: string; actorType: "user" | "super_admin" | "system"; reason: string; now: number },
   ): Promise<{ ok: true; value: { changed: boolean; keyVersion: number; webhookSecretReset: boolean } } | { ok: false; refused: VaultRefusal | "NO_SELLER" | "KEY_ROTATING" }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const who = input.actorType === "system" ? "system" : "user"
     const whoId = input.actorType === "system" ? null : input.actorId
     const row = readConnection(this.ctx.storage.sql)
-    if (!row?.seller_id || row.onboarding_state !== "connected") return { ok: false, refused: "NO_SELLER" }
-    if (row.rotation_state !== "idle" || row.key_version !== input.expectedKeyVersion || row.seller_id !== input.sellerId) return { ok: false, refused: "KEY_ROTATING" }
+    const reconnect = input.reconnect === true && row?.onboarding_state === "provider_restricted"
+    if (!row || (!reconnect && (!row.seller_id || row.onboarding_state !== "connected"))) return { ok: false, refused: "NO_SELLER" }
+    // The row this answer belongs to; checked again inside the write.
+    const same = (c: typeof row | null) =>
+      !!c && c.rotation_state === "idle" && c.key_version === input.expectedKeyVersion && c.onboarding_state === row.onboarding_state && (c.seller_id === input.sellerId || (reconnect && !c.seller_id))
+    if (!same(row)) return { ok: false, refused: "KEY_ROTATING" }
+    const markConnected = (sql: SqlStorage) => {
+      if (reconnect) sql.exec("UPDATE mengantar_connections SET onboarding_state = 'connected', seller_id = ?, external_user_id = ?, updated_at = ?", input.sellerId, tenantId, input.now)
+    }
     const oldKey = row.encrypted_api_key ? await decryptString(this.env.KEK_SECRET, row.encrypted_api_key, `seller-key:${tenantId}`) : null
     if (oldKey === input.apiKey) {
+      if (!same(readConnection(this.ctx.storage.sql))) return { ok: false, refused: "KEY_ROTATING" }
+      markConnected(this.ctx.storage.sql)
       this.audit(tenantId, input.now, who, whoId, "mengantar.key_synced_from_partner", {
         changed: false,
+        ...(reconnect ? { reconnected: true } : {}),
         keyVersion: row.key_version,
         initiatedBy: input.actorType,
         reason: input.reason,
@@ -3719,7 +3731,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       const sql = this.ctx.storage.sql
       const cur = readConnection(sql)
-      if (!cur || cur.seller_id !== input.sellerId || cur.rotation_state !== "idle" || cur.key_version !== input.expectedKeyVersion) return
+      if (!cur || !same(cur)) return
+      markConnected(sql)
       const nextVersion = cur.key_version + 1
       const wasActive = cur.webhook_state === "active"
       sql.exec(
@@ -3733,6 +3746,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (wasActive && pollCandidates(sql, 1).length > 0) setTimer(sql, "status_poll", input.now + POLL_INTERVAL_INACTIVE_MS, "earliest")
       this.audit(tenantId, input.now, who, whoId, "mengantar.key_synced_from_partner", {
         changed: true,
+        ...(reconnect ? { reconnected: true } : {}),
         keyVersion: nextVersion,
         webhookSecretReset: wasActive,
         initiatedBy: input.actorType,

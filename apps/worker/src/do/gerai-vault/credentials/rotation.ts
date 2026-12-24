@@ -119,6 +119,8 @@ export async function resolveKeyRotation(env: Env, tenantId: string, now: number
 /**
  * Fetches the current Public API key for a Partner-registered seller via `POST /sellers/api-key` (no regeneration).
  * Use when a seller regenerated their own key inside Mengantar Seller Web so the stored copy stopped working.
+ * A Super Admin may also run it from `provider_restricted`, once Mengantar says the restriction is lifted: a key in the
+ * answer puts the gerai back to `connected`, a refusal leaves it restricted. Never automatic (spec 10 §4.3).
  */
 export async function syncSellerKey(
   env: Env,
@@ -127,7 +129,8 @@ export async function syncSellerKey(
   const vault = vaultFor(env, input.tenantId)
   const conn = await vault.connectionView(input.tenantId)
   if (!conn.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
-  if (!conn.value || !conn.value.sellerId || conn.value.onboardingState !== "connected") {
+  const reconnect = input.actorType === "super_admin" && conn.value?.onboardingState === "provider_restricted"
+  if (!conn.value || (!reconnect && (!conn.value.sellerId || conn.value.onboardingState !== "connected"))) {
     throw new AppError(
       409,
       "NOT_PARTNER_SELLER",
@@ -139,24 +142,37 @@ export async function syncSellerKey(
   if (conn.value.rotationState !== "idle") {
     throw new AppError(409, "ROTATION_IN_PROGRESS", "Rotasi kunci sedang berlangsung. Selesaikan pemeriksaan kunci terlebih dahulu.")
   }
+  const client = await resolvePartnerClient(env)
+  let sellerId = conn.value.sellerId
+  if (!sellerId) {
+    // Restricted at registration: no seller id was stored. Only the seller whose externalUserId is exactly this tenant.
+    const listQuota = await quotaFor(env).reserve("call", input.now)
+    if (!listQuota.ok) return { state: "failed", code: "RATE_LIMITED", retryAfterSeconds: listQuota.retryAfterSeconds }
+    const listed = await client.list({ externalUserId: input.tenantId })
+    if (listed.kind !== "ok") return { state: "failed", code: listed.kind === "maybe_sent" ? listed.reason : listed.code }
+    const seller = listed.data.sellers.find((x) => x.externalUserId === input.tenantId)
+    if (!seller) return { state: "failed", code: "SELLER_NOT_FOUND" }
+    sellerId = seller.sellerId
+  }
   const quota = await quotaFor(env).reserve("call", input.now)
   if (!quota.ok) return { state: "failed", code: "RATE_LIMITED", retryAfterSeconds: quota.retryAfterSeconds }
-  const out = await (await resolvePartnerClient(env)).apiKey(conn.value.sellerId)
+  const out = await client.apiKey(sellerId)
   emit("mengantar.partner_api", { route: "/sellers/api-key", status: "status" in out ? out.status : 0, outcome: out.kind }, { tenantId: input.tenantId }, { env: env.GX_ENV })
   if (out.kind === "ok") {
     if (!out.data.apiKey) {
       // Same fence as the key write, checked inside the tenant object's write: a rotation or key change that landed
       // after this read wins over the older "no key" answer.
-      const fence = { sellerId: conn.value.sellerId, keyVersion: conn.value.keyVersion }
-      const marked = await markRestricted(env, input.tenantId, conn.value.sellerId, "API_KEY_DISABLED", Date.now(), fence)
+      const fence = conn.value.sellerId ? { sellerId: conn.value.sellerId, keyVersion: conn.value.keyVersion } : undefined
+      const marked = await markRestricted(env, input.tenantId, sellerId, "API_KEY_DISABLED", Date.now(), fence)
       if (marked === "stale") return { state: "failed", code: "KEY_ROTATING" }
       return { state: "restricted", code: "API_KEY_DISABLED" }
     }
     const stored = await vault.syncSellerKeyFromPartner(input.tenantId, {
       apiKey: out.data.apiKey,
       // A rotation that finished while Partner answered must not be overwritten by this older read.
-      sellerId: conn.value.sellerId,
+      sellerId,
       expectedKeyVersion: conn.value.keyVersion,
+      reconnect,
       actorId: input.actorId,
       actorType: input.actorType,
       reason: input.reason,
@@ -166,10 +182,15 @@ export async function syncSellerKey(
       if (stored.refused === "KEY_ROTATING") throw new AppError(409, "ROTATION_IN_PROGRESS", "Rotasi kunci sedang berlangsung. Coba lagi sebentar lagi.")
       throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
     }
+    // The tenant object holds the truth; bring a restricted D1 copy level (also on a repeat, if this write once failed),
+    // so the finance cron, the KYC refresh and the partner webhook serve the gerai again.
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected', seller_id = ?1, last_error_code = NULL, updated_at = ?2 WHERE tenant_id = ?3 AND onboarding_state = 'provider_restricted'")
+      .bind(sellerId, Date.now(), input.tenantId)
+      .run()
     return { state: "synced", ...stored.value }
   }
   if (out.kind === "error" && (out.code === "SELLER_DEACTIVATED" || out.code === "API_KEY_DISABLED")) {
-    await markRestricted(env, input.tenantId, conn.value.sellerId, out.code, Date.now())
+    await markRestricted(env, input.tenantId, sellerId, out.code, Date.now())
     return { state: "restricted", code: out.code }
   }
   if (out.kind === "error") return { state: "failed", code: out.code, ...(out.retryAfterSeconds !== undefined ? { retryAfterSeconds: out.retryAfterSeconds } : {}) }

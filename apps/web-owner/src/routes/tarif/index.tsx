@@ -16,6 +16,7 @@ import { formatDate, MetricStrip, RecheckButton } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
+import { stepUp } from "../../lib/step-up"
 
 type Tab = "gerai" | "permintaan" | "kebijakan"
 type GeraiFilter = "semua" | "selisih" | "belum" | "sesuai"
@@ -28,6 +29,8 @@ interface GeraiRow {
   sesuai: number
   belum: number
   selisih: number
+  /** Regular services whose discount is above the partner master (estimate, as in the per-gerai editor). */
+  margin_negatif: number
   total: number
 }
 
@@ -96,7 +99,7 @@ const toBps = (s: string) => {
   return Math.round(Number(t) * 100)
 }
 const toPctInput = (bps: number) => String(bps / 100)
-const totpRedirect = () => window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+const totpRedirect = () => stepUp(window.location.pathname + window.location.search)
 
 const META: Record<Tab, { title: string; description: string }> = {
   gerai: {
@@ -214,6 +217,7 @@ function GeraiList() {
           <StatusBadge tone="safe">{g.sesuai} sesuai</StatusBadge>
           {g.belum > 0 ? <StatusBadge tone="warn">{g.belum} belum</StatusBadge> : null}
           {g.selisih > 0 ? <StatusBadge tone="danger">{g.selisih} selisih</StatusBadge> : null}
+          {g.margin_negatif > 0 ? <StatusBadge tone="danger">{g.margin_negatif} margin negatif</StatusBadge> : null}
         </div>
       ),
     },
@@ -260,7 +264,7 @@ function GeraiList() {
           </div>
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter status diskon">
             {FILTER_TABS.map((f) => (
-              <Button key={f.id} type="button" size="sm" variant={filter === f.id ? "default" : "outline"} onClick={() => setFilter(f.id)}>
+              <Button key={f.id} type="button" size="sm" variant={filter === f.id ? "default" : "outline"} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
                 {f.label}
               </Button>
             ))}
@@ -288,6 +292,7 @@ function GeraiList() {
                 <StatusBadge tone="safe">{g.sesuai} sesuai</StatusBadge>
                 {g.belum > 0 ? <StatusBadge tone="warn">{g.belum} belum</StatusBadge> : null}
                 {g.selisih > 0 ? <StatusBadge tone="danger">{g.selisih} selisih</StatusBadge> : null}
+                {g.margin_negatif > 0 ? <StatusBadge tone="danger">{g.margin_negatif} margin negatif</StatusBadge> : null}
               </div>
             </div>
           )}
@@ -299,6 +304,7 @@ function GeraiList() {
 
 function RequestList() {
   const { data, error, loading, reload } = useApi<{ items: ReqRow[] }>("/tarif/permintaan")
+  // Cleared whenever the search or filter changes: an action never reaches a row that is not on screen.
   const [selected, setSelected] = useState<Set<string>>(new Set())
   const [q, setQ] = useState("")
   const [filter, setFilter] = useState<ReqFilter>("semua")
@@ -338,8 +344,12 @@ function RequestList() {
     return { tenantId, serviceCode }
   })
 
+  const picked = items.filter((r) => selected.has(keyOf(r)))
+  const names = [...new Set(picked.map((r) => r.tenant_name))]
+  const pickedText = `${picked.length} layanan · ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` dan ${names.length - 3} gerai lain` : ""}`
+
   async function copySummary() {
-    const target = selected.size > 0 ? items.filter((r) => selected.has(keyOf(r))) : filtered
+    const target = selected.size > 0 ? picked : filtered
     if (target.length === 0) return
     const lines = [
       "Permintaan Penyesuaian Diskon Seller Partner GeraiExpress (ongkirich):",
@@ -437,6 +447,8 @@ function RequestList() {
               <ReasonAction
                 label={`Tandai Sudah Dikirim (${keys.length})`}
                 confirmLabel="Tandai sekarang"
+                target={pickedText}
+                keepDraft={false}
                 hint="Baris yang ditandai tidak lagi bisa dipilih, supaya permintaan yang sama tidak dikirim dua kali ke CS Partner Mengantar."
                 path="/tarif/permintaan/tandai"
                 extra={{ keys }}
@@ -453,7 +465,7 @@ function RequestList() {
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5">
           <div className="relative w-full md:max-w-xs">
             <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari gerai atau ekspedisi…" className="pl-9" aria-label="Cari permintaan" />
+            <Input value={q} onChange={(e) => { setQ(e.target.value); setSelected(new Set()) }} placeholder="Cari gerai atau ekspedisi…" className="pl-9" aria-label="Cari permintaan" />
           </div>
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter kirim permintaan">
             {(
@@ -463,7 +475,7 @@ function RequestList() {
                 ["sudah_kirim", "Sudah dikirim"],
               ] as Array<[ReqFilter, string]>
             ).map(([id, label]) => (
-              <Button key={id} type="button" size="sm" variant={filter === id ? "default" : "outline"} onClick={() => setFilter(id)}>
+              <Button key={id} type="button" size="sm" variant={filter === id ? "default" : "outline"} aria-pressed={filter === id} onClick={() => { setFilter(id); setSelected(new Set()) }}>
                 {label}
               </Button>
             ))}

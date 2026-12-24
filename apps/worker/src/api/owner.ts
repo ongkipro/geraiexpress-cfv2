@@ -291,6 +291,31 @@ export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return ok({ reset: true })
   })
 
+  // Offboarding: ends another admin's console access. Never self; the update also requires the actor to be active still,
+  // so two admins disabling each other at once always leave one active. `POST /admins` activates the account again.
+  r("POST", "/admins/:userId/disable", "owner_recent", "role", async (c) => {
+    const b = await body(c)
+    const reason = requireReason(b.reason)
+    const actor = c.get("session").user
+    const target = c.req.param("userId") ?? ""
+    if (target === actor.id) throw new AppError(409, "SELF_FORBIDDEN", "Tidak dapat mengubah akses Anda sendiri.")
+    const cur = await adminOf(c.env, target)
+    if (!cur) throw new AppError(404, "ADMIN_NOT_FOUND", "Super Admin tidak ditemukan.")
+    const refused = () => new AppError(409, "ADMIN_NOT_ACTIVE", "Akses admin ini sudah tidak aktif. Muat ulang daftar admin.")
+    if (cur.status !== "active") throw refused()
+    const t = now()
+    const res = await c.env.DB.batch([
+      c.env.DB.prepare("UPDATE super_admins SET status = 'disabled', updated_at = ?1 WHERE user_id = ?2 AND status = 'active' AND EXISTS (SELECT 1 FROM super_admins a WHERE a.user_id = ?3 AND a.status = 'active')").bind(t, target, actor.id),
+      // Audit exactly the change above: no row when the update was refused.
+      c.env.DB.prepare(
+        "INSERT INTO audit_logs (id, at, actor_type, actor_id, action, target_type, target_id, reason) SELECT ?1, ?2, 'super_admin', ?3, 'super_admin.disable', 'user', ?4, ?5 WHERE changes() = 1",
+      ).bind(crypto.randomUUID(), t, actor.id, target, reason),
+      c.env.DB.prepare("UPDATE sessions SET revoked_at = ?1 WHERE user_id = ?2 AND host_context = 'owner' AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM super_admins WHERE user_id = ?2 AND status = 'disabled')").bind(t, target),
+    ])
+    if ((res[0]?.meta.changes ?? 0) !== 1) throw refused()
+    return ok({ userId: target, status: "disabled" })
+  })
+
   // DEC-246 `Profil & Keamanan Akun` (`/akun`): the Super Admin's own account. Reads and profile need aal2; credential
   // changes need a TOTP within 15 minutes plus the current password (email and password check it inside the helper).
   const SELF = "akun sendiri"

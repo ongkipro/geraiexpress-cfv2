@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useParams } from "@tanstack/react-router"
 import { ArrowLeftIcon, CheckIcon, ClockIcon, Grid3x3Icon, LayersIcon, TriangleAlertIcon } from "lucide-react"
@@ -11,10 +11,11 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { Textarea } from "@shared/components/ui/textarea"
-import { RecheckButton } from "../../components/page"
+import { RecheckButton, TARIK_HINT } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
+import { stepUp, takeDraft } from "../../lib/step-up"
 
 interface PartnerSchedule {
   masterDiscountBps: number
@@ -53,6 +54,18 @@ export function TarifGeraiPage() {
   const { tenantId } = useParams({ strict: false }) as { tenantId: string }
   const { data, error, loading, reload } = useApi<Data>(`/tarif/gerai/${encodeURIComponent(tenantId)}`)
   const [editing, setEditing] = useState<RuleItem | null>(null)
+  const [draft, setDraft] = useState<RuleDraft | null>(null)
+  // Back from a TOTP step-up: the same rule opens again with the typed figure and reason, not yet saved.
+  useEffect(() => {
+    if (!data) return
+    queueMicrotask(() => {
+      const d = takeDraft(ruleDraftKey(data.tenant.id))
+      const rule = data.items.find((x) => x.service_code === d?.service)
+      if (!d || !rule) return
+      setDraft({ disc: d.disc ?? "", reason: d.reason ?? "" })
+      setEditing(rule)
+    })
+  }, [data])
 
   const summary = useMemo(() => {
     const items = data?.items ?? []
@@ -177,7 +190,7 @@ export function TarifGeraiPage() {
           path={`/tarif/gerai/${data.tenant.id}/tarik-mengantar`}
           onDone={reload}
           target={data.tenant.name}
-          hint="Membaca diskon aktual per ekspedisi dari akun Mengantar gerai ini lalu menyamakan aturan tarif ke angka tersebut sebagai Sesuai."
+          hint={TARIK_HINT}
         />
       </PageHeader>
 
@@ -253,9 +266,14 @@ export function TarifGeraiPage() {
         <EditRuleDialog
           tenantId={data.tenant.id}
           rule={editing}
-          onClose={() => setEditing(null)}
+          draft={draft}
+          onClose={() => {
+            setEditing(null)
+            setDraft(null)
+          }}
           onSaved={() => {
             setEditing(null)
+            setDraft(null)
             reload()
           }}
         />
@@ -264,9 +282,12 @@ export function TarifGeraiPage() {
   )
 }
 
-function EditRuleDialog({ tenantId, rule, onClose, onSaved }: { tenantId: string; rule: RuleItem; onClose: () => void; onSaved: () => void }) {
-  const [disc, setDisc] = useState(String(rule.assigned_bps / 100))
-  const [reason, setReason] = useState("")
+interface RuleDraft { disc: string; reason: string }
+const ruleDraftKey = (tenantId: string) => `tarif-rule|${tenantId}`
+
+function EditRuleDialog({ tenantId, rule, draft, onClose, onSaved }: { tenantId: string; rule: RuleItem; draft: RuleDraft | null; onClose: () => void; onSaved: () => void }) {
+  const [disc, setDisc] = useState(draft?.disc ?? String(rule.assigned_bps / 100))
+  const [reason, setReason] = useState(draft?.reason ?? "")
   const [err, setErr] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
@@ -305,7 +326,7 @@ function EditRuleDialog({ tenantId, rule, onClose, onSaved }: { tenantId: string
       onSaved()
     } catch (e2) {
       if (e2 instanceof ApiError && e2.body.code === "TOTP_RECENT_REQUIRED") {
-        window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent(window.location.pathname)}`)
+        stepUp(window.location.pathname, { key: ruleDraftKey(tenantId), values: { service: rule.service_code, disc, reason } })
         return
       }
       setErr(e2 instanceof ApiError ? e2.body.message : "Gagal menyimpan aturan.")
@@ -324,6 +345,7 @@ function EditRuleDialog({ tenantId, rule, onClose, onSaved }: { tenantId: string
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
+          {draft ? <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">Perubahan ini <strong>belum tersimpan</strong>. Periksa kembali, lalu tekan Simpan.</p> : null}
           <Field>
             <FieldLabel htmlFor="rule-disc">Diskon gerai (%)</FieldLabel>
             <Input id="rule-disc" inputMode="decimal" value={disc} onChange={(e) => setDisc(e.target.value)} className="tabular-nums" />

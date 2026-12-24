@@ -28,8 +28,11 @@ export function registerPricingAdmin(app: Hono<any>): void {
               SUM(CASE WHEN r.verification_state = 'sesuai' THEN 1 ELSE 0 END) AS sesuai,
               SUM(CASE WHEN r.verification_state = 'belum_diterapkan' THEN 1 ELSE 0 END) AS belum,
               SUM(CASE WHEN r.verification_state = 'selisih' THEN 1 ELSE 0 END) AS selisih,
+              -- Same estimate as the per-gerai editor: regular services only, and only couriers with a master schedule.
+              SUM(CASE WHEN r.service_class = 'regular' AND r.assigned_bps > p.master_discount_bps THEN 1 ELSE 0 END) AS margin_negatif,
               COUNT(r.service_code) AS total
        FROM tenants t LEFT JOIN tenant_discount_rules r ON r.tenant_id = t.id
+       LEFT JOIN partner_discount_schedule p ON p.courier_code = r.courier_code
        WHERE t.status IN ('active','suspended') GROUP BY t.id ORDER BY t.name LIMIT 500`,
     ).all()
     return ok({ items: rows.results })

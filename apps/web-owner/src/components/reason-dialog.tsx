@@ -1,15 +1,18 @@
-import { useId, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react"
 import { toast } from "@shared/components/ui/sonner"
 import { Button } from "@shared/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@shared/components/ui/dialog"
-import { Field, FieldError, FieldLabel } from "@shared/components/ui/field"
+import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
+import { Input } from "@shared/components/ui/input"
 import { Textarea } from "@shared/components/ui/textarea"
 import { api, ApiError } from "../lib/api"
+import { stepUp, takeDraft } from "../lib/step-up"
 
 /**
  * Sensitive Super Admin action (DEC-236: shadcn Dialog + Textarea): reason required, TOTP within 15 minutes
  * (server-side `owner_recent`). When the server answers TOTP_RECENT_REQUIRED, the operator is sent to re-confirm TOTP
- * (visual 07 §2 banner). Focus returns to the trigger when the dialog closes.
+ * (visual 07 §2) and finds this dialog open again with what they typed; it is never sent by itself. Focus returns to
+ * the trigger when the dialog closes.
  */
 export function ReasonAction(props: {
   label: string
@@ -26,27 +29,52 @@ export function ReasonAction(props: {
   silent?: boolean
   /** Refused by the API: lets the caller react to a code (e.g. refresh a page whose state went stale). */
   onError?: (code: string) => void
+  /** False when the page cannot rebuild the same action after the TOTP round trip (e.g. ticked rows): only say it was not saved. */
+  keepDraft?: boolean
+  /** One value besides the reason; `parse` returns `undefined` when it is not valid (then `invalid` is shown). */
+  field?: { name: string; label: string; initial?: string; description?: string; inputMode?: "email" | "numeric"; invalid: string; parse: (raw: string) => string | number | null | undefined }
 }) {
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState("")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [value, setValue] = useState(props.field?.initial ?? "")
+  const [restored, setRestored] = useState(false)
   const id = useId()
+  const draftKey = [props.path, props.target ?? "", JSON.stringify(props.extra ?? null)].join("|")
+
+  // Back from the TOTP step-up: the dialog that left opens again.
+  useEffect(() => {
+    queueMicrotask(() => {
+      const d = takeDraft(draftKey)
+      if (!d) return
+      setReason(d.reason ?? "")
+      if (d.value !== undefined) setValue(d.value)
+      setRestored(true)
+      setOpen(true)
+    })
+  }, [draftKey])
 
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (pending) return
+    const parsed = props.field?.parse(value.trim())
+    if (props.field && parsed === undefined) {
+      setError(props.field.invalid)
+      return
+    }
     setPending(true)
     setError(null)
     try {
-      const data = await api(props.path, { body: { ...props.extra, reason } })
+      const data = await api(props.path, { body: { ...props.extra, ...(props.field ? { [props.field.name]: parsed } : {}), reason } })
       setOpen(false)
       setReason("")
+      setRestored(false)
       if (!props.silent) toast.success(`${props.label} berhasil dicatat.`)
       props.onDone(data)
     } catch (err) {
       if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") {
-        window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent(window.location.pathname + window.location.search)}`)
+        stepUp(window.location.pathname + window.location.search, props.keepDraft === false ? undefined : { key: draftKey, values: { reason, ...(props.field ? { value } : {}) } })
         return
       }
       setError(err instanceof ApiError ? err.body.message : "Terjadi kesalahan. Silakan coba lagi.")
@@ -62,7 +90,11 @@ export function ReasonAction(props: {
       onOpenChange={(o) => {
         if (pending) return
         setOpen(o)
-        if (!o) setError(null)
+        if (o) setValue(props.field?.initial ?? "")
+        else {
+          setError(null)
+          setRestored(false)
+        }
       }}
     >
       <DialogTrigger render={<Button variant={props.variant ?? "default"} className="h-auto min-h-11 py-2 text-center whitespace-normal md:h-9 md:min-h-9 md:py-0" />}>{props.label}</DialogTrigger>
@@ -76,13 +108,21 @@ export function ReasonAction(props: {
               Tindakan ini dicatat di log audit beserta alasan Anda.
             </DialogDescription>
           </DialogHeader>
+          {restored ? <p role="status" className="rounded-lg bg-muted px-3 py-2 text-sm">Tindakan ini <strong>belum dijalankan</strong>. Periksa kembali, lalu tekan {props.confirmLabel}.</p> : null}
+          {props.field ? (
+            <Field>
+              <FieldLabel htmlFor={`${id}-nilai`}>{props.field.label}</FieldLabel>
+              <Input id={`${id}-nilai`} inputMode={props.field.inputMode} autoComplete="off" value={value} onChange={(e) => setValue(e.target.value)} className="tabular-nums" />
+              {props.field.description ? <FieldDescription>{props.field.description}</FieldDescription> : null}
+            </Field>
+          ) : null}
           <Field data-invalid={error ? true : undefined}>
             <FieldLabel htmlFor={id}>Alasan (wajib, dicatat di log audit)</FieldLabel>
             <Textarea id={id} value={reason} onChange={(e) => setReason(e.target.value)} rows={3} maxLength={500} aria-invalid={error ? true : undefined} />
             {error ? <FieldError>{error}</FieldError> : null}
           </Field>
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)} disabled={pending}>
+            <Button type="button" variant="outline" onClick={() => { setOpen(false); setError(null); setRestored(false) }} disabled={pending}>
               Batal
             </Button>
             <Button type="submit" variant={props.variant === "destructive" ? "destructive" : "default"} disabled={pending || reason.trim().length < 5}>
