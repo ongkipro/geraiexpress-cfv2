@@ -2708,3 +2708,7 @@ the rest. Each finding was checked in the code before it was changed.
 - Staging `345cd93` (TASK-763): hosted `ci.yml` run 51582867393 PASS (unit 390, Workers 687, Playwright incl. WebKit
   iPhone); Worker `7d07dc86-8f25-400d-aa42-9deccc69aa50`; no D1 or tenant migration (2 tenants current at v27); probes PASS
   5/5. Rollback `ea93a374`.
+- Production 2026-12-25 (REL-2026-12-25-completion-pass, TASK-763; owner: "lanjut production" and the GitHub approval):
+  Worker `62ad56e3-23a1-4420-8a65-14ac78722367` from `2861d60` (app code `345cd93`) via `deploy-production.yml` run
+  51638263153: bundle-audit PASS, no migration (11 tenants current at v27), probes 6/6, repeated by hand 6/6. Rollback
+  `00a2ddab`; D1 bookmark `000028b9-00000028-0000514b-089b036090ddd35844805748ca478c53` read before the deploy.

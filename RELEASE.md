@@ -1,30 +1,31 @@
-Release-ID: REL-2026-12-20-auth-navigation
-Base: 7d27457
-Head: 799f263
+Release-ID: REL-2026-12-25-completion-pass
+Base: 799f263
+Head: 2861d60
 Environment: production
-Declared-Risk: R2
-Staging-Worker: ea93a374-7ac7-4674-a1d3-51fd4ef06a62
-Production-Worker: 00a2ddab-1977-47a3-81f1-8c13292ad5a9
-Rollback-Ref: 9604e397-40f7-4044-aef9-a0cdd43d97be
-Rollback-Command: pnpm exec wrangler rollback 9604e397-40f7-4044-aef9-a0cdd43d97be --env production
-Backup-Proof: D1 Time Travel bookmark 0000230f-00000000-00005147-c13c291133d3001f2fefab4c6ae0aefd (production `DB`, read 2026-12-20 before deploy; no migration in this release)
-Status: DEPLOYED (2026-12-20)
+Declared-Risk: R4
+Staging-Worker: 7d07dc86-8f25-400d-aa42-9deccc69aa50
+Production-Worker: 62ad56e3-23a1-4420-8a65-14ac78722367
+Rollback-Ref: 00a2ddab-1977-47a3-81f1-8c13292ad5a9
+Rollback-Command: pnpm exec wrangler rollback 00a2ddab-1977-47a3-81f1-8c13292ad5a9 --env production
+Backup-Proof: D1 Time Travel bookmark 000028b9-00000028-0000514b-089b036090ddd35844805748ca478c53 (production `DB`, read 2026-12-25 before deploy; no migration in this release)
+Status: DEPLOYED (2026-12-25)
 
 ## Contract
 
 This file defines the current release boundary and MUST describe only the latest release.
-The live production Worker before this release is `9604e397-40f7-4044-aef9-a0cdd43d97be` (`7d27457`,
-REL-2026-12-20-stepper-fix, tenant schema v27). Deployed `00a2ddab-1977-47a3-81f1-8c13292ad5a9` from `799f263` on
-2026-12-20 by `pnpm deploy:production --local-ci` (DEC-274): local CI PASS (unit 343, Worker 613, bundle-audit PASS
-241 files / 0 maps / 0 secrets, e2e 227/227), no D1 or tenant migration (11 tenants already current at v27), 6/6
-production probes PASS. Owner approval: "Comit push deploy" (2026-12-20), after staging passed.
+TASK-763 (DEC-283 to DEC-289). The live production Worker before this release was `00a2ddab` (`799f263`,
+REL-2026-12-20-auth-navigation, tenant schema v27). Owner approval: "lanjut production", then the owner's own click on
+the GitHub `production` environment (2026-12-25).
 
-- `Base` is the last deployed commit (`7d27457`) and is an ancestor of `HEAD`.
-- **CI evidence (DEC-274):** hosted Actions still unavailable; local CI on the exact `HEAD`; staging on the same
-  `799f263` passed (Worker `ea93a374`).
-- `Declared-Risk` is `R2`: sign-in and registration UX (TASK-761, TASK-762, DEC-282). Masuk and Daftar are two linked
-  pages without tabs; registration step 1 checks the gerai address live through the new public, IP-throttled
-  `GET /onboarding/slug` (60/min, route-scan allowlisted); numbered stepper with step names; field errors clear on
-  edit; auth pages use the brand action blue. No auth, session or Turnstile logic changed.
-- Production smoke after deploy: `GET /api/app/onboarding/slug?slug=demo` → reserved-name message; `/masuk` 200.
+- `Base` is the last deployed commit and is an ancestor of `Head`. App code equals `345cd93`, the commit tested on
+  staging; `2861d60` adds documents only.
+- **First release through `deploy-production.yml`** (DEC-263/DEC-288): run 51638263153, `verify` then `deploy`;
+  bundle-audit PASS (244 files, 0 maps, 0 secrets), no D1 migration, 11 tenants already current at v27, probes 6/6.
+  Repeated from this workspace after the deploy: probes 6/6, live version `62ad56e3` at 100%.
+- **Independent review:** agy (Gemini 4 Neon XHigh) gave CHANGES REQUIRED with 25 findings; none was judged to block
+  this release, because the P1 items already existed in production or were not worse than it. The fixes follow in the
+  next release.
+- **Not proven on a real order:** cancel read-back, a courier refusal (`status: "error"`), the ticket round-trip.
+- **Expected after the deploy:** the first polls move the backlog of delivered and returned parcels at once, and COD
+  risk counters follow.
 - **Rollback rule:** code-only and the previous Worker already runs schema v27, so `Rollback-Command` is safe.
