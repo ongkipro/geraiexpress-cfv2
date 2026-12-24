@@ -2700,3 +2700,11 @@ the rest. Each finding was checked in the code before it was changed.
   `00a2ddab-1977-47a3-81f1-8c13292ad5a9` from `799f263` via `--local-ci`: unit 343, Worker 613, bundle-audit PASS,
   e2e 227/227; no migration (11 tenants current at v27); probes 6/6. Rollback `9604e397`; D1 bookmark
   `0000230f-00000000-00005147-c13c291133d3001f2fefab4c6ae0aefd` read before the deploy.
+- TASK-763 (2026-12-24, R4): two audits, then fourteen lanes in isolated worktrees, each implemented by one agent and
+  reviewed by another, integrated by hand. Read-only production probes showed that `GET /order` has no `statusCategory`
+  and `history[]` no `status`, so polling, manual sync and Cek Resi had recorded nothing; the mock used the wrong shape, which
+  hid it. Integration also closed one gap between lanes: an INV the courier refused could still be re-quoted.
+  Not verified on a real order: cancel read-back, `status: "error"`, and the ticket round-trip.
+- Staging `345cd93` (TASK-763): hosted `ci.yml` run 51582867393 PASS (unit 390, Workers 687, Playwright incl. WebKit
+  iPhone); Worker `7d07dc86-8f25-400d-aa42-9deccc69aa50`; no D1 or tenant migration (2 tenants current at v27); probes PASS
+  5/5. Rollback `ea93a374`.
