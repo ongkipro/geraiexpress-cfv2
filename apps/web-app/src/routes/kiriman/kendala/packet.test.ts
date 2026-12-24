@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { appealText, claimText, type ClaimPacket } from "./packet"
+import { appealText, claimText, isLateClaim, receivedFor, withPhotos, type ClaimPacket } from "./packet"
 
 const P: ClaimPacket = {
-  slug: "8k4m2p7", kind: "rusak", deadline_at: Date.UTC(2026, 11, 20), note: "Dus penyok di satu sisi", awb_number: "JX0000000001", courier_code: "JT", mengantar_order_code: "MGT-1",
+  slug: "8k4m2p7", kind: "rusak", status: "draft", deadline_at: Date.UTC(2026, 11, 20), note: "Dus penyok di satu sisi", awb_number: "JX0000000001", courier_code: "JT", mengantar_order_code: "MGT-1",
   actual_weight_gram: 1200, billable_weight_gram: 2000, content_declaration_text: "Pakaian", cod_goods_amount_idr: 185000, issued_at: Date.UTC(2026, 11, 10), evidence: ["/a", "/b"],
 }
 
@@ -19,6 +19,25 @@ describe("claimText", () => {
     for (const line of ["Berat di loket: tidak tercatat", "Tanggal resi terbit: tidak tercatat", "Isi paket: tidak tercatat", "Batas pengajuan klaim: tidak diketahui", "Nilai barang COD: tidak ada", "Foto bukti: belum ada"]) expect(t).toContain(line)
     expect(t).not.toContain("Keterangan")
     expect(claimText({ ...P, cod_goods_amount_idr: null })).toContain("Nilai barang COD: tidak tercatat")
+  })
+})
+
+describe("the claim as a filled-in ticket", () => {
+  it("a lost parcel was not received; a damaged or incomplete one was", () => {
+    expect(["hilang", "rusak", "isi_kurang"].map(receivedFor)).toEqual(["not_received", "received", "received"])
+  })
+  it("the photo line names what is really attached and nothing else changes", () => {
+    const t = claimText({ ...P, note: "Foto bukti: dus penyok" })
+    expect(withPhotos(t, 2)).toBe(t)
+    expect(withPhotos(t, 1).split("\n").slice(-2)).toEqual(["Keterangan: Foto bukti: dus penyok", "Foto bukti: 1 lampiran, dikirim bersama pesan ini"])
+    expect(withPhotos(t, 0).split("\n").at(-1)).toBe("Foto bukti: belum ada")
+  })
+  it("late = expired here, or past the deadline; an unknown deadline is not late", () => {
+    const at = P.deadline_at!
+    expect(isLateClaim(P, at - 1)).toBe(false)
+    expect(isLateClaim(P, at)).toBe(true)
+    expect(isLateClaim({ status: "expired", deadline_at: null }, 0)).toBe(true)
+    expect(isLateClaim({ status: "draft", deadline_at: null }, at)).toBe(false)
   })
 })
 

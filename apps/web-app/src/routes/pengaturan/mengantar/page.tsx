@@ -11,6 +11,7 @@ import { Skeleton } from "../../../components/ui/skeleton"
 import { FormAlert } from "../../../components/auth/auth-card"
 import { TextField } from "../../../components/auth/text-field"
 import { api, ApiError } from "../../../lib/api"
+import { sellerWebUrl } from "../../../lib/mengantar-web"
 import { KYC_LABEL } from "../../../lib/status"
 import { ErrorState } from "../../../shell/states"
 import { refreshCounterStatus, useWorkspace } from "../../../shell/workspace"
@@ -362,7 +363,7 @@ export function PengaturanMengantarPage() {
     }
   }, [connected])
   const canByok = Boolean(data && ["existing_account_required", "byok_connected", "registration_pending"].includes(data.onboardingState ?? ""))
-  const sellerWebUrl = data?.environment === "sandbox" ? "https://sandbox.mengantar.com" : "https://app.mengantar.com"
+  const webUrl = sellerWebUrl(data?.environment)
   const showWebhookForm =
     webhookExpanded ||
     saved ||
@@ -532,7 +533,7 @@ export function PengaturanMengantarPage() {
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4 py-4 md:py-5">
-                  {!keyChange && data.onboardingState === "existing_account_required" ? <KeyTutorial sellerWebUrl={sellerWebUrl} email={data.sellerEmail ?? w.user.email} /> : null}
+                  {!keyChange && data.onboardingState === "existing_account_required" ? <KeyTutorial sellerWebUrl={webUrl} email={data.sellerEmail ?? w.user.email} /> : null}
                   <TextField
                     label={keyChange ? "API Key baru" : "API Key Mengantar"}
                     name="apiKey"
@@ -579,7 +580,7 @@ export function PengaturanMengantarPage() {
                   </CardTitle>
                   <CardDescription>Top-up saldo ongkir, pencairan COD, rekening bank, dan integrasi dikelola langsung di Seller Web Mengantar.</CardDescription>
                 </div>
-                <AnchorButton variant="outline" size="sm" href={sellerWebUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
+                <AnchorButton variant="outline" size="sm" href={webUrl} target="_blank" rel="noopener noreferrer" className="shrink-0">
                   Buka Mengantar <ExternalLinkIcon aria-hidden />
                 </AnchorButton>
               </CardHeader>

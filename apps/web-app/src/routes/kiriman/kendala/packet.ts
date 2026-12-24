@@ -4,6 +4,7 @@ import { claimKindLabel, courierLabel } from "../../../lib/status"
 export interface ClaimPacket {
   slug: string
   kind: string
+  status: string
   deadline_at: number | null
   note: string | null
   awb_number: string
@@ -22,6 +23,16 @@ const UNKNOWN = "tidak tercatat"
 const day = (ms: number | null) => (ms === null ? UNKNOWN : new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(ms))
 const gram = (g: number | null) => (g === null ? UNKNOWN : `${g.toLocaleString("id-ID")} gram`)
 
+const photoLine = (photos: number) => `Foto bukti: ${photos ? `${photos} lampiran, dikirim bersama pesan ini` : "belum ada"}`
+/** The same claim text (its last line names the photos) for the number of photos that are really attached. */
+export const withPhotos = (text: string, photos: number) => [...text.split("\n").slice(0, -1), photoLine(photos)].join("\n")
+
+/** What a claim ticket starts with: a lost parcel never arrived; a damaged or incomplete one did. The owner can change it. */
+export const receivedFor = (kind: string): "received" | "not_received" => (kind === "hilang" ? "not_received" : "received")
+
+/** Mengantar still takes a claim after the courier's deadline, with a warning. */
+export const isLateClaim = (p: Pick<ClaimPacket, "status" | "deadline_at">, now: number) => p.status === "expired" || (p.deadline_at !== null && p.deadline_at <= now)
+
 /** The claim as text for a Mengantar claim ticket. An unknown value says so; it is never shown as zero. */
 export function claimText(p: ClaimPacket): string {
   const cod = p.cod_goods_amount_idr
@@ -38,7 +49,7 @@ export function claimText(p: ClaimPacket): string {
     `Nilai barang COD: ${cod === null ? UNKNOWN : cod === 0 ? "tidak ada" : `Rp ${cod.toLocaleString("id-ID")}`}`,
     `Batas pengajuan klaim: ${p.deadline_at === null ? "tidak diketahui" : day(p.deadline_at)}`,
     ...(p.note ? [`Keterangan: ${p.note}`] : []),
-    `Foto bukti: ${p.evidence.length ? `${p.evidence.length} lampiran, dikirim bersama pesan ini` : "belum ada"}`,
+    photoLine(p.evidence.length),
   ].join("\n")
 }
 

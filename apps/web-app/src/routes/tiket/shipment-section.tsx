@@ -3,21 +3,21 @@ import { Link } from "@tanstack/react-router"
 import { PlusIcon, TicketIcon } from "lucide-react"
 import { SectionCard, StatusBadge } from "../../components/admin/page"
 import { Button } from "../../components/ui/button"
-import { claimLabel, isClaim, listTime, statusLabel, statusTone, subjectOf, type CanCreate, type Category, type TicketType } from "./model"
+import { claimLabel, isClaim, listTime, statusLabel, statusTone, subjectOf, type Category, type TicketType } from "./model"
 import { errorMessage, useNow, useShipmentTickets } from "./queries"
-import type { TicketShipment } from "./create-sheet"
+import type { TicketPrefill, TicketShipment } from "./create-sheet"
 
 // The create sheet is its own chunk: Detail Kiriman and Kendala & Klaim load it only when `Buat Tiket` is pressed.
 const LazyCreateSheet = lazy(() => import("./create-sheet").then((m) => ({ default: m.CreateTicketSheet })))
 
 /** Mounts the create sheet on first open (no chunk download before that). */
-export function CreateTicketLauncher({ shipment, canCreate, suggested, open, onOpenChange }: { shipment: TicketShipment; canCreate?: CanCreate | null; suggested?: { type: TicketType; category?: Category }; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function CreateTicketLauncher({ shipment, suggested, prefill, open, onOpenChange }: { shipment: TicketShipment; suggested?: { type: TicketType; category?: Category }; prefill?: TicketPrefill; open: boolean; onOpenChange: (o: boolean) => void }) {
   const [mounted, setMounted] = useState(open)
   if (open && !mounted) setMounted(true)
   if (!mounted) return null
   return (
     <Suspense fallback={null}>
-      <LazyCreateSheet open={open} onOpenChange={onOpenChange} shipment={shipment} canCreate={canCreate} suggested={suggested} />
+      <LazyCreateSheet open={open} onOpenChange={onOpenChange} shipment={shipment} suggested={suggested} prefill={prefill} />
     </Suspense>
   )
 }
@@ -64,7 +64,7 @@ export function ShipmentTicketsCard({ slug, courier, trackingId }: { slug: strin
           ))}
         </ul>
       )}
-      <CreateTicketLauncher open={open} onOpenChange={setOpen} shipment={{ slug, courier, trackingId }} canCreate={can ?? null} />
+      <CreateTicketLauncher open={open} onOpenChange={setOpen} shipment={{ slug, courier, trackingId }} />
     </SectionCard>
   )
 }
