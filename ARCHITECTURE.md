@@ -36,7 +36,7 @@ Server-rendered HTML                React 19 Vite SPA        Cookie-less · Queu
 │ Cloudflare D1 │    │ Durable Objects  │   │  Cloudflare R2   │      │ Cloudflare Queues + Cron       │
 │ Control plane │    │ `GeraiVaultDO`   │   │  Media Storage   │      │ • Queues: webhooks, bulk,      │
 │ • Users/Auth  │    │ (1 DO / Gerai)   │   │ • Outlet Logos   │      │   finance sync, hostnames      │
-│ • Tenants     │    │ • SQLite: ALL    │   │ • Scale Photos   │      │ • 15-min Invoice & Unpaid Sync │
+│ • Tenants     │    │ • SQLite: ALL    │   │ • Claim Evidence │      │ • 15-min Invoice & Unpaid Sync │
 │ • Hostnames   │    │   tenant tables  │   │ • Return Photos  │      │ • Status polling: DO alarms    │
 │ • Ship. index │    │ • Atomic Dispatch│   │ • Signed Manifest│      └────────────────────────────────┘
 └───────────────┘    └─────────┬────────┘   └──────────────────┘

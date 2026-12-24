@@ -68,11 +68,11 @@ layout for existing drafts.)*
 │ 3. PENGIRIM (`/kontak/pengirim`) & MASKING                 │ TOTAL BAYAR:               Rp  27.000   │
 │ Preset: [Standar] [● Dropship Toko] [Privasi COD] [Gerai]  │                                         │
 │ Kontak: [ Toko Hijab Nisa (WA Asli: 0812xxxx)          ▾ ] │ PEMBAYARAN MEJA KASIR                   │
-│                                                            │ [● Tunai] [QRIS] [Transfer] [Deposit]   │
+│                                                            │ [● Tunai] [QRIS] [Transfer]             │
 │ 4. PENERIMA (`/kontak/penerima`) & ISI PAKET               │ Diterima : [ Rp 50.000 ] → Kembali 23rb │
 │ HP  : [ 08xx-xxxx-8821 ] [🟢 Aman COD · 6x Sukses / 0 RTS] │                                         │
 │ Nama: [ Rina Kartika   ] Jln: [ Jl. Dago Asri No. 14...  ] │ CETAK: [● 10×15 Paket+Bukti] [Lainnya▾] │
-│ Isi : [ Pakaian (2 pcs)] [✓] Kardus M (+3rb) [📷 Foto Timb]│ [Pratinjau] [TANDAI LUNAS & CETAK]      │
+│ Isi : [ Pakaian (2 pcs)] [✓] Kardus M (+3rb)               │ [Pratinjau] [TANDAI LUNAS & CETAK]      │
 └────────────────────────────────────────────────────────────┴─────────────────────────────────────────┘
 ```
 

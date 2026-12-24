@@ -5,7 +5,8 @@
   relay co-hosts as one isolated, stateless Coolify container on the existing **`99ribu-prod`** Vultr instance; its
   Vultr **Reserved IPv4 `149.28.129.53`** is the egress address registered with Mengantar. The **simple push relay**
   (one HMAC secret) is unchanged. Options A/C below are kept as the record of how DEC-219/DEC-232 were decided.
-- **Status:** Design. Nothing in this document is deployed. Any action on a live server, DNS record, or
+- **Status:** Deployed. The relay has run on `99ribu-prod` since 2026-11-23 (TASK-601, `RELAY VERIFY PASS (6 checks)`;
+  runbook `docs/runbooks/partner-relay-production.md`). Any action on a live server, DNS record, or
   Mengantar production allowlist needs explicit owner approval at the time it is run.
 - **Scope boundary:** this spec changes nothing in the 99ribu applications that share the host. The relay shares no
   network, volume or secret with them; it only uses the host's egress address, after owner approval.
