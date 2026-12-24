@@ -128,3 +128,5 @@ export const statusColour = (s: string | null | undefined): StatusColour => (s ?
 export const shipmentColour = (dispatchState: string, status: string | null | undefined): StatusColour =>
   statusColour(dispatchState === "issued" ? status : dispatchState)
 
+/** Mengantar's KYC outcome for the seller account (Pengaturan › Mengantar, first-shipment card). */
+export const KYC_LABEL = { verified: "Terverifikasi", pending: "Sedang ditinjau Mengantar", unverified: "Belum diverifikasi", rejected: "Verifikasi ditolak" } as const

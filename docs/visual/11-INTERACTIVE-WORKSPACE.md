@@ -92,6 +92,13 @@ Beranda                                                Hari ini · WIB · Diperb
 - Columns: **Mendesak** (blocks money or a parcel now), **Hari ini** (counter work due today), **Menunggu orang
   lain** (Mengantar CS, couriers). An empty column says `Tidak ada` in one muted line. When every column is empty the
   card shows one line, `Semua beres. Mulai kiriman baru dari + Buat.`
+- **New gerai (owner only)**: until the first resi is ever issued (any period; a later cancel does not bring it back),
+  `Persiapan kiriman pertama` sits under `Perlu dikerjakan`, or takes its place while no queue is open, so an unprepared
+  gerai never reads `Semua beres`. Five rows: Mengantar connected · pickup address · Mengantar balance (Non-COD) · test
+  print · first resi. A row is ticked only when the server knows it is done; an unknown (`NULL`) balance says
+  `Saldo belum diketahui`, never Rp 0, and the test print is a link that is never ticked. An unverified KYC outcome is
+  one information line, never a blocker. The card waits while the Mengantar setup callout is shown; that callout then
+  stands alone, still without `Semua beres`. Kasir gets neither the card nor its data.
 - Figures: one row, not tiles. Kasir sees no money (server projection unchanged).
 - Phone: the three columns stack in that order, each row 44 px; figures wrap 2 per line; the chart sits behind
   `Tampilkan grafik`.

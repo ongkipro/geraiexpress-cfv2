@@ -127,6 +127,38 @@ describe("dashboard", () => {
     expect(ownerOnlyKeysIn(body)).toEqual([])
   })
 
+  it("first-shipment card: owner only, until the first resi ever; unknown vs empty balance; KYC as information", async () => {
+    type First = { data: { firstShipment?: { steps: Array<{ id: string; done: boolean | null }>; kycStatus: string | null } | null } }
+    const t = await checkoutGerai("dasborpertama")
+    const first = async (q = "") => ((await (await dash(t.cookie, q)).json()) as First).data.firstShipment
+    const saldo = async () => (await first())!.steps.find((x) => x.id === "saldo")!.done
+    const setBalance = (b: number | null) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE mengantar_connections SET synced_balance_idr = ?", b))
+    await setBalance(null)
+    expect(await first()).toMatchObject({ steps: [{ id: "mengantar", done: true }, { id: "profil", done: true }, { id: "saldo", done: null }, { id: "cetak", done: null }, { id: "kiriman", done: false }], kycStatus: null })
+    await setBalance(0)
+    expect(await saldo()).toBe(false)
+    await setBalance(250_000)
+    expect(await saldo()).toBe(true)
+    await env.DB.prepare("INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, external_user_id, seller_kyc_status, updated_at) VALUES (?1, 'sandbox', 'connected', ?1, 'unverified', ?2) ON CONFLICT(tenant_id) DO UPDATE SET onboarding_state = 'connected', seller_kyc_status = 'unverified'").bind(t.tenantId, Date.now()).run()
+    expect((await first())!.kycStatus).toBe("unverified")
+
+    // Kasir never receives the card (its balance step would tell whether the seller account is funded).
+    const k = await appUser("kasir.pertama@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    expect(await (await dash(k.cookie)).text()).not.toMatch(/firstShipment|hasIssued|aldo|balance|kyc/i)
+
+    // A draft does not end it; an issued resi does, for every period and also after it is cancelled.
+    const s = await readyInv(t)
+    expect(await first()).toBeTruthy()
+    await post(`/shipments/${s}/dispatch`, t.cookie, {})
+    expect(await first()).toBeUndefined()
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'cancelled', issued_at = ? WHERE slug = ?", Date.now() - 90 * 86_400_000, s))
+    expect(await first("?periode=hari-ini")).toBeUndefined()
+  })
+
   it("daily stats: pushed through the outbox as absolute rows; an older version never overwrites a newer one", async () => {
     const t = await checkoutGerai("dasborstats")
     const s = await readyInv(t)

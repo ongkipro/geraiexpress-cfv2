@@ -11,6 +11,8 @@ import { HOLD_WHERE, UNPAID_WHERE } from "../do/gerai-vault/listing"
 const ISSUED = "dispatch_state IN ('issued','provider_unpaid_hold') AND issued_at IS NOT NULL"
 
 export interface OwnerDashboard {
+  /** Any resi ever issued by this gerai, cancelled later or not — not period-bound. */
+  hasIssued: boolean
   kpi: {
     shipments: number
     shipmentsPrev: number
@@ -116,6 +118,7 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
   const sources = sql.exec<{ channel: string; shipments: number }>(`SELECT entry_channel AS channel, COUNT(*) AS shipments FROM shipments WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ? GROUP BY entry_channel ORDER BY shipments DESC`, p.fromMs, p.toMs).toArray()
 
   return {
+    hasIssued: sql.exec<{ x: number }>("SELECT EXISTS (SELECT 1 FROM shipments WHERE issued_at IS NOT NULL) AS x").one().x === 1,
     kpi: {
       shipments,
       shipmentsPrev: shipmentsIn(sql, prev.fromMs, prev.toMs),

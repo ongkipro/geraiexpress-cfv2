@@ -2,7 +2,7 @@
 // recheck is rate-limited, and the payload carries no money amounts or PII.
 import { env } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
-import { buildGeraiStatus, type StatusInputs } from "../../src/status/gerai"
+import { buildGeraiStatus, firstShipmentSteps, type StatusInputs } from "../../src/status/gerai"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { appGet, appPost, configureWebhook, seedConnected } from "../webhooks/helpers"
@@ -61,6 +61,22 @@ describe("buildGeraiStatus", () => {
     const dom = buildGeraiStatus({ ...base, domains: [{ hostname: "kirim.toko.id", state: "moved", lastCheckedAt: NOW }] })
     expect(dom.icon).toMatchObject({ tone: "problem", count: 1 })
     expect(dom.signals[3]).toMatchObject({ state: "degraded", recheck: "domain_check" })
+  })
+})
+
+describe("firstShipmentSteps", () => {
+  const ready = { onboardingState: "connected", outletReady: true, hasCoordinates: true, balanceIdr: 50_000 }
+  const saldo = (balanceIdr: number | null, onboardingState = "connected") => firstShipmentSteps({ ...ready, onboardingState, balanceIdr }).find((x) => x.id === "saldo")!
+  it("five steps; the test print and the first resi are never ticked", () => {
+    expect(firstShipmentSteps(ready).map((x) => [x.id, x.done])).toEqual([["mengantar", true], ["profil", true], ["saldo", true], ["cetak", null], ["kiriman", false]])
+    expect(firstShipmentSteps({ ...ready, onboardingState: null, outletReady: false }).slice(0, 2).map((x) => x.done)).toEqual([false, false])
+  })
+  it("a NULL balance is unknown, never an empty balance; no amount is printed", () => {
+    expect(saldo(null)).toMatchObject({ done: null, detail: expect.stringContaining("belum diketahui") as string })
+    expect(saldo(null, "not_connected").detail).toContain("setelah akun Mengantar terhubung")
+    expect(saldo(0)).toMatchObject({ done: false, detail: expect.stringContaining("Belum ada saldo") as string })
+    expect(saldo(-1).done).toBe(false)
+    expect(JSON.stringify(firstShipmentSteps(ready))).not.toMatch(/Rp|50/)
   })
 })
 

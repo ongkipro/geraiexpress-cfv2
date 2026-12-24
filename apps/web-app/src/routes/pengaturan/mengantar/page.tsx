@@ -11,6 +11,7 @@ import { Skeleton } from "../../../components/ui/skeleton"
 import { FormAlert } from "../../../components/auth/auth-card"
 import { TextField } from "../../../components/auth/text-field"
 import { api, ApiError } from "../../../lib/api"
+import { KYC_LABEL } from "../../../lib/status"
 import { ErrorState } from "../../../shell/states"
 import { refreshCounterStatus, useWorkspace } from "../../../shell/workspace"
 
@@ -46,8 +47,6 @@ interface Settings {
     checkedAt: number
   } | null
 }
-
-const KYC_LABEL = { verified: "Terverifikasi", pending: "Sedang ditinjau Mengantar", unverified: "Belum diverifikasi", rejected: "Verifikasi ditolak" } as const
 
 /** One line for the account cell: KYC outcome, then what is still unverified (email, HP). */
 function verificationLine(v: NonNullable<Settings["verification"]>): string {

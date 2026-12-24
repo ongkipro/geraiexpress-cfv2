@@ -58,11 +58,11 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
   const api = context.request
   await signupOwner(api, request)
 
-  // Empty gerai: one all-clear line, no columns.
+  // New gerai: the first-shipment checklist stands in for the empty queue (next test).
   await page.goto(`${APP}/`)
   const card = page.getByRole("region", { name: "Perlu dikerjakan" })
-  await expect(card.getByText("Semua beres. Mulai kiriman baru dari + Buat.")).toBeVisible()
-  await expect(card.getByRole("heading", { level: 3 })).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Persiapan kiriman pertama" })).toBeVisible()
+  await expect(card).toHaveCount(0)
   await expect(page.getByText(/Diperbarui \d{2}\.\d{2}/)).toBeVisible()
 
   // One unpaid INV: three columns in order; the row opens exactly the Belum Dibayar list.
@@ -117,6 +117,38 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
 
   await row.click()
   await expect(page).toHaveURL(/\/kiriman\?tab=belum-dibayar$/)
+})
+
+test("Beranda gerai baru: persiapan kiriman pertama hilang setelah resi pertama terbit", async ({ page, context, request }) => {
+  const api = context.request
+  await signupOwner(api, request)
+  await page.goto(`${APP}/`)
+  const first = page.getByRole("region", { name: "Persiapan kiriman pertama" })
+  const rows = first.getByRole("listitem")
+  await expect(rows).toHaveCount(5)
+  // Ticked steps are plain text; the balance was never synced, so it reads as unknown and not as Rp 0.
+  await expect(rows.nth(0)).toContainText("Selesai")
+  await expect(rows.nth(1)).toContainText("Selesai")
+  await expect(rows.nth(2)).toContainText("Saldo belum diketahui")
+  await expect(rows.nth(2)).not.toContainText("Rp")
+  await expect(first.getByRole("link")).toHaveCount(3)
+  await expect(first.getByRole("link", { name: /^Coba cetak label/ })).toHaveAttribute("href", "/pengaturan/printer")
+  await expect(first.getByRole("link", { name: /^Terbitkan resi pertama/ })).toHaveAttribute("href", "/kasir")
+  for (const l of await first.getByRole("link").all()) expect((await l.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await expect(page.getByText("Semua beres", { exact: false })).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+  // First resi issued: the card is gone for good; once that INV is paid and delivered the queue says all clear.
+  const slug = await seedUnpaid(api)
+  await page.reload()
+  const card = page.getByRole("region", { name: "Perlu dikerjakan" })
+  await expect(card).toBeVisible()
+  await expect(first).toHaveCount(0)
+  expect((await api.post(`${APP}/api/app/shipments/${slug}/payment`, { headers: { ...h, "idempotency-key": `e2eberanda${slug}` }, data: { method: "qris" } })).status()).toBe(200)
+  expect((await api.post(`${APP}/api/app/dev/provider-status`, { headers: h, data: { slug, category: "DELIVERED" } })).status()).toBe(200)
+  await page.reload()
+  await expect(card.getByText("Semua beres. Mulai kiriman baru dari + Buat.")).toBeVisible()
+  await expect(first).toHaveCount(0)
 })
 
 test("Beranda: Klaim sedang diproses membuka daftar yang hanya berisi klaim", async ({ page, context, request }, info) => {

@@ -34,6 +34,10 @@ test("API key Mengantar: arahan, tutorial, tersimpan, ganti pakai kode email", a
   await page.reload()
   await expect(page.getByText("Hubungkan akun Mengantar gerai")).toBeVisible()
   await expect(dialog).toHaveCount(0)
+  // The callout is the one next step: no checklist beside it, and an unconnected gerai never reads "Semua beres".
+  await expect(page.getByText("Belum ada kiriman", { exact: true })).toBeVisible()
+  await expect(page.getByText("Semua beres", { exact: false })).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Persiapan kiriman pertama" })).toHaveCount(0)
   await page.getByRole("link", { name: "Hubungkan Sekarang" }).click()
   await expect(page).toHaveURL(/\/pengaturan\/mengantar$/)
   await expect(page.getByText("Cara mengambil API Key")).toBeVisible()
@@ -62,4 +66,5 @@ test("API key Mengantar: arahan, tutorial, tersimpan, ganti pakai kode email", a
   await expect(page.getByRole("heading", { level: 1 }).first()).toBeVisible()
   await expect(page.getByText("Hubungkan akun Mengantar gerai")).toHaveCount(0)
   await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole("region", { name: "Persiapan kiriman pertama" }).getByRole("listitem").first()).toContainText("Selesai")
 })

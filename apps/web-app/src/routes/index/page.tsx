@@ -1,7 +1,7 @@
-import { courierLabel, statusColour, statusLabel } from "../../lib/status"
+import { courierLabel, KYC_LABEL, statusColour, statusLabel } from "../../lib/status"
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { ArrowRightIcon, BanknoteIcon, CalculatorIcon, CalendarClockIcon, ChartColumnIcon, ChevronRightIcon, CircleCheckIcon, ContactIcon, FileClockIcon, GaugeIcon, HourglassIcon, LayersIcon, ListChecksIcon, PackageIcon, PieChartIcon, ReceiptIcon, SearchIcon, TicketIcon, TriangleAlertIcon, TrophyIcon, TruckIcon, type LucideIcon, WalletIcon } from "lucide-react"
+import { ArrowRightIcon, BanknoteIcon, CalculatorIcon, CalendarClockIcon, ChartColumnIcon, ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, ClipboardCheckIcon, ContactIcon, FileClockIcon, GaugeIcon, HourglassIcon, LayersIcon, ListChecksIcon, PackageIcon, PieChartIcon, ReceiptIcon, SearchIcon, TicketIcon, TriangleAlertIcon, TrophyIcon, TruckIcon, type LucideIcon, WalletIcon } from "lucide-react"
 import { paramsOf, periodFromParams, previousOf, rangeLabel, type Period } from "@gx/domain/period"
 import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { api, ApiError } from "../../lib/api"
@@ -22,6 +22,8 @@ import { linkTo } from "../../components/admin/shell"
 // (Mendesak · Hari ini · Menunggu orang lain) → one row of linked figures (Estimasi Laba / Laba Kas apart) → stacked
 // Non-COD/COD chart → riwayat → courier performance. Kasir = the same card and its day figures, without money.
 interface OwnerData {
+  /** Any resi ever issued, not period-bound. */
+  hasIssued: boolean
   kpi: {
     shipments: number
     shipmentsPrev: number
@@ -51,7 +53,12 @@ interface CounterData {
   actions: { unpaid: number; unpaidHold: number; failed: number; readyForPickup: number; ticketsReplied: number }
   drafts: Array<{ slug: string; recipient: string | null; created_at: number }>
 }
-type Resp = { kind: "owner"; data: OwnerData; period: Period } | { kind: "counter"; data: CounterData; period: Period }
+/** Sent only until the gerai's first resi. `done: null` = the server does not know. */
+interface FirstShipment {
+  steps: Array<{ id: string; label: string; detail: string; done: boolean | null; to: string; ctaLabel: string }>
+  kycStatus: keyof typeof KYC_LABEL | null
+}
+type Resp = { kind: "owner"; data: OwnerData; period: Period; firstShipment?: FirstShipment | null } | { kind: "counter"; data: CounterData; period: Period }
 
 const nf = new Intl.NumberFormat("id-ID")
 const short = (n: number) => (Math.abs(n) >= 1_000_000 ? `Rp ${(n / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 2 })} jt` : rp(n))
@@ -144,6 +151,11 @@ function OwnerDashboard() {
     { label: "Dibayar", value: short(k.paidIdr) },
     { label: "Belum dibayar", value: short(k.unpaidIdr) },
   ]
+  // Until the first resi an empty queue is not shown ("Semua beres" would mislead); the checklist takes its place. While
+  // a Mengantar setup callout is up (shell), that callout is the one next step and the checklist waits.
+  const first = w.hints.mengantarSetup ? null : data.firstShipment
+  const work = ownerWork(d.actions)
+  const showWork = d.hasIssued || work.some((g) => g.items.some((x) => x.n > 0))
   const vs = `vs ${rangeLabel(previousOf(period))}`
   // A period figure opens the list on the same period; the `Perlu dikerjakan` counts are all-time and open it without one.
   const inPeriod = (to: string) => `${to}${to.includes("?") ? "&" : "?"}${new URLSearchParams(paramsOf(period)).toString()}`
@@ -274,7 +286,8 @@ function OwnerDashboard() {
       <div className={`flex flex-col gap-5 ${loading ? "opacity-75 transition-opacity" : ""}`}>
         {hero(heroStats)}
         <Shortcuts items={OWNER_SHORTCUTS} />
-        <MobileWork groups={ownerWork(d.actions)} />
+        {showWork ? <MobileWork groups={work} /> : null}
+        {first ? <FirstShipmentCard data={first} /> : null}
         <FigureRail label="Ringkasan periode" items={[
           { icon: PackageIcon, label: "Kiriman", value: `${nf.format(k.shipments)} paket`, to: inPeriod("/kiriman") },
           { icon: ReceiptIcon, label: "Belum dibayar", value: short(k.unpaidIdr), to: k.unpaidCount ? inPeriod("/kiriman?tab=belum-dibayar") : undefined, warn: k.unpaidCount > 0 },
@@ -294,7 +307,8 @@ function OwnerDashboard() {
           <Shortcuts items={OWNER_SHORTCUTS} />
         </>
       ) : header}
-      <WorkCard groups={ownerWork(d.actions)} />
+      {showWork ? <WorkCard groups={work} /> : null}
+      {first ? <FirstShipmentCard data={first} /> : null}
       {/* DEC-276: one row of linked figures (Jurnal clickable summary), not tiles. Estimasi Laba and Laba Kas stay two
           separate figures, never summed. */}
       <Figures label="Ringkasan periode">
@@ -432,6 +446,48 @@ function WorkCard({ groups }: { groups: WorkGroup[] }) {
           ))}
         </div>
       )}
+    </SectionCard>
+  )
+}
+
+/** `Persiapan kiriman pertama`: owner only, gone once the first resi is issued. Finished steps are plain text. */
+function FirstShipmentCard({ data }: { data: FirstShipment }) {
+  return (
+    <SectionCard
+      id="persiapan"
+      icon={ClipboardCheckIcon}
+      title="Persiapan kiriman pertama"
+      flush
+      footer={data.kycStatus && data.kycStatus !== "verified" ? (
+        <p className="text-xs text-muted-foreground">Verifikasi akun Mengantar: {KYC_LABEL[data.kycStatus]}. Ikuti petunjuk di Mengantar bila diminta.</p>
+      ) : undefined}
+    >
+      <ul className="divide-y divide-slate-100">
+        {data.steps.map((x) => {
+          const body = (
+            <>
+              {x.done ? <CircleCheckIcon aria-hidden className="size-5 shrink-0 text-safe" /> : <CircleDashedIcon aria-hidden className={`size-5 shrink-0 ${x.done === null ? "text-slate-400" : "text-warn"}`} />}
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-medium text-slate-900">{x.label}</span>
+                <span className="block text-xs text-muted-foreground">{x.detail}</span>
+                <span className="sr-only">{x.done ? "Selesai" : x.done === null ? "Tidak ditandai otomatis" : "Belum selesai"}</span>
+              </span>
+            </>
+          )
+          const row = "flex min-h-14 items-center gap-3 px-4 py-2.5 md:px-5"
+          return (
+            <li key={x.id}>
+              {x.done ? <div className={row}>{body}</div> : (
+                <Link {...(linkTo(x.to) as { to: string })} className={`${row} group transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset focus-visible:outline-none`}>
+                  {body}
+                  <span className="hidden shrink-0 text-sm font-medium text-primary md:inline">{x.ctaLabel}</span>
+                  <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-slate-300 group-hover:text-muted-foreground" />
+                </Link>
+              )}
+            </li>
+          )
+        })}
+      </ul>
     </SectionCard>
   )
 }
