@@ -2,6 +2,7 @@
 // search by INV/AWB/name/phone, period (created time, WIB bounds from the caller), courier and print filters, keyset
 // pagination, and the owner CSV. Pure SQL over this tenant object's tables.
 import { kendalaWhere } from "../exceptions"
+import { payableWhere } from "../payment"
 import { normalizeSlug } from "@gx/domain/slug"
 import { normalizePhone08 } from "@gx/domain/contacts"
 
@@ -14,7 +15,7 @@ const COURIER_REFUSED = "(s.dispatch_state = 'failed' AND s.mengantar_order_code
 /** Each tab is one SQL predicate over `shipments s`. Abandoned counter drafts never show (they have no AWB yet). */
 const TAB_WHERE_BASE: Record<Exclude<Tab, "kendala">, string> = {
   semua: "s.dispatch_state != 'draft'",
-  "belum-dibayar": `s.dispatch_state NOT IN ('draft','cancelled') AND NOT ${COURIER_REFUSED} AND s.counter_payment_status = 'unpaid'`,
+  "belum-dibayar": `s.dispatch_state != 'draft' AND ${payableWhere("s")} AND s.counter_payment_status = 'unpaid'`,
   "draf-qr": "s.dispatch_state = 'draft' AND s.entry_channel = 'minisite_qr'",
   "menunggu-saldo": "s.dispatch_state = 'provider_unpaid_hold'",
   pickup: "s.dispatch_state = 'issued' AND s.status = 'ready_for_pickup'",

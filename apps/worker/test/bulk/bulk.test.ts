@@ -283,6 +283,27 @@ describe("Paket Massal", () => {
     // Paid, so it is a real parcel even before the courier's number exists.
     await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, "bayar-loket-1")
     expect(await rows()).toEqual([[slug, null], [null, null], [slug, 1]])
+    // A row that still needs fixing (no weight) is compared by the same phone, however it was written.
+    const broken = [CSV.split("\r\n")[0]!, ...["0857-1234-8821", "+62 857 1234 8821", "nomor hilang"].map((p, i) => `Penerima ${i + 1},${p},Jl. Mawar No. ${i + 1},Tebet Barat,12810,Baju,,,,,,,`)].join("\r\n")
+    const second = ((await (await post("/bulk", t.cookie, { senderId: t.sender, csv: broken, serviceCode: "JT" })).json()) as { data: { id: string } }).data.id
+    const fix = (await view(t.cookie, second)).rows.map((r) => { const x = r as Row & { recent_slug: string | null; recipient_phone: string | null }; return [x.state, x.recent_slug, x.recipient_phone] })
+    expect(fix).toEqual([["needs_fix", slug, "085712348821"], ["needs_fix", slug, "085712348821"], ["needs_fix", null, "nomor hilang"]])
+  })
+
+  it("an INV whose cancel is not settled is left out of the batch bill and its payment, and stays payable once it is", async () => {
+    const t = await checkoutGerai("massalbatal")
+    const id = await seedBatch(t)
+    expect((await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })).status).toBe(200)
+    const [a, b] = (await view(t.cookie, id)).rows.map((r) => r.shipment_slug!)
+    const set = (slug: string, state: string) => runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE shipments SET dispatch_state = ?, updated_at = ? WHERE slug = ?", state, Date.now(), slug))
+    const totals = async () => ((await (await appGet(`/bulk/${id}`, t.cookie)).json()) as { data: { totals: { due: number; outstanding: number } } }).data.totals
+    const due = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ d: number }>("SELECT counter_due_idr AS d FROM shipments WHERE slug = ?", b!).one().d)
+    await set(a!, "cancel_unknown")
+    expect((await totals()).outstanding).toBe(due)
+    const paid = await post(`/bulk/${id}/pay`, t.cookie, { method: "qris", expectedTotalIdr: due }, "batchpay-batal")
+    expect(((await paid.json()) as { data: { paid: number; totalIdr: number } }).data).toMatchObject({ paid: 1, totalIdr: due })
+    await set(a!, "issued")
+    expect((await post(`/shipments/${a}/payment`, t.cookie, { method: "qris" }, "bayar-sisa-01")).status).toBe(200)
   })
 
   it("Catatan reaches the courier for a new and a known recipient, once, and stays off the contact", async () => {

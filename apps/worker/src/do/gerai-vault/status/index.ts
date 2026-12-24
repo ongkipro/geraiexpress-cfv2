@@ -185,6 +185,27 @@ export function readPolledOrder(order: OrderItem | null, now: number): PolledOrd
   return { entries, current: { category, mapped, eventAt, timeText: order!.lastStatusChange!, fromHistory: false } }
 }
 
+/** The courier has the parcel or finished with it: a cancel can no longer apply, so the order is live. */
+export const movedByCourier = (p: ProviderStatus | null): boolean => p !== null && p !== "ready_for_pickup" && p !== "cancelled"
+
+/** Closes the unknown cancel of an INV whose order turned out to be live. */
+export function closeUnknownCancel(sql: SqlStorage, slug: string, now: number): void {
+  sql.exec("UPDATE dispatch_journal SET state = 'failed', error = 'courier moved the parcel', updated_at = ? WHERE slug = ? AND op = 'cancel_order' AND state = 'unknown'", now, slug)
+}
+
+/**
+ * `cancel_unknown` and the courier moved the parcel: the INV is issued again (its label, status and return work). The
+ * courier's `CANCELED` settles nothing here (DEC-284). Without an AWB only a read-back can issue it: see
+ * `recordProviderObservation` and `recordPolledOrder`.
+ */
+export function settleMovedCancel(sql: SqlStorage, slug: string, now: number): boolean {
+  const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
+  if (s?.dispatch_state !== "cancel_unknown" || !s.awb_number || !movedByCourier(s.provider_status)) return false
+  setDispatchStatus(sql, slug, s.status, now, { dispatch_state: "issued" })
+  closeUnknownCancel(sql, slug, now)
+  return true
+}
+
 export type ObservationSource = "webhook" | "poll" | "local"
 
 /** Re-derives the effective status from both projections; republishes `shipment_index` only when it changed. */
@@ -255,6 +276,11 @@ export function recordProviderObservation(
     if (!current0 || compareKeys(keyOf(incoming0), keyOf(current0)) > 0) {
       sql.exec("UPDATE shipments SET provider_status = ?, last_provider_event_at = ?, last_provider_rank = ?, updated_at = ? WHERE slug = ?", input.mapped, Math.floor(input.eventAt / 60_000) * 60_000, PROVIDER_RANK[input.mapped], now, input.slug)
     }
+    // A held order whose cancel is unknown and that the courier moved was paid meanwhile: read it back now for its AWB.
+    if ((s as ShipmentRow & { dispatch_state: string }).dispatch_state === "cancel_unknown" && movedByCourier(input.mapped)) {
+      sql.exec("UPDATE shipments SET last_polled_at = NULL WHERE slug = ?", input.slug)
+      setTimer(sql, "status_poll", now, "earliest")
+    }
     return { recorded: true, changed: false, previousStatus: s.status, status: s.status }
   }
   const incoming: ProviderObservation = { status: input.mapped, eventAt: input.eventAt }
@@ -277,6 +303,7 @@ export function recordProviderObservation(
     },
     now,
   )
+  settleMovedCancel(sql, input.slug, now)
   return { recorded: true, changed: r.changed, previousStatus: s.status, status: r.status }
 }
 
@@ -306,11 +333,11 @@ export function flagStuck(sql: SqlStorage, now: number): number {
   return sql.exec("UPDATE shipments SET stuck_attention_at = ? WHERE status = 'in_transit' AND stuck_attention_at IS NULL AND last_provider_event_at < ? RETURNING slug", now, now - 48 * 3600_000).toArray().length
 }
 
-/** Shipments the polling floor should read, least recently polled first. */
+/** Shipments the polling floor should read, least recently polled first; also a held one whose cancel is unknown. */
 export function pollCandidates(sql: SqlStorage, limit: number): ShipmentRow[] {
   return sql
     .exec<ShipmentRow>(
-      `SELECT * FROM shipments WHERE status NOT IN ('delivered','cancelled','lost','rts_returned_to_sender','draft','issuing_in_flight','reconciliation_needed','provider_unpaid_hold') AND (awb_number IS NOT NULL OR mengantar_order_code IS NOT NULL)
+      `SELECT * FROM shipments WHERE (status NOT IN ('delivered','cancelled','lost','rts_returned_to_sender','draft','issuing_in_flight','reconciliation_needed','provider_unpaid_hold') OR (dispatch_state = 'cancel_unknown' AND awb_number IS NULL)) AND (awb_number IS NOT NULL OR mengantar_order_code IS NOT NULL)
        ORDER BY COALESCE(last_polled_at, 0) ASC LIMIT ?`,
       limit,
     )

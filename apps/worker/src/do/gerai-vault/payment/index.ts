@@ -25,6 +25,13 @@ export interface Receipt {
 
 const err = (status: number, code: string, message: string): { ok: false; error: PaymentError } => ({ ok: false, error: { status, code, message } })
 
+/**
+ * What a payment at the counter may be recorded for (alias `a`; `markPaid` enforces it, lists and batch bills use it):
+ * not a cancelled INV, not one whose cancel is still running or unknown, not one the courier refused for good.
+ */
+export const payableWhere = (a: string) =>
+  `(${a}.dispatch_state NOT IN ('cancelled','cancel_in_flight','cancel_unknown') AND NOT (${a}.dispatch_state = 'failed' AND ${a}.mengantar_order_code IS NOT NULL))`
+
 function existing(sql: SqlStorage, key: string): Receipt | null {
   return (sql.exec("SELECT * FROM counter_receipts WHERE idempotency_key = ?", key).toArray()[0] as unknown as Receipt) ?? null
 }
@@ -37,10 +44,17 @@ export function markPaid(
   now: number,
 ): { ok: true; value: Receipt; replayed: boolean } | { ok: false; error: PaymentError } {
   const prior = existing(sql, p.idempotencyKey)
-  if (prior) return prior.shipment_slug === p.slug && prior.event === "mark_paid" ? { ok: true, value: prior, replayed: true } : err(409, "IDEMPOTENCY_KEY_REUSED", "Permintaan ini sudah dipakai untuk transaksi lain.")
+  if (prior) {
+    if (prior.shipment_slug !== p.slug || prior.event !== "mark_paid") return err(409, "IDEMPOTENCY_KEY_REUSED", "Permintaan ini sudah dipakai untuk transaksi lain.")
+    // A late retry of a payment that was voided meanwhile records nothing, so it must not answer as paid.
+    if (sql.exec("SELECT 1 FROM counter_receipts WHERE voids_receipt_id = ?", prior.id).toArray().length > 0) return err(409, "PAYMENT_VOIDED", "Pembayaran ini sudah dibatalkan. Muat ulang halaman, lalu catat pembayaran baru.")
+    return { ok: true, value: prior, replayed: true }
+  }
   const s = sql.exec<{ counter_payment_status: string; counter_due_idr: number; dispatch_state: string; mengantar_order_code: string | null }>("SELECT counter_payment_status, counter_due_idr, dispatch_state, mengantar_order_code FROM shipments WHERE slug = ?", p.slug).toArray()[0]
   if (!s) return err(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
   if (s.dispatch_state === "cancelled") return err(409, "SHIPMENT_CANCELLED", "Kiriman sudah dibatalkan.")
+  // The parcel may already be deleted at Mengantar: no money is taken until the cancel is settled one way or the other.
+  if (s.dispatch_state === "cancel_in_flight" || s.dispatch_state === "cancel_unknown") return err(409, "CANCEL_UNRESOLVED", `Pembatalan INV ${p.slug.toUpperCase()} belum pasti, pembayaran belum dicatat. Buka halaman kiriman dan selesaikan pembatalannya dulu.`)
   // The courier refused this INV for good (spec 01 §3): no money is taken for a parcel that cannot leave under it.
   if (s.dispatch_state === "failed" && s.mengantar_order_code) return err(409, "REFUSED_ORDER_OPEN", "Kurir sudah menolak INV ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain.")
   // Money is never recorded for an INV that cannot be issued as priced: an unissued INV whose quote expired is re-quoted

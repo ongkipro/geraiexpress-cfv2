@@ -721,6 +721,13 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
   const [payErr, setPayErr] = useState<string | null>(null)
   const [payKey, setPayKey] = useState(newKey)
   const payCashNum = Number(payCash.replace(/\D/g, ""))
+  // The payment is on record although its answer was lost (the re-read says so): that attempt is over. Its dialog must
+  // not come back when the payment is voided, and its key must never be sent again.
+  if (s.counter_payment_status !== "unpaid" && payOpen) {
+    setPayOpen(false)
+    setPayErr(null)
+    setPayKey(newKey())
+  }
 
   const act: Act = async (fn, okText) => {
     if (pending) return false
