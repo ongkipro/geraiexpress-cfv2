@@ -564,11 +564,11 @@ export const GUIDES: Guide[] = [
     parts: [
       {
         steps: [
-          s(`Buka ${b("Kiriman")} lalu ${b("Kendala & Klaim")}. Pilih kelompok yang ingin diperiksa: ${b("Tidak Bergerak")}, ${b("Gagal Antar")}, ${b("Selisih Berat / Tujuan")}, ${b("Bisa Klaim")}, ${b("Status Bertentangan")}, atau ${b("Gagal Terbit / Diperiksa")}.`),
+          s(`Buka ${b("Kiriman")} lalu ${b("Kendala & Klaim")}. Pilih kelompok yang ingin diperiksa: ${b("Tidak Bergerak")}, ${b("Gagal Antar")}, ${b("Selisih Berat / Tujuan")}, ${b("Bisa Klaim")}, ${b("Status Bertentangan")}, atau ${b("Perlu Tindakan")}.`),
           s(`Pada tab ${b("Bisa Klaim")}, perhatikan tanda hitungan mundur batas klaim tiap ekspedisi supaya tidak lewat batas waktu.`),
-          s(`Tekan ${b("Ajukan Klaim")} untuk mengumpulkan keterangan dan foto bukti dalam draf. Setelah muncul tautan ${b("Paket klaim")}, buka lalu tekan ${b("Salin Paket Klaim")}.`),
-          s(`Pemilik menekan ${b("Buat Tiket")} pada kiriman itu, memilih ${b("Klaim Retur")} atau ${b("Klaim Rusak/Hilang")}, menempel isi paket klaim, melampirkan fotonya, lalu menekan ${b("Kirim ke Mengantar")}.`),
-          s(`Setelah tiket klaim terkirim, tekan ${b("Tandai Sudah Diajukan")}. Saat keputusan keluar, pemilik menandainya ${b("Disetujui")} atau ${b("Ditolak")}.`),
+          s(`Tekan ${b("Ajukan Klaim")} untuk mengumpulkan keterangan dan foto bukti dalam draf. Foto besar dikecilkan otomatis.`),
+          s(`Pemilik membuka ${b("Paket klaim")}, lalu menekan ${b("Siapkan Klaim ke Mengantar")}. Tiket klaim terbuka dengan pesan dan foto yang sudah terisi. Periksa isinya, lalu tekan ${b("Kirim ke Mengantar")}.`),
+          s(`Ikuti keputusan klaimnya di ${b("Tiket")}. Untuk klaim yang diajukan di luar aplikasi, tekan ${b("Tandai Sudah Diajukan")}, lalu pemilik menandainya ${b("Disetujui")} atau ${b("Ditolak")} saat keputusan keluar.`),
         ],
         shot: shot("kendala-1-daftar", "Halaman Kendala dan Klaim: tombol kategori kendala, lencana batas waktu Bisa Klaim, dan tombol Ajukan Klaim", "Pantau paket bermasalah sebelum batas klaim ekspedisi habis."),
       },
@@ -591,13 +591,14 @@ export const GUIDES: Guide[] = [
         steps: [
           s(`Buka ${b("Tiket")}, tekan ${b("Buat Tiket")}, lalu cari INV atau nomor resinya.`),
           s(`Pilih ${b("Masalah Pengiriman")} untuk paket tidak ada update, kirim ulang, tahan paket, atau pengembalian, lalu pilih ${b("Kategori")}. ${b("Klaim Retur")} dan ${b("Klaim Rusak/Hilang")} hanya bisa diajukan pemilik gerai.`),
-          s(`Tulis kendalanya di ${b("Pesan")}, minimal 30 karakter. Tambahkan lampiran bila ada, lalu tekan ${b("Kirim ke Mengantar")}.`),
+          s(`Tulis kendalanya di ${b("Pesan")}, minimal 30 karakter. Tambahkan lampiran bila ada (foto besar dikecilkan otomatis), lalu tekan ${b("Kirim ke Mengantar")}.`),
           s(`Periksa tab ${b("Perlu Dibalas")}. Buka tiketnya dan balas di sana supaya percakapan tetap dalam satu tempat.`),
         ],
       },
     ],
     tips: [
       "Jenis klaim tidak bisa dipilih? Alasannya tertulis di bawah pilihan itu, misalnya status kiriman belum memenuhi syarat.",
+      "Menutup atau memprioritaskan tiket dilakukan di dashboard Mengantar, bukan di aplikasi ini.",
       "Keputusan klaim ada di Mengantar dan ekspedisi. Jangan menjanjikan ganti rugi ke pelanggan sebelum ada keputusan.",
       "Masalah aplikasi atau akun GeraiExpress tidak lewat Tiket. Buka Bantuan & Panduan di aplikasi, lalu tekan Hubungi Bantuan.",
     ],
