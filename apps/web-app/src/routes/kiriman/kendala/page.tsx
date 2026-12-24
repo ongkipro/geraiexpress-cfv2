@@ -5,6 +5,7 @@ import { FreshLine } from "../../../components/admin/fresh-line"
 import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
+import { LinkButton } from "../../../components/admin/link-button"
 import { Button } from "../../../components/ui/button"
 import { Input } from "../../../components/ui/input"
 import { api, ApiError } from "../../../lib/api"
@@ -17,14 +18,14 @@ import { formatKg } from "@gx/domain/weight"
 import type { WeightAppeal } from "@gx/domain/claims"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 import { CreateTicketLauncher } from "../../tiket/shipment-section"
-import { suggestionFor } from "../../tiket/model"
+import { statusLabel, suggestionFor, type TicketType } from "../../tiket/model"
 import { AppealPanel, appealDeadline } from "./appeal"
 import { ClaimForm, PacketPanel } from "./claim"
 
 // `Kendala & Klaim` (spec 04 §3): five sub-filters, per-courier claim countdown chips (Mengantar help 8140017),
 // claim records with a ready-to-send packet, owner notes on `Status Bertentangan`.
 type Bucket = "tidak_bergerak" | "gagal_antar" | "selisih_berat" | "bisa_klaim" | "bertentangan" | "perlu_tindakan"
-interface Row { slug: string; awb: string | null; courier: string; status: string; recipient: string | null; last_scan_at: number | null; band: string | null; claim_kind: string | null; countdown: { label: string; tone: string; expired: boolean } | null; claim: { id: string; status: string } | null; adjustment_idr: number | null; actual_weight_gram: number | null; billable_weight_gram: number | null; weight_appeal: WeightAppeal | null; conflict_note: string | null }
+interface Row { slug: string; awb: string | null; courier: string; status: string; recipient: string | null; last_scan_at: number | null; band: string | null; claim_kind: string | null; countdown: { label: string; tone: string; expired: boolean } | null; claim: { id: string; status: string; ticketId: string | null } | null; tickets: Array<{ ticketId: string; type: TicketType; status: string }>; courier_note: { text: string; at: number } | null; adjustment_idr: number | null; actual_weight_gram: number | null; billable_weight_gram: number | null; weight_appeal: WeightAppeal | null; conflict_note: string | null }
 const BUCKETS: Array<{ id: Bucket; label: string }> = [
   { id: "tidak_bergerak", label: "Tidak Bergerak" },
   { id: "gagal_antar", label: "Gagal Antar" },
@@ -153,6 +154,10 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
   const [appealOpen, setAppealOpen] = useState(false)
   const appeal = r.awb && r.weight_appeal ? r.weight_appeal : null
   const due = appeal ? appealDeadline(appeal) : null
+  const suggestion = suggestionFor(bucket)
+  // One ticket per resi and type: an existing one is opened, never asked again.
+  const ticket = r.tickets.find((t) => t.type === suggestion.type)
+  const claimTicket = r.tickets.find((t) => t.type === "damaged")
   const bandLabel = r.band ? BAND[r.band] ?? r.band : null
   return (
     <Panel as="li" className="flex flex-col gap-2 md:p-4">
@@ -161,14 +166,23 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
         <span className="flex flex-wrap items-center gap-2">
           <span className="text-base md:text-sm text-muted-foreground tabular-nums">{courierLabel(r.courier)} · {r.awb ?? "—"} · {r.recipient ?? "—"}</span>
           {/* DEC-275, spec 04 §4.7: a Mengantar ticket for this INV, type suggested by the bucket (needs a resi). */}
-          {r.awb ? <Button variant="outline" size="sm" onClick={() => setTicketOpen(true)}>Buat Tiket</Button> : null}
+          {ticket ? (
+            <LinkButton to="/tiket/$ticketId" params={{ ticketId: ticket.ticketId } as never} variant="outline" size="sm">Lihat Tiket · {statusLabel(ticket.status)}</LinkButton>
+          ) : r.awb ? (
+            <Button variant="outline" size="sm" onClick={() => setTicketOpen(true)}>Buat Tiket</Button>
+          ) : null}
         </span>
       </div>
-      {r.awb ? <CreateTicketLauncher open={ticketOpen} onOpenChange={setTicketOpen} shipment={{ slug: r.slug, courier: r.courier, trackingId: r.awb }} suggested={suggestionFor(bucket)} /> : null}
+      {r.awb && !ticket ? <CreateTicketLauncher open={ticketOpen} onOpenChange={setTicketOpen} shipment={{ slug: r.slug, courier: r.courier, trackingId: r.awb }} suggested={suggestion} /> : null}
       <p className="text-base md:text-sm">
         Pindai terakhir {when(r.last_scan_at)}{bandLabel ? ` · tidak bergerak ${bandLabel}` : ""}
         {r.adjustment_idr ? <span className="font-medium"> · penyesuaian Mengantar {rp(r.adjustment_idr)}</span> : null}
       </p>
+      {bucket === "gagal_antar" ? (
+        <p className="text-base break-words md:text-sm">
+          {r.courier_note ? `Keterangan kurir: ${r.courier_note.text} · ${when(r.courier_note.at)}` : "Keterangan belum dikirim ekspedisi. Buka INV lalu tekan Sinkronkan Status."}
+        </p>
+      ) : null}
       {/* The outlet's own two figures to check the adjustment against; Mengantar does not report the courier's weight. */}
       {bucket === "selisih_berat" ? (
         <p className="text-base md:text-sm text-muted-foreground tabular-nums">
@@ -182,15 +196,17 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
         </div>
       ) : null}
       {appeal && appealOpen ? <AppealPanel r={r} appeal={appeal} /> : null}
-      {r.claim_kind ? (
+      {r.claim_kind && (r.claim || !claimTicket) ? (
         <div className="flex flex-wrap items-center gap-2">
-          {r.countdown ? <span className={`inline-flex h-8 items-center rounded-full px-3 text-base md:text-sm font-medium ${TONE[r.countdown.tone] ?? TONE.muted}`}>{r.countdown.expired ? "Kedaluwarsa" : `Bisa Klaim — ${r.countdown.label}`}</span> : null}
+          {/* The window is for filing: with a ticket the claim is filed and follows Mengantar (spec 04 §3.2). */}
+          {r.countdown && !claimTicket ? <span className={`inline-flex h-8 items-center rounded-full px-3 text-base md:text-sm font-medium ${TONE[r.countdown.tone] ?? TONE.muted}`}>{r.countdown.expired ? "Kedaluwarsa" : `Bisa Klaim — ${r.countdown.label}`}</span> : null}
           {r.claim ? (
             <>
               <span className="text-base md:text-sm">Klaim {claimKindLabel(r.claim_kind)}: {CLAIM_STATUS[r.claim.status] ?? r.claim.status}</span>
               <Button variant="ghost" className="text-primary" aria-expanded={packetOpen} onClick={() => setPacketOpen((x) => !x)}>Paket klaim</Button>
-              {r.claim.status === "draft" ? <Button variant="outline" disabled={busy} onClick={() => act(() => api(`/claims/${r.claim!.id}/status`, { body: { status: "submitted" } }), "Klaim ditandai sudah diajukan ke Mengantar.")}>Tandai Sudah Diajukan</Button> : null}
-              {owner && r.claim.status === "submitted" ? (
+              {claimTicket && claimTicket !== ticket ? <LinkButton to="/tiket/$ticketId" params={{ ticketId: claimTicket.ticketId } as never} variant="outline">Lihat Tiket</LinkButton> : null}
+              {r.claim.status === "draft" && !claimTicket ? <Button variant="outline" disabled={busy} onClick={() => act(() => api(`/claims/${r.claim!.id}/status`, { body: { status: "submitted" } }), "Klaim ditandai sudah diajukan ke Mengantar.")}>Tandai Sudah Diajukan</Button> : null}
+              {owner && r.claim.status === "submitted" && !claimTicket ? (
                 <>
                   <Button variant="outline" disabled={busy} onClick={() => setConfirmDecision("approved")}>Disetujui</Button>
                   <Button variant="ghost" disabled={busy} onClick={() => setConfirmDecision("rejected")}>Ditolak</Button>
@@ -237,8 +253,8 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
       </AlertDialog>
       {bucket === "bertentangan" && owner ? (
         <div className="flex flex-wrap items-end gap-2">
-          <label className="flex min-w-0 flex-1 flex-col gap-1 text-base md:text-sm">Catatan pengecekan (min. 3 karakter)<Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Contoh: sudah dikonfirmasi ke pengirim" /></label>
-          <Button variant="outline" disabled={busy || note.trim().length < 3} onClick={() => act(() => api(`/shipments/${r.slug}/conflict-note`, { body: { note: note.trim(), resolve: true } }), "Catatan disimpan dan kendala ditutup.")}>Simpan & Tutup</Button>
+          <label className="flex min-w-0 flex-1 flex-col gap-1 text-base md:text-sm">Catatan pengecekan (min. 5 karakter)<Input value={note} onChange={(e) => setNote(e.target.value)} maxLength={300} placeholder="Contoh: sudah dikonfirmasi ke pengirim" /></label>
+          <Button variant="outline" disabled={busy || note.trim().length < 5} onClick={() => act(() => api(`/shipments/${r.slug}/conflict-note`, { body: { note: note.trim(), resolve: true } }), "Catatan disimpan dan kendala ditutup.")}>Simpan & Tutup</Button>
         </div>
       ) : null}
     </Panel>
