@@ -20,11 +20,11 @@ type Method = (typeof METHODS)[number]
 export type DisplayLine = { kind: LineKind; label: string; amountIdr: number }
 /** Server-resolved display text (the Worker looks these up; the request only names ids). */
 export type DisplayResolved = { courier: string; destination: string | null }
-const ETA_RE = /^(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?\s*(hari|jam)$/i
-/** Mengantar's ETA ("2 - 3 hari") in one canonical form ("2-3 hari"); anything else is dropped. */
+const ETA_RE = /^(\d{1,2})(?:\s*[-–]\s*(\d{1,2}))?\s*(hari|days?|jam|hours?)$/i
+/** Mengantar's ETA ("2 - 3 hari", "1 - 2 Days") in one canonical Indonesian form ("2-3 hari"); anything else is dropped. */
 export function canonicalEta(v: unknown): string | null {
   const m = typeof v === "string" ? ETA_RE.exec(v.trim()) : null
-  return m ? `${m[1]}${m[2] ? `-${m[2]}` : ""} ${m[3]!.toLowerCase()}` : null
+  return m ? `${m[1]}${m[2] ? `-${m[2]}` : ""} ${/^(hari|day)/i.test(m[3]!) ? "hari" : "jam"}` : null
 }
 export type DisplayState =
   | { kind: "idle" }

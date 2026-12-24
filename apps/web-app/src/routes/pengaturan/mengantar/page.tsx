@@ -350,6 +350,18 @@ export function PengaturanMengantarPage() {
 
   const st = statusMeta(data)
   const connected = Boolean(data && (data.onboardingState === "connected" || data.onboardingState === "byok_connected"))
+  // A separate return address is set in Seller Web and only read here; an unknown answer shows nothing.
+  const [returnsElsewhere, setReturnsElsewhere] = useState(false)
+  useEffect(() => {
+    if (!connected) return
+    let live = true
+    api<{ different: boolean | null }>("/settings/mengantar/return-address")
+      .then((r) => live && setReturnsElsewhere(r.different === true))
+      .catch(() => undefined)
+    return () => {
+      live = false
+    }
+  }, [connected])
   const canByok = Boolean(data && ["existing_account_required", "byok_connected", "registration_pending"].includes(data.onboardingState ?? ""))
   const sellerWebUrl = data?.environment === "sandbox" ? "https://sandbox.mengantar.com" : "https://app.mengantar.com"
   const showWebhookForm =
@@ -428,6 +440,13 @@ export function PengaturanMengantarPage() {
                   {data.verification.active === false
                     ? "Mengantar menonaktifkan akun gerai ini, jadi kiriman baru tidak bisa dibuat. Hubungi Mengantar untuk alasannya."
                     : "Mengantar menolak verifikasi akun. Alasan dan langkah berikutnya ada di akun Mengantar Anda."}
+                </FormAlert>
+              </div>
+            ) : null}
+            {returnsElsewhere ? (
+              <div className="border-t border-slate-100 px-4 py-3 md:px-5">
+                <FormAlert tone="warn">
+                  Alamat jemput gerai di Mengantar memakai alamat retur terpisah. Paket retur JNE, SiCepat, SAP, dan SPX Express dikirim ke alamat itu, jadi tidak tiba di Meja Retur gerai. Agar retur kembali ke gerai, matikan alamat retur terpisah di Seller Web Mengantar; perubahan berlaku untuk kiriman berikutnya.
                 </FormAlert>
               </div>
             ) : null}

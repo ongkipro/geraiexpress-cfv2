@@ -7,7 +7,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
-import { mockCreated, mockDiscountExtraBps, mockFaults, mockLog, mockSeller, mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { mockAddresses, mockCreated, mockDiscountExtraBps, mockFaults, mockLog, mockSeller, mockUnsupported, resetMock } from "../../src/mengantar/mock"
 import { appGet, appPost } from "../webhooks/helpers"
 import { checkoutGerai, DEST, post, readyInv } from "../dispatch/helpers"
 
@@ -237,6 +237,80 @@ describe("pickup address recovery", () => {
     expect(mockLog.filter((l) => l.path === "/address" && l.method === "POST")).toHaveLength(1)
     const addr = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("SELECT mengantar_address_id FROM tenant_outlets WHERE is_default = 1").one())
     expect(addr.mengantar_address_id).not.toBe("bbbbbbbbbbbbbbbbbbbbbbbb")
+  })
+})
+
+describe("pickup booking follows the courier and the saved address", () => {
+  const addressId = (t: Awaited<ReturnType<typeof checkoutGerai>>) => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ id: string | null }>("SELECT mengantar_address_id AS id FROM tenant_outlets WHERE is_default = 1").one().id)
+
+  it("JNE books Monday and never reuses the Sunday slot another courier reserved", async () => {
+    const t = await checkoutGerai("mingguoff")
+    const jt = await readyInv(t)
+    const jne = await readyInv(t, { serviceCode: "JNE" })
+    // 2026-12-05 is a Saturday; 17:00 WIB is past the last same-day slot.
+    const sat = Date.UTC(2026, 11, 5, 10, 0)
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE quote_snapshots SET expires_at = ?", sat + 3_600_000))
+    expect(await t.vault.dispatchShipment(t.tenantId, jt, "u", sat)).toMatchObject({ ok: true })
+    expect(await t.vault.dispatchShipment(t.tenantId, jne, "u", sat)).toMatchObject({ ok: true })
+    expect(mockLog.filter((l) => l.path === "/time").map((l) => l.body.date)).toEqual(["12-06-2026", "12-07-2026"])
+  })
+
+  it("SiCepat without pickup at the origin: the card says drop-off and the order is booked as dropOff", async () => {
+    const t = await checkoutGerai("sicepatagen")
+    mockUnsupported.add("SiCepatPickup")
+    expect(card(await quote(t.cookie, { mode: "none" }), "SiCepat")).toMatchObject({ dropOffOnly: true })
+    // The cargo row carries no flag of its own, yet its order is booked as dropOff too: the counter must be told.
+    expect(card(await quote(t.cookie, { mode: "none", weightGram: 6000 }), "SiCepatCargo")).toMatchObject({ available: true, dropOffOnly: true })
+    const slug = await readyInv(t, { serviceCode: "SiCepat" })
+    expect((await dispatch(t, slug)).body.data).toMatchObject({ state: "issued" })
+    expect(sentOrder().pickup).toEqual({ type: "dropOff", address_id: expect.any(String) })
+    mockUnsupported.delete("SiCepatPickup")
+    const covered = await readyInv(t, { serviceCode: "SiCepat" })
+    expect((await dispatch(t, covered)).body.data).toMatchObject({ state: "issued" })
+    expect(sentOrder().pickup).toMatchObject({ type: "scheduledPickup" })
+  })
+
+  it("a drop-off refused with `Pickup address not found` registers the address again on the next issue", async () => {
+    const t = await checkoutGerai("agenhilang")
+    await appPost("/settings/couriers/JT", t.cookie, { pickupMode: "drop_off_only" })
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE tenant_outlets SET mengantar_address_id = 'bbbbbbbbbbbbbbbbbbbbbbbb'"))
+    const slug = await readyInv(t)
+    const r = await dispatch(t, slug)
+    expect(r.status).toBe(422)
+    expect(r.body.error?.message).toContain("Tekan sekali lagi untuk mendaftarkan ulang alamat gerai")
+    expect(await addressId(t)).toBeNull()
+    expect((await dispatch(t, slug)).body.data).toMatchObject({ state: "issued" })
+    expect(sentOrder().pickup.address_id).toBe(await addressId(t))
+  })
+
+  it("a new gerai name or WhatsApp number is sent to the same saved address; a failed update registers a new one", async () => {
+    const t = await checkoutGerai("kontakbaru")
+    expect((await dispatch(t, await readyInv(t))).body.data).toMatchObject({ state: "issued" })
+    const id = await addressId(t)
+    const puts = () => mockLog.filter((l) => l.method === "PUT")
+    const profile = { name: "Gerai Kontak", whatsapp: "081234567890", areaId: "5fc62f5df8f44b34aa4c0d8c", areaLabel: "Dago", street: "Jl. Dago No. 1" }
+    expect((await appPost("/settings/profile", t.cookie, profile)).status).toBe(200)
+    expect(puts()).toHaveLength(1)
+    expect(puts()[0]).toMatchObject({ path: `/address/${id}`, body: { PICKUP_NAME: "Gerai Kontak", PICKUP_PIC_PHONE: "081234567890" } })
+    expect(Object.keys(puts()[0]!.body).some((k) => /RETURN/i.test(k))).toBe(false)
+    expect(await addressId(t)).toBe(id)
+    // Saving without a contact change calls nothing.
+    expect((await appPost("/settings/profile", t.cookie, { ...profile, openingHours: "08.00-21.00" })).status).toBe(200)
+    expect(puts()).toHaveLength(1)
+    mockFaults.publicForbiddenOther = true
+    expect((await appPost("/settings/profile", t.cookie, { ...profile, whatsapp: "081299998888" })).status).toBe(200)
+    delete mockFaults.publicForbiddenOther
+    expect(await addressId(t)).toBeNull()
+  })
+
+  it("the owner is told when returns go to a separate address", async () => {
+    const t = await checkoutGerai("returpisah")
+    const read = async () => ((await (await appGet("/settings/mengantar/return-address", t.cookie)).json()) as { data: { different: boolean | null } }).data.different
+    expect(await read()).toBeNull()
+    expect((await dispatch(t, await readyInv(t))).body.data).toMatchObject({ state: "issued" })
+    expect(await read()).toBe(false)
+    mockAddresses.get((await addressId(t))!)!.isReturnDifferentFromPickup = true
+    expect(await read()).toBe(true)
   })
 })
 

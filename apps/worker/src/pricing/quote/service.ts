@@ -120,7 +120,8 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       if (!row) return void cards.push(unavailable({ ...base, unavailableReason: entry.booking_eco ? "J&T ECO tidak tersedia untuk rute ini." : "Layanan tidak tersedia untuk rute ini." }))
       if (input.dangerousGoods && row.dgSupported === false) return void cards.push(unavailable({ ...base, unavailableReason: "Kurir ini tidak menerima barang berbahaya untuk rute ini." }))
       base.eta = row.eta
-      base.dropOffOnly = base.dropOffOnly || row.unsupportedPickup
+      // A cargo row may not repeat the pickup flag, but the issue reads the courier's own row: same answer on both.
+      base.dropOffOnly = base.dropOffOnly || row.unsupportedPickup || (entry.service_class === "cargo" && pass1.get(weightKg)?.[entry.courier_code]?.unsupportedPickup === true)
       base.minipack = row.minipack === true
       // A Minipack row carries Minipack's own discount: the gerai's Lion rate does not cap it (cost = Mengantar's net).
       const rate = base.minipack ? null : (assigned.get(entry.service_code) ?? null)
@@ -128,6 +129,8 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       if (!p1) return void cards.push(unavailable({ ...base, unavailableReason: "Layanan tidak tersedia untuk rute ini." }))
       // A Minipack row carries Minipack's own discount, not the gerai's Lion rate: never fed to the discount verifier.
       if (p1.observedBps !== null && !base.minipack) observations.push({ serviceCode: entry.service_code, bps: p1.observedBps })
+      // The courier's own cargo minimum, when the estimate states one (kg, compared with the weight Mengantar receives).
+      if (entry.service_class === "cargo" && row.minimumWeightCargo !== null && weightKg < row.minimumWeightCargo) return void cards.push(unavailable({ ...base, unavailableReason: `Cargo kurir ini mulai ${row.minimumWeightCargo.toLocaleString("id-ID")} kg.` }))
       if (input.mode !== "none" && row.unsupportedCod) return void cards.push(unavailable({ ...base, unavailableReason: "COD tidak tersedia untuk rute ini." }))
       const blocked = input.mode !== "none" ? codBlocked.get(entry.courier_code) : undefined
       if (blocked) return void cards.push(unavailable({ ...base, unavailableReason: posCodMessage(blocked.cod_blocked_status, blocked.cod_delivered_rate) }))

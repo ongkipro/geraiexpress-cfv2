@@ -1418,6 +1418,13 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     await confirmPassword(c.env, userId, b.password, t)
     const result = await correctRegistration(c.env, { tenantId: m.tenantId, actorId: userId, sellerEmail: b.sellerEmail, picPhone: b.picPhone, consentMengantar: b.consentMengantar, now: t })
     return ok({ state: result.state, settings: await mengantarSettings(c.env, m.tenantId, c.req.url, now()) })
+    })
+  // Read live only when the owner opens the page: a separate return address is set in Seller Web, never here.
+  r("GET", "/settings/mengantar/return-address", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const x = await vaultFor(c.env, m.tenantId).returnsElsewhere(m.tenantId)
+    if (!x.ok) return vaultErr(x)
+    return ok({ different: x.value })
   })
   r("POST", "/settings/mengantar/webhook-secret", "app_owner", "role", async (c) => {
     const b = await body(c)

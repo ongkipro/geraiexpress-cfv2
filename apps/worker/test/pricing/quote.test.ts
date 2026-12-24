@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { hostCache } from "../../src/host/lookup"
-import { mockCodFeeUnstable, mockDiscountBps, mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { mockCargoMinKg, mockCodFeeUnstable, mockDiscountBps, mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { canonicalEta } from "../../src/do/gerai-vault/customer-display"
 import { buildCard, eligibleServices, priceOf } from "../../src/pricing/quote/engine"
 import { appUser } from "../onboarding/helpers"
 import { appPost, seedConnected } from "../webhooks/helpers"
@@ -92,6 +93,26 @@ describe("cargo, coverage and preferences", () => {
     expect(card(after, "pos")).toMatchObject({ available: false, unavailableReason: "Layanan tidak tersedia untuk rute ini." })
     expect(after.find((c) => c.serviceCode === "anteraja")).toBeUndefined()
     expect(after.find((c) => c.serviceCode === "ninja")).toBeUndefined()
+  })
+})
+
+describe("estimate fields read as documented", () => {
+  it("ETA: `-` falls back to estimatedDate and English days become Indonesian", async () => {
+    const t = await geraiWithOutlet("kuotaeta")
+    const r = (await quote(t.cookie, { mode: "none" })).body.data
+    const eta = (code: string) => (card(r.cards, code) as Card & { eta: string | null }).eta
+    expect([eta("JT"), eta("SiCepat"), eta("JNE")]).toEqual(["2-4 hari", "1-2 hari", "2-3 hari"])
+    expect(r.medals.tercepat).toBe("SiCepat")
+    expect([canonicalEta("undefined"), canonicalEta("-"), canonicalEta(""), canonicalEta("1 day"), canonicalEta("12 Hours")]).toEqual([null, null, null, "1 hari", "12 jam"])
+  })
+
+  it("a cargo service below the courier's own minimum is unavailable; at the minimum it is offered", async () => {
+    const t = await geraiWithOutlet("kuotacargo")
+    mockCargoMinKg.set("JNECargo", 10)
+    const at7 = (await quote(t.cookie, { mode: "none", weightGram: 7000 })).body.data.cards
+    expect(card(at7, "JNECargo")).toMatchObject({ available: false, unavailableReason: "Cargo kurir ini mulai 10 kg." })
+    expect(card(at7, "SiCepatCargo")).toMatchObject({ available: true })
+    expect(card((await quote(t.cookie, { mode: "none", weightGram: 10_000 })).body.data.cards, "JNECargo")).toMatchObject({ available: true })
   })
 })
 
