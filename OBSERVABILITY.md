@@ -68,7 +68,9 @@ probe line reaches it only after `pnpm deploy:prober`.
 error) at `error` severity and is retried; `attempts` above the consumer's `max_retries` means Cloudflare dropped it. No
 alert and no dead-letter queue: a message only points at stored state, and a lost one is repaired or watched from that
 state — webhooks by the inbox alarm and `webhook_inbox_age`, finance by the next cron and `finance_sync_age`, custom domains
-by the 10-min poll, Paket Massal by the batch screen (it queues a step again after 5 min without progress).
+by the 10-min poll, Paket Massal when the batch is next read by the screen or the API (a step without progress for
+5 min is queued again; nothing watches a batch that nobody opens). A step that only waits (throttled, object not ready)
+is retried without an event.
 
 **Alert channel (TASK-110):** the Worker's `*/5` cron runs the operator checks in `apps/worker/src/telemetry/checks.ts`
 and sends each alert once per 30 min per key (`alert_state` in D1) to the `ALERT_WEBHOOK_URL` secret; without it the

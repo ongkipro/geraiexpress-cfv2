@@ -424,12 +424,15 @@ export async function recordObservations(env: Env, batch: { tenantId: string; ob
   })
   if (!writes.length) return states
   const res = await env.DB.batch(writes.map((w) => w.stmt))
+  const alerts: Alert[] = []
   for (const [i, w] of writes.entries()) {
     // A rule edited meanwhile (optimistic lock lost): this observation belongs to the old rule — no alert, no state.
     const applied = (res[i]!.meta.changes ?? 0) === 1
     states.set(w.rule.service_code, applied ? w.next : w.rule.verification_state)
-    if (applied && w.alert) await sendAlert(env, w.alert, batch.now)
+    if (applied && w.alert) alerts.push(w.alert)
   }
+  // Together, not in turn: a quote waits for this, and one slow or failed delivery must not hold back or drop the rest.
+  await Promise.allSettled(alerts.map((a) => sendAlert(env, a, batch.now)))
   return states
 }
 

@@ -65,9 +65,11 @@ const CHECK_CHUNK = 10
 export async function checkBatch(env: Env, tenantId: string, batchId: string, now: number = Date.now()): Promise<{ more: boolean; checked: number }> {
   const vault = vaultFor(env, tenantId)
   const o = await vault.defaultOutlet(tenantId)
-  const origin = o.ok ? o.value?.areaId : null
+  // Not ready (a deploy still rolling out, a migration in recovery) is not an answer about the rows: the step is
+  // retried, never dropped, and never read as "no pickup point".
+  if (!o.ok) return { more: o.refused === "TENANT_NOT_READY", checked: 0 }
+  const origin = o.value?.areaId
   const pending = await vault.bulkPending(tenantId, batchId, CHECK_CHUNK)
-  // An object being migrated is ready again shortly: the step is retried, not dropped.
   if (!pending.ok) return { more: pending.refused === "TENANT_NOT_READY", checked: 0 }
   if (!pending.value) return { more: false, checked: 0 }
   const { codFeeMode, serviceCode, rows } = pending.value

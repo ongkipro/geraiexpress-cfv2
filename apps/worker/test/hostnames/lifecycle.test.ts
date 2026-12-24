@@ -159,6 +159,15 @@ describe("custom domain lifecycle", () => {
     const busy = { create: async () => Promise.reject(new CfError(429, [], "rate limited")) } as unknown as SaasClient
     await expect(createAtCloudflare(env, "hilang.tokopoll.id", t0, busy)).rejects.toThrow("rate limited")
     expect((await row("hilang.tokopoll.id"))!.state).toBe("pending")
+    // Two deliveries of one create: the other stored its id while ours was refused as a duplicate.
+    const duplicate = {
+      create: async () => {
+        await env.DB.prepare("UPDATE tenant_hostnames SET cf_custom_hostname_id = 'cf-lain' WHERE hostname = 'hilang.tokopoll.id'").run()
+        throw new CfError(409, [1406], "Duplicate custom hostname found.")
+      },
+    } as unknown as SaasClient
+    expect(await createAtCloudflare(env, "hilang.tokopoll.id", t0, duplicate)).toBe("skipped")
+    expect(await row("hilang.tokopoll.id")).toMatchObject({ state: "pending", cf_custom_hostname_id: "cf-lain", verification_errors_json: null })
   })
 
   it("reaper: pending/failed ≥ 7 days and moved are deleted at Cloudflare and purged; younger pending and active stay", async () => {

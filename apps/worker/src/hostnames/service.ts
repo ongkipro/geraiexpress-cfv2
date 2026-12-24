@@ -141,8 +141,9 @@ export async function createAtCloudflare(env: Env2, hostname: string, now: numbe
   } catch (e) {
     // 1406 = already exists in the zone (a previous attempt succeeded but we lost the reply, or another account
     // holds it): record and let the owner see the remedy instead of retrying forever.
+    // Never over a row that a concurrent delivery of the same message already completed.
     if (e instanceof CfError && e.status >= 400 && e.status < 500 && e.status !== 429) {
-      await env.DB.prepare("UPDATE tenant_hostnames SET state = 'failed', state_changed_at = ?1, verification_errors_json = ?2, last_checked_at = ?1 WHERE hostname = ?3 AND state = 'pending'").bind(now, JSON.stringify([e.message.slice(0, 200)]), hostname).run()
+      await env.DB.prepare("UPDATE tenant_hostnames SET state = 'failed', state_changed_at = ?1, verification_errors_json = ?2, last_checked_at = ?1 WHERE hostname = ?3 AND state = 'pending' AND cf_custom_hostname_id IS NULL").bind(now, JSON.stringify([e.message.slice(0, 200)]), hostname).run()
       emit("hostname.lifecycle", { state: "create_failed" }, { status: e.status }, { env: env.GX_ENV, severity: "warn" })
       return "skipped"
     }

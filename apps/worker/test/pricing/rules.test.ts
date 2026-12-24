@@ -184,6 +184,28 @@ describe("verification (fake clock)", () => {
     for (const s of services.filter((x) => x !== "JNE")) expect(await ruleOf(g.tenantId, s), s).toMatchObject({ verification_state: "sesuai", observed_bps: 2500 })
   })
 
+  it("one alert that cannot be sent neither fails the write nor drops the other services' alerts", async () => {
+    const g = await approved("tarifalarm")
+    await env.DB.prepare("UPDATE tenant_discount_rules SET verification_state = 'sesuai', assigned_bps = 2500, updated_by = 'admin' WHERE tenant_id = ?").bind(g.tenantId).run()
+    let claims = 0
+    const db = new Proxy(env.DB, {
+      get(target, prop) {
+        if (prop === "prepare")
+          return (q: string) => {
+            if (q.includes("INTO alert_state") && ++claims === 1) throw new Error("D1 busy")
+            return target.prepare(q)
+          }
+        const v = Reflect.get(target, prop)
+        return typeof v === "function" ? v.bind(target) : v
+      },
+    })
+    const observed = ["JNE", "SiCepat", "JT"].map((serviceCode) => ({ serviceCode, bps: 1000 }))
+    const states = await recordObservations({ ...env, DB: db }, { tenantId: g.tenantId, observed, now: Date.now(), scheduled: false })
+    expect([...states.values()]).toEqual(["selisih", "selisih", "selisih"])
+    const sent = await env.DB.prepare("SELECT alert_key FROM alert_state WHERE instr(alert_key, ?) = 1 ORDER BY alert_key").bind(`discount_selisih.${g.tenantId.toLowerCase()}.`).all<{ alert_key: string }>()
+    expect(sent.results.map((r) => r.alert_key.split(".").at(-1))).toEqual(["jt", "sicepat"])
+  })
+
   it("a cargo fixture whose regular and cargo discounts differ verifies strictly against an admin-edited cargo value", async () => {
     expect(observedBpsOf("cargo", { price: 60000, discount: 0, discountPercent: 0, cargoPrice: 60000, cargoDiscount: 15000 })).toBe(2500)
     expect(observedBpsOf("regular", { price: 60000, discount: 0, discountPercent: 0, cargoPrice: 60000, cargoDiscount: 15000 })).toBe(0)

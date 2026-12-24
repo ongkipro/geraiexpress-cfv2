@@ -81,6 +81,15 @@ describe("Paket Massal", () => {
     expect(await step("check")).toEqual(["retry"])
     expect(await step("dispatch")).toEqual(["retry"])
     await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE schema_version SET state = 'ok'"))
+    // Not ready for the outlet, ready again for the rows: no row is told that the pickup point is missing.
+    const applied: number[] = []
+    const flapping = {
+      defaultOutlet: async () => ({ ok: false, refused: "TENANT_NOT_READY" }),
+      bulkPending: async () => ({ ok: true, value: { codFeeMode: "none", serviceCode: "JT", rows: [{ row_no: 1 }] } }),
+      bulkApplyCheck: async (_t: string, _b: string, rowNo: number) => void applied.push(rowNo),
+    }
+    expect(await checkBatch({ ...env, GERAI_VAULT: { getByName: () => flapping } } as unknown as Env, t.tenantId, id)).toEqual({ more: true, checked: 0 })
+    expect(applied).toEqual([])
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
     const broken = { ...env, GERAI_VAULT: { getByName: () => { throw new Error("overloaded") } } } as unknown as Env
     const out: string[] = []
