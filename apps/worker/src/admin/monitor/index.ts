@@ -50,11 +50,17 @@ export function registerMonitor(app: Hono<any>): void {
   })
 
   r("GET", "/pengawasan/antrean", "owner_aal2", async (c) => {
+    // Counts only, no shipment ids or PII: which gerai is waiting, on what and since when (oldest first).
     const rows = await c.env.DB.prepare(
-      `SELECT s.status, COUNT(*) AS n FROM shipment_index s WHERE s.status IN ('reconciliation_needed','provider_unpaid_hold','issuing_in_flight') GROUP BY s.status`,
-    ).all<{ status: string; n: number }>()
+      `SELECT t.slug AS tenant_slug, t.name AS tenant_name, s.status, COUNT(*) AS n, MIN(s.updated_at) AS oldest_at
+       FROM shipment_index s LEFT JOIN tenants t ON t.id = s.tenant_id
+       WHERE s.status IN ('reconciliation_needed','provider_unpaid_hold','issuing_in_flight') GROUP BY s.tenant_id, s.status ORDER BY oldest_at`,
+    ).all<{ tenant_slug: string | null; tenant_name: string | null; status: string; n: number; oldest_at: number }>()
+    const totals = new Map<string, number>()
+    for (const x of rows.results) totals.set(x.status, (totals.get(x.status) ?? 0) + x.n)
+    const tenants = rows.results.filter((x) => x.tenant_slug)
     const webhookIssues = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_discount_rules WHERE verification_state = 'selisih'").first<{ n: number }>()
-    return ok({ queues: rows.results, discountMismatch: webhookIssues?.n ?? 0 })
+    return ok({ queues: [...totals].map(([status, n]) => ({ status, n })), tenants: tenants.slice(0, 50), tenantRows: tenants.length, discountMismatch: webhookIssues?.n ?? 0 })
   })
 
   // `Jalankan Sync Keuangan Semua Gerai` (DEC-244): the same fan-out as the 15-minute cron, on demand. Each gerai

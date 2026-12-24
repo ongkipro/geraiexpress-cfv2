@@ -50,6 +50,47 @@ describe("Ringkasan", () => {
   })
 })
 
+describe("Ringkasan and Pengawasan name what is wrong", () => {
+  it("held shipments turn the landing verdict to attention, like the topbar, and are listed per gerai", async () => {
+    const g = await approved("tertahansatu")
+    const at = Date.now() - 3600_000
+    await env.DB.batch(
+      ["aa11111", "aa22222"].map((slug, i) =>
+        env.DB.prepare("INSERT INTO shipment_index (tenant_id, slug, status, created_at, updated_at, version) VALUES (?, ?, 'provider_unpaid_hold', ?, ?, 1)").bind(g.tenantId, slug, at, at + i),
+      ),
+    )
+    const o = ((await (await ownerGet("/overview", g.admin)).json()) as { data: { kpi: Record<string, unknown>; signals: Array<{ id: string }>; icon: { tone: string; count: number } } }).data
+    const h = ((await (await ownerGet("/sistem/kesehatan", g.admin)).json()) as { data: { icon: { count: number } } }).data
+    expect(o.kpi).toMatchObject({ health: "attention", stuck_shipments: 2 })
+    expect(o.signals.map((s) => s.id)).toContain("diskon")
+    expect(o.icon.count).toBe(h.icon.count)
+    const q = ((await (await ownerGet("/pengawasan/antrean", g.admin)).json()) as { data: { queues: unknown[]; tenants: unknown[] } }).data
+    expect(q.queues).toContainEqual({ status: "provider_unpaid_hold", n: 2 })
+    expect(q.tenants).toContainEqual({ tenant_slug: "tertahansatu", tenant_name: "Berkah Jaya Cell", status: "provider_unpaid_hold", n: 2, oldest_at: at })
+  })
+
+  it("the directory filters by frozen and pending registration", async () => {
+    const a = await approved("saringbeku")
+    const b = await approved("saringtunda")
+    await env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = ?").bind(a.tenantId).run()
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'registration_unknown' WHERE tenant_id = ?").bind(b.tenantId).run()
+    const slugs = async (status: string) => ((await (await ownerGet(`/gerai?q=saring${status}`, a.admin)).json()) as { data: { items: Array<{ slug: string }> } }).data.items.map((x) => x.slug).sort()
+    expect(await slugs("")).toEqual(["saringbeku", "saringtunda"])
+    expect(await slugs("&status=dibekukan")).toEqual(["saringbeku"])
+    expect(await slugs("&status=tertunda")).toEqual(["saringtunda"])
+  })
+
+  it("the discount list counts regular services above the partner master, never cargo", async () => {
+    const g = await approved("marginsatu")
+    const count = async () => ((await (await ownerGet("/tarif/gerai", g.admin)).json()) as { data: { items: Array<{ id: string; margin_negatif: number }> } }).data.items.find((x) => x.id === g.tenantId)!.margin_negatif
+    expect(await count()).toBe(0)
+    await env.DB.prepare("UPDATE tenant_discount_rules SET assigned_bps = 9000 WHERE tenant_id = ? AND service_class = 'cargo'").bind(g.tenantId).run()
+    expect(await count()).toBe(0)
+    await env.DB.prepare("UPDATE tenant_discount_rules SET assigned_bps = 9000 WHERE tenant_id = ? AND service_code = 'JNE'").bind(g.tenantId).run()
+    expect(await count()).toBe(1)
+  })
+})
+
 describe("Radar Risiko COD (risk_review + recent TOTP + audited read)", () => {
   it("phone is hashed server-side; counts per tenant; the read is audited with the reason and no phone", async () => {
     const g = await approved("risikosatu")
@@ -92,6 +133,23 @@ describe("Sistem & Audit", () => {
     expect(none).toEqual([])
     const h = await (await ownerGet("/sistem/kesehatan", admin)).text()
     expect(h).not.toMatch(/test-relay-secret|test-partner-secret|KEY-|MOCK-/)
+  })
+
+  it("older audit pages neither skip nor repeat rows written in the same millisecond", async () => {
+    const admin = await adminSession()
+    const t = Date.now() - 1000
+    const ids = ["p-1", "p-2", "p-3", "p-4", "p-5"]
+    await env.DB.batch(ids.map((id) => env.DB.prepare("INSERT INTO audit_logs (id, at, actor_type, actor_id, action, reason) VALUES (?, ?, 'system', 'x', 'uji.halaman', 'uji')").bind(id, t)))
+    type Page = { items: Array<{ id: string; at: number }>; hasMore: boolean }
+    const seen: string[] = []
+    let cursor = ""
+    for (let i = 0; i < 3; i++) {
+      const p = ((await (await ownerGet(`/sistem/audit?action=uji.halaman&limit=2${cursor}`, admin)).json()) as { data: Page }).data
+      seen.push(...p.items.map((x) => x.id))
+      expect(p.hasMore).toBe(i < 2)
+      cursor = `&before=${p.items.at(-1)!.at}&before_id=${p.items.at(-1)!.id}`
+    }
+    expect(seen).toEqual([...ids].reverse())
   })
 
   it("Rotasi Kunci Seller needs a reason, uses the fence and audits", async () => {

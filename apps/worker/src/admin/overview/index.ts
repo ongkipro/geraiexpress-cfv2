@@ -3,7 +3,7 @@
 import type { Hono } from "hono"
 import { register } from "../../api/registry"
 import { ownerGuard, type OwnerCtx } from "../../api/owner"
-import { quotaFor } from "../../do/partner-quota"
+import { platformHealth } from "../audit"
 import { ok } from "../../http/envelope"
 
 const WIB = 7 * 3600_000
@@ -17,7 +17,7 @@ export function registerOverview(app: Hono<any>): void {
     const now = Date.now()
     const today = wibDayStart(now)
     const from = today - 13 * DAY
-    const [kpi, trend, alerts, quota] = await Promise.all([
+    const [kpi, trend, alerts, health] = await Promise.all([
       ctx.env.DB.prepare(
         `SELECT (SELECT COUNT(*) FROM tenants WHERE status = 'active') AS active_tenants,
                 (SELECT COUNT(*) FROM shipment_index WHERE created_at >= ?1) AS shipments_today,
@@ -33,11 +33,17 @@ export function registerOverview(app: Hono<any>): void {
         .bind(from)
         .all<{ day: number; n: number }>(),
       ctx.env.DB.prepare("SELECT alert_key, last_sent_at, count FROM alert_state WHERE last_sent_at >= ? ORDER BY last_sent_at DESC LIMIT 20").bind(now - 7 * DAY).all<{ alert_key: string; last_sent_at: number; count: number }>(),
-      quotaFor(ctx.env).usage(now).catch(() => null),
+      // One verdict for the landing page, the topbar icon and `Sistem & Audit` (DEC-244).
+      platformHealth(ctx.env, now),
     ])
     const byDay = new Map(trend.results.map((r) => [r.day, r.n]))
     const series = Array.from({ length: 14 }, (_, i) => ({ day: from + i * DAY, shipments: byDay.get(from + i * DAY) ?? 0 }))
-    const issues = (kpi?.tenants_in_recovery ?? 0) + (kpi?.onboarding_stuck ?? 0) + (kpi?.email_failed_7d ?? 0)
-    return ok({ kpi: { ...kpi, health: issues === 0 ? "ok" : "attention", partnerQuota: quota }, series, alerts: alerts.results })
+    return ok({
+      kpi: { ...kpi, stuck_shipments: health.stuckShipments, health: health.overall.tone === "healthy" ? "ok" : "attention", partnerQuota: health.partnerQuota },
+      series,
+      alerts: alerts.results,
+      signals: health.signals.filter((s) => s.state === "degraded").map(({ id, title, detail }) => ({ id, title, detail })),
+      icon: health.icon,
+    })
   })
 }
