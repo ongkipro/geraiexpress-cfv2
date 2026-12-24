@@ -7,7 +7,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
-import { COD_SCRIPT, favicon, MENU_SCRIPT, VALIDATION_SCRIPT } from "../../src/minisite/html"
+import { COD_SCRIPT, favicon, MENU_SCRIPT, turnstile, TURNSTILE_SCRIPT, VALIDATION_SCRIPT } from "../../src/minisite/html"
 import { checkoutGerai, DEST, ORIGIN, post } from "../dispatch/helpers"
 import { APP } from "../webhooks/helpers"
 
@@ -283,6 +283,30 @@ describe("mini-site identity (DEC-247)", () => {
       expect(h, p).not.toMatch(/GeraiExpress/)
       expect(h, p).toContain('<footer><div class="wrap"><span>msidfoot</span>')
     }
+  })
+
+  it("a refused human check on a custom domain stays refused and links to the same page on the tenant-zone host", async () => {
+    const t = await site("msidwidget")
+    await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, created_at, activated_at) VALUES ('kirim.tokowidget.id', ?1, 'custom', 'primary', 'active', 1, 1)").bind(t.tenantId).run()
+    hostCache.clear()
+    const own = "http://kirim.tokowidget.id"
+    const zone = "http://msidwidget.geraimitra.localhost"
+    const quote = await postForm(`${own}/`, { destId: DEST, destLabel: "Tebet", weight: "1", unit: "kg" })
+    expect(quote.status).toBe(422)
+    const q = await quote.text()
+    expect(q).toContain("Verifikasi keamanan gagal")
+    expect(q).toContain(`<div data-ts-alt><p`)
+    expect(q).toContain(`href="${zone}/"`)
+    const draft = await postForm(`${own}/kirim`, { recipientId: DEST, recipientLabel: "Tebet", weight: "1500", senderName: "Ibu Contoh", senderPhone: "081200001111", recipientStreet: "Jalan Rahasia 9" })
+    expect(draft.status).toBe(422)
+    const href = /data-ts-alt>.*?href="([^"]+)"/.exec(await draft.text())?.[1]?.replaceAll("&amp;", "&")
+    expect(href).toBe(`${zone}/kirim?destId=${DEST}&destLabel=Tebet&weight=1500`)
+    // Before any failure the way out is there but hidden; the tenant zone never shows it.
+    expect(await (await get(`${own}/`)).text()).toContain("<div data-ts-alt hidden>")
+    expect(await (await postForm(`${t.base}/`, { destId: DEST, weight: "1", unit: "kg" })).text()).not.toContain("data-ts-alt>")
+    // The real widget reveals it by itself when it cannot run on this hostname.
+    expect(turnstile("0xKEY", `${zone}/`)).toContain('data-error-callback="gxTsError"')
+    expect(TURNSTILE_SCRIPT("0xKEY").indexOf("function gxTsError")).toBeLessThan(TURNSTILE_SCRIPT("0xKEY").indexOf("api.js"))
   })
 
   it("Indonesian validation: the public forms are constraint-validated and the net speaks Indonesian", async () => {

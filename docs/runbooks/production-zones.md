@@ -38,6 +38,21 @@ approval flow (which would also call the live Partner API):
 `wrangler d1 execute DB --remote --env <env> --command "INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('probe', 'probe', 'Probe', 'active', 0, 0); INSERT INTO tenant_hostnames (hostname, tenant_id, kind, state, created_at, activated_at) VALUES ('probe.geraimitra.com', 'probe', 'platform_subdomain', 'active', 0, 0)"`
 (owner approval; `/healthz` answers without touching the tenant object).
 
+### 2.1 Turnstile hostname for each gerai custom domain
+
+The widget `geraiexpress` (`TURNSTILE_SITE_KEY`) lists `geraiexpress.com` and `geraimitra.com`. Turnstile refuses to run
+on any other hostname, so on a gerai's own domain Cek Ongkir, Kirim dari Rumah and the 4-digit gate stay closed (fail
+closed) and offer the `<slug>.geraimitra.com` page instead. Per custom domain, with owner approval:
+
+1. When the domain is `active` (Super Admin `Gerai › Domain Mitra`): Cloudflare dashboard → Turnstile → `geraiexpress` →
+   Hostname Management → add the exact host (`kirim.tokobudi.id`; for a root domain the root). Keep the existing entries.
+   Stop if the plan's hostname limit is reached: the domain then keeps the fallback link.
+2. Check: open `https://<host>/` and run one Cek Ongkir. It must answer rates, without `Verifikasi keamanan gagal`.
+3. When the domain is removed or purged: delete the host from the widget.
+
+First run after this section is added: compare the widget's list with every active custom host
+(`SELECT hostname FROM tenant_hostnames WHERE kind = 'custom' AND state = 'active'`) and add the missing ones.
+
 ## 3. Deploy and verify
 
 1. `deploy-production.yml` (manual, protected environment) on the verified SHA; D1 migrations; `pnpm do:migrate --env production`.
