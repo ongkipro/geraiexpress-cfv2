@@ -52,8 +52,11 @@ const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { day
 const ago = (ms: number | null) => {
   if (!ms) return "belum pernah"
   const m = Math.round((Date.now() - ms) / 60_000)
-  return m < 1 ? "baru saja" : m < 60 ? `${m} mnt lalu` : `${Math.round(m / 60)} jam lalu`
+  return m < 1 ? "baru saja" : m < 60 ? `${m} mnt lalu` : m < 1440 ? `${Math.floor(m / 60)} jam lalu` : `${Math.floor(m / 1440)} hari lalu`
 }
+
+/** `GET /finance` returns at most this many newest rows per list (`finance/view.ts`). */
+const LIST_LIMIT = 100
 
 export function KeuanganPage() {
   const search = useSearch({ strict: false }) as { tab?: Tab }
@@ -81,6 +84,17 @@ export function KeuanganPage() {
     const g = gen
     return () => { g.current++ }
   }, [load])
+  // Phone: keep the active tab visible in its strip (scrolls the strip only, never the page).
+  const strip = useRef<HTMLElement>(null)
+  const loaded = d !== null
+  useEffect(() => {
+    const nav = strip.current
+    const active = nav?.querySelector<HTMLElement>("[aria-current=page]")
+    if (!nav || !active) return
+    const n = nav.getBoundingClientRect()
+    const a = active.getBoundingClientRect()
+    nav.scrollLeft += a.left + a.width / 2 - (n.left + n.width / 2)
+  }, [tab, loaded])
   async function sync() {
     if (syncing) return
     setSyncing(true)
@@ -95,8 +109,10 @@ export function KeuanganPage() {
       setSyncing(false)
     }
   }
+  // `error` stays until a finance sync succeeds; the hourly status poll overwrites `status`.
+  const syncFailed = !!d && (!!d.summary.lastSync.error || d.summary.lastSync.status === "error")
   const header = (
-    <PageTitle title="Keuangan" description={d ? `Sinkron terakhir: ${ago(d.summary.lastSync.at)}${d.summary.lastSync.status === "error" ? " (gagal)" : ""}` : undefined}>
+    <PageTitle title="Keuangan" description={d ? `Sinkron terakhir: ${ago(d.summary.lastSync.at)}${syncFailed ? " (percobaan terakhir gagal)" : ""}` : undefined}>
       <Button onClick={sync} disabled={syncing}><RefreshCwIcon aria-hidden className={syncing ? "animate-spin" : ""} /> {syncing ? "Menyinkronkan…" : "Sinkronkan Sekarang"}</Button>
     </PageTitle>
   )
@@ -107,26 +123,34 @@ export function KeuanganPage() {
     <div className="flex min-w-0 flex-col gap-4 md:gap-5">
       {header}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`-mt-2 text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
-      <MetricGrid>
-        <MetricCard icon={WalletIcon} label="Saldo Mengantar" value={s.balance === null ? "Belum sinkron" : rp(s.balance)} footer="Top-up dilakukan di aplikasi Mengantar" />
-        <MetricCard icon={ShieldCheckIcon} label="Saldo aman tersedia" value={s.safeBalance === null ? "—" : rp(s.safeBalance)} footer={`Cadangan retur ${rp(s.reserve)}`} />
-        <MetricCard icon={BanknoteIcon} label="COD menunggu cair" value={rp(s.codWaiting.amount)} footer={`${s.codWaiting.count} INV`} />
-        <MetricCard icon={StoreIcon} label="Kas loket hari ini" value={rp(s.counterToday.tunai + s.counterToday.qris + s.counterToday.transfer)} footer={`Tunai ${rp(s.counterToday.tunai)} · QRIS ${rp(s.counterToday.qris)} · Transfer ${rp(s.counterToday.transfer)}`} />
-      </MetricGrid>
-      {s.unpaidHold.count ? (
-        <CalloutAlert
-          title={`${s.unpaidHold.count} kiriman (${rp(s.unpaidHold.amount)}) menunggu saldo Mengantar`}
-          action={<LinkButton variant="outline" size="sm" to="/kiriman" search={{ tab: "menunggu-saldo" } as never}>Lihat kiriman</LinkButton>}
-        >
-          Isi saldo di aplikasi Mengantar, lalu tekan Sinkronkan Sekarang — resinya diterbitkan otomatis.
+      {syncFailed ? (
+        <CalloutAlert title="Sinkron terakhir gagal">
+          {s.lastSync.at ? `Saldo dan mutasi di halaman ini per ${when(s.lastSync.at)} WIB.` : "Saldo dan mutasi belum pernah tersinkron."} Tekan Sinkronkan Sekarang untuk mencoba lagi.
         </CalloutAlert>
       ) : null}
-      <nav aria-label="Bagian keuangan" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
+      {/* Phone: the cards and the waiting-balance notice show on Ringkasan only, so a tab opens on its own content. */}
+      <div className={`flex min-w-0 flex-col gap-4 md:gap-5 ${tab === "ringkasan" ? "" : "max-md:hidden"}`}>
+        <MetricGrid>
+          <MetricCard icon={WalletIcon} label="Saldo Mengantar" value={s.balance === null ? "Belum sinkron" : rp(s.balance)} footer="Top-up dilakukan di aplikasi Mengantar" />
+          <MetricCard icon={ShieldCheckIcon} label="Saldo aman tersedia" value={s.safeBalance === null ? "—" : rp(s.safeBalance)} footer={`Cadangan retur ${rp(s.reserve)}`} />
+          <MetricCard icon={BanknoteIcon} label="COD menunggu cair" value={rp(s.codWaiting.amount)} footer={`Perkiraan dari ${s.codWaiting.count} INV · termasuk hak pengirim`} />
+          <MetricCard icon={StoreIcon} label="Kas loket hari ini" value={rp(s.counterToday.tunai + s.counterToday.qris + s.counterToday.transfer)} footer={`Tunai ${rp(s.counterToday.tunai)} · QRIS ${rp(s.counterToday.qris)} · Transfer ${rp(s.counterToday.transfer)}`} />
+        </MetricGrid>
+        {s.unpaidHold.count ? (
+          <CalloutAlert
+            title={`${s.unpaidHold.count} kiriman (${rp(s.unpaidHold.amount)}) menunggu saldo Mengantar`}
+            action={<LinkButton variant="outline" size="sm" to="/kiriman" search={{ tab: "menunggu-saldo" } as never}>Lihat kiriman</LinkButton>}
+          >
+            Isi saldo di aplikasi Mengantar, lalu tekan Sinkronkan Sekarang — resinya diterbitkan otomatis.
+          </CalloutAlert>
+        ) : null}
+      </div>
+      <nav ref={strip} aria-label="Bagian keuangan" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
         <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1 md:w-fit md:max-w-full md:flex-wrap">
           {TABS.map((t) => (
             <li key={t.id}>
               <Link to="/keuangan" search={{ tab: t.id === "ringkasan" ? undefined : t.id } as never} aria-current={t.id === tab ? "page" : undefined} className={`flex h-11 items-center gap-1.5 rounded-md px-3 text-base whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm ${t.id === tab ? "bg-white font-medium text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`}>
-                {t.label}{t.id === "selisih" && d.discrepancies.length ? <span className="rounded-full bg-danger-bg px-1.5 text-xs font-semibold text-danger tabular-nums">{d.discrepancies.length}</span> : null}
+                {t.label}{t.id === "selisih" && d.discrepancies.length ? <span className="rounded-full bg-danger-bg px-1.5 text-xs font-semibold text-danger tabular-nums">{d.discrepancies.length >= LIST_LIMIT ? `${LIST_LIMIT}+` : d.discrepancies.length}</span> : null}
               </Link>
             </li>
           ))}
@@ -161,24 +185,24 @@ function Figure({ label, value, note }: { label: string; value: string; note: st
   )
 }
 
-const STATUS_TEXT: Record<string, string> = { statusPending: "Menunggu", statusExpired: "Kedaluwarsa", statusCleared: "Selesai" }
+const STATUS_TEXT: Record<string, string> = { statusPending: "Menunggu", statusExpired: "Kedaluwarsa", statusCleared: "Selesai", statusProcessing: "Diproses", statusFailed: "Gagal" }
 
 function Mutations({ rows }: { rows: Mutation[] }) {
   const [page, setPage] = useState(1)
   const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard id="mutasi" icon={ArrowLeftRightIcon} title="Mutasi Mengantar" description="Mutasi saldo dari Mengantar, terbaru di atas">
+    <SectionCard id="mutasi" icon={ArrowLeftRightIcon} title="Mutasi Mengantar" description={rows.length >= LIST_LIMIT ? `${LIST_LIMIT} mutasi terbaru dari Mengantar; yang lebih lama ada di aplikasi Mengantar` : "Mutasi saldo dari Mengantar, terbaru di atas"}>
       <DataTableShell
         caption="Mutasi saldo Mengantar"
         rows={paged.items}
         rowKey={(m) => m.invoice_id}
         empty={<EmptyState icon={ArrowLeftRightIcon} title="Belum ada mutasi" body="Tekan Sinkronkan Sekarang untuk menarik mutasi saldo dari Mengantar." />}
-        footer={<PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="mutasi" />}
+        footer={<PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel={rows.length >= LIST_LIMIT ? "mutasi terbaru" : "mutasi"} />}
         columns={[
           { key: "waktu", header: "Waktu", cell: (m) => <span className="tabular-nums">{when(m.provider_created_at)}</span> },
           { key: "jenis", header: "Jenis", cell: (m) => <span className="font-medium">{typeLabel(m)}</span> },
           { key: "ref", header: "Referensi", cell: (m) => <span className="tabular-nums">{m.inv_number ?? m.invoice_id}{m.slugs ? <span className="block max-w-56 text-xs whitespace-normal text-muted-foreground">INV {m.slugs.toUpperCase()}</span> : null}</span> },
-          { key: "status", header: "Status", cell: (m) => <StatusBadge tone={m.link_state === "unlinked" || m.link_state === "partial" ? "warn" : m.status === "statusCleared" || !m.status ? "safe" : "muted"}>{m.link_state === "unlinked" || m.link_state === "partial" ? "Belum cocok semua" : (STATUS_TEXT[m.status ?? "statusCleared"] ?? "Diproses")}</StatusBadge> },
+          { key: "status", header: "Status", cell: (m) => <StatusBadge tone={m.link_state === "unlinked" || m.link_state === "partial" ? "warn" : m.status === "statusCleared" || !m.status ? "safe" : m.status === "statusFailed" ? "danger" : "muted"}>{m.link_state === "unlinked" || m.link_state === "partial" ? "Belum cocok semua" : (STATUS_TEXT[m.status ?? "statusCleared"] ?? "Diproses")}</StatusBadge> },
           { key: "jumlah", header: "Jumlah", align: "right", cell: (m) => <span className={(m.amount_idr ?? 0) > 0 ? "font-medium text-safe" : "font-medium"}>{m.amount_idr === null ? "—" : `${m.amount_idr > 0 ? "+" : ""}${rp(m.amount_idr)}`}</span> },
           { key: "saldo", header: "Saldo", align: "right", wide: true, cell: (m) => (m.balance_amount_idr === null ? "—" : rp(m.balance_amount_idr)) },
         ]}
@@ -186,6 +210,7 @@ function Mutations({ rows }: { rows: Mutation[] }) {
           <div className="flex flex-col gap-1 text-base md:text-sm">
             <span className="flex justify-between gap-2"><span className="font-medium">{typeLabel(m)}</span><span className={`tabular-nums ${(m.amount_idr ?? 0) > 0 ? "font-medium text-safe" : "font-medium"}`}>{m.amount_idr === null ? "—" : `${m.amount_idr > 0 ? "+" : ""}${rp(m.amount_idr)}`}</span></span>
             <span className="text-muted-foreground tabular-nums">{when(m.provider_created_at)} · {m.inv_number ?? m.invoice_id}{m.slugs ? ` · INV ${m.slugs.toUpperCase()}` : ""}</span>
+            {m.status && m.status !== "statusCleared" ? <span className={m.status === "statusFailed" ? "font-medium text-danger" : "text-muted-foreground"}>Status: {STATUS_TEXT[m.status] ?? "Diproses"}</span> : null}
             <span className="text-muted-foreground tabular-nums">Saldo {m.balance_amount_idr === null ? "—" : rp(m.balance_amount_idr)}{m.link_state === "unlinked" || m.link_state === "partial" ? " · belum cocok semua" : ""}</span>
           </div>
         )}
@@ -198,20 +223,27 @@ function Profits({ rows }: { rows: Profit[] }) {
   const [page, setPage] = useState(1)
   const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard id="laba-inv" icon={TrendingUpIcon} title="Laba per Kiriman" description="Estimasi saat resi terbit dan Laba Kas setelah cocok dengan Mengantar">
+    <SectionCard id="laba-inv" icon={TrendingUpIcon} title="Laba per Kiriman" description={rows.length >= LIST_LIMIT ? `${LIST_LIMIT} kiriman terbaru · Estimasi saat resi terbit dan Laba Kas setelah cocok dengan Mengantar` : "Estimasi saat resi terbit dan Laba Kas setelah cocok dengan Mengantar"}>
       <DataTableShell
         caption="Laba per Kiriman"
         rows={paged.items}
         rowKey={(p) => p.slug}
         empty={<EmptyState icon={PackageIcon} title="Belum ada kiriman" body="Laba per kiriman muncul setelah resi terbit." />}
-        footer={<PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="kiriman" />}
+        footer={<PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel={rows.length >= LIST_LIMIT ? "kiriman terbaru" : "kiriman"} />}
         columns={[
           { key: "inv", header: "INV", cell: (p) => <Link to="/kiriman/$slug" params={{ slug: p.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-6">INV {p.slug.toUpperCase()}</Link> },
           { key: "terbit", header: "Terbit", cell: (p) => <span className="tabular-nums">{when(p.issued_at)}</span> },
-          { key: "estimasi", header: "Estimasi", align: "right", cell: (p) => rp(p.estimated_margin_idr ?? 0) },
+          { key: "estimasi", header: "Estimasi", align: "right", cell: (p) => (p.estimated_margin_idr === null ? "—" : rp(p.estimated_margin_idr)) },
           { key: "kas", header: "Laba Kas", align: "right", cell: (p) => (p.reconciled && p.cash_profit_idr !== null ? rp(p.cash_profit_idr) : <span className="text-muted-foreground">menunggu</span>) },
           { key: "catatan", header: "Catatan", wide: true, cell: (p) => (p.quote_drift ? <StatusBadge tone="warn">Berbeda dari perkiraan</StatusBadge> : <span className="text-muted-foreground">—</span>) },
         ]}
+        mobile={(p) => (
+          <div className="flex flex-col gap-1 text-base">
+            <span className="flex items-center justify-between gap-2"><Link to="/kiriman/$slug" params={{ slug: p.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {p.slug.toUpperCase()}</Link><span className="text-muted-foreground tabular-nums">{when(p.issued_at)}</span></span>
+            <span className="flex flex-wrap justify-between gap-x-3 tabular-nums"><span className="text-muted-foreground">Estimasi {p.estimated_margin_idr === null ? "—" : rp(p.estimated_margin_idr)}</span><span className="font-medium">Laba Kas {p.reconciled && p.cash_profit_idr !== null ? rp(p.cash_profit_idr) : "menunggu"}</span></span>
+            {p.quote_drift ? <span><StatusBadge tone="warn">Berbeda dari perkiraan</StatusBadge></span> : null}
+          </div>
+        )}
       />
     </SectionCard>
   )
@@ -244,7 +276,7 @@ function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onResolved: 
     }
   }
   return (
-    <SectionCard id="selisih" icon={ScaleIcon} title="Selisih" description="Mutasi Mengantar yang belum cocok dengan kiriman gerai" flush>
+    <SectionCard id="selisih" icon={ScaleIcon} title="Selisih" description={rows.length >= LIST_LIMIT ? `${LIST_LIMIT} selisih terbaru; yang lebih lama muncul setelah ini diselesaikan` : "Mutasi Mengantar yang belum cocok dengan kiriman gerai"} flush>
       <ul className="divide-y">
         {paged.items.map((x) => (
           <li key={x.id} className="flex flex-col gap-2 px-4 py-3 text-base md:text-sm md:px-6">
@@ -267,7 +299,7 @@ function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onResolved: 
         ))}
       </ul>
       <div className="border-t border-slate-100 px-4 py-3 md:px-6">
-        <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="selisih" />
+        <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel={rows.length >= LIST_LIMIT ? "selisih terbaru" : "selisih"} />
       </div>
     </SectionCard>
   )
@@ -289,6 +321,12 @@ function ReserveList({ rows }: { rows: Reserve[] }) {
           { key: "jenis", header: "Jenis", cell: (r) => (r.kind === "retur" ? "Retur (ongkir + perkiraan biaya retur)" : "Penyesuaian berat/tujuan") },
           { key: "jumlah", header: "Jumlah", align: "right", cell: (r) => <span className="font-medium">{rp(r.amount_idr)}</span> },
         ]}
+        mobile={(r) => (
+          <div className="flex flex-col gap-1 text-base">
+            <span className="flex items-center justify-between gap-2"><Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="font-medium tabular-nums">{rp(r.amount_idr)}</span></span>
+            <span className="text-muted-foreground">{r.kind === "retur" ? "Retur (ongkir + perkiraan biaya retur)" : "Penyesuaian berat/tujuan"}</span>
+          </div>
+        )}
       />
     </SectionCard>
   )
