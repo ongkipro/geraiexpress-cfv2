@@ -486,11 +486,11 @@ describe("registration read-back safety (final Carbon pass, M2A #5)", () => {
   it("a seller on a later page of an unfiltered list is adopted, never taken for not created and registered again", async () => {
     const { reconcileRegistration } = await import("../../src/onboarding/service")
     const { PartnerClient } = await import("@gx/mengantar-sdk")
-    const { partnerClient } = await import("../../src/mengantar/factory")
+    const { resolvePartnerClient } = await import("../../src/mengantar/factory")
     const { tenantId } = await submit("bacalanjut", "bacalanjut@contoh.test")
     await vaultFor(env, tenantId).migrate(tenantId)
     await vaultFor(env, tenantId).recordOnboarding(tenantId, { environment: "sandbox", state: "registration_unknown", externalUserId: tenantId })
-    const reg = await partnerClient(env).register({ name: "Baca", email: "bacalanjut@contoh.test", phone: "081200000000", externalUserId: tenantId })
+    const reg = await (await resolvePartnerClient(env)).register({ name: "Baca", email: "bacalanjut@contoh.test", phone: "081200000000", externalUserId: tenantId })
     if (reg.kind !== "ok") throw new Error("mock register failed")
     const all = [...Array.from({ length: 60 }, (_, i) => ({ sellerId: `S-${i}`, externalUserId: `lain-${i}`, active: true })), { sellerId: reg.data.sellerId, externalUserId: tenantId, active: true }]
     const spy = vi.spyOn(PartnerClient.prototype, "list").mockImplementation(async (f = {}) => ({ kind: "ok", status: 200, data: { sellers: all.slice(((f.page ?? 1) - 1) * 50, (f.page ?? 1) * 50), total: all.length } }) as never)
