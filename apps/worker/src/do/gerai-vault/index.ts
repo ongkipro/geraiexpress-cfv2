@@ -9,7 +9,7 @@ import { decryptString, encryptString } from "../../crypto/aead"
 import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt, type OutboxTopic } from "./core/outbox"
 import { mapMengantarCategory, type ProviderStatus } from "@gx/domain/status"
 import { sha256Hex, timingSafeEqualStr } from "../../crypto"
-import { publicClient, resolvePartnerClient } from "../../mengantar/factory"
+import { isPlatformRefusal, publicClient, resolvePartnerClient } from "../../mengantar/factory"
 import { mockTicketAnswer, mockTickets } from "../../mengantar/mock"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
@@ -47,7 +47,7 @@ import type { MaskPreset } from "@gx/domain/masking"
 import type { LabelData, LabelFormat } from "@gx/thermal-print"
 import { labelDataFrom } from "../../labels/build"
 import type { MediaPurpose } from "../../media"
-import { eventKeyOf, newPathToken, verifySignature, type VerifyFailure } from "../../webhooks/verify"
+import { eventKeyOf, newPathToken, usesPartnerWebhook, verifySignature, type VerifyFailure } from "../../webhooks/verify"
 import { mergeSnapshot, type MergeReport } from "./restore/merge"
 import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./restore/state"
 import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, movedByCourier, nextTimerAt, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, setDispatchStatus, setTimer, settleMovedCancel, findShipment, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
@@ -298,6 +298,8 @@ export interface WebhookView {
   lastFailureAt: number | null
   lastPolledAt: number | null
   lastSyncStatus: string | null
+  /** DEC-271: the news arrives through the platform partner webhook; the gerai has no webhook of its own to fix. */
+  partnerWebhook: boolean
 }
 
 const HOUR = 3600_000
@@ -909,7 +911,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
    */
   async observeRates(tenantId: string, areaId: string): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" }> {
     const first = await this.estimateRates(tenantId, { originId: areaId, destinationId: areaId, courier: "all", weightKg: 1 })
-    if (!first.ok) return { ok: false, refused: first.refused === "PROVIDER_ERROR" ? "NO_KEY" : first.refused }
+    if (!first.ok) return { ok: false, refused: first.refused === "PROVIDER_ERROR" || first.refused === "KEY_REJECTED" ? "NO_KEY" : first.refused }
     const merged: Record<string, ObservedRate> = { ...first.value }
     const hasCargoGap = (rates: Record<string, ObservedRate>) =>
       Object.entries(rates).some(
@@ -985,7 +987,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async estimateRates(
     tenantId: string,
     q: { originId: string; destinationId: string; courier: Courier | "all"; weightKg: number; codAmountIdr?: number; dangerousGoods?: boolean },
-  ): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "PROVIDER_ERROR"; message?: string }> {
+  ): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR"; message?: string }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const key = await this.sellerKey(tenantId)
@@ -994,7 +996,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     try {
       rates = await publicClient(this.env, key.key, tenantId).estimate({ originId: q.originId, destinationId: q.destinationId, courier: q.courier, weightKg: q.weightKg, codAmountIdr: q.codAmountIdr, dangerousGoods: q.dangerousGoods })
     } catch (err) {
-      return { ok: false, refused: "PROVIDER_ERROR", message: err instanceof Error ? err.message.slice(0, 200) : "estimate failed" }
+      return { ok: false, refused: isKeyRejected(err) ? "KEY_REJECTED" : "PROVIDER_ERROR", message: err instanceof Error ? err.message.slice(0, 200) : "estimate failed" }
     }
     const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null)
     const value: Record<string, ObservedRate> = {}
@@ -3629,7 +3631,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       } else settleMovedCancel(sql, slug, now)
       sql.exec("UPDATE shipments SET last_polled_at = ? WHERE slug = ?", now, slug)
       if (pausedWebhook) sql.exec("UPDATE mengantar_connections SET webhook_state = 'paused'")
-      if (pausedWebhook) raiseWaiting(sql, tenantId, "webhook_inactive", now)
+      // The bell item sends the owner to their own webhook; on the partner webhook there is nothing for them to fix.
+      if (pausedWebhook && !this.partnerWebhook()) raiseWaiting(sql, tenantId, "webhook_inactive", now)
       const afterStatus = latestStatus ?? before?.status ?? null
       const nextTerminal = codOutcomeOf(afterStatus)
       if (!prevTerminal && nextTerminal && before?.recipient_contact_id && before.cod_fee_mode && before.cod_fee_mode !== "none") {
@@ -3879,9 +3882,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async completeKeyRotation(
     tenantId: string,
     keyVersion: number,
-    next: { apiKey: string; callbackSecret: string | null; readBack?: boolean },
+    /** `callbackSecret`: a string is stored, null means there is none to verify with, absent leaves the webhook as it is. */
+    next: { apiKey: string; callbackSecret?: string | null; readBack?: boolean },
     now: number = Date.now(),
-  ): Promise<{ ok: true; value: { routes: { token: string; keyVersion: number; previous: string | null } } } | { ok: false; refused: VaultRefusal | "STALE_KEY_VERSION" }> {
+  ): Promise<{ ok: true; value: { routes: { token: string; keyVersion: number; previous: string | null }; webhookSecretReset: boolean } } | { ok: false; refused: VaultRefusal | "STALE_KEY_VERSION" }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const row = readConnection(this.ctx.storage.sql)
@@ -3892,12 +3896,21 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const keyChanged = oldKey !== next.apiKey
     let token = row.webhook_path_token
     let previous: string | null = null
+    let webhookSecretReset = false
+    const partnerWebhook = this.partnerWebhook()
     const stale = this.ctx.storage.transactionSync(() => {
       const sql = this.ctx.storage.sql
       // Re-check inside the transaction (the awaits above could interleave with another call): a refusal, not a throw.
       const cur = readConnection(sql)
       if (!cur || cur.key_version !== keyVersion || cur.rotation_state === "idle") return true
-      if (encSecret && !row.webhook_path_token) {
+      if (partnerWebhook) {
+        // The partner webhook and its secret do not change with a seller key: the state stays, and a new secret of the
+        // gerai's own (unused) webhook is only kept for the day it is needed.
+        if (encSecret) {
+          token ??= newPathToken()
+          sql.exec("UPDATE mengantar_connections SET webhook_path_token = ?, encrypted_webhook_secret = ?", token, encSecret)
+        }
+      } else if (encSecret && !row.webhook_path_token) {
         // No webhook URL yet: keep the rotated secret (it cannot be read back later) under a fresh path token.
         token = newPathToken()
         sql.exec("UPDATE mengantar_connections SET webhook_path_token = ?, encrypted_webhook_secret = ?, webhook_state = 'awaiting_seller_setup'", token, encSecret)
@@ -3912,9 +3925,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
           encSecret,
         )
         setTimer(sql, "inbox_sweep", now + 24 * HOUR, "earliest")
-      } else if (keyChanged && cur.webhook_state === "active") {
+      } else if (next.readBack && keyChanged && cur.webhook_state === "active") {
         // The callback secret rotated with the key but its value is unknown here (read-back path).
         sql.exec("UPDATE mengantar_connections SET webhook_state = 'secret_mismatch'")
+        webhookSecretReset = true
+      } else if (!next.readBack && next.callbackSecret === null && cur.webhook_state === "active") {
+        // No secret to verify with and none to copy: polling takes over.
+        sql.exec("UPDATE mengantar_connections SET webhook_state = 'awaiting_seller_setup'")
       }
       sql.exec("UPDATE mengantar_connections SET encrypted_api_key = ?, rotation_state = 'idle', rotation_started_at = NULL, updated_at = ?", encKey, now)
       sql.exec("DELETE FROM vault_timers WHERE name = 'key_rotation_check'")
@@ -3925,7 +3942,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     })
     if (stale) return { ok: false, refused: "STALE_KEY_VERSION" }
     await this.armAlarm()
-    return { ok: true, value: { routes: { token: token ?? "", keyVersion, previous } } }
+    return { ok: true, value: { routes: { token: token ?? "", keyVersion, previous }, webhookSecretReset } }
   }
 
   /**
@@ -3933,7 +3950,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * Stores whatever key Mengantar reports as current under the fenced version. Safe to repeat.
    * Stops retrying immediately on terminal provider refusals (`SELLER_DEACTIVATED`, `API_KEY_DISABLED`, `SELLER_NOT_FOUND`).
    */
-  async resolveKeyRotation(tenantId: string, now: number = Date.now()): Promise<VaultResult<{ state: "rotated" | "unknown" | "failed" | "none"; keyVersion: number | null; code: string | null }>> {
+  async resolveKeyRotation(tenantId: string, now: number = Date.now()): Promise<VaultResult<{ state: "rotated" | "unknown" | "failed" | "none"; keyVersion: number | null; code: string | null; webhookSecretReset?: boolean }>> {
     const pending = await this.pendingKeyRotation(tenantId, now)
     if (!pending.ok) return pending
     if (!pending.value) return { ok: true, value: { state: "none", keyVersion: null, code: null } }
@@ -3969,19 +3986,21 @@ export class GeraiVaultDO extends DurableObject<Env> {
         await this.armAlarm()
         return { ok: true, value: { state: "failed", keyVersion, code } }
       }
-      setTimer(this.ctx.storage.sql, "key_rotation_check", now + 15 * 60_000)
+      // A refusal of the platform itself lasts until someone repairs it: ask less often.
+      setTimer(this.ctx.storage.sql, "key_rotation_check", now + (isPlatformRefusal(code) ? HOUR : 15 * 60_000))
       await this.armOutbox()
       return { ok: true, value: { state: "unknown", keyVersion, code } }
     }
     const done = await this.completeKeyRotation(tenantId, keyVersion, { apiKey: key.data.apiKey, callbackSecret: null, readBack: true }, now)
     if (!done.ok) return { ok: true, value: { state: "unknown", keyVersion, code: done.refused } }
-    return { ok: true, value: { state: "rotated", keyVersion, code: null } }
+    return { ok: true, value: { state: "rotated", keyVersion, code: null, webhookSecretReset: done.value.webhookSecretReset } }
   }
 
   /**
    * Non-rotating key read-back sync: when a Partner-registered seller regenerated their own key inside Mengantar
    * Seller Web, store the fetched current key without calling `regenerate`. If the key changed while webhooks were
-   * active, transition webhook state to `secret_mismatch` because Mengantar replaces the Webhook Secret on key change.
+   * active, transition webhook state to `secret_mismatch` because Mengantar replaces the Webhook Secret on key change
+   * (not on the partner webhook: its secret is the platform's and stays).
    * `reconnect` (Super Admin only): Mengantar answered with a key for a `provider_restricted` gerai, so it is `connected`
    * again; the seller id is recorded when the restriction came before one was stored.
    */
@@ -4027,7 +4046,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (!cur || !same(cur)) return
       markConnected(sql)
       const nextVersion = cur.key_version + 1
-      const wasActive = cur.webhook_state === "active"
+      const wasActive = cur.webhook_state === "active" && !this.partnerWebhook()
       sql.exec(
         wasActive
           ? "UPDATE mengantar_connections SET encrypted_api_key = ?, key_version = ?, webhook_state = 'secret_mismatch', updated_at = ?"
@@ -4682,6 +4701,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
       }
       if (name === "key_rotation_check") {
         const r = await this.resolveKeyRotation(tenantId, now)
+        // No Worker call is behind this read-back, so the D1 copy is written here (finance cron, console).
+        if (r.ok && r.value.state === "failed" && r.value.code !== "SELLER_NOT_FOUND") {
+          await this.env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'provider_restricted', last_error_code = ?, updated_at = ? WHERE tenant_id = ? AND onboarding_state = 'connected'").bind(r.value.code, now, tenantId).run().catch(() => undefined)
+        }
         if (r.ok && r.value.state === "none") {
           // Still in flight but not yet stale: check again when it would be.
           const row = readConnection(this.ctx.storage.sql)
@@ -4695,6 +4718,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   // ---- Webhooks, inbox and status (TASK-204, spec 01 §2.7 and §3) ---------------------------------------------------
+
+  private partnerWebhook(): boolean {
+    const row = readConnection(this.ctx.storage.sql)
+    return usesPartnerWebhook(this.env, { state: row?.onboarding_state, sellerId: row?.seller_id })
+  }
 
   private webhookView(): WebhookView | null {
     const row = this.ctx.storage.sql
@@ -4711,6 +4739,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       lastFailureAt: row.webhook_last_failure_at,
       lastPolledAt: row.last_polled_at,
       lastSyncStatus: row.last_sync_status,
+      partnerWebhook: this.partnerWebhook(),
     }
   }
 
@@ -4828,7 +4857,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /**
    * Partner webhook (DEC-271): the Worker already verified the platform Webhook Secret. The object accepts the update
-   * only for the seller GeraiExpress registered for this gerai (same seller id and externalUserId, Partner-connected),
+   * only for the seller GeraiExpress registered for this gerai (same seller id and externalUserId; a restricted one too),
    * so a wrong `externalUserId` can never deliver into another gerai. Stored like a seller-webhook delivery.
    */
   async ingestPartnerWebhook(
@@ -4840,7 +4869,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (refused) return { ok: false, refused }
     const row = readConnection(this.ctx.storage.sql)
     const mine =
-      row?.onboarding_state === "connected" &&
+      (row?.onboarding_state === "connected" || row?.onboarding_state === "provider_restricted") &&
       !!row.seller_id &&
       (await timingSafeEqualStr(row.seller_id, input.sellerId)) &&
       (row.external_user_id ?? tenantId) === input.externalUserId

@@ -4,6 +4,14 @@ import { hmacSha256Hex, sha256Hex, timingSafeEqualStr } from "../crypto"
 
 export const WEBHOOK_WINDOW_MS = 5 * 60_000
 
+/**
+ * DEC-271: does this gerai's status news arrive through the platform partner webhook? True for a seller GeraiExpress
+ * registered (a restricted one included) once the platform Webhook Secret is set. Its own URL and secret are then
+ * unused, so a changed seller key breaks nothing there.
+ */
+export const usesPartnerWebhook = (env: { MENGANTAR_PARTNER_WEBHOOK_SECRET?: string }, c: { state: string | null | undefined; sellerId: string | null | undefined }): boolean =>
+  (c.state === "connected" || c.state === "provider_restricted") && !!c.sellerId && !!env.MENGANTAR_PARTNER_WEBHOOK_SECRET?.trim()
+
 /** Returns the event instant in UTC ms, or null when the header is not a plausible epoch. */
 export function parseProviderTimestamp(raw: string | null): number | null {
   if (!raw || !/^\d{9,13}$/.test(raw)) return null

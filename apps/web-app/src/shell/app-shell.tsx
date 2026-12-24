@@ -271,7 +271,7 @@ export function commandsFor(menus: string[], owner = false): ShellCommand[] {
 /** Sidebar foot: the counter's own state — label format and the Mengantar connection (DEC-241: no shift row). */
 function CounterStatus({ owner }: { owner: boolean }) {
   const [format, setFormat] = useState<Format | null>(null)
-  const [hook, setHook] = useState<{ sellerId: string | null; onboardingState: string | null; webhookState: string | null } | null>(null)
+  const [hook, setHook] = useState<{ sellerId: string | null; onboardingState: string | null; webhookState: string | null; partnerWebhook?: boolean } | null>(null)
   useEffect(() => {
     let gen = 0
     const load = () => {
@@ -279,7 +279,7 @@ function CounterStatus({ owner }: { owner: boolean }) {
       api<{ format: Format }>("/print/settings")
         .then((s) => { if (mine === gen) setFormat(s.format) })
         .catch(() => { if (mine === gen) setFormat(null) })
-      if (owner) api<{ sellerId: string | null; onboardingState: string | null; webhookState: string | null }>("/settings/mengantar")
+      if (owner) api<{ sellerId: string | null; onboardingState: string | null; webhookState: string | null; partnerWebhook?: boolean }>("/settings/mengantar")
         .then((h) => { if (mine === gen) setHook(h) })
         .catch(() => { if (mine === gen) setHook(null) })
     }
@@ -294,7 +294,7 @@ function CounterStatus({ owner }: { owner: boolean }) {
   const connected = Boolean(hook && (hook.onboardingState === "connected" || hook.onboardingState === "byok_connected"))
   // The row states the connection, which is what this card knows. The webhook is optional (Pengaturan › Mengantar),
   // so its absence is not a warning; only a rejected or paused webhook is.
-  const mengantar = !hook ? { value: "—", tone: "muted" as const } : !connected ? { value: "Belum terhubung", tone: "warn" as const } : hook.webhookState === "secret_mismatch" || hook.webhookState === "paused" ? { value: "Webhook perlu dicek", tone: "warn" as const } : { value: "Terhubung", tone: "safe" as const }
+  const mengantar = !hook ? { value: "—", tone: "muted" as const } : !connected ? { value: "Belum terhubung", tone: "warn" as const } : !hook.partnerWebhook && (hook.webhookState === "secret_mismatch" || hook.webhookState === "paused") ? { value: "Webhook perlu dicek", tone: "warn" as const } : { value: "Terhubung", tone: "safe" as const }
   return (
     <SidebarStatusCard
       title="Status loket"

@@ -6,6 +6,8 @@ import { resolvePartnerClient } from "../mengantar/factory"
 import { quotaFor } from "../do/partner-quota"
 import { hit } from "../auth/throttle"
 import { emit } from "@gx/telemetry"
+import { sendAlert } from "../telemetry/alerts"
+import { releasePlatformRefusals } from "./service"
 
 const HOUR = 3_600_000
 const MAX_PAGES = 50
@@ -24,36 +26,59 @@ type Listed = { sellerId: string; externalUserId: string | null; active: boolean
 
 const flag = (v: unknown) => (typeof v === "boolean" ? (v ? 1 : 0) : null)
 const bool = (v: unknown) => (typeof v === "boolean" ? v : null)
-const routable = (s: Listed): s is Listed & { externalUserId: string } =>
+const routable = <T extends Listed>(s: T): s is T & { externalUserId: string } =>
   typeof s.externalUserId === "string" && s.externalUserId.length > 0 && typeof s.sellerId === "string" && s.sellerId.length > 0
 const kyc = (v: unknown): KycStatus | null => (typeof v === "string" && KYC.has(v) ? (v as KycStatus) : null)
 
-/** Only a Partner-connected row whose tenant and seller both match is updated (a loose provider filter cannot touch another gerai). */
+/**
+ * Only a Partner row whose tenant and seller both match is updated (a loose provider filter cannot touch another
+ * gerai). A restricted gerai is kept current too: the console then shows when Mengantar lists the account as active again.
+ */
 const store = (env: Env, s: Listed, now: number) =>
   env.DB.prepare(
-    "UPDATE tenant_onboarding SET seller_kyc_status = ?, seller_email_verified = ?, seller_phone_verified = ?, seller_active = ?, seller_checked_at = ? WHERE tenant_id = ? AND seller_id = ? AND onboarding_state = 'connected'",
+    "UPDATE tenant_onboarding SET seller_kyc_status = ?, seller_email_verified = ?, seller_phone_verified = ?, seller_active = ?, seller_checked_at = ? WHERE tenant_id = ? AND seller_id = ? AND onboarding_state IN ('connected', 'provider_restricted')",
   ).bind(kyc(s.kycStatus), flag(s.emailVerified), flag(s.phoneVerified), flag(s.active), now, s.externalUserId, s.sellerId)
 
-/** Daily cron: every page of the Partner seller list. Stops quietly on a quota refusal or a Partner error. */
-export async function refreshSellerVerification(env: Env, now: number): Promise<{ pages: number; sellers: number; stopped: string | null }> {
+/** Stores a page of outcomes. A connected gerai newly listed as inactive raises one alert. */
+async function storeAll(env: Env, rows: Array<Listed & { externalUserId: string }>, now: number): Promise<void> {
+  const stopped: string[] = []
+  for (const s of rows.filter((x) => x.active === false)) {
+    const was = await env.DB.prepare("SELECT 1 FROM tenant_onboarding WHERE tenant_id = ? AND seller_id = ? AND onboarding_state = 'connected' AND COALESCE(seller_active, 1) = 1").bind(s.externalUserId, s.sellerId).first()
+    if (was) stopped.push(s.externalUserId)
+  }
+  if (rows.length) await env.DB.batch(rows.map((s) => store(env, s, now)))
+  for (const id of stopped)
+    await sendAlert(env, { key: `seller_deactivated.${id}`.slice(0, 80), severity: "error", text: `Mengantar menonaktifkan akun seller gerai ${id}: kiriman baru gerai ini akan ditolak. Hubungi tim Mengantar, lalu tekan Ambil Ulang API Key di Detail Gerai setelah dipulihkan.` }, now).catch(() => undefined)
+}
+
+/** Daily cron: every page of the Partner seller list. A limit or a passing error is waited out once per page
+ *  (a read is safe to repeat); after that it stops quietly until the next day. */
+export async function refreshSellerVerification(env: Env, now: number, wait: (ms: number) => Promise<unknown> = (ms) => scheduler.wait(ms)): Promise<{ pages: number; sellers: number; stopped: string | null }> {
   const client = await resolvePartnerClient(env)
   let pages = 0
   let sellers = 0
   let stopped: string | null = "max_pages"
   for (let page = 1; page <= MAX_PAGES; page++) {
-    // The clock of this page, not of the run: each call counts in the minute Mengantar sees it.
-    if (!(await quotaFor(env).reserve("call")).ok) {
-      stopped = "rate_limited"
-      break
+    // The clock of this call, not of the run: each call counts in the minute Mengantar sees it.
+    const read = async (at: number) => {
+      const q = await quotaFor(env).reserve("call", at)
+      if (!q.ok) return { kind: "error" as const, code: "RATE_LIMITED", retryAfterSeconds: q.retryAfterSeconds }
+      return client.list({ page, size: 200 }).catch(() => ({ kind: "thrown" as const }))
     }
-    const r = await client.list({ page, size: 200 }).catch(() => ({ kind: "thrown" as const }))
+    const at = Date.now()
+    let r = await read(at)
+    if (r.kind === "maybe_sent" || (r.kind === "error" && r.code === "RATE_LIMITED")) {
+      const ms = r.kind === "error" ? Math.min(60, r.retryAfterSeconds ?? 60) * 1000 : 5_000
+      await wait(ms)
+      r = await read(Math.max(Date.now(), at + ms))
+    }
     if (r.kind !== "ok") {
       stopped = r.kind === "error" ? r.code : r.kind
       break
     }
-    pages++
+    if (pages++ === 0) await releasePlatformRefusals(env).catch(() => 0)
     const rows = r.data.sellers.filter(routable)
-    if (rows.length && !(await env.DB.batch(rows.map((s) => store(env, s, now))).then(() => true, () => false))) {
+    if (!(await storeAll(env, rows, now).then(() => true, () => false))) {
       stopped = "d1_error"
       break
     }
@@ -85,9 +110,9 @@ export async function sellerVerificationFor(env: Env, tenantId: string, now: num
       // page load into a call on the platform-wide Partner quota.
       if ((await hit(env.DB, `seller-verify:${tenantId}`, 1, 10 * 60_000, now)).allowed && (await quotaFor(env).reserve("call", now)).ok) {
         const r = await (await resolvePartnerClient(env)).list({ externalUserId: tenantId, size: 200 })
-        const s = r.kind === "ok" ? r.data.sellers.find((x) => x.externalUserId === tenantId && x.sellerId === row.seller_id) : undefined
+        const s = r.kind === "ok" ? r.data.sellers.filter(routable).find((x) => x.externalUserId === tenantId && x.sellerId === row.seller_id) : undefined
         if (s) {
-          await store(env, s, now).run()
+          await storeAll(env, [s], now)
           return { kycStatus: kyc(s.kycStatus), emailVerified: bool(s.emailVerified), phoneVerified: bool(s.phoneVerified), active: bool(s.active), checkedAt: now }
         }
       }

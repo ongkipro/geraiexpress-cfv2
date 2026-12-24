@@ -33,6 +33,8 @@ export interface ProviderKey {
   rank: number
 }
 
+// lazy: two updates inside one minute are ordered by rank, not by their exact time, because polled history only has
+// minutes. Compare exact milliseconds when both sides are webhooks if real couriers ever step that fast.
 export const keyOf = (o: ProviderObservation): ProviderKey => ({ terminal: TERMINAL.has(o.status) ? 1 : 0, collected: o.status === "ready_for_pickup" ? 0 : 1, bucket: Math.floor(o.eventAt / 60_000), rank: PROVIDER_RANK[o.status] })
 
 // DEC-261: `collected` sorts before the event minute, so a `ready_for_pickup` observation never beats a collected

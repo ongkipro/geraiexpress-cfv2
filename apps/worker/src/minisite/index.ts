@@ -138,7 +138,7 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
             const repeated = keys.some((k) => f.getAll(k).length > 1)
             if (repeated || (dims.some(Boolean) && !dims.every((x) => /^\d{1,3}$/.test(x) && Number(x) >= 1 && Number(x) <= 300))) throw new AppError(422, "INVALID_QUOTE", DIMS_MSG, { dims: DIMS_MSG })
             const input = parseQuoteInput({ destinationAreaId: v.destId, weightGram: Math.round(Number((v.weight ?? "").replace(",", ".")) * unit) || 0, mode: "none", lengthCm: dims[0] ? Number(dims[0]) : "", widthCm: dims[1] ? Number(dims[1]) : "", heightCm: dims[2] ? Number(dims[2]) : "" }, origin)
-            const q = await runQuote(env, c.tenantId, input, Date.now(), { rateKey: `ms-quote:${c.tenantId}`, perMinute: 60 })
+            const q = await runQuote(env, c.tenantId, input, Date.now(), { rateKey: `ms-quote:${c.tenantId}`, perMinute: 60, publicPage: true })
             const ofClass = q.cards.filter((x) => x.serviceClass === svc)
             const cards = ofClass.filter((x) => x.available).sort((a, b) => a.flow.counterDueIdr - b.flow.counterDueIdr)
             const best = medals(cards, "none")

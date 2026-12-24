@@ -5,9 +5,10 @@ import { AuthCard, FormAlert } from "../../components/auth/auth-card"
 import { Button } from "../../components/ui/button"
 import { Skeleton } from "../../components/ui/skeleton"
 import { api, ApiError } from "../../lib/api"
+import { connectWaitText, type ConnectWait } from "../../lib/connect-wait"
 
 interface StatusData {
-  application: { state: string; business_name: string; slug: string; decision_reason: string | null; onboarding_state: string | null; tenant_status: string; auto_retry?: boolean; needs_correction?: boolean; platform_host?: string } | null
+  application: { state: string; business_name: string; slug: string; decision_reason: string | null; onboarding_state: string | null; tenant_status: string; connect_wait?: ConnectWait | null; needs_correction?: boolean; platform_host?: string } | null
   /** Name of the member's gerai when it is suspended and they have no application of their own. */
   suspendedGerai?: string | null
 }
@@ -81,9 +82,7 @@ export function DaftarStatusPage() {
               ? "Gerai Anda sudah aktif dan terhubung ke Mengantar."
               : a.onboarding_state === "provider_restricted"
                 ? "Gerai Anda sudah aktif, tetapi akun Mengantar-nya dibatasi oleh Mengantar. Hubungi bantuan@geraiexpress.com; pengiriman belum bisa dibuat."
-                : a.auto_retry === false
-                  ? "Gerai Anda sudah aktif, tetapi akun pengiriman Mengantar belum bisa dibuat dengan data yang dikirim. Hubungi bantuan@geraiexpress.com agar tim kami membantu; pengiriman belum bisa dibuat."
-                  : "Gerai Anda sudah aktif dan Anda sudah bisa masuk untuk menyiapkannya. Akun pengiriman Mengantar sedang dihubungkan; sistem mencoba ulang beberapa kali sehari. Bila belum terhubung dalam satu jam, hubungi bantuan@geraiexpress.com."}
+                : `Gerai Anda sudah aktif dan Anda sudah bisa masuk untuk menyiapkannya. ${connectWaitText(a.connect_wait ?? "retrying")}`}
           </p>
           <Link to="/" className="inline-flex h-11 items-center justify-center rounded-lg bg-gx-action px-4 text-base md:text-sm font-medium text-white transition-colors hover:bg-gx-action-hover active:bg-gx-action-active">Masuk ke Beranda</Link>
         </div>

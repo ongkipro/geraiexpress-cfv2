@@ -34,6 +34,8 @@ interface Draft {
   street: string
   area: Area | null
   postalCode: string
+  /** The verified login email, kept only while it differs from the Mengantar email and the applicant has not chosen. */
+  loginEmail: string
 }
 function readDraft(): Partial<Draft> {
   try {
@@ -75,6 +77,9 @@ export function DaftarPage() {
   // A late prefill never overwrites an area or kode pos the applicant already touched (they travel as one pair).
   const areaTouched = useRef(Boolean(draft.area))
   const [consent, setConsent] = useState(false)
+  // Changed in step 3 (often a typo of step 1): the seller account must not be made on the old address unasked.
+  const [loginEmail, setLoginEmail] = useState(draft.loginEmail ?? "")
+  const emailChoice = Boolean(loginEmail) && loginEmail.toLowerCase() !== sellerEmail.trim().toLowerCase()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [rejectNote, setRejectNote] = useState<string | null>(null)
@@ -107,14 +112,14 @@ export function DaftarPage() {
   // HP PIC follows WhatsApp gerai until the applicant edits it (Sol R1).
   const [picPhoneEdited, setPicPhoneEdited] = useState(draft.picPhoneEdited ?? false)
   useEffect(() => {
-    const d: Draft = { step: step === 1 ? 1 : 2, businessName, slug, slugEdited, whatsapp, sellerEmail, picName, picPhone, picPhoneEdited, street, area, postalCode }
+    const d: Draft = { step: step === 1 ? 1 : 2, businessName, slug, slugEdited, whatsapp, sellerEmail, picName, picPhone, picPhoneEdited, street, area, postalCode, loginEmail }
     if (!businessName && !whatsapp && !sellerEmail && !street && !area) return
     try {
       sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d))
     } catch {
       // Storage full or blocked (private mode): the wizard still works, only a reload loses the draft.
     }
-  }, [step, businessName, slug, slugEdited, whatsapp, sellerEmail, picName, picPhone, picPhoneEdited, street, area, postalCode])
+  }, [step, businessName, slug, slugEdited, whatsapp, sellerEmail, picName, picPhone, picPhoneEdited, street, area, postalCode, loginEmail])
   // Prefill rejected application so the applicant can fix fields without re-typing everything.
   useEffect(() => {
     if (!signedIn) return
@@ -251,7 +256,10 @@ export function DaftarPage() {
     setFieldErrors({})
     setError(null)
     // Smart default: the pickup contact usually answers the gerai WhatsApp, until the applicant edits HP PIC.
-    if (!picPhoneEdited) setPicPhone(whatsapp)
+    if (!picPhoneEdited && whatsapp !== picPhone) {
+      setPicPhone(whatsapp)
+      setConsent(false)
+    }
     setStep(2)
   }
 
@@ -262,13 +270,30 @@ export function DaftarPage() {
         defaultEmail={sellerEmail}
         defaultName={picName}
         onBack={() => setStep(2)}
-        onCreated={async () => {
+        onCreated={async (email) => {
           // The account now exists: whatever the application answers, the wizard continues signed in.
           setSignedIn(true)
           setStep(2)
+          if (email.toLowerCase() !== sellerEmail.trim().toLowerCase()) return setLoginEmail(email)
           await submit()
         }}
       />
+    )
+  }
+
+  if (step === 2 && emailChoice) {
+    return (
+      <AuthCard
+        flow="daftar"
+        slug={slug}
+        title="Email akun Mengantar"
+        description="Email masuk Anda berbeda dari email untuk akun Mengantar. Pilih email yang benar-benar Anda buka: hanya lewat email itu saldo dan uang COD bisa diakses."
+      >
+        <div data-email-choice className="flex flex-col gap-3">
+          <Button type="button" size="lg" className="h-auto min-h-11 py-2 whitespace-normal [overflow-wrap:anywhere]" onClick={() => { setSellerEmail(loginEmail); setLoginEmail(""); setConsent(false) }}>Pakai {loginEmail}</Button>
+          <Button type="button" size="lg" variant="outline" className="h-auto min-h-11 py-2 whitespace-normal [overflow-wrap:anywhere]" onClick={() => setLoginEmail("")}>Tetap {sellerEmail}</Button>
+        </div>
+      </AuthCard>
     )
   }
 
@@ -353,10 +378,10 @@ export function DaftarPage() {
           </Field>
           <div className="grid grid-cols-2 gap-3 sm:gap-4">
             <TextField label="Nama kontak jemput" name="picName" placeholder="Contoh: Bu Rina" value={picName} onChange={(v) => { setPicName(v); clearErr("picName") }} error={fieldErrors.picName} required maxLength={80} />
-            <TextField label="HP kontak jemput" name="picPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={picPhone} onChange={(v) => { setPicPhone(sanitizePhone(v)); clearErr("picPhone"); setPicPhoneEdited(true) }} error={fieldErrors.picPhone} required />
+            <TextField label="HP kontak jemput" name="picPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={picPhone} onChange={(v) => { setPicPhone(sanitizePhone(v)); clearErr("picPhone"); setPicPhoneEdited(true); setConsent(false) }} error={fieldErrors.picPhone} required />
           </div>
           <CheckboxField id={consentId} align="start" checked={consent} onCheckedChange={setConsent}>
-            <span className="text-sm leading-snug">Saya setuju GeraiExpress membuatkan akun seller Mengantar dengan email <strong className="font-semibold [overflow-wrap:anywhere] text-slate-900" data-seller-email>{sellerEmail}</strong> dan menyetujui{" "}<a href="https://www.mengantar.com/terms/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Syarat & Ketentuan</a>{" "}dan{" "}<a href="https://www.mengantar.com/privacy-policy/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Kebijakan Privasi Mengantar</a>. Saldo dan COD gerai dipegang di akun itu.</span>
+            <span className="text-sm leading-snug">Saya setuju GeraiExpress membuatkan akun seller Mengantar dengan email <strong className="font-semibold [overflow-wrap:anywhere] text-slate-900" data-seller-email>{sellerEmail}</strong> dan nomor HP <strong className="font-semibold text-slate-900">{picPhone || "kontak jemput"}</strong>, dan menyetujui{" "}<a href="https://www.mengantar.com/terms/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Syarat & Ketentuan</a>{" "}dan{" "}<a href="https://www.mengantar.com/privacy-policy/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Kebijakan Privasi Mengantar</a>. Saldo dan COD gerai dipegang di akun itu.</span>
           </CheckboxField>
           <Button type="submit" size="lg" disabled={pending || !consent || !area}>{pending ? "Mengirim…" : signedIn ? "Daftarkan Gerai" : <>Lanjut ke Akun<ArrowRightIcon aria-hidden data-icon="inline-end" /></>}</Button>
         </form>

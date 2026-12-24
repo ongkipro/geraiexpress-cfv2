@@ -62,7 +62,7 @@ export const PUBLIC_TOOLS: Tool<Ctx>[] = [
         const o = await vaultFor(c.env, c.tenantId).defaultOutlet(c.tenantId)
         if (!o.ok || !o.value?.areaId) throw new AppError(409, "OUTLET_NOT_READY", "Gerai ini belum siap menerima cek ongkir online.")
         const input = parseQuoteInput({ destinationAreaId: a.destination_area_id, weightGram: a.weight_gram, mode: "none" }, o.value.areaId)
-        const q = await runQuote(c.env, c.tenantId, input, Date.now(), { rateKey: `ms-quote:${c.tenantId}`, perMinute: 60 })
+        const q = await runQuote(c.env, c.tenantId, input, Date.now(), { rateKey: `ms-quote:${c.tenantId}`, perMinute: 60, publicPage: true })
         const rates = q.cards
           .filter((x) => x.available && x.serviceClass === "regular")
           .sort((x, y) => x.P - y.P)

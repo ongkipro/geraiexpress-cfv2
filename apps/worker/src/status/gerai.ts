@@ -10,6 +10,8 @@ export interface StatusInputs {
   now: number
   onboardingState: string | null
   webhookState: "unconfigured" | "awaiting_seller_setup" | "active" | "secret_mismatch" | "paused" | null
+  /** DEC-271: status news comes through the platform partner webhook (nothing for the owner to set up). */
+  partnerWebhook?: boolean
   webhookLastEventAt: number | null
   health: HealthSnapshot | null
   counts: { reconciliationNeeded: number; unpaidHold: number; failed24h: number; discrepancies: number; financeLastOkAt: number | null; financeLastRunAt: number | null; financeLastError: string | null; printFormat: string | null; outletReady: boolean; hasCoordinates: boolean } | null
@@ -87,15 +89,18 @@ export function buildGeraiStatus(i: StatusInputs): GeraiStatus {
         h?.failedStreak ? "5 penerbitan terakhir gagal berturut-turut" : null,
       ].filter(Boolean).join(" · ") || `Penerbitan resi normal${h ? ` (${h.issues30m} percobaan dalam 30 menit)` : ""}.`
 
-  const webhookFault = i.webhookState === "secret_mismatch" || i.webhookState === "paused" || (h?.oldestInboxAgeMs ?? 0) > INBOX_STALE_MS
+  const partner = i.partnerWebhook === true
+  const webhookFault = (i.webhookState === "secret_mismatch" && !partner) || i.webhookState === "paused" || (h?.oldestInboxAgeMs ?? 0) > INBOX_STALE_MS
   const webhookState: SignalState = !connected || i.webhookState === null || i.webhookState === "unconfigured" ? "unknown" : webhookFault ? "degraded" : i.webhookState === "active" ? "healthy" : "unknown"
   // Only what is known: without a webhook the hourly status check is a schedule, not a verified run.
   const webhookDetail =
     !connected ? "Belum terhubung ke Mengantar."
-    : i.webhookState === "secret_mismatch" ? "Kabar dari Mengantar ditolak: Webhook Secret berbeda."
+    : partner && i.webhookState === "paused" ? "Kabar status dari Mengantar terlambat. Status kiriman tetap diperiksa tiap jam; tidak ada yang perlu Anda atur."
+    : i.webhookState === "secret_mismatch" && !partner ? "Kabar dari Mengantar ditolak: Webhook Secret berbeda."
     : i.webhookState === "paused" ? "Mengantar menjeda webhook gerai ini."
     : (h?.oldestInboxAgeMs ?? 0) > INBOX_STALE_MS ? "Ada kabar status yang belum diproses lebih dari 15 menit."
-    : i.webhookState === "active" ? "Webhook aktif."
+    : i.webhookState === "active" ? (partner ? "Kabar status masuk otomatis lewat GeraiExpress." : "Webhook aktif.")
+    : partner ? "Kabar status dikirim Mengantar lewat GeraiExpress; belum ada kabar pertama. Status kiriman dijadwalkan diperiksa tiap jam."
     : i.webhookState === "awaiting_seller_setup" ? "Opsional: Webhook Secret belum disimpan. Tanpa webhook, status kiriman dijadwalkan diperiksa tiap jam."
     : "Opsional, belum dipasang. Tanpa webhook, status kiriman dijadwalkan diperiksa tiap jam."
 
@@ -116,7 +121,7 @@ export function buildGeraiStatus(i: StatusInputs): GeraiStatus {
 
   const signals: Signal[] = [
     { id: "penerbitan", title: "Koneksi & Penerbitan Resi Mengantar", state: issueState, detail: issueDetail, lastAt: null, ...((c?.unpaidHold ?? 0) > 0 ? { actionTo: "/kiriman?tab=menunggu-saldo", actionLabel: "Buka Kiriman Tertahan" } : !connected ? { actionTo: "/pengaturan/mengantar", actionLabel: "Hubungkan Mengantar" } : {}) },
-    { id: "webhook", title: "Webhook Status Kiriman", state: webhookState, detail: webhookDetail, lastAt: i.webhookLastEventAt, actionTo: "/pengaturan/mengantar", actionLabel: "Atur Webhook" },
+    { id: "webhook", title: "Webhook Status Kiriman", state: webhookState, detail: webhookDetail, lastAt: i.webhookLastEventAt, actionTo: "/pengaturan/mengantar", actionLabel: partner ? "Buka Mengantar" : "Atur Webhook" },
     { id: "keuangan", title: "Sinkronisasi Saldo & Mutasi", state: financeState, detail: financeDetail, lastAt: c?.financeLastOkAt ?? null, ...(connected ? { recheck: "finance_sync" as const } : {}), ...((c?.discrepancies ?? 0) > 0 ? { actionTo: "/keuangan?tab=selisih", actionLabel: "Buka Selisih" } : {}) },
     { id: "domain", title: "Halaman Publik & Domain Gerai", state: domainState, detail: domainDetail, lastAt: i.domains.reduce<number | null>((m, d) => (d.lastCheckedAt && (!m || d.lastCheckedAt > m) ? d.lastCheckedAt : m), null), ...(i.domains.length ? { recheck: "domain_check" as const, actionTo: "/pengaturan/mini-site", actionLabel: "Buka Mini-Site" } : {}) },
   ]
@@ -127,7 +132,7 @@ export function buildGeraiStatus(i: StatusInputs): GeraiStatus {
   const overall =
     tone === "problem" ? { title: `${faults} sinyal perlu ditangani`, summary: "Ada gangguan yang memengaruhi kiriman atau keuangan gerai. Tangani dari kartu di bawah." }
     : tone === "setup" ? { title: "Persiapan loket belum selesai", summary: `${pendingSetup} langkah wajib lagi sebelum loket siap penuh.` }
-    : { title: "Semua sinyal sehat", summary: `Tidak ada gangguan terdeteksi pada penerbitan resi, sinkron saldo, dan halaman publik. ${i.webhookState === "active" ? "Webhook status kiriman aktif." : "Status kiriman dijadwalkan diperiksa tiap jam (webhook opsional, belum dipasang)."}` }
+    : { title: "Semua sinyal sehat", summary: `Tidak ada gangguan terdeteksi pada penerbitan resi, sinkron saldo, dan halaman publik. ${i.webhookState === "active" ? "Webhook status kiriman aktif." : partner ? "Status kiriman dijadwalkan diperiksa tiap jam." : "Status kiriman dijadwalkan diperiksa tiap jam (webhook opsional, belum dipasang)."}` }
   const label = tone === "problem" ? `Status operasional: ${faults} sinyal perlu ditangani` : tone === "setup" ? `Status operasional: ${pendingSetup} langkah persiapan tersisa` : "Status operasional: Semua sinyal sehat"
   return { overall: { tone, ...overall, checkedAt: i.now }, icon: { tone, label, count: tone === "problem" ? faults : tone === "setup" ? pendingSetup : 0 }, setupSteps, signals }
 }

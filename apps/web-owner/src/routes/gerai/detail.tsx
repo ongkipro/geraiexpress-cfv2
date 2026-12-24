@@ -53,25 +53,25 @@ const syncDone = (r: SyncResult, suspended: boolean) =>
 const HOST_STATE: Record<string, string> = { pending: "Menunggu DNS", active: "Aktif", failed: "Gagal", moved: "DNS berubah", suspended: "Dibekukan" }
 const WEBHOOK: Record<string, string> = { unconfigured: "Belum diatur", awaiting_seller_setup: "Sinkron otomatis (webhook opsional)", active: "Aktif", secret_mismatch: "Secret tidak cocok", paused: "Dijeda Mengantar" }
 const ROTATION: Record<"idle" | "in_flight" | "unknown", string> = { idle: "Normal", in_flight: "Sedang berjalan", unknown: "Perlu pemeriksaan ulang" }
-interface RotationResult { state: "rotated" | "unknown" | "failed"; code?: string; webhookUrlChanged?: boolean; secretKnown?: boolean; readBack?: boolean }
+interface RotationResult { state: "rotated" | "unknown" | "failed"; code?: string; webhookUrlChanged?: boolean; secretKnown?: boolean; webhookSecretReset?: boolean; readBack?: boolean }
 // Kept on the page (not a toast): the owner may have to act on it (new webhook URL, Secret to copy again).
 function rotationMsg(r: RotationResult): { tone: "safe" | "warn" | "danger"; text: string } {
-  if (r.state === "rotated") return { tone: r.webhookUrlChanged || !r.secretKnown ? "warn" : "safe", text: r.webhookUrlChanged ? "Kunci & Webhook Secret diganti otomatis. URL webhook gerai berubah — minta pemilik memperbarui URL webhook di Mengantar." : r.secretKnown ? "Kunci & Webhook Secret diganti otomatis." : "Kunci diganti. Jika gerai memakai webhook, minta pemilik menyalin ulang Webhook Secret dari Mengantar." }
+  if (r.state === "rotated") return { tone: r.webhookUrlChanged || r.webhookSecretReset ? "warn" : "safe", text: r.webhookUrlChanged ? "Kunci & Webhook Secret diganti otomatis. URL webhook gerai berubah — minta pemilik memperbarui URL webhook di Mengantar." : r.webhookSecretReset ? "Kunci diganti. Minta pemilik menyalin ulang Webhook Secret dari Mengantar." : "Kunci diganti." }
   if (r.state === "unknown") return { tone: "warn", text: "Hasil rotasi belum pasti. Sistem memeriksa kunci aktif otomatis; jangan ulangi rotasi." }
   if (r.code === "API_KEY_DISABLED" || r.code === "SELLER_DEACTIVATED") return { tone: "danger", text: `Rotasi ditolak Mengantar (${r.code}): akun seller ini dibatasi, kuncinya tidak diganti dan tidak bisa dipakai. Lihat Kode terakhir di atas untuk langkah berikutnya.` }
-  return { tone: "danger", text: `Rotasi ditolak Mengantar (${r.code}). Kunci tidak diganti.` }
+  return { tone: "danger", text: `Rotasi ditolak Mengantar (${r.code}). Kunci tidak diganti. ${errorHint(r.code ?? "") ?? ""}`.trim() }
 }
 // The check reads the active key; it cannot tell whether that key differs from the old one, so it never says "diganti".
 function resolveMsg(r: RotationResult): ReturnType<typeof rotationMsg> {
-  if (r.state === "rotated") return { tone: "warn", text: "Kunci aktif dibaca dari Mengantar dan disimpan. Pemeriksaan ini tidak memastikan kunci sudah berganti: jika kunci lama diduga bocor, jalankan Rotasi Kunci Seller lagi. Jika gerai memakai webhook, minta pemilik menyalin ulang Webhook Secret dari Mengantar." }
+  if (r.state === "rotated") return { tone: "warn", text: `Kunci aktif dibaca dari Mengantar dan disimpan. Pemeriksaan ini tidak memastikan kunci sudah berganti: jika kunci lama diduga bocor, jalankan Rotasi Kunci Seller lagi.${r.webhookSecretReset ? " Minta pemilik menyalin ulang Webhook Secret dari Mengantar." : ""}` }
   if (r.state === "unknown") return { tone: "warn", text: "Kunci aktif belum bisa dipastikan. Coba periksa lagi beberapa saat lagi; jangan ulangi rotasi." }
-  return { tone: "danger", text: `Pemeriksaan kunci ditolak Mengantar (${r.code}). Lihat Kode terakhir di atas untuk langkah berikutnya.` }
+  return { tone: "danger", text: `Pemeriksaan kunci ditolak Mengantar (${r.code}). ${errorHint(r.code ?? "") ?? "Lihat Kode terakhir di atas untuk langkah berikutnya."}` }
 }
 type KeySyncResult = { state: "synced"; changed: boolean; webhookSecretReset: boolean } | { state: "restricted"; code: string } | { state: "failed"; code: string }
 function keySyncMsg(r: KeySyncResult, wasRestricted: boolean): ReturnType<typeof rotationMsg> {
   if (r.state === "restricted") return { tone: "danger", text: `Mengantar masih membatasi akun seller ini (${r.code}). Hubungi tim Mengantar, lalu coba lagi setelah pembatasannya dicabut.` }
   if (r.state === "failed" && r.code === "SELLER_STATUS_UNKNOWN") return { tone: "warn", text: "Daftar seller Mengantar belum memastikan akun ini aktif, jadi pembatasannya belum dilepas. Data gerai tidak diubah; coba lagi nanti atau tanyakan status akunnya ke tim Mengantar." }
-  if (r.state === "failed") return { tone: "danger", text: `Kunci belum terbaca dari Mengantar (${r.code}). Data gerai tidak diubah; coba lagi beberapa saat lagi.` }
+  if (r.state === "failed") return { tone: "danger", text: `Kunci belum terbaca dari Mengantar (${r.code}). Data gerai tidak diubah. ${errorHint(r.code) ?? "Coba lagi beberapa saat lagi."}` }
   const text = wasRestricted ? "Gerai terhubung kembali dengan Mengantar." : r.changed ? "Kunci terbaru dari Mengantar tersimpan." : "Kunci yang tersimpan masih sama dengan kunci aktif di Mengantar."
   return r.webhookSecretReset ? { tone: "warn", text: `${text} Minta pemilik menyalin ulang Webhook Secret dari Mengantar.` } : { tone: "safe", text }
 }
@@ -86,7 +86,7 @@ const ERROR_HINT: Record<string, string> = {
   PHONE_NOT_ALLOWED: "Nomor HP penanggung jawab diblokir Mengantar. Minta pemilik mengganti nomornya di Pengaturan › Mengantar, atau menghubungi Mengantar.",
   INVALID_PHONE: "Nomor HP penanggung jawab ditolak. Minta pemilik memperbaikinya di Pengaturan › Mengantar.",
   INVALID_EMAIL: "Email seller ditolak. Minta pemilik memperbaikinya di Pengaturan › Mengantar.",
-  INVALID_NAME: "Nama usaha ditolak. Perbaiki datanya sebelum mengulang.",
+  INVALID_NAME: "Nama gerai ditolak. Minta pemilik mengubahnya di Pengaturan › Profil Gerai; setelah disimpan, sistem mencoba lagi otomatis.",
   MISSING_FIELDS: "Data pendaftaran tidak lengkap. Perbaiki datanya sebelum mengulang.",
   DAILY_REGISTRATION_LIMIT: "Kuota pendaftaran harian habis. Ulangi setelah pukul 00.00 WIB.",
   RATE_LIMITED: "Batas permintaan per menit tercapai. Ulangi sebentar lagi.",
@@ -96,11 +96,12 @@ const ERROR_HINT: Record<string, string> = {
   SELLER_STATUS_UNKNOWN: "Daftar seller Mengantar belum memastikan akun ini. Coba lagi nanti atau tanyakan ke tim Mengantar.",
   KEY_PROVISIONING_FAILED: "Seller sudah dibuat tetapi kunci belum terbit. Ulangi pendaftaran untuk mengambil kuncinya.",
   NOT_FOUND_ON_READBACK: "Mengantar belum membuat seller ini. Ulangi pendaftaran.",
+  PARTNER_DEACTIVATED: "Akses Partner API GeraiExpress dinonaktifkan. Jangan mengulang; hubungi tim Mengantar.",
   IP_NOT_ALLOWED: "IP server tidak ada di allowlist Mengantar. Periksa relay.",
   UNAUTHORIZED: "Partner ID atau secret ditolak. Periksa Integrasi Mengantar.",
   INVALID_TIMESTAMP: "Jam server ditolak Mengantar. Periksa sinkronisasi jam.",
 }
-const errorHint = (code: string) => ERROR_HINT[code] ?? (/^HTTP_3\d\d$/.test(code) ? "Host Partner API dialihkan (redirect). Periksa origin relay di Sistem & Audit › Integrasi Mengantar." : null)
+const errorHint = (code: string) => ERROR_HINT[code] ?? (code.startsWith("relay_") ? "Ditolak relay GeraiExpress sebelum sampai ke Mengantar. Periksa relay di Sistem & Audit › Integrasi Mengantar." : null) ?? (/^HTTP_3\d\d$/.test(code) ? "Host Partner API dialihkan (redirect). Periksa origin relay di Sistem & Audit › Integrasi Mengantar." : null)
 
 const VERIFIED = (v: number | null | undefined) => (v === 1 ? "terverifikasi" : v === 0 ? "belum" : "—")
 const KYC: Record<string, string> = { verified: "Terverifikasi", pending: "Ditinjau Mengantar", unverified: "Belum diverifikasi", rejected: "Ditolak" }

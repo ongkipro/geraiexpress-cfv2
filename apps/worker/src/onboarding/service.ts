@@ -14,7 +14,7 @@ import { enqueueEmailStatement } from "../email/outbox"
 import { hit } from "../auth/throttle"
 import { hostCache, platformHostOf } from "../host/lookup"
 import { AppError } from "../http/envelope"
-import { resolvePartnerClient } from "../mengantar/factory"
+import { isPlatformRefusal, PLATFORM_CODES, resolvePartnerClient } from "../mengantar/factory"
 import { quotaFor } from "../do/partner-quota"
 import { platformPolicy, seedRulesOnApproval, syncDiscountsFromMengantar, verifyTenantDiscountsNow } from "../pricing/rules"
 
@@ -501,11 +501,32 @@ async function settled(env: Env, tenantId: string, state: OnboardingState, selle
   return { state }
 }
 
+/** What an owner whose account is not connected yet can expect (never the provider code itself). */
+export type ConnectWait = "retrying" | "daily_limit" | "platform" | "name" | "support"
+export function connectWait(state: string | null, code: string | null): ConnectWait | null {
+  if ((state !== "registration_pending" && state !== "registration_unknown") || refusedField(state, code)) return null
+  if (isPlatformRefusal(code)) return "platform"
+  if (state === "registration_pending" && code === "INVALID_NAME") return "name"
+  if (code === "DAILY_REGISTRATION_LIMIT") return "daily_limit"
+  return autoRetried(state, code) ? "retrying" : "support"
+}
+
+/**
+ * A Partner call has just been accepted, so whatever refused the platform is repaired: every registration it stopped
+ * may be tried again by the cron (a refused call created nothing). While the platform is refused nothing is polled per
+ * gerai; the daily seller refresh and the console's connection test are the calls that find out.
+ */
+export async function releasePlatformRefusals(env: Env): Promise<number> {
+  const r = await env.DB.prepare(`UPDATE tenant_onboarding SET last_error_code = NULL WHERE onboarding_state IN ('registration_pending', 'registration_unknown') AND ${PLATFORM_SQL}`).run()
+  return r.meta.changes ?? 0
+}
+const PLATFORM_SQL = `(last_error_code IN (${PLATFORM_CODES.map((c) => `'${c}'`).join(", ")}) OR last_error_code GLOB 'HTTP_3[0-9][0-9]')`
+
 /** Codes after which a pending registration is tried again without a person: nothing reached Mengantar, or nothing was found there. */
 const AUTO_RETRY_CODES = ["RATE_LIMITED", "DAILY_REGISTRATION_LIMIT", "NOT_FOUND_ON_READBACK", "REGISTER_IN_FLIGHT"]
 /** What the status page may promise: true when the cron will try again, false when a person has to act. */
 export const autoRetried = (state: string | null, code: string | null): boolean =>
-  state === "registration_unknown" || (state === "registration_pending" && (code === null || AUTO_RETRY_CODES.includes(code) || code.startsWith("relay_")))
+  (state === "registration_unknown" && !isPlatformRefusal(code)) || (state === "registration_pending" && (code === null || AUTO_RETRY_CODES.includes(code) || code.startsWith("relay_")))
 
 type SellerInput = { tenantId: string; name: string; email: string; contactWhatsapp?: string | null; outlet: OutletInput; now: number }
 export const provisionSeller = (env: Env, input: SellerInput): Promise<{ state: OnboardingState; code?: string }> => attempt(env, input.tenantId, () => doProvision(env, input))
@@ -545,7 +566,8 @@ async function doProvision(env: Env, input: SellerInput): Promise<{ state: Onboa
     await mirror(env, input.tenantId, "registration_pending", null, quota.reason === "day" ? "DAILY_REGISTRATION_LIMIT" : "RATE_LIMITED", input.now)
     return { state: "registration_pending", code: quota.reason === "day" ? "DAILY_REGISTRATION_LIMIT" : "RATE_LIMITED" }
   }
-  const cleanName = input.name.slice(0, 100).replace(/[^\p{L}\p{N} '\-_.@]/gu, " ").replace(/\s+/g, " ").trim() || "Gerai Mitra"
+  // Accents are folded (`Café` → `Cafe`) before the character filter.
+  const cleanName = input.name.normalize("NFKD").replace(/\p{M}/gu, "").slice(0, 100).replace(/[^\p{L}\p{N} '\-_.@]/gu, " ").replace(/\s+/g, " ").trim() || "Gerai Mitra"
   // Crash-safe: the request is marked unknown before it leaves. If this isolate dies while Mengantar is creating the
   // seller, the next attempt (Detail Gerai or the cron) reads back first instead of registering blindly.
   await record("registration_unknown", {}, "REGISTER_IN_FLIGHT")
@@ -778,7 +800,7 @@ export async function correctRegistration(env: Env, input: { tenantId: string; a
  * Cron (DEC-264): a gerai is active without a person watching its registration, so an attempt cut short (isolate
  * gone, quota, relay down) is picked up here. Eligible: `registration_unknown`, or `registration_pending` with no
  * error or one that says nothing reached Mengantar or nothing was found there; a refusal Mengantar gave on purpose
- * waits for a person. Per run: three attempts, the gerai untouched longest first (10 minutes at least). Per gerai:
+ * waits for a person, and a refusal of the platform waits for `releasePlatformRefusals`. Per run: three attempts, the gerai untouched longest first (10 minutes at least). Per gerai:
  * six cron attempts a day, then it waits for a person in Detail Gerai. Every gerai looked at moves to the back of the
  * line, whatever happened to it, so one that keeps failing never holds the others.
  */
@@ -786,7 +808,7 @@ export async function retryStuckOnboarding(env: Env, now: number): Promise<numbe
   const rows = await env.DB.prepare(
     `SELECT o.tenant_id FROM tenant_onboarding o JOIN tenants t ON t.id = o.tenant_id
      WHERE t.status = 'active' AND o.updated_at < ?1 AND (COALESCE(o.last_error_code, '') <> 'DAILY_REGISTRATION_LIMIT' OR o.updated_at < ?2) AND (
-       o.onboarding_state = 'registration_unknown'
+       (o.onboarding_state = 'registration_unknown' AND NOT COALESCE(${PLATFORM_SQL}, 0))
        OR (o.onboarding_state = 'registration_pending' AND (o.last_error_code IS NULL OR o.last_error_code IN (${AUTO_RETRY_CODES.map((c) => `'${c}'`).join(", ")}) OR instr(o.last_error_code, 'relay_') = 1)))
      ORDER BY o.updated_at LIMIT 10`,
   )
@@ -807,6 +829,8 @@ export async function retryStuckOnboarding(env: Env, now: number): Promise<numbe
         .bind(now, r.tenant_id, res?.code === "DAILY_REGISTRATION_LIMIT" ? 0 : 1)
         .run()
     }
+    // The minute is closed for every gerai, not only this one: the next run goes on.
+    if (res?.code === "RATE_LIMITED") break
   }
   return tried
 }
