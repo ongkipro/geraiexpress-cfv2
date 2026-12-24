@@ -43,7 +43,8 @@ No receipts, shipment updates or promotions by email (receipts go to WhatsApp li
    `attempts`, `next_attempt_at`, `lease_until`, `created_at`, `sent_at`, `provider_message_id`, `last_error_code`) in
    the same D1 batch as the OTP hash/invite. `state` is `queued | sending | sent | failed | expired | suppressed`.
    `payload_encrypted` and `to_email_encrypted` are nulled on every terminal state (`sent`, `failed`, `expired`,
-   `suppressed`).
+   `suppressed`). The daily cleanup deletes terminal rows 90 days after creation, except the receipt of an application
+   still waiting for review (spec 05 §2 Cleanup).
 2. `dispatchDue(env)` (`apps/worker/src/email/mailer.ts`) claims due rows with a 60 s lease — a row left `sending`
    by a crash is claimed again once its lease expires — and `sendOne` (the only caller of `env.EMAIL.send`) builds
    subject, `text` **and** `html` from the Indonesian template, sends, and records the result. It runs from the `*/5`

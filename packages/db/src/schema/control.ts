@@ -264,6 +264,7 @@ export const knownDevices = sqliteTable(
     userId: text("user_id").notNull(),
     deviceHash: text("device_hash").notNull(),
     firstSeenAt: integer("first_seen_at").notNull(),
+    lastSeenAt: integer("last_seen_at"),
   },
   (t) => [primaryKey({ columns: [t.userId, t.deviceHash] })],
 )

@@ -8,7 +8,7 @@ import { enqueueEmailStatement, emailHash, normalizeEmail } from "../email/outbo
 import { AppError } from "../http/envelope"
 import { DUMMY_HASH, hashPassword, passwordProblem, verifyPassword } from "./password"
 import { DEMO_READ_ONLY_MESSAGE, isDemoEmail } from "../demo/constants"
-import { createSession, revokeOtherSessions } from "./session"
+import { createSession, deviceSeen, revokeOtherSessions, UNKNOWN_DEVICE } from "./session"
 import * as throttle from "./throttle"
 import { newOtp, newToken, tokenHash, TOKEN_RE } from "./tokens"
 import type { HostContextName } from "./cookies"
@@ -163,7 +163,7 @@ export async function completeSignup(
   if ((results[1]?.meta.changes ?? 0) !== 1) throw expired()
   await env.DB.batch([
     session.statement,
-    env.DB.prepare("INSERT INTO known_devices (user_id, device_hash, first_seen_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").bind(userId, input.deviceHash ?? "unknown", input.now),
+    deviceSeen(env.DB, userId, input.deviceHash, input.now),
   ])
   return { userId, sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds }
 }
@@ -209,13 +209,12 @@ export async function login(
     ? await env.DB.prepare("SELECT m.tenant_id FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ? AND m.status = 'active' ORDER BY (t.status = 'active') DESC, m.created_at LIMIT 1").bind(user.id).first<{ tenant_id: string }>()
     : null
   const session = await createSession(env, { userId: user.id, ctx: input.ctx, activeTenantId: membership?.tenant_id ?? null, deviceHash: input.deviceHash, userAgent: input.userAgent, now: input.now })
-  const device = input.deviceHash ?? "unknown"
-  const known = await env.DB.prepare("SELECT 1 FROM known_devices WHERE user_id = ? AND device_hash = ?").bind(user.id, device).first()
+  const known = await env.DB.prepare("SELECT 1 FROM known_devices WHERE user_id = ? AND device_hash = ?").bind(user.id, input.deviceHash ?? UNKNOWN_DEVICE).first()
   const stmts = [
     session.statement,
     env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(input.now, user.id),
     throttle.clear(env.DB, `login-fail:${eh}`),
-    env.DB.prepare("INSERT INTO known_devices (user_id, device_hash, first_seen_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING").bind(user.id, device, input.now),
+    deviceSeen(env.DB, user.id, input.deviceHash, input.now),
   ]
   const newDevice = !known && !demo
   // security_alert on a new device for gerai owners (app) and Super Admins (owner) — spec 12 §1 (suppressed for demo).

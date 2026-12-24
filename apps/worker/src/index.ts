@@ -149,7 +149,7 @@ export default {
     if (controller.cron === "0 19 * * *") ctx.waitUntil(refreshSellerVerification(env, Date.now()).then(() => undefined, () => undefined))
     // Public API outcome counters older than 2 days (TASK-602).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(env.DB.prepare("DELETE FROM public_api_events WHERE minute < ?").bind(Math.floor((Date.now() - 2 * 86_400_000) / 60_000)).run().then(() => undefined))
-    // Sessions, codes, reset links and throttle rows that expired at least 30 days ago.
+    // Expired sign-in rows, finished emails, old invitations and unused devices (periods in `cron/prune`, spec 05 §2).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(pruneExpired(env.DB, Date.now()).then(() => undefined))
     if (controller.cron === "*/5 * * * *") {
       ctx.waitUntil(dispatchDue(env).then(() => undefined))

@@ -72,7 +72,7 @@ Tracked `ts`, `tsx`, `mjs`, `mts`, `sql`, `sh` files.
 Tests (2026-12-19, TASK-745 at `7f96f57`: `pnpm check` for Vitest, `playwright test --list` for e2e): **339** unit
 cases in 34 files, **610** Workers cases in 73 files, **287** Playwright tests in 30 files over four projects.
 
-Migrations — control (D1): `0000_baseline` … `0027_public_api_events_outcome_index` (28 files). Tenant: `0001_baseline` …
+Migrations — control (D1): `0000_baseline` … `0028_known_devices_last_seen` (29 files). Tenant: `0001_baseline` …
 `0027_mengantar_tickets` (TASK-745); `TENANT_SCHEMA_VERSION` = 27 (the length of `TENANT_MIGRATIONS`).
 
 ## 3. Runtime hosts
@@ -268,7 +268,7 @@ Sidebar (DEC-241, DEC-275), eight entries over the six server menu keys — `Cek
 |---|---|
 | Cron `*/5 * * * *` | email outbox dispatch (retries, expiry), operator checks + alerts, discount verifier, stuck-onboarding retry (DEC-264), queued-application notices; on minutes divisible by 15: finance sync fan-out (one message per connected gerai); on minutes divisible by 10: custom-hostname status poll |
 | Cron `0 * * * *` | revoke rotated webhook routes past their grace window |
-| Cron `0 19 * * *` (02:00 WIB) | finance pending-row rescan, hostname reaper + Cloudflare quota check, per-object R2 backup export, Mengantar base discount refresh (`refreshBaseDiscounts`: 3 fixed routes at 1 kg and 10 kg; a run missing a route stores nothing; a change alerts `mengantar_base_discount_changed`), Partner seller verification refresh (DEC-271), prune `public_api_events` older than 2 days |
+| Cron `0 19 * * *` (02:00 WIB) | finance pending-row rescan, hostname reaper + Cloudflare quota check, per-object R2 backup export, Mengantar base discount refresh (`refreshBaseDiscounts`: 3 fixed routes at 1 kg and 10 kg; a run missing a route stores nothing; a change alerts `mengantar_base_discount_changed`), Partner seller verification refresh (DEC-271), prune `public_api_events` older than 2 days, and expired sign-in rows, finished emails, old invitations and unused devices (`cron/prune`, spec 05 §2) |
 | Queue `gx-mengantar-webhooks` (batch 10, 5 retries) | apply stored webhook events (`applyWebhook`) |
 | Queue `gx-bulk` (batch 1, 3 retries) | Paket Massal row checks and serialized dispatch |
 | Queue `gx-mengantar-finance-sync` (batch 5, 3 retries) | per-tenant finance sync; a `403 "Not allowed"` answer triggers `healRejectedKey` (Partner key read-back, ≤ 1 per tenant per 6 h, else alert `seller_key_rejected.<tenant>`) |
