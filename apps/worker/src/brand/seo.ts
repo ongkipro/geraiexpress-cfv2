@@ -34,7 +34,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
   "/fitur": {
     crumb: "Fitur",
     titleStem: "Fitur Kasir Loket, Cetak Resi & Keuangan Agen",
-    description: "Enam modul operasional gerai kirim paket: cek tarif cepat, kasir Non-COD dan COD, kirim massal CSV, Surat Jalan kurir, Meja Retur, dan buku kas dua sisi.",
+    description: "Enam modul operasional gerai kirim paket: cek tarif, kasir Non-COD dan COD, kirim massal Excel/CSV, Surat Jalan kurir, Meja Retur, dan buku kas dua sisi.",
     ogAlt: "Fitur kasir loket, cetak resi thermal 100 mm, dan rekonsiliasi keuangan GeraiExpress",
   },
   "/ekspedisi": {

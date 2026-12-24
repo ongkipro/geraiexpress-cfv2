@@ -698,9 +698,11 @@ export const PANDUAN_SCRIPT = `<script>
   syncShots();if(mq.addEventListener)mq.addEventListener("change",syncShots);
 
   var links=[].slice.call(d.querySelectorAll(".gtoc a")),secs=[].slice.call(d.querySelectorAll("section.guide"));
+  /* Scrolls only the list itself (scrollIntoView could move the page). */
+  function showInToc(a){var l=d.getElementById("daftar-isi");if(!l)return;var b=l.getBoundingClientRect(),r=a.getBoundingClientRect();if(r.top<b.top+24||r.bottom>b.bottom-24)l.scrollTop+=r.top-b.top-(b.height-r.height)/2}
   if(links.length&&secs.length&&"IntersectionObserver" in window){
     var io=new IntersectionObserver(function(es){es.forEach(function(en){if(!en.isIntersecting)return;
-      links.forEach(function(a){var on=a.getAttribute("href")==="#"+en.target.id;if(on)a.setAttribute("aria-current","location");else a.removeAttribute("aria-current")})})},{rootMargin:"-20% 0px -70% 0px"});
+      links.forEach(function(a){var on=a.getAttribute("href")==="#"+en.target.id;if(on){a.setAttribute("aria-current","location");showInToc(a)}else a.removeAttribute("aria-current")})})},{rootMargin:"-20% 0px -70% 0px"});
     secs.forEach(function(s){io.observe(s)});
   }
 
