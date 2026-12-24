@@ -12,6 +12,7 @@ import { courierLabel, statusLabel } from "@shared/lib/status"
 import { useApi } from "../../lib/use-api"
 import { api, ApiError } from "../../lib/api"
 import { Textarea } from "@shared/components/ui/textarea"
+import { stepUp } from "../../lib/step-up"
 
 // Super Admin `Pengawasan` (visual 07 §3.3): cross-tenant read-only search and the COD risk radar (risk_review +
 // recent TOTP + audited read). No action here changes a gerai's shipments (DEC-209).
@@ -44,7 +45,8 @@ export function PengawasanPage() {
   )
 }
 
-interface Antrean { queues: Array<{ status: string; n: number }>; discountMismatch: number }
+interface QueueRow { tenant_slug: string; tenant_name: string; status: string; n: number; oldest_at: number }
+interface Antrean { queues: Array<{ status: string; n: number }>; tenants: QueueRow[]; tenantRows: number; discountMismatch: number }
 const nf = new Intl.NumberFormat("id-ID")
 
 /** `Antrean Sinkronisasi` (DEC-244): the cross-tenant stuck queues from `/pengawasan/antrean`, plus the finance fan-out. */
@@ -63,13 +65,27 @@ function SyncQueues() {
       }
     >
       {loading ? <LoadingBlock /> : error ? <ErrorBlock message={error} onRetry={reload} /> : (
-        <div className="@container">
+        <div className="@container flex flex-col gap-4">
           <MetricGrid>
             <MetricCard icon={SearchCheckIcon} label={statusLabel("reconciliation_needed")} value={nf.format(n("reconciliation_needed"))} footer="Status penerbitan belum pasti" tone={n("reconciliation_needed") ? "warn" : undefined} />
             <MetricCard icon={WalletIcon} label="Menunggu saldo" value={nf.format(n("provider_unpaid_hold"))} footer="Saldo Mengantar gerai kurang" tone={n("provider_unpaid_hold") ? "warn" : undefined} />
             <MetricCard icon={LoaderIcon} label="Sedang diterbitkan" value={nf.format(n("issuing_in_flight"))} footer="Permintaan resi berjalan" />
             <MetricCard icon={PercentIcon} label="Diskon belum sesuai" value={nf.format(data?.discountMismatch ?? 0)} footer="Lihat Tarif › Permintaan" tone={data?.discountMismatch ? "warn" : undefined} to="/tarif?tab=permintaan" />
           </MetricGrid>
+          {data?.tenants.length ? (
+            <DataTableShell
+              caption="Antrean per gerai"
+              rows={data.tenants}
+              rowKey={(r) => `${r.tenant_slug}:${r.status}`}
+              columns={[
+                { key: "gerai", header: "Gerai", cell: (r) => <Link to="/gerai/$slug" params={{ slug: r.tenant_slug }} className="font-medium text-primary underline-offset-4 hover:underline">{r.tenant_name}</Link> },
+                { key: "status", header: "Status", cell: (r) => <StatusChip tone={r.status === "issuing_in_flight" ? "muted" : "warn"}>{r.status === "provider_unpaid_hold" ? "Menunggu saldo" : statusLabel(r.status)}</StatusChip> },
+                { key: "n", header: "Kiriman", align: "right", cell: (r) => nf.format(r.n) },
+                { key: "sejak", header: "Paling lama sejak", align: "right", cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.oldest_at)}</span> },
+              ]}
+              footer={data.tenantRows > data.tenants.length ? `Menampilkan ${data.tenants.length} dari ${nf.format(data.tenantRows)} baris, yang terlama lebih dulu.` : undefined}
+            />
+          ) : null}
         </div>
       )}
     </SectionCard>
@@ -147,7 +163,7 @@ function RiskRadar() {
     try {
       setResult(await api<RiskResult>("/pengawasan/risiko", { body: { phone, reason } }))
     } catch (err) {
-      if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") return window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent("/pengawasan?tab=risiko")}`)
+      if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") return stepUp("/pengawasan?tab=risiko")
       setError(err instanceof ApiError ? (err.body.field_errors.phone ?? err.body.message) : "Pencarian gagal.")
     } finally {
       setPending(false)

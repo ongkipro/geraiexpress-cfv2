@@ -26,6 +26,10 @@ export type Tone = StatusTone
 export const formatDate = (ms: number | null | undefined) =>
   ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "—"
 
+/** `Tarik dari Mengantar` on both screens that offer it: it can adopt values outside the policy band. */
+export const TARIK_HINT =
+  "Membaca diskon aktual per ekspedisi (reguler & cargo) dari akun Mengantar gerai ini lalu menyamakan aturan tarif ke angka tersebut, termasuk nilai di luar batas standar kebijakan. Estimasi margin platform bisa menjadi 0% atau negatif. Layanan tanpa estimasi aktif dilewati."
+
 export const ONBOARDING_LABEL: Record<string, { label: string; tone: StatusTone }> = {
   not_connected: { label: "Belum terhubung", tone: "muted" },
   consent_recorded: { label: "Persetujuan tercatat", tone: "muted" },

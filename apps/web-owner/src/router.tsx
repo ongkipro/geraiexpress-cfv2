@@ -2,6 +2,8 @@ import { useEffect } from "react"
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect, type ErrorComponentProps } from "@tanstack/react-router"
 import { isChunkLoadError, recoverFromChunkError } from "@shared/lib/chunk-recovery"
 import { api, ApiError } from "./lib/api"
+import { NOT_SAVED, takeDraft } from "./lib/step-up"
+import { toast } from "@shared/components/ui/sonner"
 import { ErrorBlock } from "./components/page"
 import { OwnerMasukPage } from "./routes/masuk/page"
 import { ConsoleShell } from "./shell/console-shell"
@@ -70,6 +72,10 @@ const consoleRoute = createRoute({
   errorComponent: ConsoleError,
   component: function Console() {
     const { me, pending } = consoleRoute.useLoaderData()
+    // Back from a TOTP step-up that interrupted a form whose values are not kept.
+    useEffect(() => {
+      if (takeDraft(NOT_SAVED)) toast.warning("TOTP sudah dikonfirmasi, tetapi perubahan tadi belum tersimpan. Silakan isi dan kirim lagi.", { duration: 10_000 })
+    }, [])
     return <ConsoleShell environment={import.meta.env.MODE === "production" && location.hostname === "owner.geraiexpress.com" ? "Produksi" : "Sandbox"} userName={me.user.name} userEmail={me.user.email} pending={pending} />
   },
 })
@@ -118,7 +124,10 @@ const indexRoute = createRoute({ getParentRoute: () => consoleRoute, path: "/", 
 const geraiRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/gerai",
-  validateSearch: (s: Record<string, unknown>) => ({ tab: s.tab === "direktori" || s.tab === "domain" ? (s.tab as "direktori" | "domain") : ("pengajuan" as const) }),
+  validateSearch: (s: Record<string, unknown>): { tab: "pengajuan" | "direktori" | "domain"; status?: "tertunda" | "dibekukan" } => ({
+    tab: s.tab === "direktori" || s.tab === "domain" ? s.tab : "pengajuan",
+    status: s.status === "tertunda" || s.status === "dibekukan" ? s.status : undefined,
+  }),
   component: GeraiPage,
 })
 const pengajuanRoute = createRoute({ getParentRoute: () => consoleRoute, path: "/gerai/pengajuan/$id", component: PengajuanPage })

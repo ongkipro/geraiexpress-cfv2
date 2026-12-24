@@ -1,18 +1,24 @@
+import { useEffect } from "react"
 import { Link } from "@tanstack/react-router"
+import { rememberOpsStatus, type OpsIcon } from "@shared/components/admin/operational-status"
 import { ActivityIcon, ArrowRightIcon, ChartColumnIcon, ChevronRightIcon, InboxIcon, PackageIcon, ShieldCheckIcon, StoreIcon } from "lucide-react"
 import { AdminBarChart } from "@shared/components/admin/bar-chart"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, type StatusTone } from "@shared/components/admin/page"
 import { formatDate } from "../../components/page"
 import { useApi } from "../../lib/use-api"
 import { ReloadButton } from "../../components/page"
+import { OWNER_OPS_KEY } from "../../lib/ops-status"
 import { LinkButton } from "@shared/components/admin/link-button"
 
 // Super Admin `Ringkasan` (visual 07 §3.3, DEC-236): the same MetricCard / SectionCard / bar chart as the Gerai
 // dashboard — 4 KPI → 14-day volume chart → `Perlu perhatian` action rows (read-only, no PII).
 interface Overview {
-  kpi: { active_tenants: number; shipments_today: number; pending_applications: number; onboarding_stuck: number; tenants_in_recovery: number; discount_mismatch: number; email_failed_7d: number; health: "ok" | "attention"; partnerQuota: { minute: number; day: number } | null }
+  kpi: { active_tenants: number; shipments_today: number; pending_applications: number; onboarding_stuck: number; tenants_in_recovery: number; discount_mismatch: number; email_failed_7d: number; stuck_shipments: number; health: "ok" | "attention"; partnerQuota: { minute: number; day: number } | null }
   series: Array<{ day: number; shipments: number }>
   alerts: Array<{ alert_key: string; last_sent_at: number; count: number }>
+  /** Degraded platform signals, the same ones the topbar icon counts. */
+  signals: Array<{ id: string; title: string; detail: string }>
+  icon: OpsIcon
 }
 
 const nf = new Intl.NumberFormat("id-ID")
@@ -66,6 +72,9 @@ function alertTarget(key: string): { to: string; search?: Record<string, string>
 
 export function RingkasanPage() {
   const { data, error, loading, reload } = useApi<Overview>("/overview")
+  useEffect(() => {
+    if (data?.icon) rememberOpsStatus(OWNER_OPS_KEY, data.icon)
+  }, [data])
   const header = (
     <PageHeader title="Ringkasan" description="Semua gerai · waktu WIB">
       <ReloadButton onClick={reload} />
@@ -75,9 +84,19 @@ export function RingkasanPage() {
   if (error || !data) return <div>{header}<ErrorState message={error ?? "Gagal memuat ringkasan."} onRetry={reload} /></div>
   const k = data.kpi
   const total14 = data.series.reduce((a, s) => a + s.shipments, 0)
+  // The other signals (diskon, onboarding, email) are the counted rows below, each with its own destination.
+  const signalRows = data.signals.flatMap((s): Attention[] =>
+    s.id === "partner"
+      ? [{ key: "signal-partner", tone: "danger", label: s.title, detail: s.detail, to: "/sistem", search: { tab: "mengantar" }, action: "Buka Integrasi" }]
+      : s.id === "domain"
+        ? [{ key: "signal-domain", tone: "warn", label: s.title, detail: s.detail, to: "/gerai", search: { tab: "domain" }, action: "Buka Domain" }]
+        : [],
+  )
   const rows: Attention[] = [
+    ...signalRows,
+    k.stuck_shipments ? { key: "stuck", tone: "warn", label: `${nf.format(k.stuck_shipments)} kiriman tertahan lintas gerai`, to: "/pengawasan", action: "Buka Pengawasan" } : null,
     k.tenants_in_recovery ? { key: "recovery", tone: "danger", label: `${nf.format(k.tenants_in_recovery)} gerai dalam pemulihan data`, to: "/sistem", action: "Buka Sistem" } : null,
-    k.onboarding_stuck ? { key: "onboarding", tone: "warn", label: `${nf.format(k.onboarding_stuck)} pendaftaran Mengantar tertunda`, to: "/gerai", search: { tab: "direktori" }, action: "Buka Direktori" } : null,
+    k.onboarding_stuck ? { key: "onboarding", tone: "warn", label: `${nf.format(k.onboarding_stuck)} pendaftaran Mengantar tertunda`, to: "/gerai", search: { tab: "direktori", status: "tertunda" }, action: "Buka Direktori" } : null,
     k.discount_mismatch ? { key: "discount", tone: "warn", label: `${nf.format(k.discount_mismatch)} diskon belum sesuai di Mengantar`, to: "/tarif", search: { tab: "permintaan" }, action: "Buka Tarif" } : null,
     k.email_failed_7d ? { key: "email", tone: "warn", label: `${nf.format(k.email_failed_7d)} email gagal terkirim (7 hari)`, to: "/sistem", action: "Buka Sistem" } : null,
     ...data.alerts.map((a): Attention => {
@@ -117,7 +136,7 @@ export function RingkasanPage() {
         <SectionCard
           id="perhatian"
           title="Perlu perhatian"
-          description={rows.length > 6 ? `${nf.format(rows.length)} peringatan 7 hari terakhir · 6 teratas` : "Peringatan 7 hari terakhir"}
+          description={rows.length > 6 ? `${nf.format(rows.length)} hal perlu dicek · 6 teratas` : "Kondisi saat ini dan peringatan 7 hari terakhir"}
           flush
           footer={
             rows.length > 6 ? (
@@ -128,7 +147,7 @@ export function RingkasanPage() {
           }
         >
           {rows.length === 0 ? (
-            <EmptyState icon={ShieldCheckIcon} tone="safe" title="Semua aman" body="Tidak ada peringatan dalam 7 hari terakhir." />
+            <EmptyState icon={ShieldCheckIcon} tone="safe" title="Semua aman" body="Semua sinyal sehat dan tidak ada peringatan dalam 7 hari terakhir." />
           ) : (
             <ul className="flex flex-col divide-y divide-slate-100">
               {rows.slice(0, 6).map((r) => (
