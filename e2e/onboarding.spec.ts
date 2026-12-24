@@ -27,7 +27,7 @@ test("TASK-203 apply (1 · gerai → 2 · titik jemput → 3 · akun + OTP, TASK
   await page.getByLabel("Nama gerai").fill("Toko Uji Coba")
   // DEC-250: the address follows the name in a live pill; `Ubah` opens the editor.
   await page.getByRole("button", { name: "Ubah" }).click()
-  await page.getByLabel("Alamat gerai").fill(slug)
+  await page.getByLabel("Alamat situs gerai").fill(slug)
   await page.getByLabel("WhatsApp gerai").fill("081234560000")
   await page.getByLabel("Email untuk akun Mengantar").fill(email)
   await page.getByRole("button", { name: "Lanjut" }).click()

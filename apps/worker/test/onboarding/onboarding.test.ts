@@ -63,10 +63,10 @@ describe("outlet application (PR-01)", () => {
     const get = (slug: string) => exports.default.fetch(`${APP}/api/app/onboarding/slug?slug=${encodeURIComponent(slug)}`, { headers: { "cf-connecting-ip": "203.0.113.21" } })
     const data = async (slug: string) => ((await (await get(slug)).json()) as { data: { available: boolean; message: string | null } }).data
     expect(await data("geraibarusekali")).toEqual({ available: true, message: null })
-    expect(await data("GeraiSudahAda")).toEqual({ available: false, message: "Alamat gerai sudah dipakai. Pilih nama lain." })
-    expect((await data("demo")).available).toBe(false)
-    expect((await data("ab")).available).toBe(false)
-    for (let i = 4; i < 60; i++) await get("geraibarusekali")
+    expect(await data("GeraiSudahAda")).toEqual({ available: false, message: "Alamat situs gerai sudah dipakai. Pilih nama lain." })
+    // WORDS-09: "alamat gerai" is the pickup address, so every refusal names the site address.
+    for (const bad of ["demo", "ab", "gerai-stg", "ge--rai"]) expect(await data(bad), bad).toEqual({ available: false, message: expect.stringMatching(/^Alamat situs gerai /) })
+    for (let i = 6; i < 60; i++) await get("geraibarusekali")
     expect((await get("geraibarusekali")).status).toBe(429)
   })
 })

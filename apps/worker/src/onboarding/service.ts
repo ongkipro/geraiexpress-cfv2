@@ -27,10 +27,10 @@ const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$/
 
 /** spec 06 §1: 3–30 chars, charset, reserved words, no `-stg` suffix. Returns an Indonesian problem or null. */
 export function slugProblem(slug: string): string | null {
-  if (!SLUG_RE.test(slug)) return "Alamat gerai 3–30 karakter: huruf kecil, angka, dan tanda hubung (tidak di awal/akhir)."
-  if (RESERVED_SLUGS.has(slug)) return "Alamat gerai ini tidak dapat dipakai. Pilih nama lain."
-  if (slug.endsWith("-stg")) return "Alamat gerai tidak boleh berakhiran -stg."
-  if (slug.includes("--")) return "Alamat gerai tidak boleh memuat dua tanda hubung berurutan."
+  if (!SLUG_RE.test(slug)) return "Alamat situs gerai 3–30 karakter: huruf kecil, angka, dan tanda hubung (tidak di awal/akhir)."
+  if (RESERVED_SLUGS.has(slug)) return "Alamat situs gerai ini tidak dapat dipakai. Pilih nama lain."
+  if (slug.endsWith("-stg")) return "Alamat situs gerai tidak boleh berakhiran -stg."
+  if (slug.includes("--")) return "Alamat situs gerai tidak boleh memuat dua tanda hubung berurutan."
   return null
 }
 
@@ -44,7 +44,7 @@ export async function slugAvailability(env: Env, raw: string): Promise<{ availab
   const problem = slugProblem(slug)
   if (problem) return { available: false, message: problem }
   const taken = await env.DB.prepare("SELECT 1 FROM tenants WHERE slug = ?").bind(slug).first()
-  return taken ? { available: false, message: "Alamat gerai sudah dipakai. Pilih nama lain." } : { available: true, message: null }
+  return taken ? { available: false, message: "Alamat situs gerai sudah dipakai. Pilih nama lain." } : { available: true, message: null }
 }
 
 const PHONE_RE = /^(?:\+?62|0)8\d{8,12}$/
@@ -147,7 +147,7 @@ export async function submitApplication(env: Env, userId: string, input: Applica
   // The stored label is the one Mengantar's search gives for the id, never the text the client sent.
   v.outlet.areaLabel = await verifyArea(env, v.outlet.areaId, v.outlet.areaLabel, (input.outlet as { areaQuery?: unknown } | undefined)?.areaQuery)
   const slugOwner = await env.DB.prepare("SELECT id FROM tenants WHERE slug = ?").bind(v.slug).first<{ id: string }>()
-  if (slugOwner && slugOwner.id !== own?.tenant_id) throw new AppError(409, "SLUG_TAKEN", "Alamat gerai sudah dipakai. Pilih nama lain.", { slug: "Sudah dipakai." })
+  if (slugOwner && slugOwner.id !== own?.tenant_id) throw new AppError(409, "SLUG_TAKEN", "Alamat situs gerai sudah dipakai. Pilih nama lain.", { slug: "Sudah dipakai." })
   const tenantId = own?.tenant_id ?? crypto.randomUUID()
   const applicationId = own?.id ?? crypto.randomUUID()
   const stmts: D1PreparedStatement[] = []
@@ -184,7 +184,7 @@ export async function submitApplication(env: Env, userId: string, input: Applica
   // submit that lost changes no row and gets the same answer as a late one. Emails follow only a transition that won.
   const res = await env.DB.batch(stmts).catch((err: unknown) => {
     // Two accounts sent the same slug at once: the second insert meets the unique slug.
-    if (err instanceof Error && /UNIQUE constraint failed: tenants\.slug/.test(err.message)) throw new AppError(409, "SLUG_TAKEN", "Alamat gerai sudah dipakai. Pilih nama lain.", { slug: "Sudah dipakai." })
+    if (err instanceof Error && /UNIQUE constraint failed: tenants\.slug/.test(err.message)) throw new AppError(409, "SLUG_TAKEN", "Alamat situs gerai sudah dipakai. Pilih nama lain.", { slug: "Sudah dipakai." })
     throw err
   })
   if ((res[0]?.meta.changes ?? 0) !== 1) throw exists()
