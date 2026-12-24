@@ -63,7 +63,7 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
      | SPX | 5th | first `delivered` (Mengantar does not bill returned SPX parcels) |
      | Anteraja, Pos Indonesia, any other | — | `Batas tidak diketahui` (no date in the article; Pos Indonesia has its own report-at-once rule) |
 
-     "Order created" is the successful `create_order` in `dispatch_journal`, not `issued_at`: an order held for balance gets its resi later, maybe in the next month. A courier that counts from a final status shows `Batas dihitung setelah paket …` until that status arrives.
+     "Order created" is the successful `create_order` in `dispatch_journal`, not `issued_at`: an order held for balance gets its resi later, maybe in the next month. A courier that counts from a final status shows `Batas dihitung setelah paket berstatus …` until Mengantar reports that status (a parcel already back at the desk is not enough); for SPX the panel adds that a returned parcel gets no date.
    - `GET /exceptions?bucket=selisih_berat` returns `weight_appeal` per row (`null` in other buckets). `Ajukan Banding` unfolds in the row: ready-to-paste text (resi, courier, the two gerai weights, no amount), `Salin Pesan`, a link to the guide, and the article with its read date. After the deadline the panel stays available, because Mengantar still accepts an attempt without promising to process it.
    - The scale photo stays on the gerai's own phone or computer; the app neither captures nor stores one.
 

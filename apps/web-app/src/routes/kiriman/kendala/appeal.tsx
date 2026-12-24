@@ -38,6 +38,7 @@ export function AppealPanel({ r, appeal }: { r: Parameters<typeof appealText>[0]
         <span role="status" className="text-sm text-muted-foreground">{copied === "gagal" ? "Tidak bisa menyalin otomatis. Blok teks di atas lalu salin." : ""}</span>
       </div>
       {appeal.state === "dated" && appeal.days_left < 0 ? <p>Batasnya sudah lewat. Banding masih bisa dicoba lewat Live Chat, tetapi belum tentu diproses.</p> : null}
+      {r.courier === "spx" && appeal.state === "waiting" ? <p>SPX: menurut Mengantar, paket yang dikembalikan ke pengirim tidak ditagih, jadi batas hanya dihitung dari status terkirim. Bila paket retur tetap ditagih, tanyakan lewat Live Chat.</p> : null}
       {r.courier === "pos" ? <p>Pos Indonesia: bila berat berubah tanpa konfirmasi ke Anda, segera laporkan ke Mengantar.</p> : appeal.state === "unknown" ? <p>Mengantar tidak menyebut batas untuk ekspedisi ini. Sebaiknya ajukan secepatnya.</p> : null}
       <p className="text-sm text-muted-foreground">
         Mengantar dan ekspedisi yang memutuskan; banding tidak otomatis disetujui. Hanya untuk selisih berat, bukan selisih tujuan. Batas dibaca dari Pusat Bantuan Mengantar pada {WEIGHT_APPEAL_SOURCE.readOn} dan bisa berubah:{" "}

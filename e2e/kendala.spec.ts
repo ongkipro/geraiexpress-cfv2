@@ -78,14 +78,15 @@ test("Selisih Berat: batas banding per ekspedisi dan pesan Live Chat", async ({ 
   const rows = [
     row("aaaaaa2", "JNE", { state: "dated", deadline: "2027-01-10", days_left: 16 }),
     row("aaaaaa3", "JT", { state: "dated", deadline: "2026-12-05", days_left: -20 }),
-    row("aaaaaa4", "lion", { state: "waiting", from: "paket terkirim atau dikembalikan ke pengirim" }),
+    row("aaaaaa4", "lion", { state: "waiting", from: "paket berstatus terkirim atau dikembalikan ke pengirim" }),
     row("aaaaaa5", "anteraja", { state: "unknown" }),
+    row("aaaaaa6", "spx", { state: "waiting", from: "paket berstatus terkirim" }),
   ]
   await page.route("**/api/app/exceptions?bucket=selisih_berat*", (r) => r.fulfill({ json: { ok: true, data: { kind: "list", counts: { tidak_bergerak: 0, gagal_antar: 0, selisih_berat: rows.length, bisa_klaim: 0, bertentangan: 0, perlu_tindakan: 0 }, rows } } }))
   await page.goto(`${APP}/kiriman?tab=kendala&bucket=selisih_berat`)
   await expect(page.getByText("Batas banding 10 Jan 2027 · sisa 16 hari")).toBeVisible()
   await expect(page.getByText("Batas banding 5 Des 2026 sudah lewat")).toBeVisible()
-  await expect(page.getByText("Batas dihitung setelah paket terkirim atau dikembalikan ke pengirim")).toBeVisible()
+  await expect(page.getByText("Batas dihitung setelah paket berstatus terkirim atau dikembalikan ke pengirim")).toBeVisible()
   await expect(page.getByText("Batas tidak diketahui", { exact: true })).toBeVisible()
 
   const open = (i: number) => page.getByRole("button", { name: "Ajukan Banding" }).nth(i)
@@ -103,6 +104,9 @@ test("Selisih Berat: batas banding per ekspedisi dan pesan Live Chat", async ({ 
   await expect(page.getByText("Batasnya sudah lewat. Banding masih bisa dicoba lewat Live Chat, tetapi belum tentu diproses.")).toBeVisible()
   await open(3).click()
   await expect(page.getByText("Mengantar tidak menyebut batas untuk ekspedisi ini. Sebaiknya ajukan secepatnya.")).toBeVisible()
+  // A returned SPX parcel never reaches `terkirim`, so the panel explains why no date will come.
+  await open(4).click()
+  await expect(page.getByText("SPX: menurut Mengantar, paket yang dikembalikan ke pengirim tidak ditagih", { exact: false })).toBeVisible()
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   if (info.project.name === "phone-390") for (const b of await panel.locator('[data-slot="button"], a').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/kendala-banding-${info.project.name}.png`, fullPage: true })

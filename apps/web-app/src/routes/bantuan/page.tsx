@@ -156,7 +156,7 @@ const GUIDES: Guide[] = [
     steps: [
       "Sebelum paket diserahkan ke kurir, foto paket di atas timbangan. Nomor resi, kondisi paket, dan angka timbangan harus terbaca. Simpan fotonya di HP atau komputer gerai karena aplikasi ini tidak menyimpan foto timbangan.",
       "Bila berat yang ditagih berbeda, buka Kiriman › Kendala & Klaim › Selisih Berat / Tujuan, lalu tekan Ajukan Banding untuk melihat batas pengajuan dan menyalin pesannya.",
-      `Batas pengajuannya berbeda. ${WEIGHT_APPEAL_RULES.map((r) => `${r.names}: ${appealRuleText(r)}.`).join(" ")} Untuk Anteraja, batasnya tidak disebut Mengantar.`,
+      `Batas pengajuannya berbeda. ${WEIGHT_APPEAL_RULES.map((r) => `${r.names}: ${appealRuleText(r)}.`).join(" ")} Untuk Anteraja dan Pos Indonesia, Mengantar tidak menyebut tanggal batasnya.`,
       "Pemilik menghubungi Live Chat Mengantar, menyebut “banding selisih berat”, lalu menempel pesan tadi dan mengirim fotonya. Banding tidak lewat Tiket dan tidak otomatis disetujui.",
     ],
     link: { to: "/kiriman?tab=kendala&bucket=selisih_berat", label: "Buka Selisih Berat" },

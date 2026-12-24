@@ -82,7 +82,7 @@ describe("Kendala & Klaim", () => {
     expect(got[lion]).toMatchObject({ state: "dated", deadline: "2026-11-05" })
     // Still on its way back is not `dikembalikan ke pengirim`.
     expect(got[rts]).toMatchObject({ state: "waiting" })
-    expect(got[waiting]).toMatchObject({ state: "waiting", from: "paket terkirim" })
+    expect(got[waiting]).toMatchObject({ state: "waiting", from: "paket berstatus terkirim" })
     expect(got[silent]).toEqual({ state: "unknown" })
     expect(Object.values(await appeals(t.cookie, "tidak_bergerak")).every((x) => x === null)).toBe(true)
 

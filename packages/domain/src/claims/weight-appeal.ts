@@ -28,8 +28,8 @@ export const WEIGHT_APPEAL_RULES: readonly AppealRule[] = [
 ]
 const FROM_TEXT: Record<AppealFrom, string> = {
   created: "pesanan dibuat",
-  delivered_or_returned: "paket terkirim atau dikembalikan ke pengirim",
-  delivered: "paket terkirim",
+  delivered_or_returned: "paket berstatus terkirim atau dikembalikan ke pengirim",
+  delivered: "paket berstatus terkirim",
 }
 export const appealRuleText = (r: AppealRule): string => `tanggal ${r.day} bulan berikutnya, dihitung dari bulan ${FROM_TEXT[r.from]}`
 

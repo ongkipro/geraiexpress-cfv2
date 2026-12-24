@@ -22,10 +22,10 @@ describe("weight appeal deadlines (Mengantar help 14715375)", () => {
     for (const c of ["iDexpress", "lion"]) {
       expect(deadline(c, { createdAt: order, deliveredAt: t, returnedAt: null }), c).toBe("2026-09-05")
       expect(deadline(c, { createdAt: order, deliveredAt: null, returnedAt: t }), c).toBe("2026-09-05")
-      expect(weightAppeal(c, { ...none, createdAt: order }, NOW)).toEqual({ state: "waiting", from: "paket terkirim atau dikembalikan ke pengirim" })
+      expect(weightAppeal(c, { ...none, createdAt: order }, NOW)).toEqual({ state: "waiting", from: "paket berstatus terkirim atau dikembalikan ke pengirim" })
     }
     expect(deadline("spx", { createdAt: order, deliveredAt: t, returnedAt: null })).toBe("2026-09-05")
-    expect(weightAppeal("spx", { createdAt: order, deliveredAt: null, returnedAt: t }, NOW)).toEqual({ state: "waiting", from: "paket terkirim" })
+    expect(weightAppeal("spx", { createdAt: order, deliveredAt: null, returnedAt: t }, NOW)).toEqual({ state: "waiting", from: "paket berstatus terkirim" })
   })
 
   it("the month is the WIB month, including the year end and February", () => {
