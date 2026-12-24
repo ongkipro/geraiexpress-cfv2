@@ -62,7 +62,7 @@ pre-bookings and issued shipments.
           • Serialized through `GeraiVaultDO` (handles `provider_unpaid_hold` gracefully if balance is low)
                                 ▼
  STAGE 6: Issued AWB State!
-          • Auto-prints the outlet's default format (`10×15 · Paket + Bukti`, `10×10 · Paket saja`,
+          • Opens the print sheet in the outlet's default format (`10×15 · Paket + Bukti`, `10×10 · Paket saja`,
             `10×15 · Paket saja`, or 58 mm roll — DEC-224) + 1-tap WhatsApp receipt share
           • Quick buttons: `[ + Buat Kiriman ]` or `[ + Tambah Paket Pengirim Ini ]`
 ```

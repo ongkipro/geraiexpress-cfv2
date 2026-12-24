@@ -7,6 +7,7 @@ import { EventIcon, TIMELINE_ROW } from "../../../components/admin/event-icon"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
+import { useIsMobile } from "../../../hooks/use-mobile"
 import { api, ApiError } from "../../../lib/api"
 import { PageTitle } from "../../../shell/states"
 import { Panel } from "../../../components/admin/page"
@@ -55,6 +56,7 @@ export function CekResiPage() {
   const [loadedInitialQ, setLoadedInitialQ] = useState<string | null>(null)
   const [copied, setCopied] = useState<string | null>(null)
   const gen = useRef(0)
+  const phone = useIsMobile()
 
   if (prevInitialQ !== initialQ) {
     setPrevInitialQ(initialQ)
@@ -126,7 +128,8 @@ export function CekResiPage() {
       <Panel as="form" onSubmit={search} className="flex flex-wrap items-end gap-2" role="search">
         <Field className="min-w-0 flex-1">
           <FieldLabel htmlFor="cari-resi">Nomor INV, resi, atau HP penerima</FieldLabel>
-          <Input id="cari-resi" type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="INV 8K4M2P7 / JP1234567890 / 0857…" />
+          {/* A barcode scanner types straight away; on phones the keyboard would cover the page. */}
+          <Input id="cari-resi" type="search" autoFocus={!phone && !initialQ} value={q} onChange={(e) => setQ(e.target.value)} placeholder="INV 8K4M2P7 / JP1234567890 / 0857…" />
           {msg ? <FieldDescription className="text-danger">{msg}</FieldDescription> : null}
         </Field>
         <Button type="submit" size="lg" disabled={busy || q.trim().length < 4}><SearchIcon aria-hidden /> {busy ? "Mencari…" : "Cari"}</Button>

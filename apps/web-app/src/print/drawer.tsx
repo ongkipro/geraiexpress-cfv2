@@ -98,8 +98,9 @@ export function RollPaperPreview({ lines, density, bare = false }: { lines: Roll
   return <div className="rounded-xl border border-slate-200 bg-slate-100/90 p-3">{paper}</div>
 }
 
-export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted }: { slug: string; printCount: number; firstPrintedAt: number | null; onPrinted: () => void }) {
-  const [open, setOpen] = useState(false)
+/** `defaultOpen`: right after issue the sheet is already open; `notice` is what the counter must still see behind it. */
+export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defaultOpen = false, notice }: { slug: string; printCount: number; firstPrintedAt: number | null; onPrinted: () => void; defaultOpen?: boolean; notice?: string }) {
+  const [open, setOpen] = useState(defaultOpen)
   const [format, setFormat] = useState<Format>("label_10x15_with_stub")
   const [density, setDensity] = useState<"normal" | "tebal">(deviceDensity)
   const [reason, setReason] = useState("")
@@ -108,12 +109,14 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted }: { s
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
 
+  // An auto-opened sheet waits for the outlet's saved format, so a quick `Cetak` never uses the built-in default.
+  const [ready, setReady] = useState(false)
   useEffect(() => {
-    api<{ format: Format }>("/print/settings").then((s) => setFormat(s.format)).catch(() => undefined)
+    api<{ format: Format }>("/print/settings").then((s) => setFormat(s.format)).catch(() => undefined).finally(() => setReady(true))
   }, [])
 
-  const pdfKey = open && format !== "roll_58mm" ? `${slug}:${format}` : ""
-  const rollKey = open && format === "roll_58mm" ? `${slug}:roll_58mm` : ""
+  const pdfKey = open && ready && format !== "roll_58mm" ? `${slug}:${format}` : ""
+  const rollKey = open && ready && format === "roll_58mm" ? `${slug}:roll_58mm` : ""
   const previewUrl = pdfKey && pdfPreview.key === pdfKey ? pdfPreview.url : null
   const rollLines = rollKey && rollPreview.key === rollKey ? rollPreview.lines : null
   const previewLoading = Boolean((pdfKey && pdfPreview.key !== pdfKey && !error) || (rollKey && rollPreview.key !== rollKey && !error))
@@ -225,6 +228,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted }: { s
             <SheetDescription>Pilih ukuran kertas thermal yang terpasang di printer loket.</SheetDescription>
           </SheetHeader>
           <div className="flex flex-col gap-4 px-4 pb-6">
+            {notice ? <p className="rounded-lg bg-brand-tint px-3 py-2 text-base font-semibold text-primary tabular-nums">{notice}</p> : null}
             <div role="radiogroup" aria-label="Format label" className="grid grid-cols-2 gap-2">
               {FORMATS.map((f) => {
                 const active = format === f
@@ -282,12 +286,12 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted }: { s
             {error ? <FieldError>{error}</FieldError> : null}
 
             <div className="flex flex-wrap gap-2">
-              <Button onClick={() => go("auto")} disabled={pending || reasonInvalid}>
+              <Button onClick={() => go("auto")} disabled={!ready || pending || reasonInvalid}>
                 <PrinterIcon aria-hidden /> {pending ? "Menyiapkan…" : format === "roll_58mm" ? (reprint ? "Cetak Ulang Bluetooth" : "Cetak Bluetooth") : reprint ? "Cetak Ulang" : "Cetak"}
               </Button>
-              <Button variant="outline" onClick={() => go("pdf")} disabled={pending || reasonInvalid}>Buka PDF / Cetak Sistem</Button>
+              <Button variant="outline" onClick={() => go("pdf")} disabled={!ready || pending || reasonInvalid}>Buka PDF / Cetak Sistem</Button>
               {format !== "roll_58mm" ? (
-                <Button variant="ghost" onClick={() => go("download")} disabled={pending || reasonInvalid}><DownloadIcon aria-hidden /> Unduh PDF</Button>
+                <Button variant="ghost" onClick={() => go("download")} disabled={!ready || pending || reasonInvalid}><DownloadIcon aria-hidden /> Unduh PDF</Button>
               ) : null}
             </div>
 

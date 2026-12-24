@@ -336,8 +336,9 @@ Uses the extra 50 mm for a two-line item/weight block and a separate sender line
 
 ## 5. In-App Print Preview & Printer Control Drawer UX
 
-> **Drawer as built (`apps/web-app/src/print/drawer.tsx`).** After issue the POS shows `Resi terbit` and a
-> `Cetak Label` button that opens the drawer with the outlet's saved format. Controls: four format cards with the
+> **Drawer as built (`apps/web-app/src/print/drawer.tsx`).** After issue the POS shows `Resi terbit` with
+> the drawer already open in the outlet's saved format (first print only; `Kembalian` repeated on top after a cash
+> payment); `Cetak Label` reopens it. Controls: four format cards with the
 > paper hint, a density toggle shown only for the 58 mm roll, a reprint reason of at least 3 characters when
 > `print_count >= 1`, and `Cetak` / `Buka PDF / Cetak Sistem` / `Unduh PDF`. Not built: a paired-printer indicator in
 > the top bar, the `Ctrl+Enter` shortcut, dialog-free printing, the `Isi 58 mm roll` and `Tampilkan Ongkir di Label

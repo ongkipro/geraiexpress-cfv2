@@ -12,15 +12,17 @@ This contract governs daily counter execution in `app.geraiexpress.com` so opera
 3. Cashier performs three physical steps:
    - places parcel on scale, verifies `actual_weight_gram` (`[ gram ● | kg ]`) + optional `P×L×T`,
    - confirms parcel contents are permitted (+ optional 1-tap scale photo),
-   - records `QRIS gerai / Tunai / Transfer / Bayar nanti` → presses **`Tandai Lunas & Cetak`** (DEC-220; no keyboard shortcut is built). After issue the screen shows `Resi terbit` with a `Cetak Label` button that opens the print drawer.
+   - records `QRIS gerai / Tunai / Transfer / Bayar nanti` → presses **`Tandai Lunas & Cetak`** (DEC-220; no keyboard shortcut is built). After issue the screen shows `Resi terbit` and the print sheet is already open (first print only); `Cetak Label` reopens it.
 
 ### Path B — Direct Walk-In POS (`< 45s`)
 
 Runs on one screen, `Buat Pengiriman › Kiriman Satuan` (`/kasir`, DEC-237): steps 1–4 in the left 60 %, step 5 in the
 sticky right 40 % (`Ringkasan & Pembayaran`); one primary freezes the quote (allocates the INV), attaches the parties,
-records the payment and issues, then shows `Resi terbit` + `Cetak Label` + `Kiriman Baru` without a page change. A
-retry after a refusal reuses the same INV and payment key; once a payment or a QR claim is recorded, a changed quote
-is finished on `/kiriman/:slug`. Senders and recipients can be added in a Sheet without leaving the screen.
+records the payment and issues, then shows `Resi terbit`, the cash received and `Kembalian` (cash only), the open print
+sheet, `Buat Kiriman` and `Tambah Paket Pengirim Ini` (next form with the same sender) without a page change. A press
+with gaps names all of them at once and scrolls to the first. A retry after a refusal reuses the same INV and payment
+key; once a payment or a QR claim is recorded, a changed quote is finished on `/kiriman/:slug` (§1.1 re-quote). Senders
+and recipients can be added in a Sheet without leaving the screen.
 
 1. **Weight & Destination First:**
    - Weight defaults to **`1000`** with an inline 1-click **`[ gram ● | kg ]`** segmented toggle (`1250` `[gram ●]` ⇄ `1,25` `[kg ●]`), quick chips (`500 g`, `1.000 g`, `2 kg`, `5 kg`, `10 kg`), and helper text `= 1,25 kg · Masuk tarif 1 kg (toleransi s.d. 1.300 g)`.

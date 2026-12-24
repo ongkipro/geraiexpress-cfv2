@@ -167,7 +167,9 @@ test("Layar Pelanggan: pasangkan HP tanpa login → rincian & QRIS → terima ka
   await expect(screen.getByText("Rp 7.500")).toBeVisible()
   await expect(screen.getByRole("img", { name: /QR lacak paket INV/ })).toBeVisible()
 
-  // Unpair from the counter: the device disconnects.
+  // Unpair from the counter: the device disconnects. The print sheet opened by itself after issue: close it first.
+  await page.keyboard.press("Escape")
+  await expect(page.getByRole("dialog")).toHaveCount(0)
   await page.getByRole("button", { name: "Layar Pelanggan (terhubung)" }).click()
   await page.getByRole("dialog", { name: "Layar Pelanggan" }).getByRole("button", { name: "Putuskan Layar" }).click()
   await expect(page.getByRole("dialog", { name: "Layar Pelanggan" }).getByRole("button", { name: "Pasangkan Layar" })).toBeVisible()
