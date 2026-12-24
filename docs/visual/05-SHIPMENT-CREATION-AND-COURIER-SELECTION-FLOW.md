@@ -89,6 +89,8 @@ pre-bookings and issued shipments.
   stacked rows (`Kurir · layanan` on one line, no per-row `Pilih` bar; the chosen row shows `✓ Dipilih`). `Cek Ongkir` /
   `Hitung Ulang` exist only when the request is complete (`ready`); until then the panel says
   `Perlu dilengkapi: …` from the same rules (`useQuoteForm.missing`).
+- **Volumetric math (PR-05):** when the quoted request has dimensions, each available row adds one line,
+  `30 × 20 × 15 / 6000 = 1,5 kg volumetrik`, with the divisor of that service; without dimensions there is no line.
 - **Ringkasan:** when nothing is chosen it is one line of text; the 1-2-3 checklist shows at ≥ 1024 px only.
 
 ---

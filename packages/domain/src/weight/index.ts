@@ -86,6 +86,11 @@ export function formatKg(gram: number): string {
   return frac ? `${whole},${frac} kg` : `${whole} kg`
 }
 
+/** Volumetric math for the screen (PR-05): `30 × 20 × 15 / 6000 = 1,5 kg volumetrik`. */
+export function volumetricMathText(d: Dimensions, divisor: VolumetricDivisor): string {
+  return `${d.lengthCm} × ${d.widthCm} × ${d.heightCm} / ${divisor} = ${formatKg(volumetricWeightGram(d, divisor))} volumetrik`
+}
+
 export function isWeightInBounds(gram: number): boolean {
   return Number.isSafeInteger(gram) && gram >= MIN_WEIGHT_GRAM && gram <= MAX_WEIGHT_GRAM
 }

@@ -9,7 +9,7 @@ import { Input } from "../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { api, ApiError } from "../../lib/api"
 import { usePosConfig, type PosConfig } from "../../lib/pos-config"
-import { isWeightInBounds } from "@gx/domain/weight"
+import { isWeightInBounds, volumetricMathText, type VolumetricDivisor } from "@gx/domain/weight"
 import { ErrorState, LoadingState } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { CheckboxField, Panel } from "../../components/admin/page"
@@ -28,6 +28,7 @@ export interface QuoteCard {
   name: string
   serviceClass: "regular" | "cargo"
   billableWeightGram: number
+  volumetricDivisor: VolumetricDivisor
   eta: string | null
   dropOffOnly: boolean
   minipack?: boolean
@@ -560,6 +561,8 @@ export function CourierResults({
                           <span className="col-span-2 flex min-w-0 items-center justify-between gap-3 @3xl:contents">
                             <span id={`kurir-${c.serviceCode}-info`} className={cn("min-w-0 text-xs text-muted-foreground tabular-nums", c.available ? "@3xl:col-span-1" : "@3xl:col-span-3")}>
                               {c.available ? [c.eta ?? "—", `tagih ${(c.billableWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? "antar ke agen ekspedisi" : null].filter(Boolean).join(" · ") : c.unavailableReason}
+                              {/* PR-05: how the size becomes weight for this service, from the quoted request (never the edited fields). */}
+                              {c.available && req?.lengthCm && req.widthCm && req.heightCm ? <span className="block">{volumetricMathText({ lengthCm: req.lengthCm, widthCm: req.widthCm, heightCm: req.heightCm }, c.volumetricDivisor)}</span> : null}
                             </span>
                             {!select && onChoose && c.available && req && !stale ? (
                               <Button type="button" size="sm" variant="outline" aria-label={`${chooseLabel ?? "Pilih"} ${c.courierName || c.name} ${serviceOf(c)}`} className="shrink-0 @3xl:order-last @3xl:justify-self-end" disabled={choosing !== null || f.loading} onClick={async () => { setChoosing(c.serviceCode); try { await onChoose(req, c, { area: f.area, packingName: f.packing, serviceFee: f.serviceFee }) } finally { setChoosing(null) } }}>

@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest"
-import { billedKg, DEFAULT_WEIGHT_GRAM, formatKg, isWeightInBounds, kgToGram, providerWeightKg, rawWeightGram, unitMistake, volumetricWeightGram } from "../src/weight"
+import { billedKg, DEFAULT_WEIGHT_GRAM, formatKg, isWeightInBounds, kgToGram, providerWeightKg, rawWeightGram, unitMistake, volumetricMathText, volumetricWeightGram } from "../src/weight"
 
 describe("weight (spec 02 §1, DEC-215)", () => {
   it("default is 1000 g", () => expect(DEFAULT_WEIGHT_GRAM).toBe(1000))
+  it("screen math names the divisor used for the service (PR-05)", () => {
+    const d = { lengthCm: 30, widthCm: 20, heightCm: 15 }
+    expect(volumetricMathText(d, 6000)).toBe("30 × 20 × 15 / 6000 = 1,5 kg volumetrik")
+    expect(volumetricMathText(d, 4000)).toBe("30 × 20 × 15 / 4000 = 2,25 kg volumetrik")
+  })
+
   it("volumetric = ceil(L×W×H×1000/divisor) in grams", () => {
     expect(volumetricWeightGram({ lengthCm: 30, widthCm: 20, heightCm: 15 }, 6000)).toBe(1500)
     expect(volumetricWeightGram({ lengthCm: 30, widthCm: 20, heightCm: 15 }, 4000)).toBe(2250)
