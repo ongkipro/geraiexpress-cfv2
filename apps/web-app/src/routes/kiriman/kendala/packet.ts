@@ -22,7 +22,7 @@ const UNKNOWN = "tidak tercatat"
 const day = (ms: number | null) => (ms === null ? UNKNOWN : new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(ms))
 const gram = (g: number | null) => (g === null ? UNKNOWN : `${g.toLocaleString("id-ID")} gram`)
 
-/** The claim as text for the Mengantar Live Chat. An unknown value says so; it is never shown as zero. */
+/** The claim as text for a Mengantar claim ticket. An unknown value says so; it is never shown as zero. */
 export function claimText(p: ClaimPacket): string {
   const cod = p.cod_goods_amount_idr
   return [

@@ -195,7 +195,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
           slug={r.slug}
           busy={busy}
           onCancel={() => setClaiming(false)}
-          onSubmit={(b) => void act(() => api(`/shipments/${r.slug}/claim`, { body: { kind: r.claim_kind, ...b } }), "Draf klaim dibuat. Kirim paket klaim ke Live Chat Mengantar.").then((ok) => { if (ok) setClaiming(false) })}
+          onSubmit={(b) => void act(() => api(`/shipments/${r.slug}/claim`, { body: { kind: r.claim_kind, ...b } }), "Draf klaim dibuat. Buka Paket klaim, lalu pemilik gerai mengirimnya lewat Buat Tiket.").then((ok) => { if (ok) setClaiming(false) })}
         />
       ) : null}
       {packetOpen && r.claim ? <PacketPanel claimId={r.claim.id} slug={r.slug} /> : null}

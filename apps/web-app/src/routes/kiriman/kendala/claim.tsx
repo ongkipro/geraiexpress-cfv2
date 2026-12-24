@@ -74,7 +74,7 @@ export function ClaimForm({ slug, busy, onSubmit, onCancel }: { slug: string; bu
   )
 }
 
-/** `Paket klaim`: the claim as text to paste into the Mengantar Live Chat, with its photos. Read again on every open. */
+/** `Paket klaim`: the claim as text to paste into a Mengantar claim ticket, with its photos. Read again on every open. */
 export function PacketPanel({ claimId, slug }: { claimId: string; slug: string }) {
   const [p, setP] = useState<ClaimPacket | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -112,7 +112,7 @@ export function PacketPanel({ claimId, slug }: { claimId: string; slug: string }
           ) : null}
           <div className="flex flex-wrap items-center gap-2">
             <Button type="button" variant="outline" onClick={copy}>{copied === "ya" ? <><CheckIcon aria-hidden /> Tersalin</> : <><CopyIcon aria-hidden /> Salin Paket Klaim</>}</Button>
-            <span role="status" className="text-sm text-muted-foreground">{copied === "gagal" ? "Tidak bisa menyalin otomatis. Blok teks di atas lalu salin." : p.evidence.length ? "Tempel di Live Chat Mengantar dan sertakan lampirannya. Tautan lampiran berlaku 10 menit." : "Tempel di Live Chat Mengantar."}</span>
+            <span role="status" className="text-sm text-muted-foreground">{copied === "gagal" ? "Tidak bisa menyalin otomatis. Blok teks di atas lalu salin." : p.evidence.length ? "Tempel di Pesan pada Buat Tiket (khusus pemilik gerai) dan lampirkan fotonya. Tautan lampiran berlaku 10 menit." : "Tempel di Pesan pada Buat Tiket (khusus pemilik gerai)."}</span>
           </div>
         </>
       )}
