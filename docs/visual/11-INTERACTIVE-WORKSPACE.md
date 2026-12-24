@@ -43,6 +43,18 @@ Desktop ≥ 1024 px:
   `/kontak/pengirim?tambah=1`. Kasir sees only the Kasir entries.
 - The bell opens a pop-over with the latest 8 notifications (existing `/notifications` read, no new endpoint), `Tandai
   dibaca`, and `Lihat semua notifikasi ›`. On phones the bell stays in the account menu (DEC-260).
+- Bell items, the final set (`apps/worker/src/notifications/index.ts`). *Waiting* kinds keep one item per gerai: a new
+  case moves it to the top and makes it unread again, and it disappears when nothing waits any more. Their copy is
+  fixed: no name, phone, INV, count or amount.
+
+  | Kind | Audience | Raised when | Opens |
+  |---|---|---|---|
+  | `provider_unpaid_hold` (waiting) | owner | an order is held for Mengantar balance | `Menunggu Saldo` |
+  | `reconciliation_needed` (waiting) | owner + Kasir | the result of an issue is unknown | `Kendala & Klaim › Gagal Terbit / Diperiksa` |
+  | `return_waiting` (waiting) | owner + Kasir | a returned parcel is taken in at the desk | `Meja Retur` |
+  | `webhook_inactive` (waiting) | owner | a missed scan marks the webhook `paused` | `Pengaturan › Mengantar` |
+  | `ticket_replied` | owner + Kasir | a Mengantar ticket needs an answer (one item per reply) | the ticket |
+  | `system` | owner | held orders were issued after a top-up; a shift closed with a difference | the related list |
 - `?` (outside a field) opens `Pintasan keyboard`: ⌘K, Esc, Enter, ↑↓, `?`. No single-letter shortcuts.
 
 Phone < 768 px: the DEC-260 four-item header stays. A **bottom bar** is added on Gerai pages:

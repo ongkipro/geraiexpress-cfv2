@@ -2,6 +2,7 @@
 // `transactionSync` so the observation, the history row, the projection and the `shipment_index` outbox row commit
 // together.
 import { combine, CUSTODY_LEVEL, keyOf, compareKeys, reduceCustody, type CustodyStage, type EffectiveStatus, type ProviderObservation, type ProviderStatus, PROVIDER_RANK } from "@gx/domain/status"
+import { raiseWaiting, settleWaiting } from "../../../notifications"
 import { enqueueOutbox } from "../core/outbox"
 
 export type ShipmentRow = {
@@ -86,7 +87,12 @@ export function setDispatchStatus(sql: SqlStorage, slug: string, status: string,
     slug,
   )
   if (changed || keys.includes("awb_number")) publishIndex(sql, readShipment(sql, slug)!, now)
+  if (changed && isWaitingStatus(status)) raiseWaiting(sql, before.tenant_id, status, now)
+  if (changed && isWaitingStatus(before.status)) settleWaiting(sql, before.status)
 }
+
+/** Dispatch states that wait for a person and therefore have a bell item (visual 11 §2). */
+const isWaitingStatus = (s: string): s is "provider_unpaid_hold" | "reconciliation_needed" => s === "provider_unpaid_hold" || s === "reconciliation_needed"
 
 /** After issue: the shipment joins the status projection (provider observations + custody decide `status`). */
 export function markIssued(sql: SqlStorage, slug: string, now: number): void {

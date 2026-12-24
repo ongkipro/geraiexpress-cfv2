@@ -1,13 +1,8 @@
 // In-app notifications (TASK-301). Rows live in the tenant object; read state is per user. Feature tasks call
 // `notify(...)` through the vault RPC (`addNotification`) when something needs a human.
+// The final set of kinds is listed in visual 11 §2; a kind without a producer does not belong here.
 export type NotificationKind =
-  | "webhook_inactive"
-  | "discount_selisih"
-  | "provider_unpaid_hold"
-  | "reconciliation_needed"
-  | "pickup_ready"
-  | "return_waiting"
-  | "member_joined"
+  | WaitingKind
   /** A Mengantar ticket moved to `Replied` (Perlu Dibalas), TASK-745. */
   | "ticket_replied"
   | "system"
@@ -20,6 +15,68 @@ export interface NotificationItem {
   link: string | null
   createdAt: number
   readAt: number | null
+}
+
+/** Work that waits until someone acts: one item per kind for the gerai, raised again instead of repeated. */
+export type WaitingKind = "provider_unpaid_hold" | "reconciliation_needed" | "return_waiting" | "webhook_inactive"
+
+// Fixed copy: no name, phone, INV, count or amount, so an item never carries PII or money and never goes out of date.
+// Top-up and webhook setup are owner work; the other two are counter work. `open` finds one row still waiting.
+const WAITING: Record<WaitingKind, { audience: "all" | "owner"; title: string; body: string; link: string; open: string }> = {
+  provider_unpaid_hold: {
+    audience: "owner",
+    title: "Ada kiriman yang menunggu saldo Mengantar",
+    body: "Resinya belum terbit. Isi saldo Mengantar agar kiriman bisa diproses.",
+    link: "/kiriman?tab=menunggu-saldo",
+    open: "SELECT 1 FROM shipments WHERE dispatch_state = 'provider_unpaid_hold' LIMIT 1",
+  },
+  reconciliation_needed: {
+    audience: "all",
+    title: "Ada kiriman yang status penerbitannya belum pasti",
+    body: "Sistem sedang mencocokkannya dengan Mengantar. Jangan buat ulang kirimannya.",
+    link: "/kiriman?tab=kendala&bucket=perlu_tindakan",
+    open: "SELECT 1 FROM shipments WHERE dispatch_state = 'reconciliation_needed' LIMIT 1",
+  },
+  return_waiting: {
+    audience: "all",
+    title: "Ada paket retur yang menunggu diambil pengirim",
+    body: "Buka Meja Retur untuk mengirim Kode Ambil ke pengirim.",
+    link: "/kiriman?tab=retur",
+    open: "SELECT 1 FROM return_intakes WHERE handback_at IS NULL LIMIT 1",
+  },
+  webhook_inactive: {
+    audience: "owner",
+    title: "Webhook Mengantar dijeda",
+    body: "Status kiriman tetap diperiksa berkala, tetapi bisa terlambat. Periksa pengaturan webhook di Mengantar.",
+    link: "/pengaturan/mengantar",
+    open: "SELECT 1 FROM mengantar_connections WHERE webhook_state = 'paused' LIMIT 1",
+  },
+}
+
+/** Something new waits: puts the kind's single item on top and makes it unread again. Safe inside `transactionSync`. */
+export function raiseWaiting(sql: SqlStorage, tenantId: string, kind: WaitingKind, now: number): void {
+  const w = WAITING[kind]
+  const id = `waiting:${kind}`
+  sql.exec("DELETE FROM notification_reads WHERE notification_id = ?", id)
+  sql.exec(
+    `INSERT INTO notifications (id, tenant_id, kind, audience, title, body, link, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET audience = excluded.audience, title = excluded.title, body = excluded.body, link = excluded.link, created_at = excluded.created_at`,
+    id,
+    tenantId,
+    kind,
+    w.audience,
+    w.title,
+    w.body,
+    w.link,
+    now,
+  )
+}
+
+/** Removes the kind's item once nothing waits any more, so the bell never asks for work that is already done. */
+export function settleWaiting(sql: SqlStorage, kind: WaitingKind): void {
+  if (sql.exec(WAITING[kind].open).toArray().length > 0) return
+  sql.exec("DELETE FROM notification_reads WHERE notification_id = ?", `waiting:${kind}`)
+  sql.exec("DELETE FROM notifications WHERE id = ?", `waiting:${kind}`)
 }
 
 /** Only same-origin app paths are accepted as links (no open redirect through notifications). */

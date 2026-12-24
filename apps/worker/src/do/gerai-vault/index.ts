@@ -15,7 +15,7 @@ import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
 import { existingTicketOf, MengantarError, nextPickupSlot, picksUpOn, pickupVolume, posCodRefusal, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
-import { safeLink, type NotificationItem, type NotificationKind } from "../../notifications"
+import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recordCodOutcome, searchRecipients, searchSenders, senderCounts, updateRecipient, updateSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
 import { phoneHmac } from "../../admin/monitor"
 import { dispatchKey, ensureDraft, latestQuote, orderPayload, providerReason, readyToDispatch, recordOutcome, rejectionCopy, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
@@ -2754,6 +2754,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const s = sql.exec<{ true_sender_json: string | null; mask_preset: string | null; awb_number: string | null }>("SELECT true_sender_json, mask_preset, awb_number FROM shipments WHERE slug = ?", r.value.slug).one()
       this.ctx.storage.transactionSync(() => {
         this.audit(tenantId, now, "user", actor.userId, "return.intake", { slug: r.value.slug })
+        raiseWaiting(sql, tenantId, "return_waiting", now)
         this.audit(tenantId, now, "user", actor.userId, "true_sender_reveal", { slug: r.value.slug, reason: "Meja Retur", preset: s.mask_preset })
       })
       await this.armOutbox()
@@ -2769,6 +2770,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const r = await returnHandback(sql, { slug: op.slug, code: op.code, override: op.override, role: actor.role, actorId: actor.userId, storage: this.ctx.storage }, now)
     if (!r.ok) return r
     this.ctx.storage.transactionSync(() => this.audit(tenantId, now, "user", actor.userId, "return.handback", { slug: op.slug, method: r.value.method }))
+    settleWaiting(sql, "return_waiting")
     await this.armOutbox()
     return { ok: true, value: { kind: "handback", method: r.value.method } }
   }
@@ -3390,6 +3392,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       }
       sql.exec("UPDATE shipments SET last_polled_at = ? WHERE slug = ?", now, slug)
       if (pausedWebhook) sql.exec("UPDATE mengantar_connections SET webhook_state = 'paused'")
+      if (pausedWebhook) raiseWaiting(sql, tenantId, "webhook_inactive", now)
       const afterStatus = latestStatus ?? before?.status ?? null
       const nextTerminal = terminalOf(afterStatus)
       if (!prevTerminal && nextTerminal && before?.recipient_contact_id && before.cod_fee_mode && before.cod_fee_mode !== "none") {
@@ -4222,6 +4225,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // Only a delivery on the current URL proves the seller's setup; the previous URL just keeps statuses flowing.
       if (current) this.ctx.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'active', webhook_last_event_at = ?", now)
       else this.ctx.storage.sql.exec("UPDATE mengantar_connections SET webhook_last_event_at = ?", now)
+      if (row.webhook_state !== "active") settleWaiting(this.ctx.storage.sql, "webhook_inactive")
       // Safety net for a lost Queue message or a failed enqueue after this commit.
       setTimer(this.ctx.storage.sql, "inbox_sweep", now + INBOX_RESEND_AFTER_MS, "earliest")
     })
@@ -4263,6 +4267,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           )
           .toArray().length === 0
       this.ctx.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'active', webhook_last_event_at = ?", now)
+      if (row.webhook_state !== "active") settleWaiting(this.ctx.storage.sql, "webhook_inactive")
       setTimer(this.ctx.storage.sql, "inbox_sweep", now + INBOX_RESEND_AFTER_MS, "earliest")
     })
     await this.armOutbox()
