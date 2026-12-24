@@ -8,7 +8,7 @@ import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
 import { mockSeller, resetMock } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
-import { checkoutGerai, post, DEST } from "../dispatch/helpers"
+import { checkoutGerai, post, readyInv, DEST } from "../dispatch/helpers"
 
 const detail = async (cookie: string, slug: string) => ((await (await appGet(`/shipments/${slug}`, cookie)).json()) as { data: { shipment: Record<string, unknown> } }).data
 import { APP, appGet } from "../webhooks/helpers"
@@ -324,6 +324,12 @@ describe("/api/v1", () => {
       const l = (await call("GET", "/shipments", "/shipments")) as { items: Array<Record<string, unknown>> }
       const listShape = ROUTES.find((x) => x.method === "GET" && x.path === "/shipments")!.response as unknown as { shape: { items: { element: unknown } } }
       expect(documented(listShape.shape.items.element)).toEqual(expect.arrayContaining(Object.keys(l.items[0]!)))
+      await call("POST", "/bulk-imports", "/bulk-imports", { sender_id: t.sender, service_code: "JT", rows: [{ name: "Rina Contoh" }] })
+      const held = await readyInv(t)
+      mockSeller.balanceIdr = 0
+      expect(await call("POST", "/shipments/{slug}/issue", `/shipments/${held}/issue`)).toMatchObject({ state: "provider_unpaid_hold" })
+      mockSeller.balanceIdr = 1_000_000
+      expect(await call("POST", "/shipments/{slug}/pay-unpaid", `/shipments/${held}/pay-unpaid`)).toMatchObject({ state: "issued" })
       const label = await v1(`/shipments/${d.slug}/labels`, k.token, { method: "POST", body: { format: "roll_58mm" } })
       expect([label.status, label.headers.get("content-type")]).toEqual([200, "application/octet-stream"])
     }
