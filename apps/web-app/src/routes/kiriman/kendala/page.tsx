@@ -13,6 +13,7 @@ import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { EmptyState, ErrorState, LoadingState } from "../../../shell/states"
 import { rp } from "../../kasir/quote-panel"
 import { Panel } from "../../../components/admin/page"
+import { formatKg } from "@gx/domain/weight"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 import { CreateTicketLauncher } from "../../tiket/shipment-section"
 import { suggestionFor } from "../../tiket/model"
@@ -21,7 +22,7 @@ import { ClaimForm, PacketPanel } from "./claim"
 // `Kendala & Klaim` (spec 04 §3): five sub-filters, per-courier claim countdown chips (Mengantar help 8140017),
 // claim records with a ready-to-send packet, owner notes on `Status Bertentangan`.
 type Bucket = "tidak_bergerak" | "gagal_antar" | "selisih_berat" | "bisa_klaim" | "bertentangan" | "perlu_tindakan"
-interface Row { slug: string; awb: string | null; courier: string; status: string; recipient: string | null; last_scan_at: number | null; band: string | null; claim_kind: string | null; countdown: { label: string; tone: string; expired: boolean } | null; claim: { id: string; status: string } | null; adjustment_idr: number | null; conflict_note: string | null }
+interface Row { slug: string; awb: string | null; courier: string; status: string; recipient: string | null; last_scan_at: number | null; band: string | null; claim_kind: string | null; countdown: { label: string; tone: string; expired: boolean } | null; claim: { id: string; status: string } | null; adjustment_idr: number | null; actual_weight_gram: number | null; billable_weight_gram: number | null; conflict_note: string | null }
 const BUCKETS: Array<{ id: Bucket; label: string }> = [
   { id: "tidak_bergerak", label: "Tidak Bergerak" },
   { id: "gagal_antar", label: "Gagal Antar" },
@@ -163,6 +164,12 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
         Pindai terakhir {when(r.last_scan_at)}{bandLabel ? ` · tidak bergerak ${bandLabel}` : ""}
         {r.adjustment_idr ? <span className="font-medium"> · penyesuaian Mengantar {rp(r.adjustment_idr)}</span> : null}
       </p>
+      {/* The outlet's own two figures to check the adjustment against; Mengantar does not report the courier's weight. */}
+      {bucket === "selisih_berat" ? (
+        <p className="text-base md:text-sm text-muted-foreground tabular-nums">
+          Berat di loket {r.actual_weight_gram === null ? "—" : formatKg(r.actual_weight_gram)} · berat ditagih {r.billable_weight_gram === null ? "—" : formatKg(r.billable_weight_gram)}
+        </p>
+      ) : null}
       {r.claim_kind ? (
         <div className="flex flex-wrap items-center gap-2">
           {r.countdown ? <span className={`inline-flex h-8 items-center rounded-full px-3 text-base md:text-sm font-medium ${TONE[r.countdown.tone] ?? TONE.muted}`}>{r.countdown.expired ? "Kedaluwarsa" : `Bisa Klaim — ${r.countdown.label}`}</span> : null}

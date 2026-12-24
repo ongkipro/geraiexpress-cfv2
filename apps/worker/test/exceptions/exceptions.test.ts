@@ -47,7 +47,7 @@ describe("Kendala & Klaim", () => {
     expect(counts).toEqual({ tidak_bergerak: 1, gagal_antar: 1, selisih_berat: 1, bisa_klaim: 1, bertentangan: 0, perlu_tindakan: 0 })
     expect((await list(t.cookie, "tidak_bergerak")).rows[0]).toMatchObject({ slug: stuck.slug, band: "5-14h" })
     expect((await list(t.cookie, "gagal_antar")).rows.map((r) => r.slug)).toEqual([failed.slug])
-    expect((await list(t.cookie, "selisih_berat")).rows[0]).toMatchObject({ slug: adj.slug, adjustment_idr: 3_000 })
+    expect((await list(t.cookie, "selisih_berat")).rows[0]).toMatchObject({ slug: adj.slug, adjustment_idr: 3_000, actual_weight_gram: 1_000, billable_weight_gram: 1_000 })
     const claimable = (await list(t.cookie, "bisa_klaim")).rows[0]!
     // J&T lost: 3×24 h from the lost status.
     expect(claimable).toMatchObject({ slug: lost.slug, claim_kind: "hilang", countdown: { label: "sisa 3 hari", expired: false } })

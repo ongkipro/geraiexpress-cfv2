@@ -21,6 +21,9 @@ export type ExceptionRow = {
   countdown: { label: string; tone: string; expired: boolean } | null
   claim: { id: string; status: string; kind: string } | null
   adjustment_idr: number | null
+  /** Weighed and billed at the counter, frozen at issue; the courier's own weight is not reported by Mengantar. */
+  actual_weight_gram: number | null
+  billable_weight_gram: number | null
   conflict_note: string | null
 }
 
@@ -102,9 +105,9 @@ export function stuckAgeCounts(sql: SqlStorage, now: number): Record<StuckAge, n
 export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: StuckAge): ExceptionRow[] {
   const aged = bucket === "tidak_bergerak" && age ? age : null
   const rows = sql
-    .exec<Ship>(
+    .exec<Ship & Pick<ExceptionRow, "actual_weight_gram" | "billable_weight_gram">>(
       `SELECT s.slug, s.awb_number, s.courier_code, s.status, s.provider_status, s.custody_stage, s.last_provider_event_at, s.issued_at, s.stuck_attention_at,
-              s.provider_status_conflict_at, s.conflict_note, s.conflict_resolved_at, s.true_recipient_json
+              s.provider_status_conflict_at, s.conflict_note, s.conflict_resolved_at, s.true_recipient_json, s.actual_weight_gram, s.billable_weight_gram
        FROM shipments s WHERE ${BUCKET_WHERE[bucket]}${aged ? AGE_SQL[aged] : ""} ORDER BY COALESCE(s.last_provider_event_at, s.issued_at) LIMIT 200`,
       ...(bucket === "tidak_bergerak" ? [now - 48 * 3600_000] : []),
       ...(aged ? [fiveDays(now)] : []),
@@ -129,6 +132,8 @@ export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: S
       countdown: kind ? countdown(deadline, now) : null,
       claim: claim ? { id: claim.id, status: claim.status, kind: claim.kind } : null,
       adjustment_idr: adj,
+      actual_weight_gram: s.actual_weight_gram,
+      billable_weight_gram: s.billable_weight_gram,
       conflict_note: s.conflict_note,
     }
   })
