@@ -22,6 +22,17 @@ export function clearSessionCookie(ctx: HostContextName, secure: boolean): strin
   return parts.join("; ")
 }
 
+/** The browser's device id for the new-device alert: its own cookie per host, kept through logout. 400 days is the most Chrome stores. */
+export function deviceCookieName(ctx: HostContextName, secure: boolean): string {
+  return `${cookieName(ctx, secure)}_device`
+}
+
+export function setDeviceCookie(ctx: HostContextName, secure: boolean, id: string): string {
+  const parts = [`${deviceCookieName(ctx, secure)}=${id}`, "Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${400 * 86_400}`]
+  if (secure) parts.push("Secure")
+  return parts.join("; ")
+}
+
 export function readCookie(request: Request, name: string): string | null {
   const header = request.headers.get("cookie")
   if (!header) return null

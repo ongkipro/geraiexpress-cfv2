@@ -176,7 +176,7 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     await makeUser("a7@contoh.test")
     await env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) SELECT id, 'pending', 'active', 1, 1 FROM users WHERE email = 'a7@contoh.test'").run()
     const login = await post("/auth/login", { email: "a7@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" })
-    expect(login.headers.get("set-cookie")).toMatch(/^dev_ge_owner=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=43200$/)
+    expect(login.headers.getSetCookie()[0]).toMatch(/^dev_ge_owner=[^;]+; Path=\/; HttpOnly; SameSite=Lax; Max-Age=43200$/)
     const cookie = cookieOf(login)
     const onApp = await exports.default.fetch(`${APP}/api/app/auth/me`, { headers: { cookie } })
     expect(onApp.status).toBe(401)

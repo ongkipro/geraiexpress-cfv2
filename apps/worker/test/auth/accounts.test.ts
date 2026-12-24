@@ -2,6 +2,9 @@ import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
 import { decryptString } from "../../src/crypto/aead"
 import { emailHash } from "../../src/email/outbox"
+import { hashPassword } from "../../src/auth/password"
+import { sha256Hex } from "../../src/crypto"
+import { DEMO_EMAIL } from "../../src/demo/constants"
 
 const APP = "http://app.geraiexpress.localhost:8787"
 const OWNER = "http://owner.geraiexpress.localhost:8787"
@@ -41,7 +44,8 @@ beforeEach(async () => {
 describe("sign-up by email OTP (PR-01, spec 05 §2)", () => {
   it("creates the account and a host-only app session; OTP and ticket are single use", async () => {
     const s = await signup("pemilik1@contoh.test")
-    expect(s.setCookie).toMatch(/^dev_ge_app=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=604800$/)
+    // The session, then this browser's device id (IAM-07).
+    expect(s.setCookie).toMatch(/^dev_ge_app=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=604800, dev_ge_app_device=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=34560000$/)
     expect(s.setCookie).not.toMatch(/Domain=/i)
     const me = await get("/auth/me", s.cookie)
     expect(me.status).toBe(200)
@@ -450,21 +454,123 @@ describe("an address that bounced before (IAM-09, spec 12 §3)", () => {
   })
 })
 
-describe("security alert on a new device for owners", () => {
-  it("queues security_alert for a gerai_admin logging in from a new device only", async () => {
-    await signup("pemilikalarm@contoh.test", "kuat-sekali-77")
-    const user = await env.DB.prepare("SELECT id FROM users WHERE email = 'pemilikalarm@contoh.test'").first<{ id: string }>()
+describe("security alert on a new device for owners (IAM-07)", () => {
+  const PW = "kuat-sekali-77"
+  const CHROME = "Mozilla/5.0 (Windows NT 10.0) Chrome/150"
+  const count = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'security_alert'").first<{ n: number }>())!.n
+  const deviceOf = (res: Response) => res.headers.getSetCookie().find((c) => c.includes("_device="))!.split(";")[0]!
+  const login = async (email: string, extra: Record<string, string> = {}) => {
+    const r = await post("/auth/login", { email, password: PW, turnstileToken: "ok" }, extra)
+    expect(r.status).toBe(200)
+    return r
+  }
+  /** Makes the account an owner; `device` is the cookie the sign-up browser got. */
+  async function owner(email: string, tenantId: string) {
+    const s = await signup(email, PW)
+    const id = (await env.DB.prepare("SELECT id FROM users WHERE email = ?").bind(email).first<{ id: string }>())!.id
     await env.DB.batch([
-      env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('t-alarm', 't-alarm', 'Alarm', 'active', 1, 1)"),
-      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES ('t-alarm', ?, 'gerai_admin', 'active', 1)").bind(user!.id),
+      env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES (?1, ?1, 'Alarm', 'active', 1, 1)").bind(tenantId),
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'gerai_admin', 'active', 1)").bind(tenantId, id),
     ])
-    const count = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'security_alert'").first<{ n: number }>())!.n
+    return { id, device: /dev_ge_app_device=[A-Za-z0-9_-]{43}/.exec(s.setCookie)![0] }
+  }
+  const devices = async (id: string) => (await env.DB.prepare("SELECT device_hash FROM known_devices WHERE user_id = ? ORDER BY 1").bind(id).all<{ device_hash: string }>()).results.map((r) => r.device_hash)
+
+  it("the device is the cookie, not the User-Agent: the same browser version without it alerts, an updated browser with it does not", async () => {
+    const o = await owner("pemilikalarm@contoh.test", "t-alarm")
     const c0 = await count()
-    await post("/auth/login", { email: "pemilikalarm@contoh.test", password: "kuat-sekali-77", turnstileToken: "ok" })
-    expect(await count()).toBe(c0) // same device as sign-up
-    await post("/auth/login", { email: "pemilikalarm@contoh.test", password: "kuat-sekali-77", turnstileToken: "ok" }, { "user-agent": "Mozilla/5.0 (Linux; Android 14) Chrome/150" })
+    await login("pemilikalarm@contoh.test", { cookie: o.device })
+    await login("pemilikalarm@contoh.test", { cookie: o.device, "user-agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/151" })
+    expect(await count()).toBe(c0)
+    // A stranger with the very same Chrome.
+    const stranger = await login("pemilikalarm@contoh.test")
     expect(await count()).toBe(c0 + 1)
-    expect((await lastMailVars("security_alert")).device).toBe("Chrome di Android")
+    expect((await lastMailVars("security_alert")).device).toBe("Chrome di Windows")
+    expect(deviceOf(stranger)).not.toBe(o.device)
+    // Logout keeps the cookie; a value this Worker never issued is a new device with a fresh id.
+    const cookie = cookieOf(await login("pemilikalarm@contoh.test", { cookie: o.device }))
+    expect((await post("/auth/logout", {}, { cookie: `${cookie}; ${o.device}` })).headers.get("set-cookie")).not.toContain("_device")
+    expect(await count()).toBe(c0 + 1)
+    const bad = await login("pemilikalarm@contoh.test", { cookie: "dev_ge_app_device=x" })
+    expect(deviceOf(bad)).toMatch(/=[A-Za-z0-9_-]{43}$/)
+    expect(await count()).toBe(c0 + 2)
+    // The id itself is never stored.
+    expect((await devices(o.id)).join()).not.toContain(o.device.split("=")[1])
+  })
+
+  it("change-over: a row keyed by the User-Agent is accepted once and replaced; the second browser with it alerts", async () => {
+    const o = await owner("pemilikpindah@contoh.test", "t-pindah")
+    const legacy = await sha256Hex(`${env.AUTH_SESSION_PEPPER}:device:${CHROME}`)
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM known_devices WHERE user_id = ?").bind(o.id),
+      env.DB.prepare("INSERT INTO known_devices (user_id, device_hash, first_seen_at, last_seen_at) VALUES (?, ?, 5, 5)").bind(o.id, legacy),
+    ])
+    const c0 = await count()
+    const device = deviceOf(await login("pemilikpindah@contoh.test"))
+    expect(await count()).toBe(c0)
+    const after = await devices(o.id)
+    expect(after).toHaveLength(1)
+    expect(after).not.toContain(legacy)
+    await login("pemilikpindah@contoh.test", { cookie: device })
+    expect(await count()).toBe(c0)
+    await login("pemilikpindah@contoh.test")
+    expect(await count()).toBe(c0 + 1)
+  })
+
+  it("the hourly renewal of an open session still renews its device", async () => {
+    const o = await owner("pemilikjam@contoh.test", "t-jam")
+    const cookie = cookieOf(await login("pemilikjam@contoh.test", { cookie: o.device }))
+    await env.DB.batch([
+      env.DB.prepare("UPDATE known_devices SET last_seen_at = 1 WHERE user_id = ?").bind(o.id),
+      env.DB.prepare("UPDATE sessions SET last_seen_at = last_seen_at - 7200000 WHERE user_id = ?").bind(o.id),
+    ])
+    expect((await get("/auth/me", cookie)).status).toBe(200)
+    expect((await env.DB.prepare("SELECT last_seen_at FROM known_devices WHERE user_id = ?").bind(o.id).first<{ last_seen_at: number }>())!.last_seen_at).toBeGreaterThan(1)
+  })
+
+  it("accepting an invitation with an existing account runs the same check and stores the device", async () => {
+    const o = await owner("pemilikundang@contoh.test", "t-undang-lama")
+    await owner("pengundang@contoh.test", "t-undang")
+    const inviter = await login("pengundang@contoh.test")
+    const accept = async (headers: Record<string, string>) => {
+      expect((await post("/members/invitations", { email: "pemilikundang@contoh.test" }, { cookie: cookieOf(inviter) })).status).toBe(201)
+      const token = (await lastMailVars("kasir_invite")).link.split("/undangan/")[1]!
+      const r = await post(`/auth/invitations/${token}/accept`, { password: PW }, headers)
+      expect(r.status).toBe(201)
+      return r
+    }
+    // Their own gerai is suspended, so the invitation is allowed; the account is still an owner's.
+    await env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = 't-undang-lama'").run()
+    const c0 = await count()
+    await accept({ cookie: o.device })
+    expect(await count()).toBe(c0)
+    await env.DB.prepare("UPDATE tenant_members SET status = 'revoked' WHERE tenant_id = 't-undang' AND user_id = ?").bind(o.id).run()
+    const device = deviceOf(await accept({}))
+    expect(await count()).toBe(c0 + 1)
+    await login("pemilikundang@contoh.test", { cookie: device })
+    expect(await count()).toBe(c0 + 1)
+  })
+
+  it("over HTTPS the device cookie is __Host- and Secure, one per host; a demo sign-in never alerts", async () => {
+    const { requestDevice } = await import("../../src/auth/session")
+    const live = { AUTH_SESSION_PEPPER: "p", GX_ENV: "production" } as unknown as Env
+    const id = "A".repeat(43)
+    const req = (host: string, cookie = "") => new Request(`https://${host}/`, { headers: { cookie } })
+    const app = await requestDevice(live, req("app.geraiexpress.com", `__Host-ge_app_device=${id}`), "app")
+    expect(app.cookie).toBe(`__Host-ge_app_device=${id}; Path=/; HttpOnly; SameSite=Lax; Max-Age=34560000; Secure`)
+    // The app cookie means nothing to the console.
+    const console_ = await requestDevice(live, req("owner.geraiexpress.com", `__Host-ge_app_device=${id}`), "owner")
+    expect(console_.cookie).toMatch(/^__Host-ge_owner_device=[A-Za-z0-9_-]{43}; /)
+    expect(console_.hash).not.toBe(app.hash)
+
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO users (id, email, name, password_hash, status, email_verified_at, password_changed_at, created_at, updated_at) VALUES ('u-demo-iam7', ?, 'Demo', ?, 'active', 1, 1, 1, 1)").bind(DEMO_EMAIL, await hashPassword(PW, env.AUTH_SESSION_PEPPER)),
+      env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('t-demo-iam7', 't-demo-iam7', 'Demo', 'active', 1, 1)"),
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES ('t-demo-iam7', 'u-demo-iam7', 'gerai_admin', 'active', 1)"),
+    ])
+    const c0 = await count()
+    await login(DEMO_EMAIL)
+    expect(await count()).toBe(c0)
   })
 })
 

@@ -10,7 +10,7 @@ import { changePassword, confirmEmailChange, listSessions, requestEmailChange, r
 import { verifyPassword } from "../auth/password"
 import { authenticatorGeneration, canonicalRecoveryCode, consumeRecoveryCode, issueRecoveryCodes, openRotation, recoveryStatus, rotateTicketInvalid, sealRotation } from "../auth/recovery"
 import { dispatchDue } from "../email/mailer"
-import { readSession, revokeSession, type Session } from "../auth/session"
+import { readSession, requestDevice, revokeSession, type Session } from "../auth/session"
 import * as throttle from "../auth/throttle"
 import { newTotpSecret, otpauthUri, verifyTotp } from "../auth/totp"
 import { checkTurnstile, turnstileDev } from "../auth/turnstile"
@@ -179,22 +179,24 @@ export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/auth/login", "public", "self", async (c) => {
     const b = await body(c)
     if (!(await checkTurnstile(c.env, b.turnstileToken, c.req.raw))) throw new AppError(400, "TURNSTILE_FAILED", "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.")
+    const device = await requestDevice(c.env, c.req.raw, "owner")
     const res = await login(c.env, {
       email: b.email,
       password: b.password,
       ctx: "owner",
       ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw),
-      deviceHash: c.req.header("user-agent") ? await sha256Hex(`${c.env.AUTH_SESSION_PEPPER}:device:${c.req.header("user-agent")}`) : null,
-      userAgent: c.req.header("user-agent") ?? null,
+      device,
       origin: hostOrigin(c.req.raw),
       now: now(),
       isSuperAdmin: async (userId) => (await adminOf(c.env, userId))?.status === "active",
     })
     if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
     const admin = await adminOf(c.env, res.userId)
-    return ok({ totp: admin?.totp_state === "active" ? "required" : "enrol" }, 200, {
+    const answer = ok({ totp: admin?.totp_state === "active" ? "required" : "enrol" }, 200, {
       "set-cookie": setSessionCookie("owner", isSecureRequest(c.req.raw, c.env.GX_ENV), res.sessionToken, res.maxAgeSeconds),
     })
+    answer.headers.append("set-cookie", device.cookie)
+    return answer
   })
 
   // First enrolment / after a recovery reset: the secret is shown once (QR + text), then confirmed with a code.

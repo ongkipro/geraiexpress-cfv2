@@ -8,7 +8,7 @@ import { enqueueEmailStatement, emailHash, normalizeEmail } from "../email/outbo
 import { AppError } from "../http/envelope"
 import { DUMMY_HASH, hashPassword, passwordProblem, verifyPassword } from "./password"
 import { DEMO_READ_ONLY_MESSAGE, isDemoEmail } from "../demo/constants"
-import { createSession, deviceSeen, revokeOtherSessions, UNKNOWN_DEVICE } from "./session"
+import { createSession, deviceKnown, deviceSeen, revokeOtherSessions, type DeviceInput } from "./session"
 import * as throttle from "./throttle"
 import { newOtp, newToken, tokenHash, TOKEN_RE } from "./tokens"
 import type { HostContextName } from "./cookies"
@@ -141,7 +141,7 @@ export async function verifySignupOtp(env: AuthEnv, input: { otpId: unknown; cod
 /** Creates the account from a verified ticket (single use) and signs the user in on the app host. */
 export async function completeSignup(
   env: AuthEnv,
-  input: { ticket: unknown; name: unknown; password: unknown; deviceHash: string | null; userAgent: string | null; now: number },
+  input: { ticket: unknown; name: unknown; password: unknown; device: DeviceInput; now: number },
 ): Promise<{ userId: string; sessionToken: string; maxAgeSeconds: number }> {
   const ticket = typeof input.ticket === "string" ? input.ticket : ""
   const expired = () => new AppError(400, "SIGNUP_TICKET_INVALID", "Sesi pendaftaran sudah berakhir. Silakan mulai lagi dari verifikasi email.")
@@ -155,7 +155,7 @@ export async function completeSignup(
   const name = validName(input.name)
   const password = validPassword(input.password, email)
   const userId = crypto.randomUUID()
-  const session = await createSession(env, { userId, ctx: "app", activeTenantId: null, deviceHash: input.deviceHash, userAgent: input.userAgent, now: input.now })
+  const session = await createSession(env, { userId, ctx: "app", activeTenantId: null, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now })
   const stmts = [
     // Burn the ticket first: a replay (or a double submit) matches zero rows and the batch fails on the INSERT below.
     env.DB.prepare("UPDATE email_otps SET ticket_hash = NULL, ticket_expires_at = NULL WHERE id = ? AND ticket_hash = ?").bind(otp.id, th),
@@ -174,7 +174,7 @@ export async function completeSignup(
   if ((results[1]?.meta.changes ?? 0) !== 1) throw expired()
   await env.DB.batch([
     session.statement,
-    deviceSeen(env.DB, userId, input.deviceHash, input.now),
+    deviceSeen(env.DB, userId, input.device.hash, input.now),
   ])
   return { userId, sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds }
 }
@@ -192,7 +192,7 @@ export interface LoginResult {
 /** Password login for a host context. Super Admin TOTP (aal2) is enforced by TASK-106 on the owner host. */
 export async function login(
   env: AuthEnv,
-  input: { email: unknown; password: unknown; ctx: HostContextName; ipHash: string; deviceHash: string | null; userAgent: string | null; origin: string; now: number; isSuperAdmin?: (userId: string) => Promise<boolean> },
+  input: { email: unknown; password: unknown; ctx: HostContextName; ipHash: string; device: DeviceInput; origin: string; now: number; isSuperAdmin?: (userId: string) => Promise<boolean> },
 ): Promise<LoginResult> {
   const email = validEmail(input.email)
   const demo = isDemoEmail(email)
@@ -219,18 +219,23 @@ export async function login(
   const membership = input.ctx === "app"
     ? await env.DB.prepare("SELECT m.tenant_id FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ? AND m.status = 'active' ORDER BY (t.status = 'active') DESC, m.created_at LIMIT 1").bind(user.id).first<{ tenant_id: string }>()
     : null
-  const session = await createSession(env, { userId: user.id, ctx: input.ctx, activeTenantId: membership?.tenant_id ?? null, deviceHash: input.deviceHash, userAgent: input.userAgent, now: input.now })
-  const known = await env.DB.prepare("SELECT 1 FROM known_devices WHERE user_id = ? AND device_hash = ?").bind(user.id, input.deviceHash ?? UNKNOWN_DEVICE).first()
+  const session = await createSession(env, { userId: user.id, ctx: input.ctx, activeTenantId: membership?.tenant_id ?? null, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now })
+  const device = await signInDevice(env, { userId: user.id, email, ctx: input.ctx, device: input.device, origin: input.origin, now: input.now })
   const stmts = [
     session.statement,
     env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(input.now, user.id),
     throttle.clear(env.DB, `login-fail:${eh}`),
-    deviceSeen(env.DB, user.id, input.deviceHash, input.now),
+    ...device.statements,
   ]
-  const newDevice = !known && !demo
-  if (newDevice) stmts.push(...(await newDeviceAlert(env, { userId: user.id, email, ctx: input.ctx, userAgent: input.userAgent, origin: input.origin, now: input.now })))
   await env.DB.batch(stmts)
-  return { sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, userId: user.id, newDevice }
+  return { sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, userId: user.id, newDevice: device.isNew }
+}
+
+/** Stores the device of a sign-in to an existing account, with the alert when it is new. The demo account never alerts. */
+async function signInDevice(env: AuthEnv, input: { userId: string; email: string; ctx: HostContextName; device: DeviceInput; origin: string; now: number }): Promise<{ isNew: boolean; statements: D1PreparedStatement[] }> {
+  const isNew = !(await deviceKnown(env.DB, input.userId, input.device)) && !isDemoEmail(input.email)
+  const seen = deviceSeen(env.DB, input.userId, input.device.hash, input.now)
+  return { isNew, statements: isNew ? [seen, ...(await newDeviceAlert(env, { ...input, userAgent: input.device.userAgent }))] : [seen] }
 }
 
 /** `security_alert` for a sign-in from a new device of a gerai owner or a Super Admin (spec 12 §1); nobody else. */
@@ -396,8 +401,8 @@ const otherGerai = (user: string, inviting: string) =>
 /** Accepts once: creates the account (new email) or verifies the password (existing account), then adds the membership. */
 export async function acceptInvitation(
   env: AuthEnv,
-  input: { token: unknown; name: unknown; password: unknown; deviceHash: string | null; userAgent: string | null; now: number; ipHash: string },
-): Promise<{ userId: string; tenantId: string; sessionToken: string; maxAgeSeconds: number }> {
+  input: { token: unknown; name: unknown; password: unknown; device: DeviceInput; now: number; ipHash: string; origin: string },
+): Promise<{ userId: string; tenantId: string; sessionToken: string; maxAgeSeconds: number; newDevice: boolean }> {
   const row = await openInvitation(env, typeof input.token === "string" ? input.token : "", input.now)
   const existing = await env.DB.prepare("SELECT id, password_hash, status FROM users WHERE email = ?").bind(row.email).first<{ id: string; password_hash: string; status: string }>()
   let userId: string
@@ -454,7 +459,11 @@ export async function acceptInvitation(
     if (other) throw new AppError(409, "OTHER_GERAI", "Akun ini masih anggota gerai lain. Minta gerai lama mencabut akses Anda, atau minta undangan ke email lain.")
     throw new AppError(400, "INVITE_INVALID", "Undangan sudah dipakai.")
   }
-  const session = await createSession(env, { userId, ctx: "app", activeTenantId: row.tenant_id, deviceHash: input.deviceHash, userAgent: input.userAgent, now: input.now })
-  await session.statement.run()
-  return { userId, tenantId: row.tenant_id, sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds }
+  const session = await createSession(env, { userId, ctx: "app", activeTenantId: row.tenant_id, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now })
+  // An existing account signs in here too: the same new-device check as login. A new account's first device is known.
+  const device = existing
+    ? await signInDevice(env, { userId, email: row.email, ctx: "app", device: input.device, origin: input.origin, now: input.now })
+    : { isNew: false, statements: [deviceSeen(env.DB, userId, input.device.hash, input.now)] }
+  await env.DB.batch([session.statement, ...device.statements])
+  return { userId, tenantId: row.tenant_id, sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, newDevice: device.isNew }
 }

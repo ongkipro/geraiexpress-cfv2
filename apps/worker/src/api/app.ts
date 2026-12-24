@@ -4,7 +4,7 @@ import { Hono, type Context, type MiddlewareHandler } from "hono"
 import { acceptInvitation, cancelInvitation, completeSignup, createInvitation, isSuperAdmin, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
 import { clearSessionCookie, isSecureRequest, setSessionCookie } from "../auth/cookies"
 import { sameOriginOk } from "../auth/csrf"
-import { readSession, revokeSession, type Session } from "../auth/session"
+import { readSession, requestDevice, revokeSession, type Session } from "../auth/session"
 import { checkTurnstile, turnstileDev } from "../auth/turnstile"
 import { sha256Hex } from "../crypto"
 import { AppError, fail, fromError, ok } from "../http/envelope"
@@ -74,9 +74,11 @@ async function demoSearchLimit(c: AppCtx, q: string): Promise<void> {
   throw new AppError(429, "RATE_LIMITED", "Terlalu banyak pencarian di akun demo. Tunggu sebentar lalu coba lagi.")
 }
 
-async function deviceHash(c: AppCtx): Promise<string | null> {
-  const ua = c.req.header("user-agent")
-  return ua ? sha256Hex(`${c.env.AUTH_SESSION_PEPPER}:device:${ua}`) : null
+/** The answer to a successful sign-in: the session cookie, then this browser's device cookie. */
+function signedIn(c: AppCtx, data: unknown, status: number, s: { sessionToken: string; maxAgeSeconds: number }, deviceCookie: string): Response {
+  const res = ok(data, status, { "set-cookie": setSessionCookie("app", isSecureRequest(c.req.raw, c.env.GX_ENV), s.sessionToken, s.maxAgeSeconds) })
+  res.headers.append("set-cookie", deviceCookie)
+  return res
 }
 
 async function loadMembership(env: Env, session: Session): Promise<Membership | null> {
@@ -181,26 +183,27 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
   r("POST", "/auth/signup/complete", "public", "self", async (c) => {
     const b = await body(c)
-    const res = await completeSignup(c.env, { ticket: b.ticket, name: b.name, password: b.password, deviceHash: await deviceHash(c), userAgent: c.req.header("user-agent") ?? null, now: now() })
-    return ok({ userId: res.userId }, 201, { "set-cookie": setSessionCookie("app", isSecureRequest(c.req.raw, c.env.GX_ENV), res.sessionToken, res.maxAgeSeconds) })
+    const device = await requestDevice(c.env, c.req.raw, "app")
+    const res = await completeSignup(c.env, { ticket: b.ticket, name: b.name, password: b.password, device, now: now() })
+    return signedIn(c, { userId: res.userId }, 201, res, device.cookie)
   })
 
   // Login / logout / me.
   r("POST", "/auth/login", "public", "self", async (c) => {
     const b = await body(c)
     if (!(await turnstileOk(c, b.turnstileToken))) throw new AppError(400, "TURNSTILE_FAILED", "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.")
+    const device = await requestDevice(c.env, c.req.raw, "app")
     const res = await login(c.env, {
       email: b.email,
       password: b.password,
       ctx: "app",
       ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw),
-      deviceHash: await deviceHash(c),
-      userAgent: c.req.header("user-agent") ?? null,
+      device,
       origin: hostOrigin(c.req.raw),
       now: now(),
     })
     if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
-    return ok({ userId: res.userId }, 200, { "set-cookie": setSessionCookie("app", isSecureRequest(c.req.raw, c.env.GX_ENV), res.sessionToken, res.maxAgeSeconds) })
+    return signedIn(c, { userId: res.userId }, 200, res, device.cookie)
   })
   r("POST", "/auth/logout", "app_session", "none", async (c) => {
     await revokeSession(c.env.DB, c.get("session").row.token_hash, now()).run()
@@ -245,8 +248,10 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("GET", "/auth/invitations/:token", "public", "none", async (c) => ok(await viewInvitation(c.env, c.req.param("token"), now())))
   r("POST", "/auth/invitations/:token/accept", "public", "self", async (c) => {
     const b = await body(c)
-    const res = await acceptInvitation(c.env, { token: c.req.param("token"), name: b.name, password: b.password, deviceHash: await deviceHash(c), ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), userAgent: c.req.header("user-agent") ?? null, now: now() })
-    return ok({ userId: res.userId }, 201, { "set-cookie": setSessionCookie("app", isSecureRequest(c.req.raw, c.env.GX_ENV), res.sessionToken, res.maxAgeSeconds) })
+    const device = await requestDevice(c.env, c.req.raw, "app")
+    const res = await acceptInvitation(c.env, { token: c.req.param("token"), name: b.name, password: b.password, device, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), origin: hostOrigin(c.req.raw), now: now() })
+    if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
+    return signedIn(c, { userId: res.userId }, 201, res, device.cookie)
   })
 
   // Outlet application (PR-01): pickup area search, geocode helper (KV-cached Nominatim ID proxy), submit, status.

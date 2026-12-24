@@ -370,7 +370,7 @@ describe("Profil & Keamanan Akun (DEC-246 §2.3)", () => {
       return (JSON.parse(await decryptString(env.KEK_SECRET, row!.payload_encrypted, "email")) as { link: string }).link
     }
     const from = (ctx: "app" | "owner", email: string, origin: string) =>
-      flowLogin(env, { email, password: PASSWORD, ctx, ipHash: "iam3", deviceHash: crypto.randomUUID(), userAgent: null, origin, now: Date.now(), isSuperAdmin: async () => true })
+      flowLogin(env, { email, password: PASSWORD, ctx, ipHash: "iam3", device: { hash: crypto.randomUUID(), legacyHash: null, userAgent: null }, origin, now: Date.now(), isSuperAdmin: async () => true })
     await makeAdmin("akun9@contoh.test")
     await from("owner", "akun9@contoh.test", "https://owner.geraiexpress.com")
     expect(await lastAlert()).toBe("https://owner.geraiexpress.com/akun")
@@ -386,6 +386,24 @@ describe("Profil & Keamanan Akun (DEC-246 §2.3)", () => {
     ])
     await from("app", "akun10@contoh.test", "https://app.geraiexpress.com")
     expect(await lastAlert()).toBe("https://app.geraiexpress.com/akun")
+  })
+
+  it("IAM-07: the console keeps its own device cookie; without it the same browser version alerts", async () => {
+    await makeAdmin("akun11@contoh.test")
+    const count = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'security_alert'").first<{ n: number }>())!.n
+    const signIn = async (cookie?: string) => {
+      const res = await post("/auth/login", { email: "akun11@contoh.test", password: PASSWORD, turnstileToken: "ok" }, cookie)
+      expect(res.status).toBe(200)
+      return res.headers.getSetCookie()[1]!
+    }
+    const c0 = await count()
+    const set = await signIn()
+    expect(set).toMatch(/^dev_ge_owner_device=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=34560000$/)
+    expect(await count()).toBe(c0 + 1)
+    await signIn(set.split(";")[0])
+    expect(await count()).toBe(c0 + 1)
+    await signIn()
+    expect(await count()).toBe(c0 + 2)
   })
 
   it("every new route passes the route-table scan with the declared auth levels", () => {
