@@ -94,8 +94,9 @@ const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedi
 // Cetak Massal prints only issued INVs with a resi, at most 50 at once (`/print/list`, MAX in cetak-massal/page.tsx).
 const MAX_PILIH = 50
 const printable = (r: Row) => r.dispatch_state === "issued" && !!r.awb_number
-// The same INVs `POST /shipments/:slug/payment` accepts: none that is cancelled or that the courier refused.
-const payable = (r: Row) => r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" && !r.courier_refused
+// The same INVs `POST /shipments/:slug/payment` accepts: none that is cancelled, whose
+// cancel is not settled, or that the courier refused.
+const payable = (r: Row) => r.counter_payment_status === "unpaid" && !["cancelled", "cancel_in_flight", "cancel_unknown"].includes(r.dispatch_state) && !r.courier_refused
 // `Arti status`: every label the Status pill of this list can show (`statusLabel(issued ? status : dispatch_state)`),
 // in list order. Each sentence says what the status means here and nothing about Mengantar beyond that.
 const ARTI_STATUS: Array<[string, string]> = [
