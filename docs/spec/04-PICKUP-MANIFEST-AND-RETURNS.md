@@ -52,6 +52,8 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
 2. **Per-Courier Claim Deadlines (Grounded in Mengantar Help `5207011 / 8140017`):**
    - Tracks exact filing windows per courier and claim kind (`rusak`, `hilang`, `isi_kurang`), encoded as data in `@gx/domain/claims` from Mengantar Help article 8140017 (updated 2026-11-05) — e.g. J&T lost `3×24h` from the lost status, damage `5 days` from the last status; SiCepat lost `14 days`; SAP lost `60 days` from pickup. A courier without a published window shows `Batas tidak diketahui` (never a guessed deadline); working-day windows are shown as calendar time (earlier, safe side). The deadline is frozen on the claim record when it is opened; drafts past it expire in the daily sweep.
    - Displays color-coded countdown badges (`Bisa Klaim — sisa 18 jam` / `Kedaluwarsa`) and bundles the INV facts, counter weight, uploaded claim evidence and the `Meja Retur` photo into a ready-to-submit claim packet for the owner's Mengantar claim ticket (§4). `Ajukan Klaim` takes an optional note and up to 5 photos; `Paket klaim` shows the packet as Indonesian text with `Salin Paket Klaim` and signed photo links (10 minutes). It never names the sender.
+   - `Siapkan Klaim ke Mengantar` (owner only; claim `draft` or `expired`; the INV has no `damaged` ticket) reads the packet again and opens `Buat Tiket` filled in: type `damaged`, `packageReceived` from the kind (`hilang` → `not_received`, `rusak` / `isi_kurang` → `received`), the claim text, and the evidence photos uploaded as `bukti-1.jpg` …. Everything stays editable and nothing is sent before `Kirim ke Mengantar`; the photos themselves do reach Mengantar's server when the sheet opens, and the sheet says so. The `Foto bukti` line counts the photos really attached until the owner edits the text. A late claim shows the deadline warning and may continue. A Kasir reads the packet with `Klaim dikirim pemilik gerai.`
+   - Evidence photos over 2 MB or not JPG/PNG are reduced in the browser before upload (`lib/prepare-image.ts`: longest side 2,560 px, JPG, under 2 MB), here, in Meja Retur and in tickets.
 3. **Weight Appeal (`Banding selisih berat`, Mengantar Help [`14715375`](https://help.mengantar.com/id/articles/14715375-cara-mengajukan-banding-selisih-berat-paket-di-mengantar), updated 2026-12-16, read 2026-12-25):**
    - An appeal goes through **Mengantar Live Chat**, not a ticket: the ticket API has no weight type. The app sends nothing and records no appeal; Mengantar and the courier decide, and the copy promises no approval and no money back.
    - Deadlines are data in `@gx/domain/claims` (`WEIGHT_APPEAL_RULES`), the one source for this screen, `/bantuan` and `/panduan#banding-berat`. The date is a WIB calendar day in the month after the anchor's month and is itself still on time:
@@ -104,6 +106,10 @@ message text and attachment links never persist in GeraiExpress).
 | `last_reply_from` NULL, `last_reply_at`, `created_at`, `updated_at` | ms since epoch (`NULL` kept) |
 | `seen_at` INTEGER NULL | last time a member opened the ticket after `last_reply_at` (drives `Perlu Dibalas` unread dot) |
 
+`audit_logs` (tenant object) records who wrote a message sent from GeraiExpress: `ticket.create {ticketId, slug, type, at}`
+and `ticket.reply {ticketId, at}` with the member id, where `at` is Mengantar's `createdAt` of the message; never its text
+or links. One row per message: a refusal and an uncertain reply write none, a reply or a new ticket confirmed by read-back does.
+
 `ticket_sync` (single row): `last_sync_at` (the gate; not stamped while no key is stored), `last_ok_at`, `mark` (the
 newest `updatedAt` read; a new walk clamps it to `now − 175 days`, inside Mengantar's 6-month range), `cursor` and
 `walk_max` (a paused walk), `first_walk_done` (no `ticket_replied` burst on the first 90-day walk), `state`
@@ -128,11 +134,11 @@ newest `updatedAt` read; a new walk clamps it to `now − 175 days`, inside Meng
 |---|---|---|
 | `GET /tickets` | member | `tab=perlu_dibalas\|diproses\|selesai\|semua` (default `perlu_dibalas` when it has rows, else `semua`), `type=order\|klaim`, `q` (INV, resi or ticket number), `page` → `{ items: TicketRow[], counts: { perlu_dibalas, diproses, selesai, semua }, page, pages, syncedAt, syncState }` |
 | `POST /tickets/sync` | member | → same as `GET` (`409 TICKET_SYNC_TOO_SOON` with `retryAt` inside the 5-minute window) |
-| `GET /tickets/:ticketId` | member | live detail → `{ ticket: TicketRow, messages: [{ from, senderName, message, attachments[], createdAt }], deadlines: { returnClaim, lostClaim, damagedClaim }, canReply }`; upserts the header and sets `seen_at` |
+| `GET /tickets/:ticketId` | member | live detail → `{ ticket: TicketRow, messages: [{ from, senderName, message, attachments[], createdAt, author }], deadlines: { returnClaim, lostClaim, damagedClaim }, canReply, packageReceived: boolean\|null, environment }`; `author` = `{ label, isMe }` on a gerai message (`Anda`, `Gerai · <active member>`, `Gerai · Anggota lama`, else `Gerai · <senderName>`), never a user id; upserts the header and sets `seen_at` |
 | `POST /tickets` | member (claims admin only) | `{ slug, type, category?, priority?, packageReceived?, message, attachments? }`; courier and resi come from the INV (never the body) → `{ ticket: TicketRow, warning: string\|null, existing, messageSent }` |
 | `POST /tickets/:ticketId/reply` | member | `{ message, attachments? }` → `{ ticket: TicketRow }` |
 | `POST /tickets/attachments` | member | `multipart/form-data`, one `file` → `{ url, fileName, fileType, size }` (forwarded to Mengantar, never stored in R2) |
-| `GET /shipments/:slug/tickets` | member | mirror rows of that INV → `{ items: TicketRow[], canCreate: { order, rts, damaged } }` |
+| `GET /shipments/:slug/tickets` | member | mirror rows of that INV → `{ items: TicketRow[], canCreate: { order, rts, damaged }, hints: { order?, damaged? } }` |
 
 `TicketRow` = `{ ticketId, type, courier, trackingId, slug, category, priority, status, claimResult, claimAmountIdr
 (owner only), isPrioritized, priorityProgress, isForceClosed, isPastDeadline, lastReplyFrom, lastReplyAt, createdAt,
@@ -143,6 +149,11 @@ claim that is still undecided; `selesai` = every other `Closed`. A reply on a ti
 Order: `perlu_dibalas` by `last_reply_at` ascending (longest wait for the gerai's answer first); the other tabs by
 `updated_at` descending. Tab counts are over the whole mirror and ignore `type` and `q`.
 Workspace `badges.tiket` = count of `Replied` rows.
+
+`hints` warn from the local status and never block (Mengantar decides). `damaged` (owner): the parcel is not delivered,
+returned or lost. `order`: a returned parcel without an `rts` ticket whose courier is not JNE, SiCepat, iDexpress or SPX,
+because Mengantar approves such a return claim at once only while the order has no shipment ticket; a Kasir is told to ask
+the owner first.
 
 Validation before the upstream call (Indonesian field errors): message 30–2,000 characters on create, 5–2,000 on
 reply (trimmed); at most 9 attachments; `category` required for `order` (6 sendable codes); `packageReceived` required
@@ -173,4 +184,5 @@ every cross-tenant read.
 
 §3 keeps its buckets and countdowns. Each bucket row whose INV has an AWB gets `Buat Tiket` (opens the create sheet with
 the INV and a suggested type: `Tidak Bergerak` → `order`/`StuckProgress`, `Gagal Antar` → `order`/`RequestRedelivery`,
-`Bisa Klaim` → `damaged`); the local claim packet stays available for cases outside the API.
+`Bisa Klaim` → `damaged`); the local claim packet opens as a filled-in claim ticket (§3.2) and can still be copied for
+cases outside the API. In the create sheet a type that already has a ticket shows `Buka tiket`.

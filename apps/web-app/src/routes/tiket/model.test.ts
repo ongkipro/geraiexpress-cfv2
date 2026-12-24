@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { agoLabel, attachmentChips, attachmentError, CATEGORIES, CATEGORY_HINT, claimDeadlines, deadlineDate, defaultTab, draftKey, initialType, insertSnippet, isUncertainReply, joinDraft, listQuery, listTime, messageError, messageTime, parsePage, parseType, replyNotice, rowChips, senderLabel, subjectOf, suggestionFor, typeBlock, type CanCreate } from "./model"
+import { agoLabel, attachmentChips, attachmentError, CATEGORIES, CATEGORY_HINT, claimDeadlines, deadlineDate, defaultTab, draftKey, initialType, insertSnippet, isUncertainReply, joinDraft, listQuery, listTime, messageError, messageTime, parsePage, parseType, replyNotice, rowChips, senderLabel, subjectOf, suggestionFor, takenTickets, typeBlock, type CanCreate, type TicketRow } from "./model"
 
 // 2026-12-19 10:15 WIB = 03:15 UTC.
 const NOW = Date.parse("2026-12-19T03:15:00Z")
@@ -72,6 +72,11 @@ describe("create sheet eligibility", () => {
     expect(initialType("damaged", all, { hasAwb: true, owner: true })).toBe("damaged")
     expect(initialType("damaged", all, { hasAwb: true, owner: false })).toBe("order")
     expect(initialType("rts", { order: false, rts: false, damaged: false }, { hasAwb: true, owner: true })).toBeNull()
+  })
+  it("a taken type leads to its ticket, only among the types offered", () => {
+    const items = [{ ticketId: "TK1", type: "damaged" }, { ticketId: "TK2", type: "order" }] as TicketRow[]
+    expect(takenTickets(["order", "rts", "damaged"], items).map((t) => t.ticketId)).toEqual(["TK2", "TK1"])
+    expect(takenTickets(["order"], items).map((t) => t.ticketId)).toEqual(["TK2"])
   })
   it("Kendala & Klaim buckets suggest a type (spec 04 §4.7)", () => {
     expect(suggestionFor("tidak_bergerak")).toEqual({ type: "order", category: "StuckProgress" })

@@ -16,7 +16,7 @@ import { courierLabel } from "../../lib/status"
 import { useWorkspace } from "../../shell/workspace"
 import { withPhotos } from "../kiriman/kendala/packet"
 import { ATTACH_HINT, AttachButton, AttachmentList, useAttachments } from "./attachments"
-import { CATEGORIES, CATEGORY_HINT, CREATE_MIN, draftKey, initialType, isClaim, LATE_CLAIM, MAX_ATTACHMENTS, MESSAGE_MAX, messageError, PRIORITIES, TYPE_LABEL, typeBlock, type Category, type Priority, type TicketRow, type TicketType } from "./model"
+import { CATEGORIES, CATEGORY_HINT, CREATE_MIN, draftKey, initialType, isClaim, LATE_CLAIM, MAX_ATTACHMENTS, MESSAGE_MAX, messageError, PRIORITIES, takenTickets, TYPE_LABEL, typeBlock, type Category, type Priority, type TicketRow, type TicketType } from "./model"
 import { readEvidence } from "./evidence"
 import { appendDraft, errorMessage, invalidateLists, lateClaims, useShipmentTickets } from "./queries"
 
@@ -143,7 +143,7 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
     })
 
   // One ticket per type: a type that is taken leads to its ticket.
-  const taken = typeChoices.flatMap((c) => elig.data?.items.find((t) => t.type === c.value) ?? [])
+  const taken = takenTickets(typeChoices.map((c) => c.value), elig.data?.items ?? [])
   const hint = effectiveType === "order" || effectiveType === "damaged" ? elig.data?.hints[effectiveType] : undefined
 
   async function submit() {

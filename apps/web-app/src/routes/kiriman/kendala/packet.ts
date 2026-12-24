@@ -30,6 +30,12 @@ export const withPhotos = (text: string, photos: number) => [...text.split("\n")
 /** What a claim ticket starts with: a lost parcel never arrived; a damaged or incomplete one did. The owner can change it. */
 export const receivedFor = (kind: string): "received" | "not_received" => (kind === "hilang" ? "not_received" : "received")
 
+/**
+ * The owner can turn this claim into a ticket: it was never sent, or its deadline passed here (Mengantar accepts it with a
+ * warning), and the INV has no damaged/lost ticket yet.
+ */
+export const canPrepare = (p: Pick<ClaimPacket, "status">, owner: boolean, ticketTypes: string[]) => owner && (p.status === "draft" || p.status === "expired") && !ticketTypes.includes("damaged")
+
 /** Mengantar still takes a claim after the courier's deadline, with a warning. */
 export const isLateClaim = (p: Pick<ClaimPacket, "status" | "deadline_at">, now: number) => p.status === "expired" || (p.deadline_at !== null && p.deadline_at <= now)
 

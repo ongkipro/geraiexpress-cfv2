@@ -348,6 +348,9 @@ export function initialType(suggested: TicketType | undefined, can: CanCreate | 
   return order.find((t) => typeBlock(t, can, opts) === null) ?? null
 }
 
+/** The tickets that take up a type this member could otherwise choose (one ticket per resi and type). */
+export const takenTickets = (offered: TicketType[], items: TicketRow[]): TicketRow[] => offered.flatMap((type) => items.find((t) => t.type === type) ?? [])
+
 /** A reply whose outcome is unknown (lost answer, server error): never resent blindly (spec 04 §4.5). */
 export function isUncertainReply(status: number, code: string): boolean {
   return status === 0 || status >= 500 || code === "BAD_RESPONSE" || /UNCERTAIN|UNKNOWN/.test(code)

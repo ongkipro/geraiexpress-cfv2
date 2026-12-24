@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { appealText, claimText, isLateClaim, receivedFor, withPhotos, type ClaimPacket } from "./packet"
+import { appealText, canPrepare, claimText, isLateClaim, receivedFor, withPhotos, type ClaimPacket } from "./packet"
 
 const P: ClaimPacket = {
   slug: "8k4m2p7", kind: "rusak", status: "draft", deadline_at: Date.UTC(2026, 11, 20), note: "Dus penyok di satu sisi", awb_number: "JX0000000001", courier_code: "JT", mengantar_order_code: "MGT-1",
@@ -31,6 +31,11 @@ describe("the claim as a filled-in ticket", () => {
     expect(withPhotos(t, 2)).toBe(t)
     expect(withPhotos(t, 1).split("\n").slice(-2)).toEqual(["Keterangan: Foto bukti: dus penyok", "Foto bukti: 1 lampiran, dikirim bersama pesan ini"])
     expect(withPhotos(t, 0).split("\n").at(-1)).toBe("Foto bukti: belum ada")
+  })
+  it("only the owner, only a claim not sent yet, and only while there is no damaged/lost ticket", () => {
+    expect(["draft", "submitted", "approved", "rejected", "paid", "expired"].filter((status) => canPrepare({ status }, true, ["order"]))).toEqual(["draft", "expired"])
+    expect(canPrepare(P, false, [])).toBe(false)
+    expect(canPrepare(P, true, ["damaged"])).toBe(false)
   })
   it("late = expired here, or past the deadline; an unknown deadline is not late", () => {
     const at = P.deadline_at!

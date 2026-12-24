@@ -10,7 +10,7 @@ import { isOwner, useWorkspace } from "../../../shell/workspace"
 import type { TicketPrefill } from "../../tiket/create-sheet"
 import { useShipmentTickets } from "../../tiket/queries"
 import { CreateTicketLauncher } from "../../tiket/shipment-section"
-import { claimText, isLateClaim, receivedFor, type ClaimPacket } from "./packet"
+import { canPrepare, claimText, isLateClaim, receivedFor, type ClaimPacket } from "./packet"
 
 const MAX_PHOTOS = 5
 
@@ -80,9 +80,6 @@ export function ClaimForm({ slug, busy, onSubmit, onCancel }: { slug: string; bu
   )
 }
 
-/** A claim the owner can still send: never sent, or past the courier's deadline (Mengantar accepts it with a warning). */
-const sendable = (p: ClaimPacket) => p.status === "draft" || p.status === "expired"
-
 /**
  * `Paket klaim`: the claim as text with its photos, read again on every open. The owner turns it into a filled-in claim
  * ticket; copying it stays the way for a claim filed elsewhere.
@@ -93,8 +90,8 @@ export function PacketPanel({ claimId, slug }: { claimId: string; slug: string }
   const [attempt, setAttempt] = useState(0)
   const [copied, setCopied] = useState<"ya" | "gagal" | null>(null)
   const owner = isOwner(useWorkspace())
-  const tickets = useShipmentTickets(owner && p && sendable(p) ? slug : null)
-  const canSend = owner && p !== null && sendable(p) && !tickets.isPending && !tickets.data?.items.some((t) => t.type === "damaged")
+  const tickets = useShipmentTickets(p && canPrepare(p, owner, []) ? slug : null)
+  const canSend = p !== null && !tickets.isPending && canPrepare(p, owner, tickets.data?.items.map((t) => t.type) ?? [])
   const [prefill, setPrefill] = useState<TicketPrefill | null>(null)
   const [sheetOpen, setSheetOpen] = useState(false)
   const [preparing, setPreparing] = useState(false)
@@ -108,7 +105,7 @@ export function PacketPanel({ claimId, slug }: { claimId: string; slug: string }
       const read = () => api<ClaimPacket>(`/claims/${claimId}/packet`)
       const x = await read()
       setP(x)
-      if (!sendable(x)) return
+      if (!canPrepare(x, owner, [])) return
       setPrefill({ type: "damaged", packageReceived: receivedFor(x.kind), message: claimText(x), evidence: x.evidence, reread: async () => (await read()).evidence, late: isLateClaim(x, Date.now()) })
       setSheetOpen(true)
     } catch (e) {

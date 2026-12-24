@@ -146,3 +146,226 @@ test("Tiket: a Kasir raises shipment tickets but is never offered a claim", asyn
   expect((await kp.request.post(`${APP}/api/app/tickets`, { headers: h, data: { slug, type: "damaged", packageReceived: "not_received", message: MESSAGE } })).status()).toBe(403)
   await k.close()
 })
+
+/** A noisy photo as a phone camera makes it: a valid JPG over 2 MB. */
+async function bigJpeg(page: Page): Promise<Buffer> {
+  const b64 = await page.evaluate(async () => {
+    const c = document.createElement("canvas")
+    c.width = 2400
+    c.height = 1800
+    const ctx = c.getContext("2d")!
+    const img = ctx.createImageData(c.width, c.height)
+    let seed = 1
+    for (let i = 0; i < img.data.length; i += 4) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      const v = seed >>> 24
+      img.data.set([v, (v * 7) & 255, (v * 13) & 255, 255], i)
+    }
+    ctx.putImageData(img, 0, 0)
+    const blob = await new Promise<Blob>((r) => c.toBlob((b) => r(b!), "image/jpeg", 1))
+    const url = await new Promise<string>((r) => { const f = new FileReader(); f.onload = () => r(String(f.result)); f.readAsDataURL(blob) })
+    return url.split(",")[1]!
+  })
+  return Buffer.from(b64, "base64")
+}
+
+/** A 1×1 JPG: the smallest evidence photo that decodes. */
+const smallJpeg = (page: Page) => page.evaluate(async () => {
+  const c = document.createElement("canvas")
+  c.width = c.height = 1
+  return new Promise<string>((r) => r(c.toDataURL("image/jpeg").split(",")[1]!))
+}).then((b) => Buffer.from(b, "base64"))
+
+const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+const shot = async (page: Page, name: string, project: string) => { if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${project}.png` }) }
+
+/** A lost parcel with a claim draft and two evidence photos. */
+async function seedClaim(page: Page, api: APIRequestContext, request: APIRequestContext, tag: string): Promise<string> {
+  const slug = await seedIssued(api, request, tag)
+  expect((await api.post(`${APP}/api/app/dev/provider-status`, { headers: h, data: { slug, category: "LOST" } })).ok()).toBe(true)
+  await page.goto(`${APP}/`)
+  const photo = await smallJpeg(page)
+  const ids: string[] = []
+  for (let i = 0; i < 2; i++) {
+    const up = await api.post(`${APP}/api/app/media?purpose=claim`, { headers: { origin: APP, "content-type": "image/jpeg" }, data: photo })
+    ids.push(((await up.json()) as { data: { id: string } }).data.id)
+  }
+  expect((await api.post(`${APP}/api/app/shipments/${slug}/claim`, { headers: h, data: { kind: "hilang", note: "Paket tidak bergerak sejak dijemput", evidenceIds: ids } })).ok()).toBe(true)
+  return slug
+}
+
+async function openPacket(page: Page, slug: string) {
+  await page.goto(`${APP}/kiriman?tab=kendala&bucket=bisa_klaim`)
+  await page.getByRole("button", { name: "Paket klaim" }).click()
+  const packet = page.getByRole("region", { name: `Paket klaim INV ${slug.toUpperCase()}` })
+  await expect(packet.getByRole("button", { name: "Salin Paket Klaim" })).toBeVisible()
+  return packet
+}
+
+test("Tiket: a photo over 2 MB is reduced before upload, and a failed upload can be tried again", async ({ page, context, request }) => {
+  const slug = await seedIssued(context.request, request, "e2e-tiket-foto")
+  await page.goto(`${APP}/kiriman/${slug}`)
+  await page.getByRole("region", { name: "Tiket", exact: true }).getByRole("button", { name: "Buat Tiket" }).click()
+  const sheet = page.getByRole("dialog", { name: "Buat Tiket" })
+  await expect(sheet.getByText("Foto besar dikecilkan otomatis. Video ≤ 10 MB (MP4, MOV) · maks. 9")).toBeVisible()
+  // The category says what to write.
+  await sheet.getByRole("combobox", { name: "Kategori" }).click()
+  await page.getByRole("option", { name: "Permintaan tahan paket" }).click()
+  await expect(sheet.getByText("Tulis sampai tanggal berapa paket ditahan.")).toBeVisible()
+
+  const photo = await bigJpeg(page)
+  expect(photo.length).toBeGreaterThan(2_097_152)
+  let calls = 0
+  await page.route("**/api/app/tickets/attachments", (r) => (++calls === 1 ? r.fulfill({ status: 502, json: { ok: false, error: { code: "TICKET_UPSTREAM_UNAVAILABLE", message: "Mengantar belum bisa dihubungi. Coba lagi sebentar.", field_errors: {} } } }) : r.continue()))
+  await sheet.locator('input[type="file"]').setInputFiles({ name: "paket rusak.jpg", mimeType: "image/jpeg", buffer: photo })
+  await expect(sheet.getByText("paket rusak.jpg: Mengantar belum bisa dihubungi. Coba lagi sebentar.")).toBeVisible({ timeout: 30_000 })
+  const sent = page.waitForResponse((r) => r.url().endsWith("/tickets/attachments") && r.status() === 200)
+  await sheet.getByRole("button", { name: "Coba lagi unggah paket rusak.jpg" }).click()
+  const { data } = (await (await sent).json()) as { data: { fileName: string; size: number } }
+  expect(data.fileName).toBe("paket rusak.jpg")
+  expect(data.size).toBeLessThanOrEqual(2_097_152)
+  await expect(sheet.getByText("Siap", { exact: true })).toBeVisible()
+  await noSideScroll(page)
+})
+
+test("Klaim: a draft opens as a filled-in ticket with its photos; closing sends nothing", async ({ page, context, request }, info) => {
+  const api = context.request
+  const slug = await seedClaim(page, api, request, "e2e-tiket-klaim")
+  const packet = await openPacket(page, slug)
+  const start = packet.getByRole("button", { name: "Siapkan Klaim ke Mengantar" })
+  await start.click()
+  const sheet = page.getByRole("dialog", { name: "Buat Tiket" })
+  await expect(sheet.getByRole("radio", { name: /Klaim Rusak\/Hilang/ })).toBeChecked()
+  await expect(sheet.getByRole("radio", { name: "Belum diterima" })).toBeChecked()
+  await expect(sheet.getByText("Foto bukti diunggah ke server Mengantar.")).toBeVisible()
+  await expect(sheet.getByText("Siap", { exact: true })).toHaveCount(2)
+  await expect(sheet.getByText("bukti-1.jpg")).toBeVisible()
+  await expect(sheet.getByText("Diajukan setelah batas waktu kurir; Mengantar bisa menolak.")).toHaveCount(0)
+  await noSideScroll(page)
+  await shot(page, "tiket-klaim-siap", info.project.name)
+
+  // Closing the sheet creates no ticket.
+  await sheet.getByRole("button", { name: "Batal" }).click()
+  await expect(sheet).toHaveCount(0)
+  const items = async () => ((await (await api.get(`${APP}/api/app/shipments/${slug}/tickets`)).json()) as { data: { items: unknown[] } }).data.items
+  expect(await items()).toEqual([])
+
+  await start.click()
+  const text = sheet.getByLabel("Pesan *")
+  await expect(text).toHaveValue(/Klaim paket hilang\n[\s\S]*Keterangan: Paket tidak bergerak sejak dijemput\nFoto bukti: 2 lampiran, dikirim bersama pesan ini$/)
+  // Removing a photo corrects the line, until the owner edits the text.
+  await sheet.getByRole("button", { name: "Hapus lampiran bukti-2.jpg" }).click()
+  await expect(text).toHaveValue(/Foto bukti: 1 lampiran, dikirim bersama pesan ini$/)
+  await sheet.getByRole("button", { name: "Kirim ke Mengantar" }).click()
+  await expect(page).toHaveURL(/\/tiket\/[^/?]+/)
+  const thread = page.getByRole("list", { name: "Percakapan" })
+  await expect(thread.getByText(/Klaim paket hilang/)).toBeVisible()
+  await expect(thread.getByText(/^Anda · /)).toBeVisible()
+  await expect(thread.getByRole("link", { name: "Foto 1" })).toBeVisible()
+  await expect(thread.getByRole("link", { name: "Foto 2" })).toHaveCount(0)
+  await expect(page.getByText("Paket: belum diterima")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Buka Mengantar" })).toHaveAttribute("href", "https://sandbox.mengantar.com")
+  await context.grantPermissions(["clipboard-read", "clipboard-write"])
+  await page.getByRole("button", { name: "Salin nomor tiket" }).click()
+  await expect(page.getByText("Tersalin", { exact: true })).toBeVisible()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(decodeURIComponent(new URL(page.url()).pathname.split("/").pop()!))
+  if (isPhone(info)) for (const name of ["Salin nomor tiket", "Salin resi"]) expect((await page.getByRole("button", { name }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await noSideScroll(page)
+  await shot(page, "tiket-klaim-percakapan", info.project.name)
+
+  // The claim has its ticket now: it cannot be prepared twice, and the create sheet leads to that ticket.
+  const again = await openPacket(page, slug)
+  await expect(again.getByRole("button", { name: "Siapkan Klaim ke Mengantar" })).toHaveCount(0)
+  await page.goto(`${APP}/kiriman/${slug}`)
+  await page.getByRole("region", { name: "Tiket", exact: true }).getByRole("button", { name: "Buat Tiket" }).click()
+  await sheet.getByRole("link", { name: /^Buka tiket / }).click()
+  await expect(page).toHaveURL(/\/tiket\/[^/?]+/)
+})
+
+test("Klaim: a claim past its deadline warns and may continue; a Kasir reads the packet but cannot send it", async ({ page, context, request }, info) => {
+  const api = context.request
+  const slug = await seedClaim(page, api, request, "e2e-tiket-lewat")
+  await page.route("**/api/app/claims/*/packet", async (r) => {
+    const res = await r.fetch()
+    const body = (await res.json()) as { data: object }
+    await r.fulfill({ response: res, json: { ...body, data: { ...body.data, status: "expired" } } })
+  })
+  await (await openPacket(page, slug)).getByRole("button", { name: "Siapkan Klaim ke Mengantar" }).click()
+  const sheet = page.getByRole("dialog", { name: "Buat Tiket" })
+  await expect(sheet.getByText("Diajukan setelah batas waktu kurir; Mengantar bisa menolak.")).toBeVisible()
+  await expect(sheet.getByRole("button", { name: "Kirim ke Mengantar" })).toBeEnabled()
+
+  if (info.project.name !== "desktop-1280") return
+  const kasir = uniqueEmail("e2e-tiket-kasir2")
+  expect((await api.post(`${APP}/api/app/members/invitations`, { headers: h, data: { email: kasir } })).status()).toBe(201)
+  const { link } = await lastMail(request, kasir, "kasir_invite")
+  const k = await context.browser()!.newContext()
+  const kp = await k.newPage()
+  await kp.goto(link!)
+  await kp.getByLabel("Nama lengkap").fill("Kasir Klaim")
+  await kp.getByLabel("Buat kata sandi").fill("kasir-klaim-kuat-1")
+  await kp.getByRole("button", { name: "Buat Akun" }).click()
+  await expect(kp.getByRole("heading", { name: "Tugas Loket Hari Ini" })).toBeVisible()
+  const packet = await openPacket(kp, slug)
+  await expect(packet.getByText("Klaim dikirim pemilik gerai.")).toBeVisible()
+  await expect(packet.getByRole("button", { name: "Siapkan Klaim ke Mengantar" })).toHaveCount(0)
+  await k.close()
+})
+
+test("Tiket: list chips, `Klaim Ditolak`, the appeal banner and the closed notice", async ({ page, context, request }, info) => {
+  await seedIssued(context.request, request, "e2e-tiket-banding")
+  const now = Date.now()
+  const base = { type: "damaged", courier: "JT", trackingId: "JX0000001234", slug: null, category: null, priority: "Medium", status: "Replied", claimResult: "Disapproved", claimAmountIdr: 150_000, isPrioritized: false, priorityProgress: null, isForceClosed: false, isPastDeadline: false, lastReplyFrom: "MENGANTAR", lastReplyAt: now, createdAt: now, updatedAt: now, unread: false }
+  const rows = {
+    TB0000001: base,
+    TB0000002: { ...base, claimResult: "Approved", status: "Closed", isForceClosed: true },
+    TB0000003: { ...base, type: "order", claimResult: null, category: "StuckProgress", status: "Closed", priority: "Urgent", isPrioritized: true },
+  }
+  const row = (id: string) => ({ ticketId: id, ...rows[id as keyof typeof rows] })
+  const asked: string[] = []
+  await page.route(/\/api\/app\/tickets\?/, (r) => {
+    asked.push(new URL(r.request().url()).search)
+    const only = new URL(r.request().url()).searchParams.get("type") === "klaim_ditolak"
+    return r.fulfill({ json: { ok: true, data: { items: Object.keys(rows).filter((id) => !only || id === "TB0000001").map(row), counts: { perlu_dibalas: 0, diproses: 0, selesai: 2, semua: 3 }, page: 1, pages: 1, total: 3, syncedAt: now, syncState: "ok" } } })
+  })
+  await page.route(/\/api\/app\/tickets\/TB\d+$/, (r) => {
+    const id = r.request().url().split("/").pop()!
+    const t = row(id)
+    return r.fulfill({ json: { ok: true, data: { ticket: t, messages: [{ from: "SELLER", senderName: "Toko Mock", message: "Mohon dicek.", attachments: [], createdAt: now, author: { label: "Gerai · Rina", isMe: false } }], deadlines: { returnClaim: null, lostClaim: null, damagedClaim: null }, canReply: !t.isForceClosed, packageReceived: true, environment: "sandbox" } } })
+  })
+  await page.route("**/api/app/tickets/TB0000001/reply", (r) => r.fulfill({ json: { ok: true, data: { ticket: { ...row("TB0000001"), status: "Open", claimResult: "Appeal" }, warning: null } } }))
+
+  await page.goto(`${APP}/tiket?tab=semua`)
+  const list = page.getByRole("list", { name: "Tiket" })
+  const urgent = list.getByRole("link", { name: /TB0000003/ })
+  for (const chip of ["Ditutup", "Mendesak", "Diprioritaskan"]) await expect(urgent.getByText(chip, { exact: true })).toBeVisible()
+  await expect(list.getByRole("link", { name: /TB0000001/ }).getByText("Perlu Dibalas", { exact: true })).toBeVisible()
+  await noSideScroll(page)
+  await shot(page, "tiket-daftar", info.project.name)
+  await page.goto(`${APP}/tiket?tab=selesai`)
+  await expect(urgent.getByText("Mendesak", { exact: true })).toBeVisible()
+  await expect(urgent.getByText("Ditutup", { exact: true })).toHaveCount(0)
+  await page.getByRole("group", { name: "Jenis tiket" }).getByRole("button", { name: "Klaim Ditolak" }).click()
+  await expect(page).toHaveURL(/tab=semua/)
+  await expect(list.getByRole("link")).toHaveCount(1)
+  expect(asked.at(-1)).toBe("?tab=semua&type=klaim_ditolak")
+
+  const BANDING = "Klaim ditolak. Balas dengan alasan dan bukti baru untuk mengajukan banding."
+  const DITUTUP = "Tiket sudah ditutup. Anda masih bisa membalas."
+  await page.goto(`${APP}/tiket/TB0000001`)
+  await expect(page.getByText(BANDING)).toBeVisible()
+  await expect(page.getByText(/^Gerai · Rina/)).toBeVisible()
+  await noSideScroll(page)
+  await shot(page, "tiket-banding", info.project.name)
+  await page.getByLabel("Tulis balasan").fill("Kami ajukan banding, foto terlampir.")
+  await page.getByRole("button", { name: "Kirim Banding" }).click()
+  await expect(page.getByText("Banding terkirim ke Mengantar.")).toBeVisible()
+
+  await page.goto(`${APP}/tiket/TB0000002`)
+  await expect(page.getByText("Tiket ditutup karena klaim disetujui penuh.")).toBeVisible()
+  for (const t of [BANDING, DITUTUP]) await expect(page.getByText(t)).toHaveCount(0)
+  await page.goto(`${APP}/tiket/TB0000003`)
+  await expect(page.getByText(DITUTUP)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Kirim Balasan" })).toBeVisible()
+  await expect(page.getByText(BANDING)).toHaveCount(0)
+})
