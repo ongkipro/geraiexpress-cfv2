@@ -39,7 +39,7 @@ import { activityFacts, type ActivityFacts } from "./finance/activity"
 import { balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchRow as PickupBatchRow, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
 import { desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, type ReturnError } from "./returns"
-import { bucketCounts, expireClaims, listBucket, moveClaim, noteConflict, openClaim, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
+import { bucketCounts, claimUnfiled, expireClaims, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
@@ -2095,6 +2095,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     sql.exec("UPDATE finance_sync_state SET running_since = ?, last_run_at = ?, last_trigger = ? WHERE id = 1", now, now, trigger)
     const client = publicClient(this.env, key.key, tenantId)
     let topBalance: number | null = null
+    this.followClaimTickets(tenantId, now) // a refund closes only a claim that is filed
     try {
       if (trigger === "pending_rescan") {
         // Changed rows only (`updatedSince`, v2.1.0; spec 09 §4): every invoice that changed since the last pass,
@@ -2591,6 +2592,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return out
   }
 
+  /** Claims follow their `damaged` ticket (spec 04 §3.2): every move is audited, and the bell stops asking for filed work. */
+  private followClaimTickets(tenantId: string, now: number): void {
+    const sql = this.ctx.storage.sql
+    this.ctx.storage.transactionSync(() => {
+      for (const m of syncClaimsFromTickets(sql, now)) this.audit(tenantId, now, "system", null, "claim.move", m)
+      settleWaiting(sql, "claim_waiting")
+    })
+  }
+
   private exceptionsTx(
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
@@ -2601,6 +2611,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return this.ctx.storage.transactionSync((): { ok: true; value: ExceptionsValue } | { ok: false; error: ExceptionError } => {
       if (op.op === "list") {
         // Draft claims expire on read too (not only when the status poll happens to run).
+        this.followClaimTickets(tenantId, now)
         expireClaims(sql, now)
         return { ok: true, value: { kind: "list", counts: bucketCounts(sql, now), rows: listBucket(sql, op.bucket, now, op.age) } }
       }
@@ -2611,6 +2622,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         const intakePhoto = sql.exec<{ photo_r2_key: string | null }>("SELECT photo_r2_key FROM return_intakes WHERE slug = ?", op.slug).toArray()[0]?.photo_r2_key
         const r = openClaim(sql, tenantId, { slug: op.slug, kind: op.kind, note: op.note, evidence: [...(intakePhoto ? [intakePhoto] : []), ...keys], actorId: actor.userId }, now)
         if (!r.ok) return r
+        this.followClaimTickets(tenantId, now) // the ticket may be older than the draft
         expireClaims(sql, now) // arms `claim_expiry` for the new draft's deadline
         this.audit(tenantId, now, "user", actor.userId, "claim.open", { slug: op.slug, kind: op.kind })
         return { ok: true, value: { kind: "claim", id: r.value.id, deadline_at: r.value.deadline_at } }
@@ -2620,6 +2632,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         const r = moveClaim(sql, op.id, op.to, now)
         if (!r.ok) return r
         this.audit(tenantId, now, "user", actor.userId, "claim.move", { id: op.id, to: op.to })
+        settleWaiting(sql, "claim_waiting")
         return { ok: true, value: { kind: "moved" } }
       }
       if (actor.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik yang menangani status bertentangan." } }
@@ -2696,6 +2709,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         console.warn("TIKET_SYNC_FAILED", JSON.stringify({ status: e.status ?? 0, code: e.code ?? null, message: redactString(String(e.message ?? "")).slice(0, 200), pages: r.pages }))
       } else sql.exec("UPDATE ticket_sync SET state = 'ok', last_ok_at = ? WHERE id = 1", now)
       for (const row of r.replied) await this.notifyTicketReplied(tenantId, row, now)
+      for (const row of r.decided) await this.notifyClaimDecided(tenantId, row, now)
+      this.followClaimTickets(tenantId, now)
       armTicketTimer(sql, now)
       await this.armAlarm()
     })().finally(() => {
@@ -2728,13 +2743,24 @@ export class GeraiVaultDO extends DurableObject<Env> {
     await this.addNotification(tenantId, { kind: "ticket_replied", audience: "all", title: `Tiket ${row.ticket_id} perlu dibalas`, link: `/tiket/${row.ticket_id}`, dedupeKey: `ticket_replied:${row.ticket_id}:${row.last_reply_at ?? row.updated_at}` }, now)
   }
 
-  /** Upserts a header read live (detail, create, reply read-back), then notifies and keeps the timer in step. */
-  private async mirrorTicket(tenantId: string, t: Ticket, now: number, seen: boolean): Promise<TicketMirror | null> {
+  /** Mengantar's decision on a claim, for the owner; no amount and no name. */
+  private async notifyClaimDecided(tenantId: string, row: TicketMirror, now: number): Promise<void> {
+    await this.addNotification(tenantId, { kind: "claim_decided", audience: "owner", title: `Klaim ${row.ticket_id} ${row.claim_result === "Approved" ? "disetujui" : "ditolak"}`, link: `/tiket/${row.ticket_id}`, dedupeKey: `claim_decided:${row.ticket_id}:${row.claim_result}:${row.updated_at}` }, now)
+  }
+
+  /**
+   * Upserts a header read live (detail, create, reply read-back), then notifies and keeps the claim and the timer in
+   * step. `seen`: a member is reading it now, so there is no reply notice; a decision a Kasir read first still reaches
+   * the owner (`byOwner` false).
+   */
+  private async mirrorTicket(tenantId: string, t: Ticket, now: number, seen: boolean, byOwner = true): Promise<TicketMirror | null> {
     const sql = this.ctx.storage.sql
     const u = upsertTicket(sql, t, now, readSync(sql).first_walk_done === 1)
     if (!u) return null
     if (seen) sql.exec("UPDATE mengantar_tickets SET seen_at = MAX(?, COALESCE(last_reply_at, 0)) WHERE ticket_id = ?", now, t.ticketId)
-    if (u.becameReplied) await this.notifyTicketReplied(tenantId, u.row, now)
+    if (u.becameReplied && !seen) await this.notifyTicketReplied(tenantId, u.row, now)
+    if (u.decided && !(seen && byOwner)) await this.notifyClaimDecided(tenantId, u.row, now)
+    this.followClaimTickets(tenantId, now)
     armTicketTimer(sql, now)
     await this.armAlarm()
     return readMirror(sql, t.ticketId)
@@ -2802,7 +2828,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         logRefusal("detail", err)
         return fail(ticketError(err))
       }
-      const row = await this.mirrorTicket(tenantId, t, now, true)
+      const row = await this.mirrorTicket(tenantId, t, now, true, actor.role === "gerai_admin")
       if (!row) return fail({ status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." })
       return {
         ok: true,
@@ -2907,6 +2933,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           now,
           m.ticket_id,
         )
+        this.followClaimTickets(tenantId, now)
         armTicketTimer(sql, now)
         await this.armAlarm()
         return { ok: true, value: { ticket: rowOf(readMirror(sql, m.ticket_id)!), warning: null } }
@@ -2920,7 +2947,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           const t = await client.getTicket({ ticketId: m.ticket_id })
           // Only a message created around this request counts, with the same number of attachments.
           const landed = hasSellerMessage(t, op.message, op.attachments, now - 60_000)
-          const row = await this.mirrorTicket(tenantId, t, now, true)
+          const row = await this.mirrorTicket(tenantId, t, now, true, actor.role === "gerai_admin")
           if (!landed) return fail({ status: 502, code: "TICKET_REPLY_UNCERTAIN", message: TICKET_COPY.replyUncertain })
           return { ok: true, value: { ticket: rowOf(row ?? m), warning: null } }
         } catch {
@@ -2963,6 +2990,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       this.ctx.storage.transactionSync(() => {
         this.audit(tenantId, now, "user", actor.userId, "return.intake", { slug: r.value.slug })
         raiseWaiting(sql, tenantId, "return_waiting", now)
+        if (op.condition !== "baik" && claimUnfiled(sql, r.value.slug)) raiseWaiting(sql, tenantId, "claim_waiting", now)
         this.audit(tenantId, now, "user", actor.userId, "true_sender_reveal", { slug: r.value.slug, reason: "Meja Retur", preset: s.mask_preset })
       })
       await this.armOutbox()
@@ -4331,7 +4359,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
       }
       if (name === "status_poll") await this.pollStatus(tenantId, now)
       if (name === "inbox_sweep") await this.sweepInbox(tenantId, now)
-      if (name === "claim_expiry") this.ctx.storage.transactionSync(() => void expireClaims(this.ctx.storage.sql, now))
+      if (name === "claim_expiry")
+        this.ctx.storage.transactionSync(() => {
+          this.followClaimTickets(tenantId, now)
+          expireClaims(this.ctx.storage.sql, now)
+        })
       if (name === "ticket_sync") {
         // Re-armed for another 30 minutes only while a non-Closed ticket is mirrored (the 5-minute gate still applies).
         this.ctx.storage.sql.exec("DELETE FROM vault_timers WHERE name = 'ticket_sync'")
@@ -4658,6 +4690,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const fenced = (candidates.length > 0 || unresolved.length > 0) && !key
     this.ctx.storage.transactionSync(() => {
       flagStuck(sql, now)
+      this.followClaimTickets(tenantId, now)
       expireClaims(sql, now)
       purgeDrafts(sql, now)
       if (conn && !fenced) sql.exec("UPDATE mengantar_connections SET last_polled_at = ?, last_sync_status = ?", now, failed > 0 ? `poll_failed:${failed}` : "ok")

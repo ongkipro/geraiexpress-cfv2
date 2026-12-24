@@ -7,6 +7,8 @@ import { COURIERS, MengantarError, TICKET_CATEGORIES, TICKET_TYPES, type Courier
 export const TICKET_SYNC_GAP_MS = 5 * 60_000
 /** Background walk while a ticket that is not done is mirrored. */
 export const TICKET_TIMER_MS = 30 * 60_000
+/** A `Closed` ticket whose last message is ours can still get an answer: the timer waits this long for it. */
+export const TICKET_ANSWER_WAIT_MS = 7 * 86_400_000
 export const TICKET_FIRST_WINDOW_MS = 90 * 86_400_000
 /** `GET /ticket` refuses an `updatedFrom` range longer than 6 months (400 INVALID_PARAMETER); stay inside it with margin. */
 export const TICKET_MAX_WINDOW_MS = 175 * 86_400_000
@@ -18,7 +20,9 @@ export const ticketTiming = { inProgressRetryMs: 3_000 }
 
 export const TICKET_TABS = ["perlu_dibalas", "diproses", "selesai", "semua"] as const
 export type TicketTab = (typeof TICKET_TABS)[number]
-export type TicketKindFilter = "order" | "klaim"
+export const TICKET_KINDS = ["order", "klaim", "klaim_ditolak"] as const
+/** `klaim_ditolak`: claims Mengantar disapproved, which a reply can still appeal. */
+export type TicketKindFilter = (typeof TICKET_KINDS)[number]
 /**
  * `Diproses` / `Selesai` membership. Mengantar sets a claim to `Closed` right after a reply when its order is DELIVERED
  * (reply-ticket.md), while the decision is still open: such a claim stays in process until it is decided or locked.
@@ -86,6 +90,8 @@ export type SyncRow = {
   state: SyncState
 }
 
+export type ClaimDecision = "Approved" | "Disapproved"
+
 export const msOf = (iso: string | null | undefined): number | null => {
   const t = Date.parse(iso ?? "")
   return Number.isFinite(t) ? t : null
@@ -135,22 +141,25 @@ export function syncRetryAt(s: SyncRow, now: number): number | null {
 }
 
 /**
- * Upserts one ticket header. A row whose `updatedAt` did not change is skipped (`changed: false`). Fields a list item
- * lacks (`isPastDeadline`) keep their stored value. `becameReplied` is true when the ticket moved to `Replied`, or is
- * new and already `Replied` once the first walk is done (`notifyNew`).
+ * Upserts one ticket header. A row whose `updatedAt` did not change is skipped (`changed: false`), and so is a header
+ * older than the stored one (a list page read before our reply but stored after it). Fields a list item lacks
+ * (`isPastDeadline`) keep their stored value. News counts only once the first walk is done (`notify`): `becameReplied`
+ * when the ticket moved to `Replied` or got another message that is not ours while `Replied`; `decided` when
+ * Mengantar approved or disapproved the claim.
  */
-export function upsertTicket(sql: SqlStorage, t: Ticket, now: number, notifyNew: boolean): { row: TicketMirror; changed: boolean; becameReplied: boolean } | null {
+export function upsertTicket(sql: SqlStorage, t: Ticket, now: number, notify: boolean): { row: TicketMirror; changed: boolean; becameReplied: boolean; decided: ClaimDecision | null } | null {
   if (!(TICKET_TYPES as readonly string[]).includes(t.type)) return null
   const updatedAt = msOf(t.updatedAt)
   if (updatedAt === null) return null
   const prev = readMirror(sql, t.ticketId)
+  if (prev && updatedAt < prev.updated_at) return { row: prev, changed: false, becameReplied: false, decided: null }
   if (prev && prev.updated_at === updatedAt) {
     // `isPastDeadline` comes only from detail/create and can flip without `updatedAt` moving.
     if (typeof t.isPastDeadline === "boolean" && (t.isPastDeadline ? 1 : 0) !== prev.is_past_deadline) {
       sql.exec("UPDATE mengantar_tickets SET is_past_deadline = ? WHERE ticket_id = ?", t.isPastDeadline ? 1 : 0, t.ticketId)
-      return { row: readMirror(sql, t.ticketId)!, changed: true, becameReplied: false }
+      return { row: readMirror(sql, t.ticketId)!, changed: true, becameReplied: false, decided: null }
     }
-    return { row: prev, changed: false, becameReplied: false }
+    return { row: prev, changed: false, becameReplied: false, decided: null }
   }
   const slug =
     prev?.shipment_slug ?? (t.trackingId ? (sql.exec<{ slug: string }>("SELECT slug FROM shipments WHERE awb_number = ? ORDER BY created_at DESC LIMIT 1", t.trackingId).toArray()[0]?.slug ?? null) : null)
@@ -186,13 +195,19 @@ export function upsertTicket(sql: SqlStorage, t: Ticket, now: number, notifyNew:
     updatedAt,
     now,
   )
-  const becameReplied = t.status === "Replied" && (prev ? prev.status !== "Replied" : notifyNew)
-  return { row: readMirror(sql, t.ticketId)!, changed: true, becameReplied }
+  const row = readMirror(sql, t.ticketId)!
+  const newMessage = row.last_reply_from !== null && row.last_reply_from !== "SELLER" && row.last_reply_at !== null && row.last_reply_at > (prev?.last_reply_at ?? 0)
+  const becameReplied = notify && row.status === "Replied" && (prev?.status !== "Replied" || newMessage)
+  const decision = row.claim_result === "Approved" || row.claim_result === "Disapproved" ? row.claim_result : null
+  return { row, changed: true, becameReplied, decided: notify && decision !== prev?.claim_result ? decision : null }
 }
 
-/** Keeps `ticket_sync` armed while a ticket that is not done is mirrored (an existing schedule is kept); none open → none. */
+/**
+ * Keeps `ticket_sync` armed while a ticket that is not done is mirrored, or a `Closed` one may still get an answer to
+ * our last message (an existing schedule is kept); none → no timer.
+ */
 export function armTicketTimer(sql: SqlStorage, now: number): void {
-  const open = sql.exec(`SELECT 1 FROM mengantar_tickets WHERE NOT ${TICKET_DONE_SQL} LIMIT 1`).toArray().length > 0
+  const open = sql.exec(`SELECT 1 FROM mengantar_tickets WHERE NOT ${TICKET_DONE_SQL} OR (is_force_closed = 0 AND last_reply_from = 'SELLER' AND last_reply_at > ?) LIMIT 1`, now - TICKET_ANSWER_WAIT_MS).toArray().length > 0
   if (open) sql.exec("INSERT INTO vault_timers (name, due_at) VALUES ('ticket_sync', ?) ON CONFLICT(name) DO NOTHING", now + TICKET_TIMER_MS)
   else sql.exec("DELETE FROM vault_timers WHERE name = 'ticket_sync'")
 }
@@ -201,6 +216,7 @@ export interface WalkResult {
   pages: number
   upserted: number
   replied: TicketMirror[]
+  decided: TicketMirror[]
   complete: boolean
   error: unknown
 }
@@ -217,7 +233,7 @@ export async function walkTickets(sql: SqlStorage, client: MengantarPublicClient
   if (s.mark !== from) sql.exec("UPDATE ticket_sync SET mark = ? WHERE id = 1", from)
   let cursor = s.cursor
   let max = s.walk_max
-  const out: WalkResult = { pages: 0, upserted: 0, replied: [], complete: false, error: null }
+  const out: WalkResult = { pages: 0, upserted: 0, replied: [], decided: [], complete: false, error: null }
   try {
     while (out.pages < TICKET_WALK_PAGES) {
       const res = await client.listTickets({ updatedFrom: new Date(from).toISOString(), sort: "updatedAt", asc: 1, size: TICKET_PAGE_SIZE, cursor })
@@ -227,7 +243,9 @@ export async function walkTickets(sql: SqlStorage, client: MengantarPublicClient
         if (!u) continue
         if (u.changed) out.upserted++
         if (u.becameReplied) out.replied.push(u.row)
-        max = Math.max(max ?? 0, u.row.updated_at)
+        if (u.decided) out.decided.push(u.row)
+        // The header's own time, not the row's: a row newer than this page must not move `mark` past unread changes.
+        max = Math.max(max ?? 0, msOf(t.updatedAt)!)
       }
       cursor = res.nextCursor
       if (!cursor) {
@@ -274,6 +292,7 @@ export function listTicketRows(sql: SqlStorage, q: ListQuery): { items: TicketRo
   else if (tab === "selesai") where.push(TICKET_DONE_SQL)
   if (q.type === "order") where.push("type = 'order'")
   else if (q.type === "klaim") where.push("type IN ('rts','damaged')")
+  else if (q.type === "klaim_ditolak") where.push("type IN ('rts','damaged') AND claim_result = 'Disapproved'")
   const term = (q.q ?? "").trim().slice(0, 60)
   if (term) {
     const slug = normalizeSlug(term)
@@ -288,6 +307,19 @@ export function listTicketRows(sql: SqlStorage, q: ListQuery): { items: TicketRo
   const order = tab === "perlu_dibalas" ? "COALESCE(last_reply_at, updated_at) ASC" : "updated_at DESC"
   const rows = sql.exec<TicketMirror>(`SELECT * FROM mengantar_tickets ${w} ORDER BY ${order}, ticket_id LIMIT ? OFFSET ?`, ...args, TICKET_LIST_PAGE, (page - 1) * TICKET_LIST_PAGE).toArray()
   return { items: rows.map(rowOf), counts, tab, page, pages, total }
+}
+
+export type TicketRef = { ticketId: string; type: TicketType; status: string }
+
+/** The tickets of the INVs on screen (`Kendala & Klaim`, `Meja Retur`), newest first, in one read. */
+export function ticketsOf(sql: SqlStorage, slugs: string[]): Map<string, TicketRef[]> {
+  const out = new Map<string, TicketRef[]>()
+  if (!slugs.length) return out
+  // One JSON parameter: a list can hold more INVs than a statement may bind.
+  for (const t of sql.exec<TicketRef & { slug: string }>("SELECT shipment_slug AS slug, ticket_id AS ticketId, type, status FROM mengantar_tickets WHERE shipment_slug IN (SELECT value FROM json_each(?)) ORDER BY updated_at DESC, ticket_id", JSON.stringify(slugs)).toArray()) {
+    out.set(t.slug, [...(out.get(t.slug) ?? []), { ticketId: t.ticketId, type: t.type, status: t.status }])
+  }
+  return out
 }
 
 /** Mengantar courier for a shipment's `courier_code` (`all` lets Mengantar find it when the code is not a booking courier). */

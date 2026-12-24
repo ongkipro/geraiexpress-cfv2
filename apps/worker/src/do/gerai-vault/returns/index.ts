@@ -5,6 +5,7 @@
 import { normalizeSlug } from "@gx/domain/slug"
 import { SENDER_COLUMNS } from "../listing"
 import { recordCustody } from "../status"
+import { ticketsOf, type TicketRef } from "../tickets"
 
 export type ReturnError = { status: number; code: string; message: string; fields?: Record<string, string> }
 const err = (status: number, code: string, message: string, fields?: Record<string, string>): { ok: false; error: ReturnError } => ({ ok: false, error: { status, code, message, fields } })
@@ -139,7 +140,7 @@ export async function handback(
   return { ok: true, value: { method } }
 }
 
-export type DeskRow = IntakeRow & { awb_number: string | null; courier_code: string; status: string; provider_status: string | null; conflict: number } & Parties
+export type DeskRow = IntakeRow & { awb_number: string | null; courier_code: string; status: string; provider_status: string | null; conflict: number; cod: number; tickets: TicketRef[] } & Parties
 /** Who the parcel belongs to, masking-safe: a masked INV carries only its printed sender (ADR-0005). */
 type Parties = { sender: string | null; sender_brand: string | null; recipient: string | null }
 type IncomingRow = { slug: string; awb_number: string | null; courier_code: string; status: string } & Parties
@@ -149,16 +150,20 @@ const PARTIES = `${SENDER_COLUMNS}, json_extract(s.true_recipient_json, '$.name'
 export function desk(sql: SqlStorage, now: number): { open: DeskRow[]; returned: DeskRow[]; incoming: IncomingRow[] } {
   const q = (where: string, ...args: SqlStorageValue[]) =>
     sql
-      .exec<DeskRow>(
+      .exec<Omit<DeskRow, "tickets">>(
         `SELECT r.slug, r.condition, r.photo_r2_key, r.note, r.intake_at, r.code_issued_at, r.code_attempts, r.code_locked_until, r.storage_deadline_at, r.handback_at, r.handback_method, r.claim_offered,
-                s.awb_number, s.courier_code, s.status, s.provider_status, (s.provider_status_conflict_at IS NOT NULL AND s.conflict_resolved_at IS NULL) AS conflict, ${PARTIES}
+                s.awb_number, s.courier_code, s.status, s.provider_status, (s.provider_status_conflict_at IS NOT NULL AND s.conflict_resolved_at IS NULL) AS conflict, COALESCE(s.cod_fee_mode, 'none') != 'none' AS cod, ${PARTIES}
          FROM return_intakes r JOIN shipments s ON s.slug = r.slug LEFT JOIN sender_contacts c ON c.id = s.sender_contact_id WHERE ${where}`,
         ...args,
       )
       .toArray()
+  const open = q("r.handback_at IS NULL ORDER BY r.intake_at")
+  const returned = q("r.handback_at >= ? ORDER BY r.handback_at DESC", now - 7 * 86_400_000)
+  const tickets = ticketsOf(sql, [...open, ...returned].map((r) => r.slug))
+  const withTickets = (r: Omit<DeskRow, "tickets">): DeskRow => ({ ...r, tickets: tickets.get(r.slug) ?? [] })
   return {
-    open: q("r.handback_at IS NULL ORDER BY r.intake_at"),
-    returned: q("r.handback_at >= ? ORDER BY r.handback_at DESC", now - 7 * 86_400_000),
+    open: open.map(withTickets),
+    returned: returned.map(withTickets),
     incoming: sql
       .exec<IncomingRow>(
         `SELECT s.slug, s.awb_number, s.courier_code, s.status, ${PARTIES} FROM shipments s LEFT JOIN sender_contacts c ON c.id = s.sender_contact_id

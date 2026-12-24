@@ -1,6 +1,7 @@
 // `Kendala & Klaim` (TASK-405, spec 04 §3): five sub-filters over this tenant's INVs, per-courier claim countdowns
 // (data in `@gx/domain/claims`), claim records with a ready-to-send packet, conflict notes, and the stuck sweep.
 import { claimDeadline, countdown, stuckBand, weightAppeal, type Anchors, type ClaimKind, type WeightAppeal } from "@gx/domain/claims"
+import { ticketsOf, type TicketRef } from "../tickets"
 
 export type ExceptionError = { status: number; code: string; message: string; fields?: Record<string, string> }
 const err = (status: number, code: string, message: string, fields?: Record<string, string>): { ok: false; error: ExceptionError } => ({ ok: false, error: { status, code, message, fields } })
@@ -19,7 +20,11 @@ export type ExceptionRow = {
   claim_kind: ClaimKind | null
   deadline_at: number | null
   countdown: { label: string; tone: string; expired: boolean } | null
-  claim: { id: string; status: string; kind: string } | null
+  /** `ticketId`: the INV's `damaged` ticket; the claim then follows it and is never moved by hand. */
+  claim: { id: string; status: string; kind: string; ticketId: string | null } | null
+  tickets: TicketRef[]
+  /** Newest courier sentence of a failed delivery, only in the `gagal_antar` bucket; null = the courier sent none. */
+  courier_note: { text: string; at: number } | null
   adjustment_idr: number | null
   /** Weighed and billed at the counter, frozen at issue; the courier's own weight is not reported by Mengantar. */
   actual_weight_gram: number | null
@@ -68,11 +73,24 @@ function claimKindOf(sql: SqlStorage, s: Ship): ClaimKind | null {
   return (sql.exec<{ kind: ClaimKind }>("SELECT kind FROM shipment_claims WHERE shipment_slug = ? ORDER BY created_at DESC LIMIT 1", s.slug).toArray()[0]?.kind as ClaimKind | undefined) ?? null
 }
 
+/**
+ * `Bisa Klaim` holds open work only: lost, a damaged return or a claim opened by hand, until the INV's latest claim is
+ * paid or rejected or Mengantar decided its ticket. An expired claim stays: Mengantar still accepts a late one.
+ */
+const CLAIMABLE = `(s.provider_status = 'lost' OR s.slug IN (SELECT slug FROM return_intakes WHERE condition != 'baik') OR s.slug IN (SELECT shipment_slug FROM shipment_claims))
+  AND COALESCE((SELECT k.status FROM shipment_claims k WHERE k.shipment_slug = s.slug ORDER BY k.created_at DESC, k.id DESC LIMIT 1), '') NOT IN ('rejected','paid')
+  AND NOT EXISTS (SELECT 1 FROM mengantar_tickets m WHERE m.shipment_slug = s.slug AND m.type = 'damaged' AND m.claim_result IN ('Approved','Disapproved'))`
+/** A claimable INV nobody filed yet: no claim from `submitted` on and no `damaged` ticket (bell kind `claim_waiting`). */
+export const CLAIM_UNFILED_SQL = `SELECT 1 FROM shipments s WHERE ${CLAIMABLE}
+  AND NOT EXISTS (SELECT 1 FROM shipment_claims k WHERE k.shipment_slug = s.slug AND k.status NOT IN ('draft','expired'))
+  AND NOT EXISTS (SELECT 1 FROM mengantar_tickets m WHERE m.shipment_slug = s.slug AND m.type = 'damaged')`
+export const claimUnfiled = (sql: SqlStorage, slug: string): boolean => sql.exec(`${CLAIM_UNFILED_SQL} AND s.slug = ?`, slug).toArray().length > 0
+
 const BUCKET_WHERE: Record<Bucket, string> = {
   tidak_bergerak: "s.status IN ('in_transit','handed_to_courier') AND s.last_provider_event_at IS NOT NULL AND s.last_provider_event_at < ?",
   gagal_antar: "s.status = 'undelivery_hold'",
   selisih_berat: "s.slug IN (SELECT shipment_slug FROM finance_discrepancies WHERE kind = 'adjustment' AND resolved_at IS NULL)",
-  bisa_klaim: "(s.provider_status = 'lost' OR s.slug IN (SELECT slug FROM return_intakes WHERE condition != 'baik') OR s.slug IN (SELECT shipment_slug FROM shipment_claims WHERE status NOT IN ('rejected','paid')))",
+  bisa_klaim: CLAIMABLE,
   bertentangan: "s.provider_status_conflict_at IS NOT NULL AND s.conflict_resolved_at IS NULL",
   // Issuing/cancelling problems that need a person (also counted in the `Kendala & Klaim` tab badge).
   perlu_tindakan: "s.dispatch_state IN ('failed','reconciliation_needed','cancel_unknown')",
@@ -122,11 +140,18 @@ export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: S
       ...(aged ? [fiveDays(now)] : []),
     )
     .toArray()
+  const tickets = ticketsOf(sql, rows.map((s) => s.slug))
   return rows.map((s) => {
     const kind = claimKindOf(sql, s)
     const claim = kind ? (sql.exec<{ id: string; status: string; kind: string; deadline_at: number | null }>("SELECT id, status, kind, deadline_at FROM shipment_claims WHERE shipment_slug = ? AND kind = ?", s.slug, kind).toArray()[0] ?? null) : null
     const deadline = kind ? (claim?.deadline_at ?? claimDeadline(s.courier_code, kind, anchorsOf(sql, s))) : null
     const adj = sql.exec<{ a: number | null }>("SELECT SUM(ABS(COALESCE(actual_idr, 0))) AS a FROM finance_discrepancies WHERE shipment_slug = ? AND kind = 'adjustment' AND resolved_at IS NULL", s.slug).one().a
+    const mine = tickets.get(s.slug) ?? []
+    // Only a failed-delivery entry: an older transit sentence would read as the reason.
+    const note =
+      bucket === "gagal_antar"
+        ? (sql.exec<{ text: string; at: number }>("SELECT status_text AS text, event_at AS at FROM shipment_events WHERE slug = ? AND mapped_status = 'undelivery_hold' AND status_text IS NOT NULL ORDER BY event_at DESC, recorded_at DESC LIMIT 1", s.slug).toArray()[0] ?? null)
+        : null
     return {
       slug: s.slug,
       awb: s.awb_number,
@@ -139,7 +164,9 @@ export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: S
       claim_kind: kind,
       deadline_at: deadline,
       countdown: kind ? countdown(deadline, now) : null,
-      claim: claim ? { id: claim.id, status: claim.status, kind: claim.kind } : null,
+      claim: claim ? { id: claim.id, status: claim.status, kind: claim.kind, ticketId: mine.find((t) => t.type === "damaged")?.ticketId ?? null } : null,
+      tickets: mine,
+      courier_note: note,
       adjustment_idr: adj,
       actual_weight_gram: s.actual_weight_gram,
       billable_weight_gram: s.billable_weight_gram,
@@ -181,8 +208,9 @@ export function openClaim(sql: SqlStorage, tenantId: string, p: { slug: string; 
 const NEXT: Record<string, string[]> = { draft: ["submitted"], submitted: ["approved", "rejected"], approved: ["paid"], rejected: [], paid: [], expired: [] }
 
 export function moveClaim(sql: SqlStorage, id: string, to: unknown, now: number): { ok: true } | { ok: false; error: ExceptionError } {
-  const c = sql.exec<{ status: string; deadline_at: number | null }>("SELECT status, deadline_at FROM shipment_claims WHERE id = ?", id).toArray()[0]
+  const c = sql.exec<{ shipment_slug: string; status: string; deadline_at: number | null }>("SELECT shipment_slug, status, deadline_at FROM shipment_claims WHERE id = ?", id).toArray()[0]
   if (!c) return err(404, "CLAIM_NOT_FOUND", "Klaim tidak ditemukan.")
+  if (ticketsOf(sql, [c.shipment_slug]).get(c.shipment_slug)?.some((t) => t.type === "damaged")) return err(409, "CLAIM_FOLLOWS_TICKET", "Status klaim ini mengikuti tiket Mengantar.")
   const target = String(to)
   if (!NEXT[c.status]?.includes(target)) return err(409, "INVALID_TRANSITION", "Status klaim tidak bisa diubah ke tahap ini.")
   if (target === "submitted" && c.deadline_at !== null && c.deadline_at <= now) {
@@ -200,6 +228,35 @@ export function moveClaim(sql: SqlStorage, id: string, to: unknown, now: number)
     id,
   )
   return { ok: true }
+}
+
+export type ClaimMove = { id: string; from: string; to: "submitted" | "approved" | "rejected"; ticketId: string }
+
+/**
+ * The claim of an INV follows its `damaged` ticket (Mengantar decides, spec 04 §3.2): the newest claim that is not paid
+ * becomes `approved`, `rejected`, or `submitted` while Mengantar has not decided (also from `expired`, and from
+ * `rejected` on an appeal). One idempotent pass over the whole mirror: it also repairs rows older than this rule and
+ * replies that bypass `upsertTicket`. Returns the moves; the caller writes the audit.
+ */
+export function syncClaimsFromTickets(sql: SqlStorage, now: number): ClaimMove[] {
+  const moves = sql
+    .exec<ClaimMove & { filed_at: number | null; ticket_at: number }>(
+      `WITH t AS (
+         SELECT shipment_slug, ticket_id, created_at, updated_at, CASE claim_result WHEN 'Approved' THEN 'approved' WHEN 'Disapproved' THEN 'rejected' ELSE 'submitted' END AS target,
+                ROW_NUMBER() OVER (PARTITION BY shipment_slug ORDER BY updated_at DESC, ticket_id DESC) AS n
+         FROM mengantar_tickets WHERE type = 'damaged' AND shipment_slug IS NOT NULL
+       ), c AS (
+         SELECT id, shipment_slug, status, ROW_NUMBER() OVER (PARTITION BY shipment_slug ORDER BY created_at DESC, id DESC) AS n
+         FROM shipment_claims WHERE status != 'paid'
+       )
+       SELECT c.id, c.status AS "from", t.target AS "to", t.ticket_id AS ticketId, t.created_at AS filed_at, t.updated_at AS ticket_at
+       FROM c JOIN t ON t.shipment_slug = c.shipment_slug AND t.n = 1 WHERE c.n = 1 AND c.status != t.target`,
+    )
+    .toArray()
+  for (const m of moves) {
+    sql.exec("UPDATE shipment_claims SET status = ?, submitted_at = COALESCE(submitted_at, ?), decided_at = ?, updated_at = ? WHERE id = ?", m.to, m.filed_at ?? now, m.to === "submitted" ? null : m.ticket_at, now, m.id)
+  }
+  return moves.map((m) => ({ id: m.id, from: m.from, to: m.to, ticketId: m.ticketId }))
 }
 
 /** A Mengantar `typeRefund` linked to an INV marks its approved/submitted claim paid (spec 09 §2.2). */

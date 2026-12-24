@@ -37,6 +37,11 @@ export const mirrorCount = (t: Gerai) => runInDurableObject(t.vault, (_i, s) => 
 
 export const ticketTimer = (t: Gerai) => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ due_at: number }>("SELECT due_at FROM vault_timers WHERE name = 'ticket_sync'").toArray()[0]?.due_at ?? null)
 
+/** Bell items as stored, newest last (kind, audience, title, link). */
+export const bell = (t: Gerai, kind: string) => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ title: string; link: string; audience: string }>("SELECT title, link, audience FROM notifications WHERE kind = ? ORDER BY created_at, rowid", kind).toArray())
+
+export const claimOf = (t: Gerai, slug: string) => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ status: string; submitted_at: number | null; decided_at: number | null }>("SELECT status, submitted_at, decided_at FROM shipment_claims WHERE shipment_slug = ? ORDER BY created_at DESC LIMIT 1", slug).toArray()[0] ?? null)
+
 export const json = async <T = Record<string, unknown>>(r: Response): Promise<T> => (await r.json()) as T
 
 export function upload(cookie: string, files: Array<{ name: string; bytes: Uint8Array; type?: string }>) {

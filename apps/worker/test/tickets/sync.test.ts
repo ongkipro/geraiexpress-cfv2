@@ -6,10 +6,10 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { lastTicketListQuery, mockFaults, mockSeedTicket, mockTicketAnswer, mockTicketCalls, mockTickets, resetMock } from "../../src/mengantar/mock"
-import { TICKET_FIRST_WINDOW_MS, TICKET_MAX_WINDOW_MS, TICKET_SYNC_GAP_MS, TICKET_TIMER_MS } from "../../src/do/gerai-vault/tickets"
+import { armTicketTimer, TICKET_ANSWER_WAIT_MS, TICKET_FIRST_WINDOW_MS, TICKET_MAX_WINDOW_MS, TICKET_SYNC_GAP_MS, TICKET_TIMER_MS } from "../../src/do/gerai-vault/tickets"
 import { adminSession, ownerGet } from "../onboarding/helpers"
 import { appGet, appPost } from "../webhooks/helpers"
-import { addInv, json, mirrorCount, rewind, syncRow, ticketTimer, tiketGerai } from "./helpers"
+import { addCashier, addInv, bell, json, mirrorCount, rewind, syncRow, ticketTimer, tiketGerai } from "./helpers"
 import "../../src/index"
 
 beforeEach(() => {
@@ -159,7 +159,7 @@ describe("Tiket list and the 5-minute sync gate", () => {
 describe("ticket_sync timer, ticket_replied and badges.tiket", () => {
   it("timer only while a non-Closed ticket is mirrored; a move to Replied notifies once and raises the badge", async () => {
     const t = await tiketGerai("tikettimer")
-    mockSeedTicket(t.key, { ticketId: "TT0000001", trackingId: "JX1", status: "Closed" })
+    mockSeedTicket(t.key, { ticketId: "TT0000001", trackingId: "JX1", status: "Closed", lastReplyFrom: "MENGANTAR" })
     await appGet("/tickets", t.cookie)
     expect(await ticketTimer(t)).toBeNull()
     const open = mockSeedTicket(t.key, { ticketId: "TT0000002", trackingId: "JX2", status: "Open" })
@@ -207,6 +207,122 @@ describe("ticket_sync timer, ticket_replied and badges.tiket", () => {
     await appGet("/tickets", t.cookie)
     expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM notifications").one().n)).toBe(0)
     expect((await json<{ data: { badges: { tiket: number } } }>(await appGet("/workspace", t.cookie))).data.badges.tiket).toBe(3)
+  })
+})
+
+describe("news from Mengantar: answers, decisions and stale headers", () => {
+  const walk = async (t: Awaited<ReturnType<typeof tiketGerai>>) => {
+    await rewind(t)
+    await appGet("/tickets", t.cookie)
+  }
+
+  it("a second answer notifies once; a header change without a message, or a member reading it live, does not", async () => {
+    const t = await tiketGerai("tiketdua")
+    const a = mockSeedTicket(t.key, { ticketId: "TN0000001", trackingId: "JX1", status: "Open" })
+    const b = mockSeedTicket(t.key, { ticketId: "TN0000002", trackingId: "JX2", status: "Open" })
+    await appGet("/tickets", t.cookie)
+    mockTicketAnswer(a.ticketId)
+    await walk(t)
+    expect(await bell(t, "ticket_replied")).toHaveLength(1)
+    // Still `Replied`, and the courier adds a message.
+    mockTicketAnswer(a.ticketId, "EXPEDITION", "Paket sudah kami temukan di gudang.")
+    await walk(t)
+    expect(await bell(t, "ticket_replied")).toHaveLength(2)
+    await walk(t)
+    Object.assign(mockTickets.get(a.ticketId)!, { priorityProgress: "IN_PROGRESS", updatedAt: iso(Date.now() + 5) })
+    await walk(t)
+    expect(await bell(t, "ticket_replied")).toHaveLength(2)
+    // Opening the ticket is reading the answer.
+    mockTicketAnswer(b.ticketId)
+    expect((await appGet(`/tickets/${b.ticketId}`, t.cookie)).status).toBe(200)
+    await walk(t)
+    expect(await bell(t, "ticket_replied")).toHaveLength(2)
+  })
+
+  it("a header older than the stored one is ignored and does not move the mark past unread changes", async () => {
+    const t = await tiketGerai("tiketbasi")
+    const at = Date.now() - 600_000
+    mockSeedTicket(t.key, { ticketId: "TN0000011", trackingId: "JX1", status: "Replied", lastReplyFrom: "MENGANTAR", updatedAt: iso(at) })
+    await appGet("/tickets", t.cookie)
+    // Our reply landed locally while a list page read before it was still on its way.
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE mengantar_tickets SET status = 'Open', last_reply_from = 'SELLER', last_reply_at = ?, updated_at = ?", at + 60_000, at + 60_000))
+    Object.assign(mockTickets.get("TN0000011")!, { updatedAt: iso(at + 30_000) })
+    await walk(t)
+    expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("SELECT status, last_reply_from, updated_at FROM mengantar_tickets").one())).toEqual({ status: "Open", last_reply_from: "SELLER", updated_at: at + 60_000 })
+    expect((await syncRow(t)).mark).toBe(at + 30_000)
+    expect(await bell(t, "ticket_replied")).toEqual([])
+  })
+
+  it("the timer waits 7 days for an answer to our last message on a Closed ticket, never on a locked one", async () => {
+    const t = await tiketGerai("tikettunggu")
+    const at = Date.now()
+    mockSeedTicket(t.key, { ticketId: "TN0000021", trackingId: "JX1", status: "Closed", lastReplyFrom: "SELLER", updatedAt: iso(at) })
+    await appGet("/tickets", t.cookie)
+    expect(await ticketTimer(t)).not.toBeNull()
+    const arm = (now: number) => runInDurableObject(t.vault, (_i, s) => armTicketTimer(s.storage.sql, now))
+    await arm(at + TICKET_ANSWER_WAIT_MS - 1000)
+    expect(await ticketTimer(t)).not.toBeNull()
+    await arm(at + TICKET_ANSWER_WAIT_MS + 1000)
+    expect(await ticketTimer(t)).toBeNull()
+    await arm(at)
+    expect(await ticketTimer(t)).not.toBeNull()
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE mengantar_tickets SET is_force_closed = 1"))
+    await arm(at)
+    expect(await ticketTimer(t)).toBeNull()
+  })
+
+  it("a claim decision reaches the owner once: not from the first walk, not for the owner who read it, never the Kasir", async () => {
+    const t = await tiketGerai("tiketputus")
+    const kasir = await addCashier(t, "kasir.putus@contoh.test")
+    const claim = (id: string, resi: string, claimResult: string) => mockSeedTicket(t.key, { ticketId: id, trackingId: resi, type: "damaged", status: "Pending", claimResult })
+    claim("TN0000030", "JX0", "Disapproved")
+    const ids = ["TN0000031", "TN0000032", "TN0000033", "TN0000034"]
+    ids.forEach((id, i) => claim(id, `JX${i + 1}`, "Checking"))
+    await appGet("/tickets", t.cookie)
+    expect(await bell(t, "claim_decided")).toEqual([])
+    const decide = (id: string, over: Record<string, unknown>) => Object.assign(mockTickets.get(id)!, { ...over, updatedAt: iso(Date.now() + 5) })
+    mockTicketAnswer(ids[0]!)
+    decide(ids[0]!, { claimResult: "Disapproved" })
+    decide(ids[1]!, { claimResult: "Approved", status: "Closed", isForceClosed: true })
+    await walk(t)
+    const two = [
+      { title: "Klaim TN0000031 ditolak", link: "/tiket/TN0000031", audience: "owner" },
+      { title: "Klaim TN0000032 disetujui", link: "/tiket/TN0000032", audience: "owner" },
+    ]
+    const sorted = async () => (await bell(t, "claim_decided")).sort((x, y) => x.title.localeCompare(y.title))
+    expect(await sorted()).toEqual(two)
+    // The Kasir still learns that the first one needs an answer, but not the decision.
+    expect(await bell(t, "ticket_replied")).toHaveLength(1)
+    const seen = await (await appGet("/notifications", kasir.cookie)).text()
+    expect(seen).toContain("Tiket TN0000031 perlu dibalas")
+    expect(seen).not.toMatch(/Klaim TN|claim_decided/)
+    await walk(t)
+    expect(await sorted()).toEqual(two)
+    // Read live by the owner: no notice. Read first by the Kasir: the owner is still told.
+    decide(ids[2]!, { claimResult: "Approved" })
+    decide(ids[3]!, { claimResult: "Approved" })
+    await appGet(`/tickets/${ids[2]}`, t.cookie)
+    await appGet(`/tickets/${ids[3]}`, kasir.cookie)
+    await walk(t)
+    expect((await sorted()).map((x) => x.title)).toEqual([...two.map((x) => x.title), "Klaim TN0000034 disetujui"])
+    // A ticket first seen after the first walk with a decision in it.
+    claim("TN0000035", "JX9", "Disapproved")
+    await walk(t)
+    expect((await sorted()).at(-1)!.title).toBe("Klaim TN0000035 ditolak")
+  })
+
+  it("type=klaim_ditolak lists the disapproved claims only; an unknown type is ignored; tab counts stay", async () => {
+    const t = await tiketGerai("tiketfilter")
+    mockSeedTicket(t.key, { ticketId: "TN0000041", trackingId: "JX1", type: "rts", status: "Closed", claimResult: "Disapproved" })
+    mockSeedTicket(t.key, { ticketId: "TN0000042", trackingId: "JX2", type: "damaged", status: "Replied", claimResult: "Disapproved" })
+    mockSeedTicket(t.key, { ticketId: "TN0000043", trackingId: "JX3", type: "damaged", status: "Closed", claimResult: "Approved" })
+    mockSeedTicket(t.key, { ticketId: "TN0000044", trackingId: "JX4", status: "Open" })
+    const get = async (type: string) => (await json<ListBody>(await appGet(`/tickets?tab=semua&type=${type}`, t.cookie))).data
+    const r = await get("klaim_ditolak")
+    expect(r.items.map((i) => i.ticketId).sort()).toEqual(["TN0000041", "TN0000042"])
+    expect(r.counts).toEqual({ perlu_dibalas: 1, diproses: 1, selesai: 2, semua: 4 })
+    expect((await get("klaim")).items).toHaveLength(3)
+    expect((await get("ngawur")).items).toHaveLength(4)
   })
 })
 

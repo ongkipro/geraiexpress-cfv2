@@ -21,7 +21,7 @@ import { resolvePartnerClient } from "../mengantar/factory"
 import { MoneyRuleError } from "@gx/domain/money"
 import { absorbShortfall, cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import type { ContactOp, GeraiVaultDO, TicketsOp } from "../do/gerai-vault"
-import { checkAttachment, parseCreate, parseReply, TICKET_COPY, TICKET_TABS, VIDEO_MAX_BYTES, type ListQuery as TicketListQuery, type TicketTab } from "../do/gerai-vault/tickets"
+import { checkAttachment, parseCreate, parseReply, TICKET_COPY, TICKET_KINDS, TICKET_TABS, VIDEO_MAX_BYTES, type ListQuery as TicketListQuery, type TicketKindFilter, type TicketTab } from "../do/gerai-vault/tickets"
 import { FINANCE_KINDS, type FinanceKind } from "../do/gerai-vault/finance/lists"
 import { namedActivity, type ActivityMember } from "../do/gerai-vault/finance/activity"
 import { publicationSeq, type DisplayState } from "../do/gerai-vault/customer-display"
@@ -620,7 +620,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   const ticketQuery = (c: AppCtx): TicketListQuery => {
     const tab = c.req.query("tab") ?? ""
     const type = c.req.query("type")
-    return { tab: (TICKET_TABS as readonly string[]).includes(tab) ? (tab as TicketTab) : null, type: type === "order" || type === "klaim" ? type : null, q: c.req.query("q") ?? null, page: Number(c.req.query("page") ?? "1") }
+    return { tab: (TICKET_TABS as readonly string[]).includes(tab) ? (tab as TicketTab) : null, type: (TICKET_KINDS as readonly string[]).includes(type ?? "") ? (type as TicketKindFilter) : null, q: c.req.query("q") ?? null, page: Number(c.req.query("page") ?? "1") }
   }
   const ticketIdParam = (c: AppCtx) => (c.req.param("ticketId") ?? "").slice(0, 64)
   r("GET", "/tickets", "app_member", "role", (c) => tickets(c, { op: "list", query: ticketQuery(c) }))
