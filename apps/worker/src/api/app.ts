@@ -53,6 +53,22 @@ export type AppCtx = Context<{ Bindings: Env; Variables: Vars }>
 
 const turnstileOk = (c: AppCtx, token: unknown) => checkTurnstile(c.env, token, c.req.raw)
 
+const DEMO_SEARCHES_PER_MINUTE = { ip: 60, tenant: 120 }
+
+/**
+ * The demo password is public, and each new area or address search spends the shared Mengantar read key or the public
+ * geocoder. The demo account is limited per IP and in total; a real gerai is never counted.
+ */
+async function demoSearchLimit(c: AppCtx, q: string): Promise<void> {
+  const s = c.get("session")
+  if ((!isDemoEmail(s.user.email) && !isDemoTenantId(s.row.active_tenant_id)) || q.trim().length < 3) return
+  const t = now()
+  const ip = await hit(c.env.DB, `demo-search-ip:${await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw)}`, DEMO_SEARCHES_PER_MINUTE.ip, 60_000, t)
+  // An IP that is already refused does not use up the limit shared by the other demo visitors.
+  if (ip.allowed && (await hit(c.env.DB, "demo-search", DEMO_SEARCHES_PER_MINUTE.tenant, 60_000, t)).allowed) return
+  throw new AppError(429, "RATE_LIMITED", "Terlalu banyak pencarian di akun demo. Tunggu sebentar lalu coba lagi.")
+}
+
 async function deviceHash(c: AppCtx): Promise<string | null> {
   const ua = c.req.header("user-agent")
   return ua ? sha256Hex(`${c.env.AUTH_SESSION_PEPPER}:device:${ua}`) : null
@@ -238,6 +254,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return ok(await slugAvailability(c.env, c.req.query("slug") ?? ""))
   })
   r("GET", "/geocode", "app_session", "none", async (c) => {
+    await demoSearchLimit(c, c.req.query("q") ?? "")
     const res = await geocodeIndonesia(c.env, c.req.query("q") ?? "", (p) => c.executionCtx.waitUntil(p))
     return ok(res)
   })
@@ -1400,7 +1417,10 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const b = await body(c)
     return ok(await updateCourier(c.env, c.get("membership")!.tenantId, c.get("session").user.id, c.req.param("code") ?? "", { enabled: b.enabled, pickupMode: b.pickupMode }))
   })
-  r("GET", "/areas", "app_member", "none", async (c) => ok({ items: (await searchAreas(c.env, c.req.query("q") ?? "")).items }))
+  r("GET", "/areas", "app_member", "none", async (c) => {
+    await demoSearchLimit(c, c.req.query("q") ?? "")
+    return ok({ items: (await searchAreas(c.env, c.req.query("q") ?? "")).items })
+  })
 
   // Pengaturan › Mengantar (PR-02b): webhook URL, secret, status chip, polling floor, Partner key sync.
   r("GET", "/settings/mengantar", "app_owner", "role", async (c) => ok(await mengantarSettings(c.env, c.get("membership")!.tenantId, c.req.url, now())))

@@ -3772,6 +3772,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     } while (cursor)
     if (existing.includes(key)) return { ok: true, value: { key, bytes: 0, tables: 0, rows: 0, checksum: "", skipped: true } }
     const sql = this.ctx.storage.sql
+    // Phone lookups are cached for 24 h; rows expired for 30 days go before the daily export, bounded per run. An object
+    // not yet migrated to tenant 0023 has no such table and must still be backed up.
+    if (readSchemaState(this.ctx.storage).version >= 23) sql.exec("DELETE FROM receiver_score_cache WHERE phone IN (SELECT phone FROM receiver_score_cache WHERE fetched_at < ? LIMIT 5000)", now - RECEIVER_SCORE_TTL_MS - 30 * 86_400_000)
     const tables = dumpTables(sql)
     const backup: TenantBackup = { format: BACKUP_FORMAT, tenantId, schemaVersion: readSchemaState(this.ctx.storage).version, exportedAt: now, ddl: schemaDdl(sql), tables }
     const checksum = await checksumOf(tables)

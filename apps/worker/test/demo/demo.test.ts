@@ -202,6 +202,33 @@ describe("Demo Account", () => {
     expect(await env.DB.prepare("SELECT count FROM auth_throttle WHERE key = 'login-lock:unrelated-user'").first<{ count: number }>()).toEqual({ count: 5 })
   })
 
+  it("limits area search and geocoding per IP and for the whole demo account; a real gerai is not counted", async () => {
+    const { checkoutGerai } = await import("../dispatch/helpers")
+    const real = await checkoutGerai("bukandemo")
+    const login = await SELF.fetch(`${APP}/api/app/auth/login`, { method: "POST", headers: { origin: APP, "content-type": "application/json" }, body: JSON.stringify({ email: DEMO_EMAIL, password: DEMO_DEFAULT_PASSWORD, turnstileToken: "ok" }) })
+    const cookie = cookieFrom(login)
+    const search = async (path: string, ip: string, as = cookie) => (await SELF.fetch(`${APP}/api/app${path}`, { headers: { cookie: as, "cf-connecting-ip": ip } })).status
+    const used = async (like: string) => (await env.DB.prepare("SELECT COALESCE(SUM(count), 0) AS n FROM auth_throttle WHERE key LIKE ?").bind(like).first<{ n: number }>())!.n
+    // Both searches share one counter; under 3 characters nothing is searched or counted.
+    expect(await search("/areas?q=te", "203.0.113.1")).toBe(200)
+    expect(await used("demo-search%")).toBe(0)
+    expect(await search("/areas?q=tebet", "203.0.113.1")).toBe(200)
+    expect(await search("/geocode?q=tebet", "203.0.113.1")).toBe(200)
+    expect(await used("demo-search")).toBe(2)
+    await env.DB.prepare("UPDATE auth_throttle SET count = 60 WHERE key LIKE 'demo-search-ip:%'").run()
+    expect(await search("/areas?q=tebet", "203.0.113.1")).toBe(429)
+    expect(await search("/geocode?q=tebet", "203.0.113.1")).toBe(429)
+    expect(await used("demo-search")).toBe(2) // a refused IP does not use up the shared limit
+    expect(await search("/areas?q=tebet", "203.0.113.2")).toBe(200)
+    await env.DB.prepare("UPDATE auth_throttle SET count = 120 WHERE key = 'demo-search'").run()
+    expect(await search("/areas?q=tebet", "203.0.113.3")).toBe(429)
+    // The same network, a real gerai: never limited or counted.
+    const before = await used("demo-search%")
+    expect(await search("/areas?q=tebet", "203.0.113.1", real.cookie)).toBe(200)
+    expect(await search("/geocode?q=tebet", "203.0.113.1", real.cookie)).toBe(200)
+    expect(await used("demo-search%")).toBe(before)
+  })
+
   it("reserves 'demo' on onboarding, refuses overwriting a non-demo tenant, and works in GX_ENV=production (TASK-711, DEC-255)", async () => {
     const { slugProblem } = await import("../../src/onboarding/service")
     const { handleSeedDemo } = await import("../../src/ops/seed-demo")
