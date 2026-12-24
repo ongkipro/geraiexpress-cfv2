@@ -6,7 +6,8 @@ import { Textarea } from "../../../components/ui/textarea"
 import { Button } from "../../../components/ui/button"
 import { sanitizeDigits, sanitizeNpwp, sanitizePhone } from "../../../lib/input"
 import { ErrorState, LoadingState } from "../../../shell/states"
-import { Notice, SaveBar, SettingsLayout, useSettingsForm, type SettingsView } from "../index/shared"
+import { SaveBar, SettingsLayout, useSettingsForm, type SettingsView } from "../index/shared"
+import { stripNpwp } from "../index/draft"
 import { ChoiceGroup, SectionCard, StatusBadge } from "../../../components/admin/page"
 
 // Pengaturan › Data Usaha (DEC-218): all optional; NPWP is stored encrypted and only ever shown masked. Typing a new
@@ -34,7 +35,7 @@ const toBody = (f: Form) => {
 }
 
 export function DataUsahaPage() {
-  const s = useSettingsForm(pick, "business", toBody)
+  const s = useSettingsForm(pick, "business", toBody, stripNpwp)
   const [showNpwp, setShowNpwp] = useState(false)
   if (s.error) return <SettingsLayout title="Data Usaha"><ErrorState message={s.error} onRetry={s.load} /></SettingsLayout>
   if (!s.form) return <SettingsLayout title="Data Usaha"><LoadingState label="Memuat data usaha" /></SettingsLayout>
@@ -88,7 +89,7 @@ export function DataUsahaPage() {
             {field("nib", "NIB", { inputMode: "numeric", maxLength: 13, className: "tabular-nums" }, (v) => sanitizeDigits(v, 13))}
             <Field data-invalid={s.fields.npwp ? true : undefined}>
               <FieldLabel htmlFor="npwp">{f.npwpMasked ? "Ganti NPWP" : "NPWP"}</FieldLabel>
-              <Input id="npwp" type={showNpwp ? "text" : "password"} autoComplete="off" inputMode="numeric" maxLength={24} value={f.npwp} onChange={(e) => set({ npwp: sanitizeNpwp(e.target.value), clearNpwp: false })} className="tabular-nums" />
+              <Input id="npwp" type={showNpwp ? "text" : "password"} autoComplete="off" inputMode="numeric" maxLength={24} value={f.npwp} onChange={(e) => set({ npwp: sanitizeNpwp(e.target.value), clearNpwp: false })} aria-invalid={s.fields.npwp ? true : undefined} className="tabular-nums" />
               {s.fields.npwp ? <FieldError>{s.fields.npwp}</FieldError> : <FieldDescription>15 atau 16 angka. Kosongkan bila tidak ingin mengubah.</FieldDescription>}
             </Field>
           </div>
@@ -107,7 +108,6 @@ export function DataUsahaPage() {
           {field("picPhone", "No HP", { type: "tel", inputMode: "tel", autoComplete: "tel", maxLength: 20 }, sanitizePhone)}
         </div>
       </SectionCard>
-      <Notice msg={s.msg} />
       <SaveBar dirty={s.dirty} pending={s.pending} onCancel={s.cancel} onSave={s.save} />
     </SettingsLayout>
   )

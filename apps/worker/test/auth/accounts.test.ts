@@ -237,6 +237,30 @@ describe("Kasir invitations (single use, 7 days)", () => {
     expect((await get(`/auth/invitations/${t2}`)).status).toBe(400)
   })
 
+  it("owner cancels an open invitation: the link stops working; other gerai, Kasir and used invitations are refused", async () => {
+    const owner = await ownerWithTenant("owner-batal@contoh.test", "tenant-batal")
+    const other = await ownerWithTenant("owner-lain@contoh.test", "tenant-lain")
+    const invited = async (email: string) => {
+      expect((await post("/members/invitations", { email }, { cookie: owner })).status).toBe(201)
+      return (await lastMailVars("kasir_invite")).link.split("/undangan/")[1]!
+    }
+    const cancel = (cookie: string, email: string) => post("/members/invitations/cancel", { email }, { cookie })
+    const token = await invited("salah-ketik@contoh.test")
+    expect((await cancel(other, "salah-ketik@contoh.test")).status).toBe(404)
+    expect((await get(`/auth/invitations/${token}`)).status).toBe(200)
+    expect((await cancel(owner, "Salah-Ketik@contoh.test")).status).toBe(200)
+    expect((await get(`/auth/invitations/${token}`)).status).toBe(400)
+    expect((await post(`/auth/invitations/${token}/accept`, { name: "Budi", password: "kasir-kuat-123" })).status).toBe(400)
+    expect(await env.DB.prepare("SELECT 1 FROM users WHERE email = 'salah-ketik@contoh.test'").first()).toBeNull()
+    expect(await (await get("/members", owner)).json()).toMatchObject({ data: { invitations: [] } })
+    expect((await cancel(owner, "salah-ketik@contoh.test")).status).toBe(404)
+    // An accepted invitation is a member now: only `Cabut Akses` ends it. Kasir cannot cancel anything.
+    const used = await invited("kasir-batal@contoh.test")
+    const kasir = cookieOf(await post(`/auth/invitations/${used}/accept`, { name: "Budi", password: "kasir-kuat-123" }))
+    expect((await cancel(owner, "kasir-batal@contoh.test")).status).toBe(404)
+    expect((await cancel(kasir, "kasir-batal@contoh.test")).status).toBe(403)
+  })
+
   it("accepting with an existing account is throttled like login (wrong passwords lock the email)", async () => {
     const owner = await ownerWithTenant("owner-inv2@contoh.test", "tenant-inv2")
     await signup("ada-akun@contoh.test", "akun-lama-kuat-1")

@@ -21,6 +21,7 @@ export function TextField(props: {
   otp?: boolean
 }) {
   const id = useId()
+  const helpId = props.error || props.hint ? `${id}-help` : undefined
   const isPassword = props.type === "password"
   // DEC-248: a password field carries an inline `Lihat` / `Sembunyikan` text toggle.
   const [shown, setShown] = useState(false)
@@ -37,7 +38,7 @@ export function TextField(props: {
       required={props.required}
       maxLength={props.maxLength}
       aria-invalid={props.error ? true : undefined}
-      aria-describedby={props.suffix ? `${id}-suffix` : undefined}
+      aria-describedby={[props.suffix ? `${id}-suffix` : null, helpId].filter(Boolean).join(" ") || undefined}
       className={isPassword ? "pr-28" : props.suffix ? "pr-36" : props.otp ? "text-center font-mono text-lg tracking-[0.25em] md:text-lg" : undefined}
     />
   )
@@ -67,8 +68,8 @@ export function TextField(props: {
       ) : (
         input
       )}
-      {props.hint && !props.error ? <FieldDescription>{props.hint}</FieldDescription> : null}
-      {props.error ? <FieldError>{props.error}</FieldError> : null}
+      {props.hint && !props.error ? <FieldDescription id={helpId}>{props.hint}</FieldDescription> : null}
+      {props.error ? <FieldError id={helpId}>{props.error}</FieldError> : null}
     </Field>
   )
 }

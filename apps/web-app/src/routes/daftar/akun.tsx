@@ -3,6 +3,7 @@ import { AuthCard, FormAlert, SignInLink, WizardBar } from "../../components/aut
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
+import { useFocusInvalid } from "../../lib/focus-invalid"
 import { SecurityStatus, TurnstileAction, useTurnstile } from "../../lib/turnstile"
 
 type Sub = "akun" | "otp"
@@ -38,6 +39,7 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   // A field's error goes as soon as that field is edited (operators read a red line as "still wrong").
   const clearErr = (k: string) => setFieldErrors((f) => (f[k] ? { ...f, [k]: "" } : f))
+  const [formRef, focusInvalid] = useFocusInvalid()
 
   async function run(fn: () => Promise<void>) {
     if (pending) return
@@ -53,6 +55,7 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
       setFieldErrors(fe)
       if (fe.name || fe.password || fe.email || ae?.body.code === "SIGNUP_TICKET_INVALID") setSub("akun")
       if (fe.email) setEmailOpen(true)
+      if (Object.keys(fe).length) focusInvalid()
       if (ae?.body.code === "SIGNUP_TICKET_INVALID") setTicket("")
     } finally {
       setPending(false)
@@ -73,6 +76,7 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
     if (Object.keys(fe).length) {
       setFieldErrors(fe)
       if (fe.email) setEmailOpen(true)
+      focusInvalid()
       return
     }
     // Code already verified (only the name or password was refused): create the account straight away.
@@ -123,7 +127,7 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
       {resent && !error && sub === "otp" ? <FormAlert tone="safe">Kode verifikasi baru telah dikirim ke {email}.</FormAlert> : null}
       {/* One form for both sub-states (DEC-250 Sol R1): field(s), the single Turnstile slot right above the action
           (never re-rendered between the two; `Kirim ulang` needs a fresh token), the OTP links, the security status. */}
-      <form className="flex flex-col gap-4" onSubmit={sub === "akun" ? sendCode : verify} noValidate>
+      <form ref={formRef} className="flex flex-col gap-4" onSubmit={sub === "akun" ? sendCode : verify} noValidate>
         {sub === "akun" ? (
           <>
             {emailOpen ? (
@@ -162,7 +166,9 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
         ) : null}
         <SecurityStatus ts={ts} />
       </form>
-      {ts.failed ? <FormAlert tone="warn">Pemeriksaan keamanan tidak dapat dimuat. Muat ulang halaman lalu coba lagi.</FormAlert> : null}
+      {/* Only where the check blocks the action: in the code step a reload would throw the sent code away. */}
+      {ts.failed && sub === "akun" && !ticket ? <FormAlert tone="warn">Pemeriksaan keamanan tidak dapat dimuat. Muat ulang halaman lalu coba lagi.</FormAlert> : null}
+      {ts.failed && sub === "otp" ? <FormAlert tone="warn">Pemeriksaan keamanan gagal, jadi kode belum bisa dikirim ulang. Kode yang sudah Anda terima tetap bisa dipakai.</FormAlert> : null}
     </AuthCard>
   )
 }

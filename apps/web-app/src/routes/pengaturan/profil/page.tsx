@@ -13,7 +13,7 @@ import { api, ApiError } from "../../../lib/api"
 import { sanitizePhone } from "../../../lib/input"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { refreshTenantLogo, useWorkspace } from "../../../shell/workspace"
-import { Notice, readSettingsCache, SaveBar, SettingsLayout, useSettingsForm, writeSettingsCache, type SettingsView } from "../index/shared"
+import { readSettingsCache, SaveBar, SettingsLayout, useSettingsForm, writeSettingsCache, type SettingsView } from "../index/shared"
 
 // Pengaturan › Profil Gerai (visual 08 §2.3): 1:1 icon/logo (auto-applied to mini-site logo + favicon, workspace,
 // customer display & thermal label), identity, and pickup address (Mengantar area + 3-line street + pinpoint).
@@ -312,7 +312,6 @@ export function ProfilGeraiPage() {
           />
         </div>
       </SectionCard>
-      <Notice msg={s.msg} />
       <SaveBar dirty={s.dirty} pending={s.pending} onCancel={s.cancel} onSave={s.save} />
     </SettingsLayout>
   )

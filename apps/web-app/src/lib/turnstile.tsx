@@ -28,6 +28,19 @@ function loadScript(): Promise<void> {
   return script
 }
 
+/** A widget error shows the forms' "muat ulang" alert; the widget retries by itself, and a solved retry clears it. */
+export const widgetCallbacks = (setToken: (t: string | null) => void, setFailed: (f: boolean) => void) => ({
+  callback: (t: string) => {
+    setToken(t)
+    setFailed(false)
+  },
+  "expired-callback": () => setToken(null),
+  "error-callback": () => {
+    setToken(null)
+    setFailed(true)
+  },
+})
+
 /**
  * Returns the widget container ref, the current token (null until solved) and `reset()` for after a failed submit.
  * `ready` is false while the config loads or the widget has no token yet; forms disable submit until then.
@@ -70,9 +83,7 @@ export function useTurnstile(loadConfig: () => Promise<{ turnstileSiteKey: strin
           appearance: "interaction-only",
           size: "flexible",
           theme: "light",
-          callback: (t: string) => setToken(t),
-          "expired-callback": () => setToken(null),
-          "error-callback": () => setToken(null),
+          ...widgetCallbacks(setToken, setFailed),
         })
         setWidget(id)
       })

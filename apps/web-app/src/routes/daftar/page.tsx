@@ -8,6 +8,7 @@ import { Button } from "../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../components/ui/field"
 import { Textarea } from "../../components/ui/textarea"
 import { api, ApiError } from "../../lib/api"
+import { useFocusInvalid } from "../../lib/focus-invalid"
 import { sanitizePhone } from "../../lib/input"
 import { CheckboxField } from "../../components/admin/page"
 import { AccountStep } from "./akun"
@@ -80,6 +81,7 @@ export function DaftarPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   // A field's error goes as soon as that field is edited (operators read a red line as "still wrong").
   const clearErr = (k: string) => setFieldErrors((f) => (f[k] ? { ...f, [k]: "" } : f))
+  const [formRef, focusInvalid] = useFocusInvalid()
   const consentId = useId()
   // Live address check (benchmark gap: a taken address used to surface only after the OTP). `ownSlug` is the address of
   // this applicant's own rejected application, which the server would accept again.
@@ -174,6 +176,7 @@ export function DaftarPage() {
     if (!/^(?:\+?62|0)8\d{8,12}$/.test(picPhone.replace(/[\s\-().]/g, ""))) fe.picPhone = "Masukkan nomor HP Indonesia."
     if (Object.keys(fe).length) {
       setFieldErrors(fe)
+      focusInvalid()
       return
     }
     if (signedIn) return void submit()
@@ -218,6 +221,7 @@ export function DaftarPage() {
       const fe = ae?.body.field_errors ?? {}
       setStep(fe.slug || fe.businessName || fe.contactWhatsapp || fe.sellerEmail ? 1 : 2)
       if (fe.slug) setSlugOpen(true)
+      if (Object.keys(fe).length) focusInvalid()
     } finally {
       setPending(false)
     }
@@ -233,6 +237,7 @@ export function DaftarPage() {
     if (!fe.slug && slugTaken) fe.slug = slugCheck?.message ?? "Alamat gerai sudah dipakai. Pilih nama lain."
     if (Object.keys(fe).length) {
       setFieldErrors(fe)
+      focusInvalid()
       if (fe.slug) setSlugOpen(true)
       return
     }
@@ -273,7 +278,7 @@ export function DaftarPage() {
       {rejectNote && !error ? <FormAlert tone="warn">Pengajuan sebelumnya perlu diperbaiki: {rejectNote}</FormAlert> : null}
       {error ? <FormAlert>{error}</FormAlert> : null}
       {step === 1 ? (
-        <form className="flex flex-col gap-4" onSubmit={toPickup} noValidate>
+        <form ref={formRef} className="flex flex-col gap-4" onSubmit={toPickup} noValidate>
           <div className="flex flex-col gap-2">
             <TextField label="Nama gerai" name="businessName" placeholder="Contoh: Gerai Berkah Jaya" value={businessName} onChange={(v) => { setBusinessName(v); clearErr("businessName"); if (!slugEdited) { setSlug(slugify(v)); clearErr("slug") } }} error={fieldErrors.businessName} required maxLength={80} />
             {/* DEC-250: the live address pill; `Ubah` (or a server slug error) opens the editor. */}
@@ -301,7 +306,7 @@ export function DaftarPage() {
         </form>
       ) : null}
       {step === 2 ? (
-        <form className="flex flex-col gap-3.5" onSubmit={toAccount} noValidate>
+        <form ref={formRef} className="flex flex-col gap-3.5" onSubmit={toAccount} noValidate>
           <PreciseAreaPicker
             label="Kecamatan"
             split
