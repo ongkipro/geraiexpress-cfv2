@@ -4,6 +4,7 @@
 import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { checkBatch, consumeBulkBatch, type BulkMessage } from "../../src/bulk/service"
@@ -117,6 +118,28 @@ describe("Paket Massal", () => {
     })
     expect(r).toEqual({ ok: true, value: { issued: 1, failed: 0, more: false } })
     expect(mockSeller.createCalls).toBe(1)
+  })
+
+  it("resumed after its quotes expired, a batch issues nothing at the old price and says why; an unreadable gerai status marks no row", async () => {
+    const t = await checkoutGerai("massalbasi")
+    const id = await seedBatch(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
+    const run = (o: GeraiVaultDO) => o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
+    const rows = () => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ tried: number | null; error: string | null }>("SELECT dispatch_attempted_at AS tried, dispatch_error AS error FROM bulk_import_rows WHERE batch_id = ? AND state = 'created'", id).toArray())
+    // The step throws, so the queue message gets its bounded retry.
+    const failure = await runInDurableObject(t.vault, async (o: GeraiVaultDO) => {
+      const inner = o as unknown as { env: Env }
+      const real = inner.env
+      inner.env = { ...real, DB: { prepare: () => { throw new Error("D1 down") } } } as unknown as Env
+      return run(o).then(() => null, (e: Error) => e.message).finally(() => void (inner.env = real))
+    })
+    expect(failure).toBe("D1 down")
+    expect(await rows()).toEqual([{ tried: null, error: null }, { tried: null, error: null }])
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE quote_snapshots SET expires_at = ?", Date.now() - 1))
+    expect(await runInDurableObject(t.vault, run)).toEqual({ ok: true, value: { issued: 0, failed: 2, more: false } })
+    expect(mockSeller.createCalls).toBe(0)
+    expect((await rows()).map((r) => r.error)).toEqual(Array(2).fill("Ongkir sudah kedaluwarsa. Cek ongkir lagi."))
+    expect((await view(t.cookie, id)).batch.state).toBe("partially_failed")
   })
 
   it("CSV fixture: good rows Siap, bad rows Perlu Diperbaiki with Indonesian reasons; ambiguous area offers a picker", async () => {

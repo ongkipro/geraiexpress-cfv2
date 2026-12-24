@@ -118,7 +118,8 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    blocks the counter. A quote that would expire within the batch's issuing time (20 per minute) plus 2 minutes is
    checked again before any INV is created. Rows that fail dispatch stay `Perlu Tindakan` with the provider error; no blind retry.
    A gerai suspended meanwhile issues no further row: the batch stays `dispatching` with its rows unattempted, and
-   opening it once the gerai is active again resumes it (TASK-770).
+   opening it once the gerai is active again resumes it, at the latest 5 minutes after its last progress (TASK-770).
+   A row whose 30-minute quote expired meanwhile is refused, never issued at the old price: it needs a new quote on its INV.
 5. **Pay & print:** one counter payment record for the batch total (`counter_receipts` row per INV, sharing a
    `bulk_batch_id`; INVs already paid one by one are left out of the amount), then `Cetak Semua` (merged 100 mm PDF, ≤ 50 per file; larger batches split automatically).
 6. **History:** `Kiriman › Riwayat Massal` lists batches (date, sender, rows, ready/failed, total, status) with
