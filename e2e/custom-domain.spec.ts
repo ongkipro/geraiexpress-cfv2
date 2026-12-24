@@ -14,6 +14,10 @@ test("Domain Sendiri: tambah, lihat record DNS, periksa lagi, hapus", async ({ p
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug, name: "Gerai Domain", connect: true, pro: true } })).status()).toBe(201)
 
   const domain = `${slug}-${info.project.name.replace(/[^a-z0-9]/g, "")}.id`
+  // A headless click that lands inside print() skips the page's own submit handler; the real dialog blocks such clicks.
+  await page.addInitScript(() => {
+    window.print = () => undefined
+  })
   await page.goto(`${APP}/pengaturan/mini-site`)
   await expect(page.getByRole("heading", { name: "Mini-Site", level: 1 }).last()).toBeVisible()
   // Counter QR poster: one browser print page in the chosen paper size.
