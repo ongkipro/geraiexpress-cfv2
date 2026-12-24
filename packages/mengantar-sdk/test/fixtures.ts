@@ -27,11 +27,12 @@ export const ORDER_HISTORY = {
   data: {
     ORDER_ID: "MGT-0001",
     cnote_no: "JX0000000001",
-    statusCategory: "ON DELIVERY",
+    status: "ON DELIVERY",
+    lastStatusChange: "2026-11-15T18:02:00.000Z",
     DESTINATION_CODE: "BDO-CBL02",
     history: [
-      { date: "15-11-2026 10:15", status: "Paket diterima", statusCategory: "PICKED UP" },
-      { date: "15-11-2026 18:02", status: "Dalam perjalanan", statusCategory: "ON DELIVERY" },
+      { date: "15-11-2026 10:15", desc: "Paket diterima", code: "PICKED UP", name: "Kurir Contoh", phone: "08xx-xxxx-0001", note: "", counter_name: "Konter Contoh" },
+      { date: "15-11-2026 18:02", desc: "Paket akan dikirim ke alamat penerima", code: "ON DELIVERY", name: "Kurir Contoh", phone: "08xx-xxxx-0001", note: "", counter_name: "Konter Contoh" },
     ],
   },
 }

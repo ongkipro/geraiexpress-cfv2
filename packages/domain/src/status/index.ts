@@ -80,7 +80,8 @@ export function combine(provider: ProviderStatus | null, custody: CustodyStage):
 }
 
 /**
- * Maps a Mengantar `status_category` (webhook) or history `statusCategory` (polling) to a provider status.
+ * Maps a Mengantar status category (webhook `status_category`, polled order `status`, J&T/SPX/Ninja history `code`)
+ * to a provider status. JNE's own scan codes (`D02`, `IP3`) are not categories and return null.
  * Both spellings of cancellation are handled; unknown categories return null (kept in history, no transition).
  */
 export function mapMengantarCategory(raw: string | null | undefined): ProviderStatus | null {
@@ -111,6 +112,7 @@ export function mapMengantarCategory(raw: string | null | undefined): ProviderSt
     case "RETURN IN PROGRESS":
     case "PREPARING FOR RTS":
     case "DELIVERY RETURN":
+    case "SHIPMENT RETURN": // order status seen in production (2026-12-24): the return leg, not its end
       return "rts_in_transit"
     case "RETURNED":
     case "RTS DELIVERED":

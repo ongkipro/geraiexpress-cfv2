@@ -60,6 +60,14 @@ export const AreaSchema = z
   .passthrough()
 export const AreaSearchSchema = z.object({ success: z.literal(true), data: z.array(AreaSchema) }).passthrough()
 
+const historyText = z.string().nullable().optional().catch(null)
+/**
+ * One tracking entry (WIB `date`, oldest first). `code` is the courier's own code (JNE `D02`, `IP3`) or, for J&T, SPX
+ * and Ninja, a status category; iDexpress sends none. Other keys (`name`, `phone`, `driverName`, `counter_name`,
+ * `note`, photos) are personal data: never store or return them. `status` / `statusCategory` were never seen live.
+ */
+const OrderHistoryEntrySchema = z.object({ date: historyText, code: historyText, desc: historyText, status: historyText, statusCategory: historyText }).passthrough()
+
 export const OrderItemSchema = z
   .object({
     _id: z.string().optional(),
@@ -68,15 +76,19 @@ export const OrderItemSchema = z
     batch: z.string().nullable().optional(),
     batch_id: z.string().nullable().optional(),
     isPaid: z.boolean().optional(),
-    status: z.string().optional(),
+    /** Current status. `GET /order` answers the status category here (`DELIVERED`, `RTS`, …), `active` before the courier has news, `error` when the courier refused the order. */
+    status: z.string().nullable().optional(),
+    /** Only on the create answer; `GET /order` does not send it (production, 2026-12-24). */
     statusCategory: z.string().nullable().optional(),
+    /** ISO text whose zone is unreliable: some couriers' WIB times carry a `Z` (production, 2026-12-24). */
+    lastStatusChange: z.string().nullable().optional().catch(null),
     destinationMark: z.string().nullable().optional(),
     DESTINATION_CODE: z.string().nullable().optional(),
     WEIGHT: z.union([z.string(), z.number()]).nullable().optional(),
     COD_FEE: z.union([z.string(), z.number()]).nullable().optional(),
     COD_AMOUNT: z.union([z.string(), z.number()]).nullable().optional(),
     estimatedSpecialPrice: numOrNull,
-    history: z.array(z.object({ date: z.string(), status: z.string().optional(), statusCategory: z.string().optional() }).passthrough()).optional(),
+    history: z.array(OrderHistoryEntrySchema).nullable().optional(),
   })
   .passthrough()
 export type OrderItem = z.infer<typeof OrderItemSchema>
@@ -136,7 +148,8 @@ export const PayUnpaidSchema = z
     cnote_no: z.array(z.string().nullable()).nullable().optional(),
   })
   .passthrough()
-export const DeleteOrderSchema = z.object({ success: z.boolean() }).passthrough()
+/** `success` only says the request was processed; `deletedCount` says what was deleted (docs "Delete orders"). */
+export const DeleteOrderSchema = z.object({ success: z.boolean(), message: z.string().nullable().optional(), deletedCount: numOrNull }).passthrough()
 
 const CourierScoreSchema = z.object({ total: numOrNull, delivered: numOrNull, rts: numOrNull, undelivered: numOrNull, inProgress: numOrNull, rate: numOrNull }).passthrough()
 /** GET /getReceiverScoreByNumberUser — COD history across every Mengantar seller; `average_score` may carry `≈`. */
@@ -422,7 +435,7 @@ export class MengantarPublicClient {
     return out
   }
 
-  /** Read-back by ORDER_ID or AWB (history in Asia/Jakarta `DD-MM-YYYY HH:mm`). */
+  /** Read-back by ORDER_ID or AWB (history in Asia/Jakarta `DD-MM-YYYY HH:mm`). Null = not listed (e.g. deleted). */
   async getOrder(by: { orderId: string } | { trackingId: string }): Promise<OrderItem | null> {
     const raw = await request(this.opts, { method: "GET", path: "/order", query: "orderId" in by ? { order_id: by.orderId } : { tracking_id: by.trackingId } })
     const data = parse(OrderListSchema, raw, "/order").data

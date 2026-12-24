@@ -39,6 +39,10 @@ describe("status ordering rule (spec 01 §3)", () => {
     // The same Manifes scan after a pickup or transit scan is `OUTGOING`: history only, no observation to reduce.
     expect(mapMengantarCategory("OUTGOING")).toBeNull()
   })
+  it("order status seen in production: SHIPMENT RETURN is the return leg; JNE scan codes are no categories", () => {
+    expect(mapMengantarCategory("SHIPMENT RETURN")).toBe("rts_in_transit")
+    for (const code of ["U05", "IP3", "D02", "R01"]) expect(mapMengantarCategory(code), code).toBeNull()
+  })
   it("DEC-261: a ready_for_pickup observation with a NEWER event time never pulls a collected shipment back", () => {
     const picked = { status: mapMengantarCategory("PICKED UP")!, eventAt: at("09:30:00") }
     for (const c of ["PENDING PICKUP", "PICKUP FAILED", "ACTIVE", "ACTIVE/WAITING NEXT PROCESS"]) {
