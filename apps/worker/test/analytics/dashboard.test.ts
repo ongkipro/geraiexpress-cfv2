@@ -41,13 +41,16 @@ describe("dashboard", () => {
     expect(d.data.chart.reduce((x, c) => x + c.nonCod, 0)).toBe(2)
     expect(d.data.recent.map((r) => r.payment).sort()).toEqual(["paid", "unpaid"])
     expect(d.data.actions.unpaid).toBe(1)
-    // Open finance_discrepancies surface in `actions.variance` ("Selisih kas & rekonsiliasi").
+    // Open finance_discrepancies surface in `actions.variance` ("Selisih rekonsiliasi"); a closed shift with a
+    // difference does not, because the list it links to cannot show it.
     await runInDurableObject(t.vault, (_i, st) =>
+{
+      st.storage.sql.exec("INSERT INTO cashier_shifts (id, tenant_id, cashier_user_id, opened_at, opening_float_idr, closed_at, counted_cash_idr, expected_cash_idr, variance_idr, state) VALUES ('shift-1', ?, 'kasir-1', ?, 0, ?, 5000, 10000, -5000, 'closed')", t.tenantId, Date.now() - 3600_000, Date.now())
       st.storage.sql.exec(
         "INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, expected_idr, actual_idr, detail, created_at) VALUES ('disc-1', 'inv-1', 'adjustment', '', 10000, 12000, 'Selisih berat', ?)",
         Date.now(),
-      ),
-    )
+      )
+    })
     const afterDisc = ((await (await dash(t.cookie)).json()) as { data: Owner }).data
     expect(afterDisc.data.actions.variance).toBe(1)
   })

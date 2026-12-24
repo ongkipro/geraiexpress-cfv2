@@ -67,7 +67,7 @@ Beranda                                                Hari ini · WIB · Diperb
 │ ● Gagal diterbitkan         2 ›  │ ● INV belum dibayar          5 ›  │ ● Tiket perlu dibalas     3 › │
 │ ● Menunggu saldo            1 ›  │ ● Siap dijemput kurir       12 ›  │ ● Klaim sedang diproses   2 › │
 │ ● Tidak bergerak 5+ hari    1 ›  │ ● Tidak bergerak 2–4 hari    4 ›  │                               │
-│ ● Selisih kas               1 ›  │                                   │                               │
+│ ● Selisih rekonsiliasi      1 ›  │                                   │                               │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
  Kiriman 48 · ▲12%   Tercatat dibayar Rp 3.450.000   Belum dibayar Rp 420.000   Estimasi Laba …   Laba Kas …
  ── one row of figures (24 px, tabular), each a link (Jurnal clickable summary) ──────────────────────────
@@ -75,6 +75,8 @@ Beranda                                                Hari ini · WIB · Diperb
 │ …                                                ││ INV · penerima · status pill · Rp                 │
 ```
 
+- `Selisih rekonsiliasi` counts only the open rows of `Keuangan › Selisih`; a shift cash difference joins it when
+  Shift Loket ships (DEC-241).
 - Columns: **Mendesak** (blocks money or a parcel now), **Hari ini** (counter work due today), **Menunggu orang
   lain** (Mengantar CS, couriers). An empty column says `Tidak ada` in one muted line. When every column is empty the
   card shows one line, `Semua beres. Mulai kiriman baru dari + Buat.`

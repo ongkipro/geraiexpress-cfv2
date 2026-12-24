@@ -150,9 +150,8 @@ export function actionsOf(sql: SqlStorage, now: number): OwnerDashboard["actions
        FROM shipments s`,
     )
     .one()
-  const shiftVariance = n(sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM cashier_shifts WHERE state = 'closed' AND variance_idr != 0 AND closed_at >= ?", now - 7 * 86_400_000).one().c)
-  const openDiscrepancies = n(sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM finance_discrepancies WHERE resolved_at IS NULL").one().c)
-  const variance = shiftVariance + openDiscrepancies
+  // Exactly the rows of `Keuangan › Selisih`; shift differences have no list there while Shift Loket is deferred (DEC-241).
+  const variance = n(sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM finance_discrepancies WHERE resolved_at IS NULL").one().c)
   // Same predicates as the Kendala buckets (a count opens the list it counts) and the Tiket tabs.
   const age = stuckAgeCounts(sql, now)
   const t = sql.exec<{ r: number | null; k: number | null }>(`SELECT SUM(status = 'Replied') AS r, SUM(type IN ('rts','damaged') AND ${TICKET_IN_PROCESS_SQL}) AS k FROM mengantar_tickets`).one()
