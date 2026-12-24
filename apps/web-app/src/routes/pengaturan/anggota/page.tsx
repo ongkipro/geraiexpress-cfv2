@@ -28,6 +28,7 @@ export function AnggotaPage() {
   const [email, setEmail] = useState("")
   const [inviteErr, setInviteErr] = useState<string | null>(null)
   const [confirm, setConfirmState] = useState<Member | null>(null)
+  const [cancelInv, setCancelInv] = useState<Invite | null>(null)
   const [revokeErr, setRevokeErr] = useState<string | null>(null)
   const [inviting, setInviting] = useState(false)
   const [revoking, setRevoking] = useState(false)
@@ -89,6 +90,23 @@ export function AnggotaPage() {
       setRevoking(false)
     }
   }
+  async function cancelInvite(i: Invite) {
+    if (revoking) return
+    setRevoking(true)
+    setRevokeErr(null)
+    try {
+      await api("/members/invitations/cancel", { body: { email: i.email } })
+      setMsg({ tone: "safe", text: `Undangan untuk ${i.email} dibatalkan.` })
+      setCancelInv(null)
+      load()
+    } catch (err) {
+      setRevokeErr(err instanceof ApiError ? err.body.message : "Gagal membatalkan undangan.")
+      // The invitation may just have been accepted or have expired: the list behind the dialog then shows it.
+      load()
+    } finally {
+      setRevoking(false)
+    }
+  }
   async function togglePay(v: boolean) {
     if (toggling) return
     setToggling(true)
@@ -133,6 +151,9 @@ export function AnggotaPage() {
                   <span className="text-xs text-muted-foreground">Berlaku sampai {when(i.expires_at)}</span>
                 </div>
               </div>
+              <div className="flex justify-end pl-12 sm:pl-0">
+                <Button variant="outline" size="sm" aria-label={`Batalkan undangan ${i.email}`} onClick={() => { setRevokeErr(null); setCancelInv(i) }}>Batalkan Undangan</Button>
+              </div>
             </li>
           ))}
         </ul>
@@ -160,6 +181,19 @@ export function AnggotaPage() {
           <AlertDialogFooter>
             <AlertDialogCancel disabled={revoking}>Batal</AlertDialogCancel>
             <AlertDialogAction variant="destructive" disabled={revoking} onClick={() => confirm && revoke(confirm)}>{revoking ? "Mencabut…" : "Ya, Cabut Akses"}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+      <AlertDialog open={!!cancelInv} onOpenChange={(o) => !o && !revoking && setCancelInv(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Batalkan undangan {cancelInv?.email}?</AlertDialogTitle>
+            <AlertDialogDescription>Tautan di email undangan langsung tidak berlaku. Anda bisa mengundang lagi kapan saja.</AlertDialogDescription>
+          </AlertDialogHeader>
+          {revokeErr ? <p role="alert" className="text-sm font-medium text-danger">{revokeErr}</p> : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={revoking}>Kembali</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={revoking} onClick={() => cancelInv && cancelInvite(cancelInv)}>{revoking ? "Membatalkan…" : "Ya, Batalkan"}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

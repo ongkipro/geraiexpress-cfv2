@@ -318,6 +318,14 @@ export async function createInvitation(
   return { expiresAt }
 }
 
+/** The owner withdraws an open invitation: its link stops working at once (the same check that refuses a used one). */
+export async function cancelInvitation(env: AuthEnv, input: { tenantId: string; email: unknown; now: number }): Promise<void> {
+  const res = await env.DB.prepare("UPDATE invitations SET revoked_at = ?1 WHERE tenant_id = ?2 AND email = ?3 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?1")
+    .bind(input.now, input.tenantId, validEmail(input.email))
+    .run()
+  if (res.meta.changes === 0) throw new AppError(404, "INVITE_NOT_FOUND", "Undangan tidak ditemukan, sudah diterima, atau sudah tidak berlaku.")
+}
+
 export interface InvitationView {
   outletName: string
   inviterName: string

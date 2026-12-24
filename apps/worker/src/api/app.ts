@@ -1,7 +1,7 @@
 // `/api/app/*` on app.geraiexpress.com (Hono). Every route is registered through `register()` with an auth level and
 // a projection (spec 05 §4 gate 3). Unsafe methods require same-origin (CSRF); the tenant comes only from the session.
 import { Hono, type Context, type MiddlewareHandler } from "hono"
-import { acceptInvitation, completeSignup, createInvitation, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
+import { acceptInvitation, cancelInvitation, completeSignup, createInvitation, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
 import { clearSessionCookie, isSecureRequest, setSessionCookie } from "../auth/cookies"
 import { sameOriginOk } from "../auth/csrf"
 import { readSession, revokeSession, type Session } from "../auth/session"
@@ -213,6 +213,10 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const res = await createInvitation(c.env, { tenantId: m.tenantId, tenantName: m.tenantName, inviterId: s.user.id, inviterName: s.user.name, email: b.email, origin: hostOrigin(c.req.raw), now: now() })
     c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
     return ok({ expiresAt: res.expiresAt }, 201)
+  })
+  r("POST", "/members/invitations/cancel", "app_owner", "role", async (c) => {
+    await cancelInvitation(c.env, { tenantId: c.get("membership")!.tenantId, email: (await body(c)).email, now: now() })
+    return ok({ cancelled: true })
   })
   r("GET", "/auth/invitations/:token", "public", "none", async (c) => ok(await viewInvitation(c.env, c.req.param("token"), now())))
   r("POST", "/auth/invitations/:token/accept", "public", "self", async (c) => {
