@@ -254,7 +254,8 @@ export const ROUTES: Route[] = [
       const now = Date.now()
       const r = await vaultFor(c.env, c.key.tenantId).shipmentList(c.key.tenantId, { tab: (c.query.get("tab") as "semua") ?? "semua", q: c.query.get("awb") ?? c.query.get("q") ?? "", fromMs: now - 180 * 86_400_000, toMs: now + 60_000, courier: null, printed: "semua", cursor: c.query.get("cursor"), limit: Number(c.query.get("limit") ?? 50) })
       if (!r.ok) return vaultErr(r)
-      return ok(project(c.key, { items: r.value.items, next_cursor: r.value.nextCursor }))
+      // `courier_refused` only steers the outlet app's payment button; it is not part of this contract.
+      return ok(project(c.key, { items: r.value.items.map(({ courier_refused: _, ...row }) => row), next_cursor: r.value.nextCursor }))
     },
   },
   {

@@ -79,6 +79,24 @@ describe("Kiriman list", () => {
     expect(month.counts["belum-dibayar"]).toBe(2)
   })
 
+  it("an unpaid INV the courier refused is not money due: absent from the tab, its count and Beranda; a local failure still counts", async () => {
+    const t = await checkoutGerai("listtolak")
+    const refused = await issued(t, false)
+    const local = await issued(t, false)
+    await runInDurableObject(t.vault, (_i, s) => {
+      s.storage.sql.exec("UPDATE shipments SET dispatch_state = 'failed', status = 'draft', awb_number = NULL WHERE slug IN (?, ?)", refused, local)
+      s.storage.sql.exec("UPDATE shipments SET mengantar_order_code = NULL WHERE slug = ?", local)
+    })
+    const open = await list(t.cookie, "?tab=belum-dibayar")
+    expect(open.items.map((r) => r.slug)).toEqual([local])
+    expect(open.counts["belum-dibayar"]).toBe(1)
+    const actions = ((await (await appGet("/dashboard", t.cookie)).json()) as { data: { data: { actions: { unpaid: number; failed: number } } } }).data.data.actions
+    expect(actions).toMatchObject({ unpaid: 1, failed: 2 })
+    // `Semua` still shows it, marked so the row offers no payment.
+    const all = (await list(t.cookie)).items as Array<{ slug: string; courier_refused?: number }>
+    expect(Object.fromEntries(all.map((r) => [r.slug, r.courier_refused]))).toEqual({ [refused]: 1, [local]: 0 })
+  })
+
   it("Kasir: no cost or margin keys in rows; CSV export 403", async () => {
     const t = await checkoutGerai("listkasir")
     await issued(t, true)

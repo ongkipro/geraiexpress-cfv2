@@ -8,10 +8,13 @@ import { normalizePhone08 } from "@gx/domain/contacts"
 export const TABS = ["semua", "belum-dibayar", "draf-qr", "menunggu-saldo", "pickup", "kendala", "retur"] as const
 export type Tab = (typeof TABS)[number]
 
+/** The courier refused the order (spec 01 §3): the INV can only be cancelled, so nothing is due at the counter (`markPaid`). */
+const COURIER_REFUSED = "(s.dispatch_state = 'failed' AND s.mengantar_order_code IS NOT NULL)"
+
 /** Each tab is one SQL predicate over `shipments s`. Abandoned counter drafts never show (they have no AWB yet). */
 const TAB_WHERE_BASE: Record<Exclude<Tab, "kendala">, string> = {
   semua: "s.dispatch_state != 'draft'",
-  "belum-dibayar": "s.dispatch_state NOT IN ('draft','cancelled') AND s.counter_payment_status = 'unpaid'",
+  "belum-dibayar": `s.dispatch_state NOT IN ('draft','cancelled') AND NOT ${COURIER_REFUSED} AND s.counter_payment_status = 'unpaid'`,
   "draf-qr": "s.dispatch_state = 'draft' AND s.entry_channel = 'minisite_qr'",
   "menunggu-saldo": "s.dispatch_state = 'provider_unpaid_hold'",
   pickup: "s.dispatch_state = 'issued' AND s.status = 'ready_for_pickup'",
@@ -73,6 +76,8 @@ export type ListRow = {
   counter_payment_method: string | null
   status: string
   dispatch_state: string
+  /** 1 = refused by the courier: no counter payment is taken for it. */
+  courier_refused: number
   bulk_batch_id: string | null
   // owner-only (stripped for Kasir by the API projection)
   effective_gerai_cost_idr: number | null
@@ -155,7 +160,7 @@ export function listShipments(
     .exec<ListRow>(
       `SELECT s.slug, s.created_at, s.issued_at, s.courier_code, s.service_code, s.awb_number, s.print_count, ${SENDER_COLUMNS},
               r.name AS recipient, r.subdistrict_name AS recipient_area, s.cod_fee_mode, s.counter_due_idr, s.cod_collection_total_idr, s.counter_payment_status,
-              s.counter_payment_method, s.status, s.dispatch_state, s.bulk_batch_id, q.effective_gerai_cost_idr, q.estimated_margin_idr
+              s.counter_payment_method, s.status, s.dispatch_state, ${COURIER_REFUSED} AS courier_refused, s.bulk_batch_id, q.effective_gerai_cost_idr, q.estimated_margin_idr
        ${FROM} WHERE ${parts.join(" AND ")} ORDER BY s.created_at DESC, s.slug DESC LIMIT ? OFFSET ?`,
       ...params,
       limit + 1,

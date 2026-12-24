@@ -49,6 +49,8 @@ interface Row {
   counter_payment_method: string | null
   status: string
   dispatch_state: string
+  /** Refused by the courier: it can only be cancelled, never paid at the counter. */
+  courier_refused: number
   estimated_margin_idr?: number | null
 }
 type Tab = "semua" | "belum-dibayar" | "draf-qr" | "menunggu-saldo" | "pickup" | "kendala" | "retur"
@@ -435,7 +437,7 @@ export function KirimanPage() {
               { key: "bayar", header: "Pembayaran", cell: (r) => (
                 <span className="flex flex-col items-start gap-1.5">
                   <Payment r={r} />
-                  {r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
+                  {r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" && !r.courier_refused ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
                 </span>
               ) },
               { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, cell: (r) => <ListStatus dispatchState={r.dispatch_state} status={r.status} /> },
@@ -461,7 +463,7 @@ export function KirimanPage() {
                 <p>{courierLabel(r.courier_code)} · <span className="tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span></p>
                 <p className="text-xs text-muted-foreground">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}</p>
                 <p className="flex flex-wrap items-center gap-2 tabular-nums">{rp(r.counter_due_idr)} <Payment r={r} /> <ListStatus dispatchState={r.dispatch_state} status={r.status} /></p>
-                {r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" ? <Button variant="outline" className="relative z-10 mt-1 w-fit" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
+                {r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" && !r.courier_refused ? <Button variant="outline" className="relative z-10 mt-1 w-fit" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
               </div>
             )}
           />
