@@ -51,7 +51,7 @@ describe("print API", () => {
     expect((await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ print_count: number }>("SELECT print_count FROM shipments WHERE slug = ?", slug).one())).print_count).toBe(2)
   })
 
-  it("proof only: paid INV gets the stub or receipt without a parcel label, a reason or a print count", async () => {
+  it("proof only: paid INV gets the stub or receipt without a parcel label, a reason or a print count; each print is audited", async () => {
     const t = await checkoutGerai("cetakbukti")
     const slug = await readyInv(t, { lengthCm: 30, widthCm: 20, heightCm: 15 })
     // `Bayar nanti`: issued and printed unpaid, no proof yet.
@@ -75,10 +75,19 @@ describe("print API", () => {
     const lines = ((await roll.json()) as { data: { lines: string[][] } }).data.lines[0]!
     expect(lines.join("\n")).toContain("STRUK BUKTI TERIMA KIRIMAN")
     expect(lines.join("\n")).not.toMatch(/BARCODE|PENERIMA:/)
-    // Seller cost never reaches the paper, and nothing was recorded.
+    // Seller cost never reaches the paper, and the shipment row (print count, times) stays as it was.
     expect(lines.join("\n") + pdf).not.toContain(Number(before.effective_gerai_cost_idr).toLocaleString("id-ID"))
     expect(await row()).toEqual(before)
     expect(await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec("SELECT 1 FROM audit_logs WHERE action = 'label.reprint'").toArray())).toHaveLength(0)
+    // One audit row per proof print, actor and INV only; the refused unpaid try, previews and the demo gerai leave none.
+    const actor = (await env.DB.prepare("SELECT user_id FROM tenant_members WHERE tenant_id = ?").bind(t.tenantId).first<{ user_id: string }>())!.user_id
+    const proofs = () => runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<Record<string, SqlStorageValue>>("SELECT actor_type, actor_id, metadata_json FROM audit_logs WHERE action = 'label.proof_reprint'").toArray())
+    const printed = { actor_type: "user", actor_id: actor, metadata_json: JSON.stringify({ slug }) }
+    expect(await proofs()).toEqual([printed, printed])
+    expect((await print(t.cookie, { slugs: [slug], part: "proof", preview: true })).status).toBe(200)
+    await env.DB.prepare("UPDATE tenants SET slug = 'demo' WHERE id = ?").bind(t.tenantId).run()
+    expect((await print(t.cookie, { slugs: [slug], part: "proof" })).status).toBe(200)
+    expect(await proofs()).toHaveLength(2)
   })
 
   it("no AWB → no label (draft and unpaid hold refused)", async () => {

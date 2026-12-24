@@ -3533,7 +3533,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
   /**
    * Label data for issued INVs and a print record: the first print sets `first_printed_at`; any later print needs a
    * reason (audited). Shipments without an AWB (unpaid hold, draft, cancelled) are refused per slug.
-   * `proof`: data for the sender's stub/receipt only (visual 05 §4). It needs a paid INV and never records a print.
+   * `proof`: data for the sender's stub/receipt only (visual 05 §4). It needs a paid INV, is never counted
+   * as a print and asks no reason; a recorded one leaves an audit row with the actor and the INV.
    */
   async preparePrint(tenantId: string, p: { slugs: string[]; reason?: string; actorId: string; trackingHost: string; record: boolean; proof?: boolean }): Promise<{ ok: true; value: { items: LabelData[]; refused: Array<{ slug: string; code: string; message: string }> } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const refused = this.refusal(tenantId)
@@ -3575,7 +3576,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         if (record) {
           sql.exec("UPDATE shipments SET print_count = print_count + 1, first_printed_at = COALESCE(first_printed_at, ?), updated_at = ? WHERE slug = ?", now, now, slug)
           if (reprint) this.audit(tenantId, now, "user", p.actorId, "label.reprint", { slug, reason })
-        }
+        } else if (p.record && p.proof) this.audit(tenantId, now, "user", p.actorId, "label.proof_reprint", { slug })
       }
     })
     return { ok: true, value: { items, refused: out } }

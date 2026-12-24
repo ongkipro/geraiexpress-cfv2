@@ -1142,7 +1142,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const slugs = Array.isArray(b.slugs) ? [...new Set((b.slugs as unknown[]).filter((x): x is string => typeof x === "string" && /^[0-9a-hjkmnp-tv-z]{7}$/.test(x)))] : []
     const format = (FORMATS as readonly string[]).includes(String(b.format)) ? (b.format as (typeof FORMATS)[number]) : "label_10x15_with_stub"
     const preview = b.preview === true
-    // `part: "proof"` = the sender's stub (100×50 mm) or 58 mm receipt alone, for a paid INV; never counted as a print.
+    // `part: "proof"` = the sender's stub (100×50 mm) or 58 mm receipt alone, for a paid INV; audited, never counted as a print.
     const proof = b.part === "proof"
     const vault = vaultFor(c.env, m.tenantId)
     const r = await vault.preparePrint(m.tenantId, { slugs, reason: typeof b.reason === "string" ? b.reason : undefined, actorId: c.get("session").user.id, trackingHost: await trackingHost(c), record: !preview && !isDemoTenantSlug(m.tenantSlug), proof })

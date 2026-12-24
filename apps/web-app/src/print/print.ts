@@ -16,12 +16,14 @@ export const PAPER_HINT: Record<Format, string> = { label_10x15_with_stub: "Paka
 
 export type RollPreviewLine = { text: string; bold?: boolean; invert?: boolean } | { barcode: string } | { qr: string } | { cut: true }
 
+/** 58 mm lines: the on-screen label preview, or with `part: "proof"` the receipt that goes to the system print dialog. */
 export async function fetchRollPreview(slug: string, part?: "proof"): Promise<RollPreviewLine[]> {
   const res = await fetch("/api/app/print", {
     method: "POST",
     credentials: "same-origin",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ slugs: [slug], format: "roll_58mm", preview: true, as: "text", part }),
+    // The proof is a real print, so the server must audit it like the PDF and Bluetooth ones.
+    body: JSON.stringify({ slugs: [slug], format: "roll_58mm", preview: part !== "proof", as: "text", part }),
   })
   const j = (await res.json().catch(() => null)) as { ok?: boolean; data?: { styled?: RollPreviewLine[][] }; error?: { code?: string; message?: string } } | null
   if (!res.ok || !j?.ok) throw new PrintError(j?.error?.code ?? "PRINT_FAILED", j?.error?.message ?? "Pratinjau 58 mm gagal dimuat.")
