@@ -30,7 +30,7 @@ const GUIDES: Guide[] = [
     anchor: "persiapan",
     steps: [
       "Lengkapi Profil Gerai: logo, jam buka, WhatsApp, dan pin lokasi jemput (Pakai lokasi saya) di Pengaturan › Profil Gerai.",
-      "Pastikan koneksi di Pengaturan › Mengantar berstatus Sinkron otomatis aktif, lalu isi saldo Mengantar untuk kiriman Non-COD.",
+      "Pastikan status di Pengaturan › Mengantar menunjukkan Status otomatis aktif, Webhook aktif, atau Sinkron otomatis aktif, lalu isi saldo Mengantar untuk kiriman Non-COD.",
       "Pilih format label bawaan dan lakukan Cetak Uji Contoh di Pengaturan › Printer & Struk.",
       "Atur kurir yang dipakai di Pengaturan › Ekspedisi Aktif dan undang kasir di Pengaturan › Anggota.",
     ],
@@ -55,6 +55,7 @@ const GUIDES: Guide[] = [
     steps: [
       "Tekan Buat Kiriman, pilih pengirim dan penerima (atau tekan Pengirim Baru / Penerima Baru bila pelanggan baru).",
       "Jika pelanggan sudah mengisi data di situs gerai, pindai kode QR-nya di kotak Pindai QR / ketik INV agar semua data langsung terisi.",
+      "Untuk Non-COD, isi Nilai barang sesuai harga barang. Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan. Wajib diisi untuk Anteraja, Pos, dan SPX.",
       "Isi berat, isi paket, pilih ekspedisi, pilih cara bayar, centang pernyataan bukan barang terlarang, lalu tekan Tandai Lunas & Cetak.",
       "Punya tablet/HP kedua di loket? Gunakan tombol Layar Pelanggan di kanan atas untuk menampilkan rincian ongkir dan QRIS ke pelanggan.",
     ],
@@ -83,6 +84,7 @@ const GUIDES: Guide[] = [
       "Kurir menagih pembeli; dana COD masuk ke saldo Mengantar setelah paket diterima.",
       "Buka Kiriman › detail INV › bagian Hak COD pengirim, isi Nominal pencairan, pilih Tunai/Transfer, lalu tekan Cairkan ke Pengirim.",
       "Pemilik bisa membayar lebih dulu sebelum dana cair dengan mengisi alasan, atau mengizinkan kasir mencairkan COD yang sudah cair lewat Pengaturan › Anggota.",
+      "Nilai barang tidak tercatat di Mengantar untuk COD Ongkir. Bila paket hilang, penggantian bisa hanya sebesar ongkir. Untuk barang berharga, pilih Non-COD dan isi Nilai barang.",
     ],
     link: { to: "/kiriman", label: "Buka Daftar Kiriman" },
   },
@@ -94,6 +96,7 @@ const GUIDES: Guide[] = [
       "Untuk melunasi kiriman Bayar nanti: buka Kiriman › tab Belum Dibayar, tekan Tandai Lunas, pilih QRIS/Tunai/Transfer, lalu tekan Simpan Lunas.",
       "Jika kiriman tertahan di tab Menunggu Saldo karena saldo Mengantar kurang, isi saldo dulu lalu buka detail INV dan tekan Bayar ke Mengantar & Terbitkan Resi.",
       "Untuk membatalkan kiriman sebelum dibawa kurir: buka detail INV, tekan tautan merah Batalkan kiriman atau pembayaran…, isi Alasan pembatalan (min. 3 karakter), lalu konfirmasi Batalkan Kiriman.",
+      "Membatalkan pembayaran, atau kiriman yang sudah dibayar, dilakukan pemilik gerai. Kasir meminta pemilik membuka INV itu lalu menekan Batalkan Pembayaran.",
     ],
     link: { to: "/kiriman?tab=belum-dibayar", label: "Buka Belum Dibayar" },
   },
@@ -104,7 +107,7 @@ const GUIDES: Guide[] = [
     steps: [
       "Buka Kiriman › Pickup & Surat Jalan, lalu tekan Mulai Pindai pada ekspedisi yang kurirnya datang.",
       "Pindai barcode setiap paket sampai daftar Belum dipindai kosong. Jika muncul peringatan merah SALAH KURIR, sisihkan paket tersebut.",
-      "Isi Nama kurir, No HP kurir, No. polisi, minta kurir tanda tangan, lalu tekan Selesai & Tanda Tangan (atau Diantar Mandiri ke Cabang bila gerai mengantar sendiri).",
+      "Isi Nama kurir, No HP kurir, No. polisi, minta kurir tanda tangan, lalu tekan Selesai & Tanda Tangan (atau Diantar Sendiri ke Agen bila gerai mengantar sendiri). Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.",
       "Kurir tidak bisa tanda tangan di layar? Tekan Cetak untuk Ditandatangani, minta kurir tanda tangan di kertas, lalu unggah lewat Foto Surat Jalan.",
       "Cetak Surat Jalan sebagai bukti serah terima; salinannya tersimpan di riwayat Pickup & Surat Jalan.",
     ],
@@ -117,11 +120,13 @@ const GUIDES: Guide[] = [
     steps: [
       "Paket retur kembali ke alamat gerai, bukan ke rumah pengirim. Buka Kiriman › Meja Retur.",
       "Pindai resi atau INV, pilih kondisi paket (wajib ambil foto bila penyok, rusak, atau terbuka), lalu tekan Terima Paket Retur.",
+      "Paket penyok atau rusak? Jangan buka paket dulu. Rekam video saat membukanya; Mengantar mewajibkannya untuk klaim rusak. Untuk SPX, kerusakan pada kemasan saja tidak bisa diklaim.",
       "Tekan Kirim Kode Ambil lalu Buka WhatsApp (atau Salin Kode) untuk mengirim 4 angka Kode Ambil ke pengirim asli.",
       "Saat pengirim datang, ketik 4 angka Kode Ambil yang disebutkannya lalu tekan Serahkan ke Pengirim (pemilik juga bisa memakai Tanpa kode (cek KTP) bila HP pengirim bermasalah).",
       "Biaya retur dipotong dari saldo Mengantar sesuai tagihan ekspedisi dan tercatat di menu Keuangan pemilik.",
     ],
     link: { to: "/kiriman?tab=retur", label: "Buka Meja Retur" },
+    source: { href: "https://help.mengantar.com/id/articles/14715380-layanan-spx-di-mengantar-pengiriman-pickup-rts-hingga-claim", title: "Layanan SPX di Mengantar: Pengiriman, Pickup, RTS, hingga Claim", readOn: "25 Desember 2026" },
   },
   {
     id: "kendala",
@@ -133,8 +138,10 @@ const GUIDES: Guide[] = [
       "Tekan Ajukan Klaim untuk mengumpulkan keterangan dan foto bukti dalam draf. Buka Paket klaim, lalu tekan Salin Paket Klaim.",
       "Pemilik menekan Buat Tiket pada kiriman itu, memilih Klaim Retur atau Klaim Rusak/Hilang, menempel isi paket klaim, dan melampirkan fotonya. Setelah terkirim, tekan Tandai Sudah Diajukan.",
       "Paket tidak bergerak atau gagal antar? Kasir juga bisa menekan Buat Tiket. Untuk selisih berat, ikuti panduan Banding selisih berat.",
+      "Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima. Yang belum bisa diklaim: cairan lebih dari 100 ml, tanaman hidup, dan paket yang pengemasannya tidak sesuai standar. Untuk SPX, kerusakan pada kemasan saja juga tidak bisa diklaim (sumbernya ada di panduan Paket retur).",
     ],
     link: { to: "/kiriman?tab=kendala", label: "Buka Kendala & Klaim" },
+    source: { href: "https://help.mengantar.com/id/articles/6046101-yang-belum-dapat-diajukan-klaim", title: "Yang Belum Dapat Diajukan Klaim", readOn: "25 Desember 2026" },
   },
   {
     id: "tiket",

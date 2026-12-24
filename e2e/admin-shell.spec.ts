@@ -599,6 +599,9 @@ test("DEC-260: phone header four items, account menu links, kiriman search row",
   await expect(kp.getByRole("menuitem", { name: /^Notifikasi/ })).toBeVisible()
   await expect(kp.getByRole("menuitem", { name: /Status Operasional|Perlu|Siap|Masalah/ })).toHaveCount(0)
   expect(kasirStatusCalls).toEqual([])
+  // WORDS-06: an owner menu opened by URL says what the Kasir can really ask for.
+  await kp.goto(`${APP}/keuangan`)
+  await expect(kp.getByText("Minta pemilik gerai membuka menu ini dari akunnya.")).toBeVisible()
   await k.close()
 })
 
