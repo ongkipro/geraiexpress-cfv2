@@ -50,13 +50,34 @@
 | `POST /api/v1/shipments/:slug/issue` | `shipments:issue` | Atomically dispatches order to Mengantar via `GeraiVaultDO` (`Idempotency-Key` required). |
 | `POST /api/v1/shipments/:slug/pay-unpaid` | `shipments:issue` | Completes payment via Mengantar `POST /order/pay-unpaid` after balance top-up. |
 | `POST /api/v1/shipments/:slug/labels` | `shipments:issue` | Body `{ format: label_10x15_with_stub \| label_10x10 \| label_10x15 \| roll_58mm, reprint_reason? }` (no `part` field) → the response body is the PDF (`application/pdf`, 100 mm formats) or the raw ESC/POS bytes (`application/octet-stream`, 58 mm). Increments `print_count` when the **parcel label** is generated (stub-only/receipt-only reprints do not). Second label print requires `reprint_reason`. |
-| `POST /api/v1/bulk-imports` | `shipments:issue` | Body: `sender_id`, `service_code`, `cod_fee_mode` (`none \| buyer_bears_fee \| sender_bears_fee \| cod_all_in`; no `dfod`) and CSV text or rows JSON (≤ 200) → batch id; `GET /api/v1/bulk-imports/:id` returns per-row `ready`/`errors`; `POST /api/v1/bulk-imports/:id/commit` creates INVs for ready rows (queued dispatch; body `{ prohibited_ack: true }`, `Idempotency-Key` required). Same validation as POS (spec 03 §1.3). |
+| `POST /api/v1/bulk-imports` | `shipments:issue` | Body: `sender_id`, `service_code`, `cod_fee_mode` (`none \| buyer_bears_fee \| sender_bears_fee \| cod_all_in`; no `dfod`) and CSV text or rows JSON (≤ 200) → batch id; `GET /api/v1/bulk-imports/:id` returns per-row `ready`/`errors`; `POST /api/v1/bulk-imports/:id/commit` creates INVs for ready rows (queued dispatch; body `{ prohibited_ack: true }`, `Idempotency-Key` required). Same parsing and validation as POS (spec 03 §1.3); a service that does not exist or is off is `422 INVALID_SERVICE`. |
 | `POST /api/v1/labels/bulk` | `shipments:issue` | Body `{ slugs: [...] (1–50), format }` → one merged PDF; rejects > 50 with `422 BULK_LIMIT_EXCEEDED`. |
 | *(not exposed)* | — | Counter payment and sender-payout mutations (`mark_paid`, `void_payment`, `sender_cod_payout`, `void_sender_payout`) are **POS-only** (session + device), never via API keys or MCP, so integrations cannot mark customer money as received. |
 | `GET / POST /api/v1/contacts/senders` | `contacts:*` | Manage `Kontak > Pengirim` (walk-in & reseller masking profiles). `wa_verified_*` is read-only over the API; changing `true_phone` clears it. |
 | `GET / POST /api/v1/contacts/recipients` | `contacts:*` | Manage `Kontak > Penerima` + COD delivery/return stats. |
 | `GET /api/v1/finance/summary` | `finance:read` | Read Dual-Book financial summary and synced Mengantar balance. |
 | `POST /api/v1/finance/sync` | `finance:sync` | Trigger rate-limited on-demand Mengantar `/invoices` sync. |
+| `GET /api/v1/exceptions?bucket=` | `tracking:read` | One of the six `Kendala` buckets (`tidak_bergerak`, `gagal_antar`, `selisih_berat`, `bisa_klaim`, `bertentangan`, `perlu_tindakan` = not issued or outcome unknown) and the count of each. |
+
+### Retries and `Idempotency-Key`
+
+`issue`, `pay-unpaid` and `commit` require an `Idempotency-Key` (8–64 of `A-Za-z0-9_-`). The key is validated, not stored
+and not compared: the guard is the INV or batch itself inside the gerai's own `GeraiVaultDO`, so it also holds for a
+repeat with another key, another API key of the gerai, or `issue_paid_shipment` over MCP.
+
+| Call | Repeat after success | At the same time | After an error |
+|---|---|---|---|
+| `issue` | `200` with the current `state` and `awb`; no second order, no second cap reservation | `409 DISPATCH_IN_PROGRESS` or the `200` | Refused by Mengantar (`422`): nothing was created, so the same key may try again; if the courier refused an order that exists there, a repeat is `409 REFUSED_ORDER_OPEN` (cancel the INV at the counter). Unknown answer: read back first (ADR-0004) |
+| `pay-unpaid` | `200 { state: "issued", awb }`; Mengantar is not paid again | `409 PAY_IN_PROGRESS` or the `200` | `402`: this INV was not paid, so the same key may try again. Unknown answer: read back, never paid blindly |
+| `bulk-imports/:id/commit` | `200` with the number of INVs the first commit created | Same as after success | `409`/`429`: nothing was created, so the same key may try again |
+
+`503 TENANT_NOT_READY` (the gerai's data is being updated) says nothing about the INV or batch: repeat the same call,
+never make a new INV. The `200` of a commit means the INVs exist, not that they are issued: read their AWBs with
+`GET /bulk-imports/:id`, which, like a repeated commit, also restarts a dispatch that has not moved for five minutes.
+
+A key value reused for another INV, batch or gerai acts only on the resource named in the path. `quotes` stores no INV;
+`shipments` and `bulk-imports` take no key: each call makes a new draft or batch, which spends nothing until it is issued
+or committed.
 
 > **Implementation note (TASK-503, 2026-11-16):** the route table in `apps/worker/src/api-v1/index.ts` is the single
 > source for runtime validation, scope checks and `/api/v1/openapi.json` (OpenAPI 3.1 via `z.toJSONSchema`; Scalar
@@ -87,7 +108,7 @@
 - `create_shipment_inv_draft` (`idempotentHint: false`, `shipments:draft` — creates an `INV` draft for counter handover; every call allocates a new INV)
 - `issue_paid_shipment` (`idempotentHint: true`, `destructiveHint: true`, `openWorldHint: true`, `shipments:issue` — gated by `GeraiVaultDO` + daily cap)
 - `get_shipment_by_inv_or_awb` (`readOnlyHint: true`, `tracking:read`)
-- `list_attention_shipments` (`readOnlyHint: true`, `tracking:read` — stuck >48h, undelivery, weight diff, claim expiring)
+- `list_attention_shipments` (`readOnlyHint: true`, `tracking:read` — stuck >48h, undelivery, weight diff, claim expiring, conflicting status, not issued)
 - `list_pending_returns_at_gerai` (`readOnlyHint: true`, `tracking:read`)
 - `get_gerai_financial_analytics` (`readOnlyHint: true`, `finance:read` — synced Mengantar balance, COD pipeline, profit, courier RTS %)
 - `sync_mengantar_finance` (`idempotentHint: true`, `openWorldHint: true`, `finance:sync` — triggers immediate `/invoices` sync)

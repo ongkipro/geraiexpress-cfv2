@@ -9,8 +9,7 @@ import { cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from ".
 import { projectFor } from "../dto/projection"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { escposBytes, labelsPdf, rollLines } from "@gx/thermal-print"
-import { platformOf, enqueue } from "../bulk/service"
-import { rowsFromCsv, validateRow } from "@gx/domain/bulk"
+import { enqueue, parseRows, platformOf } from "../bulk/service"
 import { primaryHost } from "../hostnames/service"
 import { periodFromParams, previousOf, resolvePreset } from "@gx/domain/period"
 import { authenticate, type ApiKeyPrincipal, type Scope } from "./keys"
@@ -30,6 +29,10 @@ interface Route {
   description?: string
   query?: z.ZodObject
   body?: z.ZodType
+  /**
+   * The caller must send an `Idempotency-Key`. The key is not stored: the tenant object issues and pays an INV, and turns
+   * a batch into INVs, at most once whatever key a repeat carries, and the handler answers a repeat with the outcome.
+   */
   idempotent?: boolean
   /** Success status when it is not 200. */
   status?: 201
@@ -283,7 +286,8 @@ export const ROUTES: Route[] = [
       const s = slug.parse(c.params.slug)
       const vault = vaultFor(c.env, c.key.tenantId)
       const d = await vault.shipmentDetail(c.key.tenantId, s, c.actor)
-      if (!d.ok || !d.value) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
+      if (!d.ok) return vaultErr(d)
+      if (!d.value) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
       // The daily Rupiah cap is reserved inside the tenant object, in the same transaction as the dispatch journal
       // (one reservation per INV, kept for held/ambiguous orders, released when non-issue is established).
       const r = await vault.dispatchShipment(c.key.tenantId, s, c.actor, Date.now(), await platformOf(c.env, c.key.tenantId), spendOf(c.key))
@@ -303,8 +307,14 @@ export const ROUTES: Route[] = [
       // Paying a held batch spends Mengantar balance: each held INV counts once against this key's cap (an INV the
       // key issued into a hold already counts).
       const r = await vaultFor(c.env, c.key.tenantId).payUnpaid(c.key.tenantId, s, c.actor, Date.now(), spendOf(c.key))
-      if (!r.ok) return vaultErr(r)
-      return ok(r.value)
+      if (r.ok) return ok(r.value)
+      // A repeat after the payment went through (its answer was lost, or a read-back settled it): the resi, as `/issue`.
+      if (r.error?.code === "NOT_UNPAID_HOLD") {
+        const d = await vaultFor(c.env, c.key.tenantId).shipmentDetail(c.key.tenantId, s, c.actor)
+        const cur = d.ok ? d.value?.shipment : null
+        if (cur?.dispatch_state === "issued") return ok({ state: "issued", awb: cur.awb_number })
+      }
+      return vaultErr(r)
     },
   },
   {
@@ -341,22 +351,11 @@ export const ROUTES: Route[] = [
     response: z.looseObject({ id: z.string() }),
     handler: async (c) => {
       const b = c.body as { sender_id: string; service_code: string; cod_fee_mode: string; csv?: string; rows?: Array<Record<string, string | number>> }
-      let rows: Array<{ raw: Record<string, string>; valid: ReturnType<typeof validateRow> extends infer V ? (V extends { ok: true; row: infer R } ? R : never) | null : never; errors: string[] }>
-      if (b.csv) {
-        const r = rowsFromCsv(b.csv)
-        if (!r.ok) throw new AppError(422, "INVALID_FILE", r.message)
-        rows = r.rows.map((x) => {
-          const v = validateRow(x)
-          return { raw: Object.fromEntries(Object.entries(x).map(([k, val]) => [k, String(val)])), valid: v.ok ? v.row : null, errors: v.ok ? [] : v.errors }
-        })
-      } else if (b.rows?.length) {
-        rows = b.rows.map((x, i) => {
-          const input = { rowNo: i + 1, name: "", phone: "", street: "", areaText: "", postalCode: "", content: "", weightGram: "", lengthCm: "", widthCm: "", heightCm: "", codIdr: "", declaredIdr: "", note: "", ...Object.fromEntries(Object.entries(x).map(([k, v]) => [k, String(v)])) }
-          const v = validateRow(input)
-          return { raw: Object.fromEntries(Object.entries(x).map(([k, val]) => [k, String(val)])), valid: v.ok ? v.row : null, errors: v.ok ? [] : v.errors }
-        })
-      } else throw new AppError(422, "NO_ROWS", "Kirim `csv` atau `rows`.")
-      const r = await vaultFor(c.env, c.key.tenantId).bulkCreate(c.key.tenantId, { senderId: b.sender_id, source: b.csv ? "csv" : "manual", fileName: null, maskPreset: "standar_gerai", codFeeMode: b.cod_fee_mode, serviceCode: b.service_code, actorId: c.actor }, rows)
+      // Same parsing and checks as the counter (spec 03 §1.3).
+      const { source, rows } = parseRows(b.csv ? { csv: b.csv } : { rows: b.rows })
+      const svc = await c.env.DB.prepare("SELECT 1 FROM courier_service_catalog WHERE service_code = ? AND is_active = 1").bind(b.service_code).first()
+      if (!svc) throw new AppError(422, "INVALID_SERVICE", "Layanan ekspedisi ini tidak dikenal atau sedang tidak aktif.", { service_code: "Pakai kode layanan dari POST /quotes." })
+      const r = await vaultFor(c.env, c.key.tenantId).bulkCreate(c.key.tenantId, { senderId: b.sender_id, source, fileName: null, maskPreset: "standar_gerai", codFeeMode: b.cod_fee_mode, serviceCode: b.service_code, actorId: c.actor }, rows)
       if (!r.ok) return vaultErr(r)
       c.exec.waitUntil(enqueue(c.env, { kind: "check", tenant_id: c.key.tenantId, batch_id: r.value.id }))
       return ok({ id: r.value.id }, 201)
@@ -390,6 +389,14 @@ export const ROUTES: Route[] = [
       const r = await vault.bulkMaterialize(c.key.tenantId, id, c.actor, true, spendOf(c.key))
       // Expired rows went back to `pending`: re-check them, as the counter does.
       if (!r.ok && r.error?.code === "QUOTE_EXPIRED") c.exec.waitUntil(enqueue(c.env, { kind: "check", tenant_id: c.key.tenantId, batch_id: id }))
+      // A batch leaves `ready` once and for good, so its INVs are what the first commit made: a repeat answers their number.
+      if (!r.ok && r.error?.code === "BATCH_NOT_READY") {
+        const v = await vault.bulkView(c.key.tenantId, id)
+        // Reading the batch claims its restart (a lost queue message), as `GET /bulk-imports/{id}` does.
+        if (v.ok && v.value?.nudge) c.exec.waitUntil(enqueue(c.env, { kind: v.value.nudge, tenant_id: c.key.tenantId, batch_id: id }))
+        const created = v.ok ? (v.value?.rows.filter((x) => x.state === "created").length ?? 0) : 0
+        if (created > 0) return ok({ created })
+      }
       if (!r.ok) return vaultErr(r)
       c.exec.waitUntil(enqueue(c.env, { kind: "dispatch", tenant_id: c.key.tenantId, batch_id: id }))
       return ok(r.value)
@@ -479,8 +486,8 @@ export const ROUTES: Route[] = [
     method: "GET",
     path: "/exceptions",
     scope: "tracking:read",
-    summary: "Kiriman yang perlu perhatian (tidak bergerak > 48 jam, gagal antar, selisih berat, bisa klaim, status bertentangan)",
-    query: z.object({ bucket: z.enum(["tidak_bergerak", "gagal_antar", "selisih_berat", "bisa_klaim", "bertentangan"]).optional() }),
+    summary: "Kiriman yang perlu perhatian (tidak bergerak > 48 jam, gagal antar, selisih berat, bisa klaim, status bertentangan, gagal terbit atau masih diperiksa)",
+    query: z.object({ bucket: z.enum(["tidak_bergerak", "gagal_antar", "selisih_berat", "bisa_klaim", "bertentangan", "perlu_tindakan"]).optional() }),
     handler: async (c) => {
       const bucket = (c.query.get("bucket") ?? "tidak_bergerak") as "tidak_bergerak"
       const r = await vaultFor(c.env, c.key.tenantId).exceptionsOp(c.key.tenantId, { userId: c.actor, role: "cashier" }, { op: "list", bucket })
@@ -649,7 +656,7 @@ export function openApi(server: string): Record<string, unknown> {
   for (const r of ROUTES) {
     const params = [...r.path.matchAll(/\{(\w+)\}/g)].map((m) => ({ name: m[1], in: "path", required: true, schema: { type: "string" } }))
     const query = r.query ? Object.entries((z.toJSONSchema(r.query) as { properties?: Record<string, unknown>; required?: string[] }).properties ?? {}).map(([name, schema]) => ({ name, in: "query", required: ((z.toJSONSchema(r.query!) as { required?: string[] }).required ?? []).includes(name), schema })) : []
-    const headers = r.idempotent ? [{ name: "Idempotency-Key", in: "header", required: true, schema: { type: "string", pattern: "^[A-Za-z0-9_-]{8,64}$" } }] : []
+    const headers = r.idempotent ? [{ name: "Idempotency-Key", in: "header", required: true, description: "Not stored. Repeat a call whose answer was lost: an INV is issued and paid, and a batch committed, at most once, whatever key the repeat carries.", schema: { type: "string", pattern: "^[A-Za-z0-9_-]{8,64}$" } }] : []
     const op: Record<string, unknown> = {
       operationId: `${r.method.toLowerCase()}${r.path.replace(/\{(\w+)\}/g, "By_$1").replace(/[^A-Za-z0-9]+(\w)/g, (_m, ch: string) => ch.toUpperCase())}`,
       summary: r.summary,
