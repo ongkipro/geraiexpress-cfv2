@@ -1,9 +1,11 @@
 import { normalizePhone08, waNumber } from "@gx/domain/contacts"
 import type { MaskPreset } from "@gx/domain/masking"
+import { courierLabel } from "./status"
 
 export interface ShareProof {
   slug: string
-  courier: string
+  /** The courier itself, not the service name on the quote card (`J&T ECO`): both screens must send the same text. */
+  courierCode: string
   awb: string
   /** Billed at the counter; null = unknown (the line is left out). */
   dueIdr: number | null
@@ -19,7 +21,7 @@ const PAYMENT: Record<string, string> = { paid: "tercatat lunas", unpaid: "belum
 const rupiah = (n: number) => `Rp ${n.toLocaleString("id-ID")}`
 
 /**
- * `Kirim Bukti via WA` (visual 04 §3.2): a wa.me link with a fixed text. It names nobody. A masked INV gets no phone
+ * `Kirim Bukti via WA` (spec 03 §3.2): a wa.me link with a fixed text. It names nobody. A masked INV gets no phone
  * number, so the operator picks the chat (ADR-0005: the true sender is shown only through `Lihat Pengirim Asli`). The
  * gerai's web address names the gerai, so only the two presets that always print the gerai carry the tracking link.
  */
@@ -29,7 +31,7 @@ export function shareProofUrl(p: ShareProof): string {
   const status = PAYMENT[p.paymentStatus]
   const text = [
     `Bukti kiriman INV ${inv}`,
-    `Ekspedisi: ${p.courier}`,
+    `Ekspedisi: ${courierLabel(p.courierCode)}`,
     `Resi: ${p.awb}`,
     p.dueIdr ? `Tagihan di loket: ${rupiah(p.dueIdr)}${status ? ` (${status})` : ""}` : null,
     showsOutlet ? `Lacak paket: https://${p.miniSiteHost}/lacak?q=${inv}` : "Lacak paket dengan nomor resi di situs ekspedisi.",

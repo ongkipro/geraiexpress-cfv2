@@ -857,7 +857,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                   <Fact
                     caption="Bukti untuk pengirim"
                     action={
-                      <AnchorButton variant="outline" size="sm" href={shareProofUrl({ slug: s.slug, courier: courierLabel(s.courier_code), awb: s.awb_number, dueIdr: s.counter_due_idr, paymentStatus: s.counter_payment_status, preset: s.mask_preset, senderPhone: d.sender?.true_phone ?? null, miniSiteHost: w.tenant.miniSiteHost })} target="_blank" rel="noopener noreferrer">
+                      <AnchorButton variant="outline" size="sm" href={shareProofUrl({ slug: s.slug, courierCode: s.courier_code, awb: s.awb_number, dueIdr: s.counter_due_idr, paymentStatus: s.counter_payment_status, preset: s.mask_preset, senderPhone: d.sender?.true_phone ?? null, miniSiteHost: w.tenant.miniSiteHost })} target="_blank" rel="noopener noreferrer">
                         <MessageCircleIcon aria-hidden /> Kirim Bukti via WA
                       </AnchorButton>
                     }

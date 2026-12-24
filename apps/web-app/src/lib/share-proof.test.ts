@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { shareProofUrl, type ShareProof } from "./share-proof"
 
-const base: ShareProof = { slug: "8k4m2p7", courier: "J&T Express", awb: "JT0000000001", dueIdr: 12500, paymentStatus: "paid", preset: "standar_gerai", senderPhone: "081200000001", miniSiteHost: "gerai-contoh.geraimitra.com" }
+const base: ShareProof = { slug: "8k4m2p7", courierCode: "JT", awb: "JT0000000001", dueIdr: 12500, paymentStatus: "paid", preset: "standar_gerai", senderPhone: "081200000001", miniSiteHost: "gerai-contoh.geraimitra.com" }
 const open = (p: Partial<ShareProof> = {}) => {
   const u = new URL(shareProofUrl({ ...base, ...p }))
   return { to: u.pathname, text: u.searchParams.get("text") }

@@ -40,7 +40,7 @@ interface Claim { slug: string; senderId: string; recipientId: string; destinati
 type Method = "qris" | "tunai" | "transfer" | "later"
 type Recipient = Contact & { mengantar_area_id?: string | null }
 interface Score { state: "ok" | "forbidden" | "limited" | "unavailable" | "invalid"; grade?: string | null; approximate?: boolean; total?: number; rts?: number }
-interface Issued { slug: string; state: string; awb: string | null; courier: string; paid: boolean; dueIdr: number; senderId: string | null; cash: Cash | null; preset: MaskPreset; senderPhone: string | null }
+interface Issued { slug: string; state: string; awb: string | null; courier: string; courierCode: string; paid: boolean; dueIdr: number; senderId: string | null; cash: Cash | null; preset: MaskPreset; senderPhone: string | null }
 /** A cash payment recorded on this screen: what the counter must hand back. */
 interface Cash { receivedIdr: number; changeIdr: number }
 
@@ -601,7 +601,7 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRe
         if (superseded()) return
         if (["issued", "provider_unpaid_hold", "issuing_in_flight", "reconciliation_needed"].includes(cur.shipment.dispatch_state)) {
           const d = await api<{ state: string; awb: string | null }>(`/shipments/${inv.slug}/dispatch`, { body: {} })
-          setIssued({ slug: inv.slug, state: d.state, awb: d.awb, courier: sel.card.name, paid: cur.shipment.counter_payment_status === "paid", dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset: cur.shipment.mask_preset, senderPhone: cur.sender?.true_phone ?? null })
+          setIssued({ slug: inv.slug, state: d.state, awb: d.awb, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: cur.shipment.counter_payment_status === "paid", dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset: cur.shipment.mask_preset, senderPhone: cur.sender?.true_phone ?? null })
           return
         }
         if (cur.shipment.counter_payment_status === "paid") inv = { ...inv, paid: true }
@@ -617,7 +617,7 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRe
         setFrozen(inv)
       }
       const d = await api<{ state: string; awb: string | null }>(`/shipments/${inv.slug}/dispatch`, { body: {} })
-      setIssued({ slug: inv.slug, state: d.state, awb: d.awb, courier: sel.card.name, paid: inv.paid, dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset, senderPhone: sender?.true_phone ?? null })
+      setIssued({ slug: inv.slug, state: d.state, awb: d.awb, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: inv.paid, dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset, senderPhone: sender?.true_phone ?? null })
     } catch (err) {
       if (err instanceof ApiError) {
         setErrors(err.body.field_errors)
