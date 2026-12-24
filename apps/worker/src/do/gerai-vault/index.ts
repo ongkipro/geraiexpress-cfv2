@@ -1731,9 +1731,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
     const at = Date.now()
     const cat = (item?.statusCategory ?? item?.status ?? "").toUpperCase()
-    // An unlisted order after a DELETE that was not refused is deleted. A CANCELED read-back cannot say who canceled: a
-    // definitive refusal of our DELETE never finishes the cancel, and a courier-canceled order needs our accepted DELETE.
-    if (!refusedByProvider && (unlisted || (item && !courierCanceled && (cat === "CANCELED" || cat === "CANCELLED")))) return await finished(at)
+    // Only an unlisted order after a DELETE that was not refused is deleted (DEC-284). One still listed as CANCELED was
+    // canceled by the courier and not refunded: it needs our accepted DELETE, so the next press sends it (again).
+    if (!refusedByProvider && unlisted) return await finished(at)
     // A courier-canceled order whose DELETE was not confirmed stays unresolved (refused: as before; ambiguous: unknown).
     const known = item !== null && !(courierCanceled && !refusedByProvider)
     this.ctx.storage.transactionSync(() => {
@@ -1747,9 +1747,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (seen?.kind === "issued" || seen?.kind === "unpaid") recordOutcome(sql, slug, "", seen, latestQuote(sql, slug)?.cod_fee_idr ?? 0, at)
       else if (seen?.kind === "rejected" && s.status !== "draft") this.recordRefused(slug, "", seen, at)
       else if (seen?.kind === "rejected") setDispatchStatus(sql, slug, "draft", at, { dispatch_state: "failed" })
+      if (seen?.kind === "issued") this.scheduleFinanceSync(at)
     })
+    await this.armOutbox()
     if (!known) return { ok: false, error: { status: 503, code: "CANCEL_UNKNOWN", message: "Hasil pembatalan belum pasti. Sistem akan memeriksa ulang; jangan kirim paket ini dulu." } }
-    // Nothing was refused: the earlier request did not reach Mengantar (or did not apply) and the order is still active.
+    // Nothing was refused: the earlier request did not reach Mengantar (or did not apply) and the order is still listed.
+    if (!refusedByProvider && (cat === "CANCELED" || cat === "CANCELLED")) return { ok: false, error: { status: 409, code: "CANCEL_NOT_APPLIED", message: "Kurir sudah membatalkan kiriman ini, tetapi pembatalan di Mengantar belum selesai. Tekan Batalkan sekali lagi untuk menyelesaikannya." } }
     if (!refusedByProvider) return { ok: false, error: { status: 409, code: "CANCEL_NOT_APPLIED", message: "Pembatalan belum diterapkan di Mengantar; kiriman masih aktif. Tekan Batalkan sekali lagi bila masih ingin membatalkan." } }
     return { ok: false, error: { status: 409, code: "CANCEL_REFUSED", message: "Mengantar menolak pembatalan. Kiriman mungkin sudah dijemput kurir; periksa status terbarunya." } }
   }
