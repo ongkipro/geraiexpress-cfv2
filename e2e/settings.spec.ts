@@ -2,7 +2,7 @@ import { expect, test } from "./fixtures"
 import { APP, lastMail, uniqueEmail } from "./helpers"
 
 // TASK-310: settings sub-menu, Save bar only when dirty, NPWP masked after save, Akun Saya sessions list.
-test("Pengaturan dan Akun Saya", async ({ page, context, request }) => {
+test("Pengaturan dan Akun Saya", async ({ page, context, request }, info) => {
   const email = uniqueEmail("e2e-atur")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -22,6 +22,31 @@ test("Pengaturan dan Akun Saya", async ({ page, context, request }) => {
   await expect(page.getByText("Tersimpan: •••••••••••1234")).toBeVisible()
   await expect(page.getByText("Ada perubahan belum disimpan")).toHaveCount(0)
   await expect(page.locator("body")).not.toContainText("012345678901234")
+
+  // A rejected save brings the wrong field into view and focus; `Batal` restores the saved form.
+  const nib = page.getByLabel("NIB", { exact: true })
+  await nib.fill("123")
+  await page.getByRole("button", { name: "Simpan" }).click()
+  await expect(page.getByText("NIB terdiri dari 13 angka.")).toBeInViewport()
+  await expect(nib).toBeFocused()
+  await page.getByRole("button", { name: "Batal", exact: true }).click()
+  await expect(nib).toHaveValue("")
+  await expect(page.getByText("NIB terdiri dari 13 angka.")).toHaveCount(0)
+
+  // Unsaved edits survive another settings page (visual 08 §2.4 rule 3); a typed NPWP does not.
+  if (info.project.name === "desktop-1280") {
+    const rail = page.locator("[data-settings-rail]")
+    await page.getByLabel("Nama merek").fill("Atur Kirim")
+    await page.getByLabel("Ganti NPWP").fill("01.234.567.8-901.299")
+    await rail.getByRole("link", { name: /Packing & Biaya/ }).click()
+    await expect(page.getByRole("heading", { name: "Packing & Biaya", level: 1 })).toBeVisible()
+    await rail.getByRole("link", { name: /Data Usaha/ }).click()
+    await expect(page.getByLabel("Nama merek")).toHaveValue("Atur Kirim")
+    await expect(page.getByLabel("Ganti NPWP")).toHaveValue("")
+    await expect(page.getByText("Ada perubahan belum disimpan")).toBeVisible()
+    await page.getByRole("button", { name: "Batal", exact: true }).click()
+    await expect(page.getByText("Ada perubahan belum disimpan")).toHaveCount(0)
+  }
 
   // Headless Chrome cannot open the system print dialog; a real print() in the test-print iframe can stall the page and
   // swallow the next click. Stub it in every frame (init scripts also run in the srcdoc print iframes).

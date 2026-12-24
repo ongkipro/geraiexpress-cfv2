@@ -9,7 +9,7 @@ import { api, ApiError } from "../../../lib/api"
 import { deviceDensity, FORMAT_LABEL, PAPER_HINT, setDeviceDensity, type Format } from "../../../print/print"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { ErrorState, LoadingState } from "../../../shell/states"
-import { Notice, readSettingsCache, SaveBar, SettingsLayout, useSettingsForm, writeSettingsCache, type SettingsView } from "../index/shared"
+import { readSettingsCache, SaveBar, SettingsLayout, useSettingsForm, writeSettingsCache, type SettingsView } from "../index/shared"
 import { ChoiceGroup, SectionCard, ToggleRow } from "../../../components/admin/page"
 import { LabelPreview } from "./preview"
 
@@ -137,7 +137,7 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
                   <FieldLabel htmlFor="remark">Catatan video unboxing (di label)</FieldLabel>
                   <span className="text-xs text-muted-foreground tabular-nums" aria-hidden>{f.unboxingRemark.length}/50</span>
                 </div>
-                <Input id="remark" value={f.unboxingRemark} maxLength={50} onChange={(e) => set({ unboxingRemark: e.target.value })} />
+                <Input id="remark" aria-invalid={s.fields.unboxingRemark ? true : undefined} value={f.unboxingRemark} maxLength={50} onChange={(e) => set({ unboxingRemark: e.target.value })} />
                 {s.fields.unboxingRemark ? <FieldError>{s.fields.unboxingRemark}</FieldError> : <FieldDescription>Maksimal 50 karakter. Kosongkan untuk menyembunyikan baris ini di label paket.</FieldDescription>}
               </Field>
             </div>
@@ -163,7 +163,6 @@ function ReceiptForm({ density }: { density: "normal" | "tebal" }) {
           onCheckedChange={(v) => set({ showCommission: v })}
         />
       </SectionCard>
-      <Notice msg={s.msg} />
       <SaveBar dirty={s.dirty} pending={s.pending} onCancel={s.cancel} onSave={s.save} />
     </>
   )

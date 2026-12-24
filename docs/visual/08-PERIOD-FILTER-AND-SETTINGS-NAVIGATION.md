@@ -179,7 +179,7 @@ on `/kasir` uses the same bound.
 | `/pengaturan/printer` | Operasional | O K | This device's printer (local, Kasir allowed) and density; `QRIS Loket (Layar Pelanggan)` card — outlet static QRIS image upload/replace/delete (owner, instant, PNG/JPG/WEBP ≤ 2 MB, delete confirms; Kasir read-only, TASK-701); outlet default label format: `10×15 · Paket + Bukti` / `10×10 · Paket saja` / `10×15 · Paket saja` / 58 mm roll (DEC-224, owner); receipt/stub content incl. `Catatan video unboxing` (0–50 chars, empty hides it) and `Tampilkan komisi di Cek Ongkir Cepat` (owner-only switch, default off) — fields in spec 01 §2.4 (owner) | Device part instant; receipt part Save bar |
 | `/pengaturan/label-privasi` | Operasional | O | `Aktifkan masking label` switch; presets the counter may offer (`Standar Gerai` always; `Dropship Toko`, `Privasi Penerima COD`, `Full Nama Gerai` optional); default preset; mask recipient phone on COD by default (DEC-231). Disabled with an explanation when the Super Admin kill-switch is off | Save bar |
 | `/pengaturan/packing` | Operasional | O | Packing add-on catalogue (Plastik, Bubble, Kardus S/M/L) with price; optional `Biaya Layanan Loket` (`Aktifkan` switch + default amount `Rp1.000–Rp200.000`, Non-COD and COD Ongkir only, printed as its own line — DEC-225) | Save bar |
-| `/pengaturan/anggota` | Akun & Akses | O | Members table, invite Kasir (email), revoke, last activity; switch `Kasir boleh bayar COD` (spec 03 §1.2) | Row actions with confirm |
+| `/pengaturan/anggota` | Akun & Akses | O | Members table, invite Kasir (email), cancel an open invitation (`Batalkan Undangan`), revoke, last activity; switch `Kasir boleh bayar COD` (spec 03 §1.2) | Row actions with confirm |
 | `/pengaturan/mengantar` | Akun & Akses | O | Connection status with `Periksa Status` (`POST /settings/mengantar/poll`, 3 per minute), own API key (BYOK) with `Sinkronkan API Key` (`POST /settings/mengantar/sync-key`, 3 per minute), and the webhook form (copy URL + paste secret, PR-02b) collapsed under `Opsi Lanjutan: Webhook Real-Time Mengantar (Opsional)`. Statuses arrive by hourly polling with no setup; there is no pickup `area_id` field | Save bar (secret only) |
 | `/pengaturan/api-mcp` | Akun & Akses | O | Keys table (name, scopes, last used), `Buat Kunci` dialog (shown once), revoke, links to `/api/v1/docs` and `/mcp` | Dialog per action |
 
@@ -192,6 +192,9 @@ Kasir sees only `Printer & Struk` (device part); every other route returns the 4
    prevents a mistake.
 2. Never mix instant toggles and Save in one `Card` (Pajamas/Shopify rule in `admin-product-ux`).
 3. Save bar appears only when the form is dirty; closing or reloading a dirty page triggers the browser's own leave prompt (`beforeunload`); there is no in-app `Buang perubahan?` dialog.
+   Opening another page inside the app keeps the unsaved edits in memory (per gerai and form, never the typed NPWP) and
+   the save bar is back on return; `Simpan`, `Batal` or a reload clears them. A save answers with a toast at the top, and
+   a rejected one scrolls to the first wrong field.
 4. Danger actions (revoke key, remove member, disconnect Mengantar) sit in a separate `Zona berbahaya` card at the
    bottom with a confirm dialog that names the object.
 5. Status hints in the menu (⚠) only for something that blocks operation (webhook inactive, printer missing,

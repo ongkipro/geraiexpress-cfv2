@@ -1,4 +1,5 @@
 import { createContext, Suspense, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react"
+import { toast } from "sonner"
 import { Link, Navigate, Outlet, useRouterState } from "@tanstack/react-router"
 import { ArrowLeftIcon, Building2Icon, ChevronRightIcon, GlobeIcon, KeyRoundIcon, PackageIcon, PrinterIcon, ShieldIcon, StoreIcon, TruckIcon, UsersIcon, WebhookIcon, type LucideIcon } from "lucide-react"
 import { cn } from "cn"
@@ -8,6 +9,8 @@ import { Skeleton } from "../../../components/ui/skeleton"
 import { FormAlert } from "../../../components/auth/auth-card"
 import { isOwner, refreshCounterStatus, useWorkspace, type Workspace } from "../../../shell/workspace"
 import { api, ApiError } from "../../../lib/api"
+import { focusFirstInvalid } from "../../../lib/focus-invalid"
+import { clearDraft, readDraft, useDraft } from "./draft"
 
 // Tenant-scoped in-memory stale-while-revalidate cache so switching between Pengaturan sub-pages never flashes blank
 // skeletons while background revalidation keeps data fresh.
@@ -235,24 +238,35 @@ export function Notice({ msg }: { msg: { tone: "safe" | "danger"; text: string }
   return msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null
 }
 
+// A save's result is a toast (DEC-236): the page end can be several screens below the edited field. It sits at the top so
+// it never covers the save bar.
+export const saveOk = (text: string) => void toast.success(text, { position: "top-center" })
+export const saveFailed = (text: string) => void toast.error(text, { position: "top-center" })
+
 /**
  * One owner settings form: loads `/settings`, keeps a saved copy and an editable copy (dirty = they differ), posts the
- * form to `/settings/<endpoint>` and adopts the server's answer. Field errors come back keyed by field name.
+ * form to `/settings/<endpoint>` and adopts the server's answer. Field errors come back keyed by field name; the first one is scrolled into view.
+ * Unsaved edits survive opening another page (`draft.ts`); `strip` blanks what must not be kept.
  */
-export function useSettingsForm<T>(pick: (s: SettingsView) => T, endpoint: string, toBody: (f: T) => unknown = (f) => f) {
+export function useSettingsForm<T>(pick: (s: SettingsView) => T, endpoint: string, toBody: (f: T) => unknown = (f) => f, strip?: (f: T) => T) {
   const w = useWorkspace()
   const cacheKey = `settings:${w.tenant.id}`
+  const draftKey = `${cacheKey}:${endpoint}`
   const [{ saved, form }, setPair] = useState<{ saved: T | null; form: T | null }>(() => {
     const initial = readSettingsCache<SettingsView>(cacheKey)
     if (!initial) return { saved: null, form: null }
     const p = pick(initial)
-    return { saved: p, form: p }
+    return { saved: p, form: readDraft<T>(draftKey) ?? p }
   })
   const [error, setError] = useState<string | null>(null)
   const [fields, setFields] = useState<Record<string, string>>({})
-  const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
   const [pending, setPending] = useState(false)
   const gen = useRef(0)
+  useDraft(draftKey, saved, form, strip)
+  // `fields` only gets entries from a rejected save, so this never moves the page while the owner types.
+  useEffect(() => {
+    if (Object.keys(fields).length) focusFirstInvalid(document.querySelector("main"))
+  }, [fields])
   const load = useCallback(() => {
     const mine = ++gen.current
     api<SettingsView>("/settings")
@@ -283,33 +297,34 @@ export function useSettingsForm<T>(pick: (s: SettingsView) => T, endpoint: strin
   const setForm = useCallback((next: T | null) => setPair((prev) => ({ ...prev, form: next })), [])
   /** Merge onto the latest form, never a render's copy: two patches in one event (area, then postal code) both land. */
   const patchForm = useCallback((p: Partial<T>) => setPair((prev) => (prev.form ? { ...prev, form: { ...prev.form, ...p } } : prev)), [])
-  const cancel = useCallback(() => setPair((prev) => ({ ...prev, form: prev.saved })), [])
+  const cancel = useCallback(() => {
+    setPair((prev) => ({ ...prev, form: prev.saved }))
+    setFields({})
+  }, [])
   async function save() {
     if (!form || pending) return
     const mine = ++gen.current
     setPending(true)
-    setMsg(null)
     setFields({})
     try {
       const s = await api<SettingsView>(`/settings/${endpoint}`, { body: toBody(form) })
+      // Also when the owner has already opened another page: the edits are stored, so no draft may come back.
+      clearDraft(draftKey)
+      saveOk("Perubahan tersimpan.")
       if (mine !== gen.current) return
       writeSettingsCache(cacheKey, s)
       refreshCounterStatus()
       const picked = pick(s)
       setPair({ saved: picked, form: picked })
-      setMsg({ tone: "safe", text: "Perubahan tersimpan." })
     } catch (e) {
-      if (mine !== gen.current) return
-      if (e instanceof ApiError) {
-        setFields(e.body.field_errors ?? {})
-        setMsg({ tone: "danger", text: e.body.message })
-      } else setMsg({ tone: "danger", text: "Gagal menyimpan. Coba lagi." })
+      saveFailed(e instanceof ApiError ? e.body.message : "Gagal menyimpan. Coba lagi.")
+      if (mine === gen.current && e instanceof ApiError) setFields(e.body.field_errors ?? {})
     } finally {
       if (mine === gen.current) setPending(false)
     }
   }
   const dirty = form !== null && JSON.stringify(form) !== JSON.stringify(saved)
-  return { saved, form, setForm, patchForm, error, fields, msg, pending, dirty, load, save, cancel }
+  return { saved, form, setForm, patchForm, error, fields, pending, dirty, load, save, cancel }
 }
 
 export interface SettingsView {

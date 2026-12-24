@@ -6,7 +6,8 @@ import { api, ApiError } from "../../../lib/api"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
 import { CalloutAlert, ChoiceGroup, SectionCard, ToggleRow } from "../../../components/admin/page"
-import { readSettingsCache, SaveBar, SettingsLayout, writeSettingsCache } from "../index/shared"
+import { clearDraft, readDraft, useDraft } from "../index/draft"
+import { readSettingsCache, SaveBar, saveFailed, saveOk, SettingsLayout, writeSettingsCache } from "../index/shared"
 
 // Pengaturan › Label & Privasi (DEC-231, visual 08 §2.3): masking on/off, offered presets, default preset, mask
 // recipient phone on COD by default. Disabled with an explanation when the Super Admin kill-switch is off.
@@ -18,12 +19,12 @@ export function LabelPrivasiPage() {
   const cacheKey = `masking:${w.tenant.id}`
   const [{ saved, form }, setPair] = useState<{ saved: Settings | null; form: Settings | null }>(() => {
     const initial = readSettingsCache<Settings>(cacheKey)
-    return { saved: initial, form: initial }
+    return { saved: initial, form: (initial && readDraft<Settings>(cacheKey)) ?? initial }
   })
   const [error, setError] = useState<string | null>(null)
-  const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
   const [pending, setPending] = useState(false)
   const gen = useRef(0)
+  useDraft(cacheKey, saved, form)
   const load = useCallback(() => {
     const mine = ++gen.current
     api<Settings>("/settings/masking")
@@ -59,16 +60,15 @@ export function LabelPrivasiPage() {
     if (pending) return
     const mine = ++gen.current
     setPending(true)
-    setMsg(null)
     try {
       const s = await api<Settings>("/settings/masking", { body: { offered: form!.offered, presetsEnabled: form!.presetsEnabled, defaultPreset: form!.defaultPreset, maskRecipientOnCod: form!.maskRecipientOnCod, dropshipperSync: form!.dropshipperSync } })
+      clearDraft(cacheKey)
+      saveOk("Pengaturan label tersimpan.")
       if (mine !== gen.current) return
       writeSettingsCache(cacheKey, s)
       setPair({ saved: s, form: s })
-      setMsg({ tone: "safe", text: "Pengaturan label tersimpan." })
     } catch (err) {
-      if (mine !== gen.current) return
-      setMsg({ tone: "danger", text: err instanceof ApiError ? err.body.message : "Gagal menyimpan." })
+      saveFailed(err instanceof ApiError ? err.body.message : "Gagal menyimpan. Coba lagi.")
     } finally {
       if (mine === gen.current) setPending(false)
     }
@@ -108,7 +108,6 @@ export function LabelPrivasiPage() {
           {form.dropshipperSync && form.dropshipperState === "disabled" ? <div className="mt-3"><CalloutAlert title="Mengantar menolak">Fitur Dropshipper belum aktif di akun ini. Aktifkan di Seller Web Mengantar.</CalloutAlert></div> : null}
         </ToggleRow>
       </SectionCard>
-      {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
       <SaveBar dirty={dirty} pending={pending} onCancel={() => setPair((prev) => ({ ...prev, form: prev.saved }))} onSave={save} />
     </SettingsLayout>
   )

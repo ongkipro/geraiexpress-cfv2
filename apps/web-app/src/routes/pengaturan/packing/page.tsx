@@ -6,7 +6,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "../../../compon
 import { Input } from "../../../components/ui/input"
 import { Switch } from "../../../components/ui/switch"
 import { ErrorState, LoadingState } from "../../../shell/states"
-import { Notice, SaveBar, SettingsLayout, useSettingsForm, type SettingsView } from "../index/shared"
+import { SaveBar, SettingsLayout, useSettingsForm, type SettingsView } from "../index/shared"
 
 // Pengaturan › Packing & Biaya (visual 08 §2.3, DEC-225): packing catalogue (outlet-kept) and the optional
 // `Biaya Layanan Loket` (Rp1.000–Rp200.000, Non-COD and COD Ongkir only, printed as its own line).
@@ -52,11 +52,11 @@ export function PackingPage() {
                     <TableRow key={it.id ?? `new-${i}`} className="align-top hover:bg-transparent">
                       <TableCell className="pl-5">
                         <Input aria-label={`Nama item ${i + 1}`} aria-invalid={err(`items.${i}.name`) ? true : undefined} value={it.name} placeholder="Bubble wrap" onChange={(e) => setItem(i, { name: e.target.value })} />
-                        {err(`items.${i}.name`) ? <p className="mt-1 text-xs text-danger">{err(`items.${i}.name`)}</p> : null}
+                        {err(`items.${i}.name`) ? <FieldError className="mt-1 text-xs">{err(`items.${i}.name`)}</FieldError> : null}
                       </TableCell>
                       <TableCell>
                         <Input aria-label={`Harga item ${i + 1} (Rp)`} aria-invalid={err(`items.${i}.priceIdr`) ? true : undefined} inputMode="numeric" className="text-right tabular-nums" value={it.priceIdr.toLocaleString("id-ID")} onChange={(e) => setItem(i, { priceIdr: digits(e.target.value) })} />
-                        {err(`items.${i}.priceIdr`) ? <p className="mt-1 text-xs text-danger">{err(`items.${i}.priceIdr`)}</p> : null}
+                        {err(`items.${i}.priceIdr`) ? <FieldError className="mt-1 text-xs">{err(`items.${i}.priceIdr`)}</FieldError> : null}
                       </TableCell>
                       <TableCell className="text-center"><span className="inline-flex h-9 items-center"><Switch aria-label={`Aktifkan ${it.name || `item ${i + 1}`}`} checked={it.active} onCheckedChange={(v) => setItem(i, { active: v })} /></span></TableCell>
                       <TableCell className="pr-5 text-right"><Button variant="ghost" size="icon" aria-label={`Hapus ${it.name || `item ${i + 1}`}`} onClick={() => remove(i)}><Trash2Icon aria-hidden /></Button></TableCell>
@@ -71,13 +71,13 @@ export function PackingPage() {
                 <li key={it.id ?? `m-${i}`} className="flex flex-col gap-3 px-4 py-3">
                   <Field data-invalid={err(`items.${i}.name`) ? true : undefined}>
                     <FieldLabel htmlFor={`pk-n-${i}`}>Nama item</FieldLabel>
-                    <Input id={`pk-n-${i}`} value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} />
+                    <Input id={`pk-n-${i}`} aria-invalid={err(`items.${i}.name`) ? true : undefined} value={it.name} onChange={(e) => setItem(i, { name: e.target.value })} />
                     {err(`items.${i}.name`) ? <FieldError>{err(`items.${i}.name`)}</FieldError> : null}
                   </Field>
                   <div className="flex items-end gap-3">
                     <Field className="flex-1" data-invalid={err(`items.${i}.priceIdr`) ? true : undefined}>
                       <FieldLabel htmlFor={`pk-p-${i}`}>Harga (Rp)</FieldLabel>
-                      <Input id={`pk-p-${i}`} inputMode="numeric" className="tabular-nums" value={it.priceIdr.toLocaleString("id-ID")} onChange={(e) => setItem(i, { priceIdr: digits(e.target.value) })} />
+                      <Input id={`pk-p-${i}`} aria-invalid={err(`items.${i}.priceIdr`) ? true : undefined} inputMode="numeric" className="tabular-nums" value={it.priceIdr.toLocaleString("id-ID")} onChange={(e) => setItem(i, { priceIdr: digits(e.target.value) })} />
                       {err(`items.${i}.priceIdr`) ? <FieldError>{err(`items.${i}.priceIdr`)}</FieldError> : null}
                     </Field>
                     <label className="flex h-11 items-center gap-2 text-sm">Aktif <Switch checked={it.active} onCheckedChange={(v) => setItem(i, { active: v })} /></label>
@@ -94,13 +94,12 @@ export function PackingPage() {
           {f.serviceFeeEnabled ? (
             <Field className="mt-3 w-full sm:w-56" data-invalid={s.fields.serviceFeeIdr ? true : undefined}>
               <FieldLabel htmlFor="fee">Nominal bawaan (Rp)</FieldLabel>
-              <Input id="fee" inputMode="numeric" className="tabular-nums" value={(f.serviceFeeIdr ?? 0).toLocaleString("id-ID")} onChange={(e) => s.setForm({ ...f, serviceFeeIdr: digits(e.target.value) })} />
+              <Input id="fee" aria-invalid={s.fields.serviceFeeIdr ? true : undefined} inputMode="numeric" className="tabular-nums" value={(f.serviceFeeIdr ?? 0).toLocaleString("id-ID")} onChange={(e) => s.setForm({ ...f, serviceFeeIdr: digits(e.target.value) })} />
               {s.fields.serviceFeeIdr ? <FieldError>{s.fields.serviceFeeIdr}</FieldError> : <FieldDescription>Rp1.000–Rp200.000.</FieldDescription>}
             </Field>
           ) : null}
         </ToggleRow>
       </SectionCard>
-      <Notice msg={s.msg} />
       <SaveBar dirty={s.dirty} pending={s.pending} onCancel={s.cancel} onSave={s.save} />
     </SettingsLayout>
   )
