@@ -49,7 +49,7 @@ infra/partner-relay/*
 | `apps/web-owner/src/*` | 8 |
 | `apps/web-owner/src/routes/*` | 8 |
 | `packages/*` | 5 |
-| `packages/*/src/*` | 30 |
+| `packages/*/src/*` | 31 |
 | `packages/db/migrations/*` | 2 |
 | `scripts/*` | 8 |
 | `infra/partner-relay/*` | 7 |
@@ -247,6 +247,7 @@ infra/partner-relay/*
 - [packages/thermal-print/src/manifest.ts](packages/thermal-print/src/manifest.ts): A4 `Surat Jalan` PDF.
 - [packages/thermal-print/src/pdf.ts](packages/thermal-print/src/pdf.ts): Minimal vector PDF writer at exact physical size.
 - [packages/thermal-print/src/code128.ts](packages/thermal-print/src/code128.ts): Code 128 B/C module widths.
+- [packages/thermal-print/src/poster.ts](packages/thermal-print/src/poster.ts): A4/A5 counter QR poster for the mini-site.
 - [packages/thermal-print/src/qr-svg.ts](packages/thermal-print/src/qr-svg.ts): QR as one inline SVG path.
 - [packages/thermal-print/src/courier-marks.ts](packages/thermal-print/src/courier-marks.ts): 1-bit vector courier marks.
 
