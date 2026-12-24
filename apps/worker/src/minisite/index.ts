@@ -46,6 +46,9 @@ function altPage(env: Env, c: Ctx, path: string): string | null {
   return `${env.GX_ENV === "local" ? "http" : "https"}://${platformHostOf(env, c.tenantSlug)}${port}${path}`
 }
 
+/** The tracking page there. ADR-0005: never for a dropship shipment, because the gerai's slug would name the outlet. */
+const altTrack = (env: Env, c: Ctx, t: PublicTrack): string | null => (t.maskedOutlet ? null : altPage(env, c, `/lacak?q=${t.inv.toUpperCase()}`))
+
 /** Routed, active gerai without a public profile yet (no outlet, or the object is not provisioned): a neutral page. */
 async function preparing(env: Env, c: Ctx): Promise<Response> {
   const t = await env.DB.prepare("SELECT name FROM tenants WHERE id = ?").bind(c.tenantId).first<{ name: string }>()
@@ -345,7 +348,7 @@ async function lacak(env: Env, c: Ctx, request: Request, url: URL): Promise<Resp
       status = 429
     } else {
       const t = await vaultFor(env, c.tenantId).minisiteTrack(c.tenantId, q)
-      if (t.ok && t.value) result = trackBody((found = t.value), shareHost, undefined, undefined, s.turnstileSiteKey, altPage(env, c, `/lacak?q=${t.value.inv.toUpperCase()}`))
+      if (t.ok && t.value) result = trackBody((found = t.value), shareHost, undefined, undefined, s.turnstileSiteKey, altTrack(env, c, t.value))
       else {
         result = `<p class="err" role="alert">Kiriman tidak ditemukan di gerai ini. Periksa kembali nomor INV atau resi.</p>`
         status = 404
@@ -366,7 +369,7 @@ async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Pro
   const k = s.turnstileSiteKey
   const found = t.value
   const shareHost = c.canonicalHost ?? c.host
-  const alt = altPage(env, c, `/lacak?q=${found.inv.toUpperCase()}`)
+  const alt = altTrack(env, c, found)
   const view = (body: string, status = 200) => html(page(trackWa(s, found), trackPage(found.inv.toUpperCase(), body), TURNSTILE_SCRIPT(k)), status)
   if (!lim.allowed) return view(trackBody(t.value, shareHost, undefined, "Terlalu banyak percobaan dari jaringan ini. Coba lagi nanti.", k, alt), 429)
   // The recipient-name gate is a human check too (no scripted guessing across INVs).

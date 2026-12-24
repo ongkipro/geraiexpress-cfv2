@@ -151,6 +151,10 @@ describe("mini-site", () => {
     const plain = await (await get(`${t.base}/lacak?q=${slug}`)).text()
     for (const x of OUTLET.filter((x) => x !== "/logo?v=")) expect(plain, x).toContain(x)
     expect(plain).toContain('<span class="mark mono" aria-hidden="true">GB</span>')
+    // On the gerai's own domain the 4-digit gate links to the tenant-zone page (Turnstile way out).
+    await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, created_at, activated_at, probe_ok_at) VALUES ('kirim.tokonetral.id', ?1, 'custom', 'primary', 'active', 1, 1, 1)").bind(t.tenantId).run()
+    const own = "http://kirim.tokonetral.id"
+    expect(await (await get(`${own}/lacak?q=${slug}`)).text()).toContain(`href="http://msmasked.geraimitra.localhost/lacak?q=${slug.toUpperCase()}"`)
     // Dropship label: nothing of the outlet, on the result and on the unlock response.
     await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET mask_preset = 'dropship_toko' WHERE slug = ?", slug))
     const masked = await get(`${t.base}/lacak?q=${slug}`)
@@ -163,6 +167,13 @@ describe("mini-site", () => {
       expect(h).toContain('<span class="mark mono" aria-hidden="true">#</span>')
       expect(h).toContain("<title>Lacak Paket</title>")
       for (const x of OUTLET) expect(h, x).not.toContain(x)
+    }
+    // Nor its slug on the own domain, before or after a refused human check.
+    const refused = await postForm(`${own}/lacak/${slug}/buka`, { last4: "8821" })
+    expect(refused.status).toBe(400)
+    for (const h of [await (await get(`${own}/lacak?q=${slug}`)).text(), await refused.text()]) {
+      expect(h).toContain('name="last4"')
+      expect(h).not.toContain("msmasked")
     }
     expect(await (await get(`${t.base}/`)).text()).toContain("<h1>Gerai Berkah Jaya</h1>")
   })

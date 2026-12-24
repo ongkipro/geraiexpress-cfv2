@@ -147,6 +147,7 @@ const ACTION_LABEL: Record<string, string> = {
   "tenant.masking": "Izin masking diubah",
   "tenant.custom_domain": "Izin domain sendiri diubah",
   "tenant.onboarding_retry": "Pendaftaran seller diulang",
+  "tenant.registration_correct": "Data akun Mengantar diperbaiki pemilik",
   "tenant.sync_recheck": "Gerai disinkronkan ulang",
   "seller_key.rotate": "Rotasi kunci seller dijalankan",
   "seller_key.resolve": "Rotasi tertunda diperiksa",
