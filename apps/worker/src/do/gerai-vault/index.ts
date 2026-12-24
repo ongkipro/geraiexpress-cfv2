@@ -1603,7 +1603,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     this.adoptInterrupted(now)
-    const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; counter_payment_status: string; mengantar_order_code: string | null; mengantar_order_item_id: string | null }) | null
+    const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; counter_payment_status: string; mengantar_order_code: string | null; mengantar_order_item_id: string | null; mengantar_batch_object_id: string | null }) | null
     if (!s) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
     if (s.dispatch_state === "cancelled") return { ok: true, value: { state: "cancelled" } }
     if (s.counter_payment_status === "paid") return { ok: false, error: { status: 409, code: "VOID_PAYMENT_FIRST", message: "Batalkan pembayaran dulu, baru kiriman bisa dibatalkan." } }
@@ -1696,8 +1696,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       sql.exec("UPDATE dispatch_journal SET state = ?, error = ?, updated_at = ? WHERE idempotency_key = ?", known ? "failed" : "unknown", refusedByProvider ?? (known ? `still ${cat}` : "read-back failed"), at, idem)
       // Read back and still active: the order is issued (or unpaid) again — never left in `cancel_unknown`.
-      const restored = known ? (item!.cnote_no ? "issued" : outcomeOf(item!, null, null).kind === "rejected" ? "failed" : s.dispatch_state === "cancel_unknown" ? "provider_unpaid_hold" : s.dispatch_state) : "cancel_unknown"
+      const restored = known ? (item!.cnote_no ? "issued" : s.dispatch_state === "cancel_unknown" ? "provider_unpaid_hold" : s.dispatch_state) : "cancel_unknown"
       setDispatchStatus(sql, slug, s.status, at, { dispatch_state: restored })
+      // Without an AWB of our own, the read-back is recorded like any other: paid meanwhile (its AWB is stored), still
+      // unpaid, or refused by the courier.
+      const seen = known && !s.awb_number ? outcomeOf(item!, s.mengantar_batch_object_id, item!.batch ?? null) : null
+      if (seen?.kind === "issued" || seen?.kind === "unpaid") recordOutcome(sql, slug, "", seen, latestQuote(sql, slug)?.cod_fee_idr ?? 0, at)
+      else if (seen?.kind === "rejected" && s.status !== "draft") this.recordRefused(slug, "", seen, at)
+      else if (seen?.kind === "rejected") setDispatchStatus(sql, slug, "draft", at, { dispatch_state: "failed" })
     })
     if (!known) return { ok: false, error: { status: 503, code: "CANCEL_UNKNOWN", message: "Hasil pembatalan belum pasti. Sistem akan memeriksa ulang; jangan kirim paket ini dulu." } }
     // Nothing was refused: the earlier request did not reach Mengantar (or did not apply) and the order is still active.
@@ -3023,8 +3029,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (nudge) sql.exec("UPDATE bulk_import_batches SET updated_at = ? WHERE id = ?", now, batchId)
     const sender = readSender(sql, batch.sender_contact_id)
     const rows = sql
-      .exec<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null }>(
-        `SELECT r.*, s.dispatch_state, s.awb_number, s.counter_payment_status FROM bulk_import_rows r LEFT JOIN shipments s ON s.slug = r.shipment_slug
+      .exec<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; refused_unpaid: number | null }>(
+        `SELECT r.*, s.dispatch_state, s.awb_number, s.counter_payment_status,
+                (s.dispatch_state = 'failed' AND s.mengantar_order_code IS NOT NULL AND s.counter_payment_status = 'unpaid') AS refused_unpaid FROM bulk_import_rows r LEFT JOIN shipments s ON s.slug = r.shipment_slug
          WHERE r.batch_id = ? AND r.state != 'removed' ORDER BY r.row_no`,
         batchId,
       )

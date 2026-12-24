@@ -401,6 +401,8 @@ describe("polled order in the live shape (production 2026-12-24)", () => {
       history: [
         { date: "15-11-2026 09:00", code: "U05", desc: "Kurir 081200001111 menuju alamat", name: "STAFRAHASIA", phone: "081200002222", driverName: "STAFRAHASIA", counter_name: "STAFRAHASIA", note: "STAFRAHASIA", photo1: "https://foto.test/x.jpg" },
         { date: "15-11-2026 10:00", code: "D02", desc: "DELIVERED TO [NAMAPENERIMA | 15-11-2026 10:00 | BANDUNG ]" },
+        { date: "15-11-2026 10:01", code: "X1", desc: "Paket telah diterima oleh [NAMAPENERIMA]" },
+        { date: "15-11-2026 10:02", code: "X2", desc: "Dibawa STAFRAHASIA ke gudang", driverName: "STAFRAHASIA" },
       ],
     })
     const body = await (await appGet("/track?q=JNEBENTUK6", t.cookie)).text()
@@ -408,7 +410,9 @@ describe("polled order in the live shape (production 2026-12-24)", () => {
     expect(item.status).toBe("delivered")
     expect(item.history).toEqual([
       { date: "15-11-2026 09:00", status: "Kurir 08xx-xxxx-1111 menuju alamat", category: "U05" },
-      { date: "15-11-2026 10:00", status: "DELIVERED TO [PENERIMA | 15-11-2026 10:00 | BANDUNG ]", category: "DELIVERED" },
+      { date: "15-11-2026 10:00", status: "DELIVERED TO [PENERIMA | 15-11-2026 10:00 | BANDUNG ]", category: "D02" },
+      { date: "15-11-2026 10:01", status: "Paket telah diterima oleh penerima", category: "X1" },
+      { date: "15-11-2026 10:02", status: "Dibawa (nama disamarkan) ke gudang", category: "DELIVERED" },
     ])
     for (const text of [body, JSON.stringify(await eventsOf(t.vault, "b6b6b6b"))]) expect(text).not.toMatch(/STAFRAHASIA|NAMAPENERIMA|0812000|foto\.test/)
   })

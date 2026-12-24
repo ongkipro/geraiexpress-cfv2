@@ -125,9 +125,23 @@ export type PolledEntry = {
 export type PolledOrder = { entries: PolledEntry[]; current: { category: string; mapped: ProviderStatus; eventAt: number; timeText: string; fromHistory: boolean } | null }
 
 const short = (v: string | null | undefined, max: number) => v?.trim().slice(0, max) || null
-/** Courier sentences can carry a phone number or the receiver's name (JNE `DELIVERED TO [NAME | …]`). */
-const courierText = (v: string | null | undefined) =>
-  short(v && redactString(v).replace(/(DELIVERED TO \[)[^|\]]*/gi, "$1PENERIMA ").replace(/(diterima oleh)\s+[^.,;|[(]+/gi, "$1 penerima"), 240)
+/**
+ * Courier sentences can carry a phone number, the receiver's name (JNE `DELIVERED TO [NAME | …]`) or courier staff.
+ * `names` are the names the same answer holds in its own fields: removed wherever the sentence repeats them.
+ */
+function courierText(v: string | null | undefined, names: unknown[]): string | null {
+  if (!v) return null
+  let out = redactString(v)
+    .replace(/(DELIVERED TO \[)[^|\]]*/gi, "$1PENERIMA ")
+    .replace(/(diterima oleh)[\s:]+(?:\[[^\]]*\]?|\([^)]*\)?|[^.,;|[(]+)/gi, "$1 penerima")
+  for (const n of names) {
+    const name = typeof n === "string" ? n.trim() : ""
+    if (name.length < 3) continue
+    const literal = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+    out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${literal}(?![\\p{L}\\p{N}])`, "giu"), "(nama disamarkan)")
+  }
+  return short(out, 240)
+}
 
 /**
  * A `GET /order` answer as observations. The live shape (production, 2026-12-24): history entries carry `date`, `desc`
@@ -151,7 +165,7 @@ export function readPolledOrder(order: OrderItem | null, now: number): PolledOrd
     let status = mapMengantarCategory(cat)
     // A return leg also ends with a "delivered" scan: a terminal entry counts only when the order itself says so.
     if (status && ["delivered", "cancelled", "lost"].includes(status) && category && mapped !== status) status = null
-    return { date: h.date!, eventAt: times[i] ?? null, code: own, category: cat, text: courierText(h.desc ?? h.status), mapped: status }
+    return { date: h.date!, eventAt: times[i] ?? null, code: own, category: cat, text: courierText(h.desc ?? h.status, [h.name, h.driverName, order?.RECEIVER_NAME]), mapped: status }
   })
   if (!category || !mapped) return { entries, current: null }
   if (newestAt !== null) return { entries, current: { category, mapped, eventAt: newestAt, timeText: raw[newest]!.date!, fromHistory: true } }

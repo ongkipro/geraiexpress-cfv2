@@ -277,6 +277,10 @@ describe("dispatch (ADR-0004 §1)", () => {
       const creates = mockSeller.createCalls
       expect(((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { error: { code: string } }).error.code).toBe("REFUSED_ORDER_OPEN")
       expect(mockSeller.createCalls).toBe(creates)
+      // No counter money for an INV that can only be cancelled (Kasir and owner see its order id, so the page knows).
+      const pay = await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `tolak-${slug}`)
+      expect(((await pay.json()) as { error: { code: string } }).error.code).toBe("REFUSED_ORDER_OPEN")
+      expect(s.mengantar_order_code).toMatch(/^MGT-/)
       const balance = mockSeller.balanceIdr
       expect(((await (await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "ditolak kurir" })).json()) as { data: { state: string } }).data.state).toBe("cancelled")
       expect(mockSeller.balanceIdr).toBe(balance)
@@ -421,6 +425,22 @@ describe("cancellation", () => {
     const res = await post(`/shipments/${b}/cancel`, t.cookie, { reason: "batal" })
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("CANCEL_REFUSED")
     expect((await detail(t.cookie, b)).shipment).toMatchObject({ dispatch_state: "issued" })
+  })
+
+  it("a refused cancel of a hold records what the read-back shows: the AWB when it was paid meanwhile, the courier's refusal otherwise", async () => {
+    const t = await checkoutGerai("bataltahan")
+    const orderOf = (slug: string) => [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!
+    mockSeller.balanceIdr = 0
+    const [a, b] = [await readyInv(t), await readyInv(t)]
+    for (const slug of [a, b]) await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    Object.assign(orderOf(a), { isPaid: true, cnote_no: "JT9999000555", status: "PENDING PICKUP" })
+    Object.assign(orderOf(b), { status: "error", error: "Not covered" })
+    for (const slug of [a, b]) {
+      mockFaults.deleteOrder = "refused"
+      expect(((await (await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "batal" })).json()) as { error: { code: string } }).error.code).toBe("CANCEL_REFUSED")
+    }
+    expect((await detail(t.cookie, a)).shipment).toMatchObject({ dispatch_state: "issued", status: "ready_for_pickup", awb_number: "JT9999000555" })
+    expect((await detail(t.cookie, b)).shipment).toMatchObject({ dispatch_state: "failed", status: "draft", awb_number: null })
   })
 
   it("an order already deleted at Mengantar is cancelled by the empty read-back; a refused DELETE with an empty one stays unknown", async () => {
