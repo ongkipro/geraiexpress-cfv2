@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { useLoadedAt, useTabReturnReload } from "../../lib/use-fresh"
+import { FROM_LIST } from "../../lib/use-back-to-list"
 import { wibClock } from "../../lib/utils"
 import { ConfirmButton } from "../../components/admin/confirm-button"
 import { Link } from "@tanstack/react-router"
@@ -17,7 +18,7 @@ import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { ContactDialog, focusFirstInvalid, prefillContactQuery, useRevealBanner, RiskChip, type RiskBadge } from "./shared"
+import { ContactDialog, focusFirstInvalid, prefillContactQuery, useContactListUrl, useRevealBanner, RiskChip, type RiskBadge } from "./shared"
 import { Panel } from "../../components/admin/page"
 
 // Kontak › Penerima (visual 06 §2): address book with live shipment count, COD history badge, and 20/page pagination.
@@ -39,8 +40,7 @@ type RecipientsResp = { items: Recipient[]; total: number; page: number; pageSiz
 
 export function PenerimaPage() {
   const w = useWorkspace()
-  const [q, setQ] = useState("")
-  const [page, setPage] = useState(1)
+  const { q, setQ, urlQ, page, setPage, set } = useContactListUrl("/kontak/penerima")
   const [data, setData] = useState<RecipientsResp | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -50,7 +50,7 @@ export function PenerimaPage() {
   const load = useCallback(() => {
     const mine = ++gen.current
     setLoading(true)
-    api<RecipientsResp>(`/contacts/recipients?q=${encodeURIComponent(q)}&page=${page}&limit=${DEFAULT_PAGE_SIZE}`)
+    api<RecipientsResp>(`/contacts/recipients?q=${encodeURIComponent(urlQ)}&page=${page}&limit=${DEFAULT_PAGE_SIZE}`)
       .then((d) => {
         if (mine !== gen.current) return
         setError(null)
@@ -61,12 +61,12 @@ export function PenerimaPage() {
       .finally(() => {
         if (mine === gen.current) setLoading(false)
       })
-  }, [q, page, mark])
+  }, [urlQ, page, mark])
   useTabReturnReload(load, loadedAt)
   useEffect(() => {
-    const t = setTimeout(load, q ? 250 : 0)
+    const t = setTimeout(load, 0)
     return () => clearTimeout(t)
-  }, [load, q])
+  }, [load])
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <PageTitle title="Penerima" description={`Klik nama penerima atau Riwayat untuk melihat semua paket yang pernah diterima dan status INV.${loadedAt ? ` Diperbarui ${wibClock(loadedAt)} WIB.` : ""}`}>
@@ -78,10 +78,7 @@ export function PenerimaPage() {
         aria-label="Cari nama, nomor HP atau kecamatan"
         placeholder="Cari nama, nomor HP atau kecamatan"
         value={q}
-        onChange={(e) => {
-          setQ(e.target.value)
-          setPage(1)
-        }}
+        onChange={(e) => setQ(e.target.value)}
         className="lg:w-96"
         type="search"
       />
@@ -97,8 +94,8 @@ export function PenerimaPage() {
             rows={data.items}
             rowKey={(r) => r.id}
             empty={
-              q ? (
-                <EmptyState icon={SearchXIcon} title="Tidak ada yang cocok" body="Coba kata kunci lain." action={<Button variant="outline" onClick={() => { setQ(""); setPage(1) }}>Hapus filter</Button>} />
+              urlQ ? (
+                <EmptyState icon={SearchXIcon} title="Tidak ada yang cocok" body="Coba kata kunci lain." action={<Button variant="outline" onClick={() => { setQ(""); set({ q: undefined, page: undefined }) }}>Hapus filter</Button>} />
               ) : (
                 <EmptyState icon={MapPinIcon} title="Belum ada penerima" body="Penerima tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Penerima</Button>} />
               )
@@ -121,7 +118,7 @@ export function PenerimaPage() {
                 wrap: true,
                 cell: (r) => (
                   <div className="flex flex-col">
-                    <Link to="/kontak/penerima/$id" params={{ id: r.id }} className="font-medium text-primary underline-offset-4 hover:underline">
+                    <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline">
                       {r.name}
                     </Link>
                     <span className="text-xs text-muted-foreground tabular-nums">{r.phone}</span>
@@ -144,7 +141,7 @@ export function PenerimaPage() {
                 header: "Kiriman",
                 align: "right",
                 cell: (r) => (
-                  <Link to="/kontak/penerima/$id" params={{ id: r.id }} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">
+                  <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">
                     {r.shipments_count ?? 0}
                   </Link>
                 ),
@@ -161,7 +158,7 @@ export function PenerimaPage() {
                 cell: (r) => (
                   <div className="flex justify-end gap-1.5">
                     {/* Below 1024 px the name and the count already open the history; the row keeps `Ubah` in view. */}
-                    <LinkButton variant="ghost" size="sm" className="max-lg:hidden" to="/kontak/penerima/$id" params={{ id: r.id } as never}>
+                    <LinkButton variant="ghost" size="sm" className="max-lg:hidden" to="/kontak/penerima/$id" params={{ id: r.id } as never} state={FROM_LIST}>
                       <HistoryIcon aria-hidden data-icon="inline-start" /> Riwayat
                     </LinkButton>
                     <Button variant="outline" size="sm" onClick={() => setEditing(r)}>Ubah</Button>
@@ -172,7 +169,7 @@ export function PenerimaPage() {
             mobile={(r) => (
               <div className="flex flex-col gap-1.5 text-sm">
                 <div className="flex items-start justify-between gap-2">
-                  <Link to="/kontak/penerima/$id" params={{ id: r.id }} className="-my-3 inline-block py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
+                  <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="-my-3 inline-block py-3 md:my-0 md:py-0 font-semibold text-primary underline-offset-4 hover:underline">
                     {r.name}
                   </Link>
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">{r.shipments_count ?? 0} kiriman</span>

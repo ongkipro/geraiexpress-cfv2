@@ -1,4 +1,5 @@
-import { useEffect, useRef, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useNavigate, useSearch } from "@tanstack/react-router"
 import { Badge } from "../../components/ui/badge"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog"
 import { useIsMobile } from "../../hooks/use-mobile"
@@ -34,6 +35,39 @@ export function useRevealBanner(text: string | null) {
     if (text) ref.current?.scrollIntoView({ block: "nearest" })
   }, [text])
   return ref
+}
+
+/**
+ * Search, filter and page of a contact list live in the URL (replace), so Back from a contact shows the same list. `q` is
+ * what the field shows; `urlQ` is the applied search, 250 ms behind the typing.
+ */
+export function useContactListUrl(to: "/kontak/pengirim" | "/kontak/penerima") {
+  const navigate = useNavigate()
+  const search = useSearch({ strict: false }) as Record<string, unknown>
+  const urlQ = search.q == null ? "" : String(search.q)
+  const page = Math.max(1, Math.trunc(Number(search.page)) || 1)
+  const [q, setQ] = useState(urlQ)
+  // An address change this field did not write (Back, a link) replaces the text; its own never overwrites newer typing.
+  const [sent, setSent] = useState(urlQ)
+  const [seen, setSeen] = useState(urlQ)
+  if (seen !== urlQ) {
+    setSeen(urlQ)
+    if (urlQ !== sent) {
+      setSent(urlQ)
+      setQ(urlQ)
+    }
+  }
+  const set = useCallback((p: Record<string, unknown>) => void navigate({ to, search: ((prev: Record<string, unknown>) => ({ ...prev, ...p })) as never, replace: true, resetScroll: false }), [navigate, to])
+  useEffect(() => {
+    const next = q.trim()
+    if (next === urlQ) return
+    const t = setTimeout(() => {
+      setSent(next)
+      set({ q: next || undefined, page: undefined })
+    }, 250)
+    return () => clearTimeout(t)
+  }, [q, urlQ, set])
+  return { search, q, setQ, urlQ, page, setPage: (n: number) => set({ page: n > 1 ? n : undefined }), set }
 }
 
 export type RiskBadge = "baru" | "hijau" | "kuning" | "merah"

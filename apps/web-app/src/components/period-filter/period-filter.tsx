@@ -34,32 +34,36 @@ export function triggerLabel(p: Period): string {
   return preset ? `${preset.label} · ${rangeLabel(p)}` : rangeLabel(p)
 }
 
-export function PeriodFilter({ value, onChange }: { value: Period; onChange: (p: Period) => void }) {
+/** `Semua waktu` for lists that can run without a period; while active, `value` only seeds the calendar. */
+type AllTime = { active: boolean; onPick: () => void }
+const ALL_TIME = "Semua waktu"
+
+export function PeriodFilter({ value, onChange, allTime }: { value: Period; onChange: (p: Period) => void; allTime?: AllTime }) {
   const mobile = useIsMobile()
   const [open, setOpen] = useState(false)
   const preset = PRESETS.find((x) => x.id === value.preset)
-  const aria = `Periode: ${preset ? `${preset.label}, ` : ""}${rangeLabel(value, true)}`
+  const aria = allTime?.active ? `Periode: ${ALL_TIME}` : `Periode: ${preset ? `${preset.label}, ` : ""}${rangeLabel(value, true)}`
   const trigger = (onClick?: () => void) => (
     <Button type="button" variant="outline" aria-label={aria} onClick={onClick} className="h-11 max-w-full min-w-0 shrink justify-between gap-2 px-3 text-base font-medium md:h-9 md:text-sm">
-      <CalendarIcon aria-hidden /> <span className="truncate tabular-nums">{triggerLabel(value)}</span> <ChevronDownIcon aria-hidden />
+      <CalendarIcon aria-hidden /> <span className="truncate tabular-nums">{allTime?.active ? ALL_TIME : triggerLabel(value)}</span> <ChevronDownIcon aria-hidden />
     </Button>
   )
   const pick = (p: Period) => {
     onChange(p)
     setOpen(false)
   }
-  if (mobile) return <PhonePeriod value={value} onChange={onChange} label={aria} />
+  if (mobile) return <PhonePeriod value={value} onChange={onChange} label={aria} allTime={allTime} />
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={trigger()} />
       <PopoverContent align="end" className="w-auto max-w-[calc(100vw-2rem)] p-0">
-        <Body value={value} onPick={pick} onCancel={() => setOpen(false)} months={2} />
+        <Body value={value} allTime={allTime ? { active: allTime.active, onPick: () => { allTime.onPick(); setOpen(false) } } : undefined} onPick={pick} onCancel={() => setOpen(false)} months={2} />
       </PopoverContent>
     </Popover>
   )
 }
 
-function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: Period) => void; label: string }) {
+function PhonePeriod({ value, onChange, label, allTime }: { value: Period; onChange: (p: Period) => void; label: string; allTime?: AllTime }) {
   const [now] = useState(() => Date.now())
   const today = wibDay(now)
   const rangeOf = (p: Period): DateRange => ({ from: toDate(p.from), to: toDate(p.to) })
@@ -74,9 +78,11 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
   const [error, setError] = useState<string | null>(null)
   // Any change of the applied period (a preset, `Terapkan`, Back, a link) resets the draft to it.
   const keyOf = (p: Period) => p.preset ?? `${p.from}_${p.to}`
-  const [seen, setSeen] = useState(keyOf(value))
-  if (keyOf(value) !== seen) {
-    setSeen(keyOf(value))
+  const all = allTime?.active === true
+  const applied = all ? "all" : keyOf(value)
+  const [seen, setSeen] = useState(applied)
+  if (applied !== seen) {
+    setSeen(applied)
     setCustom(false)
     setRange(rangeOf(value))
     setMonth(toDate(value.to))
@@ -100,13 +106,13 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
     setMonth(toDate(r.period.to))
     fieldRef.current?.focus()
     setCustom(false)
-    if (keyOf(r.period) !== keyOf(value)) onChange(r.period)
+    if (keyOf(r.period) !== applied) onChange(r.period)
   }
   return (
     <div className="flex w-full flex-col gap-2">
       <Select
         // An applied custom range is `applied`, not `custom`, so choosing `Tanggal tertentu…` again reopens the calendar.
-        value={custom ? "custom" : (value.preset ?? "applied")}
+        value={custom ? "custom" : all ? "all" : (value.preset ?? "applied")}
         // The list and the calendar are never open together: opening the list closes the draft.
         onOpenChange={(o) => {
           if (!o) return
@@ -121,11 +127,12 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
           if (!v || v === "applied") return
           setCustom(false)
           // Back to the preset that is still applied: only the draft closes (no navigation, the list keeps its page).
-          if (v === value.preset) {
+          if (v === (all ? "all" : value.preset)) {
             setRange(rangeOf(value))
             setMonth(toDate(value.to))
             return
           }
+          if (v === "all") return allTime?.onPick()
           onChange(resolvePreset(v as Preset, now))
         }}
       >
@@ -135,12 +142,13 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
           <SelectValue className="block min-w-0 truncate">
             {(v: string) => {
               const p = PRESETS.find((x) => x.id === v)
-              return p ? `${p.label} · ${rangeLabel(resolvePreset(p.id, now))}` : v === "custom" ? "Tanggal tertentu…" : rangeLabel(value)
+              return p ? `${p.label} · ${rangeLabel(resolvePreset(p.id, now))}` : v === "custom" ? "Tanggal tertentu…" : v === "all" ? ALL_TIME : rangeLabel(value)
             }}
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>
+            {allTime ? <SelectItem value="all">{ALL_TIME}</SelectItem> : null}
             {PRESETS.map((p) => (
               <SelectItem key={p.id} value={p.id}>
                 {/* The dates drop under the name when both do not fit one line (360 px, large text, a range across years). */}
@@ -173,7 +181,7 @@ function PhonePeriod({ value, onChange, label }: { value: Period; onChange: (p: 
   )
 }
 
-function Body({ value, onPick, onCancel, months }: { value: Period; onPick: (p: Period) => void; onCancel: () => void; months: 1 | 2 }) {
+function Body({ value, onPick, onCancel, months, allTime }: { allTime?: AllTime; value: Period; onPick: (p: Period) => void; onCancel: () => void; months: 1 | 2 }) {
   const [now] = useState(() => Date.now())
   const today = wibDay(now)
   const [range, setRange] = useState<DateRange | undefined>({ from: toDate(value.from), to: toDate(value.to) })
@@ -195,16 +203,18 @@ function Body({ value, onPick, onCancel, months }: { value: Period; onPick: (p: 
     if (!r.ok) return setError(r.message)
     onPick(r.period)
   }
+  const presetRow = (key: string, label: string, active: boolean, onClick: () => void) => (
+    <button key={key} type="button" aria-pressed={active} onClick={onClick} className={`flex h-8 items-center justify-between gap-2 rounded-md px-2.5 text-left text-xs font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${active ? "bg-primary/10 text-primary" : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:bg-slate-200/70"}`}>
+      {label}
+      {active ? <CheckIcon aria-hidden className="size-3.5" /> : null}
+    </button>
+  )
   const presetList = (
     // DEC-243 (AdsBookCMS AdminDateRangeFilter proportions): slim 160 px preset column, compact rows, check on the active one.
     <div className="flex w-40 shrink-0 flex-col gap-0.5 border-r border-slate-100 p-1.5">
       <p className="px-2.5 pt-1 pb-1.5 text-xs font-semibold text-muted-foreground">Periode (WIB)</p>
-      {PRESETS.map((p) => (
-        <button key={p.id} type="button" aria-pressed={value.preset === p.id} onClick={() => choosePreset(p.id)} className={`flex h-8 items-center justify-between gap-2 rounded-md px-2.5 text-left text-xs font-medium transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none ${value.preset === p.id ? "bg-primary/10 text-primary" : "text-slate-700 hover:bg-slate-100 hover:text-slate-950 active:bg-slate-200/70"}`}>
-          {p.label}
-          {value.preset === p.id ? <CheckIcon aria-hidden className="size-3.5" /> : null}
-        </button>
-      ))}
+      {allTime ? presetRow("all", ALL_TIME, allTime.active, allTime.onPick) : null}
+      {PRESETS.map((p) => presetRow(p.id, p.label, !allTime?.active && value.preset === p.id, () => choosePreset(p.id)))}
     </div>
   )
   const fields = (

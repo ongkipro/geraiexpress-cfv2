@@ -10,6 +10,7 @@ import { Button } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
 import { courierLabel, shipmentColour, statusLabel } from "../../lib/status"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
+import { useBackToList } from "../../lib/use-back-to-list"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { rp } from "../kasir/quote-panel"
 import { RecipientForm } from "./penerima"
@@ -276,6 +277,7 @@ function ContactHistorySection({
 }
 
 export function PengirimDetailPage() {
+  const backToList = useBackToList()
   const { id } = useParams({ strict: false }) as { id: string }
   const w = useWorkspace()
   const owner = isOwner(w)
@@ -341,7 +343,7 @@ export function PengirimDetailPage() {
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex items-center">
-        <Link to="/kontak/pengirim" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-slate-900 md:min-h-8">
+        <Link to="/kontak/pengirim" onClick={backToList} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-slate-900 md:min-h-8">
           <ArrowLeftIcon aria-hidden className="size-4" /> Kembali ke Data Pengirim
         </Link>
       </div>
@@ -427,6 +429,7 @@ export function PengirimDetailPage() {
 }
 
 export function PenerimaDetailPage() {
+  const backToList = useBackToList()
   const { id } = useParams({ strict: false }) as { id: string }
   const w = useWorkspace()
   const owner = isOwner(w)
@@ -492,7 +495,7 @@ export function PenerimaDetailPage() {
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex items-center">
-        <Link to="/kontak/penerima" className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-slate-900 md:min-h-8">
+        <Link to="/kontak/penerima" onClick={backToList} className="inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-slate-900 md:min-h-8">
           <ArrowLeftIcon aria-hidden className="size-4" /> Kembali ke Data Penerima
         </Link>
       </div>

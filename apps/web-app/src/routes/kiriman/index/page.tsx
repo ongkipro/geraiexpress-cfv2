@@ -5,8 +5,9 @@ import { ArrowUpRightIcon, DownloadIcon, EllipsisIcon, InfoIcon, LayersIcon, Pac
 import { Checkbox } from "../../../components/ui/checkbox"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../../../components/ui/dropdown-menu"
 import { useIsMobile } from "../../../hooks/use-mobile"
-import { paramsOf, periodFromParams, resolvePreset, type Period } from "@gx/domain/period"
+import { MAX_SPAN_DAYS, paramsOf, periodFromParams, rangeLabel, resolvePreset, wibDay, type Period } from "@gx/domain/period"
 import { PeriodFilter } from "../../../components/period-filter/period-filter"
+import { CourierFilter } from "../../../components/admin/courier-filter"
 import { DataTableShell } from "../../../components/admin/data-table"
 import { SectionCard, StatusBadge } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../../components/admin/pagination"
@@ -17,6 +18,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-grou
 import { Input } from "../../../components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../../../components/ui/select"
 import { api, ApiError } from "../../../lib/api"
+import { FROM_LIST } from "../../../lib/use-back-to-list"
 import { rawParam, wibClock } from "../../../lib/utils"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
@@ -75,7 +77,7 @@ const METHOD: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer:
 const time = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 const newKey = () => crypto.randomUUID().replace(/-/g, "")
 
-type Search = { tab?: Tab; q?: string; periode?: string; dari?: string; sampai?: string; cetak?: string; macet?: number | string; page?: number | string; lihat?: string }
+type Search = { tab?: Tab; q?: string; periode?: string; dari?: string; sampai?: string; kurir?: string; cetak?: string; macet?: number | string; page?: number | string; lihat?: string }
 
 // DEC-276 (visual 11 §4, TASK-752): the side panel is its own chunk, fetched on the first open.
 const LazyPeek = lazy(() => import("../peek").then((m) => ({ default: m.KirimanPeek })))
@@ -132,7 +134,11 @@ export function KirimanPage() {
   const rawTab = search.tab
   const validTab = rawTab && (TABS.some((t) => t.id === rawTab) || rawTab in STATION) ? rawTab : "semua"
   const tab: Tab = validTab
-  const period = useMemo(() => (search.periode || (search.dari && search.sampai) ? periodFromParams(search, mountedAt) : resolvePreset("30d", mountedAt)), [search, mountedAt])
+  const asked = !!(search.periode || (search.dari && search.sampai))
+  const period = useMemo(() => (asked ? periodFromParams(search, mountedAt) : resolvePreset("30d", mountedAt)), [asked, search, mountedAt])
+  // Work queues: without a chosen period the server lists every open INV, so the Beranda count equals this list.
+  const backlog = tab === "belum-dibayar" || tab === "menunggu-saldo"
+  const allTime = backlog && !asked
   const searchQ = search.q ?? ""
   const [prevSearchQ, setPrevSearchQ] = useState(searchQ)
   const [q, setQ] = useState(searchQ)
@@ -163,7 +169,7 @@ export function KirimanPage() {
   const macet = STUCK.some((o) => o.value && o.value === String(search.macet ?? "")) ? String(search.macet) : ""
   const rawPage = Number(search.page)
   const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1
-  const filterQs = useMemo(() => new URLSearchParams({ tab, ...(search.q ? { q: search.q } : {}), ...(search.cetak ? { cetak: search.cetak } : {}), ...(macet ? { macet } : {}), ...paramsOf(period) }).toString(), [tab, search.q, search.cetak, macet, period])
+  const filterQs = useMemo(() => new URLSearchParams({ tab, ...(search.q ? { q: search.q } : {}), ...(search.cetak ? { cetak: search.cetak } : {}), ...(macet ? { macet } : {}), ...(search.kurir ? { kurir: search.kurir } : {}), ...(asked ? paramsOf(period) : {}) }).toString(), [tab, search.q, search.cetak, macet, search.kurir, asked, period])
   const qs = useMemo(() => `${filterQs}&page=${page}&limit=${DEFAULT_PAGE_SIZE}`, [filterQs, page])
   // Only the latest request may paint: an earlier (e.g. unfiltered) response that resolves after a search must not
   // overwrite the filtered list.
@@ -301,7 +307,9 @@ export function KirimanPage() {
   }
   const rows = data?.items ?? []
   const exportHref = `/api/app/shipments-export.csv?${filterQs}`
-  const filtered = !!(search.q || search.cetak || macet)
+  const filtered = !!(search.q || search.cetak || macet || search.kurir || asked)
+  // The widest range the period filter accepts (MAX_SPAN_DAYS), offered when nothing matches a narrower one.
+  const widest = { dari: wibDay(mountedAt - (MAX_SPAN_DAYS - 1) * 86_400_000), sampai: wibDay(mountedAt) }
   if (station) {
     return (
       <div className="min-w-0">
@@ -358,7 +366,8 @@ export function KirimanPage() {
           </div>
           <Button type="submit" variant="outline">Cari</Button>
         </form>
-        <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} />
+        <PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} allTime={backlog ? { active: allTime, onPick: () => go({ periode: undefined, dari: undefined, sampai: undefined }) } : undefined} />
+        <CourierFilter value={search.kurir ?? ""} onChange={(c) => go({ kurir: c || undefined })} />
         <div className="flex flex-wrap items-center gap-2">
           <span aria-hidden className="text-base text-muted-foreground md:text-sm">Cetak:</span>
           <ToggleGroup aria-label="Status cetak" variant="outline" className="flex-wrap" value={[search.cetak ?? "semua"]} onValueChange={(v) => v[0] && go({ cetak: v[0] === "semua" ? undefined : (v[0] as "belum" | "sudah") })}>
@@ -383,7 +392,17 @@ export function KirimanPage() {
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
       {error ? <ErrorState message={error} onRetry={load} /> : !data ? <LoadingState label="Memuat kiriman" rows={5} /> : rows.length === 0 ? (
         filtered ? (
-          <EmptyState icon={SearchXIcon} title="Tidak ada yang cocok" body="Tidak ada kiriman dengan pencarian atau filter ini." action={<Button variant="outline" onClick={() => { setQ(""); go({ q: undefined, cetak: undefined, macet: undefined }) }}>Hapus Filter</Button>} />
+          <EmptyState
+            icon={SearchXIcon}
+            title="Tidak ada yang cocok"
+            body={allTime ? "Tidak ada kiriman dengan pencarian atau filter ini." : `Tidak ada kiriman yang cocok pada periode ${rangeLabel(period, true)}.`}
+            action={
+              <span className="flex flex-wrap justify-center gap-2">
+                {!allTime && period.from > widest.dari ? <Button variant="outline" onClick={() => go({ periode: undefined, ...widest })}>Cari di {MAX_SPAN_DAYS} hari terakhir</Button> : null}
+                <Button variant="outline" onClick={() => { setQ(""); go({ q: undefined, cetak: undefined, macet: undefined, kurir: undefined, periode: undefined, dari: undefined, sampai: undefined }) }}>Hapus Filter</Button>
+              </span>
+            }
+          />
         ) : (
           <EmptyState icon={PackageIcon} title="Belum ada kiriman di sini" body={EMPTY_BODY[tab] ?? "Kiriman yang resinya terbit akan muncul di daftar ini."} action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>} />
         )
@@ -409,20 +428,23 @@ export function KirimanPage() {
             }
             columns={[
               { key: "pilih", header: <span className="sr-only">Pilih untuk cetak</span>, className: "w-10 pr-0", cell: (r) => (printable(r) ? <RowCheck r={r} checked={sel.includes(r.slug)} onChange={toggleRow} shiftRef={shiftHeld} /> : null) },
-              { key: "inv", header: "INV", cell: (r) => <><Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* 768–1023 px: the Kurir & resi column is hidden, so courier and AWB stay here. */}<span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground tabular-nums md:max-lg:block">{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
+              { key: "inv", header: "INV", cell: (r) => <><Link to="/kiriman/$slug" params={{ slug: r.slug }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* 768–1023 px: the Kurir & resi column is hidden, so courier and AWB stay here. */}<span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground tabular-nums md:max-lg:block">{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
               { key: "kurir", header: "Kurir & resi", wide: true, cell: (r) => <>{courierLabel(r.courier_code)}<span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
               { key: "pihak", header: "Pengirim → Penerima", wide: true, wrap: true, cell: (r) => <>{r.sender_brand ?? r.sender ?? "—"}<span className="block text-xs text-muted-foreground">→ {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</span></> },
               { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => <>{rp(r.counter_due_idr)}<span className="block text-xs text-muted-foreground">{MODE[r.cod_fee_mode] ?? r.cod_fee_mode}{r.cod_collection_total_idr ? ` ${rp(r.cod_collection_total_idr)}` : ""}</span>{owner && r.estimated_margin_idr != null ? <span className="block text-xs text-muted-foreground">laba {rp(r.estimated_margin_idr)}</span> : null}</> },
-              { key: "bayar", header: "Pembayaran", cell: (r) => <Payment r={r} /> },
-              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, cell: (r) => <ListStatus dispatchState={r.dispatch_state} status={r.status} /> },
-              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", cell: (r) => (
-                <span className="inline-flex items-center justify-end gap-1.5">
+              { key: "bayar", header: "Pembayaran", cell: (r) => (
+                <span className="flex flex-col items-start gap-1.5">
+                  <Payment r={r} />
                   {r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
-                  {/* ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes. */}
-                  <Button variant="ghost" size="icon-sm" className="hidden lg:inline-flex" data-peek={r.slug} aria-label={`Lihat ringkasan INV ${r.slug.toUpperCase()}`} onClick={() => openPeek(r.slug)}>
-                    <ArrowUpRightIcon aria-hidden />
-                  </Button>
                 </span>
+              ) },
+              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, cell: (r) => <ListStatus dispatchState={r.dispatch_state} status={r.status} /> },
+              // Pinned to the card's right edge, so the panel button stays in view when the table is wider than the card.
+              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", wide: true, className: "sticky right-0 bg-white [tr:hover_&]:bg-slate-50", cell: (r) => (
+                // ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes.
+                <Button variant="ghost" size="icon-sm" data-peek={r.slug} aria-label={`Lihat ringkasan INV ${r.slug.toUpperCase()}`} onClick={() => openPeek(r.slug)}>
+                  <ArrowUpRightIcon aria-hidden />
+                </Button>
               ) },
             ]}
             mobile={(r) => (
@@ -432,7 +454,7 @@ export function KirimanPage() {
                 <div className="flex items-center justify-between gap-2">
                   <span className="flex min-h-11 items-center gap-3">
                     {printable(r) ? <RowCheck r={r} checked={sel.includes(r.slug)} onChange={toggleRow} shiftRef={shiftHeld} /> : null}
-                    <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary underline-offset-4 after:absolute after:inset-0 after:content-[''] hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link>
+                    <Link to="/kiriman/$slug" params={{ slug: r.slug }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 after:absolute after:inset-0 after:content-[''] hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link>
                   </span>
                   <span className="text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>
                 </div>
@@ -460,7 +482,7 @@ export function KirimanPage() {
       ) : null}
       {peekMounted ? (
         <Suspense fallback={null}>
-          <LazyPeek slug={lihat} onClose={closePeek} returnFocus={peekFocus} />
+          <LazyPeek slug={lihat} onClose={closePeek} returnFocus={peekFocus} linkState={FROM_LIST} />
         </Suspense>
       ) : null}
       <Dialog open={payRow !== null} onOpenChange={(o) => !o && !paying && setPayRow(null)}>

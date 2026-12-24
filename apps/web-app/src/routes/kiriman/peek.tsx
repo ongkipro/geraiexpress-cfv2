@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs"
 import { ErrorState, LoadingState } from "../../shell/states"
 import { api, ApiError } from "../../lib/api"
+import type { FROM_LIST } from "../../lib/use-back-to-list"
 import { courierLabel, eventLabel, STATUS_LABEL } from "../../lib/status"
 import { rp } from "../kasir/quote-panel"
 import { ListStatus, Payment } from "./index/page"
@@ -27,6 +28,8 @@ interface PeekDetail {
     counter_due_idr: number
     publish_shipping_idr: number
     packing_addon_idr: number
+    counter_service_fee_idr?: number | null
+    promo_discount_idr?: number | null
     cod_collection_total_idr: number
     created_at?: number
   }
@@ -38,7 +41,8 @@ interface PeekDetail {
 const EVENT_SOURCE: Record<string, string> = { webhook: "Webhook Mengantar", poll: "Sinkron Mengantar", local: "Loket Gerai" }
 const fmtWib = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "2-digit", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 
-export function KirimanPeek({ slug, onClose, returnFocus }: { slug: string | null; onClose: () => void; returnFocus: () => HTMLElement | null }) {
+/** `linkState`: router state for `Buka halaman penuh` (the Kiriman list passes `FROM_LIST`, so its back link returns there). */
+export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: string | null; onClose: () => void; returnFocus: () => HTMLElement | null; linkState?: typeof FROM_LIST }) {
   // The last slug stays rendered while the panel slides out after `?lihat` is gone.
   const [shown, setShown] = useState(slug)
   if (slug && slug !== shown) setShown(slug)
@@ -90,7 +94,7 @@ export function KirimanPeek({ slug, onClose, returnFocus }: { slug: string | nul
           <div className="flex flex-wrap items-center justify-between gap-2">
             {s ? <ListStatus dispatchState={s.dispatch_state} status={s.status} /> : <span />}
             {shown ? (
-              <Link to="/kiriman/$slug" params={{ slug: shown }} className="inline-flex min-h-9 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
+              <Link to="/kiriman/$slug" params={{ slug: shown }} state={linkState} className="inline-flex min-h-9 items-center gap-1 text-sm font-medium text-primary underline-offset-4 hover:underline">
                 Buka halaman penuh <ArrowUpRightIcon aria-hidden className="size-4" />
               </Link>
             ) : null}
@@ -122,6 +126,8 @@ export function KirimanPeek({ slug, onClose, returnFocus }: { slug: string | nul
                   <Row label="Pembayaran loket"><Payment r={{ counter_payment_status: s.counter_payment_status, counter_payment_method: s.counter_payment_method ?? null }} /></Row>
                   <Row label="Ongkir"><span className="tabular-nums">{rp(s.publish_shipping_idr)}</span></Row>
                   {s.packing_addon_idr ? <Row label="Packing"><span className="tabular-nums">{rp(s.packing_addon_idr)}</span></Row> : null}
+                  {s.counter_service_fee_idr ? <Row label="Biaya layanan loket"><span className="tabular-nums">{rp(s.counter_service_fee_idr)}</span></Row> : null}
+                  {s.promo_discount_idr ? <Row label="Promo"><span className="tabular-nums">−{rp(s.promo_discount_idr)}</span></Row> : null}
                   {s.cod_fee_mode !== "none" ? <Row label="Ditagih kurir ke penerima"><span className="tabular-nums">{rp(s.cod_collection_total_idr)}</span></Row> : null}
                   <Row label="Bayar di loket"><strong className="tabular-nums">{rp(s.counter_due_idr)}</strong></Row>
                   {s.created_at ? <Row label="Dibuat"><span className="tabular-nums">{fmtWib(Number(s.created_at))} WIB</span></Row> : null}
