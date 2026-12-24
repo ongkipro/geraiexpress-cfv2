@@ -1,6 +1,7 @@
 // D1 control plane (ADR-0006 §1). Columns, nullability and defaults mirror packages/db/migrations/control/*.sql
 // (bidirectional drift test: apps/worker/test/migrations/schema-drift.test.ts).
 
+import { sql } from "drizzle-orm"
 import { index, integer, primaryKey, sqliteTable, text, uniqueIndex } from "drizzle-orm/sqlite-core"
 
 export const tenants = sqliteTable("tenants", {
@@ -529,3 +530,27 @@ export const platformPartnerConfig = sqliteTable("platform_partner_config", {
   updatedBy: text("updated_by"),
   updatedAt: integer("updated_at"),
 })
+
+// Restore of a real gerai (docs/runbooks/backups-and-restore.md); an open row (not `released`) keeps the gerai on hold.
+export const tenantRestores = sqliteTable(
+  "tenant_restores",
+  {
+    id: text("id").primaryKey(),
+    tenantId: text("tenant_id").notNull(),
+    state: text("state", { enum: ["holding", "held", "restoring", "restored", "repaired", "undoing", "undone", "releasing", "released"] }).notNull(),
+    priorStatus: text("prior_status", { enum: ["active", "suspended"] }).notNull(),
+    reason: text("reason").notNull(),
+    requestedBy: text("requested_by").notNull(),
+    targetAt: integer("target_at"),
+    holdAt: integer("hold_at"),
+    snapshotKey: text("snapshot_key"),
+    snapshotChecksum: text("snapshot_checksum"),
+    undoBookmark: text("undo_bookmark"),
+    marker: text("marker"),
+    lastError: text("last_error"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+    releasedAt: integer("released_at"),
+  },
+  (t) => [uniqueIndex("tenant_restores_open").on(t.tenantId).where(sql`state != 'released'`)],
+)

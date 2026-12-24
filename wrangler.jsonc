@@ -78,7 +78,9 @@
     // Public Turnstile site key for mini-site forms (Cloudflare's documented always-pass test key locally).
     "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
     // Cloudflare for SaaS zone id (spec 11 §2). "mock" = in-process fake, honoured only when GX_ENV = local.
-    "CF_SAAS_ZONE_ID": "mock"
+    "CF_SAAS_ZONE_ID": "mock",
+    // Server-side switch of `POST /internal/ops/tenant-restore` (restore of a real gerai). Anything but "on" refuses.
+    "TENANT_RESTORE": "on"
   },
   "secrets": {
     // spec 07 §3.2. Values live in .dev.vars locally and in `wrangler secret` remotely, never in this file.
@@ -116,7 +118,9 @@
         "TURNSTILE_SITE_KEY": "0x4AAAAAAGOkYvbfRzshNuOg",
         // DEC-255 (TASK-709): custom domains are disabled in staging so staging never touches the production SaaS zone;
         // staging mini-sites continue to run on `*-stg.geraimitra.com`.
-        "CF_SAAS_ZONE_ID": "disabled"
+        "CF_SAAS_ZONE_ID": "disabled",
+        // Staging drill of the restore path (docs/runbooks/backups-and-restore.md); synthetic gerai only.
+        "TENANT_RESTORE": "on"
       },
       "secrets": {
         "required": ["AUTH_SESSION_PEPPER", "KEK_SECRET", "PROBE_SECRET", "TURNSTILE_SECRET_KEY", "MENGANTAR_PARTNER_SECRET", "MENGANTAR_PUBLIC_READ_KEY", "PARTNER_RELAY_URL", "PARTNER_RELAY_SECRET", "OPS_TOKEN", "ALERT_WEBHOOK_URL"]
@@ -191,7 +195,9 @@
         // Turnstile widget covering geraiexpress.com, app/owner (+ -staging) and geraimitra.com (public site key).
         "TURNSTILE_SITE_KEY": "0x4AAAAAAGOkYvbfRzshNuOg",
         // Cloudflare for SaaS zone `geraimitra.com` (spec 11 §2); production custom hostnames live here.
-        "CF_SAAS_ZONE_ID": "b7f7b727dd2c0a81dce48509f25e7fcd"
+        "CF_SAAS_ZONE_ID": "b7f7b727dd2c0a81dce48509f25e7fcd",
+        // Off until the staging drill has passed and the owner approves one restore; every other value also refuses.
+        "TENANT_RESTORE": "off"
       },
       "secrets": {
         "required": ["AUTH_SESSION_PEPPER", "KEK_SECRET", "PROBE_SECRET", "TURNSTILE_SECRET_KEY", "MENGANTAR_PARTNER_SECRET", "MENGANTAR_PUBLIC_READ_KEY", "PARTNER_RELAY_URL", "PARTNER_RELAY_SECRET", "CF_SAAS_API_TOKEN", "OPS_TOKEN", "ALERT_WEBHOOK_URL"]

@@ -5,7 +5,7 @@ import { timingSafeEqualStr } from "../crypto"
 import { exportAll, restoreInto } from "../cron/backup"
 import { fail, ok } from "../http/envelope"
 
-async function authorized(request: Request, env: Env): Promise<boolean> {
+export async function authorized(request: Request, env: Env): Promise<boolean> {
   const auth = request.headers.get("authorization") ?? ""
   const token = auth.startsWith("Bearer ") ? auth.slice(7) : ""
   return !!token && !!env.OPS_TOKEN && (await timingSafeEqualStr(token, env.OPS_TOKEN))

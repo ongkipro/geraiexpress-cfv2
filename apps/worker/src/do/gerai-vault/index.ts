@@ -29,7 +29,7 @@ import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vaul
 import { QUOTE_TTL_MS } from "../../pricing/quote/engine"
 import { posCodMessage } from "../../pricing/quote/messages"
 import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type OwnerDashboard } from "../../analytics/queries"
-import { resolvePreset, type Period } from "@gx/domain/period"
+import { resolveCustom, resolvePreset, type Period } from "@gx/domain/period"
 import { DEFAULT_PACKING, maskNpwp, parseBusiness, parsePacking, parseProfile, parseReceipt } from "./settings"
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
 import { applyInvoice, FINAL_STATUSES, roundIdr, settleBalance } from "./finance"
@@ -46,6 +46,8 @@ import type { LabelData, LabelFormat } from "@gx/thermal-print"
 import { labelDataFrom } from "../../labels/build"
 import type { MediaPurpose } from "../../media"
 import { eventKeyOf, newPathToken, verifySignature, type VerifyFailure } from "../../webhooks/verify"
+import { mergeSnapshot, type MergeReport } from "./restore/merge"
+import { holdToKeep, moveRestore, restoreSnapshotKey } from "./restore/state"
 import { codOutcomeOf, dueTimers, flagStuck, nextTimerAt, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, setDispatchStatus, setTimer, findShipment, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
 import {
   armTicketTimer,
@@ -297,6 +299,10 @@ const INBOX_RESEND_AFTER_MS = 10 * 60_000
 const INBOX_RETENTION_MS = 30 * 24 * HOUR
 const POLL_BATCH = 50
 const ROTATION_STALE_MS = 5 * 60_000
+/** Orders read back from Mengantar in one repair call of a restore (one request each; the operator calls again). */
+const READ_BACK_PER_CALL = 40
+/** An INV the restore repair could not settle against Mengantar, with the reason the operator sees. */
+export type UnresolvedInv = { slug: string; why: "NOT_READ_YET" | "NO_INV_ROW" | "NO_KEY" | "READ_FAILED" | "ORDER_NOT_FOUND" | "ORDER_PENDING" | "STILL_ACTIVE" | "AWB_DIFFERS" }
 /** Live Mengantar answers an invalid or replaced key with a bare `403 "Not allowed"`; a coded 403 has another cause. */
 export const isKeyRejected = (err: unknown) => err instanceof MengantarError && err.status === 403 && !err.code && /^not allowed\.?$/i.test(err.message.trim())
 
@@ -442,11 +448,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * Zero-downtime forward upgrade (ADR-0006 §4 amendment / DEC-254): an already-provisioned, healthy object
    * (`version > 0 && state === "ok"`) behind `TENANT_SCHEMA_VERSION` upgrades synchronously on first RPC so deploys
    * incur 0 ms `503 TENANT_NOT_READY` downtime. Unprovisioned objects (`version === 0`), objects in `recovery`, and
-   * objects ahead of code (`version > TENANT_SCHEMA_VERSION`) still refuse.
+   * objects ahead of code (`version > TENANT_SCHEMA_VERSION`) still refuse. So does an object on hold for a restore.
    */
   protected refusal(tenantId: string): VaultRefusal | null {
     const bound = this.tenantId()
     if (bound !== tenantId) return bound ? "TENANT_MISMATCH" : "TENANT_NOT_PROVISIONED"
+    if (this.holdId() !== null) return "TENANT_NOT_READY"
     const s = readSchemaState(this.ctx.storage)
     if (s.state !== "ok") return "TENANT_NOT_READY"
     if (s.version === TENANT_SCHEMA_VERSION) return null
@@ -2023,7 +2030,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * `pending_rescan` reads the invoices changed since its last pass (`updatedSince`, daily). Manual runs: 1 per 30 s.
    */
   async financeSync(tenantId: string, trigger: "cron" | "mutation" | "manual" | "pending_rescan", now: number = Date.now()): Promise<{ ok: true; value: FinanceRun } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
-    const refused = this.refusal(tenantId)
+    const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     const st = sql.exec<{ last_manual_at: number | null }>("SELECT last_manual_at FROM finance_sync_state WHERE id = 1").one()
@@ -3315,7 +3322,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * suspended gerai issues nothing more (TASK-770): untouched rows stay unattempted.
    */
   async bulkDispatch(tenantId: string, batchId: string, platform: Platform): Promise<VaultResult<{ issued: number; failed: number; more: boolean }>> {
-    const refused = this.refusal(tenantId)
+    const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
     const run = this.bulkChain.then(() => this.bulkDispatchRun(tenantId, batchId, platform))
     this.bulkChain = run.catch(() => undefined)
@@ -3338,7 +3345,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (await this.suspended(tenantId)) return { issued, failed, more: false }
       const r = await this.dispatchShipment(tenantId, row.shipment_slug, row.created_by, Date.now(), platform)
       if (!r.ok && r.error && ["ISSUE_RATE_LIMITED", "KEY_ROTATING", "DISPATCH_IN_PROGRESS"].includes(r.error.code)) return { issued, failed, more: true }
-      if (!r.ok && r.error?.code === "TENANT_SUSPENDED") return { issued, failed, more: false }
+      // Suspended or put on hold meanwhile: the row was not tried, so it is not marked as tried.
+      if (!r.ok && (r.refused || r.error?.code === "TENANT_SUSPENDED")) return { issued, failed, more: false }
       const error = r.ok ? null : (r.error?.message ?? "Gerai sedang diperbarui.")
       this.ctx.storage.transactionSync(() => {
         sql.exec("UPDATE bulk_import_rows SET dispatch_attempted_at = ?, dispatch_error = ? WHERE batch_id = ? AND row_no = ?", Date.now(), error, batchId, row.row_no)
@@ -3746,7 +3754,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /** Step 1: bump `key_version` and fence BEFORE Partner `regenerate`. Refuses while a rotation is unresolved. */
   async beginKeyRotation(tenantId: string, meta: { actorId: string; reason: string; now: number }): Promise<{ ok: true; value: { sellerId: string; keyVersion: number } } | { ok: false; refused: VaultRefusal | "ROTATION_IN_PROGRESS" | "NO_SELLER" }> {
-    const refused = this.refusal(tenantId)
+    const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
     const row = readConnection(this.ctx.storage.sql)
     if (!row?.seller_id || !row.encrypted_api_key) return { ok: false, refused: "NO_SELLER" }
@@ -4083,21 +4091,28 @@ export class GeraiVaultDO extends DurableObject<Env> {
       existing.push(...page.objects.map((o) => o.key))
       cursor = page.truncated ? page.cursor : undefined
     } while (cursor)
-    if (existing.includes(key)) return { ok: true, value: { key, bytes: 0, tables: 0, rows: 0, checksum: "", skipped: true } }
+    // On hold for a restore: the verified snapshot is the copy of record, and this one would hold half-repaired data.
+    if (existing.includes(key) || this.holdId() !== null) return { ok: true, value: { key, bytes: 0, tables: 0, rows: 0, checksum: "", skipped: true } }
     const sql = this.ctx.storage.sql
     // Phone lookups are cached for 24 h; rows expired for 30 days go before the daily export, bounded per run. An object
     // not yet migrated to tenant 0023 has no such table and must still be backed up.
     if (readSchemaState(this.ctx.storage).version >= 23) sql.exec("DELETE FROM receiver_score_cache WHERE phone IN (SELECT phone FROM receiver_score_cache WHERE fetched_at < ? LIMIT 5000)", now - RECEIVER_SCORE_TTL_MS - 30 * 86_400_000)
+    const summary = await this.writeExport(tenantId, key, now)
+    // Old exports go only after today's is safely written.
+    const stale = existing.filter((k) => k < cutoff)
+    if (stale.length) await this.env.BUCKET.delete(stale)
+    return { ok: true, value: { ...summary, skipped: false } }
+  }
+
+  /** Every table of this object as one gzip JSON in R2 (daily export and pre-restore snapshot). */
+  private async writeExport(tenantId: string, key: string, now: number): Promise<BackupSummary> {
+    const sql = this.ctx.storage.sql
     const tables = dumpTables(sql)
     const backup: TenantBackup = { format: BACKUP_FORMAT, tenantId, schemaVersion: readSchemaState(this.ctx.storage).version, exportedAt: now, ddl: schemaDdl(sql), tables }
     const checksum = await checksumOf(tables)
     const body = await gzipJson(backup)
     await this.env.BUCKET.put(key, body, { httpMetadata: { contentType: "application/gzip" }, customMetadata: { tenant: tenantId, checksum, format: BACKUP_FORMAT } })
-    // Old exports go only after today's is safely written.
-    const stale = existing.filter((k) => k < cutoff)
-    if (stale.length) await this.env.BUCKET.delete(stale)
-    const rows = Object.values(tables).reduce((n, t) => n + t.rows.length, 0)
-    return { ok: true, value: { key, bytes: body.byteLength, tables: Object.keys(tables).length, rows, checksum, skipped: false } }
+    return { key, bytes: body.byteLength, tables: Object.keys(tables).length, rows: Object.values(tables).reduce((n, t) => n + t.rows.length, 0), checksum }
   }
 
   /** Restore drill target: only an EMPTY `drill-*` object accepts a backup; content checksum must match after. */
@@ -4125,6 +4140,304 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return { ok: false, error: "hasil pemulihan tidak sama dengan cadangan" }
     }
     return { ok: true, value: { rows, sourceChecksum, restoredChecksum } }
+  }
+
+  // ---- Restore of a real gerai (point-in-time recovery; docs/runbooks/backups-and-restore.md) ------------------------
+
+  /** Only `/internal/ops/tenant-restore` drives these. Local development has no point-in-time recovery: tests replace it. */
+  private pitr = {
+    current: () => this.ctx.storage.getCurrentBookmark(),
+    at: (time: number) => this.ctx.storage.getBookmarkForTime(time),
+    /** The next start of this object restores `bookmark`; returns the bookmark that undoes it. */
+    onNextStart: (bookmark: string) => this.ctx.storage.onNextSessionRestoreBookmark(bookmark),
+    restart: (): void => this.ctx.abort("tenant restore"),
+  }
+  /** Tells a restarted object from the one that wrote the restore marker. */
+  private bootId = crypto.randomUUID()
+  private holdChecked = false
+
+  private holdId(): string | null {
+    return this.ctx.storage.kv.get<string>("restore_hold") ?? null
+  }
+
+  /**
+   * The hold inside the object is rolled back with everything else, so work that can start without the ops route
+   * (alarm, webhooks, queues) asks D1 once per start of the object and puts the hold back.
+   */
+  private async onHold(tenantId: string): Promise<boolean> {
+    if (!this.holdChecked && this.holdId() === null) {
+      const id = await holdToKeep(this.env.DB, tenantId)
+      // Taken or lifted while D1 was read: that is the later word.
+      if (!this.holdChecked && id) this.ctx.storage.kv.put("restore_hold", id)
+      this.holdChecked = true
+    }
+    return this.holdId() !== null
+  }
+
+  private async refusalOrHold(tenantId: string): Promise<VaultRefusal | null> {
+    return this.refusal(tenantId) ?? ((await this.onHold(tenantId)) ? "TENANT_NOT_READY" : null)
+  }
+
+  /** Work with Mengantar or D1 this object still runs; a snapshot or a restart now would lose its outcome. */
+  private unfinishedWork(now: number): string[] {
+    const sql = this.ctx.storage.sql
+    const out: string[] = []
+    if (this.dispatching.size > 0) out.push("dispatch")
+    if (this.financeRunning) out.push("finance")
+    if (this.ticketReplying.size > 0 || this.ticketWalking) out.push("ticket")
+    if (this.flushing) out.push("outbox")
+    // Written by a call of an earlier start of this object that may still be running (calls end within 15 s).
+    if (tableExists(this.ctx.storage, "dispatch_journal") && sql.exec("SELECT 1 FROM dispatch_journal WHERE state = 'in_flight' AND updated_at >= ? LIMIT 1", now - 90_000).toArray().length) out.push("journal")
+    return out
+  }
+
+  /** Step 1: every feature call, timer and webhook is refused from here on. A running key rotation must finish first. */
+  async enterHold(tenantId: string, restoreId: string): Promise<{ ok: true } | { ok: false; code: "TENANT_MISMATCH" | "KEY_ROTATING" }> {
+    if (this.tenantId() !== tenantId) return { ok: false, code: "TENANT_MISMATCH" }
+    if (this.holdId() !== restoreId) {
+      // Brings a healthy object to the current schema first, so the snapshot has the tables the repair reads.
+      this.refusal(tenantId)
+      if (tableExists(this.ctx.storage, "mengantar_connections") && readConnection(this.ctx.storage.sql)?.rotation_state === "in_flight") return { ok: false, code: "KEY_ROTATING" }
+    }
+    this.ctx.storage.kv.put("restore_hold", restoreId)
+    this.holdChecked = true
+    return { ok: true }
+  }
+
+  /** Step 2: a full export under the restore's own key, read back from R2 and compared before it counts. */
+  async holdSnapshot(tenantId: string, restoreId: string, now: number = Date.now()): Promise<{ ok: true; value: BackupSummary & { alarmAt: number | null } } | { ok: false; code: "NOT_HELD" | "WORK_RUNNING" | "SNAPSHOT_UNVERIFIED"; detail?: string }> {
+    if (this.tenantId() !== tenantId || this.holdId() !== restoreId) return { ok: false, code: "NOT_HELD" }
+    if (tableExists(this.ctx.storage, "dispatch_journal")) this.adoptInterrupted(now)
+    const running = this.unfinishedWork(now)
+    if (running.length) return { ok: false, code: "WORK_RUNNING", detail: running.join(",") }
+    const summary = await this.writeExport(tenantId, restoreSnapshotKey(tenantId, restoreId), now)
+    if (!(await this.readSnapshot(tenantId, restoreId, summary.checksum))) return { ok: false, code: "SNAPSHOT_UNVERIFIED" }
+    return { ok: true, value: { ...summary, alarmAt: await this.ctx.storage.getAlarm() } }
+  }
+
+  /** The restore's snapshot, only when its content still has `checksum`. */
+  private async readSnapshot(tenantId: string, restoreId: string, checksum: string): Promise<TenantBackup | null> {
+    const obj = await this.env.BUCKET.get(restoreSnapshotKey(tenantId, restoreId))
+    if (!obj) return null
+    const b = await gunzipJson<TenantBackup>(await obj.arrayBuffer()).catch(() => null)
+    return b?.format === BACKUP_FORMAT && b.tenantId === tenantId && (await checksumOf(b.tables)) === checksum ? b : null
+  }
+
+  /**
+   * Step 3 (and its undo): schedules the bookmark and restarts this object, so a successful call never returns: the
+   * caller's RPC fails and it goes on with `finishRestart`. Everything needed to undo is in D1 before the restart.
+   */
+  async restartInto(tenantId: string, restoreId: string, to: { at: number } | { undo: string }, checksum: string, now: number = Date.now()): Promise<{ ok: false; code: "RESTORE_DISABLED" | "NOT_HELD" | "WORK_RUNNING" | "SNAPSHOT_STALE" | "STATE_CHANGED"; detail?: string }> {
+    if (this.env.TENANT_RESTORE !== "on") return { ok: false, code: "RESTORE_DISABLED" }
+    const bound = this.tenantId()
+    // A restore point before the gerai existed leaves an object without identity: it can still be undone.
+    if (this.holdId() !== restoreId || (bound !== tenantId && !(bound === null && "undo" in to))) return { ok: false, code: "NOT_HELD" }
+    const running = this.unfinishedWork(now)
+    if (running.length) return { ok: false, code: "WORK_RUNNING", detail: running.join(",") }
+    const storage = this.ctx.storage
+    // What is about to be replaced must be exactly what the snapshot holds.
+    if ("at" in to && (await checksumOf(dumpTables(storage.sql))) !== checksum) return { ok: false, code: "SNAPSHOT_STALE" }
+    const bookmark = "at" in to ? await this.pitr.at(to.at) : to.undo
+    const nonce = crypto.randomUUID()
+    storage.kv.put("restore_marker", { nonce, boot: this.bootId })
+    await storage.sync()
+    const db = this.env.DB
+    if ("at" in to) {
+      // The bookmark of this moment already undoes the restore: the object is on hold, so nothing follows it.
+      const before = await this.pitr.current()
+      if (!(await moveRestore(db, restoreId, ["held", "undone"], "restoring", { target_at: to.at, undo_bookmark: before, marker: nonce, last_error: null }))) return { ok: false, code: "STATE_CHANGED" }
+    } else if (!(await moveRestore(db, restoreId, ["restored", "repaired"], "undoing", { marker: nonce, last_error: null }))) return { ok: false, code: "STATE_CHANGED" }
+    const undo = await this.pitr.onNextStart(bookmark)
+    // The exact undo bookmark replaces the one above; when D1 cannot be written now, that one holds the same data.
+    if ("at" in to) await moveRestore(db, restoreId, ["restoring"], "restoring", { undo_bookmark: undo }).catch(() => false)
+    this.pitr.restart()
+    return { ok: false, code: "STATE_CHANGED" }
+  }
+
+  /** First call after the restart: the hold goes back in before anything else, then the outcome is read. */
+  async finishRestart(tenantId: string, restoreId: string, nonce: string): Promise<{ applied: boolean; provisioned: boolean; schemaVersion: number; alarmAt: number | null; checksum: string }> {
+    const storage = this.ctx.storage
+    storage.kv.put("restore_hold", restoreId)
+    this.holdChecked = true
+    // Read before anything here could arm it: what the restore did to the alarm is not documented (staging drill).
+    const alarmAt = await storage.getAlarm()
+    const marker = storage.kv.get<{ nonce: string; boot: string }>("restore_marker")
+    const applied = marker?.nonce !== nonce
+    // Still the instance that scheduled the bookmark (its restart did not happen): a bookmark left waiting would roll the
+    // gerai back at some later restart, so it restarts now and the caller asks again.
+    if (!applied && marker?.boot === this.bootId) this.pitr.restart()
+    const provisioned = this.tenantId() === tenantId
+    if (applied && provisioned) {
+      const s = readSchemaState(storage)
+      if (s.state === "ok" && s.version > 0 && s.version < TENANT_SCHEMA_VERSION) applyTenantMigrations(storage, TENANT_MIGRATIONS, TENANT_SCHEMA_VERSION)
+    }
+    return { applied, provisioned, schemaVersion: readSchemaState(storage).version, alarmAt, checksum: await checksumOf(dumpTables(storage.sql)) }
+  }
+
+  /**
+   * Step 4: puts back from the snapshot what the restored data must not forget (`restore/merge.ts`), once, then reads
+   * every affected order back from Mengantar, at most `READ_BACK_PER_CALL` a call. Never creates, pays or cancels.
+   * `accept`: INV a person has checked at Mengantar and settles by hand.
+   */
+  async repairRestore(
+    tenantId: string,
+    restoreId: string,
+    p: { checksum: string; targetAt: number; accept: string[]; actorId: string; reason: string },
+    now: number = Date.now(),
+  ): Promise<{ ok: true; value: { report: MergeReport; unresolved: UnresolvedInv[] } } | { ok: false; code: "NOT_HELD" | "NOT_READY" | "SNAPSHOT_UNVERIFIED" | "WORK_RUNNING" }> {
+    const storage = this.ctx.storage
+    const sql = storage.sql
+    if (this.holdId() !== restoreId || this.tenantId() !== tenantId) return { ok: false, code: "NOT_HELD" }
+    const schema = readSchemaState(storage)
+    if (schema.state !== "ok" || schema.version !== TENANT_SCHEMA_VERSION) return { ok: false, code: "NOT_READY" }
+    if (this.repairing) return { ok: false, code: "WORK_RUNNING" }
+    this.repairing = true
+    try {
+      if (!storage.kv.get("restore_report")) {
+        const snapshot = await this.readSnapshot(tenantId, restoreId, p.checksum)
+        if (!snapshot) return { ok: false, code: "SNAPSHOT_UNVERIFIED" }
+        const index = await this.indexRows(tenantId)
+        const risk = await this.riskVersions(tenantId, snapshot)
+        const days: string[] = []
+        for (let t = p.targetAt; wibDay(t) < wibDay(now); t += 24 * HOUR) days.push(wibDay(t))
+        days.push(wibDay(now))
+        storage.transactionSync(() => {
+          const { report, readBack } = mergeSnapshot(
+            sql,
+            {
+              snapshot: snapshot.tables,
+              index,
+              risk,
+              daily: days.flatMap((day) => {
+                const period = resolveCustom(day, day, now)
+                return period.ok ? [{ day, stats: () => dailyStatsOf(sql, period.period) }] : []
+              }),
+              codOutcomeOf,
+              recordCodOutcome: (id, outcome) => void recordCodOutcome(sql, id, outcome, now),
+            },
+            now,
+          )
+          storage.kv.put("restore_report", report)
+          storage.kv.put("restore_unresolved", readBack.map((slug): UnresolvedInv => ({ slug, why: "NOT_READ_YET" })))
+          this.audit(tenantId, now, "system", p.actorId, "tenant.restore_repair", { restoreId, reason: p.reason, copied: report.copied })
+        })
+      }
+      const open = storage.kv.get<UnresolvedInv[]>("restore_unresolved") ?? []
+      // Only what was read at least once can be settled by a person.
+      const settled = open.filter((u) => u.why !== "NOT_READ_YET" && p.accept.includes(u.slug))
+      if (settled.length) this.audit(tenantId, now, "system", p.actorId, "tenant.restore_accept", { restoreId, reason: p.reason, invs: settled })
+      const todo = open.filter((u) => !settled.includes(u))
+      const key = await this.sellerKey(tenantId)
+      const client = key ? publicClient(this.env, key.key, tenantId) : null
+      // What stays open goes to the back, so a stubborn INV never keeps the others from being read.
+      const left = todo.slice(READ_BACK_PER_CALL)
+      for (const u of todo.slice(0, READ_BACK_PER_CALL)) {
+        const why = await this.readBackAfterRestore(client, u.slug, now)
+        if (why) left.push({ slug: u.slug, why })
+      }
+      storage.kv.put("restore_unresolved", left)
+      return { ok: true, value: { report: storage.kv.get<MergeReport>("restore_report")!, unresolved: left } }
+    } finally {
+      this.repairing = false
+    }
+  }
+  private repairing = false
+
+  /** One INV against its order at Mengantar, by reading only. Returns null when nothing is left open. */
+  private async readBackAfterRestore(client: ReturnType<typeof publicClient> | null, slug: string, now: number): Promise<UnresolvedInv["why"] | null> {
+    const sql = this.ctx.storage.sql
+    const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; true_recipient_json: string | null; mengantar_batch_object_id: string | null }) | null
+    if (!s) return "NO_INV_ROW"
+    const journal = sql
+      .exec<{ idempotency_key: string; created_at: number; request_json: string | null }>("SELECT idempotency_key, created_at, request_json FROM dispatch_journal WHERE slug = ? AND op = 'create_order' AND state != 'failed' ORDER BY created_at DESC LIMIT 1", slug)
+      .toArray()[0]
+    // Never reached Mengantar, or every create was refused there.
+    if (!s.mengantar_order_code && (!journal || s.dispatch_state === "cancelled")) return null
+    if (!client) return "NO_KEY"
+    let item: OrderItem | null
+    try {
+      item = s.mengantar_order_code ? await client.getOrder({ orderId: s.mengantar_order_code }) : await findIssued(client, slug, journal, s.true_recipient_json, now)
+    } catch {
+      return "READ_FAILED"
+    }
+    if (!item) {
+      // Mengantar does not list a deleted order (DEC-284).
+      if (["cancelled", "cancel_unknown"].includes(s.dispatch_state)) return null
+      // Mengantar has forgotten the key by now and shows no order: the normal read-back returns the INV to draft.
+      if (!s.mengantar_order_code && now - journal!.created_at >= 24 * HOUR) return null
+      return "ORDER_NOT_FOUND"
+    }
+    if (s.dispatch_state === "cancelled") return /^cancell?ed$/i.test(item.statusCategory ?? item.status ?? "") ? null : "STILL_ACTIVE"
+    if (s.awb_number) return item.cnote_no && item.cnote_no !== s.awb_number ? "AWB_DIFFERS" : null
+    if (s.dispatch_state === "cancel_unknown") return null
+    const out = outcomeOf(item, item.batch_id ?? s.mengantar_batch_object_id, item.batch ?? null)
+    // Held and paid, but the AWB is not there yet: the restored gerai keeps reading it, as before the restore.
+    if (out.kind === "ambiguous") return s.dispatch_state === "provider_unpaid_hold" ? null : "ORDER_PENDING"
+    this.ctx.storage.transactionSync(() => {
+      if (out.kind === "rejected") this.recordRefused(slug, journal?.idempotency_key ?? "", out, now)
+      else recordOutcome(sql, slug, journal?.idempotency_key ?? "", out, latestQuote(sql, slug)?.cod_fee_idr ?? 0, now)
+    })
+    return null
+  }
+
+  private async indexRows(tenantId: string) {
+    const out: Array<{ slug: string; awb_number: string | null; courier_code: string | null; status: string; version: number }> = []
+    for (let after = ""; ; after = out.at(-1)!.slug) {
+      const page = (await this.env.DB.prepare("SELECT slug, awb_number, courier_code, status, version FROM shipment_index WHERE tenant_id = ? AND slug > ? ORDER BY slug LIMIT 5000").bind(tenantId, after).all<(typeof out)[number]>()).results
+      out.push(...page)
+      if (page.length < 5000) return out
+    }
+  }
+
+  /** D1 risk rows of this gerai by phone: every phone with a COD outcome in the snapshot or in the restored data. */
+  private async riskVersions(tenantId: string, snapshot: TenantBackup) {
+    const phones = new Set(this.ctx.storage.sql.exec<{ phone: string }>("SELECT DISTINCT phone FROM recipient_contacts WHERE risk_version > 0").toArray().map((r) => r.phone))
+    const t = snapshot.tables.recipient_contacts
+    for (const r of t?.rows ?? []) if (Number(r[t!.columns.indexOf("risk_version")]) > 0) phones.add(String(r[t!.columns.indexOf("phone")]))
+    const d1 = new Map((await this.env.DB.prepare("SELECT phone_hmac, version, last_event_at FROM recipient_risk_index WHERE tenant_id = ?").bind(tenantId).all<{ phone_hmac: string; version: number; last_event_at: number }>()).results.map((r) => [r.phone_hmac, r]))
+    const out: Parameters<typeof mergeSnapshot>[1]["risk"] = new Map()
+    for (const phone of phones) {
+      const hmac = await phoneHmac(this.env.AUTH_SESSION_PEPPER, `62${phone.slice(1)}`)
+      out.set(phone, { hmac, version: d1.get(hmac)?.version ?? 0, lastEventAt: d1.get(hmac)?.last_event_at ?? 0 })
+    }
+    return out
+  }
+
+  /**
+   * Lifts the hold. Allowed only for data that is known: exactly the snapshot (nothing was restored, or it was undone),
+   * or a repaired restore with no INV left open. `checksum` is null only when no snapshot was ever taken.
+   */
+  async leaveHold(tenantId: string, restoreId: string, checksum: string | null, now: number = Date.now()): Promise<{ ok: true } | { ok: false; code: "TENANT_MISMATCH" | "WORK_RUNNING" | "UNRESOLVED" | "NOT_REPAIRED" }> {
+    const storage = this.ctx.storage
+    const sql = storage.sql
+    if (this.tenantId() !== tenantId) return { ok: false, code: "TENANT_MISMATCH" }
+    this.holdChecked = true
+    // A repeated release: the first one already lifted it.
+    if (this.holdId() === null) return { ok: true }
+    if (this.holdId() !== restoreId) return { ok: false, code: "TENANT_MISMATCH" }
+    if (this.repairing || this.unfinishedWork(now).length) return { ok: false, code: "WORK_RUNNING" }
+    const unresolved = storage.kv.get<UnresolvedInv[]>("restore_unresolved")
+    if (unresolved?.length) return { ok: false, code: "UNRESOLVED" }
+    if (!unresolved && checksum !== null && (await checksumOf(dumpTables(sql))) !== checksum) return { ok: false, code: "NOT_REPAIRED" }
+    storage.transactionSync(() => {
+      for (const k of ["restore_hold", "restore_marker", "restore_report", "restore_unresolved"]) storage.kv.delete(k)
+      // Nothing ran during the hold: read statuses, invoices and waiting webhooks now instead of at the restored times.
+      if (tableExists(storage, "vault_timers")) {
+        setTimer(sql, "status_poll", now, "earliest")
+        setTimer(sql, "inbox_sweep", now, "earliest")
+        if (tableExists(storage, "mengantar_connections") && readConnection(sql)?.rotation_state !== "idle" && readConnection(sql)) setTimer(sql, "key_rotation_check", now, "earliest")
+      }
+    })
+    if (this.refusal(tenantId) === null) this.scheduleFinanceSync(now)
+    await this.armOutbox()
+    return { ok: true }
+  }
+
+  /** What the ops route shows: no name, phone, address or amount. */
+  async restoreStatus(tenantId: string): Promise<{ hold: string | null; schemaVersion: number; alarmAt: number | null; report: MergeReport | null; unresolved: UnresolvedInv[] | null }> {
+    if (this.tenantId() !== tenantId) return { hold: null, schemaVersion: 0, alarmAt: null, report: null, unresolved: null }
+    const kv = this.ctx.storage.kv
+    return { hold: this.holdId(), schemaVersion: readSchemaState(this.ctx.storage).version, alarmAt: await this.ctx.storage.getAlarm(), report: kv.get<MergeReport>("restore_report") ?? null, unresolved: kv.get<UnresolvedInv[]>("restore_unresolved") ?? null }
   }
 
   /** Test/ops probe of the fence (no key material leaves the object). */
@@ -4193,6 +4506,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   /** Deliver due rows to D1; one flush at a time per object; a row is deleted only after D1 acknowledged it. */
   async flushOutbox(now: number = Date.now()): Promise<{ delivered: number; failed: number }> {
     if (this.flushing) return this.flushing
+    if (this.holdId() !== null) return { delivered: 0, failed: 0 }
     this.flushing = this.flushOnce(now).finally(() => {
       this.flushing = null
     })
@@ -4231,6 +4545,18 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   async alarm(): Promise<void> {
+    const tenantId = this.tenantId()
+    try {
+      // On hold for a restore: nothing is sent or published. The release arms the alarm again.
+      if (tenantId && (await this.onHold(tenantId))) {
+        emit("tenant.object", { outcome: "alarm_held" }, { tenantId }, { env: this.env.GX_ENV })
+        return
+      }
+    } catch {
+      // The control plane is unreachable, so a hold cannot be ruled out: look again in a minute.
+      await this.ctx.storage.setAlarm(Date.now() + 60_000)
+      return
+    }
     await this.flushOutbox()
     await this.runTimers()
   }
@@ -4352,7 +4678,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     input: { token: string; timestamp: string | null; signature: string | null; environmentHeader: string | null; rawBody: string },
     now: number = Date.now(),
   ): Promise<{ ok: true; value: { eventKey: string; duplicate: boolean } } | { ok: false; refused: WebhookRefusal }> {
-    const refused = this.refusal(tenantId)
+    const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
     const row = readConnection(this.ctx.storage.sql)
     // The object checks the token itself, so a wrong D1 route can never deliver into this tenant.
@@ -4411,7 +4737,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     input: { sellerId: string; externalUserId: string; timestamp: string; eventAt: number; rawBody: string },
     now: number = Date.now(),
   ): Promise<{ ok: true; value: { eventKey: string; duplicate: boolean } } | { ok: false; refused: VaultRefusal | "UNKNOWN_SELLER" }> {
-    const refused = this.refusal(tenantId)
+    const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
     const row = readConnection(this.ctx.storage.sql)
     const mine =
@@ -4444,7 +4770,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /** Queue consumer step: apply one stored event idempotently (spec 01 §2.7 Apply). */
   async applyWebhook(tenantId: string, eventKey: string, now: number = Date.now()): Promise<VaultResult<{ state: "applied" | "rejected" | "noop"; status: string | null }>> {
-    const refused = this.refusal(tenantId)
+    const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     let out: { state: "applied" | "rejected" | "noop"; status: string | null } = { state: "noop", status: null }

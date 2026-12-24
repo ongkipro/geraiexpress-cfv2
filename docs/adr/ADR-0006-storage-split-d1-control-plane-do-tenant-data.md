@@ -67,6 +67,8 @@ journal lives in the DO while the shipment row lives in D1.
 6. **Placement.** Objects are created with `locationHint: "apac"` (a latency hint, not data residency).
 7. **Backups.** Durable Object point-in-time recovery is used per object; a daily Cron also exports each active
    object's tenant tables to R2 (`t/<tenant_id>/backup/<date>.sqlite.gz`). Restore drills are an M6 gate.
+   A real gerai is rolled back only through the hold, snapshot, restore, repair and release steps of
+   `docs/runbooks/backups-and-restore.md`. Their state is in D1 (`tenant_restores`), because the object forgets it.
 
 ## Consequences
 

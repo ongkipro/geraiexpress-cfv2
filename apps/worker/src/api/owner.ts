@@ -123,24 +123,44 @@ async function confirmPassword(env: Env, userId: string, password: unknown, now:
   }
 }
 
-/** Verifies a TOTP code and promotes the session; `wasPending` = this confirmed an enrolment. */
-async function checkTotp(env: Env, session: Session, code: unknown, now: number): Promise<{ wasPending: boolean }> {
-  const admin = await adminOf(env, session.user.id)
+/** Checks and consumes one TOTP code of a Super Admin (shared lock and replay guard). */
+async function consumeTotp(env: Env, userId: string, code: unknown, now: number): Promise<{ wasPending: boolean }> {
+  const admin = await adminOf(env, userId)
   if (!admin?.totp_secret_encrypted || admin.totp_state === "reset") throw notEnrolled()
-  const lockKey = await secondFactorGate(env, session.user.id, now)
+  const lockKey = await secondFactorGate(env, userId, now)
   const secret = await decryptString(env.KEK_SECRET, admin.totp_secret_encrypted, "totp")
   const step = await verifyTotp(secret, typeof code === "string" ? code.trim() : "", now, admin.totp_last_step)
   if (step === null) {
-    await secondFactorWrong(env, session.user.id, lockKey, now)
+    await secondFactorWrong(env, userId, lockKey, now)
     throw new AppError(400, "TOTP_INVALID", "Kode TOTP salah atau sudah dipakai.", { code: "Periksa kode di aplikasi autentikator." })
   }
-  // Consume the step atomically (replay guard) and promote the session.
+  // Consume the step atomically (replay guard).
   const used = await env.DB.prepare("UPDATE super_admins SET totp_last_step = ?1, totp_state = 'active', updated_at = ?2 WHERE user_id = ?3 AND (totp_last_step IS NULL OR totp_last_step < ?1) RETURNING user_id")
-    .bind(step, now, session.user.id)
+    .bind(step, now, userId)
     .first()
   if (!used) throw new AppError(400, "TOTP_INVALID", "Kode TOTP salah atau sudah dipakai.")
-  await env.DB.batch(promoteSession(env, session, now))
   return { wasPending: admin.totp_state !== "active" }
+}
+
+/** Verifies a TOTP code and promotes the session; `wasPending` = this confirmed an enrolment. */
+async function checkTotp(env: Env, session: Session, code: unknown, now: number): Promise<{ wasPending: boolean }> {
+  const r = await consumeTotp(env, session.user.id, code, now)
+  await env.DB.batch(promoteSession(env, session, now))
+  return r
+}
+
+/**
+ * A Super Admin's confirmation of one ops call that carries `OPS_TOKEN` instead of a session: a fresh TOTP code, used
+ * once. Only an active admin whose authenticator is already enrolled; returns the user id for the audit log.
+ */
+export async function confirmOpsCall(env: Env, email: unknown, code: unknown, now: number): Promise<string> {
+  const admin = await env.DB.prepare("SELECT u.id FROM users u JOIN super_admins s ON s.user_id = u.id WHERE u.email = ? AND u.status = 'active' AND s.status = 'active' AND s.totp_state = 'active'")
+    .bind(typeof email === "string" ? email.trim().toLowerCase() : "")
+    .first<{ id: string }>()
+  if (!admin) throw new AppError(403, "FORBIDDEN", "Akun Super Admin tidak dikenal atau TOTP-nya belum aktif.")
+  await consumeTotp(env, admin.id, code, now)
+  await throttle.clear(env.DB, `totp-fail:${admin.id}`).run()
+  return admin.id
 }
 
 export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {

@@ -5,6 +5,7 @@ import { searchAreas, type AreaItem } from "../couriers/areas"
 import { AppError } from "../http/envelope"
 import { frozenFrom, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import { vaultFor } from "../do/gerai-vault/stub"
+import { holdToKeep } from "../do/gerai-vault/restore/state"
 import type { RowCheck } from "../do/gerai-vault/bulk"
 import type { CodFeeMode } from "@gx/domain/money"
 
@@ -126,6 +127,13 @@ export async function consumeBulkBatch(batch: MessageBatch<BulkMessage>, env: En
       continue
     }
     try {
+      // A gerai on hold for a restore refuses every step, and `retry()` would drop the batch after three: the step waits
+      // as a new message until the hold is lifted.
+      if (await holdToKeep(env.DB, m.tenant_id)) {
+        await env.BULK_QUEUE.send(m, { delaySeconds: 600 })
+        msg.ack()
+        continue
+      }
       if (m.kind === "check") {
         const r = await checkBatch(env, m.tenant_id, m.batch_id)
         if (r.more && r.checked === 0) msg.retry({ delaySeconds: 30 })

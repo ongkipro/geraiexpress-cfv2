@@ -2,6 +2,7 @@
 // `POST /internal/ops/backup-restore` (owner host, OPS_TOKEN) and the tests. Each object exports itself (data never
 // passes through the Worker in pieces); the Worker only lists tenants and reports failures via an owner alert.
 import { emit } from "@gx/telemetry"
+import { BACKUP_KEEP_DAYS } from "../../do/gerai-vault/backup"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import { sendAlert } from "../../telemetry/alerts"
 import { BACKUP_LAST_OK } from "../../telemetry/checks"
@@ -9,6 +10,12 @@ import { BACKUP_LAST_OK } from "../../telemetry/checks"
 export async function exportAll(env: Env, now: number): Promise<{ exported: number; skipped: number; failed: string[] }> {
   // Every live tenant; the object itself decides (an unprovisioned object refuses and is not a failure).
   const rows = (await env.DB.prepare("SELECT id FROM tenants WHERE status IN ('active','suspended') ORDER BY id").all<{ id: string }>()).results
+  // Pre-restore snapshots hold customer data like the daily files and are kept as long, but never while still needed.
+  const old = (await env.DB.prepare("SELECT id, snapshot_key FROM tenant_restores WHERE state = 'released' AND snapshot_key IS NOT NULL AND released_at < ? LIMIT 100").bind(now - BACKUP_KEEP_DAYS * 86_400_000).all<{ id: string; snapshot_key: string }>()).results
+  if (old.length) {
+    await env.BUCKET.delete(old.map((r) => r.snapshot_key))
+    await env.DB.batch(old.map((r) => env.DB.prepare("UPDATE tenant_restores SET snapshot_key = NULL WHERE id = ?").bind(r.id)))
+  }
   let exported = 0
   let skipped = 0
   const failed: string[] = []
