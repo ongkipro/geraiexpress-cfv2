@@ -608,14 +608,20 @@ function ShipmentProgress({ dispatchState, status, events = [], createdAt, couri
   )
 }
 
+/** Runs one action and re-reads the shipment after it, whatever the outcome: a failed action may still have moved it. */
 type Act = (fn: () => Promise<unknown>, okText?: string) => Promise<boolean>
 
-/** Folded `Batalkan…` link, then a reason and the two actions: void the counter payment, cancel the INV. */
+/**
+ * Folded `Batalkan…` link, then a reason and the two actions: void the counter payment, cancel the INV. While a
+ * cancellation is unresolved it stays open: cancelling again reads the order back at Mengantar and finishes it.
+ */
 function CancelSection({ s, pending, act }: { s: Detail["shipment"]; pending: boolean; act: Act }) {
   const unissued = s.dispatch_state === "draft" || s.dispatch_state === "failed"
   const [reason, setReason] = useState("")
   const [confirmKind, setConfirmKind] = useState<"void" | "cancel" | null>(null)
-  const [cancelOpen, setCancelOpen] = useState(false)
+  const unknown = s.dispatch_state === "cancel_unknown"
+  const [asked, setCancelOpen] = useState(false)
+  const cancelOpen = asked || unknown
   // `Tutup` removes the focused button: focus goes back to the folded link (codex R1).
   const refocusCancel = useRef(false)
   const cancelLinkRef = useCallback((el: HTMLButtonElement | null) => {
@@ -643,7 +649,7 @@ function CancelSection({ s, pending, act }: { s: Detail["shipment"]; pending: bo
         <div className="flex flex-col gap-2 border-t pt-4">
           <Field>
             <FieldLabel htmlFor="alasan-batal">Alasan pembatalan</FieldLabel>
-            <Input id="alasan-batal" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: pengirim batal kirim" />
+            <Input id="alasan-batal" autoFocus={asked} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: pengirim batal kirim" />
             <FieldDescription>Minimal 3 karakter untuk mengaktifkan tombol pembatalan.</FieldDescription>
           </Field>
           <div className="flex flex-wrap gap-2">
@@ -652,19 +658,21 @@ function CancelSection({ s, pending, act }: { s: Detail["shipment"]; pending: bo
                 Batalkan Pembayaran
               </Button>
             ) : null}
-            <Button variant="destructive" disabled={pending || reason.trim().length < 3} onClick={() => setConfirmKind("cancel")}>Batalkan Kiriman</Button>
-            <Button variant="ghost" disabled={pending} onClick={() => { setCancelOpen(false); setReason(""); refocusCancel.current = true }}>Tutup</Button>
+            <Button variant="destructive" disabled={pending || reason.trim().length < 3} onClick={() => setConfirmKind("cancel")}>{unknown ? "Periksa & Lanjutkan Pembatalan" : "Batalkan Kiriman"}</Button>
+            {unknown ? null : <Button variant="ghost" disabled={pending} onClick={() => { setCancelOpen(false); setReason(""); refocusCancel.current = true }}>Tutup</Button>}
           </div>
         </div>
       ) : null}
       <AlertDialog open={confirmKind !== null} onOpenChange={(o) => !o && !pending && setConfirmKind(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>{confirmKind === "void" ? "Batalkan pembayaran loket?" : `Batalkan kiriman INV ${s.slug.toUpperCase()}?`}</AlertDialogTitle>
+            <AlertDialogTitle>{confirmKind === "void" ? "Batalkan pembayaran loket?" : unknown ? `Lanjutkan pembatalan INV ${s.slug.toUpperCase()}?` : `Batalkan kiriman INV ${s.slug.toUpperCase()}?`}</AlertDialogTitle>
             <AlertDialogDescription>
               {confirmKind === "void"
                 ? `Pembayaran INV ${s.slug.toUpperCase()} akan di-void dengan alasan “${reason.trim()}”. Uang ${rp(s.counter_due_idr)} yang sudah diterima gerai dikembalikan ke pengirim atau diperhitungkan di pembayaran barunya; jangan ditagih dua kali.`
-                : unissued
+                : unknown
+                  ? `Hasil pembatalan INV ${s.slug.toUpperCase()} diperiksa lagi di Mengantar. Bila perlu, permintaan batal dikirim ulang. Alasan: “${reason.trim()}”.`
+                  : unissued
                   ? `Kiriman INV ${s.slug.toUpperCase()} belum terbit dan akan ditutup. Alasan: “${reason.trim()}”.`
                   : `Kiriman INV ${s.slug.toUpperCase()} akan dibatalkan di Mengantar dan tidak dapat diterbitkan ulang dengan resi yang sama. Alasan: “${reason.trim()}”.`}
             </AlertDialogDescription>
@@ -687,7 +695,7 @@ function CancelSection({ s, pending, act }: { s: Detail["shipment"]; pending: bo
                 }
               }}
             >
-              {confirmKind === "void" ? "Ya, Batalkan Pembayaran" : "Ya, Batalkan Kiriman"}
+              {confirmKind === "void" ? "Ya, Batalkan Pembayaran" : unknown ? "Ya, Lanjutkan" : "Ya, Batalkan Kiriman"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
@@ -717,15 +725,21 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
     try {
       await fn()
       if (okText) setMsg({ tone: "safe", text: okText })
-      reload()
       return true
     } catch (err) {
       setMsg({ tone: "danger", text: err instanceof ApiError ? err.body.message : "Gagal. Coba lagi." })
       return false
     } finally {
       setPending(false)
+      reload()
     }
   }
+  /** Reads the issue back. Only a resi is good news; any other state is explained by the panel the re-read brings. */
+  const reconcile = () =>
+    act(async () => {
+      const r = await api<{ state: string }>(`/shipments/${s.slug}/reconcile`, { body: {} })
+      if (r.state === "issued") setMsg({ tone: "safe", text: "Pemeriksaan selesai: resi sudah terbit." })
+    })
   async function syncNow() {
     if (syncing) return
     setSyncing(true)
@@ -735,11 +749,11 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
       if (!r.synced) setMsg({ tone: "danger", text: r.note ?? "Sinkronisasi status ke Mengantar belum berhasil." })
       else if (r.changed || r.eventsAdded > 0) setMsg({ tone: "safe", text: `Status disinkronkan dari Mengantar: ${statusLabel(r.status)} (${r.eventsAdded} kabar baru).` })
       else setMsg({ tone: "safe", text: r.note ?? `Status terbaru di Mengantar: ${statusLabel(r.status)}.` })
-      reload()
     } catch (err) {
       setMsg({ tone: "danger", text: err instanceof ApiError ? err.body.message : "Gagal menyinkronkan status dari Mengantar." })
     } finally {
       setSyncing(false)
+      reload()
     }
   }
   async function confirmPay() {
@@ -763,11 +777,11 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
       setPayCash("")
       setPayKey(newKey())
       setMsg({ tone: "safe", text: `INV ${s.slug.toUpperCase()} ditandai lunas (${METHOD_NAME[payMethod] ?? payMethod}).` })
-      reload()
     } catch {
       setPayErr("Koneksi terputus saat mencatat pembayaran.")
     } finally {
       setPending(false)
+      reload()
     }
   }
   function copyAwb() {
@@ -882,12 +896,18 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               <p className="text-base md:text-sm">Kiriman sudah tercatat di Mengantar tetapi resi belum terbit karena saldo kurang. Isi saldo, lalu tekan tombol di bawah. Label belum bisa dicetak.</p>
               <div><Button onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : "Bayar ke Mengantar & Terbitkan Resi"}</Button></div>
             </>
-          ) : s.dispatch_state === "reconciliation_needed" || s.dispatch_state === "cancel_unknown" ? (
+          ) : s.dispatch_state === "cancel_unknown" ? (
+            // No separate check here: Mengantar's answer is read only by the cancellation itself (`CancelSection` below).
             <>
-              <p className="text-sm font-semibold md:text-base text-warn">{STATE_LABEL[s.dispatch_state]}</p>
+              <p className="text-sm font-semibold md:text-base text-warn">{STATE_LABEL.cancel_unknown}</p>
+              <p className="text-base md:text-sm">Mengantar belum memastikan apakah kiriman ini sudah batal. <strong>Jangan serahkan paket ini ke kurir dulu.</strong></p>
+            </>
+          ) : s.dispatch_state === "reconciliation_needed" ? (
+            <>
+              <p className="text-sm font-semibold md:text-base text-warn">{STATE_LABEL.reconciliation_needed}</p>
               <p className="text-base md:text-sm text-muted-foreground">Status kiriman di Mengantar perlu dipastikan ulang agar tidak terjadi pengiriman ganda.</p>
               <div>
-                <Button onClick={() => act(() => api(`/shipments/${s.slug}/reconcile`, { body: {} }), "Pemeriksaan status ke Mengantar selesai.")} disabled={pending}>
+                <Button onClick={reconcile} disabled={pending}>
                   <RefreshCwIcon aria-hidden className={pending ? "animate-spin" : ""} /> {pending ? "Memeriksa…" : "Periksa Status ke Mengantar"}
                 </Button>
               </div>
@@ -1054,7 +1074,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
         ) : null}
       </div>
 
-      <Dialog open={payOpen} onOpenChange={(o) => !o && !pending && setPayOpen(false)}>
+      <Dialog open={payOpen && s.counter_payment_status === "unpaid"} onOpenChange={(o) => !o && !pending && setPayOpen(false)}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Tandai Lunas INV {s.slug.toUpperCase()}</DialogTitle>
@@ -1094,11 +1114,11 @@ function SimulateStatus({ slug, reload }: { slug: string; reload: () => void }) 
     setMsg(null)
     try {
       await api("/dev/simulate-status", { body: { slug, status } })
-      reload()
     } catch (err) {
       setMsg(err instanceof ApiError ? err.body.message : "Simulasi gagal.")
     } finally {
       setPending(false)
+      reload()
     }
   }
   return (
@@ -1181,12 +1201,12 @@ function VoidPayout({ slug, receiptId, reload }: { slug: string; receiptId: stri
         try {
           const res = await fetch(`/api/app/shipments/${slug}/cod-payout`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": key }, body: JSON.stringify({ op: "void", receiptId, reason: reason.trim() }) })
           const j = (await res.json().catch(() => null)) as { ok: boolean; error?: { message: string } } | null
-          if (j?.ok) reload()
-          else setError(j?.error?.message ?? "Pembatalan pencairan gagal dicatat.")
+          if (!j?.ok) setError(j?.error?.message ?? "Pembatalan pencairan gagal dicatat.")
         } catch {
           setError("Koneksi terputus saat membatalkan pencairan. Coba lagi.")
         } finally {
           setPending(false)
+          reload()
         }
       }}
       className="flex w-full flex-col gap-2"
@@ -1228,12 +1248,12 @@ function CodPayout({ d, owner, reload }: { d: Detail; owner: boolean; reload: ()
         setKey(newKey())
         setAmount("")
         setOverride("")
-        reload()
       }
     } catch {
       setMsg("Koneksi terputus saat mencatat pencairan COD. Coba lagi.")
     } finally {
       setPending(false)
+      reload()
     }
   }
   return (
