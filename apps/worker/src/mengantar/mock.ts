@@ -30,11 +30,15 @@ export const mockFaults: {
   readBackFailFor?: Set<string>
   /** `GET /order` for these order ids shows them still unpaid (a lagging provider view) while set. */
   readBackLagFor?: Set<string>
-  invoices?: "error"
+  /** `"error"`: the next page fails; `"error_on_cursor"`: the next page after the first one fails. */
+  invoices?: "error" | "error_on_cursor"
   /** Optional top-level `balance` returned by `GET /invoices` when no cleared invoice exists (tests `topBalance` fallback). */
   topBalance?: number
-  /** `POST /order/pay-unpaid` returns live Mengantar's exact HTTP 400 `"balance is not enough"` (no `code`). */
-  payUnpaid?: "live_low_balance" | "in_progress" | "timeout" | "unresolved"
+  /** Top-level current `balance` of `GET /invoices`, whatever the rows say. */
+  currentBalance?: number
+  /** `live_low_balance`: live Mengantar's exact HTTP 400 `"balance is not enough"` (no `code`). `failed_after_pay` /
+   *  `failed_before_pay`: the documented 400 `PAY_UNPAID_FAILED`, with the orders already paid or not. */
+  payUnpaid?: "live_low_balance" | "in_progress" | "timeout" | "unresolved" | "failed_after_pay" | "failed_before_pay"
   /** `sellers/list` ignores the externalUserId filter and returns every seller (loose provider filter). */
   listIgnoresFilter?: true
   /** Every Public API call answers `403 IP_NOT_ALLOWED` (DEC-232 alert drill). */
@@ -336,7 +340,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
   }
   if (/^\/api\/public\/[^/]+\/invoices$/.test(p)) {
     mockSeller.invoiceCalls++
-    if (mockFaults.invoices === "error") {
+    if (mockFaults.invoices === "error" || (mockFaults.invoices === "error_on_cursor" && url.searchParams.has("cursor"))) {
       delete mockFaults.invoices
       return json(503, { success: false, code: "UPSTREAM_ERROR", message: "unavailable" })
     }
@@ -347,6 +351,8 @@ export const mockFetch: typeof fetch = async (input, init) => {
     // Per seller: rows tagged with `_seller` belong only to that key (a shared dev server serves many gerai).
     const sellerKey = decodeURIComponent(p.split("/")[3] ?? "")
     let list = mockInvoices.filter((i) => i._seller === undefined || i._seller === sellerKey).map(({ _seller: _s, ...rest }) => rest).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))
+    // The top-level balance is current, whatever the filters (live docs).
+    const newestCleared = list.find((i) => i.status === "statusCleared")
     if (range) {
       // Mirrors live Mengantar UTC timestamp comparison (TASK-604): equal bare `YYYY-MM-DD` dates evaluate to
       // `[00:00:00Z, 00:00:00Z]` and return 0 rows, so tests catch any regression back to bare dates.
@@ -369,8 +375,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
     const page = list.slice(start, start + size)
     // Live Mengantar answers an empty string on the last page of an `updatedSince` list.
     const next = start + size < list.length ? String(start + size) : since !== null ? "" : null
-    const newestCleared = list.find((i) => i.status === "statusCleared")
-    const bal = (newestCleared?.balanceAmount as number | undefined) ?? mockFaults.topBalance ?? null
+    const bal = mockFaults.currentBalance ?? (newestCleared?.balanceAmount as number | undefined) ?? mockFaults.topBalance ?? null
     return json(200, { success: true, data: page, balance: bal, nextCursor: next })
   }
   if (/^\/api\/public\/[^/]+\/order\/pay-unpaid$/.test(p)) {
@@ -396,6 +401,9 @@ export const mockFetch: typeof fetch = async (input, init) => {
       delete mockFaults.payUnpaid
       return json(400, { success: false, message: "balance is not enough" })
     }
+    const failed = mockFaults.payUnpaid
+    delete mockFaults.payUnpaid
+    if (failed === "failed_before_pay") return json(400, { success: false, code: "PAY_UNPAID_FAILED", message: "Error on payUnpaid" })
     const hit = [...mockCreated.values()].filter((o) => o.batch_id === body.batch_id && !o.isPaid)
     const need = hit.reduce((n, o) => n + o.cost, 0)
     if (mockSeller.balanceIdr < need) return json(402, { success: false, code: "INSUFFICIENT_BALANCE", message: "Saldo tidak cukup" })
@@ -407,6 +415,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
       o.statusCategory = "PENDING PICKUP"
       o.history.push({ date: jakartaNow(), statusCategory: "PENDING PICKUP" })
     }
+    if (failed === "failed_after_pay") return json(400, { success: false, code: "PAY_UNPAID_FAILED", message: "Error on payUnpaid" })
     // JT-family couriers answer `data: <count>` with a top-level `cnote_no`; lion/anteraja/pos/spx nest both.
     const nested = ["lion", "anteraja", "pos", "spx"].includes(String(body.courier))
     const reply = nested ? { success: true, data: { count: hit.length, cnote_no: hit.map((o) => o.cnote_no) } } : { success: true, data: hit.length, cnote_no: hit.map((o) => o.cnote_no) }

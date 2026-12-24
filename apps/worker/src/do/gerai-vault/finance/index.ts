@@ -4,7 +4,7 @@
 
 import { markClaimPaid } from "../exceptions"
 
-export const FINAL_STATUSES = new Set(["statusCleared", "statusExpired"])
+export const FINAL_STATUSES = new Set(["statusCleared", "statusExpired", "statusFailed"])
 export const KNOWN_TYPES = new Set(["typeAddBalance", "typePayment", "typeReconciliation", "typeRefund", "typeWithdraw"])
 
 type Raw = Record<string, unknown>
@@ -46,6 +46,12 @@ const ms = (v: unknown): number | null => {
   if (typeof v !== "string" && typeof v !== "number") return null
   const t = typeof v === "number" ? v : Date.parse(v)
   return Number.isFinite(t) ? t : null
+}
+
+/** Order number of a sub-item: Mengantar documents it in `description`; `ORDER_ID` is documented on refunds only. */
+const orderOf = (s: Raw): string | null => {
+  const d = str(s.description, 60)
+  return str(s.ORDER_ID, 60) ?? (d && /^(?=.*\d)[A-Za-z0-9-]{6,40}$/.test(d) ? d : null)
 }
 
 /** Sub-item fields kept in the mirror; receiver name/phone, goods and pickup names are never stored. */
@@ -138,7 +144,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
       id,
       i,
       str(s.cnote_no, 60),
-      str(s.ORDER_ID, 60),
+      orderOf(s),
       str(s.batch, 60),
       int(s.amount),
       int(s.COD_AMOUNT),
@@ -159,7 +165,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
     flag(sql, id, "unknown_type", null, null, signedAmount, `Tipe ${type} belum dikenali${description ? `: ${description}` : ""}`, now)
   } else if (type === "typeReconciliation") {
     subs.forEach((s, i) => {
-      const ref = findSlug(sql, { awb: str(s.cnote_no, 60), order: str(s.ORDER_ID, 60) })
+      const ref = findSlug(sql, { awb: str(s.cnote_no, 60), order: orderOf(s) })
       const amount = int(s.amount)
       if (!ref || amount === null) {
         unlinked++
@@ -192,7 +198,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
       // Top-level references, then sub-item AWB/order, then the description token.
       const ref =
         findSlug(sql, { awb: str(raw.cnote_no, 60), order: str(raw.ORDER_ID, 60) }) ??
-        subs.map((x) => findSlug(sql, { awb: str(x.cnote_no, 60), order: str(x.ORDER_ID, 60) })).find(Boolean) ??
+        subs.map((x) => findSlug(sql, { awb: str(x.cnote_no, 60), order: orderOf(x) })).find(Boolean) ??
         findSlug(sql, { awb: returned[1]!, order: returned[1]! })
       if (!ref) {
         unlinked++
@@ -217,7 +223,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
     } else {
       // Non-COD batch payment: each sub-item debits `-estimatedSpecialPrice` for one order.
       subs.forEach((s, i) => {
-        const ref = findSlug(sql, { awb: str(s.cnote_no, 60), order: str(s.ORDER_ID, 60) })
+        const ref = findSlug(sql, { awb: str(s.cnote_no, 60), order: orderOf(s) })
         const amount = int(s.amount)
         if (!ref || amount === null) {
           unlinked++
@@ -246,10 +252,10 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
       // A single sub-item may rely on the invoice's own reference or its description token (spec 09 §2.2).
       const top = findSlug(sql, { awb: str(raw.cnote_no, 60), order: str(raw.ORDER_ID, 60) }) ?? (m?.[1] ? findSlug(sql, { awb: m[1], order: m[1] }) : null)
       subs.forEach((x, i) => {
-        const ref = findSlug(sql, { awb: str(x.cnote_no, 60), order: str(x.ORDER_ID, 60) }) ?? (subs.length === 1 ? top : null)
+        const ref = findSlug(sql, { awb: str(x.cnote_no, 60), order: orderOf(x) }) ?? (subs.length === 1 ? top : null)
         if (!ref) {
           unlinked++
-          flag(sql, id, "unmatched", `#${i}`, null, signedAmountIdr(type, int(x.amount), null), `Pengembalian dana untuk resi ${str(x.cnote_no, 60) ?? str(x.ORDER_ID, 60) ?? "?"} tidak ditemukan di gerai ini`, now)
+          flag(sql, id, "unmatched", `#${i}`, null, signedAmountIdr(type, int(x.amount), null), `Pengembalian dana untuk resi ${str(x.cnote_no, 60) ?? orderOf(x) ?? "?"} tidak ditemukan di gerai ini`, now)
           return
         }
         linked++
@@ -275,33 +281,42 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
 }
 
 /**
- * Balance from the newest `statusCleared` row (spec 09 §4) and a running-balance check: for cleared rows in time order,
- * `previous balance + signed amount` must equal `balanceAmount` within ±Rp1 (absorbs Mengantar's verified float
- * `COD_FEE` balance residue without masking any real missing mutation ≥ Rp2); gaps are recorded once as `balance_gap`.
+ * Newest `statusCleared` row's balance (the fallback when Mengantar sends no current `balance`, spec 09 §4) and a
+ * running-balance check: `previous balance + signed amount` must equal `balanceAmount` within ±Rp1 (absorbs Mengantar's
+ * verified float `COD_FEE` balance residue without masking any real missing mutation ≥ Rp2). A row can clear long after
+ * it was created (a late top-up), so a gap is recorded only when it shows both in creation order and in last-change
+ * order; a neighbour without `balanceAmount` proves nothing. Gaps are recorded once as `balance_gap`.
  */
 export function settleBalance(sql: SqlStorage, now: number): { balance: number | null; gaps: number } {
-  const rows = sql
-    .exec<{ invoice_id: string; amount_idr: number | null; balance_amount_idr: number | null }>(
-      "SELECT invoice_id, amount_idr, balance_amount_idr FROM mengantar_invoice_mirror WHERE status = 'statusCleared' AND balance_amount_idr IS NOT NULL ORDER BY provider_created_at, invoice_id",
-    )
-    .toArray()
-  let gaps = 0
-  const open = new Set<string>()
-  for (let i = 1; i < rows.length; i++) {
-    const prev = rows[i - 1]!
-    const cur = rows[i]!
-    if (cur.amount_idr === null || prev.balance_amount_idr === null || cur.balance_amount_idr === null) continue
-    const expected = prev.balance_amount_idr + cur.amount_idr
-    if (Math.abs(expected - cur.balance_amount_idr) > 1) {
-      gaps++
-      open.add(cur.invoice_id)
-      flag(sql, cur.invoice_id, "balance_gap", null, expected, cur.balance_amount_idr, "Saldo berjalan tidak cocok dengan mutasi sebelumnya", now)
+  type Row = { invoice_id: string; amount_idr: number | null; balance_amount_idr: number | null }
+  const cleared = (order: string) =>
+    sql.exec<Row>(`SELECT invoice_id, amount_idr, balance_amount_idr FROM mengantar_invoice_mirror WHERE status = 'statusCleared' ORDER BY ${order}`).toArray()
+  const rows = cleared("provider_created_at, invoice_id")
+  /** Rows that do not follow from the row before them → the balance expected there. */
+  const breaks = (list: Row[]) => {
+    const out = new Map<string, number>()
+    for (let i = 1; i < list.length; i++) {
+      const prev = list[i - 1]!
+      const cur = list[i]!
+      if (cur.amount_idr === null || prev.balance_amount_idr === null || cur.balance_amount_idr === null) continue
+      const expected = prev.balance_amount_idr + cur.amount_idr
+      if (Math.abs(expected - cur.balance_amount_idr) > 1) out.set(cur.invoice_id, expected)
     }
+    return out
+  }
+  const byCreated = breaks(rows)
+  const byChange = byCreated.size ? breaks(cleared("COALESCE(provider_updated_at, provider_created_at), provider_created_at, invoice_id")) : byCreated
+  const open = new Set<string>()
+  for (const cur of rows) {
+    const expected = byCreated.get(cur.invoice_id)
+    if (expected === undefined || !byChange.has(cur.invoice_id)) continue
+    open.add(cur.invoice_id)
+    flag(sql, cur.invoice_id, "balance_gap", null, expected, cur.balance_amount_idr, "Saldo berjalan tidak cocok dengan mutasi sebelumnya", now)
   }
   // A gap that no longer appears (the missing row arrived later) is closed, never left open forever.
   for (const g of sql.exec<{ invoice_id: string }>("SELECT invoice_id FROM finance_discrepancies WHERE kind = 'balance_gap' AND invoice_id != 'sync' AND resolved_at IS NULL").toArray()) {
     if (!open.has(g.invoice_id)) sql.exec("UPDATE finance_discrepancies SET resolved_at = ? WHERE kind = 'balance_gap' AND invoice_id = ?", now, g.invoice_id)
   }
-  const newest = rows[rows.length - 1]
-  return { balance: newest?.balance_amount_idr ?? null, gaps }
+  const newest = rows.filter((r) => r.balance_amount_idr !== null).at(-1)
+  return { balance: newest?.balance_amount_idr ?? null, gaps: open.size }
 }

@@ -34,7 +34,7 @@ async function issuedPair(t: Awaited<ReturnType<typeof checkoutGerai>>) {
 function fixtures(non: { awb_number: string; mengantar_order_code: string }, cod: { awb_number: string; mengantar_order_code: string }) {
   return [
     { _id: "inv01", paymentSettings: { bankName: "BCA", bankAccountName: "Rekening Contoh", bankAccountNumber: "******7890" }, inv_number: "INV-MGT-1", type: "typeAddBalance", status: "statusCleared", amount: 500000, total: 500000, balanceAmount: 514000, createdAt: iso(1), description: "Top up saldo" },
-    { _id: "inv02", inv_number: "INV-MGT-2", type: "typePayment", status: "statusCleared", amount: -10000, total: -10000, balanceAmount: 504000, createdAt: iso(2), description: "Payment for Non-COD batch B-1", subItems: [{ cnote_no: non.awb_number, ORDER_ID: non.mengantar_order_code, amount: -10000, estimatedSpecialPrice: 10000, RECEIVER_NAME: "Rina Kartika", RECEIVER_PHONE: "085712348821", GOODS_DESC: "Pakaian" }] },
+    { _id: "inv02", inv_number: "INV-MGT-2", type: "typePayment", status: "statusCleared", amount: -10000, total: -10000, balanceAmount: 504000, createdAt: iso(2), description: "Payment for Non-COD batch B-1", subItems: [{ cnote_no: non.awb_number, description: non.mengantar_order_code, amount: -10000, estimatedSpecialPrice: 10000, RECEIVER_NAME: "Rina Kartika", RECEIVER_PHONE: "085712348821", GOODS_DESC: "Pakaian" }] },
     { _id: "inv03", inv_number: "INV-MGT-3", type: "typeReconciliation", status: "statusCleared", amount: 140000, total: 140000, balanceAmount: 644000, createdAt: iso(3), subItems: [{ cnote_no: cod.awb_number, amount: 140000, COD_AMOUNT: 150000, estimatedSpecialPrice: 10000, COD_FEE: 4995.5, RECEIVER_NAME: "Rina Kartika" }, { cnote_no: "JX0000000001", amount: 5000 }] },
     { _id: "inv04", inv_number: "INV-MGT-4", type: "typePayment", status: "statusCleared", amount: -14000, total: -14000, balanceAmount: 630000, createdAt: iso(4), description: `Payment for returned order ${non.awb_number}` },
     { _id: "inv05", inv_number: "INV-MGT-5", type: "typeRefund", status: "statusCleared", amount: 20000, total: 20000, balanceAmount: 650000, createdAt: iso(5), description: `Claim approved for damaged or lost order ${cod.awb_number}` },
@@ -93,6 +93,68 @@ describe("finance sync", () => {
     )
     const r = await t.vault.financeSync(t.tenantId, "cron")
     expect(r).toMatchObject({ ok: true, value: { gaps: 1, balance: 75000 } })
+  })
+
+  it("stores Mengantar's current balance even when the newest movement has no balanceAmount; no gap is claimed across it", async () => {
+    const t = await checkoutGerai("financesaldo")
+    mockInvoices.push(
+      { _id: "c1", type: "typeAddBalance", status: "statusCleared", amount: 100000, balanceAmount: 100000, createdAt: iso(1) },
+      { _id: "c2", type: "typeReconciliation", status: "statusCleared", amount: 50000, createdAt: iso(2), subItems: [] },
+      { _id: "c3", type: "typeWithdraw", status: "statusCleared", amount: 30000, balanceAmount: 120000, createdAt: iso(3) },
+      { _id: "c4", type: "typeReconciliation", status: "statusCleared", amount: 25000, createdAt: iso(4), subItems: [] },
+    )
+    mockFaults.currentBalance = 145000.4
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { gaps: 0, balance: 145000 } })
+    expect(await t.vault.financeSync(t.tenantId, "pending_rescan")).toMatchObject({ ok: true, value: { balance: 145000 } })
+    mockFaults.currentBalance = 0
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { balance: 0 } })
+  })
+
+  it("a top-up that cleared after later invoices is no gap; a missing mutation still is", async () => {
+    const t = await checkoutGerai("financetelat")
+    mockInvoices.push(
+      { _id: "l1", type: "typeAddBalance", status: "statusCleared", amount: 100000, balanceAmount: 100000, createdAt: iso(1), updatedAt: iso(1) },
+      { _id: "l2", type: "typeAddBalance", status: "statusCleared", amount: 50000, balanceAmount: 140000, createdAt: iso(2), updatedAt: iso(5) },
+      { _id: "l3", type: "typePayment", status: "statusCleared", amount: 10000, balanceAmount: 90000, createdAt: iso(3), updatedAt: iso(3), description: "Payment", subItems: [] },
+      { _id: "l4", type: "typeWithdraw", status: "statusCleared", amount: 20000, balanceAmount: 120000, createdAt: iso(6), updatedAt: iso(6) },
+    )
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { gaps: 0 } })
+    mockInvoices.push({ _id: "l5", type: "typeWithdraw", status: "statusCleared", amount: 20000, balanceAmount: 93000, createdAt: iso(7), updatedAt: iso(7) })
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { gaps: 1 } })
+  })
+
+  it("a page that fails mid-sync is continued by the next run, never skipped", async () => {
+    const t = await checkoutGerai("financeputus")
+    for (let i = 0; i < 120; i++) mockInvoices.push({ _id: `h${String(i).padStart(3, "0")}`, type: "typeWithdraw", status: "statusCleared", amount: 0, balanceAmount: 1000, createdAt: iso(i) })
+    const count = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM mengantar_invoice_mirror").one().c)
+    mockFaults.invoices = "error_on_cursor"
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { pages: 1, error: expect.any(String) } })
+    expect(await count()).toBe(50)
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { capped: false, error: null } })
+    expect(await count()).toBe(120)
+    const cursor = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ c: string | null }>("SELECT backfill_cursor AS c FROM finance_sync_state WHERE id = 1").one().c)
+    expect(cursor).toBeNull()
+  })
+
+  it("a payment links by the order number in the sub-item description while the INV has no AWB yet", async () => {
+    const t = await checkoutGerai("financenomor")
+    const { non } = await issuedPair(t)
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET awb_number = NULL WHERE slug = ?", non.slug))
+    mockInvoices.push({ _id: "o1", type: "typePayment", status: "statusCleared", amount: 10000, balanceAmount: 90000, createdAt: iso(1), description: "Payment for Non-COD batch B-1", subItems: [{ type: "typePayment", description: non.mengantar_order_code, amount: -10000, cnote_no: non.awb_number }] })
+    await t.vault.financeSync(t.tenantId, "cron")
+    const r = await runInDurableObject(t.vault, (_i, st) => ({
+      cost: st.storage.sql.exec<{ c: number | null }>("SELECT provider_reconciled_cost_idr AS c FROM shipments WHERE slug = ?", non.slug).one().c,
+      sub: st.storage.sql.exec<{ order_code: string; shipment_slug: string }>("SELECT order_code, shipment_slug FROM mengantar_invoice_subitems WHERE invoice_id = 'o1'").one(),
+      open: st.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM finance_discrepancies WHERE kind = 'unmatched'").one().n,
+    }))
+    expect(r).toEqual({ cost: 10000, sub: { order_code: non.mengantar_order_code, shipment_slug: non.slug }, open: 0 })
+  })
+
+  it("a failed withdrawal is final: it moves no balance and does not make a sync read another page", async () => {
+    const t = await checkoutGerai("financegagal")
+    for (let i = 0; i < 60; i++) mockInvoices.push({ _id: `w${i}`, type: "typeWithdraw", status: i === 59 ? "statusFailed" : "statusCleared", amount: 0, balanceAmount: i === 59 ? undefined : 1000, createdAt: iso(i) })
+    await t.vault.financeSync(t.tenantId, "cron")
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { pages: 1, gaps: 0, balance: 1000 } })
   })
 
   it("Laba Kas: counted only after reconciliation; Non-COD uses the reconciled total debit", async () => {
