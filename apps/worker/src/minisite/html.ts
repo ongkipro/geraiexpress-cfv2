@@ -237,5 +237,12 @@ box.addEventListener('keydown',ev=>{if(list.hidden||!btns.length){if(ev.key==='E
 document.addEventListener('pointerdown',ev=>{if(!list.hidden&&ev.target!==box&&!list.contains(ev.target))hide()})}
 </script>`
 
-export const turnstile = (siteKey: string | null) => (siteKey ? `<div class="cf-turnstile" data-sitekey="${e(siteKey)}" data-language="id" data-appearance="interaction-only" style="margin-top:12px"></div>` : `<input type="hidden" name="cf-turnstile-response" value="dev-token">`)
-export const TURNSTILE_SCRIPT = (siteKey: string | null) => (siteKey ? `<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : "")
+/**
+ * The Turnstile widget. It runs only on hostnames listed in the widget, which always covers the tenant zone but a
+ * gerai's own domain only once an operator added it (runbook production-zones §2.1). On an own domain `alt` is the same
+ * page on the gerai's tenant-zone host: shown as soon as the widget reports an error, or after a refused check
+ * (`failed`). The check itself stays strict on both hosts.
+ */
+export const turnstile = (siteKey: string | null, alt: string | null = null, failed = false) => widget(siteKey) + (alt ? `<div data-ts-alt${failed ? "" : " hidden"}><p class="hint" role="status">Bila verifikasi keamanan tidak berjalan di alamat ini, lanjutkan di alamat gerai berikut.</p><div class="row"><a class="btn plain" rel="nofollow" href="${e(alt)}">Buka ${e(new URL(alt).host)}</a></div></div>` : "")
+const widget = (siteKey: string | null) => (siteKey ? `<div class="cf-turnstile" data-sitekey="${e(siteKey)}" data-language="id" data-appearance="interaction-only" data-error-callback="gxTsError" style="margin-top:12px"></div>` : `<input type="hidden" name="cf-turnstile-response" value="dev-token">`)
+export const TURNSTILE_SCRIPT = (siteKey: string | null) => (siteKey ? `<script>function gxTsError(){document.querySelectorAll("[data-ts-alt]").forEach(function(x){x.hidden=false})}</script><script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>` : "")

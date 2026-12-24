@@ -43,6 +43,13 @@ Designed for neighborhood WhatsApp groups, shopfront QR banners, and local onlin
 - Displays status stepper, courier + service, origin city → destination district/city, and masked initials (`T*** H****` → `R*** K******`).
 - **4-Digit Recipient Phone Gate:** when status is `Terkirim`, renders: *"Masukkan 4 angka terakhir No. HP penerima untuk membuka rincian penerima"* `[ _ _ _ _ ]`, then shows only `Diterima oleh: <nama penerima>` (the POD photo of DEC-207 is not built, spec 05 §3).
 
+### Security check on a gerai's own domain
+The Turnstile widget runs only on hostnames it lists (runbook `production-zones.md` §2.1). On a custom domain, when the
+widget reports an error or the server refuses the check, the three forms (`/`, `/kirim`, the 4-digit gate) show
+`Buka <slug>.geraimitra.com`, the same page on the covered host. `/kirim` carries only the destination area and weight.
+The check is never skipped, and nothing extra shows while it works. A dropship (masked) shipment's tracking page never
+carries the link: the slug would name the gerai (ADR-0005).
+
 ---
 
 ## 2. Core Brand Marketing Site (`https://geraiexpress.com`)

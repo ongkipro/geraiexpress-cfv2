@@ -426,6 +426,13 @@ export function AppShell() {
           </CalloutAlert>
         </div>
       ) : null}
+      {w.hints.mengantarSetup === "correct" && path === "/" ? (
+        <div className="mb-5">
+          <CalloutAlert title="Data akun Mengantar perlu diperbaiki" action={<LinkButton size="sm" to="/pengaturan/mengantar">Perbaiki Data</LinkButton>}>
+            Mengantar menolak nomor HP atau email yang didaftarkan. Perbaiki datanya agar gerai bisa menerbitkan resi.
+          </CalloutAlert>
+        </div>
+      ) : null}
       {w.hints.mengantarSetup === "byok" && !w.demo && path !== "/pengaturan/mengantar" ? <MengantarSetupNudge /> : null}
       {w.hints.mengantarWebhook && path === "/" && (w.hints.mengantarWebhook === "secret_mismatch" || w.hints.mengantarWebhook === "paused") ? (
         <div className="mb-5">

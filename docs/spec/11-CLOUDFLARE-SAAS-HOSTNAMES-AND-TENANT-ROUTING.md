@@ -80,6 +80,10 @@ tenant; `tenants.routing_version` increments on any change.
 | 6 | Worker | Canonical URLs, QR posters and receipts switch to the custom host only after step 5. A failed probe keeps `<slug>.geraimitra.com` primary. |
 | 7 | Worker (daily reaper) | Delete hostnames `pending`/`failed` for 7 days (by `state_changed_at`), `moved`, or of a gerai suspended for at least 30 days; root and `www` are purged together: `DELETE` the custom hostname (stops billing), set `purged`. Never rely on Cloudflare's own deletion. |
 
+Turnstile: the mini-site widget does not learn custom hostnames by itself. An operator adds each one after step 5 and
+removes it after step 7 (runbook `production-zones.md` §2.1); until then the public forms on that host stay closed and
+link to the same page on `<slug>.geraimitra.com` (visual 03).
+
 Remedies shown to the owner (Indonesian copy in the page): CNAME not pointed yet → show the exact record; HTTP DCV
 blocked (customer WAF/redirect/O2O rules) → switch to `txt` and show the TXT record; CAA error → allow Google Trust
 Services / Let's Encrypt in CAA; `Blocked` → owner releases the zone hold, then `Periksa Lagi`.

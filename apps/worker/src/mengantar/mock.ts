@@ -21,6 +21,8 @@ export const mockCodFeeUnstable = { on: false, n: 0 }
 
 /** Fault injection for tests: the next call to a route throws a timeout (after or before Mengantar applied it). */
 export const mockFaults: {
+  /** `POST /sellers` refuses new registrations with this data code while set. */
+  registerRefused?: "PHONE_NOT_ALLOWED" | "INVALID_PHONE" | "INVALID_EMAIL"
   regenerate?: "timeout_after_apply" | "timeout_before_apply" | "error" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
   apiKey?: "timeout" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
   order?: "timeout_after_create" | "odd_status_after_create" | "timeout_then_refused" | "timeout_then_rate_limited" | "rate_limited" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400"
@@ -126,6 +128,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
     if (String(body.email).startsWith("timeout")) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     const existing = sellers.get(body.externalUserId)
     if (existing) return json(200, { success: true, alreadyRegistered: true, data: existing })
+    if (mockFaults.registerRefused) return json(400, { success: false, code: mockFaults.registerRefused, message: "refused" })
     if (takenEmails.has(body.email) || String(body.email).startsWith("sudahada-")) return json(409, { success: false, code: "EMAIL_ALREADY_REGISTERED", message: "exists" })
     const seller = { sellerId: crypto.randomUUID().replace(/-/g, "").slice(0, 24), email: body.email, apiKey: `MOCK-${crypto.randomUUID().slice(0, 8)}` }
     sellers.set(body.externalUserId, seller)

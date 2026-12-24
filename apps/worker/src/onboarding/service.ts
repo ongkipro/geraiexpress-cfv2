@@ -76,6 +76,23 @@ function str(v: unknown, field: string, max: number, label: string): string {
   return s
 }
 
+/** Partner `register` refuses an email over 254 characters (Partner docs v2.0.0): reject it here, not after approval. */
+function sellerEmailOf(raw: unknown): string {
+  const email = typeof raw === "string" ? raw.trim().toLowerCase() : ""
+  if (email.length > 254 || !/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/.test(email)) throw new AppError(422, "INVALID_EMAIL", "Email akun Mengantar tidak valid.", { sellerEmail: "Gunakan email yang Anda baca." })
+  return email
+}
+
+function picPhoneOf(raw: unknown): string {
+  const picPhone = normalizePhone(typeof raw === "string" ? raw : "")
+  if (!PHONE_RE.test(picPhone)) throw new AppError(422, "INVALID_PHONE", "Nomor HP penanggung jawab tidak valid.", { picPhone: "Contoh: 0812xxxxxxxx" })
+  return picPhone
+}
+
+function requireConsent(v: unknown): void {
+  if (v !== true) throw new AppError(422, "CONSENT_REQUIRED", "Setujui pembuatan akun Mengantar atas nama gerai Anda.", { consentMengantar: "Wajib disetujui." })
+}
+
 export function validateApplication(input: ApplicationInput): { slug: string; businessName: string; contactWhatsapp: string; sellerEmail: string; outlet: OutletInput } {
   const slug = typeof input.slug === "string" ? input.slug.trim().toLowerCase() : ""
   const sp = slugProblem(slug)
@@ -84,18 +101,13 @@ export function validateApplication(input: ApplicationInput): { slug: string; bu
   if (!/^[\p{L}\p{N} '\-_.@&]+$/u.test(businessName)) throw new AppError(422, "INVALID_FIELD", "Nama gerai memuat karakter yang tidak diizinkan.", { businessName: "Gunakan huruf, angka, spasi, dan tanda ' - _ . @ &." })
   const wa = normalizePhone(typeof input.contactWhatsapp === "string" ? input.contactWhatsapp : "")
   if (!PHONE_RE.test(wa)) throw new AppError(422, "INVALID_PHONE", "Nomor WhatsApp harus nomor HP Indonesia (08…).", { contactWhatsapp: "Contoh: 0812xxxxxxxx" })
-  const email = typeof input.sellerEmail === "string" ? input.sellerEmail.trim().toLowerCase() : ""
-  // Partner `register` refuses an email over 254 characters (Partner docs v2.0.0): reject it here, not after approval.
-  if (email.length > 254 || !/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/.test(email)) throw new AppError(422, "INVALID_EMAIL", "Email akun Mengantar tidak valid.", { sellerEmail: "Gunakan email yang Anda baca." })
+  const email = sellerEmailOf(input.sellerEmail)
   const o = (input.outlet ?? {}) as Record<string, unknown>
   const areaId = typeof o.areaId === "string" ? o.areaId : ""
   // PR-01: submission is blocked until the pickup area resolved against Mengantar address search (24-hex id).
   if (!/^[0-9a-f]{24}$/.test(areaId)) throw new AppError(422, "AREA_REQUIRED", "Pilih kelurahan/kecamatan titik jemput dari hasil pencarian.", { areaId: "Cari lalu pilih wilayah titik jemput." })
-  const picPhone = normalizePhone(typeof o.picPhone === "string" ? o.picPhone : "")
-  if (!PHONE_RE.test(picPhone)) throw new AppError(422, "INVALID_PHONE", "Nomor HP penanggung jawab tidak valid.", { picPhone: "Contoh: 0812xxxxxxxx" })
-  if (input.consentMengantar !== true) {
-    throw new AppError(422, "CONSENT_REQUIRED", "Setujui pembuatan akun Mengantar atas nama gerai Anda.", { consentMengantar: "Wajib disetujui." })
-  }
+  const picPhone = picPhoneOf(o.picPhone)
+  requireConsent(input.consentMengantar)
   const pin = validatePinpoint(o.latitude, o.longitude)
   if (!pin.ok) throw new AppError(422, "INVALID_PINPOINT", pin.message, pin.errors)
   return {
@@ -691,21 +703,74 @@ async function doConnectByok(env: Env, tenantId: string, apiKey: string, now: nu
  * cron; the state is read inside the attempt lock. `budget` (the cron) spends one of the gerai's six attempts a day,
  * taken only once the lock is held.
  */
-export function retryOnboarding(env: Env, tenantId: string, now: number, opts: { budget?: boolean } = {}): Promise<{ state: OnboardingState; code?: string } | null> {
-  return attempt(env, tenantId, async () => {
-    const t = await env.DB.prepare(
-      `SELECT t.id, t.name, t.contact_whatsapp, COALESCE(o.onboarding_state, 'not_connected') AS onboarding_state, a.seller_email, a.outlet_json
-       FROM tenants t LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id JOIN tenant_applications a ON a.tenant_id = t.id WHERE t.id = ? AND a.state = 'approved'`,
-    )
-      .bind(tenantId)
-      .first<{ id: string; name: string; contact_whatsapp: string | null; onboarding_state: OnboardingState; seller_email: string; outlet_json: string }>()
-    if (!t) return null
-    const unknown = t.onboarding_state === "registration_unknown"
-    if (!unknown && t.onboarding_state !== "registration_pending" && t.onboarding_state !== "not_connected") return null
-    if (opts.budget && !(await hit(env.DB, `onboarding-cron:${tenantId}`, 6, 24 * 3600_000, now)).allowed) return { state: t.onboarding_state, code: "RETRY_BUDGET_SPENT" }
-    if (unknown) return doReconcile(env, t.id, now)
-    return doProvision(env, { tenantId: t.id, name: t.name, email: t.seller_email, contactWhatsapp: t.contact_whatsapp, outlet: JSON.parse(t.outlet_json) as OutletInput, now })
+export const retryOnboarding = (env: Env, tenantId: string, now: number, opts: { budget?: boolean } = {}): Promise<{ state: OnboardingState; code?: string } | null> => attempt(env, tenantId, () => doRetry(env, tenantId, now, opts))
+
+async function doRetry(env: Env, tenantId: string, now: number, opts: { budget?: boolean } = {}): Promise<{ state: OnboardingState; code?: string } | null> {
+  const t = await env.DB.prepare(
+    `SELECT t.id, t.name, t.contact_whatsapp, COALESCE(o.onboarding_state, 'not_connected') AS onboarding_state, a.seller_email, a.outlet_json
+     FROM tenants t LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id JOIN tenant_applications a ON a.tenant_id = t.id WHERE t.id = ? AND a.state = 'approved'`,
+  )
+    .bind(tenantId)
+    .first<{ id: string; name: string; contact_whatsapp: string | null; onboarding_state: OnboardingState; seller_email: string; outlet_json: string }>()
+  if (!t) return null
+  const unknown = t.onboarding_state === "registration_unknown"
+  if (!unknown && t.onboarding_state !== "registration_pending" && t.onboarding_state !== "not_connected") return null
+  if (opts.budget && !(await hit(env.DB, `onboarding-cron:${tenantId}`, 6, 24 * 3600_000, now)).allowed) return { state: t.onboarding_state, code: "RETRY_BUDGET_SPENT" }
+  if (unknown) return doReconcile(env, t.id, now)
+  return doProvision(env, { tenantId: t.id, name: t.name, email: t.seller_email, contactWhatsapp: t.contact_whatsapp, outlet: JSON.parse(t.outlet_json) as OutletInput, now })
+}
+
+/** Partner refusals the owner can fix (Partner docs v2.0.0 "Errors"), by the field Mengantar refused. */
+const REFUSED_FIELD: Record<string, "phone" | "email"> = { INVALID_PHONE: "phone", PHONE_NOT_ALLOWED: "phone", INVALID_EMAIL: "email" }
+/** The seller field the owner has to correct before a retry can succeed; null when no correction applies. */
+export const refusedField = (state: string | null, code: string | null): "phone" | "email" | null => (state === "registration_pending" && code ? (REFUSED_FIELD[code] ?? null) : null)
+
+/**
+ * The owner corrects the seller phone or email Mengantar refused, then the registration runs once more with the same
+ * `externalUserId`. Everything happens inside the attempt lock: the tenant object must still be `registration_pending`
+ * (a connected or possibly registered gerai is never touched) and the last answer a refusal of that data. A new email
+ * needs a new consent. The pickup contact in Profil Gerai is separate and stays as it is.
+ */
+export async function correctRegistration(env: Env, input: { tenantId: string; actorId: string; sellerEmail: unknown; picPhone: unknown; consentMengantar: unknown; now: number }): Promise<{ state: OnboardingState; code?: string }> {
+  const email = sellerEmailOf(input.sellerEmail)
+  const phone = picPhoneOf(input.picPhone)
+  const unavailable = () => new AppError(409, "CORRECTION_NOT_AVAILABLE", "Data akun Mengantar gerai ini tidak perlu diperbaiki. Muat ulang halaman untuk melihat status terbaru.")
+  const r = await attempt(env, input.tenantId, async () => {
+    const [conn, a] = await Promise.all([
+      vaultFor(env, input.tenantId).connectionView(input.tenantId),
+      env.DB.prepare(
+        `SELECT a.id, a.seller_email, a.outlet_json, o.onboarding_state, o.last_error_code
+         FROM tenant_applications a JOIN tenant_onboarding o ON o.tenant_id = a.tenant_id WHERE a.tenant_id = ? AND a.state = 'approved'`,
+      )
+        .bind(input.tenantId)
+        .first<{ id: string; seller_email: string; outlet_json: string; onboarding_state: string; last_error_code: string | null }>(),
+    ])
+    const field = a ? refusedField(a.onboarding_state, a.last_error_code) : null
+    if (!a || !field || !conn.ok || conn.value?.onboardingState !== "registration_pending") throw unavailable()
+    const outlet = JSON.parse(a.outlet_json) as OutletInput
+    const local = (p: string) => p.replace(/^\+?62/, "0")
+    const emailChanged = email !== a.seller_email
+    const phoneChanged = local(phone) !== local(outlet.picPhone)
+    // The refused value sent again gets the same answer.
+    if (field === "phone" && !phoneChanged) throw new AppError(422, "UNCHANGED", "Mengantar menolak nomor HP ini. Masukkan nomor lain.", { picPhone: "Masukkan nomor lain." })
+    if (field === "email" && !emailChanged) throw new AppError(422, "UNCHANGED", "Mengantar menolak email ini. Masukkan email lain.", { sellerEmail: "Masukkan email lain." })
+    if (emailChanged) requireConsent(input.consentMengantar)
+    const res = await env.DB.batch([
+      env.DB.prepare(
+        "UPDATE tenant_applications SET seller_email = ?1, outlet_json = ?2, consent_mengantar_at = CASE WHEN ?3 = 1 THEN ?4 ELSE consent_mengantar_at END, updated_at = ?4 WHERE id = ?5 AND state = 'approved' AND EXISTS (SELECT 1 FROM tenant_onboarding WHERE tenant_id = ?6 AND onboarding_state = 'registration_pending')",
+      ).bind(email, JSON.stringify({ ...outlet, picPhone: phoneChanged ? phone : outlet.picPhone }), emailChanged ? 1 : 0, input.now, a.id, input.tenantId),
+      // What changed, never the address or number itself.
+      env.DB.prepare(
+        `INSERT INTO audit_logs (id, at, actor_type, actor_id, tenant_id, action, target_type, target_id, metadata_json)
+         SELECT ?1, ?2, 'user', ?3, ?4, 'tenant.registration_correct', 'tenant', ?4, ?5 WHERE changes() = 1`,
+      ).bind(crypto.randomUUID(), input.now, input.actorId, input.tenantId, JSON.stringify({ refused: a.last_error_code, emailChanged, phoneChanged })),
+    ])
+    if ((res[0]?.meta.changes ?? 0) !== 1) throw unavailable()
+    return doRetry(env, input.tenantId, input.now)
   })
+  if (attemptBusy(r)) throw new AppError(409, "ONBOARDING_BUSY", "Akun Mengantar gerai ini sedang diproses. Tunggu beberapa menit lalu coba lagi.")
+  if (!r) throw unavailable()
+  return r
 }
 
 /**

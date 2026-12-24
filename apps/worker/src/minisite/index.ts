@@ -19,6 +19,7 @@ import { verifyTurnstile } from "../auth/turnstile"
 import { clientIp, ipHash } from "../http/request"
 import { escapeHtml as e, notFoundHtml } from "../http/pages"
 import { AppError } from "../http/envelope"
+import { platformHostOf } from "../host/lookup"
 import { parseQuoteInput, runQuote } from "../pricing/quote/service"
 import { medals } from "../pricing/quote/engine"
 import { activeCatalog, mergeCouriers } from "../couriers/catalog"
@@ -36,6 +37,17 @@ async function humanOk(env: Env, request: Request, token: unknown): Promise<bool
   if (!env.TURNSTILE_SITE_KEY) return false
   return verifyTurnstile(env.TURNSTILE_SECRET_KEY, typeof token === "string" ? token : undefined, clientIp(request))
 }
+
+/** On a gerai's own domain, the same page on its tenant-zone host (always covered by the Turnstile widget); null there. Both
+ *  names come from the classified D1 host row, never from the request. */
+function altPage(env: Env, c: Ctx, path: string): string | null {
+  if (onTenantZone(c.host, env.TENANT_ZONE)) return null
+  const port = env.GX_ENV === "local" && c.host.includes(":") ? `:${c.host.split(":")[1]}` : ""
+  return `${env.GX_ENV === "local" ? "http" : "https"}://${platformHostOf(env, c.tenantSlug)}${port}${path}`
+}
+
+/** The tracking page there. ADR-0005: never for a dropship shipment, because the gerai's slug would name the outlet. */
+const altTrack = (env: Env, c: Ctx, t: PublicTrack): string | null => (t.maskedOutlet ? null : altPage(env, c, `/lacak?q=${t.inv.toUpperCase()}`))
 
 /** Routed, active gerai without a public profile yet (no outlet, or the object is not provisioned): a neutral page. */
 async function preparing(env: Env, c: Ctx): Promise<Response> {
@@ -99,12 +111,14 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
   let v: Record<string, string> = { weight: "1000", svc: "regular" }
   let result = ""
   let errors: Record<string, string> = {}
+  let refused = false
   if (request.method === "POST") {
     const f = await request.formData()
     // One lookup for everything (last value wins); only the redisplayed copy is capped at 200 characters.
     const raw: Record<string, string> = Object.fromEntries([...f.entries()].map(([k, x]) => [k, String(x)]))
     v = Object.fromEntries(Object.entries(raw).map(([k, x]) => [k, x.slice(0, 200)]))
-    if (!(await humanOk(env, request, f.get("cf-turnstile-response")))) errors.form = "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi."
+    refused = !(await humanOk(env, request, f.get("cf-turnstile-response")))
+    if (refused) errors.form = "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi."
     else {
       const ip = await ipHash(env.AUTH_SESSION_PEPPER, request)
       const lim = await hit(env.DB, `ms-quote:${ip}`, 20, 60_000, Date.now())
@@ -162,7 +176,7 @@ ${areaField("dest", "Kecamatan tujuan", v, errors.destinationAreaId)}
 <fieldset><legend>Ukuran paket, P × L × T cm (opsional)</legend><div class="dims">${dimField("lengthCm", "Panjang (cm)", v)}<span aria-hidden="true">×</span>${dimField("widthCm", "Lebar (cm)", v)}<span aria-hidden="true">×</span>${dimField("heightCm", "Tinggi (cm)", v)}</div>
 ${errors.dims ? `<p class="err" role="alert">${e(errors.dims)}</p>` : `<p class="hint">Untuk paket besar tapi ringan: ongkir memakai berat volume bila lebih besar.</p>`}</fieldset>
 <fieldset><legend>Layanan</legend><div class="seg">${radio("svc", "regular", "Reguler", v.svc !== "cargo")}${radio("svc", "cargo", "Kargo (mulai 5 kg, Non-COD)", v.svc === "cargo")}</div></fieldset>
-${turnstile(s.turnstileSiteKey)}
+${turnstile(s.turnstileSiteKey, altPage(env, c, "/"), refused)}
 ${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : ""}
 <div class="row"><button class="btn pri" type="submit">Hitung Ongkir</button></div></form>
 ${result}</div></div>`
@@ -197,6 +211,7 @@ async function kirimForm(env: Env, c: Ctx, request: Request, url: URL): Promise<
   if (!s) return preparing(env, c)
   let v: Record<string, string> = { ...handoff(url.searchParams), cod: "0" }
   let errors: Record<string, string> = {}
+  let refused = false
   if (request.method === "POST") {
     const f = await request.formData()
     v = Object.fromEntries([...f.entries()].map(([k, x]) => [k, String(x).slice(0, 300)]))
@@ -217,7 +232,8 @@ async function kirimForm(env: Env, c: Ctx, request: Request, url: URL): Promise<
       weightGram: Number(v.weight),
       codGoodsIdr: Number((v.codGoods ?? "").replace(/\D/g, "")),
     }
-    if (!(await humanOk(env, request, f.get("cf-turnstile-response")))) errors.form = "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi."
+    refused = !(await humanOk(env, request, f.get("cf-turnstile-response")))
+    if (refused) errors.form = "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi."
     else {
       // Validate form fields BEFORE spending the per-IP creation quota so a customer typo doesn't lock them out.
       const precheck = parseDraft(draftInput)
@@ -235,6 +251,9 @@ async function kirimForm(env: Env, c: Ctx, request: Request, url: URL): Promise<
     }
     }
   }
+  // The other host gets only the destination area and weight (the Cek Ongkir handoff): never names, phones or a street.
+  const carry = handoff(new URLSearchParams({ destId: v.recipientId ?? "", destLabel: v.recipientLabel ?? "", weight: v.weight ?? "" }))
+  const alt = altPage(env, c, `/kirim?${new URLSearchParams({ ...(carry.recipientId ? { destId: carry.recipientId, destLabel: carry.recipientLabel } : {}), weight: carry.weight })}`)
   const body = `<div class="stage"><div class="card"><form method="post" action="/kirim">
 <h2>Kirim dari Rumah</h2><p class="hint sub">Isi data di bawah, dapatkan kode QR, lalu tunjukkan ke kasir ${e(s.outlet.name)} dalam 48 jam.</p>
 <fieldset><legend>Jenis kiriman</legend><div class="seg">
@@ -251,7 +270,7 @@ ${areaField("recipient", "Kecamatan penerima", v, errors.recipientAreaId)}
 <h3>Paket</h3><div class="grid2"><div>${field("content", "Isi paket", { value: v.content, error: errors.content, attrs: ' required minlength="3" maxlength="60"' })}</div>
 <div>${field("weight", "Perkiraan berat (gram)", { value: v.weight, error: errors.weightGram, attrs: ' inputmode="numeric" required maxlength="6" pattern="[0-9]{2,6}" data-msg-invalid="Isi berat dalam gram, contoh 1000."' })}</div></div>
 <div id="codBox">${field("codGoods", "Harga barang COD (Rp)", { value: v.codGoods, error: errors.codGoodsIdr, hint: "Isi hanya untuk kiriman COD: harga barang yang ditagih ke penerima.", attrs: ' inputmode="numeric"' })}</div>
-${turnstile(s.turnstileSiteKey)}
+${turnstile(s.turnstileSiteKey, alt, refused)}
 ${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : Object.keys(errors).length ? `<p class="err" role="alert">Periksa kembali isian yang ditandai.</p>` : ""}
 <div class="row"><button class="btn pri" type="submit">Buat Kode QR</button></div></form></div></div>`
   return html(page(s, body, COD_SCRIPT + AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), Object.keys(errors).length ? 422 : 200)
@@ -279,7 +298,7 @@ const STEPS = ["Diterima gerai", "Diserahkan ke kurir", "Dalam perjalanan", "Ter
 const NO_STEPPER = new Set(["draft", "cancelled", "lost", "rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender"])
 const stepOf = (status: string) => (status === "delivered" ? 3 : ["in_transit", "undelivery_hold"].includes(status) ? 2 : ["handed_to_courier"].includes(status) ? 1 : 0)
 
-function trackBody(t: PublicTrack, host: string, unlocked?: { recipientName: string; note: string | null }, gateError?: string, siteKey: string | null = null): string {
+function trackBody(t: PublicTrack, host: string, unlocked?: { recipientName: string; note: string | null }, gateError?: string, siteKey: string | null = null, alt: string | null = null, refused = false): string {
   const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
   const step = stepOf(t.status)
   const courier = t.courier ? (COURIER_LOGOS[t.courier]?.name ?? t.courier) : null
@@ -293,7 +312,7 @@ ${
   t.delivered
     ? unlocked
       ? `<p role="status" style="margin-top:16px"><strong>Diterima oleh: ${e(unlocked.recipientName)}</strong>${unlocked.note ? `<br>${e(unlocked.note)}` : ""}</p>`
-      : `<form method="post" action="/lacak/${e(t.inv)}/buka" style="margin-top:16px"><label for="last4">Masukkan 4 angka terakhir No. HP penerima untuk membuka rincian penerima</label><input id="last4" name="last4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required data-msg-invalid="Masukkan 4 angka terakhir No. HP penerima." style="max-width:160px"${gateError ? ' aria-invalid="true" aria-describedby="last4-err"' : ""}>${gateError ? `<p class="err" id="last4-err" role="alert">${e(gateError)}</p>` : ""}${turnstile(siteKey)}<div class="row"><button class="btn plain" type="submit">Buka Rincian</button></div></form>`
+      : `<form method="post" action="/lacak/${e(t.inv)}/buka" style="margin-top:16px"><label for="last4">Masukkan 4 angka terakhir No. HP penerima untuk membuka rincian penerima</label><input id="last4" name="last4" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" required data-msg-invalid="Masukkan 4 angka terakhir No. HP penerima." style="max-width:160px"${gateError ? ' aria-invalid="true" aria-describedby="last4-err"' : ""}>${gateError ? `<p class="err" id="last4-err" role="alert">${e(gateError)}</p>` : ""}${turnstile(siteKey, alt, refused)}<div class="row"><button class="btn plain" type="submit">Buka Rincian</button></div></form>`
     : ""
 }
 <p class="hint" style="margin-top:16px">${unlocked ? "Nama penerima hanya tampil di halaman ini setelah 4 angka terakhir No. HP-nya cocok. Nomor HP, alamat, serta nilai COD tidak pernah ditampilkan." : "Untuk keamanan, nama ditampilkan sebagai inisial dan nomor HP, alamat, serta nilai COD tidak pernah ditampilkan."} <a href="https://${e(host)}/lacak?q=${e(t.inv.toUpperCase())}">Tautan lacak paket ini</a></p></div>`
@@ -329,7 +348,7 @@ async function lacak(env: Env, c: Ctx, request: Request, url: URL): Promise<Resp
       status = 429
     } else {
       const t = await vaultFor(env, c.tenantId).minisiteTrack(c.tenantId, q)
-      if (t.ok && t.value) result = trackBody((found = t.value), shareHost, undefined, undefined, s.turnstileSiteKey)
+      if (t.ok && t.value) result = trackBody((found = t.value), shareHost, undefined, undefined, s.turnstileSiteKey, altTrack(env, c, t.value))
       else {
         result = `<p class="err" role="alert">Kiriman tidak ditemukan di gerai ini. Periksa kembali nomor INV atau resi.</p>`
         status = 404
@@ -350,15 +369,16 @@ async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Pro
   const k = s.turnstileSiteKey
   const found = t.value
   const shareHost = c.canonicalHost ?? c.host
+  const alt = altTrack(env, c, found)
   const view = (body: string, status = 200) => html(page(trackWa(s, found), trackPage(found.inv.toUpperCase(), body), TURNSTILE_SCRIPT(k)), status)
-  if (!lim.allowed) return view(trackBody(t.value, shareHost, undefined, "Terlalu banyak percobaan dari jaringan ini. Coba lagi nanti.", k), 429)
+  if (!lim.allowed) return view(trackBody(t.value, shareHost, undefined, "Terlalu banyak percobaan dari jaringan ini. Coba lagi nanti.", k, alt), 429)
   // The recipient-name gate is a human check too (no scripted guessing across INVs).
-  if (!(await humanOk(env, request, f.get("cf-turnstile-response")))) return view(trackBody(t.value, shareHost, undefined, "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.", k), 400)
+  if (!(await humanOk(env, request, f.get("cf-turnstile-response")))) return view(trackBody(t.value, shareHost, undefined, "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.", k, alt, true), 400)
   const u = await vaultFor(env, c.tenantId).minisiteUnlock(c.tenantId, slug, String(f.get("last4") ?? "").trim())
   if (!u.ok) return notFoundHtml(true)
   if (u.value.ok) return view(trackBody(t.value, shareHost, u.value.value))
   const msg = u.value.code === "LOCKED" ? "Terlalu banyak angka salah. Coba lagi dalam 15 menit." : u.value.code === "NOT_DELIVERED" ? "Rincian penerima hanya bisa dibuka setelah paket terkirim." : "Angka tidak cocok."
-  return view(trackBody(t.value, shareHost, undefined, msg, k), u.value.code === "LOCKED" ? 429 : 400)
+  return view(trackBody(t.value, shareHost, undefined, msg, k, alt), u.value.code === "LOCKED" ? 429 : 400)
 }
 
 // ---- Static identity: outlet logo + courier logos (DEC-247) ----------------------------------------------------

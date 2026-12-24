@@ -5,6 +5,7 @@ import { Button } from "../../../components/ui/button"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "../../../components/ui/card"
 import { CopyField, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { AnchorButton } from "../../../components/admin/link-button"
+import { CorrectionForm } from "./correction-form"
 import { readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
 import { Skeleton } from "../../../components/ui/skeleton"
 import { FormAlert } from "../../../components/auth/auth-card"
@@ -35,6 +36,8 @@ interface Settings {
   canManualPoll?: boolean
   /** DEC-271: Mengantar sends this gerai's statuses to the GeraiExpress partner webhook (nothing to set up). */
   partnerWebhook?: boolean
+  /** Mengantar refused the seller phone or email; the owner corrects it here. */
+  correction?: { field: "phone" | "email"; phone: string } | null
   verification?: {
     kycStatus: "unverified" | "pending" | "verified" | "rejected" | null
     emailVerified: boolean | null
@@ -127,6 +130,13 @@ function statusMeta(data: Settings | null): { label: string; tone: "safe" | "war
       label: "Webhook dijeda Mengantar",
       tone: "danger",
       help: "Mengantar menjeda pengiriman webhook. Aktifkan kembali di Mengantar › Pengaturan › Integrasi (tab Webhook). Status kiriman tetap kami periksa berkala setiap jam.",
+    }
+  }
+  if (data.correction) {
+    return {
+      label: "Data perlu diperbaiki",
+      tone: "danger",
+      help: `Mengantar menolak ${data.correction.field === "phone" ? "nomor HP" : "email"} yang didaftarkan, jadi pengiriman belum bisa dibuat. Perbaiki datanya di bawah.`,
     }
   }
   if (data.onboardingState === "registration_unknown" || data.onboardingState === "registration_pending") {
@@ -428,6 +438,22 @@ export function PengaturanMengantarPage() {
             ) : null}
           </SectionCard>
 
+          {data.correction ? (
+            <CorrectionForm<Settings>
+              field={data.correction.field}
+              phone={data.correction.phone}
+              email={data.sellerEmail ?? ""}
+              disabled={Boolean(w.demo)}
+              onSaved={(next) => {
+                gen.current++
+                writeSettingsCache(cacheKey, next)
+                setData(next)
+                refreshCounterStatus()
+                void router.invalidate()
+              }}
+            />
+          ) : null}
+
           {canByok && data.onboardingState === "byok_connected" && !keyChange ? (
             <SectionCard
               icon={KeyRoundIcon} title="API Key Mengantar"
@@ -482,7 +508,9 @@ export function PengaturanMengantarPage() {
                         ? "API key lama sudah ditolak Mengantar, jadi tidak perlu kode verifikasi. Tempel API key terbaru."
                         : data.onboardingState === "existing_account_required"
                           ? "Email Anda sudah terdaftar di Mengantar. Ambil API Key dari akun Mengantar Anda, lalu tempel di sini agar gerai bisa cek ongkir dan menerbitkan resi."
-                          : "Akun Mengantar gerai sedang dibuat otomatis. Punya akun Mengantar sendiri? Tempel API Key-nya di sini."}
+                          : data.correction
+                            ? "Sudah punya akun Mengantar sendiri? Tempel API Key-nya di sini, tanpa mendaftar ulang."
+                            : "Akun Mengantar gerai sedang dibuat otomatis. Punya akun Mengantar sendiri? Tempel API Key-nya di sini."}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4 py-4 md:py-5">
