@@ -6,6 +6,7 @@ const base: ManifestData = {
   courierName: "J&T",
   batchId: "4f9a2c1e-0000-4000-8000-000000000001",
   handedOverAt: "16 Nov 2026 15.40 WIB",
+  printedAt: "17 Nov 2026 09.00 WIB",
   driver: { name: "Budi Kurir", phone: "081299990000", vehicleNo: "D 1234 ABC" },
   mode: "handed_over",
   items: [
@@ -26,6 +27,17 @@ describe("Surat Jalan PDF", () => {
     )
     expect(t).not.toContain("Rina")
     expect(t).not.toContain("Kartika")
+  })
+  it("an open manifest says when it was printed, never a handover time, and leaves the driver fields blank to sign", () => {
+    const t = text(suratJalanPdf({ ...base, handedOverAt: null, driver: { name: null, phone: null, vehicleNo: null } }))
+    expect(t).toContain("Dicetak 17 Nov 2026 09.00 WIB \\267 sebelum serah terima")
+    expect(t).toContain("Waktu serah: ________________")
+    expect(t).toContain("Nama: ________________")
+    expect(t).toContain("Tanda tangan kurir")
+    const done = text(suratJalanPdf(base))
+    expect(done).toContain("16 Nov 2026 15.40 WIB")
+    expect(done).not.toContain("Dicetak")
+    expect(done).not.toContain("Waktu serah")
   })
   it("28 rows per page; footer only on the last page; branch drop-off has no signature boxes", () => {
     const many = { ...base, items: Array.from({ length: 30 }, (_, i) => ({ inv: `abc${String(i).padStart(4, "0")}`, awb: `JT${i}`, recipientInitials: "A.", weightGram: 1000 })) }

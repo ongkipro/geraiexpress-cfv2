@@ -23,21 +23,27 @@ export type BatchRow = {
   created_at: number
 }
 
-export type QueueGroup = { courier_code: string; ready: number; weight_gram: number; vehicle: "Motor" | "Mobil"; open_batch: string | null; scanned: number; unpaid: number }
+export type QueueGroup = { courier_code: string; ready: number; weight_gram: number; vehicle: "Motor" | "Mobil"; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null }
 
-/** `Pickup & Manifest` queue: ready INVs grouped by courier with weight, vehicle hint and the open batch. */
+/**
+ * `Pickup & Manifest` queue: ready INVs grouped by courier with weight, vehicle hint and the open batch. `next_slot_at`
+ * is the earliest Mengantar pickup slot those INVs were booked on (the `time_id` sent with create-order); `NULL` for
+ * drop-off or when the slot is no longer stored. It is not a courier cut-off: no verified source publishes one.
+ */
 export function pickupQueue(sql: SqlStorage): QueueGroup[] {
   return sql
-    .exec<{ courier_code: string; ready: number; weight_gram: number; unpaid: number; open_batch: string | null; scanned: number | null }>(
+    .exec<{ courier_code: string; ready: number; weight_gram: number; unpaid: number; open_batch: string | null; scanned: number | null; next_slot_at: number | null }>(
       `SELECT s.courier_code, COUNT(*) AS ready, SUM(COALESCE(s.billable_weight_gram, 0)) AS weight_gram, SUM(s.counter_payment_status = 'unpaid') AS unpaid,
               (SELECT id FROM pickup_batches b WHERE b.courier_code = s.courier_code AND b.status = 'open') AS open_batch,
-              (SELECT scanned_count FROM pickup_batches b WHERE b.courier_code = s.courier_code AND b.status = 'open') AS scanned
+              (SELECT scanned_count FROM pickup_batches b WHERE b.courier_code = s.courier_code AND b.status = 'open') AS scanned,
+              MIN((SELECT t.starts_at FROM dispatch_journal j JOIN pickup_time_slots t ON t.time_id = json_extract(j.request_json, '$.pickup.time_id')
+                   WHERE j.slug = s.slug AND j.op = 'create_order' AND j.state = 'done' ORDER BY j.created_at DESC LIMIT 1)) AS next_slot_at
        FROM shipments s WHERE s.dispatch_state = 'issued' AND s.status = 'ready_for_pickup' AND s.custody_stage = 'none'
        GROUP BY s.courier_code ORDER BY ready DESC`,
     )
     .toArray()
     // Rule of thumb: more than 20 kg or 25 parcels → car.
-    .map((g) => ({ courier_code: g.courier_code, ready: g.ready, weight_gram: g.weight_gram, vehicle: g.weight_gram > 20_000 || g.ready > 25 ? "Mobil" : "Motor", open_batch: g.open_batch, scanned: g.scanned ?? 0, unpaid: g.unpaid }))
+    .map((g) => ({ courier_code: g.courier_code, ready: g.ready, weight_gram: g.weight_gram, vehicle: g.weight_gram > 20_000 || g.ready > 25 ? "Mobil" : "Motor", open_batch: g.open_batch, scanned: g.scanned ?? 0, unpaid: g.unpaid, next_slot_at: g.next_slot_at }))
 }
 
 export function readBatch(sql: SqlStorage, id: string): BatchRow | null {
