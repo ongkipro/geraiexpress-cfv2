@@ -104,7 +104,7 @@ Same frame, different content:
 - Header: `⌘K` palette that searches console menus only (cross-tenant INV / AWB search lives in `Pengawasan`); right side: environment badge (≥ 1280 px), `TOTP aktif` badge without a countdown (≥ 1536 px), platform status icon,
   account menu. **No `+ Buat Kiriman`** — Super Admin never creates shipments (`DEC-209`).
 - A sensitive action with a stale TOTP redirects to `/totp?mode=required&kembali=<page>`; on return a reason dialog or a gerai discount edit opens again with what was typed and says it has not run (never auto-submitted), other forms show a `belum tersimpan` toast; there is no persistent banner (`Konfirmasi ulang TOTP untuk melanjutkan` is only the API error message).
-- Phone: read-only monitoring layout; approvals and discount edits require ≥ 768 px (shown as a notice, not hidden).
+- Phone: monitoring layout; `Pengajuan` decisions (DEC-244) and discount edits (DEC-290) work on every viewport with the same TOTP, reason and band checks.
 
 ---
 

@@ -5,8 +5,8 @@ Owner review 2026-12-05 on an iPhone: "every small input opens a popup and it is
 new contacts, packing and the period filter each opened their own layer, a contact sheet stacked a full-screen area
 search on top, and fixed layers above the iOS keyboard caused the scroll and pan glitches of TASK-719…722. This
 document is the rule every Gerai workspace phone screen (< 768 px) follows. Desktop keeps its popovers unless a shared component
-changes with it. Scope: the Gerai workspace (`app.`); the Super Admin console on phones is read-only monitoring
-(visual 07 §2) and keeps its header until a later task applies §1.6 there.
+changes with it. Scope: the Gerai workspace (`app.`); the Super Admin console on phones is a monitoring
+layout with approvals and discount edits (visual 07 §2, DEC-290) and keeps its header until a later task applies §1.6 there.
 
 ## 1. Rules
 
