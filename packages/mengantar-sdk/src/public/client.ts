@@ -36,6 +36,8 @@ export const CourierRateSchema = z
     isDangerousGoodsSupported: z.boolean().nullable().optional(),
     unsupportedOriginSpx: z.boolean().nullable().optional(),
     unsupportedPickup: z.boolean().nullable().optional(),
+    /** `SiCepat` only: no pickup from this origin (Seller Web shows "Pickup tidak tercover"). */
+    unsupportedOriginSicepat: z.boolean().nullable().optional(),
     estimate_delivery: z.string().nullable().optional(),
     estimatedDate: z.string().nullable().optional(),
     /** `spx` only: open pickup slots by `YYYY-MM-DD` (v2.0.0). */
@@ -123,6 +125,9 @@ export const InvoicesSchema = z
   })
   .passthrough()
 export type InvoicesResult = z.infer<typeof InvoicesSchema>
+
+/** `GET /address?fields=_id,isReturnDifferentFromPickup`: whether a saved pickup address returns parcels elsewhere. */
+export const AddressReturnSchema = z.object({ success: z.literal(true), data: z.array(z.object({ _id: z.string(), isReturnDifferentFromPickup: z.boolean().nullable().optional() }).passthrough()) }).passthrough()
 
 export const SaveAddressSchema = z.object({ success: z.literal(true), _id: z.string().optional(), data: z.object({ _id: z.string() }).passthrough().optional() }).passthrough()
 /**
@@ -312,14 +317,24 @@ const wib = (ms: number) => {
 }
 const pad = (n: number) => String(n).padStart(2, "0")
 
+/** Couriers without Sunday pickups (docs "Get Time", `courier` rules): create-order refuses such a slot with a 400. */
+const NO_SUNDAY_PICKUP: ReadonlySet<string> = new Set(["JNE", "anteraja"])
+/** Whether `courier` picks up on a slot date (`MM-DD-YYYY`, the WIB calendar day). */
+export function picksUpOn(courier: string, date: string): boolean {
+  const [m, d, y] = date.split("-").map(Number)
+  return !(NO_SUNDAY_PICKUP.has(courier) && new Date(Date.UTC(y!, m! - 1, d!)).getUTCDay() === 0)
+}
+
 /**
  * Next pickup slot for `POST /time`: the earliest whole hour 09:00–18:00 WIB at least `leadMinutes` (default 120, stricter
  * than Mengantar's 90) from now; after the cut-off it rolls to 10:00 the next day. `spxWindows` (estimate
- * `pickupSchedule`) narrows the choice to an open SPX slot. Returns `date` as MM-DD-YYYY and `time` as `HH:00`.
+ * `pickupSchedule`) narrows the choice to an open SPX slot; a `courier` skips the days it does not pick up. Returns `date` as MM-DD-YYYY and `time` as `HH:00`.
  */
-export function nextPickupSlot(nowMs: number, leadMinutes = 120, spxWindows?: Record<string, Array<{ start: string; end: string }>> | null): { date: string; time: string; startsAtMs: number } | null {
+export function nextPickupSlot(nowMs: number, leadMinutes = 120, spxWindows?: Record<string, Array<{ start: string; end: string }>> | null, courier?: string): { date: string; time: string; startsAtMs: number } | null {
   for (let day = 0; day < 3; day++) {
     const base = wib(nowMs + day * 86_400_000)
+    const date = `${pad(base.m)}-${pad(base.d)}-${base.y}`
+    if (courier && !picksUpOn(courier, date)) continue
     const firstHour = day === 0 ? 9 : 10
     for (let h = firstHour; h <= 18; h++) {
       const startsAtMs = Date.UTC(base.y, base.m - 1, base.d, h - 7, 0)
@@ -330,7 +345,7 @@ export function nextPickupSlot(nowMs: number, leadMinutes = 120, spxWindows?: Re
         const hh = `${pad(h)}:00`
         if (!slots.some((s) => s.start <= hh && hh < s.end)) continue
       }
-      return { date: `${pad(base.m)}-${pad(base.d)}-${base.y}`, time: `${pad(h)}:00`, startsAtMs }
+      return { date, time: `${pad(h)}:00`, startsAtMs }
     }
   }
   return null
@@ -401,6 +416,13 @@ export class MengantarPublicClient {
     const id = out.data?._id ?? out._id
     if (!id) throw new MengantarError("envelope", "/address", raw.status, "UNEXPECTED_SHAPE", "Alamat jemput tidak tersimpan di Mengantar.")
     return id
+  }
+
+  /** Whether the saved address sends returns elsewhere (set in Seller Web); null when the account has no such address. */
+  async returnsElsewhere(addressId: string): Promise<boolean | null> {
+    const raw = await request(this.opts, { method: "GET", path: "/address", query: { fields: "_id,isReturnDifferentFromPickup" } })
+    const a = parse(AddressReturnSchema, raw, "/address").data.find((x) => x._id === addressId)
+    return a ? a.isReturnDifferentFromPickup === true : null
   }
 
   /** POST /time: reserves one pickup slot (`date` MM-DD-YYYY, `time` two-digit hour "09:00".."20:00"); returns its `_id`. */

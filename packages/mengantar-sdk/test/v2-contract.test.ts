@@ -1,7 +1,7 @@
 // DEC-238: Mengantar Public API Sandbox v2.0.0 contract parity (create-order, add-time, add-users-address,
 // check-shipping-fee, get-receiver-score-number, dropshippers, simulate-order-status).
 import { describe, expect, it } from "vitest"
-import { MengantarError, MengantarPublicClient, nextPickupSlot, pickupVolume, posCodRefusal } from "../src/public/client"
+import { MengantarError, MengantarPublicClient, nextPickupSlot, picksUpOn, pickupVolume, posCodRefusal } from "../src/public/client"
 import { KEY } from "./fixtures"
 
 function fake(responses: Array<{ status?: number; json?: unknown }>) {
@@ -51,6 +51,26 @@ describe("DEC-238 Mengantar v2.0.0 contract", () => {
     const spx = { "2026-11-16": [{ start: "14:00", end: "22:00" }] }
     expect(nextPickupSlot(at(8), 120, spx)).toMatchObject({ date: "11-16-2026", time: "14:00" })
     expect(nextPickupSlot(at(17), 120, spx)).toBeNull()
+  })
+
+  it("nextPickupSlot: JNE and Anteraja skip Sunday (docs get-time), other couriers do not", () => {
+    // 2026-11-21 is a Saturday, 2026-11-22 a Sunday.
+    for (const c of ["JNE", "anteraja"]) {
+      expect(nextPickupSlot(at(10, 0, 21), 120, null, c)).toMatchObject({ date: "11-21-2026", time: "12:00" })
+      expect(nextPickupSlot(at(17, 0, 21), 120, null, c)).toMatchObject({ date: "11-23-2026", time: "10:00" })
+      expect(nextPickupSlot(at(8, 0, 22), 120, null, c)).toMatchObject({ date: "11-23-2026", time: "10:00" })
+      expect(nextPickupSlot(at(17, 0, 22), 120, null, c)).toMatchObject({ date: "11-23-2026", time: "10:00" })
+    }
+    expect(nextPickupSlot(at(17, 0, 21), 120, null, "JT")).toMatchObject({ date: "11-22-2026", time: "10:00" })
+    expect([picksUpOn("JNE", "11-22-2026"), picksUpOn("anteraja", "11-22-2026"), picksUpOn("JT", "11-22-2026"), picksUpOn("JNE", "11-21-2026")]).toEqual([false, false, true, true])
+  })
+
+  it("returnsElsewhere reads only the return flag of our address; null when the account has no such address", async () => {
+    const list = { json: { success: true, data: [{ _id: "x1", isReturnDifferentFromPickup: true }, { _id: "a1", isReturnDifferentFromPickup: false }] } }
+    const { calls, client } = fake([list, list, list])
+    expect([await client.returnsElsewhere("x1"), await client.returnsElsewhere("a1"), await client.returnsElsewhere("zz")]).toEqual([true, false, null])
+    expect(calls[0]!.init.method).toBe("GET")
+    expect(new URL(calls[0]!.url).searchParams.get("fields")).toBe("_id,isReturnDifferentFromPickup")
   })
 
   it("pickupVolume follows billable weight", () => {
