@@ -10,6 +10,7 @@ import { hit } from "../../auth/throttle"
 import { runChecks } from "../../telemetry/checks"
 import { dispatchDue } from "../../email/mailer"
 import { checkQuota } from "../../hostnames/service"
+import { mediaCopySignal } from "../../cron/media-backup"
 import { loadMengantarConfig } from "../../mengantar/factory"
 
 async function body(c: OwnerCtx): Promise<Record<string, unknown>> {
@@ -36,12 +37,12 @@ export async function relayHealth(env: Pick<Env, "PARTNER_RELAY_URL" | "PARTNER_
 type SignalState = "healthy" | "degraded" | "unknown"
 
 /**
- * Platform operational health (DEC-244): the raw counts (unchanged shape) plus five signal cards and an icon verdict
+ * Platform operational health (DEC-244): the raw counts (unchanged shape) plus six signal cards and an icon verdict
  * for the console topbar. `problem` = a real fault; there is no `setup` tone on the platform.
  */
 export async function platformHealth(env: Env, now: number) {
   const cfg = await loadMengantarConfig(env)
-  const [relay, quota, onboarding, email, recovery, rotations, mismatch, queues, hostQuota, financeLag] = await Promise.all([
+  const [relay, quota, onboarding, email, recovery, rotations, mismatch, queues, hostQuota, financeLag, mediaCopy] = await Promise.all([
     relayHealth({ PARTNER_RELAY_URL: cfg.relayUrl, PARTNER_TRANSPORT: cfg.transport, GX_ENV: env.GX_ENV }),
     quotaFor(env).usage(now).catch(() => null),
     env.DB.prepare("SELECT onboarding_state, COUNT(*) AS n FROM tenant_onboarding GROUP BY onboarding_state").all<{ onboarding_state: string; n: number }>(),
@@ -52,6 +53,7 @@ export async function platformHealth(env: Env, now: number) {
     env.DB.prepare("SELECT status, COUNT(*) AS n FROM shipment_index WHERE status IN ('reconciliation_needed','provider_unpaid_hold','issuing_in_flight') GROUP BY status").all<{ status: string; n: number }>(),
     env.DB.prepare("SELECT used, allocated, checked_at FROM custom_hostname_quota WHERE id = 1").first<{ used: number; allocated: number; checked_at: number }>(),
     env.DB.prepare("SELECT MAX(last_sent_at) AS at FROM alert_state WHERE alert_key LIKE 'finance%' AND last_sent_at >= ?").bind(now - 24 * 3600_000).first<{ at: number | null }>(),
+    mediaCopySignal(env, now),
   ])
   const onboardingStuck = onboarding.results.filter((o) => o.onboarding_state === "registration_pending" || o.onboarding_state === "registration_unknown").reduce((n, o) => n + o.n, 0)
   const emailFailed = email.results.filter((e) => e.state === "failed").reduce((n, e) => n + e.n, 0)
@@ -82,6 +84,7 @@ export async function platformHealth(env: Env, now: number) {
     { id: "onboarding", title: "Onboarding & Pemulihan Gerai", state: recoveryN > 0 || onboardingStuck > 0 ? "degraded" : "healthy", detail: [recoveryN ? `${recoveryN} gerai dalam pemulihan data` : null, onboardingStuck ? `${onboardingStuck} pendaftaran seller tertunda` : null].filter(Boolean).join(" · ") || "Tidak ada gerai tertahan.", lastAt: null },
     { id: "email", title: "Email Transaksional (7 Hari)", state: emailFailed > 0 ? "degraded" : emailSent > 0 ? "healthy" : "unknown", detail: emailFailed ? `${emailFailed} email gagal dari ${emailFailed + emailSent} yang diproses.` : emailSent ? `${emailSent} email terkirim.` : "Belum ada email dalam 7 hari.", lastAt: null },
     { id: "domain", title: "Kuota Domain SaaS Cloudflare", state: quotaPct === null ? "unknown" : quotaPct >= 80 ? "degraded" : "healthy", detail: hostQuota ? `${hostQuota.used} dari ${hostQuota.allocated} hostname terpakai${quotaPct !== null ? ` (${quotaPct}%)` : ""}.` : "Kuota belum pernah diperiksa.", lastAt: hostQuota?.checked_at ?? null },
+    { id: "cadangan", title: "Cadangan Media & Ekspor", ...mediaCopy },
   ]
   const faults = signals.filter((x) => x.state === "degraded").length
   const tone = faults > 0 ? "problem" : "healthy"

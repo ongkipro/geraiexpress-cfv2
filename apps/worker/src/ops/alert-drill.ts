@@ -27,6 +27,8 @@ export const ALERT_KEYS = [
   "tenant_recovery",
   "tenant_backup_failed",
   "tenant_backup_stale",
+  "media_copy_failed",
+  "media_copy_stale",
   "tenant_object_unreachable",
 ] as const
 

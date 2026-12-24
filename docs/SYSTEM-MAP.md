@@ -42,7 +42,7 @@ regenerate the numbers.
 | Partner API and MCP | `apps/worker/src/api-v1/{index,keys}.ts`, `mcp/{protocol,outlet,public}.ts` |
 | Transactional email | `apps/worker/src/email/{templates,outbox,mailer}.ts` |
 | Operator checks, alerts, probes | `apps/worker/src/telemetry/{checks,alerts}.ts`, `packages/telemetry/`, `scripts/probes/` |
-| Backups and restore | `apps/worker/src/cron/backup/`, `do/gerai-vault/backup/`, `ops/backup.ts` |
+| Backups and restore | `apps/worker/src/cron/backup/`, `cron/media-backup/` (second bucket), `do/gerai-vault/backup/`, `ops/backup.ts` |
 | Outlet map pin and geocoding | `apps/web-app/src/components/location-pin-picker.tsx`, `apps/worker/src/lib/geocode.ts`, `packages/domain/src/geo.ts` |
 | Read-only demo account | `apps/worker/src/demo/{constants,seed-vault}.ts`, `ops/seed-demo.ts` |
 | Schema change | `packages/db/migrations/{control,tenant}/`, `packages/db/src/tenant.ts` (`TENANT_MIGRATIONS`) |
@@ -102,6 +102,7 @@ shape, DCV pass-through, HMAC probe, platform match, D1 `tenant_hostnames` with 
 | `GERAI_VAULT` | Durable Object `GeraiVaultDO` (SQLite) | one object per gerai: all tenant data |
 | `PARTNER_QUOTA` | Durable Object `PartnerQuotaDO` (SQLite) | global Partner API quota: 60 calls/min, 1,000 registrations per WIB day |
 | `BUCKET` | R2 | tenant media and daily backups, all under `t/<tenant>/…`; raw keys never leave the Worker |
+| `MEDIA_BACKUP` | R2 | daily copy of `BUCKET`: `media/t/<tenant>/…` and `exports/t/<tenant>/…`; create-only, the Worker never deletes from it |
 | `CACHE_KV` | KV | read-through caches only: Mengantar area search, and geocode results (7 days for a hit, 1 hour for a miss). Never host → tenant, sessions, rate limits or suspension |
 | `EMAIL` | `send_email` | transactional mail from `MAIL_FROM` |
 | `WEBHOOK_QUEUE`, `BULK_QUEUE`, `FINANCE_SYNC_QUEUE`, `HOSTNAME_QUEUE` | Queues | §7 |
@@ -207,7 +208,7 @@ projection; the CI route scan fails on any handler mounted another way.
 | `app.` | `/api/v1/*`: 24 operations from one route table — `areas`, `quotes`, `shipments` (draft, list, detail, `issue`, `pay-unpaid`, `labels`), `labels/bulk`, `bulk-imports` (create, view, `commit`), `contacts/{senders,recipients}` (list, create, update), `contacts/recipient-risk`, `exceptions`, `returns`, `finance/{summary,analytics,sync}`; plus `openapi.json` (OpenAPI 3.1) and `docs` | Bearer key + scope (`rates:read`, `shipments:draft`, `shipments:issue`, `tracking:read`, `contacts:read`, `contacts:write`, `finance:read`, `finance:sync`); `issue` needs `Idempotency-Key` and stays under the key's daily Rupiah cap |
 | `app.` | `POST /mcp`: 11 outlet tools, adapters over the `/api/v1` table | same Bearer key and scopes |
 | tenant hosts | `POST /mcp`: 5 public tools (outlet info, areas, publish-price quote, pre-booking, privacy-safe tracking) | none; per-IP and per-gerai daily caps |
-| `owner.` | `POST /internal/ops/{do-migrate,bootstrap-admin,seed-demo,backup-export,backup-restore,alert-drill}` | Bearer `OPS_TOKEN` |
+| `owner.` | `POST /internal/ops/{do-migrate,bootstrap-admin,seed-demo,backup-export,backup-restore,media-copy,media-restore,alert-drill}` | Bearer `OPS_TOKEN` |
 | `owner.` (+ `app.` for `preview`) | `GET /internal/dev/last-mail`, `GET /internal/dev/preview` | `OPS_TOKEN`, `GX_ENV = local` only |
 | `app.`, `owner.` | any other `GET` | SPA shell + hashed assets |
 
@@ -268,7 +269,7 @@ Sidebar (DEC-241, DEC-275), eight entries over the six server menu keys — `Cek
 
 | Trigger | Work |
 |---|---|
-| Cron `*/5 * * * *` | email outbox dispatch (retries, expiry), operator checks + alerts, discount verifier, stuck-onboarding retry (DEC-264), queued-application notices; on minutes divisible by 15: finance sync fan-out (one message per connected gerai); on minutes divisible by 10: custom-hostname status poll |
+| Cron `*/5 * * * *` | email outbox dispatch (retries, expiry), operator checks + alerts, discount verifier, stuck-onboarding retry (DEC-264), queued-application notices, copy of media and exports to `MEDIA_BACKUP` from 02:30 WIB (≤ 500 files per tick until the day is complete); on minutes divisible by 15: finance sync fan-out (one message per connected gerai); on minutes divisible by 10: custom-hostname status poll |
 | Cron `0 * * * *` | revoke rotated webhook routes past their grace window |
 | Cron `0 19 * * *` (02:00 WIB) | finance pending-row rescan, hostname reaper + Cloudflare quota check, per-object R2 backup export, Mengantar base discount refresh (`refreshBaseDiscounts`: 3 fixed routes at 1 kg and 10 kg; a run missing a route stores nothing; a change alerts `mengantar_base_discount_changed`), Partner seller verification refresh (DEC-271), prune `public_api_events` older than 2 days, and expired sign-in rows, finished emails, old invitations and unused devices (`cron/prune`, spec 05 §2) |
 | Queue `gx-mengantar-webhooks` (batch 10, 5 retries) | apply stored webhook events (`applyWebhook`) |
@@ -314,7 +315,7 @@ Queue names carry the suffix `-staging` or `-production` on the remote environme
 | `node scripts/ci/deploy-dispatch-gate.mjs` | the secret-less deploy gate that `deploy-staging.yml` and `deploy-production.yml` run before their GitHub environment (DEC-253) |
 | `node scripts/deploy/roll-forward-check.mjs --env <staging\|production>` | refuses a tenant schema downgrade or an unreadable live version; both deploy workflows and `deploy.mjs` (which only warns on unreadable) use it before the first remote change |
 | `pnpm do:migrate --env <local\|staging\|production> [--dry-run] [--batch <n>]` | migrate every tenant object and reconcile D1 `tenant_schema_versions`, stop at the first failure |
-| `secrets-env run -- pnpm deploy:staging` · `pnpm deploy:production` (`[--skip-build] [--dry-run] [--local-ci]`) | DEC-254 manual pipeline (`scripts/deploy/deploy.mjs`): build + bundle audit → remote D1 control migrations → `wrangler deploy` → `do:migrate` → probes. Every step is a production action that needs the owner's approval; it refuses a branch other than `main`, a dirty tree, or a commit without a green hosted `ci.yml` run; `--local-ci` runs `pnpm check` + `pnpm e2e` instead (DEC-266, DEC-274) |
+| `secrets-env run -- pnpm deploy:staging` · `pnpm deploy:production` (`[--skip-build] [--dry-run] [--local-ci]`) | DEC-254 manual pipeline (`scripts/deploy/deploy.mjs`): build + bundle audit → remote D1 control migrations → `wrangler deploy --no-experimental-provision` → `do:migrate` → probes. Every step is a production action that needs the owner's approval; it refuses a branch other than `main`, a dirty tree, or a commit without a green hosted `ci.yml` run; `--local-ci` runs `pnpm check` + `pnpm e2e` instead (DEC-266, DEC-274) |
 | `pnpm probes --env <local\|staging\|production> [--port <n>] [--force-fail <probe>] [--alert-dry-run]` | `OBSERVABILITY.md` probes + owner alert |
 | `pnpm email:deliverability` | read-only SPF, DKIM, DMARC and received-header checks |
 | `node scripts/dev/seed-preview.mjs [port]` | local synthetic owner, application and Super Admin for rendering gates |

@@ -2,7 +2,7 @@
 // reads authoritative state and raises at most one de-duplicated owner alert (30 min per key, `alert_state`).
 // Per-tenant signals come from each object's read-only `healthSnapshot` (bounded fan-out); D1 signals are queried
 // directly. Alerts raised elsewhere (event-time): `discount_selisih.*` (verifier), `hostname_quota` and
-// `hostname_probe.*` (custom domains), `tenant_backup_failed` (one gerai in the daily export), `public_api_ip_not_allowed` (SDK hook).
+// `hostname_probe.*` (custom domains), `tenant_backup_failed` (one gerai in the daily export), `media_copy_failed` (daily copy to the second bucket), `public_api_ip_not_allowed` (SDK hook).
 import { authFailureSpikeAlert, emit, issueVolumeSpikeAlert } from "@gx/telemetry"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { HealthSnapshot } from "../do/gerai-vault"
@@ -16,6 +16,8 @@ type CheckCtx = { snapshots: () => Promise<Array<{ tenantId: string; s: HealthSn
 
 /** `alert_state` marker (not an alert): when every gerai was last exported by one complete daily run. */
 export const BACKUP_LAST_OK = "backup_last_ok"
+/** Same for the daily copy to `MEDIA_BACKUP`; count 1 = a complete run, 0 = only the clock started by the check. */
+export const MEDIA_COPY_LAST_OK = "media_copy_last_ok"
 export const BACKUP_MAX_AGE_MS = 26 * 3600_000
 export const INBOX_MAX_AGE_MS = 15 * 60_000
 export const FINANCE_MAX_AGE_MS = 60 * 60_000
@@ -137,12 +139,25 @@ export const objectUnreachable: Check = async (_env, _now, ctx) => {
   return { key: "tenant_object_unreachable", severity: "error", text: `Data ${ids.length} gerai tidak merespons pemeriksaan: ${ids.slice(0, 3).join(", ")}${more}. Pemeriksaan resi, webhook, dan keuangan gerai itu tidak berjalan. Periksa log GeraiVaultDO.` }
 }
 
+/** Whole hours since a daily job last completed once that is more than 26 h, else null. */
+async function staleHours(env: AlertEnv, marker: string, now: number): Promise<number | null> {
+  // The first check on a new environment starts the clock, so a cron that never fires is noticed too.
+  const r = await env.DB.prepare("INSERT INTO alert_state (alert_key, last_sent_at, count) VALUES (?1, ?2, 0) ON CONFLICT(alert_key) DO UPDATE SET count = count RETURNING last_sent_at").bind(marker, now).first<{ last_sent_at: number }>()
+  return !r || now - r.last_sent_at <= BACKUP_MAX_AGE_MS ? null : Math.floor((now - r.last_sent_at) / 3600_000)
+}
+
 /** The last complete daily export is older than 26 h: the cron did not fire, was cut off, or kept failing. */
 export const backupStale: Check = async (env, now) => {
-  // The first check on a new environment starts the clock, so a cron that never fires is noticed too.
-  const r = await env.DB.prepare("INSERT INTO alert_state (alert_key, last_sent_at, count) VALUES (?1, ?2, 0) ON CONFLICT(alert_key) DO UPDATE SET count = count RETURNING last_sent_at").bind(BACKUP_LAST_OK, now).first<{ last_sent_at: number }>()
-  if (!r || now - r.last_sent_at <= BACKUP_MAX_AGE_MS) return null
-  return { key: "tenant_backup_stale", severity: "error", text: `Cadangan harian terakhir yang lengkap sudah ${Math.floor((now - r.last_sent_at) / 3600_000)} jam lalu. Periksa cron 02.00 WIB dan log tenant.object, lalu jalankan backup-export.` }
+  const hours = await staleHours(env, BACKUP_LAST_OK, now)
+  if (hours === null) return null
+  return { key: "tenant_backup_stale", severity: "error", text: `Cadangan harian terakhir yang lengkap sudah ${hours} jam lalu. Periksa cron 02.00 WIB dan log tenant.object, lalu jalankan backup-export.` }
+}
+
+/** The last complete copy of media and exports to the second bucket is older than 26 h (also when none is bound). */
+export const mediaCopyStale: Check = async (env, now) => {
+  const hours = await staleHours(env, MEDIA_COPY_LAST_OK, now)
+  if (hours === null) return null
+  return { key: "media_copy_stale", severity: "error", text: `Belum ada salinan media dan ekspor yang lengkap selama ${hours} jam. Periksa bucket cadangan (MEDIA_BACKUP) dan log tenant.object, lalu jalankan media-copy.` }
 }
 
 /** Area search (`GET /address/search`) requires a real `MENGANTAR_PUBLIC_READ_KEY` outside local/mock mode (TASK-713c). */
@@ -157,7 +172,7 @@ export const areaSearchKeyConfigured: Check = async (env) => {
   }
 }
 
-export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, discountOverdue, areaSearchKeyConfigured, objectUnreachable, backupStale]
+export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, discountOverdue, areaSearchKeyConfigured, objectUnreachable, backupStale, mediaCopyStale]
 
 /** Bounded per-tenant fan-out, computed once per tick and shared by every check. */
 function snapshotLoader(env: AlertEnv, now: number): Required<Pick<CheckCtx, "snapshots" | "unreachable">> {

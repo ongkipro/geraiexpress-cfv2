@@ -391,6 +391,43 @@ test("DEC-244: Super Admin periksa ulang, verifikasi diskon, antrean sinkronisas
   await expect(page.getByRole("menuitem", { name: /Situs Utama GeraiExpress/ })).toHaveCount(0)
 })
 
+// Second copy of media and exports: the ops view says whether the backup bucket is there and filled, on both widths.
+test("Super Admin: kartu Cadangan Media & Ekspor", async ({ page }, info) => {
+  const ops = (await import("node:fs")).readFileSync(".dev.vars", "utf8").match(/^OPS_TOKEN=(.*)$/m)![1]!.trim().replace(/^(["'])(.*)\1$/, "$2")
+  const admin = await seededAdmin(page)
+  const go = (to: string) => page.goto(`${OWNER}/internal/dev/preview?token=${ops}&as=${encodeURIComponent(admin)}&to=${encodeURIComponent(to)}`)
+  const card = page.getByRole("article", { name: "Cadangan Media & Ekspor" })
+  const shot = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
+  }
+  expect((await page.context().request.post(`${OWNER}/internal/ops/media-copy`, { headers: { authorization: `Bearer ${ops}` } })).status()).toBe(200)
+  await go("/sistem")
+  await expect(card.getByText("Sehat", { exact: true })).toBeVisible()
+  await expect(card.getByText(/^Terakhir /)).toBeVisible()
+  await shot("cadangan-sehat")
+  // The same answers as an environment deployed without the binding (worker test `no binding`).
+  const missing = { id: "cadangan", title: "Cadangan Media & Ekspor", state: "degraded", detail: "Bucket cadangan belum terpasang. Media dan ekspor hanya tersimpan di satu bucket.", lastAt: null }
+  await page.route(/\/api\/owner\/(sistem\/kesehatan|overview)$/, async (route) => {
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: { signals: Array<{ id: string }>; overall?: { tone: string; title: string }; kpi?: { health: string }; icon: { tone: string; label: string; count: number } } }
+    body.data.signals = [...body.data.signals.filter((x) => x.id !== "cadangan"), missing]
+    if (body.data.overall) Object.assign(body.data.overall, { tone: "problem", title: "1 sinyal perlu ditangani" })
+    if (body.data.kpi) body.data.kpi.health = "attention"
+    body.data.icon = { tone: "problem", label: "Status operasional: 1 sinyal perlu ditangani", count: 1 }
+    await route.fulfill({ response: res, json: body })
+  })
+  await go("/sistem")
+  await expect(card.getByText("Perlu dicek", { exact: true })).toBeVisible()
+  await expect(card.getByText(missing.detail)).toBeVisible()
+  await shot("cadangan-belum-terpasang")
+  await go("/")
+  const row = page.getByRole("link", { name: "Cadangan Media & Ekspor — Buka Sistem" })
+  await expect(row).toBeVisible()
+  expect((await row.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await shot("ringkasan")
+})
+
 // DEC-257: full-bleed topbar + centered 1440 px app shell + in-flow sticky sidebar + uniform inner canvas + SSR wide mode.
 test("DEC-277: inset shell — topbar inside the white panel, sticky full-height sidebar on the canvas, 1440px content, SSR wide-mode toggle", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop-1280", "ultrawide layout checked once on desktop project")

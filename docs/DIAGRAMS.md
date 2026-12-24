@@ -77,7 +77,7 @@ flowchart TB
         d1[("D1 DB<br/>control plane")]
         vault[("GeraiVaultDO ×N<br/>SQLite per gerai")]
         quota[("PartnerQuotaDO")]
-        r2[("R2 BUCKET<br/>t/tenant_id/…")]
+        r2[("R2 BUCKET<br/>t/tenant_id/…<br/>+ MEDIA_BACKUP daily copy")]
         kv[("KV CACHE_KV<br/>area search + geocode cache")]
         q[["Queues: webhooks, bulk,<br/>finance sync, hostnames"]]
     end

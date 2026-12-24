@@ -44,6 +44,8 @@ const ALERT_TEXT: Record<string, string> = {
   tenant_recovery: "Gerai dalam pemulihan data",
   tenant_backup_failed: "Cadangan data gerai gagal",
   tenant_backup_stale: "Cadangan harian terlambat",
+  media_copy_failed: "Salinan media dan ekspor gagal",
+  media_copy_stale: "Salinan media dan ekspor terlambat",
   tenant_object_unreachable: "Data gerai tidak merespons",
 }
 
@@ -92,7 +94,9 @@ export function RingkasanPage() {
       ? [{ key: "signal-partner", tone: "danger", label: s.title, detail: s.detail, to: "/sistem", search: { tab: "mengantar" }, action: "Buka Integrasi" }]
       : s.id === "domain"
         ? [{ key: "signal-domain", tone: "warn", label: s.title, detail: s.detail, to: "/gerai", search: { tab: "domain" }, action: "Buka Domain" }]
-        : [],
+        : s.id === "cadangan"
+          ? [{ key: "signal-cadangan", tone: "warn", label: s.title, detail: s.detail, to: "/sistem", action: "Buka Sistem" }]
+          : [],
   )
   const rows: Attention[] = [
     ...signalRows,

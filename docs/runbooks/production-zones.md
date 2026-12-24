@@ -9,6 +9,7 @@ explicit authorization (record in §5). Order: TASK-109 staging first, then prod
 |---|---|---|
 | D1 | `geraiexpress-control-production` | `d1_databases[0].database_id` |
 | R2 | `geraiexpress-media-production` | — (name) |
+| R2 (second copy) | `geraiexpress-media-backup-production`, with its lock and lifecycle rules (backups-and-restore.md) | — (name) |
 | KV | cache namespace | `kv_namespaces[0].id` |
 | Queues | `gx-mengantar-webhooks-production`, `gx-mengantar-finance-sync-production`, `gx-bulk-production`, `gx-hostnames-production` | — (names) |
 | Rate limiter | namespace `3001` | — |
