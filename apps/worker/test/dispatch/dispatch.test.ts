@@ -656,6 +656,86 @@ describe("re-quote of an INV (final Carbon pass, M5 #2)", () => {
   })
 })
 
+describe("INV page re-quote (expired or refused INV)", () => {
+  type Card = { serviceCode: string; available: boolean; counterDueIdr: number; codCollectionTotalIdr: number; senderCodPayableIdr: number }
+  type Vault = Awaited<ReturnType<typeof checkoutGerai>>["vault"]
+  const expire = (vault: Vault) => runInDurableObject(vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE quote_snapshots SET expires_at = 1"))
+  const code = async (r: Response) => ((await r.json()) as { error: { code: string } }).error.code
+  const cards = async (cookie: string, slug: string) => ((await (await post(`/shipments/${slug}/requote`, cookie, {})).json()) as { data: { cards: Card[]; serviceCode: string; paidIdr: number | null } }).data
+
+  it("an expired quote refuses the payment before anything is recorded; a re-quote makes the INV payable and issuable", async () => {
+    const t = await checkoutGerai("kedaluwarsa")
+    const slug = await readyInv(t)
+    await expire(t.vault)
+    expect(await code(await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `exp-${slug}-1`))).toBe("QUOTE_EXPIRED")
+    expect(await detail(t.cookie, slug)).toMatchObject({ shipment: { counter_payment_status: "unpaid" }, receipts: [] })
+    const list = await cards(t.cookie, slug)
+    expect(list).toMatchObject({ serviceCode: "JT", paidIdr: null })
+    const jt = list.cards.find((c) => c.serviceCode === "JT")!
+    // Amounts other than the ones on screen are never frozen.
+    expect(await code(await post(`/shipments/${slug}/requote`, t.cookie, { ...jt, counterDueIdr: jt.counterDueIdr - 1 }))).toBe("PRICE_CHANGED")
+    expect((await post(`/shipments/${slug}/requote`, t.cookie, jt)).status).toBe(200)
+    expect((await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `exp-${slug}-1`)).status).toBe(200)
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+  })
+
+  it("an issued unpaid INV is still payable after its quote expired", async () => {
+    const t = await checkoutGerai("bayarnanti")
+    const slug = await readyInv(t)
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    await expire(t.vault)
+    expect((await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `late-${slug}`)).status).toBe(200)
+    expect(await code(await post(`/shipments/${slug}/requote`, t.cookie, {}))).toBe("SHIPMENT_LOCKED")
+  })
+
+  it("a paid, refused INV: same amount → re-quoted and issued with the first payment; another amount → refused until the payment is voided", async () => {
+    const t = await checkoutGerai("lunasditolak")
+    const slug = await readyInv(t)
+    await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `paid-${slug}`)
+    mockFaults.order = "validation_error"
+    expect(await code(await post(`/shipments/${slug}/dispatch`, t.cookie, {}))).toBe("PROVIDER_REJECTED")
+    await expire(t.vault)
+    expect(await code(await post(`/shipments/${slug}/dispatch`, t.cookie, {}))).toBe("QUOTE_EXPIRED")
+
+    const list = await cards(t.cookie, slug)
+    const jt = list.cards.find((c) => c.serviceCode === "JT")!
+    const other = list.cards.find((c) => c.available && c.counterDueIdr !== jt.counterDueIdr)!
+    expect(list.paidIdr).toBe(jt.counterDueIdr)
+    const before = await detail(t.cookie, slug)
+    expect(await code(await post(`/shipments/${slug}/requote`, t.cookie, other))).toBe("PAID_AMOUNT_DIFFERS")
+    expect(await detail(t.cookie, slug)).toMatchObject({ shipment: { service_code: "JT", counter_due_idr: jt.counterDueIdr, counter_payment_status: "paid" }, receipts: before.receipts })
+
+    expect((await post(`/shipments/${slug}/requote`, t.cookie, jt)).status).toBe(200)
+    expect(await detail(t.cookie, slug)).toMatchObject({ shipment: { dispatch_state: "draft", dispatch_error: null, counter_payment_status: "paid" }, receipts: before.receipts })
+
+    // Another courier at another price: void (recorded), re-quote, pay the new amount once.
+    await post(`/shipments/${slug}/payment`, t.cookie, { op: "void_payment", reason: "ganti ekspedisi" }, `void-${slug}`)
+    expect((await post(`/shipments/${slug}/requote`, t.cookie, other)).status).toBe(200)
+    await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `paid2-${slug}`)
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    const d = await detail(t.cookie, slug)
+    expect(d.shipment).toMatchObject({ dispatch_state: "issued", service_code: other.serviceCode, counter_total_paid_idr: other.counterDueIdr })
+    expect(d.receipts.map((r) => [r.event, r.amount_idr])).toEqual([["mark_paid", jt.counterDueIdr], ["void_payment", jt.counterDueIdr], ["mark_paid", other.counterDueIdr]])
+    expect((await journal(t.vault, slug)).map((j) => [j.idempotency_key, j.state])).toEqual([[`gx-${slug}-1`, "failed"], [`gx-${slug}-2`, "done"]])
+  })
+
+  it("Kasir re-quotes with customer amounts only", async () => {
+    const t = await checkoutGerai("kasirulang")
+    const slug = await readyInv(t)
+    const k = await appUser("kasir.ulang@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    const list = await cards(k.cookie, slug)
+    expect(list.cards.some((c) => c.available)).toBe(true)
+    expect(ownerOnlyKeysIn(list)).toEqual([])
+    const res = await post(`/shipments/${slug}/requote`, k.cookie, list.cards.find((c) => c.serviceCode === "JT")!)
+    expect(res.status).toBe(200)
+    expect(ownerOnlyKeysIn(await res.json())).toEqual([])
+  })
+})
+
 describe("rate limits and projection", () => {
   it("per-tenant issue and cancel rate limits (20/min) in the object", async () => {
     const t = await checkoutGerai("lajusatu")

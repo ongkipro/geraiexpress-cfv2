@@ -55,6 +55,14 @@ is finished on `/kiriman/:slug`. Senders and recipients can be added in a Sheet 
   double tap a no-op (same receipt returned).
 - `void_payment` (owner, or Kasir within the same open shift) appends a negative receipt in the **current** shift;
   re-payment appends a new `mark_paid`.
+- **Expired quote:** `mark_paid` on an INV that is not issued (`draft`, `failed`) is refused with `QUOTE_EXPIRED` before
+  any receipt is written; a batch payment is refused as a whole. An INV already issued stays payable.
+- **Re-quote on `/kiriman/:slug`** (`POST /shipments/:slug/requote`, `draft` or `failed` only): lists today's services
+  for the same weight, COD and add-ons, then freezes the chosen one on the same INV if its customer amounts are still
+  the ones shown (`PRICE_CHANGED` otherwise). A `paid` INV keeps its receipt: only an equal `counter_due_idr` is
+  accepted, and the resi is issued without collecting again. A different amount is refused (`PAID_AMOUNT_DIFFERS`) and
+  the screen states the difference; the operator voids the old payment, re-quotes and records the new payment. Nothing
+  adjusts a recorded payment automatically.
 - Shift attribution: money counts in the shift where `mark_paid` happened (`counter_receipts.shift_id`), not the shift
   that created the INV.
 - `not_required`: COD Barang modes with `K + S - V = 0` (nothing collected at the counter).

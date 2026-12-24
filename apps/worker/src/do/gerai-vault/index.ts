@@ -1044,23 +1044,30 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: id }
   }
 
-  /** Stores a server-computed frozen quote for an allocated INV slug (TASK-304 dispatch sends these values). */
-  async freezeQuote(tenantId: string, snap: FrozenQuote): Promise<VaultResult<string> | { ok: false; refused: "UNKNOWN_SLUG" | "SHIPMENT_LOCKED" }> {
+  /**
+   * Stores a server-computed frozen quote for an allocated INV slug (TASK-304 dispatch sends these values). `requote`
+   * (the INV page) also accepts an INV Mengantar refused, and a paid one only when the counter amount stays exactly what
+   * was paid: the recorded payment is never changed here.
+   */
+  async freezeQuote(tenantId: string, snap: FrozenQuote, requote: { actorId: string } | null = null): Promise<VaultResult<string> | { ok: false; refused: "UNKNOWN_SLUG" | "SHIPMENT_LOCKED" | "PAID_AMOUNT_DIFFERS" }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     if (!slugTaken(this.ctx.storage, snap.shipment_slug)) return { ok: false, refused: "UNKNOWN_SLUG" }
     const sql = this.ctx.storage.sql
     const id = crypto.randomUUID()
     const cols = Object.keys(snap) as (keyof FrozenQuote)[]
-    return this.ctx.storage.transactionSync((): VaultResult<string> | { ok: false; refused: "UNKNOWN_SLUG" } | { ok: false; refused: "SHIPMENT_LOCKED" } => {
+    return this.ctx.storage.transactionSync((): VaultResult<string> | { ok: false; refused: "SHIPMENT_LOCKED" | "PAID_AMOUNT_DIFFERS" } => {
       // Re-quoting is allowed only while the INV is an unpaid draft; then the draft follows the new quote, so the
       // counter amount, courier and weight can never disagree with what is dispatched.
-      const cur = sql.exec<{ dispatch_state: string; counter_payment_status: string }>("SELECT dispatch_state, counter_payment_status FROM shipments WHERE slug = ?", snap.shipment_slug).toArray()[0]
-      if (cur && (cur.dispatch_state !== "draft" || cur.counter_payment_status === "paid")) return { ok: false, refused: "SHIPMENT_LOCKED" }
+      const cur = sql.exec<{ dispatch_state: string; counter_payment_status: string; counter_due_idr: number }>("SELECT dispatch_state, counter_payment_status, counter_due_idr FROM shipments WHERE slug = ?", snap.shipment_slug).toArray()[0]
+      const paid = cur?.counter_payment_status === "paid"
+      if (cur && !(requote ? ["draft", "failed"] : ["draft"]).includes(cur.dispatch_state)) return { ok: false, refused: "SHIPMENT_LOCKED" }
+      if (paid && !requote) return { ok: false, refused: "SHIPMENT_LOCKED" }
       // A draft whose amount an API key already reserved (Paket Massal via `/api/v1`) keeps that frozen quote.
       if (cur && sql.exec("SELECT 1 FROM api_key_spend WHERE slug = ?", snap.shipment_slug).toArray().length) return { ok: false, refused: "SHIPMENT_LOCKED" }
       // A dispatch that already read this draft's quote (awaiting key/pickup) owns it until it journals or gives up.
       if (this.dispatching.has(snap.shipment_slug)) return { ok: false, refused: "SHIPMENT_LOCKED" }
+      if (cur && paid && cur.counter_due_idr !== snap.counter_due_idr) return { ok: false, refused: "PAID_AMOUNT_DIFFERS" }
       sql.exec(`INSERT INTO quote_snapshots (id, tenant_id, ${cols.join(", ")}) VALUES (?, ?, ${cols.map(() => "?").join(", ")})`, id, tenantId, ...cols.map((c) => snap[c] as SqlStorageValue))
       if (cur) {
         sql.exec(
@@ -1071,8 +1078,19 @@ export class GeraiVaultDO extends DurableObject<Env> {
           snap.courier_code, snap.service_code, snap.service_class === "cargo" ? 1 : 0, snap.cod_fee_mode, id, snap.publish_shipping_idr, snap.effective_gerai_cost_idr,
           snap.packing_addon_idr, snap.insurance_fee_idr, snap.cod_goods_amount_idr, snap.cod_fee_idr, snap.cod_collection_total_idr, snap.counter_due_idr,
           snap.expected_provider_cod_credit_idr, snap.sender_cod_payable_idr, snap.actual_weight_gram, snap.billable_weight_gram, snap.counter_service_fee_idr, snap.promo_discount_idr,
-          snap.counter_due_idr === 0 ? "not_required" : "unpaid", Date.now(), snap.shipment_slug,
+          paid ? "paid" : snap.counter_due_idr === 0 ? "not_required" : "unpaid", Date.now(), snap.shipment_slug,
         )
+      }
+      if (cur && requote) {
+        // The earlier refusal belonged to the old quote; the journal keeps it, and the next issue uses a new key.
+        sql.exec("UPDATE shipments SET dispatch_state = 'draft', dispatch_error = NULL WHERE slug = ?", snap.shipment_slug)
+        // Paket Massal totals and its one batch payment are shown from the row: they follow the INV.
+        sql.exec(
+          `UPDATE bulk_import_rows SET service_code = ?, publish_shipping_idr = ?, cod_fee_idr = ?, counter_due_idr = ?, cod_collection_total_idr = ?, sender_cod_payable_idr = ?, estimated_margin_idr = ?, dispatch_error = NULL
+           WHERE shipment_slug = ?`,
+          snap.service_code, snap.publish_shipping_idr, snap.cod_fee_idr, snap.counter_due_idr, snap.cod_collection_total_idr, snap.sender_cod_payable_idr, snap.estimated_margin_idr, snap.shipment_slug,
+        )
+        this.audit(tenantId, Date.now(), "user", requote.actorId, "shipment.requote", { slug: snap.shipment_slug, service: snap.service_code, due: snap.counter_due_idr, paid })
       }
       return { ok: true, value: id }
     })

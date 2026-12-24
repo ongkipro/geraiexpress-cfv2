@@ -405,6 +405,54 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return ok(projectFor(m.role, { slug: slug.value, quoteId: frozen.value, card: view, expiresAt: q.expiresAt }), 201)
   })
 
+  // INV page: re-quote an INV that is not issued yet (quote expired, refused by Mengantar, or another courier wanted).
+  // Weight, COD and add-ons come from the frozen quote, the destination from the attached recipient. Without
+  // `serviceCode` it lists today's cards; with it, the card is frozen only while its customer amounts are the ones the
+  // operator saw. A paid INV keeps its payment, so only an equal counter amount is accepted.
+  r("POST", "/shipments/:slug/requote", "app_member", "role", async (c) => {
+    const m = c.get("membership")!
+    const slug = slugParam(c)
+    const b = await body(c)
+    const actorId = c.get("session").user.id
+    const vault = vaultFor(c.env, m.tenantId)
+    const d = await vault.shipmentDetail(m.tenantId, slug, actorId)
+    if (!d.ok) return vaultErr(d)
+    if (!d.value?.quote) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
+    const { shipment: s, quote: old, recipient } = d.value
+    const locked = () => new AppError(409, "SHIPMENT_LOCKED", "Kiriman ini sudah diterbitkan atau sedang diproses, jadi ongkirnya tidak bisa diubah. Muat ulang halaman ini.")
+    if (!["draft", "failed"].includes(String(s.dispatch_state))) throw locked()
+    const input = parseQuoteInput(
+      {
+        destinationAreaId: recipient?.mengantar_area_id ?? old.destination_area_id,
+        mode: old.cod_fee_mode,
+        weightGram: old.actual_weight_gram,
+        lengthCm: old.length_cm,
+        widthCm: old.width_cm,
+        heightCm: old.height_cm,
+        codGoodsIdr: old.cod_goods_amount_idr,
+        packingIdr: old.packing_addon_idr,
+        serviceFeeIdr: old.counter_service_fee_idr,
+        promoIdr: old.promo_discount_idr,
+        declaredValueIdr: old.declared_value_idr,
+        dangerousGoods: old.is_dangerous_goods === 1,
+      },
+      await quoteOrigin(c),
+    )
+    // Paket Massal weights are typed estimates: no Lion Minipack there (DEC-273), as when the batch was quoted.
+    const q = await runQuote(c.env, m.tenantId, input, now(), { skipObserve: isDemoTenantSlug(m.tenantSlug), minipack: s.bulk_batch_id === null })
+    const paidIdr = s.counter_payment_status === "paid" ? Number(s.counter_due_idr) : null
+    if (b.serviceCode === undefined) return ok(projectFor(m.role, { cards: q.cards.map(m.role === "gerai_admin" ? ownerCard : cashierCard), serviceCode: old.service_code, paidIdr, expiresAt: q.expiresAt }))
+    const card = q.cards.find((x) => x.serviceCode === b.serviceCode && x.available)
+    if (!card) throw new AppError(409, "SERVICE_UNAVAILABLE", "Layanan ini tidak tersedia lagi. Pilih ekspedisi lain.")
+    const f = card.flow
+    if (b.counterDueIdr !== f.counterDueIdr || b.codCollectionTotalIdr !== f.codCollectionTotalIdr || b.senderCodPayableIdr !== f.senderCodPayableIdr) throw new AppError(409, "PRICE_CHANGED", "Ongkir baru saja berubah dan belum dipakai. Hitung ulang lalu pilih lagi.")
+    const frozen = await vault.freezeQuote(m.tenantId, frozenFrom(slug, q, card), { actorId })
+    if (!frozen.ok && frozen.refused === "PAID_AMOUNT_DIFFERS") throw new AppError(409, "PAID_AMOUNT_DIFFERS", "Tagihan baru berbeda dengan pembayaran yang sudah tercatat, jadi ongkir belum diganti. Batalkan pembayaran lama dulu, lalu hitung ulang ongkir dan catat pembayaran baru.")
+    if (!frozen.ok && frozen.refused === "SHIPMENT_LOCKED") throw locked()
+    if (!frozen.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
+    return detail(c, slug)
+  })
+
   // Checkout, payment record, dispatch, cancellation (TASK-304). All state changes run in the tenant object; the
   // client sends an Idempotency-Key for money events. Kasir responses never contain cost or margin (projection).
   const slugParam = (c: AppCtx) => {

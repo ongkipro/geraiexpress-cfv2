@@ -1,6 +1,8 @@
 // Counter payment record (DEC-220, spec 03 §1.1). The outlet collects the money itself; this only records it.
 // Every monetary event appends a `counter_receipts` row in the same transaction as the shipment projection; an
 // idempotency key makes a double tap return the first receipt.
+import { latestQuote } from "../dispatch"
+
 export type PayMethod = "qris" | "tunai" | "transfer" | "deposit"
 export type PaymentError = { code: string; message: string; status: number }
 
@@ -39,6 +41,12 @@ export function markPaid(
   const s = sql.exec<{ counter_payment_status: string; counter_due_idr: number; dispatch_state: string }>("SELECT counter_payment_status, counter_due_idr, dispatch_state FROM shipments WHERE slug = ?", p.slug).toArray()[0]
   if (!s) return err(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
   if (s.dispatch_state === "cancelled") return err(409, "SHIPMENT_CANCELLED", "Kiriman sudah dibatalkan.")
+  // Money is never recorded for an INV that cannot be issued as priced: an unissued INV whose quote expired is re-quoted
+  // first (`requote`). Once the order exists at Mengantar the quote is settled and its age no longer matters.
+  if (s.counter_payment_status === "unpaid" && ["draft", "failed"].includes(s.dispatch_state)) {
+    const q = latestQuote(sql, p.slug)
+    if (q && q.expires_at < now) return err(409, "QUOTE_EXPIRED", `Ongkir INV ${p.slug.toUpperCase()} sudah kedaluwarsa, pembayaran belum dicatat. Buka halaman kiriman dan hitung ulang ongkir dulu.`)
+  }
   if (s.counter_payment_status !== "unpaid") return err(409, "NOT_UNPAID", s.counter_payment_status === "paid" ? "Kiriman ini sudah lunas." : "Kiriman ini tidak perlu dibayar di loket.")
   const method = p.method as PayMethod
   if (!["qris", "tunai", "transfer", "deposit"].includes(method)) return err(422, "INVALID_METHOD", "Pilih cara bayar: QRIS gerai, Tunai, Transfer atau Deposit.")
