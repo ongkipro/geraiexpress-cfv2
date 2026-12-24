@@ -10,10 +10,12 @@ import { connectBluetooth, deviceDensity, fetchPrint, fetchRollPreview, PrintErr
  */
 export function ProofButton({ slug }: { slug: string }) {
   const [format, setFormat] = useState<Format>("label_10x15_with_stub")
+  // Like the print sheet: a quick press never prints in the built-in default instead of the gerai's saved format.
+  const [ready, setReady] = useState(false)
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
   useEffect(() => {
-    api<{ format: Format }>("/print/settings").then((s) => setFormat(s.format)).catch(() => undefined)
+    api<{ format: Format }>("/print/settings").then((s) => setFormat(s.format)).catch(() => undefined).finally(() => setReady(true))
   }, [])
   async function print() {
     if (pending) return
@@ -34,7 +36,7 @@ export function ProofButton({ slug }: { slug: string }) {
   }
   return (
     <div className="flex flex-col items-end gap-1">
-      <Button type="button" variant="outline" size="sm" onClick={print} disabled={pending}>
+      <Button type="button" variant="outline" size="sm" onClick={print} disabled={pending || !ready}>
         <ReceiptTextIcon aria-hidden /> {pending ? "Menyiapkan…" : "Cetak Ulang Bukti"}
       </Button>
       {error ? <p role="alert" className="max-w-52 text-right text-sm text-danger md:text-xs">{error}</p> : null}

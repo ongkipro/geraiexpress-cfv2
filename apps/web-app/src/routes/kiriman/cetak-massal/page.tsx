@@ -43,7 +43,7 @@ export function CetakMassalPage() {
   const rows = data?.items ?? null
   const [errState, setErrState] = useState<{ qs: string; msg: string } | null>(null)
   const [sel, setSel] = useState<Set<string>>(new Set())
-  // The gerai's saved format until the operator picks one here.
+  // The gerai's saved format until the operator picks one here; `Cetak` waits until one of the two is known.
   const [saved, setSaved] = useState<Format | null>(null)
   const [picked, setPicked] = useState<Format | null>(null)
   const format = picked ?? saved ?? "label_10x15_with_stub"
@@ -195,7 +195,7 @@ export function CetakMassalPage() {
       {msg ? <p role="status" className={`mt-4 border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "safe" ? "border-safe text-safe" : "border-danger text-danger"}`}>{msg.text}</p> : null}
       <div data-commit-bar className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t bg-card p-3 md:static md:mt-4 md:border-0 md:bg-transparent md:p-0">
         <span className="text-base md:text-sm tabular-nums">{sel.size} / {MAX} dipilih</span>
-        <Button size="lg" onClick={go} disabled={pending || sel.size === 0 || (anyReprint && reason.trim().length < 3)}>{pending ? "Menyiapkan…" : `Cetak (${sel.size})`}</Button>
+        <Button size="lg" onClick={go} disabled={pending || (picked ?? saved) === null || sel.size === 0 || (anyReprint && reason.trim().length < 3)}>{pending ? "Menyiapkan…" : `Cetak (${sel.size})`}</Button>
       </div>
     </div>
   )

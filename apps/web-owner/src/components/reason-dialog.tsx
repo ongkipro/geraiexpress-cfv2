@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type FormEvent, type ReactNode } from "react"
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { toast } from "@shared/components/ui/sonner"
 import { Button } from "@shared/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@shared/components/ui/dialog"
@@ -43,9 +43,12 @@ export function ReasonAction(props: {
   const id = useId()
   const draftKey = [props.path, props.target ?? "", JSON.stringify(props.extra ?? null)].join("|")
 
-  // Back from the TOTP step-up: the dialog that left opens again.
+  // Back from the TOTP step-up: the dialog that left opens again. A table row renders its actions twice (table and phone
+  // card, one hidden by CSS): only the trigger on screen takes the draft, so focus can return to it.
+  const trigger = useRef<HTMLButtonElement>(null)
   useEffect(() => {
     queueMicrotask(() => {
+      if (!trigger.current?.getClientRects().length) return
       const d = takeDraft(draftKey)
       if (!d) return
       setReason(d.reason ?? "")
@@ -97,7 +100,7 @@ export function ReasonAction(props: {
         }
       }}
     >
-      <DialogTrigger render={<Button variant={props.variant ?? "default"} className="h-auto min-h-11 py-2 text-center whitespace-normal md:h-9 md:min-h-9 md:py-0" />}>{props.label}</DialogTrigger>
+      <DialogTrigger ref={trigger} render={<Button variant={props.variant ?? "default"} className="h-auto min-h-11 py-2 text-center whitespace-normal md:h-9 md:min-h-9 md:py-0" />}>{props.label}</DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <DialogHeader>

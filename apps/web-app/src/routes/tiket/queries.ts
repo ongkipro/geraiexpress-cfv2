@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { keepPreviousData, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import { api, ApiError } from "../../lib/api"
-import { listQuery, type ShipmentTickets, type TicketDetail, type TicketList, type TicketRow, type TicketTab, type TypeFilter, type UploadedAttachment } from "./model"
+import { joinDraft, listQuery, type ShipmentTickets, type TicketDetail, type TicketList, type TicketRow, type TicketTab, type TypeFilter, type UploadedAttachment } from "./model"
 
 // No browser polling (DEC-275 §3): the server syncs on read at most every 5 minutes; the client keeps answers for 60 s
 // and refreshes on `Perbarui`, a reply, a new ticket, or (the list only) a return to the tab after 5 minutes.
@@ -118,6 +118,22 @@ export function writeDraft(key: string, text: string) {
   } catch {
     // Storage full or blocked: the draft just is not kept.
   }
+}
+
+const DRAFT_EVENT = "gx:tiket-draft"
+/** Adds a message to a ticket's draft from outside its reply field; a field already open on that ticket takes it over. */
+export function appendDraft(key: string, message: string) {
+  writeDraft(key, joinDraft(readDraft(key), message))
+  window.dispatchEvent(new CustomEvent(DRAFT_EVENT, { detail: { key, message } }))
+}
+/** Calls `f` with the message `appendDraft` added to this ticket (not the stored draft: storage may be blocked); returns the unsubscribe. */
+export function onDraftAppended(key: string, f: (message: string) => void): () => void {
+  const on = (e: Event) => {
+    const d = (e as CustomEvent<{ key: string; message: string }>).detail
+    if (d.key === key) f(d.message)
+  }
+  window.addEventListener(DRAFT_EVENT, on)
+  return () => window.removeEventListener(DRAFT_EVENT, on)
 }
 
 /** Tickets whose create answer carried a late-claim `warning` in this session (spec 04 §4.5). */

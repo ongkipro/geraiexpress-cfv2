@@ -305,6 +305,9 @@ export function KasirPage() {
   // customer display (TASK-701) keeps its pairing and channel here.
   const [claim, setClaim] = useState<Claim | null>(null)
   const [round, setRound] = useState(0)
+  // What a new round starts from. The address is cleared too, but the router commits that after the fresh screen has
+  // mounted, so the screen must not read the previous `Cek Ongkir Cepat` parameters from it.
+  const [prefill, setPrefill] = useState<Record<string, unknown> | null>(null)
   // Set by the screen while a payment, an issue or a first print is unfinished: the sidebar's `Kiriman Satuan` then
   // keeps the screen (a blank form would hide a paid INV and invite a second payment and a second order).
   const busyRef = useRef(false)
@@ -312,29 +315,29 @@ export function KasirPage() {
   const display = useCustomerDisplay(w.tenant.slug, displayInput)
   const displayButton = <CustomerDisplayButton display={display} owner={owner} />
   /** `senderId`: `Tambah Paket Pengirim Ini` starts the next round with the same sender (the `?pengirim=` prefill). */
-  const reset = (senderId?: string) => {
-    // Clear any stale Cek Ongkir Cepat query params so `Buat Kiriman` opens truly blank.
-    void navigate({ to: "/kasir", search: (senderId ? { pengirim: senderId } : {}) as never, replace: true })
+  const reset = useCallback((senderId?: string) => {
+    const next = senderId ? { pengirim: senderId } : {}
+    void navigate({ to: "/kasir", search: next as never, replace: true })
+    setPrefill(next)
     setClaim(null)
     setRound((n) => n + 1)
-  }
+  }, [navigate])
   useEffect(() => {
     const onKasirReset = () => {
       if (busyRef.current) {
         toast.error("Selesaikan kiriman ini dulu: tunggu resi terbit lalu cetak label.")
         return
       }
-      void navigate({ to: "/kasir", search: {}, replace: true })
-      setClaim(null)
-      setRound((n) => n + 1)
+      reset()
     }
     window.addEventListener("gx:kasir-reset", onKasirReset)
     return () => window.removeEventListener("gx:kasir-reset", onKasirReset)
-  }, [navigate])
+  }, [reset])
   return (
     <KasirScreen
       key={`${claim?.slug ?? "baru"}-${round}`}
       claim={claim}
+      prefill={prefill}
       displayButton={displayButton}
       onDisplay={setDisplayInput}
       onClaim={(c) => {
@@ -347,7 +350,7 @@ export function KasirPage() {
   )
 }
 
-function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRef }: { claim: Claim | null; displayButton: ReactNode; onDisplay: (d: DisplayInput) => void; onClaim: (c: Claim) => void; onReset: (senderId?: string) => void; busyRef: { current: boolean } }) {
+function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onReset, busyRef }: { claim: Claim | null; prefill: Record<string, unknown> | null; displayButton: ReactNode; onDisplay: (d: DisplayInput) => void; onClaim: (c: Claim) => void; onReset: (senderId?: string) => void; busyRef: { current: boolean } }) {
   // Contact forms open right now (TASK-725): checkout waits until each is saved or cancelled.
   const [addingParty, setAddingParty] = useState<ReadonlySet<string>>(new Set())
   const markAdding = useCallback((kind: string, on: boolean) => {
@@ -365,7 +368,8 @@ function KasirScreen({ claim, displayButton, onDisplay, onClaim, onReset, busyRe
   const w = useWorkspace()
   const owner = isOwner(w)
   const pos = usePosConfig()
-  const search = useSearch({ strict: false }) as Record<string, unknown>
+  const address = useSearch({ strict: false }) as Record<string, unknown>
+  const search = prefill ?? address
   // `Buat Kiriman dari Tarif Ini` (Cek Ongkir Cepat) prefills the form and preselects the service (once).
   const q = (k: string) => (search[k] === undefined ? undefined : String(search[k]))
   const fromQuick: QuoteInitial | undefined = q("tujuan")

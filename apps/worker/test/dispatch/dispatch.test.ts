@@ -522,6 +522,17 @@ describe("cancellation", () => {
 })
 
 describe("review fixes (final Carbon pass)", () => {
+  it("cancel_unknown, then the courier moves the parcel: the next cancel is refused and the INV is issued again, not wedged", async () => {
+    const t = await checkoutGerai("bataljalan")
+    const slug = await readyInv(t)
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE shipments SET dispatch_state = 'cancel_unknown', status = 'in_transit', provider_status = 'in_transit' WHERE slug = ?", slug))
+    const r = await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "pengirim batal" })
+    expect(r.status).toBe(409)
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("CANNOT_CANCEL")
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "issued", status: "in_transit" })
+  })
+
   it("cancel_unknown + read-back shows the order still active → back to issued (not wedged); printing works again", async () => {
     const t = await checkoutGerai("batalmacet")
     const slug = await readyInv(t)
@@ -596,6 +607,8 @@ describe("review fixes (final Carbon pass)", () => {
     expect((await journal(t.vault, slug)).filter((j) => j.op === "create_order").map((j) => j.state)).toEqual(["done"])
     // A cancel cut off the same way becomes an unknown outcome that the read-back resolves.
     await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec("UPDATE shipments SET dispatch_state = 'cancel_in_flight', updated_at = ? WHERE slug = ?", Date.now() - 5 * 60_000, slug))
+    // Opening the INV already shows it: the page then offers to continue the cancellation.
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "cancel_unknown" })
     const deletes = mockSeller.deleteCalls
     const cut = await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "Salah input alamat" })
     // No DELETE reached Mengantar and none is sent by the read-back: the answer says so instead of "Mengantar refused".

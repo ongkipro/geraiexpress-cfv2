@@ -94,6 +94,8 @@ const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedi
 // Cetak Massal prints only issued INVs with a resi, at most 50 at once (`/print/list`, MAX in cetak-massal/page.tsx).
 const MAX_PILIH = 50
 const printable = (r: Row) => r.dispatch_state === "issued" && !!r.awb_number
+// The same INVs `POST /shipments/:slug/payment` accepts: none that is cancelled or that the courier refused.
+const payable = (r: Row) => r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" && !r.courier_refused
 // `Arti status`: every label the Status pill of this list can show (`statusLabel(issued ? status : dispatch_state)`),
 // in list order. Each sentence says what the status means here and nothing about Mengantar beyond that.
 const ARTI_STATUS: Array<[string, string]> = [
@@ -103,7 +105,7 @@ const ARTI_STATUS: Array<[string, string]> = [
   ["provider_unpaid_hold", "Kiriman sudah tercatat di Mengantar, tetapi resi belum terbit karena saldo belum cukup."],
   ["failed", "Resi tidak terbit. Buka detail kiriman untuk melihat alasannya."],
   ["cancel_in_flight", "Permintaan pembatalan sedang dikirim ke Mengantar."],
-  ["cancel_unknown", "Hasil pembatalan belum pasti dan sedang diperiksa ulang."],
+  ["cancel_unknown", "Hasil pembatalan belum pasti. Buka INV ini untuk memeriksa lagi dan melanjutkan pembatalannya."],
   ["cancelled", "Kiriman dibatalkan dan tidak diproses lagi."],
   ["ready_for_pickup", "Resi sudah terbit; paket menunggu dijemput atau diserahkan ke kurir."],
   ["handed_to_courier", "Gerai mencatat paket sudah diserahkan ke kurir."],
@@ -437,7 +439,7 @@ export function KirimanPage() {
               { key: "bayar", header: "Pembayaran", cell: (r) => (
                 <span className="flex flex-col items-start gap-1.5">
                   <Payment r={r} />
-                  {r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" && !r.courier_refused ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
+                  {payable(r) ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
                 </span>
               ) },
               { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, cell: (r) => <ListStatus dispatchState={r.dispatch_state} status={r.status} /> },
@@ -463,7 +465,7 @@ export function KirimanPage() {
                 <p>{courierLabel(r.courier_code)} · <span className="tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span></p>
                 <p className="text-xs text-muted-foreground">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}</p>
                 <p className="flex flex-wrap items-center gap-2 tabular-nums">{rp(r.counter_due_idr)} <Payment r={r} /> <ListStatus dispatchState={r.dispatch_state} status={r.status} /></p>
-                {r.counter_payment_status === "unpaid" && r.dispatch_state !== "cancelled" && !r.courier_refused ? <Button variant="outline" className="relative z-10 mt-1 w-fit" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
+                {payable(r) ? <Button variant="outline" className="relative z-10 mt-1 w-fit" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
               </div>
             )}
           />

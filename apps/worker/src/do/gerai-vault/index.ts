@@ -1142,6 +1142,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
+    // A create or cancel cut off long ago opens as the unknown outcome, whose page offers the way out.
+    this.adoptInterrupted(Date.now())
     let draft: ShipmentRow | null = null
     this.ctx.storage.transactionSync(() => {
       const r = ensureDraft(sql, tenantId, slug, actorId, Date.now())
@@ -1663,6 +1665,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
     // A courier-canceled order stays cancellable (Public API v2.0.7: deleted and refunded once when canceled before
     // pickup; otherwise Mengantar refuses and the read-back decides). Never once it is in our or the courier's custody.
     if (s.custody_stage !== "none" || !["draft", "failed", "issued", "provider_unpaid_hold", "cancel_unknown"].includes(s.dispatch_state) || (s.provider_status && !["ready_for_pickup", "cancelled"].includes(s.provider_status))) {
+      // The courier moved a parcel whose cancel was still unknown: the order is live, so the INV is issued again (its label,
+      // status and return work) instead of staying in a state nothing resolves.
+      if (s.dispatch_state === "cancel_unknown" && s.awb_number && s.provider_status && !["ready_for_pickup", "cancelled"].includes(s.provider_status)) {
+        this.ctx.storage.transactionSync(() => {
+          setDispatchStatus(sql, slug, s.status, now, { dispatch_state: "issued" })
+          sql.exec("UPDATE dispatch_journal SET state = 'failed', error = 'courier moved the parcel', updated_at = ? WHERE slug = ? AND op = 'cancel_order' AND state = 'unknown'", now, slug)
+        })
+        await this.armOutbox()
+      }
       return { ok: false, error: { status: 409, code: "CANNOT_CANCEL", message: "Kiriman sudah dijemput atau diserahkan; tidak bisa dibatalkan di sini." } }
     }
     const finishCancel = (at: number) => {
@@ -1759,7 +1770,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (seen?.kind === "issued") this.scheduleFinanceSync(at)
     })
     await this.armOutbox()
-    if (!known) return { ok: false, error: { status: 503, code: "CANCEL_UNKNOWN", message: "Hasil pembatalan belum pasti. Sistem akan memeriksa ulang; jangan kirim paket ini dulu." } }
+    if (!known) return { ok: false, error: { status: 503, code: "CANCEL_UNKNOWN", message: "Hasil pembatalan belum pasti. Jangan kirim paket ini dulu; ulangi pembatalannya untuk memeriksa hasilnya." } }
     // Nothing was refused: the earlier request did not reach Mengantar (or did not apply) and the order is still listed.
     if (!refusedByProvider && (cat === "CANCELED" || cat === "CANCELLED")) return { ok: false, error: { status: 409, code: "CANCEL_NOT_APPLIED", message: "Kurir sudah membatalkan kiriman ini, tetapi pembatalan di Mengantar belum selesai. Tekan Batalkan sekali lagi untuk menyelesaikannya." } }
     if (!refusedByProvider) return { ok: false, error: { status: 409, code: "CANCEL_NOT_APPLIED", message: "Pembatalan belum diterapkan di Mengantar; kiriman masih aktif. Tekan Batalkan sekali lagi bila masih ingin membatalkan." } }
