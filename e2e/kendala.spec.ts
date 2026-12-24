@@ -1,8 +1,8 @@
 import { expect, test } from "./fixtures"
 import { APP, lastMail, uniqueEmail } from "./helpers"
 
-// TASK-405: Kendala & Klaim — a lost J&T parcel shows under `Bisa Klaim` with a countdown chip; `Ajukan Klaim` opens a
-// draft; marking it submitted moves the claim on.
+// TASK-405: Kendala & Klaim — a lost J&T parcel shows under `Bisa Klaim` with a countdown chip; `Ajukan Klaim` takes a note
+// and opens a draft with a readable packet; marking it submitted moves the claim on.
 test("Kendala & Klaim: paket hilang → hitung mundur → ajukan klaim", async ({ page, context, request }) => {
   const email = uniqueEmail("e2e-kendala")
   const api = context.request
@@ -21,9 +21,15 @@ test("Kendala & Klaim: paket hilang → hitung mundur → ajukan klaim", async (
   await page.goto(`${APP}/kiriman?tab=kendala`)
   await page.getByRole("button", { name: /^Bisa Klaim/ }).click()
   await expect(page.getByText(/^Bisa Klaim — sisa \d+ hari$/)).toBeVisible()
+  // The claim takes a note (and photos) before it is drafted; the packet is readable text on the same row, never JSON.
   await page.getByRole("button", { name: "Ajukan Klaim" }).click()
+  await page.getByLabel("Keterangan (opsional)").fill("Paket tidak bergerak sejak dijemput")
+  await page.getByRole("button", { name: "Buat Draf Klaim" }).click()
   await expect(page.getByText("Draf klaim dibuat. Kirim paket klaim ke Live Chat Mengantar.")).toBeVisible()
-  await expect(page.getByRole("link", { name: "Paket klaim" })).toBeVisible()
+  await page.getByRole("button", { name: "Paket klaim" }).click()
+  const packet = page.getByRole("region", { name: `Paket klaim INV ${slug.toUpperCase()}` })
+  await expect(packet.getByText("Keterangan: Paket tidak bergerak sejak dijemput")).toBeVisible()
+  await expect(packet.getByRole("button", { name: "Salin Paket Klaim" })).toBeVisible()
   await page.getByRole("button", { name: "Tandai Sudah Diajukan" }).click()
   await expect(page.getByText("Klaim hilang: Diajukan")).toBeVisible()
 })

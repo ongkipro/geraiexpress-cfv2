@@ -16,6 +16,7 @@ import { Panel } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 import { CreateTicketLauncher } from "../../tiket/shipment-section"
 import { suggestionFor } from "../../tiket/model"
+import { ClaimForm, PacketPanel } from "./claim"
 
 // `Kendala & Klaim` (spec 04 §3): five sub-filters, per-courier claim countdown chips (Mengantar help 8140017),
 // claim records with a ready-to-send packet, owner notes on `Status Bertentangan`.
@@ -83,16 +84,18 @@ export function Kendala() {
   }, [load])
   const error = errState?.view === view ? errState.msg : null
   const loading = loadedView !== view && !error
-  const act = async (fn: () => Promise<unknown>, ok: string) => {
-    if (busy) return
+  const act = async (fn: () => Promise<unknown>, ok: string): Promise<boolean> => {
+    if (busy) return false
     setBusy(true)
     setMsg(null)
     try {
       await fn()
       setMsg({ tone: "safe", text: ok })
       load()
+      return true
     } catch (e) {
       setMsg({ tone: "danger", text: e instanceof ApiError ? e.body.message : "Gagal menyimpan." })
+      return false
     } finally {
       setBusy(false)
     }
@@ -138,15 +141,17 @@ export function Kendala() {
   )
 }
 
-function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; owner: boolean; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => Promise<void> }) {
+function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; owner: boolean; busy: boolean; act: (fn: () => Promise<unknown>, ok: string) => Promise<boolean> }) {
   const [note, setNote] = useState(r.conflict_note ?? "")
   const [confirmDecision, setConfirmDecision] = useState<"approved" | "rejected" | null>(null)
   const [ticketOpen, setTicketOpen] = useState(false)
+  const [claiming, setClaiming] = useState(false)
+  const [packetOpen, setPacketOpen] = useState(false)
   const bandLabel = r.band ? BAND[r.band] ?? r.band : null
   return (
     <Panel as="li" className="flex flex-col gap-2 md:p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">INV {r.slug.toUpperCase()}</Link><QuickPeek slug={r.slug} />
+        <span className="inline-flex items-center gap-1"><Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">INV {r.slug.toUpperCase()}</Link><QuickPeek slug={r.slug} /></span>
         <span className="flex flex-wrap items-center gap-2">
           <span className="text-base md:text-sm text-muted-foreground tabular-nums">{courierLabel(r.courier)} · {r.awb ?? "—"} · {r.recipient ?? "—"}</span>
           {/* DEC-275, spec 04 §4.7: a Mengantar ticket for this INV, type suggested by the bucket (needs a resi). */}
@@ -164,7 +169,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
           {r.claim ? (
             <>
               <span className="text-base md:text-sm">Klaim {claimKindLabel(r.claim_kind)}: {CLAIM_STATUS[r.claim.status] ?? r.claim.status}</span>
-              <a href={`/api/app/claims/${r.claim.id}/packet`} target="_blank" rel="noopener" className="inline-flex min-h-11 items-center text-base text-primary underline-offset-4 hover:underline md:min-h-9 md:text-sm">Paket klaim</a>
+              <Button variant="ghost" className="text-primary" aria-expanded={packetOpen} onClick={() => setPacketOpen((x) => !x)}>Paket klaim</Button>
               {r.claim.status === "draft" ? <Button variant="outline" disabled={busy} onClick={() => act(() => api(`/claims/${r.claim!.id}/status`, { body: { status: "submitted" } }), "Klaim ditandai sudah diajukan ke Mengantar.")}>Tandai Sudah Diajukan</Button> : null}
               {owner && r.claim.status === "submitted" ? (
                 <>
@@ -173,11 +178,20 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
                 </>
               ) : null}
             </>
-          ) : !r.countdown?.expired ? (
-            <Button disabled={busy} onClick={() => act(() => api(`/shipments/${r.slug}/claim`, { body: { kind: r.claim_kind } }), "Draf klaim dibuat. Kirim paket klaim ke Live Chat Mengantar.")}>Ajukan Klaim</Button>
+          ) : !r.countdown?.expired && !claiming ? (
+            <Button disabled={busy} onClick={() => setClaiming(true)}>Ajukan Klaim</Button>
           ) : null}
         </div>
       ) : null}
+      {claiming && r.claim_kind && !r.claim ? (
+        <ClaimForm
+          slug={r.slug}
+          busy={busy}
+          onCancel={() => setClaiming(false)}
+          onSubmit={(b) => void act(() => api(`/shipments/${r.slug}/claim`, { body: { kind: r.claim_kind, ...b } }), "Draf klaim dibuat. Kirim paket klaim ke Live Chat Mengantar.").then((ok) => { if (ok) setClaiming(false) })}
+        />
+      ) : null}
+      {packetOpen && r.claim ? <PacketPanel claimId={r.claim.id} slug={r.slug} /> : null}
       <AlertDialog open={confirmDecision !== null} onOpenChange={(o) => !o && !busy && setConfirmDecision(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
