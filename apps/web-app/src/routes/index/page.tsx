@@ -365,7 +365,7 @@ const ownerWork = (a: OwnerData["actions"]): WorkGroup[] => [
     icon: HourglassIcon,
     items: [
       { n: a.ticketsReplied, label: "Tiket perlu dibalas", to: "/tiket?tab=perlu_dibalas", tone: "warn" },
-      { n: a.claimsOpen, label: "Klaim sedang diproses", to: "/tiket?tab=diproses&type=klaim", tone: "warn" },
+      { n: a.claimsOpen, label: "Klaim sedang diproses", to: "/tiket?tab=diproses&jenis=klaim", tone: "warn" },
     ],
   },
 ]
