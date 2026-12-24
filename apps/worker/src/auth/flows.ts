@@ -61,9 +61,11 @@ const tooMany = (retryAfterMs: number) =>
 export async function requestSignupOtp(env: AuthEnv, input: { email: unknown; ipHash: string; origin: string; now: number }): Promise<{ otpId: string }> {
   const email = validEmail(input.email)
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
-  const perEmail = await throttle.hit(env.DB, `otp-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
+  // The IP first: a request it refuses sends nothing and must not use up the address's own limit.
   const perIp = await throttle.hit(env.DB, `otp-send-ip:${input.ipHash}`, OTP_PER_IP.limit, OTP_PER_IP.windowMs, input.now)
-  if (!perEmail.allowed || !perIp.allowed) throw tooMany(Math.max(perEmail.retryAfterMs, perIp.retryAfterMs))
+  if (!perIp.allowed) throw tooMany(perIp.retryAfterMs)
+  const perEmail = await throttle.hit(env.DB, `otp-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
+  if (!perEmail.allowed) throw tooMany(perEmail.retryAfterMs)
   const locked = await throttle.lockedUntil(env.DB, `otp-lock:${eh}`, input.now)
   if (locked) throw tooMany(locked - input.now)
   const otpId = crypto.randomUUID()
@@ -251,9 +253,11 @@ export async function requestPasswordReset(env: AuthEnv, input: { email: unknown
   const email = validEmail(input.email)
   if (isDemoEmail(email)) throw new AppError(403, "DEMO_READ_ONLY", DEMO_READ_ONLY_MESSAGE)
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
-  const perEmail = await throttle.hit(env.DB, `reset-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
+  // The IP first: a request it refuses sends nothing and must not use up the address's own limit.
   const perIp = await throttle.hit(env.DB, `otp-send-ip:${input.ipHash}`, OTP_PER_IP.limit, OTP_PER_IP.windowMs, input.now)
-  if (!perEmail.allowed || !perIp.allowed) throw tooMany(Math.max(perEmail.retryAfterMs, perIp.retryAfterMs))
+  if (!perIp.allowed) throw tooMany(perIp.retryAfterMs)
+  const perEmail = await throttle.hit(env.DB, `reset-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
+  if (!perEmail.allowed) throw tooMany(perEmail.retryAfterMs)
   const user = await env.DB.prepare("SELECT id FROM users WHERE email = ? AND status = 'active'").bind(email).first<{ id: string }>()
   if (!user) return
   const token = newToken()
@@ -303,10 +307,15 @@ export async function createInvitation(
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
   if (await env.DB.prepare("SELECT 1 FROM email_suppressions WHERE to_email_hash = ?").bind(eh).first()) throw new AppError(422, "EMAIL_SUPPRESSED", USER_MESSAGE_SUPPRESSED, { email: USER_MESSAGE_SUPPRESSED })
   const limited = (retryAfterMs: number, message: string) => new AppError(429, "TOO_MANY_ATTEMPTS", message, {}, { "retry-after": String(Math.ceil(retryAfterMs / 1000)) })
+  const tenantFull = (ms: number) => limited(ms, "Terlalu banyak undangan dikirim dari gerai ini. Coba lagi dalam 1 jam.")
+  // A request one limit refuses sends nothing, so it never counts against the other: the gerai's limit is read before
+  // the address is counted, and counted only after the address allowed it.
+  const fullFor = await throttle.full(env.DB, `invite:${input.tenantId}`, INVITE_PER_TENANT.limit, INVITE_PER_TENANT.windowMs, input.now)
+  if (fullFor !== null) throw tenantFull(fullFor)
   const perEmail = await throttle.hit(env.DB, `invite-to:${input.tenantId}:${eh}`, INVITE_PER_EMAIL.limit, INVITE_PER_EMAIL.windowMs, input.now)
   if (!perEmail.allowed) throw limited(perEmail.retryAfterMs, "Undangan ke email ini sudah dikirim beberapa kali. Coba lagi dalam 1 jam.")
   const perTenant = await throttle.hit(env.DB, `invite:${input.tenantId}`, INVITE_PER_TENANT.limit, INVITE_PER_TENANT.windowMs, input.now)
-  if (!perTenant.allowed) throw limited(perTenant.retryAfterMs, "Terlalu banyak undangan dikirim dari gerai ini. Coba lagi dalam 1 jam.")
+  if (!perTenant.allowed) throw tenantFull(perTenant.retryAfterMs)
   const token = newToken()
   const expiresAt = input.now + INVITE_TTL_MS
   const mail = await enqueueEmailStatement(env, {

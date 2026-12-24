@@ -256,6 +256,28 @@ describe("Kasir invitations (single use, 7 days)", () => {
     expect(await invite("tim-lebih@contoh.test", other)).toBe(201)
   })
 
+  it("a request the gerai's own limit refuses never uses up the address's limit", async () => {
+    const owner = await ownerWithTenant("owner-kuota@contoh.test", "tenant-kuota")
+    const invite = async (email: string) => (await post("/members/invitations", { email }, { cookie: owner })).status
+    for (let i = 0; i < 20; i++) expect(await invite(`isi${i}@contoh.test`)).toBe(201)
+    for (let i = 0; i < 3; i++) expect(await invite("kasir-baru@contoh.test")).toBe(429)
+    // The gerai's hour passes; the refused attempts sent nothing, so the address still has its three.
+    await env.DB.prepare("UPDATE auth_throttle SET window_started_at = window_started_at - 3600000 WHERE key = 'invite:tenant-kuota'").run()
+    for (let i = 0; i < 3; i++) expect(await invite("kasir-baru@contoh.test")).toBe(201)
+    expect(await invite("kasir-baru@contoh.test")).toBe(429)
+  })
+
+  it("the same for sign-up codes and reset links: a refusal by the IP limit never uses up the address's limit", async () => {
+    const ask = async (path: string, email: string, ip: string) => (await post(path, { email, turnstileToken: "ok" }, { "cf-connecting-ip": ip })).status
+    for (const [path, ip, clean] of [["/auth/signup/request", "203.0.113.90", "203.0.113.91"], ["/auth/password/forgot", "203.0.113.92", "203.0.113.93"]] as const) {
+      const email = `kuota-ip${ip.slice(-2)}@contoh.test`
+      for (let i = 0; i < 10; i++) expect(await ask(path, `isi${i}-${ip.slice(-2)}@contoh.test`, ip)).toBe(200)
+      for (let i = 0; i < 3; i++) expect(await ask(path, email, ip)).toBe(429)
+      for (let i = 0; i < 3; i++) expect(await ask(path, email, clean), `${path} ${i}`).toBe(200)
+      expect(await ask(path, email, clean)).toBe(429)
+    }
+  })
+
   it("owner cancels an open invitation: the link stops working; other gerai, Kasir and used invitations are refused", async () => {
     const owner = await ownerWithTenant("owner-batal@contoh.test", "tenant-batal")
     const other = await ownerWithTenant("owner-lain@contoh.test", "tenant-lain")

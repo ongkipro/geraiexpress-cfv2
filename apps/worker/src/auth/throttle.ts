@@ -23,6 +23,12 @@ export async function hit(db: D1Database, key: string, limit: number, windowMs: 
   return { allowed: true, count: row.count, retryAfterMs: 0 }
 }
 
+/** The same limit read without counting: is the window already full? Used before a second counter is spent. */
+export async function full(db: D1Database, key: string, limit: number, windowMs: number, now: number): Promise<number | null> {
+  const row = await db.prepare("SELECT window_started_at FROM auth_throttle WHERE key = ? AND count >= ? AND window_started_at > ?").bind(key, limit, now - windowMs).first<{ window_started_at: number }>()
+  return row ? row.window_started_at + windowMs - now : null
+}
+
 export async function lockedUntil(db: D1Database, key: string, now: number): Promise<number | null> {
   const row = await db.prepare("SELECT locked_until FROM auth_throttle WHERE key = ?").bind(key).first<{ locked_until: number | null }>()
   return row?.locked_until && row.locked_until > now ? row.locked_until : null
