@@ -33,6 +33,10 @@ test("Masking: Label & Privasi → Dropship Toko di kasir → lihat pengirim asl
   await page.getByRole("checkbox", { name: "Isi paket bukan barang terlarang atau berbahaya" }).check()
   await page.getByRole("button", { name: /Tandai Lunas & Cetak · Rp/ }).click()
   await expect(page.getByText("Resi terbit").first()).toBeVisible()
+  // The WhatsApp proof of a dropship INV has no number, no true sender and no gerai address.
+  const proof = decodeURIComponent((await page.getByRole("link", { name: "Kirim Bukti via WA" }).getAttribute("href"))!)
+  expect(proof).toMatch(/^https:\/\/wa\.me\/\?text=Bukti kiriman INV /)
+  expect(proof).not.toMatch(/81234567890|Siti|gerai|\/lacak/i)
   await page.getByRole("button", { name: "Lihat Pengirim Asli" }).click()
   await page.getByLabel("Alasan membuka data pengirim asli (dicatat)").fill("paket retur, hubungi pengirim")
   await page.getByRole("button", { name: "Buka", exact: true }).click()

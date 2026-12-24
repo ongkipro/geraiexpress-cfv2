@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useParams } from "@tanstack/react-router"
-import { AlertTriangleIcon, ArrowLeftIcon, BanknoteIcon, CheckCircle2Icon, CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, HistoryIcon, MapPinIcon, PackageIcon, PackageOpenIcon, PrinterIcon, ReceiptIcon, ReceiptTextIcon, RefreshCwIcon, RotateCcwIcon, SendIcon, TruckIcon, UserIcon, UserPlusIcon } from "lucide-react"
+import { AlertTriangleIcon, ArrowLeftIcon, BanknoteIcon, CheckCircle2Icon, CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, HistoryIcon, MapPinIcon, MessageCircleIcon, PackageIcon, PackageOpenIcon, PrinterIcon, ReceiptIcon, ReceiptTextIcon, RefreshCwIcon, RotateCcwIcon, SendIcon, TruckIcon, UserIcon, UserPlusIcon } from "lucide-react"
 import { EventIcon, TIMELINE_ROW } from "../../components/admin/event-icon"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog"
 import { Button } from "../../components/ui/button"
@@ -9,6 +9,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "../../component
 import { Input } from "../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { api, ApiError } from "../../lib/api"
+import { shareProofUrl } from "../../lib/share-proof"
 import { useBackToList } from "../../lib/use-back-to-list"
 import { STATUS_LABEL, courierLabel, eventLabel, shipmentColour, statusLabel } from "../../lib/status"
 import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
@@ -18,7 +19,7 @@ import { PresetPicker, PRESET_LABEL, type MaskPreset } from "../../components/ma
 import { PrintDrawer } from "../../print/drawer"
 import { ProofButton } from "../../print/proof"
 import { CheckboxField, Panel, SectionCard, StatusBadge, type StatusTone } from "../../components/admin/page"
-import { LinkButton } from "../../components/admin/link-button"
+import { AnchorButton, LinkButton } from "../../components/admin/link-button"
 import { ShipmentTicketsCard } from "../tiket/shipment-section"
 
 // `/kiriman/:slug` checkout & INV detail (visual 07 §3.2, visual 05 stages 3–6, DEC-220): sender → recipient & contents
@@ -869,6 +870,18 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                         : "Tanpa tagihan loket"}
                   </StatusBadge>
                 </Fact>
+                {s.awb_number && s.status !== "cancelled" ? (
+                  <Fact
+                    caption="Bukti untuk pengirim"
+                    action={
+                      <AnchorButton variant="outline" size="sm" href={shareProofUrl({ slug: s.slug, courierCode: s.courier_code, awb: s.awb_number, dueIdr: s.counter_due_idr, paymentStatus: s.counter_payment_status, preset: s.mask_preset, senderPhone: d.sender?.true_phone ?? null, miniSiteHost: w.tenant.miniSiteHost })} target="_blank" rel="noopener noreferrer">
+                        <MessageCircleIcon aria-hidden /> Kirim Bukti via WA
+                      </AnchorButton>
+                    }
+                  >
+                    {d.sender?.true_phone ? "Ke nomor pengirim" : "Pilih chat"}
+                  </Fact>
+                ) : null}
                 {s.mask_preset && s.mask_preset !== "standar_gerai" ? <Reveal slug={s.slug} preset={s.mask_preset} /> : null}
               </div>
               {isRts || isIssue ? (

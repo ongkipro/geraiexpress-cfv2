@@ -23,6 +23,7 @@ import { ContactDialog, RiskChip, type RiskBadge } from "../kontak/shared"
 import { CourierResults, PackageFields, StepTitle, rp, useQuoteForm, type Mode, type QuoteCard, type QuoteInitial, type QuoteRequest } from "./quote-panel"
 import { AreaPicker, type Area } from "../../components/area-picker"
 import { PickupChip } from "./pickup-chip"
+import { shareProofUrl } from "../../lib/share-proof"
 import { usePosConfig } from "../../lib/pos-config"
 import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
 import { LinkButton } from "../../components/admin/link-button"
@@ -39,7 +40,7 @@ interface Claim { slug: string; senderId: string; recipientId: string; destinati
 type Method = "qris" | "tunai" | "transfer" | "later"
 type Recipient = Contact & { mengantar_area_id?: string | null }
 interface Score { state: "ok" | "forbidden" | "limited" | "unavailable" | "invalid"; grade?: string | null; approximate?: boolean; total?: number; rts?: number }
-interface Issued { slug: string; state: string; awb: string | null; courier: string; paid: boolean; dueIdr: number; senderId: string | null; cash: Cash | null }
+interface Issued { slug: string; state: string; awb: string | null; courier: string; courierCode: string; paid: boolean; dueIdr: number; senderId: string | null; cash: Cash | null; preset: MaskPreset; senderPhone: string | null }
 /** A cash payment recorded on this screen: what the counter must hand back. */
 interface Cash { receivedIdr: number; changeIdr: number }
 
@@ -600,11 +601,11 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
           throw priceChanged(inv.card)
         }
         // A retry after a lost response: the INV may already be issued or held — show it, never re-send parties.
-        const cur = await api<{ shipment: { dispatch_state: string; awb_number: string | null; counter_payment_status: string } }>(`/shipments/${inv.slug}`)
+        const cur = await api<{ shipment: { dispatch_state: string; awb_number: string | null; counter_payment_status: string; mask_preset: MaskPreset }; sender: Contact | null }>(`/shipments/${inv.slug}`)
         if (superseded()) return
         if (["issued", "provider_unpaid_hold", "issuing_in_flight", "reconciliation_needed"].includes(cur.shipment.dispatch_state)) {
           const d = await api<{ state: string; awb: string | null }>(`/shipments/${inv.slug}/dispatch`, { body: {} })
-          setIssued({ slug: inv.slug, state: d.state, awb: d.awb, courier: sel.card.name, paid: cur.shipment.counter_payment_status === "paid", dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash })
+          setIssued({ slug: inv.slug, state: d.state, awb: d.awb, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: cur.shipment.counter_payment_status === "paid", dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset: cur.shipment.mask_preset, senderPhone: cur.sender?.true_phone ?? null })
           return
         }
         if (cur.shipment.counter_payment_status === "paid") inv = { ...inv, paid: true }
@@ -620,7 +621,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         setFrozen(inv)
       }
       const d = await api<{ state: string; awb: string | null }>(`/shipments/${inv.slug}/dispatch`, { body: {} })
-      setIssued({ slug: inv.slug, state: d.state, awb: d.awb, courier: sel.card.name, paid: inv.paid, dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash })
+      setIssued({ slug: inv.slug, state: d.state, awb: d.awb, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: inv.paid, dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset, senderPhone: sender?.true_phone ?? null })
     } catch (err) {
       if (err instanceof ApiError) {
         setErrors(err.body.field_errors)
@@ -891,6 +892,7 @@ function Row({ label, value }: { label: string; value: string }) {
 }
 
 function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Issued; prints: number; onPrinted: () => void; onNew: (senderId?: string) => void; actions?: ReactNode }) {
+  const w = useWorkspace()
   const ok = issued.state === "issued"
   const [copied, setCopied] = useState(false)
   function copyAwb() {
@@ -924,6 +926,11 @@ function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Is
                 <Button type="button" variant="outline" size="sm" onClick={copyAwb}>
                   {copied ? <><CheckIcon aria-hidden /> Tersalin</> : <><CopyIcon aria-hidden /> Salin Resi</>}
                 </Button>
+              ) : null}
+              {issued.awb ? (
+                <AnchorButton variant="outline" size="sm" href={shareProofUrl({ ...issued, awb: issued.awb, paymentStatus: issued.paid ? "paid" : "unpaid", miniSiteHost: w.tenant.miniSiteHost })} target="_blank" rel="noopener noreferrer">
+                  <MessageCircleIcon aria-hidden /> Kirim Bukti via WA
+                </AnchorButton>
               ) : null}
             </div>
             <div>{issued.paid ? <StatusBadge tone="safe">Lunas</StatusBadge> : <StatusBadge tone="warn">Belum dibayar</StatusBadge>}</div>

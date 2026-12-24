@@ -51,6 +51,11 @@ test("Checkout: kasir → INV → lunas tunai → resi terbit (< 45 s)", async (
   await expect(printSheet).toHaveCount(0)
   await expect(page.getByText("Lunas", { exact: true })).toBeVisible()
   await expect(page.getByRole("button", { name: "Tambah Paket Pengirim Ini" })).toBeVisible()
+  // The proof for the sender's WhatsApp is the same link here and on the INV page.
+  const proof = page.getByRole("link", { name: "Kirim Bukti via WA" })
+  const proofUrl = (await proof.getAttribute("href"))!
+  expect(proofUrl).toMatch(/^https:\/\/wa\.me\/6281234567890\?text=/)
+  expect(decodeURIComponent(proofUrl)).toMatch(/Resi: JT\d{10}\nTagihan di loket: Rp 12\.500 \(tercatat lunas\)\nLacak paket: https:\/\/[^/]+\/lacak\?q=[0-9A-Z]{7}$/)
   expect(Date.now() - started).toBeLessThan(45_000)
   await expect(page).toHaveURL(/\/kasir$/)
   if (wide) {
@@ -62,6 +67,7 @@ test("Checkout: kasir → INV → lunas tunai → resi terbit (< 45 s)", async (
   await page.getByRole("link", { name: /Buka INV [0-9A-Z]{7}/ }).click()
   await expect(page).toHaveURL(/\/kiriman\/[0-9a-z]{7}$/)
   await expect(page.getByText(/^JT\d{10}$/).first()).toBeVisible()
+  await expect(proof).toHaveAttribute("href", proofUrl)
 })
 
 // DEC-237 (Sol R1 #4): a brand-new sender is added and WhatsApp-verified on the POS, then a COD shipment is issued
