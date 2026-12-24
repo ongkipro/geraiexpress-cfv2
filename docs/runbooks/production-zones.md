@@ -45,11 +45,11 @@ The widget `geraiexpress` (`TURNSTILE_SITE_KEY`) lists `geraiexpress.com` and `g
 on any other hostname, so on a gerai's own domain Cek Ongkir, Kirim dari Rumah and the 4-digit gate stay closed (fail
 closed) and offer the `<slug>.geraimitra.com` page instead. Per custom domain, with owner approval:
 
-1. When the domain is `active` (Super Admin `Gerai › Domain Mitra`): Cloudflare dashboard → Turnstile → `geraiexpress` →
+1. When the domain is `active` (alert `hostname_active.<host>`; Super Admin `Gerai › Domain Mitra`): Cloudflare dashboard → Turnstile → `geraiexpress` →
    Hostname Management → add the exact host (`kirim.tokobudi.id`; for a root domain the root). Keep the existing entries.
    Stop if the plan's hostname limit is reached: the domain then keeps the fallback link.
 2. Check: open `https://<host>/` and run one Cek Ongkir. It must answer rates, without `Verifikasi keamanan gagal`.
-3. When the domain is removed or purged: delete the host from the widget.
+3. When the domain is removed or purged (alert `hostname_purged.<host>`): delete the host from the widget.
 
 First run after this section is added: compare the widget's list with every active custom host
 (`SELECT hostname FROM tenant_hostnames WHERE kind = 'custom' AND state = 'active'`) and add the missing ones.
@@ -59,7 +59,7 @@ First run after this section is added: compare the widget's list with every acti
 1. `deploy-production.yml` (owner-dispatched from `main`, `production` environment) on the verified SHA; D1 migrations; `pnpm do:migrate --env production`.
 2. `pnpm probes --env production` → all 6 probes PASS (brand, app, owner, hooks, minisite-probe, relay).
 3. Alert drill: `curl -X POST -H "authorization: Bearer $OPS_TOKEN" https://owner.geraiexpress.com/internal/ops/alert-drill`
-   → the owner confirms 20 `[DRILL]` messages arrive (one per entry of `ALERT_KEYS` in `apps/worker/src/ops/alert-drill.ts`); record in `BUILD-LOG.md`.
+   → the owner confirms that every `[DRILL]` message arrives (one per entry of `ALERT_KEYS` in `apps/worker/src/ops/alert-drill.ts`); record in `BUILD-LOG.md`.
 4. Synthetic breach per check (staging first): `pnpm probes --env production --force-fail app-health` (probe alert);
    the operator checks are proven by `apps/worker/test/telemetry/operator-checks.test.ts` (each threshold ± 1).
 5. `RELEASE.md` snapshot (docs/WORKFLOW.md §8).

@@ -31,7 +31,7 @@ import { LOGO_MAX_BYTES, MEDIA_MAX_BYTES, MEDIA_PURPOSES, MEDIA_TYPES, mediaKeyF
 import { listCouriers, updateCourier } from "../couriers/catalog"
 import { enqueue, parseRow, parseRows } from "../bulk/service"
 import { hashApiToken, newApiToken, parseScopes, SCOPES } from "../api-v1/keys"
-import { CNAME_TARGET, domainRows, primaryHost, purgeHost, refreshHost, remedyOf, requestDomain } from "../hostnames/service"
+import { CNAME_TARGET, domainRows, primaryHost, purgeHost, refreshHost, releaseAt, remedyOf, requestDomain } from "../hostnames/service"
 import { CfError } from "../hostnames/cloudflare"
 import { hit } from "../auth/throttle"
 import { newToken } from "../auth/tokens"
@@ -1010,6 +1010,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
         sslStatus: r.cf_ssl_status,
         records: r.dns_records_json ? (JSON.parse(r.dns_records_json) as unknown) : null,
         remedy: remedyOf(r),
+        releaseAt: releaseAt(r),
         createdAt: r.created_at,
         lastCheckedAt: r.last_checked_at,
         activatedAt: r.activated_at,
