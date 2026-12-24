@@ -28,7 +28,7 @@ export const mockSellerVerification = new Map<string, { kycStatus: "unverified" 
 /** Base discount answered by the keyless public estimate (`/api/order/allEstimatePublic`), per rate key. */
 export const mockPublicBps = new Map<string, number>()
 
-/** Rate keys answered as `unsupported: true` (coverage gaps); `SiCepatPickup` flags `unsupportedPickup`. */
+/** Rate keys answered as `unsupported: true` (coverage gaps); `<key>Pickup` flags `unsupportedPickup`. */
 export const mockUnsupported = new Set<string>()
 /** When on, every COD estimate returns a different fee (spec 02 §3.3 `COD_FEE_UNSTABLE`). */
 export const mockCodFeeUnstable = { on: false, n: 0 }
@@ -42,6 +42,8 @@ export const mockFaults: {
   order?: "timeout_after_create" | "odd_status_after_create" | "timeout_then_refused" | "timeout_then_rate_limited" | "rate_limited" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400" | "courier_refused" | "awb_pending"
   deleteOrder?: "timeout_after_delete" | "timeout_before_delete" | "refused" | "skipped"
   readBack?: "timeout"
+  /** Every estimate fails while set. */
+  estimate?: "error"
   /** `GET /order` for these order ids times out (every call while set). */
   readBackFailFor?: Set<string>
   /** `GET /order` for these order ids shows them still unpaid (a lagging provider view) while set. */
@@ -487,6 +489,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
     // Deterministic offline tariffs: price grows with weight; codFee = 2.8 % of COD_AMOUNT rounded up to Rp1.000
     // (a step function, so fee-inclusive modes reach a fixed point in two or three passes, as on Mengantar);
     // `mockCodFeeUnstable` makes every call return a different fee.
+    if (mockFaults.estimate) return json(500, { success: false, message: "estimate unavailable" })
     const weight = Math.max(1, Math.ceil(Number(url.searchParams.get("weight") ?? "1")))
     const cod = url.searchParams.get("COD_AMOUNT")
     const codAmount = cod === null ? null : Number(cod)
@@ -520,7 +523,10 @@ export const mockFetch: typeof fetch = async (input, init) => {
       data[k] = {
         unsupported: mockUnsupported.has(k) || heavy,
         unsupported_cod: false,
-        unsupportedPickup: k === "SiCepat" && mockUnsupported.has("SiCepatPickup"),
+        // Documented for SiCepat and SPX only; the other couriers leave it out (unknown).
+        ...(k === "SiCepat" || k === "spx" || mockUnsupported.has(`${k}Pickup`) ? { unsupportedPickup: mockUnsupported.has(`${k}Pickup`) } : {}),
+        // SPX does not pick up in Baleharjo, Sragen: a browser test moves its gerai there.
+        ...(k === "spx" ? { unsupportedOriginSpx: url.searchParams.get("origin_id") === "5fc641c1f8f44b34aa4cbe15" } : {}),
         price,
         discountPercent: minipack ? 10 : bps / 100,
         discount,

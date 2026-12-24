@@ -255,21 +255,6 @@ describe("pickup booking follows the courier and the saved address", () => {
     expect(mockLog.filter((l) => l.path === "/time").map((l) => l.body.date)).toEqual(["12-06-2026", "12-07-2026"])
   })
 
-  it("SiCepat without pickup at the origin: the card says drop-off and the order is booked as dropOff", async () => {
-    const t = await checkoutGerai("sicepatagen")
-    mockUnsupported.add("SiCepatPickup")
-    expect(card(await quote(t.cookie, { mode: "none" }), "SiCepat")).toMatchObject({ dropOffOnly: true })
-    // The cargo row carries no flag of its own, yet its order is booked as dropOff too: the counter must be told.
-    expect(card(await quote(t.cookie, { mode: "none", weightGram: 6000 }), "SiCepatCargo")).toMatchObject({ available: true, dropOffOnly: true })
-    const slug = await readyInv(t, { serviceCode: "SiCepat" })
-    expect((await dispatch(t, slug)).body.data).toMatchObject({ state: "issued" })
-    expect(sentOrder().pickup).toEqual({ type: "dropOff", address_id: expect.any(String) })
-    mockUnsupported.delete("SiCepatPickup")
-    const covered = await readyInv(t, { serviceCode: "SiCepat" })
-    expect((await dispatch(t, covered)).body.data).toMatchObject({ state: "issued" })
-    expect(sentOrder().pickup).toMatchObject({ type: "scheduledPickup" })
-  })
-
   it("a drop-off refused with `Pickup address not found` registers the address again on the next issue", async () => {
     const t = await checkoutGerai("agenhilang")
     await appPost("/settings/couriers/JT", t.cookie, { pickupMode: "drop_off_only" })

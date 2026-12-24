@@ -454,6 +454,8 @@ function RequoteCard({ s, owner, expired, pending, act }: { s: Detail["shipment"
   const cod = s.cod_fee_mode !== "none"
   const price = (c: QuoteCard) => (cod ? c.codCollectionTotalIdr : c.counterDueIdr)
   const cards = (list?.cards ?? []).filter((c) => c.available).sort((a, b) => price(a) - price(b))
+  // The courier this INV uses now is never just missing from the list: it says why.
+  const gone = list?.cards.find((c) => c.serviceCode === list.serviceCode && !c.available)
   async function load() {
     setAsking(null)
     try {
@@ -493,6 +495,12 @@ function RequoteCard({ s, owner, expired, pending, act }: { s: Detail["shipment"
           </p>
         ) : null}
         {list && cards.length === 0 ? <p className="text-base md:text-sm text-muted-foreground">Tidak ada ekspedisi yang tersedia untuk kiriman ini. Batalkan pembayaran dan kiriman ini, lalu buat kiriman baru.</p> : null}
+        {gone ? (
+          <div className="rounded-lg border bg-slate-50/60 px-3 py-2 text-base md:text-sm">
+            <p className="font-medium text-muted-foreground">{gone.name}<span className="font-normal"> · dipakai sekarang</span></p>
+            <p className="text-muted-foreground">{gone.unavailableReason}</p>
+          </div>
+        ) : null}
         {cards.length ? (
           <ul aria-label="Ekspedisi yang tersedia" className="divide-y rounded-lg border">
             {cards.map((c) => {

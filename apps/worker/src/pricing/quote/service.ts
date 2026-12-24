@@ -11,7 +11,7 @@ import type { FrozenQuote, ObservedRate } from "../../do/gerai-vault"
 import { AppError } from "../../http/envelope"
 import { recordObservation } from "../rules"
 import { isDemoTenantId } from "../../demo/constants"
-import { COD_BLOCK_TTL_MS, posCodMessage } from "./messages"
+import { COD_BLOCK_TTL_MS, noPickupMessage, posCodMessage } from "./messages"
 import { buildCard, codLimitReason, divisorFor, eligibleServices, medals, priceOf, QUOTE_TTL_MS, type CatalogEntry, type QuoteCard, type QuoteInput } from "./engine"
 
 export const QUOTES_PER_MINUTE = 30
@@ -116,13 +116,15 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
         available: false,
         unavailableReason: reason,
       }
-      if (reason) return void cards.push(unavailable(base))
       const row = pass1.get(weightKg)?.[entry.service_code]
+      // No pickup at the gerai's area: sold only when the gerai itself chose `Antar ke agen` (never switched for it). A cargo
+      // or ECO row may not repeat the flag, so the courier's own row counts too, as it does when the INV is issued.
+      const noPickup = !base.dropOffOnly && row?.unsupported === false && (row.unsupportedPickup || pass1.get(weightKg)?.[entry.courier_code]?.unsupportedPickup === true)
+      // Before a reason the counter could fix: filling in the goods value would not make the courier come.
+      if (reason) return void cards.push(unavailable(noPickup ? { ...base, unavailableReason: noPickupMessage(entry.courier_code) } : base))
       if (!row) return void cards.push(unavailable({ ...base, unavailableReason: entry.booking_eco ? "J&T ECO tidak tersedia untuk rute ini." : "Layanan tidak tersedia untuk rute ini." }))
       if (input.dangerousGoods && row.dgSupported === false) return void cards.push(unavailable({ ...base, unavailableReason: "Kurir ini tidak menerima barang berbahaya untuk rute ini." }))
       base.eta = row.eta
-      // A cargo row may not repeat the pickup flag, but the issue reads the courier's own row: same answer on both.
-      base.dropOffOnly = base.dropOffOnly || row.unsupportedPickup || (entry.service_class === "cargo" && pass1.get(weightKg)?.[entry.courier_code]?.unsupportedPickup === true)
       base.minipack = row.minipack === true
       // A Minipack row carries Minipack's own discount: the gerai's Lion rate does not cap it (cost = Mengantar's net).
       const rate = base.minipack ? null : (assigned.get(entry.service_code) ?? null)
@@ -130,6 +132,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       if (!p1) return void cards.push(unavailable({ ...base, unavailableReason: "Layanan tidak tersedia untuk rute ini." }))
       // A Minipack row carries Minipack's own discount, not the gerai's Lion rate: never fed to the discount verifier.
       if (p1.observedBps !== null && !base.minipack) observations.push({ serviceCode: entry.service_code, bps: p1.observedBps })
+      if (noPickup) return void cards.push(unavailable({ ...base, unavailableReason: noPickupMessage(entry.courier_code) }))
       // The courier's own cargo minimum, when the estimate states one (kg, compared with the weight Mengantar receives).
       if (entry.service_class === "cargo" && row.minimumWeightCargo !== null && weightKg < row.minimumWeightCargo) return void cards.push(unavailable({ ...base, unavailableReason: `Cargo kurir ini mulai ${row.minimumWeightCargo.toLocaleString("id-ID")} kg.` }))
       if (input.mode !== "none" && row.unsupportedCod) return void cards.push(unavailable({ ...base, unavailableReason: "COD tidak tersedia untuk rute ini." }))

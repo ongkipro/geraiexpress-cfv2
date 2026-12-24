@@ -1,5 +1,11 @@
-// Pos Indonesia COD eligibility (Mengantar create-order "Pos Indonesia", DEC-238): shared by the quote service and the
-// tenant object that records a 403 refusal.
+// Refusal reasons shared by the quote service and the tenant object.
+
+/** The courier does not pick up at the gerai's area and the gerai did not choose `Antar ke agen` (Anteraja has no drop-off). */
+export function noPickupMessage(courierCode: string): string {
+  return `Tidak tersedia: kurir tidak menjemput di wilayah gerai.${courierCode === "anteraja" ? "" : " Pemilik bisa memilih Antar ke agen di Pengaturan › Ekspedisi Aktif."}`
+}
+
+// Pos Indonesia COD eligibility (Mengantar create-order "Pos Indonesia", DEC-238); the tenant object records a 403 refusal.
 export const COD_BLOCK_TTL_MS = 24 * 3_600_000
 
 /** Indonesian reason for a Pos Indonesia COD refusal (create-order 403 `status`), with the delivered rate vs 82 %. */

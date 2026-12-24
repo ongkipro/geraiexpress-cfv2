@@ -108,6 +108,57 @@ test("Cek Ongkir: Lion Minipack for a 250 g parcel", async ({ page, context, req
   await page.screenshot({ path: test.info().outputPath("minipack.png"), fullPage: true })
 })
 
+// TASK-766: SPX does not pick up at this gerai's area (the mock answers so for Baleharjo, Sragen). It is not sold, the
+// open INV that uses it says why, and the owner's own `Antar ke agen` brings it back.
+test("courier without pickup at the gerai's area: tidak tersedia, unless the gerai chose Antar ke agen", async ({ page, context, request }) => {
+  const email = uniqueEmail("e2e-jemput")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const post = (path: string, data: unknown) => api.post(`${APP}/api/app${path}`, { headers: h, data })
+  const { otpId } = ((await (await post("/auth/signup/request", { email, turnstileToken: "ok" })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await post("/auth/signup/verify", { otpId, code: (await lastMail(request, email, "signup_otp")).code })).json()) as { data: { ticket: string } }).data
+  await post("/auth/signup/complete", { ticket, name: "Bu Contoh", password: "jemput-e2e-kuat-1" })
+  expect((await post("/dev/seed-tenant", { slug: `j${Date.now().toString(36)}`, name: "Gerai Contoh", connect: true })).status()).toBe(201)
+  const tebet = "5fc64714f8f44b34aa4cdd60"
+  const inv = ((await (await post("/quotes/freeze", { destinationAreaId: tebet, weightGram: 1000, mode: "none", serviceCode: "spx", declaredValueIdr: 100_000 })).json()) as { data: { slug: string } }).data.slug
+  expect((await post("/settings/profile", { name: "Gerai Contoh", whatsapp: "081200000000", street: "Jl. Contoh No. 1", areaId: "5fc641c1f8f44b34aa4cbe15", areaLabel: "Baleharjo, Sukodono, Sragen" })).status()).toBe(200)
+
+  const quote = async () => {
+    await page.goto(`${APP}/kasir/cek-cepat`)
+    await page.getByLabel("Nilai barang (opsional)").fill("100000")
+    await page.getByLabel("Kecamatan tujuan").fill("tebet")
+    await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+    await expect(page.locator("#kurir-JT")).toContainText("Rp 12.500")
+    return page.locator("#kurir-spx")
+  }
+  const reason = "Tidak tersedia: kurir tidak menjemput di wilayah gerai."
+  let spx = await quote()
+  await expect(spx).toContainText(reason)
+  await expect(spx.getByRole("button")).toHaveCount(0)
+  await expect(spx).not.toContainText("Rp ")
+  await page.screenshot({ path: test.info().outputPath("tidak-dijemput.png"), fullPage: true })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+
+  await page.goto(`${APP}/kiriman/${inv}`)
+  await page.getByRole("button", { name: "Hitung Ulang Ongkir" }).click()
+  const card = page.getByRole("region", { name: "Hitung ulang ongkir" })
+  await expect(card).toContainText("SPX Express · dipakai sekarang")
+  await expect(card).toContainText(reason)
+  await expect(card.getByRole("button", { name: "Pakai SPX Express" })).toHaveCount(0)
+  await expect(card.getByRole("button", { name: "Pakai J&T Express" })).toBeVisible()
+  await card.scrollIntoViewIfNeeded()
+  await page.screenshot({ path: test.info().outputPath("hitung-ulang.png"), fullPage: true })
+
+  await page.goto(`${APP}/pengaturan/ekspedisi`)
+  // `force`: the radio's own enlarged hit area covers its label, so the tap lands on the radio.
+  await page.getByRole("radiogroup", { name: "Penjemputan SPX Express" }).getByText("Antar ke agen").click({ force: true })
+  await expect(page.getByText("SPX Express: antar ke agen")).toBeVisible()
+  spx = await quote()
+  await expect(spx).toContainText("Rp 11.800")
+  await expect(spx).toContainText("antar ke agen ekspedisi")
+  await page.screenshot({ path: test.info().outputPath("antar-ke-agen.png"), fullPage: true })
+})
+
 // TASK-716: the area search is a shadcn Combobox (Base UI) — combobox/listbox/option semantics, keyboard pick, and Esc
 // closes the list without rewriting what the operator typed.
 test("area search: combobox semantics, ↓ + Enter picks, Esc keeps the typed text", async ({ page, context, request }) => {
