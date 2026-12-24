@@ -4161,6 +4161,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         enc,
         now,
       )
+      settleWaiting(this.ctx.storage.sql, "webhook_inactive")
       this.ctx.storage.sql.exec(
         "INSERT INTO audit_logs (id, tenant_id, at, actor_type, actor_id, action, target_type, metadata_json) VALUES (?, ?, ?, 'user', ?, 'mengantar.webhook_secret_saved', 'mengantar_connection', '{}')",
         crypto.randomUUID(),
@@ -4225,7 +4226,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // Only a delivery on the current URL proves the seller's setup; the previous URL just keeps statuses flowing.
       if (current) this.ctx.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'active', webhook_last_event_at = ?", now)
       else this.ctx.storage.sql.exec("UPDATE mengantar_connections SET webhook_last_event_at = ?", now)
-      if (row.webhook_state !== "active") settleWaiting(this.ctx.storage.sql, "webhook_inactive")
+      settleWaiting(this.ctx.storage.sql, "webhook_inactive")
       // Safety net for a lost Queue message or a failed enqueue after this commit.
       setTimer(this.ctx.storage.sql, "inbox_sweep", now + INBOX_RESEND_AFTER_MS, "earliest")
     })
@@ -4267,7 +4268,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           )
           .toArray().length === 0
       this.ctx.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'active', webhook_last_event_at = ?", now)
-      if (row.webhook_state !== "active") settleWaiting(this.ctx.storage.sql, "webhook_inactive")
+      settleWaiting(this.ctx.storage.sql, "webhook_inactive")
       setTimer(this.ctx.storage.sql, "inbox_sweep", now + INBOX_RESEND_AFTER_MS, "earliest")
     })
     await this.armOutbox()

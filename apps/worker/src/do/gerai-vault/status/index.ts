@@ -87,12 +87,15 @@ export function setDispatchStatus(sql: SqlStorage, slug: string, status: string,
     slug,
   )
   if (changed || keys.includes("awb_number")) publishIndex(sql, readShipment(sql, slug)!, now)
-  if (changed && isWaitingStatus(status)) raiseWaiting(sql, before.tenant_id, status, now)
-  if (changed && isWaitingStatus(before.status)) settleWaiting(sql, before.status)
+  // The bell follows `dispatch_state`, as the lists it opens do: a cancel moves it while `status` stays.
+  const from = (before as ShipmentRow & { dispatch_state: string }).dispatch_state
+  const to = String(extra.dispatch_state ?? from)
+  if (to !== from && isWaitingState(to)) raiseWaiting(sql, before.tenant_id, to, now)
+  if (to !== from && isWaitingState(from)) settleWaiting(sql, from)
 }
 
 /** Dispatch states that wait for a person and therefore have a bell item (visual 11 §2). */
-const isWaitingStatus = (s: string): s is "provider_unpaid_hold" | "reconciliation_needed" => s === "provider_unpaid_hold" || s === "reconciliation_needed"
+const isWaitingState = (s: string): s is "provider_unpaid_hold" | "reconciliation_needed" => s === "provider_unpaid_hold" || s === "reconciliation_needed"
 
 /** After issue: the shipment joins the status projection (provider observations + custody decide `status`). */
 export function markIssued(sql: SqlStorage, slug: string, now: number): void {

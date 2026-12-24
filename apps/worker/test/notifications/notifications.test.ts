@@ -5,6 +5,7 @@ import { insertShipment } from "../../src/do/gerai-vault/status"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { runInDurableObject } from "cloudflare:test"
 import { mockFaults, mockOrders, mockSeller, resetMock } from "../../src/mengantar/mock"
+import { raiseWaiting } from "../../src/notifications"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 import { appUser } from "../onboarding/helpers"
@@ -83,6 +84,22 @@ describe("notifications", () => {
     expect(await kinds(t.cookie)).toEqual([])
   })
 
+  it("held for balance: a cancel with an unknown outcome leaves no item, a refused one brings it back", async () => {
+    resetMock()
+    const t = await checkoutGerai("notifbatal")
+    const slug = await readyInv(t)
+    mockSeller.balanceIdr = 0
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    expect(await kinds(t.cookie)).toEqual(["provider_unpaid_hold"])
+    mockFaults.deleteOrder = "refused"
+    expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "Pengirim batal" })).status).toBe(409)
+    expect(await kinds(t.cookie)).toEqual(["provider_unpaid_hold"])
+    mockFaults.deleteOrder = "timeout_before_delete"
+    mockFaults.readBack = "timeout"
+    expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "Pengirim batal" })).status).toBe(503)
+    expect(await kinds(t.cookie)).toEqual([]) // `Menunggu Saldo` is empty too
+  })
+
   it("unknown issue result: shown to Kasir without PII or money, gone once resolved; a result resolved at once leaves nothing", async () => {
     resetMock()
     const t = await checkoutGerai("notifpasti")
@@ -130,6 +147,14 @@ describe("notifications", () => {
     expect(await kinds(t.cookie)).toEqual(["webhook_inactive"])
     expect(await kinds(kasir)).toEqual([])
     await deliver(url, { cnote_no: "OTHER2", status_category: "ON DELIVERY" })
+    expect(await kinds(t.cookie)).toEqual([])
+    // Saving the secret again is the owner's repair: the item goes without waiting for a delivery.
+    await runInDurableObject(t.vault, (_i, st) => {
+      st.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'paused'")
+      raiseWaiting(st.storage.sql, t.tenantId, "webhook_inactive", Date.now())
+    })
+    expect(await kinds(t.cookie)).toEqual(["webhook_inactive"])
+    await t.vault.saveWebhookSecret(t.tenantId, "rahasia-contoh-baru", "pemilik")
     expect(await kinds(t.cookie)).toEqual([])
   })
 })
