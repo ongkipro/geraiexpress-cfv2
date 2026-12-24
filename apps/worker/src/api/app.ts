@@ -36,7 +36,7 @@ import { buildGeraiStatus } from "../status/gerai"
 import { platformHostOf } from "../host/lookup"
 import { changePassword, confirmEmailChange, listSessions, requestEmailChange, revokeSessions, updateProfile } from "../auth/account"
 import { templateCsv } from "@gx/domain/bulk"
-import { periodFromParams, previousOf, resolveCustom, resolvePreset } from "@gx/domain/period"
+import { periodFromParams, previousOf, resolveCustom, resolvePreset, type Period } from "@gx/domain/period"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantId, isDemoTenantSlug } from "../demo/constants"
 import { assertKeyAccepted, checkKeyChangeCode, currentKeyRejected, startKeyChange } from "../onboarding/key-change"
@@ -600,6 +600,21 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const b = await body(c)
     return pickup(c, { op: "handover", batchId: batchId(c), driverName: b.driverName, driverPhone: b.driverPhone, vehicleNo: b.vehicleNo, signatureId: typeof b.signatureId === "string" ? b.signatureId : null, photoId: typeof b.photoId === "string" ? b.photoId : null, mode: b.mode === "dropped_at_branch" ? "dropped_at_branch" : "handed_over" })
   })
+  // The handover evidence the courier left (spec 04 §1.4): the on-screen signature or the photo of the signed paper.
+  r("GET", "/pickup/:batch/bukti/:jenis", "app_member", "none", async (c) => {
+    const m = c.get("membership")!
+    const none = () => new AppError(404, "NOT_FOUND", "Bukti serah terima tidak ditemukan.")
+    const r = await vaultFor(c.env, m.tenantId).pickupOp(m.tenantId, c.get("session").user.id, { op: "view", batchId: batchId(c) })
+    if (!r.ok) return vaultErr(r)
+    if (r.value.kind !== "batch") throw none()
+    const v = r.value.batch
+    const jenis = c.req.param("jenis")
+    const key = jenis === "tanda-tangan" ? v.signature_r2_key : jenis === "foto" ? v.signed_manifest_photo_r2_key : null
+    if (!key?.startsWith(`t/${m.tenantId}/`)) throw none()
+    const obj = await c.env.BUCKET.get(key)
+    if (!obj) throw none()
+    return new Response(obj.body, { headers: { "content-type": obj.httpMetadata?.contentType ?? "application/octet-stream", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-disposition": "inline" } })
+  })
   r("GET", "/pickup/:batch/surat-jalan.pdf", "app_member", "none", async (c) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).manifestData(m.tenantId, batchId(c))
@@ -642,17 +657,22 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return ok(r.value)
   })
 
-  // Kiriman list (TASK-311, DEC-213/220): tabs with counts, search, period (default 30 days, WIB), courier and print
-  // filters, keyset pages. Kasir rows lose cost/margin through the projection; the CSV is owner-only.
-  const listQuery = (c: AppCtx) => {
-    const t = now()
+  // Kiriman list (TASK-311, DEC-213/220): tabs with counts, search, period (default 30 days, WIB; `Belum Dibayar` and
+  // `Menunggu Saldo` default to every open INV), courier and print filters, keyset pages. Kasir rows lose cost/margin through the projection; the CSV is owner-only.
+  /** The period the URL asks for (`periode`, or `dari` and `sampai`), or null when it names none. */
+  const askedPeriod = (c: AppCtx, t: number): Period | null => {
     const dari = c.req.query("dari")
     const sampai = c.req.query("sampai")
     if (dari && sampai) {
       const cst = resolveCustom(dari, sampai, t)
       if (!cst.ok) throw new AppError(422, `PERIOD_${cst.error}`, cst.message, { periode: cst.message })
     }
-    const period = c.req.query("periode") || (dari && sampai) ? periodFromParams({ periode: c.req.query("periode"), dari, sampai }, t) : resolvePreset("30d", t)
+    return c.req.query("periode") || (dari && sampai) ? periodFromParams({ periode: c.req.query("periode"), dari, sampai }, t) : null
+  }
+  const listQuery = (c: AppCtx) => {
+    const t = now()
+    const asked = askedPeriod(c, t)
+    const period = asked ?? resolvePreset("30d", t)
     const tab = (TABS as readonly string[]).includes(c.req.query("tab") ?? "") ? (c.req.query("tab") as Tab) : "semua"
     const printed = c.req.query("cetak") === "sudah" ? "sudah" : c.req.query("cetak") === "belum" ? "belum" : "semua"
     const courier = /^[A-Za-z&]{2,20}$/.test(c.req.query("kurir") ?? "") ? c.req.query("kurir")! : null
@@ -663,7 +683,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : null
     const rawLimit = Number(c.req.query("limit"))
     const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(200, Math.floor(rawLimit)) : page ? 20 : 50
-    return { tab, q: (c.req.query("q") ?? "").slice(0, 60), fromMs: period.fromMs, toMs: period.toMs, courier, printed, cursor: c.req.query("cursor") ?? null, page, limit, stuckDays } satisfies ListQuery
+    return { tab, q: (c.req.query("q") ?? "").slice(0, 60), fromMs: period.fromMs, toMs: period.toMs, defaultPeriod: asked === null, courier, printed, cursor: c.req.query("cursor") ?? null, page, limit, stuckDays } satisfies ListQuery
   }
   r("GET", "/shipments", "app_member", "role", async (c) => {
     const m = c.get("membership")!
@@ -1094,9 +1114,12 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const m = c.get("membership")!
     const status = c.req.query("status") === "sudah" ? "sudah" : c.req.query("status") === "semua" ? "semua" : "belum"
     const courier = c.req.query("courier") || null
-    const r = await vaultFor(c.env, m.tenantId).printableList(m.tenantId, { status, courier })
+    // No period in the URL = all time: an old label that was never printed must still show up.
+    const period = askedPeriod(c, now())
+    const pick = (c.req.query("pilih") ?? "").split(",").filter((x) => /^[0-9a-z]{7}$/.test(x)).slice(0, 50)
+    const r = await vaultFor(c.env, m.tenantId).printableList(m.tenantId, { status, courier, fromMs: period?.fromMs ?? null, toMs: period?.toMs ?? null, pick })
     if (!r.ok) return vaultErr(r)
-    return ok({ items: r.value })
+    return ok(r.value)
   })
 
   // Masking (TASK-305, ADR-0005, DEC-231): counter state, owner settings, audited reveal.

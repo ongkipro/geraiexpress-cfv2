@@ -22,7 +22,7 @@ import { dispatchKey, ensureDraft, latestQuote, orderPayload, providerReason, re
 import { markPaid, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
 import { displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
-import { applyCheck, BatchPaymentAbort, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, totalsOf, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
+import { applyCheck, BatchPaymentAbort, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
 import type { ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vault"
@@ -2910,7 +2910,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: { id: b.id } }
   }
 
-  async bulkView(tenantId: string, batchId: string): Promise<VaultResult<{ batch: BatchRow; sender: { id: string; name: string; phone: string; brand: string | null } | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null }>; totals: ReturnType<typeof totalsOf>; nudge: "check" | "dispatch" | null } | null>> {
+  async bulkView(tenantId: string, batchId: string): Promise<VaultResult<{ batch: BatchRow; sender: { id: string; name: string; phone: string; brand: string | null } | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null }>; totals: ReturnType<typeof totalsOf>; nudge: "check" | "dispatch" | null } | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
@@ -2924,8 +2924,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (nudge) sql.exec("UPDATE bulk_import_batches SET updated_at = ? WHERE id = ?", now, batchId)
     const sender = readSender(sql, batch.sender_contact_id)
     const rows = sql
-      .exec<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null }>(
-        `SELECT r.*, s.dispatch_state, s.awb_number, s.counter_payment_status FROM bulk_import_rows r LEFT JOIN shipments s ON s.slug = r.shipment_slug
+      .exec<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null }>(
+        `SELECT r.*, s.dispatch_state, s.awb_number, s.counter_payment_status, s.print_count FROM bulk_import_rows r LEFT JOIN shipments s ON s.slug = r.shipment_slug
          WHERE r.batch_id = ? AND r.state != 'removed' ORDER BY r.row_no`,
         batchId,
       )
@@ -2933,7 +2933,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: { batch, sender: sender ? { id: sender.id, name: sender.true_name, phone: sender.true_phone, brand: sender.display_brand_name } : null, rows, totals: totalsOf(rows), nudge } }
   }
 
-  async bulkList(tenantId: string): Promise<VaultResult<Array<BatchRow & { sender_name: string | null; total_due_idr: number }>>> {
+  async bulkList(tenantId: string): Promise<VaultResult<BatchListRow[]>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     return { ok: true, value: listBatches(this.ctx.storage.sql) }
@@ -3346,23 +3346,37 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: { items, refused: out } }
   }
 
-  /** INVs for `Cetak Resi Massal`: issued, optionally only never printed, newest first (max 200 listed). */
-  async printableList(tenantId: string, f: { status: "belum" | "sudah" | "semua"; courier?: string | null }): Promise<VaultResult<Array<{ slug: string; awb: string; courier: string; recipient: string; print_count: number; issued_at: number }>>> {
+  /**
+   * INVs for `Cetak Resi Massal`: issued, newest first, at most 200 listed; `total` counts every match so the page can
+   * say when the list is cut. `pick` (the Kiriman bulk bar) are INVs asked for by name: first, outside filters and cap.
+   */
+  async printableList(
+    tenantId: string,
+    f: { status: "belum" | "sudah" | "semua"; courier?: string | null; fromMs?: number | null; toMs?: number | null; pick?: string[] },
+  ): Promise<VaultResult<{ items: Array<{ slug: string; awb: string; courier: string; recipient: string; print_count: number; issued_at: number }>; total: number }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const rows = this.ctx.storage.sql
-      .exec<{ slug: string; awb_number: string; courier_code: string; true_recipient_json: string | null; print_count: number; issued_at: number }>(
-        `SELECT slug, awb_number, courier_code, true_recipient_json, print_count, issued_at FROM shipments
-         WHERE dispatch_state = 'issued' AND awb_number IS NOT NULL AND (? = 'semua' OR (? = 'belum' AND print_count = 0) OR (? = 'sudah' AND print_count > 0)) AND (? IS NULL OR courier_code = ?)
-         ORDER BY issued_at DESC LIMIT 200`,
-        f.status,
-        f.status,
-        f.status,
-        f.courier ?? null,
-        f.courier ?? null,
-      )
-      .toArray()
-    return { ok: true, value: rows.map((r) => ({ slug: r.slug, awb: r.awb_number, courier: r.courier_code, recipient: (r.true_recipient_json ? (JSON.parse(r.true_recipient_json) as { name: string }).name : "—"), print_count: r.print_count, issued_at: r.issued_at })) }
+    const sql = this.ctx.storage.sql
+    const ready = "dispatch_state = 'issued' AND awb_number IS NOT NULL"
+    const where = [ready]
+    const params: SqlStorageValue[] = []
+    if (f.status !== "semua") where.push(f.status === "belum" ? "print_count = 0" : "print_count > 0")
+    if (f.courier) {
+      where.push("courier_code = ?")
+      params.push(f.courier)
+    }
+    if (f.fromMs != null && f.toMs != null) {
+      where.push("issued_at >= ? AND issued_at < ?")
+      params.push(f.fromMs, f.toMs)
+    }
+    type R = { slug: string; awb_number: string; courier_code: string; true_recipient_json: string | null; print_count: number; issued_at: number }
+    const read = (w: string, limit: number, p: SqlStorageValue[]) => sql.exec<R>(`SELECT slug, awb_number, courier_code, true_recipient_json, print_count, issued_at FROM shipments WHERE ${w} ORDER BY issued_at DESC LIMIT ${limit}`, ...p).toArray()
+    const pick = [...new Set(f.pick ?? [])].slice(0, 50)
+    const picked = pick.length ? read(`${ready} AND slug IN (${pick.map(() => "?").join(",")})`, 50, pick) : []
+    const first = new Set(picked.map((r) => r.slug))
+    const rows = [...picked, ...read(where.join(" AND "), 200, params).filter((r) => !first.has(r.slug))]
+    const total = sql.exec<{ c: number }>(`SELECT COUNT(*) AS c FROM shipments WHERE ${where.join(" AND ")}`, ...params).one().c
+    return { ok: true, value: { total, items: rows.map((r) => ({ slug: r.slug, awb: r.awb_number, courier: r.courier_code, recipient: r.true_recipient_json ? (JSON.parse(r.true_recipient_json) as { name: string }).name : "—", print_count: r.print_count, issued_at: r.issued_at })) } }
   }
 
   // ---- Masking (TASK-305) -----------------------------------------------------------------------------------------

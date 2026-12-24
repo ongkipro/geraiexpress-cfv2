@@ -5,6 +5,7 @@ import { bucketOf, bucketsOf, type Period } from "@gx/domain/period"
 import { CASH_PROFIT_SQL } from "../do/gerai-vault/finance/view"
 import { reserveOf } from "../do/gerai-vault/finance/reserve"
 import { stuckAgeCounts } from "../do/gerai-vault/exceptions"
+import { HOLD_WHERE, UNPAID_WHERE } from "../do/gerai-vault/listing"
 
 const ISSUED = "dispatch_state IN ('issued','provider_unpaid_hold') AND issued_at IS NOT NULL"
 
@@ -138,14 +139,14 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
   }
 }
 
-/** `Perlu tindakan` — counts that need a person now (not period-bound). */
+/** `Perlu tindakan` — counts that need a person now (not period-bound). Unpaid and hold are the Kiriman tabs' own rules. */
 export function actionsOf(sql: SqlStorage, now: number): OwnerDashboard["actions"] {
   const r = sql
     .exec<{ unpaid: number; hold: number; failed: number; ready: number }>(
-      `SELECT SUM(dispatch_state = 'issued' AND counter_payment_status = 'unpaid') AS unpaid, SUM(dispatch_state = 'provider_unpaid_hold') AS hold,
+      `SELECT SUM(${UNPAID_WHERE}) AS unpaid, SUM(${HOLD_WHERE}) AS hold,
               SUM(dispatch_state = 'failed') AS failed,
               SUM(dispatch_state = 'issued' AND status = 'ready_for_pickup') AS ready
-       FROM shipments`,
+       FROM shipments s`,
     )
     .one()
   const shiftVariance = n(sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM cashier_shifts WHERE state = 'closed' AND variance_idr != 0 AND closed_at >= ?", now - 7 * 86_400_000).one().c)

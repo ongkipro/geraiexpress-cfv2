@@ -57,6 +57,28 @@ describe("Kiriman list", () => {
     expect(after.counts["belum-dibayar"]).toBe(0)
   })
 
+  it("backlog tabs: without a period every open INV is listed and equals the Beranda count; a chosen period still bounds it", async () => {
+    const t = await checkoutGerai("listbacklog")
+    const old = await issued(t, false)
+    const fresh = await issued(t, false)
+    // Not issued yet but already owed: the tab always listed it, so the Beranda count must too.
+    const pending = await issued(t, false)
+    await runInDurableObject(t.vault, (_i, s) => {
+      s.storage.sql.exec("UPDATE shipments SET created_at = ? WHERE slug = ?", Date.now() - 45 * 86_400_000, old)
+      s.storage.sql.exec("UPDATE shipments SET dispatch_state = 'provider_unpaid_hold' WHERE slug = ?", pending)
+    })
+    const actions = ((await (await appGet("/dashboard", t.cookie)).json()) as { data: { data: { actions: { unpaid: number; unpaidHold: number } } } }).data.data.actions
+    const open = await list(t.cookie, "?tab=belum-dibayar")
+    expect(open.items.map((r) => r.slug).sort()).toEqual([old, fresh, pending].sort())
+    expect(actions).toMatchObject({ unpaid: 3, unpaidHold: 1 })
+    expect(open.counts).toMatchObject({ semua: 2, "belum-dibayar": 3, "menunggu-saldo": 1 })
+    // The badge on another tab says what a click opens.
+    expect((await list(t.cookie)).counts["belum-dibayar"]).toBe(3)
+    const month = await list(t.cookie, "?tab=belum-dibayar&periode=30d")
+    expect(month.items.map((r) => r.slug).sort()).toEqual([fresh, pending].sort())
+    expect(month.counts["belum-dibayar"]).toBe(2)
+  })
+
   it("Kasir: no cost or margin keys in rows; CSV export 403", async () => {
     const t = await checkoutGerai("listkasir")
     await issued(t, true)

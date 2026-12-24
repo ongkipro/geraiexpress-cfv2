@@ -18,6 +18,18 @@ const TAB_WHERE_BASE: Record<Exclude<Tab, "kendala">, string> = {
   retur: "s.status IN ('rts_in_transit','provider_returned','rts_at_gerai')",
 }
 
+/** `INV belum dibayar` and `Menunggu saldo` as the tabs define them (alias `s`); the Beranda counts use the same text. */
+export const UNPAID_WHERE = TAB_WHERE_BASE["belum-dibayar"]
+export const HOLD_WHERE = TAB_WHERE_BASE["menunggu-saldo"]
+/** Backlog tabs: without a chosen period they list every open row, however old (visual 11 §1: a count opens its rows). */
+const BACKLOG: ReadonlySet<Tab> = new Set<Tab>(["belum-dibayar", "menunggu-saldo"])
+
+/** An issued INV with a masking preset: only the printed sender may be shown, never the true one (ADR-0005). */
+const MASKED = "s.mask_preset IS NOT NULL AND s.mask_preset != 'standar_gerai' AND s.dispatch_state NOT IN ('draft','failed')"
+/** Masking-safe sender columns over `shipments s` and `sender_contacts c`. */
+export const SENDER_COLUMNS = `CASE WHEN ${MASKED} THEN json_extract(s.mask_snapshot_json, '$.sender.name') ELSE c.true_name END AS sender,
+              CASE WHEN ${MASKED} THEN NULL ELSE c.display_brand_name END AS sender_brand`
+
 /** Tab predicates at `now`: `kendala` is exactly the `Kendala & Klaim` buckets (badge == items shown in the tab). */
 const tabWhere = (now: number): Record<Tab, string> => ({ ...TAB_WHERE_BASE, kendala: kendalaWhere(now) })
 
@@ -26,6 +38,8 @@ export interface ListQuery {
   q: string
   fromMs: number
   toMs: number
+  /** The caller chose no period: the backlog tabs ignore the bounds, every other tab keeps them. */
+  defaultPeriod?: boolean
   courier: string | null
   printed: "semua" | "belum" | "sudah"
   cursor: string | null
@@ -68,8 +82,6 @@ export type ListRow = {
 function filters(q: ListQuery, now: number): { where: string; params: SqlStorageValue[] } {
   const parts: string[] = []
   const params: SqlStorageValue[] = []
-  parts.push(`s.created_at >= ? AND s.created_at < ?`)
-  params.push(q.fromMs, q.toMs)
   if (q.courier) {
     parts.push("s.courier_code = ?")
     params.push(q.courier)
@@ -89,7 +101,16 @@ function filters(q: ListQuery, now: number): { where: string; params: SqlStorage
     )
     params.push(slug ?? "~", term.replace(/\s+/g, "").toUpperCase(), like, like, like, phone ?? "~", phone ?? "~")
   }
-  return { where: parts.join(" AND "), params }
+  return { where: parts.join(" AND ") || "1 = 1", params }
+}
+
+const periodWhere = (q: ListQuery) => `s.created_at >= ${Math.trunc(q.fromMs)} AND s.created_at < ${Math.trunc(q.toMs)}`
+
+/** One tab's rows inside the period (integer literals, so the per-tab counts need no extra bound parameters). */
+function tabInPeriod(q: ListQuery, now: number): Record<Tab, string> {
+  const where = tabWhere(now)
+  const period = periodWhere(q)
+  return Object.fromEntries(TABS.map((t) => [t, q.defaultPeriod && BACKLOG.has(t) ? `(${where[t]})` : `(${where[t]}) AND ${period}`])) as Record<Tab, string>
 }
 
 const FROM = "FROM shipments s LEFT JOIN recipient_contacts r ON r.id = s.recipient_contact_id LEFT JOIN sender_contacts c ON c.id = s.sender_contact_id LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id"
@@ -101,9 +122,9 @@ const FROM = "FROM shipments s LEFT JOIN recipient_contacts r ON r.id = s.recipi
  */
 export function tabCounts(sql: SqlStorage, q: ListQuery, now: number = Date.now()): Record<Tab, number> {
   const f = filters(q, now)
-  const where = tabWhere(now)
+  const where = tabInPeriod(q, now)
   const cols = TABS.map((t) => `SUM(CASE WHEN ${where[t]} THEN 1 ELSE 0 END) AS "${t}"`).join(", ")
-  const row = sql.exec<Record<Tab, number | null>>(`SELECT ${cols} ${FROM} WHERE ${f.where}`, ...f.params).one()
+  const row = sql.exec<Record<Tab, number | null>>(`SELECT ${cols} ${FROM} WHERE ${f.where}${q.defaultPeriod ? "" : ` AND ${periodWhere(q)}`}`, ...f.params).one()
   return Object.fromEntries(TABS.map((t) => [t, row[t] ?? 0])) as Record<Tab, number>
 }
 
@@ -114,7 +135,7 @@ export function listShipments(
   now: number = Date.now(),
 ): { items: ListRow[]; nextCursor: string | null; total: number; page: number; pageSize: number; totalPages: number } {
   const f = filters(q, now)
-  const baseParts = [`(${tabWhere(now)[q.tab]})`, f.where]
+  const baseParts = [tabInPeriod(q, now)[q.tab], f.where]
   const total = sql.exec<{ n: number }>(`SELECT COUNT(*) AS n ${FROM} WHERE ${baseParts.join(" AND ")}`, ...f.params).one().n
   const limit = Math.min(200, Math.max(1, q.limit))
   const totalPages = Math.max(1, Math.ceil(total / limit))
@@ -132,9 +153,7 @@ export function listShipments(
   const offset = usePage ? (page - 1) * limit : 0
   const rows = sql
     .exec<ListRow>(
-      `SELECT s.slug, s.created_at, s.issued_at, s.courier_code, s.service_code, s.awb_number, s.print_count, CASE WHEN s.mask_preset IS NOT NULL AND s.mask_preset != 'standar_gerai' AND s.dispatch_state NOT IN ('draft','failed')
-                   THEN json_extract(s.mask_snapshot_json, '$.sender.name') ELSE c.true_name END AS sender,
-              CASE WHEN s.mask_preset IS NOT NULL AND s.mask_preset != 'standar_gerai' AND s.dispatch_state NOT IN ('draft','failed') THEN NULL ELSE c.display_brand_name END AS sender_brand,
+      `SELECT s.slug, s.created_at, s.issued_at, s.courier_code, s.service_code, s.awb_number, s.print_count, ${SENDER_COLUMNS},
               r.name AS recipient, r.subdistrict_name AS recipient_area, s.cod_fee_mode, s.counter_due_idr, s.cod_collection_total_idr, s.counter_payment_status,
               s.counter_payment_method, s.status, s.dispatch_state, s.bulk_batch_id, q.effective_gerai_cost_idr, q.estimated_margin_idr
        ${FROM} WHERE ${parts.join(" AND ")} ORDER BY s.created_at DESC, s.slug DESC LIMIT ? OFFSET ?`,
