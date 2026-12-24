@@ -5,6 +5,8 @@ import { useIsMobile } from "../../hooks/use-mobile"
 import { useVisualViewport } from "../../hooks/use-visual-viewport"
 import { sanitizePhone } from "../../lib/input"
 
+export { focusFirstInvalid } from "../../lib/focus-invalid"
+
 /** Splits a contact search query into initial `name` or `phone` so zero-match quick-create prefills automatically. */
 export function prefillContactQuery(raw?: string | null): { name: string; phone: string } {
   const s = (raw ?? "").trim()
@@ -12,19 +14,6 @@ export function prefillContactQuery(raw?: string | null): { name: string; phone:
   const digits = s.replace(/\D/g, "")
   if (digits.length >= 5 && /^[+\d\s\-().]+$/.test(s)) return { name: "", phone: sanitizePhone(s) }
   return { name: s.slice(0, 80), phone: "" }
-}
-
-/**
- * After a rejected save, bring the first error into view (TASK-721): on a phone the sheet is scrolled past the top
- * fields, so the error under them was out of sight. The first error message is centred (an area error sits under
- * Kelurahan while both area fields are marked). The first invalid field takes focus only when it is a plain input, so
- * focus never lands on a field further down that the scroll did not show; an area search never takes it (focusing it
- * would open the full-screen search).
- */
-export function focusFirstInvalid(form: HTMLFormElement | null) {
-  const first = form?.querySelector<HTMLElement>("[aria-invalid=true]")
-  ;(form?.querySelector<HTMLElement>("[data-slot=field-error]") ?? first)?.scrollIntoView({ block: "center" })
-  if (first && first.getAttribute("role") !== "combobox") first.focus({ preventScroll: true })
 }
 
 /** A banner that appears after Simpan is scrolled into view: the footer stays put, the banner sits at the body's end. */

@@ -4,6 +4,7 @@ import { AuthCard, FormAlert } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
+import { useFocusInvalid } from "../../lib/focus-invalid"
 import { SecurityStatus, TurnstileAction, useTurnstile } from "../../lib/turnstile"
 
 export function LupaSandiPage() {
@@ -11,6 +12,8 @@ export function LupaSandiPage() {
   const [pending, setPending] = useState(false)
   const [sent, setSent] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [emailError, setEmailError] = useState("")
+  const [formRef, focusInvalid] = useFocusInvalid()
   const [locked, setLocked] = useState(false)
 
   const { setContainer: turnstileBox, ...ts } = useTurnstile()
@@ -19,7 +22,9 @@ export function LupaSandiPage() {
     e.preventDefault()
     if (pending || !ts.token) return
     if (!email.trim()) {
-      setError("Alamat email wajib diisi.")
+      setEmailError("Alamat email wajib diisi.")
+      setError(null)
+      focusInvalid()
       return
     }
     setPending(true)
@@ -46,9 +51,9 @@ export function LupaSandiPage() {
           <Link to="/masuk" className="inline-flex h-11 items-center justify-center rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 md:h-9">Kembali ke Halaman Masuk</Link>
         </div>
       ) : (
-        <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+        <form ref={formRef} className="flex flex-col gap-4" onSubmit={submit} noValidate>
           {error ? <FormAlert tone={locked ? "warn" : "danger"}>{error}</FormAlert> : null}
-          <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={setEmail} required />
+          <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); setEmailError("") }} error={emailError} required />
           {ts.failed ? <FormAlert tone="warn">Pemeriksaan keamanan tidak dapat dimuat. Muat ulang halaman lalu coba lagi.</FormAlert> : null}
           <TurnstileAction slot={turnstileBox} visible={ts.visible}>
             <Button type="submit" size="lg" disabled={pending || !ts.ready}>{pending ? "Mengirim…" : "Kirim Tautan"}</Button>

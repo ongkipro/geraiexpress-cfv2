@@ -4,6 +4,7 @@ import { AuthCard, brandHome, FormAlert } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
+import { useFocusInvalid } from "../../lib/focus-invalid"
 import { SecurityStatus, TurnstileAction, useTurnstile } from "../../lib/turnstile"
 
 export function MasukPage() {
@@ -15,6 +16,7 @@ export function MasukPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   // A field's error goes as soon as that field is edited (operators read a red line as "still wrong").
   const clearErr = (k: string) => setFieldErrors((f) => (f[k] ? { ...f, [k]: "" } : f))
+  const [formRef, focusInvalid] = useFocusInvalid()
   const [locked, setLocked] = useState(false)
 
   const { setContainer: turnstileBox, ...ts } = useTurnstile()
@@ -28,6 +30,7 @@ export function MasukPage() {
     if (!password) fe.password = "Kata sandi wajib diisi."
     if (Object.keys(fe).length) {
       setFieldErrors(fe)
+      focusInvalid()
       setError(null)
       return
     }
@@ -67,7 +70,7 @@ export function MasukPage() {
         </div>
       }
     >
-      <form className="flex flex-col gap-4" onSubmit={submit} noValidate>
+      <form ref={formRef} className="flex flex-col gap-4" onSubmit={submit} noValidate>
         {error ? <FormAlert tone={locked ? "warn" : "danger"}>{error}</FormAlert> : null}
         <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); clearErr("email") }} error={fieldErrors.email} hint="Kasir: pakai email yang diundang Pemilik gerai." required />
         <TextField label="Kata sandi" name="password" type="password" autoComplete="current-password" placeholder="Masukkan kata sandi" value={password} onChange={(v) => { setPassword(v); clearErr("password") }} error={fieldErrors.password} required />

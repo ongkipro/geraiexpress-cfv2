@@ -5,6 +5,7 @@ import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { Skeleton } from "../../components/ui/skeleton"
 import { api, ApiError } from "../../lib/api"
+import { useFocusInvalid } from "../../lib/focus-invalid"
 
 interface Invitation {
   outletName: string
@@ -23,6 +24,7 @@ export function UndanganPage() {
   const [password, setPassword] = useState("")
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [formRef, focusInvalid] = useFocusInvalid()
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   useEffect(() => {
@@ -48,6 +50,7 @@ export function UndanganPage() {
       const ae = err instanceof ApiError ? err : null
       setError(ae?.body.message ?? "Terjadi kesalahan. Silakan coba lagi.")
       setFieldErrors(ae?.body.field_errors ?? {})
+      if (Object.keys(ae?.body.field_errors ?? {}).length) focusInvalid()
     } finally {
       setPending(false)
     }
@@ -74,7 +77,7 @@ export function UndanganPage() {
   }
   return (
     <AuthCard title="Gabung sebagai Kasir" description={<>{inv.inviterName} mengundang Anda ke <strong className="text-foreground">{inv.outletName}</strong>.</>}>
-      <form className="flex flex-col gap-5" onSubmit={submit} noValidate>
+      <form ref={formRef} className="flex flex-col gap-5" onSubmit={submit} noValidate>
         {error ? <FormAlert>{error}</FormAlert> : null}
         <p className="text-base md:text-sm">Email: <span className="font-medium">{inv.email}</span></p>
         {inv.accountExists ? null : <TextField label="Nama lengkap" name="name" autoComplete="name" placeholder="Contoh: Siti Aminah" value={name} onChange={setName} error={fieldErrors.name} required maxLength={80} />}
