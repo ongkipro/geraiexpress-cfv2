@@ -5,7 +5,7 @@ import { COURIERS, MengantarError, TICKET_CATEGORIES, TICKET_TYPES, type Courier
 
 /** Mengantar asks for at most one sync per 5 minutes per account; read-trigger, `Perbarui` and the timer share it. */
 export const TICKET_SYNC_GAP_MS = 5 * 60_000
-/** Background walk while a non-`Closed` ticket is mirrored. */
+/** Background walk while a ticket that is not done is mirrored. */
 export const TICKET_TIMER_MS = 30 * 60_000
 export const TICKET_FIRST_WINDOW_MS = 90 * 86_400_000
 /** `GET /ticket` refuses an `updatedFrom` range longer than 6 months (400 INVALID_PARAMETER); stay inside it with margin. */
@@ -19,6 +19,13 @@ export const ticketTiming = { inProgressRetryMs: 3_000 }
 export const TICKET_TABS = ["perlu_dibalas", "diproses", "selesai", "semua"] as const
 export type TicketTab = (typeof TICKET_TABS)[number]
 export type TicketKindFilter = "order" | "klaim"
+/**
+ * `Diproses` / `Selesai` membership. Mengantar sets a claim to `Closed` right after a reply when its order is DELIVERED
+ * (reply-ticket.md), while the decision is still open: such a claim stays in process until it is decided or locked.
+ */
+const OPEN_CLOSED_CLAIM_SQL = "(status = 'Closed' AND type IN ('rts','damaged') AND is_force_closed = 0 AND COALESCE(claim_result, '') IN ('Pending','Checking','Waiting','Appeal'))"
+export const TICKET_IN_PROCESS_SQL = `(status IN ('Open','Pending') OR ${OPEN_CLOSED_CLAIM_SQL})`
+const TICKET_DONE_SQL = `(status = 'Closed' AND NOT ${OPEN_CLOSED_CLAIM_SQL})`
 export type TicketCounts = { perlu_dibalas: number; diproses: number; selesai: number; semua: number }
 export type SyncState = "ok" | "key_missing" | "forbidden" | "failed"
 
@@ -183,9 +190,9 @@ export function upsertTicket(sql: SqlStorage, t: Ticket, now: number, notifyNew:
   return { row: readMirror(sql, t.ticketId)!, changed: true, becameReplied }
 }
 
-/** Keeps `ticket_sync` armed while a non-Closed ticket is mirrored (an existing schedule is kept); none open → none. */
+/** Keeps `ticket_sync` armed while a ticket that is not done is mirrored (an existing schedule is kept); none open → none. */
 export function armTicketTimer(sql: SqlStorage, now: number): void {
-  const open = sql.exec("SELECT 1 FROM mengantar_tickets WHERE status <> 'Closed' LIMIT 1").toArray().length > 0
+  const open = sql.exec(`SELECT 1 FROM mengantar_tickets WHERE NOT ${TICKET_DONE_SQL} LIMIT 1`).toArray().length > 0
   if (open) sql.exec("INSERT INTO vault_timers (name, due_at) VALUES ('ticket_sync', ?) ON CONFLICT(name) DO NOTHING", now + TICKET_TIMER_MS)
   else sql.exec("DELETE FROM vault_timers WHERE name = 'ticket_sync'")
 }
@@ -241,7 +248,7 @@ export async function walkTickets(sql: SqlStorage, client: MengantarPublicClient
 export function ticketCounts(sql: SqlStorage): TicketCounts {
   const r = sql
     .exec<{ r: number | null; d: number | null; s: number | null; a: number }>(
-      "SELECT SUM(status = 'Replied') AS r, SUM(status IN ('Open','Pending')) AS d, SUM(status = 'Closed') AS s, COUNT(*) AS a FROM mengantar_tickets",
+      `SELECT SUM(status = 'Replied') AS r, SUM(${TICKET_IN_PROCESS_SQL}) AS d, SUM(${TICKET_DONE_SQL}) AS s, COUNT(*) AS a FROM mengantar_tickets`,
     )
     .one()
   return { perlu_dibalas: r.r ?? 0, diproses: r.d ?? 0, selesai: r.s ?? 0, semua: r.a }
@@ -256,15 +263,15 @@ export interface ListQuery {
   page: number
 }
 
-/** Tabs: `perlu_dibalas` = Replied, `diproses` = Open/Pending, `selesai` = Closed; default `perlu_dibalas` when it has rows. */
+/** Tabs: `perlu_dibalas` = Replied, `diproses` = Open/Pending or a Closed claim still undecided, `selesai` = the other Closed; default `perlu_dibalas` when it has rows. */
 export function listTicketRows(sql: SqlStorage, q: ListQuery): { items: TicketRow[]; counts: TicketCounts; tab: TicketTab; page: number; pages: number; total: number } {
   const counts = ticketCounts(sql)
   const tab: TicketTab = q.tab ?? (counts.perlu_dibalas > 0 ? "perlu_dibalas" : "semua")
   const where: string[] = []
   const args: (string | number)[] = []
   if (tab === "perlu_dibalas") where.push("status = 'Replied'")
-  else if (tab === "diproses") where.push("status IN ('Open','Pending')")
-  else if (tab === "selesai") where.push("status = 'Closed'")
+  else if (tab === "diproses") where.push(TICKET_IN_PROCESS_SQL)
+  else if (tab === "selesai") where.push(TICKET_DONE_SQL)
   if (q.type === "order") where.push("type = 'order'")
   else if (q.type === "klaim") where.push("type IN ('rts','damaged')")
   const term = (q.q ?? "").trim().slice(0, 60)
@@ -285,6 +292,10 @@ export function listTicketRows(sql: SqlStorage, q: ListQuery): { items: TicketRo
 
 /** Mengantar courier for a shipment's `courier_code` (`all` lets Mengantar find it when the code is not a booking courier). */
 export const ticketCourier = (code: string | null): Courier | "all" => ((COURIERS as readonly string[]).includes(code ?? "") ? (code as Courier) : "all")
+
+/** Is this message, with the same number of attachments (Mengantar drops duplicates), in the ticket's conversation? */
+export const hasSellerMessage = (t: Ticket, message: string, attachments: string[], since = 0): boolean =>
+  (t.messages ?? []).some((x) => x.from === "SELLER" && (x.message ?? "").trim() === message && (msOf(x.createdAt) ?? 0) >= since && (x.attachments?.length ?? 0) === new Set(attachments).size)
 
 // ---- Validation (Indonesian field errors, before any upstream call) ---------------------------------------------
 
@@ -422,11 +433,23 @@ const REFUSALS: Record<string, { status: number; message: string }> = {
   TOO_MANY_REQUESTS: { status: 429, message: "Terlalu banyak unggahan ke Mengantar. Tunggu sebentar lalu coba lagi." },
 }
 
+/** Mengantar's upload limit (20 per minute, 200 per 24 hours): says how long to wait, since a refused retry counts too. */
+function uploadWait(seconds: number, now: number): FieldError & { retryAt: number } {
+  const retryAt = now + seconds * 1000
+  const code = "TOO_MANY_REQUESTS"
+  if (seconds <= 60) return { status: 429, code, message: `Terlalu banyak unggahan ke Mengantar. Coba lagi dalam ${Math.ceil(seconds)} detik.`, retryAt }
+  // WIB (UTC+7), rounded up to the minute so the shown time is never too early.
+  const at = new Date(Math.ceil(retryAt / 60_000) * 60_000 + 7 * 3_600_000).toISOString()
+  const today = new Date(now + 7 * 3_600_000).toISOString().slice(0, 10) === at.slice(0, 10)
+  return { status: 429, code, message: `Batas unggahan ke Mengantar tercapai. Coba lagi setelah pukul ${at.slice(11, 16).replace(":", ".")} WIB${today ? "" : " besok"}.`, retryAt }
+}
+
 /** Every refusal becomes one Indonesian sentence; provider text never reaches the operator. */
-export function ticketError(err: unknown): FieldError {
+export function ticketError(err: unknown, now = Date.now()): FieldError & { retryAt?: number } {
   if (err instanceof MengantarError) {
     if (err.code === "KEY_MISSING") return { status: 409, code: "TICKET_KEY_MISSING", message: TICKET_COPY.keyMissing }
     if (err.status === 403) return { status: 403, code: "TICKET_FORBIDDEN", message: TICKET_COPY.forbidden }
+    if (err.code === "TOO_MANY_REQUESTS" && err.retryAfterSeconds !== null) return uploadWait(err.retryAfterSeconds, now)
     const known = err.code ? REFUSALS[err.code] : undefined
     if (known && err.kind === "http") return { status: known.status, code: err.code!, message: known.message }
     if (err.kind === "http" && (err.status ?? 0) >= 400 && (err.status ?? 0) < 500) return { status: 502, code: "TICKET_REFUSED", message: "Mengantar menolak permintaan tiket ini. Coba lagi atau hubungi CS Mengantar." }

@@ -49,6 +49,7 @@ import { eventKeyOf, newPathToken, verifySignature, type VerifyFailure } from ".
 import { dueTimers, flagStuck, nextTimerAt, pollCandidates, readShipment, recordProviderObservation, setDispatchStatus, setTimer, findShipment, type ShipmentRow, type TimerName } from "./status"
 import {
   armTicketTimer,
+  hasSellerMessage,
   isTicketId,
   listTicketRows,
   msOf,
@@ -265,7 +266,7 @@ export type TicketsOp =
 export type TicketsValue =
   | TicketListValue
   | TicketDetailValue
-  | { ticket: TicketRow; warning: string | null; existing?: boolean }
+  | { ticket: TicketRow; warning: string | null; existing?: boolean; messageSent?: boolean }
   | { items: TicketRow[]; canCreate: Record<TicketType, true | string> }
   | { url: string; fileName: string; fileType: string; size: number }
 type TicketsError = FieldError & { retryAt?: number }
@@ -2533,7 +2534,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const done = async (t: Ticket, warning: string | null, existing: boolean) => {
         const row = await this.mirrorTicket(tenantId, t, now, true)
         if (!row) return fail({ status: 502, code: "TICKET_UPSTREAM_UNAVAILABLE", message: TICKET_COPY.unreachable })
-        return { ok: true as const, value: { ticket: rowOf(row), warning, existing } }
+        // Mengantar adds nothing to a ticket that already existed: tell the client whether this message is in it.
+        return { ok: true as const, value: { ticket: rowOf(row), warning, existing, messageSent: hasSellerMessage(t, i.message, i.attachments) } }
       }
       const openExisting = async (err: unknown) => {
         const ex = existingTicketOf(err)
@@ -2613,9 +2615,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         try {
           const t = await client.getTicket({ ticketId: m.ticket_id })
           // Only a message created around this request counts, with the same number of attachments.
-          const landed = (t.messages ?? []).some(
-            (x) => x.from === "SELLER" && (x.message ?? "").trim() === op.message && (msOf(x.createdAt) ?? 0) >= now - 60_000 && (x.attachments?.length ?? 0) === (op.attachments?.length ?? 0),
-          )
+          const landed = hasSellerMessage(t, op.message, op.attachments, now - 60_000)
           const row = await this.mirrorTicket(tenantId, t, now, true)
           if (!landed) return fail({ status: 502, code: "TICKET_REPLY_UNCERTAIN", message: TICKET_COPY.replyUncertain })
           return { ok: true, value: { ticket: rowOf(row ?? m), warning: null } }
