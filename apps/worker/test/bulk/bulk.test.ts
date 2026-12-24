@@ -11,7 +11,7 @@ import { checkBatch, consumeBulkBatch, type BulkMessage } from "../../src/bulk/s
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
-import { checkoutGerai, post } from "../dispatch/helpers"
+import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -232,6 +232,57 @@ describe("Paket Massal", () => {
     expect(((await again.json()) as { data: { replayed: boolean } }).data.replayed).toBe(true)
     const rows = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ idempotency_key: string; bulk_batch_id: string }>("SELECT idempotency_key, bulk_batch_id FROM counter_receipts WHERE bulk_batch_id IS NOT NULL").toArray())
     expect(rows).toEqual([{ idempotency_key: `batchpay-1:${b}`, bulk_batch_id: id }])
+  })
+
+  it("a file uploaded twice is marked row by row, never blocked; a batch never marks its own INVs", async () => {
+    const t = await checkoutGerai("massaldobel")
+    const sql = <T extends Record<string, SqlStorageValue>>(q: string, ...b: SqlStorageValue[]) => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<T>(q, ...b).toArray())
+    const marks = async (id: string) => (await view(t.cookie, id)).rows.map((r) => [r.row_no, (r as Row & { recent_slug: string | null }).recent_slug])
+    const counter = async (sender = t.sender) => {
+      const recipient = (await sql<{ id: string }>("SELECT id FROM recipient_contacts WHERE phone = '085712348821' LIMIT 1"))[0]!.id
+      return ((await (await appGet(`/contacts/recent-inv?pengirim=${sender}&penerima=${recipient}`, t.cookie)).json()) as { data: { slugs: string[] } }).data.slugs
+    }
+    const none = [1, 2, 3, 4, 5].map((n) => [n, null])
+    const first = await seedBatch(t)
+    expect(await marks(first)).toEqual(none)
+    expect((await post(`/bulk/${first}/create`, t.cookie, { prohibitedAck: true })).status).toBe(200)
+    await t.vault.bulkDispatch(t.tenantId, first, { maskingEnabled: false, dailyQuota: null })
+    const [a, b] = (await view(t.cookie, first)).rows.map((r) => r.shipment_slug)
+    // Rows of the first batch that still wait beside its issued INVs (a resumed batch) are not marked by those INVs.
+    await sql("UPDATE bulk_import_rows SET state = 'ready' WHERE batch_id = ?", first)
+    expect(await marks(first)).toEqual(none)
+    await sql("UPDATE bulk_import_rows SET state = 'created' WHERE batch_id = ? AND shipment_slug IS NOT NULL", first)
+
+    const second = await seedBatch(t)
+    expect(await marks(second)).toEqual([[1, a], [2, b], [3, null], [4, null], [5, null]])
+    expect(await counter()).toEqual([a])
+    // Another sender's INV is not this sender's repeat — unless it is masked and issued: then the answer is the same
+    // for every sender, so it cannot be used to find out who sent it.
+    const other = ((await (await post("/contacts/senders", t.cookie, { name: "Pak Budi", phone: "081234567891" })).json()) as { data: { item: { id: string } } }).data.item.id
+    expect(await counter(other)).toEqual([])
+    await sql("UPDATE shipments SET mask_preset = 'full_nama_gerai' WHERE slug = ?", a!)
+    expect(await counter(other)).toEqual([a])
+    expect(await counter()).toEqual([a])
+    // Older than 24 hours, or cancelled: no mark.
+    await sql("UPDATE shipments SET created_at = created_at - 90000000 WHERE slug = ?", a!)
+    await sql("UPDATE shipments SET dispatch_state = 'cancelled' WHERE slug = ?", b!)
+    expect(await marks(second)).toEqual(none)
+    expect(await counter()).toEqual([])
+    await sql("UPDATE shipments SET created_at = created_at + 90000000 WHERE slug = ?", a!)
+    // The marks never stop the second set.
+    expect((await post(`/bulk/${second}/create`, t.cookie, { prohibitedAck: true })).status).toBe(200)
+  })
+
+  it("rows of one file to the same phone name the first of them; a quote left at the counter marks nothing", async () => {
+    const t = await checkoutGerai("massalsama")
+    const slug = await readyInv(t)
+    const csv = [CSV.split("\r\n")[0]!, ...["0857-1234-8821", "081298765432", "+6285712348821"].map((p, i) => `Penerima ${i + 1},${p},Jl. Mawar No. ${i + 1},Tebet Barat,12810,Baju,1000,,,,,,`)].join("\r\n")
+    const id = ((await (await post("/bulk", t.cookie, { senderId: t.sender, csv, serviceCode: "JT" })).json()) as { data: { id: string } }).data.id
+    const rows = async () => (await view(t.cookie, id)).rows.map((r) => { const x = r as Row & { recent_slug: string | null; same_as_row: number | null }; return [x.recent_slug, x.same_as_row] })
+    expect(await rows()).toEqual([[null, null], [null, null], [null, 1]])
+    // Paid, so it is a real parcel even before the courier's number exists.
+    await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, "bayar-loket-1")
+    expect(await rows()).toEqual([[slug, null], [null, null], [slug, 1]])
   })
 
   it("Catatan reaches the courier for a new and a known recipient, once, and stays off the contact", async () => {

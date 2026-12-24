@@ -21,6 +21,9 @@ export interface BulkRow {
   dispatch_error: string | null
   counter_payment_status: string | null
   print_count: number | null
+  /** Another INV of the last 24 hours to this recipient, and an earlier row to the same recipient. */
+  recent_slug: string | null
+  same_as_row: number | null
 }
 export interface Batch {
   id: string

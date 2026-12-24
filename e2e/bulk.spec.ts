@@ -123,6 +123,52 @@ test("Paket Massal: unggah CSV, perbaiki baris, buat, bayar; Cek Resi", async ({
   await expect(page.getByRole("link", { name: "J&T" })).toHaveAttribute("href", "https://jet.co.id/track")
 })
 
+// A file uploaded twice: marked per row and counted beside the button, still creatable; the counter names the INV too.
+test("Paket Massal & Kasir: paket yang mungkin sudah dibuat ditandai, tidak diblokir", async ({ page, context, request }) => {
+  await seedMassal(context, request)
+  const csv = [CSV.split("\r\n")[0]!, "Rina Kartika,0857-1234-8821,Jl. Tebet Barat No. 14,Tebet Barat,12810,Pakaian,1000,,,,0,150000,", "Dewi Lestari,081355556666,Jl. Tebet Barat No. 20,Tebet Barat,12810,Kaos,700,,,,,,"]
+  const upload = async (rows: string[]) => {
+    await page.goto(`${APP}/kasir/multi`)
+    await page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name: /Ibu Siti Nisa/ }).click()
+    await page.getByRole("radio", { name: "J&T Express" }).click()
+    await page.locator('input[type="file"]').setInputFiles({ name: "paket.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\r\n")) })
+    await page.getByRole("button", { name: "Periksa Baris" }).click()
+    await expect(page.getByRole("tab", { name: `Siap (${rows.length - 1})` })).toBeVisible({ timeout: 30_000 })
+  }
+  const create = async (n: number) => {
+    await page.getByRole("checkbox", { name: /Isi semua paket bukan barang terlarang/ }).check()
+    await page.getByRole("button", { name: `Buat ${n} Kiriman` }).click()
+    await expect(page.getByText(`${n} resi terbit`)).toBeVisible({ timeout: 30_000 })
+  }
+  await upload(csv)
+  await expect(page.getByText("Sudah ada")).toHaveCount(0)
+  await create(2)
+  await expect(page.getByText("Sudah ada")).toHaveCount(0)
+  const inv = (await page.getByRole("link", { name: /^INV / }).first().textContent())!.trim()
+
+  await upload([...csv, "Rina K.,085712348821,Jl. Tebet Barat No. 14,Tebet Barat,12810,Buku,500,,,,,,"])
+  await expect(page.getByText("Sudah ada")).toHaveCount(3)
+  await expect(page.getByText("Penerima sama dengan baris #1.")).toBeVisible()
+  await expect(page.getByText(/^3 dari 3 paket siap punya penerima yang sama/)).toBeVisible()
+  await expect(page.getByRole("link", { name: inv }).first()).toHaveAttribute("target", "_blank")
+  if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/massal-${page.viewportSize()!.width}.png`, fullPage: true })
+
+  await page.goto(`${APP}/kasir`)
+  await page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name: /Ibu Siti Nisa/ }).click()
+  await page.getByRole("list", { name: "Pilihan penerima" }).getByRole("button", { name: /Rina Kartika/ }).first().click()
+  const card = page.locator('[aria-labelledby="pihak-recipients"]')
+  await expect(card.getByText("untuk penerima ini dalam 24 jam terakhir.")).toBeVisible()
+  const link = card.getByRole("link", { name: inv })
+  if (page.viewportSize()!.width < 768) expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  // The price and the button work as before.
+  await page.getByRole("radio", { name: /^J&T Express/ }).click()
+  await expect(page.getByRole("button", { name: /Tandai Lunas & Cetak/ }).first()).toBeEnabled()
+  if (process.env.GX_SHOTS) {
+    await card.scrollIntoViewIfNeeded()
+    await page.screenshot({ path: `${process.env.GX_SHOTS}/kasir-${page.viewportSize()!.width}.png` })
+  }
+})
+
 test("Paket Massal: kargo hanya Non-COD; unggah .xlsx mengembalikan 0 di No HP", async ({ page, context, request }) => {
   await seedMassal(context, request)
   await page.goto(`${APP}/kasir/multi`)
