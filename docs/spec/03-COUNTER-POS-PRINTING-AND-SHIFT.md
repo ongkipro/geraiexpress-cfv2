@@ -70,7 +70,7 @@ is finished on `/kiriman/:slug`. Senders and recipients can be added in a Sheet 
 - **Amount:** `amount <= sender_cod_payable_idr − COALESCE(sender_cod_paid_idr, 0)`; partial payouts allowed; each one
   is a `sender_cod_payout` receipt (`direction = out`, method `tunai`/`transfer`) with an `Idempotency-Key`.
   `sender_cod_paid_idr` is the sum of non-voided payouts and is updated in the same Durable Object transaction.
-- **Reversal:** `void_sender_payout` (owner only, reason required) appends an `in` receipt referencing the payout.
+- **Reversal:** `void_sender_payout` (owner only, reason required) appends an `in` receipt referencing the payout. Screen: `Batalkan pencairan` on the payout row of `Riwayat Pembayaran Loket` (INV detail, owner). It corrects the gerai's record only; no money moves.
 - **Drawer:** a `tunai` payout reduces expected drawer cash in the shift where it happened (§4).
 - **Never** via API key or MCP (spec 08); the receipt prints `Bukti Pencairan COD` with INV, amount and remaining.
 
