@@ -43,7 +43,14 @@ test("Checkout: kasir → INV → lunas tunai → resi terbit (< 45 s)", async (
   await page.getByRole("button", { name: wide ? /Tandai Lunas & Cetak · Rp 12\.500/ : "Tandai Lunas & Cetak" }).click()
   await expect(page.getByText("Resi terbit").first()).toBeVisible()
   await expect(page.getByText(/Resi JT\d{10}/)).toBeVisible()
+  // `& Cetak` opens the print sheet by itself (first print, change in sight); closed here to go on with the page.
+  const printSheet = page.getByRole("dialog", { name: /Cetak/ })
+  await expect(printSheet).toBeVisible()
+  await expect(printSheet.getByText("Kembalian Rp 7.500")).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(printSheet).toHaveCount(0)
   await expect(page.getByText("Lunas", { exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Tambah Paket Pengirim Ini" })).toBeVisible()
   expect(Date.now() - started).toBeLessThan(45_000)
   await expect(page).toHaveURL(/\/kasir$/)
   if (wide) {

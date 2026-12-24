@@ -23,7 +23,7 @@ import { markPaid, receiptsFor, voidPayment, type PaymentError, type Receipt } f
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
 import { canonicalEta, displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
 import { applyCheck, BatchPaymentAbort, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, totalsOf, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
-import type { ValidRow } from "@gx/domain/bulk"
+import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vault"
 import { QUOTE_TTL_MS } from "../../pricing/quote/engine"
@@ -140,6 +140,8 @@ export interface ObservedRate {
 }
 
 /** Our pickup lead time (stricter than Mengantar's 90 min) and Mengantar's own minimum for reusing a reserved slot. */
+/** Issue rate limit per gerai (spec 10 §4.4). */
+const ISSUES_PER_MINUTE = 20
 const PICKUP_LEAD_MINUTES = 120
 const MENGANTAR_MIN_LEAD_MS = 90 * 60_000
 
@@ -1045,23 +1047,30 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: id }
   }
 
-  /** Stores a server-computed frozen quote for an allocated INV slug (TASK-304 dispatch sends these values). */
-  async freezeQuote(tenantId: string, snap: FrozenQuote): Promise<VaultResult<string> | { ok: false; refused: "UNKNOWN_SLUG" | "SHIPMENT_LOCKED" }> {
+  /**
+   * Stores a server-computed frozen quote for an allocated INV slug (TASK-304 dispatch sends these values). `requote`
+   * (the INV page) also accepts an INV Mengantar refused, and a paid one only when the counter amount stays exactly what
+   * was paid: the recorded payment is never changed here.
+   */
+  async freezeQuote(tenantId: string, snap: FrozenQuote, requote: { actorId: string } | null = null): Promise<VaultResult<string> | { ok: false; refused: "UNKNOWN_SLUG" | "SHIPMENT_LOCKED" | "PAID_AMOUNT_DIFFERS" }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     if (!slugTaken(this.ctx.storage, snap.shipment_slug)) return { ok: false, refused: "UNKNOWN_SLUG" }
     const sql = this.ctx.storage.sql
     const id = crypto.randomUUID()
     const cols = Object.keys(snap) as (keyof FrozenQuote)[]
-    return this.ctx.storage.transactionSync((): VaultResult<string> | { ok: false; refused: "UNKNOWN_SLUG" } | { ok: false; refused: "SHIPMENT_LOCKED" } => {
+    return this.ctx.storage.transactionSync((): VaultResult<string> | { ok: false; refused: "SHIPMENT_LOCKED" | "PAID_AMOUNT_DIFFERS" } => {
       // Re-quoting is allowed only while the INV is an unpaid draft; then the draft follows the new quote, so the
       // counter amount, courier and weight can never disagree with what is dispatched.
-      const cur = sql.exec<{ dispatch_state: string; counter_payment_status: string }>("SELECT dispatch_state, counter_payment_status FROM shipments WHERE slug = ?", snap.shipment_slug).toArray()[0]
-      if (cur && (cur.dispatch_state !== "draft" || cur.counter_payment_status === "paid")) return { ok: false, refused: "SHIPMENT_LOCKED" }
+      const cur = sql.exec<{ dispatch_state: string; counter_payment_status: string; counter_due_idr: number }>("SELECT dispatch_state, counter_payment_status, counter_due_idr FROM shipments WHERE slug = ?", snap.shipment_slug).toArray()[0]
+      const paid = cur?.counter_payment_status === "paid"
+      if (cur && !(requote ? ["draft", "failed"] : ["draft"]).includes(cur.dispatch_state)) return { ok: false, refused: "SHIPMENT_LOCKED" }
+      if (paid && !requote) return { ok: false, refused: "SHIPMENT_LOCKED" }
       // A draft whose amount an API key already reserved (Paket Massal via `/api/v1`) keeps that frozen quote.
       if (cur && sql.exec("SELECT 1 FROM api_key_spend WHERE slug = ?", snap.shipment_slug).toArray().length) return { ok: false, refused: "SHIPMENT_LOCKED" }
       // A dispatch that already read this draft's quote (awaiting key/pickup) owns it until it journals or gives up.
       if (this.dispatching.has(snap.shipment_slug)) return { ok: false, refused: "SHIPMENT_LOCKED" }
+      if (cur && paid && cur.counter_due_idr !== snap.counter_due_idr) return { ok: false, refused: "PAID_AMOUNT_DIFFERS" }
       sql.exec(`INSERT INTO quote_snapshots (id, tenant_id, ${cols.join(", ")}) VALUES (?, ?, ${cols.map(() => "?").join(", ")})`, id, tenantId, ...cols.map((c) => snap[c] as SqlStorageValue))
       if (cur) {
         sql.exec(
@@ -1072,8 +1081,20 @@ export class GeraiVaultDO extends DurableObject<Env> {
           snap.courier_code, snap.service_code, snap.service_class === "cargo" ? 1 : 0, snap.cod_fee_mode, id, snap.publish_shipping_idr, snap.effective_gerai_cost_idr,
           snap.packing_addon_idr, snap.insurance_fee_idr, snap.cod_goods_amount_idr, snap.cod_fee_idr, snap.cod_collection_total_idr, snap.counter_due_idr,
           snap.expected_provider_cod_credit_idr, snap.sender_cod_payable_idr, snap.actual_weight_gram, snap.billable_weight_gram, snap.counter_service_fee_idr, snap.promo_discount_idr,
-          snap.counter_due_idr === 0 ? "not_required" : "unpaid", Date.now(), snap.shipment_slug,
+          paid ? "paid" : snap.counter_due_idr === 0 ? "not_required" : "unpaid", Date.now(), snap.shipment_slug,
         )
+      }
+      if (cur && requote) {
+        // The earlier refusal belonged to the old quote; the journal keeps it, and the next issue uses a new key.
+        sql.exec("UPDATE shipments SET dispatch_state = 'draft', dispatch_error = NULL WHERE slug = ?", snap.shipment_slug)
+        // Paket Massal totals and its one batch payment are shown from the row: they follow the INV.
+        sql.exec(
+          `UPDATE bulk_import_rows SET service_code = ?, publish_shipping_idr = ?, cod_fee_idr = ?, counter_due_idr = ?, cod_collection_total_idr = ?, sender_cod_payable_idr = ?, estimated_margin_idr = ?,
+             dispatch_error = CASE WHEN dispatch_attempted_at IS NULL THEN NULL ELSE 'Ongkir sudah dihitung ulang. Terbitkan resinya dari halaman INV ini.' END
+           WHERE shipment_slug = ?`,
+          snap.service_code, snap.publish_shipping_idr, snap.cod_fee_idr, snap.counter_due_idr, snap.cod_collection_total_idr, snap.sender_cod_payable_idr, snap.estimated_margin_idr, snap.shipment_slug,
+        )
+        this.audit(tenantId, Date.now(), "user", requote.actorId, "shipment.requote", { slug: snap.shipment_slug, service: snap.service_code, due: snap.counter_due_idr, paid })
       }
       return { ok: true, value: id }
     })
@@ -1156,7 +1177,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   async recordPayment(
     tenantId: string,
-    p: { op: "mark_paid" | "void_payment"; slug: string; method?: unknown; cashReceivedIdr?: unknown; note?: unknown; reason?: unknown; idempotencyKey: string; actorId: string; role: "gerai_admin" | "cashier"; shiftId?: string | null },
+    p: { op: "mark_paid" | "void_payment"; slug: string; method?: unknown; cashReceivedIdr?: unknown; expectedDueIdr?: unknown; note?: unknown; reason?: unknown; idempotencyKey: string; actorId: string; role: "gerai_admin" | "cashier"; shiftId?: string | null },
   ): Promise<{ ok: true; value: Receipt; replayed: boolean } | { ok: false; refused?: VaultRefusal; error?: PaymentError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
@@ -1187,8 +1208,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!cur) this.ctx.storage.transactionSync(() => void ensureDraft(sql, tenantId, slug, actorId, now))
     const ready = readyToDispatch(sql, slug, now)
     if (!ready.ok) return { ok: false, error: ready.error }
-    // Per-tenant issue rate limit (spec 10 §4.4): 20 issues per minute.
-    if (!this.allowRate("issue", 20, now)) return { ok: false, error: { status: 429, code: "ISSUE_RATE_LIMITED", message: "Terlalu banyak kiriman diterbitkan dalam semenit. Coba lagi sebentar lagi." } }
+    // Per-tenant issue rate limit (spec 10 §4.4).
+    if (!this.allowRate("issue", ISSUES_PER_MINUTE, now)) return { ok: false, error: { status: 429, code: "ISSUE_RATE_LIMITED", message: "Terlalu banyak kiriman diterbitkan dalam semenit. Coba lagi sebentar lagi." } }
     // Own the INV before the first await: a concurrent re-quote is refused (SHIPMENT_LOCKED) and a second dispatch
     // answers DISPATCH_IN_PROGRESS, so the quote read above is the one that gets journaled and sent.
     this.dispatching.add(slug)
@@ -3079,21 +3100,27 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const sql = this.ctx.storage.sql
     return this.ctx.storage.transactionSync((): { ok: true; value: { created: number } } | { ok: false; error: BulkError } => {
       const rows = sql.exec<BulkRow>("SELECT * FROM bulk_import_rows WHERE batch_id = ? AND state = 'ready' ORDER BY row_no", batchId).toArray()
-      const expired = rows.filter((r) => !r.quote_json || (r.quoted_at ?? 0) + QUOTE_TTL_MS < now)
+      // Issuing is limited to ISSUES_PER_MINUTE, so a quote must also outlive the queue ahead of it (plus queue delays):
+      // otherwise the last rows of a large batch become INVs that can no longer be issued.
+      const issueMs = (Math.ceil(rows.length / ISSUES_PER_MINUTE) + 2) * 60_000
+      const expired = rows.filter((r) => !r.quote_json || (r.quoted_at ?? 0) + QUOTE_TTL_MS < now + issueMs)
       if (expired.length) {
         for (const r of expired) sql.exec("UPDATE bulk_import_rows SET state = 'pending' WHERE batch_id = ? AND row_no = ?", batchId, r.row_no)
         refreshCounts(sql, batchId, now)
-        return { ok: false, error: { status: 409, code: "QUOTE_EXPIRED", message: "Ongkir sebagian baris sudah kedaluwarsa dan sedang dihitung ulang. Tunggu sebentar lalu coba lagi." } }
+        return { ok: false, error: { status: 409, code: "QUOTE_EXPIRED", message: "Ongkir sebagian baris sudah atau hampir kedaluwarsa dan sedang dihitung ulang. Tunggu sebentar lalu coba lagi." } }
       }
       let created = 0
       const createdSlugs: Array<{ slug: string; amount: number }> = []
       for (const r of rows) {
         const existing = sql
-          .exec<{ id: string }>("SELECT id FROM recipient_contacts WHERE phone = ? AND mengantar_area_id = ? AND street_address = ? AND is_archived = 0 LIMIT 1", r.recipient_phone, r.area_id, r.street)
+          .exec<{ id: string; address_note: string | null }>("SELECT id, address_note FROM recipient_contacts WHERE phone = ? AND mengantar_area_id = ? AND street_address = ? AND is_archived = 0 LIMIT 1", r.recipient_phone, r.area_id, r.street)
           .toArray()[0]
-        const contact = existing ? { ok: true as const, value: { id: existing.id } } : createRecipient(sql, tenantId, { name: r.recipient_name, phone: r.recipient_phone, street: r.street, areaId: r.area_id, areaLabel: r.area_label, postalCode: r.postal_code, note: r.note }, now)
-        if (!contact.ok) {
-          sql.exec("UPDATE bulk_import_rows SET state = 'needs_fix', errors_json = ? WHERE batch_id = ? AND row_no = ?", JSON.stringify(contact.errors.map((e) => e.message)), batchId, r.row_no)
+        const contact = existing ? { ok: true as const, value: { id: existing.id } } : createRecipient(sql, tenantId, { name: r.recipient_name, phone: r.recipient_phone, street: r.street, areaId: r.area_id, areaLabel: r.area_label, postalCode: r.postal_code }, now)
+        // `Catatan` is this parcel's courier instruction, for a new and a known recipient alike. It is checked again
+        // here for rows stored before the 120-character limit.
+        const errors = !contact.ok ? contact.errors.map((e) => e.message) : r.note && !bulkNote(r.note) ? [BULK_NOTE_ERROR] : []
+        if (!contact.ok || errors.length) {
+          sql.exec("UPDATE bulk_import_rows SET state = 'needs_fix', errors_json = ? WHERE batch_id = ? AND row_no = ?", JSON.stringify(errors), batchId, r.row_no)
           continue
         }
         const slug = allocateSlug(this.ctx.storage, "draft", now)
@@ -3102,7 +3129,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         sql.exec(`INSERT INTO quote_snapshots (id, tenant_id, ${cols.join(", ")}) VALUES (?, ?, ${cols.map(() => "?").join(", ")})`, crypto.randomUUID(), tenantId, ...cols.map((c) => snap[c] as SqlStorageValue))
         const d = ensureDraft(sql, tenantId, slug, actorId, now)
         if (!d.ok) throw new Error(d.error.code)
-        const e = setParties(sql, slug, { senderId: b.sender_contact_id, recipientId: contact.value.id, content: r.content ?? "Paket", prohibitedAck: true, maskPreset: b.mask_preset }, now)
+        const e = setParties(sql, slug, { senderId: b.sender_contact_id, recipientId: contact.value.id, content: r.content ?? "Paket", prohibitedAck: true, maskPreset: b.mask_preset, deliveryInstruction: r.note === existing?.address_note ? null : r.note }, now)
         if (e) throw new Error(e.code)
         sql.exec("UPDATE shipments SET bulk_batch_id = ?, entry_channel = 'counter_multi' WHERE slug = ?", batchId, slug)
         sql.exec("UPDATE bulk_import_rows SET state = 'created', shipment_slug = ? WHERE batch_id = ? AND row_no = ?", slug, batchId, r.row_no)
@@ -3174,7 +3201,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** One counter payment for the whole batch (spec 01 §2.5): every INV receipt commits, or none does. */
-  async bulkPay(tenantId: string, p: { batchId: string; method: unknown; cashReceivedIdr?: unknown; idempotencyKey: string; actorId: string }): Promise<{ ok: true; value: { paid: number; totalIdr: number; changeIdr: number | null; replayed: boolean } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
+  async bulkPay(tenantId: string, p: { batchId: string; method: unknown; cashReceivedIdr?: unknown; expectedTotalIdr?: unknown; idempotencyKey: string; actorId: string }): Promise<{ ok: true; value: { paid: number; totalIdr: number; changeIdr: number | null; replayed: boolean } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql

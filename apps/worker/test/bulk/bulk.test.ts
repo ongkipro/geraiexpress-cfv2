@@ -27,7 +27,7 @@ const CSV = [
 ].join("\r\n")
 
 type Row = { row_no: number; state: string; errors: string[]; candidates: Array<{ id: string; label: string }>; shipment_slug: string | null; dispatch_state: string | null; awb_number: string | null; counter_due_idr: number | null; estimated_margin_idr?: number }
-type View = { batch: { id: string; state: string; ready_count: number; failed_count: number; counter_payment_status: string }; rows: Row[]; totals: { due: number; ongkir: number; estimated_margin_idr?: number } }
+type View = { batch: { id: string; state: string; ready_count: number; failed_count: number; counter_payment_status: string }; rows: Row[]; totals: { due: number; outstanding: number; ongkir: number; estimated_margin_idr?: number } }
 const view = async (cookie: string, id: string) => ((await (await appGet(`/bulk/${id}`, cookie)).json()) as { data: View }).data
 
 async function seedBatch(t: Awaited<ReturnType<typeof checkoutGerai>>) {
@@ -120,6 +120,9 @@ describe("Paket Massal", () => {
     // A row paid on its own is skipped by the batch payment; too little cash refuses and writes nothing.
     const [a, b] = created.map((x) => x.shipment_slug!)
     await post(`/shipments/${a}/payment`, t.cookie, { method: "qris" }, `single-${a}`)
+    // The INV paid on its own page is no longer part of what the batch asks for.
+    const left = await view(t.cookie, id)
+    expect(left.totals.outstanding).toBe(left.totals.due - left.rows.find((r) => r.shipment_slug === a)!.counter_due_idr!)
     const low = await post(`/bulk/${id}/pay`, t.cookie, { method: "tunai", cashReceivedIdr: 1000 }, "batchpay-low")
     expect(((await low.json()) as { error: { code: string } }).error.code).toBe("CASH_TOO_LOW")
     const receipts = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM counter_receipts WHERE bulk_batch_id IS NOT NULL").one().n)
@@ -130,6 +133,53 @@ describe("Paket Massal", () => {
     expect(((await again.json()) as { data: { replayed: boolean } }).data.replayed).toBe(true)
     const rows = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ idempotency_key: string; bulk_batch_id: string }>("SELECT idempotency_key, bulk_batch_id FROM counter_receipts WHERE bulk_batch_id IS NOT NULL").toArray())
     expect(rows).toEqual([{ idempotency_key: `batchpay-1:${b}`, bulk_batch_id: id }])
+  })
+
+  it("Catatan reaches the courier for a new and a known recipient, once, and stays off the contact", async () => {
+    const t = await checkoutGerai("massalcatatan")
+    const instructions = async () => {
+      const id = await seedBatch(t)
+      expect((await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })).status).toBe(200)
+      await t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
+      const slug = (await view(t.cookie, id)).rows.find((r) => r.row_no === 2)!.shipment_slug!
+      return runInDurableObject(t.vault, (_i, s) => JSON.parse(s.storage.sql.exec<{ request_json: string }>("SELECT request_json FROM dispatch_journal WHERE slug = ?", slug).one().request_json) as { orders: Array<{ customerAddress: string; deliveryInstruction?: string }> })
+    }
+    // First batch creates the recipient, the second one finds it.
+    for (let i = 0; i < 2; i++) expect((await instructions()).orders[0]).toMatchObject({ customerAddress: "Jl. Dago Asri No. 3, RT 02", deliveryInstruction: "dekat masjid" })
+  })
+
+  it("a quote that would expire while the batch is still being issued is re-checked before any INV exists", async () => {
+    const t = await checkoutGerai("massaltelat")
+    const id = await seedBatch(t)
+    // Two rows need one minute plus the two-minute margin: 2 minutes left is not enough, 4 is.
+    const left = (min: number) => runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE bulk_import_rows SET quoted_at = ? WHERE state = 'ready'", Date.now() - (30 - min) * 60_000))
+    await left(2)
+    const res = await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("QUOTE_EXPIRED")
+    expect((await view(t.cookie, id)).rows.filter((r) => r.shipment_slug)).toHaveLength(0)
+    await checkBatch(env, t.tenantId, id)
+    await left(4)
+    expect((await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })).status).toBe(200)
+  })
+
+  it("re-quoting an unissued batch INV keeps the batch total equal to what the batch payment records", async () => {
+    const t = await checkoutGerai("massalulang")
+    const id = await seedBatch(t)
+    mockFaults.order = "validation_error"
+    await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })
+    await t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
+    const before = await view(t.cookie, id)
+    const failed = before.rows.find((r) => r.dispatch_state === "failed")!
+    const list = ((await (await post(`/shipments/${failed.shipment_slug}/requote`, t.cookie, {})).json()) as { data: { cards: Array<Record<string, unknown> & { serviceCode: string; available: boolean; counterDueIdr: number }> } }).data.cards
+    const other = list.find((c) => c.available && c.counterDueIdr !== failed.counter_due_idr)!
+    expect((await post(`/shipments/${failed.shipment_slug}/requote`, t.cookie, other)).status).toBe(200)
+    const after = await view(t.cookie, id)
+    expect(after.totals.due).toBe(before.totals.due - failed.counter_due_idr! + other.counterDueIdr)
+    // The total an older screen still shows is never recorded as the new one.
+    const stale = await post(`/bulk/${id}/pay`, t.cookie, { method: "qris", expectedTotalIdr: before.totals.outstanding }, "batchpay-ulang")
+    expect(((await stale.json()) as { error: { code: string } }).error.code).toBe("AMOUNT_CHANGED")
+    const paid = await post(`/bulk/${id}/pay`, t.cookie, { method: "qris", expectedTotalIdr: after.totals.outstanding }, "batchpay-ulang")
+    expect(((await paid.json()) as { data: { totalIdr: number } }).data.totalIdr).toBe(after.totals.due)
   })
 
   it("atomic: a receipt failure mid-batch rolls every row back", async () => {

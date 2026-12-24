@@ -12,15 +12,17 @@ This contract governs daily counter execution in `app.geraiexpress.com` so opera
 3. Cashier performs three physical steps:
    - places parcel on scale, verifies `actual_weight_gram` (`[ gram ● | kg ]`) + optional `P×L×T`,
    - confirms parcel contents are permitted (no scale photo is captured at the counter),
-   - records `QRIS gerai / Tunai / Transfer / Bayar nanti` → presses **`Tandai Lunas & Cetak`** (DEC-220; no keyboard shortcut is built). After issue the screen shows `Resi terbit` with a `Cetak Label` button that opens the print drawer.
+   - records `QRIS gerai / Tunai / Transfer / Bayar nanti` → presses **`Tandai Lunas & Cetak`** (DEC-220; no keyboard shortcut is built). After issue the screen shows `Resi terbit` and the print sheet is already open (first print only); `Cetak Label` reopens it.
 
 ### Path B — Direct Walk-In POS (`< 45s`)
 
 Runs on one screen, `Buat Pengiriman › Kiriman Satuan` (`/kasir`, DEC-237): steps 1–4 in the left 60 %, step 5 in the
 sticky right 40 % (`Ringkasan & Pembayaran`); one primary freezes the quote (allocates the INV), attaches the parties,
-records the payment and issues, then shows `Resi terbit` + `Cetak Label` + `Kiriman Baru` without a page change. A
-retry after a refusal reuses the same INV and payment key; once a payment or a QR claim is recorded, a changed quote
-is finished on `/kiriman/:slug`. Senders and recipients can be added in a Sheet without leaving the screen.
+records the payment and issues, then shows `Resi terbit`, the cash received and `Kembalian` (cash only), the open print
+sheet, `Buat Kiriman` and `Tambah Paket Pengirim Ini` (next form with the same sender) without a page change. A press
+with gaps names all of them at once and scrolls to the first. A retry after a refusal reuses the same INV and payment
+key; once a payment or a QR claim is recorded, a changed quote is finished on `/kiriman/:slug` (§1.1 re-quote). Senders
+and recipients can be added in a Sheet without leaving the screen.
 
 1. **Weight & Destination First:**
    - Weight defaults to **`1000`** with an inline 1-click **`[ gram ● | kg ]`** segmented toggle (`1250` `[gram ●]` ⇄ `1,25` `[kg ●]`), quick chips (`500 g`, `1.000 g`, `2 kg`, `5 kg`, `10 kg`), and helper text `= 1,25 kg · Masuk tarif 1 kg (toleransi s.d. 1.300 g)`.
@@ -55,6 +57,17 @@ is finished on `/kiriman/:slug`. Senders and recipients can be added in a Sheet 
   double tap a no-op (same receipt returned).
 - `void_payment` (owner, or Kasir within the same open shift) appends a negative receipt in the **current** shift;
   re-payment appends a new `mark_paid`.
+- **Expired quote:** `mark_paid` on an INV that is not issued (`draft`, `failed`) is refused with `QUOTE_EXPIRED` before
+  any receipt is written; a batch payment is refused as a whole. An INV already issued stays payable.
+- **Re-quote on `/kiriman/:slug`** (`POST /shipments/:slug/requote`, `draft` or `failed` only): lists today's services
+  for the same weight, COD and add-ons, then freezes the chosen one on the same INV if its customer amounts are still
+  the ones shown (`PRICE_CHANGED` otherwise). A `paid` INV keeps its receipt: only an equal `counter_due_idr` is
+  accepted, and the resi is issued without collecting again. A different amount is refused (`PAID_AMOUNT_DIFFERS`) and
+  the screen states the difference; the operator voids the old payment, re-quotes and records the new payment. Nothing
+  adjusts a recorded payment automatically.
+- **Amount on screen:** the counter sends the amount it showed (`expectedDueIdr`, for a batch `expectedTotalIdr`); if the
+  bill changed meanwhile the payment is refused (`AMOUNT_CHANGED`) and nothing is recorded. The batch payment asks only
+  for INVs still unpaid (`totals.outstanding`); an INV paid on its own page is not collected again.
 - Shift attribution: money counts in the shift where `mark_paid` happened (`counter_receipts.shift_id`), not the shift
   that created the INV.
 - `not_required`: COD Barang modes with `K + S - V = 0` (nothing collected at the counter).
@@ -86,7 +99,10 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    **or** `Unggah Excel/CSV`:
    - Template download is CSV (`GET /api/app/bulk/template.csv`; no `.xlsx` template exists) with Indonesian headers: `Nama Penerima`, `No HP`,
      `Alamat`, `Kecamatan/Kota`, `Kode Pos`, `Isi Paket`, `Berat (gram)`, `Panjang`, `Lebar`, `Tinggi`, `COD (Rp)`,
-     `Nilai Barang (Rp)`, `Catatan`.
+     `Nilai Barang (Rp)`, `Catatan`. `Catatan` (≤ 120 characters, no link; a longer one is `Perlu Diperbaiki`) is
+     that parcel's `deliveryInstruction`, for a new and a known recipient; it is not saved on the contact.
+   - A row with a COD amount is sent as COD even when the batch mode is `Tanpa COD`: the buyer then pays the COD fee.
+     The upload screen says so and the batch totals show who pays it (`Biaya COD`).
    - Max **200 rows** and 1 MB per file; parsed in the browser and validated again on the server. `.csv` needs no
      library. Upload accepts `.csv` and `.xlsx`; an `.xlsx` file is converted to CSV in the browser by the in-repo,
      zero-dependency reader `apps/web-app/src/lib/xlsx-reader.ts` (DEC-251).
@@ -99,7 +115,8 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
 4. **Create:** `Buat n Kiriman` creates one `INV` per ready row inside `GeraiVaultDO` (each with its own slug and quote
    snapshot) and one `bulk_import_batches` record. Dispatch to Mengantar is **queued and serialized per seller** (spec
    04/ADR-0004: J&T Premium and SiCepat generate AWBs sequentially per account); the screen shows progress and never
-   blocks the counter. Rows that fail dispatch stay `Perlu Tindakan` with the provider error; no blind retry.
+   blocks the counter. A quote that would expire within the batch's issuing time (20 per minute) plus 2 minutes is
+   checked again before any INV is created. Rows that fail dispatch stay `Perlu Tindakan` with the provider error; no blind retry.
 5. **Pay & print:** one counter payment record for the batch total (`counter_receipts` row per INV, sharing a
    `bulk_batch_id`), then `Cetak Semua` (merged 100 mm PDF, ≤ 50 per file; larger batches split automatically).
 6. **History:** `Kiriman › Riwayat Massal` lists batches (date, sender, rows, ready/failed, total, status) with

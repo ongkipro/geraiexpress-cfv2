@@ -207,11 +207,12 @@ export function applyCheck(sql: SqlStorage, batchId: string, rowNo: number, c: R
   refreshCounts(sql, batchId, now)
 }
 
-export function totalsOf(rows: Array<BulkRow & { dispatch_state?: string | null }>): { ongkir: number; codCollected: number; codFee: number; senderPayable: number; due: number; estimated_margin_idr: number } {
+/** `outstanding` is what the batch payment records: INVs already paid on their own page are never collected again. */
+export function totalsOf(rows: Array<BulkRow & { dispatch_state?: string | null; counter_payment_status?: string | null }>): { ongkir: number; codCollected: number; codFee: number; senderPayable: number; due: number; outstanding: number; estimated_margin_idr: number } {
   // Cancelled INVs (`Batalkan yang Belum Terbit`) are no longer owed.
   const live = rows.filter((r) => (r.state === "ready" || r.state === "created") && r.dispatch_state !== "cancelled")
   const sum = (f: (r: BulkRow) => number | null) => live.reduce((a, r) => a + (f(r) ?? 0), 0)
-  return { ongkir: sum((r) => r.publish_shipping_idr), codCollected: sum((r) => r.cod_collection_total_idr), codFee: sum((r) => r.cod_fee_idr), senderPayable: sum((r) => r.sender_cod_payable_idr), due: sum((r) => r.counter_due_idr), estimated_margin_idr: sum((r) => r.estimated_margin_idr) }
+  return { ongkir: sum((r) => r.publish_shipping_idr), codCollected: sum((r) => r.cod_collection_total_idr), codFee: sum((r) => r.cod_fee_idr), senderPayable: sum((r) => r.sender_cod_payable_idr), due: sum((r) => r.counter_due_idr), outstanding: live.reduce((a, r) => a + (r.counter_payment_status === "unpaid" ? (r.counter_due_idr ?? 0) : 0), 0), estimated_margin_idr: sum((r) => r.estimated_margin_idr) }
 }
 
 /**
@@ -221,7 +222,7 @@ export function totalsOf(rows: Array<BulkRow & { dispatch_state?: string | null 
 export function payBatch(
   sql: SqlStorage,
   tenantId: string,
-  p: { batchId: string; method: unknown; cashReceivedIdr?: unknown; idempotencyKey: string; actorId: string; shiftId: string | null },
+  p: { batchId: string; method: unknown; cashReceivedIdr?: unknown; expectedTotalIdr?: unknown; idempotencyKey: string; actorId: string; shiftId: string | null },
   now: number,
 ): { ok: true; value: { paid: number; totalIdr: number; changeIdr: number | null; replayed: boolean } } | { ok: false; error: BulkError | PaymentError } {
   const b = readBatch(sql, p.batchId)
@@ -238,6 +239,8 @@ export function payBatch(
     .toArray()
   if (slugs.length === 0) return err(409, "NOTHING_TO_PAY", "Tidak ada kiriman yang perlu dibayar di Paket Massal ini.")
   const total = slugs.reduce((a, s) => a + s.counter_due_idr, 0)
+  // One INV of the batch may have been re-quoted since the total was shown: never record another amount than that one.
+  if (p.expectedTotalIdr !== undefined && p.expectedTotalIdr !== total) return err(409, "AMOUNT_CHANGED", "Total tagihan Paket Massal sudah berubah, pembayaran belum dicatat. Periksa total terbaru lalu tekan lagi.")
   const method = p.method as PayMethod
   let change: number | null = null
   let cash: number | null = null

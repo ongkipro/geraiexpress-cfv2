@@ -12,7 +12,7 @@ import { api, ApiError } from "../../lib/api"
 import { STATUS_LABEL, courierLabel, eventLabel, shipmentColour, statusLabel } from "../../lib/status"
 import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { rp } from "../kasir/quote-panel"
+import { rp, type QuoteCard } from "../kasir/quote-panel"
 import { PresetPicker, PRESET_LABEL, type MaskPreset } from "../../components/masking/preset-picker"
 import { PrintDrawer } from "../../print/drawer"
 import { ProofButton } from "../../print/proof"
@@ -39,6 +39,9 @@ interface Detail {
   recipient: Contact | null
   receipts: Array<{ id: string; event: string; amount_idr: number; method: string; created_at: number; voids_receipt_id?: string | null }>
   events: ShipmentEvent[]
+  /** Server clock: quote expiry is judged by it, not by a counter PC whose clock may be wrong. */
+  serverNow: number
+  skew?: number
   preflight?: { balance_sufficient: boolean | null; synced_balance_idr?: number | null; estimated_debit_idr?: number | null }
 }
 
@@ -73,7 +76,7 @@ export function KirimanDetailPage() {
       .then((x) => {
         if (mine !== gen.current) return
         setErrState(null)
-        setD(x)
+        setD({ ...x, skew: x.serverNow - Date.now() })
         setLoadedSlug(slug)
       })
       .catch((e) => {
@@ -162,6 +165,7 @@ export function PartyPicker({
   onCreateNew,
   disabled = false,
   limit = 6,
+  autoFocus = false,
 }: {
   kind: "senders" | "recipients"
   value: Contact | null
@@ -170,6 +174,7 @@ export function PartyPicker({
   onCreateNew?: (query: string) => void
   disabled?: boolean
   limit?: number
+  autoFocus?: boolean
 }) {
   const [q, setQ] = useState("")
   const key = `${kind}:${limit}:${q}`
@@ -202,7 +207,7 @@ export function PartyPicker({
   const shortQ = trimmedQ.length > 26 ? `${trimmedQ.slice(0, 26)}…` : trimmedQ
   return (
     <div className="flex flex-col gap-2">
-      <Input aria-label={`Cari ${label.toLowerCase()}`} placeholder={`Cari nama atau nomor HP`} value={q} onChange={(e) => setQ(e.target.value)} type="search" />
+      <Input aria-label={`Cari ${label.toLowerCase()}`} placeholder={`Cari nama atau nomor HP`} value={q} onChange={(e) => setQ(e.target.value)} type="search" autoFocus={autoFocus} />
       {/* TASK-729: the list is suggestions, not a choice already made — say which list it is. */}
       {/* Titled by the query the shown rows answer (not the one being typed); the list is by last update, so "terbaru". */}
       {/* Present while loading too: a title that appears with the rows pushed the cards below it mid-click (TASK-730). */}
@@ -212,7 +217,11 @@ export function PartyPicker({
           <li key={c.id}>
             <button type="button" aria-pressed={value?.id === c.id} onClick={() => onPick(c)} className={`flex min-h-11 w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-base transition-colors md:text-sm ${value?.id === c.id ? "bg-primary/10 font-medium" : "hover:bg-slate-50"}`}>
               <span className="w-full truncate font-medium text-slate-900">{c.display_brand_name ?? c.true_name ?? c.name}</span>
-              <span className="w-full truncate text-xs text-muted-foreground tabular-nums">{c.true_phone ?? c.phone}{c.subdistrict_name ? ` · ${c.subdistrict_name}${c.postal_code ? ` ${c.postal_code}` : ""}` : ""}{kind === "senders" ? (c.wa_verified_at ? " · WA terverifikasi" : " · WA belum diverifikasi") : ""}</span>
+              {/* One line (the loading row reserves its height): only the area name gives way, never the postcode or the WA status. */}
+              <span className="flex w-full min-w-0 text-xs whitespace-pre text-muted-foreground tabular-nums">
+                <span className="truncate">{c.true_phone ?? c.phone}{c.subdistrict_name ? ` · ${c.subdistrict_name}` : ""}</span>
+                <span className="shrink-0">{c.subdistrict_name && c.postal_code ? ` ${c.postal_code}` : ""}{kind === "senders" ? (c.wa_verified_at ? " · WA terverifikasi" : " · WA belum dicek") : ""}</span>
+              </span>
             </button>
           </li>
         ))}
@@ -269,8 +278,20 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
   const [cash, setCash] = useState("")
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [msg, setMsg] = useState<string | null>(s.dispatch_error)
+  const [okMsg, setOkMsg] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const [payKey] = useState(newKey)
+  // One key per payment: kept while an answer is unknown, replaced once a payment is recorded or voided.
+  const [payKey, setPayKey] = useState(newKey)
+  // The quote can run out while the page is open: money is not taken, and the resi not issued, on an expired one.
+  const expiresAt = d.quote?.expires_at ?? null
+  const skew = d.skew ?? 0
+  const [clock, setClock] = useState(() => Date.now())
+  useEffect(() => {
+    if (expiresAt === null) return
+    const t = setTimeout(() => setClock(Date.now()), Math.max(0, expiresAt - skew - Date.now()) + 50)
+    return () => clearTimeout(t)
+  }, [expiresAt, skew])
+  const expired = expiresAt !== null && expiresAt < clock + skew
   const due = s.counter_due_idr
   const alreadyPaid = s.counter_payment_status === "paid"
   const needPay = s.counter_payment_status === "unpaid" && method !== "later"
@@ -281,12 +302,14 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
     setPending(true)
     setErrors({})
     setMsg(null)
+    setOkMsg(null)
     try {
       await api(`/shipments/${s.slug}/parties`, { body: { senderId: sender?.id, recipientId: recipient?.id, content, prohibitedAck: ack, maskPreset: preset } })
       if (needPay) {
-        const res = await fetch(`/api/app/shipments/${s.slug}/payment`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": payKey }, body: JSON.stringify({ method, cashReceivedIdr: method === "tunai" ? cashNum : undefined }) })
+        const res = await fetch(`/api/app/shipments/${s.slug}/payment`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": payKey }, body: JSON.stringify({ method, expectedDueIdr: due, cashReceivedIdr: method === "tunai" ? cashNum : undefined }) })
         const j = (await res.json().catch(() => null)) as { ok: boolean; error?: { message: string; field_errors: Record<string, string> } } | null
         if (!j?.ok) throw new ApiError(res.status, { code: "PAYMENT", message: j?.error?.message ?? "Pembayaran gagal dicatat.", field_errors: j?.error?.field_errors ?? {} })
+        setPayKey(newKey())
       }
       await api(`/shipments/${s.slug}/dispatch`, { body: {} })
       reload()
@@ -296,6 +319,27 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
         setMsg(err.body.message)
       } else setMsg("Gagal memproses. Coba lagi.")
       reload()
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const act: Act = async (fn, okText) => {
+    if (pending) return false
+    setPending(true)
+    setErrors({})
+    setMsg(null)
+    setOkMsg(null)
+    try {
+      await fn()
+      setPayKey(newKey())
+      setOkMsg(okText ?? null)
+      reload()
+      return true
+    } catch (err) {
+      setMsg(err instanceof ApiError ? err.body.message : "Gagal. Coba lagi.")
+      reload()
+      return false
     } finally {
       setPending(false)
     }
@@ -333,10 +377,11 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
       </div>
       <div className="flex flex-col gap-4 md:gap-5">
         <Summary d={d} owner={owner} />
+        {busy ? null : <RequoteCard s={s} expired={expired} pending={pending} act={act} />}
         <SectionCard id="bayar" icon={BanknoteIcon} title="Pembayaran loket">
           <div className="flex flex-col gap-3">
           {alreadyPaid ? (
-            <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">Pembayaran sudah tercatat lunas. Tekan tombol di bawah untuk menerbitkan resi.</p>
+            <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">Pembayaran {rp(due)} sudah tercatat lunas. {expired ? "Tidak perlu ditagih lagi: hitung ulang ongkir dulu, lalu terbitkan resi." : "Tekan tombol di bawah untuk menerbitkan resi."}</p>
           ) : s.counter_payment_status === "not_required" ? (
             <p className="text-base md:text-sm text-muted-foreground">Tidak ada yang dibayar di loket.</p>
           ) : (
@@ -365,20 +410,93 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
             </p>
           ) : null}
           {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
+          {okMsg ? <p role="status" className="border-l-4 border-safe py-1 pl-3 text-base md:text-sm font-medium text-safe">{okMsg}</p> : null}
           {busy ? <p role="status" className="text-base md:text-sm text-warn">Status penerbitan sedang dipastikan ke Mengantar. Jangan buat ulang kiriman ini.</p> : null}
-          <Button className="hidden md:inline-flex" size="lg" onClick={submit} disabled={pending || busy || cashShort}>
+          <Button className="hidden md:inline-flex" size="lg" onClick={submit} disabled={pending || busy || cashShort || expired}>
             <PrinterIcon aria-hidden /> {pending ? "Memproses…" : primary}
           </Button>
+          {busy ? null : <CancelSection s={s} pending={pending} act={act} />}
         </div>
         </SectionCard>
       </div>
       <div data-commit-bar className="fixed inset-x-0 bottom-0 z-30 flex items-center gap-3 border-t bg-card p-3 md:hidden">
         <span className="flex flex-col text-base md:text-sm tabular-nums"><span className="text-muted-foreground">Total</span><strong>{rp(due)}</strong></span>
-        <Button className="flex-1" size="lg" onClick={submit} disabled={pending || busy || cashShort}>
+        <Button className="flex-1" size="lg" onClick={submit} disabled={pending || busy || cashShort || expired}>
           {pending ? "Memproses…" : alreadyPaid ? "Terbitkan & Cetak" : needPay ? "Tandai Lunas & Cetak" : "Simpan & Cetak"}
         </Button>
       </div>
     </div>
+  )
+}
+
+interface Requote { cards: QuoteCard[]; serviceCode: string; paidIdr: number | null }
+
+/**
+ * Re-quote an INV that is not issued yet: its quote expired, Mengantar refused it, or the customer wants another courier.
+ * A recorded payment is never changed: with one, only a service with the same counter amount can be used directly; any
+ * other shows the difference and needs the old payment voided first.
+ */
+function RequoteCard({ s, expired, pending, act }: { s: Detail["shipment"]; expired: boolean; pending: boolean; act: Act }) {
+  const [list, setList] = useState<Requote | null>(null)
+  const paid = s.counter_payment_status === "paid" ? s.counter_due_idr : null
+  const cod = s.cod_fee_mode !== "none"
+  const price = (c: QuoteCard) => (cod ? c.codCollectionTotalIdr : c.counterDueIdr)
+  const cards = (list?.cards ?? []).filter((c) => c.available).sort((a, b) => price(a) - price(b))
+  async function load() {
+    try {
+      setList(await api<Requote>(`/shipments/${s.slug}/requote`, { body: {} }))
+    } catch (err) {
+      setList(null)
+      throw err
+    }
+  }
+  const use = async (c: QuoteCard) => {
+    const body = { serviceCode: c.serviceCode, counterDueIdr: c.counterDueIdr, codCollectionTotalIdr: c.codCollectionTotalIdr, senderCodPayableIdr: c.senderCodPayableIdr }
+    // Used or refused (the price moved), the list on screen is spent.
+    await act(() => api(`/shipments/${s.slug}/requote`, { body }), `Ongkir diperbarui: ${c.name}, bayar di loket ${rp(c.counterDueIdr)}.`)
+    setList(null)
+  }
+  return (
+    <SectionCard id="hitung-ulang" icon={RefreshCwIcon} title="Hitung ulang ongkir">
+      <div className="flex flex-col gap-3">
+        <p role={expired ? "alert" : undefined} className={`text-base md:text-sm ${expired ? "border-l-4 border-warn py-1 pl-3 font-medium" : "text-muted-foreground"}`}>
+          {expired
+            ? `Ongkir INV ini sudah kedaluwarsa. Hitung ulang dulu sebelum ${paid === null ? "menerima pembayaran" : "menerbitkan resi"}.`
+            : s.dispatch_state === "failed"
+              ? "Bila kurir ini tetap ditolak, pilih ekspedisi lain untuk INV yang sama."
+              : "Ganti ekspedisi atau perbarui ongkir untuk INV yang sama."}
+        </p>
+        <div>
+          <Button type="button" variant={expired ? "default" : "outline"} disabled={pending} onClick={() => void act(load)}>
+            <RefreshCwIcon aria-hidden /> {pending ? "Memproses…" : "Hitung Ulang Ongkir"}
+          </Button>
+        </div>
+        {list && paid !== null ? (
+          <p className="text-base md:text-sm text-muted-foreground">
+            Sudah dibayar <strong className="text-foreground tabular-nums">{rp(paid)}</strong>. Ekspedisi dengan tagihan yang sama bisa langsung dipakai tanpa menagih lagi. Bila tagihannya berbeda, batalkan pembayaran lama dulu (di bagian Pembayaran loket), pakai ekspedisinya, lalu catat pembayaran baru.
+          </p>
+        ) : null}
+        {list && cards.length === 0 ? <p className="text-base md:text-sm text-muted-foreground">Tidak ada ekspedisi yang tersedia untuk kiriman ini. Batalkan pembayaran dan kiriman ini, lalu buat kiriman baru.</p> : null}
+        {cards.length ? (
+          <ul aria-label="Ekspedisi yang tersedia" className="divide-y rounded-lg border">
+            {cards.map((c) => {
+              const diff = paid === null ? 0 : c.counterDueIdr - paid
+              return (
+                <li key={c.serviceCode} className="flex items-center justify-between gap-3 px-3 py-2">
+                  <div className="min-w-0 text-base md:text-sm">
+                    <p className="font-medium">{c.name}{c.serviceCode === list?.serviceCode ? <span className="font-normal text-muted-foreground"> · dipakai sekarang</span> : null}</p>
+                    <p className="text-muted-foreground tabular-nums">Bayar di loket {rp(c.counterDueIdr)}{cod ? ` · ditagih ke penerima ${rp(c.codCollectionTotalIdr)}` : ""}{cod && s.cod_fee_mode !== "dfod" ? ` · cair ke pengirim ${rp(c.senderCodPayableIdr)}` : ""}{c.eta ? ` · ${c.eta}` : ""}</p>
+                    {c.minipack ? <p className="text-sm text-warn md:text-xs">Minipack: maks. 0,3 kg, lebih berat dibatalkan Lion</p> : null}
+                    {diff ? <p className="font-medium text-warn tabular-nums">{diff > 0 ? `Kurang ${rp(diff)}` : `Lebih ${rp(-diff)}`} dari yang sudah dibayar</p> : null}
+                  </div>
+                  <Button type="button" variant="outline" size="sm" className="shrink-0" aria-label={`Pakai ${c.name}`} disabled={pending || diff !== 0} onClick={() => void use(c)}>Pakai</Button>
+                </li>
+              )
+            })}
+          </ul>
+        ) : null}
+      </div>
+    </SectionCard>
   )
 }
 
@@ -484,14 +602,12 @@ function ShipmentProgress({ dispatchState, status, events = [], createdAt, couri
   )
 }
 
-function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: () => void }) {
-  const s = d.shipment
-  const w = useWorkspace()
-  const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
+type Act = (fn: () => Promise<unknown>, okText?: string) => Promise<boolean>
+
+/** Folded `Batalkan…` link, then a reason and the two actions: void the counter payment, cancel the INV. */
+function CancelSection({ s, pending, act }: { s: Detail["shipment"]; pending: boolean; act: Act }) {
+  const unissued = s.dispatch_state === "draft" || s.dispatch_state === "failed"
   const [reason, setReason] = useState("")
-  const [pending, setPending] = useState(false)
-  const [syncing, setSyncing] = useState(false)
-  const [copied, setCopied] = useState(false)
   const [confirmKind, setConfirmKind] = useState<"void" | "cancel" | null>(null)
   const [cancelOpen, setCancelOpen] = useState(false)
   // `Tutup` removes the focused button: focus goes back to the folded link (codex R1).
@@ -502,6 +618,85 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
       el.focus()
     }
   }, [])
+  const run: Act = async (fn, okText) => {
+    const ok = await act(fn, okText)
+    if (ok) setReason("")
+    return ok
+  }
+  return (
+    <>
+      {!cancelOpen ? (
+        // DEC-260 §1.7: the risky action stays folded behind a text link until asked for.
+        <div className="border-t pt-3">
+          <button ref={cancelLinkRef} type="button" onClick={() => setCancelOpen(true)} className="min-h-11 text-sm font-medium text-danger underline underline-offset-2 md:min-h-0">
+            {s.counter_payment_status === "paid" ? "Batalkan kiriman atau pembayaran…" : "Batalkan kiriman…"}
+          </button>
+        </div>
+      ) : null}
+      {cancelOpen ? (
+        <div className="flex flex-col gap-2 border-t pt-4">
+          <Field>
+            <FieldLabel htmlFor="alasan-batal">Alasan pembatalan</FieldLabel>
+            <Input id="alasan-batal" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: pengirim batal kirim" />
+            <FieldDescription>Minimal 3 karakter untuk mengaktifkan tombol pembatalan.</FieldDescription>
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            {s.counter_payment_status === "paid" ? (
+              <Button variant="outline" disabled={pending || reason.trim().length < 3} onClick={() => setConfirmKind("void")}>
+                Batalkan Pembayaran
+              </Button>
+            ) : null}
+            <Button variant="destructive" disabled={pending || reason.trim().length < 3} onClick={() => setConfirmKind("cancel")}>Batalkan Kiriman</Button>
+            <Button variant="ghost" disabled={pending} onClick={() => { setCancelOpen(false); setReason(""); refocusCancel.current = true }}>Tutup</Button>
+          </div>
+        </div>
+      ) : null}
+      <AlertDialog open={confirmKind !== null} onOpenChange={(o) => !o && !pending && setConfirmKind(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{confirmKind === "void" ? "Batalkan pembayaran loket?" : `Batalkan kiriman INV ${s.slug.toUpperCase()}?`}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmKind === "void"
+                ? `Pembayaran INV ${s.slug.toUpperCase()} akan di-void dengan alasan “${reason.trim()}”. Uang ${rp(s.counter_due_idr)} yang sudah diterima gerai dikembalikan ke pengirim atau diperhitungkan di pembayaran barunya; jangan ditagih dua kali.`
+                : unissued
+                  ? `Kiriman INV ${s.slug.toUpperCase()} belum terbit dan akan ditutup. Alasan: “${reason.trim()}”.`
+                  : `Kiriman INV ${s.slug.toUpperCase()} akan dibatalkan di Mengantar dan tidak dapat diterbitkan ulang dengan resi yang sama. Alasan: “${reason.trim()}”.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Kembali</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={pending}
+              onClick={() => {
+                const kind = confirmKind
+                setConfirmKind(null)
+                if (kind === "void") {
+                  void run(async () => {
+                    const res = await fetch(`/api/app/shipments/${s.slug}/payment`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": newKey() }, body: JSON.stringify({ op: "void_payment", reason }) })
+                    const j = (await res.json().catch(() => null)) as { ok?: boolean; error?: { code: string; message: string; field_errors: Record<string, string> } } | null
+                    if (!j?.ok) throw new ApiError(res.status, j?.error ?? { code: "UNKNOWN", message: "Pembatalan pembayaran gagal.", field_errors: {} })
+                  }, "Pembayaran berhasil dibatalkan (void).")
+                } else if (kind === "cancel") {
+                  void run(() => api(`/shipments/${s.slug}/cancel`, { body: { reason } }), "Kiriman berhasil dibatalkan.")
+                }
+              }}
+            >
+              {confirmKind === "void" ? "Ya, Batalkan Pembayaran" : "Ya, Batalkan Kiriman"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  )
+}
+
+function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: () => void }) {
+  const s = d.shipment
+  const w = useWorkspace()
+  const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
+  const [pending, setPending] = useState(false)
+  const [syncing, setSyncing] = useState(false)
+  const [copied, setCopied] = useState(false)
   const [payOpen, setPayOpen] = useState(false)
   const [payMethod, setPayMethod] = useState<"qris" | "tunai" | "transfer">("qris")
   const [payCash, setPayCash] = useState("")
@@ -509,17 +704,18 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
   const [payKey, setPayKey] = useState(newKey)
   const payCashNum = Number(payCash.replace(/\D/g, ""))
 
-  const act = async (fn: () => Promise<unknown>, okText?: string) => {
-    if (pending) return
+  const act: Act = async (fn, okText) => {
+    if (pending) return false
     setPending(true)
     setMsg(null)
     try {
       await fn()
-      setReason("")
       if (okText) setMsg({ tone: "safe", text: okText })
       reload()
+      return true
     } catch (err) {
       setMsg({ tone: "danger", text: err instanceof ApiError ? err.body.message : "Gagal. Coba lagi." })
+      return false
     } finally {
       setPending(false)
     }
@@ -698,32 +894,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               {msg.text}
             </p>
           ) : null}
-          {s.dispatch_state !== "cancelled" && !cancelOpen ? (
-            // DEC-260 §1.7: the risky action stays folded behind a text link until asked for.
-            <div className="border-t pt-3">
-              <button ref={cancelLinkRef} type="button" onClick={() => setCancelOpen(true)} className="min-h-11 text-sm font-medium text-danger underline underline-offset-2 md:min-h-0">
-                {s.counter_payment_status === "paid" ? "Batalkan kiriman atau pembayaran…" : "Batalkan kiriman…"}
-              </button>
-            </div>
-          ) : null}
-          {s.dispatch_state !== "cancelled" && cancelOpen ? (
-            <div className="flex flex-col gap-2 border-t pt-4">
-              <Field>
-                <FieldLabel htmlFor="alasan-batal">Alasan pembatalan</FieldLabel>
-                <Input id="alasan-batal" autoFocus value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: pengirim batal kirim" />
-                <FieldDescription>Minimal 3 karakter untuk mengaktifkan tombol pembatalan.</FieldDescription>
-              </Field>
-              <div className="flex flex-wrap gap-2">
-                {s.counter_payment_status === "paid" ? (
-                  <Button variant="outline" disabled={pending || reason.trim().length < 3} onClick={() => setConfirmKind("void")}>
-                    Batalkan Pembayaran
-                  </Button>
-                ) : null}
-                <Button variant="destructive" disabled={pending || reason.trim().length < 3} onClick={() => setConfirmKind("cancel")}>Batalkan Kiriman</Button>
-                <Button variant="ghost" disabled={pending} onClick={() => { setCancelOpen(false); setReason(""); refocusCancel.current = true }}>Tutup</Button>
-              </div>
-            </div>
-          ) : null}
+          {s.dispatch_state !== "cancelled" ? <CancelSection s={s} pending={pending} act={act} /> : null}
         </Panel>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -899,40 +1070,6 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
-      <AlertDialog open={confirmKind !== null} onOpenChange={(o) => !o && !pending && setConfirmKind(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>{confirmKind === "void" ? "Batalkan pembayaran loket?" : `Batalkan kiriman INV ${s.slug.toUpperCase()}?`}</AlertDialogTitle>
-            <AlertDialogDescription>
-              {confirmKind === "void"
-                ? `Pembayaran INV ${s.slug.toUpperCase()} akan di-void dengan alasan “${reason.trim()}”.`
-                : `Kiriman INV ${s.slug.toUpperCase()} akan dibatalkan di Mengantar dan tidak dapat diterbitkan ulang dengan resi yang sama. Alasan: “${reason.trim()}”.`}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={pending}>Kembali</AlertDialogCancel>
-            <AlertDialogAction
-              disabled={pending}
-              onClick={() => {
-                const kind = confirmKind
-                setConfirmKind(null)
-                if (kind === "void") {
-                  void act(async () => {
-                    const res = await fetch(`/api/app/shipments/${s.slug}/payment`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": newKey() }, body: JSON.stringify({ op: "void_payment", reason }) })
-                    const j = (await res.json().catch(() => null)) as { ok?: boolean; error?: { code: string; message: string; field_errors: Record<string, string> } } | null
-                    if (!j?.ok) throw new ApiError(res.status, j?.error ?? { code: "UNKNOWN", message: "Pembatalan pembayaran gagal.", field_errors: {} })
-                  }, "Pembayaran berhasil dibatalkan (void).")
-                } else if (kind === "cancel") {
-                  void act(() => api(`/shipments/${s.slug}/cancel`, { body: { reason } }), "Kiriman berhasil dibatalkan.")
-                }
-              }}
-            >
-              {confirmKind === "void" ? "Ya, Batalkan Pembayaran" : "Ya, Batalkan Kiriman"}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </div>
   )
 }

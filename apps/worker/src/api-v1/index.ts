@@ -253,6 +253,8 @@ export const ROUTES: Route[] = [
       // Every created INV is reserved against the daily cap inside the materialization transaction: all or nothing,
       // and only the commit that moves the batch out of `ready` can reserve (no concurrent rollback of another's rows).
       const r = await vault.bulkMaterialize(c.key.tenantId, id, c.actor, true, spendOf(c.key))
+      // Expired rows went back to `pending`: re-check them, as the counter does.
+      if (!r.ok && r.error?.code === "QUOTE_EXPIRED") c.exec.waitUntil(enqueue(c.env, { kind: "check", tenant_id: c.key.tenantId, batch_id: id }))
       if (!r.ok) return vaultErr(r)
       c.exec.waitUntil(enqueue(c.env, { kind: "dispatch", tenant_id: c.key.tenantId, batch_id: id }))
       return ok(r.value)

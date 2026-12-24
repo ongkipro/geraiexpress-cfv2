@@ -132,7 +132,7 @@ test("Sol R1-1: a superseded held freeze never republishes checkout; parties loc
   page.on("request", (r) => r.url().endsWith("/api/app/quotes/freeze") && freezes++)
   await page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name: /Ibu Siti Nisa/ }).click()
   await primary(page).click()
-  await expect(page.getByText("Pilih penerima dulu.")).toBeVisible()
+  await expect(page.getByText("Lengkapi dulu: penerima, isi paket, pernyataan barang terlarang.")).toBeVisible()
   expect(freezes).toBe(0)
 })
 
