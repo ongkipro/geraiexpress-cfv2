@@ -5,6 +5,7 @@
 // Mengantar), and an unknown outcome is resolved by reading back `sellers/list { externalUserId }`.
 import { TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
 import { emit } from "@gx/telemetry"
+import { listedSeller } from "../do/gerai-vault/credentials/rotation"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { OnboardingState } from "../do/gerai-vault/connection"
 import { validatePinpoint } from "@gx/domain/geo"
@@ -457,7 +458,7 @@ async function mirror(env: Env, tenantId: string, state: OnboardingState, seller
 
 /**
  * One seller-setup attempt per gerai at a time (the approval, Detail Gerai, the cron and the owner's own key can all
- * start one): a D1 lock that expires after 5 minutes — three Partner calls and the discount probes at 15 s each stay
+ * start one): a D1 lock that expires after 5 minutes — at most twelve Partner calls (ten are list pages) and the discount probe at 15 s each stay
  * well under it — and is released by its holder only (`locked_until` is the holder's token, so an attempt that
  * outlived its lock never frees the next one). A second caller changes nothing.
  */
@@ -608,12 +609,11 @@ async function doReconcile(env: Env, tenantId: string, now: number): Promise<{ s
     await env.DB.prepare("UPDATE tenant_onboarding SET last_error_code = ?, updated_at = ? WHERE tenant_id = ?").bind(code, now, tenantId).run()
     return { state: "registration_unknown" as const, code }
   }
-  const q1 = await quotaFor(env).reserve("call", now)
-  if (!q1.ok) return stay("RATE_LIMITED")
-  const listed = await client.list({ externalUserId: tenantId })
-  if (listed.kind !== "ok") return stay(listed.kind === "error" ? listed.code : listed.kind)
-  // Only the seller whose externalUserId is exactly this tenant (never another gerai's seller from a loose filter).
-  const seller = listed.data.sellers.find((x) => x.externalUserId === tenantId)
+  // Only the seller whose externalUserId is exactly this tenant (never another gerai's seller from a loose filter), and
+  // "not created" only when the whole list was read: a seller on a later page must never be registered twice.
+  const listed = await listedSeller(env, client, tenantId, null, now)
+  if (!listed.ok) return stay(listed.failed.code)
+  const seller = listed.seller
   if (!seller) {
     // Mengantar never created it: back to pending (a later retry registers with the same externalUserId).
     await record("registration_pending", {}, "NOT_FOUND_ON_READBACK")

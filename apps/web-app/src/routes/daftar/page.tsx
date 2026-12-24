@@ -94,7 +94,7 @@ export function DaftarPage() {
     let alive = true
     const t = setTimeout(() => {
       api<{ available: boolean; message: string | null }>(`/onboarding/slug?slug=${encodeURIComponent(s)}`)
-        .then((r) => alive && setSlugCheck({ slug: s, state: r.available ? "free" : "taken", message: r.message ?? undefined }))
+        .then((r) => alive && s !== ownSlug.current && setSlugCheck({ slug: s, state: r.available ? "free" : "taken", message: r.message ?? undefined }))
         // A failed check (offline, throttled) says nothing; the submit still checks.
         .catch(() => alive && setSlugCheck(null))
     }, 400)
@@ -129,17 +129,24 @@ export function DaftarPage() {
         seller_email?: string | null
         outlet?: { picName?: string; picPhone?: string; areaId?: string; areaLabel?: string; streetAddress?: string; postalCode?: string | null } | null
       } | null
+      suspendedGerai?: string | null
     }>("/onboarding/status")
       .then((d) => {
-        if (!alive || d.application?.state !== "rejected") return
+        if (!alive) return
+        // Opened by someone whose application is not theirs to change now (under review, or the gerai is suspended). An
+        // account created in this wizard is left to `submit`, which is storing the application meanwhile.
+        if (ctx.signedIn && (d.suspendedGerai || (d.application && d.application.state !== "rejected"))) return void navigate({ to: "/daftar/status", replace: true })
+        if (d.application?.state !== "rejected") return
         const a = d.application
         setRejectNote(a.decision_reason || "Periksa kembali data gerai lalu ajukan ulang.")
+        // Set for a saved draft too: after a reload the check would otherwise call the applicant's own address taken.
+        ownSlug.current = a.slug
+        setSlugCheck((c) => (c?.slug === a.slug ? null : c))
         setBusinessName((cur) => cur || a.business_name)
         setSlug((cur) => {
           if (cur) return cur
           // An address suggested under the old rule (`gerai-malang`) still counts as the suggestion, not as typed by hand.
           setSlugEdited(a.slug.replace(/-/g, "") !== slugify(a.business_name))
-          ownSlug.current = a.slug
           return a.slug
         })
         if (a.contact_whatsapp) setWhatsapp((cur) => cur || a.contact_whatsapp!)
@@ -164,7 +171,7 @@ export function DaftarPage() {
     return () => {
       alive = false
     }
-  }, [signedIn])
+  }, [signedIn, ctx.signedIn, navigate])
 
   function toAccount(e: FormEvent) {
     e.preventDefault()

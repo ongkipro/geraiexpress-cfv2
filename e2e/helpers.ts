@@ -6,6 +6,8 @@ export const APP = `http://app.geraiexpress.localhost:${PORT}`
 export const OWNER = `http://owner.geraiexpress.localhost:${PORT}`
 
 export function opsToken(): string {
+  // A `wrangler dev` started without `.dev.vars` (secrets from the environment) names its own token here.
+  if (process.env.GX_E2E_OPS_TOKEN) return process.env.GX_E2E_OPS_TOKEN
   const m = readFileSync(".dev.vars", "utf8").match(/^OPS_TOKEN=(.*)$/m)
   return (m?.[1] ?? "").trim().replace(/^(["'])(.*)\1$/, "$2")
 }

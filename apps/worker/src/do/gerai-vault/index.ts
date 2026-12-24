@@ -3950,7 +3950,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const code = key.kind === "error" || key.kind === "relay_refused" ? key.code : key.reason
       if (key.kind === "error" && (code === "SELLER_DEACTIVATED" || code === "API_KEY_DISABLED" || code === "SELLER_NOT_FOUND")) {
         const restricted = code === "SELLER_DEACTIVATED" || code === "API_KEY_DISABLED"
-        this.ctx.storage.transactionSync(() => {
+        // Another read-back (alarm, console) may have finished this rotation meanwhile: then this refusal is old.
+        const stale = this.ctx.storage.transactionSync(() => {
+          const cur = readConnection(this.ctx.storage.sql)
+          if (!cur || cur.key_version !== keyVersion || cur.rotation_state === "idle") return true
           this.ctx.storage.sql.exec(
             restricted
               ? "UPDATE mengantar_connections SET rotation_state = 'idle', rotation_started_at = NULL, onboarding_state = 'provider_restricted', updated_at = ? WHERE key_version = ?"
@@ -3960,7 +3963,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
           )
           this.ctx.storage.sql.exec("DELETE FROM vault_timers WHERE name = 'key_rotation_check'")
           this.audit(tenantId, now, "system", null, "mengantar.key_rotation_failed", { keyVersion, code, terminal: true })
+          return false
         })
+        if (stale) return { ok: true, value: { state: "unknown", keyVersion, code: "STALE_KEY_VERSION" } }
         await this.armAlarm()
         return { ok: true, value: { state: "failed", keyVersion, code } }
       }
@@ -3996,20 +4001,23 @@ export class GeraiVaultDO extends DurableObject<Env> {
       !!c && c.rotation_state === "idle" && c.key_version === input.expectedKeyVersion && c.onboarding_state === row.onboarding_state && (c.seller_id === input.sellerId || (reconnect && !c.seller_id))
     if (!same(row)) return { ok: false, refused: "KEY_ROTATING" }
     const markConnected = (sql: SqlStorage) => {
-      if (reconnect) sql.exec("UPDATE mengantar_connections SET onboarding_state = 'connected', seller_id = ?, external_user_id = ?, updated_at = ?", input.sellerId, tenantId, input.now)
+      // A reconnect always gets a new `key_version`, the same key included: a refusal Mengantar gave before it then
+      // fails the `expect` fence of `recordOnboarding` instead of restricting the gerai again.
+      if (reconnect) sql.exec("UPDATE mengantar_connections SET onboarding_state = 'connected', key_version = key_version + 1, seller_id = ?, external_user_id = ?, updated_at = ?", input.sellerId, tenantId, input.now)
     }
     const oldKey = row.encrypted_api_key ? await decryptString(this.env.KEK_SECRET, row.encrypted_api_key, `seller-key:${tenantId}`) : null
     if (oldKey === input.apiKey) {
       if (!same(readConnection(this.ctx.storage.sql))) return { ok: false, refused: "KEY_ROTATING" }
       markConnected(this.ctx.storage.sql)
+      const keyVersion = row.key_version + (reconnect ? 1 : 0)
       this.audit(tenantId, input.now, who, whoId, "mengantar.key_synced_from_partner", {
         changed: false,
         ...(reconnect ? { reconnected: true } : {}),
-        keyVersion: row.key_version,
+        keyVersion,
         initiatedBy: input.actorType,
         reason: input.reason,
       })
-      return { ok: true, value: { changed: false, keyVersion: row.key_version, webhookSecretReset: false } }
+      return { ok: true, value: { changed: false, keyVersion, webhookSecretReset: false } }
     }
     const encKey = await encryptString(this.env.KEK_SECRET, input.apiKey, `seller-key:${tenantId}`)
     let result: { changed: boolean; keyVersion: number; webhookSecretReset: boolean } | null = null

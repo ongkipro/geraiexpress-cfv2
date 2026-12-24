@@ -70,6 +70,7 @@ function resolveMsg(r: RotationResult): ReturnType<typeof rotationMsg> {
 type KeySyncResult = { state: "synced"; changed: boolean; webhookSecretReset: boolean } | { state: "restricted"; code: string } | { state: "failed"; code: string }
 function keySyncMsg(r: KeySyncResult, wasRestricted: boolean): ReturnType<typeof rotationMsg> {
   if (r.state === "restricted") return { tone: "danger", text: `Mengantar masih membatasi akun seller ini (${r.code}). Hubungi tim Mengantar, lalu coba lagi setelah pembatasannya dicabut.` }
+  if (r.state === "failed" && r.code === "SELLER_STATUS_UNKNOWN") return { tone: "warn", text: "Daftar seller Mengantar belum memastikan akun ini aktif, jadi pembatasannya belum dilepas. Data gerai tidak diubah; coba lagi nanti atau tanyakan status akunnya ke tim Mengantar." }
   if (r.state === "failed") return { tone: "danger", text: `Kunci belum terbaca dari Mengantar (${r.code}). Data gerai tidak diubah; coba lagi beberapa saat lagi.` }
   const text = wasRestricted ? "Gerai terhubung kembali dengan Mengantar." : r.changed ? "Kunci terbaru dari Mengantar tersimpan." : "Kunci yang tersimpan masih sama dengan kunci aktif di Mengantar."
   return r.webhookSecretReset ? { tone: "warn", text: `${text} Minta pemilik menyalin ulang Webhook Secret dari Mengantar.` } : { tone: "safe", text }
@@ -92,6 +93,7 @@ const ERROR_HINT: Record<string, string> = {
   SELLER_DEACTIVATED: "Akun seller dinonaktifkan Mengantar. Hubungi tim Mengantar; setelah dipulihkan, tekan Ambil Ulang API Key.",
   API_KEY_DISABLED: "API key seller dimatikan Mengantar. Hubungi tim Mengantar; setelah dipulihkan, tekan Ambil Ulang API Key.",
   SELLER_NOT_FOUND: "Seller tidak ditemukan di akun partner kita. Periksa Seller ID.",
+  SELLER_STATUS_UNKNOWN: "Daftar seller Mengantar belum memastikan akun ini. Coba lagi nanti atau tanyakan ke tim Mengantar.",
   KEY_PROVISIONING_FAILED: "Seller sudah dibuat tetapi kunci belum terbit. Ulangi pendaftaran untuk mengambil kuncinya.",
   NOT_FOUND_ON_READBACK: "Mengantar belum membuat seller ini. Ulangi pendaftaran.",
   IP_NOT_ALLOWED: "IP server tidak ada di allowlist Mengantar. Periksa relay.",

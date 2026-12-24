@@ -40,8 +40,10 @@ const audits = (vault: Vault) =>
       .map((r) => r.action),
   )
 
-beforeEach(() => {
+beforeEach(async () => {
   resetMock()
+  // The whole file runs inside one or two minutes: the global Partner budget (60/min) starts fresh for each test.
+  await runInDurableObject(env.PARTNER_QUOTA.getByName("global"), (_i, s) => void s.storage.sql.exec("DROP TABLE IF EXISTS quota"))
   hostCache.clear()
 })
 
@@ -297,6 +299,196 @@ describe("Super Admin reconnects a gerai after Mengantar lifts a restriction", (
       spy.mockRestore()
     }
     expect((await conn(t.vault)).onboarding_state).toBe("connected")
+  })
+})
+
+describe("reconnect: the seller list must confirm the seller, and an older refusal never undoes it", () => {
+  const sync = (tenantId: string, actorType: "super_admin" | "system" = "super_admin") => syncSellerKey(env, { tenantId, actorId: "sa-1", actorType, reason: "pembatasan sudah dicabut", now: Date.now() })
+  const d1State = async (tenantId: string) => (await env.DB.prepare("SELECT onboarding_state FROM tenant_onboarding WHERE tenant_id = ?").bind(tenantId).first<{ onboarding_state: string }>())?.onboarding_state
+  /** Restricted by a refusal, as in real life (object and D1). */
+  const restricted = async (slug: string) => {
+    const t = await seedRotatable(slug)
+    mockFaults.apiKey = "API_KEY_DISABLED"
+    expect(await sync(t.tenantId, "system")).toEqual({ state: "restricted", code: "API_KEY_DISABLED" })
+    return t
+  }
+  type Row = { sellerId: string; externalUserId: string | null; active: boolean }
+  /** `sellers/list` that ignores the filter: these pages, one row set each. */
+  const pages = (sets: Row[][]) =>
+    vi.spyOn(PartnerClient.prototype, "list").mockImplementation(async (f = {}) => ({ kind: "ok", status: 200, data: { sellers: sets[(f.page ?? 1) - 1] ?? [], page: f.page ?? 1, size: f.size ?? 50, total: sets.flat().length, totalPages: sets.length } }) as never)
+  const others: Row[] = [{ sellerId: "S-LAIN", externalUserId: "gerai-lain", active: true }]
+
+  it("a stored seller the list never shows is unknown: no reconnect, no new restriction, no key read", async () => {
+    const t = await restricted("absen1")
+    const reads = mockSeller.keyReadCalls
+    const v = (await conn(t.vault)).key_version
+    const list = pages([others, []])
+    try {
+      expect(await sync(t.tenantId)).toEqual({ state: "failed", code: "SELLER_STATUS_UNKNOWN" })
+      // Same tenant but another seller, or a row without a clear `active`: not this seller's confirmation either.
+      list.mockRestore()
+      const twin = pages([[{ sellerId: "S-KEMBAR", externalUserId: t.tenantId, active: true }]])
+      expect(await sync(t.tenantId)).toEqual({ state: "failed", code: "SELLER_STATUS_UNKNOWN" })
+      twin.mockRestore()
+      pages([[{ sellerId: t.sellerId, externalUserId: t.tenantId } as Row]])
+      expect(await sync(t.tenantId)).toEqual({ state: "failed", code: "SELLER_STATUS_UNKNOWN" })
+    } finally {
+      vi.restoreAllMocks()
+    }
+    expect(mockSeller.keyReadCalls).toBe(reads)
+    expect(await conn(t.vault)).toMatchObject({ onboarding_state: "provider_restricted", key_version: v })
+    expect(await env.DB.prepare("SELECT last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(t.tenantId).first()).toEqual({ last_error_code: "API_KEY_DISABLED" })
+  })
+
+  it("a healthy seller on a later page is found and reconnected; a connected gerai never depends on the list", async () => {
+    const t = await restricted("absen2")
+    const spy = pages([others, [{ sellerId: t.sellerId, externalUserId: t.tenantId, active: true }]])
+    try {
+      expect(await sync(t.tenantId)).toMatchObject({ state: "synced" })
+      expect(spy).toHaveBeenCalledTimes(2)
+      expect((await conn(t.vault)).onboarding_state).toBe("connected")
+      spy.mockClear()
+      expect(await sync(t.tenantId)).toMatchObject({ state: "synced", changed: false })
+      expect(await sync(t.tenantId, "system")).toMatchObject({ state: "synced", changed: false })
+      expect(spy).not.toHaveBeenCalled()
+    } finally {
+      spy.mockRestore()
+    }
+  })
+
+  for (const from of ["provider_restricted", "connected"] as const) {
+    it(`a refusal read before a same-key reconnect never restricts the gerai again (read while ${from})`, async () => {
+      const t = from === "connected" ? await seedRotatable("basi1") : await restricted("basi2")
+      const key = await storedKey(t)
+      const read = PartnerClient.prototype.apiKey
+      const spy = vi.spyOn(PartnerClient.prototype, "apiKey").mockImplementationOnce(async function (this: PartnerClient, sellerId: string) {
+        mockFaults.apiKey = "API_KEY_DISABLED"
+        const refused = await read.call(this, sellerId)
+        if (from === "connected") {
+          mockFaults.apiKey = "API_KEY_DISABLED"
+          expect(await sync(t.tenantId, "system")).toMatchObject({ state: "restricted" })
+        }
+        // Mengantar lifts the restriction without replacing the key; a Super Admin reconnects meanwhile.
+        expect(await sync(t.tenantId)).toMatchObject({ state: "synced", changed: false })
+        return refused
+      })
+      try {
+        expect(await sync(t.tenantId, from === "connected" ? "system" : "super_admin")).toEqual({ state: "failed", code: "KEY_ROTATING" })
+      } finally {
+        spy.mockRestore()
+      }
+      expect(await storedKey(t)).toBe(key)
+      expect((await conn(t.vault)).onboarding_state).toBe("connected")
+      expect(await d1State(t.tenantId)).toBe("connected")
+    })
+  }
+
+  it("the same for a refused rotation: its late mark never undoes a reconnect that came first", async () => {
+    const t = await seedRotatable("basi3")
+    // The Worker's own mark after `abortKeyRotation`: hold it, restrict and reconnect in between, then let it write.
+    let held = false
+    const late = new Proxy(env, {
+      get: (e, k, r) =>
+        k !== "GERAI_VAULT"
+          ? Reflect.get(e, k, r)
+          : new Proxy(env.GERAI_VAULT, {
+              get: (ns, m) => {
+                const fn = Reflect.get(ns, m) as (...a: unknown[]) => unknown
+                if (typeof fn !== "function") return fn
+                return (...a: unknown[]) => {
+                  const out = fn.apply(ns, a) as Vault
+                  if (!out || typeof out !== "object" || !("abortKeyRotation" in out)) return out
+                  return new Proxy(out, {
+                    get: (stub, name) => {
+                      const call = (stub as unknown as Record<PropertyKey, (...x: unknown[]) => Promise<unknown>>)[name]
+                      if (name !== "abortKeyRotation") return typeof call === "function" ? (...x: unknown[]) => (stub as unknown as Record<PropertyKey, (...y: unknown[]) => unknown>)[name]!(...x) : call
+                      return async (...x: unknown[]) => {
+                        const aborted = await out.abortKeyRotation(...(x as Parameters<Vault["abortKeyRotation"]>))
+                        held = true
+                        mockFaults.apiKey = "API_KEY_DISABLED"
+                        expect(await sync(t.tenantId, "system")).toMatchObject({ state: "restricted" })
+                        expect(await sync(t.tenantId)).toMatchObject({ state: "synced", changed: false })
+                        return aborted
+                      }
+                    },
+                  })
+                }
+              },
+            }),
+    })
+    mockFaults.regenerate = "SELLER_DEACTIVATED"
+    expect(await rotateSellerKey(late, { tenantId: t.tenantId, actorId: "sa-1", reason: "uji mark terlambat", now: Date.now() })).toMatchObject({ state: "failed", code: "SELLER_DEACTIVATED" })
+    expect(held).toBe(true)
+    expect((await conn(t.vault)).onboarding_state).toBe("connected")
+    expect(await d1State(t.tenantId)).toBe("connected")
+  })
+})
+
+describe("reconnect and read-back races found by the second review", () => {
+  const sync = (e: Env, tenantId: string, actorType: "super_admin" | "system") => syncSellerKey(e, { tenantId, actorId: "sa-1", actorType, reason: "uji balapan", now: Date.now() })
+
+  it("a late refusal of a second read-back never restricts a gerai whose rotation the first one finished", async () => {
+    const t = await seedRotatable("balap1")
+    const f = await t.vault.beginKeyRotation(t.tenantId, { actorId: "sa", reason: "uji", now: Date.now() })
+    await t.vault.markKeyRotationUnknown(t.tenantId, f.ok ? f.value.keyVersion : 0, "timeout")
+    const read = PartnerClient.prototype.apiKey
+    const spy = vi.spyOn(PartnerClient.prototype, "apiKey").mockImplementationOnce(async function (this: PartnerClient, sellerId: string) {
+      mockFaults.apiKey = "API_KEY_DISABLED"
+      const refused = await read.call(this, sellerId)
+      expect(await resolveKeyRotation(env, t.tenantId, Date.now())).toMatchObject({ state: "rotated" })
+      return refused
+    })
+    try {
+      expect(await resolveKeyRotation(env, t.tenantId, Date.now())).toMatchObject({ state: "unknown", code: "STALE_KEY_VERSION" })
+    } finally {
+      spy.mockRestore()
+    }
+    expect(await conn(t.vault)).toMatchObject({ onboarding_state: "connected", rotation_state: "idle" })
+    expect(await audits(t.vault)).not.toContain("mengantar.key_rotation_failed")
+  })
+
+  it("a reconnect between the two writes of a restriction leaves D1 connected too", async () => {
+    const t = await seedRotatable("balap2")
+    // Hold the D1 write of the restriction until a Super Admin has reconnected the gerai.
+    const slow = new Proxy(env, {
+      get: (e, k) =>
+        k !== "DB"
+          ? Reflect.get(e, k)
+          : {
+              batch: env.DB.batch.bind(env.DB),
+              prepare: (sql: string) => {
+                const st = env.DB.prepare(sql)
+                if (!sql.includes("'provider_restricted', ?3, ?1, ?4")) return st
+                return {
+                  bind: (...a: unknown[]) => ({
+                    run: async () => {
+                      expect(await sync(env, t.tenantId, "super_admin")).toMatchObject({ state: "synced", changed: false })
+                      return st.bind(...a).run()
+                    },
+                  }),
+                }
+              },
+            },
+    }) as Env
+    mockFaults.apiKey = "API_KEY_DISABLED"
+    expect(await sync(slow, t.tenantId, "system")).toEqual({ state: "failed", code: "KEY_ROTATING" })
+    expect((await conn(t.vault)).onboarding_state).toBe("connected")
+    expect(await env.DB.prepare("SELECT onboarding_state, last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(t.tenantId).first()).toEqual({ onboarding_state: "connected", last_error_code: null })
+  })
+
+  it("a list that caps its pages without saying so is still walked to the seller", async () => {
+    const t = await seedRotatable("balap3")
+    mockFaults.apiKey = "API_KEY_DISABLED"
+    expect(await sync(env, t.tenantId, "system")).toMatchObject({ state: "restricted" })
+    // 50 rows a page whatever `size` was asked, no `size` or `totalPages` in the answer.
+    const all = [...Array.from({ length: 60 }, (_, i) => ({ sellerId: `S-${i}`, externalUserId: `lain-${i}`, active: true })), { sellerId: t.sellerId, externalUserId: t.tenantId, active: true }]
+    const spy = vi.spyOn(PartnerClient.prototype, "list").mockImplementation(async (f = {}) => ({ kind: "ok", status: 200, data: { sellers: all.slice(((f.page ?? 1) - 1) * 50, (f.page ?? 1) * 50), total: all.length } }) as never)
+    try {
+      expect(await sync(env, t.tenantId, "super_admin")).toMatchObject({ state: "synced" })
+      expect(spy).toHaveBeenCalledTimes(2)
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
 

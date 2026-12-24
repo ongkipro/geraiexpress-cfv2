@@ -103,7 +103,8 @@ const TiketPage = lazyPage(() => import("./routes/tiket/page"), "TiketPage")
 // Route table for the app SPA. Feature tasks add their routes under src/routes/** and register them here.
 export interface Me {
   user: { id: string; name: string; email: string }
-  membership: { tenantId: string; tenantName: string; tenantSlug: string; role: "gerai_admin" | "cashier" } | null
+  /** `active: false`: the gerai waits for review, or was rejected and is being corrected (no workspace yet). */
+  membership: { tenantId: string; tenantName: string; tenantSlug: string; role: "gerai_admin" | "cashier"; active: boolean } | null
 }
 
 const rootRoute = createRootRoute({ component: Outlet, notFoundComponent: NotFound })
@@ -291,11 +292,13 @@ const aturSandiRoute = createRoute({ getParentRoute: () => rootRoute, path: "/at
 const daftarRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/daftar",
-  // Signed out: the wizard ends with the account step. Signed in without a gerai: it ends with the application. A
-  // member of a gerai (owner or Kasir) goes to the workspace instead.
+  // Signed out: the wizard ends with the account step. Signed in without a gerai, or with a rejected application: it
+  // ends with the (corrected) application. A member of an active gerai (owner or Kasir) goes to the workspace; one whose
+  // gerai is under review or suspended has nothing to fill in: the page sends them to `/daftar/status` once it has read
+  // the application (the same read that prefills a rejected one).
   beforeLoad: async () => {
     const me = await api<Me>("/auth/me").catch(() => null)
-    if (me?.membership) throw redirect({ to: "/" })
+    if (me?.membership?.active) throw redirect({ to: "/" })
     return { signedIn: Boolean(me) }
   },
   component: DaftarPage,

@@ -1,6 +1,6 @@
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { dispatchDue } from "../../src/email/mailer"
 import { renderTemplate } from "../../src/email/templates"
@@ -481,6 +481,24 @@ describe("registration read-back safety (final Carbon pass, M2A #5)", () => {
     expect(r).toMatchObject({ state: "registration_pending", code: "NOT_FOUND_ON_READBACK" })
     const conn = await vaultFor(env, tenantId).connectionView(tenantId)
     expect(conn).toMatchObject({ ok: true, value: { hasKey: false } })
+  })
+
+  it("a seller on a later page of an unfiltered list is adopted, never taken for not created and registered again", async () => {
+    const { reconcileRegistration } = await import("../../src/onboarding/service")
+    const { PartnerClient } = await import("@gx/mengantar-sdk")
+    const { partnerClient } = await import("../../src/mengantar/factory")
+    const { tenantId } = await submit("bacalanjut", "bacalanjut@contoh.test")
+    await vaultFor(env, tenantId).migrate(tenantId)
+    await vaultFor(env, tenantId).recordOnboarding(tenantId, { environment: "sandbox", state: "registration_unknown", externalUserId: tenantId })
+    const reg = await partnerClient(env).register({ name: "Baca", email: "bacalanjut@contoh.test", phone: "081200000000", externalUserId: tenantId })
+    if (reg.kind !== "ok") throw new Error("mock register failed")
+    const all = [...Array.from({ length: 60 }, (_, i) => ({ sellerId: `S-${i}`, externalUserId: `lain-${i}`, active: true })), { sellerId: reg.data.sellerId, externalUserId: tenantId, active: true }]
+    const spy = vi.spyOn(PartnerClient.prototype, "list").mockImplementation(async (f = {}) => ({ kind: "ok", status: 200, data: { sellers: all.slice(((f.page ?? 1) - 1) * 50, (f.page ?? 1) * 50), total: all.length } }) as never)
+    try {
+      expect(await reconcileRegistration(env, tenantId, Date.now())).toEqual({ state: "connected" })
+    } finally {
+      spy.mockRestore()
+    }
   })
 })
 

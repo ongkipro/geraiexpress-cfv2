@@ -211,7 +211,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const m = await loadMembership(c.env, s)
     return ok({
       user: { id: s.user.id, name: s.user.name, email: s.user.email },
-      membership: m ? { tenantId: m.tenantId, tenantName: m.tenantName, tenantSlug: m.tenantSlug, role: m.role } : null,
+      membership: m ? { tenantId: m.tenantId, tenantName: m.tenantName, tenantSlug: m.tenantSlug, role: m.role, active: m.active } : null,
     })
   })
 
