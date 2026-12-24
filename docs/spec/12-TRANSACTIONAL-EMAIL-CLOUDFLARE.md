@@ -47,7 +47,8 @@ No receipts, shipment updates or promotions by email (receipts go to WhatsApp li
    still waiting for review (spec 05 §2 Cleanup).
 2. `dispatchDue(env)` (`apps/worker/src/email/mailer.ts`) claims due rows with a 60 s lease — a row left `sending`
    by a crash is claimed again once its lease expires — and `sendOne` (the only caller of `env.EMAIL.send`) builds
-   subject, `text` **and** `html` from the Indonesian template, sends, and records the result. It runs from the `*/5`
+   subject, `text` **and** `html` from the Indonesian template, sends, and records the result: `sent` always, any other state only while the row is still `sending`, so a
+   row withdrawn during the send (`SUPERSEDED`) is not counted as a failure. It runs from the `*/5`
    Cron and through `waitUntil` right after an enqueue.
 3. Retry: transient errors back off (30 s, 2 min, 5 min; max 4 attempts) and **never after `expires_at`** (an expired
    OTP is not sent; the user requests a new one). `E_RECIPIENT_SUPPRESSED` and hard bounces are terminal and shown as

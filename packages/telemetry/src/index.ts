@@ -6,13 +6,11 @@ export type Severity = "debug" | "info" | "warn" | "error"
 
 /** Event names and their bounded label sets (OBSERVABILITY.md "Operator decisions and signals"). */
 export const EVENTS = {
-  "http.request": ["context", "route", "status_class"],
   "shipment.issue": ["outcome", "courier"],
   "webhook.inbox": ["outcome"],
   "finance.sync": ["outcome"],
   "mengantar.public_api": ["route", "status", "outcome"],
   "mengantar.partner_api": ["route", "status", "outcome"],
-  "discount.verification": ["state"],
   "email.outbox": ["template", "outcome"],
   "auth.otp": ["outcome"],
   "hostname.lifecycle": ["state"],
@@ -24,11 +22,6 @@ export const EVENTS = {
 
 export type EventName = keyof typeof EVENTS
 type Labels<E extends EventName> = { [K in (typeof EVENTS)[E][number]]?: string | number }
-
-export const OUTCOMES = {
-  "shipment.issue": ["issued", "unpaid_hold", "reconciliation_needed", "failed"],
-  "mengantar.public_api": ["ok", "ip_not_allowed", "unauthorized", "forbidden", "rate_limited", "timeout", "error"],
-} as const
 
 const SENSITIVE_KEY = /(pass(word)?|secret|token|api[_-]?key|apikey|authorization|cookie|otp|code_plain|pepper|kek|signature|session|raw_?body|^body$|phone|^hp$|whatsapp|email_plain|npwp|link|^to$|^email$)/i
 // Value patterns redacted wherever they appear (free text, URLs, error messages).
@@ -134,9 +127,9 @@ export function emit<E extends EventName>(
 
 // -------------------------------------------------------------------------------------------------------------
 // Public API anomaly signals (spec 10 §4.4, OBSERVABILITY.md "Is a seller key being misused?"). Pure evaluators:
-// callers (Mengantar SDK wrapper, scheduled checks) supply counts; tenant ids stay in attributes, never in keys.
+// callers (Mengantar SDK wrapper, scheduled checks) supply counts; tenant ids never go into alert keys.
 
-export type PublicApiOutcome = (typeof OUTCOMES)["mengantar.public_api"][number]
+export type PublicApiOutcome = "ok" | "ip_not_allowed" | "unauthorized" | "forbidden" | "rate_limited" | "timeout" | "error"
 
 /** Maps a Mengantar Public API HTTP result to the bounded outcome label. */
 export function publicApiOutcome(status: number | null, bodyCode?: string | null): PublicApiOutcome {
@@ -153,7 +146,6 @@ export interface AnomalyAlert {
   key: string
   severity: "warn" | "error"
   text: string
-  attrs: Record<string, unknown>
 }
 
 /** Any Public API `403 IP_NOT_ALLOWED` alerts immediately (DEC-232). */
@@ -163,32 +155,13 @@ export function ipNotAllowedAlert(count: number, route: string): AnomalyAlert | 
     key: "public_api_ip_not_allowed",
     severity: "error",
     text: `Mengantar menolak ${count} panggilan Public API dengan IP_NOT_ALLOWED (rute ${route}). Rute ini mungkin perlu lewat relay (spec 10 §6).`,
-    attrs: { count, route },
   }
 }
 
+/** 401/403 answers for one tenant in an hour that count as a spike (a floor against low-volume noise). */
 export const AUTH_SPIKE_MIN = 5
-/** 401/403 spike for one tenant within the window (default floor 5 to avoid low-volume noise). */
-export function authFailureSpikeAlert(tenantId: string, failures: number, min = AUTH_SPIKE_MIN): AnomalyAlert | null {
-  if (failures < min) return null
-  return {
-    key: "public_api_auth_spike",
-    severity: "warn",
-    text: `Lonjakan penolakan 401/403 dari Mengantar untuk satu gerai (${failures} dalam 1 jam). Periksa kunci seller; rotasi bila perlu.`,
-    attrs: { tenantId, failures },
-  }
-}
 
 export const VOLUME_SPIKE_FACTOR = 3
 export const VOLUME_SPIKE_MIN = 20
 /** Issue volume in the last hour above 3× the tenant's 7-day hourly baseline (floor 20 issues/hour). */
-export function issueVolumeSpikeAlert(tenantId: string, lastHour: number, baselineHourly: number): AnomalyAlert | null {
-  if (lastHour < VOLUME_SPIKE_MIN) return null
-  if (lastHour <= VOLUME_SPIKE_FACTOR * baselineHourly) return null
-  return {
-    key: "public_api_issue_volume_spike",
-    severity: "warn",
-    text: `Volume penerbitan resi satu gerai ${lastHour}/jam, di atas 3× rata-rata 7 hari (${baselineHourly.toFixed(1)}/jam).`,
-    attrs: { tenantId, lastHour, baselineHourly },
-  }
-}
+export const isIssueVolumeSpike = (lastHour: number, baselineHourly: number): boolean => lastHour >= VOLUME_SPIKE_MIN && lastHour > VOLUME_SPIKE_FACTOR * baselineHourly

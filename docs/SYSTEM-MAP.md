@@ -179,7 +179,7 @@ object, one in `recovery`, or one **ahead** of the deployed code refuses with `T
 | Checkout | `shipmentDetail`, `setShipmentParties`, `recordPayment`, `dispatchShipment`, `reconcileDispatch`, `payUnpaid`, `cancelShipment` |
 | Contacts and media | `contacts`, `receiverScore`, `recordRecipientCodOutcome`, `registerMedia`, `mediaIdsForKeys`, `mediaKey`, `outletQris`, `outletLogo` |
 | Masking and printing | `maskingState`, `maskingSettings`, `saveMaskingSettings`, `revealTrueSender`, `printSettings`, `preparePrint`, `printableList` |
-| Shift and COD payout | `shiftOp`, `payoutOp`, `setReconciledCodCredit` |
+| Shift and COD payout | `shiftOp`, `payoutOp` |
 | Customer display | `customerDisplayOp`, `customerDisplayView` |
 | Paket Massal and Cek Resi | `bulkCreate`, `bulkView`, `bulkList`, `bulkPending`, `bulkApplyCheck`, `bulkEditRow`, `bulkRemoveRow`, `bulkMaterialize`, `bulkDispatch` (serialized), `bulkPay` (atomic), `bulkCancelUnissued`, `trackLookup` |
 | Lists and settings | `shipmentList`, `shipmentCsv`, `dashboard`, `settingsView`, `settingsWrite`, `addNotification`, `listNotifications`, `markNotificationsRead` |

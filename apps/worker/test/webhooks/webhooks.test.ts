@@ -6,7 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hmacSha256Hex } from "../../src/crypto"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
-import { blocksManifestHandover, insertShipment, readShipment, recordCustody } from "../../src/do/gerai-vault/status"
+import { insertShipment, readShipment, recordCustody } from "../../src/do/gerai-vault/status"
 import { hostCache } from "../../src/host/lookup"
 import { mockOrders, mockScan, resetMock } from "../../src/mengantar/mock"
 import { verifySignature } from "../../src/webhooks/verify"
@@ -108,6 +108,11 @@ describe("ingest → inbox → apply (spec 01 §2.7)", () => {
     const a = await t.vault.applyWebhook(t.tenantId, rows[0]!.event_key)
     const b = await t.vault.applyWebhook(t.tenantId, rows[0]!.event_key)
     expect(a.ok && b.ok && [a.value.state, b.value.state]).toEqual(expect.arrayContaining(["noop"]))
+    // Apply latency counts from receipt; a repeated apply has none.
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE webhook_inbox SET state = 'received', received_at = ?", ts - 5_000))
+    const c = await t.vault.applyWebhook(t.tenantId, rows[0]!.event_key, ts)
+    expect(c.ok && c.value.latencyMs).toBe(5_000)
+    expect(b.ok && b.value.latencyMs).toBeUndefined()
     expect((await shipment(t.vault, "d1d2d3d")).status).toBe("delivered")
     const events = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM shipment_events WHERE slug = 'd1d2d3d' AND source = 'webhook'").one().n)
     expect(events).toBe(1)
@@ -223,7 +228,6 @@ describe("status combine in the object (spec 01 §3.6, both orders and after res
     await evictDurableObject(t.vault)
     const k4 = await shipment(t.vault, "k4k4k4k")
     expect(k4.status).toBe("cancelled")
-    expect(blocksManifestHandover(k4.status)).toBe(true)
   })
 
   it("permutation property: random arrival orders of mixed observations and restarts give one stored status", { timeout: 60_000 }, async () => {

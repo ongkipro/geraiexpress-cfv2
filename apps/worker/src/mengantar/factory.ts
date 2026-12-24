@@ -100,20 +100,6 @@ export async function resolvePartnerClient(env: Env, opts: { bypassCache?: boole
   })
 }
 
-export function partnerClient(env: Env): PartnerClient {
-  const mock = env.MENGANTAR_PARTNER_ORIGIN === "mock"
-  if (env.GX_ENV === "production" && env.PARTNER_TRANSPORT !== "relay") throw new Error("production requires PARTNER_TRANSPORT=relay (spec 10 §4.3)")
-  return new PartnerClient({
-    transport: mock ? "direct" : env.PARTNER_TRANSPORT === "relay" ? "relay" : "direct",
-    partnerId: env.MENGANTAR_PARTNER_ID,
-    partnerSecret: env.MENGANTAR_PARTNER_SECRET,
-    partnerOrigin: mock ? "https://mock.mengantar.local" : env.MENGANTAR_PARTNER_ORIGIN,
-    relayUrl: env.PARTNER_RELAY_URL,
-    relaySecret: env.PARTNER_RELAY_SECRET,
-    fetchImpl: partnerObserved(env, mock ? mockFetch : fetch),
-  })
-}
-
 /**
  * Any Partner `403 IP_NOT_ALLOWED` or `403 PARTNER_DEACTIVATED` alerts the owner at once, and so does a 3xx: the
  * relay never follows redirects (spec 10 §4.3), so a redirect means `MENGANTAR_PARTNER_ORIGIN` no longer names the host

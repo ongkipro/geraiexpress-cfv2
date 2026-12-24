@@ -36,6 +36,7 @@ interface Row {
   to_email_encrypted: string | null
   payload_encrypted: string | null
   expires_at: number
+  created_at: number
   attempts: number
 }
 
@@ -50,13 +51,16 @@ async function legalFooter(db: D1Database): Promise<LegalFooter> {
   }
 }
 
-/** Terminal states null the encrypted payload and address in the same statement. */
+/**
+ * Terminal states null the encrypted payload and address in the same statement. A row that is no longer `sending`
+ * (withdrawn, or finished by the next lease holder) keeps its state, except when the mail did go out.
+ */
 function finish(db: D1Database, id: string, state: "sent" | "failed" | "expired" | "suppressed", now: number, code: string | null, messageId: string | null) {
   return db
     .prepare(
       `UPDATE email_outbox SET state = ?2, payload_encrypted = NULL, to_email_encrypted = NULL, lease_until = NULL,
          sent_at = CASE WHEN ?2 = 'sent' THEN ?3 ELSE sent_at END, provider_message_id = ?5, last_error_code = ?4
-       WHERE id = ?1`,
+       WHERE id = ?1 AND (?2 = 'sent' OR state = 'sending')`,
     )
     .bind(id, state, now, code, messageId)
 }
@@ -102,7 +106,7 @@ export async function sendOne(env: MailEnv, row: Row, now: number): Promise<Disp
       env.DB.prepare("UPDATE email_outbox SET attempts = ? WHERE id = ?").bind(attempts, row.id),
       finish(env.DB, row.id, "sent", now, null, res.messageId ?? null),
     ])
-    emit("email.outbox", { template: row.template_id, outcome: "sent" }, { id: row.id, attempts }, { env: env.GX_ENV, now })
+    emit("email.outbox", { template: row.template_id, outcome: "sent" }, { id: row.id, attempts, latencyMs: Date.now() - row.created_at }, { env: env.GX_ENV, now })
     return "sent"
   } catch (err) {
     const code = typeof (err as { code?: unknown })?.code === "string" ? (err as { code: string }).code : "E_UNKNOWN"
@@ -136,13 +140,14 @@ export async function dispatchDue(env: MailEnv, now = Date.now(), limit = 20): P
   const out: Record<DispatchOutcome, number> = { sent: 0, retry: 0, failed: 0, expired: 0, suppressed: 0, skipped: 0 }
   const expired = await expireStatement(env.DB, now).run()
   out.expired += expired.meta.changes ?? 0
+  if (out.expired) emit("email.outbox", { outcome: "expired" }, { rows: out.expired }, { env: env.GX_ENV, now, severity: "warn" })
   const claimed = await env.DB.prepare(
     `UPDATE email_outbox SET state = 'sending', lease_until = ?1
      WHERE id IN (
        SELECT id FROM email_outbox
        WHERE (state = 'queued' AND next_attempt_at <= ?2) OR (state = 'sending' AND lease_until <= ?2)
        ORDER BY next_attempt_at LIMIT ?3)
-     RETURNING id, template_id, to_email_hash, to_email_encrypted, payload_encrypted, expires_at, attempts`,
+     RETURNING id, template_id, to_email_hash, to_email_encrypted, payload_encrypted, expires_at, created_at, attempts`,
   )
     .bind(now + LEASE_MS, now, limit)
     .all<Row>()

@@ -220,9 +220,6 @@ importers:
       cn:
         specifier: 0.5.2
         version: 0.5.2
-      date-fns:
-        specifier: 4.4.0
-        version: 4.4.0
       lucide-react:
         specifier: 1.73.0
         version: 1.73.0(@types/react@19.3.0)(react@19.3.1)
@@ -278,9 +275,6 @@ importers:
       '@gx/web-app':
         specifier: workspace:*
         version: link:../web-app
-      '@tanstack/react-query':
-        specifier: 5.107.1
-        version: 5.107.1(@types/react@19.3.0)(react@19.3.1)
       '@tanstack/react-router':
         specifier: 1.170.46
         version: 1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
@@ -351,9 +345,6 @@ importers:
       '@gx/thermal-print':
         specifier: workspace:*
         version: link:../../packages/thermal-print
-      drizzle-orm:
-        specifier: 0.45.4
-        version: 0.45.4
       hono:
         specifier: 4.13.18
         version: 4.13.18
@@ -364,6 +355,9 @@ importers:
       '@cloudflare/vitest-plugin':
         specifier: 1.8.2
         version: 1.8.2(@types/node@24.19.2)(vitest@4.1.12(@types/node@24.19.2)(vite@8.3.8(@types/node@24.19.2)(esbuild@0.28.2)(jiti@2.7.0)))
+      drizzle-orm:
+        specifier: 0.45.4
+        version: 0.45.4
       typescript:
         specifier: ~6.0.3
         version: 6.0.3

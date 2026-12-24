@@ -2,7 +2,7 @@
 // unit-testable without Mengantar: billable weight per service class, cargo isolation (Non-COD, ≥ 5,000 g and the
 // courier minimum), provider net `N = estimatedSpecialPrice − codFee` (exact integer), observed discount per class,
 // effective cost at `min(assigned, observed)`, and the exact money flow per `cod_fee_mode`.
-import { computeFlow, effectiveCostIdr, MoneyRuleError, observedBpsFromDiscount, type CodFeeMode } from "@gx/domain/money"
+import { computeFlow, effectiveCostIdr, observedBpsFromDiscount, type CodFeeMode } from "@gx/domain/money"
 import { providerWeightKg, rawWeightGram, type Dimensions, type VolumetricDivisor } from "@gx/domain/weight"
 import type { ObservedRate } from "../../do/gerai-vault"
 
@@ -201,4 +201,3 @@ export function medals(cards: QuoteCard[], mode: CodFeeMode): { termurah: string
   }
 }
 
-export { MoneyRuleError }

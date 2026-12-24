@@ -1,5 +1,5 @@
 import { env } from "cloudflare:workers"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { decryptString } from "../../src/crypto/aead"
 import { dispatchDue, LEASE_MS, MAX_ATTEMPTS, RETRY_DELAYS_MS, type MailEnv } from "../../src/email/mailer"
 import { enqueueEmailStatement } from "../../src/email/outbox"
@@ -128,6 +128,36 @@ describe("email outbox + sendMail (TASK-104, spec 12 §3)", () => {
     const second = fakeEmail()
     expect(await dispatchDue(mailEnv(second.binding), T0 + 1)).toMatchObject({ suppressed: 1 })
     expect(second.sent).toHaveLength(0)
+  })
+
+  it("a row withdrawn while it is being sent keeps SUPERSEDED when the send fails, and is `sent` when it went out", async () => {
+    const withdraw = "UPDATE email_outbox SET state = 'expired', payload_encrypted = NULL, to_email_encrypted = NULL, last_error_code = 'SUPERSEDED' WHERE id = ?"
+    const during = (id: string, code: string | null) =>
+      ({ send: async () => { await env.DB.prepare(withdraw).bind(id).run(); if (code) throw Object.assign(new Error(code), { code }); return { messageId: "msg-w" } } }) as unknown as SendEmail
+    await enqueue("w1")
+    await dispatchDue(mailEnv(during("w1", "E_SENDER_NOT_VERIFIED")), T0)
+    expect(await row("w1")).toMatchObject({ state: "expired", last_error_code: "SUPERSEDED" })
+    await enqueue("w2")
+    await dispatchDue(mailEnv(during("w2", null)), T0)
+    expect(await row("w2")).toMatchObject({ state: "sent", last_error_code: null, provider_message_id: "msg-w" })
+  })
+
+  it("the sent event carries the delivery latency; rows expired by the sweep are reported too", async () => {
+    const [lines, warned] = [vi.spyOn(console, "log"), vi.spyOn(console, "warn")]
+    try {
+      const now = Date.now()
+      await enqueue("l1", { now: now - 5_000 })
+      await enqueue("l2", { now: now - 60_000, expiresIn: 1_000 })
+      await dispatchDue(mailEnv(fakeEmail().binding), now)
+      const events = [...lines.mock.calls, ...warned.mock.calls].map((c) => String(c[0])).filter((l) => l.includes('"email.outbox"')).map((l) => JSON.parse(l) as { labels: { outcome: string }; attrs: Record<string, unknown> })
+      const sent = events.find((x) => x.labels.outcome === "sent")!
+      expect(sent.attrs.latencyMs).toBeGreaterThanOrEqual(5_000)
+      expect(sent.attrs.latencyMs).toBeLessThan(35_000)
+      expect(events.find((x) => x.labels.outcome === "expired")?.attrs).toEqual({ rows: 1 })
+    } finally {
+      lines.mockRestore()
+      warned.mockRestore()
+    }
   })
 
   it("permanent request errors fail without retry", async () => {

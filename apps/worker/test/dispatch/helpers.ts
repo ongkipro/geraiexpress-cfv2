@@ -1,8 +1,9 @@
 // Fixtures for checkout/dispatch tests: a connected gerai with an outlet, 20 % rules, a verified sender, a recipient
 // in the destination area, and a frozen quote for one INV.
 import { env, exports } from "cloudflare:workers"
+import { runInDurableObject } from "cloudflare:test"
 import { expect } from "vitest"
-import { partnerClient } from "../../src/mengantar/factory"
+import { resolvePartnerClient } from "../../src/mengantar/factory"
 import { APP, appPost, seedConnected } from "../webhooks/helpers"
 
 export const ORIGIN = "5fc62f5df8f44b34aa4c0d8c"
@@ -11,7 +12,7 @@ export const DEST = "5fc64714f8f44b34aa4cdd60"
 export async function checkoutGerai(slug: string) {
   const t = await seedConnected(slug)
   // A real (mock) seller so POST /order works with this gerai's key.
-  const reg = await partnerClient(env).register({ name: slug, email: `${slug}@seller.test`, phone: "081200000000", externalUserId: t.tenantId })
+  const reg = await (await resolvePartnerClient(env)).register({ name: slug, email: `${slug}@seller.test`, phone: "081200000000", externalUserId: t.tenantId })
   if (reg.kind !== "ok" || !reg.data.apiKey) throw new Error("mock register failed")
   await t.vault.recordOnboarding(t.tenantId, { environment: "sandbox", state: "connected", sellerId: reg.data.sellerId, externalUserId: t.tenantId, apiKey: reg.data.apiKey })
   await t.vault.upsertDefaultOutlet(t.tenantId, { name: slug, areaId: ORIGIN, picPhone: "081200000000", street: "Jl. Dago No. 1" })
@@ -37,3 +38,7 @@ export async function readyInv(t: Awaited<ReturnType<typeof checkoutGerai>>, quo
 
 export const post = (path: string, cookie: string, b: unknown, key?: string) =>
   exports.default.fetch(`${APP}/api/app${path}`, { method: "POST", headers: { "content-type": "application/json", origin: APP, cookie, ...(key ? { "idempotency-key": key } : {}) }, body: JSON.stringify(b) })
+
+/** What a finance sync stores once Mengantar's `/invoices` settles the COD of an INV. */
+export const settleCod = (vault: Awaited<ReturnType<typeof seedConnected>>["vault"], slug: string, amountIdr: number) =>
+  runInDurableObject(vault, (_i, s) => void s.storage.sql.exec("UPDATE shipments SET reconciled_provider_cod_credit_idr = ? WHERE slug = ?", amountIdr, slug))

@@ -8,7 +8,7 @@ import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
 import { appUser } from "../onboarding/helpers"
 import { APP, appGet } from "../webhooks/helpers"
-import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
+import { checkoutGerai, post, readyInv, settleCod } from "../dispatch/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -130,7 +130,7 @@ describe("sender COD payout (spec 03 §1.2)", () => {
     const slug = await codInv(t)
     const notSettled = await post(`/shipments/${slug}/cod-payout`, t.cookie, { amountIdr: 10000, method: "transfer" }, "po-001-xxxx")
     expect(((await notSettled.json()) as { error: { code: string } }).error.code).toBe("COD_NOT_SETTLED")
-    await t.vault.setReconciledCodCredit(t.tenantId, slug, 147500)
+    await settleCod(t.vault, slug, 147500)
     // DEC-241 (Shift Loket deferred): a tunai payout with no open shift is recorded without a shift, then voided back.
     const noShift = await post(`/shipments/${slug}/cod-payout`, t.cookie, { amountIdr: 10000, method: "tunai" }, "po-002-xxxx")
     expect(noShift.status).toBe(200)
@@ -175,7 +175,7 @@ describe("sender COD payout (spec 03 §1.2)", () => {
     const k = await cashier(t.tenantId, "kasir.payout@contoh.test")
     await post("/shift/open", k.cookie, { openingFloatIdr: 200000 })
     expect(((await (await post(`/shipments/${slug}/cod-payout`, k.cookie, { amountIdr: 1000, method: "tunai" }, "kp-001-xxxx")).json()) as { error: { code: string } }).error.code).toBe("OWNER_ONLY")
-    await t.vault.setReconciledCodCredit(t.tenantId, slug, 147500)
+    await settleCod(t.vault, slug, 147500)
     await env.DB.prepare("SELECT 1").run()
     // Owner enables `Kasir boleh bayar COD` (stored in tenant_settings; TASK-310 adds the screen).
     const { runInDurableObject } = await import("cloudflare:test")

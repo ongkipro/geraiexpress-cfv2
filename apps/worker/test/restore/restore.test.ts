@@ -2,7 +2,7 @@
 // restart with its undo, the repair and the release. Bookmarks are faked (`helpers.ts`).
 import { env, exports } from "cloudflare:workers"
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import { consumeBulkBatch, type BulkMessage } from "../../src/bulk/service"
 import { exportAll } from "../../src/cron/backup"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
@@ -132,7 +132,8 @@ describe("hold", () => {
     expect(await restoreCall(admin, "plhtahan", "release")).toMatchObject({ status: 200, data: { state: "released", status: "active" } })
     expect(await tenantStatus(t.tenantId)).toBe("active")
     expect((await t.vault.shipmentDetail(t.tenantId, inv, "x")).ok).toBe(true)
-    expect(await runInDurableObject(t.vault, (_i, s) => s.storage.getAlarm())).not.toBeNull()
+    // While a due alarm's handler runs, `getAlarm` answers null for a moment.
+    await vi.waitFor(async () => expect(await runInDurableObject(t.vault, (_i, s) => s.storage.getAlarm())).not.toBeNull(), { timeout: 3_000 })
     // The snapshot holds customer data: it goes 35 days after the release, like the daily files.
     await exportAll(env, later)
     expect(await env.BUCKET.head(row.snapshot_key!)).toBeNull()

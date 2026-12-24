@@ -38,7 +38,7 @@ describe("emit", () => {
   })
 })
 
-import { authFailureSpikeAlert, ipNotAllowedAlert, issueVolumeSpikeAlert, publicApiOutcome } from "../src/index"
+import { ipNotAllowedAlert, isIssueVolumeSpike, publicApiOutcome } from "../src/index"
 
 describe("redaction bypasses (Carbon TASK-110 #2)", () => {
   it.each([
@@ -91,11 +91,9 @@ describe("Public API anomaly signals (spec 10 §4.4)", () => {
     expect(ipNotAllowedAlert(0, "/order")).toBeNull()
     expect(ipNotAllowedAlert(1, "/order")?.key).toBe("public_api_ip_not_allowed")
   })
-  it("auth spike and volume spike respect floors and the 3× baseline", () => {
-    expect(authFailureSpikeAlert("t", 4)).toBeNull()
-    expect(authFailureSpikeAlert("t", 5)?.attrs).toEqual({ tenantId: "t", failures: 5 })
-    expect(issueVolumeSpikeAlert("t", 19, 1)).toBeNull()
-    expect(issueVolumeSpikeAlert("t", 30, 10)).toBeNull()
-    expect(issueVolumeSpikeAlert("t", 31, 10)?.key).toBe("public_api_issue_volume_spike")
+  it("a volume spike respects the floor and the 3× baseline", () => {
+    expect(isIssueVolumeSpike(19, 1)).toBe(false)
+    expect(isIssueVolumeSpike(30, 10)).toBe(false)
+    expect(isIssueVolumeSpike(31, 10)).toBe(true)
   })
 })

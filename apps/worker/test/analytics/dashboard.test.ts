@@ -8,7 +8,7 @@ import { resetMock } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
-import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
+import { checkoutGerai, post, readyInv, settleCod } from "../dispatch/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -84,7 +84,7 @@ describe("dashboard", () => {
     await post(`/shipments/${s}/dispatch`, t.cookie, {})
     const before = ((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi
     expect(before.cash_profit_idr).toBe(0)
-    await t.vault.setReconciledCodCredit(t.tenantId, s, 147500)
+    await settleCod(t.vault, s, 147500)
     // Reconciled, but the counter still owes packing (K = 3.000): still not realised.
     expect(((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi.cash_profit_idr).toBe(0)
     await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, `cod-${s}`)
