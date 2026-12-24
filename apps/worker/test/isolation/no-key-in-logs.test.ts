@@ -9,7 +9,7 @@ import { rotateSellerKey } from "../../src/do/gerai-vault/credentials/rotation"
 import { insertShipment } from "../../src/do/gerai-vault/status"
 import { decryptString } from "../../src/crypto/aead"
 import { hostCache } from "../../src/host/lookup"
-import { mockFaults, mockOrders, resetMock } from "../../src/mengantar/mock"
+import { mockFaults, mockOrders, mockScan, resetMock } from "../../src/mengantar/mock"
 import { runDiscountVerifier } from "../../src/pricing/rules"
 import { adminSession, ownerPost, submit } from "../onboarding/helpers"
 import { configureWebhook, deliver } from "../webhooks/helpers"
@@ -36,14 +36,14 @@ describe("no raw Mengantar key in logs (M2 exit gate)", () => {
     const keyOf = async () => decryptString(env.KEK_SECRET, await runInDurableObject(vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ encrypted_api_key: string }>("SELECT encrypted_api_key FROM mengantar_connections").one().encrypted_api_key), `seller-key:${s.tenantId}`)
     const keys = new Set<string>([await keyOf()])
 
-    // Polling with a provider 404 and a normal order.
+    // Polling with an order Mengantar does not list and a normal order.
     await runInDurableObject(vault, (_i: GeraiVaultDO, st) => {
       st.storage.transactionSync(() => {
         insertShipment(st.storage.sql, { tenantId: s.tenantId, slug: "k1k1k1k", courierCode: "JNE", orderCode: "ORD-k1", awb: "JNEKEY1", status: "ready_for_pickup" }, Date.now())
         insertShipment(st.storage.sql, { tenantId: s.tenantId, slug: "k2k2k2k", courierCode: "JNE", orderCode: "ORD-k2", awb: "JNEMISSING", status: "ready_for_pickup" }, Date.now())
       })
     })
-    mockOrders.set("JNEKEY1", { cnote_no: "JNEKEY1", ORDER_ID: "ORD-k1", statusCategory: "ON DELIVERY", history: [{ date: "15-11-2026 10:00", statusCategory: "ON DELIVERY" }] })
+    mockOrders.set("JNEKEY1", { cnote_no: "JNEKEY1", ORDER_ID: "ORD-k1", status: "ON DELIVERY", history: [mockScan("JNE", "ON DELIVERY", "15-11-2026 10:00")] })
     await vault.pollStatus(s.tenantId)
     // Discount verifier (estimate with the key in the path).
     await runDiscountVerifier(env, Date.now() + 16 * 60_000)

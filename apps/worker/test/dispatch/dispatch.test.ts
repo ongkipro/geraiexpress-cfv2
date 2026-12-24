@@ -262,6 +262,40 @@ describe("dispatch (ADR-0004 §1)", () => {
     expect((await detail(t.cookie, slug)).shipment).toMatchObject({ status: "ready_for_pickup", payment_sync_state: "provider_paid_estimated" })
   })
 
+  it("an order the courier refused (200, status error) is not a balance hold: no second order, reason in the journal only, Batalkan deletes it", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("tolakkurir")
+    for (const quote of [{}, { mode: "buyer_bears_fee", codGoodsIdr: 100_000 }]) {
+      const slug = await readyInv(t, quote)
+      mockFaults.order = "courier_refused"
+      const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+      expect(r.status).toBe(422)
+      expect(((await r.json()) as { error: { code: string } }).error.code).toBe("PROVIDER_REJECTED")
+      const s = (await detail(t.cookie, slug)).shipment
+      expect(s).toMatchObject({ dispatch_state: "failed", status: "draft", payment_sync_state: "unissued", awb_number: null, dispatch_error: "Mengantar menolak kiriman: kurir menolak kiriman ini sehingga resi tidak terbit. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain." })
+      const err = await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec<{ error: string }>("SELECT error FROM dispatch_journal WHERE slug = ?", slug).one().error)
+      expect(err).toBe("COURIER_REFUSED: HTTP_200 status=error Destination is not covered by this service, contact 08xx-xxxx-7890")
+      const creates = mockSeller.createCalls
+      expect(((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { error: { code: string } }).error.code).toBe("REFUSED_ORDER_OPEN")
+      expect(mockSeller.createCalls).toBe(creates)
+      const balance = mockSeller.balanceIdr
+      expect(((await (await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "ditolak kurir" })).json()) as { data: { state: string } }).data.state).toBe("cancelled")
+      expect(mockSeller.balanceIdr).toBe(balance)
+      expect([...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!.isDeleted).toBe(true)
+    }
+  })
+
+  it("an order without an AWB that is not reported unpaid is read back, never filed as waiting for balance or sent again", async () => {
+    const t = await checkoutGerai("resimenyusul")
+    const slug = await readyInv(t)
+    mockFaults.order = "awb_pending"
+    const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    expect(((await r.json()) as { error: { code: string } }).error.code).toBe("RECONCILIATION_PENDING")
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "reconciliation_needed" })
+    ;[...mockCreated.values()][0]!.cnote_no = "JT9999000222"
+    expect(((await (await post(`/shipments/${slug}/reconcile`, t.cookie, {})).json()) as { data: { state: string; awb: string } }).data).toMatchObject({ state: "issued", awb: "JT9999000222" })
+    expect(mockSeller.createCalls).toBe(1)
+  })
+
   it("not ready: COD needs a verified WhatsApp; missing parties are listed in Indonesian", async () => {
     const t = await checkoutGerai("siapsatu")
     const f = await post("/quotes/freeze", t.cookie, { destinationAreaId: "5fc64714f8f44b34aa4cdd60", weightGram: 1000, mode: "none", serviceCode: "JT" })
@@ -370,6 +404,41 @@ describe("cancellation", () => {
     const resolved = await post(`/shipments/${b}/cancel`, t.cookie, { reason: "batal" })
     expect(((await resolved.json()) as { data: { state: string } }).data.state).toBe("cancelled")
     expect(mockSeller.deleteCalls).toBe(calls) // resolved by read-back, DELETE not re-sent
+  })
+
+  it("deletedCount decides: 1 finishes without a read-back, 0 (skipped) keeps the INV although Mengantar answered success", async () => {
+    const t = await checkoutGerai("batalhitung")
+    const a = await readyInv(t)
+    await post(`/shipments/${a}/dispatch`, t.cookie, {})
+    mockFaults.readBack = "timeout" // still armed after the cancel: nothing was read back
+    expect(((await (await post(`/shipments/${a}/cancel`, t.cookie, { reason: "batal" })).json()) as { data: { state: string } }).data.state).toBe("cancelled")
+    expect(mockFaults.readBack).toBe("timeout")
+    mockFaults.readBack = undefined
+    const b = await readyInv(t)
+    await post(`/shipments/${b}/dispatch`, t.cookie, {})
+    // The courier canceled it, but its tracking does not show "before pickup": Mengantar skips the delete.
+    Object.assign([...mockCreated.values()].find((o) => o.destinationMark === b.toUpperCase())!, { status: "CANCELED", statusCategory: "CANCELED" })
+    const res = await post(`/shipments/${b}/cancel`, t.cookie, { reason: "batal" })
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("CANCEL_REFUSED")
+    expect((await detail(t.cookie, b)).shipment).toMatchObject({ dispatch_state: "issued" })
+  })
+
+  it("an order already deleted at Mengantar is cancelled by the empty read-back; a refused DELETE with an empty one stays unknown", async () => {
+    const t = await checkoutGerai("batalkosong")
+    const orderOf = (slug: string) => [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!
+    const a = await readyInv(t)
+    await post(`/shipments/${a}/dispatch`, t.cookie, {})
+    orderOf(a).isDeleted = true // deleted in Mengantar's own dashboard
+    expect(((await (await post(`/shipments/${a}/cancel`, t.cookie, { reason: "batal" })).json()) as { data: { state: string } }).data.state).toBe("cancelled")
+    const b = await readyInv(t)
+    await post(`/shipments/${b}/dispatch`, t.cookie, {})
+    orderOf(b).isDeleted = true
+    mockFaults.deleteOrder = "refused"
+    expect(((await (await post(`/shipments/${b}/cancel`, t.cookie, { reason: "batal" })).json()) as { error: { code: string } }).error.code).toBe("CANCEL_UNKNOWN")
+    // The refused DELETE is sent again; now nothing matches and nothing is listed: deleted.
+    const calls = mockSeller.deleteCalls
+    expect(((await (await post(`/shipments/${b}/cancel`, t.cookie, { reason: "batal" })).json()) as { data: { state: string } }).data.state).toBe("cancelled")
+    expect(mockSeller.deleteCalls).toBe(calls + 1)
   })
 })
 

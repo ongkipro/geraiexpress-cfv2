@@ -151,6 +151,8 @@ export function setParties(sql: SqlStorage, slug: string, p: { senderId?: unknow
 export function readyToDispatch(sql: SqlStorage, slug: string, now: number): { ok: true; s: ShipmentRow & Record<string, SqlStorageValue>; q: QuoteRow; sender: SenderRow; recipient: RecipientRow } | { ok: false; error: DispatchError } {
   const s = readShipment(sql, slug) as (ShipmentRow & Record<string, SqlStorageValue>) | null
   if (!s) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
+  // The refused order still exists at Mengantar under this INV: a second one would make every read-back ambiguous.
+  if (s.mengantar_order_code && ["draft", "failed"].includes(String(s.dispatch_state))) return { ok: false, error: { status: 409, code: "REFUSED_ORDER_OPEN", message: "Kurir sudah menolak INV ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain." } }
   const q = latestQuote(sql, slug)
   if (!q) return { ok: false, error: { status: 409, code: "NO_QUOTE", message: "Ongkir belum dihitung." } }
   if (q.expires_at < now) return { ok: false, error: { status: 409, code: "QUOTE_EXPIRED", message: "Ongkir sudah kedaluwarsa. Cek ongkir lagi." } }
@@ -207,8 +209,24 @@ export { pickupVolume }
 export type OrderOutcome =
   | { kind: "issued"; item: OrderItem; batchId: string | null; batchCode: string | null }
   | { kind: "unpaid"; item: OrderItem; batchId: string | null; batchCode: string | null }
-  | { kind: "rejected"; code: string; message: string; detail?: string }
+  /** `order` is set when Mengantar created the order and the courier refused it: it must be deleted there. */
+  | { kind: "rejected"; code: string; message: string; detail?: string; order?: { item: OrderItem; batchId: string | null; batchCode: string | null } }
   | { kind: "ambiguous"; reason: string }
+
+/**
+ * What one Mengantar order says about the issue (docs "Read the result"): an AWB = issued; `status: "error"` = the
+ * courier refused it (never charged, a top-up cannot issue it); `isPaid: false` = waiting for balance. Anything else
+ * without an AWB is not known yet and is read back.
+ */
+export function outcomeOf(item: OrderItem, batchId: string | null, batchCode: string | null): OrderOutcome {
+  if (item.cnote_no) return { kind: "issued", item, batchId, batchCode }
+  if ([item.status, item.statusCategory].some((v) => v?.trim().toLowerCase() === "error")) {
+    const reason = typeof item.error === "string" ? providerReason({ message: item.error }) : ""
+    return { kind: "rejected", code: "COURIER_REFUSED", message: "kurir menolak kiriman ini sehingga resi tidak terbit. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain.", detail: `HTTP_200 status=error ${reason}`.trim(), order: { item, batchId, batchCode } }
+  }
+  if (item.isPaid === false) return { kind: "unpaid", item, batchId, batchCode }
+  return { kind: "ambiguous", reason: "order exists without an AWB and is not reported unpaid" }
+}
 
 /** Records a known outcome on the shipment + journal (inside `transactionSync`). */
 export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: OrderOutcome, frozenCodFee: number, now: number): void {
@@ -239,7 +257,13 @@ export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: O
   }
   if (out.kind === "rejected") {
     // The shipment shows Indonesian copy only (AGENTS §2); the English code and provider text stay in the journal.
-    setDispatchStatus(sql, slug, "draft", now, { dispatch_state: "failed", dispatch_error: `Mengantar menolak kiriman: ${out.message}`.slice(0, 300) })
+    setDispatchStatus(sql, slug, "draft", now, {
+      dispatch_state: "failed",
+      dispatch_error: `Mengantar menolak kiriman: ${out.message}`.slice(0, 300),
+      ...(out.order
+        ? { mengantar_order_item_id: out.order.item._id ?? null, mengantar_order_code: out.order.item.ORDER_ID ?? null, mengantar_batch_object_id: out.order.batchId, mengantar_batch_code: out.order.batchCode, payment_sync_state: "unissued" }
+        : {}),
+    })
     sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", `${out.code}: ${out.detail ?? out.message}`.slice(0, 300), now, key)
     return
   }

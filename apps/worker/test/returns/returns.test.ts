@@ -5,7 +5,7 @@ import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { resetMock } from "../../src/mengantar/mock"
+import { mockCreated, mockScan, resetMock } from "../../src/mengantar/mock"
 import { recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
@@ -89,5 +89,32 @@ describe("Meja Retur", () => {
     await post(`/shipments/${fresh}/payment`, t.cookie, { method: "qris" }, `rt2-${fresh}`)
     await post(`/shipments/${fresh}/dispatch`, t.cookie, {})
     expect(((await (await post("/returns/intake", t.cookie, { code: fresh, condition: "baik" })).json()) as { error: { code: string } }).error.code).toBe("NOT_SENT")
+  })
+
+  it("a COD refusal counts once whichever comes first, the Meja Retur scan or Mengantar's return", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("returcod")
+    const rts = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ n: number }>("SELECT cod_rts_count AS n FROM recipient_contacts WHERE id = ?", t.recipient).one().n)
+    const issue = async () => {
+      const slug = await readyInv(t, { mode: "buyer_bears_fee", codGoodsIdr: 100_000 })
+      const awb = ((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { awb: string } }).data.awb
+      return { slug, awb, order: [...mockCreated.values()].find((o) => o.cnote_no === awb)! }
+    }
+    const scan = (awb: string) => post("/returns/intake", t.cookie, { code: awb, condition: "baik" })
+    // Scan first: the parcel was only in transit for Mengantar.
+    const a = await issue()
+    Object.assign(a.order, { status: "ON DELIVERY", history: [mockScan("JT", "ON DELIVERY", "15-11-2026 10:00")] })
+    await t.vault.syncShipmentStatus(t.tenantId, a.slug)
+    expect((await scan(a.awb)).status).toBe(200)
+    expect(await rts()).toBe(1)
+    Object.assign(a.order, { status: "RTS", history: [...a.order.history, mockScan("JT", "RTS", "16-11-2026 10:00")] })
+    await t.vault.syncShipmentStatus(t.tenantId, a.slug)
+    expect(await rts()).toBe(1)
+    // Mengantar first, then the scan.
+    const b = await issue()
+    Object.assign(b.order, { status: "RTS", history: [mockScan("JT", "RTS", "16-11-2026 10:00")] })
+    await t.vault.syncShipmentStatus(t.tenantId, b.slug)
+    expect(await rts()).toBe(2)
+    expect((await scan(b.awb)).status).toBe(200)
+    expect(await rts()).toBe(2)
   })
 })

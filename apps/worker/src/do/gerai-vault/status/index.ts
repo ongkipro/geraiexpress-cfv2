@@ -1,7 +1,9 @@
 // Shipment status inside the tenant object (spec 01 §2.7, §3). Synchronous SQL helpers: callers run them inside
 // `transactionSync` so the observation, the history row, the projection and the `shipment_index` outbox row commit
 // together.
-import { combine, CUSTODY_LEVEL, keyOf, compareKeys, reduceCustody, type CustodyStage, type EffectiveStatus, type ProviderObservation, type ProviderStatus, PROVIDER_RANK } from "@gx/domain/status"
+import { combine, CUSTODY_LEVEL, keyOf, compareKeys, reduceCustody, type CustodyStage, type EffectiveStatus, type ProviderObservation, type ProviderStatus, PROVIDER_RANK, mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
+import type { OrderItem } from "@gx/mengantar-sdk"
+import { redactString } from "@gx/telemetry"
 import { enqueueOutbox } from "../core/outbox"
 
 export type ShipmentRow = {
@@ -104,6 +106,62 @@ function publishIndex(sql: SqlStorage, s: ShipmentRow, now: number): void {
   enqueueOutbox(sql, "shipment_index", s.slug, s.index_version, { awb_number: s.awb_number, courier_code: s.courier_code, status: s.status, created_at: s.created_at, updated_at: s.updated_at }, now)
 }
 
+/** COD outcome of a terminal effective status (recipient risk counters, spec 01 §2.6); null while still open. */
+export const codOutcomeOf = (status: string | null): "delivered" | "rts" | null => (status === "delivered" ? "delivered" : status && (status.startsWith("rts_") || status === "provider_returned") ? "rts" : null)
+
+export type PolledEntry = {
+  /** Provider text, `DD-MM-YYYY HH:mm` WIB. */
+  date: string
+  /** Null when the date cannot be read: shown in Cek Resi, never recorded. */
+  eventAt: number | null
+  /** What the entry itself says: a category or the courier's own code; null when it has neither (iDexpress). */
+  code: string | null
+  /** `code`, or the order's category on the newest entry when its code is no category. */
+  category: string | null
+  /** The courier's sentence without phone numbers or the receiver's name. */
+  text: string | null
+  mapped: ProviderStatus | null
+}
+export type PolledOrder = { entries: PolledEntry[]; current: { category: string; mapped: ProviderStatus; eventAt: number; timeText: string; fromHistory: boolean } | null }
+
+const short = (v: string | null | undefined, max: number) => v?.trim().slice(0, max) || null
+/** Courier sentences can carry a phone number or the receiver's name (JNE `DELIVERED TO [NAME | …]`). */
+const courierText = (v: string | null | undefined) =>
+  short(v && redactString(v).replace(/(DELIVERED TO \[)[^|\]]*/gi, "$1PENERIMA ").replace(/(diterima oleh)\s+[^.,;|[(]+/gi, "$1 penerima"), 240)
+
+/**
+ * A `GET /order` answer as observations. The live shape (production, 2026-12-24): history entries carry `date`, `desc`
+ * and a courier `code` that is only sometimes a category, and the current category is the order's own `status`. So the
+ * newest entry takes the order's category when its own code is not one; every other non-category code is history-only.
+ * Only `date`, `desc` and `code` are read: the other history keys are personal data.
+ */
+export function readPolledOrder(order: OrderItem | null, now: number): PolledOrder {
+  const category = short(order?.statusCategory ?? order?.status, 64)
+  const mapped = mapMengantarCategory(category)
+  const raw = (order?.history ?? []).filter((h) => h.date)
+  const times = raw.map((h) => {
+    const at = parseJakartaMinute(h.date!)
+    return at === null ? null : Math.min(at, now)
+  })
+  const newestAt = times.reduce<number | null>((m, t) => (t !== null && (m === null || t >= m) ? t : m), null)
+  const newest = newestAt === null ? -1 : times.lastIndexOf(newestAt)
+  const entries = raw.map((h, i): PolledEntry => {
+    const own = short(h.statusCategory ?? h.code ?? h.status, 64)
+    const cat = i === newest && mapped && !mapMengantarCategory(own) ? category : own
+    let status = mapMengantarCategory(cat)
+    // A return leg also ends with a "delivered" scan: a terminal entry counts only when the order itself says so.
+    if (status && ["delivered", "cancelled", "lost"].includes(status) && category && mapped !== status) status = null
+    return { date: h.date!, eventAt: times[i] ?? null, code: own, category: cat, text: courierText(h.desc ?? h.status), mapped: status }
+  })
+  if (!category || !mapped) return { entries, current: null }
+  if (newestAt !== null) return { entries, current: { category, mapped, eventAt: newestAt, timeText: raw[newest]!.date!, fromHistory: true } }
+  // Fallback without a dated entry. `lastStatusChange` is sometimes WIB written with a `Z`: a future value is one.
+  const changedAt = Date.parse(order?.lastStatusChange ?? "")
+  if (!Number.isFinite(changedAt)) return { entries, current: null }
+  const eventAt = Math.min(changedAt > now ? changedAt - 7 * 3600_000 : changedAt, now)
+  return { entries, current: { category, mapped, eventAt, timeText: order!.lastStatusChange!, fromHistory: false } }
+}
+
 export type ObservationSource = "webhook" | "poll" | "local"
 
 /** Re-derives the effective status from both projections; republishes `shipment_index` only when it changed. */
@@ -112,10 +170,12 @@ function project(sql: SqlStorage, before: ShipmentRow, next: Pick<ShipmentRow, "
   const status = out.status
   const changed = status !== before.status
   const conflictAt = out.conflict ? (before.provider_status_conflict_at ?? now) : null
+  // A contradiction the owner resolved comes back when the provider says something new (spec 01 §3); the note stays.
+  const reopen = out.conflict && next.provider_status !== before.provider_status ? 1 : 0
   const version = changed ? before.index_version + 1 : before.index_version
   sql.exec(
     `UPDATE shipments SET provider_status = ?, last_provider_event_at = ?, last_provider_rank = ?, custody_stage = ?, custody_at = ?,
-       stuck_attention_at = ?, provider_status_conflict_at = ?, status = ?, index_version = ?, updated_at = ? WHERE slug = ?`,
+       stuck_attention_at = ?, provider_status_conflict_at = ?, conflict_resolved_at = CASE WHEN ? = 1 THEN NULL ELSE conflict_resolved_at END, status = ?, index_version = ?, updated_at = ? WHERE slug = ?`,
     next.provider_status,
     next.last_provider_event_at,
     next.last_provider_rank,
@@ -123,6 +183,7 @@ function project(sql: SqlStorage, before: ShipmentRow, next: Pick<ShipmentRow, "
     next.custody_at,
     next.stuck_attention_at,
     conflictAt,
+    reopen,
     status,
     version,
     now,
