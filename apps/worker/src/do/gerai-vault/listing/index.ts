@@ -192,9 +192,9 @@ const CSV_COLUMNS: Array<[keyof ListRow | "created_wib", string]> = [
   ["estimated_margin_idr", "Estimasi Laba"],
 ]
 
-const wib = (ms: number) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 16).replace("T", " ")
+export const wib = (ms: number) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 16).replace("T", " ")
 // Formula-injection guard for spreadsheet apps (=, +, -, @ at the start of a text cell).
-const cell = (v: unknown) => {
+export const cell = (v: unknown) => {
   if (v === null || v === undefined) return ""
   let s = String(v)
   if (typeof v === "string" && /^[=+\-@\t\r]/.test(s)) s = `'${s}`

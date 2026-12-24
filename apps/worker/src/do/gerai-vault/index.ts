@@ -34,6 +34,8 @@ import { DEFAULT_PACKING, maskNpwp, parseBusiness, parsePacking, parseProfile, p
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
 import { applyInvoice, FINAL_STATUSES, roundIdr, settleBalance } from "./finance"
 import { financeView, type FinanceView } from "./finance/view"
+import { financeCsv, financeRows, type FinanceKind, type FinanceRow, type Paged, type Range } from "./finance/lists"
+import { activityFacts, type ActivityFacts } from "./finance/activity"
 import { balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchRow as PickupBatchRow, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
 import { desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, type ReturnError } from "./returns"
@@ -1168,13 +1170,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
 
-  async setShipmentParties(tenantId: string, slug: string, p: { senderId?: unknown; recipientId?: unknown; content?: unknown; prohibitedAck?: unknown; maskPreset?: unknown; quantity?: unknown; deliveryInstruction?: unknown }, apiActor?: string): Promise<{ ok: true } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
+  /** `userId`: the member at the counter, stored as the INV's creator (`apiActor` names an API key and is also audited). */
+  async setShipmentParties(tenantId: string, slug: string, p: { senderId?: unknown; recipientId?: unknown; content?: unknown; prohibitedAck?: unknown; maskPreset?: unknown; quantity?: unknown; deliveryInstruction?: unknown }, apiActor?: string, userId?: string): Promise<{ ok: true } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     let e: DispatchError | null = null
     this.ctx.storage.transactionSync(() => {
       const isNew = !readShipment(this.ctx.storage.sql, slug)
-      const d = ensureDraft(this.ctx.storage.sql, tenantId, slug, apiActor ?? "system", Date.now())
+      const d = ensureDraft(this.ctx.storage.sql, tenantId, slug, apiActor ?? userId ?? "system", Date.now())
       // Spec 08 §5: a draft created by an API key or MCP client names that key, also when its parties are refused below.
       if (d.ok && isNew && apiActor) this.audit(tenantId, Date.now(), "user", apiActor, "shipment.draft_create", { slug })
       e = d.ok ? setParties(this.ctx.storage.sql, slug, p, Date.now()) : d.error
@@ -2403,10 +2406,29 @@ export class GeraiVaultDO extends DurableObject<Env> {
     })
   }
 
-  async financeView(tenantId: string, now: number = Date.now()): Promise<VaultResult<FinanceView>> {
+  async financeView(tenantId: string, now: number = Date.now(), period?: Range): Promise<VaultResult<FinanceView>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    return { ok: true, value: financeView(this.ctx.storage.sql, now) }
+    return { ok: true, value: financeView(this.ctx.storage.sql, now, period) }
+  }
+
+  async financeRows(tenantId: string, kind: FinanceKind, period: Range, page: number): Promise<VaultResult<Paged<FinanceRow>>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: financeRows(this.ctx.storage.sql, kind, period, page) }
+  }
+
+  async financeCsv(tenantId: string, kind: FinanceKind, period: Range): Promise<VaultResult<{ csv: string; rows: number; truncated: boolean }>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: financeCsv(this.ctx.storage.sql, kind, period) }
+  }
+
+  /** Raw actor ids; the API names them from this gerai's members in D1. */
+  async memberActivity(tenantId: string, period: Range, page: number): Promise<VaultResult<ActivityFacts>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: activityFacts(this.ctx.storage.sql, period, page) }
   }
 
   // ---- Mini-site (TASK-501) --------------------------------------------------------------------------------------

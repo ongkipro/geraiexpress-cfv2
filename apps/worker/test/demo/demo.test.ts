@@ -126,9 +126,10 @@ describe("Demo Account", () => {
     expect(bulkHist.items.length).toBe(3)
     expect((await get(`/bulk/${bulkHist.items[0]!.id}`)).status).toBe(200)
 
-    const finance = ((await (await get("/finance")).json()) as { data: { mutations: unknown[]; profits: unknown[]; discrepancies: unknown[] } }).data
-    expect(finance.mutations.length).toBeGreaterThanOrEqual(35)
-    expect(finance.profits.length).toBeGreaterThanOrEqual(50)
+    const finance = ((await (await get("/finance")).json()) as { data: { discrepancies: unknown[] } }).data
+    const total = async (kind: string) => ((await (await get(`/finance/rows?kind=${kind}&periode=90d`)).json()) as { data: { total: number } }).data.total
+    expect(await total("mutasi")).toBeGreaterThanOrEqual(35)
+    expect(await total("laba")).toBeGreaterThanOrEqual(50)
     expect(finance.discrepancies.length).toBe(2)
 
     const notif = ((await (await get("/notifications")).json()) as { data: { items: unknown[] } }).data
