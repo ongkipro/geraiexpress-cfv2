@@ -48,6 +48,16 @@ export async function createSession(
   return { token, statement, maxAgeSeconds: Math.floor((expires - input.now) / 1000) }
 }
 
+/** `known_devices` key of a sign-in without a User-Agent. */
+export const UNKNOWN_DEVICE = "unknown"
+
+/** Sign-in: stores the device, or renews the last use of a known one (deleted 12 months after it, spec 05 §2). */
+export function deviceSeen(db: D1Database, userId: string, deviceHash: string | null, now: number): D1PreparedStatement {
+  return db
+    .prepare("INSERT INTO known_devices (user_id, device_hash, first_seen_at, last_seen_at) VALUES (?1, ?2, ?3, ?3) ON CONFLICT(user_id, device_hash) DO UPDATE SET last_seen_at = excluded.last_seen_at")
+    .bind(userId, deviceHash ?? UNKNOWN_DEVICE, now)
+}
+
 /** Reads and validates the session for this host context; rolls the app session (returns a refreshed cookie). */
 export async function readSession(
   env: Pick<Env, "DB" | "AUTH_SESSION_PEPPER" | "GX_ENV">,
@@ -61,22 +71,26 @@ export async function readSession(
   const hash = await tokenHash(env.AUTH_SESSION_PEPPER, "session", token)
   const r = await env.DB.prepare(
     `SELECT s.token_hash, s.user_id, s.host_context, s.active_tenant_id, s.aal, s.totp_verified_at, s.created_at, s.last_seen_at, s.expires_at,
-            s.absolute_expires_at, s.revoked_at, u.email, u.name, u.phone, u.status
+            s.absolute_expires_at, s.device_hash, s.revoked_at, u.email, u.name, u.phone, u.status
      FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?`,
   )
     .bind(hash)
-    .first<SessionRow & { revoked_at: number | null; email: string; name: string; phone: string | null; status: "active" | "disabled" }>()
+    .first<SessionRow & { device_hash: string | null; revoked_at: number | null; email: string; name: string; phone: string | null; status: "active" | "disabled" }>()
   if (!r || r.revoked_at !== null || r.host_context !== ctx || r.status !== "active") return null
   if (now >= r.expires_at || now >= r.absolute_expires_at) return null
   let setCookie: string | null = null
   if (ctx === "app" && now - r.last_seen_at >= ROLL_EVERY_MS) {
     const expires = Math.min(now + APP_IDLE_MS, r.absolute_expires_at)
-    await env.DB.prepare("UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?").bind(now, expires, hash).run()
+    await env.DB.batch([
+      env.DB.prepare("UPDATE sessions SET last_seen_at = ?, expires_at = ? WHERE token_hash = ?").bind(now, expires, hash),
+      // An open session is use of its device too: a session lasts up to 30 days after the sign-in.
+      env.DB.prepare("UPDATE known_devices SET last_seen_at = ? WHERE user_id = ? AND device_hash = ?").bind(now, r.user_id, r.device_hash ?? UNKNOWN_DEVICE),
+    ])
     r.last_seen_at = now
     r.expires_at = expires
     setCookie = setSessionCookie(ctx, secure, token, Math.floor((expires - now) / 1000))
   }
-  const { revoked_at: _revoked, email, name, phone, status, ...row } = r
+  const { revoked_at: _revoked, device_hash: _device, email, name, phone, status, ...row } = r
   return { session: { row, user: { id: r.user_id, email, name, phone, status } }, setCookie }
 }
 
