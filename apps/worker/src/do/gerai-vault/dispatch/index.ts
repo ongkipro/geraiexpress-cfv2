@@ -101,6 +101,45 @@ export function ensureDraft(sql: SqlStorage, tenantId: string, slug: string, act
   return { ok: true, value: readShipment(sql, slug)! }
 }
 
+const RECENT_INV_MS = 24 * 3_600_000
+/**
+ * An INV that may make a new parcel a repeat: made in the last 24 hours, not cancelled, and not a quote left behind at
+ * the counter (an unpaid draft outside Paket Massal). An issued masked INV matches whoever its sender is, so the answer
+ * never tells who really sent it (ADR-0005 §2). Binds: since, sender contact id.
+ */
+const RECENT_INV = `s.created_at > ? AND s.dispatch_state != 'cancelled' AND s.status != 'cancelled'
+  AND NOT (s.dispatch_state = 'draft' AND s.bulk_batch_id IS NULL AND s.counter_payment_status != 'paid')
+  AND (s.sender_contact_id = ? OR (s.mask_preset IS NOT NULL AND s.mask_preset != 'standar_gerai' AND s.dispatch_state NOT IN ('draft','failed')))`
+
+/** Counter: newest INVs for this recipient's phone. A few, so the screen can leave out the INV it is making itself. */
+export function recentInvs(sql: SqlStorage, senderId: string, recipientId: string, now: number): string[] {
+  return sql
+    .exec<{ slug: string }>(
+      `SELECT s.slug FROM recipient_contacts c CROSS JOIN shipments s ON s.recipient_contact_id = c.id
+       WHERE c.phone = (SELECT phone FROM recipient_contacts WHERE id = ?) AND ${RECENT_INV} ORDER BY s.created_at DESC LIMIT 3`,
+      recipientId,
+      now - RECENT_INV_MS,
+      senderId,
+    )
+    .toArray()
+    .map((r) => r.slug)
+}
+
+/** Paket Massal: row number → newest such INV of another batch or the counter, for the rows that have no INV yet. */
+export function recentInvsOfBatch(sql: SqlStorage, batchId: string, senderId: string, now: number): Map<number, string> {
+  const rows = sql
+    .exec<{ row_no: number; slug: string; at: number }>(
+      `SELECT r.row_no, s.slug, MAX(s.created_at) AS at FROM bulk_import_rows r CROSS JOIN recipient_contacts c ON c.phone = r.recipient_phone CROSS JOIN shipments s ON s.recipient_contact_id = c.id
+       WHERE r.batch_id = ? AND r.state IN ('pending','needs_fix','ready') AND s.bulk_batch_id IS NOT ? AND ${RECENT_INV} GROUP BY r.row_no`,
+      batchId,
+      batchId,
+      now - RECENT_INV_MS,
+      senderId,
+    )
+    .toArray()
+  return new Map(rows.map((r) => [r.row_no, r.slug]))
+}
+
 /** Attaches sender/recipient/contents to a draft; immutable identity snapshots are taken at dispatch. */
 export function setParties(sql: SqlStorage, slug: string, p: { senderId?: unknown; recipientId?: unknown; content?: unknown; prohibitedAck?: unknown; maskPreset?: unknown; quantity?: unknown; deliveryInstruction?: unknown }, now: number): DispatchError | null {
   const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null

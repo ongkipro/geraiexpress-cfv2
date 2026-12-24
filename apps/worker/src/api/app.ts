@@ -1342,6 +1342,8 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/contacts/recipients/:id", "app_member", "role", async (c) => contacts(c, { op: "update_recipient", id: c.req.param("id") ?? "", input: (await body(c)) as RecipientInput }))
   r("POST", "/contacts/recipients/:id/archive", "app_owner", "role", (c) => contacts(c, { op: "archive", contact: "recipient", id: c.req.param("id") ?? "" }))
   r("GET", "/contacts/risk-badge", "app_member", "role", (c) => contacts(c, { op: "badge", phone: c.req.query("phone") ?? "" }))
+  // A new parcel for a recipient who already has an INV from the last 24 hours: the counter shows it, nothing is blocked.
+  r("GET", "/contacts/recent-inv", "app_member", "role", (c) => contacts(c, { op: "recent_inv", senderId: c.req.query("pengirim") ?? "", recipientId: c.req.query("penerima") ?? "" }))
   // DEC-238: Mengantar receiver score (cross-seller COD history, A..E-), cached 24 h in the tenant object.
   r("GET", "/contacts/receiver-score", "app_member", "role", async (c) => {
     const m = c.get("membership")!

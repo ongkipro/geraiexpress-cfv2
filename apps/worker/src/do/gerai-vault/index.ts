@@ -18,11 +18,11 @@ import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recordCodOutcome, searchRecipients, searchSenders, senderCounts, updateRecipient, updateSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
 import { phoneHmac } from "../../admin/monitor"
-import { dispatchKey, ensureDraft, latestQuote, orderPayload, outcomeOf, providerReason, readyToDispatch, recordOutcome, rejectionCopy, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
+import { dispatchKey, ensureDraft, latestQuote, orderPayload, outcomeOf, providerReason, readyToDispatch, recordOutcome, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { markPaid, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
 import { canonicalEta, displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
-import { applyCheck, BatchPaymentAbort, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
+import { applyCheck, BatchPaymentAbort, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vault"
@@ -88,6 +88,7 @@ export type ContactOp =
   | { op: "verify_wa"; id: string }
   | { op: "archive"; contact: "sender" | "recipient"; id: string }
   | { op: "badge"; phone: string }
+  | { op: "recent_inv"; senderId: string; recipientId: string }
 
 type Risk = { badge: "baru" | "hijau" | "kuning" | "merah"; rtsBps: number | null }
 export type ContactOpResult =
@@ -100,6 +101,7 @@ export type ContactOpResult =
   | { kind: "errors"; errors: ContactError[] }
   | { kind: "archived"; done: boolean }
   | { kind: "badge"; badge: { phone: string | null; delivered: number; rts: number } & Risk }
+  | { kind: "recent_inv"; slugs: string[] }
 
 type ReceiverScoreCacheRow = { phone: string; state: "ok" | "forbidden" | "limited"; grade: string | null; approximate: number; average_rate_x10: number | null; total: number; delivered: number; rts: number; fetched_at: number }
 export type ReceiverScoreView =
@@ -664,6 +666,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
         }
         case "badge":
           out = { kind: "badge", badge: badgeForPhone(sql, op.phone) }
+          return
+        case "recent_inv":
+          out = { kind: "recent_inv", slugs: recentInvs(sql, op.senderId, op.recipientId, now) }
           return
       }
     })
@@ -3163,7 +3168,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: { id: b.id } }
   }
 
-  async bulkView(tenantId: string, batchId: string): Promise<VaultResult<{ batch: BatchRow; sender: { id: string; name: string; phone: string; brand: string | null } | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null }>; totals: ReturnType<typeof totalsOf>; nudge: "check" | "dispatch" | null } | null>> {
+  async bulkView(tenantId: string, batchId: string): Promise<VaultResult<{ batch: BatchRow; sender: { id: string; name: string; phone: string; brand: string | null } | null; rows: Array<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; recent_slug: string | null; same_as_row: number | null }>; totals: ReturnType<typeof totalsOf>; nudge: "check" | "dispatch" | null } | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
@@ -3184,7 +3189,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
         batchId,
       )
       .toArray()
-    return { ok: true, value: { batch, sender: sender ? { id: sender.id, name: sender.true_name, phone: sender.true_phone, brand: sender.display_brand_name } : null, rows, totals: totalsOf(rows), nudge } }
+    // A parcel that looks already issued or listed twice: only a mark for the operator, never a block.
+    const recent = recentInvsOfBatch(sql, batchId, batch.sender_contact_id, now)
+    const repeated = repeatedRows(rows)
+    const marked = rows.map((r) => ({ ...r, recent_slug: recent.get(r.row_no) ?? null, same_as_row: repeated.get(r.row_no) ?? null }))
+    return { ok: true, value: { batch, sender: sender ? { id: sender.id, name: sender.true_name, phone: sender.true_phone, brand: sender.display_brand_name } : null, rows: marked, totals: totalsOf(rows), nudge } }
   }
 
   async bulkList(tenantId: string): Promise<VaultResult<BatchListRow[]>> {

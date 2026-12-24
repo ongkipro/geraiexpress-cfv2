@@ -15,6 +15,7 @@ import { fetchPrint, printPdf, PrintError, savedPdfFormat } from "../../../print
 import { ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { rp } from "../../kasir/quote-panel"
+import { RecentInvNote } from "../recent-inv"
 import { BATCH_STATE, type BulkRow, type BulkView } from "./shared"
 import { CheckboxField, ChoiceGroup, Panel, ItemList } from "../../../components/admin/page"
 
@@ -89,7 +90,7 @@ export function BatchPage() {
       ) : (
         <CreatedList rows={created} />
       )}
-      {editable ? <CreateBar batch={batch} n={ready.length} pendingRows={v.rows.some((r) => r.state === "pending")} onDone={setV} /> : null}
+      {editable ? <CreateBar batch={batch} n={ready.length} marked={ready.filter(isMarked).length} pendingRows={v.rows.some((r) => r.state === "pending")} onDone={setV} /> : null}
       {!editable && v.batch.state !== "cancelled" ? <AfterCreate v={v} reload={load} /> : null}
     </div>
   )
@@ -117,6 +118,9 @@ function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
   )
 }
 
+const isMarked = (r: BulkRow) => r.recent_slug != null || r.same_as_row != null
+const RowNote = ({ r }: { r: BulkRow }) => (isMarked(r) ? <RecentInvNote slug={r.recent_slug}>{r.same_as_row != null ? <span>Penerima sama dengan baris #{r.same_as_row}.</span> : null}</RecentInvNote> : null)
+
 function ReadyList({ rows, owner }: { rows: BulkRow[]; owner: boolean }) {
   if (!rows.length) return <p className="py-4 text-base md:text-sm text-muted-foreground">Belum ada baris yang siap.</p>
   return (
@@ -125,6 +129,7 @@ function ReadyList({ rows, owner }: { rows: BulkRow[]; owner: boolean }) {
         <li key={r.row_no} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm">
           <span><span className="text-muted-foreground tabular-nums">#{r.row_no}</span> <span className="font-medium">{r.recipient_name}</span> · {r.area_label}</span>
           <span className="tabular-nums">{(r.weight_gram ?? 0).toLocaleString("id-ID")} g{r.cod_goods_idr ? ` · COD ${rp(r.cod_collection_total_idr ?? 0)}` : ""} · <span className="font-medium">{rp(r.counter_due_idr ?? 0)}</span>{owner && r.estimated_margin_idr != null ? <span className="text-muted-foreground"> · laba {rp(r.estimated_margin_idr)}</span> : null}</span>
+          {isMarked(r) ? <div className="basis-full"><RowNote r={r} /></div> : null}
         </li>
       ))}
     </ItemList>
@@ -162,6 +167,7 @@ function FixRow({ batch, r, onChange }: { batch: string; r: BulkRow; onChange: (
   return (
     <li className="flex flex-col gap-3 p-4">
       <p className="text-base md:text-sm"><span className="text-muted-foreground tabular-nums">#{r.row_no}</span> <span className="font-medium">{r.recipient_name ?? (r.raw.name || "Tanpa nama")}</span></p>
+      <RowNote r={r} />
       <ul className="flex flex-col gap-1">
         {r.errors.map((e) => <li key={e} className="border-l-4 border-danger pl-3 text-base md:text-sm font-medium text-danger">{e}</li>)}
       </ul>
@@ -200,7 +206,7 @@ function FixRow({ batch, r, onChange }: { batch: string; r: BulkRow; onChange: (
   )
 }
 
-function CreateBar({ batch, n, pendingRows, onDone }: { batch: string; n: number; pendingRows: boolean; onDone: (v: BulkView) => void }) {
+function CreateBar({ batch, n, marked, pendingRows, onDone }: { batch: string; n: number; marked: number; pendingRows: boolean; onDone: (v: BulkView) => void }) {
   const [ack, setAck] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -221,6 +227,7 @@ function CreateBar({ batch, n, pendingRows, onDone }: { batch: string; n: number
       <CheckboxField checked={ack} onCheckedChange={setAck}>
         Isi semua paket bukan barang terlarang
       </CheckboxField>
+      {marked ? <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-base text-warn md:text-sm">{marked} dari {n} paket siap punya penerima yang sama dengan kiriman 24 jam terakhir atau baris lain. Periksa tandanya di daftar. Kalau memang paket berbeda, lanjutkan saja.</p> : null}
       {pendingRows ? <p className="text-base md:text-sm text-muted-foreground">Masih memeriksa sebagian baris…</p> : null}
       {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
       <div><Button size="lg" disabled={pending || n === 0 || !ack} onClick={create}>{pending ? "Membuat…" : `Buat ${n} Kiriman`}</Button></div>

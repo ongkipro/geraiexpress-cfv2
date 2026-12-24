@@ -22,6 +22,7 @@ import { SenderForm } from "../kontak/pengirim"
 import { ContactDialog, RiskChip, type RiskBadge } from "../kontak/shared"
 import { CourierResults, PackageFields, StepTitle, rp, useQuoteForm, type Mode, type QuoteCard, type QuoteInitial, type QuoteRequest } from "./quote-panel"
 import { AreaPicker, type Area } from "../../components/area-picker"
+import { RecentInvNote } from "../kiriman/recent-inv"
 import { PickupChip } from "./pickup-chip"
 import { shareProofUrl } from "../../lib/share-proof"
 import { usePosConfig } from "../../lib/pos-config"
@@ -123,6 +124,20 @@ function RecipientRisk({ phone }: { phone: string }) {
       ) : null}
     </div>
   )
+}
+
+/** `Sudah ada INV …` for this sender and recipient. It never holds the counter: one read, and silence when it fails. */
+function RecentInv({ senderId, recipientId, own }: { senderId: string; recipientId: string; own: string | undefined }) {
+  const [slugs, setSlugs] = useState<string[]>([])
+  useEffect(() => {
+    let alive = true
+    api<{ slugs: string[] }>(`/contacts/recent-inv?pengirim=${encodeURIComponent(senderId)}&penerima=${encodeURIComponent(recipientId)}`).then((r) => alive && setSlugs(r.slugs)).catch(() => undefined)
+    return () => {
+      alive = false
+    }
+  }, [senderId, recipientId])
+  const slug = slugs.find((s) => s !== own)
+  return slug ? <div role="status"><RecentInvNote slug={slug} /></div> : null
 }
 
 /** The chosen contact as a provenance card (name, phone, WA / area check), with `Ganti`. */
@@ -688,6 +703,8 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
               {errors.maskPreset ? <p role="alert" className="text-xs text-danger">{errors.maskPreset}</p> : null}
             </PartyStep>
             <PartyStep n={2} kind="recipients" onAdding={(a) => markAdding("recipients", a)} value={recipient} onPick={pickRecipient} error={errors.recipientId} destination={sel?.req ?? null} initialArea={recipient ? null : f.area} locked={pending}>
+              {/* Not under an open `Penerima Baru` form: there it would read as a note about the new recipient. */}
+              {sender && recipient && !addingParty.has("recipients") ? <RecentInv key={`${sender.id}-${recipient.id}`} senderId={sender.id} recipientId={recipient.id} own={frozen?.slug ?? claim?.slug} /> : null}
               {pickedArea ? (
                 <div data-area-only className="flex flex-col gap-2 rounded-lg border border-slate-200 bg-slate-50/70 p-3">
                   {recipient && !recipientArea ? <p className="text-xs text-warn">Penerima ini belum punya kecamatan Mengantar. Pilih kecamatan tujuan.</p> : null}

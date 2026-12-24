@@ -30,6 +30,10 @@ and recipients can be added in a Sheet without leaving the screen.
    - Selecting destination subdistrict immediately streams parallel courier cards.
 2. **Sender (`Kontak > Pengirim`) & 3-Way Masking Preset:** masked or COD sends need `wa_verified_at`; an unverified sender shows `Verifikasi WA` (opens click-to-chat, cashier confirms) before `Tandai Lunas & Cetak` unlocks. Sender-masked presets are disabled when `masking_daily_quota` is used up.
 3. **Recipient (`Kontak > Penerima`), Local COD Phone Risk Badge & Anti-Cordest Validation:** auto-normalizes `+62` → `08`, blocks URLs/markup, requires >= 2 street words, and checks this gerai's `recipient_contacts` delivery/RTS counters (tenant object) (`⚪ Baru` when 0 history; `🟢 / 🟡 / 🔴` once local history exists — RTS share ≤ 20 % 🟢, ≤ 40 % 🟡, above 🔴 (`@gx/domain/contacts` `riskBadge`); optional Mengantar `getReceiverScoreByNumberUser` enrichment only if the seller account is production-whitelisted).
+   With a sender and a recipient chosen, the card also names an `INV` made in the last 24 hours for the same sender and
+   the same recipient phone (`Sudah ada INV … untuk penerima ini dalam 24 jam terakhir`, opened in a new tab). It only
+   informs: two parcels to one recipient are normal, so nothing is blocked. Cancelled INVs and unpaid counter drafts do
+   not count. An issued masked INV matches whoever its sender is, so the note never tells who really sent it.
 4. **Item Declaration, Insurance Prompt (`>= Rp500.000`), & Shop Packing Add-Ons.** `Isi paket`, `Jumlah barang`
    (`quantity`, default 1), `Instruksi kurir / patokan` (`deliveryInstruction`, ≤ 120 chars), `Nilai barang` on
    Non-COD (`goodsValue`; required Rp1.000–Rp10.000.000 for Anteraja, Pos, SPX) and `Barang berbahaya (DG)` (only
@@ -112,6 +116,9 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    screen splits rows into tabs `Siap (n)` and `Perlu Diperbaiki (n)` with the reason per row (`Kecamatan tidak
    ditemukan`, `Berat kosong`, `COD di luar batas`, `Kurir tidak melayani rute`). Rows are editable or removable inline.
    Totals show ongkir, COD collected, fee COD, sender payable, and (owner only) margin.
+   A row whose recipient already has such an INV (same rule as at the counter, §1.2 step 3; INVs of this batch left out)
+   or repeats an earlier row's recipient phone carries a note, and the panel with `Buat n Kiriman` counts them. The marks
+   are computed when the batch is opened, are not stored, never block, and are not part of the API v1 response.
 4. **Create:** `Buat n Kiriman` creates one `INV` per ready row inside `GeraiVaultDO` (each with its own slug and quote
    snapshot) and one `bulk_import_batches` record. Dispatch to Mengantar is **queued and serialized per seller** (spec
    04/ADR-0004: J&T Premium and SiCepat generate AWBs sequentially per account); the screen shows progress and never

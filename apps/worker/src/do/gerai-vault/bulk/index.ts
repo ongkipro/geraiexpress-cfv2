@@ -1,6 +1,7 @@
 // `Paket Massal` storage inside the tenant object (spec 03 §1.3, spec 01 §2.5, DEC-229). Pure SQL helpers; callers
 // run them inside `transactionSync`. Rows move pending → needs_fix | ready → created (one INV each) | removed.
 import type { ValidRow } from "@gx/domain/bulk"
+import { normalizePhone08 } from "@gx/domain/contacts"
 import type { PayMethod, PaymentError } from "../payment"
 import { markPaid } from "../payment"
 
@@ -205,6 +206,20 @@ export function applyCheck(sql: SqlStorage, batchId: string, rowNo: number, c: R
     )
   }
   refreshCounts(sql, batchId, now)
+}
+
+/** Row number → the first earlier row to the same recipient phone, among the rows that have no INV yet. */
+export function repeatedRows(rows: Array<Pick<BulkRow, "row_no" | "recipient_phone" | "state">>): Map<number, number> {
+  const first = new Map<string, number>()
+  const out = new Map<number, number>()
+  for (const r of rows) {
+    const phone = r.state === "created" || r.state === "removed" ? null : normalizePhone08(r.recipient_phone)
+    if (!phone) continue
+    const at = first.get(phone)
+    if (at === undefined) first.set(phone, r.row_no)
+    else out.set(r.row_no, at)
+  }
+  return out
 }
 
 /** `outstanding` is what the batch payment records: INVs already paid on their own page are never collected again. */
