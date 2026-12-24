@@ -204,6 +204,39 @@ describe("password reset", () => {
   })
 })
 
+describe("email change and open reset links (IAM-04)", () => {
+  it("a reset link sent to the old address dies with the change; a refused change leaves it usable", async () => {
+    const pw = "sandi-pemilik-1"
+    const s = await signup("lama-iam4@contoh.test", pw)
+    const uid = (await env.DB.prepare("SELECT id FROM users WHERE email = 'lama-iam4@contoh.test'").first<{ id: string }>())!.id
+    const askReset = async (email: string) => {
+      expect((await post("/auth/password/forgot", { email, turnstileToken: "ok" })).status).toBe(200)
+      return (await lastMailVars("password_reset")).link.split("/atur-sandi/")[1]!
+    }
+    const change = async (email: string) => {
+      const r = await post("/account/email/request", { email, password: pw }, { cookie: s.cookie })
+      expect(r.status).toBe(200)
+      return { otpId: ((await r.json()) as { data: { otpId: string } }).data.otpId, code: (await lastMailVars("email_change_otp")).code }
+    }
+    const open = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM password_resets WHERE user_id = ? AND consumed_at IS NULL").bind(uid).first<{ n: number }>())!.n
+    const old = await askReset("lama-iam4@contoh.test")
+    // Someone registers the new address after the code went out: nothing changes, so the link stays.
+    const taken = await change("rebut-iam4@contoh.test")
+    await signup("rebut-iam4@contoh.test")
+    expect((await post("/account/email/confirm", taken, { cookie: s.cookie })).status).toBe(409)
+    expect(await open()).toBe(1)
+
+    expect((await post("/account/email/confirm", await change("baru-iam4@contoh.test"), { cookie: s.cookie })).status).toBe(200)
+    expect(await open()).toBe(0)
+    const res = await post("/auth/password/reset", { token: old, password: "sandi-pencuri-9" })
+    expect([res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([400, "RESET_INVALID"])
+    expect((await get("/auth/me", s.cookie)).status).toBe(200)
+    expect((await post("/auth/login", { email: "baru-iam4@contoh.test", password: pw, turnstileToken: "ok" })).status).toBe(200)
+    // A link asked for at the new address works.
+    expect((await post("/auth/password/reset", { token: await askReset("baru-iam4@contoh.test"), password: "sandi-baru-kuat-2" })).status).toBe(200)
+  })
+})
+
 describe("Kasir invitations (single use, 7 days)", () => {
   async function ownerWithTenant(email: string, tenantId: string) {
     const s = await signup(email)

@@ -117,6 +117,8 @@ export async function confirmEmailChange(env: AuthEnv, userId: string, keepHash:
     const res = await env.DB.batch([
       env.DB.prepare("UPDATE email_otps SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL").bind(now, otpId),
       env.DB.prepare("UPDATE users SET email = ?1, email_verified_at = ?2, updated_at = ?2 WHERE id = ?3 AND changes() = 1").bind(email, now, userId),
+      // A reset link already sent went to the old mailbox: it dies with the change (IAM-04).
+      env.DB.prepare("UPDATE password_resets SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL AND changes() = 1").bind(now, userId),
       revokeOtherSessions(env.DB, userId, keepHash, now),
     ])
     if ((res[0]?.meta.changes ?? 0) !== 1) throw invalid()
