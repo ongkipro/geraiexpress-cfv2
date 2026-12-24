@@ -82,6 +82,36 @@ test("Detail Kiriman: an uncertain cancel is read again at once and is resolved 
   expect(reconciles).toBe(0)
 })
 
+test("Detail Kiriman: a cancel still running shows no checkout form, and a sync on an unresolved cancel is never green", async ({ page }, info) => {
+  const { slug } = await seeded(page, "e2e-bataljalan")
+  const state = await overlay(page, slug)
+  await page.route(`**/api/app/shipments/${slug}/cancel`, (route) => {
+    state.over = { dispatch_state: "cancel_in_flight" }
+    return route.abort()
+  })
+  await page.route(`**/api/app/shipments/${slug}/sync`, (route) => {
+    state.over = { dispatch_state: "cancel_unknown" }
+    return route.fulfill({ json: { ok: true, data: { synced: true, changed: false, status: "ready_for_pickup", eventsAdded: 0 } } })
+  })
+  await page.goto(`${APP}/kiriman/${slug}`)
+  // Cancelled elsewhere meanwhile: the courier status is still shown, but not as a success.
+  await page.getByRole("button", { name: "Sinkronkan Status" }).click()
+  await expect(page.getByText("Jangan serahkan paket ini ke kurir dulu.")).toBeVisible()
+  await expect(page.getByText(/^Status terbaru di Mengantar/)).toBeVisible()
+  await expect(page.locator(".text-safe[role=status]")).toHaveCount(0)
+  // The answer never arrives while Mengantar is still working on it.
+  await page.getByLabel("Alasan pembatalan").fill("pengirim batal")
+  await page.getByRole("button", { name: "Periksa & Lanjutkan Pembatalan" }).click()
+  await page.getByRole("button", { name: "Ya, Lanjutkan" }).click()
+  await expect(page.getByText("Pembatalan sedang diproses di Mengantar.")).toBeVisible()
+  await expect(page.getByRole("button", { name: /Tandai Lunas|Simpan & Cetak|Pembatalan$/ })).toHaveCount(0)
+  await page.screenshot({ path: info.outputPath("cancel-in-flight.png"), fullPage: true })
+  state.over = { dispatch_state: "cancelled", status: "cancelled", counter_payment_status: "voided" }
+  await page.getByRole("button", { name: "Muat Ulang Status" }).click()
+  await expect(page.getByRole("button", { name: "Muat Ulang Status" })).toHaveCount(0)
+  await expect(page.getByText("Dibatalkan").filter({ visible: true }).first()).toBeVisible()
+})
+
 test("Detail Kiriman: a check or a payment the courier refused shows the refusal, never the old state or a success", async ({ page }, info) => {
   const { slug } = await seeded(page, "e2e-ditolak")
   const state = await overlay(page, slug)
@@ -173,6 +203,19 @@ test("Tiket: an unsent creation message reaches the reply field that is already 
   await reply.pressSequentially(" Terima kasih")
   await page.reload()
   await expect(reply).toHaveValue(new RegExp(second))
+  // With the browser's storage full or blocked, the message still arrives and nothing typed is lost.
+  await page.evaluate(() => {
+    Storage.prototype.setItem = () => {
+      throw new DOMException("full", "QuotaExceededError")
+    }
+    sessionStorage.clear()
+  })
+  await reply.fill("Halo lagi.")
+  await page.getByRole("button", { name: "Buat Tiket" }).first().click()
+  await sheet.getByLabel("INV *").fill(slug)
+  await sheet.getByRole("list", { name: "Hasil pencarian INV" }).getByRole("button", { name: new RegExp(slug, "i") }).click()
+  await make(second)
+  await expect(reply).toHaveValue(new RegExp(`^Halo lagi\\.\\s+${second}$`))
 })
 
 test("Cetak: proof and bulk print wait for the gerai's saved format", async ({ page }) => {
