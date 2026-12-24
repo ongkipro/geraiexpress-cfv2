@@ -3,7 +3,7 @@
 // Rupiah cap; counter payment never reachable; OpenAPI 3.1 generated from the same route table; audit actor type.
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
 import { mockSeller, resetMock } from "../../src/mengantar/mock"
@@ -176,6 +176,20 @@ describe("/api/v1", () => {
     mockFaults.order = "validation_error"
     expect((await v1(`/shipments/${slug}/issue`, k.token, { method: "POST", headers: { "idempotency-key": `tolak-${slug}` } })).status).toBe(422)
     expect(await spent(t.vault, k.id)).toEqual({ n: 0, c: 0 })
+  })
+
+  it("reading a Paket Massal that stopped (a suspension, a lost message) queues its next step again, as the screen does", { timeout: 20_000 }, async () => {
+    const { checkBatch } = await import("../../src/bulk/service")
+    const t = await checkoutGerai("apilanjut")
+    const csv = ["Nama Penerima,No HP,Alamat,Kecamatan/Kota,Kode Pos,Isi Paket,Berat (gram)", "Rina Kartika,0857-1234-8821,Jl. Tebet Barat No. 14,Tebet Barat,12810,Pakaian,1000"].join("\n")
+    const k = await key(t.cookie, ["shipments:issue"], { dailyIssueCapIdr: 1_000_000 })
+    const id = ((await (await v1("/bulk-imports", k.token, { method: "POST", body: { sender_id: t.sender, service_code: "JT", csv } })).json()) as { data: { id: string } }).data.id
+    for (let i = 0; i < 3 && (await checkBatch(env, t.tenantId, id)).more; i++);
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 1 } })
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE bulk_import_batches SET updated_at = ? WHERE id = ?", Date.now() - 301_000, id))
+    const state = async () => ((await (await v1(`/bulk-imports/${id}`, k.token)).json()) as { data: { batch: { state: string } } }).data.batch.state
+    expect(await state()).toBe("dispatching")
+    await vi.waitFor(async () => expect(await state()).toBe("done"), { timeout: 10_000, interval: 100 })
   })
 
   it("bulk commit reserves each row's frozen counter total + gerai cost, all or nothing (Sol delta C-4)", async () => {

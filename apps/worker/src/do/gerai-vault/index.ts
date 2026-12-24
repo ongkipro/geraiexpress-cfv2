@@ -1263,6 +1263,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const ds = await this.dropshipperFor(tenantId, key.key, ready.sender.id, printed.sender.name, printed.sender.phone)
       if (ds) payload.orders[0]!.dropShipper = ds
     }
+    // The lookups above can take a minute: a gerai suspended meanwhile sends no order, and nothing is journaled.
+    if (await this.suspended(tenantId)) return { ok: false, error: { status: 403, code: "TENANT_SUSPENDED", message: "Gerai ini sedang dibekukan. Kiriman belum diterbitkan." } }
     {
       const claim = this.ctx.storage.transactionSync((): ReturnType<typeof claimPreset> | { ok: false; status: number; code: string; message: string } => {
         // Re-checked at journal time: the INV is still the draft bound to the quote that built this payload.
@@ -3300,6 +3302,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (await this.suspended(tenantId)) return { issued, failed, more: false }
       const r = await this.dispatchShipment(tenantId, row.shipment_slug, row.created_by, Date.now(), platform)
       if (!r.ok && r.error && ["ISSUE_RATE_LIMITED", "KEY_ROTATING", "DISPATCH_IN_PROGRESS"].includes(r.error.code)) return { issued, failed, more: true }
+      if (!r.ok && r.error?.code === "TENANT_SUSPENDED") return { issued, failed, more: false }
       const error = r.ok ? null : (r.error?.message ?? "Gerai sedang diperbarui.")
       this.ctx.storage.transactionSync(() => {
         sql.exec("UPDATE bulk_import_rows SET dispatch_attempted_at = ?, dispatch_error = ? WHERE batch_id = ? AND row_no = ?", Date.now(), error, batchId, row.row_no)
@@ -4495,6 +4498,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     let changed = 0
     let failed = 0
     const key = conn ? await this.sellerKey(tenantId) : null
+    // A suspended gerai's unknown issue waits for its reactivation: not a poll failure, and no reason to poll every minute.
+    const paused = unresolved.length > 0 && (await this.suspended(tenantId).catch(() => false))
     if (key && unresolved.length > 0) {
       for (const u of unresolved) {
         if (this.dispatching.has(u.slug)) continue
@@ -4509,7 +4514,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
             sql.exec("UPDATE shipments SET updated_at = ? WHERE slug = ? AND dispatch_state = 'reconciliation_needed'", now, u.slug)
           }
         } else {
-          failed++
+          if (!paused) failed++
           sql.exec("UPDATE shipments SET updated_at = ? WHERE slug = ? AND dispatch_state = 'reconciliation_needed'", now, u.slug)
         }
       }
@@ -4542,7 +4547,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const next = candidates.length >= POLL_BATCH ? pollCandidates(sql, 1)[0] : undefined
       const backlog = !!next && Number((next as { last_polled_at?: number | null }).last_polled_at ?? 0) <= now - interval
       const stillUnresolved = sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM shipments WHERE dispatch_state = 'reconciliation_needed'").one().c > 0
-      if (pollCandidates(sql, 1).length > 0 || stillUnresolved) setTimer(sql, "status_poll", now + (fenced ? 10 * 60_000 : backlog || stillUnresolved ? 60_000 : interval))
+      if (pollCandidates(sql, 1).length > 0 || stillUnresolved) setTimer(sql, "status_poll", now + (fenced ? 10 * 60_000 : backlog || (stillUnresolved && !paused) ? 60_000 : stillUnresolved ? 10 * 60_000 : interval))
       else sql.exec("DELETE FROM vault_timers WHERE name = 'status_poll'")
     })
     await this.armOutbox()
