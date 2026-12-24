@@ -5,6 +5,7 @@ import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Textarea } from "../../../components/ui/textarea"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { api, ApiError } from "../../../lib/api"
+import { prepareImage } from "../../../lib/prepare-image"
 import { claimText, type ClaimPacket } from "./packet"
 
 const MAX_PHOTOS = 5
@@ -22,7 +23,8 @@ export function ClaimForm({ slug, busy, onSubmit, onCancel }: { slug: string; bu
     setUploading(true)
     setErr(null)
     try {
-      for (const f of files) {
+      for (const picked of files) {
+        const f = await prepareImage(picked)
         const up = await fetch("/api/app/media?purpose=claim", { method: "POST", credentials: "same-origin", headers: { "content-type": f.type || "image/jpeg" }, body: f })
         const j = (await up.json().catch(() => null)) as { ok: boolean; data?: { id: string }; error?: { message: string } } | null
         if (!j?.ok) {
