@@ -30,16 +30,47 @@ const MIN = 60_000
 const FINANCE_STALE_MS = 60 * MIN
 const INBOX_STALE_MS = 15 * MIN
 
+const isConnected = (state: string | null) => state === "connected" || state === "byok_connected"
+
+/** The two steps no shipment can go without, shared by `/status` and the first-shipment card on Beranda. */
+const requiredSteps = (connected: boolean, c: Pick<NonNullable<StatusInputs["counts"]>, "outletReady" | "hasCoordinates"> | null): SetupStep[] => [
+  { id: "mengantar", label: "Akun Seller Mengantar terhubung", detail: connected ? "Akun Mengantar gerai aktif." : "Hubungkan akun Mengantar agar kasir bisa menerbitkan resi.", done: connected, required: true, to: "/pengaturan/mengantar", ctaLabel: "Buka Mengantar" },
+  { id: "profil", label: "Alamat titik jemput terisi", detail: c?.outletReady ? (c.hasCoordinates ? "Alamat jemput dan titik peta sudah diisi." : "Alamat jemput sudah diisi. Titik peta hanya diperlukan untuk penjemputan Pos Indonesia.") : "Isi kecamatan dan alamat lengkap titik jemput.", done: !!c?.outletReady, required: true, to: "/pengaturan/profil", ctaLabel: "Lengkapi Profil" },
+]
+
+/** `done: null` = the server does not know (never shown as finished or as failed). */
+export type FirstShipmentStep = Omit<SetupStep, "done" | "required"> & { done: boolean | null }
+
+/** `Persiapan kiriman pertama` (owner Beranda, until the first resi). A NULL balance is unknown, not Rp 0. */
+export function firstShipmentSteps(i: { onboardingState: string | null; outletReady: boolean; hasCoordinates: boolean; balanceIdr: number | null }): FirstShipmentStep[] {
+  const connected = isConnected(i.onboardingState)
+  return [
+    ...requiredSteps(connected, i).map(({ id, label, detail, done, to, ctaLabel }) => ({ id, label, detail, done, to, ctaLabel })),
+    {
+      id: "saldo",
+      label: "Saldo Mengantar untuk kiriman Non-COD",
+      detail:
+        i.balanceIdr === null ? (connected ? "Saldo belum diketahui. Sinkronkan di Keuangan untuk memeriksanya." : "Saldo belum diketahui. Terbaca setelah akun Mengantar terhubung.")
+        : i.balanceIdr > 0 ? "Saldo tersedia saat terakhir disinkronkan."
+        : "Belum ada saldo saat terakhir disinkronkan. Isi saldo di aplikasi Mengantar.",
+      done: i.balanceIdr === null ? null : i.balanceIdr > 0,
+      to: "/keuangan",
+      ctaLabel: "Buka Keuangan",
+    },
+    { id: "cetak", label: "Coba cetak label", detail: "Pastikan ukuran kertas pas. Cetak uji tidak membuat kiriman.", done: null, to: "/pengaturan/printer", ctaLabel: "Buka Printer" },
+    { id: "kiriman", label: "Terbitkan resi pertama", detail: "Kartu ini hilang setelah resi pertama terbit.", done: false, to: "/kasir", ctaLabel: "Buat Kiriman" },
+  ]
+}
+
 export function buildGeraiStatus(i: StatusInputs): GeraiStatus {
-  const connected = i.onboardingState === "connected" || i.onboardingState === "byok_connected"
+  const connected = isConnected(i.onboardingState)
   const c = i.counts
   const h = i.health
   const activeDomain = i.domains.find((d) => d.state === "active")
   const brokenDomain = i.domains.find((d) => d.state === "failed" || d.state === "moved" || d.state === "suspended")
 
   const setupSteps: SetupStep[] = [
-    { id: "mengantar", label: "Akun Seller Mengantar terhubung", detail: connected ? "Akun Mengantar gerai aktif." : "Hubungkan akun Mengantar agar kasir bisa menerbitkan resi.", done: connected, required: true, to: "/pengaturan/mengantar", ctaLabel: "Buka Mengantar" },
-    { id: "profil", label: "Alamat titik jemput terisi", detail: c?.outletReady ? (c.hasCoordinates ? "Alamat jemput dan titik peta sudah diisi." : "Alamat jemput sudah diisi. Titik peta hanya diperlukan untuk penjemputan Pos Indonesia.") : "Isi kecamatan dan alamat lengkap titik jemput.", done: !!c?.outletReady, required: true, to: "/pengaturan/profil", ctaLabel: "Lengkapi Profil" },
+    ...requiredSteps(connected, c),
     // No webhook step: the webhook is optional (status sync runs hourly without it), so it is a signal card only.
     // The label format always has a default (`printSettings`), so this step is informational.
     { id: "printer", label: "Format printer & struk dipilih", detail: c?.printFormat ? "Format label bawaan sudah dipilih." : "Memakai format bawaan; ubah di Printer & Struk bila perlu.", done: true, required: false, to: "/pengaturan/printer", ctaLabel: "Buka Printer" },
