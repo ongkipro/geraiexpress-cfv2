@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { agoLabel, attachmentChips, attachmentError, claimDeadline, deadlineDate, defaultTab, draftKey, initialType, insertSnippet, isUncertainReply, listQuery, listTime, messageError, messageTime, parsePage, subjectOf, suggestionFor, typeBlock, type CanCreate } from "./model"
+import { agoLabel, attachmentChips, attachmentError, claimDeadlines, deadlineDate, defaultTab, draftKey, initialType, insertSnippet, isUncertainReply, joinDraft, listQuery, listTime, messageError, messageTime, parsePage, senderLabel, subjectOf, suggestionFor, typeBlock, type CanCreate } from "./model"
 
 // 2026-12-19 10:15 WIB = 03:15 UTC.
 const NOW = Date.parse("2026-12-19T03:15:00Z")
@@ -28,9 +28,14 @@ describe("WIB times", () => {
   it("claim deadlines from Mengantar dates", () => {
     expect(deadlineDate("2026-12-22")).toBe("22 Des 2026")
     expect(deadlineDate(null)).toBeNull()
-    expect(claimDeadline("rts", { returnClaim: "2026-12-22", lostClaim: null, damagedClaim: null })).toBe("22 Des 2026")
-    expect(claimDeadline("damaged", { returnClaim: null, lostClaim: "2026-12-21", damagedClaim: null })).toBe("21 Des 2026")
-    expect(claimDeadline("order", { returnClaim: "2026-12-22", lostClaim: null, damagedClaim: null })).toBeNull()
+    expect(claimDeadlines("rts", { returnClaim: "2026-12-22", lostClaim: null, damagedClaim: null })).toEqual([{ label: "Batas klaim", date: "22 Des 2026" }])
+    expect(claimDeadlines("damaged", { returnClaim: null, lostClaim: "2026-12-21", damagedClaim: null })).toEqual([{ label: "Batas klaim", date: "21 Des 2026" }])
+    // Both dates: which one applies depends on the order being marked lost, so both are named.
+    expect(claimDeadlines("damaged", { returnClaim: null, lostClaim: "2026-12-21", damagedClaim: "2026-12-12" })).toEqual([
+      { label: "Batas klaim rusak", date: "12 Des 2026" },
+      { label: "Batas klaim hilang", date: "21 Des 2026" },
+    ])
+    expect(claimDeadlines("order", { returnClaim: "2026-12-22", lostClaim: null, damagedClaim: null })).toEqual([])
   })
 })
 
@@ -111,6 +116,21 @@ describe("insertSnippet", () => {
     expect(insertSnippet("Paket JX1", "Mohon dicek.")).toEqual({ text: "Paket JX1 Mohon dicek.", caret: 22 })
     expect(insertSnippet("Awal akhir", "TENGAH", 5)).toEqual({ text: "Awal TENGAH akhir", caret: 11 })
   })
+})
+
+it("sender: the name Mengantar gives is shown, its fallback names are not", () => {
+  expect(senderLabel("MENGANTAR", "CS - Rina")).toBe("Mengantar · CS - Rina")
+  expect(senderLabel("EXPEDITION", "JNE Hub Jakarta")).toBe("Kurir · JNE Hub Jakarta")
+  expect(senderLabel("MENGANTAR", "Mengantar")).toBe("Mengantar")
+  expect(senderLabel("EXPEDITION", "Expedition")).toBe("Kurir")
+  expect(senderLabel("MENGANTAR", null)).toBe("Mengantar")
+  expect(senderLabel("SELLER", "Toko Contoh")).toBe("Anda")
+})
+
+it("a message kept as a draft never replaces an earlier draft", () => {
+  expect(joinDraft("", "Pesan baru")).toBe("Pesan baru")
+  expect(joinDraft("Draf lama ", "Pesan baru")).toBe("Draf lama\n\nPesan baru")
+  expect(joinDraft("Pesan baru", "Pesan baru")).toBe("Pesan baru")
 })
 
 it("draft keys are per gerai and member, under the prefix `Keluar` clears (app-shell logout)", () => {

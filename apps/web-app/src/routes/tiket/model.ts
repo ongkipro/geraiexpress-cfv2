@@ -108,7 +108,14 @@ export const categoryLabel = (c: string | null | undefined) => (c ? (CATEGORY_LA
 export const claimLabel = (c: string | null | undefined) => (c ? (CLAIM_LABEL[c] ?? "Status klaim lain") : null)
 export const priorityLabel = (p: string | null | undefined) => (p ? (PRIORITY_LABEL[p] ?? null) : null)
 export const progressLabel = (p: string | null | undefined) => (p ? (PROGRESS_LABEL[p] ?? null) : null)
-export const senderLabel = (from: string) => (from === "MENGANTAR" ? "Mengantar" : from === "EXPEDITION" ? "Kurir" : from === "SELLER" ? "Anda" : "Sistem")
+/** `Mengantar · CS - Rina`; Mengantar's own fallback names (`Mengantar`, `Expedition`) add nothing and are left out. */
+export function senderLabel(from: string, name?: string | null): string {
+  if (from === "SELLER") return "Anda"
+  if (from !== "MENGANTAR" && from !== "EXPEDITION") return "Sistem"
+  const role = from === "MENGANTAR" ? "Mengantar" : "Kurir"
+  const who = name?.trim()
+  return who && who !== "Mengantar" && who !== "Expedition" ? `${role} · ${who}` : role
+}
 /** One-line "what is this ticket" (list row, header): a shipment ticket names its category, a claim its kind. */
 export const subjectOf = (t: Pick<TicketRow, "type" | "category">) => (t.type === "order" ? (categoryLabel(t.category) ?? TYPE_LABEL.order) : TYPE_LABEL[t.type] ?? "Tiket")
 
@@ -189,12 +196,19 @@ export function deadlineDate(v: string | number | null | undefined): string | nu
   return Number.isFinite(ms) ? dmy.format(ms).replace(".", "") : null
 }
 
-/** The claim deadline that applies to this ticket type (spec 04 §4.4 `deadlines`). */
-export function claimDeadline(type: TicketType | string, d: TicketDetail["deadlines"]): string | null {
-  if (!d) return null
-  if (type === "rts") return deadlineDate(d.returnClaim)
-  if (type === "damaged") return deadlineDate(d.damagedClaim) ?? deadlineDate(d.lostClaim)
-  return null
+/**
+ * The claim deadlines of this ticket type (spec 04 §4.4 `deadlines`). A `damaged` claim can carry two dates and which
+ * one applies depends on the order being marked lost, so two different dates are both shown, each with its name.
+ */
+export function claimDeadlines(type: TicketType | string, d: TicketDetail["deadlines"]): Array<{ label: string; date: string }> {
+  if (!d) return []
+  const one = (date: string | null) => (date ? [{ label: "Batas klaim", date }] : [])
+  if (type === "rts") return one(deadlineDate(d.returnClaim))
+  if (type !== "damaged") return []
+  const damaged = deadlineDate(d.damagedClaim)
+  const lost = deadlineDate(d.lostClaim)
+  if (damaged && lost && damaged !== lost) return [{ label: "Batas klaim rusak", date: damaged }, { label: "Batas klaim hilang", date: lost }]
+  return one(damaged ?? lost)
 }
 
 export const MESSAGE_MAX = 2000
@@ -223,6 +237,8 @@ export function insertSnippet(text: string, snippet: string, at = text.length): 
 /** Unsent reply per ticket, kept for this browser tab only, per gerai and member; `Keluar` clears every one. */
 export const DRAFT_PREFIX = "tiket-draft:"
 export const draftKey = (tenantId: string, userId: string, ticketId: string) => `${DRAFT_PREFIX}${tenantId}:${userId}:${ticketId}`
+/** The draft after a message that Mengantar did not add to an existing ticket; an earlier draft is never replaced. */
+export const joinDraft = (draft: string, message: string) => (draft.trim() && draft.trim() !== message ? `${draft.trimEnd()}\n\n${message}` : message)
 export const MAX_ATTACHMENTS = 9
 export const PHOTO_MAX = 2 * 1024 * 1024
 export const VIDEO_MAX = 10 * 1024 * 1024

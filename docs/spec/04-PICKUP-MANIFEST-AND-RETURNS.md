@@ -51,7 +51,7 @@ Under `ADR-0005`, 100% of failed deliveries (`RTS`) return to the outlet's addre
 
 ## 4. Mengantar Tickets & Claims (`Tiket` — `/tiket`, DEC-275, TASK-745)
 
-Source: Mengantar Public API docs 2.3.0 (Ticket section, read 2026-12-19; snapshot in the companion docs repo). Tickets
+Source: Mengantar Public API docs 2.3.2 (Ticket section, read 2026-12-24; snapshot in the companion docs repo). Tickets
 are Mengantar's own complaint and claim records, answered by Mengantar CS and the courier; GeraiExpress raises, follows
 and replies to them with the gerai's own seller key and never decides a claim.
 
@@ -98,7 +98,7 @@ newest `updatedAt` read; a new walk clamps it to `now − 175 days`, inside Meng
    and the next walk continues it). The first walk starts at `now − 90 days`. A row whose `updatedAt` did not change is
    skipped. `Perbarui` (manual) uses the same gate and says when the next refresh is possible.
 2. **Background, only while needed:** timer `ticket_sync` every **30 minutes** while the mirror holds at least one
-   ticket whose `status` is not `Closed`; no ticket open → no timer, no upstream call. A ticket that moves to
+   ticket that is not done (§4.4 `selesai`); no ticket open → no timer, no upstream call. A ticket that moves to
    `Replied` adds one notification `ticket_replied` (`Tiket <ticketId> perlu dibalas`, link `/tiket/<ticketId>`).
 3. **No summary endpoint call:** tab counts are SQL over the mirror.
 4. Upstream failure never empties the mirror: the list is served with `syncState` and its age.
@@ -110,14 +110,17 @@ newest `updatedAt` read; a new walk clamps it to `now − 175 days`, inside Meng
 | `GET /tickets` | member | `tab=perlu_dibalas\|diproses\|selesai\|semua` (default `perlu_dibalas` when it has rows, else `semua`), `type=order\|klaim`, `q` (INV, resi or ticket number), `page` → `{ items: TicketRow[], counts: { perlu_dibalas, diproses, selesai, semua }, page, pages, syncedAt, syncState }` |
 | `POST /tickets/sync` | member | → same as `GET` (`409 TICKET_SYNC_TOO_SOON` with `retryAt` inside the 5-minute window) |
 | `GET /tickets/:ticketId` | member | live detail → `{ ticket: TicketRow, messages: [{ from, senderName, message, attachments[], createdAt }], deadlines: { returnClaim, lostClaim, damagedClaim }, canReply }`; upserts the header and sets `seen_at` |
-| `POST /tickets` | member (claims admin only) | `{ slug, type, category?, priority?, packageReceived?, message, attachments? }`; courier and resi come from the INV (never the body) → `{ ticket: TicketRow, warning: string\|null }` |
+| `POST /tickets` | member (claims admin only) | `{ slug, type, category?, priority?, packageReceived?, message, attachments? }`; courier and resi come from the INV (never the body) → `{ ticket: TicketRow, warning: string\|null, existing, messageSent }` |
 | `POST /tickets/:ticketId/reply` | member | `{ message, attachments? }` → `{ ticket: TicketRow }` |
 | `POST /tickets/attachments` | member | `multipart/form-data`, one `file` → `{ url, fileName, fileType, size }` (forwarded to Mengantar, never stored in R2) |
 | `GET /shipments/:slug/tickets` | member | mirror rows of that INV → `{ items: TicketRow[], canCreate: { order, rts, damaged } }` |
 
 `TicketRow` = `{ ticketId, type, courier, trackingId, slug, category, priority, status, claimResult, claimAmountIdr
 (owner only), isPrioritized, priorityProgress, isForceClosed, isPastDeadline, lastReplyFrom, lastReplyAt, createdAt,
-updatedAt, unread }`. Tabs: `perlu_dibalas` = `Replied`; `diproses` = `Open` or `Pending`; `selesai` = `Closed`.
+updatedAt, unread }`. Tabs: `perlu_dibalas` = `Replied`; `diproses` = `Open` or `Pending`, or a `Closed`
+claim that is still undecided; `selesai` = every other `Closed`. A reply on a ticket whose order is DELIVERED comes back
+`Closed` at once, claims included, so a claim is undecided while `isForceClosed` is false and `claimResult` is `Pending`,
+`Checking`, `Waiting` or `Appeal`. Beranda `claimsOpen` counts the claims in `diproses`.
 Order: `perlu_dibalas` by `last_reply_at` ascending (longest wait for the gerai's answer first); the other tabs by
 `updated_at` descending. Tab counts are over the whole mirror and ignore `type` and `q`.
 Workspace `badges.tiket` = count of `Replied` rows.
@@ -129,11 +132,15 @@ for claims; photo JPG/JPEG/PNG ≤ 2 MB, video MP4/MOV ≤ 10 MB.
 ### 4.5 Provider outcomes
 
 - Create is safe to retry (one ticket per resi and type); a lost answer re-reads `GET /ticket?trackingId&type` before
-  any retry. `TICKET_ALREADY_EXISTS` opens the existing ticket. `REQUEST_IN_PROGRESS` → one retry after 3 s.
+  any retry. `TICKET_ALREADY_EXISTS` opens the existing ticket. Mengantar adds nothing to
+  it, so when the message is not in its conversation (`messageSent: false`, also after a read-back) the client keeps it
+  as that ticket's reply draft and says it was not sent (attachments must be added again). `REQUEST_IN_PROGRESS` → one
+  retry after 3 s.
 - Reply is **not** idempotent: a lost answer re-reads the detail and shows `Balasan belum pasti terkirim — periksa
   percakapan` instead of resending.
 - Every rejection code maps to one Indonesian sentence (no English provider text reaches the operator); the provider
   `message` is logged redacted, never the keyed URL. `403 Not allowed` → `API Key Mengantar tidak mengizinkan tiket`.
+  The upload limit (20 per minute, 200 per 24 hours) says when to try again, from `Retry-After`.
 - A claim past its deadline is accepted with `warning` → shown as `Diajukan setelah batas waktu kurir; Mengantar bisa
   menolak.`
 

@@ -3,18 +3,19 @@
 // read back, reply flips the status and is never resent, attachment checks before any upstream call.
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { mockFaults, mockLog, mockSeedTicket, mockTicketAnswer, mockTicketCalls, mockTickets, resetMock } from "../../src/mengantar/mock"
+import { mockFaults, mockLog, mockOrders, mockSeedTicket, mockTicketAnswer, mockTicketCalls, mockTickets, resetMock } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
-import { ticketTiming } from "../../src/do/gerai-vault/tickets"
+import { MengantarError } from "@gx/mengantar-sdk"
+import { ticketError, ticketTiming } from "../../src/do/gerai-vault/tickets"
 import { appGet, appPost } from "../webhooks/helpers"
-import { addCashier, addInv, JPEG, json, MSG, PNG, tiketGerai, upload } from "./helpers"
+import { addCashier, addInv, JPEG, json, MSG, PNG, rewind, ticketTimer, tiketGerai, upload } from "./helpers"
 
 beforeEach(() => {
   resetMock()
   hostCache.clear()
 })
 
-type TicketBody = { data: { ticket: Record<string, unknown> & { ticketId: string; status: string }; warning: string | null; existing?: boolean } }
+type TicketBody = { data: { ticket: Record<string, unknown> & { ticketId: string; status: string }; warning: string | null; existing?: boolean; messageSent?: boolean } }
 type ErrBody = { error: { code: string; message: string; field_errors: Record<string, string> } }
 const createdBodies = () => mockLog.filter((l) => l.path === "/ticket" && l.method === "POST").map((l) => l.body)
 
@@ -65,6 +66,32 @@ describe("create a ticket from an INV", () => {
     const denied = await appPost("/tickets", t.cookie, { slug: "p9w4hkc", type: "damaged", packageReceived: "received", message: MSG })
     expect(denied.status).toBe(403)
     expect((await json<ErrBody>(denied)).error).toMatchObject({ code: "TICKET_FORBIDDEN", message: "API Key Mengantar tidak mengizinkan tiket." })
+  })
+
+  it("a ticket made on the Mengantar dashboard: the answer says the new message was not added", async () => {
+    const t = await tiketGerai("tiketluar")
+    await addInv(t, "p9w4hkc", "JX0000001111")
+    await addInv(t, "q2x5bnd", "JX0000002222")
+    mockSeedTicket(t.key, { ticketId: "TL0000001", trackingId: "JX0000001111" })
+    mockSeedTicket(t.key, { ticketId: "TL0000002", trackingId: "JX0000002222" })
+    const make = (slug: string) => appPost("/tickets", t.cookie, { slug, type: "order", category: "StuckProgress", message: MSG })
+    expect((await json<TicketBody>(await make("p9w4hkc"))).data).toMatchObject({ existing: true, messageSent: false, ticket: { ticketId: "TL0000001" } })
+    // The same when the create answer was lost and the ticket is found by the read-back.
+    mockFaults.ticketCreate = "timeout_before_create"
+    expect((await json<TicketBody>(await make("q2x5bnd"))).data).toMatchObject({ messageSent: false, ticket: { ticketId: "TL0000002" } })
+    // An earlier attempt whose message did arrive is not reported as unsent.
+    await addInv(t, "r4t6hjk", "JX0000003333")
+    expect((await json<TicketBody>(await make("r4t6hjk"))).data).toMatchObject({ existing: false, messageSent: true })
+    expect((await json<TicketBody>(await make("r4t6hjk"))).data).toMatchObject({ existing: true, messageSent: true })
+  })
+
+  it("a ticket just created is never reported as unsent, even when its echo differs from the request", async () => {
+    const t = await tiketGerai("tiketbaru")
+    await addInv(t, "k7p2qxa", "JX0000001234")
+    const { url } = (await json<{ data: { url: string } }>(await upload(t.cookie, [{ name: "bukti.jpg", bytes: JPEG() }]))).data
+    // The mock echoes a repeated URL twice; the conversation check counts it once.
+    const r = await appPost("/tickets", t.cookie, { slug: "k7p2qxa", type: "order", category: "StuckProgress", message: MSG, attachments: [url, url] })
+    expect((await json<TicketBody>(r)).data).toMatchObject({ existing: false, messageSent: true })
   })
 
   it("a lost create answer is read back (no second ticket); REQUEST_IN_PROGRESS is retried once", async () => {
@@ -148,6 +175,30 @@ describe("reply", () => {
     expect((await json<ErrBody>(locked)).error).toMatchObject({ code: "TICKET_LOCKED", message: "Tiket ditutup karena klaim disetujui penuh, jadi tidak bisa dibalas." })
   })
 
+  it("an appeal on a delivered parcel comes back Closed but stays Diproses, keeps the timer and counts on Beranda", async () => {
+    const t = await tiketGerai("tiketbanding")
+    mockOrders.set("JX0000007001", { cnote_no: "JX0000007001", ORDER_ID: "ORD-b1", statusCategory: "DELIVERED", history: [] })
+    mockSeedTicket(t.key, { ticketId: "TA0000001", trackingId: "JX0000007001", type: "damaged", status: "Replied", claimResult: "Disapproved", lastReplyFrom: "MENGANTAR" })
+    type L = { data: { items: Array<{ ticketId: string }>; counts: Record<string, number> } }
+    const tab = async (id: string) => (await json<L>(await appGet(`/tickets?tab=${id}`, t.cookie))).data
+    const claimsOpen = async () => (await json<{ data: { data: { actions: { claimsOpen: number } } } }>(await appGet("/dashboard?periode=30d", t.cookie))).data.data.actions.claimsOpen
+    await tab("semua")
+    const r = await json<TicketBody>(await appPost("/tickets/TA0000001/reply", t.cookie, { message: "Kami ajukan banding, foto terlampir." }))
+    expect(r.data.ticket).toMatchObject({ status: "Closed", claimResult: "Appeal" })
+    const open = await tab("diproses")
+    expect(open.items.map((i) => i.ticketId)).toEqual(["TA0000001"])
+    expect(open.counts).toEqual({ perlu_dibalas: 0, diproses: 1, selesai: 0, semua: 1 })
+    expect((await tab("selesai")).items).toEqual([])
+    expect(await claimsOpen()).toBe(1)
+    expect(await ticketTimer(t)).not.toBeNull()
+    // Decided: done, and the background sync stops.
+    Object.assign(mockTickets.get("TA0000001")!, { claimResult: "Approved", isForceClosed: true, updatedAt: new Date(Date.now() + 5).toISOString() })
+    await rewind(t)
+    expect((await tab("selesai")).counts).toEqual({ perlu_dibalas: 0, diproses: 0, selesai: 1, semua: 1 })
+    expect(await claimsOpen()).toBe(0)
+    expect(await ticketTimer(t)).toBeNull()
+  })
+
   it("an unknown reply outcome is read back and never resent", async () => {
     const t = await tiketGerai("tiketragu")
     const seeded = mockSeedTicket(t.key, { ticketId: "TR0000001", trackingId: "JX0000009999", courier: "JNE", status: "Replied", lastReplyFrom: "MENGANTAR" })
@@ -200,4 +251,13 @@ describe("attachments", () => {
     expect(withFile.status).toBe(200)
     expect(createdBodies()[0]!.attachments).toEqual([up.data.url])
   })
+})
+
+it("the upload limit says how long to wait (Retry-After), in WIB", () => {
+  const now = Date.parse("2026-12-24T07:10:20Z") // 14.10 WIB
+  const limit = (s: number | null) => ticketError(new MengantarError("http", "/ticket/attachment", 429, "TOO_MANY_REQUESTS", "Too many requests.", s), now)
+  expect(limit(42)).toEqual({ status: 429, code: "TOO_MANY_REQUESTS", message: "Terlalu banyak unggahan ke Mengantar. Coba lagi dalam 42 detik.", retryAt: now + 42_000 })
+  expect(limit(7_200)).toMatchObject({ message: "Batas unggahan ke Mengantar tercapai. Coba lagi setelah pukul 16.11 WIB.", retryAt: now + 7_200_000 })
+  expect(limit(72_000).message).toBe("Batas unggahan ke Mengantar tercapai. Coba lagi setelah pukul 10.11 WIB besok.")
+  expect(limit(null)).toEqual({ status: 429, code: "TOO_MANY_REQUESTS", message: "Terlalu banyak unggahan ke Mengantar. Tunggu sebentar lalu coba lagi." })
 })

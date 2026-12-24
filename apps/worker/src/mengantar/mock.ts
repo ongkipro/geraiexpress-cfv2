@@ -764,7 +764,9 @@ async function ticketRoute(owner: string, path: string, url: URL, init: RequestI
     const at = tick()
     const saved = { from: "SELLER", senderName: "Toko Mock", message, attachments: [...new Set((body.attachments as string[] | undefined) ?? [])], createdAt: at }
     t.messages.push(saved)
-    Object.assign(t, { status: "Open", lastReplyFrom: "SELLER", lastReplyAt: at, updatedAt: at, claimResult: t.claimResult === "Disapproved" ? "Appeal" : t.claimResult })
+    // A reply on a ticket whose order is DELIVERED closes it right away, claims included (reply-ticket.md).
+    const order = mockOrders.get(t.trackingId) ?? [...mockCreated.values()].find((o) => o.cnote_no === t.trackingId)
+    Object.assign(t, { status: order?.statusCategory === "DELIVERED" ? "Closed" : "Open", lastReplyFrom: "SELLER", lastReplyAt: at, updatedAt: at, claimResult: t.claimResult === "Disapproved" ? "Appeal" : t.claimResult })
     if (fault === "timeout_after_reply") throw timeout()
     return json(200, { success: true, data: { message: saved, ticketId: t.ticketId, status: t.status, ...(t.claimResult ? { claimResult: t.claimResult } : {}) } })
   }

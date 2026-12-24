@@ -14,8 +14,8 @@ import { useWorkspace } from "../../shell/workspace"
 import { api, ApiError } from "../../lib/api"
 import { courierLabel } from "../../lib/status"
 import { AttachButton, AttachmentList, useAttachments } from "./attachments"
-import { attachmentChips, claimDeadline, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, senderLabel, statusLabel, statusTone, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
-import { errorMessage, invalidateLists, lateClaims, patchRow, tiketKeys, useNow, useTicketDetail } from "./queries"
+import { attachmentChips, claimDeadlines, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, senderLabel, statusLabel, statusTone, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
+import { errorMessage, invalidateLists, lateClaims, patchRow, readDraft, tiketKeys, useNow, useTicketDetail, writeDraft } from "./queries"
 
 const LATE = "Diajukan setelah batas waktu kurir; Mengantar bisa menolak."
 const UNCERTAIN = "Balasan belum pasti terkirim — periksa percakapan"
@@ -66,7 +66,7 @@ function ConversationSkeleton({ page }: { page: boolean }) {
 
 function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: boolean; page: boolean }) {
   const claim = isClaim(t.type)
-  const deadline = claim ? claimDeadline(t.type, d.deadlines) : null
+  const deadlines = claim ? claimDeadlines(t.type, d.deadlines) : []
   const prio = t.type === "order" ? priorityLabel(t.priority) : null
   const progress = t.isPrioritized ? progressLabel(t.priorityProgress) : null
   return (
@@ -101,7 +101,7 @@ function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: b
       </p>
       {claim ? (
         <p className="flex flex-wrap gap-x-3 text-sm tabular-nums">
-          {t.isPastDeadline ? <span className="font-medium text-danger">Lewat batas waktu</span> : deadline ? <span>Batas klaim: {deadline}</span> : null}
+          {t.isPastDeadline ? <span className="font-medium text-danger">Lewat batas waktu</span> : deadlines.map((x) => <span key={x.label}>{x.label}: {x.date}</span>)}
           {/* Owner only: the server strips the amount for a Kasir; an absent field is simply not shown. */}
           {owner && typeof t.claimAmountIdr === "number" ? <span>Nilai klaim Rp {t.claimAmountIdr.toLocaleString("id-ID")}</span> : null}
         </p>
@@ -132,7 +132,7 @@ function Thread({ d, page, owner, now, refetching }: { d: TicketDetail; page: bo
       <ol ref={scroller} aria-label="Percakapan" aria-busy={refetching} className={cn("flex flex-col gap-3 px-4 py-4 md:px-5", !page && "min-h-0 flex-1 overflow-y-auto")}>
         {d.messages.length === 0 ? <li className="py-6 text-center text-sm text-muted-foreground">Belum ada pesan.</li> : null}
         {d.messages.map((m, i) => (
-          <Bubble key={i} from={m.from} who={m.from === "SELLER" ? senderLabel("SELLER") : senderLabel(m.from)} when={messageTime(m.createdAt, now)} attachments={m.attachments ?? []}>
+          <Bubble key={i} from={m.from} who={senderLabel(m.from, m.senderName)} when={messageTime(m.createdAt, now)} attachments={m.attachments ?? []}>
             {m.message}
           </Bubble>
         ))}
@@ -334,23 +334,6 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
   ) : (
     form
   )
-}
-
-function readDraft(key: string): string {
-  try {
-    return sessionStorage.getItem(key) ?? ""
-  } catch {
-    return ""
-  }
-}
-
-function writeDraft(key: string, text: string) {
-  try {
-    if (text.trim()) sessionStorage.setItem(key, text)
-    else sessionStorage.removeItem(key)
-  } catch {
-    // Storage full or blocked: the draft just is not kept.
-  }
 }
 
 /** `Template`: inserts a saved reply at the cursor (docs/research/04 §3). */

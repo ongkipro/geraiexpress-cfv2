@@ -119,6 +119,23 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
   await expect(page).toHaveURL(/\/kiriman\?tab=belum-dibayar$/)
 })
 
+test("Beranda: Klaim sedang diproses membuka daftar yang hanya berisi klaim", async ({ page, context, request }, info) => {
+  test.skip(info.project.name !== "desktop-1280", "link target, one width is enough")
+  const api = context.request
+  await signupOwner(api, request)
+  const slug = await seedUnpaid(api)
+  const message = "Paket diterima dalam keadaan rusak, mohon dibantu klaimnya."
+  const make = async (data: Record<string, unknown>) => ((await (await api.post(`${APP}/api/app/tickets`, { headers: h, data: { slug, message, ...data } })).json()) as { data: { ticket: { ticketId: string } } }).data.ticket.ticketId
+  const order = await make({ type: "order", category: "StuckProgress" })
+  const claim = await make({ type: "damaged", packageReceived: "received" })
+  await page.goto(`${APP}/`)
+  await page.getByRole("region", { name: "Perlu dikerjakan" }).getByRole("link", { name: /^Klaim sedang diproses\s*1$/ }).click()
+  await expect(page).toHaveURL(/\/tiket\?tab=diproses&jenis=klaim$/)
+  const list = page.getByRole("list", { name: "Tiket" })
+  await expect(list.getByRole("link", { name: new RegExp(claim) })).toBeVisible()
+  await expect(list.getByRole("link", { name: new RegExp(order) })).toHaveCount(0)
+})
+
 test("Beranda Kasir: kartu yang sama tanpa uang", async ({ page, context, request, browser }, info) => {
   test.skip(!["desktop-1280", "phone-390"].includes(info.project.name), "390 and 1280 only")
   const phone = isPhone(info)
