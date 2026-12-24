@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react"
+import { useEffect, useRef, useState, useSyncExternalStore } from "react"
 import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { MessageSquareIcon, PlusIcon, RefreshCwIcon, SearchIcon, TicketIcon } from "lucide-react"
@@ -62,7 +62,7 @@ export function TiketPage() {
   const closeTicket = () => void navigate({ to: "/tiket", search: raw as never })
   const list = <TicketQueue search={search} raw={raw} selected={ticketId ?? null} owner={owner} onCreate={() => setCreateOpen(true)} layout={layout} />
   return (
-    <div className={cn("flex flex-col", layout === "desktop" && "h-[calc(100svh-7.5rem)] min-h-[560px]")}>
+    <div className={cn("flex flex-col gap-4", layout === "desktop" && "h-[calc(100svh-7.5rem)] min-h-[560px]")}>
       {list}
       {layout === "tablet" ? (
         <Sheet open={Boolean(ticketId)} onOpenChange={(o) => !o && closeTicket()}>
@@ -127,7 +127,7 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
   const waitText = retryAt && retryAt > now ? `Bisa diperbarui lagi pukul ${messageTime(retryAt, retryAt)}` : null
 
   const header = (
-    <PageHeader title="Tiket" description="Pertanyaan dan klaim ke Mengantar & kurir." className={layout === "desktop" ? "mb-4" : undefined}>
+    <PageHeader title="Tiket" description="Pertanyaan dan klaim ke Mengantar & kurir.">
       <span role="status" className="text-xs text-muted-foreground tabular-nums max-md:order-last max-md:w-full">
         {waitText ?? (data ? agoLabel(data.syncedAt, now) : "")}
       </span>
@@ -140,14 +140,20 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
     </PageHeader>
   )
 
+  // The tabs can be wider than the pane (large counts, 125% text) and scroll without a scrollbar: keep the active one in view.
+  const tabs = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    tabs.current?.querySelector('[role="tab"][aria-selected="true"]')?.scrollIntoView({ inline: "nearest", block: "nearest" })
+  }, [tab, data?.counts, layout])
+
   const callouts = <SyncCallouts data={data} owner={owner} syncError={syncError} now={now} />
 
   const queue = (
     <section aria-label="Daftar tiket" className={cn("flex min-w-0 flex-col gap-3", layout === "desktop" && "min-h-0 rounded-xl border border-slate-200 bg-card p-3")}>
       <Tabs value={tab} onValueChange={(v) => go({ tab: v as TicketTab, page: undefined })}>
-        <TabsList aria-label="Status tiket" className="w-full max-md:flex-nowrap max-md:justify-start">
+        <TabsList ref={tabs} aria-label="Status tiket" className="w-full max-md:flex-nowrap max-md:justify-start">
           {TABS.map((t) => (
-            <TabsTrigger key={t.id} value={t.id} className="max-md:flex-none lg:px-2">
+            <TabsTrigger key={t.id} value={t.id} className="max-md:flex-none lg:gap-1 lg:px-1.5">
               {t.label}
               {/* DEC-278: the reply queue's count is amber while it holds tickets. */}
               {data ? <span className={cn("rounded-full px-1.5 text-xs font-medium tabular-nums", t.id === "perlu_dibalas" && data.counts[t.id] > 0 ? "bg-warn-bg text-warn" : "text-muted-foreground")}>{data.counts[t.id].toLocaleString("id-ID")}</span> : null}

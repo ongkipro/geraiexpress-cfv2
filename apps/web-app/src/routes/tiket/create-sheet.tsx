@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { SearchIcon } from "lucide-react"
 import { cn } from "cn"
+import { toast } from "sonner"
 import { ChoiceGroup, type Choice } from "../../components/admin/page"
 import { Button } from "../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/ui/field"
@@ -14,8 +15,8 @@ import { api, ApiError } from "../../lib/api"
 import { courierLabel } from "../../lib/status"
 import { useWorkspace } from "../../shell/workspace"
 import { ATTACH_HINT, AttachButton, AttachmentList, useAttachments } from "./attachments"
-import { CATEGORIES, CREATE_MIN, initialType, isClaim, MESSAGE_MAX, messageError, PRIORITIES, TYPE_LABEL, typeBlock, type CanCreate, type Category, type Priority, type TicketRow, type TicketType } from "./model"
-import { errorMessage, invalidateLists, lateClaims, useShipmentTickets } from "./queries"
+import { CATEGORIES, CREATE_MIN, draftKey, initialType, isClaim, joinDraft, MESSAGE_MAX, messageError, PRIORITIES, TYPE_LABEL, typeBlock, type CanCreate, type Category, type Priority, type TicketRow, type TicketType } from "./model"
+import { errorMessage, invalidateLists, lateClaims, readDraft, useShipmentTickets, writeDraft } from "./queries"
 
 export interface TicketShipment {
   slug: string
@@ -109,8 +110,17 @@ function CreateForm({ initial, canCreate, suggested, onDone }: { initial: Ticket
         message: message.trim(),
         ...(a.urls.length ? { attachments: a.urls } : {}),
       }
-      const r = await api<{ ticket: TicketRow; warning: string | null }>("/tickets", { body })
+      const r = await api<{ ticket: TicketRow; warning: string | null; messageSent?: boolean }>("/tickets", { body })
       if (r.warning) lateClaims.add(r.ticket.ticketId)
+      // The ticket already existed and Mengantar added nothing to it: keep the message as that ticket's reply draft.
+      if (r.messageSent === false) {
+        const key = draftKey(w.tenant.id, w.user.id, r.ticket.ticketId)
+        writeDraft(key, joinDraft(readDraft(key), body.message))
+        toast.warning("Tiket jenis ini sudah ada. Pesan Anda belum terkirim.", {
+          description: `Pesan disimpan di kolom balasan. Periksa lalu kirim sebagai balasan.${a.urls.length ? " Lampiran perlu ditambahkan lagi." : ""}`,
+          duration: 12_000,
+        })
+      }
       invalidateLists(qc)
       a.clear()
       onDone()

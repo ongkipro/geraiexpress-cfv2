@@ -102,6 +102,24 @@ export function uploadAttachment(file: File, onProgress: (pct: number) => void, 
   })
 }
 
+// Unsent reply drafts (`draftKey`), this browser tab only.
+export function readDraft(key: string): string {
+  try {
+    return sessionStorage.getItem(key) ?? ""
+  } catch {
+    return ""
+  }
+}
+
+export function writeDraft(key: string, text: string) {
+  try {
+    if (text.trim()) sessionStorage.setItem(key, text)
+    else sessionStorage.removeItem(key)
+  } catch {
+    // Storage full or blocked: the draft just is not kept.
+  }
+}
+
 /** Tickets whose create answer carried a late-claim `warning` in this session (spec 04 §4.5). */
 export const lateClaims = new Set<string>()
 

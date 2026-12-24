@@ -124,7 +124,7 @@ a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation wi
 │ Jenis: (Semua) (Pengiriman) (Klaim)     │ ────────────────────────────────────────────────────── │
 │ ─────────────────────────────────────── │ Anda · 18 Des 09.12                                    │
 │ ● TK-0001234  Tidak ada update  10.15   │ Paket belum bergerak sejak 14 Des, mohon dicek.        │
-│   INV K7P2QXA · J&T                     │                            Mengantar · 18 Des 13.40    │
+│   INV K7P2QXA · J&T                     │                 Mengantar · CS - Rina · 18 Des 13.40   │
 │   TK-0001190  Klaim Rusak/Hilang        │                Sudah kami teruskan ke kurir, ditunggu. │
 │   INV M3R8TZB · SiCepat · Dicek         │                               Kurir · 19 Des 10.15     │
 │   TK-0001102  Klaim Retur · Disetujui   │               Paket tertahan di gudang transit, …      │
@@ -137,7 +137,8 @@ a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation wi
 - List row: unread dot (reply newer than `seen_at`), ticket number, type label + category, INV link, courier, time
   (today `HH.mm`, else `D MMM`); claims show the decision (`Dicek`, `Disetujui`, `Ditolak — bisa banding`).
 - No ticket selected → right pane shows a quiet empty state (`Pilih tiket untuk melihat percakapan`).
-- Claim header adds `Batas klaim: 22 Des 2026` (or `Lewat batas waktu`) and, for the owner only, `Nilai klaim Rp 150.000`.
+- Claim header adds `Batas klaim: 22 Des 2026` (`Batas klaim rusak` and `Batas klaim hilang` when Mengantar gives two
+  different dates; `Lewat batas waktu` once past) and, for the owner only, `Nilai klaim Rp 150.000`.
 - Locked ticket (`isForceClosed`): composer replaced by `Tiket ditutup karena klaim disetujui penuh.`
 - `Perlu Dibalas` lists the longest wait first; the other tabs list the newest change first. Returning to the browser tab
   re-reads the list once it is 5 minutes old (no timer).
@@ -171,7 +172,8 @@ List full width; selecting a ticket opens the conversation as a right `Sheet` (o
 └────────────────────────────┘
 ```
 
-Tabs scroll horizontally; every target ≥ 44 px; the conversation is a route (`/tiket/:ticketId`), so Back works.
+Tabs scroll horizontally with the active one kept in view (also in the desktop pane); every target ≥ 44 px; the
+conversation is a route (`/tiket/:ticketId`), so Back works.
 
 ### 5.4 `Buat Tiket` sheet (desktop right sheet 480 px, phone full-height sheet)
 
@@ -188,7 +190,8 @@ Lampiran         [📎 Tambah foto/video]  Foto ≤ 2 MB (JPG, PNG) · Video ≤
 ```
 
 Ineligible types are shown disabled with the reason (`Klaim retur hanya untuk status RTS`, `Belum ada resi`); after
-submit the sheet closes on the new ticket. Entry points: `Detail Kiriman › Tiket` (its tickets or `Buat Tiket`) and the
+submit the sheet closes on the new ticket. When that ticket already existed and the message was not added, a notice says so
+and the message waits in its reply field. Entry points: `Detail Kiriman › Tiket` (its tickets or `Buat Tiket`) and the
 `Kendala & Klaim` row action (spec 04 §4.7).
 
 ### 5.5 States
@@ -203,4 +206,5 @@ Status `Open` → `Menunggu Balasan`, `Replied` → `Perlu Dibalas`, `Pending` �
 Type `order` → `Masalah Pengiriman`, `rts` → `Klaim Retur`, `damaged` → `Klaim Rusak/Hilang`. Claim decision `Pending`
 → `Diajukan`, `Checking` → `Dicek`, `Waiting` → `Menunggu Info`, `Appeal` → `Banding`, `Approved` → `Disetujui`,
 `Disapproved` → `Ditolak — bisa banding`. Priority `Medium` → `Normal`, `High` → `Tinggi`, `Urgent` → `Mendesak`.
-Sender `MENGANTAR` → `Mengantar`, `EXPEDITION` → `Kurir`, `SELLER` → `Anda` (or the sub-user name), `SYSTEM` → centred.
+Sender `MENGANTAR` → `Mengantar`, `EXPEDITION` → `Kurir`, each followed by the name Mengantar gives (`Mengantar · CS - Rina`;
+its fallback names `Mengantar` / `Expedition` are left out), `SELLER` → `Anda` (or the sub-user name), `SYSTEM` → centred.
