@@ -85,6 +85,15 @@ describe("create a ticket from an INV", () => {
     expect((await json<TicketBody>(await make("r4t6hjk"))).data).toMatchObject({ existing: true, messageSent: true })
   })
 
+  it("a ticket just created is never reported as unsent, even when its echo differs from the request", async () => {
+    const t = await tiketGerai("tiketbaru")
+    await addInv(t, "k7p2qxa", "JX0000001234")
+    const { url } = (await json<{ data: { url: string } }>(await upload(t.cookie, [{ name: "bukti.jpg", bytes: JPEG() }]))).data
+    // The mock echoes a repeated URL twice; the conversation check counts it once.
+    const r = await appPost("/tickets", t.cookie, { slug: "k7p2qxa", type: "order", category: "StuckProgress", message: MSG, attachments: [url, url] })
+    expect((await json<TicketBody>(r)).data).toMatchObject({ existing: false, messageSent: true })
+  })
+
   it("a lost create answer is read back (no second ticket); REQUEST_IN_PROGRESS is retried once", async () => {
     const t = await tiketGerai("tiketlost")
     await addInv(t, "q2x5bnd", "JX0000002222")

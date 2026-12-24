@@ -2531,11 +2531,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const courier = ticketCourier(ship.courier_code)
       const ref = { courier, trackingId: ship.awb_number, type: i.type }
       const input = { ...ref, category: i.category ?? undefined, priority: i.priority, packageReceived: i.packageReceived ?? undefined, message: i.message, attachments: i.attachments }
-      const done = async (t: Ticket, warning: string | null, existing: boolean) => {
+      const done = async (t: Ticket, warning: string | null, existing: boolean, messageSent = hasSellerMessage(t, i.message, i.attachments)) => {
         const row = await this.mirrorTicket(tenantId, t, now, true)
         if (!row) return fail({ status: 502, code: "TICKET_UPSTREAM_UNAVAILABLE", message: TICKET_COPY.unreachable })
         // Mengantar adds nothing to a ticket that already existed: tell the client whether this message is in it.
-        return { ok: true as const, value: { ticket: rowOf(row), warning, existing, messageSent: hasSellerMessage(t, i.message, i.attachments) } }
+        return { ok: true as const, value: { ticket: rowOf(row), warning, existing, messageSent } }
       }
       const openExisting = async (err: unknown) => {
         const ex = existingTicketOf(err)
@@ -2547,7 +2547,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
           const r = await client.createTicket(input)
-          return await done(r.ticket, r.warning ? TICKET_COPY.pastDeadline : null, false)
+          // A 201 is this message's own ticket: never reported as unsent, whatever text or attachments it echoes.
+          return await done(r.ticket, r.warning ? TICKET_COPY.pastDeadline : null, false, true)
         } catch (err) {
           try {
             if (err instanceof MengantarError && err.code === "TICKET_ALREADY_EXISTS") return await openExisting(err)
