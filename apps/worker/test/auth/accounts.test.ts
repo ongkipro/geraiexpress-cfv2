@@ -1,6 +1,7 @@
 import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
 import { decryptString } from "../../src/crypto/aead"
+import { emailHash } from "../../src/email/outbox"
 
 const APP = "http://app.geraiexpress.localhost:8787"
 const OWNER = "http://owner.geraiexpress.localhost:8787"
@@ -347,6 +348,58 @@ describe("Kasir invitations (single use, 7 days)", () => {
     expect((await cancel(kasir, "kasir-batal@contoh.test")).status).toBe(403)
   })
 
+  it("IAM-02: one active gerai per account; the refused invitation stays usable and works once the other gerai lets go", async () => {
+    const pw = "kasir-kuat-123"
+    const a = await ownerWithTenant("iam2-a@contoh.test", "tenant-iam2-a")
+    const b = await ownerWithTenant("iam2-b@contoh.test", "tenant-iam2-b")
+    const invited = async (owner: string, email: string) => {
+      expect((await post("/members/invitations", { email }, { cookie: owner })).status).toBe(201)
+      return (await lastMailVars("kasir_invite")).link.split("/undangan/")[1]!
+    }
+    const accept = async (token: string, password = pw) => {
+      const r = await post(`/auth/invitations/${token}/accept`, { name: "Budi", password })
+      return { status: r.status, cookie: cookieOf(r), error: r.status === 201 ? null : ((await r.json()) as { error: { code: string; message: string } }).error }
+    }
+    const first = await accept(await invited(a, "iam2-kasir@contoh.test"))
+    expect(first.status).toBe(201)
+    const token = await invited(b, "iam2-kasir@contoh.test")
+    // Without the password the link says nothing about the other gerai.
+    expect((await accept(token, "salah-sandi-1")).error).toMatchObject({ code: "LOGIN_FAILED" })
+    const refused = await accept(token)
+    expect(refused.status).toBe(409)
+    expect(refused.error).toMatchObject({ code: "OTHER_GERAI", message: "Akun ini masih anggota gerai lain. Minta gerai lama mencabut akses Anda, atau minta undangan ke email lain." })
+    expect((await get(`/auth/invitations/${token}`)).status).toBe(200)
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_members WHERE tenant_id = 'tenant-iam2-b'").first()).toEqual({ n: 1 })
+    // An owner of another gerai is refused as well; one whose gerai is suspended is not.
+    const ownerToken = await invited(b, "iam2-a@contoh.test")
+    expect((await accept(ownerToken, "rahasia-gerai-2026")).error).toMatchObject({ code: "OTHER_GERAI" })
+    // Gerai A revokes: the same link works, and the next login opens gerai B.
+    const kasirId = (await env.DB.prepare("SELECT id FROM users WHERE email = 'iam2-kasir@contoh.test'").first<{ id: string }>())!.id
+    expect((await post(`/members/${kasirId}/revoke`, {}, { cookie: a })).status).toBe(200)
+    expect((await accept(token)).status).toBe(201)
+    const login = await post("/auth/login", { email: "iam2-kasir@contoh.test", password: pw, turnstileToken: "ok" })
+    expect(await (await get("/auth/me", cookieOf(login))).json()).toMatchObject({ data: { membership: { tenantId: "tenant-iam2-b" } } })
+    // A former member of B comes back to B.
+    expect((await post(`/members/${kasirId}/revoke`, {}, { cookie: b })).status).toBe(200)
+    expect((await accept(await invited(b, "iam2-kasir@contoh.test"))).status).toBe(201)
+    await env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = 'tenant-iam2-a'").run()
+    expect((await accept(ownerToken, "rahasia-gerai-2026")).status).toBe(201)
+  })
+
+  it("IAM-02: of two invitations accepted at once only one gerai gets the account", async () => {
+    const a = await ownerWithTenant("iam2-c@contoh.test", "tenant-iam2-c")
+    const b = await ownerWithTenant("iam2-d@contoh.test", "tenant-iam2-d")
+    await signup("iam2-ganda@contoh.test", "kasir-kuat-123")
+    const tokens: string[] = []
+    for (const owner of [a, b]) {
+      expect((await post("/members/invitations", { email: "iam2-ganda@contoh.test" }, { cookie: owner })).status).toBe(201)
+      tokens.push((await lastMailVars("kasir_invite")).link.split("/undangan/")[1]!)
+    }
+    const res = await Promise.all(tokens.map((t) => post(`/auth/invitations/${t}/accept`, { password: "kasir-kuat-123" })))
+    expect(res.map((r) => r.status).sort()).toEqual([201, 409])
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE u.email = 'iam2-ganda@contoh.test' AND m.status = 'active'").first()).toEqual({ n: 1 })
+  })
+
   it("accepting with an existing account is throttled like login (wrong passwords lock the email)", async () => {
     const owner = await ownerWithTenant("owner-inv2@contoh.test", "tenant-inv2")
     await signup("ada-akun@contoh.test", "akun-lama-kuat-1")
@@ -358,6 +411,42 @@ describe("Kasir invitations (single use, 7 days)", () => {
     // Locked even with the right password, and /auth/login shares the lock.
     expect((await post(`/auth/invitations/${token}/accept`, { password: "akun-lama-kuat-1" })).status).toBe(429)
     expect((await post("/auth/login", { email: "ada-akun@contoh.test", password: "akun-lama-kuat-1", turnstileToken: "ok" })).status).toBe(429)
+  })
+})
+
+describe("an address that bounced before (IAM-09, spec 12 §3)", () => {
+  it("sign-up, reset and email change answer 422 before any account lookup, the same for a known and an unknown address, and write nothing", async () => {
+    const message = "Email tidak dapat menerima pesan. Periksa alamat email."
+    const block = async (email: string) => env.DB.prepare("INSERT INTO email_suppressions (to_email_hash, reason, created_at) VALUES (?, 'bounce', 1)").bind(await emailHash(env.AUTH_SESSION_PEPPER, email)).run()
+    const known = "blokir-kenal@contoh.test"
+    const unknown = "blokir-asing@contoh.test"
+    const s = await signup(known)
+    const other = await signup("pindah-iam9@contoh.test")
+    await block(known)
+    await block(unknown)
+    const written = async () => (await env.DB.prepare("SELECT (SELECT COUNT(*) FROM email_outbox) + (SELECT COUNT(*) FROM email_otps) + (SELECT COUNT(*) FROM password_resets) AS n").first<{ n: number }>())!.n
+    const before = await written()
+    const ip = { "cf-connecting-ip": "203.0.113.95" }
+    for (const path of ["/auth/signup/request", "/auth/password/forgot"]) {
+      const bodies = []
+      for (const email of [known, unknown]) {
+        const r = await post(path, { email, turnstileToken: "ok" }, ip)
+        expect(r.status, `${path} ${email}`).toBe(422)
+        bodies.push(await r.json())
+      }
+      expect(bodies[0]).toEqual({ ok: false, error: { code: "EMAIL_SUPPRESSED", message, field_errors: { email: message } } })
+      expect(bodies[1]).toEqual(bodies[0])
+    }
+    for (const email of [known, unknown]) {
+      expect((await post("/account/email/request", { email, password: "salah-sandi-1" }, { cookie: other.cookie })).status).toBe(400)
+      const r = await post("/account/email/request", { email, password: "rahasia-gerai-2026" }, { cookie: other.cookie })
+      expect([r.status, ((await r.json()) as { error: { code: string } }).error.code]).toEqual([422, "EMAIL_SUPPRESSED"])
+    }
+    expect(await written()).toBe(before)
+    // The limits come first: a blocked address cannot be probed without end.
+    for (let i = 0; i < 2; i++) expect((await post("/auth/password/forgot", { email: unknown, turnstileToken: "ok" }, ip)).status).toBe(422)
+    expect((await post("/auth/password/forgot", { email: unknown, turnstileToken: "ok" }, ip)).status).toBe(429)
+    expect((await get("/auth/me", s.cookie)).status).toBe(200)
   })
 })
 

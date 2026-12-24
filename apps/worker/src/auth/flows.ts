@@ -54,6 +54,14 @@ function validName(raw: unknown): string {
 const tooMany = (retryAfterMs: number) =>
   new AppError(429, "TOO_MANY_ATTEMPTS", "Terlalu banyak percobaan, coba lagi dalam 15 menit.", {}, { "retry-after": String(Math.ceil(retryAfterMs / 1000)) })
 
+/**
+ * An address that bounced before is told now, not silently dropped by the mailer (spec 12 §3). Call it before any account
+ * lookup: a known and an unknown address then get the same answer.
+ */
+export async function refuseSuppressed(env: Pick<Env, "DB">, eh: string): Promise<void> {
+  if (await env.DB.prepare("SELECT 1 FROM email_suppressions WHERE to_email_hash = ?").bind(eh).first()) throw new AppError(422, "EMAIL_SUPPRESSED", USER_MESSAGE_SUPPRESSED, { email: USER_MESSAGE_SUPPRESSED })
+}
+
 // -------------------------------------------------------------------------------------------------------------
 // Sign-up: request OTP → verify OTP (ticket) → complete account
 
@@ -68,6 +76,7 @@ export async function requestSignupOtp(env: AuthEnv, input: { email: unknown; ip
   if (locked) throw tooMany(locked - input.now)
   const perEmail = await throttle.hit(env.DB, `otp-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
   if (!perEmail.allowed) throw tooMany(perEmail.retryAfterMs)
+  await refuseSuppressed(env, eh)
   const otpId = crypto.randomUUID()
   const expiresAt = input.now + OTP_TTL_MS
   const existing = await env.DB.prepare("SELECT 1 FROM users WHERE email = ?").bind(email).first()
@@ -266,6 +275,7 @@ export async function requestPasswordReset(env: AuthEnv, input: { email: unknown
   if (!perIp.allowed) throw tooMany(perIp.retryAfterMs)
   const perEmail = await throttle.hit(env.DB, `reset-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
   if (!perEmail.allowed) throw tooMany(perEmail.retryAfterMs)
+  await refuseSuppressed(env, eh)
   const user = await env.DB.prepare("SELECT id FROM users WHERE email = ? AND status = 'active'").bind(email).first<{ id: string }>()
   if (!user) return
   const token = newToken()
@@ -311,9 +321,8 @@ export async function createInvitation(
   const email = validEmail(input.email)
   const member = await env.DB.prepare("SELECT 1 FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND u.email = ? AND m.status = 'active'").bind(input.tenantId, email).first()
   if (member) throw new AppError(409, "ALREADY_MEMBER", "Email ini sudah menjadi anggota gerai.")
-  // An address that bounced before is told now, not silently dropped by the mailer (spec 12 §3).
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
-  if (await env.DB.prepare("SELECT 1 FROM email_suppressions WHERE to_email_hash = ?").bind(eh).first()) throw new AppError(422, "EMAIL_SUPPRESSED", USER_MESSAGE_SUPPRESSED, { email: USER_MESSAGE_SUPPRESSED })
+  await refuseSuppressed(env, eh)
   const limited = (retryAfterMs: number, message: string) => new AppError(429, "TOO_MANY_ATTEMPTS", message, {}, { "retry-after": String(Math.ceil(retryAfterMs / 1000)) })
   const tenantFull = (ms: number) => limited(ms, "Terlalu banyak undangan dikirim dari gerai ini. Coba lagi dalam 1 jam.")
   // A request one limit refuses sends nothing, so it never counts against the other: the gerai's limit is read before
@@ -380,6 +389,10 @@ export async function viewInvitation(env: AuthEnv, token: unknown, now: number):
   return { outletName: row.outlet_name, inviterName: row.inviter_name, email: row.email, role: row.role, accountExists: !!exists }
 }
 
+/** Another gerai the account still belongs to; the arguments are SQL placeholders. A suspended gerai does not count. */
+const otherGerai = (user: string, inviting: string) =>
+  `SELECT 1 FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ${user} AND m.status = 'active' AND m.tenant_id != ${inviting} AND t.status != 'suspended'`
+
 /** Accepts once: creates the account (new email) or verifies the password (existing account), then adds the membership. */
 export async function acceptInvitation(
   env: AuthEnv,
@@ -389,7 +402,9 @@ export async function acceptInvitation(
   const existing = await env.DB.prepare("SELECT id, password_hash, status FROM users WHERE email = ?").bind(row.email).first<{ id: string; password_hash: string; status: string }>()
   let userId: string
   const stmts: D1PreparedStatement[] = [
-    env.DB.prepare("UPDATE invitations SET consumed_at = ?1, consumed_by = ?2 WHERE token_hash = ?3 AND consumed_at IS NULL AND revoked_at IS NULL"),
+    // One active gerai per account (spec 05 §2): login opens a single gerai and no switcher exists. Decided in this
+    // statement, so of two invitations accepted at once one is refused and stays usable.
+    env.DB.prepare(`UPDATE invitations SET consumed_at = ?1, consumed_by = ?2 WHERE token_hash = ?3 AND consumed_at IS NULL AND revoked_at IS NULL AND NOT EXISTS (${otherGerai("?2", "?4")})`),
   ]
   if (existing) {
     // Same brute-force guards as `/auth/login`: email lock, per-IP limit, failure counter → lock.
@@ -417,7 +432,7 @@ export async function acceptInvitation(
       ).bind(userId, row.email, name, await hashPassword(password, env.AUTH_SESSION_PEPPER), input.now),
     )
   }
-  stmts[0] = stmts[0]!.bind(input.now, userId, row.token_hash)
+  stmts[0] = stmts[0]!.bind(input.now, userId, row.token_hash, row.tenant_id)
   // The membership is written only if THIS request consumed the invitation (race-safe single use).
   stmts.push(
     env.DB.prepare(
@@ -433,7 +448,12 @@ export async function acceptInvitation(
     if (String(err).includes("UNIQUE")) throw new AppError(409, "EMAIL_TAKEN", "Email ini sudah terdaftar. Masuk dengan kata sandi akun tersebut.")
     throw err
   }
-  if ((results[0]?.meta.changes ?? 0) !== 1) throw new AppError(400, "INVITE_INVALID", "Undangan sudah dipakai.")
+  if ((results[0]?.meta.changes ?? 0) !== 1) {
+    // Reached only with the right password, so a link holder without it learns nothing about other gerai.
+    const other = await env.DB.prepare(otherGerai("?1", "?2")).bind(userId, row.tenant_id).first()
+    if (other) throw new AppError(409, "OTHER_GERAI", "Akun ini masih anggota gerai lain. Minta gerai lama mencabut akses Anda, atau minta undangan ke email lain.")
+    throw new AppError(400, "INVITE_INVALID", "Undangan sudah dipakai.")
+  }
   const session = await createSession(env, { userId, ctx: "app", activeTenantId: row.tenant_id, deviceHash: input.deviceHash, userAgent: input.userAgent, now: input.now })
   await session.statement.run()
   return { userId, tenantId: row.tenant_id, sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds }
