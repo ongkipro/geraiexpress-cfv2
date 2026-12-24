@@ -110,8 +110,8 @@ export const OUTLET_TOOLS: Tool<Ctx>[] = [
   {
     name: "list_attention_shipments",
     title: "Kiriman perlu perhatian",
-    description: "Shipments needing action: stuck > 48 h, failed delivery, weight difference, claimable (with deadline), conflicting status.",
-    input: z.object({ bucket: z.enum(["tidak_bergerak", "gagal_antar", "selisih_berat", "bisa_klaim", "bertentangan"]).default("tidak_bergerak") }),
+    description: "Shipments needing action: stuck > 48 h, failed delivery, weight difference, claimable (with deadline), conflicting status, not issued or issue outcome still unknown (perlu_tindakan).",
+    input: z.object({ bucket: z.enum(["tidak_bergerak", "gagal_antar", "selisih_berat", "bisa_klaim", "bertentangan", "perlu_tindakan"]).default("tidak_bergerak") }),
     annotations: { readOnlyHint: true, openWorldHint: false },
     scope: "tracking:read",
     run: (c, a) => call(c, routeOf("GET", "/exceptions"), { query: { bucket: String(a.bucket) } }),
