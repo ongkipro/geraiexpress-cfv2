@@ -105,7 +105,7 @@ export function PacketPanel({ claimId, slug }: { claimId: string; slug: string }
       const read = () => api<ClaimPacket>(`/claims/${claimId}/packet`)
       const x = await read()
       setP(x)
-      if (!canPrepare(x, owner, [])) return
+      if (!canPrepare(x, owner, [])) return setPrepareError("Status klaim ini sudah berubah. Muat ulang halaman untuk melihat yang terbaru.")
       setPrefill({ type: "damaged", packageReceived: receivedFor(x.kind), message: claimText(x), evidence: x.evidence, reread: async () => (await read()).evidence, late: isLateClaim(x, Date.now()) })
       setSheetOpen(true)
     } catch (e) {
