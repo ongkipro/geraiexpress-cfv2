@@ -200,7 +200,7 @@ tenant B's record).
   asserts the card, the stored line and no key input for a Partner-connected gerai; settings + mengantar-key specs
   pass at 390 and 1280; screenshots reviewed.
 - **TASK-745 (Tiket: Mengantar tickets and claims in GeraiExpress, DEC-275, DEC-273 §4, R3):**
-  BUILT 2026-12-19, staging next (evidence: `docs/review/TASK-745/DISPOSITION.md`, BUILD-LOG 2026-12-19) (owner 2026-12-11: "nanti kau buat sistemnya -> menu sidebar dan halamannya (tiket)"; 2026-12-19:
+  BUILT 2026-12-19, in production 2026-12-20; one real ticket round-trip still open (evidence: `docs/review/TASK-745/DISPOSITION.md`, BUILD-LOG 2026-12-19) (owner 2026-12-11: "nanti kau buat sistemnya -> menu sidebar dan halamannya (tiket)"; 2026-12-19:
   "kamu buat sketch-nya dulu, breakdown, baru kamu lakukan development paralel"). Requirement: spec 04 §4 and visual 06
   §5 (contract written 2026-12-19 from Mengantar Public API 2.3.0). Two parallel streams, disjoint paths, meeting at
   the API contract (spec 04 §4.4):

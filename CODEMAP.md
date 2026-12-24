@@ -58,14 +58,14 @@ infra/partner-relay/*
 
 ## Quick find
 
-- [apps/worker/src/host/classify.ts](apps/worker/src/host/classify.ts), [apps/worker/src/host/lookup.ts](apps/worker/src/host/lookup.ts): Tenant security boundary (R4): DCV pass-through → normalised Host → exact platform match → authoritative D1 lookup (≤ 30 s in-isolate cache); never KV.
+- [apps/worker/src/host/classify.ts](apps/worker/src/host/classify.ts), [apps/worker/src/host/lookup.ts](apps/worker/src/host/lookup.ts): Tenant security boundary (R4): normalised Host → ineligible hosts refused → DCV pass-through (GET/HEAD, tenant candidates only) → exact platform match → authoritative D1 lookup (≤ 30 s in-isolate cache); never KV.
 - [apps/worker/src/do/gerai-vault/stub.ts](apps/worker/src/do/gerai-vault/stub.ts): The only way to address a tenant object; `tenantId` comes from a verified host or session, never a request body.
 - [apps/worker/src/dto/projection.ts](apps/worker/src/dto/projection.ts): `projectFor(role, value)` strips seller cost, discount, margin, cashback and Mengantar balance for `cashier` on the server.
 - [apps/worker/src/do/gerai-vault/dispatch](apps/worker/src/do/gerai-vault/dispatch): Checkout and dispatch: write-ahead journal, provider call between two transactions, unknown outcome read back, never replayed (ADR-0004).
 - [packages/domain/src/money](packages/domain/src/money): Integer Rupiah / bps math; every money function has a worked example in its unit test.
 - [apps/worker/src/pricing/quote/engine.ts](apps/worker/src/pricing/quote/engine.ts), [apps/worker/src/pricing/quote/service.ts](apps/worker/src/pricing/quote/service.ts): Quote: one Non-COD `courier=all` estimate per weight, COD passes per service, Lion Minipack at the counter only (DEC-273).
 - [apps/worker/src/webhooks/verify.ts](apps/worker/src/webhooks/verify.ts): HMAC-SHA256 of `{x-timestamp}.{raw body}`, constant-time compare, stale timestamps refused.
-- [packages/mengantar-sdk](packages/mengantar-sdk): Every Mengantar call: Zod-parsed responses, keyed URL never logged; Partner routes only through the relay.
+- [packages/mengantar-sdk](packages/mengantar-sdk): Mengantar client: Zod-parsed responses, keyed URL never logged; Partner routes go through the relay in production, direct elsewhere. The one call outside it is the keyless base-discount read in [apps/worker/src/pricing/base-discounts.ts](apps/worker/src/pricing/base-discounts.ts).
 - [packages/db/src/tenant.ts](packages/db/src/tenant.ts): Tenant migration list (`TENANT_MIGRATIONS`), append-only; a bump makes the release roll-forward only (DEC-254).
 
 ## Root
@@ -74,7 +74,7 @@ infra/partner-relay/*
 - [packages](packages): Shared libraries with no Worker bindings: db schema/migrations, domain rules, Mengantar SDK, telemetry, thermal print.
 - [scripts](scripts): Node tooling run by `package.json` scripts and CI: gates, deploy, DO migrate, probes, guides; throwaway helpers stay outside the tree.
 - [infra](infra): The only non-Cloudflare runtime: the stateless Partner-API egress relay (DEC-219/DEC-235).
-- [e2e](e2e): Playwright specs (one per screen family) on `phone-390`, `tablet-768`, `desktop-1280` and `iphone-webkit` against a local `wrangler dev` with mock Mengantar; fresh `.wrangler/state-e2e-<run>` per run (DEC-249).
+- [e2e](e2e): Playwright specs (one per screen family) on `phone-390`, `tablet-768` and `desktop-1280`, with `iphone-webkit` for mobile-search, print and dashboard only, against a local `wrangler dev` with mock Mengantar; fresh `.wrangler/state-e2e-<run>` per run (DEC-249).
 - [design](design): `admin-contract.json` (desk-scale size contract, DEC-239) read by the admin geometry check; `brief.md` and pattern refs.
 - [docs](docs): Specs, visual contracts, ADRs, runbooks, research; `evidence/`, `review/` and `archive/` are immutable records, not maps.
 - [wrangler.jsonc](wrangler.jsonc): One Worker, `env.staging` and `env.production`; bindings (D1, DOs, R2, Queues, KV area cache, send_email, ASSETS), crons and routes.
@@ -110,7 +110,7 @@ infra/partner-relay/*
 - [apps/worker/src/bulk](apps/worker/src/bulk): `Paket Massal`: parse/validate rows, area match and quote through Queue `gx-bulk` (never on the request path), serialized dispatch in the tenant object.
 - [apps/worker/src/labels](apps/worker/src/labels): `LabelData` from an issued shipment's immutable snapshots (masking already resolved).
 - [apps/worker/src/webhooks](apps/worker/src/webhooks): `hooks.` ingest: token hash → D1 route → tenant object verifies and stores the raw body in one transaction → Queue; partner webhook routes by seller (DEC-271).
-- [apps/worker/src/cron](apps/worker/src/cron): Daily tenant-object backup export to R2 (02:00 WIB) and the finance sync fan-out (`GET /invoices` with `updatedSince`, DEC-273).
+- [apps/worker/src/cron](apps/worker/src/cron): Daily tenant-object backup export to R2 (02:00 WIB) and the finance sync fan-out and queue consumer; the `/invoices` read is `financeRun` in the vault `index.ts` (newest first every 15 min; `updatedSince` only in the daily rescan, DEC-273).
 - [apps/worker/src/analytics](apps/worker/src/analytics): Dashboard SQL over the tenant's own tables with WIB bounds; `Estimasi Laba` and `Laba Kas` never summed.
 - [apps/worker/src/status](apps/worker/src/status): `Status Operasional` verdict builder (setup vs problem), pure over gathered inputs, no PII.
 - [apps/worker/src/telemetry](apps/worker/src/telemetry): Operator checks and owner alerts to `ALERT_WEBHOOK_URL` (one per key per 30 min, D1 `alert_state`).
@@ -120,16 +120,16 @@ infra/partner-relay/*
 - [apps/worker/src/minisite](apps/worker/src/minisite): `<slug>.geraimitra.com` SSR: Cek Ongkir (publish prices), `Kirim dari Rumah` 48 h QR pre-booking, masked public tracking.
 - [apps/worker/src/brand](apps/worker/src/brand): `geraiexpress.com` multi-page SEO SSR with zero cookies, `/panduan` guide, legal footer from filled fields only (DEC-218), 3D hero source.
 - [apps/worker/src/demo](apps/worker/src/demo): Read-only demo account: its own vault, simulated rates, zero live keys, POST allow-list.
-- [apps/worker/src/ops](apps/worker/src/ops): `/internal/ops/*` on `owner.` with `OPS_TOKEN`: alert drill, backup restore, admin bootstrap, DO migrate, demo seed, dev mail/preview.
+- [apps/worker/src/ops](apps/worker/src/ops): `/internal/ops/*` on `owner.` with `OPS_TOKEN`: alert drill, backup restore, admin bootstrap, DO migrate, demo seed. Local only: `/internal/dev/last-mail`, and `/internal/dev/preview` (also on `app.`).
 - [apps/worker/src/crypto](apps/worker/src/crypto): Web Crypto only: AES-256-GCM AEAD, constant-time compare, hashing.
 - [apps/worker/src/lib](apps/worker/src/lib): Geocoding proxy that strips phones, RT/RW and house numbers before forwarding or caching.
 - [apps/worker/src/do](apps/worker/src/do): Durable Objects: `gerai-vault` (tenant data, ADR-0006) and `partner-quota` (global Partner API quota: 60/min, 1,000 registrations/day WIB).
 
 ### `GeraiVaultDO` — `apps/worker/src/do/gerai-vault`
 
-- [apps/worker/src/do/gerai-vault/index.ts](apps/worker/src/do/gerai-vault/index.ts): The RPC surface; feature folders are synchronous SQL helpers the RPCs run inside `transactionSync`.
+- [apps/worker/src/do/gerai-vault/index.ts](apps/worker/src/do/gerai-vault/index.ts): The RPC surface; feature folders are mostly synchronous SQL helpers the RPCs run inside `transactionSync`; `credentials/rotation.ts` runs in the Worker, and parts of `tickets` and `returns` are async.
 - [apps/worker/src/do/gerai-vault/stub.ts](apps/worker/src/do/gerai-vault/stub.ts): Addressing only through here (see Quick find).
-- [apps/worker/src/do/gerai-vault/core](apps/worker/src/do/gerai-vault/core): Explicit `migrate(target)` (never in the constructor), `schema_version` row, one transaction per step; outbox to D1 `shipment_index`.
+- [apps/worker/src/do/gerai-vault/core](apps/worker/src/do/gerai-vault/core): Explicit `migrate(target)` (never in the constructor), `schema_version` row, one transaction per step; outbox to D1 `shipment_index`, `recipient_risk_index` and `tenant_daily_stats`.
 - [apps/worker/src/do/gerai-vault/connection.ts](apps/worker/src/do/gerai-vault/connection.ts): Seller key and webhook secret stored AES-256-GCM-encrypted; plaintext leaves only to the server-side SDK call.
 - [apps/worker/src/do/gerai-vault/credentials](apps/worker/src/do/gerai-vault/credentials): Seller key rotation fence (ADR-0004 §5); every state change is an RPC into the object.
 - [apps/worker/src/do/gerai-vault/dispatch](apps/worker/src/do/gerai-vault/dispatch): Checkout and dispatch (see Quick find).
@@ -138,16 +138,16 @@ infra/partner-relay/*
 - [apps/worker/src/do/gerai-vault/api-spend](apps/worker/src/do/gerai-vault/api-spend): Per-API-key daily Rupiah cap, written and released in the same transaction as the spend or non-issue.
 - [apps/worker/src/do/gerai-vault/bulk](apps/worker/src/do/gerai-vault/bulk): `Paket Massal` rows: pending → needs_fix | ready → created (one INV each) | removed.
 - [apps/worker/src/do/gerai-vault/status](apps/worker/src/do/gerai-vault/status): Observation, history row, projection and outbox row commit together (spec 01 §3).
-- [apps/worker/src/do/gerai-vault/listing](apps/worker/src/do/gerai-vault/listing): `Kiriman` list: tab counts, search by INV/AWB/name/phone, WIB period, keyset pagination.
+- [apps/worker/src/do/gerai-vault/listing](apps/worker/src/do/gerai-vault/listing): `Kiriman` list: tab counts, search by INV/AWB/name/phone, WIB period; numbered pages for the screen, keyset cursor for CSV export and API v1.
 - [apps/worker/src/do/gerai-vault/pickup](apps/worker/src/do/gerai-vault/pickup): `Surat Jalan`: one open batch per courier; scan guard refuses wrong courier, cancelled, AWB-less or already handed-over INVs.
 - [apps/worker/src/do/gerai-vault/returns](apps/worker/src/do/gerai-vault/returns): Meja Retur: intake, audited sender reveal, one-time 4-digit `Kode Ambil`.
 - [apps/worker/src/do/gerai-vault/tickets](apps/worker/src/do/gerai-vault/tickets): Mengantar ticket mirror (headers only, DEC-275): sync at most every 5 min per gerai (read, `POST /tickets/sync`, 30-min `ticket_sync` timer while a ticket is open), create by INV (courier/resi from the INV), reply never resent blindly.
-- [apps/worker/src/do/gerai-vault/exceptions](apps/worker/src/do/gerai-vault/exceptions): `Kendala & Klaim`: five sub-filters, per-courier claim countdowns, claim packets, stuck sweep.
+- [apps/worker/src/do/gerai-vault/exceptions](apps/worker/src/do/gerai-vault/exceptions): `Kendala & Klaim`: six sub-filters (incl. `perlu_tindakan`), per-courier claim countdowns, claim packets, claim-expiry sweep; the stuck sweep (`flagStuck`) is in `status`.
 - [apps/worker/src/do/gerai-vault/finance](apps/worker/src/do/gerai-vault/finance): Book 2 Mengantar mirror: `/invoices` upsert with PII stripped, reconcile to INVs, `Selisih` findings; never mixed with the counter book.
 - [apps/worker/src/do/gerai-vault/shift](apps/worker/src/do/gerai-vault/shift): Cash drawer shifts and sender COD payout; money counts in the shift where its receipt was written.
 - [apps/worker/src/do/gerai-vault/contacts](apps/worker/src/do/gerai-vault/contacts): Contacts with validation shared by every entry point.
 - [apps/worker/src/do/gerai-vault/masking](apps/worker/src/do/gerai-vault/masking): Masking settings; platform kill-switch and daily quota come from D1 and are consumed in the same transaction.
-- [apps/worker/src/do/gerai-vault/minisite](apps/worker/src/do/gerai-vault/minisite): Mini-site data projected inside the object: public tracking carries initials and city only.
+- [apps/worker/src/do/gerai-vault/minisite](apps/worker/src/do/gerai-vault/minisite): Mini-site data projected inside the object: public tracking carries initials and district + city; the full recipient name only for a delivered INV after the 4-digit phone gate (5 wrong → 15 min lock).
 - [apps/worker/src/do/gerai-vault/customer-display](apps/worker/src/do/gerai-vault/customer-display): Layar Pelanggan pairings: only SHA-256(token) stored, one live pairing per member, dies with its shift.
 - [apps/worker/src/do/gerai-vault/settings](apps/worker/src/do/gerai-vault/settings): Settings forms with Indonesian field errors; NPWP encrypted.
 - [apps/worker/src/do/gerai-vault/backup](apps/worker/src/do/gerai-vault/backup): Daily logical export to R2 on top of DO point-in-time recovery.
@@ -184,12 +184,12 @@ infra/partner-relay/*
 - [apps/web-app/src/routes/notifikasi](apps/web-app/src/routes/notifikasi): Notifications grouped by WIB day.
 - [apps/web-app/src/routes/akun](apps/web-app/src/routes/akun): `Akun Saya`: profile, password, email change by OTP, sessions.
 - [apps/web-app/src/routes/bantuan](apps/web-app/src/routes/bantuan): Searchable counter guides.
-- [apps/web-app/src/routes/daftar](apps/web-app/src/routes/daftar): Registration wizard (account, pickup address kecamatan → kelurahan, status).
+- [apps/web-app/src/routes/daftar](apps/web-app/src/routes/daftar): Registration wizard: Gerai → Titik Jemput (kecamatan → kelurahan) → Akun (email + OTP; skipped when signed in), then `/daftar/status`.
 - [apps/web-app/src/routes/masuk](apps/web-app/src/routes/masuk), [apps/web-app/src/routes/lupa-sandi](apps/web-app/src/routes/lupa-sandi), [apps/web-app/src/routes/atur-sandi](apps/web-app/src/routes/atur-sandi), [apps/web-app/src/routes/undangan](apps/web-app/src/routes/undangan): Sign-in, password reset request and set, invitation acceptance.
 
 ## Super Admin SPA — `apps/web-owner` (`owner.`)
 
-- [apps/web-owner](apps/web-owner): Vite SPA reusing the web-app admin kit and theme through relative imports and `@source`.
+- [apps/web-owner](apps/web-owner): Vite SPA reusing the web-app admin kit through the `@shared` alias (→ `apps/web-app/src`); theme CSS and `@source` use relative paths.
 - [apps/web-owner/src](apps/web-owner/src): Source root; 5 menus; read and configure only, never acts on a gerai's shipments.
 - [apps/web-owner/src/main.tsx](apps/web-owner/src/main.tsx), [apps/web-owner/src/app.tsx](apps/web-owner/src/app.tsx), [apps/web-owner/src/router.tsx](apps/web-owner/src/router.tsx): Boot and route tree; each console page is its own chunk (TASK-747).
 - [apps/web-owner/src/index.css](apps/web-owner/src/index.css): Imports the web-app theme.
@@ -209,7 +209,7 @@ infra/partner-relay/*
 - [packages/db](packages/db): Drizzle schema and the two forward-only migration tracks.
 - [packages/db/src](packages/db/src): Schema and migration bundling.
 - [packages/db/src/index.ts](packages/db/src/index.ts): Package exports.
-- [packages/db/src/schema](packages/db/src/schema): D1 control-plane tables mirroring the control SQL.
+- [packages/db/src/schema](packages/db/src/schema): Drizzle schemas mirroring the SQL: `control.ts` (D1 control plane) and `tenant.ts` (`GeraiVaultDO`).
 - [packages/db/src/tenant.ts](packages/db/src/tenant.ts): Tenant migration list (see Quick find).
 - [packages/db/src/sql.d.ts](packages/db/src/sql.d.ts): `.sql` Text module typing.
 - [packages/db/migrations](packages/db/migrations): Never edit a migration any remote database or deployed object has seen.
@@ -224,7 +224,7 @@ infra/partner-relay/*
 - [packages/domain/src/status](packages/domain/src/status): Status = two order-independent projections + one pure combine.
 - [packages/domain/src/claims](packages/domain/src/claims): Per-courier claim filing windows.
 - [packages/domain/src/masking](packages/domain/src/masking): Three-way identity masking presets (ADR-0005).
-- [packages/domain/src/contacts](packages/domain/src/contacts): Phone normalisation to `08…`, address sanity, COD rules.
+- [packages/domain/src/contacts](packages/domain/src/contacts): Phone normalisation to `08…`, address sanity, text cleaning, recipient COD risk badge; COD fee rules are in `money`.
 - [packages/domain/src/bulk](packages/domain/src/bulk): RFC 4180 CSV parsing for `Paket Massal` (BOM, `;` from Excel ID locale).
 - [packages/domain/src/period](packages/domain/src/period): Asia/Jakarta calendar-day ranges.
 - [packages/domain/src/slug](packages/domain/src/slug): 7-char INV slug alphabet without 0/O/1/I/L/U.
@@ -233,11 +233,11 @@ infra/partner-relay/*
 - [packages/mengantar-sdk/src](packages/mengantar-sdk/src): Client sources.
 - [packages/mengantar-sdk/src/index.ts](packages/mengantar-sdk/src/index.ts): Package exports.
 - [packages/mengantar-sdk/src/public](packages/mengantar-sdk/src/public): Public API v2 client and transport (timeouts, redacted errors).
-- [packages/mengantar-sdk/src/partner](packages/mengantar-sdk/src/partner): Partner API client: four signed POST routes through the relay.
+- [packages/mengantar-sdk/src/partner](packages/mengantar-sdk/src/partner): Partner API client: four signed POST routes; transport `relay` in production, `direct` in staging and local.
 - [packages/telemetry](packages/telemetry): Structured diagnostic events (OBSERVABILITY.md), never the audit trail.
 - [packages/telemetry/src](packages/telemetry/src): Event sources.
-- [packages/telemetry/src/index.ts](packages/telemetry/src/index.ts): Event constructors.
-- [packages/thermal-print](packages/thermal-print): Labels, receipts and manifests with no dependency.
+- [packages/telemetry/src/index.ts](packages/telemetry/src/index.ts): `EVENTS` table and `emit()`, secret/PII redaction, Public API anomaly evaluators.
+- [packages/thermal-print](packages/thermal-print): Labels, receipts and manifests; the only dependency is `uqr` (QR encoding).
 - [packages/thermal-print/src](packages/thermal-print/src): Print sources.
 - [packages/thermal-print/src/index.ts](packages/thermal-print/src/index.ts): Package exports.
 - [packages/thermal-print/src/model.ts](packages/thermal-print/src/model.ts): Everything printed, already resolved by the server (masking applied, integer IDR).

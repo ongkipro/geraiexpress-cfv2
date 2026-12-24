@@ -2,6 +2,10 @@ apps/worker/worker-configuration.d.ts
 coverage
 .dev.vars*
 !.dev.vars.example
+.env
+.env.*
+!.env.example
+secrets.env
 dist
 *.local
 node_modules
