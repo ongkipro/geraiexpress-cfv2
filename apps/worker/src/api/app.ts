@@ -10,7 +10,7 @@ import { sha256Hex } from "../crypto"
 import { AppError, fail, fromError, ok } from "../http/envelope"
 import { hostOrigin, ipHash } from "../http/request"
 import { ALLOWED_MIDDLEWARE, register, type AuthLevel } from "./registry"
-import { dispatchDue } from "../email/mailer"
+import { dispatchDue, REPLY_TO } from "../email/mailer"
 import { autoRetried, connectByok, correctRegistration, refusedField, registerGerai, slugAvailability } from "../onboarding/service"
 import { mengantarSettings, pollOwnStatus, saveWebhookSecret, syncOwnSellerKey } from "../webhooks/settings"
 import { searchAreas } from "../couriers/areas"
@@ -1005,9 +1005,9 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
 
   // Bantuan (TASK-310): platform support contact set by the Super Admin (`Sistem › Profil Legal`).
   r("GET", "/support", "app_session", "none", async (c) => {
-    const p = await c.env.DB.prepare("SELECT support_whatsapp FROM platform_legal_profile WHERE id = 1").first<{ support_whatsapp: string | null }>()
+    const p = await c.env.DB.prepare("SELECT support_whatsapp, support_email FROM platform_legal_profile WHERE id = 1").first<{ support_whatsapp: string | null; support_email: string | null }>()
     const wa = p?.support_whatsapp ? p.support_whatsapp.replace(/\D/g, "").replace(/^0/, "62") : null
-    return ok({ whatsapp: wa, email: "bantuan@geraiexpress.com" })
+    return ok({ whatsapp: wa, email: p?.support_email || REPLY_TO })
   })
 
   // Akun Saya (TASK-310, DEC-229): every signed-in user, own account only.

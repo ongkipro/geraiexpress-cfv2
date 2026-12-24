@@ -628,7 +628,7 @@ test("Brand /panduan: daftar isi, cari & filter peran, lightbox, gambar termuat"
   page.on("pageerror", (e) => errors.push(e.message))
   page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()) })
   await page.goto(`${apex}/panduan`)
-  await expect(page.locator("section.guide")).toHaveCount(15)
+  await expect(page.locator("section.guide")).toHaveCount(18)
   await expect(page.locator("figure.gshot")).toHaveCount(40)
   // Zoom href matches the displayed picture source on phone vs desktop.
   const firstLink = page.locator("figure.gshot a").first()
@@ -648,11 +648,11 @@ test("Brand /panduan: daftar isi, cari & filter peran, lightbox, gambar termuat"
   await expect(page.locator("section.guide:not(.hidden)")).toHaveCount(1)
   await expect(page.locator(".gtoc li[data-toc-id]:not(.hidden)")).toHaveCount(1)
   await page.getByRole("button", { name: /^Semua/ }).click()
-  await expect(page.locator("section.guide:not(.hidden)")).toHaveCount(15)
+  await expect(page.locator("section.guide:not(.hidden)")).toHaveCount(18)
   await page.getByLabel("Cari topik panduan").fill("tidak-akan-pernah-ada-xyz")
   await expect(page.locator("#panduan-empty")).toBeVisible()
   await page.getByRole("button", { name: "Tampilkan semua panduan" }).click()
-  await expect(page.locator("section.guide:not(.hidden)")).toHaveCount(15)
+  await expect(page.locator("section.guide:not(.hidden)")).toHaveCount(18)
   // Clicking a TOC link scrolls that guide into view and highlights it.
   await page.locator('.gtoc a[href="#kirim"]').click()
   await expect(page).toHaveURL(/#kirim$/)

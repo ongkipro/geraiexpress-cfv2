@@ -262,16 +262,16 @@ jual: token §6.1, tanpa bento, tanpa artefak melayang.
 
 ### 7.1 Isi dan urutan
 
-Lima belas panduan dalam empat kelompok, mengikuti urutan yang dialami gerai baru sampai penanganan harian:
+Delapan belas panduan dalam empat kelompok, mengikuti urutan yang dialami gerai baru sampai penanganan harian:
 
 | Kelompok | Panduan (`id`) |
 | --- | --- |
 | Mulai | `daftar` · `persiapan` · `mengenal` |
-| Melayani pelanggan | `cek-ongkir` · `kirim` · `cetak` · `cod` · `pengirim-baru` · `massal` |
-| Setelah paket dibuat | `bayar-batal` · `pickup` · `lacak` · `retur` · `kendala` |
+| Melayani pelanggan | `cek-ongkir` · `kirim` · `cetak` · `cod` · `cod-fiktif` · `pengirim-baru` · `massal` |
+| Setelah paket dibuat | `bayar-batal` · `pickup` · `lacak` · `retur` · `kendala` · `tiket` · `banding-berat` |
 | Untuk pelanggan Anda | `situs-gerai` |
 
-Setiap panduan: pil pelaku (`Dikerjakan pemilik gerai` / `kasir` / `pemilik dan kasir` / `pelanggan`), `h2`, satu kalimat kapan dipakai, kotak `Siapkan dulu` beraksen kiri biru (bila perlu), lalu bagian-bagian berisi **langkah bernomor diikuti satu gambar**, ditutup kotak `Kalau ada kendala` berlatar hangat lembut dengan aksen kiri jingga serta tautan `Kembali ke daftar isi` dan `Berikutnya: … →`. Tidak ada istilah teknis (webhook, API, sinkron skema); nama tombol ditulis persis seperti di layar dan dicetak tebal.
+Setiap panduan: pil pelaku (`Dikerjakan pemilik gerai` / `kasir` / `pemilik dan kasir` / `pelanggan`), `h2`, satu kalimat kapan dipakai, kotak `Siapkan dulu` beraksen kiri biru (bila perlu), lalu bagian-bagian berisi **langkah bernomor diikuti satu gambar**, ditutup kotak `Kalau ada kendala` berlatar hangat lembut dengan aksen kiri jingga serta tautan `Kembali ke daftar isi` dan `Berikutnya: … →`. Tidak ada istilah teknis (webhook, API, sinkron skema); nama tombol ditulis persis seperti di layar dan dicetak tebal. Panduan yang memuat ketentuan Mengantar menampilkan tautan artikel sumber dan tanggal dibaca.
 
 ### 7.2 Gambar
 
@@ -314,7 +314,7 @@ Setiap panduan: pil pelaku (`Dikerjakan pemilik gerai` / `kasir` / `pemilik dan 
 
 ### 7.4 Gate
 
-`apps/worker/test/brand/brand.test.ts` blok `brand /panduan user guide`: 15 panduan dan daftar isinya, penomoran
+`apps/worker/test/brand/brand.test.ts` blok `brand /panduan user guide`: 18 panduan dan daftar isinya, penomoran
 langkah bersambung, 40 gambar dengan atribut lengkap dan pasangan sumber ponsel `-hp.webp`, aturan bahasa awam, serta
 tautan masuk. `e2e/brand.spec.ts` menguji TOC, filter peran/cari, lightbox `<dialog>`, dan 40 gambar termuat tanpa
 overflow. `check-page.mjs` 0 fail 0 warn; `ui-audit check` 0 fail; render 1440 dan 390 tanpa geser horizontal, tanpa
