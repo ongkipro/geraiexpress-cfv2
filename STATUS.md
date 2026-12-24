@@ -11,6 +11,13 @@ Independent-Review-Head: `3367edd` (codex: `docs/review/TASK-719/` … `TASK-734
 
 ## Now
 
+**TASK-763 (repository-wide completion pass, R4) built 2026-12-24, not in production:** two audits (UI/UX and feature or
+Mengantar drift), then thirteen parallel lanes plus one follow-up lane, each with a second agent as reviewer. Main fixes: polling and Cek
+Resi read the live Mengantar shape (they recorded nothing before), a cancel finishes on `deletedCount`, a courier
+refusal is no longer shown as waiting for balance, an expired quote takes no counter money. Decisions DEC-283 to
+DEC-289. No migration (tenant schema stays v27), so a rollback to `00a2ddab` is possible. **Release note:** the first polls
+after a deploy move the backlog of delivered and returned parcels at once, and COD risk counters follow.
+
 **DEC-276 interactive workspace, first slice built 2026-12-19 (TASK-749..752):** Beranda `Perlu dikerjakan` (three
 columns, counts equal their lists), topbar `+ Buat` and bell pop-over, `?` shortcuts, phone bottom bar, Kiriman side
 panel (`?lihat=`) and bulk bar → Cetak Massal (`?pilih=`), `Arti status`. Contract `docs/visual/11`; research
@@ -59,9 +66,11 @@ writes, which GeraiExpress never sends. The sandbox host answers again.
    outcome `partner_test`); production `wrangler secret put` needs owner approval. Until then both URLs answer 404.
    Also ask why one Partner-registered gerai's first order was refused 5× (idempotency keys `gx-<inv>-1..5`), or read the next
    `issue_failed_streak` alert, which now names the reason.
-4. **Known open items (not changed):** a created order without an AWB is filed as unpaid whatever `isPaid` says (COD or a
-   per-order `status: "error"` shows as waiting for balance); forward-leg monotonic status needs an owner decision
-   (TASK-731); `exceptions.test.ts:147` CI flake; nobody reads a gerai's name or address before its mini-site is public
+4. **Known open items (not changed):** who bears the difference when a paid INV can only be re-issued at another price
+   (DEC-285); whether Mengantar really lists a deleted order as an empty result (documented, not tried on a real order);
+   an order without an AWB, a refusal or an unpaid answer stays under reconciliation with Batalkan blocked; SPX
+   `unsupportedPickup` still books a pickup; no restore RPC for a real gerai (R4, needs approval); uploaded media has no
+   backup; `exceptions.test.ts:147` CI flake; nobody reads a gerai's name or address before its mini-site is public
    (accepted, DEC-264).
 5. **CI:** the repository is public since 2026-12-24 (owner decision) and hosted GitHub Actions starts jobs again; DEC-274
    (production on local CI, owner-approved per release) applies only while hosted Actions cannot run. Local CI on this shared machine is load-sensitive: wait for load < 2 before a production gate.

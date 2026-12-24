@@ -142,7 +142,9 @@ describe("notifications", () => {
     const { url } = await configureWebhook(t.cookie)
     await deliver(url, { cnote_no: "OTHER", status_category: "ON DELIVERY" })
     await runInDurableObject(t.vault, (_i, st) => insertShipment(st.storage.sql, { tenantId: t.tenantId, slug: "j2j2j2j", courierCode: "JNE", orderCode: "ORD-j2j2j2j", awb: "JNEJEDA2", status: "ready_for_pickup" }, Date.now()))
-    mockOrders.set("JNEJEDA2", { cnote_no: "JNEJEDA2", ORDER_ID: "ORD-j2j2j2j", statusCategory: "DELIVERED", history: [{ date: "01-11-2026 09:00", statusCategory: "DELIVERED" }] })
+    mockOrders.set("JNEJEDA2", { cnote_no: "JNEJEDA2", ORDER_ID: "ORD-j2j2j2j", status: "DELIVERED", history: [{ date: "01-11-2026 09:00", desc: "DELIVERED TO [CONTOH | BANDUNG]", code: "D02" }] })
+    // The webhook was already delivering when this change happened, so the missed delivery counts as a pause.
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE webhook_inbox SET received_at = ?", Date.parse("2026-10-31T02:00:00Z")))
     await t.vault.pollStatus(t.tenantId)
     expect(await kinds(t.cookie)).toEqual(["webhook_inactive"])
     expect(await kinds(kasir)).toEqual([])

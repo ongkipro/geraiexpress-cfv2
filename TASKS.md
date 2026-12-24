@@ -24,6 +24,11 @@ tenant B's record).
 - **TASK-601 (Partner relay in production):** DONE 2026-11-23 — Coolify `partner-relay` co-hosted on `99ribu-prod`
   (`149.28.129.53`, DEC-235), `RELAY VERIFY PASS 6/6`, production `relay-health` probe PASS (`BUILD-LOG.md`,
   `docs/runbooks/production-zones.md` §6).
+- **TASK-763 (repository-wide completion pass, DEC-283 to DEC-289, R4):**
+  BUILT 2026-12-24. Requirement: fix the findings of the 2026-12-24 UI/UX and feature audits that need no migration and
+  no owner decision, and follow Mengantar Public API 2.3.2. Done when: `pnpm check` passes, Playwright passes on
+  390/768/1280 and WebKit in hosted CI, and staging probes pass. Not built, needs the owner: price difference on a paid
+  INV, restore RPC, media backup, Turnstile widget sync, deposit method, counter scale photo.
 - **TASK-706..TASK-713 (2026-11-25 docs-refresh findings F1–F8, DEC-255) + Kasir UX & `pollStatus` auto-reconcile:**
   all DONE 2026-11-25 (`c1f3221..4d0bafc`, live 2026-11-26 in `b923860`, `claude` + `cx/gpt-6.2-sol` R4 APPROVE) →
   `docs/archive/TASKS-706-713-2026-11-26.md`.
