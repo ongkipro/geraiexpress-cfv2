@@ -231,6 +231,9 @@ describe("news from Mengantar: answers, decisions and stale headers", () => {
     await walk(t)
     Object.assign(mockTickets.get(a.ticketId)!, { priorityProgress: "IN_PROGRESS", updatedAt: iso(Date.now() + 5) })
     await walk(t)
+    // Nor does a message of our own (sent from the Mengantar dashboard) while the status still reads `Replied`.
+    Object.assign(mockTickets.get(a.ticketId)!, { lastReplyFrom: "SELLER", lastReplyAt: iso(Date.now() + 10), updatedAt: iso(Date.now() + 10) })
+    await walk(t)
     expect(await bell(t, "ticket_replied")).toHaveLength(2)
     // Opening the ticket is reading the answer.
     mockTicketAnswer(b.ticketId)

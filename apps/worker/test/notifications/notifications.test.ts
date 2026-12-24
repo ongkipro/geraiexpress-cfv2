@@ -115,7 +115,8 @@ describe("notifications", () => {
     const seen = await list(kasir)
     expect(seen).toMatchObject({ unread: 1, items: [{ kind: "reconciliation_needed" }] })
     expect(ownerOnlyKeysIn(seen)).toEqual([])
-    expect(JSON.stringify(seen)).not.toMatch(new RegExp(`${slug}|Rina|Siti|08\\d|Rp`, "i"))
+    // `createdAt` is left out: its digits can contain `08` followed by a digit by chance.
+    expect(JSON.stringify(seen.items.map((x) => ({ ...x, createdAt: null })))).not.toMatch(new RegExp(`${slug}|Rina|Siti|08\\d|Rp`, "i"))
     mockFaults.order = undefined
     mockFaults.readBack = undefined
     expect((await post(`/shipments/${slug}/reconcile`, t.cookie, {})).status).toBe(200)
