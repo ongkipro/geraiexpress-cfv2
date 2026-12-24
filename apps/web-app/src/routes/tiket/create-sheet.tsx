@@ -15,8 +15,8 @@ import { api, ApiError } from "../../lib/api"
 import { courierLabel } from "../../lib/status"
 import { useWorkspace } from "../../shell/workspace"
 import { ATTACH_HINT, AttachButton, AttachmentList, useAttachments } from "./attachments"
-import { CATEGORIES, CREATE_MIN, draftKey, initialType, isClaim, joinDraft, MESSAGE_MAX, messageError, PRIORITIES, TYPE_LABEL, typeBlock, type CanCreate, type Category, type Priority, type TicketRow, type TicketType } from "./model"
-import { errorMessage, invalidateLists, lateClaims, readDraft, useShipmentTickets, writeDraft } from "./queries"
+import { CATEGORIES, CREATE_MIN, draftKey, initialType, isClaim, MESSAGE_MAX, messageError, PRIORITIES, TYPE_LABEL, typeBlock, type CanCreate, type Category, type Priority, type TicketRow, type TicketType } from "./model"
+import { appendDraft, errorMessage, invalidateLists, lateClaims, useShipmentTickets } from "./queries"
 
 export interface TicketShipment {
   slug: string
@@ -117,7 +117,7 @@ function CreateForm({ initial, canCreate, suggested, onDone }: { initial: Ticket
         const key = draftKey(w.tenant.id, w.user.id, r.ticket.ticketId)
         // A locked ticket has no reply field, so there is nowhere to keep the message.
         const locked = r.ticket.isForceClosed
-        if (!locked) writeDraft(key, joinDraft(readDraft(key), body.message))
+        if (!locked) appendDraft(key, body.message)
         toast.warning("Tiket jenis ini sudah ada. Pesan Anda belum terkirim.", {
           description: locked ? "Tiket itu ditutup karena klaim disetujui penuh, jadi tidak bisa dibalas." : `Pesan disimpan di kolom balasan. Periksa lalu kirim sebagai balasan.${a.urls.length ? " Lampiran perlu ditambahkan lagi." : ""}`,
           duration: 12_000,
