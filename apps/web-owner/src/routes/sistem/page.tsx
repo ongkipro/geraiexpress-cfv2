@@ -63,7 +63,7 @@ interface HealthData {
 const SIG: Record<Signal["state"], { tone: "safe" | "danger" | "muted"; label: string }> = { healthy: { tone: "safe", label: "Sehat" }, degraded: { tone: "danger", label: "Perlu dicek" }, unknown: { tone: "muted", label: "Belum ada data" } }
 
 // `Kesehatan & Relay` (DEC-244, AdsBookCMS OperationalStatus): verdict banner + `Periksa Ulang Semua Sinyal` (runs the
-// operator checks now and refreshes the topbar icon), five signal cards, and the counters the cards do not already
+// operator checks now and refreshes the topbar icon), six signal cards, and the counters the cards do not already
 // state. Seller key rotation lives on the gerai detail page (fixed tenant).
 function Health() {
   const { data, error, loading, reload } = useApi<HealthData>("/sistem/kesehatan")

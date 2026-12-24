@@ -42,7 +42,12 @@
     ]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GeraiVaultDO", "PartnerQuotaDO"] }],
-  "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "geraiexpress-media" }],
+  // MEDIA_BACKUP: second copy of media and exports (docs/runbooks/backups-and-restore.md). Create the bucket and its lock
+  // before the first deploy that carries this binding; the deploy never creates it (`--no-experimental-provision`).
+  "r2_buckets": [
+    { "binding": "BUCKET", "bucket_name": "geraiexpress-media" },
+    { "binding": "MEDIA_BACKUP", "bucket_name": "geraiexpress-media-backup" }
+  ],
   "kv_namespaces": [{ "binding": "CACHE_KV", "id": "00000000000000000000000000000001" }],
   "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@geraiexpress.com"] }],
   "queues": {
@@ -135,7 +140,10 @@
           { "name": "PARTNER_QUOTA", "class_name": "PartnerQuotaDO" }
         ]
       },
-      "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "geraiexpress-media-staging" }],
+      "r2_buckets": [
+        { "binding": "BUCKET", "bucket_name": "geraiexpress-media-staging" },
+        { "binding": "MEDIA_BACKUP", "bucket_name": "geraiexpress-media-backup-staging" }
+      ],
       "kv_namespaces": [{ "binding": "CACHE_KV", "id": "0575628f368b499ba752bf6050f9866b" }],
       "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@geraiexpress.com"] }],
       "queues": {
@@ -210,7 +218,10 @@
           { "name": "PARTNER_QUOTA", "class_name": "PartnerQuotaDO" }
         ]
       },
-      "r2_buckets": [{ "binding": "BUCKET", "bucket_name": "geraiexpress-media-production" }],
+      "r2_buckets": [
+        { "binding": "BUCKET", "bucket_name": "geraiexpress-media-production" },
+        { "binding": "MEDIA_BACKUP", "bucket_name": "geraiexpress-media-backup-production" }
+      ],
       "kv_namespaces": [{ "binding": "CACHE_KV", "id": "0cf240046c744eee948131f8220d05c9" }],
       "send_email": [{ "name": "EMAIL", "allowed_sender_addresses": ["noreply@geraiexpress.com"] }],
       "queues": {

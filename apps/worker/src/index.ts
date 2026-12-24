@@ -22,6 +22,7 @@ import { handleMinisite } from "./minisite"
 import { handleBrand } from "./brand"
 import { handleApiV1 } from "./api-v1"
 import { exportAll } from "./cron/backup"
+import { copyIfDue } from "./cron/media-backup"
 import { pruneExpired } from "./cron/prune"
 import { handleBackupOps } from "./ops/backup"
 import { handleAlertDrill } from "./ops/alert-drill"
@@ -41,6 +42,7 @@ const APP_API = appApi()
 // the request is routed like an Internet request only for hosts outside this Worker's zones (customer domains are).
 const probeFetch = (url: string) => fetch(url, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { "user-agent": "GeraiExpress-Probe/1.0" } })
 const OWNER_API = ownerApi()
+const BACKUP_OPS = new Set(["backup-export", "backup-restore", "media-copy", "media-restore"].map((x) => `/internal/ops/${x}`))
 
 // Path families that belong to exactly one context; on any other context they are a neutral 404 (ADR-0002).
 const API_FAMILIES = [/^\/api\//, /^\/webhooks\//, /^\/internal\//, /^\/mcp(\/|$)/]
@@ -103,7 +105,7 @@ async function route(request: Request, env: Env, exec: ExecutionContext): Promis
       if (path === "/internal/ops/bootstrap-admin" && request.method === "POST") return handleBootstrapAdmin(request, env)
       if (path === "/internal/ops/seed-demo" && request.method === "POST") return handleSeedDemo(request, env)
       if (path === "/internal/ops/alert-drill" && request.method === "POST") return handleAlertDrill(request, env)
-      if ((path === "/internal/ops/backup-export" || path === "/internal/ops/backup-restore") && request.method === "POST") return handleBackupOps(request, env, path)
+      if (BACKUP_OPS.has(path) && request.method === "POST") return handleBackupOps(request, env, path)
       if (path === "/internal/dev/preview") return handleDevPreview(request, env, "owner")
       if (path.startsWith("/api/owner/")) return OWNER_API.fetch(request, env, exec)
       if (isApiFamily(path)) return notFoundHtml()
@@ -154,6 +156,8 @@ export default {
     if (controller.cron === "*/5 * * * *") {
       ctx.waitUntil(dispatchDue(env).then(() => undefined))
       ctx.waitUntil(runChecks(env).then(() => undefined))
+      // Second copy of media and exports: from 02:30 WIB, one bounded batch per tick until the day is complete.
+      ctx.waitUntil(copyIfDue(env, Date.now()).then(() => undefined))
       ctx.waitUntil(runDiscountVerifier(env, Date.now()).then(() => undefined))
       // DEC-264: a registration cut short is picked up without an operator.
       ctx.waitUntil(retryStuckOnboarding(env, Date.now()).then(() => undefined))

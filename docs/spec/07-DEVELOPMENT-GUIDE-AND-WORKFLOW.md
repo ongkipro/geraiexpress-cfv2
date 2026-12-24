@@ -47,7 +47,7 @@ Modern browsers resolve every `*.localhost` subdomain to `127.0.0.1` without `/e
 ## 3. Cloudflare Bindings & Secrets (`wrangler.jsonc` & `.dev.vars`)
 
 ### 3.1 Declared Bindings & Dual-SPA Static Asset Routing
-- `DB` (D1 control plane, ADR-0006) · `GERAI_VAULT` (`GeraiVaultDO`, **SQLite-backed** class migration `new_sqlite_classes`) · `PARTNER_QUOTA` (`PartnerQuotaDO`) · `BUCKET` (R2 Media, keys `t/<tenant_id>/…`) · `CACHE_KV` (KV cache for area search and geocode results only — never host → tenant) · `EMAIL` (`send_email`, `allowed_sender_addresses: ["noreply@geraiexpress.com"]`, spec 12) · `BULK_QUEUE` (Paket Massal checks and dispatch, spec 03 §1.3) · `WEBHOOK_QUEUE` & `FINANCE_SYNC_QUEUE` (Cloudflare Queues) · `HOSTNAME_QUEUE` (custom-hostname creation and DCV re-read, spec 11) · `RATE_LIMITER` (Cloudflare Workers Rate Limiting binding, paired with Cloudflare WAF rate-limit rules on `*.geraimitra.com/api/public/*` and `/mcp`).
+- `DB` (D1 control plane, ADR-0006) · `GERAI_VAULT` (`GeraiVaultDO`, **SQLite-backed** class migration `new_sqlite_classes`) · `PARTNER_QUOTA` (`PartnerQuotaDO`) · `BUCKET` (R2 Media, keys `t/<tenant_id>/…`) · `MEDIA_BACKUP` (second R2 bucket: daily copy of media and exports; the Worker never deletes from it, and runs without the binding) · `CACHE_KV` (KV cache for area search and geocode results only — never host → tenant) · `EMAIL` (`send_email`, `allowed_sender_addresses: ["noreply@geraiexpress.com"]`, spec 12) · `BULK_QUEUE` (Paket Massal checks and dispatch, spec 03 §1.3) · `WEBHOOK_QUEUE` & `FINANCE_SYNC_QUEUE` (Cloudflare Queues) · `HOSTNAME_QUEUE` (custom-hostname creation and DCV re-read, spec 11) · `RATE_LIMITER` (Cloudflare Workers Rate Limiting binding, paired with Cloudflare WAF rate-limit rules on `*.geraimitra.com/api/public/*` and `/mcp`).
 - **Dual-SPA Static Assets (`ASSETS` binding):** `web-app` builds into `dist/assets/app/` and `web-owner` builds into `dist/assets/owner/` (`run_worker_first: true` for every request); `classify()` (`apps/worker/src/host/classify.ts`) rewrites SPA shell fetches via `env.ASSETS.fetch` strictly by verified host (`app.` vs `owner.`).
 
 ### 3.2 Environment Secrets (Never Committed to Git) and Vars
@@ -112,7 +112,8 @@ are manual, labelled, and never part of CI.
   owner's approval, not GitHub Required reviewers). A secret-less `verify` job checks ref `refs/heads/main`, owner as
   actor and re-run actor, the SHA on main and a green `ci.yml` push run on main for it; then the `deploy` job (GitHub
   environment `staging-deploy`, `main` only, current-attempt gate) deploys that exact SHA with
-  `wrangler deploy --env staging` with a scoped `CLOUDFLARE_API_TOKEN` (environment secret) and a `/healthz` smoke on
+  `wrangler deploy --env staging --no-experimental-provision` (a missing resource fails the deploy instead of being
+  created) with a scoped `CLOUDFLARE_API_TOKEN` (environment secret) and a `/healthz` smoke on
   every host.
 - `deploy-production.yml`: the same owner-dispatched `verify` gate and current-attempt `deploy` condition as staging, in
   the GitHub environment `production`, never automatic. The workflow file cannot prove the environment's protection:

@@ -129,7 +129,8 @@ run("Apply D1 control migrations", "pnpm", [
   target,
 ])
 
-run("Deploy Cloudflare Worker & assets", "pnpm", ["exec", "wrangler", "deploy", "--env", target])
+// A configured resource that does not exist must fail the deploy; by default Wrangler creates it without asking.
+run("Deploy Cloudflare Worker & assets", "pnpm", ["exec", "wrangler", "deploy", "--env", target, "--no-experimental-provision"])
 
 run("Sweep tenant DO migrations & reconcile D1", "node", [
   "scripts/do-migrate/do-migrate.mjs",

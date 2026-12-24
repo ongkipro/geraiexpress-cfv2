@@ -257,9 +257,9 @@ describe.each([
     // Only the gated job may name a deploy environment; the legacy `staging` environment is never referenced.
     expect(yml.match(/^\s+environment:/gm)).toHaveLength(1)
     expect(yml).not.toMatch(/environment: staging$/m)
-    // The Wrangler target is unchanged.
+    // The Wrangler target is unchanged, and a deploy never creates a missing resource by itself (R2 backup bucket).
     const runs = deploy.match(/^ {8}run: .+$/gm).map((l) => l.trim())
-    for (const cmd of [`pnpm exec wrangler d1 migrations apply DB --remote --env ${target}`, `pnpm exec wrangler deploy --env ${target}`, `pnpm do:migrate --env ${target}`, `pnpm probes --env ${target}`]) {
+    for (const cmd of [`pnpm exec wrangler d1 migrations apply DB --remote --env ${target}`, `pnpm exec wrangler deploy --env ${target} --no-experimental-provision`, `pnpm do:migrate --env ${target}`, `pnpm probes --env ${target}`]) {
       expect(runs).toContain(`run: ${cmd}`)
     }
     expect(deploy).toMatch(/ref: \$\{\{ needs\.verify\.outputs\.sha \}\}/)
