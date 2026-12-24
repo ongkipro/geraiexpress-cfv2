@@ -101,7 +101,7 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    04/ADR-0004: J&T Premium and SiCepat generate AWBs sequentially per account); the screen shows progress and never
    blocks the counter. Rows that fail dispatch stay `Perlu Tindakan` with the provider error; no blind retry.
 5. **Pay & print:** one counter payment record for the batch total (`counter_receipts` row per INV, sharing a
-   `bulk_batch_id`), then `Cetak Semua` (merged 100 mm PDF, ≤ 50 per file; larger batches split automatically).
+   `bulk_batch_id`; INVs already paid one by one are left out of the amount), then `Cetak Semua` (merged 100 mm PDF, ≤ 50 per file; larger batches split automatically).
 6. **History:** `Kiriman › Riwayat Massal` lists batches (date, sender, rows, ready/failed, total, status) with
    payment shown from the batch's own INVs, also when paid one by one; `Lihat`, `Cetak Semua` and `Batalkan yang Belum Terbit` (cancels only INVs without AWB; issued ones follow the normal
    cancel rules with read-back).

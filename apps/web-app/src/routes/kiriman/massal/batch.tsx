@@ -15,7 +15,7 @@ import { fetchPrint, printPdf, PrintError, savedPdfFormat } from "../../../print
 import { ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { rp } from "../../kasir/quote-panel"
-import { BATCH_STATE, type BulkRow, type BulkView } from "./shared"
+import { batchDue, BATCH_STATE, type BulkRow, type BulkView } from "./shared"
 import { CheckboxField, ChoiceGroup, Panel, ItemList } from "../../../components/admin/page"
 
 // `/kiriman/massal/:batch` (visual 07, spec 03 §1.3 steps 3–6): tabs `Siap` / `Perlu Diperbaiki` with inline fix →
@@ -252,7 +252,7 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
   // Any label printed before makes the server ask for a reason (it is recorded), as in Cetak Resi Massal.
   const reprint = v.rows.some((r) => r.awb_number && (r.print_count ?? 0) > 0)
   const unissued = v.rows.filter((r) => r.state === "created" && !r.awb_number && r.dispatch_state !== "cancelled")
-  const paid = v.batch.counter_payment_status === "paid"
+  const { due, paid } = batchDue(v)
   const cashNum = Number(cash.replace(/\D/g, ""))
   async function pay() {
     if (pending) return
@@ -310,7 +310,7 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
       <p className="text-base md:text-sm font-medium">{v.batch.state === "dispatching" ? `Menerbitkan resi… ${issued.length} dari ${v.rows.filter((r) => r.state === "created").length}` : `${issued.length} resi terbit`}</p>
       {paid ? (
         <p className="text-base md:text-sm text-safe font-medium">Paket Massal sudah lunas{v.batch.change_idr ? ` · kembalian ${rp(v.batch.change_idr)}` : ""}.</p>
-      ) : v.batch.counter_payment_status === "not_required" || v.totals.due === 0 ? (
+      ) : v.batch.counter_payment_status === "not_required" || due === 0 ? (
         <p className="text-base md:text-sm font-medium">Tidak ada pembayaran di loket untuk Paket Massal ini (semua COD).</p>
       ) : (
         <div className="flex flex-wrap items-end gap-3">
@@ -324,12 +324,12 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
               <FieldLabel htmlFor="uang">Uang diterima</FieldLabel>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Input id="uang" inputMode="numeric" className="w-40 tabular-nums" value={cash} onChange={(e) => setCash(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} />
-                <Button type="button" variant="outline" size="sm" onClick={() => setCash(v.totals.due.toLocaleString("id-ID"))}>Uang pas</Button>
+                <Button type="button" variant="outline" size="sm" onClick={() => setCash(due.toLocaleString("id-ID"))}>Uang pas</Button>
               </div>
-              {cashNum >= v.totals.due ? <p className="text-xs font-medium text-safe tabular-nums">Kembalian {rp(cashNum - v.totals.due)}</p> : <p className="text-xs text-muted-foreground">Minimal {rp(v.totals.due)}.</p>}
+              {cashNum >= due ? <p className="text-xs font-medium text-safe tabular-nums">Kembalian {rp(cashNum - due)}</p> : <p className="text-xs text-muted-foreground">Minimal {rp(due)}.</p>}
             </Field>
           ) : null}
-          <Button size="lg" disabled={pending || (method === "tunai" && cashNum < v.totals.due)} onClick={pay}>{pending ? "Memproses…" : `Tandai Lunas ${rp(v.totals.due)}`}</Button>
+          <Button size="lg" disabled={pending || (method === "tunai" && cashNum < due)} onClick={pay}>{pending ? "Memproses…" : `Tandai Lunas ${rp(due)}`}</Button>
         </div>
       )}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}

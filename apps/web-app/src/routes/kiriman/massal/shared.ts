@@ -52,3 +52,13 @@ export const BATCH_STATE: Record<string, string> = {
   cancelled: "Dibatalkan",
 }
 export const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms)
+
+/**
+ * What the counter still collects for a batch: INVs paid one by one leave the total, as the server's batch payment skips
+ * them. `paid` also covers a batch whose INVs were all paid that way (its own flag never changes).
+ */
+export function batchDue(v: { batch: { counter_payment_status: string }; totals: { due: number }; rows: Array<Pick<BulkRow, "state" | "dispatch_state" | "counter_payment_status" | "counter_due_idr">> }): { due: number; paid: boolean } {
+  const single = v.rows.filter((r) => r.state === "created" && r.dispatch_state !== "cancelled" && r.counter_payment_status === "paid")
+  const due = v.totals.due - single.reduce((a, r) => a + (r.counter_due_idr ?? 0), 0)
+  return { due, paid: v.batch.counter_payment_status === "paid" || (single.length > 0 && due <= 0) }
+}
