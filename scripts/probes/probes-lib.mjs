@@ -46,7 +46,9 @@ export async function runProbe(p, { forceFail = false, fetchImpl = fetch } = {})
   const t0 = performance.now()
   if (forceFail) return { ok: false, status: null, ms: 0, reason: "kegagalan uji (--force-fail)" }
   try {
-    const res = await fetchImpl(p.url, { signal: AbortSignal.timeout(Math.max(p.maxMs * 2, 3000)), redirect: "manual" })
+    // A Worker sends no User-Agent by itself, and Cloudflare's Browser Integrity Check challenges requests without one.
+    const headers = { "user-agent": "GeraiExpress-Probe/1.0" }
+    const res = await fetchImpl(p.url, { headers, signal: AbortSignal.timeout(Math.max(p.maxMs * 2, 3000)), redirect: "manual" })
     const body = await res.text()
     const ms = Math.round(performance.now() - t0)
     if (res.status !== p.status) return { ok: false, status: res.status, ms, reason: `status ${res.status}, seharusnya ${p.status}` }

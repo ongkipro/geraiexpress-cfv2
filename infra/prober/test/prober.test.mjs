@@ -18,6 +18,7 @@ let broken // probe URL -> number of requests that still fail
 let hookStatus
 let sent
 let requested
+let agents
 const real = globalThis.fetch
 
 beforeAll(() => server.listen(), 60_000)
@@ -27,6 +28,7 @@ beforeEach(() => {
   hookStatus = 200
   sent = []
   requested = []
+  agents = new Set()
   vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
     const req = new Request(input, init)
     if (["localhost", "127.0.0.1"].includes(new URL(req.url).hostname)) return real(input, init)
@@ -35,6 +37,7 @@ beforeEach(() => {
       return new Response("", { status: hookStatus })
     }
     requested.push(req.url)
+    agents.add(req.headers.get("user-agent"))
     const probe = PROBES.find((p) => p.url === req.url)
     if (!probe) throw new Error(`unexpected request: ${req.url}`)
     const left = broken.get(req.url) ?? 0
@@ -55,6 +58,7 @@ describe("external prober Worker", () => {
   it("requests exactly the production probes of OBSERVABILITY.md and stays quiet when they pass", async () => {
     expect(await cron()).toBe("ok")
     expect(requested).toEqual(PROBES.map((p) => p.url))
+    expect([...agents]).toEqual(["GeraiExpress-Probe/1.0"])
     expect(sent).toEqual([])
   })
 

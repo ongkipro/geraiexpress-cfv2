@@ -52,11 +52,14 @@ probe line reaches it only after `pnpm deploy:prober`.
   Worker route, which needs `global_fetch_strictly_public`
   ([fetch](https://developers.cloudflare.com/workers/runtime-apis/fetch/), error 1042 in
   [errors](https://developers.cloudflare.com/workers/observability/errors/)). The flag has no effect in local `workerd`,
-  so only the first production run proves this path.
+  so only the first production run proves this path. Every probe sends `User-Agent: GeraiExpress-Probe/1.0`: a Worker sends
+  none by itself, and [Browser Integrity Check](https://developers.cloudflare.com/waf/tools/browser-integrity-check/), on by
+  default, challenges such requests.
 - **What it cannot detect:** a Cloudflare-wide outage, or a failure of Workers, Cron Triggers or Durable Objects, stops the
   prober together with the app and no message is sent. It runs in the same Cloudflare account, so an account suspension or
   billing stop silences it too. It checks from inside Cloudflare's network, so it does not see a DNS registrar problem or
-  an Indonesian ISP that blocks or cannot reach the hosts. Nothing watches the prober itself: silence is not proof of
+  an Indonesian ISP that blocks or cannot reach the hosts. An outage that starts and ends between two runs is not seen, and one
+  that ends before its alert could be delivered is only in the logs. Nothing watches the prober itself: silence is not proof of
   health. The GitHub workflow stays because it runs outside Cloudflare, late as it may be; in an outage both can alert.
 
 **Operator checks (TASK-602):** `apps/worker/src/telemetry/checks.ts` evaluates every row of the table below on the `*/5` cron from D1 and each tenant object's read-only `healthSnapshot` (≤ 200 tenants per tick); Public API outcomes are counted per tenant/minute in D1 `public_api_events` (no key or URL) and `IP_NOT_ALLOWED` alerts at once. Alert keys: `issue_reconciliation_rate`, `issue_failed_streak`, `webhook_inbox_age`, `finance_sync_age`, `public_api_ip_not_allowed`, `partner_api_ip_not_allowed`, `partner_api_deactivated`, `partner_api_redirect`, `seller_key_rejected.*`, `public_api_auth_spike`, `public_api_issue_volume_spike`, `relay_down`, `discount_overdue`, `discount_selisih.*`, `email_failure_rate`, `email_bounce_rate`, `hostname_quota`, `hostname_probe.*`, `tenant_recovery`, `tenant_backup_failed`, `tenant_backup_stale`, `tenant_object_unreachable`. `issue_failed_streak` names the gerai slug and its newest refusal (journal reason, redacted; TASK-748), and every known issue outcome emits `shipment.issue` with the provider reason as an attribute. Drill: `POST /internal/ops/alert-drill` (OPS_TOKEN) sends one `[DRILL]` message per key (`drill.` prefix, never suppresses a real alert).
