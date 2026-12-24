@@ -199,6 +199,49 @@ describe("unpaid recovery", () => {
     expect((await detail(t.cookie, cod)).shipment).toMatchObject({ dispatch_state: "issued", awb_number: "JT9999000444" })
   })
 
+  it("a hold Mengantar reports paid without an AWB is fenced: neither a click nor the sync pays it, the AWB is adopted later", async () => {
+    const t = await checkoutGerai("pulihlunas")
+    const slug = await held(t)
+    const order = [...mockCreated.values()][0]!
+    order.isPaid = true
+    mockInvoices.push({ _id: "topl", type: "typeAddBalance", status: "statusCleared", amount: 900_000, balanceAmount: 900_000, createdAt: iso(1) })
+    await t.vault.financeSync(t.tenantId, "cron")
+    const click = await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})
+    expect(((await click.json()) as { error: { code: string } }).error.code).toBe("AWB_PENDING")
+    expect(mockSeller.payUnpaidCalls).toBe(0)
+    order.cnote_no = "JT9999000666"
+    await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("UPDATE dispatch_journal SET updated_at = updated_at - 120000"))
+    await t.vault.recoverUnpaid(t.tenantId)
+    expect((await detail(t.cookie, slug)).shipment).toMatchObject({ dispatch_state: "issued", awb_number: "JT9999000666" })
+    expect(mockSeller.payUnpaidCalls).toBe(0)
+  })
+
+  it("more holds than one read-back pass: each is read before it is paid, one paid or refused outside is not, none waits", { timeout: 60_000 }, async () => {
+    const t = await checkoutGerai("pulihbanyak")
+    const slugs: string[] = []
+    for (let i = 0; i < 23; i++) {
+      // The per-minute issue limit is not under test.
+      if (i === 15) await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("DELETE FROM vault_rate"))
+      slugs.push(await held(t))
+    }
+    const orderOf = (slug: string) => [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!
+    // The last three are beyond the 20 reads of the general pass.
+    const [paidOutside, refused, unreadable] = slugs.slice(20) as [string, string, string]
+    orderOf(paidOutside).isPaid = true
+    Object.assign(orderOf(refused), { status: "error", error: "Not covered" })
+    mockFaults.readBackFailFor = new Set([orderOf(unreadable).ORDER_ID])
+    mockSeller.balanceIdr = 10_000_000
+    mockInvoices.push({ _id: "topb", type: "typeAddBalance", status: "statusCleared", amount: 10_000_000, balanceAmount: 10_000_000, createdAt: iso(1) })
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { recovery: { paid: 20, skipped: 3 } } })
+    expect(mockSeller.payUnpaidCalls).toBe(20)
+    expect((await detail(t.cookie, refused)).shipment.dispatch_state).toBe("failed")
+    // Readable again: the next run reads it and pays it.
+    delete mockFaults.readBackFailFor
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { recovery: { paid: 1 } } })
+    expect((await detail(t.cookie, unreadable)).shipment.dispatch_state).toBe("issued")
+    expect((await detail(t.cookie, paidOutside)).shipment.dispatch_state).toBe("provider_unpaid_hold")
+  })
+
   it("paying a hold the courier refused answers with the refusal, not 'sudah menerima pembayaran', and closes the attempt", async () => {
     const t = await checkoutGerai("bayartolak")
     const slug = await held(t)

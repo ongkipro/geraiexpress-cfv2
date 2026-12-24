@@ -40,6 +40,21 @@ test("Kiriman: tab Belum Dibayar, Tandai Lunas, cari", async ({ page, context, r
   } else {
     await expect(page.getByRole("link", { name: "Ekspor CSV" })).toHaveAttribute("href", /\/api\/app\/shipments-export\.csv\?/)
   }
+  // An INV the courier refused offers no payment (the server refuses it): it can only be cancelled.
+  await expect(page.getByRole("button", { name: "Tandai Lunas" }).filter({ visible: true })).toHaveCount(1)
+  const listUrl = /\/api\/app\/shipments\?/
+  await page.route(listUrl, async (route) => {
+    const res = await route.fetch()
+    const body = (await res.json()) as { data: { items: Array<Record<string, unknown>> } }
+    for (const r of body.data.items) Object.assign(r, { dispatch_state: "failed", status: "draft", awb_number: null, courier_refused: 1 })
+    await route.fulfill({ response: res, json: body })
+  })
+  await page.reload()
+  await expect(page.getByText("Resi belum terbit").filter({ visible: true }).first()).toBeVisible()
+  await expect(page.getByRole("button", { name: "Tandai Lunas" }).filter({ visible: true })).toHaveCount(0)
+  await page.screenshot({ path: test.info().outputPath("refused-row.png") })
+  await page.unroute(listUrl)
+  await page.reload()
   await page.getByRole("link", { name: /Belum Dibayar/ }).click()
   await expect(page).toHaveURL(/tab=belum-dibayar/)
   await page.getByRole("button", { name: "Tandai Lunas" }).first().click()

@@ -403,6 +403,32 @@ describe("cancellation", () => {
     expect((await detail(t.cookie, slug)).shipment).not.toMatchObject({ status: "cancelled" })
   })
 
+  it("a lost DELETE and a still listed CANCELED order never finish the cancel: the next press sends DELETE again and is refunded once", async () => {
+    const t = await checkoutGerai("batalkurirputus")
+    const orderOf = (slug: string) => [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!
+    const cancel = async (slug: string) => (await (await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "batal" })).json()) as { data?: { state: string }; error?: { code: string; message: string } }
+    // Our status does not know yet that the courier canceled it; the DELETE is lost before Mengantar applies it.
+    const a = await readyInv(t)
+    await post(`/shipments/${a}/dispatch`, t.cookie, {})
+    Object.assign(orderOf(a), { status: "CANCELED", statusCategory: "CANCELED", courierCanceledBeforePickup: true })
+    const before = mockSeller.balanceIdr
+    mockFaults.deleteOrder = "timeout_before_delete"
+    expect((await cancel(a)).error).toMatchObject({ code: "CANCEL_NOT_APPLIED", message: expect.stringMatching(/Kurir sudah membatalkan/) })
+    expect((await detail(t.cookie, a)).shipment).toMatchObject({ dispatch_state: "issued" })
+    expect((await cancel(a)).data?.state).toBe("cancelled")
+    expect(mockSeller.balanceIdr).toBe(before + orderOf(a).cost)
+    // The same after an unknown outcome, whose own retry only reads back.
+    const b = await readyInv(t)
+    await post(`/shipments/${b}/dispatch`, t.cookie, {})
+    mockFaults.deleteOrder = "timeout_before_delete"
+    mockFaults.readBack = "timeout"
+    expect((await cancel(b)).error?.code).toBe("CANCEL_UNKNOWN")
+    Object.assign(orderOf(b), { status: "CANCELED", statusCategory: "CANCELED", courierCanceledBeforePickup: true })
+    expect((await cancel(b)).error?.code).toBe("CANCEL_NOT_APPLIED")
+    expect((await cancel(b)).data?.state).toBe("cancelled")
+    expect(orderOf(b)).toMatchObject({ isDeleted: true, refunded: true })
+  })
+
   it("two overlapping cancels send one DELETE (the claim is re-checked after the key lookup)", async () => {
     const t = await checkoutGerai("bataldobel")
     const slug = await readyInv(t)
@@ -461,10 +487,17 @@ describe("cancellation", () => {
     for (const slug of [a, b]) await post(`/shipments/${slug}/dispatch`, t.cookie, {})
     Object.assign(orderOf(a), { isPaid: true, cnote_no: "JT9999000555", status: "PENDING PICKUP" })
     Object.assign(orderOf(b), { status: "error", error: "Not covered" })
+    // An idle object: only this cancel can arm the alarm that delivers the AWB to the index and starts its polling.
+    await runInDurableObject(t.vault, async (_i: GeraiVaultDO, st) => {
+      st.storage.sql.exec("DELETE FROM vault_timers")
+      await st.storage.deleteAlarm()
+    })
     for (const slug of [a, b]) {
       mockFaults.deleteOrder = "refused"
       expect(((await (await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "batal" })).json()) as { error: { code: string } }).error.code).toBe("CANCEL_REFUSED")
     }
+    await vi.waitFor(async () => expect(await env.DB.prepare("SELECT status, awb_number FROM shipment_index WHERE tenant_id = ? AND slug = ?").bind(t.tenantId, a).first()).toEqual({ status: "ready_for_pickup", awb_number: "JT9999000555" }), { timeout: 5_000 })
+    expect(await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => st.storage.sql.exec("SELECT 1 FROM vault_timers WHERE name = 'finance_sync'").toArray().length)).toBe(1)
     expect((await detail(t.cookie, a)).shipment).toMatchObject({ dispatch_state: "issued", status: "ready_for_pickup", awb_number: "JT9999000555" })
     expect((await detail(t.cookie, b)).shipment).toMatchObject({ dispatch_state: "failed", status: "draft", awb_number: null })
   })
