@@ -59,8 +59,8 @@ All post-checkout parcel workflows live as clean tabs inside one `Kiriman` menu 
 └──────────────────────────┴────────────────────────────────────────┴──────────────────┴─────────────┘
 ```
 
-The `Deposit` column (owner only) reads a stored figure that nothing in the app updates, so a real gerai shows `—`;
-there is no deposit ledger and no `[Mutasi]` action.
+The `Deposit` column (owner only) reads a stored figure that nothing in the app updates, so a real gerai shows `—`
+(`Rp0` on the sender's detail page); there is no deposit ledger and no `[Mutasi]` action.
 
 ---
 

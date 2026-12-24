@@ -41,7 +41,7 @@ Designed for neighborhood WhatsApp groups, shopfront QR banners, and local onlin
 ### Page 3 Flow — Privacy-Safe Tracking (`<slug>.geraimitra.com/lacak?q=8K4M2P7`; `/lacak/8k4m2p7` redirects 302 to it)
 - Accepts either **`8K4M2P7`** (`INV` slug) or the courier **AWB** (`JX8829104412`).
 - Displays status stepper, courier + service, origin city → destination district/city, and masked initials (`T*** H****` → `R*** K******`).
-- **4-Digit Recipient Phone Gate:** when status is `Terkirim`, renders: *"Masukkan 4 angka terakhir No. HP Penerima `[ _ _ _ _ ]` untuk membuka rincian penerima paket (& bukti foto jika tersedia dari kurir)."*
+- **4-Digit Recipient Phone Gate:** when status is `Terkirim`, renders: *"Masukkan 4 angka terakhir No. HP penerima untuk membuka rincian penerima"* `[ _ _ _ _ ]`, then shows only `Diterima oleh: <nama penerima>` (the POD photo of DEC-207 is not built, spec 05 §3).
 
 ---
 
