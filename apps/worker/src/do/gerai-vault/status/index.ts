@@ -111,7 +111,7 @@ export function markIssued(sql: SqlStorage, slug: string, now: number): void {
   setTimer(sql, "status_poll", now + 3600_000, "earliest")
 }
 
-function publishIndex(sql: SqlStorage, s: ShipmentRow, now: number): void {
+export function publishIndex(sql: SqlStorage, s: ShipmentRow, now: number): void {
   enqueueOutbox(sql, "shipment_index", s.slug, s.index_version, { awb_number: s.awb_number, courier_code: s.courier_code, status: s.status, created_at: s.created_at, updated_at: s.updated_at }, now)
 }
 

@@ -42,7 +42,7 @@ regenerate the numbers.
 | Partner API and MCP | `apps/worker/src/api-v1/{index,keys}.ts`, `mcp/{protocol,outlet,public}.ts` |
 | Transactional email | `apps/worker/src/email/{templates,outbox,mailer}.ts` |
 | Operator checks, alerts, probes | `apps/worker/src/telemetry/{checks,alerts}.ts`, `packages/telemetry/`, `scripts/probes/` |
-| Backups and restore | `apps/worker/src/cron/backup/`, `cron/media-backup/` (second bucket), `do/gerai-vault/backup/`, `ops/backup.ts` |
+| Backups and restore | `apps/worker/src/cron/backup/`, `cron/media-backup/` (second bucket), `do/gerai-vault/backup/`, `ops/backup.ts`; restore of a real gerai: `ops/tenant-restore.ts`, `do/gerai-vault/restore/{state,merge}.ts` |
 | Outlet map pin and geocoding | `apps/web-app/src/components/location-pin-picker.tsx`, `apps/worker/src/lib/geocode.ts`, `packages/domain/src/geo.ts` |
 | Read-only demo account | `apps/worker/src/demo/{constants,seed-vault}.ts`, `ops/seed-demo.ts` |
 | Schema change | `packages/db/migrations/{control,tenant}/`, `packages/db/src/tenant.ts` (`TENANT_MIGRATIONS`) |
@@ -73,7 +73,7 @@ Tracked `ts`, `tsx`, `mjs`, `mts`, `sql`, `sh` files.
 Tests (2026-12-25 at `67b17a7`, listed with the §10 commands, not run): **407** unit cases in 46 files, **716** Workers
 cases in 75 files, **347** Playwright tests in 33 files over four projects.
 
-Migrations — control (D1): `0000_baseline` … `0028_known_devices_last_seen` (29 files). Tenant: `0001_baseline` …
+Migrations — control (D1): `0000_baseline` … `0029_tenant_restores` (30 files). Tenant: `0001_baseline` …
 `0027_mengantar_tickets` (TASK-745); `TENANT_SCHEMA_VERSION` = 27 (the length of `TENANT_MIGRATIONS`).
 
 ## 3. Runtime hosts
@@ -102,7 +102,7 @@ shape, DCV pass-through, HMAC probe, platform match, D1 `tenant_hostnames` with 
 | `DB` | D1 | control plane (§5) |
 | `GERAI_VAULT` | Durable Object `GeraiVaultDO` (SQLite) | one object per gerai: all tenant data |
 | `PARTNER_QUOTA` | Durable Object `PartnerQuotaDO` (SQLite) | global Partner API quota: 60 calls/min, 1,000 registrations per WIB day |
-| `BUCKET` | R2 | tenant media and daily backups, all under `t/<tenant>/…`; raw keys never leave the Worker |
+| `BUCKET` | R2 | tenant media, daily backups and pre-restore snapshots, all under `t/<tenant>/…`; raw keys never leave the Worker |
 | `MEDIA_BACKUP` | R2 | daily copy of `BUCKET`: `media/t/<tenant>/…` and `exports/t/<tenant>/…`; create-only, the Worker never deletes from it |
 | `CACHE_KV` | KV | read-through caches only: Mengantar area search, and geocode results (7 days for a hit, 1 hour for a miss). Never host → tenant, sessions, rate limits or suspension |
 | `EMAIL` | `send_email` | transactional mail from `MAIL_FROM` |
@@ -112,7 +112,8 @@ shape, DCV pass-through, HMAC probe, platform match, D1 `tenant_hostnames` with 
 
 Vars: `GX_ENV` (`local` · `staging` · `production`), `PLATFORM_APEX`, `TENANT_ZONE`, `MENGANTAR_PUBLIC_ORIGIN`,
 `MENGANTAR_PARTNER_ORIGIN` (`mock` locally), `PARTNER_TRANSPORT` (`relay` is mandatory in production),
-`MENGANTAR_PARTNER_ID`, `MAIL_FROM`, `TURNSTILE_SITE_KEY`, `CF_SAAS_ZONE_ID` (`mock` locally).
+`MENGANTAR_PARTNER_ID`, `MAIL_FROM`, `TURNSTILE_SITE_KEY`, `CF_SAAS_ZONE_ID` (`mock` locally),
+`TENANT_RESTORE` (`on` allows the restore of a real gerai; `off` in production).
 
 Required secrets (names only; values in `.dev.vars` locally, `wrangler secret` remotely): `AUTH_SESSION_PEPPER`,
 `KEK_SECRET`, `PROBE_SECRET`, `TURNSTILE_SECRET_KEY`, `MENGANTAR_PARTNER_SECRET`, `MENGANTAR_PUBLIC_READ_KEY`
@@ -132,7 +133,7 @@ save is refused (`public_origin` stays in D1 unused).
 
 ## 5. Storage: control plane (D1) and tenant data (`GeraiVaultDO`)
 
-**D1 `DB` — 35 tables**
+**D1 `DB` — 36 tables**
 
 | Area | Tables |
 |---|---|
@@ -142,7 +143,7 @@ save is refused (`public_origin` stays in D1 unused).
 | Pricing | `courier_service_catalog`, `platform_pricing_policy`, `courier_discount_policy`, `tenant_discount_rules`, `partner_discount_schedule` (DEC-256/258: per-courier partner rate, platform share, locked gerai target), `mengantar_base_discounts` (DEC-268: Mengantar's public regular-seller discount per service, min/max bps + previous values; never writes a gerai rule or partner default) |
 | Cross-tenant indexes (written only by the vault outbox) | `shipment_index`, `recipient_risk_index`, `tenant_daily_stats` |
 | Platform config | `platform_partner_config`, `platform_legal_profile` |
-| Operations | `audit_logs`, `alert_state`, `public_api_events`, `email_outbox`, `email_suppressions` |
+| Operations | `tenant_restores` (one row per restore of a gerai), `audit_logs`, `alert_state`, `public_api_events`, `email_outbox`, `email_suppressions` |
 
 **`GeraiVaultDO` — 41 migrated tables per object**, plus `schema_version`, `vault_identity` and `vault_rate`, which
 the object creates itself.
@@ -187,6 +188,7 @@ object, one in `recovery`, or one **ahead** of the deployed code refuses with `T
 | Tickets | `ticketsOp`, `ticketBadge`, `ticketCounts`, `devTicketAnswer` (mock Mengantar only) |
 | Mini-site | `minisiteProfile`, `minisiteShell`, `minisiteLogo`, `createMinisiteDraft`, `minisiteTrack`, `minisiteUnlock`, `claimMinisiteDraft` |
 | Backups | `exportBackup`, `restoreBackup` (into an empty `drill-*` object only) |
+| Restore of a real gerai (ops route only) | `enterHold`, `holdSnapshot`, `restartInto`, `finishRestart`, `repairRestore`, `leaveHold`, `restoreStatus` |
 | Demo and simulation | `seedDemo`, `simulateProviderStatus`, `devMockSellerKey`, `devProviderStatus` |
 
 Tenant → D1 goes only through the versioned absolute-upsert `outbox` (`shipment_index`, `recipient_risk_index`,
@@ -210,6 +212,7 @@ projection; the CI route scan fails on any handler mounted another way.
 | `app.` | `POST /mcp`: 11 outlet tools, adapters over the `/api/v1` table | same Bearer key and scopes |
 | tenant hosts | `POST /mcp`: 5 public tools (outlet info, areas, publish-price quote, pre-booking, privacy-safe tracking) | none; per-IP and per-gerai daily caps |
 | `owner.` | `POST /internal/ops/{do-migrate,bootstrap-admin,seed-demo,backup-export,backup-restore,media-copy,media-restore,alert-drill}` | Bearer `OPS_TOKEN` |
+| `owner.` | `POST /internal/ops/tenant-restore` | Bearer `OPS_TOKEN` + `TENANT_RESTORE = "on"`; every action except `status` also a Super Admin's fresh TOTP code |
 | `owner.` (+ `app.` for `preview`) | `GET /internal/dev/last-mail`, `GET /internal/dev/preview` | `OPS_TOKEN`, `GX_ENV = local` only |
 | `app.`, `owner.` | any other `GET` | SPA shell + hashed assets |
 

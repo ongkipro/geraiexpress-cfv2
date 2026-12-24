@@ -5,6 +5,7 @@ import { searchAreas, type AreaItem } from "../couriers/areas"
 import { AppError } from "../http/envelope"
 import { frozenFrom, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import { vaultFor } from "../do/gerai-vault/stub"
+import { openRestore } from "../do/gerai-vault/restore/state"
 import type { RowCheck } from "../do/gerai-vault/bulk"
 import type { CodFeeMode } from "@gx/domain/money"
 
@@ -125,9 +126,19 @@ export async function consumeBulkBatch(batch: MessageBatch<BulkMessage>, env: En
       msg.ack()
       continue
     }
+    // A gerai on hold for a restore refuses every step, and `retry()` would drop the batch after three: the step waits
+    // as a new message until the restore is released. Asked again after a step that ended: the hold may have ended it.
+    const waits = async () => {
+      if (!(await openRestore(env.DB, m.tenant_id))) return false
+      await env.BULK_QUEUE.send(m, { delaySeconds: 600 })
+      msg.ack()
+      return true
+    }
     try {
+      if (await waits()) continue
       if (m.kind === "check") {
         const r = await checkBatch(env, m.tenant_id, m.batch_id)
+        if (!r.more && (await waits())) continue
         if (r.more && r.checked === 0) msg.retry({ delaySeconds: 30 })
         else {
           if (r.more) await env.BULK_QUEUE.send(m, { delaySeconds: 1 })
@@ -135,6 +146,7 @@ export async function consumeBulkBatch(batch: MessageBatch<BulkMessage>, env: En
         }
       } else {
         const r = await vaultFor(env, m.tenant_id).bulkDispatch(m.tenant_id, m.batch_id, await platformOf(env, m.tenant_id))
+        if (!(r.ok && r.value.more) && (await waits())) continue
         if (r.ok && r.value.more && r.value.issued + r.value.failed === 0) msg.retry({ delaySeconds: 30 })
         else {
           if (r.ok && r.value.more) await env.BULK_QUEUE.send(m, { delaySeconds: 30 })

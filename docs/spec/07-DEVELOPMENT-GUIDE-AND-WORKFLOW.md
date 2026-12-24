@@ -64,7 +64,7 @@ Secrets (`secrets.required` in `wrangler.jsonc`, the same ten names in every env
 - `ALERT_WEBHOOK_URL` — owner alert channel (`OBSERVABILITY.md`).
 - Optional, not in `secrets.required`: `MENGANTAR_PUBLIC_READ_KEY` — seller key used for area search; staging and production need it, otherwise area search answers `503 AREA_SEARCH_UNAVAILABLE`.
 
-Plain vars (`vars` in `wrangler.jsonc`, not secret): `GX_ENV`, `PLATFORM_APEX`, `TENANT_ZONE`, `MENGANTAR_PUBLIC_ORIGIN` & `MENGANTAR_PARTNER_ORIGIN` (environment-specific provider origins, sandbox vs production; never inferred from each other), `PARTNER_TRANSPORT` (`"direct"` locally and on staging, `"relay"` in production), `MENGANTAR_PARTNER_ID`, `MAIL_FROM`, `TURNSTILE_SITE_KEY`, `CF_SAAS_ZONE_ID`.
+Plain vars (`vars` in `wrangler.jsonc`, not secret): `GX_ENV`, `PLATFORM_APEX`, `TENANT_ZONE`, `MENGANTAR_PUBLIC_ORIGIN` & `MENGANTAR_PARTNER_ORIGIN` (environment-specific provider origins, sandbox vs production; never inferred from each other), `PARTNER_TRANSPORT` (`"direct"` locally and on staging, `"relay"` in production), `MENGANTAR_PARTNER_ID`, `MAIL_FROM`, `TURNSTILE_SITE_KEY`, `CF_SAAS_ZONE_ID`, `TENANT_RESTORE` (`"on"` allows the restore of a real gerai, any other value refuses it; `"off"` in production, `docs/runbooks/backups-and-restore.md`).
 - *(No email secret: the `EMAIL` binding needs no API key, spec 12.)*
 
 ---

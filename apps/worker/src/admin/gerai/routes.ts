@@ -4,6 +4,7 @@ import type { Hono } from "hono"
 import { register } from "../../api/registry"
 import { auditStatement, ownerGuard, requireReason, type OwnerCtx } from "../../api/owner"
 import { vaultFor } from "../../do/gerai-vault/stub"
+import { openRestore } from "../../do/gerai-vault/restore/state"
 import { hostCache, platformHostOf } from "../../host/lookup"
 import { checkQuota, domainRows, pollHosts, purgeDomain, refreshHost } from "../../hostnames/service"
 import { hit } from "../../auth/throttle"
@@ -181,6 +182,8 @@ export function registerGeraiAdmin(app: Hono<any>): void {
     if (!target) throw new AppError(422, "INVALID_STATUS", "Status harus aktif atau dibekukan.")
     const t = await c.env.DB.prepare("SELECT id, status FROM tenants WHERE slug = ?").bind(c.req.param("slug")).first<{ id: string; status: string }>()
     if (!t || (t.status !== "active" && t.status !== "suspended")) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
+    // Activating it here would open a gerai whose data is half restored; the restore's own release sets the status back.
+    if (await openRestore(c.env.DB, t.id)) throw new AppError(409, "RESTORE_OPEN", "Data gerai ini sedang dipulihkan. Statusnya baru bisa diubah setelah pemulihan selesai.")
     const now = Date.now()
     await c.env.DB.batch([
       c.env.DB.prepare("UPDATE tenants SET status = ?1, routing_version = routing_version + 1, updated_at = ?2 WHERE id = ?3").bind(target, now, t.id),

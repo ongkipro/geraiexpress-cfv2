@@ -25,6 +25,7 @@ import { exportAll } from "./cron/backup"
 import { copyIfDue } from "./cron/media-backup"
 import { pruneExpired } from "./cron/prune"
 import { handleBackupOps } from "./ops/backup"
+import { handleTenantRestore } from "./ops/tenant-restore"
 import { handleAlertDrill } from "./ops/alert-drill"
 import { checkQuota, consumeHostnameBatch, pollHosts, primaryHost, reapHosts, type HostMessage } from "./hostnames/service"
 import { handleOutletMcp } from "./mcp/outlet"
@@ -106,6 +107,7 @@ async function route(request: Request, env: Env, exec: ExecutionContext): Promis
       if (path === "/internal/ops/seed-demo" && request.method === "POST") return handleSeedDemo(request, env)
       if (path === "/internal/ops/alert-drill" && request.method === "POST") return handleAlertDrill(request, env)
       if (BACKUP_OPS.has(path) && request.method === "POST") return handleBackupOps(request, env, path)
+      if (path === "/internal/ops/tenant-restore" && request.method === "POST") return handleTenantRestore(request, env)
       if (path === "/internal/dev/preview") return handleDevPreview(request, env, "owner")
       if (path.startsWith("/api/owner/")) return OWNER_API.fetch(request, env, exec)
       if (isApiFamily(path)) return notFoundHtml()
