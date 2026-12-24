@@ -144,6 +144,31 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     expect((await post("/auth/totp/enrol", {}, relog)).status).toBe(200)
   })
 
+  it("offboarding: another admin is disabled with reason + audit; never self; sessions end; two at once leave one active", async () => {
+    const ids = [await makeUser("b1@contoh.test"), await makeUser("b2@contoh.test")]
+    await env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) SELECT id, 'pending', 'active', 1, 1 FROM users WHERE email IN ('b1@contoh.test','b2@contoh.test')").run()
+    const a = await adminSession("b1@contoh.test")
+    const b = await adminSession("b2@contoh.test")
+    const audits = () => env.DB.prepare("SELECT actor_id, target_id, reason FROM audit_logs WHERE action = 'super_admin.disable'").all().then((r) => r.results)
+    expect((await post(`/admins/${ids[1]}/disable`, {}, a.cookie)).status).toBe(422) // reason required
+    expect((await post(`/admins/${ids[0]}/disable`, { reason: "uji diri sendiri" }, a.cookie)).status).toBe(409)
+    expect((await post("/admins/tidak-ada/disable", { reason: "uji akses" }, a.cookie)).status).toBe(404)
+    expect(await audits()).toEqual([])
+    expect((await post(`/admins/${ids[1]}/disable`, { reason: "sudah tidak bekerja" }, a.cookie)).status).toBe(200)
+    expect(await audits()).toEqual([{ actor_id: ids[0], target_id: ids[1], reason: "sudah tidak bekerja" }])
+    expect((await get("/auth/me", b.cookie)).status).toBe(401)
+    expect((await post("/auth/login", { email: "b2@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" })).status).toBe(401)
+    expect((await post(`/admins/${ids[1]}/disable`, { reason: "sudah tidak bekerja" }, a.cookie)).status).toBe(409)
+    expect(await audits()).toHaveLength(1)
+    // Activated again, then both disable each other at the same moment.
+    expect((await post("/admins", { email: "b2@contoh.test", reason: "bekerja kembali" }, a.cookie)).status).toBe(201)
+    await env.DB.prepare("UPDATE sessions SET revoked_at = NULL WHERE user_id = ?").bind(ids[1]).run()
+    await Promise.all([post(`/admins/${ids[1]}/disable`, { reason: "saling cabut" }, a.cookie), post(`/admins/${ids[0]}/disable`, { reason: "saling cabut" }, b.cookie)])
+    const left = await env.DB.prepare("SELECT COUNT(*) AS n FROM super_admins WHERE status = 'active' AND user_id IN (?, ?)").bind(ids[0], ids[1]).first<{ n: number }>()
+    expect(left?.n).toBe(1)
+    expect(await audits()).toHaveLength(2)
+  })
+
   it("owner session is 12 h absolute and host-only; it is never accepted on app.", async () => {
     await makeUser("a7@contoh.test")
     await env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) SELECT id, 'pending', 'active', 1, 1 FROM users WHERE email = 'a7@contoh.test'").run()
