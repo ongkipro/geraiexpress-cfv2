@@ -19,7 +19,7 @@ import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type Noti
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recordCodOutcome, searchRecipients, searchSenders, senderCounts, updateRecipient, updateSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
 import { phoneHmac } from "../../admin/monitor"
 import { dispatchKey, ensureDraft, latestQuote, orderPayload, outcomeOf, providerReason, readyToDispatch, recordOutcome, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
-import { markPaid, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
+import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
 import { canonicalEta, displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
 import { applyCheck, BatchPaymentAbort, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
@@ -48,7 +48,7 @@ import type { LabelData, LabelFormat } from "@gx/thermal-print"
 import { labelDataFrom } from "../../labels/build"
 import type { MediaPurpose } from "../../media"
 import { eventKeyOf, newPathToken, verifySignature, type VerifyFailure } from "../../webhooks/verify"
-import { codOutcomeOf, dueTimers, flagStuck, nextTimerAt, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, setDispatchStatus, setTimer, findShipment, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
+import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, movedByCourier, nextTimerAt, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, setDispatchStatus, setTimer, settleMovedCancel, findShipment, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
 import {
   armTicketTimer,
   hasSellerMessage,
@@ -299,6 +299,8 @@ export interface WebhookView {
 }
 
 const HOUR = 3600_000
+/** A create or cancel in flight this long has nobody waiting for it any more (`adoptInterrupted`). */
+const INFLIGHT_STALE_MS = 90_000
 const POLL_INTERVAL_INACTIVE_MS = HOUR // PR-02b polling floor while the webhook is not active
 const POLL_INTERVAL_ACTIVE_MS = 24 * HOUR // daily reconcile: Mengantar never resends updates missed while paused
 const INBOX_RESEND_AFTER_MS = 10 * 60_000
@@ -1121,6 +1123,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
   // ---- Checkout, payment record, dispatch, cancellation (TASK-304, ADR-0004) -------------------------------------
 
   private dispatching = new Set<string>()
+  /** False once a scan found no request in flight; set again by every claim (`armAlarm` runs far more often than those). */
+  private maybeInFlight = true
 
   /** Tenant status from D1, for background work: the routes already refuse a suspended gerai, a queue or timer does not. */
   private async suspended(tenantId: string): Promise<boolean> {
@@ -1131,12 +1135,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * A create or cancel whose object stopped before the outcome was recorded (deploy, eviction) is owned by nobody: the
    * fence above is memory only. 90 s after the claim was written (it is stamped when the request is about to leave;
    * calls time out in 15 s) it becomes the unknown outcome, which the existing read-back paths resolve; nothing is sent
-   * to Mengantar again from here.
+   * to Mengantar again from here. The object may have been idle since (no alarm): its follow-up is armed here.
    */
-  private adoptInterrupted(now: number): void {
+  private async adoptInterrupted(now: number): Promise<void> {
     const sql = this.ctx.storage.sql
     const stale = sql
-      .exec<{ slug: string; dispatch_state: string; status: string }>("SELECT slug, dispatch_state, status FROM shipments WHERE dispatch_state IN ('issuing_in_flight','cancel_in_flight') AND updated_at < ?", now - 90_000)
+      .exec<{ slug: string; dispatch_state: string; status: string }>("SELECT slug, dispatch_state, status FROM shipments WHERE dispatch_state IN ('issuing_in_flight','cancel_in_flight') AND updated_at < ?", now - INFLIGHT_STALE_MS)
       .toArray()
       .filter((s) => !this.dispatching.has(s.slug))
     if (stale.length === 0) return
@@ -1147,10 +1151,18 @@ export class GeraiVaultDO extends DurableObject<Env> {
         if (op === "create_order") recordOutcome(sql, s.slug, j?.idempotency_key ?? "", { kind: "ambiguous", reason: "dispatch interrupted" }, 0, now)
         else {
           if (j) sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = 'cancel interrupted', updated_at = ? WHERE idempotency_key = ?", now, j.idempotency_key)
-          setDispatchStatus(sql, s.slug, s.status, now, { dispatch_state: "cancel_unknown" })
+          this.cancelUnknown(s.slug, now)
         }
       }
     })
+    await this.armOutbox()
+  }
+
+  /** The cancel's outcome is not known; a scan the courier made meanwhile settles it at once, a later one via the poll. */
+  private cancelUnknown(slug: string, now: number): void {
+    const sql = this.ctx.storage.sql
+    setDispatchStatus(sql, slug, readShipment(sql, slug)!.status, now, { dispatch_state: "cancel_unknown" })
+    if (!settleMovedCancel(sql, slug, now)) setTimer(sql, "status_poll", now + HOUR, "earliest")
   }
 
   /** Detail of one INV for the checkout screen (the API projects it per role). */
@@ -1159,7 +1171,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     // A create or cancel cut off long ago opens as the unknown outcome, whose page offers the way out.
-    this.adoptInterrupted(Date.now())
+    await this.adoptInterrupted(Date.now())
     let draft: ShipmentRow | null = null
     this.ctx.storage.transactionSync(() => {
       const r = ensureDraft(sql, tenantId, slug, actorId, Date.now())
@@ -1229,7 +1241,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
-    this.adoptInterrupted(now)
+    await this.adoptInterrupted(now)
     const cur = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
     if (cur && ["issued", "provider_unpaid_hold", "cancelled"].includes(cur.dispatch_state)) return { ok: true, value: { state: cur.dispatch_state, awb: cur.awb_number } }
     if (cur && cur.dispatch_state === "reconciliation_needed") return this.reconcileDispatch(tenantId, slug, now)
@@ -1314,6 +1326,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
         return c
       })
       if (!claim.ok) return { ok: false, error: { status: claim.status, code: claim.code, message: claim.message, ...(claim.code === "QUOTE_CHANGED" || claim.code === "DAILY_CAP_REACHED" ? {} : { fields: { maskPreset: claim.message } }) } }
+      // Should the object stop before the answer is recorded, the alarm still adopts the row.
+      this.maybeInFlight = true
+      await this.armAlarm()
       let outcome: OrderOutcome
       let posBlock: ReturnType<typeof posCodRefusal> = null
       try {
@@ -1676,26 +1691,26 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
-    this.adoptInterrupted(now)
+    await this.adoptInterrupted(now)
     const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; counter_payment_status: string; mengantar_order_code: string | null; mengantar_order_item_id: string | null; mengantar_batch_object_id: string | null }) | null
     if (!s) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
     if (s.dispatch_state === "cancelled") return { ok: true, value: { state: "cancelled" } }
-    if (s.counter_payment_status === "paid") return { ok: false, error: { status: 409, code: "VOID_PAYMENT_FIRST", message: "Batalkan pembayaran dulu, baru kiriman bisa dibatalkan." } }
+    const cannotCancel = { ok: false as const, error: { status: 409, code: "CANNOT_CANCEL", message: "Kiriman sudah dijemput atau diserahkan; tidak bisa dibatalkan di sini." } }
+    const voidFirst = { ok: false as const, error: { status: 409, code: "VOID_PAYMENT_FIRST", message: "Batalkan pembayaran dulu, baru kiriman bisa dibatalkan." } }
+    // The courier moved a parcel whose cancel was still unknown: the order is live and the INV issued again, paid or not.
+    if (this.ctx.storage.transactionSync(() => settleMovedCancel(sql, slug, now))) {
+      await this.armOutbox()
+      return cannotCancel
+    }
+    // An unknown cancel of an INV that is paid, or that the courier moved before its AWB is known here, is only read
+    // back (no DELETE): the order is usually live, and then the payment stands.
+    const paid = s.counter_payment_status === "paid"
+    const readOnly = s.dispatch_state === "cancel_unknown" && !!s.mengantar_order_code && (paid || movedByCourier(s.provider_status))
+    if (paid && !readOnly) return voidFirst
     if (["issuing_in_flight", "reconciliation_needed"].includes(s.dispatch_state)) return { ok: false, error: { status: 409, code: "DISPATCH_UNRESOLVED", message: "Status penerbitan belum pasti. Tunggu pemeriksaan selesai." } }
     // A courier-canceled order stays cancellable (Public API v2.0.7: deleted and refunded once when canceled before
     // pickup; otherwise Mengantar refuses and the read-back decides). Never once it is in our or the courier's custody.
-    if (s.custody_stage !== "none" || !["draft", "failed", "issued", "provider_unpaid_hold", "cancel_unknown"].includes(s.dispatch_state) || (s.provider_status && !["ready_for_pickup", "cancelled"].includes(s.provider_status))) {
-      // The courier moved a parcel whose cancel was still unknown: the order is live, so the INV is issued again (its label,
-      // status and return work) instead of staying in a state nothing resolves.
-      if (s.dispatch_state === "cancel_unknown" && s.awb_number && s.provider_status && !["ready_for_pickup", "cancelled"].includes(s.provider_status)) {
-        this.ctx.storage.transactionSync(() => {
-          setDispatchStatus(sql, slug, s.status, now, { dispatch_state: "issued" })
-          sql.exec("UPDATE dispatch_journal SET state = 'failed', error = 'courier moved the parcel', updated_at = ? WHERE slug = ? AND op = 'cancel_order' AND state = 'unknown'", now, slug)
-        })
-        await this.armOutbox()
-      }
-      return { ok: false, error: { status: 409, code: "CANNOT_CANCEL", message: "Kiriman sudah dijemput atau diserahkan; tidak bisa dibatalkan di sini." } }
-    }
+    if (s.custody_stage !== "none" || !["draft", "failed", "issued", "provider_unpaid_hold", "cancel_unknown"].includes(s.dispatch_state) || (movedByCourier(s.provider_status) && !readOnly)) return cannotCancel
     const finishCancel = (at: number) => {
       this.ctx.storage.transactionSync(() => {
         this.scheduleFinanceSync(at)
@@ -1734,6 +1749,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return true
     })
     if (!claimed) return { ok: false, error: { status: 409, code: "CANCEL_IN_PROGRESS", message: "Kiriman ini sedang diproses. Muat ulang lalu coba lagi." } }
+    this.maybeInFlight = true
+    await this.armAlarm()
     // Courier-canceled before our cancel: the read-back says CANCELED either way, so only our own accepted DELETE
     // proves Mengantar deleted (and refunded) it. A retry of an unknown outcome therefore sends DELETE again, as does
     // one whose last DELETE was refused for certain (nothing was deleted by it).
@@ -1744,8 +1761,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
       await this.armOutbox()
       return { ok: true as const, value: { state: "cancelled" } }
     }
-    let refusedByProvider: string | null = null
-    if (s.dispatch_state !== "cancel_unknown" || courierCanceled || lastRefused) {
+    // Only read back: the last DELETE keeps its answer, so an unlisted order after a refused one still proves nothing.
+    let refusedByProvider: string | null = readOnly && lastRefused ? lastError : null
+    if (!readOnly && (s.dispatch_state !== "cancel_unknown" || courierCanceled || lastRefused)) {
       try {
         const res = await client.deleteOrders(s.courier_code as Courier, [String(s.mengantar_order_item_id ?? s.mengantar_order_code)])
         if ((res.deletedCount ?? 0) >= 1) return await finished(Date.now())
@@ -1773,23 +1791,29 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const cat = (item?.statusCategory ?? item?.status ?? "").toUpperCase()
     // Only an unlisted order after a DELETE that was not refused is deleted (DEC-284). One still listed as CANCELED was
     // canceled by the courier and not refunded: it needs our accepted DELETE, so the next press sends it (again).
-    if (!refusedByProvider && unlisted) return await finished(at)
+    if (!refusedByProvider && unlisted && !paid) return await finished(at)
     // A courier-canceled order whose DELETE was not confirmed stays unresolved (refused: as before; ambiguous: unknown).
     const known = item !== null && !(courierCanceled && !refusedByProvider)
     this.ctx.storage.transactionSync(() => {
       sql.exec("UPDATE dispatch_journal SET state = ?, error = ?, updated_at = ? WHERE idempotency_key = ?", known ? "failed" : "unknown", refusedByProvider ?? (known ? `still ${cat}` : "read-back failed"), at, idem)
-      // Read back and still active: the order is issued (or unpaid) again — never left in `cancel_unknown`.
-      const restored = known ? (item!.cnote_no ? "issued" : s.dispatch_state === "cancel_unknown" ? "provider_unpaid_hold" : s.dispatch_state) : "cancel_unknown"
-      setDispatchStatus(sql, slug, s.status, at, { dispatch_state: restored })
+      if (!known) return this.cancelUnknown(slug, at)
+      // Read back and still active: the order is issued (or unpaid) again — never left in `cancel_unknown`. `status` is
+      // the current one: a scan may have been recorded while Mengantar was answering.
+      const restored = item!.cnote_no ? "issued" : s.dispatch_state === "cancel_unknown" ? "provider_unpaid_hold" : s.dispatch_state
+      setDispatchStatus(sql, slug, readShipment(sql, slug)!.status, at, { dispatch_state: restored })
       // Without an AWB of our own, the read-back is recorded like any other: paid meanwhile (its AWB is stored), still
       // unpaid, or refused by the courier.
-      const seen = known && !s.awb_number ? outcomeOf(item!, s.mengantar_batch_object_id, item!.batch ?? null) : null
+      const seen = !s.awb_number ? outcomeOf(item!, s.mengantar_batch_object_id, item!.batch ?? null) : null
       if (seen?.kind === "issued" || seen?.kind === "unpaid") recordOutcome(sql, slug, "", seen, latestQuote(sql, slug)?.cod_fee_idr ?? 0, at)
       else if (seen?.kind === "rejected" && s.status !== "draft") this.recordRefused(slug, "", seen, at)
       else if (seen?.kind === "rejected") setDispatchStatus(sql, slug, "draft", at, { dispatch_state: "failed" })
       if (seen?.kind === "issued") this.scheduleFinanceSync(at)
     })
     await this.armOutbox()
+    const after = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
+    if (after?.dispatch_state === "issued" && movedByCourier(after.provider_status)) return cannotCancel
+    // Deleted, or canceled by the courier, while the counter holds its payment: the money is given back first.
+    if (!known && paid && (item || unlisted)) return voidFirst
     if (!known) return { ok: false, error: { status: 503, code: "CANCEL_UNKNOWN", message: "Hasil pembatalan belum pasti. Jangan kirim paket ini dulu; ulangi pembatalannya untuk memeriksa hasilnya." } }
     // Nothing was refused: the earlier request did not reach Mengantar (or did not apply) and the order is still listed.
     if (!refusedByProvider && (cat === "CANCELED" || cat === "CANCELLED")) return { ok: false, error: { status: 409, code: "CANCEL_NOT_APPLIED", message: "Kurir sudah membatalkan kiriman ini, tetapi pembatalan di Mengantar belum selesai. Tekan Batalkan sekali lagi untuk menyelesaikannya." } }
@@ -3216,9 +3240,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (nudge) sql.exec("UPDATE bulk_import_batches SET updated_at = ? WHERE id = ?", now, batchId)
     const sender = readSender(sql, batch.sender_contact_id)
     const rows = sql
-      .exec<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; refused_unpaid: number | null }>(
+      .exec<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; not_owed: number | null }>(
         `SELECT r.*, s.dispatch_state, s.awb_number, s.counter_payment_status, s.print_count,
-                (s.dispatch_state = 'failed' AND s.mengantar_order_code IS NOT NULL AND s.counter_payment_status = 'unpaid') AS refused_unpaid FROM bulk_import_rows r LEFT JOIN shipments s ON s.slug = r.shipment_slug
+                (s.counter_payment_status = 'unpaid' AND NOT ${payableWhere("s")}) AS not_owed FROM bulk_import_rows r LEFT JOIN shipments s ON s.slug = r.shipment_slug
          WHERE r.batch_id = ? AND r.state != 'removed' ORDER BY r.row_no`,
         batchId,
       )
@@ -3491,8 +3515,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
           history = { at: Date.now(), history: polled.entries.map((h) => ({ date: h.date, status: h.text, category: h.category })) }
           this.trackCache.set(r.slug, history)
           // Persist live Mengantar observations into DO SQLite so Cek Resi, Kiriman, INV detail & Contact history stay 100% synced.
-          const persisted = await this.recordPolledOrder(tenantId, r.slug, polled, Date.now())
+          const persisted = await this.recordPolledOrder(tenantId, r.slug, o, polled, Date.now())
           if (persisted.status) curStatus = persisted.status
+          if (persisted.changed) await this.armOutbox()
         } catch {
           // Provider down: show local events only.
         }
@@ -3530,7 +3555,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const order = await publicClient(this.env, key.key, tenantId).getOrder(s.awb_number ? { trackingId: s.awb_number } : { orderId: s.mengantar_order_code! })
       const polled = readPolledOrder(order, now)
       this.trackCache.set(slug, { at: now, history: polled.entries.map((h) => ({ date: h.date, status: h.text, category: h.category })) })
-      const persisted = await this.recordPolledOrder(tenantId, slug, polled, now)
+      const persisted = await this.recordPolledOrder(tenantId, slug, order, polled, now)
       await this.armOutbox()
       return {
         ok: true,
@@ -3556,6 +3581,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   private async recordPolledOrder(
     tenantId: string,
     slug: string,
+    order: OrderItem | null,
     polled: PolledOrder,
     now: number,
   ): Promise<{ recorded: number; changed: boolean; status: string | null; pausedWebhook: boolean }> {
@@ -3590,6 +3616,16 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const at = readShipment(sql, slug)?.provider_status ?? null
       if (cur && currentKey && at !== cur.mapped && !(cur.mapped === "ready_for_pickup" && at) && sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND mapped_status = ? AND event_at >= ? LIMIT 1", slug, cur.mapped, cur.eventAt).toArray().length === 0)
         observe({ key: currentKey, category: cur.category, text: null, mapped: cur.mapped, eventAt: cur.eventAt, date: cur.timeText }, cur.fromHistory)
+      // An unknown cancel of an order the courier moved: issued again. A held one gets the AWB this answer carries; one
+      // that is not collected yet stays unknown until the operator checks it.
+      const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; mengantar_batch_object_id: string | null }) | null
+      if (s?.dispatch_state === "cancel_unknown" && !s.awb_number && order?.cnote_no && movedByCourier(s.provider_status)) {
+        recordOutcome(sql, slug, "", { kind: "issued", item: order, batchId: s.mengantar_batch_object_id, batchCode: order.batch ?? null }, latestQuote(sql, slug)?.cod_fee_idr ?? 0, now)
+        closeUnknownCancel(sql, slug, now)
+        this.scheduleFinanceSync(now)
+        latestStatus = readShipment(sql, slug)!.status
+        changed = true
+      } else settleMovedCancel(sql, slug, now)
       sql.exec("UPDATE shipments SET last_polled_at = ? WHERE slug = ?", now, slug)
       if (pausedWebhook) sql.exec("UPDATE mengantar_connections SET webhook_state = 'paused'")
       if (pausedWebhook) raiseWaiting(sql, tenantId, "webhook_inactive", now)
@@ -4211,15 +4247,27 @@ export class GeraiVaultDO extends DurableObject<Env> {
     await this.armAlarm()
   }
 
+  /**
+   * When a create or cancel still in flight would count as interrupted (`adoptInterrupted`), so that the alarm follows
+   * it up although nobody opens the INV. One this object still waits for that late is looked at every 10 s.
+   */
+  private nextInterruptedAt(): number | null {
+    if (!this.maybeInFlight || !tableExists(this.ctx.storage, "dispatch_journal")) return null
+    const at = this.ctx.storage.sql.exec<{ t: number | null }>("SELECT MIN(updated_at) AS t FROM shipments WHERE dispatch_state IN ('issuing_in_flight','cancel_in_flight')").one().t
+    this.maybeInFlight = at !== null
+    return at === null ? null : Math.max(at + INFLIGHT_STALE_MS + 1000, Date.now() + 10_000)
+  }
+
   /** Arms the single alarm only (alarm/flush/timer paths): never re-schedules `daily_stats`, so an idle object sleeps. */
   protected async armAlarm(): Promise<void> {
     if (!tableExists(this.ctx.storage, "outbox")) return
     const o = nextOutboxAt(this.ctx.storage.sql)
     const t = tableExists(this.ctx.storage, "vault_timers") ? nextTimerAt(this.ctx.storage.sql) : null
-    const due = o === null ? t : t === null ? o : Math.min(o, t)
-    if (due === null) return
+    const f = this.nextInterruptedAt()
+    const all = [o, t, f].filter((x) => x !== null)
+    if (all.length === 0) return
     // Overdue work runs on the next tick; setAlarm refuses times <= 0.
-    const at = Math.max(due, Date.now())
+    const at = Math.max(Math.min(...all), Date.now())
     const current = await this.ctx.storage.getAlarm()
     if (current === null || current > at) await this.ctx.storage.setAlarm(at)
   }
@@ -4273,6 +4321,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async runTimers(now: number = Date.now()): Promise<TimerName[]> {
     const tenantId = this.tenantId()
     if (!tenantId || !tableExists(this.ctx.storage, "vault_timers") || this.refusal(tenantId)) return []
+    await this.adoptInterrupted(now)
     const due = dueTimers(this.ctx.storage.sql, now)
     for (const name of due) {
       if (name === "daily_stats") this.pushDailyStats(tenantId, now)
@@ -4559,7 +4608,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
-    this.adoptInterrupted(now)
+    await this.adoptInterrupted(now)
     const conn = readConnection(sql)
     const candidates = pollCandidates(sql, POLL_BATCH)
     const unresolved = sql
@@ -4596,7 +4645,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         try {
           const order = await client.getOrder(s.awb_number ? { trackingId: s.awb_number } : { orderId: s.mengantar_order_code! })
           polled++
-          const res = await this.recordPolledOrder(tenantId, s.slug, readPolledOrder(order, now), now)
+          const res = await this.recordPolledOrder(tenantId, s.slug, order, readPolledOrder(order, now), now)
           if (res.changed) changed++
         } catch {
           failed++

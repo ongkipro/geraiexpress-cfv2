@@ -3,7 +3,7 @@
 import type { ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import type { PayMethod, PaymentError } from "../payment"
-import { markPaid } from "../payment"
+import { markPaid, payableWhere } from "../payment"
 
 export type BulkState = "draft" | "checking" | "ready" | "dispatching" | "done" | "partially_failed" | "cancelled"
 export type RowState = "pending" | "needs_fix" | "ready" | "created" | "removed"
@@ -133,7 +133,8 @@ function insertRow(sql: SqlStorage, batchId: string, rowNo: number, r: { raw: Re
     rowNo,
     JSON.stringify(r.raw),
     v?.name ?? r.raw.name ?? null,
-    v?.phone ?? r.raw.phone ?? null,
+    // Stored as contacts store it, also while the row still needs fixing: the 24-hour duplicate check joins on it.
+    v?.phone ?? normalizePhone08(r.raw.phone) ?? r.raw.phone ?? null,
     v?.street ?? r.raw.street ?? null,
     v?.areaText ?? r.raw.areaText ?? null,
     v?.postalCode ?? null,
@@ -223,9 +224,9 @@ export function repeatedRows(rows: Array<Pick<BulkRow, "row_no" | "recipient_pho
 }
 
 /** `outstanding` is what the batch payment records: INVs already paid on their own page are never collected again. */
-export function totalsOf(rows: Array<BulkRow & { dispatch_state?: string | null; counter_payment_status?: string | null; refused_unpaid?: number | null }>): { ongkir: number; codCollected: number; codFee: number; senderPayable: number; due: number; outstanding: number; estimated_margin_idr: number } {
-  // Cancelled INVs (`Batalkan yang Belum Terbit`) and unpaid ones the courier refused are not owed.
-  const live = rows.filter((r) => (r.state === "ready" || r.state === "created") && r.dispatch_state !== "cancelled" && !r.refused_unpaid)
+export function totalsOf(rows: Array<BulkRow & { dispatch_state?: string | null; counter_payment_status?: string | null; not_owed?: number | null }>): { ongkir: number; codCollected: number; codFee: number; senderPayable: number; due: number; outstanding: number; estimated_margin_idr: number } {
+  // Cancelled INVs (`Batalkan yang Belum Terbit`) and unpaid ones that take no counter payment (`payableWhere`) are not owed.
+  const live = rows.filter((r) => (r.state === "ready" || r.state === "created") && r.dispatch_state !== "cancelled" && !r.not_owed)
   const sum = (f: (r: BulkRow) => number | null) => live.reduce((a, r) => a + (f(r) ?? 0), 0)
   return { ongkir: sum((r) => r.publish_shipping_idr), codCollected: sum((r) => r.cod_collection_total_idr), codFee: sum((r) => r.cod_fee_idr), senderPayable: sum((r) => r.sender_cod_payable_idr), due: sum((r) => r.counter_due_idr), outstanding: live.reduce((a, r) => a + (r.counter_payment_status === "unpaid" ? (r.counter_due_idr ?? 0) : 0), 0), estimated_margin_idr: sum((r) => r.estimated_margin_idr) }
 }
@@ -248,7 +249,7 @@ export function payBatch(
   }
   const slugs = sql
     .exec<{ slug: string; counter_due_idr: number }>(
-      "SELECT s.slug, s.counter_due_idr FROM shipments s JOIN bulk_import_rows r ON r.shipment_slug = s.slug WHERE r.batch_id = ? AND s.counter_payment_status = 'unpaid' AND s.dispatch_state != 'cancelled' AND NOT (s.dispatch_state = 'failed' AND s.mengantar_order_code IS NOT NULL) ORDER BY r.row_no",
+      "SELECT s.slug, s.counter_due_idr FROM shipments s JOIN bulk_import_rows r ON r.shipment_slug = s.slug WHERE r.batch_id = ? AND s.counter_payment_status = 'unpaid' AND " + payableWhere("s") + " ORDER BY r.row_no",
       p.batchId,
     )
     .toArray()
@@ -290,10 +291,9 @@ export function listBatches(sql: SqlStorage, limit = 50): BatchListRow[] {
       `SELECT b.*, s.true_name AS sender_name,
          (SELECT COALESCE(SUM(r.counter_due_idr), 0) FROM bulk_import_rows r LEFT JOIN shipments s2 ON s2.slug = r.shipment_slug
            WHERE r.batch_id = b.id AND r.state IN ('ready','created') AND COALESCE(s2.dispatch_state, '') != 'cancelled'
-             AND NOT COALESCE(s2.dispatch_state = 'failed' AND s2.mengantar_order_code IS NOT NULL AND s2.counter_payment_status = 'unpaid', 0)) AS total_due_idr,
+             AND NOT COALESCE(s2.counter_payment_status = 'unpaid' AND NOT ${payableWhere("s2")}, 0)) AS total_due_idr,
          (SELECT COUNT(*) FROM bulk_import_rows r JOIN shipments s3 ON s3.slug = r.shipment_slug WHERE r.batch_id = b.id AND s3.dispatch_state != 'cancelled' AND s3.counter_payment_status = 'paid') AS paid_count,
-         (SELECT COUNT(*) FROM bulk_import_rows r JOIN shipments s4 ON s4.slug = r.shipment_slug WHERE r.batch_id = b.id AND s4.dispatch_state != 'cancelled' AND s4.counter_payment_status = 'unpaid'
-             AND NOT (s4.dispatch_state = 'failed' AND s4.mengantar_order_code IS NOT NULL)) AS unpaid_count
+         (SELECT COUNT(*) FROM bulk_import_rows r JOIN shipments s4 ON s4.slug = r.shipment_slug WHERE r.batch_id = b.id AND s4.counter_payment_status = 'unpaid' AND ${payableWhere("s4")}) AS unpaid_count
        FROM bulk_import_batches b LEFT JOIN sender_contacts s ON s.id = b.sender_contact_id ORDER BY b.created_at DESC LIMIT ?`,
       Math.min(200, limit),
     )
