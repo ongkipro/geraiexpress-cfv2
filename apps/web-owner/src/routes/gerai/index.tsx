@@ -219,7 +219,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
   return (
     <SectionCard
       icon={GlobeIcon} title="Domain Mitra"
-      description={quota}
+      description={`${quota}. Setelah domain aktif, tambahkan host ke widget Turnstile (runbook 2.1).`}
       action={<RecheckButton size="sm" label="Periksa Semua Domain" path="/domains/periksa" onDone={reload} done={done} />}
       flush
     >

@@ -667,3 +667,33 @@ test("auth navigation: Masuk links to Daftar and help; step 1 checks the address
   await expect(page.locator("[data-wizard] li")).toHaveText(["1 · Gerai", "2 · Titik Jemput", "3 · Akun"])
   await expect(page.locator("[data-wizard] li").nth(1)).toHaveAttribute("aria-current", "step")
 })
+
+test("IAM-02, IAM-09: undangan untuk anggota gerai lain dan email yang ditolak dijelaskan di layar", async ({ page }, info) => {
+  test.skip(info.project.name === "iphone-webkit", "layout covered by phone-390")
+  const other = "Akun ini masih anggota gerai lain. Minta gerai lama mencabut akses Anda, atau minta undangan ke email lain."
+  await page.route("**/api/app/auth/invitations/**", (r) =>
+    r.request().method() === "GET"
+      ? r.fulfill({ json: { ok: true, data: { outletName: "Gerai Contoh", inviterName: "Ani", email: "kasir@contoh.test", role: "cashier", accountExists: true } } })
+      : r.fulfill({ status: 409, json: { ok: false, error: { code: "OTHER_GERAI", message: other, field_errors: {} } } }),
+  )
+  await page.goto(`${APP}/undangan/${"a".repeat(43)}`)
+  await page.getByLabel("Kata sandi akun Anda").fill("kasir-kuat-123")
+  await page.getByRole("button", { name: "Gabung", exact: true }).click()
+  await expect(page.getByText(other)).toBeVisible()
+  await expect(page.getByRole("button", { name: "Gabung", exact: true })).toBeEnabled()
+  await fits(page, "undangan 409")
+  await page.screenshot({ path: info.outputPath("undangan.png") })
+
+  const blocked = "Email tidak dapat menerima pesan. Periksa alamat email."
+  await page.route("**/api/app/auth/password/forgot", (r) => r.fulfill({ status: 422, json: { ok: false, error: { code: "EMAIL_SUPPRESSED", message: blocked, field_errors: { email: blocked } } } }))
+  await page.goto(`${APP}/lupa-sandi`)
+  await expect(page.getByRole("link", { name: "Hubungi kami" })).toHaveCount(0)
+  await page.getByLabel("Email").fill("pemilik@contoh.test")
+  await page.getByRole("button", { name: "Kirim Tautan" }).click()
+  await expect(page.getByText(blocked)).toBeVisible()
+  const contact = page.getByRole("link", { name: "Hubungi kami" })
+  await expect(contact).toHaveAttribute("href", `${APP.replace("app.", "")}/hubungi-kami`)
+  if (info.project.name === "phone-390") expect((await contact.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await fits(page, "lupa-sandi 422")
+  await page.screenshot({ path: info.outputPath("lupa-sandi.png") })
+})

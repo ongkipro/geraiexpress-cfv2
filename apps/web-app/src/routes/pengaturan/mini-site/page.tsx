@@ -17,7 +17,7 @@ import { CalloutAlert, ChoiceGroup, CopyField, SectionCard, StatusBadge, type St
 // Pengaturan › Mini-Site (visual 08 §2.3) with `Domain Sendiri` (spec 11 §5–6): DNS record to add, steps,
 // `Periksa Lagi`, and the remedy for the current state. Cloudflare work happens server-side; this page only shows it.
 type Records = { ownership: { name: string; value: string } | null; ssl: Array<{ txt_name: string | null; txt_value: string | null; http_url: string | null }> }
-type Domain = { hostname: string; role: "primary" | "redirect"; state: string; branch: string | null; sslMethod: "http" | "txt" | null; cfStatus: string | null; sslStatus: string | null; records: Records | null; remedy: { code: string; text: string } | null; lastCheckedAt: number | null; activatedAt: number | null }
+type Domain = { hostname: string; role: "primary" | "redirect"; state: string; branch: string | null; sslMethod: "http" | "txt" | null; cfStatus: string | null; sslStatus: string | null; records: Records | null; remedy: { code: string; text: string } | null; releaseAt: number | null; lastCheckedAt: number | null; activatedAt: number | null }
 type View = { pro: boolean; platformHost: string; cnameTarget: string; primaryHost: string; domains: Domain[] }
 
 const STATE: Record<string, { label: string }> = {
@@ -28,6 +28,7 @@ const STATE: Record<string, { label: string }> = {
   suspended: { label: "Dibekukan" },
 }
 const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) : "Belum")
+const day = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(ms)
 const label = (host: string, root: string) => (host === root ? "@" : host.endsWith(`.${root}`) ? host.slice(0, -root.length - 1) : host)
 
 function Copy({ text }: { text: string }) {
@@ -225,6 +226,7 @@ function DomainStatus({ v, pending, tone, onCheck, onRemove }: { v: View; pendin
     }
   }
   const allActive = v.domains.every((d) => d.state === "active")
+  const www = primary.state === "active" ? v.domains.find((d) => d.role === "redirect" && d.releaseAt) : undefined
   const remedy = v.domains.map((d) => d.remedy).find(Boolean) ?? null
   return (
     <div className="flex flex-col gap-4">
@@ -238,6 +240,8 @@ function DomainStatus({ v, pending, tone, onCheck, onRemove }: { v: View; pendin
           </li>
         ))}
       </ul>
+      {www?.releaseAt ? <p className="text-sm">Domain utama sudah aktif. Alamat www belum mengarah ke GeraiExpress dan dilepas otomatis pada {day(www.releaseAt)}; domain utama tetap aktif.</p> : null}
+      {primary.state === "active" ? <p className="text-sm">Formulir di domain baru dibuka oleh tim GeraiExpress setelah domain aktif. Sebelum itu, pelanggan diarahkan ke <span className="font-mono break-all">{v.platformHost}</span>. Coba Cek Ongkir di domain ini sebelum mencetak poster.</p> : null}
       {allActive ? (
         <p className="text-sm">Domain aktif sejak {when(primary.activatedAt)}. Struk dan kode QR baru memakai <span className="font-mono">{primary.hostname}</span>.</p>
       ) : (
