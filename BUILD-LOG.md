@@ -2740,3 +2740,17 @@ the rest. Each finding was checked in the code before it was changed.
 - Staging 2026-12-25 (TASK-830, `Buka loket`): commit `879427d2`, hosted CI run 51777748271 green, Worker
   `16ac5c3c-8a93-4952-9884-c795348a7eee`, no migration, 5 of 5 probes passed. Local: 537 unit, Playwright 461 passed, 0 failed. Live
   pages opened at two sizes. The independent visual review (agy) timed out without a finding, so there is none.
+- Staging 2026-12-25 (TASK-831, the new `geraiexpress.com`, DEC-328): commit `12d3db77`, hosted CI run 51783915866 green (check and
+  four e2e jobs), Worker `d7fa5aba-0c8b-4824-85ab-0fdf25e9e73d`, no migration (2 tenants current at 29), 5 of 5 probes passed.
+  Local: 537 unit, 1,473 Workers tests, Playwright 458 passed and 1 timed out (`dashboard.spec` on phone-390 while six runs shared the
+  machine; it passed alone). That full run was before the review fixes; after them `brand.spec` and `dashboard.spec` ran again on three
+  sizes (46 passed) and the hosted run covered the final commit. Live: 13 pages answer 200, the three removed files answer 404, the
+  typed name reaches `app-staging…/daftar?nama=` and fills `Nama gerai`, no sideways scroll at 1366 and 390. Measured on the wire, same
+  script: production (old page) 309 kB with 163 kB of script and the `h1` 928 px down; staging 194 kB, no script file, the `h1` 103 px
+  down. The product screenshot stays eager (DEC-250). Independent visual review by agy (Gemini 4 Neon XHigh) on nine screenshots: 10
+  findings. Taken: the phone first screen now fits title, gerai, field, button and the free line at 360×740; the address is repeated in
+  readable text under the button; the header hides its sign-up and sign-in while the menu is open and the page behind it is darker;
+  no star lands in the headline and the morning sun is not cut at the edge; the street heading no longer says `Menumpang`; the door
+  plates carry a parcel shape instead of 5 px text. Not taken: labels on the phone header icons and a `Menu` word (DEC-247 order kept),
+  wording that predates this task (`Panduan Pakai`, `Tinjau Tarif Loket`, `tarif publik`), the courier strip, and people standing in
+  front of the shop wall (drawn that way on purpose).

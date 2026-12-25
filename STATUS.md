@@ -2,14 +2,14 @@
 
 Updated: 2026-12-25
 Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `2861d60` (REL-2026-12-25-completion-pass, TASK-763), Worker `62ad56e3-23a1-4420-8a65-14ac78722367`, D1 at control `0027`, tenant schema 27.
-State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar (TASK-765 to TASK-824, TASK-829, TASK-830): commit `879427d2`, Worker `16ac5c3c-8a93-4952-9884-c795348a7eee`, tenant schema 29. Production waits for the open parts of TASK-807 and the owner.
+State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar and the new `geraiexpress.com` (TASK-765 to TASK-824, TASK-829 to TASK-831): commit `12d3db77`, Worker `d7fa5aba-0c8b-4824-85ab-0fdf25e9e73d`, tenant schema 29. Production waits for the open parts of TASK-807 and the owner.
 Review-Risk: R4 (tenant migration, money, sign-in, restore). Independent review by another model family: `docs/review/WAVE-2026-12-25/DISPOSITION.md`; no open finding.
 Independent-Review-Head: `610fe1b6`
 Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
 
 ## Handoff
 
-- **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829, TASK-830).
+- **`main`** holds the whole wave (TASK-765 to TASK-824, TASK-829 to TASK-831).
 - **Start:** `docs/WORKFLOW.md` §1, then the first open task in `TASKS.md` › `Agent-ready`. Items under `Owner decisions`
   there are not built before the owner answers.
 - **Production needs** the owner's explicit "lanjut production" for this release, green hosted CI on the exact SHA, and
