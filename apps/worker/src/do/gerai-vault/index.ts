@@ -2171,12 +2171,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
     // An unknown cancel of an INV that is paid, or that the courier moved before its AWB is known here, is only read
     // back (no DELETE): the order is usually live, and then the payment stands.
     const paid = s.counter_payment_status === "paid"
-    const readOnly = s.dispatch_state === "cancel_unknown" && !!s.mengantar_order_code && (paid || movedByCourier(s.provider_status))
+    // A reported loss moves no status, but only the courier that has the parcel can lose it.
+    const moved = movedByCourier(s.provider_status) || isReportedLost(sql, slug)
+    const readOnly = s.dispatch_state === "cancel_unknown" && !!s.mengantar_order_code && (paid || moved)
     // What refuses the cancel for good comes before the payment: voiding it first would leave a live parcel unpaid.
     if (["issuing_in_flight", "reconciliation_needed"].includes(s.dispatch_state)) return { ok: false, error: { status: 409, code: "DISPATCH_UNRESOLVED", message: "Status penerbitan belum pasti. Tunggu pemeriksaan selesai." } }
     // A courier-canceled order stays cancellable (Public API v2.0.7: deleted and refunded once when canceled before
     // pickup; otherwise Mengantar refuses and the read-back decides). Never once it is in our or the courier's custody.
-    if (s.custody_stage !== "none" || !["draft", "failed", "issued", "provider_unpaid_hold", "cancel_unknown"].includes(s.dispatch_state) || (movedByCourier(s.provider_status) && !readOnly)) return cannotCancel
+    if (s.custody_stage !== "none" || !["draft", "failed", "issued", "provider_unpaid_hold", "cancel_unknown"].includes(s.dispatch_state) || (moved && !readOnly)) return cannotCancel
     // Before the payment is touched: Anteraja refuses the delete of an order younger than 5 minutes, so voiding first
     // would leave a live, unpaid parcel. Counted from the recorded answer of the create: never before the order existed,
     // and not from the resi, which a hold gets later.
@@ -2304,7 +2306,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     })
     await this.armOutbox()
     const after = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
-    if (after?.dispatch_state === "issued" && movedByCourier(after.provider_status)) return cannotCancel
+    if (after?.dispatch_state === "issued" && (movedByCourier(after.provider_status) || isReportedLost(sql, slug))) return cannotCancel
     // Deleted, or canceled by the courier, while the counter holds its payment: the money is given back first.
     if (!known && paid && (item || unlisted)) return voidFirst
     // The account was refused, not this cancel: nothing was deleted, and the next press sends it again.

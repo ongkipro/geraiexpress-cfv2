@@ -236,8 +236,10 @@ provider reports it (custody wins, combine table below).
      `cancelled_local`, so the maximum is order-independent); provider observations never change it.
      **The one step back:** `Paket Masih di Gerai` (owner, spec 04 §1.8) returns `handed_to_courier` to `none`, only
      while `provider_status` is still `ready_for_pickup`. Check and write are one synchronous transaction, so a courier
-     scan stored first refuses it and one stored later is applied on `none`. The history keeps the handover and gains a
-     local `handover_undone` event whose key names it; a new handover gets its own event.
+     scan stored first refuses it and one stored later is applied on `none`. A reported loss refuses it too, and
+     refuses `Batalkan` as well (before the payment is touched): it moves no status, but the courier has the parcel.
+     The history keeps the handover and gains a local `handover_undone` event whose key names it; a new handover gets
+     its own event.
   3. **Effective `status`** (stored on `shipments`, shown everywhere) = `combine(provider_status, custody_stage)`:
 
      | `custody_stage` | Effective status | `provider_status_conflict` raised when |
