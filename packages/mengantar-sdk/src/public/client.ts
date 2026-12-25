@@ -329,7 +329,7 @@ export interface EstimateQuery {
   dangerousGoods?: boolean
 }
 
-/** `courier=all` rate keys that differ from the catalog code. */
+/** `courier=all` rate keys that differ from the catalog service code (v2.0.0 answers `SAP`, books `Sap`). */
 export const RATE_KEY_ALIASES: Record<string, string> = { SAP: "Sap", SAPCargo: "SapCargo" }
 
 export interface CreateOrderInput {

@@ -1,0 +1,19 @@
+// What code moved out of `GeraiVaultDO` may still reach on the object. Each member reads the object at the moment of the
+// call (tests replace `env` and methods on the instance), so take it from the host where it is used and never keep a copy
+// across an `await`. The class guards every RPC with `refusal` before it calls a body; fences stay fields of the class.
+// The object lives in a protected field of the class: nothing here is reachable over RPC. Add a member when a body needs it.
+import type { VaultResult } from "../types"
+
+/** The registered pickup contact of the default outlet, as Mengantar last got it. */
+export type RegisteredContact = { address_id: string; area_id: string; name: string; pic: string; phone: string | null; street: string | null }
+
+export interface VaultHost {
+  readonly env: Env
+  readonly storage: DurableObjectStorage
+  /** One audit row; call it inside the transaction of the change it records. */
+  audit(tenantId: string, at: number, actorType: "user" | "system", actorId: string | null, action: string, meta: Record<string, unknown>): void
+  registeredContact(): RegisteredContact | null
+  /** Sends a changed name or phone of the pickup contact to Mengantar; `before` = `registeredContact()` before the change. */
+  syncPickupContact(tenantId: string, before: RegisteredContact | null): Promise<void>
+  upsertDefaultOutlet(tenantId: string, o: { name: string; areaId: string; areaLabel?: string | null; street?: string | null; postalCode?: string | null; latitude?: number | null; longitude?: number | null }, now: number): Promise<VaultResult<string>>
+}

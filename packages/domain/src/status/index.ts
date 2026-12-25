@@ -19,7 +19,6 @@ export const PROVIDER_RANK: Record<ProviderStatus, number> = {
   delivered: 92,
 }
 const TERMINAL = new Set<ProviderStatus>(["cancelled", "lost", "delivered"])
-export const CUSTODY_LEVEL: Record<CustodyStage, number> = { none: 0, handed_to_courier: 1, rts_at_gerai: 2, rts_returned_to_sender: 3, cancelled_local: 3 }
 
 export interface ProviderObservation {
   status: ProviderStatus

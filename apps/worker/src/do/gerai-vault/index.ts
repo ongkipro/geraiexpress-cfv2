@@ -1,4 +1,4 @@
-import { BACKUP_FORMAT, BACKUP_KEEP_DAYS, backupKey, checksumOf, dumpTables, emptyObjectWriter, gunzipJson, restoreTables, schemaDdl, userTables, wibDayOf, type BackupSummary, type TenantBackup } from "./backup"
+import { BACKUP_FORMAT, BACKUP_KEEP_DAYS, backupKey, checksumOf, dumpTables, emptyObjectWriter, gunzipJson, restoreTables, schemaDdl, userTables, type BackupSummary, type TenantBackup } from "./backup"
 import { BACKUP_FORMAT_2, BackupDamaged, contentChecksum, ContentMoved, readBackup, writeBackup } from "./backup/stream"
 import { DurableObject } from "cloudflare:workers"
 import { TENANT_MIGRATIONS, TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
@@ -7,7 +7,7 @@ import { normalizeSlug } from "@gx/domain/slug"
 import { allocateSlug, slugTaken, type SlugPurpose } from "./slug"
 import { readConnection, upsertConnection, viewOf, type ConnectionView, type OnboardingState } from "./connection"
 import { decryptString, encryptString } from "../../crypto/aead"
-import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt, type OutboxTopic } from "./core/outbox"
+import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt } from "./core/outbox"
 import { isReturnFinished } from "@gx/domain/claims"
 import { isLossReport, mapMengantarCategory, parseJakartaMinute, type ProviderStatus } from "@gx/domain/status"
 import { sha256Hex, timingSafeEqualStr } from "../../crypto"
@@ -15,44 +15,42 @@ import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient 
 import { mockTicketAnswer, mockTickets } from "../../mengantar/mock"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
-import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodRefusal, type Courier, type CourierRate, type DeliveryProof, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
+import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodRefusal, RATE_KEY_ALIASES, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
-import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
-import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, unarchiveContact, updateRecipient, updateSender, usableSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
+import { raiseWaiting, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
+import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, unarchiveContact, updateRecipient, updateSender, usableSender } from "./contacts"
 import { contactPhone, eraseContact, moveRisk, publishRisk, type ContactKind, type PhoneKey } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
 import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, NO_BRAND, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
-import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type AccessCode, type CauseFields, type PayRead } from "./dispatch/cause"
+import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, openPays, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type CauseFields, type PayRead } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
-import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
-import { canonicalEta, displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
-import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, stuckBatches, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
+import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow } from "./shift"
+import { canonicalEta, revokeForShift, displayOp, displayView, outletQris, outletLogo, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
+import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vault"
 import { QUOTE_TTL_MS } from "../../pricing/quote/engine"
 import { noPickupMessage, posCodMessage, SPX_NO_SLOT_AT_ISSUE_MESSAGE } from "../../pricing/quote/messages"
 import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type OwnerDashboard } from "../../analytics/queries"
-import { resolveCustom, resolvePreset, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
-import { DEFAULT_PACKING, maskNpwp, parseBusiness, parsePacking, parseProfile, parseReceipt } from "./settings"
+import { resolveCustom, resolvePreset, wibDay, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
 import { applyInvoice, claimRefund, FINAL_STATUSES, payClaimFromMirror, roundIdr, settleBalance } from "./finance"
 import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
-import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, undoHandover, unscan as unscanParcel, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
+import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, undoHandover, unscan as unscanParcel, type BatchView, type PickupError } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
-import { changeCondition as changeReturnCondition, closeElsewhere, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, RETURN_OFF_ACTION, returnRecord, returnsElsewhereHint, type Condition, type ReturnError, type ReturnRecord } from "./returns"
-import { BILLED_GRAM_SQL, bucketCounts, claimUnfiled, closeClaim, courierCancel, expireClaims, isReportedLost, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
-import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
+import { changeCondition as changeReturnCondition, closeElsewhere, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, RETURN_OFF_ACTION, returnRecord, returnsElsewhereHint, type ReturnError } from "./returns"
+import { BILLED_GRAM_SQL, bucketCounts, claimUnfiled, closeClaim, courierCancel, expireClaims, isReportedLost, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type StuckAge } from "./exceptions"
+import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, unlock as unlockTrack, claimDraft, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { checkPreset, claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
 import type { MaskPreset } from "@gx/domain/masking"
 import type { LabelData, LabelFormat } from "@gx/thermal-print"
-import { labelDataFrom } from "../../labels/build"
 import type { MediaPurpose } from "../../media"
-import { eventKeyOf, newPathToken, usesPartnerWebhook, verifySignature, type VerifyFailure } from "../../webhooks/verify"
+import { eventKeyOf, newPathToken, usesPartnerWebhook, verifySignature } from "../../webhooks/verify"
 import { mergeSnapshot, SnapshotDiff, type MergeReport } from "./restore/merge"
 import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./restore/state"
 import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, findShipment, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
@@ -80,88 +78,25 @@ import {
   ticketTiming,
   upsertTicket,
   walkTickets,
-  type CreateInput,
   type FieldError,
   type ListQuery as TicketListQuery,
-  type SyncState,
-  type TicketCounts,
   type TicketMirror,
   type TicketRow,
 } from "./tickets"
+import type { VaultHost } from "./core/host"
+import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
+import { codOf, findIssued, resendCreate, type Found } from "./dispatch/read-back"
+import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftView, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupValue, ReturnsValue, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
+import { addNotification, listNotifications, markNotificationsRead } from "./notifications"
+import { healthSnapshot, statusCounts, consoleHealth } from "./health"
+import { printSettings, preparePrint, printableList } from "./printing"
+import { settingsView, settingsWrite } from "./settings"
 
-export type ContactOp =
-  | { op: "list_senders"; q?: string; filter?: "all" | "walk_in" | "reseller_dropship"; archived?: boolean; page?: number; limit?: number }
-  | { op: "list_recipients"; q?: string; archived?: boolean; page?: number; limit?: number }
-  | { op: "get_sender"; id: string }
-  | { op: "get_recipient"; id: string }
-  | { op: "sender_history"; id: string; page?: number; limit?: number }
-  | { op: "recipient_history"; id: string; page?: number; limit?: number }
-  | { op: "create_sender"; input: SenderInput }
-  | { op: "update_sender"; id: string; input: SenderInput }
-  | { op: "create_recipient"; input: RecipientInput }
-  | { op: "update_recipient"; id: string; input: RecipientInput }
-  | { op: "verify_wa"; id: string }
-  | { op: "archive"; contact: "sender" | "recipient"; id: string }
-  | { op: "badge"; phone: string }
-  | { op: "recent_inv"; senderId: string; recipientId: string }
-
-type Risk = { badge: "baru" | "hijau" | "kuning" | "merah"; rtsBps: number | null }
-export type ContactOpResult =
-  | { kind: "none" }
-  | { kind: "senders"; items: SenderRow[]; counts: { all: number; reseller_dropship: number; walk_in: number }; total: number; page: number; pageSize: number; totalPages: number }
-  | { kind: "recipients"; items: Array<RecipientRow & { risk: Risk }>; total: number; page: number; pageSize: number; totalPages: number }
-  | { kind: "sender"; item: SenderRow | null }
-  | { kind: "recipient"; item: (RecipientRow & { risk: Risk }) | null }
-  | { kind: "contact_history"; found: boolean; items: ContactShipmentRow[]; summary: ContactHistorySummary; total: number; page: number; pageSize: number; totalPages: number }
-  | { kind: "errors"; errors: ContactError[] }
-  | { kind: "archived"; done: boolean }
-  | { kind: "badge"; badge: { phone: string | null; delivered: number; rts: number } & Risk }
-  | { kind: "recent_inv"; slugs: string[] }
+export type * from "./types"
+export { isKeyRejected } from "./core/refusals"
 
 type ReceiverScoreCacheRow = { phone: string; state: "ok" | "forbidden" | "limited"; grade: string | null; approximate: number; average_rate_x10: number | null; total: number; delivered: number; rts: number; fetched_at: number }
-export type ReceiverScoreView =
-  | { state: "ok"; grade: string | null; approximate: boolean; averageRate: number | null; total: number; delivered: number; rts: number; fetchedAt: number }
-  | { state: "forbidden" | "limited" | "unavailable" | "invalid" }
 const RECEIVER_SCORE_TTL_MS = 24 * 3_600_000
-/** What the owner reads about the receiver score: Mengantar's last answers, never a call. */
-export type ReceiverScoreAccess = "active" | "limited" | "forbidden" | "unknown"
-
-export type CourierPrefRow = { courier_code: string; enabled: number; pickup_mode: "scheduled_pickup" | "drop_off_only"; updated_at: number; cod_blocked_at: number | null; cod_blocked_status: string | null; cod_delivered_rate: number | null }
-
-/** One estimate row as plain values (safe across RPC; spec 02 §1 cargo fields kept apart). */
-export interface ObservedRate {
-  unsupported: boolean
-  unsupportedCod: boolean
-  /** Mengantar says the courier does not pick up at the origin. False also covers "not stated": unknown never blocks. */
-  unsupportedPickup: boolean
-  price: number | null
-  discount: number | null
-  discountPercent: number | null
-  /** v2.0.0 extra promo (already netted in `estimatedSpecialPrice`). */
-  discountExtra?: number | null
-  discountExtraPercent?: number | null
-  codFee: number | null
-  estimatedPrice: number | null
-  estimatedSpecialPrice: number | null
-  cargoPrice: number | null
-  cargoDiscount: number | null
-  cargoDiscountPercent?: number | null
-  /** v2.0.0 extra cargo promo (already netted in `cargoEstimatedSpecialPrice`). */
-  cargoDiscountExtra?: number | null
-  cargoDiscountExtraPercent?: number | null
-  cargoEstimatedPrice: number | null
-  cargoEstimatedSpecialPrice: number | null
-  minimumWeightCargo: number | null
-  /** Only with an `isDangerousGoods=true` estimate. */
-  dgSupported?: boolean | null
-  /** `lion` priced at the Lion Minipack rate (v2.2.0: ≤ 0.3 kg, qualifying account); its discount is Minipack's own. */
-  minipack?: boolean
-  eta: string | null
-  /** The slot a scheduled pickup issued now would get (ms); null = none open. Not set outside `estimateRates`. */
-  nextPickupAt?: number | null
-  /** Pos Indonesia needs the outlet's map position for a scheduled pickup, and it is not filled in. */
-  pinpointMissing?: boolean
-}
 
 /** Issue rate limit per gerai (spec 10 §4.4). */
 const ISSUES_PER_MINUTE = 20
@@ -174,125 +109,16 @@ const ANTERAJA_CANCEL_AFTER_MS = 5 * 60_000
 /** Mengantar statuses in which an order can still be deleted (delete-orders); any other one is past pickup. */
 const DELETABLE = ["", "ACTIVE", "ERROR", "PENDING PICKUP", "PICKUP FAILED", "PICKUP_FAILED_API"]
 
-/** `courier=all` rate keys that differ from the catalog service code (v2.0.0 answers `SAP`, books `Sap`). */
-const RATE_KEY_TO_SERVICE: Record<string, string> = { SAP: "Sap", SAPCargo: "SapCargo" }
 /** The courier that picks up a service: its cargo, ECO and Lite rows have no pickup of their own. */
 const courierOfService = (service: string) => (service === "JTEco" ? "JT" : service === "SAPLite" ? "Sap" : service.replace(/Cargo$/, ""))
 
 /** Any of the flags Seller Web reads as "Pickup tidak tercover"; a missing or null flag is unknown, not "no pickup". */
 const noPickup = (r: CourierRate) => r.unsupportedPickup === true || r.unsupportedOriginSicepat === true || r.unsupportedOriginSpx === true
 
-export type FrozenQuote = {
-  shipment_slug: string
-  origin_area_id: string
-  destination_area_id: string
-  cod_fee_mode: string
-  actual_weight_gram: number
-  length_cm: number | null
-  width_cm: number | null
-  height_cm: number | null
-  volumetric_divisor: number
-  billable_weight_gram: number
-  provider_weight_kg_text: string
-  courier_code: string
-  service_code: string
-  service_class: string
-  publish_shipping_idr: number
-  provider_net_shipping_idr: number
-  raw_discount_percent: string | null
-  provider_observed_discount_bps: number | null
-  assigned_gerai_discount_bps: number | null
-  effective_gerai_cost_idr: number
-  insurance_fee_idr: number | null
-  declared_value_idr: number
-  is_dangerous_goods: number
-  cod_fee_idr: number
-  cod_goods_amount_idr: number
-  cod_collection_total_idr: number
-  counter_due_idr: number
-  sender_cod_payable_idr: number
-  expected_provider_cod_credit_idr: number
-  packing_addon_idr: number
-  counter_service_fee_idr: number
-  promo_discount_idr: number
-  estimated_margin_idr: number
-  quoted_at: number
-  expires_at: number
-}
-
-export interface ShipmentDetail {
-  shipment: Record<string, SqlStorageValue>
-  quote: Record<string, SqlStorageValue> | null
-  /** Counter promo of this INV without any price difference the gerai bore on an earlier re-quote (spec 03 §1.1). */
-  ownPromoIdr: number
-  sender: SenderRow | null
-  recipient: RecipientRow | null
-  receipts: Receipt[]
-  /** What Meja Retur recorded for this INV (spec 04 §2); null while it was never received there. */
-  return_intake: ReturnRecord | null
-  events: Array<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>
-  /** Non-COD draft or balance hold (spec 09 §3.1): Kasir gets the boolean only (projection strips the rest). */
-  preflight: BalanceView & { balance_sufficient: boolean | null; estimated_debit_idr: number | null }
-  /** Why there is no resi (spec 09 §3.2); both null once there is one. */
-  cause: CauseFields["cause"]
-  cause_message: string | null
-  /** The courier cancelled it: our own cancel still has to finish it, or Mengantar refused that and only a ticket helps (spec 04 §3). */
-  courier_cancelled: boolean
-  cancel_refused: boolean
-  /** On its way back to a separate return address, not to the gerai (spec 04 §2). */
-  return_elsewhere: boolean
-}
-
-/** One proof-of-delivery link of the courier; `date` in epoch ms, null when Mengantar sent none. */
-export type ProofLink = Omit<DeliveryProof, "date"> & { date: number | null }
-
-/** The Mengantar balance as last read, for the owner: `balance_note` says why the newest read brought nothing. */
-export type BalanceView = { synced_balance_idr: number | null; balance_at: number | null; balance_note: string | null }
-/** Result of issuing, reading back or paying one INV. */
-export type IssueResult = { ok: true; value: { state: string; awb: string | null } & Partial<CauseFields> } | { ok: false; refused?: VaultRefusal; error?: DispatchError }
-
 /** How old a balance may be after a refusal or an owner's `Cek Saldo`; anything else accepts `BALANCE_FRESH_MS`. */
 const BALANCE_RECHECK_MS = 10_000
 const BALANCE_TIMEOUT_MS = 3_000
 const NO_ADVICE: ShipmentDetail["preflight"] = { balance_sufficient: null, synced_balance_idr: null, balance_at: null, balance_note: null, estimated_debit_idr: null }
-
-export type ShiftView = {
-  shift: ShiftRow | null
-  totals: ShiftTotals | null
-  shifts: Array<ShiftRow & { totals: ShiftTotals }>
-}
-export type PayoutView = { id: string; amount_idr: number; method: string; shift_id: string | null; idempotency_key: string; shipment_slug: string; event: string; created_at: number }
-
-export type TrackItem = {
-  slug: string
-  awb: string | null
-  courier: string
-  service: string
-  status: string
-  dispatchState: string
-  recipient: string | null
-  area: string | null
-  createdAt: number
-  history: Array<{ date: string; status: string | null; category: string | null }> | null
-  events: Array<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>
-}
-
-export type SettingsView = {
-  profile: { name: string; whatsapp: string | null; openingHours: string | null; areaId: string | null; areaLabel: string | null; street: string | null; postalCode: string | null; logoMediaId: string | null; latitude: number | null; longitude: number | null } | null
-  business: { entityType: string | null; legalName: string | null; brandName: string | null; nib: string | null; npwpMasked: string | null; registeredAddress: string | null; picName: string | null; picRole: string | null; picEmail: string | null; picPhone: string | null }
-  receipt: { defaultLabelFormat: string; unboxingRemark: string; showCommission: boolean }
-  packing: { items: Array<{ id: string | null; name: string; priceIdr: number; active: boolean }>; serviceFeeEnabled: boolean; serviceFeeIdr: number | null }
-  cashierMayPay: boolean
-}
-
-export type FinanceRun = { trigger: string; pages: number; rows: number; newRows: number; linked: number; unlinked: number; balance: number | null; gaps: number; capped: boolean; error: string | null; /** Mengantar answered `403` without `IP_NOT_ALLOWED`: the stored seller key is likely stale (spec 10 §4.4). */ keyRejected?: boolean; recovery?: { resolved: number; paid: number; skipped: number } }
-
-/** One bulk issue step: resi issued, waiting without one, refused or unknown; `stopped` = the account was refused. */
-export type BulkRun = { issued: number; held: number; failed: number; more: boolean; /** Paused by a busy answer, which is counted per row. */ busy?: true; stopped?: AccessCode }
-
-/** Every created INV of a Paket Massal in exactly one group. */
-export type BulkSummary = { issued: number; waiting_balance: number; rejected: number; unknown: number; not_sent: number; cancelled: number }
-export type BulkBalance = BalanceView & { non_cod_count: number; estimated_debit_idr: number | null; balance_sufficient: boolean | null }
 
 function summaryOf(rows: Array<{ shipment_slug: string | null; dispatch_state: string | null; awb_number: string | null; dispatch_attempted_at: number | null } & CauseFields>): BulkSummary {
   const n: BulkSummary = { issued: 0, waiting_balance: 0, rejected: 0, unknown: 0, not_sent: 0, cancelled: 0 }
@@ -310,66 +136,7 @@ function summaryOf(rows: Array<{ shipment_slug: string | null; dispatch_state: s
   return n
 }
 
-export type PickupValue =
-  | { kind: "queue"; groups: QueueGroup[] }
-  | ({ kind: "history" } & ReturnType<typeof listPickupBatches>)
-  | { kind: "batch"; batch: BatchView }
-  | { kind: "scan"; scan: ScanResult; batch: BatchView }
-  | { kind: "undone"; slug: string }
-
-export type ReturnsValue =
-  | ({ kind: "desk" } & ReturnType<typeof returnDesk>)
-  | { kind: "intake"; slug: string; conflict: boolean; sender: { name: string; phone: string; brand: string | null } | null; awb: string | null }
-  | { kind: "condition"; slug: string; condition: Condition }
-  | { kind: "code"; code: string }
-  | { kind: "handback"; method: "code" | "id_override" }
-  | { kind: "closed_elsewhere"; slug: string }
-
-export type ExceptionsValue =
-  | { kind: "list"; counts: Record<Bucket, number>; rows: ExceptionRow[] }
-  | { kind: "claim"; id: string; deadline_at: number | null }
-  | { kind: "moved" }
-export type ClaimPacket = { slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidenceKeys: string[]; awb_number: string; courier_code: string; mengantar_order_code: string | null; actual_weight_gram: number | null; billable_weight_gram: number | null; content_declaration_text: string | null; cod_goods_amount_idr: number | null; issued_at: number | null; cod_fee_mode: string | null; cod_collection_total_idr: number | null; /** Goods value given at the counter, 0 = none; null without a quote. */ declared_value_idr: number | null }
-
-export type { PublicProfile, PublicShell, PublicTrack, DraftRow }
-export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState }
-/** `authorId` stays on the server: `GET /tickets/:ticketId` replaces it with a label (`labelAuthors`). */
-export type TicketMessageView = { from: string; senderName: string | null; message: string; attachments: string[]; createdAt: number | null; authorId: string | null }
-export type TicketDetailValue = { ticket: TicketRow; messages: TicketMessageView[]; packageReceived: boolean | null; environment: "sandbox" | "production"; deadlines: { returnClaim: string | null; lostClaim: string | null; damagedClaim: string | null }; canReply: boolean }
-export type TicketsOp =
-  | { op: "list"; query: TicketListQuery }
-  | { op: "sync"; query: TicketListQuery }
-  | { op: "detail"; ticketId: string }
-  | { op: "create"; input: CreateInput }
-  | { op: "reply"; ticketId: string; message: string; attachments: string[] }
-  | { op: "shipment"; slug: string }
-  | { op: "handled"; ticketId: string; handled: boolean; answerAt: number | null }
-  | { op: "upload"; bytes: ArrayBuffer; fileName: string; contentType: string }
-export type TicketsValue =
-  | TicketListValue
-  | TicketDetailValue
-  | { ticket: TicketRow; warning: string | null; existing?: boolean; messageSent?: boolean }
-  | { items: TicketRow[]; canCreate: Record<TicketType, true | string>; hints: { order?: string; damaged?: string } }
-  | { url: string; fileName: string; fileType: string; size: number }
 type TicketsError = FieldError & { retryAt?: number }
-
-
-export type ShippingReadiness = { pickup: boolean; pinpoint: boolean; dropshipper: "off" | "on" | "refused"; score: "on" | "off" | "unknown" }
-export type VaultRefusal = "TENANT_MISMATCH" | "TENANT_NOT_PROVISIONED" | "TENANT_NOT_READY"
-export type WebhookRefusal = VaultRefusal | VerifyFailure | "UNKNOWN_TOKEN"
-
-/** Owner-facing webhook state for `/pengaturan/mengantar` (never the secret; the token only as the full URL path). */
-export interface WebhookView {
-  webhookState: "unconfigured" | "awaiting_seller_setup" | "active" | "secret_mismatch" | "paused"
-  pathToken: string | null
-  hasSecret: boolean
-  lastEventAt: number | null
-  lastFailureAt: number | null
-  lastPolledAt: number | null
-  lastSyncStatus: string | null
-  /** DEC-271: the news arrives through the platform partner webhook; the gerai has no webhook of its own to fix. */
-  partnerWebhook: boolean
-}
 
 const HOUR = 3600_000
 /** A create or cancel in flight this long has nobody waiting for it any more (`adoptInterrupted`). */
@@ -382,70 +149,10 @@ const POLL_BATCH = 50
 const ROTATION_STALE_MS = 5 * 60_000
 /** Orders read back from Mengantar in one repair call of a restore (one request each; the operator calls again). */
 const READ_BACK_PER_CALL = 40
-/** An INV the restore repair could not settle against Mengantar, with the reason the operator sees. */
-export type UnresolvedInv = { slug: string; why: "NOT_READ_YET" | "NO_INV_ROW" | "NO_KEY" | "READ_FAILED" | "ORDER_NOT_FOUND" | "ORDER_PENDING" | "STILL_ACTIVE" | "AWB_DIFFERS" }
-/**
- * Mengantar answers an invalid, replaced or unpermitted key with `403 "Not allowed"`: without a code, or with
- * `NOT_ALLOWED` on pay-unpaid. A 403 with any other code or text has another cause.
- */
-export const isKeyRejected = (err: unknown) => err instanceof MengantarError && err.status === 403 && (!err.code || err.code === "NOT_ALLOWED") && /^not allowed\.?$/i.test(err.message.trim())
-/** The account or this system was refused, not the parcel; `null` for every other error. */
-function accessRefusal(err: unknown): { code: AccessCode; message: string } | null {
-  if (isKeyRejected(err)) return { code: "KEY_REJECTED", message: ACCESS_COPY.KEY_REJECTED }
-  if (err instanceof MengantarError && err.status === 403 && (err.code === "IP_NOT_ALLOWED" || /^forbidden\.?$|\bip\b.{0,40}(not allowed|blocked)/i.test(err.message.trim()))) return { code: "ACCESS_BLOCKED", message: ACCESS_COPY.ACCESS_BLOCKED }
-  return null
-}
-/** The refusal of `keyForDispatch` as the answer of an issue or a payment. */
-const keyRefusal = (code: "KEY_ROTATING" | "NO_KEY" | "KEY_REJECTED"): DispatchError => ({
-  status: 409,
-  code,
-  message: code === "KEY_REJECTED" ? ACCESS_COPY.KEY_REJECTED : code === "KEY_ROTATING" ? "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." : "Gerai belum terhubung ke Mengantar.",
-})
 /** Account-wide or passing refusals: a Paket Massal row that got one is sent again later, so it keeps its cap reservation. */
 const RESUMABLE = ["KEY_REJECTED", "ACCESS_BLOCKED", "PROVIDER_BUSY"]
 
-export type VaultResult<T> = { ok: true; value: T } | { ok: false; refused: VaultRefusal }
-
 const IDENTITY_DDL = "CREATE TABLE IF NOT EXISTS vault_identity (id INTEGER PRIMARY KEY CHECK (id = 1), tenant_id TEXT NOT NULL CHECK (length(tenant_id) > 0), created_at INTEGER NOT NULL)"
-
-/**
- * One object per tenant (ADR-0004, ADR-0006), addressed only through `vaultFor(env, tenantId)` with a tenant id from a
- * verified host or session. The object records its tenant id on the first `migrate` and refuses any other id, so a
- * mis-addressed stub can never read or write another tenant's rows.
- */
-export type HealthSnapshot = {
-  oldestInboxAgeMs: number | null
-  issues30m: number
-  reconciliation30m: number
-  failedStreak: boolean
-  /** The newest failed issue's journal reason (code + provider text, redacted, ≤ 200 chars) while `failedStreak`. */
-  lastIssueError: string | null
-  financeLastOkAgeMs: number | null
-  financeEverRan: boolean
-  connected: boolean
-  issuesLastHour: number
-  issuesBaselineHourly: number
-  /** Paket Massal that should be checking or issuing and has not moved for 45 minutes. */
-  stuckBatches: number
-}
-
-/** One gerai in `Pengawasan › Kondisi per Gerai`: counts, times and codes only. */
-export type ConsoleHealth = {
-  connected: boolean
-  /** Last good finance sync; before the first one, `financeSince` = when the connection was made. */
-  financeOkAt: number | null
-  financeSince: number | null
-  financeError: string | null
-  oldestInboxAt: number | null
-  failedStreak: boolean
-  stuckBatches: number
-  discrepancies: number
-  ticketsReplied: number
-  /** Null = the ticket mirror was never read, so `ticketsReplied` says nothing. */
-  ticketsReadAt: number | null
-  claimsDue: number
-}
-const CLAIM_DUE_MS = 3 * 86_400_000
 
 /** How long a start of the object waits for D1 to say whether a restore holds it. */
 const HOLD_READ_MS = 3_000
@@ -453,59 +160,11 @@ const HOLD_READ_MS = 3_000
 /** Thrown inside a materialization transaction to roll it back whole when the API key's cap would be exceeded. */
 class CapReached extends Error {}
 
-/** WIB calendar day of an instant (`GET /order` `dateRange` counts whole WIB days). */
-const wibDay = (ms: number) => new Date(ms + 7 * 3_600_000).toISOString().slice(0, 10)
-
-/** COD orders are not charged at creation, so their read-back never means "waiting for balance". */
-const codOf = (sql: SqlStorage, slug: string) => (sql.exec<{ m: string | null }>("SELECT cod_fee_mode AS m FROM shipments WHERE slug = ?", slug).toArray()[0]?.m ?? "none") !== "none"
-
-type Found = { item: OrderItem; batchId: string | null; batchCode: string | null }
-
 /**
- * The order an issue created, read back by what `GET /order` searches: the receiver name of the request (the INV
- * travels as `destinationMark`, which the search does not cover), on the WIB days since the attempt, matched by INV.
+ * One object per tenant (ADR-0004, ADR-0006), addressed only through `vaultFor(env, tenantId)` with a tenant id from a
+ * verified host or session. The object records its tenant id on the first `migrate` and refuses any other id, so a
+ * mis-addressed stub can never read or write another tenant's rows.
  */
-async function findIssued(client: ReturnType<typeof publicClient>, slug: string, journal: { created_at: number; request_json: string | null } | undefined, recipientJson: string | null, now: number): Promise<OrderItem | null> {
-  const fromRequest = journal?.request_json ? (JSON.parse(journal.request_json) as { orders?: Array<{ customerName?: unknown }> }).orders?.[0]?.customerName : undefined
-  const fromRow = recipientJson ? (JSON.parse(recipientJson) as { name?: unknown }).name : undefined
-  const name = typeof fromRequest === "string" ? fromRequest : typeof fromRow === "string" ? fromRow : ""
-  const dateRange = { startDate: wibDay(journal?.created_at ?? now - 2 * 86_400_000), endDate: wibDay(now) }
-  let cursor: string | null = null
-  // lazy: five pages of 100 orders to one receiver since the attempt; past that the order reads as not found and the
-  // same-key resend below settles it while the key lives.
-  for (let page = 0; page < 5; page++) {
-    const list = await client.listOrders({ keyword: name.trim() || undefined, dateRange, size: 100, cursor })
-    const hit = list.items.find((o) => (o.destinationMark ?? "").toUpperCase() === slug.toUpperCase())
-    if (hit) return hit
-    if (!list.nextCursor) return null
-    cursor = list.nextCursor
-  }
-  return null
-}
-
-/**
- * The journaled create request sent again under its own key and body (Mengantar docs: a timeout is retried with the
- * same key and the exact same body). The answer names the order (a replay, or the only create), refuses (nothing was
- * created, the key is released), or leaves it pending. A replayed failure, a replay without an order, or UNRESOLVED
- * defers to the read-back that just found nothing, so a new key may follow.
- */
-async function resendCreate(client: ReturnType<typeof publicClient>, idem: string, requestJson: string): Promise<Found | "refused" | "pending"> {
-  try {
-    const res = await client.createOrder(JSON.parse(requestJson) as Parameters<typeof client.createOrder>[0], idem)
-    const item = res.data[0]
-    if (res.success && item?.ORDER_ID) return { item, batchId: res.batch_id ?? null, batchCode: res.batch ?? null }
-    return "refused"
-  } catch (err) {
-    const e = err as { ambiguous?: boolean; code?: string | null; status?: number | null; idempotentReplayed?: boolean }
-    if (e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS" || e.code === "IDEMPOTENCY_KEY_REUSED") return "pending"
-    if (e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED") return "refused"
-    // Only a validation refusal says the request itself cannot create an order; 401/403/408/429 are answered before
-    // Mengantar looks at the key and say nothing about the first attempt.
-    if (!e.ambiguous && (e.status === 400 || e.status === 422)) return "refused"
-    return "pending"
-  }
-}
-
 export class GeraiVaultDO extends DurableObject<Env> {
   /**
    * A point-in-time restore starts the object again without its hold, and most calls look for it only in the object. So
@@ -519,6 +178,20 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (id) await Promise.race([this.onHold(id).catch(() => undefined), new Promise((r) => setTimeout(r, HOLD_READ_MS))])
     })
   }
+
+  /** This object as the free functions of the folders beside this file see it. */
+  protected readonly host: VaultHost = ((vault: GeraiVaultDO): VaultHost => ({
+    get env() {
+      return vault.env
+    },
+    get storage() {
+      return vault.ctx.storage
+    },
+    audit: (...a) => vault.audit(...a),
+    registeredContact: () => vault.registeredContact(),
+    syncPickupContact: (...a) => vault.syncPickupContact(...a),
+    upsertDefaultOutlet: (...a) => vault.upsertDefaultOutlet(...a),
+  }))(this)
 
   private flushing: Promise<{ delivered: number; failed: number }> | null = null
 
@@ -579,14 +252,6 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     return { ok: true, value: allocateSlug(this.ctx.storage, purpose, Date.now()) }
-  }
-
-  /** Case-insensitive existence check (`INV 8K4M2P7`, `#8k4m2p7`, `8k4m2p7`). */
-  async slugExists(tenantId: string, input: string): Promise<VaultResult<boolean>> {
-    const refused = this.refusal(tenantId)
-    if (refused) return { ok: false, refused }
-    const slug = normalizeSlug(input)
-    return { ok: true, value: slug !== null && slugTaken(this.ctx.storage, slug) }
   }
 
   // ---- Mengantar connection (TASK-203) --------------------------------------------------------------------------
@@ -1094,91 +759,25 @@ export class GeraiVaultDO extends DurableObject<Env> {
   ): Promise<{ ok: true; value: { paired: boolean; pairId: string | null; seq: number; expiresAt: number | null; shiftBound: boolean; hasQris: boolean; state?: DisplayState; stale?: boolean } } | { ok: false; refused?: VaultRefusal; error?: DisplayError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    return this.ctx.storage.transactionSync(() => {
-      const hasQris = !!sql.exec<{ q: string | null }>("SELECT qris_media_id AS q FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]?.q
-      if (op.op === "pair") {
-        if (!/^[0-9a-f]{64}$/.test(op.tokenHash)) return { ok: false as const, error: { status: 400, code: "DISPLAY_INVALID", message: "Permintaan tidak valid." } }
-        const p = pairDisplay(sql, userId, op.tokenHash, now)
-        this.audit(tenantId, now, "user", userId, "customer_display.pair", { shiftBound: p.shiftBound })
-        return { ok: true as const, value: { paired: true, ...p, seq: 0, hasQris } }
-      }
-      if (op.op === "unpair") {
-        if (unpairDisplay(sql, userId, now) > 0) this.audit(tenantId, now, "user", userId, "customer_display.unpair", {})
-        return { ok: true as const, value: { ...displayStatus(sql, userId, now), hasQris } }
-      }
-      if (op.op === "state") {
-        const kind = op.input.kind
-        let state: DisplayState
-        if (kind === "idle") state = { kind: "idle" }
-        else if (kind === "checkout") {
-          if (!op.resolved) return { ok: false as const, error: { status: 422, code: "DISPLAY_INVALID", message: "Pilih ekspedisi dulu." } }
-          const c = parseCheckout(op.input, op.resolved, (name) => packingNameOf(sql, name))
-          if (!c.ok) return c
-          state = c.value
-        } else if (kind === "paid") {
-          const p = typeof op.input.slug === "string" ? paidState(sql, op.input.slug.toLowerCase(), op.catalog ?? {}, op.trackingHost) : null
-          if (!p) return { ok: false as const, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
-          state = p
-        } else return { ok: false as const, error: { status: 422, code: "DISPLAY_INVALID", message: "Status layar tidak dikenal." } }
-        const applied = setDisplayState(sql, userId, state, now, op.seq)
-        // Read after the write: `seq` is the pairing's high-water mark either way (Sol R3-F2).
-        const status = displayStatus(sql, userId, now)
-        // A live pairing that did not take the write already holds a newer publication: report it, keep it.
-        if (applied === 0 && status.paired) return { ok: true as const, value: { ...status, hasQris, stale: true } }
-        return { ok: true as const, value: { ...status, hasQris, state } }
-      }
-      return { ok: true as const, value: { ...displayStatus(sql, userId, now), hasQris } }
-    })
+    return displayOp(this.host, tenantId, userId, op, now)
   }
 
-  /** The paired display's read (no session): state + outlet name and the R2 keys of its logo and QRIS (never returned). */
   async customerDisplayView(tenantId: string, tokenHash: string, now: number = Date.now()): Promise<VaultResult<DisplayRead & { outlet?: { name: string; logo: { key: string; contentType: string } | null; qris: { key: string; contentType: string } | null } }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const read = readDisplay(sql, tokenHash, now)
-    if (read.kind !== "ok") return { ok: true, value: read }
-    const o = sql.exec<{ name: string; logo_media_id: string | null; qris_media_id: string | null }>("SELECT name, logo_media_id, qris_media_id FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
-    const media = (id: string | null | undefined, purpose: string) =>
-      id ? (sql.exec<{ key: string; contentType: string }>("SELECT r2_key AS key, content_type AS contentType FROM media_objects WHERE id = ? AND purpose = ?", id, purpose).toArray()[0] ?? null) : null
-    return { ok: true, value: { ...read, outlet: { name: o?.name ?? "", logo: media(o?.logo_media_id, "logo"), qris: media(o?.qris_media_id, "qris") } } }
+    return { ok: true, value: displayView(this.ctx.storage.sql, tokenHash, now) }
   }
 
-  /** Outlet static QRIS (`Pengaturan › Printer & Struk`): read, or set/clear with a media id of purpose `qris`. */
   async outletQris(tenantId: string, set?: { mediaId: string | null; actorId: string }, now: number = Date.now()): Promise<{ ok: true; value: string | null } | { ok: false; refused?: VaultRefusal; error?: DisplayError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    if (set) {
-      if (set.mediaId !== null && !sql.exec("SELECT 1 FROM media_objects WHERE id = ? AND purpose = 'qris'", set.mediaId).toArray().length) {
-        return { ok: false, error: { status: 422, code: "QRIS_NOT_FOUND", message: "Gambar QRIS tidak ditemukan. Unggah ulang gambarnya." } }
-      }
-      if (!sql.exec("SELECT 1 FROM tenant_outlets WHERE is_default = 1").toArray().length) return { ok: false, error: { status: 409, code: "OUTLET_REQUIRED", message: "Lengkapi Profil Gerai dulu." } }
-      this.ctx.storage.transactionSync(() => {
-        sql.exec("UPDATE tenant_outlets SET qris_media_id = ?, updated_at = ? WHERE is_default = 1", set.mediaId, now)
-        this.audit(tenantId, now, "user", set.actorId, set.mediaId ? "settings.qris.set" : "settings.qris.clear", {})
-      })
-    }
-    return { ok: true, value: sql.exec<{ q: string | null }>("SELECT qris_media_id AS q FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]?.q ?? null }
+    return outletQris(this.host, tenantId, set, now)
   }
 
-  /** Outlet 1:1 logo & mini-site favicon (`Pengaturan › Profil Gerai`): read, or set/clear with a media id of purpose `logo`. */
   async outletLogo(tenantId: string, set?: { mediaId: string | null; actorId: string }, now: number = Date.now()): Promise<{ ok: true; value: string | null } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    if (set) {
-      if (set.mediaId !== null && !sql.exec("SELECT 1 FROM media_objects WHERE id = ? AND purpose = 'logo'", set.mediaId).toArray().length) {
-        return { ok: false, error: { status: 422, code: "LOGO_NOT_FOUND", message: "Logo gerai tidak ditemukan. Unggah ulang gambarnya." } }
-      }
-      if (!sql.exec("SELECT 1 FROM tenant_outlets WHERE is_default = 1").toArray().length) return { ok: false, error: { status: 409, code: "OUTLET_REQUIRED", message: "Lengkapi Profil Gerai dulu." } }
-      this.ctx.storage.transactionSync(() => {
-        sql.exec("UPDATE tenant_outlets SET logo_media_id = ?, updated_at = ? WHERE is_default = 1", set.mediaId, now)
-        this.audit(tenantId, now, "user", set.actorId, set.mediaId ? "settings.logo.set" : "settings.logo.clear", {})
-      })
-    }
-    return { ok: true, value: sql.exec<{ l: string | null }>("SELECT logo_media_id AS l FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]?.l ?? null }
+    return outletLogo(this.host, tenantId, set, now)
   }
 
   // ---- Notifications (TASK-301) -------------------------------------------------------------------------------------
@@ -1186,56 +785,19 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async addNotification(tenantId: string, n: { kind: NotificationKind; audience: "all" | "owner"; title: string; body?: string | null; link?: string | null; dedupeKey?: string }, now: number = Date.now()): Promise<VaultResult<string>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const id = n.dedupeKey ? `d:${n.dedupeKey}`.slice(0, 120) : crypto.randomUUID()
-    this.ctx.storage.sql.exec(
-      "INSERT INTO notifications (id, tenant_id, kind, audience, title, body, link, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO NOTHING",
-      id,
-      tenantId,
-      n.kind,
-      n.audience,
-      n.title.slice(0, 160),
-      n.body?.slice(0, 500) ?? null,
-      safeLink(n.link),
-      now,
-    )
-    // Keep the table bounded: 90 days. A `waiting:*` item (one per kind) is open work: only `settleWaiting` removes it.
-    this.ctx.storage.sql.exec("DELETE FROM notification_reads WHERE notification_id IN (SELECT id FROM notifications WHERE created_at < ? AND id NOT LIKE 'waiting:%')", now - 90 * 24 * 3600_000)
-    this.ctx.storage.sql.exec("DELETE FROM notifications WHERE created_at < ? AND id NOT LIKE 'waiting:%'", now - 90 * 24 * 3600_000)
-    return { ok: true, value: id }
+    return { ok: true, value: addNotification(this.ctx.storage.sql, tenantId, n, now) }
   }
 
-  /** Newest first for one user; owner-only items are excluded for cashiers at the source. */
   async listNotifications(tenantId: string, viewer: { userId: string; role: "gerai_admin" | "cashier" }, limit = 100): Promise<VaultResult<{ items: NotificationItem[]; unread: number }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const audience = viewer.role === "gerai_admin" ? "('all','owner')" : "('all')"
-    const rows = this.ctx.storage.sql
-      .exec<{ id: string; kind: NotificationKind; title: string; body: string | null; link: string | null; created_at: number; read_at: number | null }>(
-        `SELECT n.id, n.kind, n.title, n.body, n.link, n.created_at, r.read_at FROM notifications n
-         LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.user_id = ?
-         WHERE n.audience IN ${audience} ORDER BY n.created_at DESC LIMIT ?`,
-        viewer.userId,
-        Math.min(200, Math.max(1, limit)),
-      )
-      .toArray()
-    const unread = this.ctx.storage.sql
-      .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM notifications n LEFT JOIN notification_reads r ON r.notification_id = n.id AND r.user_id = ? WHERE n.audience IN ${audience} AND r.read_at IS NULL`, viewer.userId)
-      .one().n
-    return { ok: true, value: { items: rows.map((r) => ({ id: r.id, kind: r.kind, title: r.title, body: r.body, link: r.link, createdAt: r.created_at, readAt: r.read_at })), unread } }
+    return { ok: true, value: listNotifications(this.ctx.storage.sql, viewer, limit) }
   }
 
-  /** Marks the given ids (or all visible ones) read for this user only. */
   async markNotificationsRead(tenantId: string, viewer: { userId: string; role: "gerai_admin" | "cashier" }, ids: string[] | "all", now: number = Date.now()): Promise<VaultResult<number>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const audience = viewer.role === "gerai_admin" ? "('all','owner')" : "('all')"
-    let n = 0
-    this.ctx.storage.transactionSync(() => {
-      const visible = this.ctx.storage.sql.exec<{ id: string }>(`SELECT id FROM notifications WHERE audience IN ${audience}`).toArray().map((r) => r.id)
-      const target = ids === "all" ? visible : ids.filter((id) => visible.includes(id))
-      for (const id of target) n += this.ctx.storage.sql.exec("INSERT INTO notification_reads (notification_id, user_id, read_at) VALUES (?, ?, ?) ON CONFLICT DO NOTHING RETURNING notification_id", id, viewer.userId, now).toArray().length
-    })
-    return { ok: true, value: n }
+    return { ok: true, value: markNotificationsRead(this.ctx.storage, viewer, ids, now) }
   }
 
   // ---- Discount verification (TASK-207) -----------------------------------------------------------------------------
@@ -1343,7 +905,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const preferredHour = pickupHour(this.ctx.storage.sql)
     const value: Record<string, ObservedRate> = {}
     for (const [rawKey, r] of Object.entries(rates)) {
-      const k = RATE_KEY_TO_SERVICE[rawKey] ?? rawKey
+      const k = RATE_KEY_ALIASES[rawKey] ?? rawKey
       const courier = courierOfService(k)
       value[k] = {
         unsupported: r.unsupported === true,
@@ -1710,7 +1272,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // price that ran out sends no order, and nothing is journaled.
       if (await this.suspended(tenantId)) return { ok: false, error: { status: 403, code: "TENANT_SUSPENDED", message: "Gerai ini sedang dibekukan. Kiriman belum diterbitkan." } }
       if (this.restricted()) return { ok: false, error: keyRefusal("KEY_REJECTED") }
-      if (!this.keyVersionCurrent(key.version)) return { ok: false, error: { status: 409, code: "KEY_ROTATING", message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
+      if (!this.keyVersionCurrent(key.version)) return { ok: false, error: keyRefusal("KEY_ROTATING") }
       if (ready.q.expires_at < now + (Date.now() - started) || movedOrigin(sql, ready.q.origin_area_id)) return { ok: false, error: QUOTE_EXPIRED }
       // The owner moved the outlet, or another parcel learned that Mengantar no longer has the address.
       if (this.pickupOutlet()?.mengantar_address_id !== pickup.value.addressId) return { ok: false, error: { status: 409, code: "PICKUP_CHANGED", message: "Alamat jemput gerai baru saja berubah. Kiriman belum diterbitkan; terbitkan sekali lagi." } }
@@ -1876,7 +1438,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!cur) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
     if (cur.dispatch_state !== "reconciliation_needed") return { ok: true, value: { state: cur.dispatch_state, awb: cur.awb_number } }
     const key = await this.keyForDispatch(tenantId, true)
-    if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
+    if (!key.ok) return { ok: false, error: keyRefusal(key.refused) }
     const q = latestQuote(sql, slug)
     const pending = { ok: false as const, error: { status: 503, code: "RECONCILIATION_PENDING", message: "Status kiriman belum pasti. Sistem akan memeriksa lagi; jangan buat ulang kiriman ini." } }
     const journal = sql
@@ -2232,7 +1794,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
     if (!this.allowRate("cancel", 20, now)) return { ok: false, error: { status: 429, code: "CANCEL_RATE_LIMITED", message: "Terlalu banyak pembatalan dalam semenit. Coba lagi sebentar lagi." } }
     const key = await this.keyForDispatch(tenantId, true)
-    if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
+    if (!key.ok) return { ok: false, error: keyRefusal(key.refused) }
     const client = publicClient(this.env, key.key, tenantId)
     const idem = `gx-cancel-${slug}-${now}`
     // `ids` takes only the `_id`; an order known by its number alone goes as `orderIds`.
@@ -2410,7 +1972,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // Coverage is read again here, for the area the courier is sent to now: the quote may be older than a change of
       // coverage, outlet or the gerai's own choice. A failed estimate says nothing about pickup, so it refuses nothing.
       const est = await client.estimate({ originId: o.mengantar_area_id, destinationId: q.destination_area_id, courier: q.courier_code as Courier, weightKg: Number(q.provider_weight_kg_text) }).catch(() => null)
-      if (Object.entries(est ?? {}).some(([k, r]) => [q.courier_code, q.service_code].includes(RATE_KEY_TO_SERVICE[k] ?? k) && noPickup(r))) {
+      if (Object.entries(est ?? {}).some(([k, r]) => [q.courier_code, q.service_code].includes(RATE_KEY_ALIASES[k] ?? k) && noPickup(r))) {
         return { ok: false, error: { status: 409, code: "PICKUP_UNAVAILABLE", message: `${noPickupMessage(q.courier_code)} Kiriman belum diterbitkan.` } }
       }
       windows = est?.spx?.pickupSchedule ?? null
@@ -3219,47 +2781,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: this.ctx.storage.transactionSync(() => unlockTrack(this.ctx.storage.sql, slug, digits, Date.now())) }
   }
 
-  /**
-   * Counter claim (`Pindai QR`): the QR's INV opens at the counter; contacts are created (or reused by phone) and the
-   * draft is marked claimed. The counter then quotes and freezes under the SAME slug, so QR, receipt and tracking
-   * share one code. Expired or already-claimed drafts are refused in Indonesian.
-   */
   async claimMinisiteDraft(tenantId: string, slug: string, actorId: string): Promise<{ ok: true; value: { draft: DraftRow; senderId: string; recipientId: string } } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const now = Date.now()
-    return this.ctx.storage.transactionSync(() => {
-      const d = readDraft(sql, slug)
-      if (!d) return { ok: false as const, error: { status: 404, code: "DRAFT_NOT_FOUND", message: "Kode QR tidak ditemukan di gerai ini." } }
-      if (d.expires_at < now && !d.claimed_at) return { ok: false as const, error: { status: 410, code: "DRAFT_EXPIRED", message: "Kode QR sudah lewat 48 jam. Minta pelanggan mengisi ulang." } }
-      // A QR whose INV is already paid or past draft opens that INV instead of re-quoting it.
-      const used = sql.exec<{ dispatch_state: string; counter_payment_status: string }>("SELECT dispatch_state, counter_payment_status FROM shipments WHERE slug = ?", slug).toArray()[0]
-      if (used && (used.dispatch_state !== "draft" || used.counter_payment_status === "paid")) return { ok: false as const, error: { status: 409, code: "DRAFT_ALREADY_USED", message: "Kode QR ini sudah diproses. Buka kiriman untuk melanjutkan." } }
-      // Match contacts on the typed details, not the phone alone: a different store name, street or recipient name
-      // becomes a new contact (the counter must never ship to an old address).
-      const existingSender = sql.exec<{ id: string }>("SELECT id FROM sender_contacts WHERE true_phone = ? AND COALESCE(LOWER(display_brand_name), '') = COALESCE(LOWER(?), '') AND is_archived = 0 LIMIT 1", d.sender_phone, d.sender_store ?? null).toArray()[0]
-      let senderId = existingSender?.id ?? null
-      if (!senderId) {
-        const r = createSender(sql, tenantId, { senderKind: d.sender_store ? "reseller_dropship" : "walk_in", name: d.sender_name, phone: d.sender_phone, brandName: d.sender_store ?? undefined }, now)
-        if (!r.ok) return { ok: false as const, error: { status: 422, code: "INVALID_SENDER", message: r.errors[0]!.message } }
-        senderId = r.value.id
-      }
-      const existingRecipient = sql.exec<{ id: string }>("SELECT id FROM recipient_contacts WHERE phone = ? AND mengantar_area_id = ? AND LOWER(street_address) = LOWER(?) AND LOWER(name) = LOWER(?) AND is_archived = 0 LIMIT 1", d.recipient_phone, d.recipient_area_id, d.recipient_street, d.recipient_name).toArray()[0]
-      let recipientId = existingRecipient?.id ?? null
-      if (!recipientId) {
-        const r = createRecipient(sql, tenantId, { name: d.recipient_name, phone: d.recipient_phone, street: d.recipient_street, areaId: d.recipient_area_id, areaLabel: d.recipient_area_label }, now)
-        if (!r.ok) return { ok: false as const, error: { status: 422, code: "INVALID_RECIPIENT", message: r.errors[0]!.message } }
-        recipientId = r.value.id
-      }
-      if (!d.claimed_at) {
-        sql.exec("UPDATE minisite_drafts SET claimed_at = ?, claimed_by = ? WHERE slug = ?", now, actorId, slug)
-        // The INV row may not exist yet (it is created from the frozen quote); mark it when it does.
-        sql.exec("UPDATE shipments SET entry_channel = 'minisite_qr' WHERE slug = ?", slug)
-        this.audit(tenantId, now, "user", actorId, "minisite.claim", { slug })
-      }
-      return { ok: true as const, value: { draft: readDraft(sql, slug)!, senderId, recipientId } }
-    })
+    return claimDraft(this.host, tenantId, slug, actorId)
   }
 
   // ---- Kendala & Klaim (TASK-405) --------------------------------------------------------------------------------
@@ -3870,131 +3395,16 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   // ---- Settings pages (TASK-310) ---------------------------------------------------------------------------------
 
-  /** Reads every settings section the owner pages need (NPWP masked). */
   async settingsView(tenantId: string): Promise<VaultResult<SettingsView>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const o = sql.exec<{ id: string; name: string; whatsapp: string | null; opening_hours: string | null; mengantar_area_id: string | null; subdistrict_name: string | null; street_address: string | null; postal_code: string | null; logo_media_id: string | null; latitude: number | null; longitude: number | null }>("SELECT * FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0] ?? null
-    const st = sql.exec<{ default_label_format: string; unboxing_remark_text: string; show_commission_on_quick_check: number; counter_service_fee_enabled: number; counter_service_fee_default_idr: number | null; cashier_may_pay_sender_cod: number }>("SELECT * FROM tenant_settings LIMIT 1").toArray()[0]
-    const bp = sql.exec<Record<string, string | null>>("SELECT * FROM tenant_business_profiles LIMIT 1").toArray()[0]
-    let npwpMasked: string | null = null
-    if (bp?.encrypted_npwp) npwpMasked = maskNpwp(await decryptString(this.env.KEK_SECRET, bp.encrypted_npwp, `npwp:${tenantId}`))
-    const items = sql.exec<{ id: string; name: string; price_idr: number; is_active: number }>("SELECT id, name, price_idr, is_active FROM packing_items ORDER BY sort_order, name").toArray()
-    return {
-      ok: true,
-      value: {
-        profile: o ? { name: o.name, whatsapp: o.whatsapp, openingHours: o.opening_hours, areaId: o.mengantar_area_id, areaLabel: o.subdistrict_name, street: o.street_address, postalCode: o.postal_code, logoMediaId: o.logo_media_id, latitude: o.latitude, longitude: o.longitude } : null,
-        business: { entityType: bp?.entity_type ?? null, legalName: bp?.legal_name ?? null, brandName: bp?.brand_name ?? null, nib: bp?.nib ?? null, npwpMasked, registeredAddress: bp?.registered_address ?? null, picName: bp?.pic_name ?? null, picRole: bp?.pic_role ?? null, picEmail: bp?.pic_email ?? null, picPhone: bp?.pic_phone ?? null },
-        receipt: { defaultLabelFormat: st?.default_label_format ?? "label_10x15_with_stub", unboxingRemark: st?.unboxing_remark_text ?? "Rekam video saat buka paket untuk klaim", showCommission: st?.show_commission_on_quick_check === 1 },
-        packing: { items: (items.length ? items : DEFAULT_PACKING.map((d) => ({ id: "", name: d.name, price_idr: d.priceIdr, is_active: 1 }))).map((i) => ({ id: i.id || null, name: i.name, priceIdr: i.price_idr, active: i.is_active === 1 })), serviceFeeEnabled: st?.counter_service_fee_enabled === 1, serviceFeeIdr: st?.counter_service_fee_default_idr ?? null },
-        cashierMayPay: st?.cashier_may_pay_sender_cod === 1,
-      },
-    }
+    return { ok: true, value: await settingsView(this.host, tenantId) }
   }
 
-  /** Writes one settings form (owner only — the API refuses Kasir before this call). Audited. */
   async settingsWrite(tenantId: string, actorId: string, form: "profile" | "business" | "receipt" | "packing" | "cashier_payout", b: Record<string, unknown>): Promise<{ ok: true } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string; fields?: Record<string, string> } }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const now = Date.now()
-    const invalid = (errors: Record<string, string>) => ({ ok: false as const, error: { status: 422, code: "INVALID_SETTINGS", message: Object.values(errors)[0]!, fields: errors } })
-    const ensureSettings = () => sql.exec("INSERT INTO tenant_settings (tenant_id, updated_at) VALUES (?, ?) ON CONFLICT(tenant_id) DO NOTHING", tenantId, now)
-    if (form === "profile") {
-      const r = parseProfile(b)
-      if (!r.ok) return invalid(r.errors)
-      const v = r.value
-      if (v.logoMediaId && !sql.exec("SELECT 1 FROM media_objects WHERE id = ? AND purpose = 'logo'", v.logoMediaId).toArray().length) return invalid({ logoMediaId: "Logo tidak ditemukan. Unggah ulang." })
-      const contactBefore = this.registeredContact()
-      await this.upsertDefaultOutlet(tenantId, { name: v.name, areaId: v.areaId, areaLabel: v.areaLabel, street: v.street, postalCode: v.postalCode, latitude: v.latitude, longitude: v.longitude }, now)
-      this.ctx.storage.transactionSync(() => {
-        sql.exec(
-          "UPDATE tenant_outlets SET whatsapp = ?, opening_hours = ?, logo_media_id = CASE WHEN ?5 THEN logo_media_id ELSE ?3 END, updated_at = ?4 WHERE is_default = 1",
-          v.whatsapp,
-          v.openingHours,
-          v.logoMediaId ?? null,
-          now,
-          v.logoMediaId === undefined ? 1 : 0,
-        )
-        this.audit(tenantId, now, "user", actorId, "settings.profile", {})
-      })
-      await this.syncPickupContact(tenantId, contactBefore)
-      return { ok: true }
-    }
-    if (form === "business") {
-      const r = parseBusiness(b)
-      if (!r.ok) return invalid(r.errors)
-      const v = r.value
-      const enc = typeof v.npwp === "string" ? await encryptString(this.env.KEK_SECRET, v.npwp, `npwp:${tenantId}`) : v.npwp
-      this.ctx.storage.transactionSync(() => {
-        sql.exec(
-          `INSERT INTO tenant_business_profiles (tenant_id, entity_type, legal_name, brand_name, nib, encrypted_npwp, registered_address, pic_name, pic_role, pic_email, pic_phone, updated_by, updated_at)
-           VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
-           ON CONFLICT(tenant_id) DO UPDATE SET entity_type = ?2, legal_name = ?3, brand_name = ?4, nib = ?5, encrypted_npwp = CASE WHEN ?14 THEN encrypted_npwp ELSE ?6 END,
-             registered_address = ?7, pic_name = ?8, pic_role = ?9, pic_email = ?10, pic_phone = ?11, updated_by = ?12, updated_at = ?13`,
-          tenantId,
-          v.entityType,
-          v.legalName,
-          v.brandName,
-          v.nib,
-          enc ?? null,
-          v.registeredAddress,
-          v.picName,
-          v.picRole,
-          v.picEmail,
-          v.picPhone,
-          actorId,
-          now,
-          enc === undefined ? 1 : 0,
-        )
-        // Audit records that the NPWP changed, never its value.
-        this.audit(tenantId, now, "user", actorId, "settings.business", { npwp: enc === undefined ? "kept" : enc === null ? "cleared" : "set" })
-      })
-      return { ok: true }
-    }
-    if (form === "receipt") {
-      const r = parseReceipt(b)
-      if (!r.ok) return invalid(r.errors)
-      this.ctx.storage.transactionSync(() => {
-        ensureSettings()
-        sql.exec("UPDATE tenant_settings SET default_label_format = ?, unboxing_remark_text = ?, show_commission_on_quick_check = ?, updated_at = ?, updated_by = ?", r.value.defaultLabelFormat, r.value.unboxingRemark, r.value.showCommission ? 1 : 0, now, actorId)
-        this.audit(tenantId, now, "user", actorId, "settings.receipt", { format: r.value.defaultLabelFormat })
-      })
-      return { ok: true }
-    }
-    if (form === "packing") {
-      const r = parsePacking(b)
-      if (!r.ok) return invalid(r.errors)
-      this.ctx.storage.transactionSync(() => {
-        ensureSettings()
-        const keep = new Set<string>()
-        r.value.items.forEach((it, i) => {
-          const id = it.id ?? crypto.randomUUID()
-          keep.add(id)
-          sql.exec(
-            "INSERT INTO packing_items (id, name, price_idr, is_active, sort_order, updated_at) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name, price_idr = excluded.price_idr, is_active = excluded.is_active, sort_order = excluded.sort_order, updated_at = excluded.updated_at",
-            id,
-            it.name,
-            it.priceIdr,
-            it.active ? 1 : 0,
-            i,
-            now,
-          )
-        })
-        for (const row of sql.exec<{ id: string }>("SELECT id FROM packing_items").toArray()) if (!keep.has(row.id)) sql.exec("DELETE FROM packing_items WHERE id = ?", row.id)
-        sql.exec("UPDATE tenant_settings SET counter_service_fee_enabled = ?, counter_service_fee_default_idr = ?, updated_at = ?, updated_by = ?", r.value.serviceFeeEnabled ? 1 : 0, r.value.serviceFeeIdr, now, actorId)
-        this.audit(tenantId, now, "user", actorId, "settings.packing", { items: r.value.items.length, serviceFee: r.value.serviceFeeEnabled })
-      })
-      return { ok: true }
-    }
-    // `Kasir boleh bayar COD` (instant switch on Anggota).
-    this.ctx.storage.transactionSync(() => {
-      ensureSettings()
-      sql.exec("UPDATE tenant_settings SET cashier_may_pay_sender_cod = ?, updated_at = ?, updated_by = ?", b.enabled === true ? 1 : 0, now, actorId)
-      this.audit(tenantId, now, "user", actorId, "settings.cashier_payout", { enabled: b.enabled === true })
-    })
-    return { ok: true }
+    return settingsWrite(this.host, tenantId, actorId, form, b)
   }
 
   // ---- Dashboard (TASK-309) ----------------------------------------------------------------------------------------
@@ -4059,8 +3469,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     // A parcel that looks already issued or listed twice: only a mark for the operator, never a block.
     const recent = recentInvsOfBatch(sql, batchId, batch.sender_contact_id, now)
     const repeated = repeatedRows(rows)
+    const pays = rows.some((r) => r.dispatch_state === "provider_unpaid_hold") ? openPays(sql) : []
     const marked = rows.map((r) => {
-      const why = r.shipment_slug ? causeFields(sql, r.shipment_slug) : { cause: null, cause_message: null }
+      const why = r.shipment_slug ? causeFields(sql, r.shipment_slug, pays) : { cause: null, cause_message: null }
       // What this system refused before sending left the INV a draft: its reason is stored on the row only. On a row
       // still in the queue it is the refused account that stopped the run.
       if (why.cause === "not_issued" && r.dispatch_error) {
@@ -4551,102 +3962,25 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   // ---- Printing (TASK-306) ---------------------------------------------------------------------------------------
 
-  /** Print settings for this gerai (default format, unboxing remark). */
   async printSettings(tenantId: string): Promise<VaultResult<{ format: LabelFormat; remark: string }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const r = this.ctx.storage.sql.exec<{ default_label_format: LabelFormat; unboxing_remark_text: string }>("SELECT default_label_format, unboxing_remark_text FROM tenant_settings LIMIT 1").toArray()[0]
-    return { ok: true, value: { format: r?.default_label_format ?? "label_10x15_with_stub", remark: r?.unboxing_remark_text ?? "Rekam video saat buka paket untuk klaim" } }
+    return { ok: true, value: printSettings(this.ctx.storage.sql) }
   }
 
-  /**
-   * Label data for issued INVs and a print record: the first print sets `first_printed_at`; any later print needs a
-   * reason (audited). Shipments without an AWB (unpaid hold, draft, cancelled) are refused per slug, and so is an issued one
-   * the courier cancelled: no courier accepts that parcel. Its paid proof stays printable.
-   * `proof`: data for the sender's stub/receipt only (visual 05 §4). It needs a paid INV, is never counted
-   * as a print and asks no reason; a recorded one leaves an audit row with the actor and the INV.
-   */
   async preparePrint(tenantId: string, p: { slugs: string[]; reason?: string; actorId: string; trackingHost: string; record: boolean; proof?: boolean }): Promise<{ ok: true; value: { items: LabelData[]; refused: Array<{ slug: string; code: string; message: string }> } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    if (p.slugs.length === 0 || p.slugs.length > 50) return { ok: false, error: { status: 422, code: "BULK_LIMIT", message: "Pilih 1 sampai 50 kiriman untuk dicetak." } }
-    const sql = this.ctx.storage.sql
-    const record = p.record && !p.proof
-    const settings = sql.exec<{ unboxing_remark_text: string }>("SELECT unboxing_remark_text FROM tenant_settings LIMIT 1").toArray()[0]
-    const remark = settings?.unboxing_remark_text ?? "Rekam video saat buka paket untuk klaim"
-    const now = Date.now()
-    const items: LabelData[] = []
-    const out: Array<{ slug: string; code: string; message: string }> = []
-    const reason = (p.reason ?? "").trim()
-    const reprints = p.slugs.filter((slug) => (sql.exec<{ print_count: number }>("SELECT print_count FROM shipments WHERE slug = ?", slug).toArray()[0]?.print_count ?? 0) > 0)
-    if (record && reprints.length && (reason.length < 3 || reason.length > 200)) return { ok: false, error: { status: 422, code: "REPRINT_REASON_REQUIRED", message: "Kiriman ini sudah pernah dicetak. Tulis alasan cetak ulang.", fields: { reason: "Wajib untuk cetak ulang." } } }
-    this.ctx.storage.transactionSync(() => {
-      for (const slug of p.slugs) {
-        const s = readShipment(sql, slug) as unknown as Record<string, SqlStorageValue> | null
-        if (!s) {
-          out.push({ slug, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." })
-          continue
-        }
-        if (s.dispatch_state !== "issued" || !s.awb_number) {
-          out.push({ slug, code: "NO_AWB", message: noResi(sql, slug)?.message ?? (s.dispatch_state === "cancelled" ? "Kiriman ini sudah dibatalkan." : "Label hanya bisa dicetak setelah resi terbit.") })
-          continue
-        }
-        if (!p.proof && s.provider_status === "cancelled") {
-          out.push({ slug, code: "CANCELLED", message: "Kiriman sudah dibatalkan, resi tidak bisa dicetak." })
-          continue
-        }
-        if (p.proof && s.counter_payment_status !== "paid") {
-          out.push({ slug, code: "PROOF_NOT_PAID", message: "Bukti bayar hanya bisa dicetak setelah kiriman ditandai lunas." })
-          continue
-        }
-        const pay = sql.exec<Record<string, SqlStorageValue>>("SELECT * FROM counter_receipts WHERE shipment_slug = ? AND event = 'mark_paid' ORDER BY created_at DESC LIMIT 1", slug).toArray()[0] ?? null
-        const reprint = p.proof || Number(s.print_count ?? 0) > 0
-        const d = labelDataFrom(s, { quote: (latestQuote(sql, slug) as unknown as Record<string, SqlStorageValue>) ?? null, lastPayment: pay, remark, trackingHost: p.trackingHost, now, reprint })
-        if (!d) {
-          out.push({ slug, code: "LABEL_DATA_MISSING", message: "Data label belum lengkap." })
-          continue
-        }
-        items.push(d)
-        if (record) {
-          sql.exec("UPDATE shipments SET print_count = print_count + 1, first_printed_at = COALESCE(first_printed_at, ?), updated_at = ? WHERE slug = ?", now, now, slug)
-          if (reprint) this.audit(tenantId, now, "user", p.actorId, "label.reprint", { slug, reason })
-        } else if (p.record && p.proof) this.audit(tenantId, now, "user", p.actorId, "label.proof_reprint", { slug })
-      }
-    })
-    return { ok: true, value: { items, refused: out } }
+    return preparePrint(this.host, tenantId, p)
   }
 
-  /**
-   * INVs for `Cetak Resi Massal`: issued and not cancelled by the courier, newest first, at most 200 listed; `total` counts every match so the page can
-   * say when the list is cut. `pick` (the Kiriman bulk bar) are INVs asked for by name: first, outside filters and cap.
-   */
   async printableList(
     tenantId: string,
     f: { status: "belum" | "sudah" | "semua"; courier?: string | null; fromMs?: number | null; toMs?: number | null; pick?: string[] },
   ): Promise<VaultResult<{ items: Array<{ slug: string; awb: string; courier: string; recipient: string; print_count: number; issued_at: number }>; total: number }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const ready = "dispatch_state = 'issued' AND awb_number IS NOT NULL AND COALESCE(provider_status, '') != 'cancelled'"
-    const where = [ready]
-    const params: SqlStorageValue[] = []
-    if (f.status !== "semua") where.push(f.status === "belum" ? "print_count = 0" : "print_count > 0")
-    if (f.courier) {
-      where.push("courier_code = ?")
-      params.push(f.courier)
-    }
-    if (f.fromMs != null && f.toMs != null) {
-      where.push("issued_at >= ? AND issued_at < ?")
-      params.push(f.fromMs, f.toMs)
-    }
-    type R = { slug: string; awb_number: string; courier_code: string; true_recipient_json: string | null; print_count: number; issued_at: number }
-    const read = (w: string, limit: number, p: SqlStorageValue[]) => sql.exec<R>(`SELECT slug, awb_number, courier_code, true_recipient_json, print_count, issued_at FROM shipments WHERE ${w} ORDER BY issued_at DESC LIMIT ${limit}`, ...p).toArray()
-    const pick = [...new Set(f.pick ?? [])].slice(0, 50)
-    const picked = pick.length ? read(`${ready} AND slug IN (${pick.map(() => "?").join(",")})`, 50, pick) : []
-    const first = new Set(picked.map((r) => r.slug))
-    const rows = [...picked, ...read(where.join(" AND "), 200, params).filter((r) => !first.has(r.slug))]
-    const total = sql.exec<{ c: number }>(`SELECT COUNT(*) AS c FROM shipments WHERE ${where.join(" AND ")}`, ...params).one().c
-    return { ok: true, value: { total, items: rows.map((r) => ({ slug: r.slug, awb: r.awb_number, courier: r.courier_code, recipient: r.true_recipient_json ? (JSON.parse(r.true_recipient_json) as { name: string }).name : "—", print_count: r.print_count, issued_at: r.issued_at })) } }
+    return { ok: true, value: printableList(this.ctx.storage.sql, f) }
   }
 
   // ---- Masking (TASK-305) -----------------------------------------------------------------------------------------
@@ -5025,80 +4359,16 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   // ---- Operator health (TASK-602, OBSERVABILITY.md) --------------------------------------------------------------
 
-  /** Read-only counts for the 5-minute operator checks; no PII, no ids beyond this tenant. */
   async healthSnapshot(tenantId: string, now: number = Date.now()): Promise<VaultResult<HealthSnapshot>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const one = <T extends Record<string, SqlStorageValue>>(q: string, ...a: SqlStorageValue[]) => sql.exec<T>(q, ...a).one()
-    const inbox = one<{ t: number | null }>("SELECT MIN(received_at) AS t FROM webhook_inbox WHERE state = 'received'")
-    const win = now - 30 * 60_000
-    const issues = one<{ total: number; recon: number }>(
-      "SELECT COUNT(*) AS total, COALESCE(SUM(state = 'unknown' OR (state = 'in_flight' AND updated_at < ?)), 0) AS recon FROM dispatch_journal WHERE op = 'create_order' AND created_at >= ?",
-      now - 5 * 60_000,
-      win,
-    )
-    const recent = sql.exec<{ state: string; created_at: number; error: string | null }>("SELECT state, created_at, error FROM dispatch_journal WHERE op = 'create_order' ORDER BY created_at DESC LIMIT 5").toArray()
-    // A streak counts only while it is current (newest attempt within 30 min): an old one never re-pages.
-    const recentStates = recent.length && recent[0]!.created_at >= now - 30 * 60_000 ? recent.map((r) => r.state) : []
-    const failedStreak = recentStates.length === 5 && recentStates.every((x) => x === "failed")
-    const fin = one<{ ok: number | null; run: number | null }>("SELECT last_ok_at AS ok, last_run_at AS run FROM finance_sync_state WHERE id = 1")
-    const connRow = sql.exec<{ s: string; t: number | null }>("SELECT onboarding_state AS s, updated_at AS t FROM mengantar_connections LIMIT 1").toArray()[0]
-    const conn = connRow?.s ?? "not_connected"
-    const connectedAt = connRow?.t ?? null
-    const lastHour = one<{ n: number }>("SELECT COUNT(*) AS n FROM shipments WHERE issued_at >= ?", now - 3600_000).n
-    const week = one<{ n: number }>("SELECT COUNT(*) AS n FROM shipments WHERE issued_at >= ? AND issued_at < ?", now - 7 * 86_400_000 - 3600_000, now - 3600_000).n
-    return {
-      ok: true,
-      value: {
-        oldestInboxAgeMs: inbox.t === null ? null : now - inbox.t,
-        issues30m: issues.total,
-        reconciliation30m: issues.recon,
-        failedStreak,
-        lastIssueError: failedStreak && recent[0]!.error ? redactString(recent[0]!.error).slice(0, 200) : null,
-        // Never synced: measured from when the connection was made (a dead finance queue still alerts after 60 min).
-        financeLastOkAgeMs: fin.ok !== null ? now - fin.ok : connectedAt !== null ? now - connectedAt : null,
-        financeEverRan: fin.run !== null,
-        connected: conn === "connected" || conn === "byok_connected",
-        issuesLastHour: lastHour,
-        issuesBaselineHourly: week / (7 * 24),
-        stuckBatches: stuckBatches(sql, now),
-      },
-    }
+    return { ok: true, value: healthSnapshot(this.ctx.storage.sql, now) }
   }
 
-  /**
-   * Counts for the owner's `Status Operasional` page (DEC-244): stuck shipments, open finance discrepancies, finance
-   * sync state and print-setting review. No PII, no money amounts; the role guard sits on the route.
-   */
   async statusCounts(tenantId: string): Promise<VaultResult<{ reconciliationNeeded: number; unpaidHold: number; failed24h: number; discrepancies: number; financeLastOkAt: number | null; financeLastRunAt: number | null; financeLastError: string | null; printFormat: string | null; outletReady: boolean; hasCoordinates: boolean }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const one = <T extends Record<string, SqlStorageValue>>(q: string, ...a: SqlStorageValue[]) => sql.exec<T>(q, ...a).one()
-    const ship = one<{ recon: number; hold: number; failed: number }>(
-      "SELECT COALESCE(SUM(dispatch_state = 'reconciliation_needed'), 0) AS recon, COALESCE(SUM(dispatch_state = 'provider_unpaid_hold'), 0) AS hold, COALESCE(SUM(dispatch_state = 'failed' AND updated_at >= ?), 0) AS failed FROM shipments",
-      Date.now() - 24 * 3600_000,
-    )
-    const disc = one<{ n: number }>("SELECT COUNT(*) AS n FROM finance_discrepancies WHERE resolved_at IS NULL").n
-    const fin = sql.exec<{ ok: number | null; run: number | null; err: string | null }>("SELECT last_ok_at AS ok, last_run_at AS run, last_error AS err FROM finance_sync_state WHERE id = 1").toArray()[0]
-    const print = sql.exec<{ f: string | null }>("SELECT default_label_format AS f FROM tenant_settings LIMIT 1").toArray()[0]
-    const o = sql.exec<{ area: string | null; street: string | null; lat: number | null; lng: number | null }>("SELECT mengantar_area_id AS area, street_address AS street, latitude AS lat, longitude AS lng FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
-    return {
-      ok: true,
-      value: {
-        reconciliationNeeded: ship.recon,
-        unpaidHold: ship.hold,
-        failed24h: ship.failed,
-        discrepancies: disc,
-        financeLastOkAt: fin?.ok ?? null,
-        financeLastRunAt: fin?.run ?? null,
-        financeLastError: fin?.err ?? null,
-        printFormat: print?.f ?? null,
-        outletReady: !!(o?.area && o.street),
-        hasCoordinates: o?.lat != null && o?.lng != null,
-      },
-    }
+    return { ok: true, value: statusCounts(this.ctx.storage.sql) }
   }
 
   /**
@@ -5112,24 +4382,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!health.ok) return health
     if (!counts.ok) return counts
     if (!tickets.ok) return tickets
-    const { oldestInboxAgeMs, failedStreak, stuckBatches, connected, financeLastOkAgeMs } = health.value
-    const code = counts.value.financeLastError
-    return {
-      ok: true,
-      value: {
-        connected,
-        financeOkAt: counts.value.financeLastOkAt,
-        financeSince: financeLastOkAgeMs === null ? null : now - financeLastOkAgeMs,
-        financeError: code === null ? null : /^[A-Z][A-Z0-9_]{1,39}$/.test(code) ? code : "OTHER",
-        oldestInboxAt: oldestInboxAgeMs === null ? null : now - oldestInboxAgeMs,
-        failedStreak,
-        stuckBatches,
-        discrepancies: counts.value.discrepancies,
-        ticketsReplied: tickets.value.perlu_dibalas,
-        ticketsReadAt: tickets.value.syncedAt,
-        claimsDue: this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM shipment_claims WHERE status = 'draft' AND deadline_at > ? AND deadline_at <= ?", now, now + CLAIM_DUE_MS).one().n,
-      },
-    }
+    return { ok: true, value: consoleHealth(this.ctx.storage.sql, now, health.value, counts.value, tickets.value) }
   }
 
   // ---- Backups (TASK-603, ADR-0006 §7) --------------------------------------------------------------------------
@@ -5147,9 +4400,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
   private exporting: Promise<BackupSummary & { skipped: boolean }> | null = null
 
   private async dailyExport(tenantId: string, now: number): Promise<BackupSummary & { skipped: boolean }> {
-    const key = backupKey(tenantId, wibDayOf(now))
+    const key = backupKey(tenantId, wibDay(now))
     const prefix = `t/${tenantId}/backup/`
-    const cutoff = backupKey(tenantId, wibDayOf(now - BACKUP_KEEP_DAYS * 86_400_000))
+    const cutoff = backupKey(tenantId, wibDay(now - BACKUP_KEEP_DAYS * 86_400_000))
     const skipped = { key, bytes: 0, tables: 0, rows: 0, checksum: "", skipped: true }
     const existing: string[] = []
     let cursor: string | undefined
@@ -5369,7 +4622,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (this.ticketReplying.size > 0 || this.ticketWalking) out.push("ticket")
     if (this.flushing) out.push("outbox")
     // Written by a call of an earlier start of this object that may still be running (calls end within 15 s).
-    if (tableExists(this.ctx.storage, "dispatch_journal") && sql.exec("SELECT 1 FROM dispatch_journal WHERE state = 'in_flight' AND updated_at >= ? LIMIT 1", now - 90_000).toArray().length) out.push("journal")
+    if (tableExists(this.ctx.storage, "dispatch_journal") && sql.exec("SELECT 1 FROM dispatch_journal WHERE state = 'in_flight' AND updated_at >= ? LIMIT 1", now - INFLIGHT_STALE_MS).toArray().length) out.push("journal")
     return out
   }
 
@@ -5648,15 +4901,6 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { hold: this.holdId(), schemaVersion: readSchemaState(this.ctx.storage).version, alarmAt: await this.ctx.storage.getAlarm(), report: kv.get<MergeReport>("restore_report") ?? null, unresolved: kv.get<UnresolvedInv[]>("restore_unresolved") ?? null }
   }
 
-  /** Test/ops probe of the fence (no key material leaves the object). */
-  async probeDispatchFence(tenantId: string, heldVersion?: number): Promise<VaultResult<{ allowed: boolean; version: number | null; reason: string | null }>> {
-    const refused = this.refusal(tenantId)
-    if (refused) return { ok: false, refused }
-    if (heldVersion !== undefined) return { ok: true, value: { allowed: this.keyVersionCurrent(heldVersion), version: heldVersion, reason: this.keyVersionCurrent(heldVersion) ? null : "STALE_KEY_VERSION" } }
-    const k = await this.keyForDispatch(tenantId)
-    return { ok: true, value: k.ok ? { allowed: true, version: k.version, reason: null } : { allowed: false, version: null, reason: k.refused } }
-  }
-
   private audit(tenantId: string, at: number, actorType: "user" | "system", actorId: string | null, action: string, meta: Record<string, unknown>): void {
     // `apikey:<id>` / `mcp:<id>` actors come from `/api/v1` and `/mcp` (spec 08 §5): recorded as their own actor type.
     const kind = actorId?.startsWith("apikey:") ? "api_key" : actorId?.startsWith("mcp:") ? "mcp_client" : actorType
@@ -5673,14 +4917,6 @@ export class GeraiVaultDO extends DurableObject<Env> {
     )
   }
 
-  /**
-   * Feature code calls this inside its own `transactionSync` together with the state change, then awaits
-   * `armOutbox()` before returning so the alarm exists even if the object is evicted right after the commit.
-   */
-  protected enqueue(topic: OutboxTopic, entityKey: string, version: number, payload: unknown, now: number = Date.now()): void {
-    enqueueOutbox(this.ctx.storage.sql, topic, entityKey, version, payload, now)
-  }
-
   /** Arms the single DO alarm at the earliest of the outbox and the named timers. */
   /** Absolute counters for yesterday and today (WIB) into the outbox → D1 `tenant_daily_stats` (version = push time). */
   private pushDailyStats(tenantId: string, now: number): void {
@@ -5692,7 +4928,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
     void tenantId
   }
 
-  /** After a state change: also re-push the daily counters within 5 minutes (debounced, never per event). */
+  /**
+   * After a state change: also re-push the daily counters within 5 minutes (debounced, never per event). Feature code
+   * calls `enqueueOutbox` inside its own `transactionSync`, then awaits this before returning, so the alarm exists even
+   * if the object is evicted right after the commit.
+   */
   protected async armOutbox(): Promise<void> {
     if (tableExists(this.ctx.storage, "vault_timers") && tableExists(this.ctx.storage, "cashier_shifts")) setTimer(this.ctx.storage.sql, "daily_stats", Date.now() + 300_000, "earliest")
     await this.armAlarm()

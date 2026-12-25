@@ -2,6 +2,7 @@
 // seller gets, not a gerai's own account and not the partner tier — over fixed routes, once a day (02:00 WIB) or on
 // a Super Admin recheck. Stored per service in D1 `mengantar_base_discounts`; a change raises one alert. Reference
 // only: no gerai rule and no partner default is ever written from here.
+import { RATE_KEY_ALIASES } from "@gx/mengantar-sdk"
 import { mockFetch } from "../mengantar/mock"
 import { sendAlert } from "../telemetry/alerts"
 import { observedCargoBps, observedRegularBps } from "./quote/engine"
@@ -12,8 +13,6 @@ export const BASE_ROUTES: Array<[string, string]> = [
   ["5fc62f5df8f44b34aa4c0d8c", "5fc62de8f8f44b34aa4bdc49"],
   ["5fc62f60f8f44b34aa4c0dc9", "5fc62f5df8f44b34aa4c0d8c"],
 ]
-/** Public rate keys that differ from our service codes (v2.0.0: `SAP` for the courier `Sap`). */
-const KEY_TO_SERVICE: Record<string, string> = { SAP: "Sap", SAPCargo: "SapCargo" }
 
 export type BaseDiscount = { serviceCode: string; minBps: number; maxBps: number; label: string | null; prevMinBps: number | null; prevMaxBps: number | null; changedAt: number | null; observedAt: number }
 
@@ -24,7 +23,7 @@ export function baseBpsOf(data: Record<string, Record<string, unknown>>, cargoCo
   const out = new Map<string, { bps: number; label: string | null }>()
   for (const [key, r] of Object.entries(data)) {
     if (!r || typeof r !== "object" || r.unsupported === true) continue
-    const code = KEY_TO_SERVICE[key] ?? key
+    const code = RATE_KEY_ALIASES[key] ?? key
     const cargo = cargoCodes.has(code)
     const bps = cargo
       ? observedCargoBps({ cargoPrice: num(r.cargoPrice), cargoDiscount: num(r.cargoDiscount), cargoDiscountPercent: num(r.cargoDiscountPercent), cargoDiscountExtra: num(r.cargoDiscountExtra), cargoDiscountExtraPercent: num(r.cargoDiscountExtraPercent) })
@@ -56,7 +55,7 @@ export async function refreshBaseDiscounts(env: Env, now: number, fetchImpl?: ty
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const body = (await res.json()) as { success?: boolean; data?: Record<string, Record<string, unknown>> }
         if (!body.data || typeof body.data !== "object") throw new Error("no data")
-        for (const [k, v] of Object.entries(body.data)) if (kg === 1 ? true : cargo.has(KEY_TO_SERVICE[k] ?? k)) merged[k] = v
+        for (const [k, v] of Object.entries(body.data)) if (kg === 1 ? true : cargo.has(RATE_KEY_ALIASES[k] ?? k)) merged[k] = v
       }
       routes++
       for (const [code, v] of baseBpsOf(merged, cargo)) {

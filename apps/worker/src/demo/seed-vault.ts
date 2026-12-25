@@ -4,6 +4,7 @@
 // 24 notifications).
 // All people, stores, addresses, and phone numbers are synthetic (AGENTS.md Example Data Policy: redacted 08xx-xxxx-NNNN).
 import { encryptString } from "../crypto/aead"
+import { DEFAULT_UNBOXING_REMARK } from "../do/gerai-vault/settings"
 import { DEMO_SELLER_API_KEY, DEMO_TENANT_NAME } from "./constants"
 
 const ALPHABET = "23456789abcdefghjkmnpqrstvwxyz"
@@ -316,7 +317,7 @@ export async function seedDemoVault(
 
   sql.exec(
     `INSERT INTO tenant_settings (tenant_id, default_label_format, unboxing_remark_text, show_commission_on_quick_check, counter_service_fee_enabled, counter_service_fee_default_idr, cargo_recommend_threshold_gram, cashier_may_pay_sender_cod, masking_offered, masking_presets_enabled, masking_default_preset, mask_recipient_phone_on_cod_default, updated_at, updated_by, mengantar_dropshipper_sync, mengantar_dropshipper_state)
-     VALUES (?1, 'label_10x15_with_stub', 'Rekam video saat buka paket untuk klaim', 1, 1, 1000, 5000, 1, 1, '["dropship_toko","privasi_penerima_cod"]', 'standar_gerai', 0, ?2, ?3, 0, NULL)`,
+     VALUES (?1, 'label_10x15_with_stub', '${DEFAULT_UNBOXING_REMARK}', 1, 1, 1000, 5000, 1, 1, '["dropship_toko","privasi_penerima_cod"]', 'standar_gerai', 0, ?2, ?3, 0, NULL)`,
     tenantId,
     now,
     actorId,

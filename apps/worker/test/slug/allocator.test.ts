@@ -2,10 +2,10 @@ import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { describe, expect, it } from "vitest"
 import { TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
-import { isSlug } from "@gx/domain/slug"
+import { isSlug, normalizeSlug } from "@gx/domain/slug"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
-import { allocateSlug } from "../../src/do/gerai-vault/slug"
+import { allocateSlug, slugTaken } from "../../src/do/gerai-vault/slug"
 
 async function provisioned(id: string) {
   const stub = vaultFor(env, id)
@@ -52,14 +52,14 @@ describe("INV slug allocator in GeraiVaultDO (TASK-108, DEC-211)", () => {
     if (!r.ok) return
     const up = r.value.toUpperCase()
     for (const q of [`INV: ${up}`, `INV ${up}`, `#${r.value}`, r.value]) {
-      expect(await a.slugExists("slug-lookup", q), q).toEqual({ ok: true, value: true })
+      expect(normalizeSlug(q), q).toBe(r.value)
     }
-    expect(await a.slugExists("slug-lookup", "2222222")).toEqual({ ok: true, value: false })
+    expect(await runInDurableObject(a, (_i: GeraiVaultDO, s) => [slugTaken(s.storage, r.value), slugTaken(s.storage, "2222222")])).toEqual([true, false])
   })
 
   it("refuses foreign tenant id, unprovisioned/recovery objects, and zero-downtime auto-upgrades healthy behind schemas", async () => {
     await provisioned("slug-own")
-    expect(await vaultFor(env, "slug-own").slugExists("slug-other", "8k4m2p7")).toEqual({ ok: false, refused: "TENANT_MISMATCH" })
+    expect(await vaultFor(env, "slug-own").allocateSlug("slug-other", "draft")).toEqual({ ok: false, refused: "TENANT_MISMATCH" })
     expect(await vaultFor(env, "slug-none").allocateSlug("slug-none", "draft")).toEqual({ ok: false, refused: "TENANT_NOT_PROVISIONED" })
 
     // Healthy provisioned object behind TENANT_SCHEMA_VERSION lazy-upgrades seamlessly on first RPC (zero downtime).

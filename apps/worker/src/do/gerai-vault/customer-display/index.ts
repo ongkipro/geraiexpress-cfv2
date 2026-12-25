@@ -5,6 +5,7 @@
 // `destinationAreaId`, the ETA must match a short "N(-M) hari|jam" pattern, a packing name must be one of this gerai's
 // own `packing_items`, and a paid screen reads the courier from the shipment itself.
 import { openShiftOf } from "../shift"
+import type { VaultHost } from "../core/host"
 
 export const DISPLAY_TTL_MS = 12 * 3600_000
 /** A `paid` state shows `Terima kasih` this long, then the display reads as idle. */
@@ -213,4 +214,85 @@ export function readDisplay(sql: SqlStorage, tokenHash: string, now: number): Di
   const state = JSON.parse(r.state_json) as DisplayState
   if (state.kind === "paid" && now - r.state_updated_at > PAID_HOLD_MS) return { kind: "ok", pairId: r.id, createdBy: r.created_by_user_id, state: IDLE, updatedAt: r.state_updated_at + PAID_HOLD_MS }
   return { kind: "ok", pairId: r.id, createdBy: r.created_by_user_id, state, updatedAt: r.state_updated_at }
+}
+
+export function displayOp(host: VaultHost, tenantId: string, userId: string, op: { op: "pair"; tokenHash: string } | { op: "status" } | { op: "unpair" } | { op: "state"; input: Record<string, unknown>; seq: number | null; trackingHost: string; resolved?: DisplayResolved; catalog?: Record<string, string> }, now: number): { ok: true; value: { paired: boolean; pairId: string | null; seq: number; expiresAt: number | null; shiftBound: boolean; hasQris: boolean; state?: DisplayState; stale?: boolean } } | { ok: false; error: DisplayError } {
+  const { sql } = host.storage
+  return host.storage.transactionSync(() => {
+    const hasQris = !!sql.exec<{ q: string | null }>("SELECT qris_media_id AS q FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]?.q
+    if (op.op === "pair") {
+      if (!/^[0-9a-f]{64}$/.test(op.tokenHash)) return { ok: false as const, error: { status: 400, code: "DISPLAY_INVALID", message: "Permintaan tidak valid." } }
+      const p = pairDisplay(sql, userId, op.tokenHash, now)
+      host.audit(tenantId, now, "user", userId, "customer_display.pair", { shiftBound: p.shiftBound })
+      return { ok: true as const, value: { paired: true, ...p, seq: 0, hasQris } }
+    }
+    if (op.op === "unpair") {
+      if (unpairDisplay(sql, userId, now) > 0) host.audit(tenantId, now, "user", userId, "customer_display.unpair", {})
+      return { ok: true as const, value: { ...displayStatus(sql, userId, now), hasQris } }
+    }
+    if (op.op === "state") {
+      const kind = op.input.kind
+      let state: DisplayState
+      if (kind === "idle") state = { kind: "idle" }
+      else if (kind === "checkout") {
+        if (!op.resolved) return { ok: false as const, error: { status: 422, code: "DISPLAY_INVALID", message: "Pilih ekspedisi dulu." } }
+        const c = parseCheckout(op.input, op.resolved, (name) => packingNameOf(sql, name))
+        if (!c.ok) return c
+        state = c.value
+      } else if (kind === "paid") {
+        const p = typeof op.input.slug === "string" ? paidState(sql, op.input.slug.toLowerCase(), op.catalog ?? {}, op.trackingHost) : null
+        if (!p) return { ok: false as const, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
+        state = p
+      } else return { ok: false as const, error: { status: 422, code: "DISPLAY_INVALID", message: "Status layar tidak dikenal." } }
+      const applied = setDisplayState(sql, userId, state, now, op.seq)
+      // Read after the write: `seq` is the pairing's high-water mark either way (Sol R3-F2).
+      const status = displayStatus(sql, userId, now)
+      // A live pairing that did not take the write already holds a newer publication: report it, keep it.
+      if (applied === 0 && status.paired) return { ok: true as const, value: { ...status, hasQris, stale: true } }
+      return { ok: true as const, value: { ...status, hasQris, state } }
+    }
+    return { ok: true as const, value: { ...displayStatus(sql, userId, now), hasQris } }
+  })
+}
+
+/** The paired display's read (no session): state + outlet name and the R2 keys of its logo and QRIS (never returned). */
+export function displayView(sql: SqlStorage, tokenHash: string, now: number): DisplayRead & { outlet?: { name: string; logo: { key: string; contentType: string } | null; qris: { key: string; contentType: string } | null } } {
+  const read = readDisplay(sql, tokenHash, now)
+  if (read.kind !== "ok") return read
+  const o = sql.exec<{ name: string; logo_media_id: string | null; qris_media_id: string | null }>("SELECT name, logo_media_id, qris_media_id FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
+  const media = (id: string | null | undefined, purpose: string) =>
+    id ? (sql.exec<{ key: string; contentType: string }>("SELECT r2_key AS key, content_type AS contentType FROM media_objects WHERE id = ? AND purpose = ?", id, purpose).toArray()[0] ?? null) : null
+  return { ...read, outlet: { name: o?.name ?? "", logo: media(o?.logo_media_id, "logo"), qris: media(o?.qris_media_id, "qris") } }
+}
+
+/** Outlet static QRIS (`Pengaturan › Printer & Struk`): read, or set/clear with a media id of purpose `qris`. */
+export function outletQris(host: VaultHost, tenantId: string, set: { mediaId: string | null; actorId: string } | undefined, now: number): { ok: true; value: string | null } | { ok: false; error: DisplayError } {
+  const { sql } = host.storage
+  if (set) {
+    if (set.mediaId !== null && !sql.exec("SELECT 1 FROM media_objects WHERE id = ? AND purpose = 'qris'", set.mediaId).toArray().length) {
+      return { ok: false, error: { status: 422, code: "QRIS_NOT_FOUND", message: "Gambar QRIS tidak ditemukan. Unggah ulang gambarnya." } }
+    }
+    if (!sql.exec("SELECT 1 FROM tenant_outlets WHERE is_default = 1").toArray().length) return { ok: false, error: { status: 409, code: "OUTLET_REQUIRED", message: "Lengkapi Profil Gerai dulu." } }
+    host.storage.transactionSync(() => {
+      sql.exec("UPDATE tenant_outlets SET qris_media_id = ?, updated_at = ? WHERE is_default = 1", set.mediaId, now)
+      host.audit(tenantId, now, "user", set.actorId, set.mediaId ? "settings.qris.set" : "settings.qris.clear", {})
+    })
+  }
+  return { ok: true, value: sql.exec<{ q: string | null }>("SELECT qris_media_id AS q FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]?.q ?? null }
+}
+
+/** Outlet 1:1 logo & mini-site favicon (`Pengaturan › Profil Gerai`): read, or set/clear with a media id of purpose `logo`. */
+export function outletLogo(host: VaultHost, tenantId: string, set: { mediaId: string | null; actorId: string } | undefined, now: number): { ok: true; value: string | null } | { ok: false; error: { status: number; code: string; message: string } } {
+  const { sql } = host.storage
+  if (set) {
+    if (set.mediaId !== null && !sql.exec("SELECT 1 FROM media_objects WHERE id = ? AND purpose = 'logo'", set.mediaId).toArray().length) {
+      return { ok: false, error: { status: 422, code: "LOGO_NOT_FOUND", message: "Logo gerai tidak ditemukan. Unggah ulang gambarnya." } }
+    }
+    if (!sql.exec("SELECT 1 FROM tenant_outlets WHERE is_default = 1").toArray().length) return { ok: false, error: { status: 409, code: "OUTLET_REQUIRED", message: "Lengkapi Profil Gerai dulu." } }
+    host.storage.transactionSync(() => {
+      sql.exec("UPDATE tenant_outlets SET logo_media_id = ?, updated_at = ? WHERE is_default = 1", set.mediaId, now)
+      host.audit(tenantId, now, "user", set.actorId, set.mediaId ? "settings.logo.set" : "settings.logo.clear", {})
+    })
+  }
+  return { ok: true, value: sql.exec<{ l: string | null }>("SELECT logo_media_id AS l FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]?.l ?? null }
 }

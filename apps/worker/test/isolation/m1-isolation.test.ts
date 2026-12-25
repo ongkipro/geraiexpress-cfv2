@@ -7,6 +7,7 @@ import { beforeAll, describe, expect, it } from "vitest"
 import { createSession } from "../../src/auth/session"
 import { decryptString } from "../../src/crypto/aead"
 import { hashPassword } from "../../src/auth/password"
+import { slugTaken } from "../../src/do/gerai-vault/slug"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { hostCache } from "../../src/host/lookup"
 import { HostCache, classify } from "../../src/host/classify"
@@ -118,12 +119,12 @@ describe("sessions and cookies", () => {
 
 describe("tenant object RPC", () => {
   it("tenant A's object refuses tenant B's id, and data never crosses objects", async () => {
-    expect(await vaultFor(env, A.tenantId).slugExists(B.tenantId, "8k4m2p7")).toEqual({ ok: false, refused: "TENANT_MISMATCH" })
+    expect(await vaultFor(env, A.tenantId).allocateSlug(B.tenantId, "draft")).toEqual({ ok: false, refused: "TENANT_MISMATCH" })
     expect(await vaultFor(env, A.tenantId).migrate(B.tenantId)).toEqual({ ok: false, refused: "TENANT_MISMATCH" })
     const r = await vaultFor(env, A.tenantId).allocateSlug(A.tenantId, "draft")
     expect(r.ok).toBe(true)
     if (!r.ok) return
-    expect(await vaultFor(env, B.tenantId).slugExists(B.tenantId, r.value)).toEqual({ ok: true, value: false })
+    expect(await runInDurableObject(vaultFor(env, B.tenantId), (_i, s) => slugTaken(s.storage, r.value))).toBe(false)
   })
 
   it("D1 rows pushed by an object carry that object's tenant id only", async () => {

@@ -27,6 +27,9 @@ async function seedRotatable(slug: string) {
 type Conn = { key_version: number; rotation_state: string; onboarding_state: string; encrypted_api_key: string; encrypted_webhook_secret: string | null; webhook_state: string; webhook_path_token: string | null; previous_webhook_path_token: string | null }
 const conn = (vault: Vault) => runInDurableObject(vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<Conn>("SELECT * FROM mengantar_connections").one())
 const storedKey = async (t: { vault: Vault; tenantId: string }) => decryptString(env.KEK_SECRET, (await conn(t.vault)).encrypted_api_key, `seller-key:${t.tenantId}`)
+/** What feature code gets before a Mengantar call, and whether a version it holds is still the current one. */
+const fenceOf = (t: { vault: Vault; tenantId: string }) => runInDurableObject(t.vault, (i: GeraiVaultDO) => (i as unknown as { keyForDispatch: (id: string) => Promise<{ ok: true; key: string; version: number } | { ok: false; refused: string }> }).keyForDispatch(t.tenantId))
+const versionCurrent = (t: { vault: Vault }, version: number) => runInDurableObject(t.vault, (i: GeraiVaultDO) => (i as unknown as { keyVersionCurrent: (v: number) => boolean }).keyVersionCurrent(version))
 async function mengantarKey(sellerId: string) {
   const r = await (await resolvePartnerClient(env)).apiKey(sellerId)
   if (r.kind !== "ok") throw new Error("mock apiKey failed")
@@ -77,14 +80,14 @@ describe("rotation fence (ADR-0004 §5)", () => {
 
   it("in-flight dispatch holding the old version is rejected; new dispatches pause while the fence is up", async () => {
     const t = await seedRotatable("rot2")
-    const held = await t.vault.probeDispatchFence(t.tenantId)
-    expect(held).toMatchObject({ ok: true, value: { allowed: true } })
-    const oldVersion = held.ok ? held.value.version! : -1
+    const held = await fenceOf(t)
+    expect(held).toMatchObject({ ok: true })
+    const oldVersion = held.ok ? held.version : -1
     const fence = await t.vault.beginKeyRotation(t.tenantId, { actorId: "sa", reason: "uji", now: Date.now() })
     expect(fence.ok).toBe(true)
     // Crash point A: fenced, regenerate not yet called.
-    expect(await t.vault.probeDispatchFence(t.tenantId)).toMatchObject({ ok: true, value: { allowed: false, reason: "KEY_ROTATING" } })
-    expect(await t.vault.probeDispatchFence(t.tenantId, oldVersion)).toMatchObject({ ok: true, value: { allowed: false, reason: "STALE_KEY_VERSION" } })
+    expect(await fenceOf(t)).toEqual({ ok: false, refused: "KEY_ROTATING" })
+    expect(await versionCurrent(t, oldVersion)).toBe(false)
     // A second rotation cannot start on top.
     expect(await t.vault.beginKeyRotation(t.tenantId, { actorId: "sa", reason: "uji", now: Date.now() })).toEqual({ ok: false, refused: "ROTATION_IN_PROGRESS" })
     // Polling (also a Mengantar call) does not use the key while fenced.
@@ -103,7 +106,7 @@ describe("rotation fence (ADR-0004 §5)", () => {
     const c = await conn(t.vault)
     expect(c.rotation_state).toBe("idle")
     expect(await storedKey(t)).toBe(keyBefore) // Mengantar never rotated
-    expect(await t.vault.probeDispatchFence(t.tenantId)).toMatchObject({ ok: true, value: { allowed: true, version: c.key_version } })
+    expect(await fenceOf(t)).toMatchObject({ ok: true, version: c.key_version })
   })
 
   it("timeout AFTER Mengantar rotated: never regenerate again; read-back stores the current key; active webhook → secret_mismatch", async () => {
@@ -239,7 +242,7 @@ describe("rotation fence (ADR-0004 §5)", () => {
     expect(await rotateSellerKey(env, { tenantId: t.tenantId, actorId: "sa", reason: "uji", now: Date.now() })).toMatchObject({ state: "failed", code: "SELLER_INACTIVE" })
     expect(await conn(t.vault)).toMatchObject({ rotation_state: "idle", key_version: v0 + 1 })
     expect(await storedKey(t)).toBe(keyBefore)
-    expect(await t.vault.probeDispatchFence(t.tenantId, v0)).toMatchObject({ ok: true, value: { allowed: false } })
+    expect(await versionCurrent(t, v0)).toBe(false)
   })
 
   it("a stale completion for an older version is refused", async () => {

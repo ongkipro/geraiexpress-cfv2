@@ -68,53 +68,34 @@ const BY_CODE: Record<string, NoResiCode> = {
   PROVIDER_BUSY: "busy",
 }
 
+/** One unresolved `pay_unpaid` attempt: the batch it named, the batch of its INV, and what Mengantar answered so far. */
+export type OpenPay = { batch: string | null; slug_batch: string | null; accepted: number | null; partial: number | null }
+/** Every unresolved attempt of the gerai. A caller that asks about many INVs in one go reads them once and passes them on. */
+export const openPays = (sql: SqlStorage): OpenPay[] =>
+  sql
+    .exec<OpenPay>(
+      `SELECT json_extract(j.request_json, '$.batch_id') AS batch, s.mengantar_batch_object_id AS slug_batch, json_extract(j.result_json, '$.accepted') AS accepted, json_extract(j.request_json, '$.partial') AS partial
+         FROM dispatch_journal j LEFT JOIN shipments s ON s.slug = j.slug WHERE j.op = 'pay_unpaid' AND j.state IN ('in_flight','unknown')`,
+    )
+    .toArray()
+const ofBatch = (pays: OpenPay[], batchId: string | null) => (batchId === null ? [] : pays.filter((p) => p.batch === batchId || p.slug_batch === batchId))
+
 /**
  * Mengantar answered 2xx to a `pay-unpaid` of this batch and no AWB has been read back yet. Such a batch is never paid
  * again: a read-back without an AWB does not prove "unpaid" (Mengantar's order view can lag behind its payment).
  * lazy: if the AWB never appears the INV stays held; the operator's way out is Batalkan, then a new INV.
  * A run that failed midway accepted nothing for the batch as a whole (`halfPaidBatch`), whatever was marked meanwhile.
  */
-export function acceptedBatchPay(sql: SqlStorage, batchId: string | null): boolean {
-  if (halfPaidBatch(sql, batchId)) return false
-  return (
-    sql
-      .exec<{ n: number }>(
-        `SELECT COUNT(*) AS n FROM dispatch_journal j WHERE j.op = 'pay_unpaid' AND j.state IN ('in_flight','unknown') AND json_extract(j.result_json, '$.accepted') = 1
-           AND (json_extract(j.request_json, '$.batch_id') = ?1 OR j.slug IN (SELECT slug FROM shipments WHERE mengantar_batch_object_id = ?1))`,
-        batchId,
-      )
-      .one().n > 0
-  )
-}
+export const acceptedBatchPay = (sql: SqlStorage, batchId: string | null, pays = openPays(sql)): boolean => !halfPaidBatch(sql, batchId, pays) && ofBatch(pays, batchId).some((p) => p.accepted === 1)
 
 /** True when any INV of the Mengantar batch has an unresolved `pay_unpaid` attempt (the batch is paid as one). */
-export function unresolvedBatchPay(sql: SqlStorage, batchId: string | null): boolean {
-  return (
-    sql
-      .exec<{ n: number }>(
-        `SELECT COUNT(*) AS n FROM dispatch_journal j WHERE j.op = 'pay_unpaid' AND j.state IN ('in_flight','unknown')
-           AND (json_extract(j.request_json, '$.batch_id') = ?1 OR j.slug IN (SELECT slug FROM shipments WHERE mengantar_batch_object_id = ?1))`,
-        batchId,
-      )
-      .one().n > 0
-  )
-}
+export const unresolvedBatchPay = (sql: SqlStorage, batchId: string | null, pays = openPays(sql)): boolean => ofBatch(pays, batchId).length > 0
 
 /**
  * Mengantar answered that a `pay-unpaid` run of this batch failed midway (`PAY_UNPAID_FAILED`) and the attempt is still
  * open: an INV read back as paid then says nothing about the others, which may be paid again after a clean read-back.
  */
-export function halfPaidBatch(sql: SqlStorage, batchId: string | null): boolean {
-  return (
-    sql
-      .exec<{ n: number }>(
-        `SELECT COUNT(*) AS n FROM dispatch_journal WHERE op = 'pay_unpaid' AND state IN ('in_flight','unknown') AND json_extract(request_json, '$.partial') = 1
-           AND json_extract(request_json, '$.batch_id') = ?`,
-        batchId,
-      )
-      .one().n > 0
-  )
-}
+export const halfPaidBatch = (sql: SqlStorage, batchId: string | null, pays = openPays(sql)): boolean => ofBatch(pays, batchId).some((p) => p.partial === 1 && p.batch === batchId)
 
 /**
  * The last payment sent for this batch failed midway and its attempt is closed already (its read-back lagged): an INV
@@ -175,8 +156,8 @@ export function payVerdict(attempt: PayAttempt, reads: PayRead[]): "settled" | "
 export const waitingForResi = (sql: SqlStorage, batchId: string | null): Array<{ slug: string; dispatch_state: string }> =>
   sql.exec<{ slug: string; dispatch_state: string }>("SELECT slug, dispatch_state FROM shipments WHERE mengantar_batch_object_id = ? AND awb_number IS NULL AND COALESCE(cod_fee_mode, 'none') = 'none' AND dispatch_state IN ('provider_unpaid_hold','cancel_unknown','cancel_in_flight')", batchId).toArray()
 
-/** The cause for one INV without a resi; `null` when it has one (or does not exist). */
-export function noResi(sql: SqlStorage, slug: string): NoResi | null {
+/** The cause for one INV without a resi; `null` when it has one (or does not exist). `pays` = `openPays`, already read. */
+export function noResi(sql: SqlStorage, slug: string, pays?: OpenPay[]): NoResi | null {
   const s = sql
     .exec<{ dispatch_state: string; awb_number: string | null; cod_fee_mode: string | null; mengantar_order_code: string | null; mengantar_batch_object_id: string | null; dispatch_error: string | null }>(
       "SELECT dispatch_state, awb_number, cod_fee_mode, mengantar_order_code, mengantar_batch_object_id, dispatch_error FROM shipments WHERE slug = ?",
@@ -185,9 +166,10 @@ export function noResi(sql: SqlStorage, slug: string): NoResi | null {
     .toArray()[0]
   if (!s || s.awb_number) return null
   if (s.dispatch_state === "provider_unpaid_hold") {
-    if (acceptedBatchPay(sql, s.mengantar_batch_object_id)) return of("awb_pending")
+    const open = pays ?? openPays(sql)
+    if (acceptedBatchPay(sql, s.mengantar_batch_object_id, open)) return of("awb_pending")
     // Mengantar does not charge a COD order at creation, so an old COD hold never was about the balance.
-    if ((s.cod_fee_mode ?? "none") !== "none" || unresolvedBatchPay(sql, s.mengantar_batch_object_id)) return of("unknown")
+    if ((s.cod_fee_mode ?? "none") !== "none" || unresolvedBatchPay(sql, s.mengantar_batch_object_id, open)) return of("unknown")
     return of("balance")
   }
   if (s.dispatch_state === "cancelled") return of("cancelled")
@@ -207,7 +189,7 @@ export function noResi(sql: SqlStorage, slug: string): NoResi | null {
 }
 
 /** `noResi` as the two flat fields every response uses. */
-export function causeFields(sql: SqlStorage, slug: string): CauseFields {
-  const r = noResi(sql, slug)
+export function causeFields(sql: SqlStorage, slug: string, pays?: OpenPay[]): CauseFields {
+  const r = noResi(sql, slug, pays)
   return { cause: r?.cause ?? null, cause_message: r?.message ?? null }
 }
