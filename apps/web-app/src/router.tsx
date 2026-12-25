@@ -2,6 +2,7 @@ import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from "r
 import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, type ErrorComponentProps } from "@tanstack/react-router"
 import { api, ApiError } from "./lib/api"
 import { isChunkLoadError, recoverFromChunkError } from "./lib/chunk-recovery"
+import { takeLinkToken } from "./lib/link-token"
 import { AppShell } from "./shell/app-shell"
 import { ErrorState, Forbidden } from "./shell/states"
 import { useWorkspace, WorkspaceContext, type Workspace } from "./shell/workspace"
@@ -290,7 +291,7 @@ const daftarAkunRoute = createRoute({
   },
 })
 const lupaSandiRoute = createRoute({ getParentRoute: () => rootRoute, path: "/lupa-sandi", component: LupaSandiPage })
-const aturSandiRoute = createRoute({ getParentRoute: () => rootRoute, path: "/atur-sandi/$token", component: AturSandiPage })
+const aturSandiRoute = createRoute({ getParentRoute: () => rootRoute, path: "/atur-sandi", component: AturSandiPage })
 const daftarRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: "/daftar",
@@ -306,7 +307,7 @@ const daftarRoute = createRoute({
   component: DaftarPage,
 })
 const daftarStatusRoute = createRoute({ getParentRoute: () => rootRoute, path: "/daftar/status", component: DaftarStatusPage })
-const undanganRoute = createRoute({ getParentRoute: () => rootRoute, path: "/undangan/$token", component: UndanganPage })
+const undanganRoute = createRoute({ getParentRoute: () => rootRoute, path: "/undangan", component: UndanganPage })
 // TASK-701: the paired customer display needs no sign-in, so it lives outside the workspace shell (spec 03 §5.5).
 const layarPelangganRoute = createRoute({ getParentRoute: () => rootRoute, path: "/kasir/layar-pelanggan", component: LayarPelangganPage })
 
@@ -322,6 +323,9 @@ export const routeTree = rootRoute.addChildren([
   daftarStatusRoute,
   layarPelangganRoute,
 ])
+
+// Before the router reads the address: the token of an emailed link leaves the address bar and the history.
+if (typeof window !== "undefined") takeLinkToken()
 
 export const router = createRouter({
   routeTree,

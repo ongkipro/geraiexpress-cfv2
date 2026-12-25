@@ -1,0 +1,429 @@
+// Account entry hardening (security review 2026-12-25, SEC-A01 to SEC-A12; spec 05 §2). Synthetic data only.
+import { env, exports } from "cloudflare:workers"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { confirmEmailChange, requestEmailChange } from "../../src/auth/account"
+import { acceptInvitation, completeSignup, createInvitation, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp } from "../../src/auth/flows"
+import { hashPassword, passwordProblem } from "../../src/auth/password"
+import type { DeviceInput } from "../../src/auth/session"
+import * as throttle from "../../src/auth/throttle"
+import { hotp, stepAt } from "../../src/auth/totp"
+import { checkTurnstile, verifyTurnstile } from "../../src/auth/turnstile"
+import { decryptString } from "../../src/crypto/aead"
+import { emailHash } from "../../src/email/outbox"
+import type { AppError } from "../../src/http/envelope"
+import { APP, appUser, OWNER } from "../onboarding/helpers"
+
+const MIN = 60_000
+const HOUR = 60 * MIN
+const PASSWORD = "pemilik-kuat-1" // of `appUser`
+const ADMIN_PASSWORD = "admin-kuat-123"
+let n = 0
+const ip = () => `ip-${++n}`
+const device = (hash = `dev-${++n}`): DeviceInput => ({ hash, userAgent: "Mozilla/5.0 (Windows NT 10.0) Chrome/150" })
+const hashOf = (email: string) => emailHash(env.AUTH_SESSION_PEPPER, email)
+const count = async (sql: string, ...params: unknown[]) => (await env.DB.prepare(sql).bind(...params).first<{ n: number }>())!.n
+const cookieOf = (res: Response) => (res.headers.get("set-cookie") ?? "").split(";")[0]!
+async function mailTo(template: string, email: string): Promise<{ code: string; link: string }> {
+  const row = await env.DB.prepare("SELECT payload_encrypted FROM email_outbox WHERE template_id = ? AND to_email_hash = ? AND payload_encrypted IS NOT NULL ORDER BY created_at DESC, rowid DESC LIMIT 1").bind(template, await hashOf(email)).first<{ payload_encrypted: string }>()
+  return JSON.parse(await decryptString(env.KEK_SECRET, row!.payload_encrypted, "email"))
+}
+/** The outcome of each promise: "ok", or the refusal's status. */
+const outcomes = async (ps: Promise<unknown>[]) =>
+  (await Promise.all(ps.map((p) => p.then(() => "ok" as const, (e: unknown) => (e as AppError).status ?? String(e)))))
+const tally = (xs: unknown[]) => xs.reduce<Record<string, number>>((m, x) => ({ ...m, [String(x)]: (m[String(x)] ?? 0) + 1 }), {})
+const refusal = async (p: Promise<unknown>) => p.then(() => "ok", (e: unknown) => (e as AppError).code)
+
+const post = (base: string, path: string, body: unknown, headers: Record<string, string> = {}) =>
+  exports.default.fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", origin: new URL(base).origin, "cf-connecting-ip": "203.0.113.180", ...headers }, body: JSON.stringify(body) })
+const app = (path: string, body: unknown, headers?: Record<string, string>) => post(`${APP}/api/app`, path, body, headers)
+const owner = (path: string, body: unknown, headers?: Record<string, string>) => post(`${OWNER}/api/owner`, path, body, headers)
+const ownerGet = (path: string, cookie: string) => exports.default.fetch(`${OWNER}/api/owner${path}`, { headers: { cookie } })
+
+async function makeAdmin(email: string) {
+  const id = crypto.randomUUID()
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO users (id, email, name, password_hash, status, email_verified_at, password_changed_at, created_at, updated_at) VALUES (?1, ?2, 'Admin Uji', ?3, 'active', 1, 1, 1, 1)").bind(id, email, await hashPassword(ADMIN_PASSWORD, env.AUTH_SESSION_PEPPER)),
+    env.DB.prepare("INSERT INTO super_admins (user_id, totp_state, status, created_at, updated_at) VALUES (?, 'pending', 'active', 1, 1)").bind(id),
+  ])
+  return id
+}
+const ownerLogin = async (email: string, extra: Record<string, string> = {}) => {
+  const r = await owner("/auth/login", { email, password: ADMIN_PASSWORD, turnstileToken: "ok" }, extra)
+  expect(r.status).toBe(200)
+  return cookieOf(r)
+}
+/** An enrolled Super Admin: the console cookie after the second factor, the secret and the recovery codes. */
+async function enrolled(email: string) {
+  const id = await makeAdmin(email)
+  const aal1 = await ownerLogin(email)
+  const { secret } = ((await (await owner("/auth/totp/enrol", {}, { cookie: aal1 })).json()) as { data: { secret: string } }).data
+  const verified = await owner("/auth/totp/verify", { code: await hotp(secret, stepAt(Date.now())) }, { cookie: aal1 })
+  expect(verified.status).toBe(200)
+  const { recoveryCodes } = ((await verified.json()) as { data: { recoveryCodes: string[] } }).data
+  return { id, aal1, cookie: cookieOf(verified), secret, codes: recoveryCodes }
+}
+
+beforeEach(async () => {
+  await env.DB.prepare("DELETE FROM auth_throttle").run()
+})
+
+describe("SEC-A01: a try is taken before the comparison", () => {
+  it("TOTP and recovery codes: of 20 wrong ones at once five are compared, then both are locked", async () => {
+    const a = await enrolled("keras-totp@contoh.test")
+    const s = await ownerLogin("keras-totp@contoh.test")
+    const wrong = (i: number) => (i % 2 ? owner("/auth/totp/verify", { code: "000001" }, { cookie: s }) : owner("/auth/totp/recovery", { code: "AAAA-AAAA" }, { cookie: s }))
+    const res = await Promise.all(Array.from({ length: 20 }, (_, i) => wrong(i).then((r) => r.status)))
+    expect(tally(res)).toEqual({ 400: 5, 429: 15 })
+    expect((await owner("/auth/totp/verify", { code: await hotp(a.secret, stepAt(Date.now()) + 1) }, { cookie: s })).status).toBe(429)
+    expect((await owner("/auth/totp/recovery", { code: a.codes[0] }, { cookie: s })).status).toBe(429)
+    expect(await count("SELECT COUNT(*) AS n FROM super_admin_recovery_codes WHERE user_id = ? AND used_at IS NULL", a.id)).toBe(8)
+  })
+
+  it("sign-up code: of 20 wrong ones at once five are compared, and the right one no longer works", async () => {
+    const email = "keras-daftar@contoh.test"
+    const now = Date.now()
+    const { otpId } = await requestSignupOtp(env, { email, ipHash: ip(), origin: APP, now })
+    const { code } = await mailTo("signup_otp", email)
+    const wrong = code === "000000" ? "111111" : "000000"
+    const verify = (c: string) => verifySignupOtp(env, { otpId, code: c, ipHash: ip(), now })
+    expect(tally(await outcomes(Array.from({ length: 20 }, () => verify(wrong))))).toEqual({ 400: 4, 429: 16 })
+    expect(await env.DB.prepare("SELECT attempts, consumed_at FROM email_otps WHERE id = ?").bind(otpId).first()).toEqual({ attempts: 5, consumed_at: null })
+    expect(await outcomes([verify(code)])).toEqual([429])
+  })
+
+  it("sign-up code: two right ones at once give one ticket", async () => {
+    const email = "keras-daftar2@contoh.test"
+    const now = Date.now()
+    const { otpId } = await requestSignupOtp(env, { email, ipHash: ip(), origin: APP, now })
+    const { code } = await mailTo("signup_otp", email)
+    expect(tally(await outcomes([1, 2].map(() => verifySignupOtp(env, { otpId, code, ipHash: ip(), now }))))).toEqual({ ok: 1, 400: 1 })
+    // The right code took no try from the address.
+    expect(await count("SELECT COALESCE(SUM(count), 0) AS n FROM auth_throttle WHERE key LIKE 'otp-wrong:%'")).toBeLessThanOrEqual(1)
+  })
+
+  it("email-change code: of 20 wrong ones at once five are compared, and the right one no longer works", async () => {
+    const u = await appUser("keras-ubah@contoh.test")
+    const now = Date.now()
+    const { otpId } = await requestEmailChange(env, u.id, { email: "keras-ubah-baru@contoh.test", password: PASSWORD }, ip(), now)
+    const { code } = await mailTo("email_change_otp", "keras-ubah-baru@contoh.test")
+    const wrong = code === "000000" ? "111111" : "000000"
+    const confirm = (c: string) => confirmEmailChange(env, u.id, "", { otpId, code: c }, ip(), now)
+    expect(tally(await outcomes(Array.from({ length: 20 }, () => confirm(wrong))))).toEqual({ 400: 4, 429: 16 })
+    expect(await outcomes([confirm(code)])).toEqual([429])
+    expect((await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(u.id).first<{ email: string }>())!.email).toBe("keras-ubah@contoh.test")
+  })
+
+  const signIn = (email: string, password: string, now = Date.now()) => login(env, { email, password, ctx: "app", ipHash: ip(), device: device(), origin: APP, now })
+  it("password: exactly 10 wrong tries, one after another or 25 at once; then locked for 15 minutes", async () => {
+    await appUser("keras-sandi@contoh.test")
+    const now = Date.now()
+    for (let i = 0; i < 10; i++) expect(await outcomes([signIn("keras-sandi@contoh.test", "salah-sekali-1", now)]), `try ${i + 1}`).toEqual([401])
+    expect(await outcomes([signIn("keras-sandi@contoh.test", PASSWORD, now)])).toEqual([429])
+    expect(await outcomes([signIn("keras-sandi@contoh.test", PASSWORD, now + 15 * MIN + 1)])).toEqual(["ok"])
+
+    await appUser("keras-sandi2@contoh.test")
+    expect(tally(await outcomes(Array.from({ length: 25 }, () => signIn("keras-sandi2@contoh.test", "salah-sekali-1", now))))).toEqual({ 401: 10, 429: 15 })
+    expect(await outcomes([signIn("keras-sandi2@contoh.test", PASSWORD, now)])).toEqual([429])
+  })
+
+  it("password: 25 requests at once with the right password all get in, also with nine wrong tries before", async () => {
+    await appUser("keras-benar@contoh.test")
+    const now = Date.now()
+    for (let i = 0; i < 9; i++) await signIn("keras-benar@contoh.test", "salah-sekali-1", now).catch(() => undefined)
+    expect(tally(await outcomes(Array.from({ length: 25 }, () => signIn("keras-benar@contoh.test", PASSWORD, now))))).toEqual({ ok: 25 })
+    expect(await count("SELECT COUNT(*) AS n FROM auth_throttle WHERE key LIKE 'login-fail:%' OR key LIKE 'login-lock:%'")).toBe(0)
+  })
+
+  it("accepting an invitation spends the same 10 password tries, also at once", async () => {
+    const o = await appUser("keras-pengundang@contoh.test")
+    await appUser("keras-diundang@contoh.test")
+    await env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('keras-t', 'keras-t', 'Keras', 'active', 1, 1)").run()
+    const now = Date.now()
+    await createInvitation(env, { tenantId: "keras-t", tenantName: "Keras", inviterId: o.id, inviterName: "Ani", email: "keras-diundang@contoh.test", origin: APP, now })
+    const token = (await mailTo("kasir_invite", "keras-diundang@contoh.test")).link.split("#")[1]
+    const accept = (password: string) => acceptInvitation(env, { token, name: "", password, device: device(), now, ipHash: ip(), origin: APP })
+    expect(tally(await outcomes(Array.from({ length: 20 }, () => accept("salah-sekali-1"))))).toEqual({ 401: 10, 429: 10 })
+    expect(await outcomes([accept(PASSWORD), signIn("keras-diundang@contoh.test", PASSWORD, now)])).toEqual([429, 429])
+  })
+
+  it("code checks are limited per network: 30 in 15 minutes for sign-up, email change and the second factor", async () => {
+    const u = await appUser("keras-jaringan@contoh.test")
+    await makeAdmin("keras-jaringan-sa@contoh.test")
+    const sa = await ownerLogin("keras-jaringan-sa@contoh.test")
+    const otpId = crypto.randomUUID()
+    const calls: [string, () => Promise<Response>][] = [
+      ["signup", () => app("/auth/signup/verify", { otpId, code: "123456" })],
+      ["email-change", () => app("/account/email/confirm", { otpId, code: "123456" }, { cookie: u.cookie })],
+      ["totp", () => owner("/auth/totp/verify", { code: "123456" }, { cookie: sa })],
+    ]
+    for (const [kind, call] of calls) {
+      expect((await call()).status, kind).toBeLessThan(429)
+      const key = (await env.DB.prepare("SELECT key FROM auth_throttle WHERE key LIKE ? || '-verify-ip:%'").bind(kind).first<{ key: string }>())!.key
+      await env.DB.prepare("UPDATE auth_throttle SET count = 30 WHERE key = ?").bind(key).run()
+      expect((await call()).status, kind).toBe(429)
+    }
+  })
+
+  it("a full budget nobody finishes is refused after the wait, never compared", async () => {
+    const now = Date.now()
+    const tries: throttle.Tries = { key: "keras-macet", lockKey: "keras-macet-lock", limit: 1, windowMs: 15 * MIN }
+    expect(await throttle.takeTry(env.DB, tries, now)).toEqual({ count: 1 })
+    expect(await throttle.takeTry(env.DB, tries, now)).toEqual({ retryAfterMs: 15 * MIN })
+  })
+})
+
+describe("SEC-A02: tokens stay out of addresses", () => {
+  it("both workspaces send no Referer; emailed links carry the token in the fragment; the API takes it in the body", async () => {
+    for (const base of [APP, OWNER]) expect((await exports.default.fetch(`${base}/masuk`)).headers.get("referrer-policy")).toBe("no-referrer")
+    await appUser("keras-tautan@contoh.test")
+    await requestPasswordReset(env, { email: "keras-tautan@contoh.test", ipHash: ip(), origin: APP, now: Date.now() })
+    expect((await mailTo("password_reset", "keras-tautan@contoh.test")).link).toMatch(new RegExp(`^${APP}/atur-sandi#[A-Za-z0-9_-]{43}$`))
+    const token = "a".repeat(43)
+    expect((await exports.default.fetch(`${APP}/api/app/auth/invitations/${token}`)).status).toBe(404)
+    expect((await app(`/auth/invitations/${token}/accept`, { password: PASSWORD })).status).toBe(404)
+    const inspected = await app("/auth/invitations/inspect", { token })
+    expect([inspected.status, ((await inspected.json()) as { error: { code: string } }).error.code]).toEqual([400, "INVITE_INVALID"])
+  })
+})
+
+describe("SEC-A03: a Super Admin on app. touches nothing of the console", () => {
+  it("no profile change, and `all: true` ends app sessions only", async () => {
+    const a = await enrolled("keras-host@contoh.test")
+    const signIn = async () => cookieOf(await app("/auth/login", { email: "keras-host@contoh.test", password: ADMIN_PASSWORD, turnstileToken: "ok" }))
+    const cookie = await signIn()
+    await signIn()
+    const profile = await app("/account/profile", { name: "Bukan Admin", phone: "081234567890" }, { cookie })
+    expect([profile.status, ((await profile.json()) as { error: { code: string } }).error.code]).toEqual([403, "SUPER_ADMIN_ACCOUNT"])
+    expect(await env.DB.prepare("SELECT name, phone FROM users WHERE id = ?").bind(a.id).first()).toEqual({ name: "Admin Uji", phone: null })
+    const revoked = await app("/account/sessions/revoke", { all: true }, { cookie })
+    expect(await revoked.json()).toEqual({ ok: true, data: { revoked: 1 } })
+    expect((await ownerGet("/auth/me", a.cookie)).status).toBe(200)
+    // The console still ends both.
+    const all = await owner("/account/sessions/revoke", { allOthers: true }, { cookie: a.cookie })
+    expect(await all.json()).toEqual({ ok: true, data: { revoked: 1 } })
+    expect((await exports.default.fetch(`${APP}/api/app/auth/me`, { headers: { cookie } })).status).toBe(401)
+  })
+})
+
+describe("SEC-A06: the console session after the second factor is a new one", () => {
+  const row = (id: string) => env.DB.prepare("SELECT aal, created_at, expires_at, absolute_expires_at, device_hash FROM sessions WHERE user_id = ? AND host_context = 'owner' AND revoked_at IS NULL").bind(id).all<{ aal: string; absolute_expires_at: number }>()
+  it("TOTP: the token from before it opens nothing, the start, end and device stay", async () => {
+    const id = await makeAdmin("keras-sesi@contoh.test")
+    const aal1 = await ownerLogin("keras-sesi@contoh.test")
+    const { secret } = ((await (await owner("/auth/totp/enrol", {}, { cookie: aal1 })).json()) as { data: { secret: string } }).data
+    await env.DB.prepare("UPDATE sessions SET expires_at = expires_at - 3600000, absolute_expires_at = absolute_expires_at - 3600000, created_at = created_at - 3600000 WHERE user_id = ?").bind(id).run()
+    const before = (await row(id)).results
+    const verify = async () => owner("/auth/totp/verify", { code: await hotp(secret, stepAt(Date.now())) }, { cookie: aal1 })
+    const res = await verify()
+    expect(res.status).toBe(200)
+    const set = res.headers.get("set-cookie")!
+    expect(set).toMatch(/^dev_ge_owner=[A-Za-z0-9_-]{43}; Path=\/; HttpOnly; SameSite=Lax; Max-Age=(\d+)$/)
+    expect(Number(/Max-Age=(\d+)/.exec(set)![1])).toBeLessThanOrEqual(11 * 3600)
+    expect(cookieOf(res)).not.toBe(aal1)
+    expect((await ownerGet("/auth/me", aal1)).status).toBe(401)
+    expect((await ownerGet("/auth/me", cookieOf(res))).status).toBe(200)
+    expect((await row(id)).results).toEqual([{ ...before[0]!, aal: "aal2" }])
+    expect((await verify()).status).toBe(401)
+  })
+
+  it("recovery code: the same", async () => {
+    const a = await enrolled("keras-pulih@contoh.test")
+    const aal1 = await ownerLogin("keras-pulih@contoh.test")
+    const res = await owner("/auth/totp/recovery", { code: a.codes[0] }, { cookie: aal1 })
+    expect(res.status).toBe(200)
+    expect((await ownerGet("/auth/me", aal1)).status).toBe(401)
+    expect((await ownerGet("/auth/me", cookieOf(res))).status).toBe(200)
+  })
+
+  it("signing in again on the same browser ends the console session it carried; another browser's stays", async () => {
+    const a = await enrolled("keras-ulang@contoh.test")
+    await ownerLogin("keras-ulang@contoh.test")
+    expect((await ownerGet("/auth/me", a.cookie)).status).toBe(200)
+    await ownerLogin("keras-ulang@contoh.test", { cookie: a.cookie })
+    expect((await ownerGet("/auth/me", a.cookie)).status).toBe(401)
+  })
+})
+
+describe("SEC-A07: at most 10 emails to one address in 24 hours", () => {
+  const T = Date.now()
+  it.each(["signup", "reset", "change"] as const)("%s", async (kind) => {
+    const target = `keras-banjir-${kind}@contoh.test`
+    // The email change: several free accounts aim at one mailbox.
+    const users = kind === "change" ? await Promise.all([0, 1, 2, 3].map((i) => appUser(`keras-pengirim${i}@contoh.test`))) : []
+    if (kind === "reset") await appUser(target)
+    const send = (i: number, now: number, network = ip()) =>
+      kind === "signup" ? requestSignupOtp(env, { email: target, ipHash: network, origin: APP, now }) : kind === "reset" ? requestPasswordReset(env, { email: target, ipHash: network, origin: APP, now }) : requestEmailChange(env, users[i % 4]!.id, { email: target, password: PASSWORD }, network, now)
+    const mails = async () => count("SELECT COUNT(*) AS n FROM email_outbox WHERE to_email_hash = ? AND template_id IN ('signup_otp', 'password_reset', 'email_change_otp')", await hashOf(target))
+    for (let i = 0; i < 10; i++) expect(await outcomes([send(i, T + i * 16 * MIN)]), `${kind} ${i + 1}`).toEqual(["ok"])
+    const refused = (await send(10, T + 170 * MIN).catch((e: unknown) => e)) as AppError
+    expect(refused.status).toBe(429)
+    expect(refused.userMessage).toBe(`Terlalu banyak permintaan ${kind === "reset" ? "tautan" : "kode"}. Coba lagi dalam 22 jam.`)
+    expect(await mails()).toBe(10)
+    expect(await outcomes([send(11, T + 24 * HOUR + 1)])).toEqual(["ok"])
+  })
+
+  it("the email change counts in the network's 10 an hour too", async () => {
+    const network = ip()
+    for (let i = 0; i < 10; i++) await requestSignupOtp(env, { email: `keras-net${i}@contoh.test`, ipHash: network, origin: APP, now: T })
+    const u = await appUser("keras-net-ubah@contoh.test")
+    expect(await outcomes([requestEmailChange(env, u.id, { email: "keras-net-baru@contoh.test", password: PASSWORD }, network, T)])).toEqual([429])
+  })
+})
+
+describe("SEC-A08: a Turnstile token counts only on the host it was solved on", () => {
+  const siteverify = (body: unknown) => (async () => Response.json(body)) as unknown as typeof fetch
+  it("another host's token is refused; the test secrets answer example.com and still pass", async () => {
+    const check = (hostname: unknown, host = "owner.geraiexpress.com", secret = "0x4AAAAAAA-secret") => verifyTurnstile(secret, "t", null, host, siteverify({ success: true, hostname }))
+    expect(await check("owner.geraiexpress.com")).toBe(true)
+    expect(await check("OWNER.geraiexpress.com.")).toBe(true)
+    for (const other of ["app.geraiexpress.com", "app-staging.geraiexpress.com", "toko.geraimitra.com", "", undefined]) expect(await check(other), String(other)).toBe(false)
+    expect(await check("example.com", "app.geraiexpress.com", "1x0000000000000000000000000000000AA")).toBe(true)
+    expect(await check("example.com")).toBe(false)
+    expect(await verifyTurnstile("0x4AAAAAAA-secret", "t", null, "a.test", siteverify({ success: false, hostname: "a.test" }))).toBe(false)
+  })
+
+  it("the host comes from the request: a gerai's own domain and a port work", async () => {
+    const live = { GX_ENV: "production", TURNSTILE_SITE_KEY: "0x4AAAAAAA-site", TURNSTILE_SECRET_KEY: "0x4AAAAAAA-secret" } as unknown as Env
+    const spy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({ success: true, hostname: "kirim.toko-contoh.test" }))
+    try {
+      expect(await checkTurnstile(live, "t", new Request("https://kirim.toko-contoh.test/kirim", { method: "POST" }))).toBe(true)
+      expect(await checkTurnstile(live, "t", new Request("https://kirim.toko-contoh.test:8787/", { method: "POST" }))).toBe(true)
+      expect(await checkTurnstile(live, "t", new Request("https://app.geraiexpress.com/api/app/auth/login", { method: "POST" }))).toBe(false)
+    } finally {
+      spy.mockRestore()
+    }
+  })
+})
+
+describe("SEC-A09: passwords that are easy to guess", () => {
+  it("refuses blanks, brand words and the most common ones", () => {
+    for (const bad of [" \t \t \t \t", "        ", "        ".replace(/ /g, "\u00a0"), "11223344", "87654321", "qwerty123", "admin123", "bismillah", "Indonesia", "rahasia123", "Rahasia-123", "sayangku", "iloveyou", "persib1933", "123sayang", "1q2w3e4r"]) expect(passwordProblem(bad), JSON.stringify(bad)).toBe("Kata sandi terlalu mudah ditebak.")
+    for (const brand of ["geraiexpress", "Gerai Express 2026!", "mengantar123", "toko-geraimitra-1"]) expect(passwordProblem(brand), brand).toMatch(/nama GeraiExpress, GeraiMitra, atau Mengantar/)
+    for (const good of ["rahasia-gerai-2026", "sandi-kuat-baru-1", "kucing makan 7 ikan", "Tebet-Barat-14b"]) expect(passwordProblem(good), good).toBeNull()
+  })
+
+  it("an account that already has such a password still signs in", async () => {
+    const id = crypto.randomUUID()
+    await env.DB.prepare("INSERT INTO users (id, email, name, password_hash, status, email_verified_at, password_changed_at, created_at, updated_at) VALUES (?, 'keras-lama@contoh.test', 'Lama', ?, 'active', 1, 1, 1, 1)").bind(id, await hashPassword("rahasia123", env.AUTH_SESSION_PEPPER)).run()
+    expect((await app("/auth/login", { email: "keras-lama@contoh.test", password: "rahasia123", turnstileToken: "ok" })).status).toBe(200)
+  })
+})
+
+describe("SEC-A10: the API reference page", () => {
+  it("runs one pinned script, checked by its hash, and is never framed", async () => {
+    const r = await exports.default.fetch(`${APP}/api/v1/docs`)
+    const csp = r.headers.get("content-security-policy")!
+    const script = /script-src ([^;]*);/.exec(csp)![1]!
+    expect(script).toBe("https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.25.0/dist/browser/standalone.js")
+    expect(csp).toContain("frame-ancestors 'none'")
+    expect([r.headers.get("x-content-type-options"), r.headers.get("referrer-policy"), r.headers.get("x-frame-options")]).toEqual(["nosniff", "no-referrer", "DENY"])
+    expect(await r.text()).toMatch(new RegExp(`<script src="${script.replaceAll(".", "\\.")}" integrity="sha384-[A-Za-z0-9+/]{64}" crossorigin="anonymous"></script>`))
+  })
+})
+
+describe("SEC-A11: only the request that used up the token has an effect", () => {
+  /** `env` whose database runs `before` right before the first batch that contains the given statement. */
+  function racing(match: string, before: () => Promise<unknown>) {
+    let done = false
+    const texts = new WeakMap<object, string>()
+    const DB = new Proxy(env.DB, {
+      get(db, key) {
+        if (key === "prepare") return (sql: string) => {
+          const st = db.prepare(sql)
+          const bind = st.bind.bind(st)
+          st.bind = (...v: unknown[]) => {
+            const b = bind(...v)
+            texts.set(b, sql)
+            return b
+          }
+          return st
+        }
+        if (key === "batch") return async (stmts: D1PreparedStatement[]) => {
+          if (!done && stmts.some((x) => texts.get(x)?.includes(match))) {
+            done = true
+            await before()
+          }
+          return db.batch(stmts)
+        }
+        const v = Reflect.get(db, key) as unknown
+        return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(db) : v
+      },
+    })
+    return { ...env, DB } as unknown as Env
+  }
+  const live = (userId: string) => count("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND revoked_at IS NULL", userId)
+  const passwordOf = async (id: string) => (await env.DB.prepare("SELECT password_hash FROM users WHERE id = ?").bind(id).first<{ password_hash: string }>())!.password_hash
+
+  it("reset link: used or expired in between changes no password and ends no session", async () => {
+    for (const end of ["consumed_at = 5", "expires_at = 5"]) {
+      const email = `keras-reset-${end.slice(0, 7)}@contoh.test`
+      const u = await appUser(email)
+      const now = Date.now()
+      await requestPasswordReset(env, { email, ipHash: ip(), origin: APP, now })
+      const token = (await mailTo("password_reset", email)).link.split("#")[1]
+      const before = [await live(u.id), await passwordOf(u.id)]
+      await throttle.lock(env.DB, `login-lock:${await hashOf(email)}`, now + HOUR, now).run()
+      const e = racing("UPDATE password_resets SET consumed_at", () => env.DB.prepare(`UPDATE password_resets SET ${end} WHERE user_id = ?`).bind(u.id).run())
+      expect(await refusal(resetPassword(e, { token, password: "sandi-baru-kuat-2", now })), end).toBe("RESET_INVALID")
+      expect([await live(u.id), await passwordOf(u.id)]).toEqual(before)
+      expect(await throttle.lockedUntil(env.DB, `login-lock:${await hashOf(email)}`, now)).toBe(now + HOUR)
+    }
+  })
+
+  it("email change: the losing one of two browsers ends no session of the winner; a replaced code changes nothing", async () => {
+    for (const end of ["consumed_at = 5", "expires_at = 5"]) {
+      const tag = end.slice(0, 7)
+      const u = await appUser(`keras-kode-${tag}@contoh.test`)
+      const now = Date.now()
+      const { otpId } = await requestEmailChange(env, u.id, { email: `keras-kode-baru-${tag}@contoh.test`, password: PASSWORD }, ip(), now)
+      const { code } = await mailTo("email_change_otp", `keras-kode-baru-${tag}@contoh.test`)
+      const before = await live(u.id)
+      expect(before).toBeGreaterThan(0)
+      const e = racing("UPDATE users SET email", () => env.DB.prepare(`UPDATE email_otps SET ${end} WHERE id = ?`).bind(otpId).run())
+      expect(await refusal(confirmEmailChange(e, u.id, "sesi-lain", { otpId, code }, ip(), now)), end).toBe("OTP_INVALID")
+      expect(await live(u.id)).toBe(before)
+      expect((await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(u.id).first<{ email: string }>())!.email).toBe(`keras-kode-${tag}@contoh.test`)
+    }
+  })
+
+  it("sign-up ticket and invitation that expire in between create no account and no membership", async () => {
+    const now = Date.now()
+    const { otpId } = await requestSignupOtp(env, { email: "keras-tiket@contoh.test", ipHash: ip(), origin: APP, now })
+    const { ticket } = await verifySignupOtp(env, { otpId, code: (await mailTo("signup_otp", "keras-tiket@contoh.test")).code, ipHash: ip(), now })
+    const late = racing("SET ticket_hash = NULL", () => env.DB.prepare("UPDATE email_otps SET ticket_expires_at = 5 WHERE id = ?").bind(otpId).run())
+    expect(await refusal(completeSignup(late, { ticket, name: "Ani", password: "sandi-baru-kuat-2", device: device(), now }))).toBe("SIGNUP_TICKET_INVALID")
+
+    const o = await appUser("keras-undang2@contoh.test")
+    await env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('keras-t2', 'keras-t2', 'Keras', 'active', 1, 1)").run()
+    await createInvitation(env, { tenantId: "keras-t2", tenantName: "Keras", inviterId: o.id, inviterName: "Ani", email: "keras-telat@contoh.test", origin: APP, now })
+    const token = (await mailTo("kasir_invite", "keras-telat@contoh.test")).link.split("#")[1]
+    const e = racing("UPDATE invitations SET consumed_at", () => env.DB.prepare("UPDATE invitations SET expires_at = 5 WHERE tenant_id = 'keras-t2'").run())
+    expect(await refusal(acceptInvitation(e, { token, name: "Budi", password: "sandi-baru-kuat-2", device: device(), now, ipHash: ip(), origin: APP }))).toBe("INVITE_INVALID")
+    expect(await count("SELECT COUNT(*) AS n FROM users WHERE email IN ('keras-tiket@contoh.test', 'keras-telat@contoh.test')")).toBe(0)
+    expect(await count("SELECT COUNT(*) AS n FROM tenant_members WHERE tenant_id = 'keras-t2'")).toBe(0)
+  })
+})
+
+describe("SEC-A12: a reset request does the same work for every address", () => {
+  it("same statements and the same number of batches with and without an account; no row and no mail without one", async () => {
+    await appUser("keras-ada@contoh.test")
+    const trace = async (email: string) => {
+      const seen: string[] = []
+      const DB = new Proxy(env.DB, {
+        get(db, key) {
+          if (key === "prepare") return (sql: string) => (seen.push(sql), db.prepare(sql))
+          if (key === "batch") return (s: D1PreparedStatement[]) => (seen.push(`batch ${s.length}`), db.batch(s))
+          return Reflect.get(db, key)
+        },
+      })
+      await requestPasswordReset({ ...env, DB } as unknown as Env, { email, ipHash: ip(), origin: APP, now: Date.now() })
+      return seen
+    }
+    const known = await trace("keras-ada@contoh.test")
+    const rows = () => count("SELECT (SELECT COUNT(*) FROM password_resets) + (SELECT COUNT(*) FROM email_outbox) AS n")
+    const before = await rows()
+    expect(await trace("keras-tiada@contoh.test")).toEqual(known)
+    expect(await rows()).toBe(before)
+    expect(known.at(-1)).toBe("batch 3")
+  })
+})

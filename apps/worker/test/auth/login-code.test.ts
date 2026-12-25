@@ -26,7 +26,7 @@ const INVALID = { status: 400, code: "OTP_INVALID", message: "Kode salah atau su
 let n = 0
 /** A fresh IP per call unless a test counts per IP. */
 const ip = () => `ip-${++n}`
-const device = (hash = "dev-1"): DeviceInput => ({ hash, legacyHash: null, userAgent: UA })
+const device = (hash = "dev-1"): DeviceInput => ({ hash, userAgent: UA })
 const hashOf = (email: string) => emailHash(env.AUTH_SESSION_PEPPER, email)
 const count = async (sql: string, ...params: unknown[]) => (await env.DB.prepare(sql).bind(...params).first<{ n: number }>())!.n
 const codesOf = async (email: string) => count("SELECT COUNT(*) AS n FROM login_codes WHERE email_hash = ?", await hashOf(email))
@@ -212,14 +212,14 @@ describe("an account that changes between the mail and the code", () => {
     await requestPasswordReset(env, { email: "kode-ganti@contoh.test", ipHash: ip(), origin: APP, now: T0 + 4 })
     const mail = await env.DB.prepare("SELECT payload_encrypted FROM email_outbox WHERE template_id = 'password_reset' AND to_email_hash = ?").bind(await hashOf("kode-ganti@contoh.test")).first<{ payload_encrypted: string }>()
     const { link } = JSON.parse(await decryptString(env.KEK_SECRET, mail!.payload_encrypted, "email")) as { link: string }
-    await resetPassword(env, { token: link.split("/atur-sandi/")[1], password: PASSWORD, now: T0 + 5 })
+    await resetPassword(env, { token: link.split("/atur-sandi#")[1], password: PASSWORD, now: T0 + 5 })
     expect(await refusal(verify(c2.codeId, c2.code, T0 + 6))).toEqual(INVALID)
 
     const c3 = await sent("kode-ganti@contoh.test", T0 + 7)
     const { otpId } = await requestEmailChange(env, a.id, { email: "kode-pindah@contoh.test", password: PASSWORD }, ip(), T0 + 8)
     const otp = await env.DB.prepare("SELECT payload_encrypted FROM email_outbox WHERE template_id = 'email_change_otp' AND to_email_hash = ?").bind(await hashOf("kode-pindah@contoh.test")).first<{ payload_encrypted: string }>()
     const { code } = JSON.parse(await decryptString(env.KEK_SECRET, otp!.payload_encrypted, "email")) as { code: string }
-    await confirmEmailChange(env, a.id, "", { otpId, code }, T0 + 9)
+    await confirmEmailChange(env, a.id, "", { otpId, code }, ip(), T0 + 9)
     expect(await refusal(verify(c3.codeId, c3.code, T0 + 10))).toEqual(INVALID)
 
     expect((await verify(theirs.codeId, theirs.code, T0 + 11)).userId).toBe(bystander.id)
@@ -330,8 +330,8 @@ describe("the session a code opens", () => {
       return JSON.parse(await decryptString(env.KEK_SECRET, row!.payload_encrypted, "email")) as { link: string; code: string }
     }
     await createInvitation(env, { tenantId: "kode-u", tenantName: "Gerai Kode", inviterId: owner.id, inviterName: "Ani", email: "kode-diundang@contoh.test", origin: APP, now: Date.now() })
-    const token = (await mailed("kasir_invite", "kode-diundang@contoh.test")).link.split("/undangan/")[1]
-    expect((await post(`/auth/invitations/${token}/accept`, { name: "Budi", password: "sandi-undangan-3" }, { cookie: carried[0].cookie })).status).toBe(201)
+    const token = (await mailed("kasir_invite", "kode-diundang@contoh.test")).link.split("/undangan#")[1]
+    expect((await post("/auth/invitations/accept", { token: token, name: "Budi", password: "sandi-undangan-3" }, { cookie: carried[0].cookie })).status).toBe(201)
     expect(await sessionsOf(carried[0].id)).toBe(0)
 
     const email = "kode-daftar@contoh.test"

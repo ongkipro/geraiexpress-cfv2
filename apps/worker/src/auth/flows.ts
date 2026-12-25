@@ -20,7 +20,9 @@ export const OTP_MAX_WRONG = 5
 export const OTP_LOCK_MS = 15 * 60_000
 export const OTP_PER_EMAIL = { limit: 3, windowMs: 15 * 60_000 }
 export const OTP_PER_IP = { limit: 10, windowMs: 3600_000 }
-/** A second limit for the emails that open an existing account: a reset link or a sign-in code. */
+/** Checks of an emailed or authenticator code from one network, whatever the address; each kind of code counts by itself. */
+export const CODE_CHECKS_PER_IP = { limit: 30, windowMs: 15 * 60_000 }
+/** A second limit per address for every email anyone can ask for: a code or a reset link. */
 export const MAIL_PER_EMAIL_DAY = { limit: 10, windowMs: 24 * 3600_000 }
 export const TICKET_TTL_MS = 30 * 60_000
 export const RESET_TTL_MS = 30 * 60_000
@@ -64,6 +66,73 @@ export function waitText(ms: number): string {
   return hours < 24 ? `${hours} jam` : `${Math.ceil(ms / 86_400_000)} hari`
 }
 
+/** The hour and day limits of an email outlast "15 menit", so this message names the real wait. */
+export const sendWait = (what: "tautan" | "kode", ms: number) =>
+  new AppError(429, "TOO_MANY_ATTEMPTS", `Terlalu banyak permintaan ${what}. Coba lagi dalam ${waitText(ms)}.`, {}, { "retry-after": String(Math.ceil(ms / 1000)) })
+
+/** Counts one email per network; the wait when it is refused, else null. One budget for all kinds: they leave from one sender. */
+export async function networkSend(db: D1Database, ipHash: string, now: number): Promise<number | null> {
+  const r = await throttle.hit(db, `otp-send-ip:${ipHash}`, OTP_PER_IP.limit, OTP_PER_IP.windowMs, now)
+  return r.allowed ? null : r.retryAfterMs
+}
+
+/**
+ * Counts one email of this kind to an address: 3 in 15 minutes (`quarterKey` may count another subject) and 10 in 24
+ * hours. The wait when it is refused, else null. A request the day limit refuses does not use up the 15-minute one.
+ */
+export async function addressSend(db: D1Database, kind: string, eh: string, now: number, quarterKey = `${kind}:${eh}`): Promise<number | null> {
+  const day = await throttle.full(db, `${kind}-day:${eh}`, MAIL_PER_EMAIL_DAY.limit, MAIL_PER_EMAIL_DAY.windowMs, now)
+  if (day !== null) return day
+  const quarter = await throttle.hit(db, quarterKey, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, now)
+  if (!quarter.allowed) return quarter.retryAfterMs
+  const perDay = await throttle.hit(db, `${kind}-day:${eh}`, MAIL_PER_EMAIL_DAY.limit, MAIL_PER_EMAIL_DAY.windowMs, now)
+  return perDay.allowed ? null : perDay.retryAfterMs
+}
+
+/** Counts one code check of a network; refuses when it made too many. */
+export async function limitCodeChecks(db: D1Database, kind: "signup" | "email-change" | "totp", ipHash: string, now: number): Promise<void> {
+  const r = await throttle.hit(db, `${kind}-verify-ip:${ipHash}`, CODE_CHECKS_PER_IP.limit, CODE_CHECKS_PER_IP.windowMs, now)
+  if (!r.allowed) throw tooMany(r.retryAfterMs)
+}
+
+/**
+ * Checks a 6-digit code of `email_otps`. One batch takes a try of the code and of its owner's budget before the
+ * comparison, or neither: however many guesses arrive at once, no more than five are compared; the fifth wrong one
+ * locks for 15 minutes. The right code gives its own try back. Using the code up is the caller's next statement.
+ */
+export async function checkEmailOtp(env: AuthEnv, input: { otpId: string; purpose: "signup" | "email_change"; code: string; subject: string; wrongKey: string; lockKey: string; now: number; invalid: () => AppError }): Promise<{ email_encrypted: string }> {
+  const { now } = input
+  const tries: throttle.Tries = { key: input.wrongKey, lockKey: input.lockKey, limit: OTP_MAX_WRONG, windowMs: OTP_LOCK_MS }
+  const locked = await throttle.lockedUntil(env.DB, tries.lockKey, now)
+  if (locked) throw tooMany(locked - now)
+  const [slot, counted] = await env.DB.batch<{ code_hash: string; email_encrypted: string; count: number }>([
+    env.DB.prepare(
+      `UPDATE email_otps SET attempts = attempts + 1
+       WHERE id = ?1 AND purpose = ?2 AND ${input.purpose === "signup" ? "email_hash" : "user_id"} = ?3 AND consumed_at IS NULL AND expires_at > ?4 AND attempts < ${OTP_MAX_WRONG}
+         AND NOT EXISTS (SELECT 1 FROM auth_throttle WHERE (key = ?5 AND count >= ${OTP_MAX_WRONG} AND window_started_at > ?4 - ${OTP_LOCK_MS}) OR (key = ?6 AND locked_until > ?4))
+       RETURNING code_hash, email_encrypted`,
+    ).bind(input.otpId, input.purpose, input.subject, now, tries.key, tries.lockKey),
+    throttle.hitIfChanged(env.DB, tries.key, tries.windowMs, now),
+  ])
+  const taken = slot?.results[0]
+  if (!taken) {
+    const wait = await throttle.full(env.DB, tries.key, tries.limit, tries.windowMs, now)
+    throw wait ? tooMany(wait) : input.invalid()
+  }
+  if ((await tokenHash(env.AUTH_SESSION_PEPPER, "otp", `${input.otpId}:${input.code}`)) === taken.code_hash) {
+    await throttle.refund(env.DB, tries.key).run()
+    return taken
+  }
+  const last = (counted?.results[0]?.count ?? 0) >= tries.limit
+  if (last) await throttle.triesLock(env.DB, tries, now).run()
+  emit("auth.otp", { outcome: last ? "locked" : "wrong" }, {}, { env: env.GX_ENV, now })
+  throw last ? tooMany(OTP_LOCK_MS) : input.invalid()
+}
+
+/** A statement that must change a row makes the next one fail on a NOT NULL column when it did not: D1 then rolls the
+ *  whole batch back, so only the request that used up the token has any effect. True for that failure. */
+export const lostTheToken = (err: unknown, column: string) => String(err).includes(`NOT NULL constraint failed: ${column}`)
+
 /**
  * An address that bounced before is told now, not silently dropped by the mailer (spec 12 §3). Call it before any account
  * lookup: a known and an unknown address then get the same answer.
@@ -80,12 +149,12 @@ export async function requestSignupOtp(env: AuthEnv, input: { email: unknown; ip
   const email = validEmail(input.email)
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
   // The IP and the lock first: a request they refuse sends nothing and must not use up the address's own limit.
-  const perIp = await throttle.hit(env.DB, `otp-send-ip:${input.ipHash}`, OTP_PER_IP.limit, OTP_PER_IP.windowMs, input.now)
-  if (!perIp.allowed) throw tooMany(perIp.retryAfterMs)
+  const network = await networkSend(env.DB, input.ipHash, input.now)
+  if (network !== null) throw sendWait("kode", network)
   const locked = await throttle.lockedUntil(env.DB, `otp-lock:${eh}`, input.now)
   if (locked) throw tooMany(locked - input.now)
-  const perEmail = await throttle.hit(env.DB, `otp-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
-  if (!perEmail.allowed) throw tooMany(perEmail.retryAfterMs)
+  const address = await addressSend(env.DB, "otp-send", eh, input.now)
+  if (address !== null) throw sendWait("kode", address)
   await refuseSuppressed(env, eh)
   const otpId = crypto.randomUUID()
   const expiresAt = input.now + OTP_TTL_MS
@@ -113,37 +182,23 @@ export async function requestSignupOtp(env: AuthEnv, input: { email: unknown; ip
 }
 
 /** Verifies the 6-digit code; 5 wrong entries lock this email's OTP for 15 min. Returns a single-use ticket. */
-export async function verifySignupOtp(env: AuthEnv, input: { otpId: unknown; code: unknown; now: number }): Promise<{ ticket: string }> {
+export async function verifySignupOtp(env: AuthEnv, input: { otpId: unknown; code: unknown; ipHash: string; now: number }): Promise<{ ticket: string }> {
   const otpId = typeof input.otpId === "string" ? input.otpId : ""
   const code = typeof input.code === "string" ? input.code.trim() : ""
   const invalid = () => new AppError(400, "OTP_INVALID", "Kode salah atau sudah kedaluwarsa. Periksa email Anda atau minta kode baru.", { code: "Kode tidak cocok." })
   if (!/^[0-9a-f-]{36}$/.test(otpId) || !/^\d{6}$/.test(code)) throw invalid()
-  const row = await env.DB.prepare("SELECT id, email_hash, code_hash, attempts, expires_at, consumed_at FROM email_otps WHERE id = ? AND purpose = 'signup'")
-    .bind(otpId)
-    .first<{ id: string; email_hash: string; code_hash: string; attempts: number; expires_at: number; consumed_at: number | null }>()
+  await limitCodeChecks(env.DB, "signup", input.ipHash, input.now)
+  const row = await env.DB.prepare("SELECT email_hash FROM email_otps WHERE id = ? AND purpose = 'signup'").bind(otpId).first<{ email_hash: string }>()
   if (!row) throw invalid()
-  const lockKey = `otp-lock:${row.email_hash}`
-  const locked = await throttle.lockedUntil(env.DB, lockKey, input.now)
-  if (locked) throw tooMany(locked - input.now)
-  if (row.consumed_at !== null || input.now >= row.expires_at) throw invalid()
-  const expected = await tokenHash(env.AUTH_SESSION_PEPPER, "otp", `${otpId}:${code}`)
-  if (expected !== row.code_hash) {
-    // Atomic per-email counter (shared by every open code of this address, safe under concurrency).
-    const wrong = await throttle.hit(env.DB, `otp-wrong:${row.email_hash}`, OTP_MAX_WRONG - 1, OTP_LOCK_MS, input.now)
-    const stmts = [env.DB.prepare("UPDATE email_otps SET attempts = attempts + 1 WHERE id = ?").bind(otpId)]
-    if (!wrong.allowed) stmts.push(throttle.lock(env.DB, lockKey, input.now + OTP_LOCK_MS, input.now), throttle.clear(env.DB, `otp-wrong:${row.email_hash}`))
-    await env.DB.batch(stmts)
-    emit("auth.otp", { outcome: wrong.allowed ? "wrong" : "locked" }, {}, { env: env.GX_ENV, now: input.now })
-    if (!wrong.allowed) throw tooMany(OTP_LOCK_MS)
-    throw invalid()
-  }
+  // One budget per email, shared by every open code of this address.
+  await checkEmailOtp(env, { otpId, purpose: "signup", code, subject: row.email_hash, wrongKey: `otp-wrong:${row.email_hash}`, lockKey: `otp-lock:${row.email_hash}`, now: input.now, invalid })
   const ticket = newToken()
   const consumed = await env.DB.prepare(
-    "UPDATE email_otps SET consumed_at = ?1, ticket_hash = ?2, ticket_expires_at = ?3 WHERE id = ?4 AND consumed_at IS NULL RETURNING id",
+    "UPDATE email_otps SET consumed_at = ?1, ticket_hash = ?2, ticket_expires_at = ?3 WHERE id = ?4 AND consumed_at IS NULL AND expires_at > ?1 RETURNING id",
   )
     .bind(input.now, await tokenHash(env.AUTH_SESSION_PEPPER, "ticket", ticket), input.now + TICKET_TTL_MS, otpId)
     .first()
-  if (!consumed) throw invalid() // replay of an already-consumed code
+  if (!consumed) throw invalid() // used by another request, or replaced by a newer code, in between
   emit("auth.otp", { outcome: "verified" }, {}, { env: env.GX_ENV, now: input.now })
   return { ticket }
 }
@@ -168,7 +223,7 @@ export async function completeSignup(
   const session = await createSession(env, { userId, ctx: "app", activeTenantId: null, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now })
   const stmts = [
     // Burn the ticket first: a replay (or a double submit) matches zero rows and the batch fails on the INSERT below.
-    env.DB.prepare("UPDATE email_otps SET ticket_hash = NULL, ticket_expires_at = NULL WHERE id = ? AND ticket_hash = ?").bind(otp.id, th),
+    env.DB.prepare("UPDATE email_otps SET ticket_hash = NULL, ticket_expires_at = NULL WHERE id = ? AND ticket_hash = ? AND ticket_expires_at > ?").bind(otp.id, th, input.now),
     env.DB.prepare(
       `INSERT INTO users (id, email, name, password_hash, status, email_verified_at, password_changed_at, created_at, updated_at)
        SELECT ?1, ?2, ?3, ?4, 'active', ?5, ?5, ?5, ?5 WHERE changes() = 1`,
@@ -200,34 +255,44 @@ export interface LoginResult {
   newDevice: boolean
 }
 
+/**
+ * One password try for an address (login and accepting an invitation share the budget): the try is taken before the
+ * password is compared, the tenth wrong one in 15 minutes locks for 15 minutes. Returns the statements that free the
+ * tries again after the right password.
+ */
+async function tryPassword(env: AuthEnv, input: { eh: string; ipHash: string; now: number; demo?: boolean }, message: string, right: () => Promise<boolean>): Promise<D1PreparedStatement[]> {
+  const { now } = input
+  const tries: throttle.Tries = { key: `login-fail:${input.eh}`, lockKey: `login-lock:${input.eh}`, limit: LOGIN_MAX_FAILS, windowMs: LOGIN_LOCK_MS }
+  const locked = input.demo ? null : await throttle.lockedUntil(env.DB, tries.lockKey, now)
+  if (locked) throw tooMany(locked - now)
+  const ipLimit = await throttle.hit(env.DB, `login-ip:${input.ipHash}`, 50, 15 * 60_000, now)
+  if (!ipLimit.allowed) throw tooMany(ipLimit.retryAfterMs)
+  // The demo password is public: a lock would only close the demo for everyone.
+  const slot = input.demo ? { count: 0 } : await throttle.takeTry(env.DB, tries, now)
+  if ("retryAfterMs" in slot) throw tooMany(slot.retryAfterMs)
+  if (await right()) return input.demo ? [] : throttle.triesBack(env.DB, tries)
+  if (slot.count >= tries.limit) await throttle.triesLock(env.DB, tries, now).run()
+  emit("auth.otp", { outcome: "login_failed" }, {}, { env: env.GX_ENV, now })
+  throw new AppError(401, "LOGIN_FAILED", message)
+}
+
 /** Password login for a host context. Super Admin TOTP (aal2) is enforced by TASK-106 on the owner host. */
 export async function login(
   env: AuthEnv,
   input: { email: unknown; password: unknown; ctx: HostContextName; ipHash: string; device: DeviceInput; origin: string; now: number; isSuperAdmin?: (userId: string) => Promise<boolean> },
 ): Promise<LoginResult> {
   const email = validEmail(input.email)
-  const demo = isDemoEmail(email)
   const password = typeof input.password === "string" ? input.password : ""
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
-  const lockKey = `login-lock:${eh}`
-  if (!demo) {
-    const locked = await throttle.lockedUntil(env.DB, lockKey, input.now)
-    if (locked) throw tooMany(locked - input.now)
-  }
-  const ipLimit = await throttle.hit(env.DB, `login-ip:${input.ipHash}`, 50, 15 * 60_000, input.now)
-  if (!ipLimit.allowed) throw tooMany(ipLimit.retryAfterMs)
-  const user = await env.DB.prepare("SELECT id, name, password_hash, status FROM users WHERE email = ?").bind(email).first<{ id: string; name: string; password_hash: string; status: string }>()
-  const ok = await verifyPassword(password, env.AUTH_SESSION_PEPPER, user?.password_hash ?? DUMMY_HASH)
-  const allowedHere = user && ok && user.status === "active" && (input.ctx === "app" || (input.isSuperAdmin ? await input.isSuperAdmin(user.id) : false))
-  if (!user || !allowedHere) {
-    if (!demo) {
-      const fails = await throttle.hit(env.DB, `login-fail:${eh}`, LOGIN_MAX_FAILS, LOGIN_LOCK_MS, input.now)
-      if (!fails.allowed) await throttle.lock(env.DB, lockKey, input.now + LOGIN_LOCK_MS, input.now).run()
-    }
-    emit("auth.otp", { outcome: "login_failed" }, {}, { env: env.GX_ENV, now: input.now })
-    throw new AppError(401, "LOGIN_FAILED", "Email atau kata sandi salah.")
-  }
-  return openSession(env, { userId: user.id, email, ctx: input.ctx, device: input.device, origin: input.origin, now: input.now }, [throttle.clear(env.DB, `login-fail:${eh}`)])
+  let userId = ""
+  const triesBack = await tryPassword(env, { eh, ipHash: input.ipHash, now: input.now, demo: isDemoEmail(email) }, "Email atau kata sandi salah.", async () => {
+    const user = await env.DB.prepare("SELECT id, password_hash, status FROM users WHERE email = ?").bind(email).first<{ id: string; password_hash: string; status: string }>()
+    const ok = await verifyPassword(password, env.AUTH_SESSION_PEPPER, user?.password_hash ?? DUMMY_HASH)
+    if (!user || !ok || user.status !== "active" || (input.ctx !== "app" && !(input.isSuperAdmin && (await input.isSuperAdmin(user.id))))) return false
+    userId = user.id
+    return true
+  })
+  return openSession(env, { userId, email, ctx: input.ctx, device: input.device, origin: input.origin, now: input.now }, triesBack)
 }
 
 /**
@@ -305,33 +370,35 @@ export function describeDevice(ua: string | null): string {
 // -------------------------------------------------------------------------------------------------------------
 // Password reset
 
-/** The hour and day limits outlast "15 menit", so this message names the real wait. */
-const resetWait = (ms: number) => new AppError(429, "TOO_MANY_ATTEMPTS", `Terlalu banyak permintaan tautan. Coba lagi dalam ${waitText(ms)}.`, {}, { "retry-after": String(Math.ceil(ms / 1000)) })
-
 /** Always answers the same way (no account enumeration). */
 export async function requestPasswordReset(env: AuthEnv, input: { email: unknown; ipHash: string; origin: string; now: number }): Promise<void> {
   const email = validEmail(input.email)
   if (isDemoEmail(email)) throw new AppError(403, "DEMO_READ_ONLY", DEMO_READ_ONLY_MESSAGE)
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
   // The IP first: a request it refuses sends nothing and must not use up the address's own limit.
-  const perIp = await throttle.hit(env.DB, `otp-send-ip:${input.ipHash}`, OTP_PER_IP.limit, OTP_PER_IP.windowMs, input.now)
-  if (!perIp.allowed) throw resetWait(perIp.retryAfterMs)
-  // A request the day limit refuses must not use up the 15-minute one.
-  const day = await throttle.full(env.DB, `reset-send-day:${eh}`, MAIL_PER_EMAIL_DAY.limit, MAIL_PER_EMAIL_DAY.windowMs, input.now)
-  if (day !== null) throw resetWait(day)
-  const perEmail = await throttle.hit(env.DB, `reset-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
-  if (!perEmail.allowed) throw resetWait(perEmail.retryAfterMs)
-  const perDay = await throttle.hit(env.DB, `reset-send-day:${eh}`, MAIL_PER_EMAIL_DAY.limit, MAIL_PER_EMAIL_DAY.windowMs, input.now)
-  if (!perDay.allowed) throw resetWait(perDay.retryAfterMs)
+  const network = await networkSend(env.DB, input.ipHash, input.now)
+  if (network !== null) throw sendWait("tautan", network)
+  const address = await addressSend(env.DB, "reset-send", eh, input.now)
+  if (address !== null) throw sendWait("tautan", address)
   await refuseSuppressed(env, eh)
-  const user = await env.DB.prepare("SELECT id FROM users WHERE email = ? AND status = 'active'").bind(email).first<{ id: string }>()
-  if (!user) return
+  // The same work for every address: the account is looked up inside the batch, and the last statement writes a row
+  // even when the first two write none. Only the time of those two rows is left to measure.
   const token = newToken()
+  const th = await tokenHash(env.AUTH_SESSION_PEPPER, "reset", token)
   const expiresAt = input.now + RESET_TTL_MS
-  const mail = await enqueueEmailStatement(env, { templateId: "password_reset", toEmail: email, vars: { link: `${input.origin}/atur-sandi/${token}` }, expiresAt, now: input.now })
+  const mail = await enqueueEmailStatement(env, {
+    templateId: "password_reset",
+    toEmail: email,
+    // In the fragment: the browser sends it to no server, so it is in no log and no `Referer`.
+    vars: { link: `${input.origin}/atur-sandi#${token}` },
+    expiresAt,
+    now: input.now,
+    onlyIf: { sql: "EXISTS (SELECT 1 FROM password_resets WHERE token_hash = ?8)", params: [th] },
+  })
   await env.DB.batch([
-    env.DB.prepare("INSERT INTO password_resets (token_hash, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)").bind(await tokenHash(env.AUTH_SESSION_PEPPER, "reset", token), user.id, expiresAt, input.now),
+    env.DB.prepare("INSERT INTO password_resets (token_hash, user_id, expires_at, created_at) SELECT ?1, id, ?2, ?3 FROM users WHERE email = ?4 AND status = 'active'").bind(th, expiresAt, input.now, email),
     mail.statement,
+    env.DB.prepare("UPDATE auth_throttle SET count = count WHERE key = ?").bind(`reset-send-day:${eh}`),
   ])
 }
 
@@ -347,17 +414,21 @@ export async function resetPassword(env: AuthEnv, input: { token: unknown; passw
   if (!row || row.consumed_at !== null || input.now >= row.expires_at) throw invalid()
   const password = validPassword(input.password, row.email)
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, row.email)
-  const results = await env.DB.batch([
-    env.DB.prepare("UPDATE password_resets SET consumed_at = ? WHERE token_hash = ? AND consumed_at IS NULL").bind(input.now, th),
-    env.DB.prepare("UPDATE users SET password_hash = ?1, password_changed_at = ?2, updated_at = ?2 WHERE id = ?3 AND changes() = 1").bind(await hashPassword(password, env.AUTH_SESSION_PEPPER), input.now, row.user_id),
-    revokeOtherSessions(env.DB, row.user_id, null, input.now),
-    // Outstanding reset links die with the password change, and any prior login lockout clears.
-    env.DB.prepare("UPDATE password_resets SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL").bind(input.now, row.user_id),
-    endLoginCodes(env.DB, row.user_id, input.now),
-    throttle.clear(env.DB, `login-fail:${eh}`),
-    throttle.clear(env.DB, `login-lock:${eh}`),
-  ])
-  if ((results[0]?.meta.changes ?? 0) !== 1) throw invalid()
+  const hash = await hashPassword(password, env.AUTH_SESSION_PEPPER)
+  try {
+    await env.DB.batch([
+      env.DB.prepare("UPDATE password_resets SET consumed_at = ?1 WHERE token_hash = ?2 AND consumed_at IS NULL AND expires_at > ?1").bind(input.now, th),
+      env.DB.prepare("UPDATE users SET password_hash = CASE WHEN changes() = 1 THEN ?1 END, password_changed_at = ?2, updated_at = ?2 WHERE id = ?3").bind(hash, input.now, row.user_id),
+      revokeOtherSessions(env.DB, row.user_id, null, input.now),
+      // Outstanding reset links die with the password change, and any prior login lockout clears.
+      env.DB.prepare("UPDATE password_resets SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL").bind(input.now, row.user_id),
+      endLoginCodes(env.DB, row.user_id, input.now),
+      throttle.clear(env.DB, `login-fail:${eh}`),
+      throttle.clear(env.DB, `login-lock:${eh}`),
+    ])
+  } catch (err) {
+    throw lostTheToken(err, "users.password_hash") ? invalid() : err
+  }
 }
 
 // -------------------------------------------------------------------------------------------------------------
@@ -387,7 +458,7 @@ export async function createInvitation(
   const mail = await enqueueEmailStatement(env, {
     templateId: "kasir_invite",
     toEmail: email,
-    vars: { link: `${input.origin}/undangan/${token}`, outletName: input.tenantName, inviterName: input.inviterName },
+    vars: { link: `${input.origin}/undangan#${token}`, outletName: input.tenantName, inviterName: input.inviterName },
     expiresAt,
     now: input.now,
   })
@@ -453,22 +524,13 @@ export async function acceptInvitation(
   const stmts: D1PreparedStatement[] = [
     // One active gerai per account (spec 05 §2): login opens a single gerai and no switcher exists. Decided in this
     // statement, so of two invitations accepted at once one is refused and stays usable.
-    env.DB.prepare(`UPDATE invitations SET consumed_at = ?1, consumed_by = ?2 WHERE token_hash = ?3 AND consumed_at IS NULL AND revoked_at IS NULL AND NOT EXISTS (${otherGerai("?2", "?4")})`),
+    env.DB.prepare(`UPDATE invitations SET consumed_at = ?1, consumed_by = ?2 WHERE token_hash = ?3 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?1 AND NOT EXISTS (${otherGerai("?2", "?4")})`),
   ]
   if (existing) {
-    // Same brute-force guards as `/auth/login`: email lock, per-IP limit, failure counter → lock.
     const eh = await emailHash(env.AUTH_SESSION_PEPPER, row.email)
-    const lockKey = `login-lock:${eh}`
-    const locked = await throttle.lockedUntil(env.DB, lockKey, input.now)
-    if (locked) throw tooMany(locked - input.now)
-    const ipLimit = await throttle.hit(env.DB, `login-ip:${input.ipHash}`, 50, 15 * 60_000, input.now)
-    if (!ipLimit.allowed) throw tooMany(ipLimit.retryAfterMs)
-    const ok = existing.status === "active" && (await verifyPassword(typeof input.password === "string" ? input.password : "", env.AUTH_SESSION_PEPPER, existing.password_hash))
-    if (!ok) {
-      const fails = await throttle.hit(env.DB, `login-fail:${eh}`, LOGIN_MAX_FAILS, LOGIN_LOCK_MS, input.now)
-      if (!fails.allowed) await throttle.lock(env.DB, lockKey, input.now + LOGIN_LOCK_MS, input.now).run()
-      throw new AppError(401, "LOGIN_FAILED", "Kata sandi salah untuk akun dengan email ini.")
-    }
+    const triesBack = await tryPassword(env, { eh, ipHash: input.ipHash, now: input.now }, "Kata sandi salah untuk akun dengan email ini.", async () =>
+      existing.status === "active" && (await verifyPassword(typeof input.password === "string" ? input.password : "", env.AUTH_SESSION_PEPPER, existing.password_hash)))
+    await env.DB.batch(triesBack)
     userId = existing.id
   } else {
     userId = crypto.randomUUID()
@@ -482,13 +544,14 @@ export async function acceptInvitation(
     )
   }
   stmts[0] = stmts[0]!.bind(input.now, userId, row.token_hash, row.tenant_id)
-  // The membership is written only if THIS request consumed the invitation (race-safe single use).
+  // The membership is written only if THIS request consumed the invitation: the statement before it (that one, or the
+  // new account's insert that depends on it) changed one row.
   stmts.push(
     env.DB.prepare(
       `INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at)
-       SELECT ?1, ?2, ?3, 'active', ?4 WHERE EXISTS (SELECT 1 FROM invitations WHERE token_hash = ?5 AND consumed_by = ?2 AND consumed_at = ?4)
+       SELECT ?1, ?2, ?3, 'active', ?4 WHERE changes() = 1
        ON CONFLICT(tenant_id, user_id) DO UPDATE SET role = excluded.role, status = 'active', revoked_at = NULL`,
-    ).bind(row.tenant_id, userId, row.role, input.now, row.token_hash),
+    ).bind(row.tenant_id, userId, row.role, input.now),
   )
   let results: D1Result[]
   try {

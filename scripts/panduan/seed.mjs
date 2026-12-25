@@ -84,8 +84,8 @@ for (const [name, phone, street] of [
 
 await o.call("/members/invitations", { email: kasirEmail })
 const inviteLink = (await mail(kasirEmail, "kasir_invite")).link
-const token = inviteLink.split("/undangan/")[1]
+const token = inviteLink.split("/undangan#")[1]
 const k = jar()
-await k.call(`/auth/invitations/${token}/accept`, { name: "Rudi Hartono", password })
+await k.call("/auth/invitations/accept", { token, name: "Rudi Hartono", password })
 
 console.log(JSON.stringify({ port, slug, ownerEmail, kasirEmail, password, senders }, null, 2))

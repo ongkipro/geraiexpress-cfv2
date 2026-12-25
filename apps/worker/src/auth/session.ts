@@ -1,5 +1,4 @@
 // Server-side sessions (spec 05 §2.2). app.: 7-day rolling, 30-day absolute; owner.: 12 h absolute, no rolling.
-import { sha256Hex } from "../crypto"
 import { tokenHash, newToken, TOKEN_RE } from "./tokens"
 import { cookieName, deviceCookieName, isSecureRequest, readCookie, setDeviceCookie, setSessionCookie, type HostContextName } from "./cookies"
 
@@ -63,11 +62,9 @@ const UNKNOWN_DEVICE = "unknown"
 export interface DeviceInput {
   /** Hash of the random device id in this host's device cookie; a browser without the cookie gets a new id. */
   hash: string
-  /** Hash of the User-Agent, the key of rows written before the cookie existed (`deviceKnown`). */
-  legacyHash: string | null
   /** Readable name in the alert and the session list only; never the identity. */
   userAgent: string | null
-  /** `app.` only: hash of the session this browser still carries; the new sign-in replaces it (a shared counter PC). */
+  /** Hash of the session this browser still carries on this host; the new sign-in replaces it (a shared counter PC). */
   replaces?: string | null
 }
 
@@ -76,18 +73,17 @@ export async function requestDevice(env: Pick<Env, "AUTH_SESSION_PEPPER" | "GX_E
   const secure = isSecureRequest(request, env.GX_ENV)
   const sent = readCookie(request, deviceCookieName(ctx, secure))
   const id = sent && TOKEN_RE.test(sent) ? sent : newToken()
-  const userAgent = request.headers.get("user-agent") || null
   return {
-    hash: await tokenHash(env.AUTH_SESSION_PEPPER, "device-id", id),
-    legacyHash: userAgent ? await sha256Hex(`${env.AUTH_SESSION_PEPPER}:device:${userAgent}`) : null,
-    userAgent,
-    replaces: ctx === "app" ? await sentSession(env, request, secure) : null,
+    // Bound to the host: a device known on `app.` is not known in the console.
+    hash: await tokenHash(env.AUTH_SESSION_PEPPER, `device-id:${ctx}`, id),
+    userAgent: request.headers.get("user-agent") || null,
+    replaces: await sentSession(env, request, ctx, secure),
     cookie: setDeviceCookie(ctx, secure, id),
   }
 }
 
-async function sentSession(env: Pick<Env, "AUTH_SESSION_PEPPER">, request: Request, secure: boolean): Promise<string | null> {
-  const token = readCookie(request, cookieName("app", secure))
+async function sentSession(env: Pick<Env, "AUTH_SESSION_PEPPER">, request: Request, ctx: HostContextName, secure: boolean): Promise<string | null> {
+  const token = readCookie(request, cookieName(ctx, secure))
   return token && TOKEN_RE.test(token) ? tokenHash(env.AUTH_SESSION_PEPPER, "session", token) : null
 }
 
@@ -96,11 +92,9 @@ export function endReplaced(db: D1Database, device: DeviceInput, now: number): D
   return device.replaces ? [revokeSession(db, device.replaces, now)] : []
 }
 
-/** Is this device known? A row keyed by the User-Agent is taken over once, atomically: a second device needs its own. */
+/** Is this device known? Only its own cookie says so; the User-Agent never does (anyone can send the same one). */
 export async function deviceKnown(db: D1Database, userId: string, device: DeviceInput): Promise<boolean> {
-  if (await db.prepare("SELECT 1 FROM known_devices WHERE user_id = ? AND device_hash = ?").bind(userId, device.hash).first()) return true
-  if (!device.legacyHash) return false
-  return (await db.prepare("UPDATE OR IGNORE known_devices SET device_hash = ?1 WHERE user_id = ?2 AND device_hash = ?3 RETURNING 1").bind(device.hash, userId, device.legacyHash).first()) !== null
+  return (await db.prepare("SELECT 1 FROM known_devices WHERE user_id = ? AND device_hash = ?").bind(userId, device.hash).first()) !== null
 }
 
 /** Sign-in: stores the device, or renews the last use of a known one (deleted 12 months after it, spec 05 §2). */
@@ -146,15 +140,35 @@ export async function readSession(
   return { session: { row, user: { id: r.user_id, email, name, phone, status } }, setCookie }
 }
 
+/**
+ * After the second factor: a new token takes over the session with `aal2` and the old one ends, so a copy of the cookie
+ * from before the second factor opens nothing. Device, start and absolute expiry stay. The second statement writes no
+ * row when the old session has already ended.
+ */
+export async function rotateSession(env: Pick<Env, "DB" | "AUTH_SESSION_PEPPER">, row: SessionRow, now: number): Promise<{ token: string; hash: string; statements: [D1PreparedStatement, D1PreparedStatement]; maxAgeSeconds: number }> {
+  const token = newToken()
+  const hash = await tokenHash(env.AUTH_SESSION_PEPPER, "session", token)
+  return {
+    token,
+    hash,
+    statements: [
+      revokeSession(env.DB, row.token_hash, now),
+      env.DB.prepare(
+        `INSERT INTO sessions (token_hash, user_id, host_context, active_tenant_id, aal, totp_verified_at, device_hash, user_agent, created_at, last_seen_at, expires_at, absolute_expires_at)
+         SELECT ?1, user_id, host_context, active_tenant_id, 'aal2', ?2, device_hash, user_agent, created_at, ?2, expires_at, absolute_expires_at FROM sessions WHERE token_hash = ?3 AND changes() = 1`,
+      ).bind(hash, now, row.token_hash),
+    ],
+    maxAgeSeconds: Math.floor((row.expires_at - now) / 1000),
+  }
+}
+
 export function revokeSession(db: D1Database, hash: string, now: number): D1PreparedStatement {
   return db.prepare("UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL").bind(now, hash)
 }
 
-/** Ends the open sign-in codes of a user (spec 05 §2): part of the batch of a password, email or role change.
- *  `usedOtp`: only when that same batch used up this email OTP. */
-export function endLoginCodes(db: D1Database, userId: string, now: number, usedOtp?: string): D1PreparedStatement {
-  const sql = "UPDATE login_codes SET revoked_at = ?1 WHERE user_id = ?2 AND consumed_at IS NULL AND revoked_at IS NULL"
-  return usedOtp ? db.prepare(`${sql} AND EXISTS (SELECT 1 FROM email_otps WHERE id = ?3 AND consumed_at = ?1)`).bind(now, userId, usedOtp) : db.prepare(sql).bind(now, userId)
+/** Ends the open sign-in codes of a user (spec 05 §2): part of the batch of a password, email or role change. */
+export function endLoginCodes(db: D1Database, userId: string, now: number): D1PreparedStatement {
+  return db.prepare("UPDATE login_codes SET revoked_at = ?1 WHERE user_id = ?2 AND consumed_at IS NULL AND revoked_at IS NULL").bind(now, userId)
 }
 
 /** Revokes every live session of a user except `keepHash` (password reset/change, spec 05 §2). */

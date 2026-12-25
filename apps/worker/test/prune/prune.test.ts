@@ -145,7 +145,7 @@ describe("retention of emails, invitations and known devices", () => {
       env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES ('rt-dev', ?, 'gerai_admin', 'active', 1)").bind(u.id),
     ])
     const signIn = (at: number, hash = "rt-hp") =>
-      login(env, { email: "retensi.perangkat@contoh.test", password: "pemilik-kuat-1", ctx: "app", ipHash: "rt-ip", device: { hash, legacyHash: null, userAgent: null }, origin: "http://app.geraiexpress.localhost:8787", now: at })
+      login(env, { email: "retensi.perangkat@contoh.test", password: "pemilik-kuat-1", ctx: "app", ipHash: "rt-ip", device: { hash, userAgent: null }, origin: "http://app.geraiexpress.localhost:8787", now: at })
     const alerts = async () => (await env.DB.prepare("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'security_alert'").first<{ n: number }>())!.n
     const device = (h = "rt-hp") => env.DB.prepare("SELECT first_seen_at, last_seen_at FROM known_devices WHERE user_id = ? AND device_hash = ?").bind(u.id, h).first()
     const start = now - 800 * DAY

@@ -5,12 +5,12 @@ import { Hono, type Context, type MiddlewareHandler } from "hono"
 import { emit } from "@gx/telemetry"
 import { clearSessionCookie, isSecureRequest, setSessionCookie } from "../auth/cookies"
 import { sameOriginOk } from "../auth/csrf"
-import { login } from "../auth/flows"
+import { limitCodeChecks, login } from "../auth/flows"
 import { changePassword, confirmEmailChange, listSessions, requestEmailChange, revokeSessions, updateProfile } from "../auth/account"
 import { verifyPassword } from "../auth/password"
 import { authenticatorGeneration, canonicalRecoveryCode, consumeRecoveryCode, issueRecoveryCodes, openRotation, recoveryStatus, rotateTicketInvalid, sealRotation } from "../auth/recovery"
 import { dispatchDue } from "../email/mailer"
-import { endLoginCodes, readSession, requestDevice, revokeSession, type Session } from "../auth/session"
+import { endLoginCodes, readSession, requestDevice, revokeSession, rotateSession, type Session } from "../auth/session"
 import * as throttle from "../auth/throttle"
 import { newTotpSecret, otpauthUri, verifyTotp } from "../auth/totp"
 import { checkTurnstile, turnstileDev } from "../auth/turnstile"
@@ -90,28 +90,32 @@ export function requireReason(raw: unknown): string {
 
 const notEnrolled = () => new AppError(409, "TOTP_NOT_ENROLLED", "TOTP belum diaktifkan. Minta Super Admin lain menyiapkan pendaftaran TOTP Anda.")
 
-/** The second-factor lock shared by TOTP codes and recovery codes (DEC-246): refuses while locked. */
-async function secondFactorGate(env: Env, userId: string, now: number): Promise<string> {
-  const lockKey = `totp-lock:${await sha256Hex(userId)}`
-  const locked = await throttle.lockedUntil(env.DB, lockKey, now)
-  if (locked) throw new AppError(429, "TOO_MANY_ATTEMPTS", "Terlalu banyak percobaan, coba lagi dalam 15 menit.", {}, { "retry-after": String(Math.ceil((locked - now) / 1000)) })
-  return lockKey
+/** One budget for TOTP codes and recovery codes (DEC-246): 5 wrong in 15 minutes lock both for 15 minutes. */
+const factorTries = async (userId: string): Promise<throttle.Tries> => ({ key: `totp-fail:${userId}`, lockKey: `totp-lock:${await sha256Hex(userId)}`, limit: TOTP_MAX_WRONG, windowMs: TOTP_LOCK_MS })
+
+/** Checks one second factor: the try is taken before `right` compares it, so parallel guesses share the five. The caller
+ *  frees them (`triesBack`) in the batch that opens the session. */
+async function trySecondFactor<T>(env: Env, userId: string, now: number, right: () => Promise<T | null>, wrong: () => AppError): Promise<T> {
+  const tries = await factorTries(userId)
+  const slot = await throttle.takeTry(env.DB, tries, now)
+  if ("retryAfterMs" in slot) throw new AppError(429, "TOO_MANY_ATTEMPTS", "Terlalu banyak percobaan, coba lagi dalam 15 menit.", {}, { "retry-after": String(Math.ceil(slot.retryAfterMs / 1000)) })
+  const found = await right()
+  if (found !== null) return found
+  if (slot.count >= tries.limit) await throttle.triesLock(env.DB, tries, now).run()
+  throw wrong()
 }
 
-/** Counts one wrong second factor; the 5th within 15 minutes locks both TOTP and recovery codes for 15 minutes. */
-async function secondFactorWrong(env: Env, userId: string, lockKey: string, now: number): Promise<void> {
-  const fails = await throttle.hit(env.DB, `totp-fail:${userId}`, TOTP_MAX_WRONG - 1, TOTP_LOCK_MS, now)
-  if (!fails.allowed) await throttle.lock(env.DB, lockKey, now + TOTP_LOCK_MS, now).run()
+/** The answer after the second factor: the session's new token, never the one from before it (spec 05 §2). */
+function steppedUp(c: OwnerCtx, next: { token: string; maxAgeSeconds: number }, data: unknown): Response {
+  return ok(data, 200, { "set-cookie": setSessionCookie("owner", isSecureRequest(c.req.raw, c.env.GX_ENV), next.token, next.maxAgeSeconds) })
 }
 
-const promoteSession = (env: Env, session: Session, now: number) => [
-  env.DB.prepare("UPDATE sessions SET aal = 'aal2', totp_verified_at = ? WHERE token_hash = ?").bind(now, session.row.token_hash),
-  throttle.clear(env.DB, `totp-fail:${session.user.id}`),
-]
+/** The session ended (or was stepped up by another request) while this one checked its code. */
+const sessionEnded = () => new AppError(401, "UNAUTHENTICATED", "Sesi Anda berakhir. Silakan masuk lagi.")
 
 /** Signs out the user's other owner-console sessions (authenticator change, recovery with a lost phone). */
-const revokeOtherOwnerSessions = (env: Env, session: Session, now: number) =>
-  env.DB.prepare("UPDATE sessions SET revoked_at = ?1 WHERE user_id = ?2 AND host_context = 'owner' AND revoked_at IS NULL AND token_hash != ?3").bind(now, session.user.id, session.row.token_hash)
+const revokeOtherOwnerSessions = (env: Env, userId: string, keepHash: string, now: number) =>
+  env.DB.prepare("UPDATE sessions SET revoked_at = ?1 WHERE user_id = ?2 AND host_context = 'owner' AND revoked_at IS NULL AND token_hash != ?3").bind(now, userId, keepHash)
 
 /** Re-authentication for credential changes (codes, authenticator): current password, 5 tries per 15 minutes. */
 async function confirmPassword(env: Env, userId: string, password: unknown, now: number): Promise<void> {
@@ -127,26 +131,14 @@ async function confirmPassword(env: Env, userId: string, password: unknown, now:
 async function consumeTotp(env: Env, userId: string, code: unknown, now: number): Promise<{ wasPending: boolean }> {
   const admin = await adminOf(env, userId)
   if (!admin?.totp_secret_encrypted || admin.totp_state === "reset") throw notEnrolled()
-  const lockKey = await secondFactorGate(env, userId, now)
   const secret = await decryptString(env.KEK_SECRET, admin.totp_secret_encrypted, "totp")
-  const step = await verifyTotp(secret, typeof code === "string" ? code.trim() : "", now, admin.totp_last_step)
-  if (step === null) {
-    await secondFactorWrong(env, userId, lockKey, now)
-    throw new AppError(400, "TOTP_INVALID", "Kode TOTP salah atau sudah dipakai.", { code: "Periksa kode di aplikasi autentikator." })
-  }
+  const step = await trySecondFactor(env, userId, now, () => verifyTotp(secret, typeof code === "string" ? code.trim() : "", now, admin.totp_last_step), () => new AppError(400, "TOTP_INVALID", "Kode TOTP salah atau sudah dipakai.", { code: "Periksa kode di aplikasi autentikator." }))
   // Consume the step atomically (replay guard).
   const used = await env.DB.prepare("UPDATE super_admins SET totp_last_step = ?1, totp_state = 'active', updated_at = ?2 WHERE user_id = ?3 AND (totp_last_step IS NULL OR totp_last_step < ?1) RETURNING user_id")
     .bind(step, now, userId)
     .first()
   if (!used) throw new AppError(400, "TOTP_INVALID", "Kode TOTP salah atau sudah dipakai.")
   return { wasPending: admin.totp_state !== "active" }
-}
-
-/** Verifies a TOTP code and promotes the session; `wasPending` = this confirmed an enrolment. */
-async function checkTotp(env: Env, session: Session, code: unknown, now: number): Promise<{ wasPending: boolean }> {
-  const r = await consumeTotp(env, session.user.id, code, now)
-  await env.DB.batch(promoteSession(env, session, now))
-  return r
 }
 
 /**
@@ -159,7 +151,7 @@ export async function confirmOpsCall(env: Env, email: unknown, code: unknown, no
     .first<{ id: string }>()
   if (!admin) throw new AppError(403, "FORBIDDEN", "Akun Super Admin tidak dikenal atau TOTP-nya belum aktif.")
   await consumeTotp(env, admin.id, code, now)
-  await throttle.clear(env.DB, `totp-fail:${admin.id}`).run()
+  await env.DB.batch(throttle.triesBack(env.DB, await factorTries(admin.id)))
   return admin.id
 }
 
@@ -215,15 +207,19 @@ export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const b = await body(c)
     const s = c.get("session")
     const t = now()
-    const { wasPending } = await checkTotp(c.env, s, b.code, t)
+    await limitCodeChecks(c.env.DB, "totp", await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), t)
+    const { wasPending } = await consumeTotp(c.env, s.user.id, b.code, t)
+    const next = await rotateSession(c.env, s.row, t)
+    const res = await c.env.DB.batch([...next.statements, ...throttle.triesBack(c.env.DB, await factorTries(s.user.id))])
+    if (res[1]?.meta.changes !== 1) throw sessionEnded()
     emit("auth.otp", { outcome: "totp_verified" }, {}, { env: c.env.GX_ENV })
     // DEC-246: the first confirmed enrolment comes with the backup codes, shown once.
     if (wasPending && (await recoveryStatus(c.env, s.user.id)).remaining === 0) {
       const { codes, statements } = await issueRecoveryCodes(c.env, s.user.id, t)
       await c.env.DB.batch([...statements, auditStatement(c.env, { actorId: s.user.id, action: "super_admin.recovery_codes_regenerate", targetType: "user", targetId: s.user.id, reason: "kode pemulihan pertama saat pendaftaran TOTP", now: t })])
-      return ok({ aal: "aal2", recoveryCodes: codes })
+      return steppedUp(c, next, { aal: "aal2", recoveryCodes: codes })
     }
-    return ok({ aal: "aal2" })
+    return steppedUp(c, next, { aal: "aal2" })
   })
 
   // DEC-246: a single-use recovery code instead of the TOTP code (phone lost or replaced). Same lock as TOTP.
@@ -236,23 +232,23 @@ export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const t = now()
     const admin = await adminOf(c.env, s.user.id)
     if (!admin?.totp_secret_encrypted || admin.totp_state !== "active") throw notEnrolled()
-    const lockKey = await secondFactorGate(c.env, s.user.id, t)
+    await limitCodeChecks(c.env.DB, "totp", await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), t)
     const canonical = canonicalRecoveryCode(b.code)
-    if (!canonical || !(await consumeRecoveryCode(c.env, s.user.id, canonical, t))) {
-      await secondFactorWrong(c.env, s.user.id, lockKey, t)
-      throw new AppError(400, "RECOVERY_CODE_INVALID", "Kode pemulihan salah atau sudah dipakai.", { code: "Periksa lagi kode pemulihan Anda." })
-    }
+    await trySecondFactor(c.env, s.user.id, t, async () => (canonical && (await consumeRecoveryCode(c.env, s.user.id, canonical, t))) || null, () => new AppError(400, "RECOVERY_CODE_INVALID", "Kode pemulihan salah atau sudah dipakai.", { code: "Periksa lagi kode pemulihan Anda." }))
     const resetTotp = b.resetTotp === true
     const { remaining } = await recoveryStatus(c.env, s.user.id)
-    await c.env.DB.batch([
-      ...promoteSession(c.env, s, t),
-      ...(resetTotp ? [revokeOtherOwnerSessions(c.env, s, t)] : []),
+    const next = await rotateSession(c.env, s.row, t)
+    const res = await c.env.DB.batch([
+      ...next.statements,
+      ...throttle.triesBack(c.env.DB, await factorTries(s.user.id)),
+      ...(resetTotp ? [revokeOtherOwnerSessions(c.env, s.user.id, next.hash, t)] : []),
       auditStatement(c.env, { actorId: s.user.id, action: "super_admin.recovery_code_used", targetType: "user", targetId: s.user.id, reason: "masuk dengan kode pemulihan cadangan", metadata: { remaining, resetTotp }, now: t }),
     ])
+    if (res[1]?.meta.changes !== 1) throw sessionEnded()
     emit("auth.otp", { outcome: "recovery_code_used" }, {}, { env: c.env.GX_ENV })
-    if (!resetTotp) return ok({ aal: "aal2", remaining })
+    if (!resetTotp) return steppedUp(c, next, { aal: "aal2", remaining })
     const secret = newTotpSecret()
-    return ok({ aal: "aal2", remaining, rotation: { ...(await sealRotation(c.env, s.user.id, secret, admin.totp_secret_encrypted, t)), secret, otpauthUri: otpauthUri(secret, s.user.email) } })
+    return steppedUp(c, next, { aal: "aal2", remaining, rotation: { ...(await sealRotation(c.env, s.user.id, secret, admin.totp_secret_encrypted, t)), secret, otpauthUri: otpauthUri(secret, s.user.email) } })
   })
 
   r("POST", "/auth/logout", "owner_aal1", "none", async (c) => {
@@ -382,7 +378,7 @@ export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/account/email/confirm", "owner_recent", "self", async (c) => {
     const s = c.get("session")
     const t = now()
-    const res = await confirmEmailChange(c.env, s.user.id, s.row.token_hash, await body(c), t)
+    const res = await confirmEmailChange(c.env, s.user.id, s.row.token_hash, await body(c), await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), t)
     await audit(c, "super_admin.email_changed", t).run()
     return ok(res)
   })
@@ -425,7 +421,7 @@ export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (!swapped) throw rotateTicketInvalid()
     await c.env.DB.batch([
       c.env.DB.prepare("UPDATE sessions SET totp_verified_at = ? WHERE token_hash = ?").bind(t, s.row.token_hash),
-      revokeOtherOwnerSessions(c.env, s, t),
+      revokeOtherOwnerSessions(c.env, s.user.id, s.row.token_hash, t),
       audit(c, "super_admin.totp_rotated", t),
     ])
     return ok({ rotated: true })

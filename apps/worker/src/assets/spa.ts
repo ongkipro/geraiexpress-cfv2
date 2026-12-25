@@ -4,7 +4,8 @@ export type SpaName = "app" | "owner"
 
 const BASE_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
-  "referrer-policy": "strict-origin-when-cross-origin",
+  // The address of a page (an old reset or invitation link, a filter) goes to no other request.
+  "referrer-policy": "no-referrer",
   "x-frame-options": "DENY",
 }
 

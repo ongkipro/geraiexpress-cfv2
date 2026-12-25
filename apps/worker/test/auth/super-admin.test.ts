@@ -33,8 +33,9 @@ async function adminSession(email: string) {
   const { secret, otpauthUri } = ((await enrol.json()) as { data: { secret: string; otpauthUri: string } }).data
   expect(otpauthUri).toMatch(/^otpauth:\/\/totp\/GeraiExpress%20Super%20Admin/)
   const code = await hotp(secret, stepAt(Date.now()))
-  expect((await post("/auth/totp/verify", { code }, cookie)).status).toBe(200)
-  return { cookie, secret }
+  const verified = await post("/auth/totp/verify", { code }, cookie)
+  expect(verified.status).toBe(200)
+  return { cookie: cookieOf(verified), secret }
 }
 
 beforeEach(async () => {
@@ -85,8 +86,10 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     const { secret } = ((await (await post("/auth/totp/enrol", {}, cookie)).json()) as { data: { secret: string } }).data
     expect((await post("/auth/totp/verify", { code: "000000" }, cookie)).status).toBe(400)
     const code = await hotp(secret, stepAt(Date.now()))
-    expect((await post("/auth/totp/verify", { code }, cookie)).status).toBe(200)
-    expect((await get("/auth/me", cookie)).status).toBe(200)
+    const verified = await post("/auth/totp/verify", { code }, cookie)
+    expect(verified.status).toBe(200)
+    const stepped = cookieOf(verified)
+    expect((await get("/auth/me", stepped)).status).toBe(200)
     // Replay of the same code on a new session is refused.
     const login2 = cookieOf(await post("/auth/login", { email: "a1@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" }))
     expect((await post("/auth/totp/verify", { code }, login2)).status).toBe(400)
@@ -94,7 +97,7 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     const row = await env.DB.prepare("SELECT totp_secret_encrypted FROM super_admins WHERE user_id = (SELECT id FROM users WHERE email = 'a1@contoh.test')").first<{ totp_secret_encrypted: string }>()
     expect(row!.totp_secret_encrypted).not.toContain(secret)
     // Enrolment is shown once: a second enrol while active is refused.
-    expect((await post("/auth/totp/enrol", {}, cookie)).status).toBe(409)
+    expect((await post("/auth/totp/enrol", {}, stepped)).status).toBe(409)
   })
 
   it("5 wrong TOTP codes lock TOTP for 15 minutes", async () => {
@@ -122,8 +125,9 @@ describe("Super Admin TOTP and aal2 (TASK-106, DEC-209)", () => {
     expect((await get("/auth/me", cookie)).status).toBe(200)
     // Re-TOTP restores access.
     const code = await hotp(secret, stepAt(Date.now()) + 1)
-    expect((await post("/auth/totp/verify", { code }, cookie)).status).toBe(200)
-    expect((await get("/audit", cookie)).status).toBe(200)
+    const again = await post("/auth/totp/verify", { code }, cookie)
+    expect(again.status).toBe(200)
+    expect((await get("/audit", cookieOf(again))).status).toBe(200)
   })
 
   it("recovery: another admin resets a TOTP with reason + audit; never their own; the target's sessions end", async () => {

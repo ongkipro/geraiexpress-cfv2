@@ -116,9 +116,9 @@ test("a rejected applicant opens /daftar, corrects and sends again; review and s
 
   // Suspended: owner and Kasir read why, instead of being invited to register a new gerai.
   await call(api, `${APP}/api/app/members/invitations`, { email: `kasir-${email}` })
-  const token = (await lastMail(request, `kasir-${email}`, "kasir_invite")).link!.split("/undangan/")[1]!
+  const token = (await lastMail(request, `kasir-${email}`, "kasir_invite")).link!.split("/undangan#")[1]!
   const suspend = () => call(request, `${OWNER}/api/owner/gerai/${slug}/status`, { status: "suspended", reason: "uji pembekuan gerai" })
-  await call(request, `${APP}/api/app/auth/invitations/${token}/accept`, { name: "Kasir Ulang", password: PASSWORD })
+  await call(request, `${APP}/api/app/auth/invitations/accept`, { token, name: "Kasir Ulang", password: PASSWORD })
   await suspend()
   await lands(page, "/daftar", "/daftar/status")
   await expect(page.getByText("Gerai ini sedang dibekukan oleh GeraiExpress.", { exact: false })).toBeVisible()

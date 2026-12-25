@@ -1,27 +1,32 @@
 import { useState, type FormEvent } from "react"
-import { Link, useParams } from "@tanstack/react-router"
+import { Link } from "@tanstack/react-router"
 import { AuthCard, FormAlert } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { cn } from "cn"
 import { Button, buttonVariants } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
 import { useFocusInvalid } from "../../lib/focus-invalid"
+import { useLinkToken } from "../../lib/link-token"
 
 /** A link that looks like the card's submit button. */
 const PRIMARY_LINK = cn(buttonVariants({ size: "lg" }), "bg-gx-action hover:bg-gx-action-hover active:bg-gx-action-active")
 
 export function AturSandiPage() {
-  const { token } = useParams({ strict: false }) as { token: string }
+  const { token, opened } = useLinkToken()
+  return <AturSandi key={opened} token={token} />
+}
+
+function AturSandi({ token }: { token: string }) {
   const [password, setPassword] = useState("")
   const [confirm, setConfirm] = useState("")
   const [pending, setPending] = useState(false)
   const [done, setDone] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<string | null>(token ? null : "Buka lagi tautan dari email Anda. Demi keamanan, tautan tidak disimpan di halaman ini.")
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const clearErr = (k: string) => setFieldErrors((f) => (f[k] ? { ...f, [k]: "" } : f))
   const [formRef, focusInvalid] = useFocusInvalid()
-  // Used or expired: the form can never succeed with this link, so only a new one is offered.
-  const [dead, setDead] = useState(false)
+  // Used, expired or gone after a reload: the form can never succeed with this link, so only a new one is offered.
+  const [dead, setDead] = useState(!token)
 
   async function submit(e: FormEvent) {
     e.preventDefault()

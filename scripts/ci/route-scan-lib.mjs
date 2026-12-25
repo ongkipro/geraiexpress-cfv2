@@ -12,8 +12,8 @@ export const PUBLIC_ALLOWLIST = {
     "POST /auth/login/code/verify",
     "POST /auth/password/forgot",
     "POST /auth/password/reset",
-    "GET /auth/invitations/:token",
-    "POST /auth/invitations/:token/accept",
+    "POST /auth/invitations/inspect",
+    "POST /auth/invitations/accept",
     "GET /customer-display/view",
     "GET /customer-display/media/:kind",
     // TASK-739: the registration pickup step comes before the account (per-IP throttled area search).
