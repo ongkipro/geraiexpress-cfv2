@@ -2,10 +2,10 @@
 
 Updated: 2026-12-25
 Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `2861d60` (REL-2026-12-25-completion-pass, TASK-763), Worker `62ad56e3-23a1-4420-8a65-14ac78722367`, D1 at control `0027`, tenant schema 27.
-State: LIVE; the wave of 2026-12-25 is on staging: commit `<<FILL SHA>>`, Worker `<<FILL>>`, hosted CI run `<<FILL>>`.
+State: LIVE; the wave of 2026-12-25 is on `main`, next step staging.
 Review-Risk: R4 (tenant migration, money, sign-in, restore). Independent review by another model family: `docs/review/WAVE-2026-12-25/DISPOSITION.md`; no open finding.
-Independent-Review-Head: `<<FILL>>`
-Primary-Worker: `<<FILL>>`
+Independent-Review-Head: `0cba1e47`
+Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
 
 ## Handoff
 
@@ -22,7 +22,7 @@ Primary-Worker: `<<FILL>>`
 
 ## Now
 
-**Wave of 2026-12-25, built, `<<FILL: on staging>>`, not in production.** The main changes:
+**Wave of 2026-12-25, built, not in production.** The main changes:
 
 - **Account:** sign-in on `app.` with an emailed code, forgot password, Masuk and Daftar as different pages, limits
   taken before every comparison, link tokens out of request addresses (DEC-303 to DEC-305).
@@ -36,7 +36,8 @@ Primary-Worker: `<<FILL>>`
   of a contact's personal data, retention of old rows (DEC-294, DEC-295, DEC-297, DEC-308, DEC-309).
 - **Console:** alerts, Mengantar API health, email release, audit detail, discount work (DEC-312).
 
-**Checks on the final code:** `<<FILL>>`. Details: `BUILD-LOG.md`.
+**Checks on the final code:** typecheck, lint, 537 unit and 1,436 Workers tests, build and bundle audit passed; browser figures in
+`BUILD-LOG.md`. Details: `BUILD-LOG.md`.
 
 **Proven only against the mock, documents or synthetic rows, never on a real order:** cancel read-back and its refund,
 courier refusals on create, a paid `pay-unpaid`, ticket and claim round-trips, claim refunds, pending weight
@@ -45,7 +46,7 @@ production.
 
 **Proven only locally, needs staging (TASK-807):** the real Turnstile widget under the new referrer policy and host
 check, delivery of the emailed code, memory use of an export in a deployed object, point-in-time recovery and the object
-restart, the media copy. `<<FILL: results>>`
+restart, the media copy.
 
 ## Next
 
