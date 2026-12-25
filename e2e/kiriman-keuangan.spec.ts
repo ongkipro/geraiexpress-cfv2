@@ -187,6 +187,22 @@ test("Penjemputan gagal: chip di daftar, baris per kurir di Pickup; alamat retur
   })
   await page.reload()
   await expect(main.getByText(/Retur paket ini dikirim ke alamat retur terpisah, bukan ke gerai\./).filter({ visible: true })).toBeVisible()
+
+  // DESK-14: a finished return the owner closed says the same, and no longer asks to receive it at Meja Retur.
+  await page.unrouteAll({ behavior: "wait" })
+  await g.event(b, "RETURNED")
+  await page.reload()
+  await expect(main.getByText(/terima di Meja Retur/).filter({ visible: true })).toBeVisible()
+  await page.goto(`${APP}/kiriman?tab=retur`)
+  await main.getByRole("button", { name: "Diterima di Alamat Retur Lain" }).click()
+  await main.getByLabel(/Alasan menutup/).fill("Diterima gudang toko")
+  await main.getByRole("button", { name: "Ya, Tutup Retur" }).click()
+  await expect(main.getByText(/dicatat diterima di alamat retur lain/)).toBeVisible()
+  await page.goto(`${APP}/kiriman/${b}`)
+  await expect(main.getByText(/^Ditutup .* diterima di alamat retur lain\./)).toBeVisible()
+  await expect(main.getByText(/Retur paket ini dikirim ke alamat retur terpisah, bukan ke gerai\./).filter({ visible: true })).toBeVisible()
+  await expect(main.getByText(/terima di Meja Retur/).filter({ visible: true })).toHaveCount(0)
+  await shot(page, info, "retur-ditutup")
 })
 
 test("Mutasi: jenis, rincian per kiriman, dan mutasi yang tidak mengubah saldo", async ({ page, context, request }, info) => {

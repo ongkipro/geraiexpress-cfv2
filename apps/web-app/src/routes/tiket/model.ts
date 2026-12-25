@@ -28,6 +28,8 @@ export interface TicketRow {
   createdAt: number | null
   updatedAt: number | null
   unread: boolean
+  /** `Tidak Perlu Dibalas` marked here; `status` stays what Mengantar says. */
+  handled?: boolean
 }
 
 export type TicketCounts = Record<TicketTab, number>
@@ -140,13 +142,16 @@ export type Tone = "safe" | "warn" | "danger" | "muted" | "primary"
 export const statusTone = (s: string): Tone => (s === "Replied" ? "warn" : s === "Closed" ? "muted" : "primary")
 export const claimTone = (c: string | null): Tone => (c === "Approved" ? "safe" : c === "Disapproved" ? "danger" : c === "Waiting" ? "warn" : "muted")
 
+/** The status as the gerai works with it: an answer put away with `Tidak Perlu Dibalas` waits for nobody. */
+export const shownStatus = (t: Pick<TicketRow, "status" | "handled">): { label: string; tone: Tone } => (t.handled ? { label: "Tidak Perlu Dibalas", tone: "muted" } : { label: statusLabel(t.status), tone: statusTone(t.status) })
+
 /**
  * Chips on a list row's second line. The status shows only where the tab does not already say it; a claim always has
  * Mengantar's `Medium`, so its priority says nothing.
  */
-export function rowChips(t: Pick<TicketRow, "type" | "status" | "priority" | "isPrioritized">, tab: TicketTab): Array<{ label: string; tone: Tone }> {
+export function rowChips(t: Pick<TicketRow, "type" | "status" | "priority" | "isPrioritized" | "handled">, tab: TicketTab): Array<{ label: string; tone: Tone }> {
   const chips: Array<{ label: string; tone: Tone }> = []
-  if (tab === "semua" || tab === "diproses") chips.push({ label: statusLabel(t.status), tone: statusTone(t.status) })
+  if (tab === "semua" || tab === "diproses" || (tab === "selesai" && t.handled)) chips.push(shownStatus(t))
   if (t.type === "order" && (t.priority === "Urgent" || t.priority === "High")) chips.push({ label: PRIORITY_LABEL[t.priority]!, tone: t.priority === "Urgent" ? "danger" : "warn" })
   if (t.isPrioritized) chips.push({ label: "Diprioritaskan", tone: "primary" })
   return chips

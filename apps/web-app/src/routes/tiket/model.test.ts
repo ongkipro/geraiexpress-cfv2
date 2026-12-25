@@ -124,6 +124,11 @@ describe("list row chips", () => {
     expect(labels({ status: "Replied" }, "perlu_dibalas")).toEqual([])
     expect(labels({ status: "Closed" }, "selesai")).toEqual([])
   })
+  it("an answer put away with Tidak Perlu Dibalas never reads Perlu Dibalas", () => {
+    const put = { ...row, status: "Replied", handled: true }
+    for (const tab of ["semua", "selesai"] as const) expect(rowChips(put, tab)).toEqual([{ label: "Tidak Perlu Dibalas", tone: "muted" }])
+    expect(rowChips({ ...put, handled: false }, "semua")).toEqual([{ label: "Perlu Dibalas", tone: "warn" }])
+  })
   it("urgency above normal for shipment tickets, and Mengantar's own priority", () => {
     expect(rowChips({ ...row, priority: "Urgent" }, "selesai")).toEqual([{ label: "Mendesak", tone: "danger" }])
     expect(labels({ priority: "High", isPrioritized: true }, "perlu_dibalas")).toEqual(["Tinggi", "Diprioritaskan"])

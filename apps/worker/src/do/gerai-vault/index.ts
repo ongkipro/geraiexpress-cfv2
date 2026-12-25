@@ -41,9 +41,9 @@ import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
-import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
+import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, undoHandover, unscan as unscanParcel, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
-import { changeCondition as changeReturnCondition, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, RETURN_OFF_ACTION, returnRecord, returnsElsewhereHint, type Condition, type ReturnError, type ReturnRecord } from "./returns"
+import { changeCondition as changeReturnCondition, closeElsewhere, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, RETURN_OFF_ACTION, returnRecord, returnsElsewhereHint, type Condition, type ReturnError, type ReturnRecord } from "./returns"
 import { BILLED_GRAM_SQL, bucketCounts, claimUnfiled, closeClaim, courierCancel, expireClaims, isReportedLost, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
@@ -67,6 +67,7 @@ import {
   readMirror,
   readSync,
   rowOf,
+  setHandled,
   syncRetryAt,
   ticketAuthors,
   TICKET_COPY,
@@ -314,6 +315,7 @@ export type PickupValue =
   | ({ kind: "history" } & ReturnType<typeof listPickupBatches>)
   | { kind: "batch"; batch: BatchView }
   | { kind: "scan"; scan: ScanResult; batch: BatchView }
+  | { kind: "undone"; slug: string }
 
 export type ReturnsValue =
   | ({ kind: "desk" } & ReturnType<typeof returnDesk>)
@@ -321,6 +323,7 @@ export type ReturnsValue =
   | { kind: "condition"; slug: string; condition: Condition }
   | { kind: "code"; code: string }
   | { kind: "handback"; method: "code" | "id_override" }
+  | { kind: "closed_elsewhere"; slug: string }
 
 export type ExceptionsValue =
   | { kind: "list"; counts: Record<Bucket, number>; rows: ExceptionRow[] }
@@ -340,6 +343,7 @@ export type TicketsOp =
   | { op: "create"; input: CreateInput }
   | { op: "reply"; ticketId: string; message: string; attachments: string[] }
   | { op: "shipment"; slug: string }
+  | { op: "handled"; ticketId: string; handled: boolean; answerAt: number | null }
   | { op: "upload"; bytes: ArrayBuffer; fileName: string; contentType: string }
 export type TicketsValue =
   | TicketListValue
@@ -3467,6 +3471,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const can = (t: TicketType): true | string => reason(t) ?? true
       return { ok: true, value: { items: rows.map(rowOf), canCreate: { order: can("order"), rts: can("rts"), damaged: can("damaged") }, hints: ship.awb_number ? ticketHints(isReportedLost(sql, op.slug) ? { ...ship, provider_status: "lost" } : ship, actor.role === "gerai_admin", has) : {} } }
     }
+    if (op.op === "handled") {
+      return this.ctx.storage.transactionSync((): { ok: true; value: TicketsValue } | { ok: false; error: TicketsError } => {
+        const r = setHandled(sql, op.ticketId, op.handled, op.answerAt)
+        if (!r.ok) return fail({ status: r.status, code: r.code, message: r.message })
+        if (r.changed) this.audit(tenantId, now, "user", actor.userId, "ticket.handled", { ticketId: op.ticketId, handled: op.handled })
+        return { ok: true, value: { ticket: rowOf(r.row), warning: null } }
+      })
+    }
     // Everything below calls Mengantar with the gerai's own key.
     const key = await this.sellerKey(tenantId)
     if (!key) return fail({ status: 409, code: "TICKET_KEY_MISSING", message: TICKET_COPY.keyMissing })
@@ -3634,7 +3646,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       | { op: "intake"; code: string; condition: unknown; photoId: string | null; note: unknown }
       | { op: "condition"; slug: string; condition: unknown; photoId: string | null; note: unknown }
       | { op: "code"; slug: string }
-      | { op: "handback"; slug: string; code?: unknown; override?: { reason: unknown } },
+      | { op: "handback"; slug: string; code?: unknown; override?: { reason: unknown } }
+      | { op: "elsewhere"; slug: string; reason: unknown },
   ): Promise<{ ok: true; value: ReturnsValue } | { ok: false; refused?: VaultRefusal; error?: ReturnError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
@@ -3651,6 +3664,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
         if (r.value.from === "baik" && r.value.to !== "baik" && claimUnfiled(sql, op.slug)) raiseWaiting(sql, tenantId, "claim_waiting", now)
         else settleWaiting(sql, "claim_waiting")
         return { ok: true, value: { kind: "condition", slug: op.slug, condition: r.value.to } }
+      })
+    }
+    if (op.op === "elsewhere") {
+      if (actor.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik gerai yang bisa menutup retur ini." } }
+      return this.ctx.storage.transactionSync((): { ok: true; value: ReturnsValue } | { ok: false; error: ReturnError } => {
+        const r = closeElsewhere(sql, op.slug, op.reason, now)
+        if (!r.ok) return r
+        this.audit(tenantId, now, "user", actor.userId, "return.closed_elsewhere", { slug: op.slug, reason: r.value.reason })
+        return { ok: true, value: { kind: "closed_elsewhere", slug: op.slug } }
       })
     }
     if (op.op === "intake") {
@@ -3711,6 +3733,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       | { op: "scan"; batchId: string; code: string }
       | { op: "unscan"; batchId: string; slug: string }
       | { op: "handover"; batchId: string; driverName: unknown; driverPhone: unknown; vehicleNo: unknown; signatureId: string | null; photoId: string | null; mode: "handed_over" | "dropped_at_branch" }
+      | { op: "undo"; slug: string; reason: unknown; role: "gerai_admin" | "cashier" }
       | { op: "history"; page: number },
   ): Promise<{ ok: true; value: PickupValue } | { ok: false; refused?: VaultRefusal; error?: PickupError }> {
     const refused = this.refusal(tenantId)
@@ -3718,7 +3741,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const sql = this.ctx.storage.sql
     const now = Date.now()
     const media = (id: string | null, purpose: string) => (id && /^[0-9a-f-]{36}$/.test(id) ? (sql.exec<{ r2_key: string }>("SELECT r2_key FROM media_objects WHERE id = ? AND purpose = ?", id, purpose).toArray()[0]?.r2_key ?? null) : null)
-    return this.ctx.storage.transactionSync((): { ok: true; value: PickupValue } | { ok: false; error: PickupError } => {
+    const out = this.ctx.storage.transactionSync((): { ok: true; value: PickupValue } | { ok: false; error: PickupError } => {
       switch (op.op) {
         case "queue":
           return { ok: true, value: { kind: "queue", groups: pickupQueue(sql, now) } }
@@ -3752,8 +3775,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
           this.audit(tenantId, now, "user", actorId, `pickup.${op.mode}`, { batchId: op.batchId, handed: r.value.handed })
           return { ok: true, value: { kind: "batch", batch: batchView(sql, op.batchId)! } }
         }
+        case "undo": {
+          if (op.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik gerai yang bisa membatalkan serah terima paket." } }
+          const r = undoHandover(sql, op.slug, op.reason, now)
+          if (!r.ok) return r
+          this.audit(tenantId, now, "user", actorId, "pickup.handover_undone", { slug: op.slug, batchId: r.value.batchId, reason: r.value.reason })
+          return { ok: true, value: { kind: "undone", slug: op.slug } }
+        }
       }
     })
+    if (out.ok && (op.op === "handover" || op.op === "undo")) await this.armOutbox() // the new status goes to `shipment_index`
+    return out
   }
 
   /** Surat Jalan data for the PDF (recipient initials only). */

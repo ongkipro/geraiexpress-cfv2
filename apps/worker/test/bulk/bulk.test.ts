@@ -140,7 +140,13 @@ describe("Paket Massal", () => {
   it("a passing outage of the COD fee leaves the row waiting; a refusal or a missing fee marks only that row (PRICE-06)", async () => {
     const t = await checkoutGerai("massalputus")
     const line = (n: number, cod: number) => `Penerima ${n},08130000000${n},Jl. Mawar No. ${n},"Dago, Coblong, Kota Bandung",40135,Baju,1000,,,,${cod},,`
-    const batch = async () => ((await (await post("/bulk", t.cookie, { senderId: t.sender, csv: [CSV.split("\r\n")[0]!, line(1, 100_000), line(2, 200_000)].join("\r\n"), fileName: "cod.csv", serviceCode: "JT", codFeeMode: "sender_bears_fee" })).json()) as { data: { id: string } }).data.id
+    // Made in the object, so no real queue message races the test.
+    const batch = async () => {
+      const csv = [CSV.split("\r\n")[0]!, line(1, 100_000), line(2, 200_000)].join("\r\n")
+      const made = await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source: "csv", fileName: null, maskPreset: "standar_gerai", codFeeMode: "sender_bears_fee", serviceCode: "JT", actorId: t.userId }, parseRows({ csv }).rows)
+      if (!made.ok) throw new Error("bulkCreate failed")
+      return made.value.id
+    }
     const states = async (id: string) => (await view(t.cookie, id)).rows.map((r) => r.state)
     // J&T at Rp 12.500: the first row asks for Rp 112.500, the second for Rp 212.500.
     const first = (q: URLSearchParams) => q.get("COD_AMOUNT") === "112500"

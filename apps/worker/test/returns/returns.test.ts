@@ -169,6 +169,43 @@ describe("Meja Retur", () => {
   }
   const errorOf = async (r: Response) => ({ status: r.status, ...((await r.json()) as { error: { code: string; message: string } }).error })
 
+  it("DESK-14: a finished return of another address leaves the list, by the owner with a reason; a later scan is still accepted", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("returditutup")
+    const other = await checkoutGerai("returtetangga")
+    const { slug, awb } = await inReturn(t)
+    const k = await appUser("kasir.desk14@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    const REASON = "Diterima gudang toko pengirim"
+    const close = async (reason: unknown = REASON, cookie = t.cookie) => {
+      const r = await post(`/returns/${slug}/elsewhere`, cookie, { reason })
+      return { status: r.status, code: ((await r.json()) as { error?: { code: string } }).error?.code ?? null }
+    }
+    const incoming = async () => ((await (await appGet("/returns", t.cookie)).json()) as { data: { incoming: Array<{ slug: string }>; incomingPage: { total: number } } }).data
+    // Still on its way: only the courier can end it.
+    expect(await close()).toEqual({ status: 409, code: "RETURN_NOT_FINISHED" })
+    await runInDurableObject(t.vault, (_i, st) => void recordProviderObservation(st.storage.sql, { slug, eventKey: "selesai", source: "webhook", rawCategory: "RETURNED", mapped: "provider_returned", eventAt: Date.now() + 120_000, eventAtText: null }, Date.now()))
+    expect((await close(REASON, k.cookie)).status).toBe(403)
+    expect(await t.vault.returnsOp(t.tenantId, { userId: k.id, role: "cashier" }, { op: "elsewhere", slug, reason: REASON })).toMatchObject({ ok: false, error: { status: 403, code: "OWNER_ONLY" } })
+    expect(await close(REASON, other.cookie)).toEqual({ status: 404, code: "NOT_FOUND" })
+    expect(await close(" ab c ")).toEqual({ status: 422, code: "REASON_REQUIRED" })
+    const facts = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("SELECT status, custody_stage, provider_status, (SELECT COUNT(*) FROM shipment_claims) AS claims, (SELECT COUNT(*) FROM return_intakes) AS intakes FROM shipments WHERE slug = ?", slug).one())
+    const before = await facts()
+    expect((await incoming()).incomingPage.total).toBe(1)
+    expect((await close()).status).toBe(200)
+    expect(await close()).toEqual({ status: 409, code: "ALREADY_CLOSED" })
+    expect(await incoming()).toMatchObject({ incoming: [], incomingPage: { total: 0 } })
+    expect(await facts()).toEqual(before)
+    const audits = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ m: string }>("SELECT metadata_json AS m FROM audit_logs WHERE action = 'return.closed_elsewhere'").toArray().map((x) => JSON.parse(x.m) as unknown))
+    expect(audits).toEqual([{ slug, reason: REASON }])
+    // It came to the gerai after all.
+    expect((await post("/returns/intake", t.cookie, { code: awb, condition: "baik" })).status).toBe(200)
+    expect(await state(t, slug)).toMatchObject({ status: "rts_at_gerai" })
+    expect(await close()).toEqual({ status: 409, code: "ALREADY_INTAKEN" })
+  })
+
   it("DESK-01: the condition can be corrected until handback: photo rule, audit row, claim notice and claim guard", { timeout: 30_000 }, async () => {
     const t = await checkoutGerai("returubah")
     const { slug, awb } = await inReturn(t)

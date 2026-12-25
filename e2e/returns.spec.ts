@@ -141,6 +141,48 @@ test("Meja Retur: Enter pemindai tidak menyimpan, kondisi wajib dipilih, Ubah Ko
   await expect(page.getByText("INV BBBBBB3")).toBeVisible()
 })
 
+// DESK-14 (spec 04 §2): a finished return that went to another address leaves the list, by the owner, with a reason,
+// confirmed in the row. A return still on its way is never offered it, and neither is a Kasir.
+for (const role of ["gerai_admin", "cashier"] as const) {
+  test(`Meja Retur: diterima di alamat retur lain (${role === "gerai_admin" ? "pemilik" : "Kasir"})`, async ({ page }, info) => {
+    await stubWorkspace(page, role)
+    const p = { courier_code: "JNE", sender: "Ibu Siti", sender_brand: null, recipient: "Rina Kartika" }
+    let incoming = [{ ...p, slug: "bbbbbb2", awb_number: "RESI-1", status: "provider_returned" }, { ...p, slug: "bbbbbb3", awb_number: "RESI-2", status: "rts_in_transit" }]
+    await page.route("**/api/app/returns?*", (r) => r.fulfill({ json: { ok: true, data: { kind: "desk", open: [], returned: [], incoming, incomingPage: { page: 1, pageSize: 20, total: incoming.length, totalPages: 1 } } } }))
+    await page.route("**/api/app/returns/elsewhere", (r) => r.fulfill({ json: { ok: true, data: { elsewhere: true } } }))
+    const sent: unknown[] = []
+    await page.route("**/api/app/returns/bbbbbb2/elsewhere", (r) => {
+      sent.push(r.request().postDataJSON())
+      if (sent.length === 1) return r.fulfill({ status: 409, json: { ok: false, error: { code: "ALREADY_INTAKEN", message: "Paket retur ini sudah diterima di gerai.", field_errors: {} } } })
+      incoming = incoming.slice(1)
+      return r.fulfill({ json: { ok: true, data: {} } })
+    })
+    await page.goto(`${APP}/kiriman?tab=retur`)
+    await expect(page.getByText("RESI-2")).toBeVisible()
+    const close = page.getByRole("button", { name: "Diterima di Alamat Retur Lain" })
+    await expect(close).toHaveCount(role === "gerai_admin" ? 1 : 0)
+    if (role === "cashier") return
+    await expect(page.locator("li", { hasText: "BBBBBB2" }).getByRole("button", { name: "Diterima di Alamat Retur Lain" })).toBeVisible()
+    if (info.project.name === "phone-390") expect((await close.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await close.click()
+    const form = page.getByRole("form", { name: "Tutup retur INV BBBBBB2" })
+    const save = form.getByRole("button", { name: "Ya, Tutup Retur" })
+    await form.getByLabel(/Alasan/).fill("abc")
+    await expect(save).toBeDisabled()
+    await form.getByLabel(/Alasan/).fill("Dikirim ke gudang pusat")
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    if (info.project.name === "phone-390") for (const b of await form.getByRole("button").all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/retur-alamat-lain-${info.project.name}.png`, fullPage: true })
+    await save.click()
+    await expect(form.getByText("Paket retur ini sudah diterima di gerai.")).toBeVisible()
+    await save.click()
+    await expect(page.getByText("INV BBBBBB2 dicatat diterima di alamat retur lain.")).toBeVisible()
+    await expect(page.getByText("RESI-1")).toHaveCount(0)
+    await expect(page.getByText("RESI-2")).toBeVisible()
+    expect(sent.at(-1)).toEqual({ reason: "Dikirim ke gudang pusat" })
+  })
+}
+
 // TARIF-02 (spec 04 §2): owner and Kasir read that a return may go to another address; a failed or negative read shows
 // nothing, and the desk never waits for it.
 for (const role of ["gerai_admin", "cashier"] as const) {

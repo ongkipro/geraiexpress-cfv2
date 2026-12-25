@@ -4,6 +4,9 @@ import { claimLimit, countdown, holdLimit, isRefused, isReturnFinished, stuckBan
 import { FOUND_CATEGORIES, FOUND_STATUSES, isLossReport, LOSS_WORDS } from "@gx/domain/status"
 import { ticketsOf, type TicketRef } from "../tickets"
 
+/** `shipment_events e` is a handover the owner took back (`undoHandoverCustody`): the courier never had that parcel. */
+export const HANDOVER_UNDONE_SQL = "EXISTS (SELECT 1 FROM shipment_events u WHERE u.event_key = 'undo:' || e.event_key)"
+
 export type ExceptionError = { status: number; code: string; message: string; fields?: Record<string, string> }
 const err = (status: number, code: string, message: string, fields?: Record<string, string>): { ok: false; error: ExceptionError } => ({ ok: false, error: { status, code, message, fields } })
 
@@ -121,7 +124,7 @@ const beyondPickup = (s: Ship, ev: Ev[]): boolean => (s.provider_status ?? "read
 
 function anchorsOf(sql: SqlStorage, s: Ship): Anchors {
   const ev = courierEvents(sql, s.slug)
-  const pickedUp = sql.exec<{ t: number | null }>("SELECT MIN(event_at) AS t FROM shipment_events WHERE slug = ? AND (mapped_status = 'in_transit' OR raw_category = 'handed_to_courier')", s.slug).one().t
+  const pickedUp = sql.exec<{ t: number | null }>(`SELECT MIN(event_at) AS t FROM shipment_events e WHERE slug = ? AND (mapped_status = 'in_transit' OR (raw_category = 'handed_to_courier' AND NOT ${HANDOVER_UNDONE_SQL}))`, s.slug).one().t
   return {
     heardAt: newestAt(s, ev) ?? s.issued_at,
     // A deadline starts from an event that happened, never from an earlier stand-in: that would refuse too early. So a

@@ -3,6 +3,7 @@
 // phone is the erased mark: `normalizePhone08` never returns one, so no migration and no extra column are needed.
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { enqueueOutbox } from "../core/outbox"
+import { CLOSED_ELSEWHERE_SQL } from "../returns"
 import { TICKET_IN_PROCESS_SQL } from "../tickets"
 import { ERASED_NAME, readRecipient, readSender } from "./index"
 
@@ -24,14 +25,14 @@ export function contactPhone(sql: SqlStorage, kind: ContactKind, id: string): st
 const BLOCKERS: Array<{ code: string; where: string; message: (inv: string) => string }> = [
   {
     code: "RETURN_OPEN",
-    where: "((s.dispatch_state != 'cancelled' AND s.status IN ('rts_in_transit','provider_returned','rts_at_gerai')) OR s.slug IN (SELECT slug FROM return_intakes WHERE handback_at IS NULL))",
+    where: `((s.dispatch_state != 'cancelled' AND s.status IN ('rts_in_transit','provider_returned','rts_at_gerai') AND NOT ${CLOSED_ELSEWHERE_SQL}) OR s.slug IN (SELECT slug FROM return_intakes WHERE handback_at IS NULL))`,
     message: (inv) => `Retur ${inv} belum selesai. Selesaikan returnya dulu, lalu hapus data kontak ini.`,
   },
   {
     code: "SHIPMENT_ACTIVE",
     where: `(s.dispatch_state IN ('issuing_in_flight','reconciliation_needed','provider_unpaid_hold','failed','cancel_in_flight','cancel_unknown')
       OR (s.dispatch_state = 'draft' AND (s.counter_payment_status = 'paid' OR s.bulk_batch_id IS NOT NULL))
-      OR (s.dispatch_state = 'issued' AND s.status NOT IN ('delivered','lost','cancelled','rts_returned_to_sender')))`,
+      OR (s.dispatch_state = 'issued' AND s.status NOT IN ('delivered','lost','cancelled','rts_returned_to_sender') AND NOT ${CLOSED_ELSEWHERE_SQL}))`,
     message: (inv) => `Kiriman ${inv} belum selesai. Tunggu sampai selesai atau batalkan dulu, lalu hapus data kontak ini.`,
   },
   {

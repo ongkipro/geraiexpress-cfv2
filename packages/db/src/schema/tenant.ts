@@ -208,6 +208,7 @@ export const shipments = sqliteTable(
     pickupBatchId: text("pickup_batch_id"),
     conflictNote: text("conflict_note"),
     conflictResolvedAt: integer("conflict_resolved_at"),
+    returnClosedElsewhereAt: integer("return_closed_elsewhere_at"),
     itemQuantity: integer("item_quantity").notNull().default(1),
     deliveryInstruction: text("delivery_instruction"),
   },
@@ -698,8 +699,9 @@ export const pickupBatchItems = sqliteTable(
     scannedAt: integer("scanned_at").notNull(),
     scannedBy: text("scanned_by").notNull(),
     unpaidWarning: integer("unpaid_warning").notNull().default(0),
+    undoneAt: integer("undone_at"),
   },
-  (t) => [primaryKey({ columns: [t.batchId, t.slug] }), uniqueIndex("pickup_batch_items_slug").on(t.slug)],
+  (t) => [primaryKey({ columns: [t.batchId, t.slug] }), uniqueIndex("pickup_batch_items_slug").on(t.slug).where(sql`undone_at IS NULL`)],
 )
 
 // TASK-404 Meja Retur.
@@ -828,6 +830,7 @@ export const mengantarTickets = sqliteTable(
     updatedAt: integer("updated_at").notNull(),
     seenAt: integer("seen_at"),
     mirroredAt: integer("mirrored_at").notNull(),
+    handledAt: integer("handled_at"),
   },
   (t) => [index("mengantar_tickets_status_updated").on(t.status, t.updatedAt), index("mengantar_tickets_slug").on(t.shipmentSlug)],
 )

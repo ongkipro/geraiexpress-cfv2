@@ -377,7 +377,7 @@ const ExceptionsResponse = z.looseObject({
   items: z.array(z.looseObject({ slug, awb: z.string().nullable(), courier: z.string(), status: z.string(), provider_status: z.string().nullable(), last_scan_at: ms.nullable(), claim_kind: z.string().nullable(), deadline_at: ms.nullable().describe("Last moment to file the claim"), claim_status: z.string().nullable() })).describe("At most 200"),
 })
 const ReturnItem = z.looseObject({ slug, awb: z.string().nullable(), courier: z.string(), status: z.string(), condition: z.string().nullable(), intake_at: ms.nullable(), storage_deadline_at: ms.nullable(), handback_at: ms.nullable() })
-const ReturnsResponse = z.looseObject({ at_gerai: z.array(ReturnItem).describe("Waiting at the gerai for the sender"), returned_7d: z.array(ReturnItem), incoming: z.array(ReturnItem).describe("On the way back") })
+const ReturnsResponse = z.looseObject({ at_gerai: z.array(ReturnItem).describe("Waiting at the gerai for the sender"), returned_7d: z.array(ReturnItem), incoming: z.array(ReturnItem).describe("On the way back; without finished returns the owner recorded as received at another return address") })
 const count = z.number().int()
 const CASH_PROFIT = "Paid shipments settled by Mengantar, minus return shipping and weight adjustments it has already taken; can be negative. An approved claim is not added back."
 const AnalyticsResponse = z.looseObject({

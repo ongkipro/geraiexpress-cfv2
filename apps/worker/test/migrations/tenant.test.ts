@@ -160,6 +160,32 @@ describe("GeraiVaultDO storage foundation (TASK-103, ADR-0006)", () => {
     }
   })
 
+  it("an object at v28 upgrades to v29: three empty choices, and an INV may stand on a second manifest only after its line was taken back", async () => {
+    const old = vault("tenant-v28-up")
+    const seed = (s: DurableObjectState, id: string) => {
+      s.storage.sql.exec("INSERT INTO shipments (tenant_id, slug, status, created_at, updated_at) VALUES (?, 'aaaaaa2', 'handed_to_courier', 1, 1)", id)
+      s.storage.sql.exec("INSERT INTO pickup_batch_items (batch_id, slug, scanned_at, scanned_by) VALUES ('p1', 'aaaaaa2', 1, 'k')")
+      s.storage.sql.exec("INSERT INTO mengantar_tickets (ticket_id, type, status, updated_at, mirrored_at) VALUES ('T1', 'order', 'Replied', 1, 1)")
+    }
+    expect(await old.migrate("tenant-v28-up", 28)).toMatchObject({ ok: true, to: 28 })
+    await runInDurableObject(old, (_i: GeraiVaultDO, s) => seed(s, "tenant-v28-up"))
+    expect(await old.migrate("tenant-v28-up")).toMatchObject({ ok: true, to: TENANT_SCHEMA_VERSION })
+    const fresh = vault("tenant-v29")
+    expect(await fresh.migrate("tenant-v29")).toMatchObject({ ok: true, to: TENANT_SCHEMA_VERSION })
+    await runInDurableObject(fresh, (_i: GeraiVaultDO, s) => seed(s, "tenant-v29"))
+    for (const one of [old, fresh]) {
+      await runInDurableObject(one, (_i: GeraiVaultDO, s) => {
+        const sql = s.storage.sql
+        expect(sql.exec("SELECT return_closed_elsewhere_at AS v FROM shipments UNION ALL SELECT undone_at FROM pickup_batch_items UNION ALL SELECT handled_at FROM mengantar_tickets").toArray()).toEqual([{ v: null }, { v: null }, { v: null }])
+        const add = (batch: string) => sql.exec("INSERT INTO pickup_batch_items (batch_id, slug, scanned_at, scanned_by) VALUES (?, 'aaaaaa2', 2, 'k')", batch)
+        expect(() => add("p2")).toThrow()
+        sql.exec("UPDATE pickup_batch_items SET undone_at = 3")
+        add("p2")
+        expect(() => add("p3")).toThrow()
+      })
+    }
+  })
+
   it("N−1 → N upgrade keeps data", async () => {
     const stub = vault("tenant-upgrade")
     await runInDurableObject(stub, (_i: GeraiVaultDO, s) => {

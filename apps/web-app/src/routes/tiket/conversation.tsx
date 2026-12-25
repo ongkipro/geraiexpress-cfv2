@@ -15,7 +15,7 @@ import { api, ApiError } from "../../lib/api"
 import { sellerWebUrl } from "../../lib/mengantar-web"
 import { courierLabel } from "../../lib/status"
 import { AttachButton, AttachmentList, useAttachments } from "./attachments"
-import { attachmentChips, claimDeadlines, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, joinDraft, LATE_CLAIM, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, replyNotice, senderLabel, statusLabel, statusTone, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
+import { attachmentChips, claimDeadlines, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, joinDraft, LATE_CLAIM, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, replyNotice, senderLabel, shownStatus, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
 import { errorMessage, invalidateLists, lateClaims, onDraftAppended, patchRow, readDraft, tiketKeys, useNow, useTicketDetail, writeDraft } from "./queries"
 
 const UNCERTAIN = "Balasan belum pasti terkirim — periksa percakapan"
@@ -107,7 +107,7 @@ function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: b
         <CopyNumber label="Salin nomor tiket" value={t.ticketId} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
-        <StatusBadge tone={statusTone(t.status)}>{statusLabel(t.status)}</StatusBadge>
+        <StatusBadge tone={shownStatus(t).tone}>{shownStatus(t).label}</StatusBadge>
         {t.type === "order" ? <span>{subjectOf(t)}</span> : null}
         {claim && t.claimResult ? <StatusBadge tone={claimTone(t.claimResult)}>{claimLabel(t.claimResult)}</StatusBadge> : null}
         {prio && t.priority !== "Medium" ? <StatusBadge tone={t.priority === "Urgent" ? "danger" : "warn"}>{prio}</StatusBadge> : null}
@@ -179,7 +179,9 @@ function Thread({ d, page, owner, now, refetching }: { d: TicketDetail; page: bo
             {m.message}
           </Bubble>
         ))}
-        <li ref={end} aria-hidden className="h-px" />
+        {t.status === "Replied" ? <Handled t={t} /> : null}
+        {/* Phones: the newest message and its action stop above the pinned composer, not under it. */}
+        <li ref={end} aria-hidden className={cn("h-px", page && "scroll-mb-44")} />
       </ol>
       {locked ? (
         <p role="status" className={cn("flex items-center gap-2 border-t border-slate-100 bg-slate-50 px-4 py-3 text-sm text-muted-foreground md:px-5", page && "mb-2 rounded-lg border")}>
@@ -190,6 +192,48 @@ function Thread({ d, page, owner, now, refetching }: { d: TicketDetail; page: bo
         <Composer ticket={t} page={page} notice={replyNotice(t, locked)} />
       )}
     </div>
+  )
+}
+
+/** `Tidak Perlu Dibalas` and its undo (spec 04 §4.4): kept here only, and a newer answer brings the ticket back. */
+function Handled({ t }: { t: TicketRow }) {
+  const qc = useQueryClient()
+  const router = useRouter()
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function mark() {
+    if (pending) return
+    setPending(true)
+    setError(null)
+    try {
+      const r = await api<{ ticket: TicketRow }>(`/tickets/${encodeURIComponent(t.ticketId)}/handled`, { body: { handled: !t.handled, answerAt: t.lastReplyAt ?? t.updatedAt } })
+      qc.setQueryData<TicketDetail>(tiketKeys.detail(t.ticketId), (old) => (old ? { ...old, ticket: { ...old.ticket, handled: r.ticket.handled } } : old))
+      patchRow(qc, t.ticketId, { handled: r.ticket.handled })
+      invalidateLists(qc)
+      // The sidebar `Perlu Dibalas` badge comes with the workspace. The router scrolls to the top once it has re-read it;
+      // on a phone that would push the undo out of sight.
+      const y = window.scrollY
+      const off = router.subscribe("onRendered", (e) => {
+        off()
+        if (!e.hrefChanged) window.scrollTo(0, y)
+      })
+      void router.invalidate()
+    } catch (e) {
+      setError(errorMessage(e, "Gagal menyimpan. Coba lagi."))
+      // An answer that came meanwhile: show it before it can be put away.
+      if (e instanceof ApiError && e.status === 409) void qc.invalidateQueries({ queryKey: tiketKeys.detail(t.ticketId) })
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <li className="flex flex-col items-center gap-1.5 pt-1 text-center">
+      <Button type="button" variant="outline" size="sm" disabled={pending} onClick={() => void mark()}>
+        {pending ? "Menyimpan…" : t.handled ? "Kembalikan ke Perlu Dibalas" : "Tidak Perlu Dibalas"}
+      </Button>
+      <span className="text-xs text-muted-foreground">Hanya di GeraiExpress. Status di Mengantar tidak berubah.</span>
+      {error ? <span role="alert" className="text-sm font-medium text-danger">{error}</span> : null}
+    </li>
   )
 }
 
@@ -285,7 +329,8 @@ function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; 
   const vv = useVisualViewport(page)
   const lift = vv && vv.scale < 1.01 ? vv.below : 0
   const box = useRef<HTMLFormElement>(null)
-  const [height, setHeight] = useState(0)
+  // Room for the pinned composer before it is measured, so the first scroll can already clear it.
+  const [height, setHeight] = useState(176)
   useEffect(() => {
     if (!page || !box.current) return
     const el = box.current

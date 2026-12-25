@@ -346,6 +346,7 @@ describe("mini-site", () => {
     const set = (sql: string, ...p: SqlStorageValue[]) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec(sql, ...p))
     const DAY = 86_400_000
 
+    await offerStoreLabel(t)
     const slug = await book()
     const row = (await tab()).items[0]!
     expect(row).toMatchObject({ slug, sender: "Ibu Siti Nisa", sender_brand: "Toko Hijab Nisa", recipient: "Rina Kartika", recipient_area: DRAFT.recipientLabel, booking_weight_gram: 1000, booking_claimed_at: null, counter_due_idr: null, counter_payment_status: null, is_issued: 0 })

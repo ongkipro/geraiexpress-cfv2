@@ -5,7 +5,7 @@ import { bucketOf, bucketsOf, type Period } from "@gx/domain/period"
 import { CASH_PROFIT_SQL, COD_LOST_SQL } from "../do/gerai-vault/finance/view"
 import { reserveOf } from "../do/gerai-vault/finance/reserve"
 import { claimWork, NEEDS_ACTION_WHERE, stuckAgeCounts } from "../do/gerai-vault/exceptions"
-import { TICKET_CLAIM_OPEN_SQL } from "../do/gerai-vault/tickets"
+import { TICKET_CLAIM_OPEN_SQL, TICKET_NEEDS_REPLY_SQL } from "../do/gerai-vault/tickets"
 import { HOLD_WHERE, ISSUED_WHERE as ISSUED, UNPAID_WHERE } from "../do/gerai-vault/listing"
 
 export interface OwnerDashboard {
@@ -160,7 +160,7 @@ export function actionsOf(sql: SqlStorage, now: number): OwnerDashboard["actions
   // Same predicates as the Kendala buckets (a count opens the list it counts) and the Tiket tabs.
   const age = stuckAgeCounts(sql, now)
   const claims = claimWork(sql, now)
-  const t = sql.exec<{ r: number | null; k: number | null }>(`SELECT SUM(status = 'Replied') AS r, SUM(${TICKET_CLAIM_OPEN_SQL}) AS k FROM mengantar_tickets`).one()
+  const t = sql.exec<{ r: number | null; k: number | null }>(`SELECT SUM(${TICKET_NEEDS_REPLY_SQL}) AS r, SUM(${TICKET_CLAIM_OPEN_SQL}) AS k FROM mengantar_tickets`).one()
   return {
     unpaid: n(r.unpaid),
     unpaidHold: n(r.hold),

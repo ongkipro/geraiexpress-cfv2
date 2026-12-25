@@ -1,9 +1,9 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 
 // TASK-403: Pickup & Manifest — start a J&T manifest, a SiCepat parcel is blocked with the red banner, the J&T parcel
 // goes in with the amber unpaid warning, driver fields + signature → handed over → Surat Jalan link.
-test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan", async ({ page, context, request }) => {
+test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan, paket masih di gerai", async ({ page, context, request }, info) => {
   const email = uniqueEmail("e2e-pickup")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
@@ -16,10 +16,10 @@ test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan", async ({
   const issue = async (serviceCode: string) => {
     const slug = ((await (await api.post(`${APP}/api/app/quotes/freeze`, { headers: h, data: { destinationAreaId: "5fc64714f8f44b34aa4cdd60", weightGram: 1000, mode: "none", serviceCode } })).json()) as { data: { slug: string } }).data.slug
     await api.post(`${APP}/api/app/shipments/${slug}/parties`, { headers: h, data: { senderId: s, recipientId: r, content: "Pakaian", prohibitedAck: true } })
-    return ((await (await api.post(`${APP}/api/app/shipments/${slug}/dispatch`, { headers: h, data: {} })).json()) as { data: { awb: string } }).data.awb
+    return { slug, awb: ((await (await api.post(`${APP}/api/app/shipments/${slug}/dispatch`, { headers: h, data: {} })).json()) as { data: { awb: string } }).data.awb }
   }
-  const jt = await issue("JT")
-  const sc = await issue("SiCepat")
+  const { slug: jtSlug, awb: jt } = await issue("JT")
+  const { awb: sc } = await issue("SiCepat")
 
   await page.goto(`${APP}/kiriman?tab=pickup`)
   await page.getByRole("listitem").filter({ hasText: "J&T" }).getByRole("button", { name: "Mulai Pindai" }).click()
@@ -49,6 +49,34 @@ test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan", async ({
   const href = await page.getByRole("link", { name: "Cetak Surat Jalan" }).getAttribute("href")
   const pdf = await api.get(`${APP}${href}`)
   expect(pdf.headers()["content-type"]).toBe("application/pdf")
+
+  // DESK-09: the courier signed but left the parcel. The owner takes this INV back, with a reason, on its own page.
+  const shot = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
+  }
+  const sheet = new URL(page.url()).pathname
+  await page.goto(`${APP}/kiriman/${jtSlug}`)
+  await page.getByRole("button", { name: "Paket Masih di Gerai" }).click()
+  const form = page.getByRole("form", { name: "Paket masih di gerai" })
+  const save = form.getByRole("button", { name: "Ya, Batalkan Serah Terima" })
+  await form.getByLabel(/Alasan/).fill("abc")
+  await expect(save).toBeDisabled()
+  await form.getByLabel(/Alasan/).fill("Motor kurir penuh")
+  if (isPhone(info)) for (const x of await form.getByRole("button").all()) expect((await x.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await shot("masih-di-gerai")
+  await save.click()
+  await expect(page.getByText("Serah terima paket ini dibatalkan. Paket bisa dipindai lagi ke Surat Jalan baru.")).toBeVisible()
+  await expect(page.getByRole("link", { name: "Lihat bukti serah terima" })).toHaveCount(0)
+  await expect(page.getByText("Paket masih di gerai").first()).toBeVisible()
+  await shot("masih-di-gerai-selesai")
+  // The signed sheet keeps its line and its count; the parcel waits for the courier again.
+  await page.goto(`${APP}${sheet}`)
+  await expect(page.getByRole("listitem").filter({ hasText: jt })).toContainText("dibatalkan dari serah terima")
+  await expect(page.getByText(/^Diserahkan · 1 paket · 1 dibatalkan dari serah terima/)).toBeVisible()
+  await shot("surat-jalan-batal")
+  await page.goto(`${APP}/kiriman?tab=pickup`)
+  await expect(page.getByRole("listitem").filter({ hasText: "J&T" }).getByRole("button", { name: "Mulai Pindai" })).toBeVisible()
 })
 
 // TASK-1225: the cut-off of the courier, a half-scanned batch without waiting parcels, and a history read page by page.

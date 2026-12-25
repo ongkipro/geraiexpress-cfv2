@@ -361,6 +361,18 @@ export function recordCustody(sql: SqlStorage, input: { slug: string; stage: Exc
   )
 }
 
+/**
+ * The one step back in custody (spec 01 §3.2): `handed_to_courier` → `none`, checked by `undoHandover` in the same
+ * transaction. History keeps both rows: the handover and, under `undo:<its key>`, that it was taken back.
+ */
+export function undoHandoverCustody(sql: SqlStorage, slug: string, handoverKey: string, now: number): void {
+  const s = readShipment(sql, slug)
+  if (s?.custody_stage !== "handed_to_courier") return
+  sql.exec("INSERT INTO shipment_events (event_key, slug, source, raw_category, mapped_status, event_at, event_at_text, recorded_at) VALUES (?, ?, 'local', 'handover_undone', NULL, ?, NULL, ?)", `undo:${handoverKey}`, slug, now, now)
+  sql.exec("UPDATE shipments SET pickup_batch_id = NULL WHERE slug = ?", slug)
+  project(sql, s, { provider_status: s.provider_status, last_provider_event_at: s.last_provider_event_at, last_provider_rank: s.last_provider_rank, custody_stage: "none", custody_at: null, stuck_attention_at: s.stuck_attention_at }, now)
+}
+
 /** spec 01 §3.5: in transit and no provider observation for 48 h → attention flag (not a status). */
 export function flagStuck(sql: SqlStorage, now: number): number {
   return sql.exec("UPDATE shipments SET stuck_attention_at = ? WHERE status = 'in_transit' AND stuck_attention_at IS NULL AND last_provider_event_at < ? RETURNING slug", now, now - 48 * 3600_000).toArray().length

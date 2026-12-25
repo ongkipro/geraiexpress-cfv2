@@ -169,11 +169,14 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
 
   // 3. INV numbers, parcels in hand, and daily limits (never loosened by the restore).
   missing("inv_slugs", "slug")
-  for (const table of ["pickup_batch_items", "return_intakes"] as const) {
-    for (const s of snap(table)) {
-      const r = live(table, "slug", s.slug)
-      if (!r || !same(s, r)) taken.add(String(s.slug))
-    }
+  for (const s of snap("return_intakes")) {
+    const r = live("return_intakes", "slug", s.slug)
+    if (!r || !same(s, r)) taken.add(String(s.slug))
+  }
+  // One INV can stand on several manifests: on the old one its line is taken back (`undone_at`, spec 04 §1.8).
+  for (const s of snap("pickup_batch_items")) {
+    const r = (sql.exec("SELECT * FROM pickup_batch_items WHERE batch_id = ? AND slug = ?", s.batch_id as string, s.slug as string).toArray() as unknown as Row[])[0]
+    if (!r || !same(s, r)) taken.add(String(s.slug))
   }
   // A manifest closed after the restore point moved every parcel on it.
   const closed = new Set(snap("pickup_batches").filter((b) => b.status !== "open" && live("pickup_batches", "id", b.id)?.status !== b.status).map((b) => String(b.id)))
@@ -208,6 +211,11 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
   report.reappeared = sql.exec<{ slug: string }>("SELECT slug FROM shipments").toArray().map((r) => r.slug).filter((slug) => !input.snapshot.slugs.has(slug))
   const kept = [...sShip].filter(([slug, s]) => !taken.has(slug) && !same(s, rShip.get(slug)!)).length
   if (kept) report.keptRestored.shipments = kept
+
+  // What a member put away after the restore point stays put away, and a ticket brought back stays back (`handled_at` is
+  // the snapshot's, also when empty); both only hide while Mengantar still says the same.
+  for (const [slug, s] of sShip) if (s.return_closed_elsewhere_at != null) sql.exec("UPDATE shipments SET return_closed_elsewhere_at = ? WHERE slug = ? AND return_closed_elsewhere_at IS NULL", s.return_closed_elsewhere_at as number, slug)
+  for (const m of snap("mengantar_tickets")) if (m.handled_at !== undefined) sql.exec("UPDATE mengantar_tickets SET handled_at = ? WHERE ticket_id = ?", m.handled_at as number | null, m.ticket_id as string)
 
   // 5. What the copied INVs refer to.
   const refs = (c: string) => new Set(invs.map((s) => text(s[c])).filter((v): v is string => !!v))
