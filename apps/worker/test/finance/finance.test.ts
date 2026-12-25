@@ -459,5 +459,7 @@ describe("finance sync", () => {
       ok: false,
       error: { code: "INSUFFICIENT_BALANCE", message: "Saldo Mengantar belum cukup. Isi saldo dulu, lalu coba lagi." },
     })
+    // The refusal is followed by one balance read, so the page shows the current figure.
+    expect(mockSeller.invoiceCalls).toBeGreaterThan(0)
   })
 })

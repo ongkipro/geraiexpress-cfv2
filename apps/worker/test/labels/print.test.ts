@@ -100,7 +100,7 @@ describe("print API", () => {
     const hold = await readyInv(t)
     await post(`/shipments/${hold}/dispatch`, t.cookie, {})
     const h = await print(t.cookie, { slugs: [hold] })
-    expect(((await h.json()) as { error: { message: string } }).error.message).toBe("Resi belum terbit (menunggu saldo Mengantar).")
+    expect(((await h.json()) as { error: { message: string } }).error.message).toContain("Resi belum terbit karena saldo Mengantar gerai belum cukup.")
   })
 
   it("bulk: up to 50, merged pages, unprintable ones reported; list filters Belum/Sudah Cetak", async () => {
@@ -112,6 +112,7 @@ describe("print API", () => {
     expect(list.map((x) => x.slug).sort()).toEqual([a, b].sort())
     const r = await print(t.cookie, { slugs: [a, b, draft], format: "label_10x10" })
     expect(r.headers.get("x-refused")).toBe("1")
+    expect(JSON.parse(decodeURIComponent(r.headers.get("x-refused-detail")!))).toEqual([{ message: "Resi belum diterbitkan. Buka INV ini, lalu terbitkan resinya.", slugs: [draft] }])
     const pdf = new TextDecoder("latin1").decode(new Uint8Array(await r.arrayBuffer()))
     expect((pdf.match(/\/Type \/Page /g) ?? []).length).toBe(2)
     expect(((await (await appGet("/print/list?status=sudah", t.cookie)).json()) as { data: { items: unknown[] } }).data.items).toHaveLength(2)

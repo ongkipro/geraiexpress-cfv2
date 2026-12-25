@@ -215,6 +215,9 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
   response; the URL path key is redacted in every error (ARCHITECTURE §4.1).
 - Per-tenant rate limits on quote, issue and cancel; issuing tools in MCP capped per day (spec 08).
 - Key rotation fence (TASK-205) and immediate rotation on suspected exposure (`Sistem & Audit` action, TOTP).
+- A stored key Mengantar refuses (`403 Not allowed`, without a code or as `NOT_ALLOWED`) is read back from the Partner API,
+  never regenerated, at most once per gerai per 6 h: after a finance sync, an issue, a payment or a Paket Massal step
+  (spec 09 §3.2). The same bare 403 also means a missing key permission; then the read-back changes nothing and alerts.
 - Anomaly alerts (`OBSERVABILITY.md`): any `403 IP_NOT_ALLOWED`, spikes of `401/403` per tenant, unusual issue volume
   per tenant versus its 7-day baseline.
 - Egress for the Partner API only: the `99ribu-prod` Vultr Reserved IPv4 `149.28.129.53` (DEC-235).

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { ConfirmButton } from "../../../components/admin/confirm-button"
 import { Link, useParams } from "@tanstack/react-router"
 import { PrinterIcon } from "lucide-react"
@@ -17,6 +17,7 @@ import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { rp } from "../../kasir/quote-panel"
 import { RecentInvNote } from "../recent-inv"
 import { BATCH_STATE, type BulkRow, type BulkView } from "./shared"
+import { BalanceAdvice } from "../../../components/balance-advice"
 import { CheckboxField, ChoiceGroup, Panel, ItemList } from "../../../components/admin/page"
 
 // `/kiriman/massal/:batch` (visual 07, spec 03 §1.3 steps 3–6): tabs `Siap` / `Perlu Diperbaiki` with inline fix →
@@ -88,9 +89,9 @@ export function BatchPage() {
           <TabsContent value="fix"><FixList batch={batch} rows={fix} onChange={updateView} /></TabsContent>
         </Tabs>
       ) : (
-        <CreatedList rows={created} />
+        <CreatedList rows={created} running={v.batch.state === "dispatching"} />
       )}
-      {editable ? <CreateBar batch={batch} n={ready.length} marked={ready.filter(isMarked).length} pendingRows={v.rows.some((r) => r.state === "pending")} onDone={setV} /> : null}
+      {editable ? <CreateBar batch={batch} n={ready.length} marked={ready.filter(isMarked).length} pendingRows={v.rows.some((r) => r.state === "pending")} onDone={setV} advice={<BalanceAdvice owner={owner} sufficient={v.balance?.balance_sufficient} balance={v.balance} debitIdr={v.balance?.estimated_debit_idr} />} /> : null}
       {!editable && v.batch.state !== "cancelled" ? <AfterCreate v={v} reload={load} /> : null}
     </div>
   )
@@ -206,7 +207,7 @@ function FixRow({ batch, r, onChange }: { batch: string; r: BulkRow; onChange: (
   )
 }
 
-function CreateBar({ batch, n, marked, pendingRows, onDone }: { batch: string; n: number; marked: number; pendingRows: boolean; onDone: (v: BulkView) => void }) {
+function CreateBar({ batch, n, marked, pendingRows, onDone, advice }: { batch: string; n: number; marked: number; pendingRows: boolean; onDone: (v: BulkView) => void; advice: ReactNode }) {
   const [ack, setAck] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -229,13 +230,20 @@ function CreateBar({ batch, n, marked, pendingRows, onDone }: { batch: string; n
       </CheckboxField>
       {marked ? <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-base text-warn md:text-sm">{marked} dari {n} paket siap punya penerima yang sama dengan kiriman 24 jam terakhir atau baris lain. Periksa tandanya di daftar. Kalau memang paket berbeda, lanjutkan saja.</p> : null}
       {pendingRows ? <p className="text-base md:text-sm text-muted-foreground">Masih memeriksa sebagian baris…</p> : null}
+      {advice}
       {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
       <div><Button size="lg" disabled={pending || n === 0 || !ack} onClick={create}>{pending ? "Membuat…" : `Buat ${n} Kiriman`}</Button></div>
     </Panel>
   )
 }
 
-function CreatedList({ rows }: { rows: BulkRow[] }) {
+/** The row's reason, except for a row that only waits its turn in the queue. */
+const rowReason = (r: BulkRow, running: boolean) => (r.cause === "in_progress" || r.cause === "cancelled" || (r.cause === "not_issued" && running && !r.dispatch_error) ? null : r.cause_message)
+/** Waiting or unknown is not a refusal: only a refused row is red. */
+const WAITING = ["balance", "awb_pending", "unknown", "not_issued", "busy"]
+const rowLabel = (r: BulkRow) => (r.cause === "awb_pending" ? "Menunggu nomor resi" : r.cause === "unknown" && r.dispatch_state === "provider_unpaid_hold" ? "Diperiksa" : DISPATCH_LABEL[r.dispatch_state ?? ""] ?? "Diperiksa")
+
+function CreatedList({ rows, running }: { rows: BulkRow[]; running: boolean }) {
   return (
     <ItemList className="mt-5">
       {rows.map((r) => (
@@ -244,14 +252,20 @@ function CreatedList({ rows }: { rows: BulkRow[] }) {
             <Link to="/kiriman/$slug" params={{ slug: r.shipment_slug! }} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.shipment_slug!.toUpperCase()}</Link> · {r.recipient_name} · {r.area_label}
           </span>
           <span className="tabular-nums">
-            {r.awb_number ? <span className="font-medium">{r.awb_number}</span> : <span className={r.dispatch_state === "failed" ? "font-medium text-danger" : "text-muted-foreground"}>{DISPATCH_LABEL[r.dispatch_state ?? ""] ?? r.dispatch_state}</span>}
-            {r.dispatch_error && r.dispatch_state !== "issued" ? <span className="block text-danger">{r.dispatch_error}</span> : null}
+            {r.awb_number ? <span className="font-medium">{r.awb_number}</span> : <span className={r.dispatch_state === "failed" ? "font-medium text-danger" : "text-muted-foreground"}>{rowLabel(r)}</span>}
           </span>
+          {rowReason(r, running) ? <p className={`basis-full ${WAITING.includes(r.cause ?? "") ? "text-muted-foreground" : "text-danger"}`}>{rowReason(r, running)}</p> : null}
         </li>
       ))}
     </ItemList>
   )
 }
+
+const summaryLine = (s: BulkView["summary"]) =>
+  ([["Terbit", s.issued], ["Menunggu saldo", s.waiting_balance], ["Ditolak", s.rejected], ["Belum pasti", s.unknown], ["Belum dikirim", s.not_sent], ["Dibatalkan", s.cancelled]] as const)
+    .filter(([label, n]) => n > 0 || label === "Terbit")
+    .map(([label, n]) => `${label} ${n}`)
+    .join(" · ")
 
 function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
   const [method, setMethod] = useState<"qris" | "tunai" | "transfer">("qris")
@@ -265,7 +279,10 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
   const issued = v.rows.filter((r) => r.awb_number).map((r) => r.shipment_slug!)
   // Any label printed before makes the server ask for a reason (it is recorded), as in Cetak Resi Massal.
   const reprint = v.rows.some((r) => r.awb_number && (r.print_count ?? 0) > 0)
-  const unissued = v.rows.filter((r) => r.state === "created" && !r.awb_number && r.dispatch_state !== "cancelled")
+  // As the server cancels them: a held or unknown INV exists at Mengantar and is cancelled on its own page.
+  const unissued = v.rows.filter((r) => r.state === "created" && !r.awb_number && ["draft", "failed"].includes(r.dispatch_state ?? ""))
+  // Mengantar refused the account: the run waits instead of failing every row (spec 09 §3.3).
+  const stopped = v.batch.state === "dispatching" ? (v.rows.find((r) => r.cause === "access" && r.dispatch_attempted_at === null)?.cause_message ?? null) : null
   const paid = v.batch.counter_payment_status === "paid"
   const outstanding = v.totals.outstanding
   const cashNum = Number(cash.replace(/\D/g, ""))
@@ -324,7 +341,8 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
   }
   return (
     <Panel as="div" className="mt-5 flex flex-col gap-4">
-      <p className="text-base md:text-sm font-medium">{v.batch.state === "dispatching" ? `Menerbitkan resi… ${issued.length} dari ${v.rows.filter((r) => r.state === "created").length}` : `${issued.length} resi terbit`}</p>
+      <p className="text-base md:text-sm font-medium tabular-nums">{v.batch.state === "dispatching" ? "Menerbitkan resi… " : ""}{summaryLine(v.summary)}</p>
+      {stopped ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-base font-medium text-danger md:text-sm">Penerbitan berhenti. {stopped} Paket yang belum dikirim dilanjutkan dari halaman ini setelah aksesnya pulih.</p> : null}
       {paid ? (
         <p className="text-base md:text-sm text-safe font-medium">Paket Massal sudah lunas{v.batch.change_idr ? ` · kembalian ${rp(v.batch.change_idr)}` : ""}.</p>
       ) : v.batch.counter_payment_status === "not_required" || outstanding === 0 ? (

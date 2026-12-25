@@ -4,6 +4,7 @@
 import { normalizeSlug } from "@gx/domain/slug"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { recordCustody } from "../status"
+import { noResi } from "../dispatch/cause"
 
 export type PickupError = { status: number; code: string; message: string; fields?: Record<string, string> }
 const err = (status: number, code: string, message: string, fields?: Record<string, string>): { ok: false; error: PickupError } => ({ ok: false, error: { status, code, message, fields } })
@@ -84,7 +85,7 @@ export function scan(sql: SqlStorage, batchId: string, code: string, actorId: st
   if (!s) return { ok: true, value: { result: "blocked", code: "NOT_FOUND", message: "Paket ini tidak terdaftar di gerai ini.", slug: null } }
   if (s.dispatch_state === "cancelled" || s.status === "cancelled") return { ok: true, value: { result: "blocked", code: "CANCELLED", message: "Kiriman ini sudah dibatalkan. Jangan serahkan ke kurir.", slug: s.slug } }
   if (s.dispatch_state === "cancel_in_flight" || s.dispatch_state === "cancel_unknown") return { ok: true, value: { result: "blocked", code: "CANCEL_UNRESOLVED", message: "Pembatalan paket ini belum pasti. Jangan serahkan ke kurir dulu, periksa di halaman kirimannya.", slug: s.slug } }
-  if (s.dispatch_state === "provider_unpaid_hold" || !s.awb_number) return { ok: true, value: { result: "blocked", code: "NO_AWB", message: "Resi belum terbit (menunggu saldo Mengantar). Jangan serahkan ke kurir.", slug: s.slug } }
+  if (s.dispatch_state === "provider_unpaid_hold" || !s.awb_number) return { ok: true, value: { result: "blocked", code: "NO_AWB", message: `${noResi(sql, s.slug)?.message ?? "Resi belum terbit."} Jangan serahkan ke kurir.`, slug: s.slug } }
   if (s.courier_code !== b.courier_code) return { ok: true, value: { result: "blocked", code: "WRONG_COURIER", message: `SALAH KURIR! Paket ini milik ${courierName(s.courier_code)}, bukan ${courierName(b.courier_code)}.`, slug: s.slug } }
   if (s.custody_stage !== "none") return { ok: true, value: { result: "blocked", code: "ALREADY_HANDED", message: "Paket ini sudah diserahkan ke kurir sebelumnya.", slug: s.slug } }
   if (s.status !== "ready_for_pickup") return { ok: true, value: { result: "blocked", code: "NOT_READY", message: "Paket ini tidak sedang menunggu penjemputan.", slug: s.slug } }

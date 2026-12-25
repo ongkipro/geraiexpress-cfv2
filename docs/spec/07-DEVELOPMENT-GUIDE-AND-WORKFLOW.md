@@ -80,13 +80,13 @@ All JSON endpoints return a predictable envelope; `error.message` is **always us
 {
   "ok": false,
   "error": {
-    "code": "INSUFFICIENT_MENGANTAR_BALANCE",
-    "message": "Saldo pengiriman gerai belum mencukupi untuk menerbitkan AWB sekarang. Kiriman disimpan sebagai Menunggu Saldo (INV 8K4M2P7) — silakan beri tahu pemilik gerai.",
+    "code": "INSUFFICIENT_BALANCE",
+    "message": "Saldo Mengantar belum cukup. Isi saldo dulu, lalu coba lagi.",
     "field_errors": {}
   }
 }
 ```
-*(Note: error copy is role-projected per `09-MENGANTAR-FINANCIAL-SYNC-AND-RECONCILIATION.md §3.1` so `cashier` responses never reveal balance or net-cost amounts).*
+*(Note: error copy never carries a balance or net-cost amount, for either role; owner figures travel in owner-only fields, `09-MENGANTAR-FINANCIAL-SYNC-AND-RECONCILIATION.md §3.1`.)*
 
 ---
 

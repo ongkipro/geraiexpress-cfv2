@@ -61,7 +61,7 @@ interface ListResp { items: Row[]; nextCursor: string | null; counts: Record<Tab
 const EMPTY_BODY: Partial<Record<Tab, string>> = {
   "belum-dibayar": "Kiriman yang belum dibayar di loket akan muncul di sini.",
   "draf-qr": "Draf dari pemesanan QR pelanggan akan muncul di sini sebelum diproses di loket.",
-  "menunggu-saldo": "Kiriman yang tertahan karena saldo Mengantar belum cukup akan muncul di sini.",
+  "menunggu-saldo": "Kiriman Non-COD yang tertahan karena saldo Mengantar belum cukup akan muncul di sini. Kiriman COD tidak memakai saldo.",
 }
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "semua", label: "Semua" },
@@ -103,7 +103,7 @@ const ARTI_STATUS: Array<[string, string]> = [
   ["draft", "Kiriman masih disiapkan di loket dan belum dikirim ke Mengantar."],
   ["issuing_in_flight", "Permintaan resi sedang dikirim ke Mengantar. Tunggu sebentar."],
   ["reconciliation_needed", "Hasil penerbitan resi belum pasti, jadi diperiksa ulang sebelum ada tindakan lain."],
-  ["provider_unpaid_hold", "Kiriman sudah tercatat di Mengantar, tetapi resi belum terbit karena saldo belum cukup."],
+  ["provider_unpaid_hold", "Kiriman sudah tercatat di Mengantar, tetapi resi Non-COD ini belum terbit karena saldo belum cukup."],
   ["failed", "Resi tidak terbit. Buka detail kiriman untuk melihat alasannya."],
   ["cancel_in_flight", "Permintaan pembatalan sedang dikirim ke Mengantar."],
   ["cancel_unknown", "Hasil pembatalan belum pasti. Buka INV ini untuk memeriksa lagi dan melanjutkan pembatalannya."],

@@ -475,11 +475,12 @@ export class MengantarPublicClient {
 
   /**
    * `updatedSince` (v2.1.0, ISO 8601): only invoices changed at or after it, oldest change first; page on with
-   * `cursor` only (a cursor of the other list shape is refused with 400).
+   * `cursor` only (a cursor of the other list shape is refused with 400). `timeoutMs` bounds a read a user waits for.
    */
-  async invoices(query: { cursor?: string | null; size?: number; invoiceFilter?: string; dateRange?: { startDate: string; endDate: string }; updatedSince?: string }): Promise<InvoicesResult> {
+  async invoices(query: { cursor?: string | null; size?: number; invoiceFilter?: string; dateRange?: { startDate: string; endDate: string }; updatedSince?: string }, timeoutMs?: number): Promise<InvoicesResult> {
     const raw = await request(this.opts, {
       method: "GET",
+      timeoutMs,
       path: "/invoices",
       query: { size: query.size ?? 50, cursor: query.cursor ?? undefined, invoiceFilter: query.invoiceFilter ?? "all", dateRange: query.dateRange ? JSON.stringify(query.dateRange) : undefined, updatedSince: query.updatedSince },
     })

@@ -41,6 +41,7 @@ import { changePassword, confirmEmailChange, confirmPassword, listSessions, requ
 import { templateCsv } from "@gx/domain/bulk"
 import { periodFromParams, previousOf, resolveCustom, resolvePreset, type Period } from "@gx/domain/period"
 import { vaultFor } from "../do/gerai-vault/stub"
+import { healRejectedKey } from "../do/gerai-vault/credentials/rotation"
 import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantId, isDemoTenantSlug } from "../demo/constants"
 import { assertKeyAccepted, checkKeyChangeCode, currentKeyRejected, startKeyChange } from "../onboarding/key-change"
 
@@ -407,7 +408,12 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const input = parseQuoteInput(await body(c), await quoteOrigin(c))
     const q = await runQuote(c.env, m.tenantId, input, now(), { minipack: true })
     const view = m.role === "gerai_admin" ? q.cards.map(ownerCard) : q.cards.map(cashierCard)
-    return ok(projectFor(m.role, { cards: view, medals: q.medals, quotedAt: q.quotedAt, expiresAt: q.expiresAt }))
+    // Non-COD only (COD is not charged at creation): advisory, so a failed read leaves the quote as it is (spec 09 §3.1).
+    const open = input.mode === "none" ? q.cards.filter((x) => x.available) : []
+    const cover = open.length ? await vaultFor(c.env, m.tenantId).balanceCovers(m.tenantId, open.map((x) => x.N)).catch(() => null) : null
+    const sufficient = new Map(cover?.ok ? open.map((x, i) => [x.serviceCode, cover.value.sufficient[i] ?? null]) : [])
+    const balance = cover?.ok ? { synced_balance_idr: cover.value.synced_balance_idr, balance_at: cover.value.balance_at } : null
+    return ok(projectFor(m.role, { cards: view.map((x) => ({ ...x, balanceSufficient: sufficient.get(x.serviceCode) ?? null })), balance, medals: q.medals, quotedAt: q.quotedAt, expiresAt: q.expiresAt }))
   })
   r("POST", "/quotes/freeze", "app_member", "role", async (c) => {
     const m = c.get("membership")!
@@ -514,6 +520,11 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (r.error) throw new AppError(r.error.status, r.error.code, r.error.message, r.error.fields ?? {})
     throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
   }
+  /** Mengantar refused the stored seller key while issuing: read the current one back (once per 6 h, never regenerated). */
+  const issueErr = (c: AppCtx, r: Parameters<typeof vaultErr>[0]): never => {
+    if (r.error?.code === "KEY_REJECTED") c.executionCtx.waitUntil(healRejectedKey(c.env, c.get("membership")!.tenantId, now()).catch(() => undefined))
+    return vaultErr(r)
+  }
   const detail = async (c: AppCtx, slug: string) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).shipmentDetail(m.tenantId, slug, c.get("session").user.id)
@@ -523,7 +534,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     // Kasir: no cost/margin/discount; owner sees the frozen cost and estimated margin.
     // `cod_credit_settled` is the role-safe boolean the counter needs (the amount itself is owner-only).
     const shipment = { ...v.shipment, effective_gerai_cost_idr: v.quote?.effective_gerai_cost_idr, estimated_profit_idr: v.quote?.estimated_margin_idr, cod_credit_settled: v.shipment.reconciled_provider_cod_credit_idr !== null && v.shipment.reconciled_provider_cod_credit_idr !== undefined }
-    return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, events: v.events, preflight: v.preflight, serverNow: now() }))
+    return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, events: v.events, preflight: v.preflight, cause: v.cause, cause_message: v.cause_message, serverNow: now() }))
   }
   const idemKey = (c: AppCtx) => {
     const k = c.req.header("idempotency-key") ?? ""
@@ -895,7 +906,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (v.nudge) c.executionCtx.waitUntil(enqueue(c.env, { kind: v.nudge, tenant_id: m.tenantId, batch_id: id }))
     // Kasir: customer prices only (no margin) — the projection strips `estimated_margin_idr`.
     const rows = v.rows.map((x) => ({ ...x, raw_json: undefined, quote_json: undefined, errors: x.errors_json ? (JSON.parse(x.errors_json) as string[]) : [], candidates: x.candidates_json ? (JSON.parse(x.candidates_json) as unknown[]) : [], errors_json: undefined, candidates_json: undefined, raw: JSON.parse(x.raw_json) as Record<string, string> }))
-    return ok(projectFor(m.role, { batch: v.batch, sender: v.sender, rows, totals: v.totals }))
+    return ok(projectFor(m.role, { batch: v.batch, sender: v.sender, rows, totals: v.totals, summary: v.summary, balance: v.balance }))
   }
   r("GET", "/bulk/template.csv", "app_member", "none", async () => new Response(templateCsv(), { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="template-paket-massal.csv"', "cache-control": "no-store" } }))
   r("GET", "/bulk/services", "app_member", "role", async (c) => {
@@ -1235,6 +1246,12 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const logoUrl = logoId ? await signMediaUrl(c.env.KEK_SECRET, m.tenantId, logoId, now()) : null
     return ok({ ...r.value, logoUrl })
   })
+  // The PDF is the body, so why an INV was skipped travels in a header: each text once with its INVs, URI-encoded.
+  const refusedDetail = (list: Array<{ slug: string; message: string }>) => {
+    const by = new Map<string, string[]>()
+    for (const x of list) by.set(x.message, [...(by.get(x.message) ?? []), x.slug])
+    return encodeURIComponent(JSON.stringify([...by].map(([message, slugs]) => ({ message, slugs }))))
+  }
   r("POST", "/print", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const b = await body(c)
@@ -1282,7 +1299,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
       return new Response(svg, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "no-store", "x-refused": String(r.value.refused.length) } })
     }
     const pdf = proof ? renderPdf(r.value.items.map(proofPage)) : labelsPdf(r.value.items, format)
-    return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${proof ? "bukti" : "label"}-${slugs.length === 1 ? slugs[0] : "massal"}.pdf"`, "cache-control": "no-store", "x-refused": String(r.value.refused.length) } })
+    return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${proof ? "bukti" : "label"}-${slugs.length === 1 ? slugs[0] : "massal"}.pdf"`, "cache-control": "no-store", "x-refused": String(r.value.refused.length), ...(r.value.refused.length ? { "x-refused-detail": refusedDetail(r.value.refused) } : {}) } })
   })
   r("GET", "/print/list", "app_member", "role", async (c) => {
     const m = c.get("membership")!
@@ -1352,7 +1369,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const m = c.get("membership")!
     const slug = slugParam(c)
     const r = await vaultFor(c.env, m.tenantId).dispatchShipment(m.tenantId, slug, c.get("session").user.id, Date.now(), await platformMasking(c))
-    if (!r.ok) return vaultErr(r)
+    if (!r.ok) return issueErr(c, r)
     return ok(r.value)
   })
   r("POST", "/shipments/:slug/reconcile", "app_member", "role", async (c) => {
@@ -1371,8 +1388,15 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/shipments/:slug/pay-unpaid", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).payUnpaid(m.tenantId, slugParam(c), c.get("session").user.id)
-    if (!r.ok) return vaultErr(r)
+    if (!r.ok) return issueErr(c, r)
     return ok(r.value)
+  })
+  // `Cek Saldo` (spec 09 §3.1): the owner reads the Mengantar balance now; two clicks within 10 s share one read.
+  r("POST", "/balance/refresh", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const r = await vaultFor(c.env, m.tenantId).refreshBalance(m.tenantId)
+    if (!r.ok) return vaultErr(r)
+    return ok(projectFor(m.role, r.value))
   })
   r("POST", "/shipments/:slug/cancel", "app_member", "role", async (c) => {
     const m = c.get("membership")!

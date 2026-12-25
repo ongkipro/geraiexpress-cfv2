@@ -16,6 +16,7 @@ import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { rp, type QuoteCard } from "../kasir/quote-panel"
 import { PresetPicker, PRESET_LABEL, type MaskPreset } from "../../components/masking/preset-picker"
+import { BalanceAdvice, type BalanceInfo } from "../../components/balance-advice"
 import { PrintDrawer } from "../../print/drawer"
 import { ProofButton } from "../../print/proof"
 import { CheckboxField, Panel, SectionCard, StatusBadge, type StatusTone } from "../../components/admin/page"
@@ -44,7 +45,10 @@ interface Detail {
   /** Server clock: quote expiry is judged by it, not by a counter PC whose clock may be wrong. */
   serverNow: number
   skew?: number
-  preflight?: { balance_sufficient: boolean | null; synced_balance_idr?: number | null; estimated_debit_idr?: number | null }
+  preflight?: BalanceInfo & { balance_sufficient: boolean | null; estimated_debit_idr?: number | null }
+  /** Why there is no resi (spec 09 §3.2). */
+  cause?: string | null
+  cause_message?: string | null
 }
 
 const STATE_LABEL: Record<string, string> = {
@@ -412,13 +416,7 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
               {method === "qris" || method === "transfer" ? <p className="text-base md:text-sm text-muted-foreground">Pastikan dana sudah masuk ke rekening/QRIS gerai sebelum menandai lunas.</p> : null}
             </>
           )}
-          {d.preflight?.balance_sufficient === false ? (
-            <p role="status" className="border-l-4 border-warn py-1 pl-3 text-base md:text-sm font-medium">
-              {owner && d.preflight.synced_balance_idr != null && d.preflight.estimated_debit_idr != null
-                ? `Saldo Mengantar tercatat ${rp(d.preflight.synced_balance_idr)}, estimasi debet ${rp(d.preflight.estimated_debit_idr)}. Kiriman akan disimpan sebagai Menunggu Saldo sampai saldo diisi.`
-                : "Saldo pengiriman gerai belum mencukupi untuk menerbitkan resi sekarang. Kiriman akan disimpan sebagai Menunggu Saldo — silakan beri tahu pemilik gerai."}
-            </p>
-          ) : null}
+          <BalanceAdvice owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} />
           {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
           {okMsg ? <p role="status" className="border-l-4 border-safe py-1 pl-3 text-base md:text-sm font-medium text-safe">{okMsg}</p> : null}
           {busy ? <p role="status" className="text-base md:text-sm text-warn">Status penerbitan sedang dipastikan ke Mengantar. Jangan buat ulang kiriman ini.</p> : null}
@@ -955,9 +953,11 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
             </>
           ) : s.dispatch_state === "provider_unpaid_hold" ? (
             <>
-              <p className="text-sm font-semibold md:text-base text-warn">Menunggu saldo Mengantar</p>
-              <p className="text-base md:text-sm">Kiriman sudah tercatat di Mengantar tetapi resi belum terbit karena saldo kurang. Isi saldo, lalu tekan tombol di bawah. Label belum bisa dicetak.</p>
-              <div><Button onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : "Bayar ke Mengantar & Terbitkan Resi"}</Button></div>
+              <p className="text-sm font-semibold md:text-base text-warn">{d.cause === "balance" ? STATE_LABEL.provider_unpaid_hold : d.cause === "awb_pending" ? "Menunggu nomor resi" : STATE_LABEL.reconciliation_needed}</p>
+              <p className="text-base md:text-sm">{d.cause === "balance" && !owner ? "Beri tahu pemilik gerai. " : ""}{d.cause_message} Label belum bisa dicetak.</p>
+              {d.cause === "balance" ? <BalanceAdvice held owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} /> : null}
+              {/* A COD order has nothing to pay: the next automatic check moves it on. */}
+              {s.cod_fee_mode !== "none" ? <div><Button variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : <div><Button onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : d.cause === "balance" ? "Bayar ke Mengantar & Terbitkan Resi" : "Periksa Lagi ke Mengantar"}</Button></div>}
             </>
           ) : s.dispatch_state === "cancel_in_flight" ? (
             <>

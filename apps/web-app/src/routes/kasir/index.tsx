@@ -14,6 +14,7 @@ import { isOwner, useWorkspace } from "../../shell/workspace"
 import { CheckboxField, Panel, StatusBadge } from "../../components/admin/page"
 import { CourierLogo } from "../../components/admin/courier-logo"
 import { PresetPicker, type MaskPreset } from "../../components/masking/preset-picker"
+import { BalanceAdvice } from "../../components/balance-advice"
 import { PrintDrawer } from "../../print/drawer"
 import { AnchorButton } from "../../components/admin/link-button"
 import { PartyPicker, type Contact } from "../kiriman/detail"
@@ -41,7 +42,9 @@ interface Claim { slug: string; senderId: string; recipientId: string; destinati
 type Method = "qris" | "tunai" | "transfer" | "later"
 type Recipient = Contact & { mengantar_area_id?: string | null }
 interface Score { state: "ok" | "forbidden" | "limited" | "unavailable" | "invalid"; grade?: string | null; approximate?: boolean; total?: number; rts?: number }
-interface Issued { slug: string; state: string; awb: string | null; courier: string; courierCode: string; paid: boolean; dueIdr: number; senderId: string | null; cash: Cash | null; preset: MaskPreset; senderPhone: string | null }
+/** Why an answer has no resi (spec 09 §3.2): the server names it, the screen only shows it. */
+interface Cause { cause?: string | null; cause_message?: string | null }
+interface Issued extends Cause { slug: string; state: string; awb: string | null; courier: string; courierCode: string; paid: boolean; dueIdr: number; senderId: string | null; cash: Cash | null; preset: MaskPreset; senderPhone: string | null }
 /** A cash payment recorded on this screen: what the counter must hand back. */
 interface Cash { receivedIdr: number; changeIdr: number }
 
@@ -619,8 +622,8 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         const cur = await api<{ shipment: { dispatch_state: string; awb_number: string | null; counter_payment_status: string; mask_preset: MaskPreset }; sender: Contact | null }>(`/shipments/${inv.slug}`)
         if (superseded()) return
         if (["issued", "provider_unpaid_hold", "issuing_in_flight", "reconciliation_needed"].includes(cur.shipment.dispatch_state)) {
-          const d = await api<{ state: string; awb: string | null }>(`/shipments/${inv.slug}/dispatch`, { body: {} })
-          setIssued({ slug: inv.slug, state: d.state, awb: d.awb, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: cur.shipment.counter_payment_status === "paid", dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset: cur.shipment.mask_preset, senderPhone: cur.sender?.true_phone ?? null })
+          const d = await api<{ state: string; awb: string | null } & Cause>(`/shipments/${inv.slug}/dispatch`, { body: {} })
+          setIssued({ ...d, slug: inv.slug, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: cur.shipment.counter_payment_status === "paid", dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset: cur.shipment.mask_preset, senderPhone: cur.sender?.true_phone ?? null })
           return
         }
         if (cur.shipment.counter_payment_status === "paid") inv = { ...inv, paid: true }
@@ -635,12 +638,18 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         inv = { ...inv, paid: true, cash: method === "tunai" ? { receivedIdr: cashNum, changeIdr: cashNum - inv.card.counterDueIdr } : null }
         setFrozen(inv)
       }
-      const d = await api<{ state: string; awb: string | null }>(`/shipments/${inv.slug}/dispatch`, { body: {} })
-      setIssued({ slug: inv.slug, state: d.state, awb: d.awb, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: inv.paid, dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset, senderPhone: sender?.true_phone ?? null })
+      const d = await api<{ state: string; awb: string | null } & Cause>(`/shipments/${inv.slug}/dispatch`, { body: {} })
+      setIssued({ ...d, slug: inv.slug, courier: sel.card.name, courierCode: sel.card.courierCode ?? sel.card.serviceCode, paid: inv.paid, dueIdr: inv.card.counterDueIdr, senderId: sender?.id ?? null, cash: inv.cash, preset, senderPhone: sender?.true_phone ?? null })
     } catch (err) {
       if (err instanceof ApiError) {
         setErrors(err.body.field_errors)
-        if (inv?.paid && ["QUOTE_EXPIRED", "PROVIDER_REJECTED", "POS_COD_NOT_ELIGIBLE", "PICKUP_UNAVAILABLE"].includes(err.body.code)) {
+        if (inv?.paid && ["PROVIDER_REJECTED", "KEY_REJECTED", "ACCESS_BLOCKED", "PROVIDER_BUSY"].includes(err.body.code)) {
+          // The message already says what to do; only the next step depends on what was refused. Without that answer the
+          // money warning still stands alone.
+          const why = err.body.code === "PROVIDER_REJECTED" ? await api<Cause>(`/shipments/${inv.slug}`).then((x) => x.cause ?? null, () => null) : null
+          const next = why === "courier" ? " Batalkan pembayaran lalu INV ini di halaman kiriman." : why && ["route", "limit", "cod_rule"].includes(why) ? " Buka halaman kiriman untuk hitung ulang ongkir atau memilih ekspedisi lain." : ""
+          setMsg(`${err.body.message} Pembayaran sudah tercatat, jangan ditagih lagi.${next}`)
+        } else if (inv?.paid && ["QUOTE_EXPIRED", "POS_COD_NOT_ELIGIBLE", "PICKUP_UNAVAILABLE"].includes(err.body.code)) {
           setMsg(`${err.body.message} Pembayaran sudah tercatat, jangan ditagih lagi. Buka halaman kiriman untuk hitung ulang ongkir atau memilih ekspedisi lain.`)
         } else if (inv && err.body.code === "QUOTE_EXPIRED") {
           // Nothing was collected: drop the expired price, quote again and keep the same courier when it is still offered.
@@ -665,6 +674,8 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
   // One message, where the pressed button is: in the fixed bar below 1024 px, in the summary column above it.
   const message = msg ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{msg}</p> : null
 
+  // The quoted card, not the frozen one: only a quote answers whether the balance covers it.
+  const offer = card ? f.data?.cards.find((c) => c.serviceCode === card.serviceCode) : undefined
   const alreadyPaid = !!(frozen?.paid && frozen.sig === sig)
   const needPay = payNow && !alreadyPaid
   const primary = alreadyPaid ? "Terbitkan Resi & Cetak" : needPay ? `Tandai Lunas & Cetak · ${rp(due)}` : due > 0 ? "Simpan & Cetak (belum dibayar)" : "Simpan & Cetak"
@@ -828,6 +839,8 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
                   </dl>
                 ) : null}
 
+                {cod ? null : <BalanceAdvice key={`${sig}:${offer?.serviceCode ?? ""}`} owner={owner} sufficient={offer?.balanceSufficient} balance={f.data?.balance} debitIdr={offer?.providerNetShippingIdr} />}
+
                 <fieldset disabled={pending} className="m-0 flex min-w-0 flex-col gap-3.5 border-t border-slate-100 p-0 pt-3.5">
                   {alreadyPaid ? (
                     <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">Pembayaran sudah tercatat lunas di INV {frozen!.slug.toUpperCase()}. Tekan tombol di bawah untuk menerbitkan resi.</p>
@@ -961,7 +974,8 @@ function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Is
           </>
         ) : (
           <>
-            <p className="text-sm font-semibold md:text-base text-warn">{issued.state === "provider_unpaid_hold" ? "Menunggu saldo Mengantar" : "Status penerbitan sedang dipastikan"}</p>
+            <p className="text-sm font-semibold md:text-base text-warn">{issued.cause === "balance" ? "Menunggu saldo Mengantar" : issued.cause === "awb_pending" ? "Menunggu nomor resi" : "Status penerbitan sedang dipastikan"}</p>
+            {issued.cause_message ? <p className="text-sm">{issued.cause === "balance" && !isOwner(w) ? "Beri tahu pemilik gerai. " : ""}{issued.cause_message}</p> : null}
             <p className="text-sm">Kiriman sudah tercatat. Lanjutkan di halaman kiriman; jangan buat ulang kiriman ini.</p>
           </>
         )}

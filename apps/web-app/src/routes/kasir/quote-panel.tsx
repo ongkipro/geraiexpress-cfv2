@@ -8,6 +8,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "../../component
 import { Input } from "../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { api, ApiError } from "../../lib/api"
+import type { BalanceInfo } from "../../components/balance-advice"
 import { usePosConfig, type PosConfig } from "../../lib/pos-config"
 import { isWeightInBounds, volumetricMathText, type VolumetricDivisor } from "@gx/domain/weight"
 import { ErrorState, LoadingState } from "../../shell/states"
@@ -42,6 +43,8 @@ export interface QuoteCard {
   providerNetShippingIdr?: number
   observedBps?: number | null
   estimatedProfitIdr?: number
+  /** Non-COD: does the Mengantar balance cover this card? `null`/absent = no claim (spec 09 §3.1). */
+  balanceSufficient?: boolean | null
 }
 export interface QuoteRequest {
   destinationAreaId: string
@@ -60,7 +63,7 @@ export interface QuoteRequest {
 }
 /** Prefill for the quote form (QR pre-booking, `Buat Kiriman dari Tarif Ini`). */
 export interface QuoteInitial { area: Area; gram: number; codGoodsIdr: number; mode?: Mode; declaredValueIdr?: number; dangerousGoods?: boolean; dims?: { l: number; w: number; h: number } | null; packingName?: string; serviceFee?: boolean }
-interface QuoteResponse { cards: QuoteCard[]; medals: { termurah: string | null; tercepat: string | null; cairTerbesar: string | null } }
+interface QuoteResponse { cards: QuoteCard[]; balance?: BalanceInfo | null; medals: { termurah: string | null; tercepat: string | null; cairTerbesar: string | null } }
 type Kind = "non_cod" | "cod_goods" | "cod_shipping"
 
 /** `Rp 12.500`; negatives as `-Rp 2.500`; never `Rp -0`. */

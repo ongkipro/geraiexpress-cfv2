@@ -95,7 +95,7 @@ const GUIDES: Guide[] = [
     anchor: "bayar-batal",
     steps: [
       "Untuk melunasi kiriman Bayar nanti: buka Kiriman › tab Belum Dibayar, tekan Tandai Lunas, pilih QRIS/Tunai/Transfer, lalu tekan Simpan Lunas.",
-      "Jika kiriman tertahan di tab Menunggu Saldo karena saldo Mengantar kurang, isi saldo dulu lalu buka detail INV dan tekan Bayar ke Mengantar & Terbitkan Resi.",
+      "Jika kiriman Non-COD tertahan di tab Menunggu Saldo karena saldo Mengantar kurang, isi saldo dulu lalu buka detail INV dan tekan Bayar ke Mengantar & Terbitkan Resi. Kiriman COD tidak memakai saldo; alasan lain resi belum terbit tertulis di detail INV.",
       "Untuk membatalkan kiriman sebelum dibawa kurir: buka detail INV, tekan tautan merah Batalkan kiriman atau pembayaran…, isi Alasan pembatalan (min. 3 karakter), lalu konfirmasi Batalkan Kiriman.",
       "Membatalkan pembayaran, atau kiriman yang sudah dibayar, dilakukan pemilik gerai. Kasir meminta pemilik membuka INV itu lalu menekan Batalkan Pembayaran.",
     ],

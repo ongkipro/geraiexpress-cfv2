@@ -27,7 +27,7 @@ const CSV = [
   "Agus Salim,081355556666,Jl. Melati No. 9,Jawa,,Kaos,700,,,,,,",
 ].join("\r\n")
 
-type Row = { row_no: number; state: string; errors: string[]; candidates: Array<{ id: string; label: string }>; shipment_slug: string | null; dispatch_state: string | null; awb_number: string | null; counter_due_idr: number | null; estimated_margin_idr?: number }
+type Row = { row_no: number; state: string; errors: string[]; candidates: Array<{ id: string; label: string }>; shipment_slug: string | null; dispatch_state: string | null; cause?: string | null; awb_number: string | null; counter_due_idr: number | null; estimated_margin_idr?: number }
 type View = { batch: { id: string; state: string; ready_count: number; failed_count: number; counter_payment_status: string }; rows: Row[]; totals: { due: number; outstanding: number; ongkir: number; estimated_margin_idr?: number } }
 const view = async (cookie: string, id: string) => ((await (await appGet(`/bulk/${id}`, cookie)).json()) as { data: View }).data
 
@@ -147,7 +147,7 @@ describe("Paket Massal", () => {
       }
       return o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
     })
-    expect(r).toEqual({ ok: true, value: { issued: 1, failed: 0, more: false } })
+    expect(r).toEqual({ ok: true, value: { issued: 1, held: 0, failed: 0, more: false } })
     expect(mockSeller.createCalls).toBe(1)
   })
 
@@ -165,7 +165,7 @@ describe("Paket Massal", () => {
       }
       return o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
     })
-    expect(r).toEqual({ ok: true, value: { issued: 0, failed: 0, more: false } })
+    expect(r).toEqual({ ok: true, value: { issued: 0, held: 0, failed: 0, more: false } })
     expect(mockSeller.createCalls).toBe(0)
     const left = await runInDurableObject(t.vault, (_i, s) => ({ journal: s.storage.sql.exec("SELECT 1 FROM dispatch_journal").toArray().length, tried: s.storage.sql.exec("SELECT 1 FROM bulk_import_rows WHERE dispatch_attempted_at IS NOT NULL").toArray().length }))
     expect(left).toEqual({ journal: 0, tried: 0 })
@@ -187,10 +187,86 @@ describe("Paket Massal", () => {
     expect(failure).toBe("D1 down")
     expect(await rows()).toEqual([{ tried: null, error: null }, { tried: null, error: null }])
     await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE quote_snapshots SET expires_at = ?", Date.now() - 1))
-    expect(await runInDurableObject(t.vault, run)).toEqual({ ok: true, value: { issued: 0, failed: 2, more: false } })
+    expect(await runInDurableObject(t.vault, run)).toEqual({ ok: true, value: { issued: 0, held: 0, failed: 2, more: false } })
     expect(mockSeller.createCalls).toBe(0)
     expect((await rows()).map((r) => r.error)).toEqual(Array(2).fill("Ongkir sudah kedaluwarsa. Cek ongkir lagi."))
     expect((await view(t.cookie, id)).batch.state).toBe("partially_failed")
+  })
+
+  /** One Non-COD and one COD row, checked and ready. */
+  async function mixedBatch(t: Awaited<ReturnType<typeof checkoutGerai>>) {
+    const csv = [CSV.split("\r\n")[0]!, "Rina Kartika,0857-1234-8821,Jl. Tebet Barat No. 14,Tebet Barat,12810,Pakaian,1000,,,,,150000,", "Budi Santoso,081298765432,Jl. Dago Asri No. 3,Dago,40135,Buku,500,,,,100000,,", "Dewi Lestari,081355556666,Jl. Tebet Barat No. 20,Tebet Barat,12810,Kaos,700,,,,,,"].join("\r\n")
+    const id = ((await (await post("/bulk", t.cookie, { senderId: t.sender, csv, fileName: "campur.csv", serviceCode: "JT", codFeeMode: "none" })).json()) as { data: { id: string } }).data.id
+    for (let i = 0; i < 3 && (await checkBatch(env, t.tenantId, id)).more; i++);
+    return id
+  }
+  type Told = View & { rows: Array<Row & { cause: string | null; cause_message: string | null }>; summary: Record<string, number>; balance: Record<string, unknown> | null }
+  const told = async (cookie: string, id: string) => (await view(cookie, id)) as Told
+
+  it("before creating, only the Non-COD rows count against the balance; a missing cost is unknown, not 0; Kasir sees no figure", async () => {
+    const t = await checkoutGerai("massalsaldo")
+    mockFaults.currentBalance = 1_000
+    const id = await mixedBatch(t)
+    const need = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ q: string }>("SELECT quote_json AS q FROM bulk_import_rows WHERE batch_id = ?", id).toArray().map((r) => JSON.parse(r.q) as { cod_fee_mode: string; provider_net_shipping_idr: number }).filter((q) => q.cod_fee_mode === "none").reduce((a, q) => a + q.provider_net_shipping_idr, 0))
+    expect((await told(t.cookie, id)).balance).toMatchObject({ non_cod_count: 2, estimated_debit_idr: need, synced_balance_idr: 1_000, balance_sufficient: false })
+    const k = await appUser("kasir.massalsaldo@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    expect((await told(k.cookie, id)).balance).toEqual({ non_cod_count: 2, balance_sufficient: false })
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE bulk_import_rows SET quote_json = json_set(quote_json, '$.provider_net_shipping_idr', NULL) WHERE batch_id = ? AND row_no = 1", id))
+    expect((await told(t.cookie, id)).balance).toMatchObject({ non_cod_count: 2, estimated_debit_idr: null, balance_sufficient: null })
+  })
+
+  it("a mixed run says per row and in total what happened: held Non-COD, issued COD, a refused phone", async () => {
+    const t = await checkoutGerai("massalcampur")
+    const id = await mixedBatch(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 3 } })
+    mockSeller.balanceIdr = 0
+    const r = await runInDurableObject(t.vault, async (o: GeraiVaultDO) => {
+      const real = o.dispatchShipment.bind(o)
+      let n = 0
+      o.dispatchShipment = (...a: Parameters<typeof real>) => {
+        if (++n === 3) mockFaults.order = "validation_error"
+        return real(...a)
+      }
+      return o.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
+    })
+    expect(r).toEqual({ ok: true, value: { issued: 1, held: 1, failed: 1, more: false } })
+    const v = await told(t.cookie, id)
+    expect(v.summary).toEqual({ issued: 1, waiting_balance: 1, rejected: 1, unknown: 0, not_sent: 0, cancelled: 0 })
+    expect(v.rows.map((x) => x.cause)).toEqual(["balance", null, "address_data"])
+    expect(v.balance).toBeNull()
+    // The row follows the INV as it is now, not the error stored when it was tried.
+    mockSeller.balanceIdr = 100_000
+    await post(`/shipments/${v.rows[0]!.shipment_slug}/pay-unpaid`, t.cookie, {})
+    expect((await told(t.cookie, id)).summary).toMatchObject({ issued: 2, waiting_balance: 0 })
+  })
+
+  it("a rejected key stops the run with nothing marked; a new key continues it, without a second order", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massalkey")
+    const id = await mixedBatch(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
+    const sent: BulkMessage[] = []
+    const q = { ...env, BULK_QUEUE: { send: async (m: BulkMessage) => void sent.push(m) } } as unknown as Env
+    const step = async () => {
+      let acked = 0
+      await consumeBulkBatch({ messages: [{ body: { kind: "dispatch", tenant_id: t.tenantId, batch_id: id }, ack: () => void acked++, retry: () => undefined }] } as unknown as MessageBatch<BulkMessage>, q)
+      return acked
+    }
+    mockFaults.orderRefusal = { status: 403, body: { success: false, message: "Not allowed" } }
+    expect(await step()).toBe(1)
+    // The key did not change, so nothing is queued: the open screen resumes the batch later.
+    expect(sent).toEqual([])
+    const v = await told(t.cookie, id)
+    expect(v.batch.state).toBe("dispatching")
+    expect(v.summary).toMatchObject({ issued: 0, rejected: 0, not_sent: 3 })
+    expect(v.rows[0]).toMatchObject({ cause: "access", cause_message: expect.stringContaining("bukan karena saldo") })
+    expect(mockSeller.createCalls).toBe(0)
+    expect(await step()).toBe(1)
+    expect((await told(t.cookie, id)).summary).toMatchObject({ issued: 3, not_sent: 0 })
+    expect(mockSeller.createCalls).toBe(3)
   })
 
   it("CSV fixture: good rows Siap, bad rows Perlu Diperbaiki with Indonesian reasons; ambiguous area offers a picker", async () => {

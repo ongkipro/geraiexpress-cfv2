@@ -25,11 +25,11 @@ async function seeded(page: Page, tag: string) {
 
 const refuse = (route: Route, status: number, code: string, message: string) => route.fulfill({ status, json: { ok: false, error: { code, message, field_errors: {} } } })
 
-/** The detail read with `state.over` laid over the shipment: the test moves the INV the way the server would. */
+/** The detail read with `state.over` laid over the shipment and `state.cause` as its cause: the test moves the INV the way the server would. */
 async function overlay(page: Page, slug: string) {
-  const state: { over: Record<string, unknown> } = { over: {} }
+  const state: { over: Record<string, unknown>; cause: string | null } = { over: {}, cause: null }
   const { data } = (await (await page.context().request.get(`${APP}/api/app/shipments/${slug}`)).json()) as { data: { shipment: Record<string, unknown> } }
-  await page.route(`**/api/app/shipments/${slug}`, (route) => route.fulfill({ json: { ok: true, data: { ...data, shipment: { ...data.shipment, ...state.over } } } }))
+  await page.route(`**/api/app/shipments/${slug}`, (route) => route.fulfill({ json: { ok: true, data: { ...data, cause: state.cause, shipment: { ...data.shipment, ...state.over } } } }))
   return state
 }
 
@@ -126,6 +126,7 @@ test("Detail Kiriman: a check or a payment the courier refused shows the refusal
       return refuse(route, 422, "PROVIDER_REJECTED", refusal)
     }
     state.over = answer === "issued" ? {} : { dispatch_state: "provider_unpaid_hold", awb_number: null }
+    state.cause = answer === "issued" ? null : "balance"
     return route.fulfill({ json: { ok: true, data: { state: answer === "issued" ? "issued" : "provider_unpaid_hold", awb: null } } })
   })
   await page.route(`**/api/app/shipments/${slug}/pay-unpaid`, (route) => {

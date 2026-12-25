@@ -108,7 +108,7 @@ test("Paket Massal: unggah CSV, perbaiki baris, buat, bayar; Cek Resi", async ({
   await expect(page.getByRole("tab", { name: "Siap (2)" })).toBeVisible({ timeout: 20_000 })
   await page.getByRole("checkbox", { name: /Isi semua paket bukan barang terlarang/ }).check()
   await page.getByRole("button", { name: "Buat 2 Kiriman" }).click()
-  await expect(page.getByText("2 resi terbit")).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText("Terbit 2", { exact: true })).toBeVisible({ timeout: 30_000 })
   await page.getByRole("button", { name: /^Tandai Lunas/ }).click()
   await expect(page.getByText("Paket Massal sudah lunas", { exact: false })).toBeVisible()
   const inv = (await page.getByRole("link", { name: /^INV / }).first().textContent())!.trim()
@@ -138,7 +138,7 @@ test("Paket Massal & Kasir: paket yang mungkin sudah dibuat ditandai, tidak dibl
   const create = async (n: number) => {
     await page.getByRole("checkbox", { name: /Isi semua paket bukan barang terlarang/ }).check()
     await page.getByRole("button", { name: `Buat ${n} Kiriman` }).click()
-    await expect(page.getByText(`${n} resi terbit`)).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByText(`Terbit ${n}`, { exact: true })).toBeVisible({ timeout: 30_000 })
   }
   await upload(csv)
   await expect(page.getByText("Sudah ada")).toHaveCount(0)
