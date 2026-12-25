@@ -84,7 +84,7 @@ tenant B's record).
   `c603faca`, hosted `ci.yml` `45802206472` green, SEO 11/11 0 fail 0 warn, `cx/gpt-6.2-sol` R4 APPROVE in
   `docs/review/panduan/`).
 
-## Done 2026-12-25 (wave TASK-765 to TASK-815; built and checked locally, in no environment yet)
+## Done 2026-12-25 (wave TASK-765 to TASK-815; on staging)
 
 Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290 onwards.
 
@@ -134,13 +134,27 @@ Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290
 - **TASK-812 (password for a new API key, DEC-319, R3):** `198ad26b`.
 - **TASK-813 (review repairs: account entry, DEC-321, R4):** `4664db51`, `de8011bf`, `2d23d208`, `b7bed60f`.
 - **TASK-814 (review repairs: masked-sender search, pickup address and slot, risk counts after a phone edit, R4):** merge `0cba1e47`.
+- **TASK-764 (scheduled production probes really run, DEC-288, R1) — DONE 2026-12-25:** three scheduled runs passed
+  (2026-12-24 19:14 and 23:46, 2026-12-25 05:51 UTC). GitHub starts them rarely or late.
 - **TASK-810 (one name `Situs Gerai` for the mini-site in every screen and guide, R1)** and **TASK-815 (a quote ends when
   the outlet moves to another pickup area, R3):** `2987d56a`.
 
+## Done 2026-12-25 (second wave, TASK-816 to TASK-822; built and checked locally, in no environment yet)
+
+From three audits of the day (features, worker structure, supporting systems).
+
+- **TASK-816 (Paket Massal: label preset, leftover rows, full row repair, edit and removal of ready rows, DEC-324, R3):**
+  `f4611917`, `420fb3e5`, `93e4d7e7`.
+- **TASK-817 (mini-site: own description and share preview, `noindex` outside production, a page for an expired code, R1):** `42ad6880`.
+- **TASK-818 (`Pulihkan` for an archived contact, owner only, R2):** `9fec6389`.
+- **TASK-819 (alert `check_failed`, failed emails of a small pilot, a runbook row per alert key, entry tests, R2):** `1fda00be`, `84b2a4e1`.
+- **TASK-820 (structure, no change of behaviour, R3):** the vault index from 6,152 to 4,303 lines, `app.ts` from 1,945 to 126 with
+  one file per route group; code without a caller removed; the open payments are read once per Paket Massal view.
+- **TASK-821 (sign-in no longer downloads the counter, R1):** 419 to 250 KB of gzip JS on `/masuk` (`d91ffc55`).
+- **TASK-822 (visual round 6: one section kit, six largest screens in named sections, R2):** `411fc8c1`.
+
 ## Agent-ready
 
-- **TASK-764 (scheduled production probes really run, DEC-288, R1) — DONE 2026-12-25:** three scheduled runs passed
-  (2026-12-24 19:14 and 23:46, 2026-12-25 05:51 UTC). GitHub starts them rarely or late.
 - **TASK-775 (external prober Worker, DEC-296, R2) — BUILT, NOT DEPLOYED:** `infra/prober`, `pnpm deploy:prober` from
   `main`. Done when: the first run logs six `probe.check` events with outcome `ok`, and the `FORCE_FAIL` drill sends one
   failure and one recovery message (`docs/runbooks/production-zones.md` §3.1). The messages need `ALERT_WEBHOOK_URL`.
@@ -150,7 +164,9 @@ Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
   Done 2026-12-25: (4), and (3) for format 1. Open: (1), needs a person; (2) and (3) for format 2 after the 02:00 WIB
   export of 2026-12-26.
-- **Structure backlog, no user effect:** split of large vault modules, lazy routes, tenant-side retention.
+- **Structure backlog, no user effect:** the vault bodies of issue, pay, cancel, bulk flow, finance sync, key rotation, backup and
+  restore (R4, one commit each); tenant-side retention.
+- **Owner question:** the gerai directory of the console lists at most 200 rows; pages are needed before the pilot grows past that.
 
 ### Owner decisions (do not build before an answer)
 
