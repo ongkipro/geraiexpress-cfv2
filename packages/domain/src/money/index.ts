@@ -345,40 +345,6 @@ export function isQuoteDrift(frozenF: number, orderCodFeeText: string | null): b
 }
 
 // ---------------------------------------------------------------------------------------------------------------
-// Profit labels (spec 02 §3.5)
-
-export interface LabaKasInput {
-  mode: CodFeeMode
-  counterPaymentStatus: "not_required" | "unpaid" | "paid" | "voided"
-  counterDueIdr: number
-  /** Total Mengantar debit for the INV (shipping + insurance); `null` until synced. */
-  providerReconciledCostIdr: number | null
-  reconciledProviderCodCreditIdr: number | null
-  senderCodPayableIdr: number
-  K: number
-  S: number
-  V: number
-}
-
-/** `Laba Kas` (cash-realized) or `null` when not yet realized. Never summed with `Estimasi Laba`. */
-export function labaKasIdr(x: LabaKasInput): number | null {
-  assertIdr("counterDue", x.counterDueIdr)
-  assertIdr("senderPayable", x.senderCodPayableIdr)
-  assertIdr("K", x.K)
-  assertIdr("S", x.S)
-  assertIdr("V", x.V)
-  if (x.providerReconciledCostIdr !== null) assertIdr("reconciledCost", x.providerReconciledCostIdr)
-  if (x.reconciledProviderCodCreditIdr !== null) assertSignedIdr("reconciledCredit", x.reconciledProviderCodCreditIdr)
-  if (x.counterPaymentStatus !== "paid" && x.counterPaymentStatus !== "not_required") return null
-  if (x.mode === "none") {
-    if (x.providerReconciledCostIdr === null) return null
-    return x.counterDueIdr - x.providerReconciledCostIdr
-  }
-  if (x.reconciledProviderCodCreditIdr === null) return null
-  return x.reconciledProviderCodCreditIdr - x.senderCodPayableIdr + x.K + x.S - x.V
-}
-
-// ---------------------------------------------------------------------------------------------------------------
 // Display
 
 /** `Rp12.000`, `−Rp600`; Indonesian thousands separator, integers only. */
