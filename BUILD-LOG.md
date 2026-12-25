@@ -2737,3 +2737,6 @@ the rest. Each finding was checked in the code before it was changed.
 - Staging 2026-12-25 (TASK-829, Masuk and Daftar): commit `d9dadb75`, hosted CI run 51773701226 green (`check` and four Playwright
   jobs), Worker `da706d69-686a-4a63-a2f5-b2e3aa0cf7ea`, no migration (2 tenants current at 29), 5 of 5 probes passed. The live
   pages were opened at 1366×768 and 390×844: no scroll, no page error, the real Turnstile box fits. Nobody has signed in yet.
+- Staging 2026-12-25 (TASK-830, `Buka loket`): commit `879427d2`, hosted CI run 51777748271 green, Worker
+  `16ac5c3c-8a93-4952-9884-c795348a7eee`, no migration, 5 of 5 probes passed. Local: 537 unit, Playwright 461 passed, 0 failed. Live
+  pages opened at two sizes. The independent visual review (agy) timed out without a finding, so there is none.
