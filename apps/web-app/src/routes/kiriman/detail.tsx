@@ -49,7 +49,8 @@ interface Detail {
   /** Why there is no resi (spec 09 §3.2). */
   cause?: string | null
   cause_message?: string | null
-  /** The courier cancelled it and Mengantar refused to delete it. */
+  /** The courier cancelled it: our own cancel still has to finish it, or Mengantar refused to delete it. */
+  courier_cancelled?: boolean
   cancel_refused?: boolean
   /** Its return goes to a separate address, not to the gerai. */
   return_elsewhere?: boolean
@@ -895,7 +896,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                 events={events}
                 createdAt={s.created_at ? Number(s.created_at) : null}
                 courier={courierLabel(s.courier_code)}
-                cancelNote={d.cancel_refused ? "Mengantar tidak bisa menghapus kiriman ini. Buat Tiket untuk menanyakannya." : courierCancelledText(owner && s.cod_fee_mode === "none")}
+                cancelNote={d.cancel_refused ? "Mengantar tidak bisa menghapus kiriman ini. Buat Tiket untuk menanyakannya." : d.courier_cancelled ? courierCancelledText(owner && s.cod_fee_mode === "none") : undefined}
                 returnElsewhere={d.return_elsewhere}
               />
               {/* Owner 2026-12-09 (iPhone): the facts are one list of rows — caption and value at the left edge, the

@@ -421,7 +421,7 @@ describe("Perlu Tindakan holds what the courier cancelled until our own cancel f
     Object.assign(o, { status: "CANCELED", statusCategory: "CANCELED", courierCanceledBeforePickup: true, history: [...o.history, { date: jakarta(Date.now()), desc: "Paket: CANCELED", code: "CANCELED" }] })
   const jakarta = (at: number) => new Date(at + 7 * 3600_000).toISOString().replace(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}).*$/, "$3-$2-$1 $4")
   const slugs = async (cookie: string) => (await list(cookie, "perlu_tindakan")).rows.map((r) => r.slug)
-  const detailOf = async (cookie: string, slug: string) => ((await (await appGet(`/shipments/${slug}`, cookie)).json()) as { data: { cancel_refused: boolean; shipment: Record<string, unknown> } }).data
+  const detailOf = async (cookie: string, slug: string) => ((await (await appGet(`/shipments/${slug}`, cookie)).json()) as { data: { courier_cancelled: boolean; cancel_refused: boolean; shipment: Record<string, unknown> } }).data
   const actions = async (cookie: string) => ((await (await appGet("/dashboard", cookie)).json()) as { data: { data: { actions: { failed: number } } } }).data.data.actions.failed
 
   it("enters by poll, is counted on Beranda and the tab badge, leaves after a successful cancel", async () => {
@@ -482,13 +482,41 @@ describe("Perlu Tindakan holds what the courier cancelled until our own cancel f
     expect(JSON.stringify(d)).not.toContain("NOT_DELETED")
   })
 
-  it("is not shown once the parcel was handed over", async () => {
+  it("a refusal stays final when the courier repeats its cancellation, and no other bucket asks for the cancel again", async () => {
+    const t = await checkoutGerai("kurirbatalulang")
+    const { slug, order } = await dispatched(t)
+    // An open weight difference puts the same INV under Selisih Berat too.
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, actual_idr, created_at) VALUES ('d-ulang', 'm-ulang', 'adjustment', ?, 3000, ?)", slug, Date.now()))
+    const reported = (n: number, eventAt: number) =>
+      runInDurableObject(t.vault, (_i, s) => recordProviderObservation(s.storage.sql, { slug, eventKey: `wh:batal-${n}`, source: "webhook", rawCategory: "CANCELED", mapped: "cancelled", eventAt, eventAtText: null }, Date.now()))
+    const asked = async () => (await list(t.cookie, "selisih_berat")).rows.map((r) => (r as Row & { courier_cancelled: boolean }).courier_cancelled)
+    await reported(1, Date.now())
+    expect(await slugs(t.cookie)).toEqual([slug])
+    expect(await asked()).toEqual([true])
+    // Not cancelled before pickup: Mengantar skips the delete.
+    Object.assign(order, { status: "CANCELED", statusCategory: "CANCELED" })
+    expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "kurir membatalkan" })).status).toBe(409)
+    expect(await slugs(t.cookie)).toEqual([])
+    expect(await asked()).toEqual([false])
+    // Mengantar may send one status more than once, with a new send time.
+    await reported(2, Date.now() + 5 * 60_000)
+    expect(await slugs(t.cookie)).toEqual([])
+    expect(await asked()).toEqual([false])
+    expect(await detailOf(t.cookie, slug)).toMatchObject({ courier_cancelled: false, cancel_refused: true })
+  })
+
+  it("is not shown once the parcel was handed over, and its detail asks for no cancel the server refuses", async () => {
     const t = await checkoutGerai("kurirbatalserah")
     const { slug, order } = await dispatched(t)
     byCourier(order)
     await t.vault.pollStatus(t.tenantId)
     expect(await slugs(t.cookie)).toEqual([slug])
+    expect(await detailOf(t.cookie, slug)).toMatchObject({ courier_cancelled: true, cancel_refused: false })
     await runInDurableObject(t.vault, (_i, s) => recordCustody(s.storage.sql, { slug, stage: "handed_to_courier", eventKey: `serah-${slug}` }, Date.now()))
     expect(await slugs(t.cookie)).toEqual([])
+    expect(await detailOf(t.cookie, slug)).toMatchObject({ courier_cancelled: false, cancel_refused: false, shipment: { dispatch_state: "issued", status: "cancelled" } })
+    const refused = await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "kurir membatalkan" })
+    expect([refused.status, ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([409, "CANNOT_CANCEL"])
+    expect(mockSeller.deleteCalls).toBe(0)
   })
 })

@@ -55,11 +55,14 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
    - `Status Bertentangan` (`provider_status_conflict`, spec 01 §3: e.g. Mengantar reports `delivered` after the outlet
      verified a handback; the outlet's custody status stays, the owner checks with the courier and records a note; a resolved
      item returns when Mengantar reports a different contradicting status).
-   - `Perlu Tindakan`: not issued, outcome unknown, or an issued INV the **courier** cancelled while Mengantar still has
-     the order. The last one leaves when our own cancellation finishes, or when Mengantar finally refuses to delete the
-     order (`NOT_DELETED`) after the courier's cancellation: then only a ticket helps and Detail Kiriman says so. Nothing
-     is deleted automatically. Beranda `Kiriman perlu tindakan` counts with the same predicate (`NEEDS_ACTION_WHERE`).
-     Only the owner reads that a Non-COD shipping cost returns to the Mengantar balance after the deletion; no amount.
+   - `Perlu Tindakan`: not issued, outcome unknown, or an issued INV the **courier** cancelled before any handover while
+     Mengantar still has the order. The last one leaves when our own cancellation finishes, when the parcel is handed
+     over (our cancellation is refused from then on), or when Mengantar finally refuses to delete the order
+     (`NOT_DELETED`) after the courier's cancellation was known: then only a ticket helps and Detail Kiriman says so. The
+     courier repeating its cancellation does not bring it back. Nothing is deleted automatically. Beranda `Kiriman perlu
+     tindakan` counts with the same predicate (`NEEDS_ACTION_WHERE`), and every row and Detail Kiriman ask for the
+     cancellation only while it holds. Only the owner reads that a Non-COD shipping cost returns to the Mengantar
+     balance after the deletion; no amount.
 2. **Per-Courier Claim Deadlines (Grounded in Mengantar Help `5207011 / 8140017`):**
    - Tracks exact filing windows per courier and claim kind (`rusak`, `hilang`, `isi_kurang`), encoded as data in `@gx/domain/claims` from Mengantar Help article 8140017 (updated 2026-11-05) — e.g. J&T lost `3×24h` from the lost status, damage `5 days` from the last status; SiCepat lost `14 days`; SAP lost `60 days` from pickup. A courier without a published window shows `Batas tidak diketahui` (never a guessed deadline); working-day windows are shown as calendar time (earlier, safe side). The deadline is frozen on the claim record when it is opened; drafts past it expire in the daily sweep.
    - Displays color-coded countdown badges (`Bisa Klaim — sisa 18 jam` / `Kedaluwarsa`) and bundles the INV facts, counter weight, uploaded claim evidence and the `Meja Retur` photo into a ready-to-submit claim packet for the owner's Mengantar claim ticket (§4). `Ajukan Klaim` takes an optional note and up to 5 photos; `Paket klaim` shows the packet as Indonesian text with `Salin Paket Klaim` and signed photo links (10 minutes). It never names the sender.

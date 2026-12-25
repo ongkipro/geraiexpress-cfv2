@@ -93,15 +93,21 @@ export const claimUnfiled = (sql: SqlStorage, slug: string): boolean => sql.exec
 /**
  * The courier cancelled an issued parcel nobody handed over: Mengantar deletes the order (and returns the fee of a paid
  * one) only after our own cancel. `CANCEL_REFUSED`: Mengantar already answered such a cancel with "not deleted", which
- * is final. A refusal older than the courier's cancellation says nothing about it: that order was still active.
+ * is final. A refusal from before we knew of the courier's cancellation says nothing about it: that order was still
+ * active. Compared with when the cancellation was first recorded: Mengantar can send it again, with a newer time.
  */
 const COURIER_CANCELLED = "s.dispatch_state = 'issued' AND s.provider_status = 'cancelled' AND s.custody_stage = 'none'"
-const CANCEL_REFUSED = `COALESCE((SELECT j.error GLOB 'NOT_DELETED*' AND j.created_at >= COALESCE(s.last_provider_event_at, 0) FROM dispatch_journal j
-    WHERE j.slug = s.slug AND j.op = 'cancel_order' ORDER BY j.created_at DESC, j.rowid DESC LIMIT 1), 0)`
+const CANCEL_REFUSED = `COALESCE((SELECT j.error GLOB 'NOT_DELETED*' AND j.created_at >= COALESCE((SELECT MIN(e.recorded_at) FROM shipment_events e WHERE e.slug = s.slug AND e.source != 'local' AND e.mapped_status = 'cancelled'), 0)
+    FROM dispatch_journal j WHERE j.slug = s.slug AND j.op = 'cancel_order' ORDER BY j.created_at DESC, j.rowid DESC LIMIT 1), 0)`
+/** The courier cancelled it and our own cancel still has to finish it. */
+const CANCEL_WAITS = `(${COURIER_CANCELLED} AND NOT ${CANCEL_REFUSED})`
 /** `Perlu Tindakan` over `shipments s`: the bucket, the tab badge and the Beranda count that opens it. */
-export const NEEDS_ACTION_WHERE = `(s.dispatch_state IN ('failed','reconciliation_needed','cancel_unknown') OR (${COURIER_CANCELLED} AND NOT ${CANCEL_REFUSED}))`
-/** Courier-cancelled and Mengantar refused to delete it: only a ticket helps now. */
-export const cancelRefused = (sql: SqlStorage, slug: string): boolean => sql.exec(`SELECT 1 FROM shipments s WHERE s.slug = ? AND ${COURIER_CANCELLED} AND ${CANCEL_REFUSED}`, slug).toArray().length > 0
+export const NEEDS_ACTION_WHERE = `(s.dispatch_state IN ('failed','reconciliation_needed','cancel_unknown') OR ${CANCEL_WAITS})`
+/** The same two answers for one INV: our cancel still has to finish it, or Mengantar refused and only a ticket helps. */
+export function courierCancel(sql: SqlStorage, slug: string): { courier_cancelled: boolean; cancel_refused: boolean } {
+  const r = sql.exec<{ waits: number | null; refused: number | null }>(`SELECT ${CANCEL_WAITS} AS waits, (${COURIER_CANCELLED} AND ${CANCEL_REFUSED}) AS refused FROM shipments s WHERE s.slug = ?`, slug).toArray()[0]
+  return { courier_cancelled: r?.waits === 1, cancel_refused: r?.refused === 1 }
+}
 
 const BUCKET_WHERE: Record<Bucket, string> = {
   tidak_bergerak: "s.status IN ('in_transit','handed_to_courier') AND s.last_provider_event_at IS NOT NULL AND s.last_provider_event_at < ?",
@@ -149,9 +155,9 @@ export function stuckAgeCounts(sql: SqlStorage, now: number): Record<StuckAge, n
 export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: StuckAge): ExceptionRow[] {
   const aged = bucket === "tidak_bergerak" && age ? age : null
   const rows = sql
-    .exec<Ship & Pick<ExceptionRow, "actual_weight_gram" | "billable_weight_gram"> & { dispatch_state: string; cod_fee_mode: string | null }>(
+    .exec<Ship & Pick<ExceptionRow, "actual_weight_gram" | "billable_weight_gram"> & { cancel_waits: number | null; cod_fee_mode: string | null }>(
       `SELECT s.slug, s.awb_number, s.courier_code, s.status, s.provider_status, s.custody_stage, s.last_provider_event_at, s.issued_at, s.stuck_attention_at,
-              s.provider_status_conflict_at, s.conflict_note, s.conflict_resolved_at, s.true_recipient_json, s.actual_weight_gram, s.billable_weight_gram, s.dispatch_state, s.cod_fee_mode
+              s.provider_status_conflict_at, s.conflict_note, s.conflict_resolved_at, s.true_recipient_json, s.actual_weight_gram, s.billable_weight_gram, ${CANCEL_WAITS} AS cancel_waits, s.cod_fee_mode
        FROM shipments s WHERE ${BUCKET_WHERE[bucket]}${aged ? AGE_SQL[aged] : ""} ORDER BY COALESCE(s.last_provider_event_at, s.issued_at) LIMIT 200`,
       ...(bucket === "tidak_bergerak" ? [now - 48 * 3600_000] : []),
       ...(aged ? [fiveDays(now)] : []),
@@ -189,7 +195,7 @@ export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: S
       billable_weight_gram: s.billable_weight_gram,
       weight_appeal: bucket === "selisih_berat" ? weightAppealOf(sql, s, now) : null,
       conflict_note: s.conflict_note,
-      courier_cancelled: s.dispatch_state === "issued" && s.provider_status === "cancelled" && s.custody_stage === "none",
+      courier_cancelled: s.cancel_waits === 1,
       cod: (s.cod_fee_mode ?? "none") !== "none",
     }
   })
@@ -278,7 +284,7 @@ export function syncClaimsFromTickets(sql: SqlStorage, now: number): ClaimMove[]
   return moves.map((m) => ({ id: m.id, from: m.from, to: m.to, ticketId: m.ticketId }))
 }
 
-/** A Mengantar `typeRefund` linked to an INV marks its approved/submitted claim paid (spec 09 §2.2). */
+/** Marks the approved/submitted claim of an INV paid. The sync calls it only for a refund of kind `claim` (`refundKind`, spec 09 §2.2). */
 export function markClaimPaid(sql: SqlStorage, slug: string, invoiceId: string, now: number): number {
   return sql.exec("UPDATE shipment_claims SET status = 'paid', paid_invoice_id = ?, decided_at = COALESCE(decided_at, ?), updated_at = ? WHERE shipment_slug = ? AND status IN ('submitted','approved') RETURNING id", invoiceId, now, now, slug).toArray().length
 }

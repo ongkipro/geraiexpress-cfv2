@@ -40,7 +40,7 @@ import { activityFacts, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchRow as PickupBatchRow, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
 import { desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, type ReturnError } from "./returns"
-import { bucketCounts, cancelRefused, claimUnfiled, expireClaims, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
+import { bucketCounts, claimUnfiled, courierCancel, expireClaims, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
@@ -215,7 +215,8 @@ export interface ShipmentDetail {
   /** Why there is no resi (spec 09 §3.2); both null once there is one. */
   cause: CauseFields["cause"]
   cause_message: string | null
-  /** The courier cancelled it and Mengantar refused to delete it: only a ticket helps (spec 04 §3). */
+  /** The courier cancelled it: our own cancel still has to finish it, or Mengantar refused that and only a ticket helps (spec 04 §3). */
+  courier_cancelled: boolean
   cancel_refused: boolean
   /** On its way back to a separate return address, not to the gerai (spec 04 §2). */
   return_elsewhere: boolean
@@ -1329,7 +1330,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         receipts: receiptsFor(sql, slug),
         preflight,
         ...causeFields(sql, slug),
-        cancel_refused: cancelRefused(sql, slug),
+        ...courierCancel(sql, slug),
         return_elsewhere: returnElsewhere(s0),
         events: sql.exec<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>("SELECT source, raw_category, mapped_status, status_text, event_at, event_at_text FROM shipment_events WHERE slug = ? ORDER BY event_at DESC, recorded_at DESC LIMIT 50", slug).toArray(),
       },
