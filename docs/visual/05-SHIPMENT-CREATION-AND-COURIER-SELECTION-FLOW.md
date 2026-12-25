@@ -51,8 +51,8 @@ pre-bookings and issued shipments.
           • Courier-rule hints from Mengantar v2.0.0 (DEC-238): COD caps (Rp2.000.000 Sap/Anteraja/Pos,
             Rp5.000.000 others), Lion COD min Rp10.000, 50 kg Anteraja/Pos/SPX/J&T, Pos COD ≥ 82 % delivered rate,
             J&T ECO (economy, not with cargo or DG); a card outside a limit is unavailable with the reason
-          • `Nilai barang` is sent as `goodsValue` (required Rp1.000–Rp10.000.000 for Anteraja, Pos, SPX; insurance
-            prompt from Rp500.000); `Barang berbahaya (DG)` leaves only SiCepat (HALU) and iDexpress
+          • `Nilai barang` is sent as `goodsValue` (required Rp1.000–Rp10.000.000 for Anteraja, Pos, SPX; the
+            basis of Mengantar's compensation, no insurance prompt); `Barang berbahaya (DG)` leaves only SiCepat (HALU) and iDexpress
                                 ▼
  STAGE 3: Sender (`Kontak > Pengirim`) + 1-Click 3-Way Masking Preset
                                 ▼

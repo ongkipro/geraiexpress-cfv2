@@ -16,8 +16,10 @@ This specification defines exact integer arithmetic for weights, customer tariff
    - Each courier defines `rounding_tolerance_gram` (verified against live Mengantar production `/order/estimate` 2026-11-26, `docs/evidence/TASK-604/mengantar-prod-checks-2026-11-26.md`: `300` g for JNE, SiCepat, iDexpress, JT, Lion Parcel, Anteraja, Pos Indonesia; `299` g for SAP Express and SPX Express because both step to 2 kg starting at `1.30 kg`; Lion Parcel steps at `1.31 kg`, so `300` g is the safe integer ceiling).
    - For `raw_weight_gram >= 1000`: if `raw_weight_gram % 1000 == 0`, `billed_kg = raw_weight_gram / 1000`; else if `(raw_weight_gram % 1000) <= rounding_tolerance_gram`, `billed_kg = floor(raw_weight_gram / 1000)`; else `billed_kg = ceil(raw_weight_gram / 1000)`. Both Mengantar `/order/estimate` and `POST /order` send this exact integer `billed_kg` so upstream rounding ambiguity cannot create surprise weight surcharges.
    - Sub-kilogram parcels (`raw_weight_gram < 1000`): for explicit sub-kg services (`route_min_weight_gram < 1000`), send `raw_weight_gram / 1000` decimal kg; for standard 1 kg-minimum couriers (`route_min_weight_gram == 1000`), send integer `billed_kg = 1`. *(Live 2026-11-26 note: `iDexpress` exposes a `<= 500 g` `iDlite` tier with a 10% discount under the `iDexpress` key vs 30% on `>= 1 kg`, so `iDexpress` stays at `1000 g` minimum until `iDlite` has separate discount verification.)* Upon creation, provider echo `WEIGHT` is recorded in `provider_echoed_weight_kg_text` and flagged if mismatched.
+   - Exception: Lion Minipack at the counter sends the parcel's own weight up to 300 g (DEC-273).
+   - **Billed weight on screen and paper:** `Tagih` / `Berat ditagih` shows `billed_kg` (`provider_weight_kg_text`), the weight the price is made of and the resi is ordered with: the counter, the customer display, the mini-site, the public MCP and the label or receipt. `billable_weight_gram` (before the courier's rounding) stays the basis of weight limits and pickup volume.
 4. **Cargo Service Isolation (`NON_COD` Only at Launch):**
-   - Cargo rows (`JNECargo`, `SiCepatCargo`, `SapCargo`, `iDexpressCargo`) read **only** cargo-specific provider fields (`cargoPrice`, `cargoDiscount`, `cargoEstimatedSpecialPrice`, `minimumWeightCargo`), require `cargoEstimatedPrice == cargoPrice`, and dispatch with base courier + `orders[].cargo: true`. When the estimate carries `minimumWeightCargo` (kg) and the weight sent is below it, the service is unavailable (`Cargo kurir ini mulai N kg.`); a missing value means unknown and only the 5 kg rule applies.
+   - Cargo rows (`JNECargo`, `SiCepatCargo`, `SapCargo`, `iDexpressCargo`) read **only** cargo-specific provider fields (`cargoPrice`, `cargoDiscount`, `cargoEstimatedSpecialPrice`, `minimumWeightCargo`), require `cargoEstimatedPrice == cargoPrice`, and dispatch with base courier + `orders[].cargo: true`. When the estimate carries `minimumWeightCargo` (kg) and the weight sent is below it, the service is unavailable (`Kargo kurir ini mulai N kg.`); a missing value means unknown and only the 5 kg rule applies.
    - **Cargo COD Exclusion:** because `SapCargo` is officially Non-COD only and cargo COD fee deltas in Mengantar public responses remain unverified (device-local research note `geraiexpress-mengantar-public-api.md`), all cargo services are quoted and dispatched **strictly as `NON_COD`** until authenticated sandbox cargo COD read-back evidence is established.
 5. **Advisory Help-Centre Weight Limits (`advisory_max_weight_gram`, FACTS-11, control migration `0030`):**
    - Separate from hard Public API weight caps (`max_weight_gram`, which still block quoting with `available = false`), `courier_service_catalog.advisory_max_weight_gram` stores the nullable maximum weight in grams published in Mengantar's public help centre (articles `5387484` and `5502313`, read `2026-12-25`). Services without a published maximum stay `NULL` and show no warning.
@@ -117,6 +119,12 @@ This specification defines exact integer arithmetic for weights, customer tariff
 - **Next pickup:** every card carries `nextPickupAt` (ms, no money, so a Kasir gets it too): the slot an issue now would
   book, `null` for `Antar ke agen` and unavailable cards. SPX without an open slot and Pos Indonesia without the outlet's
   map position are unavailable before the sale (spec 04 §1).
+- **Unread rate:** when the estimate for a weight failed, only the cards of that weight are unavailable (`Tarif kurir ini
+  belum bisa diambil. Tekan Hitung Ulang.`) and freezing one answers `502 PROVIDER_UNAVAILABLE`, never `409`. In Paket
+  Massal a COD estimate that failed for a moment (no answer, `5xx`, `429`) leaves the row waiting for the next run; any
+  other `4xx` or a missing `codFee` marks that row only.
+- **Badges:** `Termurah` is the lowest amount paid: shipping, plus the COD fee on `cod_all_in`. With two or more cards and
+  one equal value nobody gets the badge. `Cair Terbesar` exists only where the sender is paid (never on `dfod`).
 - **Estimate keys (DEC-238):** a `courier=all` estimate answers `SAP`/`SAPCargo` for the `Sap` services (normalised in
   the tenant object), `JTEco` next to `JT` on routes with a J&T ECO tariff (booked as `courier: "JT"` + `eco: true`,
   never with cargo or DG), and `SAPLite` (catalogued inactive: the Public API cannot book it).
@@ -175,7 +183,7 @@ Owner-recorded baseline shipping discount schedule granted by Mengantar to partn
 | `S` | `counter_service_fee_idr` | Optional outlet service fee (`Biaya Layanan Loket`), a **separate disclosed line**, never added to `P` (DEC-205 stays intact: `P` is always the publish tariff) |
 | `V` | `promo_discount_idr` | Counter promo, outlet-funded at launch, capped so `counter_due_idr >= 0` |
 | `G` | `cod_goods_amount_idr` | Goods amount the courier collects on COD Barang (`0` for Non-COD and DFOD) |
-| `D` | `declared_item_value_idr` | Declared goods value for insurance/claims (independent of `G`) |
+| `D` | `declared_value_idr` | Declared goods value: the basis of Mengantar's compensation, at no extra charge (independent of `G`; Non-COD only) |
 
 ### 3.2 `cod_fee_mode` (one canonical enum, stored in `quote_snapshots` and `shipments`)
 
@@ -202,13 +210,14 @@ in the POS, OpenAPI (`POST /api/v1/quotes`, `/shipments`) and MCP tools.
   (`counter_receipts.event = 'sender_cod_payout'`).
 - **Guard for `cod_all_in`:** reject the quote when `G < P + I0 + F + 1000` (`COD all-in tidak cukup menutup ongkir dan
   biaya COD`). Never store a negative payable.
-- **Bounds:** `G` for COD Barang `Rp10.000–Rp5.000.000`. `D` (declared value) limits are **per courier/service from
-  Mengantar** (`MAX_NON_COD = 5.000.000` observed in Mengantar's form constants); AutoKirim's Rp20.000.000 is a
-  competitor observation only. Final limits are a sandbox verification item (M2).
+- **Bounds:** `G` for COD Barang `Rp10.000–Rp5.000.000`. `D`: Rp0–Rp10.000.000 on Non-COD; Anteraja, Pos and SPX
+  need at least Rp1.000 (DEC-238). The two public price checks (mini-site `Cek Ongkir`, `quote_public_shipping_rates`)
+  send `D = 1000`, so these three are listed at their counter price with a note; the value is never stored and never
+  reaches the estimate. The counter, freeze, Paket Massal and `/api/v1` keep the refusal at `D = 0`.
 - **Service fee `S`:** `0` by default; when the outlet enables it, `Rp1.000–Rp200.000`, allowed on `none` and `dfod`
   (paid at the counter), not on COD Barang modes. Printed as its own line `Biaya Layanan Loket`.
 - **DFOD:** `G = 0`; the counter shows `Ongkir dibayar penerima saat paket tiba`; uninsured DFOD carries minimal loss
-  coverage (`1x ongkir`) — shown as a notice.
+  coverage (`1x ongkir`) — shown as a notice at the counter, because no goods value is recorded at Mengantar.
 - **Quote passes (`codFee` depends on `COD_AMOUNT`):**
   1. Pass 1 — Non-COD estimate (no `COD_AMOUNT`) gives `P` and `N` for every courier card.
   2. Fixed collection modes (`sender_bears_fee`: `C = G + P + I0`; `cod_all_in`: `C = G`): one COD estimate with
