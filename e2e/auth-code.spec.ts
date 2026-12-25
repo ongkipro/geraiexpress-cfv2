@@ -146,12 +146,13 @@ test("lupa kata sandi: minta, email, tautan, sandi baru, sesi lama berakhir, tau
   await expect(page.getByText(`sudah dikirim ke ${email}`)).toBeVisible()
   const { link } = await lastMail(request, email, "password_reset")
 
-  // The token leaves the address bar and is in no request address or `Referer` (SEC-A02).
+  // The token leaves the address bar and is in no request address; a `Referer` is the bare origin at most (SEC-A02).
   const token = link!.split("/atur-sandi#")[1]!
   expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)
   const leaks: string[] = []
   page.on("request", (q) => {
-    if (q.url().split("#")[0]!.includes(token) || (q.headers().referer ?? "") !== "") leaks.push(q.url())
+    const referer = q.headers().referer ?? ""
+    if (q.url().split("#")[0]!.includes(token) || !["", `${APP}/`].includes(referer)) leaks.push(`${q.url()} from ${referer}`)
   })
   await page.goto(link!)
   await comfortable(page, "/atur-sandi", isPhone(info))
