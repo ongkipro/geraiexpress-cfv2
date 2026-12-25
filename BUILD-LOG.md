@@ -2730,3 +2730,7 @@ the rest. Each finding was checked in the code before it was changed.
     old code had already written this day's files.
   - Still open: the same drill with a format 2 export (first written by the 02:00 WIB run of 2026-12-26), sign-in on `app.` and
     `owner.` and the two forms with the real Turnstile key (a person has to pass it), and the restore of a real gerai.
+- Staging 2026-12-25 (second wave, TASK-816 to TASK-824): commit `56be0e06`, hosted CI run 51753851359 green (`check` and four
+  Playwright jobs), Worker `86558030-c13a-4201-b7e5-24954581fb1e`, no migration (2 tenants current at 29), 5 of 5 probes passed.
+  Local: 537 unit, 1,472 Workers tests; Playwright 459 passed, 1 failed (the contacts test read the page before the counter,
+  now loaded on demand, had replaced it; the test waits for it since `56be0e06` and passed 3 of 3).

@@ -139,7 +139,7 @@ Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290
 - **TASK-810 (one name `Situs Gerai` for the mini-site in every screen and guide, R1)** and **TASK-815 (a quote ends when
   the outlet moves to another pickup area, R3):** `2987d56a`.
 
-## Done 2026-12-25 (second wave, TASK-816 to TASK-824; built and checked locally, in no environment yet)
+## Done 2026-12-25 (second wave, TASK-816 to TASK-824; on staging, not in production)
 
 From three audits of the day (features, worker structure, supporting systems).
 
