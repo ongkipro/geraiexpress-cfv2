@@ -2,7 +2,8 @@
 // call (tests replace `env` and methods on the instance), so take it from the host where it is used and never keep a copy
 // across an `await`. The class guards every RPC with `refusal` before it calls a body; fences stay fields of the class.
 // The object lives in a protected field of the class: nothing here is reachable over RPC. Add a member when a body needs it.
-import type { VaultResult } from "../types"
+import type { Courier } from "@gx/mengantar-sdk"
+import type { ObservedRate, VaultRefusal, VaultResult } from "../types"
 
 /** The registered pickup contact of the default outlet, as Mengantar last got it. */
 export type RegisteredContact = { address_id: string; area_id: string; name: string; pic: string; phone: string | null; street: string | null }
@@ -32,4 +33,5 @@ export interface VaultHost {
   /** The live return setting as the desk last read it; the field lives on the class. */
   returnsRead: { at: number; id: string; value: Promise<boolean | null> } | null
   recordRecipientCodOutcome(tenantId: string, recipientId: string, outcome: "delivered" | "rts", now: number): Promise<VaultResult<{ delivered: number; rts: number; version: number } | null>>
+  estimateRates(tenantId: string, q: { originId: string; destinationId: string; courier: Courier | "all"; weightKg: number }): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR" }>
 }

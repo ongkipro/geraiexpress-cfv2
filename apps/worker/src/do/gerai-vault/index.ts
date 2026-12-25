@@ -15,7 +15,7 @@ import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient 
 import { mockTicketAnswer, mockTickets } from "../../mengantar/mock"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
-import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodRefusal, RATE_KEY_ALIASES, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
+import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodRefusal, RATE_KEY_ALIASES, type Courier, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
 import { createRecipient, readSender, recipientOfShipment, recordCodOutcome, senderOfShipment, usableSender } from "./contacts"
@@ -25,7 +25,7 @@ import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin
 import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, openPays, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type CauseFields, type PayRead } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { openShiftOf, type ShiftError } from "./shift"
-import { canonicalEta, displayOp, displayView, outletQris, outletLogo, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
+import { displayOp, displayView, outletQris, outletLogo, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
 import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
@@ -96,6 +96,7 @@ import { exceptionsOp, followClaimTickets, claimPacket } from "./exceptions/acti
 import { returnsElsewhere, returnsNotice, returnAddressOff, returnsOp, returnPhotoKey } from "./returns/actions"
 import { pickupOp, manifestData } from "./pickup/actions"
 import { shiftOp, payoutOp } from "./shift/actions"
+import { observeRates, estimateRates, noPickup } from "./rates"
 
 export type * from "./types"
 export { isKeyRejected } from "./core/refusals"
@@ -113,12 +114,6 @@ const BULK_BUSY_TRIES = 5
 const ANTERAJA_CANCEL_AFTER_MS = 5 * 60_000
 /** Mengantar statuses in which an order can still be deleted (delete-orders); any other one is past pickup. */
 const DELETABLE = ["", "ACTIVE", "ERROR", "PENDING PICKUP", "PICKUP FAILED", "PICKUP_FAILED_API"]
-
-/** The courier that picks up a service: its cargo, ECO and Lite rows have no pickup of their own. */
-const courierOfService = (service: string) => (service === "JTEco" ? "JT" : service === "SAPLite" ? "Sap" : service.replace(/Cargo$/, ""))
-
-/** Any of the flags Seller Web reads as "Pickup tidak tercover"; a missing or null flag is unknown, not "no pickup". */
-const noPickup = (r: CourierRate) => r.unsupportedPickup === true || r.unsupportedOriginSicepat === true || r.unsupportedOriginSpx === true
 
 /** How old a balance may be after a refusal or an owner's `Cek Saldo`; anything else accepts `BALANCE_FRESH_MS`. */
 const BALANCE_RECHECK_MS = 10_000
@@ -212,6 +207,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       vault.returnsRead = read
     },
     recordRecipientCodOutcome: (...a) => vault.recordRecipientCodOutcome(...a),
+    estimateRates: (...a) => vault.estimateRates(...a),
   }))(this)
 
   private flushing: Promise<{ delivered: number; failed: number }> | null = null
@@ -691,87 +687,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   // ---- Discount verification (TASK-207) -----------------------------------------------------------------------------
 
-  /**
-   * Probes `courier=all` estimates for discount verification & Mengantar sync.
-   * Uses 1 kg first; in live Mengantar also runs a cross-area hub probe if any service was unsupported intra-area,
-   * and a 10 kg probe whenever cargo discount fields were absent at 1 kg.
-   */
   async observeRates(tenantId: string, areaId: string): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR" }> {
-    const first = await this.estimateRates(tenantId, { originId: areaId, destinationId: areaId, courier: "all", weightKg: 1 })
-    // Each refusal says something else to the operator: Mengantar that did not answer is not a missing key.
-    if (!first.ok) return { ok: false, refused: first.refused }
-    const merged: Record<string, ObservedRate> = { ...first.value }
-    const hasCargoGap = (rates: Record<string, ObservedRate>) =>
-      Object.entries(rates).some(
-        ([k, r]) =>
-          /cargo/i.test(k) &&
-          (r.unsupported || (r.cargoDiscount === null && (r.cargoDiscountPercent ?? null) === null)),
-      )
-    const hasRegularGap = (rates: Record<string, ObservedRate>) =>
-      Object.entries(rates).some(
-        ([k, r]) => !/cargo/i.test(k) && (r.unsupported || (r.discount === null && r.discountPercent === null)),
-      )
-
-    let destId = areaId
-    if (this.env.MENGANTAR_PUBLIC_ORIGIN !== "mock" && (hasRegularGap(merged) || hasCargoGap(merged))) {
-      const key = await this.sellerKey(tenantId)
-      if (key) {
-        for (const kw of ["Gambir", "Coblong"]) {
-          const hits = await publicClient(this.env, key.key, tenantId)
-            .searchArea(kw)
-            .catch(() => [])
-          const alt = hits.find((h) => h._id && h._id !== areaId)?._id
-          if (alt) {
-            destId = alt
-            break
-          }
-        }
-      }
-      if (destId !== areaId && hasRegularGap(merged)) {
-        const cross = await this.estimateRates(tenantId, { originId: areaId, destinationId: destId, courier: "all", weightKg: 1 })
-        if (cross.ok) {
-          for (const [k, r] of Object.entries(cross.value)) {
-            const cur = merged[k]
-            if (!cur || cur.unsupported || (cur.discount === null && cur.discountPercent === null)) {
-              if (!r.unsupported && (r.discount !== null || r.discountPercent !== null)) merged[k] = r
-            }
-          }
-        }
-      }
-    }
-
-    if (hasCargoGap(merged)) {
-      const cargo = await this.estimateRates(tenantId, { originId: areaId, destinationId: destId, courier: "all", weightKg: 10 })
-      if (cargo.ok) {
-        for (const [k, r] of Object.entries(cargo.value)) {
-          if (!/cargo/i.test(k)) continue
-          const hasCargoRate = !r.unsupported && (r.cargoDiscount !== null || (r.cargoDiscountPercent ?? null) !== null)
-          if (!hasCargoRate) continue
-          const cur = merged[k]
-          merged[k] = cur
-            ? {
-                ...cur,
-                unsupported: false,
-                cargoPrice: r.cargoPrice ?? cur.cargoPrice,
-                cargoDiscount: r.cargoDiscount ?? cur.cargoDiscount,
-                cargoDiscountPercent: r.cargoDiscountPercent ?? cur.cargoDiscountPercent,
-                cargoDiscountExtra: r.cargoDiscountExtra ?? cur.cargoDiscountExtra,
-                cargoDiscountExtraPercent: r.cargoDiscountExtraPercent ?? cur.cargoDiscountExtraPercent,
-                cargoEstimatedPrice: r.cargoEstimatedPrice ?? cur.cargoEstimatedPrice,
-                cargoEstimatedSpecialPrice: r.cargoEstimatedSpecialPrice ?? cur.cargoEstimatedSpecialPrice,
-                minimumWeightCargo: r.minimumWeightCargo ?? cur.minimumWeightCargo,
-              }
-            : r
-        }
-      }
-    }
-    return { ok: true, value: merged }
+    return observeRates(this.host, tenantId, areaId)
   }
 
-  /**
-   * Mengantar `/order/estimate` with this gerai's key (the key never leaves the object). Returns plain numbers only;
-   * a provider failure is a refusal, never an exception across the RPC boundary.
-   */
   async estimateRates(
     tenantId: string,
     q: { originId: string; destinationId: string; courier: Courier | "all"; weightKg: number; codAmountIdr?: number; dangerousGoods?: boolean },
@@ -779,52 +698,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   ): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR"; message?: string; /** No answer, a 5xx or a 429: the same question may be answered later. */ transient?: boolean }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    if (this.restricted()) return { ok: false, refused: "KEY_REJECTED" }
-    const key = await this.sellerKey(tenantId)
-    if (!key) return { ok: false, refused: "NO_KEY" }
-    let rates: Record<string, CourierRate>
-    try {
-      rates = await publicClient(this.env, key.key, tenantId).estimate({ originId: q.originId, destinationId: q.destinationId, courier: q.courier, weightKg: q.weightKg, codAmountIdr: q.codAmountIdr, dangerousGoods: q.dangerousGoods })
-    } catch (err) {
-      return { ok: false, refused: isKeyRejected(err) ? "KEY_REJECTED" : "PROVIDER_ERROR", message: err instanceof Error ? err.message.slice(0, 200) : "estimate failed", transient: err instanceof MengantarError && (err.ambiguous || err.status === 429) }
-    }
-    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null)
-    const outlet = this.ctx.storage.sql.exec<{ address_id: string | null; pinpoint: number }>("SELECT mengantar_address_id AS address_id, latitude IS NOT NULL AND longitude IS NOT NULL AS pinpoint FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
-    const reserved = reservedSlots(this.ctx.storage.sql, outlet?.address_id ?? null)
-    const preferredHour = pickupHour(this.ctx.storage.sql)
-    const value: Record<string, ObservedRate> = {}
-    for (const [rawKey, r] of Object.entries(rates)) {
-      const k = RATE_KEY_ALIASES[rawKey] ?? rawKey
-      const courier = courierOfService(k)
-      value[k] = {
-        unsupported: r.unsupported === true,
-        unsupportedCod: r.unsupported_cod === true,
-        unsupportedPickup: noPickup(r),
-        price: n(r.price),
-        discount: n(r.discount),
-        discountPercent: n(r.discountPercent),
-        discountExtra: n(r.discountExtra),
-        discountExtraPercent: n(r.discountExtraPercent),
-        codFee: n(r.codFee),
-        estimatedPrice: n(r.estimatedPrice),
-        estimatedSpecialPrice: n(r.estimatedSpecialPrice),
-        cargoPrice: n(r.cargoPrice),
-        cargoDiscount: n(r.cargoDiscount),
-        cargoDiscountPercent: n(r.cargoDiscountPercent),
-        cargoDiscountExtra: n(r.cargoDiscountExtra),
-        cargoDiscountExtraPercent: n(r.cargoDiscountExtraPercent),
-        cargoEstimatedPrice: n(r.cargoEstimatedPrice),
-        cargoEstimatedSpecialPrice: n(r.cargoEstimatedSpecialPrice),
-        minimumWeightCargo: n(r.minimumWeightCargo),
-        dgSupported: typeof r.isDangerousGoodsSupported === "boolean" ? r.isDangerousGoodsSupported : null,
-        minipack: r.isMinipack === true,
-        // Some couriers answer `-` (J&T) or "undefined", others English ("1 - 2 days"): one Indonesian form or none.
-        eta: canonicalEta(r.estimate_delivery) ?? canonicalEta(r.estimatedDate),
-        nextPickupAt: choosePickupSlot({ courier, windows: r.pickupSchedule ?? null, reserved, preferredHour, now })?.startsAtMs ?? null,
-        pinpointMissing: courier === "pos" && outlet?.pinpoint !== 1,
-      }
-    }
-    return { ok: true, value }
+    return estimateRates(this.host, tenantId, q, now)
   }
 
   /** The default outlet (pickup origin). Written on approval from the application (TASK-303). */
