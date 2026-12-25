@@ -583,7 +583,7 @@ export const GUIDES: Guide[] = [
     tips: [
       "Paket tidak bergerak atau gagal antar? Kasir juga bisa menekan Buat Tiket pada kiriman itu. Untuk selisih berat, lihat panduan Banding selisih berat.",
       "Batas klaim mengikuti ketentuan tiap ekspedisi di Mengantar. Selalu foto kondisi paket yang penyok atau terbuka saat menerimanya di Meja Retur sebagai bukti klaim.",
-      "Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima.",
+      "Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima. Jika hitungan mundur di Bisa Klaim lebih singkat, ikuti hitungan mundur itu.",
       "Yang belum bisa diklaim: cairan lebih dari 100 ml, tanaman hidup, dan paket yang pengemasannya tidak sesuai standar. Untuk SPX, kerusakan pada kemasan saja juga tidak bisa diklaim (sumbernya ada di panduan Paket retur).",
       "Muncul paket di tab Status Bertentangan (misalnya ekspedisi mencatat terkirim padahal paket fisik kembali ke gerai)? Pemilik bisa menuliskan catatan pengecekan lalu menekan Simpan & Tutup setelah selesai diperiksa.",
     ],
