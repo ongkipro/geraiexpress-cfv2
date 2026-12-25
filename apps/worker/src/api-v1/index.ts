@@ -4,6 +4,7 @@
 // `error.code` + Indonesian `error.message`. Counter payment/payout mutations are intentionally absent (POS-only).
 import { z } from "zod"
 import { AppError, fail, fromError, ok } from "../http/envelope"
+import { clientIp, ipGroup } from "../http/request"
 import { searchAreas } from "../couriers/areas"
 import { cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import { TEMPLATE_HEADERS } from "@gx/domain/bulk"
@@ -1037,7 +1038,7 @@ export const routeOf = (method: Route["method"], path: string) => ROUTES.find((r
 export async function gate(env: Env, request: Request): Promise<{ key: ApiKeyPrincipal } | { res: Response }> {
   const key = await authenticate(env, request, Date.now())
   if (!key) return { res: fail(401, "UNAUTHENTICATED", "Kunci API tidak valid atau sudah dicabut.", {}, { "www-authenticate": 'Bearer realm="geraiexpress"' }) }
-  const ip = request.headers.get("cf-connecting-ip") ?? "x"
+  const ip = ipGroup(clientIp(request) ?? "x")
   const { success } = env.RATE_LIMITER ? await env.RATE_LIMITER.limit({ key: `v1:${key.keyId}:${ip}` }) : { success: true }
   if (!success) return { res: fail(429, "RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi sebentar lagi.", {}, { "retry-after": "60" }) }
   return { key }

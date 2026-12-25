@@ -25,6 +25,12 @@ export const FINANCE_MAX_AGE_MS = 60 * 60_000
 export const RECON_RATE_BPS = 200 // 2 %
 export const EMAIL_FAIL_BPS = 500 // 5 %
 export const RELAY_DOWN_MS = 5 * 60_000
+/**
+ * Wrong sign-in codes over all addresses. One address can spend at most 10 a day, so 30 in an hour means at least three
+ * addresses at their limit or six used-up codes: beyond a few people mistyping. 150 in a day shows a slow campaign over
+ * many addresses that never reaches the hourly number.
+ */
+export const LOGIN_CODE_WRONG = { hour: 30, day: 150 } as const
 const MAX_TENANTS_PER_TICK = 200
 
 export async function tenantsInRecovery(env: AlertEnv): Promise<Alert | null> {
@@ -126,6 +132,17 @@ export const emailFailureRate: Check = async (env, now) => {
   return { key: "email_failure_rate", severity: "error", text: `${r.bad} dari ${r.total} email transaksi 1 jam terakhir gagal/kedaluwarsa (> 5 %). Periksa Email Sending dan DNS.` }
 }
 
+/** "Is someone guessing sign-in codes?" — wrong tries in the last hour or the last day. */
+export const loginCodeGuessing: Check = async (env, now) => {
+  // `attempts` counts every try; the one that consumed the code was right. A code lives 10 minutes, so the tries of the
+  // last hour are on codes asked for in the last 70 minutes.
+  const r = await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN created_at >= ?1 THEN attempts - (consumed_at IS NOT NULL) END), 0) AS hour, COALESCE(SUM(attempts - (consumed_at IS NOT NULL)), 0) AS day, COUNT(DISTINCT CASE WHEN attempts > (consumed_at IS NOT NULL) THEN email_hash END) AS addresses FROM login_codes WHERE created_at >= ?2")
+    .bind(now - 70 * 60_000, now - 86_400_000)
+    .first<{ hour: number; day: number; addresses: number }>()
+  if (!r || (r.hour < LOGIN_CODE_WRONG.hour && r.day < LOGIN_CODE_WRONG.day)) return null
+  return { key: "login_code_guessing", severity: "warn", text: `Kode masuk salah: ${r.hour} kali dalam 1 jam, ${r.day} kali dalam 24 jam, pada ${r.addresses} alamat email. Kemungkinan ada yang menebak kode; batas per alamat sudah menahan. Periksa log auth.code dan asal permintaan di Cloudflare.` }
+}
+
 /** Discount work (`discountCounts`) stuck in `belum_diterapkan` past 2 × SLA are a Selisih for the Super Admin (DEC-230). */
 export const discountOverdue: Check = async (env, now) => {
   const sla = (await env.DB.prepare("SELECT apply_sla_minutes FROM platform_pricing_policy WHERE id = 1").first<{ apply_sla_minutes: number }>())?.apply_sla_minutes ?? 60
@@ -174,7 +191,7 @@ export const areaSearchKeyConfigured: Check = async (env) => {
   }
 }
 
-export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, discountOverdue, areaSearchKeyConfigured, objectUnreachable, backupStale, mediaCopyStale]
+export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, loginCodeGuessing, discountOverdue, areaSearchKeyConfigured, objectUnreachable, backupStale, mediaCopyStale]
 
 /** Bounded per-tenant fan-out, computed once per tick and shared by every check. */
 function snapshotLoader(env: AlertEnv, now: number): Required<Pick<CheckCtx, "snapshots" | "unreachable">> {

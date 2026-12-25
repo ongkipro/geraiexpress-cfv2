@@ -123,7 +123,7 @@ export const emailOutbox = sqliteTable(
   {
     id: text("id").primaryKey(),
     templateId: text("template_id", {
-      enum: ["signup_otp", "password_reset", "kasir_invite", "email_change_otp", "application_status", "security_alert", "application_submitted", "admin_new_application", "mengantar_key_otp"],
+      enum: ["signup_otp", "password_reset", "kasir_invite", "email_change_otp", "application_status", "security_alert", "application_submitted", "admin_new_application", "mengantar_key_otp", "login_code"],
     }).notNull(),
     toEmailHash: text("to_email_hash").notNull(),
     toEmailEncrypted: text("to_email_encrypted"),
@@ -220,6 +220,24 @@ export const emailOtps = sqliteTable(
     createdAt: integer("created_at").notNull(),
   },
   (t) => [index("email_otps_email").on(t.emailHash, t.purpose, t.createdAt), index("email_otps_ip").on(t.ipHash, t.createdAt), uniqueIndex("email_otps_ticket").on(t.ticketHash)],
+)
+
+/** Sign-in by email code (0031): `user_id` is NULL for an address that may not sign in this way. */
+export const loginCodes = sqliteTable(
+  "login_codes",
+  {
+    id: text("id").primaryKey(),
+    emailHash: text("email_hash").notNull(),
+    userId: text("user_id"),
+    codeHash: text("code_hash").notNull(),
+    ipHash: text("ip_hash").notNull(),
+    attempts: integer("attempts").notNull().default(0),
+    expiresAt: integer("expires_at").notNull(),
+    consumedAt: integer("consumed_at"),
+    revokedAt: integer("revoked_at"),
+    createdAt: integer("created_at").notNull(),
+  },
+  (t) => [index("login_codes_email").on(t.emailHash, t.createdAt), index("login_codes_user").on(t.userId), index("login_codes_created").on(t.createdAt)],
 )
 
 export const passwordResets = sqliteTable(

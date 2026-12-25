@@ -34,18 +34,26 @@ export interface Session {
   user: SessionUser
 }
 
+/** `activeTenantId` of a sign-in: the member's gerai, read by the same statement that writes the session. */
+export const MEMBER_GERAI = Symbol("member's gerai")
+
+/**
+ * `proven`: the statement right before this one in the batch used up a one-time proof. When it changed no row, `user_id`
+ * becomes NULL, the NOT NULL column refuses it and D1 rolls the whole batch back: no session, no side effect.
+ */
 export async function createSession(
   env: Pick<Env, "DB" | "AUTH_SESSION_PEPPER">,
-  input: { userId: string; ctx: HostContextName; activeTenantId: string | null; deviceHash: string | null; userAgent: string | null; aal?: "aal1" | "aal2"; now: number },
+  input: { userId: string; ctx: HostContextName; activeTenantId: string | null | typeof MEMBER_GERAI; deviceHash: string | null; userAgent: string | null; aal?: "aal1" | "aal2"; now: number; proven?: boolean },
 ): Promise<{ token: string; statement: D1PreparedStatement; maxAgeSeconds: number }> {
   const token = newToken()
   const hash = await tokenHash(env.AUTH_SESSION_PEPPER, "session", token)
   const absolute = input.now + (input.ctx === "owner" ? OWNER_ABSOLUTE_MS : APP_ABSOLUTE_MS)
   const expires = input.ctx === "owner" ? absolute : input.now + APP_IDLE_MS
+  const member = input.activeTenantId === MEMBER_GERAI
   const statement = env.DB.prepare(
     `INSERT INTO sessions (token_hash, user_id, host_context, active_tenant_id, aal, device_hash, user_agent, created_at, last_seen_at, expires_at, absolute_expires_at)
-     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?8, ?9, ?10)`,
-  ).bind(hash, input.userId, input.ctx, input.activeTenantId, input.aal ?? "aal1", input.deviceHash, input.userAgent?.slice(0, 200) ?? null, input.now, expires, absolute)
+     VALUES (?1, ${input.proven ? "CASE WHEN changes() = 1 THEN ?2 END" : "?2"}, ?3, ${member ? "(SELECT m.tenant_id FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ?2 AND m.status = 'active' ORDER BY (t.status = 'active') DESC, m.created_at LIMIT 1)" : "?4"}, ?5, ?6, ?7, ?8, ?8, ?9, ?10)`,
+  ).bind(hash, input.userId, input.ctx, member ? null : input.activeTenantId, input.aal ?? "aal1", input.deviceHash, input.userAgent?.slice(0, 200) ?? null, input.now, expires, absolute)
   return { token, statement, maxAgeSeconds: Math.floor((expires - input.now) / 1000) }
 }
 
@@ -59,6 +67,8 @@ export interface DeviceInput {
   legacyHash: string | null
   /** Readable name in the alert and the session list only; never the identity. */
   userAgent: string | null
+  /** `app.` only: hash of the session this browser still carries; the new sign-in replaces it (a shared counter PC). */
+  replaces?: string | null
 }
 
 /** The device of a sign-in request (spec 05 §2), with the cookie to send once the sign-in succeeds. */
@@ -71,8 +81,19 @@ export async function requestDevice(env: Pick<Env, "AUTH_SESSION_PEPPER" | "GX_E
     hash: await tokenHash(env.AUTH_SESSION_PEPPER, "device-id", id),
     legacyHash: userAgent ? await sha256Hex(`${env.AUTH_SESSION_PEPPER}:device:${userAgent}`) : null,
     userAgent,
+    replaces: ctx === "app" ? await sentSession(env, request, secure) : null,
     cookie: setDeviceCookie(ctx, secure, id),
   }
+}
+
+async function sentSession(env: Pick<Env, "AUTH_SESSION_PEPPER">, request: Request, secure: boolean): Promise<string | null> {
+  const token = readCookie(request, cookieName("app", secure))
+  return token && TOKEN_RE.test(token) ? tokenHash(env.AUTH_SESSION_PEPPER, "session", token) : null
+}
+
+/** Part of every sign-in batch: ends the session whose cookie the new one overwrites. */
+export function endReplaced(db: D1Database, device: DeviceInput, now: number): D1PreparedStatement[] {
+  return device.replaces ? [revokeSession(db, device.replaces, now)] : []
 }
 
 /** Is this device known? A row keyed by the User-Agent is taken over once, atomically: a second device needs its own. */
@@ -127,6 +148,13 @@ export async function readSession(
 
 export function revokeSession(db: D1Database, hash: string, now: number): D1PreparedStatement {
   return db.prepare("UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL").bind(now, hash)
+}
+
+/** Ends the open sign-in codes of a user (spec 05 §2): part of the batch of a password, email or role change.
+ *  `usedOtp`: only when that same batch used up this email OTP. */
+export function endLoginCodes(db: D1Database, userId: string, now: number, usedOtp?: string): D1PreparedStatement {
+  const sql = "UPDATE login_codes SET revoked_at = ?1 WHERE user_id = ?2 AND consumed_at IS NULL AND revoked_at IS NULL"
+  return usedOtp ? db.prepare(`${sql} AND EXISTS (SELECT 1 FROM email_otps WHERE id = ?3 AND consumed_at = ?1)`).bind(now, userId, usedOtp) : db.prepare(sql).bind(now, userId)
 }
 
 /** Revokes every live session of a user except `keepHash` (password reset/change, spec 05 §2). */

@@ -2,6 +2,7 @@ import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
 import { decryptString } from "../../src/crypto/aead"
 import { emailHash } from "../../src/email/outbox"
+import { requestLoginCode } from "../../src/auth/login-code"
 import { hashPassword } from "../../src/auth/password"
 import { sha256Hex } from "../../src/crypto"
 import { DEMO_EMAIL } from "../../src/demo/constants"
@@ -379,7 +380,13 @@ describe("Kasir invitations (single use, 7 days)", () => {
     expect((await accept(ownerToken, "rahasia-gerai-2026")).error).toMatchObject({ code: "OTHER_GERAI" })
     // Gerai A revokes: the same link works, and the next login opens gerai B.
     const kasirId = (await env.DB.prepare("SELECT id FROM users WHERE email = 'iam2-kasir@contoh.test'").first<{ id: string }>())!.id
+    // The revoke also ends the Kasir's open sign-in code; another gerai's refused try and other people's codes do not.
+    for (const email of ["iam2-kasir@contoh.test", "iam2-a@contoh.test"]) await requestLoginCode(env, { email, ipHash: `ip-${email}`, userAgent: "UA", now: Date.now() })
+    const openCodes = async () => (await env.DB.prepare("SELECT u.email FROM login_codes c JOIN users u ON u.id = c.user_id WHERE c.revoked_at IS NULL AND u.email LIKE 'iam2-%' ORDER BY u.email").all<{ email: string }>()).results.map((r) => r.email)
+    expect((await post(`/members/${kasirId}/revoke`, {}, { cookie: b })).status).toBe(404)
+    expect(await openCodes()).toEqual(["iam2-a@contoh.test", "iam2-kasir@contoh.test"])
     expect((await post(`/members/${kasirId}/revoke`, {}, { cookie: a })).status).toBe(200)
+    expect(await openCodes()).toEqual(["iam2-a@contoh.test"])
     expect((await accept(token)).status).toBe(201)
     const login = await post("/auth/login", { email: "iam2-kasir@contoh.test", password: pw, turnstileToken: "ok" })
     expect(await (await get("/auth/me", cookieOf(login))).json()).toMatchObject({ data: { membership: { tenantId: "tenant-iam2-b" } } })

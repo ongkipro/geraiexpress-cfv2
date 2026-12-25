@@ -10,7 +10,7 @@ import { changePassword, confirmEmailChange, listSessions, requestEmailChange, r
 import { verifyPassword } from "../auth/password"
 import { authenticatorGeneration, canonicalRecoveryCode, consumeRecoveryCode, issueRecoveryCodes, openRotation, recoveryStatus, rotateTicketInvalid, sealRotation } from "../auth/recovery"
 import { dispatchDue } from "../email/mailer"
-import { readSession, requestDevice, revokeSession, type Session } from "../auth/session"
+import { endLoginCodes, readSession, requestDevice, revokeSession, type Session } from "../auth/session"
 import * as throttle from "../auth/throttle"
 import { newTotpSecret, otpauthUri, verifyTotp } from "../auth/totp"
 import { checkTurnstile, turnstileDev } from "../auth/turnstile"
@@ -289,6 +289,8 @@ export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {
         `INSERT INTO super_admins (user_id, totp_state, enrolled_by, enrolled_at, status, created_at, updated_at) VALUES (?1, 'pending', ?2, ?3, 'active', ?3, ?3)
          ON CONFLICT(user_id) DO UPDATE SET status = 'active', updated_at = ?3`,
       ).bind(user.id, actor.id, t),
+      // A Super Admin never signs in with an email code (spec 05 §2).
+      endLoginCodes(c.env.DB, user.id, t),
       auditStatement(c.env, { actorId: actor.id, action: "super_admin.enrol", targetType: "user", targetId: user.id, reason, now: t }),
     ])
     return ok({ userId: user.id, totp: "enrol" }, 201)

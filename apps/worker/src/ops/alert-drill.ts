@@ -26,6 +26,7 @@ export const ALERT_KEYS = [
   "mengantar_base_discount_changed",
   "email_failure_rate",
   "email_bounce_rate",
+  "login_code_guessing",
   "hostname_quota",
   "hostname_probe",
   "hostname_active",

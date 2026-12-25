@@ -2,6 +2,7 @@
 // a projection (spec 05 §4 gate 3). Unsafe methods require same-origin (CSRF); the tenant comes only from the session.
 import { Hono, type Context, type MiddlewareHandler } from "hono"
 import { acceptInvitation, cancelInvitation, completeSignup, createInvitation, isSuperAdmin, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
+import { requestLoginCode, verifyLoginCode } from "../auth/login-code"
 import { clearSessionCookie, isSecureRequest, setSessionCookie } from "../auth/cookies"
 import { sameOriginOk } from "../auth/csrf"
 import { readSession, requestDevice, revokeSession, type Session } from "../auth/session"
@@ -203,6 +204,21 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
       origin: hostOrigin(c.req.raw),
       now: now(),
     })
+    if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
+    return signedIn(c, { userId: res.userId }, 200, res, device.cookie)
+  })
+  // Sign-in by email code (spec 05 §2): same answer whether or not the address has an account.
+  r("POST", "/auth/login/code/request", "public", "none", async (c) => {
+    const b = await body(c)
+    if (!(await turnstileOk(c, b.turnstileToken))) throw new AppError(400, "TURNSTILE_FAILED", "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.")
+    const res = await requestLoginCode(c.env, { email: b.email, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), userAgent: c.req.header("user-agent") ?? null, now: now() })
+    c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
+    return ok({ codeId: res.codeId })
+  })
+  r("POST", "/auth/login/code/verify", "public", "self", async (c) => {
+    const b = await body(c)
+    const device = await requestDevice(c.env, c.req.raw, "app")
+    const res = await verifyLoginCode(c.env, { codeId: b.codeId, code: b.code, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), device, origin: hostOrigin(c.req.raw), now: now() })
     if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
     return signedIn(c, { userId: res.userId }, 200, res, device.cookie)
   })
@@ -1221,6 +1237,8 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
       c.env.DB.prepare("UPDATE tenant_members SET status = 'revoked', revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND role = 'cashier' AND status = 'active'").bind(t, m.tenantId, userId),
       // The Kasir's sessions on this gerai end now (the next request has no membership).
       c.env.DB.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND active_tenant_id = ? AND revoked_at IS NULL AND changes() > 0").bind(t, userId, m.tenantId),
+      // So do that person's open sign-in codes, only when this request is the one that revoked the membership.
+      c.env.DB.prepare("UPDATE login_codes SET revoked_at = ?1 WHERE user_id = ?2 AND consumed_at IS NULL AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM tenant_members WHERE tenant_id = ?3 AND user_id = ?2 AND status = 'revoked' AND revoked_at = ?1)").bind(t, userId, m.tenantId),
     ])
     if ((res[0]?.meta.changes ?? 0) === 0) throw new AppError(404, "MEMBER_NOT_FOUND", "Anggota tidak ditemukan atau sudah dicabut.")
     return ok({ revoked: true })

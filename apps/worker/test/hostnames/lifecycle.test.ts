@@ -632,6 +632,7 @@ describe("custom domain lifecycle", () => {
         throw new Error("should not call create")
       },
       get: async () => null,
+      find: async () => null,
       patch: async () => {
         throw new Error("should not call patch")
       },

@@ -13,6 +13,7 @@ export const EVENTS = {
   "mengantar.partner_api": ["route", "status", "outcome"],
   "email.outbox": ["template", "outcome"],
   "auth.otp": ["outcome"],
+  "auth.code": ["outcome"],
   "hostname.lifecycle": ["state"],
   "tenant.object": ["outcome"],
   "queue.message": ["queue"],
