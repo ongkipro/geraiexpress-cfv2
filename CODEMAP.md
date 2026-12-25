@@ -57,7 +57,7 @@ infra/partner-relay/*
 | `*` | 14 |
 | `apps/*` | 3 |
 | `apps/worker/src/*` | 34 |
-| `apps/worker/src/do/gerai-vault/*` | 29 |
+| `apps/worker/src/do/gerai-vault/*` | 31 |
 | `apps/web-app/src/*` | 11 |
 | `apps/web-app/src/routes/*` | 16 |
 | `apps/web-app/src/routes/kasir/*` | 17 |
@@ -200,18 +200,20 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/do/gerai-vault/bulk](apps/worker/src/do/gerai-vault/bulk): `Paket Massal` rows: pending → needs_fix | ready → created (one INV each) | removed; `repeatedRows` flags one recipient twice in a batch.
 - [apps/worker/src/do/gerai-vault/status](apps/worker/src/do/gerai-vault/status): observation, history row, projection and outbox row commit together (spec 01 §3); also the stuck sweep (`flagStuck`) and the named timers.
 - [apps/worker/src/do/gerai-vault/listing](apps/worker/src/do/gerai-vault/listing): `Kiriman` list: tab counts, search by INV/AWB/name/phone, WIB period; numbered pages for the screen, keyset cursor for the owner CSV export and API v1.
-- [apps/worker/src/do/gerai-vault/pickup](apps/worker/src/do/gerai-vault/pickup): `Surat Jalan` manifest: one open batch per courier; the scan guard refuses a wrong courier, cancelled, AWB-less or already handed-over INV.
-- [apps/worker/src/do/gerai-vault/returns](apps/worker/src/do/gerai-vault/returns): `Meja Retur`: intake, audited sender reveal, one-time 4-digit `Kode Ambil`, handback.
-- [apps/worker/src/do/gerai-vault/tickets](apps/worker/src/do/gerai-vault/tickets): Mengantar ticket mirror (headers only, DEC-275): sync at most every 5 min per gerai (read, `POST /tickets/sync`, 30-min `ticket_sync` timer while a ticket is open), create by INV (courier and resi from the INV), a reply is never resent blindly.
-- [apps/worker/src/do/gerai-vault/exceptions](apps/worker/src/do/gerai-vault/exceptions): `Kendala & Klaim`: six sub-filters (incl. `perlu_tindakan`), per-courier claim countdowns, claim packets, claim-expiry sweep.
+- [apps/worker/src/do/gerai-vault/pickup](apps/worker/src/do/gerai-vault/pickup): `Surat Jalan` manifest: one open batch per courier; the scan guard refuses a wrong courier, cancelled, AWB-less or already handed-over INV. `actions.ts`: the RPC bodies.
+- [apps/worker/src/do/gerai-vault/returns](apps/worker/src/do/gerai-vault/returns): `Meja Retur`: intake, audited sender reveal, one-time 4-digit `Kode Ambil`, handback. `actions.ts`: the RPC bodies.
+- [apps/worker/src/do/gerai-vault/tickets](apps/worker/src/do/gerai-vault/tickets): Mengantar ticket mirror (headers only, DEC-275): sync at most every 5 min per gerai (read, `POST /tickets/sync`, 30-min `ticket_sync` timer while a ticket is open), create by INV (courier and resi from the INV), a reply is never resent blindly. `actions.ts`: the walk and every ticket call.
+- [apps/worker/src/do/gerai-vault/exceptions](apps/worker/src/do/gerai-vault/exceptions): `Kendala & Klaim`: six sub-filters (incl. `perlu_tindakan`), per-courier claim countdowns, claim packets, claim-expiry sweep. `actions.ts`: the RPC bodies.
 - [apps/worker/src/do/gerai-vault/finance](apps/worker/src/do/gerai-vault/finance): Book 2 (`Keuangan`), the Mengantar mirror: `/invoices` mutations upserted with PII stripped, reconciled to INVs, `Selisih` findings; `reserve.ts` computes `Saldo Aman`, `view.ts` the screen; never mixed with the counter book.
 - [apps/worker/src/do/gerai-vault/finance/debits.ts](apps/worker/src/do/gerai-vault/finance/debits.ts): what Mengantar took per INV beside its shipping (return shipping, `penyesuaian`) and how one invoice is split over INVs.
-- [apps/worker/src/do/gerai-vault/shift](apps/worker/src/do/gerai-vault/shift): cash drawer shifts (open, live totals, close with a cash variance) and sender COD payout; money counts in the shift where its receipt was written.
-- [apps/worker/src/do/gerai-vault/contacts](apps/worker/src/do/gerai-vault/contacts): sender and recipient contacts, with validation shared by every entry point.
+- [apps/worker/src/do/gerai-vault/shift](apps/worker/src/do/gerai-vault/shift): cash drawer shifts (open, live totals, close with a cash variance) and sender COD payout; money counts in the shift where its receipt was written. `actions.ts`: the RPC bodies.
+- [apps/worker/src/do/gerai-vault/contacts](apps/worker/src/do/gerai-vault/contacts): sender and recipient contacts, with validation shared by every entry point. `actions.ts`: the RPC bodies; `score.ts`: the receiver score.
 - [apps/worker/src/do/gerai-vault/masking](apps/worker/src/do/gerai-vault/masking): masking settings; platform kill-switch and daily quota come from D1 and are consumed in the same transaction.
 - [apps/worker/src/do/gerai-vault/notifications](apps/worker/src/do/gerai-vault/notifications): the workspace bell: add, list and mark read.
 - [apps/worker/src/do/gerai-vault/health](apps/worker/src/do/gerai-vault/health): counts for the status page and the operator checks.
 - [apps/worker/src/do/gerai-vault/printing](apps/worker/src/do/gerai-vault/printing): label data, the print record and the list of printable INVs.
+- [apps/worker/src/do/gerai-vault/rates](apps/worker/src/do/gerai-vault/rates): live estimates for one gerai, the discount probe and the no-pickup rule.
+- [apps/worker/src/do/gerai-vault/webhook](apps/worker/src/do/gerai-vault/webhook): webhook setup, both ingests, the inbox and its sweep.
 - [apps/worker/src/do/gerai-vault/minisite](apps/worker/src/do/gerai-vault/minisite): mini-site data projected inside the object: public tracking carries initials and district + city; the full recipient name only for a delivered INV after the 4-digit phone gate (5 wrong → 15 min lock).
 - [apps/worker/src/do/gerai-vault/customer-display](apps/worker/src/do/gerai-vault/customer-display): Layar Pelanggan pairings: only SHA-256(token) stored, one live pairing per member, dies with its shift.
 - [apps/worker/src/do/gerai-vault/settings](apps/worker/src/do/gerai-vault/settings): settings forms with Indonesian field errors; NPWP encrypted.
