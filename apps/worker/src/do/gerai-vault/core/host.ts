@@ -73,4 +73,6 @@ export interface VaultHost {
   coverage(tenantId: string, debits: Array<number | null>): Promise<BalanceView & { sufficient: Array<boolean | null> }>
   dispatchShipment(tenantId: string, slug: string, actorId: string, now: number, platform: Platform): Promise<IssueResult>
   cancelShipment(tenantId: string, slug: string, actorId: string, reason: string): Promise<{ ok: true; value: { state: string } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }>
+  /** The newest known balance and when it was read (null = it proves nothing any more). */
+  knownBalance(): { idr: number | null; at: number | null }
 }

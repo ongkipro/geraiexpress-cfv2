@@ -14,9 +14,9 @@ import { sha256Hex } from "../../crypto"
 import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient } from "../../mengantar/factory"
 import { quotaFor } from "../partner-quota"
 import type { ApiSpend } from "./api-spend"
-import { deliveryProofs, MengantarError, type Courier, type OrderItem } from "@gx/mengantar-sdk"
+import { deliveryProofs, type Courier, type OrderItem } from "@gx/mengantar-sdk"
 import { emit } from "@gx/telemetry"
-import { raiseWaiting, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
+import { raiseWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
 import { recordCodOutcome } from "./contacts"
 import { type ContactKind } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
@@ -32,7 +32,7 @@ import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vaul
 import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type OwnerDashboard } from "../../analytics/queries"
 import { resolveCustom, resolvePreset, wibDay, type Period } from "@gx/domain/period"
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
-import { applyInvoice, FINAL_STATUSES, roundIdr, settleBalance } from "./finance"
+import { roundIdr } from "./finance"
 import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
@@ -73,6 +73,7 @@ import { NO_ADVICE, freezeQuote, setShipmentParties, shipmentDetail } from "./di
 import { payUnpaid, recoverUnpaid } from "./dispatch/pay"
 import { cancelShipment } from "./dispatch/cancel"
 import { bulkCancelUnissued, bulkCreate, bulkDispatchRun, bulkMaterialize, bulkPay, bulkView } from "./bulk/actions"
+import { financeRun } from "./finance/sync"
 
 export type * from "./types"
 export { isKeyRejected } from "./core/refusals"
@@ -183,6 +184,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     coverage: (...a) => vault.coverage(...a),
     dispatchShipment: (...a) => vault.dispatchShipment(...a),
     cancelShipment: (...a) => vault.cancelShipment(...a),
+    knownBalance: () => vault.knownBalance(),
   }))(this)
 
   private flushing: Promise<{ delivered: number; failed: number }> | null = null
@@ -942,7 +944,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const other = (await this.financeRunning) as FinanceRun
       if (trigger !== "pending_rescan" || this.financeRunning !== null) return answer(other)
     }
-    const run = this.financeRun(tenantId, trigger, now)
+    const run = financeRun(this.host, tenantId, trigger, now)
     this.financeRunning = run
     try {
       return answer(await run)
@@ -951,169 +953,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
 
-  private async financeRun(tenantId: string, trigger: string, now: number): Promise<FinanceRun> {
-    const sql = this.ctx.storage.sql
-    const key = await this.sellerKey(tenantId)
-    const result: FinanceRun = { trigger, pages: 0, rows: 0, newRows: 0, linked: 0, unlinked: 0, balance: null, gaps: 0, capped: false, error: null }
-    if (!key || this.restricted()) {
-      result.error = "NO_KEY"
-      // Restricted: only what is already paid or held is read back. Asked for although restricted, the D1 copy may be
-      // behind, and `healRejectedKey` levels it without a call.
-      if (this.restricted()) {
-        result.keyRejected = true
-        result.recovery = await this.recoverUnpaid(tenantId, Date.now())
-        // The cron leaves a restricted gerai out: a payment whose AWB is still to come is asked about from here.
-        if (sql.exec("SELECT 1 FROM dispatch_journal WHERE op = 'pay_unpaid' AND state IN ('in_flight','unknown') LIMIT 1").toArray().length) setTimer(sql, "finance_sync", Date.now() + 15 * 60_000, "earliest")
-        await this.armOutbox()
-      }
-      return result
-    }
-    sql.exec("UPDATE finance_sync_state SET running_since = ?, last_run_at = ?, last_trigger = ? WHERE id = 1", now, now, trigger)
-    const client = publicClient(this.env, key.key, tenantId)
-    let topBalance: number | null = null
-    followClaimTickets(this.host, tenantId, now) // a refund closes only a claim that is filed
-    try {
-      if (trigger === "pending_rescan") {
-        // Changed rows only (`updatedSince`, v2.1.0; spec 09 §4): every invoice that changed since the last pass,
-        // oldest change first, also one created long ago (a top-up that cleared later). The mark is the last
-        // `updatedAt` read minus 5 minutes (Mengantar: a change can become visible just after a later one); rows
-        // come back again, and `applyInvoice` sets amounts, never adds. An unfinished pass keeps its mark and cursor.
-        // `rescan_range` holds `{ updatedSince }`; any other shape (the old date range) starts a fresh pass.
-        const saved = sql.exec<{ c: string | null; r: string | null }>("SELECT rescan_cursor AS c, rescan_range AS r FROM finance_sync_state WHERE id = 1").one()
-        let mark: string | null = null
-        let seen: number | null = null
-        try {
-          const v = saved.r ? (JSON.parse(saved.r) as { updatedSince?: unknown; seen?: unknown }) : null
-          if (typeof v?.updatedSince === "string" && Number.isFinite(Date.parse(v.updatedSince))) mark = v.updatedSince
-          if (typeof v?.seen === "string" && Number.isFinite(Date.parse(v.seen))) seen = Date.parse(v.seen)
-        } catch {
-          mark = null
-        }
-        let cursor: string | null = mark ? saved.c : null
-        if (!mark) {
-          // First pass: from the oldest row not yet final (its changes cannot predate its creation), else from now.
-          const lo = sql.exec<{ lo: number | null }>("SELECT MIN(provider_created_at) AS lo FROM mengantar_invoice_mirror WHERE status IS NULL OR status NOT IN ('statusCleared','statusExpired','statusFailed')").one().lo
-          mark = new Date((lo ?? now) - 5 * 60_000).toISOString()
-        }
-        // `seen`: the newest change read so far in an unfinished pass (kept across runs, so a capped pass moves on).
-        let last = cursor && seen !== null ? seen : Date.parse(mark)
-        do {
-          // Every change counts here (each paid batch too): 100 a page, up to 10 pages a run.
-          const page = await client.invoices({ cursor, size: 100, updatedSince: mark })
-          topBalance = roundIdr(page.balance) ?? topBalance
-          result.pages++
-          this.ctx.storage.transactionSync(() => {
-            for (const item of page.data) {
-              this.tallyInvoice(result, applyInvoice(sql, item as Record<string, unknown>, now))
-              const t = Date.parse(String((item as { updatedAt?: unknown; createdAt?: unknown }).updatedAt ?? (item as { createdAt?: unknown }).createdAt ?? ""))
-              if (Number.isFinite(t) && t > last) last = t
-            }
-          })
-          cursor = page.nextCursor || null
-        } while (cursor && result.pages < 10)
-        result.capped = !!cursor
-        const next = cursor ? { updatedSince: mark, seen: new Date(last).toISOString() } : { updatedSince: new Date(Math.max(Date.parse(mark), last - 5 * 60_000)).toISOString() }
-        sql.exec("UPDATE finance_sync_state SET last_pending_rescan_at = ?, rescan_cursor = ?, rescan_range = ? WHERE id = 1", now, cursor, JSON.stringify(next))
-      } else {
-        // Newest first until a fully known final page; then, with the remaining page budget, continue an unfinished
-        // backfill from the stored cursor (a capped history is completed over the next runs, never orphaned).
-        // The place to continue is saved with each page: a page that fails later never orphans the older history.
-        const readPage = async (cursor: string | null, resumeAt: (next: string | null, hasNew: boolean) => string | null) => {
-          const page = await client.invoices({ cursor, size: 50 })
-          topBalance = roundIdr(page.balance) ?? topBalance
-          result.pages++
-          let allKnownFinal = page.data.length > 0
-          let hasNew = false
-          this.ctx.storage.transactionSync(() => {
-            for (const item of page.data) {
-              const prior = sql.exec<{ status: string | null }>("SELECT status FROM mengantar_invoice_mirror WHERE invoice_id = ?", String((item as { _id?: string })._id ?? "")).toArray()[0]
-              const o = applyInvoice(sql, item as Record<string, unknown>, now)
-              this.tallyInvoice(result, o)
-              if (!prior) hasNew = true
-              if (!prior || !FINAL_STATUSES.has(prior.status ?? "")) allKnownFinal = false
-            }
-            sql.exec("UPDATE finance_sync_state SET backfill_cursor = ? WHERE id = 1", resumeAt(page.nextCursor || null, hasNew))
-          })
-          return { next: page.nextCursor || null, allKnownFinal }
-        }
-        let cursor: string | null = null
-        const st = sql.exec<{ c: string | null; ok: number | null }>("SELECT backfill_cursor AS c, last_ok_at AS ok FROM finance_sync_state WHERE id = 1").one()
-        let backfill = st.c
-        // History complete before this run: a catch-up interrupted now may later stop at the first fully known page
-        // instead of reading the whole history again. The key names the saved cursor this holds for.
-        const kv = this.ctx.storage.kv
-        const complete = st.c === null && st.ok !== null
-        for (;;) {
-          // Only a page with unseen rows moves the saved place up; it then also covers any older unfinished backfill.
-          const r = await readPage(cursor, (next, hasNew) => {
-            if (!hasNew || !next) return backfill
-            if (complete) kv.put("finance_catch_up", next)
-            return next
-          })
-          cursor = r.next
-          if (!cursor || r.allKnownFinal) break
-          if (result.pages >= 5) {
-            backfill = cursor
-            break
-          }
-        }
-        while (backfill && result.pages < 5) {
-          const catchUp = kv.get("finance_catch_up") === backfill
-          const r = await readPage(backfill, (next) => {
-            if (catchUp && next) kv.put("finance_catch_up", next)
-            return next
-          })
-          backfill = catchUp && r.allKnownFinal ? null : r.next
-        }
-        if (!backfill) kv.delete("finance_catch_up")
-        result.capped = !!backfill
-        sql.exec("UPDATE finance_sync_state SET backfill_cursor = ? WHERE id = 1", backfill)
-      }
-      const settled = this.ctx.storage.transactionSync(() => {
-        const b = settleBalance(sql, now)
-        // Mengantar's own current balance first; a row's `balanceAmount` is the balance after that row and may be missing.
-        // A balance read on demand while this run was paging is newer than the one this run started with.
-        const readSince = (this.ctx.storage.kv.get<number>("balance_read_at") ?? 0) > now
-        const finalBalance = readSince ? this.knownBalance().idr : (topBalance ?? b.balance)
-        if (finalBalance !== null) sql.exec("UPDATE mengantar_connections SET synced_balance_idr = ?, last_invoice_synced_at = ?, last_sync_status = 'ok'", finalBalance, now)
-        else sql.exec("UPDATE mengantar_connections SET last_invoice_synced_at = ?, last_sync_status = 'ok'", now)
-        if (result.capped) sql.exec("INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, detail, created_at) VALUES (?, 'sync', 'balance_gap', '', 'Mutasi terlalu banyak untuk satu kali sinkronisasi; sisanya diperiksa pada sinkronisasi berikutnya.', ?) ON CONFLICT(invoice_id, kind, shipment_slug) DO UPDATE SET resolved_at = NULL", crypto.randomUUID(), now)
-        else if (trigger !== "pending_rescan") sql.exec("UPDATE finance_discrepancies SET resolved_at = ? WHERE invoice_id = 'sync' AND resolved_at IS NULL", now)
-        // A later run that links an earlier unmatched row (or a now-consistent balance) closes the old flag.
-        sql.exec(
-          `UPDATE finance_discrepancies SET resolved_at = ?1 WHERE resolved_at IS NULL AND kind = 'unmatched' AND invoice_id IN (SELECT invoice_id FROM mengantar_invoice_mirror WHERE link_state = 'linked')`,
-          now,
-        )
-        sql.exec("UPDATE finance_sync_state SET running_since = NULL, last_ok_at = ?, last_pages = ?, last_error = NULL WHERE id = 1", now, result.pages)
-        settleWaiting(sql, "claim_waiting") // a refund also pays a claim that was never marked as sent
-        return { balance: finalBalance, gaps: b.gaps }
-      })
-      result.balance = settled.balance
-      result.gaps = settled.gaps
-    } catch (err) {
-      result.error = err instanceof Error ? err.message.slice(0, 160) : "sync failed"
-      // Any other 403 (IP_NOT_ALLOWED) has another cause and must not spend the tenant's 6 h heal slot.
-      if (isKeyRejected(err)) result.keyRejected = true
-      sql.exec("UPDATE finance_sync_state SET running_since = NULL, last_error = ? WHERE id = 1", result.error)
-      // A refused cursor must not wedge the daily pass: the next one restarts from the same mark.
-      if (trigger === "pending_rescan" && err instanceof MengantarError && err.status === 400) sql.exec("UPDATE finance_sync_state SET rescan_cursor = NULL WHERE id = 1")
-      sql.exec("UPDATE mengantar_connections SET last_sync_status = 'error'")
-    }
-    if (!result.error) result.recovery = await this.recoverUnpaid(tenantId, Date.now())
-    await this.armOutbox()
-    return result
-  }
-
   async recoverUnpaid(tenantId: string, now: number = Date.now()): Promise<{ resolved: number; paid: number; skipped: number }> {
     return recoverUnpaid(this.host, tenantId, now)
-  }
-
-  private tallyInvoice(r: FinanceRun, o: ReturnType<typeof applyInvoice>): void {
-    if (!o) return
-    r.rows++
-    if (o.isNew) r.newRows++
-    r.linked += o.linked
-    r.unlinked += o.unlinked
   }
 
   /** Arms `finance_sync` 60 s after a balance-affecting mutation (debounced: an earlier timer is kept). */
