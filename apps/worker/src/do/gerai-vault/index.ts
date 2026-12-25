@@ -15,16 +15,16 @@ import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient 
 import { mockTicketAnswer, mockTickets } from "../../mengantar/mock"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
-import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodRefusal, RATE_KEY_ALIASES, type Courier, type CourierRate, type DeliveryProof, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
+import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodRefusal, RATE_KEY_ALIASES, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
-import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, updateRecipient, updateSender, usableSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
+import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, updateRecipient, updateSender, usableSender } from "./contacts"
 import { contactPhone, eraseContact, moveRisk, publishRisk, type ContactKind, type PhoneKey } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
 import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
-import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, openPays, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type AccessCode, type CauseFields, type PayRead } from "./dispatch/cause"
+import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, openPays, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type CauseFields, type PayRead } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
-import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
+import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow } from "./shift"
 import { canonicalEta, displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
 import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, stuckBatches, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
@@ -41,10 +41,10 @@ import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
-import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, undoHandover, unscan as unscanParcel, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
+import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, undoHandover, unscan as unscanParcel, type BatchView, type PickupError } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
-import { changeCondition as changeReturnCondition, closeElsewhere, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, RETURN_OFF_ACTION, returnRecord, returnsElsewhereHint, type Condition, type ReturnError, type ReturnRecord } from "./returns"
-import { BILLED_GRAM_SQL, bucketCounts, claimUnfiled, closeClaim, courierCancel, expireClaims, isReportedLost, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
+import { changeCondition as changeReturnCondition, closeElsewhere, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, RETURN_OFF_ACTION, returnRecord, returnsElsewhereHint, type ReturnError } from "./returns"
+import { BILLED_GRAM_SQL, bucketCounts, claimUnfiled, closeClaim, courierCancel, expireClaims, isReportedLost, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type StuckAge } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
@@ -52,7 +52,7 @@ import type { MaskPreset } from "@gx/domain/masking"
 import type { LabelData, LabelFormat } from "@gx/thermal-print"
 import { labelDataFrom } from "../../labels/build"
 import type { MediaPurpose } from "../../media"
-import { eventKeyOf, newPathToken, usesPartnerWebhook, verifySignature, type VerifyFailure } from "../../webhooks/verify"
+import { eventKeyOf, newPathToken, usesPartnerWebhook, verifySignature } from "../../webhooks/verify"
 import { mergeSnapshot, SnapshotDiff, type MergeReport } from "./restore/merge"
 import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./restore/state"
 import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, findShipment, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
@@ -80,88 +80,21 @@ import {
   ticketTiming,
   upsertTicket,
   walkTickets,
-  type CreateInput,
   type FieldError,
   type ListQuery as TicketListQuery,
-  type SyncState,
-  type TicketCounts,
   type TicketMirror,
   type TicketRow,
 } from "./tickets"
+import type { VaultHost } from "./core/host"
+import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
+import { codOf, findIssued, resendCreate, type Found } from "./dispatch/read-back"
+import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftView, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupValue, ReturnsValue, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
 
-export type ContactOp =
-  | { op: "list_senders"; q?: string; filter?: "all" | "walk_in" | "reseller_dropship"; archived?: boolean; page?: number; limit?: number }
-  | { op: "list_recipients"; q?: string; archived?: boolean; page?: number; limit?: number }
-  | { op: "get_sender"; id: string }
-  | { op: "get_recipient"; id: string }
-  | { op: "sender_history"; id: string; page?: number; limit?: number }
-  | { op: "recipient_history"; id: string; page?: number; limit?: number }
-  | { op: "create_sender"; input: SenderInput }
-  | { op: "update_sender"; id: string; input: SenderInput }
-  | { op: "create_recipient"; input: RecipientInput }
-  | { op: "update_recipient"; id: string; input: RecipientInput }
-  | { op: "verify_wa"; id: string }
-  | { op: "archive"; contact: "sender" | "recipient"; id: string }
-  | { op: "badge"; phone: string }
-  | { op: "recent_inv"; senderId: string; recipientId: string }
-
-type Risk = { badge: "baru" | "hijau" | "kuning" | "merah"; rtsBps: number | null }
-export type ContactOpResult =
-  | { kind: "none" }
-  | { kind: "senders"; items: SenderRow[]; counts: { all: number; reseller_dropship: number; walk_in: number }; total: number; page: number; pageSize: number; totalPages: number }
-  | { kind: "recipients"; items: Array<RecipientRow & { risk: Risk }>; total: number; page: number; pageSize: number; totalPages: number }
-  | { kind: "sender"; item: SenderRow | null }
-  | { kind: "recipient"; item: (RecipientRow & { risk: Risk }) | null }
-  | { kind: "contact_history"; found: boolean; items: ContactShipmentRow[]; summary: ContactHistorySummary; total: number; page: number; pageSize: number; totalPages: number }
-  | { kind: "errors"; errors: ContactError[] }
-  | { kind: "archived"; done: boolean }
-  | { kind: "badge"; badge: { phone: string | null; delivered: number; rts: number } & Risk }
-  | { kind: "recent_inv"; slugs: string[] }
+export type * from "./types"
+export { isKeyRejected } from "./core/refusals"
 
 type ReceiverScoreCacheRow = { phone: string; state: "ok" | "forbidden" | "limited"; grade: string | null; approximate: number; average_rate_x10: number | null; total: number; delivered: number; rts: number; fetched_at: number }
-export type ReceiverScoreView =
-  | { state: "ok"; grade: string | null; approximate: boolean; averageRate: number | null; total: number; delivered: number; rts: number; fetchedAt: number }
-  | { state: "forbidden" | "limited" | "unavailable" | "invalid" }
 const RECEIVER_SCORE_TTL_MS = 24 * 3_600_000
-/** What the owner reads about the receiver score: Mengantar's last answers, never a call. */
-export type ReceiverScoreAccess = "active" | "limited" | "forbidden" | "unknown"
-
-export type CourierPrefRow = { courier_code: string; enabled: number; pickup_mode: "scheduled_pickup" | "drop_off_only"; updated_at: number; cod_blocked_at: number | null; cod_blocked_status: string | null; cod_delivered_rate: number | null }
-
-/** One estimate row as plain values (safe across RPC; spec 02 §1 cargo fields kept apart). */
-export interface ObservedRate {
-  unsupported: boolean
-  unsupportedCod: boolean
-  /** Mengantar says the courier does not pick up at the origin. False also covers "not stated": unknown never blocks. */
-  unsupportedPickup: boolean
-  price: number | null
-  discount: number | null
-  discountPercent: number | null
-  /** v2.0.0 extra promo (already netted in `estimatedSpecialPrice`). */
-  discountExtra?: number | null
-  discountExtraPercent?: number | null
-  codFee: number | null
-  estimatedPrice: number | null
-  estimatedSpecialPrice: number | null
-  cargoPrice: number | null
-  cargoDiscount: number | null
-  cargoDiscountPercent?: number | null
-  /** v2.0.0 extra cargo promo (already netted in `cargoEstimatedSpecialPrice`). */
-  cargoDiscountExtra?: number | null
-  cargoDiscountExtraPercent?: number | null
-  cargoEstimatedPrice: number | null
-  cargoEstimatedSpecialPrice: number | null
-  minimumWeightCargo: number | null
-  /** Only with an `isDangerousGoods=true` estimate. */
-  dgSupported?: boolean | null
-  /** `lion` priced at the Lion Minipack rate (v2.2.0: ≤ 0.3 kg, qualifying account); its discount is Minipack's own. */
-  minipack?: boolean
-  eta: string | null
-  /** The slot a scheduled pickup issued now would get (ms); null = none open. Not set outside `estimateRates`. */
-  nextPickupAt?: number | null
-  /** Pos Indonesia needs the outlet's map position for a scheduled pickup, and it is not filled in. */
-  pinpointMissing?: boolean
-}
 
 /** Issue rate limit per gerai (spec 10 §4.4). */
 const ISSUES_PER_MINUTE = 20
@@ -180,117 +113,10 @@ const courierOfService = (service: string) => (service === "JTEco" ? "JT" : serv
 /** Any of the flags Seller Web reads as "Pickup tidak tercover"; a missing or null flag is unknown, not "no pickup". */
 const noPickup = (r: CourierRate) => r.unsupportedPickup === true || r.unsupportedOriginSicepat === true || r.unsupportedOriginSpx === true
 
-export type FrozenQuote = {
-  shipment_slug: string
-  origin_area_id: string
-  destination_area_id: string
-  cod_fee_mode: string
-  actual_weight_gram: number
-  length_cm: number | null
-  width_cm: number | null
-  height_cm: number | null
-  volumetric_divisor: number
-  billable_weight_gram: number
-  provider_weight_kg_text: string
-  courier_code: string
-  service_code: string
-  service_class: string
-  publish_shipping_idr: number
-  provider_net_shipping_idr: number
-  raw_discount_percent: string | null
-  provider_observed_discount_bps: number | null
-  assigned_gerai_discount_bps: number | null
-  effective_gerai_cost_idr: number
-  insurance_fee_idr: number | null
-  declared_value_idr: number
-  is_dangerous_goods: number
-  cod_fee_idr: number
-  cod_goods_amount_idr: number
-  cod_collection_total_idr: number
-  counter_due_idr: number
-  sender_cod_payable_idr: number
-  expected_provider_cod_credit_idr: number
-  packing_addon_idr: number
-  counter_service_fee_idr: number
-  promo_discount_idr: number
-  estimated_margin_idr: number
-  quoted_at: number
-  expires_at: number
-}
-
-export interface ShipmentDetail {
-  shipment: Record<string, SqlStorageValue>
-  quote: Record<string, SqlStorageValue> | null
-  /** Counter promo of this INV without any price difference the gerai bore on an earlier re-quote (spec 03 §1.1). */
-  ownPromoIdr: number
-  sender: SenderRow | null
-  recipient: RecipientRow | null
-  receipts: Receipt[]
-  /** What Meja Retur recorded for this INV (spec 04 §2); null while it was never received there. */
-  return_intake: ReturnRecord | null
-  events: Array<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>
-  /** Non-COD draft or balance hold (spec 09 §3.1): Kasir gets the boolean only (projection strips the rest). */
-  preflight: BalanceView & { balance_sufficient: boolean | null; estimated_debit_idr: number | null }
-  /** Why there is no resi (spec 09 §3.2); both null once there is one. */
-  cause: CauseFields["cause"]
-  cause_message: string | null
-  /** The courier cancelled it: our own cancel still has to finish it, or Mengantar refused that and only a ticket helps (spec 04 §3). */
-  courier_cancelled: boolean
-  cancel_refused: boolean
-  /** On its way back to a separate return address, not to the gerai (spec 04 §2). */
-  return_elsewhere: boolean
-}
-
-/** One proof-of-delivery link of the courier; `date` in epoch ms, null when Mengantar sent none. */
-export type ProofLink = Omit<DeliveryProof, "date"> & { date: number | null }
-
-/** The Mengantar balance as last read, for the owner: `balance_note` says why the newest read brought nothing. */
-export type BalanceView = { synced_balance_idr: number | null; balance_at: number | null; balance_note: string | null }
-/** Result of issuing, reading back or paying one INV. */
-export type IssueResult = { ok: true; value: { state: string; awb: string | null } & Partial<CauseFields> } | { ok: false; refused?: VaultRefusal; error?: DispatchError }
-
 /** How old a balance may be after a refusal or an owner's `Cek Saldo`; anything else accepts `BALANCE_FRESH_MS`. */
 const BALANCE_RECHECK_MS = 10_000
 const BALANCE_TIMEOUT_MS = 3_000
 const NO_ADVICE: ShipmentDetail["preflight"] = { balance_sufficient: null, synced_balance_idr: null, balance_at: null, balance_note: null, estimated_debit_idr: null }
-
-export type ShiftView = {
-  shift: ShiftRow | null
-  totals: ShiftTotals | null
-  shifts: Array<ShiftRow & { totals: ShiftTotals }>
-}
-export type PayoutView = { id: string; amount_idr: number; method: string; shift_id: string | null; idempotency_key: string; shipment_slug: string; event: string; created_at: number }
-
-export type TrackItem = {
-  slug: string
-  awb: string | null
-  courier: string
-  service: string
-  status: string
-  dispatchState: string
-  recipient: string | null
-  area: string | null
-  createdAt: number
-  history: Array<{ date: string; status: string | null; category: string | null }> | null
-  events: Array<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>
-}
-
-export type SettingsView = {
-  profile: { name: string; whatsapp: string | null; openingHours: string | null; areaId: string | null; areaLabel: string | null; street: string | null; postalCode: string | null; logoMediaId: string | null; latitude: number | null; longitude: number | null } | null
-  business: { entityType: string | null; legalName: string | null; brandName: string | null; nib: string | null; npwpMasked: string | null; registeredAddress: string | null; picName: string | null; picRole: string | null; picEmail: string | null; picPhone: string | null }
-  receipt: { defaultLabelFormat: string; unboxingRemark: string; showCommission: boolean }
-  packing: { items: Array<{ id: string | null; name: string; priceIdr: number; active: boolean }>; serviceFeeEnabled: boolean; serviceFeeIdr: number | null }
-  cashierMayPay: boolean
-}
-
-export type FinanceRun = { trigger: string; pages: number; rows: number; newRows: number; linked: number; unlinked: number; balance: number | null; gaps: number; capped: boolean; error: string | null; /** Mengantar answered `403` without `IP_NOT_ALLOWED`: the stored seller key is likely stale (spec 10 §4.4). */ keyRejected?: boolean; recovery?: { resolved: number; paid: number; skipped: number } }
-
-/** One bulk issue step: resi issued, waiting without one, refused or unknown; `stopped` = the account was refused. */
-export type BulkRun = { issued: number; held: number; failed: number; more: boolean; /** Paused by a busy answer, which is counted per row. */ busy?: true; stopped?: AccessCode }
-
-/** Every created INV of a Paket Massal in exactly one group. */
-export type BulkSummary = { issued: number; waiting_balance: number; rejected: number; unknown: number; not_sent: number; cancelled: number }
-export type BulkBalance = BalanceView & { non_cod_count: number; estimated_debit_idr: number | null; balance_sufficient: boolean | null }
 
 function summaryOf(rows: Array<{ shipment_slug: string | null; dispatch_state: string | null; awb_number: string | null; dispatch_attempted_at: number | null } & CauseFields>): BulkSummary {
   const n: BulkSummary = { issued: 0, waiting_balance: 0, rejected: 0, unknown: 0, not_sent: 0, cancelled: 0 }
@@ -308,66 +134,7 @@ function summaryOf(rows: Array<{ shipment_slug: string | null; dispatch_state: s
   return n
 }
 
-export type PickupValue =
-  | { kind: "queue"; groups: QueueGroup[] }
-  | ({ kind: "history" } & ReturnType<typeof listPickupBatches>)
-  | { kind: "batch"; batch: BatchView }
-  | { kind: "scan"; scan: ScanResult; batch: BatchView }
-  | { kind: "undone"; slug: string }
-
-export type ReturnsValue =
-  | ({ kind: "desk" } & ReturnType<typeof returnDesk>)
-  | { kind: "intake"; slug: string; conflict: boolean; sender: { name: string; phone: string; brand: string | null } | null; awb: string | null }
-  | { kind: "condition"; slug: string; condition: Condition }
-  | { kind: "code"; code: string }
-  | { kind: "handback"; method: "code" | "id_override" }
-  | { kind: "closed_elsewhere"; slug: string }
-
-export type ExceptionsValue =
-  | { kind: "list"; counts: Record<Bucket, number>; rows: ExceptionRow[] }
-  | { kind: "claim"; id: string; deadline_at: number | null }
-  | { kind: "moved" }
-export type ClaimPacket = { slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidenceKeys: string[]; awb_number: string; courier_code: string; mengantar_order_code: string | null; actual_weight_gram: number | null; billable_weight_gram: number | null; content_declaration_text: string | null; cod_goods_amount_idr: number | null; issued_at: number | null; cod_fee_mode: string | null; cod_collection_total_idr: number | null; /** Goods value given at the counter, 0 = none; null without a quote. */ declared_value_idr: number | null }
-
-export type { PublicProfile, PublicShell, PublicTrack, DraftRow }
-export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState }
-/** `authorId` stays on the server: `GET /tickets/:ticketId` replaces it with a label (`labelAuthors`). */
-export type TicketMessageView = { from: string; senderName: string | null; message: string; attachments: string[]; createdAt: number | null; authorId: string | null }
-export type TicketDetailValue = { ticket: TicketRow; messages: TicketMessageView[]; packageReceived: boolean | null; environment: "sandbox" | "production"; deadlines: { returnClaim: string | null; lostClaim: string | null; damagedClaim: string | null }; canReply: boolean }
-export type TicketsOp =
-  | { op: "list"; query: TicketListQuery }
-  | { op: "sync"; query: TicketListQuery }
-  | { op: "detail"; ticketId: string }
-  | { op: "create"; input: CreateInput }
-  | { op: "reply"; ticketId: string; message: string; attachments: string[] }
-  | { op: "shipment"; slug: string }
-  | { op: "handled"; ticketId: string; handled: boolean; answerAt: number | null }
-  | { op: "upload"; bytes: ArrayBuffer; fileName: string; contentType: string }
-export type TicketsValue =
-  | TicketListValue
-  | TicketDetailValue
-  | { ticket: TicketRow; warning: string | null; existing?: boolean; messageSent?: boolean }
-  | { items: TicketRow[]; canCreate: Record<TicketType, true | string>; hints: { order?: string; damaged?: string } }
-  | { url: string; fileName: string; fileType: string; size: number }
 type TicketsError = FieldError & { retryAt?: number }
-
-
-export type ShippingReadiness = { pickup: boolean; pinpoint: boolean; dropshipper: "off" | "on" | "refused"; score: "on" | "off" | "unknown" }
-export type VaultRefusal = "TENANT_MISMATCH" | "TENANT_NOT_PROVISIONED" | "TENANT_NOT_READY"
-export type WebhookRefusal = VaultRefusal | VerifyFailure | "UNKNOWN_TOKEN"
-
-/** Owner-facing webhook state for `/pengaturan/mengantar` (never the secret; the token only as the full URL path). */
-export interface WebhookView {
-  webhookState: "unconfigured" | "awaiting_seller_setup" | "active" | "secret_mismatch" | "paused"
-  pathToken: string | null
-  hasSecret: boolean
-  lastEventAt: number | null
-  lastFailureAt: number | null
-  lastPolledAt: number | null
-  lastSyncStatus: string | null
-  /** DEC-271: the news arrives through the platform partner webhook; the gerai has no webhook of its own to fix. */
-  partnerWebhook: boolean
-}
 
 const HOUR = 3600_000
 /** A create or cancel in flight this long has nobody waiting for it any more (`adoptInterrupted`). */
@@ -380,69 +147,10 @@ const POLL_BATCH = 50
 const ROTATION_STALE_MS = 5 * 60_000
 /** Orders read back from Mengantar in one repair call of a restore (one request each; the operator calls again). */
 const READ_BACK_PER_CALL = 40
-/** An INV the restore repair could not settle against Mengantar, with the reason the operator sees. */
-export type UnresolvedInv = { slug: string; why: "NOT_READ_YET" | "NO_INV_ROW" | "NO_KEY" | "READ_FAILED" | "ORDER_NOT_FOUND" | "ORDER_PENDING" | "STILL_ACTIVE" | "AWB_DIFFERS" }
-/**
- * Mengantar answers an invalid, replaced or unpermitted key with `403 "Not allowed"`: without a code, or with
- * `NOT_ALLOWED` on pay-unpaid. A 403 with any other code or text has another cause.
- */
-export const isKeyRejected = (err: unknown) => err instanceof MengantarError && err.status === 403 && (!err.code || err.code === "NOT_ALLOWED") && /^not allowed\.?$/i.test(err.message.trim())
-/** The account or this system was refused, not the parcel; `null` for every other error. */
-function accessRefusal(err: unknown): { code: AccessCode; message: string } | null {
-  if (isKeyRejected(err)) return { code: "KEY_REJECTED", message: ACCESS_COPY.KEY_REJECTED }
-  if (err instanceof MengantarError && err.status === 403 && (err.code === "IP_NOT_ALLOWED" || /^forbidden\.?$|\bip\b.{0,40}(not allowed|blocked)/i.test(err.message.trim()))) return { code: "ACCESS_BLOCKED", message: ACCESS_COPY.ACCESS_BLOCKED }
-  return null
-}
-/** The refusal of `keyForDispatch` as the answer of an issue, a payment, a read-back or a cancel. */
-const keyRefusal = (code: "KEY_ROTATING" | "NO_KEY" | "KEY_REJECTED"): DispatchError => ({
-  status: 409,
-  code,
-  message: code === "KEY_REJECTED" ? ACCESS_COPY.KEY_REJECTED : code === "KEY_ROTATING" ? "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." : "Gerai belum terhubung ke Mengantar.",
-})
 /** Account-wide or passing refusals: a Paket Massal row that got one is sent again later, so it keeps its cap reservation. */
 const RESUMABLE = ["KEY_REJECTED", "ACCESS_BLOCKED", "PROVIDER_BUSY"]
 
-export type VaultResult<T> = { ok: true; value: T } | { ok: false; refused: VaultRefusal }
-
 const IDENTITY_DDL = "CREATE TABLE IF NOT EXISTS vault_identity (id INTEGER PRIMARY KEY CHECK (id = 1), tenant_id TEXT NOT NULL CHECK (length(tenant_id) > 0), created_at INTEGER NOT NULL)"
-
-/**
- * One object per tenant (ADR-0004, ADR-0006), addressed only through `vaultFor(env, tenantId)` with a tenant id from a
- * verified host or session. The object records its tenant id on the first `migrate` and refuses any other id, so a
- * mis-addressed stub can never read or write another tenant's rows.
- */
-export type HealthSnapshot = {
-  oldestInboxAgeMs: number | null
-  issues30m: number
-  reconciliation30m: number
-  failedStreak: boolean
-  /** The newest failed issue's journal reason (code + provider text, redacted, ≤ 200 chars) while `failedStreak`. */
-  lastIssueError: string | null
-  financeLastOkAgeMs: number | null
-  financeEverRan: boolean
-  connected: boolean
-  issuesLastHour: number
-  issuesBaselineHourly: number
-  /** Paket Massal that should be checking or issuing and has not moved for 45 minutes. */
-  stuckBatches: number
-}
-
-/** One gerai in `Pengawasan › Kondisi per Gerai`: counts, times and codes only. */
-export type ConsoleHealth = {
-  connected: boolean
-  /** Last good finance sync; before the first one, `financeSince` = when the connection was made. */
-  financeOkAt: number | null
-  financeSince: number | null
-  financeError: string | null
-  oldestInboxAt: number | null
-  failedStreak: boolean
-  stuckBatches: number
-  discrepancies: number
-  ticketsReplied: number
-  /** Null = the ticket mirror was never read, so `ticketsReplied` says nothing. */
-  ticketsReadAt: number | null
-  claimsDue: number
-}
 const CLAIM_DUE_MS = 3 * 86_400_000
 
 /** How long a start of the object waits for D1 to say whether a restore holds it. */
@@ -451,57 +159,11 @@ const HOLD_READ_MS = 3_000
 /** Thrown inside a materialization transaction to roll it back whole when the API key's cap would be exceeded. */
 class CapReached extends Error {}
 
-/** COD orders are not charged at creation, so their read-back never means "waiting for balance". */
-const codOf = (sql: SqlStorage, slug: string) => (sql.exec<{ m: string | null }>("SELECT cod_fee_mode AS m FROM shipments WHERE slug = ?", slug).toArray()[0]?.m ?? "none") !== "none"
-
-type Found = { item: OrderItem; batchId: string | null; batchCode: string | null }
-
 /**
- * The order an issue created, read back by what `GET /order` searches: the receiver name of the request (the INV
- * travels as `destinationMark`, which the search does not cover), on the WIB days since the attempt, matched by INV.
+ * One object per tenant (ADR-0004, ADR-0006), addressed only through `vaultFor(env, tenantId)` with a tenant id from a
+ * verified host or session. The object records its tenant id on the first `migrate` and refuses any other id, so a
+ * mis-addressed stub can never read or write another tenant's rows.
  */
-async function findIssued(client: ReturnType<typeof publicClient>, slug: string, journal: { created_at: number; request_json: string | null } | undefined, recipientJson: string | null, now: number): Promise<OrderItem | null> {
-  const fromRequest = journal?.request_json ? (JSON.parse(journal.request_json) as { orders?: Array<{ customerName?: unknown }> }).orders?.[0]?.customerName : undefined
-  const fromRow = recipientJson ? (JSON.parse(recipientJson) as { name?: unknown }).name : undefined
-  const name = typeof fromRequest === "string" ? fromRequest : typeof fromRow === "string" ? fromRow : ""
-  // Mengantar counts `dateRange` in whole WIB days.
-  const dateRange = { startDate: wibDay(journal?.created_at ?? now - 2 * 86_400_000), endDate: wibDay(now) }
-  let cursor: string | null = null
-  // lazy: five pages of 100 orders to one receiver since the attempt; past that the order reads as not found and the
-  // same-key resend below settles it while the key lives.
-  for (let page = 0; page < 5; page++) {
-    const list = await client.listOrders({ keyword: name.trim() || undefined, dateRange, size: 100, cursor })
-    const hit = list.items.find((o) => (o.destinationMark ?? "").toUpperCase() === slug.toUpperCase())
-    if (hit) return hit
-    if (!list.nextCursor) return null
-    cursor = list.nextCursor
-  }
-  return null
-}
-
-/**
- * The journaled create request sent again under its own key and body (Mengantar docs: a timeout is retried with the
- * same key and the exact same body). The answer names the order (a replay, or the only create), refuses (nothing was
- * created, the key is released), or leaves it pending. A replayed failure, a replay without an order, or UNRESOLVED
- * defers to the read-back that just found nothing, so a new key may follow.
- */
-async function resendCreate(client: ReturnType<typeof publicClient>, idem: string, requestJson: string): Promise<Found | "refused" | "pending"> {
-  try {
-    const res = await client.createOrder(JSON.parse(requestJson) as Parameters<typeof client.createOrder>[0], idem)
-    const item = res.data[0]
-    if (res.success && item?.ORDER_ID) return { item, batchId: res.batch_id ?? null, batchCode: res.batch ?? null }
-    return "refused"
-  } catch (err) {
-    const e = err as { ambiguous?: boolean; code?: string | null; status?: number | null; idempotentReplayed?: boolean }
-    if (e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS" || e.code === "IDEMPOTENCY_KEY_REUSED") return "pending"
-    if (e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED") return "refused"
-    // Only a validation refusal says the request itself cannot create an order; 401/403/408/429 are answered before
-    // Mengantar looks at the key and say nothing about the first attempt.
-    if (!e.ambiguous && (e.status === 400 || e.status === 422)) return "refused"
-    return "pending"
-  }
-}
-
 export class GeraiVaultDO extends DurableObject<Env> {
   /**
    * A point-in-time restore starts the object again without its hold, and most calls look for it only in the object. So
@@ -515,6 +177,20 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (id) await Promise.race([this.onHold(id).catch(() => undefined), new Promise((r) => setTimeout(r, HOLD_READ_MS))])
     })
   }
+
+  /** This object as the free functions of the folders beside this file see it. */
+  protected readonly host: VaultHost = ((vault: GeraiVaultDO): VaultHost => ({
+    get env() {
+      return vault.env
+    },
+    get storage() {
+      return vault.ctx.storage
+    },
+    audit: (...a) => vault.audit(...a),
+    registeredContact: () => vault.registeredContact(),
+    syncPickupContact: (...a) => vault.syncPickupContact(...a),
+    upsertDefaultOutlet: (...a) => vault.upsertDefaultOutlet(...a),
+  }))(this)
 
   private flushing: Promise<{ delivered: number; failed: number }> | null = null
 
