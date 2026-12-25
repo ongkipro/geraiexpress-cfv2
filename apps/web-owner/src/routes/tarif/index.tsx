@@ -1,51 +1,38 @@
 import { useMemo, useState, type FormEvent } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { CheckIcon, CircleCheckIcon, ClockIcon, CopyIcon, DownloadIcon, Grid3x3Icon, InboxIcon, PercentIcon, SearchIcon, SendIcon, Settings2Icon, SlidersHorizontalIcon, SparklesIcon, StoreIcon, TriangleAlertIcon, type LucideIcon } from "lucide-react"
+import { CheckIcon, ClockIcon, DownloadIcon, Grid3x3Icon, PercentIcon, SearchIcon, Settings2Icon, SlidersHorizontalIcon, SparklesIcon, StoreIcon, TrendingDownIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell, type Column } from "@shared/components/admin/data-table"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
-import { Checkbox } from "@shared/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@shared/components/ui/dialog"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { Textarea } from "@shared/components/ui/textarea"
-import { formatDate, MetricStrip, RecheckButton } from "../../components/page"
+import { CauseBadges, formatDate, RecheckButton } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
 import { stepUp } from "../../lib/step-up"
+import { bpsText, CAUSE_TILE, recheckAllText, type CauseCounts } from "../../lib/discount"
+import { RequestList } from "./permintaan"
 
 type Tab = "gerai" | "permintaan" | "kebijakan"
-type GeraiFilter = "semua" | "selisih" | "belum" | "sesuai"
-type ReqFilter = "semua" | "belum_kirim" | "sudah_kirim"
+type GeraiFilter = "semua" | "perlu" | "sesuai"
 
 interface GeraiRow {
   id: string
   name: string
   slug: string
   sesuai: number
-  belum: number
-  selisih: number
+  /** Open discounts by cause, null when every one is `sesuai`; `perlu` = those someone has to act on. */
+  causes: CauseCounts | null
+  perlu: number
   /** Regular services whose discount is above the partner master (estimate, as in the per-gerai editor). */
   margin_negatif: number
   total: number
-}
-
-interface ReqRow {
-  tenant_id: string
-  tenant_name: string
-  slug: string
-  service_code: string
-  display_name: string
-  courier_code: string
-  assigned_bps: number
-  observed_bps: number | null
-  verification_state: "belum_diterapkan" | "sesuai" | "selisih"
-  requested_at: number
-  request_sent_at: number | null
 }
 
 interface Band {
@@ -88,7 +75,6 @@ interface PolicyData {
   baseObservedAt: number | null
 }
 
-const bpsText = (b: number | null | undefined) => (b === null || b === undefined ? "—" : `${(b / 100).toFixed(b % 100 === 0 ? 0 : 2).replace(".", ",")}%`)
 const rangeText = (min: number, max: number) => (min === max ? bpsText(min) : `${bpsText(min)}–${bpsText(max)}`)
 /** A change within 7 days of the last check is flagged next to the value. */
 const RECENT_MS = 7 * 86_400_000
@@ -108,7 +94,7 @@ const META: Record<Tab, { title: string; description: string }> = {
   },
   permintaan: {
     title: "Permintaan ke Mengantar",
-    description: "Daftar aturan diskon gerai yang menunggu diterapkan tim Mengantar. Ekspor CSV atau salin ringkasan untuk dikirim ke CS Partner.",
+    description: "Diskon gerai yang belum sama dengan yang terbaca di Mengantar: sebabnya, langkah berikutnya, dan satu pesan siap kirim.",
   },
   kebijakan: {
     title: "Kebijakan Diskon",
@@ -118,8 +104,7 @@ const META: Record<Tab, { title: string; description: string }> = {
 
 const FILTER_TABS: Array<{ id: GeraiFilter; label: string }> = [
   { id: "semua", label: "Semua" },
-  { id: "selisih", label: "Ada selisih" },
-  { id: "belum", label: "Belum diterapkan" },
+  { id: "perlu", label: "Perlu ditindaklanjuti" },
   { id: "sesuai", label: "Semua sesuai" },
 ]
 
@@ -139,10 +124,7 @@ export function TarifPage() {
               busyLabel="Memverifikasi…"
               path="/tarif/verifikasi-ulang"
               onDone={() => setReloadTick((k) => k + 1)}
-              done={(d) => {
-                const r = d as { tenants: number; observed: number }
-                return `Verifikasi selesai: ${r.tenants} gerai diperiksa, ${r.observed} layanan teramati.`
-              }}
+              done={(d) => recheckAllText(d as Parameters<typeof recheckAllText>[0])}
             />
             <Button variant="outline" onClick={() => void navigate({ to: "/tarif", search: { tab: "kebijakan" } })}>
               <SlidersHorizontalIcon aria-hidden /> Kebijakan &amp; Master
@@ -166,28 +148,15 @@ export function TarifPage() {
 }
 
 function GeraiList() {
-  const { data, error, loading, reload } = useApi<{ items: GeraiRow[] }>("/tarif/gerai")
+  const { data, error, loading, reload } = useApi<{ items: GeraiRow[]; counts: CauseCounts; work: number }>("/tarif/gerai")
   const [q, setQ] = useState("")
   const [filter, setFilter] = useState<GeraiFilter>("semua")
 
   const items = useMemo(() => data?.items ?? [], [data])
-  const totals = useMemo(() => {
-    let sesuai = 0
-    let belum = 0
-    let selisih = 0
-    for (const g of items) {
-      sesuai += g.sesuai
-      belum += g.belum
-      selisih += g.selisih
-    }
-    return { gerai: items.length, sesuai, belum, selisih }
-  }, [items])
-
   const filtered = useMemo(() => {
     const needle = q.trim().toLowerCase()
     return items.filter((g) => {
-      if (filter === "selisih" && g.selisih === 0) return false
-      if (filter === "belum" && g.belum === 0) return false
+      if (filter === "perlu" && g.perlu === 0) return false
       if (filter === "sesuai" && (g.total === 0 || g.sesuai !== g.total)) return false
       if (!needle) return true
       return g.name.toLowerCase().includes(needle) || g.slug.toLowerCase().includes(needle)
@@ -214,9 +183,7 @@ function GeraiList() {
       header: "Status layanan",
       cell: (g) => (
         <div className="flex flex-wrap gap-1.5 tabular-nums">
-          <StatusBadge tone="safe">{g.sesuai} sesuai</StatusBadge>
-          {g.belum > 0 ? <StatusBadge tone="warn">{g.belum} belum</StatusBadge> : null}
-          {g.selisih > 0 ? <StatusBadge tone="danger">{g.selisih} selisih</StatusBadge> : null}
+          <CauseBadges sesuai={g.sesuai} causes={g.causes} />
           {g.margin_negatif > 0 ? <StatusBadge tone="danger">{g.margin_negatif} margin negatif</StatusBadge> : null}
         </div>
       ),
@@ -240,19 +207,14 @@ function GeraiList() {
     },
   ]
 
-  const metrics: Array<{ label: string; value: number; tone?: "warn"; icon: LucideIcon }> = [
-    { icon: StoreIcon, label: "Gerai aktif", value: totals.gerai },
-    { icon: CheckIcon, label: "Layanan sesuai", value: totals.sesuai },
-    { icon: ClockIcon, label: "Belum diterapkan", value: totals.belum, tone: totals.belum > 0 ? "warn" : undefined },
-    { icon: TriangleAlertIcon, label: "Ada selisih", value: totals.selisih, tone: totals.selisih > 0 ? "warn" : undefined },
-  ]
-
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <MetricStrip items={metrics} />
-      <div className="@container hidden md:block">
+      <div className="@container">
         <MetricGrid>
-          {metrics.map((m) => <MetricCard key={m.label} {...m} />)}
+          <MetricCard icon={StoreIcon} label="Gerai aktif" value={items.length} />
+          <MetricCard icon={CheckIcon} label="Layanan sesuai" value={items.reduce((n, g) => n + g.sesuai, 0)} />
+          <MetricCard icon={ClockIcon} label="Perlu ditindaklanjuti" value={data.work} tone={data.work ? "warn" : undefined} to="/tarif?tab=permintaan" />
+          <MetricCard icon={TrendingDownIcon} label={CAUSE_TILE.lebih_rendah} value={data.counts.lebih_rendah} tone={data.counts.lebih_rendah ? "warn" : undefined} to="/tarif?tab=permintaan&sebab=lebih_rendah" />
         </MetricGrid>
       </div>
 
@@ -289,236 +251,8 @@ function GeraiList() {
                 </Button>
               </div>
               <div className="flex flex-wrap gap-1.5 text-xs tabular-nums">
-                <StatusBadge tone="safe">{g.sesuai} sesuai</StatusBadge>
-                {g.belum > 0 ? <StatusBadge tone="warn">{g.belum} belum</StatusBadge> : null}
-                {g.selisih > 0 ? <StatusBadge tone="danger">{g.selisih} selisih</StatusBadge> : null}
+                <CauseBadges sesuai={g.sesuai} causes={g.causes} />
                 {g.margin_negatif > 0 ? <StatusBadge tone="danger">{g.margin_negatif} margin negatif</StatusBadge> : null}
-              </div>
-            </div>
-          )}
-        />
-      </SectionCard>
-    </div>
-  )
-}
-
-function RequestList() {
-  const { data, error, loading, reload } = useApi<{ items: ReqRow[] }>("/tarif/permintaan")
-  // Cleared whenever the search or filter changes: an action never reaches a row that is not on screen.
-  const [selected, setSelected] = useState<Set<string>>(new Set())
-  const [q, setQ] = useState("")
-  const [filter, setFilter] = useState<ReqFilter>("semua")
-  const [copied, setCopied] = useState(false)
-
-  const items = useMemo(() => data?.items ?? [], [data])
-  const filtered = useMemo(() => {
-    const needle = q.trim().toLowerCase()
-    return items.filter((r) => {
-      if (filter === "belum_kirim" && r.request_sent_at) return false
-      if (filter === "sudah_kirim" && !r.request_sent_at) return false
-      if (!needle) return true
-      return r.tenant_name.toLowerCase().includes(needle) || r.display_name.toLowerCase().includes(needle) || r.slug.toLowerCase().includes(needle)
-    })
-  }, [items, q, filter])
-
-  if (loading) return <LoadingState />
-  if (error || !data) return <ErrorState message={error ?? "Gagal memuat daftar permintaan."} onRetry={reload} />
-
-  const keyOf = (r: ReqRow) => `${r.tenant_id}|${r.service_code}`
-  const toggle = (k: string) =>
-    setSelected((prev) => {
-      const n = new Set(prev)
-      if (n.has(k)) n.delete(k)
-      else n.add(k)
-      return n
-    })
-  const unsentFiltered = filtered.filter((r) => !r.request_sent_at)
-  const allChecked = unsentFiltered.length > 0 && unsentFiltered.every((r) => selected.has(keyOf(r)))
-  const toggleAll = () => {
-    if (allChecked) setSelected(new Set())
-    else setSelected(new Set(unsentFiltered.map(keyOf)))
-  }
-
-  const keys = [...selected].map((k) => {
-    const [tenantId, serviceCode] = k.split("|")
-    return { tenantId, serviceCode }
-  })
-
-  const picked = items.filter((r) => selected.has(keyOf(r)))
-  const names = [...new Set(picked.map((r) => r.tenant_name))]
-  const pickedText = `${picked.length} layanan · ${names.slice(0, 3).join(", ")}${names.length > 3 ? ` dan ${names.length - 3} gerai lain` : ""}`
-
-  async function copySummary() {
-    const target = selected.size > 0 ? picked : filtered
-    if (target.length === 0) return
-    const lines = [
-      "Permintaan Penyesuaian Diskon Seller Partner GeraiExpress (ongkirich):",
-      ...target.map((r, i) => `${i + 1}. ${r.tenant_name} (${r.slug}) — ${r.display_name}: target ${bpsText(r.assigned_bps)} (teramati: ${bpsText(r.observed_bps)})`),
-    ]
-    try {
-      await navigator.clipboard.writeText(lines.join("\n"))
-      setCopied(true)
-      toast.success(`${target.length} baris ringkasan disalin untuk dikirim ke tim Mengantar.`)
-      window.setTimeout(() => setCopied(false), 2500)
-    } catch {
-      toast.error("Gagal menyalin otomatis. Gunakan tombol Unduh CSV.")
-    }
-  }
-
-  const unsentCount = items.filter((r) => !r.request_sent_at).length
-  const selisihCount = items.filter((r) => r.verification_state === "selisih").length
-
-  const metrics: Array<{ label: string; value: number; tone?: "warn"; icon: LucideIcon }> = [
-    { icon: InboxIcon, label: "Total antrean", value: items.length },
-    { icon: SendIcon, label: "Belum dikirim ke Mengantar", value: unsentCount, tone: unsentCount > 0 ? "warn" : undefined },
-    { icon: TriangleAlertIcon, label: "Melewati SLA (Selisih)", value: selisihCount, tone: selisihCount > 0 ? "warn" : undefined },
-  ]
-
-  const cols: Array<Column<ReqRow>> = [
-    {
-      key: "pick",
-      header: <Checkbox aria-label="Pilih semua yang belum dikirim" checked={allChecked} onCheckedChange={toggleAll} disabled={unsentFiltered.length === 0} />,
-      cell: (r) => (
-        <Checkbox
-          aria-label={`Pilih ${r.tenant_name} ${r.display_name}`}
-          checked={selected.has(keyOf(r))}
-          onCheckedChange={() => toggle(keyOf(r))}
-          disabled={Boolean(r.request_sent_at)}
-        />
-      ),
-      className: "w-10",
-    },
-    {
-      key: "tenant",
-      header: "Gerai",
-      cell: (r) => (
-        // The request date sits under the name: as its own column it fell off a 1280 px screen.
-        <div className="flex max-w-72 min-w-0 flex-col">
-          <Link to="/tarif/$tenantId" params={{ tenantId: r.tenant_id }} title={r.tenant_name} className="truncate font-medium text-primary hover:underline">
-            {r.tenant_name}
-          </Link>
-          <span className="text-xs text-muted-foreground tabular-nums">Diminta sejak {formatDate(r.requested_at)}</span>
-        </div>
-      ),
-    },
-    {
-      key: "service",
-      header: "Layanan",
-      cell: (r) => (
-        <div className="flex items-center gap-2.5">
-          <CourierLogo code={r.courier_code} name={r.display_name} decorative />
-          <span className="font-medium">{r.display_name}</span>
-        </div>
-      ),
-    },
-    { key: "assigned", header: "Diskon diminta", align: "right", cell: (r) => <span className="font-medium">{bpsText(r.assigned_bps)}</span> },
-    { key: "observed", header: "Teramati", align: "right", cell: (r) => bpsText(r.observed_bps) },
-    {
-      key: "state",
-      header: "Status",
-      cell: (r) => (
-        <div className="flex flex-col items-start gap-0.5">
-          <StatusBadge tone={r.verification_state === "selisih" ? "danger" : "warn"}>
-            {r.verification_state === "selisih" ? "Selisih" : "Belum diterapkan"}
-          </StatusBadge>
-          {r.request_sent_at ? <span className="text-xs text-muted-foreground">Sudah dikirim</span> : null}
-        </div>
-      ),
-    },
-  ]
-
-  return (
-    <div className="flex flex-col gap-4 md:gap-5">
-      <MetricStrip items={metrics} />
-      <div className="hidden gap-3 md:grid md:grid-cols-3 md:gap-4">
-        {metrics.map((m) => <MetricCard key={m.label} {...m} />)}
-      </div>
-
-      <SectionCard
-        title="Antrean Permintaan ke Tim Mengantar"
-        description="Pilih baris yang sudah dikirim ke CS Partner Mengantar lalu tandai agar tidak terkirim ganda."
-        action={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button type="button" variant="outline" size="sm" onClick={() => void copySummary()} disabled={filtered.length === 0}>
-              {copied ? <CheckIcon aria-hidden /> : <CopyIcon aria-hidden />}
-              {copied ? "Tersalin" : selected.size > 0 ? `Salin ${selected.size} Terpilih` : "Salin Ringkasan CS"}
-            </Button>
-            {keys.length > 0 ? (
-              <ReasonAction
-                label={`Tandai Sudah Dikirim (${keys.length})`}
-                confirmLabel="Tandai sekarang"
-                target={pickedText}
-                keepDraft={false}
-                hint="Baris yang ditandai tidak lagi bisa dipilih, supaya permintaan yang sama tidak dikirim dua kali ke CS Partner Mengantar."
-                path="/tarif/permintaan/tandai"
-                extra={{ keys }}
-                onDone={() => {
-                  setSelected(new Set())
-                  reload()
-                }}
-              />
-            ) : null}
-          </div>
-        }
-        flush
-      >
-        <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5">
-          <div className="relative w-full md:max-w-xs">
-            <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
-            <Input value={q} onChange={(e) => { setQ(e.target.value); setSelected(new Set()) }} placeholder="Cari gerai atau ekspedisi…" className="pl-9" aria-label="Cari permintaan" />
-          </div>
-          <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter kirim permintaan">
-            {(
-              [
-                ["semua", "Semua"],
-                ["belum_kirim", "Belum dikirim"],
-                ["sudah_kirim", "Sudah dikirim"],
-              ] as Array<[ReqFilter, string]>
-            ).map(([id, label]) => (
-              <Button key={id} type="button" size="sm" variant={filter === id ? "default" : "outline"} aria-pressed={filter === id} onClick={() => { setFilter(id); setSelected(new Set()) }}>
-                {label}
-              </Button>
-            ))}
-          </div>
-        </div>
-        <DataTableShell
-          bare
-          caption="Daftar permintaan penerapan diskon ke Mengantar"
-          columns={cols}
-          rows={filtered}
-          rowKey={keyOf}
-          empty={<EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada permintaan tertunda" body="Semua aturan diskon gerai sudah sesuai dengan diskon aktif di Mengantar." />}
-          mobile={(r) => (
-            <div className="flex flex-col gap-2">
-              <div className="flex items-start gap-3">
-                {/* The 20 px box sits in a 44 px label so a thumb can hit it (AGENTS.md §3.6). */}
-                <label className="-m-3 flex size-11 shrink-0 items-center justify-center">
-                  <Checkbox
-                    aria-label={`Pilih ${r.tenant_name} ${r.display_name}`}
-                    checked={selected.has(keyOf(r))}
-                    onCheckedChange={() => toggle(keyOf(r))}
-                    disabled={Boolean(r.request_sent_at)}
-                  />
-                </label>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <Link to="/tarif/$tenantId" params={{ tenantId: r.tenant_id }} className="font-medium text-primary hover:underline">
-                      {r.tenant_name}
-                    </Link>
-                    <StatusBadge tone={r.verification_state === "selisih" ? "danger" : "warn"}>
-                      {r.verification_state === "selisih" ? "Selisih" : "Belum diterapkan"}
-                    </StatusBadge>
-                  </div>
-                  <div className="mt-1 flex items-center gap-2">
-                    <CourierLogo code={r.courier_code} name={r.display_name} decorative />
-                    <span className="text-sm">{r.display_name}</span>
-                  </div>
-                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
-                    <span>Diskon diminta: <strong className="text-slate-900">{bpsText(r.assigned_bps)}</strong></span>
-                    <span>Teramati: {bpsText(r.observed_bps)}</span>
-                    {r.request_sent_at ? <span>Sudah dikirim</span> : null}
-                  </div>
-                </div>
               </div>
             </div>
           )}

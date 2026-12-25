@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useParams } from "@tanstack/react-router"
-import { ArrowLeftIcon, CheckIcon, ClockIcon, Grid3x3Icon, LayersIcon, TriangleAlertIcon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, ClockIcon, Grid3x3Icon, LayersIcon, InfoIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell, type Column } from "@shared/components/admin/data-table"
@@ -11,11 +11,12 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { Textarea } from "@shared/components/ui/textarea"
-import { RecheckButton, TARIK_HINT } from "../../components/page"
+import { DiscountBadge, formatDate, RecheckButton, TARIK_HINT } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { useApi } from "../../lib/use-api"
 import { stepUp, takeDraft } from "../../lib/step-up"
+import { bpsText, recheckText, WORK_CAUSES, type DiscountCause } from "../../lib/discount"
 
 interface PartnerSchedule {
   masterDiscountBps: number
@@ -33,6 +34,8 @@ interface RuleItem {
   assigned_bps: number
   verification_state: "belum_diterapkan" | "sesuai" | "selisih"
   observed_bps: number | null
+  observed_at: number | null
+  cause: DiscountCause | null
   band: { defaultBps: number; minBps: number; maxBps: number }
   schedule: PartnerSchedule | null
 }
@@ -41,13 +44,6 @@ interface Data {
   tenant: { id: string; name: string; slug: string; status: string }
   applySlaMinutes: number
   items: RuleItem[]
-}
-
-const bpsText = (b: number | null) => (b === null ? "—" : `${(b / 100).toFixed(b % 100 === 0 ? 0 : 2).replace(".", ",")}%`)
-const STATE: Record<RuleItem["verification_state"], { label: string; tone: "safe" | "warn" | "danger" }> = {
-  sesuai: { label: "Sesuai", tone: "safe" },
-  belum_diterapkan: { label: "Belum diterapkan", tone: "warn" },
-  selisih: { label: "Selisih", tone: "danger" },
 }
 
 export function TarifGeraiPage() {
@@ -69,15 +65,9 @@ export function TarifGeraiPage() {
 
   const summary = useMemo(() => {
     const items = data?.items ?? []
-    let sesuai = 0
-    let belum = 0
-    let selisih = 0
-    for (const r of items) {
-      if (r.verification_state === "sesuai") sesuai++
-      else if (r.verification_state === "selisih") selisih++
-      else belum++
-    }
-    return { total: items.length, sesuai, belum, selisih }
+    const sesuai = items.filter((r) => r.cause === null).length
+    const perlu = items.filter((r) => r.cause !== null && WORK_CAUSES.includes(r.cause)).length
+    return { total: items.length, sesuai, perlu, lain: items.length - sesuai - perlu }
   }, [data])
 
   if (loading) return <div className="flex flex-col gap-4"><PageHeader title="Tarif Gerai" /><LoadingState /></div>
@@ -133,14 +123,19 @@ export function TarifGeraiPage() {
     },
     {
       key: "observed",
-      header: "Teramati",
+      header: "Terbaca",
       align: "right",
-      cell: (r) => bpsText(r.observed_bps),
+      cell: (r) => (
+        <div className="flex flex-col">
+          <span>{bpsText(r.observed_bps)}</span>
+          {r.observed_at ? <span className="text-xs text-muted-foreground">Dibaca {formatDate(r.observed_at)}</span> : null}
+        </div>
+      ),
     },
     {
       key: "state",
       header: "Status",
-      cell: (r) => <StatusBadge tone={STATE[r.verification_state].tone}>{STATE[r.verification_state].label}</StatusBadge>,
+      cell: (r) => <DiscountBadge rule={r} />,
     },
     {
       key: "act",
@@ -169,10 +164,7 @@ export function TarifGeraiPage() {
           path="/tarif/verifikasi-ulang"
           body={{ tenantId: data.tenant.id }}
           onDone={reload}
-          done={(d) => {
-            const r = d as { observed: number }
-            return r.observed ? `Verifikasi selesai: ${r.observed} layanan teramati dari Mengantar.` : "Verifikasi selesai: belum ada estimasi tarif baru dari Mengantar."
-          }}
+          done={(d) => recheckText(d as Parameters<typeof recheckText>[0])}
         />
         <ReasonAction
           label="Terapkan Target Kebijakan"
@@ -198,8 +190,8 @@ export function TarifGeraiPage() {
         <MetricGrid>
           <MetricCard icon={LayersIcon} label="Total layanan" value={summary.total} />
           <MetricCard icon={CheckIcon} label="Sesuai Mengantar" value={summary.sesuai} />
-          <MetricCard icon={ClockIcon} label="Belum diterapkan" value={summary.belum} tone={summary.belum > 0 ? "warn" : undefined} />
-          <MetricCard icon={TriangleAlertIcon} label="Selisih" value={summary.selisih} tone={summary.selisih > 0 ? "warn" : undefined} />
+          <MetricCard icon={ClockIcon} label="Perlu ditindaklanjuti" value={summary.perlu} tone={summary.perlu > 0 ? "warn" : undefined} />
+          <MetricCard icon={InfoIcon} label="Tidak perlu tindakan" value={summary.lain} footer="Promo ekstra, akun sendiri, menunggu cek" />
         </MetricGrid>
       </div>
 
@@ -241,12 +233,13 @@ export function TarifGeraiPage() {
                     <div className="mt-0.5">{spread !== null ? <StatusBadge tone={spreadTone}>{bpsText(spread)}</StatusBadge> : "—"}</div>
                   </div>
                   <div>
-                    <div className="text-muted-foreground">Teramati</div>
+                    <div className="text-muted-foreground">Terbaca</div>
                     <div className="font-medium">{bpsText(r.observed_bps)}</div>
                   </div>
                 </div>
+                {r.observed_at ? <p className="text-xs text-muted-foreground tabular-nums">Dibaca {formatDate(r.observed_at)}</p> : null}
                 <div className="flex items-center justify-between text-xs">
-                  <StatusBadge tone={STATE[r.verification_state].tone}>{STATE[r.verification_state].label}</StatusBadge>
+                  <DiscountBadge rule={r} />
                   {r.service_class === "cargo" ? (
                     <span className="text-muted-foreground">Tarif Cargo</span>
                   ) : r.schedule ? (

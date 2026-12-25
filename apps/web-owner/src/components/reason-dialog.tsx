@@ -6,7 +6,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/compone
 import { Input } from "@shared/components/ui/input"
 import { Textarea } from "@shared/components/ui/textarea"
 import { api, ApiError } from "../lib/api"
-import { stepUp, takeDraft } from "../lib/step-up"
+import { stepUp, takeDraft, type Values } from "../lib/step-up"
 
 /**
  * Sensitive Super Admin action (DEC-236: shadcn Dialog + Textarea): reason required, TOTP within 15 minutes
@@ -31,6 +31,8 @@ export function ReasonAction(props: {
   onError?: (code: string) => void
   /** False when the page cannot rebuild the same action after the TOTP round trip (e.g. ticked rows): only say it was not saved. */
   keepDraft?: boolean
+  /** The page itself rebuilds the action after the TOTP round trip: what to keep (IDs only), and what it took back. */
+  draft?: { key: string; values: Values; restored: Values | null }
   /** One value besides the reason; `parse` returns `undefined` when it is not valid (then `invalid` is shown). */
   field?: { name: string; label: string; initial?: string; description?: string; inputMode?: "email" | "numeric"; invalid: string; parse: (raw: string) => string | number | null | undefined }
 }) {
@@ -46,17 +48,19 @@ export function ReasonAction(props: {
   // Back from the TOTP step-up: the dialog that left opens again. A table row renders its actions twice (table and phone
   // card, one hidden by CSS): only the trigger on screen takes the draft, so focus can return to it.
   const trigger = useRef<HTMLButtonElement>(null)
+  const ownDraft = props.draft !== undefined
+  const restoredDraft = props.draft?.restored ?? null
   useEffect(() => {
     queueMicrotask(() => {
       if (!trigger.current?.getClientRects().length) return
-      const d = takeDraft(draftKey)
+      const d = ownDraft ? restoredDraft : takeDraft(draftKey)
       if (!d) return
       setReason(d.reason ?? "")
       if (d.value !== undefined) setValue(d.value)
       setRestored(true)
       setOpen(true)
     })
-  }, [draftKey])
+  }, [draftKey, ownDraft, restoredDraft])
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -77,7 +81,8 @@ export function ReasonAction(props: {
       props.onDone(data)
     } catch (err) {
       if (err instanceof ApiError && err.body.code === "TOTP_RECENT_REQUIRED") {
-        stepUp(window.location.pathname + window.location.search, props.keepDraft === false ? undefined : { key: draftKey, values: { reason, ...(props.field ? { value } : {}) } })
+        if (props.draft) stepUp(window.location.pathname + window.location.search, { key: props.draft.key, values: { ...props.draft.values, reason } })
+        else stepUp(window.location.pathname + window.location.search, props.keepDraft === false ? undefined : { key: draftKey, values: { reason, ...(props.field ? { value } : {}) } })
         return
       }
       setError(err instanceof ApiError ? err.body.message : "Terjadi kesalahan. Silakan coba lagi.")

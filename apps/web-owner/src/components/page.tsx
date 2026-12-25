@@ -3,6 +3,7 @@ import { RefreshCwIcon, RotateCwIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { Button } from "@shared/components/ui/button"
 import { api, ApiError } from "../lib/api"
+import { CAUSE_TILE, discountBadge, WORK_CAUSES, type CauseCounts, type DiscountCause, type DiscountState } from "../lib/discount"
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge, type StatusTone } from "@shared/components/admin/page"
 
 // Super Admin page helpers are the shared admin kit (DEC-236): same PageHeader, SectionCard, states and StatusBadge as
@@ -26,6 +27,9 @@ export type Tone = StatusTone
 export const formatDate = (ms: number | null | undefined) =>
   ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) + " WIB" : "—"
 
+/** Beside the `Demo` badge (Direktori, Detail Gerai). */
+export const DEMO_NOTE = "Data contoh, tidak dihitung di Ringkasan."
+
 /** `returns` of `GET /gerai` and `GET /gerai/:slug`: finished shipments of the last `days` days. */
 export interface ReturnRate { days: number; delivered: number; returned: number; rts_bps: number | null }
 /** `12,5% (3 dari 24 selesai)`; a dash when nothing finished, so an idle gerai never reads as 0%. */
@@ -47,18 +51,36 @@ export const ONBOARDING_LABEL: Record<string, { label: string; tone: StatusTone 
   provider_restricted: { label: "Dibatasi Mengantar", tone: "danger" },
 }
 
+export function DiscountBadge({ rule }: { rule: DiscountState }) {
+  const b = discountBadge(rule)
+  return <StatusBadge tone={b.tone}>{b.label}</StatusBadge>
+}
+
+/** `12 sesuai · 2 lebih rendah · …`: the discounts of one gerai by cause. */
+export function CauseBadges({ sesuai, causes }: { sesuai: number; causes: CauseCounts | null }) {
+  return (
+    <>
+      <StatusBadge tone="safe">{sesuai} sesuai</StatusBadge>
+      {causes ? (Object.keys(CAUSE_TILE) as DiscountCause[]).filter((c) => causes[c] > 0).map((c) => <StatusBadge key={c} tone={WORK_CAUSES.includes(c) ? "warn" : "muted"}>{causes[c]} {CAUSE_TILE[c].toLowerCase()}</StatusBadge>) : null}
+    </>
+  )
+}
+
 /**
  * Console sync / recheck action (DEC-244): POST, spinner while running, toast with the server's own words, then hand
  * the answer to `onDone`. A `TOTP_RECENT_REQUIRED` answer sends the operator to re-confirm TOTP and come back here.
  */
-export function RecheckButton({ label, busyLabel = "Memeriksa…", path, body, onDone, variant = "outline", size = "default", done }: { label: string; busyLabel?: string; path: string; body?: Record<string, unknown>; onDone?: (data: unknown) => void; variant?: "default" | "outline" | "ghost"; size?: "default" | "sm"; done?: (data: unknown) => string }) {
+export function RecheckButton({ label, busyLabel = "Memeriksa…", path, body, onDone, variant = "outline", size = "default", done }: { label: string; busyLabel?: string; path: string; body?: Record<string, unknown>; onDone?: (data: unknown) => void; variant?: "default" | "outline" | "ghost"; size?: "default" | "sm"; done?: (data: unknown) => string | { text: string; warn: boolean } }) {
   const [pending, setPending] = useState(false)
   async function run() {
     if (pending) return
     setPending(true)
     try {
       const data = await api(path, { body: body ?? {} })
-      toast.success(done ? done(data) : "Pemeriksaan ulang selesai.")
+      const said = done ? done(data) : "Pemeriksaan ulang selesai."
+      const { text, warn } = typeof said === "string" ? { text: said, warn: false } : said
+      if (warn) toast.warning(text)
+      else toast.success(text)
       onDone?.(data)
     } catch (e) {
       if (e instanceof ApiError && e.body.code === "TOTP_RECENT_REQUIRED") return window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent(window.location.pathname + window.location.search)}`)

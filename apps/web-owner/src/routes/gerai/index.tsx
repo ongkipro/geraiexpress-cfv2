@@ -1,33 +1,29 @@
 import { useEffect, useState } from "react"
 import { geraiHost } from "../../lib/gerai-host"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
-import { CircleCheckIcon, GlobeIcon, HourglassIcon, InboxIcon, PauseCircleIcon, SearchIcon, StoreIcon } from "lucide-react"
+import { ArrowDownWideNarrowIcon, CircleCheckIcon, GlobeIcon, HourglassIcon, InboxIcon, PauseCircleIcon, SearchIcon, StoreIcon } from "lucide-react"
 import { Button } from "@shared/components/ui/button"
 import { Input } from "@shared/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { DataTableShell } from "@shared/components/admin/data-table"
-import { formatDate, MetricStrip, ONBOARDING_LABEL, RecheckButton, ReloadButton, returnRateText, type ReturnRate } from "../../components/page"
+import { DEMO_NOTE, formatDate, MetricStrip, ONBOARDING_LABEL, RecheckButton, ReloadButton, returnRateText, type ReturnRate } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
+import { dayText, dirChips, volumeText, type DirStatus } from "../../lib/directory"
+import { sellerLine, type SellerState } from "../../lib/seller-state"
 import { useApi } from "../../lib/use-api"
 
 type Tab = "pengajuan" | "direktori" | "domain"
-type DirStatus = "tertunda" | "dibekukan"
-const DIR_FILTERS: Array<[DirStatus | undefined, string]> = [
-  [undefined, "Semua"],
-  ["tertunda", "Pendaftaran tertunda"],
-  ["dibekukan", "Dibekukan"],
-]
 /** `GET /gerai` returns at most this many rows, newest first. */
 const DIR_LIMIT = 200
 const nf = new Intl.NumberFormat("id-ID")
 
 interface AppItem { id: string; business_name: string; slug: string; area: string | null; submitted_at: number; state: string }
-interface GeraiItem { id: string; slug: string; name: string; status: string; onboarding_state: string | null; masking_enabled: number; approved_at: number | null; returns: ReturnRate }
-interface Summary { pending: number; active: number; suspended: number; onboarding: number }
+interface GeraiItem extends SellerState { id: string; slug: string; name: string; status: string; masking_enabled: number; approved_at: number | null; returns: ReturnRate; paket_7h: number | null; paket_7h_sebelumnya: number | null; terakhir_kirim: string | null; baru: boolean; demo?: boolean }
+interface Summary { pending: number; active: number; suspended: number; onboarding: number; statuses: Record<DirStatus, number> }
 
 export function GeraiPage() {
-  const { tab, status } = useSearch({ strict: false }) as { tab?: Tab; status?: DirStatus }
+  const { tab, status, sort } = useSearch({ strict: false }) as { tab?: Tab; status?: DirStatus; sort?: "volume" }
   const navigate = useNavigate()
   const router = useRouter()
   const current: Tab = tab ?? "pengajuan"
@@ -52,7 +48,7 @@ export function GeraiPage() {
       <div className="@container hidden md:block">
         <MetricGrid>
           <MetricCard icon={InboxIcon} label="Perlu ditinjau" value={s ? nf.format(s.pending) : "—"} footer="Menunggu ditinjau" tone={s?.pending ? "warn" : undefined} to="/gerai" />
-          <MetricCard icon={StoreIcon} label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Mini-site dan ruang kerja aktif" to="/gerai?tab=direktori" />
+          <MetricCard icon={StoreIcon} label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Mini-site dan ruang kerja aktif" to="/gerai?tab=direktori&status=aktif" />
           <MetricCard icon={HourglassIcon} label="Pendaftaran Mengantar tertunda" value={s ? nf.format(s.onboarding) : "—"} footer="Pendaftaran seller belum pasti" tone={s?.onboarding ? "warn" : undefined} to="/gerai?tab=direktori&status=tertunda" />
           <MetricCard icon={PauseCircleIcon} label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Mini-site menjawab 403" to="/gerai?tab=direktori&status=dibekukan" />
         </MetricGrid>
@@ -66,7 +62,7 @@ export function GeraiPage() {
           </TabsList>
         </div>
       </Tabs>
-      {current === "pengajuan" ? <Applications refreshTick={refreshTick} /> : current === "direktori" ? <Directory refreshTick={refreshTick} status={status} /> : <Domains refreshTick={refreshTick} />}
+      {current === "pengajuan" ? <Applications refreshTick={refreshTick} /> : current === "direktori" ? <Directory refreshTick={refreshTick} status={status} sort={sort} counts={s?.statuses} /> : <Domains refreshTick={refreshTick} />}
     </div>
   )
 }
@@ -114,15 +110,40 @@ function Applications({ refreshTick }: { refreshTick: number }) {
   )
 }
 
-function Directory({ refreshTick, status }: { refreshTick: number; status?: DirStatus }) {
+/** Verification or the known reason, under the connection badge. */
+function SellerLine({ g, now }: { g: GeraiItem; now: number }) {
+  const line = sellerLine(g, now)
+  if (!line) return null
+  return (
+    <span className="text-xs whitespace-normal text-muted-foreground">
+      {line.text}
+      {line.readAt ? <span className="block tabular-nums">Dibaca {formatDate(line.readAt)}</span> : null}
+      {line.note ? <span className="block">{line.note}</span> : null}
+    </span>
+  )
+}
+
+function Marks({ g }: { g: GeraiItem }) {
+  return (
+    <>
+      {g.demo ? <StatusBadge tone="primary">Demo</StatusBadge> : null}
+      {g.baru && !g.demo ? <StatusBadge tone="primary">Baru</StatusBadge> : null}
+    </>
+  )
+}
+
+const VOLUME_NOTE = "Paket yang sudah terbit resi; diperbarui dalam beberapa menit."
+
+function Directory({ refreshTick, status, sort, counts }: { refreshTick: number; status?: DirStatus; sort?: "volume"; counts?: Record<DirStatus, number> }) {
   const navigate = useNavigate()
+  const [now] = useState(() => Date.now())
   const [q, setQ] = useState("")
   const [debouncedQ, setDebouncedQ] = useState("")
   useEffect(() => {
     const t = setTimeout(() => setDebouncedQ(q.trim()), 250)
     return () => clearTimeout(t)
   }, [q])
-  const { data, error, loading, refreshing, reload } = useApi<{ items: GeraiItem[] }>(`/gerai?q=${encodeURIComponent(debouncedQ)}${status ? `&status=${status}` : ""}`, { keepPrevious: true })
+  const { data, error, loading, refreshing, reload } = useApi<{ items: GeraiItem[] }>(`/gerai?q=${encodeURIComponent(debouncedQ)}${status ? `&status=${status}` : ""}${sort ? `&sort=${sort}` : ""}`, { keepPrevious: true })
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
   return (
     <SectionCard
@@ -136,11 +157,14 @@ function Directory({ refreshTick, status }: { refreshTick: number; status?: DirS
       flush
     >
       <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 px-4 py-3 md:px-5" role="group" aria-label="Filter status gerai">
-        {DIR_FILTERS.map(([id, label]) => (
-          <Button key={label} type="button" size="sm" variant={status === id ? "default" : "outline"} aria-pressed={status === id} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status: id } })}>
-            {label}
+        {[{ id: undefined, label: "Semua", n: null }, ...dirChips(counts, status)].map(({ id, label, n }) => (
+          <Button key={label} type="button" size="sm" className="max-md:min-h-11" variant={status === id ? "default" : "outline"} aria-pressed={status === id} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status: id, sort } })}>
+            {label}{n === null ? null : <span className="tabular-nums">{nf.format(n)}</span>}
           </Button>
         ))}
+        <Button type="button" size="sm" className="max-md:min-h-11 md:ml-auto" variant={sort ? "default" : "outline"} aria-pressed={sort === "volume"} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort: sort ? undefined : "volume" } })}>
+          <ArrowDownWideNarrowIcon aria-hidden /> Paket terbanyak
+        </Button>
       </div>
       {loading ? (
         <div className="p-4 md:p-5"><LoadingState /></div>
@@ -153,7 +177,7 @@ function Directory({ refreshTick, status }: { refreshTick: number; status?: DirS
             caption="Semua gerai"
             rows={data?.items ?? []}
             rowKey={(g) => g.id}
-            footer={(data?.items.length ?? 0) >= DIR_LIMIT ? `Menampilkan ${DIR_LIMIT} gerai terbaru. Gunakan pencarian untuk menemukan gerai lainnya.` : undefined}
+            footer={data?.items.length ? `${VOLUME_NOTE}${data.items.length >= DIR_LIMIT ? ` Menampilkan ${DIR_LIMIT} gerai ${sort ? "dengan paket terbanyak" : "terbaru"}. Gunakan pencarian untuk menemukan gerai lainnya.` : ""}` : undefined}
             empty={<EmptyState title={debouncedQ || status ? "Tidak ada gerai yang cocok" : "Belum ada gerai aktif"} body={debouncedQ || status ? "Ubah kata kunci atau filter status." : "Gerai yang sudah mendaftar akan tampil di sini."} />}
             columns={[
               {
@@ -161,10 +185,14 @@ function Directory({ refreshTick, status }: { refreshTick: number; status?: DirS
                 header: "Gerai",
                 cell: (g) => (
                   <div className="flex min-w-0 flex-col">
-                    <Link to="/gerai/$slug" params={{ slug: g.slug }} className="font-medium text-primary underline-offset-4 hover:underline">
-                      {g.name}
-                    </Link>
+                    <span className="flex items-center gap-1.5">
+                      <Link to="/gerai/$slug" params={{ slug: g.slug }} title={g.name} className="max-w-52 truncate font-medium text-primary underline-offset-4 hover:underline">
+                        {g.name}
+                      </Link>
+                      <Marks g={g} />
+                    </span>
                     <span className="text-xs text-muted-foreground">{geraiHost(g.slug)}</span>
+                    {g.demo ? <span className="text-xs text-muted-foreground">{DEMO_NOTE}</span> : null}
                   </div>
                 ),
               },
@@ -174,11 +202,18 @@ function Directory({ refreshTick, status }: { refreshTick: number; status?: DirS
                 header: "Mengantar",
                 cell: (g) => {
                   const ob = ONBOARDING_LABEL[g.onboarding_state ?? "not_connected"] ?? ONBOARDING_LABEL.not_connected!
-                  return <StatusBadge tone={ob.tone}>{ob.label}</StatusBadge>
+                  return (
+                    <div className="flex max-w-60 flex-col items-start gap-1">
+                      <StatusBadge tone={ob.tone}>{ob.label}</StatusBadge>
+                      <SellerLine g={g} now={now} />
+                    </div>
+                  )
                 },
               },
-              { key: "returns", header: "Retur 30 hari", cell: (g) => <span className="tabular-nums">{returnRateText(g.returns)}</span> },
-              { key: "masking", header: "Masking", cell: (g) => (g.masking_enabled ? "Aktif" : "Nonaktif") },
+              { key: "volume", header: "Paket 7 hari", align: "right", cell: (g) => volumeText(g) },
+              { key: "last", header: "Terakhir kirim", align: "right", cell: (g) => dayText(g.terakhir_kirim) },
+              { key: "returns", header: "Retur 30 hari", wide: true, cell: (g) => <span className="tabular-nums">{returnRateText(g.returns)}</span> },
+              { key: "masking", header: "Masking", wide: true, cell: (g) => (g.masking_enabled ? "Aktif" : "Nonaktif") },
             ]}
             mobile={(g) => {
               const ob = ONBOARDING_LABEL[g.onboarding_state ?? "not_connected"] ?? ONBOARDING_LABEL.not_connected!
@@ -187,12 +222,16 @@ function Directory({ refreshTick, status }: { refreshTick: number; status?: DirS
                   <div>
                     <Link to="/gerai/$slug" params={{ slug: g.slug }} className="font-medium text-primary">{g.name}</Link>
                     <div className="text-xs text-muted-foreground">{geraiHost(g.slug)}</div>
+                    {g.demo ? <div className="text-xs text-muted-foreground">{DEMO_NOTE}</div> : null}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
+                    <Marks g={g} />
                     {g.status === "suspended" ? <StatusBadge tone="danger">Dibekukan</StatusBadge> : <StatusBadge tone="safe">Aktif</StatusBadge>}
                     <StatusBadge tone={ob.tone}>{ob.label}</StatusBadge>
                     <StatusBadge tone="muted">Masking: {g.masking_enabled ? "Aktif" : "Nonaktif"}</StatusBadge>
                   </div>
+                  <SellerLine g={g} now={now} />
+                  <p className="text-xs text-muted-foreground tabular-nums">Paket 7 hari: {volumeText(g)} · Terakhir kirim: {dayText(g.terakhir_kirim)}</p>
                   <p className="text-xs text-muted-foreground tabular-nums">Retur 30 hari: {returnRateText(g.returns)}</p>
                 </div>
               )

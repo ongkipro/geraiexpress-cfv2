@@ -1,0 +1,214 @@
+import { expect, test } from "./fixtures"
+import { createHmac } from "node:crypto"
+import type { APIRequestContext, Page } from "@playwright/test"
+import { APP, OWNER, isPhone, lastMail, opsToken, uniqueEmail } from "./helpers"
+
+// Console figures the Super Admin acts on: Tarif › Permintaan (why a discount differs, one request, resend), Direktori
+// filters and volume, and Detail Gerai. Discount rows are stubbed (the local mock always serves the asked discount);
+// the counting itself is proven in apps/worker/test/pricing and test/admin.
+
+function totp(secretB32: string, at: number): string {
+  const alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567"
+  let bits = ""
+  for (const c of secretB32) bits += alphabet.indexOf(c).toString(2).padStart(5, "0")
+  const counter = Buffer.alloc(8)
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000)))
+  const mac = createHmac("sha1", Buffer.from(bits.match(/.{8}/g)!.map((b) => parseInt(b, 2)))).update(counter).digest()
+  const off = mac[mac.length - 1]! & 15
+  return String((mac.readUInt32BE(off) & 0x7fffffff) % 1_000_000).padStart(6, "0")
+}
+
+async function signIn(page: Page, request: APIRequestContext): Promise<string> {
+  const email = uniqueEmail("e2e-konsol")
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await request.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { code } = await lastMail(request, email, "signup_otp")
+  const { ticket } = ((await (await request.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code } })).json()) as { data: { ticket: string } }).data
+  await request.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Admin Konsol", password: "admin-e2e-kuat-3" } })
+  const boot = await request.post(`${OWNER}/internal/ops/bootstrap-admin`, { headers: { authorization: `Bearer ${opsToken()}`, "content-type": "application/json" }, data: { email } })
+  expect(boot.status()).toBe(201)
+  await page.goto(`${OWNER}/masuk`)
+  await page.getByLabel("Email").fill(email)
+  await page.getByLabel("Kata sandi").fill("admin-e2e-kuat-3")
+  await page.getByRole("button", { name: "Lanjut" }).click()
+  await expect(page.getByRole("heading", { name: "Aktifkan TOTP" })).toBeVisible()
+  const secret = (await page.locator("span.font-mono").textContent())!.trim()
+  await page.getByLabel("Kode TOTP").fill(totp(secret, Date.now()))
+  await page.getByRole("button", { name: "Verifikasi" }).click()
+  await page.getByRole("button", { name: "Saya Sudah Menyimpan, Lanjut ke Konsol" }).click()
+  await expect(page.getByRole("heading", { name: "Ringkasan" }).first()).toBeVisible()
+  return secret
+}
+
+const AT = Date.UTC(2026, 11, 20, 3)
+const row = (o: Record<string, unknown>) => ({
+  tenant_id: "t-a", tenant_name: "Gerai Contoh A", slug: "contoh-a", seller_id: "SELLER-CONTOH-A", service_code: "JNE", service_class: "regular", display_name: "JNE Reguler", courier_code: "JNE",
+  assigned_bps: 2500, observed_bps: 2000, extra_promo_bps: 0, verification_state: "selisih", cause: "lebih_rendah", observed_at: AT, requested_at: AT, request_sent_at: null, onboarding_state: "connected", ...o,
+})
+const ROWS = [
+  row({}),
+  row({ service_code: "JT", display_name: "J&T Express", courier_code: "JT", observed_bps: 3100, cause: "lebih_tinggi" }),
+  row({ service_code: "lion", display_name: "Lion Parcel", courier_code: "lion", observed_bps: null, observed_at: null, verification_state: "belum_diterapkan", cause: "belum_terbaca" }),
+  row({ tenant_id: "t-b", tenant_name: "Gerai Contoh B", slug: "contoh-b", seller_id: "SELLER-CONTOH-B" }),
+  row({ tenant_id: "t-c", tenant_name: "Gerai Contoh C", slug: "contoh-c", seller_id: null, observed_bps: null, observed_at: null, cause: "belum_terhubung", onboarding_state: "registration_pending" }),
+  row({ tenant_id: "t-b", tenant_name: "Gerai Contoh B", slug: "contoh-b", service_code: "spx", display_name: "SPX Express", courier_code: "spx", observed_bps: 3000, cause: "promo_ekstra" }),
+  row({ tenant_id: "t-b", tenant_name: "Gerai Contoh B", slug: "contoh-b", service_code: "SiCepat", display_name: "SiCepat Reguler", courier_code: "SiCepat", request_sent_at: AT }),
+]
+const COUNTS = { lebih_rendah: 3, belum_terbaca: 1, lebih_tinggi: 1, belum_terhubung: 1, promo_ekstra: 1, akun_sendiri: 0, menunggu_cek: 0 }
+const noSideScroll = async (page: Page) => expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+
+test("Permintaan: tiles open their list, one message, clipboard refused, TOTP step-up keeps the rows, resend", async ({ page, request }, info) => {
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  const secret = await signIn(page, request)
+  const posts: Array<{ keys: Array<{ tenantId: string; serviceCode: string }>; resend: boolean; reason: string }> = []
+  await page.route("**/api/owner/tarif/permintaan", (r) => r.fulfill({ json: { ok: true, data: { items: ROWS, total: 9, counts: COUNTS, work: 6 } } }))
+  await page.route("**/api/owner/tarif/permintaan/tandai", (r) => {
+    posts.push(r.request().postDataJSON() as (typeof posts)[number])
+    // The first try needs a fresh TOTP, as after 15 minutes.
+    if (posts.length === 1) return r.fulfill({ status: 403, json: { ok: false, error: { code: "TOTP_RECENT_REQUIRED", message: "Masukkan kode TOTP lagi." } } })
+    return r.fulfill({ json: { ok: true, data: { marked: posts.at(-1)!.keys.length, skipped: 0 } } })
+  })
+
+  await page.goto(`${OWNER}/tarif?tab=permintaan`)
+  const list = page.getByRole("list", { name: "Perlu ditindaklanjuti" })
+  await expect(list.getByText("Gerai Contoh A")).toBeVisible()
+  await expect(page.getByText("Menampilkan 7 dari 9")).toBeVisible()
+  // Collapsed groups; inside: the badge and the read date.
+  await expect(page.getByText("Lebih rendah 5 poin")).toHaveCount(0)
+  await list.getByRole("button", { name: /Gerai Contoh A/ }).click()
+  const detail = page.getByRole("list", { name: "Rincian Gerai Contoh A" })
+  await expect(detail.getByText("Lebih rendah 5 poin")).toBeVisible()
+  await expect(detail.getByText("Lebih tinggi 6 poin")).toBeVisible()
+  await expect(detail.getByText("Belum pernah terbaca")).toBeVisible()
+  await expect(detail.getByText(/Dibaca 20 Des 2026/).first()).toBeVisible()
+  await expect(list.getByRole("button", { name: "Verifikasi Ulang" })).toBeVisible()
+  await expect(list.getByRole("link", { name: "Atur Diskon" })).toBeVisible()
+  if (isPhone(info)) for (const b of [list.getByRole("button", { name: /Gerai Contoh A/ }), page.getByRole("button", { name: "Per layanan" })]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await noSideScroll(page)
+  await page.screenshot({ path: info.outputPath("permintaan-gerai.png"), fullPage: true })
+  await page.getByRole("button", { name: "Per layanan" }).click()
+  await expect(page).toHaveURL(/tampil=layanan/)
+  await expect(list.getByRole("button", { name: /JNE Reguler/ })).toContainText("3 gerai · diminta 25%, terbaca 20%, 1 belum terbaca")
+  await page.getByRole("button", { name: "Per gerai" }).click()
+
+  // A tile opens exactly its own rows.
+  await page.getByRole("link", { name: /Gerai belum terhubung/ }).click()
+  await expect(page).toHaveURL(/sebab=belum_terhubung/)
+  const offline = page.getByRole("list", { name: "Gerai belum terhubung" })
+  await expect(offline.getByRole("button", { name: /Gerai Contoh/ })).toHaveCount(1)
+  await page.goto(`${OWNER}/tarif?tab=permintaan&sebab=akun_sendiri`)
+  await expect(page.getByText("Tidak ada diskon di kelompok ini.")).toBeVisible()
+
+  // The message: only the lower, unsent rows.
+  await page.goto(`${OWNER}/tarif?tab=permintaan`)
+  await page.getByRole("button", { name: "Siapkan Permintaan" }).click()
+  const box = page.getByLabel("Isi permintaan untuk Mengantar")
+  await expect(box).toHaveValue(
+    "Mohon sesuaikan diskon seller berikut (partner GeraiExpress)\n\nSeller ID SELLER-CONTOH-A · Gerai Contoh A\nJNE Reguler: terbaca 20%, mohon menjadi 25%\n\nSeller ID SELLER-CONTOH-B · Gerai Contoh B\nJNE Reguler: terbaca 20%, mohon menjadi 25%",
+  )
+  await expect(page.getByText("2 baris tidak disertakan: 1 belum terbaca, 1 belum terhubung")).toBeVisible()
+  await page.evaluate(() => Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText: () => Promise.reject(new Error("denied")) } }))
+  await page.getByRole("button", { name: "Salin", exact: true }).click()
+  await expect(page.getByText("Tidak bisa menyalin otomatis. Blok teks lalu salin.")).toBeVisible()
+  expect(await box.evaluate((e) => { const t = e as HTMLTextAreaElement; return t.selectionEnd - t.selectionStart === t.value.length })).toBe(true)
+  await page.screenshot({ path: info.outputPath("permintaan-panel.png"), fullPage: true })
+
+  // Pick the higher row too, then the TOTP step-up: the same three rows and the reason are back, nothing was sent.
+  await list.getByRole("button", { name: /Gerai Contoh A/ }).click()
+  await page.getByRole("checkbox", { name: "Pilih semua di Gerai Contoh A" }).click()
+  await expect(box).toHaveValue(/J&T Express: terbaca 31%, mohon menjadi 25%/)
+  await page.getByRole("button", { name: "Tandai Sudah Dikirim" }).click()
+  await page.getByRole("dialog").getByLabel(/Alasan/).fill("dikirim lewat email ke Mengantar")
+  await page.getByRole("dialog").getByRole("button", { name: "Tandai sekarang" }).click()
+  await expect(page).toHaveURL(/\/totp/)
+  // Only IDs and the reason wait in this tab.
+  expect(await page.evaluate(() => JSON.stringify({ ...window.sessionStorage }))).not.toMatch(/Gerai Contoh|SELLER-/)
+  await page.getByLabel("Kode TOTP").fill(totp(secret, Date.now() + 30_000))
+  await page.getByRole("button", { name: "Verifikasi" }).click()
+  await expect(page).toHaveURL(/\/tarif\?tab=permintaan/)
+  const dialog = page.getByRole("dialog")
+  await expect(dialog.getByLabel(/Alasan/)).toHaveValue("dikirim lewat email ke Mengantar")
+  await expect(dialog.getByText("belum dijalankan")).toBeVisible()
+  expect(posts).toHaveLength(1)
+  await dialog.getByRole("button", { name: "Tandai sekarang" }).click()
+  await expect(page.getByText("2 diskon ditandai sudah dikirim.")).toBeVisible()
+  expect(posts[1]).toMatchObject({ keys: [{ tenantId: "t-a", serviceCode: "JNE" }, { tenantId: "t-a", serviceCode: "JT" }], resend: false })
+
+  // Sent, still open: only here can it be sent again.
+  await page.getByRole("button", { name: /Sudah dikirim, belum berubah/ }).click()
+  await page.getByRole("list", { name: "Sudah dikirim, belum berubah" }).getByRole("button", { name: /Gerai Contoh B/ }).click()
+  await expect(page.getByText(/Dikirim 20 Des 2026/)).toBeVisible()
+  await page.getByRole("button", { name: "Kirim lagi" }).click()
+  await expect(box).toHaveValue(/SiCepat Reguler: terbaca 20%/)
+  await page.getByRole("button", { name: "Tandai Sudah Dikirim" }).click()
+  await page.getByRole("dialog").getByLabel(/Alasan/).fill("belum berubah sejak kemarin")
+  await page.getByRole("dialog").getByRole("button", { name: "Tandai sekarang" }).click()
+  await expect.poll(() => posts.length).toBe(3)
+  expect(posts[2]).toMatchObject({ keys: [{ tenantId: "t-b", serviceCode: "SiCepat" }], resend: true })
+  expect(errors).toEqual([])
+})
+
+test("Ringkasan, Direktori and Detail Gerai: restricted gerai, volume, demo badge, ticket sync and readiness", async ({ page, request }, info) => {
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  await signIn(page, request)
+  expect((await request.post(`${OWNER}/internal/ops/seed-demo`, { headers: { authorization: `Bearer ${opsToken()}`, "content-type": "application/json" }, data: {} })).status()).toBe(201)
+
+  // The demo gerai is real data here: badge, note, dash for tickets never read, readiness without an address.
+  await page.goto(`${OWNER}/gerai?tab=direktori`)
+  const visible = (text: string) => page.getByText(text).filter({ visible: true }).first()
+  await expect(visible("Data contoh, tidak dihitung di Ringkasan.")).toBeVisible()
+  await expect(visible("Paket yang sudah terbit resi; diperbarui dalam beberapa menit.")).toBeVisible()
+  await noSideScroll(page)
+  await page.goto(`${OWNER}/gerai/demo`)
+  const ready = page.getByRole("region", { name: "Kesiapan kirim" })
+  await expect(ready.getByText("Alamat jemput")).toBeVisible()
+  await expect(ready.getByText("Belum terbaca")).toBeVisible()
+  await expect(ready.getByRole("button")).toHaveCount(0)
+  await expect(page.getByText("Dibaca saat gerai membuka Tiket, atau tiap 30 menit selama ada tiket berjalan.")).toBeVisible()
+  await expect(page.getByText("Klaim diproses")).toBeVisible()
+  await noSideScroll(page)
+  await page.screenshot({ path: info.outputPath("detail-demo.png"), fullPage: true })
+
+  // A row on Ringkasan opens its own filter.
+  const statuses = { aktif: 3, tertunda: 0, dibatasi: 1, akun_sendiri_perlu: 0, verifikasi: 2, verifikasi_ditolak: 1, belum_mulai: 1, sepi: 0, mengirim: 1, dibekukan: 0 }
+  await page.route("**/api/owner/overview", async (r) => {
+    const res = await r.fetch()
+    const b = (await res.json()) as { data: { kpi: Record<string, unknown>; volume: unknown } }
+    Object.assign(b.data.kpi, { restricted: 1, kyc_rejected: 1 })
+    b.data.volume = { mengirim: 1, sepi: 0, belum_mulai: 1 }
+    await r.fulfill({ response: res, json: b })
+  })
+  await page.route("**/api/owner/gerai/summary", (r) => r.fulfill({ json: { ok: true, data: { pending: 0, active: 3, suspended: 0, onboarding: 0, statuses } } }))
+  const asked: string[] = []
+  await page.route("**/api/owner/gerai?**", (r) => {
+    asked.push(new URL(r.request().url()).search)
+    const g = { status: "active", masking_enabled: 0, approved_at: AT, returns: { days: 30, delivered: 0, returned: 0, rts_bps: null }, last_error_code: null, seller_kyc_status: "verified", seller_active: 1, seller_checked_at: Date.now(), baru: false }
+    return r.fulfill({
+      json: { ok: true, data: { items: [
+        { ...g, id: "1", slug: "contoh-a", name: "Gerai Contoh A", onboarding_state: "provider_restricted", last_error_code: "API_KEY_DISABLED", seller_checked_at: AT, paket_7h: 42, paket_7h_sebelumnya: 30, terakhir_kirim: "2026-12-24" },
+        { ...g, id: "2", slug: "contoh-b", name: "Gerai Contoh B", onboarding_state: "byok_connected", paket_7h: null, paket_7h_sebelumnya: null, terakhir_kirim: null },
+      ] } },
+    })
+  })
+  await page.goto(OWNER)
+  await expect(page.getByRole("link", { name: "1 gerai mengirim minggu ini" })).toBeVisible()
+  await page.screenshot({ path: info.outputPath("ringkasan.png"), fullPage: true })
+  await expect(page.getByRole("link", { name: /1 gerai ditolak verifikasinya/ })).toBeVisible()
+  await page.getByRole("link", { name: /1 gerai dibatasi Mengantar/ }).click()
+  await expect(page).toHaveURL(/status=dibatasi/)
+  await expect(page.getByRole("button", { name: /Dibatasi Mengantar/ })).toHaveAttribute("aria-pressed", "true")
+  expect(asked.at(-1)).toContain("status=dibatasi")
+  // A chip without gerai is not offered.
+  await expect(page.getByRole("button", { name: "Sepi 7 hari" })).toHaveCount(0)
+  await expect(visible("Terakhir dibaca sebelum dibatasi")).toBeVisible()
+  await expect(visible("Tidak dibaca (akun sendiri)")).toBeVisible()
+  await expect(page.getByText(/42 · sebelumnya 30/).filter({ visible: true })).toBeVisible()
+  await page.getByRole("button", { name: "Paket terbanyak" }).click()
+  await expect(page).toHaveURL(/sort=volume/)
+  expect(asked.at(-1)).toContain("sort=volume")
+  await noSideScroll(page)
+  await page.screenshot({ path: info.outputPath("direktori.png"), fullPage: true })
+  expect(errors).toEqual([])
+})
