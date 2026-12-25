@@ -9,8 +9,8 @@ import { hit } from "../auth/throttle"
 import { ipHash } from "../http/request"
 import { AppError } from "../http/envelope"
 import { platformOf } from "../bulk/service"
-import { billedWeightGram, parseQuoteInput, runQuote } from "../pricing/quote/service"
-import { goodsValueNote, notIncludedNote, PUBLIC_DECLARED_VALUE_IDR } from "../pricing/quote/messages"
+import { billedWeightGram, parseQuoteInput, publicListIncomplete, runQuote } from "../pricing/quote/service"
+import { goodsValueNote, notIncludedNote, PUBLIC_DECLARED_VALUE_IDR, RATES_INCOMPLETE_NOTE } from "../pricing/quote/messages"
 import { DEMO_READ_ONLY_MESSAGE, isDemoTenantSlug } from "../demo/constants"
 import { serveMcp, type Tool } from "./protocol"
 
@@ -74,10 +74,12 @@ export const PUBLIC_TOOLS: Tool<Ctx>[] = [
         if (!o.ok || !o.value?.areaId) throw new AppError(409, "OUTLET_NOT_READY", "Gerai ini belum siap menerima cek ongkir online.")
         const input = parseQuoteInput({ destinationAreaId: a.destination_area_id, weightGram: a.weight_gram, mode: "none", lengthCm: a.length_cm, widthCm: a.width_cm, heightCm: a.height_cm, declaredValueIdr: PUBLIC_DECLARED_VALUE_IDR }, o.value.areaId)
         const q = await runQuote(c.env, c.tenantId, input, Date.now(), { rateKey: `ms-quote:${c.tenantId}`, perMinute: 60, publicPage: true })
-        const cards = q.cards.filter((x) => x.available && x.serviceClass === a.service_class).sort((x, y) => x.P - y.P)
+        const ofClass = q.cards.filter((x) => x.serviceClass === a.service_class)
+        const incomplete = publicListIncomplete(ofClass)
+        const cards = ofClass.filter((x) => x.available).sort((x, y) => x.P - y.P)
         const rates = cards.map((x) => ({ service_code: x.serviceCode, courier: x.courierName, service: x.name, eta: x.eta, price_idr: x.P, billed_weight_gram: billedWeightGram(x) }))
         const fee = shell.ok ? (shell.value?.counterFeeIdr ?? null) : null
-        const note = ["Harga publik ekspedisi.", notIncludedNote(fee), goodsValueNote(cards.map((x) => x.courierCode)), "Harga akhir dihitung ulang di kasir saat paket ditimbang."].filter(Boolean).join(" ")
+        const note = ["Harga publik ekspedisi.", notIncludedNote(fee), goodsValueNote(cards.map((x) => x.courierCode)), incomplete ? RATES_INCOMPLETE_NOTE : null, "Harga akhir dihitung ulang di kasir saat paket ditimbang."].filter(Boolean).join(" ")
         return { weight_gram: input.actualWeightGram, counter_service_fee_idr: fee, rates, note }
       }),
   },

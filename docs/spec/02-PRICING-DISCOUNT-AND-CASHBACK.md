@@ -120,7 +120,9 @@ This specification defines exact integer arithmetic for weights, customer tariff
   book, `null` for `Antar ke agen` and unavailable cards. SPX without an open slot and Pos Indonesia without the outlet's
   map position are unavailable before the sale (spec 04 §1).
 - **Unread rate:** when the estimate for a weight failed, only the cards of that weight are unavailable (`Tarif kurir ini
-  belum bisa diambil. Tekan Hitung Ulang.`) and freezing one answers `502 PROVIDER_UNAVAILABLE`, never `409`. In Paket
+  belum bisa diambil. Tekan Hitung Ulang.`) and freezing one answers `502 PROVIDER_UNAVAILABLE`, never `409`. The
+  two public lists (mini-site, `quote_public_shipping_rates`) say that some rates could not be read and crown nobody; with
+  no rate left they answer the outage, never "no courier serves this route". In Paket
   Massal a COD estimate that failed for a moment (no answer, `5xx`, `429`) leaves the row waiting for the next run; any
   other `4xx` or a missing `codFee` marks that row only.
 - **Badges:** `Termurah` is the lowest amount paid: shipping, plus the COD fee on `cod_all_in`. With two or more cards and

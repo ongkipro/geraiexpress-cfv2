@@ -22,8 +22,8 @@ import { clientIp, ipHash } from "../http/request"
 import { escapeHtml as e, notFoundHtml } from "../http/pages"
 import { AppError } from "../http/envelope"
 import { platformHostOf } from "../host/lookup"
-import { billedWeightGram, parseQuoteInput, runQuote } from "../pricing/quote/service"
-import { CARGO_BELOW_MINIMUM, CARGO_TOO_LIGHT_MESSAGE, goodsValueNote, notIncludedNote, PUBLIC_DECLARED_VALUE_IDR } from "../pricing/quote/messages"
+import { billedWeightGram, parseQuoteInput, publicListIncomplete, runQuote } from "../pricing/quote/service"
+import { CARGO_BELOW_MINIMUM, CARGO_TOO_LIGHT_MESSAGE, goodsValueNote, notIncludedNote, PUBLIC_DECLARED_VALUE_IDR, RATES_INCOMPLETE_NOTE } from "../pricing/quote/messages"
 import { medals } from "../pricing/quote/engine"
 import { activeCatalog, mergeCouriers } from "../couriers/catalog"
 import { AREA_SCRIPT, COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, initials, onTenantZone, page, rp, turnstile, TURNSTILE_SCRIPT, type Shell } from "./html"
@@ -142,9 +142,10 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
             const input = parseQuoteInput({ destinationAreaId: v.destId, weightGram: parseWeight(v.weight ?? "", v.unit === "kg" ? "kg" : "gram"), mode: "none", declaredValueIdr: PUBLIC_DECLARED_VALUE_IDR, lengthCm: dims[0] ? Number(dims[0]) : "", widthCm: dims[1] ? Number(dims[1]) : "", heightCm: dims[2] ? Number(dims[2]) : "" }, origin)
             const q = await runQuote(env, c.tenantId, input, Date.now(), { rateKey: `ms-quote:${c.tenantId}`, perMinute: 60, publicPage: true })
             const ofClass = q.cards.filter((x) => x.serviceClass === svc)
+            const incomplete = publicListIncomplete(ofClass)
             const cards = ofClass.filter((x) => x.available).sort((a, b) => a.flow.counterDueIdr - b.flow.counterDueIdr)
-            // The only courier in the list is compared with nothing, so it carries no badge.
-            const best = cards.length > 1 ? medals(cards, "none") : null
+            // No badge for a lone courier, nor while a cheaper or faster one may be missing from the list.
+            const best = cards.length > 1 && !incomplete ? medals(cards, "none") : null
             const ask = goodsValueNote(cards.map((x) => x.courierCode))
             const kg = (g: number) => `${(g / 1000).toLocaleString("id-ID")} kg`
             const tooLight = svc === "cargo" && !cards.length && ofClass.some((x) => x.unavailableReason === CARGO_TOO_LIGHT_MESSAGE)
@@ -158,7 +159,7 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
                       if (best?.tercepat === x.serviceCode) tags.push('<span class="best">Tercepat</span>')
                       return `<li><span class="clogo">${courierImg(x.courierCode, true)}</span><span class="rn">${e(x.name.startsWith(x.courierName.split(" ")[0]!) ? x.name : `${x.courierName} · ${x.name}`)}<span class="tag">${tags.join(" · ")}</span></span><span class="num">${rp(x.P)}</span></li>`
                     })
-                    .join("")}</ul><p class="hint">Harga publik ekspedisi untuk ${kg(input.actualWeightGram)}${input.dims ? ` (${input.dims.lengthCm}×${input.dims.widthCm}×${input.dims.heightCm} cm)` : ""}. ${notIncludedNote(s.outlet.counterFeeIdr)}${ask ? ` ${ask}` : ""} Harga akhir dihitung ulang di kasir saat paket ditimbang.</p><div class="row"><a class="btn pri" href="/kirim?destId=${encodeURIComponent(v.destId ?? "")}&amp;destLabel=${encodeURIComponent(v.destLabel ?? "")}&amp;weight=${input.actualWeightGram}">Isi Alamat dari Rumah</a></div>`
+                    .join("")}</ul><p class="hint">Harga publik ekspedisi untuk ${kg(input.actualWeightGram)}${input.dims ? ` (${input.dims.lengthCm}×${input.dims.widthCm}×${input.dims.heightCm} cm)` : ""}. ${notIncludedNote(s.outlet.counterFeeIdr)}${ask ? ` ${ask}` : ""}${incomplete ? ` ${RATES_INCOMPLETE_NOTE}` : ""} Harga akhir dihitung ulang di kasir saat paket ditimbang.</p><div class="row"><a class="btn pri" href="/kirim?destId=${encodeURIComponent(v.destId ?? "")}&amp;destLabel=${encodeURIComponent(v.destLabel ?? "")}&amp;weight=${input.actualWeightGram}">Isi Alamat dari Rumah</a></div>`
                 : `<p class="err">${tooLight ? "Kargo untuk paket mulai 5 kg (berat asli atau berat volume). Pilih Reguler untuk paket lebih ringan." : belowMin ? "Berat paket masih di bawah batas minimal kargo untuk rute ini. Pilih Reguler untuk paket ini." : "Belum ada ekspedisi yang melayani rute ini dari gerai."}</p>`
             }</div>`
           } catch (err) {

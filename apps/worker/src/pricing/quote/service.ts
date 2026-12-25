@@ -223,6 +223,16 @@ function unavailable(base: Omit<QuoteCard, "P" | "N" | "F" | "observedBps" | "ra
 /** The weight the price is made of (PRICE-03): the kilograms sent to Mengantar, after the courier's rounding. */
 export const billedWeightGram = (c: Pick<QuoteCard, "providerWeightKg">) => Math.round(c.providerWeightKg * 1000)
 
+/**
+ * Whether a public list of one service class misses a courier that could not be read just now. With nothing left to
+ * list it is an outage, never "no courier serves this route".
+ */
+export function publicListIncomplete(cards: QuoteCard[]): boolean {
+  if (!cards.some((x) => x.rateUnread)) return false
+  if (!cards.some((x) => x.available)) throw new AppError(502, "PROVIDER_UNAVAILABLE", PROVIDER_UNAVAILABLE_MESSAGE)
+  return true
+}
+
 /** The chosen card, or why it cannot be frozen now: an outage says try again, never "choose another courier". */
 export function chosenCard(q: QuoteResult, serviceCode: unknown): QuoteCard {
   const card = q.cards.find((x) => x.serviceCode === serviceCode)

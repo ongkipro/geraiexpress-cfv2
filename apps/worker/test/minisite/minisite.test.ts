@@ -5,7 +5,7 @@ import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { mockFaults, mockUnsupported, resetMock } from "../../src/mengantar/mock"
 import { recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { checkoutGerai, post, readyInv, DEST, ORIGIN } from "../dispatch/helpers"
 import { appGet } from "../webhooks/helpers"
@@ -82,6 +82,31 @@ describe("mini-site", () => {
     const heavy = await ask({ weight: "51", unit: "kg" })
     expect(heavy).not.toContain("meminta nilai barang")
     expect(heavy).toContain("Rp ")
+  })
+
+  it("PRICE-06: an unread courier is never called unserved, on the page and in the public MCP", async () => {
+    const t = await site("mstarifputus")
+    // JNE (divisor 4000) goes at 2 kg and the others at 1 kg, so this parcel needs two estimates.
+    const page = async () => { const r = await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", lengthCm: "30", widthCm: "20", heightCm: "12", ...OK }); return { status: r.status, h: await r.text() } }
+    const mcp = async () => ((await (await exports.default.fetch(`${t.base}/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "cf-connecting-ip": "192.0.2.77" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "quote_public_shipping_rates", arguments: { destination_area_id: DEST, weight_gram: 1000, length_cm: 30, width_cm: 20, height_cm: 12 } } }) })).json()) as { result: { isError: boolean; structuredContent: unknown } }).result
+    const whole = await page()
+    expect(whole.h).toContain('class="best">Termurah')
+    expect(whole.h).not.toContain("belum bisa diambil")
+    mockFaults.estimateAnswer = (q) => (q.get("weight") === "2" ? { status: 500, body: { success: false, message: "down" } } : undefined)
+    const part = await page()
+    expect(part.status).toBe(200)
+    expect(part.h).toContain("Sebagian tarif ekspedisi belum bisa diambil. Coba lagi sebentar lagi untuk melihat semuanya.")
+    expect(part.h).not.toContain('class="best"')
+    expect(await mcp()).toMatchObject({ isError: false, structuredContent: { note: expect.stringContaining("Sebagian tarif ekspedisi belum bisa diambil.") } })
+    for (const k of ["SiCepat", "SAP", "iDexpress", "JT", "JTEco", "lion", "anteraja", "pos", "spx"]) mockUnsupported.add(k)
+    const none = await page()
+    expect(none.status).toBe(422)
+    expect(none.h).toContain("Mengantar sedang tidak bisa dihubungi. Coba lagi sebentar lagi.")
+    expect(none.h).not.toContain("Belum ada ekspedisi yang melayani")
+    expect(await mcp()).toMatchObject({ isError: true, structuredContent: { error: { code: "PROVIDER_UNAVAILABLE" } } })
+    delete mockFaults.estimateAnswer
+    mockUnsupported.add("JNE")
+    expect((await page()).h).toContain("Belum ada ekspedisi yang melayani rute ini dari gerai.")
   })
 
   it("SITE-04: the hint names the gerai's own counter fee, or only packing", async () => {

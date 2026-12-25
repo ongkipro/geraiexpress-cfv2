@@ -164,6 +164,12 @@ describe("a short outage is not a refusal (PRICE-06)", () => {
   })
 })
 
+it("a key being replaced is said without developer words (WORDS-08)", async () => {
+  const t = await geraiWithOutlet("kuotakunci")
+  await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE mengantar_connections SET rotation_state = 'in_flight'"))
+  expect((await quote(t.cookie, { mode: "none" })).body).toMatchObject({ error: { code: "NOT_CONNECTED", message: "Gerai belum terhubung ke Mengantar atau kunci Mengantar sedang diganti." } })
+})
+
 describe("medals (PRICE-04)", () => {
   const input = { originAreaId: ORIGIN, destinationAreaId: DEST, actualWeightGram: 1000, dims: null, codGoodsIdr: 150_000, packingIdr: 0, serviceFeeIdr: 0, promoIdr: 0, declaredValueIdr: 0, dangerousGoods: false }
   const make = (mode: Parameters<typeof medals>[1], rows: Array<[code: string, P: number, F: number, eta: string | null]>): QuoteCard[] =>
