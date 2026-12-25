@@ -112,6 +112,22 @@ describe("one create at a time (J&T, SiCepat)", () => {
     expect((await dispatch(t, b)).data?.state).toBe("issued")
   })
 
+  it("a key replaced while waiting sends nothing and journals nothing; the next press uses the new key", { timeout: 20_000 }, async () => {
+    const t = await warm("antrekunci")
+    const [a, b] = [await readyInv(t), await readyInv(t)]
+    const open = hold()
+    const first = dispatch(t, a)
+    await vi.waitFor(() => expect(creates("JT")).toHaveLength(1))
+    const second = dispatch(t, b)
+    await new Promise((r) => setTimeout(r, 300))
+    await sql(t, "UPDATE mengantar_connections SET key_version = key_version + 1")
+    open()
+    await first
+    expect(await second).toMatchObject({ status: 409, error: { code: "KEY_ROTATING" } })
+    expect(await journal(t, b, "create_order")).toEqual([])
+    expect(creates("JT")).toHaveLength(1)
+  })
+
   it("a lost create frees its turn; its resend waits for the running create of the same courier", { timeout: 30_000 }, async () => {
     const t = await warm("antrehilang")
     const [a, b, c] = [await readyInv(t), await readyInv(t), await readyInv(t)]
@@ -250,6 +266,45 @@ describe("the account is refused, not the parcel", () => {
   })
 })
 
+describe("an answer that is not Mengantar's (a gateway page)", () => {
+  it("does not blame Drop Off, and the reason stays unknown", async () => {
+    const t = await checkoutGerai("halamanagen")
+    await appPost("/settings/couriers/JNE", t.cookie, { pickupMode: "drop_off_only" })
+    const slug = await readyInv(t, { serviceCode: "JNE" })
+    mockFaults.orderRefusal = { status: 400, body: "<html><h1>400 Bad Request</h1></html>" }
+    expect(await dispatch(t, slug)).toMatchObject({ status: 422, error: { message: expect.stringContaining("belum dikenali") } })
+    expect((await journal(t, slug, "create_order"))[0]!.error).toMatch(/^ORDER_REJECTED: /)
+  })
+})
+
+describe("cancelling with a refused key", () => {
+  it("the read-back is refused too: the INV keeps its state, and the cancel goes through once the key is fine", async () => {
+    const t = await warm("kuncimati")
+    const slug = await readyInv(t)
+    await dispatch(t, slug)
+    mockFaults.publicKeyRejected = true
+    expect(await cancel(t, slug)).toMatchObject({ status: 409, error: { code: "KEY_REJECTED" } })
+    expect((await shipment(t, slug)).dispatch_state).toBe("issued")
+    expect(await journal(t, slug, "cancel_order")).toMatchObject([{ state: "failed", error: "KEY_REJECTED" }])
+    delete mockFaults.publicKeyRejected
+    expect((await cancel(t, slug)).data?.state).toBe("cancelled")
+  })
+
+  it("a cancel that was already unknown stays unknown", async () => {
+    const t = await warm("kuncitanya")
+    const slug = await readyInv(t)
+    await dispatch(t, slug)
+    mockFaults.deleteOrder = "timeout_after_delete"
+    mockFaults.readBack = "timeout"
+    expect(await cancel(t, slug)).toMatchObject({ error: { code: "CANCEL_UNKNOWN" } })
+    mockFaults.publicKeyRejected = true
+    await cancel(t, slug)
+    expect((await shipment(t, slug)).dispatch_state).toBe("cancel_unknown")
+    delete mockFaults.publicKeyRejected
+    expect((await cancel(t, slug)).data?.state).toBe("cancelled")
+  })
+})
+
 describe("the saved dropshipper", () => {
   const reseller = async (name: string) => {
     const t = await checkoutGerai(name)
@@ -319,6 +374,15 @@ describe("the saved dropshipper", () => {
     mockFaults.publicKeyRejected = true
     await dispatch(t, slug)
     delete mockFaults.publicKeyRejected
+    expect(await state(t)).toBe("ok")
+  })
+
+  it("a gateway 403 page does not switch the feature off", async () => {
+    const t = await reseller("tokohalaman")
+    expect((await dispatch(t, await inv(t))).data?.state).toBe("issued")
+    const slug = await inv(t)
+    mockFaults.orderRefusal = { status: 403, body: "<html>Attention Required!</html>" }
+    expect((await dispatch(t, slug)).error?.message).not.toContain("Dropshipper")
     expect(await state(t)).toBe("ok")
   })
 

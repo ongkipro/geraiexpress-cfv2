@@ -46,8 +46,8 @@ export const mockFaults: {
   regenerate?: "timeout_after_apply" | "timeout_before_apply" | "error" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
   apiKey?: "timeout" | "rate_limited" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
   order?: "timeout_after_create" | "odd_status_after_create" | "timeout_then_refused" | "timeout_then_rate_limited" | "rate_limited" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400" | "courier_refused" | "awb_pending" | "cod_no_resi"
-  /** The next `POST /order` answers exactly this and creates nothing. */
-  orderRefusal?: { status: number; body: Record<string, unknown> }
+  /** The next `POST /order` answers exactly this and creates nothing (a text body: a gateway page, not Mengantar). */
+  orderRefusal?: { status: number; body: Record<string, unknown> | string }
   /** The next `POST /order` waits on this promise first (one-shot); a J&T create meanwhile gets the documented uncoded 409. */
   orderGate?: Promise<void>
   /** `courier_not_ready`: skipped with the courier's reason in `errorMessages` (lion, anteraja, pos, spx). */
@@ -330,7 +330,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
     if (mockFaults.orderRefusal) {
       const { status, body: answer } = mockFaults.orderRefusal
       delete mockFaults.orderRefusal
-      return json(status, answer)
+      return typeof answer === "string" ? new Response(answer, { status, headers: { "content-type": "text/html" } }) : json(status, answer)
     }
     if (fault === "unavailable") return json(503, { success: false, code: "IDEMPOTENCY_UNAVAILABLE", message: "unavailable" })
     const prior = idempotent.get(key)

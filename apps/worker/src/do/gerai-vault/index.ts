@@ -1523,6 +1523,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // `IDEMPOTENCY_REQUEST_IN_PROGRESS`: the first request under this key still runs and may create the order.
         const text = refusalText(err as { message?: string; body?: unknown })
         const access = accessRefusal(err)
+        // A gateway page is no answer of Mengantar: it says nothing about the dropshipper, the slot or Drop Off.
+        const read = err instanceof MengantarError && err.kind === "http"
         const refusedByAnswer = typeof e.status === "number" && e.status >= 400 && e.status < 500
         if (e.ambiguous || !refusedByAnswer || e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED" || e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS") outcome = { kind: "ambiguous", reason: detail }
         else if (pos) {
@@ -1533,8 +1535,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // Another create of this courier runs on the same account (another app, or Seller Web itself).
         else if (e.status === 409 && !e.code) outcome = { kind: "rejected", code: "PROVIDER_BUSY", message: "Mengantar masih memproses resi lain untuk kurir ini. Tekan lagi sebentar lagi.", detail }
         // Create-order answers 403 when the feature is off (text not documented); the next issue goes without it.
-        else if (e.status === 403 && dropShipper) outcome = { kind: "rejected", code: "DROPSHIPPER_OFF", message: "fitur Dropshipper sedang tidak aktif di akun Mengantar. Tekan sekali lagi; label gerai tetap memakai nama toko.", detail }
-        else outcome = { kind: "rejected", ...rejectionCopy(text, e.status === 400 ? { ...ship, courier: ready.q.courier_code, pickup: pickup.value.type, dropShipper, closed: isClosedDestination((err as { body?: unknown }).body) } : ship), detail }
+        else if (e.status === 403 && read && dropShipper) outcome = { kind: "rejected", code: "DROPSHIPPER_OFF", message: "fitur Dropshipper sedang tidak aktif di akun Mengantar. Tekan sekali lagi; label gerai tetap memakai nama toko.", detail }
+        else outcome = { kind: "rejected", ...rejectionCopy(text, e.status === 400 && read ? { ...ship, courier: ready.q.courier_code, pickup: pickup.value.type, dropShipper, closed: isClosedDestination((err as { body?: unknown }).body) } : ship), detail }
         // What the refusal proves stale is forgotten, so the next issue registers it again instead of failing the same way.
         if (outcome.kind === "rejected") {
           const { code } = outcome
@@ -2017,8 +2019,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!refusedByProvider && unlisted && !paid) return await finished(at)
     // A courier-canceled order whose DELETE was not confirmed stays unresolved (refused: as before; ambiguous: unknown).
     const known = item !== null && !(courierCanceled && !refusedByProvider)
+    // A refused account fails the read-back as well, but its DELETE did nothing: the INV stays what it was.
+    const denied = item === null && !unlisted && !readOnly && !!refusedByProvider && isAccessCode(refusedByProvider) && s.dispatch_state !== "cancel_unknown"
     this.ctx.storage.transactionSync(() => {
-      sql.exec("UPDATE dispatch_journal SET state = ?, error = ?, updated_at = ? WHERE idempotency_key = ?", known ? "failed" : "unknown", refusedByProvider ?? (known ? `still ${cat}` : "read-back failed"), at, idem)
+      sql.exec("UPDATE dispatch_journal SET state = ?, error = ?, updated_at = ? WHERE idempotency_key = ?", known || denied ? "failed" : "unknown", refusedByProvider ?? (known ? `still ${cat}` : "read-back failed"), at, idem)
+      if (denied) return void setDispatchStatus(sql, slug, readShipment(sql, slug)!.status, at, { dispatch_state: s.dispatch_state })
       if (!known) return this.cancelUnknown(slug, at)
       // Read back and still active: the order is issued (or unpaid) again — never left in `cancel_unknown`. `status` is
       // the current one: a scan may have been recorded while Mengantar was answering.
