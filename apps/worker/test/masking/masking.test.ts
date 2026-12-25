@@ -126,7 +126,7 @@ describe("issue with a masked preset", () => {
     await appPost("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "dropship_toko" })
     const k = ((await (await post("/api-keys", t.cookie, { password: OWNER_PASSWORD, name: "Toko", scopes: ["shipments:issue"], dailyIssueCapIdr: 100_000 })).json()) as { data: { token: string } }).data.token
     for (const [maskPreset, sender] of [["dropship_toko", null], ["standar_gerai", t.sender]] as const) {
-      const made = (await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source: "manual", fileName: null, maskPreset, codFeeMode: "none", serviceCode: "JT", actorId: t.userId }, [])) as { ok: true; value: { id: string } }
+      const made = (await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source: "manual", fileName: null, maskPreset, codFeeMode: "none", serviceCode: "JT", actorId: t.userId }, [], { maskingEnabled: true, dailyQuota: 5 })) as { ok: true; value: { id: string } }
       const r = await exports.default.fetch(`${APP}/api/v1/bulk-imports/${made.value.id}`, { headers: { authorization: `Bearer ${k}`, "cf-connecting-ip": "192.0.2.79" } })
       const { batch } = ((await r.json()) as { data: { batch: Record<string, unknown> } }).data
       expect(batch.sender_contact_id, maskPreset).toBe(sender)

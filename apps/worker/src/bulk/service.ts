@@ -8,7 +8,7 @@ import { vaultFor } from "../do/gerai-vault/stub"
 import { openRestore } from "../do/gerai-vault/restore/state"
 import { retryFailed } from "../telemetry/queue"
 import { healRejectedKey } from "../do/gerai-vault/credentials/rotation"
-import type { RowCheck } from "../do/gerai-vault/bulk"
+import type { BulkRow, RowCheck } from "../do/gerai-vault/bulk"
 import type { CodFeeMode } from "@gx/domain/money"
 
 export type BulkMessage = { kind: "check" | "dispatch"; tenant_id: string; batch_id: string }
@@ -80,15 +80,15 @@ export async function checkBatch(env: Env, tenantId: string, batchId: string, no
   let checked = 0
   let refused: string | null = null
   // A result the object did not take (put on hold, not ready) leaves the row pending: the step stops there.
-  const apply = async (rowNo: number, check: RowCheck) => {
-    const r = await vault.bulkApplyCheck(tenantId, batchId, rowNo, check)
+  const apply = async (row: BulkRow, check: RowCheck) => {
+    const r = await vault.bulkApplyCheck(tenantId, batchId, row.row_no, check, { raw_json: row.raw_json, area_id: row.area_id })
     if (r.ok) checked++
     else refused = r.refused
     return r.ok
   }
   const stopped = () => ({ more: refused === "TENANT_NOT_READY", checked })
   if (!origin) {
-    for (const r of rows) if (!(await apply(r.row_no, { kind: "needs_fix", errors: ["Titik jemput gerai belum diatur"] }))) return stopped()
+    for (const r of rows) if (!(await apply(r, { kind: "needs_fix", errors: ["Titik jemput gerai belum diatur"] }))) return stopped()
     return { more: rows.length === CHECK_CHUNK, checked }
   }
   for (const r of rows) {
@@ -96,7 +96,7 @@ export async function checkBatch(env: Env, tenantId: string, batchId: string, no
     if (!area) {
       const m = await matchArea(env, r.area_text ?? "", r.postal_code)
       if (!m.ok) {
-        if (!(await apply(r.row_no, { kind: "needs_fix", errors: [m.reason], candidates: m.candidates.map((c) => ({ id: c.id, label: c.label })) }))) return stopped()
+        if (!(await apply(r, { kind: "needs_fix", errors: [m.reason], candidates: m.candidates.map((c) => ({ id: c.id, label: c.label })) }))) return stopped()
         continue
       }
       area = m.area
@@ -118,7 +118,7 @@ export async function checkBatch(env: Env, tenantId: string, batchId: string, no
       if (e instanceof AppError && (e.status === 429 || e.status === 502 || e.status === 503)) return { more: true, checked }
       check = { kind: "needs_fix", errors: [e instanceof AppError ? e.userMessage.replace(/\.$/, "") : "Ongkir tidak bisa dihitung"] }
     }
-    if (!(await apply(r.row_no, check))) return stopped()
+    if (!(await apply(r, check))) return stopped()
   }
   return { more: rows.length === CHECK_CHUNK, checked }
 }

@@ -40,6 +40,7 @@ import { buildGeraiStatus, firstShipmentSteps } from "../status/gerai"
 import { platformHostOf } from "../host/lookup"
 import { changePassword, confirmEmailChange, confirmPassword, listSessions, requestEmailChange, revokeSessions, updateProfile } from "../auth/account"
 import { templateCsv } from "@gx/domain/bulk"
+import { MASK_PRESETS } from "@gx/domain/masking"
 import { periodFromParams, previousOf, resolveCustom, resolvePreset, wibDay, type Period } from "@gx/domain/period"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { healRejectedKey } from "../do/gerai-vault/credentials/rotation"
@@ -1009,9 +1010,11 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const svc = await c.env.DB.prepare("SELECT service_code FROM courier_service_catalog WHERE service_code = ? AND is_active = 1").bind(serviceCode).first()
     if (!svc) throw new AppError(422, "INVALID_SERVICE", "Pilih ekspedisi untuk semua baris.", { serviceCode: "Pilih ekspedisi." })
     const codFeeMode = ["none", "buyer_bears_fee", "sender_bears_fee", "cod_all_in"].includes(String(b.codFeeMode)) ? String(b.codFeeMode) : "none"
-    const maskPreset = ["standar_gerai", "dropship_toko", "privasi_penerima_cod", "full_nama_gerai"].includes(String(b.maskPreset)) ? String(b.maskPreset) : "standar_gerai"
+    // An unknown preset is refused, never printed as Standar Gerai (the sender's own name).
+    const maskPreset = b.maskPreset === undefined ? "standar_gerai" : String(b.maskPreset)
+    if (!(MASK_PRESETS as readonly string[]).includes(maskPreset)) throw new AppError(422, "INVALID_PRESET", "Preset label tidak dikenal.", { maskPreset: "Preset label tidak dikenal." })
     const fileName = typeof b.fileName === "string" ? b.fileName.replace(/[^\w .()-]/g, "").slice(0, 80) || null : null
-    const r = await vaultFor(c.env, m.tenantId).bulkCreate(m.tenantId, { senderId: String(b.senderId ?? ""), source, fileName, maskPreset, codFeeMode, serviceCode, actorId: c.get("session").user.id }, rows)
+    const r = await vaultFor(c.env, m.tenantId).bulkCreate(m.tenantId, { senderId: String(b.senderId ?? ""), source, fileName, maskPreset, codFeeMode, serviceCode, actorId: c.get("session").user.id }, rows, await platformMasking(c))
     if (!r.ok) return vaultErr(r)
     c.executionCtx.waitUntil(enqueue(c.env, { kind: "check", tenant_id: m.tenantId, batch_id: r.value.id }))
     return ok({ id: r.value.id }, 201)

@@ -7,6 +7,7 @@ export interface BulkRow {
   raw: Record<string, string>
   recipient_name: string | null
   recipient_phone: string | null
+  area_id: string | null
   area_label: string | null
   area_text: string | null
   weight_gram: number | null

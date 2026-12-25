@@ -117,8 +117,10 @@ and recipients can be added in a Sheet without leaving the screen.
 
 For resellers who bring many parcels at once. One sender, one set of parcels, one counter payment.
 
-1. **Setup:** pick the sender (`Kontak › Pengirim`) and masking preset; optional default courier/service and COD mode
-   for all rows (a row may override).
+1. **Setup:** pick the sender (`Kontak › Pengirim`), the masking preset, and one courier service and COD mode for all
+   rows; no row chooses another courier or COD mode. The preset starts as in `Kiriman Satuan` (the gerai's default). The
+   server refuses the batch when the gerai does not offer the preset, when more rows than today's masking quota would
+   use it, when `Dropship Toko` has no shop name, or when the sender's WhatsApp is unverified; each refusal names its cause.
 2. **Rows:** add rows manually (destination search, recipient name/phone/address, weight in gram, item, COD amount),
    **or** `Unggah Excel/CSV`:
    - Template download is CSV (`GET /api/app/bulk/template.csv`; no `.xlsx` template exists) with Indonesian headers: `Nama Penerima`, `No HP`,
@@ -134,7 +136,9 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
      picker, never a guess.
 3. **Check:** the server quotes rows in batches through a Queue (respecting `PartnerQuotaDO`/provider limits), and the
    screen splits rows into tabs `Siap (n)` and `Perlu Diperbaiki (n)` with the reason per row (`Kecamatan tidak
-   ditemukan`, `Berat kosong`, `COD di luar batas`, `Kurir tidak melayani rute`). Rows are editable or removable inline.
+   ditemukan`, `Berat kosong`, `COD di luar batas`, `Kurir tidak melayani rute`). Rows are editable or removable inline, also when
+   `Siap`: an edit drops the row's quote, and the row is ready again only after a new area match and quote. An answer
+   computed from the row before the edit is dropped. While a ready row is being edited, `Buat n Kiriman` waits.
    Totals show ongkir, COD collected, fee COD, sender payable, and (owner only) margin.
    A row whose recipient already has such an INV (same rule as at the counter, §1.2 step 3; INVs of this batch left out)
    or repeats an earlier row's recipient phone carries a note, and the panel with `Buat n Kiriman` counts them. The marks
@@ -142,7 +146,9 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
 4. **Create:** `Buat n Kiriman` creates one `INV` per ready row inside `GeraiVaultDO` (each with its own slug and quote
    snapshot) and one `bulk_import_batches` record. Dispatch to Mengantar is **queued and serialized per seller** (spec
    04/ADR-0004: J&T Premium and SiCepat generate AWBs sequentially per account); the screen shows progress and never
-   blocks the counter. A quote that would expire within the batch's issuing time (20 per minute) plus 2 minutes is
+   blocks the counter. Rows still in `Perlu Diperbaiki` are not created: their number is stated next to `Buat n Kiriman`,
+   and afterwards they stay listed with their reasons and counted in the summary (`Tidak ikut dibuat n`), as do rows
+   refused while creating. The batch is closed for them; they need a new one. A quote that would expire within the batch's issuing time (20 per minute) plus 2 minutes is
    checked again before any INV is created. Rows that fail dispatch stay `Perlu Tindakan` with their cause (spec 09 §3.2–3.3); no blind retry. While the batch is `ready`, the panel with `Buat n Kiriman` carries the balance advice for its Non-COD rows.
    A gerai suspended meanwhile issues no further row: the batch stays `dispatching` with its rows unattempted, and
    opening it once the gerai is active again resumes it, at the latest 5 minutes after its last progress (TASK-770).

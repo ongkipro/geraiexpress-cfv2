@@ -12,14 +12,14 @@ const CSV = [
 ].join("\r\n")
 
 /** Signed-in gerai admin with a connected tenant and one sender (`Ibu Siti Nisa`). */
-async function seedMassal(context: BrowserContext, request: APIRequestContext) {
+async function seedMassal(context: BrowserContext, request: APIRequestContext, opts: { masking?: boolean } = {}) {
   const email = uniqueEmail("e2e-massal")
   const api = context.request
   const h = { origin: APP, "content-type": "application/json" }
   const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
   const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
   await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Massal", password: "massal-e2e-kuat-1" } })
-  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `m${Date.now().toString(36)}`, name: "Gerai Massal", connect: true } })).status()).toBe(201)
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `m${Date.now().toString(36)}`, name: "Gerai Massal", connect: true, ...opts } })).status()).toBe(201)
   await api.post(`${APP}/api/app/contacts/senders`, { headers: h, data: { name: "Ibu Siti Nisa", phone: "081234567890" } })
 }
 
@@ -121,6 +121,100 @@ test("Paket Massal: unggah CSV, perbaiki baris, buat, bayar; Cek Resi", async ({
   await page.getByRole("button", { name: "Cari", exact: true }).click()
   await expect(page.getByRole("heading", { name: "Resi ini bukan kiriman gerai Anda" })).toBeVisible()
   await expect(page.getByRole("link", { name: "J&T" })).toHaveAttribute("href", "https://jet.co.id/track")
+})
+
+// The label preset goes with the batch; a row can be repaired, edited or removed before creating; what is left out is named.
+test("Paket Massal: preset label, perbaiki kecamatan kosong, ubah dan hapus baris siap, baris tertinggal", async ({ page, context, request }) => {
+  test.setTimeout(120_000)
+  await seedMassal(context, request, { masking: true })
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const s = ((await (await api.get(`${APP}/api/app/contacts/senders`)).json()) as { data: { items: Array<{ id: string }> } }).data.items[0]!.id
+  expect((await api.post(`${APP}/api/app/contacts/senders/${s}`, { headers: h, data: { senderKind: "reseller_dropship", brandName: "TOKO HIJAB NISA", brandPhone: "081299990000" } })).status()).toBe(200)
+  expect((await api.post(`${APP}/api/app/contacts/senders/${s}/verify-wa`, { headers: h, data: {} })).status()).toBe(200)
+  expect((await api.post(`${APP}/api/app/settings/masking`, { headers: h, data: { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "dropship_toko" } })).status()).toBe(200)
+  const phone = page.viewportSize()!.width < 768
+  const shot = async (name: string) => {
+    if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${page.viewportSize()!.width}.png`, fullPage: true })
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
+  }
+
+  await page.goto(`${APP}/kasir/multi`)
+  await page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name: /TOKO HIJAB NISA/ }).click()
+  await expect(page.getByRole("radio", { name: "Dropship Toko" })).toHaveAttribute("aria-checked", "true")
+  await expect(page.getByText("Tercetak di label:").locator("..")).toContainText("TOKO HIJAB NISA")
+  await page.getByRole("radio", { name: "J&T Express" }).click()
+  const rows = [
+    CSV.split("\r\n")[0]!,
+    "Rina Kartika,0857-1234-8821,Jl. Tebet Barat No. 14,Tebet Barat,12810,Pakaian,1000,,,,,150000,",
+    "Dewi Lestari,081333334444,Jl. Tebet Barat No. 20,Tebet Barat,12810,Kaos,700,,,,,150000,",
+    "Agus Salim,081355556666,Jl. Tebet Barat No. 9,,,Kaos,700,,,,,150000,",
+    "Budi Santoso,081298765432,Jl. Tebet Barat No. 3,Tebet Barat,12810,Buku,500,10,,,,seratus,",
+    "Siti Aminah,,Jl. Tebet Barat No. 7,Tebet Barat,12810,Sepatu,900,,,,,150000,",
+  ]
+  await page.locator('input[type="file"]').setInputFiles({ name: "paket.csv", mimeType: "text/csv", buffer: Buffer.from(rows.join("\r\n")) })
+  await expect(page.getByText("paket.csv")).toBeVisible()
+  await shot("massal-preset")
+  const sent = page.waitForRequest((r) => r.method() === "POST" && new URL(r.url()).pathname === "/api/app/bulk")
+  await page.getByRole("button", { name: "Periksa Baris" }).click()
+  expect(((await sent).postDataJSON() as { maskPreset: string }).maskPreset).toBe("dropship_toko")
+  await expect(page.getByRole("tab", { name: "Siap (2)" })).toBeVisible({ timeout: 30_000 })
+  await expect(page.getByText(/^3 baris belum diperbaiki dan tidak ikut dibuat\./)).toBeVisible()
+
+  // An empty Kecamatan and a wrong size and value can be repaired.
+  await page.getByRole("tab", { name: "Perlu Diperbaiki (3)" }).click()
+  await shot("massal-perbaiki")
+  const row = (name: string) => page.getByRole("tabpanel").getByRole("listitem").filter({ hasText: name })
+  await expect(row("Agus Salim").getByText("Kecamatan tidak diisi")).toBeVisible()
+  await row("Agus Salim").getByLabel("Cari kecamatan tujuan").fill("Tebet")
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  await row("Agus Salim").getByRole("button", { name: "Simpan & Periksa" }).click()
+  await expect(page.getByRole("tab", { name: "Siap (3)" })).toBeVisible({ timeout: 30_000 })
+  await expect(row("Budi Santoso").getByText("Ukuran harus panjang, lebar, tinggi 1–300 cm")).toBeVisible()
+  await expect(row("Budi Santoso").getByText("Nilai barang tidak valid")).toBeVisible()
+  await row("Budi Santoso").getByLabel("Lebar (cm)").fill("10")
+  await row("Budi Santoso").getByLabel("Tinggi (cm)").fill("5")
+  await row("Budi Santoso").getByLabel("Nilai barang (Rp)").fill("100000")
+  await row("Budi Santoso").getByRole("button", { name: "Simpan & Periksa" }).click()
+  await expect(page.getByRole("tab", { name: "Siap (4)" })).toBeVisible({ timeout: 30_000 })
+
+  // A ready row: a new weight is priced again before the row is ready; another one is removed.
+  await page.getByRole("tab", { name: "Siap (4)" }).click()
+  const amount = async () => Number((await row("Rina Kartika").getByText(/^Rp/).first().textContent())!.replace(/\D/g, ""))
+  const before = await amount()
+  const edit = row("Rina Kartika").getByRole("button", { name: "Ubah baris 1" })
+  if (phone) for (const b of [edit, row("Rina Kartika").getByRole("button", { name: "Hapus baris 1" })]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await edit.click()
+  await expect(row("Rina Kartika").getByLabel("Cari kecamatan tujuan")).toHaveValue(/Tebet Barat/)
+  await page.getByRole("checkbox", { name: /Isi semua paket bukan barang terlarang/ }).check()
+  await expect(page.getByText("Simpan atau batalkan dulu perubahan baris 1.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Buat 4 Kiriman" })).toBeDisabled()
+  await row("Rina Kartika").getByLabel("Berat (gram)").fill("3000")
+  await shot("massal-ubah")
+  await row("Rina Kartika").getByRole("button", { name: "Simpan & Periksa" }).click()
+  await expect(page.getByRole("tab", { name: "Siap (4)" })).toBeVisible({ timeout: 30_000 })
+  await expect(row("Rina Kartika")).toContainText("3.000 g")
+  expect(await amount()).toBe(before * 3)
+  await row("Dewi Lestari").getByRole("button", { name: "Hapus baris 2" }).click()
+  await page.waitForTimeout(600) // `ConfirmButton` ignores a press within half a second of the first one.
+  await row("Dewi Lestari").getByRole("button", { name: "Ya, hapus baris 2" }).click()
+  await expect(page.getByRole("tab", { name: "Siap (3)" })).toBeVisible()
+  await expect(page.getByText("Dewi Lestari")).toHaveCount(0)
+
+  await expect(page.getByText(/^1 baris belum diperbaiki dan tidak ikut dibuat\./)).toBeVisible()
+  await shot("massal-siap")
+  await page.getByRole("button", { name: "Buat 3 Kiriman" }).click()
+  await expect(page.getByText("Terbit 3 · Tidak ikut dibuat 1", { exact: true })).toBeVisible({ timeout: 45_000 })
+  const left = page.getByRole("region", { name: "1 baris tidak ikut dibuat" })
+  await expect(left.getByRole("listitem")).toContainText("Siti Aminah")
+  await expect(left.getByText("No HP tidak valid")).toBeVisible()
+  await shot("massal-selesai")
+
+  // The INV prints the reseller's shop, not the sender's own name or number.
+  const inv = (await page.getByRole("link", { name: /^INV / }).first().textContent())!.replace("INV", "").trim().toLowerCase()
+  const detail = await (await api.get(`${APP}/api/app/shipments/${inv}`)).text()
+  expect(detail).toContain("TOKO HIJAB NISA")
+  expect(detail).not.toMatch(/Ibu Siti Nisa|081234567890/)
 })
 
 // A file uploaded twice: marked per row and counted beside the button, still creatable; the counter names the INV too.

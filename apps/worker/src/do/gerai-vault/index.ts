@@ -21,7 +21,7 @@ import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type Noti
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, updateRecipient, updateSender, usableSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
 import { contactPhone, eraseContact, moveRisk, publishRisk, type ContactKind, type PhoneKey } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
-import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
+import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, NO_BRAND, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type AccessCode, type CauseFields, type PayRead } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
@@ -46,7 +46,7 @@ import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./
 import { changeCondition as changeReturnCondition, closeElsewhere, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, RETURN_OFF_ACTION, returnRecord, returnsElsewhereHint, type Condition, type ReturnError, type ReturnRecord } from "./returns"
 import { BILLED_GRAM_SQL, bucketCounts, claimUnfiled, closeClaim, courierCancel, expireClaims, isReportedLost, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
-import { claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
+import { checkPreset, claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
 import type { MaskPreset } from "@gx/domain/masking"
 import type { LabelData, LabelFormat } from "@gx/thermal-print"
@@ -4003,7 +4003,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   // ---- Paket Massal, Riwayat Massal, Cek Resi (TASK-308) ---------------------------------------------------------
 
-  async bulkCreate(tenantId: string, p: { senderId: string; source: "manual" | "csv"; fileName: string | null; maskPreset: string; codFeeMode: string; serviceCode: string; actorId: string }, rows: Array<{ raw: Record<string, string>; valid: ValidRow | null; errors: string[] }>): Promise<{ ok: true; value: { id: string } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
+  async bulkCreate(tenantId: string, p: { senderId: string; source: "manual" | "csv"; fileName: string | null; maskPreset: string; codFeeMode: string; serviceCode: string; actorId: string }, rows: Array<{ raw: Record<string, string>; valid: ValidRow | null; errors: string[] }>, platform: Platform = { maskingEnabled: false, dailyQuota: null }): Promise<{ ok: true; value: { id: string } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
@@ -4011,9 +4011,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!sender || sender.is_archived) return { ok: false, error: { status: 422, code: "INVALID_SENDER", message: "Pilih pengirim dari Kontak.", fields: { senderId: "Pilih pengirim dari Kontak." } } }
     // COD rows (a CSV row with a COD amount becomes COD even when the batch default is Non-COD) and masked labels
     // need a verified sender WhatsApp — refuse up front instead of failing every row at dispatch.
-    const needsVerified = p.codFeeMode !== "none" || p.maskPreset !== "standar_gerai" || rows.some((r) => (r.valid?.codGoodsIdr ?? 0) > 0)
-    if (needsVerified && !sender.wa_verified_at) return { ok: false, error: { status: 422, code: "SENDER_NOT_VERIFIED", message: "Kiriman COD butuh WhatsApp pengirim yang sudah diverifikasi.", fields: { senderId: "Verifikasi WhatsApp pengirim dulu." } } }
     const now = Date.now()
+    const cod = p.codFeeMode !== "none" || rows.some((r) => (r.valid?.codGoodsIdr ?? 0) > 0)
+    const masked = p.maskPreset !== "standar_gerai"
+    const preset = checkPreset(sql, platform, p.maskPreset as MaskPreset, sender.sender_kind === "reseller_dropship", rows.length, now)
+    if (!preset.ok) return { ok: false, error: { status: preset.status, code: preset.code, message: preset.message, fields: { maskPreset: preset.message } } }
+    if (p.maskPreset === "dropship_toko" && !sender.display_brand_name) return { ok: false, error: { status: 422, code: "BRAND_REQUIRED", message: NO_BRAND, fields: { maskPreset: NO_BRAND } } }
+    if ((cod || masked) && !sender.wa_verified_at) return { ok: false, error: { status: 422, code: "SENDER_NOT_VERIFIED", message: cod ? "Kiriman COD butuh WhatsApp pengirim yang sudah diverifikasi." : "Label masking butuh WhatsApp pengirim yang sudah diverifikasi.", fields: { senderId: "Verifikasi WhatsApp pengirim dulu." } } }
     const b = this.ctx.storage.transactionSync(() => createBatch(sql, tenantId, p, rows, now))
     this.ctx.storage.transactionSync(() => this.audit(tenantId, now, "user", p.actorId, "bulk.create", { batchId: b.id, rows: rows.length, source: p.source }))
     return { ok: true, value: { id: b.id } }
@@ -4098,10 +4102,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: { codFeeMode: b.cod_fee_mode, serviceCode: b.service_code, rows } }
   }
 
-  async bulkApplyCheck(tenantId: string, batchId: string, rowNo: number, check: RowCheck): Promise<VaultResult<boolean>> {
+  /** `seen` is the row this answer was computed from: an answer about a row edited meanwhile is dropped. */
+  async bulkApplyCheck(tenantId: string, batchId: string, rowNo: number, check: RowCheck, seen: Pick<BulkRow, "raw_json" | "area_id">): Promise<VaultResult<boolean>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    this.ctx.storage.transactionSync(() => applyCheck(this.ctx.storage.sql, batchId, rowNo, check, Date.now()))
+    this.ctx.storage.transactionSync(() => applyCheck(this.ctx.storage.sql, batchId, rowNo, check, seen, Date.now()))
     return { ok: true, value: true }
   }
 
@@ -4180,6 +4185,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         createdSlugs.push({ slug, amount: spendAmount(snap) })
         created++
       }
+      // The rows that just moved to `needs_fix` count at once, so the batch is not left `ready` without a ready row.
+      if (created === 0) refreshCounts(sql, batchId, now)
       if (created === 0) return { ok: false, error: { status: 409, code: "NOTHING_READY", message: "Tidak ada baris yang siap dibuat." } }
       // An API key spends its daily cap for the whole batch in this same transaction: all rows or nothing (a throw
       // rolls back every INV created above). Concurrent commits cannot both pass: the batch leaves `ready` here.

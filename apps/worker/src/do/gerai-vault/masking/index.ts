@@ -69,17 +69,28 @@ export function maskingState(sql: SqlStorage, platform: Platform, now: number) {
   return { presets: offeredPresets(s), defaultPreset: effectiveDefault(s), maskRecipientOnCod: s.maskRecipientOnCod, quotaLeft: left, quotaExhausted: left === 0, killSwitchOff: !platform.maskingEnabled }
 }
 
+export type PresetCheck = { ok: true } | { ok: false; status: number; code: string; message: string }
+
+/** Whether `parcels` more sends may use the preset now: offered by the gerai and, when sender-masked, within today's quota. Counts nothing. */
+export function checkPreset(sql: SqlStorage, platform: Platform, preset: MaskPreset, senderIsReseller: boolean, parcels: number, now: number): PresetCheck {
+  const s = readSettings(sql, platform)
+  if (!offeredPresets(s).includes(preset)) return { ok: false, status: 422, code: "MASKING_NOT_OFFERED", message: "Preset label ini tidak aktif di gerai. Pilih Standar Gerai." }
+  if (!isSenderMasked(preset, senderIsReseller)) return { ok: true }
+  if (platform.dailyQuota !== null) {
+    const left = platform.dailyQuota - usedToday(sql, now)
+    if (left <= 0) return { ok: false, status: 422, code: "MASKING_QUOTA_EXCEEDED", message: "Kuota masking hari ini habis. Ganti ke Standar Gerai untuk melanjutkan." }
+    if (parcels > left) return { ok: false, status: 422, code: "MASKING_QUOTA_EXCEEDED", message: `Kuota masking hari ini tersisa ${left}, sedangkan Paket Massal ini berisi ${parcels} baris. Kurangi barisnya atau pilih Standar Gerai.` }
+  }
+  return { ok: true }
+}
+
 /**
  * Validates the preset at issue (ADR-0005): must be offered now; a sender-masked send needs quota left and is counted
  * here (inside the issue transaction). Never a silent fallback.
  */
-export function claimPreset(sql: SqlStorage, platform: Platform, preset: MaskPreset, senderIsReseller: boolean, now: number): { ok: true } | { ok: false; status: number; code: string; message: string } {
-  const s = readSettings(sql, platform)
-  if (!offeredPresets(s).includes(preset)) return { ok: false, status: 422, code: "MASKING_NOT_OFFERED", message: "Preset label ini tidak aktif di gerai. Pilih Standar Gerai." }
-  if (!isSenderMasked(preset, senderIsReseller)) return { ok: true }
-  if (platform.dailyQuota !== null && usedToday(sql, now) >= platform.dailyQuota) {
-    return { ok: false, status: 422, code: "MASKING_QUOTA_EXCEEDED", message: "Kuota masking hari ini habis. Ganti ke Standar Gerai untuk melanjutkan." }
-  }
+export function claimPreset(sql: SqlStorage, platform: Platform, preset: MaskPreset, senderIsReseller: boolean, now: number): PresetCheck {
+  const c = checkPreset(sql, platform, preset, senderIsReseller, 1, now)
+  if (!c.ok || !isSenderMasked(preset, senderIsReseller)) return c
   sql.exec("INSERT INTO masking_usage (wib_day, count) VALUES (?, 1) ON CONFLICT(wib_day) DO UPDATE SET count = count + 1", wibDay(now))
   return { ok: true }
 }
