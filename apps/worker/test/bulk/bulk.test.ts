@@ -249,6 +249,15 @@ describe("Paket Massal", () => {
       expect(await visit(t)).toEqual([])
     })
 
+    it("a second answer for a row that is already settled does not count as progress", async () => {
+      const t = await checkoutGerai("massaljawabdua")
+      const id = await seedBatch(t)
+      expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
+      await still(t, id, 5)
+      expect(await t.vault.bulkApplyCheck(t.tenantId, id, 1, { kind: "needs_fix", errors: ["Kecamatan tidak ditemukan"] })).toMatchObject({ ok: true })
+      expect(await visit(t)).toHaveLength(1)
+    })
+
     it("the screen's claim keeps the schedule out as well; the check step is resumed the same way", async () => {
       const t = await checkoutGerai("massalcekhilang")
       const made = await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source: "csv", fileName: null, maskPreset: "standar_gerai", codFeeMode: "none", serviceCode: "JT", actorId: t.userId }, parseRows({ csv: CSV }).rows)

@@ -207,6 +207,8 @@ export type RowCheck =
   | { kind: "needs_fix"; errors: string[]; candidates?: Array<{ id: string; label: string }> }
 
 export function applyCheck(sql: SqlStorage, batchId: string, rowNo: number, c: RowCheck, now: number): void {
+  // A second answer for the same row (a message delivered twice) settles nothing: the batch did not move.
+  if (!sql.exec("SELECT 1 FROM bulk_import_rows WHERE batch_id = ? AND row_no = ? AND state = 'pending'", batchId, rowNo).toArray().length) return
   if (c.kind === "ready") {
     sql.exec(
       `UPDATE bulk_import_rows SET state = 'ready', errors_json = NULL, candidates_json = NULL, area_id = ?, area_label = ?, service_code = ?, publish_shipping_idr = ?, cod_fee_idr = ?,
