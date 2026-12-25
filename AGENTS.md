@@ -30,7 +30,7 @@ removes or moves a module, `codemap --changed <base>` then `codemap --check`.
 3. **Exact Integer Money, Gram Weights, & Dual-Book Financial Precision:**
    - Store all money as **integer Rupiah (`_idr`)**, all weights as **integer grams (`_gram`, default `1000`)**, and all percentage rates as **integer basis points (`_bps`, `10000 bps = 100%`)**. Floating-point money or stored float weights are forbidden.
    - Preserve `NULL` (unknown/unverified) as distinct from `0`. Never hard-code historical courier tariffs or COD fee percentages as universal truths.
-   - Separate **Local Counter Cash Book** (what walk-in senders paid at the desk) from **Mengantar Seller Mirror Book** (synced from Mengantar `GET /invoices`, `GET /order`, and `GET /batch`). Never claim an estimated figure is provider-settled until matched against a Mengantar record.
+   - Separate **Local Counter Cash Book** (what walk-in senders paid at the desk) from **Mengantar Seller Mirror Book** (synced from Mengantar `GET /invoices` and `GET /order`). Never claim an estimated figure is provider-settled until matched against a Mengantar record.
    - Route all balance-affecting dispatches (`POST /order`, `POST /order/pay-unpaid`, `DELETE /order`), `INV` slug allocation, shift close, and API key rotation through the tenant's **`GeraiVaultDO`** with an `idempotency_key`.
 4. **Role Projection & Super Admin Non-Impersonation:**
    - Strip seller net shipping cost, discount bps, spread/margin, and Mengantar account balance from **server API responses** for `cashier` roles — CSS hiding is insufficient.

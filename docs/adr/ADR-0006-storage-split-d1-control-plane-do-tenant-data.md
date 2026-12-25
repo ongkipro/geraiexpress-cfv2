@@ -6,9 +6,10 @@
 
 ## Context
 
-ADR-0001 put every relational table in one Cloudflare D1 database. Cloudflare's D1 limits page (last updated
-2026-10-30) states a **10 GB maximum per database on Workers Paid that "cannot be further increased"**, 1,000 queries
-per Worker invocation, and that a Worker reaches a database only through a static binding (a database created after
+ADR-0001 put every relational table in one Cloudflare D1 database. Cloudflare's D1 limits page (read again
+2026-12-25) states a **10 GB maximum per database on Workers Paid that "cannot be further increased"**, 10,000 queries
+per Worker invocation by default, configurable up to 10 million (1,000 on the Free plan; a `db.batch()` counts as one;
+earlier versions of this ADR said 1,000, and the decision does not rest on this number), and that a Worker reaches a database only through a static binding (a database created after
 deploy needs a redeploy). The Durable Objects limits page (last updated 2026-11-13) gives a SQLite-backed object
 **10 GB of its own**, unlimited objects per account, an 8 MB maximum row and a soft limit of about 1,000 requests per
 second per object.
