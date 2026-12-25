@@ -8,7 +8,7 @@ import { isQuoteDrift } from "@gx/domain/money"
 import { redactString } from "@gx/telemetry"
 import { type CreateOrderInput, type OrderItem, type PickupVolume } from "@gx/mengantar-sdk"
 import { readShipment, setDispatchStatus, setTimer, markIssued, type ShipmentRow } from "../status"
-import { readRecipient, readSender, type RecipientRow, type SenderRow } from "../contacts"
+import { usableRecipient, usableSender, type RecipientRow, type SenderRow } from "../contacts"
 import { ACCESS_COPY, isAccessCode, REJECTED_PREFIX, UNRECOGNIZED_COPY } from "./cause"
 
 export type DispatchError = { status: number; code: string; message: string; fields?: Record<string, string> }
@@ -117,7 +117,7 @@ export function recentInvs(sql: SqlStorage, senderId: string, recipientId: strin
   return sql
     .exec<{ slug: string }>(
       `SELECT s.slug FROM recipient_contacts c CROSS JOIN shipments s ON s.recipient_contact_id = c.id
-       WHERE c.phone = (SELECT phone FROM recipient_contacts WHERE id = ?) AND ${RECENT_INV} ORDER BY s.created_at DESC LIMIT 3`,
+       WHERE c.phone = (SELECT phone FROM recipient_contacts WHERE id = ?) AND c.phone != '' AND ${RECENT_INV} ORDER BY s.created_at DESC LIMIT 3`,
       recipientId,
       now - RECENT_INV_MS,
       senderId,
@@ -131,7 +131,7 @@ export function recentInvsOfBatch(sql: SqlStorage, batchId: string, senderId: st
   const rows = sql
     .exec<{ row_no: number; slug: string; at: number }>(
       `SELECT r.row_no, s.slug, MAX(s.created_at) AS at FROM bulk_import_rows r CROSS JOIN recipient_contacts c ON c.phone = r.recipient_phone CROSS JOIN shipments s ON s.recipient_contact_id = c.id
-       WHERE r.batch_id = ? AND r.state IN ('pending','needs_fix','ready') AND s.bulk_batch_id IS NOT ? AND ${RECENT_INV} GROUP BY r.row_no`,
+       WHERE r.batch_id = ? AND r.state IN ('pending','needs_fix','ready') AND s.bulk_batch_id IS NOT ? AND c.phone != '' AND ${RECENT_INV} GROUP BY r.row_no`,
       batchId,
       batchId,
       now - RECENT_INV_MS,
@@ -147,9 +147,9 @@ export function setParties(sql: SqlStorage, slug: string, p: { senderId?: unknow
   if (!s) return { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." }
   if (s.dispatch_state !== "draft" && s.dispatch_state !== "failed") return { status: 409, code: "ALREADY_ISSUED", message: "Kiriman sudah diproses; data tidak bisa diubah." }
   const fields: Record<string, string> = {}
-  const sender = typeof p.senderId === "string" ? readSender(sql, p.senderId) : null
+  const sender = typeof p.senderId === "string" ? usableSender(sql, p.senderId) : null
   if (p.senderId !== undefined && !sender) fields.senderId = "Pilih pengirim dari Kontak."
-  const recipient = typeof p.recipientId === "string" ? readRecipient(sql, p.recipientId) : null
+  const recipient = typeof p.recipientId === "string" ? usableRecipient(sql, p.recipientId) : null
   if (p.recipientId !== undefined && !recipient) fields.recipientId = "Pilih penerima dari Kontak."
   // DEC-251 Sol R2-1: the recipient must live in the quoted district — checked here, before any counter payment, so a
   // recipient whose area changed while the quote was being frozen is refused at `/parties`, not after the money.
@@ -196,8 +196,8 @@ export function readyToDispatch(sql: SqlStorage, slug: string, now: number): { o
   const q = latestQuote(sql, slug)
   if (!q) return { ok: false, error: { status: 409, code: "NO_QUOTE", message: "Ongkir belum dihitung." } }
   if (q.expires_at < now) return { ok: false, error: { status: 409, code: "QUOTE_EXPIRED", message: "Ongkir sudah kedaluwarsa. Cek ongkir lagi." } }
-  const sender = s.sender_contact_id ? readSender(sql, String(s.sender_contact_id)) : null
-  const recipient = s.recipient_contact_id ? readRecipient(sql, String(s.recipient_contact_id)) : null
+  const sender = s.sender_contact_id ? usableSender(sql, String(s.sender_contact_id)) : null
+  const recipient = s.recipient_contact_id ? usableRecipient(sql, String(s.recipient_contact_id)) : null
   const fields: Record<string, string> = {}
   if (!sender) fields.senderId = "Pilih pengirim."
   if (!recipient) fields.recipientId = "Pilih penerima."

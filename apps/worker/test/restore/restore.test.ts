@@ -565,6 +565,34 @@ describe("repair and release", () => {
     expect(await d1()).toEqual({ d: 2, r: 0, v: 5 })
   })
 
+  it("personal data erased after the restore point stays erased, and its phone stays out of D1", async () => {
+    const t = await checkoutGerai("plhiam")
+    const admin = await superAdmin("pribadi@pulih.test")
+    const flush = () => runInDurableObject(t.vault, (i: GeraiVaultDO) => i.flushOutbox(Date.now() + 1000))
+    await t.vault.recordRecipientCodOutcome(t.tenantId, t.recipient, "delivered")
+    await flush()
+    // At the restore point a count of this phone still waits for its retry.
+    await rows(t.tenantId, "INSERT INTO outbox (topic, entity_key, version, payload_json, attempts, next_attempt_at, created_at) VALUES ('recipient_risk_index', ?, 2, '{\"delivered_count\":1}', 1, ?, 1) RETURNING id", (await env.DB.prepare("SELECT phone_hmac AS k FROM recipient_risk_index WHERE tenant_id = ?").bind(t.tenantId).first<{ k: string }>())!.k, Date.now() + 3_600_000)
+    const pitr = await fakePitr(t.tenantId)
+    await pause()
+    const at = await pitr.mark()
+    await pause()
+    for (const [kind, id] of [["senders", t.sender], ["recipients", t.recipient]] as const) {
+      expect((await post(`/contacts/${kind}/${id}/archive`, t.cookie, {})).status).toBe(200)
+      expect((await post(`/contacts/${kind}/${id}/erase`, t.cookie, {})).status).toBe(200)
+    }
+    await flush()
+    await holdAndRestore(admin, t, "plhiam", at)
+    expect(await rows(t.tenantId, "SELECT true_name FROM sender_contacts")).toEqual([{ true_name: "Ibu Siti" }])
+    expect(await restoreCall(admin, "plhiam", "repair")).toMatchObject({ data: { state: "repaired" } })
+    expect(await rows(t.tenantId, "SELECT true_name, true_phone, is_archived FROM sender_contacts")).toEqual([{ true_name: "Data dihapus", true_phone: "", is_archived: 1 }])
+    expect(await rows(t.tenantId, "SELECT name, phone, street_address, cod_delivered_count FROM recipient_contacts")).toEqual([{ name: "Data dihapus", phone: "", street_address: "", cod_delivered_count: 1 }])
+    expect((await restoreCall(admin, "plhiam", "release")).status).toBe(200)
+    await flush()
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.flushOutbox(Date.now() + 7_200_000))
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM recipient_risk_index WHERE tenant_id = ?").bind(t.tenantId).first()).toEqual({ n: 0 })
+  })
+
   it("Paket Massal rows issued after the restore point are not offered or sent again", async () => {
     const t = await checkoutGerai("plhmassal")
     const admin = await superAdmin("massal@pulih.test")

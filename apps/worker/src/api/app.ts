@@ -1419,6 +1419,15 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (((v.kind === "sender" || v.kind === "recipient") && !v.item) || (v.kind === "contact_history" && !v.found)) throw new AppError(404, "CONTACT_NOT_FOUND", "Kontak tidak ditemukan.")
     return ok(projectFor(m.role, v), status)
   }
+  // `Hapus Data Pribadi` (IAM-11): irreversible, so only an archived contact with nothing left to do, and only the owner.
+  const erase = async (c: AppCtx, kind: "sender" | "recipient") => {
+    const m = c.get("membership")!
+    const r = await vaultFor(c.env, m.tenantId).eraseContact(m.tenantId, kind, c.req.param("id") ?? "", c.get("session").user.id)
+    if (!r.ok) return vaultErr(r)
+    return ok({ erased: true, already: r.value.already })
+  }
+  /** `jenis=arsip`: the owner's list of archived contacts; for a Kasir it is the normal list. */
+  const archivedOf = (c: AppCtx) => c.req.query("jenis") === "arsip" && c.get("membership")!.role === "gerai_admin"
   const filterOf = (x: string | undefined) => (x === "walk_in" || x === "reseller_dropship" ? x : "all")
   const pageParam = (c: AppCtx) => {
     const n = Number(c.req.query("page"))
@@ -1428,19 +1437,21 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const n = Number(c.req.query("limit"))
     return Number.isFinite(n) && n >= 1 ? Math.min(200, Math.floor(n)) : fallback
   }
-  r("GET", "/contacts/senders", "app_member", "role", (c) => contacts(c, { op: "list_senders", q: (c.req.query("q") ?? "").slice(0, 60), filter: filterOf(c.req.query("jenis")), page: pageParam(c), limit: limitParam(c, c.req.query("page") ? 20 : 50) }))
+  r("GET", "/contacts/senders", "app_member", "role", (c) => contacts(c, { op: "list_senders", q: (c.req.query("q") ?? "").slice(0, 60), filter: filterOf(c.req.query("jenis")), archived: archivedOf(c), page: pageParam(c), limit: limitParam(c, c.req.query("page") ? 20 : 50) }))
   r("GET", "/contacts/senders/:id", "app_member", "role", (c) => contacts(c, { op: "get_sender", id: c.req.param("id") ?? "" }))
   r("GET", "/contacts/senders/:id/shipments", "app_member", "role", (c) => contacts(c, { op: "sender_history", id: c.req.param("id") ?? "", page: pageParam(c), limit: limitParam(c, 20) }))
   r("POST", "/contacts/senders", "app_member", "role", async (c) => contacts(c, { op: "create_sender", input: (await body(c)) as SenderInput }, 201))
   r("POST", "/contacts/senders/:id", "app_member", "role", async (c) => contacts(c, { op: "update_sender", id: c.req.param("id") ?? "", input: (await body(c)) as SenderInput }))
   r("POST", "/contacts/senders/:id/verify-wa", "app_member", "role", (c) => contacts(c, { op: "verify_wa", id: c.req.param("id") ?? "" }))
   r("POST", "/contacts/senders/:id/archive", "app_owner", "role", (c) => contacts(c, { op: "archive", contact: "sender", id: c.req.param("id") ?? "" }))
-  r("GET", "/contacts/recipients", "app_member", "role", (c) => contacts(c, { op: "list_recipients", q: (c.req.query("q") ?? "").slice(0, 60), page: pageParam(c), limit: limitParam(c, c.req.query("page") ? 20 : 50) }))
+  r("POST", "/contacts/senders/:id/erase", "app_owner", "role", (c) => erase(c, "sender"))
+  r("GET", "/contacts/recipients", "app_member", "role", (c) => contacts(c, { op: "list_recipients", q: (c.req.query("q") ?? "").slice(0, 60), archived: archivedOf(c), page: pageParam(c), limit: limitParam(c, c.req.query("page") ? 20 : 50) }))
   r("GET", "/contacts/recipients/:id", "app_member", "role", (c) => contacts(c, { op: "get_recipient", id: c.req.param("id") ?? "" }))
   r("GET", "/contacts/recipients/:id/shipments", "app_member", "role", (c) => contacts(c, { op: "recipient_history", id: c.req.param("id") ?? "", page: pageParam(c), limit: limitParam(c, 20) }))
   r("POST", "/contacts/recipients", "app_member", "role", async (c) => contacts(c, { op: "create_recipient", input: (await body(c)) as RecipientInput }, 201))
   r("POST", "/contacts/recipients/:id", "app_member", "role", async (c) => contacts(c, { op: "update_recipient", id: c.req.param("id") ?? "", input: (await body(c)) as RecipientInput }))
   r("POST", "/contacts/recipients/:id/archive", "app_owner", "role", (c) => contacts(c, { op: "archive", contact: "recipient", id: c.req.param("id") ?? "" }))
+  r("POST", "/contacts/recipients/:id/erase", "app_owner", "role", (c) => erase(c, "recipient"))
   r("GET", "/contacts/risk-badge", "app_member", "role", (c) => contacts(c, { op: "badge", phone: c.req.query("phone") ?? "" }))
   // A new parcel for a recipient who already has an INV from the last 24 hours: the counter shows it, nothing is blocked.
   r("GET", "/contacts/recent-inv", "app_member", "role", (c) => contacts(c, { op: "recent_inv", senderId: c.req.query("pengirim") ?? "", recipientId: c.req.query("penerima") ?? "" }))
