@@ -4,7 +4,7 @@
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
+import { mockCreated, mockFaults, mockScan, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { appGet } from "../webhooks/helpers"
 import { recordCustody, recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { mapMengantarCategory } from "@gx/domain/status"
@@ -221,6 +221,32 @@ describe("Penjemputan gagal (ORDER-06)", () => {
     // The status mapping stays (DEC-261).
     expect(new Set(rows.map((r) => r.status))).toEqual(new Set(["ready_for_pickup"]))
     expect((await queue(other.cookie)).flatMap((g) => g.pickup_failed)).toEqual([])
+  })
+
+  it("polled news: the order's own status names the newest scan, also for couriers that send their own codes or none", async () => {
+    const t = await checkoutGerai("jemputpoll")
+    const base = Date.now()
+    const wib = (at: number) => new Date(at + 7 * 3600_000).toISOString().replace(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}).*$/, "$3-$2-$1 $4")
+    const order = async (service: string) => {
+      const { slug, awb } = await issue(t, { service })
+      return { slug, order: [...mockCreated.values()].find((o) => o.cnote_no === awb)! }
+    }
+    const news = (o: { order: { status: string; courier: string; history: unknown[] } }, category: string, at: number, scan = true) => {
+      Object.assign(o.order, { status: category, statusCategory: category })
+      if (scan) o.order.history.push(mockScan(o.order.courier, category, wib(at)))
+    }
+    const [jne, idx, sicepat, silent] = [await order("JNE"), await order("iDexpress"), await order("SiCepat"), await order("SiCepat")]
+    news(jne, "PICKUP FAILED", base + 10 * 60_000)
+    news(idx, "PICKUP FAILED", base + 10 * 60_000)
+    news(sicepat, "PICKUP_FAILED_API", base + 10 * 60_000)
+    // The order's status changed without a scan: nothing says when, so the list says nothing.
+    news(silent, "PICKUP FAILED", base, false)
+    await t.vault.pollStatus(t.tenantId, base + 15 * 60_000)
+    expect((await chips(t.cookie)).map((r) => r.slug).sort()).toEqual([jne.slug, idx.slug, sicepat.slug].sort())
+    // JNE took a new booking.
+    news(jne, "PENDING PICKUP", base + 20 * 60_000)
+    await t.vault.pollStatus(t.tenantId, base + 25 * 60_000)
+    expect((await chips(t.cookie)).map((r) => r.slug).sort()).toEqual([idx.slug, sicepat.slug].sort())
   })
 
   it("an event without a category is no news; the handover clears it", async () => {

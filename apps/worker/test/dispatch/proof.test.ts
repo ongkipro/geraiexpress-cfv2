@@ -24,7 +24,8 @@ const proofs = async (r: Response) => ((await r.json()) as { data: { proofs: Pro
 const move = (t: T, slug: string, category: string) =>
   runInDurableObject(t.vault, (_i, s) => void recordProviderObservation(s.storage.sql, { slug, eventKey: `${category}-${slug}`, source: "webhook", rawCategory: category, mapped: mapMengantarCategory(category), eventAt: Date.now() + 60_000, eventAtText: null }, Date.now()))
 async function issued(t: T, serviceCode?: string) {
-  const slug = await readyInv(t, serviceCode ? { serviceCode } : {})
+  // SPX takes a Non-COD parcel only with its goods value.
+  const slug = await readyInv(t, serviceCode ? { serviceCode, ...(serviceCode === "spx" ? { declaredValueIdr: 100_000 } : {}) } : {})
   await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `pf-${slug}`)
   await post(`/shipments/${slug}/dispatch`, t.cookie, {})
   const order = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ o: string }>("SELECT mengantar_order_code AS o FROM shipments WHERE slug = ?", slug).one().o)
@@ -126,11 +127,13 @@ describe("separate return address (ORDER-09)", () => {
     return { slug, before }
   }
 
-  it("true on a courier that uses it → the detail says so; the snapshot gains that one key and never the address", async () => {
+  it("true on the four couriers that use it → the detail says so; the snapshot gains that one key and never the address", async () => {
     const t = await checkoutGerai("returlain")
-    const { slug, before } = await returning(t, "SiCepat", true)
-    expect(await elsewhere(t, slug)).toBe(true)
-    expect(await snapshot(t, slug)).toEqual({ ...before, isReturnAddressDifferent: true })
+    for (const courier of ["JNE", "SiCepat", "Sap", "spx"]) {
+      const { slug, before } = await returning(t, courier, true)
+      expect([courier, await elsewhere(t, slug)]).toEqual([courier, true])
+      expect(await snapshot(t, slug)).toEqual({ ...before, isReturnAddressDifferent: true })
+    }
     expect(await everything(t)).not.toMatch(/Gudang Retur Contoh|Jl\. Retur Contoh/)
   })
 
