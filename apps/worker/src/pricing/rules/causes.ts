@@ -14,6 +14,7 @@ export interface CauseInput {
   onboarding_state: string | null
   assigned_bps: number
   observed_bps: number | null
+  /** Regular services only: a cargo discount is read without the promo, so a gap of the same size is a real one. */
   extra_promo_bps: number | null
 }
 
@@ -38,7 +39,7 @@ export const OPEN_RULES = `tenant_discount_rules r
   JOIN tenants t ON t.id = r.tenant_id AND t.status = 'active' AND t.id != '${DEMO_TENANT_ID}'
   JOIN courier_service_catalog c ON c.service_code = r.service_code AND c.is_active = 1
   LEFT JOIN tenant_onboarding o ON o.tenant_id = r.tenant_id
-  LEFT JOIN partner_discount_schedule p ON p.courier_code = r.courier_code
+  LEFT JOIN partner_discount_schedule p ON p.courier_code = r.courier_code AND r.service_class = 'regular'
   WHERE r.apply_channel = 'mengantar_team' AND r.verification_state != 'sesuai'`
 
 export type CauseCounts = Record<DiscountCause, number>

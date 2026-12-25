@@ -117,7 +117,7 @@ export async function listRules(env: Env, tenantId: string) {
     applySlaMinutes: policy.applySlaMinutes,
     items: rows.results.map((r) => ({
       ...r,
-      cause: causeOf({ ...r, extra_promo_bps: schedules.get(r.courier_code)?.extraPromoBps ?? null }),
+      cause: causeOf({ ...r, extra_promo_bps: r.service_class === "regular" ? (schedules.get(r.courier_code)?.extraPromoBps ?? null) : null }),
       band: bandForCourier(bands.get(r.courier_code), policy),
       schedule: schedules.get(r.courier_code) ?? null,
     })),

@@ -86,12 +86,13 @@ This specification defines exact integer arithmetic for weights, customer tariff
   Observations are always recorded as-is; a state never rewrites provider data.
 - **Cause of an open rule** (`discountCause`, `pricing/rules/causes.ts`; read-only, first match wins): `akun_sendiri`
   (`byok_connected`) → `belum_terhubung` (any state except `connected`) → `belum_terbaca` (`observed_bps` NULL) →
-  `promo_ekstra` (observed − assigned equals the courier's `extra_promo_bps`, above 0, within 1 bp) → `lebih_rendah` →
-  `lebih_tinggi` → `menunggu_cek` (equal, not verified yet). `promo_ekstra`, `akun_sendiri` and `menunggu_cek` are not
-  work. One count (`discountCounts`: active gerai, active services, never the demo gerai) feeds Ringkasan, Kesehatan,
-  Pengawasan, `Tarif` and `discount_overdue`, so a figure equals the list it opens.
+  `promo_ekstra` (regular services only: observed − assigned equals the courier's `extra_promo_bps`, above 0, within 1
+  bp) → `lebih_rendah` → `lebih_tinggi` → `menunggu_cek` (equal, not verified yet). `promo_ekstra`, `akun_sendiri` and
+  `menunggu_cek` are not work. One count (`discountCounts`: active gerai, active services, never the demo gerai) feeds
+  Ringkasan, Kesehatan, Pengawasan, `Tarif` and `discount_overdue`, so a figure equals the list it opens.
 - **Request to Mengantar:** only `lebih_rendah` and `lebih_tinggi` can be asked for; the prepared message holds the unsent
-  `lebih_rendah` rows, a `lebih_tinggi` row only when picked. `Tandai Sudah Dikirim` (`owner_recent` + reason) sets
+  `lebih_rendah` rows (of the search, when one is typed), a `lebih_tinggi` row only when picked. After the TOTP step-up
+  only the picked rows that are still open come back. `Tandai Sudah Dikirim` (`owner_recent` + reason) sets
   `request_sent_at`, `resend: true` renews it, and the audit row names the rules really marked (at most 500 a request).
   `request_sent_at` is cleared when a rule becomes `Sesuai` and when a `Sesuai` rule drifts.
 - **Alert:** a change of state only leaves `alerted_at` NULL; after each verifier run one `discount_selisih` covers all

@@ -6,6 +6,8 @@ import { hostCache } from "../../src/host/lookup"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { mockDiscountBps, mockDiscountExtraBps, mockFaults, mockUnsupported, resetMock } from "../../src/mengantar/mock"
 import { announceMismatches, discountCause, observedBpsOf, recordObservations, REQUEST_LIST_LIMIT, runDiscountVerifier } from "../../src/pricing/rules"
+import { DISCOUNT_CAUSES, REQUESTABLE_CAUSES, WORK_CAUSES } from "../../src/pricing/rules/causes"
+import * as consoleLib from "../../../web-owner/src/lib/discount"
 import { adminSession, appUser, ownerGet, ownerPost, submit } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
 
@@ -427,7 +429,7 @@ describe("DEC-256 partner master schedule, margin split, and standard presets", 
 
 // KONSOL-01, KONSOL-02, KONSOL-04: why a discount differs, one request, one count, one alert.
 type ReqItem = { tenant_id: string; service_code: string; cause: string; service_class: string; observed_at: number | null; onboarding_state: string; seller_id: string | null; request_sent_at: number | null }
-type ReqList = { items: ReqItem[]; total: number; counts: Record<string, number>; work: number }
+type ReqList = { items: Array<ReqItem & consoleLib.ReqRow>; total: number; counts: consoleLib.CauseCounts; work: number }
 const requests = async (admin: string) => ((await (await ownerGet("/tarif/permintaan", admin)).json()) as { data: ReqList }).data
 const quiet = () => env.DB.prepare("UPDATE tenant_discount_rules SET verification_state = 'sesuai', alerted_at = NULL, request_sent_at = NULL").run()
 const setRule = (tenantId: string, service: string, v: { state: string; observed: number | null; assigned?: number }) =>
@@ -469,7 +471,10 @@ describe("Permintaan: the list, the counts and the request", () => {
     expect(list.items.find((x) => x.service_code === "SiCepat")).toMatchObject({ service_class: "regular", onboarding_state: "connected" })
     expect(list.total).toBe(6)
     expect(list.work).toBe(3)
-    for (const [k, n] of Object.entries(list.counts)) expect(list.items.filter((x) => x.cause === k).length, k).toBe(n)
+    // The console filters the rows itself: the list behind each tile and the default list hold what the server counted.
+    for (const k of DISCOUNT_CAUSES) expect(list.items.filter((x) => consoleLib.inFilter(x, k)), k).toHaveLength(list.counts[k])
+    expect(list.items.filter((x) => consoleLib.inFilter(x, "semua"))).toHaveLength(list.work)
+    expect([consoleLib.WORK_CAUSES, DISCOUNT_CAUSES.filter(consoleLib.requestable), Object.keys(consoleLib.CAUSE_TILE).sort()]).toEqual([WORK_CAUSES, REQUESTABLE_CAUSES, [...DISCOUNT_CAUSES].sort()])
     // The same number on every other screen.
     const data = async (path: string) => ((await (await ownerGet(path, g.admin)).json()) as { data: Record<string, unknown> }).data
     expect((await data("/overview")).kpi).toMatchObject({ discount_mismatch: 3 })
@@ -691,5 +696,22 @@ describe("one alert per verifier run", () => {
     mockDiscountExtraBps.set("spx", 500)
     const g = await approved("konsolpromo")
     expect((await requests(g.admin)).items.find((x) => x.tenant_id === g.tenantId && x.service_code === "spx")).toMatchObject({ cause: "promo_ekstra" })
+  })
+
+  it("a cargo discount is read without the promo: the same gap there is a real one, on every screen", async () => {
+    const g = await approved("konsolcargo")
+    await quiet()
+    await env.DB.prepare("UPDATE partner_discount_schedule SET extra_promo_bps = 500 WHERE courier_code = 'JNE'").run()
+    try {
+      for (const s of ["JNE", "JNECargo"]) await setRule(g.tenantId, s, { state: "selisih", observed: 2000, assigned: 1500 })
+      const list = await requests(g.admin)
+      expect(list).toMatchObject({ work: 1, counts: { promo_ekstra: 1, lebih_tinggi: 1 } })
+      const detail = ((await (await ownerGet("/gerai/konsolcargo", g.admin)).json()) as { data: { discounts: { items: ReqItem[] } } }).data.discounts.items
+      for (const items of [list.items, await rules(g.admin, g.tenantId), detail] as ReqItem[][]) {
+        expect(items.filter((x) => x.service_code === "JNE" || x.service_code === "JNECargo").map((x) => [x.service_code, x.cause])).toEqual([["JNE", "promo_ekstra"], ["JNECargo", "lebih_tinggi"]])
+      }
+    } finally {
+      await env.DB.prepare("UPDATE partner_discount_schedule SET extra_promo_bps = 0 WHERE courier_code = 'JNE'").run()
+    }
   })
 })

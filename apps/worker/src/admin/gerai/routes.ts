@@ -156,7 +156,7 @@ export function registerGeraiAdmin(app: Hono<any>): void {
       c.env.DB.prepare(
         `SELECT r.service_code, r.courier_code, c.display_name, c.courier_name, r.service_class, r.assigned_bps, r.observed_bps, r.verification_state, r.observed_at, p.extra_promo_bps
          FROM tenant_discount_rules r JOIN courier_service_catalog c ON c.service_code = r.service_code AND c.is_active = 1
-         LEFT JOIN partner_discount_schedule p ON p.courier_code = r.courier_code
+         LEFT JOIN partner_discount_schedule p ON p.courier_code = r.courier_code AND r.service_class = 'regular'
          WHERE r.tenant_id = ? ORDER BY c.sort_order`,
       )
         .bind(t.id)
