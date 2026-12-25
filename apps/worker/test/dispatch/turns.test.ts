@@ -176,7 +176,7 @@ describe("one batch, one thing at a time", () => {
     expect(await ship(t, c)).toMatchObject({ dispatch_state: "cancelled", awb_number: null })
   })
 
-  it("a payment does not start for an INV that left the hold, or a key that changed, during the key lookup", async () => {
+  it("a payment does not start for an INV that left the hold, a key that changed or a seller restricted during the key lookup", async () => {
     const t = await checkoutGerai("gilirkunci")
     const slug = await held(t)
     const during = (q: string, ...b: SqlStorageValue[]) =>
@@ -191,6 +191,9 @@ describe("one batch, one thing at a time", () => {
       })
     await during("UPDATE mengantar_connections SET key_version = key_version + 1")
     expect(await pay(t, slug)).toMatchObject({ status: 409, code: "KEY_ROTATING" })
+    await during("UPDATE mengantar_connections SET onboarding_state = 'provider_restricted'")
+    expect(await pay(t, slug)).toMatchObject({ status: 409, code: "KEY_REJECTED" })
+    await sql(t, "UPDATE mengantar_connections SET onboarding_state = 'connected'")
     await during("UPDATE shipments SET dispatch_state = 'cancelled' WHERE slug = ?", slug)
     expect(await pay(t, slug)).toMatchObject({ status: 409, code: "NOT_UNPAID_HOLD" })
     expect(mockSeller.payUnpaidCalls).toBe(0)
@@ -226,6 +229,8 @@ describe("a seller Mengantar restricted", () => {
     const waiting = await held(t)
     await env.DB.prepare("INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, seller_id, external_user_id, updated_at) VALUES (?1, 'sandbox', 'connected', 's', ?1, 1)").bind(t.tenantId).run()
     await restrict(t)
+    // Enough for the held order: only the restriction stops the automatic payment.
+    await sql(t, "UPDATE mengantar_connections SET synced_balance_idr = 1000000")
     mockLog.length = 0
     const access = { status: 409, code: "KEY_REJECTED", message: expect.stringContaining("Pengaturan › Mengantar") }
     expect(await answer(post(`/shipments/${draft}/dispatch`, t.cookie, {}))).toMatchObject(access)
@@ -275,6 +280,7 @@ describe("a seller Mengantar restricted", () => {
     expect(await ship(t, slug)).toMatchObject({ dispatch_state: "provider_unpaid_hold" })
     const due = (await again())!
     expect(due).toBeGreaterThan(Date.now() + 10 * 60_000)
+    expect(await pay(t, slug)).toMatchObject({ status: 409, code: "AWB_PENDING" }) // the button reads it back too
     expect(await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.getAlarm())).not.toBeNull()
 
     orderOf(slug).cnote_no = "JT9999000560"
@@ -372,11 +378,17 @@ describe("a seller Mengantar restricted", () => {
     mockFaults.readBack = "timeout"
     await post(`/shipments/${lost}/dispatch`, t.cookie, {})
     expect(await ship(t, lost)).toMatchObject({ dispatch_state: "reconciliation_needed" })
+    const made = await readyInv(t)
+    mockFaults.order = "timeout_after_create"
+    mockFaults.readBack = "timeout"
+    await post(`/shipments/${made}/dispatch`, t.cookie, {})
+    expect(await ship(t, made)).toMatchObject({ dispatch_state: "reconciliation_needed" })
     const created = mockSeller.createCalls
     await restrict(t)
     expect(await t.vault.syncShipmentStatus(t.tenantId, a)).toMatchObject({ ok: true, value: { synced: true } })
     expect(((await (await appGet(`/track?q=${a}`, t.cookie)).json()) as { ok: boolean }).ok).toBe(true)
-    expect(await t.vault.pollStatus(t.tenantId)).toMatchObject({ ok: true, value: { polled: 2, failed: 0 } })
+    expect(await t.vault.pollStatus(t.tenantId)).toMatchObject({ ok: true, value: { polled: 3, failed: 0 } })
+    expect(await ship(t, made)).toMatchObject({ dispatch_state: "issued", awb_number: orderOf(made).cnote_no })
     expect(await ship(t, lost)).toMatchObject({ dispatch_state: "reconciliation_needed" })
     expect(mockSeller.createCalls).toBe(created)
     expect(await cancel(t, b)).toMatchObject({ state: "cancelled" })
