@@ -78,7 +78,7 @@ export function mountBulk(r: Route): void {
     const m = c.get("membership")!
     const id = batchParam(c)
     const b = await body(c)
-    const x = await vaultFor(c.env, m.tenantId).bulkMaterialize(m.tenantId, id, c.get("session").user.id, b.prohibitedAck === true)
+    const x = await vaultFor(c.env, m.tenantId).bulkMaterialize(m.tenantId, id, c.get("session").user.id, b.prohibitedAck === true, null, await platformMasking(c))
     if (!x.ok) {
       if (x.error?.code === "QUOTE_EXPIRED") c.executionCtx.waitUntil(enqueue(c.env, { kind: "check", tenant_id: m.tenantId, batch_id: id }))
       return vaultErr(x)

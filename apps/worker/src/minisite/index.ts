@@ -31,8 +31,11 @@ import { AREA_SCRIPT, COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, distr
 // `canonicalHost` = the gerai's custom domain once active and probed, else `<slug>.<zone>` (spec 11 §5 step 6).
 type Ctx = { tenantId: string; tenantSlug: string; host: string; canonicalHost?: string }
 
-/** Only production may be indexed: a staging or local copy of a gerai's site must never compete with the real one. */
-const html = (env: Env, body: string, status = 200, cache = "no-store") => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": cache, "x-robots-tag": env.GX_ENV === "production" && status === 200 ? "all" : "noindex" } })
+const NOINDEX = '<meta name="robots" content="noindex">'
+
+/** Only production may be indexed: a staging or local copy of a gerai's site must never compete with the real one. A page
+ *  whose own meta says noindex says the same here (visitor text is escaped, so only our markup can match). */
+const html = (env: Env, body: string, status = 200, cache = "no-store") => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": cache, "x-robots-tag": env.GX_ENV === "production" && status === 200 && !body.includes(NOINDEX) ? "all" : "noindex" } })
 
 /** On a gerai's own domain, the same page on its tenant-zone host (always covered by the Turnstile widget); null there. Both
  *  names come from the classified D1 host row, never from the request. */
@@ -51,7 +54,7 @@ async function preparing(env: Env, c: Ctx): Promise<Response> {
   const name = e(t?.name ?? c.tenantSlug)
   return html(
     env,
-    `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Gerai ${name}</title>
+    `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">${NOINDEX}<title>Gerai ${name}</title>
 <style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#203551;display:grid;place-items:center;min-height:100vh;padding:24px;box-sizing:border-box}main{max-width:440px;text-align:center}h1{font-size:26px;margin:0 0 8px}p{color:#55657D;line-height:1.5;margin:0}</style>
 </head><body><main><h1>Gerai ${name}</h1><p>Halaman gerai ini sedang disiapkan. Silakan datang langsung ke gerai.</p></main></body></html>`,
   )

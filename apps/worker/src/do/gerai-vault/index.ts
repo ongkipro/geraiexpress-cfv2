@@ -2519,21 +2519,28 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   // ---- Paket Massal, Riwayat Massal, Cek Resi (TASK-308) ---------------------------------------------------------
 
+  /**
+   * What the counter refuses for a whole batch: a preset that is off or over today's quota, a store label without a shop
+   * name, and COD rows (a CSV row with a COD amount becomes COD even when the batch default is Non-COD) or masked labels
+   * without a verified sender WhatsApp. Asked up front and again before any INV exists, instead of failing every row at dispatch.
+   */
+  private bulkSendError(platform: Platform, sender: NonNullable<ReturnType<typeof usableSender>>, maskPreset: string, cod: boolean, parcels: number, now: number): BulkError | null {
+    const preset = checkPreset(this.ctx.storage.sql, platform, maskPreset as MaskPreset, sender.sender_kind === "reseller_dropship", parcels, now)
+    if (!preset.ok) return { status: preset.status, code: preset.code, message: preset.message, fields: { maskPreset: preset.message } }
+    if (maskPreset === "dropship_toko" && !sender.display_brand_name) return { status: 422, code: "BRAND_REQUIRED", message: NO_BRAND, fields: { maskPreset: NO_BRAND } }
+    if ((cod || maskPreset !== "standar_gerai") && !sender.wa_verified_at) return { status: 422, code: "SENDER_NOT_VERIFIED", message: cod ? "Kiriman COD butuh WhatsApp pengirim yang sudah diverifikasi." : "Label masking butuh WhatsApp pengirim yang sudah diverifikasi.", fields: { senderId: "Verifikasi WhatsApp pengirim dulu." } }
+    return null
+  }
+
   async bulkCreate(tenantId: string, p: { senderId: string; source: "manual" | "csv"; fileName: string | null; maskPreset: string; codFeeMode: string; serviceCode: string; actorId: string }, rows: Array<{ raw: Record<string, string>; valid: ValidRow | null; errors: string[] }>, platform: Platform = { maskingEnabled: false, dailyQuota: null }): Promise<{ ok: true; value: { id: string } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     const sender = usableSender(sql, p.senderId)
     if (!sender || sender.is_archived) return { ok: false, error: { status: 422, code: "INVALID_SENDER", message: "Pilih pengirim dari Kontak.", fields: { senderId: "Pilih pengirim dari Kontak." } } }
-    // COD rows (a CSV row with a COD amount becomes COD even when the batch default is Non-COD) and masked labels
-    // need a verified sender WhatsApp — refuse up front instead of failing every row at dispatch.
     const now = Date.now()
-    const cod = p.codFeeMode !== "none" || rows.some((r) => (r.valid?.codGoodsIdr ?? 0) > 0)
-    const masked = p.maskPreset !== "standar_gerai"
-    const preset = checkPreset(sql, platform, p.maskPreset as MaskPreset, sender.sender_kind === "reseller_dropship", rows.length, now)
-    if (!preset.ok) return { ok: false, error: { status: preset.status, code: preset.code, message: preset.message, fields: { maskPreset: preset.message } } }
-    if (p.maskPreset === "dropship_toko" && !sender.display_brand_name) return { ok: false, error: { status: 422, code: "BRAND_REQUIRED", message: NO_BRAND, fields: { maskPreset: NO_BRAND } } }
-    if ((cod || masked) && !sender.wa_verified_at) return { ok: false, error: { status: 422, code: "SENDER_NOT_VERIFIED", message: cod ? "Kiriman COD butuh WhatsApp pengirim yang sudah diverifikasi." : "Label masking butuh WhatsApp pengirim yang sudah diverifikasi.", fields: { senderId: "Verifikasi WhatsApp pengirim dulu." } } }
+    const error = this.bulkSendError(platform, sender, p.maskPreset, p.codFeeMode !== "none" || rows.some((r) => (r.valid?.codGoodsIdr ?? 0) > 0), rows.length, now)
+    if (error) return { ok: false, error }
     const b = this.ctx.storage.transactionSync(() => createBatch(sql, tenantId, p, rows, now))
     this.ctx.storage.transactionSync(() => this.audit(tenantId, now, "user", p.actorId, "bulk.create", { batchId: b.id, rows: rows.length, source: p.source }))
     return { ok: true, value: { id: b.id } }
@@ -2643,7 +2650,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * `Buat n Kiriman`: one INV per ready row (own slug + frozen quote + recipient contact), in one transaction. An
    * expired row quote sends those rows back to `pending` and refuses the whole create (the caller re-checks).
    */
-  async bulkMaterialize(tenantId: string, batchId: string, actorId: string, prohibitedAck: boolean, apiSpend: ApiSpend | null = null): Promise<{ ok: true; value: { created: number } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
+  async bulkMaterialize(tenantId: string, batchId: string, actorId: string, prohibitedAck: boolean, apiSpend: ApiSpend | null = null, platform: Platform = { maskingEnabled: false, dailyQuota: null }): Promise<{ ok: true; value: { created: number } } | { ok: false; refused?: VaultRefusal; error?: BulkError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     if (!prohibitedAck) return { ok: false, error: { status: 422, code: "PROHIBITED_ACK_REQUIRED", message: "Pastikan isi semua paket bukan barang terlarang.", fields: { prohibitedAck: "Wajib dicentang." } } }
@@ -2653,16 +2660,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!b) return { ok: false, error: { status: 404, code: "BATCH_NOT_FOUND", message: "Paket Massal tidak ditemukan." } }
     if (b.state !== "ready") return { ok: false, error: { status: 409, code: "BATCH_NOT_READY", message: b.state === "checking" ? "Masih memeriksa baris. Tunggu sebentar." : "Paket Massal ini tidak bisa dibuat lagi." } }
     // Its sender was erased while the batch waited (`Hapus Data Pribadi`): refused before any INV exists.
-    if (!usableSender(sql, b.sender_contact_id)) return { ok: false, error: { status: 422, code: "INVALID_SENDER", message: "Data pengirim Paket Massal ini sudah dihapus. Buat Paket Massal baru dengan pengirim lain." } }
+    const sender = usableSender(sql, b.sender_contact_id)
+    if (!sender) return { ok: false, error: { status: 422, code: "INVALID_SENDER", message: "Data pengirim Paket Massal ini sudah dihapus. Buat Paket Massal baru dengan pengirim lain." } }
     try {
-      return this.bulkMaterializeTx(tenantId, batchId, actorId, b, now, apiSpend)
+      return this.bulkMaterializeTx(tenantId, batchId, actorId, b, sender, platform, now, apiSpend)
     } catch (e) {
       if (e instanceof CapReached) return { ok: false, error: { ...CAP_REACHED, message: "Batas nilai kiriman harian kunci API ini tidak cukup untuk Paket Massal ini." } }
       throw e
     }
   }
 
-  private bulkMaterializeTx(tenantId: string, batchId: string, actorId: string, b: NonNullable<ReturnType<typeof readBatch>>, now: number, apiSpend: ApiSpend | null): { ok: true; value: { created: number } } | { ok: false; error: BulkError } {
+  private bulkMaterializeTx(tenantId: string, batchId: string, actorId: string, b: NonNullable<ReturnType<typeof readBatch>>, sender: NonNullable<ReturnType<typeof usableSender>>, platform: Platform, now: number, apiSpend: ApiSpend | null): { ok: true; value: { created: number } } | { ok: false; error: BulkError } {
     const sql = this.ctx.storage.sql
     return this.ctx.storage.transactionSync((): { ok: true; value: { created: number } } | { ok: false; error: BulkError } => {
       const rows = sql.exec<BulkRow>("SELECT * FROM bulk_import_rows WHERE batch_id = ? AND state = 'ready' ORDER BY row_no", batchId).toArray()
@@ -2675,6 +2683,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
         refreshCounts(sql, batchId, now)
         return { ok: false, error: { status: 409, code: "QUOTE_EXPIRED", message: "Ongkir sebagian baris sudah atau hampir kedaluwarsa dan sedang dihitung ulang. Tunggu sebentar lalu coba lagi." } }
       }
+      // Quota, preset, shop name and verification may have changed since the batch was made, and an edited row may have become COD.
+      const error = rows.length ? this.bulkSendError(platform, sender, b.mask_preset, b.cod_fee_mode !== "none" || rows.some((r) => (r.cod_goods_idr ?? 0) > 0), rows.length, now) : null
+      // The preset belongs to the batch, so "pilih Standar Gerai" means a new one.
+      if (error) return { ok: false, error: error.fields?.maskPreset ? { ...error, message: `${error.message} Untuk mengganti preset, buat Paket Massal baru.` } : error }
       let created = 0
       const createdSlugs: Array<{ slug: string; amount: number }> = []
       for (const r of rows) {

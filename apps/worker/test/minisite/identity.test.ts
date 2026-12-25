@@ -120,6 +120,7 @@ describe("mini-site identity (DEC-247)", () => {
     const robots = async (gxEnv: string, path: string) => (await handleMinisite(new Request(`http://${host}${path}`, { headers: { "cf-connecting-ip": "192.0.2.9" } }), { ...env, GX_ENV: gxEnv } as unknown as Env, { tenantId: t.tenantId, tenantSlug: "msidrobot", host })).headers.get("x-robots-tag")
     for (const p of ["/", "/kirim"]) expect([await robots("production", p), await robots("staging", p), await robots("local", p)], p).toEqual(["all", "noindex", "noindex"])
     expect(await robots("production", "/lacak?q=2345678")).toBe("noindex")
+    expect(await robots("production", "/lacak"), "a 200 page whose meta says noindex").toBe("noindex")
   })
 
   it("link preview and LocalBusiness carry this gerai's own shown data, only on the indexable pages", async () => {

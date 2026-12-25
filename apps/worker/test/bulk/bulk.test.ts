@@ -351,7 +351,7 @@ describe("Paket Massal", () => {
       expect(res.status).toBe(201)
       const id = ((await res.json()) as { data: { id: string } }).data.id
       for (let i = 0; i < 3 && (await checkBatch(env, t.tenantId, id)).more; i++);
-      expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 2 } })
+      expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true, null, { maskingEnabled: true, dailyQuota: 5 })).toMatchObject({ ok: true, value: { created: 2 } })
       expect(await t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: true, dailyQuota: 5 })).toMatchObject({ ok: true, value: { issued: 2 } })
       const printed = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ m: string }>("SELECT mask_snapshot_json AS m FROM shipments WHERE bulk_batch_id = ?", id).toArray().map((r) => JSON.parse(r.m) as { sender: unknown }))
       expect(printed.map((x) => x.sender)).toEqual(Array(2).fill({ name: "TOKO HIJAB NISA", phone: "081299990000" }))
@@ -372,6 +372,42 @@ describe("Paket Massal", () => {
       expect(await refusal(await create(t, { maskPreset: "dropship_toko" }))).toMatchObject({ code: "MASKING_NOT_OFFERED" })
       expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("SELECT 1 FROM bulk_import_batches").toArray().length)).toBe(0)
       expect((await create(t, { maskPreset: "standar_gerai" })).status).toBe(201)
+    })
+
+    it("what changed since the batch was made is asked again at Buat Kiriman, before any INV exists", async () => {
+      const t = await maskingGerai("massalpresetbasi", 3)
+      await brand(t)
+      const made = async (b: Record<string, unknown>) => {
+        const id = ((await (await create(t, b)).json()) as { data: { id: string } }).data.id
+        for (let i = 0; i < 3 && (await checkBatch(env, t.tenantId, id)).more; i++);
+        return id
+      }
+      const sql = (q: string, ...v: SqlStorageValue[]) => runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec(q, ...v))
+      const make = (id: string) => post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })
+      const id = await made({ csv: csvOf(2), maskPreset: "dropship_toko" })
+
+      await sql("INSERT INTO masking_usage (wib_day, count) VALUES (?, 2)", new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10))
+      expect(await refusal(await make(id))).toMatchObject({ status: 422, code: "MASKING_QUOTA_EXCEEDED", message: expect.stringContaining("tersisa 1, sedangkan Paket Massal ini berisi 2 baris") })
+      await sql("DELETE FROM masking_usage")
+      await env.DB.prepare("UPDATE tenants SET masking_enabled = 0 WHERE id = ?").bind(t.tenantId).run()
+      expect(await refusal(await make(id))).toMatchObject({ status: 422, code: "MASKING_NOT_OFFERED", message: expect.stringContaining("buat Paket Massal baru") })
+      await env.DB.prepare("UPDATE tenants SET masking_enabled = 1 WHERE id = ?").bind(t.tenantId).run()
+      await sql("UPDATE sender_contacts SET display_brand_name = NULL WHERE id = ?", t.sender)
+      expect(await refusal(await make(id))).toMatchObject({ code: "BRAND_REQUIRED" })
+      await brand(t)
+
+      // A Non-COD batch of an unverified sender whose row was edited to COD.
+      const plain = await made({ csv: csvOf(1) })
+      await sql("UPDATE sender_contacts SET wa_verified_at = NULL WHERE id = ?", t.sender)
+      expect(await refusal(await make(id))).toMatchObject({ code: "SENDER_NOT_VERIFIED", message: "Label masking butuh WhatsApp pengirim yang sudah diverifikasi." })
+      await sql("UPDATE bulk_import_rows SET cod_goods_idr = 150000 WHERE batch_id = ?", plain)
+      expect(await refusal(await make(plain))).toMatchObject({ code: "SENDER_NOT_VERIFIED", message: "Kiriman COD butuh WhatsApp pengirim yang sudah diverifikasi." })
+
+      expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("SELECT 1 FROM shipments").toArray().length)).toBe(0)
+      expect((await view(t.cookie, id)).batch.state).toBe("ready")
+      await sql("UPDATE sender_contacts SET wa_verified_at = ? WHERE id = ?", Date.now(), t.sender)
+      expect((await make(id)).status).toBe(200)
+      expect((await view(t.cookie, id)).rows.every((r) => r.shipment_slug)).toBe(true)
     })
   })
 
