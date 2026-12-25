@@ -6,7 +6,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { enqueueOutbox } from "../../src/do/gerai-vault/core/outbox"
 import type { HealthSnapshot } from "../../src/do/gerai-vault"
-import { discountOverdue, emailFailureRate, financeSyncAge, issueFailedStreak, issueReconciliationRate, issueVolumeSpike, publicApiAuthSpike, relayDown, webhookInboxAge } from "../../src/telemetry/checks"
+import { discountOverdue, emailFailureRate, financeSyncAge, issueFailedStreak, issueReconciliationRate, issueVolumeSpike, publicApiAuthSpike, relayDown, webhookInboxAge, REPEATING_ALERTS } from "../../src/telemetry/checks"
 import { ALERT_KEYS } from "../../src/ops/alert-drill"
 import { clearMengantarConfigCache, publicClient, routeLabel } from "../../src/mengantar/factory"
 import { mockFaults, resetMock } from "../../src/mengantar/mock"
@@ -139,6 +139,10 @@ describe("operator checks fire on a synthetic breach (TASK-602)", () => {
     keys.delete("drill")
     keys.add("public_api_ip_not_allowed") // built in @gx/telemetry
     expect([...keys].sort()).toEqual([...ALERT_KEYS].sort())
+    // `Masih terjadi` needs to know which keys the five-minute checks send again: exactly the ones raised there.
+    const checks = Object.entries(sources).find(([p]) => p.endsWith("/telemetry/checks.ts"))![1]
+    const raised = new Set([...checks.matchAll(/key: ["`]([a-z_]+)/g)].map((x) => x[1]!))
+    expect([...REPEATING_ALERTS].sort()).toEqual([...raised].sort())
     for (const k of ALERT_KEYS) expect(contract).toMatch(new RegExp(`\`${k}(\\.\\*)?\``))
   })
 
