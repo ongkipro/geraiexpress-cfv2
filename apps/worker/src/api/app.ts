@@ -2,7 +2,7 @@
 // a projection (spec 05 §4 gate 3). Unsafe methods require same-origin (CSRF); the tenant comes only from the session.
 // The routes live in one file per group under `./app/`; the order of the `mount…` calls is the order of registration.
 import { Hono, type MiddlewareHandler } from "hono"
-import { acceptInvitation, cancelInvitation, completeSignup, createInvitation, isSuperAdmin, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
+import { acceptInvitation, cancelInvitation, completeSignup, createInvitation, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
 import { requestLoginCode, verifyLoginCode } from "../auth/login-code"
 import { clearSessionCookie, isSecureRequest, setSessionCookie } from "../auth/cookies"
 import { sameOriginOk } from "../auth/csrf"
@@ -11,9 +11,8 @@ import { checkTurnstile, turnstileDev } from "../auth/turnstile"
 import { AppError, fail, fromError, ok } from "../http/envelope"
 import { hostOrigin, ipHash } from "../http/request"
 import { ALLOWED_MIDDLEWARE, register, type AuthLevel } from "./registry"
-import { dispatchDue, REPLY_TO } from "../email/mailer"
-import { autoRetried, connectByok, connectWait, correctRegistration, refusedField, registerGerai, slugAvailability } from "../onboarding/service"
-import { mengantarSettings, pollOwnStatus, saveWebhookSecret, syncOwnSellerKey } from "../webhooks/settings"
+import { dispatchDue } from "../email/mailer"
+import { autoRetried, connectByok, connectWait, refusedField, registerGerai, slugAvailability } from "../onboarding/service"
 import { searchAreas } from "../couriers/areas"
 import { geocodeIndonesia } from "../lib/geocode"
 import { projectFor } from "../dto/projection"
@@ -27,26 +26,30 @@ import { namedAccess, namedActivity, type ActivityMember } from "../do/gerai-vau
 import { BACKLOG, STUCK_DAYS, TABS, type ListQuery, type Tab } from "../do/gerai-vault/listing"
 import { signMediaUrl } from "../media"
 import { enqueue, parseRow, parseRows } from "../bulk/service"
-import { hashApiToken, newApiToken, parseScopes, SCOPES } from "../api-v1/keys"
-import { CNAME_TARGET, domainRows, primaryHost, purgeDomain, refreshHost, releaseAt, remedyOf, requestDomain } from "../hostnames/service"
-import { CfError } from "../hostnames/cloudflare"
+import { primaryHost } from "../hostnames/service"
 import { hit } from "../auth/throttle"
-import { buildGeraiStatus, firstShipmentSteps } from "../status/gerai"
+import { firstShipmentSteps } from "../status/gerai"
 import { platformHostOf } from "../host/lookup"
-import { changePassword, confirmEmailChange, confirmPassword, listSessions, requestEmailChange, revokeSessions, updateProfile } from "../auth/account"
 import { templateCsv } from "@gx/domain/bulk"
 import { MASK_PRESETS } from "@gx/domain/masking"
 import { periodFromParams, previousOf, resolveCustom, resolvePreset, wibDay } from "@gx/domain/period"
 import { vaultFor } from "../do/gerai-vault/stub"
-import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantId, isDemoTenantSlug } from "../demo/constants"
+import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantSlug } from "../demo/constants"
 import { assertKeyAccepted, checkKeyChangeCode, currentKeyRejected, startKeyChange } from "../onboarding/key-change"
 import { type AppCtx, type Vars, type Route, now, body, loadMembership, demoSearchLimit, withoutStorageKeys, slugParam, vaultErr, issueErr, voidedByOwner, detail, idemKey, actorOf, batchParam, pageParam, askedPeriod, evidence, trackingHost, platformMasking } from "./app/context"
+import { mountAccount } from "./app/account"
+import { mountApiKeys } from "./app/api-keys"
 import { mountContacts } from "./app/contacts"
 import { mountCouriers } from "./app/couriers"
+import { mountCustomDomain } from "./app/custom-domain"
 import { mountCustomerDisplay } from "./app/customer-display"
 import { mountDev } from "./app/dev"
+import { mountGeraiStatus } from "./app/gerai-status"
 import { mountMedia } from "./app/media"
+import { mountMembers } from "./app/members"
+import { mountMengantarSettings } from "./app/mengantar-settings"
 import { mountOutletImages } from "./app/outlet-images"
+import { mountSettings } from "./app/settings"
 
 export function guard(level: AuthLevel): MiddlewareHandler<{ Bindings: Env; Variables: Vars }> {
   return async (c, next) => {
@@ -957,254 +960,12 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return ok(x.value)
   })
 
-  // Pengaturan › Mini-Site › Domain Sendiri (TASK-505, spec 11 §5–6): owner-only; Cloudflare calls happen in the
-  // queue/cron, never inline in this request (except `Periksa Lagi`, one PATCH/GET for this gerai's own host).
-  const domainView = async (c: AppCtx) => {
-    const m = c.get("membership")!
-    const [t, rows] = await Promise.all([
-      c.env.DB.prepare("SELECT custom_domain_enabled FROM tenants WHERE id = ?").bind(m.tenantId).first<{ custom_domain_enabled: number }>(),
-      domainRows(c.env, m.tenantId),
-    ])
-    return {
-      pro: t?.custom_domain_enabled === 1,
-      platformHost: platformHostOf(c.env, m.tenantSlug),
-      cnameTarget: CNAME_TARGET(c.env),
-      primaryHost: await primaryHost(c.env, m.tenantId, m.tenantSlug),
-      domains: rows.map((r) => ({
-        hostname: r.hostname,
-        role: r.role,
-        state: r.state,
-        branch: r.dns_branch,
-        sslMethod: r.ssl_method,
-        cfStatus: r.cf_status,
-        sslStatus: r.cf_ssl_status,
-        records: r.dns_records_json ? (JSON.parse(r.dns_records_json) as unknown) : null,
-        remedy: remedyOf(r),
-        releaseAt: releaseAt(r),
-        createdAt: r.created_at,
-        lastCheckedAt: r.last_checked_at,
-        activatedAt: r.activated_at,
-      })),
-    }
-  }
-  r("GET", "/custom-domain", "app_owner", "role", async (c) => ok(await domainView(c)))
-  r("POST", "/custom-domain", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const b = await body(c)
-    await requestDomain(c.env, m.tenantId, b.hostname, b.rootChoice, now())
-    return ok(await domainView(c), 201)
-  })
-  r("POST", "/custom-domain/check", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const b = await body(c)
-    const lim = await hit(c.env.DB, `cd-check:${m.tenantId}`, 6, 60_000, now())
-    if (!lim.allowed) throw new AppError(429, "CHECK_RATE_LIMITED", "Tunggu sebentar sebelum memeriksa lagi.")
-    const method = b.method === "txt" || b.method === "http" ? b.method : undefined
-    try {
-      for (const d of await domainRows(c.env, m.tenantId)) await refreshHost(c.env, d.hostname, now(), { tenantId: m.tenantId, restart: true, method, probeFetch: (u) => fetch(u, { redirect: "manual", signal: AbortSignal.timeout(10_000) }) })
-    } catch (e) {
-      if (e instanceof CfError) throw new AppError(503, "CF_UNAVAILABLE", "Pemeriksaan domain sedang tidak tersedia. Coba lagi beberapa menit lagi.")
-      throw e
-    }
-    return ok(await domainView(c))
-  })
-  r("POST", "/custom-domain/remove", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const b = await body(c)
-    const rows = await domainRows(c.env, m.tenantId)
-    if (!rows.length) throw new AppError(404, "NO_DOMAIN", "Belum ada domain sendiri.")
-    const confirmName = (rows.find((x) => x.role === "primary") ?? rows[0]!).hostname
-    if (b.confirm !== confirmName) throw new AppError(422, "CONFIRM_REQUIRED", "Ketik nama domain untuk konfirmasi.", { confirm: "Ketik nama domain persis." })
-    try {
-      await purgeDomain(c.env, m.tenantId, now())
-    } catch (e) {
-      if (e instanceof CfError) throw new AppError(503, "CF_UNAVAILABLE", "Domain belum bisa dihapus sekarang. Coba lagi beberapa menit lagi.")
-      throw e
-    }
-    return ok(await domainView(c))
-  })
-
-  // Pengaturan › API & MCP (TASK-503, spec 08 §2): owner-only key management; the token is shown once.
-  r("GET", "/api-keys", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const rows = await c.env.DB.prepare("SELECT id, name, token_prefix, scopes_json, daily_issue_cap_idr, created_at, last_used_at, revoked_at FROM tenant_api_keys WHERE tenant_id = ? ORDER BY revoked_at IS NOT NULL, created_at DESC").bind(m.tenantId).all<{ id: string; name: string; token_prefix: string; scopes_json: string; daily_issue_cap_idr: number | null; created_at: number; last_used_at: number | null; revoked_at: number | null }>()
-    return ok({ items: rows.results.map((r) => ({ ...r, scopes: JSON.parse(r.scopes_json) as string[], scopes_json: undefined })), scopes: SCOPES })
-  })
-  r("POST", "/api-keys", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    if (isDemoTenantId(m.tenantId)) throw new AppError(403, "DEMO_READ_ONLY", DEMO_READ_ONLY_MESSAGE)
-    const b = await body(c)
-    const name = typeof b.name === "string" ? b.name.replace(/\s+/g, " ").trim() : ""
-    const scopes = parseScopes(b.scopes)
-    const fields: Record<string, string> = {}
-    if (name.length < 2 || name.length > 60) fields.name = "Nama kunci 2–60 huruf."
-    if (!scopes) fields.scopes = "Pilih minimal satu izin."
-    const cap = b.dailyIssueCapIdr === null || b.dailyIssueCapIdr === undefined || b.dailyIssueCapIdr === "" ? null : Number(b.dailyIssueCapIdr)
-    if (scopes?.includes("shipments:issue") && (cap === null || !Number.isSafeInteger(cap) || cap < 10_000 || cap > 100_000_000)) fields.dailyIssueCapIdr = "Batas harian Rp10.000–Rp100.000.000 wajib untuk izin terbitkan resi."
-    if (Object.keys(fields).length) throw new AppError(422, "INVALID_API_KEY", Object.values(fields)[0]!, fields)
-    const live = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_api_keys WHERE tenant_id = ? AND revoked_at IS NULL").bind(m.tenantId).first<{ n: number }>()
-    if ((live?.n ?? 0) >= 10) throw new AppError(409, "TOO_MANY_KEYS", "Maksimal 10 kunci aktif. Cabut kunci yang tidak dipakai.")
-    // A key outlives the session and may spend the balance: an open screen is not enough (spec 05 §1).
-    await confirmPassword(c.env, c.get("session").user.id, b.password, now())
-    const token = newApiToken()
-    const id = crypto.randomUUID()
-    await c.env.DB.prepare("INSERT INTO tenant_api_keys (id, tenant_id, name, token_hash, token_prefix, scopes_json, daily_issue_cap_idr, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
-      .bind(id, m.tenantId, name, await hashApiToken(c.env.AUTH_SESSION_PEPPER, token), token.slice(0, 12), JSON.stringify(scopes), scopes!.includes("shipments:issue") ? cap : null, c.get("session").user.id, now())
-      .run()
-    return ok({ id, token, prefix: token.slice(0, 12) }, 201)
-  })
-  r("POST", "/api-keys/:id/revoke", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const res = await c.env.DB.prepare("UPDATE tenant_api_keys SET revoked_at = ?, revoked_by = ? WHERE id = ? AND tenant_id = ? AND revoked_at IS NULL").bind(now(), c.get("session").user.id, c.req.param("id") ?? "", m.tenantId).run()
-    if (!res.meta.changes) throw new AppError(404, "API_KEY_NOT_FOUND", "Kunci tidak ditemukan atau sudah dicabut.")
-    return ok({ revoked: true })
-  })
-
-  // Bantuan (TASK-310): platform support contact set by the Super Admin (`Sistem › Profil Legal`).
-  r("GET", "/support", "app_session", "none", async (c) => {
-    const p = await c.env.DB.prepare("SELECT support_whatsapp, support_email FROM platform_legal_profile WHERE id = 1").first<{ support_whatsapp: string | null; support_email: string | null }>()
-    const wa = p?.support_whatsapp ? p.support_whatsapp.replace(/\D/g, "").replace(/^0/, "62") : null
-    return ok({ whatsapp: wa, email: p?.support_email || REPLY_TO })
-  })
-
-  // Akun Saya (TASK-310, DEC-229): every signed-in user, own account only. This session needs no TOTP and writes no
-  // audit row, so a Super Admin's profile, password and email change only in the console (DEC-246, `/akun` on owner.).
-  const refuseSuperAdmin = async (c: AppCtx) => {
-    if (await isSuperAdmin(c.env, c.get("session").user.id)) throw new AppError(403, "SUPER_ADMIN_ACCOUNT", "Akun Super Admin hanya bisa diubah dari konsol Super Admin, menu Profil Saya.")
-  }
-  r("GET", "/account", "app_session", "self", async (c) => {
-    const s = c.get("session")
-    const u = await c.env.DB.prepare("SELECT name, email, phone FROM users WHERE id = ?").bind(s.user.id).first<{ name: string; email: string; phone: string | null }>()
-    return ok({ profile: u, sessions: await listSessions(c.env, s.user.id, s.row.token_hash, now()) })
-  })
-  r("POST", "/account/profile", "app_session", "self", async (c) => {
-    await refuseSuperAdmin(c)
-    return ok(await updateProfile(c.env, c.get("session").user.id, await body(c), now()))
-  })
-  r("POST", "/account/password", "app_session", "self", async (c) => {
-    await refuseSuperAdmin(c)
-    const s = c.get("session")
-    await changePassword(c.env, s.user.id, s.row.token_hash, await body(c), now())
-    return ok({ changed: true })
-  })
-  r("POST", "/account/email/request", "app_session", "self", async (c) => {
-    await refuseSuperAdmin(c)
-    const r = await requestEmailChange(c.env, c.get("session").user.id, await body(c), await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), now())
-    c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
-    return ok(r)
-  })
-  r("POST", "/account/email/confirm", "app_session", "self", async (c) => {
-    await refuseSuperAdmin(c)
-    const s = c.get("session")
-    return ok(await confirmEmailChange(c.env, s.user.id, s.row.token_hash, await body(c), await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), now()))
-  })
-  r("POST", "/account/sessions/revoke", "app_session", "self", async (c) => {
-    const s = c.get("session")
-    return ok(await revokeSessions(c.env, s.user.id, s.row.token_hash, await body(c), now()))
-  })
-
-  // Pengaturan (TASK-310, visual 08 §2.3, DEC-223): owner forms; Kasir reaches only the printer page, which reads
-  // `/print/settings` and keeps the device part locally.
-  const settings = async (c: AppCtx) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).settingsView(m.tenantId)
-    if (!r.ok) return vaultErr(r)
-    return r.value
-  }
-  r("GET", "/settings", "app_owner", "role", async (c) => ok(await settings(c)))
-  // POS defaults for the quote panel (owner and Kasir): active packing items, the counter service fee, whether the
-  // owner chose to show the margin on quick checks, and the outlet's pickup point for the `Titik Jemput` chip (DEC-251).
-  // No cost or margin values here (spec 03 §1, DEC-225).
-  r("GET", "/pos-config", "app_member", "role", async (c) => {
-    const v = await settings(c)
-    return ok({
-      packingItems: v.packing.items.filter((i) => i.active).map((i) => ({ name: i.name, priceIdr: i.priceIdr })),
-      serviceFeeIdr: v.packing.serviceFeeEnabled ? v.packing.serviceFeeIdr : null,
-      showCommission: v.receipt.showCommission,
-      outlet: v.profile ? { name: v.profile.name, streetAddress: v.profile.street, areaLabel: v.profile.areaLabel, hasCoordinates: v.profile.latitude != null && v.profile.longitude != null } : null,
-    })
-  })
-  for (const form of ["profile", "business", "receipt", "packing", "cashier_payout"] as const) {
-    r("POST", `/settings/${form.replace("_", "-")}`, "app_owner", "role", async (c) => {
-      const m = c.get("membership")!
-      const r = await vaultFor(c.env, m.tenantId).settingsWrite(m.tenantId, c.get("session").user.id, form, await body(c))
-      if (!r.ok) return vaultErr(r)
-      const v = await settings(c)
-      // The workspace header and Super Admin read the gerai name from D1: keep it in step with Profil Gerai.
-      if (form === "profile" && v.profile?.name) {
-        await c.env.DB.batch([
-          // Mengantar refused the old name: a new one makes the registration eligible for the cron again.
-          c.env.DB.prepare("UPDATE tenant_onboarding SET last_error_code = NULL WHERE tenant_id = ?1 AND onboarding_state = 'registration_pending' AND last_error_code = 'INVALID_NAME' AND EXISTS (SELECT 1 FROM tenants WHERE id = ?1 AND name <> ?2)").bind(m.tenantId, v.profile.name),
-          c.env.DB.prepare("UPDATE tenants SET name = ?, updated_at = ? WHERE id = ?").bind(v.profile.name, now(), m.tenantId),
-        ])
-      }
-      return ok(v)
-    })
-  }
-
-  r("GET", "/members", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const [members, invites] = await Promise.all([
-      c.env.DB.prepare(
-        `SELECT u.id, u.name, u.email, m.role, m.status, m.created_at, (SELECT MAX(last_seen_at) FROM sessions s WHERE s.user_id = u.id AND s.active_tenant_id = m.tenant_id) AS last_seen_at
-         FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND m.status = 'active' ORDER BY m.role DESC, u.name`,
-      ).bind(m.tenantId).all<{ id: string; name: string; email: string; role: string; status: string; created_at: number; last_seen_at: number | null }>(),
-      c.env.DB.prepare("SELECT email, role, expires_at, created_at FROM invitations WHERE tenant_id = ? AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ? ORDER BY created_at DESC").bind(m.tenantId, now()).all<{ email: string; role: string; expires_at: number; created_at: number }>(),
-    ])
-    return ok({ members: members.results, invitations: invites.results })
-  })
-  r("POST", "/members/:userId/revoke", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const userId = c.req.param("userId") ?? ""
-    if (userId === c.get("session").user.id) throw new AppError(422, "CANNOT_REVOKE_SELF", "Anda tidak bisa mencabut akses akun sendiri.")
-    const t = now()
-    const res = await c.env.DB.batch([
-      c.env.DB.prepare("UPDATE tenant_members SET status = 'revoked', revoked_at = ? WHERE tenant_id = ? AND user_id = ? AND role = 'cashier' AND status = 'active'").bind(t, m.tenantId, userId),
-      // The Kasir's sessions on this gerai end now (the next request has no membership).
-      c.env.DB.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND active_tenant_id = ? AND revoked_at IS NULL AND changes() > 0").bind(t, userId, m.tenantId),
-      // So do that person's open sign-in codes, only when this request is the one that revoked the membership.
-      c.env.DB.prepare("UPDATE login_codes SET revoked_at = ?1 WHERE user_id = ?2 AND consumed_at IS NULL AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM tenant_members WHERE tenant_id = ?3 AND user_id = ?2 AND status = 'revoked' AND revoked_at = ?1)").bind(t, userId, m.tenantId),
-    ])
-    if ((res[0]?.meta.changes ?? 0) === 0) throw new AppError(404, "MEMBER_NOT_FOUND", "Anggota tidak ditemukan atau sudah dicabut.")
-    return ok({ revoked: true })
-  })
-
-  // `Status Operasional` (DEC-244): owner-only verdict + checklist + signals; Kasir never reaches it (app_owner).
-  const statusView = async (c: AppCtx) => {
-    const m = c.get("membership")!
-    const vault = vaultFor(c.env, m.tenantId)
-    const t = now()
-    const [conn, hook, health, counts, domains, host] = await Promise.all([vault.connectionView(m.tenantId), vault.webhookStatus(m.tenantId), vault.healthSnapshot(m.tenantId, t), vault.statusCounts(m.tenantId), domainRows(c.env, m.tenantId), primaryHost(c.env, m.tenantId, m.tenantSlug)])
-    return buildGeraiStatus({
-      now: t,
-      onboardingState: conn.ok ? (conn.value?.onboardingState ?? null) : null,
-      webhookState: hook.ok ? (hook.value?.webhookState ?? null) : null,
-      partnerWebhook: hook.ok && hook.value?.partnerWebhook === true,
-      webhookLastEventAt: hook.ok ? (hook.value?.lastEventAt ?? null) : null,
-      health: health.ok ? health.value : null,
-      counts: counts.ok ? counts.value : null,
-      miniSiteHost: host,
-      domains: domains.map((d) => ({ hostname: d.hostname, state: d.state, lastCheckedAt: d.last_checked_at })),
-    })
-  }
-  r("GET", "/status", "app_owner", "role", async (c) => ok(await statusView(c)))
-  // `Periksa Ulang`: a real live check — finance sync (when connected) and custom-domain refresh — then the fresh view.
-  r("POST", "/status/recheck", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const lim = await hit(c.env.DB, `status-recheck:${m.tenantId}`, 6, 60_000, now())
-    if (!lim.allowed) throw new AppError(429, "RECHECK_RATE_LIMITED", "Tunggu sebentar sebelum memeriksa ulang.")
-    const vault = vaultFor(c.env, m.tenantId)
-    const conn = await vault.connectionView(m.tenantId)
-    const connected = conn.ok && (conn.value?.onboardingState === "connected" || conn.value?.onboardingState === "byok_connected")
-    if (connected) await vault.financeSync(m.tenantId, "manual", now())
-    try {
-      for (const d of await domainRows(c.env, m.tenantId)) await refreshHost(c.env, d.hostname, now(), { probeFetch: (u) => fetch(u, { redirect: "manual", signal: AbortSignal.timeout(10_000) }) })
-    } catch (e) {
-      if (!(e instanceof CfError)) throw e
-      // Cloudflare unavailable: the domain card keeps its last state; the rest of the check still answers.
-    }
-    return ok(await statusView(c))
-  })
+  mountCustomDomain(r)
+  mountApiKeys(r)
+  mountAccount(r)
+  mountSettings(r)
+  mountMembers(r)
+  mountGeraiStatus(r)
 
   // Printing (TASK-306, DEC-224, DEC-229): exact-size PDFs (PC-first), 58 mm ESC/POS bytes, bulk ≤ 50. The first
   // print records `first_printed_at`; reprints need a reason (audited). Label data comes from immutable snapshots.
@@ -1392,60 +1153,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   mountCustomerDisplay(r)
   mountOutletImages(r)
   mountCouriers(r)
-
-  // Pengaturan › Mengantar (PR-02b): webhook URL, secret, status chip, polling floor, Partner key sync.
-  r("GET", "/settings/mengantar", "app_owner", "role", async (c) => ok(await mengantarSettings(c.env, c.get("membership")!.tenantId, c.req.url, now())))
-  // Seller data Mengantar refused: the owner confirms with their password, corrects it, and the registration runs again.
-  r("POST", "/settings/mengantar/registration", "app_owner", "role", async (c) => {
-    const b = await body(c)
-    const m = c.get("membership")!
-    const userId = c.get("session").user.id
-    const t = now()
-    const result = await correctRegistration(c.env, { tenantId: m.tenantId, actorId: userId, sellerEmail: b.sellerEmail, picPhone: b.picPhone, consentMengantar: b.consentMengantar, now: t, confirm: () => confirmPassword(c.env, userId, b.password, t) })
-    return ok({ state: result.state, settings: await mengantarSettings(c.env, m.tenantId, c.req.url, now()) })
-    })
-  // Read live when the owner opens the page. A separate return address is set in Seller Web and only switched off here.
-  r("GET", "/settings/mengantar/return-address", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const x = await vaultFor(c.env, m.tenantId).returnsElsewhere(m.tenantId)
-    if (!x.ok) return vaultErr(x)
-    return ok({ different: x.value })
-  })
-  r("POST", "/settings/mengantar/return-address/off", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const lim = await hit(c.env.DB, `app-return-address-off:${m.tenantId}`, 3, 60_000, now())
-    if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Tunggu sebentar sebelum mengubah alamat retur lagi.")
-    const x = await vaultFor(c.env, m.tenantId).returnAddressOff(m.tenantId, c.get("session").user.id)
-    if (!x.ok) return vaultErr(x)
-    return ok({ different: false })
-  })
-  r("POST", "/settings/mengantar/receiver-score/retry", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const lim = await hit(c.env.DB, `app-receiver-score-retry:${m.tenantId}`, 3, 60_000, now())
-    if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Tunggu sebentar sebelum mencoba lagi.")
-    const x = await vaultFor(c.env, m.tenantId).receiverScoreRetry(m.tenantId)
-    if (!x.ok) return vaultErr(x)
-    return ok({ receiverScore: "unknown" })
-  })
-  r("POST", "/settings/mengantar/webhook-secret", "app_owner", "role", async (c) => {
-    const b = await body(c)
-    return ok(await saveWebhookSecret(c.env, c.get("membership")!.tenantId, c.get("session").user.id, b.secret, c.req.url, now()))
-  })
-  r("POST", "/settings/mengantar/sync-key", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const t = now()
-    const lim = await hit(c.env.DB, `app-sync-key:${m.tenantId}`, 3, 60_000, t)
-    if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Tunggu sebentar sebelum menyinkronkan API key ulang.")
-    return ok(await syncOwnSellerKey(c.env, m.tenantId, c.get("session").user.id, c.req.url, t))
-  })
-  r("POST", "/settings/mengantar/poll", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const t = now()
-    const lim = await hit(c.env.DB, `app-poll-status:${m.tenantId}`, 3, 60_000, t)
-    if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Tunggu sebentar sebelum memeriksa status kiriman lagi.")
-    return ok(await pollOwnStatus(c.env, m.tenantId, c.req.url, t))
-  })
-
+  mountMengantarSettings(r)
   mountDev(r)
 
   return app
