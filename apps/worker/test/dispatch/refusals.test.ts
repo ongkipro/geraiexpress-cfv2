@@ -297,9 +297,12 @@ describe("cancelling with a refused key", () => {
     mockFaults.deleteOrder = "timeout_after_delete"
     mockFaults.readBack = "timeout"
     expect(await cancel(t, slug)).toMatchObject({ error: { code: "CANCEL_UNKNOWN" } })
+    // Canceled by the courier: the retry sends its DELETE again, which the account refuses.
+    await sql(t, "UPDATE shipments SET provider_status = 'cancelled' WHERE slug = ?", slug)
     mockFaults.publicKeyRejected = true
-    await cancel(t, slug)
+    expect(await cancel(t, slug)).toMatchObject({ error: { code: "KEY_REJECTED" } })
     expect((await shipment(t, slug)).dispatch_state).toBe("cancel_unknown")
+    expect((await journal(t, slug, "cancel_order")).at(-1)).toMatchObject({ state: "unknown", error: "KEY_REJECTED" })
     delete mockFaults.publicKeyRejected
     expect((await cancel(t, slug)).data?.state).toBe("cancelled")
   })
