@@ -22,7 +22,7 @@ function totp(secretB32: string, at = Date.now()): string {
 
 const opsToken = () => (readFileSync(".dev.vars", "utf8").match(/^OPS_TOKEN=(.*)$/m)?.[1] ?? "").trim().replace(/^(["'])(.*)\1$/, "$2")
 
-test("TASK-106 Super Admin: password → enrol TOTP (QR once) → console; wrong code refused", async ({ page, request }) => {
+test("TASK-106 Super Admin: password → enrol TOTP (QR once) → console; wrong code refused", async ({ page, request }, info) => {
   const email = uniqueEmail("e2e-admin")
   const h = { origin: APP, "content-type": "application/json" }
   const { otpId } = ((await (await request.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
@@ -48,6 +48,10 @@ test("TASK-106 Super Admin: password → enrol TOTP (QR once) → console; wrong
   // DEC-246: the first confirmation shows the 8 recovery codes once before the console.
   await page.getByRole("button", { name: "Saya Sudah Menyimpan, Lanjut ke Konsol" }).click()
   await expect(page.getByRole("heading", { name: "Ringkasan" }).first()).toBeVisible()
+  // SITE-05: Domain Mitra names the manual step that opens the forms of a new domain.
+  await page.goto(`${OWNER}/gerai?tab=domain`)
+  await expect(page.getByText("Setelah domain aktif, tambahkan host ke widget Turnstile (runbook 2.1).")).toBeVisible()
+  await page.screenshot({ path: info.outputPath("domain-mitra.png") })
   // The app cookie never opens the owner console and vice versa.
   const r = await page.request.get(`${APP}/api/app/auth/me`)
   expect(r.status()).toBe(401)
