@@ -199,3 +199,29 @@ test("area search: combobox semantics, ↓ + Enter picks, Esc keeps the typed te
   await expect(list).toBeHidden()
   await expect(input).toHaveValue("airlangga")
 })
+
+// TARIF-04 (spec 04 §1): a card names its pickup only when that is not today.
+test("Cek Ongkir: jemput pada hari lain disebut di kartu, hari ini tidak", async ({ page, context, request }, info) => {
+  const email = uniqueEmail("e2e-jemput")
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await context.request.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await context.request.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await context.request.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Jemput", password: "jemput-e2e-kuat-1" } })
+  expect((await context.request.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `j${Date.now().toString(36)}`, name: "Gerai Jemput", connect: true } })).status()).toBe(201)
+  await page.clock.setFixedTime(new Date("2026-12-05T10:00:00Z")) // Saturday 17:00 WIB
+  await page.route("**/api/app/quotes", async (route) => {
+    const res = await route.fetch()
+    const j = (await res.json()) as { data: { cards: Array<{ serviceCode: string; nextPickupAt: number | null }> } }
+    for (const c of j.data.cards) c.nextPickupAt = c.serviceCode === "JNE" ? Date.UTC(2026, 11, 7, 3) : c.serviceCode === "JT" ? Date.UTC(2026, 11, 5, 11) : null
+    await route.fulfill({ response: res, json: j })
+  })
+  await page.goto(`${APP}/kasir/cek-cepat`)
+  await page.getByLabel("Kecamatan tujuan").fill("tebet")
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  const list = page.getByRole("list", { name: "Daftar ekspedisi" })
+  await expect(list.locator("#kurir-JNE")).toContainText("jemput Sen 10.00")
+  await expect(list.locator("#kurir-JT")).toBeVisible()
+  await expect(list.locator("#kurir-JT")).not.toContainText("jemput")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/cek-ongkir-jemput-${info.project.name}.png`, fullPage: true })
+})
