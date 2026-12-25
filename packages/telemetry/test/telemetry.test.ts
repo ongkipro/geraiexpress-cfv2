@@ -44,6 +44,12 @@ describe("redaction bypasses (Carbon TASK-110 #2)", () => {
   it.each([
     ["https://app.geraiexpress.com/atur-sandi/abcDEF123tokentoken", "abcDEF123tokentoken"],
     ["https://app.geraiexpress.com/undangan/inv-token-xyz", "inv-token-xyz"],
+    ["https://app.geraiexpress.com/atur-sandi#abcDEF123tokentoken", "abcDEF123tokentoken"],
+    ["https://app.geraiexpress.com/undangan#inv-token-xyz", "inv-token-xyz"],
+    ["GET /api/app/auth/invitations/inv-token-xyz/accept", "inv-token-xyz"],
+    ["https://app.geraiexpress.com/kasir/layar-pelanggan?gerai=toko&kode=PairTokenAbc", "PairTokenAbc"],
+    ["cookie __Host-ge_app_device=d3v1ce; other=1", "d3v1ce"],
+    ["dev_ge_owner_device=d3v1ce", "d3v1ce"],
     ["POST /webhooks/mengantar/whtoken987654 400", "whtoken987654"],
     ["https://x.test/cb?token=abc123&x=1", "abc123"],
     ["Kode verifikasi GeraiExpress: 482915", "482915"],
