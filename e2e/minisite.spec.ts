@@ -48,6 +48,16 @@ test("Mini-site: QR dari rumah → kasir buka INV yang sama → lacak tanpa data
   await expect(page.getByText("R*** K******")).toBeVisible()
   await expect(page.locator("body")).not.toContainText("Rina")
   await expect(page.locator("body")).not.toContainText("085712348821")
+
+  // A code without a record says so (never made and expired read the same) and leads back to the form.
+  expect((await page.goto(`${site}/kirim/2345678`))!.status()).toBe(404)
+  await expect(page.getByRole("heading", { name: "Kode tidak ditemukan atau sudah lewat 48 jam" })).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  const again = page.getByRole("link", { name: "Isi Data Lagi" })
+  expect((await again.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await page.screenshot({ path: test.info().outputPath("kode-tidak-ditemukan.png"), fullPage: true })
+  await again.click()
+  await expect(page).toHaveURL(`${site}/kirim`)
 })
 
 // SITE-03: a gerai that offers Dropship Toko asks for the store; opening that QR at the counter starts on that label.
@@ -133,6 +143,12 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
   await expect(page.getByRole("link", { name: "Buka Peta" })).toHaveAttribute("href", "https://www.google.com/maps/search/?api=1&query=-6.8915,107.6107")
   await expect(page.locator("#lokasi")).toContainText("Buka setiap hari 08.00–21.00")
   await expect(page.locator("header .brand small")).toHaveText("Coblong, Kota Bandung")
+  // Link preview and LocalBusiness: the gerai's own name, place and public logo.
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", /dari Gerai Berkah Jaya, Coblong, Kota Bandung\./)
+  await expect(page.locator('meta[property="og:site_name"]')).toHaveAttribute("content", "Gerai Berkah Jaya")
+  const shared = new URL((await page.locator('meta[property="og:image"]').getAttribute("content"))!)
+  expect((await request.get(`${site}${shared.pathname}${shared.search}`)).headers()["content-type"]).toBe("image/png")
+  expect(JSON.parse((await page.locator('script[type="application/ld+json"]').textContent())!)).toMatchObject({ "@type": "LocalBusiness", name: "Gerai Berkah Jaya", telephone: "+6281234560045" })
   // Owner 2026-11-18 (DEC-247B): no WhatsApp in the header; WA beside Buka Peta in the Lokasi card, and as the last,
   // secondary row of the phone menu. Desktop shows [Kirim Paket], phones [Menu].
   await expect(page.locator('header a[href*="wa.me"]')).toHaveCount(0)

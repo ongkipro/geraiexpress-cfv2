@@ -142,12 +142,14 @@ export function favicon(name: string): string {
   return `data:image/svg+xml,${encodeURIComponent(svg)}`
 }
 
-/** `Buka Peta`: the outlet pin when both coordinates are valid (never Null Island 0,0), else a street + area search. */
+/** The outlet pin, when both coordinates are valid (never Null Island 0,0). */
+const pin = (o: Pick<Outlet, "latitude" | "longitude">) =>
+  typeof o.latitude === "number" && typeof o.longitude === "number" && Number.isFinite(o.latitude) && Number.isFinite(o.longitude) && !(o.latitude === 0 && o.longitude === 0) ? { latitude: o.latitude, longitude: o.longitude } : null
+/** `Buka Peta`: the outlet pin, else a street + area search. */
 export function mapUrl(o: Pick<Outlet, "latitude" | "longitude" | "address" | "area">): string | null {
   const base = "https://www.google.com/maps/search/?api=1&query="
-  if (typeof o.latitude === "number" && typeof o.longitude === "number" && Number.isFinite(o.latitude) && Number.isFinite(o.longitude) && !(o.latitude === 0 && o.longitude === 0)) {
-    return `${base}${o.latitude},${o.longitude}`
-  }
+  const p = pin(o)
+  if (p) return `${base}${p.latitude},${p.longitude}`
   const q = [o.address, o.area].filter(Boolean).join(", ")
   return q ? `${base}${encodeURIComponent(q)}` : null
 }
@@ -160,6 +162,32 @@ export function district(area: string | null): string | null {
 
 /** Mini-site host is on the platform tenant zone (`<slug>.geraimitra.com`), not a gerai's own custom domain. */
 export const onTenantZone = (host: string, zone: string) => host.split(":")[0]!.toLowerCase().endsWith(`.${zone.toLowerCase()}`)
+
+/**
+ * Link preview and `LocalBusiness` data of an indexable page: only what the gerai filled in and the page shows. The logo is
+ * the public `/logo`; without one there is no image (the platform's would break the white label). The free-text opening hours
+ * are left out because schema.org wants a fixed format. `<` is escaped, so no name can close the script element.
+ */
+function shareTags(s: Shell): string {
+  const o = s.outlet
+  const origin = new URL(s.canonical).origin
+  const image = o.logoVersion ? `${origin}/logo?v=${encodeURIComponent(o.logoVersion)}` : null
+  const at = pin(o)
+  const locality = district(o.area)
+  const data = {
+    "@context": "https://schema.org",
+    "@type": "LocalBusiness",
+    "@id": `${origin}/#gerai`,
+    name: o.name,
+    url: `${origin}/`,
+    ...(image ? { image, logo: image } : {}),
+    ...(o.whatsapp ? { telephone: `+${wa(o.whatsapp).slice("https://wa.me/".length)}` } : {}),
+    ...(o.address || locality ? { address: { "@type": "PostalAddress", ...(o.address ? { streetAddress: o.address } : {}), ...(locality ? { addressLocality: locality } : {}), addressCountry: "ID" } } : {}),
+    ...(at ? { geo: { "@type": "GeoCoordinates", ...at } } : {}),
+  }
+  return `<meta property="og:url" content="${e(s.canonical)}"><meta property="og:site_name" content="${e(o.name)}">${image ? `<meta property="og:image" content="${e(image)}">` : ""}
+<script type="application/ld+json">${JSON.stringify(data).replace(/</g, "\\u003c")}</script>`
+}
 
 const HINTS: Record<Shell["tab"], string> = { ongkir: "Bandingkan ongkir ekspedisi", kirim: "Isi data dari rumah, dapat QR", lacak: "Cek status kiriman Anda" }
 
@@ -189,7 +217,7 @@ export function page(s: Shell, body: string, scripts = "", after = ""): string {
   const cur = (id: Shell["tab"]) => (s.tab === id ? ' aria-current="page"' : "")
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${e(s.title)}</title>${iconTags}<meta name="description" content="${e(s.description)}"><link rel="canonical" href="${e(s.canonical)}">
-${s.noindex ? '<meta name="robots" content="noindex">' : ""}<meta name="theme-color" content="#FFFFFF"><meta property="og:title" content="${e(s.title)}"><meta property="og:description" content="${e(s.description)}"><meta property="og:type" content="website">
+${s.noindex ? '<meta name="robots" content="noindex">' : ""}<meta name="theme-color" content="#FFFFFF"><meta property="og:title" content="${e(s.title)}"><meta property="og:description" content="${e(s.description)}"><meta property="og:type" content="website">${masked || s.noindex ? "" : shareTags(s)}
 <style>${CSS}</style></head><body>
 <header class="hdr"><div class="wrap bar"><a class="brand" href="/">${mark}<span><h1>${e(shown)}</h1>${kec ? `<small>${e(kec)}</small>` : ""}</span></a>
 <nav class="tabs" aria-label="Menu gerai">${TABS.map(([id, href, label]) => `<a href="${href}"${cur(id)}>${label}</a>`).join("")}</nav>

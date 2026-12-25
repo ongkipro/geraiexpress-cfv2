@@ -113,6 +113,52 @@ describe("mini-site identity (DEC-247)", () => {
     for (const p of ["/kirim", "/lacak"]) expect((await get(`${t.base}${p}`)).status, p).toBe(200)
   })
 
+  it("only production may be indexed; staging and local copies say noindex on every page", async () => {
+    const t = await site("msidrobot")
+    const { handleMinisite } = await import("../../src/minisite")
+    const host = "msidrobot.geraimitra.localhost"
+    const robots = async (gxEnv: string, path: string) => (await handleMinisite(new Request(`http://${host}${path}`, { headers: { "cf-connecting-ip": "192.0.2.9" } }), { ...env, GX_ENV: gxEnv } as unknown as Env, { tenantId: t.tenantId, tenantSlug: "msidrobot", host })).headers.get("x-robots-tag")
+    for (const p of ["/", "/kirim"]) expect([await robots("production", p), await robots("staging", p), await robots("local", p)], p).toEqual(["all", "noindex", "noindex"])
+    expect(await robots("production", "/lacak?q=2345678")).toBe("noindex")
+  })
+
+  it("link preview and LocalBusiness carry this gerai's own shown data, only on the indexable pages", async () => {
+    const t = await site("msidbagi")
+    const ld = (h: string) => [...h.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]!) as Record<string, unknown>)
+    const page = async (p: string) => (await get(`${t.base}${p}`)).text()
+    const origin = "https://msidbagi.geraimitra.localhost"
+    const logoId = await upload(t.cookie, "logo")
+    expect((await post("/settings/profile", t.cookie, { ...PROFILE, logoMediaId: logoId, latitude: "-6.9456", longitude: "107.5703" })).status).toBe(200)
+    const home = await page("/")
+    const img = `${origin}/logo?v=${logoId.slice(0, 8)}`
+    expect(home).toContain('<meta name="description" content="Bandingkan ongkir J&amp;T, JNE, SiCepat dan ekspedisi lain dari Gerai Berkah Jaya, Coblong, Kota Bandung. Reguler dan Kargo, isi kecamatan tujuan dan berat paket.">')
+    expect(home).toContain(`<meta property="og:url" content="${origin}/"><meta property="og:site_name" content="Gerai Berkah Jaya"><meta property="og:image" content="${img}">`)
+    expect(ld(home)).toEqual([
+      {
+        "@context": "https://schema.org", "@type": "LocalBusiness", "@id": `${origin}/#gerai`, name: "Gerai Berkah Jaya", url: `${origin}/`, image: img, logo: img, telephone: "+6281234560045",
+        address: { "@type": "PostalAddress", streetAddress: "Jl. Merdeka No. 45", addressLocality: "Coblong, Kota Bandung", addressCountry: "ID" }, geo: { "@type": "GeoCoordinates", latitude: -6.9456, longitude: 107.5703 },
+      },
+    ])
+    const kirim = await page("/kirim")
+    expect(kirim).toContain("lalu tunjukkan ke kasir Gerai Berkah Jaya, Coblong, Kota Bandung. Tidak perlu antre mengetik alamat.")
+    expect(kirim).toContain(`<meta property="og:url" content="${origin}/kirim">`)
+    expect(size(home)).toBeLessThan(35 * 1024)
+    // Tracking pages and the answer to an unknown code never carry it.
+    for (const p of ["/lacak", "/lacak?q=2345678", "/kirim/2345678"]) expect(await page(p), p).not.toMatch(/ld\+json|og:(url|site_name|image)/)
+    // Nothing the gerai left empty is made up, and the platform's picture is never used.
+    await setOutlet(t, "UPDATE tenant_outlets SET whatsapp = NULL, logo_media_id = NULL, latitude = NULL, longitude = NULL, street_address = NULL, subdistrict_name = NULL WHERE is_default = 1")
+    const bare = await page("/")
+    expect(ld(bare)).toEqual([{ "@context": "https://schema.org", "@type": "LocalBusiness", "@id": `${origin}/#gerai`, name: "Gerai Berkah Jaya", url: `${origin}/` }])
+    expect(bare).not.toContain("og:image")
+    expect(bare).toContain("dan ekspedisi lain dari Gerai Berkah Jaya. Reguler")
+    // A hostile name stays text in every tag.
+    const evil = `</script><script>alert(1)</script>"><img src=x onerror=alert(2)>`
+    await setOutlet(t, "UPDATE tenant_outlets SET name = ? WHERE is_default = 1", evil)
+    const h = await page("/")
+    expect(h).not.toMatch(/<script>alert|<img src=x/)
+    expect(ld(h)).toMatchObject([{ name: evil }])
+  })
+
   it("favicon carries the outlet initial (white-label); Buka Peta uses the pin, else street + area, else nothing", async () => {
     const t = await site("msidpeta")
     const h0 = await (await get(`${t.base}/`)).text()
