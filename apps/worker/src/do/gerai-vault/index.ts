@@ -36,7 +36,7 @@ import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type Owner
 import { resolveCustom, resolvePreset, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
 import { DEFAULT_PACKING, maskNpwp, parseBusiness, parsePacking, parseProfile, parseReceipt } from "./settings"
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
-import { applyInvoice, FINAL_STATUSES, roundIdr, settleBalance } from "./finance"
+import { applyInvoice, FINAL_STATUSES, payClaimFromMirror, roundIdr, settleBalance } from "./finance"
 import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type Range } from "./finance/lists"
 import { activityFacts, type ActivityFacts } from "./finance/activity"
@@ -3197,6 +3197,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         const intakePhoto = sql.exec<{ photo_r2_key: string | null }>("SELECT photo_r2_key FROM return_intakes WHERE slug = ?", op.slug).toArray()[0]?.photo_r2_key
         const r = openClaim(sql, tenantId, { slug: op.slug, kind: op.kind, note: op.note, evidence: [...(intakePhoto ? [intakePhoto] : []), ...keys], actorId: actor.userId }, now)
         if (!r.ok) return r
+        payClaimFromMirror(sql, op.slug, now)
         this.followClaimTickets(tenantId, now) // the ticket may be older than the draft
         expireClaims(sql, now) // arms `claim_expiry` for the new draft's deadline
         this.audit(tenantId, now, "user", actor.userId, "claim.open", { slug: op.slug, kind: op.kind })

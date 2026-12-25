@@ -54,6 +54,8 @@ export function isReturnFinished(courier: string, e: { mapped: string | null; ca
 }
 
 export interface Anchors {
+  /** The newest thing known, also the issue of the resi: starts no window, only says when an undated claim may be given up. */
+  heardAt: number | null
   lastStatusAt: number | null
   lostAt: number | null
   pickedUpAt: number | null
@@ -116,15 +118,15 @@ export function claimLimit(courier: string, kind: ClaimKind, a: Anchors): ClaimL
   const w = CLAIM_WINDOWS[courier]?.[kind]
   if (!w) return NO_LIMIT
   const note = w.note ? { note: w.note } : {}
-  // Without its own event a window has no date and refuses nothing: the last status only says when the owner may give it up.
+  // Without its own event a window has no date and refuses nothing; the owner may give it up after a whole window without news.
   const longest = Math.max(w.hours, w.returnedHours ?? 0, w.refuseHours ?? 0)
-  const unknown: ClaimLimit = { ...NO_LIMIT, ...(a.lastStatusAt === null ? {} : { closeAt: addHours(a.lastStatusAt, longest, w.off) }), ...note }
+  const unknown: ClaimLimit = { ...NO_LIMIT, ...(a.heardAt === null ? {} : { closeAt: addHours(a.heardAt, longest, w.off) }), ...note }
   let start: number | null
   let hours = w.hours
   let early = false
   if (w.anchor === "delivered_or_returned") {
     const o = outcome(courier, a)
-    if (o === "waiting") return FINAL_RTS_COURIERS.includes(courier) ? { ...NO_LIMIT, waiting: true, ...note } : { ...unknown, waiting: true }
+    if (o === "waiting") return { ...unknown, waiting: true }
     start = o.at
     if (o.returned) hours = w.returnedHours ?? w.hours
     early = o.early === true

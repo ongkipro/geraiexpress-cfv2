@@ -808,6 +808,58 @@ describe("review of 2026-12-25: a claim is refused, paid and followed only on ce
     expect(await (await claim(t, "vvvvvv3", "hilang")).json()).toMatchObject({ data: { deadline_at: now + 28 * DAY } })
   })
 
+  it("F4 siblings: without any courier event the time of issue refuses no damage claim, and the owner may give it up after the window", async () => {
+    const t = await tiketGerai("ulassenyap")
+    const issuedAt = Date.now() - 10 * DAY
+    for (const [i, [slug, courier]] of ([["yyyyyy2", "Sap"], ["yyyyyy3", "pos"], ["yyyyyy4", "JT"]] as const).entries()) {
+      await addInv(t, slug, `JX000002500${i}`, courier)
+      await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET provider_status = 'ready_for_pickup', last_provider_event_at = ?1, issued_at = ?1 WHERE slug = ?2", issuedAt, slug))
+      if (courier === "JT") await says(t, slug, "PENDING PICKUP", issuedAt)
+      await arrives(t, slug, "penyok_rusak")
+      expect([slug, (await claim(t, slug, "rusak")).status]).toEqual([slug, 200])
+      expect((await rich(t.cookie, "bisa_klaim")).rows.find((r) => r.slug === slug)).toMatchObject({ deadline_at: null, claim: { status: "draft" }, countdown: { label: "Batas tidak diketahui", expired: false } })
+      expect((await post(`/shipments/${slug}/claim/close`, t.cookie, { kind: "rusak" })).status).toBe(200)
+    }
+  })
+
+  it("F1 siblings: a delivery or a finished return that the courier took back starts no window; the next one does", async () => {
+    const t = await tiketGerai("ulasbatal")
+    const now = Date.now()
+    for (const [i, slug] of ["zzzzzz2", "zzzzzz3", "zzzzzz4", "zzzzzz5"].entries()) await addInv(t, slug, `SAP00000260${i}0`, "Sap")
+    for (const slug of ["zzzzzz2", "zzzzzz3"]) {
+      await says(t, slug, "DELIVERED", now - 6 * DAY)
+      await says(t, slug, "UNDELIVERED", now - 5 * DAY)
+    }
+    await says(t, "zzzzzz3", "DELIVERED", now - DAY)
+    // On its way back, reported delivered, and on its way back again.
+    await says(t, "zzzzzz4", "RTS", now - 7 * DAY)
+    await says(t, "zzzzzz4", "DELIVERED", now - 6 * DAY)
+    await says(t, "zzzzzz4", "RTS", now - 5 * DAY)
+    await says(t, "zzzzzz5", "RETURNED", now - 6 * DAY)
+    await says(t, "zzzzzz5", "RETURN IN PROGRESS", now - 5 * DAY)
+    const deadline = async (slug: string) => ((await (await claim(t, slug, "isi_kurang")).json()) as { data?: { deadline_at: number | null } }).data?.deadline_at
+    expect(await deadline("zzzzzz2")).toBeNull()
+    expect(await deadline("zzzzzz3")).toBe(now + DAY)
+    for (const slug of ["zzzzzz4", "zzzzzz5"]) expect([slug, typeof (await deadline(slug))]).toEqual([slug, "number"])
+  })
+
+  it("F2 sibling: a refund that came before the claim was written down pays it when it is opened, once, and leaves other refunds alone", async () => {
+    const t = await tiketGerai("ulasdulu")
+    await addInv(t, "xyxyxy2", "JX0000027001")
+    await addInv(t, "xyxyxy3", "JX0000027002")
+    await says(t, "xyxyxy2", "UNDELIVERED", Date.now(), "PARCEL LOST")
+    await refund(t, "ulasdulu1", "JX0000027001")
+    mockInvoices.push({ _id: "ulasdulu2", type: "typeRefund", status: "statusCleared", amount: 1_000, balanceAmount: 1_000, createdAt: iso(Date.now()), description: "Claim approved for returned order JX0000027002" })
+    mockInvoices.push({ _id: "ulasdulu3", type: "typeRefund", status: "statusPending", amount: 1_000, balanceAmount: 1_000, createdAt: iso(Date.now()), description: "Claim approved for damaged or lost order JX0000027002" })
+    await t.vault.financeSync(t.tenantId, "cron")
+    expect((await claim(t, "xyxyxy2", "hilang")).status).toBe(200)
+    expect((await claim(t, "xyxyxy3", "rusak")).status).toBe(200)
+    expect(await state(t, "xyxyxy2")).toEqual({ hilang: ["paid", "ulasdulu1"] })
+    expect(await state(t, "xyxyxy3")).toEqual({ rusak: ["draft", null] })
+    expect((await rich(t.cookie, "bisa_klaim")).rows.map((r) => r.slug)).toEqual(["xyxyxy3"])
+    expect(await code(await claim(t, "xyxyxy2", "rusak"))).toEqual({ status: 409, code: "CLAIM_SETTLED" })
+  })
+
   it("F2: a second refund of the INV pays no second claim, and a refund goes to the claim the owner marked paid first", async () => {
     const t = await tiketGerai("ulasbayar")
     await addInv(t, "wwwwww2", "JX0000022001")

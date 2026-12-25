@@ -91,6 +91,8 @@ const courierEvents = (sql: SqlStorage, slug: string): Ev[] =>
   sql.exec<Ev>("SELECT mapped_status AS mapped, raw_category AS category, status_text AS text, event_at AS at FROM shipment_events WHERE slug = ? AND source != 'local' ORDER BY event_at, rowid", slug).toArray()
 const firstAt = (ev: Ev[], is: (e: Ev) => boolean): number | null => ev.find(is)?.at ?? null
 
+const isDelivered = (e: Ev): boolean => e.mapped === "delivered"
+
 /** First report of the newest loss; a claim that is open keeps it after the parcel moved again. */
 function lossReportedAt(ev: Ev[]): number | null {
   const loss = (e: Ev) => isLossReport(e.category, e.text)
@@ -107,27 +109,36 @@ function lossReportedAt(ev: Ev[]): number | null {
   return start
 }
 
+/** As `firstAt`, unless a later event of another status took it back (a false `DELIVERED`): then the next one, or none. */
+function standingAt(ev: Ev[], is: (e: Ev) => boolean, undoes: (e: Ev) => boolean): number | null {
+  const undone = ev.filter((e) => e.mapped !== null && e.mapped !== "ready_for_pickup" && !is(e) && undoes(e)).at(-1)?.at ?? 0
+  return firstAt(ev, (e) => is(e) && e.at >= undone)
+}
+
 function anchorsOf(sql: SqlStorage, s: Ship): Anchors {
   const ev = courierEvents(sql, s.slug)
   const pickedUp = sql.exec<{ t: number | null }>("SELECT MIN(event_at) AS t FROM shipment_events WHERE slug = ? AND (mapped_status = 'in_transit' OR raw_category = 'handed_to_courier')", s.slug).one().t
+  const heardAt = Math.max(s.last_provider_event_at ?? 0, ev.at(-1)?.at ?? 0) || null
+  const started = (s.provider_status ?? "ready_for_pickup") !== "ready_for_pickup" || ev.some((e) => e.mapped !== "ready_for_pickup")
   return {
+    heardAt: heardAt ?? s.issued_at,
     // A deadline starts from an event that happened, never from an earlier stand-in: that would refuse too early. So a
-    // courier event without a mapped status is a later status too.
-    lastStatusAt: Math.max(s.last_provider_event_at ?? 0, ev.at(-1)?.at ?? 0) || null,
+    // courier event without a mapped status is a later status too, and the issue of the resi is none.
+    lastStatusAt: started ? heardAt : null,
     lostAt: lossReportedAt(ev) ?? (s.provider_status === "lost" ? s.last_provider_event_at : null),
     // Without a pickup event: the first one that is only possible after it.
     pickedUpAt: pickedUp ?? firstAt(ev, (e) => e.mapped !== null && e.mapped !== "ready_for_pickup" && e.mapped !== "cancelled"),
-    deliveredAt: firstAt(ev, (e) => e.mapped === "delivered"),
+    deliveredAt: standingAt(ev, isDelivered, () => true),
     returnStartedAt: firstAt(ev, (e) => e.mapped === "rts_in_transit" || e.mapped === "provider_returned"),
-    returnedAt: firstAt(ev, (e) => isReturnFinished(s.courier_code, e)),
+    returnedAt: standingAt(ev, (e) => isReturnFinished(s.courier_code, e), (e) => !isDelivered(e)),
   }
 }
 
 function weightAppealOf(sql: SqlStorage, s: Ship, now: number): WeightAppeal {
   // The order exists at Mengantar from its successful `create_order`; an order held for balance gets `issued_at` later.
   const created = sql.exec<{ t: number | null }>("SELECT MIN(created_at) AS t FROM dispatch_journal WHERE slug = ? AND op = 'create_order' AND state = 'done'", s.slug).one().t
-  const a = anchorsOf(sql, s)
-  return weightAppeal(s.courier_code, { createdAt: created ?? s.issued_at, deliveredAt: a.deliveredAt, returnedAt: a.returnedAt }, now)
+  const ev = courierEvents(sql, s.slug)
+  return weightAppeal(s.courier_code, { createdAt: created ?? s.issued_at, deliveredAt: firstAt(ev, isDelivered), returnedAt: firstAt(ev, (e) => isReturnFinished(s.courier_code, e)) }, now)
 }
 
 type ClaimRow = { id: string; status: string; kind: ClaimKind; deadline_at: number | null; paid_invoice_id: string | null }
