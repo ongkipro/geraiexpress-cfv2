@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { CopyIcon, MessageCircleIcon, UserIcon } from "lucide-react"
+import { FormAlert } from "@shared/components/auth/auth-card"
 import { AnchorButton } from "@shared/components/admin/link-button"
 import { SectionCard } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
@@ -61,7 +62,7 @@ export function OwnerContact({ slug }: { slug: string }) {
         <div className="flex flex-col items-start gap-3">
           <p className="text-sm text-muted-foreground">Nama, email, dan nomor pemilik. Setiap kali dibuka, dicatat di log audit.</p>
           <Button type="button" variant="outline" className="h-11 md:h-9" onClick={() => void show()} disabled={pending}>{pending ? "Membuka…" : "Tampilkan Kontak"}</Button>
-          {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
+          {error ? <FormAlert>{error}</FormAlert> : null}
         </div>
       )}
     </SectionCard>

@@ -1,6 +1,7 @@
 import { useState } from "react"
-import { Link, useParams } from "@tanstack/react-router"
-import { ArrowLeftIcon, PercentIcon, PlugZapIcon, SlidersHorizontalIcon, TicketIcon } from "lucide-react"
+import { useParams } from "@tanstack/react-router"
+import { ArrowLeftIcon, GlobeIcon, PercentIcon, PlugZapIcon, SlidersHorizontalIcon, TicketIcon } from "lucide-react"
+import { FormAlert } from "@shared/components/auth/auth-card"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { LinkButton } from "@shared/components/admin/link-button"
 import { DataTableShell } from "@shared/components/admin/data-table"
@@ -102,7 +103,7 @@ const TICKET_SYNC: Record<Exclude<Tickets["syncState"], "ok">, string> = {
  * (audited read). A mirror that was never read shows dashes: 0 would claim that there are no tickets.
  */
 function TicketCounts({ slug }: { slug: string }) {
-  const { data, error } = useApi<Tickets>(`/gerai/${encodeURIComponent(slug)}/tickets`)
+  const { data, error, reload } = useApi<Tickets>(`/gerai/${encodeURIComponent(slug)}/tickets`)
   const [now] = useState(() => Date.now())
   const read = data !== null && data.syncedAt !== null
   return (
@@ -112,7 +113,10 @@ function TicketCounts({ slug }: { slug: string }) {
       description={data ? (read ? agoLabel(data.syncedAt, now) : "Belum pernah dibaca") : "Jumlah tiket dan klaim gerai ke Mengantar (hanya baca)"}
     >
       {error ? (
-        <p className="text-sm text-muted-foreground">Jumlah tiket belum dapat dibaca.</p>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+          <span>Jumlah tiket belum dapat dibaca.</span>
+          <Button type="button" variant="outline" size="sm" onClick={reload}>Coba Lagi</Button>
+        </div>
       ) : (
         <div className="flex flex-col gap-3">
           {data && data.syncState !== "ok" ? <p role="status"><StatusBadge tone="warn">{TICKET_SYNC[data.syncState]}</StatusBadge></p> : null}
@@ -143,14 +147,45 @@ function Readiness({ slug, state }: { slug: string; state: GeraiDetail["readines
         {state ? (
           <>
             <KV label="Alamat jemput">{state.pickup ? <StatusBadge tone="safe">Lengkap</StatusBadge> : <StatusBadge tone="warn">Belum lengkap</StatusBadge>}</KV>
-            <KV label="Titik peta">{state.pinpoint ? <StatusBadge tone="safe">Ada</StatusBadge> : <span>Belum ada, Pos Indonesia tidak bisa menjemput</span>}</KV>
+            <KV label="Titik peta">
+              {state.pinpoint ? (
+                <StatusBadge tone="safe">Ada</StatusBadge>
+              ) : (
+                <span className="flex flex-col items-start gap-1">
+                  <StatusBadge tone="warn">Belum ada</StatusBadge>
+                  <span className="text-xs text-muted-foreground">Pos Indonesia tidak bisa menjemput</span>
+                </span>
+              )}
+            </KV>
           </>
         ) : null}
-        <KV label="Alamat retur">{loading ? <span className="text-muted-foreground">Membaca…</span> : returns === "gerai" ? "Ke gerai" : returns === "terpisah" ? <StatusBadge tone="warn">Alamat terpisah</StatusBadge> : <span className="text-muted-foreground">Belum terbaca</span>}</KV>
+        <KV label="Alamat retur">
+          {loading ? (
+            <span className="text-muted-foreground">Membaca…</span>
+          ) : returns === "gerai" ? (
+            <StatusBadge tone="safe">Ke gerai</StatusBadge>
+          ) : returns === "terpisah" ? (
+            <StatusBadge tone="warn">Alamat terpisah</StatusBadge>
+          ) : (
+            <StatusBadge tone="muted">Belum terbaca</StatusBadge>
+          )}
+        </KV>
         {state ? (
           <>
-            <KV label="Dropshipper">{state.dropshipper === "off" ? "Tidak dipakai" : state.dropshipper === "on" ? "Dipakai" : <StatusBadge tone="warn">Ditolak Mengantar</StatusBadge>}</KV>
-            <KV label="Skor penerima">{state.score === "on" ? "Aktif" : state.score === "off" ? "Belum aktif" : "Belum dicek"}</KV>
+            <KV label="Dropshipper">
+              {state.dropshipper === "off" ? (
+                <StatusBadge tone="muted">Tidak dipakai</StatusBadge>
+              ) : state.dropshipper === "on" ? (
+                <StatusBadge tone="safe">Dipakai</StatusBadge>
+              ) : (
+                <StatusBadge tone="warn">Ditolak Mengantar</StatusBadge>
+              )}
+            </KV>
+            <KV label="Skor penerima">
+              <StatusBadge tone={state.score === "on" ? "safe" : "muted"}>
+                {state.score === "on" ? "Aktif" : state.score === "off" ? "Belum aktif" : "Belum dicek"}
+              </StatusBadge>
+            </KV>
           </>
         ) : null}
       </dl>
@@ -178,9 +213,9 @@ export function GeraiDetailPage() {
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <PageHeader title={data.name} description={`${data.hostnames.find((h) => h.kind !== "custom")?.hostname ?? data.slug} · aktif sejak ${formatDate(data.approved_at)}`}>
-        <Button variant="outline" render={<Link to="/gerai" search={{ tab: "direktori" }} />}>
+        <LinkButton variant="outline" to="/gerai" search={{ tab: "direktori" } as never}>
           <ArrowLeftIcon aria-hidden /> Direktori
-        </Button>
+        </LinkButton>
         <LinkButton variant="outline" to="/sistem" search={{ tab: "audit", gerai: data.slug } as never}>Riwayat perubahan</LinkButton>
         {data.demo ? <StatusBadge tone="primary">Demo</StatusBadge> : null}
         {data.status === "suspended" ? <StatusBadge tone="danger">Dibekukan</StatusBadge> : <StatusBadge tone="safe">Aktif</StatusBadge>}
@@ -190,7 +225,7 @@ export function GeraiDetailPage() {
       {data.demo ? <p className="text-sm text-muted-foreground">{DEMO_NOTE}</p> : null}
       <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <SectionCard icon={PlugZapIcon} title="Koneksi Mengantar">
-          {data.connectionUnavailable ? <p role="status" className="mb-3 rounded-lg bg-muted px-3 py-2 text-sm">Data koneksi gerai ini sedang tidak terbaca. Muat ulang beberapa saat lagi; nilai di bawah belum tentu keadaan sebenarnya.</p> : null}
+          {data.connectionUnavailable ? <div className="mb-3"><FormAlert tone="warn">Data koneksi gerai ini sedang tidak terbaca. Muat ulang beberapa saat lagi; nilai di bawah belum tentu keadaan sebenarnya.</FormAlert></div> : null}
           <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
             <KV label="Status akun seller"><StatusBadge tone={ob.tone}>{ob.label}</StatusBadge></KV>
             <KV label="Webhook">{WEBHOOK[data.connection?.webhookState ?? "unconfigured"]}</KV>
@@ -224,7 +259,7 @@ export function GeraiDetailPage() {
               {needsResolve ? <ReasonAction label="Selesaikan Rotasi Tertunda" confirmLabel="Periksa Kunci" variant="outline" path={`/sistem/rotasi-kunci/${data.slug}`} extra={{ mode: "resolve" }} silent onError={(code) => { if (code === "NO_ROTATION_PENDING") { setRotated({ tone: "warn", text: "Belum ada rotasi yang bisa diperiksa sekarang. Status di halaman ini dimuat ulang; lihat Status rotasi kunci di atas. Pemeriksaan otomatis tidak memastikan kunci sudah berganti: jika kunci lama masih diduga bocor, jalankan Rotasi Kunci Seller lagi setelah statusnya Normal." }); reload() } }} onDone={(r) => { setRotated(resolveMsg(r as RotationResult)); reload() }} target={data.name} hint="Membaca kunci aktif dari Mengantar untuk menutup rotasi yang belum selesai tanpa merotasi ulang." /> : null}
             </div>
           ) : null}
-          {rotated ? <p role={rotated.tone === "danger" ? "alert" : "status"} className={`mt-3 border-l-4 py-1 pl-3 text-sm font-medium ${rotated.tone === "safe" ? "border-safe text-safe" : rotated.tone === "warn" ? "border-warn text-warn" : "border-danger text-danger"}`}>{rotated.text}</p> : null}
+          {rotated ? <div className="mt-3"><FormAlert tone={rotated.tone}>{rotated.text}</FormAlert></div> : null}
         </SectionCard>
         <SectionCard icon={SlidersHorizontalIcon} title="Kontrol">
           <ul className="flex flex-col divide-y divide-slate-100">
@@ -300,9 +335,9 @@ export function GeraiDetailPage() {
                 hint={TARIK_HINT}
               />
             ) : null}
-            <Button size="sm" variant="outline" render={<Link to="/tarif/$tenantId" params={{ tenantId: data.id }} />}>
+            <LinkButton size="sm" variant="outline" to="/tarif/$tenantId" params={{ tenantId: data.id } as never}>
               Kelola Tarif
-            </Button>
+            </LinkButton>
           </div>
         }
         flush
@@ -347,17 +382,26 @@ export function GeraiDetailPage() {
           )}
         />
       </SectionCard>
-      <SectionCard title="Alamat" flush>
+      <SectionCard icon={GlobeIcon} title="Alamat" flush>
         <DataTableShell
           bare
           caption="Alamat gerai"
           rows={data.hostnames}
           rowKey={(h) => h.hostname}
           columns={[
-            { key: "host", header: "Alamat", cell: (h) => <span className="font-mono whitespace-normal break-all">{h.hostname}</span> },
+            { key: "host", header: "Alamat", wrap: true, cell: (h) => <span className="font-mono text-xs break-all">{h.hostname}</span> },
             { key: "kind", header: "Jenis", cell: (h) => (h.kind === "custom" ? "Domain sendiri" : "Bawaan") },
             { key: "state", header: "Status", cell: (h) => <StatusBadge tone={h.state === "active" ? "safe" : h.state === "pending" ? "warn" : "danger"}>{HOST_STATE[h.state] ?? "Status lain"}</StatusBadge> },
           ]}
+          mobile={(h) => (
+            <div className="flex flex-col gap-1.5">
+              <span className="font-mono text-xs break-all text-slate-950">{h.hostname}</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <span>{h.kind === "custom" ? "Domain sendiri" : "Bawaan"}</span>
+                <StatusBadge tone={h.state === "active" ? "safe" : h.state === "pending" ? "warn" : "danger"}>{HOST_STATE[h.state] ?? "Status lain"}</StatusBadge>
+              </div>
+            </div>
+          )}
         />
       </SectionCard>
     </div>

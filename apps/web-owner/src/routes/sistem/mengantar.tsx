@@ -1,12 +1,15 @@
 import { useState, type FormEvent } from "react"
-import { CircleCheckIcon, TriangleAlertIcon } from "lucide-react"
+import { CircleCheckIcon, KeyRoundIcon, TriangleAlertIcon, WebhookIcon } from "lucide-react"
+import { FormAlert } from "@shared/components/auth/auth-card"
+import { TextField } from "@shared/components/auth/text-field"
 import { rememberOpsStatus } from "@shared/components/admin/operational-status"
+import { ErrorState, LoadingState, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { toast } from "@shared/components/ui/sonner"
 import { Textarea } from "@shared/components/ui/textarea"
-import { ErrorBlock, formatDate, LoadingBlock, Section, StatusChip } from "../../components/page"
+import { formatDate } from "../../components/page"
 import { api, ApiError } from "../../lib/api"
 import { loadOwnerOps, OWNER_OPS_KEY } from "../../lib/ops-status"
 import { stepUp } from "../../lib/step-up"
@@ -40,8 +43,8 @@ const SOURCE_LABEL: Record<MengantarConfigData["partnerSecretSource"], string> =
 
 export function MengantarConfig() {
   const { data, error, loading, reload } = useApi<MengantarConfigData>("/sistem/mengantar")
-  if (loading) return <LoadingBlock />
-  if (error || !data) return <ErrorBlock message={error ?? "Gagal memuat konfigurasi Mengantar."} onRetry={reload} />
+  if (loading) return <LoadingState label="Memuat konfigurasi Mengantar" />
+  if (error || !data) return <ErrorState message={error ?? "Gagal memuat konfigurasi Mengantar."} onRetry={reload} />
   return <MengantarConfigForm key={data.updatedAt ?? 0} data={data} onSaved={reload} />
 }
 
@@ -121,18 +124,18 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
 
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <section className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4 md:p-5 ${data.hasPartnerSecret ? "border-emerald-200 bg-emerald-50/60" : "border-amber-200 bg-amber-50/70"}`}>
+      <section className={`flex flex-wrap items-start justify-between gap-3 rounded-xl border p-4 md:p-5 ${data.hasPartnerSecret ? "border-safe/40 bg-safe-bg/50" : "border-warn/40 bg-warn-bg/50"}`}>
         <div className="flex min-w-0 items-start gap-3">
-          <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${data.hasPartnerSecret ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-800"}`}>
+          <span aria-hidden className={`grid size-10 shrink-0 place-items-center rounded-full ${data.hasPartnerSecret ? "bg-safe-bg text-safe" : "bg-warn-bg text-warn"}`}>
             {data.hasPartnerSecret ? <CircleCheckIcon className="size-5" /> : <TriangleAlertIcon className="size-5" />}
           </span>
           <div className="flex min-w-0 flex-col gap-1">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-base font-semibold text-slate-950">Mengantar Partner API ({envLabel})</h2>
-              <StatusChip tone={data.hasPartnerSecret ? "safe" : "warn"}>{data.hasPartnerSecret ? "Secret terpasang" : "Perlu diisi"}</StatusChip>
+              <StatusBadge tone={data.hasPartnerSecret ? "safe" : "warn"}>{data.hasPartnerSecret ? "Secret terpasang" : "Perlu diisi"}</StatusBadge>
             </div>
             <p className="text-xs text-slate-700">
-              Jalur egress: <strong>{data.transport === "relay" ? "Partner Relay (IP statis 149.28.129.53)" : "Langsung (sandbox)"}</strong>
+              Jalur egress: <strong>{data.transport === "relay" ? "Partner Relay (IP statis)" : "Langsung (sandbox)"}</strong>
               {" · "}Sumber secret: {SOURCE_LABEL[data.partnerSecretSource]}
               {data.partnerQuota && data.partnerLimits
                 ? ` · Kuota ${data.partnerQuota.minute}/${data.partnerLimits.perMinute} per menit · ${data.partnerQuota.day}/${data.partnerLimits.registrationsPerDay} registrasi/hari (WIB)`
@@ -149,20 +152,16 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
         </div>
       </section>
 
-      {testOut ? (
-        <p role={testOut.ok ? "status" : "alert"} className={`rounded-lg border px-4 py-3 text-sm font-medium ${testOut.ok ? "border-emerald-200 bg-emerald-50 text-emerald-900" : "border-rose-200 bg-rose-50 text-rose-900"}`}>
-          {testOut.message}
-        </p>
-      ) : null}
+      {testOut ? <FormAlert tone={testOut.ok ? "safe" : "danger"}>{testOut.message}</FormAlert> : null}
 
-      <Section title="Webhook Partner Mengantar">
+      <SectionCard id="webhook-partner-mengantar" icon={WebhookIcon} title="Webhook Partner Mengantar">
         <p className="flex flex-wrap items-center gap-2 text-sm">
-          <StatusChip tone={data.partnerWebhook ? "safe" : "muted"}>{data.partnerWebhook ? "Secret terpasang" : "Belum terpasang"}</StatusChip>
+          <StatusBadge tone={data.partnerWebhook ? "safe" : "muted"}>{data.partnerWebhook ? "Secret terpasang" : "Belum terpasang"}</StatusBadge>
           <span>{data.partnerWebhook ? "Kabar status paket bisa diterima langsung; sinkron berkala tetap berjalan." : "Belum terpasang, status paket dibaca lewat sinkron berkala"}</span>
         </p>
-      </Section>
+      </SectionCard>
 
-      <Section title="Kredensial & Endpoint Mengantar">
+      <SectionCard id="kredensial-mengantar" icon={KeyRoundIcon} title="Kredensial & Endpoint Mengantar">
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
           <p className="text-sm text-muted-foreground">
             Semua secret dienkripsi AES-256-GCM sebelum disimpan dan tidak pernah ditampilkan ulang. Kosongkan kolom secret jika tidak ingin mengganti nilai yang sudah tersimpan.
@@ -170,21 +169,20 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
           <div className="grid gap-4 md:grid-cols-2">
             <Field data-invalid={errors.partnerId ? true : undefined}>
               <FieldLabel htmlFor="mg-partner-id">Partner ID</FieldLabel>
-              <Input id="mg-partner-id" value={partnerId} onChange={(e) => setPartnerId(e.target.value)} placeholder="ongkirich" autoComplete="off" />
+              <Input id="mg-partner-id" value={partnerId} onChange={(e) => setPartnerId(e.target.value)} placeholder="ID partner dari Mengantar" autoComplete="off" />
               {errors.partnerId ? <FieldError>{errors.partnerId}</FieldError> : <FieldDescription>ID partner resmi dari tim Mengantar.</FieldDescription>}
             </Field>
-            <Field data-invalid={errors.partnerSecret ? true : undefined}>
-              <FieldLabel htmlFor="mg-partner-secret">Partner Secret</FieldLabel>
-              <Input
-                id="mg-partner-secret"
-                type="password"
-                value={partnerSecret}
-                onChange={(e) => setPartnerSecret(e.target.value)}
-                placeholder={data.partnerSecretMasked ? `Tersimpan (${data.partnerSecretMasked}) — isi untuk mengganti` : "Masukkan Partner Secret dari Mengantar"}
-                autoComplete="new-password"
-              />
-              {errors.partnerSecret ? <FieldError>{errors.partnerSecret}</FieldError> : <FieldDescription>{SOURCE_LABEL[data.partnerSecretSource]}.</FieldDescription>}
-            </Field>
+            <TextField
+              label="Partner Secret"
+              name="partnerSecret"
+              type="password"
+              value={partnerSecret}
+              onChange={setPartnerSecret}
+              placeholder={data.partnerSecretMasked ? `Tersimpan (${data.partnerSecretMasked}) — isi untuk mengganti` : "Masukkan Partner Secret dari Mengantar"}
+              autoComplete="new-password"
+              error={errors.partnerSecret}
+              hint={`${SOURCE_LABEL[data.partnerSecretSource]}.`}
+            />
             <Field data-invalid={errors.partnerOrigin ? true : undefined}>
               <FieldLabel htmlFor="mg-partner-origin">Partner API Origin</FieldLabel>
               <Input id="mg-partner-origin" value={partnerOrigin} onChange={(e) => setPartnerOrigin(e.target.value)} placeholder="https://app.mengantar.com" autoComplete="off" />
@@ -200,30 +198,29 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
               <Input id="mg-relay-url" value={relayUrl} onChange={(e) => setRelayUrl(e.target.value)} placeholder="https://relay.geraiexpress.com" autoComplete="off" />
               {errors.relayUrl ? <FieldError>{errors.relayUrl}</FieldError> : <FieldDescription>Di produksi, semua panggilan Partner API wajib lewat relay ini.</FieldDescription>}
             </Field>
-            <Field data-invalid={errors.relaySecret ? true : undefined}>
-              <FieldLabel htmlFor="mg-relay-secret">Relay Secret (opsional)</FieldLabel>
-              <Input
-                id="mg-relay-secret"
-                type="password"
-                value={relaySecret}
-                onChange={(e) => setRelaySecret(e.target.value)}
-                placeholder={data.relaySecretMasked ? `Tersimpan (${data.relaySecretMasked}) — biarkan kosong jika tetap` : "Biarkan kosong untuk memakai Worker secret"}
-                autoComplete="new-password"
-              />
-              {errors.relaySecret ? <FieldError>{errors.relaySecret}</FieldError> : <FieldDescription>{SOURCE_LABEL[data.relaySecretSource]}.</FieldDescription>}
-            </Field>
+            <TextField
+              label="Relay Secret (opsional)"
+              name="relaySecret"
+              type="password"
+              value={relaySecret}
+              onChange={setRelaySecret}
+              placeholder={data.relaySecretMasked ? `Tersimpan (${data.relaySecretMasked}) — biarkan kosong jika tetap` : "Biarkan kosong untuk memakai Worker secret"}
+              autoComplete="new-password"
+              error={errors.relaySecret}
+              hint={`${SOURCE_LABEL[data.relaySecretSource]}.`}
+            />
           </div>
           {/* Always present (disabled until something changed), same as Profil Perusahaan. */}
-          <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-end">
+          <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end">
             <Field className="flex-1">
               <FieldLabel htmlFor="mg-reason">Alasan perubahan (wajib, dicatat di log audit)</FieldLabel>
               <Textarea id="mg-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} placeholder="Contoh: Isi Partner Secret produksi resmi dari Mengantar" />
             </Field>
             <Button type="submit" disabled={pending || !dirty || reason.trim().length < 5}>{pending ? "Menyimpan…" : "Simpan Konfigurasi"}</Button>
           </div>
-          {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-sm font-medium ${msg.tone === "safe" ? "text-emerald-700" : "text-rose-700"}`}>{msg.text}</p> : null}
+          {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
         </form>
-      </Section>
+      </SectionCard>
     </div>
   )
 }

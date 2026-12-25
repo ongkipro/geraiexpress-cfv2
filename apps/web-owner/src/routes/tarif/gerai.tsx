@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState, type FormEvent } from "react"
 import { geraiHost } from "../../lib/gerai-host"
-import { Link, useParams } from "@tanstack/react-router"
+import { useParams } from "@tanstack/react-router"
 import { ArrowLeftIcon, CheckIcon, ClockIcon, Grid3x3Icon, LayersIcon, InfoIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell, type Column } from "@shared/components/admin/data-table"
+import { LinkButton } from "@shared/components/admin/link-button"
 import { ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@shared/components/ui/dialog"
@@ -114,6 +115,7 @@ export function TarifGeraiPage() {
       key: "margin",
       header: "Est. Margin",
       align: "right",
+      wide: true,
       cell: (r) => {
         if (r.service_class === "cargo" || !r.schedule) return <span className="text-muted-foreground">—</span>
         const spread = r.schedule.masterDiscountBps - r.assigned_bps
@@ -125,6 +127,8 @@ export function TarifGeraiPage() {
       key: "observed",
       header: "Terbaca",
       align: "right",
+      wrap: true,
+      wide: true,
       cell: (r) => (
         <div className="flex flex-col">
           <span>{bpsText(r.observed_bps)}</span>
@@ -155,9 +159,9 @@ export function TarifGeraiPage() {
         title={`Diskon · ${data.tenant.name}`}
         description={`${geraiHost(data.tenant.slug)} · SLA verifikasi Mengantar ${data.applySlaMinutes} menit · Target standar: Master − 5% (maks. 25% reguler, 10% Pos).`}
       >
-        <Button variant="outline" render={<Link to="/tarif" search={{}} />}>
+        <LinkButton variant="outline" to="/tarif" search={{} as never}>
           <ArrowLeftIcon aria-hidden /> Semua Gerai
-        </Button>
+        </LinkButton>
         <RecheckButton
           label="Verifikasi Ulang"
           busyLabel="Memverifikasi…"
@@ -294,9 +298,9 @@ function EditRuleDialog({ tenantId, rule, draft, onClose, onSaved }: { tenantId:
     marginPreview === null
       ? "border-slate-200 bg-slate-50 text-slate-700"
       : marginPreview < 0
-        ? "border-rose-200 bg-rose-50 text-rose-900"
+        ? "border-danger/30 bg-danger-bg text-danger"
         : marginPreview < (rule.schedule?.platformMarginBps ?? 500)
-          ? "border-amber-200 bg-amber-50 text-amber-900"
+          ? "border-warn/30 bg-warn-bg text-warn"
           : "border-slate-200 bg-slate-50 text-slate-700"
 
   async function submit(e: FormEvent) {
@@ -350,7 +354,7 @@ function EditRuleDialog({ tenantId, rule, draft, onClose, onSaved }: { tenantId:
           {rule.service_class === "regular" && rule.schedule ? (
             <div className={`rounded-lg border px-3 py-2 text-xs tabular-nums ${marginBannerTone}`}>
               Master Mengantar <strong>{bpsText(rule.schedule.masterDiscountBps)}</strong> − Diskon Gerai <strong>{Number.isFinite(parsedDiscBps) ? bpsText(parsedDiscBps) : "—"}</strong> = Est. Margin Platform{" "}
-              <strong className={marginPreview !== null && marginPreview < 0 ? "text-rose-700" : marginPreview !== null && marginPreview < rule.schedule.platformMarginBps ? "text-amber-700" : "text-emerald-700"}>
+              <strong className={marginPreview !== null && marginPreview < 0 ? "text-danger" : marginPreview !== null && marginPreview < rule.schedule.platformMarginBps ? "text-warn" : "text-safe"}>
                 {marginPreview !== null ? bpsText(marginPreview) : "—"}
               </strong>
             </div>

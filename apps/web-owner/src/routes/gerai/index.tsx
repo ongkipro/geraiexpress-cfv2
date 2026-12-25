@@ -7,7 +7,8 @@ import { Input } from "@shared/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { DataTableShell } from "@shared/components/admin/data-table"
-import { DEMO_NOTE, formatDate, MetricStrip, ONBOARDING_LABEL, RecheckButton, ReloadButton, returnRateText, type ReturnRate } from "../../components/page"
+import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "@shared/components/admin/pagination"
+import { DEMO_NOTE, formatDate, GeraiLink, MetricStrip, ONBOARDING_LABEL, RecheckButton, ReloadButton, returnRateText, type ReturnRate } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
 import { dayText, dirChips, volumeText, type DirStatus } from "../../lib/directory"
 import { sellerLine, type SellerState } from "../../lib/seller-state"
@@ -23,6 +24,8 @@ interface AppItem { id: string; business_name: string; slug: string; area: strin
 interface GeraiItem extends SellerState { id: string; slug: string; name: string; status: string; masking_enabled: number; approved_at: number | null; returns: ReturnRate; paket_7h: number | null; paket_7h_sebelumnya: number | null; terakhir_kirim: string | null; baru: boolean; demo?: boolean }
 interface Summary { pending: number; active: number; suspended: number; onboarding: number; statuses: Record<DirStatus, number> }
 
+const activeFilterCls = (on: boolean) => (on ? "border-primary bg-brand-tint font-medium text-primary hover:bg-brand-tint-strong/60" : undefined)
+
 export function GeraiPage() {
   const { tab, status, sort, keputusan } = useSearch({ strict: false }) as { tab?: Tab; status?: DirStatus; sort?: "volume"; keputusan?: Decision }
   const navigate = useNavigate()
@@ -34,7 +37,7 @@ export function GeraiPage() {
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <PageHeader title="Gerai" description="Pengajuan, direktori, dan domain mitra seluruh gerai.">
-        <ReloadButton onClick={() => { summary.reload(); setRefreshTick((t) => t + 1); void router.invalidate() }} />
+        <ReloadButton loading={summary.loading} onClick={() => { summary.reload(); setRefreshTick((t) => t + 1); void router.invalidate() }} />
       </PageHeader>
       {/* DEC-244: platform-wide summary strip from /gerai/summary. */}
       {summary.error && !s ? <ErrorState message={summary.error} onRetry={summary.reload} /> : null}
@@ -42,22 +45,25 @@ export function GeraiPage() {
         items={[
           { label: "Perlu ditinjau", value: s ? nf.format(s.pending) : "—", tone: s?.pending ? "warn" : undefined },
           { label: "Gerai aktif", value: s ? nf.format(s.active) : "—" },
-          { label: "Pendaftaran Mengantar tertunda", value: s ? nf.format(s.onboarding) : "—", tone: s?.onboarding ? "warn" : undefined },
-          { label: "Gerai dibekukan", value: s ? nf.format(s.suspended) : "—" },
+          { label: "Tertunda", value: s ? nf.format(s.onboarding) : "—", tone: s?.onboarding ? "warn" : undefined },
+          { label: "Dibekukan", value: s ? nf.format(s.suspended) : "—" },
         ]}
       />
       <div className="@container hidden md:block">
         <MetricGrid>
           <MetricCard icon={InboxIcon} label="Perlu ditinjau" value={s ? nf.format(s.pending) : "—"} footer="Menunggu ditinjau" tone={s?.pending ? "warn" : undefined} to="/gerai" />
           <MetricCard icon={StoreIcon} label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Mini-site dan ruang kerja aktif" to="/gerai?tab=direktori&status=aktif" />
-          <MetricCard icon={HourglassIcon} label="Pendaftaran Mengantar tertunda" value={s ? nf.format(s.onboarding) : "—"} footer="Pendaftaran seller belum pasti" tone={s?.onboarding ? "warn" : undefined} to="/gerai?tab=direktori&status=tertunda" />
+          <MetricCard icon={HourglassIcon} label="Pendaftaran tertunda" value={s ? nf.format(s.onboarding) : "—"} footer="Pendaftaran seller belum pasti" tone={s?.onboarding ? "warn" : undefined} to="/gerai?tab=direktori&status=tertunda" />
           <MetricCard icon={PauseCircleIcon} label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Mini-site menjawab 403" to="/gerai?tab=direktori&status=dibekukan" />
         </MetricGrid>
       </div>
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/gerai", search: { tab: v as Tab } })} className="min-w-0">
-        <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-          <TabsList aria-label="Bagian gerai" className="w-full md:w-max md:max-w-none">
-            <TabsTrigger value="pengajuan">Perlu Ditinjau</TabsTrigger>
+        <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
+          <TabsList aria-label="Bagian gerai" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">
+            <TabsTrigger value="pengajuan" className="gap-1.5">
+              Perlu Ditinjau
+              {s && s.pending > 0 ? <span className="rounded-full bg-warn-bg px-1.5 py-0.5 text-xs font-semibold text-warn tabular-nums">{nf.format(s.pending)}</span> : null}
+            </TabsTrigger>
             <TabsTrigger value="direktori">Direktori Gerai</TabsTrigger>
             <TabsTrigger value="domain">Domain Mitra</TabsTrigger>
           </TabsList>
@@ -94,14 +100,20 @@ function ApplicationName({ a, className }: { a: AppItem; className: string }) {
 
 function Applications({ refreshTick, decision }: { refreshTick: number; decision?: Decision }) {
   const navigate = useNavigate()
+  const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: decision ?? "", page: 1 })
+  const page = pageState.key === (decision ?? "") ? pageState.page : 1
   const { data, error, loading, reload } = useApi<{ items: AppItem[] }>(`/gerai/applications${decision ? `?state=${decision === "ditolak" ? "rejected" : "all"}` : ""}`)
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
+  const paged = paginate(data?.items ?? [], page, DEFAULT_PAGE_SIZE)
   return (
     <SectionCard icon={HourglassIcon} title={decision === "ditolak" ? "Pengajuan ditolak" : decision ? "Semua pengajuan" : "Menunggu ditinjau"} description={decision ? "Keputusan terbaru lebih dulu." : "Hanya pengajuan ulang setelah ditolak dan aktivasi yang gagal. Gerai baru langsung aktif saat mendaftar."} flush>
       <div role="group" aria-label="Saring pengajuan" className="flex flex-wrap gap-2 border-b border-slate-100 px-4 py-3 md:px-5">
-        {DECISIONS.map((d) => (
-          <Button key={d.label} type="button" variant={d.value === decision ? "default" : "outline"} aria-pressed={d.value === decision} className="h-11 md:h-9" onClick={() => void navigate({ to: "/gerai", search: { tab: "pengajuan", keputusan: d.value } })}>{d.label}</Button>
-        ))}
+        {DECISIONS.map((d) => {
+          const on = d.value === decision
+          return (
+            <Button key={d.label} type="button" variant="outline" aria-pressed={on} className={`h-11 md:h-9 ${activeFilterCls(on) ?? ""}`} onClick={() => void navigate({ to: "/gerai", search: { tab: "pengajuan", keputusan: d.value } })}>{d.label}</Button>
+          )
+        })}
       </div>
       {loading ? (
         <div className="p-4 md:p-5"><LoadingState /></div>
@@ -111,8 +123,9 @@ function Applications({ refreshTick, decision }: { refreshTick: number; decision
         <DataTableShell
           bare
           caption={decision ? "Pengajuan gerai" : "Pengajuan gerai menunggu ditinjau"}
-          rows={data?.items ?? []}
+          rows={paged.items}
           rowKey={(a) => a.id}
+          footer={paged.totalPages > 1 ? <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={(p) => setPageState({ key: decision ?? "", page: p })} itemLabel="pengajuan" /> : undefined}
           empty={
             decision ? (
               <EmptyState title={decision === "ditolak" ? "Belum ada pengajuan yang ditolak." : "Belum ada pengajuan."} body="Keputusan tampil di sini beserta alasannya." />
@@ -121,16 +134,16 @@ function Applications({ refreshTick, decision }: { refreshTick: number; decision
             )
           }
           columns={[
-            { key: "name", header: "Gerai", cell: (a) => <ApplicationName a={a} className="font-medium text-primary underline-offset-4 hover:underline" /> },
-            { key: "slug", header: "Alamat gerai", cell: (a) => <span className="font-mono text-xs">{geraiHost(a.slug)}</span> },
-            ...(decision ? [{ key: "keputusan", header: "Keputusan", cell: (a: AppItem) => <DecisionText a={a} /> }] : []),
-            { key: "area", header: "Wilayah titik jemput", wide: Boolean(decision), cell: (a) => a.area ?? "—" },
+            { key: "name", header: "Gerai", wrap: true, cell: (a) => <ApplicationName a={a} className="font-medium text-primary underline-offset-4 hover:underline" /> },
+            { key: "slug", header: "Alamat gerai", wrap: true, cell: (a) => <span className="font-mono text-xs break-all">{geraiHost(a.slug)}</span> },
+            ...(decision ? [{ key: "keputusan", header: "Keputusan", wrap: true, cell: (a: AppItem) => <DecisionText a={a} /> }] : []),
+            { key: "area", header: "Wilayah titik jemput", wrap: true, wide: Boolean(decision), cell: (a) => a.area ?? "—" },
             { key: "submitted", header: "Diajukan", cell: (a) => <span className="text-muted-foreground tabular-nums">{formatDate(a.submitted_at)}</span> },
           ]}
           mobile={(a) => (
             <div className="flex flex-col gap-0.5">
               <ApplicationName a={a} className="flex min-h-11 items-center font-medium text-primary" />
-              <span className="text-xs text-muted-foreground">{geraiHost(a.slug)}</span>
+              <span className="text-xs break-all text-muted-foreground">{geraiHost(a.slug)}</span>
               <span className="text-xs text-muted-foreground tabular-nums">{a.area ? `${a.area} · ` : ""}{formatDate(a.submitted_at)}</span>
               {decision ? <DecisionText a={a} /> : null}
             </div>
@@ -176,6 +189,7 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
   }, [q])
   const { data, error, loading, refreshing, reload } = useApi<{ items: GeraiItem[] }>(`/gerai?q=${encodeURIComponent(debouncedQ)}${status ? `&status=${status}` : ""}${sort ? `&sort=${sort}` : ""}`, { keepPrevious: true })
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
+  const hasFilter = Boolean(debouncedQ || status)
   return (
     <SectionCard
       icon={StoreIcon} title="Semua gerai"
@@ -188,12 +202,15 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
       flush
     >
       <div className="flex flex-wrap items-center gap-1.5 border-b border-slate-100 px-4 py-3 md:px-5" role="group" aria-label="Filter status gerai">
-        {[{ id: undefined, label: "Semua", n: null }, ...dirChips(counts, status)].map(({ id, label, n }) => (
-          <Button key={label} type="button" size="sm" className="max-md:min-h-11" variant={status === id ? "default" : "outline"} aria-pressed={status === id} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status: id, sort } })}>
-            {label}{n === null ? null : <span className="tabular-nums">{nf.format(n)}</span>}
-          </Button>
-        ))}
-        <Button type="button" size="sm" className="max-md:min-h-11 md:ml-auto" variant={sort ? "default" : "outline"} aria-pressed={sort === "volume"} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort: sort ? undefined : "volume" } })}>
+        {[{ id: undefined, label: "Semua", n: null }, ...dirChips(counts, status)].map(({ id, label, n }) => {
+          const on = status === id
+          return (
+            <Button key={label} type="button" size="sm" variant="outline" aria-pressed={on} className={`max-md:min-h-11 ${activeFilterCls(on) ?? ""}`} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status: id, sort } })}>
+              {label}{n === null ? null : <span className="tabular-nums">{nf.format(n)}</span>}
+            </Button>
+          )
+        })}
+        <Button type="button" size="sm" variant="outline" aria-pressed={sort === "volume"} className={`max-md:min-h-11 md:ml-auto ${activeFilterCls(sort === "volume") ?? ""}`} onClick={() => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort: sort ? undefined : "volume" } })}>
           <ArrowDownWideNarrowIcon aria-hidden /> Paket terbanyak
         </Button>
       </div>
@@ -208,21 +225,38 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
             caption="Semua gerai"
             rows={data?.items ?? []}
             rowKey={(g) => g.id}
-            footer={data?.items.length ? `${VOLUME_NOTE}${data.items.length >= DIR_LIMIT ? ` Menampilkan ${DIR_LIMIT} gerai ${sort ? "dengan paket terbanyak" : "terbaru"}. Gunakan pencarian untuk menemukan gerai lainnya.` : ""}` : undefined}
-            empty={<EmptyState title={debouncedQ || status ? "Tidak ada gerai yang cocok" : "Belum ada gerai aktif"} body={debouncedQ || status ? "Ubah kata kunci atau filter status." : "Gerai yang sudah mendaftar akan tampil di sini."} />}
+            footer={
+              data?.items.length ? (
+                <span>{VOLUME_NOTE}{data.items.length >= DIR_LIMIT ? ` Menampilkan ${DIR_LIMIT} gerai ${sort ? "dengan paket terbanyak" : "terbaru"}. Gunakan pencarian untuk menemukan gerai lainnya.` : ""}</span>
+              ) : undefined
+            }
+            empty={
+              <EmptyState
+                title={hasFilter ? "Tidak ada gerai yang cocok" : "Belum ada gerai aktif"}
+                body={hasFilter ? "Ubah kata kunci atau filter status." : "Gerai yang sudah mendaftar akan tampil di sini."}
+                action={
+                  hasFilter ? (
+                    <Button type="button" variant="outline" size="sm" onClick={() => { setQ(""); setDebouncedQ(""); void navigate({ to: "/gerai", search: { tab: "direktori" } }) }}>
+                      Hapus Filter
+                    </Button>
+                  ) : undefined
+                }
+              />
+            }
             columns={[
               {
                 key: "gerai",
                 header: "Gerai",
+                wrap: true,
                 cell: (g) => (
-                  <div className="flex min-w-0 flex-col">
-                    <span className="flex items-center gap-1.5">
-                      <Link to="/gerai/$slug" params={{ slug: g.slug }} title={g.name} className="max-w-52 truncate font-medium text-primary underline-offset-4 hover:underline">
+                  <div className="flex max-w-56 min-w-0 flex-col">
+                    <span className="flex flex-wrap items-center gap-1.5">
+                      <Link to="/gerai/$slug" params={{ slug: g.slug }} title={g.name} className="font-medium break-words text-primary underline-offset-4 hover:underline">
                         {g.name}
                       </Link>
                       <Marks g={g} />
                     </span>
-                    <span className="text-xs text-muted-foreground">{geraiHost(g.slug)}</span>
+                    <span className="text-xs break-all text-muted-foreground">{geraiHost(g.slug)}</span>
                     {g.demo ? <span className="text-xs text-muted-foreground">{DEMO_NOTE}</span> : null}
                   </div>
                 ),
@@ -231,28 +265,40 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
               {
                 key: "mengantar",
                 header: "Mengantar",
+                wrap: true,
                 cell: (g) => {
                   const ob = ONBOARDING_LABEL[g.onboarding_state ?? "not_connected"] ?? ONBOARDING_LABEL.not_connected!
                   return (
-                    <div className="flex max-w-60 flex-col items-start gap-1">
+                    <div className="flex max-w-56 flex-col items-start gap-1">
                       <StatusBadge tone={ob.tone}>{ob.label}</StatusBadge>
                       <SellerLine g={g} now={now} />
                     </div>
                   )
                 },
               },
-              { key: "volume", header: "Paket 7 hari", align: "right", cell: (g) => volumeText(g) },
-              { key: "last", header: "Terakhir kirim", align: "right", cell: (g) => dayText(g.terakhir_kirim) },
-              { key: "returns", header: "Retur 30 hari", wide: true, cell: (g) => <span className="tabular-nums">{returnRateText(g.returns)}</span> },
-              { key: "masking", header: "Masking", wide: true, cell: (g) => (g.masking_enabled ? "Aktif" : "Nonaktif") },
+              {
+                key: "volume",
+                header: "Paket 7 hari",
+                align: "right",
+                wrap: true,
+                cell: (g) => <span className="block max-w-28 text-right tabular-nums">{volumeText(g)}</span>,
+              },
+              { key: "last", header: "Terakhir kirim", align: "right", wide: true, cell: (g) => dayText(g.terakhir_kirim) },
+              {
+                key: "returns",
+                header: "Retur 30 hari",
+                wrap: true,
+                wide: true,
+                cell: (g) => <span className="block max-w-36 text-xs leading-snug text-slate-700 tabular-nums">{returnRateText(g.returns)}</span>,
+              },
             ]}
             mobile={(g) => {
               const ob = ONBOARDING_LABEL[g.onboarding_state ?? "not_connected"] ?? ONBOARDING_LABEL.not_connected!
               return (
                 <div className="flex flex-col gap-2">
                   <div>
-                    <Link to="/gerai/$slug" params={{ slug: g.slug }} className="font-medium text-primary">{g.name}</Link>
-                    <div className="text-xs text-muted-foreground">{geraiHost(g.slug)}</div>
+                    <GeraiLink slug={g.slug} name={g.name} />
+                    <div className="text-xs break-all text-muted-foreground">{geraiHost(g.slug)}</div>
                     {g.demo ? <div className="text-xs text-muted-foreground">{DEMO_NOTE}</div> : null}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -282,10 +328,12 @@ const DOMAIN_STATE: Record<string, { label: string; tone: "safe" | "warn" | "dan
 
 // `Gerai › Domain Mitra` (spec 11 §7): every custom hostname, Cloudflare status, last probe, `Hapus` (TOTP + reason).
 function Domains({ refreshTick }: { refreshTick: number }) {
+  const [page, setPage] = useState(1)
   const { data, error, loading, reload } = useApi<{ items: DomainItem[]; quota: { used: number; allocated: number; checked_at: number } | null }>("/domains")
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
   const quota = data?.quota ? `Kuota Cloudflare ${data.quota.used}/${data.quota.allocated} · dicek ${formatDate(data.quota.checked_at)}` : "Kuota belum dicek"
   const done = (d: unknown) => `Pemeriksaan selesai: ${(d as { checked?: number }).checked ?? 0} domain diperiksa.`
+  const paged = paginate(data?.items ?? [], page, DEFAULT_PAGE_SIZE)
   return (
     <SectionCard
       icon={GlobeIcon} title="Domain Mitra"
@@ -301,16 +349,18 @@ function Domains({ refreshTick }: { refreshTick: number }) {
         <DataTableShell
           bare
           caption="Domain Mitra"
-          rows={data?.items ?? []}
+          rows={paged.items}
           rowKey={(d) => d.hostname}
+          footer={paged.totalPages > 1 ? <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="domain" /> : undefined}
           empty={<EmptyState icon={GlobeIcon} title="Belum ada domain sendiri" body="Setiap gerai aktif memakai alamat <slug>.geraimitra.com. Domain sendiri gerai Pro tampil di sini." />}
           columns={[
             {
               key: "host",
               header: "Domain",
+              wrap: true,
               cell: (d) => (
-                <div>
-                  <span className="break-all">{d.hostname}</span>
+                <div className="max-w-52">
+                  <span className="font-mono text-xs break-all text-slate-950">{d.hostname}</span>
                   {d.role === "redirect" ? <div className="text-xs text-muted-foreground">www → domain utama</div> : null}
                 </div>
               ),
@@ -318,7 +368,8 @@ function Domains({ refreshTick }: { refreshTick: number }) {
             {
               key: "gerai",
               header: "Gerai",
-              cell: (d) => <Link to="/gerai/$slug" params={{ slug: d.slug }} title={d.name} className="block max-w-60 truncate text-primary underline-offset-4 hover:underline">{d.name}</Link>,
+              wrap: true,
+              cell: (d) => <Link to="/gerai/$slug" params={{ slug: d.slug }} title={d.name} className="block max-w-44 font-medium break-words text-primary underline-offset-4 hover:underline">{d.name}</Link>,
             },
             {
               key: "status",
@@ -331,21 +382,33 @@ function Domains({ refreshTick }: { refreshTick: number }) {
             {
               key: "cf",
               header: "Cloudflare / SSL",
+              wrap: true,
               wide: true,
-              cell: (d) => <span className="text-muted-foreground">Domain {cfText(d.cf_status)} · SSL {cfText(d.cf_ssl_status)}</span>,
+              cell: (d) => (
+                <div className="flex max-w-44 flex-col gap-0.5 text-xs leading-snug text-muted-foreground">
+                  <span>Domain: {cfText(d.cf_status)}</span>
+                  <span>SSL: {cfText(d.cf_ssl_status)}</span>
+                </div>
+              ),
             },
             {
               key: "probe",
-              header: "Pemeriksaan terakhir",
+              header: "Pemeriksaan",
+              wrap: true,
               wide: true,
-              cell: (d) => <span className="text-muted-foreground tabular-nums">{formatDate(d.probe_ok_at)}{d.probe_failures ? ` · gagal ${d.probe_failures}×` : ""}</span>,
+              cell: (d) => (
+                <div className="flex max-w-36 flex-col gap-0.5 text-xs leading-snug text-muted-foreground tabular-nums">
+                  <span>{formatDate(d.probe_ok_at)}</span>
+                  {d.probe_failures ? <span className="font-medium text-danger">Gagal {d.probe_failures}×</span> : null}
+                </div>
+              ),
             },
             {
               key: "act",
               header: <span className="sr-only">Aksi</span>,
               align: "right",
               cell: (d) => (
-                <span className="inline-flex gap-2">
+                <span className="inline-flex flex-wrap justify-end gap-1.5">
                   <RecheckButton size="sm" variant="ghost" label="Periksa Ulang" path="/domains/periksa" body={{ hostname: d.hostname }} onDone={reload} done={done} />
                   <ReasonAction label="Hapus" confirmLabel="Hapus domain" variant="destructive" path={`/domains/${encodeURIComponent(d.hostname)}/delete`} onDone={reload} target={`${d.hostname} (${d.name})`} hint="Menghapus custom hostname di Cloudflare (berhenti ditagih). Mini-site gerai kembali ke alamat bawaan." />
                 </span>
@@ -356,9 +419,9 @@ function Domains({ refreshTick }: { refreshTick: number }) {
             const st = DOMAIN_STATE[d.state] ?? { label: "Status lain", tone: "warn" as const }
             return (
               <div className="flex flex-col gap-2 text-sm">
-                <div className="flex flex-wrap items-center gap-2"><span className="break-all">{d.hostname}</span><StatusBadge tone={st.tone}>{st.label}</StatusBadge></div>
+                <div className="flex flex-wrap items-center gap-2"><span className="font-mono text-xs break-all text-slate-950">{d.hostname}</span><StatusBadge tone={st.tone}>{st.label}</StatusBadge></div>
                 <Link to="/gerai/$slug" params={{ slug: d.slug }} className="flex min-h-11 items-center text-sm font-medium text-primary">{d.name}</Link>
-                <p className="text-xs text-muted-foreground">Cloudflare: domain {cfText(d.cf_status)} · SSL {cfText(d.cf_ssl_status)}</p>
+                <p className="text-xs text-muted-foreground">Cloudflare: domain {cfText(d.cf_status)} · SSL {cfText(d.cf_ssl_status)}{d.probe_failures ? ` · gagal ${d.probe_failures}×` : ""}</p>
                 <div className="flex flex-wrap gap-2">
                   <RecheckButton size="sm" label="Periksa Ulang" path="/domains/periksa" body={{ hostname: d.hostname }} onDone={reload} done={done} />
                   <ReasonAction label="Hapus" confirmLabel="Hapus domain" variant="destructive" path={`/domains/${encodeURIComponent(d.hostname)}/delete`} onDone={reload} target={`${d.hostname} (${d.name})`} hint="Menghapus custom hostname di Cloudflare (berhenti ditagih). Mini-site gerai kembali ke alamat bawaan." />

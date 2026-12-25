@@ -1,20 +1,30 @@
-import { useCallback, useEffect, useId, useRef, useState, type ComponentProps, type FormEvent, type ReactNode } from "react"
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from "react"
 import { useRouter } from "@tanstack/react-router"
-import { KeyRoundIcon, LockKeyholeIcon, MailIcon, MonitorSmartphoneIcon, ShieldCheckIcon, SmartphoneIcon, UserRoundIcon } from "lucide-react"
+import { KeyRoundIcon, LockKeyholeIcon, MailIcon, MonitorSmartphoneIcon, ShieldCheckIcon, SmartphoneIcon, TypeIcon, UserRoundIcon } from "lucide-react"
 import { FormAlert } from "@shared/components/auth/auth-card"
-import { ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
+import { TextField } from "@shared/components/auth/text-field"
+import { ChoiceGroup, ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@shared/components/ui/alert-dialog"
 import { Button } from "@shared/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@shared/components/ui/dialog"
-import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
-import { Input } from "@shared/components/ui/input"
+import { applyTextSize, storedTextSize, TEXT_SIZE_EVENT, TEXT_SIZES, type TextSize } from "@shared/shell/workspace"
 import { AuthenticatorQr } from "../../components/authenticator-qr"
 import { formatDate } from "../../components/page"
 import { RecoveryCodesBox } from "../../components/recovery-codes"
 import { api, ApiError } from "../../lib/api"
 
 // `Profil & Keamanan Akun` (DEC-246, visual 07 §3.3 `/akun`): the Super Admin's own profile, password, second factor
-// (authenticator rotation + 8 single-use recovery codes), email and sessions. Credential changes need a TOTP within
-// 15 minutes (server `owner_recent`); a stale one sends the operator to `/totp` and back here.
+// (authenticator rotation + 8 single-use recovery codes), email, display size and sessions. Credential changes need a
+// TOTP within 15 minutes (server `owner_recent`); a stale one sends the operator to `/totp` and back here.
 interface Session { id: string; host: "owner" | "app"; device: string; createdAt: number; lastSeenAt: number; current: boolean }
 interface Account {
   profile: { name: string; email: string; phone: string | null }
@@ -74,18 +84,9 @@ export function OwnerAkunPage() {
       <PasswordCard onChanged={load} />
       <SecondFactorCard a={a} onChanged={load} />
       <EmailCard current={a.profile.email} onChanged={refreshAll} />
+      <TextSizeCard />
       <SessionsCard sessions={a.sessions} onChanged={load} />
     </div>
-  )
-}
-
-function TextInput({ id, label, error, hint, ...rest }: { id: string; label: string; error?: string; hint?: ReactNode } & ComponentProps<typeof Input>) {
-  return (
-    <Field data-invalid={error ? true : undefined}>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Input id={id} aria-invalid={error ? true : undefined} {...rest} />
-      {error ? <FieldError>{error}</FieldError> : hint ? <FieldDescription>{hint}</FieldDescription> : null}
-    </Field>
   )
 }
 
@@ -121,11 +122,11 @@ function ProfileCard({ p, onSaved }: { p: Account["profile"]; onSaved: () => voi
     }
   }
   return (
-    <SectionCard icon={UserRoundIcon} title="Profil Saya" description="Nama tampil di log audit dan menu akun.">
+    <SectionCard id="akun-profil" icon={UserRoundIcon} title="Profil Saya" description="Nama tampil di log audit dan menu akun.">
       <form onSubmit={save} className="flex flex-col gap-4" noValidate>
         <div className="grid items-start gap-4 sm:grid-cols-2">
-          <TextInput id="pf-name" label="Nama" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} error={fields.name} />
-          <TextInput id="pf-phone" label="Nomor HP" inputMode="tel" autoComplete="tel" placeholder="08xx-xxxx-xxxx" value={phone} onChange={(e) => setPhone(e.target.value)} error={fields.phone} hint="Opsional." />
+          <TextField name="name" label="Nama" autoComplete="name" value={name} onChange={setName} error={fields.name} />
+          <TextField name="phone" label="Nomor HP" inputMode="tel" autoComplete="tel" placeholder="08xx-xxxx-xxxx" value={phone} onChange={setPhone} error={fields.phone} hint="Opsional." />
         </div>
         {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
         <div className="flex justify-end"><Button type="submit" disabled={!dirty || pending}>{pending ? "Menyimpan…" : "Simpan"}</Button></div>
@@ -164,12 +165,12 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
     }
   }
   return (
-    <SectionCard icon={LockKeyholeIcon} title="Ubah Kata Sandi" description="Setelah diganti, semua perangkat lain (konsol dan aplikasi gerai) dikeluarkan otomatis.">
+    <SectionCard id="akun-sandi" icon={LockKeyholeIcon} title="Ubah Kata Sandi" description="Setelah diganti, semua perangkat lain (konsol dan aplikasi gerai) dikeluarkan otomatis.">
       <form onSubmit={save} className="flex flex-col gap-4" noValidate>
         <div className="grid items-start gap-4 sm:grid-cols-3">
-          <TextInput id="pw-cur" label="Kata sandi saat ini" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} error={fields.current} />
-          <TextInput id="pw-new" label="Kata sandi baru" type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} error={fields.next} hint="Minimal 8 karakter." />
-          <TextInput id="pw-conf" label="Ulangi kata sandi baru" type="password" autoComplete="new-password" value={confirm} onChange={(e) => setConfirm(e.target.value)} error={mismatch ? "Belum sama dengan kata sandi baru." : undefined} />
+          <TextField name="currentPassword" label="Kata sandi saat ini" type="password" autoComplete="current-password" value={current} onChange={setCurrent} error={fields.current} />
+          <TextField name="newPassword" label="Kata sandi baru" type="password" autoComplete="new-password" value={next} onChange={setNext} error={fields.next} hint="Minimal 8 karakter." />
+          <TextField name="confirmPassword" label="Ulangi kata sandi baru" type="password" autoComplete="new-password" value={confirm} onChange={setConfirm} error={mismatch ? "Belum sama dengan kata sandi baru." : undefined} />
         </div>
         {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
         <div className="flex justify-end"><Button type="submit" disabled={!current || !next || confirm !== next || pending}>{pending ? "Mengganti…" : "Ganti Kata Sandi"}</Button></div>
@@ -181,36 +182,36 @@ function PasswordCard({ onChanged }: { onChanged: () => void }) {
 function SecondFactorCard({ a, onChanged }: { a: Account; onChanged: () => void }) {
   const { remaining, generatedAt } = a.recoveryCodes
   return (
-    <SectionCard icon={ShieldCheckIcon} title="Verifikasi 2 Langkah & Cadangan Darurat" description="Autentikator dipakai setiap masuk; kode pemulihan menggantikannya sekali pakai bila HP hilang, rusak, atau diganti." flush>
+    <SectionCard id="akun-2fa" icon={ShieldCheckIcon} title="Verifikasi 2 Langkah & Cadangan Darurat" description="Autentikator dipakai setiap masuk; kode pemulihan menggantikannya sekali pakai bila HP hilang, rusak, atau diganti." flush>
       <ul className="divide-y divide-slate-100">
         <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center md:px-5">
           <span className="flex min-w-0 flex-1 items-start gap-3">
-          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><SmartphoneIcon className="size-4" /></span>
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="flex flex-wrap items-center gap-2 text-sm font-medium">Aplikasi Autentikator (TOTP) <StatusBadge tone={a.totp.state === "active" ? "safe" : "warn"}>{a.totp.state === "active" ? "Aktif" : "Belum aktif"}</StatusBadge></span>
-            <span className="text-xs text-muted-foreground">Perangkat baru aktif setelah kodenya terbukti benar; bila dibatalkan, autentikator lama tetap berlaku.</span>
-          </span>
+            <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><SmartphoneIcon className="size-4" /></span>
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">Aplikasi Autentikator (TOTP) <StatusBadge tone={a.totp.state === "active" ? "safe" : "warn"}>{a.totp.state === "active" ? "Aktif" : "Belum aktif"}</StatusBadge></span>
+              <span className="text-xs text-muted-foreground">Perangkat baru aktif setelah kodenya terbukti benar; bila dibatalkan, autentikator lama tetap berlaku.</span>
+            </span>
           </span>
           <RotateDialog onDone={onChanged} />
         </li>
         <li className="flex flex-col gap-3 px-4 py-4 sm:flex-row sm:items-center md:px-5">
           <span className="flex min-w-0 flex-1 items-start gap-3">
-          <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><KeyRoundIcon className="size-4" /></span>
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
-              Kode Pemulihan Cadangan
-              {generatedAt ? <StatusBadge tone={remaining > 2 ? "safe" : "warn"}><span className="tabular-nums">{remaining} dari 8 kode tersisa</span></StatusBadge> : <StatusBadge tone="warn">Belum dibuat</StatusBadge>}
+            <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><KeyRoundIcon className="size-4" /></span>
+            <span className="flex min-w-0 flex-1 flex-col gap-1">
+              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                Kode Pemulihan Cadangan
+                {generatedAt ? <StatusBadge tone={remaining > 2 ? "safe" : "warn"}><span className="tabular-nums">{remaining} dari 8 kode tersisa</span></StatusBadge> : <StatusBadge tone="warn">Belum dibuat</StatusBadge>}
+              </span>
+              <span className={`text-xs ${generatedAt && remaining > 2 ? "text-muted-foreground" : "font-medium text-warn"}`}>
+                {!generatedAt
+                  ? "Belum dibuat — buat sekarang untuk berjaga-jaga jika HP hilang atau rusak."
+                  : remaining === 0
+                    ? "Semua kode sudah terpakai. Buat set baru sekarang."
+                    : remaining <= 2
+                      ? `Tinggal ${remaining} kode. Buat set baru agar tetap punya cadangan.`
+                      : `Set dibuat ${formatDate(generatedAt)}. Membuat set baru membatalkan semua kode lama.`}
+              </span>
             </span>
-            <span className={`text-xs ${generatedAt && remaining > 2 ? "text-muted-foreground" : "font-medium text-warn"}`}>
-              {!generatedAt
-                ? "Belum dibuat — buat sekarang untuk berjaga-jaga jika HP hilang atau rusak."
-                : remaining === 0
-                  ? "Semua kode sudah terpakai. Buat set baru sekarang."
-                  : remaining <= 2
-                    ? `Tinggal ${remaining} kode. Buat set baru agar tetap punya cadangan.`
-                    : `Set dibuat ${formatDate(generatedAt)}. Membuat set baru membatalkan semua kode lama.`}
-            </span>
-          </span>
           </span>
           <CodesDialog email={a.profile.email} onDone={onChanged} />
         </li>
@@ -220,15 +221,19 @@ function SecondFactorCard({ a, onChanged }: { a: Account; onChanged: () => void 
 }
 
 /** Password-gated dialog shell shared by the two second-factor actions. */
-function PasswordStep({ id, password, setPassword, error, children }: { id: string; password: string; setPassword: (v: string) => void; error: string | null; children?: ReactNode }) {
+function PasswordStep({ name, password, setPassword, error, children }: { name: string; password: string; setPassword: (v: string) => void; error: string | null; children?: ReactNode }) {
   return (
     <>
       {children}
-      <Field data-invalid={error ? true : undefined}>
-        <FieldLabel htmlFor={id}>Kata sandi saat ini</FieldLabel>
-        <Input id={id} type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} aria-invalid={error ? true : undefined} />
-        {error ? <FieldError>{error}</FieldError> : null}
-      </Field>
+      <TextField
+        name={name}
+        label="Kata sandi saat ini"
+        type="password"
+        autoComplete="current-password"
+        value={password}
+        onChange={setPassword}
+        error={error ?? undefined}
+      />
     </>
   )
 }
@@ -239,7 +244,6 @@ function CodesDialog({ email, onDone }: { email: string; onDone: () => void }) {
   const [codes, setCodes] = useState<string[] | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const id = useId()
   function close() {
     setOpen(false)
     setPassword("")
@@ -278,7 +282,7 @@ function CodesDialog({ email, onDone }: { email: string; onDone: () => void }) {
           </>
         ) : (
           <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-            <PasswordStep id={id} password={password} setPassword={setPassword} error={error} />
+            <PasswordStep name="codesPassword" password={password} setPassword={setPassword} error={error} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={close} disabled={pending}>Batal</Button>
               <Button type="submit" disabled={!password || pending}>{pending ? "Membuat…" : "Buat Kode"}</Button>
@@ -298,7 +302,6 @@ function RotateDialog({ onDone }: { onDone: () => void }) {
   const [done, setDone] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
-  const id = useId()
   function close() {
     setOpen(false)
     setPassword("")
@@ -350,11 +353,19 @@ function RotateDialog({ onDone }: { onDone: () => void }) {
         ) : ticket ? (
           <form onSubmit={confirm} className="flex flex-col gap-4" noValidate>
             <AuthenticatorQr otpauthUri={ticket.otpauthUri} secret={ticket.secret} label="Kode QR autentikator baru" />
-            <Field data-invalid={error ? true : undefined}>
-              <FieldLabel htmlFor={`${id}-code`}>Kode dari autentikator baru</FieldLabel>
-              <Input id={`${id}-code`} inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="w-40 tabular-nums" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))} aria-invalid={error ? true : undefined} />
-              {error ? <FieldError>{error}</FieldError> : <FieldDescription>Berlaku 10 menit sejak kode QR dibuat.</FieldDescription>}
-            </Field>
+            <TextField
+              name="rotateCode"
+              label="Kode dari autentikator baru"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              otp
+              placeholder="6 digit angka"
+              value={code}
+              onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
+              error={error ?? undefined}
+              hint="Berlaku 10 menit sejak kode QR dibuat."
+            />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={close} disabled={pending}>Batal</Button>
               <Button type="submit" disabled={code.length !== 6 || pending}>{pending ? "Memeriksa…" : "Aktifkan Autentikator Baru"}</Button>
@@ -362,7 +373,7 @@ function RotateDialog({ onDone }: { onDone: () => void }) {
           </form>
         ) : (
           <form onSubmit={start} className="flex flex-col gap-4" noValidate>
-            <PasswordStep id={id} password={password} setPassword={setPassword} error={error} />
+            <PasswordStep name="rotatePassword" password={password} setPassword={setPassword} error={error} />
             <DialogFooter>
               <Button type="button" variant="outline" onClick={close} disabled={pending}>Batal</Button>
               <Button type="submit" disabled={!password || pending}>{pending ? "Memeriksa…" : "Lanjut"}</Button>
@@ -418,18 +429,31 @@ function EmailCard({ current, onChanged }: { current: string; onChanged: () => v
     }, "Kode tidak cocok.")
   }
   return (
-    <SectionCard icon={MailIcon} title="Ubah Alamat Email" description={<>Email sekarang: <span className="font-medium text-slate-700">{current}</span>. Kode verifikasi dikirim ke email baru.</>}>
+    <SectionCard id="akun-email" icon={MailIcon} title="Ubah Alamat Email" description={<>Email sekarang: <span className="font-medium text-slate-700">{current}</span>. Kode verifikasi dikirim ke email baru.</>}>
       {otpId ? (
         <form onSubmit={confirm} className="flex flex-col gap-4" noValidate>
-          <TextInput id="em-code" label="Kode dari email baru" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="w-40 tabular-nums" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} error={fields.code} />
+          <div className="max-w-xs">
+            <TextField
+              name="emailOtp"
+              label="Kode dari email baru"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              maxLength={6}
+              otp
+              placeholder="6 digit angka"
+              value={code}
+              onChange={(v) => setCode(v.replace(/\D/g, "").slice(0, 6))}
+              error={fields.code}
+            />
+          </div>
           {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
           <div className="flex justify-end gap-2"><Button variant="ghost" type="button" disabled={pending} onClick={() => { setOtpId(null); setCode(""); setMsg(null) }}>Batal</Button><Button type="submit" disabled={code.length !== 6 || pending}>{pending ? "Memeriksa…" : "Konfirmasi"}</Button></div>
         </form>
       ) : (
         <form onSubmit={request} className="flex flex-col gap-4" noValidate>
           <div className="grid items-start gap-4 sm:grid-cols-2">
-            <TextInput id="em-new" label="Email baru" type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} error={fields.email} />
-            <TextInput id="em-pw" label="Kata sandi saat ini" type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} error={fields.password} />
+            <TextField name="newEmail" label="Email baru" type="email" autoComplete="email" value={email} onChange={setEmail} error={fields.email} />
+            <TextField name="emailPassword" label="Kata sandi saat ini" type="password" autoComplete="current-password" value={password} onChange={setPassword} error={fields.password} />
           </div>
           {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
           <div className="flex justify-end"><Button type="submit" disabled={!email || !password || pending}>{pending ? "Mengirim…" : "Kirim Kode"}</Button></div>
@@ -439,52 +463,127 @@ function EmailCard({ current, onChanged }: { current: string; onChanged: () => v
   )
 }
 
+function TextSizeCard() {
+  const [size, setSize] = useState<TextSize>(() => (typeof window === "undefined" ? "normal" : storedTextSize()))
+  useEffect(() => {
+    const sync = (e: Event) => {
+      const next = (e as CustomEvent<TextSize>).detail
+      if (next === "normal" || next === "besar" || next === "sangat-besar") setSize(next)
+    }
+    window.addEventListener(TEXT_SIZE_EVENT, sync)
+    return () => window.removeEventListener(TEXT_SIZE_EVENT, sync)
+  }, [])
+  return (
+    <SectionCard id="akun-ukuran-teks" icon={TypeIcon} title="Ukuran Teks" description="Berlaku di perangkat ini saja; zoom peramban tetap dapat digunakan.">
+      <ChoiceGroup
+        label="Ukuran teks tampilan"
+        layout="row"
+        value={size}
+        onValueChange={(v) => {
+          setSize(v)
+          applyTextSize(v)
+        }}
+        choices={TEXT_SIZES.map((t) => ({ value: t.id, label: t.label }))}
+      />
+    </SectionCard>
+  )
+}
+
+type RevokeTarget = { kind: "one"; session: Session } | { kind: "allOthers"; count: number }
+
 function SessionsCard({ sessions, onChanged }: { sessions: Session[]; onChanged: () => void }) {
   const [msg, setMsg] = useState<Msg>(null)
   const [pending, setPending] = useState(false)
+  const [target, setTarget] = useState<RevokeTarget | null>(null)
   async function revoke(body: { id?: string; allOthers?: boolean }) {
     if (pending) return
     setPending(true)
     try {
       const r = await api<{ revoked: number }>("/account/sessions/revoke", { body })
       setMsg({ tone: "safe", text: `${r.revoked} perangkat dikeluarkan.` })
+      setTarget(null)
       onChanged()
     } catch (err) {
       const x = handle(err, "Gagal mengeluarkan perangkat.")
       if (x) setMsg({ tone: "danger", text: x.msg })
+      setTarget(null)
     } finally {
       setPending(false)
     }
   }
   const others = sessions.filter((s) => !s.current)
   return (
-    <SectionCard
-      icon={MonitorSmartphoneIcon} title="Sesi Perangkat Aktif"
-      description={<span className="tabular-nums">{sessions.length} perangkat masuk ke konsol atau aplikasi gerai</span>}
-      flush
-    >
-      <ul className="divide-y divide-slate-100">
-        {sessions.map((s) => (
-          <li key={s.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
-            <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><MonitorSmartphoneIcon className="size-4" /></span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
-                {s.device}
-                <StatusBadge tone="muted">{s.host === "owner" ? "Konsol Super Admin" : "Aplikasi Gerai"}</StatusBadge>
-                {s.current ? <span className="text-xs font-medium text-safe">· perangkat ini</span> : null}
+    <>
+      <SectionCard
+        id="akun-sesi"
+        icon={MonitorSmartphoneIcon}
+        title="Sesi Perangkat Aktif"
+        description={<span className="tabular-nums">{sessions.length} perangkat masuk ke konsol atau aplikasi gerai</span>}
+        flush
+      >
+        <ul className="divide-y divide-slate-100">
+          {sessions.map((s) => (
+            <li key={s.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
+              <span aria-hidden className="grid size-9 shrink-0 place-items-center rounded-full bg-slate-100 text-slate-600"><MonitorSmartphoneIcon className="size-4" /></span>
+              <span className="flex min-w-0 flex-1 flex-col">
+                <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
+                  {s.device}
+                  <StatusBadge tone="muted">{s.host === "owner" ? "Konsol Super Admin" : "Aplikasi Gerai"}</StatusBadge>
+                  {s.current ? <span className="text-xs font-medium text-safe">· perangkat ini</span> : null}
+                </span>
+                <span className="text-xs text-muted-foreground">Masuk {formatDate(s.createdAt)} · terakhir aktif {formatDate(s.lastSeenAt)}</span>
               </span>
-              <span className="text-xs text-muted-foreground">Masuk {formatDate(s.createdAt)} · terakhir aktif {formatDate(s.lastSeenAt)}</span>
-            </span>
-            {s.current ? null : <Button variant="outline" size="sm" disabled={pending} onClick={() => void revoke({ id: s.id })}>Keluarkan</Button>}
-          </li>
-        ))}
-      </ul>
-      {others.length || msg ? (
-        <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between md:px-5">
-          {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : <span />}
-          {others.length ? <Button variant="outline" className="h-auto min-h-11 py-2 text-center whitespace-normal md:h-9 md:min-h-9 md:py-0" disabled={pending} onClick={() => void revoke({ allOthers: true })}>{pending ? "Memproses…" : "Keluarkan Semua Perangkat Lain"}</Button> : null}
-        </div>
-      ) : null}
-    </SectionCard>
+              {s.current ? null : (
+                <Button variant="outline" size="sm" disabled={pending} onClick={() => setTarget({ kind: "one", session: s })}>
+                  Keluarkan
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
+        {others.length || msg ? (
+          <div className="flex flex-col gap-3 border-t border-slate-100 px-4 py-3 sm:flex-row sm:items-center sm:justify-between md:px-5">
+            {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : <span />}
+            {others.length ? (
+              <Button
+                variant="outline"
+                className="h-auto min-h-11 py-2 text-center whitespace-normal md:h-9 md:min-h-9 md:py-0"
+                disabled={pending}
+                onClick={() => setTarget({ kind: "allOthers", count: others.length })}
+              >
+                {pending ? "Memproses…" : "Keluarkan Semua Perangkat Lain"}
+              </Button>
+            ) : null}
+          </div>
+        ) : null}
+      </SectionCard>
+      <AlertDialog open={target !== null} onOpenChange={(o) => (!o && !pending ? setTarget(null) : undefined)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {target?.kind === "allOthers" ? `Keluarkan ${target.count} perangkat lain?` : `Keluarkan ${target?.session.device ?? "perangkat ini"}?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {target?.kind === "allOthers"
+                ? "Semua sesi di perangkat lain (konsol Super Admin dan aplikasi gerai) akan berakhir. Perangkat ini tetap masuk."
+                : "Sesi di perangkat tersebut langsung berakhir dan harus masuk ulang dengan kata sandi serta TOTP."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={pending}
+              onClick={() => {
+                if (!target) return
+                void revoke(target.kind === "allOthers" ? { allOthers: true } : { id: target.session.id })
+              }}
+            >
+              {pending ? "Mengeluarkan…" : "Keluarkan"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   )
 }

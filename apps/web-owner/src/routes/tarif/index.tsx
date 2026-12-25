@@ -1,15 +1,18 @@
 import { useMemo, useState, type FormEvent } from "react"
 import { geraiHost } from "../../lib/gerai-host"
-import { Link, useNavigate, useSearch } from "@tanstack/react-router"
+import { useNavigate, useSearch } from "@tanstack/react-router"
 import { CheckIcon, ClockIcon, DownloadIcon, Grid3x3Icon, PercentIcon, SearchIcon, Settings2Icon, SlidersHorizontalIcon, SparklesIcon, StoreIcon, TrendingDownIcon, type LucideIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell, type Column } from "@shared/components/admin/data-table"
+import { AnchorButton, LinkButton } from "@shared/components/admin/link-button"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
+import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "@shared/components/admin/pagination"
 import { Button } from "@shared/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@shared/components/ui/dialog"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
+import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
 import { Textarea } from "@shared/components/ui/textarea"
 import { CauseBadges, formatDate, MetricStrip, RecheckButton } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
@@ -108,6 +111,8 @@ const FILTER_TABS: Array<{ id: GeraiFilter; label: string }> = [
   { id: "sesuai", label: "Semua sesuai" },
 ]
 
+const activeFilterCls = (on: boolean) => (on ? "border-primary bg-brand-tint font-medium text-primary hover:bg-brand-tint-strong/60" : undefined)
+
 export function TarifPage() {
   const { tab: raw } = useSearch({ strict: false }) as { tab?: string }
   const tab: Tab = raw === "permintaan" || raw === "kebijakan" ? raw : "gerai"
@@ -132,9 +137,9 @@ export function TarifPage() {
           </>
         ) : null}
         {tab === "permintaan" ? (
-          <Button variant="outline" render={<a href="/api/owner/tarif/permintaan.csv" />}>
+          <AnchorButton variant="outline" href="/api/owner/tarif/permintaan.csv">
             <DownloadIcon aria-hidden /> Unduh CSV
-          </Button>
+          </AnchorButton>
         ) : null}
         {tab === "kebijakan" ? (
           <Button variant="outline" onClick={() => void navigate({ to: "/tarif", search: {} })}>
@@ -142,6 +147,15 @@ export function TarifPage() {
           </Button>
         ) : null}
       </PageHeader>
+      <Tabs value={tab} onValueChange={(v) => void navigate({ to: "/tarif", search: v === "gerai" ? {} : { tab: v as "permintaan" | "kebijakan" } })} className="min-w-0">
+        <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
+          <TabsList aria-label="Bagian tarif" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">
+            <TabsTrigger value="gerai">Diskon Gerai</TabsTrigger>
+            <TabsTrigger value="permintaan">Permintaan</TabsTrigger>
+            <TabsTrigger value="kebijakan">Kebijakan Diskon</TabsTrigger>
+          </TabsList>
+        </div>
+      </Tabs>
       {tab === "gerai" ? <GeraiList key={reloadTick} /> : tab === "permintaan" ? <RequestList /> : <Policy />}
     </div>
   )
@@ -151,6 +165,9 @@ function GeraiList() {
   const { data, error, loading, reload } = useApi<{ items: GeraiRow[]; counts: CauseCounts; work: number }>("/tarif/gerai")
   const [q, setQ] = useState("")
   const [filter, setFilter] = useState<GeraiFilter>("semua")
+  const pageKey = `${q.trim()}|${filter}`
+  const [pageState, setPageState] = useState({ key: pageKey, page: 1 })
+  const page = pageState.key === pageKey ? pageState.page : 1
 
   const items = useMemo(() => data?.items ?? [], [data])
   const filtered = useMemo(() => {
@@ -162,6 +179,8 @@ function GeraiList() {
       return g.name.toLowerCase().includes(needle) || g.slug.toLowerCase().includes(needle)
     })
   }, [items, q, filter])
+  const paged = paginate(filtered, page, DEFAULT_PAGE_SIZE)
+  const hasFilter = Boolean(q.trim() || filter !== "semua")
 
   if (loading) return <LoadingState />
   if (error || !data) return <ErrorState message={error ?? "Gagal memuat daftar gerai."} onRetry={reload} />
@@ -170,10 +189,11 @@ function GeraiList() {
     {
       key: "name",
       header: "Gerai",
+      wrap: true,
       cell: (g) => (
-        <div className="flex max-w-72 min-w-0 flex-col">
-          <span className="truncate font-medium text-slate-950" title={g.name}>{g.name}</span>
-          <span className="text-xs text-muted-foreground">{geraiHost(g.slug)}</span>
+        <div className="flex max-w-64 min-w-0 flex-col">
+          <span className="font-medium break-words text-slate-950" title={g.name}>{g.name}</span>
+          <span className="text-xs break-all text-muted-foreground">{geraiHost(g.slug)}</span>
         </div>
       ),
     },
@@ -181,6 +201,7 @@ function GeraiList() {
       // One status column (three count columns pushed `Atur Diskon` off a 1280 px screen).
       key: "status",
       header: "Status layanan",
+      wrap: true,
       cell: (g) => (
         <div className="flex flex-wrap gap-1.5 tabular-nums">
           <CauseBadges sesuai={g.sesuai} causes={g.causes} />
@@ -200,9 +221,9 @@ function GeraiList() {
       header: "Aksi",
       align: "right",
       cell: (g) => (
-        <Button size="sm" variant="outline" render={<Link to="/tarif/$tenantId" params={{ tenantId: g.id }} />}>
+        <LinkButton size="sm" variant="outline" to="/tarif/$tenantId" params={{ tenantId: g.id } as never}>
           Atur Diskon
-        </Button>
+        </LinkButton>
       ),
     },
   ]
@@ -230,30 +251,40 @@ function GeraiList() {
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau slug gerai…" className="pl-9" aria-label="Cari gerai" />
           </div>
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter status diskon">
-            {FILTER_TABS.map((f) => (
-              <Button key={f.id} type="button" size="sm" variant={filter === f.id ? "default" : "outline"} aria-pressed={filter === f.id} onClick={() => setFilter(f.id)}>
-                {f.label}
-              </Button>
-            ))}
+            {FILTER_TABS.map((f) => {
+              const on = filter === f.id
+              return (
+                <Button key={f.id} type="button" size="sm" variant="outline" aria-pressed={on} className={`max-md:min-h-11 ${activeFilterCls(on) ?? ""}`} onClick={() => setFilter(f.id)}>
+                  {f.label}
+                </Button>
+              )
+            })}
           </div>
         </div>
         <DataTableShell
           bare
           caption="Diskon per gerai"
           columns={cols}
-          rows={filtered}
+          rows={paged.items}
           rowKey={(g) => g.id}
-          empty={<EmptyState title={items.length === 0 ? "Belum ada gerai" : "Tidak ada gerai cocok"} body={items.length === 0 ? "Aturan diskon dibuat otomatis saat pengajuan gerai disetujui." : "Ubah kata kunci atau filter status di atas."} />}
+          footer={paged.totalPages > 1 ? <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={(p) => setPageState({ key: pageKey, page: p })} itemLabel="gerai" /> : undefined}
+          empty={
+            <EmptyState
+              title={items.length === 0 ? "Belum ada gerai" : "Tidak ada gerai cocok"}
+              body={items.length === 0 ? "Aturan diskon dibuat otomatis saat pengajuan gerai disetujui." : "Ubah kata kunci atau filter status di atas."}
+              action={hasFilter ? <Button type="button" variant="outline" size="sm" onClick={() => { setQ(""); setFilter("semua") }}>Hapus Filter</Button> : undefined}
+            />
+          }
           mobile={(g) => (
             <div className="flex flex-col gap-2">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="font-medium text-slate-950">{g.name}</div>
-                  <div className="text-xs text-muted-foreground">{geraiHost(g.slug)}</div>
+                  <div className="text-xs break-all text-muted-foreground">{geraiHost(g.slug)}</div>
                 </div>
-                <Button size="sm" variant="outline" render={<Link to="/tarif/$tenantId" params={{ tenantId: g.id }} />}>
+                <LinkButton size="sm" variant="outline" to="/tarif/$tenantId" params={{ tenantId: g.id } as never}>
                   Atur
-                </Button>
+                </LinkButton>
               </div>
               <div className="flex flex-wrap gap-1.5 text-xs tabular-nums">
                 <CauseBadges sesuai={g.sesuai} causes={g.causes} />
@@ -313,11 +344,13 @@ function Policy() {
       key: "target",
       header: "Target Gerai",
       align: "right",
-      cell: (c) => (c.schedule ? <span className="font-semibold text-emerald-700">{bpsText(c.schedule.targetGeraiBps)}</span> : "—"),
+      cell: (c) => (c.schedule ? <span className="font-semibold text-safe">{bpsText(c.schedule.targetGeraiBps)}</span> : "—"),
     },
     {
       key: "band",
       header: "Batas Aktif",
+      wrap: true,
+      wide: true,
       cell: (c) => {
         const eff = c.band ?? data.platform
         return (
@@ -336,7 +369,7 @@ function Policy() {
       header: "Aksi",
       align: "right",
       cell: (c) => (
-        <div className="flex justify-end gap-1">
+        <div className="flex flex-wrap justify-end gap-1">
           <Button type="button" size="sm" variant="outline" onClick={() => setEditBandCourier(c)}>
             Ubah Batas
           </Button>
@@ -390,7 +423,7 @@ function Policy() {
                   </div>
                   <div>
                     <div className="text-muted-foreground">Target Gerai</div>
-                    <div className="font-semibold text-emerald-700">{c.schedule ? bpsText(c.schedule.targetGeraiBps) : "—"}</div>
+                    <div className="font-semibold text-safe">{c.schedule ? bpsText(c.schedule.targetGeraiBps) : "—"}</div>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
@@ -471,8 +504,8 @@ function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () =>
       ),
     },
     { key: "base", header: "Dasar Mengantar", align: "right", cell: (b) => <span className="whitespace-nowrap font-medium tabular-nums">{value(b)}</span> },
-    { key: "target", header: "Target Gerai", align: "right", cell: (b) => <span className="whitespace-nowrap tabular-nums text-emerald-700">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</span> },
-    { key: "chg", header: "Perubahan", cell: (b) => changed(b) ?? <span className="text-muted-foreground">—</span> },
+    { key: "target", header: "Target Gerai", align: "right", cell: (b) => <span className="whitespace-nowrap tabular-nums text-safe">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</span> },
+    { key: "chg", header: "Perubahan", wrap: true, wide: true, cell: (b) => changed(b) ?? <span className="text-muted-foreground">—</span> },
   ]
   return (
     <SectionCard
@@ -505,7 +538,7 @@ function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () =>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
               <span>Dasar Mengantar <strong className="text-slate-950">{value(b)}</strong></span>
-              <span>Target Gerai <strong className="text-emerald-700">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</strong></span>
+              <span>Target Gerai <strong className="text-safe">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</strong></span>
             </div>
             {changed(b)}
           </div>
@@ -752,7 +785,7 @@ function MasterScheduleDialog({ courier, onClose, onSaved }: { courier: CourierP
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Jadwal Master Partner — {courier.name}</DialogTitle>
-          <DialogDescription>Referensi tarif resmi dari Mengantar (partner ongkirich) dan porsi margin platform GeraiExpress.</DialogDescription>
+          <DialogDescription>Referensi tarif resmi dari Mengantar dan porsi margin platform GeraiExpress.</DialogDescription>
         </DialogHeader>
         <form onSubmit={save} className="flex flex-col gap-4" noValidate>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -770,7 +803,7 @@ function MasterScheduleDialog({ courier, onClose, onSaved }: { courier: CourierP
             </Field>
           </div>
           <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs tabular-nums">
-            Target Diskon Gerai: <strong className="text-emerald-700">{targetPreview !== null ? bpsText(targetPreview) : "—"}</strong>
+            Target Diskon Gerai: <strong className="text-safe">{targetPreview !== null ? bpsText(targetPreview) : "—"}</strong>
             {Number.isFinite(toBps(extra)) && toBps(extra) > 0 ? <span className="text-muted-foreground"> (+ {bpsText(toBps(extra))}* promo ekstra)</span> : null}
           </div>
           <Field>

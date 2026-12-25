@@ -1,11 +1,13 @@
 import { lazy, Suspense, useRef, useState, type FormEvent } from "react"
-import { CalendarIcon } from "lucide-react"
+import { Building2Icon, CalendarIcon } from "lucide-react"
+import { FormAlert } from "@shared/components/auth/auth-card"
+import { ErrorState, LoadingState, SectionCard } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { toast } from "@shared/components/ui/sonner"
 import { Textarea } from "@shared/components/ui/textarea"
-import { ErrorBlock, formatDate, LoadingBlock, Section } from "../../components/page"
+import { formatDate } from "../../components/page"
 import { api, ApiError } from "../../lib/api"
 import { dayLong, isDay, wibDay } from "../../lib/period"
 import { stepUp } from "../../lib/step-up"
@@ -32,8 +34,8 @@ const PROFILE_LABEL: Record<string, string> = {
 
 export function Profile() {
   const { data, error, loading, reload } = useApi<{ fields: Record<string, string | null>; npwpMasked: string | null; updatedAt: number | null }>("/sistem/profil-perusahaan")
-  if (loading) return <LoadingBlock />
-  if (error || !data) return <ErrorBlock message={error ?? "Gagal memuat."} onRetry={reload} />
+  if (loading) return <LoadingState label="Memuat profil perusahaan" />
+  if (error || !data) return <ErrorState message={error ?? "Gagal memuat."} onRetry={reload} />
   return <ProfileForm key={data.updatedAt ?? 0} data={data} onSaved={reload} />
 }
 
@@ -68,7 +70,7 @@ function ProfileForm({ data, onSaved }: { data: { fields: Record<string, string 
     }
   }
   return (
-    <Section title="Profil perusahaan operator">
+    <SectionCard id="profil-perusahaan" icon={Building2Icon} title="Profil perusahaan operator">
       <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
         <p className="text-sm text-muted-foreground">Kosongkan bila belum ada. Halaman publik dan email hanya menampilkan isian yang sudah terisi.{data.updatedAt ? ` Terakhir diubah ${formatDate(data.updatedAt)}.` : ""}</p>
         <div className="grid gap-4 md:grid-cols-2">
@@ -90,16 +92,16 @@ function ProfileForm({ data, onSaved }: { data: { fields: Record<string, string 
           </Field>
         </div>
         {/* Always present (disabled until something changed), so it is a plain footer row, not a sticky bar over the fields. */}
-        <div className="flex flex-col gap-3 border-t pt-4 sm:flex-row sm:items-end">
+        <div className="flex flex-col gap-3 border-t border-slate-100 pt-4 sm:flex-row sm:items-end">
           <Field className="flex-1">
             <FieldLabel htmlFor="lp-reason">Alasan (wajib, dicatat di log audit)</FieldLabel>
             <Textarea id="lp-reason" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} />
           </Field>
           <Button type="submit" disabled={pending || !dirty || reason.trim().length < 5}>{pending ? "Menyimpan…" : "Simpan"}</Button>
         </div>
-        {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-sm font-medium ${msg.tone === "safe" ? "text-emerald-700" : "text-rose-700"}`}>{msg.text}</p> : null}
+        {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
       </form>
-    </Section>
+    </SectionCard>
   )
 }
 
@@ -123,7 +125,7 @@ function DateField({ id, value, onChange }: { id: string; value: string; onChang
         </Button>
         {value ? <Button type="button" variant="ghost" className="h-11 md:h-9" onClick={() => set("")}>Kosongkan</Button> : null}
       </div>
-      {open ? <Suspense fallback={<LoadingBlock />}><DayCalendar value={isDay(value) ? value : null} min="1980-01-01" max={today} onPick={set} /></Suspense> : null}
+      {open ? <Suspense fallback={<LoadingState label="Memuat kalender" />}><DayCalendar value={isDay(value) ? value : null} min="1980-01-01" max={today} onPick={set} /></Suspense> : null}
     </div>
   )
 }

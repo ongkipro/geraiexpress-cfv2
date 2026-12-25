@@ -1,12 +1,14 @@
 import { lazy, Suspense, useState, type FormEvent } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
+import { ScrollTextIcon } from "lucide-react"
 import { DataTableShell } from "@shared/components/admin/data-table"
+import { EmptyState, ErrorState, LoadingState, SectionCard } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
 import { Field, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@shared/components/ui/select"
 import { toast } from "@shared/components/ui/sonner"
-import { EmptyBlock, ErrorBlock, formatDate, GeraiLink, LoadingBlock, ReloadButton, Section } from "../../components/page"
+import { formatDate, GeraiLink, ReloadButton } from "../../components/page"
 import { api, ApiError } from "../../lib/api"
 import { auditLines, type AuditDetail } from "../../lib/audit-detail"
 import { AUDIT_PERIODS, auditFilters, auditPath, dayLong, wibDay, type AuditFilters, type AuditPeriod } from "../../lib/period"
@@ -100,7 +102,7 @@ function ActionCell({ code }: { code: string }) {
   return (
     <span className="flex min-w-0 flex-col">
       {label ? <span className="font-medium">{label}</span> : null}
-      <span className="font-mono text-xs text-muted-foreground">{code}</span>
+      <span className="font-mono text-xs break-all text-muted-foreground">{code}</span>
     </span>
   )
 }
@@ -114,11 +116,23 @@ function Detail({ row }: { row: AuditRow }) {
   const [open, setOpen] = useState(false)
   if (!row.detail) return null
   return (
-    <span className="flex flex-col items-start gap-1">
-      <Button type="button" variant="ghost" size="sm" className="-ml-2.5 h-11 px-2.5 text-primary md:h-7" aria-expanded={open} aria-label={`${open ? "Tutup rincian" : "Lihat rincian"}: ${ACTION_LABEL[row.action] ?? row.action}`} onClick={() => setOpen(!open)}>
+    <span className="flex flex-col items-start gap-1.5">
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className="-ml-2.5 h-11 px-2.5 text-primary md:h-8"
+        aria-expanded={open}
+        aria-label={`${open ? "Tutup rincian" : "Lihat rincian"}: ${ACTION_LABEL[row.action] ?? row.action}`}
+        onClick={() => setOpen(!open)}
+      >
         {open ? "Tutup rincian" : "Lihat rincian"}
       </Button>
-      {open ? <span className="flex max-w-xl flex-col gap-0.5 whitespace-normal break-words text-sm tabular-nums">{auditLines(row.detail).map((l, i) => <span key={i}>{l}</span>)}</span> : null}
+      {open ? (
+        <span className="flex max-w-xl flex-col gap-0.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm whitespace-normal break-words text-slate-800 tabular-nums">
+          {auditLines(row.detail).map((l, i) => <span key={i}>{l}</span>)}
+        </span>
+      ) : null}
     </span>
   )
 }
@@ -166,6 +180,7 @@ function AuditView({ filters }: { filters: AuditFilters }) {
   const needsTotp = errorCode === "TOTP_RECENT_REQUIRED"
   const dated = period === "tanggal"
   const incomplete = dated && !range.from
+  const hasActiveFilters = Boolean(filters.aksi || filters.gerai || filters.periode || filters.dari || filters.sampai)
   function apply(e: FormEvent) {
     e.preventDefault()
     if (incomplete) return
@@ -184,54 +199,76 @@ function AuditView({ filters }: { filters: AuditFilters }) {
     if (auditPath(next, now) === path) reload()
     else void navigate({ to: "/sistem", search: { tab: "audit", ...next } })
   }
+  function clearFilters() {
+    void navigate({ to: "/sistem", search: { tab: "audit" } })
+  }
   return (
-    <Section title="Log audit" aside={<ReloadButton size="sm" onClick={reload} />}>
-      <form onSubmit={apply} className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end" role="search">
-        <Field>
-          <FieldLabel htmlFor="f-aksi">Jenis aksi</FieldLabel>
-          <Select items={ACTION_FILTERS} value={action} onValueChange={(v) => setAction(v ?? "")}>
-            <SelectTrigger id="f-aksi" className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectGroup>
-                {ACTION_GROUPS.map((g) => <SelectItem key={g.value || "semua"} value={g.value}>{g.label}</SelectItem>)}
-              </SelectGroup>
-              <SelectGroup>
-                {Object.entries(ACTION_LABEL).map(([code, label]) => <SelectItem key={code} value={code}>{label}</SelectItem>)}
-              </SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
-        <Field data-invalid={badTenant || undefined}>
-          <FieldLabel htmlFor="f-gerai">Alamat gerai</FieldLabel>
-          <Input id="f-gerai" value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="berkahjaya" aria-invalid={badTenant || undefined} />
-          {badTenant ? <FieldError>Isi alamat gerai saja, misalnya berkahjaya.</FieldError> : null}
-        </Field>
-        <Field>
-          <FieldLabel htmlFor="f-periode">Periode</FieldLabel>
-          <Select items={PERIODS} value={period} onValueChange={(v) => { setPeriod(v ?? ""); setPicking(v === "tanggal") }}>
-            <SelectTrigger id="f-periode" className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              <SelectGroup>{PERIODS.map((p) => <SelectItem key={p.value || "semua"} value={p.value}>{p.label}</SelectItem>)}</SelectGroup>
-            </SelectContent>
-          </Select>
-        </Field>
-        <Button type="submit" variant="outline" disabled={incomplete}>Terapkan</Button>
-        {dated ? (
-          <div className="flex flex-col items-start gap-2 sm:col-span-2 lg:col-span-4">
-            <p className="flex flex-wrap items-center gap-x-3 text-sm tabular-nums">
-              <span role="status">{range.from ? `${dayLong(range.from)}${range.to && range.to !== range.from ? ` sampai ${dayLong(range.to)}` : ""}` : "Pilih satu tanggal, atau tanggal awal dan akhir."}</span>
-              {picking ? null : <Button type="button" variant="ghost" size="sm" className="h-11 text-primary md:h-7" onClick={() => setPicking(true)}>Ubah tanggal</Button>}
-            </p>
-            {picking ? <Suspense fallback={<LoadingBlock />}><RangeCalendar from={range.from} to={range.to} max={today} onChange={(from, to) => setRange({ from, to })} /></Suspense> : null}
-          </div>
-        ) : null}
-      </form>
-      {loading ? <LoadingBlock /> : error ? (
-        needsTotp ? <div className="flex flex-col items-start gap-3"><p className="text-sm">Melihat log audit butuh verifikasi TOTP terbaru.</p><Button onClick={back}>Verifikasi TOTP</Button></div> : <ErrorBlock message={error} onRetry={reload} />
+    <SectionCard id="log-audit" icon={ScrollTextIcon} title="Log audit" action={<ReloadButton size="sm" loading={loading} onClick={reload} />} flush>
+      <div className="border-b border-slate-100 p-4 md:p-5">
+        <form onSubmit={apply} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end" role="search">
+          <Field>
+            <FieldLabel htmlFor="f-aksi">Jenis aksi</FieldLabel>
+            <Select items={ACTION_FILTERS} value={action} onValueChange={(v) => setAction(v ?? "")}>
+              <SelectTrigger id="f-aksi" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {ACTION_GROUPS.map((g) => <SelectItem key={g.value || "semua"} value={g.value}>{g.label}</SelectItem>)}
+                </SelectGroup>
+                <SelectGroup>
+                  {Object.entries(ACTION_LABEL).map(([code, label]) => <SelectItem key={code} value={code}>{label}</SelectItem>)}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field data-invalid={badTenant || undefined}>
+            <FieldLabel htmlFor="f-gerai">Alamat gerai</FieldLabel>
+            <Input id="f-gerai" value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="berkahjaya" aria-invalid={badTenant || undefined} />
+            {badTenant ? <FieldError>Isi alamat gerai saja, misalnya berkahjaya.</FieldError> : null}
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="f-periode">Periode</FieldLabel>
+            <Select items={PERIODS} value={period} onValueChange={(v) => { setPeriod(v ?? ""); setPicking(v === "tanggal") }}>
+              <SelectTrigger id="f-periode" className="w-full"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectGroup>{PERIODS.map((p) => <SelectItem key={p.value || "semua"} value={p.value}>{p.label}</SelectItem>)}</SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
+          <Button type="submit" variant="outline" disabled={incomplete}>Terapkan</Button>
+          {dated ? (
+            <div className="flex flex-col items-start gap-2 sm:col-span-2 lg:col-span-4">
+              <p className="flex flex-wrap items-center gap-x-3 text-sm tabular-nums">
+                <span role="status">{range.from ? `${dayLong(range.from)}${range.to && range.to !== range.from ? ` sampai ${dayLong(range.to)}` : ""}` : "Pilih satu tanggal, atau tanggal awal dan akhir."}</span>
+                {picking ? null : <Button type="button" variant="ghost" size="sm" className="h-11 text-primary md:h-8" onClick={() => setPicking(true)}>Ubah tanggal</Button>}
+              </p>
+              {picking ? <Suspense fallback={<LoadingState label="Memuat kalender" />}><RangeCalendar from={range.from} to={range.to} max={today} onChange={(from, to) => setRange({ from, to })} /></Suspense> : null}
+            </div>
+          ) : null}
+        </form>
+      </div>
+      {loading ? (
+        <div className="p-4 md:p-5"><LoadingState label="Memuat log audit" /></div>
+      ) : error ? (
+        <div className="p-4 md:p-5">
+          {needsTotp ? (
+            <div className="flex flex-col items-start gap-3">
+              <p className="text-sm">Melihat log audit butuh verifikasi TOTP terbaru.</p>
+              <Button onClick={back}>Verifikasi TOTP</Button>
+            </div>
+          ) : (
+            <ErrorState message={error} onRetry={reload} />
+          )}
+        </div>
       ) : !items.length ? (
-        <EmptyBlock title="Tidak ada catatan pada periode ini." body="Ubah filter atau pilih periode yang lebih panjang." />
+        <EmptyState
+          icon={ScrollTextIcon}
+          title="Tidak ada catatan pada periode ini."
+          body="Ubah filter atau pilih periode yang lebih panjang."
+          action={hasActiveFilters ? <Button type="button" variant="outline" onClick={clearFilters}>Hapus Filter</Button> : undefined}
+        />
       ) : (
         <DataTableShell
+          bare
           caption="Log audit"
           rows={items}
           footer={
@@ -242,15 +279,18 @@ function AuditView({ filters }: { filters: AuditFilters }) {
           }
           rowKey={(a) => a.id}
           columns={[
-            { key: "aksi", header: "Aksi", cell: (a) => <><ActionCell code={a.action} /><Detail row={a} /></> },
+            { key: "aksi", header: "Aksi", wrap: true, className: "max-w-48 lg:max-w-xs whitespace-normal", cell: (a) => <><ActionCell code={a.action} /><Detail row={a} /></> },
             { key: "pelaku", header: "Pelaku", cell: actorText },
             { key: "gerai", header: "Gerai", cell: (a) => (a.tenant_slug ? <GeraiLink slug={a.tenant_slug} name={a.tenant_slug} /> : "—") },
-            { key: "alasan", header: "Alasan", cell: (a) => <span className="block max-w-xs whitespace-normal break-words text-muted-foreground">{reasonText(a) ?? "—"}</span>, wide: true },
-            { key: "waktu", header: "Waktu", align: "right", cell: (a) => <span className="text-muted-foreground">{formatDate(a.at)}</span> },
+            { key: "alasan", header: "Alasan", wrap: true, wide: true, cell: (a) => <span className="block max-w-xs whitespace-normal break-words text-muted-foreground">{reasonText(a) ?? "—"}</span> },
+            { key: "waktu", header: "Waktu", align: "right", cell: (a) => <span className="text-muted-foreground tabular-nums">{formatDate(a.at)}</span> },
           ]}
           mobile={(a) => (
             <div className="flex flex-col gap-1 text-sm">
-              <span className="flex flex-wrap justify-between gap-2"><ActionCell code={a.action} /><span className="text-xs text-muted-foreground tabular-nums">{formatDate(a.at)}</span></span>
+              <span className="flex flex-wrap justify-between gap-2">
+                <ActionCell code={a.action} />
+                <span className="text-xs text-muted-foreground tabular-nums">{formatDate(a.at)}</span>
+              </span>
               <span className="text-xs text-muted-foreground">{actorText(a)}{reasonText(a) ? ` · “${reasonText(a)}”` : ""}</span>
               {a.tenant_slug ? <GeraiLink slug={a.tenant_slug} name={a.tenant_slug} /> : null}
               <Detail row={a} />
@@ -258,6 +298,6 @@ function AuditView({ filters }: { filters: AuditFilters }) {
           )}
         />
       )}
-    </Section>
+    </SectionCard>
   )
 }

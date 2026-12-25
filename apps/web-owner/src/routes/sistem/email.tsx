@@ -1,10 +1,12 @@
 import { useState, type FormEvent } from "react"
+import { MailIcon } from "lucide-react"
+import { FormAlert } from "@shared/components/auth/auth-card"
+import { DataTableShell } from "@shared/components/admin/data-table"
+import { EmptyState, ErrorState, LoadingState, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
-import { DataTableShell } from "@shared/components/admin/data-table"
-import { SectionCard } from "@shared/components/admin/page"
-import { EmptyBlock, ErrorBlock, formatDate, HashTarget, LoadingBlock, StatusChip } from "../../components/page"
+import { formatDate, HashTarget } from "../../components/page"
 import { api, ApiError } from "../../lib/api"
 import { emailLost, emailOutcome, emailState, emailTemplate, type MailRow } from "../../lib/email"
 import { stepUp } from "../../lib/step-up"
@@ -19,19 +21,51 @@ export function EmailWeek({ mails, ready }: { mails: ReturnType<typeof useApi<{ 
   const { data, error, loading, reload } = mails
   return (
     <HashTarget id="email" ready={ready}>
-      <SectionCard id="email-7h" title="Email 7 hari" description="Email yang dikirim sistem, menurut jenis dan hasilnya.">
-        <div className="flex flex-col gap-5">
-          {loading ? <LoadingBlock /> : error && !data ? <ErrorBlock message={error} onRetry={reload} /> : (
+      <SectionCard
+        id="email-7h"
+        icon={MailIcon}
+        title="Email 7 hari"
+        description="Email yang dikirim sistem, menurut jenis dan hasilnya."
+        flush
+      >
+        <div className="flex flex-col">
+          {loading ? (
+            <div className="p-4 md:p-5"><LoadingState label="Memuat ringkasan email 7 hari" /></div>
+          ) : error && !data ? (
+            <div className="p-4 md:p-5"><ErrorState message={error} onRetry={reload} /></div>
+          ) : (
             <DataTableShell
+              bare
               caption="Email 7 hari"
               rows={data?.items ?? []}
               rowKey={(r) => `${r.template}:${r.state}:${r.code}`}
-              empty={<EmptyBlock title="Belum ada email dalam 7 hari." body="Email pertama tampil di sini setelah dibuat." />}
+              empty={<EmptyState icon={MailIcon} title="Belum ada email dalam 7 hari." body="Email pertama tampil di sini setelah dibuat." />}
               columns={[
-                { key: "jenis", header: "Jenis email", cell: (r) => <span className="font-medium">{emailTemplate(r.template)}</span> },
-                { key: "hasil", header: "Hasil", cell: (r) => <StatusChip tone={emailLost(r.state, r.code) ? "danger" : r.state === "sent" ? "safe" : "muted"}>{emailState(r.state, r.code)}</StatusChip> },
+                { key: "jenis", header: "Jenis email", wrap: true, cell: (r) => <span className="font-medium">{emailTemplate(r.template)}</span> },
+                {
+                  key: "hasil",
+                  header: "Hasil",
+                  cell: (r) => (
+                    <StatusBadge tone={emailLost(r.state, r.code) ? "danger" : r.state === "sent" ? "safe" : "muted"}>
+                      {emailState(r.state, r.code)}
+                    </StatusBadge>
+                  ),
+                },
                 { key: "n", header: "Jumlah", align: "right", cell: (r) => nf.format(r.n) },
               ]}
+              mobile={(r) => (
+                <div className="flex flex-col gap-1.5 text-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-medium text-slate-950">{emailTemplate(r.template)}</span>
+                    <span className="shrink-0 font-semibold text-slate-950 tabular-nums">{nf.format(r.n)}</span>
+                  </div>
+                  <div>
+                    <StatusBadge tone={emailLost(r.state, r.code) ? "danger" : r.state === "sent" ? "safe" : "muted"}>
+                      {emailState(r.state, r.code)}
+                    </StatusBadge>
+                  </div>
+                </div>
+              )}
             />
           )}
           <EmailCheck />
@@ -81,7 +115,7 @@ function EmailCheck() {
   }
   const reasonOk = reason.trim().length >= 5
   return (
-    <section aria-labelledby="cek-email" className="flex flex-col gap-3 border-t border-slate-100 pt-4">
+    <section aria-labelledby="cek-email" className="flex flex-col gap-3 border-t border-slate-100 p-4 md:p-5">
       <h3 id="cek-email" className="text-sm font-semibold text-slate-950">Cek email seseorang</h3>
       <form onSubmit={submit} className="grid gap-3 sm:grid-cols-2" noValidate>
         <Field data-invalid={error?.field ? true : undefined}>
@@ -94,31 +128,37 @@ function EmailCheck() {
           <Input id="cek-email-alasan" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} autoComplete="off" />
           <FieldDescription>Misalnya: pemilik gerai tidak menerima kode. Jangan tulis alamat emailnya.</FieldDescription>
         </Field>
-        <div className="sm:col-span-2"><Button type="submit" variant="outline" disabled={pending !== null || !email.trim() || !reasonOk}>{pending === "cari" ? "Memeriksa…" : "Cek Email"}</Button></div>
+        <div className="sm:col-span-2">
+          <Button type="submit" variant="outline" disabled={pending !== null || !email.trim() || !reasonOk}>
+            {pending === "cari" ? "Memeriksa…" : "Cek Email"}
+          </Button>
+        </div>
       </form>
-      {error && !error.field ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-sm font-medium text-danger">{error.text}</p> : null}
-      {released ? <p role="status" className="border-l-4 border-safe py-1 pl-3 text-sm font-medium text-safe">Blokir dibuka. Minta orangnya meminta email baru.</p> : null}
+      {error && !error.field ? <FormAlert tone="danger">{error.text}</FormAlert> : null}
+      {released ? <FormAlert tone="safe">Blokir dibuka. Minta orangnya meminta email baru.</FormAlert> : null}
       {found ? (
         <div className="flex flex-col gap-3" role="region" aria-label="Hasil cek email">
           <p className="text-sm break-all">Hasil untuk <strong>{found.email}</strong></p>
           {found.blockedAt ? (
-            <div className="flex flex-col items-start gap-2 rounded-lg bg-muted px-3 py-3 text-sm">
-              <p className="font-medium">Alamat ini pernah terpental dan diblokir</p>
-              <p className="text-muted-foreground">Sejak {formatDate(found.blockedAt)}. Setelah dibuka, email berikutnya akan dicoba lagi. Bila terpental, alamat ini diblokir kembali. Layanan email bisa punya blokirnya sendiri yang tidak ikut terbuka.</p>
-              <Button type="button" variant="outline" disabled={pending !== null || !reasonOk} onClick={() => void send("buka", found.email)}>{pending === "buka" ? "Membuka…" : "Buka blokir alamat ini"}</Button>
+            <div className="flex flex-col items-start gap-2 rounded-lg border border-warn/40 bg-warn-bg/50 px-3.5 py-3 text-sm">
+              <p className="font-medium text-slate-950">Alamat ini pernah terpental dan diblokir</p>
+              <p className="text-slate-700">Sejak {formatDate(found.blockedAt)}. Setelah dibuka, email berikutnya akan dicoba lagi. Bila terpental, alamat ini diblokir kembali. Layanan email bisa punya blokirnya sendiri yang tidak ikut terbuka.</p>
+              <Button type="button" variant="outline" disabled={pending !== null || !reasonOk} onClick={() => void send("buka", found.email)}>
+                {pending === "buka" ? "Membuka…" : "Buka blokir alamat ini"}
+              </Button>
             </div>
           ) : null}
           {found.items.length ? (
-            <ul className="flex flex-col divide-y divide-slate-100" aria-label="Email ke alamat ini">
+            <ul className="flex flex-col divide-y divide-slate-100 rounded-lg border border-slate-200 bg-white" aria-label="Email ke alamat ini">
               {found.items.map((r, i) => (
-                <li key={i} className="flex flex-col gap-0.5 py-2 text-sm">
-                  <span className="font-medium">{emailTemplate(r.template)}</span>
+                <li key={i} className="flex flex-col gap-0.5 px-3.5 py-2.5 text-sm">
+                  <span className="font-medium text-slate-950">{emailTemplate(r.template)}</span>
                   <span>{emailOutcome(r, found.at)}</span>
                   <span className="text-xs text-muted-foreground tabular-nums">Dibuat {formatDate(r.createdAt)}</span>
                 </li>
               ))}
             </ul>
-          ) : <p className="text-sm">Tidak ada email ke alamat ini dalam 90 hari</p>}
+          ) : <p className="text-sm text-muted-foreground">Tidak ada email ke alamat ini dalam 90 hari</p>}
         </div>
       ) : null}
     </section>

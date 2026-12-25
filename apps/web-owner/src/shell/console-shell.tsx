@@ -2,7 +2,7 @@ import { Outlet, useRouterState } from "@tanstack/react-router"
 import { ActivityIcon, LayoutDashboardIcon, ShieldCheckIcon, StoreIcon, TagIcon, UserCogIcon } from "lucide-react"
 import { AdminShell, ShellBrand, SidebarStatusCard, type Crumb, type ShellCommand, type ShellNavGroup, type ShellNavItem } from "@shared/components/admin/shell"
 import { StatusBadge } from "@shared/components/admin/page"
-import { OperationalStatusIcon } from "@shared/components/admin/operational-status"
+import { OperationalStatusIcon, useOpsStatus } from "@shared/components/admin/operational-status"
 import { loadOwnerOps, OWNER_OPS_KEY } from "../lib/ops-status"
 import { api } from "../lib/api"
 
@@ -108,6 +108,7 @@ export function ConsoleShell({ environment, userName, userEmail, pending }: { en
   const path = useRouterState({ select: (s) => s.location.pathname })
   const rawTab = useRouterState({ select: (s) => (s.location.search as { tab?: unknown }).tab })
   const tab = typeof rawTab === "string" ? rawTab : undefined
+  const ops = useOpsStatus(OWNER_OPS_KEY, loadOwnerOps)
   const section = sectionOf(path)
   const item = (n: (typeof NAV)[number]): ShellNavItem => {
     const on = section === n && n.children ? activeChild(n.children, path, tab) : undefined
@@ -138,21 +139,41 @@ export function ConsoleShell({ environment, userName, userEmail, pending }: { en
           ]}
         />
       }
-      user={{ name: userName, email: userEmail, role: "Super Admin", status: "TOTP aktif", onLogout: logout, profileTo: "/akun", labelFrom: "2xl" }}
+      user={{
+        name: userName,
+        email: userEmail,
+        role: "Super Admin",
+        status: "TOTP aktif",
+        onLogout: logout,
+        profileTo: "/akun",
+        labelFrom: "2xl",
+        attention: ops?.tone === "problem" || ops?.tone === "setup",
+        phoneLinks: [
+          {
+            to: "/sistem",
+            label: "Kesehatan Sistem",
+            icon: ShieldCheckIcon,
+            badge: ops && ops.count > 0 ? String(ops.count) : undefined,
+            badgeLabel: ops?.label,
+          },
+        ],
+      }}
       crumbs={crumbsOf(path, tab)}
       toolbar={
         <>
           {/* The badge waits for xl at every text size so the right track never runs into the search, now that it also
               holds the status icon (DEC-243 Sol R3, DEC-244; measured ≥ 48 px clear at 1280 px / 125 %). Below xl the
               environment stays in the brand subtitle and the sidebar status block. */}
-          <StatusBadge tone={environment === "Produksi" ? "danger" : "muted"} className="hidden xl:inline-flex">{environment}</StatusBadge>
+          <StatusBadge tone={environment === "Produksi" ? "warn" : "muted"} className="hidden xl:inline-flex">{environment}</StatusBadge>
           {/* TOTP state also sits in the sidebar status block and the account menu; the topbar repeats it only where
               the right track has room (DEC-243 grid header, Sol R1 #1). */}
           <StatusBadge tone="safe" className="hidden 2xl:inline-flex">
             TOTP aktif
           </StatusBadge>
-          {/* DEC-244: platform health at a glance (cached 5 min, refreshed by `Periksa Ulang` on Sistem & Audit). */}
-          <OperationalStatusIcon to="/sistem" cacheKey={OWNER_OPS_KEY} load={loadOwnerOps} active={path === "/sistem" && (tab ?? "kesehatan") === "kesehatan"} />
+          {/* DEC-244 / DEC-260: platform health icon on md+; phones see it in AccountMenu phoneLinks so the header keeps 4 items. */}
+          <span className="hidden md:contents">
+            <OperationalStatusIcon to="/sistem" cacheKey={OWNER_OPS_KEY} load={loadOwnerOps} active={path === "/sistem" && (tab ?? "kesehatan") === "kesehatan"} />
+          </span>
         </>
       }
     >

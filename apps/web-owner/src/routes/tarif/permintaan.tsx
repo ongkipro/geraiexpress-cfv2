@@ -30,6 +30,8 @@ type View = "gerai" | "layanan"
 
 const recheckDone = (d: unknown) => recheckText(d as Parameters<typeof recheckText>[0])
 
+const activeFilterCls = (on: boolean) => (on ? "border-primary bg-brand-tint font-medium text-primary hover:bg-brand-tint-strong/60" : undefined)
+
 /** `Tarif › Permintaan`: every open discount with its reason, grouped, and the one message to Mengantar. */
 export function RequestList() {
   const { data, error, loading, reload } = useApi<Data>("/tarif/permintaan")
@@ -162,11 +164,14 @@ export function RequestList() {
       >
         <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 md:px-5">
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Kelompok permintaan">
-            {chips.map(([id, label, n]) => (
-              <Button key={id} type="button" size="sm" className="max-md:min-h-11" variant={filter === id ? "default" : "outline"} aria-pressed={filter === id} onClick={() => go({ sebab: id === "semua" ? undefined : id })}>
-                {label} <span className="tabular-nums">{nf.format(n)}</span>
-              </Button>
-            ))}
+            {chips.map(([id, label, n]) => {
+              const on = filter === id
+              return (
+                <Button key={id} type="button" size="sm" variant="outline" aria-pressed={on} className={`max-md:min-h-11 ${activeFilterCls(on) ?? ""}`} onClick={() => go({ sebab: id === "semua" ? undefined : id })}>
+                  {label} <span className="tabular-nums">{nf.format(n)}</span>
+                </Button>
+              )
+            })}
           </div>
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
             <div className="relative w-full md:max-w-xs">
@@ -174,16 +179,37 @@ export function RequestList() {
               <Input value={q} onChange={(e) => { setQ(e.target.value); setSelected(new Set()) }} placeholder="Cari gerai atau ekspedisi…" className="pl-9" aria-label="Cari permintaan" />
             </div>
             <div className="flex items-center gap-1.5" role="group" aria-label="Kelompokkan">
-              {([["gerai", "Per gerai"], ["layanan", "Per layanan"]] as const).map(([id, label]) => (
-                <Button key={id} type="button" size="sm" className="max-md:min-h-11" variant={view === id ? "default" : "outline"} aria-pressed={view === id} onClick={() => go({ tampil: id === "layanan" ? "layanan" : undefined })}>
-                  {label}
-                </Button>
-              ))}
+              {([["gerai", "Per gerai"], ["layanan", "Per layanan"]] as const).map(([id, label]) => {
+                const on = view === id
+                return (
+                  <Button key={id} type="button" size="sm" variant="outline" aria-pressed={on} className={`max-md:min-h-11 ${activeFilterCls(on) ?? ""}`} onClick={() => go({ tampil: id === "layanan" ? "layanan" : undefined })}>
+                    {label}
+                  </Button>
+                )
+              })}
             </div>
           </div>
         </div>
         {groups.length === 0 ? (
-          <EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada diskon di kelompok ini." body={q ? "Ubah kata kunci atau pilih kelompok lain." : "Pilih kelompok lain untuk melihat diskon lainnya."} />
+          q ? (
+            <EmptyState
+              icon={SearchIcon}
+              tone="primary"
+              title="Tidak ada diskon di kelompok ini."
+              body="Ubah kata kunci atau pilih kelompok lain."
+              action={<Button type="button" variant="outline" size="sm" onClick={() => { setQ(""); setSelected(new Set()) }}>Hapus Pencarian</Button>}
+            />
+          ) : filter !== "semua" ? (
+            <EmptyState
+              icon={InboxIcon}
+              tone="primary"
+              title="Tidak ada diskon di kelompok ini."
+              body="Pilih kelompok lain untuk melihat diskon lainnya."
+              action={<Button type="button" variant="outline" size="sm" onClick={() => go({ sebab: undefined })}>Lihat perlu ditindaklanjuti</Button>}
+            />
+          ) : (
+            <EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada diskon di kelompok ini." body="Pilih kelompok lain untuk melihat diskon lainnya." />
+          )
         ) : (
           <ul aria-label={active} className="flex flex-col gap-3 p-3 md:gap-0 md:divide-y md:divide-slate-100 md:p-0">
             {groups.map((g) => (

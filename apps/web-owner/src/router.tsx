@@ -7,7 +7,7 @@ import { isChunkLoadError, recoverFromChunkError } from "@shared/lib/chunk-recov
 import { api, ApiError } from "./lib/api"
 import { NOT_SAVED, takeDraft } from "./lib/step-up"
 import { toast } from "@shared/components/ui/sonner"
-import { ErrorBlock } from "./components/page"
+import { ErrorState } from "@shared/components/admin/page"
 import { OwnerMasukPage } from "./routes/masuk/page"
 import { ConsoleShell } from "./shell/console-shell"
 import { safeReturnPath } from "./lib/return-path"
@@ -91,7 +91,7 @@ function ConsoleError({ error }: ErrorComponentProps) {
   return (
     <main className="flex min-h-svh items-center justify-center p-4">
       <div className="flex w-full max-w-[440px] flex-col gap-3">
-        <ErrorBlock
+        <ErrorState
           message={
             stale
               ? "Aplikasi baru saja diperbarui. Muat ulang halaman untuk membuka versi terbaru."
@@ -111,7 +111,7 @@ function PageError({ error, reset }: ErrorComponentProps) {
   }, [stale])
   return (
     <div className="mx-auto max-w-lg py-6">
-      <ErrorBlock
+      <ErrorState
         message={
           stale
             ? "Aplikasi baru saja diperbarui. Muat ulang halaman untuk membuka versi terbaru."

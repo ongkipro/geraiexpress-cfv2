@@ -1,18 +1,19 @@
 import { useState, type FormEvent } from "react"
-import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { LoaderIcon, PackageCheckIcon, PercentIcon, SearchCheckIcon, Undo2Icon, WalletIcon } from "lucide-react"
+import { useNavigate, useSearch } from "@tanstack/react-router"
+import { ActivityIcon, LoaderIcon, PackageCheckIcon, PercentIcon, SearchCheckIcon, SearchIcon, ShieldAlertIcon, Undo2Icon, WalletIcon } from "lucide-react"
+import { FormAlert } from "@shared/components/auth/auth-card"
+import { DataTableShell } from "@shared/components/admin/data-table"
+import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { Tabs, TabsList, TabsTrigger } from "@shared/components/ui/tabs"
-import { EmptyBlock, ErrorBlock, formatDate, LoadingBlock, PageHead, RecheckButton, ReloadButton, Section, StatusChip } from "../../components/page"
-import { MetricCard, MetricGrid, SectionCard } from "@shared/components/admin/page"
-import { DataTableShell } from "@shared/components/admin/data-table"
-import { courierLabel, statusLabel } from "@shared/lib/status"
-import { useApi } from "../../lib/use-api"
-import { api, ApiError } from "../../lib/api"
 import { Textarea } from "@shared/components/ui/textarea"
+import { courierLabel, statusColour, statusLabel } from "@shared/lib/status"
+import { formatDate, GeraiLink, RecheckButton, ReloadButton } from "../../components/page"
+import { api, ApiError } from "../../lib/api"
 import { stepUp } from "../../lib/step-up"
+import { useApi } from "../../lib/use-api"
 import { GeraiConditions } from "./kondisi"
 
 // Super Admin `Pengawasan` (visual 07 §3.3): cross-tenant read-only search and the COD risk radar (risk_review +
@@ -25,20 +26,16 @@ export function PengawasanPage() {
   const current: Tab = tab ?? "kiriman"
   return (
     <div className="flex flex-col gap-4 md:gap-5">
-      <PageHead title="Pengawasan" description="Pantauan kiriman lintas gerai (hanya baca) dan radar risiko COD." />
+      <PageHeader title="Pengawasan" description="Pantauan kiriman lintas gerai (hanya baca) dan radar risiko COD." />
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/pengawasan", search: { tab: v === "kiriman" ? undefined : (v as "risiko") } })} className="min-w-0">
-        <div className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-          <TabsList aria-label="Bagian pengawasan" className="w-full md:w-max md:max-w-none">
+        <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
+          <TabsList aria-label="Bagian pengawasan" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">
             <TabsTrigger value="kiriman">Kiriman & Sinkronisasi</TabsTrigger>
             <TabsTrigger value="risiko">Radar Risiko COD</TabsTrigger>
           </TabsList>
         </div>
       </Tabs>
-      {current === "kiriman" ? (
-        <Shipments />
-      ) : (
-        <RiskRadar />
-      )}
+      {current === "kiriman" ? <Shipments /> : <RiskRadar />}
     </div>
   )
 }
@@ -64,34 +61,73 @@ function SyncQueues({ queues }: { queues: ReturnType<typeof useApi<Antrean>> }) 
   const n = (status: string) => data?.queues.find((q) => q.status === status)?.n ?? 0
   return (
     <SectionCard
+      id="antrean-sinkronisasi"
+      icon={ActivityIcon}
       title="Antrean Sinkronisasi"
       description="Kiriman yang menunggu penyelesaian di semua gerai."
       action={
         <span className="flex flex-wrap gap-2">
-          <ReloadButton size="sm" onClick={reload} />
-          <RecheckButton size="sm" label="Sinkronkan Keuangan Semua Gerai" busyLabel="Menjadwalkan…" path="/pengawasan/sinkron-keuangan" onDone={reload} done={(d) => `${(d as { enqueued: number }).enqueued} gerai dijadwalkan sinkron keuangan.`} />
+          <ReloadButton size="sm" loading={loading} onClick={reload} />
+          <RecheckButton
+            size="sm"
+            label="Sinkronkan Keuangan Semua Gerai"
+            busyLabel="Menjadwalkan…"
+            path="/pengawasan/sinkron-keuangan"
+            onDone={reload}
+            done={(d) => `${(d as { enqueued: number }).enqueued} gerai dijadwalkan sinkron keuangan.`}
+          />
         </span>
       }
+      flush
     >
-      {loading ? <LoadingBlock /> : error ? <ErrorBlock message={error} onRetry={reload} /> : (
-        <div className="@container flex flex-col gap-4">
-          <MetricGrid>
-            <MetricCard icon={SearchCheckIcon} label={statusLabel("reconciliation_needed")} value={nf.format(n("reconciliation_needed"))} footer="Status penerbitan belum pasti" tone={n("reconciliation_needed") ? "warn" : undefined} />
-            <MetricCard icon={WalletIcon} label="Menunggu saldo" value={nf.format(n("provider_unpaid_hold"))} footer="Saldo Mengantar gerai kurang" tone={n("provider_unpaid_hold") ? "warn" : undefined} />
-            <MetricCard icon={LoaderIcon} label="Sedang diterbitkan" value={nf.format(n("issuing_in_flight"))} footer="Permintaan resi berjalan" />
-            <MetricCard icon={PercentIcon} label="Diskon perlu ditindaklanjuti" value={nf.format(data?.discountMismatch ?? 0)} footer="Lihat Tarif › Permintaan" tone={data?.discountMismatch ? "warn" : undefined} to="/tarif?tab=permintaan" />
-          </MetricGrid>
+      {loading ? (
+        <div className="p-4 md:p-5"><LoadingState label="Memuat antrean sinkronisasi" /></div>
+      ) : error ? (
+        <div className="p-4 md:p-5"><ErrorState message={error} onRetry={reload} /></div>
+      ) : (
+        <div className="@container flex flex-col">
+          <div className={`p-4 md:p-5 ${data?.tenants.length ? "border-b border-slate-100" : ""}`}>
+            <MetricGrid>
+              <MetricCard icon={SearchCheckIcon} label={statusLabel("reconciliation_needed")} value={nf.format(n("reconciliation_needed"))} footer="Status penerbitan belum pasti" tone={n("reconciliation_needed") ? "warn" : undefined} />
+              <MetricCard icon={WalletIcon} label="Menunggu saldo" value={nf.format(n("provider_unpaid_hold"))} footer="Saldo Mengantar gerai kurang" tone={n("provider_unpaid_hold") ? "warn" : undefined} />
+              <MetricCard icon={LoaderIcon} label="Sedang diterbitkan" value={nf.format(n("issuing_in_flight"))} footer="Permintaan resi berjalan" />
+              <MetricCard icon={PercentIcon} label="Diskon perlu ditindaklanjuti" value={nf.format(data?.discountMismatch ?? 0)} footer="Lihat Tarif › Permintaan" tone={data?.discountMismatch ? "warn" : undefined} to="/tarif?tab=permintaan" />
+            </MetricGrid>
+          </div>
           {data?.tenants.length ? (
             <DataTableShell
+              bare
               caption="Antrean per gerai"
               rows={data.tenants}
               rowKey={(r) => `${r.tenant_slug}:${r.status}`}
               columns={[
-                { key: "gerai", header: "Gerai", cell: (r) => <Link to="/gerai/$slug" params={{ slug: r.tenant_slug }} className="font-medium text-primary underline-offset-4 hover:underline">{r.tenant_name}</Link> },
-                { key: "status", header: "Status", cell: (r) => <StatusChip tone={r.status === "issuing_in_flight" ? "muted" : "warn"}>{r.status === "provider_unpaid_hold" ? "Menunggu saldo" : statusLabel(r.status)}</StatusChip> },
+                { key: "gerai", header: "Gerai", wrap: true, cell: (r) => <GeraiLink slug={r.tenant_slug} name={r.tenant_name} /> },
+                {
+                  key: "status",
+                  header: "Status",
+                  cell: (r) => (
+                    <StatusBadge tone={r.status === "issuing_in_flight" ? "muted" : "warn"}>
+                      {r.status === "provider_unpaid_hold" ? "Menunggu saldo" : statusLabel(r.status)}
+                    </StatusBadge>
+                  ),
+                },
                 { key: "n", header: "Kiriman", align: "right", cell: (r) => nf.format(r.n) },
                 { key: "sejak", header: "Paling lama sejak", align: "right", cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.oldest_at)}</span> },
               ]}
+              mobile={(r) => (
+                <div className="flex flex-col gap-1.5 text-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    <GeraiLink slug={r.tenant_slug} name={r.tenant_name} />
+                    <span className="shrink-0 pt-2.5 text-sm font-semibold text-slate-950 tabular-nums md:pt-0">{nf.format(r.n)} kiriman</span>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <StatusBadge tone={r.status === "issuing_in_flight" ? "muted" : "warn"}>
+                      {r.status === "provider_unpaid_hold" ? "Menunggu saldo" : statusLabel(r.status)}
+                    </StatusBadge>
+                    <span className="text-xs text-muted-foreground tabular-nums">Sejak {formatDate(r.oldest_at)}</span>
+                  </div>
+                </div>
+              )}
               footer={data.tenantRows > data.tenants.length ? `Menampilkan ${data.tenants.length} dari ${nf.format(data.tenantRows)} baris, yang terlama lebih dulu.` : undefined}
             />
           ) : null}
@@ -122,35 +158,60 @@ function ShipmentSearch() {
       setPending(false)
     }
   }
+  function clearSearch() {
+    setQ("")
+    setItems(null)
+    setError(null)
+  }
   return (
-    <Section title="Cari kiriman di semua gerai">
-      <form onSubmit={search} className="flex flex-col gap-3 sm:flex-row sm:items-end" role="search">
-        <Field className="flex-1">
-          <FieldLabel htmlFor="cari-kiriman">INV atau nomor resi</FieldLabel>
-          <Input id="cari-kiriman" value={q} onChange={(e) => setQ(e.target.value)} placeholder="INV 8K4M2P7 atau JNE0001" autoComplete="off" />
-        </Field>
-        <Button type="submit" disabled={pending || q.trim().length < 4}>{pending ? "Mencari…" : "Cari"}</Button>
-      </form>
-      {error ? <p role="alert" className="mt-3 text-sm text-danger">{error}</p> : null}
+    <SectionCard id="cari-kiriman-section" icon={SearchIcon} title="Cari kiriman di semua gerai" description="Pencarian cepat berdasarkan nomor INV atau resi ekspedisi." flush>
+      <div className={`flex flex-col gap-3 p-4 md:p-5 ${items !== null ? "border-b border-slate-100" : ""}`}>
+        <form onSubmit={search} className="flex flex-col gap-3 sm:flex-row sm:items-end" role="search">
+          <Field className="flex-1">
+            <FieldLabel htmlFor="cari-kiriman">INV atau nomor resi</FieldLabel>
+            <Input id="cari-kiriman" value={q} onChange={(e) => setQ(e.target.value)} placeholder="INV 8K4M2P7 atau JNE0001" autoComplete="off" />
+            <FieldDescription>Minimal 4 karakter (contoh: kode INV atau nomor resi ekspedisi).</FieldDescription>
+          </Field>
+          <Button type="submit" disabled={pending || q.trim().length < 4} className="sm:mb-[22px]">{pending ? "Mencari…" : "Cari"}</Button>
+        </form>
+        {error ? <FormAlert tone="danger">{error}</FormAlert> : null}
+      </div>
       {items === null ? null : items.length === 0 ? (
-        <EmptyBlock title="Tidak ditemukan" body="Periksa kembali INV atau nomor resi." />
+        <EmptyState
+          icon={SearchIcon}
+          title="Tidak ditemukan"
+          body="Periksa kembali INV atau nomor resi."
+          action={<Button type="button" variant="outline" onClick={clearSearch}>Cari Ulang</Button>}
+        />
       ) : (
-        <div className="mt-4">
-          <DataTableShell
-            caption="Hasil pencarian kiriman"
-            rows={items}
-            rowKey={(h) => `${h.tenant_slug}:${h.slug}`}
-            columns={[
-              { key: "inv", header: "INV", cell: (h) => <span className="font-medium tabular-nums">INV {h.slug.toUpperCase()}</span> },
-              { key: "gerai", header: "Gerai", cell: (h) => <Link to="/gerai/$slug" params={{ slug: h.tenant_slug }} className="text-primary underline-offset-4 hover:underline">{h.tenant_name}</Link> },
-              { key: "resi", header: "Kurir & resi", cell: (h) => <span className="tabular-nums">{courierLabel(h.courier_code)} · {h.awb_number ?? "belum ada resi"}</span> },
-              { key: "status", header: "Status", cell: (h) => <StatusChip tone="muted">{statusLabel(h.status)}</StatusChip> },
-              { key: "update", header: "Diperbarui", cell: (h) => <span className="text-muted-foreground tabular-nums">{formatDate(h.updated_at)}</span>, wide: true },
-            ]}
-          />
-        </div>
+        <DataTableShell
+          bare
+          caption="Hasil pencarian kiriman"
+          rows={items}
+          rowKey={(h) => `${h.tenant_slug}:${h.slug}`}
+          columns={[
+            { key: "inv", header: "INV", cell: (h) => <span className="font-medium tabular-nums">INV {h.slug.toUpperCase()}</span> },
+            { key: "gerai", header: "Gerai", wrap: true, cell: (h) => <GeraiLink slug={h.tenant_slug} name={h.tenant_name} /> },
+            { key: "resi", header: "Kurir & resi", cell: (h) => <span className="tabular-nums">{courierLabel(h.courier_code)} · {h.awb_number ?? "belum ada resi"}</span> },
+            { key: "status", header: "Status", cell: (h) => <StatusBadge tone={statusColour(h.status)}>{statusLabel(h.status)}</StatusBadge> },
+            { key: "update", header: "Diperbarui", align: "right", wide: true, cell: (h) => <span className="text-muted-foreground tabular-nums">{formatDate(h.updated_at)}</span> },
+          ]}
+          mobile={(h) => (
+            <div className="flex flex-col gap-1.5 text-sm">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="font-semibold text-slate-950 tabular-nums">INV {h.slug.toUpperCase()}</span>
+                <StatusBadge tone={statusColour(h.status)}>{statusLabel(h.status)}</StatusBadge>
+              </div>
+              <GeraiLink slug={h.tenant_slug} name={h.tenant_name} />
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                <span>{courierLabel(h.courier_code)} · {h.awb_number ?? "belum ada resi"}</span>
+                <span>{formatDate(h.updated_at)}</span>
+              </div>
+            </div>
+          )}
+        />
       )}
-    </Section>
+    </SectionCard>
   )
 }
 
@@ -179,41 +240,47 @@ function RiskRadar() {
     }
   }
   return (
-    <Section title="Radar Risiko COD">
-      <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
-        <p className="text-sm text-muted-foreground">Nomor diubah menjadi kode acak di server; setiap pencarian dicatat di log audit beserta alasannya.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field>
-            <FieldLabel htmlFor="hp-risiko">Nomor HP penerima</FieldLabel>
-            <Input id="hp-risiko" inputMode="tel" placeholder="08xx-xxxx-xxxx" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off" />
-          </Field>
-          <Field>
-            <FieldLabel htmlFor="alasan-risiko">Alasan (wajib)</FieldLabel>
-            <Textarea id="alasan-risiko" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} />
-            <FieldDescription>Misalnya: laporan gerai tentang penerima COD.</FieldDescription>
-          </Field>
-        </div>
-        {error ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-sm font-medium text-danger">{error}</p> : null}
-        <div><Button type="submit" disabled={pending || phone.trim().length < 8 || reason.trim().length < 5}>{pending ? "Mencari…" : "Cari riwayat"}</Button></div>
-      </form>
+    <SectionCard id="radar-risiko" icon={ShieldAlertIcon} title="Radar Risiko COD" description="Nomor diubah menjadi kode acak di server; setiap pencarian dicatat di log audit beserta alasannya." flush>
+      <div className={`p-4 md:p-5 ${result ? "border-b border-slate-100" : ""}`}>
+        <form onSubmit={submit} className="flex flex-col gap-3" noValidate>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor="hp-risiko">Nomor HP penerima</FieldLabel>
+              <Input id="hp-risiko" inputMode="tel" placeholder="08xx-xxxx-xxxx" value={phone} onChange={(e) => setPhone(e.target.value)} autoComplete="off" />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor="alasan-risiko">Alasan (wajib)</FieldLabel>
+              <Textarea id="alasan-risiko" value={reason} onChange={(e) => setReason(e.target.value)} maxLength={500} rows={2} />
+              <FieldDescription>Misalnya: laporan gerai tentang penerima COD.</FieldDescription>
+            </Field>
+          </div>
+          {error ? <FormAlert tone="danger">{error}</FormAlert> : null}
+          <div>
+            <Button type="submit" disabled={pending || phone.trim().length < 8 || reason.trim().length < 5}>
+              {pending ? "Mencari…" : "Cari riwayat"}
+            </Button>
+          </div>
+        </form>
+      </div>
       {result ? (
         result.items.length === 0 ? (
-          <div className="mt-4">
-            <EmptyBlock title="Belum ada riwayat" body="Nomor ini belum pernah menerima kiriman COD di jaringan." />
-          </div>
+          <EmptyState icon={ShieldAlertIcon} title="Belum ada riwayat" body="Nomor ini belum pernah menerima kiriman COD di jaringan." />
         ) : (
-          <div className="mt-4 flex flex-col gap-4 border-t border-slate-100 pt-4">
-            <div className="grid gap-3 sm:grid-cols-3 md:gap-4">
-              <MetricCard icon={PackageCheckIcon} label="Total terkirim" value={nf.format(result.total.delivered)} />
-              <MetricCard icon={Undo2Icon} label="Total retur (RTS)" value={nf.format(result.total.rts)} tone={result.total.rts > 0 ? "warn" : undefined} />
-              <MetricCard
-                icon={PercentIcon}
-                label="Rasio retur"
-                value={result.total.rtsBps !== null ? `${(result.total.rtsBps / 100).toLocaleString("id-ID")}%` : "—"}
-                tone={result.total.rtsBps !== null && result.total.rtsBps > 0 ? "warn" : undefined}
-              />
+          <div className="flex flex-col">
+            <div className="border-b border-slate-100 p-4 md:p-5">
+              <MetricGrid cols={3}>
+                <MetricCard icon={PackageCheckIcon} label="Total terkirim" value={nf.format(result.total.delivered)} />
+                <MetricCard icon={Undo2Icon} label="Total retur (RTS)" value={nf.format(result.total.rts)} tone={result.total.rts > 0 ? "warn" : undefined} />
+                <MetricCard
+                  icon={PercentIcon}
+                  label="Rasio retur"
+                  value={result.total.rtsBps !== null ? `${(result.total.rtsBps / 100).toLocaleString("id-ID")}%` : "—"}
+                  tone={result.total.rtsBps !== null && result.total.rtsBps > 0 ? "warn" : undefined}
+                />
+              </MetricGrid>
             </div>
             <DataTableShell
+              bare
               caption="Riwayat penerima COD lintas gerai"
               rows={result.items}
               rowKey={(r) => r.tenant_id ?? r.tenant_slug ?? r.tenant_name}
@@ -221,23 +288,29 @@ function RiskRadar() {
                 {
                   key: "gerai",
                   header: "Gerai",
-                  cell: (r) =>
-                    r.tenant_slug ? (
-                      <Link to="/gerai/$slug" params={{ slug: r.tenant_slug }} className="font-medium text-primary underline-offset-4 hover:underline">
-                        {r.tenant_name}
-                      </Link>
-                    ) : (
-                      <span className="font-medium">{r.tenant_name}</span>
-                    ),
+                  wrap: true,
+                  cell: (r) => (r.tenant_slug ? <GeraiLink slug={r.tenant_slug} name={r.tenant_name} /> : <span className="font-medium">{r.tenant_name}</span>),
                 },
                 { key: "delivered", header: "Terkirim", align: "right", cell: (r) => nf.format(r.delivered_count) },
-                { key: "rts", header: "Retur", align: "right", cell: (r) => (r.rts_count > 0 ? <StatusChip tone="danger">{nf.format(r.rts_count)}</StatusChip> : "0") },
-                { key: "last", header: "Kejadian terakhir", wide: true, cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.last_event_at)}</span> },
+                { key: "rts", header: "Retur", align: "right", cell: (r) => (r.rts_count > 0 ? <StatusBadge tone="danger">{nf.format(r.rts_count)}</StatusBadge> : "0") },
+                { key: "last", header: "Kejadian terakhir", align: "right", wide: true, cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.last_event_at)}</span> },
               ]}
+              mobile={(r) => (
+                <div className="flex flex-col gap-1.5 text-sm">
+                  <div className="flex items-start justify-between gap-2">
+                    {r.tenant_slug ? <GeraiLink slug={r.tenant_slug} name={r.tenant_name} /> : <span className="font-medium">{r.tenant_name}</span>}
+                    {r.rts_count > 0 ? <StatusBadge tone="danger">{nf.format(r.rts_count)} retur</StatusBadge> : <span className="text-xs text-muted-foreground">0 retur</span>}
+                  </div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+                    <span>{nf.format(r.delivered_count)} terkirim</span>
+                    <span>Terakhir {formatDate(r.last_event_at)}</span>
+                  </div>
+                </div>
+              )}
             />
           </div>
         )
       ) : null}
-    </Section>
+    </SectionCard>
   )
 }

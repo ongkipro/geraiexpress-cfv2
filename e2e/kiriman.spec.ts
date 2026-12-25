@@ -273,7 +273,9 @@ test("Kiriman: Draf QR berisi pemesanan pelanggan dan membukanya di loket", asyn
   const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
   await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Draf", password: "drafqr-e2e-kuat-1" } })
   const gerai = `q${Date.now().toString(36)}`
-  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: gerai, name: "Gerai Draf", connect: true } })).status()).toBe(201)
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: gerai, name: "Gerai Draf", connect: true, masking: true } })).status()).toBe(201)
+  // The store name is asked for and kept only while the gerai offers Dropship Toko.
+  expect((await api.post(`${APP}/api/app/settings/masking`, { headers: h, data: { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "standar_gerai" } })).status()).toBe(200)
   const form = { cod: "0", senderName: "Ibu Siti Nisa", senderPhone: "081234567890", senderStore: "Toko Contoh Nisa", recipientName: "Rina Kartika", recipientPhone: "085799998821", recipientId: "5fc64714f8f44b34aa4cdd60", recipientLabel: "Tebet Barat, Tebet, Jakarta Selatan, DKI Jakarta", recipientStreet: "Jl. Contoh Barat No. 14", content: "Pakaian", weight: "1200", "cf-turnstile-response": "ok" }
   const site = `http://${gerai}.geraimitra.localhost:${PORT}`
   const booked = await request.post(`${site}/kirim`, { headers: { origin: site }, form, maxRedirects: 0 })

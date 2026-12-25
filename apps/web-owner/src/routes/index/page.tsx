@@ -1,9 +1,9 @@
 import { useEffect } from "react"
 import { Link } from "@tanstack/react-router"
 import { rememberOpsStatus, type OpsIcon } from "@shared/components/admin/operational-status"
-import { ActivityIcon, ArrowRightIcon, ChartColumnIcon, ChevronRightIcon, InboxIcon, PackageIcon, ShieldCheckIcon, StoreIcon } from "lucide-react"
-import { AdminBarChart } from "@shared/components/admin/bar-chart"
-import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, type StatusTone } from "@shared/components/admin/page"
+import { ActivityIcon, ArrowRightIcon, ChartColumnIcon, ChevronRightIcon, InboxIcon, PackageIcon, ShieldCheckIcon, StoreIcon, TriangleAlertIcon } from "lucide-react"
+import { LazyBarChart } from "@shared/components/admin/lazy-bar-chart"
+import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, StatusBadge, type StatusTone } from "@shared/components/admin/page"
 import { formatDate } from "../../components/page"
 import { alertTarget, alertText, type AlertGroup } from "../../lib/alerts"
 import { useApi } from "../../lib/use-api"
@@ -48,7 +48,7 @@ export function RingkasanPage() {
   }, [data])
   const header = (
     <PageHeader title="Ringkasan" description="Semua gerai · waktu WIB">
-      <ReloadButton onClick={reload} />
+      <ReloadButton onClick={reload} loading={loading} />
     </PageHeader>
   )
   if (loading) return <div>{header}<LoadingState label="Memuat ringkasan" rows={4} /></div>
@@ -86,6 +86,7 @@ export function RingkasanPage() {
     k.email_failed_7d ? { key: "email", tone: "warn", label: `${nf.format(k.email_failed_7d)} email gagal atau terpental (7 hari)`, to: "/sistem", hash: "email", action: "Lihat Email" } : null,
     ...alertRows.filter((r) => r.tone === "muted"),
   ].filter((x): x is Attention => x !== null)
+  const hasActiveIssue = rows.some((r) => r.tone === "danger" || r.tone === "warn")
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       {header}
@@ -104,19 +105,19 @@ export function RingkasanPage() {
           />
         </MetricGrid>
       </div>
-      <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
+      <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(340px,1fr)]">
         <SectionCard id="volume" icon={ChartColumnIcon} title="Kiriman 14 hari terakhir" description={`${nf.format(total14)} paket · per hari · semua gerai`}>
           <div className="flex flex-col gap-3">
-            <AdminBarChart
+            <LazyBarChart
               data={data.series}
               xKey="day"
               series={[{ key: "shipments", label: "Kiriman", color: "var(--chart-1)" }]}
               xLabel={dayLabel}
               caption="Jumlah kiriman per hari, 14 hari terakhir"
             />
-            <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground tabular-nums">
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground tabular-nums">
               {([["mengirim", "gerai mengirim minggu ini"], ["sepi", "sepi"], ["belum_mulai", "belum mulai"]] as const).map(([id, label], i) => (
-                <span key={id} className="inline-flex items-center gap-x-2">
+                <span key={id} className="inline-flex items-center gap-x-2 whitespace-nowrap">
                   {i > 0 ? <span aria-hidden>·</span> : null}
                   <Link to="/gerai" search={{ tab: "direktori", status: id }} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline md:min-h-0">{nf.format(data.volume[id])} {label}</Link>
                 </span>
@@ -124,38 +125,43 @@ export function RingkasanPage() {
             </p>
           </div>
         </SectionCard>
-        <SectionCard
-          id="perhatian"
-          title="Perlu perhatian"
-          description={rows.length > 6 ? `${nf.format(rows.length)} hal perlu dicek · 6 teratas` : "Kondisi saat ini dan peringatan 7 hari terakhir"}
-          flush
-          footer={
-            rows.length > 6 || alertRows.length ? (
-              <LinkButton variant="outline" size="sm" to="/sistem" hash="peringatan">
-                Lihat semua peringatan <ArrowRightIcon aria-hidden data-icon="inline-end" />
-              </LinkButton>
-            ) : undefined
-          }
-        >
-          {rows.length === 0 ? (
-            <EmptyState icon={ShieldCheckIcon} tone="safe" title="Semua aman" body="Semua sinyal sehat dan tidak ada peringatan dalam 7 hari terakhir." />
-          ) : (
-            <ul className="flex flex-col divide-y divide-slate-100">
-              {rows.slice(0, 6).map((r) => (
-                <li key={r.key}>
-                  <Link to={r.to} search={r.search as never} hash={r.hash} aria-label={`${r.label} — ${r.action}`} className="group flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:px-5">
-                    <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${r.tone === "danger" ? "bg-danger" : r.tone === "warn" ? "bg-warn" : "bg-slate-400"}`} />
-                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className={`line-clamp-2 text-sm ${r.tone === "muted" ? "text-muted-foreground" : "text-slate-800"}`}>{r.label}</span>
-                      <span className="truncate text-xs text-muted-foreground tabular-nums">{r.tone === "danger" ? "Kritis" : r.tone === "warn" ? "Perlu dicek" : r.state}{r.detail ? ` · ${r.detail}` : ""}</span>
-                    </span>
-                    <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-slate-300 group-hover:text-muted-foreground" />
-                  </Link>
-                </li>
-              ))}
-            </ul>
-          )}
-        </SectionCard>
+        <div className="order-first min-w-0 xl:order-none">
+          <SectionCard
+            id="perhatian"
+            icon={hasActiveIssue ? TriangleAlertIcon : ShieldCheckIcon}
+            title="Perlu perhatian"
+            description={rows.length > 6 ? `${nf.format(rows.length)} hal perlu dicek · 6 teratas` : "Kondisi saat ini dan peringatan 7 hari terakhir"}
+            flush
+            footer={
+              rows.length > 6 || alertRows.length ? (
+                <LinkButton variant="outline" size="sm" to="/sistem" hash="peringatan">
+                  Lihat semua peringatan <ArrowRightIcon aria-hidden data-icon="inline-end" />
+                </LinkButton>
+              ) : undefined
+            }
+          >
+            {rows.length === 0 ? (
+              <EmptyState icon={ShieldCheckIcon} tone="safe" title="Semua aman" body="Semua sinyal sehat dan tidak ada peringatan dalam 7 hari terakhir." />
+            ) : (
+              <ul className="flex flex-col divide-y divide-slate-100">
+                {rows.slice(0, 6).map((r) => (
+                  <li key={r.key}>
+                    <Link to={r.to} search={r.search as never} hash={r.hash} aria-label={`${r.label} — ${r.action}`} className="group flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:px-5">
+                      <span className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className={`line-clamp-2 text-sm font-medium ${r.tone === "muted" ? "text-muted-foreground" : "text-slate-900"}`}>{r.label}</span>
+                        <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground tabular-nums">
+                          <StatusBadge tone={r.tone}>{r.tone === "danger" ? "Kritis" : r.tone === "warn" ? "Perlu dicek" : r.state}</StatusBadge>
+                          {r.detail ? <span className="min-w-0 truncate">{r.detail}</span> : null}
+                        </span>
+                      </span>
+                      <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-slate-300 group-hover:text-muted-foreground" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </SectionCard>
+        </div>
       </div>
     </div>
   )
