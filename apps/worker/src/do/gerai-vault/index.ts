@@ -30,7 +30,7 @@ import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vaul
 import { QUOTE_TTL_MS } from "../../pricing/quote/engine"
 import { noPickupMessage, posCodMessage } from "../../pricing/quote/messages"
 import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type OwnerDashboard } from "../../analytics/queries"
-import { resolveCustom, resolvePreset, type Period } from "@gx/domain/period"
+import { resolveCustom, resolvePreset, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
 import { DEFAULT_PACKING, maskNpwp, parseBusiness, parsePacking, parseProfile, parseReceipt } from "./settings"
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
 import { applyInvoice, FINAL_STATUSES, roundIdr, settleBalance } from "./finance"
@@ -1915,6 +1915,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
     // back (no DELETE): the order is usually live, and then the payment stands.
     const paid = s.counter_payment_status === "paid"
     const readOnly = s.dispatch_state === "cancel_unknown" && !!s.mengantar_order_code && (paid || movedByCourier(s.provider_status))
+    // Before the payment is touched: Anteraja refuses the delete of an order younger than 5 minutes, so voiding first
+    // would leave a live, unpaid parcel. Counted from the recorded answer of the create: never before the order existed,
+    // and not from the resi, which a hold gets later.
+    if (s.courier_code === "anteraja" && s.mengantar_order_code && !readOnly && s.custody_stage === "none" && !movedByCourier(s.provider_status) && ["issued", "provider_unpaid_hold", "cancel_unknown"].includes(s.dispatch_state)) {
+      const created = sql.exec<{ t: number | null }>("SELECT MAX(updated_at) AS t FROM dispatch_journal WHERE slug = ? AND op = 'create_order' AND state = 'done'", slug).one().t
+      const from = (created ?? 0) + ANTERAJA_CANCEL_AFTER_MS
+      if (now < from) {
+        const at = new Date(Math.ceil(from / 60_000) * 60_000 + WIB_OFFSET_MS).toISOString().slice(11, 16).replace(":", ".")
+        return { ok: false, error: { status: 409, code: "CANCEL_TOO_EARLY", message: `Anteraja baru bisa dibatalkan 5 menit setelah kiriman dibuat. Coba lagi pukul ${at} WIB. Pembayaran jangan dibatalkan dulu.` } }
+      }
+    }
     if (paid && !readOnly) return voidFirst
     if (["issuing_in_flight", "reconciliation_needed"].includes(s.dispatch_state)) return { ok: false, error: { status: 409, code: "DISPATCH_UNRESOLVED", message: "Status penerbitan belum pasti. Tunggu pemeriksaan selesai." } }
     // A courier-canceled order stays cancellable (Public API v2.0.7: deleted and refunded once when canceled before
@@ -1944,6 +1955,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
     const client = publicClient(this.env, key.key, tenantId)
     const idem = `gx-cancel-${slug}-${now}`
+    // `ids` takes only the `_id`; an order known by its number alone goes as `orderIds`.
+    const target = s.mengantar_order_item_id ? { ids: [s.mengantar_order_item_id] } : { orderIds: [s.mengantar_order_code] }
     // An unknown cancel whose own DELETE was refused has not been tried successfully: only then is it sent again.
     const lastError = sql.exec<{ error: string | null }>("SELECT error FROM dispatch_journal WHERE slug = ? AND op = 'cancel_order' AND state = 'unknown' ORDER BY created_at DESC LIMIT 1", slug).toArray()[0]?.error
     const lastRefused = !!lastError && !["read-back failed", "cancel interrupted"].includes(lastError)
@@ -1953,7 +1966,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const keyRow = readConnection(sql)
       if (!keyRow || keyRow.rotation_state !== "idle" || keyRow.key_version !== key.version) return false
       if (!cur || cur.dispatch_state !== s.dispatch_state || cur.counter_payment_status !== s.counter_payment_status || cur.custody_stage !== s.custody_stage || cur.provider_status !== s.provider_status) return false
-      sql.exec("INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, created_at, updated_at) VALUES (?, ?, 'cancel_order', 'in_flight', ?, ?, ?)", idem, slug, JSON.stringify({ ids: [s.mengantar_order_item_id ?? s.mengantar_order_code] }), now, now)
+      sql.exec("INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, created_at, updated_at) VALUES (?, ?, 'cancel_order', 'in_flight', ?, ?, ?)", idem, slug, JSON.stringify(target), now, now)
       setDispatchStatus(sql, slug, s.status, now, { dispatch_state: "cancel_in_flight" })
       return true
     })
@@ -1974,17 +1987,18 @@ export class GeraiVaultDO extends DurableObject<Env> {
     let refusedByProvider: string | null = readOnly && lastRefused ? lastError : null
     if (!readOnly && (s.dispatch_state !== "cancel_unknown" || courierCanceled || lastRefused)) {
       try {
-        const res = await client.deleteOrders(s.courier_code as Courier, [String(s.mengantar_order_item_id ?? s.mengantar_order_code)])
+        const res = await client.deleteOrders(s.courier_code as Courier, target)
         if ((res.deletedCount ?? 0) >= 1) return await finished(Date.now())
         // Found but skipped (past pickup, too soon for the courier): nothing was deleted or returned. Without a count
         // (`success: false`, "Orders already deleted") nothing matched: the read-back tells.
-        if (res.success && res.deletedCount === 0) refusedByProvider = "NOT_DELETED"
+        // The courier's reasons go to the journal after the code (redacted, bounded); the operator never sees them.
+        if (res.success && res.deletedCount === 0) refusedByProvider = `NOT_DELETED${res.errorMessages?.length ? `: ${redactString(res.errorMessages.join(" | ")).slice(0, 240)}` : ""}`
       } catch (err) {
         const e = err as { ambiguous?: boolean; code?: string | null; message?: string; status?: number | null }
-        // Stored and shown as a code only: provider text is English and never reaches the journal or the operator.
+        // Stored as a code only: the text of an error answer never reaches the journal or the operator.
         // Only a 4xx answer is a refusal; the read-back below decides everything else.
         // `There is no order to delete` (lion, anteraja, pos, spx) is their "already deleted": read back too.
-        if (!e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500 && !/no order to delete/i.test(e.message ?? "")) refusedByProvider = e.code && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "REFUSED"
+        if (!e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500 && !/no order to delete/i.test(e.message ?? "")) refusedByProvider = accessRefusal(err)?.code ?? (e.code && /^[A-Z0-9_]{1,40}$/.test(e.code) ? e.code : "REFUSED")
       }
     }
     // Read back. A failed read (nothing known) is not an empty one (Mengantar does not list the order any more).
@@ -2026,10 +2040,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (after?.dispatch_state === "issued" && movedByCourier(after.provider_status)) return cannotCancel
     // Deleted, or canceled by the courier, while the counter holds its payment: the money is given back first.
     if (!known && paid && (item || unlisted)) return voidFirst
+    // The account was refused, not this cancel: nothing was deleted, and the next press sends it again.
+    if (!readOnly && refusedByProvider && isAccessCode(refusedByProvider)) return { ok: false, error: { status: 409, code: refusedByProvider, message: refusedByProvider === "KEY_REJECTED" ? "Mengantar menolak akses akun gerai ini, jadi kiriman belum dibatalkan. Pemilik gerai perlu memeriksa Pengaturan › Mengantar, lalu batalkan lagi." : ACCESS_COPY.ACCESS_BLOCKED } }
     if (!known) return { ok: false, error: { status: 503, code: "CANCEL_UNKNOWN", message: "Hasil pembatalan belum pasti. Jangan kirim paket ini dulu; ulangi pembatalannya untuk memeriksa hasilnya." } }
     // Nothing was refused: the earlier request did not reach Mengantar (or did not apply) and the order is still listed.
     if (!refusedByProvider && (cat === "CANCELED" || cat === "CANCELLED")) return { ok: false, error: { status: 409, code: "CANCEL_NOT_APPLIED", message: "Kurir sudah membatalkan kiriman ini, tetapi pembatalan di Mengantar belum selesai. Tekan Batalkan sekali lagi untuk menyelesaikannya." } }
     if (!refusedByProvider) return { ok: false, error: { status: 409, code: "CANCEL_NOT_APPLIED", message: "Pembatalan belum diterapkan di Mengantar; kiriman masih aktif. Tekan Batalkan sekali lagi bila masih ingin membatalkan." } }
+    // The order read back tells which: still deletable, so the courier did not take it yet; anything else is past pickup.
+    if (DELETABLE.includes(cat)) return { ok: false, error: { status: 409, code: "CANCEL_REFUSED", message: "Kurir belum menerima pembatalan ini. Coba lagi beberapa menit lagi; bila tetap ditolak, Buat Tiket." } }
     return { ok: false, error: { status: 409, code: "CANCEL_REFUSED", message: "Mengantar menolak pembatalan. Kiriman mungkin sudah dijemput kurir; periksa status terbarunya." } }
   }
 

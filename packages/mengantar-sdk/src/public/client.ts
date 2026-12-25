@@ -154,7 +154,9 @@ export const PayUnpaidSchema = z
   })
   .passthrough()
 /** `success` only says the request was processed; `deletedCount` says what was deleted (docs "Delete orders"). */
-export const DeleteOrderSchema = z.object({ success: z.boolean(), message: z.string().nullable().optional(), deletedCount: numOrNull }).passthrough()
+export const DeleteOrderSchema = z.object({ success: z.boolean(), message: z.string().nullable().optional(), deletedCount: numOrNull,
+  /** `lion`, `anteraja`, `pos`, `spx`: the orders the courier refused to cancel, each with its reason (provider text). */
+  errorMessages: z.array(z.string()).nullable().optional().catch(null) }).passthrough()
 
 const CourierScoreSchema = z.object({ total: numOrNull, delivered: numOrNull, rts: numOrNull, undelivered: numOrNull, inProgress: numOrNull, rate: numOrNull }).passthrough()
 /** GET /getReceiverScoreByNumberUser — COD history across every Mengantar seller; `average_score` may carry `≈`. */
@@ -525,8 +527,9 @@ export class MengantarPublicClient {
     return parse(SimulationSchema, raw, "/order/simulation").data
   }
 
-  async deleteOrders(courier: Courier, ids: string[]) {
-    const raw = await request(this.opts, { method: "DELETE", path: "/order", body: { courier, ids } })
+  /** DELETE /order by `_id` (`ids`; anything else is refused with 400) or by order number (`orderIds`), never both. */
+  async deleteOrders(courier: Courier, orders: { ids: string[] } | { orderIds: string[] }) {
+    const raw = await request(this.opts, { method: "DELETE", path: "/order", body: { courier, ...orders } })
     return parse(DeleteOrderSchema, raw, "/order")
   }
 
