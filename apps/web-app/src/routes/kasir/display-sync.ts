@@ -14,6 +14,21 @@ export function isHintFor(msg: unknown, tenantSlug: string, pairId: string | nul
   return pairId === null || m.pairId === pairId
 }
 
+/**
+ * The pairing of this display from its address: `#gerai=<slug>&kode=<code>`, which a browser sends to no server
+ * (SEC-A02). An older link has them in the query: `clean` is then the address to show instead.
+ */
+export function parsePairing(loc: { pathname: string; search: string; hash: string }): { gerai: string; kode: string; clean: string | null } {
+  const read = (s: string) => {
+    const p = new URLSearchParams(s)
+    return { gerai: p.get("gerai") ?? "", kode: p.get("kode") ?? "" }
+  }
+  const link = read(loc.hash.replace(/^#/, ""))
+  const old = read(loc.search)
+  const p = link.kode ? link : old
+  return { ...p, clean: old.kode ? `${loc.pathname}#${new URLSearchParams(p)}` : null }
+}
+
 export interface Revision {
   pairId: string
   updatedAt: number

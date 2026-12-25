@@ -21,7 +21,7 @@ beforeEach(async () => {
   hostCache.clear()
   await env.DB.batch(["auth_throttle", "audit_logs"].map((t) => env.DB.prepare(`DELETE FROM ${t}`)))
 })
-const fine: ConsoleHealth = { connected: true, financeOkAt: NOW, financeSince: NOW, financeError: null, oldestInboxAt: null, failedStreak: false, discrepancies: 0, ticketsReplied: 0, ticketsReadAt: NOW, claimsDue: 0 }
+const fine: ConsoleHealth = { connected: true, financeOkAt: NOW, financeSince: NOW, financeError: null, oldestInboxAt: null, failedStreak: false, stuckBatches: 0, discrepancies: 0, ticketsReplied: 0, ticketsReadAt: NOW, claimsDue: 0 }
 const gerai = (id: string) => ({ id, slug: id, name: id })
 const auditOf = (action: string) => env.DB.prepare("SELECT reason, tenant_id, metadata_json FROM audit_logs WHERE action = ?").bind(action).all<Record<string, unknown>>()
 const stale = (sign: "+" | "-") => env.DB.prepare(`UPDATE sessions SET totp_verified_at = totp_verified_at ${sign} 900001 WHERE aal = 'aal2'`).run()
@@ -42,7 +42,7 @@ describe("Kondisi per Gerai: bounded read", () => {
   })
   it("names each reason; tickets never read and a gerai without a connection give none", () => {
     expect(troubles(fine, NOW)).toEqual([])
-    expect(troubles({ ...fine, financeSince: NOW - 30 * HOUR, oldestInboxAt: NOW - HOUR, failedStreak: true, discrepancies: 1, ticketsReplied: 2, claimsDue: 1 }, NOW)).toEqual(["keuangan", "webhook", "terbit", "selisih", "tiket", "klaim"])
+    expect(troubles({ ...fine, financeSince: NOW - 30 * HOUR, oldestInboxAt: NOW - HOUR, failedStreak: true, stuckBatches: 1, discrepancies: 1, ticketsReplied: 2, claimsDue: 1 }, NOW)).toEqual(["keuangan", "webhook", "terbit", "massal", "selisih", "tiket", "klaim"])
     expect(troubles({ ...fine, financeSince: null }, NOW)).toEqual(["keuangan"])
     expect(troubles({ ...fine, connected: false, financeOkAt: null, financeSince: null, ticketsReadAt: null, ticketsReplied: 3 }, NOW)).toEqual([])
   })

@@ -81,6 +81,14 @@ export const financeSyncAge: Check = async (_env, _now, ctx) => {
   return stale.length ? { key: "finance_sync_age", severity: "warn", text: `Sinkron keuangan Mengantar tertinggal > 60 menit di ${stale.length} gerai. Periksa antrean gx-mengantar-finance-sync.` } : null
 }
 
+/** "Does every Paket Massal finish?" — a batch whose check or issuing has not moved for 45 min, past two scheduled resumes. */
+export const bulkBatchStuck: Check = async (env, _now, ctx) => {
+  const hit = (await ctx.snapshots()).filter((x) => x.s.stuckBatches > 0)
+  if (!hit.length) return null
+  const lines = await named(env, hit.map((x) => ({ tenantId: x.tenantId, note: `${x.s.stuckBatches} Paket Massal` })))
+  return { key: "bulk_batch_stuck", severity: "warn", text: `Paket Massal berhenti > 45 menit di ${hit.length} gerai (${lines}). Periksa antrean gx-bulk dan sambungan Mengantar gerai itu.` }
+}
+
 /** "Is a seller key being misused?" — issue volume > 3× the 7-day hourly baseline (floor 20/h). */
 export const issueVolumeSpike: Check = async (env, _now, ctx) => {
   const hit = (await ctx.snapshots()).filter((x) => isIssueVolumeSpike(x.s.issuesLastHour, x.s.issuesBaselineHourly))
@@ -193,11 +201,11 @@ export const areaSearchKeyConfigured: Check = async (env) => {
   }
 }
 
-export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, loginCodeGuessing, discountOverdue, areaSearchKeyConfigured, objectUnreachable, backupStale, mediaCopyStale]
+export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, bulkBatchStuck, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, loginCodeGuessing, discountOverdue, areaSearchKeyConfigured, objectUnreachable, backupStale, mediaCopyStale]
 
 /** Keys the checks above send again every 30 minutes while the cause lasts; any other alert reports one event. */
 export const REPEATING_ALERTS: ReadonlySet<string> = new Set([
-  "tenant_recovery", "issue_reconciliation_rate", "issue_failed_streak", "webhook_inbox_age", "finance_sync_age", "public_api_issue_volume_spike",
+  "tenant_recovery", "issue_reconciliation_rate", "issue_failed_streak", "webhook_inbox_age", "finance_sync_age", "bulk_batch_stuck", "public_api_issue_volume_spike",
   "public_api_auth_spike", "relay_down", "email_failure_rate", "email_bounce_rate", "login_code_guessing", "discount_overdue", "area_search_key_missing",
   "tenant_object_unreachable", "tenant_backup_stale", "media_copy_stale",
 ])

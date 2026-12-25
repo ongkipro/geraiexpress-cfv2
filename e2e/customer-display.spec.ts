@@ -67,7 +67,7 @@ test("Layar Pelanggan: pasangkan HP tanpa login → rincian & QRIS → terima ka
   await dialog.getByRole("button", { name: "Pasangkan Layar" }).click()
   await expect(dialog.getByRole("img", { name: "QR untuk memasangkan layar pelanggan" })).toBeVisible()
   const pairUrl = (await dialog.locator("code").innerText()).trim()
-  expect(pairUrl).toMatch(/\/kasir\/layar-pelanggan\?gerai=l[0-9a-z]+&kode=[A-Za-z0-9_-]{43}$/)
+  expect(pairUrl).toMatch(/\/kasir\/layar-pelanggan#gerai=l[0-9a-z]+&kode=[A-Za-z0-9_-]{43}$/)
   await page.keyboard.press("Escape")
   await expect(page.getByRole("button", { name: "Layar Pelanggan (terhubung)" })).toBeVisible() // pair result applied
   release.open()
@@ -81,8 +81,11 @@ test("Layar Pelanggan: pasangkan HP tanpa login → rincian & QRIS → terima ka
   // The paired device: a fresh context with no cookies, same viewport as this project.
   const device = await browser.newContext({ viewport: info.project.use.viewport ?? { width: 1280, height: 800 } })
   const screenErrors: string[] = []
+  // SEC-A02: every address and Referer the device sends, to prove that none carries the pairing code.
+  const sentAddresses: string[] = []
   const openScreen = async (url: string) => {
     const p = await device.newPage()
+    p.on("request", (r) => sentAddresses.push(r.url().split("#")[0]!, r.headers().referer ?? ""))
     p.on("pageerror", (e) => screenErrors.push(e.message))
     p.on("console", (m) => m.type() === "error" && screenErrors.push(m.text()))
     await p.goto(url)
@@ -129,6 +132,19 @@ test("Layar Pelanggan: pasangkan HP tanpa login → rincian & QRIS → terima ka
   screen = await openScreen(nextUrl)
   await expect(screen.getByText("Rincian pembayaran")).toBeVisible()
   await expect(screen.locator("[data-total]")).toHaveText("Rp 12.500")
+
+  // SEC-A02: a display opened by an older link (code in the query) stays paired, and its address is cleaned.
+  const kode = new URLSearchParams(new URL(nextUrl).hash.slice(1)).get("kode")!
+  expect(sentAddresses.length).toBeGreaterThan(4)
+  expect(sentAddresses.filter((a) => a.includes(kode) || a.includes("kode="))).toEqual([])
+  const olderLink = await device.newPage()
+  await olderLink.goto(nextUrl.replace("#", "?"))
+  await expect(olderLink.locator("[data-total]")).toHaveText("Rp 12.500")
+  await expect(olderLink).toHaveURL(nextUrl)
+  // A new link in the same tab: only the fragment differs, and the page still follows it.
+  await olderLink.goto(`${nextUrl.split("#")[0]}#gerai=tidakada&kode=${"x".repeat(43)}`)
+  await expect(olderLink.getByRole("heading", { name: "Layar belum terhubung" })).toBeVisible()
+  await olderLink.close()
 
   // WORDS-04: with no QRIS image the display sends the customer to the code on the counter.
   expect((await api.post(`${APP}/api/app/settings/qris`, { headers: h, data: { mediaId: null } })).status()).toBe(200)

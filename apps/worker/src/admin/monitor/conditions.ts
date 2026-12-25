@@ -6,7 +6,7 @@ import { FINANCE_MAX_AGE_MS, INBOX_MAX_AGE_MS } from "../../telemetry/checks"
 export const LIMITS = { atOnce: 10, perTenantMs: 3_000, totalMs: 20_000 }
 
 /** Why a gerai is in `Perlu dicek`, with the thresholds of the five-minute checks. */
-export type Trouble = "keuangan" | "webhook" | "terbit" | "selisih" | "tiket" | "klaim"
+export type Trouble = "keuangan" | "webhook" | "terbit" | "massal" | "selisih" | "tiket" | "klaim"
 export interface Condition { slug: string; name: string; /** Null = no answer in time. */ health: ConsoleHealth | null; trouble: Trouble[] }
 
 export function troubles(h: ConsoleHealth, now: number): Trouble[] {
@@ -14,6 +14,7 @@ export function troubles(h: ConsoleHealth, now: number): Trouble[] {
   if (h.connected && (h.financeSince === null || now - h.financeSince > FINANCE_MAX_AGE_MS)) out.push("keuangan")
   if (h.oldestInboxAt !== null && now - h.oldestInboxAt > INBOX_MAX_AGE_MS) out.push("webhook")
   if (h.failedStreak) out.push("terbit")
+  if (h.stuckBatches > 0) out.push("massal")
   if (h.discrepancies > 0) out.push("selisih")
   if (h.ticketsReadAt !== null && h.ticketsReplied > 0) out.push("tiket")
   if (h.claimsDue > 0) out.push("klaim")

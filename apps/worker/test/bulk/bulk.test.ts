@@ -8,6 +8,8 @@ import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockLog, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { checkBatch, consumeBulkBatch, parseRows, type BulkMessage } from "../../src/bulk/service"
+import { consumeFinanceBatch, type FinanceMessage } from "../../src/cron/finance"
+import { bulkBatchStuck } from "../../src/telemetry/checks"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
@@ -200,6 +202,127 @@ describe("Paket Massal", () => {
     await vi.waitFor(async () => expect((await view(t.cookie, id)).batch.state).toBe("done"), { timeout: 10_000, interval: 100 })
     expect(mockSeller.createCalls).toBe(2)
     expect((await rows()).map((r) => r.state)).toEqual(["issued", "issued"])
+  })
+
+  describe("a lost step of a batch nobody has open", () => {
+    type T = Awaited<ReturnType<typeof checkoutGerai>>
+    /** The 15-minute visit; what it queues is caught instead of sent, so no real message races the test. */
+    const visit = async (t: T, trigger: FinanceMessage["trigger"] = "cron") => {
+      const sent: BulkMessage[] = []
+      const q = { ...env, BULK_QUEUE: { send: async (m: BulkMessage) => void sent.push(m) } } as unknown as Env
+      await consumeFinanceBatch({ queue: "gx-mengantar-finance-sync", messages: [{ attempts: 1, body: { tenant_id: t.tenantId, trigger }, ack: () => undefined, retry: () => undefined }] } as unknown as MessageBatch<FinanceMessage>, q)
+      return sent
+    }
+    const step = async (m: BulkMessage) => {
+      const sent: BulkMessage[] = []
+      const q = { ...env, BULK_QUEUE: { send: async (x: BulkMessage) => void sent.push(x) } } as unknown as Env
+      await consumeBulkBatch({ queue: "gx-bulk", messages: [{ attempts: 1, body: m, ack: () => undefined, retry: () => undefined }] } as unknown as MessageBatch<BulkMessage>, q)
+      return sent
+    }
+    const still = (t: T, id: string, minutes: number) => runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE bulk_import_batches SET updated_at = ? WHERE id = ?", Date.now() - minutes * 60_000 - 1_000, id))
+    const batchState = (t: T, id: string) => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ state: string }>("SELECT state FROM bulk_import_batches WHERE id = ?", id).one().state)
+    const alertOf = async (t: T) => {
+      const h = await t.vault.healthSnapshot(t.tenantId)
+      if (!h.ok) throw new Error(h.refused)
+      return bulkBatchStuck({ DB: env.DB, GX_ENV: "staging" }, Date.now(), { snapshots: async () => [{ tenantId: t.tenantId, s: h.value }], fetchImpl: fetch })
+    }
+
+    it("is queued once by the schedule and the open screen together, and issues every parcel once", { timeout: 20_000 }, async () => {
+      const t = await checkoutGerai("massalhilang")
+      const id = await seedBatch(t)
+      // Not started by the operator: the schedule leaves it alone, however old it is.
+      await still(t, id, 600)
+      expect(await visit(t)).toEqual([])
+      expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 2 } })
+      // Its step may still be on the way.
+      expect(await visit(t)).toEqual([])
+      await still(t, id, 5)
+      const lost = await visit(t)
+      expect(lost).toEqual([{ kind: "dispatch", tenant_id: t.tenantId, batch_id: id }])
+      expect(await visit(t)).toEqual([])
+      expect(await t.vault.bulkView(t.tenantId, id)).toMatchObject({ ok: true, value: { nudge: null, batch: { state: "dispatching" } } })
+      // Also when the lost message turns up after all.
+      await Promise.all([step(lost[0]!), step(lost[0]!)])
+      expect(mockSeller.createCalls).toBe(2)
+      expect(await batchState(t, id)).toBe("done")
+      await still(t, id, 600)
+      expect(await visit(t)).toEqual([])
+    })
+
+    it("a second answer for a row that is already settled does not count as progress", async () => {
+      const t = await checkoutGerai("massaljawabdua")
+      const id = await seedBatch(t)
+      expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
+      await still(t, id, 5)
+      expect(await t.vault.bulkApplyCheck(t.tenantId, id, 1, { kind: "needs_fix", errors: ["Kecamatan tidak ditemukan"] })).toMatchObject({ ok: true })
+      expect(await visit(t)).toHaveLength(1)
+    })
+
+    it("the screen's claim keeps the schedule out as well; the check step is resumed the same way", async () => {
+      const t = await checkoutGerai("massalcekhilang")
+      const made = await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source: "csv", fileName: null, maskPreset: "standar_gerai", codFeeMode: "none", serviceCode: "JT", actorId: t.userId }, parseRows({ csv: CSV }).rows)
+      if (!made.ok) throw new Error("bulkCreate failed")
+      const id = made.value.id
+      await still(t, id, 5)
+      expect(await t.vault.bulkView(t.tenantId, id)).toMatchObject({ ok: true, value: { nudge: "check" } })
+      expect(await visit(t)).toEqual([])
+      await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE bulk_import_batches SET dispatch_lease_until = ? WHERE id = ?", Date.now() - 1, id))
+      // The daily rescan is not that visit.
+      expect(await visit(t, "pending_rescan")).toEqual([])
+      const lost = await visit(t)
+      expect(lost).toEqual([{ kind: "check", tenant_id: t.tenantId, batch_id: id }])
+      await step(lost[0]!)
+      expect(await batchState(t, id)).toBe("ready")
+      expect(mockSeller.createCalls).toBe(0)
+    })
+
+    it("a suspended gerai stays still", async () => {
+      const t = await checkoutGerai("massaldiam")
+      const id = await seedBatch(t)
+      expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
+      await still(t, id, 5)
+      await env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = ?").bind(t.tenantId).run()
+      expect(await visit(t)).toEqual([])
+      expect(mockSeller.createCalls).toBe(0)
+      // Nothing was claimed: once active it does not wait out a claim.
+      await env.DB.prepare("UPDATE tenants SET status = 'active' WHERE id = ?").bind(t.tenantId).run()
+      expect(await visit(t)).toHaveLength(1)
+    })
+
+    it("a restricted seller's batch is not resumed but reported, and the report ends when the batch does", async () => {
+      const t = await checkoutGerai("massaltertahan")
+      const id = await seedBatch(t)
+      expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
+      const seller = (state: string) => runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE mengantar_connections SET onboarding_state = ?", state))
+      await seller("provider_restricted")
+      await still(t, id, 44)
+      expect(await visit(t)).toEqual([])
+      expect(await alertOf(t)).toBeNull()
+      await still(t, id, 45)
+      expect(await alertOf(t)).toMatchObject({ key: "bulk_batch_stuck", text: expect.stringContaining("massaltertahan: 1 Paket Massal") as string })
+      expect(await t.vault.consoleHealth(t.tenantId)).toMatchObject({ ok: true, value: { stuckBatches: 1 } })
+      await seller("connected")
+      // A claim alone moves nothing, so it does not end the report.
+      const lost = await visit(t)
+      expect(lost).toHaveLength(1)
+      expect(await alertOf(t)).not.toBeNull()
+      await step(lost[0]!)
+      expect(await batchState(t, id)).toBe("done")
+      expect(await alertOf(t)).toBeNull()
+    })
+
+    it("after `Batalkan yang Belum Terbit` no step issues the paid parcels that were left out of it", async () => {
+      const t = await checkoutGerai("massalsisabayar")
+      const id = await seedBatch(t)
+      expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
+      await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE shipments SET counter_payment_status = 'paid' WHERE slug = (SELECT shipment_slug FROM bulk_import_rows WHERE batch_id = ? AND shipment_slug IS NOT NULL ORDER BY row_no LIMIT 1)", id))
+      expect(await t.vault.bulkCancelUnissued(t.tenantId, id, t.userId)).toEqual({ ok: true, value: { cancelled: 1, skipped: 1 } })
+      await still(t, id, 5)
+      expect(await visit(t)).toEqual([])
+      await step({ kind: "dispatch", tenant_id: t.tenantId, batch_id: id })
+      expect(mockSeller.createCalls).toBe(0)
+      expect(await batchState(t, id)).toBe("partially_failed")
+    })
   })
 
   it("a suspension stops a batch that is already being issued before its next row", async () => {

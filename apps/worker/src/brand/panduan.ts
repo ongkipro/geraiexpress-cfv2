@@ -172,8 +172,10 @@ export const GUIDES: Guide[] = [
       "Kasir tidak bisa melihat harga modal, laba, dan saldo. Angka itu hanya tampil di akun pemilik.",
       "Ingin memilih ekspedisi mana saja yang tampil di kasir, atau mengubah cara serah (Dijemput kurir / Antar ke agen)? Atur di Pengaturan › Ekspedisi Aktif.",
       "Ingin melihat diskon ongkir gerai? Buka Pengaturan › Ekspedisi Aktif (hanya di akun pemilik). Diskon tertulis di setiap layanan. Tulisan “sesuai” berarti diskon mitra sudah berlaku di akun Mengantar gerai. Tulisan “menunggu penyesuaian” berarti diskon mitra sedang diterapkan oleh tim Mengantar. Selama menunggu, laba gerai dihitung dari diskon yang benar-benar didapat akun gerai. Gerai tidak perlu melakukan apa pun.",
+      "Ingin paket dijadwalkan jemput pada jam tertentu? Di Pengaturan › Ekspedisi Aktif, pilih Jam jemput utama: pukul 10.00 sampai 18.00, atau Secepatnya. Bila jam itu sudah lewat, dipakai jadwal terdekat berikutnya. Kurir belum tentu datang tepat pada jam itu.",
       "Ingin menawarkan bubble wrap, kardus, atau biaya layanan loket? Tambahkan itemnya di Pengaturan › Packing & Biaya.",
       "Kasir berhenti bekerja? Buka Pengaturan › Anggota, tekan Cabut Akses di sebelah namanya.",
+      "Menghubungkan toko online lewat Pengaturan › API & MCP? Isi Kata sandi GeraiExpress Anda sebelum menekan Buat Kunci. Kuncinya hanya tampil sekali, jadi langsung simpan di tempat aman.",
       "Di komputer, atur ukuran kertas di driver printer sama dengan label (misalnya 100×150 mm) dan skala cetak 100%.",
     ],
   },
@@ -204,6 +206,7 @@ export const GUIDES: Guide[] = [
     ],
     tips: [
       "Di akun pemilik, Beranda juga menampilkan ringkasan harian, grafik pengiriman, dan menu Keuangan untuk memantau kas loket serta saldo Mengantar.",
+      "Masuk tanpa kata sandi juga bisa. Di halaman Masuk tekan Masuk dengan Kode Email, isi email Anda, lalu tekan Kirim Kode. Ketik kode 8 angka dari email itu; berlaku 10 menit. Jangan berikan kodenya kepada siapa pun.",
       "Lupa kata sandi saat mau masuk? Tekan Lupa kata sandi di halaman Masuk, lalu ikuti tautan yang dikirim ke email Anda.",
     ],
   },
@@ -283,6 +286,10 @@ export const GUIDES: Guide[] = [
         ],
         shot: shot("kirim-5-resi-terbit", "Layar setelah resi terbit: uang kembalian, nomor resi, tombol Salin Resi, status Lunas, dan tombol Cetak Label", "Resi terbit dalam beberapa detik."),
       },
+      {
+        title: "Pelanggan sudah mengisi dari rumah",
+        steps: [s(`Kode QR-nya tidak bisa dipindai? Buka ${b("Kiriman")} lalu tab ${b("Draf QR")}, cari nama pelanggan, dan tekan ${b("Proses di Loket")}. Datanya langsung terisi seperti hasil pindai.`)],
+      },
     ],
     tips: [
       "Tombol utama tidak bisa ditekan? Biasanya ada yang belum diisi: pengirim, penerima, ekspedisi, isi paket, uang diterima (jika tunai), atau centang barang terlarang.",
@@ -346,6 +353,10 @@ export const GUIDES: Guide[] = [
           s(`Tekan ${b("Cairkan ke Pengirim")} untuk mencatat uang sudah diserahkan.`),
         ],
         shot: shot("cod-3-cairkan", "Detail kiriman COD: hak COD pengirim, kolom nominal pencairan, Tunai atau Transfer, dan tombol Cairkan ke Pengirim", "Pencairan tercatat di riwayat pembayaran kiriman."),
+      },
+      {
+        title: "Melihat COD yang belum dibayarkan",
+        steps: [s(`Pemilik membuka ${b("Keuangan")}, lalu menekan ${b("Lihat daftar")} di bawah ${b("Utang COD ke pengirim")}. Daftar ${b("Belum dibayarkan ke pengirim")} mulai dari yang terlama. Buka INV-nya untuk mencatat pembayaran. Tanda “Retur atau hilang, periksa dulu” berarti uangnya jangan diserahkan sebelum paketnya diperiksa.`)],
       },
     ],
     tips: [
@@ -500,6 +511,7 @@ export const GUIDES: Guide[] = [
       "Muncul peringatan merah “SALAH KURIR”? Paket itu milik ekspedisi lain. Sisihkan, jangan ikut diserahkan.",
       "Muncul peringatan “Belum dibayar pelanggan”? Tagih dulu sebelum paket dibawa kurir.",
       "Salah pindai? Tekan Keluarkan di sebelah paket itu.",
+      "Kurir sudah tanda tangan, tetapi ada paket yang tertinggal di gerai? Pemilik membuka INV paket itu, menekan Paket Masih di Gerai di bagian Surat Jalan, menulis alasannya, lalu menekan Ya, Batalkan Serah Terima. Paket kembali ke antrean Pickup; jadwal jemput di Mengantar tidak berubah. Tombolnya hilang setelah ekspedisi mencatat paket dijemput.",
     ],
   },
   {
@@ -557,6 +569,7 @@ export const GUIDES: Guide[] = [
       "Paket kembali dalam keadaan penyok atau rusak? Jangan buka paket dulu. Rekam video saat membukanya; Mengantar mewajibkannya untuk klaim rusak. Untuk SPX, kerusakan pada kemasan saja tidak bisa diklaim.",
       "Kode salah lima kali berturut-turut akan terkunci 15 menit. Minta pengirim membuka lagi pesan WhatsApp dari gerai.",
       "HP pengirim hilang atau tidak bisa menerima WhatsApp? Pemilik gerai dapat menyerahkan paket dengan tombol Tanpa kode (cek KTP) sambil mencatat identitas yang diperiksa.",
+      "Paket retur ternyata diterima di alamat lain? Di Meja Retur, pemilik menekan Diterima di Alamat Retur Lain, menulis alasannya, lalu menekan Ya, Tutup Retur. Bila paketnya akhirnya tiba di gerai, tetap bisa dipindai.",
       "Tanggal “simpan sampai” tertulis di setiap paket retur. Hubungi lagi pengirim sebelum tanggal itu lewat.",
       "Biaya retur dari ekspedisi dipotong dari saldo Mengantar gerai dan tercatat di menu Keuangan (akun pemilik).",
     ],
@@ -585,6 +598,8 @@ export const GUIDES: Guide[] = [
       "Batas klaim mengikuti ketentuan tiap ekspedisi di Mengantar. Selalu foto kondisi paket yang penyok atau terbuka saat menerimanya di Meja Retur sebagai bukti klaim.",
       "Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima. Jika hitungan mundur di Bisa Klaim lebih singkat, ikuti hitungan mundur itu.",
       "Yang belum bisa diklaim: cairan lebih dari 100 ml, tanaman hidup, dan paket yang pengemasannya tidak sesuai standar. Untuk SPX, kerusakan pada kemasan saja juga tidak bisa diklaim (sumbernya ada di panduan Paket retur).",
+      "Ganti rugi klaim yang diajukan di luar aplikasi sudah masuk ke saldo Mengantar? Setelah klaimnya ditandai Disetujui, pemilik menekan Tandai Sudah Dibayar. Ini hanya catatan, saldonya tidak berubah.",
+      "Batas klaim sudah lewat dan paket tidak akan diklaim? Pemilik menekan Tutup, Tidak Diklaim supaya paket itu keluar dari Bisa Klaim.",
       "Muncul paket di tab Status Bertentangan (misalnya ekspedisi mencatat terkirim padahal paket fisik kembali ke gerai)? Pemilik bisa menuliskan catatan pengecekan lalu menekan Simpan & Tutup setelah selesai diperiksa.",
     ],
     source: { href: "https://help.mengantar.com/id/articles/6046101-yang-belum-dapat-diajukan-klaim", title: "Yang Belum Dapat Diajukan Klaim", readOn: "25 Desember 2026" },
@@ -608,6 +623,7 @@ export const GUIDES: Guide[] = [
     ],
     tips: [
       "Jenis klaim tidak bisa dipilih? Alasannya tertulis di bawah pilihan itu, misalnya status kiriman belum memenuhi syarat.",
+      "Jawaban Mengantar sudah jelas dan tidak perlu dibalas? Buka tiketnya lalu tekan Tidak Perlu Dibalas. Tiket keluar dari Perlu Dibalas dan muncul lagi bila ada jawaban baru. Status di Mengantar tidak berubah.",
       "Menutup atau memprioritaskan tiket dilakukan di dashboard Mengantar, bukan di aplikasi ini.",
       "Keputusan klaim ada di Mengantar dan ekspedisi. Jangan menjanjikan ganti rugi ke pelanggan sebelum ada keputusan.",
       "Masalah aplikasi atau akun GeraiExpress tidak lewat Tiket. Buka Bantuan & Panduan di aplikasi, lalu tekan Hubungi Bantuan.",
@@ -672,6 +688,7 @@ export const GUIDES: Guide[] = [
       "Pasang alamat situs gerai di status WhatsApp, spanduk, atau nota. Semakin banyak pelanggan mengisi dari rumah, semakin pendek antrean di loket.",
       "Lupa alamat situs gerai? Buka menu profil di pojok kanan atas aplikasi lalu ketuk Halaman Publik Gerai.",
       "Ingin memakai domain sendiri seperti kirim.tokoanda.com? Pemilik bisa mengaturnya di Pengaturan › Mini-Site (paket Pro).",
+      "Muncul record TXT saat memasang domain sendiri? Itu bukti bahwa domainnya milik Anda, misalnya karena pernah dipakai gerai lain. Salin record itu ke pengelola DNS domain Anda, tunggu beberapa menit, lalu tekan Periksa Lagi. Jangan mengubah record email yang sudah ada.",
     ],
   },
 ]

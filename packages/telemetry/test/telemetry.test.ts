@@ -48,6 +48,8 @@ describe("redaction bypasses (Carbon TASK-110 #2)", () => {
     ["https://app.geraiexpress.com/undangan#inv-token-xyz", "inv-token-xyz"],
     ["GET /api/app/auth/invitations/inv-token-xyz/accept", "inv-token-xyz"],
     ["https://app.geraiexpress.com/kasir/layar-pelanggan?gerai=toko&kode=PairTokenAbc", "PairTokenAbc"],
+    ["https://app.geraiexpress.com/kasir/layar-pelanggan#gerai=toko&kode=PairTokenAbc", "PairTokenAbc"],
+    ["https://app.geraiexpress.com/kasir/layar-pelanggan#kode=PairTokenAbc&gerai=toko", "PairTokenAbc"],
     ["cookie __Host-ge_app_device=d3v1ce; other=1", "d3v1ce"],
     ["dev_ge_owner_device=d3v1ce", "d3v1ce"],
     ["POST /webhooks/mengantar/whtoken987654 400", "whtoken987654"],

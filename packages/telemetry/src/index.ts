@@ -32,7 +32,7 @@ const VALUE_RULES: [RegExp, string][] = [
   // Single-use tokens in paths or fragments: password reset, invitation, webhook path token (spec 01 §2.7).
   [/(\/(?:atur-sandi|undangan|auth\/invitations|webhooks\/mengantar)[/#])[^/?#\s"']+/g, "$1[REDACTED]"],
   // Sensitive query parameters.
-  [/([?&](?:token|code|kode|otp|secret|api_key|apikey|key|signature|sig)=)[^&#\s"']+/gi, "$1[REDACTED]"],
+  [/([?&#](?:token|code|kode|otp|secret|api_key|apikey|key|signature|sig)=)[^&#\s"']+/gi, "$1[REDACTED]"],
   // Session cookies and cookie headers.
   [/\b((?:__Host-)?(?:dev_)?ge_(?:app|owner)(?:_device)?)=[^;\s"',]+/g, "$1=[REDACTED]"],
   [/\b((?:set-)?cookie)\s*:\s*[^\n"]+/gi, "$1: [REDACTED]"],

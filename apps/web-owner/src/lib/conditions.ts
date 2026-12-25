@@ -7,12 +7,13 @@ export interface GeraiHealth {
   financeError: string | null
   oldestInboxAt: number | null
   failedStreak: boolean
+  stuckBatches: number
   discrepancies: number
   ticketsReplied: number
   ticketsReadAt: number | null
   claimsDue: number
 }
-export type Trouble = "keuangan" | "webhook" | "terbit" | "selisih" | "tiket" | "klaim"
+export type Trouble = "keuangan" | "webhook" | "terbit" | "massal" | "selisih" | "tiket" | "klaim"
 export interface Condition { slug: string; name: string; health: GeraiHealth | null; trouble: Trouble[] }
 
 export const CONDITION_FILTERS = [
@@ -45,6 +46,7 @@ export function conditionChips(c: Condition, now: number): Array<{ key: string; 
   if (has("klaim")) chips.push({ key: "klaim", text: `${n(h.claimsDue)} klaim mendekati batas`, warn: true })
   if (has("webhook")) chips.push({ key: "webhook", text: `Webhook tertahan sejak ${ago(h.oldestInboxAt!, now)}`, warn: true })
   if (has("terbit")) chips.push({ key: "terbit", text: "Penerbitan resi gagal beruntun", warn: true })
+  if (has("massal")) chips.push({ key: "massal", text: `${n(h.stuckBatches)} Paket Massal berhenti`, warn: true })
   if (has("selisih")) chips.push({ key: "selisih", text: `${n(h.discrepancies)} selisih keuangan`, warn: true })
   return chips
 }
