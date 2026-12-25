@@ -31,7 +31,7 @@ import { LOGO_MAX_BYTES, MEDIA_MAX_BYTES, MEDIA_PURPOSES, MEDIA_TYPES, mediaKeyF
 import { listCouriers, updateCourier } from "../couriers/catalog"
 import { enqueue, parseRow, parseRows } from "../bulk/service"
 import { hashApiToken, newApiToken, parseScopes, SCOPES } from "../api-v1/keys"
-import { CNAME_TARGET, domainRows, primaryHost, purgeHost, refreshHost, releaseAt, remedyOf, requestDomain } from "../hostnames/service"
+import { CNAME_TARGET, domainRows, primaryHost, purgeDomain, refreshHost, releaseAt, remedyOf, requestDomain } from "../hostnames/service"
 import { CfError } from "../hostnames/cloudflare"
 import { hit } from "../auth/throttle"
 import { newToken } from "../auth/tokens"
@@ -1081,7 +1081,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const confirmName = (rows.find((x) => x.role === "primary") ?? rows[0]!).hostname
     if (b.confirm !== confirmName) throw new AppError(422, "CONFIRM_REQUIRED", "Ketik nama domain untuk konfirmasi.", { confirm: "Ketik nama domain persis." })
     try {
-      for (const d of rows) await purgeHost(c.env, d.hostname, now())
+      await purgeDomain(c.env, m.tenantId, now())
     } catch (e) {
       if (e instanceof CfError) throw new AppError(503, "CF_UNAVAILABLE", "Domain belum bisa dihapus sekarang. Coba lagi beberapa menit lagi.")
       throw e
