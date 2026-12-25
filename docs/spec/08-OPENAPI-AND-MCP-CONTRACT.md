@@ -68,7 +68,7 @@ repeat with another key, another API key of the gerai, or `issue_paid_shipment` 
 | Call | Repeat after success | At the same time | After an error |
 |---|---|---|---|
 | `issue` | `200` with the current `state` and `awb`; no second order, no second cap reservation | `409 DISPATCH_IN_PROGRESS` or the `200` | Refused by Mengantar (`422`): nothing was created, so the same key may try again; if the courier refused an order that exists there, a repeat is `409 REFUSED_ORDER_OPEN` (cancel the INV at the counter). Unknown answer: read back first (ADR-0004) |
-| `pay-unpaid` | `200 { state: "issued", awb }`; Mengantar is not paid again | `409 PAY_IN_PROGRESS` or the `200` | `402`: this INV was not paid, so the same key may try again. Unknown answer: read back, never paid blindly |
+| `pay-unpaid` | `200 { state: "issued", awb }`; Mengantar is not paid again | `409 PAY_IN_PROGRESS` or the `200`; `409 CANCEL_IN_PROGRESS` while the counter cancels an INV of the same Mengantar batch | `402`: this INV was not paid, so the same key may try again. Unknown answer: read back, never paid blindly |
 | `bulk-imports/:id/commit` | `200` with the number of INVs the first commit created | Same as after success | `409`/`429`: nothing was created, so the same key may try again |
 
 `503 TENANT_NOT_READY` (the gerai's data is being updated) says nothing about the INV or batch: repeat the same call,

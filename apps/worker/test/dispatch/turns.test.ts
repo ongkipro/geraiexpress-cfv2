@@ -131,6 +131,8 @@ describe("one batch, one thing at a time", () => {
     r.go()
     await reading
     expect(during.map((x) => x.code)).toEqual(["PAY_IN_PROGRESS", "PAY_IN_PROGRESS"])
+    // Most read-backs are of an INV nobody has paid yet.
+    for (const x of during) expect(x.message).not.toMatch(/bayar/i)
     expect(await cancel(t, b)).toMatchObject({ state: "cancelled" })
   })
 

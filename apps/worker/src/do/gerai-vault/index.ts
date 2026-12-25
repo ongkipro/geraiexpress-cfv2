@@ -1277,7 +1277,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   private takeTurn(by: "pay" | "cancel" | "read", batch: string): DispatchError | null {
     const busy = (who: string) => this.dispatching.has(`${who}:${batch}`)
     if (busy("pay")) return { status: 409, code: "PAY_IN_PROGRESS", message: "Pembayaran ke Mengantar sedang diproses. Tunggu sebentar." }
-    if (busy("read")) return { status: 409, code: "PAY_IN_PROGRESS", message: "Pembayaran kiriman ini sedang dicocokkan dengan Mengantar. Tunggu sebentar." }
+    if (busy("read")) return { status: 409, code: "PAY_IN_PROGRESS", message: "Kiriman ini sedang dicocokkan dengan Mengantar. Tunggu sebentar, lalu coba lagi." }
     if (busy("cancel")) return { status: 409, code: "CANCEL_IN_PROGRESS", message: "Kiriman ini sedang diproses. Muat ulang lalu coba lagi." }
     this.dispatching.add(`${by}:${batch}`)
     return null
