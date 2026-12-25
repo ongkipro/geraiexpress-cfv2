@@ -8,7 +8,7 @@ const P: ClaimPacket = {
 
 describe("claimText", () => {
   it("writes the claim as Indonesian lines", () => {
-    const t = claimText(P)
+    const t = claimText(P, P.deadline_at! - 1)
     expect(t.split("\n")[0]).toBe("Klaim paket rusak")
     for (const line of ["Nomor resi: JX0000000001", "Ekspedisi: J&T Express", "Nomor INV gerai: 8K4M2P7", "Berat di loket: 1.200 gram", "Nilai barang: Rp 185.000", "Nilai COD: Rp 205.500", "Video unboxing: dilampirkan pada tiket", "Batas pengajuan klaim: 20 Desember 2026", "Keterangan: Dus penyok di satu sisi", "Foto bukti: 2 lampiran, dikirim bersama pesan ini"]) expect(t).toContain(line)
     expect(t).not.toMatch(/[{}_]|null/)
@@ -51,12 +51,13 @@ describe("the claim as a filled-in ticket", () => {
     expect(canPrepare(P, false, [])).toBe(false)
     expect(canPrepare(P, true, ["damaged"])).toBe(false)
   })
-  it("late = expired here, or past the deadline; an unknown deadline is not late", () => {
+  it("late = expired here; a draft past its date is only perhaps late, and the text to Mengantar says it is an estimate", () => {
     const at = P.deadline_at!
-    expect(isLateClaim(P, at - 1)).toBe(false)
-    expect(isLateClaim(P, at)).toBe(true)
-    expect(isLateClaim({ status: "expired", deadline_at: null }, 0)).toBe(true)
-    expect(isLateClaim({ status: "draft", deadline_at: null }, at)).toBe(false)
+    expect([isLateClaim(P), isLateClaim({ status: "expired" })]).toEqual([false, true])
+    const line = (status: string, now: number) => claimText({ ...P, status }, now).split("\n").find((l) => l.startsWith("Batas pengajuan klaim"))
+    expect(line("draft", at - 1)).toBe("Batas pengajuan klaim: 20 Desember 2026")
+    expect(line("draft", at)).toBe("Batas pengajuan klaim: 20 Desember 2026 (perkiraan)")
+    expect(line("expired", at)).toBe("Batas pengajuan klaim: 20 Desember 2026")
   })
 })
 
