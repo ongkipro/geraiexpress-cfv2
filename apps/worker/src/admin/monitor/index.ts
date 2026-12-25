@@ -9,6 +9,8 @@ import { hmacSha256Hex } from "../../crypto"
 import { AppError, ok } from "../../http/envelope"
 import { hit } from "../../auth/throttle"
 import { enqueueFinanceSync } from "../../cron/finance"
+import { DEMO_TENANT_ID } from "../../demo/constants"
+import { discountCounts } from "../../pricing/rules/causes"
 
 /** Indonesian mobile number → canonical `62…` digits, or null when it is not one. */
 export function canonicalPhone(raw: unknown): string | null {
@@ -50,17 +52,18 @@ export function registerMonitor(app: Hono<any>): void {
   })
 
   r("GET", "/pengawasan/antrean", "owner_aal2", async (c) => {
-    // Counts only, no shipment ids or PII: which gerai is waiting, on what and since when (oldest first).
+    // Counts only, no shipment ids or PII: which gerai is waiting, on what and since when (oldest first). Never the
+    // demo gerai's sample parcels.
     const rows = await c.env.DB.prepare(
       `SELECT t.slug AS tenant_slug, t.name AS tenant_name, s.status, COUNT(*) AS n, MIN(s.updated_at) AS oldest_at
        FROM shipment_index s LEFT JOIN tenants t ON t.id = s.tenant_id
-       WHERE s.status IN ('reconciliation_needed','provider_unpaid_hold','issuing_in_flight') GROUP BY s.tenant_id, s.status ORDER BY oldest_at`,
-    ).all<{ tenant_slug: string | null; tenant_name: string | null; status: string; n: number; oldest_at: number }>()
+       WHERE s.status IN ('reconciliation_needed','provider_unpaid_hold','issuing_in_flight') AND s.tenant_id != ? GROUP BY s.tenant_id, s.status ORDER BY oldest_at`,
+    ).bind(DEMO_TENANT_ID).all<{ tenant_slug: string | null; tenant_name: string | null; status: string; n: number; oldest_at: number }>()
     const totals = new Map<string, number>()
     for (const x of rows.results) totals.set(x.status, (totals.get(x.status) ?? 0) + x.n)
     const tenants = rows.results.filter((x) => x.tenant_slug)
-    const webhookIssues = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_discount_rules WHERE verification_state = 'selisih'").first<{ n: number }>()
-    return ok({ queues: [...totals].map(([status, n]) => ({ status, n })), tenants: tenants.slice(0, 50), tenantRows: tenants.length, discountMismatch: webhookIssues?.n ?? 0 })
+    const { work } = await discountCounts(c.env.DB)
+    return ok({ queues: [...totals].map(([status, n]) => ({ status, n })), tenants: tenants.slice(0, 50), tenantRows: tenants.length, discountMismatch: work })
   })
 
   // `Jalankan Sync Keuangan Semua Gerai` (DEC-244): the same fan-out as the 15-minute cron, on demand. Each gerai

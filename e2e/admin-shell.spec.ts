@@ -370,7 +370,7 @@ test("DEC-244: Super Admin periksa ulang, verifikasi diskon, antrean sinkronisas
   const verified = page.waitForResponse((r) => r.url().endsWith("/api/owner/tarif/verifikasi-ulang") && r.request().method() === "POST", { timeout: 30_000 })
   await page.getByRole("button", { name: "Verifikasi Ulang Diskon" }).click()
   expect((await verified).status()).toBe(200)
-  await expect(page.getByText(/^Verifikasi selesai: \d+ gerai/)).toBeVisible({ timeout: 10_000 })
+  await expect(page.getByText(/^\d+ gerai diperiksa, \d+ /)).toBeVisible({ timeout: 10_000 })
   // Sol R1 #2: on a phone the visible discount editor owns its labels (no duplicate ids with the hidden table).
   const tenant = await page.evaluate(async () => (await (await fetch("/api/owner/tarif/gerai")).json()) as { data: { items: Array<{ id: string }> } })
   await page.setViewportSize({ width: 390, height: 844 })

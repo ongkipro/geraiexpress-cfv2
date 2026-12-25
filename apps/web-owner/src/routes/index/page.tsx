@@ -13,8 +13,10 @@ import { LinkButton } from "@shared/components/admin/link-button"
 // Super Admin `Ringkasan` (visual 07 §3.3, DEC-236): the same MetricCard / SectionCard / bar chart as the Gerai
 // dashboard — 4 KPI → 14-day volume chart → `Perlu perhatian` action rows (read-only, no PII).
 interface Overview {
-  kpi: { active_tenants: number; shipments_today: number; pending_applications: number; onboarding_stuck: number; tenants_in_recovery: number; discount_mismatch: number; email_failed_7d: number; stuck_shipments: number; health: "ok" | "attention"; partnerQuota: { minute: number; day: number } | null }
+  kpi: { active_tenants: number; shipments_today: number; pending_applications: number; onboarding_stuck: number; tenants_in_recovery: number; restricted: number; kyc_rejected: number; discount_mismatch: number; email_failed_7d: number; stuck_shipments: number; health: "ok" | "attention"; partnerQuota: { minute: number; day: number } | null }
   series: Array<{ day: number; shipments: number }>
+  /** Active gerai by what they did in the last 7 WIB days; one approved less than a week ago is in none but `mengirim`. */
+  volume: { mengirim: number; sepi: number; belum_mulai: number }
   alerts: Array<{ alert_key: string; last_sent_at: number; count: number }>
   /** Degraded platform signals, the same ones the topbar icon counts. */
   signals: Array<{ id: string; title: string; detail: string }>
@@ -109,8 +111,10 @@ export function RingkasanPage() {
     ...signalRows,
     k.stuck_shipments ? { key: "stuck", tone: "warn", label: `${nf.format(k.stuck_shipments)} kiriman tertahan lintas gerai`, to: "/pengawasan", action: "Buka Pengawasan" } : null,
     k.tenants_in_recovery ? { key: "recovery", tone: "danger", label: `${nf.format(k.tenants_in_recovery)} gerai dalam pemulihan data`, to: "/sistem", action: "Buka Sistem" } : null,
+    k.restricted ? { key: "restricted", tone: "danger", label: `${nf.format(k.restricted)} gerai dibatasi Mengantar`, to: "/gerai", search: { tab: "direktori", status: "dibatasi" }, action: "Buka Direktori" } : null,
+    k.kyc_rejected ? { key: "kyc", tone: "warn", label: `${nf.format(k.kyc_rejected)} gerai ditolak verifikasinya`, to: "/gerai", search: { tab: "direktori", status: "verifikasi_ditolak" }, action: "Buka Direktori" } : null,
     k.onboarding_stuck ? { key: "onboarding", tone: "warn", label: `${nf.format(k.onboarding_stuck)} pendaftaran Mengantar tertunda`, to: "/gerai", search: { tab: "direktori", status: "tertunda" }, action: "Buka Direktori" } : null,
-    k.discount_mismatch ? { key: "discount", tone: "warn", label: `${nf.format(k.discount_mismatch)} diskon belum sesuai di Mengantar`, to: "/tarif", search: { tab: "permintaan" }, action: "Buka Tarif" } : null,
+    k.discount_mismatch ? { key: "discount", tone: "warn", label: `${nf.format(k.discount_mismatch)} diskon perlu ditindaklanjuti di Mengantar`, to: "/tarif", search: { tab: "permintaan" }, action: "Buka Tarif" } : null,
     k.email_failed_7d ? { key: "email", tone: "warn", label: `${nf.format(k.email_failed_7d)} email gagal terkirim (7 hari)`, to: "/sistem", action: "Buka Sistem" } : null,
     ...data.alerts.map((a): Attention => {
       const t = alertText(a.alert_key)
@@ -123,7 +127,7 @@ export function RingkasanPage() {
       {header}
       <div className="@container">
         <MetricGrid>
-          <MetricCard icon={StoreIcon} label="Gerai aktif" value={nf.format(k.active_tenants)} footer="Gerai aktif di seluruh platform" to="/gerai?tab=direktori" />
+          <MetricCard icon={StoreIcon} label="Gerai aktif" value={nf.format(k.active_tenants)} footer="Gerai aktif di seluruh platform" to="/gerai?tab=direktori&status=aktif" />
           <MetricCard icon={PackageIcon} label="Kiriman hari ini" value={nf.format(k.shipments_today)} footer="Semua gerai, sejak 00.00 WIB" to="/pengawasan" />
           <MetricCard icon={InboxIcon} label="Pengajuan perlu ditinjau" value={nf.format(k.pending_applications)} footer={k.pending_applications ? "Pengajuan ulang atau aktivasi gagal" : "Tidak ada antrean"} to="/gerai" tone={k.pending_applications ? "warn" : undefined} />
           <MetricCard
@@ -138,13 +142,23 @@ export function RingkasanPage() {
       </div>
       <div className="grid items-start gap-4 md:gap-5 xl:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
         <SectionCard id="volume" icon={ChartColumnIcon} title="Kiriman 14 hari terakhir" description={`${nf.format(total14)} paket · per hari · semua gerai`}>
-          <AdminBarChart
-            data={data.series}
-            xKey="day"
-            series={[{ key: "shipments", label: "Kiriman", color: "var(--chart-1)" }]}
-            xLabel={dayLabel}
-            caption="Jumlah kiriman per hari, 14 hari terakhir"
-          />
+          <div className="flex flex-col gap-3">
+            <AdminBarChart
+              data={data.series}
+              xKey="day"
+              series={[{ key: "shipments", label: "Kiriman", color: "var(--chart-1)" }]}
+              xLabel={dayLabel}
+              caption="Jumlah kiriman per hari, 14 hari terakhir"
+            />
+            <p className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground tabular-nums">
+              {([["mengirim", "gerai mengirim minggu ini"], ["sepi", "sepi"], ["belum_mulai", "belum mulai"]] as const).map(([id, label], i) => (
+                <span key={id} className="inline-flex items-center gap-x-2">
+                  {i > 0 ? <span aria-hidden>·</span> : null}
+                  <Link to="/gerai" search={{ tab: "direktori", status: id }} className="inline-flex min-h-11 items-center underline-offset-4 hover:underline md:min-h-0">{nf.format(data.volume[id])} {label}</Link>
+                </span>
+              ))}
+            </p>
+          </div>
         </SectionCard>
         <SectionCard
           id="perhatian"

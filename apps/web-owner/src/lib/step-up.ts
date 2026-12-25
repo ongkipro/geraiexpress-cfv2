@@ -6,7 +6,7 @@ const TTL_MS = 15 * 60_000
 /** Draft key of a form that keeps no values. */
 export const NOT_SAVED = "not-saved"
 
-type Values = Record<string, string>
+export type Values = Record<string, string>
 
 export function saveDraft(key: string, values: Values = {}, now = Date.now()): void {
   try {

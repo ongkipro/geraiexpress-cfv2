@@ -82,7 +82,7 @@ describe("Ringkasan and Pengawasan name what is wrong", () => {
     const o = ((await (await ownerGet("/overview", g.admin)).json()) as { data: { kpi: Record<string, unknown>; signals: Array<{ id: string }>; icon: { tone: string; count: number } } }).data
     const h = ((await (await ownerGet("/sistem/kesehatan", g.admin)).json()) as { data: { icon: { count: number } } }).data
     expect(o.kpi).toMatchObject({ health: "attention", stuck_shipments: 2 })
-    expect(o.signals.map((s) => s.id)).toContain("diskon")
+    expect(o.signals.map((s) => s.id)).toEqual(["antrean"])
     expect(o.icon.count).toBe(h.icon.count)
     const q = ((await (await ownerGet("/pengawasan/antrean", g.admin)).json()) as { data: { queues: unknown[]; tenants: unknown[] } }).data
     expect(q.queues).toContainEqual({ status: "provider_unpaid_hold", n: 2 })

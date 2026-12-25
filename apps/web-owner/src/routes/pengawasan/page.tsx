@@ -70,7 +70,7 @@ function SyncQueues() {
             <MetricCard icon={SearchCheckIcon} label={statusLabel("reconciliation_needed")} value={nf.format(n("reconciliation_needed"))} footer="Status penerbitan belum pasti" tone={n("reconciliation_needed") ? "warn" : undefined} />
             <MetricCard icon={WalletIcon} label="Menunggu saldo" value={nf.format(n("provider_unpaid_hold"))} footer="Saldo Mengantar gerai kurang" tone={n("provider_unpaid_hold") ? "warn" : undefined} />
             <MetricCard icon={LoaderIcon} label="Sedang diterbitkan" value={nf.format(n("issuing_in_flight"))} footer="Permintaan resi berjalan" />
-            <MetricCard icon={PercentIcon} label="Diskon belum sesuai" value={nf.format(data?.discountMismatch ?? 0)} footer="Lihat Tarif › Permintaan" tone={data?.discountMismatch ? "warn" : undefined} to="/tarif?tab=permintaan" />
+            <MetricCard icon={PercentIcon} label="Diskon perlu ditindaklanjuti" value={nf.format(data?.discountMismatch ?? 0)} footer="Lihat Tarif › Permintaan" tone={data?.discountMismatch ? "warn" : undefined} to="/tarif?tab=permintaan" />
           </MetricGrid>
           {data?.tenants.length ? (
             <DataTableShell

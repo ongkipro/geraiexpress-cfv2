@@ -5,8 +5,12 @@ import { CourierLogo } from "@shared/components/admin/courier-logo"
 import { DataTableShell } from "@shared/components/admin/data-table"
 import { EmptyState, ErrorState, LoadingState, PageHeader, SectionCard, StatusBadge } from "@shared/components/admin/page"
 import { Button } from "@shared/components/ui/button"
-import { formatDate, ONBOARDING_LABEL, RecheckButton, TARIK_HINT, returnRateText, type ReturnRate } from "../../components/page"
+import { CauseBadges, DEMO_NOTE, DiscountBadge, formatDate, ONBOARDING_LABEL, RecheckButton, TARIK_HINT, returnRateText, type ReturnRate } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
+import { agoLabel, deadlineDate } from "@shared/routes/tiket/model"
+import { bpsText, CAUSE_TILE, recheckText, type CauseCounts, type DiscountCause } from "../../lib/discount"
+import { dayText, volumeText } from "../../lib/directory"
+import { errorHint, KYC } from "../../lib/seller-state"
 import { useApi } from "../../lib/use-api"
 
 interface DiscountRule {
@@ -18,6 +22,7 @@ interface DiscountRule {
   assigned_bps: number
   observed_bps: number | null
   verification_state: "belum_diterapkan" | "sesuai" | "selisih"
+  cause: DiscountCause | null
   observed_at: number | null
 }
 
@@ -44,6 +49,13 @@ interface GeraiDetail {
   connectionUnavailable?: boolean
   hostnames: { hostname: string; kind: string; state: string }[]
   returns: ReturnRate
+  /** Issued parcels per WIB day; null while the gerai has no daily figures. */
+  paket_7h: number | null
+  paket_7h_sebelumnya: number | null
+  terakhir_kirim: string | null
+  demo?: boolean
+  /** States only; null when the gerai's data could not be read. */
+  readiness: { pickup: boolean; pinpoint: boolean; dropshipper: "off" | "on" | "refused"; score: "on" | "off" | "unknown" } | null
   discounts?: { summary: { total: number; sesuai: number; belum: number; selisih: number }; items: DiscountRule[] }
 }
 
@@ -75,54 +87,72 @@ function keySyncMsg(r: KeySyncResult, wasRestricted: boolean): ReturnType<typeof
   const text = wasRestricted ? "Gerai terhubung kembali dengan Mengantar." : r.changed ? "Kunci terbaru dari Mengantar tersimpan." : "Kunci yang tersimpan masih sama dengan kunci aktif di Mengantar."
   return r.webhookSecretReset ? { tone: "warn", text: `${text} Minta pemilik menyalin ulang Webhook Secret dari Mengantar.` } : { tone: "safe", text }
 }
-const DISC_STATE: Record<DiscountRule["verification_state"], { label: string; tone: "safe" | "warn" | "danger" }> = {
-  sesuai: { label: "Sesuai", tone: "safe" },
-  belum_diterapkan: { label: "Belum diterapkan", tone: "warn" },
-  selisih: { label: "Selisih", tone: "danger" },
-}
-// Partner API "What to do" (Partner docs v2.0.0, Errors), in operator words. Unknown codes fall back to the raw code.
-const ERROR_HINT: Record<string, string> = {
-  EMAIL_ALREADY_REGISTERED: "Email sudah punya akun Mengantar. Minta pemilik menempelkan API key sendiri.",
-  PHONE_NOT_ALLOWED: "Nomor HP penanggung jawab diblokir Mengantar. Minta pemilik mengganti nomornya di Pengaturan › Mengantar, atau menghubungi Mengantar.",
-  INVALID_PHONE: "Nomor HP penanggung jawab ditolak. Minta pemilik memperbaikinya di Pengaturan › Mengantar.",
-  INVALID_EMAIL: "Email seller ditolak. Minta pemilik memperbaikinya di Pengaturan › Mengantar.",
-  INVALID_NAME: "Nama gerai ditolak. Minta pemilik mengubahnya di Pengaturan › Profil Gerai; setelah disimpan, sistem mencoba lagi otomatis.",
-  MISSING_FIELDS: "Data pendaftaran tidak lengkap. Perbaiki datanya sebelum mengulang.",
-  DAILY_REGISTRATION_LIMIT: "Kuota pendaftaran harian habis. Ulangi setelah pukul 00.00 WIB.",
-  RATE_LIMITED: "Batas permintaan per menit tercapai. Ulangi sebentar lagi.",
-  SELLER_DEACTIVATED: "Akun seller dinonaktifkan Mengantar. Hubungi tim Mengantar; setelah dipulihkan, tekan Ambil Ulang API Key.",
-  API_KEY_DISABLED: "API key seller dimatikan Mengantar. Hubungi tim Mengantar; setelah dipulihkan, tekan Ambil Ulang API Key.",
-  SELLER_NOT_FOUND: "Seller tidak ditemukan di akun partner kita. Periksa Seller ID.",
-  SELLER_STATUS_UNKNOWN: "Daftar seller Mengantar belum memastikan akun ini. Coba lagi nanti atau tanyakan ke tim Mengantar.",
-  KEY_PROVISIONING_FAILED: "Seller sudah dibuat tetapi kunci belum terbit. Ulangi pendaftaran untuk mengambil kuncinya.",
-  NOT_FOUND_ON_READBACK: "Mengantar belum membuat seller ini. Ulangi pendaftaran.",
-  IP_NOT_ALLOWED: "IP server tidak ada di allowlist Mengantar. Periksa relay.",
-  UNAUTHORIZED: "Partner ID atau secret ditolak. Periksa Integrasi Mengantar.",
-  INVALID_TIMESTAMP: "Jam server ditolak Mengantar. Periksa sinkronisasi jam.",
-}
-const errorHint = (code: string) => ERROR_HINT[code] ?? (code.startsWith("relay_") ? "Ditolak relay GeraiExpress sebelum sampai ke Mengantar. Periksa relay di Sistem & Audit › Integrasi Mengantar." : null) ?? (/^HTTP_3\d\d$/.test(code) ? "Host Partner API dialihkan (redirect). Periksa origin relay di Sistem & Audit › Integrasi Mengantar." : null) ?? (code.endsWith("_DEACTIVATED") ? "Akses Partner API GeraiExpress dinonaktifkan. Jangan mengulang; hubungi tim Mengantar." : null)
-
 const VERIFIED = (v: number | null | undefined) => (v === 1 ? "terverifikasi" : v === 0 ? "belum" : "—")
-const KYC: Record<string, string> = { verified: "Terverifikasi", pending: "Ditinjau Mengantar", unverified: "Belum diverifikasi", rejected: "Ditolak" }
-const pct = (bps: number | null) => (bps === null ? "—" : `${(bps / 100).toFixed(bps % 100 === 0 ? 0 : 2).replace(".", ",")}%`)
+interface Tickets { perlu_dibalas: number; diproses: number; selesai: number; claimsOpen: number; syncState: "ok" | "key_missing" | "forbidden" | "failed"; syncedAt: number | null; oldestWaitingAt: number | null }
+const TICKET_SYNC: Record<Exclude<Tickets["syncState"], "ok">, string> = {
+  forbidden: "API Key gerai tidak mengizinkan tiket",
+  key_missing: "API Key Mengantar belum tersambung",
+  failed: "Pembacaan terakhir gagal",
+}
 
-/** DEC-275, spec 04 §4.6: the gerai's Mengantar ticket mirror as counts only — no messages, no amounts (audited read). */
+/**
+ * DEC-275, spec 04 §4.6: the gerai's Mengantar ticket mirror as counts and sync state only — no messages, no amounts
+ * (audited read). A mirror that was never read shows dashes: 0 would claim that there are no tickets.
+ */
 function TicketCounts({ slug }: { slug: string }) {
-  const { data, error } = useApi<{ perlu_dibalas: number; diproses: number; selesai: number }>(`/gerai/${encodeURIComponent(slug)}/tickets`)
+  const { data, error } = useApi<Tickets>(`/gerai/${encodeURIComponent(slug)}/tickets`)
+  const [now] = useState(() => Date.now())
+  const read = data !== null && data.syncedAt !== null
   return (
-    <SectionCard icon={TicketIcon} title="Tiket Mengantar" description="Jumlah tiket dan klaim gerai ke Mengantar (hanya baca)">
+    <SectionCard
+      icon={TicketIcon}
+      title="Tiket Mengantar"
+      description={data ? (read ? agoLabel(data.syncedAt, now) : "Belum pernah dibaca") : "Jumlah tiket dan klaim gerai ke Mengantar (hanya baca)"}
+    >
       {error ? (
         <p className="text-sm text-muted-foreground">Jumlah tiket belum dapat dibaca.</p>
       ) : (
-        <dl className="grid grid-cols-3 gap-3">
-          {([["Perlu Dibalas", data?.perlu_dibalas], ["Diproses", data?.diproses], ["Selesai", data?.selesai]] as const).map(([label, n]) => (
-            <KV key={label} label={label}>
-              <span className="text-xl font-semibold text-slate-950 tabular-nums">{typeof n === "number" ? n.toLocaleString("id-ID") : "—"}</span>
-            </KV>
-          ))}
-        </dl>
+        <div className="flex flex-col gap-3">
+          {data && data.syncState !== "ok" ? <p role="status"><StatusBadge tone="warn">{TICKET_SYNC[data.syncState]}</StatusBadge></p> : null}
+          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {([["Perlu Dibalas", data?.perlu_dibalas], ["Diproses", data?.diproses], ["Selesai", data?.selesai], ["Klaim diproses", data?.claimsOpen]] as const).map(([label, n]) => (
+              <KV key={label} label={label}>
+                <span className="text-xl font-semibold text-slate-950 tabular-nums">{read && typeof n === "number" ? n.toLocaleString("id-ID") : "—"}</span>
+              </KV>
+            ))}
+          </dl>
+          {data?.oldestWaitingAt ? <p className="text-sm">Menunggu dibalas sejak {deadlineDate(data.oldestWaitingAt)}</p> : null}
+          <p className="text-xs text-muted-foreground">Dibaca saat gerai membuka Tiket, atau tiap 30 menit selama ada tiket berjalan.</p>
+        </div>
       )}
     </SectionCard>
+  )
+}
+
+/** Why this gerai's orders may be refused: states only, nothing to press (the gerai owner completes them). */
+function Readiness({ slug, state }: { slug: string; state: GeraiDetail["readiness"] }) {
+  // The one fact Mengantar has to be asked for: read once, after the page.
+  const { data, loading } = useApi<{ returns: "gerai" | "terpisah" | null }>(`/gerai/${encodeURIComponent(slug)}/alamat-retur`)
+  const returns = data?.returns ?? null
+  return (
+    <section aria-labelledby="kesiapan-kirim" className="mt-4 border-t border-slate-100 pt-4">
+      <h3 id="kesiapan-kirim" className="mb-3 text-sm font-semibold text-slate-950">Kesiapan kirim</h3>
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+        {state ? (
+          <>
+            <KV label="Alamat jemput">{state.pickup ? <StatusBadge tone="safe">Lengkap</StatusBadge> : <StatusBadge tone="warn">Belum lengkap</StatusBadge>}</KV>
+            <KV label="Titik peta">{state.pinpoint ? <StatusBadge tone="safe">Ada</StatusBadge> : <span>Belum ada, Pos Indonesia tidak bisa menjemput</span>}</KV>
+          </>
+        ) : null}
+        <KV label="Alamat retur">{loading ? <span className="text-muted-foreground">Membaca…</span> : returns === "gerai" ? "Ke gerai" : returns === "terpisah" ? <StatusBadge tone="warn">Alamat terpisah</StatusBadge> : <span className="text-muted-foreground">Belum terbaca</span>}</KV>
+        {state ? (
+          <>
+            <KV label="Dropshipper">{state.dropshipper === "off" ? "Tidak dipakai" : state.dropshipper === "on" ? "Dipakai" : <StatusBadge tone="warn">Ditolak Mengantar</StatusBadge>}</KV>
+            <KV label="Skor penerima">{state.score === "on" ? "Aktif" : state.score === "off" ? "Belum aktif" : "Belum dicek"}</KV>
+          </>
+        ) : null}
+      </dl>
+    </section>
   )
 }
 
@@ -149,10 +179,12 @@ export function GeraiDetailPage() {
         <Button variant="outline" render={<Link to="/gerai" search={{ tab: "direktori" }} />}>
           <ArrowLeftIcon aria-hidden /> Direktori
         </Button>
+        {data.demo ? <StatusBadge tone="primary">Demo</StatusBadge> : null}
         {data.status === "suspended" ? <StatusBadge tone="danger">Dibekukan</StatusBadge> : <StatusBadge tone="safe">Aktif</StatusBadge>}
         {/* DEC-244: operational sync only — never touches this gerai's shipments (DEC-209). */}
         <RecheckButton label="Sinkron & Periksa Ulang" busyLabel="Menyinkronkan…" path={`/gerai/${data.slug}/sinkron`} onDone={reload} done={(d) => syncDone(d as SyncResult, data.status === "suspended")} />
       </PageHeader>
+      {data.demo ? <p className="text-sm text-muted-foreground">{DEMO_NOTE}</p> : null}
       <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
         <SectionCard icon={PlugZapIcon} title="Koneksi Mengantar">
           {data.connectionUnavailable ? <p role="status" className="mb-3 rounded-lg bg-muted px-3 py-2 text-sm">Data koneksi gerai ini sedang tidak terbaca. Muat ulang beberapa saat lagi; nilai di bawah belum tentu keadaan sebenarnya.</p> : null}
@@ -174,10 +206,13 @@ export function GeraiDetailPage() {
                 </span>
               </KV>
             ) : null}
+            <KV label="Paket 7 hari"><span className="tabular-nums">{volumeText(data)}</span></KV>
+            <KV label="Terakhir kirim"><span className="tabular-nums">{dayText(data.terakhir_kirim)}</span></KV>
             <KV label="Tingkat retur 30 hari terakhir"><span className="tabular-nums">{returnRateText(data.returns)}</span></KV>
             <KV label="Status rotasi kunci"><StatusBadge tone={rotationState === "idle" ? "safe" : "warn"}>{ROTATION[rotationState]}</StatusBadge></KV>
             {data.last_error_code ? <KV label="Kode terakhir"><span className="font-mono">{data.last_error_code}</span>{errorHint(data.last_error_code) ? <span className="mt-1 block text-xs text-muted-foreground">{errorHint(data.last_error_code)}</span> : null}</KV> : null}
           </dl>
+          <Readiness slug={data.slug} state={data.readiness} />
           {retryable || canSyncKey || canRotate || needsResolve ? (
             <div className="mt-4 flex flex-wrap gap-2 border-t border-slate-100 pt-4">
               {retryable ? <ReasonAction label="Ulangi pendaftaran seller" confirmLabel="Ulangi" variant="outline" path={`/gerai/${data.slug}/onboarding/retry`} onDone={reload} target={data.name} hint="Status belum pasti diperiksa ulang ke Mengantar, tidak mendaftar dua kali." /> : null}
@@ -231,9 +266,7 @@ export function GeraiDetailPage() {
         description={
           data.discounts?.summary ? (
             <span className="flex flex-wrap gap-1.5 tabular-nums">
-              <StatusBadge tone="safe">{data.discounts.summary.sesuai} sesuai</StatusBadge>
-              {data.discounts.summary.belum ? <StatusBadge tone="warn">{data.discounts.summary.belum} belum</StatusBadge> : null}
-              {data.discounts.summary.selisih ? <StatusBadge tone="danger">{data.discounts.summary.selisih} selisih</StatusBadge> : null}
+              <CauseBadges sesuai={data.discounts.summary.sesuai} causes={causesOf(data.discounts.items)} />
             </span>
           ) : undefined
         }
@@ -247,10 +280,7 @@ export function GeraiDetailPage() {
                 path="/tarif/verifikasi-ulang"
                 body={{ tenantId: data.id }}
                 onDone={reload}
-                done={(r) => {
-                  const v = r as { observed: number }
-                  return v.observed ? `${v.observed} layanan berhasil diperiksa dari Mengantar.` : "Selesai diperiksa; belum ada tarif baru dari Mengantar."
-                }}
+                done={(r) => recheckText(r as Parameters<typeof recheckText>[0])}
               />
             ) : null}
             {data.connection?.hasKey ? (
@@ -288,10 +318,10 @@ export function GeraiDetailPage() {
                 </div>
               ),
             },
-            { key: "assigned", header: "Diskon Gerai", align: "right", cell: (r) => pct(r.assigned_bps) },
-            { key: "observed", header: "Teramati", align: "right", cell: (r) => <span className="font-medium">{pct(r.observed_bps)}</span> },
-            { key: "state", header: "Status", cell: (r) => <StatusBadge tone={DISC_STATE[r.verification_state].tone}>{DISC_STATE[r.verification_state].label}</StatusBadge> },
-            { key: "at", header: "Diperiksa", wide: true, cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.observed_at)}</span> },
+            { key: "assigned", header: "Diskon Gerai", align: "right", cell: (r) => bpsText(r.assigned_bps) },
+            { key: "observed", header: "Terbaca", align: "right", cell: (r) => <span className="font-medium">{bpsText(r.observed_bps)}</span> },
+            { key: "state", header: "Status", cell: (r) => <DiscountBadge rule={r} /> },
+            { key: "at", header: "Dibaca", wide: true, cell: (r) => <span className="text-muted-foreground tabular-nums">{formatDate(r.observed_at)}</span> },
           ]}
           mobile={(r) => (
             <div className="flex flex-col gap-2">
@@ -300,11 +330,12 @@ export function GeraiDetailPage() {
                   <CourierLogo code={r.courier_code ?? r.service_code} name={r.display_name} decorative />
                   <span className="font-medium">{r.display_name}</span>
                 </div>
-                <StatusBadge tone={DISC_STATE[r.verification_state].tone}>{DISC_STATE[r.verification_state].label}</StatusBadge>
+                <DiscountBadge rule={r} />
               </div>
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground tabular-nums">
-                <span>Diskon Gerai: <strong className="text-slate-900">{pct(r.assigned_bps)}</strong></span>
-                <span>Teramati: <strong className="text-slate-900">{pct(r.observed_bps)}</strong></span>
+                <span>Diskon Gerai: <strong className="text-slate-900">{bpsText(r.assigned_bps)}</strong></span>
+                <span>Terbaca: <strong className="text-slate-900">{bpsText(r.observed_bps)}</strong></span>
+                {r.observed_at ? <span>Dibaca {formatDate(r.observed_at)}</span> : null}
               </div>
             </div>
           )}
@@ -326,6 +357,9 @@ export function GeraiDetailPage() {
     </div>
   )
 }
+
+const causesOf = (items: DiscountRule[]): CauseCounts =>
+  Object.fromEntries((Object.keys(CAUSE_TILE) as DiscountCause[]).map((c) => [c, items.filter((r) => r.cause === c).length])) as CauseCounts
 
 function KV({ label, children }: { label: string; children: React.ReactNode }) {
   return (

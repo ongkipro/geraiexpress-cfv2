@@ -69,8 +69,12 @@ export const OWNER_ALLOWED_VAULT_CALLS = new Set([
   // read-only: provisioning retry checks whether that outlet exists before creating it
   "defaultOutlet",
   "webhookStatus",
-  // TASK-745: Detail Gerai shows the ticket mirror counts only (no messages, no amounts, nothing written).
+  // TASK-745: Detail Gerai shows the ticket mirror counts and sync state only (no messages, no amounts, nothing written).
   "ticketCounts",
+  // read-only: Detail Gerai › `Kesiapan kirim` states (no address, phone or coordinates, no upstream call).
+  "shippingReadiness",
+  // read-only: whether Mengantar returns this gerai's parcels to another address (one audited read, nothing written).
+  "returnsElsewhere",
   "courierPrefs",
   "observeRates",
   "beginKeyRotation",

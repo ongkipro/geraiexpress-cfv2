@@ -1,5 +1,7 @@
 import { useEffect } from "react"
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect, type ErrorComponentProps } from "@tanstack/react-router"
+import { isReqFilter, type ReqFilter } from "./lib/discount"
+import { isDirStatus, type DirStatus } from "./lib/directory"
 import { isChunkLoadError, recoverFromChunkError } from "@shared/lib/chunk-recovery"
 import { api, ApiError } from "./lib/api"
 import { NOT_SAVED, takeDraft } from "./lib/step-up"
@@ -124,9 +126,10 @@ const indexRoute = createRoute({ getParentRoute: () => consoleRoute, path: "/", 
 const geraiRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/gerai",
-  validateSearch: (s: Record<string, unknown>): { tab: "pengajuan" | "direktori" | "domain"; status?: "tertunda" | "dibekukan" } => ({
+  validateSearch: (s: Record<string, unknown>): { tab: "pengajuan" | "direktori" | "domain"; status?: DirStatus; sort?: "volume" } => ({
     tab: s.tab === "direktori" || s.tab === "domain" ? s.tab : "pengajuan",
-    status: s.status === "tertunda" || s.status === "dibekukan" ? s.status : undefined,
+    status: isDirStatus(s.status) ? s.status : undefined,
+    sort: s.sort === "volume" ? "volume" : undefined,
   }),
   component: GeraiPage,
 })
@@ -135,7 +138,12 @@ const geraiDetailRoute = createRoute({ getParentRoute: () => consoleRoute, path:
 const tarifRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/tarif",
-  validateSearch: (s: Record<string, unknown>): { tab?: "permintaan" | "kebijakan" } => ({ tab: s.tab === "permintaan" || s.tab === "kebijakan" ? s.tab : undefined }),
+  // `sebab` and `tampil` belong to `Permintaan`: which discounts, grouped by gerai (default) or by service.
+  validateSearch: (s: Record<string, unknown>): { tab?: "permintaan" | "kebijakan"; sebab?: ReqFilter; tampil?: "layanan" } => ({
+    tab: s.tab === "permintaan" || s.tab === "kebijakan" ? s.tab : undefined,
+    sebab: isReqFilter(s.sebab) ? s.sebab : undefined,
+    tampil: s.tampil === "layanan" ? "layanan" : undefined,
+  }),
   component: TarifPage,
 })
 const tarifGeraiRoute = createRoute({ getParentRoute: () => consoleRoute, path: "/tarif/$tenantId", component: TarifGeraiPage })

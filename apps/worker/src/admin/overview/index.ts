@@ -5,6 +5,8 @@ import { register } from "../../api/registry"
 import { ownerGuard, type OwnerCtx } from "../../api/owner"
 import { platformHealth } from "../audit"
 import { ok } from "../../http/envelope"
+import { directoryCounts } from "../gerai/directory"
+import { DEMO_TENANT_ID } from "../../demo/constants"
 
 const WIB = 7 * 3600_000
 const DAY = 24 * 3600_000
@@ -17,30 +19,31 @@ export function registerOverview(app: Hono<any>): void {
     const now = Date.now()
     const today = wibDayStart(now)
     const from = today - 13 * DAY
-    const [kpi, trend, alerts, health] = await Promise.all([
+    // The demo gerai's sample parcels are in no figure (?3 / ?2).
+    const [kpi, trend, alerts, health, gerai] = await Promise.all([
       ctx.env.DB.prepare(
-        `SELECT (SELECT COUNT(*) FROM tenants WHERE status = 'active') AS active_tenants,
-                (SELECT COUNT(*) FROM shipment_index WHERE created_at >= ?1) AS shipments_today,
+        `SELECT (SELECT COUNT(*) FROM shipment_index WHERE created_at >= ?1 AND tenant_id != ?3) AS shipments_today,
                 (SELECT COUNT(*) FROM tenant_applications WHERE state = 'submitted') AS pending_applications,
-                (SELECT COUNT(*) FROM tenant_onboarding WHERE onboarding_state IN ('registration_pending','registration_unknown')) AS onboarding_stuck,
                 (SELECT COUNT(*) FROM tenant_schema_versions WHERE state = 'recovery') AS tenants_in_recovery,
-                (SELECT COUNT(*) FROM tenant_discount_rules WHERE verification_state = 'selisih') AS discount_mismatch,
                 (SELECT COUNT(*) FROM email_outbox WHERE state = 'failed' AND created_at >= ?2) AS email_failed_7d`,
       )
-        .bind(today, now - 7 * DAY)
+        .bind(today, now - 7 * DAY, DEMO_TENANT_ID)
         .first<Record<string, number>>(),
-      ctx.env.DB.prepare(`SELECT ((created_at + ${WIB}) / ${DAY}) * ${DAY} - ${WIB} AS day, COUNT(*) AS n FROM shipment_index WHERE created_at >= ? GROUP BY day ORDER BY day`)
-        .bind(from)
+      ctx.env.DB.prepare(`SELECT ((created_at + ${WIB}) / ${DAY}) * ${DAY} - ${WIB} AS day, COUNT(*) AS n FROM shipment_index WHERE created_at >= ?1 AND tenant_id != ?2 GROUP BY day ORDER BY day`)
+        .bind(from, DEMO_TENANT_ID)
         .all<{ day: number; n: number }>(),
       ctx.env.DB.prepare("SELECT alert_key, last_sent_at, count FROM alert_state WHERE last_sent_at >= ? AND alert_key NOT IN ('relay_down_since','backup_last_ok','media_copy_last_ok') ORDER BY last_sent_at DESC LIMIT 20").bind(now - 7 * DAY).all<{ alert_key: string; last_sent_at: number; count: number }>(),
       // One verdict for the landing page, the topbar icon and `Sistem & Audit` (DEC-244).
       platformHealth(ctx.env, now),
+      directoryCounts(ctx.env.DB, now),
     ])
     const byDay = new Map(trend.results.map((r) => [r.day, r.n]))
     const series = Array.from({ length: 14 }, (_, i) => ({ day: from + i * DAY, shipments: byDay.get(from + i * DAY) ?? 0 }))
     return ok({
-      kpi: { ...kpi, stuck_shipments: health.stuckShipments, health: health.overall.tone === "healthy" ? "ok" : "attention", partnerQuota: health.partnerQuota },
+      // Each figure opens the list it counts: the Direktori filters, Tarif › Permintaan and Pengawasan.
+      kpi: { ...kpi, active_tenants: gerai.aktif, onboarding_stuck: gerai.tertunda, restricted: gerai.dibatasi, kyc_rejected: gerai.verifikasi_ditolak, discount_mismatch: health.discountWork, stuck_shipments: health.stuckShipments, health: health.overall.tone === "healthy" ? "ok" : "attention", partnerQuota: health.partnerQuota },
       series,
+      volume: { mengirim: gerai.mengirim, sepi: gerai.sepi, belum_mulai: gerai.belum_mulai },
       alerts: alerts.results,
       signals: health.signals.filter((s) => s.state === "degraded").map(({ id, title, detail }) => ({ id, title, detail })),
       icon: health.icon,

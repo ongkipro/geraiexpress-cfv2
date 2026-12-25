@@ -48,7 +48,7 @@ export function SistemPage() {
   )
 }
 
-interface Signal { id: string; title: string; state: "healthy" | "degraded" | "unknown"; detail: string; lastAt: number | null }
+interface Signal { id: string; title: string; state: "healthy" | "attention" | "degraded" | "unknown"; detail: string; lastAt: number | null }
 interface HealthData {
   relay: { transport: string; reachable: boolean | null; latencyMs: number | null }
   partnerQuota: { minute: number; day: number } | null
@@ -60,10 +60,10 @@ interface HealthData {
   overall: { tone: "healthy" | "problem"; title: string; checkedAt: number }
   icon: OpsIcon
 }
-const SIG: Record<Signal["state"], { tone: "safe" | "danger" | "muted"; label: string }> = { healthy: { tone: "safe", label: "Sehat" }, degraded: { tone: "danger", label: "Perlu dicek" }, unknown: { tone: "muted", label: "Belum ada data" } }
+const SIG: Record<Signal["state"], { tone: "safe" | "warn" | "danger" | "muted"; label: string }> = { healthy: { tone: "safe", label: "Sehat" }, attention: { tone: "warn", label: "Perlu ditindaklanjuti" }, degraded: { tone: "danger", label: "Perlu dicek" }, unknown: { tone: "muted", label: "Belum ada data" } }
 
 // `Kesehatan & Relay` (DEC-244, AdsBookCMS OperationalStatus): verdict banner + `Periksa Ulang Semua Sinyal` (runs the
-// operator checks now and refreshes the topbar icon), six signal cards, and the counters the cards do not already
+// operator checks now and refreshes the topbar icon), seven signal cards, and the counters the cards do not already
 // state. Seller key rotation lives on the gerai detail page (fixed tenant).
 function Health() {
   const { data, error, loading, reload } = useApi<HealthData>("/sistem/kesehatan")
@@ -94,7 +94,7 @@ function Health() {
             setFresh(v)
             rememberOpsStatus(OWNER_OPS_KEY, v.icon)
           }}
-          done={(x) => ((x as HealthData).overall.tone === "problem" ? `Selesai: ${(x as HealthData).overall.title}.` : "Selesai: semua sinyal sehat.")}
+          done={(x) => ((x as HealthData).overall.tone === "problem" || (x as HealthData).signals.some((g) => g.state === "attention") ? `Selesai: ${(x as HealthData).overall.title}.` : "Selesai: semua sinyal sehat.")}
         />
       </section>
       <div className="grid gap-3 md:grid-cols-2 md:gap-4 xl:grid-cols-3">
@@ -102,7 +102,8 @@ function Health() {
           <article key={x.id} aria-labelledby={`sig-${x.id}`} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-4 md:p-5">
             <div className="flex items-start justify-between gap-2"><h3 id={`sig-${x.id}`} className="text-sm font-semibold text-slate-950">{x.title}</h3><StatusChip tone={SIG[x.state].tone}>{SIG[x.state].label}</StatusChip></div>
             <p className="text-sm text-slate-700">{x.detail}</p>
-            {x.id === "diskon" && x.state === "degraded" ? <Link to="/pengawasan" className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-0">Lihat antrean per gerai</Link> : null}
+            {x.id === "antrean" && x.state === "degraded" ? <Link to="/pengawasan" className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-0">Lihat antrean per gerai</Link> : null}
+            {x.id === "diskon" && x.state === "attention" ? <Link to="/tarif" search={{ tab: "permintaan" }} className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-0">Buka Tarif › Permintaan</Link> : null}
             {x.lastAt ? <p className="mt-auto text-xs text-muted-foreground">Terakhir {formatDate(x.lastAt)}</p> : null}
           </article>
         ))}

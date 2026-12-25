@@ -175,7 +175,7 @@ object, one in `recovery`, or one **ahead** of the deployed code refuses with `T
 | Slugs | `allocateSlug`, `slugExists` |
 | Mengantar connection and key rotation | `connectionView`, `recordOnboarding`, `syncSellerKeyFromPartner`, `beginKeyRotation`, `abortKeyRotation`, `markKeyRotationUnknown`, `pendingKeyRotation`, `completeKeyRotation`, `resolveKeyRotation`, `probeDispatchFence`, `probeKey` |
 | Webhooks and status | `ensureWebhookToken`, `saveWebhookSecret`, `webhookStatus`, `ingestWebhook`, `ingestPartnerWebhook`, `applyWebhook`, `sweepInbox`, `pollStatus`, `syncShipmentStatus` |
-| Couriers and rates | `courierPrefs`, `setCourierPref`, `observeRates`, `estimateRates`, `freezeQuote`, `defaultOutlet`, `upsertDefaultOutlet` |
+| Couriers and rates | `courierPrefs`, `setCourierPref`, `observeRates`, `estimateRates`, `freezeQuote`, `defaultOutlet`, `upsertDefaultOutlet`, `shippingReadiness` (states only) |
 | Checkout | `shipmentDetail`, `setShipmentParties`, `recordPayment`, `dispatchShipment`, `reconcileDispatch`, `payUnpaid`, `cancelShipment` |
 | Contacts and media | `contacts`, `eraseContact`, `receiverScore`, `recordRecipientCodOutcome`, `registerMedia`, `mediaIdsForKeys`, `mediaKey`, `outletQris`, `outletLogo` |
 | Masking and printing | `maskingState`, `maskingSettings`, `saveMaskingSettings`, `revealTrueSender`, `printSettings`, `preparePrint`, `printableList` |
@@ -185,7 +185,7 @@ object, one in `recovery`, or one **ahead** of the deployed code refuses with `T
 | Lists and settings | `shipmentList`, `shipmentCsv`, `dashboard`, `settingsView`, `settingsWrite`, `addNotification`, `listNotifications`, `markNotificationsRead` |
 | Finance | `financeSync` (bounded, serialized), `recoverUnpaid`, `financeView`, `resolveDiscrepancy` |
 | Pickup, returns, exceptions | `pickupOp`, `manifestData`, `returnsOp`, `returnsElsewhere`, `exceptionsOp`, `claimPacket` |
-| Tickets | `ticketsOp`, `ticketBadge`, `ticketCounts`, `devTicketAnswer` (mock Mengantar only) |
+| Tickets | `ticketsOp`, `ticketBadge`, `ticketCounts` (with sync state), `devTicketAnswer` (mock Mengantar only) |
 | Mini-site | `minisiteProfile`, `minisiteShell`, `minisiteLogo`, `createMinisiteDraft`, `minisiteTrack`, `minisiteUnlock`, `claimMinisiteDraft` |
 | Backups | `exportBackup`, `restoreBackup` (into an empty `drill-*` object only) |
 | Restore of a real gerai (ops route only) | `enterHold`, `holdSnapshot`, `restartInto`, `finishRestart`, `repairRestore`, `leaveHold`, `restoreStatus` |
@@ -244,7 +244,7 @@ its applicant keeps the `app_session` routes.
 |---|---|
 | `public` (2) | `GET /auth/config`, `POST /auth/login` |
 | `owner_aal1` (4) | `POST /auth/totp/{enrol,verify,recovery}`, `POST /auth/logout` |
-| `owner_aal2` (29) | `GET /auth/me`, `GET /account`, `POST /account/{profile,sessions/revoke}` · `GET /overview` · `GET /gerai`, `/gerai/summary`, `/gerai/applications`, `/gerai/applications/:id`, `/gerai/:slug`, `/gerai/:slug/tickets`, `POST /gerai/:slug/sinkron` · `GET /domains`, `POST /domains/periksa` · `GET /tarif/{gerai,gerai/:tenantId,permintaan,permintaan.csv,kebijakan}` (`kebijakan` adds `base` per courier and `baseObservedAt`), `POST /tarif/verifikasi-ulang`, `POST /tarif/kebijakan/dasar-mengantar` (3 per minute per admin, audited `pricing.base_discount_check`) · `GET /pengawasan/{kiriman,antrean}`, `POST /pengawasan/sinkron-keuangan` · `GET /sistem/{kesehatan,admin,mengantar,profil-perusahaan}`, `POST /sistem/kesehatan/periksa` |
+| `owner_aal2` (30) | `GET /auth/me`, `GET /account`, `POST /account/{profile,sessions/revoke}` · `GET /overview` · `GET /gerai`, `/gerai/summary`, `/gerai/applications`, `/gerai/applications/:id`, `/gerai/:slug`, `/gerai/:slug/tickets`, `/gerai/:slug/alamat-retur`, `POST /gerai/:slug/sinkron` · `GET /domains`, `POST /domains/periksa` · `GET /tarif/{gerai,gerai/:tenantId,permintaan,permintaan.csv,kebijakan}` (`kebijakan` adds `base` per courier and `baseObservedAt`), `POST /tarif/verifikasi-ulang`, `POST /tarif/kebijakan/dasar-mengantar` (3 per minute per admin, audited `pricing.base_discount_check`) · `GET /pengawasan/{kiriman,antrean}`, `POST /pengawasan/sinkron-keuangan` · `GET /sistem/{kesehatan,admin,mengantar,profil-perusahaan}`, `POST /sistem/kesehatan/periksa` |
 | `owner_recent` (33; TOTP ≤ 15 min, reason + audit on changes) | `POST /account/{password,email/request,email/confirm,recovery-codes,totp/rotate-start,totp/rotate-confirm}` · `POST /gerai/applications/:id/{approve,reject}`, `POST /gerai/:slug/{status,masking,custom-domain,onboarding/retry,sinkron-kunci}` · `POST /domains/:hostname/delete` · `POST /tarif/gerai/:tenantId/:serviceCode`, `/tarif/gerai/:tenantId/{tarik-mengantar,terapkan-standar}`, `/tarif/kebijakan/{platform,kurir/:courierCode,master/:courierCode,terapkan-standar}`, `/tarif/permintaan/tandai` · `POST /pengawasan/risiko` · `GET /sistem/audit`, `GET /audit` · `POST /sistem/{mengantar,mengantar/uji,profil-perusahaan,admin/:userId/risk-review,rotasi-kunci/:slug}` · `POST /admins`, `/admins/:userId/{totp-reset,disable}` |
 
 Super Admin modules are scanned for shipment and money vault RPCs by `scripts/ci/non-impersonation.test.mjs`

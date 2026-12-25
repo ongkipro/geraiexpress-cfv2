@@ -7,7 +7,11 @@ import type { ObservedRate } from "../../do/gerai-vault"
 import { observedCargoBps, observedRegularBps } from "../quote/engine"
 import { auditStatement } from "../../api/owner"
 import { AppError } from "../../http/envelope"
-import { sendAlert, type Alert } from "../../telemetry/alerts"
+import { sendAlert } from "../../telemetry/alerts"
+import { DEMO_TENANT_ID } from "../../demo/constants"
+import { causeOf, discountCause, discountCounts, OPEN_RULES, REQUESTABLE_CAUSES, type CauseInput } from "./causes"
+
+export { discountCause, discountCounts, type DiscountCause } from "./causes"
 
 export interface PlatformPolicy extends DiscountBand {
   applySlaMinutes: number
@@ -98,11 +102,13 @@ export async function listRules(env: Env, tenantId: string) {
     courierBands(env.DB),
     partnerSchedules(env.DB),
     env.DB.prepare(
-      `SELECT r.*, c.display_name, c.courier_name FROM tenant_discount_rules r JOIN courier_service_catalog c ON c.service_code = r.service_code
+      `SELECT r.*, c.display_name, c.courier_name, o.onboarding_state FROM tenant_discount_rules r
+       JOIN courier_service_catalog c ON c.service_code = r.service_code AND c.is_active = 1
+       LEFT JOIN tenant_onboarding o ON o.tenant_id = r.tenant_id
        WHERE r.tenant_id = ? ORDER BY c.sort_order`,
     )
       .bind(tenantId)
-      .all<RuleRow & { display_name: string; courier_name: string }>(),
+      .all<RuleRow & { display_name: string; courier_name: string; onboarding_state: string | null }>(),
     env.DB.prepare("SELECT id, name, slug, status FROM tenants WHERE id = ?").bind(tenantId).first<{ id: string; name: string; slug: string; status: string }>(),
   ])
   if (!tenant) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
@@ -111,6 +117,7 @@ export async function listRules(env: Env, tenantId: string) {
     applySlaMinutes: policy.applySlaMinutes,
     items: rows.results.map((r) => ({
       ...r,
+      cause: causeOf({ ...r, extra_promo_bps: r.service_class === "regular" ? (schedules.get(r.courier_code)?.extraPromoBps ?? null) : null }),
       band: bandForCourier(bands.get(r.courier_code), policy),
       schedule: schedules.get(r.courier_code) ?? null,
     })),
@@ -160,42 +167,97 @@ export async function updateRule(env: Env, input: { tenantId: string; serviceCod
   return env.DB.prepare("SELECT * FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = ?").bind(input.tenantId, input.serviceCode).first<RuleRow>()
 }
 
-/** `Tandai sudah diminta ke Mengantar` for a set of rules (request list export → Mengantar team). */
-export async function markRequested(env: Env, input: { keys: Array<{ tenantId: string; serviceCode: string }>; actorId: string; reason: string; now: number }) {
-  if (!Array.isArray(input.keys) || input.keys.length === 0 || input.keys.length > 500) throw new AppError(422, "INVALID_INPUT", "Pilih aturan yang sudah diminta.")
-  const stmts = input.keys.map((k) =>
-    env.DB.prepare("UPDATE tenant_discount_rules SET request_sent_at = ?1 WHERE tenant_id = ?2 AND service_code = ?3 AND request_sent_at IS NULL AND apply_channel = 'mengantar_team'").bind(input.now, String(k.tenantId), String(k.serviceCode)),
-  )
-  stmts.push(auditStatement(env, { actorId: input.actorId, action: "pricing.request_sent", targetType: "tenant_discount_rule", reason: input.reason, metadata: { count: input.keys.length }, now: input.now }))
-  const res = await env.DB.batch(stmts)
-  return { marked: res.slice(0, -1).reduce((n, r) => n + (r.meta.changes ?? 0), 0) }
-}
+const MARK_LIMIT = 500
 
-/** Rules waiting for the Mengantar team (not yet `sesuai`), oldest first; CSV export uses the same rows. */
-export async function requestList(env: Env) {
-  return (
+/**
+ * `Tandai Sudah Dikirim` for a set of rules. Only a rule Mengantar can correct is marked (its value was read and
+ * differs, on a Partner seller); `resend` renews the date of one that was sent before. The audit row, written in the
+ * same batch, names the rules really marked.
+ */
+export async function markRequested(env: Env, input: { keys: Array<{ tenantId: string; serviceCode: string }>; resend?: boolean; actorId: string; reason: string; now: number }): Promise<{ marked: number; skipped: number }> {
+  if (!Array.isArray(input.keys) || input.keys.length === 0 || input.keys.length > MARK_LIMIT) throw new AppError(422, "INVALID_INPUT", `Pilih 1 sampai ${MARK_LIMIT} diskon yang sudah diminta.`)
+  const asked = new Map(input.keys.map((k) => [`${String(k?.tenantId)}|${String(k?.serviceCode)}`, [String(k?.tenantId), String(k?.serviceCode)]]))
+  const rows = (
     await env.DB.prepare(
-      `SELECT r.tenant_id, t.name AS tenant_name, t.slug, r.service_code, c.display_name, r.courier_code, r.assigned_bps, r.observed_bps, r.verification_state,
-              r.requested_at, r.request_sent_at
-       FROM tenant_discount_rules r JOIN tenants t ON t.id = r.tenant_id JOIN courier_service_catalog c ON c.service_code = r.service_code
-       WHERE r.apply_channel = 'mengantar_team' AND r.verification_state != 'sesuai' AND t.status = 'active'
-       ORDER BY r.requested_at LIMIT 1000`,
-    ).all<Record<string, unknown>>()
+      `SELECT r.tenant_id, r.service_code, r.updated_at, r.assigned_bps, r.observed_bps, r.request_sent_at, o.onboarding_state, p.extra_promo_bps FROM ${OPEN_RULES}
+         AND (r.tenant_id, r.service_code) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?1))`,
+    )
+      .bind(JSON.stringify([...asked.values()]))
+      .all<CauseInput & { tenant_id: string; service_code: string; updated_at: number; request_sent_at: number | null }>()
   ).results
+  const eligible = rows.filter((r) => REQUESTABLE_CAUSES.includes(discountCause(r)) && (input.resend === true || r.request_sent_at === null))
+  // Read and write are two steps: an edit in between (`updated_at`) or a check that settled the rule keeps it unmarked.
+  const chosen = JSON.stringify(eligible.map((r) => [r.tenant_id, r.service_code, r.updated_at]))
+  const inChosen = "(tenant_id, service_code, updated_at) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]'), json_extract(value, '$[2]') FROM json_each(?1))"
+  const res = await env.DB.batch([
+    env.DB.prepare(`UPDATE tenant_discount_rules SET request_sent_at = ?2 WHERE ${inChosen} AND verification_state != 'sesuai' AND (?3 = 1 OR request_sent_at IS NULL)`).bind(chosen, input.now, input.resend === true ? 1 : 0),
+    env.DB.prepare(
+      `INSERT INTO audit_logs (id, at, actor_type, actor_id, action, target_type, reason, metadata_json)
+       SELECT ?3, ?2, 'super_admin', ?4, 'pricing.request_sent', 'tenant_discount_rule', ?5,
+              json_object('count', COUNT(*), 'resend', json(?6), 'keys', json_group_array(tenant_id || ':' || service_code))
+       FROM tenant_discount_rules WHERE ${inChosen} AND request_sent_at = ?2`,
+    ).bind(chosen, input.now, crypto.randomUUID(), input.actorId, input.reason, input.resend === true ? "true" : "false"),
+  ])
+  const marked = res[0]!.meta.changes ?? 0
+  return { marked, skipped: asked.size - marked }
 }
 
-export function requestListCsv(rows: Array<Record<string, unknown>>): string {
-  const head = ["gerai", "alamat_gerai", "kode_layanan", "layanan", "diskon_diminta_persen", "diskon_teramati_persen", "status", "diminta_pada"]
+export const REQUEST_LIST_LIMIT = 5000
+
+export interface RequestRow extends CauseInput {
+  tenant_id: string
+  tenant_name: string
+  slug: string
+  service_code: string
+  service_class: "regular" | "cargo"
+  display_name: string
+  courier_code: string
+  verification_state: VerificationState
+  observed_at: number | null
+  requested_at: number
+  request_sent_at: number | null
+  seller_id: string | null
+  cause: ReturnType<typeof discountCause>
+}
+
+/** Open rules (not yet `sesuai`) with the reason, oldest first; the CSV uses the same rows. `counts` covers all of them. */
+export async function requestList(env: Env) {
+  const [rows, counts] = await Promise.all([
+    env.DB.prepare(
+      `SELECT r.tenant_id, t.name AS tenant_name, t.slug, r.service_code, r.service_class, c.display_name, r.courier_code, r.assigned_bps, r.observed_bps, r.observed_at,
+              r.verification_state, r.requested_at, r.request_sent_at, o.onboarding_state, o.seller_id, p.extra_promo_bps
+       FROM ${OPEN_RULES}
+       ORDER BY r.requested_at, t.name, c.sort_order LIMIT ${REQUEST_LIST_LIMIT}`,
+    ).all<Omit<RequestRow, "cause">>(),
+    discountCounts(env.DB),
+  ])
+  const total = Object.values(counts.causes).reduce((n, x) => n + x, 0)
+  return { items: rows.results.map((r): RequestRow => ({ ...r, cause: discountCause(r) })), total: Math.max(total, rows.results.length), counts: counts.causes, work: counts.work }
+}
+
+const CAUSE_LABEL: Record<RequestRow["cause"], string> = {
+  akun_sendiri: "Akun sendiri",
+  belum_terhubung: "Gerai belum terhubung",
+  belum_terbaca: "Belum pernah terbaca",
+  promo_ekstra: "Termasuk promo ekstra",
+  lebih_rendah: "Lebih rendah",
+  lebih_tinggi: "Lebih tinggi",
+  menunggu_cek: "Menunggu cek",
+}
+
+export function requestListCsv(rows: RequestRow[]): string {
+  const head = ["gerai", "alamat_gerai", "kode_layanan", "layanan", "diskon_diminta_persen", "diskon_teramati_persen", "status", "diminta_pada", "seller_id", "penyebab", "dibaca_pada", "dikirim_pada"]
   const esc = (v: unknown) => {
     const s = v === null || v === undefined ? "" : String(v)
     // Neutralise spreadsheet formulas and quote every field.
     const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s
     return `"${safe.replace(/"/g, '""')}"`
   }
-  const pct = (bps: unknown) => (typeof bps === "number" ? (bps / 100).toFixed(2) : "")
+  const pct = (bps: number | null) => (typeof bps === "number" ? (bps / 100).toFixed(2) : "")
+  const at = (ms: number | null) => (ms === null ? "" : new Date(ms).toISOString())
   const label: Record<string, string> = { belum_diterapkan: "Belum diterapkan", sesuai: "Sesuai", selisih: "Selisih" }
   const lines = rows.map((r) =>
-    [r.tenant_name, r.slug, r.service_code, r.display_name, pct(r.assigned_bps), pct(r.observed_bps), label[String(r.verification_state)] ?? "", new Date(Number(r.requested_at)).toISOString()].map(esc).join(","),
+    [r.tenant_name, r.slug, r.service_code, r.display_name, pct(r.assigned_bps), pct(r.observed_bps), label[r.verification_state] ?? "", at(r.requested_at), r.seller_id, CAUSE_LABEL[r.cause], at(r.observed_at), at(r.request_sent_at)].map(esc).join(","),
   )
   return [head.join(","), ...lines].join("\r\n") + "\r\n"
 }
@@ -424,19 +486,15 @@ export async function recordObservations(env: Env, batch: { tenantId: string; ob
   })
   if (!writes.length) return states
   const res = await env.DB.batch(writes.map((w) => w.stmt))
-  const alerts: Alert[] = []
   for (const [i, w] of writes.entries()) {
-    // A rule edited meanwhile (optimistic lock lost): this observation belongs to the old rule — no alert, no state.
+    // A rule edited meanwhile (optimistic lock lost): this observation belongs to the old rule — no state.
     const applied = (res[i]!.meta.changes ?? 0) === 1
     states.set(w.rule.service_code, applied ? w.next : w.rule.verification_state)
-    if (applied && w.alert) alerts.push(w.alert)
   }
-  // Together, not in turn: a quote waits for this, and one slow or failed delivery must not hold back or drop the rest.
-  await Promise.allSettled(alerts.map((a) => sendAlert(env, a, batch.now)))
   return states
 }
 
-type ObservationWrite = { rule: RuleRow; stmt: D1PreparedStatement; next: VerificationState; alert: Alert | null }
+type ObservationWrite = { rule: RuleRow; stmt: D1PreparedStatement; next: VerificationState }
 
 function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input: { tenantId: string; serviceCode: string; observedBps: number | null; now: number; scheduled: boolean }): ObservationWrite {
   const autoAdoptCargo =
@@ -457,12 +515,12 @@ function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input
        SET assigned_bps = ?1, observed_bps = ?1, observed_at = ?2, verified_at = ?2,
            applied_at = COALESCE(applied_at, ?2), verification_state = 'sesuai',
            effective_from = CASE WHEN assigned_bps != ?1 THEN ?2 ELSE effective_from END,
-           next_check_at = ?3, check_step = ?4, alerted_at = NULL,
+           next_check_at = ?3, check_step = ?4, alerted_at = NULL, request_sent_at = NULL,
            updated_at = MAX(updated_at + 1, ?2)
        WHERE tenant_id = ?5 AND service_code = ?6 AND updated_at = ?7 AND updated_by = 'system' AND verified_at IS NULL AND verification_state != 'sesuai'`,
     )
       .bind(input.observedBps, input.now, nextDaily, nextStep, input.tenantId, input.serviceCode, rule.updated_at)
-    return { rule, stmt, next: "sesuai", alert: null }
+    return { rule, stmt, next: "sesuai" }
   }
 
   const next = nextVerificationState({ state: rule.verification_state, assignedBps: rule.assigned_bps, observedBps: input.observedBps, requestedAt: rule.requested_at, now: input.now, applySlaMinutes: policy.applySlaMinutes })
@@ -480,20 +538,52 @@ function observationWrite(env: Env, rule: RuleRow, policy: PlatformPolicy, input
     : becameSesuai
       ? input.now + 24 * 3600_000
       : rule.next_check_at
-  const alert = next === "selisih" && rule.verification_state !== "selisih"
+  // A settled rule has no open request. One that drifts after `sesuai` is a new gap: it can be requested again.
+  const newRequest = next !== rule.verification_state && (next === "sesuai" || rule.verification_state === "sesuai")
+  // `alerted_at` NULL = `announceMismatches` still has to tell the operator: any change of state, or the first value read
+  // for a rule that was announced as unread.
+  const announceAgain = next !== rule.verification_state || (rule.observed_bps === null && input.observedBps !== null)
   const stmt = env.DB.prepare(
     `UPDATE tenant_discount_rules SET verification_state = ?1, observed_bps = COALESCE(?2, observed_bps), observed_at = CASE WHEN ?2 IS NULL THEN observed_at ELSE ?3 END,
        verified_at = CASE WHEN ?4 THEN ?3 ELSE verified_at END, applied_at = CASE WHEN ?4 AND applied_at IS NULL THEN ?3 ELSE applied_at END,
-       next_check_at = ?5, check_step = ?6, alerted_at = CASE WHEN ?7 THEN ?3 ELSE alerted_at END
+       next_check_at = ?5, check_step = ?6, alerted_at = CASE WHEN ?7 THEN NULL ELSE alerted_at END,
+       request_sent_at = CASE WHEN ?11 THEN NULL ELSE request_sent_at END
      WHERE tenant_id = ?8 AND service_code = ?9 AND updated_at = ?10`,
   )
-    .bind(next, input.observedBps, input.now, becameSesuai ? 1 : 0, nextCheck, step, alert ? 1 : 0, input.tenantId, input.serviceCode, rule.updated_at)
-  return {
-    rule,
-    stmt,
-    next,
-    alert: alert ? { key: `discount_selisih.${input.tenantId}.${input.serviceCode}`.toLowerCase().replace(/[^a-z0-9_.-]/g, "-").slice(0, 80), severity: "warn", text: `Diskon gerai belum sesuai di Mengantar (${input.serviceCode}): diminta ${rule.assigned_bps / 100}%, teramati ${input.observedBps === null ? "—" : `${input.observedBps / 100}%`}.` } : null,
-  }
+    .bind(next, input.observedBps, input.now, becameSesuai ? 1 : 0, nextCheck, step, announceAgain ? 1 : 0, input.tenantId, input.serviceCode, rule.updated_at, newRequest ? 1 : 0)
+  return { rule, stmt, next }
+}
+
+/**
+ * One `discount_selisih` alert for every open gap nobody was told about (`alerted_at` NULL), after each verifier run.
+ * A rule counts as announced only when the alert left (`sent`, or `logged` without a webhook): a suppressed or failed
+ * one is tried again by the next run, and so is a drift found by a quote.
+ */
+export async function announceMismatches(env: Env, now: number): Promise<void> {
+  const rows = (
+    await env.DB.prepare(`SELECT r.tenant_id, r.service_code, r.assigned_bps, r.observed_bps, o.onboarding_state, p.extra_promo_bps FROM ${OPEN_RULES} AND r.verification_state = 'selisih' AND r.alerted_at IS NULL`).all<CauseInput & { tenant_id: string; service_code: string }>()
+  ).results.map((r) => ({ ...r, cause: discountCause(r) }))
+  // A gerai that is not connected has no discount to read yet: its registration is reported on its own, and its rules
+  // stay unannounced so that a gap found after it connects is still told.
+  const open = rows.filter((r) => r.cause === "lebih_rendah" || r.cause === "belum_terbaca" || r.cause === "lebih_tinggi")
+  if (!open.length) return
+  const of = (cause: string) => open.filter((r) => r.cause === cause)
+  const lower = of("lebih_rendah")
+  const unread = of("belum_terbaca").length
+  const higher = of("lebih_tinggi").length
+  const parts = [
+    lower.length ? `${lower.length} diskon di ${new Set(lower.map((r) => r.tenant_id)).size} gerai lebih rendah dari yang diminta` : null,
+    unread ? `${unread} ${lower.length ? "" : "diskon "}belum terbaca` : null,
+    higher ? `${higher} ${lower.length || unread ? "" : "diskon "}lebih tinggi` : null,
+  ].filter(Boolean)
+  const outcome = await sendAlert(env, { key: "discount_selisih", severity: "warn", text: `${parts.join(", ")}. Buka Tarif › Permintaan.` }, now)
+  if (outcome !== "sent" && outcome !== "logged") return
+  await env.DB.prepare(
+    `UPDATE tenant_discount_rules SET alerted_at = ?1 WHERE verification_state = 'selisih' AND alerted_at IS NULL
+       AND (tenant_id, service_code) IN (SELECT json_extract(value, '$[0]'), json_extract(value, '$[1]') FROM json_each(?2))`,
+  )
+    .bind(now, JSON.stringify(open.map((r) => [r.tenant_id, r.service_code])))
+    .run()
 }
 
 /**
@@ -529,29 +619,57 @@ export async function verifyTenantDiscountsNow(env: Env, tenantId: string, now: 
   return { observed: observed.length }
 }
 
+/** Why a check could not read a service, in the operator's words. */
+const UNREAD_REASON: Record<string, string> = {
+  NO_KEY: "Kunci belum ada",
+  KEY_REJECTED: "API key ditolak Mengantar",
+  PROVIDER_ERROR: "Mengantar belum menjawab",
+  NO_AREA: "Titik jemput belum diatur",
+  NOT_OFFERED: "Layanan tidak ditawarkan di rute uji",
+}
+const unreadReason = (code: string) => UNREAD_REASON[code] ?? "Data gerai sedang diperbarui"
+/** Gerai the verifier may read: active, and never the demo gerai (its rates are simulated). */
+const VERIFIABLE = `t.status = 'active' AND t.id != '${DEMO_TENANT_ID}'`
+
+export interface VerifierRun {
+  /** Gerai whose check finished. One that failed half-way stays due, so it is in the backlog instead. */
+  tenants: number
+  observed: number
+  /** Active services of the checked gerai without a discount from Mengantar, with the reason. */
+  unread: Array<{ tenantId: string; serviceCode: string; name: string; reason: string }>
+}
+
+/** Gerai still waiting for a check that is already due; the 5-minute cron continues with them. */
+export async function verifierBacklog(env: Env, now: number): Promise<number> {
+  const r = await env.DB.prepare(`SELECT COUNT(DISTINCT r.tenant_id) AS n FROM tenant_discount_rules r JOIN tenants t ON t.id = r.tenant_id AND ${VERIFIABLE} WHERE r.next_check_at <= ?`).bind(now).first<{ n: number }>()
+  return r?.n ?? 0
+}
+
 /**
  * Scheduled verifier (cron, every 5 min): for each gerai with due rules, read one `courier=all` estimate through the
  * tenant object (seller key never leaves it) and record the observation per service. Rules of a gerai without an
  * estimate (not connected, fenced key, provider error) still advance their schedule; only the SLA moves them.
  */
-export async function runDiscountVerifier(env: Env, now: number, limitTenants = 20, onlyTenantId: string | null = null): Promise<{ tenants: number; observed: number }> {
+export async function runDiscountVerifier(env: Env, now: number, limitTenants = 20, onlyTenantId: string | null = null): Promise<VerifierRun> {
   // `onlyTenantId` (DEC-244 targeted recheck): verify exactly that gerai, never whichever other one is most overdue.
   const due = (
     await env.DB.prepare(
       `SELECT r.tenant_id, MIN(r.next_check_at) AS due, json_extract(a.outlet_json, '$.areaId') AS area_id
-       FROM tenant_discount_rules r JOIN tenants t ON t.id = r.tenant_id AND t.status = 'active'
+       FROM tenant_discount_rules r JOIN tenants t ON t.id = r.tenant_id AND ${VERIFIABLE}
        LEFT JOIN tenant_applications a ON a.tenant_id = r.tenant_id AND a.state = 'approved'
        WHERE r.next_check_at IS NOT NULL AND r.next_check_at <= ?1 AND (?3 IS NULL OR r.tenant_id = ?3) GROUP BY r.tenant_id ORDER BY due LIMIT ?2`,
     )
       .bind(now, limitTenants, onlyTenantId)
       .all<{ tenant_id: string; area_id: string | null }>()
   ).results
+  let tenants = 0
   let observed = 0
+  const unread: VerifierRun["unread"] = []
   const { vaultFor } = await import("../../do/gerai-vault/stub")
   for (const t of due) {
     // One gerai that throws never stops the check for the others.
     try {
-      const rules = (await env.DB.prepare("SELECT service_code, service_class FROM tenant_discount_rules WHERE tenant_id = ? AND next_check_at <= ?").bind(t.tenant_id, now).all<{ service_code: string; service_class: "regular" | "cargo" }>()).results
+      const rules = (await env.DB.prepare("SELECT r.service_code, r.service_class, c.display_name FROM tenant_discount_rules r LEFT JOIN courier_service_catalog c ON c.service_code = r.service_code AND c.is_active = 1 WHERE r.tenant_id = ? AND r.next_check_at <= ?").bind(t.tenant_id, now).all<{ service_code: string; service_class: "regular" | "cargo"; display_name: string | null }>()).results
       const vault = vaultFor(env, t.tenant_id)
       let areaId = t.area_id
       if (!areaId) {
@@ -559,9 +677,11 @@ export async function runDiscountVerifier(env: Env, now: number, limitTenants = 
         if (def?.ok && def.value?.areaId) areaId = def.value.areaId
       }
       let rates: Record<string, ObservedRate> | null = null
+      let refused = "NO_AREA"
       if (areaId) {
         const r = await vault.observeRates(t.tenant_id, areaId).catch(() => null)
         if (r?.ok) rates = r.value
+        else refused = r?.refused ?? "TENANT_NOT_READY"
       }
       const seen = rules.map((rule) => {
         const rate = rates?.[rule.service_code]
@@ -569,11 +689,16 @@ export async function runDiscountVerifier(env: Env, now: number, limitTenants = 
       })
       await recordObservations(env, { tenantId: t.tenant_id, observed: seen, now, scheduled: true })
       observed += seen.filter((o) => o.bps !== null).length
+      for (const [i, rule] of rules.entries()) {
+        if (seen[i]!.bps === null && rule.display_name) unread.push({ tenantId: t.tenant_id, serviceCode: rule.service_code, name: rule.display_name, reason: unreadReason(rates ? "NOT_OFFERED" : refused) })
+      }
+      tenants++
     } catch {
       continue
     }
   }
-  return { tenants: due.length, observed }
+  await announceMismatches(env, now).catch(() => undefined)
+  return { tenants, observed, unread }
 }
 
 /**
@@ -624,7 +749,9 @@ export async function syncDiscountsFromMengantar(
   const ratesRes = await vault.observeRates(input.tenantId, areaId)
   if (!ratesRes.ok) {
     if (ratesRes.refused === "NO_KEY") throw new AppError(409, "NOT_CONNECTED", "Gerai belum terhubung ke API Mengantar atau kunci API sedang dirotasi.")
-    throw new AppError(503, "TENANT_NOT_READY", "Gagal membaca tarif dari Mengantar. Coba lagi sebentar lagi.")
+    if (ratesRes.refused === "KEY_REJECTED") throw new AppError(409, "KEY_REJECTED", "Mengantar menolak API key gerai ini. Buka Detail Gerai untuk mengambil ulang kuncinya.")
+    if (ratesRes.refused === "PROVIDER_ERROR") throw new AppError(503, "MENGANTAR_UNAVAILABLE", "Mengantar belum menjawab. Coba lagi.")
+    throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
   }
 
   const nextDaily = input.now + 24 * 3600_000
@@ -662,7 +789,7 @@ export async function syncDiscountsFromMengantar(
          SET assigned_bps = ?1, observed_bps = ?1, observed_at = ?2, verified_at = ?2,
              applied_at = COALESCE(applied_at, ?2), verification_state = 'sesuai',
              effective_from = CASE WHEN assigned_bps != ?1 THEN ?2 ELSE effective_from END,
-             next_check_at = ?3, check_step = MAX(check_step, 3), alerted_at = NULL, updated_at = ?2, updated_by = ?4
+             next_check_at = ?3, check_step = MAX(check_step, 3), alerted_at = NULL, request_sent_at = NULL, updated_at = ?2, updated_by = ?4
          WHERE tenant_id = ?5 AND service_code = ?6`,
       ).bind(observedBps, input.now, nextDaily, input.actorId, input.tenantId, rule.service_code),
     )

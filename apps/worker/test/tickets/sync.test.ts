@@ -375,10 +375,40 @@ describe("isolation and Super Admin", () => {
     const r = await ownerGet("/gerai/tiketsa/tickets", admin)
     expect(r.status).toBe(200)
     const body = await json<{ data: unknown }>(r)
-    expect(body.data).toEqual({ perlu_dibalas: 1, diproses: 2, selesai: 1 })
+    const h = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ at: number }>("SELECT COALESCE(last_reply_at, updated_at) AS at FROM mengantar_tickets WHERE ticket_id = 'TS0000001'").one())
+    expect(body.data).toEqual({ perlu_dibalas: 1, diproses: 2, selesai: 1, syncState: "ok", syncedAt: (await syncRow(t)).last_ok_at, oldestWaitingAt: h.at, claimsOpen: 0 })
     expect((await ownerGet("/gerai/tidakada/tickets", admin)).status).toBe(404)
     expect(JSON.stringify(body)).not.toMatch(/claimAmount|claim_amount|TS000000/)
     const audit = await env.DB.prepare("SELECT tenant_id, target_id, actor_type FROM audit_logs WHERE action = 'tenant.ticket_counts.read' ORDER BY at DESC LIMIT 1").first()
     expect(audit).toEqual({ tenant_id: t.tenantId, target_id: t.tenantId, actor_type: "super_admin" })
+  })
+
+  it("Detail Gerai tells a broken or never read mirror from an empty one, without an upstream call", async () => {
+    const t = await tiketGerai("tiketsinkron")
+    const admin = await adminSession()
+    const read = async () => (await json<{ data: Record<string, unknown> }>(await ownerGet("/gerai/tiketsinkron/tickets", admin))).data
+    // Never read: zeros in the mirror, but no time to trust them by.
+    expect(await read()).toEqual({ perlu_dibalas: 0, diproses: 0, selesai: 0, syncState: "ok", syncedAt: null, oldestWaitingAt: null, claimsOpen: 0 })
+    mockSeedTicket(t.key, { ticketId: "TS0000011", trackingId: "JX11", status: "Pending", type: "rts" })
+    mockSeedTicket(t.key, { ticketId: "TS0000012", trackingId: "JX12", status: "Open" })
+    await appGet("/tickets", t.cookie)
+    const ok = await read()
+    expect(ok).toMatchObject({ syncState: "ok", diproses: 2, claimsOpen: 1, oldestWaitingAt: null })
+    expect(ok.syncedAt).toEqual(expect.any(Number))
+    // A later failure keeps the figures and the time of the last good read.
+    const run = (q: string, ...b: unknown[]) => runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec(q, ...b))
+    for (const state of ["forbidden", "failed"]) {
+      await run("UPDATE ticket_sync SET state = ? WHERE id = 1", state)
+      expect(await read(), state).toEqual({ ...ok, syncState: state })
+    }
+    // `key_missing` is what the last walk found. The key was saved since: the card must not still ask for it.
+    await run("UPDATE ticket_sync SET state = 'key_missing' WHERE id = 1")
+    expect(await read()).toEqual({ ...ok, syncState: "ok" })
+    // The other way round: no key, whatever the last walk said.
+    await run("UPDATE ticket_sync SET state = 'ok' WHERE id = 1")
+    await run("UPDATE mengantar_connections SET encrypted_api_key = NULL")
+    expect(await read()).toEqual({ ...ok, syncState: "key_missing" })
+    expect(mockTicketCalls.list).toBe(1)
+    expect((await ownerGet("/gerai/tiketsinkron/tickets", t.cookie)).status).toBe(401)
   })
 })

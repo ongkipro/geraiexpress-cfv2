@@ -77,20 +77,39 @@ This specification defines exact integer arithmetic for weights, customer tariff
   (`round((base + extra) × 100)`) so dynamic per-expedition discounts on small tariffs never drift by ±1 bp; any larger
   gap falls back to `floor(discount × 10000 / price)` so real discrepancies are never masked. Mengantar v2.0.0 may add
   an extra promo (`discountExtra`, e.g. 5 %) on top of the seller rate; `estimatedSpecialPrice` already nets both, so
-  `N` is unchanged, and counting the extra keeps a promo from turning a rule `Selisih` (DEC-238). `raw_discount_percent`
-  stores `"20+5"` when an extra applies.
+  `N` is unchanged, and counting the extra keeps a promo from turning a rule `Selisih` (DEC-238). When the seller rate
+  alone already equals the rule, the promo comes on top of it: the rule is open with cause `promo_ekstra` (below), which
+  is not work. `raw_discount_percent` stores `"20+5"` when an extra applies.
 - **Verification states** (scheduled checks above plus every quote; tolerance `|assigned − observed| ≤ 1` bp):
 
   | From | Condition | To |
   |---|---|---|
   | (rule saved, `requested_at` set) | — | `Belum diterapkan` |
   | `Belum diterapkan` | within tolerance | `Sesuai` (`verified_at`) |
-  | `Belum diterapkan` | different after `2 × apply_sla_minutes` (default 120 min) | `Selisih` (alert) |
+  | `Belum diterapkan` | different after `2 × apply_sla_minutes` (default 120 min) | `Selisih` (told once, see Alert) |
   | `Sesuai` | outside tolerance (drift either way) | `Selisih` |
   | `Selisih` | within tolerance again | `Sesuai` |
   | any | Super Admin edits the rule | `Belum diterapkan` (new `requested_at`) |
 
   Observations are always recorded as-is; a state never rewrites provider data.
+- **Cause of an open rule** (`discountCause`, `pricing/rules/causes.ts`; read-only, first match wins): `akun_sendiri`
+  (`byok_connected`) → `belum_terhubung` (any state except `connected`) → `belum_terbaca` (`observed_bps` NULL) →
+  `promo_ekstra` (regular services only: observed − assigned equals the courier's `extra_promo_bps`, above 0, within 1
+  bp) → `lebih_rendah` → `lebih_tinggi` → `menunggu_cek` (equal, not verified yet). `promo_ekstra`, `akun_sendiri` and
+  `menunggu_cek` are not work. One count (`discountCounts`: active gerai, active services, never the demo gerai) feeds
+  Ringkasan, Kesehatan, Pengawasan, `Tarif` and `discount_overdue`, so a figure equals the list it opens.
+- **Request to Mengantar:** only `lebih_rendah` and `lebih_tinggi` can be asked for; the prepared message holds the unsent
+  `lebih_rendah` rows (of the search, when one is typed), a `lebih_tinggi` row only when picked. After the TOTP step-up
+  only the picked rows that are still open come back. `Tandai Sudah Dikirim` (`owner_recent` + reason) sets
+  `request_sent_at`, `resend: true` renews it, and the audit row names the rules really marked (at most 500 a request).
+  `request_sent_at` is cleared when a rule becomes `Sesuai` and when a `Sesuai` rule drifts.
+- **Alert:** a change of state only leaves `alerted_at` NULL; after each verifier run one `discount_selisih` covers all
+  open `Selisih` rules of connected gerai with `alerted_at` NULL, and sets it only when the alert was sent or logged. A
+  drift found by a quote is therefore told by the next run, and a suppressed alert is tried again.
+- **Unread:** a check that could not read says why (no key, key rejected, no pickup area, Mengantar did not answer,
+  service not offered on the test route). An unanswered estimate is `503`, never `belum terhubung`. A recheck of a gerai
+  that is not active, or of the demo gerai, is refused with the reason (`DISCOUNT_NOT_READ`): the verifier never reads
+  them. A run counts only the gerai whose check finished; the others stay due.
 - **Money:** every flow and margin uses the provider net `N` that Mengantar actually charges (§3), so a rule not yet
   applied never inflates profit; `M − N` is shown as `Selisih tarif` for information only, never booked.
 - **Customers:** walk-in senders always pay the normal publish tariff `P`; the discount is GeraiExpress's selling

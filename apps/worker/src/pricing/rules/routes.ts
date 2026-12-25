@@ -6,7 +6,9 @@ import { auditStatement, ownerGuard, requireReason, type OwnerCtx } from "../../
 import { hit } from "../../auth/throttle"
 import { readBaseDiscounts, refreshBaseDiscounts, type BaseDiscount } from "../base-discounts"
 import { AppError, ok } from "../../http/envelope"
-import { applyDefaultBandToTenant, applyScheduleBands, courierBands, listRules, runDiscountVerifier, markRequested, partnerSchedules, platformPolicy, requestList, requestListCsv, syncDiscountsFromMengantar, updatePartnerSchedule, updatePlatformPolicy, updateRule, upsertCourierPolicy } from "."
+import { applyDefaultBandToTenant, applyScheduleBands, courierBands, listRules, runDiscountVerifier, discountCounts, markRequested, verifierBacklog, partnerSchedules, platformPolicy, requestList, requestListCsv, syncDiscountsFromMengantar, updatePartnerSchedule, updatePlatformPolicy, updateRule, upsertCourierPolicy } from "."
+import { workOf } from "./causes"
+import { DEMO_TENANT_ID, isDemoTenantId } from "../../demo/constants"
 
 async function body(c: OwnerCtx): Promise<Record<string, unknown>> {
   try {
@@ -23,19 +25,32 @@ export function registerPricingAdmin(app: Hono<any>): void {
     register(app, { context: "owner", method, path, auth, projection: "role" }, ownerGuard, (c) => handler(c as OwnerCtx))
 
   r("GET", "/tarif/gerai", "owner_aal2", async (c) => {
-    const rows = await c.env.DB.prepare(
-      `SELECT t.id, t.name, t.slug,
-              SUM(CASE WHEN r.verification_state = 'sesuai' THEN 1 ELSE 0 END) AS sesuai,
-              SUM(CASE WHEN r.verification_state = 'belum_diterapkan' THEN 1 ELSE 0 END) AS belum,
-              SUM(CASE WHEN r.verification_state = 'selisih' THEN 1 ELSE 0 END) AS selisih,
-              -- Same estimate as the per-gerai editor: regular services only, and only couriers with a master schedule.
-              SUM(CASE WHEN r.service_class = 'regular' AND r.assigned_bps > p.master_discount_bps THEN 1 ELSE 0 END) AS margin_negatif,
-              COUNT(r.service_code) AS total
-       FROM tenants t LEFT JOIN tenant_discount_rules r ON r.tenant_id = t.id
-       LEFT JOIN partner_discount_schedule p ON p.courier_code = r.courier_code
-       WHERE t.status IN ('active','suspended') GROUP BY t.id ORDER BY t.name LIMIT 500`,
-    ).all()
-    return ok({ items: rows.results })
+    // Active gerai and active services only, so each figure equals the Permintaan list; a frozen gerai is still edited
+    // from Detail Gerai › Kelola Tarif.
+    const [rows, counts] = await Promise.all([
+      c.env.DB.prepare(
+        `SELECT t.id, t.name, t.slug,
+                COALESCE(SUM(r.verification_state = 'sesuai'), 0) AS sesuai,
+                -- Same estimate as the per-gerai editor: regular services only, and only couriers with a master schedule.
+                COALESCE(SUM(r.service_class = 'regular' AND r.assigned_bps > p.master_discount_bps), 0) AS margin_negatif,
+                COUNT(r.service_code) AS total
+         FROM tenants t
+         LEFT JOIN (SELECT x.* FROM tenant_discount_rules x JOIN courier_service_catalog k ON k.service_code = x.service_code AND k.is_active = 1) r ON r.tenant_id = t.id
+         LEFT JOIN partner_discount_schedule p ON p.courier_code = r.courier_code
+         WHERE t.status = 'active' AND t.id != ? GROUP BY t.id ORDER BY t.name LIMIT 500`,
+      )
+        .bind(DEMO_TENANT_ID)
+        .all<{ id: string }>(),
+      discountCounts(c.env.DB),
+    ])
+    return ok({
+      items: rows.results.map((x) => {
+        const causes = counts.tenants.get(x.id) ?? null
+        return { ...x, causes, perlu: causes ? workOf(causes) : 0 }
+      }),
+      counts: counts.causes,
+      work: counts.work,
+    })
   })
   r("GET", "/tarif/gerai/:tenantId", "owner_aal2", async (c) => ok(await listRules(c.env, c.req.param("tenantId") ?? "")))
   // `Verifikasi Ulang Diskon` (DEC-244): make the chosen gerai's rules (or every unverified rule) due now and run the
@@ -46,11 +61,18 @@ export function registerPricingAdmin(app: Hono<any>): void {
     if (!lim.allowed) throw new AppError(429, "RECHECK_RATE_LIMITED", "Tunggu sebentar sebelum verifikasi ulang.")
     const b = await body(c)
     const tenantId = typeof b.tenantId === "string" && b.tenantId ? b.tenantId : null
-    if (tenantId) await c.env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = ? WHERE tenant_id = ?").bind(now, tenantId).run()
-    else await c.env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = ? WHERE verification_state != 'sesuai'").bind(now).run()
+    if (tenantId) {
+      // The verifier reads active gerai only and never the demo gerai: say so, "0 layanan terbaca" would hide it.
+      const t = await c.env.DB.prepare("SELECT status FROM tenants WHERE id = ?").bind(tenantId).first<{ status: string }>()
+      if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
+      if (isDemoTenantId(tenantId)) throw new AppError(409, "DISCOUNT_NOT_READ", "Gerai Demo memakai data contoh, jadi diskonnya tidak dibaca dari Mengantar.")
+      if (t.status !== "active") throw new AppError(409, "DISCOUNT_NOT_READ", "Gerai ini tidak aktif, jadi diskonnya tidak dibaca dari Mengantar.")
+      await c.env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = ? WHERE tenant_id = ?").bind(now, tenantId).run()
+    } else await c.env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = ? WHERE verification_state != 'sesuai'").bind(now).run()
     const r = await runDiscountVerifier(c.env, now, tenantId ? 1 : 20, tenantId)
-    await auditStatement(c.env, { actorId: c.get("session").user.id, action: "pricing.discount_recheck", targetType: tenantId ? "tenant" : "platform", targetId: tenantId ?? undefined, tenantId, reason: "Verifikasi ulang diskon", metadata: r, now }).run()
-    return ok({ ...r, checkedAt: now })
+    await auditStatement(c.env, { actorId: c.get("session").user.id, action: "pricing.discount_recheck", targetType: tenantId ? "tenant" : "platform", targetId: tenantId ?? undefined, tenantId, reason: "Verifikasi ulang diskon", metadata: { tenants: r.tenants, observed: r.observed, unread: r.unread.length }, now }).run()
+    const counts = { tenants: r.tenants, observed: r.observed, checkedAt: now }
+    return ok(tenantId ? { ...counts, unread: r.unread.map(({ serviceCode, name, reason }) => ({ serviceCode, name, reason })) } : { ...counts, remaining: await verifierBacklog(c.env, now) })
   })
   // Pull & adopt actual per-expedition discounts directly from the tenant's connected Mengantar account.
   // Registered before `/:serviceCode` so Hono matches static action segments first.
@@ -70,14 +92,14 @@ export function registerPricingAdmin(app: Hono<any>): void {
     const rule = await updateRule(c.env, { tenantId: c.req.param("tenantId") ?? "", serviceCode: c.req.param("serviceCode") ?? "", assignedBps: b.assignedBps, cashbackBps: b.cashbackBps, actorId: c.get("session").user.id, reason: requireReason(b.reason), now: Date.now() })
     return ok(rule)
   })
-  r("GET", "/tarif/permintaan", "owner_aal2", async (c) => ok({ items: await requestList(c.env) }))
+  r("GET", "/tarif/permintaan", "owner_aal2", async (c) => ok(await requestList(c.env)))
   r("GET", "/tarif/permintaan.csv", "owner_aal2", async (c) => {
-    const csv = requestListCsv(await requestList(c.env))
+    const csv = requestListCsv((await requestList(c.env)).items)
     return new Response(csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": 'attachment; filename="permintaan-diskon-mengantar.csv"', "cache-control": "no-store" } })
   })
   r("POST", "/tarif/permintaan/tandai", "owner_recent", async (c) => {
     const b = await body(c)
-    return ok(await markRequested(c.env, { keys: b.keys as Array<{ tenantId: string; serviceCode: string }>, actorId: c.get("session").user.id, reason: requireReason(b.reason), now: Date.now() }))
+    return ok(await markRequested(c.env, { keys: b.keys as Array<{ tenantId: string; serviceCode: string }>, resend: b.resend === true, actorId: c.get("session").user.id, reason: requireReason(b.reason), now: Date.now() }))
   })
   r("GET", "/tarif/kebijakan", "owner_aal2", async (c) => {
     const [platform, bands, schedules, couriers, services, base] = await Promise.all([

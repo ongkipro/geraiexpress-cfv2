@@ -72,6 +72,7 @@ import {
   ticketCourier,
   ticketError,
   ticketHints,
+  ticketHealth,
   ticketTiming,
   upsertTicket,
   walkTickets,
@@ -325,6 +326,7 @@ export type TicketsValue =
 type TicketsError = FieldError & { retryAt?: number }
 
 
+export type ShippingReadiness = { pickup: boolean; pinpoint: boolean; dropshipper: "off" | "on" | "refused"; score: "on" | "off" | "unknown" }
 export type VaultRefusal = "TENANT_MISMATCH" | "TENANT_NOT_PROVISIONED" | "TENANT_NOT_READY"
 export type WebhookRefusal = VaultRefusal | VerifyFailure | "UNKNOWN_TOKEN"
 
@@ -1066,9 +1068,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * Uses 1 kg first; in live Mengantar also runs a cross-area hub probe if any service was unsupported intra-area,
    * and a 10 kg probe whenever cargo discount fields were absent at 1 kg.
    */
-  async observeRates(tenantId: string, areaId: string): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" }> {
+  async observeRates(tenantId: string, areaId: string): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR" }> {
     const first = await this.estimateRates(tenantId, { originId: areaId, destinationId: areaId, courier: "all", weightKg: 1 })
-    if (!first.ok) return { ok: false, refused: first.refused === "PROVIDER_ERROR" || first.refused === "KEY_REJECTED" ? "NO_KEY" : first.refused }
+    // Each refusal says something else to the operator: Mengantar that did not answer is not a missing key.
+    if (!first.ok) return { ok: false, refused: first.refused }
     const merged: Record<string, ObservedRate> = { ...first.value }
     const hasCargoGap = (rates: Record<string, ObservedRate>) =>
       Object.entries(rates).some(
@@ -2171,6 +2174,36 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: await publicClient(this.env, key.key, tenantId).returnsElsewhere(id).catch(() => null) }
   }
 
+  /**
+   * Super Admin Detail Gerai › `Kesiapan kirim`: why this gerai's orders may be refused, as states only (no address, no
+   * phone, no coordinates, no upstream call). `pickup` needs what `pickupFor` needs to register the address: area,
+   * street and phone.
+   */
+  async shippingReadiness(tenantId: string): Promise<VaultResult<ShippingReadiness>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const sql = this.ctx.storage.sql
+    const o = sql
+      .exec<{ pickup: number; pinpoint: number }>(
+        `SELECT mengantar_area_id IS NOT NULL AND COALESCE(street_address, '') != '' AND COALESCE(whatsapp, pic_phone, '') != '' AS pickup,
+                latitude IS NOT NULL AND longitude IS NOT NULL AS pinpoint
+         FROM tenant_outlets WHERE is_default = 1 LIMIT 1`,
+      )
+      .toArray()[0]
+    const ds = sql.exec<{ on: number; state: string | null }>("SELECT mengantar_dropshipper_sync AS \"on\", mengantar_dropshipper_state AS state FROM tenant_settings LIMIT 1").toArray()[0]
+    // Mengantar's newest answer about the receiver score; `limited` = the daily limit of a feature that is on.
+    const score = sql.exec<{ state: string }>("SELECT state FROM receiver_score_cache ORDER BY fetched_at DESC LIMIT 1").toArray()[0]?.state
+    return {
+      ok: true,
+      value: {
+        pickup: o?.pickup === 1,
+        pinpoint: o?.pinpoint === 1,
+        dropshipper: ds?.on !== 1 ? "off" : ds.state === "disabled" ? "refused" : "on",
+        score: score === undefined ? "unknown" : score === "forbidden" ? "off" : "on",
+      },
+    }
+  }
+
   /** Saved Mengantar dropshipper for a sender brand (cached on the contact by exact name|phone), or null. */
   private async dropshipperFor(tenantId: string, apiKey: string, senderId: string, name: string, phone: string): Promise<{ id: string; name: string; phone: string } | null> {
     const sql = this.ctx.storage.sql
@@ -2891,12 +2924,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: ticketBadge(this.ctx.storage.sql) }
   }
 
-  /** Super Admin Detail Gerai: mirror counts only (no messages, no amounts). */
-  async ticketCounts(tenantId: string): Promise<VaultResult<{ perlu_dibalas: number; diproses: number; selesai: number }>> {
+  /** Super Admin Detail Gerai: mirror counts and sync state only (no messages, no amounts, no upstream call). */
+  async ticketCounts(tenantId: string): Promise<VaultResult<{ perlu_dibalas: number; diproses: number; selesai: number } & ReturnType<typeof ticketHealth>>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const c = ticketCounts(this.ctx.storage.sql)
-    return { ok: true, value: { perlu_dibalas: c.perlu_dibalas, diproses: c.diproses, selesai: c.selesai } }
+    const sql = this.ctx.storage.sql
+    const c = ticketCounts(sql)
+    return { ok: true, value: { perlu_dibalas: c.perlu_dibalas, diproses: c.diproses, selesai: c.selesai, ...ticketHealth(sql, Boolean(readConnection(sql)?.encrypted_api_key)) } }
   }
 
   /**
