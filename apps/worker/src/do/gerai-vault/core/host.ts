@@ -65,4 +65,7 @@ export interface VaultHost {
   /** One running Mengantar call per `key`; whoever asks meanwhile gets the same answer. */
   shared(key: string, run: () => Promise<void>): Promise<void>
   waitUntil(work: Promise<unknown>): void
+  /** Takes the turn of this batch (null: it is yours, give it back in `dispatching`), or answers who has it now. */
+  takeTurn(by: "pay" | "cancel" | "read", batch: string): DispatchError | null
+  payUnpaid(tenantId: string, slug: string, actorId: string, now: number): Promise<IssueResult>
 }
