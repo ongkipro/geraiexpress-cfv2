@@ -117,9 +117,10 @@ export function FixRow({ batch, r, inline = false, onChange }: { batch: string; 
             choices={r.candidates.map((c) => ({ value: c.id, label: c.label }))}
           />
         </fieldset>
-      ) : r.area_id || r.errors.some((e) => e.startsWith("Kecamatan")) ? (
+      ) : (
+        // Always offered: a wrong district can also show up as another reason (`Kurir tidak melayani rute`).
         <AreaPicker label="Cari kecamatan tujuan" value={area} onChange={pickArea} />
-      ) : null}
+      )}
       <div className="grid gap-3 md:grid-cols-3">
         <Field><FieldLabel htmlFor={`fn${r.row_no}`}>Nama penerima</FieldLabel><Input id={`fn${r.row_no}`} maxLength={80} value={cells.name ?? ""} onChange={(e) => set("name", e.target.value)} /></Field>
         <Field><FieldLabel htmlFor={`fp${r.row_no}`}>No HP</FieldLabel><Input id={`fp${r.row_no}`} type="tel" inputMode="tel" maxLength={20} value={cells.phone ?? ""} onChange={(e) => set("phone", sanitizePhone(e.target.value))} /></Field>

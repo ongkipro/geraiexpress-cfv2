@@ -60,7 +60,7 @@ infra/partner-relay/*
 | `apps/worker/src/do/gerai-vault/*` | 31 |
 | `apps/web-app/src/*` | 11 |
 | `apps/web-app/src/routes/*` | 16 |
-| `apps/web-app/src/routes/kasir/*` | 17 |
+| `apps/web-app/src/routes/kasir/*` | 18 |
 | `apps/web-app/src/routes/kiriman/*` | 11 |
 | `apps/web-app/src/routes/pengaturan/*` | 11 |
 | `apps/web-app/src/components/*` | 9 |
@@ -275,6 +275,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 
 - [apps/web-app/src/routes/kasir](apps/web-app/src/routes/kasir): the counter; every screen a Kasir works in before a resi exists.
 - [apps/web-app/src/routes/kasir/index.tsx](apps/web-app/src/routes/kasir/index.tsx): `Kiriman Satuan`: sender, recipient, package, courier, then payment, print and WhatsApp proof on one screen.
+- [apps/web-app/src/routes/kasir/summary-panel.tsx](apps/web-app/src/routes/kasir/summary-panel.tsx): `Ringkasan & Pembayaran` of Kiriman Satuan: totals, payment method, cash and the submit button.
 - [apps/web-app/src/routes/kasir/party-step.tsx](apps/web-app/src/routes/kasir/party-step.tsx): sender and recipient step, with WhatsApp check and recipient risk.
 - [apps/web-app/src/routes/kasir/scan-box.tsx](apps/web-app/src/routes/kasir/scan-box.tsx): claim of a Kirim dari Rumah code by scan or typing.
 - [apps/web-app/src/routes/kasir/issued-panel.tsx](apps/web-app/src/routes/kasir/issued-panel.tsx): the result after issuing, and the step bar.

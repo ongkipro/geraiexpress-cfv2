@@ -92,3 +92,16 @@ and TASK-815.
 ## 10. Not reviewed by the second family
 
 The three fixes of section 9 and the split of the CI jobs. Each fix has a test that fails on the code before it.
+
+## 11. Second wave (`274a6f3b`..`68d5f538`, TASK-816 to TASK-822): APPROVE
+
+No P1 or P2. Reviewer: another model family than the implementer.
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| 1 | P3 | `Buat n Kiriman` did not ask the label preset, its quota, the shop name and the sender verification again, so it could create INVs that never issue | Fixed: the same check runs before any INV exists (`b5aa4ad7`) |
+| 2 | P3 | A page whose meta says `noindex` still sent `x-robots-tag: all` in production | Fixed: the header follows the page (`b5aa4ad7`) |
+| 3 | P3 | A wrong district that failed for another reason could not be corrected in the row | Fixed: the district picker is always offered |
+
+Not reviewed by the second family: these three fixes, the later vault steps and the route split of TASK-820 and TASK-821
+(moves, checked by the whole test suite), and TASK-823 (written by the reviewer's family, compared line by line by the implementer).

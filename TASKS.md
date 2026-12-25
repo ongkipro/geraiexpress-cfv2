@@ -139,7 +139,7 @@ Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290
 - **TASK-810 (one name `Situs Gerai` for the mini-site in every screen and guide, R1)** and **TASK-815 (a quote ends when
   the outlet moves to another pickup area, R3):** `2987d56a`.
 
-## Done 2026-12-25 (second wave, TASK-816 to TASK-822; built and checked locally, in no environment yet)
+## Done 2026-12-25 (second wave, TASK-816 to TASK-824; built and checked locally, in no environment yet)
 
 From three audits of the day (features, worker structure, supporting systems).
 
@@ -152,6 +152,9 @@ From three audits of the day (features, worker structure, supporting systems).
   one file per route group; code without a caller removed; the open payments are read once per Paket Massal view.
 - **TASK-821 (sign-in no longer downloads the counter, R1):** 419 to 250 KB of gzip JS on `/masuk` (`d91ffc55`).
 - **TASK-822 (visual round 6: one section kit, six largest screens in named sections, R2):** `411fc8c1`.
+- **TASK-823 (visual round 7: Mengantar settings, Kiriman list, Detail Kontak, Kasir and the batch page in sections; polish of
+  Paket Massal and `Pulihkan`, R2):** `5c6c729a`.
+- **TASK-824 (three P3 findings of the independent review of this wave, R3):** `b5aa4ad7` and the commit after TASK-823.
 
 ## Agent-ready
 

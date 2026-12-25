@@ -172,6 +172,8 @@ test("Paket Massal: preset label, perbaiki kecamatan kosong, ubah dan hapus bari
   await expect(page.getByRole("tab", { name: "Siap (3)" })).toBeVisible({ timeout: 30_000 })
   await expect(row("Budi Santoso").getByText("Ukuran harus panjang, lebar, tinggi 1–300 cm")).toBeVisible()
   await expect(row("Budi Santoso").getByText("Nilai barang tidak valid")).toBeVisible()
+  // The district can be corrected whatever the reason is.
+  await expect(row("Budi Santoso").getByLabel("Cari kecamatan tujuan")).toBeVisible()
   await row("Budi Santoso").getByLabel("Lebar (cm)").fill("10")
   await row("Budi Santoso").getByLabel("Tinggi (cm)").fill("5")
   await row("Budi Santoso").getByLabel("Nilai barang (Rp)").fill("100000")
