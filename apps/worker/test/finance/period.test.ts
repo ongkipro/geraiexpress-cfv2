@@ -166,6 +166,61 @@ describe("Keuangan period, pages and CSV", () => {
     for (const l of csv.slice(3)) expect(l).toContain(",Menunggu,")
   })
 
+  it("one month added up by hand gives the same figures on the page, the list, the CSV, Beranda and API v1", async () => {
+    const t = await seedConnected("uangtangan")
+    const at = Date.now() - 10 * DAY
+    // slug, mode, status, counter paid, due, packing, service, promo, debit, extra debit, COD credit, payable, paid out, margin → Laba Kas
+    type Inv = [string, string, string, string, number, number, number, number, number | null, number | null, number | null, number, number, number | null, number | null]
+    const invs: Inv[] = [
+      ["jjjjjj2", "none", "delivered", "paid", 20_000, 0, 0, 0, 15_500, null, null, 0, 0, 4_500, 4_500],
+      ["jjjjjj3", "none", "rts_in_transit", "paid", 20_000, 0, 0, 0, null, null, null, 0, 0, 4_500, null],
+      ["jjjjjj4", "none", "delivered", "unpaid", 20_000, 0, 0, 0, 15_500, null, null, 0, 0, 4_500, null],
+      ["jjjjjj5", "none", "delivered", "paid", 15_500, 0, 0, 0, 15_500, null, null, 0, 0, 0, 0],
+      ["jjjjjj6", "cod_all_in", "delivered", "paid", 0, 2_000, 1_000, 500, null, null, 80_000, 77_000, 30_000, 5_500, 5_500],
+      ["jjjjjj7", "cod_all_in", "delivered", "not_required", 0, 0, 0, 0, null, null, null, 50_000, 0, null, null],
+      ["jjjjjj8", "cod_all_in", "rts_returned_to_sender", "not_required", 0, 0, 0, 0, null, 9_000, null, 60_000, 0, 3_000, null],
+      ["jjjjjj9", "cod_all_in", "lost", "paid", 0, 0, 0, 0, null, null, 40_000, 38_000, 0, 2_000, 2_000],
+    ]
+    await sql(t, (s) => {
+      s.exec("UPDATE mengantar_connections SET synced_balance_idr = 200000")
+      invs.forEach(([slug, mode, status, paid, due, k, sv, v, debit, extra, credit, payable, out, margin], i) => {
+        issued(s, t.tenantId, slug, at - i * 1000)
+        s.exec(
+          `UPDATE shipments SET cod_fee_mode = ?, status = ?, counter_payment_status = ?, counter_due_idr = ?, packing_addon_idr = ?, counter_service_fee_idr = ?, promo_discount_idr = ?, provider_reconciled_cost_idr = ?,
+             reconciled_extra_adjustment_idr = ?, reconciled_provider_cod_credit_idr = ?, sender_cod_payable_idr = ?, sender_cod_paid_idr = ?, publish_shipping_idr = 20000, expected_provider_cod_credit_idr = 45000 WHERE slug = ?`,
+          mode, status, paid, due, k, sv, v, debit, extra, credit, payable, out, slug,
+        )
+        if (margin === null) return
+        s.exec(
+          `INSERT INTO quote_snapshots (id, tenant_id, shipment_slug, origin_area_id, destination_area_id, cod_fee_mode, actual_weight_gram, volumetric_divisor, billable_weight_gram, provider_weight_kg_text, courier_code, service_code, service_class, publish_shipping_idr, provider_net_shipping_idr,
+             effective_gerai_cost_idr, cod_fee_idr, cod_goods_amount_idr, cod_collection_total_idr, counter_due_idr, sender_cod_payable_idr, expected_provider_cod_credit_idr, estimated_margin_idr, quoted_at, expires_at)
+           VALUES ('q' || ?1, ?2, ?1, 'a', 'b', ?3, 1000, 6000, 1000, '1', 'JT', 'JT', 'regular', 20000, 15500, 15500, 0, 0, 0, 0, 0, 0, ?4, 1, 1)`,
+          slug, t.tenantId, mode, margin,
+        )
+        s.exec("UPDATE shipments SET quote_snapshot_id = 'q' || ?1 WHERE slug = ?1", slug)
+      })
+    })
+    const f = await data<{ summary: Record<string, unknown>; reserve: unknown[] }>(await appGet("/finance", t.cookie))
+    // Margin 4.500 x 3 + 0 + 5.500 + 3.000 + 2.000; Laba Kas 4.500 + 0 + 5.500 + 2.000.
+    // Owed: 77.000 - 30.000 + 50.000 + 38.000. Reserve: the one Non-COD return, 20.000 + 15.500.
+    const month = { estimated_margin_idr: 24_000, cash_profit_idr: 12_000 }
+    const now = { balance: 200_000, reserve: 35_500, safeBalance: 164_500, payableToSenders: 135_000, codWaiting: { count: 1, amount: 45_000 } }
+    expect(f.summary).toMatchObject({ ...month, ...now })
+    const list = await rows<{ slug: string; estimated_margin_idr: number | null; cash_profit_idr: number | null; cod_lost_label: string | null }>(t, "laba", "")
+    expect(list.items.map((r) => [r.slug, r.estimated_margin_idr, r.cash_profit_idr])).toEqual(invs.map((i) => [i[0], i[13], i[14]]))
+    expect(list.items.filter((r) => r.cod_lost_label).map((r) => r.slug)).toEqual(["jjjjjj8"])
+    const csv = (await csvLines(await appGet("/finance-export.csv?kind=laba", t.cookie))).slice(1).map((l) => l.replace(/"([^"]*)"/g, (_m, x: string) => x.replaceAll(",", ";")).split(","))
+    expect(csv.map((l) => [l[0], l[2], l[3], l[4]])).toEqual(
+      invs.map((i) => [`INV ${i[0].toUpperCase()}`, i[13] === null ? "" : String(i[13]), i[14] === null ? "" : String(i[14]), i[14] !== null ? "Cocok dengan Mengantar" : i[0] === "jjjjjj8" ? "Retur; COD tidak cair" : "Menunggu"]),
+    )
+    const dash = await data<{ data: { kpi: Record<string, unknown> } }>(await appGet("/dashboard?periode=30d", t.cookie))
+    // Waiting: the Non-COD return and the delivered COD without a credit. The unpaid INV is in `Belum dibayar`, not here.
+    expect(dash.data.kpi).toMatchObject({ ...month, cashProfitPending: 2, cashProfitReturned: 1, unpaidCount: 1, balance: { synced_balance_idr: 200_000, reserve_idr: 35_500, safe_balance_idr: 164_500 } })
+    const k = await data<{ token: string }>(await appPost("/api-keys", t.cookie, { name: "Laporan", scopes: ["finance:read"] }))
+    const v1 = await data<{ summary: unknown }>(await exports.default.fetch(`${APP}/api/v1/finance/summary`, { headers: { authorization: `Bearer ${k.token}` } }))
+    expect(v1.summary).toMatchObject({ ...month, ...now })
+  })
+
   it("CSV stops at 5,000 rows and says so in the header and the file name", async () => {
     const t = await seedConnected("uangpotong")
     await sql(t, (s) => s.exec("WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 5001) INSERT INTO mengantar_invoice_mirror (invoice_id, type, provider_created_at, raw_json, link_state, first_seen_at, last_seen_at) SELECT 'p' || i, 'typePayment', ? + i, '{}', 'linked', 1, 1 FROM n", Date.UTC(2026, 9, 15)))
@@ -211,7 +266,7 @@ describe("Keuangan period, pages and CSV", () => {
 })
 
 type Activity = {
-  people: Array<{ key: string; name: string; role: string | null; inv: number; cancelled: number; paid: Record<"tunai" | "qris" | "transfer" | "deposit", { count: number; idr: number }>; voids: { count: number; idr: number }; payouts: { count: number; idr: number } }>
+  people: Array<{ key: string; name: string; role: string | null; inv: number; cancelled: number; paid: Record<"tunai" | "qris" | "transfer" | "deposit", { count: number; idr: number }>; voids: { count: number; idr: number }; payouts: { count: number; idr: number }; payoutVoids: { count: number; idr: number } }>
   voids: Paged<{ id: string; kind: string; slug: string; at: number; name: string; amount_idr: number | null; method: string | null; reason: string | null }>
 }
 const activity = async (t: T, q = "") => data<Activity>(await appGet(`/finance/activity?${q}`, t.cookie))
@@ -234,8 +289,8 @@ describe("Aktivitas Anggota", () => {
     const a = await activity(t)
     const zero = { count: 0, idr: 0 }
     expect(a.people).toEqual([
-      { key: k.id, name: "Dewi Contoh", role: "cashier", inv: 1, cancelled: 0, paid: { tunai: { count: 1, idr: due }, qris: zero, transfer: zero, deposit: zero }, voids: zero, payouts: zero },
-      { key: t.userId, name: "Pemilik", role: "gerai_admin", inv: 0, cancelled: 1, paid: { tunai: zero, qris: zero, transfer: zero, deposit: zero }, voids: { count: 1, idr: due }, payouts: zero },
+      { key: k.id, name: "Dewi Contoh", role: "cashier", inv: 1, cancelled: 0, paid: { tunai: { count: 1, idr: due }, qris: zero, transfer: zero, deposit: zero }, voids: zero, payouts: zero, payoutVoids: zero },
+      { key: t.userId, name: "Pemilik", role: "gerai_admin", inv: 0, cancelled: 1, paid: { tunai: zero, qris: zero, transfer: zero, deposit: zero }, voids: { count: 1, idr: due }, payouts: zero, payoutVoids: zero },
     ])
     expect(a.voids.items.map(({ kind, slug: s, name, amount_idr, method, reason }) => ({ kind, s, name, amount_idr, method, reason }))).toEqual([
       { kind: "cancel", s: slug, name: "Pemilik", amount_idr: null, method: null, reason: "Pelanggan batal kirim" },
@@ -372,7 +427,7 @@ describe("COD owed and paid to senders", () => {
     expect((await pay(t, a, { op: "void", receiptId: id, reason: "Salah orang" }, "reverse-1")).status).toBe(200)
     expect((await finance(t)).codPaidOutToday).toEqual({ tunai: 0, transfer: 0 })
     const act = await activity(t)
-    expect(act.people).toMatchObject([{ key: t.userId, paid: { tunai: { count: 1, idr: 15_500 } }, payouts: { count: 1, idr: 150_000 }, voids: { count: 0, idr: 0 } }])
+    expect(act.people).toMatchObject([{ key: t.userId, paid: { tunai: { count: 1, idr: 15_500 } }, payouts: { count: 1, idr: 150_000 }, payoutVoids: { count: 1, idr: 150_000 }, voids: { count: 0, idr: 0 } }])
     expect(act.voids).toMatchObject({ total: 1, items: [{ kind: "void_sender_payout", slug: a, name: "Pemilik", amount_idr: 150_000, method: "tunai", reason: "Salah orang" }] })
   })
 
@@ -437,6 +492,12 @@ describe("Cetak Ulang & Buka Data Pengirim (IAM-05)", () => {
       log("lama", "label.reprint", "orang-lama", from + 1)
       for (let i = 0; i < 23; i++) log(`r${String((i * 7) % 23).padStart(2, "0")}`, "true_sender_reveal", t.userId, from + 5)
     })
+    // The intake at Meja Retur audits a reveal on every INV; only a masked one had a hidden sender to open.
+    await sql(t, (s) => {
+      for (const [id, preset] of [["polos", "standar_gerai"], ["samar", "dropship_toko"]] as const)
+        s.exec("INSERT INTO audit_logs (id, tenant_id, at, actor_type, actor_id, action, metadata_json) VALUES (?, ?, ?, 'user', ?, 'true_sender_reveal', ?)", id, t.tenantId, from - 2 * DAY, t.userId, JSON.stringify({ slug: "ggggggg", reason: "Meja Retur", preset }))
+    })
+    expect((await access(t, "dari=2026-09-29&sampai=2026-09-29")).items.map((x) => x.id)).toEqual(["samar"])
     const q = "dari=2026-10-01&sampai=2026-10-31"
     const [p1, p2] = [await access(t, `${q}&page=1`), await access(t, `${q}&page=2`)]
     expect(p1).toMatchObject({ total: 25, page: 1, pageSize: 20, totalPages: 2 })

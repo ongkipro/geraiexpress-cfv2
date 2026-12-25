@@ -39,7 +39,7 @@ interface Line { idx: number; slug: string | null; awb_number: string | null; co
 interface Profit { slug: string; issued_at: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; cod_lost_label: string | null; quote_drift: number }
 interface Paged<T> { items: T[]; total: number; page: number; pageSize: number; totalPages: number }
 interface Sum { count: number; idr: number }
-interface Person { key: string; name: string; role: "gerai_admin" | "cashier" | null; inv: number; cancelled: number; paid: Record<"tunai" | "qris" | "transfer" | "deposit", Sum>; voids: Sum; payouts: Sum }
+interface Person { key: string; name: string; role: "gerai_admin" | "cashier" | null; inv: number; cancelled: number; paid: Record<"tunai" | "qris" | "transfer" | "deposit", Sum>; voids: Sum; payouts: Sum; payoutVoids: Sum }
 interface Void { id: string; kind: "void_payment" | "cancel" | "void_sender_payout"; slug: string; at: number; name: string; amount_idr: number | null; method: string | null; reason: string | null }
 interface Activity { people: Person[]; voids: Paged<Void> }
 interface Access { id: string; at: number; name: string; slug: string; action: "label.reprint" | "label.proof_reprint" | "true_sender_reveal"; reason: string | null }
@@ -466,7 +466,7 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
   // Deposit is no longer a payment method; it shows only where old receipts still carry it.
   const methods = METHODS.filter(([m]) => m !== "deposit" || d.people.some((p) => p.paid.deposit.count))
   const who = (p: Person) => <span className="font-medium">{p.name}{p.role ? <span className="block text-xs font-normal text-muted-foreground">{ROLE_LABEL[p.role]}</span> : null}</span>
-  const paysOut = d.people.some((p) => p.payouts.count)
+  const paysOut = d.people.some((p) => p.payouts.count || p.payoutVoids.count)
   const what = (v: Void) => (v.kind === "cancel" ? "INV dibatalkan" : v.kind === "void_sender_payout" ? "Pencairan COD dibatalkan" : `Pembayaran${v.method ? ` ${METHOD_LABEL[v.method] ?? ""}` : ""} dibatalkan`)
   return (
     <div className={`flex min-w-0 flex-col gap-4 md:gap-5 ${fade(stale)}`} aria-busy={stale}>
@@ -481,7 +481,7 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
             { key: "nama", header: "Nama", cell: who, wrap: true },
             { key: "inv", header: "INV dibuat", align: "right", cell: (p) => count(p.inv) },
             ...methods.map(([m, label]) => ({ key: m, header: label, align: "right" as const, cell: (p: Person) => sum(p.paid[m]) })),
-            ...(paysOut ? [{ key: "cair", header: "COD dibayar ke pengirim", align: "right" as const, cell: (p: Person) => sum(p.payouts) }] : []),
+            ...(paysOut ? [{ key: "cair", header: "COD dibayar ke pengirim", align: "right" as const, cell: (p: Person) => <>{sum(p.payouts)}{p.payoutVoids.count ? <span className="block text-xs text-muted-foreground">{p.payoutVoids.count} kali dibatalkan</span> : null}</> }] : []),
             { key: "void", header: "Bayar dibatalkan", align: "right", cell: (p) => sum(p.voids) },
             { key: "batal", header: "INV dibatalkan", align: "right", cell: (p) => count(p.cancelled) },
           ]}
@@ -493,6 +493,7 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
                   ["INV dibuat", p.inv ? p.inv.toLocaleString("id-ID") : null],
                   ...methods.map(([m, label]) => [`${label} tercatat`, p.paid[m].count ? `${rp(p.paid[m].idr)} · ${p.paid[m].count} kali` : null]),
                   ["COD dibayar ke pengirim", p.payouts.count ? `${rp(p.payouts.idr)} · ${p.payouts.count} kali` : null],
+                  ["Pencairan COD dibatalkan", p.payoutVoids.count ? `${rp(p.payoutVoids.idr)} · ${p.payoutVoids.count} kali` : null],
                   ["Bayar dibatalkan", p.voids.count ? `${rp(p.voids.idr)} · ${p.voids.count} kali` : null],
                   ["INV dibatalkan", p.cancelled ? p.cancelled.toLocaleString("id-ID") : null],
                 ].map(([label, value]) => (value ? <div key={label} className="contents"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-medium">{value}</dd></div> : null))}

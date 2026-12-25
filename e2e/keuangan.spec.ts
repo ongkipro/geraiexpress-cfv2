@@ -146,6 +146,8 @@ test("Keuangan: utang COD, COD dibayar ke pengirim, COD retur, cetak ulang", asy
   const lost = await cod()
   await post("/dev/provider-status", { slug: lost, category: "RETURNED" })
   await post(`/shipments/${paid}/cod-payout`, { amountIdr: 50_000, method: "tunai" })
+  const wrong = (await post(`/shipments/${paid}/cod-payout`, { amountIdr: 10_000, method: "tunai" })) as unknown as { receipt: { id: string } }
+  await post(`/shipments/${paid}/cod-payout`, { op: "void", receiptId: wrong.receipt.id, reason: "Salah orang" })
   await post("/print", { slugs: [paid], format: "label_10x15_with_stub" })
   await post("/print", { slugs: [paid], format: "label_10x15_with_stub", reason: "Label sobek" })
 
@@ -181,6 +183,8 @@ test("Keuangan: utang COD, COD dibayar ke pengirim, COD retur, cetak ulang", asy
 
   await main.getByRole("link", { name: "Aktivitas Anggota" }).click()
   await expect(main.getByText("COD dibayar ke pengirim", { exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(main.getByText(isPhone(info) ? "Rp 10.000 · 1 kali" : "1 kali dibatalkan", { exact: true }).filter({ visible: true })).toBeVisible()
+  await expect(main.getByRole("region", { name: "Daftar pembatalan" }).getByText("Pencairan COD dibatalkan").filter({ visible: true })).toBeVisible()
   const log = main.getByRole("region", { name: "Cetak Ulang & Buka Data Pengirim" })
   await expect(log.getByText("Cetak ulang label").filter({ visible: true })).toBeVisible()
   await expect(log.getByText(/Label sobek/).filter({ visible: true })).toBeVisible()
