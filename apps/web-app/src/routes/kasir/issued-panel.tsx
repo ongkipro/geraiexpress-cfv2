@@ -160,4 +160,3 @@ export function KasirProgress({ steps }: { steps: Array<{ label: string; target:
     </nav>
   )
 }
-
