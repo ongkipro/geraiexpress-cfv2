@@ -58,6 +58,15 @@ const ms = (v: unknown): number | null => {
   return Number.isFinite(t) ? t : null
 }
 
+/** A cleared claim refund can be older than the claim that is written down now: it pays that claim at once. */
+export function payClaimFromMirror(sql: SqlStorage, slug: string, now: number): void {
+  const refunds = sql
+    .exec<{ id: string; description: string | null }>("SELECT m.invoice_id AS id, m.description FROM mengantar_invoice_mirror m WHERE m.type = 'typeRefund' AND m.status = 'statusCleared' AND EXISTS (SELECT 1 FROM mengantar_invoice_subitems si WHERE si.invoice_id = m.invoice_id AND si.shipment_slug = ?) ORDER BY m.provider_created_at, m.invoice_id", slug)
+    .toArray()
+  const paid = refunds.find((r) => refundKind(r.description) === "claim")
+  if (paid) markClaimPaid(sql, slug, paid.id, now)
+}
+
 /** Order number of a sub-item: Mengantar documents it in `description`; `ORDER_ID` is documented on refunds only. */
 const orderOf = (s: Raw): string | null => {
   const d = str(s.description, 60)

@@ -54,6 +54,8 @@ export function isReturnFinished(courier: string, e: { mapped: string | null; ca
 }
 
 export interface Anchors {
+  /** The newest thing known, also the issue of the resi: starts no window, only says when an undated claim may be given up. */
+  heardAt: number | null
   lastStatusAt: number | null
   lostAt: number | null
   pickedUpAt: number | null
@@ -69,6 +71,8 @@ export interface ClaimLimit {
   at: number | null
   /** From here the app refuses a new claim; null = it never does. */
   refuseAt: number | null
+  /** Where the app never refuses: from here the owner may give the claim up. Default `at`. */
+  closeAt?: number
   /** The parcel is on its way back and the window starts when it is returned. */
   waiting?: boolean
   note?: string
@@ -77,7 +81,7 @@ export interface ClaimLimit {
 }
 
 export const HOLIDAY_NOTE = "Hari libur nasional belum dihitung. Tanyakan ke Live Chat Mengantar."
-const JNE_RETURN_NOTE = "Batas dihitung sejak retur JNE dimulai, jadi bisa lebih panjang. Tanyakan ke Live Chat Mengantar."
+const RETURN_NOTE = "Batas dihitung sejak retur dimulai, jadi bisa lebih panjang. Tanyakan ke Live Chat Mengantar."
 const NO_LIMIT: ClaimLimit = { at: null, refuseAt: null }
 
 /** `start` plus `hours`, where WIB days in `off` do not count. */
@@ -94,17 +98,19 @@ export function addHours(start: number, hours: number, off: readonly number[] = 
   }
 }
 
-/** Where a `delivered_or_returned` window starts, and which of the two it is; `waiting` = the return is not finished. */
-function outcome(courier: string, a: Anchors): { at: number; returned: boolean } | "waiting" | null {
-  if (FINAL_RTS_COURIERS.includes(courier)) {
-    if (a.returnedAt !== null) return { at: a.returnedAt, returned: true }
-    const returning = a.returnStartedAt !== null && (a.deliveredAt === null || a.deliveredAt < a.returnStartedAt)
-    return a.deliveredAt === null || returning ? "waiting" : { at: a.deliveredAt, returned: false }
+/**
+ * Where a `delivered_or_returned` window starts, and which of the two it is; `waiting` = neither happened yet. `early`:
+ * only the start of the return is known, so the date can be too early and must not refuse. JNE has no reliable end of
+ * the return and always counts that way.
+ */
+function outcome(courier: string, a: Anchors): { at: number; returned: boolean; early?: boolean } | "waiting" {
+  const { deliveredAt, returnStartedAt, returnedAt } = a
+  const jne = courier === "JNE"
+  if (returnedAt !== null && !jne) return { at: Math.max(returnedAt, deliveredAt ?? returnedAt), returned: true }
+  if (returnStartedAt !== null && (jne || deliveredAt === null || deliveredAt < returnStartedAt)) {
+    return FINAL_RTS_COURIERS.includes(courier) ? "waiting" : { at: returnStartedAt, returned: true, early: true }
   }
-  if (courier === "JNE" && a.returnStartedAt !== null) return { at: a.returnStartedAt, returned: true }
-  const first = [a.deliveredAt, a.returnStartedAt, a.returnedAt].filter((t) => t !== null)
-  if (first.length) return { at: Math.min(...first), returned: Math.min(...first) !== a.deliveredAt }
-  return a.lastStatusAt === null ? null : { at: a.lastStatusAt, returned: true }
+  return deliveredAt === null ? "waiting" : { at: deliveredAt, returned: false }
 }
 
 /** Filing deadline of one claim kind, and when the app may refuse it. */
@@ -112,21 +118,24 @@ export function claimLimit(courier: string, kind: ClaimKind, a: Anchors): ClaimL
   const w = CLAIM_WINDOWS[courier]?.[kind]
   if (!w) return NO_LIMIT
   const note = w.note ? { note: w.note } : {}
+  // Without its own event a window has no date and refuses nothing; the owner may give it up after a whole window without news.
+  const longest = Math.max(w.hours, w.returnedHours ?? 0, w.refuseHours ?? 0)
+  const unknown: ClaimLimit = { ...NO_LIMIT, ...(a.heardAt === null ? {} : { closeAt: addHours(a.heardAt, longest, w.off) }), ...note }
   let start: number | null
   let hours = w.hours
-  let jneReturn = false
+  let early = false
   if (w.anchor === "delivered_or_returned") {
     const o = outcome(courier, a)
-    if (o === "waiting") return { ...NO_LIMIT, waiting: true, ...note }
-    start = o?.at ?? null
-    if (o?.returned) hours = w.returnedHours ?? w.hours
-    // JNE has no reliable end of the return: its first `RTS` can only be early, so it never refuses.
-    jneReturn = courier === "JNE" && !!o?.returned
-  } else start = w.anchor === "last_status" ? a.lastStatusAt : w.anchor === "lost_status" ? (a.lostAt ?? a.lastStatusAt) : a.pickedUpAt
-  if (start === null) return { ...NO_LIMIT, ...note }
+    if (o === "waiting") return { ...unknown, waiting: true }
+    start = o.at
+    if (o.returned) hours = w.returnedHours ?? w.hours
+    early = o.early === true
+  } else start = w.anchor === "last_status" ? a.lastStatusAt : w.anchor === "lost_status" ? a.lostAt : a.pickedUpAt
+  if (start === null) return unknown
   const at = addHours(start, hours, w.off)
-  if (w.off || jneReturn) return { at, refuseAt: null, lateNote: jneReturn ? JNE_RETURN_NOTE : HOLIDAY_NOTE, ...note }
-  return { at, refuseAt: w.refuseHours ? addHours(start, w.refuseHours) : at, ...note }
+  const last = w.refuseHours ? addHours(start, w.refuseHours) : at
+  if (w.off || early) return { at, refuseAt: null, ...(last === at ? {} : { closeAt: last }), lateNote: early ? RETURN_NOTE : HOLIDAY_NOTE, ...note }
+  return { at, refuseAt: last, ...note }
 }
 
 export const isRefused = (l: ClaimLimit, now: number): boolean => l.refuseAt !== null && l.refuseAt <= now
@@ -136,7 +145,7 @@ export interface Countdown {
   tone: "danger" | "warn" | "safe" | "muted"
   /** Certainly late: the app refuses a new claim. `Mungkin sudah lewat` is not expired. */
   expired: boolean
-  /** The owner may give the claim up: certainly late, or past the date of a window that never refuses (it would stay for good). */
+  /** The owner may give the claim up: certainly late, or past `closeAt` of a window that never refuses (it would stay for good). */
   closable: boolean
   note: string | null
 }
@@ -145,10 +154,11 @@ export interface Countdown {
 export function countdown(l: ClaimLimit, now: number): Countdown {
   const note = l.note ?? null
   if (isRefused(l, now)) return { label: "Kedaluwarsa", tone: "danger", expired: true, closable: true, note }
-  const open = { expired: false, closable: false, note }
+  const closeAt = l.closeAt ?? l.at
+  const open = { expired: false, closable: l.refuseAt === null && closeAt !== null && closeAt <= now, note }
   if (l.at === null) return { label: l.waiting ? "Batas dihitung setelah paket berstatus kembali." : "Batas tidak diketahui", tone: "muted", ...open }
   const left = l.at - now
-  if (left <= 0) return { label: "Mungkin sudah lewat", tone: "warn", expired: false, closable: l.refuseAt === null, note: note ?? l.lateNote ?? null }
+  if (left <= 0) return { label: "Mungkin sudah lewat", tone: "warn", ...open, note: note ?? l.lateNote ?? null }
   const hours = Math.floor(left / HOUR)
   if (hours < 48) return { label: `sisa ${Math.max(1, hours)} jam`, tone: hours < 24 ? "danger" : "warn", ...open }
   return { label: `sisa ${Math.floor(hours / 24)} hari`, tone: "safe", ...open }

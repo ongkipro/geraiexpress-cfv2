@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest"
-import { claimLimit, countdown, holdLimit, isReturnFinished, stuckBand, type Anchors } from "../src/claims"
+import { CLAIM_WINDOWS, claimLimit, countdown, holdLimit, isReturnFinished, stuckBand, type Anchors } from "../src/claims"
 
 const T = Date.UTC(2026, 10, 10, 3, 0)
 const H = 3600_000
 const D = 24 * H
 const at = (s: string) => Date.parse(`${s}:00+07:00`)
-const none: Anchors = { lastStatusAt: null, lostAt: null, pickedUpAt: null, deliveredAt: null, returnStartedAt: null, returnedAt: null }
+const none: Anchors = { heardAt: null, lastStatusAt: null, lostAt: null, pickedUpAt: null, deliveredAt: null, returnStartedAt: null, returnedAt: null }
 const limit = (courier: string, kind: "rusak" | "hilang" | "isi_kurang", a: Partial<Anchors>) => claimLimit(courier, kind, { ...none, ...a })
 
 describe("claim deadlines (Mengantar help 8140017)", () => {
@@ -16,14 +16,14 @@ describe("claim deadlines (Mengantar help 8140017)", () => {
   })
   it("SAP and Lion lost windows run from pickup; unknown courier or anchor → no date, never refused", () => {
     expect(limit("Sap", "hilang", { lastStatusAt: T, lostAt: T, pickedUpAt: T - D }).at).toBe(T + 59 * D)
-    expect(limit("lion", "hilang", { lastStatusAt: T, lostAt: T })).toEqual({ at: null, refuseAt: null })
+    expect(limit("lion", "hilang", { lastStatusAt: T, lostAt: T })).toMatchObject({ at: null, refuseAt: null })
     expect(limit("ninja", "hilang", { lastStatusAt: T, lostAt: T, pickedUpAt: T })).toEqual({ at: null, refuseAt: null })
   })
   it("SPX damage and contents: 7 days delivered, 14 days returned; a return in progress has no date yet", () => {
     for (const kind of ["rusak", "isi_kurang"] as const) {
       expect(limit("spx", kind, { deliveredAt: T })).toEqual({ at: T + 7 * D, refuseAt: T + 7 * D })
       expect(limit("spx", kind, { returnStartedAt: T - 8 * D, returnedAt: T })).toEqual({ at: T + 14 * D, refuseAt: T + 14 * D })
-      expect(limit("spx", kind, { lastStatusAt: T, returnStartedAt: T - 60 * D })).toEqual({ at: null, refuseAt: null, waiting: true })
+      expect(limit("spx", kind, { heardAt: T, returnStartedAt: T - 60 * D })).toEqual({ at: null, refuseAt: null, waiting: true, closeAt: T + 14 * D })
     }
     expect(countdown({ at: null, refuseAt: null, waiting: true }, T)).toMatchObject({ label: "Batas dihitung setelah paket berstatus kembali.", expired: false, closable: false })
   })
@@ -35,13 +35,64 @@ describe("claim deadlines (Mengantar help 8140017)", () => {
     expect(countdown(back, T + 90 * D)).toMatchObject({ label: "Mungkin sudah lewat", expired: false, closable: true })
   })
   it("J&T contents show 14 or 7 days with the 30-day note, and refuse only after 30", () => {
-    const back = limit("JT", "isi_kurang", { returnStartedAt: T })
+    const back = limit("JT", "isi_kurang", { returnStartedAt: T - 3 * D, returnedAt: T })
+    // Under way: the same 30 days before the row may be closed, but no refusal.
+    const running = limit("JT", "isi_kurang", { returnStartedAt: T })
+    expect([8, 30].map((n) => countdown(running, T + n * D)).map((c) => [c.label, c.expired, c.closable])).toEqual([["Mungkin sudah lewat", false, false], ["Mungkin sudah lewat", false, true]])
     expect(limit("JT", "isi_kurang", { deliveredAt: T })).toMatchObject({ at: T + 14 * D, refuseAt: T + 30 * D })
     expect(back).toMatchObject({ at: T + 7 * D, refuseAt: T + 30 * D })
     expect(countdown(back, T)).toMatchObject({ label: "sisa 7 hari", note: "Isi kosong atau kurang di J&T: sampai 30 hari" })
     // Between the two dates a claim for missing goods is still on time, so the row is not offered for closing.
     expect(countdown(back, T + 8 * D)).toMatchObject({ label: "Mungkin sudah lewat", expired: false, closable: false })
     expect(countdown(back, T + 30 * D)).toMatchObject({ label: "Kedaluwarsa", expired: true, closable: true })
+  })
+  it("a slow return: the window runs from its end; while it is only under way the start of the return warns and never refuses (F1)", () => {
+    const [start, back] = [T, T + 40 * D]
+    expect(limit("Sap", "isi_kurang", { returnStartedAt: start, returnedAt: back })).toEqual({ at: back + 48 * H, refuseAt: back + 48 * H })
+    expect(limit("JT", "isi_kurang", { returnStartedAt: start, returnedAt: back })).toMatchObject({ at: back + 7 * D, refuseAt: back + 30 * D })
+    expect(limit("SiCepat", "isi_kurang", { returnStartedAt: at("2026-12-01T10:00"), returnedAt: at("2026-12-07T10:00") }).at).toBe(at("2026-12-09T10:00"))
+    // A delivery before the return is no end of the return; one Mengantar reports after it moves the start later.
+    expect(limit("Sap", "isi_kurang", { deliveredAt: T - D, returnStartedAt: start, returnedAt: back }).at).toBe(back + 48 * H)
+    expect(limit("Sap", "isi_kurang", { returnStartedAt: start, returnedAt: back, deliveredAt: back + D }).refuseAt).toBe(back + D + 48 * H)
+    expect(limit("Sap", "isi_kurang", { returnStartedAt: start, deliveredAt: back }).refuseAt).toBe(back + 48 * H)
+    for (const c of ["Sap", "SiCepat", "JT"]) {
+      const running = limit(c, "isi_kurang", { deliveredAt: T - D, returnStartedAt: start, lastStatusAt: start })
+      expect([c, running.refuseAt]).toEqual([c, null])
+      expect(countdown(running, back)).toMatchObject({ label: "Mungkin sudah lewat", expired: false, closable: true })
+    }
+    expect(countdown(limit("Sap", "isi_kurang", { returnStartedAt: start }), back).note).toBe("Batas dihitung sejak retur dimulai, jadi bisa lebih panjang. Tanyakan ke Live Chat Mengantar.")
+  })
+  it("no delivery, return or loss report yet: no date and never refused; the owner may give it up after a whole window without news (F1, F4)", () => {
+    const quiet = { heardAt: T }
+    for (const [c, kind, days] of [["Sap", "isi_kurang", 2], ["JT", "isi_kurang", 30], ["JNE", "isi_kurang", 14], ["JT", "hilang", 3], ["JNE", "hilang", 7], ["anteraja", "hilang", 7], ["SiCepat", "hilang", 14], ["spx", "hilang", 14], ["lion", "hilang", 30]] as const) {
+      const l = limit(c, kind, quiet)
+      expect([c, kind, l.at, l.refuseAt]).toEqual([c, kind, null, null])
+      expect([c, kind, countdown(l, T + days * D - 1).closable]).toEqual([c, kind, false])
+      expect([c, kind, countdown(l, T + days * D)]).toEqual([c, kind, expect.objectContaining({ tone: "muted", expired: false, closable: true })])
+    }
+  })
+  it("every courier and kind: only its own event gives a date or a refusal, and whatever is known the row can be closed one day", () => {
+    const states: Record<string, Partial<Anchors>> = {
+      silent: {},
+      moving: { lastStatusAt: T, pickedUpAt: T },
+      delivered: { lastStatusAt: T, pickedUpAt: T, deliveredAt: T },
+      returning: { lastStatusAt: T, pickedUpAt: T, returnStartedAt: T },
+      returned: { lastStatusAt: T, pickedUpAt: T, returnStartedAt: T, returnedAt: T },
+      lost: { lastStatusAt: T, pickedUpAt: T, lostAt: T },
+    }
+    const refusing: Record<string, string[]> = { last_status: ["moving", "delivered", "returning", "returned", "lost"], lost_status: ["lost"], picked_up: ["moving", "delivered", "returning", "returned", "lost"], delivered_or_returned: ["delivered", "returned"] }
+    for (const [courier, kinds] of Object.entries(CLAIM_WINDOWS)) {
+      for (const [kind, w] of Object.entries(kinds)) {
+        const l = (name: string) => limit(courier, kind as "rusak", { heardAt: T, ...states[name] })
+        const refused = Object.keys(states).filter((s) => l(s).refuseAt !== null)
+        // JNE has no reliable end of the return, and a working-day window never refuses.
+        const allowed = w.off ? [] : courier === "JNE" && w.anchor === "delivered_or_returned" ? ["delivered"] : refusing[w.anchor]
+        expect([courier, kind, refused]).toEqual([courier, kind, allowed])
+        for (const s of Object.keys(states)) {
+          expect([courier, kind, s, countdown(l(s), T + D).closable, countdown(l(s), T + 120 * D).closable]).toEqual([courier, kind, s, false, true])
+        }
+      }
+    }
   })
   it("working days in WIB: iDexpress Friday 15.00 → Tuesday 15.00, SiCepat Saturday 15.00 → Tuesday 15.00; late only warns", () => {
     // 4 December 2026 is a Friday.

@@ -83,7 +83,7 @@ describe("refund kinds (TARIF-10, TIKET-02)", () => {
     expect((await csv(t, "mutasi")).slice(1).map((l) => l.split(",")[1])).toEqual(expect.arrayContaining(Object.values(label)))
   })
 
-  it("only a settled row fills `Jumlah Selesai`; expired, failed and waiting rows keep their amount in `Jumlah`", async () => {
+  it("only a `statusCleared` row fills `Jumlah Selesai`; expired, failed, waiting rows and one without a status keep their amount in `Jumlah`", async () => {
     const t = await checkoutGerai("belumselesai")
     inv("a-selesai", "typeAddBalance", 1)
     inv("b-kosong", "typeAddBalance", 2, { status: undefined })
@@ -93,7 +93,7 @@ describe("refund kinds (TARIF-10, TIKET-02)", () => {
     await sync(t)
     expect((await list(t)).items.map((r) => [r.invoice_id, r.settled, r.status_label]).reverse()).toEqual([
       ["a-selesai", true, "Selesai"],
-      ["b-kosong", true, "Selesai"],
+      ["b-kosong", false, "Tidak diketahui"],
       ["c-hangus", false, "Kedaluwarsa"],
       ["d-gagal", false, "Gagal"],
       ["e-tunggu", false, "Menunggu"],
@@ -102,7 +102,7 @@ describe("refund kinds (TARIF-10, TIKET-02)", () => {
     expect(head).toBe("Waktu (WIB),Jenis,Referensi,INV,Status,Pencocokan,Jumlah,Saldo,Jumlah Selesai")
     expect(lines.map((l) => l.split(",")).map((c) => [c[2], c[6], c[8]]).reverse()).toEqual([
       ["MGT-a-selesai", "20000", "20000"],
-      ["MGT-b-kosong", "20000", "20000"],
+      ["MGT-b-kosong", "20000", ""],
       ["MGT-c-hangus", "20000", ""],
       ["MGT-d-gagal", "-20000", ""],
       ["MGT-e-tunggu", "-20000", ""],
@@ -152,6 +152,22 @@ describe("Mutasi: jenis and rincian (TARIF-09)", () => {
     await sync(t)
     expect((await detail(t, "batal")).items).toMatchObject([{ slug: a.slug, awb_number: a.awb }])
     expect((await csv(t, "rincian"))[1]!.split(",")[5]).toBe(a.awb)
+  })
+
+  it("F6: a line without a resi shows the resi of its INV, a line with its own keeps it, and an order number is never shown as a resi", async () => {
+    const t = await checkoutGerai("resibaris")
+    const [a, b, c] = [await issued(t), await issued(t), await issued(t)]
+    inv("nomor", "typeRefund", 1, { description: "Goodwill credit", subItems: [{ ORDER_ID: a.order, amount: 20000 }] })
+    inv("sesuai", "typePayment", 2, { description: "Biaya penyesuaian berat", cnote_no: a.awb, subItems: [{ cnote_no: a.awb, amount: 1000 }, { cnote_no: b.awb, amount: 1000 }] })
+    inv("tanparesi", "typeRefund", 3, { description: `Return for deleted Non-COD order ${c.order} from batch B1` })
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE shipments SET awb_number = NULL WHERE slug = ?", c.slug))
+    await sync(t)
+    const resi = async (id: string) => (await detail(t, id)).items.map((x) => [x.slug, x.awb_number])
+    expect(await resi("nomor")).toEqual([[a.slug, a.awb]])
+    // Mengantar's own resi of the line stays, also where the adjustment is linked to one INV.
+    expect(await resi("sesuai")).toEqual([[a.slug, a.awb], [a.slug, b.awb]])
+    expect(await resi("tanparesi")).toEqual([[c.slug, null]])
+    expect((await csv(t, "rincian")).slice(1).map((l) => l.split(",")[5])).toEqual(["", a.awb, b.awb, a.awb])
   })
 
   it("the filter holds for the list, the count, both CSVs and only inside the period; the detail is paged", async () => {
