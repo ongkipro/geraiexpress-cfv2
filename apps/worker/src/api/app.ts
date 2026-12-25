@@ -1017,12 +1017,6 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return ok({ id: r.value.id }, 201)
   })
   r("GET", "/bulk/:batch", "app_member", "role", (c) => bulkView(c, batchParam(c)))
-  r("POST", "/bulk/:batch/recheck", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const id = batchParam(c)
-    c.executionCtx.waitUntil(enqueue(c.env, { kind: "check", tenant_id: m.tenantId, batch_id: id }))
-    return bulkView(c, id)
-  })
   r("POST", "/bulk/:batch/rows/:row", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const id = batchParam(c)
@@ -1926,19 +1920,6 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const r = await vaultFor(c.env, m.tenantId).devTicketAnswer(m.tenantId, String(b.ticketId ?? "").slice(0, 64), b.from === "EXPEDITION" ? "EXPEDITION" : "MENGANTAR", msg)
     if (!r.ok) return vaultErr(r)
     return ok(projectFor(m.role, { ticket: r.value }))
-  })
-
-  // Local only: add a synthetic notification to the caller's gerai (renders `/notifikasi` states).
-  r("POST", "/dev/notify", "app_member", "none", async (c) => {
-    if (c.env.GX_ENV !== "local") return fail(404, "NOT_FOUND", "Alamat tidak ditemukan.")
-    const b = await body(c)
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).addNotification(
-      m.tenantId,
-      { kind: "system", audience: b.audience === "owner" ? "owner" : "all", title: typeof b.title === "string" ? b.title : "Notifikasi contoh", body: typeof b.body === "string" ? b.body : null, link: typeof b.link === "string" ? b.link : null },
-      typeof b.at === "number" ? b.at : now(),
-    )
-    return ok(r, 201)
   })
 
   return app

@@ -7,7 +7,7 @@ import { normalizeSlug } from "@gx/domain/slug"
 import { allocateSlug, slugTaken, type SlugPurpose } from "./slug"
 import { readConnection, upsertConnection, viewOf, type ConnectionView, type OnboardingState } from "./connection"
 import { decryptString, encryptString } from "../../crypto/aead"
-import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt, type OutboxTopic } from "./core/outbox"
+import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt } from "./core/outbox"
 import { isReturnFinished } from "@gx/domain/claims"
 import { isLossReport, mapMengantarCategory, parseJakartaMinute, type ProviderStatus } from "@gx/domain/status"
 import { sha256Hex, timingSafeEqualStr } from "../../crypto"
@@ -579,14 +579,6 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     return { ok: true, value: allocateSlug(this.ctx.storage, purpose, Date.now()) }
-  }
-
-  /** Case-insensitive existence check (`INV 8K4M2P7`, `#8k4m2p7`, `8k4m2p7`). */
-  async slugExists(tenantId: string, input: string): Promise<VaultResult<boolean>> {
-    const refused = this.refusal(tenantId)
-    if (refused) return { ok: false, refused }
-    const slug = normalizeSlug(input)
-    return { ok: true, value: slug !== null && slugTaken(this.ctx.storage, slug) }
   }
 
   // ---- Mengantar connection (TASK-203) --------------------------------------------------------------------------
@@ -5630,15 +5622,6 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { hold: this.holdId(), schemaVersion: readSchemaState(this.ctx.storage).version, alarmAt: await this.ctx.storage.getAlarm(), report: kv.get<MergeReport>("restore_report") ?? null, unresolved: kv.get<UnresolvedInv[]>("restore_unresolved") ?? null }
   }
 
-  /** Test/ops probe of the fence (no key material leaves the object). */
-  async probeDispatchFence(tenantId: string, heldVersion?: number): Promise<VaultResult<{ allowed: boolean; version: number | null; reason: string | null }>> {
-    const refused = this.refusal(tenantId)
-    if (refused) return { ok: false, refused }
-    if (heldVersion !== undefined) return { ok: true, value: { allowed: this.keyVersionCurrent(heldVersion), version: heldVersion, reason: this.keyVersionCurrent(heldVersion) ? null : "STALE_KEY_VERSION" } }
-    const k = await this.keyForDispatch(tenantId)
-    return { ok: true, value: k.ok ? { allowed: true, version: k.version, reason: null } : { allowed: false, version: null, reason: k.refused } }
-  }
-
   private audit(tenantId: string, at: number, actorType: "user" | "system", actorId: string | null, action: string, meta: Record<string, unknown>): void {
     // `apikey:<id>` / `mcp:<id>` actors come from `/api/v1` and `/mcp` (spec 08 §5): recorded as their own actor type.
     const kind = actorId?.startsWith("apikey:") ? "api_key" : actorId?.startsWith("mcp:") ? "mcp_client" : actorType
@@ -5655,14 +5638,6 @@ export class GeraiVaultDO extends DurableObject<Env> {
     )
   }
 
-  /**
-   * Feature code calls this inside its own `transactionSync` together with the state change, then awaits
-   * `armOutbox()` before returning so the alarm exists even if the object is evicted right after the commit.
-   */
-  protected enqueue(topic: OutboxTopic, entityKey: string, version: number, payload: unknown, now: number = Date.now()): void {
-    enqueueOutbox(this.ctx.storage.sql, topic, entityKey, version, payload, now)
-  }
-
   /** Arms the single DO alarm at the earliest of the outbox and the named timers. */
   /** Absolute counters for yesterday and today (WIB) into the outbox → D1 `tenant_daily_stats` (version = push time). */
   private pushDailyStats(tenantId: string, now: number): void {
@@ -5674,7 +5649,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
     void tenantId
   }
 
-  /** After a state change: also re-push the daily counters within 5 minutes (debounced, never per event). */
+  /**
+   * After a state change: also re-push the daily counters within 5 minutes (debounced, never per event). Feature code
+   * calls `enqueueOutbox` inside its own `transactionSync`, then awaits this before returning, so the alarm exists even
+   * if the object is evicted right after the commit.
+   */
   protected async armOutbox(): Promise<void> {
     if (tableExists(this.ctx.storage, "vault_timers") && tableExists(this.ctx.storage, "cashier_shifts")) setTimer(this.ctx.storage.sql, "daily_stats", Date.now() + 300_000, "earliest")
     await this.armAlarm()
