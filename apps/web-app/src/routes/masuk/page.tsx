@@ -86,12 +86,9 @@ export function MasukPage() {
           </Button>
         </TurnstileAction>
         <SecurityStatus ts={ts} />
-        <div className="flex flex-col gap-1.5">
-          <Link to="/masuk/kode" state={{ loginEmail: email.trim() }} className={buttonVariants({ variant: "outline", size: "lg" })}>
-            Masuk dengan Kode Email
-          </Link>
-          <p className="text-center text-xs text-slate-500">Tanpa kata sandi: kami kirim kode 8 angka ke email Anda.</p>
-        </div>
+        <Link to="/masuk/kode" state={{ loginEmail: email.trim() }} className={buttonVariants({ variant: "outline", size: "lg" })}>
+          Masuk dengan Kode Email
+        </Link>
       </form>
     </AuthCard>
   )
