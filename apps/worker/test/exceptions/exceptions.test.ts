@@ -771,7 +771,9 @@ describe("Perlu Tindakan: paid without a resi, cancelled after handover (DESK-02
     expect(await slugs(t.cookie, `tab=semua&q=${unpaid}`)).toEqual([])
     // The owner's CSV has the row too, with an empty `Resi`.
     const csv = (await (await appGet(`/shipments-export.csv?q=${paid}`, t.cookie)).text()).split("\r\n")
-    expect([csv[0]!.split(",")[4], csv[1]!.split(",")[0], csv[1]!.split(",")[4], csv[2]]).toEqual(["Resi", `INV ${paid.toUpperCase()}`, "", ""])
+    const resi = csv[0]!.split(",").indexOf("Resi")
+    expect(resi).toBeGreaterThan(0)
+    expect([csv[1]!.split(",")[0], csv[1]!.split(",")[resi], csv[2]]).toEqual([`INV ${paid.toUpperCase()}`, "", ""])
     expect([(await rich(other.cookie, "perlu_tindakan")).rows, await slugs(other.cookie, `q=${paid}`)]).toEqual([[], []])
     // A Paket Massal batch that is still ready or issuing works through its own rows.
     const batch = (state: string) =>

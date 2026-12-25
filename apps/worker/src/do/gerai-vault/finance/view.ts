@@ -1,6 +1,7 @@
 // `/keuangan` read model (TASK-401, visual 06 §3, spec 02 §3.5/§4, spec 09). Owner only (the API refuses Kasir).
 // The two period lists (Mutasi, Laba per Kiriman) are in `lists.ts`. Estimasi Laba and Laba Kas are computed separately with the same predicates as the dashboard; never summed.
 import { resolvePreset, type Period } from "@gx/domain/period"
+import { ISSUED_WHERE } from "../listing"
 import { reserveOf, type ReserveRow } from "./reserve"
 
 export interface FinanceView {
@@ -71,7 +72,7 @@ export function financeView(sql: SqlStorage, now: number, period: Pick<Period, "
   const profit = sql
     .exec<{ est: number; cash: number }>(
       `SELECT SUM(q.estimated_margin_idr) AS est, SUM(${CASH_PROFIT_SQL}) AS cash FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
-       WHERE s.dispatch_state IN ('issued','provider_unpaid_hold') AND s.issued_at >= ? AND s.issued_at < ?`,
+       WHERE ${ISSUED_WHERE} AND s.issued_at >= ? AND s.issued_at < ?`,
       period.fromMs,
       period.toMs,
     )

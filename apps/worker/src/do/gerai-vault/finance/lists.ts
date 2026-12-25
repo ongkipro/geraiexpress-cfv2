@@ -1,7 +1,7 @@
 // `Mutasi Mengantar` and `Laba per Kiriman` (TASK-1225): rows of one WIB period, in numbered pages for the screen and
 // in one owner CSV. Owner only (the API refuses Kasir). Unknown money stays NULL / an empty cell, never 0.
 import type { Period } from "@gx/domain/period"
-import { cell, SENDER_COLUMNS, wib } from "../listing"
+import { cell, ISSUED_WHERE, SENDER_COLUMNS, wib } from "../listing"
 import { KNOWN_TYPES, refundKind, signedAmountIdr, type RefundKind } from "./index"
 import { CASH_PROFIT_SQL, COD_LOST_SQL, COD_LOST_STATUS_SQL, PAYABLE_WHERE } from "./view"
 
@@ -58,7 +58,7 @@ const SOURCE: Record<FinanceKind, { columns: string; from: string; order: string
   laba: {
     columns: `s.slug, s.issued_at, q.estimated_margin_idr, ${CASH_PROFIT_SQL} AS cash_profit_idr, CASE WHEN ${COD_LOST_SQL} THEN s.status END AS cod_lost, s.quote_drift`,
     from: `FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
-      WHERE s.dispatch_state IN ('issued','provider_unpaid_hold') AND s.issued_at >= ?1 AND s.issued_at < ?2`,
+      WHERE ${ISSUED_WHERE} AND s.issued_at >= ?1 AND s.issued_at < ?2`,
     order: "s.issued_at DESC, s.slug DESC",
   },
 }

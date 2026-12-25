@@ -6,9 +6,7 @@ import { CASH_PROFIT_SQL, COD_LOST_SQL } from "../do/gerai-vault/finance/view"
 import { reserveOf } from "../do/gerai-vault/finance/reserve"
 import { claimWork, NEEDS_ACTION_WHERE, stuckAgeCounts } from "../do/gerai-vault/exceptions"
 import { TICKET_CLAIM_OPEN_SQL } from "../do/gerai-vault/tickets"
-import { HOLD_WHERE, UNPAID_WHERE } from "../do/gerai-vault/listing"
-
-const ISSUED = "dispatch_state IN ('issued','provider_unpaid_hold') AND issued_at IS NOT NULL"
+import { HOLD_WHERE, ISSUED_WHERE as ISSUED, UNPAID_WHERE } from "../do/gerai-vault/listing"
 
 export interface OwnerDashboard {
   /** Any resi ever issued by this gerai, cancelled later or not — not period-bound. */
@@ -42,7 +40,7 @@ export interface OwnerDashboard {
 const n = (v: unknown) => (typeof v === "number" ? v : 0)
 
 function shipmentsIn(sql: SqlStorage, from: number, to: number): number {
-  return n(sql.exec<{ c: number }>(`SELECT COUNT(*) AS c FROM shipments WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, from, to).one().c)
+  return n(sql.exec<{ c: number }>(`SELECT COUNT(*) AS c FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, from, to).one().c)
 }
 
 function paidIn(sql: SqlStorage, from: number, to: number): Array<{ method: string; total: number }> {
@@ -58,19 +56,19 @@ function paidIn(sql: SqlStorage, from: number, to: number): Array<{ method: stri
 
 export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: number): OwnerDashboard {
   const shipments = shipmentsIn(sql, p.fromMs, p.toMs)
-  const split = sql.exec<{ cod: number; non: number }>(`SELECT SUM(cod_fee_mode != 'none') AS cod, SUM(cod_fee_mode = 'none') AS non FROM shipments WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, p.fromMs, p.toMs).one()
+  const split = sql.exec<{ cod: number; non: number }>(`SELECT SUM(cod_fee_mode != 'none') AS cod, SUM(cod_fee_mode = 'none') AS non FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, p.fromMs, p.toMs).one()
   const paid = paidIn(sql, p.fromMs, p.toMs)
   const byMethod = { qris: 0, tunai: 0, transfer: 0, deposit: 0 }
   for (const r of paid) if (r.method in byMethod) byMethod[r.method as keyof typeof byMethod] = n(r.total)
-  const unpaid = sql.exec<{ c: number; s: number }>(`SELECT COUNT(*) AS c, SUM(counter_due_idr) AS s FROM shipments WHERE ${ISSUED} AND counter_payment_status = 'unpaid' AND issued_at >= ? AND issued_at < ?`, p.fromMs, p.toMs).one()
+  const unpaid = sql.exec<{ c: number; s: number }>(`SELECT COUNT(*) AS c, SUM(counter_due_idr) AS s FROM shipments s WHERE ${ISSUED} AND counter_payment_status = 'unpaid' AND issued_at >= ? AND issued_at < ?`, p.fromMs, p.toMs).one()
   const est = sql
-    .exec<{ s: number }>(`SELECT SUM(q.estimated_margin_idr) AS s FROM shipments s JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE s.${ISSUED.replace(/ AND /g, " AND s.")} AND s.issued_at >= ? AND s.issued_at < ?`, p.fromMs, p.toMs)
+    .exec<{ s: number }>(`SELECT SUM(q.estimated_margin_idr) AS s FROM shipments s JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE ${ISSUED} AND s.issued_at >= ? AND s.issued_at < ?`, p.fromMs, p.toMs)
     .one()
   // Laba Kas (spec 02 §3.5): counter paid/not required AND provider side reconciled (`/invoices`, TASK-401).
   const cash = sql
     .exec<{ s: number; pending: number; returned: number }>(
       `SELECT SUM(${CASH_PROFIT_SQL}) AS s, SUM((${CASH_PROFIT_SQL}) IS NULL AND NOT ${COD_LOST_SQL}) AS pending, SUM(${COD_LOST_SQL}) AS returned
-       FROM shipments s WHERE s.dispatch_state IN ('issued','provider_unpaid_hold') AND s.issued_at IS NOT NULL AND s.counter_payment_status IN ('paid','not_required') AND s.issued_at >= ? AND s.issued_at < ?`,
+       FROM shipments s WHERE ${ISSUED} AND s.counter_payment_status IN ('paid','not_required') AND s.issued_at >= ? AND s.issued_at < ?`,
       p.fromMs,
       p.toMs,
     )
@@ -82,14 +80,14 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
   const balance = conn?.synced_balance_idr ?? null
 
   const buckets = new Map(bucketsOf(p).map((b) => [b, { bucket: b, nonCod: 0, cod: 0 }]))
-  for (const r of sql.exec<{ issued_at: number; cod_fee_mode: string }>(`SELECT issued_at, cod_fee_mode FROM shipments WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, p.fromMs, p.toMs)) {
+  for (const r of sql.exec<{ issued_at: number; cod_fee_mode: string }>(`SELECT issued_at, cod_fee_mode FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, p.fromMs, p.toMs)) {
     const b = buckets.get(bucketOf(p, r.issued_at))
     if (b) b[r.cod_fee_mode === "none" ? "nonCod" : "cod"]++
   }
 
   const recent = sql
     .exec<{ slug: string; courier_code: string; true_recipient_json: string | null; counter_due_idr: number; counter_payment_status: string; counter_payment_method: string | null; status: string; issued_at: number }>(
-      `SELECT slug, courier_code, true_recipient_json, counter_due_idr, counter_payment_status, counter_payment_method, status, issued_at FROM shipments WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ? ORDER BY issued_at DESC LIMIT 10`,
+      `SELECT slug, courier_code, true_recipient_json, counter_due_idr, counter_payment_status, counter_payment_method, status, issued_at FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ? ORDER BY issued_at DESC LIMIT 10`,
       p.fromMs,
       p.toMs,
     )
@@ -101,7 +99,7 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
       `SELECT s.courier_code AS courier, COUNT(*) AS shipments, SUM(s.status = 'delivered') AS delivered,
               SUM(s.status IN ('rts_in_transit','provider_returned','rts_at_gerai','rts_returned_to_sender')) AS rts, SUM(q.estimated_margin_idr) AS margin
        FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
-       WHERE s.dispatch_state IN ('issued','provider_unpaid_hold') AND s.issued_at >= ? AND s.issued_at < ? GROUP BY s.courier_code ORDER BY shipments DESC`,
+       WHERE ${ISSUED} AND s.issued_at >= ? AND s.issued_at < ? GROUP BY s.courier_code ORDER BY shipments DESC`,
       p.fromMs,
       p.toMs,
     )
@@ -111,14 +109,14 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
   const topSenders = sql
     .exec<{ id: string; name: string; brand: string | null; kind: string; c: number }>(
       `SELECT c.id, c.true_name AS name, c.display_brand_name AS brand, c.sender_kind AS kind, COUNT(*) AS c FROM shipments s JOIN sender_contacts c ON c.id = s.sender_contact_id
-       WHERE s.dispatch_state IN ('issued','provider_unpaid_hold') AND s.issued_at >= ? AND s.issued_at < ? GROUP BY c.id ORDER BY c DESC LIMIT 5`,
+       WHERE ${ISSUED} AND s.issued_at >= ? AND s.issued_at < ? GROUP BY c.id ORDER BY c DESC LIMIT 5`,
       p.fromMs,
       p.toMs,
     )
     .toArray()
     .map((r) => ({ id: r.id, name: r.brand ?? r.name, reseller: r.kind === "reseller_dropship", shipments: r.c }))
 
-  const sources = sql.exec<{ channel: string; shipments: number }>(`SELECT entry_channel AS channel, COUNT(*) AS shipments FROM shipments WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ? GROUP BY entry_channel ORDER BY shipments DESC`, p.fromMs, p.toMs).toArray()
+  const sources = sql.exec<{ channel: string; shipments: number }>(`SELECT entry_channel AS channel, COUNT(*) AS shipments FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ? GROUP BY entry_channel ORDER BY shipments DESC`, p.fromMs, p.toMs).toArray()
 
   return {
     hasIssued: sql.exec<{ x: number }>("SELECT EXISTS (SELECT 1 FROM shipments WHERE issued_at IS NOT NULL) AS x").one().x === 1,
@@ -189,7 +187,7 @@ export interface CounterHome {
 /** Kasir home (`Tugas Loket Hari Ini`): counts and tasks only — no money, profit, cost or balance (DEC-213). */
 export function counterHome(sql: SqlStorage, userId: string, today: Period, now: number): CounterHome {
   const shift = sql.exec<{ id: string; opened_at: number }>("SELECT id, opened_at FROM cashier_shifts WHERE cashier_user_id = ? AND state = 'open' LIMIT 1", userId).toArray()[0] ?? null
-  const t = sql.exec<{ c: number; u: number }>(`SELECT COUNT(*) AS c, SUM(counter_payment_status = 'unpaid') AS u FROM shipments WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, today.fromMs, today.toMs).one()
+  const t = sql.exec<{ c: number; u: number }>(`SELECT COUNT(*) AS c, SUM(counter_payment_status = 'unpaid') AS u FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, today.fromMs, today.toMs).one()
   const a = actionsOf(sql, now)
   const drafts = sql
     .exec<{ slug: string; recipient_contact_id: string | null; created_at: number }>("SELECT slug, recipient_contact_id, created_at FROM shipments WHERE dispatch_state = 'draft' AND created_at >= ? ORDER BY created_at DESC LIMIT 5", now - 2 * 86_400_000)
@@ -200,7 +198,7 @@ export function counterHome(sql: SqlStorage, userId: string, today: Period, now:
 
 /** Absolute per-WIB-day counters pushed to D1 `tenant_daily_stats` through the outbox (Super Admin, no PII). */
 export function dailyStatsOf(sql: SqlStorage, day: Period): { shipments: number; cod_shipments: number; counter_paid_idr: number; cancelled: number } {
-  const s = sql.exec<{ c: number; cod: number }>(`SELECT COUNT(*) AS c, SUM(cod_fee_mode != 'none') AS cod FROM shipments WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, day.fromMs, day.toMs).one()
+  const s = sql.exec<{ c: number; cod: number }>(`SELECT COUNT(*) AS c, SUM(cod_fee_mode != 'none') AS cod FROM shipments s WHERE ${ISSUED} AND issued_at >= ? AND issued_at < ?`, day.fromMs, day.toMs).one()
   const cancelled = sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM shipments WHERE dispatch_state = 'cancelled' AND cancelled_at >= ? AND cancelled_at < ?", day.fromMs, day.toMs).one()
   return { shipments: n(s.c), cod_shipments: n(s.cod), counter_paid_idr: paidIn(sql, day.fromMs, day.toMs).reduce((x, r) => x + n(r.total), 0), cancelled: n(cancelled.c) }
 }

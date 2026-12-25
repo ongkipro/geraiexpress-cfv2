@@ -197,6 +197,73 @@ describe("mini-site", () => {
     expect(await (await get(`${t.base}/`)).text()).toContain("<h1>Gerai Berkah Jaya</h1>")
   })
 
+  it("PRD-02: Draf QR lists a pre-booking before the counter saves it, once after, and only while it can be opened", async () => {
+    const t = await site("msdraf")
+    const other = await site("msdraflain")
+    type L = { items: Array<Record<string, unknown> & { slug: string }>; total: number; counts: Record<string, number>; nextCursor: string | null }
+    const tab = async (qs = "", cookie = t.cookie) => ((await (await appGet(`/shipments?tab=draf-qr${qs}`, cookie)).json()) as { data: L }).data
+    const seen = async (qs = "", cookie = t.cookie) => {
+      const l = await tab(qs, cookie)
+      expect(l.total).toBe(l.items.length)
+      expect(l.counts["draf-qr"]).toBe(l.items.length)
+      return l.items.map((r) => r.slug)
+    }
+    const book = async (o: Partial<typeof DRAFT> = {}) => /\/kirim\/([a-z0-9]{7})$/.exec((await postForm(`${t.base}/kirim`, { ...DRAFT, ...o })).headers.get("location")!)![1]!
+    const set = (sql: string, ...p: SqlStorageValue[]) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec(sql, ...p))
+    const DAY = 86_400_000
+
+    const slug = await book()
+    const row = (await tab()).items[0]!
+    expect(row).toMatchObject({ slug, sender: "Ibu Siti Nisa", sender_brand: "Toko Hijab Nisa", recipient: "Rina Kartika", recipient_area: DRAFT.recipientLabel, booking_weight_gram: 1000, booking_claimed_at: null, counter_due_idr: null, counter_payment_status: null, is_issued: 0 })
+    expect(row.booking_expires_at).toBeGreaterThan(Date.now())
+    expect(JSON.stringify(row)).not.toMatch(/0812|0857/)
+    for (const q of [slug, `INV ${slug.toUpperCase()}`, "siti nisa", "hijab", "KARTIKA", "0857-9999-8821", "081234567890"]) expect(await seen(`&q=${encodeURIComponent(q)}`), q).toEqual([slug])
+    expect(await seen("&q=tidakada")).toEqual([])
+    // Filters only an INV row can match, and the issued-only list, leave it out; so do `Semua`, the CSV and another gerai.
+    for (const qs of ["&kurir=JT", "&cetak=sudah", "&macet=2", "&terbit=1"]) expect(await seen(qs), qs).toEqual([])
+    expect(((await (await appGet("/shipments", t.cookie)).json()) as { data: L }).data).toMatchObject({ items: [], total: 0, counts: { semua: 0, "draf-qr": 1 } })
+    expect((await appGet("/shipments-export.csv?tab=draf-qr", t.cookie)).headers.get("x-rows")).toBe("0")
+    expect(await seen("", other.cookie)).toEqual([])
+
+    // Opened at the counter and left there, also after the quote was frozen: still listed, and it can be opened again.
+    const claim = ((await (await post(`/minisite-drafts/${slug}/claim`, t.cookie, {})).json()) as { data: { senderId: string; recipientId: string } }).data
+    expect((await tab()).items[0]).toMatchObject({ slug, booking_claimed_at: expect.any(Number) })
+    await post("/quotes/freeze", t.cookie, { slug, destinationAreaId: DEST, weightGram: 1000, mode: "none", serviceCode: "JT" })
+    expect(await seen()).toEqual([slug])
+    // Its 48 h no longer count; 7 days after it was opened it goes. The default period hides none of them.
+    await set("UPDATE minisite_drafts SET created_at = ?, expires_at = ?, claimed_at = ? WHERE slug = ?", Date.now() - 8.9 * DAY, Date.now() - 6.9 * DAY, Date.now() - 6.95 * DAY, slug)
+    expect(await seen()).toEqual([slug])
+    await set("UPDATE minisite_drafts SET claimed_at = ? WHERE slug = ?", Date.now() - 8 * DAY, slug)
+    expect(await seen()).toEqual([])
+    await set("UPDATE minisite_drafts SET claimed_at = ? WHERE slug = ?", Date.now(), slug)
+
+    // Parties saved: the INV row replaces the pre-booking, once.
+    expect((await post(`/shipments/${slug}/parties`, t.cookie, { senderId: claim.senderId, recipientId: claim.recipientId, content: "Pakaian", prohibitedAck: true })).status).toBe(200)
+    expect((await tab()).items).toMatchObject([{ slug, booking_expires_at: null, counter_payment_status: "unpaid" }])
+    expect(await seen()).toEqual([slug])
+
+    // Both kinds share one order and one set of pages.
+    const more = [await book(), await book({ recipientName: "Budi Contoh" })]
+    for (const [i, x] of more.entries()) await set("UPDATE minisite_drafts SET created_at = ? WHERE slug = ?", Date.now() - (2 - i) * 60_000, x)
+    await set("UPDATE shipments SET created_at = ? WHERE slug = ?", Date.now() - 90_000, slug)
+    const order = [more[1], slug, more[0]]
+    expect(await seen()).toEqual(order)
+    const paged: string[] = []
+    for (const page of [1, 2, 3]) paged.push(...(await tab(`&limit=1&page=${page}`)).items.map((r) => r.slug))
+    expect(paged).toEqual(order)
+    const byCursor: string[] = []
+    let cursor: string | null = ""
+    while (cursor !== null) {
+      const l: L = await tab(`&limit=1${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`)
+      byCursor.push(...l.items.map((r) => r.slug))
+      cursor = l.nextCursor
+    }
+    expect(byCursor).toEqual(order)
+    // Expired and never opened: gone.
+    await set("UPDATE minisite_drafts SET expires_at = ? WHERE slug = ?", Date.now() - 1, more[0]!)
+    expect(await seen()).toEqual([more[1], slug])
+  })
+
   it("expired draft refused at the counter and purged by the sweep; draft from another gerai not found", async () => {
     const t = await site("msbasi")
     const other = await site("mslain")

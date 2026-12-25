@@ -25,6 +25,7 @@ import { CourierResults, PackageFields, StepTitle, rp, useQuoteForm, type Mode, 
 import { AreaPicker, type Area } from "../../components/area-picker"
 import { RecentInvNote } from "../kiriman/recent-inv"
 import { PickupChip } from "./pickup-chip"
+import { rawParam } from "../../lib/utils"
 import { shareProofUrl } from "../../lib/share-proof"
 import { usePosConfig } from "../../lib/pos-config"
 import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
@@ -53,12 +54,17 @@ const newKey = () => crypto.randomUUID().replace(/-/g, "")
 const amountsOf = (c: QuoteCard) => [c.counterDueIdr, c.codCollectionTotalIdr, c.senderCodPayableIdr].join("|")
 
 /** `Pindai QR / buka INV`: a scanner types the QR URL or INV; a mini-site pre-booking prefills this screen (TASK-501). */
-function ScanBox({ onClaim, autoFocus = false }: { onClaim: (c: Claim) => void; autoFocus?: boolean }) {
+function ScanBox({ onClaim, initial = "", autoFocus = false }: { onClaim: (c: Claim) => void; initial?: string; autoFocus?: boolean }) {
   const navigate = useNavigate()
-  const [code, setCode] = useState("")
+  const [code, setCode] = useState(initial)
   const [msg, setMsg] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const inputRef = useRef<HTMLInputElement | null>(null)
+  const formRef = useRef<HTMLFormElement | null>(null)
+  // `Proses di Loket` in Draf QR (`/kasir?qr=<slug>`) opens the pre-booking as a scan of its QR would.
+  useEffect(() => {
+    if (initial) formRef.current?.requestSubmit()
+  }, [initial])
   useEffect(() => {
     if (autoFocus) inputRef.current?.focus()
   }, [autoFocus])
@@ -79,14 +85,14 @@ function ScanBox({ onClaim, autoFocus = false }: { onClaim: (c: Claim) => void; 
       onClaim(await api<Claim>(`/minisite-drafts/${slug}/claim`, { body: {} }))
     } catch (err) {
       // Not a pre-booking: maybe an existing INV of this gerai.
-      if (err instanceof ApiError && (err.body.code === "DRAFT_NOT_FOUND" || err.body.code === "DRAFT_ALREADY_USED")) await navigate({ to: "/kiriman/$slug", params: { slug } })
+      if (err instanceof ApiError && (err.body.code === "DRAFT_NOT_FOUND" || err.body.code === "DRAFT_ALREADY_USED")) await navigate({ to: "/kiriman/$slug", params: { slug }, replace: Boolean(initial) })
       else setMsg(err instanceof ApiError ? err.body.message : "Kode tidak bisa dibuka.")
     } finally {
       setPending(false)
     }
   }
   return (
-    <form onSubmit={go} className="flex min-w-[min(15rem,100%)] flex-1 flex-col gap-1 lg:flex-none" role="search">
+    <form ref={formRef} onSubmit={go} className="flex min-w-[min(15rem,100%)] flex-1 flex-col gap-1 lg:flex-none" role="search">
       <div className="flex items-center gap-1.5">
         <label className="relative min-w-0 flex-1 lg:w-72">
           <span className="sr-only">Pindai QR pelanggan atau ketik INV</span>
@@ -372,6 +378,8 @@ export function KasirPage() {
       displayButton={displayButton}
       onDisplay={setDisplayInput}
       onClaim={(c) => {
+        // `?qr=` follows the pre-booking on screen: a refresh must never bring back the one opened before it.
+        if (![null, c.slug].includes(rawParam("qr"))) void navigate({ to: "/kasir", search: { qr: c.slug } as never, replace: true })
         setClaim(c)
         setRound((n) => n + 1)
       }}
@@ -703,7 +711,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
       {/* Stacked header (TASK-730): beside the title the tools dropped a line once the pickup address loaded. */}
       <PageTitle className="flex-col items-stretch" title="Kiriman Satuan" description={<PickupChip outlet={pos?.outlet} owner={owner} loaded={pos !== null} />}>
         <div className="flex w-full flex-wrap items-start gap-2 lg:flex-nowrap">
-          <ScanBox onClaim={onClaim} autoFocus={q("scan") === "1"} />
+          <ScanBox onClaim={onClaim} initial={claim || prefill ? undefined : (rawParam("qr") ?? undefined)} autoFocus={q("scan") === "1"} />
           {displayButton}
         </div>
       </PageTitle>

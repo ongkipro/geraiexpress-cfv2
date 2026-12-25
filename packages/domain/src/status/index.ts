@@ -2,6 +2,8 @@
 // reduced to the maximum key (is_terminal, collected, minute_bucket, rank); custody is a monotone local maximum; the effective
 // status = combine(provider, custody). Both inputs are maxima, so arrival order and restarts never change the result.
 
+export * from "./labels"
+
 export type ProviderStatus = "ready_for_pickup" | "in_transit" | "undelivery_hold" | "rts_in_transit" | "provider_returned" | "cancelled" | "lost" | "delivered"
 export type CustodyStage = "none" | "handed_to_courier" | "rts_at_gerai" | "rts_returned_to_sender" | "cancelled_local"
 export type EffectiveStatus = ProviderStatus | "handed_to_courier" | "rts_at_gerai" | "rts_returned_to_sender" | "none"

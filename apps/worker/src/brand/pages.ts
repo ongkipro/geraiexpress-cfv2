@@ -420,7 +420,7 @@ const PILLARS: Pillar[] = [
     title: "Kas loket dan saldo Mengantar dicocokkan per resi",
     points: [
       "Kas loket dicatat terpisah dari mutasi akun Mengantar, lalu dicocokkan per nomor resi.",
-      "Saldo Aman menyisihkan cadangan ongkir retur untuk kiriman COD yang masih di perjalanan.",
+      "Saldo Aman menyisihkan cadangan ongkir untuk paket yang sedang diretur atau tertahan.",
       "Akun Kasir hanya menerima harga jual pelanggan; modal, diskon, dan laba khusus Pemilik.",
     ],
     visual: spec("Angka keuangan gerai", [
@@ -961,7 +961,7 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
     [
       ["Dari mana keuntungan pemilik gerai berasal?", "Pelanggan di loket membayar tarif pengiriman publik resmi sesuai struk, sedangkan saldo pengiriman gerai dipotong lebih hemat dengan diskon ongkir mitra sampai 25% (mengikuti ketentuan layanan aktif pada akun gerai). Selisih diskon tersebut—ditambah jasa packing bila ada—menjadi laba kotor loket Anda."],
       ["Bagaimana alur uang untuk paket COD (Bayar di Tempat)?", "Penerima membayar tagihan COD kepada kurir saat paket tiba. Biaya layanan COD dapat ditambahkan ke tagihan penerima atau dipotong dari hak pengirim, sesuai pilihan saat kiriman dibuat. Setelah paket berstatus Terkirim dan dana masuk ke mutasi akun Mengantar gerai, sistem mencocokkan nilai pencairan per nomor resi."],
-      ["Apa yang dimaksud dengan indikator Saldo Aman di menu Keuangan?", "Saldo Aman adalah saldo akun Mengantar dikurangi estimasi cadangan biaya ongkir pergi-pulang untuk kiriman COD yang masih dalam perjalanan, sehingga pemilik gerai tahu perkiraan dana yang bebas ditarik tanpa mengganggu operasional."],
+      ["Apa yang dimaksud dengan indikator Saldo Aman di menu Keuangan?", "Saldo Aman adalah saldo akun Mengantar dikurangi perkiraan ongkir pergi-pulang untuk paket yang sedang diretur atau tertahan, serta penyesuaian berat yang belum dipotong Mengantar, sehingga pemilik gerai tahu perkiraan dana yang bebas ditarik tanpa mengganggu operasional."],
       ["Apakah karyawan kasir saya bisa melihat besaran diskon modal dan saldo pemilik?", "Tidak bisa. Akun dengan peran Kasir disaring di tingkat server sehingga hanya menerima tarif publik pelanggan dan ringkasan pembayaran loket; angka modal, persentase diskon kurir, mutasi Mengantar, dan laba bersih khusus untuk akun Pemilik."],
     ],
   ],

@@ -26,7 +26,7 @@ import { checkAttachment, labelAuthors, parseCreate, parseReply, TICKET_COPY, TI
 import { CSV_KINDS, FINANCE_KINDS, isJenis, type Jenis } from "../do/gerai-vault/finance/lists"
 import { namedAccess, namedActivity, type ActivityMember } from "../do/gerai-vault/finance/activity"
 import { publicationSeq, type DisplayState } from "../do/gerai-vault/customer-display"
-import { STUCK_DAYS, TABS, type ListQuery, type Tab } from "../do/gerai-vault/listing"
+import { BACKLOG, STUCK_DAYS, TABS, type ListQuery, type Tab } from "../do/gerai-vault/listing"
 import type { RecipientInput, SenderInput } from "../do/gerai-vault/contacts"
 import { LOGO_MAX_BYTES, MEDIA_MAX_BYTES, MEDIA_PURPOSES, MEDIA_TYPES, mediaKeyFor, OWNER_MEDIA, QRIS_MAX_BYTES, signMediaUrl, sniffType, verifyMediaSignature, type MediaPurpose } from "../media"
 import { listCouriers, updateCourier } from "../couriers/catalog"
@@ -40,7 +40,7 @@ import { buildGeraiStatus, firstShipmentSteps } from "../status/gerai"
 import { platformHostOf } from "../host/lookup"
 import { changePassword, confirmEmailChange, confirmPassword, listSessions, requestEmailChange, revokeSessions, updateProfile } from "../auth/account"
 import { templateCsv } from "@gx/domain/bulk"
-import { periodFromParams, previousOf, resolveCustom, resolvePreset, type Period } from "@gx/domain/period"
+import { periodFromParams, previousOf, resolveCustom, resolvePreset, wibDay, type Period } from "@gx/domain/period"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { healRejectedKey } from "../do/gerai-vault/credentials/rotation"
 import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantId, isDemoTenantSlug } from "../demo/constants"
@@ -907,7 +907,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : null
     const rawLimit = Number(c.req.query("limit"))
     const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(200, Math.floor(rawLimit)) : page ? 20 : 50
-    return { tab, q: (c.req.query("q") ?? "").slice(0, 60), fromMs: period.fromMs, toMs: period.toMs, defaultPeriod: asked === null, courier, printed, cursor: c.req.query("cursor") ?? null, page, limit, stuckDays } satisfies ListQuery
+    return { tab, q: (c.req.query("q") ?? "").slice(0, 60), fromMs: period.fromMs, toMs: period.toMs, defaultPeriod: asked === null, courier, printed, cursor: c.req.query("cursor") ?? null, page, limit, stuckDays, issuedOnly: c.req.query("terbit") === "1" } satisfies ListQuery
   }
   r("GET", "/shipments", "app_member", "role", async (c) => {
     const m = c.get("membership")!
@@ -917,9 +917,11 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
   r("GET", "/shipments-export.csv", "app_owner", "none", async (c) => {
     const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).shipmentCsv(m.tenantId, listQuery(c))
+    const q = listQuery(c)
+    const r = await vaultFor(c.env, m.tenantId).shipmentCsv(m.tenantId, q)
     if (!r.ok) return vaultErr(r)
-    return new Response(r.value.csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="kiriman-${m.tenantSlug}.csv"`, "cache-control": "no-store", "x-rows": String(r.value.rows), "x-truncated": String(r.value.truncated) } })
+    const span = q.defaultPeriod && BACKLOG.has(q.tab) ? "semua-waktu" : `${wibDay(q.fromMs)}-${wibDay(q.toMs - 1)}`
+    return new Response(r.value.csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="kiriman-${m.tenantSlug}-${span}${r.value.truncated ? "-terpotong" : ""}.csv"`, "cache-control": "no-store", "x-rows": String(r.value.rows), "x-truncated": String(r.value.truncated) } })
   })
 
   // Owner Beranda until the first resi: what is ready, plus Mengantar's stored KYC outcome as information (no Partner
@@ -1865,7 +1867,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
         balance -= 10_000
         push({ _id: `dev-${tag}-${row.slug}`, inv_number: `INV-MGT-${row.slug.toUpperCase()}`, type: "typePayment", status: "statusCleared", amount: -10_000, balanceAmount: balance, createdAt: at(), description: "Payment for Non-COD batch", subItems: [{ cnote_no: row.awb_number, amount: -10_000 }] })
       } else {
-        const credit = row.cod_collection_total_idr - 10_000
+        const credit = (row.cod_collection_total_idr ?? 0) - 10_000
         balance += credit
         push({ _id: `dev-${tag}-${row.slug}`, inv_number: `INV-MGT-${row.slug.toUpperCase()}`, type: "typeReconciliation", status: "statusCleared", amount: credit, balanceAmount: balance, createdAt: at(), subItems: [{ cnote_no: row.awb_number, amount: credit }] })
       }
