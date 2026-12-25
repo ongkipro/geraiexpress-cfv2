@@ -2392,13 +2392,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /**
    * A new gerai name or WhatsApp number follows to the registered pickup address (couriers call that number). The PUT
-   * keeps the address id and whatever else is set on it; when it fails, the address is registered again on the next issue.
+   * keeps the address id and whatever else is set on it; when it fails or may not be sent (restricted seller), the address
+   * is registered again on the next issue.
    */
   private async syncPickupContact(tenantId: string, before: ReturnType<GeraiVaultDO["registeredContact"]>): Promise<void> {
     const o = this.registeredContact()
     if (!before || !o || !o.phone || !o.street || (o.name === before.name && o.pic === before.pic && o.phone === before.phone)) return
     try {
-      const key = await this.sellerKey(tenantId)
+      // A restricted seller's key changes nothing at Mengantar until the reconnect.
+      const key = this.restricted() ? null : await this.sellerKey(tenantId)
       if (!key) throw new Error("NO_KEY")
       await publicClient(this.env, key.key, tenantId).saveAddress({ _id: o.address_id, areaId: o.area_id, name: o.name, pic: o.pic, phone: o.phone, address: o.street })
     } catch {
@@ -2440,6 +2442,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async returnAddressOff(tenantId: string, actorId: string): Promise<{ ok: true; value: true } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
     const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
+    // It only counts for orders created afterwards, which a restricted seller has none of.
+    if (this.restricted()) return { ok: false, error: keyRefusal("KEY_REJECTED") }
     const id = this.registeredContact()?.address_id
     const key = id ? await this.sellerKey(tenantId) : null
     if (!id || !key) return { ok: false, error: { status: 409, code: "NO_PICKUP_ADDRESS", message: "Alamat jemput gerai belum terdaftar di Mengantar." } }

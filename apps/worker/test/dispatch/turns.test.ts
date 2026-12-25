@@ -391,6 +391,30 @@ describe("a seller Mengantar restricted", () => {
     expect(mockSeller.createCalls).toBe(0)
   })
 
+  it("a new WhatsApp number or an owner's return switch changes no address there; after the reconnect the address is registered with the new contact (F5)", async () => {
+    const t = await checkoutGerai("batasalamat")
+    const first = await readyInv(t)
+    expect(await answer(post(`/shipments/${first}/dispatch`, t.cookie, {}))).toMatchObject({ state: "issued" })
+    const address = async () => (await sql<{ a: string | null }>(t, "SELECT mengantar_address_id AS a FROM tenant_outlets WHERE is_default = 1"))[0]!.a
+    const old = await address()
+    expect(old).not.toBeNull()
+    await restrict(t)
+    mockLog.length = 0
+    expect(await answer(post("/settings/mengantar/return-address/off", t.cookie, {}))).toMatchObject({ status: 409, code: "KEY_REJECTED" })
+    expect(await sql(t, "SELECT 1 AS x FROM audit_logs WHERE action = 'mengantar.return_address_off'")).toEqual([])
+    const o = (await sql<{ name: string; area: string; street: string }>(t, "SELECT name, mengantar_area_id AS area, street_address AS street FROM tenant_outlets WHERE is_default = 1"))[0]!
+    const profile = { name: o.name, whatsapp: "081234560000", openingHours: "08.00–21.00", areaId: o.area, areaLabel: "Dago", street: o.street, postalCode: "40135" }
+    expect((await post("/settings/profile", t.cookie, profile)).status).toBe(200)
+    expect(mockLog.filter((c) => c.method !== "GET")).toEqual([])
+    expect(await address()).toBeNull()
+
+    await restrict(t, "connected")
+    const next = await readyInv(t)
+    expect(await answer(post(`/shipments/${next}/dispatch`, t.cookie, {}))).toMatchObject({ state: "issued" })
+    expect(mockLog.filter((c) => c.path === "/address" && c.method === "POST").map((c) => (c.body as { PICKUP_PIC_PHONE: string }).PICKUP_PIC_PHONE)).toEqual([expect.stringMatching(/81234560000$/)])
+    expect(await address()).not.toBe(old)
+  })
+
   it("parcels already at Mengantar are still read, polled and cancelled; an unknown issue is read back but never sent again", async () => {
     const t = await checkoutGerai("batasjalan")
     const issue = async () => {
