@@ -34,17 +34,25 @@ export async function handleDoMigrate(request: Request, env: Env): Promise<Respo
     return fail(409, "STALE_ISOLATE", `Isolate masih di v${TENANT_SCHEMA_VERSION}, menunggu v${expectVersion}.`)
   }
   const rows = await env.DB.prepare(
-    `SELECT t.id, v.schema_version AS d1_version, v.state AS d1_state, v.last_error AS d1_last_error FROM tenants t LEFT JOIN tenant_schema_versions v ON v.tenant_id = t.id
+    `SELECT t.id, v.schema_version AS d1_version, v.state AS d1_state, v.last_error AS d1_last_error,
+            EXISTS (SELECT 1 FROM tenant_restores r WHERE r.tenant_id = t.id AND r.state != 'released') AS restoring
+     FROM tenants t LEFT JOIN tenant_schema_versions v ON v.tenant_id = t.id
      WHERE t.status IN ('active','suspended','pending_review') AND t.id > ? ORDER BY t.id LIMIT ?`,
   )
     .bind(cursor, batch + 1)
-    .all<{ id: string; d1_version: number | null; d1_state: Progress | null; d1_last_error: string | null }>()
+    .all<{ id: string; d1_version: number | null; d1_state: Progress | null; d1_last_error: string | null; restoring: number }>()
   const page = rows.results.slice(0, batch)
   const nextCursor = rows.results.length > batch ? (page.at(-1)?.id ?? null) : null
   const report: string[] = []
   let migrated = 0
   let alreadyCurrent = 0
-  for (const { id, d1_version, d1_state, d1_last_error } of page) {
+  for (const { id, d1_version, d1_state, d1_last_error, restoring } of page) {
+    // An open restore owns its object (docs/runbooks/backups-and-restore.md): the restore and the first request after the
+    // release bring it to the current schema. A dry run reports the schema all the same: `roll-forward-check` counts its lines.
+    if (restoring && !dryRun) {
+      report.push(`${id}: skipped (restore open)`)
+      continue
+    }
     const stub = vaultFor(env, id)
     const state = await stub.schemaState()
     if (state.version > TENANT_SCHEMA_VERSION) {
@@ -82,6 +90,13 @@ export async function handleDoMigrate(request: Request, env: Env): Promise<Respo
       }
     } catch (e) {
       error = `RPC_FAILED: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300)
+    }
+    if (error === "TENANT_NOT_READY") {
+      // The hold came after the list above was read, or D1 did not answer the object. A healthy gerai upgrades itself on
+      // its next request, so this is not a failed migration.
+      await revertMigratingProgress(env, id, { version: state.version, updatedAt: migratingAt }, { version: d1_version, state: d1_state, lastError: d1_last_error })
+      report.push(`${id}: skipped (refused by the object: on hold, or a hold cannot be ruled out)`)
+      continue
     }
     if (isStaleRefusal(error)) {
       // FORWARD_ONLY: a concurrent lazy-upgrade on a newer isolate raced between schemaState() and migrate().

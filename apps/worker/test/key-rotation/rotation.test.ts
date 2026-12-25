@@ -178,6 +178,45 @@ describe("rotation fence (ADR-0004 §5)", () => {
     expect(await ob()).toEqual({ onboarding_state: "provider_restricted", last_error_code: "SEE_TENANT" })
   })
 
+  it("a restriction the object could not write to D1 reaches it with the next finance message; a reconnect meanwhile wins", async () => {
+    const t = await seedRotatable("rotd1mati")
+    const ob = () => env.DB.prepare("SELECT onboarding_state, last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(t.tenantId).first()
+    await env.DB.prepare("INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, seller_id, external_user_id, updated_at) VALUES (?1, 'sandbox', 'connected', ?2, ?1, 1)").bind(t.tenantId, t.sellerId).run()
+    /** The timer finds the restriction; `before` runs right before it is written to D1 (a throw = D1 down). */
+    const restrictedByTimer = async (before: (s: DurableObjectState) => Promise<unknown>) => {
+      mockFaults.regenerate = "timeout_before_apply"
+      mockFaults.apiKey = "timeout"
+      expect(await rotateSellerKey(env, { tenantId: t.tenantId, actorId: "sa", reason: "uji", now: Date.now() })).toMatchObject({ state: "unknown" })
+      mockFaults.apiKey = "API_KEY_DISABLED"
+      await runInDurableObject(t.vault, async (i: GeraiVaultDO, s) => {
+        const o = i as unknown as { env: Env }
+        const real = o.env
+        const DB = {
+          batch: env.DB.batch.bind(env.DB),
+          prepare: (q: string) => (q.includes("SET onboarding_state = 'provider_restricted'") ? { bind: (...a: unknown[]) => ({ run: async () => (await before(s), env.DB.prepare(q).bind(...a).run()) }) } : env.DB.prepare(q)),
+        }
+        o.env = new Proxy(real, { get: (e, k) => (k === "DB" ? DB : Reflect.get(e, k)) }) as Env
+        s.storage.sql.exec("UPDATE vault_timers SET due_at = 0 WHERE name = 'key_rotation_check'")
+        await i.runTimers()
+        o.env = real
+      })
+    }
+    await restrictedByTimer(() => Promise.reject(new Error("D1 down")))
+    expect(await conn(t.vault)).toMatchObject({ onboarding_state: "provider_restricted", rotation_state: "idle" })
+    expect(await ob()).toMatchObject({ onboarding_state: "connected" })
+    // D1 still says connected, so the 15-minute cron keeps asking for this gerai: no key read, no invoice read.
+    const reads = [mockSeller.keyReadCalls, mockSeller.invoiceCalls]
+    await consumeFinanceBatch({ queue: "gx-mengantar-finance-sync", messages: [{ body: { tenant_id: t.tenantId, trigger: "cron" }, ack: () => undefined, retry: () => expect.unreachable() }] } as unknown as MessageBatch<FinanceMessage>, env)
+    expect(await ob()).toMatchObject({ onboarding_state: "provider_restricted" })
+    expect([mockSeller.keyReadCalls, mockSeller.invoiceCalls]).toEqual(reads)
+
+    expect(await syncSellerKey(env, { tenantId: t.tenantId, actorId: "sa-1", actorType: "super_admin", reason: "uji", now: Date.now() })).toMatchObject({ state: "synced" })
+    expect(await ob()).toEqual({ onboarding_state: "connected", last_error_code: null })
+    // The reconnect ends (object first, then D1) while this older restriction is on its way to D1.
+    await restrictedByTimer(async (s) => void s.storage.sql.exec("UPDATE mengantar_connections SET onboarding_state = 'connected', key_version = key_version + 1"))
+    expect(await ob()).toEqual({ onboarding_state: "connected", last_error_code: null })
+  })
+
   it("timeout AND read-back timeout: stays fenced (unknown); a later alarm resolves it; a new rotation is refused meanwhile", async () => {
     const t = await seedRotatable("rot5")
     mockFaults.regenerate = "timeout_before_apply"

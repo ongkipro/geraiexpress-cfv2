@@ -16,7 +16,7 @@ export interface SchemaState {
 export type MigrateResult =
   | { ok: true; from: number; to: number; applied: number[] }
   | { ok: false; from: number; to: number; failedVersion: number; error: string }
-  | { ok: false; refused: "TENANT_MISMATCH" | "FORWARD_ONLY" | "UNKNOWN_TARGET" }
+  | { ok: false; refused: "TENANT_MISMATCH" | "TENANT_NOT_READY" | "FORWARD_ONLY" | "UNKNOWN_TARGET" }
 
 const META_DDL = `CREATE TABLE IF NOT EXISTS schema_version (
   id INTEGER PRIMARY KEY CHECK (id = 1),

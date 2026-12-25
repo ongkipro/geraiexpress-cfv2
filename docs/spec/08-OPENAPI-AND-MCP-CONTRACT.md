@@ -56,7 +56,7 @@
 | `GET / POST /api/v1/contacts/senders` | `contacts:*` | Manage `Kontak > Pengirim` (walk-in & reseller masking profiles). `wa_verified_*` is read-only over the API; changing `true_phone` clears it. The lists take `q`, `page` (from 1; a page past the end returns the last one) and `limit` (1–200, default 50). `area_id` always needs `area_label`, the `label` of the item chosen in `GET /areas`: it is printed as the district. A changed `area_id` without `postal_code` clears the old postal code. |
 | `GET / POST /api/v1/contacts/recipients` | `contacts:*` | Manage `Kontak > Penerima` + COD delivery/return stats. Same `page`, `limit`, `area_label` and postal code rules; `street`, `area_id` and `area_label` are required. |
 | `GET /api/v1/finance/summary` | `finance:read` | Read Dual-Book financial summary and synced Mengantar balance. Estimated and cash profit in summary cover the last 30 WIB days (`profit_period` `{ from, to, days }`); balance, reserve, COD waiting and debt to senders are the current state. `discrepancies` counts every open Selisih. |
-| `POST /api/v1/finance/sync` | `finance:sync` | Trigger rate-limited on-demand Mengantar `/invoices` sync. |
+| `POST /api/v1/finance/sync` | `finance:sync` | Trigger rate-limited on-demand Mengantar `/invoices` sync; `409 KEY_REJECTED` while Mengantar restricts the seller (spec 09 §3.2). |
 | `GET /api/v1/exceptions?bucket=` | `tracking:read` | One of the six `Kendala` buckets (`tidak_bergerak`, `gagal_antar`, `selisih_berat`, `bisa_klaim`, `bertentangan`, `perlu_tindakan` = not issued, outcome unknown, or cancelled by the courier while the order still exists at Mengantar) and the count of each. |
 
 ### Before a resi is issued
@@ -100,7 +100,7 @@ repeat with another key, another API key of the gerai, or `issue_paid_shipment` 
 | Call | Repeat after success | At the same time | After an error |
 |---|---|---|---|
 | `issue` | `200` with the current `state` and `awb`; no second order, no second cap reservation | `409 DISPATCH_IN_PROGRESS` or the `200` | Refused by Mengantar (`422`): nothing was created, so the same key may try again; if the courier refused an order that exists there, a repeat is `409 REFUSED_ORDER_OPEN` (cancel the INV at the counter). Unknown answer: read back first (ADR-0004) |
-| `pay-unpaid` | `200 { state: "issued", awb }`; Mengantar is not paid again | `409 PAY_IN_PROGRESS` or the `200` | `402`: this INV was not paid, so the same key may try again. Unknown answer: read back, never paid blindly |
+| `pay-unpaid` | `200 { state: "issued", awb }`; Mengantar is not paid again | `409 PAY_IN_PROGRESS` or the `200`; `409 CANCEL_IN_PROGRESS` while the counter cancels an INV of the same Mengantar batch | `402`: this INV was not paid, so the same key may try again. Unknown answer: read back, never paid blindly |
 | `bulk-imports/:id/commit` | `200` with the number of INVs the first commit created | Same as after success | `409`/`429`: nothing was created, so the same key may try again |
 
 `503 TENANT_NOT_READY` (the gerai's data is being updated) says nothing about the INV or batch: repeat the same call,

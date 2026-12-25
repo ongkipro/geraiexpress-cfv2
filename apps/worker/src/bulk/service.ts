@@ -75,18 +75,26 @@ export async function checkBatch(env: Env, tenantId: string, batchId: string, no
   if (!pending.ok) return { more: pending.refused === "TENANT_NOT_READY", checked: 0 }
   if (!pending.value) return { more: false, checked: 0 }
   const { codFeeMode, serviceCode, rows } = pending.value
-  if (!origin) {
-    for (const r of rows) await vault.bulkApplyCheck(tenantId, batchId, r.row_no, { kind: "needs_fix", errors: ["Titik jemput gerai belum diatur"] })
-    return { more: rows.length === CHECK_CHUNK, checked: rows.length }
-  }
   let checked = 0
+  let refused: string | null = null
+  // A result the object did not take (put on hold, not ready) leaves the row pending: the step stops there.
+  const apply = async (rowNo: number, check: RowCheck) => {
+    const r = await vault.bulkApplyCheck(tenantId, batchId, rowNo, check)
+    if (r.ok) checked++
+    else refused = r.refused
+    return r.ok
+  }
+  const stopped = () => ({ more: refused === "TENANT_NOT_READY", checked })
+  if (!origin) {
+    for (const r of rows) if (!(await apply(r.row_no, { kind: "needs_fix", errors: ["Titik jemput gerai belum diatur"] }))) return stopped()
+    return { more: rows.length === CHECK_CHUNK, checked }
+  }
   for (const r of rows) {
     let area: AreaItem | null = r.area_id ? { id: r.area_id, label: r.area_label ?? r.area_text ?? "", postalCode: r.postal_code } : null
     if (!area) {
       const m = await matchArea(env, r.area_text ?? "", r.postal_code)
       if (!m.ok) {
-        await vault.bulkApplyCheck(tenantId, batchId, r.row_no, { kind: "needs_fix", errors: [m.reason], candidates: m.candidates.map((c) => ({ id: c.id, label: c.label })) })
-        checked++
+        if (!(await apply(r.row_no, { kind: "needs_fix", errors: [m.reason], candidates: m.candidates.map((c) => ({ id: c.id, label: c.label })) }))) return stopped()
         continue
       }
       area = m.area
@@ -108,8 +116,7 @@ export async function checkBatch(env: Env, tenantId: string, batchId: string, no
       if (e instanceof AppError && (e.status === 429 || e.status === 502 || e.status === 503)) return { more: true, checked }
       check = { kind: "needs_fix", errors: [e instanceof AppError ? e.userMessage.replace(/\.$/, "") : "Ongkir tidak bisa dihitung"] }
     }
-    await vault.bulkApplyCheck(tenantId, batchId, r.row_no, check)
-    checked++
+    if (!(await apply(r.row_no, check))) return stopped()
   }
   return { more: rows.length === CHECK_CHUNK, checked }
 }
@@ -133,7 +140,8 @@ export async function consumeBulkBatch(batch: MessageBatch<BulkMessage>, env: En
       continue
     }
     // A gerai on hold for a restore refuses every step, and `retry()` would drop the batch after three: the step waits
-    // as a new message until the restore is released. Asked again after a step that ended: the hold may have ended it.
+    // as a new message until the restore is released. Asked again after a step that ended, moved nothing or threw: the
+    // hold may be the reason, and this may be the last retry.
     const waits = async () => {
       if (!(await openRestore(env.DB, m.tenant_id))) return false
       await env.BULK_QUEUE.send(m, { delaySeconds: 600 })
@@ -144,7 +152,7 @@ export async function consumeBulkBatch(batch: MessageBatch<BulkMessage>, env: En
       if (await waits()) continue
       if (m.kind === "check") {
         const r = await checkBatch(env, m.tenant_id, m.batch_id)
-        if (!r.more && (await waits())) continue
+        if ((!r.more || r.checked === 0) && (await waits())) continue
         if (r.more && r.checked === 0) msg.retry({ delaySeconds: 30 })
         else {
           if (r.more) await env.BULK_QUEUE.send(m, { delaySeconds: 1 })
@@ -152,19 +160,21 @@ export async function consumeBulkBatch(batch: MessageBatch<BulkMessage>, env: En
         }
       } else {
         const r = await vaultFor(env, m.tenant_id).bulkDispatch(m.tenant_id, m.batch_id, await platformOf(env, m.tenant_id))
-        if (!(r.ok && r.value.more) && (await waits())) continue
+        const moved = r.ok && r.value.issued + r.value.held + r.value.failed > 0
+        if (!(r.ok && r.value.more && moved) && (await waits())) continue
         // Mengantar refused the stored key: read the current one back (once per 6 h) and go on only with a new one. Any
         // other stop waits for the open batch screen, which asks for the step again.
         const healed = r.ok && r.value.stopped === "KEY_REJECTED" ? await healRejectedKey(env, m.tenant_id, Date.now()).catch(() => null) : null
         const keyChanged = typeof healed === "object" && healed?.state === "synced" && healed.changed
         // A busy answer counts per row, so it continues as a new message: `retry()` would drop the batch after three.
-        if (r.ok ? r.value.more && !r.value.busy && r.value.issued + r.value.held + r.value.failed === 0 : r.refused === "TENANT_NOT_READY") msg.retry({ delaySeconds: 30 })
+        if (r.ok ? r.value.more && !r.value.busy && !moved : r.refused === "TENANT_NOT_READY") msg.retry({ delaySeconds: 30 })
         else {
           if (r.ok && (r.value.more || keyChanged)) await env.BULK_QUEUE.send(m, { delaySeconds: r.value.more ? 30 : 1 })
           msg.ack()
         }
       }
     } catch (e) {
+      if (await waits().catch(() => false)) continue
       retryFailed(env, batch.queue, msg, 30, e)
     }
   }
