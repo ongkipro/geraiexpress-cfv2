@@ -181,3 +181,21 @@ describe("one batch, one thing at a time", () => {
     expect(await sql(t, "SELECT 1 AS x FROM dispatch_journal WHERE op = 'pay_unpaid'")).toEqual([])
   })
 })
+
+describe("a refused cancel that shows the order paid", () => {
+  it("leaves the paid fence: the batch is never paid a second time, and the read-back issues the AWB later", async () => {
+    const t = await checkoutGerai("batallunas")
+    const slug = await held(t)
+    // Paid in Mengantar's own dashboard; the AWB is still on its way.
+    Object.assign(orderOf(slug), { isPaid: true, cnote_no: null, status: "active" })
+    mockFaults.deleteOrder = "refused"
+    expect(await cancel(t, slug)).toMatchObject({ code: "CANCEL_REFUSED" })
+    expect(await ship(t, slug)).toMatchObject({ dispatch_state: "provider_unpaid_hold" })
+    expect(await pay(t, slug)).toMatchObject({ status: 409, code: "AWB_PENDING" })
+    expect(mockSeller.payUnpaidCalls).toBe(0)
+    expect(await sql(t, "SELECT 1 AS x FROM vault_timers WHERE name = 'finance_sync'")).toHaveLength(1)
+    orderOf(slug).cnote_no = "JT9999000556"
+    expect(await pay(t, slug)).toMatchObject({ state: "issued" })
+    expect(mockSeller.payUnpaidCalls).toBe(0)
+  })
+})

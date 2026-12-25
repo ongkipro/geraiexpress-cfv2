@@ -1649,6 +1649,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: { state: after?.dispatch_state ?? "draft", awb: after?.awb_number ?? null } }
   }
 
+  /** A read-back shows the held order paid, its AWB still pending: from now on its batch is only read back. */
+  private fencePaidBatch(slug: string, batch: string | null, at: number): void {
+    const sql = this.ctx.storage.sql
+    if (!batch || unresolvedBatchPay(sql, batch)) return
+    sql.exec(
+      `INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, result_json, error, created_at, updated_at)
+       VALUES (?, ?, 'pay_unpaid', 'unknown', ?, '{"accepted":true}', 'read back: paid, no AWB yet', ?, ?)`,
+      `gx-pay-${crypto.randomUUID()}`, slug, JSON.stringify({ batch_id: batch, readBackOnly: true, providerKey: null }), at, at,
+    )
+  }
+
   /** Gives back what one issue attempt claimed (masking slot, API daily cap) when no parcel will leave under it. */
   private releaseIssueClaims(slug: string, now: number): void {
     const sql = this.ctx.storage.sql
@@ -2005,6 +2016,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const seen = !s.awb_number ? outcomeOf(item!, s.mengantar_batch_object_id, item!.batch ?? null, cod) : null
       if (seen?.kind === "issued" || seen?.kind === "unpaid") recordOutcome(sql, slug, "", seen, latestQuote(sql, slug)?.cod_fee_idr ?? 0, at)
       else if (seen?.kind === "ambiguous" && cod && hold) recordOutcome(sql, slug, "", seen, 0, at)
+      else if (seen?.kind === "ambiguous" && hold && item!.isPaid === true) {
+        this.fencePaidBatch(slug, s.mengantar_batch_object_id, at)
+        this.scheduleFinanceSync(at)
+      }
       else if (seen?.kind === "rejected" && s.status !== "draft") this.recordRefused(slug, "", seen, at)
       else if (seen?.kind === "rejected") setDispatchStatus(sql, slug, "draft", at, { dispatch_state: "failed" })
       if (seen?.kind === "issued") this.scheduleFinanceSync(at)
@@ -2548,12 +2563,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         else if (o.kind === "unpaid") confirmedUnpaid.add(h.slug)
         else if (cod) recordOutcome(sql, h.slug, "", o, 0, at)
         // Paid at Mengantar, AWB still pending: recorded as an accepted payment, so no click and no later run pays it.
-        else if (item.isPaid === true && h.batch && !unresolvedBatchPay(sql, h.batch))
-          sql.exec(
-            `INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, result_json, error, created_at, updated_at)
-             VALUES (?, ?, 'pay_unpaid', 'unknown', ?, '{"accepted":true}', 'read back: paid, no AWB yet', ?, ?)`,
-            `gx-pay-${crypto.randomUUID()}`, h.slug, JSON.stringify({ batch_id: h.batch, readBackOnly: true, providerKey: null }), at, at,
-          )
+        else if (item.isPaid === true) this.fencePaidBatch(h.slug, h.batch, at)
       })
     }
     for (const h of heldRows) await readHeld(h)
