@@ -3,7 +3,7 @@
 import { env } from "cloudflare:workers"
 import { evictDurableObject, runDurableObjectAlarm, runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
-import { PartnerClient } from "@gx/mengantar-sdk"
+import { PartnerClient, partnerSignature } from "@gx/mengantar-sdk"
 import { sha256Hex } from "../../src/crypto"
 import { decryptString } from "../../src/crypto/aead"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
@@ -166,10 +166,14 @@ describe("rotation fence (ADR-0004 §5)", () => {
     await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE vault_timers SET due_at = 0 WHERE name = 'key_rotation_check'"))
     await runDurableObjectAlarm(t.vault)
     await expect.poll(ob, { timeout: 5000 }).toEqual({ onboarding_state: "provider_restricted", last_error_code: "API_KEY_DISABLED" })
+    // Nobody asked for this read-back: the console is told.
+    const alerts = async () => (await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = ?").bind(`seller_key_rejected.${t.tenantId}`).first<{ count: number }>())?.count ?? 0
+    await expect.poll(alerts, { timeout: 5000 }).toBe(1)
     // If that D1 write was lost, the heal levels it without asking Mengantar and never calls the gerai BYOK.
     await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected', last_error_code = NULL WHERE tenant_id = ?").bind(t.tenantId).run()
     const reads = mockSeller.keyReadCalls
-    expect(await healRejectedKey(env, t.tenantId, Date.now())).toEqual({ state: "restricted", code: "SEE_TENANT" })
+    expect(await healRejectedKey(env, t.tenantId, Date.now() + 31 * 60_000)).toEqual({ state: "restricted", code: "SEE_TENANT" })
+    expect(await alerts()).toBe(2)
     expect(mockSeller.keyReadCalls).toBe(reads)
     expect(await ob()).toEqual({ onboarding_state: "provider_restricted", last_error_code: "SEE_TENANT" })
   })
@@ -666,17 +670,19 @@ describe("scheduled self-heal of a stale seller key (Partner docs: fetch the cur
   })
 
   it("a stray line break around a deploy secret never reaches the signature", async () => {
-    const seen: string[] = []
+    const seen: Array<{ signature: string | null; expected: string }> = []
     const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_u, init) => {
-      seen.push(new Headers(init?.headers).get("partner-id") ?? "")
+      const h = new Headers(init?.headers)
+      seen.push({ signature: h.get("signature"), expected: await partnerSignature({ method: "POST", path: "/api/partner/v1/sellers/list", body: String(init?.body), timestamp: h.get("timestamp")!, secret: "rahasia" }) })
       return Response.json({ success: true, data: { sellers: [], total: 0 } })
     })
     try {
-      await (await resolvePartnerClient({ ...env, MENGANTAR_PARTNER_ORIGIN: "https://partner.invalid", MENGANTAR_PARTNER_ID: "pid\n", MENGANTAR_PARTNER_SECRET: "rahasia\n" } as unknown as Env, { bypassCache: true })).list()
+      await (await resolvePartnerClient({ ...env, MENGANTAR_PARTNER_ORIGIN: "https://partner.invalid", MENGANTAR_PARTNER_SECRET: "rahasia\n" } as unknown as Env, { bypassCache: true })).list()
     } finally {
       fetchSpy.mockRestore()
     }
-    expect(seen).toEqual(["pid"])
+    expect(seen).toHaveLength(1)
+    expect(seen[0]!.signature).toBe(seen[0]!.expected)
   })
 
   it("a Partner 3xx (wrong relay origin host) is an error, never followed, and alerts partner_api_redirect", async () => {

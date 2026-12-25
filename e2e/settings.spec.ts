@@ -350,7 +350,7 @@ test("Semua halaman ruang kerja terbuka tanpa error 'Ruang kerja tidak dapat dim
 
   // Beranda `Gagal diterbitkan` deep-link selects the `perlu_tindakan` bucket on Kendala.
   await page.goto(`${APP}/kiriman?tab=kendala&bucket=perlu_tindakan`, { waitUntil: "domcontentloaded" })
-  await expect(page.getByRole("button", { name: /Gagal Terbit \/ Diperiksa/ })).toHaveAttribute("aria-pressed", "true")
+  await expect(page.getByRole("button", { name: /Perlu Tindakan/ })).toHaveAttribute("aria-pressed", "true")
   expect(pageErrors).toEqual([])
 })
 

@@ -12,7 +12,7 @@ import { hit, lock } from "../../../auth/throttle"
 import { sha256Hex } from "../../../crypto"
 import { sendAlert } from "../../../telemetry/alerts"
 import { AppError } from "../../../http/envelope"
-import { resolvePartnerClient } from "../../../mengantar/factory"
+import { alertRestricted, resolvePartnerClient } from "../../../mengantar/factory"
 import type { PartnerClient } from "@gx/mengantar-sdk"
 import { quotaFor } from "../../partner-quota"
 import { vaultFor } from "../stub"
@@ -253,7 +253,9 @@ export async function healRejectedKey(env: Env, tenantId: string, now: number): 
   if (held === "provider_restricted") {
     // Already restricted in the tenant object and only the D1 copy is behind: level it, never ask Mengantar again.
     const levelled = await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'provider_restricted', last_error_code = COALESCE(last_error_code, 'SEE_TENANT'), updated_at = ? WHERE tenant_id = ? AND onboarding_state = 'connected' RETURNING last_error_code").bind(now, tenantId).first<{ last_error_code: string }>()
-    return levelled ? { state: "restricted", code: levelled.last_error_code } : "skipped"
+    if (!levelled) return "skipped"
+    await alertRestricted(env, tenantId, levelled.last_error_code, now)
+    return { state: "restricted", code: levelled.last_error_code }
   }
   const slot = `key-heal:${tenantId}`
   if (!(await hit(env.DB, `key-heal-gap:${tenantId}`, 1, KEY_HEAL_RETRY_MS, now)).allowed) return "skipped"

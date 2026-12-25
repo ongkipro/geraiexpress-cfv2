@@ -324,7 +324,7 @@ export function PengaturanMengantarPage() {
           text:
             res.result.code === "RATE_LIMITED"
               ? `Batas panggilan Mengantar tercapai. Coba lagi dalam ${res.result.retryAfterSeconds ?? 60} detik.`
-              : SYNC_NEEDS_SUPPORT.has(res.result.code) || res.result.code.startsWith("HTTP_3")
+              : SYNC_NEEDS_SUPPORT.has(res.result.code) || /^(HTTP_3|relay_)/.test(res.result.code)
                 ? "API key belum bisa diambil dan mengulang tidak akan membantu. Hubungi bantuan@geraiexpress.com."
                 : "Mengantar belum menjawab permintaan API key. Coba lagi beberapa menit lagi.",
         })

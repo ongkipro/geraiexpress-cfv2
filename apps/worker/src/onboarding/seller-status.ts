@@ -59,18 +59,16 @@ export async function refreshSellerVerification(env: Env, now: number, wait: (ms
   let sellers = 0
   let stopped: string | null = "max_pages"
   for (let page = 1; page <= MAX_PAGES; page++) {
-    // The clock of this call, not of the run: each call counts in the minute Mengantar sees it.
-    const read = async (at: number) => {
-      const q = await quotaFor(env).reserve("call", at)
+    // The clock of this call, not of the run: after a wait, it counts in the minute Mengantar sees it.
+    const read = async () => {
+      const q = await quotaFor(env).reserve("call")
       if (!q.ok) return { kind: "error" as const, code: "RATE_LIMITED", retryAfterSeconds: q.retryAfterSeconds }
       return client.list({ page, size: 200 }).catch(() => ({ kind: "thrown" as const }))
     }
-    const at = Date.now()
-    let r = await read(at)
+    let r = await read()
     if (r.kind === "maybe_sent" || (r.kind === "error" && r.code === "RATE_LIMITED")) {
-      const ms = r.kind === "error" ? Math.min(60, r.retryAfterSeconds ?? 60) * 1000 : 5_000
-      await wait(ms)
-      r = await read(Math.max(Date.now(), at + ms))
+      await wait(r.kind === "error" ? Math.min(60, r.retryAfterSeconds ?? 60) * 1000 : 5_000)
+      r = await read()
     }
     if (r.kind !== "ok") {
       stopped = r.kind === "error" ? r.code : r.kind
