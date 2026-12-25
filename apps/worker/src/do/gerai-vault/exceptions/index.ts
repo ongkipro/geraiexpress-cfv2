@@ -124,20 +124,22 @@ function weightAppealOf(sql: SqlStorage, s: Ship, now: number): WeightAppeal {
 }
 
 type ClaimRow = { id: string; status: string; kind: ClaimKind; deadline_at: number | null; paid_invoice_id: string | null }
-const DECIDED = ["rejected", "paid"]
 const UNSUBMITTED = ["draft", "expired"]
 
 /**
  * What the INV can be claimed for, the kind that still needs work first: lost → `hilang`; damaged at Meja Retur →
- * `rusak`; opened → the kind already filed, else both; then any claim opened by hand. Without open work, its newest claim.
+ * `rusak`; opened → the kind already filed, else both; then any claim opened by hand. Without open work, its newest
+ * claim. A paid claim settles the INV, a rejected one only its own kind.
  */
 function claimKindsOf(sql: SqlStorage, s: Ship, claims: ClaimRow[]): ClaimKind[] {
-  const decided = (k: ClaimKind) => claims.some((c) => c.kind === k && DECIDED.includes(c.status))
+  const paid = claims.find((c) => c.status === "paid")
+  if (paid) return [paid.kind]
+  const decided = (k: ClaimKind) => claims.some((c) => c.kind === k && c.status === "rejected")
   if (s.lost && !decided("hilang")) return ["hilang"]
   const intake = sql.exec<{ condition: string }>("SELECT condition FROM return_intakes WHERE slug = ?", s.slug).toArray()[0]?.condition
   if (intake === "penyok_rusak" && !decided("rusak")) return ["rusak"]
   if (intake === "terbuka" && !claims.some((c) => c.kind !== "hilang")) return ["isi_kurang", "rusak"]
-  const open = claims.find((c) => !DECIDED.includes(c.status)) ?? claims[0]
+  const open = claims.find((c) => c.status !== "rejected") ?? claims[0]
   return open ? [open.kind] : []
 }
 
@@ -157,14 +159,16 @@ function claimStateOf(sql: SqlStorage, s: Ship, now: number): ClaimState {
 }
 
 /**
- * `Bisa Klaim` holds open work only: lost, a damaged or opened return, or a claim opened by hand. A result closes its own
- * kind (a rejected `rusak` never hides a later `hilang`); a ticket Mengantar decided closes the INV. An expired claim
- * stays until the owner closes it: Mengantar still accepts a late one.
+ * `Bisa Klaim` holds open work only: lost, a damaged or opened return, or a claim opened by hand. A rejected claim closes
+ * its own kind (a rejected `rusak` never hides a later `hilang`). A paid one settles the INV, because Mengantar's refund
+ * names the resi and never the kind; so does a ticket it decided. An expired claim stays until the owner closes it:
+ * Mengantar still accepts a late one.
  */
-const claimDecided = (kinds: string) => `EXISTS (SELECT 1 FROM shipment_claims k WHERE k.shipment_slug = s.slug AND k.status IN (${quoted(DECIDED)}) AND ${kinds})`
-const CLAIMABLE = `((${LOST} AND NOT ${claimDecided("k.kind = 'hilang'")})
-    OR EXISTS (SELECT 1 FROM return_intakes i WHERE i.slug = s.slug AND i.condition != 'baik' AND NOT ${claimDecided("(k.kind = 'rusak' OR (k.kind = 'isi_kurang' AND i.condition = 'terbuka'))")})
-    OR EXISTS (SELECT 1 FROM shipment_claims k WHERE k.shipment_slug = s.slug AND k.status NOT IN (${quoted(DECIDED)})))
+const hasClaim = (which: string) => `EXISTS (SELECT 1 FROM shipment_claims k WHERE k.shipment_slug = s.slug AND ${which})`
+const CLAIMABLE = `((${LOST} AND NOT ${hasClaim("k.status = 'rejected' AND k.kind = 'hilang'")})
+    OR EXISTS (SELECT 1 FROM return_intakes i WHERE i.slug = s.slug AND i.condition != 'baik' AND NOT ${hasClaim("k.status = 'rejected' AND (k.kind = 'rusak' OR (k.kind = 'isi_kurang' AND i.condition = 'terbuka'))")})
+    OR ${hasClaim("k.status != 'rejected'")})
+  AND NOT ${hasClaim("k.status = 'paid'")}
   AND NOT EXISTS (SELECT 1 FROM mengantar_tickets m WHERE m.shipment_slug = s.slug AND m.type = 'damaged' AND m.claim_result IN ('Approved','Disapproved'))`
 /** A claimable INV nobody filed yet: no claim that waits for Mengantar and no `damaged` ticket (bell kind `claim_waiting`). */
 const CLAIM_UNFILED = `${CLAIMABLE}
@@ -438,12 +442,12 @@ export function noteConflict(sql: SqlStorage, slug: string, note: unknown, resol
 /**
  * Works out the deadline of every unsubmitted claim again, because a later courier event can move it, and expires the
  * ones that are certainly late (on every read, and in the daily sweep alongside `flagStuck`). A claim expired by an older
- * date becomes a draft again. Returns how many expired.
+ * date becomes a draft again; an INV with a paid claim is settled and left as it is. Returns how many expired.
  */
 export function expireClaims(sql: SqlStorage, now: number): number {
   let expired = 0
   let next: number | null = null
-  for (const c of sql.exec<{ id: string; shipment_slug: string; kind: ClaimKind; status: string; deadline_at: number | null }>("SELECT id, shipment_slug, kind, status, deadline_at FROM shipment_claims WHERE status IN ('draft','expired')").toArray()) {
+  for (const c of sql.exec<{ id: string; shipment_slug: string; kind: ClaimKind; status: string; deadline_at: number | null }>("SELECT id, shipment_slug, kind, status, deadline_at FROM shipment_claims c WHERE status IN ('draft','expired') AND NOT EXISTS (SELECT 1 FROM shipment_claims p WHERE p.shipment_slug = c.shipment_slug AND p.status = 'paid')").toArray()) {
     const s = readShip(sql, c.shipment_slug)
     if (!s) continue
     const l = claimLimit(s.courier_code, c.kind, anchorsOf(sql, s))

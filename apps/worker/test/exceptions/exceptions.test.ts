@@ -588,6 +588,24 @@ describe("closing a claim without a ticket (FACTS-16, DESK-05, DESK-11)", () => 
     expect(await badge(t.cookie)).toBe(0)
   })
 
+  it("a paid claim settles the INV: Mengantar's refund names the resi, never the kind, so an older open claim is no work any more", async () => {
+    const t = await tiketGerai("klaimlunassatu")
+    await addInv(t, "uuuuuu2", "JX0000006101")
+    await says(t, "uuuuuu2", "UNDELIVERED", Date.now(), "PARCEL LOST")
+    await put(t, "uuuuuu2", "hilang", "expired")
+    await put(t, "uuuuuu2", "rusak", "approved")
+    expect((await rich(t.cookie, "bisa_klaim")).counts.bisa_klaim).toBe(1)
+    const before = await claimRow(t, "uuuuuu2", "hilang")
+    mockInvoices.push({ _id: "refsatu", type: "typeRefund", status: "statusCleared", amount: 50_000, balanceAmount: 50_000, createdAt: iso(Date.now()), description: "Claim approved for damaged or lost order JX0000006101" })
+    await t.vault.financeSync(t.tenantId, "manual")
+    expect(await claimRow(t, "uuuuuu2", "rusak")).toMatchObject({ status: "paid", paid_invoice_id: "refsatu" })
+    const d = await rich(t.cookie, "bisa_klaim")
+    expect([d.counts.bisa_klaim, d.rows, await badge(t.cookie), (await beranda(t.cookie)).claimable, await bell(t, "claim_waiting")]).toEqual([0, [], 0, 0, []])
+    // The settled INV is left as it was: no new deadline, no status move, no expiry timer.
+    expect(await claimRow(t, "uuuuuu2", "hilang")).toEqual(before)
+    expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("SELECT 1 FROM vault_timers WHERE name = 'claim_expiry'").toArray())).toEqual([])
+  })
+
   it("`Tutup, Tidak Diklaim`: owner only, expired only, with or without a record, and audited", async () => {
     const t = await tiketGerai("klaimtutup")
     const other = await tiketGerai("klaimtutuplain")
@@ -739,7 +757,7 @@ it("the packet and the weight appeal carry the goods value, the COD total and th
   const a = await make({ weightGram: 1200, lengthCm: 30, widthCm: 20, heightCm: 15, declaredValueIdr: 1_500_000 })
   expect(a.packet).toMatchObject({ declared_value_idr: 1_500_000, cod_fee_mode: "none", cod_collection_total_idr: 0, actual_weight_gram: 1200, billable_weight_gram: 2000 })
   // The Kasir reads the same facts: goods value, COD total and weight are no cost or margin.
-  expect(await a.read((await addCashier(t, "kasir.paket@contoh.test")).cookie)).toEqual(a.packet)
+  expect(await a.read((await addCashier({ ...t, key: "" }, "kasir.paket@contoh.test")).cookie)).toEqual(a.packet)
   const b = await make({ mode: "buyer_bears_fee", codGoodsIdr: 150_000 })
   expect(b.packet).toMatchObject({ cod_fee_mode: "buyer_bears_fee", cod_goods_amount_idr: 150_000 })
   expect(b.packet.cod_collection_total_idr as number).toBeGreaterThan(150_000)

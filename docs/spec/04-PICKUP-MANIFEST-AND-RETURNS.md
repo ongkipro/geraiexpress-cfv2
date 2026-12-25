@@ -54,8 +54,9 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
      courier reports lost is not here but in `Bisa Klaim`.
    - `Selisih Berat / Cordest` (INVs with an unresolved Mengantar adjustment invoice, with the outlet's recorded and billed weight and, for the owner, the adjustment amount; the courier's own weight is not reported by Mengantar and is never shown; no counter scale photo is captured),
    - `Bisa Klaim` (open claim work only): a parcel the courier reports lost (spec 01 §3), a damaged or opened return, or
-     a claim opened by hand. A `paid` or `rejected` claim closes only its own kind, so a rejected `rusak` never hides a
-     later `hilang`; a `damaged` ticket that is `Approved` or `Disapproved` closes the INV. An appeal brings it back. An
+     a claim opened by hand. A `rejected` claim closes only its own kind, so a rejected `rusak` never hides a later
+     `hilang`. A `paid` claim settles the INV, because Mengantar's refund names the resi and never the kind; a `damaged`
+     ticket that is `Approved` or `Disapproved` closes the INV too. An appeal brings it back. An
      expired claim stays, because Mengantar still accepts a late one, until the owner presses `Tutup, Tidak Diklaim`: the
      claim of that kind becomes `rejected` with the note `Tidak diklaim` and the audit row `claim.close` (`POST
      /shipments/:slug/claim/close`). It is offered once every open kind is certainly late, or past the date of a window
