@@ -211,10 +211,11 @@ newest `updatedAt` read; a new walk clamps it to `now − 175 days`, inside Meng
 
 `TicketRow` = `{ ticketId, type, courier, trackingId, slug, category, priority, status, claimResult, claimAmountIdr
 (owner only), isPrioritized, priorityProgress, isForceClosed, isPastDeadline, lastReplyFrom, lastReplyAt, createdAt,
-updatedAt, unread, handled }`. Tabs: `perlu_dibalas` = `Replied` without `Tidak Perlu Dibalas`; `diproses` = `Open` or `Pending`, or a `Closed`
-claim that is still undecided; `selesai` = every other `Closed`, and what was marked `Tidak Perlu Dibalas`. A reply on a ticket whose order is DELIVERED comes back
+updatedAt, unread, handled }`. Tabs: `perlu_dibalas` = `Replied` without `Tidak Perlu Dibalas`; `diproses` = `Open` or `Pending`, or a claim
+that is still undecided and `Closed` or marked `Tidak Perlu Dibalas`; `selesai` = every other `Closed` or marked ticket. A reply on a ticket whose order is DELIVERED comes back
 `Closed` at once, claims included, so a claim is undecided while `isForceClosed` is false and `claimResult` is `Pending`,
-`Checking`, `Waiting` or `Appeal`. Beranda `claimsOpen` counts the claims in `diproses`.
+`Checking`, `Waiting` or `Appeal`. A marked claim is undecided while it is not locked and neither `Approved` nor `Disapproved`,
+also without a `claimResult`. Beranda `claimsOpen` counts the claims in `diproses`.
 Order: `perlu_dibalas` by `last_reply_at` ascending (longest wait for the gerai's answer first); the other tabs by
 `updated_at` descending. Tab counts are over the whole mirror and ignore `type` and `q`.
 Workspace `badges.tiket` = count of the `perlu_dibalas` rows.

@@ -481,6 +481,40 @@ describe("TIKET-12 Tidak Perlu Dibalas", () => {
     expect(audits).toEqual([[true, { ticketId: "TK0000001", handled: true }], [false, { ticketId: "TK0000001", handled: true }], [false, { ticketId: "TK0000001", handled: false }]])
   })
 
+  it.each([
+    // [type, claim result, locked, tab after `Tidak Perlu Dibalas`]
+    ["damaged", null, false, "diproses"],
+    ["rts", "Pending", false, "diproses"],
+    ["damaged", "Checking", false, "diproses"],
+    ["damaged", "Waiting", false, "diproses"],
+    ["rts", "Appeal", false, "diproses"],
+    ["damaged", "Approved", false, "selesai"],
+    ["damaged", "Disapproved", false, "selesai"],
+    ["damaged", "Pending", true, "selesai"],
+    ["order", null, false, "selesai"],
+  ] as const)("a %s ticket (%s, locked %s) put away stands in %s only, and every count equals its list", async (type, claimResult, isForceClosed, tab) => {
+    const slug = `tiketklaim${type.length}${(claimResult ?? "kosong").toLowerCase()}${isForceClosed ? "k" : ""}`
+    const { t, at } = await wait(slug)
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE mengantar_tickets SET type = ?, claim_result = ?, is_force_closed = ?", type, claimResult, isForceClosed ? 1 : 0))
+    const admin = await adminSession()
+    const claims = async () => {
+      const list = (await json<ListBody>(await appGet("/tickets?tab=diproses&type=klaim", t.cookie))).data.items.length
+      const beranda = (await json<{ data: { data: { actions: { claimsOpen: number } } } }>(await appGet("/dashboard", t.cookie))).data.data.actions.claimsOpen
+      const owner = (await json<{ data: { claimsOpen: number; diproses: number; selesai: number } }>(await ownerGet(`/gerai/${slug}/tickets`, admin))).data
+      return { list, beranda, owner: owner.claimsOpen, diproses: owner.diproses, selesai: owner.selesai }
+    }
+    expect((await mark(t.cookie, true, at)).handled).toBe(true)
+    for (const x of ["perlu_dibalas", "diproses", "selesai"] as const) {
+      const r = (await json<ListBody>(await appGet(`/tickets?tab=${x}`, t.cookie))).data
+      expect([r.items.length, r.counts[x]], x).toEqual(x === tab ? [1, 1] : [0, 0])
+    }
+    const n = tab === "diproses" ? 1 : 0
+    expect(await claims()).toEqual({ list: n, beranda: n, owner: n, diproses: n, selesai: 1 - n })
+    // The next answer brings it back.
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE mengantar_tickets SET last_reply_at = last_reply_at + 1"))
+    expect((await json<ListBody>(await appGet("/tickets?tab=perlu_dibalas", t.cookie))).data.counts).toEqual({ perlu_dibalas: 1, diproses: 0, selesai: 0, semua: 1 })
+  })
+
   it("an answer the member has not seen is never put away; only a waiting ticket of this gerai can be", async () => {
     const { t, at } = await wait("tiketbiardua")
     const counts = await counter(t, "tiketbiardua")
