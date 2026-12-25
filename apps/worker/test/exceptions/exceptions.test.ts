@@ -565,6 +565,7 @@ describe("closing a claim without a ticket (FACTS-16, DESK-05, DESK-11)", () => 
     expect((await claimRow(t, "mmmmmm2", "hilang"))!.status).toBe("submitted")
     const kasir = await addCashier(t, "kasir.telat@contoh.test")
     expect((await post("/claims/c-mmmmmm3-hilang/status", kasir.cookie, { status: "submitted" })).status).toBe(200)
+    expect((await claimMoves(t)).map((m) => [m.actor, m.to])).toEqual([["user", "submitted"], ["user", "submitted"]])
     await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipment_claims SET status = 'expired', submitted_at = NULL WHERE shipment_slug = 'mmmmmm3'"))
     await put(t, "mmmmmm3", "rusak", "draft")
     mockInvoices.push({ _id: "reftelat", type: "typeRefund", status: "statusCleared", amount: 50_000, balanceAmount: 50_000, createdAt: iso(Date.now()), description: "Claim approved for damaged or lost order JX0000005001" })
@@ -613,6 +614,26 @@ describe("closing a claim without a ticket (FACTS-16, DESK-05, DESK-11)", () => 
     await expiredLoss(t, "pppppp5", "JX0000007004")
     await mirrorOnly(t, "pppppp5", "Checking")
     expect(await code(await close(t.cookie, "pppppp5"))).toEqual({ status: 409, code: "CLAIM_FOLLOWS_TICKET" })
+  })
+
+  it("`Tutup, Tidak Diklaim` also ends a row whose date passed on a window the app never refuses, else it stays for good", async () => {
+    const t = await tiketGerai("klaimtutuplibur")
+    const now = Date.now()
+    for (const [i, [slug, courier, days, condition]] of ([["sssssa2", "SiCepat", 30, "penyok_rusak"], ["sssssa3", "JNE", 30, "terbuka"], ["sssssa4", "SiCepat", 0, "penyok_rusak"]] as const).entries()) {
+      await addInv(t, slug, `JX000000950${i}`, courier)
+      await says(t, slug, "RTS", now - days * DAY)
+      await arrives(t, slug, condition)
+    }
+    const close = (slug: string, kind: string) => post(`/shipments/${slug}/claim/close`, t.cookie, { kind })
+    const before = await rich(t.cookie, "bisa_klaim")
+    const chips = Object.fromEntries(before.rows.map((r) => [r.slug, r.claim_options.map((o) => [o.kind, o.countdown.label])]))
+    expect(chips).toMatchObject({ sssssa2: [["rusak", "Mungkin sudah lewat"]], sssssa3: [["isi_kurang", "Mungkin sudah lewat"], ["rusak", "Kedaluwarsa"]] })
+    expect((await beranda(t.cookie)).claimable).toBe(3)
+    expect(await code(await close("sssssa4", "rusak"))).toEqual({ status: 409, code: "CLAIM_NOT_EXPIRED" })
+    expect((await close("sssssa2", "rusak")).status).toBe(200)
+    expect((await close("sssssa3", "isi_kurang")).status).toBe(200)
+    const after = await rich(t.cookie, "bisa_klaim")
+    expect([after.counts.bisa_klaim, after.rows.map((r) => r.slug), await badge(t.cookie), (await beranda(t.cookie)).claimable]).toEqual([1, ["sssssa4"], 1, 1])
   })
 
   it("approved without a ticket: the owner marks it paid by hand, and the row says who wrote it", async () => {
@@ -671,6 +692,9 @@ describe("Perlu Tindakan: paid without a resi, cancelled after handover (DESK-02
     expect((await slugs(t.cookie, "tab=semua")).sort()).toEqual([paid, voided].sort())
     expect(await slugs(t.cookie, `tab=semua&q=${paid}`)).toEqual([paid])
     expect(await slugs(t.cookie, `tab=semua&q=${unpaid}`)).toEqual([])
+    // The owner's CSV has the row too, with an empty `Resi`.
+    const csv = (await (await appGet(`/shipments-export.csv?q=${paid}`, t.cookie)).text()).split("\r\n")
+    expect([csv[0]!.split(",")[4], csv[1]!.split(",")[0], csv[1]!.split(",")[4], csv[2]]).toEqual(["Resi", `INV ${paid.toUpperCase()}`, "", ""])
     expect([(await rich(other.cookie, "perlu_tindakan")).rows, await slugs(other.cookie, `q=${paid}`)]).toEqual([[], []])
     // A Paket Massal batch that is still ready or issuing works through its own rows.
     const batch = (state: string) =>
@@ -708,11 +732,14 @@ it("the packet and the weight appeal carry the goods value, the COD total and th
     expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
     await says(t, slug, "UNDELIVERED", Date.now() + 60_000, "PARCEL LOST")
     const id = ((await (await post(`/shipments/${slug}/claim`, t.cookie, { kind: "hilang" })).json()) as { data: { id: string } }).data.id
-    return { slug, packet: ((await (await appGet(`/claims/${id}/packet`, t.cookie)).json()) as { data: Record<string, unknown> }).data }
+    const read = async (cookie: string) => ((await (await appGet(`/claims/${id}/packet`, cookie)).json()) as { data: Record<string, unknown> }).data
+    return { slug, packet: await read(t.cookie), read }
   }
   // 1.2 kg in 30×20×15 cm: 1.5 kg by volume, ordered and billed as 2 kg.
   const a = await make({ weightGram: 1200, lengthCm: 30, widthCm: 20, heightCm: 15, declaredValueIdr: 1_500_000 })
   expect(a.packet).toMatchObject({ declared_value_idr: 1_500_000, cod_fee_mode: "none", cod_collection_total_idr: 0, actual_weight_gram: 1200, billable_weight_gram: 2000 })
+  // The Kasir reads the same facts: goods value, COD total and weight are no cost or margin.
+  expect(await a.read((await addCashier(t, "kasir.paket@contoh.test")).cookie)).toEqual(a.packet)
   const b = await make({ mode: "buyer_bears_fee", codGoodsIdr: 150_000 })
   expect(b.packet).toMatchObject({ cod_fee_mode: "buyer_bears_fee", cod_goods_amount_idr: 150_000 })
   expect(b.packet.cod_collection_total_idr as number).toBeGreaterThan(150_000)

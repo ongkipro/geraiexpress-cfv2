@@ -58,7 +58,10 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
      later `hilang`; a `damaged` ticket that is `Approved` or `Disapproved` closes the INV. An appeal brings it back. An
      expired claim stays, because Mengantar still accepts a late one, until the owner presses `Tutup, Tidak Diklaim`: the
      claim of that kind becomes `rejected` with the note `Tidak diklaim` and the audit row `claim.close` (`POST
-     /shipments/:slug/claim/close`, only once every open kind is certainly late). An opened return (`terbuka`) offers
+     /shipments/:slug/claim/close`). It is offered once every open kind is certainly late, or past the date of a window
+     the app never refuses (`Mungkin sudah lewat` for working days or a JNE return): such a row would otherwise stay in
+     the list and in the Beranda count for good. J&T `isi_kurang` waits for its 30 days, because until then the claim can
+     still be on time. A `damaged` ticket sent later opens the claim again. An opened return (`terbuka`) offers
      `Isi Kurang` and `Rusak`, each with its own countdown, until one is filed; `penyok_rusak` is always `rusak`.
      Beranda `Klaim belum diajukan` counts the rows with no claim or a draft, no `damaged` ticket and a window that is
      not certainly closed; `perlu=ajukan` lists exactly those. Bucket count and tab badge use the same predicate. A new case that nobody filed raises the bell item `claim_waiting` (visual 11 §2).

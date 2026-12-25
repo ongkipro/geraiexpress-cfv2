@@ -181,7 +181,7 @@ test("Kendala: tiket yang sudah ada, klaim yang mengikuti tiket, keterangan kuri
 // are proven in the worker tests.
 test("Kendala: laporan hilang, batas lewat, retur terbuka, lunas tanpa resi, batal setelah diserahkan, waktu tahan", async ({ page }, info) => {
   await stubWorkspace(page, "gerai_admin")
-  const cd = (label: string, tone: string, expired = false, note: string | null = null) => ({ label, tone, expired, note })
+  const cd = (label: string, tone: string, expired = false, note: string | null = null, closable = expired) => ({ label, tone, expired, closable, note })
   const LATE = cd("Kedaluwarsa", "danger", true)
   const base = { courier: "JT", status: "undelivery_hold", recipient: "Rina Kartika", last_scan_at: Date.UTC(2026, 11, 20, 3), band: null, reported_lost: false, claim_kind: null, claim_options: [], claim: null, tickets: [], courier_note: null, hold: null, needs: null, adjustment_idr: null, actual_weight_gram: 1000, billable_weight_gram: 1000, weight_appeal: null, conflict_note: null }
   const row = (slug: string, over: Record<string, unknown>) => ({ ...base, slug, awb: `RESI-${slug.toUpperCase()}`, ...over })
@@ -195,6 +195,7 @@ test("Kendala: laporan hilang, batas lewat, retur terbuka, lunas tanpa resi, bat
       row("aaaaaa5", { ...one("hilang", cd("sisa 2 hari", "safe")), claim: { id: "k5", status: "approved", ticketId: null, refunded: false } }),
       row("aaaaaa6", { courier: "spx", ...one("rusak", cd("Batas dihitung setelah paket berstatus kembali.", "muted")) }),
       row("aaaaaa7", { ...one("hilang", LATE) }),
+      row("aaaaaa8", { courier: "SiCepat", status: "rts_at_gerai", ...one("rusak", cd("Mungkin sudah lewat", "warn", false, "Hari libur nasional belum dihitung. Tanyakan ke Live Chat Mengantar.", true)) }),
     ],
     gagal_antar: [
       row("bbbbbb2", { hold: { until: 1, label: "Perkiraan batas instruksi: 28 Des", tone: "warn" } }),
@@ -208,7 +209,7 @@ test("Kendala: laporan hilang, batas lewat, retur terbuka, lunas tanpa resi, bat
   await page.route("**/api/app/exceptions?*", (r) => {
     const q = new URL(r.request().url()).searchParams
     const rows = q.get("perlu") === "ajukan" ? [lost] : (byBucket[q.get("bucket")!] ?? [])
-    return r.fulfill({ json: { ok: true, data: { kind: "list", counts: { tidak_bergerak: 0, gagal_antar: 2, selisih_berat: 0, bisa_klaim: 6, bertentangan: 0, perlu_tindakan: 2 }, rows } } })
+    return r.fulfill({ json: { ok: true, data: { kind: "list", counts: { tidak_bergerak: 0, gagal_antar: 2, selisih_berat: 0, bisa_klaim: 7, bertentangan: 0, perlu_tindakan: 2 }, rows } } })
   })
   for (const glob of ["**/api/app/claims/*/status", "**/api/app/shipments/*/claim", "**/api/app/shipments/*/claim/close"])
     await page.route(glob, (r) => {
@@ -241,6 +242,14 @@ test("Kendala: laporan hilang, batas lewat, retur terbuka, lunas tanpa resi, bat
   await item("aaaaaa7").getByRole("button", { name: "Tutup, Tidak Diklaim" }).click()
   await confirm("Ya, Tutup")
   await expect.poll(() => sent.at(-1)).toEqual({ path: "/shipments/aaaaaa7/claim/close", body: { kind: "hilang" } })
+
+  // Perhaps late (working days): it can still be filed, and the owner may end it.
+  await expect(item("aaaaaa8").getByText("Hari libur nasional belum dihitung. Tanyakan ke Live Chat Mengantar.")).toBeVisible()
+  await expect(item("aaaaaa8").getByRole("button", { name: "Ajukan Klaim" })).toBeVisible()
+  await item("aaaaaa8").getByRole("button", { name: "Tutup, Tidak Diklaim" }).click()
+  await expect(page.getByText("Batas waktu klaim INV AAAAAA8 mungkin sudah lewat. Kiriman ini dicatat Tidak diklaim dan keluar dari Bisa Klaim.")).toBeVisible()
+  await confirm("Ya, Tutup")
+  await expect.poll(() => sent.at(-1)).toEqual({ path: "/shipments/aaaaaa8/claim/close", body: { kind: "rusak" } })
 
   await item("aaaaaa5").getByRole("button", { name: "Tandai Sudah Dibayar" }).click()
   await expect(page.getByText("Catat bahwa ganti rugi INV AAAAAA5 sudah diterima di saldo Mengantar. Catatan ini tidak mengubah saldo.")).toBeVisible()

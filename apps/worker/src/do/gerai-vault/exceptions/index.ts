@@ -351,8 +351,9 @@ export function moveClaim(sql: SqlStorage, id: string, to: unknown, now: number)
 
 const NOT_CLAIMED = "Tidak diklaim"
 /**
- * `Tutup, Tidak Diklaim`: the owner gives up a claim whose window certainly closed. The claim of that kind becomes
- * `rejected`, so the INV leaves `Bisa Klaim`; without a record one is written, because `openClaim` refuses it.
+ * `Tutup, Tidak Diklaim`: the owner gives up a claim that is late, or perhaps late where the app never refuses
+ * (`Countdown.closable`). The claim of that kind becomes `rejected`, so the INV leaves `Bisa Klaim`; without a record
+ * one is written, because `openClaim` refuses an expired window. A `damaged` ticket sent later opens it again.
  */
 export function closeClaim(sql: SqlStorage, tenantId: string, p: { slug: string; kind: unknown; actorId: string }, now: number): { ok: true; value: { kind: ClaimKind } } | { ok: false; error: ExceptionError } {
   const s = readShip(sql, p.slug)
@@ -360,7 +361,7 @@ export function closeClaim(sql: SqlStorage, tenantId: string, p: { slug: string;
   if (ticketsOf(sql, [p.slug]).get(p.slug)?.some((t) => t.type === "damaged")) return err(409, "CLAIM_FOLLOWS_TICKET", "Status klaim ini mengikuti tiket Mengantar.")
   const { claim, options } = claimStateOf(sql, s, now)
   const option = options.find((o) => o.kind === p.kind)
-  if (!option || (claim && !UNSUBMITTED.includes(claim.status)) || options.some((o) => !o.countdown.expired)) return err(409, "CLAIM_NOT_EXPIRED", "Klaim ini masih bisa diajukan atau sudah diproses.")
+  if (!option || (claim && !UNSUBMITTED.includes(claim.status)) || options.some((o) => !o.countdown.closable)) return err(409, "CLAIM_NOT_EXPIRED", "Klaim ini masih bisa diajukan atau sudah diproses.")
   if (claim) sql.exec("UPDATE shipment_claims SET status = 'rejected', note = CASE WHEN note IS NULL THEN ?1 ELSE ?1 || '. ' || note END, decided_at = ?2, updated_at = ?2 WHERE id = ?3", NOT_CLAIMED, now, claim.id)
   else
     sql.exec(

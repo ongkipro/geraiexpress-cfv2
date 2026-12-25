@@ -25,7 +25,7 @@ import { ClaimForm, PacketPanel } from "./claim"
 // `Kendala & Klaim` (spec 04 §3): five sub-filters, per-courier claim countdown chips (Mengantar help 8140017),
 // claim records with a ready-to-send packet, owner notes on `Status Bertentangan`.
 type Bucket = "tidak_bergerak" | "gagal_antar" | "selisih_berat" | "bisa_klaim" | "bertentangan" | "perlu_tindakan"
-interface ClaimOption { kind: string; countdown: { label: string; tone: string; expired: boolean; note: string | null } }
+interface ClaimOption { kind: string; countdown: { label: string; tone: string; expired: boolean; closable: boolean; note: string | null } }
 interface Row { slug: string; awb: string | null; courier: string; status: string; recipient: string | null; last_scan_at: number | null; band: string | null; reported_lost: boolean; claim_kind: string | null; claim_options: ClaimOption[]; claim: { id: string; status: string; ticketId: string | null; refunded: boolean } | null; tickets: Array<{ ticketId: string; type: TicketType; status: string }>; courier_note: { text: string; at: number } | null; hold: { until: number | null; label: string; tone: string } | null; adjustment_idr: number | null; actual_weight_gram: number | null; billable_weight_gram: number | null; weight_appeal: WeightAppeal | null; conflict_note: string | null; needs: "paid_unissued" | "cancelled_after_handover" | null }
 const BUCKETS: Array<{ id: Bucket; label: string }> = [
   { id: "tidak_bergerak", label: "Tidak Bergerak" },
@@ -41,11 +41,11 @@ const TONE: Record<string, string> = { danger: "bg-danger text-white", warn: "bg
 const kindTitle = (kind: string) => (kind === "isi_kurang" ? "Isi Kurang" : kind === "rusak" ? "Rusak" : "Hilang")
 /** What the owner records about a claim outside a Mengantar ticket, each behind one confirmation. */
 type Decision = "approved" | "rejected" | "paid" | "closed"
-const DECISION: Record<Decision, { title: string; confirm: string; done: string; text: (inv: string) => string }> = {
+const DECISION: Record<Decision, { title: string; confirm: string; done: string; text: (inv: string, late: boolean) => string }> = {
   approved: { title: "Tandai klaim disetujui?", confirm: "Ya, Disetujui", done: "Klaim disetujui.", text: (inv) => `Status klaim ${inv} akan dicatat sebagai Disetujui.` },
   rejected: { title: "Tandai klaim ditolak?", confirm: "Ya, Ditolak", done: "Klaim ditolak.", text: (inv) => `Status klaim ${inv} akan dicatat sebagai Ditolak.` },
   paid: { title: "Tandai klaim sudah dibayar?", confirm: "Ya, Sudah Dibayar", done: "Klaim ditandai sudah dibayar.", text: (inv) => `Catat bahwa ganti rugi ${inv} sudah diterima di saldo Mengantar. Catatan ini tidak mengubah saldo.` },
-  closed: { title: "Tutup tanpa klaim?", confirm: "Ya, Tutup", done: "Kiriman ditutup dan dicatat tidak diklaim.", text: (inv) => `Batas waktu klaim ${inv} sudah lewat. Kiriman ini dicatat Tidak diklaim dan keluar dari Bisa Klaim.` },
+  closed: { title: "Tutup tanpa klaim?", confirm: "Ya, Tutup", done: "Kiriman ditutup dan dicatat tidak diklaim.", text: (inv, late) => `Batas waktu klaim ${inv} ${late ? "sudah" : "mungkin sudah"} lewat. Kiriman ini dicatat Tidak diklaim dan keluar dari Bisa Klaim.` },
 }
 const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms) : "—")
 
@@ -180,6 +180,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
   const unsent = !claimTicket && (!r.claim || r.claim.status === "draft" || r.claim.status === "expired")
   const options = r.claim_options
   const late = unsent && options.length > 0 && options.every((o) => o.countdown.expired)
+  const closable = unsent && options.length > 0 && options.every((o) => o.countdown.closable)
   const openKinds = options.filter((o) => !o.countdown.expired)
   const bandLabel = r.band ? BAND[r.band] ?? r.band : null
   return (
@@ -251,7 +252,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
           ) : openKinds[0] ? (
             <Button disabled={busy} onClick={() => setClaiming(openKinds[0]!.kind)}>Ajukan Klaim</Button>
           ) : null}
-          {owner && late ? <Button variant="ghost" disabled={busy} onClick={() => setConfirmDecision("closed")}>Tutup, Tidak Diklaim</Button> : null}
+          {owner && closable ? <Button variant="ghost" disabled={busy} onClick={() => setConfirmDecision("closed")}>Tutup, Tidak Diklaim</Button> : null}
         </div>
       ) : null}
       {unsent && options.length > 1 && openKinds.length > 0 ? <p className="text-base text-muted-foreground md:text-sm">Paket tiba terbuka. Pilih jenis klaim yang sesuai.</p> : null}
@@ -271,7 +272,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>{confirmDecision ? DECISION[confirmDecision].title : ""}</AlertDialogTitle>
-            <AlertDialogDescription>{confirmDecision ? DECISION[confirmDecision].text(`INV ${r.slug.toUpperCase()}`) : ""}</AlertDialogDescription>
+            <AlertDialogDescription>{confirmDecision ? DECISION[confirmDecision].text(`INV ${r.slug.toUpperCase()}`, late) : ""}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel disabled={busy}>Batal</AlertDialogCancel>

@@ -136,19 +136,22 @@ export interface Countdown {
   tone: "danger" | "warn" | "safe" | "muted"
   /** Certainly late: the app refuses a new claim. `Mungkin sudah lewat` is not expired. */
   expired: boolean
+  /** The owner may give the claim up: certainly late, or past the date of a window that never refuses (it would stay for good). */
+  closable: boolean
   note: string | null
 }
 
 /** Countdown chip: `sisa 18 jam`, `sisa 3 hari`, `Mungkin sudah lewat`, `Kedaluwarsa`. */
 export function countdown(l: ClaimLimit, now: number): Countdown {
   const note = l.note ?? null
-  if (isRefused(l, now)) return { label: "Kedaluwarsa", tone: "danger", expired: true, note }
-  if (l.at === null) return { label: l.waiting ? "Batas dihitung setelah paket berstatus kembali." : "Batas tidak diketahui", tone: "muted", expired: false, note }
+  if (isRefused(l, now)) return { label: "Kedaluwarsa", tone: "danger", expired: true, closable: true, note }
+  const open = { expired: false, closable: false, note }
+  if (l.at === null) return { label: l.waiting ? "Batas dihitung setelah paket berstatus kembali." : "Batas tidak diketahui", tone: "muted", ...open }
   const left = l.at - now
-  if (left <= 0) return { label: "Mungkin sudah lewat", tone: "warn", expired: false, note: note ?? l.lateNote ?? null }
+  if (left <= 0) return { label: "Mungkin sudah lewat", tone: "warn", expired: false, closable: l.refuseAt === null, note: note ?? l.lateNote ?? null }
   const hours = Math.floor(left / HOUR)
-  if (hours < 48) return { label: `sisa ${Math.max(1, hours)} jam`, tone: hours < 24 ? "danger" : "warn", expired: false, note }
-  return { label: `sisa ${Math.floor(hours / 24)} hari`, tone: "safe", expired: false, note }
+  if (hours < 48) return { label: `sisa ${Math.max(1, hours)} jam`, tone: hours < 24 ? "danger" : "warn", ...open }
+  return { label: `sisa ${Math.floor(hours / 24)} hari`, tone: "safe", ...open }
 }
 
 // How long a courier holds a parcel after a failed delivery before it is returned (spec 04 §3.1). Source: Mengantar Help
