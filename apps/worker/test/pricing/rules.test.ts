@@ -1,9 +1,11 @@
 // TASK-207 discount & cashback matrix (PR-11, spec 02 §2.1, DEC-205/226/230/233).
 import { env, exports } from "cloudflare:workers"
+import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { mockDiscountBps, resetMock } from "../../src/mengantar/mock"
-import { observedBpsOf, recordObservations, runDiscountVerifier } from "../../src/pricing/rules"
+import { vaultFor } from "../../src/do/gerai-vault/stub"
+import { mockDiscountBps, mockDiscountExtraBps, mockFaults, mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { announceMismatches, discountCause, observedBpsOf, recordObservations, REQUEST_LIST_LIMIT, runDiscountVerifier } from "../../src/pricing/rules"
 import { adminSession, appUser, ownerGet, ownerPost, submit } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
 
@@ -142,8 +144,7 @@ describe("verification (fake clock)", () => {
     expect(jt!.verification_state).toBe("selisih")
     // Next check is daily after the +120 min one.
     expect(jt!.next_check_at).toBe(t0 + 120 * 60_000 + 24 * 3600_000)
-    const alert = await env.DB.prepare("SELECT alert_key FROM alert_state WHERE alert_key = ?").bind(`discount_selisih.${g.tenantId}.jt`.toLowerCase()).first()
-    expect(alert).not.toBeNull()
+    expect(await env.DB.prepare("SELECT 1 FROM alert_state WHERE alert_key = 'discount_selisih'").first()).not.toBeNull()
   })
 
   it("a verified rule drifting to 1000 → Selisih; back within 1 bp → Sesuai; 2500 vs 2499 → Sesuai", async () => {
@@ -184,28 +185,6 @@ describe("verification (fake clock)", () => {
     for (const s of services.filter((x) => x !== "JNE")) expect(await ruleOf(g.tenantId, s), s).toMatchObject({ verification_state: "sesuai", observed_bps: 2500 })
   })
 
-  it("one alert that cannot be sent neither fails the write nor drops the other services' alerts", async () => {
-    const g = await approved("tarifalarm")
-    await env.DB.prepare("UPDATE tenant_discount_rules SET verification_state = 'sesuai', assigned_bps = 2500, updated_by = 'admin' WHERE tenant_id = ?").bind(g.tenantId).run()
-    let claims = 0
-    const db = new Proxy(env.DB, {
-      get(target, prop) {
-        if (prop === "prepare")
-          return (q: string) => {
-            if (q.includes("INTO alert_state") && ++claims === 1) throw new Error("D1 busy")
-            return target.prepare(q)
-          }
-        const v = Reflect.get(target, prop)
-        return typeof v === "function" ? v.bind(target) : v
-      },
-    })
-    const observed = ["JNE", "SiCepat", "JT"].map((serviceCode) => ({ serviceCode, bps: 1000 }))
-    const states = await recordObservations({ ...env, DB: db }, { tenantId: g.tenantId, observed, now: Date.now(), scheduled: false })
-    expect([...states.values()]).toEqual(["selisih", "selisih", "selisih"])
-    const sent = await env.DB.prepare("SELECT alert_key FROM alert_state WHERE instr(alert_key, ?) = 1 ORDER BY alert_key").bind(`discount_selisih.${g.tenantId.toLowerCase()}.`).all<{ alert_key: string }>()
-    expect(sent.results.map((r) => r.alert_key.split(".").at(-1))).toEqual(["jt", "sicepat"])
-  })
-
   it("a cargo fixture whose regular and cargo discounts differ verifies strictly against an admin-edited cargo value", async () => {
     expect(observedBpsOf("cargo", { price: 60000, discount: 0, discountPercent: 0, cargoPrice: 60000, cargoDiscount: 15000 })).toBe(2500)
     expect(observedBpsOf("regular", { price: 60000, discount: 0, discountPercent: 0, cargoPrice: 60000, cargoDiscount: 15000 })).toBe(0)
@@ -228,8 +207,9 @@ describe("request list and exposure", () => {
     const list = ((await (await ownerGet("/tarif/permintaan", g.admin)).json()) as { data: { items: Array<{ tenant_id: string; service_code: string }> } }).data.items
     expect(list.some((x) => x.tenant_id === g.tenantId)).toBe(true)
     const csv = await (await ownerGet("/tarif/permintaan.csv", g.admin)).text()
-    expect(csv.split("\r\n")[0]).toBe("gerai,alamat_gerai,kode_layanan,layanan,diskon_diminta_persen,diskon_teramati_persen,status,diminta_pada")
+    expect(csv.split("\r\n")[0]).toBe("gerai,alamat_gerai,kode_layanan,layanan,diskon_diminta_persen,diskon_teramati_persen,status,diminta_pada,seller_id,penyebab,dibaca_pada,dikirim_pada")
     expect(csv).toContain('"25.00"')
+    expect(csv).toContain('"Lebih rendah"')
     const mark = await ownerPost("/tarif/permintaan/tandai", g.admin, { keys: [{ tenantId: g.tenantId, serviceCode: "JNE" }], reason: "dikirim ke tim Mengantar" })
     expect(((await mark.json()) as { data: { marked: number } }).data.marked).toBe(1)
   })
@@ -442,5 +422,274 @@ describe("DEC-256 partner master schedule, margin split, and standard presets", 
     expect(sapCargo).toEqual({ assigned_bps: 2500, updated_by: "system" })
     expect(await observe({ tenantId: g.tenantId, serviceCode: "SapCargo", observedBps: 1500, now: Date.now(), scheduled: false })).toBe("sesuai")
     expect((await ruleOf(g.tenantId, "SapCargo"))).toMatchObject({ assigned_bps: 1500, observed_bps: 1500, verification_state: "sesuai" })
+  })
+})
+
+// KONSOL-01, KONSOL-02, KONSOL-04: why a discount differs, one request, one count, one alert.
+type ReqItem = { tenant_id: string; service_code: string; cause: string; service_class: string; observed_at: number | null; onboarding_state: string; seller_id: string | null; request_sent_at: number | null }
+type ReqList = { items: ReqItem[]; total: number; counts: Record<string, number>; work: number }
+const requests = async (admin: string) => ((await (await ownerGet("/tarif/permintaan", admin)).json()) as { data: ReqList }).data
+const quiet = () => env.DB.prepare("UPDATE tenant_discount_rules SET verification_state = 'sesuai', alerted_at = NULL, request_sent_at = NULL").run()
+const setRule = (tenantId: string, service: string, v: { state: string; observed: number | null; assigned?: number }) =>
+  env.DB.prepare("UPDATE tenant_discount_rules SET verification_state = ?, observed_bps = ?, assigned_bps = ?, updated_by = 'admin' WHERE tenant_id = ? AND service_code = ?").bind(v.state, v.observed, v.assigned ?? 2500, tenantId, service).run()
+
+describe("discountCause: the reason, first match wins", () => {
+  const at = (o: Partial<Parameters<typeof discountCause>[0]>) => discountCause({ onboarding_state: "connected", assigned_bps: 2500, observed_bps: 2500, extra_promo_bps: null, ...o })
+  it("names every cause in its order", () => {
+    // An own account wins over everything, also when it was never read.
+    expect(at({ onboarding_state: "byok_connected", observed_bps: null })).toBe("akun_sendiri")
+    for (const state of [null, "provider_restricted", "registration_pending", "existing_account_required"]) expect(at({ onboarding_state: state, observed_bps: null }), String(state)).toBe("belum_terhubung")
+    expect(at({ onboarding_state: "provider_restricted", observed_bps: 2000 })).toBe("belum_terhubung")
+    expect(at({ observed_bps: null, extra_promo_bps: 500 })).toBe("belum_terbaca")
+    // 0 is a value Mengantar gave, not "unread".
+    expect(at({ observed_bps: 0 })).toBe("lebih_rendah")
+    expect(at({ observed_bps: 3000, extra_promo_bps: 500 })).toBe("promo_ekstra")
+    expect(at({ observed_bps: 2999, extra_promo_bps: 500 })).toBe("promo_ekstra")
+    expect(at({ observed_bps: 2998, extra_promo_bps: 500 })).toBe("lebih_tinggi")
+    expect(at({ observed_bps: 3000, extra_promo_bps: 0 })).toBe("lebih_tinggi")
+    expect(at({ observed_bps: 2000 })).toBe("lebih_rendah")
+    expect(at({ observed_bps: 2499 })).toBe("menunggu_cek")
+    expect(at({ observed_bps: 2498 })).toBe("lebih_rendah")
+  })
+})
+
+describe("Permintaan: the list, the counts and the request", () => {
+  it("the promo of SPX and J&T is no work, an inactive service is not listed, and every figure equals its list", async () => {
+    const g = await approved("konsoldaftar")
+    await quiet()
+    await setRule(g.tenantId, "spx", { state: "selisih", observed: 3000 })
+    await setRule(g.tenantId, "JT", { state: "selisih", observed: 3000 })
+    await setRule(g.tenantId, "JNE", { state: "selisih", observed: 3000 })
+    await setRule(g.tenantId, "SiCepat", { state: "belum_diterapkan", observed: 2000 })
+    await setRule(g.tenantId, "lion", { state: "selisih", observed: null })
+    await setRule(g.tenantId, "anteraja", { state: "belum_diterapkan", observed: 2500 })
+    const list = await requests(g.admin)
+    const cause = Object.fromEntries(list.items.map((x) => [x.service_code, x.cause]))
+    expect(cause).toEqual({ spx: "promo_ekstra", JT: "promo_ekstra", JNE: "lebih_tinggi", SiCepat: "lebih_rendah", lion: "belum_terbaca", anteraja: "menunggu_cek" })
+    expect(list.items.find((x) => x.service_code === "SiCepat")).toMatchObject({ service_class: "regular", onboarding_state: "connected" })
+    expect(list.total).toBe(6)
+    expect(list.work).toBe(3)
+    for (const [k, n] of Object.entries(list.counts)) expect(list.items.filter((x) => x.cause === k).length, k).toBe(n)
+    // The same number on every other screen.
+    const data = async (path: string) => ((await (await ownerGet(path, g.admin)).json()) as { data: Record<string, unknown> }).data
+    expect((await data("/overview")).kpi).toMatchObject({ discount_mismatch: 3 })
+    expect(await data("/pengawasan/antrean")).toMatchObject({ discountMismatch: 3 })
+    const tarif = (await data("/tarif/gerai")) as unknown as { work: number; items: Array<{ id: string; perlu: number }> }
+    expect(tarif.work).toBe(3)
+    expect(tarif.items.find((x) => x.id === g.tenantId)!.perlu).toBe(3)
+    // A service taken out of the catalog leaves the list and the count together.
+    await env.DB.prepare("UPDATE courier_service_catalog SET is_active = 0 WHERE service_code = 'SiCepat'").run()
+    try {
+      const less = await requests(g.admin)
+      expect(less.items.map((x) => x.service_code)).not.toContain("SiCepat")
+      expect(less.work).toBe(2)
+    } finally {
+      await env.DB.prepare("UPDATE courier_service_catalog SET is_active = 1 WHERE service_code = 'SiCepat'").run()
+    }
+    // A frozen gerai is in no figure.
+    await env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = ?").bind(g.tenantId).run()
+    expect(await requests(g.admin)).toMatchObject({ items: [], total: 0, work: 0 })
+    expect((await data("/overview")).kpi).toMatchObject({ discount_mismatch: 0 })
+  })
+
+  it("says how many rows there are when the list is cut", async () => {
+    const g = await approved("konsolpenuh")
+    await quiet()
+    const n = REQUEST_LIST_LIMIT + 3
+    // One gerai per row on one service: the list stops at the limit, the count does not.
+    await env.DB.batch([
+      env.DB.prepare("WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < ?1) INSERT INTO tenants (id, slug, name, contact_whatsapp, status, owner_user_id, created_at, updated_at) SELECT 'penuh-' || i, 'penuh-' || i, 'Penuh ' || i, '', 'active', ?2, 1, 1 FROM k").bind(n, g.user.id),
+      env.DB.prepare(
+        "INSERT INTO tenant_discount_rules (tenant_id, service_code, courier_code, service_class, assigned_bps, effective_from, requested_at, verification_state, updated_at) SELECT id, 'JNE', 'JNE', 'regular', 2500, 1, 1, 'selisih', 1 FROM tenants WHERE id LIKE 'penuh-%'",
+      ),
+    ])
+    try {
+      const list = await requests(g.admin)
+      expect(list.items).toHaveLength(REQUEST_LIST_LIMIT)
+      expect(list.total).toBe(n)
+      expect(list.counts.belum_terhubung).toBe(n)
+    } finally {
+      await env.DB.batch([env.DB.prepare("DELETE FROM tenant_discount_rules WHERE tenant_id LIKE 'penuh-%'"), env.DB.prepare("DELETE FROM tenants WHERE id LIKE 'penuh-%'")])
+    }
+  })
+
+  it("marks only what Mengantar can correct, audits the keys really marked, and allows a resend", async () => {
+    const g = await approved("konsolkirim")
+    await quiet()
+    await setRule(g.tenantId, "JNE", { state: "selisih", observed: 2000 })
+    await setRule(g.tenantId, "SiCepat", { state: "selisih", observed: 3000 })
+    await setRule(g.tenantId, "lion", { state: "selisih", observed: null })
+    await setRule(g.tenantId, "spx", { state: "selisih", observed: 3000 })
+    const key = (serviceCode: string) => ({ tenantId: g.tenantId, serviceCode })
+    const mark = async (body: Record<string, unknown>) => ((await (await ownerPost("/tarif/permintaan/tandai", g.admin, { reason: "dikirim ke tim Mengantar", ...body })).json()) as { data: { marked: number; skipped: number } }).data
+    const lastAudit = async () => JSON.parse((await env.DB.prepare("SELECT metadata_json AS m FROM audit_logs WHERE action = 'pricing.request_sent' ORDER BY at DESC, rowid DESC LIMIT 1").first<{ m: string }>())!.m) as { count: number; keys: string[]; resend: boolean }
+    // JNE twice, an unread row, a promo row, a settled row and an unknown one: only the two real gaps are marked.
+    expect(await mark({ keys: [key("JNE"), key("JNE"), key("SiCepat"), key("lion"), key("spx"), key("JT"), key("tidak-ada")] })).toEqual({ marked: 2, skipped: 4 })
+    const audit = await lastAudit()
+    expect(audit).toMatchObject({ count: 2, resend: false })
+    expect(audit.keys.sort()).toEqual([`${g.tenantId}:JNE`, `${g.tenantId}:SiCepat`])
+    // Sent before: a second mark is refused, a resend renews the date.
+    expect(await mark({ keys: [key("JNE")] })).toEqual({ marked: 0, skipped: 1 })
+    expect((await lastAudit()).count).toBe(0)
+    await env.DB.prepare("UPDATE tenant_discount_rules SET request_sent_at = 5 WHERE tenant_id = ? AND service_code = 'JNE'").bind(g.tenantId).run()
+    expect(await mark({ keys: [key("JNE")], resend: true })).toEqual({ marked: 1, skipped: 0 })
+    const sent = async () => (await env.DB.prepare("SELECT request_sent_at AS t FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = 'JNE'").bind(g.tenantId).first<{ t: number | null }>())!.t
+    expect(await sent()).toBeGreaterThan(5)
+    // A gerai with its own account or without a connection is never asked for.
+    for (const state of ["byok_connected", "provider_restricted"]) {
+      await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = ? WHERE tenant_id = ?").bind(state, g.tenantId).run()
+      expect(await mark({ keys: [key("JNE")], resend: true }), state).toEqual({ marked: 0, skipped: 1 })
+    }
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected' WHERE tenant_id = ?").bind(g.tenantId).run()
+    expect((await ownerPost("/tarif/permintaan/tandai", g.admin, { keys: [key("JNE")] })).status).toBe(422) // reason required
+    expect((await ownerPost("/tarif/permintaan/tandai", g.user.cookie, { keys: [key("JNE")], reason: "bukan admin" })).status).toBe(401)
+    expect((await ownerGet("/tarif/permintaan", g.user.cookie)).status).toBe(401)
+  })
+
+  it("sent → sesuai → drift is open for a new request; a gap that never settled keeps its sent date", async () => {
+    const g = await approved("konsolulang")
+    await quiet()
+    const sentAt = async (s: string) => (await env.DB.prepare("SELECT request_sent_at AS t FROM tenant_discount_rules WHERE tenant_id = ? AND service_code = ?").bind(g.tenantId, s).first<{ t: number | null }>())!.t
+    const send = (s: string) => env.DB.prepare("UPDATE tenant_discount_rules SET request_sent_at = 7 WHERE tenant_id = ? AND service_code = ?").bind(g.tenantId, s).run()
+    const now = Date.now()
+    const seen = (s: string, bps: number) => observe({ tenantId: g.tenantId, serviceCode: s, observedBps: bps, now, scheduled: false })
+    await setRule(g.tenantId, "JNE", { state: "selisih", observed: 2000 })
+    await send("JNE")
+    await seen("JNE", 2100)
+    expect(await sentAt("JNE")).toBe(7)
+    expect(await seen("JNE", 2500)).toBe("sesuai")
+    expect(await sentAt("JNE")).toBeNull()
+    // A row settled by an older release still carries its date: the drift clears it.
+    await send("JNE")
+    expect(await seen("JNE", 2000)).toBe("selisih")
+    expect(await sentAt("JNE")).toBeNull()
+    // Cargo adoption and `Tarik dari Mengantar` settle a rule too.
+    await env.DB.prepare("UPDATE tenant_discount_rules SET verification_state = 'belum_diterapkan', verified_at = NULL, updated_by = 'system', assigned_bps = 2500 WHERE tenant_id = ? AND service_code = 'JNECargo'").bind(g.tenantId).run()
+    await send("JNECargo")
+    expect(await seen("JNECargo", 1500)).toBe("sesuai")
+    expect(await sentAt("JNECargo")).toBeNull()
+    await send("JT")
+    expect((await ownerPost(`/tarif/gerai/${g.tenantId}/tarik-mengantar`, g.admin, { reason: "samakan dengan akun" })).status).toBe(200)
+    expect(await sentAt("JT")).toBeNull()
+  })
+
+  it("the CSV names the seller, the reason and the dates, and still neutralises formulas", async () => {
+    const g = await approved("konsolcsv")
+    await quiet()
+    await setRule(g.tenantId, "JNE", { state: "selisih", observed: 2000 })
+    await env.DB.batch([
+      env.DB.prepare("UPDATE tenants SET name = '=1+1' WHERE id = ?").bind(g.tenantId),
+      env.DB.prepare("UPDATE tenant_onboarding SET seller_id = '@seller' WHERE tenant_id = ?").bind(g.tenantId),
+      env.DB.prepare("UPDATE tenant_discount_rules SET observed_at = 0, request_sent_at = 86400000 WHERE tenant_id = ? AND service_code = 'JNE'").bind(g.tenantId),
+    ])
+    const line = (await (await ownerGet("/tarif/permintaan.csv", g.admin)).text()).split("\r\n")[1]!
+    expect(line.startsWith(`"'=1+1","konsolcsv","JNE"`)).toBe(true)
+    expect(line.endsWith(`"'@seller","Lebih rendah","1970-01-01T00:00:00.000Z","1970-01-02T00:00:00.000Z"`)).toBe(true)
+  })
+})
+
+describe("a check that could not read says why", () => {
+  it("Mengantar without an answer is not `belum terhubung`, for the sync and for the recheck", async () => {
+    const g = await approved("konsoldiam")
+    mockFaults.estimate = "error"
+    const sync = await ownerPost(`/tarif/gerai/${g.tenantId}/tarik-mengantar`, g.admin, { reason: "samakan dengan akun" })
+    expect(sync.status).toBe(503)
+    expect(((await sync.json()) as { error: { message: string } }).error.message).toBe("Mengantar belum menjawab. Coba lagi.")
+    const recheck = async () => ((await (await ownerPost("/tarif/verifikasi-ulang", g.admin, { tenantId: g.tenantId })).json()) as { data: { observed: number; unread: Array<{ serviceCode: string; name: string; reason: string }> } }).data
+    const reasons = (d: Awaited<ReturnType<typeof recheck>>) => [...new Set(d.unread.map((x) => x.reason))]
+    expect(reasons(await recheck())).toEqual(["Mengantar belum menjawab"])
+    delete mockFaults.estimate
+    mockUnsupported.add("lion")
+    expect((await recheck()).unread).toEqual([{ serviceCode: "lion", name: expect.any(String), reason: "Layanan tidak ditawarkan di rute uji" }])
+    await runInDurableObject(vaultFor(env, g.tenantId), (_i, s) => void s.storage.sql.exec("UPDATE mengantar_connections SET encrypted_api_key = NULL"))
+    expect(reasons(await recheck())).toEqual(["Kunci belum ada"])
+    expect(((await (await ownerPost(`/tarif/gerai/${g.tenantId}/tarik-mengantar`, g.admin, { reason: "samakan dengan akun" })).json()) as { error: { code: string } }).error.code).toBe("NOT_CONNECTED")
+    await env.DB.prepare("UPDATE tenant_applications SET outlet_json = json_remove(outlet_json, '$.areaId') WHERE tenant_id = ?").bind(g.tenantId).run()
+    await runInDurableObject(vaultFor(env, g.tenantId), (_i, s) => void s.storage.sql.exec("UPDATE tenant_outlets SET mengantar_area_id = NULL"))
+    expect(reasons(await recheck())).toEqual(["Titik jemput belum diatur"])
+  })
+})
+
+describe("one alert per verifier run", () => {
+  const alertRow = () => env.DB.prepare("SELECT last_sent_at, count FROM alert_state WHERE alert_key = 'discount_selisih'").first<{ last_sent_at: number; count: number }>()
+  const waiting = async (id: string) => (await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_discount_rules WHERE tenant_id = ? AND verification_state = 'selisih' AND alerted_at IS NULL").bind(id).first<{ n: number }>())!.n
+  const clean = async () => {
+    await quiet()
+    await env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = NULL").run()
+    await env.DB.prepare("DELETE FROM alert_state WHERE alert_key LIKE 'discount_selisih%'").run()
+  }
+
+  it("many drifts found by a quote wait for the next run and are told once; a suppressed or failed alert is tried again", async () => {
+    const g = await approved("konsolalarm")
+    await clean()
+    const now = Date.now()
+    const drift = (services: string[], bps: number, at: number) => recordObservations(env, { tenantId: g.tenantId, observed: services.map((serviceCode) => ({ serviceCode, bps })), now: at, scheduled: false })
+    await env.DB.prepare("UPDATE tenant_discount_rules SET assigned_bps = 2500, observed_bps = 2500, updated_by = 'admin' WHERE tenant_id = ?").bind(g.tenantId).run()
+    await drift(["JNE", "SiCepat", "JT"], 1000, now)
+    // The quote itself sends nothing.
+    expect(await alertRow()).toBeNull()
+    expect(await waiting(g.tenantId)).toBe(3)
+    const sent: string[] = []
+    let up = false
+    const hook = async (_u: RequestInfo | URL, init?: RequestInit) => {
+      sent.push((JSON.parse(String(init?.body)) as { text: string }).text)
+      return new Response(null, { status: up ? 200 : 500 })
+    }
+    const realFetch = globalThis.fetch
+    globalThis.fetch = hook as typeof fetch
+    try {
+      const e = { ...env, ALERT_WEBHOOK_URL: "https://alert.contoh.test/hook" } as Env
+      await runDiscountVerifier(e, now)
+      expect(await waiting(g.tenantId), "delivery failed").toBe(3)
+      up = true
+      await runDiscountVerifier(e, now + 1)
+      expect(await waiting(g.tenantId)).toBe(0)
+      expect(sent).toHaveLength(2)
+      expect(sent[1]).toContain("3 diskon di 1 gerai lebih rendah dari yang diminta. Buka Tarif › Permintaan.")
+      // Within 30 minutes of the last one: suppressed, so it is still owed, and sent after that.
+      await drift(["lion"], 1000, now + 2)
+      await runDiscountVerifier(e, now + 5 * 60_000)
+      expect(sent).toHaveLength(2)
+      expect(await waiting(g.tenantId)).toBe(1)
+      await runDiscountVerifier(e, now + 31 * 60_000)
+      expect(sent).toHaveLength(3)
+      expect(sent[2]).toContain("1 diskon di 1 gerai lebih rendah")
+      // Nothing new: no further alert.
+      await runDiscountVerifier(e, now + 70 * 60_000)
+      expect(sent).toHaveLength(3)
+    } finally {
+      globalThis.fetch = realFetch
+    }
+    // Settled, then drifted again: owed again.
+    await drift(["JNE"], 2500, now + 3)
+    await drift(["JNE"], 1000, now + 4)
+    expect(await waiting(g.tenantId)).toBe(1)
+  })
+
+  it("a promo, an own account, an unconnected or frozen gerai raises none", async () => {
+    const g = await approved("konsoltenang")
+    await clean()
+    await setRule(g.tenantId, "spx", { state: "selisih", observed: 3000 })
+    await announceMismatches(env, Date.now())
+    expect(await alertRow()).toBeNull()
+    await setRule(g.tenantId, "JNE", { state: "selisih", observed: 1000 })
+    for (const state of ["byok_connected", "registration_pending"]) {
+      await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = ? WHERE tenant_id = ?").bind(state, g.tenantId).run()
+      await announceMismatches(env, Date.now())
+      expect(await alertRow(), state).toBeNull()
+    }
+    await env.DB.batch([env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected' WHERE tenant_id = ?").bind(g.tenantId), env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = ?").bind(g.tenantId)])
+    await announceMismatches(env, Date.now())
+    expect(await alertRow()).toBeNull()
+    await env.DB.prepare("UPDATE tenants SET status = 'active' WHERE id = ?").bind(g.tenantId).run()
+    await announceMismatches(env, Date.now())
+    expect(await alertRow()).not.toBeNull()
+  })
+
+  it("the promo that Mengantar really serves is read as promo_ekstra", async () => {
+    mockDiscountBps.set("spx", 2500)
+    mockDiscountExtraBps.set("spx", 500)
+    const g = await approved("konsolpromo")
+    expect((await requests(g.admin)).items.find((x) => x.tenant_id === g.tenantId && x.service_code === "spx")).toMatchObject({ cause: "promo_ekstra" })
   })
 })

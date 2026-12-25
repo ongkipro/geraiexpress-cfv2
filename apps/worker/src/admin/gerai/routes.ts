@@ -9,6 +9,9 @@ import { hostCache, platformHostOf } from "../../host/lookup"
 import { checkQuota, domainRows, pollHosts, purgeDomain, refreshHost } from "../../hostnames/service"
 import { hit } from "../../auth/throttle"
 import { runDiscountVerifier } from "../../pricing/rules"
+import { causeOf } from "../../pricing/rules/causes"
+import { isDemoTenantId } from "../../demo/constants"
+import { DIRECTORY_FROM, DIRECTORY_PARAMS, directoryCounts, directoryDays, directoryWhere, isDirectoryStatus, NEW_GERAI_MS, VOLUME_ORDER, volumes } from "./directory"
 import type { FinanceMessage } from "../../cron/finance"
 
 const probeFetch = (url: string) => fetch(url, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { "user-agent": "GeraiExpress-Probe/1.0" } })
@@ -58,19 +61,20 @@ async function returnRates(env: Env, tenantIds: string[], now: number): Promise<
   }
 }
 
+const isNew = (approvedAt: number | null, now: number) => approvedAt !== null && approvedAt > now - NEW_GERAI_MS
+
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function registerGeraiAdmin(app: Hono<any>): void {
   const r = (method: "GET" | "POST", path: string, auth: "owner_aal2" | "owner_recent", handler: (c: OwnerCtx) => Promise<Response>) =>
     register(app, { context: "owner", method, path, auth, projection: "role" }, ownerGuard, (c) => handler(c as OwnerCtx))
 
   r("GET", "/gerai/summary", "owner_aal2", async (c) => {
-    const counts = await c.env.DB.prepare(
-      `SELECT (SELECT COUNT(*) FROM tenant_applications WHERE state = 'submitted') AS pending,
-              (SELECT COUNT(*) FROM tenants WHERE status = 'active') AS active,
-              (SELECT COUNT(*) FROM tenants WHERE status = 'suspended') AS suspended,
-              (SELECT COUNT(*) FROM tenant_onboarding WHERE onboarding_state IN ('registration_pending','registration_unknown')) AS onboarding`,
-    ).first()
-    return ok(counts)
+    const [pending, statuses] = await Promise.all([
+      c.env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_applications WHERE state = 'submitted'").first<{ n: number }>(),
+      directoryCounts(c.env.DB, Date.now()),
+    ])
+    // `statuses`: how many gerai each Direktori filter lists.
+    return ok({ pending: pending?.n ?? 0, active: statuses.aktif, suspended: statuses.dibekukan, onboarding: statuses.tertunda, statuses })
   })
 
   r("GET", "/gerai/applications", "owner_aal2", async (c) => {
@@ -115,17 +119,21 @@ export function registerGeraiAdmin(app: Hono<any>): void {
   r("GET", "/gerai", "owner_aal2", async (c) => {
     const q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 60)
     const status = c.req.query("status")
-    const only = status === "dibekukan" ? "AND t.status = 'suspended'" : status === "tertunda" ? "AND o.onboarding_state IN ('registration_pending','registration_unknown')" : ""
+    const now = Date.now()
+    // Filter and order run in SQL, before the row limit.
     const rows = await c.env.DB.prepare(
-      `SELECT t.id, t.slug, t.name, t.status, t.masking_enabled, t.masking_daily_quota, t.approved_at, o.onboarding_state, o.last_error_code
-       FROM tenants t LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id
-       WHERE t.status IN ('active','suspended') AND (?1 = '' OR t.slug LIKE '%' || ?1 || '%' OR lower(t.name) LIKE '%' || ?1 || '%') ${only}
-       ORDER BY t.approved_at DESC LIMIT 200`,
+      `SELECT t.id, t.slug, t.name, t.status, t.masking_enabled, t.masking_daily_quota, t.approved_at, o.onboarding_state, o.last_error_code,
+              o.seller_kyc_status, o.seller_active, o.seller_checked_at
+       FROM ${DIRECTORY_FROM}
+       WHERE ${DIRECTORY_PARAMS} IS NOT NULL AND ${directoryWhere(isDirectoryStatus(status) ? status : null)}
+         AND (?7 = '' OR t.slug LIKE '%' || ?7 || '%' OR lower(t.name) LIKE '%' || ?7 || '%')
+       ORDER BY ${c.req.query("sort") === "volume" ? VOLUME_ORDER : "t.approved_at DESC"} LIMIT 200`,
     )
-      .bind(q)
-      .all<{ id: string } & Record<string, unknown>>()
-    const rate = await returnRates(c.env, rows.results.map((x) => x.id), Date.now())
-    return ok({ items: rows.results.map((x) => ({ ...x, returns: rate(x.id) })) })
+      .bind(...directoryDays(now), q)
+      .all<{ id: string; approved_at: number | null } & Record<string, unknown>>()
+    const ids = rows.results.map((x) => x.id)
+    const [rate, volume] = await Promise.all([returnRates(c.env, ids, now), volumes(c.env.DB, ids, now)])
+    return ok({ items: rows.results.map((x) => ({ ...x, returns: rate(x.id), ...volume(x.id), baru: isNew(x.approved_at, now), ...(isDemoTenantId(x.id) ? { demo: true } : {}) })) })
   })
 
   r("GET", "/gerai/:slug", "owner_aal2", async (c) => {
@@ -135,21 +143,26 @@ export function registerGeraiAdmin(app: Hono<any>): void {
        FROM tenants t LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id WHERE t.slug = ?`,
     )
       .bind(c.req.param("slug"))
-      .first<{ id: string } & Record<string, unknown>>()
+      .first<{ id: string; approved_at: number | null; onboarding_state: string | null } & Record<string, unknown>>()
     if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
-    const [conn, hosts, rate, discRows] = await Promise.all([
-      vaultFor(c.env, t.id).connectionView(t.id),
+    const now = Date.now()
+    const vault = vaultFor(c.env, t.id)
+    const [conn, readiness, volume, hosts, rate, discRows] = await Promise.all([
+      vault.connectionView(t.id),
+      vault.shippingReadiness(t.id),
+      volumes(c.env.DB, [t.id], now),
       c.env.DB.prepare("SELECT hostname, kind, state FROM tenant_hostnames WHERE tenant_id = ?").bind(t.id).all(),
-      returnRates(c.env, [t.id], Date.now()),
+      returnRates(c.env, [t.id], now),
       c.env.DB.prepare(
-        `SELECT r.service_code, c.display_name, c.courier_name, r.service_class, r.assigned_bps, r.observed_bps, r.verification_state, r.observed_at
-         FROM tenant_discount_rules r JOIN courier_service_catalog c ON c.service_code = r.service_code
+        `SELECT r.service_code, r.courier_code, c.display_name, c.courier_name, r.service_class, r.assigned_bps, r.observed_bps, r.verification_state, r.observed_at, p.extra_promo_bps
+         FROM tenant_discount_rules r JOIN courier_service_catalog c ON c.service_code = r.service_code AND c.is_active = 1
+         LEFT JOIN partner_discount_schedule p ON p.courier_code = r.courier_code
          WHERE r.tenant_id = ? ORDER BY c.sort_order`,
       )
         .bind(t.id)
-        .all<{ service_code: string; display_name: string; courier_name: string; service_class: string; assigned_bps: number; observed_bps: number | null; verification_state: "belum_diterapkan" | "sesuai" | "selisih"; observed_at: number | null }>(),
+        .all<{ service_code: string; courier_code: string; extra_promo_bps: number | null; display_name: string; courier_name: string; service_class: string; assigned_bps: number; observed_bps: number | null; verification_state: "belum_diterapkan" | "sesuai" | "selisih"; observed_at: number | null }>(),
     ])
-    const items = discRows.results
+    const items = discRows.results.map((r) => ({ ...r, cause: causeOf({ ...r, onboarding_state: t.onboarding_state }) }))
     const discounts = {
       summary: {
         total: items.length,
@@ -160,11 +173,25 @@ export function registerGeraiAdmin(app: Hono<any>): void {
       items,
     }
     // `connectionUnavailable`: the vault could not be read just now, which is not the same as "never connected".
-    return ok({ ...t, connection: conn.ok ? conn.value : null, connectionUnavailable: !conn.ok, hostnames: hosts.results, discounts, returns: rate(t.id) })
+    return ok({ ...t, connection: conn.ok ? conn.value : null, connectionUnavailable: !conn.ok, hostnames: hosts.results, discounts, returns: rate(t.id), ...volume(t.id), baru: isNew(t.approved_at, now), readiness: readiness.ok ? readiness.value : null, ...(isDemoTenantId(t.id) ? { demo: true } : {}) })
   })
 
-  // Tiket on Detail Gerai (DEC-275, spec 04 §4.6): the gerai's ticket mirror counts only — no messages, no amounts, no
-  // upstream call; the cross-tenant read is audited.
+  // `Kesiapan kirim` › Alamat retur: the one readiness fact Mengantar has to be asked for, so the page reads it on its own
+  // after it has loaded. Audited like every cross-tenant read; the answer is where returns go, never the address.
+  r("GET", "/gerai/:slug/alamat-retur", "owner_aal2", async (c) => {
+    const t = await c.env.DB.prepare("SELECT id FROM tenants WHERE slug = ?").bind(c.req.param("slug")).first<{ id: string }>()
+    if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
+    const now = Date.now()
+    const lim = await hit(c.env.DB, `owner-return-address:${t.id}`, 10, 60_000, now)
+    if (!lim.allowed) throw new AppError(429, "RECHECK_RATE_LIMITED", "Tunggu sebentar sebelum membaca alamat retur lagi.")
+    await auditStatement(c.env, { actorId: c.get("session").user.id, action: "tenant.return_address.read", targetType: "tenant", targetId: t.id, tenantId: t.id, reason: "lihat tujuan retur gerai", now }).run()
+    // The demo gerai has no Mengantar account to ask.
+    const x = isDemoTenantId(t.id) ? null : await vaultFor(c.env, t.id).returnsElsewhere(t.id)
+    return ok({ returns: !x?.ok || x.value === null ? null : x.value ? "terpisah" : "gerai" })
+  })
+
+  // Tiket on Detail Gerai (DEC-275, spec 04 §4.6): the gerai's ticket mirror counts and sync state only — no messages,
+  // no amounts, no upstream call; the cross-tenant read is audited.
   r("GET", "/gerai/:slug/tickets", "owner_aal2", async (c) => {
     const t = await c.env.DB.prepare("SELECT id FROM tenants WHERE slug = ?").bind(c.req.param("slug")).first<{ id: string }>()
     if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")

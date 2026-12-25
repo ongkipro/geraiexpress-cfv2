@@ -41,7 +41,7 @@ describe("Sistem: kesehatan + periksa ulang", () => {
   it("returns signals and an icon verdict; recheck is audited and rate-limited", async () => {
     const admin = await adminSession()
     const g = (await (await ownerGet("/sistem/kesehatan", admin)).json()) as { data: { signals: Array<{ id: string; state: string }>; icon: { tone: string; count: number }; relay: unknown } }
-    expect(g.data.signals.map((s) => s.id)).toEqual(["partner", "diskon", "onboarding", "email", "domain", "cadangan"])
+    expect(g.data.signals.map((s) => s.id)).toEqual(["partner", "antrean", "diskon", "onboarding", "email", "domain", "cadangan"])
     expect(["healthy", "problem"]).toContain(g.data.icon.tone)
     expect(g.data).toHaveProperty("relay")
     const r = await ownerPost("/sistem/kesehatan/periksa", admin, {})
@@ -63,6 +63,23 @@ describe("Tarif: verifikasi ulang diskon", () => {
     expect(d.tenants).toBe(1)
     const a = await lastAudit("pricing.discount_recheck")
     expect(a?.target_id).toBe(g.tenantId)
+  })
+})
+
+describe("Tarif: verifikasi ulang semua gerai", () => {
+  it("checks 20 gerai at once and says how many the cron continues with", async () => {
+    const g = await approved("verifsisa")
+    const n = 23
+    const at = Date.now()
+    await env.DB.batch([
+      env.DB.prepare("UPDATE tenant_discount_rules SET verification_state = 'sesuai', next_check_at = NULL"),
+      env.DB.prepare("WITH RECURSIVE k(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM k WHERE i < ?1) INSERT INTO tenants (id, slug, name, contact_whatsapp, status, owner_user_id, created_at, updated_at) SELECT 'sisa-' || i, 'sisa-' || i, 'Sisa ' || i, '', 'active', ?2, 1, 1 FROM k").bind(n, g.user.id),
+      env.DB.prepare("INSERT INTO tenant_discount_rules (tenant_id, service_code, courier_code, service_class, assigned_bps, effective_from, requested_at, verification_state, next_check_at, updated_at) SELECT id, 'JNE', 'JNE', 'regular', 2500, 1, ?1, 'belum_diterapkan', 1, 1 FROM tenants WHERE id LIKE 'sisa-%'").bind(at),
+    ])
+    const run = async () => ((await (await ownerPost("/tarif/verifikasi-ulang", g.admin, {})).json()) as { data: { tenants: number; remaining: number } }).data
+    expect(await run()).toMatchObject({ tenants: 20, remaining: 3 })
+    await env.DB.batch([env.DB.prepare("DELETE FROM tenant_discount_rules WHERE tenant_id LIKE 'sisa-%'"), env.DB.prepare("DELETE FROM tenants WHERE id LIKE 'sisa-%'")])
+    expect(await run()).toMatchObject({ tenants: 0, remaining: 0 })
   })
 })
 

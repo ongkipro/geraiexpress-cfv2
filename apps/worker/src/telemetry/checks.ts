@@ -1,12 +1,13 @@
 // Scheduled operator checks (OBSERVABILITY.md "Operator decisions and signals", TASK-110 + TASK-602). Each check
 // reads authoritative state and raises at most one de-duplicated owner alert (30 min per key, `alert_state`).
 // Per-tenant signals come from each object's read-only `healthSnapshot` (bounded fan-out); D1 signals are queried
-// directly. Alerts raised elsewhere (event-time): `discount_selisih.*` (verifier), `hostname_quota` and
+// directly. Alerts raised elsewhere (event-time): `discount_selisih` (once per verifier run), `hostname_quota` and
 // `hostname_probe.*` (custom domains), `tenant_backup_failed` (one gerai in the daily export), `media_copy_failed` (daily copy to the second bucket), `public_api_ip_not_allowed` (SDK hook).
 import { AUTH_SPIKE_MIN, emit, isIssueVolumeSpike } from "@gx/telemetry"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { HealthSnapshot } from "../do/gerai-vault"
 import { relayHealth } from "../admin/audit"
+import { discountCounts } from "../pricing/rules/causes"
 import { isPlaceholderSecret, loadMengantarConfig } from "../mengantar/factory"
 import { sendAlert, type Alert } from "./alerts"
 
@@ -125,11 +126,11 @@ export const emailFailureRate: Check = async (env, now) => {
   return { key: "email_failure_rate", severity: "error", text: `${r.bad} dari ${r.total} email transaksi 1 jam terakhir gagal/kedaluwarsa (> 5 %). Periksa Email Sending dan DNS.` }
 }
 
-/** Discount rules stuck in `belum_diterapkan` past 2 × SLA are a Selisih for the Super Admin (DEC-230). */
+/** Discount work (`discountCounts`) stuck in `belum_diterapkan` past 2 × SLA are a Selisih for the Super Admin (DEC-230). */
 export const discountOverdue: Check = async (env, now) => {
   const sla = (await env.DB.prepare("SELECT apply_sla_minutes FROM platform_pricing_policy WHERE id = 1").first<{ apply_sla_minutes: number }>())?.apply_sla_minutes ?? 60
-  const r = await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_discount_rules WHERE verification_state = 'belum_diterapkan' AND requested_at IS NOT NULL AND requested_at < ?").bind(now - 2 * sla * 60_000).first<{ n: number }>()
-  return r && r.n > 0 ? { key: "discount_overdue", severity: "warn", text: `${r.n} aturan diskon belum diterapkan Mengantar lewat 2× SLA (${sla} menit). Periksa Tarif & Kurir.` } : null
+  const { work } = await discountCounts(env.DB, { overdueBefore: now - 2 * sla * 60_000 })
+  return work > 0 ? { key: "discount_overdue", severity: "warn", text: `${work} aturan diskon belum diterapkan Mengantar lewat 2× SLA (${sla} menit). Buka Tarif › Permintaan.` } : null
 }
 
 /** "Is a tenant object unhealthy?" — active gerai whose object did not answer `healthSnapshot`, also not on a retry. */
