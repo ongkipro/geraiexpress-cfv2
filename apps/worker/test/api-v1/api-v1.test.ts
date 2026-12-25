@@ -4,6 +4,7 @@
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
+import { gate } from "../../src/api-v1"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
 import { mockSeller, resetMock } from "../../src/mengantar/mock"
@@ -52,6 +53,18 @@ describe("/api/v1", () => {
     expect((await post(`/api-keys/${k.id}/revoke`, t.cookie, {})).status).toBe(200)
     expect((await v1("/areas?q=tebet", k.token)).status).toBe(401)
     expect((await post("/api-keys", t.cookie, { name: "x", scopes: ["admin"] })).status).toBe(422)
+  })
+
+  it("the rate limit counts an IPv6 caller by its /64, so a new address in the same network is not a new budget", async () => {
+    const t = await checkoutGerai("apijaringan")
+    const k = await key(t.cookie, ["rates:read"])
+    const keys: string[] = []
+    const RATE_LIMITER = { limit: async (o: { key: string }) => (keys.push(o.key), { success: true }) } as RateLimit
+    for (const ip of ["2001:db8:1:2::1", "2001:db8:1:2:9:9:9:9", "2001:db8:1:3::1"])
+      await gate({ ...env, RATE_LIMITER }, new Request(`${APP}/api/v1/areas`, { headers: { authorization: `Bearer ${k.token}`, "cf-connecting-ip": ip } }))
+    expect(keys).toHaveLength(3)
+    expect(keys[1]).toBe(keys[0])
+    expect(keys[2]).not.toBe(keys[0])
   })
 
   it("scope denial on every route family; payment routes do not exist", async () => {

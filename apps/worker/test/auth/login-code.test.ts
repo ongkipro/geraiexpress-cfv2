@@ -3,7 +3,7 @@
 import { env, exports } from "cloudflare:workers"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { changePassword, confirmEmailChange, requestEmailChange } from "../../src/auth/account"
-import { login, requestPasswordReset, resetPassword } from "../../src/auth/flows"
+import { createInvitation, login, requestPasswordReset, resetPassword } from "../../src/auth/flows"
 import { requestLoginCode, verifyLoginCode } from "../../src/auth/login-code"
 import { hashPassword } from "../../src/auth/password"
 import type { DeviceInput } from "../../src/auth/session"
@@ -225,6 +225,15 @@ describe("an account that changes between the mail and the code", () => {
     expect((await verify(theirs.codeId, theirs.code, T0 + 11)).userId).toBe(bystander.id)
   })
 
+  it("a code mailed to an address the account has left opens nothing", async () => {
+    // The request read the account just before the email change and wrote its code just after it, so nothing ended it.
+    const u = await appUser("kode-lama@contoh.test")
+    const c = await sent("kode-lama@contoh.test")
+    await env.DB.prepare("UPDATE users SET email = 'kode-anyar@contoh.test' WHERE id = ?").bind(u.id).run()
+    expect(await refusal(verify(c.codeId, c.code))).toEqual(INVALID)
+    expect(await sessionsOf(u.id)).toBe(1)
+  })
+
   it("a code session changes no password and no email without the current password", async () => {
     await appUser("kode-lemah@contoh.test")
     const c = await sent("kode-lemah@contoh.test")
@@ -310,6 +319,27 @@ describe("the session a code opens", () => {
     // A refused sign-in ends nothing.
     expect((await post("/auth/login", { email, password: "salah-sekali-1", turnstileToken: "ok" }, { cookie: next.cookie })).status).toBe(401)
     expect(await sessionsOf(next.id)).toBe(2)
+  })
+
+  it("an accepted invitation and a finished sign-up also end the session this browser carried", async () => {
+    const owner = await appUser("kode-undang@contoh.test")
+    const carried = [await appUser("kode-bawa-1@contoh.test"), await appUser("kode-bawa-2@contoh.test")] as const
+    await env.DB.batch([tenant("kode-u"), env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES ('kode-u', ?, 'gerai_admin', 'active', 1)").bind(owner.id)])
+    const mailed = async (template: string, to: string) => {
+      const row = await env.DB.prepare("SELECT payload_encrypted FROM email_outbox WHERE template_id = ? AND to_email_hash = ?").bind(template, await hashOf(to)).first<{ payload_encrypted: string }>()
+      return JSON.parse(await decryptString(env.KEK_SECRET, row!.payload_encrypted, "email")) as { link: string; code: string }
+    }
+    await createInvitation(env, { tenantId: "kode-u", tenantName: "Gerai Kode", inviterId: owner.id, inviterName: "Ani", email: "kode-diundang@contoh.test", origin: APP, now: Date.now() })
+    const token = (await mailed("kasir_invite", "kode-diundang@contoh.test")).link.split("/undangan/")[1]
+    expect((await post(`/auth/invitations/${token}/accept`, { name: "Budi", password: "sandi-undangan-3" }, { cookie: carried[0].cookie })).status).toBe(201)
+    expect(await sessionsOf(carried[0].id)).toBe(0)
+
+    const email = "kode-daftar@contoh.test"
+    const { otpId } = ((await (await post("/auth/signup/request", { email, turnstileToken: "ok" })).json()) as { data: { otpId: string } }).data
+    const { code } = await mailed("signup_otp", email)
+    const { ticket } = ((await (await post("/auth/signup/verify", { otpId, code })).json()) as { data: { ticket: string } }).data
+    expect((await post("/auth/signup/complete", { ticket, name: "Citra", password: "sandi-daftar-4" }, { cookie: carried[1].cookie })).status).toBe(201)
+    expect(await sessionsOf(carried[1].id)).toBe(0)
   })
 })
 

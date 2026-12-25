@@ -125,7 +125,9 @@ export async function verifyLoginCode(env: AuthEnv, input: { codeId: unknown; co
     throw closed ? locked(closed) : invalid()
   }
   const user = await env.DB.prepare(`${ELIGIBLE} AND u.id = ?`).bind(taken.user_id).first<{ id: string; email: string }>()
-  if (!user) throw invalid()
+  // The mailbox that got the code must still be the account's: an email change ends the codes already stored, and this
+  // refuses one whose request read the account just before that change.
+  if (!user || (await emailHash(env.AUTH_SESSION_PEPPER, user.email)) !== eh) throw invalid()
   // Used once, and only while the account may still sign in this way: decided in the batch that writes the session.
   const use = env.DB.prepare(
     `UPDATE login_codes SET consumed_at = ?1 WHERE id = ?2 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?1 AND EXISTS (${ELIGIBLE} AND u.id = login_codes.user_id)`,
