@@ -188,7 +188,7 @@ export function receiptLines(d: LabelData): RollLine[] {
     t(rule())
     t(money("TOTAL", s.totalIdr), { bold: true })
   } else {
-    const label = { buyer_bears_fee: "COD - Fee dibayar penerima", sender_bears_fee: "COD - Fee dari pengirim", cod_all_in: "COD all-in", dfod: "COD Ongkir", none: "" }[s.feeMode]
+    const label = { buyer_bears_fee: "COD - Biaya dibayar penerima", sender_bears_fee: "COD - Biaya dari pengirim", cod_all_in: "COD all-in", dfod: "COD Ongkir", none: "" }[s.feeMode]
     t(pad(label))
     if (s.codGoodsIdr) t(money("Harga Barang", s.codGoodsIdr))
     t(money("Ditagih ke Penerima", d.cod?.collectIdr ?? 0))

@@ -182,6 +182,9 @@ describe("58 mm roll — exactly 32 columns", () => {
     const unpaid = rollLines({ ...nonCodStandard, stub: { ...nonCodStandard.stub, payment: { status: "unpaid" } } })
     expect(unpaid.some((l) => "text" in l && l.invert && l.text.includes("BELUM DIBAYAR Rp 27.000"))).toBe(true)
     expect(rollText(codDropship).join("\n")).toContain("Hak COD Pengirim")
+    const byFee = (feeMode: "buyer_bears_fee" | "sender_bears_fee") => rollText({ ...codDropship, stub: { ...codDropship.stub, feeMode } }).join("\n")
+    expect(byFee("buyer_bears_fee")).toContain("COD - Biaya dibayar penerima".padEnd(COLS))
+    expect(byFee("sender_bears_fee")).toContain("COD - Biaya dari pengirim".padEnd(COLS))
     // Dropship: the receipt header is the reseller, never the outlet.
     expect(rollText(codDropship).slice(0, 40).join("\n")).not.toContain("BERKAH")
   })
