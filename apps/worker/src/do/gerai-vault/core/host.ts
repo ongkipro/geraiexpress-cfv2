@@ -42,4 +42,6 @@ export interface VaultHost {
   /** The ticket walk that runs now, and the tickets with a reply on its way: fences of the class (a restore waits for them). */
   ticketWalking: Promise<void> | null
   readonly ticketReplying: Set<string>
+  /** Asks for a finance sync soon after a change (debounced). */
+  scheduleFinanceSync(now: number): void
 }

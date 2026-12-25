@@ -378,6 +378,9 @@ export function flagStuck(sql: SqlStorage, now: number): number {
   return sql.exec("UPDATE shipments SET stuck_attention_at = ? WHERE status = 'in_transit' AND stuck_attention_at IS NULL AND last_provider_event_at < ? RETURNING slug", now, now - 48 * 3600_000).toArray().length
 }
 
+/** PR-02b polling floor while the webhook is not active. */
+export const POLL_INTERVAL_INACTIVE_MS = 3600_000
+
 /** Shipments the polling floor should read, least recently polled first; also one whose cancel is unknown in any
  * state but the courier's `CANCELED`: held ones need their AWB, and a finished one was moved, so its cancel is settled. */
 export function pollCandidates(sql: SqlStorage, limit: number): ShipmentRow[] {
