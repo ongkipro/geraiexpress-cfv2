@@ -59,11 +59,40 @@ Server-rendered HTML                React 19 Vite SPA        Cookie-less · Queu
 |---|---|---|
 | **Cloudflare Workers + Hono + Zod** | Unified HTTP entry handling server-rendered pages, JSON APIs, OpenAPI 3.1 docs, and Streamable HTTP MCP tools. Hono serves `/api/app` and `/api/owner`; `/api/v1` is one hand-written Zod route table that drives validation, scopes and `/api/v1/openapi.json` (OpenAPI 3.1 through `z.toJSONSchema`) — `@hono/zod-openapi` is not a dependency. | Sub-millisecond cold starts in Indonesian/SG PoPs; one Zod route table powers validation, OpenAPI, and the outlet MCP tools. |
 | **Workers Static Assets + Vite React 19** | Serves `app.geraiexpress.com` (POS + Owner Workspace) and `owner.geraiexpress.com` (Super Admin) as fast single-page apps (no web manifest or service worker). | Zero server CPU burned on tab switches; native browser access to Web-Bluetooth 58mm printers and camera barcode scanners. |
-| **Cloudflare D1 (SQLite)** | **Control plane only** (ADR-0006): users, sessions, OTPs, Super Admins, tenants, members, hostnames, API keys, discount rules, courier catalog, platform audit, the thin cross-tenant `shipment_index`, pushed daily stats, the email outbox and the Super Admin-editable Mengantar Partner settings (`platform_partner_config`). Full table list: `docs/SYSTEM-MAP.md` §5. | Strict SQL migrations, composite `(tenant_id, ...)` indexing, and low fixed cost ($5 Workers plan baseline). |
+| **Cloudflare D1 (SQLite)** | **Control plane only** (ADR-0006): users, sessions, OTPs, Super Admins, tenants, members, hostnames, API keys, discount rules, courier catalog, platform audit, the thin cross-tenant `shipment_index`, pushed daily stats, the email outbox and the Super Admin-editable Mengantar Partner settings (`platform_partner_config`). Main tables: `docs/DIAGRAMS.md` §4; full list: the command in spec 07 §2.2. | Strict SQL migrations, composite `(tenant_id, ...)` indexing, and low fixed cost ($5 Workers plan baseline). |
 | **Durable Objects (`GeraiVaultDO` & `PartnerQuotaDO`)** | `GeraiVaultDO` (1 per `tenant_id`, **SQLite storage holding all of that tenant's data**, ADR-0006) serializes: (1) Mengantar order creation & `pay-unpaid` calls, (2) collision-free `INV` slug confirmation & receipt voiding, (3) shift open/close, (4) Mengantar `/invoices` cursor sync & balance reconciliation, and (5) seller key rotation. `PartnerQuotaDO` enforces global Partner API rate limits (60/min, 1000 reg/day). | Provides strict per-outlet single-writer atomicity that replaces PostgreSQL `SELECT ... FOR UPDATE` without cross-tenant contention; hibernates at Rp0 when idle. |
 | **Cloudflare R2** | Stores outlet logos and static QRIS images, evidence photos, return-intake photos, claim attachments, courier manifest signatures, and the daily per-gerai backups (`t/<tenant_id>/backup/`, kept 35 days) and pre-restore snapshots (`t/<tenant_id>/restore/`, kept 35 days after release). A second bucket (`MEDIA_BACKUP`) receives a daily create-only copy of both. | Zero egress bandwidth fees when rendering logos on `*.geraimitra.com` or viewing evidence photos. |
-| **Cloudflare Queues + Cron Triggers** | Four queues (`gx-mengantar-webhooks`, `gx-bulk`, `gx-mengantar-finance-sync`, `gx-hostnames`; suffixed `-staging` / `-production` remotely) decouple webhook ingestion (< 5s Mengantar timeout rule), Paket Massal, finance sync and custom-hostname creation. Cron `*/5`: email outbox, operator checks, discount verifier, the 15-min `/invoices` finance fan-out, the 10-min hostname poll and, from 02:30 WIB, the bounded copy to `MEDIA_BACKUP`; hourly: revoke rotated webhook routes; daily at 02:00 WIB: backups, hostname reaper, pending-invoice rescan. The `GET /order` status polling floor (hourly while `webhook_state != 'active'`, daily otherwise), stuck-dispatch flags, claim expiry and expired QR draft purges run on each `GeraiVaultDO`'s own alarm, not on Cron. | Guarantees Mengantar never pauses a seller's webhook due to downstream latency (20-failure pause rule). |
+| **Cloudflare Queues + Cron Triggers** | Four queues (`gx-mengantar-webhooks`, `gx-bulk`, `gx-mengantar-finance-sync`, `gx-hostnames`; suffixed `-staging` / `-production` remotely) decouple webhook ingestion (< 5s Mengantar timeout rule), Paket Massal, finance sync and custom-hostname creation. Three Cron Triggers start the scheduled jobs (§2.1). The `GET /order` status polling floor (hourly while `webhook_state != 'active'`, daily otherwise), stuck-dispatch flags, claim expiry and expired QR draft purges run on each `GeraiVaultDO`'s own alarm, not on Cron. | Guarantees Mengantar never pauses a seller's webhook due to downstream latency (20-failure pause rule). |
 | **Cloudflare for SaaS + KV** | Wildcard `*.geraimitra.com` routing + custom hostnames for Pro domains (lifecycle in spec 11). KV caches public, non-tenant lookups only (Mengantar subdistrict searches and Nominatim geocoding results); **host → tenant is resolved from D1 `tenant_hostnames`**, never KV (eventually consistent). | Instant white-label mini-sites and automated custom-domain TLS (verify current Cloudflare plan quota at M6 provisioning). |
+
+### 2.1 Scheduled and queued work
+
+`scheduled` and `queue` in `apps/worker/src/index.ts` decide what runs; batch sizes and retries are in `wrangler.jsonc`.
+
+| Trigger | Work |
+|---|---|
+| Cron `*/5 * * * *`, every tick | email outbox dispatch, operator checks and alerts, discount verifier, retry of a registration cut short (DEC-264), notices for queued applications |
+| Same cron, by the clock | minutes divisible by 15: finance sync fan-out, one message per connected gerai · minutes divisible by 10: custom-hostname status poll · 02:00–06:00 WIB: per-gerai export to R2 until every gerai has its file · from 02:30 WIB: bounded copy of media and exports to `MEDIA_BACKUP` until the day is complete |
+| Cron `0 * * * *` | revoke rotated webhook routes past their grace window |
+| Cron `0 19 * * *` (02:00 WIB) | finance pending-row rescan, hostname reaper and Cloudflare quota check, Mengantar base discount refresh (reference only, DEC-268), Partner seller verification refresh (DEC-271), pruning of old Public API counters and expired control-plane rows (spec 05 §2) |
+| Queue `gx-mengantar-webhooks` | apply stored webhook events in the tenant object |
+| Queue `gx-bulk` | `Paket Massal` row checks and serialized dispatch |
+| Queue `gx-mengantar-finance-sync` | finance sync of one gerai; the cron message also resumes a lost `Paket Massal` step (DEC-320), and a refused seller key starts its self-heal (spec 10) |
+| Queue `gx-hostnames` | custom-hostname creation and DCV re-read (spec 11) |
+| `GeraiVaultDO` alarm | one alarm per object serves the outbox flush and the named timers (`TimerName` in `do/gerai-vault/status/index.ts`): status poll, inbox sweep, key rotation check, daily stats, finance sync after a mutation, claim expiry, ticket sync |
+
+### 2.2 Outside services
+
+| Service | Called from (`apps/worker/src/`) | Rule |
+|---|---|---|
+| Mengantar Public API | the tenant object, `couriers/areas.ts` and `onboarding/key-change.ts` through `publicClient`; the keyless base-discount read in `pricing/base-discounts.ts` | the seller key is in the URL path (§4) |
+| Mengantar Partner API | `resolvePartnerClient` in `mengantar/factory.ts` | every call reserves from `PartnerQuotaDO` first; the relay is mandatory in production (spec 10) |
+| Cloudflare for SaaS API · DNS over HTTPS | `hostnames/cloudflare.ts` · `hostnames/dns.ts` | in-process fakes when `CF_SAAS_ZONE_ID = "mock"` (spec 11) |
+| Cloudflare Turnstile | `auth/turnstile.ts` | its script host is the only third-party script origin the SPA CSP allows |
+| Cloudflare Email Sending | `email/mailer.ts` | the only caller of the `EMAIL` binding (spec 12) |
+| OpenStreetMap | `lib/geocode.ts` (Nominatim, KV-cached); map tiles are loaded by the `app.` SPA itself | the geocoder answers with fixed coordinates locally and makes no network call |
+| Owner alert webhook | `telemetry/alerts.ts`, `scripts/probes/`, `infra/prober` | `OBSERVABILITY.md` |
+| `cdn.jsdelivr.net` | the browser, on `/api/v1/docs` only | one pinned viewer script checked by its integrity hash |
 
 ---
 
@@ -104,9 +133,10 @@ geraiexpress-cfv2/
 │   ├── telemetry/              # Structured events, redaction, Public API anomaly evaluators
 │   └── thermal-print/          # Code128 + QR, 10×15 / 10×10 label PDF and SVG preview, 58mm ESC/POS roll (`Potong Disini`), A4 Surat Jalan
 ├── infra/
-│   └── partner-relay/          # ~100 LOC stateless HMAC-verified static-IPv4 forwarder (Node) + Compose
+│   ├── partner-relay/          # ~100 LOC stateless HMAC-verified static-IPv4 forwarder (Node) + Compose
+│   └── prober/                 # separate Worker: external production probes every 10 minutes
 ├── scripts/                    # CI gates, tenant migration runner, probes, email deliverability, backup drill
 ├── e2e/                        # Playwright specs (390 / 768 / 1280)
 ├── design/                     # UI brief, reference teardowns, `admin-contract.json`
-└── docs/                       # ADRs, research (01..03), specs (01..12), visual/flow specs (01..09), runbooks, SYSTEM-MAP
+└── docs/                       # ADRs, research (01..03), specs (01..12), visual/flow specs (01..09), runbooks
 ```

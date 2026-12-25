@@ -39,8 +39,61 @@ Modern browsers resolve every `*.localhost` subdomain to `127.0.0.1` without `/e
 - Local synthetic data: `node scripts/dev/seed-preview.mjs [port]` (owner, application and Super Admin for rendering gates; deterministic offline mock quotes, **never calls live Mengantar without explicit sandbox keys**). The read-only demo tenant is provisioned with `POST /internal/ops/seed-demo` (owner host, `OPS_TOKEN`). No `db:seed:local` script exists.
 - `pnpm dev` — build both SPAs once, then `wrangler dev --local` (no Vite HMR: re-run `pnpm build` after an SPA change). Email is simulated (spec 12 §5): messages are logged and written to local files.
 - `pnpm check` — run `typecheck` + `lint` + `test:unit` + `build` + `test:worker` + `security:bundle-audit`.
-- The full command list (`check:fast`, `gate`, `e2e`, `probes`, `test:migrations`, `test:isolation`, `clean:e2e-state`, …) is in `docs/SYSTEM-MAP.md` §9.
 - Every Worker host answers `GET /healthz` → `200 {"ok":true}` without touching D1 or Mengantar (liveness only).
+
+### 2.1 Everyday commands
+
+`package.json` holds the exact definitions. When to run which check, and the `GX_*` switches of the test runners:
+[`docs/WORKFLOW.md`](../WORKFLOW.md) §4–§5.
+
+| Command | Does |
+|---|---|
+| `pnpm typecheck` · `pnpm lint` | regenerate Worker types and type-check every package · ESLint with zero warnings |
+| `pnpm test:unit` · `pnpm test:worker` | Node unit project · Workers Vitest in `workerd` |
+| `pnpm test:migrations` · `pnpm test:isolation` | migration and schema-drift tests · tenant isolation and host routing |
+| `pnpm check:fast` | `pnpm check` without the test suites |
+| `pnpm e2e` · `pnpm clean:e2e-state` | Playwright on a fresh local state · remove old e2e state folders |
+| `pnpm gate <TASK-id>` | the integrated milestone run, recorded in `delivery-ledger` |
+| `pnpm security:bundle-audit` · `pnpm ci:red-fixtures` | no source maps or secrets in built output · proof that the gates fail when they must |
+| `pnpm probes --env <env>` · `pnpm email:deliverability` | `OBSERVABILITY.md` probes · read-only SPF, DKIM and DMARC checks |
+| `node infra/partner-relay/verify.mjs <relay URL>` | relay checks of spec 10 §6 |
+| `pnpm do:migrate --env <env> [--dry-run]` | migrate every tenant object; stops at the first failure |
+| `pnpm deploy:staging` · `pnpm deploy:production` · `pnpm deploy:prober` | manual deploys; approval rules in `docs/WORKFLOW.md` §8 |
+
+### 2.2 Commands that print what exists
+
+No document keeps these lists or counts; ask the code.
+
+```bash
+# API routes with their auth level: workspace, then Super Admin (/settings/* has one templated line for several routes)
+grep -nE '^\s+r\("(GET|POST)"' apps/worker/src/api/app.ts
+grep -nE '^\s*(r\("(GET|POST)"|register\(app, \{ context: "owner", method: "(GET|POST)")' \
+  apps/worker/src/api/owner.ts apps/worker/src/admin/*/*.ts apps/worker/src/pricing/rules/routes.ts
+
+# tables the migrations create: D1, then every GeraiVaultDO (later migrations may drop or rename one)
+grep -hoE '^CREATE TABLE (IF NOT EXISTS )?[a-z_0-9]+' packages/db/migrations/control/*.sql | sort -u
+grep -hoE '^CREATE TABLE (IF NOT EXISTS )?[a-z_0-9]+' packages/db/migrations/tenant/*.sql | sort -u
+
+# public RPC methods of GeraiVaultDO
+grep -nE '^  async [a-zA-Z]+(<[^>]*>)?\(' apps/worker/src/do/gerai-vault/index.ts
+
+# tests, listed without running them
+pnpm exec vitest list --project unit
+pnpm --filter @gx/worker exec vitest list
+pnpm exec playwright test --list
+```
+
+### 2.3 Test-only endpoints
+
+A closed endpoint answers `404`. All are `POST /api/app/dev/*` unless a full path is given.
+
+| Endpoint | Open when |
+|---|---|
+| `seed-tenant`, `notify` | `GX_ENV = local` |
+| `mock-invoices`, `provider-status` | `GX_ENV = local` and the mock Mengantar origin |
+| `ticket-reply` | not production, and the mock Mengantar origin |
+| `simulate-status` | everywhere except production, so it is live on staging (Mengantar sandbox, gerai owner only) |
+| `GET /internal/dev/last-mail` (`owner.`), `GET /internal/dev/preview` (`owner.`, `app.`) | `GX_ENV = local` with `OPS_TOKEN` |
 
 ---
 
@@ -52,17 +105,18 @@ Modern browsers resolve every `*.localhost` subdomain to `127.0.0.1` without `/e
 
 ### 3.2 Environment Secrets (Never Committed to Git) and Vars
 
-Secrets (`secrets.required` in `wrangler.jsonc`, the same ten names in every environment):
+Secrets (`secrets.required` in `wrangler.jsonc`, listed per environment):
 - `AUTH_SESSION_PEPPER` — server pepper for session/OTP/API-key hashing.
 - `KEK_SECRET` — 32-byte `AES-256-GCM` master key wrapping seller Mengantar credentials and the Super Admin Partner settings.
 - `PROBE_SECRET` — HMAC key of the custom-hostname activation probe (spec 11 §5).
 - `TURNSTILE_SECRET_KEY` — Cloudflare Turnstile secret (test dummy key locally).
 - `MENGANTAR_PARTNER_SECRET` — Partner API secret (a D1 override may replace it, spec 10 §5).
 - `PARTNER_RELAY_URL` & `PARTNER_RELAY_SECRET` — HMAC credentials for `infra/partner-relay` (`docs/spec/10`).
-- `CF_SAAS_API_TOKEN` — zone-scoped token for custom hostnames on `geraimitra.com` (spec 11 §2).
+- `CF_SAAS_API_TOKEN` — zone-scoped token for custom hostnames on `geraimitra.com` (spec 11 §2); not on staging, where `CF_SAAS_ZONE_ID` is `"disabled"` (DEC-255).
 - `OPS_TOKEN` — Bearer token of the `/internal/ops/*` endpoints.
 - `ALERT_WEBHOOK_URL` — owner alert channel (`OBSERVABILITY.md`).
-- Optional, not in `secrets.required`: `MENGANTAR_PUBLIC_READ_KEY` — seller key used for area search; staging and production need it, otherwise area search answers `503 AREA_SEARCH_UNAVAILABLE`.
+- `MENGANTAR_PUBLIC_READ_KEY` — seller key used for area search; required on staging and production, optional locally in mock mode. Without it area search answers `503 AREA_SEARCH_UNAVAILABLE`.
+- Optional, not in `secrets.required`: `MENGANTAR_PARTNER_WEBHOOK_SECRET` (and `…_PREVIOUS` while it is being replaced) — without it `POST /webhooks/mengantar/partner` answers `404` (`docs/runbooks/production-zones.md` §1.1).
 
 Plain vars (`vars` in `wrangler.jsonc`, not secret): `GX_ENV`, `PLATFORM_APEX`, `TENANT_ZONE`, `MENGANTAR_PUBLIC_ORIGIN` & `MENGANTAR_PARTNER_ORIGIN` (environment-specific provider origins, sandbox vs production; never inferred from each other), `PARTNER_TRANSPORT` (`"direct"` locally and on staging, `"relay"` in production), `MENGANTAR_PARTNER_ID`, `MAIL_FROM`, `TURNSTILE_SITE_KEY`, `CF_SAAS_ZONE_ID`, `TENANT_RESTORE` (`"on"` allows the restore of a real gerai, any other value refuses it; `"off"` in production, `docs/runbooks/backups-and-restore.md`).
 - *(No email secret: the `EMAIL` binding needs no API key, spec 12.)*

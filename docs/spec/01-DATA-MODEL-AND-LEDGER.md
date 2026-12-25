@@ -10,9 +10,10 @@
 Both stores are SQLite and share one schema language (Drizzle `sqlite-core`); tenant tables keep `tenant_id` so rows
 are self-describing. Tenant data is reached only through typed `GeraiVaultDO` RPC methods.
 
-**Inventory (from the migrations, which are the reference):** `packages/db/migrations/control/` creates 32 D1 tables
-and `packages/db/migrations/tenant/` creates 39 tables per object (schema v25); both lists, grouped by area, are in
-[`docs/SYSTEM-MAP.md`](../SYSTEM-MAP.md) §5. The sections below describe the contract of the main tables and do not
+**Inventory:** the migrations are the reference (`packages/db/migrations/control/` for D1, `packages/db/migrations/tenant/`
+for every object); [`docs/DIAGRAMS.md`](../DIAGRAMS.md) §4–§5 draws the main tables and
+[spec 07 §2.2](07-DEVELOPMENT-GUIDE-AND-WORKFLOW.md) has the commands that list all of them. Each object also creates
+`schema_version`, `vault_identity` and `vault_rate` itself, outside the migrations. The sections below describe the contract of the main tables and do not
 name every table or column. Known differences between this document and the schema on disk:
 
 - **Book 1** is `counter_receipts` (append-only money mutations) plus `cashier_shifts` (drawer counts). No

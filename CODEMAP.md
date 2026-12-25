@@ -15,9 +15,8 @@ there. Development records keep their own files (state [STATUS.md](STATUS.md), q
 - **Entry shape:** a list item whose link text and target are the path, then a colon and what it is for and the rule that
   holds there. Only `Quick find` uses a question as link text. Link a directory when its files share one purpose; link a
   file when it is an entry point or owns a rule. Describe only what the code does today.
-- **Companion map:** [docs/SYSTEM-MAP.md](docs/SYSTEM-MAP.md) holds the facts counted from the code (hosts, bindings,
-  crons, queues, tables, routes, RPC methods, commands). An entry here names the owning path and its rule, and never
-  restates those counts.
+- **The only code map (DEC-323):** an entry names the owning path and its rule, never a hand-kept count of files, routes,
+  tables or tests. The commands that print those are in [spec 07 §2.2](docs/spec/07-DEVELOPMENT-GUIDE-AND-WORKFLOW.md).
 
 <!-- codemap:coverage
 # Every path a pattern selects must be linked below. `*` is one segment, `**` any depth,
@@ -99,7 +98,11 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [Calling Mengantar](packages/mengantar-sdk): the only client; the keyed URL is never logged.
 - [Seller key rotation](apps/worker/src/do/gerai-vault/credentials/rotation.ts): regenerate, read back and heal a refused key; dispatch pauses behind the fence.
 - [Adding a tenant table or column](packages/db/src/tenant.ts): append to `TENANT_MIGRATIONS`; a bump makes the release roll-forward only (DEC-254).
-- [What runs on a cron or queue](apps/worker/src/index.ts): `scheduled` and `queue`; the schedule table is in [SYSTEM-MAP §7](docs/SYSTEM-MAP.md).
+- [What runs on a cron or queue](apps/worker/src/index.ts): `scheduled` and `queue`; the schedule table (crons, queues, object timers) is in [ARCHITECTURE.md §2.1](ARCHITECTURE.md).
+- [Which outside services are called](ARCHITECTURE.md): §2.2, with the file that makes each call.
+- [Which hosts exist and who signs in there](docs/spec/06-DOMAINS-MENUS-AND-ROUTES.md): §1, with menus and public pages; local and staging host names are in [spec 07 §2 and §7](docs/spec/07-DEVELOPMENT-GUIDE-AND-WORKFLOW.md).
+- [Which command to run](docs/spec/07-DEVELOPMENT-GUIDE-AND-WORKFLOW.md): §2.1 everyday commands, §2.2 commands that print routes, tables and tests, §2.3 the `/dev/*` test endpoints and their guards.
+- [What the demo account or a gerai under review may do](docs/spec/05-IAM-SECURITY-AND-PRIVACY.md): `DEMO_READ_ONLY` and `NO_MEMBERSHIP`; enforced by `guard` in [app.ts](apps/worker/src/api/app.ts).
 - [Text of the /panduan guide](apps/worker/src/brand/panduan.ts): `GUIDES`; its pictures come from [scripts/panduan](scripts/panduan).
 - [Deploying staging or production](scripts/deploy/deploy.mjs): refuses a dirty tree, another branch, red CI or a schema downgrade; production needs the owner's approval.
 
@@ -111,7 +114,10 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [PRD.md](PRD.md): product requirements; [DECISIONS.md](DECISIONS.md) and [docs/adr](docs/adr) record why (`DEC-…`, `ADR-…`).
 - [OBSERVABILITY.md](OBSERVABILITY.md): signals, alert keys and the probe list that `pnpm probes` parses.
 - [docs](docs): specs (`spec/`), screen and print contracts (`visual/`), runbooks, research; `evidence/`, `review/` and `archive/` are immutable records, not maps.
-- [docs/SYSTEM-MAP.md](docs/SYSTEM-MAP.md): companion map: hosts, bindings, tables, routes, crons and commands counted from the code; §10 has the counting commands.
+- [docs/runbooks/production-zones.md](docs/runbooks/production-zones.md): owner-run steps for zones, routes, Cloudflare for SaaS, account resources, secrets, the Partner webhook and the external prober.
+- [docs/runbooks/partner-relay-production.md](docs/runbooks/partner-relay-production.md): owner-run steps for the relay host and the Mengantar allowlist.
+- [docs/runbooks/email-deliverability.md](docs/runbooks/email-deliverability.md): owner-run gate for SPF, DKIM, DMARC and received headers.
+- [docs/runbooks/backups-and-restore.md](docs/runbooks/backups-and-restore.md): backup layers, the restore drill and the restore of a real gerai.
 - [docs/DIAGRAMS.md](docs/DIAGRAMS.md): context, ERD, sequence and state diagrams.
 
 ## Entry points
@@ -172,7 +178,8 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/cron](apps/worker/src/cron): bodies of the scheduled jobs; when they run is decided in `index.ts`.
 - [apps/worker/src/cron/backup](apps/worker/src/cron/backup): daily tenant-object export to R2 (02:00 WIB) and the restore drill.
 - [apps/worker/src/cron/finance](apps/worker/src/cron/finance): finance sync fan-out and queue consumer; the `/invoices` read itself is `financeRun` in the vault.
-- [apps/worker/src/cron/prune](apps/worker/src/cron/prune): daily D1 cleanup: expired sessions, OTPs, reset links and throttle rows are deleted after 30 days; audit logs, invitations and known devices stay.
+- [apps/worker/src/cron/prune](apps/worker/src/cron/prune): daily D1 cleanup of expired sign-in rows, finished emails, old invitations and unused devices (periods in spec 05 §2); audit logs stay.
+- [apps/worker/src/cron/media-backup](apps/worker/src/cron/media-backup): daily create-only copy of media and exports to the second bucket `MEDIA_BACKUP`; the Worker never deletes from it.
 - [apps/worker/src/telemetry](apps/worker/src/telemetry): operator checks and owner alerts to `ALERT_WEBHOOK_URL` (one per key per 30 min, D1 `alert_state`).
 - [apps/worker/src/ops](apps/worker/src/ops): `/internal/ops/*` on `owner.` with `OPS_TOKEN`: alert drill, backup export and restore, admin bootstrap, DO migrate, demo seed. Local only: `/internal/dev/last-mail`, and `/internal/dev/preview` (also on `app.`).
 - [apps/worker/src/demo](apps/worker/src/demo): read-only demo account: its own vault, simulated rates, zero live keys, POST allow-list.
@@ -246,7 +253,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 
 ### Screens — `src/routes`
 
-- [apps/web-app/src/routes](apps/web-app/src/routes): one folder per URL family; the path table is in SYSTEM-MAP §6.4.
+- [apps/web-app/src/routes](apps/web-app/src/routes): one folder per URL family; the paths are in [router.tsx](apps/web-app/src/router.tsx), the page inventory in [visual 07 §3](docs/visual/07-APP-SHELL-NAVIGATION-AND-PAGE-INVENTORY.md).
 - [apps/web-app/src/routes/index](apps/web-app/src/routes/index): Beranda: period filter, `Perlu dikerjakan` queues, first-shipment steps, figures and charts (owner); Kasir view without money.
 - [apps/web-app/src/routes/keuangan](apps/web-app/src/routes/keuangan): `Keuangan`, both books: balance and Saldo Aman, Mutasi Mengantar, Laba per Kiriman, Cadangan Retur, Selisih; owner only (the API refuses Kasir).
 - [apps/web-app/src/routes/kontak](apps/web-app/src/routes/kontak): Kontak: Data Pengirim and Data Penerima with per-contact shipment history, risk and archive.
@@ -318,7 +325,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 ## Data — `packages/db`
 
 - [packages](packages): shared libraries with no Worker bindings: db schema and migrations, domain rules, Mengantar SDK, telemetry, thermal print.
-- [packages/db](packages/db): Drizzle schema and the two forward-only migration tracks; the table list is in SYSTEM-MAP §5.
+- [packages/db](packages/db): Drizzle schema and the two forward-only migration tracks; the main tables are drawn in [docs/DIAGRAMS.md](docs/DIAGRAMS.md) §4 and §5, their contract in [spec 01](docs/spec/01-DATA-MODEL-AND-LEDGER.md).
 - [packages/db/src](packages/db/src): schema and migration bundling.
 - [packages/db/src/index.ts](packages/db/src/index.ts): package exports.
 - [packages/db/src/schema](packages/db/src/schema): Drizzle schemas mirroring every migrated table: `control.ts` (D1 control plane) and `tenant.ts` (`GeraiVaultDO`); a drift test compares them.
@@ -410,9 +417,10 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [scripts/dev](scripts/dev): `clean:e2e-state` (prunes state folders older than 2 h), preview seeding.
 - [scripts/panduan](scripts/panduan): local `/panduan` screenshot capture on `wrangler dev` with mock data, then image optimisation.
 
-## Partner relay — `infra`
+## Partner relay and prober — `infra`
 
-- [infra](infra): the only non-Cloudflare runtime: the stateless Partner-API egress relay (DEC-219/DEC-235).
+- [infra](infra): what runs beside the app Worker: the stateless Partner-API egress relay, the only non-Cloudflare runtime (DEC-219/DEC-235), and the external prober.
+- [infra/prober](infra/prober): separate Worker `geraiexpress-prober`: the OBSERVABILITY.md production probes every 10 minutes, one alert per outage and one on recovery; deployed only with `pnpm deploy:prober`.
 - [infra/partner-relay](infra/partner-relay): static-egress forwarder for the 4 Partner routes, co-hosted on `99ribu-prod`.
 - [infra/partner-relay/relay.mjs](infra/partner-relay/relay.mjs), [infra/partner-relay/relay.d.mts](infra/partner-relay/relay.d.mts): forwarding core: allow-listed targets only, HMAC checked, a repeated request id refused for 2 minutes (memory only); no body, header or secret is logged.
 - [infra/partner-relay/server.mjs](infra/partner-relay/server.mjs): HTTP entry, config only from the environment, `PORT` default 8080.
