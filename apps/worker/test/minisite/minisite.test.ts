@@ -37,6 +37,11 @@ describe("mini-site", () => {
     const h = await home.text()
     expect(h).toContain("<h1>msongkir</h1>")
     expect(h).toContain("Didukung jaringan resmi GeraiExpress")
+    // SITE-06 (DEC-231): the mini-site home page does not advertise sender/label masking; all three `why` tiles show proven features.
+    const why = /<ul class="why">([\s\S]*?)<\/ul>/.exec(h)?.[1] ?? ""
+    expect(why.match(/<li><b>/g)).toHaveLength(3)
+    expect(h).not.toMatch(/dropshipper|atas nama toko|Cocok untuk olshop/i)
+    expect(why).toContain("<li><b>Lacak paket dengan aman</b>Pantau perjalanan paket lewat nomor INV atau resi tanpa menampilkan nomor HP dan alamat.</li>")
     // DEC-250: no raw <select> on the mini-site; the unit is a gram | kg radio toggle with the same `unit` field.
     expect(h).not.toMatch(/<select[ >]/)
     // Sol R1: a persistent selected indicator in forced-colors mode.

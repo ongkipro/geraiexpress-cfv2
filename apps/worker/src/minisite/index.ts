@@ -187,7 +187,7 @@ ${result}</div></div>`
     : ""
   const why = `<section class="sec" aria-labelledby="why"><h2 id="why">Kenapa kirim di ${e(s.outlet.name)}?</h2><ul class="why">
 <li><b>Banyak pilihan ekspedisi</b>Reguler, Kargo dan COD dari satu meja kasir.</li>
-<li><b>Cocok untuk olshop</b>Dropshipper bisa kirim atas nama toko sendiri.</li>
+<li><b>Lacak paket dengan aman</b>Pantau perjalanan paket lewat nomor INV atau resi tanpa menampilkan nomor HP dan alamat.</li>
 <li><b>Isi data dari rumah</b>Lewat menu Kirim dari Rumah, di gerai tinggal timbang dan tempel resi.</li></ul></section>`
   return html(page(s, body, AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey), strip + why), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" ? "public, max-age=300" : "no-store")
 }

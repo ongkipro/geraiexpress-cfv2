@@ -14,7 +14,7 @@
    - *Bagaimana uang dan komisi saya dihitung?* (Struk pelanggan jujur sesuai tarif publik, saldo Mengantar terekonsiliasi otomatis sampai rupiah terakhir, dan halaman publik `<namatoko>.geraimitra.com` gratis.)
 2. **Bukti Produk Nyata Tanpa Klaim Karangan (Zero AI-Slop):**
    - **Dilarang keras:** angka klaim tanpa basis data (*"5.000+ agen aktif"*), testimoni fiktif, bilah persentase karangan, ikon dekoratif kilau (`Sparkles`), gradasi pastel murahan, atau tombol WhatsApp hijau mengambang di setiap sudut layar.
-   - **Bukti yang ditampilkan:** antarmuka interaktif nyata (**Kalkulator Tarif & Struk Loket Langsung** di Beranda dan `/simulasi-kasir`), anatomi **Label Thermal 100 mm & Struk 58 mm**, skema **Penyamaran Dropshipper 3-Pihak**, serta tabel **9 Ekspedisi Mitra Mengantar & Aturan Kargo/COD** yang faktual sesuai integrasi Mengantar v2.0.0.
+   - **Bukti yang ditampilkan:** antarmuka interaktif nyata (**Kalkulator Tarif & Struk Loket Langsung** di Beranda dan `/simulasi-kasir`), anatomi **Label Thermal 100 mm & Struk 58 mm**, alur **Paket Massal Excel/CSV & Meja Retur**, serta tabel **9 Ekspedisi Mitra Mengantar & Aturan Kargo/COD** yang faktual sesuai integrasi Mengantar v2.0.0. *(Penyamaran pengirim/label tidak diiklankan di situs publik sampai peninjauan hukum selesai, sesuai DEC-231.)*
 3. **Transisi Ruang Bersih:** Antar-seksi dipisahkan oleh ruang kosong (*whitespace*) dan pergantian warna latar (`#FFFFFF` ↔ `#F5F8FC` ↔ `#071A4A`), bukan garis `<hr>` berulang di atas dan bawah seksi.
 4. **Disiplin Saluran Kontak:** Paling banyak **satu** tombol kontak WhatsApp sekunder bermonokrom pada halaman `/hubungi-kami` setelah informasi kontak selesai dibaca; header, hero, dan bilah mengambang bebas dari spam tombol chat.
 
@@ -86,7 +86,7 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
 | `/biaya-dan-paket` | Menu Utama | Biaya buka agen ekspedisi, komisi ongkir, website nama toko | `Biaya Pendaftaran & Skema Komisi Mitra Loket - GeraiExpress` (59) |
 | `/simulasi-kasir` | Menu Utama (Aksen) | Coba aplikasi kasir pengiriman tanpa login, contoh struk | `Simulasi Meja Kasir & Struk Agen Kirim Paket - GeraiExpress` (59) |
 | `/panduan` | Menu Ponsel & Footer | Cara pakai aplikasi kasir agen paket, cara cetak resi, cara kirim COD (§7) | `Panduan Pakai Aplikasi Kasir Gerai Kirim Paket - GeraiExpress` (61) |
-| `/tanya-jawab` | Tautan Konteks & Footer | FAQ syarat ruko/rumah, pencairan COD, dropship, klaim | `Tanya Jawab Syarat & Operasional Agen Paket - GeraiExpress` (58) |
+| `/tanya-jawab` | Tautan Konteks & Footer | FAQ syarat ruko/rumah, pencairan COD, kirim massal, klaim | `Tanya Jawab Syarat & Operasional Agen Paket - GeraiExpress` (58) |
 | `/hubungi-kami` | Menu Bawah & CTA Konteks | Kontak resmi pendaftaran mitra & bantuan teknis | `Hubungi Tim Kemitraan & Bantuan Agen Paket - GeraiExpress` (57) |
 | `/ketentuan` | Tautan Bawah (Legal) | Ketentuan layanan perangkat lunak gerai mitra | `Ketentuan Layanan Perangkat Lunak Gerai Mitra - GeraiExpress` (60) |
 | `/privasi` | Tautan Bawah (Legal) | Kebijakan privasi & kepatuhan UU PDP No. 27 Tahun 2022 | `Kebijakan Privasi & Pelindungan Data Kiriman - GeraiExpress` (59) |
@@ -137,9 +137,9 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
 │  ✓ Tanpa sewa mesin   ✓ Gratis geraimitra.com       └──────────────────────────────────────────────┘ │
 │  SEKSI 2 — ENAM KEUNGGULAN MEJA LOKET (Latar #F5F8FC)                                                │
 │  ┌──────────────────────────────┐ ┌──────────────────────────────┐ ┌──────────────────────────────┐  │
-│  │ Struk Pelanggan Jujur        │ │ Cetak Thermal 100 mm & 58 mm │ │ Kirim Atas Nama Olshop       │  │
-│  │ Tarif publik tercetak rapi;  │ │ Label barcode resi dari PC   │ │ Penyamaran pengirim 3-pihak; │  │
-│  │ kasir tidak melihat modal.   │ │ atau struk Bluetooth ponsel. │ │ paket retur tetap ke gerai.  │  │
+│  │ Struk Pelanggan Jujur        │ │ Cetak Thermal 100 mm & 58 mm │ │ Paket Massal Excel & CSV     │  │
+│  │ Tarif publik tercetak rapi;  │ │ Label barcode resi dari PC   │ │ Unggah hingga 200 baris;     │  │
+│  │ kasir tidak melihat modal.   │ │ atau struk Bluetooth ponsel. │ │ cetak massal hingga 50 resi. │  │
 │  └──────────────────────────────┘ └──────────────────────────────┘ └──────────────────────────────┘  │
 │  ┌──────────────────────────────┐ ┌──────────────────────────────┐ ┌──────────────────────────────┐  │
 │  │ Rekonsiliasi Dua Buku Kas    │ │ Pickup & Meja Retur Tertib   │ │ Halaman Publik Gerai Gratis  │  │
