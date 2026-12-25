@@ -50,6 +50,8 @@ export interface ListQuery {
   /** 1-based page number (overrides `cursor` when provided, enabling numbered Page Nav). */
   page?: number | null
   limit: number
+  /** Exactly this courier AWB (spaces and case ignored), however old: the period is not applied. */
+  awb?: string | null
   /** DEC-251C `Paket Macet`: issued, still moving, no courier scan (or issue/creation) for at least N days; 0 = all. */
   stuckDays?: 0 | 2 | 3 | 5 | 7
 }
@@ -97,6 +99,10 @@ function filters(q: ListQuery, now: number): { where: string; params: SqlStorage
     parts.push(`${MOVING} AND COALESCE(s.last_provider_event_at, s.issued_at, s.created_at) <= ?`)
     params.push(now - q.stuckDays * 86_400_000)
   }
+  if (q.awb) {
+    parts.push("UPPER(s.awb_number) = ?")
+    params.push(q.awb.replace(/\s+/g, "").toUpperCase())
+  }
   const term = q.q.trim()
   if (term) {
     const slug = normalizeSlug(term)
@@ -116,7 +122,7 @@ const periodWhere = (q: ListQuery) => `s.created_at >= ${Math.trunc(q.fromMs)} A
 function tabInPeriod(q: ListQuery, now: number): Record<Tab, string> {
   const where = tabWhere(now)
   const period = periodWhere(q)
-  return Object.fromEntries(TABS.map((t) => [t, q.defaultPeriod && BACKLOG.has(t) ? `(${where[t]})` : `(${where[t]}) AND ${period}`])) as Record<Tab, string>
+  return Object.fromEntries(TABS.map((t) => [t, q.awb || (q.defaultPeriod && BACKLOG.has(t)) ? `(${where[t]})` : `(${where[t]}) AND ${period}`])) as Record<Tab, string>
 }
 
 const FROM = "FROM shipments s LEFT JOIN recipient_contacts r ON r.id = s.recipient_contact_id LEFT JOIN sender_contacts c ON c.id = s.sender_contact_id LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id"
@@ -130,7 +136,7 @@ export function tabCounts(sql: SqlStorage, q: ListQuery, now: number = Date.now(
   const f = filters(q, now)
   const where = tabInPeriod(q, now)
   const cols = TABS.map((t) => `SUM(CASE WHEN ${where[t]} THEN 1 ELSE 0 END) AS "${t}"`).join(", ")
-  const row = sql.exec<Record<Tab, number | null>>(`SELECT ${cols} ${FROM} WHERE ${f.where}${q.defaultPeriod ? "" : ` AND ${periodWhere(q)}`}`, ...f.params).one()
+  const row = sql.exec<Record<Tab, number | null>>(`SELECT ${cols} ${FROM} WHERE ${f.where}${q.awb || q.defaultPeriod ? "" : ` AND ${periodWhere(q)}`}`, ...f.params).one()
   return Object.fromEntries(TABS.map((t) => [t, row[t] ?? 0])) as Record<Tab, number>
 }
 

@@ -485,10 +485,10 @@ export function recordCodOutcome(sql: SqlStorage, recipientId: string, outcome: 
   return { phone: row.phone, delivered: totals.d, rts: totals.t, version }
 }
 
-/** Only the fields the caller actually sent: an omitted field keeps its stored value (never becomes empty). */
 /** The postal code belongs to the old area: an update that moves the contact without sending a new one clears it. */
 const movedArea = (current: string | null, input: { areaId?: unknown }) => (input.areaId !== undefined && input.areaId !== current ? { postalCode: null } : {})
 
+/** Only the fields the caller actually sent: an omitted field keeps its stored value (never becomes empty). */
 function defined<T extends object>(o: T): Partial<T> {
   return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>
 }

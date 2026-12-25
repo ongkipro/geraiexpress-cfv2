@@ -3,7 +3,7 @@
 // cap and the Kasir projection are identical to REST. Writes are audited as `mcp:<key id>` → `actor_type =
 // 'mcp_client'`. Counter payment/payout has no tool (POS-only).
 import { z } from "zod"
-import { DraftBody, gate, INV_CODE, invoke, QuoteBody, routeOf, SenderBody, type Route } from "../api-v1"
+import { COUNTER_CHECK, DraftBody, gate, INV_CODE, invoke, ISSUE_ABOUT, PRICE_EXPIRY, PROFIT_PERIOD, QuoteBody, routeOf, SenderBody, type Route } from "../api-v1"
 import type { ApiKeyPrincipal } from "../api-v1/keys"
 import { serveMcp, type Tool } from "./protocol"
 
@@ -61,7 +61,7 @@ export const OUTLET_TOOLS: Tool<Ctx>[] = [
   {
     name: "create_shipment_inv_draft",
     title: "Buat draf INV",
-    description: "Create an INV pre-booking the customer shows at the counter to be weighed and paid. Spends no balance. Every call creates a new INV, so never repeat a call that already succeeded.",
+    description: `Create an INV pre-booking the customer shows at the counter to be weighed and paid. Spends no balance. Every call creates a new INV, so never repeat a call that already succeeded. expires_at: ${PRICE_EXPIRY}`,
     input: z.strictObject({ ...DraftBody.shape, destination_area_id: AREA }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     scope: "shipments:draft",
@@ -70,7 +70,7 @@ export const OUTLET_TOOLS: Tool<Ctx>[] = [
   {
     name: "issue_paid_shipment",
     title: "Terbitkan resi",
-    description: "Issue an already counter-paid INV at Mengantar (spends Mengantar balance; capped per key per day). Requires an idempotency_key; repeat the same key to retry safely.",
+    description: `${ISSUE_ABOUT} ${COUNTER_CHECK} Requires an idempotency_key; repeat the same key to retry safely.`,
     input: z.strictObject({ inv: INV, idempotency_key: z.string().regex(/^[A-Za-z0-9_-]{8,64}$/) }),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
     scope: "shipments:issue",
@@ -79,7 +79,7 @@ export const OUTLET_TOOLS: Tool<Ctx>[] = [
   {
     name: "get_shipment_by_inv_or_awb",
     title: "Lihat kiriman",
-    description: "Fetch one shipment by INV code or by courier AWB.",
+    description: "Fetch one shipment of any age by INV code or by courier AWB. Phone numbers and addresses only with contacts:read.",
     input: z.strictObject({ inv: INV.optional(), awb: z.string().min(5).max(40).optional() }).refine((x) => x.inv || x.awb, "Give inv or awb"),
     annotations: { readOnlyHint: true, openWorldHint: false },
     scope: "tracking:read",
@@ -113,7 +113,7 @@ export const OUTLET_TOOLS: Tool<Ctx>[] = [
   {
     name: "get_gerai_financial_analytics",
     title: "Analitik keuangan gerai",
-    description: "Owner analytics: shipments, counter money, cash profit, COD pipeline, courier return rates for a period.",
+    description: `Owner analytics: shipments, counter money, cash profit, COD pipeline, courier return rates for a period. The current finance summary is under \`finance\`: ${PROFIT_PERIOD.replace("in summary", "in finance.summary")}`,
     input: z.strictObject({ periode: z.enum(["hari-ini", "kemarin", "7d", "30d", "bulan-ini", "bulan-lalu", "90d"]).default("7d") }),
     annotations: { readOnlyHint: true, openWorldHint: false },
     scope: "finance:read",

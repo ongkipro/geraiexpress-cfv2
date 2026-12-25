@@ -165,7 +165,7 @@ describe("Keuangan period, pages and CSV", () => {
     const k = await data<{ token: string }>(await appPost("/api-keys", t.cookie, { name: "Laporan", scopes: ["finance:read"] }))
     const v1 = async (q = "") => data<unknown>(await exports.default.fetch(`${APP}/api/v1/finance/summary${q}`, { headers: { authorization: `Bearer ${k.token}` } }))
     const expected = {
-      summary: { balance: null, safeBalance: null, reserve: 0, codWaiting: { count: 0, amount: 0 }, counterToday: { tunai: 0, qris: 0, transfer: 0 }, unpaidHold: { count: 0, amount: 0 }, payableToSenders: 0, estimated_margin_idr: 0, cash_profit_idr: 5000, lastSync: { at: null, status: null, error: null } },
+      summary: { balance: null, safeBalance: null, reserve: 0, codWaiting: { count: 0, amount: 0 }, counterToday: { tunai: 0, qris: 0, transfer: 0 }, unpaidHold: { count: 0, amount: 0 }, payableToSenders: 0, estimated_margin_idr: 0, cash_profit_idr: 5000, profit_period: { from: month.from, to: month.to, days: 30 }, lastSync: { at: null, status: null, error: null } },
       discrepancies: 0,
     }
     expect(await v1()).toEqual(expected)

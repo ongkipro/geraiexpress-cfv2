@@ -1,15 +1,16 @@
 // The `/api/v1` contract as a developer meets it (spec 08 §1–3): what a request may hold, the errors it can answer in
 // words and fields of that request, and what `openapi.json` says about both.
-import { exports } from "cloudflare:workers"
+import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { z } from "zod"
-import { ROUTES, type Route } from "../../src/api-v1"
+import { openApi, ROUTES, type Route } from "../../src/api-v1"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
+import { checkBatch } from "../../src/bulk/service"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, DEST, post, readyInv } from "../dispatch/helpers"
-import { APP } from "../webhooks/helpers"
+import { APP, appGet } from "../webhooks/helpers"
 
 beforeEach(() => {
   resetMock()
@@ -31,9 +32,17 @@ const send = (token: string, method: string, path: string, body?: unknown) =>
     body: body === undefined ? undefined : typeof body === "string" ? body : JSON.stringify(body),
   })
 type Answer = { status: number; headers: Headers; data?: Record<string, unknown>; code?: string; message?: string; fields: Record<string, string> }
+type Doc = { paths: Record<string, Record<string, { description: string; parameters: Array<Record<string, unknown>>; requestBody?: { content: Record<string, { schema: Record<string, unknown> }> }; responses: Record<string, { description: string; headers?: object; content: Record<string, { schema: { properties?: { data: object } } }> }> }>> }
+const doc = JSON.parse(JSON.stringify(openApi("https://contoh.test"))) as Doc
+/** One call, checked against the document: a refusal is declared with that status and code, an answer fits its schema. */
 const call = async (token: string, method: string, path: string, body?: unknown): Promise<Answer> => {
   const r = await send(token, method, path, body)
   const j = (await r.json()) as { data?: Record<string, unknown>; error?: { code: string; message: string; field_errors: Record<string, string> } }
+  const bare = path.split("?")[0]!
+  const route = ROUTES.find((x) => x.method === method && x.path === bare) ?? ROUTES.find((x) => x.method === method && new RegExp(`^${x.path.replace(/\{\w+\}/g, "[^/]+")}$`).test(bare))!
+  const at = `${method} ${path} ${r.status} ${j.error?.code ?? ""}`
+  if (j.error) expect(doc.paths[route.path]![method.toLowerCase()]!.responses[r.status]?.description, at).toContain(`\`${j.error.code}\``)
+  else expect(route.response!.safeParse(j.data).error?.issues ?? [], at).toEqual([])
   return { status: r.status, headers: r.headers, data: j.data, code: j.error?.code, message: j.error?.message, fields: j.error?.field_errors ?? {} }
 }
 const routeOf = (method: string, path: string): Route => ROUTES.find((r) => r.method === method && r.path === path)!
@@ -68,6 +77,197 @@ describe("input", () => {
     const r = await send(k, "POST", "/labels/bulk", { slugs: [slug, `INV ${slug.toUpperCase()}`] })
     expect(r.status).toBe(200)
     expect(await sql(t, (s) => s.exec<{ n: number }>("SELECT print_count AS n FROM shipments WHERE slug = ?", slug).one().n)).toBe(1)
+  })
+})
+
+describe("reading", () => {
+  it("contact lists page through every contact; an unknown parameter is refused (API-03)", async () => {
+    const t = await checkoutGerai("kontrakhalaman")
+    const k = await key(t)
+    await sql(t, (s) => {
+      for (let i = 1; i < 60; i++) {
+        const phone = `0857${String(10_000_000 + i)}`
+        s.exec("INSERT INTO recipient_contacts (id, tenant_id, name, phone, street_address, created_at, updated_at) VALUES (?, ?, ?, ?, 'Jl. Contoh No. 1', ?, ?)", crypto.randomUUID(), t.tenantId, `Penerima ${i}`, phone, i, i)
+        s.exec("INSERT INTO sender_contacts (id, tenant_id, sender_kind, true_name, true_phone, created_at, updated_at) VALUES (?, ?, 'walk_in', ?, ?, ?, ?)", crypto.randomUUID(), t.tenantId, `Pengirim ${i}`, phone, i, i)
+      }
+    })
+    for (const path of ["/contacts/recipients", "/contacts/senders"]) {
+      const ids = async (q: string) => ((await call(k, "GET", `${path}${q}`)).data!.items as Array<{ id: string }>).map((x) => x.id)
+      const first = await ids("")
+      const second = await ids("?page=2")
+      expect([first.length, second.length, new Set([...first, ...second]).size], path).toEqual([50, 10, 60])
+      expect(await ids("?page=9")).toEqual(second)
+      expect(await ids("?limit=200")).toHaveLength(60)
+      expect((await call(k, "GET", `${path}?halaman=2`)).fields).toEqual({ halaman: "Kolom ini tidak dikenal." })
+      expect((await call(k, "GET", `${path}?limit=201`)).fields).toEqual({ limit: "Maksimal 200." })
+      expect((await call(k, "GET", `${path}?page=0`)).status).toBe(422)
+    }
+    expect((await call(k, "GET", "/shipments?status=delivered")).fields).toEqual({ status: "Kolom ini tidak dikenal." })
+  })
+
+  it("an AWB finds its shipment at any age and nothing but that; the backlog tabs are not cut at 180 days (API-08)", async () => {
+    const t = await checkoutGerai("kontrakresi")
+    const k = await key(t)
+    const old = await readyInv(t)
+    const fresh = await readyInv(t)
+    for (const s of [old, fresh]) expect((await post(`/shipments/${s}/dispatch`, t.cookie, {})).status).toBe(200)
+    await sql(t, (s) => void s.exec("UPDATE shipments SET created_at = created_at - ? WHERE slug = ?", 181 * 86_400_000, old))
+    const awb = await sql(t, (s) => s.exec<{ a: string }>("SELECT awb_number AS a FROM shipments WHERE slug = ?", old).one().a)
+    const slugs = async (q: string) => ((await call(k, "GET", `/shipments${q}`)).data!.items as Array<{ slug: string }>).map((x) => x.slug)
+    for (const spelled of [awb, awb.toLowerCase(), `${awb.slice(0, 4)} ${awb.slice(4)}`]) expect(await slugs(`?awb=${encodeURIComponent(spelled)}`), spelled).toEqual([old])
+    expect(await slugs("?awb=rina")).toEqual([])
+    expect(await slugs(`?awb=${fresh}`)).toEqual([])
+    expect((await call(k, "GET", "/shipments?awb=%20")).status).toBe(422)
+    expect(await slugs("?q=rina")).toEqual([fresh])
+    expect(await slugs("")).toEqual([fresh])
+    expect(new Set(await slugs("?tab=belum-dibayar"))).toEqual(new Set([old, fresh]))
+    expect(doc.paths["/shipments"]!.get!.description).toMatch(/180 days.*Drafts are not listed/s)
+  })
+
+  it("a print names the INVs it left out, on both formats (API-07)", async () => {
+    const t = await checkoutGerai("kontraklabel")
+    const k = await key(t)
+    const issued = await readyInv(t)
+    expect((await post(`/shipments/${issued}/dispatch`, t.cookie, {})).status).toBe(200)
+    const waiting = await readyInv(t)
+    for (const format of ["label_10x15", "roll_58mm"]) {
+      const r = await send(k, "POST", "/labels/bulk", { slugs: [issued, waiting], format, reprint_reason: "Label pertama rusak" })
+      expect([r.status, r.headers.get("x-refused"), r.headers.get("x-refused-inv")], format).toEqual([200, "1", `${waiting}:NO_AWB`])
+    }
+    const all = await send(k, "POST", `/shipments/${issued}/labels`, { format: "roll_58mm", reprint_reason: "Label pertama rusak" })
+    expect([all.headers.get("x-refused"), all.headers.get("x-refused-inv")]).toEqual(["0", null])
+    for (const p of ["/labels/bulk", "/shipments/{slug}/labels"]) expect(Object.keys(doc.paths[p]!.post!.responses["200"]!.headers!)).toEqual(["x-refused", "x-refused-inv"])
+  })
+
+  it("the finance summary dates its profit and counts every open Selisih (MONEY-07, MONEY-12)", async () => {
+    const t = await checkoutGerai("kontrakkeuangan")
+    const k = await key(t)
+    await sql(t, (s) => {
+      for (let i = 0; i < 130; i++) s.exec("INSERT INTO finance_discrepancies (id, kind, invoice_id, shipment_slug, created_at) VALUES (?, 'adjustment', ?, '', ?)", crypto.randomUUID(), `inv-${i}`, i)
+    })
+    const { summary, discrepancies } = (await call(k, "GET", "/finance/summary?periode=hari-ini")).data as { summary: { profit_period: { from: string; to: string; days: number } }; discrepancies: number }
+    const wib = (ms: number) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10)
+    expect(summary.profit_period).toEqual({ from: wib(Date.now() - 29 * 86_400_000), to: wib(Date.now()), days: 30 })
+    expect(discrepancies).toBe(130)
+    const app = ((await (await appGet("/finance", t.cookie)).json()) as { data: { discrepancies: unknown[] } }).data
+    expect(app.discrepancies).toHaveLength(100)
+    expect((await call(k, "GET", "/finance/analytics?periode=hari-ini")).data).toMatchObject({ period: { days: 1 }, actions: { variance: 130 } })
+  })
+})
+
+describe("Paket Massal (API-02)", () => {
+  /** What the document says about one row: its fields, without the deprecated spellings. */
+  const rowSchema = () => (doc.paths["/bulk-imports"]!.post!.requestBody!.content["application/json"]!.schema.properties as { rows: { items: { additionalProperties: boolean; properties: Record<string, { description: string; deprecated?: boolean }> } }; csv: { description: string } })
+  const VALUES: Record<string, string | number> = { name: "Rina Contoh", phone: "085712348801", street: "Jl. Tebet Barat No. 1", area: "Tebet Barat", postal_code: "12810", content: "Pakaian", weight_gram: 1200, length_cm: 30, width_cm: 20, height_cm: 10, cod_goods_amount_idr: 0, declared_value_idr: 150_000, note: "Titip pos satpam" }
+
+  it("a row and a CSV written from the document alone become ready; the old keys still work; an unknown key is named", async () => {
+    const t = await checkoutGerai("kontrakmassal")
+    const k = await key(t)
+    const items = rowSchema().rows.items
+    expect(items.additionalProperties).toBe(false)
+    const current = Object.keys(items.properties).filter((f) => !items.properties[f]!.deprecated)
+    expect(current.sort()).toEqual(Object.keys(VALUES).sort())
+    const required = current.filter((f) => items.properties[f]!.description.startsWith("Required"))
+    expect(required.sort()).toEqual(["area", "name", "phone", "street", "weight_gram"])
+    const headers = [...rowSchema().csv.description.split("Required:")[0]!.matchAll(/`([^`]+)`/g)].map((m) => m[1]!)
+    expect(headers).toHaveLength(13)
+    const pick = (f: string[]) => Object.fromEntries(f.map((x) => [x, VALUES[x]]))
+    const old = { name: "Rina Contoh", phone: "085712348802", street: "Jl. Tebet Barat No. 2", areaText: "Tebet Barat", postalCode: "12810", weightGram: 1200, declaredIdr: 150_000 }
+    const cod = { ...pick(required), phone: "085712348803", cod_goods_amount_idr: 150_000 }
+    const csv = [headers.join(";"), ["Rina Contoh", "085712348804", "Jl. Tebet Barat No. 4", "Tebet Barat", "12810", "Pakaian", "1200", "", "", "", "", "", ""].join(";")].join("\n")
+    for (const body of [{ rows: [pick(current), pick(required), old, cod] }, { csv }]) {
+      const made = await call(k, "POST", "/bulk-imports", { sender_id: t.sender, service_code: "JT", ...body })
+      expect(made.status).toBe(201)
+      const id = String(made.data!.id)
+      for (let i = 0; i < 4 && (await checkBatch(env, t.tenantId, id)).more; i++);
+      const rows = (await call(k, "GET", `/bulk-imports/${id}`)).data!.rows as Array<{ state: string; errors: string[] }>
+      for (const r of rows) expect(r).toMatchObject({ state: "ready", errors: [] })
+      const stored = await sql(t, (s) => s.exec("SELECT weight_gram, declared_value_idr, cod_goods_idr, note, length_cm, cod_collection_total_idr > 0 AS cod FROM bulk_import_rows WHERE batch_id = ? ORDER BY row_no", id).toArray())
+      if ("rows" in body) {
+        expect(stored[0]).toMatchObject({ weight_gram: 1200, declared_value_idr: 150_000, note: "Titip pos satpam", length_cm: 30 })
+        expect(stored[2]).toMatchObject({ weight_gram: 1200, declared_value_idr: 150_000 })
+        expect(stored[3]).toMatchObject({ cod_goods_idr: 150_000, cod: 1 })
+      }
+    }
+    const typo = await call(k, "POST", "/bulk-imports", { sender_id: t.sender, service_code: "JT", rows: [pick(required), { recipient_name: "Rina" }] })
+    expect(typo).toMatchObject({ status: 422, code: "INVALID_REQUEST", fields: { "rows.1.recipient_name": "Kolom ini tidak dikenal." } })
+  })
+})
+
+describe("openapi.json", () => {
+  const ops = Object.entries(doc.paths).flatMap(([path, o]) => Object.entries(o).map(([method, op]) => ({ at: `${method} ${path}`, path, op })))
+
+  it("every JSON answer has a schema, and every operation the errors it shares (API-05, API-09)", () => {
+    expect(ops).toHaveLength(ROUTES.length)
+    for (const { at, path, op } of ops) {
+      const ok = (op.responses["200"] ?? op.responses["201"])!.content
+      if (ok["application/json"]) expect(Object.keys((ok["application/json"].schema.properties!.data as { properties?: object }).properties ?? {}), at).not.toEqual([])
+      expect(Object.keys(op.responses), at).toEqual(expect.arrayContaining(["401", "403", "429", "500", "503", ...(path.includes("{") ? ["404"] : []), ...(op.requestBody ? ["400", "422"] : [])]))
+      if (op.parameters.some((p) => p.name === "Idempotency-Key")) expect(op.responses["400"]!.description, at).toContain("IDEMPOTENCY_KEY_REQUIRED")
+      expect(Object.keys(op.responses["429"]!.headers ?? {}), at).toEqual(["Retry-After"])
+      for (const p of op.parameters.filter((x) => x.in === "path")) expect(p.schema, at).toMatchObject(p.name === "slug" ? { pattern: expect.any(String), example: "8k4m2p7" } : { format: "uuid" })
+    }
+  })
+
+  it("the texts say what a caller cannot see: price expiry, counter check, unpaid issue, goods value, limits (API-06, API-14, API-17)", () => {
+    const text = JSON.stringify(openApi("https://contoh.test"))
+    expect(text).toContain("End of the quoted price (30 minutes). The INV stays valid; the counter calculates the price again.")
+    for (const p of ["/shipments", "/shipments/{slug}/issue"]) expect(doc.paths[p]!.post!.description).toContain("COUNTER_CHECK_REQUIRED")
+    expect(doc.paths["/shipments/{slug}/issue"]!.post!.description).toContain("an unpaid INV stays unpaid")
+    expect(text).toContain("the basis of Mengantar's compensation, at no extra charge")
+    for (const limit of ["60 requests per minute per key", "30 quotes and drafts per minute", "20 issued INVs per minute", "one finance sync per 30 seconds", "per WIB day"]) expect(text).toContain(limit)
+  })
+
+  it("the answers of every JSON route fit the document, with and without finance:read (API-09)", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("kontrakjawaban")
+    for (const scopes of [ALL, ALL.filter((s) => s !== "finance:read")]) {
+      const k = await key(t, scopes)
+      const seen = new Set<string>()
+      // `call` checks each answer against the schema of its route.
+      const ok = async (method: string, path: string, route: string, body?: unknown) => {
+        const a = await call(k, method, path, body)
+        expect(a.status, `${method} ${path}`).toBe(routeOf(method, route).status ?? 200)
+        seen.add(`${method} ${route}`)
+        return a.data!
+      }
+      const area = ((await ok("GET", "/areas?q=tebet", "/areas")).items as Array<{ id: string; label: string }>)[0]!
+      const who = { name: "Rina Contoh", phone: scopes === ALL ? "085712348811" : "085712348812", street: "Jl. Contoh No. 5", area_id: area.id, area_label: area.label }
+      const sender = (await ok("POST", "/contacts/senders", "/contacts/senders", who)).item as { id: string }
+      await ok("POST", `/contacts/senders/${sender.id}`, "/contacts/senders/{id}", who)
+      const recipient = (await ok("POST", "/contacts/recipients", "/contacts/recipients", who)).item as { id: string }
+      await ok("POST", `/contacts/recipients/${recipient.id}`, "/contacts/recipients/{id}", who)
+      await ok("GET", "/contacts/senders", "/contacts/senders")
+      await ok("GET", "/contacts/recipients", "/contacts/recipients")
+      await ok("GET", `/contacts/recipient-risk?phone=${who.phone}`, "/contacts/recipient-risk")
+      await ok("POST", "/quotes", "/quotes", { destination_area_id: DEST })
+      const slug = await draft(t, k)
+      seen.add("POST /shipments")
+      await post(`/shipments/${slug}/parties`, t.cookie, { prohibitedAck: true })
+      await ok("POST", `/shipments/${slug}/issue`, "/shipments/{slug}/issue")
+      // A repeat after the payment answers the resi (spec 08 §3 "Retries").
+      await ok("POST", `/shipments/${slug}/pay-unpaid`, "/shipments/{slug}/pay-unpaid")
+      await ok("GET", `/shipments/${slug}`, "/shipments/{slug}")
+      await sql(t, (s) => {
+        s.exec("UPDATE shipments SET status = 'rts_in_transit', last_provider_event_at = 1 WHERE slug = ?", slug)
+        s.exec("UPDATE shipments SET provider_status_conflict_at = 1 WHERE slug = ?", slug)
+      })
+      expect(await ok("GET", "/returns", "/returns")).toMatchObject({ incoming: expect.arrayContaining([expect.objectContaining({ slug })]) })
+      expect((await ok("GET", "/exceptions?bucket=bertentangan", "/exceptions")).items).toEqual(expect.arrayContaining([expect.objectContaining({ slug })]))
+      await ok("GET", "/shipments", "/shipments")
+      const batch = String((await ok("POST", "/bulk-imports", "/bulk-imports", { sender_id: t.sender, service_code: "JT", rows: [{ name: "Rina Contoh", phone: "085712348805", street: "Jl. Tebet Barat No. 1", area: "Tebet Barat", postal_code: "12810", weight_gram: 1000 }, { name: "Rina" }] })).id)
+      for (let i = 0; i < 4 && (await checkBatch(env, t.tenantId, batch)).more; i++);
+      const { rows } = await ok("GET", `/bulk-imports/${batch}`, "/bulk-imports/{id}")
+      expect(rows).toMatchObject([{ state: "ready" }, { state: "needs_fix" }])
+      await ok("POST", `/bulk-imports/${batch}/commit`, "/bulk-imports/{id}/commit", { prohibited_ack: true })
+      if (scopes === ALL) {
+        await ok("GET", "/finance/summary", "/finance/summary")
+        expect((await ok("GET", "/finance/analytics", "/finance/analytics")).recent).not.toEqual([])
+      }
+      await sql(t, (s) => void s.exec("UPDATE finance_sync_state SET last_manual_at = NULL"))
+      expect("balance" in (await ok("POST", "/finance/sync", "/finance/sync"))).toBe(scopes === ALL)
+      const json = ROUTES.filter((r) => !r.produces && (scopes === ALL || r.scope !== "finance:read")).map((r) => `${r.method} ${r.path}`)
+      expect([...seen].sort()).toEqual(json.sort())
+    }
   })
 })
 

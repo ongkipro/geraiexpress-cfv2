@@ -143,6 +143,27 @@ describe("outlet MCP", () => {
     expect((await call(MCP, k, "create_shipment_inv_draft", { destination_area_id: DEST, service_code: "anteraja" })).structuredContent).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE", message: "Isi Nilai Barang minimal Rp1.000 untuk kurir ini." } })
   })
 
+  it("an AWB older than 180 days is found, and the texts promise only what the tools do (API-08, API-14, API-17, MONEY-07)", async () => {
+    const t = await checkoutGerai("mcpteks")
+    const k = await key(t.cookie, ["tracking:read", "shipments:draft", "shipments:issue", "finance:read"], 100_000)
+    const d = await call(MCP, k, "create_shipment_inv_draft", { destination_area_id: DEST, service_code: "JT", sender_id: t.sender, recipient_id: t.recipient, content: "Pakaian" })
+    const slug = (d.structuredContent as { slug: string }).slug
+    await post(`/shipments/${slug}/parties`, t.cookie, { prohibitedAck: true })
+    const issued = await call(MCP, k, "issue_paid_shipment", { inv: slug, idempotency_key: `teks-${slug}` })
+    const { awb } = issued.structuredContent as { awb: string }
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE shipments SET created_at = created_at - ? WHERE slug = ?", 181 * 86_400_000, slug))
+    expect((await call(MCP, k, "get_shipment_by_inv_or_awb", { awb })).structuredContent).toMatchObject({ shipment: { slug, counter_payment_status: "unpaid" } })
+    expect((await call(MCP, k, "get_shipment_by_inv_or_awb", { awb: "rina kartika" })).structuredContent).toMatchObject({ error: { code: "SHIPMENT_NOT_FOUND" } })
+    const money = (await call(MCP, k, "get_gerai_financial_analytics", { periode: "hari-ini" })).structuredContent
+    expect(money).toMatchObject({ period: { days: 1 }, finance: { summary: { profit_period: { days: 30 } } } })
+    const tools = (await j(await rpc(MCP, k, "tools/list"))).result!.tools! as unknown as Array<{ name: string; description: string }>
+    const about = (name: string) => tools.find((x) => x.name === name)!.description
+    expect(about("issue_paid_shipment")).not.toContain("counter-paid")
+    expect(about("issue_paid_shipment")).toMatch(/an unpaid INV stays unpaid.*COUNTER_CHECK_REQUIRED/s)
+    expect(about("create_shipment_inv_draft")).toContain("End of the quoted price (30 minutes). The INV stays valid; the counter calculates the price again.")
+    expect(about("get_gerai_financial_analytics")).toContain("the last 30 WIB days (profit_period)")
+  })
+
   it("untrusted text comes back as structured data, never as protocol instructions", async () => {
     const t = await checkoutGerai("mcpinject")
     const k = await key(t.cookie, ["contacts:write", "contacts:read", "tracking:read"])
