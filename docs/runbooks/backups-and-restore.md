@@ -25,19 +25,20 @@ Four layers:
 ## Daily export
 
 - Cron `*/5` from 02:00 to 06:00 WIB → `exportIfDue`: every `active`/`suspended` tenant exports itself (`exportBackup`
-  RPC), four at once. A run starts no new gerai after 4 minutes and the next tick goes on; once a run finds every gerai
-  done, the day is over. Outside these hours: `POST /internal/ops/backup-export`, repeated until `complete` is `true`.
+  RPC), four at once. A run starts no new gerai after 4 minutes; the next tick goes on, starting at another gerai. Once a
+  run finds every gerai done, the day is over. Outside these hours: `POST /internal/ops/backup-export`, repeated until
+  `complete` is `true` and `failed` is empty.
 - One file per WIB day. It is read back from R2 against its checksum before the gerai counts as exported and before files
   older than 35 days are deleted.
 - A gerai that fails or does not answer within 8 minutes stops no other: `tenant.object` `backup_failed` names it with the
   reason, the run ends as `backup_partial`, the owner gets one alert `tenant_backup_failed` (30-min dedupe), and the next
   tick tries it again.
 - **Format 2** (`gx-tenant-backup/2`, `do/gerai-vault/backup/stream.ts`): gzip of JSON lines (header with DDL, tables and
-  rows, last line with SHA-256 and counts), read and uploaded in pieces of about 4 MB. A write by the gerai between two
+  rows, last line with SHA-256 and counts), read in pieces of about 1 MB and uploaded in parts of 5 MB. A write by the gerai between two
   pieces starts the file over, at most five times, so a file is always one moment. An upload that breaks off leaves no
   object. **Format 1** (one JSON of all tables) is no longer written; its files and snapshots stay restorable.
-- Size: format 1 ran out of 128 MB between 4,000 and 6,000 parcels. Format 2 took a heap of 48 MB for 50,000 parcels and
-  21 s of CPU for 100,000 on a development machine, against the default limit of 30 s per call. The `backup_ok` event has
+- Size: format 1 ran out of 128 MB between 4,000 and 6,000 parcels. Format 2 took a heap of 24 MB for 50,000 parcels and
+  22 s of CPU for 100,000 on a development machine, against the default limit of 30 s per call. The `backup_ok` event has
   `largestBytes` (about 1.6 MB per 1,000 parcels): near 150 MB, raise `limits.cpu_ms`. Measure again:
   `node --max-old-space-size=128 scripts/backup/measure-export.mjs <1|2> <parcels>`.
 - **Rolling back** to a Worker from before format 2: it cannot open files of format 2. Do not do it while a restore is open.

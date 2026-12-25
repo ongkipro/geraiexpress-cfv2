@@ -14,8 +14,9 @@ export const BACKUP_FORMAT_2 = "gx-tenant-backup/2"
 export type BackupHeader = { format: typeof BACKUP_FORMAT_2; tenantId: string; schemaVersion: number; exportedAt: number; ddl: Array<{ name: string; sql: string }> }
 export type Content = { tables: number; rows: number; checksum: string }
 
-/** Text collected before the reader waits for anything. A gerai below this size is read in one synchronous step. */
-export const CHUNK_CHARS = 4 * 1024 * 1024
+/** Text collected before the reader waits for anything. A gerai below this size is read in one synchronous step.
+ * Small, because the objects exported at the same time may share the 128 MB of one isolate. */
+export const CHUNK_CHARS = 1024 * 1024
 const PAGE_ROWS = 200
 /** R2 wants equal parts of at least 5 MiB; the last one may be smaller. */
 export const PART_BYTES = 5 * 1024 * 1024
