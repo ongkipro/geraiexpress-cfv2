@@ -647,6 +647,7 @@ export function resetMock() {
   mockCargoMinKg.clear()
   mockTimes.clear()
   mockDropshippers.clear()
+  mockCreating.clear()
   idempotent.clear()
   Object.assign(mockSeller, { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCalls: 0, deleteCalls: 0, invoiceCalls: 0, keyReadCalls: 0, listCalls: 0 })
   mockInvoices.length = 0
