@@ -41,15 +41,15 @@ interface Sender {
   hide_gerai_branding: number
   shipments_count: number
 }
-type Filter = "all" | "reseller_dropship" | "walk_in"
+type Filter = "all" | "reseller_dropship" | "walk_in" | "arsip"
 
-type SendersResp = { items: Sender[]; counts: Record<Filter, number>; total: number; page: number; pageSize: number; totalPages: number }
+type SendersResp = { items: Sender[]; counts: Record<Exclude<Filter, "arsip">, number>; total: number; page: number; pageSize: number; totalPages: number }
 
 export function PengirimPage() {
   const w = useWorkspace()
   const owner = isOwner(w)
   const { search, q, setQ, urlQ, page, setPage, set } = useContactListUrl("/kontak/pengirim")
-  const filter: Filter = search.jenis === "reseller_dropship" || search.jenis === "walk_in" ? search.jenis : "all"
+  const filter: Filter = search.jenis === "reseller_dropship" || search.jenis === "walk_in" || (owner && search.jenis === "arsip") ? search.jenis : "all"
   const [data, setData] = useState<SendersResp | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -99,6 +99,8 @@ export function PengirimPage() {
             { id: "all", label: "Semua", badge: { count: data?.counts.all ?? 0, tone: "primary" }, onClick: () => set({ jenis: undefined, page: undefined }) },
             { id: "reseller_dropship", label: "Dropship", badge: { count: data?.counts.reseller_dropship ?? 0, tone: "primary" }, onClick: () => set({ jenis: "reseller_dropship", page: undefined }) },
             { id: "walk_in", label: "Umum", badge: { count: data?.counts.walk_in ?? 0, tone: "primary" }, onClick: () => set({ jenis: "walk_in", page: undefined }) },
+            // Archived contacts: the way to `Hapus Data Pribadi`, which only the owner has.
+            ...(owner ? [{ id: "arsip", label: "Arsip", onClick: () => set({ jenis: "arsip", page: undefined }) }] : []),
           ]}
         />
         <Input
@@ -122,7 +124,9 @@ export function PengirimPage() {
             rows={data.items}
             rowKey={(s) => s.id}
             empty={
-              filtered ? (
+              filter === "arsip" && !urlQ ? (
+                <EmptyState icon={SendIcon} title="Arsip kosong" body="Pengirim yang diarsipkan muncul di sini." />
+              ) : filtered ? (
                 <EmptyState icon={SearchXIcon} title="Tidak ada yang cocok" body="Coba kata kunci lain atau hapus filter." action={<Button variant="outline" onClick={() => { setQ(""); set({ q: undefined, jenis: undefined, page: undefined }) }}>Hapus filter</Button>} />
               ) : (
                 <EmptyState icon={SendIcon} title="Belum ada pengirim" body="Pengirim tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Pengirim</Button>} />
@@ -186,7 +190,7 @@ export function PengirimPage() {
                     <LinkButton variant="ghost" size="sm" className="max-lg:hidden" to="/kontak/pengirim/$id" params={{ id: s.id } as never} state={FROM_LIST}>
                       <HistoryIcon aria-hidden data-icon="inline-start" /> Riwayat
                     </LinkButton>
-                    <Button variant="outline" size="sm" onClick={() => setEditing(s)}>Ubah</Button>
+                    {filter === "arsip" ? null : <Button variant="outline" size="sm" onClick={() => setEditing(s)}>Ubah</Button>}
                   </div>
                 ),
               },
@@ -203,9 +207,11 @@ export function PengirimPage() {
                   {s.true_name} · {s.true_phone}{s.wa_verified_at ? <span className="text-safe"> · terverifikasi</span> : ""}
                 </span>
                 {s.sender_kind === "reseller_dropship" ? <div><StatusBadge tone="primary">Dropship</StatusBadge></div> : null}
-                <div className="mt-1 flex gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setEditing(s)}>Ubah</Button>
-                </div>
+                {filter === "arsip" ? null : (
+                  <div className="mt-1 flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setEditing(s)}>Ubah</Button>
+                  </div>
+                )}
               </div>
             )}
           />

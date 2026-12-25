@@ -16,7 +16,8 @@ import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpe
 import { existingTicketOf, MengantarError, nextPickupSlot, picksUpOn, pickupVolume, posCodRefusal, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
-import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recordCodOutcome, searchRecipients, searchSenders, senderCounts, updateRecipient, updateSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
+import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, updateRecipient, updateSender, usableSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
+import { contactPhone, eraseContact, type ContactKind } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
 import { dispatchKey, ensureDraft, latestQuote, orderPayload, outcomeOf, providerReason, readyToDispatch, recordOutcome, refusalText, rejectedMessage, rejectionCopy, isPickupTimeRefusal, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { ACCESS_COPY, acceptedBatchPay, causeFields, isAccessCode, noResi, PAY_FAILED_COPY, unresolvedBatchPay, UNKNOWN_COPY, type AccessCode, type CauseFields } from "./dispatch/cause"
@@ -84,8 +85,8 @@ import {
 } from "./tickets"
 
 export type ContactOp =
-  | { op: "list_senders"; q?: string; filter?: "all" | "walk_in" | "reseller_dropship"; page?: number; limit?: number }
-  | { op: "list_recipients"; q?: string; page?: number; limit?: number }
+  | { op: "list_senders"; q?: string; filter?: "all" | "walk_in" | "reseller_dropship"; archived?: boolean; page?: number; limit?: number }
+  | { op: "list_recipients"; q?: string; archived?: boolean; page?: number; limit?: number }
   | { op: "get_sender"; id: string }
   | { op: "get_recipient"; id: string }
   | { op: "sender_history"; id: string; page?: number; limit?: number }
@@ -750,12 +751,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
     this.ctx.storage.transactionSync(() => {
       switch (op.op) {
         case "list_senders": {
-          const res = searchSenders(sql, op.q ?? "", op.filter ?? "all", op.limit ?? 50, op.page ?? 1)
+          const res = searchSenders(sql, op.q ?? "", op.filter ?? "all", op.limit ?? 50, op.page ?? 1, op.archived)
           out = { kind: "senders", ...res, counts: senderCounts(sql) }
           return
         }
         case "list_recipients": {
-          const res = searchRecipients(sql, op.q ?? "", op.limit ?? 50, op.page ?? 1)
+          const res = searchRecipients(sql, op.q ?? "", op.limit ?? 50, op.page ?? 1, op.archived)
           out = { kind: "recipients", ...res, items: res.items.map((r) => ({ ...r, risk: badgeOf(r) })) }
           return
         }
@@ -828,6 +829,23 @@ export class GeraiVaultDO extends DurableObject<Env> {
       }
     })
     return { ok: true, value: out }
+  }
+
+  /** `Hapus Data Pribadi` (IAM-11, spec 05 §5): owner only, irreversible; a repeat answers `already`. */
+  async eraseContact(tenantId: string, kind: ContactKind, id: string, actorId: string, now: number = Date.now()): Promise<{ ok: true; value: { already: boolean } } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const sql = this.ctx.storage.sql
+    const phone = contactPhone(sql, kind, id) ?? ""
+    const phoneKey = await phoneHmac(this.env.AUTH_SESSION_PEPPER, `62${phone.slice(1)}`)
+    const r = this.ctx.storage.transactionSync(() => {
+      const out = eraseContact(sql, { kind, id, phone, phoneHmac: phoneKey, dispatching: this.dispatching }, now)
+      if (out.ok && !out.already) this.audit(tenantId, now, "user", actorId, "contact.erase", { id, contact: kind })
+      return out
+    })
+    if (!r.ok) return r
+    if (!r.already) await this.armOutbox()
+    return { ok: true, value: { already: r.already } }
   }
 
   /**
@@ -1343,8 +1361,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // lazy: the smallest promo this INV was ever quoted with, as only a borne difference raises it and no screen edits
         // a promo; an editable promo needs its own column for the borne part.
         ownPromoIdr: sql.exec<{ v: number | null }>("SELECT MIN(promo_discount_idr) AS v FROM quote_snapshots WHERE shipment_slug = ?", slug).one().v ?? 0,
-        sender: hidden ? null : s.sender_contact_id ? readSender(sql, String(s.sender_contact_id)) : null,
-        recipient: s.recipient_contact_id ? readRecipient(sql, String(s.recipient_contact_id)) : null,
+        sender: hidden ? null : s.sender_contact_id ? senderOfShipment(sql, String(s.sender_contact_id), s.true_sender_json as string | null) : null,
+        recipient: s.recipient_contact_id ? recipientOfShipment(sql, String(s.recipient_contact_id), s.true_recipient_json as string | null) : null,
         receipts: receiptsFor(sql, slug),
         preflight,
         ...causeFields(sql, slug),
@@ -3462,7 +3480,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
-    const sender = readSender(sql, p.senderId)
+    const sender = usableSender(sql, p.senderId)
     if (!sender || sender.is_archived) return { ok: false, error: { status: 422, code: "INVALID_SENDER", message: "Pilih pengirim dari Kontak.", fields: { senderId: "Pilih pengirim dari Kontak." } } }
     // COD rows (a CSV row with a COD amount becomes COD even when the batch default is Non-COD) and masked labels
     // need a verified sender WhatsApp — refuse up front instead of failing every row at dispatch.
@@ -3575,6 +3593,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const b = readBatch(sql, batchId)
     if (!b) return { ok: false, error: { status: 404, code: "BATCH_NOT_FOUND", message: "Paket Massal tidak ditemukan." } }
     if (b.state !== "ready") return { ok: false, error: { status: 409, code: "BATCH_NOT_READY", message: b.state === "checking" ? "Masih memeriksa baris. Tunggu sebentar." : "Paket Massal ini tidak bisa dibuat lagi." } }
+    // Its sender was erased while the batch waited (`Hapus Data Pribadi`): refused before any INV exists.
+    if (!usableSender(sql, b.sender_contact_id)) return { ok: false, error: { status: 422, code: "INVALID_SENDER", message: "Data pengirim Paket Massal ini sudah dihapus. Buat Paket Massal baru dengan pengirim lain." } }
     try {
       return this.bulkMaterializeTx(tenantId, batchId, actorId, b, now, apiSpend)
     } catch (e) {
@@ -4775,9 +4795,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /** D1 risk rows of this gerai by phone: every phone with a COD outcome in the snapshot or in the restored data. */
   private async riskVersions(tenantId: string, snapshot: TenantBackup) {
-    const phones = new Set(this.ctx.storage.sql.exec<{ phone: string }>("SELECT DISTINCT phone FROM recipient_contacts WHERE risk_version > 0").toArray().map((r) => r.phone))
+    const phones = new Set(this.ctx.storage.sql.exec<{ phone: string }>("SELECT DISTINCT phone FROM recipient_contacts WHERE risk_version > 0 AND phone != ''").toArray().map((r) => r.phone))
     const t = snapshot.tables.recipient_contacts
-    for (const r of t?.rows ?? []) if (Number(r[t!.columns.indexOf("risk_version")]) > 0) phones.add(String(r[t!.columns.indexOf("phone")]))
+    for (const r of t?.rows ?? []) if (Number(r[t!.columns.indexOf("risk_version")]) > 0 && r[t!.columns.indexOf("phone")] !== "") phones.add(String(r[t!.columns.indexOf("phone")]))
     const d1 = new Map((await this.env.DB.prepare("SELECT phone_hmac, version, last_event_at FROM recipient_risk_index WHERE tenant_id = ?").bind(tenantId).all<{ phone_hmac: string; version: number; last_event_at: number }>()).results.map((r) => [r.phone_hmac, r]))
     const out: Parameters<typeof mergeSnapshot>[1]["risk"] = new Map()
     for (const phone of phones) {

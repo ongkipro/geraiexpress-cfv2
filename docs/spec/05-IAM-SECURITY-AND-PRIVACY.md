@@ -15,6 +15,7 @@ This contract enforces role permissions, Cloudflare Worker cryptography, Indones
 | Open/close own cash shift | – | ✓ | ✓ (all shifts in outlet) | Read summary |
 | Scan pickup manifests & process `Meja Retur` | – | ✓ | ✓ | Read summary |
 | View net discounted cost, margin/spread, & Mengantar balance | **✗** | **✗ (Stripped in API)** | **✓** | **✓** |
+| Erase the personal data of an archived contact (`Hapus Data Pribadi`, §5) | **✗** | **✗** | **✓** | **✗** |
 | Manage active couriers, mini-site, packing prices, staff, API/MCP keys | **✗** | **✗** | **✓** | – |
 | Correct seller phone/email Mengantar refused (`registration_pending` only) | **✗** | **✗** | **✓ (current password)** | **✗** |
 | Approve outlet → provision Mengantar seller account | **✗** | **✗** | **✗** | **✓ (Requires TOTP `aal2`)** |
@@ -67,3 +68,15 @@ Builds fail closed if:
 1. Any `*.map` file is emitted into `dist/` client assets.
 2. Static bundle scanning detects `SECRET`, `PARTNER`, `PRIVATE`, or key-shaped literals.
 3. Any `/api/app/*` or `/api/owner/*` route lacks explicit auth + role-projection middleware.
+
+---
+
+## 5. Erasing a Contact's Personal Data (`Hapus Data Pribadi`, owner decision 2026-12-25)
+
+`POST /api/app/contacts/{senders,recipients}/:id/erase`, `app_owner` only; no API key or MCP tool has it. The owner reaches it from `Kontak › Arsip` (`?jenis=arsip`, owner only).
+
+1. **When.** Only an archived contact. Refused with `409`, a reason in Indonesian and the INV while one of its shipments has: a return not handed back (`RETURN_OPEN`), an issue, delivery or cancel that is not finished, or a draft that is paid or belongs to Paket Massal (`SHIPMENT_ACTIVE`), a claim, or an `rts` or `damaged` ticket, without an outcome (`CLAIM_OPEN`; an approved claim counts as open until it is paid), or COD money not yet paid to the sender (`COD_PAYOUT_OPEN`). An unpaid counter draft and a Paket Massal batch that has no INVs yet do not refuse: neither can be issued with the erased contact any more.
+2. **What.** Irreversible. Name, phone, address, note, shop name and shop phone, WhatsApp verification and the saved Mengantar dropshipper reference leave the contact (spec 01 §2.2); its phone also leaves `receiver_score_cache` and `recipient_risk_index`. The contact stays archived and cannot be edited, verified or put on a parcel, and no contact list or contact search returns it. A repeat answers `already: true` and writes nothing.
+3. **What stays.** Shipments keep the party data frozen at issue, and so do Paket Massal rows and `Kirim dari Rumah` pre-bookings; the confirmation says that old shipments keep theirs. Mengantar's own records, such as a saved dropshipper, are not touched.
+4. **Audit.** One `contact.erase` row with the contact id and kind, never the old values.
+5. **Backups.** Copies made before the erase still hold the old values until they age out. The nightly job deletes a gerai's daily export after 35 days, but only after a new export succeeds, and the second bucket relies on a rule set by hand, so the screen promises no number of days. A restore to a moment before the erase erases the contact again when the gerai is repaired.

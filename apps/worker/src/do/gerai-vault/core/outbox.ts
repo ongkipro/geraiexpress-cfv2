@@ -63,6 +63,8 @@ export function d1UpsertStatement(db: D1Database, tenantId: string, row: OutboxR
     case "recipient_risk_index": {
       // entity_key = phone_hmac (64 hex); counts are absolute for this tenant, applied only when newer.
       if (!/^[0-9a-f]{64}$/.test(row.entity_key)) throw new Error("recipient_risk_index: entity_key must be a phone HMAC")
+      // `Hapus Data Pribadi`: no contact of this gerai has the phone any more.
+      if (p.erased === true) return db.prepare("DELETE FROM recipient_risk_index WHERE phone_hmac = ?1 AND tenant_id = ?2").bind(row.entity_key, tenantId)
       const n = (v: unknown) => (Number.isSafeInteger(v) && (v as number) >= 0 ? (v as number) : 0)
       return db
         .prepare(

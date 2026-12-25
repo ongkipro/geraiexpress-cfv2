@@ -19,7 +19,7 @@ import { sanitizePhone } from "../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { ContactDialog, focusFirstInvalid, prefillContactQuery, useContactListUrl, useRevealBanner, RiskChip, type RiskBadge } from "./shared"
-import { SectionCard } from "../../components/admin/page"
+import { SectionCard, TabStrip } from "../../components/admin/page"
 
 // Kontak › Penerima (visual 06 §2): address book with live shipment count, COD history badge, and 20/page pagination.
 interface Recipient {
@@ -40,7 +40,10 @@ type RecipientsResp = { items: Recipient[]; total: number; page: number; pageSiz
 
 export function PenerimaPage() {
   const w = useWorkspace()
-  const { q, setQ, urlQ, page, setPage, set } = useContactListUrl("/kontak/penerima")
+  const owner = isOwner(w)
+  const { search, q, setQ, urlQ, page, setPage, set } = useContactListUrl("/kontak/penerima")
+  // Archived contacts: the way to `Hapus Data Pribadi`, which only the owner has.
+  const archived = owner && search.jenis === "arsip"
   const [data, setData] = useState<RecipientsResp | null>(null)
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -50,7 +53,7 @@ export function PenerimaPage() {
   const load = useCallback(() => {
     const mine = ++gen.current
     setLoading(true)
-    api<RecipientsResp>(`/contacts/recipients?q=${encodeURIComponent(urlQ)}&page=${page}&limit=${DEFAULT_PAGE_SIZE}`)
+    api<RecipientsResp>(`/contacts/recipients?q=${encodeURIComponent(urlQ)}&page=${page}&limit=${DEFAULT_PAGE_SIZE}${archived ? "&jenis=arsip" : ""}`)
       .then((d) => {
         if (mine !== gen.current) return
         setError(null)
@@ -61,7 +64,7 @@ export function PenerimaPage() {
       .finally(() => {
         if (mine === gen.current) setLoading(false)
       })
-  }, [urlQ, page, mark])
+  }, [urlQ, page, archived, mark])
   useTabReturnReload(load, loadedAt)
   useEffect(() => {
     const t = setTimeout(load, 0)
@@ -74,14 +77,26 @@ export function PenerimaPage() {
           <PlusIcon aria-hidden /> Tambah Penerima
         </Button>
       </PageTitle>
-      <Input
-        aria-label="Cari nama, nomor HP atau kecamatan"
-        placeholder="Cari nama, nomor HP atau kecamatan"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-        className="lg:w-96"
-        type="search"
-      />
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        {owner ? (
+          <TabStrip
+            ariaLabel="Status penerima"
+            activeId={archived ? "arsip" : "aktif"}
+            items={[
+              { id: "aktif", label: "Aktif", onClick: () => set({ jenis: undefined, page: undefined }) },
+              { id: "arsip", label: "Arsip", onClick: () => set({ jenis: "arsip", page: undefined }) },
+            ]}
+          />
+        ) : null}
+        <Input
+          aria-label="Cari nama, nomor HP atau kecamatan"
+          placeholder="Cari nama, nomor HP atau kecamatan"
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          className="lg:w-96"
+          type="search"
+        />
+      </div>
       <SectionCard id="daftar-penerima" icon={MapPinIcon} title="Daftar penerima" description="Buku alamat tujuan dan ringkasan riwayat COD." flush>
         {error ? (
           <div className="p-4 md:p-5"><ErrorState message={error} onRetry={load} /></div>
@@ -96,6 +111,8 @@ export function PenerimaPage() {
             empty={
               urlQ ? (
                 <EmptyState icon={SearchXIcon} title="Tidak ada yang cocok" body="Coba kata kunci lain." action={<Button variant="outline" onClick={() => { setQ(""); set({ q: undefined, page: undefined }) }}>Hapus filter</Button>} />
+              ) : archived ? (
+                <EmptyState icon={MapPinIcon} title="Arsip kosong" body="Penerima yang diarsipkan muncul di sini." />
               ) : (
                 <EmptyState icon={MapPinIcon} title="Belum ada penerima" body="Penerima tersimpan otomatis saat kiriman dibuat, atau tambahkan sekarang." action={<Button onClick={() => setEditing("new")}>Tambah Penerima</Button>} />
               )
@@ -164,7 +181,7 @@ export function PenerimaPage() {
                     <LinkButton variant="ghost" size="sm" className="max-lg:hidden" to="/kontak/penerima/$id" params={{ id: r.id } as never} state={FROM_LIST}>
                       <HistoryIcon aria-hidden data-icon="inline-start" /> Riwayat
                     </LinkButton>
-                    <Button variant="outline" size="sm" onClick={() => setEditing(r)}>Ubah</Button>
+                    {archived ? null : <Button variant="outline" size="sm" onClick={() => setEditing(r)}>Ubah</Button>}
                   </div>
                 ),
               },
@@ -180,9 +197,11 @@ export function PenerimaPage() {
                 <span className="text-muted-foreground tabular-nums">{r.phone}</span>
                 <span className="break-words text-xs text-muted-foreground">{r.subdistrict_name ?? "—"} · {r.street_address}</span>
                 <div><RiskChip badge={r.risk.badge} delivered={r.cod_delivered_count} rts={r.cod_rts_count} rtsBps={r.risk.rtsBps} /></div>
-                <div className="mt-1 flex gap-2">
-                  <Button variant="outline" size="sm" onClick={() => setEditing(r)}>Ubah</Button>
-                </div>
+                {archived ? null : (
+                  <div className="mt-1 flex gap-2">
+                    <Button variant="outline" size="sm" onClick={() => setEditing(r)}>Ubah</Button>
+                  </div>
+                )}
               </div>
             )}
           />
@@ -198,7 +217,7 @@ export function PenerimaPage() {
           <RecipientForm
             key={editing === "new" ? "new" : editing.id}
             recipient={editing === "new" ? null : editing}
-            canArchive={isOwner(w)}
+            canArchive={owner}
             onSaved={() => {
               setEditing(null)
               load()

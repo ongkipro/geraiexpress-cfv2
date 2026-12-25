@@ -106,6 +106,40 @@ export interface RecipientInput {
   linkedSenderId?: unknown
 }
 
+/** Name of an erased contact (`Hapus Data Pribadi`, ./erase.ts); its phone is empty, which no other contact can have. */
+export const ERASED_NAME = "Data dihapus"
+const ERASED_ERROR: ContactError = { field: "id", message: "Data pribadi kontak ini sudah dihapus, jadi tidak bisa diubah lagi. Buat kontak baru." }
+
+/** A contact that may go on a new parcel: an erased one has nothing to print. */
+export function usableSender(sql: SqlStorage, id: string): SenderRow | null {
+  const r = readSender(sql, id)
+  return r?.true_phone ? r : null
+}
+export function usableRecipient(sql: SqlStorage, id: string): RecipientRow | null {
+  const r = readRecipient(sql, id)
+  return r?.phone ? r : null
+}
+
+// A finished shipment keeps the party data frozen at issue; it is read only once the contact itself was erased.
+/** Party names over `shipments s`, `sender_contacts c`, `recipient_contacts r`. */
+export const SENDER_NAME_SQL = "CASE WHEN c.true_phone = '' THEN COALESCE(json_extract(s.true_sender_json, '$.name'), c.true_name) ELSE c.true_name END"
+export const SENDER_BRAND_SQL = "CASE WHEN c.true_phone = '' THEN json_extract(s.true_sender_json, '$.brand') ELSE c.display_brand_name END"
+export const RECIPIENT_NAME_SQL = "CASE WHEN r.phone = '' THEN COALESCE(json_extract(s.true_recipient_json, '$.name'), r.name) ELSE r.name END"
+export const RECIPIENT_AREA_SQL = "CASE WHEN r.phone = '' THEN json_extract(s.true_recipient_json, '$.area') ELSE r.subdistrict_name END"
+
+export function senderOfShipment(sql: SqlStorage, id: string, frozen: string | null): SenderRow | null {
+  const r = readSender(sql, id)
+  if (!r || r.true_phone || !frozen) return r
+  const f = JSON.parse(frozen) as { name: string; phone: string; brand?: string | null }
+  return { ...r, true_name: f.name, true_phone: f.phone, display_brand_name: f.brand ?? null }
+}
+export function recipientOfShipment(sql: SqlStorage, id: string, frozen: string | null): RecipientRow | null {
+  const r = readRecipient(sql, id)
+  if (!r || r.phone || !frozen) return r
+  const f = JSON.parse(frozen) as { name: string; phone: string; street: string; area?: string | null }
+  return { ...r, name: f.name, phone: f.phone, street_address: f.street, subdistrict_name: f.area ?? null }
+}
+
 const AREA_ID = /^[0-9a-f]{24}$/
 const POSTAL = /^\d{5}$/
 
@@ -196,6 +230,7 @@ export function createSender(sql: SqlStorage, tenantId: string, input: SenderInp
 export function updateSender(sql: SqlStorage, id: string, input: SenderInput, now: number): ContactResult<SenderRow> {
   const cur = readSender(sql, id)
   if (!cur) return { ok: false, errors: [{ field: "id", message: "Pengirim tidak ditemukan." }] }
+  if (!cur.true_phone) return { ok: false, errors: [ERASED_ERROR] }
   const p = parseSender({ senderKind: cur.sender_kind, name: cur.true_name, phone: cur.true_phone, street: cur.true_street, areaId: cur.true_area_id, areaLabel: cur.true_area_label, postalCode: cur.true_postal_code, brandName: cur.display_brand_name, brandPhone: cur.display_brand_phone, hideGeraiBranding: cur.hide_gerai_branding === 1, ...movedArea(cur.true_area_id, input), ...defined(input) })
   if (!p.ok) return p
   const phoneChanged = p.value.true_phone !== cur.true_phone
@@ -226,8 +261,8 @@ export function updateSender(sql: SqlStorage, id: string, input: SenderInput, no
 
 /** Operator confirmed at the counter that the sender received the click-to-chat test message (never by API keys). */
 export function markWaVerified(sql: SqlStorage, id: string, actorId: string, now: number): SenderRow | null {
-  sql.exec("UPDATE sender_contacts SET wa_verified_at = ?, wa_verified_by = ?, wa_verify_method = 'operator_confirmed', updated_at = ? WHERE id = ?", now, actorId, now, id)
-  return readSender(sql, id)
+  sql.exec("UPDATE sender_contacts SET wa_verified_at = ?, wa_verified_by = ?, wa_verify_method = 'operator_confirmed', updated_at = ? WHERE id = ? AND true_phone != ''", now, actorId, now, id)
+  return usableSender(sql, id)
 }
 
 /** `deposit_balance_idr` is an unused column (Deposit Reseller was removed): it never leaves the object. */
@@ -267,6 +302,7 @@ export function createRecipient(sql: SqlStorage, tenantId: string, input: Recipi
 export function updateRecipient(sql: SqlStorage, id: string, input: RecipientInput, now: number): ContactResult<RecipientRow> {
   const cur = readRecipient(sql, id)
   if (!cur) return { ok: false, errors: [{ field: "id", message: "Penerima tidak ditemukan." }] }
+  if (!cur.phone) return { ok: false, errors: [ERASED_ERROR] }
   const p = parseRecipient({ name: cur.name, phone: cur.phone, street: cur.street_address, areaId: cur.mengantar_area_id, areaLabel: cur.subdistrict_name, postalCode: cur.postal_code, note: cur.address_note, linkedSenderId: cur.linked_sender_id, ...movedArea(cur.mengantar_area_id, input), ...defined(input) })
   if (!p.ok) return p
   sql.exec(
@@ -294,19 +330,20 @@ export function archiveContact(sql: SqlStorage, kind: "sender" | "recipient", id
   return sql.exec(`UPDATE ${table} SET is_archived = 1, updated_at = ? WHERE id = ? AND is_archived = 0 RETURNING id`, now, id).toArray().length > 0
 }
 
-/** Search by name or phone (any format); newest first; archived hidden; live shipment counts + numbered pagination. */
+/** Search by name or phone (any format); newest first; `archived` lists the archived contacts instead (never erased ones); live shipment counts + numbered pagination. */
 export function searchSenders(
   sql: SqlStorage,
   q: string,
   kind: "all" | "walk_in" | "reseller_dropship",
   limit = 50,
   page = 1,
+  archived = false,
 ): { items: SenderRow[]; total: number; page: number; pageSize: number; totalPages: number } {
   const phone = normalizePhone08(q)
   const like = `%${q.trim().replace(/[%_]/g, "")}%`
   const pageSize = Math.min(200, Math.max(1, limit))
   const params = [kind, kind, q.trim(), like, like, `%${q.replace(/\D/g, "") || "~"}%`, phone ?? ""] as const
-  const where = `is_archived = 0 AND (? = 'all' OR sender_kind = ?)
+  const where = `is_archived = ${archived ? 1 : 0} AND true_phone != '' AND (? = 'all' OR sender_kind = ?)
     AND (? = '' OR true_name LIKE ? OR display_brand_name LIKE ? OR true_phone LIKE ? OR true_phone = ?)`
   const total = sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM sender_contacts WHERE ${where}`, ...params).one().n
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
@@ -334,12 +371,13 @@ export function searchRecipients(
   q: string,
   limit = 50,
   page = 1,
+  archived = false,
 ): { items: RecipientRow[]; total: number; page: number; pageSize: number; totalPages: number } {
   const phone = normalizePhone08(q)
   const like = `%${q.trim().replace(/[%_]/g, "")}%`
   const pageSize = Math.min(200, Math.max(1, limit))
   const params = [q.trim(), like, like, `%${q.replace(/\D/g, "") || "~"}%`, phone ?? ""] as const
-  const where = `is_archived = 0
+  const where = `is_archived = ${archived ? 1 : 0} AND phone != ''
     AND (? = '' OR name LIKE ? OR subdistrict_name LIKE ? OR phone LIKE ? OR phone = ?)`
   const total = sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM recipient_contacts WHERE ${where}`, ...params).one().n
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
@@ -397,12 +435,12 @@ export function contactShipmentHistory(
   const counterpartyCols =
     kind === "sender"
       ? `s.recipient_contact_id AS counterparty_id,
-         r.name AS counterparty_name,
-         r.subdistrict_name AS counterparty_area`
+         ${RECIPIENT_NAME_SQL} AS counterparty_name,
+         ${RECIPIENT_AREA_SQL} AS counterparty_area`
       : `CASE WHEN s.mask_preset IS NOT NULL AND s.mask_preset != 'standar_gerai' AND s.dispatch_state NOT IN ('draft','failed')
               THEN NULL ELSE s.sender_contact_id END AS counterparty_id,
          CASE WHEN s.mask_preset IS NOT NULL AND s.mask_preset != 'standar_gerai' AND s.dispatch_state NOT IN ('draft','failed')
-              THEN json_extract(s.mask_snapshot_json, '$.sender.name') ELSE COALESCE(c.display_brand_name, c.true_name) END AS counterparty_name,
+              THEN json_extract(s.mask_snapshot_json, '$.sender.name') ELSE COALESCE(${SENDER_BRAND_SQL}, ${SENDER_NAME_SQL}) END AS counterparty_name,
          CASE WHEN s.mask_preset IS NOT NULL AND s.mask_preset != 'standar_gerai' AND s.dispatch_state NOT IN ('draft','failed')
               THEN NULL ELSE c.true_area_label END AS counterparty_area`
   const items = sql
@@ -479,6 +517,8 @@ export function recordCodOutcome(sql: SqlStorage, recipientId: string, outcome: 
     now,
     recipientId,
   )
+  // An erased contact counts locally only: there is no phone left to publish under.
+  if (!row.phone) return null
   const totals = sql.exec<{ d: number; t: number; v: number }>("SELECT SUM(cod_delivered_count) AS d, SUM(cod_rts_count) AS t, MAX(risk_version) AS v FROM recipient_contacts WHERE phone = ?", row.phone).one()
   // The per-phone version is the sum of row versions: monotone for the phone across all of its rows.
   const version = sql.exec<{ s: number }>("SELECT SUM(risk_version) AS s FROM recipient_contacts WHERE phone = ?", row.phone).one().s

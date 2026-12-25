@@ -3,6 +3,7 @@
 // pagination, and the owner CSV. Pure SQL over this tenant object's tables.
 import { kendalaWhere } from "../exceptions"
 import { payableWhere } from "../payment"
+import { RECIPIENT_AREA_SQL, RECIPIENT_NAME_SQL, SENDER_BRAND_SQL, SENDER_NAME_SQL } from "../contacts"
 import { normalizeSlug } from "@gx/domain/slug"
 import { normalizePhone08 } from "@gx/domain/contacts"
 
@@ -31,8 +32,8 @@ const BACKLOG: ReadonlySet<Tab> = new Set<Tab>(["belum-dibayar", "menunggu-saldo
 /** An issued INV with a masking preset: only the printed sender may be shown, never the true one (ADR-0005). */
 const MASKED = "s.mask_preset IS NOT NULL AND s.mask_preset != 'standar_gerai' AND s.dispatch_state NOT IN ('draft','failed')"
 /** Masking-safe sender columns over `shipments s` and `sender_contacts c`. */
-export const SENDER_COLUMNS = `CASE WHEN ${MASKED} THEN json_extract(s.mask_snapshot_json, '$.sender.name') ELSE c.true_name END AS sender,
-              CASE WHEN ${MASKED} THEN NULL ELSE c.display_brand_name END AS sender_brand`
+export const SENDER_COLUMNS = `CASE WHEN ${MASKED} THEN json_extract(s.mask_snapshot_json, '$.sender.name') ELSE ${SENDER_NAME_SQL} END AS sender,
+              CASE WHEN ${MASKED} THEN NULL ELSE ${SENDER_BRAND_SQL} END AS sender_brand`
 
 /** Tab predicates at `now`: `kendala` is exactly the `Kendala & Klaim` buckets (badge == items shown in the tab). */
 const tabWhere = (now: number): Record<Tab, string> => ({ ...TAB_WHERE_BASE, kendala: kendalaWhere(now) })
@@ -109,7 +110,7 @@ function filters(q: ListQuery, now: number): { where: string; params: SqlStorage
     const phone = normalizePhone08(term)
     const like = `%${term.replace(/[%_]/g, "").toLowerCase()}%`
     parts.push(
-      `(s.slug = ? OR UPPER(s.awb_number) = ? OR LOWER(r.name) LIKE ? OR LOWER(c.true_name) LIKE ? OR LOWER(COALESCE(c.display_brand_name, '')) LIKE ? OR r.phone = ? OR c.true_phone = ?)`,
+      `(s.slug = ? OR UPPER(s.awb_number) = ? OR LOWER(${RECIPIENT_NAME_SQL}) LIKE ? OR LOWER(${SENDER_NAME_SQL}) LIKE ? OR LOWER(COALESCE(${SENDER_BRAND_SQL}, '')) LIKE ? OR r.phone = ? OR c.true_phone = ?)`,
     )
     params.push(slug ?? "~", term.replace(/\s+/g, "").toUpperCase(), like, like, like, phone ?? "~", phone ?? "~")
   }
@@ -166,7 +167,7 @@ export function listShipments(
   const rows = sql
     .exec<ListRow>(
       `SELECT s.slug, s.created_at, s.issued_at, s.courier_code, s.service_code, s.awb_number, s.print_count, ${SENDER_COLUMNS},
-              r.name AS recipient, r.subdistrict_name AS recipient_area, s.cod_fee_mode, s.counter_due_idr, s.cod_collection_total_idr, s.counter_payment_status,
+              ${RECIPIENT_NAME_SQL} AS recipient, ${RECIPIENT_AREA_SQL} AS recipient_area, s.cod_fee_mode, s.counter_due_idr, s.cod_collection_total_idr, s.counter_payment_status,
               s.counter_payment_method, s.status, s.dispatch_state, ${COURIER_REFUSED} AS courier_refused, s.bulk_batch_id, q.effective_gerai_cost_idr, q.estimated_margin_idr
        ${FROM} WHERE ${parts.join(" AND ")} ORDER BY s.created_at DESC, s.slug DESC LIMIT ? OFFSET ?`,
       ...params,
