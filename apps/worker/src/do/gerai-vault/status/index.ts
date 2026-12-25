@@ -202,6 +202,25 @@ export function settleMovedCancel(sql: SqlStorage, slug: string, now: number): b
   return true
 }
 
+/** Only these couriers send a return to the order's separate return address; the others go back to the pickup address. */
+const RETURN_ADDRESS_COURIERS = ["JNE", "SiCepat", "Sap", "spx"]
+/**
+ * Keeps Mengantar's `isReturnAddressDifferent` as one key of the frozen pickup snapshot (the order's own copy, not
+ * today's setting). The address itself is never read. An INV without a snapshot was not issued here: nothing to keep.
+ */
+export function keepReturnAddressFlag(sql: SqlStorage, slug: string, different: boolean): void {
+  const raw = sql.exec<{ j: string | null }>("SELECT pickup_snapshot_json AS j FROM shipments WHERE slug = ?", slug).toArray()[0]?.j
+  if (!raw) return
+  const snap = JSON.parse(raw) as { isReturnAddressDifferent?: boolean }
+  if (snap.isReturnAddressDifferent === different) return
+  sql.exec("UPDATE shipments SET pickup_snapshot_json = ? WHERE slug = ?", JSON.stringify({ ...snap, isReturnAddressDifferent: different }), slug)
+}
+/** This INV is on its return leg and goes to that separate address, not to the gerai. */
+export function returnElsewhere(s: Record<string, SqlStorageValue>): boolean {
+  if (!["rts_in_transit", "provider_returned"].includes(String(s.status)) || !RETURN_ADDRESS_COURIERS.includes(String(s.courier_code)) || !s.pickup_snapshot_json) return false
+  return (JSON.parse(String(s.pickup_snapshot_json)) as { isReturnAddressDifferent?: boolean }).isReturnAddressDifferent === true
+}
+
 export type ObservationSource = "webhook" | "poll" | "local"
 
 /** Re-derives the effective status from both projections; republishes `shipment_index` only when it changed. */

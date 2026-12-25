@@ -7,13 +7,13 @@ import { allocateSlug, slugTaken, type SlugPurpose } from "./slug"
 import { readConnection, upsertConnection, viewOf, type ConnectionView, type OnboardingState } from "./connection"
 import { decryptString, encryptString } from "../../crypto/aead"
 import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt, type OutboxTopic } from "./core/outbox"
-import { mapMengantarCategory, type ProviderStatus } from "@gx/domain/status"
+import { mapMengantarCategory, parseJakartaMinute, type ProviderStatus } from "@gx/domain/status"
 import { sha256Hex, timingSafeEqualStr } from "../../crypto"
 import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient } from "../../mengantar/factory"
 import { mockTicketAnswer, mockTickets } from "../../mengantar/mock"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
-import { existingTicketOf, MengantarError, nextPickupSlot, picksUpOn, pickupVolume, posCodRefusal, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
+import { deliveryProofs, existingTicketOf, MengantarError, nextPickupSlot, picksUpOn, pickupVolume, posCodRefusal, type Courier, type CourierRate, type DeliveryProof, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recordCodOutcome, searchRecipients, searchSenders, senderCounts, updateRecipient, updateSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
@@ -51,7 +51,7 @@ import type { MediaPurpose } from "../../media"
 import { eventKeyOf, newPathToken, usesPartnerWebhook, verifySignature, type VerifyFailure } from "../../webhooks/verify"
 import { mergeSnapshot, type MergeReport } from "./restore/merge"
 import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./restore/state"
-import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, movedByCourier, nextTimerAt, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, setDispatchStatus, setTimer, settleMovedCancel, findShipment, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
+import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, findShipment, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
 import {
   armTicketTimer,
   authorAt,
@@ -217,7 +217,12 @@ export interface ShipmentDetail {
   cause_message: string | null
   /** The courier cancelled it and Mengantar refused to delete it: only a ticket helps (spec 04 §3). */
   cancel_refused: boolean
+  /** On its way back to a separate return address, not to the gerai (spec 04 §2). */
+  return_elsewhere: boolean
 }
+
+/** One proof-of-delivery link of the courier; `date` in epoch ms, null when Mengantar sent none. */
+export type ProofLink = Omit<DeliveryProof, "date"> & { date: number | null }
 
 /** The Mengantar balance as last read, for the owner: `balance_note` says why the newest read brought nothing. */
 export type BalanceView = { synced_balance_idr: number | null; balance_at: number | null; balance_note: string | null }
@@ -1325,6 +1330,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         preflight,
         ...causeFields(sql, slug),
         cancel_refused: cancelRefused(sql, slug),
+        return_elsewhere: returnElsewhere(s0),
         events: sql.exec<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>("SELECT source, raw_category, mapped_status, status_text, event_at, event_at_text FROM shipment_events WHERE slug = ? ORDER BY event_at DESC, recorded_at DESC LIMIT 50", slug).toArray(),
       },
     }
@@ -1988,7 +1994,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** Fixed one-minute window counter per operation, stored in the object (survives restarts). */
-  private allowRate(op: "issue" | "cancel", perMinute: number, now: number): boolean {
+  private allowRate(op: "issue" | "cancel" | "proof", perMinute: number, now: number): boolean {
     const sql = this.ctx.storage.sql
     sql.exec("CREATE TABLE IF NOT EXISTS vault_rate (op TEXT PRIMARY KEY, window_start INTEGER NOT NULL, count INTEGER NOT NULL)")
     const w = Math.floor(now / 60_000) * 60_000
@@ -3828,6 +3834,35 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /**
+   * `Lihat Bukti Terima` (spec 05 §3): the courier's proof links of one delivered INV, read live. Only a lookup with the
+   * order number carries `proofHistory`. The links are personal data: returned to the member who asked, never stored or
+   * logged; the audit row names the actor and the INV only.
+   */
+  async shipmentProof(tenantId: string, slug: string, actorId: string, now: number = Date.now()): Promise<{ ok: true; value: { proofs: ProofLink[] } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const s = readShipment(this.ctx.storage.sql, slug)
+    if (!s) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
+    if (s.provider_status !== "delivered") return { ok: false, error: { status: 409, code: "NOT_DELIVERED", message: "Bukti terima hanya ada setelah kiriman terkirim." } }
+    if (!s.mengantar_order_code) return { ok: true, value: { proofs: [] } }
+    if (!this.allowRate("proof", 20, now)) return { ok: false, error: { status: 429, code: "PROOF_RATE_LIMITED", message: "Terlalu banyak permintaan bukti dalam semenit. Coba lagi sebentar lagi." } }
+    const failed = { ok: false as const, error: { status: 502, code: "PROOF_UNAVAILABLE", message: "Bukti belum bisa dimuat." } }
+    const key = await this.sellerKey(tenantId)
+    if (!key) return failed
+    let order: OrderItem | null
+    try {
+      order = await publicClient(this.env, key.key, tenantId).getOrder({ orderId: s.mengantar_order_code })
+    } catch {
+      return failed
+    }
+    // Mengantar sends ISO dates here and WIB minutes in the history.
+    const at = (d: string | null) => (d ? (parseJakartaMinute(d) ?? (Number.isFinite(Date.parse(d)) ? Date.parse(d) : null)) : null)
+    const proofs = deliveryProofs(order).map((p) => ({ ...p, date: at(p.date) }))
+    if (proofs.length) this.audit(tenantId, now, "user", actorId, "shipment.proof_view", { slug })
+    return { ok: true, value: { proofs } }
+  }
+
+  /**
    * Records one polled order: every dated history entry, then the order's own status when no entry carried it. Keys
    * hold only what the provider sent, so a re-poll adds nothing; an entry first read before its status changed keeps
    * its row, and the new status comes in as its own observation.
@@ -3881,6 +3916,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         changed = true
       } else settleMovedCancel(sql, slug, now)
       sql.exec("UPDATE shipments SET last_polled_at = ? WHERE slug = ?", now, slug)
+      if (typeof order?.isReturnAddressDifferent === "boolean") keepReturnAddressFlag(sql, slug, order.isReturnAddressDifferent)
       if (pausedWebhook) sql.exec("UPDATE mengantar_connections SET webhook_state = 'paused'")
       // The bell item sends the owner to their own webhook; on the partner webhook there is nothing for them to fix.
       if (pausedWebhook && !this.partnerWebhook()) raiseWaiting(sql, tenantId, "webhook_inactive", now)
