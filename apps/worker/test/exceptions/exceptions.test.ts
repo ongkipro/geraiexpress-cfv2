@@ -595,14 +595,14 @@ describe("closing a claim without a ticket (FACTS-16, DESK-05, DESK-11)", () => 
     await put(t, "uuuuuu2", "hilang", "expired")
     await put(t, "uuuuuu2", "rusak", "approved")
     expect((await rich(t.cookie, "bisa_klaim")).counts.bisa_klaim).toBe(1)
-    const before = await claimRow(t, "uuuuuu2", "hilang")
+    expect((await claimRow(t, "uuuuuu2", "hilang"))!.status).toBe("draft") // the loss was reported just now, so it is not late
     mockInvoices.push({ _id: "refsatu", type: "typeRefund", status: "statusCleared", amount: 50_000, balanceAmount: 50_000, createdAt: iso(Date.now()), description: "Claim approved for damaged or lost order JX0000006101" })
     await t.vault.financeSync(t.tenantId, "manual")
     expect(await claimRow(t, "uuuuuu2", "rusak")).toMatchObject({ status: "paid", paid_invoice_id: "refsatu" })
     const d = await rich(t.cookie, "bisa_klaim")
     expect([d.counts.bisa_klaim, d.rows, await badge(t.cookie), (await beranda(t.cookie)).claimable, await bell(t, "claim_waiting")]).toEqual([0, [], 0, 0, []])
-    // The settled INV is left as it was: no new deadline, no status move, no expiry timer.
-    expect(await claimRow(t, "uuuuuu2", "hilang")).toEqual(before)
+    // What was never sent is closed with it: no draft that nobody can finish, and no expiry timer.
+    expect((await claimRow(t, "uuuuuu2", "hilang"))!.status).toBe("expired")
     expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("SELECT 1 FROM vault_timers WHERE name = 'claim_expiry'").toArray())).toEqual([])
   })
 

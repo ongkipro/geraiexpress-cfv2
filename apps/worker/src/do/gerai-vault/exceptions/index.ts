@@ -445,12 +445,15 @@ export function noteConflict(sql: SqlStorage, slug: string, note: unknown, resol
 /**
  * Works out the deadline of every unsubmitted claim again, because a later courier event can move it, and expires the
  * ones that are certainly late (on every read, and in the daily sweep alongside `flagStuck`). A claim expired by an older
- * date becomes a draft again; an INV with a paid claim is settled and left as it is. Returns how many expired.
+ * date becomes a draft again. A paid claim settles the INV, so a draft that was never sent is closed with it. Returns
+ * how many expired by date.
  */
 export function expireClaims(sql: SqlStorage, now: number): number {
+  const settled = "EXISTS (SELECT 1 FROM shipment_claims p WHERE p.shipment_slug = c.shipment_slug AND p.status = 'paid')"
+  sql.exec(`UPDATE shipment_claims AS c SET status = 'expired', updated_at = ? WHERE status = 'draft' AND ${settled}`, now)
   let expired = 0
   let next: number | null = null
-  for (const c of sql.exec<{ id: string; shipment_slug: string; kind: ClaimKind; status: string; deadline_at: number | null }>("SELECT id, shipment_slug, kind, status, deadline_at FROM shipment_claims c WHERE status IN ('draft','expired') AND NOT EXISTS (SELECT 1 FROM shipment_claims p WHERE p.shipment_slug = c.shipment_slug AND p.status = 'paid')").toArray()) {
+  for (const c of sql.exec<{ id: string; shipment_slug: string; kind: ClaimKind; status: string; deadline_at: number | null }>(`SELECT id, shipment_slug, kind, status, deadline_at FROM shipment_claims c WHERE status IN ('draft','expired') AND NOT ${settled}`).toArray()) {
     const s = readShip(sql, c.shipment_slug)
     if (!s) continue
     const l = claimLimit(s.courier_code, c.kind, anchorsOf(sql, s))
