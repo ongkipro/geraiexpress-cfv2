@@ -62,7 +62,7 @@ describe("Mengantar Public API client (TASK-201)", () => {
     expect(inv.nextCursor).toBe("c2")
     expect(await client.payUnpaid("JT", "665f00000000000000000002")).toMatchObject({ data: { count: 1 } })
     expect(JSON.parse(String(calls[2]!.init.body))).toEqual({ courier: "JT", batch_id: "665f00000000000000000002" })
-    expect(await client.deleteOrders("JT", ["665f000000000000000000aa"])).toMatchObject({ success: true, deletedCount: 0 })
+    expect(await client.deleteOrders("JT", { ids: ["665f000000000000000000aa"] })).toMatchObject({ success: true, deletedCount: 0 })
     expect(calls[3]!.init.method).toBe("DELETE")
     await expect(client.payUnpaid("JT", "B-JT-0002")).rejects.toMatchObject({ code: "BATCH_ID_INVALID" })
   })

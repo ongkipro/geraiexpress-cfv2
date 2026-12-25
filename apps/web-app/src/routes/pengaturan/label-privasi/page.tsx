@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { EyeOffIcon, StoreIcon } from "lucide-react"
 import { FormAlert } from "../../../components/auth/auth-card"
 import { PRESET_HELP, PRESET_LABEL, type MaskPreset } from "../../../components/masking/preset-picker"
+import { Button } from "../../../components/ui/button"
 import { api, ApiError } from "../../../lib/api"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
@@ -73,9 +74,26 @@ export function LabelPrivasiPage() {
       if (mine === gen.current) setPending(false)
     }
   }
+  /** The owner turned the feature on in Seller Web: only forget the refusal; unsaved edits on this page stay. */
+  async function retryDropshipper() {
+    if (pending) return
+    const mine = ++gen.current
+    setPending(true)
+    try {
+      const s = await api<Settings>("/settings/masking", { body: { dropshipperRetry: true } })
+      saveOk("Akan dicoba lagi pada kiriman reseller berikutnya.")
+      if (mine !== gen.current) return
+      writeSettingsCache(cacheKey, s)
+      setPair((prev) => ({ saved: s, form: prev.form && dirty ? { ...prev.form, dropshipperState: s.dropshipperState } : s }))
+    } catch (err) {
+      saveFailed(err instanceof ApiError ? err.body.message : "Gagal menyimpan. Coba lagi.")
+    } finally {
+      if (mine === gen.current) setPending(false)
+    }
+  }
   const off = locked || !form.offered
   return (
-    <SettingsLayout title="Label & Privasi" description="Atur apa yang tercetak di label pengirim. Kurir selalu menjemput di alamat gerai, dan paket retur selalu kembali ke gerai.">
+    <SettingsLayout title="Label & Privasi" description="Atur apa yang tercetak di label pengirim. Kurir selalu menjemput di alamat gerai. Paket retur kembali ke alamat jemput gerai, kecuali alamat retur lain diatur di Mengantar.">
       {locked ? <FormAlert tone="warn">Masking label sedang dinonaktifkan GeraiExpress untuk gerai ini. Kasir hanya bisa mencetak Standar Gerai.</FormAlert> : null}
       <SectionCard icon={EyeOffIcon} title="Masking label" description={`Bila nonaktif, kasir hanya mencetak Standar Gerai.${form.dailyQuota !== null ? ` Kuota masking: ${form.dailyQuota} kiriman per hari.` : ""}`}>
         <div className="flex flex-col divide-y divide-slate-100">
@@ -106,7 +124,7 @@ export function LabelPrivasiPage() {
       <SectionCard icon={StoreIcon} title="Dropshipper" description="Fitur Dropshipper harus aktif di Seller Web Mengantar; bila belum, label gerai tetap memakai nama toko.">
         <ToggleRow id="dropship" title="Kirim nama toko reseller ke Mengantar (Dropshipper)" description="Nama dan HP toko juga tampil di resi dan pelacakan kurir." checked={form.dropshipperSync} disabled={off} onCheckedChange={(v) => set({ dropshipperSync: v })}>
           {off && !locked ? <p className="mt-2 text-xs text-muted-foreground">Nyalakan opsi masking di atas terlebih dahulu untuk mengubah pengaturan ini.</p> : null}
-          {form.dropshipperSync && form.dropshipperState === "disabled" ? <div className="mt-3"><CalloutAlert title="Mengantar menolak">Fitur Dropshipper belum aktif di akun ini. Aktifkan di Seller Web Mengantar.</CalloutAlert></div> : null}
+          {form.dropshipperSync && form.dropshipperState === "disabled" ? <div className="mt-3"><CalloutAlert title="Mengantar menolak">Fitur Dropshipper belum aktif di akun ini. Aktifkan di Seller Web Mengantar.<Button variant="outline" className="mt-2 block" disabled={pending} onClick={() => void retryDropshipper()}>Sudah Saya Aktifkan</Button></CalloutAlert></div> : null}
         </ToggleRow>
       </SectionCard>
       <SaveBar dirty={dirty} pending={pending} onCancel={() => setPair((prev) => ({ ...prev, form: prev.saved }))} onSave={save} />

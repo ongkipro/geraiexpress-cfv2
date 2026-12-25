@@ -29,10 +29,14 @@ export function readSettings(sql: SqlStorage, platform: Platform): MaskingSettin
   }
 }
 
-export type SettingsInput = { offered?: unknown; presetsEnabled?: unknown; defaultPreset?: unknown; maskRecipientOnCod?: unknown; dropshipperSync?: unknown }
+export type SettingsInput = { offered?: unknown; presetsEnabled?: unknown; defaultPreset?: unknown; maskRecipientOnCod?: unknown; dropshipperSync?: unknown; /** Only forget that Mengantar refused the feature; every other field is ignored. */ dropshipperRetry?: unknown }
 
 /** Owner saves `Label & Privasi`; refuses a default that is not among the enabled presets. */
 export function writeSettings(sql: SqlStorage, tenantId: string, input: SettingsInput, actorId: string, now: number): { ok: true } | { ok: false; field: string; message: string } {
+  if (input.dropshipperRetry === true) {
+    sql.exec("UPDATE tenant_settings SET mengantar_dropshipper_state = NULL, updated_at = ?, updated_by = ?", now, actorId)
+    return { ok: true }
+  }
   const presets = Array.isArray(input.presetsEnabled) ? (input.presetsEnabled as unknown[]).filter((p): p is MaskPreset => typeof p === "string" && (MASK_PRESETS as readonly string[]).includes(p) && p !== "standar_gerai") : []
   const def = (MASK_PRESETS as readonly string[]).includes(String(input.defaultPreset)) ? (input.defaultPreset as MaskPreset) : "standar_gerai"
   if (def !== "standar_gerai" && !presets.includes(def)) return { ok: false, field: "defaultPreset", message: "Preset bawaan harus salah satu preset yang diaktifkan." }

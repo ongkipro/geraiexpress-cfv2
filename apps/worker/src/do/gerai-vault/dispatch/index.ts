@@ -266,8 +266,8 @@ export function outcomeOf(item: OrderItem, batchId: string | null, batchCode: st
   return { kind: "ambiguous", reason: cod ? "COD order exists without an AWB" : "order exists without an AWB and is not reported unpaid" }
 }
 
-/** Operator text of a refusal; an access refusal is about the account, so it must not read as "this parcel was refused". */
-export const rejectedMessage = (out: { code: string; message: string }) => (isAccessCode(out.code) ? out.message : REJECTED_PREFIX + out.message)
+/** Operator text of a refusal: a reason in lower case follows the prefix, a whole sentence (account access, a busy Mengantar) stands alone. */
+export const rejectedMessage = (out: { code: string; message: string }) => (isAccessCode(out.code) || out.message.startsWith("Mengantar ") ? out.message : REJECTED_PREFIX + out.message)
 
 /** Records a known outcome on the shipment + journal (inside `transactionSync`). */
 export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: OrderOutcome, frozenCodFee: number, now: number): void {
@@ -316,24 +316,41 @@ export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: O
   setTimer(sql, "status_poll", now + 60_000, "earliest")
 }
 
+/** What the refused request was. `pickup`, `dropShipper` and `closed` are given only for a 400. */
+export type RefusedOrder = {
+  dg?: boolean
+  cod?: boolean
+  courier?: string
+  pickup?: PickupRef["type"]
+  /** The request named a saved dropshipper. */
+  dropShipper?: boolean
+  /** The answer lists orders in `ordersClosedDestination`: true in any account language. */
+  closed?: boolean
+}
+
 /**
  * Indonesian copy for a create-order refusal (AGENTS §2): Mengantar answers in English (or the account language) and
  * since docs 2.0.7 also refuses a request where no order can be created with a 400. The provider text stays in the
  * journal only. Lower-case: the route prefixes `Mengantar menolak kiriman: `, like `PICKUP_TIME_REJECTED`.
  */
-export function rejectionCopy(providerMessage: string | null | undefined, ship: { dg?: boolean; cod?: boolean } = {}): { code: string; message: string } {
+export function rejectionCopy(providerMessage: string | null | undefined, ship: RefusedOrder = {}): { code: string; message: string } {
   const m = providerMessage ?? ""
   if (/double coverage/i.test(m)) return { code: "AREA_RESTRICTED", message: "area tujuan dibatasi pengaturan Double Coverage Area di akun Mengantar gerai." }
   // Mengantar 2.0.8 (create-order "Pickup address validation"): a pickup address with a separate return address needs
   // both locations on Java Island; otherwise every courier is refused before any order or balance deduction.
-  if (/different return address outside java/i.test(m)) return { code: "PICKUP_RETURN_ADDRESS", message: "alamat jemput gerai di Mengantar memakai alamat retur terpisah, jadi alamat jemput dan alamat retur harus sama-sama di Pulau Jawa. Matikan alamat retur terpisah di akun Mengantar atau pakai alamat jemput lain, lalu coba lagi." }
+  if (/different return address outside java/i.test(m)) return { code: "PICKUP_RETURN_ADDRESS", message: "alamat jemput gerai di Mengantar memakai alamat retur terpisah, jadi alamat jemput dan alamat retur harus sama-sama di Pulau Jawa. Matikan alamat retur terpisah di Pengaturan › Mengantar atau pakai alamat jemput lain, lalu coba lagi." }
   // `Ekspedisi Anteraja tidak mendukung penjemputan pada hari Minggu`: slots already skip the documented days.
   if (/tidak mendukung penjemputan pada hari/i.test(m)) return { code: "PICKUP_DAY_CLOSED", message: "kurir ini tidak menjemput paket pada hari yang dijadwalkan. Pilih kurir lain atau terbitkan lagi setelah hari itu lewat." }
+  if (ship.pickup === "scheduledPickup" && isPickupTimeRefusal(m, ship.courier)) return { code: "PICKUP_TIME_REJECTED", message: "jadwal jemput ditolak. Tekan sekali lagi untuk memesan jadwal baru." }
+  if (/pickup address not found/i.test(m)) return { code: "PICKUP_ADDRESS_REJECTED", message: "alamat jemput gerai tidak ditemukan di akun Mengantar. Tekan sekali lagi untuk mendaftarkan ulang alamat gerai." }
+  if (/pickup address has no area/i.test(m)) return { code: "PICKUP_ADDRESS_REJECTED", message: "alamat jemput gerai di akun Mengantar belum punya wilayah. Tekan sekali lagi untuk mendaftarkan ulang alamat gerai." }
+  // By field (`errors[].path`), or by the documented message: the saved dropshipper is gone or was renamed in Seller Web.
+  if (ship.dropShipper && /\.dropShipper["'.]|invalid dropshipper data/i.test(m)) return { code: "DROPSHIPPER_REJECTED", message: "data toko reseller di Mengantar berubah. Tekan sekali lagi untuk mendaftarkannya ulang." }
   // Only the documented destination reason; any other "No order was created: …" cause stays generic.
   // Mengantar 2.0.9: a Dangerous Goods order on a route the courier serves but does not cover for DG (or for DG with
   // COD) is not created and comes back in `ordersClosedDestination` like a closed destination, so "the courier does not
   // serve this address" would be wrong for it. Which of the two it was is not told; the copy names both.
-  if (/cannot ship any of the orders to their destination/i.test(m)) {
+  if (ship.closed || /cannot ship any of the orders to their destination/i.test(m)) {
     if (!ship.dg) return { code: "DESTINATION_CLOSED", message: "kurir ini tidak melayani alamat tujuan. Pilih kurir lain lalu cek ongkir lagi." }
     return ship.cod
       ? { code: "DESTINATION_CLOSED", message: "kurir ini tidak bisa mengantar barang berbahaya (DG) dengan COD ke alamat tujuan ini. Pilih kurir lain atau cek ongkir tanpa COD." }
@@ -348,6 +365,17 @@ export function rejectionCopy(providerMessage: string | null | undefined, ship: 
   if (/(COD value is less than|nilai COD kurang dari)/i.test(m)) return { code: "COD_BELOW_MIN", message: "total COD di bawah batas minimal. Ubah nilai COD, lalu terbitkan lagi." }
   if (/(COD value is more than|nilai COD[^|]{0,30}(lebih dari|melebihi))/i.test(m)) return { code: "COD_ABOVE_MAX", message: "total COD melebihi batas maksimal kurir ini. Pilih kurir lain atau ubah nilai COD." }
   if (/weight max is|(berat|weight)[^|]{0,40}(maks|melebihi|exceed)/i.test(m)) return { code: "WEIGHT_LIMIT", message: "berat paket melebihi batas kurir ini. Pilih kurir lain atau layanan kargo." }
+  // The field is named, its rule is not known: say which value to look at (never the provider text; a name in
+  // `orders[<receiver>]` is not a field).
+  if (/^error in orders/i.test(m)) {
+    const fields = m.replace(/orders\[[^\]]*\]/g, "")
+    if (/customerPhone|(?<!pic )\bphone\b|(nomor|no\.?)\s*(hp|telepon|telp)/i.test(fields)) return { code: "PHONE_INVALID", message: "nomor HP penerima ditolak Mengantar. Periksa nomornya lalu coba lagi." }
+    if (ship.cod && /\bCOD\b/.test(fields)) return { code: "COD_REJECTED", message: "nilai COD ditolak Mengantar. Periksa nilainya lalu cek ongkir lagi." }
+    if (/\bweight\b|\bberat\b/i.test(fields)) return { code: "WEIGHT_REJECTED", message: "berat paket ditolak Mengantar. Periksa beratnya lalu cek ongkir lagi." }
+  } else if (ship.pickup === "dropOff" && ["JNE", "spx"].includes(ship.courier ?? "") && !/orders\[|fields? (not allowed|in request)/i.test(m)) {
+    // Drop Off for these two must be enabled per account; the refusal text is not documented, so the copy says "kemungkinan".
+    return { code: "DROP_OFF_REFUSED", message: "Mengantar menolak kiriman antar ke agen ini. Kemungkinan fitur Drop Off belum aktif di akun Mengantar gerai. Pemilik bisa memintanya ke admin Mengantar, atau pilih kurir lain." }
+  }
   // Any other refusal: the reason is not known here, so the copy must not blame the recipient data (TASK-748: an
   // account-level refusal read as "periksa data penerima" made the counter retry the same order five times).
   return { code: "ORDER_REJECTED", message: UNRECOGNIZED_COPY }
@@ -368,14 +396,26 @@ export function providerReason(e: { message?: string; body?: unknown }): string 
   return redactString([e.message ?? "", ...new Set(hints)].filter(Boolean).join(" | ")).slice(0, 240)
 }
 
-/** Everything a refusal says, for matching only: `message`, `errors` (English) and `errorsFront` (Indonesian). */
+/** Everything a refusal says, for matching only: `message`, `errors` (English), `errorsFront` (Indonesian) and the closed orders' reasons. */
 export function refusalText(e: { message?: string; body?: unknown }): string {
-  const b = (e.body && typeof e.body === "object" ? e.body : {}) as { errors?: unknown; errorsFront?: unknown }
-  return [e.message ?? "", ...[b.errors, b.errorsFront].map((x) => (x === undefined ? "" : JSON.stringify(x)))].filter(Boolean).join(" | ")
+  const b = (e.body && typeof e.body === "object" ? e.body : {}) as { errors?: unknown; errorsFront?: unknown; ordersClosedDestination?: unknown }
+  const closed = Array.isArray(b.ordersClosedDestination) ? b.ordersClosedDestination.map((x: { message?: unknown } | null) => (typeof x?.message === "string" ? x.message : "")) : []
+  return [e.message ?? "", ...[b.errors, b.errorsFront].map((x) => (x === undefined ? "" : JSON.stringify(x))), ...closed].filter(Boolean).join(" | ")
 }
 
-/** The refused pickup slot: `time_id` unknown or taken, closer than 90 minutes, or outside the courier's open windows. */
-export const isPickupTimeRefusal = (text: string) =>
+/** No order was created because of its destination: told by the filled list, not by the text (which follows the account language). */
+export const isClosedDestination = (body: unknown) => {
+  const list = (body as { ordersClosedDestination?: unknown } | null)?.ordersClosedDestination
+  return Array.isArray(list) && list.length > 0
+}
+
+/**
+ * The refused pickup slot: `time_id` unknown or taken, closer than 90 minutes, or outside the courier's open windows
+ * (SPX lists its open slots; that text is not documented, so a time range is enough there).
+ */
+export const isPickupTimeRefusal = (text: string, courier?: string) =>
+  /\b90\b[^|]{0,20}(menit|minute)/i.test(text) ||
+  (courier === "spx" && /\bslots?\b|\d{1,2}[:.]\d{2}\s*(-|–|to|sampai)\s*\d{1,2}[:.]\d{2}/i.test(text)) ||
   /invalid pickup time|pickup\.time_id is invalid|waktu penjemputan harus|(pickup|penjemputan)[^|]{0,60}(slot|schedule|jadwal)|(slot|schedule|jadwal)[^|]{0,60}(pickup|penjemputan|jemput)/i.test(text)
 
 export const dispatchKey = (slug: string, attempt: number) => `gx-${slug}-${attempt}`

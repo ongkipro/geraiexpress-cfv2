@@ -1360,7 +1360,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/settings/masking", "app_owner", "role", async (c) => {
     const m = c.get("membership")!
     const b = await body(c)
-    const r = await vaultFor(c.env, m.tenantId).saveMaskingSettings(m.tenantId, { offered: b.offered, presetsEnabled: b.presetsEnabled, defaultPreset: b.defaultPreset, maskRecipientOnCod: b.maskRecipientOnCod, dropshipperSync: b.dropshipperSync }, c.get("session").user.id)
+    const r = await vaultFor(c.env, m.tenantId).saveMaskingSettings(m.tenantId, { offered: b.offered, presetsEnabled: b.presetsEnabled, defaultPreset: b.defaultPreset, maskRecipientOnCod: b.maskRecipientOnCod, dropshipperSync: b.dropshipperSync, dropshipperRetry: b.dropshipperRetry }, c.get("session").user.id)
     if (!r.ok) return vaultErr(r)
     const platform = await platformMasking(c)
     const s = await vaultFor(c.env, m.tenantId).maskingSettings(m.tenantId, platform)
@@ -1431,7 +1431,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (reason.length < 3 || reason.length > 200) throw new AppError(422, "REASON_REQUIRED", "Tulis alasan pembatalan.", { reason: "Wajib diisi." })
     const r = await vaultFor(c.env, m.tenantId).cancelShipment(m.tenantId, slugParam(c), c.get("session").user.id, reason)
     if (!r.ok && r.error?.code === "VOID_PAYMENT_FIRST") throw new AppError(409, r.error.code, r.error.message + voidedByOwner(m.role))
-    if (!r.ok) return vaultErr(r)
+    if (!r.ok) return issueErr(c, r)
     return ok(r.value)
   })
 
