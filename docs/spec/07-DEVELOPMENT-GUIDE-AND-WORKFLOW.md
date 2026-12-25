@@ -66,7 +66,7 @@ No document keeps these lists or counts; ask the code.
 
 ```bash
 # API routes with their auth level: workspace, then Super Admin (/settings/* has one templated line for several routes)
-grep -nE '^\s+r\("(GET|POST)"' apps/worker/src/api/app.ts
+grep -nE '^\s+r\("(GET|POST)"' apps/worker/src/api/app.ts apps/worker/src/api/app/*.ts
 grep -nE '^\s*(r\("(GET|POST)"|register\(app, \{ context: "owner", method: "(GET|POST)")' \
   apps/worker/src/api/owner.ts apps/worker/src/admin/*/*.ts apps/worker/src/pricing/rules/routes.ts
 

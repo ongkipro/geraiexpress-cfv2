@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, type ComponentType, type ReactNode } from "react"
+import { lazy, Suspense, useEffect, useState, type ComponentType, type ReactNode } from "react"
 import { createRootRoute, createRoute, createRouter, Link, Outlet, redirect, type ErrorComponentProps } from "@tanstack/react-router"
 import { api, ApiError } from "./lib/api"
 import { isChunkLoadError, recoverFromChunkError } from "./lib/chunk-recovery"
@@ -7,9 +7,6 @@ import { AppShell } from "./shell/app-shell"
 import { ErrorState, Forbidden } from "./shell/states"
 import { useWorkspace, WorkspaceContext, type Workspace } from "./shell/workspace"
 import { Skeleton } from "./components/ui/skeleton"
-import { DashboardPage } from "./routes/index/page"
-import { KasirPage } from "./routes/kasir/index"
-import { KirimanPage } from "./routes/kiriman/index/page"
 import { MasukPage } from "./routes/masuk/page"
 import { PengaturanIndexPage, SettingsShell } from "./routes/pengaturan/index/shared"
 
@@ -19,10 +16,11 @@ import { PengaturanIndexPage, SettingsShell } from "./routes/pengaturan/index/sh
 type LazyPageComponent = (() => ReactNode) & { preload: () => Promise<void> }
 function makeLazyLoader<K extends string>(loader: () => Promise<Record<K, ComponentType>>, key: K) {
   let promise: Promise<{ default: ComponentType }> | null = null
+  let loaded: ComponentType | null = null
   const load = (recoverOnStale: boolean): Promise<{ default: ComponentType }> => {
     if (!promise) {
       promise = loader()
-        .then((m) => ({ default: m[key] }))
+        .then((m) => ({ default: (loaded = m[key]) }))
         .catch((err) => {
           promise = null
           if (recoverOnStale && isChunkLoadError(err) && recoverFromChunkError()) {
@@ -38,12 +36,17 @@ function makeLazyLoader<K extends string>(loader: () => Promise<Record<K, Compon
     // Intent preload (hover/route loader) must never blow up the current screen on a stale chunk or transient blip;
     // actual navigation renders `Comp`, which retries or reloads cleanly into the new bundle.
     preload: () => load(false).then(() => undefined, () => undefined),
+    loaded: () => loaded,
   }
 }
 
 function lazyPage<K extends string>(loader: () => Promise<Record<K, ComponentType>>, key: K): LazyPageComponent {
-  const { Comp, preload } = makeLazyLoader(loader, key)
+  const { Comp, preload, loaded } = makeLazyLoader(loader, key)
   const LazyRoute = function LazyRoute() {
+    // A chunk the route loader already fetched renders at once: through `Suspense` its fallback would stay for 300 ms
+    // (React's reveal throttle). Chosen once per mount, so a page never remounts when its chunk arrives.
+    const [Ready] = useState(loaded)
+    if (Ready) return <Ready />
     return (
       <Suspense fallback={<div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat halaman"><Skeleton className="h-24 w-full" /><Skeleton className="h-48 w-full" /></div>}>
         <Comp />
@@ -64,6 +67,11 @@ function lazySettingsPage<K extends string>(loader: () => Promise<Record<K, Comp
   return LazyRoute
 }
 
+// The three counter pages are lazy too: sign-in, sign-up and the customer display must not download the counter. The
+// route loader fetches the chunk next to `GET /workspace`, so a signed-in operator does not wait for it separately.
+const DashboardPage = lazyPage(() => import("./routes/index/page"), "DashboardPage")
+const KasirPage = lazyPage(() => import("./routes/kasir/index"), "KasirPage")
+const KirimanPage = lazyPage(() => import("./routes/kiriman/index/page"), "KirimanPage")
 const AturSandiPage = lazyPage(() => import("./routes/atur-sandi/page"), "AturSandiPage")
 const MasukKodePage = lazyPage(() => import("./routes/masuk/kode/page"), "MasukKodePage")
 const LupaSandiPage = lazyPage(() => import("./routes/lupa-sandi/page"), "LupaSandiPage")
@@ -206,7 +214,7 @@ function ownerOnly(Page: () => ReactNode) {
   }
 }
 
-const indexRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/", component: DashboardPage })
+const indexRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/", loader: DashboardPage.preload, component: DashboardPage })
 const notifikasiRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/notifikasi", loader: NotifikasiPage.preload, component: NotifikasiPage })
 // Persistent nested layout for Pengaturan: the desktop left rail stays mounted across every sub-page transition.
 const pengaturanLayoutRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/pengaturan", component: SettingsShell })
@@ -244,7 +252,7 @@ const pengaturanRoute = pengaturanLayoutRoute.addChildren([
   apiMcpRoute,
 ])
 
-const kasirRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/kasir", component: KasirPage })
+const kasirRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/kasir", loader: KasirPage.preload, component: KasirPage })
 const cekCepatRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/kasir/cek-cepat", loader: CekCepatPage.preload, component: CekCepatPage })
 const cetakMassalRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/kiriman/cetak-massal", loader: CetakMassalPage.preload, component: CetakMassalPage })
 const kirimanDetailRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/kiriman/$slug", loader: KirimanDetailPage.preload, component: KirimanDetailPage })
@@ -254,7 +262,7 @@ const cekResiRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "
 const riwayatMassalRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/kiriman/massal", loader: RiwayatMassalPage.preload, component: RiwayatMassalPage })
 const batchRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/kiriman/massal/$batch", loader: BatchPage.preload, component: BatchPage })
 const manifestRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/kiriman/pickup/$batch", loader: ManifestPage.preload, component: ManifestPage })
-const kirimanRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/kiriman", component: KirimanPage })
+const kirimanRoute = createRoute({ getParentRoute: () => workspaceRoute, path: "/kiriman", loader: KirimanPage.preload, component: KirimanPage })
 const kontakIndexRoute = createRoute({
   getParentRoute: () => workspaceRoute,
   path: "/kontak",
