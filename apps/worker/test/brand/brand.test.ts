@@ -638,6 +638,31 @@ describe("brand /panduan user guide", () => {
     expect(h.match(/<p class="gnext"><a href="#[a-z-]+">Berikutnya:/g)?.length).toBe(17)
   })
 
+  it("what the guide tells the operator to press stands on the screens themselves", async () => {
+    const h = await html("/panduan")
+    const guide = (id: string) => h.slice(h.indexOf(`<section class="guide" id="${id}"`)).split("</section>")[0]!
+    const screens = import.meta.glob("../../../web-app/src/routes/**/*.tsx", { query: "?raw", import: "default", eager: true })
+    const uses: Array<[id: string, screen: string, labels: string[]]> = [
+      ["persiapan", "pengaturan/ekspedisi/page", ["Jam jemput utama", "Secepatnya"]],
+      ["persiapan", "pengaturan/api-mcp/page", ["Kata sandi GeraiExpress Anda", "Buat Kunci"]],
+      ["mengenal", "masuk/kode/page", ["Masuk dengan Kode Email", "Kirim Kode", "8 angka"]],
+      ["kirim", "kiriman/index/page", ["Draf QR", "Proses di Loket"]],
+      ["cod", "keuangan/page", ["Lihat daftar", "Utang COD ke pengirim", "Belum dibayarkan ke pengirim", "Retur atau hilang, periksa dulu"]],
+      ["pickup", "kiriman/detail", ["Paket Masih di Gerai", "Surat Jalan", "Ya, Batalkan Serah Terima"]],
+      ["retur", "kiriman/retur/page", ["Diterima di Alamat Retur Lain", "Ya, Tutup Retur"]],
+      ["kendala", "kiriman/kendala/page", ["Tandai Sudah Dibayar", "Tutup, Tidak Diklaim"]],
+      ["tiket", "tiket/conversation", ["Tidak Perlu Dibalas"]],
+      ["situs-gerai", "pengaturan/mini-site/page", ["TXT", "Periksa Lagi"]],
+    ]
+    for (const [id, screen, labels] of uses) {
+      const source = Object.entries(screens).find(([p]) => p.endsWith(`/routes/${screen}.tsx`))![1]
+      for (const l of labels) {
+        expect(guide(id), `${id}: ${l}`).toContain(l)
+        expect(source, `${screen}: ${l}`).toContain(l)
+      }
+    }
+  })
+
   it("guides that repeat a Mengantar rule link its article with the day it was read; claims stay owner-only", async () => {
     const h = await html("/panduan")
     const guide = (id: string) => h.slice(h.indexOf(`<section class="guide" id="${id}"`)).split("</section>")[0]!
