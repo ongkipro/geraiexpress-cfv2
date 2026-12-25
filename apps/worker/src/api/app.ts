@@ -1,11 +1,11 @@
 // `/api/app/*` on app.geraiexpress.com (Hono). Every route is registered through `register()` with an auth level and
 // a projection (spec 05 §4 gate 3). Unsafe methods require same-origin (CSRF); the tenant comes only from the session.
-import { Hono, type Context, type MiddlewareHandler } from "hono"
+import { Hono, type MiddlewareHandler } from "hono"
 import { acceptInvitation, cancelInvitation, completeSignup, createInvitation, isSuperAdmin, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
 import { requestLoginCode, verifyLoginCode } from "../auth/login-code"
 import { clearSessionCookie, isSecureRequest, setSessionCookie } from "../auth/cookies"
 import { sameOriginOk } from "../auth/csrf"
-import { readSession, requestDevice, revokeSession, type Session } from "../auth/session"
+import { readSession, requestDevice, revokeSession } from "../auth/session"
 import { checkTurnstile, turnstileDev } from "../auth/turnstile"
 import { sha256Hex } from "../crypto"
 import { AppError, fail, fromError, ok } from "../http/envelope"
@@ -16,7 +16,7 @@ import { autoRetried, connectByok, connectWait, correctRegistration, refusedFiel
 import { mengantarSettings, pollOwnStatus, saveWebhookSecret, syncOwnSellerKey } from "../webhooks/settings"
 import { searchAreas } from "../couriers/areas"
 import { geocodeIndonesia } from "../lib/geocode"
-import { projectFor, type AppRole } from "../dto/projection"
+import { projectFor } from "../dto/projection"
 import { escposBytes, initials, labelsPdf, labelSvg, proofPage, qrSvg, receiptLines, renderPdf, renderSvg, rollLines, rollText, suratJalanPdf } from "@gx/thermal-print"
 import { resolvePartnerClient } from "../mengantar/factory"
 import { MoneyRuleError } from "@gx/domain/money"
@@ -41,59 +41,11 @@ import { platformHostOf } from "../host/lookup"
 import { changePassword, confirmEmailChange, confirmPassword, listSessions, requestEmailChange, revokeSessions, updateProfile } from "../auth/account"
 import { templateCsv } from "@gx/domain/bulk"
 import { MASK_PRESETS } from "@gx/domain/masking"
-import { periodFromParams, previousOf, resolveCustom, resolvePreset, wibDay, type Period } from "@gx/domain/period"
+import { periodFromParams, previousOf, resolveCustom, resolvePreset, wibDay } from "@gx/domain/period"
 import { vaultFor } from "../do/gerai-vault/stub"
-import { healRejectedKey } from "../do/gerai-vault/credentials/rotation"
 import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantId, isDemoTenantSlug } from "../demo/constants"
 import { assertKeyAccepted, checkKeyChangeCode, currentKeyRejected, startKeyChange } from "../onboarding/key-change"
-
-export interface Membership {
-  tenantId: string
-  tenantName: string
-  tenantSlug: string
-  role: "gerai_admin" | "cashier"
-  /** False while the application waits for review or was rejected: the gerai has no workspace yet. */
-  active: boolean
-}
-
-type Vars = { session: Session; membership: Membership | null; rolledCookie: string | null }
-export type AppCtx = Context<{ Bindings: Env; Variables: Vars }>
-
-const turnstileOk = (c: AppCtx, token: unknown) => checkTurnstile(c.env, token, c.req.raw)
-
-const DEMO_SEARCHES_PER_MINUTE = { ip: 60, tenant: 120 }
-
-/**
- * The demo password is public, and each new area or address search spends the shared Mengantar read key or the public
- * geocoder. The demo account is limited per IP and in total; a real gerai is never counted.
- */
-async function demoSearchLimit(c: AppCtx, q: string): Promise<void> {
-  const s = c.get("session")
-  if ((!isDemoEmail(s.user.email) && !isDemoTenantId(s.row.active_tenant_id)) || q.trim().length < 3) return
-  const t = now()
-  const ip = await hit(c.env.DB, `demo-search-ip:${await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw)}`, DEMO_SEARCHES_PER_MINUTE.ip, 60_000, t)
-  // An IP that is already refused does not use up the limit shared by the other demo visitors.
-  if (ip.allowed && (await hit(c.env.DB, "demo-search", DEMO_SEARCHES_PER_MINUTE.tenant, 60_000, t)).allowed) return
-  throw new AppError(429, "RATE_LIMITED", "Terlalu banyak pencarian di akun demo. Tunggu sebentar lalu coba lagi.")
-}
-
-/** The answer to a successful sign-in: the session cookie, then this browser's device cookie. */
-function signedIn(c: AppCtx, data: unknown, status: number, s: { sessionToken: string; maxAgeSeconds: number }, deviceCookie: string): Response {
-  const res = ok(data, status, { "set-cookie": setSessionCookie("app", isSecureRequest(c.req.raw, c.env.GX_ENV), s.sessionToken, s.maxAgeSeconds) })
-  res.headers.append("set-cookie", deviceCookie)
-  return res
-}
-
-async function loadMembership(env: Env, session: Session): Promise<Membership | null> {
-  if (!session.row.active_tenant_id) return null
-  const m = await env.DB.prepare(
-    `SELECT m.tenant_id, m.role, t.name, t.slug, t.status FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id
-     WHERE m.user_id = ? AND m.tenant_id = ? AND m.status = 'active' AND t.status IN ('active','pending_review','draft_application')`,
-  )
-    .bind(session.user.id, session.row.active_tenant_id)
-    .first<{ tenant_id: string; role: "gerai_admin" | "cashier"; name: string; slug: string; status: string }>()
-  return m ? { tenantId: m.tenant_id, tenantName: m.name, tenantSlug: m.slug, role: m.role, active: m.status === "active" } : null
-}
+import { type AppCtx, type Vars, type Route, now, body, loadMembership, demoSearchLimit, withoutStorageKeys, slugParam, vaultErr, issueErr, voidedByOwner, detail, idemKey, actorOf, batchParam, pageParam, askedPeriod, evidence, trackingHost, platformMasking } from "./app/context"
 
 export function guard(level: AuthLevel): MiddlewareHandler<{ Bindings: Env; Variables: Vars }> {
   return async (c, next) => {
@@ -123,29 +75,16 @@ export function guard(level: AuthLevel): MiddlewareHandler<{ Bindings: Env; Vari
   }
 }
 
-async function body(c: AppCtx): Promise<Record<string, unknown>> {
-  try {
-    const b = await c.req.json()
-    return b && typeof b === "object" ? (b as Record<string, unknown>) : {}
-  } catch {
-    return {}
-  }
+const turnstileOk = (c: AppCtx, token: unknown) => checkTurnstile(c.env, token, c.req.raw)
+
+/** The answer to a successful sign-in: the session cookie, then this browser's device cookie. */
+function signedIn(c: AppCtx, data: unknown, status: number, s: { sessionToken: string; maxAgeSeconds: number }, deviceCookie: string): Response {
+  const res = ok(data, status, { "set-cookie": setSessionCookie("app", isSecureRequest(c.req.raw, c.env.GX_ENV), s.sessionToken, s.maxAgeSeconds) })
+  res.headers.append("set-cookie", deviceCookie)
+  return res
 }
 
-const now = () => Date.now()
 const COURIER_NAMES: Record<string, string> = { JT: "J&T", JNE: "JNE", SiCepat: "SiCepat", Sap: "SAP Express", iDexpress: "iDexpress", lion: "Lion Parcel", anteraja: "Anteraja", pos: "Pos Indonesia", spx: "SPX", ninja: "Ninja Xpress" }
-
-/** Raw R2 object keys (`t/<tenant>/…`) never leave the Worker; a `has_<name>` flag replaces each one. */
-function withoutStorageKeys<T>(v: T): T {
-  if (Array.isArray(v)) return v.map(withoutStorageKeys) as T
-  if (v === null || typeof v !== "object") return v
-  const out: Record<string, unknown> = {}
-  for (const [k, x] of Object.entries(v as Record<string, unknown>)) {
-    if (k.endsWith("_r2_key")) out[`has_${k.slice(0, -7)}`] = x !== null && x !== undefined
-    else out[k] = withoutStorageKeys(x)
-  }
-  return out as T
-}
 
 export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   const app = new Hono<{ Bindings: Env; Variables: Vars }>().basePath("/api/app")
@@ -166,7 +105,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return fromError(err)
   })
   app.notFound(() => fail(404, "NOT_FOUND", "Alamat tidak ditemukan."))
-  const r = (method: "GET" | "POST", path: string, auth: AuthLevel, projection: "none" | "self" | "role", handler: (c: AppCtx) => Promise<Response>) =>
+  const r: Route = (method, path, auth, projection, handler) =>
     register(app, { context: "app", method, path, auth, projection }, guard, (c) => handler(c as AppCtx))
 
   // Public auth page config (spec 05 §1): the Turnstile site key the browser renders; null = local test keys (no widget).
@@ -530,40 +469,6 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return detail(c, slug, false)
   })
 
-  // Checkout, payment record, dispatch, cancellation (TASK-304). All state changes run in the tenant object; the
-  // client sends an Idempotency-Key for money events. Kasir responses never contain cost or margin (projection).
-  /** A Kasir told to void a payment first also reads who does it (spec 03 §1.1). */
-  const voidedByOwner = (role: AppRole) => (role === "cashier" ? " Pembayaran dibatalkan oleh pemilik gerai." : "")
-  const slugParam = (c: AppCtx) => {
-    const v = (c.req.param("slug") ?? "").toLowerCase()
-    if (!/^[0-9a-hjkmnp-tv-z]{7}$/.test(v)) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
-    return v
-  }
-  const vaultErr = (r: { refused?: string; error?: { status: number; code: string; message: string; fields?: Record<string, string> } }): never => {
-    if (r.error) throw new AppError(r.error.status, r.error.code, r.error.message, r.error.fields ?? {})
-    throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
-  }
-  /** Mengantar refused the stored seller key while issuing: read the current one back (once per 6 h, never regenerated). */
-  const issueErr = (c: AppCtx, r: Parameters<typeof vaultErr>[0]): never => {
-    if (r.error?.code === "KEY_REJECTED") c.executionCtx.waitUntil(healRejectedKey(c.env, c.get("membership")!.tenantId, now()).catch(() => undefined))
-    return vaultErr(r)
-  }
-  const detail = async (c: AppCtx, slug: string, advice = true) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).shipmentDetail(m.tenantId, slug, c.get("session").user.id, advice)
-    if (!r.ok) return vaultErr(r)
-    if (!r.value) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
-    const v = r.value
-    // Kasir: no cost/margin/discount; owner sees the frozen cost and estimated margin.
-    // `cod_credit_settled` is the role-safe boolean the counter needs (the amount itself is owner-only).
-    const shipment = { ...v.shipment, effective_gerai_cost_idr: v.quote?.effective_gerai_cost_idr, estimated_profit_idr: v.quote?.estimated_margin_idr, cod_credit_settled: v.shipment.reconciled_provider_cod_credit_idr !== null && v.shipment.reconciled_provider_cod_credit_idr !== undefined }
-    return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, return_intake: v.return_intake, events: v.events, preflight: v.preflight, cause: v.cause, cause_message: v.cause_message, courier_cancelled: v.courier_cancelled, cancel_refused: v.cancel_refused, return_elsewhere: v.return_elsewhere, serverNow: now() }))
-  }
-  const idemKey = (c: AppCtx) => {
-    const k = c.req.header("idempotency-key") ?? ""
-    if (!/^[A-Za-z0-9_-]{8,64}$/.test(k)) throw new AppError(400, "IDEMPOTENCY_KEY_REQUIRED", "Permintaan tidak lengkap. Muat ulang halaman lalu coba lagi.")
-    return k
-  }
   // QR pre-booking from the mini-site (TASK-501): the counter opens it, contacts are created/reused, the INV keeps
   // its slug. Returns what the quote form needs; the counter then freezes with `{ slug }` and checks out normally.
   r("POST", "/minisite-drafts/:slug/claim", "app_member", "role", async (c) => {
@@ -576,7 +481,6 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("GET", "/shipments/:slug", "app_member", "role", (c) => detail(c, slugParam(c)))
 
   // Shift drawer and sender COD payout (TASK-307, spec 03 §1.2, §4). Never via API key or MCP (session routes only).
-  const actorOf = (c: AppCtx) => ({ userId: c.get("session").user.id, role: c.get("membership")!.role })
   const shift = async (c: AppCtx, op: Parameters<GeraiVaultDO["shiftOp"]>[2]) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).shiftOp(m.tenantId, actorOf(c), op)
@@ -709,12 +613,6 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
   r("GET", "/shipments/:slug/tickets", "app_member", "role", (c) => tickets(c, { op: "shipment", slug: slugParam(c) }))
 
-  /** Streams one stored evidence file of the signed-in gerai; any other key, or none, is a 404. */
-  const evidence = async (c: AppCtx, key: string | null, missing: string) => {
-    const obj = key?.startsWith(`t/${c.get("membership")!.tenantId}/`) ? await c.env.BUCKET.get(key) : null
-    if (!obj) throw new AppError(404, "NOT_FOUND", missing)
-    return new Response(obj.body, { headers: { "content-type": obj.httpMetadata?.contentType ?? "application/octet-stream", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-disposition": "inline" } })
-  }
   // Meja Retur (TASK-404, spec 04 §2, ADR-0005): Kasir and owner; ID override is owner-only (checked in the object).
   const returns = async (c: AppCtx, op: Parameters<GeraiVaultDO["returnsOp"]>[2]) => {
     const m = c.get("membership")!
@@ -803,17 +701,6 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     })
     return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="surat-jalan-${v.courier_code}.pdf"`, "cache-control": "no-store" } })
   })
-
-  /** The period the URL asks for (`periode`, or `dari` and `sampai`), or null when it names none. */
-  const askedPeriod = (c: AppCtx, t: number): Period | null => {
-    const dari = c.req.query("dari")
-    const sampai = c.req.query("sampai")
-    if (dari && sampai) {
-      const cst = resolveCustom(dari, sampai, t)
-      if (!cst.ok) throw new AppError(422, `PERIOD_${cst.error}`, cst.message, { periode: cst.message })
-    }
-    return c.req.query("periode") || (dari && sampai) ? periodFromParams({ periode: c.req.query("periode"), dari, sampai }, t) : null
-  }
 
   // Keuangan (TASK-401, spec 09): owner only; manual sync limited to 1 per 30 s inside the tenant object. The period
   // (TASK-1225, default 30 days, WIB) moves the profit summary, the two lists, the CSV and `Aktivitas Anggota`.
@@ -970,11 +857,6 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
 
   // Paket Massal, Riwayat Massal, Cek Resi (TASK-308, spec 03 §1.3–1.4, DEC-229). Rows are re-validated here; area
   // match + quote run in the `gx-bulk` Queue; INVs dispatch serialized inside the tenant object.
-  const batchParam = (c: AppCtx) => {
-    const v = c.req.param("batch") ?? ""
-    if (!/^[0-9a-f-]{36}$/.test(v)) throw new AppError(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
-    return v
-  }
   const bulkView = async (c: AppCtx, id: string) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).bulkView(m.tenantId, id)
@@ -1074,10 +956,6 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return ok(x.value)
   })
 
-  // Printing (TASK-306, DEC-224, DEC-229): exact-size PDFs (PC-first), 58 mm ESC/POS bytes, bulk ≤ 50. The first
-  // print records `first_printed_at`; reprints need a reason (audited). Label data comes from immutable snapshots.
-  const trackingHost = (c: AppCtx) => primaryHost(c.env, c.get("membership")!.tenantId, c.get("membership")!.tenantSlug)
-  const FORMATS = ["label_10x15_with_stub", "label_10x10", "label_10x15", "roll_58mm"] as const
   // Pengaturan › Mini-Site › Domain Sendiri (TASK-505, spec 11 §5–6): owner-only; Cloudflare calls happen in the
   // queue/cron, never inline in this request (except `Periksa Lagi`, one PATCH/GET for this gerai's own host).
   const domainView = async (c: AppCtx) => {
@@ -1262,6 +1140,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
       return ok(v)
     })
   }
+
   r("GET", "/members", "app_owner", "role", async (c) => {
     const m = c.get("membership")!
     const [members, invites] = await Promise.all([
@@ -1326,6 +1205,9 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return ok(await statusView(c))
   })
 
+  // Printing (TASK-306, DEC-224, DEC-229): exact-size PDFs (PC-first), 58 mm ESC/POS bytes, bulk ≤ 50. The first
+  // print records `first_printed_at`; reprints need a reason (audited). Label data comes from immutable snapshots.
+  const FORMATS = ["label_10x15_with_stub", "label_10x10", "label_10x15", "roll_58mm"] as const
   r("GET", "/print/settings", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const vault = vaultFor(c.env, m.tenantId)
@@ -1403,10 +1285,6 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
 
   // Masking (TASK-305, ADR-0005, DEC-231): counter state, owner settings, audited reveal.
-  const platformMasking = async (c: AppCtx) => {
-    const t = await c.env.DB.prepare("SELECT masking_enabled, masking_daily_quota FROM tenants WHERE id = ?").bind(c.get("membership")!.tenantId).first<{ masking_enabled: number; masking_daily_quota: number | null }>()
-    return { maskingEnabled: t?.masking_enabled === 1, dailyQuota: t?.masking_daily_quota ?? null }
-  }
   r("GET", "/masking", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).maskingState(m.tenantId, await platformMasking(c))
@@ -1436,6 +1314,9 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (!r.ok) return vaultErr(r)
     return ok(projectFor(m.role, r.value))
   })
+
+  // Checkout, payment record, dispatch, cancellation (TASK-304). All state changes run in the tenant object; the
+  // client sends an Idempotency-Key for money events. Kasir responses never contain cost or margin (projection).
   r("POST", "/shipments/:slug/parties", "app_member", "role", async (c) => {
     const m = c.get("membership")!
     const slug = slugParam(c)
@@ -1533,10 +1414,6 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   /** `jenis=arsip`: the owner's list of archived contacts; for a Kasir it is the normal list. */
   const archivedOf = (c: AppCtx) => c.req.query("jenis") === "arsip" && c.get("membership")!.role === "gerai_admin"
   const filterOf = (x: string | undefined) => (x === "walk_in" || x === "reseller_dropship" ? x : "all")
-  const pageParam = (c: AppCtx) => {
-    const n = Number(c.req.query("page"))
-    return Number.isInteger(n) && n >= 1 ? n : 1
-  }
   const limitParam = (c: AppCtx, fallback: number) => {
     const n = Number(c.req.query("limit"))
     return Number.isFinite(n) && n >= 1 ? Math.min(200, Math.floor(n)) : fallback
@@ -1716,6 +1593,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (!m || !obj) throw new AppError(404, "NOT_FOUND", "Berkas tidak ditemukan.")
     return new Response(obj.body, { headers: { "content-type": m.contentType, "cache-control": "no-store", "x-content-type-options": "nosniff", "content-disposition": "inline" } })
   })
+
   // Outlet static QRIS (spec 03 §5.4): every member reads it (read-only card for the Kasir); only the owner sets it.
   const qrisView = async (c: AppCtx, set?: { mediaId: string | null; actorId: string }) => {
     const m = c.get("membership")!
