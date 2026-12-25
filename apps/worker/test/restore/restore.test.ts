@@ -793,6 +793,28 @@ describe("repair and release", () => {
     expect(await d1()).toBe(0)
   })
 
+  it("a removal the restored data still waits to send does not take the counts published by the repair", async () => {
+    const t = await checkoutGerai("plhiam4")
+    const admin = await superAdmin("pribadi4@pulih.test")
+    const d1 = () => env.DB.prepare("SELECT delivered_count AS d, rts_count AS r FROM recipient_risk_index WHERE tenant_id = ?").bind(t.tenantId).first()
+    await t.vault.recordRecipientCodOutcome(t.tenantId, t.recipient, "delivered")
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.flushOutbox(Date.now() + 1000))
+    const key = await env.DB.prepare("SELECT phone_hmac FROM recipient_risk_index WHERE tenant_id = ?").bind(t.tenantId).first<string>("phone_hmac")
+    // At the restore point D1 had not taken a removal of this phone (another contact had moved to a new number).
+    await rows(t.tenantId, "INSERT INTO outbox (topic, entity_key, version, payload_json, attempts, next_attempt_at, created_at) VALUES ('recipient_risk_index', ?, 1, '{\"erased\":true}', 1, ?, 1) RETURNING id", key!, Date.now() + 3_600_000)
+    const pitr = await fakePitr(t.tenantId)
+    await pause()
+    const at = await pitr.mark()
+    await pause()
+    await t.vault.recordRecipientCodOutcome(t.tenantId, t.recipient, "rts")
+    await holdAndRestore(admin, t, "plhiam4", at)
+    expect(await restoreCall(admin, "plhiam4", "repair")).toMatchObject({ data: { state: "repaired" } })
+    expect((await restoreCall(admin, "plhiam4", "release")).status).toBe(200)
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.flushOutbox(Date.now() + 1000))
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.flushOutbox(Date.now() + 7_200_000))
+    expect(await d1()).toEqual({ d: 1, r: 0 })
+  })
+
   it("Paket Massal rows issued after the restore point are not offered or sent again", async () => {
     const t = await checkoutGerai("plhmassal")
     const admin = await superAdmin("massal@pulih.test")
