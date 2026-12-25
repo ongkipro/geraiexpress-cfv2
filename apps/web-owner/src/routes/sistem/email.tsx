@@ -104,7 +104,7 @@ function EmailCheck() {
           {found.blockedAt ? (
             <div className="flex flex-col items-start gap-2 rounded-lg bg-muted px-3 py-3 text-sm">
               <p className="font-medium">Alamat ini pernah terpental dan diblokir</p>
-              <p className="text-muted-foreground">Sejak {formatDate(found.blockedAt)}. Email berikutnya akan dicoba lagi. Bila terpental, alamat ini diblokir kembali. Layanan email bisa punya blokirnya sendiri yang tidak ikut terbuka.</p>
+              <p className="text-muted-foreground">Sejak {formatDate(found.blockedAt)}. Setelah dibuka, email berikutnya akan dicoba lagi. Bila terpental, alamat ini diblokir kembali. Layanan email bisa punya blokirnya sendiri yang tidak ikut terbuka.</p>
               <Button type="button" variant="outline" disabled={pending !== null || !reasonOk} onClick={() => void send("buka", found.email)}>{pending === "buka" ? "Membuka…" : "Buka blokir alamat ini"}</Button>
             </div>
           ) : null}

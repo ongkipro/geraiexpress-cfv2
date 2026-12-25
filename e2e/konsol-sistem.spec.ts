@@ -148,7 +148,7 @@ test("Kesehatan: alerts of the week, the test message, calls to Mengantar and on
   await expect(mail.getByText(/^Diterima layanan email pukul \d{2}\.\d{2}\. Minta cek folder spam\.$/)).toBeVisible()
   await expect(mail.getByText("Kedaluwarsa sebelum terkirim")).toBeVisible()
   await expect(mail.getByText("Alamat ini pernah terpental dan diblokir")).toBeVisible()
-  await expect(mail.getByText(/Email berikutnya akan dicoba lagi\. Bila terpental, alamat ini diblokir kembali\./)).toBeVisible()
+  await expect(mail.getByText(/Setelah dibuka, email berikutnya akan dicoba lagi\. Bila terpental, alamat ini diblokir kembali\./)).toBeVisible()
   const open = mail.getByRole("button", { name: "Buka blokir alamat ini" })
   if (isPhone(info)) await tall(check, open, address, page.getByRole("button", { name: "Kirim Uji Peringatan" }), list.getByRole("link").first(), list.getByRole("link", { name: "Gerai Contoh A", exact: true }))
   await noSideScroll(page)
