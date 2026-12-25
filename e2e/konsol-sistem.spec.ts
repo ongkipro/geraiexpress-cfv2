@@ -211,8 +211,14 @@ test("Log Audit: details in place, period in the URL, and the filters survive th
     await page.getByLabel("Periode").click()
     await page.getByRole("option", { name, exact: true }).click()
   }
+  // An address the URL cannot carry is refused, never dropped in favour of every gerai.
+  const before = asked.length
+  await page.getByLabel("Alamat gerai").fill("Gerai Contoh")
+  await page.getByRole("button", { name: "Terapkan", exact: true }).click()
+  await expect(page.getByText("Isi alamat gerai saja, misalnya berkahjaya.")).toBeVisible()
+  expect(asked).toHaveLength(before)
   await pick("7 hari")
-  await page.getByLabel("Alamat gerai").fill("contoh-a")
+  await page.getByLabel("Alamat gerai").fill("Contoh-A")
   await page.getByRole("button", { name: "Terapkan", exact: true }).click()
   await expect(page).toHaveURL(/tab=audit.*gerai=contoh-a.*periode=7h/)
   await expect.poll(() => asked.at(-1)).toMatch(/tenant=contoh-a&dari=\d{4}-\d{2}-\d{2}&sampai=/)
@@ -282,7 +288,10 @@ test("Pengawasan and Gerai: condition per gerai on request, owner contact, refus
   await card.getByRole("button", { name: "Tiket perlu dibalas (1)" }).click()
   await expect(seen("Gerai Contoh B")).toHaveCount(0)
   await card.getByRole("button", { name: "Klaim mendekati batas (0)" }).click()
-  await expect(card.getByText("Tidak ada gerai yang perlu dicek.")).toBeVisible()
+  // One gerai did not answer: an empty filter never reads as "all well".
+  await expect(card.getByText("Tidak ada gerai di saringan ini.")).toBeVisible()
+  await expect(card.getByText(/^1 gerai belum terbaca/)).toBeVisible()
+  await expect(card.getByText("Tidak ada gerai yang perlu dicek.")).toHaveCount(0)
 
   // Contact: nothing before the press; a stale TOTP comes back to the same gerai.
   let stale = true

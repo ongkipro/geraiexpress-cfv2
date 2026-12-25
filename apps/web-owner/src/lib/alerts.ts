@@ -65,6 +65,9 @@ export function alertText(a: Pick<AlertGroup, "base" | "drill">): string {
   return a.drill && a.base !== "konsol" ? `Uji alert: ${label}` : label
 }
 
+/** The worker takes a failed delivery off the count, so 0 = it happened, but no message arrived. */
+export const alertCount = (n: number): string => (n > 0 ? `${n.toLocaleString("id-ID")} kali` : "pesan gagal dikirim")
+
 /** Where to act. An alert about one known gerai opens that gerai. */
 export function alertTarget(a: Pick<AlertGroup, "base" | "scopes">): AlertTarget {
   const only = a.scopes.length === 1 ? a.scopes[0]!.slug : null

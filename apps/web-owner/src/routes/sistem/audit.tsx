@@ -2,14 +2,14 @@ import { lazy, Suspense, useState, type FormEvent } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { DataTableShell } from "@shared/components/admin/data-table"
 import { Button } from "@shared/components/ui/button"
-import { Field, FieldLabel } from "@shared/components/ui/field"
+import { Field, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@shared/components/ui/select"
 import { toast } from "@shared/components/ui/sonner"
 import { EmptyBlock, ErrorBlock, formatDate, GeraiLink, LoadingBlock, ReloadButton, Section } from "../../components/page"
 import { api, ApiError } from "../../lib/api"
 import { auditLines, type AuditDetail } from "../../lib/audit-detail"
-import { AUDIT_PERIODS, auditPath, dayLong, wibDay, type AuditFilters, type AuditPeriod } from "../../lib/period"
+import { AUDIT_PERIODS, auditFilters, auditPath, dayLong, wibDay, type AuditFilters, type AuditPeriod } from "../../lib/period"
 import { totpRedirect } from "../../lib/step-up"
 import { useApi } from "../../lib/use-api"
 
@@ -135,6 +135,7 @@ function AuditView({ filters }: { filters: AuditFilters }) {
   const today = wibDay(now)
   const [action, setAction] = useState(filters.aksi ?? "")
   const [tenant, setTenant] = useState(filters.gerai ?? "")
+  const [badTenant, setBadTenant] = useState(false)
   const [period, setPeriod] = useState<string>(filters.dari ? "tanggal" : (filters.periode ?? ""))
   const [range, setRange] = useState<{ from: string | null; to: string | null }>({ from: filters.dari ?? null, to: filters.sampai ?? null })
   // Folded again once applied: the field and the line under it name the days.
@@ -168,13 +169,17 @@ function AuditView({ filters }: { filters: AuditFilters }) {
   function apply(e: FormEvent) {
     e.preventDefault()
     if (incomplete) return
-    const next: AuditFilters = {
+    const next: AuditFilters = auditFilters({
       aksi: action || undefined,
-      gerai: tenant.trim() || undefined,
+      gerai: tenant.trim().toLowerCase() || undefined,
       periode: dated ? undefined : ((period || undefined) as AuditPeriod | undefined),
       dari: dated ? range.from! : undefined,
       sampai: dated ? (range.to ?? range.from!) : undefined,
-    }
+    })
+    // The URL would drop such an address and the list would silently show every gerai.
+    const bad = tenant.trim() !== "" && !next.gerai
+    setBadTenant(bad)
+    if (bad) return
     setPicking(false)
     if (auditPath(next, now) === path) reload()
     else void navigate({ to: "/sistem", search: { tab: "audit", ...next } })
@@ -196,7 +201,11 @@ function AuditView({ filters }: { filters: AuditFilters }) {
             </SelectContent>
           </Select>
         </Field>
-        <Field><FieldLabel htmlFor="f-gerai">Alamat gerai</FieldLabel><Input id="f-gerai" value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="berkahjaya" /></Field>
+        <Field data-invalid={badTenant || undefined}>
+          <FieldLabel htmlFor="f-gerai">Alamat gerai</FieldLabel>
+          <Input id="f-gerai" value={tenant} onChange={(e) => setTenant(e.target.value)} placeholder="berkahjaya" aria-invalid={badTenant || undefined} />
+          {badTenant ? <FieldError>Isi alamat gerai saja, misalnya berkahjaya.</FieldError> : null}
+        </Field>
         <Field>
           <FieldLabel htmlFor="f-periode">Periode</FieldLabel>
           <Select items={PERIODS} value={period} onValueChange={(v) => { setPeriod(v ?? ""); setPicking(v === "tanggal") }}>

@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { SectionCard } from "@shared/components/admin/page"
 import { EmptyBlock, ErrorBlock, formatDate, GeraiLink, HashTarget, LoadingBlock, StatusChip, type Tone } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
-import { alertTarget, alertText, type AlertGroup } from "../../lib/alerts"
+import { alertCount, alertTarget, alertText, type AlertGroup } from "../../lib/alerts"
 import type { useApi } from "../../lib/use-api"
 
 type TestResult = { outcome: "sent" | "failed" | "suppressed" | "not_configured"; waitMinutes: number }
@@ -81,7 +81,7 @@ export function AlertWeek({ alerts, ready }: { alerts: ReturnType<typeof useApi<
                       <span className={`text-sm font-medium ${a.firing ? "text-slate-950" : "text-slate-700"}`}>{alertText(a)}</span>
                       {a.firing ? <StatusChip tone="warn">Masih terjadi</StatusChip> : null}
                     </span>
-                    <span className="text-xs tabular-nums">Terakhir {formatDate(a.lastAt)} · {a.count.toLocaleString("id-ID")} kali</span>
+                    <span className="text-xs tabular-nums">Terakhir {formatDate(a.lastAt)} · {alertCount(a.count)}</span>
                     <Scopes group={a} />
                   </div>
                   <Link to={target.to} search={(target.search ?? {}) as never} hash={target.hash} aria-label={`${target.action}: ${alertText(a)}`} className="inline-flex min-h-11 shrink-0 items-center text-sm font-medium text-primary underline-offset-4 hover:underline md:min-h-0">

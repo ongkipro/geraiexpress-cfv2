@@ -13,6 +13,8 @@ export function GeraiConditions({ ready }: { ready: boolean }) {
   const { data, error, loading, refreshing, reload } = useApi<{ items: Condition[]; checkedAt: number }>(asked ? "/pengawasan/kondisi" : null)
   const [filter, setFilter] = useState<ConditionFilter>("cek")
   const busy = loading || refreshing
+  // A gerai without an answer is in no other filter, so an empty one must say that it may be incomplete.
+  const unread = data?.items.filter((c) => c.health === null).length ?? 0
   const chips = (c: Condition) => <span className="flex flex-wrap gap-1.5">{data ? conditionChips(c, data.checkedAt).map((x) => <StatusBadge key={x.key} tone={x.warn ? "warn" : "muted"}>{x.text}</StatusBadge>) : null}</span>
   return (
     <HashTarget id="kondisi" ready={ready}>
@@ -41,7 +43,7 @@ export function GeraiConditions({ ready }: { ready: boolean }) {
                 caption="Kondisi per gerai"
                 rows={data.items.filter((c) => matchesCondition(c, filter))}
                 rowKey={(c) => c.slug}
-                empty={<EmptyState tone="safe" title="Tidak ada gerai yang perlu dicek." body="Pilih saringan lain untuk memastikan." />}
+                empty={filter === "cek" ? <EmptyState tone="safe" title="Tidak ada gerai yang perlu dicek." body="Semua gerai aktif sudah terbaca." /> : <EmptyState title="Tidak ada gerai di saringan ini." body={unread ? `${unread.toLocaleString("id-ID")} gerai belum terbaca, jadi belum tentu lengkap. Lihat Perlu dicek.` : "Semua gerai aktif sudah terbaca."} />}
                 columns={[
                   { key: "gerai", header: "Gerai", cell: (c) => <GeraiLink slug={c.slug} name={c.name} /> },
                   { key: "kondisi", header: "Kondisi", className: "whitespace-normal", cell: chips },

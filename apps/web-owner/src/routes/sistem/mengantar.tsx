@@ -158,7 +158,7 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
       <Section title="Webhook Partner Mengantar">
         <p className="flex flex-wrap items-center gap-2 text-sm">
           <StatusChip tone={data.partnerWebhook ? "safe" : "muted"}>{data.partnerWebhook ? "Secret terpasang" : "Belum terpasang"}</StatusChip>
-          <span>{data.partnerWebhook ? "Kabar status paket diterima langsung, sinkron berkala tetap berjalan." : "Belum terpasang, status paket dibaca lewat sinkron berkala"}</span>
+          <span>{data.partnerWebhook ? "Kabar status paket bisa diterima langsung; sinkron berkala tetap berjalan." : "Belum terpasang, status paket dibaca lewat sinkron berkala"}</span>
         </p>
       </Section>
 
