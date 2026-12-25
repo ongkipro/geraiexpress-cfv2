@@ -58,18 +58,18 @@ infra/partner-relay/*
 | `*` | 14 |
 | `apps/*` | 3 |
 | `apps/worker/src/*` | 34 |
-| `apps/worker/src/do/gerai-vault/*` | 24 |
+| `apps/worker/src/do/gerai-vault/*` | 25 |
 | `apps/web-app/src/*` | 11 |
 | `apps/web-app/src/routes/*` | 16 |
 | `apps/web-app/src/routes/kasir/*` | 10 |
 | `apps/web-app/src/routes/kiriman/*` | 10 |
 | `apps/web-app/src/routes/pengaturan/*` | 11 |
-| `apps/web-app/src/components/*` | 8 |
+| `apps/web-app/src/components/*` | 9 |
 | `apps/web-app/src/print/*` | 3 |
 | `apps/web-owner/src/*` | 8 |
 | `apps/web-owner/src/routes/*` | 8 |
 | `packages/*` | 5 |
-| `packages/*/src/*` | 31 |
+| `packages/*/src/*` | 32 |
 | `packages/db/migrations/*` | 2 |
 | `scripts/*` | 8 |
 | `scripts/ci/*` | 7 |
@@ -197,6 +197,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/do/gerai-vault/tickets](apps/worker/src/do/gerai-vault/tickets): Mengantar ticket mirror (headers only, DEC-275): sync at most every 5 min per gerai (read, `POST /tickets/sync`, 30-min `ticket_sync` timer while a ticket is open), create by INV (courier and resi from the INV), a reply is never resent blindly.
 - [apps/worker/src/do/gerai-vault/exceptions](apps/worker/src/do/gerai-vault/exceptions): `Kendala & Klaim`: six sub-filters (incl. `perlu_tindakan`), per-courier claim countdowns, claim packets, claim-expiry sweep.
 - [apps/worker/src/do/gerai-vault/finance](apps/worker/src/do/gerai-vault/finance): Book 2 (`Keuangan`), the Mengantar mirror: `/invoices` mutations upserted with PII stripped, reconciled to INVs, `Selisih` findings; `reserve.ts` computes `Saldo Aman`, `view.ts` the screen; never mixed with the counter book.
+- [apps/worker/src/do/gerai-vault/finance/debits.ts](apps/worker/src/do/gerai-vault/finance/debits.ts): what Mengantar took per INV beside its shipping (return shipping, `penyesuaian`) and how one invoice is split over INVs.
 - [apps/worker/src/do/gerai-vault/shift](apps/worker/src/do/gerai-vault/shift): cash drawer shifts (open, live totals, close with a cash variance) and sender COD payout; money counts in the shift where its receipt was written.
 - [apps/worker/src/do/gerai-vault/contacts](apps/worker/src/do/gerai-vault/contacts): sender and recipient contacts, with validation shared by every entry point.
 - [apps/worker/src/do/gerai-vault/masking](apps/worker/src/do/gerai-vault/masking): masking settings; platform kill-switch and daily quota come from D1 and are consumed in the same transaction.
@@ -204,6 +205,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/do/gerai-vault/customer-display](apps/worker/src/do/gerai-vault/customer-display): Layar Pelanggan pairings: only SHA-256(token) stored, one live pairing per member, dies with its shift.
 - [apps/worker/src/do/gerai-vault/settings](apps/worker/src/do/gerai-vault/settings): settings forms with Indonesian field errors; NPWP encrypted.
 - [apps/worker/src/do/gerai-vault/backup](apps/worker/src/do/gerai-vault/backup): daily logical export to R2 on top of DO point-in-time recovery; restore only into an empty object.
+- [apps/worker/src/do/gerai-vault/restore](apps/worker/src/do/gerai-vault/restore): point-in-time restore of a real gerai: `state.ts` is the D1 row that keeps it on hold, `merge.ts` puts back what already happened outside after the restore point.
 
 ## Workspace SPA — `apps/web-app` (`app.`)
 
@@ -236,6 +238,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/web-app/src/components/ui](apps/web-app/src/components/ui): shadcn primitives (Base UI); re-adding one overwrites local edits, so back it up first.
 - [apps/web-app/src/components/auth](apps/web-app/src/components/auth): auth card layout for sign-in, reset and invitation screens.
 - [apps/web-app/src/components/masking](apps/web-app/src/components/masking): masking preset chooser for the counter.
+- [apps/web-app/src/components/balance-advice.tsx](apps/web-app/src/components/balance-advice.tsx): advisory note about the Mengantar balance before an issue; it never blocks a button.
 - [apps/web-app/src/components/period-filter](apps/web-app/src/components/period-filter): `PeriodFilter` (WIB calendar days, DEC-221).
 - [apps/web-app/src/components/area-picker.tsx](apps/web-app/src/components/area-picker.tsx): Mengantar area search; the value is set only by choosing a result row.
 - [apps/web-app/src/components/location-pin-picker.tsx](apps/web-app/src/components/location-pin-picker.tsx): zero-dependency slippy-map center-pin picker (`Lokasi Saya`).
@@ -339,6 +342,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [packages/domain/src/contacts](packages/domain/src/contacts): phone normalisation to `08…`, address sanity, text cleaning, recipient COD risk badge.
 - [packages/domain/src/bulk](packages/domain/src/bulk): RFC 4180 CSV parsing and row validation for `Paket Massal` (BOM, `;` from Excel ID locale).
 - [packages/domain/src/period](packages/domain/src/period): Asia/Jakarta calendar-day ranges.
+- [packages/domain/src/pickup](packages/domain/src/pickup): same-day pickup cut-off per courier (WIB hour).
 - [packages/domain/src/slug](packages/domain/src/slug): 7-char INV slug alphabet without 0/O/1/I/L/U.
 - [packages/domain/src/geo.ts](packages/domain/src/geo.ts): Indonesia coordinate parsing and map-link extraction.
 
