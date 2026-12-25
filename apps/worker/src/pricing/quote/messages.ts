@@ -5,6 +5,10 @@ export function noPickupMessage(courierCode: string): string {
   return `Tidak tersedia: kurir tidak menjemput di wilayah gerai.${courierCode === "anteraja" ? "" : " Pemilik bisa memilih Antar ke agen di Pengaturan › Ekspedisi Aktif."}`
 }
 
+/** Refusals known before the sale (TARIF-04): the issue would answer `NO_PICKUP_SLOT` / `PICKUP_PINPOINT_REQUIRED`. */
+export const SPX_NO_SLOT_MESSAGE = "SPX belum membuka jadwal jemput. Coba lagi nanti."
+export const POS_PINPOINT_MESSAGE = "Pos Indonesia butuh titik peta gerai. Pemilik bisa mengisinya di Pengaturan › Profil Gerai."
+
 // Pos Indonesia COD eligibility (Mengantar create-order "Pos Indonesia", DEC-238); the tenant object records a 403 refusal.
 export const COD_BLOCK_TTL_MS = 24 * 3_600_000
 

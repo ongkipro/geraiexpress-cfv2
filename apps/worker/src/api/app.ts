@@ -718,6 +718,13 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return ok(projectFor(m.role, withoutStorageKeys(r.value)))
   }
   r("GET", "/returns", "app_member", "role", (c) => returns(c, { op: "desk", page: pageParam(c) }))
+  // Read on its own, so a slow Mengantar never holds the desk list back.
+  r("GET", "/returns/elsewhere", "app_member", "role", async (c) => {
+    const m = c.get("membership")!
+    const x = await vaultFor(c.env, m.tenantId).returnsNotice(m.tenantId, now())
+    if (!x.ok) return vaultErr(x)
+    return ok({ elsewhere: x.value })
+  })
   r("POST", "/returns/intake", "app_member", "role", async (c) => {
     const b = await body(c)
     return returns(c, { op: "intake", code: String(b.code ?? "").slice(0, 60), condition: b.condition, photoId: typeof b.photoId === "string" ? b.photoId : null, note: b.note })
@@ -1695,7 +1702,20 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
 
   // Pengaturan › Ekspedisi Aktif (TASK-206, DEC-223): instant-save toggles and pickup mode.
-  r("GET", "/settings/couriers", "app_owner", "role", async (c) => ok({ items: await listCouriers(c.env, c.get("membership")!.tenantId) }))
+  r("GET", "/settings/couriers", "app_owner", "role", async (c) => {
+    const tenantId = c.get("membership")!.tenantId
+    const [items, hour] = await Promise.all([listCouriers(c.env, tenantId), vaultFor(c.env, tenantId).pickupHour(tenantId)])
+    if (!hour.ok) return vaultErr(hour)
+    return ok({ items, pickupHour: hour.value })
+  })
+  r("POST", "/settings/pickup-hour", "app_owner", "role", async (c) => {
+    const { hour } = await body(c)
+    if (hour !== null && !(Number.isInteger(hour) && (hour as number) >= 10 && (hour as number) <= 18)) throw new AppError(400, "VALIDATION", "Pilih Secepatnya atau jam 10.00 sampai 18.00.")
+    const m = c.get("membership")!
+    const x = await vaultFor(c.env, m.tenantId).setPickupHour(m.tenantId, c.get("session").user.id, hour as number | null)
+    if (!x.ok) return vaultErr(x)
+    return ok({ pickupHour: x.value })
+  })
   r("POST", "/settings/couriers/:code", "app_owner", "role", async (c) => {
     const b = await body(c)
     return ok(await updateCourier(c.env, c.get("membership")!.tenantId, c.get("session").user.id, c.req.param("code") ?? "", { enabled: b.enabled, pickupMode: b.pickupMode }))
@@ -1716,12 +1736,28 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const result = await correctRegistration(c.env, { tenantId: m.tenantId, actorId: userId, sellerEmail: b.sellerEmail, picPhone: b.picPhone, consentMengantar: b.consentMengantar, now: t, confirm: () => confirmPassword(c.env, userId, b.password, t) })
     return ok({ state: result.state, settings: await mengantarSettings(c.env, m.tenantId, c.req.url, now()) })
     })
-  // Read live only when the owner opens the page: a separate return address is set in Seller Web, never here.
+  // Read live when the owner opens the page. A separate return address is set in Seller Web and only switched off here.
   r("GET", "/settings/mengantar/return-address", "app_owner", "role", async (c) => {
     const m = c.get("membership")!
     const x = await vaultFor(c.env, m.tenantId).returnsElsewhere(m.tenantId)
     if (!x.ok) return vaultErr(x)
     return ok({ different: x.value })
+  })
+  r("POST", "/settings/mengantar/return-address/off", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const lim = await hit(c.env.DB, `app-return-address-off:${m.tenantId}`, 3, 60_000, now())
+    if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Tunggu sebentar sebelum mengubah alamat retur lagi.")
+    const x = await vaultFor(c.env, m.tenantId).returnAddressOff(m.tenantId, c.get("session").user.id)
+    if (!x.ok) return vaultErr(x)
+    return ok({ different: false })
+  })
+  r("POST", "/settings/mengantar/receiver-score/retry", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const lim = await hit(c.env.DB, `app-receiver-score-retry:${m.tenantId}`, 3, 60_000, now())
+    if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Tunggu sebentar sebelum mencoba lagi.")
+    const x = await vaultFor(c.env, m.tenantId).receiverScoreRetry(m.tenantId)
+    if (!x.ok) return vaultErr(x)
+    return ok({ receiverScore: "unknown" })
   })
   r("POST", "/settings/mengantar/webhook-secret", "app_owner", "role", async (c) => {
     const b = await body(c)

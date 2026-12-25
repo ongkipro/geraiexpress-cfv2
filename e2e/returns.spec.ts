@@ -140,3 +140,27 @@ test("Meja Retur: Enter pemindai tidak menyimpan, kondisi wajib dipilih, Ubah Ko
   await page.getByRole("button", { name: "Halaman berikutnya" }).click()
   await expect(page.getByText("INV BBBBBB3")).toBeVisible()
 })
+
+// TARIF-02 (spec 04 §2): owner and Kasir read that a return may go to another address; a failed or negative read shows
+// nothing, and the desk never waits for it.
+for (const role of ["gerai_admin", "cashier"] as const) {
+  test(`Meja Retur: peringatan alamat retur terpisah (${role === "gerai_admin" ? "pemilik" : "Kasir"})`, async ({ page }, info) => {
+    await stubWorkspace(page, role)
+    let answer: "yes" | "no" | "fail" = "yes"
+    await page.route("**/api/app/returns?*", (r) => r.fulfill({ json: { ok: true, data: { kind: "desk", open: [], returned: [], incoming: [{ slug: "bbbbbb2", awb_number: "RESI-1", courier_code: "JNE", status: "rts" }], incomingPage: { page: 1, pageSize: 20, total: 1, totalPages: 1 } } } }))
+    await page.route("**/api/app/returns/elsewhere", (r) => (answer === "fail" ? r.fulfill({ status: 503, json: { ok: false, error: { code: "TENANT_NOT_READY", message: "x", field_errors: {} } } }) : r.fulfill({ json: { ok: true, data: { elsewhere: answer === "yes" } } })))
+    const banner = page.getByText("mungkin dikirim ke alamat retur lain")
+    await page.goto(`${APP}/kiriman?tab=retur`)
+    await expect(banner).toBeVisible()
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/retur-alamat-${role}-${info.project.name}.png`, fullPage: true })
+    for (const next of ["no", "fail"] as const) {
+      answer = next
+      const read = page.waitForResponse("**/api/app/returns/elsewhere")
+      await page.reload()
+      await read
+      await expect(page.getByText("RESI-1").first()).toBeVisible()
+      await expect(banner).toHaveCount(0)
+    }
+  })
+}

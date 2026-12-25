@@ -81,6 +81,10 @@ export const mockFaults: {
   publicKeyRejected?: true
   /** Every Partner call answers the nginx 301 that `api-public` gives `/api/partner/v1/*` today (spec 10 §5). */
   partnerRedirect?: true
+  /** `PUT /address/{id}`: no answer in time, with the change stored or not (once). */
+  addressPut?: "timeout_after_apply" | "timeout_before_apply"
+  /** `GET /address` gives no answer in time (while set). */
+  addressList?: "timeout"
   /** `POST /address` waits on this promise first (tests interleave a request while dispatch is awaiting). */
   addressGate?: Promise<void>
   /** The next area search waits on this promise first (one-shot; TASK-701 R2-F1 holds an older display publication). */
@@ -252,10 +256,14 @@ export const mockFetch: typeof fetch = async (input, init) => {
     // v2.0.0 add-users-address: PICKUP_PIC and PICKUP_PIC_PHONE are required when adding.
     for (const f of ["PICKUP_NAME", "PICKUP_PIC", "PICKUP_PIC_PHONE", "PICKUP_ADDRESS", "PICKUP_AUTOFILL"]) if (init.method === "POST" && !body[f]) return json(400, { success: false, field: f, message: `${f} is required` })
     const id = p.split("/")[5] ?? hex24()
-    mockAddresses.set(id, { ...(mockAddresses.get(id) ?? {}), ...body })
-    return json(200, { success: true, data: { _id: id } })
+    const fault = init.method === "PUT" ? mockFaults.addressPut : undefined
+    if (fault) delete mockFaults.addressPut
+    if (fault !== "timeout_before_apply") mockAddresses.set(id, { ...(mockAddresses.get(id) ?? {}), ...body })
+    if (fault) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
+    return json(200, { success: true, data: { isReturnDifferentFromPickup: false, ...mockAddresses.get(id), _id: id } })
   }
   if (/^\/api\/public\/[^/]+\/address$/.test(p) && (init?.method ?? "GET") === "GET") {
+    if (mockFaults.addressList) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     return json(200, { success: true, data: [...mockAddresses].map(([_id, a]) => ({ _id, isReturnDifferentFromPickup: a.isReturnDifferentFromPickup === true })) })
   }
   if (/^\/api\/public\/[^/]+\/time$/.test(p) && init?.method === "POST") {
@@ -598,7 +606,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
         estimate_delivery: k === "SiCepat" ? "1 - 2 Days" : k === "JT" ? "-" : "2 - 3 days",
         estimatedDate: "2-4 hari",
         ...(dg ? { isDangerousGoodsSupported: k === "SiCepat" || k === "iDexpress" } : {}),
-        ...(k === "spx" ? { pickupSchedule: spxSchedule() } : {}),
+        ...(k === "spx" && mockSpxSchedule.value !== "absent" ? { pickupSchedule: mockSpxSchedule.value ?? spxSchedule() } : {}),
       }
     }
     return json(200, { success: true, data })
@@ -628,6 +636,8 @@ export const mockFetch: typeof fetch = async (input, init) => {
   return json(404, { success: false, message: "mock: route not implemented" })
 }
 
+/** Replaces the SPX `pickupSchedule` of the estimate: another schedule, `{}` for none open, or `"absent"`. */
+export const mockSpxSchedule: { value: Record<string, Array<{ start: string; end: string }>> | "absent" | null } = { value: null }
 /** SPX open pickup windows for today and the next two days (WIB dates), 08:00–22:00. */
 function spxSchedule() {
   const out: Record<string, Array<{ timeRangeId: number; start: string; end: string; timeEpoch: number }>> = {}
@@ -657,6 +667,7 @@ export function resetMock() {
   mockPayReplies.clear()
   lastPayUnpaidKey.value = null
   lastInvoiceQuery.updatedSince = null
+  mockSpxSchedule.value = null
   mockCodFeeUnstable.on = false
   mockCodFeeUnstable.n = 0
   mockTickets.clear()

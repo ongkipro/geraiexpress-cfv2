@@ -73,6 +73,14 @@ describe("DEC-238 Mengantar v2.0.0 contract", () => {
     expect(new URL(calls[0]!.url).searchParams.get("fields")).toBe("_id,isReturnDifferentFromPickup")
   })
 
+  it("disableReturnAddress sends only the flag, and an answer that is not `false` is an unknown outcome", async () => {
+    const { calls, client } = fake([{ json: { success: true, data: { _id: "a1", isReturnDifferentFromPickup: false, PICKUP_NAME: "Gerai" } } }, { json: { success: true, data: { _id: "a1", isReturnDifferentFromPickup: true } } }, { json: { success: true, data: { _id: "a1" } } }])
+    await client.disableReturnAddress("a1")
+    expect([calls[0]!.init.method, calls[0]!.url]).toEqual(["PUT", `https://sandbox.example/api/public/${KEY}/address/a1`])
+    expect(body(calls[0]!)).toEqual({ isReturnDifferentFromPickup: false })
+    for (let i = 0; i < 2; i++) await expect(client.disableReturnAddress("a1")).rejects.toMatchObject({ ambiguous: true })
+  })
+
   it("pickupVolume follows billable weight", () => {
     expect([pickupVolume(1000), pickupVolume(19_999), pickupVolume(20_000), pickupVolume(99_999), pickupVolume(100_000)]).toEqual(["volumeMotor", "volumeMotor", "volumeMobil", "volumeMobil", "volumeTruck"])
   })

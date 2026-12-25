@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 
 // TASK-740: a new gerai whose email already has a Mengantar account is pointed to Pengaturan › Mengantar once per
 // session, finds the key tutorial there, connects, then sees the key as saved; replacing it needs the emailed code.
@@ -67,4 +67,51 @@ test("API key Mengantar: arahan, tutorial, tersimpan, ganti pakai kode email", a
   await expect(page.getByText("Hubungkan akun Mengantar gerai")).toHaveCount(0)
   await expect(dialog).toHaveCount(0)
   await expect(page.getByRole("region", { name: "Persiapan kiriman pertama" }).getByRole("listitem").first()).toContainText("Selesai")
+})
+
+// TARIF-02 and TARIF-07 (spec 04 §2, spec 03 §1): the owner brings returns back to the gerai and asks for the COD
+// recipient score again, both inline on the page.
+test("Pengaturan Mengantar: Kembalikan Retur ke Gerai dan Skor penerima COD", async ({ page }, info) => {
+  await stubWorkspace(page, "gerai_admin")
+  const settings = { webhookUrl: null, webhookState: "active", hasSecret: false, lastEventAt: null, lastFailureAt: null, lastPolledAt: null, lastSyncStatus: "ok", onboardingState: "connected", sellerId: "s-contoh", sellerEmail: "contoh@contoh.test", environment: "production", keyVersion: 1, rotationState: "idle", canSyncKey: false, canManualPoll: false, partnerWebhook: true, verification: null, correction: null, connectWait: null, receiverScore: "forbidden" }
+  await page.route("**/api/app/settings/mengantar", (r) => r.fulfill({ json: { ok: true, data: settings } }))
+  await page.route("**/api/app/settings/mengantar/return-address", (r) => r.fulfill({ json: { ok: true, data: { different: true } } }))
+  const posts: Array<{ path: string; body: string | null }> = []
+  await page.route("**/api/app/settings/mengantar/return-address/off", (r) => {
+    posts.push({ path: "off", body: r.request().postData() })
+    return posts.length === 1
+      ? r.fulfill({ status: 502, json: { ok: false, error: { code: "RETURN_ADDRESS_FAILED", message: "Belum bisa diubah. Coba lagi.", field_errors: {} } } })
+      : r.fulfill({ json: { ok: true, data: { different: false } } })
+  })
+  await page.route("**/api/app/settings/mengantar/receiver-score/retry", (r) => r.fulfill({ json: { ok: true, data: { receiverScore: "unknown" } } }))
+  const shot = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
+  }
+  const tall = async (name: string) => isPhone(info) && expect((await page.getByRole("button", { name, exact: true }).boundingBox())!.height, name).toBeGreaterThanOrEqual(44)
+
+  await page.goto(`${APP}/pengaturan/mengantar`)
+  const score = page.locator("[data-receiver-score]")
+  await expect(score).toContainText("Belum aktif")
+  await expect(score).toContainText("Minta akses skor penerima ke CS Mengantar, lalu tekan Cek Lagi.")
+  await expect(page.getByText("tidak tiba di Meja Retur gerai")).toBeVisible()
+  await tall("Cek Lagi")
+  await tall("Kembalikan Retur ke Gerai")
+  await shot("mengantar-awal")
+  await score.getByRole("button", { name: "Cek Lagi" }).click()
+  await expect(score).toContainText("Akan dicek pada penerima COD berikutnya.")
+  await expect(score).toContainText("Belum dicek")
+
+  await page.getByRole("button", { name: "Kembalikan Retur ke Gerai" }).click()
+  await expect(page.getByText("Berlaku untuk kiriman berikutnya. Kiriman yang sudah terbit tetap memakai alamat retur lama.")).toBeVisible()
+  expect(posts).toEqual([])
+  await tall("Ya, Kembalikan")
+  await page.getByRole("button", { name: "Ya, Kembalikan" }).click()
+  await expect(page.getByText("Belum bisa diubah. Coba lagi.")).toBeVisible()
+  await shot("mengantar-konfirmasi")
+  await page.getByRole("button", { name: "Ya, Kembalikan" }).click()
+  await expect(page.getByText("Alamat retur dikembalikan ke gerai.")).toBeVisible()
+  await expect(page.getByText("tidak tiba di Meja Retur gerai")).toHaveCount(0)
+  expect(posts.map((p) => p.body)).toEqual([null, null])
+  await shot("mengantar-selesai")
 })

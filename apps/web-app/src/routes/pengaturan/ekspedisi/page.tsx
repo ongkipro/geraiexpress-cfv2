@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
-import { TruckIcon } from "lucide-react"
+import { CalendarClockIcon, TruckIcon } from "lucide-react"
 import { cn } from "cn"
 import { Skeleton } from "../../../components/ui/skeleton"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../../../components/ui/select"
 import { Switch } from "../../../components/ui/switch"
 import { api, ApiError } from "../../../lib/api"
 import { ChoiceGroup, EmptyState, SectionCard } from "../../../components/admin/page"
@@ -40,6 +41,40 @@ export function discountText(d: { assignedBps: number; observedBps: number | nul
 }
 const pct = (bps: number) => `${(bps / 100).toLocaleString("id-ID", { maximumFractionDigits: 2 })}%`
 
+const HOURS = [{ value: "", label: "Secepatnya" }, ...Array.from({ length: 9 }, (_, i) => ({ value: String(10 + i), label: `${10 + i}.00` }))]
+
+/** `Jam jemput utama`: saves at once, like the switches below it. */
+function PickupHour({ value, onSaved }: { value: number | null; onSaved: (hour: number | null) => void }) {
+  const [saving, setSaving] = useState(false)
+  async function save(v: string) {
+    const hour = v ? Number(v) : null
+    if (hour === value) return
+    setSaving(true)
+    try {
+      onSaved((await api<{ pickupHour: number | null }>("/settings/pickup-hour", { body: { hour } })).pickupHour)
+      toast.success(hour === null ? "Jam jemput utama: secepatnya" : `Jam jemput utama: ${hour}.00`)
+    } catch (e) {
+      toast.error(e instanceof ApiError && e.status ? e.body.message : "Gagal menyimpan. Coba lagi.")
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <SectionCard icon={CalendarClockIcon} title="Jam jemput utama" description="Kiriman dijadwalkan pada jam ini bila masih sempat. Bila sudah lewat, dipakai jadwal terdekat berikutnya.">
+      <Select items={HOURS} value={value === null ? "" : String(value)} onValueChange={(v) => void save(v ?? "")} disabled={saving}>
+        <SelectTrigger aria-label="Jam jemput utama" className="w-full tabular-nums sm:w-48">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectGroup>
+            {HOURS.map((h) => <SelectItem key={h.value || "secepatnya"} value={h.value} className="tabular-nums">{h.label}</SelectItem>)}
+          </SelectGroup>
+        </SelectContent>
+      </Select>
+    </SectionCard>
+  )
+}
+
 const MODE_LABEL: Record<PickupMode, string> = { scheduled_pickup: "Dijemput kurir", drop_off_only: "Antar ke agen" }
 
 /**
@@ -59,18 +94,20 @@ export function PengaturanEkspedisiPage() {
   const w = useWorkspace()
   const cacheKey = `couriers:${w.tenant.id}`
   const [rows, setRows] = useState<CourierRow[] | null>(() => readSettingsCache<CourierRow[]>(cacheKey))
+  const [hour, setHour] = useState<number | null | undefined>(undefined)
   const [error, setError] = useState<string | null>(null)
   const [pendingCodes, setPendingCodes] = useState<Set<string>>(() => new Set())
   const gen = useRef(0)
 
   const load = useCallback(() => {
     const mine = ++gen.current
-    api<{ items: CourierRow[] }>("/settings/couriers")
+    api<{ items: CourierRow[]; pickupHour: number | null }>("/settings/couriers")
       .then((d) => {
         if (mine !== gen.current) return
         writeSettingsCache(cacheKey, d.items)
         setError(null)
         setRows(d.items)
+        setHour(d.pickupHour)
       })
       .catch((e) => {
         if (mine !== gen.current) return
@@ -121,6 +158,8 @@ export function PengaturanEkspedisiPage() {
         </div>
       ) : null}
 
+      {/* Shown once read: a cached list never shows an hour that may be old. */}
+      {hour !== undefined ? <PickupHour value={hour} onSaved={(h) => { gen.current++; setHour(h) }} /> : rows && !error ? <Skeleton className="h-32 w-full" /> : null}
       {rows ? (
         <SectionCard icon={TruckIcon} title="Daftar ekspedisi" description={<span className="tabular-nums">{active} dari {rows.length} aktif</span>} flush>
           {rows.length === 0 ? (

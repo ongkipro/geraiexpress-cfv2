@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 
 // TASK-310: settings sub-menu, Save bar only when dirty, NPWP masked after save, Akun Saya sessions list.
 test("Pengaturan dan Akun Saya", async ({ page, context, request }, info) => {
@@ -523,4 +523,33 @@ test("Profil Gerai: titik jemput — Pakai lokasi saya, peta ikut wilayah, cara 
     await page.evaluate(() => (window as unknown as { keyboard: (h: number) => void }).keyboard(innerHeight))
     await expect(bar).toBeVisible()
   }
+})
+
+// TARIF-06 (spec 04 §1): the preferred pickup hour saves at once and comes back after a reload.
+test("Ekspedisi Aktif: Jam jemput utama", async ({ page }, info) => {
+  await stubWorkspace(page, "gerai_admin")
+  let hour: number | null = null
+  await page.route("**/api/app/settings/couriers", (r) => r.fulfill({ json: { ok: true, data: { pickupHour: hour, items: [{ courierCode: "JT", name: "J&T Express", enabled: true, pickupMode: "scheduled_pickup", pickupOptions: ["scheduled_pickup", "drop_off_only"], services: [{ serviceCode: "JT", name: "J&T Express", serviceClass: "regular", cod: true, discount: null }], note: null }] } } }))
+  await page.route("**/api/app/settings/pickup-hour", (r) => {
+    hour = (r.request().postDataJSON() as { hour: number | null }).hour
+    return r.fulfill({ json: { ok: true, data: { pickupHour: hour } } })
+  })
+  await page.goto(`${APP}/pengaturan/ekspedisi`)
+  const field = page.getByRole("combobox", { name: "Jam jemput utama" })
+  await expect(field).toHaveText("Secepatnya")
+  await expect(page.getByText("Kiriman dijadwalkan pada jam ini bila masih sempat. Bila sudah lewat, dipakai jadwal terdekat berikutnya.")).toBeVisible()
+  if (isPhone(info)) expect((await field.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await field.click()
+  await expect(page.getByRole("option")).toHaveCount(10)
+  await page.getByRole("option", { name: "16.00" }).click()
+  await expect(field).toHaveText("16.00")
+  expect(hour).toBe(16)
+  await page.reload()
+  await expect(field).toHaveText("16.00")
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/jam-jemput-${info.project.name}.png`, fullPage: true })
+  await field.click()
+  await page.getByRole("option", { name: "Secepatnya" }).click()
+  await expect(field).toHaveText("Secepatnya")
+  expect(hour).toBeNull()
 })

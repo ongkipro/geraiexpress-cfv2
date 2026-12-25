@@ -119,6 +119,51 @@ for (const paid of [false, true]) {
   })
 }
 
+// TARIF-04: the other two pickup refusals of the issue are the courier's too, and say so before and after the payment.
+for (const [code, message, paid] of [
+  ["NO_PICKUP_SLOT", "Belum ada jadwal jemput yang tersedia untuk kurir ini. Coba lagi nanti atau pilih Antar ke Agen.", false],
+  ["PICKUP_PINPOINT_REQUIRED", "Penjemputan Pos Indonesia butuh titik koordinat gerai. Isi Latitude dan Longitude di Pengaturan › Profil Gerai.", true],
+] as const) {
+  test(`issue refused with ${code}, ${paid ? "after the payment" : "nothing collected"}`, async ({ page }) => {
+    await seeded(page, paid ? "e2e-jaga-pt" : "e2e-jaga-sl")
+    await quoteJt(page)
+    await parties(page)
+    if (!paid) await page.getByRole("button", { name: "Bayar nanti" }).click()
+    await page.route("**/api/app/shipments/*/dispatch", (r) => r.fulfill({ status: 409, json: { ok: false, error: { code, message, field_errors: {} } } }))
+    let quotes = 0
+    page.on("request", (r) => void (r.method() === "POST" && r.url().endsWith("/api/app/quotes") && quotes++))
+    await primary(page).click()
+    const alert = page.getByRole("alert").filter({ hasText: message, visible: true })
+    if (paid) {
+      await expect(alert).toContainText("Pembayaran sudah tercatat, jangan ditagih lagi.")
+      expect(quotes).toBe(0)
+    } else {
+      await expect(alert).toContainText("Pilih ekspedisi lain.")
+      await expect(primary(page)).toHaveCount(0)
+      expect(quotes).toBe(1)
+    }
+  })
+}
+
+// TARIF-07: Mengantar's daily limit is spent only on a COD; the gerai's own history shows for every shipment.
+test("the recipient's Mengantar score is asked for only in a COD mode", async ({ page }) => {
+  await seeded(page, "e2e-jaga-sk")
+  let asked = 0
+  page.on("request", (r) => void (r.url().includes("/contacts/receiver-score") && asked++))
+  await page.goto(`${APP}/kasir`)
+  const local = page.waitForResponse((r) => r.url().includes("/contacts/risk-badge"))
+  await page.getByRole("list", { name: "Pilihan penerima" }).getByRole("button", { name: /Rina Kartika/ }).click()
+  await local
+  await expect(page.getByRole("radio", { name: /^J&T Express/ })).toBeVisible()
+  await expect(page.getByText(/^Skor Mengantar/)).toHaveCount(0)
+  expect(asked).toBe(0)
+  await page.getByRole("button", { name: "COD Barang" }).click()
+  await expect(page.getByText(/^Skor Mengantar/)).toBeVisible()
+  expect(asked).toBe(1)
+  await page.getByRole("button", { name: "Non-COD" }).click()
+  await expect(page.getByText(/^Skor Mengantar/)).toHaveCount(0)
+})
+
 // The counter payment is recorded before the resi: whatever stops the resi, the message says not to charge again.
 test("after the payment every refusal says the payment stands, also one that never reached the order", async ({ page }) => {
   await seeded(page, "e2e-jaga-tl")

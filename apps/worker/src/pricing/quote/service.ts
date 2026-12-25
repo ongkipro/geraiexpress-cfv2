@@ -12,7 +12,7 @@ import type { FrozenQuote, ObservedRate } from "../../do/gerai-vault"
 import { AppError } from "../../http/envelope"
 import { recordObservations } from "../rules"
 import { isDemoTenantId } from "../../demo/constants"
-import { COD_BLOCK_TTL_MS, noPickupMessage, posCodMessage } from "./messages"
+import { COD_BLOCK_TTL_MS, noPickupMessage, POS_PINPOINT_MESSAGE, posCodMessage, SPX_NO_SLOT_MESSAGE } from "./messages"
 import { buildCard, codLimitReason, divisorFor, eligibleServices, medals, priceOf, QUOTE_TTL_MS, type CatalogEntry, type QuoteCard, type QuoteInput } from "./engine"
 
 export const QUOTES_PER_MINUTE = 30
@@ -93,7 +93,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
   let keyRejected = false
   const estimateAll = () => Promise.all(
     weights.map(async (w) => {
-      const r = await vault.estimateRates(tenantId, { originId: input.originAreaId, destinationId: input.destinationAreaId, courier: "all", weightKg: w, dangerousGoods: input.dangerousGoods })
+      const r = await vault.estimateRates(tenantId, { originId: input.originAreaId, destinationId: input.destinationAreaId, courier: "all", weightKg: w, dangerousGoods: input.dangerousGoods }, now)
       if (!r.ok && r.refused === "NO_KEY") throw new AppError(409, "NOT_CONNECTED", "Gerai belum terhubung ke Mengantar atau kunci sedang dirotasi.")
       if (!r.ok && r.refused === "KEY_REJECTED") keyRejected = true
       pass1.set(w, r.ok ? r.value : null)
@@ -132,6 +132,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
         weightAdvisory,
         eta: null as string | null,
         dropOffOnly: dropOff.has(entry.courier_code),
+        nextPickupAt: null as number | null,
         minipack: false,
         available: false,
         unavailableReason: reason,
@@ -140,19 +141,30 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       // No pickup at the gerai's area: sold only when the gerai itself chose `Antar ke agen` (never switched for it). A cargo
       // or ECO row may not repeat the flag, so the courier's own row counts too, as it does when the INV is issued.
       const noPickup = !base.dropOffOnly && row?.unsupported === false && (row.unsupportedPickup || pass1.get(weightKg)?.[entry.courier_code]?.unsupportedPickup === true)
+      // The issue would refuse these two as well. An SPX estimate without a schedule says nothing and refuses nothing.
+      const noBooking = noPickup
+        ? noPickupMessage(entry.courier_code)
+        : base.dropOffOnly || row?.unsupported !== false
+          ? null
+          : row.pinpointMissing
+            ? POS_PINPOINT_MESSAGE
+            : entry.courier_code === "spx" && row.nextPickupAt === null
+              ? SPX_NO_SLOT_MESSAGE
+              : null
       // Before a reason the counter could fix: filling in the goods value would not make the courier come.
-      if (reason) return void cards.push(unavailable(noPickup ? { ...base, unavailableReason: noPickupMessage(entry.courier_code) } : base))
+      if (reason) return void cards.push(unavailable({ ...base, unavailableReason: noBooking ?? reason }))
       if (!row) return void cards.push(unavailable({ ...base, unavailableReason: entry.booking_eco ? "J&T ECO tidak tersedia untuk rute ini." : "Layanan tidak tersedia untuk rute ini." }))
       if (input.dangerousGoods && row.dgSupported === false) return void cards.push(unavailable({ ...base, unavailableReason: "Kurir ini tidak menerima barang berbahaya untuk rute ini." }))
       base.eta = row.eta
       base.minipack = row.minipack === true
+      base.nextPickupAt = base.dropOffOnly ? null : (row.nextPickupAt ?? null)
       // A Minipack row carries Minipack's own discount: the gerai's Lion rate does not cap it (cost = Mengantar's net).
       const rate = base.minipack ? null : (assigned.get(entry.service_code) ?? null)
       const p1 = priceOf(entry.service_class, row)
       if (!p1) return void cards.push(unavailable({ ...base, unavailableReason: "Layanan tidak tersedia untuk rute ini." }))
       // A Minipack row carries Minipack's own discount, not the gerai's Lion rate: never fed to the discount verifier.
       if (p1.observedBps !== null && !base.minipack) observations.push({ serviceCode: entry.service_code, bps: p1.observedBps })
-      if (noPickup) return void cards.push(unavailable({ ...base, unavailableReason: noPickupMessage(entry.courier_code) }))
+      if (noBooking) return void cards.push(unavailable({ ...base, unavailableReason: noBooking }))
       // The courier's own cargo minimum, when the estimate states one (kg, compared with the weight Mengantar receives).
       if (entry.service_class === "cargo" && row.minimumWeightCargo !== null && weightKg < row.minimumWeightCargo) return void cards.push(unavailable({ ...base, unavailableReason: `Cargo kurir ini mulai ${row.minimumWeightCargo.toLocaleString("id-ID")} kg.` }))
       if (input.mode !== "none" && row.unsupportedCod) return void cards.push(unavailable({ ...base, unavailableReason: "COD tidak tersedia untuk rute ini." }))
@@ -199,7 +211,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
 }
 
 function unavailable(base: Omit<QuoteCard, "P" | "N" | "F" | "observedBps" | "rawDiscount" | "assignedBps" | "effectiveCostIdr" | "flow">): QuoteCard {
-  return { ...base, available: false, weightAdvisory: null, P: 0, N: 0, F: 0, observedBps: null, rawDiscount: null, assignedBps: null, effectiveCostIdr: 0, flow: { mode: "none", counterDueIdr: 0, codCollectionTotalIdr: 0, expectedProviderCodCreditIdr: 0, providerDebitIdr: 0, senderCodPayableIdr: 0, outletMarginIdr: 0 } }
+  return { ...base, available: false, nextPickupAt: null, weightAdvisory: null, P: 0, N: 0, F: 0, observedBps: null, rawDiscount: null, assignedBps: null, effectiveCostIdr: 0, flow: { mode: "none", counterDueIdr: 0, codCollectionTotalIdr: 0, expectedProviderCodCreditIdr: 0, providerDebitIdr: 0, senderCodPayableIdr: 0, outletMarginIdr: 0 } }
 }
 
 /** Customer-facing view of a card: publish price and what the counter collects; never cost, discount or margin. */
@@ -216,6 +228,7 @@ export function cashierCard(c: QuoteCard) {
     weightAdvisory: c.weightAdvisory,
     eta: c.eta,
     dropOffOnly: c.dropOffOnly,
+    nextPickupAt: c.nextPickupAt ?? null,
     minipack: c.minipack,
     available: c.available,
     unavailableReason: c.unavailableReason,

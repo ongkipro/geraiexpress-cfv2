@@ -163,6 +163,9 @@ export type InvoicesResult = z.infer<typeof InvoicesSchema>
 /** `GET /address?fields=_id,isReturnDifferentFromPickup`: whether a saved pickup address returns parcels elsewhere. */
 export const AddressReturnSchema = z.object({ success: z.literal(true), data: z.array(z.object({ _id: z.string(), isReturnDifferentFromPickup: z.boolean().nullable().optional() }).passthrough()) }).passthrough()
 
+/** `PUT /address/{id}` answers the whole address; only the return flag is read. */
+const ReturnOffSchema = z.object({ success: z.literal(true), data: z.object({ isReturnDifferentFromPickup: z.literal(false) }).passthrough() }).passthrough()
+
 export const SaveAddressSchema = z.object({ success: z.literal(true), _id: z.string().optional(), data: z.object({ _id: z.string() }).passthrough().optional() }).passthrough()
 /**
  * `JNE`, `SiCepat`, `Sap`, `iDexpress`, `JT` answer `data: <count>` with a top-level `cnote_no`; `lion`, `anteraja`,
@@ -447,6 +450,16 @@ export class MengantarPublicClient {
     const id = out.data?._id ?? out._id
     if (!id) throw new MengantarError("envelope", "/address", raw.status, "UNEXPECTED_SHAPE", "Alamat jemput tidak tersimpan di Mengantar.")
     return id
+  }
+
+  /**
+   * PUT /address/{id} "Turn off a different return address": only the flag is sent, so Mengantar clears the return
+   * fields and keeps every other one. Orders created before keep their address. An answer that does not say `false`
+   * throws as an unknown outcome.
+   */
+  async disableReturnAddress(addressId: string): Promise<void> {
+    const raw = await request(this.opts, { method: "PUT", path: `/address/${encodeURIComponent(addressId)}`, body: { isReturnDifferentFromPickup: false } })
+    parse(ReturnOffSchema, raw, "/address")
   }
 
   /** Whether the saved address sends returns elsewhere (set in Seller Web); null when the account has no such address. */

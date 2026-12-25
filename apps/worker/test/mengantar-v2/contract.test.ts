@@ -9,6 +9,7 @@ import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
 import { mockAddresses, mockCreated, mockDiscountExtraBps, mockFaults, mockLog, mockSeller, mockUnsupported, resetMock } from "../../src/mengantar/mock"
 import { appGet, appPost } from "../webhooks/helpers"
+import { appUser } from "../onboarding/helpers"
 import { checkoutGerai, DEST, post, readyInv } from "../dispatch/helpers"
 
 beforeEach(() => {
@@ -105,6 +106,7 @@ describe("estimate keys and courier limits (check-shipping-fee v2.0.0)", () => {
 
   it("COD caps: Pos / Anteraja / SAP above Rp2.000.000 and others above Rp5.000.000 are unavailable before dispatch", async () => {
     const t = await checkoutGerai("batascod")
+    await t.vault.upsertDefaultOutlet(t.tenantId, { name: "batascod", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude: -6.9, longitude: 107.6 })
     const cards = await quote(t.cookie, { mode: "buyer_bears_fee", codGoodsIdr: 2_500_000 })
     for (const code of ["pos", "anteraja", "Sap"]) expect(card(cards, code)).toMatchObject({ available: false, unavailableReason: "Total COD maksimal Rp2.000.000 untuk kurir ini." })
     expect(card(cards, "JT")).toMatchObject({ available: true })
@@ -112,6 +114,7 @@ describe("estimate keys and courier limits (check-shipping-fee v2.0.0)", () => {
 
   it("non-COD goods value bounds for anteraja/pos/spx (Rp1.000–Rp10.000.000) and the 50 kg cap", async () => {
     const t = await checkoutGerai("nilaibrg")
+    await t.vault.upsertDefaultOutlet(t.tenantId, { name: "nilaibrg", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude: -6.9, longitude: 107.6 })
     const none = await quote(t.cookie, { mode: "none" })
     expect(card(none, "pos")).toMatchObject({ available: false, unavailableReason: "Isi Nilai Barang minimal Rp1.000 untuk kurir ini." })
     expect(card(none, "JT")).toMatchObject({ available: true })
@@ -126,12 +129,16 @@ describe("estimate keys and courier limits (check-shipping-fee v2.0.0)", () => {
 describe("Pos Indonesia (create-order v2.0.0)", () => {
   it("scheduled Pos pickup needs outlet coordinates; with them the address carries pinpointData", async () => {
     const t = await checkoutGerai("posjemput")
+    const at = (latitude: number | null, longitude: number | null) => t.vault.upsertDefaultOutlet(t.tenantId, { name: "posjemput", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude, longitude })
+    // Quoted with the position, which is then taken away: a quote without it does not offer Pos (pickup-coverage).
+    await at(-6.9456, 107.5703)
     const slug = await readyInv(t, { serviceCode: "pos", declaredValueIdr: 100_000 })
+    await at(null, null)
     const r = await dispatch(t, slug)
     expect(r.status).toBe(409)
     expect(r.body.error).toMatchObject({ code: "PICKUP_PINPOINT_REQUIRED", message: expect.stringContaining("Pengaturan › Profil Gerai") })
     expect(mockLog.some((l) => l.path === "/order" && l.method === "POST")).toBe(false)
-    await t.vault.upsertDefaultOutlet(t.tenantId, { name: "posjemput", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude: -6.9456, longitude: 107.5703 })
+    await at(-6.9456, 107.5703)
     expect((await dispatch(t, slug)).body.data).toMatchObject({ state: "issued" })
     expect(mockLog.filter((l) => l.path === "/address").at(-1)!.body).toMatchObject({ pinpointData: { lat: -6.9456, lng: 107.5703 } })
   })
@@ -168,6 +175,93 @@ describe("receiver score, dropshipper and simulation", () => {
     delete mockFaults.receiverScore
     expect(await get("081234567892")).toEqual({ state: "forbidden" })
     expect(await get("12")).toEqual({ state: "invalid" })
+  })
+
+  describe("a refusal is about the account (TARIF-07)", () => {
+    type T = Awaited<ReturnType<typeof checkoutGerai>>
+    const HOUR = 3_600_000
+    const at = async (t: T, phone: string, now: number) => ((await t.vault.receiverScore(t.tenantId, phone, now)) as { value: { state: string } }).value.state
+    const calls = () => mockLog.filter((l) => l.path === "/getReceiverScoreByNumberUser").length
+    const line = async (t: T) => ((await (await appGet("/settings/mengantar", t.cookie)).json()) as { data: { receiverScore: string | null } }).data.receiverScore
+    const access = async (t: T, now: number) => ((await t.vault.receiverScoreAccess(t.tenantId, now)) as { value: string | null }).value
+    const noon = Date.parse("2026-12-23T05:00:00Z") // 12:00 WIB
+
+    it("one call answers every phone for 24 h; a good score of today still shows", async () => {
+      const t = await checkoutGerai("skorakun")
+      expect(await at(t, "081234567891", noon)).toBe("ok")
+      mockFaults.receiverScore = 403
+      expect(await at(t, "081234567892", noon + HOUR)).toBe("forbidden")
+      expect(await at(t, "081234567893", noon + 2 * HOUR)).toBe("forbidden")
+      expect(calls()).toBe(2)
+      expect(await at(t, "081234567891", noon + 2 * HOUR)).toBe("ok")
+      expect(await access(t, noon + 2 * HOUR)).toBe("forbidden")
+      expect(await access(t, noon + 40 * HOUR)).toBe("forbidden") // still Mengantar's last word
+      delete mockFaults.receiverScore
+      expect(await at(t, "081234567893", noon + 26 * HOUR)).toBe("ok")
+      expect(await access(t, noon + 26 * HOUR)).toBe("active")
+      expect(calls()).toBe(3)
+    })
+
+    it("the daily limit ends at midnight WIB", async () => {
+      const t = await checkoutGerai("skorbatas")
+      const late = Date.parse("2026-12-23T16:30:00Z") // 23:30 WIB
+      mockFaults.receiverScore = 429
+      expect(await at(t, "081234567891", late)).toBe("limited")
+      delete mockFaults.receiverScore
+      expect(await at(t, "081234567892", late + 29 * 60_000)).toBe("limited")
+      expect(await access(t, late + 29 * 60_000)).toBe("limited")
+      expect(await access(t, late + HOUR)).toBe("active")
+      expect(calls()).toBe(1)
+      expect(await at(t, "081234567891", late + 31 * 60_000)).toBe("ok")
+      expect(calls()).toBe(2)
+    })
+
+    it("a rejected key says nothing about the score and hides the line", async () => {
+      const t = await checkoutGerai("skorkunci")
+      expect(await line(t)).toBe("unknown")
+      mockFaults.publicKeyRejected = true
+      expect(await at(t, "081234567891", noon)).toBe("unavailable")
+      expect(await access(t, noon)).toBe("unknown")
+      delete mockFaults.publicKeyRejected
+      expect(await at(t, "081234567891", noon)).toBe("ok")
+      await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("INSERT INTO finance_sync_state (id, last_error) VALUES (1, 'Not allowed') ON CONFLICT(id) DO UPDATE SET last_error = 'Not allowed'"))
+      expect(await line(t)).toBeNull()
+    })
+
+    it("a refusal of the old key that arrives after a new one is not kept", async () => {
+      const t = await checkoutGerai("skortelat")
+      mockFaults.receiverScore = 429
+      await runInDurableObject(t.vault, async (i: GeraiVaultDO, s) => {
+        const late = i.receiverScore(t.tenantId, "081234567891", noon)
+        s.storage.sql.exec("UPDATE mengantar_connections SET key_version = key_version + 1")
+        expect(await late).toMatchObject({ value: { state: "unavailable" } })
+        expect(s.storage.sql.exec("SELECT 1 FROM receiver_score_cache").toArray()).toEqual([])
+      })
+    })
+
+    it("Cek Lagi is the owner's and forgets only refusals; an own key forgets them too", async () => {
+      const t = await checkoutGerai("skorulang")
+      const now = Date.now()
+      const states = () => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ state: string }>("SELECT state FROM receiver_score_cache ORDER BY phone").toArray().map((r) => r.state))
+      await at(t, "081234567891", now)
+      mockFaults.receiverScore = 403
+      await at(t, "081234567892", now)
+      expect(await line(t)).toBe("forbidden")
+      const k = await appUser("kasir.skorulang@contoh.test")
+      await env.DB.batch([
+        env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, now),
+        env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+      ])
+      expect((await appPost("/settings/mengantar/receiver-score/retry", k.cookie, {})).status).toBe(403)
+      expect(await states()).toEqual(["ok", "forbidden"])
+      expect((await appPost("/settings/mengantar/receiver-score/retry", t.cookie, {})).status).toBe(200)
+      expect(await states()).toEqual(["ok"])
+      await at(t, "081234567892", now)
+      expect(await states()).toEqual(["ok", "forbidden"])
+      await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE mengantar_connections SET onboarding_state = 'byok_connected'"))
+      expect(await t.vault.recordOnboarding(t.tenantId, { environment: "sandbox", state: "byok_connected", apiKey: "kunci-milik-sendiri-0001", sellerId: null, externalUserId: null })).toMatchObject({ ok: true })
+      expect(await states()).toEqual(["ok"])
+    })
   })
 
   it("dropshipper sync (opt-in) sends the saved brand on a masked send; a 403 falls back to the local label", async () => {

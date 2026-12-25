@@ -140,6 +140,8 @@ export interface CardBase {
   weightAdvisory: string | null
   eta: string | null
   dropOffOnly: boolean
+  /** The pickup slot an issue now would get (ms); null for `Antar ke agen` and for an unavailable card. */
+  nextPickupAt?: number | null
   /** Priced at the Lion Minipack rate: Lion cancels the parcel if it weighs more than 0.3 kg. */
   minipack: boolean
   available: boolean

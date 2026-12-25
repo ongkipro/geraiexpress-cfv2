@@ -285,6 +285,8 @@ describe("dispatch (ADR-0004 §1)", () => {
     expect(rejectionCopy("No order was created: the courier cannot ship parcels over the weight limit").code).toBe("ORDER_REJECTED")
     const java = rejectionCopy("Different return address outside Java is no longer supported. Use another pickup address or update its return address.")
     expect(java.code).toBe("PICKUP_RETURN_ADDRESS")
+    // The control it names is the owner's button of that page (TARIF-02).
+    expect(java.message).toContain("Kembalikan Retur ke Gerai di Pengaturan › Mengantar")
     expect(java.message).toContain("alamat jemput dan alamat retur harus sama-sama di Pulau Jawa")
     expect(rejectionCopy("Not allowed").code).toBe("KEY_REJECTED")
     expect(rejectionCopy(null)).toEqual({ code: "ORDER_REJECTED", message: "alasannya belum dikenali sistem dan sudah dicatat untuk admin GeraiExpress. Jangan diulang berkali-kali; hubungi admin dengan nomor INV ini." })

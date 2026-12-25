@@ -34,6 +34,8 @@ export interface QuoteCard {
   weightAdvisory?: string | null
   eta: string | null
   dropOffOnly: boolean
+  /** The pickup slot an issue now would get (ms); null for `Antar ke agen`. */
+  nextPickupAt?: number | null
   minipack?: boolean
   available: boolean
   unavailableReason: string | null
@@ -70,6 +72,14 @@ type Kind = "non_cod" | "cod_goods" | "cod_shipping"
 
 /** `Rp 12.500`; negatives as `-Rp 2.500`; never `Rp -0`. */
 export const rp = (n: number) => (n < 0 ? `-Rp ${(-n).toLocaleString("id-ID")}` : `Rp ${(n === 0 ? 0 : n).toLocaleString("id-ID")}`)
+const WIB_MS = 7 * 3_600_000
+const HARI = ["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"]
+/** `jemput Sen 10.00` when the next pickup is not today (WIB); nothing for today or for a parcel without a pickup. */
+export function pickupNote(at: number | null | undefined, now = Date.now()): string | null {
+  if (!at || Math.floor((at + WIB_MS) / 86_400_000) === Math.floor((now + WIB_MS) / 86_400_000)) return null
+  const d = new Date(at + WIB_MS)
+  return `jemput ${HARI[d.getUTCDay()]} ${String(d.getUTCHours()).padStart(2, "0")}.${String(d.getUTCMinutes()).padStart(2, "0")}`
+}
 const KINDS: Array<{ id: Kind; label: string; hint: string }> = [
   { id: "non_cod", label: "Non-COD", hint: "Ongkir dibayar di loket." },
   { id: "cod_goods", label: "COD Barang", hint: "Penerima bayar harga barang + ongkir ke kurir." },
@@ -571,7 +581,7 @@ export function CourierResults({
                               (and squeezes the courier name); in the table both are cells again (`contents`, button last). */}
                           <span className="col-span-2 flex min-w-0 items-center justify-between gap-3 @3xl:contents">
                             <span id={`kurir-${c.serviceCode}-info`} className={cn("min-w-0 text-xs text-muted-foreground tabular-nums", c.available ? "@3xl:col-span-1" : "@3xl:col-span-3")}>
-                              {c.available ? [c.eta ?? "—", `tagih ${(c.billableWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? "antar ke agen ekspedisi" : null].filter(Boolean).join(" · ") : c.unavailableReason}
+                              {c.available ? [c.eta ?? "—", `tagih ${(c.billableWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? "antar ke agen ekspedisi" : pickupNote(c.nextPickupAt)].filter(Boolean).join(" · ") : c.unavailableReason}
                               {/* PR-05: how the size becomes weight for this service, from the quoted request (never the edited fields). */}
                               {c.available && req?.lengthCm && req.widthCm && req.heightCm ? <span className="block">{volumetricMathText({ lengthCm: req.lengthCm, widthCm: req.widthCm, heightCm: req.heightCm }, c.volumetricDivisor)}</span> : null}
                             </span>
