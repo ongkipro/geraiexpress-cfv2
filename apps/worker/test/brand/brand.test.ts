@@ -8,9 +8,6 @@ import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../../src/cron/pr
 import { BACKUP_KEEP_DAYS } from "../../src/do/gerai-vault/backup"
 import { DRAFT_TTL_MS } from "../../src/do/gerai-vault/minisite"
 
-/** SHA-256 of the home 3D studio hero markup (3D canvas/HUD untouched; stage-pill updated to `sampai 25%` per DEC-256; step tab `02 Aktif` per DEC-264; Indonesian first-step text before the script runs, TASK-738). */
-const HERO_SHA256 = "1136cebbdff825a785f8ec896bee2e7fa055057b40e13b47e984ddb4be6cad3c"
-
 const APEX = "http://geraiexpress.localhost:8787"
 const get = (path: string, headers: Record<string, string> = {}) => exports.default.fetch(`${APEX}${path}`, { headers })
 const PAGES = [
@@ -20,8 +17,10 @@ const PAGES = [
   "/cara-kerja",
   "/biaya-dan-paket",
   "/simulasi-kasir",
+  "/jenis-usaha",
   "/panduan",
   "/tanya-jawab",
+  "/tentang-kami",
   "/hubungi-kami",
   "/ketentuan",
   "/privasi",
@@ -50,10 +49,12 @@ describe("brand site", () => {
     expect((await get("/tidak-ada")).status).toBe(404)
   })
 
-  it("sitemap lists all eleven pages; robots points to it", async () => {
+  it("sitemap lists all thirteen pages, with a day only where the content change was recorded; robots points to it", async () => {
     const sm = await (await get("/sitemap.xml")).text()
     expect(sm.startsWith('<?xml version="1.0" encoding="UTF-8"?>')).toBe(true)
     expect([...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1])).toEqual(PAGES.map((p) => `https://geraiexpress.localhost${p}`))
+    expect(sm).toContain("<loc>https://geraiexpress.localhost/</loc><lastmod>2026-12-25</lastmod>")
+    expect(sm).toContain("<loc>https://geraiexpress.localhost/privasi</loc></url>")
     expect(await (await get("/robots.txt")).text()).toBe("User-agent: *\nAllow: /\nSitemap: https://geraiexpress.localhost/sitemap.xml\n")
   })
 
@@ -82,8 +83,9 @@ describe("brand site", () => {
       ["/couriers/spx.svg", "image/svg+xml"],
       ["/og-geraiexpress.png", "image/png"],
       ["/logo-192.png", "image/png"],
-      ["/three.min.js", "javascript"],
-      ["/hero-studio-3d.min.js", "javascript"],
+      ["/pemilik-gerai.webp", "image/webp"],
+      ["/pelanggan-gerai.webp", "image/webp"],
+      ["/kurir-gerai.webp", "image/webp"],
     ]
     for (const [p, type] of allowed) {
       for (const method of ["GET", "HEAD"]) {
@@ -97,7 +99,7 @@ describe("brand site", () => {
       }
     }
     // Anything else in the app bundle (SPA shell, hashed JS, maps, the /app prefix itself, Ninja) stays 404.
-    for (const p of ["/couriers/ninja.svg", "/app/logo.svg", "/index.html", "/assets/", "/manifest.webmanifest", "/logo.svg.map", "/three.min.js.map", "//couriers/jne.svg", "/couriers%2Fjne.svg", "/couriers/../index.html"]) {
+    for (const p of ["/couriers/ninja.svg", "/app/logo.svg", "/index.html", "/assets/", "/manifest.webmanifest", "/logo.svg.map", "/three.min.js", "/hero-studio-3d.min.js", "/loket-mitra-3d.webp", "//couriers/jne.svg", "/couriers%2Fjne.svg", "/couriers/../index.html"]) {
       const r = await get(p)
       expect(r.status, p).toBe(404)
       expect(r.headers.get("set-cookie"), p).toBeNull()
@@ -107,11 +109,15 @@ describe("brand site", () => {
     expect((await exports.default.fetch(`${APEX}/couriers/jne.svg`, { method: "POST" })).status).toBe(404)
   })
 
-  it("DEC-245 home loads three.js only on `/`, deferred; the demos call no API", async () => {
-    const home = await (await get("/")).text()
-    expect(home).toContain('<script defer src="/three.min.js"></script><script defer src="/hero-studio-3d.min.js"></script>')
-    for (const p of PAGES.slice(1)) expect(await (await get(p)).text(), p).not.toContain("three.min.js")
+  it("DEC-328: no page loads a script file or a 3D engine; the demos call no API; the home stays under 40 KB compressed", async () => {
+    for (const p of PAGES) {
+      const h = await (await get(p)).text()
+      expect(h, p).not.toMatch(/<script[^>]*\ssrc=|<canvas|three\.min/)
+    }
     for (const p of ["/", "/simulasi-kasir"]) expect(await (await get(p)).text(), p).not.toMatch(/fetch\(|XMLHttpRequest|\/api\//)
+    const home = await (await get("/")).text()
+    const gz = await new Response(new Blob([home]).stream().pipeThrough(new CompressionStream("gzip"))).arrayBuffer()
+    expect(gz.byteLength).toBeLessThan(40_000)
   })
 
   it("DEC-245 / DEC-256 copy stays truthful: nine couriers, up-to-25% discount never tied to a courier name, no KYC, catalog services, real volumetric rule", async () => {
@@ -258,7 +264,7 @@ describe("brand site states facts (SITE-06, SITE-07, SITE-09, WORDS-05, FACTS-10
   })
 })
 
-// DEC-247 Borderless White-Gallery: one header with the phone [Masuk] [menu] dropdown on all eleven pages, the dark
+// DEC-247 Borderless White-Gallery: one header with the phone [Masuk] [menu] dropdown on all pages, the dark
 // closing band retired, no slop eyebrows or orphan links, porcelain closing + footer, the asymmetric radio pricing,
 // the product screenshot served from the allow-list, and the Indonesian validation net on every page.
 describe("brand site DEC-247", () => {
@@ -269,17 +275,23 @@ describe("brand site DEC-247", () => {
       const h = await html(p)
       expect(h.match(/<header class="hdr">/g)?.length, p).toBe(1)
       const nav = /<nav class="dnav" aria-label="Menu utama">(.*?)<\/nav>/.exec(h)![1]!
-      expect([...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), p).toEqual(["/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir"])
-      if (["/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir"].includes(p)) expect(nav, p).toContain(`<a href="${p}" aria-current="page">`)
+      expect([...nav.matchAll(/<a href="([^"]+)"/g)].map((m) => m[1]), p).toEqual(["/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir", "/jenis-usaha", "/panduan", "/tanya-jawab", "/tentang-kami", "/hubungi-kami"])
+      if (!["/", "/ketentuan", "/privasi"].includes(p)) expect(nav, p).toContain(`<a href="${p}" aria-current="page">`)
       else expect(nav, p).not.toContain("aria-current")
       expect(h, p).toContain('<a class="login-lk" href="http://app.geraiexpress.localhost:8787/masuk">Masuk</a>')
-      expect(h, p).toContain('<a class="hround acct" href="http://app.geraiexpress.localhost:8787/masuk" aria-label="Masuk ke Beranda"')
+      expect(h, p).toContain('<a class="hround acct" href="http://app.geraiexpress.localhost:8787/masuk" aria-label="Masuk"')
       expect(h, p).toContain('<button type="button" id="mnav-btn" class="hround burger" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="mnav">')
       expect(h, p).toContain('<nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>')
       const menu = h.slice(h.indexOf('<nav id="mnav"'), h.indexOf("</nav>", h.indexOf('<nav id="mnav"')))
-      expect([...menu.matchAll(/<span class="r-h">([^<]+)<\/span>/g)].length, p).toBe(8)
-      expect(menu, p).toContain('Daftar Gerai <span aria-hidden="true">→</span>')
-      expect(menu, p).toContain("Sudah terdaftar? <b>Masuk ke Beranda</b>")
+      expect([...menu.matchAll(/<span class="r-h">([^<]+)<\/span>/g)].length, p).toBe(5)
+      expect(menu.match(/<a href="\/[a-z-]+"/g)?.length, p).toBe(10)
+      expect(menu, p).toMatch(/<a class="cta" href="[^"]+\/daftar">Daftar Gerai<\/a><a class="mnav-sec" href="[^"]+\/masuk">Masuk<\/a>/)
+      // DEC-328: the drawn wordmark, once as a symbol, used in the header and the footer.
+      expect(h.match(/<symbol id="gx-wm"/g)?.length, p).toBe(1)
+      expect(h.match(/<use href="#gx-wm"/g)?.length, p).toBe(2)
+      // Legal links share the last line with the copyright, outside the link columns.
+      const foot = h.slice(h.indexOf('<div class="flegal">'), h.indexOf("</footer>"))
+      expect(foot, p).toMatch(/<p>© \d{4} GeraiExpress<\/p>\n<nav aria-label="Legal"><a href="\/ketentuan">Ketentuan Layanan<\/a><a href="\/privasi">Kebijakan Privasi<\/a><a href="\/hubungi-kami#pengaduan">Pengaduan Konsumen<\/a><\/nav>/)
       expect(h, p).not.toContain('<details class="mnav"')
       // Without JS the menu button is replaced by a link to the footer site map.
       expect(h, p).toContain('<a class="hround nojs-menu" href="#peta-situs"')
@@ -287,7 +299,7 @@ describe("brand site DEC-247", () => {
     }
   })
 
-  it("white gallery: no dark #061B52 band, no eyebrow pills, no orphan trailing links, porcelain closing + footer on all pages", async () => {
+  it("white gallery: no dark #061B52 band, no eyebrow pills, no orphan trailing links, porcelain closing on all pages", async () => {
     for (const p of PAGES) {
       const h = await html(p)
       expect(h.toUpperCase(), p).not.toContain("#061B52")
@@ -302,16 +314,14 @@ describe("brand site DEC-247", () => {
     const css = /<style>([\s\S]*?)<\/style>/.exec(await html("/"))![1]!
     expect(css).toContain("--tile:#F4F6FA")
     expect(css).toContain("--hairline:1px solid rgba(15,23,42,.07)")
-    expect(css).toMatch(/footer\.ftr\{background:var\(--tile\);border-top:var\(--hairline\)/)
+    expect(css).toContain("footer.ftr{background:#0a1a52;color:#c9d4f5")
     expect(css).toMatch(/\.faq details\{border-bottom:var\(--hairline\)\}/)
   })
 
-  it("home: 3D hero intact, Tinjau Tarif Loket card on a porcelain stage, nine courier tiles, 12-col bento 01-06, product screenshot", async () => {
+  it("home: Tinjau Tarif Loket card on a porcelain stage, nine courier tiles, 12-col bento 01-06, product screenshot", async () => {
     const h = await html("/")
-    expect(h).toContain('<div id="stageWrapper">')
-    expect(h).toContain('<canvas id="webglCanvas"></canvas>')
     expect(h).toContain('<div class="stage"><aside class="float" aria-labelledby="demo-title">')
-    expect(h).toContain('<h2 id="demo-title" class="demo-title">Tinjau Tarif Loket</h2>')
+    expect(h).toContain('<h3 id="demo-title" class="demo-title">Tinjau Tarif Loket</h3>')
     expect(h).not.toMatch(/Pratinjau/)
     // DEC-249: the nine couriers run in a marquee; the duplicate track is hidden from assistive tech.
     expect(h.match(/<ul class="mq-list" aria-label="Sembilan ekspedisi mitra Mengantar">(<li class="pbadge"><img src="\/couriers\/\w+\.svg" alt="[^"]+"[^>]*><\/li>){9}<\/ul>/)).not.toBeNull()
@@ -357,7 +367,7 @@ describe("brand site DEC-247", () => {
 
   it("/tanya-jawab: open hairline <details> rows, no boxed cards", async () => {
     const h = await html("/tanya-jawab")
-    expect(h.match(/<details[ >]/g)?.length).toBe(14)
+    expect(h.slice(h.indexOf("<main"), h.indexOf("</main>")).match(/<details[ >]/g)?.length).toBe(16)
     // DEC-247B: four 4fr/8fr groups, each reachable from a pill in the page head.
     const ids = [...h.matchAll(/<section class="fgroup" id="([a-z-]+)"/g)].map((m) => m[1])
     expect(ids).toEqual(["pendaftaran-lokasi", "perangkat-cetak", "saldo-cod-keuangan", "operasional-retur"])
@@ -366,17 +376,22 @@ describe("brand site DEC-247", () => {
     expect(h).not.toContain('class="card"')
   })
 
-  it("DEC-249 home: hero byte-identical, seven blocks, courier marquee, Raka storefront section with eight store types", async () => {
+  it("DEC-328 home: the named gerai, its four parts of the day, seven blocks, courier marquee and the street of shops", async () => {
     const h = await html("/")
-    // The 3D studio hero is untouched (owner 2026-11-19): byte-identical markup and the same two scripts.
-    const hero = h.slice(h.indexOf('<section class="hero-bleed"'), h.indexOf("</section>", h.indexOf('<section class="hero-bleed"')) + 10)
-    const digest = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(hero)))].map((b) => b.toString(16).padStart(2, "0")).join("")
-    expect(digest).toBe(HERO_SHA256)
-    expect(h).toContain('<script defer src="/three.min.js"></script><script defer src="/hero-studio-3d.min.js"></script>')
+    // First screen: what it is, one field that submits to the registration form of the app, and a complete picture.
+    const hero = h.slice(h.indexOf('<section class="hero"'), h.indexOf("</section>", h.indexOf('<section class="hero"')))
+    expect(hero).toContain('<h1 id="h-title">Buka agen kirim paket di toko Anda</h1>')
+    expect(hero).toMatch(/<form class="h-form" action="[^"]+\/daftar" method="get">\n<label for="h-name">/)
+    expect(hero).toContain('<input id="h-name" name="nama" type="text" maxlength="80"')
+    expect([...hero.matchAll(/data-d="(\w+)" aria-pressed="(\w+)"/g)].map((m) => `${m[1]} ${m[2]}`)).toEqual(["pagi true", "siang false", "sore false", "malam false"])
+    // The two people who are not on stage in the morning are fetched later, not with the page.
+    expect(hero).toContain('<image class="owner" href="/pemilik-gerai.webp"')
+    expect([...hero.matchAll(/data-href="([^"]+)"/g)].map((m) => m[1])).toEqual(["/pelanggan-gerai.webp", "/kurir-gerai.webp"])
+    expect((await get("/")).headers.get("content-security-policy")).toContain("form-action 'self' http://app.geraiexpress.localhost:8787")
     // Seven blocks after the hero: intro, marquee, Raka, bento, screenshot, pricing, FAQ (+ the shared closing).
-    const main = h.slice(h.indexOf("</section>", h.indexOf('<section class="hero-bleed"')))
+    const main = h.slice(h.indexOf("</section>", h.indexOf('<section class="hero"')))
     expect([...main.matchAll(/<section class="([^"]+)"(?: id="[^"]+")?(?: aria-labelledby="([^"]+)")?/g)].map((m) => m[2] ?? m[1])).toEqual([
-      "sec", "mitra-title", "toko-title", "enam-title", "layar-title", "paket-title", "faq-title", "tutup-title",
+      "coba-title", "mitra-title", "toko-title", "enam-title", "layar-title", "paket-title", "faq-title", "tutup-title",
     ])
     // Marquee: CSS-only, pauses on hover/focus, a static wrap under reduced motion.
     const css = /<style>([\s\S]*?)<\/style>/.exec(h)![1]!
@@ -399,36 +414,39 @@ describe("brand site DEC-247", () => {
     expect(h).toContain('<button type="button" class="mq-pause" aria-pressed="false" aria-label="Jeda animasi daftar ekspedisi">')
     expect(h).toContain('if(on)m.setAttribute("data-paused","");else m.removeAttribute("data-paused")')
     expect(css).toContain("mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)")
-    // Raka: a labelled illustration, motion only on screen and never under reduced motion.
-    const raka = h.slice(h.indexOf('<section class="sec" aria-labelledby="toko-title">'), h.indexOf("</section>", h.indexOf('aria-labelledby="toko-title"')))
-    // Supervisor pre-review: one 3D language with the hero — a render of its own rig, not a flat cartoon.
-    expect(raka).toContain('<img src="/loket-mitra-3d.webp" alt="Ilustrasi 3D Raka, mitra loket GeraiExpress, di meja loket dengan printer label thermal, timbangan digital, dan paket kardus" width="1040" height="880" loading="lazy" decoding="async">')
-    expect(raka).not.toContain("<svg")
-    expect([...raka.matchAll(/<span class="rk-pill rk-float[^"]*" aria-hidden="true"><b>([^<]+)<\/b> · ([^<]+)<\/span>/g)].map((m) => `${m[1]} · ${m[2]}`)).toEqual(["Timbangan · 1.000 g", "Label 100×150 mm · Siap Tempel"])
-    expect(raka).toContain('<figcaption class="note">Ilustrasi 3D meja loket mitra GeraiExpress.</figcaption>')
-    expect(raka).toContain('<h2 id="toko-title">Ubah tokomu jadi titik kirim paket warga &amp; penjual online sekitar</h2>')
-    expect([...raka.matchAll(/<li>([^<]+)<\/li>/g)].map((m) => m[1])).toEqual([
-      "Konter Pulsa &amp; Kuota", "Fotokopi &amp; Percetakan", "Warung &amp; Toko Kelontong", "Toko ATK &amp; Buku",
-      "Ruko Jasa &amp; Laundry", "Koperasi &amp; BUMDes", "Dropshipper &amp; Reseller", "Gudang UMKM Online",
-    ])
-    expect(h).toContain('var r=document.querySelector("[data-raka]");\n  if(!r||!("IntersectionObserver" in window)||matchMedia("(prefers-reduced-motion: reduce)").matches)return;')
-    expect(css).toContain("@media(prefers-reduced-motion:reduce){.raka-stage .rk-float{animation:none!important}}")
-    // The compact pricing keeps its feature list on the home page (supervisor pre-review).
-    expect(css).toContain("main:has(>.hero-bleed) .readout .incl{margin-top:14px;gap:6px;font-size:.9rem}")
-    expect(css).not.toContain(".readout .incl,main:has(>.hero-bleed) .readout hr{display:none}")
-    const img = await exports.default.fetch(`${APEX}/loket-mitra-3d.webp`)
-    expect(img.status).toBe(200)
-    expect(img.headers.get("content-type")).toContain("image/webp")
-    const bytes = new Uint8Array(await img.arrayBuffer())
-    expect(bytes.byteLength).toBeLessThan(60_000)
-    expect(String.fromCharCode(...bytes.slice(8, 12))).toBe("WEBP")
+    const street = h.slice(h.indexOf('<ul class="street">'), h.indexOf("</ul>", h.indexOf('<ul class="street">')))
+    const page = await html("/jenis-usaha")
+    const ids = [...street.matchAll(/<a href="\/jenis-usaha#([a-z-]+)">/g)].map((m) => m[1])
+    expect(ids).toEqual(["konter-pulsa", "fotokopi", "warung", "laundry", "koperasi", "toko-online"])
+    for (const id of ids) expect(page, id).toContain(`id="${id}" aria-labelledby="${id}-title"`)
+    expect(css).toContain("[data-home] main .readout .incl{margin-top:14px;gap:6px;font-size:.9rem}")
   })
 
-  it("DEC-247B inner pages: centered PageHead with eyebrow pill and dot grid on all ten inner pages", async () => {
+  it("DEC-328 /tentang-kami, complaints and structured data: who holds the money, the ministry line, a zero-price offer", async () => {
+    const t = await html("/tentang-kami")
+    expect(t).toContain("Tidak menyimpan uang pelanggan maupun saldo gerai; hanya mencatat dan mencocokkan")
+    expect(t).toContain('"@type":"AboutPage"')
+    const c = await html("/hubungi-kami")
+    expect(c).toContain('id="pengaduan"')
+    expect(c).toContain("pengaduan.konsumen@kemendag.go.id")
+    expect(c).toContain('"@type":"ContactPage"')
+    for (const p of PAGES) {
+      const ld = JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(await html(p))![1]!) as { "@graph": Array<Record<string, unknown>> }
+      const types = ld["@graph"].map((n) => n["@type"])
+      expect(types[0], p).toBe("Organization")
+      if (p !== "/") expect(types.at(-1), p).toBe("BreadcrumbList")
+      // Never a rating or review: there is none to show.
+      expect(JSON.stringify(ld), p).not.toMatch(/aggregateRating|"review"/i)
+    }
+    const app = (JSON.parse(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/.exec(await html("/"))![1]!) as { "@graph": Array<Record<string, unknown>> })["@graph"].find((n) => n["@type"] === "SoftwareApplication")!
+    expect(app.offers).toMatchObject({ price: "0", priceCurrency: "IDR" })
+  })
+
+  it("DEC-247B inner pages: centered PageHead with eyebrow pill and dot grid on all twelve inner pages", async () => {
     const eyebrows: Record<string, string> = {
       "/fitur": "Fitur loket", "/ekspedisi": "Jaringan kurir", "/cara-kerja": "Alur kemitraan", "/biaya-dan-paket": "Skema kemitraan",
       "/simulasi-kasir": "Simulasi meja kasir", "/panduan": "Panduan pengguna", "/tanya-jawab": "Pusat jawaban", "/hubungi-kami": "Hubungi kami",
-      "/ketentuan": "Ketentuan layanan", "/privasi": "Kebijakan privasi",
+      "/ketentuan": "Ketentuan layanan", "/privasi": "Kebijakan privasi", "/jenis-usaha": "Jenis usaha", "/tentang-kami": "Tentang kami",
     }
     for (const [p, eyebrow] of Object.entries(eyebrows)) {
       const h = await html(p)
@@ -507,12 +525,11 @@ describe("brand site DEC-247", () => {
     expect(h).toContain("@media(max-width:640px){.sim .opt-main{font-size:1rem}}")
   })
 
-  it("DEC-247B footer: compact link rhythm and two link columns on phones", async () => {
+  it("footer: 44 px links in two columns on phones, denser from 820 px", async () => {
     const css = await (await get("/")).text()
-    expect(css).toContain(".fcol ul{list-style:none;margin:0;padding:0;display:grid;gap:6px;align-content:start}")
-    expect(css).toContain(".fcol a{color:var(--body);text-decoration:none;display:inline-flex;align-items:center;min-height:28px;line-height:1.45}")
-    expect(css).toContain(".fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 24px}.fbrand{grid-column:1/-1}")
-    expect(css).not.toContain("min-height:44px}.fcol a:hover")
+    expect(css).toContain(".ftr nav a{color:#c9d4f5;text-decoration:none;display:inline-flex;align-items:center;min-height:44px")
+    expect(css).toContain("@media(min-width:820px){.ftr .fcol a{min-height:36px}}")
+    expect(css).toContain(".fgrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 24px}.fbrand{grid-column:1/-1}")
   })
 
   it("DEC-247 asset: the product screenshot is served as WebP from the allow-list", async () => {
@@ -586,7 +603,7 @@ describe("brand site DEC-247", () => {
     expect(css).not.toContain(".cl-steps")
   })
 
-  it("DEC-250 mobile: stacked .tbl cards with data-col labels, Raka pills under the art, 2-column chips, one closing CTA on /simulasi-kasir", async () => {
+  it("DEC-250 mobile: stacked .tbl cards with data-col labels, one closing CTA on /simulasi-kasir", async () => {
     const eks = await html("/ekspedisi")
     expect(eks).toContain('<table class="tbl stack" role="table">')
     const row = eks.match(/<tr role="row"><td role="cell"><span class="tcour">[\s\S]*?<\/tr>/)![0]
@@ -604,17 +621,13 @@ describe("brand site DEC-247", () => {
     expect(eks).not.toContain(".tbl.stack thead{display:none}")
     const css = eks
     expect(css).toContain(".tbl.stack td[data-col]::before{content:attr(data-col)")
-    expect(css).toContain("@media(max-width:519px){.raka-stage{display:flex;")
-    expect(css).toContain(".rk-pill{position:static;")
-    expect(css).toContain("@media(max-width:339px){.chips{grid-template-columns:1fr}}")
-    expect(css).not.toContain("@media(max-width:400px){.chips{grid-template-columns:1fr}}")
     const sim = await html("/simulasi-kasir")
     expect(sim.match(/>Daftar Gerai Sekarang</g)).toBeNull()
     expect(sim.match(/href="\/fitur">Lihat Semua Fitur</g)?.length).toBe(1)
     // Supervisor pre-review: the bento is a focusable horizontal scroll-snap track below 760px.
     const home = await html("/")
     expect(home).toContain('<div class="bento" data-bento tabindex="0" aria-label="Enam masalah meja loket; di ponsel geser ke samping untuk kartu berikutnya">')
-    expect(home).toContain("@media(max-width:759px){.bento,main:has(>.hero-bleed) .bento{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:86%;")
+    expect(home).toContain("@media(max-width:759px){.bento,[data-home] main .bento{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:86%;")
     expect(home).toContain("code{font-family:var(--mono);font-size:.92em;overflow-wrap:break-word}")
     // check-page needs a visible breadcrumb next to BreadcrumbList; it stays, quieter on phones.
     expect(eks).toContain('<nav class="wrap crumbs" aria-label="Breadcrumb">')
@@ -745,12 +758,10 @@ describe("brand /panduan user guide", () => {
     expect(h).toContain('<dialog class="glight" id="glight"')
   })
 
-  it("is linked from the phone menu and the footer, and stays out of the five-item desktop nav", async () => {
+  it("is linked from `Lainnya`, the phone menu and the footer", async () => {
     const h = await html("/")
-    expect(h).toContain('<a href="/panduan"><span class="r-t"><span class="r-l">Panduan</span><span class="r-h">Langkah bergambar untuk pemilik &amp; kasir</span></span>')
-    expect(h).toContain('<li><a href="/panduan">Panduan Pakai Aplikasi</a></li>')
-    const nav = /<nav class="dnav" aria-label="Menu utama">(.*?)<\/nav>/.exec(h)![1]!
-    expect(nav).not.toContain("/panduan")
+    expect(h.match(/<a href="\/panduan">Panduan Pakai<\/a>/g)?.length).toBe(3)
+    expect(h).toContain('<details class="dmore"><summary>Lainnya</summary>')
   })
 
   it("CSP (TASK-747): every inline script is allowed by its hash, no 'unsafe-inline' script, no inline handlers", async () => {

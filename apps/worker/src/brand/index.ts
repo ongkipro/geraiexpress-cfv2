@@ -6,7 +6,6 @@ import {
   BIAYA_SCRIPT,
   CARA_SCRIPT,
   HOME_SCRIPT,
-  LOKET_3D,
   PRODUCT_SHOT,
   renderBiaya,
   renderCaraKerja,
@@ -14,16 +13,19 @@ import {
   renderFitur,
   renderHome,
   renderHubungi,
+  renderJenisUsaha,
   renderPanduan,
   renderKetentuan,
   renderPrivasi,
   renderSimulasi,
   renderTanyaJawab,
+  renderTentang,
   SEL_SCRIPT,
   SIM_SCRIPT,
 } from "./pages"
 import { PANDUAN_ASSETS, PANDUAN_SCRIPT } from "./panduan"
 import { BRAND_PAGES, renderShell, type Legal } from "./seo"
+import { STREET_ASSETS } from "./street"
 
 const BRAND_ASSETS = new Set([
   "/logo.svg",
@@ -34,14 +36,29 @@ const BRAND_ASSETS = new Set([
   // The mark alone on a transparent square, for the email header (`email/templates.ts`).
   "/logo-email.png",
   "/og-geraiexpress.png",
-  "/three.min.js",
-  "/hero-studio-3d.min.js",
   PRODUCT_SHOT.src,
-  LOKET_3D.src,
+  ...STREET_ASSETS,
   ...["jne", "jt", "sicepat", "sap", "lion", "anteraja", "idexpress", "pos", "spx"].map((c) => `/couriers/${c}.svg`),
   // `/panduan` screenshots (WebP, produced by scripts/panduan/).
   ...PANDUAN_ASSETS,
 ])
+
+/** One renderer per page of `BRAND_PAGES`. */
+const PAGES: Record<string, (app: string, legal: Legal | null) => { body: string; script?: string }> = {
+  "/": (app) => ({ body: renderHome(app), script: HOME_SCRIPT + BIAYA_SCRIPT }),
+  "/fitur": (app) => ({ body: renderFitur(app) }),
+  "/ekspedisi": (app) => ({ body: renderEkspedisi(app) }),
+  "/cara-kerja": (app) => ({ body: renderCaraKerja(app), script: CARA_SCRIPT }),
+  "/biaya-dan-paket": (app) => ({ body: renderBiaya(app), script: BIAYA_SCRIPT }),
+  "/simulasi-kasir": (app) => ({ body: renderSimulasi(app), script: SIM_SCRIPT + SEL_SCRIPT }),
+  "/jenis-usaha": (app) => ({ body: renderJenisUsaha(app) }),
+  "/panduan": (app) => ({ body: renderPanduan(app), script: PANDUAN_SCRIPT }),
+  "/tanya-jawab": (app) => ({ body: renderTanyaJawab(app) }),
+  "/tentang-kami": (app, l) => ({ body: renderTentang(l, app) }),
+  "/hubungi-kami": (app, l) => ({ body: renderHubungi(l, app) }),
+  "/ketentuan": (app, l) => ({ body: renderKetentuan(l, app) }),
+  "/privasi": (app, l) => ({ body: renderPrivasi(l, app) }),
+}
 
 export async function handleBrand(request: Request, env: Env, host: string): Promise<Response> {
   const url = new URL(request.url)
@@ -80,8 +97,8 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
 
   if (path === "/sitemap.xml") {
     const safeHost = e(host)
-    const urls = Object.keys(BRAND_PAGES)
-      .map((p) => `<url><loc>https://${safeHost}${p === "/" ? "/" : p}</loc></url>`)
+    const urls = Object.entries(BRAND_PAGES)
+      .map(([p, m]) => `<url><loc>https://${safeHost}${p}</loc>${m.updated ? `<lastmod>${m.updated}</lastmod>` : ""}</url>`)
       .join("")
     return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls}</urlset>\n`, {
       headers: { "content-type": "application/xml; charset=utf-8", "cache-control": "public, max-age=3600" },
@@ -95,30 +112,7 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
     "SELECT legal_name, brand_name, nib, registered_address, support_email, support_whatsapp, privacy_contact_email, pse_registration_number FROM platform_legal_profile WHERE id = 1",
   ).first<Legal>()
 
-  const body =
-    path === "/"
-      ? renderHome(appOrigin)
-      : path === "/fitur"
-        ? renderFitur(appOrigin)
-        : path === "/ekspedisi"
-          ? renderEkspedisi(appOrigin)
-          : path === "/cara-kerja"
-            ? renderCaraKerja(appOrigin)
-            : path === "/biaya-dan-paket"
-              ? renderBiaya(appOrigin)
-              : path === "/simulasi-kasir"
-                ? renderSimulasi(appOrigin)
-                : path === "/panduan"
-                  ? renderPanduan(appOrigin)
-                  : path === "/tanya-jawab"
-                    ? renderTanyaJawab(appOrigin)
-                  : path === "/hubungi-kami"
-                    ? renderHubungi(legal, appOrigin)
-                    : path === "/ketentuan"
-                      ? renderKetentuan(legal, appOrigin)
-                      : renderPrivasi(legal, appOrigin)
-
-  const script = path === "/" ? HOME_SCRIPT + BIAYA_SCRIPT : path === "/simulasi-kasir" ? SIM_SCRIPT + SEL_SCRIPT : path === "/cara-kerja" ? CARA_SCRIPT : path === "/biaya-dan-paket" ? BIAYA_SCRIPT : path === "/panduan" ? PANDUAN_SCRIPT : undefined
+  const { body, script } = PAGES[path]!(appOrigin, legal)
   const html = renderShell({
     path,
     meta,
@@ -137,7 +131,7 @@ export async function handleBrand(request: Request, env: Env, host: string): Pro
       "x-content-type-options": "nosniff",
       "referrer-policy": "strict-origin-when-cross-origin",
       "x-frame-options": "DENY",
-      "content-security-policy": await brandCsp(html),
+      "content-security-policy": await brandCsp(html, appOrigin),
     },
   })
 }
@@ -159,7 +153,8 @@ async function sha256(src: string): Promise<string> {
   return h
 }
 
-export async function brandCsp(html: string): Promise<string> {
+/** `appOrigin`: the name typed on the first screen is submitted to the registration form of the app. */
+export async function brandCsp(html: string, appOrigin: string): Promise<string> {
   const hashes = await Promise.all([...html.matchAll(INLINE_SCRIPT)].map((m) => sha256(m[1]!)))
   return [
     "default-src 'self'",
@@ -170,6 +165,6 @@ export async function brandCsp(html: string): Promise<string> {
     "object-src 'none'",
     "frame-ancestors 'none'",
     "base-uri 'self'",
-    "form-action 'self'",
+    `form-action 'self' ${appOrigin}`,
   ].join("; ")
 }

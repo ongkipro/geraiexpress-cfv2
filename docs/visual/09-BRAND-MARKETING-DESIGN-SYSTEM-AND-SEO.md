@@ -2,7 +2,7 @@
 
 **Surface:** Public B2B Partner Acquisition & Product Marketing Site (`https://geraiexpress.com`, `301` from `www.geraiexpress.com`)  
 **Audience:** Pemilik usaha loket fisik di Indonesia (usia 30–55+ tahun) — konter pulsa & aksesoris HP, fotokopi & ATK, toko kelontong, agen PPOB, koperasi, dan ruko jasa yang ingin membuka layanan kirim paket multi-ekspedisi tanpa sewa mesin khusus.  
-**Runtime:** Cloudflare Workers SSR (`apps/worker/src/brand/`), zero client UI framework, zero cookies (`Set-Cookie` tidak pernah dikirim di apex domain sesuai `ADR-0002`), `< 35 KB` HTML + CSS per halaman, dengan panggung **Three.js 3D Studio Motion Diorama** (`/three.min.js` + `/hero-studio-3d.min.js`, *same-origin*, *deferred*, otomatis jeda saat di luar layar) pada Hero Beranda serta kalkulator sintetis pada `/` dan `/simulasi-kasir`.
+**Runtime:** Cloudflare Workers SSR (`apps/worker/src/brand/`), zero client UI framework, zero cookies (`Set-Cookie` tidak pernah dikirim di apex domain sesuai `ADR-0002`), HTML satu berkas tanpa skrip luar (beranda < 40 KB terkompresi), dengan **adegan gerai SVG** pada layar pertama Beranda (§8) serta kalkulator sintetis pada `/` dan `/simulasi-kasir`.
 
 ---
 
@@ -75,7 +75,7 @@ Palet diturunkan langsung dari vektor logo resmi **GeraiExpress (`GE`)** dan dij
 
 Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis tersendiri** (bukan satu halaman panjang yang mencampur semua topik), sehingga Google mengindeks masing-masing halaman untuk kata kunci berintensi spesifik.
 
-### 3.1 Peta Situs (`11` Rute Publik Kanonis pada `geraiexpress.com`)
+### 3.1 Peta Situs (`13` Rute Publik Kanonis pada `geraiexpress.com`)
 
 | URL Slug | Peran di Navigasi | Target Intensi Pencarian (SEO) | Judul `<title>` (55–70 karakter) |
 | --- | --- | --- | --- |
@@ -85,7 +85,9 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
 | `/cara-kerja` | Menu Utama | Cara daftar agen paket modal kecil, syarat alat loket | `Cara Daftar & Peralatan Buka Loket Kirim Paket - GeraiExpress` (61) |
 | `/biaya-dan-paket` | Menu Utama | Biaya buka agen ekspedisi, komisi ongkir, website nama toko | `Biaya Pendaftaran & Skema Komisi Mitra Loket - GeraiExpress` (59) |
 | `/simulasi-kasir` | Menu Utama (Aksen) | Coba aplikasi kasir pengiriman tanpa login, contoh struk | `Simulasi Meja Kasir & Struk Agen Kirim Paket - GeraiExpress` (59) |
-| `/panduan` | Menu Ponsel & Footer | Cara pakai aplikasi kasir agen paket, cara cetak resi, cara kirim COD (§7) | `Panduan Pakai Aplikasi Kasir Gerai Kirim Paket - GeraiExpress` (61) |
+| `/jenis-usaha` | Lainnya & Footer | Buka agen paket di konter pulsa, fotokopi, warung, laundry, koperasi | `Buka Agen Paket di Konter, Fotokopi, atau Warung - GeraiExpress` |
+| `/tentang-kami` | Lainnya & Footer | Siapa GeraiExpress, siapa memegang uang, identitas penyelenggara | `Tentang Kami, Aplikasi Kasir Agen Kirim Paket - GeraiExpress` |
+| `/panduan` | Lainnya & Footer | Cara pakai aplikasi kasir agen paket, cara cetak resi, cara kirim COD (§7) | `Panduan Pakai Aplikasi Kasir Gerai Kirim Paket - GeraiExpress` (61) |
 | `/tanya-jawab` | Tautan Konteks & Footer | FAQ syarat ruko/rumah, pencairan COD, kirim massal, klaim | `Tanya Jawab Syarat & Operasional Agen Paket - GeraiExpress` (58) |
 | `/hubungi-kami` | Menu Bawah & CTA Konteks | Kontak resmi pendaftaran mitra & bantuan teknis | `Hubungi Tim Kemitraan & Bantuan Agen Paket - GeraiExpress` (57) |
 | `/ketentuan` | Tautan Bawah (Legal) | Ketentuan layanan perangkat lunak gerai mitra | `Ketentuan Layanan Perangkat Lunak Gerai Mitra - GeraiExpress` (60) |
@@ -111,6 +113,8 @@ Setiap topik pencarian calon pemilik gerai dipetakan ke **satu URL kanonis terse
 ## 4. Tata Letak Komponen & Wireframe Halaman Utama
 
 ### 4.1 Header Global, Breadcrumb Sub-Halaman, dan Footer Legal
+
+> **Digantikan sebagian oleh §8 (DEC-328):** header, menu ponsel, footer, layar pertama Beranda dan seksi Raka di bawah ini adalah catatan riwayat. Yang berlaku ada di §8.
 
 - **Header (`68px` desktop / `64px` ponsel, `position: fixed` *frosted glass* `rgba(255,255,255,0.72)` + `backdrop-filter: blur(20px) saturate(180%)` tanpa garis tepi keras):**
   - Mengambang mulus di atas panggung 3D `100svh` dan tetap transparan kabur saat halaman di-scroll.
@@ -210,6 +214,8 @@ Diadaptasi dari sistem `adsbook.id` (referensi baca-saja) ke identitas loket Ger
 | Sinyal merek | `#0B4FE3` (hover `#083CB3`, tint `#EFF6FF`) | Hanya CTA utama, status aktif/terpilih, kolom pemenang. Tanpa pil warna-warni. |
 
 ### 6.2 Komposisi
+
+> **Digantikan sebagian oleh §8 (DEC-328):** header, menu ponsel, footer, layar pertama Beranda dan seksi Raka di bawah ini adalah catatan riwayat. Yang berlaku ada di §8.
 
 - **Header tunggal** di semua halaman (beku-kaca di atas hero 3D `100svh` yang tetap dipertahankan). Desktop `≥ 960px`: grid `1fr auto 1fr` (logo tanpa bingkai + `by Mengantar` · nav tengah bergaris bawah tanpa lompatan tebal · `Masuk` + pil `Daftar Gerai`). Ponsel `< 960px`: urutan jempol `[ikon Masuk 44×44]` lalu `[menu dua bilah ⇄ ×, 44×44]` membuka kartu dropdown beku-kaca selebar layar (`left/right 1rem`, maks `440px`, bilah aksen `2px`, latar diredupkan, tutup dengan `Escape`/klik di luar, `inert`), tiap item dengan petunjuk satu baris, pil `Daftar Gerai →` dan tautan `Sudah terdaftar? Masuk ke Dashboard`.
 - **Bebas *AI slop*:** tanpa pil *eyebrow* di atas seksi di bawah hero; seksi dibuka `h2` rapat (`letter-spacing -0.028em`, `line-height 1.12`, maks `24ch`) + satu kalimat (`#475569`, maks `54ch`), jarak `72–96px`; tanpa tautan `Pelajari … →` di ujung tile; tanpa kartu-di-dalam-kartu; tanpa ikon di kotak berwarna.
@@ -319,3 +325,17 @@ langkah bersambung, 40 gambar dengan atribut lengkap dan pasangan sumber ponsel 
 tautan masuk. `e2e/brand.spec.ts` menguji TOC, filter peran/cari, lightbox `<dialog>`, dan 40 gambar termuat tanpa
 overflow. `check-page.mjs` 0 fail 0 warn; `ui-audit check` 0 fail; render 1440 dan 390 tanpa geser horizontal, tanpa
 galat konsol, tanpa gambar rusak.
+
+---
+
+## 8. DEC-328 — Gerai milik pengunjung (menggantikan hero 3D, seksi Raka, header, menu dan footer di §4.1 dan §6.2)
+
+- **Tugas layar pertama:** dalam lima detik terjawab *ini apa* (`h1` "Buka agen kirim paket di toko Anda" + satu kalimat), *untuk siapa*, dan *lakukan apa* (satu isian nama toko + `Daftarkan gerai ini`). Urutan ponsel: judul, gerai, isian; papan nama tetap terlihat saat mengetik.
+- **Adegan:** SVG di `street.ts`, bentuk dan warna sama dengan Masuk/Daftar (`auth-art.tsx`). Nama yang diketik tampil di papan bersama alamat `*.geraimitra.com`, lampu papan menyala per huruf. Pagi, Siang, Sore, Malam mengganti langit, orang, dan pintu. Bergerak hanya sebagai jawaban atas tekanan; diam pada `prefers-reduced-motion`; lengkap tanpa JavaScript.
+- **Alamat yang terbaca:** begitu nama diketik, baris "Halaman gerai Anda: `nama.geraimitra.com`" muncul di bawah tombol (aturan slug sama dengan `/daftar`), karena tulisan di papan terlalu kecil di ponsel. Di ponsel adegan selebar `62vw` supaya judul, gerai, isian, tombol, dan kalimat "Rp 0" muat di layar 360×740.
+- **Orang:** `pemilik-gerai.webp`, `pelanggan-gerai.webp`, `kurir-gerai.webp` dibuat untuk kita, bukan orang sungguhan, tanpa merek ekspedisi. Dua yang terakhir dimuat setelah halaman selesai.
+- **Logo teks:** `logo-teks.svg` di folder ini, dari `wordmark.ts`. Huruf `E` = tiga bilah lambang GE, titik `i` biru langit. Di atas latar gelap semua huruf putih. Tinggi minimum 20 px. Kontur huruf dari Plus Jakarta Sans (SIL OFL 1.1).
+- **Header:** mulai 1100 px lima menu + `Lainnya` + Masuk + Daftar Gerai; di bawahnya `Daftar`, ikon Masuk, menu (masing-masing 44 px; `Daftar` hilang di bawah 360 px).
+- **Footer:** `#0a1a52` di bawah tenda; tautan 44 px di ponsel. Baris terakhir: hak cipta di kiri, Ketentuan Layanan · Kebijakan Privasi · Pengaduan Konsumen di kanan; baris badan hukum 12 px di bawahnya.
+- **Seksi jalan toko** (`.street`): enam toko, tiap toko menaut ke bagiannya di `/jenis-usaha`.
+- **Gambar bagikan** `og-geraiexpress.png` diambil dari adegan yang sama (yang lama masih menulis "10+ kurir").

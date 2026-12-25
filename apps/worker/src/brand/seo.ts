@@ -1,6 +1,8 @@
 // Multi-page SEO metadata, JSON-LD graph, visible breadcrumbs, and SSR shell (`docs/visual/09` §3).
 import { escapeHtml as e } from "../http/pages"
 import { BRAND_CSS } from "./styles"
+import { STREET_CSS } from "./street"
+import { WORDMARK_SYMBOL, wordmark } from "./wordmark"
 
 export type Legal = {
   legal_name: string | null
@@ -22,6 +24,10 @@ export interface BrandPageMeta {
   description: string
   /** Alt text for the Open Graph preview image (10–125 chars). */
   ogAlt: string
+  /** Day of the last real content change, for the sitemap; left out when it was not recorded. */
+  updated?: string
+  /** schema.org page type when it is more exact than WebPage. */
+  type?: "AboutPage" | "ContactPage"
 }
 
 export const BRAND_PAGES: Record<string, BrandPageMeta> = {
@@ -30,6 +36,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     titleStem: "Aplikasi Kasir Agen Paket, Diskon Ongkir Sampai 25%",
     description: "Aplikasi kasir agen kirim paket multi-ekspedisi dengan diskon ongkir mitra sampai 25%, cetak resi 100 mm, kelola COD, dan rekonsiliasi saldo otomatis.",
     ogAlt: "Aplikasi kasir agen kirim paket multi-ekspedisi GeraiExpress dengan diskon ongkir sampai 25%",
+    updated: "2026-12-25",
   },
   "/fitur": {
     crumb: "Fitur",
@@ -61,6 +68,13 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     description: "Simulasi interaktif meja kasir GeraiExpress dengan data contoh: hitung ongkir per gram atau kargo, pilih layanan COD, dan tinjau struk pelanggan loket.",
     ogAlt: "Simulasi meja kasir agen pengiriman paket dan contoh struk pelanggan GeraiExpress",
   },
+  "/jenis-usaha": {
+    crumb: "Jenis Usaha",
+    titleStem: "Buka Agen Paket di Konter, Fotokopi, atau Warung",
+    description: "Apa yang cocok, disiapkan, dan diperhatikan saat membuka loket kirim paket di konter pulsa, fotokopi, warung, laundry, koperasi, atau toko online.",
+    ogAlt: "Enam jenis toko yang bisa membuka loket kirim paket GeraiExpress, dari konter pulsa sampai koperasi",
+    updated: "2026-12-25",
+  },
   "/panduan": {
     crumb: "Panduan",
     titleStem: "Panduan Pakai Aplikasi Kasir Gerai Kirim Paket",
@@ -72,12 +86,23 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
     titleStem: "Tanya Jawab Syarat & Operasional Agen Paket",
     description: "Jawaban seputar syarat lokasi gerai, modal saldo kiriman, alur dana COD, penanganan paket retur, kirim massal Excel/CSV, dan akses kasir.",
     ogAlt: "Tanya jawab syarat pendaftaran dan operasional harian agen pengiriman GeraiExpress",
+    updated: "2026-12-25",
+  },
+  "/tentang-kami": {
+    crumb: "Tentang Kami",
+    titleStem: "Tentang Kami, Aplikasi Kasir Agen Kirim Paket",
+    description: "Siapa yang mengurus paket dan siapa yang memegang uang: peran gerai mitra, GeraiExpress, Mengantar, dan ekspedisi, serta identitas penyelenggara layanan.",
+    ogAlt: "Pembagian peran gerai mitra, GeraiExpress, Mengantar, dan ekspedisi dalam satu kiriman",
+    updated: "2026-12-25",
+    type: "AboutPage",
   },
   "/hubungi-kami": {
     crumb: "Hubungi Kami",
     titleStem: "Hubungi Tim Kemitraan & Bantuan Agen Paket",
     description: "Saluran resmi tim GeraiExpress melalui email dan WhatsApp untuk konsultasi pendaftaran gerai mitra baru, kerja sama jaringan loket, serta bantuan teknis.",
     ogAlt: "Kontak resmi tim kemitraan gerai dan bantuan operasional agen paket GeraiExpress",
+    updated: "2026-12-25",
+    type: "ContactPage",
   },
   "/ketentuan": {
     crumb: "Ketentuan Layanan",
@@ -101,22 +126,28 @@ export const PRIMARY_NAV: Array<[string, string]> = [
   ["/simulasi-kasir", "Simulasi Kasir"],
 ]
 
-/** Phone menu rows: every page a visitor may look for, with one short line of what is there. */
+/** The rest of the site: behind `Lainnya` on wide screens, in the lower half of the phone menu. */
+export const MORE_NAV: Array<[string, string]> = [
+  ["/jenis-usaha", "Jenis Usaha"],
+  ["/panduan", "Panduan Pakai"],
+  ["/tanya-jawab", "Tanya Jawab"],
+  ["/tentang-kami", "Tentang Kami"],
+  ["/hubungi-kami", "Hubungi Kami"],
+]
+
+/** Phone menu rows: the main pages, with one short line of what is there. */
 export const MENU_ROWS: Array<[string, string, string]> = [
   ["/fitur", "Fitur", "Kasir, cetak resi, retur & keuangan"],
   ["/ekspedisi", "Ekspedisi", "Sembilan kurir mitra, Reguler & Kargo"],
   ["/cara-kerja", "Cara Kerja", "Lima langkah daftar & peralatan loket"],
   ["/biaya-dan-paket", "Biaya & Paket", "Rp 0 daftar, diskon ongkir sampai 25%"],
   ["/simulasi-kasir", "Simulasi Kasir", "Hitung ongkir & struk tanpa login"],
-  ["/panduan", "Panduan", "Langkah bergambar untuk pemilik & kasir"],
-  ["/tanya-jawab", "Tanya Jawab", "Syarat lokasi, saldo, COD & retur"],
-  ["/hubungi-kami", "Hubungi Kami", "Email & WhatsApp tim kemitraan"],
 ]
 
 /**
  * Shared page script (every brand page, inline like the page demos; the apex sends no CSP).
  * (1) Phone menu: [Masuk] [menu ⇄ ×] opens a screen-aligned card; Escape, outside click, a menu link, `pageshow`
- * and widening past 960 px close it; `inert` + `aria-expanded` follow the state; focus moves in and back.
+ * and widening past 1100 px close it; `inert` + `aria-expanded` follow the state; focus moves in and back.
  * (2) Indonesian constraint validation safety net (DEC-247 §2.4): a form without `novalidate` never shows the
  * browser's English bubble; only messages this net set itself are cleared (on input, change and the next submit).
  */
@@ -141,7 +172,10 @@ export const SHELL_SCRIPT = `<script>
   m.addEventListener("click",function(e){if(e.target.closest("a"))set(false)});
   m.addEventListener("focusout",function(e){var t=e.relatedTarget;if(isO()&&t&&!m.contains(t)&&t!==b)set(false)});
   addEventListener("pageshow",function(){if(isO())set(false)});
-  var mq=matchMedia("(min-width:960px)");
+  // "Lainnya" on wide screens: a <details> that also closes on Escape, an outside click and when focus leaves it.
+  var x=d.querySelector(".dmore");
+  if(x){d.addEventListener("pointerdown",function(e){if(!x.contains(e.target))x.open=false});x.addEventListener("keydown",function(e){if(e.key==="Escape"&&x.open){x.open=false;x.firstElementChild.focus()}});x.addEventListener("focusout",function(e){if(e.relatedTarget&&!x.contains(e.relatedTarget))x.open=false})}
+  var mq=matchMedia("(min-width:1100px)");
   if(mq.addEventListener)mq.addEventListener("change",function(e){if(e.matches&&isO())set(false)});
 })();
 (function(){
@@ -234,14 +268,30 @@ function buildJsonLd(path: string, meta: BrandPageMeta, host: string, brand: str
         "@type": "SoftwareApplication",
         name: brand,
         applicationCategory: "BusinessApplication",
+        applicationSubCategory: "Point of sale untuk agen kirim paket",
         operatingSystem: "Web, Windows, macOS, Android",
         description: meta.description,
         url: `${origin}/`,
+        image: `${origin}/og-geraiexpress.png`,
+        inLanguage: "id-ID",
+        // Rp 0 is the standard plan as shown in the pricing block of this same page.
+        offers: { "@type": "Offer", price: "0", priceCurrency: "IDR", url: `${origin}/biaya-dan-paket` },
+        featureList: ["Cek ongkir sembilan ekspedisi", "Terbit dan cetak resi thermal", "Kiriman COD dan Non-COD", "Paket massal Excel dan CSV", "Surat Jalan pickup kurir", "Meja Retur", "Rekonsiliasi kas loket per resi"],
         publisher: { "@id": `${origin}/#organization` },
       },
     )
   } else {
     graph.push({
+      "@type": meta.type ?? "WebPage",
+      "@id": canonical,
+      url: canonical,
+      name: meta.crumb,
+      description: meta.description,
+      inLanguage: "id-ID",
+      isPartOf: { "@id": `${origin}/#website` },
+      publisher: { "@id": `${origin}/#organization` },
+      ...(meta.updated ? { dateModified: meta.updated } : {}),
+    }, {
       "@type": "BreadcrumbList",
       itemListElement: [
         { "@type": "ListItem", position: 1, name: "Beranda", item: `${origin}/` },
@@ -303,15 +353,16 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" co
 <meta property="og:image:alt" content="${e(o.meta.ogAlt)}">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">${buildJsonLd(o.path, o.meta, o.host, brand, l)}</script>
-<style>${BRAND_CSS}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
+<style>${BRAND_CSS}${STREET_CSS}</style></head><body${o.path === "/" ? ' data-home="1"' : ""}>
+${WORDMARK_SYMBOL}
 <a class="skip" href="#konten-utama">Langsung ke isi utama</a>
 <header class="hdr"><div class="wrap top">
-<a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda"><img src="/logo.svg" alt="" width="44" height="26"><span class="brand-txt"><span class="brand-name">${e(brand)}</span><span class="brand-by">by Mengantar</span></span></a>
-<nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${o.path === h ? ' aria-current="page"' : ""}>${e(t)}</a>`).join("")}</nav>
+<a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(28)}<span class="brand-by">by Mengantar</span></a>
+<nav class="dnav" aria-label="Menu utama">${PRIMARY_NAV.map(([h, t]) => `<a href="${h}"${o.path === h ? ' aria-current="page"' : ""}>${e(t)}</a>`).join("")}<details class="dmore"><summary>Lainnya</summary><div>${MORE_NAV.map(([h, t]) => `<a href="${h}"${o.path === h ? ' aria-current="page"' : ""}>${e(t)}</a>`).join("")}</div></details></nav>
 <div class="hact">
 <a class="login-lk" href="${e(o.appOrigin)}/masuk">Masuk</a>
-<a class="cta sm" href="${e(o.appOrigin)}/daftar">Daftar Gerai</a>
-<a class="hround acct" href="${e(o.appOrigin)}/masuk" aria-label="Masuk ke Beranda" title="Masuk"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="6.6" r="3.1" stroke="currentColor" stroke-width="1.65"/><path d="M4.4 16.4C5.1 13.7 7.25 12.1 10 12.1C12.75 12.1 14.9 13.7 15.6 16.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg></a>
+<a class="cta sm" href="${e(o.appOrigin)}/daftar">Daftar<span> Gerai</span></a>
+<a class="hround acct" href="${e(o.appOrigin)}/masuk" aria-label="Masuk" title="Masuk"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><circle cx="10" cy="6.6" r="3.1" stroke="currentColor" stroke-width="1.65"/><path d="M4.4 16.4C5.1 13.7 7.25 12.1 10 12.1C12.75 12.1 14.9 13.7 15.6 16.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round"/></svg></a>
 <button type="button" id="mnav-btn" class="hround burger" aria-label="Buka menu navigasi" aria-expanded="false" aria-controls="mnav"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path class="bar bar-t" d="M4 7H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/><path class="bar bar-b" d="M4 13H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></svg></button>
 <a class="hround nojs-menu" href="#peta-situs" aria-label="Lihat semua halaman"><svg viewBox="0 0 20 20" fill="none" aria-hidden="true"><path d="M4 7H16M4 13H16" stroke="currentColor" stroke-width="1.7" stroke-linecap="square"/></svg></a>
 </div>
@@ -319,34 +370,39 @@ ${o.noindex ? '<meta name="robots" content="noindex">' : '<meta name="robots" co
 <div id="mnav-dim" class="mnav-dim" aria-hidden="true"></div>
 <nav id="mnav" class="mnav" aria-label="Menu navigasi" inert>
 <ul>${MENU_ROWS.map(([h, t, hint]) => `<li><a href="${h}"${o.path === h ? ' aria-current="page"' : ""}><span class="r-t"><span class="r-l">${e(t)}</span><span class="r-h">${e(hint)}</span></span><span class="r-m" aria-hidden="true"></span></a></li>`).join("")}</ul>
-<div class="mnav-foot"><a class="cta" href="${e(o.appOrigin)}/daftar">Daftar Gerai <span aria-hidden="true">→</span></a><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">Sudah terdaftar? <b>Masuk ke Beranda</b></a></div>
+<div class="mnav-more">${MORE_NAV.map(([h, t]) => `<a href="${h}"${o.path === h ? ' aria-current="page"' : ""}>${e(t)}</a>`).join("")}</div>
+<div class="mnav-foot"><a class="cta" href="${e(o.appOrigin)}/daftar">Daftar Gerai</a><a class="mnav-sec" href="${e(o.appOrigin)}/masuk">Masuk</a></div>
 </nav>
 ${breadcrumbHtml}
 <main id="konten-utama">${o.body}</main>
-<footer class="ftr"><div class="wrap">
+<footer class="ftr"><svg class="awn" width="100%" height="30" aria-hidden="true"><defs><pattern id="awn-p" width="96" height="30" patternUnits="userSpaceOnUse"><path d="M0 0h48v14a24 14 0 0 1-48 0z" fill="#2e47ba"/><path d="M48 0h48v14a24 14 0 0 1-48 0z" fill="#fff"/></pattern></defs><rect width="100%" height="30" fill="url(#awn-p)"/></svg>
+<div class="wrap">
 <div class="fgrid">
-<div class="fbrand"><a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda"><img src="/logo.svg" alt="" width="38" height="22"><span class="brand-txt"><span class="brand-name">${e(brand)}</span><span class="brand-by">by Mengantar</span></span></a>
-<p class="fbrand-p">Perangkat lunak meja kasir, cetak resi thermal, dan rekonsiliasi saldo multi-ekspedisi untuk loket dan toko di seluruh Indonesia.</p></div>
-<nav class="fcol" id="peta-situs" aria-labelledby="ft-produk"><h3 id="ft-produk">Produk &amp; Panduan</h3><ul>
-<li><a href="/fitur">Fitur Meja Kasir</a></li>
-<li><a href="/ekspedisi">Daftar Ekspedisi &amp; Kargo</a></li>
-<li><a href="/cara-kerja">Cara Kerja &amp; Peralatan</a></li>
-<li><a href="/biaya-dan-paket">Biaya &amp; Skema Mitra</a></li>
-<li><a href="/simulasi-kasir">Simulasi Kasir Tanpa Login</a></li>
-<li><a href="/panduan">Panduan Pakai Aplikasi</a></li>
+<div class="fbrand"><a class="brand" href="/" aria-label="${e(brand)}, by Mengantar, ke beranda">${wordmark(40)}<span class="brand-by">by Mengantar</span></a>
+<p class="fbrand-p">Aplikasi kasir untuk toko yang membuka loket kirim paket, sembilan ekspedisi dari satu meja.</p></div>
+<nav class="fcol" id="peta-situs" aria-labelledby="ft-produk"><h2 id="ft-produk">Aplikasi</h2><ul>
+<li><a href="/fitur">Fitur</a></li>
+<li><a href="/ekspedisi">Ekspedisi &amp; Kargo</a></li>
+<li><a href="/biaya-dan-paket">Biaya &amp; Paket</a></li>
+<li><a href="/simulasi-kasir">Simulasi Kasir</a></li>
 </ul></nav>
-<nav class="fcol" aria-labelledby="ft-bantuan"><h3 id="ft-bantuan">Bantuan &amp; Legal</h3><ul>
-<li><a href="/tanya-jawab">Tanya Jawab Calon Mitra</a></li>
+<nav class="fcol" aria-labelledby="ft-mitra"><h2 id="ft-mitra">Jadi Mitra</h2><ul>
+<li><a href="/cara-kerja">Cara Kerja</a></li>
+<li><a href="/jenis-usaha">Jenis Usaha</a></li>
+<li><a href="${e(o.appOrigin)}/daftar">Daftar Gerai</a></li>
+<li><a href="${e(o.appOrigin)}/masuk">Masuk</a></li>
+</ul></nav>
+<nav class="fcol" aria-labelledby="ft-bantuan"><h2 id="ft-bantuan">Bantuan</h2><ul>
+<li><a href="/panduan">Panduan Pakai</a></li>
+<li><a href="/tanya-jawab">Tanya Jawab</a></li>
 <li><a href="/hubungi-kami">Hubungi Kami</a></li>
-<li><a href="/ketentuan">Ketentuan Layanan</a></li>
-<li><a href="/privasi">Kebijakan Privasi (UU PDP)</a></li>
-<li><a href="${e(o.appOrigin)}/daftar">Daftar Gerai Baru</a></li>
-<li><a href="${e(o.appOrigin)}/masuk">Masuk Mitra Terdaftar</a></li>
+<li><a href="/tentang-kami">Tentang Kami</a></li>
 </ul></nav>
 </div>
 <div class="flegal">
-${legalLines.length ? `<p style="margin:0">${legalLines.map(e).join(" · ")}</p>` : ""}
-<p style="margin:0">© ${new Date().getUTCFullYear()} ${e(brand)}. Jaringan agen kirim paket multi-ekspedisi.</p>
+<p>© ${new Date().getUTCFullYear()} ${e(brand)}</p>
+<nav aria-label="Legal"><a href="/ketentuan">Ketentuan Layanan</a><a href="/privasi">Kebijakan Privasi</a><a href="/hubungi-kami#pengaduan">Pengaduan Konsumen</a></nav>
+${legalLines.length ? `<p class="fco">${legalLines.map(e).join(" · ")}</p>` : ""}
 </div>
 </div></footer>${SHELL_SCRIPT}${o.script ?? ""}</body></html>`
 }
