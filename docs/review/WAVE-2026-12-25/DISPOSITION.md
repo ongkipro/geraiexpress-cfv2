@@ -105,3 +105,16 @@ No P1 or P2. Reviewer: another model family than the implementer.
 
 Not reviewed by the second family: these three fixes, the later vault steps and the route split of TASK-820 and TASK-821
 (moves, checked by the whole test suite), and TASK-823 (written by the reviewer's family, compared line by line by the implementer).
+
+## 12. After the staging release (`9aa9bc14`..`e398dc25` and `6d648f4f`, TASK-825 to TASK-827)
+
+Reviewer: another model family than the implementer. No finding in the vault split (TASK-827) or the console pages (TASK-825).
+CHANGES_REQUIRED for the test tools:
+
+| # | Sev | Finding | Disposition |
+|---|---|---|---|
+| 1 | P2 | The route fixture counted as red also when the scan no longer caught the injected route | Fixed: it matches the injected route by name; with the rule switched off the fixture run fails |
+| 2 | P3 | The unit fixture could count as red without its assertion running | Fixed: it matches the failed assertion |
+| 3 | P3 | One flush in the contacts test could join a running one and miss a newer row | Fixed: it asks until no due row waits |
+
+The three fixes were not reviewed again.
