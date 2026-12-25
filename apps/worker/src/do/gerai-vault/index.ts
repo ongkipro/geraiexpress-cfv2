@@ -2695,8 +2695,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async ticketCounts(tenantId: string): Promise<VaultResult<{ perlu_dibalas: number; diproses: number; selesai: number } & ReturnType<typeof ticketHealth>>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const c = ticketCounts(this.ctx.storage.sql)
-    return { ok: true, value: { perlu_dibalas: c.perlu_dibalas, diproses: c.diproses, selesai: c.selesai, ...ticketHealth(this.ctx.storage.sql) } }
+    const sql = this.ctx.storage.sql
+    const c = ticketCounts(sql)
+    return { ok: true, value: { perlu_dibalas: c.perlu_dibalas, diproses: c.diproses, selesai: c.selesai, ...ticketHealth(sql, Boolean(readConnection(sql)?.encrypted_api_key)) } }
   }
 
   /**

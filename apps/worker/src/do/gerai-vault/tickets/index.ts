@@ -256,13 +256,18 @@ export function ticketCounts(sql: SqlStorage): TicketCounts {
   return { perlu_dibalas: r.r ?? 0, diproses: r.d ?? 0, selesai: r.s ?? 0, semua: r.a }
 }
 
-/** Whether the mirror can be trusted, and what is waiting: states, counts and times only (spec 04 §4.6). */
-export function ticketHealth(sql: SqlStorage): { syncState: SyncState; syncedAt: number | null; oldestWaitingAt: number | null; claimsOpen: number } {
+/**
+ * Whether the mirror can be trusted, and what is waiting: states, counts and times only (spec 04 §4.6). `key_missing`
+ * follows the stored key itself: the row only knows what the last walk found, and nothing walks between the moment the
+ * key is saved and the next time the gerai opens Tiket (or when it never opened it).
+ */
+export function ticketHealth(sql: SqlStorage, hasKey: boolean): { syncState: SyncState; syncedAt: number | null; oldestWaitingAt: number | null; claimsOpen: number } {
   const s = readSync(sql)
+  const syncState = !hasKey ? "key_missing" : s.state === "key_missing" ? "ok" : s.state
   const r = sql
     .exec<{ waiting: number | null; claims: number | null }>(`SELECT MIN(CASE WHEN status = 'Replied' THEN COALESCE(last_reply_at, updated_at) END) AS waiting, SUM(${TICKET_CLAIM_OPEN_SQL}) AS claims FROM mengantar_tickets`)
     .one()
-  return { syncState: s.state, syncedAt: s.last_ok_at, oldestWaitingAt: r.waiting, claimsOpen: r.claims ?? 0 }
+  return { syncState, syncedAt: s.last_ok_at, oldestWaitingAt: r.waiting, claimsOpen: r.claims ?? 0 }
 }
 
 export const ticketBadge = (sql: SqlStorage): number => sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM mengantar_tickets WHERE status = 'Replied'").one().n

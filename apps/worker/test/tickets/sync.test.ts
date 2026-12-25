@@ -277,10 +277,18 @@ describe("isolation and Super Admin", () => {
     expect(ok).toMatchObject({ syncState: "ok", diproses: 2, claimsOpen: 1, oldestWaitingAt: null })
     expect(ok.syncedAt).toEqual(expect.any(Number))
     // A later failure keeps the figures and the time of the last good read.
-    for (const state of ["forbidden", "key_missing", "failed"]) {
-      await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE ticket_sync SET state = ? WHERE id = 1", state))
+    const run = (q: string, ...b: unknown[]) => runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec(q, ...b))
+    for (const state of ["forbidden", "failed"]) {
+      await run("UPDATE ticket_sync SET state = ? WHERE id = 1", state)
       expect(await read(), state).toEqual({ ...ok, syncState: state })
     }
+    // `key_missing` is what the last walk found. The key was saved since: the card must not still ask for it.
+    await run("UPDATE ticket_sync SET state = 'key_missing' WHERE id = 1")
+    expect(await read()).toEqual({ ...ok, syncState: "ok" })
+    // The other way round: no key, whatever the last walk said.
+    await run("UPDATE ticket_sync SET state = 'ok' WHERE id = 1")
+    await run("UPDATE mengantar_connections SET encrypted_api_key = NULL")
+    expect(await read()).toEqual({ ...ok, syncState: "key_missing" })
     expect(mockTicketCalls.list).toBe(1)
     expect((await ownerGet("/gerai/tiketsinkron/tickets", t.cookie)).status).toBe(401)
   })
