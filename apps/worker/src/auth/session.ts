@@ -97,6 +97,11 @@ export async function deviceKnown(db: D1Database, userId: string, device: Device
   return (await db.prepare("SELECT 1 FROM known_devices WHERE user_id = ? AND device_hash = ?").bind(userId, device.hash).first()) !== null
 }
 
+/** The same question before the account is proven, by address: one query, the same for an address without an account. */
+export async function deviceKnownAt(db: D1Database, email: string, device: DeviceInput): Promise<boolean> {
+  return (await db.prepare("SELECT 1 FROM known_devices k JOIN users u ON u.id = k.user_id WHERE u.email = ? AND k.device_hash = ?").bind(email, device.hash).first()) !== null
+}
+
 /** Sign-in: stores the device, or renews the last use of a known one (deleted 12 months after it, spec 05 §2). */
 export function deviceSeen(db: D1Database, userId: string, deviceHash: string, now: number): D1PreparedStatement {
   return db

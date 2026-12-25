@@ -209,7 +209,7 @@ describe("an account that changes between the mail and the code", () => {
     expect(await refusal(verify(c1.codeId, c1.code, T0 + 2))).toEqual(INVALID)
 
     const c2 = await sent("kode-ganti@contoh.test", T0 + 3)
-    await requestPasswordReset(env, { email: "kode-ganti@contoh.test", ipHash: ip(), origin: APP, now: T0 + 4 })
+    await requestPasswordReset(env, { email: "kode-ganti@contoh.test", ipHash: ip(), device: device(), origin: APP, now: T0 + 4 })
     const mail = await env.DB.prepare("SELECT payload_encrypted FROM email_outbox WHERE template_id = 'password_reset' AND to_email_hash = ?").bind(await hashOf("kode-ganti@contoh.test")).first<{ payload_encrypted: string }>()
     const { link } = JSON.parse(await decryptString(env.KEK_SECRET, mail!.payload_encrypted, "email")) as { link: string }
     await resetPassword(env, { token: link.split("/atur-sandi#")[1], password: PASSWORD, now: T0 + 5 })
@@ -423,17 +423,18 @@ describe("guessing", () => {
   it("code and password limits do not touch each other", async () => {
     const email = "kode-pisah@contoh.test"
     const u = await appUser(email)
-    const pw = (password: string, now = T0) => login(env, { email, password, ctx: "app", ipHash: ip(), device: device(), origin: APP, now })
+    const pw = (password: string, now = T0, d = "dev-lain") => login(env, { email, password, ctx: "app", ipHash: ip(), device: device(d), origin: APP, now })
     for (let i = 0; i < 11; i++) await pw("salah-sekali-1").catch(() => undefined)
     expect((await refusal(pw(PASSWORD))).status).toBe(429)
     const c = await sent(email)
     expect((await verify(c.codeId, c.code)).userId).toBe(u.id)
-    expect((await refusal(pw(PASSWORD))).status).toBe(429) // a code sign-in does not open the password again
+    expect((await refusal(pw(PASSWORD))).status).toBe(429) // a code sign-in does not open the password again elsewhere
+    expect((await pw(PASSWORD, T0, "dev-1")).userId).toBe(u.id) // only in the browser that is known now
 
     await guess(email, 5, T0 + 16 * MIN)
     expect((await refusal(ask(email, T0 + 16 * MIN))).status).toBe(429)
     expect((await pw(PASSWORD, T0 + 16 * MIN)).userId).toBe(u.id)
-    await requestPasswordReset(env, { email, ipHash: ip(), origin: APP, now: T0 + 16 * MIN })
+    await requestPasswordReset(env, { email, ipHash: ip(), device: device(), origin: APP, now: T0 + 16 * MIN })
     expect(await count("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'password_reset' AND to_email_hash = ?", await hashOf(email))).toBe(1)
   })
 
@@ -500,7 +501,7 @@ describe("sending", () => {
   it("a reset link is limited to 10 per address in 24 hours, with the real wait", async () => {
     const email = "kode-tautan@contoh.test"
     await appUser(email)
-    const reset = (now: number) => requestPasswordReset(env, { email, ipHash: ip(), origin: APP, now })
+    const reset = (now: number) => requestPasswordReset(env, { email, ipHash: ip(), device: device(), origin: APP, now })
     for (let i = 0; i < 10; i++) await reset(T0 + i * 15 * MIN)
     expect(await refusal(reset(T0 + 4 * HOUR))).toEqual({ status: 429, code: "TOO_MANY_ATTEMPTS", message: "Terlalu banyak permintaan tautan. Coba lagi dalam 20 jam." })
     expect(await count("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'password_reset' AND to_email_hash = ?", await hashOf(email))).toBe(10)
