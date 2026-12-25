@@ -269,6 +269,23 @@ describe("a batch known as paid is only read back (F3)", () => {
     await neverPaysAgain(t, b)
   })
 
+  it("paid evidence a poll records while the payment still runs is kept when its answer is lost", async () => {
+    const t = await checkoutGerai("lunasbalapan")
+    const [, b] = await heldPair(t)
+    // The poll runs inside the same object, so the mark is written there while the call is out.
+    let storage!: DurableObjectStorage
+    let marked = 0
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => void (storage = st.storage))
+    vi.spyOn(MengantarPublicClient.prototype, "payUnpaid").mockImplementationOnce(async () => {
+      mockSeller.payUnpaidCalls++
+      marked = storage.sql.exec("UPDATE dispatch_journal SET result_json = '{\"accepted\":true}' WHERE op = 'pay_unpaid' AND state = 'in_flight'").rowsWritten
+      throw Object.assign(new Error("timeout"), { ambiguous: true })
+    })
+    expect((await pay(t, b)).status).toBe(409)
+    expect(marked).toBeGreaterThan(0)
+    await neverPaysAgain(t, b)
+  })
+
   it("a run Mengantar reports as failed midway proves nothing for the rest: once read back unpaid, it is paid again", async () => {
     const t = await checkoutGerai("lunasseparuh")
     const [a, b] = await heldPair(t)
@@ -294,5 +311,79 @@ describe("a batch known as paid is only read back (F3)", () => {
     expect(await ship(t, a)).toMatchObject({ dispatch_state: "issued" })
     expect(await ship(t, b)).toMatchObject({ dispatch_state: "issued" })
     expect(mockSeller.payUnpaidCalls).toBe(2)
+  })
+
+  /** The run stops midway: A is paid, B is not and cannot be read at that moment. One open attempt, journaled on A. */
+  const halfway = async (t: T) => {
+    const [a, b] = await heldPair(t)
+    const { batch_id, ORDER_ID } = orderOf(b)
+    orderOf(b).batch_id = "other-batch"
+    mockFaults.payUnpaid = "failed_after_pay"
+    mockFaults.readBackFailFor = new Set([ORDER_ID])
+    expect(await pay(t, a)).toMatchObject({ state: "issued" })
+    orderOf(b).batch_id = batch_id
+    delete mockFaults.readBackFailFor
+    expect(await cause(t, b)).toBe("unknown")
+    return [a, b] as const
+  }
+
+  it("a run that failed midway through the paid INV: the timer pays the other one once it reads back unpaid", async () => {
+    const t = await checkoutGerai("lunasseparuhjam")
+    const [, b] = await halfway(t)
+    await rich(t)
+    for (let i = 0; i < 2; i++) {
+      await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
+      await t.vault.recoverUnpaid(t.tenantId)
+    }
+    expect(await ship(t, b)).toMatchObject({ dispatch_state: "issued" })
+    expect(mockSeller.payUnpaidCalls).toBe(2)
+  })
+
+  it("a run that failed midway, then clicks on the unpaid INV: never told that its payment was received, and the timer frees it", async () => {
+    const t = await checkoutGerai("lunasseparuhklik")
+    const [, b] = await halfway(t)
+    expect(await pay(t, b)).toMatchObject({ code: "STILL_UNPAID" })
+    expect(await cause(t, b)).toBe("unknown")
+    await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
+    await t.vault.recoverUnpaid(t.tenantId)
+    await t.vault.recoverUnpaid(t.tenantId)
+    expect(await ship(t, b)).toMatchObject({ dispatch_state: "issued" })
+    expect(mockSeller.payUnpaidCalls).toBe(2)
+  })
+
+  it("the later read-back of a run that failed midway keeps its meaning when it finds the AWB", async () => {
+    const t = await checkoutGerai("lunasseparuhawb")
+    const [a, b] = await heldPair(t)
+    orderOf(b).batch_id = "other-batch"
+    mockFaults.payUnpaid = "failed_after_pay"
+    mockFaults.readBackFailFor = new Set([orderOf(a).ORDER_ID, orderOf(b).ORDER_ID])
+    expect(await pay(t, a)).toMatchObject({ code: "STILL_UNPAID" })
+    // A reads back with its AWB, B still does not answer.
+    mockFaults.readBackFailFor = new Set([orderOf(b).ORDER_ID])
+    expect(await pay(t, a)).toMatchObject({ state: "issued" })
+    expect(await cause(t, b)).toBe("unknown")
+    delete mockFaults.readBackFailFor
+    orderOf(b).batch_id = orderOf(a).batch_id
+    for (let i = 0; i < 2; i++) {
+      await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
+      await t.vault.recoverUnpaid(t.tenantId)
+    }
+    expect(await ship(t, b)).toMatchObject({ dispatch_state: "issued" })
+    expect(mockSeller.payUnpaidCalls).toBe(2)
+  })
+
+  it.each([["readable", false], ["unreadable", true]])("the AWB of a COD INV proves no payment: the Non-COD one (%s) is not marked as paid", async (name, unread) => {
+    const t = await checkoutGerai(`lunascod${name}`)
+    const [a, b] = await heldPair(t)
+    await lost(t, b)
+    await sql(t, "UPDATE shipments SET cod_fee_mode = 'buyer_bears_fee' WHERE slug = ?", a)
+    Object.assign(orderOf(a), { cnote_no: "JT9999001007", status: "PENDING PICKUP" })
+    if (unread) mockFaults.readBackFailFor = new Set([orderOf(b).ORDER_ID])
+    await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
+    await sql(t, "UPDATE mengantar_connections SET synced_balance_idr = 0")
+    await t.vault.recoverUnpaid(t.tenantId)
+    expect(await ship(t, a)).toMatchObject({ dispatch_state: "issued" })
+    expect(await cause(t, b)).toBe(unread ? "unknown" : "balance")
+    expect(mockSeller.payUnpaidCalls).toBe(1)
   })
 })
