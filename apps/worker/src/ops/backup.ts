@@ -1,5 +1,5 @@
 // Ops endpoints for backups (TASK-603, owner host, Bearer OPS_TOKEN): `POST /internal/ops/backup-export` runs the
-// daily export now (drill / before a release), `POST /internal/ops/backup-restore` restores one backup into an EMPTY
+// daily export now (drill / before a release; repeat until `complete`), `POST /internal/ops/backup-restore` restores one backup into an EMPTY
 // scratch object and returns both checksums. A scratch object is never routed by any host. `POST /internal/ops/media-copy`
 // runs one batch of the daily copy to the second bucket; `POST /internal/ops/media-restore` copies missing files back.
 import { timingSafeEqualStr } from "../crypto"

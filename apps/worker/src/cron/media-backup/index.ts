@@ -13,7 +13,7 @@ export const COPY_BATCH = 500
 /** Shorter than the five-minute cron, so two scheduled runs do not overlap. */
 const RUN_MS = 4 * 60_000
 const DAY = 86_400_000
-/** 02:30 WIB: the export cron starts at 02:00 WIB and is cut off after 15 minutes at the latest. */
+/** 02:30 WIB: the exports start at 02:00 WIB. One written after the day's last copy is copied the next day. */
 const START_MS = 19.5 * 3600_000
 
 export interface CopyReport { copied: number; existing: number; failed: number; complete: boolean }

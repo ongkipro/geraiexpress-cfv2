@@ -21,7 +21,7 @@ import { consumeBulkBatch, type BulkMessage } from "./bulk/service"
 import { handleMinisite } from "./minisite"
 import { handleBrand } from "./brand"
 import { handleApiV1 } from "./api-v1"
-import { exportAll } from "./cron/backup"
+import { exportIfDue } from "./cron/backup"
 import { copyIfDue } from "./cron/media-backup"
 import { pruneExpired } from "./cron/prune"
 import { handleBackupOps } from "./ops/backup"
@@ -145,8 +145,6 @@ export default {
     // Custom domains (spec 11 §5, §7): status poll every 10 min; daily reaper + quota check at 02:00 WIB.
     if (controller.cron === "*/5 * * * *" && new Date(controller.scheduledTime).getUTCMinutes() % 10 === 0) ctx.waitUntil(pollHosts(env, Date.now(), probeFetch).then(() => undefined))
     if (controller.cron === "0 19 * * *") ctx.waitUntil(reapHosts(env, Date.now()).then(() => checkQuota(env, Date.now())).then(() => undefined))
-    // Daily per-object export to R2 (TASK-603, ADR-0006 §7).
-    if (controller.cron === "0 19 * * *") ctx.waitUntil(exportAll(env, Date.now()).then(() => undefined))
     // TASK-739: Mengantar's public base discount per service (reference for Super Admin; alerts on a change).
     if (controller.cron === "0 19 * * *") ctx.waitUntil(refreshBaseDiscounts(env, Date.now()).then(() => undefined))
     // DEC-271: Mengantar's verification outcome for every Partner-registered seller.
@@ -158,6 +156,8 @@ export default {
     if (controller.cron === "*/5 * * * *") {
       ctx.waitUntil(dispatchDue(env).then(() => undefined))
       ctx.waitUntil(runChecks(env).then(() => undefined))
+      // Daily per-object export to R2 (TASK-603, ADR-0006 §7): from 02:00 WIB, one bounded run per tick until all are done.
+      ctx.waitUntil(exportIfDue(env, controller.scheduledTime).then(() => undefined))
       // Second copy of media and exports: from 02:30 WIB, one bounded batch per tick until the day is complete.
       ctx.waitUntil(copyIfDue(env, Date.now()).then(() => undefined))
       ctx.waitUntil(runDiscountVerifier(env, Date.now()).then(() => undefined))
