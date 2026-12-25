@@ -94,3 +94,18 @@ export function volumetricMathText(d: Dimensions, divisor: VolumetricDivisor): s
 export function isWeightInBounds(gram: number): boolean {
   return Number.isSafeInteger(gram) && gram >= MIN_WEIGHT_GRAM && gram <= MAX_WEIGHT_GRAM
 }
+
+/**
+ * Non-blocking advisory note when `billableWeightGram` exceeds Mengantar's published help-centre limit
+ * (`advisoryMaxWeightGram`, help articles 5387484 & 5502313, read 2026-12-25). Compares against billable weight
+ * (`max(actual, volumetric)`, the same gram basis used by the hard `max_weight_gram` check) because help article
+ * 5387484 states couriers apply the greater of actual mass and volumetric weight before enforcing weight limits.
+ * Returns `null` when no limit is published or the parcel is at or below the limit.
+ */
+export function weightAdvisoryMessage(billableWeightGram: number, advisoryMaxWeightGram: number | null): string | null {
+  if (advisoryMaxWeightGram === null) return null
+  assertInt("billableWeightGram", billableWeightGram, 1)
+  assertInt("advisoryMaxWeightGram", advisoryMaxWeightGram, 1)
+  if (billableWeightGram <= advisoryMaxWeightGram) return null
+  return `Panduan Mengantar: maksimal ${formatKg(advisoryMaxWeightGram)} untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.`
+}

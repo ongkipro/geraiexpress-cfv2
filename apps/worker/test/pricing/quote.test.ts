@@ -32,7 +32,7 @@ async function geraiWithOutlet(slug: string) {
   return t
 }
 
-type Card = { serviceCode: string; available: boolean; unavailableReason: string | null; publishShippingIdr: number; codFeeIdr: number; counterDueIdr: number; codCollectionTotalIdr: number; senderCodPayableIdr: number; providerNetShippingIdr?: number; estimatedProfitIdr?: number }
+type Card = { serviceCode: string; available: boolean; unavailableReason: string | null; advisoryMaxWeightGram?: number | null; weightAdvisory?: string | null; publishShippingIdr: number; codFeeIdr: number; counterDueIdr: number; codCollectionTotalIdr: number; senderCodPayableIdr: number; providerNetShippingIdr?: number; estimatedProfitIdr?: number }
 const quote = async (cookie: string, b: Record<string, unknown>) => {
   const r = await appPost("/quotes", cookie, { destinationAreaId: DEST, weightGram: 1000, ...b })
   return { status: r.status, body: (await r.json()) as { data: { cards: Card[]; medals: Record<string, string | null> }; error?: { code: string; message: string } } }
@@ -65,7 +65,7 @@ describe("five collection modes (mock: JT publish 12.500, 20 % discount → N 10
     const row = (codFee: number) => ({ unsupported: false, unsupportedCod: false, unsupportedPickup: false, price: 12000, discount: 2400, discountPercent: 20, codFee, estimatedPrice: 12000 + codFee, estimatedSpecialPrice: 9600 + codFee, cargoPrice: null, cargoDiscount: null, cargoEstimatedPrice: null, cargoEstimatedSpecialPrice: null, minimumWeightCargo: null, eta: "2 - 3 hari" })
     const p = priceOf("regular", row(5560))!
     expect(p).toMatchObject({ P: 12000, N: 9600, F: 5560, observedBps: 2000 })
-    const c = buildCard({ serviceCode: "JT", courierCode: "JT", courierName: "J&T", name: "J&T", serviceClass: "regular", billableWeightGram: 1000, providerWeightKg: 1, eta: null, dropOffOnly: false, minipack: false, available: true, unavailableReason: null }, p, { originAreaId: ORIGIN, destinationAreaId: DEST, mode: "buyer_bears_fee", actualWeightGram: 1000, dims: null, codGoodsIdr: 150000, packingIdr: 3000, serviceFeeIdr: 0, promoIdr: 0, declaredValueIdr: 0, dangerousGoods: false }, 2000)
+    const c = buildCard({ serviceCode: "JT", courierCode: "JT", courierName: "J&T", name: "J&T", serviceClass: "regular", billableWeightGram: 1000, providerWeightKg: 1, advisoryMaxWeightGram: 50_000, weightAdvisory: null, eta: null, dropOffOnly: false, minipack: false, available: true, unavailableReason: null }, p, { originAreaId: ORIGIN, destinationAreaId: DEST, mode: "buyer_bears_fee", actualWeightGram: 1000, dims: null, codGoodsIdr: 150000, packingIdr: 3000, serviceFeeIdr: 0, promoIdr: 0, declaredValueIdr: 0, dangerousGoods: false }, 2000)
     // spec 02 §3.4 worked example row `buyer_bears_fee`.
     expect(c.flow).toMatchObject({ counterDueIdr: 3000, codCollectionTotalIdr: 167560, expectedProviderCodCreditIdr: 152400, senderCodPayableIdr: 150000, outletMarginIdr: 5400 })
   })
@@ -138,7 +138,7 @@ describe("Lion Minipack (Mengantar 2.2.0, TASK-744)", () => {
   })
 
   it("eligibleServices: only lion within 300 g leaves the 1 kg minimum", () => {
-    const entry = (service_code: string) => ({ service_code, courier_code: service_code, courier_name: service_code, display_name: service_code, service_class: "regular", cod_supported: 1, rounding_tolerance_gram: 300, min_weight_gram: null, max_weight_gram: null, min_cod_idr: null, max_cod_idr: null, min_goods_value_idr: null, max_goods_value_idr: null, dg_supported: 0, booking_eco: 0 }) as unknown as Parameters<typeof eligibleServices>[0][number]
+    const entry = (service_code: string) => ({ service_code, courier_code: service_code, courier_name: service_code, display_name: service_code, service_class: "regular", cod_supported: 1, rounding_tolerance_gram: 300, min_weight_gram: null, max_weight_gram: null, advisory_max_weight_gram: null, min_cod_idr: null, max_cod_idr: null, min_goods_value_idr: null, max_goods_value_idr: null, dg_supported: 0, booking_eco: 0 }) as unknown as Parameters<typeof eligibleServices>[0][number]
     const input = { mode: "none", actualWeightGram: 300, dims: null, dangerousGoods: false, declaredValueIdr: 0 } as unknown as Parameters<typeof eligibleServices>[2]
     const kg = Object.fromEntries(eligibleServices([entry("lion"), entry("JT")], new Set(), input, true).map((s) => [s.entry.service_code, s.weightKg]))
     expect(kg).toEqual({ lion: 0.3, JT: 1 })
@@ -226,5 +226,138 @@ describe("a seller key Mengantar no longer takes", () => {
     await expect(runQuote(env, t.tenantId, parseQuoteInput(area, ORIGIN), Date.now(), { publicPage: true })).rejects.toMatchObject({ code: "PROVIDER_UNAVAILABLE" })
     await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE mengantar_connections SET onboarding_state = 'provider_restricted'"))
     expect((await quote(t.cookie, { mode: "none" })).body.error).toMatchObject({ code: "SELLER_RESTRICTED" })
+  })
+})
+
+describe("advisory weight limits (FACTS-11)", () => {
+  it("no note at the limit, note one gram above, NULL shows nothing, service stays selectable, hard limits still block", async () => {
+    const t = await geraiWithOutlet("kuotaadvis")
+    // At 50,000 g: JNE (advisory 50 kg) has no note; JT/pos/spx/anteraja still within 50 kg hard limit,
+    // while anteraja (advisory 30 kg vs hard 50 kg) warns non-blockingly and stays available.
+    const at50 = (await quote(t.cookie, { mode: "none", weightGram: 50_000, declaredValueIdr: 100_000 })).body.data.cards
+    expect(card(at50, "JNE")).toMatchObject({ available: true, unavailableReason: null, advisoryMaxWeightGram: 50_000, weightAdvisory: null })
+    expect(card(at50, "SiCepat")).toMatchObject({ available: true, advisoryMaxWeightGram: 50_000, weightAdvisory: null })
+    expect(card(at50, "Sap")).toMatchObject({ available: true, advisoryMaxWeightGram: 50_000, weightAdvisory: null })
+    expect(card(at50, "iDexpress")).toMatchObject({ available: true, advisoryMaxWeightGram: 50_000, weightAdvisory: null })
+    expect(card(at50, "SiCepatCargo")).toMatchObject({ available: true, advisoryMaxWeightGram: 50_000, weightAdvisory: null })
+    expect(card(at50, "anteraja")).toMatchObject({
+      available: true,
+      unavailableReason: null,
+      advisoryMaxWeightGram: 30_000,
+      weightAdvisory: "Panduan Mengantar: maksimal 30 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.",
+    })
+    expect(card(at50, "SapCargo")).toMatchObject({ available: true, advisoryMaxWeightGram: null, weightAdvisory: null })
+
+    // At 30,000 g: Anteraja and JNE Cargo have no note; one gram above (30,001 g) both warn and stay selectable.
+    const at30 = (await quote(t.cookie, { mode: "none", weightGram: 30_000, declaredValueIdr: 100_000 })).body.data.cards
+    expect(card(at30, "anteraja")).toMatchObject({ available: true, advisoryMaxWeightGram: 30_000, weightAdvisory: null })
+    expect(card(at30, "JNECargo")).toMatchObject({ available: true, advisoryMaxWeightGram: 30_000, weightAdvisory: null })
+
+    const over30 = (await quote(t.cookie, { mode: "none", weightGram: 30_001, declaredValueIdr: 100_000 })).body.data.cards
+    expect(card(over30, "anteraja")).toMatchObject({
+      available: true,
+      unavailableReason: null,
+      advisoryMaxWeightGram: 30_000,
+      weightAdvisory: "Panduan Mengantar: maksimal 30 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.",
+    })
+    expect(card(over30, "JNECargo")).toMatchObject({
+      available: true,
+      unavailableReason: null,
+      advisoryMaxWeightGram: 30_000,
+      weightAdvisory: "Panduan Mengantar: maksimal 30 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.",
+    })
+
+    // One gram above 50 kg (50,001 g): JNE/SiCepat/Sap/iDexpress/SiCepatCargo warn and remain selectable;
+    // hard API limits on JT/JTEco/anteraja/pos/spx still block with no advisory note; SapCargo (NULL) shows nothing.
+    const over50 = (await quote(t.cookie, { mode: "none", weightGram: 50_001, declaredValueIdr: 100_000 })).body.data.cards
+    for (const code of ["JNE", "SiCepat", "Sap", "iDexpress", "SiCepatCargo"]) {
+      expect(card(over50, code), code).toMatchObject({
+        available: true,
+        unavailableReason: null,
+        advisoryMaxWeightGram: 50_000,
+        weightAdvisory: "Panduan Mengantar: maksimal 50 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.",
+      })
+    }
+    for (const code of ["JT", "JTEco", "anteraja", "pos", "spx"]) {
+      expect(card(over50, code), code).toMatchObject({
+        available: false,
+        unavailableReason: "Maksimal 50 kg untuk layanan ini.",
+        weightAdvisory: null,
+      })
+    }
+    expect(card(over50, "SapCargo")).toMatchObject({ available: true, advisoryMaxWeightGram: null, weightAdvisory: null })
+    expect(card(over50, "iDexpressCargo")).toMatchObject({ available: true, advisoryMaxWeightGram: 70_000, weightAdvisory: null })
+
+    // iDexpressCargo: no note at 70,000 g, note one gram above (70,001 g).
+    const at70 = (await quote(t.cookie, { mode: "none", weightGram: 70_000 })).body.data.cards
+    expect(card(at70, "iDexpressCargo")).toMatchObject({ available: true, advisoryMaxWeightGram: 70_000, weightAdvisory: null })
+    const over70 = (await quote(t.cookie, { mode: "none", weightGram: 70_001 })).body.data.cards
+    expect(card(over70, "iDexpressCargo")).toMatchObject({
+      available: true,
+      advisoryMaxWeightGram: 70_000,
+      weightAdvisory: "Panduan Mengantar: maksimal 70 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.",
+    })
+
+    // Still selectable: freezing a warned service succeeds (201) and carries the advisory note.
+    const freeze = await appPost("/quotes/freeze", t.cookie, { destinationAreaId: DEST, weightGram: 50_001, mode: "none", serviceCode: "JNE" })
+    expect(freeze.status).toBe(201)
+    const frozen = ((await freeze.json()) as { data: { card: Card } }).data.card
+    expect(frozen).toMatchObject({
+      serviceCode: "JNE",
+      available: true,
+      advisoryMaxWeightGram: 50_000,
+      weightAdvisory: "Panduan Mengantar: maksimal 50 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.",
+    })
+  })
+
+  it("uses billable weight (max(actual, volumetric)), matching the hard limit basis (incl. Lion > 100 kg volumetric)", async () => {
+    const t = await geraiWithOutlet("kuotavol")
+    // 60 x 60 x 56 cm = 201,600 cm^3: /4000 (JNE) = 50,400 g (> 50 kg -> warns); /6000 (SiCepat) = 33,600 g (<= 50 kg -> no note);
+    // anteraja (/6000 = 33,600 g > 30 kg advisory, <= 50 kg hard -> warns and stays selectable).
+    const vol = (await quote(t.cookie, { mode: "none", weightGram: 10_000, lengthCm: 60, widthCm: 60, heightCm: 56, declaredValueIdr: 100_000 })).body.data.cards
+    expect(card(vol, "JNE")).toMatchObject({
+      available: true,
+      advisoryMaxWeightGram: 50_000,
+      weightAdvisory: "Panduan Mengantar: maksimal 50 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.",
+    })
+    expect(card(vol, "SiCepat")).toMatchObject({ available: true, advisoryMaxWeightGram: 50_000, weightAdvisory: null })
+    expect(card(vol, "anteraja")).toMatchObject({
+      available: true,
+      advisoryMaxWeightGram: 30_000,
+      weightAdvisory: "Panduan Mengantar: maksimal 30 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.",
+    })
+    // Lion: 100 kg at limit -> no note; 100 x 100 x 100 cm (/6000 = 166,667 g > 100 kg) -> warns and stays selectable.
+    const lionAt = (await quote(t.cookie, { mode: "none", weightGram: 100_000 })).body.data.cards
+    expect(card(lionAt, "lion")).toMatchObject({ available: true, advisoryMaxWeightGram: 100_000, weightAdvisory: null })
+    const lionOver = (await quote(t.cookie, { mode: "none", weightGram: 10_000, lengthCm: 100, widthCm: 100, heightCm: 100 })).body.data.cards
+    expect(card(lionOver, "lion")).toMatchObject({
+      available: true,
+      advisoryMaxWeightGram: 100_000,
+      weightAdvisory: "Panduan Mengantar: maksimal 100 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.",
+    })
+  })
+
+  it("Kasir sees the advisory note on quote and freeze, with zero cost, discount or margin fields", async () => {
+    const t = await geraiWithOutlet("kuotakasiradv")
+    const k = await appUser("kasir.advis@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    const r = await quote(k.cookie, { mode: "none", weightGram: 50_001 })
+    expect(r.status).toBe(200)
+    expect(ownerOnlyKeysIn(r.body)).toEqual([])
+    const jne = card(r.body.data.cards, "JNE")
+    expect(jne).toMatchObject({
+      available: true,
+      advisoryMaxWeightGram: 50_000,
+      weightAdvisory: "Panduan Mengantar: maksimal 50 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.",
+    })
+    expect(jne.providerNetShippingIdr).toBeUndefined()
+    expect(jne.estimatedProfitIdr).toBeUndefined()
+    const freeze = await appPost("/quotes/freeze", k.cookie, { destinationAreaId: DEST, weightGram: 50_001, mode: "none", serviceCode: "JNE" })
+    expect(freeze.status).toBe(201)
+    const frozenBody = await freeze.json()
+    expect(ownerOnlyKeysIn(frozenBody)).toEqual([])
   })
 })

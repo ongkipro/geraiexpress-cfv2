@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { billedKg, DEFAULT_WEIGHT_GRAM, formatKg, isWeightInBounds, kgToGram, providerWeightKg, rawWeightGram, unitMistake, volumetricMathText, volumetricWeightGram } from "../src/weight"
+import { billedKg, DEFAULT_WEIGHT_GRAM, formatKg, isWeightInBounds, kgToGram, providerWeightKg, rawWeightGram, unitMistake, volumetricMathText, volumetricWeightGram, weightAdvisoryMessage } from "../src/weight"
 
 describe("weight (spec 02 §1, DEC-215)", () => {
   it("default is 1000 g", () => expect(DEFAULT_WEIGHT_GRAM).toBe(1000))
@@ -54,5 +54,17 @@ describe("weight (spec 02 §1, DEC-215)", () => {
     expect(isWeightInBounds(1000.5)).toBe(false)
     expect(() => rawWeightGram(1000.5, null, 6000)).toThrow()
     expect(() => volumetricWeightGram({ lengthCm: 1, widthCm: 1, heightCm: 1 }, 5000 as 6000)).toThrow()
+  })
+
+  it("advisory weight warning (FACTS-11): no note at limit, note one gram above, NULL shows nothing", () => {
+    expect(weightAdvisoryMessage(50_000, 50_000)).toBeNull()
+    expect(weightAdvisoryMessage(50_001, 50_000)).toBe("Panduan Mengantar: maksimal 50 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.")
+    expect(weightAdvisoryMessage(30_000, 30_000)).toBeNull()
+    expect(weightAdvisoryMessage(30_001, 30_000)).toBe("Panduan Mengantar: maksimal 30 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.")
+    expect(weightAdvisoryMessage(70_000, 70_000)).toBeNull()
+    expect(weightAdvisoryMessage(70_001, 70_000)).toBe("Panduan Mengantar: maksimal 70 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.")
+    expect(weightAdvisoryMessage(100_000, 100_000)).toBeNull()
+    expect(weightAdvisoryMessage(100_001, 100_000)).toBe("Panduan Mengantar: maksimal 100 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.")
+    expect(weightAdvisoryMessage(80_000, null)).toBeNull()
   })
 })

@@ -101,6 +101,8 @@ const CardResponse = z.looseObject({
   serviceClass: z.enum(["regular", "cargo"]),
   billableWeightGram: z.number().int(),
   volumetricDivisor: z.union([z.literal(6000), z.literal(4000)]).describe("Volumetric weight in kg = L × W × H (cm) / this divisor"),
+  advisoryMaxWeightGram: z.number().int().nullable().describe("Mengantar help-centre weight limit in grams (null when unpublished); non-blocking advisory only"),
+  weightAdvisory: z.string().nullable().describe("Indonesian non-blocking warning when `available` and `billableWeightGram > advisoryMaxWeightGram`"),
   eta: z.string().nullable(),
   dropOffOnly: z.boolean().describe("The outlet chose to bring this courier's parcels to an agent; no pickup is booked"),
   minipack: z.boolean(),

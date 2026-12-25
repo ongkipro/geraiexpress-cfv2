@@ -3,7 +3,7 @@
 // courier minimum), provider net `N = estimatedSpecialPrice − codFee` (exact integer), observed discount per class,
 // effective cost at `min(assigned, observed)`, and the exact money flow per `cod_fee_mode`.
 import { computeFlow, effectiveCostIdr, observedBpsFromDiscount, type CodFeeMode } from "@gx/domain/money"
-import { providerWeightKg, rawWeightGram, type Dimensions, type VolumetricDivisor } from "@gx/domain/weight"
+import { providerWeightKg, rawWeightGram, weightAdvisoryMessage, type Dimensions, type VolumetricDivisor } from "@gx/domain/weight"
 import type { ObservedRate } from "../../do/gerai-vault"
 
 export const CARGO_RECOMMEND_GRAM = 5000
@@ -19,6 +19,8 @@ export interface CatalogEntry {
   rounding_tolerance_gram: number
   min_weight_gram: number | null
   max_weight_gram: number | null
+  /** FACTS-11 help-centre published limit (articles 5387484 & 5502313, read 2026-12-25): advisory only, never blocks. */
+  advisory_max_weight_gram: number | null
   /** DEC-238 courier limits (check-shipping-fee "Courier limits"); null = no limit of its own. */
   min_cod_idr: number | null
   max_cod_idr: number | null
@@ -132,6 +134,10 @@ export interface CardBase {
   serviceClass: "regular" | "cargo"
   billableWeightGram: number
   providerWeightKg: number
+  /** Help-centre advisory weight limit in grams (null when unpublished); never blocks selection. */
+  advisoryMaxWeightGram: number | null
+  /** Non-blocking Indonesian advisory shown when `available` and `billableWeightGram > advisoryMaxWeightGram`. */
+  weightAdvisory: string | null
   eta: string | null
   dropOffOnly: boolean
   /** Priced at the Lion Minipack rate: Lion cancels the parcel if it weighs more than 0.3 kg. */
@@ -144,7 +150,12 @@ export interface CardBase {
 export const MINIPACK_MAX_GRAM = 300
 
 /** Which services can be quoted for this request, and at which provider weight (cargo rules, mode, prefs). */
-export function eligibleServices(catalog: CatalogEntry[], disabledCouriers: Set<string>, input: QuoteInput, minipack = false): Array<{ entry: CatalogEntry; billable: number; weightKg: number; reason: string | null }> {
+export function eligibleServices(
+  catalog: CatalogEntry[],
+  disabledCouriers: Set<string>,
+  input: QuoteInput,
+  minipack = false,
+): Array<{ entry: CatalogEntry; billable: number; weightKg: number; reason: string | null; weightAdvisory: string | null }> {
   return catalog
     .filter((c) => !disabledCouriers.has(c.courier_code))
     .map((c) => {
@@ -161,7 +172,12 @@ export function eligibleServices(catalog: CatalogEntry[], disabledCouriers: Set<
       else if (c.max_weight_gram !== null && billable > c.max_weight_gram) reason = `Maksimal ${c.max_weight_gram / 1000} kg untuk layanan ini.`
       else if (nonCod && c.min_goods_value_idr !== null && input.declaredValueIdr < c.min_goods_value_idr) reason = `Isi Nilai Barang minimal ${rp(c.min_goods_value_idr)} untuk kurir ini.`
       else if (nonCod && c.max_goods_value_idr !== null && input.declaredValueIdr > c.max_goods_value_idr) reason = `Nilai Barang maksimal ${rp(c.max_goods_value_idr)} untuk kurir ini.`
-      return { entry: c, billable, weightKg, reason }
+      // FACTS-11: compare against the same `billable` gram basis (`max(actual, volumetric)`) that the hard
+      // `max_weight_gram` check uses — help article 5387484 states couriers take the greater of actual mass and
+      // volumetric weight before enforcing per-courier limits. Non-blocking: stays null when already blocked, when
+      // `advisory_max_weight_gram` is NULL, or when `billable <= advisory_max_weight_gram`.
+      const weightAdvisory = reason === null ? weightAdvisoryMessage(billable, c.advisory_max_weight_gram ?? null) : null
+      return { entry: c, billable, weightKg, reason, weightAdvisory }
     })
 }
 
