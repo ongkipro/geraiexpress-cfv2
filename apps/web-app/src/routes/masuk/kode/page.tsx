@@ -131,6 +131,7 @@ export function MasukKodePage() {
               error={fieldErrors.code}
               required
               otp
+              otpLength={DIGITS}
             />
           </>
         )}

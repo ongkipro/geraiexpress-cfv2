@@ -1,6 +1,7 @@
 // `Kendala & Klaim` (TASK-405, spec 04 §3): five sub-filters over this tenant's INVs, per-courier claim countdowns
 // (data in `@gx/domain/claims`), claim records with a ready-to-send packet, conflict notes, and the stuck sweep.
-import { claimDeadline, countdown, stuckBand, weightAppeal, type Anchors, type ClaimKind, type WeightAppeal } from "@gx/domain/claims"
+import { claimLimit, countdown, holdLimit, isRefused, isReturnFinished, stuckBand, weightAppeal, type Anchors, type ClaimKind, type ClaimLimit, type Countdown, type HoldLimit, type WeightAppeal } from "@gx/domain/claims"
+import { FOUND_CATEGORIES, FOUND_STATUSES, isLossReport, LOSS_WORDS } from "@gx/domain/status"
 import { ticketsOf, type TicketRef } from "../tickets"
 
 export type ExceptionError = { status: number; code: string; message: string; fields?: Record<string, string> }
@@ -17,21 +18,30 @@ export type ExceptionRow = {
   recipient: string | null
   last_scan_at: number | null
   band: string | null
+  /** The courier reports it lost (spec 01 §3): the claim kind is `hilang`. */
+  reported_lost: boolean
+  /** The first of `claim_options`, for readers that show one kind; it is expired only when every option is. */
   claim_kind: ClaimKind | null
   deadline_at: number | null
-  countdown: { label: string; tone: string; expired: boolean } | null
-  /** `ticketId`: the INV's `damaged` ticket; the claim then follows it and is never moved by hand. */
-  claim: { id: string; status: string; kind: string; ticketId: string | null } | null
+  countdown: Countdown | null
+  /** One kind, or `isi_kurang` and `rusak` for a return that arrived opened and has no claim yet. */
+  claim_options: Array<{ kind: ClaimKind; deadline_at: number | null; countdown: Countdown }>
+  /** `ticketId`: the INV's `damaged` ticket; the claim then follows it and is never moved by hand. `refunded`: a Mengantar refund paid it. */
+  claim: { id: string; status: string; kind: string; ticketId: string | null; refunded: boolean } | null
   tickets: TicketRef[]
   /** Newest courier sentence of a failed delivery, only in the `gagal_antar` bucket; null = the courier sent none. */
   courier_note: { text: string; at: number } | null
+  /** Estimated time left to instruct the courier; only in the `gagal_antar` bucket. */
+  hold: HoldLimit | null
   adjustment_idr: number | null
-  /** Weighed and billed at the counter, frozen at issue; the courier's own weight is not reported by Mengantar. */
+  /** Weighed at the counter, and the kilograms the order was made with; the courier's own weight is not reported by Mengantar. */
   actual_weight_gram: number | null
   billable_weight_gram: number | null
   /** Filing deadline of a weight appeal; only in the `selisih_berat` bucket. */
   weight_appeal: WeightAppeal | null
   conflict_note: string | null
+  /** Why a `perlu_tindakan` row needs a person when its dispatch state does not say so. */
+  needs: "paid_unissued" | "cancelled_after_handover" | null
 }
 
 type Ship = {
@@ -43,57 +53,153 @@ type Ship = {
   custody_stage: string
   last_provider_event_at: number | null
   issued_at: number | null
-  stuck_attention_at: number | null
   provider_status_conflict_at: number | null
   conflict_note: string | null
   conflict_resolved_at: number | null
   true_recipient_json: string | null
+  lost: number
+}
+
+const quoted = (xs: readonly string[]) => xs.map((x) => `'${x}'`).join(",")
+const upper = (col: string) => `UPPER(TRIM(COALESCE(${col}, '')))`
+/** `isLossReport` over `shipment_events e`. */
+const LOSS_EVENT = `(${upper("e.raw_category")} IN (${quoted(LOSS_WORDS)}) OR ${upper("e.status_text")} IN (${quoted(LOSS_WORDS)}))`
+/**
+ * The courier reports the parcel lost: status `lost`, or a loss report that no later movement, return or delivery
+ * answers (spec 01 §3). Read from the history, never stored, so a found parcel corrects itself. The status guard keeps
+ * the history lookup off finished INVs.
+ */
+const LOST = `(s.provider_status IS 'lost' OR (s.status NOT IN ('draft','delivered','rts_at_gerai','rts_returned_to_sender') AND COALESCE((SELECT ${LOSS_EVENT} AS loss FROM shipment_events e
+  WHERE e.slug = s.slug AND e.source != 'local' AND (${LOSS_EVENT} OR e.mapped_status IN (${quoted(FOUND_STATUSES)}) OR ${upper("e.raw_category")} IN (${quoted(FOUND_CATEGORIES)}))
+  ORDER BY e.event_at DESC, loss DESC LIMIT 1), 0)))`
+export const isReportedLost = (sql: SqlStorage, slug: string): boolean => sql.exec(`SELECT 1 FROM shipments s WHERE s.slug = ? AND ${LOST}`, slug).toArray().length > 0
+
+/** Grams the order was made with (`weight` in kg on the INV's frozen quote); the stored counter figure without a quote. */
+const quoteGram = (from: string) => `(SELECT NULLIF(CAST(ROUND(CAST(q.provider_weight_kg_text AS REAL) * 1000) AS INTEGER), 0) FROM quote_snapshots q WHERE ${from})`
+export const BILLED_GRAM_SQL = `COALESCE(${quoteGram("q.id = s.quote_snapshot_id")}, ${quoteGram("q.shipment_slug = s.slug ORDER BY q.quoted_at DESC, q.rowid DESC LIMIT 1")}, s.billable_weight_gram)`
+
+const SHIP_COLUMNS = `s.slug, s.awb_number, s.courier_code, s.status, s.provider_status, s.custody_stage, s.last_provider_event_at, s.issued_at,
+              s.provider_status_conflict_at, s.conflict_note, s.conflict_resolved_at, s.true_recipient_json, ${LOST} AS lost`
+const readShip = (sql: SqlStorage, slug: string): Ship | null => sql.exec<Ship>(`SELECT ${SHIP_COLUMNS} FROM shipments s WHERE s.slug = ?`, slug).toArray()[0] ?? null
+
+type Ev = { mapped: string | null; category: string | null; text: string | null; at: number }
+const courierEvents = (sql: SqlStorage, slug: string): Ev[] =>
+  sql.exec<Ev>("SELECT mapped_status AS mapped, raw_category AS category, status_text AS text, event_at AS at FROM shipment_events WHERE slug = ? AND source != 'local' ORDER BY event_at, rowid", slug).toArray()
+const firstAt = (ev: Ev[], is: (e: Ev) => boolean): number | null => ev.find(is)?.at ?? null
+
+/** First report of the newest loss; a claim that is open keeps it after the parcel moved again. */
+function lossReportedAt(ev: Ev[]): number | null {
+  const loss = (e: Ev) => isLossReport(e.category, e.text)
+  const found = (e: Ev) => !loss(e) && ((FOUND_STATUSES as readonly string[]).includes(e.mapped ?? "") || (FOUND_CATEGORIES as readonly string[]).includes((e.category ?? "").trim().toUpperCase()))
+  let start: number | null = null
+  let over = true
+  // Within one instant a loss report is the last word, as in `LOST`.
+  for (const e of [...ev].sort((a, b) => a.at - b.at || Number(loss(a)) - Number(loss(b)))) {
+    if (loss(e)) {
+      if (over) start = e.at
+      over = false
+    } else if (found(e)) over = true
+  }
+  return start
 }
 
 function anchorsOf(sql: SqlStorage, s: Ship): Anchors {
-  const ev = sql.exec<{ mapped_status: string | null; event_at: number }>("SELECT mapped_status, event_at FROM shipment_events WHERE slug = ? AND source != 'local' ORDER BY event_at", s.slug).toArray()
-  const first = (m: string[]) => ev.find((e) => e.mapped_status && m.includes(e.mapped_status))?.event_at ?? null
+  const ev = courierEvents(sql, s.slug)
   const pickedUp = sql.exec<{ t: number | null }>("SELECT MIN(event_at) AS t FROM shipment_events WHERE slug = ? AND (mapped_status = 'in_transit' OR raw_category = 'handed_to_courier')", s.slug).one().t
-  return { lastStatusAt: s.last_provider_event_at, lostAt: first(["lost"]), pickedUpAt: pickedUp ?? s.issued_at, deliveredOrRtsAt: first(["delivered", "rts_in_transit", "provider_returned"]) }
+  return {
+    lastStatusAt: s.last_provider_event_at,
+    lostAt: lossReportedAt(ev),
+    pickedUpAt: pickedUp ?? s.issued_at,
+    deliveredAt: firstAt(ev, (e) => e.mapped === "delivered"),
+    returnStartedAt: firstAt(ev, (e) => e.mapped === "rts_in_transit" || e.mapped === "provider_returned"),
+    returnedAt: firstAt(ev, (e) => isReturnFinished(s.courier_code, e)),
+  }
 }
 
 function weightAppealOf(sql: SqlStorage, s: Ship, now: number): WeightAppeal {
   // The order exists at Mengantar from its successful `create_order`; an order held for balance gets `issued_at` later.
   const created = sql.exec<{ t: number | null }>("SELECT MIN(created_at) AS t FROM dispatch_journal WHERE slug = ? AND op = 'create_order' AND state = 'done'", s.slug).one().t
-  const first = (m: string) => sql.exec<{ t: number | null }>("SELECT MIN(event_at) AS t FROM shipment_events WHERE slug = ? AND source != 'local' AND mapped_status = ?", s.slug, m).one().t
-  return weightAppeal(s.courier_code, { createdAt: created ?? s.issued_at, deliveredAt: first("delivered"), returnedAt: first("provider_returned") }, now)
+  const a = anchorsOf(sql, s)
+  return weightAppeal(s.courier_code, { createdAt: created ?? s.issued_at, deliveredAt: a.deliveredAt, returnedAt: a.returnedAt }, now)
 }
 
-/** Which claim the INV qualifies for (if any): lost → hilang; damaged at Meja Retur → rusak; else any open claim. */
-function claimKindOf(sql: SqlStorage, s: Ship): ClaimKind | null {
-  if (s.provider_status === "lost") return "hilang"
-  const intake = sql.exec<{ condition: string }>("SELECT condition FROM return_intakes WHERE slug = ?", s.slug).toArray()[0]
-  if (intake && intake.condition !== "baik") return "rusak"
-  // A claim opened by hand (e.g. `isi_kurang`, or `rusak` on a delivered parcel) stays visible and manageable.
-  return (sql.exec<{ kind: ClaimKind }>("SELECT kind FROM shipment_claims WHERE shipment_slug = ? ORDER BY created_at DESC LIMIT 1", s.slug).toArray()[0]?.kind as ClaimKind | undefined) ?? null
+type ClaimRow = { id: string; status: string; kind: ClaimKind; deadline_at: number | null; paid_invoice_id: string | null }
+const UNSUBMITTED = ["draft", "expired"]
+
+/**
+ * What the INV can be claimed for, the kind that still needs work first: lost → `hilang`; damaged or opened at Meja
+ * Retur → the kind already filed, else `rusak` for a damaged one and both for an opened one; then any claim opened by
+ * hand. Without open work, its newest claim. A paid claim settles the INV, a rejected one only its own kind.
+ */
+function claimKindsOf(sql: SqlStorage, s: Ship, claims: ClaimRow[]): ClaimKind[] {
+  const paid = claims.find((c) => c.status === "paid")
+  if (paid) return [paid.kind]
+  const decided = (k: ClaimKind) => claims.some((c) => c.kind === k && c.status === "rejected")
+  if (s.lost && !decided("hilang")) return ["hilang"]
+  const intake = sql.exec<{ condition: string }>("SELECT condition FROM return_intakes WHERE slug = ?", s.slug).toArray()[0]?.condition
+  const filed = claims.filter((c) => c.kind !== "hilang")
+  const open = filed.find((c) => c.status !== "rejected")
+  if ((intake === "penyok_rusak" || intake === "terbuka") && open) return [open.kind]
+  if (intake === "penyok_rusak" && !decided("rusak")) return ["rusak"]
+  if (intake === "terbuka" && !filed.length) return ["isi_kurang", "rusak"]
+  const last = claims.find((c) => c.status !== "rejected") ?? claims[0]
+  return last ? [last.kind] : []
+}
+
+type ClaimState = { claim: ClaimRow | null; options: ExceptionRow["claim_options"] }
+function claimStateOf(sql: SqlStorage, s: Ship, now: number): ClaimState {
+  const claims = sql.exec<ClaimRow>("SELECT id, status, kind, deadline_at, paid_invoice_id FROM shipment_claims WHERE shipment_slug = ? ORDER BY created_at DESC, id DESC", s.slug).toArray()
+  const kinds = claimKindsOf(sql, s, claims)
+  const claim = claims.find((c) => c.kind === kinds[0]) ?? null
+  // The deadline of a claim that was sent stays as it was then.
+  const sent = claim !== null && !UNSUBMITTED.includes(claim.status)
+  const anchors = kinds.length && !sent ? anchorsOf(sql, s) : null
+  const options = kinds.map((kind) => {
+    const l: ClaimLimit = anchors ? claimLimit(s.courier_code, kind, anchors) : { at: claim!.deadline_at, refuseAt: claim!.deadline_at }
+    return { kind, deadline_at: l.at, countdown: countdown(l, now) }
+  })
+  return { claim, options: options.sort((a, b) => Number(a.countdown.expired) - Number(b.countdown.expired)) }
 }
 
 /**
- * `Bisa Klaim` holds open work only: lost, a damaged return or a claim opened by hand, until the INV's latest claim is
- * paid or rejected or Mengantar decided its ticket. An expired claim stays: Mengantar still accepts a late one.
+ * `Bisa Klaim` holds open work only: lost, a damaged or opened return, or a claim opened by hand. A rejected claim closes
+ * its own kind (a rejected `rusak` never hides a later `hilang`). A paid one settles the INV, because Mengantar's refund
+ * names the resi and never the kind; so does a ticket it decided. An expired claim stays until the owner closes it:
+ * Mengantar still accepts a late one.
  */
-const CLAIMABLE = `(s.provider_status = 'lost' OR s.slug IN (SELECT slug FROM return_intakes WHERE condition != 'baik') OR s.slug IN (SELECT shipment_slug FROM shipment_claims))
-  AND COALESCE((SELECT k.status FROM shipment_claims k WHERE k.shipment_slug = s.slug ORDER BY k.created_at DESC, k.id DESC LIMIT 1), '') NOT IN ('rejected','paid')
+const hasClaim = (which: string) => `EXISTS (SELECT 1 FROM shipment_claims k WHERE k.shipment_slug = s.slug AND ${which})`
+const CLAIMABLE = `((${LOST} AND NOT ${hasClaim("k.status = 'rejected' AND k.kind = 'hilang'")})
+    OR EXISTS (SELECT 1 FROM return_intakes i WHERE i.slug = s.slug AND i.condition != 'baik' AND NOT ${hasClaim("k.status = 'rejected' AND (k.kind = 'rusak' OR (k.kind = 'isi_kurang' AND i.condition = 'terbuka'))")})
+    OR ${hasClaim("k.status != 'rejected'")})
+  AND NOT ${hasClaim("k.status = 'paid'")}
   AND NOT EXISTS (SELECT 1 FROM mengantar_tickets m WHERE m.shipment_slug = s.slug AND m.type = 'damaged' AND m.claim_result IN ('Approved','Disapproved'))`
-/** A claimable INV nobody filed yet: no claim from `submitted` on and no `damaged` ticket (bell kind `claim_waiting`). */
-export const CLAIM_UNFILED_SQL = `SELECT 1 FROM shipments s WHERE ${CLAIMABLE}
-  AND NOT EXISTS (SELECT 1 FROM shipment_claims k WHERE k.shipment_slug = s.slug AND k.status NOT IN ('draft','expired'))
+/** A claimable INV nobody filed yet: no claim that waits for Mengantar and no `damaged` ticket (bell kind `claim_waiting`). */
+const CLAIM_UNFILED = `${CLAIMABLE}
+  AND NOT EXISTS (SELECT 1 FROM shipment_claims k WHERE k.shipment_slug = s.slug AND k.status IN ('submitted','approved'))
   AND NOT EXISTS (SELECT 1 FROM mengantar_tickets m WHERE m.shipment_slug = s.slug AND m.type = 'damaged')`
+export const CLAIM_UNFILED_SQL = `SELECT 1 FROM shipments s WHERE ${CLAIM_UNFILED}`
 export const claimUnfiled = (sql: SqlStorage, slug: string): boolean => sql.exec(`${CLAIM_UNFILED_SQL} AND s.slug = ?`, slug).toArray().length > 0
+
+/** Paid at the counter and still without a resi: no other list names the INV (`Semua` shows it too). */
+export const PAID_DRAFT = "s.dispatch_state = 'draft' AND s.counter_payment_status = 'paid'"
+/** A Paket Massal batch that is still ready or issuing works through its own rows. */
+const PAID_UNISSUED = `(${PAID_DRAFT} AND NOT EXISTS (SELECT 1 FROM bulk_import_batches b WHERE b.id = s.bulk_batch_id AND b.state IN ('ready','dispatching')))`
+/** The courier cancelled a parcel it already has: the gerai must get it back (it leaves at the Meja Retur scan). */
+const CANCELLED_AFTER_HANDOVER = "(s.dispatch_state = 'issued' AND s.provider_status = 'cancelled' AND s.custody_stage = 'handed_to_courier')"
+/** `Perlu Tindakan` over `shipments s`: the bucket, the tab badge and the Beranda count that opens it. */
+export const NEEDS_ACTION_WHERE = `(s.dispatch_state IN ('failed','reconciliation_needed','cancel_unknown') OR ${PAID_UNISSUED} OR ${CANCELLED_AFTER_HANDOVER})`
+
+/** A failed delivery that can still be instructed: one the courier lost is claim work. */
+const DELIVERY_FAILED = `s.status = 'undelivery_hold' AND NOT ${LOST}`
+const FIRST_FAILED_AT = `(SELECT MIN(e.event_at) FROM shipment_events e WHERE e.slug = s.slug AND e.source != 'local' AND e.mapped_status = 'undelivery_hold' AND NOT ${LOSS_EVENT})`
 
 const BUCKET_WHERE: Record<Bucket, string> = {
   tidak_bergerak: "s.status IN ('in_transit','handed_to_courier') AND s.last_provider_event_at IS NOT NULL AND s.last_provider_event_at < ?",
-  gagal_antar: "s.status = 'undelivery_hold'",
+  gagal_antar: DELIVERY_FAILED,
   selisih_berat: "s.slug IN (SELECT shipment_slug FROM finance_discrepancies WHERE kind = 'adjustment' AND resolved_at IS NULL)",
   bisa_klaim: CLAIMABLE,
   bertentangan: "s.provider_status_conflict_at IS NOT NULL AND s.conflict_resolved_at IS NULL",
-  // Issuing/cancelling problems that need a person (also counted in the `Kendala & Klaim` tab badge).
-  perlu_tindakan: "s.dispatch_state IN ('failed','reconciliation_needed','cancel_unknown')",
+  perlu_tindakan: NEEDS_ACTION_WHERE,
 }
 
 /**
@@ -129,22 +235,37 @@ export function stuckAgeCounts(sql: SqlStorage, now: number): Record<StuckAge, n
   return out
 }
 
-export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: StuckAge): ExceptionRow[] {
+const ROW_LIMIT = 200
+/** `claim` still has to be sent, and at least one kind is not certainly late (an unknown deadline counts). */
+const needsFiling = (c: ClaimState): boolean => (c.claim === null || UNSUBMITTED.includes(c.claim.status)) && c.options.some((o) => !o.countdown.expired)
+
+/** Beranda `Klaim belum diajukan` and `Gagal diantar`: exactly the rows their Kendala links open. */
+export function claimWork(sql: SqlStorage, now: number): { deliveryFailed: number; claimable: number } {
+  const open = sql.exec<Ship>(`SELECT ${SHIP_COLUMNS} FROM shipments s WHERE ${CLAIM_UNFILED}`).toArray()
+  return {
+    deliveryFailed: sql.exec<{ c: number }>(`SELECT COUNT(*) AS c FROM shipments s WHERE ${DELIVERY_FAILED}`).one().c,
+    claimable: open.filter((s) => needsFiling(claimStateOf(sql, s, now))).length,
+  }
+}
+
+/** `filing` (`bisa_klaim` only): the rows Beranda counts as `Klaim belum diajukan`. */
+export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: StuckAge, filing = false): ExceptionRow[] {
   const aged = bucket === "tidak_bergerak" && age ? age : null
+  const onlyFiling = bucket === "bisa_klaim" && filing
   const rows = sql
-    .exec<Ship & Pick<ExceptionRow, "actual_weight_gram" | "billable_weight_gram">>(
-      `SELECT s.slug, s.awb_number, s.courier_code, s.status, s.provider_status, s.custody_stage, s.last_provider_event_at, s.issued_at, s.stuck_attention_at,
-              s.provider_status_conflict_at, s.conflict_note, s.conflict_resolved_at, s.true_recipient_json, s.actual_weight_gram, s.billable_weight_gram
-       FROM shipments s WHERE ${BUCKET_WHERE[bucket]}${aged ? AGE_SQL[aged] : ""} ORDER BY COALESCE(s.last_provider_event_at, s.issued_at) LIMIT 200`,
+    .exec<Ship & Pick<ExceptionRow, "actual_weight_gram" | "billable_weight_gram" | "needs"> & { first_failed_at: number | null }>(
+      `SELECT ${SHIP_COLUMNS}, s.actual_weight_gram, ${BILLED_GRAM_SQL} AS billable_weight_gram, ${bucket === "gagal_antar" ? FIRST_FAILED_AT : "NULL"} AS first_failed_at,
+              CASE WHEN ${PAID_DRAFT} THEN 'paid_unissued' WHEN ${CANCELLED_AFTER_HANDOVER} THEN 'cancelled_after_handover' END AS needs
+       FROM shipments s WHERE ${onlyFiling ? CLAIM_UNFILED : BUCKET_WHERE[bucket]}${aged ? AGE_SQL[aged] : ""} ORDER BY COALESCE(first_failed_at, s.last_provider_event_at, s.issued_at, s.created_at)${onlyFiling ? "" : ` LIMIT ${ROW_LIMIT}`}`,
       ...(bucket === "tidak_bergerak" ? [now - 48 * 3600_000] : []),
       ...(aged ? [fiveDays(now)] : []),
     )
     .toArray()
-  const tickets = ticketsOf(sql, rows.map((s) => s.slug))
-  return rows.map((s) => {
-    const kind = claimKindOf(sql, s)
-    const claim = kind ? (sql.exec<{ id: string; status: string; kind: string; deadline_at: number | null }>("SELECT id, status, kind, deadline_at FROM shipment_claims WHERE shipment_slug = ? AND kind = ?", s.slug, kind).toArray()[0] ?? null) : null
-    const deadline = kind ? (claim?.deadline_at ?? claimDeadline(s.courier_code, kind, anchorsOf(sql, s))) : null
+    .map((s) => ({ s, state: claimStateOf(sql, s, now) }))
+    .filter((x) => !onlyFiling || needsFiling(x.state))
+    .slice(0, ROW_LIMIT)
+  const tickets = ticketsOf(sql, rows.map((x) => x.s.slug))
+  const out = rows.map(({ s, state: { claim, options } }): ExceptionRow => {
     const adj = sql.exec<{ a: number | null }>("SELECT SUM(ABS(COALESCE(actual_idr, 0))) AS a FROM finance_discrepancies WHERE shipment_slug = ? AND kind = 'adjustment' AND resolved_at IS NULL", s.slug).one().a
     const mine = tickets.get(s.slug) ?? []
     // Only a failed-delivery entry: an older transit sentence would read as the reason.
@@ -161,32 +282,40 @@ export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: S
       recipient: s.true_recipient_json ? ((JSON.parse(s.true_recipient_json) as { name?: string }).name ?? null) : null,
       last_scan_at: s.last_provider_event_at,
       band: stuckBand(s.last_provider_event_at, now),
-      claim_kind: kind,
-      deadline_at: deadline,
-      countdown: kind ? countdown(deadline, now) : null,
-      claim: claim ? { id: claim.id, status: claim.status, kind: claim.kind, ticketId: mine.find((t) => t.type === "damaged")?.ticketId ?? null } : null,
+      reported_lost: s.lost === 1,
+      claim_kind: options[0]?.kind ?? null,
+      deadline_at: options[0]?.deadline_at ?? null,
+      countdown: options[0]?.countdown ?? null,
+      claim_options: options,
+      claim: claim ? { id: claim.id, status: claim.status, kind: claim.kind, ticketId: mine.find((t) => t.type === "damaged")?.ticketId ?? null, refunded: claim.paid_invoice_id !== null } : null,
       tickets: mine,
       courier_note: note,
+      hold: bucket === "gagal_antar" ? holdLimit(s.courier_code, s.first_failed_at, now) : null,
       adjustment_idr: adj,
       actual_weight_gram: s.actual_weight_gram,
       billable_weight_gram: s.billable_weight_gram,
       weight_appeal: bucket === "selisih_berat" ? weightAppealOf(sql, s, now) : null,
       conflict_note: s.conflict_note,
+      needs: s.needs,
     }
   })
+  // The parcel that goes back first comes first; one without a date (SPX) goes last.
+  return bucket === "gagal_antar" ? out.sort((a, b) => (a.hold?.until ?? Infinity) - (b.hold?.until ?? Infinity) || 0) : out
 }
 
-/** Opens (or returns) a claim with the deadline frozen at creation; refused when the window already closed. */
+const kindOf = (v: unknown): ClaimKind | undefined => (["rusak", "hilang", "isi_kurang"] as const).find((k) => k === v)
+
+/** Opens (or returns) a claim; refused only when the window certainly closed (`isRefused`). */
 export function openClaim(sql: SqlStorage, tenantId: string, p: { slug: string; kind: unknown; note: unknown; evidence: string[]; actorId: string }, now: number): { ok: true; value: { id: string; deadline_at: number | null } } | { ok: false; error: ExceptionError } {
-  const s = sql.exec<Ship>("SELECT slug, awb_number, courier_code, status, provider_status, custody_stage, last_provider_event_at, issued_at, stuck_attention_at, provider_status_conflict_at, conflict_note, conflict_resolved_at, true_recipient_json FROM shipments WHERE slug = ?", p.slug).toArray()[0]
+  const s = readShip(sql, p.slug)
   if (!s) return err(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
-  const kind = (["rusak", "hilang", "isi_kurang"] as const).find((k) => k === p.kind)
+  const kind = kindOf(p.kind)
   if (!kind) return err(422, "INVALID_KIND", "Pilih jenis klaim.", { kind: "Pilih jenis klaim." })
   if (!s.awb_number) return err(409, "NO_AWB", "Kiriman ini belum punya resi.")
   const existing = sql.exec<{ id: string; deadline_at: number | null }>("SELECT id, deadline_at FROM shipment_claims WHERE shipment_slug = ? AND kind = ?", p.slug, kind).toArray()[0]
   if (existing) return { ok: true, value: existing }
-  const deadline = claimDeadline(s.courier_code, kind, anchorsOf(sql, s))
-  if (deadline !== null && deadline <= now) return err(409, "CLAIM_EXPIRED", "Batas waktu klaim untuk ekspedisi ini sudah lewat.")
+  const limit = claimLimit(s.courier_code, kind, anchorsOf(sql, s))
+  if (isRefused(limit, now)) return err(409, "CLAIM_EXPIRED", "Batas waktu klaim untuk ekspedisi ini sudah lewat.")
   const note = typeof p.note === "string" ? p.note.replace(/\s+/g, " ").trim().slice(0, 500) || null : null
   const id = crypto.randomUUID()
   sql.exec(
@@ -195,28 +324,25 @@ export function openClaim(sql: SqlStorage, tenantId: string, p: { slug: string; 
     tenantId,
     p.slug,
     kind,
-    deadline,
+    limit.at,
     note,
     JSON.stringify(p.evidence.slice(0, 10)),
     p.actorId,
     now,
     now,
   )
-  return { ok: true, value: { id, deadline_at: deadline } }
+  return { ok: true, value: { id, deadline_at: limit.at } }
 }
 
-const NEXT: Record<string, string[]> = { draft: ["submitted"], submitted: ["approved", "rejected"], approved: ["paid"], rejected: [], paid: [], expired: [] }
+// `submitted` records something done outside this list, so the deadline does not matter: also from `expired`.
+const NEXT: Record<string, string[]> = { draft: ["submitted"], submitted: ["approved", "rejected"], approved: ["paid"], rejected: [], paid: [], expired: ["submitted"] }
 
 export function moveClaim(sql: SqlStorage, id: string, to: unknown, now: number): { ok: true } | { ok: false; error: ExceptionError } {
-  const c = sql.exec<{ shipment_slug: string; status: string; deadline_at: number | null }>("SELECT shipment_slug, status, deadline_at FROM shipment_claims WHERE id = ?", id).toArray()[0]
+  const c = sql.exec<{ shipment_slug: string; status: string }>("SELECT shipment_slug, status FROM shipment_claims WHERE id = ?", id).toArray()[0]
   if (!c) return err(404, "CLAIM_NOT_FOUND", "Klaim tidak ditemukan.")
   if (ticketsOf(sql, [c.shipment_slug]).get(c.shipment_slug)?.some((t) => t.type === "damaged")) return err(409, "CLAIM_FOLLOWS_TICKET", "Status klaim ini mengikuti tiket Mengantar.")
   const target = String(to)
   if (!NEXT[c.status]?.includes(target)) return err(409, "INVALID_TRANSITION", "Status klaim tidak bisa diubah ke tahap ini.")
-  if (target === "submitted" && c.deadline_at !== null && c.deadline_at <= now) {
-    sql.exec("UPDATE shipment_claims SET status = 'expired', updated_at = ? WHERE id = ?", now, id)
-    return err(409, "CLAIM_EXPIRED", "Batas waktu klaim untuk ekspedisi ini sudah lewat.")
-  }
   sql.exec(
     `UPDATE shipment_claims SET status = ?, submitted_at = CASE WHEN ? = 'submitted' THEN ? ELSE submitted_at END, decided_at = CASE WHEN ? IN ('approved','rejected') THEN ? ELSE decided_at END, updated_at = ? WHERE id = ?`,
     target,
@@ -228,6 +354,35 @@ export function moveClaim(sql: SqlStorage, id: string, to: unknown, now: number)
     id,
   )
   return { ok: true }
+}
+
+const NOT_CLAIMED = "Tidak diklaim"
+/**
+ * `Tutup, Tidak Diklaim`: the owner gives up a claim that is late, or perhaps late where the app never refuses
+ * (`Countdown.closable`). The claim of that kind becomes `rejected`, so the INV leaves `Bisa Klaim`; without a record
+ * one is written, because `openClaim` refuses an expired window. A `damaged` ticket sent later opens it again.
+ */
+export function closeClaim(sql: SqlStorage, tenantId: string, p: { slug: string; kind: unknown; actorId: string }, now: number): { ok: true; value: { kind: ClaimKind } } | { ok: false; error: ExceptionError } {
+  const s = readShip(sql, p.slug)
+  if (!s) return err(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
+  if (ticketsOf(sql, [p.slug]).get(p.slug)?.some((t) => t.type === "damaged")) return err(409, "CLAIM_FOLLOWS_TICKET", "Status klaim ini mengikuti tiket Mengantar.")
+  const { claim, options } = claimStateOf(sql, s, now)
+  const option = options.find((o) => o.kind === p.kind)
+  if (!option || (claim && !UNSUBMITTED.includes(claim.status)) || options.some((o) => !o.countdown.closable)) return err(409, "CLAIM_NOT_EXPIRED", "Klaim ini masih bisa diajukan atau sudah diproses.")
+  if (claim) sql.exec("UPDATE shipment_claims SET status = 'rejected', note = CASE WHEN note IS NULL THEN ?1 ELSE ?1 || '. ' || note END, decided_at = ?2, updated_at = ?2 WHERE id = ?3", NOT_CLAIMED, now, claim.id)
+  else
+    sql.exec(
+      "INSERT INTO shipment_claims (id, tenant_id, shipment_slug, kind, status, deadline_at, note, evidence_json, decided_at, created_by, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, 'rejected', ?5, ?6, '[]', ?7, ?8, ?7, ?7)",
+      crypto.randomUUID(),
+      tenantId,
+      p.slug,
+      option.kind,
+      option.deadline_at,
+      NOT_CLAIMED,
+      now,
+      p.actorId,
+    )
+  return { ok: true, value: { kind: option.kind } }
 }
 
 export type ClaimMove = { id: string; from: string; to: "submitted" | "approved" | "rejected"; ticketId: string }
@@ -259,9 +414,24 @@ export function syncClaimsFromTickets(sql: SqlStorage, now: number): ClaimMove[]
   return moves.map((m) => ({ id: m.id, from: m.from, to: m.to, ticketId: m.ticketId }))
 }
 
-/** A Mengantar `typeRefund` linked to an INV marks its approved/submitted claim paid (spec 09 §2.2). */
+/**
+ * A Mengantar `typeRefund` linked to an INV pays one claim of it (spec 09 §2.2), whatever the local state: the refund is
+ * the stronger evidence, also for a draft or an expired one. A claim the owner marked paid by hand gets the invoice.
+ * The same invoice read again pays nothing more.
+ */
 export function markClaimPaid(sql: SqlStorage, slug: string, invoiceId: string, now: number): number {
-  return sql.exec("UPDATE shipment_claims SET status = 'paid', paid_invoice_id = ?, decided_at = COALESCE(decided_at, ?), updated_at = ? WHERE shipment_slug = ? AND status IN ('submitted','approved') RETURNING id", invoiceId, now, now, slug).toArray().length
+  if (sql.exec("SELECT 1 FROM shipment_claims WHERE shipment_slug = ? AND paid_invoice_id = ?", slug, invoiceId).toArray().length) return 0
+  return sql
+    .exec(
+      `UPDATE shipment_claims SET status = 'paid', paid_invoice_id = ?, decided_at = COALESCE(decided_at, ?), updated_at = ? WHERE id = (
+         SELECT id FROM shipment_claims WHERE shipment_slug = ? AND (status IN ('approved','submitted','draft','expired') OR (status = 'paid' AND paid_invoice_id IS NULL))
+         ORDER BY CASE status WHEN 'approved' THEN 0 WHEN 'submitted' THEN 1 WHEN 'paid' THEN 2 ELSE 3 END, created_at DESC, id DESC LIMIT 1) RETURNING id`,
+      invoiceId,
+      now,
+      now,
+      slug,
+    )
+    .toArray().length
 }
 
 /** Owner note on a `Status Bertentangan` item; `resolve` closes it (custody stays as verified). */
@@ -272,12 +442,28 @@ export function noteConflict(sql: SqlStorage, slug: string, note: unknown, resol
   return r.length ? { ok: true } : err(404, "NO_CONFLICT", "Kiriman ini tidak sedang bertentangan.")
 }
 
-/** Expires drafts whose window closed (daily sweep alongside `flagStuck`). */
+/**
+ * Works out the deadline of every unsubmitted claim again, because a later courier event can move it, and expires the
+ * ones that are certainly late (on every read, and in the daily sweep alongside `flagStuck`). A claim expired by an older
+ * date becomes a draft again. A paid claim settles the INV, so a draft that was never sent is closed with it. Returns
+ * how many expired by date.
+ */
 export function expireClaims(sql: SqlStorage, now: number): number {
-  const n = sql.exec("UPDATE shipment_claims SET status = 'expired', updated_at = ? WHERE status = 'draft' AND deadline_at IS NOT NULL AND deadline_at <= ? RETURNING id", now, now).toArray().length
+  const settled = "EXISTS (SELECT 1 FROM shipment_claims p WHERE p.shipment_slug = c.shipment_slug AND p.status = 'paid')"
+  sql.exec(`UPDATE shipment_claims AS c SET status = 'expired', updated_at = ? WHERE status = 'draft' AND ${settled}`, now)
+  let expired = 0
+  let next: number | null = null
+  for (const c of sql.exec<{ id: string; shipment_slug: string; kind: ClaimKind; status: string; deadline_at: number | null }>(`SELECT id, shipment_slug, kind, status, deadline_at FROM shipment_claims c WHERE status IN ('draft','expired') AND NOT ${settled}`).toArray()) {
+    const s = readShip(sql, c.shipment_slug)
+    if (!s) continue
+    const l = claimLimit(s.courier_code, c.kind, anchorsOf(sql, s))
+    const status = isRefused(l, now) ? "expired" : "draft"
+    if (status !== c.status || l.at !== c.deadline_at) sql.exec("UPDATE shipment_claims SET status = ?, deadline_at = ?, updated_at = ? WHERE id = ?", status, l.at, now, c.id)
+    if (status === "expired" && c.status === "draft") expired++
+    if (status === "draft" && l.refuseAt !== null) next = Math.min(next ?? Infinity, l.refuseAt)
+  }
   // Draft claims expire on their own deadline even in an idle gerai (no poll, no reads): one timer at the next one.
-  const next = sql.exec<{ at: number | null }>("SELECT MIN(deadline_at) AS at FROM shipment_claims WHERE status = 'draft' AND deadline_at IS NOT NULL").one().at
   if (next !== null) sql.exec("INSERT INTO vault_timers (name, due_at) VALUES ('claim_expiry', ?) ON CONFLICT(name) DO UPDATE SET due_at = excluded.due_at", next)
   else sql.exec("DELETE FROM vault_timers WHERE name = 'claim_expiry'")
-  return n
+  return expired
 }

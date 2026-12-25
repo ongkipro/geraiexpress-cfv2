@@ -8,6 +8,9 @@ import { resetMock } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
+import { mapMengantarCategory } from "@gx/domain/status"
+import { recordProviderObservation } from "../../src/do/gerai-vault/status"
+import { addCashier, addInv, tiketGerai } from "../tickets/helpers"
 import { checkoutGerai, post, readyInv, settleCod } from "../dispatch/helpers"
 
 beforeEach(() => {
@@ -76,6 +79,47 @@ describe("dashboard", () => {
     const old = (await (await appGet("/exceptions?bucket=tidak_bergerak&umur=5%2B", t.cookie)).json()) as List
     expect(young.data.rows.map((r) => r.slug)).toEqual([a])
     expect(old.data.rows.map((r) => r.slug)).toEqual([b])
+  })
+
+  it("PRD-01: failed deliveries and unfiled claims are counted for owner and Kasir, equal to the rows their links open", async () => {
+    const t = await tiketGerai("dasborklaim")
+    const other = await tiketGerai("dasborklaimlain")
+    const kasir = await addCashier(t, "kasir.dasborklaim@contoh.test")
+    const now = Date.now()
+    const says = async (slug: string, courier: string, category: string, text: string | null, at: number) => {
+      await addInv(t, slug, `JX-${slug}`, courier)
+      await runInDurableObject(t.vault, (_i, st) => recordProviderObservation(st.storage.sql, { slug, eventKey: `e-${slug}`, source: "webhook", rawCategory: category, statusText: text, mapped: mapMengantarCategory(category), eventAt: at, eventAtText: null }, now))
+    }
+    const claim = (slug: string, status: string) => runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("INSERT INTO shipment_claims (id, tenant_id, shipment_slug, kind, status, created_by, created_at, updated_at) VALUES (?, ?, ?, 'hilang', ?, 'u1', 1, 1)", `c-${slug}`, t.tenantId, slug, status))
+    await says("aaaaaa2", "JT", "UNDELIVERED", null, now)
+    await says("aaaaaa3", "JT", "UNDELIVERED", "PARCEL LOST", now)
+    // Not work any more: submitted, rejected, paid, and one whose window certainly closed.
+    for (const [slug, status] of [["bbbbbb2", "submitted"], ["bbbbbb3", "rejected"], ["bbbbbb4", "paid"]] as const) {
+      await says(slug, "JT", "UNDELIVERED", "PARCEL LOST", now)
+      await claim(slug, status)
+    }
+    await says("bbbbbb5", "JT", "UNDELIVERED", "PARCEL LOST", now - 4 * 86_400_000)
+    type Actions = { deliveryFailed: number; claimable: number }
+    const actions = async (cookie: string) => ((await (await dash(cookie)).json()) as { data: { data: { actions: Actions } } }).data.data.actions
+    const opened = async (cookie: string, q: string) => ((await (await appGet(`/exceptions?bucket=${q}`, cookie)).json()) as { data: { rows: Array<{ slug: string }> } }).data.rows.map((r) => r.slug).sort()
+    for (const cookie of [t.cookie, kasir.cookie]) {
+      expect(await actions(cookie)).toMatchObject({ deliveryFailed: 1, claimable: 1 })
+      expect(await opened(cookie, "gagal_antar")).toEqual(["aaaaaa2"])
+      expect(await opened(cookie, "bisa_klaim&perlu=ajukan")).toEqual(["aaaaaa3"])
+    }
+    // The whole bucket still holds the late and the submitted one.
+    expect(await opened(t.cookie, "bisa_klaim")).toEqual(["aaaaaa3", "bbbbbb2", "bbbbbb5"])
+    // A draft, an unknown deadline and `Mungkin sudah lewat` still wait for the owner.
+    await claim("aaaaaa3", "draft")
+    await says("cccccc2", "ninja", "UNDELIVERED", "PARCEL LOST", now)
+    await says("cccccc3", "iDexpress", "UNDELIVERED", "PARCEL LOST", now - 30 * 86_400_000)
+    expect((await actions(t.cookie)).claimable).toBe(3)
+    expect(await opened(t.cookie, "bisa_klaim&perlu=ajukan")).toEqual(["aaaaaa3", "cccccc2", "cccccc3"])
+    // A ticket made elsewhere already filed it.
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("INSERT INTO mengantar_tickets (ticket_id, type, courier, tracking_id, shipment_slug, status, created_at, updated_at, mirrored_at) VALUES ('TK9', 'damaged', 'JT', 'JX-cccccc2', 'cccccc2', 'Pending', 1, 1, 1)"))
+    expect((await actions(t.cookie)).claimable).toBe(2)
+    expect(await actions(other.cookie)).toMatchObject({ deliveryFailed: 0, claimable: 0 })
+    expect(ownerOnlyKeysIn(await (await dash(kasir.cookie)).json())).toEqual([])
   })
 
   it("COD Laba Kas counts only once the COD credit is reconciled and the counter side is settled", async () => {

@@ -132,6 +132,18 @@ export function mapMengantarCategory(raw: string | null | undefined): ProviderSt
   }
 }
 
+/**
+ * Words with which Mengantar's status sheet reports a loss, as category (Lion `MISSING`) or as status text under
+ * `UNDELIVERED` (`PARCEL LOST`, SPX `MISSING`). They do not map to the terminal `lost`: that stops polling, and a parcel
+ * that is found again would stay wrong (spec 01 §3).
+ */
+export const LOSS_WORDS = ["LOST", "MISSING", "PARCEL LOST"] as const
+export const isLossReport = (...words: Array<string | null | undefined>): boolean => words.some((w) => (LOSS_WORDS as readonly string[]).includes((w ?? "").trim().toUpperCase()))
+/** After one of these a reported loss no longer describes the parcel. A plain failed delivery is no movement. */
+export const FOUND_STATUSES: readonly ProviderStatus[] = ["in_transit", "rts_in_transit", "provider_returned", "delivered"]
+/** Transit categories that are history-only (`mapMengantarCategory`), yet show that the parcel moves. */
+export const FOUND_CATEGORIES = ["OUTGOING", "INCOMING", "IN WAREHOUSE", "ON TRANSIT", "ON PROCESS", "GATEWAY PROCESS", "INBOUND PROCESS"] as const
+
 /** Polling `history[].date` `DD-MM-YYYY HH:mm` in Asia/Jakarta (UTC+7, no DST) → UTC epoch ms; null when malformed. */
 export function parseJakartaMinute(text: string): number | null {
   const m = /^(\d{2})-(\d{2})-(\d{4}) (\d{2}):(\d{2})$/.exec(text.trim())

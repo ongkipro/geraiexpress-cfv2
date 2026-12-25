@@ -3,22 +3,36 @@ import { appealText, canPrepare, claimText, isLateClaim, receivedFor, withPhotos
 
 const P: ClaimPacket = {
   slug: "8k4m2p7", kind: "rusak", status: "draft", deadline_at: Date.UTC(2026, 11, 20), note: "Dus penyok di satu sisi", awb_number: "JX0000000001", courier_code: "JT", mengantar_order_code: "MGT-1",
-  actual_weight_gram: 1200, billable_weight_gram: 2000, content_declaration_text: "Pakaian", cod_goods_amount_idr: 185000, issued_at: Date.UTC(2026, 11, 10), evidence: ["/a", "/b"],
+  actual_weight_gram: 1200, billable_weight_gram: 2000, content_declaration_text: "Pakaian", cod_goods_amount_idr: 185000, cod_fee_mode: "buyer_bears_fee", cod_collection_total_idr: 205500, declared_value_idr: 0, issued_at: Date.UTC(2026, 11, 10), evidence: ["/a", "/b"],
 }
 
 describe("claimText", () => {
   it("writes the claim as Indonesian lines", () => {
-    const t = claimText(P)
+    const t = claimText(P, P.deadline_at! - 1)
     expect(t.split("\n")[0]).toBe("Klaim paket rusak")
-    for (const line of ["Nomor resi: JX0000000001", "Ekspedisi: J&T Express", "Nomor INV gerai: 8K4M2P7", "Berat di loket: 1.200 gram", "Nilai barang COD: Rp 185.000", "Batas pengajuan klaim: 20 Desember 2026", "Keterangan: Dus penyok di satu sisi", "Foto bukti: 2 lampiran, dikirim bersama pesan ini"]) expect(t).toContain(line)
+    for (const line of ["Nomor resi: JX0000000001", "Ekspedisi: J&T Express", "Nomor INV gerai: 8K4M2P7", "Berat di loket: 1.200 gram", "Nilai barang: Rp 185.000", "Nilai COD: Rp 205.500", "Video unboxing: dilampirkan pada tiket", "Batas pengajuan klaim: 20 Desember 2026", "Keterangan: Dus penyok di satu sisi", "Foto bukti: 2 lampiran, dikirim bersama pesan ini"]) expect(t).toContain(line)
     expect(t).not.toMatch(/[{}_]|null/)
   })
 
   it("an unknown value is named as unknown, and zero stays zero", () => {
-    const t = claimText({ ...P, actual_weight_gram: null, deadline_at: null, issued_at: null, content_declaration_text: null, note: null, mengantar_order_code: null, cod_goods_amount_idr: 0, evidence: [] })
-    for (const line of ["Berat di loket: tidak tercatat", "Tanggal resi terbit: tidak tercatat", "Isi paket: tidak tercatat", "Batas pengajuan klaim: tidak diketahui", "Nilai barang COD: tidak ada", "Foto bukti: belum ada"]) expect(t).toContain(line)
+    const t = claimText({ ...P, actual_weight_gram: null, deadline_at: null, issued_at: null, content_declaration_text: null, note: null, mengantar_order_code: null, cod_fee_mode: "none", evidence: [] })
+    for (const line of ["Berat di loket: tidak tercatat", "Tanggal resi terbit: tidak tercatat", "Isi paket: tidak tercatat", "Batas pengajuan klaim: tidak diketahui", "Foto bukti: belum ada"]) expect(t).toContain(line)
     expect(t).not.toContain("Keterangan")
-    expect(claimText({ ...P, cod_goods_amount_idr: null })).toContain("Nilai barang COD: tidak tercatat")
+  })
+})
+
+describe("goods value and video in the claim text", () => {
+  const values = (over: Partial<ClaimPacket>) => claimText({ ...P, ...over }).split("\n").filter((l) => /^Nilai/.test(l))
+  it("Non-COD names the declared value or that none was given; COD names goods and collection; COD Ongkir only the collection", () => {
+    expect(values({ cod_fee_mode: "none", declared_value_idr: 1_500_000 })).toEqual(["Nilai barang: Rp 1.500.000"])
+    expect(values({ cod_fee_mode: "none", declared_value_idr: 0 })).toEqual(["Nilai barang: tidak diisi saat resi dibuat"])
+    expect(values({})).toEqual(["Nilai barang: Rp 185.000", "Nilai COD: Rp 205.500"])
+    expect(values({ cod_fee_mode: "dfod", cod_goods_amount_idr: 0, cod_collection_total_idr: 25_000 })).toEqual(["Nilai COD: Rp 25.000 (ongkir saja)"])
+    expect(values({ cod_fee_mode: "none", declared_value_idr: null })).toEqual(["Nilai barang: tidak tercatat"])
+  })
+  it("only a damage claim promises the unboxing video, and the photo line stays last", () => {
+    expect(["rusak", "hilang", "isi_kurang"].map((kind) => claimText({ ...P, kind }).includes("Video unboxing"))).toEqual([true, false, false])
+    expect(claimText(P).split("\n").at(-1)).toMatch(/^Foto bukti/)
   })
 })
 
@@ -37,12 +51,13 @@ describe("the claim as a filled-in ticket", () => {
     expect(canPrepare(P, false, [])).toBe(false)
     expect(canPrepare(P, true, ["damaged"])).toBe(false)
   })
-  it("late = expired here, or past the deadline; an unknown deadline is not late", () => {
+  it("late = expired here; a draft past its date is only perhaps late, and the text to Mengantar says it is an estimate", () => {
     const at = P.deadline_at!
-    expect(isLateClaim(P, at - 1)).toBe(false)
-    expect(isLateClaim(P, at)).toBe(true)
-    expect(isLateClaim({ status: "expired", deadline_at: null }, 0)).toBe(true)
-    expect(isLateClaim({ status: "draft", deadline_at: null }, at)).toBe(false)
+    expect([isLateClaim(P), isLateClaim({ status: "expired" })]).toEqual([false, true])
+    const line = (status: string, now: number) => claimText({ ...P, status }, now).split("\n").find((l) => l.startsWith("Batas pengajuan klaim"))
+    expect(line("draft", at - 1)).toBe("Batas pengajuan klaim: 20 Desember 2026")
+    expect(line("draft", at)).toBe("Batas pengajuan klaim: 20 Desember 2026 (perkiraan)")
+    expect(line("expired", at)).toBe("Batas pengajuan klaim: 20 Desember 2026")
   })
 })
 

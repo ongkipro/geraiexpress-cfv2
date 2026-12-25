@@ -14,6 +14,12 @@ export interface ClaimPacket {
   billable_weight_gram: number | null
   content_declaration_text: string | null
   cod_goods_amount_idr: number | null
+  /** `none`, `dfod` (COD Ongkir) or a COD goods mode. */
+  cod_fee_mode: string | null
+  /** What the courier collects from the receiver. */
+  cod_collection_total_idr: number | null
+  /** Goods value given at the counter; 0 = none was given. */
+  declared_value_idr: number | null
   issued_at: number | null
   /** Signed links, valid for 10 minutes. */
   evidence: string[]
@@ -21,6 +27,7 @@ export interface ClaimPacket {
 
 const UNKNOWN = "tidak tercatat"
 const day = (ms: number | null) => (ms === null ? UNKNOWN : new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(ms))
+const rp = (n: number | null) => (n === null ? UNKNOWN : `Rp ${n.toLocaleString("id-ID")}`)
 const gram = (g: number | null) => (g === null ? UNKNOWN : `${g.toLocaleString("id-ID")} gram`)
 
 const photoLine = (photos: number) => `Foto bukti: ${photos ? `${photos} lampiran, dikirim bersama pesan ini` : "belum ada"}`
@@ -36,12 +43,22 @@ export const receivedFor = (kind: string): "received" | "not_received" => (kind 
  */
 export const canPrepare = (p: Pick<ClaimPacket, "status">, owner: boolean, ticketTypes: string[]) => owner && (p.status === "draft" || p.status === "expired") && !ticketTypes.includes("damaged")
 
-/** Mengantar still takes a claim after the courier's deadline, with a warning. */
-export const isLateClaim = (p: Pick<ClaimPacket, "status" | "deadline_at">, now: number) => p.status === "expired" || (p.deadline_at !== null && p.deadline_at <= now)
+/**
+ * Certainly late: Mengantar still takes the claim, with a warning. A draft past its shown date is only perhaps late
+ * (working days, J&T missing goods, a JNE return), because the server expires every other one.
+ */
+export const isLateClaim = (p: Pick<ClaimPacket, "status">) => p.status === "expired"
+
+/** Mengantar pays the COD nominal or the declared value, so the claim names both when there are two. */
+function valueLines(p: ClaimPacket): string[] {
+  const mode = p.cod_fee_mode ?? "none"
+  if (mode === "none") return [`Nilai barang: ${p.declared_value_idr === 0 ? "tidak diisi saat resi dibuat" : rp(p.declared_value_idr)}`]
+  if (mode === "dfod") return [`Nilai COD: ${rp(p.cod_collection_total_idr)} (ongkir saja)`]
+  return [`Nilai barang: ${rp(p.cod_goods_amount_idr)}`, `Nilai COD: ${rp(p.cod_collection_total_idr)}`]
+}
 
 /** The claim as text for a Mengantar claim ticket. An unknown value says so; it is never shown as zero. */
-export function claimText(p: ClaimPacket): string {
-  const cod = p.cod_goods_amount_idr
+export function claimText(p: ClaimPacket, now: number = Date.now()): string {
   return [
     `Klaim paket ${claimKindLabel(p.kind)}`,
     `Nomor resi: ${p.awb_number}`,
@@ -52,8 +69,10 @@ export function claimText(p: ClaimPacket): string {
     `Isi paket: ${p.content_declaration_text || UNKNOWN}`,
     `Berat di loket: ${gram(p.actual_weight_gram)}`,
     `Berat ditagih: ${gram(p.billable_weight_gram)}`,
-    `Nilai barang COD: ${cod === null ? UNKNOWN : cod === 0 ? "tidak ada" : `Rp ${cod.toLocaleString("id-ID")}`}`,
-    `Batas pengajuan klaim: ${p.deadline_at === null ? "tidak diketahui" : day(p.deadline_at)}`,
+    ...valueLines(p),
+    // Never tell Mengantar that a claim which may still be on time is late.
+    `Batas pengajuan klaim: ${p.deadline_at === null ? "tidak diketahui" : `${day(p.deadline_at)}${p.status === "draft" && p.deadline_at <= now ? " (perkiraan)" : ""}`}`,
+    ...(p.kind === "rusak" ? ["Video unboxing: dilampirkan pada tiket"] : []),
     ...(p.note ? [`Keterangan: ${p.note}`] : []),
     photoLine(p.evidence.length),
   ].join("\n")

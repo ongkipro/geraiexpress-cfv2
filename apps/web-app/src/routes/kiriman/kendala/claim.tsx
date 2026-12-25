@@ -15,7 +15,7 @@ import { canPrepare, claimText, isLateClaim, receivedFor, type ClaimPacket } fro
 const MAX_PHOTOS = 5
 
 /** `Ajukan Klaim`, unfolded in the row: a note and evidence photos, then the local draft (spec 04 §3.2). */
-export function ClaimForm({ slug, busy, onSubmit, onCancel }: { slug: string; busy: boolean; onSubmit: (b: { note: string | undefined; evidenceIds: string[] }) => void; onCancel: () => void }) {
+export function ClaimForm({ slug, kind, busy, onSubmit, onCancel }: { slug: string; kind: string; busy: boolean; onSubmit: (b: { note: string | undefined; evidenceIds: string[] }) => void; onCancel: () => void }) {
   const [note, setNote] = useState("")
   const [photos, setPhotos] = useState<Array<{ id: string; name: string }>>([])
   const [uploading, setUploading] = useState(false)
@@ -49,6 +49,7 @@ export function ClaimForm({ slug, busy, onSubmit, onCancel }: { slug: string; bu
   }
   return (
     <form onSubmit={submit} aria-label={`Klaim INV ${slug.toUpperCase()}`} className="flex flex-col gap-3 rounded-lg border p-3" noValidate>
+      {kind === "rusak" ? <p className="text-base md:text-sm">Laporkan paling lambat 3 hari setelah paket diterima. Siapkan video unboxing (MP4/MOV, maks. 10 MB) untuk dilampirkan di Buat Tiket.</p> : null}
       <Field>
         <FieldLabel htmlFor={`klaim-${slug}`}>Keterangan (opsional)</FieldLabel>
         <Textarea id={`klaim-${slug}`} value={note} onChange={(e) => setNote(e.target.value)} maxLength={500} rows={2} placeholder="Contoh: dus penyok, isi pecah saat dibuka" />
@@ -106,7 +107,7 @@ export function PacketPanel({ claimId, slug }: { claimId: string; slug: string }
       const x = await read()
       setP(x)
       if (!canPrepare(x, owner, [])) return setPrepareError("Status klaim ini sudah berubah. Muat ulang halaman untuk melihat yang terbaru.")
-      setPrefill({ type: "damaged", packageReceived: receivedFor(x.kind), message: claimText(x), evidence: x.evidence, reread: async () => (await read()).evidence, late: isLateClaim(x, Date.now()) })
+      setPrefill({ type: "damaged", packageReceived: receivedFor(x.kind), message: claimText(x), evidence: x.evidence, reread: async () => (await read()).evidence, late: isLateClaim(x) })
       setSheetOpen(true)
     } catch (e) {
       setPrepareError(e instanceof ApiError ? e.body.message : "Klaim belum bisa disiapkan. Coba lagi.")

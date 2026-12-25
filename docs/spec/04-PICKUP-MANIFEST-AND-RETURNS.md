@@ -53,17 +53,42 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
    - `Gagal Antar / Butuh Instruksi` (`DELIVERY PROBLEM` / `undelivery_hold`), with the courier's newest failed-delivery
      sentence and its time (`courier_note`, from the stored history; never an older transit sentence, never a live call).
      It is labelled `Keterangan kurir`, not a reason: the API promises none, and a webhook event carries no text.
+     Each row estimates how long the courier still waits for an instruction (`HOLD_WINDOWS`, Mengantar Help
+     [`5502313`](https://help.mengantar.com/id/articles/5502313), read 2026-12-25), from the first stored failure in WIB:
+     JNE 7 days Monday to Saturday; SiCepat, SAP, J&T, Lion, Anteraja and Pos 7 days; iDexpress 6. The chip says
+     `Perkiraan batas instruksi: 28 Des`, sorts the list, and after that day says `Mungkin sudah diproses retur`. SPX has no
+     date (`SPX menahan 5 hari setelah gagal ketiga, atau sejak penerima menolak.`). It blocks nothing. A parcel the
+     courier reports lost is not here but in `Bisa Klaim`.
    - `Selisih Berat / Cordest` (INVs with an unresolved Mengantar adjustment invoice, with the outlet's recorded and billed weight and, for the owner, the adjustment amount; the courier's own weight is not reported by Mengantar and is never shown; no counter scale photo is captured),
-   - `Bisa Klaim` (open claim work only): a lost parcel, a damaged return, or a claim opened by hand, until the INV's
-     latest claim is `paid` or `rejected` or its `damaged` ticket is `Approved` or `Disapproved`. An appeal brings it
-     back; an expired claim stays, because Mengantar still accepts a late one. Bucket count and tab badge use the same
-     predicate. A new case that nobody filed raises the bell item `claim_waiting` (visual 11 §2).
+   - `Bisa Klaim` (open claim work only): a parcel the courier reports lost (spec 01 §3), a damaged or opened return, or
+     a claim opened by hand. A `rejected` claim closes only its own kind, so a rejected `rusak` never hides a later
+     `hilang`. A `paid` claim settles the INV, because Mengantar's refund names the resi and never the kind; a draft of
+     another kind that was never sent then becomes `expired`. A `damaged` ticket that is `Approved` or `Disapproved`
+     closes the INV too. An appeal brings it back. An
+     expired claim stays, because Mengantar still accepts a late one, until the owner presses `Tutup, Tidak Diklaim`: the
+     claim of that kind becomes `rejected` with the note `Tidak diklaim` and the audit row `claim.close` (`POST
+     /shipments/:slug/claim/close`). It is offered once every open kind is certainly late, or past the date of a window
+     the app never refuses (`Mungkin sudah lewat` for working days or a JNE return): such a row would otherwise stay in
+     the list and in the Beranda count for good. J&T `isi_kurang` waits for its 30 days, because until then the claim can
+     still be on time. A `damaged` ticket sent later opens the claim again. An opened return (`terbuka`) offers
+     `Isi Kurang` and `Rusak`, each with its own countdown; a damaged one (`penyok_rusak`) offers `rusak`. A claim that
+     is already filed comes first, also when the condition was corrected afterwards.
+     Beranda `Klaim belum diajukan` counts the rows with no claim or a draft, no `damaged` ticket and a window that is
+     not certainly closed; `perlu=ajukan` lists exactly those. Bucket count and tab badge use the same predicate. A new case that nobody filed raises the bell item `claim_waiting` (visual 11 §2).
    - `Status Bertentangan` (`provider_status_conflict`, spec 01 §3: e.g. Mengantar reports `delivered` after the outlet
      verified a handback; the outlet's custody status stays, the owner checks with the courier and records a note; a resolved
      item returns when Mengantar reports a different contradicting status).
+   - `Perlu Tindakan`: not issued or an outcome that is still unknown; paid at the counter while the INV is still a draft
+     (`Sudah dibayar, resi belum terbit`, except rows of a Paket Massal batch that is `ready` or `dispatching`; such a draft
+     is also in `Semua` and in search); or cancelled by the courier after the handover, until the parcel is scanned at
+     Meja Retur. Beranda `Kiriman perlu tindakan` counts with the same predicate (`NEEDS_ACTION_WHERE`).
 2. **Per-Courier Claim Deadlines (Grounded in Mengantar Help `5207011 / 8140017`):**
-   - Tracks exact filing windows per courier and claim kind (`rusak`, `hilang`, `isi_kurang`), encoded as data in `@gx/domain/claims` from Mengantar Help article 8140017 (updated 2026-11-05) — e.g. J&T lost `3×24h` from the lost status, damage `5 days` from the last status; SiCepat lost `14 days`; SAP lost `60 days` from pickup. A courier without a published window shows `Batas tidak diketahui` (never a guessed deadline); working-day windows are shown as calendar time (earlier, safe side). The deadline is frozen on the claim record when it is opened; drafts past it expire in the daily sweep.
-   - Displays color-coded countdown badges (`Bisa Klaim — sisa 18 jam` / `Kedaluwarsa`) and bundles the INV facts, counter weight, uploaded claim evidence and the `Meja Retur` photo into a ready-to-submit claim packet for the owner's Mengantar claim ticket (§4). `Ajukan Klaim` takes an optional note and up to 5 photos; `Paket klaim` shows the packet as Indonesian text with `Salin Paket Klaim` and signed photo links (10 minutes). It never names the sender.
+   - Tracks exact filing windows per courier and claim kind (`rusak`, `hilang`, `isi_kurang`), encoded as data in `@gx/domain/claims` from Mengantar Help article 8140017 (updated 2026-11-05) — e.g. J&T lost `3×24h` from the lost status, damage `5 days` from the last status; SiCepat lost `14 days`; SAP lost `60 days` from pickup. A courier without a published window shows `Batas tidak diketahui` (never a guessed deadline).
+   - **The app refuses only what is certainly late.** A calendar window refuses a new claim (`409 CLAIM_EXPIRED`) and expires a draft. A working-day window skips the courier's weekend in WIB (SiCepat Sunday; iDexpress Saturday and Sunday) but no public holidays, so a passed date only warns (`Mungkin sudah lewat`). There is no holiday table.
+   - **Delivered and returned have their own days.** SPX `rusak` and `isi_kurang`, and JNE `isi_kurang`: 7 days after delivery, 14 after the return. J&T `isi_kurang` mixes two cases: 14 or 7 days are shown with the note `Isi kosong atau kurang di J&T: sampai 30 hari`, and only 30 days refuse. SPX, iDexpress, Anteraja and Lion count from the finished return (spec 01 §3); while it is only in progress the deadline is unknown (`Batas dihitung setelah paket berstatus kembali.`) and never expired. JNE has no reliable end, so its 14 days run from the first `RTS` and only warn.
+   - The deadline of an unsubmitted claim (`draft`, `expired`) is worked out again on every read and in the daily sweep, because a later courier event can move it; an expired one can become a draft again. It is frozen once the claim is submitted.
+   - `submitted` records a ticket that was already sent, so it is allowed from `draft` and `expired` whatever the deadline. `approved` without a ticket has the owner action `Tandai Sudah Dibayar`; it changes no balance, and without `paid_invoice_id` it reads `Dibayar (dicatat pemilik)`. A claim refund pays one claim of the INV, also a `draft` or `expired` one, and is linked later to a claim the owner marked paid.
+   - Displays color-coded countdown badges (`Bisa Klaim — sisa 18 jam` / `Kedaluwarsa`) and bundles the INV facts, counter weight, uploaded claim evidence and the `Meja Retur` photo into a ready-to-submit claim packet for the owner's Mengantar claim ticket (§4). `Ajukan Klaim` takes an optional note and up to 5 photos; `Paket klaim` shows the packet as Indonesian text with `Salin Paket Klaim` and signed photo links (10 minutes). It never names the sender. It carries the weight the order was made with (the quote's provider kilograms), the declared goods value of a Non-COD parcel or the goods value and COD total of a COD one, and for `rusak` the line `Video unboxing: dilampirkan pada tiket`. A draft past its shown date is only perhaps late, so the text says `(perkiraan)` after that date and the ticket form gives no late warning; an `expired` one keeps the warning. The damage form asks to report within 3 days with an unboxing video (Mengantar Help `6046101`); the stored deadline does not change.
    - **A claim follows its ticket.** The newest unpaid claim of an INV takes its state from the INV's `damaged` ticket:
      `Approved` → `approved`, `Disapproved` → `rejected`, anything else → `submitted` (also from `expired`, and from
      `rejected` on an appeal). `submitted_at` is the ticket's creation time when still empty. One idempotent pass over the
@@ -80,7 +105,7 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
      |---|---|---|
      | JNE, SiCepat, SAP | 10th | order created |
      | J&T | 5th | order created |
-     | iDexpress, Lion Parcel | 5th | first `delivered` or `provider_returned` |
+     | iDexpress, Lion Parcel | 5th | first `delivered` or finished return (spec 01 §3) |
      | SPX | 5th | first `delivered` (Mengantar does not bill returned SPX parcels) |
      | Anteraja, Pos Indonesia, any other | — | `Batas tidak diketahui` (no date in the article; Pos Indonesia has its own report-at-once rule) |
 

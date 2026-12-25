@@ -1,56 +1,187 @@
 // Per-courier claim filing windows (TASK-405, spec 04 §3.2). Source: Mengantar Help "Ketentuan Batas Waktu Pengajuan
-// Klaim" (help.mengantar.com/id/articles/8140017, updated 2026-11-05). Windows are data, not code paths; a courier
-// without a row gets no countdown (never a guessed deadline). Working-day windows are counted as calendar time,
-// which can only make the shown deadline earlier (safe side) — the UI says so.
+// Klaim" (help.mengantar.com/id/articles/8140017, updated 2026-11-05, read 2026-12-25). Windows are data, not code
+// paths; a courier without a row gets no countdown (never a guessed deadline). The app only refuses what is certainly
+// late: working-day windows skip the courier's weekend but no public holidays, so a passed date there only warns.
 
 export type ClaimKind = "rusak" | "hilang" | "isi_kurang"
-export type Anchor = "last_status" | "lost_status" | "picked_up" | "delivered_or_rts"
+export type ClaimAnchor = "last_status" | "lost_status" | "picked_up" | "delivered_or_returned"
 
-export interface Window {
+export interface ClaimWindow {
   hours: number
-  anchor: Anchor
-  workingDays: boolean
+  anchor: ClaimAnchor
+  /** Hours for a returned parcel, when Mengantar gives another figure than for a delivered one. */
+  returnedHours?: number
+  /** The app refuses only after this many hours: the kind mixes two cases with different windows. */
+  refuseHours?: number
+  /** Weekdays (0 = Sunday) that do not count: `di hari kerja`. */
+  off?: readonly number[]
+  note?: string
 }
 
-const d = (days: number, anchor: Anchor, workingDays = false): Window => ({ hours: days * 24, anchor, workingDays })
-const h = (hours: number, anchor: Anchor, workingDays = false): Window => ({ hours, anchor, workingDays })
+const HOUR = 3600_000
+const DAY = 24 * HOUR
+const WIB = 7 * HOUR
+const SUNDAY = [0]
+const WEEKEND = [0, 6]
+const h = (hours: number, anchor: ClaimAnchor, more: Partial<ClaimWindow> = {}): ClaimWindow => ({ hours, anchor, ...more })
+const d = (days: number, anchor: ClaimAnchor, more: Partial<ClaimWindow> = {}): ClaimWindow => h(days * 24, anchor, more)
 
 /** `rusak` = damage; `hilang` = lost/missing; `isi_kurang` = empty / partly missing / different contents. */
-export const CLAIM_WINDOWS: Record<string, Partial<Record<ClaimKind, Window>>> = {
-  JNE: { rusak: d(7, "last_status"), hilang: d(7, "lost_status"), isi_kurang: d(7, "delivered_or_rts") },
-  SiCepat: { rusak: h(48, "last_status", true), hilang: d(14, "lost_status"), isi_kurang: d(2, "delivered_or_rts", true) },
-  Sap: { rusak: h(48, "last_status"), hilang: d(60, "picked_up"), isi_kurang: h(48, "delivered_or_rts") },
-  iDexpress: { rusak: d(2, "last_status", true), hilang: h(72, "lost_status", true), isi_kurang: h(48, "delivered_or_rts", true) },
-  JT: { rusak: d(5, "last_status"), hilang: h(72, "lost_status"), isi_kurang: d(30, "delivered_or_rts") },
-  lion: { rusak: d(7, "last_status"), hilang: d(30, "picked_up"), isi_kurang: d(7, "delivered_or_rts") },
-  anteraja: { rusak: d(14, "last_status"), hilang: d(7, "lost_status"), isi_kurang: d(7, "delivered_or_rts") },
+export const CLAIM_WINDOWS: Record<string, Partial<Record<ClaimKind, ClaimWindow>>> = {
+  JNE: { rusak: d(7, "last_status"), hilang: d(7, "lost_status"), isi_kurang: d(7, "delivered_or_returned", { returnedHours: 14 * 24 }) },
+  SiCepat: { rusak: h(48, "last_status", { off: SUNDAY }), hilang: d(14, "lost_status"), isi_kurang: d(2, "delivered_or_returned", { off: SUNDAY }) },
+  Sap: { rusak: h(48, "last_status"), hilang: d(60, "picked_up"), isi_kurang: h(48, "delivered_or_returned") },
+  iDexpress: { rusak: d(2, "last_status", { off: WEEKEND }), hilang: h(72, "lost_status", { off: WEEKEND }), isi_kurang: h(48, "delivered_or_returned", { off: WEEKEND }) },
+  // Different contents: 14 days delivered, 7 returned. Empty or partly missing: 30 days. One kind here, so show the short one.
+  JT: { rusak: d(5, "last_status"), hilang: h(72, "lost_status"), isi_kurang: d(14, "delivered_or_returned", { returnedHours: 7 * 24, refuseHours: 30 * 24, note: "Isi kosong atau kurang di J&T: sampai 30 hari" }) },
+  lion: { rusak: d(7, "last_status"), hilang: d(30, "picked_up"), isi_kurang: d(7, "delivered_or_returned") },
+  anteraja: { rusak: d(14, "last_status"), hilang: d(7, "lost_status"), isi_kurang: d(7, "delivered_or_returned") },
   pos: { rusak: h(72, "last_status"), hilang: h(72, "last_status"), isi_kurang: h(72, "last_status") },
-  spx: { rusak: d(7, "delivered_or_rts"), hilang: d(14, "lost_status"), isi_kurang: d(7, "delivered_or_rts") },
+  spx: { rusak: d(7, "delivered_or_returned", { returnedHours: 14 * 24 }), hilang: d(14, "lost_status"), isi_kurang: d(7, "delivered_or_returned", { returnedHours: 14 * 24 }) },
+}
+
+/** Couriers whose sheet has a separate category for a return in progress, so category `RTS` means it is finished. */
+export const FINAL_RTS_COURIERS: readonly string[] = ["spx", "iDexpress", "anteraja", "lion"]
+
+/**
+ * Whether one courier event says that the return is finished. `mapped` is the app's own status of the event. JNE puts
+ * `RETURN PROCESS` and `SHIPMENT RETURN` under category `RTS` too: only the exact status text counts there.
+ */
+export function isReturnFinished(courier: string, e: { mapped: string | null; category: string | null; text: string | null }): boolean {
+  if (e.mapped === "provider_returned") return true
+  if ((e.category ?? "").trim().toUpperCase() !== "RTS") return false
+  return FINAL_RTS_COURIERS.includes(courier) || (courier === "JNE" && (e.text ?? "").trim().toUpperCase() === "RTS")
 }
 
 export interface Anchors {
   lastStatusAt: number | null
   lostAt: number | null
   pickedUpAt: number | null
-  deliveredOrRtsAt: number | null
+  deliveredAt: number | null
+  /** First event of the return leg, finished or not. */
+  returnStartedAt: number | null
+  /** The return is finished (`isReturnFinished`). */
+  returnedAt: number | null
 }
 
-/** Filing deadline (epoch ms) or `null` when the courier/kind has no published window or the anchor is unknown. */
-export function claimDeadline(courier: string, kind: ClaimKind, a: Anchors): number | null {
+export interface ClaimLimit {
+  /** Shown filing deadline (epoch ms); null = no published window or an unknown anchor. */
+  at: number | null
+  /** From here the app refuses a new claim; null = it never does. */
+  refuseAt: number | null
+  /** The parcel is on its way back and the window starts when it is returned. */
+  waiting?: boolean
+  note?: string
+  /** Shown once `at` has passed and the claim is still accepted. */
+  lateNote?: string
+}
+
+export const HOLIDAY_NOTE = "Hari libur nasional belum dihitung. Tanyakan ke Live Chat Mengantar."
+const JNE_RETURN_NOTE = "Batas dihitung sejak retur JNE dimulai, jadi bisa lebih panjang. Tanyakan ke Live Chat Mengantar."
+const NO_LIMIT: ClaimLimit = { at: null, refuseAt: null }
+
+/** `start` plus `hours`, where WIB days in `off` do not count. */
+export function addHours(start: number, hours: number, off: readonly number[] = []): number {
+  let t = start
+  let left = hours * HOUR
+  for (;;) {
+    const nextDay = (Math.floor((t + WIB) / DAY) + 1) * DAY - WIB
+    if (!off.includes(new Date(t + WIB).getUTCDay())) {
+      if (left <= nextDay - t) return t + left
+      left -= nextDay - t
+    }
+    t = nextDay
+  }
+}
+
+/** Where a `delivered_or_returned` window starts, and which of the two it is; `waiting` = the return is not finished. */
+function outcome(courier: string, a: Anchors): { at: number; returned: boolean } | "waiting" | null {
+  if (FINAL_RTS_COURIERS.includes(courier)) {
+    if (a.returnedAt !== null) return { at: a.returnedAt, returned: true }
+    const returning = a.returnStartedAt !== null && (a.deliveredAt === null || a.deliveredAt < a.returnStartedAt)
+    return a.deliveredAt === null || returning ? "waiting" : { at: a.deliveredAt, returned: false }
+  }
+  if (courier === "JNE" && a.returnStartedAt !== null) return { at: a.returnStartedAt, returned: true }
+  const first = [a.deliveredAt, a.returnStartedAt, a.returnedAt].filter((t) => t !== null)
+  if (first.length) return { at: Math.min(...first), returned: Math.min(...first) !== a.deliveredAt }
+  return a.lastStatusAt === null ? null : { at: a.lastStatusAt, returned: true }
+}
+
+/** Filing deadline of one claim kind, and when the app may refuse it. */
+export function claimLimit(courier: string, kind: ClaimKind, a: Anchors): ClaimLimit {
   const w = CLAIM_WINDOWS[courier]?.[kind]
-  if (!w) return null
-  const start = w.anchor === "last_status" ? a.lastStatusAt : w.anchor === "lost_status" ? (a.lostAt ?? a.lastStatusAt) : w.anchor === "picked_up" ? a.pickedUpAt : (a.deliveredOrRtsAt ?? a.lastStatusAt)
-  return start === null ? null : start + w.hours * 3600_000
+  if (!w) return NO_LIMIT
+  const note = w.note ? { note: w.note } : {}
+  let start: number | null
+  let hours = w.hours
+  let jneReturn = false
+  if (w.anchor === "delivered_or_returned") {
+    const o = outcome(courier, a)
+    if (o === "waiting") return { ...NO_LIMIT, waiting: true, ...note }
+    start = o?.at ?? null
+    if (o?.returned) hours = w.returnedHours ?? w.hours
+    // JNE has no reliable end of the return: its first `RTS` can only be early, so it never refuses.
+    jneReturn = courier === "JNE" && !!o?.returned
+  } else start = w.anchor === "last_status" ? a.lastStatusAt : w.anchor === "lost_status" ? (a.lostAt ?? a.lastStatusAt) : a.pickedUpAt
+  if (start === null) return { ...NO_LIMIT, ...note }
+  const at = addHours(start, hours, w.off)
+  if (w.off || jneReturn) return { at, refuseAt: null, lateNote: jneReturn ? JNE_RETURN_NOTE : HOLIDAY_NOTE, ...note }
+  return { at, refuseAt: w.refuseHours ? addHours(start, w.refuseHours) : at, ...note }
 }
 
-/** Countdown chip text: `sisa 18 jam`, `sisa 3 hari`, `Kedaluwarsa`. */
-export function countdown(deadline: number | null, now: number): { label: string; tone: "danger" | "warn" | "safe" | "muted"; expired: boolean } {
-  if (deadline === null) return { label: "Batas tidak diketahui", tone: "muted", expired: false }
-  const left = deadline - now
-  if (left <= 0) return { label: "Kedaluwarsa", tone: "danger", expired: true }
-  const hours = Math.floor(left / 3600_000)
-  if (hours < 48) return { label: `sisa ${Math.max(1, hours)} jam`, tone: hours < 24 ? "danger" : "warn", expired: false }
-  return { label: `sisa ${Math.floor(hours / 24)} hari`, tone: "safe", expired: false }
+export const isRefused = (l: ClaimLimit, now: number): boolean => l.refuseAt !== null && l.refuseAt <= now
+
+export interface Countdown {
+  label: string
+  tone: "danger" | "warn" | "safe" | "muted"
+  /** Certainly late: the app refuses a new claim. `Mungkin sudah lewat` is not expired. */
+  expired: boolean
+  /** The owner may give the claim up: certainly late, or past the date of a window that never refuses (it would stay for good). */
+  closable: boolean
+  note: string | null
+}
+
+/** Countdown chip: `sisa 18 jam`, `sisa 3 hari`, `Mungkin sudah lewat`, `Kedaluwarsa`. */
+export function countdown(l: ClaimLimit, now: number): Countdown {
+  const note = l.note ?? null
+  if (isRefused(l, now)) return { label: "Kedaluwarsa", tone: "danger", expired: true, closable: true, note }
+  const open = { expired: false, closable: false, note }
+  if (l.at === null) return { label: l.waiting ? "Batas dihitung setelah paket berstatus kembali." : "Batas tidak diketahui", tone: "muted", ...open }
+  const left = l.at - now
+  if (left <= 0) return { label: "Mungkin sudah lewat", tone: "warn", expired: false, closable: l.refuseAt === null, note: note ?? l.lateNote ?? null }
+  const hours = Math.floor(left / HOUR)
+  if (hours < 48) return { label: `sisa ${Math.max(1, hours)} jam`, tone: hours < 24 ? "danger" : "warn", ...open }
+  return { label: `sisa ${Math.floor(hours / 24)} hari`, tone: "safe", ...open }
+}
+
+// How long a courier holds a parcel after a failed delivery before it is returned (spec 04 §3.1). Source: Mengantar Help
+// `Lama untuk hold pesanan sebelum direturn` (help.mengantar.com/id/articles/5502313, read 2026-12-25). Counted from the
+// first failure the app stored, which can be later than the courier's own first attempt: always an estimate.
+export const HOLD_WINDOWS: Record<string, { days: number; off?: readonly number[] }> = {
+  JNE: { days: 7, off: SUNDAY },
+  SiCepat: { days: 7 },
+  Sap: { days: 7 },
+  iDexpress: { days: 6 },
+  JT: { days: 7 },
+  lion: { days: 7 },
+  anteraja: { days: 7 },
+  pos: { days: 7 },
+}
+
+export interface HoldLimit {
+  until: number | null
+  label: string
+  tone: "warn" | "muted"
+}
+
+/** Time left to instruct the courier; null when the courier publishes no hold time. The date is still in time all day. */
+export function holdLimit(courier: string, firstFailedAt: number | null, now: number): HoldLimit | null {
+  if (courier === "spx") return { until: null, label: "SPX menahan 5 hari setelah gagal ketiga, atau sejak penerima menolak.", tone: "muted" }
+  const w = HOLD_WINDOWS[courier]
+  if (!w || firstFailedAt === null) return null
+  const until = addHours(firstFailedAt, w.days * 24, w.off)
+  if (Math.floor((now + WIB) / DAY) > Math.floor((until + WIB) / DAY)) return { until, label: "Mungkin sudah diproses retur", tone: "muted" }
+  return { until, label: `Perkiraan batas instruksi: ${new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" }).format(until)}`, tone: "warn" }
 }
 
 /** `Tidak Bergerak` age bands since the last tracking scan (spec 04 §3.1). `null` = under 48 hours. */

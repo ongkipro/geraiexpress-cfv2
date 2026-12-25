@@ -1,27 +1,87 @@
 import { describe, expect, it } from "vitest"
-import { claimDeadline, countdown, stuckBand } from "../src/claims"
+import { claimLimit, countdown, holdLimit, isReturnFinished, stuckBand, type Anchors } from "../src/claims"
 
 const T = Date.UTC(2026, 10, 10, 3, 0)
 const H = 3600_000
+const D = 24 * H
+const at = (s: string) => Date.parse(`${s}:00+07:00`)
+const none: Anchors = { lastStatusAt: null, lostAt: null, pickedUpAt: null, deliveredAt: null, returnStartedAt: null, returnedAt: null }
+const limit = (courier: string, kind: "rusak" | "hilang" | "isi_kurang", a: Partial<Anchors>) => claimLimit(courier, kind, { ...none, ...a })
 
 describe("claim deadlines (Mengantar help 8140017)", () => {
-  it("J&T: lost 3×24 h from the lost status; damage 5 days from the last status; contents 30 days", () => {
-    expect(claimDeadline("JT", "hilang", { lastStatusAt: T - 10 * H, lostAt: T, pickedUpAt: null, deliveredOrRtsAt: null })).toBe(T + 72 * H)
-    expect(claimDeadline("JT", "rusak", { lastStatusAt: T, lostAt: null, pickedUpAt: null, deliveredOrRtsAt: null })).toBe(T + 5 * 24 * H)
-    expect(claimDeadline("JT", "isi_kurang", { lastStatusAt: T, lostAt: null, pickedUpAt: null, deliveredOrRtsAt: T })).toBe(T + 30 * 24 * H)
+  it("calendar windows refuse at the shown date: J&T lost 3×24 h, damage 5 days; SiCepat lost 14 days", () => {
+    expect(limit("JT", "hilang", { lastStatusAt: T - 10 * H, lostAt: T })).toEqual({ at: T + 72 * H, refuseAt: T + 72 * H })
+    expect(limit("JT", "rusak", { lastStatusAt: T })).toEqual({ at: T + 5 * D, refuseAt: T + 5 * D })
+    expect(limit("SiCepat", "hilang", { lostAt: T })).toEqual({ at: T + 14 * D, refuseAt: T + 14 * D })
   })
-  it("SiCepat lost 14 days; SAP and Lion lost windows run from pickup; unknown courier or anchor → null", () => {
-    expect(claimDeadline("SiCepat", "hilang", { lastStatusAt: null, lostAt: T, pickedUpAt: null, deliveredOrRtsAt: null })).toBe(T + 14 * 24 * H)
-    expect(claimDeadline("Sap", "hilang", { lastStatusAt: T, lostAt: T, pickedUpAt: T - 24 * H, deliveredOrRtsAt: null })).toBe(T - 24 * H + 60 * 24 * H)
-    expect(claimDeadline("lion", "hilang", { lastStatusAt: T, lostAt: T, pickedUpAt: null, deliveredOrRtsAt: null })).toBeNull()
-    expect(claimDeadline("ninja", "hilang", { lastStatusAt: T, lostAt: T, pickedUpAt: T, deliveredOrRtsAt: T })).toBeNull()
+  it("SAP and Lion lost windows run from pickup; unknown courier or anchor → no date, never refused", () => {
+    expect(limit("Sap", "hilang", { lastStatusAt: T, lostAt: T, pickedUpAt: T - D }).at).toBe(T + 59 * D)
+    expect(limit("lion", "hilang", { lastStatusAt: T, lostAt: T })).toEqual({ at: null, refuseAt: null })
+    expect(limit("ninja", "hilang", { lastStatusAt: T, lostAt: T, pickedUpAt: T })).toEqual({ at: null, refuseAt: null })
+  })
+  it("SPX damage and contents: 7 days delivered, 14 days returned; a return in progress has no date yet", () => {
+    for (const kind of ["rusak", "isi_kurang"] as const) {
+      expect(limit("spx", kind, { deliveredAt: T })).toEqual({ at: T + 7 * D, refuseAt: T + 7 * D })
+      expect(limit("spx", kind, { returnStartedAt: T - 8 * D, returnedAt: T })).toEqual({ at: T + 14 * D, refuseAt: T + 14 * D })
+      expect(limit("spx", kind, { lastStatusAt: T, returnStartedAt: T - 60 * D })).toEqual({ at: null, refuseAt: null, waiting: true })
+    }
+    expect(countdown({ at: null, refuseAt: null, waiting: true }, T)).toMatchObject({ label: "Batas dihitung setelah paket berstatus kembali.", expired: false, closable: false })
+  })
+  it("JNE contents: 7 days delivered refuse; 14 days from the first RTS only warn", () => {
+    expect(limit("JNE", "isi_kurang", { deliveredAt: T })).toEqual({ at: T + 7 * D, refuseAt: T + 7 * D })
+    const back = limit("JNE", "isi_kurang", { returnStartedAt: T })
+    expect(back).toMatchObject({ at: T + 14 * D, refuseAt: null })
+    expect(countdown(back, T + 13 * D)).toMatchObject({ expired: false, closable: false })
+    expect(countdown(back, T + 90 * D)).toMatchObject({ label: "Mungkin sudah lewat", expired: false, closable: true })
+  })
+  it("J&T contents show 14 or 7 days with the 30-day note, and refuse only after 30", () => {
+    const back = limit("JT", "isi_kurang", { returnStartedAt: T })
+    expect(limit("JT", "isi_kurang", { deliveredAt: T })).toMatchObject({ at: T + 14 * D, refuseAt: T + 30 * D })
+    expect(back).toMatchObject({ at: T + 7 * D, refuseAt: T + 30 * D })
+    expect(countdown(back, T)).toMatchObject({ label: "sisa 7 hari", note: "Isi kosong atau kurang di J&T: sampai 30 hari" })
+    // Between the two dates a claim for missing goods is still on time, so the row is not offered for closing.
+    expect(countdown(back, T + 8 * D)).toMatchObject({ label: "Mungkin sudah lewat", expired: false, closable: false })
+    expect(countdown(back, T + 30 * D)).toMatchObject({ label: "Kedaluwarsa", expired: true, closable: true })
+  })
+  it("working days in WIB: iDexpress Friday 15.00 → Tuesday 15.00, SiCepat Saturday 15.00 → Tuesday 15.00; late only warns", () => {
+    // 4 December 2026 is a Friday.
+    for (const kind of ["rusak", "isi_kurang"] as const) {
+      expect(limit("iDexpress", kind, { lastStatusAt: at("2026-12-04T15:00"), returnedAt: at("2026-12-04T15:00") }).at).toBe(at("2026-12-08T15:00"))
+      expect(limit("SiCepat", kind, { lastStatusAt: at("2026-12-05T15:00"), returnStartedAt: at("2026-12-05T15:00") }).at).toBe(at("2026-12-08T15:00"))
+    }
+    expect(limit("iDexpress", "hilang", { lostAt: at("2026-12-04T15:00") }).at).toBe(at("2026-12-09T15:00"))
+    // A start on a day off counts from the next working day; 23.30 WIB on Saturday is still Saturday.
+    expect(limit("SiCepat", "rusak", { lastStatusAt: at("2026-12-06T10:00") }).at).toBe(at("2026-12-09T00:00"))
+    expect(limit("SiCepat", "rusak", { lastStatusAt: at("2026-12-05T23:30") }).at).toBe(at("2026-12-08T23:30"))
+    const late = limit("iDexpress", "rusak", { lastStatusAt: at("2026-12-04T15:00") })
+    expect(countdown(late, at("2026-12-20T00:00"))).toEqual({ label: "Mungkin sudah lewat", tone: "warn", expired: false, closable: true, note: "Hari libur nasional belum dihitung. Tanyakan ke Live Chat Mengantar." })
+  })
+  it("the return is finished at `RTS` only where a return in progress has its own category; JNE needs the exact text", () => {
+    const rts = (courier: string, text: string | null = null, category = "RTS") => isReturnFinished(courier, { mapped: "rts_in_transit", category, text })
+    expect(["spx", "iDexpress", "anteraja", "lion"].map((c) => rts(c))).toEqual([true, true, true, true])
+    expect(["JNE", "SiCepat", "Sap", "JT", "pos"].map((c) => rts(c))).toEqual([false, false, false, false, false])
+    expect([rts("JNE", " rts "), rts("JNE", "SHIPMENT RETURN"), rts("spx", null, "RETURN IN PROGRESS")]).toEqual([true, false, false])
+    expect(isReturnFinished("JT", { mapped: "provider_returned", category: "RETURNED", text: null })).toBe(true)
+  })
+  it("how long a courier holds a failed delivery (Mengantar help 5502313)", () => {
+    // Monday 21 December 2026.
+    const first = at("2026-12-21T10:00")
+    for (const c of ["SiCepat", "Sap", "JT", "lion", "anteraja", "pos"]) expect(holdLimit(c, first, first)).toEqual({ until: at("2026-12-28T10:00"), label: "Perkiraan batas instruksi: 28 Des", tone: "warn" })
+    expect(holdLimit("iDexpress", first, first)!.until).toBe(at("2026-12-27T10:00"))
+    // JNE counts Monday to Saturday, so one Sunday is skipped.
+    expect(holdLimit("JNE", first, first)!.until).toBe(at("2026-12-29T10:00"))
+    expect(holdLimit("JT", first, at("2026-12-28T23:59"))!.label).toBe("Perkiraan batas instruksi: 28 Des")
+    expect(holdLimit("JT", first, at("2026-12-29T00:00"))!.label).toBe("Mungkin sudah diproses retur")
+    expect(holdLimit("spx", first, at("2027-02-01T00:00"))).toMatchObject({ until: null, label: "SPX menahan 5 hari setelah gagal ketiga, atau sejak penerima menolak." })
+    expect([holdLimit("ninja", first, first), holdLimit("JT", null, first)]).toEqual([null, null])
   })
   it("countdown chips and stuck bands", () => {
-    expect(countdown(T + 18 * H, T)).toEqual({ label: "sisa 18 jam", tone: "danger", expired: false })
-    expect(countdown(T + 30 * H, T)).toEqual({ label: "sisa 30 jam", tone: "warn", expired: false })
-    expect(countdown(T + 5 * 24 * H, T)).toEqual({ label: "sisa 5 hari", tone: "safe", expired: false })
-    expect(countdown(T - 1, T)).toMatchObject({ label: "Kedaluwarsa", expired: true })
-    expect(countdown(null, T).label).toBe("Batas tidak diketahui")
+    const by = (t: number | null) => ({ at: t, refuseAt: t })
+    expect(countdown(by(T + 18 * H), T)).toEqual({ label: "sisa 18 jam", tone: "danger", expired: false, closable: false, note: null })
+    expect(countdown(by(T + 30 * H), T)).toEqual({ label: "sisa 30 jam", tone: "warn", expired: false, closable: false, note: null })
+    expect(countdown(by(T + 5 * D), T)).toEqual({ label: "sisa 5 hari", tone: "safe", expired: false, closable: false, note: null })
+    expect(countdown(by(T - 1), T)).toMatchObject({ label: "Kedaluwarsa", expired: true, closable: true })
+    expect(countdown(by(null), T)).toMatchObject({ label: "Batas tidak diketahui", closable: false })
     expect(stuckBand(T - 47 * H, T)).toBeNull()
     expect(stuckBand(T - 49 * H, T)).toBe("48j-4h")
     expect(stuckBand(T - 6 * 24 * H, T)).toBe("5-14h")
