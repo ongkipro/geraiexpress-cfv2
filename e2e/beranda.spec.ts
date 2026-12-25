@@ -19,9 +19,9 @@ async function signupOwner(api: APIRequestContext, request: APIRequestContext) {
 }
 
 /** One issued INV the sender has not paid yet (counter payment `unpaid`). */
-async function seedUnpaid(api: APIRequestContext) {
-  const s = ((await (await api.post(`${APP}/api/app/contacts/senders`, { headers: h, data: { name: "Ibu Siti", phone: "081234567890" } })).json()) as { data: { item: { id: string } } }).data.item.id
-  const r = ((await (await api.post(`${APP}/api/app/contacts/recipients`, { headers: h, data: { name: "Rina Kartika", phone: "085712348821", street: "Jl. Tebet Barat No. 14", areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat" } })).json()) as { data: { item: { id: string } } }).data.item.id
+async function seedUnpaid(api: APIRequestContext, n = 0) {
+  const s = ((await (await api.post(`${APP}/api/app/contacts/senders`, { headers: h, data: { name: "Ibu Siti", phone: `08123456789${n}` } })).json()) as { data: { item: { id: string } } }).data.item.id
+  const r = ((await (await api.post(`${APP}/api/app/contacts/recipients`, { headers: h, data: { name: "Rina Kartika", phone: `08571234882${n}`, street: "Jl. Tebet Barat No. 14", areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat" } })).json()) as { data: { item: { id: string } } }).data.item.id
   const slug = ((await (await api.post(`${APP}/api/app/quotes/freeze`, { headers: h, data: { destinationAreaId: "5fc64714f8f44b34aa4cdd60", weightGram: 1000, mode: "none", serviceCode: "JT" } })).json()) as { data: { slug: string } }).data.slug
   await api.post(`${APP}/api/app/shipments/${slug}/parties`, { headers: h, data: { senderId: s, recipientId: r, content: "Pakaian", prohibitedAck: true } })
   expect((await api.post(`${APP}/api/app/shipments/${slug}/dispatch`, { headers: h, data: {} })).status()).toBe(200)
@@ -87,7 +87,8 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
   const figures = page.getByRole("region", { name: "Ringkasan periode" })
   await expect(figures.getByText("Estimasi Laba", { exact: true })).toBeVisible()
   await expect(figures.getByText("Laba Kas", { exact: true })).toBeVisible()
-  await expect(figures.getByRole("link", { name: /^Belum dibayar/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar&periode=7d")
+  await expect(figures.getByRole("link", { name: /^Belum dibayar/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar&terbit=1&periode=7d")
+  await expect(figures.getByRole("link", { name: /^Kiriman/ })).toHaveAttribute("href", "/kiriman?terbit=1&periode=7d")
   expect((await figures.boundingBox())!.y).toBeGreaterThan((await card.boundingBox())!.y)
   await expect(figures.locator("[data-slot=card]")).toHaveCount(0)
   const sizes = await figures.getByRole("link", { name: /^Estimasi Laba/ }).evaluate((a) => [...a.children].filter((c) => !c.hasAttribute("aria-hidden")).map((c) => parseFloat(getComputedStyle(c).fontSize)))
@@ -117,6 +118,49 @@ test("Beranda: Perlu dikerjakan — semua beres, tiga kolom, tautan baris, angka
 
   await row.click()
   await expect(page).toHaveURL(/\/kiriman\?tab=belum-dibayar$/)
+})
+
+test("Beranda: angka membuka daftar pada periode yang sama; kartu ekspedisi menyebut jumlah terkirim", async ({ page, context, request }, info) => {
+  test.skip(!["desktop-1280", "phone-390"].includes(info.project.name), "390 and 1280 only")
+  const phone = isPhone(info)
+  const api = context.request
+  await signupOwner(api, request)
+  const [delivered, returned] = [await seedUnpaid(api, 1), await seedUnpaid(api, 2), await seedUnpaid(api, 3)]
+  for (const [slug, category] of [[delivered, "DELIVERED"], [returned, "RETURN"]]) expect((await api.post(`${APP}/api/app/dev/provider-status`, { headers: h, data: { slug, category } })).status()).toBe(200)
+
+  const figures = page.getByRole("region", { name: "Ringkasan periode" })
+  for (const [query, periode] of [["", "7d"], ["?periode=bulan-lalu", "bulan-lalu"]]) {
+    await page.goto(`${APP}/${query}`)
+    for (const label of ["Estimasi Laba", "Laba Kas"]) await expect(figures.getByRole("link", { name: new RegExp(`^${label}`) })).toHaveAttribute("href", `/keuangan?tab=laba&periode=${periode}`)
+    if (!phone) await expect(figures.getByRole("link", { name: /^Tercatat dibayar/ })).toHaveAttribute("href", `/keuangan?tab=aktivitas&periode=${periode}`)
+  }
+
+  await page.goto(`${APP}/`)
+  const card = page.getByRole("region", { name: "Performa ekspedisi" })
+  await card.scrollIntoViewIfNeeded()
+  if (phone) await expect(card.getByRole("listitem")).toContainText(/3 paket.*Terkirim 1.*Retur 33,3%/)
+  else {
+    await expect(card.getByRole("columnheader")).toHaveText(["Kurir", "Paket", "Laba", "Terkirim", "Retur"])
+    await expect(card.getByRole("row").nth(1).getByRole("cell").nth(3)).toHaveText("1")
+    await expect(card.getByRole("row").nth(1).getByRole("cell").nth(4)).toHaveText("33,3%")
+  }
+  await card.screenshot({ path: info.outputPath("kurir.png") })
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+
+  // The figure's list: the same three INVs, the chip names the filter and stays when the tab changes, and it can go.
+  await figures.getByRole("link", { name: /^Kiriman/ }).click()
+  await expect(page).toHaveURL(/\/kiriman\?terbit=1&periode=7d$/)
+  await expect(page.getByRole("link", { name: /^Semua\s*3$/ })).toBeVisible()
+  const chip = page.getByRole("button", { name: "Hapus filter: Resi terbit pada periode ini" })
+  await page.getByRole("link", { name: /^Belum Dibayar\s*3$/ }).click()
+  await expect(page).toHaveURL(/terbit=1/)
+  await expect(page).toHaveURL(/periode=7d/)
+  expect((await chip.boundingBox())!.height).toBeGreaterThanOrEqual(phone ? 44 : 36)
+  await page.screenshot({ path: info.outputPath("terbit.png") })
+  await chip.click()
+  await expect(chip).toHaveCount(0)
+  await expect(page).toHaveURL(/tab=belum-dibayar/)
+  await expect(page).not.toHaveURL(/terbit/)
 })
 
 test("Beranda gerai baru: persiapan kiriman pertama hilang setelah resi pertama terbit", async ({ page, context, request }) => {
@@ -201,7 +245,9 @@ test("Beranda Kasir: kartu yang sama tanpa uang", async ({ page, context, reques
   }
   const figures = kp.getByRole("region", { name: "Angka hari ini" })
   await expect(figures.getByText("Kiriman hari ini", { exact: true })).toBeVisible()
-  await expect(figures.getByRole("link", { name: /^Belum dibayar hari ini/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar&periode=hari-ini")
+  await expect(figures.getByRole("link", { name: /^Belum dibayar hari ini/ })).toHaveAttribute("href", "/kiriman?tab=belum-dibayar&terbit=1&periode=hari-ini")
+  await expect(figures.getByRole("link", { name: /^Kiriman hari ini/ })).toHaveAttribute("href", "/kiriman?terbit=1&periode=hari-ini")
+  await expect(figures.getByText("Resi yang terbit hari ini (WIB)")).toBeVisible()
   // No money on the Kasir Beranda (server projection; nothing added in the UI).
   await expect(kp.getByRole("main")).not.toContainText(/Rp\s?\d|Laba/)
   await k.close()
