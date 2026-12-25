@@ -28,6 +28,7 @@ export const ALERTS: Record<string, { label: string; target: AlertTarget }> = {
   issue_failed_streak: { label: "Penerbitan resi gagal beruntun", target: KONDISI },
   webhook_inbox_age: { label: "Webhook Mengantar tertahan", target: KONDISI },
   finance_sync_age: { label: "Sinkron keuangan terlambat", target: KONDISI },
+  bulk_batch_stuck: { label: "Paket Massal berhenti di tengah jalan", target: KONDISI },
   public_api_ip_not_allowed: { label: "Mengantar menolak IP (API Publik)", target: API },
   partner_api_ip_not_allowed: { label: "Mengantar menolak IP (API Partner)", target: INTEGRASI },
   partner_api_unauthorized: { label: "Mengantar menolak kredensial Partner API", target: INTEGRASI },

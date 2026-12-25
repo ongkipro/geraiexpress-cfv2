@@ -182,6 +182,12 @@ export async function consumeBulkBatch(batch: MessageBatch<BulkMessage>, env: En
   }
 }
 
+/** The scheduled half of `bulkView`'s nudge: queues the lost steps of batches nobody has open. What it cannot move is counted by `healthSnapshot`. */
+export async function resumeBulk(env: Env, tenantId: string): Promise<void> {
+  const r = await vaultFor(env, tenantId).bulkResume(tenantId)
+  if (r.ok) for (const b of r.value) await enqueue(env, { kind: b.kind, tenant_id: tenantId, batch_id: b.id })
+}
+
 /** Enqueue a step; a failed send is not fatal (the screen offers `Periksa lagi` / the next view re-enqueues). */
 export async function enqueue(env: Env, m: BulkMessage): Promise<void> {
   try {

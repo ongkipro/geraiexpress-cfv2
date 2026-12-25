@@ -10,6 +10,7 @@ export const ALERT_KEYS = [
   "issue_failed_streak",
   "webhook_inbox_age",
   "finance_sync_age",
+  "bulk_batch_stuck",
   "public_api_ip_not_allowed",
   "partner_api_ip_not_allowed",
   "partner_api_deactivated",

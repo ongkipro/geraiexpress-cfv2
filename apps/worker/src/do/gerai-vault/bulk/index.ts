@@ -73,6 +73,34 @@ export function readBatch(sql: SqlStorage, id: string): BatchRow | null {
   return sql.exec<BatchRow>("SELECT * FROM bulk_import_batches WHERE id = ?", id).toArray()[0] ?? null
 }
 
+/** Without a settled row for this long a step's message is lost: longer than its three 30 s retries, so never a second live chain. */
+const STEP_LOST_MS = 300_000
+/** Past two scheduled resumes (every 15 min) without a settled row: the batch does not get on by itself. */
+export const BATCH_STUCK_MS = 45 * 60_000
+
+/**
+ * Batches whose step was started by an operator and then lost, claimed for whoever asks: the open screen (`batchId`) or
+ * the schedule. The claim lasts 5 minutes and is shared, so both together still queue one step. It leaves `updated_at`
+ * alone, which keeps saying when the batch last moved (`stuckBatches`).
+ */
+export function claimLostSteps(sql: SqlStorage, now: number, batchId: string | null = null): Array<{ id: string; kind: "check" | "dispatch" }> {
+  return sql
+    .exec<{ id: string; state: string }>(
+      `UPDATE bulk_import_batches SET dispatch_lease_until = ?1 WHERE state IN ('checking','dispatching') AND updated_at < ?2
+         AND COALESCE(dispatch_lease_until, 0) <= ?3 AND (?4 IS NULL OR id = ?4) RETURNING id, state`,
+      now + STEP_LOST_MS,
+      now - STEP_LOST_MS,
+      now,
+      batchId,
+    )
+    .toArray()
+    .map((b) => ({ id: b.id, kind: b.state === "checking" ? ("check" as const) : ("dispatch" as const) }))
+}
+
+export function stuckBatches(sql: SqlStorage, now: number): number {
+  return sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM bulk_import_batches WHERE state IN ('checking','dispatching') AND updated_at < ?", now - BATCH_STUCK_MS).one().n
+}
+
 /** Recomputes the batch counters and lifecycle state from its rows. */
 export function refreshCounts(sql: SqlStorage, id: string, now: number): BatchRow | null {
   const c = sql

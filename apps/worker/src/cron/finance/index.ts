@@ -2,6 +2,7 @@
 // active connected gerai; the consumer runs that tenant's bounded sync inside its object (serialized there). Once a
 // day (02:00 WIB cron) the same fan-out asks for the pending-row rescan.
 import { emit } from "@gx/telemetry"
+import { resumeBulk } from "../../bulk/service"
 import { healRejectedKey } from "../../do/gerai-vault/credentials/rotation"
 import { vaultFor } from "../../do/gerai-vault/stub"
 import { retryFailed } from "../../telemetry/queue"
@@ -35,6 +36,8 @@ export async function consumeFinanceBatch(batch: MessageBatch<FinanceMessage>, e
     }
     const note = (outcome: "ok" | "error" | "refused", attrs: Record<string, unknown>) =>
       emit("finance.sync", { outcome }, { tenantId: m.tenant_id, trigger: m.trigger, ...attrs }, { env: env.GX_ENV, severity: outcome === "ok" ? "info" : "warn" })
+    // The same 15-minute visit moves a Paket Massal whose queue step was lost; a failure there never costs the sync.
+    if (m.trigger === "cron") await resumeBulk(env, m.tenant_id).catch(() => undefined)
     try {
       const r = await vaultFor(env, m.tenant_id).financeSync(m.tenant_id, m.trigger)
       if (r.ok) note(r.value.error ? "error" : "ok", { pages: r.value.pages, newRows: r.value.newRows, error: r.value.error })

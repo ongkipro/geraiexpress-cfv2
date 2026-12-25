@@ -26,7 +26,7 @@ import { ACCESS_COPY, acceptBatchPay, acceptedBatchPay, causeFields, halfPaidBat
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
 import { canonicalEta, displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
-import { applyCheck, BatchPaymentAbort, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
+import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, stuckBatches, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vault"
@@ -425,6 +425,8 @@ export type HealthSnapshot = {
   connected: boolean
   issuesLastHour: number
   issuesBaselineHourly: number
+  /** Paket Massal that should be checking or issuing and has not moved for 45 minutes. */
+  stuckBatches: number
 }
 
 /** One gerai in `Pengawasan › Kondisi per Gerai`: counts, times and codes only. */
@@ -436,6 +438,7 @@ export type ConsoleHealth = {
   financeError: string | null
   oldestInboxAt: number | null
   failedStreak: boolean
+  stuckBatches: number
   discrepancies: number
   ticketsReplied: number
   /** Null = the ticket mirror was never read, so `ticketsReplied` says nothing. */
@@ -3988,11 +3991,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     // Only while the batch waits for `Buat n Kiriman`: the page does not poll then, and nothing was sent yet.
     const balance = batch.state === "ready" ? await this.bulkBalance(tenantId, batchId) : null
     // A step whose queue message was lost (send failed, retries spent) is picked up again by whoever is watching:
-    // 5 min without a settled row (past a step's three 30 s retries, so never a second live chain) marks it, and the
-    // stamp keeps the 2.5 s poll from asking twice.
+    // the claim keeps the 2.5 s poll and the schedule (`bulkResume`) from asking twice.
     const now = Date.now()
-    const nudge = (batch.state === "checking" || batch.state === "dispatching") && batch.updated_at < now - 300_000 ? (batch.state === "checking" ? "check" : "dispatch") : null
-    if (nudge) sql.exec("UPDATE bulk_import_batches SET updated_at = ? WHERE id = ?", now, batchId)
+    const nudge = claimLostSteps(sql, now, batchId)[0]?.kind ?? null
     const sender = readSender(sql, batch.sender_contact_id)
     const rows = sql
       .exec<BulkRow & { dispatch_state: string | null; awb_number: string | null; counter_payment_status: string | null; print_count: number | null; not_owed: number | null }>(
@@ -4029,6 +4030,18 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const debit = quotes.reduce<number | null>((a, q) => (a === null || typeof q?.provider_net_shipping_idr !== "number" ? null : a + q.provider_net_shipping_idr + (q.insurance_fee_idr ?? 0)), 0)
     const { sufficient, ...b } = await this.coverage(tenantId, [debit])
     return { ...b, non_cod_count: quotes.length, estimated_debit_idr: debit, balance_sufficient: sufficient[0]! }
+  }
+
+  /**
+   * The lost steps of batches nobody has open, for the schedule. Only steps an operator started are in these states:
+   * `checking` follows an upload or an edit, `dispatching` follows `Buat n Kiriman`. The steps themselves check the
+   * suspension, the account and each quote again. A suspended gerai, one on hold and a restricted seller claim nothing.
+   */
+  async bulkResume(tenantId: string): Promise<VaultResult<Array<{ id: string; kind: "check" | "dispatch" }>>> {
+    const refused = await this.refusalOrHold(tenantId)
+    if (refused) return { ok: false, refused }
+    if (this.restricted() || (await this.suspended(tenantId))) return { ok: true, value: [] }
+    return { ok: true, value: claimLostSteps(this.ctx.storage.sql, Date.now()) }
   }
 
   async bulkList(tenantId: string): Promise<VaultResult<BatchListRow[]>> {
@@ -4169,7 +4182,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     for (;;) {
       const row = sql
         .exec<{ row_no: number; shipment_slug: string; created_by: string }>(
-          "SELECT r.row_no, r.shipment_slug, b.created_by FROM bulk_import_rows r JOIN bulk_import_batches b ON b.id = r.batch_id WHERE r.batch_id = ? AND r.state = 'created' AND r.dispatch_attempted_at IS NULL ORDER BY r.row_no LIMIT 1",
+          "SELECT r.row_no, r.shipment_slug, b.created_by FROM bulk_import_rows r JOIN bulk_import_batches b ON b.id = r.batch_id WHERE r.batch_id = ? AND r.state = 'created' AND r.dispatch_attempted_at IS NULL AND b.state = 'dispatching' ORDER BY r.row_no LIMIT 1",
           batchId,
         )
         .toArray()[0]
@@ -4270,7 +4283,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const open = sql
       .exec<{ n: number }>("SELECT COUNT(*) AS n FROM bulk_import_rows r JOIN shipments s ON s.slug = r.shipment_slug WHERE r.batch_id = ? AND r.state = 'created' AND s.dispatch_state != 'cancelled'", batchId)
       .one().n
-    sql.exec("UPDATE bulk_import_batches SET state = CASE WHEN ? = 0 THEN 'cancelled' ELSE state END, updated_at = ? WHERE id = ?", open, now, batchId)
+    // What could not be cancelled (already paid) is left to its own INV page: no later step may issue it after this.
+    sql.exec("UPDATE bulk_import_batches SET state = CASE WHEN ?1 = 0 THEN 'cancelled' WHEN ?2 > 0 AND state = 'dispatching' THEN 'partially_failed' ELSE state END, updated_at = ?3 WHERE id = ?4", open, skipped, now, batchId)
     return { ok: true, value: { cancelled, skipped } }
   }
 
@@ -4991,6 +5005,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         connected: conn === "connected" || conn === "byok_connected",
         issuesLastHour: lastHour,
         issuesBaselineHourly: week / (7 * 24),
+        stuckBatches: stuckBatches(sql, now),
       },
     }
   }
@@ -5040,7 +5055,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!health.ok) return health
     if (!counts.ok) return counts
     if (!tickets.ok) return tickets
-    const { oldestInboxAgeMs, failedStreak, connected, financeLastOkAgeMs } = health.value
+    const { oldestInboxAgeMs, failedStreak, stuckBatches, connected, financeLastOkAgeMs } = health.value
     const code = counts.value.financeLastError
     return {
       ok: true,
@@ -5051,6 +5066,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         financeError: code === null ? null : /^[A-Z][A-Z0-9_]{1,39}$/.test(code) ? code : "OTHER",
         oldestInboxAt: oldestInboxAgeMs === null ? null : now - oldestInboxAgeMs,
         failedStreak,
+        stuckBatches,
         discrepancies: counts.value.discrepancies,
         ticketsReplied: tickets.value.perlu_dibalas,
         ticketsReadAt: tickets.value.syncedAt,

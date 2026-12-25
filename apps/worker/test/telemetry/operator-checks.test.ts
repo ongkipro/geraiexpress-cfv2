@@ -6,14 +6,14 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { enqueueOutbox } from "../../src/do/gerai-vault/core/outbox"
 import type { HealthSnapshot } from "../../src/do/gerai-vault"
-import { CHECKS, discountOverdue, emailFailureRate, financeSyncAge, issueFailedStreak, issueReconciliationRate, issueVolumeSpike, LOGIN_CODE_WRONG, loginCodeGuessing, publicApiAuthSpike, relayDown, REPEATING_ALERTS, webhookInboxAge } from "../../src/telemetry/checks"
+import { bulkBatchStuck, CHECKS, discountOverdue, emailFailureRate, financeSyncAge, issueFailedStreak, issueReconciliationRate, issueVolumeSpike, LOGIN_CODE_WRONG, loginCodeGuessing, publicApiAuthSpike, relayDown, REPEATING_ALERTS, webhookInboxAge } from "../../src/telemetry/checks"
 import { ALERT_KEYS } from "../../src/ops/alert-drill"
 import { clearMengantarConfigCache, publicClient, routeLabel } from "../../src/mengantar/factory"
 import { mockFaults, resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai } from "../dispatch/helpers"
 
 const NOW = 2_100_000_000_000
-const base: HealthSnapshot = { oldestInboxAgeMs: null, issues30m: 0, reconciliation30m: 0, failedStreak: false, lastIssueError: null, financeLastOkAgeMs: 1000, financeEverRan: true, connected: true, issuesLastHour: 0, issuesBaselineHourly: 0 }
+const base: HealthSnapshot = { oldestInboxAgeMs: null, issues30m: 0, reconciliation30m: 0, failedStreak: false, lastIssueError: null, financeLastOkAgeMs: 1000, financeEverRan: true, connected: true, issuesLastHour: 0, issuesBaselineHourly: 0, stuckBatches: 0 }
 const ctx = (snaps: Array<Partial<HealthSnapshot>>, fetchImpl: typeof fetch = fetch) => ({ snapshots: async () => snaps.map((s, i) => ({ tenantId: `t${i}`, s: { ...base, ...s } })), fetchImpl })
 const e = { DB: env.DB, GX_ENV: "staging" as const }
 
@@ -42,6 +42,13 @@ describe("operator checks fire on a synthetic breach (TASK-602)", () => {
     // Connected but never synced (measured from connection time) also alerts once 60 min passed.
     expect((await financeSyncAge(e, NOW, ctx([{ financeLastOkAgeMs: 61 * 60_000, financeEverRan: false }])))!.key).toBe("finance_sync_age")
     expect((await financeSyncAge(e, NOW, ctx([{ financeLastOkAgeMs: 60 * 60_000 + 1 }])))!.key).toBe("finance_sync_age")
+  })
+
+  it("a Paket Massal that stands still names its gerai", async () => {
+    await env.DB.prepare("INSERT OR IGNORE INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('t1', 'tokomacet', 'Toko Macet', 'active', 0, 0)").run()
+    expect(await bulkBatchStuck(e, NOW, ctx([{}, {}]))).toBeNull()
+    expect((await bulkBatchStuck(e, NOW, ctx([{}, { stuckBatches: 2 }])))!).toMatchObject({ key: "bulk_batch_stuck", severity: "warn", text: expect.stringContaining("1 gerai (tokomacet: 2 Paket Massal)") as string })
+    expect(REPEATING_ALERTS.has("bulk_batch_stuck")).toBe(true)
   })
 
   it("issue volume > 3× baseline (floor 20/h); Public API 401/403 spike ≥ 5 per tenant per hour", async () => {

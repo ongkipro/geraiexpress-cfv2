@@ -148,6 +148,11 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    opening it once the gerai is active again resumes it, at the latest 5 minutes after its last progress (TASK-770).
    The check of step 2 stops the same way: no area search or quote is sent for a suspended gerai, and the batch stays
    `checking`.
+   A step whose queue message was lost is queued again five minutes after the last settled row: by the open screen, or by
+   the 15-minute finance visit when nobody has the batch open. Both share one claim, so one step runs. Only steps an
+   operator started are resumed; a suspended or restricted gerai is left alone. A batch that has not moved for 45
+   minutes raises `bulk_batch_stuck` (OBSERVABILITY.md). After `Batalkan yang Belum Terbit` left paid INVs out, no later
+   step issues them: they are handled on their own INV page.
    A row whose 30-minute quote expired meanwhile is refused, never issued at the old price: it needs a new quote on its INV.
 5. **Pay & print:** one counter payment record for the batch total (`counter_receipts` row per INV, sharing a
    `bulk_batch_id`; INVs already paid one by one are left out of the amount), then `Cetak Semua` (merged 100 mm PDF, ≤ 50 per file; larger batches split automatically).
