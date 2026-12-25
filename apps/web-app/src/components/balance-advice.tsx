@@ -57,7 +57,9 @@ export function BalanceAdvice({ owner, sufficient, balance, debitIdr, held = fal
   const idr = b?.synced_balance_idr ?? null
   const need = debitIdr ?? null
   if (!held && !read && sufficient !== false) return null
-  const enough = idr !== null && need !== null && idr >= need
+  // Only a reading that worked just now says "enough": an old figure may predate the charge that emptied the balance.
+  const current = b === read ? !read?.balance_note : sufficient === true
+  const enough = current && idr !== null && need !== null && idr >= need
   const at = b?.balance_at ? ` (dicek ${readTime(b.balance_at)})` : ""
   return (
     <div role="status" className={`flex flex-col gap-2 rounded-lg px-3 py-2 text-sm font-medium tabular-nums ${enough ? "bg-safe-bg text-safe" : "bg-warn-bg text-warn"}`}>

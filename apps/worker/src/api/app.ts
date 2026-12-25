@@ -460,7 +460,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     }
     const actorId = c.get("session").user.id
     const vault = vaultFor(c.env, m.tenantId)
-    const d = await vault.shipmentDetail(m.tenantId, slug, actorId)
+    const d = await vault.shipmentDetail(m.tenantId, slug, actorId, false)
     if (!d.ok) return vaultErr(d)
     if (!d.value?.quote) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
     const { shipment: s, quote: old, recipient } = d.value
@@ -511,7 +511,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (!frozen.ok && frozen.refused === "PAID_AMOUNT_DIFFERS") throw new AppError(409, "PAID_AMOUNT_DIFFERS", "Tagihan baru berbeda dengan pembayaran yang sudah tercatat, jadi ongkir belum diganti. Batalkan pembayaran lama dulu, lalu hitung ulang ongkir dan catat pembayaran baru.")
     if (!frozen.ok && frozen.refused === "SHIPMENT_LOCKED") throw locked()
     if (!frozen.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
-    return detail(c, slug)
+    return detail(c, slug, false)
   })
 
   // Checkout, payment record, dispatch, cancellation (TASK-304). All state changes run in the tenant object; the
@@ -530,9 +530,9 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (r.error?.code === "KEY_REJECTED") c.executionCtx.waitUntil(healRejectedKey(c.env, c.get("membership")!.tenantId, now()).catch(() => undefined))
     return vaultErr(r)
   }
-  const detail = async (c: AppCtx, slug: string) => {
+  const detail = async (c: AppCtx, slug: string, advice = true) => {
     const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).shipmentDetail(m.tenantId, slug, c.get("session").user.id)
+    const r = await vaultFor(c.env, m.tenantId).shipmentDetail(m.tenantId, slug, c.get("session").user.id, advice)
     if (!r.ok) return vaultErr(r)
     if (!r.value) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
     const v = r.value
@@ -1366,7 +1366,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const b = await body(c)
     const r = await vaultFor(c.env, m.tenantId).setShipmentParties(m.tenantId, slug, { senderId: b.senderId, recipientId: b.recipientId, content: b.content, prohibitedAck: b.prohibitedAck, maskPreset: b.maskPreset, quantity: b.quantity, deliveryInstruction: b.deliveryInstruction }, undefined, c.get("session").user.id)
     if (!r.ok) return vaultErr(r)
-    return detail(c, slug)
+    return detail(c, slug, false)
   })
   r("POST", "/shipments/:slug/payment", "app_member", "role", async (c) => {
     const m = c.get("membership")!

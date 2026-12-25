@@ -237,11 +237,13 @@ function CreateBar({ batch, n, marked, pendingRows, onDone, advice }: { batch: s
   )
 }
 
+/** Not tried yet, or refused in passing (busy, account) and sent again by this run: the operator has nothing to do on it. */
+const queued = (r: BulkRow, running: boolean) => running && r.dispatch_attempted_at === null && ["draft", "failed"].includes(r.dispatch_state ?? "")
 /** The row's reason, except for a row that only waits its turn in the queue. */
-const rowReason = (r: BulkRow, running: boolean) => (r.cause === "in_progress" || r.cause === "cancelled" || (r.cause === "not_issued" && running && !r.dispatch_error) ? null : r.cause_message)
+const rowReason = (r: BulkRow, running: boolean) => (r.cause === "in_progress" || (r.cause === "busy" && queued(r, running)) || r.cause === "cancelled" || (r.cause === "not_issued" && running && !r.dispatch_error) ? null : r.cause_message)
 /** Waiting or unknown is not a refusal: only a refused row is red. */
 const WAITING = ["balance", "awb_pending", "unknown", "not_issued", "busy"]
-const rowLabel = (r: BulkRow) => (r.cause === "awb_pending" ? "Menunggu nomor resi" : r.cause === "unknown" && r.dispatch_state === "provider_unpaid_hold" ? "Diperiksa" : DISPATCH_LABEL[r.dispatch_state ?? ""] ?? "Diperiksa")
+const rowLabel = (r: BulkRow, running: boolean) => (queued(r, running) ? DISPATCH_LABEL.draft : r.cause === "awb_pending" ? "Menunggu nomor resi" : r.cause === "unknown" && r.dispatch_state === "provider_unpaid_hold" ? "Diperiksa" : DISPATCH_LABEL[r.dispatch_state ?? ""] ?? "Diperiksa")
 
 function CreatedList({ rows, running }: { rows: BulkRow[]; running: boolean }) {
   return (
@@ -252,7 +254,7 @@ function CreatedList({ rows, running }: { rows: BulkRow[]; running: boolean }) {
             <Link to="/kiriman/$slug" params={{ slug: r.shipment_slug! }} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.shipment_slug!.toUpperCase()}</Link> · {r.recipient_name} · {r.area_label}
           </span>
           <span className="tabular-nums">
-            {r.awb_number ? <span className="font-medium">{r.awb_number}</span> : <span className={r.dispatch_state === "failed" ? "font-medium text-danger" : "text-muted-foreground"}>{rowLabel(r)}</span>}
+            {r.awb_number ? <span className="font-medium">{r.awb_number}</span> : <span className={r.dispatch_state === "failed" && !queued(r, running) ? "font-medium text-danger" : "text-muted-foreground"}>{rowLabel(r, running)}</span>}
           </span>
           {rowReason(r, running) ? <p className={`basis-full ${WAITING.includes(r.cause ?? "") ? "text-muted-foreground" : "text-danger"}`}>{rowReason(r, running)}</p> : null}
         </li>
