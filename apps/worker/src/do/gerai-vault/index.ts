@@ -26,7 +26,7 @@ import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, 
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow } from "./shift"
 import { canonicalEta, revokeForShift, displayOp, displayView, outletQris, outletLogo, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
-import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, stuckBatches, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
+import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vault"
@@ -90,6 +90,7 @@ import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
 import { codOf, findIssued, resendCreate, type Found } from "./dispatch/read-back"
 import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftView, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupValue, ReturnsValue, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
 import { addNotification, listNotifications, markNotificationsRead } from "./notifications"
+import { healthSnapshot, statusCounts, consoleHealth } from "./health"
 
 export type * from "./types"
 export { isKeyRejected } from "./core/refusals"
@@ -152,7 +153,6 @@ const READ_BACK_PER_CALL = 40
 const RESUMABLE = ["KEY_REJECTED", "ACCESS_BLOCKED", "PROVIDER_BUSY"]
 
 const IDENTITY_DDL = "CREATE TABLE IF NOT EXISTS vault_identity (id INTEGER PRIMARY KEY CHECK (id = 1), tenant_id TEXT NOT NULL CHECK (length(tenant_id) > 0), created_at INTEGER NOT NULL)"
-const CLAIM_DUE_MS = 3 * 86_400_000
 
 /** How long a start of the object waits for D1 to say whether a restore holds it. */
 const HOLD_READ_MS = 3_000
@@ -4569,80 +4569,16 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   // ---- Operator health (TASK-602, OBSERVABILITY.md) --------------------------------------------------------------
 
-  /** Read-only counts for the 5-minute operator checks; no PII, no ids beyond this tenant. */
   async healthSnapshot(tenantId: string, now: number = Date.now()): Promise<VaultResult<HealthSnapshot>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const one = <T extends Record<string, SqlStorageValue>>(q: string, ...a: SqlStorageValue[]) => sql.exec<T>(q, ...a).one()
-    const inbox = one<{ t: number | null }>("SELECT MIN(received_at) AS t FROM webhook_inbox WHERE state = 'received'")
-    const win = now - 30 * 60_000
-    const issues = one<{ total: number; recon: number }>(
-      "SELECT COUNT(*) AS total, COALESCE(SUM(state = 'unknown' OR (state = 'in_flight' AND updated_at < ?)), 0) AS recon FROM dispatch_journal WHERE op = 'create_order' AND created_at >= ?",
-      now - 5 * 60_000,
-      win,
-    )
-    const recent = sql.exec<{ state: string; created_at: number; error: string | null }>("SELECT state, created_at, error FROM dispatch_journal WHERE op = 'create_order' ORDER BY created_at DESC LIMIT 5").toArray()
-    // A streak counts only while it is current (newest attempt within 30 min): an old one never re-pages.
-    const recentStates = recent.length && recent[0]!.created_at >= now - 30 * 60_000 ? recent.map((r) => r.state) : []
-    const failedStreak = recentStates.length === 5 && recentStates.every((x) => x === "failed")
-    const fin = one<{ ok: number | null; run: number | null }>("SELECT last_ok_at AS ok, last_run_at AS run FROM finance_sync_state WHERE id = 1")
-    const connRow = sql.exec<{ s: string; t: number | null }>("SELECT onboarding_state AS s, updated_at AS t FROM mengantar_connections LIMIT 1").toArray()[0]
-    const conn = connRow?.s ?? "not_connected"
-    const connectedAt = connRow?.t ?? null
-    const lastHour = one<{ n: number }>("SELECT COUNT(*) AS n FROM shipments WHERE issued_at >= ?", now - 3600_000).n
-    const week = one<{ n: number }>("SELECT COUNT(*) AS n FROM shipments WHERE issued_at >= ? AND issued_at < ?", now - 7 * 86_400_000 - 3600_000, now - 3600_000).n
-    return {
-      ok: true,
-      value: {
-        oldestInboxAgeMs: inbox.t === null ? null : now - inbox.t,
-        issues30m: issues.total,
-        reconciliation30m: issues.recon,
-        failedStreak,
-        lastIssueError: failedStreak && recent[0]!.error ? redactString(recent[0]!.error).slice(0, 200) : null,
-        // Never synced: measured from when the connection was made (a dead finance queue still alerts after 60 min).
-        financeLastOkAgeMs: fin.ok !== null ? now - fin.ok : connectedAt !== null ? now - connectedAt : null,
-        financeEverRan: fin.run !== null,
-        connected: conn === "connected" || conn === "byok_connected",
-        issuesLastHour: lastHour,
-        issuesBaselineHourly: week / (7 * 24),
-        stuckBatches: stuckBatches(sql, now),
-      },
-    }
+    return { ok: true, value: healthSnapshot(this.ctx.storage.sql, now) }
   }
 
-  /**
-   * Counts for the owner's `Status Operasional` page (DEC-244): stuck shipments, open finance discrepancies, finance
-   * sync state and print-setting review. No PII, no money amounts; the role guard sits on the route.
-   */
   async statusCounts(tenantId: string): Promise<VaultResult<{ reconciliationNeeded: number; unpaidHold: number; failed24h: number; discrepancies: number; financeLastOkAt: number | null; financeLastRunAt: number | null; financeLastError: string | null; printFormat: string | null; outletReady: boolean; hasCoordinates: boolean }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const one = <T extends Record<string, SqlStorageValue>>(q: string, ...a: SqlStorageValue[]) => sql.exec<T>(q, ...a).one()
-    const ship = one<{ recon: number; hold: number; failed: number }>(
-      "SELECT COALESCE(SUM(dispatch_state = 'reconciliation_needed'), 0) AS recon, COALESCE(SUM(dispatch_state = 'provider_unpaid_hold'), 0) AS hold, COALESCE(SUM(dispatch_state = 'failed' AND updated_at >= ?), 0) AS failed FROM shipments",
-      Date.now() - 24 * 3600_000,
-    )
-    const disc = one<{ n: number }>("SELECT COUNT(*) AS n FROM finance_discrepancies WHERE resolved_at IS NULL").n
-    const fin = sql.exec<{ ok: number | null; run: number | null; err: string | null }>("SELECT last_ok_at AS ok, last_run_at AS run, last_error AS err FROM finance_sync_state WHERE id = 1").toArray()[0]
-    const print = sql.exec<{ f: string | null }>("SELECT default_label_format AS f FROM tenant_settings LIMIT 1").toArray()[0]
-    const o = sql.exec<{ area: string | null; street: string | null; lat: number | null; lng: number | null }>("SELECT mengantar_area_id AS area, street_address AS street, latitude AS lat, longitude AS lng FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
-    return {
-      ok: true,
-      value: {
-        reconciliationNeeded: ship.recon,
-        unpaidHold: ship.hold,
-        failed24h: ship.failed,
-        discrepancies: disc,
-        financeLastOkAt: fin?.ok ?? null,
-        financeLastRunAt: fin?.run ?? null,
-        financeLastError: fin?.err ?? null,
-        printFormat: print?.f ?? null,
-        outletReady: !!(o?.area && o.street),
-        hasCoordinates: o?.lat != null && o?.lng != null,
-      },
-    }
+    return { ok: true, value: statusCounts(this.ctx.storage.sql) }
   }
 
   /**
@@ -4656,24 +4592,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!health.ok) return health
     if (!counts.ok) return counts
     if (!tickets.ok) return tickets
-    const { oldestInboxAgeMs, failedStreak, stuckBatches, connected, financeLastOkAgeMs } = health.value
-    const code = counts.value.financeLastError
-    return {
-      ok: true,
-      value: {
-        connected,
-        financeOkAt: counts.value.financeLastOkAt,
-        financeSince: financeLastOkAgeMs === null ? null : now - financeLastOkAgeMs,
-        financeError: code === null ? null : /^[A-Z][A-Z0-9_]{1,39}$/.test(code) ? code : "OTHER",
-        oldestInboxAt: oldestInboxAgeMs === null ? null : now - oldestInboxAgeMs,
-        failedStreak,
-        stuckBatches,
-        discrepancies: counts.value.discrepancies,
-        ticketsReplied: tickets.value.perlu_dibalas,
-        ticketsReadAt: tickets.value.syncedAt,
-        claimsDue: this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM shipment_claims WHERE status = 'draft' AND deadline_at > ? AND deadline_at <= ?", now, now + CLAIM_DUE_MS).one().n,
-      },
-    }
+    return { ok: true, value: consoleHealth(this.ctx.storage.sql, now, health.value, counts.value, tickets.value) }
   }
 
   // ---- Backups (TASK-603, ADR-0006 §7) --------------------------------------------------------------------------
