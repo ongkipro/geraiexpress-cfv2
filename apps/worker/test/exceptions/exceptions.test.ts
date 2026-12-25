@@ -423,7 +423,7 @@ const rich = async (cookie: string, b: string, more = "") => ((await (await appG
 const says = (t: Pick<Gerai, "vault">, slug: string, category: string, at: number, text: string | null = null) =>
   runInDurableObject(t.vault, (_i, st) => recordProviderObservation(st.storage.sql, { slug, eventKey: `${slug}-${category}-${text}-${at}`, source: "webhook", rawCategory: category, statusText: text, mapped: mapMengantarCategory(category), eventAt: at, eventAtText: null }, Date.now()))
 /** The parcel at Meja Retur, without the photo upload. */
-const arrives = (t: Gerai, slug: string, condition: "baik" | "penyok_rusak" | "terbuka") =>
+const arrives = (t: Pick<Gerai, "vault" | "tenantId">, slug: string, condition: "baik" | "penyok_rusak" | "terbuka") =>
   runInDurableObject(t.vault, (_i, st) => {
     recordCustody(st.storage.sql, { slug, stage: "rts_at_gerai", eventKey: `intake-${slug}` }, Date.now())
     st.storage.sql.exec("INSERT INTO return_intakes (slug, tenant_id, condition, intake_by, intake_at, storage_deadline_at, claim_offered) VALUES (?, ?, ?, 'u1', ?, ?, 0)", slug, t.tenantId, condition, Date.now(), Date.now() + 14 * DAY)
