@@ -641,7 +641,7 @@ describe("brand /panduan user guide", () => {
   it("what the guide tells the operator to press stands on the screens themselves", async () => {
     const h = await html("/panduan")
     const guide = (id: string) => h.slice(h.indexOf(`<section class="guide" id="${id}"`)).split("</section>")[0]!
-    const screens = import.meta.glob<string>("../../../web-app/src/routes/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true })
+    const screens = import.meta.glob("../../../web-app/src/routes/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true })
     const uses: Array<[id: string, screen: string, labels: string[]]> = [
       ["persiapan", "pengaturan/ekspedisi/page", ["Jam jemput utama", "Secepatnya"]],
       ["persiapan", "pengaturan/api-mcp/page", ["Kata sandi GeraiExpress Anda", "Buat Kunci"]],
