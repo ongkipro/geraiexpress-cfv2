@@ -6,7 +6,6 @@ root=$(git rev-parse --show-toplevel)
 work=$(mktemp -d /data/tmp/gx-red-XXXXXX 2>/dev/null || mktemp -d)
 trap 'chmod -R u+w "$work" 2>/dev/null; find "$work" -mindepth 1 -delete 2>/dev/null; rmdir "$work" 2>/dev/null' EXIT
 git -C "$root" ls-files -z --cached --others --exclude-standard | grep -zv '^prototype/\|^\.delivery/\|^\.pi/' | (cd "$root" && xargs -0 cp --parents -t "$work" 2>/dev/null)
-cp "$root/.dev.vars.example" "$work/.dev.vars"
 ln -s "$root/node_modules" "$work/node_modules"
 for d in apps/worker apps/web-app apps/web-owner packages/domain packages/db packages/telemetry; do
   [ -d "$root/$d/node_modules" ] && ln -s "$root/$d/node_modules" "$work/$d/node_modules"

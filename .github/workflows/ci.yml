@@ -26,6 +26,8 @@ jobs:
       - name: Local secrets for tests (synthetic, never real)
         run: cp .dev.vars.example .dev.vars
       - run: pnpm check
+      - name: The gates still turn red (four broken fixtures)
+        run: pnpm ci:red-fixtures
   # One runner per Playwright project: together they no longer fit in one job. The run is green only when all are.
   e2e:
     runs-on: ubuntu-24.04
