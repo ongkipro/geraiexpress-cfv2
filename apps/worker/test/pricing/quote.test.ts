@@ -176,6 +176,8 @@ describe("medals (PRICE-04)", () => {
     expect(medals(make("none", ROWS), "none")).toEqual({ termurah: "JTEco", tercepat: "JNE", cairTerbesar: null })
     expect(medals(make("cod_all_in", ROWS), "cod_all_in")).toEqual({ termurah: "JTEco", tercepat: "JNE", cairTerbesar: "JTEco" })
     expect(medals(make("dfod", ROWS), "dfod")).toMatchObject({ termurah: "JTEco", cairTerbesar: null })
+    // Also with a lone card, where no tie hides it: COD Ongkir pays the sender nothing.
+    expect(medals(make("dfod", ROWS.slice(0, 1)), "dfod")).toMatchObject({ termurah: "JNE", cairTerbesar: null })
     expect(medals(make("buyer_bears_fee", ROWS), "buyer_bears_fee")).toMatchObject({ termurah: "JTEco", cairTerbesar: null })
     expect(medals(make("sender_bears_fee", ROWS), "sender_bears_fee")).toMatchObject({ termurah: "JTEco", cairTerbesar: null })
     const feeDiffers = make("sender_bears_fee", [["JNE", 12_000, 5000, null], ["JT", 12_000, 4000, null]])
