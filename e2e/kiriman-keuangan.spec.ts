@@ -75,16 +75,23 @@ test("Dibatalkan kurir: Beranda, Perlu Tindakan, detail, lalu selesai lewat Bata
   await expect(main.getByText(`${CANCEL} ${REFUND}`)).toBeVisible()
   await expect(main.getByText("tidak diproses oleh ekspedisi")).toHaveCount(0)
   await shot(page, info, "detail-dibatalkan-kurir")
-  // Mengantar's final refusal: only a ticket helps.
+  // Mengantar's final refusal: only a ticket helps. After a handover our cancel is refused, so the page asks for none.
   const detail = new RegExp(`/api/app/shipments/${slug}$`)
+  let answer: Record<string, boolean> = { courier_cancelled: false, cancel_refused: true }
   await page.route(detail, async (route) => {
     const res = await route.fetch()
     const body = (await res.json()) as { data: Record<string, unknown> }
-    body.data.cancel_refused = true
+    expect(body.data).toMatchObject({ courier_cancelled: true, cancel_refused: false })
+    Object.assign(body.data, answer)
     await route.fulfill({ response: res, json: body })
   })
   await page.reload()
   await expect(main.getByText("Mengantar tidak bisa menghapus kiriman ini. Buat Tiket untuk menanyakannya.")).toBeVisible()
+  await expect(main.getByText(CANCEL)).toHaveCount(0)
+  answer = { courier_cancelled: false, cancel_refused: false }
+  await page.reload()
+  await expect(main.getByText("tidak diproses oleh ekspedisi")).toBeVisible()
+  await expect(main.getByText(CANCEL)).toHaveCount(0)
   await page.unroute(detail)
   await page.reload()
   await main.getByRole("button", { name: /^Batalkan kiriman/ }).click()
@@ -114,14 +121,19 @@ test("Lihat Bukti Terima: hanya untuk yang terkirim; kosong, gagal, dan berisi",
   await shot(page, info, "bukti-kosong")
 
   const url = `**/api/app/shipments/${slug}/proof`
-  await page.route(url, (r) => r.fulfill({ status: 502, json: { ok: false, error: { code: "PROOF_UNAVAILABLE", message: "Bukti belum bisa dimuat.", field_errors: {} } } }))
+  let error = { status: 502, code: "PROOF_UNAVAILABLE", message: "Bukti belum bisa dimuat." }
+  await page.route(url, (r) => r.fulfill({ status: error.status, json: { ok: false, error: { code: error.code, message: error.message, field_errors: {} } } }))
   await page.reload()
   await ask.click()
   await expect(page.getByText("Bukti belum bisa dimuat.")).toBeVisible()
+  // Another reason is named as the server names it.
+  error = { status: 429, code: "PROOF_RATE_LIMITED", message: "Terlalu banyak permintaan bukti dalam semenit. Coba lagi sebentar lagi." }
+  await page.getByRole("button", { name: "Coba Lagi" }).click()
+  await expect(page.getByText(error.message)).toBeVisible()
   await page.unroute(url)
   await page.route(url, async (r) => {
     await new Promise((done) => setTimeout(done, 300))
-    await r.fulfill({ json: { ok: true, data: { proofs: [{ kind: "photo", url: "https://bukti.contoh.test/a.jpg", status: "DELIVERED", date: Date.UTC(2026, 10, 20, 3, 5) }, { kind: "photo", url: "https://bukti.contoh.test/b.jpg", status: null, date: null }, { kind: "video", url: "https://bukti.contoh.test/v.mp4", status: null, date: null }] } } })
+    await r.fulfill({ json: { ok: true, data: { proofs: [{ kind: "photo", url: "https://bukti.contoh.test/a.jpg", status: "DELIVERED", date: Date.UTC(2026, 10, 20, 3, 5) }, { kind: "photo", url: "https://bukti.contoh.test/b.jpg", status: "UNDELIVERED", date: null }, { kind: "video", url: "https://bukti.contoh.test/v.mp4", status: null, date: null }] } } })
   })
   await page.getByRole("button", { name: "Coba Lagi" }).click()
   await expect(page.getByText("Memuat bukti…")).toBeVisible()
@@ -129,8 +141,11 @@ test("Lihat Bukti Terima: hanya untuk yang terkirim; kosong, gagal, dan berisi",
   await expect(first).toHaveAttribute("href", "https://bukti.contoh.test/a.jpg")
   await expect(first).toHaveAttribute("rel", "noopener noreferrer")
   await expect(first).toHaveAttribute("target", "_blank")
-  await expect(page.getByRole("link", { name: "Foto 2" })).toBeVisible()
-  await expect(page.getByRole("link", { name: "Video 1" })).toBeVisible()
+  // Each one says what it proves: the photo of a failed delivery is no proof of receipt.
+  const proof = (name: string) => page.getByRole("listitem").filter({ has: page.getByRole("link", { name }) })
+  await expect(proof("Foto 1")).toHaveText(/^Foto 1\s*Terkirim · 20 Nov 26, 10[.:]05 WIB$/)
+  await expect(proof("Foto 2")).toHaveText(/^Foto 2\s*Gagal antar$/)
+  await expect(proof("Video 1")).toHaveText(/^Video 1\s*$/)
   expect((await first.boundingBox())!.height).toBeGreaterThanOrEqual(isPhone(info) ? 44 : 32)
   await noSideScroll(page)
   await shot(page, info, "bukti-berisi")
@@ -192,8 +207,8 @@ test("Mutasi: jenis, rincian per kiriman, dan mutasi yang tidak mengubah saldo",
   await expect(page).toHaveURL(/jenis=cod/)
   await expect(main.getByText(/dari 1 mutasi/)).toBeVisible()
   await expect(main.getByRole("link", { name: "Ekspor Rincian" })).toHaveAttribute("href", /kind=rincian&.*jenis=cod/)
-  const open = main.getByRole("button", { name: new RegExp(`^Rincian INV-MGT-${cod}`, "i") }).filter({ visible: true })
-  if (isPhone(info)) expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  const open = main.getByRole("button", { name: new RegExp(`^Rincian \\(1 kiriman\\), INV-MGT-${cod}`, "i") }).filter({ visible: true })
+  if (isPhone(info)) for (const target of [open, main.getByRole("combobox", { name: "Jenis mutasi" })]) expect((await target.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await open.click()
   await expect(open).toHaveAttribute("aria-expanded", "true")
   await expect(main.getByRole("link", { name: INV(cod) }).filter({ visible: true })).toBeVisible()
@@ -234,7 +249,7 @@ test("Mutasi: jenis, rincian per kiriman, dan mutasi yang tidak mengubah saldo",
   await expect(see(/\+38 lainnya/)).toBeVisible()
   await expect(see("CSV rincian akan terpotong")).toBeVisible()
   await shot(page, info, "mutasi-status")
-  const toggle = (id: string) => main.getByRole("button", { name: new RegExp(`^Rincian MGT-${id}`) }).filter({ visible: true })
+  const toggle = (id: string) => main.getByRole("button", { name: new RegExp(`^Rincian.*, MGT-${id}$`) }).filter({ visible: true })
   await toggle("KOSONG").click()
   await expect(see("Mengantar tidak mengirim rincian untuk mutasi ini.")).toBeVisible()
   await toggle("CAIR").click()
