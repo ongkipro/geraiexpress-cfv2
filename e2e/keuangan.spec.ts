@@ -205,10 +205,11 @@ test("Keuangan: utang COD, COD dibayar ke pengirim, COD retur, cetak ulang", asy
 test("Keuangan: potongan pada Laba Kas dan cadangan paket yang sudah kembali", async ({ page }, info) => {
   await stubWorkspace(page, "gerai_admin")
   const at = Date.UTC(2026, 11, 20, 3)
-  const summary = { balance: 200_000, safeBalance: 164_500, reserve: 35_500, codWaiting: { count: 0, amount: 0 }, counterToday: { tunai: 0, qris: 0, transfer: 0 }, unpaidHold: { count: 0, amount: 0 }, payableToSenders: 0, estimated_margin_idr: 5_500, cash_profit_idr: -23_500, lastSync: { at, status: "ok", error: null } }
+  const summary = { balance: 200_000, safeBalance: 155_500, reserve: 44_500, codWaiting: { count: 0, amount: 0 }, counterToday: { tunai: 0, qris: 0, transfer: 0 }, unpaidHold: { count: 0, amount: 0 }, payableToSenders: 0, estimated_margin_idr: 5_500, cash_profit_idr: -23_500, lastSync: { at, status: "ok", error: null } }
   const reserve = [
     { slug: "aaaaaa2", kind: "retur", status: "rts_at_gerai", amount_idr: 20_000 },
     { slug: "aaaaaa3", kind: "retur", status: "rts_in_transit", amount_idr: 15_500 },
+    { slug: "aaaaaa5", kind: "tagihan", status: "lost", amount_idr: 9_000 },
   ]
   const profit = (slug: string, cash: number | null, deductions: string[]) => ({ slug, issued_at: at, estimated_margin_idr: 5_500, cash_profit_idr: cash, cod_lost_label: null, deductions, quote_drift: 0 })
   const items = [profit("aaaaaa2", -23_500, ["Dikurangi ongkir retur Rp 9.000", "Dikurangi penyesuaian berat Rp 20.000"]), profit("aaaaaa4", null, ["Rincian potongan Mengantar belum diketahui"])]
@@ -233,6 +234,7 @@ test("Keuangan: potongan pada Laba Kas dan cadangan paket yang sudah kembali", a
   await main.getByRole("link", { name: "Cadangan Retur" }).click()
   await expect(row("aaaaaa2")).toContainText("Menunggu tagihan ongkir retur dari Mengantar")
   await expect(row("aaaaaa3")).toContainText("Retur (ongkir + perkiraan biaya retur)")
+  await expect(row("aaaaaa5")).toContainText("Tagihan ongkir retur, belum dipotong Mengantar")
   await expect(main.getByText(/paling lama 14 hari/)).toBeVisible()
   await done("cadangan-kembali")
 })

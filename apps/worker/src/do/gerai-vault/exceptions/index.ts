@@ -60,6 +60,7 @@ type Ship = {
   custody_stage: string
   last_provider_event_at: number | null
   issued_at: number | null
+  created_at: number
   provider_status_conflict_at: number | null
   conflict_note: string | null
   conflict_resolved_at: number | null
@@ -85,7 +86,7 @@ export const isReportedLost = (sql: SqlStorage, slug: string): boolean => sql.ex
 const quoteGram = (from: string) => `(SELECT NULLIF(CAST(ROUND(CAST(q.provider_weight_kg_text AS REAL) * 1000) AS INTEGER), 0) FROM quote_snapshots q WHERE ${from})`
 export const BILLED_GRAM_SQL = `COALESCE(${quoteGram("q.id = s.quote_snapshot_id")}, ${quoteGram("q.shipment_slug = s.slug ORDER BY q.quoted_at DESC, q.rowid DESC LIMIT 1")}, s.billable_weight_gram)`
 
-const SHIP_COLUMNS = `s.slug, s.awb_number, s.courier_code, s.status, s.provider_status, s.custody_stage, s.last_provider_event_at, s.issued_at,
+const SHIP_COLUMNS = `s.slug, s.awb_number, s.courier_code, s.status, s.provider_status, s.custody_stage, s.last_provider_event_at, s.issued_at, s.created_at,
               s.provider_status_conflict_at, s.conflict_note, s.conflict_resolved_at, s.true_recipient_json, ${LOST} AS lost`
 const readShip = (sql: SqlStorage, slug: string): Ship | null => sql.exec<Ship>(`SELECT ${SHIP_COLUMNS} FROM shipments s WHERE s.slug = ?`, slug).toArray()[0] ?? null
 
@@ -94,12 +95,14 @@ const courierEvents = (sql: SqlStorage, slug: string): Ev[] =>
   sql.exec<Ev>("SELECT mapped_status AS mapped, raw_category AS category, status_text AS text, event_at AS at FROM shipment_events WHERE slug = ? AND source != 'local' ORDER BY event_at, rowid", slug).toArray()
 const firstAt = (ev: Ev[], is: (e: Ev) => boolean): number | null => ev.find(is)?.at ?? null
 
+/** A transit category that maps to no status, yet shows that the parcel moves. */
+const isTransit = (e: Ev): boolean => (FOUND_CATEGORIES as readonly string[]).includes((e.category ?? "").trim().toUpperCase())
 const isDelivered = (e: Ev): boolean => e.mapped === "delivered"
 
 /** First report of the newest loss; a claim that is open keeps it after the parcel moved again. */
 function lossReportedAt(ev: Ev[]): number | null {
   const loss = (e: Ev) => isLossReport(e.category, e.text)
-  const found = (e: Ev) => !loss(e) && ((FOUND_STATUSES as readonly string[]).includes(e.mapped ?? "") || (FOUND_CATEGORIES as readonly string[]).includes((e.category ?? "").trim().toUpperCase()))
+  const found = (e: Ev) => !loss(e) && ((FOUND_STATUSES as readonly string[]).includes(e.mapped ?? "") || isTransit(e))
   let start: number | null = null
   let over = true
   // Within one instant a loss report is the last word, as in `LOST`.
@@ -119,16 +122,19 @@ function standingAt(ev: Ev[], is: (e: Ev) => boolean, undoes: (e: Ev) => boolean
 }
 
 const newestAt = (s: Ship, ev: Ev[]): number | null => Math.max(s.last_provider_event_at ?? 0, ev.at(-1)?.at ?? 0) || null
-/** The courier said more than that the parcel waits for pickup. */
-const beyondPickup = (s: Ship, ev: Ev[]): boolean => (s.provider_status ?? "ready_for_pickup") !== "ready_for_pickup" || ev.some((e) => e.mapped !== "ready_for_pickup")
+/**
+ * The courier said more than that the parcel waits for pickup. An event without a mapped status counts only as a transit
+ * category or a loss report: `PICKUP_FAILED_API` and booking codes have none either, and come before the pickup.
+ */
+const beyondPickup = (s: Ship, ev: Ev[]): boolean => (s.provider_status ?? "ready_for_pickup") !== "ready_for_pickup" || ev.some((e) => (e.mapped === null ? isTransit(e) || isLossReport(e.category, e.text) : e.mapped !== "ready_for_pickup"))
 
 function anchorsOf(sql: SqlStorage, s: Ship): Anchors {
   const ev = courierEvents(sql, s.slug)
   const pickedUp = sql.exec<{ t: number | null }>(`SELECT MIN(event_at) AS t FROM shipment_events e WHERE slug = ? AND (mapped_status = 'in_transit' OR (raw_category = 'handed_to_courier' AND NOT ${HANDOVER_UNDONE_SQL}))`, s.slug).one().t
   return {
-    heardAt: newestAt(s, ev) ?? s.issued_at,
-    // A deadline starts from an event that happened, never from an earlier stand-in: that would refuse too early. So a
-    // courier event without a mapped status is a later status too, and the issue of the resi is none.
+    heardAt: newestAt(s, ev) ?? s.issued_at ?? s.created_at,
+    // A deadline starts from an event that happened, never from an earlier stand-in: that would refuse too early. So
+    // once the parcel moved, an event without a mapped status is a later status too, and the issue of the resi is none.
     lastStatusAt: beyondPickup(s, ev) ? newestAt(s, ev) : null,
     lostAt: lossReportedAt(ev) ?? (s.provider_status === "lost" ? s.last_provider_event_at : null),
     // Without a pickup event: the first one that is only possible after it.
@@ -354,8 +360,8 @@ const settledErr = () => err(409, "CLAIM_SETTLED", "Klaim lain untuk kiriman ini
 
 const kindOf = (v: unknown): ClaimKind | undefined => (["rusak", "hilang", "isi_kurang"] as const).find((k) => k === v)
 
-/** Opens (or returns) a claim; refused only when the window certainly closed (`isRefused`). */
-export function openClaim(sql: SqlStorage, tenantId: string, p: { slug: string; kind: unknown; note: unknown; evidence: string[]; actorId: string }, now: number): { ok: true; value: { id: string; deadline_at: number | null } } | { ok: false; error: ExceptionError } {
+/** Opens (or returns) a claim; refused only when the window certainly closed (`isRefused`) and Mengantar has not `refunded` it yet. */
+export function openClaim(sql: SqlStorage, tenantId: string, p: { slug: string; kind: unknown; note: unknown; evidence: string[]; actorId: string; refunded?: boolean }, now: number): { ok: true; value: { id: string; deadline_at: number | null } } | { ok: false; error: ExceptionError } {
   const s = readShip(sql, p.slug)
   if (!s) return err(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
   const kind = kindOf(p.kind)
@@ -365,7 +371,7 @@ export function openClaim(sql: SqlStorage, tenantId: string, p: { slug: string; 
   if (existing) return { ok: true, value: existing }
   if (isSettled(sql, p.slug)) return settledErr()
   const limit = claimLimit(s.courier_code, kind, anchorsOf(sql, s))
-  if (isRefused(limit, now)) return err(409, "CLAIM_EXPIRED", "Batas waktu klaim untuk ekspedisi ini sudah lewat.")
+  if (!p.refunded && isRefused(limit, now)) return err(409, "CLAIM_EXPIRED", "Batas waktu klaim untuk ekspedisi ini sudah lewat.")
   const note = typeof p.note === "string" ? p.note.replace(/\s+/g, " ").trim().slice(0, 500) || null : null
   const id = crypto.randomUUID()
   sql.exec(
@@ -468,17 +474,20 @@ export function syncClaimsFromTickets(sql: SqlStorage, now: number): ClaimMove[]
 
 /**
  * A Mengantar `typeRefund` linked to an INV pays one claim of it (spec 09 §2.2), whatever the local state: the refund is
- * the stronger evidence, also for a draft or an expired one. A claim the owner marked paid by hand gets the invoice.
- * That claim comes first. An INV a refund already settled gets no second paid claim, not from the same invoice read
- * again and not from another one (a split refund). The sync calls it only for a refund of kind `claim` (`refundKind`).
+ * the stronger evidence, also for a draft, an expired one, or, when nothing else is there, one that was rejected or given
+ * up (its note `Tidak diklaim` goes, it is no longer true). A claim the owner marked paid by hand gets the invoice. That
+ * claim comes first. An INV a refund already settled gets no second paid claim, not from the same invoice read again and
+ * not from another one (a split refund). The sync calls it only for a refund of kind `claim` (`refundKind`).
  */
 export function markClaimPaid(sql: SqlStorage, slug: string, invoiceId: string, now: number): number {
   if (sql.exec("SELECT 1 FROM shipment_claims WHERE shipment_slug = ? AND status = 'paid' AND paid_invoice_id IS NOT NULL", slug).toArray().length) return 0
   return sql
     .exec(
-      `UPDATE shipment_claims SET status = 'paid', paid_invoice_id = ?, decided_at = COALESCE(decided_at, ?), updated_at = ? WHERE id = (
-         SELECT id FROM shipment_claims WHERE shipment_slug = ? AND (status IN ('approved','submitted','draft','expired') OR (status = 'paid' AND paid_invoice_id IS NULL))
-         ORDER BY CASE status WHEN 'paid' THEN 0 WHEN 'approved' THEN 1 WHEN 'submitted' THEN 2 ELSE 3 END, created_at DESC, id DESC LIMIT 1) RETURNING id`,
+      `UPDATE shipment_claims SET status = 'paid', paid_invoice_id = ?, decided_at = COALESCE(decided_at, ?), updated_at = ?,
+         note = CASE WHEN status = 'rejected' AND note = '${NOT_CLAIMED}' THEN NULL WHEN status = 'rejected' AND note LIKE '${NOT_CLAIMED}. %' THEN SUBSTR(note, ${NOT_CLAIMED.length + 3}) ELSE note END
+       WHERE id = (
+         SELECT id FROM shipment_claims WHERE shipment_slug = ? AND (status IN ('approved','submitted','draft','expired','rejected') OR (status = 'paid' AND paid_invoice_id IS NULL))
+         ORDER BY CASE status WHEN 'paid' THEN 0 WHEN 'approved' THEN 1 WHEN 'submitted' THEN 2 WHEN 'rejected' THEN 4 ELSE 3 END, created_at DESC, id DESC LIMIT 1) RETURNING id`,
       invoiceId,
       now,
       now,

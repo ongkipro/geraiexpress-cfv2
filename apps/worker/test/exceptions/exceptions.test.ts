@@ -860,6 +860,68 @@ describe("review of 2026-12-25: a claim is refused, paid and followed only on ce
     expect(await code(await claim(t, "xyxyxy2", "rusak"))).toEqual({ status: 409, code: "CLAIM_SETTLED" })
   })
 
+  it("a failed pickup and a booking code come before the pickup: they start no window, and a scan or a loss report does (review laba F2)", async () => {
+    const t = await tiketGerai("ulasgagalpickup")
+    const now = Date.now()
+    for (const [i, [slug, courier, category, text]] of ([["yyyyzz2", "Sap", "PICKUP_FAILED_API", null], ["yyyyzz3", "pos", "MANIFESTED", null], ["yyyyzz4", "Sap", "INCOMING", null], ["yyyyzz5", "Sap", "D99", "PARCEL LOST"]] as const).entries()) {
+      await addInv(t, slug, `SAP00000280${i}`, courier)
+      await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET provider_status = 'ready_for_pickup', last_provider_event_at = NULL WHERE slug = ?", slug))
+      await says(t, slug, "PENDING PICKUP", now - 11 * DAY)
+      await says(t, slug, category, now - 10 * DAY, text)
+    }
+    for (const slug of ["yyyyzz2", "yyyyzz3"]) {
+      expect([slug, await (await claim(t, slug, "rusak")).json()]).toEqual([slug, expect.objectContaining({ data: expect.objectContaining({ deadline_at: null }) })])
+      expect([slug, await state(t, slug)]).toEqual([slug, { rusak: ["draft", null] }])
+    }
+    for (const slug of ["yyyyzz4", "yyyyzz5"]) expect([slug, await code(await claim(t, slug, "rusak"))]).toEqual([slug, { status: 409, code: "CLAIM_EXPIRED" }])
+  })
+
+  it("a courier without a published window: the claim is never late, and the owner may close it after 30 days, also without any date but the entry (review laba F4)", async () => {
+    const t = await tiketGerai("ulastanpabatas")
+    const now = Date.now()
+    await addInv(t, "zzyyzz2", "NJ0000029001", "ninja")
+    await addInv(t, "zzyyzz3", "NJ0000029002", "ninja")
+    await says(t, "zzyyzz2", "UNDELIVERED", now - 31 * DAY, "PARCEL LOST")
+    await says(t, "zzyyzz3", "UNDELIVERED", now - 29 * DAY, "PARCEL LOST")
+    const close = (slug: string, kind: string) => post(`/shipments/${slug}/claim/close`, t.cookie, { kind })
+    expect((await rich(t.cookie, "bisa_klaim")).rows.map((r) => [r.slug, r.countdown])).toEqual([["zzyyzz2", expect.objectContaining({ label: "Batas tidak diketahui", closable: true })], ["zzyyzz3", expect.objectContaining({ closable: false })]])
+    expect(await code(await close("zzyyzz3", "hilang"))).toEqual({ status: 409, code: "CLAIM_NOT_EXPIRED" })
+    expect((await close("zzyyzz2", "hilang")).status).toBe(200)
+    expect((await rich(t.cookie, "bisa_klaim")).rows.map((r) => r.slug)).toEqual(["zzyyzz3"])
+    // Held for balance: a resi, but no issue time and no courier event yet.
+    await addInv(t, "zzyyzz4", "JX0000029003")
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET provider_status = NULL, last_provider_event_at = NULL, issued_at = NULL, created_at = ? WHERE slug = 'zzyyzz4'", now - 40 * DAY))
+    expect((await claim(t, "zzyyzz4", "rusak")).status).toBe(200)
+    expect((await close("zzyyzz4", "rusak")).status).toBe(200)
+  })
+
+  it("a refund that already came settles the claim whenever it is written down: opened late, closed as not claimed, or closed before the refund (review laba F5)", async () => {
+    const t = await tiketGerai("ulasterlambat")
+    const lost = async (slug: string, awb: string) => {
+      await addInv(t, slug, awb)
+      await says(t, slug, "UNDELIVERED", Date.now() - 10 * DAY, "PARCEL LOST")
+    }
+    for (const [i, slug] of ["zzxxzz2", "zzxxzz3", "zzxxzz4", "zzxxzz5"].entries()) await lost(slug, `JX000003000${i}`)
+    const close = (slug: string) => post(`/shipments/${slug}/claim/close`, t.cookie, { kind: "hilang" })
+    await refund(t, "telat1", "JX0000030000")
+    await refund(t, "telat2", "JX0000030001")
+    expect((await claim(t, "zzxxzz2", "hilang")).status).toBe(200)
+    expect(await state(t, "zzxxzz2")).toEqual({ hilang: ["paid", "telat1"] })
+    expect((await close("zzxxzz3")).status).toBe(200)
+    expect(await state(t, "zzxxzz3")).toEqual({ hilang: ["paid", "telat2"] })
+    expect((await close("zzxxzz4")).status).toBe(200)
+    expect(await state(t, "zzxxzz4")).toEqual({ hilang: ["rejected", null] })
+    await refund(t, "telat3", "JX0000030002")
+    expect(await state(t, "zzxxzz4")).toEqual({ hilang: ["paid", "telat3"] })
+    // A paid claim no longer says that it was given up; the owner's own words stay.
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipment_claims SET status = 'rejected', paid_invoice_id = NULL, note = 'Tidak diklaim. Resi basah' WHERE shipment_slug = 'zzxxzz4'"))
+    await refund(t, "telat3", "JX0000030002")
+    expect([await claimRow(t, "zzxxzz3", "hilang"), await claimRow(t, "zzxxzz4", "hilang")]).toMatchObject([{ status: "paid", note: null }, { status: "paid", note: "Resi basah" }])
+    // Without a refund the window still counts.
+    expect(await code(await claim(t, "zzxxzz5", "hilang"))).toEqual({ status: 409, code: "CLAIM_EXPIRED" })
+    expect((await rich(t.cookie, "bisa_klaim")).rows.map((r) => r.slug)).toEqual(["zzxxzz5"])
+  })
+
   it("F2: a second refund of the INV pays no second claim, and a refund goes to the claim the owner marked paid first", async () => {
     const t = await tiketGerai("ulasbayar")
     await addInv(t, "wwwwww2", "JX0000022001")

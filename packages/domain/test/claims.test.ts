@@ -94,6 +94,13 @@ describe("claim deadlines (Mengantar help 8140017)", () => {
       }
     }
   })
+  it("a courier without a published window: no date, never refused, and closable 30 days after the last news", () => {
+    for (const kind of ["rusak", "hilang", "isi_kurang"] as const) {
+      const l = limit("ninja", kind, { heardAt: T, lastStatusAt: T, lostAt: T, pickedUpAt: T, deliveredAt: T, returnedAt: T })
+      expect([l.at, l.refuseAt]).toEqual([null, null])
+      expect([T + 30 * D - 1, T + 30 * D].map((now) => countdown(l, now))).toMatchObject([{ label: "Batas tidak diketahui", expired: false, closable: false }, { expired: false, closable: true }])
+    }
+  })
   it("working days in WIB: iDexpress Friday 15.00 → Tuesday 15.00, SiCepat Saturday 15.00 → Tuesday 15.00; late only warns", () => {
     // 4 December 2026 is a Friday.
     for (const kind of ["rusak", "isi_kurang"] as const) {
