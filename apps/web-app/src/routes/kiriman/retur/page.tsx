@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEvent } from "react"
+import { useCallback, useEffect, useRef, useState, type ChangeEvent, type Dispatch, type FormEvent, type SetStateAction } from "react"
 import { QuickPeek } from "../quick-peek"
 import { FreshLine } from "../../../components/admin/fresh-line"
 import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
@@ -18,17 +18,16 @@ import { ChoiceGroup, Panel, ItemList } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 import { statusLabel, type TicketType } from "../../tiket/model"
 import { CreateTicketLauncher } from "../../tiket/shipment-section"
+import { COND_LABEL, CONDITION, CONDITION_NOTICE } from "./condition"
 
 // `Meja Retur` (spec 04 §2, ADR-0005, visual 07 `/kiriman/retur/:awb`): scan arriving return → condition + photo →
 // true sender revealed (audited) → `Kirim Kode Ambil` via WhatsApp → handback by code (or owner ID check).
 // Masking-safe names from the server: a masked parcel carries only its printed sender.
 interface Parties { sender: string | null; sender_brand: string | null; recipient: string | null }
-interface Row extends Parties { slug: string; awb_number: string | null; courier_code: string; condition: string; intake_at: number; storage_deadline_at: number; code_issued_at: number | null; handback_at: number | null; handback_method: string | null; claim_offered: number; conflict: number; cod: number; tickets: Array<{ ticketId: string; type: TicketType; status: string }> }
-interface Desk { open: Row[]; returned: Row[]; incoming: Array<Parties & { slug: string; awb_number: string | null; courier_code: string; status: string }> }
+interface Row extends Parties { slug: string; awb_number: string | null; courier_code: string; condition: string; note: string | null; has_photo: boolean; intake_at: number; storage_deadline_at: number; code_issued_at: number | null; handback_at: number | null; handback_method: string | null; claim_offered: number; conflict: number; cod: number; tickets: Array<{ ticketId: string; type: TicketType; status: string }> }
+interface Desk { open: Row[]; returned: Row[]; incoming: Array<Parties & { slug: string; awb_number: string | null; courier_code: string; status: string }>; incomingPage: { page: number; pageSize: number; total: number; totalPages: number } }
 type Intake = { slug: string; conflict: boolean; sender: { name: string; phone: string; brand: string | null } | null; awb: string | null }
 const parties = (r: Parties) => `${r.sender_brand ?? r.sender ?? "—"} → ${r.recipient ?? "—"}`
-const CONDITION: Array<[string, string]> = [["baik", "Baik"], ["penyok_rusak", "Penyok / rusak"], ["terbuka", "Terbuka"]]
-const COND_LABEL = Object.fromEntries(CONDITION)
 const when = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 const day = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" }).format(ms)
 const wa = (phone: string) => {
@@ -46,21 +45,25 @@ export function MejaRetur() {
   const [msg, setMsg] = useState<{ tone: "safe" | "danger"; text: string } | null>(null)
   const [last, setLast] = useState<Intake | null>(null)
   const { loadedAt, mark } = useLoadedAt()
+  const gen = useRef(0)
   const load = useCallback(() => {
-    api<Desk>("/returns")
+    const mine = ++gen.current
+    api<Desk>(`/returns?page=${incomingPage}`)
       .then((x) => {
+        if (mine !== gen.current) return
         setError(null)
         setD(x)
         mark()
       })
-      .catch((e) => setError(e instanceof ApiError ? e.body.message : "Meja Retur tidak dapat dimuat."))
-  }, [mark])
+      .catch((e) => {
+        if (mine === gen.current) setError(e instanceof ApiError ? e.body.message : "Meja Retur tidak dapat dimuat.")
+      })
+  }, [mark, incomingPage])
   useEffect(load, [load])
   useTabReturnReload(load, loadedAt)
   if (error) return <ErrorState message={error} onRetry={load} />
   if (!d) return <LoadingState label="Memuat Meja Retur" />
   const openPaged = paginate(d.open, openPage, DEFAULT_PAGE_SIZE)
-  const incomingPaged = paginate(d.incoming, incomingPage, DEFAULT_PAGE_SIZE)
   const returnedPaged = paginate(d.returned, returnedPage, DEFAULT_PAGE_SIZE)
   return (
     <div className="mb-6 flex flex-col gap-6">
@@ -79,11 +82,11 @@ export function MejaRetur() {
           </div>
         )}
       </section>
-      {d.incoming.length ? (
+      {d.incomingPage.total ? (
         <section aria-labelledby="dalam-jalan" className="flex flex-col gap-3">
-          <h2 id="dalam-jalan" className="text-sm font-semibold md:text-base">Retur dalam perjalanan ({d.incoming.length})</h2>
+          <h2 id="dalam-jalan" className="text-sm font-semibold md:text-base">Retur dalam perjalanan ({d.incomingPage.total.toLocaleString("id-ID")})</h2>
           <ItemList>
-            {incomingPaged.items.map((i) => (
+            {d.incoming.map((i) => (
               <li key={i.slug} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-base md:text-sm tabular-nums">
                 <span>
                   <span className="inline-flex items-center gap-1"><Link to="/kiriman/$slug" params={{ slug: i.slug }} className="font-medium text-primary underline-offset-4 hover:underline">INV {i.slug.toUpperCase()}</Link><QuickPeek slug={i.slug} /></span>
@@ -93,7 +96,7 @@ export function MejaRetur() {
               </li>
             ))}
           </ItemList>
-          <PageNav page={incomingPaged.page} totalPages={incomingPaged.totalPages} total={incomingPaged.total} pageSize={incomingPaged.pageSize} onPageChange={setIncomingPage} itemLabel="retur berjalan" />
+          <PageNav {...d.incomingPage} onPageChange={setIncomingPage} itemLabel="retur berjalan" />
         </section>
       ) : null}
       {d.returned.length ? (
@@ -117,48 +120,83 @@ export function MejaRetur() {
   )
 }
 
-function IntakeForm({ onDone }: { onDone: (r: Intake) => void }) {
-  // The scanner types into the field: ready on open and after each parcel. Phones keep the keyboard closed.
-  const phone = useIsMobile()
-  const input = useRef<HTMLInputElement>(null)
-  const [code, setCode] = useState("")
-  const [condition, setCondition] = useState("baik")
-  const [photo, setPhoto] = useState<{ id: string; name: string } | null>(null)
-  const [uploading, setUploading] = useState(false)
-  const [note, setNote] = useState("")
-  const [fields, setFields] = useState<Record<string, string>>({})
-  const [msg, setMsg] = useState<string | null>(null)
-  const [pending, setPending] = useState(false)
+interface Draft { condition: string | null; photo: { id: string; name: string } | null; note: string }
+type Errors = Record<string, string>
+
+/** Condition, photo and note of a returned parcel: the same fields at intake and in `Ubah Kondisi`. */
+function ConditionFields({ id, draft, setDraft, errors, setErrors, uploading, setUploading, hasPhoto = false }: {
+  id: string
+  draft: Draft
+  setDraft: Dispatch<SetStateAction<Draft>>
+  errors: Errors
+  setErrors: Dispatch<SetStateAction<Errors>>
+  uploading: boolean
+  setUploading: (v: boolean) => void
+  /** The intake already holds a photo, which stays unless a new one is taken. */
+  hasPhoto?: boolean
+}) {
   async function pick(e: ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0]
     e.target.value = ""
     if (!f) return
     setUploading(true)
-    setFields((cur) => ({ ...cur, photo: "" }))
+    setErrors((cur) => ({ ...cur, photo: "" }))
     try {
       const ready = await prepareImage(f)
       const up = await fetch("/api/app/media?purpose=return_photo", { method: "POST", credentials: "same-origin", headers: { "content-type": ready.type || "image/jpeg" }, body: ready })
       const j = (await up.json().catch(() => null)) as { ok: boolean; data?: { id: string }; error?: { message: string } } | null
-      if (j?.ok) setPhoto({ id: j.data!.id, name: f.name })
-      else setFields((cur) => ({ ...cur, photo: j?.error?.message ?? "Foto gagal diunggah. Coba lagi." }))
+      if (j?.ok) setDraft((cur) => ({ ...cur, photo: { id: j.data!.id, name: f.name } }))
+      else setErrors((cur) => ({ ...cur, photo: j?.error?.message ?? "Foto gagal diunggah. Coba lagi." }))
     } catch {
-      setFields((cur) => ({ ...cur, photo: "Koneksi terputus saat mengunggah foto." }))
+      setErrors((cur) => ({ ...cur, photo: "Koneksi terputus saat mengunggah foto." }))
     } finally {
       setUploading(false)
     }
   }
+  const notice = draft.condition ? CONDITION_NOTICE[draft.condition] : undefined
+  return (
+    <>
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-base md:text-sm font-medium">Kondisi paket</legend>
+        <ChoiceGroup label="Kondisi paket" value={draft.condition} onValueChange={(condition) => setDraft((cur) => ({ ...cur, condition }))} choices={CONDITION.map(([value, label]) => ({ value, label }))} />
+        {errors.condition ? <FieldError>{errors.condition}</FieldError> : null}
+        {notice ? <p role="status" className="rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm font-medium">{notice}</p> : null}
+      </fieldset>
+      <div className="flex flex-col gap-1">
+        <label className="inline-flex h-11 w-fit max-w-full cursor-pointer items-center gap-2 rounded-lg border px-4 text-base md:text-sm font-medium focus-within:ring-2 focus-within:ring-ring">
+          <CameraIcon aria-hidden className="size-4 shrink-0" /> <span className="truncate">{uploading ? "Mengunggah foto…" : draft.photo ? `Foto: ${draft.photo.name}` : hasPhoto ? "Ganti foto paket" : "Ambil foto paket"}</span>
+          <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={uploading} onChange={pick} />
+        </label>
+        {errors.photo ? <FieldError>{errors.photo}</FieldError> : <p className="text-base md:text-sm text-muted-foreground">{hasPhoto ? "Foto yang sudah ada tetap dipakai bila tidak diganti." : "Wajib untuk paket penyok, rusak, atau terbuka."}</p>}
+      </div>
+      <Field><FieldLabel htmlFor={id}>Catatan (opsional)</FieldLabel><Input id={id} value={draft.note} onChange={(e) => setDraft((cur) => ({ ...cur, note: e.target.value }))} maxLength={200} /></Field>
+    </>
+  )
+}
+
+const BLANK: Draft = { condition: null, photo: null, note: "" }
+
+function IntakeForm({ onDone }: { onDone: (r: Intake) => void }) {
+  // The scanner types into the field: ready on open and after each parcel. Phones keep the keyboard closed.
+  const phone = useIsMobile()
+  const input = useRef<HTMLInputElement>(null)
+  const conditionBox = useRef<HTMLDivElement>(null)
+  const [code, setCode] = useState("")
+  const [draft, setDraft] = useState<Draft>(BLANK)
+  const [uploading, setUploading] = useState(false)
+  const [fields, setFields] = useState<Errors>({})
+  const [msg, setMsg] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
   async function submit(e: FormEvent) {
     e.preventDefault()
-    if (pending || uploading) return
+    if (pending || uploading || !draft.condition) return
     setPending(true)
     setFields({})
     setMsg(null)
     try {
-      const r = await api<Intake>("/returns/intake", { body: { code, condition, photoId: photo?.id, note } })
+      const r = await api<Intake>("/returns/intake", { body: { code, condition: draft.condition, photoId: draft.photo?.id, note: draft.note } })
       setCode("")
-      setPhoto(null)
-      setNote("")
-      setCondition("baik")
+      setDraft(BLANK)
       if (!phone) input.current?.focus()
       onDone(r)
     } catch (err) {
@@ -175,25 +213,66 @@ function IntakeForm({ onDone }: { onDone: (r: Intake) => void }) {
       <h2 className="text-sm font-semibold md:text-base">Terima paket retur</h2>
       <Field data-invalid={fields.code ? true : undefined}>
         <FieldLabel htmlFor="retur-code">Pindai resi atau INV</FieldLabel>
-        <Input id="retur-code" ref={input} autoFocus={!phone} placeholder="Arahkan pemindai ke barcode" autoComplete="off" value={code} onChange={(e) => setCode(e.target.value)} />
+        <Input
+          id="retur-code"
+          ref={input}
+          autoFocus={!phone}
+          placeholder="Arahkan pemindai ke barcode"
+          autoComplete="off"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key !== "Enter") return
+            // Scanners end with Enter: the parcel is never saved before someone looked at it and chose its condition.
+            e.preventDefault()
+            if (code.trim()) conditionBox.current?.querySelector<HTMLElement>("[role=radio]")?.focus()
+          }}
+        />
         {fields.code ? <FieldError>{fields.code}</FieldError> : null}
       </Field>
-      <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-base md:text-sm font-medium">Kondisi paket</legend>
-        <ChoiceGroup label="Kondisi paket" value={condition} onValueChange={setCondition} choices={CONDITION.map(([id, label]) => ({ value: id, label }))} />
-        {fields.condition ? <FieldError>{fields.condition}</FieldError> : null}
-      </fieldset>
-      <div className="flex flex-col gap-1">
-        <label className="inline-flex h-11 w-fit cursor-pointer items-center gap-2 rounded-lg border px-4 text-base md:text-sm font-medium focus-within:ring-2 focus-within:ring-ring">
-          <CameraIcon aria-hidden className="size-4" /> {uploading ? "Mengunggah foto…" : photo ? `Foto: ${photo.name}` : "Ambil foto paket"}
-          <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={uploading} onChange={pick} />
-        </label>
-        {fields.photo ? <FieldError>{fields.photo}</FieldError> : <p className="text-base md:text-sm text-muted-foreground">Wajib untuk paket penyok, rusak, atau terbuka.</p>}
+      <div ref={conditionBox} className="contents">
+        <ConditionFields id="retur-note" draft={draft} setDraft={setDraft} errors={fields} setErrors={setFields} uploading={uploading} setUploading={setUploading} />
       </div>
-      <Field><FieldLabel htmlFor="retur-note">Catatan (opsional)</FieldLabel><Input id="retur-note" value={note} onChange={(e) => setNote(e.target.value)} maxLength={200} /></Field>
       {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
-      <div><Button type="submit" size="lg" disabled={pending || uploading || !code.trim()}>{pending ? "Menyimpan…" : uploading ? "Mengunggah foto…" : "Terima Paket Retur"}</Button></div>
+      <div><Button type="submit" size="lg" disabled={pending || uploading || !code.trim() || !draft.condition}>{pending ? "Menyimpan…" : uploading ? "Mengunggah foto…" : "Terima Paket Retur"}</Button></div>
     </Panel>
+  )
+}
+
+/** Corrects condition, photo or note while the parcel is still at the gerai (spec 04 §2). */
+function EditCondition({ r, onClose, onSaved }: { r: Row; onClose: () => void; onSaved: () => void }) {
+  const [draft, setDraft] = useState<Draft>({ condition: r.condition, photo: null, note: r.note ?? "" })
+  const [uploading, setUploading] = useState(false)
+  const [errors, setErrors] = useState<Errors>({})
+  const [msg, setMsg] = useState<string | null>(null)
+  const [pending, setPending] = useState(false)
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    if (pending || uploading) return
+    setPending(true)
+    setErrors({})
+    setMsg(null)
+    try {
+      await api(`/returns/${r.slug}/condition`, { body: { condition: draft.condition, photoId: draft.photo?.id, note: draft.note } })
+      onSaved()
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setErrors(err.body.field_errors ?? {})
+        setMsg(err.body.message)
+      } else setMsg("Kondisi paket gagal disimpan. Coba lagi.")
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <form onSubmit={submit} aria-label={`Ubah kondisi INV ${r.slug.toUpperCase()}`} className="flex flex-col gap-4 border-t pt-3" noValidate>
+      <ConditionFields id={`catatan-${r.slug}`} draft={draft} setDraft={setDraft} errors={errors} setErrors={setErrors} uploading={uploading} setUploading={setUploading} hasPhoto={r.has_photo} />
+      {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" disabled={pending || uploading}>{pending ? "Menyimpan…" : "Simpan Kondisi"}</Button>
+        <Button type="button" variant="ghost" disabled={pending} onClick={onClose}>Batal</Button>
+      </div>
+    </form>
   )
 }
 
@@ -236,7 +315,8 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
   const [code, setCode] = useState("")
   const [reason, setReason] = useState("")
   const [override, setOverride] = useState(false)
-  const [share, setShare] = useState<{ url: string; pickupCode: string } | null>(null)
+  const [share, setShare] = useState<{ phone: string; name: string; pickupCode: string } | null>(null)
+  const [editing, setEditing] = useState(false)
   const [copied, setCopied] = useState(false)
   const [fieldErr, setFieldErr] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -247,9 +327,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
     try {
       const x = await api<{ code: string }>(`/returns/${r.slug}/code`, { body: {} })
       const sender = await api<{ name: string; phone: string; brand: string | null }>(`/shipments/${r.slug}/reveal-sender`, { body: { reason: "Kirim Kode Ambil retur" } })
-      const text = `Halo ${sender.brand ?? sender.name}, paket retur ${courierLabel(r.courier_code)} resi ${r.awb_number} (INV ${r.slug.toUpperCase()}) sudah tiba di gerai dalam kondisi ${COND_LABEL[r.condition]?.toLowerCase() ?? r.condition}. Ambil sebelum ${day(r.storage_deadline_at)} dengan menyebutkan Kode Ambil: ${x.code}. Jangan bagikan kode ini ke orang lain.`
-      const phoneWa = wa(sender.phone)
-      setShare({ url: phoneWa ? `https://wa.me/${phoneWa}?text=${encodeURIComponent(text)}` : "", pickupCode: x.code })
+      setShare({ phone: wa(sender.phone), name: sender.brand ?? sender.name, pickupCode: x.code })
       setCopied(false)
     } catch (e) {
       onChange({ tone: "danger", text: e instanceof ApiError ? e.body.message : "Gagal membuat Kode Ambil." })
@@ -257,6 +335,8 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
       setBusy(false)
     }
   }
+  // Built while showing, so it always names the condition as it is now.
+  const shareUrl = share?.phone ? `https://wa.me/${share.phone}?text=${encodeURIComponent(`Halo ${share.name}, paket retur ${courierLabel(r.courier_code)} resi ${r.awb_number} (INV ${r.slug.toUpperCase()}) sudah tiba di gerai dalam kondisi ${COND_LABEL[r.condition]?.toLowerCase() ?? r.condition}. Ambil sebelum ${day(r.storage_deadline_at)} dengan menyebutkan Kode Ambil: ${share.pickupCode}. Jangan bagikan kode ini ke orang lain.`)}` : null
   async function handback(e: FormEvent) {
     e.preventDefault()
     if (busy) return
@@ -282,7 +362,8 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
       {r.claim_offered ? <DamagedClaim r={r} owner={owner} /> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" disabled={busy} onClick={sendCode}><MessageCircleIcon aria-hidden /> {r.code_issued_at ? "Kirim Ulang Kode Ambil" : "Kirim Kode Ambil"}</Button>
-        {share?.url ? <a href={share.url} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground md:h-10">Buka WhatsApp</a> : null}
+        <Button variant="outline" disabled={busy} aria-expanded={editing} onClick={() => setEditing((x) => !x)}>Ubah Kondisi</Button>
+        {shareUrl ? <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground md:h-10">Buka WhatsApp</a> : null}
         {share ? (
           <Button
             type="button"
@@ -302,6 +383,7 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
           </Button>
         ) : null}
       </div>
+      {editing ? <EditCondition r={r} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onChange({ tone: "safe", text: "Kondisi paket diperbarui." }) }} /> : null}
       <form onSubmit={handback} className="flex flex-wrap items-end gap-2" noValidate>
         {override ? (
           <Field className="min-w-0 flex-1"><FieldLabel htmlFor={`alasan-${r.slug}`}>Identitas yang dicek dan alasan (min. 5 karakter)</FieldLabel><Input id={`alasan-${r.slug}`} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} /></Field>

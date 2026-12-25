@@ -6,6 +6,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs"
 import { ErrorState, LoadingState } from "../../shell/states"
 import { api, ApiError } from "../../lib/api"
+import { billedGram } from "../../lib/billed-weight"
 import type { FROM_LIST } from "../../lib/use-back-to-list"
 import { courierLabel, eventLabel, STATUS_LABEL } from "../../lib/status"
 import { rp } from "../kasir/quote-panel"
@@ -33,7 +34,7 @@ interface PeekDetail {
     cod_collection_total_idr: number
     created_at?: number
   }
-  quote: { service_code: string; billable_weight_gram: number } | null
+  quote: { service_code: string; billable_weight_gram: number; provider_weight_kg_text?: string } | null
   recipient: { name?: string; phone?: string; street_address?: string; subdistrict_name?: string | null; postal_code?: string | null } | null
   events: PeekEvent[]
 }
@@ -122,7 +123,7 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
                     {courierLabel(s.courier_code)}{ready.quote?.service_code && ready.quote.service_code.toLowerCase() !== s.courier_code.toLowerCase() ? ` · ${ready.quote.service_code}` : ""}
                     <span className="block font-mono text-muted-foreground tabular-nums">{s.awb_number ?? "Resi belum terbit"}</span>
                   </Row>
-                  {ready.quote ? <Row label="Berat ditagih"><span className="tabular-nums">{(ready.quote.billable_weight_gram / 1000).toLocaleString("id-ID")} kg</span></Row> : null}
+                  {ready.quote ? <Row label="Berat ditagih"><span className="tabular-nums">{(billedGram(ready.quote) / 1000).toLocaleString("id-ID")} kg</span></Row> : null}
                   <Row label="Pembayaran loket"><Payment r={{ counter_payment_status: s.counter_payment_status, counter_payment_method: s.counter_payment_method ?? null }} /></Row>
                   <Row label="Ongkir"><span className="tabular-nums">{rp(s.publish_shipping_idr)}</span></Row>
                   {s.packing_addon_idr ? <Row label="Packing"><span className="tabular-nums">{rp(s.packing_addon_idr)}</span></Row> : null}

@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest"
-import { slotText } from "./slot"
+import { cutoffText, slotText } from "./slot"
 
 const at = Date.parse("2026-12-24T10:00:00+07:00")
 const MIN = 60_000
+
+describe("cutoffText", () => {
+  it("names the cut-off, or says a late parcel may wait a day", () => {
+    expect(cutoffText({ hour: 12, late: false })).toBe("Batas input untuk jemput hari ini: 12.00 WIB")
+    expect(cutoffText({ hour: 12, late: true })).toBe("Terbit setelah pukul 12.00. Kurir mungkin baru menjemput hari berikutnya.")
+  })
+})
 
 describe("slotText", () => {
   it("shows the slot in WIB with the time remaining or passed", () => {
