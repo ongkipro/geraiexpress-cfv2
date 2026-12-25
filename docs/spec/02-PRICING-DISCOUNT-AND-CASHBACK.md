@@ -19,6 +19,14 @@ This specification defines exact integer arithmetic for weights, customer tariff
 4. **Cargo Service Isolation (`NON_COD` Only at Launch):**
    - Cargo rows (`JNECargo`, `SiCepatCargo`, `SapCargo`, `iDexpressCargo`) read **only** cargo-specific provider fields (`cargoPrice`, `cargoDiscount`, `cargoEstimatedSpecialPrice`, `minimumWeightCargo`), require `cargoEstimatedPrice == cargoPrice`, and dispatch with base courier + `orders[].cargo: true`. When the estimate carries `minimumWeightCargo` (kg) and the weight sent is below it, the service is unavailable (`Cargo kurir ini mulai N kg.`); a missing value means unknown and only the 5 kg rule applies.
    - **Cargo COD Exclusion:** because `SapCargo` is officially Non-COD only and cargo COD fee deltas in Mengantar public responses remain unverified (device-local research note `geraiexpress-mengantar-public-api.md`), all cargo services are quoted and dispatched **strictly as `NON_COD`** until authenticated sandbox cargo COD read-back evidence is established.
+5. **Advisory Help-Centre Weight Limits (`advisory_max_weight_gram`, FACTS-11, control migration `0030`):**
+   - Separate from hard Public API weight caps (`max_weight_gram`, which still block quoting with `available = false`), `courier_service_catalog.advisory_max_weight_gram` stores the nullable maximum weight in grams published in Mengantar's public help centre (articles `5387484` and `5502313`, read `2026-12-25`). Services without a published maximum stay `NULL` and show no warning.
+   - **Seeded values:**
+     - Regular (help `5387484`): `JNE`, `SiCepat`, `Sap`, `iDexpress`, `JT`, `pos`, `spx` = `50,000` g (50 kg); `lion` = `100,000` g (100 kg); `anteraja` = `30,000` g (30 kg).
+     - Cargo (help `5502313`): `JNECargo` (JTR) = `30,000` g (30 kg), `SiCepatCargo` (Gokil) = `50,000` g (50 kg), `iDexpressCargo` (IDX Kargo) = `70,000` g (70 kg).
+     - `NULL` (unpublished): `SapCargo` (article `5502313` states regional minimums only), `JTEco`, `SAPLite`, `ninja`.
+   - **Comparison basis & non-blocking UX:** evaluated against the same `billableWeightGram` (`raw_weight_gram = max(actual_weight_gram, volumetric_weight_gram)`) used by the hard `max_weight_gram` check, because help article `5387484` specifies couriers take the greater of actual mass and volumetric weight before applying weight limits. When an available service has `advisory_max_weight_gram IS NOT NULL` and `billableWeightGram > advisory_max_weight_gram`, the quote card carries `advisoryMaxWeightGram` and `weightAdvisory = "Panduan Mengantar: maksimal N kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan."`. At or below the limit (`billableWeightGram <= advisory_max_weight_gram`), on unavailable cards, or when `advisory_max_weight_gram IS NULL`, `weightAdvisory` is `null`. The service remains selectable and freezable (e.g. Anteraja warns between `30,001` g and `50,000` g and blocks above `50,000` g per its hard API cap).
+   - **Surface coverage:** carried on `/api/app/quotes`, `/api/app/quotes/freeze`, `/api/app/shipments/:slug/requote`, and `/api/v1/quotes` / `/api/v1/shipments` (via shared `cashierCard`/`ownerCard`, never exposing cost or margin to `cashier` or keys without `finance:read`). Paket Massal row checks still enforce hard `max_weight_gram` limits and leave rows above `advisory_max_weight_gram` as `ready`; row-level advisory notes are not persisted in `bulk_import_rows`.
 
 ---
 
@@ -93,8 +101,9 @@ This specification defines exact integer arithmetic for weights, customer tariff
 - **Courier limits (DEC-238, catalog data):** COD amount max Rp2.000.000 for Sap, Anteraja, Pos and Rp5.000.000 for the
   others (checked on the final COD amount `C`); COD min Rp10.000 for Lion, Rp1.000 otherwise; Anteraja, Pos and SPX
   need a non-COD goods value of Rp1.000–Rp10.000.000 and at most 50 kg; J&T at most 50 kg; dangerous goods only
-  SiCepat (HALU) and iDexpress regular. A card outside a limit is shown unavailable with the Indonesian reason before
-  any dispatch. Pos Indonesia COD additionally needs a delivered rate ≥ 82 % (rolling 21–60 days, all couriers): a
+  SiCepat (HALU) and iDexpress regular. A card outside a hard limit is shown unavailable with the Indonesian reason before
+  any dispatch; published help-centre maximums that differ from or supplement the Public API hard caps are stored separately
+  in `advisory_max_weight_gram` (§1 item 5) and warn without blocking. Pos Indonesia COD additionally needs a delivered rate ≥ 82 % (rolling 21–60 days, all couriers): a
   create-order `403` with `status` `new_seller | insufficient | blocked` is explained with `deliveredRate` vs 82 % and
   hides COD Pos from quotes for 24 h (`tenant_courier_prefs.cod_blocked_*`); non-COD Pos stays available.
 - **Guards:** `min_discount_bps <= assigned_bps <= max_discount_bps` is the only validation on saving a rule. The requested value may differ
@@ -247,3 +256,15 @@ therefore compares the debit with the raw synced balance, never with `Safe_Avail
 | `publish_shipping_idr`, `packing_addon_idr`, `counter_total_paid_idr` | ✓ | ✓ | ✓ | ✓ |
 | `gerai_shipping_cost_idr`, `estimated_gerai_margin_idr`, `synced_balance_idr` | **✗** | **✗ (Omitted)** | ✓ | ✓ |
 | `provider_observed_discount_bps` vs `assigned_gerai_discount_bps` variance | **✗** | **✗** | Own rate only | ✓ (Full + Audit) |
+
+---
+
+## 6. Sources
+
+| Source | Read / Verified | What it grounds in this spec |
+|---|---|---|
+| Mengantar Help [`5387484`](https://help.mengantar.com/id/articles/5387484-cara-menghitung-berat-produk-dan-selisih-ongkos-kirim) (*Cara Menghitung Berat Produk dan Selisih Ongkos Kirim*) | 2026-12-25 | Volumetric divisors (`/4000` JNE Regular & IDX Cargo, `/6000` others), `max(actual, volumetric)` billing basis, and regular advisory maximum weights (`50 kg` JNE/SiCepat/SAP/IDX/J&T/Pos/SPX, `100 kg` Lion Parcel, `30 kg` Anteraja). |
+| Mengantar Help [`5502313`](https://help.mengantar.com/id/articles/5502313-jne-sicepat-sap-idexpress-jandt-lion-parcel-anteraja-pos-ind-dan-spx) (*JNE, SiCepat, SAP, iDexpress, J&T, Lion Parcel, Anteraja, Pos IND dan SPX?*) | 2026-12-25 | Cargo advisory maximum weights (`JTR` 10–30 kg, `SiCepat Gokil` 10–50 kg, `IDX Kargo` 10–70 kg; `SAP Kargo` minimums only, no published maximum). |
+| `docs/evidence/TASK-604/mengantar-prod-checks-2026-11-26.md` | 2026-11-26 | Live production rounding tolerances (`299 g` SAP/SPX, `300 g` others incl. Lion safe integer ceiling) and `iDlite` sub-kg discount behavior. |
+| Mengantar Public API Sandbox v2.0.0 (`check-shipping-fee`, `create-order`) | 2026-11-15 | Hard courier limits (`max_weight_gram`, COD bounds, non-COD `goodsValue` bounds, DG eligibility, Pos 82% COD rule, `JTEco`/`SAPLite`). |
+| Mengantar Partner `ongkirich` master discount schedule (`DEC-256`) | 2026-11-27 | Partner master discount rates and 500 bps target platform margin split (§2.2). |
