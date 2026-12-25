@@ -47,3 +47,34 @@ test("Domain Sendiri: tambah, lihat record DNS, periksa lagi, hapus", async ({ p
   await expect(page.getByText("Domain dihapus. Mini-site kembali memakai alamat bawaan.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Tambah Domain" })).toBeVisible()
 })
+
+// SITE-11, SITE-05: a live root whose www was never pointed. The page says which address goes, when, and that the forms
+// of a new domain open later. The view is answered here because the local Cloudflare fake never activates a host.
+test("Domain Sendiri: domain utama aktif, www belum: tanggal lepas, catatan formulir, tanpa lepas domain utama", async ({ page, context, request }, info) => {
+  const email = uniqueEmail("e2e-www")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Www", password: "domain-e2e-kuat-1" } })
+  const slug = `w${Date.now().toString(36)}`
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug, name: "Gerai Www", connect: true, pro: true } })).status()).toBe(201)
+  const host = (hostname: string, role: string, active: boolean) => ({ hostname, role, state: active ? "active" : "pending", branch: "root_primary", sslMethod: "http", cfStatus: active ? "active" : "pending", sslStatus: null, records: null, remedy: active ? null : { code: "dns", text: "Pasang record DNS di bawah di pengelola domain Anda." }, releaseAt: active ? null : Date.UTC(2027, 0, 8, 19), lastCheckedAt: null, activatedAt: active ? Date.UTC(2027, 0, 1) : null })
+  let www = true
+  await page.route("**/api/app/custom-domain", (r) =>
+    r.fulfill({ json: { ok: true, data: { pro: true, platformHost: `${slug}.geraimitra.com`, cnameTarget: "cname.geraimitra.com", primaryHost: "tokocontoh.id", domains: [host("tokocontoh.id", "primary", true), ...(www ? [host("www.tokocontoh.id", "redirect", false)] : [])] } } }),
+  )
+  await page.goto(`${APP}/pengaturan/mini-site`)
+  const note = page.getByText("Domain utama sudah aktif. Alamat www belum mengarah ke GeraiExpress dan dilepas otomatis pada 9 Januari 2027; domain utama tetap aktif.")
+  await expect(note).toBeVisible()
+  const forms = page.getByText(`Formulir di domain baru dibuka oleh tim GeraiExpress setelah domain aktif. Sebelum itu, pelanggan diarahkan ke ${slug}.geraimitra.com. Coba Cek Ongkir di domain ini sebelum mencetak poster.`)
+  await expect(forms).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("www.png"), fullPage: true })
+  // Once www is released the root stands alone.
+  www = false
+  await page.reload()
+  await expect(page.getByText(/^Domain aktif sejak/)).toBeVisible()
+  await expect(forms).toBeVisible()
+  await expect(note).toHaveCount(0)
+})
