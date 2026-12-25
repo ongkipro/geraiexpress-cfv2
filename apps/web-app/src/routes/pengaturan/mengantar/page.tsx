@@ -80,7 +80,7 @@ type PollResponse = {
 }
 
 /** Key-read refusals a retry cannot change (the server's codes; never shown to the owner). */
-const SYNC_NEEDS_SUPPORT = new Set(["SELLER_NOT_FOUND", "UNAUTHORIZED", "INVALID_TIMESTAMP", "IP_NOT_ALLOWED", "PARTNER_DEACTIVATED"])
+const SYNC_NEEDS_SUPPORT = new Set(["SELLER_NOT_FOUND", "UNAUTHORIZED", "INVALID_TIMESTAMP", "IP_NOT_ALLOWED"])
 
 function statusMeta(data: Settings | null): { label: string; tone: "safe" | "warn" | "danger" | "muted"; help: string } {
   if (!data) return { label: "Belum diatur", tone: "muted", help: "Hubungkan akun Mengantar terlebih dahulu." }
@@ -324,7 +324,7 @@ export function PengaturanMengantarPage() {
           text:
             res.result.code === "RATE_LIMITED"
               ? `Batas panggilan Mengantar tercapai. Coba lagi dalam ${res.result.retryAfterSeconds ?? 60} detik.`
-              : SYNC_NEEDS_SUPPORT.has(res.result.code) || /^(HTTP_3|relay_)/.test(res.result.code)
+              : SYNC_NEEDS_SUPPORT.has(res.result.code) || /^(HTTP_3|relay_)|_DEACTIVATED$/.test(res.result.code)
                 ? "API key belum bisa diambil dan mengulang tidak akan membantu. Hubungi bantuan@geraiexpress.com."
                 : "Mengantar belum menjawab permintaan API key. Coba lagi beberapa menit lagi.",
         })

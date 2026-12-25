@@ -325,7 +325,7 @@ export const ROUTES: Route[] = [
       if (r.error?.code === "NOT_UNPAID_HOLD") {
         const d = await vaultFor(c.env, c.key.tenantId).shipmentDetail(c.key.tenantId, s, c.actor)
         const cur = d.ok ? d.value?.shipment : null
-        if (cur?.dispatch_state === "issued") return ok({ state: "issued", awb: cur.awb_number })
+        if (cur?.dispatch_state === "issued") return ok({ state: "issued", awb: cur.awb_number, cause: null, cause_message: null })
       }
       return issueErr(c, r)
     },

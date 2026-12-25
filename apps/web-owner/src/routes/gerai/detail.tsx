@@ -96,12 +96,11 @@ const ERROR_HINT: Record<string, string> = {
   SELLER_STATUS_UNKNOWN: "Daftar seller Mengantar belum memastikan akun ini. Coba lagi nanti atau tanyakan ke tim Mengantar.",
   KEY_PROVISIONING_FAILED: "Seller sudah dibuat tetapi kunci belum terbit. Ulangi pendaftaran untuk mengambil kuncinya.",
   NOT_FOUND_ON_READBACK: "Mengantar belum membuat seller ini. Ulangi pendaftaran.",
-  PARTNER_DEACTIVATED: "Akses Partner API GeraiExpress dinonaktifkan. Jangan mengulang; hubungi tim Mengantar.",
   IP_NOT_ALLOWED: "IP server tidak ada di allowlist Mengantar. Periksa relay.",
   UNAUTHORIZED: "Partner ID atau secret ditolak. Periksa Integrasi Mengantar.",
   INVALID_TIMESTAMP: "Jam server ditolak Mengantar. Periksa sinkronisasi jam.",
 }
-const errorHint = (code: string) => ERROR_HINT[code] ?? (code.startsWith("relay_") ? "Ditolak relay GeraiExpress sebelum sampai ke Mengantar. Periksa relay di Sistem & Audit › Integrasi Mengantar." : null) ?? (/^HTTP_3\d\d$/.test(code) ? "Host Partner API dialihkan (redirect). Periksa origin relay di Sistem & Audit › Integrasi Mengantar." : null)
+const errorHint = (code: string) => ERROR_HINT[code] ?? (code.startsWith("relay_") ? "Ditolak relay GeraiExpress sebelum sampai ke Mengantar. Periksa relay di Sistem & Audit › Integrasi Mengantar." : null) ?? (/^HTTP_3\d\d$/.test(code) ? "Host Partner API dialihkan (redirect). Periksa origin relay di Sistem & Audit › Integrasi Mengantar." : null) ?? (code.endsWith("_DEACTIVATED") ? "Akses Partner API GeraiExpress dinonaktifkan. Jangan mengulang; hubungi tim Mengantar." : null)
 
 const VERIFIED = (v: number | null | undefined) => (v === 1 ? "terverifikasi" : v === 0 ? "belum" : "—")
 const KYC: Record<string, string> = { verified: "Terverifikasi", pending: "Ditinjau Mengantar", unverified: "Belum diverifikasi", rejected: "Ditolak" }
