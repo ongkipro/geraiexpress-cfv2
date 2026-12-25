@@ -7,14 +7,8 @@ import { readSession } from "../auth/session"
 import { turnstileDev } from "../auth/turnstile"
 import { AppError, fail, fromError, ok } from "../http/envelope"
 import { ALLOWED_MIDDLEWARE, register, type AuthLevel } from "./registry"
-import { projectFor } from "../dto/projection"
-import { escposBytes, labelsPdf, labelSvg, proofPage, receiptLines, renderPdf, renderSvg, rollLines, rollText } from "@gx/thermal-print"
-import { MoneyRuleError } from "@gx/domain/money"
-import { absorbShortfall, cashierCard, chosenCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
-import { signMediaUrl } from "../media"
-import { vaultFor } from "../do/gerai-vault/stub"
 import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantSlug } from "../demo/constants"
-import { type AppCtx, type Vars, type Route, now, body, loadMembership, slugParam, vaultErr, issueErr, voidedByOwner, detail, idemKey, askedPeriod, trackingHost, platformMasking } from "./app/context"
+import { type AppCtx, type Vars, type Route, loadMembership } from "./app/context"
 import { mountAccount } from "./app/account"
 import { mountApiKeys } from "./app/api-keys"
 import { mountBulk } from "./app/bulk"
@@ -27,15 +21,19 @@ import { mountDev } from "./app/dev"
 import { mountExceptions } from "./app/exceptions"
 import { mountFinance } from "./app/finance"
 import { mountGeraiStatus } from "./app/gerai-status"
+import { mountMasking } from "./app/masking"
 import { mountMedia } from "./app/media"
 import { mountMembers } from "./app/members"
 import { mountMengantarSettings } from "./app/mengantar-settings"
 import { mountOnboarding } from "./app/onboarding"
 import { mountOutletImages } from "./app/outlet-images"
 import { mountPickup } from "./app/pickup"
+import { mountPrint } from "./app/print"
+import { mountQuotes } from "./app/quotes"
 import { mountReturns } from "./app/returns"
 import { mountSettings } from "./app/settings"
 import { mountShift } from "./app/shift"
+import { mountShipmentActions } from "./app/shipment-actions"
 import { mountShipmentList } from "./app/shipment-list"
 import { mountSignIn } from "./app/sign-in"
 import { mountTickets } from "./app/tickets"
@@ -97,138 +95,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   mountSignIn(r)
   mountOnboarding(r)
   mountWorkspace(r)
-
-  // Quotes (TASK-303). `POST /quotes` is `Cek Ongkir Cepat`: no slug, no draft, nothing stored except the discount
-  // observations. `POST /quotes/freeze` re-runs the quote on the server, allocates the INV slug and freezes the
-  // chosen card (create-order sends those values unchanged, TASK-304). Kasir responses carry customer prices only.
-  const quoteOrigin = async (c: AppCtx) => {
-    const m = c.get("membership")!
-    const vault = vaultFor(c.env, m.tenantId)
-    const o = await vault.defaultOutlet(m.tenantId)
-    if (!o.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
-    if (o.value?.areaId) return o.value.areaId
-    // Gerai approved before the default outlet existed: take the pickup point from the approved application once.
-    const a = await c.env.DB.prepare("SELECT outlet_json, contact_whatsapp FROM tenant_applications WHERE tenant_id = ? AND state = 'approved' ORDER BY decided_at DESC LIMIT 1").bind(m.tenantId).first<{ outlet_json: string; contact_whatsapp: string | null }>()
-    const out = a ? (JSON.parse(a.outlet_json) as { name?: string; picName?: string; picPhone?: string; areaId?: string; areaLabel?: string; streetAddress?: string; postalCode?: string | null; latitude?: number | null; longitude?: number | null }) : null
-    if (!out?.areaId) throw new AppError(409, "NO_PICKUP_AREA", "Titik jemput gerai belum diatur.")
-    await vault.upsertDefaultOutlet(m.tenantId, { name: out.name ?? m.tenantName, picName: out.picName, picPhone: out.picPhone, whatsapp: a?.contact_whatsapp ?? null, areaId: out.areaId, areaLabel: out.areaLabel, street: out.streetAddress, postalCode: out.postalCode ?? null, latitude: out.latitude ?? null, longitude: out.longitude ?? null })
-    return out.areaId
-  }
-  r("POST", "/quotes", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const input = parseQuoteInput(await body(c), await quoteOrigin(c))
-    const q = await runQuote(c.env, m.tenantId, input, now(), { minipack: true })
-    const view = m.role === "gerai_admin" ? q.cards.map(ownerCard) : q.cards.map(cashierCard)
-    // Non-COD only (COD is not charged at creation): advisory, so a failed read leaves the quote as it is (spec 09 §3.1).
-    const open = input.mode === "none" ? q.cards.filter((x) => x.available) : []
-    const cover = open.length ? await vaultFor(c.env, m.tenantId).balanceCovers(m.tenantId, open.map((x) => x.N)).catch(() => null) : null
-    const sufficient = new Map(cover?.ok ? open.map((x, i) => [x.serviceCode, cover.value.sufficient[i] ?? null]) : [])
-    const balance = cover?.ok ? { synced_balance_idr: cover.value.synced_balance_idr, balance_at: cover.value.balance_at } : null
-    return ok(projectFor(m.role, { cards: view.map((x) => ({ ...x, balanceSufficient: sufficient.get(x.serviceCode) ?? null })), balance, medals: q.medals, quotedAt: q.quotedAt, expiresAt: q.expiresAt }))
-  })
-  r("POST", "/quotes/freeze", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const b = await body(c)
-    const input = parseQuoteInput(b, await quoteOrigin(c))
-    // Outlet-funded promo is the owner's to give (spec 02 §1); no Kasir screen sends it.
-    if (input.promoIdr > 0 && m.role !== "gerai_admin") throw new AppError(403, "OWNER_ONLY", "Hanya pemilik gerai yang bisa memberi promo.")
-    const q = await runQuote(c.env, m.tenantId, input, now(), { minipack: true })
-    const card = chosenCard(q, b.serviceCode)
-    const vault = vaultFor(c.env, m.tenantId)
-    // A claimed QR pre-booking keeps its own INV (TASK-501): the quote freezes under the same slug.
-    const qr = typeof b.slug === "string" && /^[23456789abcdefghjkmnpqrstvwxyz]{7}$/.test(b.slug) ? b.slug : null
-    if (qr) {
-      const claim = await vault.claimMinisiteDraft(m.tenantId, qr, c.get("session").user.id)
-      if (!claim.ok) return vaultErr(claim)
-    }
-    const slug = qr ? { ok: true as const, value: qr } : await vault.allocateSlug(m.tenantId, "draft")
-    if (!slug.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
-    const frozen = await vault.freezeQuote(m.tenantId, frozenFrom(slug.value, q, card))
-    if (!frozen.ok && frozen.refused === "SHIPMENT_LOCKED") throw new AppError(409, "SHIPMENT_LOCKED", "Kiriman ini sudah dibayar, diterbitkan, atau sedang diproses. Buka kiriman untuk melanjutkan.")
-    if (!frozen.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
-    const view = m.role === "gerai_admin" ? ownerCard(card) : cashierCard(card)
-    return ok(projectFor(m.role, { slug: slug.value, quoteId: frozen.value, card: view, expiresAt: q.expiresAt }), 201)
-  })
-
-  // INV page: re-quote an INV that is not issued yet (quote expired, refused by Mengantar, or another courier wanted).
-  // Weight, COD and add-ons come from the frozen quote, the destination from the attached recipient. Without
-  // `serviceCode` it lists today's cards; with it, the card is frozen only while its customer amounts are the ones the
-  // operator saw. A paid INV keeps its payment, so only an equal counter amount is accepted; for a higher one the owner
-  // may send `absorbIdr`, exactly the difference on screen, and the gerai bears it as outlet-funded promo.
-  r("POST", "/shipments/:slug/requote", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const slug = slugParam(c)
-    const b = await body(c)
-    if (b.absorbIdr !== undefined) {
-      if (m.role !== "gerai_admin") throw new AppError(403, "OWNER_ONLY", "Hanya pemilik gerai yang bisa menanggung selisih ongkir. Minta pemilik membuka kiriman ini, atau minta pemilik membatalkan pembayaran lama, lalu catat pembayaran baru.")
-      if (!Number.isSafeInteger(b.absorbIdr) || Number(b.absorbIdr) <= 0) throw new AppError(422, "INVALID_AMOUNT", "Nominal selisih tidak valid. Hitung ulang ongkir lalu pilih lagi.")
-    }
-    const actorId = c.get("session").user.id
-    const vault = vaultFor(c.env, m.tenantId)
-    const d = await vault.shipmentDetail(m.tenantId, slug, actorId, false)
-    if (!d.ok) return vaultErr(d)
-    if (!d.value?.quote) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
-    const { shipment: s, quote: old, recipient } = d.value
-    const locked = () => new AppError(409, "SHIPMENT_LOCKED", "Kiriman ini sudah diterbitkan atau sedang diproses, jadi ongkirnya tidak bisa diubah. Muat ulang halaman ini.")
-    if (!["draft", "failed"].includes(String(s.dispatch_state))) throw locked()
-    if (s.dispatch_state === "failed" && s.mengantar_order_code) throw new AppError(409, "REFUSED_ORDER_OPEN", "Kurir sudah menolak INV ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain.")
-    const input = parseQuoteInput(
-      {
-        destinationAreaId: recipient?.mengantar_area_id ?? old.destination_area_id,
-        mode: old.cod_fee_mode,
-        weightGram: old.actual_weight_gram,
-        lengthCm: old.length_cm,
-        widthCm: old.width_cm,
-        heightCm: old.height_cm,
-        codGoodsIdr: old.cod_goods_amount_idr,
-        packingIdr: old.packing_addon_idr,
-        serviceFeeIdr: old.counter_service_fee_idr,
-        promoIdr: d.value.ownPromoIdr,
-        declaredValueIdr: old.declared_value_idr,
-        dangerousGoods: old.is_dangerous_goods === 1,
-      },
-      await quoteOrigin(c),
-    )
-    // Paket Massal weights are typed estimates: no Lion Minipack there (DEC-273), as when the batch was quoted.
-    const q = await runQuote(c.env, m.tenantId, input, now(), { minipack: s.bulk_batch_id === null })
-    const paidIdr = s.counter_payment_status === "paid" ? Number(s.counter_due_idr) : null
-    if (b.serviceCode === undefined) return ok(projectFor(m.role, { cards: q.cards.map(m.role === "gerai_admin" ? ownerCard : cashierCard), serviceCode: old.service_code, paidIdr, expiresAt: q.expiresAt }))
-    const card = chosenCard(q, b.serviceCode)
-    const f = card.flow
-    const moved = () => new AppError(409, "PRICE_CHANGED", "Ongkir baru saja berubah dan belum dipakai. Hitung ulang lalu pilih lagi.")
-    const paymentChanged = () => new AppError(409, "PAYMENT_CHANGED", "Pembayaran INV ini sudah berubah, jadi selisihnya belum ditanggung gerai. Muat ulang halaman ini.")
-    if (b.counterDueIdr !== f.counterDueIdr || b.codCollectionTotalIdr !== f.codCollectionTotalIdr || b.senderCodPayableIdr !== f.senderCodPayableIdr) throw moved()
-    let chosen = { q, card }
-    const absorbedIdr = b.absorbIdr as number | undefined
-    if (absorbedIdr !== undefined) {
-      if (paidIdr === null) throw paymentChanged()
-      try {
-        chosen = absorbShortfall(q, card, absorbedIdr)
-      } catch (err) {
-        if (err instanceof MoneyRuleError) throw new AppError(422, err.code, err.userMessage)
-        throw err
-      }
-      if (chosen.card.flow.counterDueIdr !== paidIdr) throw moved()
-    }
-    const frozen = await vault.freezeQuote(m.tenantId, frozenFrom(slug, chosen.q, chosen.card), { actorId, absorbedIdr })
-    if (!frozen.ok && frozen.refused === "PAYMENT_CHANGED") throw paymentChanged()
-    if (!frozen.ok && frozen.refused === "PAID_AMOUNT_DIFFERS") throw new AppError(409, "PAID_AMOUNT_DIFFERS", "Tagihan baru berbeda dengan pembayaran yang sudah tercatat, jadi ongkir belum diganti. Batalkan pembayaran lama dulu, lalu hitung ulang ongkir dan catat pembayaran baru." + voidedByOwner(m.role))
-    if (!frozen.ok && frozen.refused === "SHIPMENT_LOCKED") throw locked()
-    if (!frozen.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
-    return detail(c, slug, false)
-  })
-
-  // QR pre-booking from the mini-site (TASK-501): the counter opens it, contacts are created/reused, the INV keeps
-  // its slug. Returns what the quote form needs; the counter then freezes with `{ slug }` and checks out normally.
-  r("POST", "/minisite-drafts/:slug/claim", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).claimMinisiteDraft(m.tenantId, slugParam(c), c.get("session").user.id)
-    if (!r.ok) return vaultErr(r)
-    const d = r.value.draft
-    return ok({ slug: d.slug, senderId: r.value.senderId, recipientId: r.value.recipientId, destination: { id: d.recipient_area_id, label: d.recipient_area_label ?? "" }, weightGram: d.weight_gram, cod: d.cod === 1, codGoodsIdr: d.cod_goods_idr, content: d.content })
-  })
-  r("GET", "/shipments/:slug", "app_member", "role", (c) => detail(c, slugParam(c)))
-
+  mountQuotes(r)
   mountShift(r)
   mountExceptions(r)
   mountTickets(r)
@@ -244,188 +111,9 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   mountSettings(r)
   mountMembers(r)
   mountGeraiStatus(r)
-
-  // Printing (TASK-306, DEC-224, DEC-229): exact-size PDFs (PC-first), 58 mm ESC/POS bytes, bulk ≤ 50. The first
-  // print records `first_printed_at`; reprints need a reason (audited). Label data comes from immutable snapshots.
-  const FORMATS = ["label_10x15_with_stub", "label_10x10", "label_10x15", "roll_58mm"] as const
-  r("GET", "/print/settings", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const vault = vaultFor(c.env, m.tenantId)
-    const [r, s] = await Promise.all([vault.printSettings(m.tenantId), vault.settingsView(m.tenantId)])
-    if (!r.ok) return vaultErr(r)
-    const logoId = s.ok ? s.value.profile?.logoMediaId ?? null : null
-    const logoUrl = logoId ? await signMediaUrl(c.env.KEK_SECRET, m.tenantId, logoId, now()) : null
-    return ok({ ...r.value, logoUrl })
-  })
-  // The PDF is the body, so why an INV was skipped travels in a header: each text once with its INVs, URI-encoded.
-  const refusedDetail = (list: Array<{ slug: string; message: string }>) => {
-    const by = new Map<string, string[]>()
-    for (const x of list) by.set(x.message, [...(by.get(x.message) ?? []), x.slug])
-    return encodeURIComponent(JSON.stringify([...by].map(([message, slugs]) => ({ message, slugs }))))
-  }
-  r("POST", "/print", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const b = await body(c)
-    const slugs = Array.isArray(b.slugs) ? [...new Set((b.slugs as unknown[]).filter((x): x is string => typeof x === "string" && /^[0-9a-hjkmnp-tv-z]{7}$/.test(x)))] : []
-    const format = (FORMATS as readonly string[]).includes(String(b.format)) ? (b.format as (typeof FORMATS)[number]) : "label_10x15_with_stub"
-    const preview = b.preview === true
-    // `part: "proof"` = the sender's stub (100×50 mm) or 58 mm receipt alone, for a paid INV; audited, never counted as a print.
-    const proof = b.part === "proof"
-    const vault = vaultFor(c.env, m.tenantId)
-    const r = await vault.preparePrint(m.tenantId, { slugs, reason: typeof b.reason === "string" ? b.reason : undefined, actorId: c.get("session").user.id, trackingHost: await trackingHost(c), record: !preview && !isDemoTenantSlug(m.tenantSlug), proof })
-    if (!r.ok) return vaultErr(r)
-    if (r.value.items.length === 0) throw new AppError(409, r.value.refused[0]?.code ?? "NOTHING_TO_PRINT", r.value.refused[0]?.message ?? "Tidak ada label yang bisa dicetak.")
-    // Attach uploaded outlet logo (when present and non-dropship) so both SVG preview and 100 mm PDF show the gerai mark.
-    if (format !== "roll_58mm" && !proof && r.value.items.some((it) => it.outlet !== null)) {
-      const logoRef = await vault.minisiteLogo(m.tenantId).catch(() => null)
-      if (logoRef?.ok && logoRef.value) {
-        const obj = await c.env.BUCKET.get(logoRef.value.key).catch(() => null)
-        if (obj) {
-          const bytes = new Uint8Array(await obj.arrayBuffer())
-          const ct = logoRef.value.contentType
-          const isJpeg = ct === "image/jpeg" || ct === "image/jpg"
-          let dataUrl: string | null = null
-          if (b.as === "svg") {
-            let bin = ""
-            for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-            dataUrl = `data:${ct};base64,${btoa(bin)}`
-          }
-          for (const it of r.value.items) {
-            if (it.outlet) {
-              if (dataUrl) it.outlet.logoDataUrl = dataUrl
-              if (isJpeg) it.outlet.logoJpeg = bytes
-            }
-          }
-        }
-      }
-    }
-    if (format === "roll_58mm") {
-      const roll = proof ? receiptLines : rollLines
-      if (b.as === "text") return ok({ lines: r.value.items.map((d) => rollText(d, roll(d))), styled: r.value.items.map(roll), refused: r.value.refused })
-      const bytes = new Uint8Array(r.value.items.flatMap((d) => [...escposBytes(roll(d), b.density === "tebal" ? "tebal" : "normal")]))
-      return new Response(bytes, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store", "x-refused": String(r.value.refused.length) } })
-    }
-    if (b.as === "svg") {
-      const svg = proof ? renderSvg(proofPage(r.value.items[0]!)) : labelSvg(r.value.items[0]!, format)
-      return new Response(svg, { headers: { "content-type": "image/svg+xml; charset=utf-8", "cache-control": "no-store", "x-refused": String(r.value.refused.length) } })
-    }
-    const pdf = proof ? renderPdf(r.value.items.map(proofPage)) : labelsPdf(r.value.items, format)
-    return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="${proof ? "bukti" : "label"}-${slugs.length === 1 ? slugs[0] : "massal"}.pdf"`, "cache-control": "no-store", "x-refused": String(r.value.refused.length), ...(r.value.refused.length ? { "x-refused-detail": refusedDetail(r.value.refused) } : {}) } })
-  })
-  r("GET", "/print/list", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const status = c.req.query("status") === "sudah" ? "sudah" : c.req.query("status") === "semua" ? "semua" : "belum"
-    const courier = c.req.query("courier") || null
-    // No period in the URL = all time: an old label that was never printed must still show up.
-    const period = askedPeriod(c, now())
-    const pick = (c.req.query("pilih") ?? "").split(",").filter((x) => /^[0-9a-z]{7}$/.test(x)).slice(0, 50)
-    const r = await vaultFor(c.env, m.tenantId).printableList(m.tenantId, { status, courier, fromMs: period?.fromMs ?? null, toMs: period?.toMs ?? null, pick })
-    if (!r.ok) return vaultErr(r)
-    return ok(r.value)
-  })
-
-  // Masking (TASK-305, ADR-0005, DEC-231): counter state, owner settings, audited reveal.
-  r("GET", "/masking", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).maskingState(m.tenantId, await platformMasking(c))
-    if (!r.ok) return vaultErr(r)
-    return ok(projectFor(m.role, r.value))
-  })
-  r("GET", "/settings/masking", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const platform = await platformMasking(c)
-    const r = await vaultFor(c.env, m.tenantId).maskingSettings(m.tenantId, platform)
-    if (!r.ok) return vaultErr(r)
-    return ok({ ...r.value, dailyQuota: platform.dailyQuota })
-  })
-  r("POST", "/settings/masking", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const b = await body(c)
-    const r = await vaultFor(c.env, m.tenantId).saveMaskingSettings(m.tenantId, { offered: b.offered, presetsEnabled: b.presetsEnabled, defaultPreset: b.defaultPreset, maskRecipientOnCod: b.maskRecipientOnCod, dropshipperSync: b.dropshipperSync, dropshipperRetry: b.dropshipperRetry }, c.get("session").user.id)
-    if (!r.ok) return vaultErr(r)
-    const platform = await platformMasking(c)
-    const s = await vaultFor(c.env, m.tenantId).maskingSettings(m.tenantId, platform)
-    return ok(s.ok ? { ...s.value, dailyQuota: platform.dailyQuota } : null)
-  })
-  r("POST", "/shipments/:slug/reveal-sender", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const b = await body(c)
-    const r = await vaultFor(c.env, m.tenantId).revealTrueSender(m.tenantId, slugParam(c), c.get("session").user.id, typeof b.reason === "string" ? b.reason : "")
-    if (!r.ok) return vaultErr(r)
-    return ok(projectFor(m.role, r.value))
-  })
-
-  // Checkout, payment record, dispatch, cancellation (TASK-304). All state changes run in the tenant object; the
-  // client sends an Idempotency-Key for money events. Kasir responses never contain cost or margin (projection).
-  r("POST", "/shipments/:slug/parties", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const slug = slugParam(c)
-    const b = await body(c)
-    const r = await vaultFor(c.env, m.tenantId).setShipmentParties(m.tenantId, slug, { senderId: b.senderId, recipientId: b.recipientId, content: b.content, prohibitedAck: b.prohibitedAck, maskPreset: b.maskPreset, quantity: b.quantity, deliveryInstruction: b.deliveryInstruction }, undefined, c.get("session").user.id)
-    if (!r.ok) return vaultErr(r)
-    return detail(c, slug, false)
-  })
-  r("POST", "/shipments/:slug/payment", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const slug = slugParam(c)
-    const b = await body(c)
-    const op = b.op === "void_payment" ? "void_payment" : "mark_paid"
-    // Kasir may void only within the same open shift (spec 03 §1.1); with no shift (TASK-307) the object refuses it.
-    const r = await vaultFor(c.env, m.tenantId).recordPayment(m.tenantId, { op, slug, method: b.method, cashReceivedIdr: b.cashReceivedIdr, expectedDueIdr: b.expectedDueIdr, note: b.note, reason: b.reason, idempotencyKey: idemKey(c), actorId: c.get("session").user.id, role: m.role })
-    if (!r.ok) return vaultErr(r)
-    return ok({ receipt: r.value, replayed: r.replayed })
-  })
-  r("POST", "/shipments/:slug/dispatch", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const slug = slugParam(c)
-    const r = await vaultFor(c.env, m.tenantId).dispatchShipment(m.tenantId, slug, c.get("session").user.id, Date.now(), await platformMasking(c))
-    if (!r.ok) return issueErr(c, r)
-    return ok(r.value)
-  })
-  r("POST", "/shipments/:slug/reconcile", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).reconcileDispatch(m.tenantId, slugParam(c))
-    if (!r.ok) return vaultErr(r)
-    return ok(r.value)
-  })
-  r("POST", "/shipments/:slug/sync", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).syncShipmentStatus(m.tenantId, slugParam(c))
-    if (!r.ok) return vaultErr(r)
-    if (!r.value) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
-    return ok(r.value)
-  })
-  // `Lihat Bukti Terima`: POST because it leaves an audit row. Workspace only: not on the mini-site, API v1, MCP or console.
-  r("POST", "/shipments/:slug/proof", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).shipmentProof(m.tenantId, slugParam(c), c.get("session").user.id)
-    if (!r.ok) return vaultErr(r)
-    return ok(projectFor(m.role, r.value))
-  })
-  r("POST", "/shipments/:slug/pay-unpaid", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).payUnpaid(m.tenantId, slugParam(c), c.get("session").user.id)
-    if (!r.ok) return issueErr(c, r)
-    return ok(r.value)
-  })
-  // `Cek Saldo` (spec 09 §3.1): the owner reads the Mengantar balance now; two clicks within 10 s share one read.
-  r("POST", "/balance/refresh", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).refreshBalance(m.tenantId)
-    if (!r.ok) return vaultErr(r)
-    return ok(projectFor(m.role, r.value))
-  })
-  r("POST", "/shipments/:slug/cancel", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const b = await body(c)
-    const reason = typeof b.reason === "string" ? b.reason.trim() : ""
-    if (reason.length < 3 || reason.length > 200) throw new AppError(422, "REASON_REQUIRED", "Tulis alasan pembatalan.", { reason: "Wajib diisi." })
-    const r = await vaultFor(c.env, m.tenantId).cancelShipment(m.tenantId, slugParam(c), c.get("session").user.id, reason)
-    if (!r.ok && r.error?.code === "VOID_PAYMENT_FIRST") throw new AppError(409, r.error.code, r.error.message + voidedByOwner(m.role))
-    if (!r.ok) return issueErr(c, r)
-    return ok(r.value)
-  })
-
+  mountPrint(r)
+  mountMasking(r)
+  mountShipmentActions(r)
   mountContacts(r)
   mountMedia(r)
   mountCustomerDisplay(r)
