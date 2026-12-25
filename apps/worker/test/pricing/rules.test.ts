@@ -1,8 +1,6 @@
 // TASK-207 discount & cashback matrix (PR-11, spec 02 §2.1, DEC-205/226/230/233).
 import { env, exports } from "cloudflare:workers"
-import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
-import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { hostCache } from "../../src/host/lookup"
 import { mockDiscountBps, resetMock } from "../../src/mengantar/mock"
 import { observedBpsOf, recordObservations, runDiscountVerifier } from "../../src/pricing/rules"
@@ -291,16 +289,6 @@ describe("sync actual Mengantar discounts per expedition (BYOK / varied discount
     expect(((await manualOob.json()) as { error: { code: string } }).error.code).toBe("DISCOUNT_OUT_OF_BAND")
     const manualInBand = await ownerPost(`/tarif/gerai/${g.tenantId}/JT`, g.admin, { assignedBps: 2500, reason: "ubah manual dalam batas" })
     expect(manualInBand.status).toBe(200)
-  })
-
-  it("a seller Mengantar restricted: the pull says so instead of calling the gerai not connected, and changes no rule", async () => {
-    const g = await approved("tarifbatas")
-    const before = await ruleOf(g.tenantId, "JNE")
-    await runInDurableObject(vaultFor(env, g.tenantId), (_i, s) => void s.storage.sql.exec("UPDATE mengantar_connections SET onboarding_state = 'provider_restricted'"))
-    const res = await ownerPost(`/tarif/gerai/${g.tenantId}/tarik-mengantar`, g.admin, { reason: "cek diskon akun ini" })
-    expect(res.status).toBe(409)
-    expect(((await res.json()) as { error: unknown }).error).toMatchObject({ code: "KEY_REJECTED", message: expect.stringContaining("dibatasi") })
-    expect(await ruleOf(g.tenantId, "JNE")).toEqual(before)
   })
 
   it("preserves exact per-expedition Mengantar discount bps without ±1 bp rounding drift while never masking real discrepancies", () => {

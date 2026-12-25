@@ -1050,9 +1050,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * Uses 1 kg first; in live Mengantar also runs a cross-area hub probe if any service was unsupported intra-area,
    * and a 10 kg probe whenever cargo discount fields were absent at 1 kg.
    */
-  async observeRates(tenantId: string, areaId: string): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" }> {
+  async observeRates(tenantId: string, areaId: string): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" }> {
     const first = await this.estimateRates(tenantId, { originId: areaId, destinationId: areaId, courier: "all", weightKg: 1 })
-    if (!first.ok) return { ok: false, refused: first.refused === "PROVIDER_ERROR" ? "NO_KEY" : first.refused }
+    if (!first.ok) return { ok: false, refused: first.refused === "PROVIDER_ERROR" || first.refused === "KEY_REJECTED" ? "NO_KEY" : first.refused }
     const merged: Record<string, ObservedRate> = { ...first.value }
     const hasCargoGap = (rates: Record<string, ObservedRate>) =>
       Object.entries(rates).some(

@@ -623,7 +623,6 @@ export async function syncDiscountsFromMengantar(
 
   const ratesRes = await vault.observeRates(input.tenantId, areaId)
   if (!ratesRes.ok) {
-    if (ratesRes.refused === "KEY_REJECTED") throw new AppError(409, "KEY_REJECTED", "Diskon belum bisa dibaca karena akun Mengantar gerai ini sedang dibatasi atau API key-nya ditolak. Periksa koneksi Mengantar di halaman gerai.")
     if (ratesRes.refused === "NO_KEY") throw new AppError(409, "NOT_CONNECTED", "Gerai belum terhubung ke API Mengantar atau kunci API sedang dirotasi.")
     throw new AppError(503, "TENANT_NOT_READY", "Gagal membaca tarif dari Mengantar. Coba lagi sebentar lagi.")
   }
