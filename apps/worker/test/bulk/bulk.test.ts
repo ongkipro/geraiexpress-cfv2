@@ -45,8 +45,12 @@ describe("Paket Massal", () => {
   it("a batch larger than one step continues under new queue messages, never on retries (max_retries is 3)", { timeout: 60_000 }, async () => {
     const t = await checkoutGerai("massalbesar")
     const csv = [CSV.split("\r\n")[0]!, ...Array.from({ length: 45 }, (_, i) => `Penerima ${i + 1},0813${String(10000000 + i)},Jl. Mawar No. ${i + 1},"Dago, Coblong, Kota Bandung",40135,Baju,1000,,,,,,`)].join("\r\n")
-    const res = await post("/bulk", t.cookie, { senderId: t.sender, csv, fileName: "besar.csv", serviceCode: "JT", codFeeMode: "none" })
-    const id = ((await res.json()) as { data: { id: string } }).data.id
+    // Made on the vault, not through the routes: those also queue a step of their own, and the local queue may run it
+    // before the steps this test counts.
+    const { source, rows } = parseRows({ csv })
+    const made = await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source, fileName: "besar.csv", maskPreset: "standar_gerai", codFeeMode: "none", serviceCode: "JT", actorId: "u" }, rows)
+    if (!made.ok) throw new Error("the batch was not made")
+    const id = made.value.id
     const sent: BulkMessage[] = []
     const q = { ...env, BULK_QUEUE: { send: async (m: BulkMessage) => void sent.push(m) } } as unknown as Env
     let retries = 0
@@ -64,7 +68,7 @@ describe("Paket Massal", () => {
     expect(retries).toBe(0)
     expect((await view(t.cookie, id)).batch).toMatchObject({ state: "ready", ready_count: 45 })
     // Dispatch: the 20-per-minute issue limit stops the first step, which hands over to a new message.
-    expect((await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })).status).toBe(200)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, "u", true)).toMatchObject({ ok: true, value: { created: 45 } })
     expect(await step({ kind: "dispatch", tenant_id: t.tenantId, batch_id: id })).toBe(true)
     expect(sent).toEqual([{ kind: "dispatch", tenant_id: t.tenantId, batch_id: id }])
     expect(retries).toBe(0)
