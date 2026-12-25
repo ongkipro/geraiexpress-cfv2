@@ -15,8 +15,8 @@ import type { PublicTrack } from "../do/gerai-vault"
 import { parseDraft } from "../do/gerai-vault/minisite"
 import { searchAreas } from "../couriers/areas"
 import { hit } from "../auth/throttle"
-import { verifyTurnstile } from "../auth/turnstile"
-import { clientIp, ipHash } from "../http/request"
+import { checkTurnstile, turnstileDev } from "../auth/turnstile"
+import { ipHash } from "../http/request"
 import { escapeHtml as e, notFoundHtml } from "../http/pages"
 import { AppError } from "../http/envelope"
 import { platformHostOf } from "../host/lookup"
@@ -29,14 +29,6 @@ import { AREA_SCRIPT, COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, initi
 type Ctx = { tenantId: string; tenantSlug: string; host: string; canonicalHost?: string }
 
 const html = (body: string, status = 200, cache = "no-store") => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": cache, "x-robots-tag": status === 200 ? "all" : "noindex" } })
-
-const isTurnstileTestKey = (k: string) => /^[123]x0{20,}[A-Za-z]{2}$/.test(k)
-
-async function humanOk(env: Env, request: Request, token: unknown): Promise<boolean> {
-  if (env.GX_ENV === "local" && isTurnstileTestKey(env.TURNSTILE_SECRET_KEY)) return typeof token === "string" && token.length > 0
-  if (!env.TURNSTILE_SITE_KEY) return false
-  return verifyTurnstile(env.TURNSTILE_SECRET_KEY, typeof token === "string" ? token : undefined, clientIp(request))
-}
 
 /** On a gerai's own domain, the same page on its tenant-zone host (always covered by the Turnstile widget); null there. Both
  *  names come from the classified D1 host row, never from the request. */
@@ -75,7 +67,7 @@ async function shell(env: Env, c: Ctx, tab: Shell["tab"], title: string, descrip
     noindex,
     // Locally with Cloudflare's always-pass test keys the widget adds nothing: render a dev token instead, so the
     // pages work offline and in e2e (whose per-client header breaks the third-party script's CORS preflight).
-    turnstileSiteKey: env.GX_ENV === "local" && isTurnstileTestKey(env.TURNSTILE_SECRET_KEY) ? null : env.TURNSTILE_SITE_KEY || null,
+    turnstileSiteKey: turnstileDev(env) ? null : env.TURNSTILE_SITE_KEY || null,
     // Owner 2026-11-18 (DEC-247B): "Didukung jaringan resmi GeraiExpress" on the tenant zone only; a custom domain is pure white-label.
     attribution: onTenantZone(c.host, env.TENANT_ZONE),
   }
@@ -117,7 +109,7 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
     // One lookup for everything (last value wins); only the redisplayed copy is capped at 200 characters.
     const raw: Record<string, string> = Object.fromEntries([...f.entries()].map(([k, x]) => [k, String(x)]))
     v = Object.fromEntries(Object.entries(raw).map(([k, x]) => [k, x.slice(0, 200)]))
-    refused = !(await humanOk(env, request, f.get("cf-turnstile-response")))
+    refused = !(await checkTurnstile(env, f.get("cf-turnstile-response"), request))
     if (refused) errors.form = "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi."
     else {
       const ip = await ipHash(env.AUTH_SESSION_PEPPER, request)
@@ -233,7 +225,7 @@ async function kirimForm(env: Env, c: Ctx, request: Request, url: URL): Promise<
       weightGram: Number(v.weight),
       codGoodsIdr: Number((v.codGoods ?? "").replace(/\D/g, "")),
     }
-    refused = !(await humanOk(env, request, f.get("cf-turnstile-response")))
+    refused = !(await checkTurnstile(env, f.get("cf-turnstile-response"), request))
     if (refused) errors.form = "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi."
     else {
       // Validate form fields BEFORE spending the per-IP creation quota so a customer typo doesn't lock them out.
@@ -377,7 +369,7 @@ async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Pro
   const view = (body: string, status = 200) => html(page(trackWa(s, found), trackPage(found.inv.toUpperCase(), body), TURNSTILE_SCRIPT(k)), status)
   if (!lim.allowed) return view(trackBody(t.value, shareHost, undefined, "Terlalu banyak percobaan dari jaringan ini. Coba lagi nanti.", k, alt), 429)
   // The recipient-name gate is a human check too (no scripted guessing across INVs).
-  if (!(await humanOk(env, request, f.get("cf-turnstile-response")))) return view(trackBody(t.value, shareHost, undefined, "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.", k, alt, true), 400)
+  if (!(await checkTurnstile(env, f.get("cf-turnstile-response"), request))) return view(trackBody(t.value, shareHost, undefined, "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.", k, alt, true), 400)
   const u = await vaultFor(env, c.tenantId).minisiteUnlock(c.tenantId, slug, String(f.get("last4") ?? "").trim())
   if (!u.ok) return notFoundHtml(true)
   if (u.value.ok) return view(trackBody(t.value, shareHost, u.value.value))
