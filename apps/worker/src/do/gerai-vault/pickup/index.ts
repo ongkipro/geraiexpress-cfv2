@@ -24,7 +24,16 @@ export type BatchRow = {
   created_at: number
 }
 
-export type QueueGroup = { courier_code: string; ready: number; weight_gram: number; vehicle: "Motor" | "Mobil"; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null }
+export type QueueGroup = { courier_code: string; ready: number; weight_gram: number; vehicle: "Motor" | "Mobil"; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null; /** Parcels of `ready` whose last courier news is a failed pickup, oldest first. */ pickup_failed: Array<{ slug: string; awb: string | null; at: number }> }
+
+/**
+ * `pickupFailedAt` over `shipments s`: when the courier reported that it did not collect the parcel, while that is still
+ * its newest courier event with a category; else NULL. A failed pickup keeps the status `ready_for_pickup` (DEC-261), so
+ * without this it looks like any other waiting parcel. Only what a courier reports is known: no report is no proof.
+ */
+export const PICKUP_FAILED_AT = `CASE WHEN s.dispatch_state = 'issued' AND s.status = 'ready_for_pickup' AND s.custody_stage = 'none' THEN
+    (SELECT CASE WHEN UPPER(TRIM(e.raw_category)) IN ('PICKUP FAILED','PICKUP_FAILED_API') THEN e.event_at END FROM shipment_events e
+     WHERE e.slug = s.slug AND e.source != 'local' AND TRIM(COALESCE(e.raw_category, '')) != '' ORDER BY e.event_at DESC, e.recorded_at DESC, e.rowid DESC LIMIT 1) END`
 
 /**
  * `Pickup & Manifest` queue: ready INVs grouped by courier with weight, vehicle hint and the open batch. `next_slot_at`
@@ -32,6 +41,12 @@ export type QueueGroup = { courier_code: string; ready: number; weight_gram: num
  * drop-off or when the slot is no longer stored. It is not a courier cut-off: no verified source publishes one.
  */
 export function pickupQueue(sql: SqlStorage): QueueGroup[] {
+  const failed = sql
+    .exec<{ courier_code: string; slug: string; awb: string | null; at: number }>(
+      `SELECT * FROM (SELECT s.courier_code, s.slug, s.awb_number AS awb, ${PICKUP_FAILED_AT} AS at FROM shipments s WHERE s.dispatch_state = 'issued' AND s.status = 'ready_for_pickup' AND s.custody_stage = 'none')
+       WHERE at IS NOT NULL ORDER BY at, slug`,
+    )
+    .toArray()
   return sql
     .exec<{ courier_code: string; ready: number; weight_gram: number; unpaid: number; open_batch: string | null; scanned: number | null; next_slot_at: number | null }>(
       `SELECT s.courier_code, COUNT(*) AS ready, SUM(COALESCE(s.billable_weight_gram, 0)) AS weight_gram, SUM(s.counter_payment_status = 'unpaid') AS unpaid,
@@ -44,7 +59,7 @@ export function pickupQueue(sql: SqlStorage): QueueGroup[] {
     )
     .toArray()
     // Rule of thumb: more than 20 kg or 25 parcels → car.
-    .map((g) => ({ courier_code: g.courier_code, ready: g.ready, weight_gram: g.weight_gram, vehicle: g.weight_gram > 20_000 || g.ready > 25 ? "Mobil" : "Motor", open_batch: g.open_batch, scanned: g.scanned ?? 0, unpaid: g.unpaid, next_slot_at: g.next_slot_at }))
+    .map((g) => ({ courier_code: g.courier_code, ready: g.ready, weight_gram: g.weight_gram, vehicle: g.weight_gram > 20_000 || g.ready > 25 ? "Mobil" : "Motor", open_batch: g.open_batch, scanned: g.scanned ?? 0, unpaid: g.unpaid, next_slot_at: g.next_slot_at, pickup_failed: failed.filter((f) => f.courier_code === g.courier_code).map(({ slug, awb, at }) => ({ slug, awb, at })) }))
 }
 
 export function readBatch(sql: SqlStorage, id: string): BatchRow | null {

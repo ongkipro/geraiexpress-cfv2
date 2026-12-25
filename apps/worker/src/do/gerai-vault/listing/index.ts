@@ -3,6 +3,7 @@
 // pagination, and the owner CSV. Pure SQL over this tenant object's tables.
 import { kendalaWhere } from "../exceptions"
 import { payableWhere } from "../payment"
+import { PICKUP_FAILED_AT } from "../pickup"
 import { normalizeSlug } from "@gx/domain/slug"
 import { normalizePhone08 } from "@gx/domain/contacts"
 
@@ -80,6 +81,8 @@ export type ListRow = {
   /** 1 = refused by the courier: no counter payment is taken for it. */
   courier_refused: number
   bulk_batch_id: string | null
+  /** When the courier reported a failed pickup, while that is its newest news; null otherwise. */
+  pickup_failed_at: number | null
   // owner-only (stripped for Kasir by the API projection)
   effective_gerai_cost_idr: number | null
   estimated_margin_idr: number | null
@@ -161,7 +164,7 @@ export function listShipments(
     .exec<ListRow>(
       `SELECT s.slug, s.created_at, s.issued_at, s.courier_code, s.service_code, s.awb_number, s.print_count, ${SENDER_COLUMNS},
               r.name AS recipient, r.subdistrict_name AS recipient_area, s.cod_fee_mode, s.counter_due_idr, s.cod_collection_total_idr, s.counter_payment_status,
-              s.counter_payment_method, s.status, s.dispatch_state, ${COURIER_REFUSED} AS courier_refused, s.bulk_batch_id, q.effective_gerai_cost_idr, q.estimated_margin_idr
+              s.counter_payment_method, s.status, s.dispatch_state, ${COURIER_REFUSED} AS courier_refused, s.bulk_batch_id, ${PICKUP_FAILED_AT} AS pickup_failed_at, q.effective_gerai_cost_idr, q.estimated_margin_idr
        ${FROM} WHERE ${parts.join(" AND ")} ORDER BY s.created_at DESC, s.slug DESC LIMIT ? OFFSET ?`,
       ...params,
       limit + 1,

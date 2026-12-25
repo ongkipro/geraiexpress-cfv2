@@ -270,8 +270,8 @@ export const ROUTES: Route[] = [
       const now = Date.now()
       const r = await vaultFor(c.env, c.key.tenantId).shipmentList(c.key.tenantId, { tab: (c.query.get("tab") as "semua") ?? "semua", q: c.query.get("awb") ?? c.query.get("q") ?? "", fromMs: now - 180 * 86_400_000, toMs: now + 60_000, courier: null, printed: "semua", cursor: c.query.get("cursor"), limit: Number(c.query.get("limit") ?? 50) })
       if (!r.ok) return vaultErr(r)
-      // `courier_refused` only steers the outlet app's payment button; it is not part of this contract.
-      return ok(project(c.key, { items: r.value.items.map(({ courier_refused: _, ...row }) => row), next_cursor: r.value.nextCursor }))
+      // `courier_refused` and `pickup_failed_at` only steer the outlet app's list; they are not part of this contract.
+      return ok(project(c.key, { items: r.value.items.map(({ courier_refused: _, pickup_failed_at: __, ...row }) => row), next_cursor: r.value.nextCursor }))
     },
   },
   {
@@ -499,7 +499,7 @@ export const ROUTES: Route[] = [
     method: "GET",
     path: "/exceptions",
     scope: "tracking:read",
-    summary: "Kiriman yang perlu perhatian (tidak bergerak > 48 jam, gagal antar, selisih berat, bisa klaim, status bertentangan, gagal terbit atau masih diperiksa)",
+    summary: "Kiriman yang perlu perhatian (tidak bergerak > 48 jam, gagal antar, selisih berat, bisa klaim, status bertentangan, perlu tindakan: gagal terbit, masih diperiksa, atau dibatalkan kurir dan belum diselesaikan)",
     query: z.object({ bucket: z.enum(["tidak_bergerak", "gagal_antar", "selisih_berat", "bisa_klaim", "bertentangan", "perlu_tindakan"]).optional() }),
     handler: async (c) => {
       const bucket = (c.query.get("bucket") ?? "tidak_bergerak") as "tidak_bergerak"
