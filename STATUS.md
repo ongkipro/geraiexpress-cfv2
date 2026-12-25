@@ -1,8 +1,8 @@
 # Status — GeraiExpress v2 (`geraiexpress-cfv2`)
 
-Updated: 2026-12-25
+Updated: 2026-12-26
 Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `2861d60` (REL-2026-12-25-completion-pass, TASK-763), Worker `62ad56e3-23a1-4420-8a65-14ac78722367`, D1 at control `0027`, tenant schema 27.
-State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar and the new `geraiexpress.com` (TASK-765 to TASK-824, TASK-829 to TASK-831): commit `12d3db77`, Worker `d7fa5aba-0c8b-4824-85ab-0fdf25e9e73d`, tenant schema 29. Production waits for the open parts of TASK-807 and the owner.
+State: LIVE; the wave of 2026-12-25 runs on staging, with the new Masuk and Daftar and the new `geraiexpress.com` (TASK-765 to TASK-824, TASK-829 to TASK-831): commit `12d3db77`, Worker `d7fa5aba-0c8b-4824-85ab-0fdf25e9e73d`, tenant schema 29. Production waits for part (1) of TASK-807 (a person signs in and sends the two forms through the real Turnstile check) and the owner.
 Review-Risk: R4 (tenant migration, money, sign-in, restore). Independent review by another model family: `docs/review/WAVE-2026-12-25/DISPOSITION.md`; no open finding.
 Independent-Review-Head: `610fe1b6`
 Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`
@@ -45,12 +45,17 @@ adjustments, proofs of delivery, failed pickups, switching a return address off.
 production.
 
 **Proven only locally, needs staging (TASK-807):** the real Turnstile widget under the new referrer policy and host
-check, delivery of the emailed code, memory use of an export in a deployed object, point-in-time recovery and the object
-restart, the media copy.
+check, delivery of the emailed code, point-in-time recovery and the object restart.
+
+**Shown on staging for the two staging gerai only:** the media copy (2026-12-25) and one export with a scratch restore per
+snapshot format (format 1 on 2026-12-25, format 2 on 2026-12-26). The largest export there is 47 kB, so the memory use
+of an export for a large gerai is still unmeasured.
 
 ## Next
 
-1. **TASK-807:** the four staging proofs, then ask the owner for the production release.
+1. **TASK-807 part (1):** a person signs in on `app.` and `owner.` and sends one mini-site form and one custom-domain
+   form through the real Turnstile check on staging. Parts (2) to (4) are done. Then ask the owner for the production
+   release.
 2. **Before the production deploy:** create the private media backup bucket with its locks
    (`docs/runbooks/backups-and-restore.md`; owner approval), count old `deposit` receipts per gerai (read only), and
    keep `TENANT_RESTORE` at `off`. Expect one extra new-device email per person, and one round of announcements for

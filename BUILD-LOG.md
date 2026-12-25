@@ -2754,3 +2754,10 @@ the rest. Each finding was checked in the code before it was changed.
   plates carry a parcel shape instead of 5 px text. Not taken: labels on the phone header icons and a `Menu` word (DEC-247 order kept),
   wording that predates this task (`Panduan Pakai`, `Tinjau Tarif Loket`, `tarif publik`), the courier strip, and people standing in
   front of the shop wall (drawn that way on purpose).
+- TASK-807 on staging, 2026-12-26 02:20 WIB (commit `12d3db77`, Worker `d7fa5aba-0c8b-4824-85ab-0fdf25e9e73d`): the 02:00 WIB
+  cron wrote both gerai in format `gx-tenant-backup/2` (`demo-tenant-001` 46,783 bytes, `probe` 9,132 bytes, exported at
+  02:00:34 WIB). Restore into the fresh objects `drill-demo-tenant-001-20261226` and `drill-probe-20261226`: 894 rows in 749 ms
+  and 4 rows in 504 ms, source and restored checksums equal for both. A manual export run afterwards answered `complete: true`
+  and `failed: []` with both gerai skipped, because the day's files were already there. Parts (2), (3) and (4) of TASK-807 are done;
+  part (1) is open and needs a person. Not shown by this: the memory use of an export for a large gerai, and the restore of a
+  real gerai (`docs/runbooks/backups-and-restore.md`, "Staging drill of a real restore").
