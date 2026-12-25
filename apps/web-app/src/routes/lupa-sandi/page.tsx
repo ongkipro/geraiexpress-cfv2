@@ -37,6 +37,8 @@ export function LupaSandiPage() {
     try {
       await api("/auth/password/forgot", { body: { email: email.trim(), turnstileToken: ts.token } })
       setSent(true)
+      // The token is spent: another send needs a fresh one.
+      ts.reset()
     } catch (err) {
       ts.reset()
       const ae = err instanceof ApiError ? err : null
@@ -49,11 +51,20 @@ export function LupaSandiPage() {
   }
 
   return (
-    <AuthCard title="Atur Ulang Kata Sandi" description="Kami kirim tautan untuk membuat kata sandi baru." corner={<Link to="/masuk" className="font-medium text-gx-action underline-offset-4 hover:underline">Kembali ke Masuk</Link>}>
+    <AuthCard title="Atur Ulang Kata Sandi" description="Kami kirim tautan untuk membuat kata sandi baru." corner={
+        <div className="flex flex-col">
+          <span>
+            Tidak perlu ganti kata sandi? <Link to="/masuk/kode" state={{ loginEmail: email.trim() }}>Masuk dengan Kode Email</Link>
+          </span>
+          <span>
+            <Link to="/masuk">Kembali ke Masuk</Link>
+          </span>
+        </div>
+      }>
       {sent ? (
         <div className="flex flex-col gap-4">
-          <FormAlert tone="safe">Jika email terdaftar, tautan atur ulang sudah dikirim. Periksa kotak masuk dan folder spam. Tautan berlaku 30 menit.</FormAlert>
-          <Link to="/masuk" className="inline-flex h-11 items-center justify-center rounded-lg border border-slate-200 px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 md:h-9">Kembali ke Halaman Masuk</Link>
+          <FormAlert tone="safe">Jika email terdaftar, tautan atur ulang sudah dikirim ke {email.trim()}. Periksa kotak masuk dan folder spam. Tautan berlaku 30 menit.</FormAlert>
+          <Button type="button" variant="outline" size="lg" onClick={() => setSent(false)}>Kirim Ulang atau Ganti Email</Button>
         </div>
       ) : (
         <form ref={formRef} className="flex flex-col gap-4" onSubmit={submit} noValidate>

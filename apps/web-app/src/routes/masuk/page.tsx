@@ -2,7 +2,7 @@ import { useState, type FormEvent } from "react"
 import { Link, useNavigate } from "@tanstack/react-router"
 import { AuthCard, brandHome, FormAlert } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
-import { Button } from "../../components/ui/button"
+import { Button, buttonVariants } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
 import { useFocusInvalid } from "../../lib/focus-invalid"
 import { SecurityStatus, TurnstileAction, useTurnstile } from "../../lib/turnstile"
@@ -86,6 +86,12 @@ export function MasukPage() {
           </Button>
         </TurnstileAction>
         <SecurityStatus ts={ts} />
+        <div className="flex flex-col gap-1.5">
+          <Link to="/masuk/kode" state={{ loginEmail: email.trim() }} className={buttonVariants({ variant: "outline", size: "lg" })}>
+            Masuk dengan Kode Email
+          </Link>
+          <p className="text-center text-xs text-slate-500">Tanpa kata sandi: kami kirim kode 8 angka ke email Anda.</p>
+        </div>
       </form>
     </AuthCard>
   )

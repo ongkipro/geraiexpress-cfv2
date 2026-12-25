@@ -64,6 +64,7 @@ function lazySettingsPage<K extends string>(loader: () => Promise<Record<K, Comp
 }
 
 const AturSandiPage = lazyPage(() => import("./routes/atur-sandi/page"), "AturSandiPage")
+const MasukKodePage = lazyPage(() => import("./routes/masuk/kode/page"), "MasukKodePage")
 const LupaSandiPage = lazyPage(() => import("./routes/lupa-sandi/page"), "LupaSandiPage")
 const UndanganPage = lazyPage(() => import("./routes/undangan/page"), "UndanganPage")
 const DaftarPage = lazyPage(() => import("./routes/daftar/page"), "DaftarPage")
@@ -278,6 +279,7 @@ const tiketRoute = tiketLayoutRoute.addChildren([
 const featureRoutes = [tiketRoute, manifestRoute, kasirRoute, cekCepatRoute, shiftRoute, multiRoute, cekResiRoute, riwayatMassalRoute, batchRoute, cetakMassalRoute, kirimanDetailRoute, kirimanRoute, kontakIndexRoute, pengirimDetailRoute, penerimaDetailRoute, pengirimRoute, penerimaRoute, keuanganRoute, pengaturanRoute, akunRoute, bantuanRoute, statusRoute] as const
 
 const masukRoute = createRoute({ getParentRoute: () => rootRoute, path: "/masuk", component: MasukPage })
+const masukKodeRoute = createRoute({ getParentRoute: () => rootRoute, path: "/masuk/kode", component: MasukKodePage })
 // TASK-739: registration starts with the gerai and ends with the account (email + OTP), all on `/daftar`; the old
 // account-first address keeps working for links already sent.
 const daftarAkunRoute = createRoute({
@@ -311,6 +313,7 @@ const layarPelangganRoute = createRoute({ getParentRoute: () => rootRoute, path:
 export const routeTree = rootRoute.addChildren([
   workspaceRoute.addChildren([indexRoute, notifikasiRoute, ...featureRoutes]),
   masukRoute,
+  masukKodeRoute,
   daftarAkunRoute,
   lupaSandiRoute,
   aturSandiRoute,
@@ -328,6 +331,10 @@ export const router = createRouter({
 })
 
 declare module "@tanstack/react-router" {
+  /** The email typed on `/masuk` or `/lupa-sandi`, carried to `/masuk/kode` without showing it in the URL. */
+  interface HistoryState {
+    loginEmail?: string
+  }
   interface Register {
     router: typeof router
   }
