@@ -373,7 +373,7 @@ const ownerWork = (a: OwnerData["actions"]): WorkGroup[] => [
     tone: "danger",
     icon: TriangleAlertIcon,
     items: [
-      { n: a.failed, label: "Gagal diterbitkan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
+      { n: a.failed, label: "Kiriman perlu tindakan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
       { n: a.unpaidHold, label: "Menunggu saldo Mengantar", to: "/kiriman?tab=menunggu-saldo", tone: "danger" },
       { n: a.stuck5plus, label: "Tidak bergerak 5 hari lebih", to: "/kiriman?tab=kendala&bucket=tidak_bergerak&umur=5%2B", tone: "danger" },
       { n: a.variance, label: "Selisih rekonsiliasi", to: "/keuangan?tab=selisih", tone: "danger" },
@@ -406,7 +406,7 @@ const counterWork = (a: CounterData["actions"]): WorkGroup[] => [
     tone: "danger",
     icon: TriangleAlertIcon,
     items: [
-      { n: a.failed, label: "Gagal diterbitkan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
+      { n: a.failed, label: "Kiriman perlu tindakan", to: "/kiriman?tab=kendala&bucket=perlu_tindakan", tone: "danger" },
       { n: a.unpaidHold, label: "Menunggu saldo Mengantar", to: "/kiriman?tab=menunggu-saldo", tone: "danger" },
     ],
   },
