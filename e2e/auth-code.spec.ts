@@ -60,6 +60,7 @@ test("masuk dengan kode email: dari /masuk, kode salah, kirim ulang, lalu masuk"
   await expect(page.getByText("Jika email ini terdaftar, kode masuk sudah kami kirim. Periksa kotak masuk dan folder spam.")).toBeVisible()
   await comfortable(page, "/masuk/kode kode", isPhone(info))
   const field = page.getByLabel("Kode masuk")
+  await expect(field).toBeFocused()
   await expect(field).toHaveAttribute("autocomplete", "one-time-code")
   await expect(field).toHaveAttribute("inputmode", "numeric")
   const submit = page.getByRole("button", { name: "Masuk", exact: true })
@@ -105,6 +106,8 @@ test("kode email: alamat tanpa akun dijawab sama, lima kode salah menutup dan me
   }
   await expect(page.getByText(/^Terlalu banyak percobaan\. Masuk dengan kata sandi, atau coba lagi dalam 1[45] menit\.$/)).toBeVisible()
   await comfortable(page, "/masuk/kode terkunci", isPhone(info))
+  await page.getByRole("button", { name: "Ganti email" }).click()
+  await expect(page.getByLabel("Email")).toBeFocused()
   await page.getByRole("link", { name: "Masuk dengan kata sandi" }).click()
   await expect(page).toHaveURL(`${APP}/masuk`)
 })

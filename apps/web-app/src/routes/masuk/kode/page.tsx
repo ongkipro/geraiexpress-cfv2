@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useRouterState } from "@tanstack/react-router"
 import { AuthCard, FormAlert } from "../../../components/auth/auth-card"
 import { TextField } from "../../../components/auth/text-field"
@@ -35,6 +35,14 @@ export function MasukKodePage() {
     const t = setTimeout(() => setWait((w) => w - 1), 1000)
     return () => clearTimeout(t)
   }, [wait])
+
+  // A step change replaces the field and the button that had the focus: it goes to the new field, not to the page.
+  const shown = useRef(codeId === null)
+  useEffect(() => {
+    if (shown.current === (codeId === null)) return
+    shown.current = codeId === null
+    formRef.current?.querySelector("input")?.focus()
+  }, [codeId, formRef])
 
   const clear = () => {
     setError(null)
