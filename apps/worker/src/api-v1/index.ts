@@ -465,6 +465,7 @@ const ISSUE_ERRORS: RouteError[] = [
   [409, "QUOTE_CHANGED", "The price changed during this call; read the shipment, then repeat"],
   [409, "DISPATCH_IN_PROGRESS", "Another call is issuing this INV"],
   [409, "REFUSED_ORDER_OPEN", "The courier refused this INV; the counter cancels it"],
+  [409, "CANCEL_UNRESOLVED", "The counter is cancelling this INV and the outcome is not known yet; never create it again"],
   [409, "PICKUP_UNAVAILABLE", "This courier does not pick up at the gerai's area"],
   [409, "NO_PICKUP_AREA", "The gerai has not set its pickup point"],
   [409, "PICKUP_CONTACT_REQUIRED", "The gerai's address or WhatsApp number is missing"],

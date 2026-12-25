@@ -6,8 +6,8 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
-import { mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
-import { checkBatch, consumeBulkBatch, type BulkMessage } from "../../src/bulk/service"
+import { mockFaults, mockLog, mockSeller, resetMock } from "../../src/mengantar/mock"
+import { checkBatch, consumeBulkBatch, parseRows, type BulkMessage } from "../../src/bulk/service"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
@@ -107,6 +107,34 @@ describe("Paket Massal", () => {
     log.mockRestore()
     expect(out).toEqual(["retry"])
     expect(line).toMatchObject({ event: "queue.message", severity: "error", labels: { queue: "gx-bulk" }, attrs: { attempts: 4, error: { message: "overloaded" } } })
+  })
+
+  it("a queued check of a suspended gerai asks Mengantar nothing and settles no row; the screen's nudge resumes it once active (F4)", { timeout: 20_000 }, async () => {
+    const t = await checkoutGerai("massalcekbeku")
+    const setStatus = (s: "active" | "suspended") => env.DB.prepare("UPDATE tenants SET status = ? WHERE id = ?").bind(s, t.tenantId).run()
+    // Made in the object, so no real queue message races the test.
+    const made = await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source: "csv", fileName: null, maskPreset: "standar_gerai", codFeeMode: "none", serviceCode: "JT", actorId: t.userId }, parseRows({ csv: CSV }).rows)
+    if (!made.ok) throw new Error("bulkCreate failed")
+    const id = made.value.id
+    const sent: BulkMessage[] = []
+    const q = { ...env, BULK_QUEUE: { send: async (m: BulkMessage) => void sent.push(m) } } as unknown as Env
+    const step = async () => {
+      const out: string[] = []
+      await consumeBulkBatch({ messages: [{ body: { kind: "check", tenant_id: t.tenantId, batch_id: id }, ack: () => out.push("ack"), retry: () => out.push("retry") }] } as unknown as MessageBatch<BulkMessage>, q)
+      return out
+    }
+    await setStatus("suspended")
+    mockLog.length = 0
+    expect(await step()).toEqual(["ack"])
+    expect(sent).toEqual([])
+    expect(mockLog).toEqual([])
+    const pending = () => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM bulk_import_rows WHERE batch_id = ? AND state = 'pending'", id).one().n)
+    expect(await pending()).toBeGreaterThan(0)
+    await setStatus("active")
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE bulk_import_batches SET updated_at = ? WHERE id = ?", Date.now() - 301_000, id))
+    expect(await t.vault.bulkView(t.tenantId, id)).toMatchObject({ ok: true, value: { nudge: "check", batch: { state: "checking" } } })
+    await step()
+    expect(await pending()).toBe(0)
   })
 
   it("a queued batch of a suspended gerai issues nothing and marks no row; the screen's nudge resumes it once active (TASK-770)", { timeout: 20_000 }, async () => {

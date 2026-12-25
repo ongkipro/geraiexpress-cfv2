@@ -9,7 +9,7 @@ import { redactString } from "@gx/telemetry"
 import { type CreateOrderInput, type OrderItem, type PickupVolume } from "@gx/mengantar-sdk"
 import { readShipment, setDispatchStatus, setTimer, markIssued, type ShipmentRow } from "../status"
 import { usableRecipient, usableSender, type RecipientRow, type SenderRow } from "../contacts"
-import { ACCESS_COPY, isAccessCode, REJECTED_PREFIX, UNRECOGNIZED_COPY } from "./cause"
+import { acceptBatchPay, ACCESS_COPY, isAccessCode, REJECTED_PREFIX, UNRECOGNIZED_COPY } from "./cause"
 
 export type DispatchError = { status: number; code: string; message: string; fields?: Record<string, string> }
 
@@ -187,12 +187,16 @@ export function setParties(sql: SqlStorage, slug: string, p: { senderId?: unknow
   return null
 }
 
+export const REFUSED_ORDER_OPEN: DispatchError = { status: 409, code: "REFUSED_ORDER_OPEN", message: "Kurir sudah menolak INV ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain." }
+
 /** Everything dispatch needs, or the first Indonesian reason it cannot run yet. */
 export function readyToDispatch(sql: SqlStorage, slug: string, now: number): { ok: true; s: ShipmentRow & Record<string, SqlStorageValue>; q: QuoteRow; sender: SenderRow; recipient: RecipientRow } | { ok: false; error: DispatchError } {
   const s = readShipment(sql, slug) as (ShipmentRow & Record<string, SqlStorageValue>) | null
   if (!s) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
+  // The order may still exist at Mengantar, and a refused cancel puts the INV back to `failed`: settled first.
+  if (s.dispatch_state === "cancel_in_flight" || s.dispatch_state === "cancel_unknown") return { ok: false, error: { status: 409, code: "CANCEL_UNRESOLVED", message: "Pembatalan INV ini belum pasti, jadi resinya tidak diterbitkan. Buka halaman kiriman dan selesaikan pembatalannya dulu." } }
   // The refused order still exists at Mengantar under this INV: a second one would make every read-back ambiguous.
-  if (s.mengantar_order_code && ["draft", "failed"].includes(String(s.dispatch_state))) return { ok: false, error: { status: 409, code: "REFUSED_ORDER_OPEN", message: "Kurir sudah menolak INV ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain." } }
+  if (s.mengantar_order_code) return { ok: false, error: REFUSED_ORDER_OPEN }
   const q = latestQuote(sql, slug)
   if (!q) return { ok: false, error: { status: 409, code: "NO_QUOTE", message: "Ongkir belum dihitung." } }
   if (q.expires_at < now) return { ok: false, error: { status: 409, code: "QUOTE_EXPIRED", message: "Ongkir sudah kedaluwarsa. Cek ongkir lagi." } }
@@ -294,6 +298,8 @@ export function recordOutcome(sql: SqlStorage, slug: string, key: string, out: O
       markIssued(sql, slug, now)
     } else setDispatchStatus(sql, slug, "provider_unpaid_hold", now, extra)
     sql.exec("UPDATE dispatch_journal SET state = 'done', result_json = ?, updated_at = ? WHERE idempotency_key = ?", JSON.stringify({ kind: out.kind, orderCode: it.ORDER_ID ?? null, awb: it.cnote_no ?? null, batchId: out.batchId }), now, key)
+    // An AWB of a Non-COD order proves its batch paid (a COD order gets one without a payment).
+    if (out.kind === "issued" && sql.exec("SELECT 1 FROM shipments WHERE slug = ? AND COALESCE(cod_fee_mode, 'none') = 'none'", slug).toArray().length) acceptBatchPay(sql, out.batchId)
     return
   }
   if (out.kind === "rejected") {

@@ -145,6 +145,8 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    checked again before any INV is created. Rows that fail dispatch stay `Perlu Tindakan` with their cause (spec 09 §3.2–3.3); no blind retry. While the batch is `ready`, the panel with `Buat n Kiriman` carries the balance advice for its Non-COD rows.
    A gerai suspended meanwhile issues no further row: the batch stays `dispatching` with its rows unattempted, and
    opening it once the gerai is active again resumes it, at the latest 5 minutes after its last progress (TASK-770).
+   The check of step 2 stops the same way: no area search or quote is sent for a suspended gerai, and the batch stays
+   `checking`.
    A row whose 30-minute quote expired meanwhile is refused, never issued at the old price: it needs a new quote on its INV.
 5. **Pay & print:** one counter payment record for the batch total (`counter_receipts` row per INV, sharing a
    `bulk_batch_id`; INVs already paid one by one are left out of the amount), then `Cetak Semua` (merged 100 mm PDF, ≤ 50 per file; larger batches split automatically).
