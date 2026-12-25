@@ -746,8 +746,8 @@ export async function seedDemoVault(
       plan.cod && plan.codPaidOut ? senderCodPayable : null,
       plan.cod && reconciled ? expectedProviderCodCredit : null,
       attachBulk,
-      !plan.cod && reconciled ? providerNet + (plan.adjustmentIdr ?? 0) : null,
-      reconciled ? (plan.adjustmentIdr ?? 0) : null,
+      !plan.cod && reconciled ? providerNet : null,
+      null,
       attachPickup,
     )
 
@@ -865,8 +865,7 @@ export async function seedDemoVault(
     // Book 2 Mengantar mirror invoice for delivered shipments.
     if (reconciled && awb) {
       if (!plan.cod) {
-        const billed = providerNet + (plan.adjustmentIdr ?? 0)
-        mirrorBalance -= billed
+        mirrorBalance -= providerNet
         const invId = `demo-inv-pay-${slug}`
         sql.exec(
           `INSERT INTO mengantar_invoice_mirror (invoice_id, inv_number, type, status, courier, order_code, awb_number, amount_idr, total_idr, balance_amount_idr, description, provider_created_at, provider_updated_at, raw_json, link_state, first_seen_at, last_seen_at)
@@ -876,9 +875,9 @@ export async function seedDemoVault(
           c.courierCode,
           orderCode,
           awb,
-          -billed,
+          -providerNet,
           mirrorBalance,
-          plan.adjustmentIdr ? "Pembayaran ongkir Non-COD + penyesuaian berat aktual" : "Pembayaran ongkir Non-COD",
+          "Pembayaran ongkir Non-COD",
           issuedAt + HOUR,
           now,
         )
@@ -888,11 +887,29 @@ export async function seedDemoVault(
           invId,
           awb,
           orderCode,
-          -billed,
+          -providerNet,
           publishShipping,
           providerNet,
           slug,
         )
+        if (plan.adjustmentIdr) {
+          // Mengantar debits a weight adjustment in an invoice of its own.
+          mirrorBalance -= plan.adjustmentIdr
+          sql.exec(
+            `INSERT INTO mengantar_invoice_mirror (invoice_id, inv_number, type, status, courier, order_code, awb_number, amount_idr, total_idr, balance_amount_idr, description, provider_created_at, provider_updated_at, raw_json, link_state, first_seen_at, last_seen_at)
+             VALUES (?1, ?2, 'typePayment', 'statusCleared', ?3, ?4, ?5, ?6, ?6, ?7, 'Biaya penyesuaian berat', ?8, ?8, '{}', 'linked', ?8, ?9)`,
+            `demo-inv-adj-${slug}`,
+            `MGT-ADJ-${slug.toUpperCase()}`,
+            c.courierCode,
+            orderCode,
+            awb,
+            -plan.adjustmentIdr,
+            mirrorBalance,
+            issuedAt + 2 * HOUR,
+            now,
+          )
+          sql.exec("INSERT INTO mengantar_invoice_subitems (invoice_id, idx, awb_number, order_code, amount_idr, shipment_slug) VALUES (?1, 0, ?2, ?3, ?4, ?5)", `demo-inv-adj-${slug}`, awb, orderCode, -plan.adjustmentIdr, slug)
+        }
         if (plan.adjustmentIdr) discrepancySlug1 = slug
         else if (!discrepancySlug2 && i > 18) discrepancySlug2 = slug
       } else {
@@ -1019,8 +1036,8 @@ export async function seedDemoVault(
   if (discrepancySlug1) {
     sql.exec(
       `INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, expected_idr, actual_idr, detail, created_at)
-       VALUES ('demo-disc-1', ?1, 'adjustment', ?2, 27000, 34500, 'Penyesuaian berat volumetrik oleh kurir di hub sortir (+Rp 7.500)', ?3)`,
-      `demo-inv-pay-${discrepancySlug1}`,
+       VALUES ('demo-disc-1', ?1, 'adjustment', ?2, NULL, -7500, 'Penyesuaian berat volumetrik oleh kurir di hub sortir', ?3)`,
+      `demo-inv-adj-${discrepancySlug1}`,
       discrepancySlug1,
       now - 8 * DAY,
     )
