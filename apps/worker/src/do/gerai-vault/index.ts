@@ -22,7 +22,7 @@ import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createR
 import { contactPhone, eraseContact, moveRisk, publishRisk, type ContactKind, type PhoneKey } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
 import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, orderPayload, outcomeOf, providerReason, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
-import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, noResi, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type AccessCode, type CauseFields, type PayRead } from "./dispatch/cause"
+import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type AccessCode, type CauseFields, type PayRead } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
 import { canonicalEta, displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
@@ -1915,17 +1915,20 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /**
    * A read-back outside a payment shows a held order paid (`isPaid`, or its AWB): its batch was paid as one, so while an
-   * INV of it still waits for a resi, the batch is only read back from now on. Call it after the order is recorded.
+   * INV of it still waits for a resi, the batch is only read back from now on. When our last run on it failed midway the
+   * payment may be that run's: the fence says so, and lasts until the others read back unpaid. Call it after the order
+   * is recorded.
    */
   private fencePaidBatch(slug: string, batch: string | null, item: OrderItem, at: number): void {
     const sql = this.ctx.storage.sql
     const paid = ["resi", "paid"].includes(payRead(item)) && !codOf(sql, slug) && outcomeOf(item, batch, null, false).kind !== "rejected"
     if (!batch || !paid || waitingForResi(sql, batch).length === 0) return
     if (unresolvedBatchPay(sql, batch)) return acceptBatchPay(sql, batch)
+    const half = lastRunHalfPaid(sql, batch)
     sql.exec(
       `INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, result_json, error, created_at, updated_at)
-       VALUES (?, ?, 'pay_unpaid', 'unknown', ?, '{"accepted":true}', 'read back: paid', ?, ?)`,
-      `gx-pay-${crypto.randomUUID()}`, slug, JSON.stringify({ batch_id: batch, readBackOnly: true, providerKey: null }), at, at,
+       VALUES (?, ?, 'pay_unpaid', 'unknown', ?, ?, 'read back: paid', ?, ?)`,
+      `gx-pay-${crypto.randomUUID()}`, slug, JSON.stringify({ batch_id: batch, readBackOnly: true, providerKey: null, ...(half ? { partial: 1 } : {}) }), half ? null : '{"accepted":true}', at, at,
     )
   }
 
@@ -2049,7 +2052,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (decided) sql.exec("UPDATE dispatch_journal SET request_json = json_set(request_json, '$.retired', 1) WHERE idempotency_key = ?", idem)
       if (partial) sql.exec("UPDATE dispatch_journal SET request_json = json_set(request_json, '$.partial', 1) WHERE idempotency_key = ?", idem)
       if (!nothingToPay && !unknownRun && !partial && !e.ambiguous && typeof e.status === "number" && e.status >= 400 && e.status < 500) {
-        this.ctx.storage.transactionSync(() => sql.exec("UPDATE dispatch_journal SET state = 'failed', error = ?, updated_at = ? WHERE idempotency_key = ?", `${e.code}: ${e.message}`.slice(0, 300), Date.now(), idem))
+        this.ctx.storage.transactionSync(() => sql.exec("UPDATE dispatch_journal SET state = 'failed', request_json = json_set(request_json, '$.refused', 1), error = ?, updated_at = ? WHERE idempotency_key = ?", `${e.code}: ${e.message}`.slice(0, 300), Date.now(), idem))
         // Live Mengantar production returns HTTP 400 `{"success":false,"message":"balance is not enough"}` with no `code` (TASK-604).
         const access = accessRefusal(err)
         if (access) return { ok: false, error: { status: 409, ...access } }

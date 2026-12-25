@@ -433,6 +433,42 @@ describe("a batch known as paid is only read back (F3)", () => {
     expect(mockSeller.payUnpaidCalls).toBe(2)
   })
 
+  // The read-back right after the failed run lags for A too, so that attempt closes as unpaid; A shows up paid later.
+  it.each([
+    ["no other call in between", "biasa", null, "issued"],
+    ["a refused payment in between", "saldo", "live_low_balance", "issued"],
+    ["a payment whose answer was lost in between", "putus", "timeout", "provider_unpaid_hold"],
+  ] as const)("a run that failed midway, closed while the view lagged, %s: the late resi of A speaks for B only when a later payment may have paid it", async (_as, name, fault, end) => {
+    const t = await checkoutGerai(`lunasseparuhtelat${name}`)
+    const [a, b] = await heldPair(t)
+    mockFaults.payUnpaid = "failed_before_pay"
+    expect(await pay(t, a)).toMatchObject({ status: 402, code: "PAY_UNPAID_FAILED" })
+    if (fault) {
+      mockFaults.payUnpaid = fault
+      expect((await pay(t, b)).code).toBe(fault === "timeout" ? "STILL_UNPAID" : "INSUFFICIENT_BALANCE")
+      if (fault === "timeout") expect(await pay(t, b)).toMatchObject({ code: "STILL_UNPAID" })
+    }
+    const calls = mockSeller.payUnpaidCalls
+    // Paid without a resi first: B waits, and is never told that its payment was received by that run.
+    Object.assign(orderOf(a), PAID)
+    const timer = async () => {
+      await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
+      await rich(t)
+      await t.vault.recoverUnpaid(t.tenantId)
+    }
+    await timer()
+    expect(await cause(t, b)).toBe(fault === "timeout" ? "awb_pending" : "unknown")
+    expect(await pay(t, b)).toMatchObject({ code: fault === "timeout" ? "AWB_PENDING" : "STILL_UNPAID" })
+    expect(mockSeller.payUnpaidCalls).toBe(calls)
+    Object.assign(orderOf(a), { cnote_no: "JT9999001014", status: "PENDING PICKUP" })
+    await timer()
+    await timer()
+    expect(await ship(t, a)).toMatchObject({ dispatch_state: "issued" })
+    expect(await ship(t, b)).toMatchObject({ dispatch_state: end })
+    expect(mockSeller.payUnpaidCalls).toBe(calls + (end === "issued" ? 1 : 0))
+    if (end !== "issued") expect(await cancel(t, b)).toMatchObject({ state: "cancelled" })
+  })
+
   /** Paid in Mengantar's own dashboard: no attempt of ours is open, and the view of B lags. */
   it.each([
     ["timer", "jam"],

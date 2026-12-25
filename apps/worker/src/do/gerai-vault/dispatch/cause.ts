@@ -117,6 +117,22 @@ export function halfPaidBatch(sql: SqlStorage, batchId: string | null): boolean 
 }
 
 /**
+ * The last payment sent for this batch failed midway and its attempt is closed already (its read-back lagged): an INV
+ * that shows up as paid now is explained by that run, and still says nothing about the others. A refusal paid nothing.
+ */
+export function lastRunHalfPaid(sql: SqlStorage, batchId: string): boolean {
+  return (
+    sql
+      .exec<{ half: number | null }>(
+        `SELECT json_extract(request_json, '$.partial') AS half FROM dispatch_journal WHERE op = 'pay_unpaid' AND json_extract(request_json, '$.batch_id') = ?
+           AND json_extract(request_json, '$.readBackOnly') = 0 AND json_extract(request_json, '$.refused') IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+        batchId,
+      )
+      .toArray()[0]?.half === 1
+  )
+}
+
+/**
  * A read-back showed an INV of the batch paid (`isPaid` or an AWB): every open attempt of the batch keeps that as an
  * accepted payment, so a later view that lags cannot close it as unpaid. No open attempt, nothing to mark.
  */
