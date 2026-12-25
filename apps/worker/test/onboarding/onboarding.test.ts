@@ -112,6 +112,25 @@ describe("DEC-264: registration activates the gerai without a review queue", () 
     expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM sessions s JOIN tenants t ON t.id = s.active_tenant_id WHERE s.user_id = ? AND t.owner_user_id = ?").bind(u.id, u.id).first()).toEqual({ n: 1 })
   })
 
+  it("an invitation accepted while the application is sent: the account keeps one gerai", async () => {
+    const tid = (await env.DB.prepare("SELECT id FROM tenants WHERE status = 'active' LIMIT 1").first<{ id: string }>())!.id
+    const u = await appUser("undangan.balap@contoh.test")
+    const DB = new Proxy(env.DB, {
+      get(target, prop) {
+        // The invitation is accepted after the membership was read and before the application is written.
+        if (prop === "batch") return async (stmts: D1PreparedStatement[]) => {
+          await target.prepare("INSERT OR IGNORE INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(tid, u.id, Date.now()).run()
+          return target.batch(stmts)
+        }
+        const v = Reflect.get(target, prop)
+        return typeof v === "function" ? v.bind(target) : v
+      },
+    })
+    await expect(submitApplication({ ...env, DB }, u.id, application("undanganbalap", "undangan.balap@contoh.test"), Date.now())).rejects.toMatchObject({ code: "ALREADY_MEMBER" })
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_members WHERE user_id = ?").bind(u.id).first()).toEqual({ n: 1 })
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenants WHERE slug = 'undanganbalap'").first()).toEqual({ n: 0 })
+  })
+
   it("the pickup area must be one Mengantar's search returns for that label", async () => {
     const u = await appUser("wilayah@contoh.test")
     const post = (outlet: Record<string, unknown>) => appPost("/onboarding/application", u.cookie, { ...application("wilayahpalsu", "wilayah@contoh.test"), outlet: { ...application("x", "y").outlet, ...outlet } })

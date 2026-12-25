@@ -143,7 +143,8 @@ export async function submitApplication(env: Env, userId: string, input: Applica
   // A member of another gerai (an invited Kasir, say) registers a new gerai with its own email, never inside this
   // account (TASK-739 review: the session would otherwise move to the new tenant).
   const member = await env.DB.prepare("SELECT 1 FROM tenant_members WHERE user_id = ? AND status = 'active' AND tenant_id IS NOT ?").bind(userId, own?.tenant_id ?? null).first()
-  if (member) throw new AppError(409, "ALREADY_MEMBER", "Akun ini sudah tergabung di gerai lain. Daftarkan gerai baru dengan email lain.")
+  const elsewhere = () => new AppError(409, "ALREADY_MEMBER", "Akun ini sudah tergabung di gerai lain. Daftarkan gerai baru dengan email lain.")
+  if (member) throw elsewhere()
   // The stored label is the one Mengantar's search gives for the id, never the text the client sent.
   v.outlet.areaLabel = await verifyArea(env, v.outlet.areaId, v.outlet.areaLabel, (input.outlet as { areaQuery?: unknown } | undefined)?.areaQuery)
   const slugOwner = await env.DB.prepare("SELECT id FROM tenants WHERE slug = ?").bind(v.slug).first<{ id: string }>()
@@ -155,10 +156,10 @@ export async function submitApplication(env: Env, userId: string, input: Applica
     stmts.push(
       // One application per account, decided inside the batch: of two submits sent at once (two tabs, a double click
       // with different slugs) only the first inserts a tenant; the rest find the applicant already there and insert
-      // nothing. The read above is only the friendly early answer.
+      // nothing. The same for an invitation accepted since the read above, which is only the friendly early answer.
       env.DB.prepare(
         `INSERT INTO tenants (id, slug, name, status, owner_user_id, contact_whatsapp, created_at, updated_at)
-         SELECT ?1, ?2, ?3, 'pending_review', ?4, ?5, ?6, ?6 WHERE NOT EXISTS (SELECT 1 FROM tenant_applications WHERE applicant_user_id = ?4)`,
+         SELECT ?1, ?2, ?3, 'pending_review', ?4, ?5, ?6, ?6 WHERE NOT EXISTS (SELECT 1 FROM tenant_applications WHERE applicant_user_id = ?4) AND NOT EXISTS (SELECT 1 FROM tenant_members WHERE user_id = ?4 AND status = 'active')`,
       ).bind(tenantId, v.slug, v.businessName, userId, v.contactWhatsapp, now),
       env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) SELECT ?1, ?2, 'gerai_admin', 'active', ?3 WHERE EXISTS (SELECT 1 FROM tenants WHERE id = ?1)").bind(tenantId, userId, now),
       env.DB.prepare(
@@ -187,7 +188,7 @@ export async function submitApplication(env: Env, userId: string, input: Applica
     if (err instanceof Error && /UNIQUE constraint failed: tenants\.slug/.test(err.message)) throw new AppError(409, "SLUG_TAKEN", "Alamat situs gerai sudah dipakai. Pilih nama lain.", { slug: "Sudah dipakai." })
     throw err
   })
-  if ((res[0]?.meta.changes ?? 0) !== 1) throw exists()
+  if ((res[0]?.meta.changes ?? 0) !== 1) throw own || (await env.DB.prepare("SELECT 1 FROM tenant_applications WHERE applicant_user_id = ?").bind(userId).first()) ? exists() : elsewhere()
   const submittedAt = own ? Math.max(now, own.submitted_at + 1) : now
   if (opts.notifyReview !== false) {
     const mails = await reviewMails(env, { applicationId, version: submittedAt, userId, businessName: v.businessName, slug: v.slug, areaLabel: v.outlet.areaLabel, now, origin })
