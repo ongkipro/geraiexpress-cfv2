@@ -403,13 +403,14 @@ export function ItemList({ className, children, ...rest }: { className?: string;
 export type TabStripItem = {
   id: string
   label: ReactNode
-  badge?: { count: ReactNode; tone?: "danger" | "warn" | "primary" } | null
+  badge?: { count: ReactNode; tone?: "danger" | "warn" | "primary" | "muted" } | null
 } & ({ to: string; onClick?: never } | { to?: never; onClick: () => void })
 
-const TAB_BADGE: Record<"danger" | "warn" | "primary", string> = {
+const TAB_BADGE: Record<"danger" | "warn" | "primary" | "muted", string> = {
   danger: "bg-danger-bg text-danger",
   warn: "bg-warn-bg text-warn",
   primary: "bg-brand-tint text-primary",
+  muted: "bg-slate-100 text-slate-600",
 }
 
 /**

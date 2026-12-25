@@ -10,7 +10,7 @@ import { MAX_SPAN_DAYS, paramsOf, periodFromParams, rangeLabel, resolvePreset, w
 import { PeriodFilter } from "../../../components/period-filter/period-filter"
 import { CourierFilter } from "../../../components/admin/courier-filter"
 import { DataTableShell } from "../../../components/admin/data-table"
-import { CalloutAlert, SectionCard, StatusBadge } from "../../../components/admin/page"
+import { CalloutAlert, SectionCard, StatusBadge, TabStrip } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../../components/admin/pagination"
 import { Button } from "../../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../../../components/ui/dialog"
@@ -362,22 +362,24 @@ export function KirimanPage() {
           </>
         )}
       </PageTitle>
-      <nav aria-label="Status kiriman" className="-mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
-        <ul className="flex w-max gap-0.5 rounded-lg bg-slate-100/90 p-1 md:w-fit md:max-w-full md:flex-wrap">
-          {TABS.map((t) => {
-            const active = t.id === tab
-            const count = data?.counts[t.id]
-            const cls = `flex h-11 items-center gap-1.5 rounded-md px-3 text-base whitespace-nowrap transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm ${active ? "bg-white font-medium text-primary shadow-[0_1px_2px_rgba(15,23,42,0.08)]" : "text-muted-foreground hover:text-slate-900 active:text-slate-950"}`
-            return (
-              <li key={t.id}>
-                <Link to="/kiriman" search={{ ...search, tab: t.id === "semua" ? undefined : t.id, page: undefined, lihat: undefined } as never} aria-current={active ? "page" : undefined} className={cls}>
-                  {t.label}{count !== undefined && count !== null ? <span className={`rounded-full px-1.5 text-xs font-medium tabular-nums ${countTone(t.id, count, active)}`}>{count}</span> : null}
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
-      </nav>
+      <TabStrip
+        ariaLabel="Status kiriman"
+        activeId={tab}
+        items={TABS.map((t) => {
+          const count = data?.counts[t.id]
+          const sp = new URLSearchParams()
+          for (const [k, v] of Object.entries({ ...search, tab: t.id === "semua" ? undefined : t.id, page: undefined, lihat: undefined })) {
+            if (v !== undefined && v !== "") sp.set(k, String(v))
+          }
+          const qsTab = sp.toString()
+          return {
+            id: t.id,
+            label: t.label,
+            to: qsTab ? `/kiriman?${qsTab}` : "/kiriman",
+            badge: count !== undefined && count !== null ? { count, tone: countTone(t.id, count, t.id === tab) } : null,
+          }
+        })}
+      />
       <div className="flex flex-wrap items-end gap-2">
         <form role="search" className="flex min-w-0 flex-1 items-center gap-1.5 max-md:basis-full md:min-w-64" onSubmit={(e) => { e.preventDefault(); go({ q: q.trim() || undefined }) }}>
           <div className="relative min-w-0 flex-1">
@@ -456,7 +458,7 @@ export function KirimanPage() {
               />
             }
             columns={[
-              { key: "pilih", header: <span className="sr-only">Pilih untuk cetak</span>, className: "w-10 pr-0", cell: (r) => (printable(r) ? <RowCheck r={r} checked={sel.includes(r.slug)} onChange={toggleRow} shiftRef={shiftHeld} /> : null) },
+              { key: "pilih", header: <span className="sr-only">Pilih untuk cetak</span>, className: "w-9 pr-0", cell: (r) => (printable(r) ? <RowCheck r={r} checked={sel.includes(r.slug)} onChange={toggleRow} shiftRef={shiftHeld} /> : null) },
               { key: "inv", header: "INV", cell: (r) => isBooking(r) ? <><span className="font-medium tabular-nums">INV {r.slug.toUpperCase()}</span><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span><span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground md:max-lg:block"><BookingParties r={r} /> · {kg(r)}</span></> : <><Link to="/kiriman/$slug" params={{ slug: r.slug }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* 768–1023 px: the Kurir & resi column is hidden, so courier and AWB stay here. */}<span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground tabular-nums md:max-lg:block">{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
               { key: "kurir", header: "Kurir & resi", wide: true, cell: (r) => isBooking(r) ? <>Belum dipilih<span className="block text-xs text-muted-foreground tabular-nums">Berat {kg(r)}</span></> : <>{courierLabel(r.courier_code)}<span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
               { key: "pihak", header: "Pengirim → Penerima", wide: true, wrap: true, cell: (r) => <>{r.sender_brand ?? r.sender ?? "—"}<span className="block text-xs text-muted-foreground">→ {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</span></> },
@@ -467,7 +469,7 @@ export function KirimanPage() {
                   {payable(r) ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
                 </span>
               ) },
-              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, cell: (r) => isBooking(r) ? <BookingStatus r={r} /> : <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
+              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, className: "max-w-44 whitespace-normal", cell: (r) => isBooking(r) ? <BookingStatus r={r} /> : <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
               // Pinned to the card's right edge, so the panel button stays in view when the table is wider than the card.
               { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", wide: true, className: "sticky right-0 bg-white px-1 [tr:hover_&]:bg-slate-50", cell: (r) => isBooking(r) ? null : (
                 // ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes.
@@ -573,13 +575,17 @@ export function ListStatus({ dispatchState, status }: { dispatchState: string; s
 const kg = (r: Row) => `${((r.booking_weight_gram ?? 0) / 1000).toLocaleString("id-ID")} kg`
 const BookingParties = ({ r }: { r: Row }) => <>{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</>
 const BookingStatus = ({ r }: { r: Row }) =>
-  r.booking_claimed_at ? <StatusBadge tone="muted">Sudah dibuka di loket</StatusBadge> : <StatusBadge tone="warn">Berlaku sampai {time(r.booking_expires_at!)}</StatusBadge>
+  r.booking_claimed_at ? (
+    <StatusBadge tone="muted" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">Sudah dibuka di loket</StatusBadge>
+  ) : (
+    <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">Berlaku sampai {time(r.booking_expires_at!)}</StatusBadge>
+  )
 /** Opens the pre-booking in Kiriman Satuan, as scanning its QR does. */
 const ProcessBooking = ({ r, size }: { r: Row; size?: "sm" }) => (
   <LinkButton variant="outline" size={size} className="w-fit" to="/kasir" search={{ qr: r.slug } as never} aria-label={`Proses di Loket INV ${r.slug.toUpperCase()}`}>Proses di Loket</LinkButton>
 )
 
-const PickupFailedChip = ({ at }: { at: number | null | undefined }) => (at ? <StatusBadge tone="warn">Penjemputan gagal · {time(at)}</StatusBadge> : null)
+const PickupFailedChip = ({ at }: { at: number | null | undefined }) => (at ? <StatusBadge tone="warn" className="h-auto max-w-full py-0.5 text-left leading-snug whitespace-normal">Penjemputan gagal · {time(at)}</StatusBadge> : null)
 
 /** One row's print checkbox; Shift held on the press selects the range from the last toggled row (desktop). */
 function RowCheck({ r, checked, onChange, shiftRef }: { r: Row; checked: boolean; onChange: (slug: string, v: boolean) => void; shiftRef: RefObject<boolean> }) {
@@ -636,8 +642,8 @@ export function Payment({ r }: { r: Pick<Row, "counter_payment_status" | "counte
 }
 
 /** DEC-278: a tab count is amber or red when that tab is work waiting (Belum Dibayar, Menunggu Saldo), blue when active. */
-function countTone(tab: string, n: number, active: boolean): string {
-  if (n > 0 && tab === "menunggu-saldo") return "bg-danger-bg text-danger"
-  if (n > 0 && (tab === "belum-dibayar" || tab === "draf-qr")) return "bg-warn-bg text-warn"
-  return active ? "bg-brand-tint text-primary" : "bg-slate-100 text-slate-600"
+function countTone(tab: string, n: number, active: boolean): "danger" | "warn" | "primary" | "muted" {
+  if (n > 0 && tab === "menunggu-saldo") return "danger"
+  if (n > 0 && (tab === "belum-dibayar" || tab === "draf-qr")) return "warn"
+  return active ? "primary" : "muted"
 }

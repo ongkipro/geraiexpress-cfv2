@@ -716,7 +716,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         </div>
       </PageTitle>
       {claim ? (
-        <p role="status" className="rounded-lg border border-primary/20 bg-accent px-3 py-2 text-sm text-slate-700">Kiriman dari rumah <span className="font-semibold tabular-nums">INV {claim.slug.toUpperCase()}</span>: tujuan, berat, pengirim dan penerima sudah terisi. Timbang ulang paket, lalu pilih ekspedisi.</p>
+        <p role="status" className="rounded-lg border border-primary/20 bg-brand-tint px-3 py-2 text-sm text-slate-800">Kiriman dari rumah <span className="font-semibold tabular-nums">INV {claim.slug.toUpperCase()}</span>: tujuan, berat, pengirim dan penerima sudah terisi. Timbang ulang paket, lalu pilih ekspedisi.</p>
       ) : null}
       {claimLoadError ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-sm font-medium text-danger">{claimLoadError}</p> : null}
       <KasirProgress
@@ -826,13 +826,15 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
 
             {card && sel ? (
               <div className="flex flex-col gap-4">
-                <div className="flex items-center gap-3 rounded-lg border border-slate-200/80 bg-white p-2.5">
+                <div className="flex items-start gap-3 rounded-lg border border-slate-200/80 bg-white p-2.5">
                   <CourierLogo code={card.courierCode ?? card.serviceCode} name={card.courierName || card.name} decorative />
-                  <span className="min-w-0 flex-1">
+                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="block truncate text-sm font-semibold text-slate-900">{card.name}</span>
-                    <span className="block truncate text-xs text-muted-foreground tabular-nums">
-                      {form.areaLabel ? `ke ${form.areaLabel} · ` : ""}
-                      {(card.billedWeightGram / 1000).toLocaleString("id-ID")} kg{card.eta ? ` · ${card.eta}` : ""}
+                    {form.areaLabel ? (
+                      <span className="block truncate text-xs text-muted-foreground">ke {form.areaLabel}</span>
+                    ) : null}
+                    <span className="block text-xs font-medium text-slate-700 tabular-nums">
+                      Berat tagih {(card.billedWeightGram / 1000).toLocaleString("id-ID")} kg{card.eta ? ` · ${card.eta}` : ""}
                     </span>
                   </span>
                 </div>
@@ -867,7 +869,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
 
                 <fieldset disabled={pending} className="m-0 flex min-w-0 flex-col gap-3.5 border-t border-slate-100 p-0 pt-3.5">
                   {alreadyPaid ? (
-                    <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">Pembayaran sudah tercatat lunas di INV {frozen!.slug.toUpperCase()}. Tekan tombol di bawah untuk menerbitkan resi.</p>
+                    <p role="status" className="rounded-lg border border-safe/30 bg-safe-bg px-3 py-2 text-sm font-medium text-safe">Pembayaran sudah tercatat lunas di INV {frozen!.slug.toUpperCase()}. Tekan tombol di bawah untuk menerbitkan resi.</p>
                   ) : due > 0 ? (
                     <div className="flex flex-col gap-2.5">
                       <span className="text-xs font-medium text-slate-700">Cara bayar</span>
@@ -978,27 +980,38 @@ function IssuedPanel({ issued, prints, onPrinted, onNew, actions }: { issued: Is
         ) : null}
         {ok ? (
           <>
-            <p className="flex items-center gap-2 text-sm font-semibold md:text-base text-safe"><CheckCircle2Icon aria-hidden className="size-5" /> Resi terbit</p>
-            <div className="flex flex-wrap items-center gap-2 text-sm tabular-nums">
-              <span>{issued.courier} · Resi <strong className="font-mono">{issued.awb}</strong></span>
-              {issued.awb ? (
-                <Button type="button" variant="outline" size="sm" onClick={copyAwb}>
-                  {copied ? <><CheckIcon aria-hidden /> Tersalin</> : <><CopyIcon aria-hidden /> Salin Resi</>}
-                </Button>
-              ) : null}
-              {issued.awb ? (
-                <AnchorButton variant="outline" size="sm" href={shareProofUrl({ ...issued, awb: issued.awb, paymentStatus: issued.paid ? "paid" : "unpaid", miniSiteHost: w.tenant.miniSiteHost })} target="_blank" rel="noopener noreferrer">
-                  <MessageCircleIcon aria-hidden /> Kirim Bukti via WA
-                </AnchorButton>
-              ) : null}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex items-center gap-2 text-sm font-semibold text-safe md:text-base"><CheckCircle2Icon aria-hidden className="size-5" /> Resi terbit</p>
+              {issued.paid ? <StatusBadge tone="safe">Lunas</StatusBadge> : <StatusBadge tone="warn">Belum dibayar</StatusBadge>}
             </div>
-            <div>{issued.paid ? <StatusBadge tone="safe">Lunas</StatusBadge> : <StatusBadge tone="warn">Belum dibayar</StatusBadge>}</div>
+            <div className="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50/70 p-3 text-sm tabular-nums">
+              <CourierLogo code={issued.courierCode} name={issued.courier} decorative />
+              <div className="min-w-0 flex-1">
+                <p className="font-semibold text-slate-950">{issued.courier}</p>
+                <p className="text-xs text-muted-foreground">Resi <strong className="font-mono text-slate-900">{issued.awb}</strong></p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {issued.awb ? (
+                  <Button type="button" variant="outline" size="sm" onClick={copyAwb}>
+                    {copied ? <><CheckIcon aria-hidden /> Tersalin</> : <><CopyIcon aria-hidden /> Salin Resi</>}
+                  </Button>
+                ) : null}
+                {issued.awb ? (
+                  <AnchorButton variant="outline" size="sm" href={shareProofUrl({ ...issued, awb: issued.awb, paymentStatus: issued.paid ? "paid" : "unpaid", miniSiteHost: w.tenant.miniSiteHost })} target="_blank" rel="noopener noreferrer">
+                    <MessageCircleIcon aria-hidden /> Kirim Bukti via WA
+                  </AnchorButton>
+                ) : null}
+              </div>
+            </div>
             {/* The pressed button says `& Cetak`: the print sheet is already open, with the change still in sight. */}
             <div><PrintDrawer slug={issued.slug} printCount={prints} firstPrintedAt={null} onPrinted={onPrinted} defaultOpen={prints === 0} notice={issued.cash && issued.cash.changeIdr > 0 ? `Kembalian ${rp(issued.cash.changeIdr)}` : undefined} /></div>
           </>
         ) : (
           <>
-            <p className="text-sm font-semibold md:text-base text-warn">{issued.cause === "balance" ? "Menunggu saldo Mengantar" : issued.cause === "awb_pending" ? "Menunggu nomor resi" : "Status penerbitan sedang dipastikan"}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-semibold text-warn md:text-base">{issued.cause === "balance" ? "Menunggu saldo Mengantar" : issued.cause === "awb_pending" ? "Menunggu nomor resi" : "Status penerbitan sedang dipastikan"}</p>
+              <StatusBadge tone="warn">Belum terbit</StatusBadge>
+            </div>
             {issued.cause_message ? <p className="text-sm">{issued.cause === "balance" && !isOwner(w) ? "Beri tahu pemilik gerai. " : ""}{issued.cause_message}</p> : null}
             <p className="text-sm">Kiriman sudah tercatat. Lanjutkan di halaman kiriman; jangan buat ulang kiriman ini.</p>
           </>

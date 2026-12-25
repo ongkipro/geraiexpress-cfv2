@@ -3,9 +3,10 @@ import { QuickPeek } from "../quick-peek"
 import { FreshLine } from "../../../components/admin/fresh-line"
 import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
 import { Link } from "@tanstack/react-router"
-import { CameraIcon, CheckIcon, CopyIcon, MessageCircleIcon } from "lucide-react"
+import { CameraIcon, CheckCircle2Icon, CheckIcon, CopyIcon, MessageCircleIcon, PackageCheckIcon, TruckIcon } from "lucide-react"
+import { CourierLogo } from "../../../components/admin/courier-logo"
 import { ReasonForm } from "../../../components/admin/reason-form"
-import { LinkButton } from "../../../components/admin/link-button"
+import { AnchorButton, LinkButton } from "../../../components/admin/link-button"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
@@ -15,7 +16,7 @@ import { prepareImage } from "../../../lib/prepare-image"
 import { courierLabel } from "../../../lib/status"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { ErrorState, LoadingState } from "../../../shell/states"
-import { ChoiceGroup, Panel, ItemList } from "../../../components/admin/page"
+import { ChoiceGroup, Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 import { shownStatus, type TicketType } from "../../tiket/model"
 import { CreateTicketLauncher } from "../../tiket/shipment-section"
@@ -95,8 +96,7 @@ export function MejaRetur() {
       <IntakeForm onDone={(r) => { setLast(r); setMsg(null); load() }} />
       {last ? <LastIntake r={last} /> : null}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}
-      <section aria-labelledby="di-gerai">
-        <h2 id="di-gerai" className="mb-3 text-sm font-semibold md:text-base">Di gerai, menunggu diambil ({d.open.length})</h2>
+      <SectionCard id="di-gerai" icon={PackageCheckIcon} title={`Di gerai, menunggu diambil (${d.open.length})`}>
         {d.open.length === 0 ? <p className="text-base md:text-sm text-muted-foreground">Tidak ada paket retur yang menunggu.</p> : (
           <div className="flex flex-col gap-3">
             <ul className="flex flex-col gap-3">
@@ -105,11 +105,10 @@ export function MejaRetur() {
             <PageNav page={openPaged.page} totalPages={openPaged.totalPages} total={openPaged.total} pageSize={openPaged.pageSize} onPageChange={setOpenPage} itemLabel="paket retur" />
           </div>
         )}
-      </section>
+      </SectionCard>
       {d.incomingPage.total ? (
-        <section aria-labelledby="dalam-jalan" className="flex flex-col gap-3">
-          <h2 id="dalam-jalan" className="text-sm font-semibold md:text-base">Retur dalam perjalanan ({d.incomingPage.total.toLocaleString("id-ID")})</h2>
-          <ItemList>
+        <SectionCard id="dalam-jalan" icon={TruckIcon} title={`Retur dalam perjalanan (${d.incomingPage.total.toLocaleString("id-ID")})`} flush>
+          <ul className="divide-y divide-slate-100">
             {d.incoming.map((i) => (
               <IncomingRow
                 key={i.slug}
@@ -123,26 +122,29 @@ export function MejaRetur() {
                 }}
               />
             ))}
-          </ItemList>
-          <PageNav {...d.incomingPage} onPageChange={setIncomingPage} itemLabel="retur berjalan" />
-        </section>
+          </ul>
+          <div className="border-t border-slate-100 px-4 py-3 md:px-5">
+            <PageNav {...d.incomingPage} onPageChange={setIncomingPage} itemLabel="retur berjalan" />
+          </div>
+        </SectionCard>
       ) : null}
       {d.returned.length ? (
-        <section aria-labelledby="selesai" className="flex flex-col gap-3">
-          <h2 id="selesai" className="text-sm font-semibold md:text-base">Sudah diserahkan (7 hari)</h2>
-          <ItemList>
+        <SectionCard id="selesai" icon={CheckCircle2Icon} title="Sudah diserahkan (7 hari)" flush>
+          <ul className="divide-y divide-slate-100">
             {returnedPaged.items.map((r) => (
-              <li key={r.slug} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-base md:text-sm tabular-nums">
+              <li key={r.slug} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-base md:px-5 md:text-sm tabular-nums">
                 <span>
-                  <span className="inline-flex items-center gap-1"><Link to="/kiriman/$slug" params={{ slug: r.slug }} className="font-medium text-primary underline-offset-4 hover:underline">INV {r.slug.toUpperCase()}</Link><QuickPeek slug={r.slug} /></span>
+                  <span className="inline-flex items-center gap-1"><Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline md:min-h-0">INV {r.slug.toUpperCase()}</Link><QuickPeek slug={r.slug} /></span>
                   {r.handback_at ? ` · ${when(r.handback_at)}` : ""} · {r.handback_method === "code" ? "dengan Kode Ambil" : "cek identitas oleh pemilik"}
                   <span className="block text-sm text-muted-foreground">{parties(r)}</span>
                 </span>
               </li>
             ))}
-          </ItemList>
-          <PageNav page={returnedPaged.page} totalPages={returnedPaged.totalPages} total={returnedPaged.total} pageSize={returnedPaged.pageSize} onPageChange={setReturnedPage} itemLabel="retur selesai" />
-        </section>
+          </ul>
+          <div className="border-t border-slate-100 px-4 py-3 md:px-5">
+            <PageNav page={returnedPaged.page} totalPages={returnedPaged.totalPages} total={returnedPaged.total} pageSize={returnedPaged.pageSize} onPageChange={setReturnedPage} itemLabel="retur selesai" />
+          </div>
+        </SectionCard>
       ) : null}
     </div>
   )
@@ -152,22 +154,24 @@ export function MejaRetur() {
 function IncomingRow({ i, owner, onClosed }: { i: Desk["incoming"][number]; owner: boolean; onClosed: () => void }) {
   const [closing, setClosing] = useState(false)
   return (
-    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-base md:text-sm tabular-nums">
+    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-base md:px-5 md:text-sm tabular-nums">
       <span>
-        <span className="inline-flex items-center gap-1"><Link to="/kiriman/$slug" params={{ slug: i.slug }} className="font-medium text-primary underline-offset-4 hover:underline">INV {i.slug.toUpperCase()}</Link><QuickPeek slug={i.slug} /></span>
+        <span className="inline-flex items-center gap-1"><Link to="/kiriman/$slug" params={{ slug: i.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline md:min-h-0">INV {i.slug.toUpperCase()}</Link><QuickPeek slug={i.slug} /></span>
         {" · "}{courierLabel(i.courier_code)}{i.awb_number ? ` · ${i.awb_number}` : ""}
         <span className="block text-sm text-muted-foreground">{parties(i)}</span>
       </span>
       {owner && i.status === "provider_returned" && !closing ? <Button variant="outline" size="sm" onClick={() => setClosing(true)}>Diterima di Alamat Retur Lain</Button> : null}
       {closing ? (
-        <ReasonForm
-          title={`Tutup retur INV ${i.slug.toUpperCase()}`}
-          label="Alasan menutup retur ini (dicatat)"
-          hint="Paket keluar dari daftar ini saja. Status dan klaim tidak berubah, dan paket tetap bisa dipindai di Meja Retur bila akhirnya tiba."
-          submitLabel="Ya, Tutup Retur"
-          onSubmit={(reason) => api(`/returns/${i.slug}/elsewhere`, { body: { reason } }).then(onClosed)}
-          onCancel={() => setClosing(false)}
-        />
+        <div className="basis-full pt-2">
+          <ReasonForm
+            title={`Tutup retur INV ${i.slug.toUpperCase()}`}
+            label="Alasan menutup retur ini (dicatat)"
+            hint="Paket keluar dari daftar ini saja. Status dan klaim tidak berubah, dan paket tetap bisa dipindai di Meja Retur bila akhirnya tiba."
+            submitLabel="Ya, Tutup Retur"
+            onSubmit={(reason) => api(`/returns/${i.slug}/elsewhere`, { body: { reason } }).then(onClosed)}
+            onCancel={() => setClosing(false)}
+          />
+        </div>
       ) : null}
     </li>
   )
@@ -262,8 +266,8 @@ function IntakeForm({ onDone }: { onDone: (r: Intake) => void }) {
     }
   }
   return (
-    <Panel as="form" onSubmit={submit} className="flex flex-col gap-4" noValidate>
-      <h2 className="text-sm font-semibold md:text-base">Terima paket retur</h2>
+    <SectionCard id="terima-retur" icon={PackageCheckIcon} title="Terima paket retur">
+      <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
       <Field data-invalid={fields.code ? true : undefined}>
         <FieldLabel htmlFor="retur-code">Pindai resi atau INV</FieldLabel>
         <Input
@@ -288,7 +292,8 @@ function IntakeForm({ onDone }: { onDone: (r: Intake) => void }) {
       </div>
       {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
       <div><Button type="submit" size="lg" disabled={pending || uploading || !code.trim() || !draft.condition}>{pending ? "Menyimpan…" : uploading ? "Mengunggah foto…" : "Terima Paket Retur"}</Button></div>
-    </Panel>
+      </form>
+    </SectionCard>
   )
 }
 
@@ -406,17 +411,25 @@ function OpenRow({ r, owner, onChange }: { r: Row; owner: boolean; onChange: (m:
   }
   return (
     <Panel as="li" className="flex flex-col gap-3 md:p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <span className="inline-flex items-center gap-1"><Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-6">INV {r.slug.toUpperCase()}</Link><QuickPeek slug={r.slug} /></span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5">
+          <CourierLogo code={r.courier_code} name={courierLabel(r.courier_code)} decorative className="size-7 shrink-0 p-0.5" />
+          <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-6">INV {r.slug.toUpperCase()}</Link>
+          <QuickPeek slug={r.slug} />
+        </span>
         <span className="text-base md:text-sm text-muted-foreground tabular-nums">{courierLabel(r.courier_code)} · {r.awb_number} · diterima {when(r.intake_at)}</span>
       </div>
       <p className="text-base md:text-sm font-medium break-words">{parties(r)}</p>
-      <p className="text-base md:text-sm">Kondisi: {COND_LABEL[r.condition] ?? r.condition} · simpan sampai {day(r.storage_deadline_at)}{r.conflict ? <span className="font-medium text-danger"> · status bertentangan</span> : null}</p>
+      <div className="flex flex-wrap items-center gap-2 text-base md:text-sm">
+        <StatusBadge tone={r.condition === "utuh" ? "safe" : "warn"}>Kondisi: {COND_LABEL[r.condition] ?? r.condition}</StatusBadge>
+        <span className="text-muted-foreground tabular-nums">Simpan sampai {day(r.storage_deadline_at)}</span>
+        {r.conflict ? <StatusBadge tone="danger">Status bertentangan</StatusBadge> : null}
+      </div>
       {r.claim_offered ? <DamagedClaim r={r} owner={owner} /> : null}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" disabled={busy} onClick={sendCode}><MessageCircleIcon aria-hidden /> {r.code_issued_at ? "Kirim Ulang Kode Ambil" : "Kirim Kode Ambil"}</Button>
         <Button variant="outline" disabled={busy} aria-expanded={editing} onClick={() => setEditing((x) => !x)}>Ubah Kondisi</Button>
-        {shareUrl ? <a href={shareUrl} target="_blank" rel="noopener noreferrer" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground md:h-10">Buka WhatsApp</a> : null}
+        {shareUrl ? <AnchorButton href={shareUrl} target="_blank" rel="noopener noreferrer">Buka WhatsApp</AnchorButton> : null}
         {share ? (
           <Button
             type="button"

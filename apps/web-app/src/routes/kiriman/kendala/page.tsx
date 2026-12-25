@@ -5,6 +5,7 @@ import { FreshLine } from "../../../components/admin/fresh-line"
 import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../../components/ui/alert-dialog"
+import { CourierLogo } from "../../../components/admin/courier-logo"
 import { LinkButton } from "../../../components/admin/link-button"
 import { Button } from "../../../components/ui/button"
 import { Input } from "../../../components/ui/input"
@@ -37,7 +38,7 @@ const BUCKETS: Array<{ id: Bucket; label: string }> = [
 ]
 const BAND: Record<string, string> = { "48j-4h": "48 jam–4 hari", "5-14h": "5–14 hari", "15-30h": "15–30 hari", ">30h": "> 30 hari" }
 const CLAIM_STATUS: Record<string, string> = { draft: "Draf klaim", submitted: "Diajukan", approved: "Disetujui", rejected: "Ditolak", paid: "Dibayar", expired: "Kedaluwarsa" }
-const TONE: Record<string, string> = { danger: "bg-danger text-white", warn: "bg-warn-bg text-foreground border border-warn", safe: "bg-safe-bg text-foreground border border-safe", muted: "bg-muted text-muted-foreground" }
+const TONE: Record<string, string> = { danger: "bg-danger-bg text-danger border border-danger/30", warn: "bg-warn-bg text-warn border border-warn/30", safe: "bg-safe-bg text-safe border border-safe/30", muted: "bg-slate-100 text-slate-600 border border-slate-200" }
 const kindTitle = (kind: string) => (kind === "isi_kurang" ? "Isi Kurang" : kind === "rusak" ? "Rusak" : "Hilang")
 /** What the owner records about a claim outside a Mengantar ticket, each behind one confirmation. */
 type Decision = "approved" | "rejected" | "paid" | "closed"
@@ -121,7 +122,7 @@ export function Kendala() {
       <FreshLine at={loadedAt} onRefresh={load} />
       <div role="group" aria-label="Jenis kendala" className="flex flex-wrap gap-2">
         {BUCKETS.map((b) => (
-          <button key={b.id} type="button" aria-pressed={bucket === b.id} onClick={() => selectBucket(b.id)} className={`h-11 rounded-lg border px-3.5 text-base transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-9 md:text-sm ${bucket === b.id ? "border-primary bg-primary/10 font-medium text-primary" : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 active:bg-slate-100"}`}>
+          <button key={b.id} type="button" aria-pressed={bucket === b.id} onClick={() => selectBucket(b.id)} className={`h-11 rounded-lg border px-3.5 text-base transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-9 md:text-sm ${bucket === b.id ? "border-primary bg-brand-tint font-medium text-primary" : "border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-950 active:bg-slate-100"}`}>
             {b.label}{d ? <span className={`ml-1 tabular-nums ${d.counts[b.id] > 0 ? "font-semibold text-danger" : bucket === b.id ? "text-primary/80" : "text-muted-foreground"}`}>({d.counts[b.id]})</span> : null}
           </button>
         ))}
@@ -188,6 +189,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <span className="inline-flex items-center gap-1"><Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-0">INV {r.slug.toUpperCase()}</Link><QuickPeek slug={r.slug} /></span>
         <span className="flex flex-wrap items-center gap-2">
+          <CourierLogo code={r.courier} name={courierLabel(r.courier)} decorative className="size-7 shrink-0 p-0.5" />
           <span className="text-base md:text-sm text-muted-foreground tabular-nums">{courierLabel(r.courier)} · {r.awb ?? "—"} · {r.recipient ?? "—"}</span>
           {/* DEC-275, spec 04 §4.7: a Mengantar ticket for this INV, type suggested by the bucket (needs a resi). */}
           {ticket ? (

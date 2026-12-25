@@ -2,14 +2,16 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import { FreshLine } from "../../../components/admin/fresh-line"
 import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
-import { CameraIcon, ChevronDownIcon, ClockIcon, FileTextIcon, ScanLineIcon, TriangleAlertIcon, TruckIcon } from "lucide-react"
+import { CameraIcon, ChevronDownIcon, ClockIcon, FileTextIcon, PackageCheckIcon, ScanLineIcon, TriangleAlertIcon, TruckIcon } from "lucide-react"
+import { CourierLogo } from "../../../components/admin/courier-logo"
+import { AnchorButton } from "../../../components/admin/link-button"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { api, ApiError } from "../../../lib/api"
 import { sanitizePhone } from "../../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
-import { ItemList, Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
+import { Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { PageNav } from "../../../components/admin/pagination"
 import { cutoffText, slotText } from "./slot"
 
@@ -124,58 +126,72 @@ export function PickupQueue() {
       ) : (
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {groups.map((g) => (
-            <Panel as="li" key={g.courier_code} className="flex flex-col gap-2 md:p-4">
-              <p className="flex items-center justify-between gap-2 text-sm font-semibold md:text-base">{COURIER[g.courier_code] ?? g.courier_code}{g.ready ? <span className="text-base md:text-sm font-normal text-muted-foreground tabular-nums">{g.ready} paket · {kg(g.weight_gram)}</span> : null}</p>
+            <Panel as="li" key={g.courier_code} className="flex flex-col gap-2.5 md:p-4">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <CourierLogo code={g.courier_code} name={COURIER[g.courier_code] ?? g.courier_code} decorative className="size-8 shrink-0 p-0.5" />
+                  <p className="truncate text-sm font-semibold md:text-base">{COURIER[g.courier_code] ?? g.courier_code}</p>
+                </div>
+                {g.ready ? (
+                  <StatusBadge tone={g.unpaid ? "warn" : "primary"} className="shrink-0 tabular-nums">{g.ready} paket · {kg(g.weight_gram)}</StatusBadge>
+                ) : (
+                  <StatusBadge tone="warn" className="shrink-0">Tertunda</StatusBadge>
+                )}
+              </div>
               {g.ready ? (
-                <p className="flex items-center gap-2 text-base md:text-sm text-muted-foreground"><TruckIcon aria-hidden className="size-4" /> Kendaraan: {g.vehicle}{g.unpaid ? <span className="font-medium text-warn"> · {g.unpaid} belum dibayar</span> : null}</p>
+                <p className="flex items-center gap-2 text-base md:text-sm text-muted-foreground"><TruckIcon aria-hidden className="size-4 shrink-0" /> Kendaraan: {g.vehicle}{g.unpaid ? <span className="font-medium text-warn"> · {g.unpaid} belum dibayar</span> : null}</p>
               ) : (
                 <p className="text-base md:text-sm font-medium text-warn tabular-nums">Surat Jalan belum selesai: {g.scanned} paket sudah dipindai</p>
               )}
               {g.next_slot_at !== null ? <p className="flex items-start gap-2 text-base md:text-sm text-muted-foreground tabular-nums"><ClockIcon aria-hidden className="mt-1 size-4 shrink-0 md:mt-0.5" /> <span>Jadwal jemput terdekat: {slotText(g.next_slot_at, now)}</span></p> : null}
               {g.pickup_cutoff ? <p className={`text-base md:text-sm tabular-nums ${g.pickup_cutoff.late ? "font-medium text-warn" : "text-muted-foreground"}`}>{cutoffText(g.pickup_cutoff)}</p> : null}
               {g.pickup_failed?.length ? <PickupFailed rows={g.pickup_failed} /> : null}
-              <div><Button disabled={starting !== null} onClick={() => start(g.courier_code)}><ScanLineIcon aria-hidden /> {starting === g.courier_code ? "Membuka…" : g.open_batch ? `Lanjutkan Pindai (${g.scanned})` : "Mulai Pindai"}</Button></div>
+              <div className="mt-auto pt-1"><Button disabled={starting !== null} onClick={() => start(g.courier_code)}><ScanLineIcon aria-hidden /> {starting === g.courier_code ? "Membuka…" : g.open_batch ? `Lanjutkan Pindai (${g.scanned})` : "Mulai Pindai"}</Button></div>
             </Panel>
           ))}
         </ul>
       )}
       {history && history.total > 0 ? (
-        <section aria-labelledby="riwayat-manifest" className="flex flex-col gap-3">
-          <h2 id="riwayat-manifest" className="text-sm font-semibold md:text-base">Riwayat Surat Jalan &amp; Serah Terima ({history.total.toLocaleString("id-ID")})</h2>
-          <ItemList>
+        <SectionCard
+          id="riwayat-manifest"
+          icon={FileTextIcon}
+          title={`Riwayat Surat Jalan & Serah Terima (${history.total.toLocaleString("id-ID")})`}
+          flush
+        >
+          <ul className="divide-y divide-slate-100">
             {history.batches.map((h) => (
-              <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
-                <div className="flex flex-col gap-0.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <Link to="/kiriman/pickup/$batch" params={{ batch: h.id }} className="font-semibold text-primary underline-offset-4 hover:underline">
-                      Surat Jalan {COURIER[h.courier_code] ?? h.courier_code}
-                    </Link>
-                    <StatusBadge tone={h.status === "open" ? "warn" : "safe"}>
-                      {h.status === "open" ? "Sedang dipindai" : h.status === "dropped_at_branch" ? "Diantar ke agen" : "Diserahkan ke kurir"}
-                    </StatusBadge>
+              <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm md:px-5">
+                <div className="flex min-w-0 items-center gap-3">
+                  <CourierLogo code={h.courier_code} name={COURIER[h.courier_code] ?? h.courier_code} decorative className="hidden size-8 shrink-0 p-0.5 sm:inline-flex" />
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link to="/kiriman/pickup/$batch" params={{ batch: h.id }} className="inline-flex min-h-11 items-center font-semibold text-primary underline-offset-4 hover:underline md:min-h-0">
+                        Surat Jalan {COURIER[h.courier_code] ?? h.courier_code}
+                      </Link>
+                      <StatusBadge tone={h.status === "open" ? "warn" : "safe"}>
+                        {h.status === "open" ? "Sedang dipindai" : h.status === "dropped_at_branch" ? "Diantar ke agen" : "Diserahkan ke kurir"}
+                      </StatusBadge>
+                    </div>
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {h.scanned_count} paket{undoneText(h.undone_count)}{h.driver_name ? ` · Kurir: ${h.driver_name}` : ""} · {whenPickup(h.handed_over_at ?? h.created_at)} WIB
+                    </span>
                   </div>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    {h.scanned_count} paket{undoneText(h.undone_count)}{h.driver_name ? ` · Kurir: ${h.driver_name}` : ""} · {whenPickup(h.handed_over_at ?? h.created_at)} WIB
-                  </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   <HandoverProof b={h} />
                   {h.status !== "open" ? (
-                    <a
-                      href={`/api/app/pickup/${h.id}/surat-jalan.pdf`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex h-11 md:h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-sm md:text-xs font-medium text-slate-800 hover:bg-slate-50"
-                    >
-                      <FileTextIcon aria-hidden className="size-3.5" /> Surat Jalan PDF
-                    </a>
+                    <AnchorButton variant="outline" size="sm" href={`/api/app/pickup/${h.id}/surat-jalan.pdf`} target="_blank" rel="noopener noreferrer">
+                      <FileTextIcon aria-hidden /> Surat Jalan PDF
+                    </AnchorButton>
                   ) : null}
                 </div>
               </li>
             ))}
-          </ItemList>
-          <PageNav page={history.page} totalPages={history.totalPages} total={history.total} pageSize={history.pageSize} onPageChange={setHistPage} itemLabel="surat jalan" />
-        </section>
+          </ul>
+          <div className="border-t border-slate-100 px-4 py-3 md:px-5">
+            <PageNav page={history.page} totalPages={history.totalPages} total={history.total} pageSize={history.pageSize} onPageChange={setHistPage} itemLabel="surat jalan" />
+          </div>
+        </SectionCard>
       ) : null}
     </div>
   )
@@ -280,7 +296,7 @@ export function ManifestPage() {
         description={open ? `${b.scanned_count} paket dipindai` : `Diserahkan · ${b.scanned_count} paket${undoneText(b.undone_count)}${b.driver_name ? ` · Kurir: ${b.driver_name}` : ""}${handedTime ? ` · ${handedTime} WIB` : ""}`}
       >
         {!open ? <HandoverProof b={b} /> : null}
-        {!open ? <a href={`/api/app/pickup/${b.id}/surat-jalan.pdf`} target="_blank" rel="noopener" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground md:h-9">Cetak Surat Jalan</a> : null}
+        {!open ? <AnchorButton href={`/api/app/pickup/${b.id}/surat-jalan.pdf`} target="_blank" rel="noopener">Cetak Surat Jalan</AnchorButton> : null}
       </PageTitle>
       {open ? (
         <Panel as="form" onSubmit={scan} className="mb-4 flex flex-wrap items-end gap-2 md:p-4">
@@ -301,7 +317,7 @@ export function ManifestPage() {
         )
       ) : null}
       <div className="grid gap-4 md:gap-5 lg:grid-cols-2">
-        <SectionCard id="dipindai" title={<>Dipindai ({b.items.length})</>}>
+        <SectionCard id="dipindai" icon={PackageCheckIcon} title={<>Dipindai ({b.items.length})</>}>
           {b.items.length === 0 ? <p className="text-base md:text-sm text-muted-foreground">Belum ada paket.</p> : (
             <ul className="divide-y">
               {b.items.map((i) => (
@@ -320,7 +336,7 @@ export function ManifestPage() {
           )}
         </SectionCard>
         {open ? (
-          <SectionCard id="belum" title={<>Belum dipindai ({b.missing.length})</>}>
+          <SectionCard id="belum" icon={ClockIcon} title={<>Belum dipindai ({b.missing.length})</>}>
             {b.missing.length === 0 ? <p className="text-base md:text-sm text-muted-foreground">Semua paket {name} sudah dipindai.</p> : (
               <ul className="divide-y">
                 {b.missing.map((i) => <li key={i.slug} className="py-2 text-base md:text-sm tabular-nums">{i.awb} · INV {i.slug.toUpperCase()}{i.recipient ? <span className="text-muted-foreground"> · {i.recipient}</span> : null}</li>)}
@@ -433,7 +449,7 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
         <p className="text-base md:text-sm font-medium">Atau tanda tangan di kertas</p>
         <p className="text-base md:text-sm text-muted-foreground">Cetak Surat Jalan setelah semua paket dipindai, minta kurir tanda tangan, lalu foto lembarnya.</p>
         <div className="flex flex-wrap gap-2">
-          <a href={`/api/app/pickup/${batchId}/surat-jalan.pdf`} target="_blank" rel="noopener" className="inline-flex h-11 items-center gap-2 rounded-lg border px-4 text-base md:h-9 md:text-sm font-medium"><FileTextIcon aria-hidden className="size-4" /> Cetak untuk Ditandatangani</a>
+          <AnchorButton variant="outline" href={`/api/app/pickup/${batchId}/surat-jalan.pdf`} target="_blank" rel="noopener"><FileTextIcon aria-hidden /> Cetak untuk Ditandatangani</AnchorButton>
           <label className="inline-flex h-11 max-w-full cursor-pointer items-center gap-2 rounded-lg border px-4 text-base md:h-9 md:text-sm font-medium focus-within:ring-2 focus-within:ring-ring">
             <CameraIcon aria-hidden className="size-4 shrink-0" /> <span className="truncate">{uploading ? "Mengunggah foto…" : photo ? `Foto: ${photo.name}` : "Foto Surat Jalan"}</span>
             <input type="file" accept="image/*" capture="environment" className="sr-only" disabled={uploading || pending} onChange={pick} />

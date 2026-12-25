@@ -557,7 +557,7 @@ export function CourierResults({
                             "grid grid-cols-[minmax(min(11rem,58%),1fr)_minmax(0,auto)] items-center gap-x-3 gap-y-1 rounded-lg border px-3 py-2 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50 @3xl:min-h-14 @3xl:gap-y-1.5 @3xl:py-2.5",
                             cols,
                             selectable && "cursor-pointer hover:border-slate-300 hover:bg-slate-50/70",
-                            checked ? "border-primary bg-accent/60 hover:border-primary hover:bg-accent/60" : "border-slate-200 bg-white",
+                            checked ? "border-primary bg-brand-tint/70 hover:border-primary hover:bg-brand-tint/70" : "border-slate-200 bg-white",
                             !c.available && "bg-slate-50/60",
                           )}
                         >

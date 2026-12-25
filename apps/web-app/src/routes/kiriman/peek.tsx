@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
 import { ArrowUpRightIcon } from "lucide-react"
+import { CourierLogo } from "../../components/admin/courier-logo"
 import { EventIcon, TIMELINE_ROW } from "../../components/admin/event-icon"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "../../components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../../components/ui/tabs"
@@ -120,8 +121,13 @@ export function KirimanPeek({ slug, onClose, returnFocus, linkState }: { slug: s
                     ) : "Belum tercatat"}
                   </Row>
                   <Row label="Kurir & resi">
-                    {courierLabel(s.courier_code)}{ready.quote?.service_code && ready.quote.service_code.toLowerCase() !== s.courier_code.toLowerCase() ? ` · ${ready.quote.service_code}` : ""}
-                    <span className="block font-mono text-muted-foreground tabular-nums">{s.awb_number ?? "Resi belum terbit"}</span>
+                    <span className="inline-flex items-center justify-end gap-2">
+                      <CourierLogo code={s.courier_code} name={courierLabel(s.courier_code)} decorative className="size-7 shrink-0 p-0.5" />
+                      <span>
+                        {courierLabel(s.courier_code)}{ready.quote?.service_code && ready.quote.service_code.toLowerCase() !== s.courier_code.toLowerCase() ? ` · ${ready.quote.service_code}` : ""}
+                        <span className="block font-mono text-muted-foreground tabular-nums">{s.awb_number ?? "Resi belum terbit"}</span>
+                      </span>
+                    </span>
                   </Row>
                   {ready.quote ? <Row label="Berat ditagih"><span className="tabular-nums">{(billedGram(ready.quote) / 1000).toLocaleString("id-ID")} kg</span></Row> : null}
                   <Row label="Pembayaran loket"><Payment r={{ counter_payment_status: s.counter_payment_status, counter_payment_method: s.counter_payment_method ?? null }} /></Row>

@@ -18,7 +18,7 @@ import { rp } from "../../kasir/quote-panel"
 import { RecentInvNote } from "../recent-inv"
 import { BATCH_STATE, type BulkRow, type BulkView } from "./shared"
 import { BalanceAdvice } from "../../../components/balance-advice"
-import { CheckboxField, ChoiceGroup, Panel, ItemList } from "../../../components/admin/page"
+import { CheckboxField, ChoiceGroup, Panel, ItemList, StatusBadge, type StatusTone } from "../../../components/admin/page"
 
 // `/kiriman/massal/:batch` (visual 07, spec 03 §1.3 steps 3–6): tabs `Siap` / `Perlu Diperbaiki` with inline fix →
 // totals → `Buat n Kiriman` → dispatch progress → one payment for the batch → `Cetak Semua` (≤ 50 per PDF).
@@ -102,16 +102,23 @@ const codFeePayer = (mode: string) => (mode === "sender_bears_fee" ? "Ditanggung
 
 function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
   const t = v.totals
-  const item = (label: string, value: number) => (
-    <div className="flex flex-col"><dt className="text-base md:text-sm text-muted-foreground">{label}</dt><dd className="text-sm font-semibold whitespace-nowrap md:text-base tabular-nums">{rp(value)}</dd></div>
+  const hasCod = v.rows.some((r) => r.cod_goods_idr > 0)
+  const item = (label: string, value: number, highlight = false) => (
+    <div className={highlight ? "flex flex-col rounded-lg bg-brand-tint px-3 py-2" : "flex flex-col py-1"}>
+      <dt className={`text-xs font-medium ${highlight ? "text-primary" : "text-muted-foreground"}`}>{label}</dt>
+      <dd className={`text-base font-bold whitespace-nowrap tabular-nums md:text-lg ${highlight ? "text-primary" : "text-slate-950"}`}>{rp(value)}</dd>
+    </div>
   )
   return (
-    <Panel as="dl" className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-5">
-      {item("Total tagihan loket", t.due)}
+    <Panel as="dl" className="grid grid-cols-2 items-center gap-3 sm:grid-cols-3 lg:grid-cols-5">
+      {item("Total tagihan loket", t.due, true)}
       {item("Ongkir", t.ongkir)}
       {item("COD ditagih", t.codCollected)}
-      {v.rows.some((r) => r.cod_goods_idr > 0) ? (
-        <div className="flex flex-col"><dt className="text-base md:text-sm text-muted-foreground">Biaya COD</dt><dd className="text-sm font-semibold md:text-base">{codFeePayer(v.batch.cod_fee_mode)}</dd></div>
+      {hasCod ? (
+        <div className="flex flex-col py-1">
+          <dt className="text-xs font-medium text-muted-foreground">Biaya COD</dt>
+          <dd className="text-sm font-semibold text-slate-950 md:text-base">{codFeePayer(v.batch.cod_fee_mode)}</dd>
+        </div>
       ) : null}
       {item("Hak pengirim", t.senderPayable)}
       {owner && t.estimated_margin_idr !== undefined ? item("Perkiraan laba", t.estimated_margin_idr) : null}
@@ -245,6 +252,15 @@ const rowReason = (r: BulkRow, running: boolean) => (r.cause === "in_progress" |
 const WAITING = ["balance", "awb_pending", "unknown", "not_issued", "busy"]
 const rowLabel = (r: BulkRow, running: boolean) => (queued(r, running) ? DISPATCH_LABEL.draft : r.cause === "awb_pending" ? "Menunggu nomor resi" : r.cause === "unknown" && r.dispatch_state === "provider_unpaid_hold" ? "Diperiksa" : DISPATCH_LABEL[r.dispatch_state ?? ""] ?? "Diperiksa")
 
+const rowTone = (r: BulkRow, running: boolean): StatusTone =>
+  r.awb_number || r.dispatch_state === "issued"
+    ? "safe"
+    : r.dispatch_state === "failed" && !queued(r, running)
+      ? "danger"
+      : r.dispatch_state === "provider_unpaid_hold" || r.dispatch_state === "reconciliation_needed" || r.cause === "awb_pending"
+        ? "warn"
+        : "muted"
+
 function CreatedList({ rows, running }: { rows: BulkRow[]; running: boolean }) {
   return (
     <ItemList className="mt-5">
@@ -254,7 +270,11 @@ function CreatedList({ rows, running }: { rows: BulkRow[]; running: boolean }) {
             <Link to="/kiriman/$slug" params={{ slug: r.shipment_slug! }} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.shipment_slug!.toUpperCase()}</Link> · {r.recipient_name} · {r.area_label}
           </span>
           <span className="tabular-nums">
-            {r.awb_number ? <span className="font-medium">{r.awb_number}</span> : <span className={r.dispatch_state === "failed" && !queued(r, running) ? "font-medium text-danger" : "text-muted-foreground"}>{rowLabel(r, running)}</span>}
+            {r.awb_number ? (
+              <StatusBadge tone="safe"><span className="font-mono">{r.awb_number}</span></StatusBadge>
+            ) : (
+              <StatusBadge tone={rowTone(r, running)}>{rowLabel(r, running)}</StatusBadge>
+            )}
           </span>
           {rowReason(r, running) ? <p className={`basis-full ${WAITING.includes(r.cause ?? "") ? "text-muted-foreground" : "text-danger"}`}>{rowReason(r, running)}</p> : null}
         </li>

@@ -76,9 +76,8 @@ function DnsTable({ rows }: { rows: DnsRow[] }) {
           <TableHeader>
             <TableRow className="hover:bg-transparent">
               <TableHead className="w-20">Tipe</TableHead>
-              <TableHead>Nama</TableHead>
+              <TableHead className="w-[38%]">Nama</TableHead>
               <TableHead>Isi</TableHead>
-              <TableHead className="w-16 text-right"><span className="sr-only">Salin</span></TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -86,7 +85,10 @@ function DnsTable({ rows }: { rows: DnsRow[] }) {
               <TableRow key={`${r.type}${r.name}`} className="align-top hover:bg-transparent">
                 <TableCell><span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-700">{r.type}</span></TableCell>
                 <TableCell className="whitespace-normal"><span className="flex items-start gap-1"><code className="min-w-0 flex-1 pt-1.5 font-mono text-xs break-all">{r.name}</code><Copy text={r.name} /></span></TableCell>
-                <TableCell className="whitespace-normal" colSpan={2}><span className="flex items-start gap-1"><code className="min-w-0 flex-1 pt-1.5 font-mono text-xs break-all">{r.value}</code><Copy text={r.value} /></span>{r.why ? <span className="mt-1 block text-xs text-muted-foreground">{r.why}</span> : null}</TableCell>
+                <TableCell className="whitespace-normal">
+                  <span className="flex items-start gap-1"><code className="min-w-0 flex-1 pt-1.5 font-mono text-xs break-all">{r.value}</code><Copy text={r.value} /></span>
+                  {r.why ? <span className="mt-1.5 block rounded-md bg-warn-bg/60 px-2 py-1 text-xs text-slate-800">{r.why}</span> : null}
+                </TableCell>
               </TableRow>
             ))}
           </TableBody>

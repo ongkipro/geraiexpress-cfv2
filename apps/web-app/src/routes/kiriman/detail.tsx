@@ -159,7 +159,10 @@ function Summary({ d, owner }: { d: Detail; owner: boolean }) {
             {s.cod_fee_mode !== "dfod" ? <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Cair ke pengirim</dt><dd>{rp(s.sender_cod_payable_idr)}</dd></div> : null}
           </>
         ) : null}
-        <div className="flex justify-between gap-3 border-t pt-2 text-sm font-semibold md:text-base"><dt>Bayar di loket</dt><dd>{rp(s.counter_due_idr)}</dd></div>
+        <div className="mt-1 flex items-baseline justify-between gap-3 rounded-lg bg-brand-tint px-3 py-2.5 text-primary">
+          <dt className="text-sm font-semibold">Bayar di loket</dt>
+          <dd className="text-lg font-bold tabular-nums md:text-xl">{rp(s.counter_due_idr)}</dd>
+        </div>
         {owner && typeof s.estimated_profit_idr === "number" ? <div className="flex justify-between gap-3 text-muted-foreground"><dt>Estimasi laba</dt><dd>{rp(s.estimated_profit_idr)}</dd></div> : null}
       </dl>
     </SectionCard>
@@ -240,7 +243,7 @@ export function PartyPicker({
       <ul className="flex flex-col divide-y divide-slate-100 overflow-hidden rounded-lg border border-slate-200 bg-white" aria-label={`Pilihan ${label.toLowerCase()}`}>
         {items.map((c) => (
           <li key={c.id}>
-            <button type="button" aria-pressed={value?.id === c.id} onClick={() => onPick(c)} className={`flex min-h-11 w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-base transition-colors md:text-sm ${value?.id === c.id ? "bg-primary/10 font-medium" : "hover:bg-slate-50"}`}>
+            <button type="button" aria-pressed={value?.id === c.id} onClick={() => onPick(c)} className={`flex min-h-11 w-full flex-col items-start gap-0.5 px-3 py-2 text-left text-base transition-colors md:text-sm ${value?.id === c.id ? "bg-brand-tint font-medium text-primary" : "hover:bg-slate-50"}`}>
               <span className="w-full truncate font-medium text-slate-900">{c.display_brand_name ?? c.true_name ?? c.name}</span>
               {/* One line (the loading row reserves its height): only the area name gives way, never the postcode or the WA status. */}
               <span className="flex w-full min-w-0 text-xs whitespace-pre text-muted-foreground tabular-nums">
@@ -406,7 +409,7 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
         <SectionCard id="bayar" icon={BanknoteIcon} title="Pembayaran loket">
           <div className="flex flex-col gap-3">
           {alreadyPaid ? (
-            <p role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm font-medium text-emerald-800">Pembayaran {rp(due)} sudah tercatat lunas. {expired ? "Tidak perlu ditagih lagi: hitung ulang ongkir dulu, lalu terbitkan resi." : "Tekan tombol di bawah untuk menerbitkan resi."}</p>
+            <p role="status" className="rounded-lg border border-safe/30 bg-safe-bg px-3 py-2 text-sm font-medium text-safe">Pembayaran {rp(due)} sudah tercatat lunas. {expired ? "Tidak perlu ditagih lagi: hitung ulang ongkir dulu, lalu terbitkan resi." : "Tekan tombol di bawah untuk menerbitkan resi."}</p>
           ) : s.counter_payment_status === "not_required" ? (
             <p className="text-base md:text-sm text-muted-foreground">Tidak ada yang dibayar di loket.</p>
           ) : (
@@ -1014,42 +1017,42 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               {owner && w.hints.sandboxTools ? <SimulateStatus slug={s.slug} reload={reload} /> : null}
             </>
           ) : s.dispatch_state === "provider_unpaid_hold" ? (
-            <>
-              <p className="text-sm font-semibold md:text-base text-warn">{d.cause === "balance" ? STATE_LABEL.provider_unpaid_hold : d.cause === "awb_pending" ? "Menunggu nomor resi" : STATE_LABEL.reconciliation_needed}</p>
+            <div className="flex flex-col gap-3 rounded-lg border border-warn/35 bg-warn-bg/45 p-3.5">
+              <p className="flex items-center gap-2 text-sm font-semibold text-warn md:text-base"><AlertTriangleIcon aria-hidden className="size-4 shrink-0" /> {d.cause === "balance" ? STATE_LABEL.provider_unpaid_hold : d.cause === "awb_pending" ? "Menunggu nomor resi" : STATE_LABEL.reconciliation_needed}</p>
               <p className="text-base md:text-sm">{d.cause === "balance" && !owner ? "Beri tahu pemilik gerai. " : ""}{d.cause_message} Label belum bisa dicetak.</p>
               {d.cause === "balance" ? <BalanceAdvice held owner={owner} sufficient={d.preflight?.balance_sufficient} balance={d.preflight} debitIdr={d.preflight?.estimated_debit_idr} /> : null}
               {/* A COD order has nothing to pay: the next automatic check moves it on. */}
               {s.cod_fee_mode !== "none" ? <div><Button variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button></div> : <div><Button onClick={() => act(() => api(`/shipments/${s.slug}/pay-unpaid`, { body: {} }), "Pembayaran ke Mengantar berhasil dan resi diterbitkan.")} disabled={pending}>{pending ? "Memproses…" : d.cause === "balance" ? "Bayar ke Mengantar & Terbitkan Resi" : "Periksa Lagi ke Mengantar"}</Button></div>}
-            </>
+            </div>
           ) : s.dispatch_state === "cancel_in_flight" ? (
-            <>
-              <p className="text-sm font-semibold md:text-base text-warn">{STATE_LABEL.cancel_in_flight}</p>
+            <div className="flex flex-col gap-3 rounded-lg border border-warn/35 bg-warn-bg/45 p-3.5">
+              <p className="flex items-center gap-2 text-sm font-semibold text-warn md:text-base"><ClockIcon aria-hidden className="size-4 shrink-0" /> {STATE_LABEL.cancel_in_flight}</p>
               <p className="text-base md:text-sm">Pembatalan sedang diproses di Mengantar. <strong>Jangan serahkan paket ini ke kurir dulu.</strong> Tunggu sebentar, lalu muat ulang.</p>
               <div>
                 <Button variant="outline" onClick={reload} disabled={pending}><RefreshCwIcon aria-hidden /> Muat Ulang Status</Button>
               </div>
-            </>
+            </div>
           ) : s.dispatch_state === "cancel_unknown" ? (
             // No separate check here: Mengantar's answer is read only by the cancellation itself (`CancelSection` below).
-            <>
-              <p className="text-sm font-semibold md:text-base text-warn">{STATE_LABEL.cancel_unknown}</p>
+            <div className="flex flex-col gap-2 rounded-lg border border-warn/35 bg-warn-bg/45 p-3.5">
+              <p className="flex items-center gap-2 text-sm font-semibold text-warn md:text-base"><AlertTriangleIcon aria-hidden className="size-4 shrink-0" /> {STATE_LABEL.cancel_unknown}</p>
               <p className="text-base md:text-sm">Mengantar belum memastikan apakah kiriman ini sudah batal. <strong>Jangan serahkan paket ini ke kurir dulu.</strong></p>
-            </>
+            </div>
           ) : s.dispatch_state === "reconciliation_needed" ? (
-            <>
-              <p className="text-sm font-semibold md:text-base text-warn">{STATE_LABEL.reconciliation_needed}</p>
+            <div className="flex flex-col gap-3 rounded-lg border border-warn/35 bg-warn-bg/45 p-3.5">
+              <p className="flex items-center gap-2 text-sm font-semibold text-warn md:text-base"><ClockIcon aria-hidden className="size-4 shrink-0" /> {STATE_LABEL.reconciliation_needed}</p>
               <p className="text-base md:text-sm text-muted-foreground">Status kiriman di Mengantar perlu dipastikan ulang agar tidak terjadi pengiriman ganda.</p>
               <div>
                 <Button onClick={reconcile} disabled={pending}>
                   <RefreshCwIcon aria-hidden className={pending ? "animate-spin" : ""} /> {pending ? "Memeriksa…" : "Periksa Status ke Mengantar"}
                 </Button>
               </div>
-            </>
+            </div>
           ) : refusedByCourier(s) ? (
-            <>
-              <p className="text-sm font-semibold md:text-base text-danger">{STATE_LABEL.failed}</p>
+            <div className="flex flex-col gap-2 rounded-lg border border-danger/35 bg-danger-bg/50 p-3.5">
+              <p className="flex items-center gap-2 text-sm font-semibold text-danger md:text-base"><AlertTriangleIcon aria-hidden className="size-4 shrink-0" /> {STATE_LABEL.failed}</p>
               <p className="text-base md:text-sm">{s.dispatch_error ?? "Kurir menolak kiriman ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain."}</p>
-            </>
+            </div>
           ) : (
             <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
           )}

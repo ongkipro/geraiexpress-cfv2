@@ -130,7 +130,8 @@ test("Kiriman Satuan: ukuran setengah terisi, berat ditagih, dan catatan nilai b
   await expect(page.locator("#kurir-JT-info")).toContainText("tagih 2 kg", { timeout: 15_000 })
   await expect(page.getByText(/Data paket berubah/)).toHaveCount(0, { timeout: 15_000 })
   await jt.click()
-  await expect(page.getByText(/ke Tebet Barat.* · 2 kg/)).toBeVisible()
+  await expect(page.getByText(/ke Tebet Barat/)).toBeVisible()
+  await expect(page.getByText(/Berat tagih 2 kg/)).toBeVisible()
   await page.screenshot({ path: test.info().outputPath("berat-ditagih.png"), fullPage: true })
 
   await page.getByLabel("Nilai barang", { exact: true }).fill("750000")

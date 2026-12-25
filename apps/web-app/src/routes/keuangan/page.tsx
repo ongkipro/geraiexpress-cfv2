@@ -265,11 +265,23 @@ function OwedList({ page, onPage }: Pick<ListProps, "page" | "onPage">) {
           footer={<PageNav page={d.page} totalPages={d.totalPages} total={d.total} pageSize={d.pageSize} onPageChange={onPage} itemLabel="INV" loading={stale} />}
           columns={[
             { key: "inv", header: "INV", cell: (r) => <InvLink slug={r.slug} /> },
-            { key: "pengirim", header: "Pengirim", cell: who, wrap: true },
+            {
+              key: "pengirim",
+              header: "Pengirim",
+              wrap: true,
+              cell: (r) => (
+                <>
+                  <span>{who(r)}</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground tabular-nums lg:hidden">
+                    COD Mengantar: {cod(r).toLowerCase()} · Sudah dibayar {rp(r.paid_idr)}
+                  </span>
+                </>
+              ),
+            },
             { key: "status", header: "Status", cell: (r) => <>{statusLabel(r.status)}{r.blocked ? <span className="mt-1 block">{check(r)}</span> : null}</> },
-            { key: "cair", header: "COD Mengantar", cell: cod },
+            { key: "cair", header: "COD Mengantar", wide: true, cell: cod },
             { key: "hak", header: "Hak pengirim", align: "right", cell: (r) => rp(r.payable_idr) },
-            { key: "dibayar", header: "Sudah dibayar", align: "right", cell: (r) => rp(r.paid_idr) },
+            { key: "dibayar", header: "Sudah dibayar", align: "right", wide: true, cell: (r) => rp(r.paid_idr) },
             { key: "sisa", header: "Sisa", align: "right", cell: (r) => <span className="font-medium">{rp(r.remaining_idr)}</span> },
           ]}
           mobile={(r) => (
@@ -359,7 +371,7 @@ function Mutations({ qs: periodQs, page, onPage, periodLabel, jenis }: ListProps
           columns={[
             { key: "waktu", header: "Waktu", cell: (m) => <span className="tabular-nums">{when(m.provider_created_at)}</span> },
             { key: "jenis", header: "Jenis", cell: (m) => <span className="font-medium">{m.type_label}</span> },
-            { key: "ref", header: "Referensi", cell: (m) => <span className="tabular-nums">{m.inv_number ?? m.invoice_id}{invs(m) ? <span className="block max-w-56 text-xs whitespace-normal text-muted-foreground">{invs(m)}</span> : null}<span className="block text-xs">{toggle(m)}</span></span> },
+            { key: "ref", header: "Referensi", wrap: true, cell: (m) => <span className="tabular-nums">{m.inv_number ?? m.invoice_id}{invs(m) ? <span className="block max-w-56 text-xs whitespace-normal text-muted-foreground">{invs(m)}</span> : null}<span className="block text-xs">{toggle(m)}</span></span> },
             { key: "status", header: "Status", cell: (m) => <><StatusBadge tone={m.status === "statusFailed" ? "danger" : !m.settled ? "muted" : unmatched(m) ? "warn" : "safe"}>{m.settled && unmatched(m) ? "Belum cocok semua" : m.status_label}</StatusBadge>{noEffect(m) ? <span className="mt-1 block text-xs text-muted-foreground">tidak mengubah saldo</span> : null}</> },
             { key: "jumlah", header: "Jumlah", align: "right", cell: (m) => <Amount v={m.amount_idr} settled={m.settled} /> },
             { key: "saldo", header: "Saldo", align: "right", wide: true, cell: (m) => (m.balance_amount_idr === null ? "—" : rp(m.balance_amount_idr)) },
@@ -472,7 +484,33 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
   const count = (n: number) => (n ? n.toLocaleString("id-ID") : <span className="text-muted-foreground">—</span>)
   // Deposit is no longer a payment method; it shows only where old receipts still carry it.
   const methods = METHODS.filter(([m]) => m !== "deposit" || d.people.some((p) => p.paid.deposit.count))
-  const who = (p: Person) => <span className="font-medium">{p.name}{p.role ? <span className="block text-xs font-normal text-muted-foreground">{ROLE_LABEL[p.role]}</span> : null}</span>
+  const who = (p: Person) => (
+    <span className="font-medium">
+      {p.name}
+      {p.role ? <span className="block text-xs font-normal text-muted-foreground">{ROLE_LABEL[p.role]}</span> : null}
+    </span>
+  )
+  const whoTable = (p: Person) => {
+    const hasExtra = Boolean(p.payouts.count || p.payoutVoids.count || p.voids.count || p.cancelled)
+    return (
+      <>
+        {who(p)}
+        {hasExtra ? (
+          <div className="mt-1 flex flex-col gap-0.5 text-xs font-normal text-muted-foreground tabular-nums lg:hidden">
+            {p.payouts.count || p.payoutVoids.count ? (
+              <span>
+                <span>COD dibayar ke pengirim</span>
+                {p.payouts.count ? `: ${rp(p.payouts.idr)}` : ""}
+                {p.payoutVoids.count ? <> · <span>{p.payoutVoids.count} kali dibatalkan</span></> : null}
+              </span>
+            ) : null}
+            {p.voids.count ? <span>Bayar dibatalkan: {rp(p.voids.idr)}</span> : null}
+            {p.cancelled ? <span>{p.cancelled} INV dibatalkan</span> : null}
+          </div>
+        ) : null}
+      </>
+    )
+  }
   const paysOut = d.people.some((p) => p.payouts.count || p.payoutVoids.count)
   const what = (v: Void) => (v.kind === "cancel" ? "INV dibatalkan" : v.kind === "void_sender_payout" ? "Pencairan COD dibatalkan" : `Pembayaran${v.method ? ` ${METHOD_LABEL[v.method] ?? ""}` : ""} dibatalkan`)
   return (
@@ -485,12 +523,12 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
           rowKey={(p) => p.key}
           empty={<EmptyState icon={UsersIcon} title="Belum ada aktivitas" body={`Tidak ada INV, pembayaran, pencairan COD, atau pembatalan yang tercatat pada ${periodLabel}.`} />}
           columns={[
-            { key: "nama", header: "Nama", cell: who, wrap: true },
+            { key: "nama", header: "Nama", cell: whoTable, wrap: true },
             { key: "inv", header: "INV dibuat", align: "right", cell: (p) => count(p.inv) },
             ...methods.map(([m, label]) => ({ key: m, header: label, align: "right" as const, cell: (p: Person) => sum(p.paid[m]) })),
-            ...(paysOut ? [{ key: "cair", header: "COD dibayar ke pengirim", align: "right" as const, cell: (p: Person) => <>{sum(p.payouts)}{p.payoutVoids.count ? <span className="block text-xs text-muted-foreground">{p.payoutVoids.count} kali dibatalkan</span> : null}</> }] : []),
-            { key: "void", header: "Bayar dibatalkan", align: "right", cell: (p) => sum(p.voids) },
-            { key: "batal", header: "INV dibatalkan", align: "right", cell: (p) => count(p.cancelled) },
+            ...(paysOut ? [{ key: "cair", header: "COD dibayar ke pengirim", align: "right" as const, wide: true, cell: (p: Person) => <>{sum(p.payouts)}{p.payoutVoids.count ? <span className="block text-xs text-muted-foreground">{p.payoutVoids.count} kali dibatalkan</span> : null}</> }] : []),
+            { key: "void", header: "Bayar dibatalkan", align: "right", wide: true, cell: (p) => sum(p.voids) },
+            { key: "batal", header: "INV dibatalkan", align: "right", wide: true, cell: (p) => count(p.cancelled) },
           ]}
           mobile={(p) => (
             <div className="flex flex-col gap-2 text-base">
@@ -520,9 +558,19 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
             columns={[
               { key: "waktu", header: "Waktu", cell: (v) => <span className="tabular-nums">{when(v.at)}</span> },
               { key: "inv", header: "INV", cell: (v) => <InvLink slug={v.slug} /> },
-              { key: "jenis", header: "Jenis", cell: what },
-              { key: "oleh", header: "Oleh", cell: (v) => v.name, wrap: true },
-              { key: "alasan", header: "Alasan", cell: (v) => v.reason ?? "—", wrap: true },
+              { key: "jenis", header: "Jenis", wrap: true, cell: what },
+              {
+                key: "oleh",
+                header: "Oleh",
+                wrap: true,
+                cell: (v) => (
+                  <>
+                    <span>{v.name}</span>
+                    {v.reason ? <span className="mt-0.5 block text-xs text-muted-foreground lg:hidden">{v.reason}</span> : null}
+                  </>
+                ),
+              },
+              { key: "alasan", header: "Alasan", wide: true, cell: (v) => v.reason ?? "—", wrap: true },
               { key: "jumlah", header: "Jumlah", align: "right", cell: (v) => (v.amount_idr === null ? "—" : rp(v.amount_idr)) },
             ]}
             mobile={(v) => (
@@ -556,14 +604,24 @@ function AccessLog({ qs }: { qs: string }) {
           caption="Cetak ulang dan buka data pengirim"
           rows={d.items}
           rowKey={(x) => x.id}
-          empty={<p className="px-4 py-6 text-base text-muted-foreground md:px-6 md:text-sm">Belum ada cetak ulang atau pembukaan data pengirim pada periode ini.</p>}
+          empty={<EmptyState icon={PrinterIcon} title="Belum ada catatan" body="Belum ada cetak ulang atau pembukaan data pengirim pada periode ini." />}
           footer={d.totalPages > 1 ? <PageNav page={d.page} totalPages={d.totalPages} total={d.total} pageSize={d.pageSize} onPageChange={setPage} itemLabel="catatan" loading={stale} /> : null}
           columns={[
             { key: "waktu", header: "Waktu", cell: (x) => <span className="tabular-nums">{when(x.at)}</span> },
-            { key: "anggota", header: "Anggota", cell: (x) => x.name, wrap: true },
+            {
+              key: "anggota",
+              header: "Anggota",
+              wrap: true,
+              cell: (x) => (
+                <>
+                  <span>{x.name}</span>
+                  {x.reason ? <span className="mt-0.5 block text-xs text-muted-foreground lg:hidden">{x.reason}</span> : null}
+                </>
+              ),
+            },
             { key: "kiriman", header: "Kiriman", cell: (x) => <InvLink slug={x.slug} /> },
-            { key: "tindakan", header: "Tindakan", cell: (x) => ACCESS_LABEL[x.action] },
-            { key: "alasan", header: "Alasan", cell: (x) => x.reason ?? "-", wrap: true },
+            { key: "tindakan", header: "Tindakan", wrap: true, cell: (x) => ACCESS_LABEL[x.action] },
+            { key: "alasan", header: "Alasan", wide: true, cell: (x) => x.reason ?? "-", wrap: true },
           ]}
           mobile={(x) => (
             <div className="flex flex-col gap-1 text-base">

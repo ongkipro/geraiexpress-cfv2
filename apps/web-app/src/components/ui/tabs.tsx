@@ -1,3 +1,4 @@
+import { useCallback, useEffect, useRef } from "react"
 import { Tabs as TabsPrimitive } from "@base-ui/react/tabs"
 import { cva, type VariantProps } from "class-variance-authority"
 import { cn } from "cn"
@@ -35,13 +36,58 @@ const tabsListVariants = cva(
   }
 )
 
+function centerActiveTab(list: HTMLElement | null) {
+  if (!list) return
+  const active = list.querySelector<HTMLElement>('[aria-selected="true"], [data-active]')
+  if (!active) return
+  const parent = list.parentElement
+  const scroller =
+    list.scrollWidth > list.clientWidth + 1
+      ? list
+      : parent && parent.scrollWidth > parent.clientWidth + 1
+        ? parent
+        : null
+  if (!scroller) return
+  const sRect = scroller.getBoundingClientRect()
+  const aRect = active.getBoundingClientRect()
+  scroller.scrollLeft += aRect.left + aRect.width / 2 - (sRect.left + sRect.width / 2)
+}
+
 function TabsList({
   className,
   variant = "default",
+  ref,
   ...props
 }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
+  const localRef = useRef<HTMLDivElement | null>(null)
+  const setRefs = useCallback(
+    (node: HTMLDivElement | null) => {
+      localRef.current = node
+      if (typeof ref === "function") ref(node)
+      else if (ref && "current" in ref) (ref as { current: HTMLDivElement | null }).current = node
+    },
+    [ref]
+  )
+
+  useEffect(() => {
+    const el = localRef.current
+    if (!el) return
+    const run = () => centerActiveTab(el)
+    run()
+    const raf = requestAnimationFrame(run)
+    const mo = new MutationObserver(run)
+    mo.observe(el, { attributes: true, subtree: true, attributeFilter: ["aria-selected", "data-active"] })
+    window.addEventListener("resize", run)
+    return () => {
+      cancelAnimationFrame(raf)
+      mo.disconnect()
+      window.removeEventListener("resize", run)
+    }
+  }, [])
+
   return (
     <TabsPrimitive.List
+      ref={setRefs}
       data-slot="tabs-list"
       data-variant={variant}
       className={cn(tabsListVariants({ variant }), className)}

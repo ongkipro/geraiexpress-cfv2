@@ -7,7 +7,8 @@ import { Input } from "../../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-group"
 import { api, ApiError } from "../../../lib/api"
 import { sanitizeDigits, sanitizePhone } from "../../../lib/input"
-import { PageTitle } from "../../../shell/states"
+import { LoadingState, PageTitle } from "../../../shell/states"
+import { StepTitle } from "../quote-panel"
 import { PartyPicker, type Contact } from "../../kiriman/detail"
 import { SenderForm } from "../../kontak/pengirim"
 import { ContactDialog } from "../../kontak/shared"
@@ -193,7 +194,7 @@ export function PaketMassalPage() {
       <div className="flex flex-col gap-4 md:gap-5">
         <SectionCard
           id="pengirim"
-          title={<span className="inline-flex items-center gap-2"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-white">1</span>Pengirim</span>}
+          title={<StepTitle n={1} done={!!sender} title="Pengirim" />}
           action={
             !sender ? (
               <Button
@@ -202,7 +203,7 @@ export function PaketMassalPage() {
                 size="sm"
                 onClick={() => openNewSender("")}
                 aria-label="Pengirim baru"
-                className="border-primary/30 bg-primary/10 font-semibold text-primary shadow-2xs hover:border-primary/45 hover:bg-primary/15 hover:text-primary"
+                className="border-primary/30 bg-brand-tint font-semibold text-primary shadow-2xs hover:border-primary/45 hover:bg-brand-tint-strong/60 hover:text-primary"
               >
                 <UserPlusIcon aria-hidden /> Pengirim Baru
               </Button>
@@ -240,7 +241,7 @@ export function PaketMassalPage() {
           </ContactDialog>
         </SectionCard>
 
-        <SectionCard id="layanan" title={<span className="inline-flex items-center gap-2"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-white">2</span>Ekspedisi & COD untuk semua baris</span>}>
+        <SectionCard id="layanan" title={<StepTitle n={2} done={serviceOk} title="Ekspedisi & COD untuk semua baris" />}>
           <div className="flex flex-col gap-4">
           <ToggleGroup value={[tab]} onValueChange={(v) => v[0] && switchTab(v[0] as typeof tab)} variant="outline" spacing={0} aria-label="Kategori layanan" className="flex-wrap">
             <ToggleGroupItem value="regular">Reguler</ToggleGroupItem>
@@ -252,9 +253,9 @@ export function PaketMassalPage() {
               <Button type="button" variant="outline" size="sm" onClick={loadServices}>Coba Lagi</Button>
             </div>
           ) : services === null ? (
-            <p className="text-base md:text-sm text-muted-foreground">Memuat ekspedisi…</p>
+            <LoadingState label="Memuat ekspedisi" rows={2} />
           ) : cards.length === 0 ? (
-            <p className="text-base md:text-sm text-muted-foreground">Tidak ada layanan pada kategori ini.</p>
+            <p className="rounded-lg border border-dashed border-slate-200 px-4 py-4 text-base text-muted-foreground md:text-sm">Tidak ada layanan pada kategori ini.</p>
           ) : (
             <div role="radiogroup" aria-label="Ekspedisi untuk semua baris" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4" onKeyDown={onCardKey}>
               {cards.map((s) => {
@@ -272,7 +273,7 @@ export function PaketMassalPage() {
                     onKeyDown={(e) => (e.key === " " || e.key === "Enter") && (e.preventDefault(), choose(s))}
                     className={cn(
                       "flex min-h-11 cursor-pointer flex-col items-start gap-2 rounded-lg border p-3 transition-colors outline-none focus-visible:ring-3 focus-visible:ring-ring/50",
-                      checked ? "border-primary bg-accent/60" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70",
+                      checked ? "border-primary bg-brand-tint/70" : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70",
                     )}
                   >
                     <span className="flex w-full items-center justify-between gap-2">
@@ -297,7 +298,7 @@ export function PaketMassalPage() {
         </div>
         </SectionCard>
 
-        <SectionCard id="baris" title={<span className="inline-flex items-center gap-2"><span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-primary text-xs font-semibold text-white">3</span>Daftar paket</span>}>
+        <SectionCard id="baris" title={<StepTitle n={3} done={Boolean(file) || rows.some((r) => r.name.trim())} title="Daftar paket" />}>
           <div className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex h-11 cursor-pointer items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-base font-medium focus-within:ring-2 focus-within:ring-ring md:h-9 md:text-sm">
