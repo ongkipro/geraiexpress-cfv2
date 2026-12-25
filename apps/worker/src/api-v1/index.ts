@@ -187,6 +187,7 @@ const CardResponse = z.looseObject({
   weightAdvisory: z.string().nullable().describe("Indonesian non-blocking warning when `available` and `billableWeightGram > advisoryMaxWeightGram`"),
   eta: z.string().nullable(),
   dropOffOnly: z.boolean().describe("The outlet chose to bring this courier's parcels to an agent; no pickup is booked"),
+  nextPickupAt: ms.nullable().describe("The pickup slot a shipment issued now would get; null with `dropOffOnly` and when `available` is false"),
   minipack: z.boolean(),
   available: z.boolean(),
   unavailableReason: z.string().nullable().describe("Indonesian reason; every amount is 0 when `available` is false"),

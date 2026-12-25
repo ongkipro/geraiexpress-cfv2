@@ -1,7 +1,7 @@
 import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
-import { CourierResults, type QuoteCard, type QuoteForm, type QuoteRequest } from "./quote-panel"
+import { CourierResults, pickupNote, type QuoteCard, type QuoteForm, type QuoteRequest } from "./quote-panel"
 
 const DEST = "5fc64714f8f44b34aa4cdd60"
 
@@ -111,5 +111,22 @@ describe("CourierResults weight advisory (FACTS-11)", () => {
     expect(html).toContain("Panduan Mengantar: maksimal 30 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.")
     expect(html).not.toContain("Modal")
     expect(html).not.toContain("Laba pemilik")
+  })
+})
+
+describe("next pickup on the info line", () => {
+  const wib = (day: number, hour: number) => Date.UTC(2026, 11, day, hour - 7)
+  it("names the day and hour only when it is not today in WIB", () => {
+    expect(pickupNote(wib(7, 10), wib(5, 17))).toBe("jemput Sen 10.00")
+    // 23:30 WIB on Saturday and 10:00 WIB on Sunday are the same UTC day.
+    expect(pickupNote(wib(6, 10), wib(5, 23) + 30 * 60_000)).toBe("jemput Min 10.00")
+    expect(pickupNote(wib(5, 18), wib(5, 0))).toBeNull()
+    expect(pickupNote(null)).toBeNull()
+  })
+
+  it("a drop-off row shows no pickup", () => {
+    const at = Date.now() + 3 * 86_400_000
+    expect(renderResults([card({ nextPickupAt: at })])).toContain("jemput ")
+    expect(renderResults([card({ nextPickupAt: at, dropOffOnly: true })])).not.toContain("jemput ")
   })
 })

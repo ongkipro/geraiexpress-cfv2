@@ -105,6 +105,7 @@ describe("estimate keys and courier limits (check-shipping-fee v2.0.0)", () => {
 
   it("COD caps: Pos / Anteraja / SAP above Rp2.000.000 and others above Rp5.000.000 are unavailable before dispatch", async () => {
     const t = await checkoutGerai("batascod")
+    await t.vault.upsertDefaultOutlet(t.tenantId, { name: "batascod", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude: -6.9, longitude: 107.6 })
     const cards = await quote(t.cookie, { mode: "buyer_bears_fee", codGoodsIdr: 2_500_000 })
     for (const code of ["pos", "anteraja", "Sap"]) expect(card(cards, code)).toMatchObject({ available: false, unavailableReason: "Total COD maksimal Rp2.000.000 untuk kurir ini." })
     expect(card(cards, "JT")).toMatchObject({ available: true })
@@ -112,6 +113,7 @@ describe("estimate keys and courier limits (check-shipping-fee v2.0.0)", () => {
 
   it("non-COD goods value bounds for anteraja/pos/spx (Rp1.000–Rp10.000.000) and the 50 kg cap", async () => {
     const t = await checkoutGerai("nilaibrg")
+    await t.vault.upsertDefaultOutlet(t.tenantId, { name: "nilaibrg", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude: -6.9, longitude: 107.6 })
     const none = await quote(t.cookie, { mode: "none" })
     expect(card(none, "pos")).toMatchObject({ available: false, unavailableReason: "Isi Nilai Barang minimal Rp1.000 untuk kurir ini." })
     expect(card(none, "JT")).toMatchObject({ available: true })
@@ -126,12 +128,16 @@ describe("estimate keys and courier limits (check-shipping-fee v2.0.0)", () => {
 describe("Pos Indonesia (create-order v2.0.0)", () => {
   it("scheduled Pos pickup needs outlet coordinates; with them the address carries pinpointData", async () => {
     const t = await checkoutGerai("posjemput")
+    const at = (latitude: number | null, longitude: number | null) => t.vault.upsertDefaultOutlet(t.tenantId, { name: "posjemput", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude, longitude })
+    // Quoted with the position, which is then taken away: a quote without it does not offer Pos (pickup-coverage).
+    await at(-6.9456, 107.5703)
     const slug = await readyInv(t, { serviceCode: "pos", declaredValueIdr: 100_000 })
+    await at(null, null)
     const r = await dispatch(t, slug)
     expect(r.status).toBe(409)
     expect(r.body.error).toMatchObject({ code: "PICKUP_PINPOINT_REQUIRED", message: expect.stringContaining("Pengaturan › Profil Gerai") })
     expect(mockLog.some((l) => l.path === "/order" && l.method === "POST")).toBe(false)
-    await t.vault.upsertDefaultOutlet(t.tenantId, { name: "posjemput", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude: -6.9456, longitude: 107.5703 })
+    await at(-6.9456, 107.5703)
     expect((await dispatch(t, slug)).body.data).toMatchObject({ state: "issued" })
     expect(mockLog.filter((l) => l.path === "/address").at(-1)!.body).toMatchObject({ pinpointData: { lat: -6.9456, lng: 107.5703 } })
   })

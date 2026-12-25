@@ -14,7 +14,7 @@ import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient 
 import { mockTicketAnswer, mockTickets } from "../../mengantar/mock"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
-import { existingTicketOf, MengantarError, nextPickupSlot, picksUpOn, pickupVolume, posCodRefusal, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
+import { existingTicketOf, MengantarError, pickupVolume, posCodRefusal, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, updateRecipient, updateSender, usableSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
@@ -41,6 +41,7 @@ import { financeCsv, financeRows, type FinanceKind, type FinanceRow, type Paged,
 import { activityFacts, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
+import { choosePickupSlot, reservedSlots, type SpxWindows } from "./pickup/slot"
 import { changeCondition as changeReturnCondition, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, returnRecord, type Condition, type ReturnError, type ReturnRecord } from "./returns"
 import { bucketCounts, claimUnfiled, expireClaims, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
@@ -152,14 +153,14 @@ export interface ObservedRate {
   /** `lion` priced at the Lion Minipack rate (v2.2.0: ≤ 0.3 kg, qualifying account); its discount is Minipack's own. */
   minipack?: boolean
   eta: string | null
+  /** The slot a scheduled pickup issued now would get (ms); null = none open. Not set outside `estimateRates`. */
+  nextPickupAt?: number | null
+  /** Pos Indonesia needs the outlet's map position for a scheduled pickup, and it is not filled in. */
+  pinpointMissing?: boolean
 }
 
-/** Our pickup lead time (stricter than Mengantar's 90 min) and Mengantar's own minimum for reusing a reserved slot. */
 /** Issue rate limit per gerai (spec 10 §4.4). */
 const ISSUES_PER_MINUTE = 20
-const PICKUP_LEAD_MINUTES = 120
-/** Mengantar refuses a slot closer than 90 minutes; five more cover the lookups and the wait before the order leaves. */
-const SLOT_REUSE_LEAD_MS = 95 * 60_000
 /** Mengantar numbers these resi itself and takes one create at a time per account (create-order "Batch Concurrency"). J&T ECO books `JT`. */
 const ONE_CREATE_AT_A_TIME = ["JT", "SiCepat"]
 /** Busy answers one Paket Massal row takes before it counts as failed (30 s apart), so a stuck account ends the batch. */
@@ -171,6 +172,8 @@ const DELETABLE = ["", "ACTIVE", "ERROR", "PENDING PICKUP", "PICKUP FAILED", "PI
 
 /** `courier=all` rate keys that differ from the catalog service code (v2.0.0 answers `SAP`, books `Sap`). */
 const RATE_KEY_TO_SERVICE: Record<string, string> = { SAP: "Sap", SAPCargo: "SapCargo" }
+/** The courier that picks up a service: its cargo, ECO and Lite rows have no pickup of their own. */
+const courierOfService = (service: string) => (service === "JTEco" ? "JT" : service === "SAPLite" ? "Sap" : service.replace(/Cargo$/, ""))
 
 /** Any of the flags Seller Web reads as "Pickup tidak tercover"; a missing or null flag is unknown, not "no pickup". */
 const noPickup = (r: CourierRate) => r.unsupportedPickup === true || r.unsupportedOriginSicepat === true || r.unsupportedOriginSpx === true
@@ -1163,6 +1166,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async estimateRates(
     tenantId: string,
     q: { originId: string; destinationId: string; courier: Courier | "all"; weightKg: number; codAmountIdr?: number; dangerousGoods?: boolean },
+    now: number = Date.now(),
   ): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR"; message?: string }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
@@ -1175,9 +1179,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return { ok: false, refused: isKeyRejected(err) ? "KEY_REJECTED" : "PROVIDER_ERROR", message: err instanceof Error ? err.message.slice(0, 200) : "estimate failed" }
     }
     const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null)
+    const outlet = this.ctx.storage.sql.exec<{ address_id: string | null; pinpoint: number }>("SELECT mengantar_address_id AS address_id, latitude IS NOT NULL AND longitude IS NOT NULL AS pinpoint FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
+    const reserved = reservedSlots(this.ctx.storage.sql, outlet?.address_id ?? null)
     const value: Record<string, ObservedRate> = {}
     for (const [rawKey, r] of Object.entries(rates)) {
       const k = RATE_KEY_TO_SERVICE[rawKey] ?? rawKey
+      const courier = courierOfService(k)
       value[k] = {
         unsupported: r.unsupported === true,
         unsupportedCod: r.unsupported_cod === true,
@@ -1202,6 +1209,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         minipack: r.isMinipack === true,
         // Some couriers answer `-` (J&T) or "undefined", others English ("1 - 2 days"): one Indonesian form or none.
         eta: canonicalEta(r.estimate_delivery) ?? canonicalEta(r.estimatedDate),
+        nextPickupAt: choosePickupSlot({ courier, windows: r.pickupSchedule ?? null, reserved, now })?.startsAtMs ?? null,
+        pinpointMissing: courier === "pos" && outlet?.pinpoint !== 1,
       }
     }
     return { ok: true, value }
@@ -2149,7 +2158,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
     const client = publicClient(this.env, apiKey, tenantId)
     // SPX only books inside a slot it has open; the estimate tells which (absent → no SPX-specific narrowing).
-    let windows: Record<string, Array<{ start: string; end: string }>> | null = null
+    let windows: SpxWindows | null = null
     if (type === "scheduledPickup") {
       // Coverage is read again here, for the area the courier is sent to now: the quote may be older than a change of
       // coverage, outlet or the gerai's own choice. A failed estimate says nothing about pickup, so it refuses nothing.
@@ -2171,23 +2180,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
       sql.exec("UPDATE tenant_outlets SET mengantar_address_id = ?, updated_at = ? WHERE id = ?", addressId, Date.now(), o.id)
     }
     if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
-    // Reuse the earliest slot already reserved for this address while it is still ≥ 95 min ahead (Mengantar's floor is 90);
-    // only a NEW reservation needs our stricter 120 min lead. For SPX the slot must also sit in an open window, and JNE
-    // and Anteraja never take another courier's Sunday slot.
-    const inWindow = (date: string, time: string) => {
-      if (!windows) return true
-      const [m, d, y] = date.split("-")
-      return (windows[`${y}-${m}-${d}`] ?? []).some((w) => w.start <= time && time < w.end)
-    }
-    const reused = sql
-      .exec<{ time_id: string; slot_date: string; slot_time: string }>("SELECT time_id, slot_date, slot_time FROM pickup_time_slots WHERE address_id = ? AND starts_at - ? >= ? ORDER BY starts_at", addressId, now, SLOT_REUSE_LEAD_MS)
-      .toArray()
-      .find((r) => inWindow(r.slot_date, r.slot_time) && picksUpOn(q.courier_code, r.slot_date))
-    if (reused) return { ok: true, value: { type, addressId, timeId: reused.time_id, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
-    const slot = nextPickupSlot(now, PICKUP_LEAD_MINUTES, windows, q.courier_code)
+    const slot = choosePickupSlot({ courier: q.courier_code, windows, reserved: reservedSlots(sql, addressId), now })
     if (!slot) return { ok: false, error: { status: 409, code: "NO_PICKUP_SLOT", message: "Belum ada jadwal jemput yang tersedia untuk kurir ini. Coba lagi nanti atau pilih Antar ke Agen." } }
-    let timeId: string
-    {
+    let timeId = slot.timeId
+    if (!timeId) {
       try {
         timeId = await client.reserveTime(addressId, slot.date, slot.time)
       } catch (err) {

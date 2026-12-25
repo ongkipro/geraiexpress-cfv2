@@ -128,6 +128,7 @@ or committed.
 >
 > **TASK-766:** a courier without pickup at the gerai's area is an unavailable card for REST and MCP alike (spec 04 §1),
 > and `/issue` answers `409 PICKUP_UNAVAILABLE`. `dropOffOnly` is true only when the gerai chose `Antar ke agen`.
+> `nextPickupAt` is the pickup slot an issue now would book (Unix ms; `null` for drop-off and unavailable cards).
 
 ---
 

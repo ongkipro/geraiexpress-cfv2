@@ -114,6 +114,9 @@ This specification defines exact integer arithmetic for weights, customer tariff
   applied never inflates profit; `M − N` is shown as `Selisih tarif` for information only, never booked.
 - **Customers:** walk-in senders always pay the normal publish tariff `P`; the discount is GeraiExpress's selling
   value to the gerai and is never shown on customer screens, receipts or the mini-site (DEC-205, DEC-230).
+- **Next pickup:** every card carries `nextPickupAt` (ms, no money, so a Kasir gets it too): the slot an issue now would
+  book, `null` for `Antar ke agen` and unavailable cards. SPX without an open slot and Pos Indonesia without the outlet's
+  map position are unavailable before the sale (spec 04 §1).
 - **Estimate keys (DEC-238):** a `courier=all` estimate answers `SAP`/`SAPCargo` for the `Sap` services (normalised in
   the tenant object), `JTEco` next to `JT` on routes with a J&T ECO tariff (booked as `courier: "JT"` + `eco: true`,
   never with cargo or DG), and `SAPLite` (catalogued inactive: the Public API cannot book it).

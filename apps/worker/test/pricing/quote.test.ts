@@ -23,7 +23,7 @@ beforeEach(() => {
 
 async function geraiWithOutlet(slug: string) {
   const t = await seedConnected(slug)
-  await t.vault.upsertDefaultOutlet(t.tenantId, { name: slug, areaId: ORIGIN })
+  await t.vault.upsertDefaultOutlet(t.tenantId, { name: slug, areaId: ORIGIN, latitude: -6.9, longitude: 107.6 })
   // Rules as after approval (20 %), so assigned bps is known.
   await env.DB.prepare(
     `INSERT INTO tenant_discount_rules (tenant_id, service_code, courier_code, service_class, assigned_bps, effective_from, requested_at, updated_at)

@@ -595,7 +595,7 @@ export const mockFetch: typeof fetch = async (input, init) => {
         estimate_delivery: k === "SiCepat" ? "1 - 2 Days" : k === "JT" ? "-" : "2 - 3 days",
         estimatedDate: "2-4 hari",
         ...(dg ? { isDangerousGoodsSupported: k === "SiCepat" || k === "iDexpress" } : {}),
-        ...(k === "spx" ? { pickupSchedule: spxSchedule() } : {}),
+        ...(k === "spx" && mockSpxSchedule.value !== "absent" ? { pickupSchedule: mockSpxSchedule.value ?? spxSchedule() } : {}),
       }
     }
     return json(200, { success: true, data })
@@ -625,6 +625,8 @@ export const mockFetch: typeof fetch = async (input, init) => {
   return json(404, { success: false, message: "mock: route not implemented" })
 }
 
+/** Replaces the SPX `pickupSchedule` of the estimate: another schedule, `{}` for none open, or `"absent"`. */
+export const mockSpxSchedule: { value: Record<string, Array<{ start: string; end: string }>> | "absent" | null } = { value: null }
 /** SPX open pickup windows for today and the next two days (WIB dates), 08:00–22:00. */
 function spxSchedule() {
   const out: Record<string, Array<{ timeRangeId: number; start: string; end: string; timeEpoch: number }>> = {}
@@ -654,6 +656,7 @@ export function resetMock() {
   mockPayReplies.clear()
   lastPayUnpaidKey.value = null
   lastInvoiceQuery.updatedSince = null
+  mockSpxSchedule.value = null
   mockCodFeeUnstable.on = false
   mockCodFeeUnstable.n = 0
   mockTickets.clear()
