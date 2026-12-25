@@ -228,6 +228,17 @@ describe("receiver score, dropshipper and simulation", () => {
       expect(await line(t)).toBeNull()
     })
 
+    it("a refusal of the old key that arrives after a new one is not kept", async () => {
+      const t = await checkoutGerai("skortelat")
+      mockFaults.receiverScore = 429
+      await runInDurableObject(t.vault, async (i: GeraiVaultDO, s) => {
+        const late = i.receiverScore(t.tenantId, "081234567891", noon)
+        s.storage.sql.exec("UPDATE mengantar_connections SET key_version = key_version + 1")
+        expect(await late).toMatchObject({ value: { state: "unavailable" } })
+        expect(s.storage.sql.exec("SELECT 1 FROM receiver_score_cache").toArray()).toEqual([])
+      })
+    })
+
     it("Cek Lagi is the owner's and forgets only refusals; an own key forgets them too", async () => {
       const t = await checkoutGerai("skorulang")
       const now = Date.now()

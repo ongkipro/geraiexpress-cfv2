@@ -765,11 +765,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     } catch (err) {
       const status = (err as { status?: number | null }).status
       if (status !== 403 && status !== 429) return { ok: true, value: { state: "unavailable" } }
+      // The gerai pasted another key while this ran: the refusal is about the account it left.
+      if (!this.keyVersionCurrent(key.version)) return { ok: true, value: { state: "unavailable" } }
       // Mengantar gives a rejected key the same bare 403 as an account without the score: only a key it still accepts
       // elsewhere proves the second, and only that is kept.
       if (status === 403) {
         const probe = isKeyRejected(err) ? await this.probeKey(tenantId) : null
-        if (!probe?.ok || probe.value !== "ok") return { ok: true, value: { state: "unavailable" } }
+        if (!probe?.ok || probe.value !== "ok" || !this.keyVersionCurrent(key.version)) return { ok: true, value: { state: "unavailable" } }
       }
       row = { phone, state: status === 403 ? "forbidden" : "limited", grade: null, approximate: 0, average_rate_x10: null, total: 0, delivered: 0, rts: 0, fetched_at: now }
     }
