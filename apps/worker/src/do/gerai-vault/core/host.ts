@@ -5,6 +5,7 @@
 import type { Courier } from "@gx/mengantar-sdk"
 import type { NotificationKind } from "../../../notifications"
 import type { DispatchError, PickupRef } from "../dispatch"
+import type { Platform } from "../masking"
 import type { BalanceView, IssueResult, ObservedRate, ShipmentDetail, VaultRefusal, VaultResult } from "../types"
 
 /** The registered pickup contact of the default outlet, as Mengantar last got it. */
@@ -68,4 +69,8 @@ export interface VaultHost {
   /** Takes the turn of this batch (null: it is yours, give it back in `dispatching`), or answers who has it now. */
   takeTurn(by: "pay" | "cancel" | "read", batch: string): DispatchError | null
   payUnpaid(tenantId: string, slug: string, actorId: string, now: number): Promise<IssueResult>
+  /** Does the Mengantar balance cover each debit? It may read the balance. */
+  coverage(tenantId: string, debits: Array<number | null>): Promise<BalanceView & { sufficient: Array<boolean | null> }>
+  dispatchShipment(tenantId: string, slug: string, actorId: string, now: number, platform: Platform): Promise<IssueResult>
+  cancelShipment(tenantId: string, slug: string, actorId: string, reason: string): Promise<{ ok: true; value: { state: string } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }>
 }
