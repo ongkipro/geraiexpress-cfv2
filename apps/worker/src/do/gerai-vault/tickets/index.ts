@@ -25,6 +25,8 @@ export type TicketKindFilter = "order" | "klaim"
  */
 const OPEN_CLOSED_CLAIM_SQL = "(status = 'Closed' AND type IN ('rts','damaged') AND is_force_closed = 0 AND COALESCE(claim_result, '') IN ('Pending','Checking','Waiting','Appeal'))"
 export const TICKET_IN_PROCESS_SQL = `(status IN ('Open','Pending') OR ${OPEN_CLOSED_CLAIM_SQL})`
+/** A claim Mengantar has not decided yet (Beranda `claimsOpen` and Detail Gerai). */
+export const TICKET_CLAIM_OPEN_SQL = `(type IN ('rts','damaged') AND ${TICKET_IN_PROCESS_SQL})`
 const TICKET_DONE_SQL = `(status = 'Closed' AND NOT ${OPEN_CLOSED_CLAIM_SQL})`
 export type TicketCounts = { perlu_dibalas: number; diproses: number; selesai: number; semua: number }
 export type SyncState = "ok" | "key_missing" | "forbidden" | "failed"
@@ -252,6 +254,15 @@ export function ticketCounts(sql: SqlStorage): TicketCounts {
     )
     .one()
   return { perlu_dibalas: r.r ?? 0, diproses: r.d ?? 0, selesai: r.s ?? 0, semua: r.a }
+}
+
+/** Whether the mirror can be trusted, and what is waiting: states, counts and times only (spec 04 §4.6). */
+export function ticketHealth(sql: SqlStorage): { syncState: SyncState; syncedAt: number | null; oldestWaitingAt: number | null; claimsOpen: number } {
+  const s = readSync(sql)
+  const r = sql
+    .exec<{ waiting: number | null; claims: number | null }>(`SELECT MIN(CASE WHEN status = 'Replied' THEN COALESCE(last_reply_at, updated_at) END) AS waiting, SUM(${TICKET_CLAIM_OPEN_SQL}) AS claims FROM mengantar_tickets`)
+    .one()
+  return { syncState: s.state, syncedAt: s.last_ok_at, oldestWaitingAt: r.waiting, claimsOpen: r.claims ?? 0 }
 }
 
 export const ticketBadge = (sql: SqlStorage): number => sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM mengantar_tickets WHERE status = 'Replied'").one().n
