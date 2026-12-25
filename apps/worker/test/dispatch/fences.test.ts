@@ -5,7 +5,9 @@ import { runInDurableObject } from "cloudflare:test"
 import { MengantarPublicClient } from "@gx/mengantar-sdk"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
+import { payVerdict, type PayAttempt, type PayRead } from "../../src/do/gerai-vault/dispatch/cause"
 import { hostCache } from "../../src/host/lookup"
+import { publicClient } from "../../src/mengantar/factory"
 import { mockCreated, mockFaults, mockLog, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, post, readyInv } from "./helpers"
 
@@ -133,6 +135,28 @@ describe("a cancel that cannot succeed keeps the payment (F2)", () => {
     expect(await cancel(t, slug)).toMatchObject({ code: "CANCEL_TOO_EARLY" })
     await sql(t, "UPDATE shipments SET custody_stage = 'handed_to_courier' WHERE slug = ?", slug)
     expect(await cancel(t, slug)).toMatchObject({ code: "CANNOT_CANCEL" })
+  })
+})
+
+describe("the state table of an open payment (spec 09 §3)", () => {
+  // One row per open attempt; what the others of the batch show decides.
+  const TABLE: Array<[PayRead[], Record<PayAttempt, ReturnType<typeof payVerdict>>]> = [
+    [[], { open: "settled", accepted: "settled", half: "settled" }],
+    [["resi"], { open: "settled", accepted: "settled", half: "settled" }],
+    [["paid"], { open: "accepted", accepted: "accepted", half: "open" }],
+    [["unpaid"], { open: "unpaid", accepted: "accepted", half: "unpaid" }],
+    [["unread"], { open: "open", accepted: "accepted", half: "open" }],
+    [["cancelling"], { open: "settled", accepted: "accepted", half: "settled" }],
+    [["resi", "paid"], { open: "accepted", accepted: "accepted", half: "open" }],
+    [["resi", "unpaid"], { open: "accepted", accepted: "accepted", half: "unpaid" }],
+    [["resi", "unread"], { open: "accepted", accepted: "accepted", half: "open" }],
+    [["paid", "unpaid"], { open: "accepted", accepted: "accepted", half: "open" }],
+    [["unpaid", "unread"], { open: "open", accepted: "accepted", half: "open" }],
+    [["paid", "unread"], { open: "accepted", accepted: "accepted", half: "open" }],
+    [["unpaid", "cancelling"], { open: "unpaid", accepted: "accepted", half: "unpaid" }],
+  ]
+  it.each(TABLE)("%j", (reads, want) => {
+    for (const a of ["open", "accepted", "half"] as const) for (const r of [reads, [...reads].reverse()]) expect(payVerdict(a, r), a).toBe(want[a])
   })
 })
 
@@ -339,13 +363,13 @@ describe("a batch known as paid is only read back (F3)", () => {
     expect(mockSeller.payUnpaidCalls).toBe(2)
   })
 
-  it("a run that failed midway, then clicks on the unpaid INV: never told that its payment was received, and the timer frees it", async () => {
+  it("a run that failed midway, then a click on the unpaid INV: never told that its payment was received, and it can be paid again", async () => {
     const t = await checkoutGerai("lunasseparuhklik")
     const [, b] = await halfway(t)
     expect(await pay(t, b)).toMatchObject({ code: "STILL_UNPAID" })
-    expect(await cause(t, b)).toBe("unknown")
-    await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
-    await t.vault.recoverUnpaid(t.tenantId)
+    // The click was the clean read-back: B waits for a payment again, not for an answer.
+    expect(await cause(t, b)).toBe("balance")
+    expect(mockSeller.payUnpaidCalls).toBe(1)
     await t.vault.recoverUnpaid(t.tenantId)
     expect(await ship(t, b)).toMatchObject({ dispatch_state: "issued" })
     expect(mockSeller.payUnpaidCalls).toBe(2)
@@ -370,6 +394,114 @@ describe("a batch known as paid is only read back (F3)", () => {
     }
     expect(await ship(t, b)).toMatchObject({ dispatch_state: "issued" })
     expect(mockSeller.payUnpaidCalls).toBe(2)
+  })
+
+  it.each([["klik", 1], ["jam", 0]])("a run that failed midway, clicked on the INV that is paid without a resi (%s): the unpaid one waits only for that resi", async (name, clicks) => {
+    const t = await checkoutGerai(`lunasseparuhpaid${name}`)
+    const [a, b] = await heldPair(t)
+    const batch = orderOf(a).batch_id
+    orderOf(b).batch_id = "other-batch"
+    mockFaults.payUnpaid = "failed_after_pay"
+    const real = MengantarPublicClient.prototype.payUnpaid
+    vi.spyOn(MengantarPublicClient.prototype, "payUnpaid").mockImplementationOnce(async function (this: MengantarPublicClient, ...x) {
+      try {
+        return await real.apply(this, x)
+      } finally {
+        Object.assign(orderOf(a), PAID)
+      }
+    })
+    expect(await pay(t, a)).toMatchObject({ status: 409, code: "AWB_PENDING" })
+    orderOf(b).batch_id = batch
+    const timer = async () => {
+      await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
+      await t.vault.recoverUnpaid(t.tenantId)
+    }
+    // While the resi of A is missing, nothing is sent; B is never told that it was paid.
+    await timer()
+    if (clicks) expect(await pay(t, b)).toMatchObject({ code: "STILL_UNPAID" })
+    expect(await cause(t, b)).toBe("unknown")
+    expect(mockSeller.payUnpaidCalls).toBe(1)
+    Object.assign(orderOf(a), { cnote_no: "JT9999001010", status: "PENDING PICKUP" })
+    if (clicks) {
+      expect(await pay(t, a)).toMatchObject({ state: "issued" })
+      expect(await pay(t, b)).toMatchObject({ state: "issued" })
+    } else {
+      await timer()
+      expect(await ship(t, a)).toMatchObject({ dispatch_state: "issued" })
+      expect(await ship(t, b)).toMatchObject({ dispatch_state: "issued" })
+    }
+    expect(mockSeller.payUnpaidCalls).toBe(2)
+  })
+
+  /** Paid in Mengantar's own dashboard: no attempt of ours is open, and the view of B lags. */
+  it.each([
+    ["timer", "jam"],
+    ["refused cancel", "batal"],
+    ["poll", "poll"],
+  ])("a batch paid outside: a %s that reads the AWB of one INV fences the other", async (by, name) => {
+    const t = await checkoutGerai(`lunasluar${name}`)
+    const [a, b] = await heldPair(t)
+    const wib = new Date(Date.now() + 7 * 3600_000).toISOString()
+    const date = `${wib.slice(8, 10)}-${wib.slice(5, 7)}-${wib.slice(0, 4)} ${wib.slice(11, 16)}`
+    Object.assign(orderOf(a), { isPaid: true, cnote_no: "JT9999001011", status: "PENDING PICKUP" })
+    if (by === "timer") await t.vault.recoverUnpaid(t.tenantId)
+    else if (by === "refused cancel") {
+      mockFaults.deleteOrder = "refused"
+      expect(await cancel(t, a)).toMatchObject({ code: "CANCEL_REFUSED" })
+    } else {
+      await sql(t, "UPDATE shipments SET dispatch_state = 'cancel_unknown' WHERE slug = ?", a)
+      Object.assign(orderOf(a), { status: "ON DELIVERY", statusCategory: "ON DELIVERY", history: [{ date, code: "ON DELIVERY", desc: "Dibawa kurir" }] })
+      await t.vault.pollStatus(t.tenantId)
+    }
+    expect(await ship(t, a)).toMatchObject({ dispatch_state: "issued" })
+    expect(await cause(t, b)).toBe("awb_pending")
+    for (let i = 0; i < 2; i++) {
+      await sql(t, "UPDATE dispatch_journal SET updated_at = 1, created_at = 1 WHERE op = 'pay_unpaid'")
+      await t.vault.recoverUnpaid(t.tenantId)
+      expect(await pay(t, b)).toMatchObject({ status: 409, code: "AWB_PENDING" })
+    }
+    expect(mockSeller.payUnpaidCalls).toBe(0)
+    // Its own resi ends the wait, and so does Batalkan.
+    if (by === "timer") {
+      Object.assign(orderOf(b), { isPaid: true, cnote_no: "JT9999001012", status: "PENDING PICKUP" })
+      await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
+      await t.vault.recoverUnpaid(t.tenantId)
+      expect(await ship(t, b)).toMatchObject({ dispatch_state: "issued" })
+      expect(await sql(t, "SELECT slug FROM dispatch_journal WHERE op = 'pay_unpaid' AND state IN ('in_flight','unknown')")).toEqual([])
+    } else expect(await cancel(t, b)).toMatchObject({ state: "cancelled" })
+  })
+
+  it.each([["poll", "baca"], ["restore check", "pulih"]])("`isPaid` without an AWB seen by a %s, with no attempt open, fences the batch", async (by, name) => {
+    const t = await checkoutGerai(`lunaslihat${name}`)
+    const [a, b] = await heldPair(t)
+    Object.assign(orderOf(a), PAID)
+    if (by === "poll") {
+      await sql(t, "UPDATE shipments SET dispatch_state = 'cancel_unknown' WHERE slug = ?", a)
+      await t.vault.pollStatus(t.tenantId)
+    } else {
+      await runInDurableObject(t.vault, async (i: GeraiVaultDO) => {
+        const o = i as unknown as { env: Parameters<typeof publicClient>[0]; sellerKey: (t: string) => Promise<{ key: string }>; readBackAfterRestore: (c: ReturnType<typeof publicClient>, slug: string, now: number) => Promise<unknown> }
+        await o.readBackAfterRestore(publicClient(o.env, (await o.sellerKey(t.tenantId)).key, t.tenantId), a, Date.now())
+      })
+    }
+    Object.assign(orderOf(a), LAG)
+    expect(await cause(t, b)).toBe("awb_pending")
+    await t.vault.recoverUnpaid(t.tenantId)
+    expect(await pay(t, b)).toMatchObject({ status: 409, code: "AWB_PENDING" })
+    expect(mockSeller.payUnpaidCalls).toBe(0)
+  })
+
+  it("an accepted payment is remembered while the only INV left has an unknown cancel", async () => {
+    const t = await checkoutGerai("lunasbatalragu")
+    const [a, b] = await heldPair(t)
+    await lost(t, a)
+    await sql(t, "UPDATE shipments SET dispatch_state = 'cancel_unknown' WHERE slug = ?", b)
+    Object.assign(orderOf(a), { isPaid: true, cnote_no: "JT9999001013", status: "PENDING PICKUP" })
+    expect(await pay(t, a)).toMatchObject({ state: "issued" })
+    await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
+    await t.vault.recoverUnpaid(t.tenantId)
+    await sql(t, "UPDATE shipments SET dispatch_state = 'provider_unpaid_hold' WHERE slug = ?", b)
+    await neverPaysAgain(t, b)
   })
 
   it.each([["readable", false], ["unreadable", true]])("the AWB of a COD INV proves no payment: the Non-COD one (%s) is not marked as paid", async (name, unread) => {
