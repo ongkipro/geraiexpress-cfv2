@@ -65,6 +65,8 @@ const CHECK_CHUNK = 10
 
 /** Checks pending rows of a batch in chunks. Returns `more` when rows remain (rate limit / provider hiccup / chunk) and how many rows this call settled. */
 export async function checkBatch(env: Env, tenantId: string, batchId: string, now: number = Date.now()): Promise<{ more: boolean; checked: number }> {
+  // Suspended: nothing is asked for it at Mengantar. The batch stays `checking`, so `bulkView` nudges it on once active.
+  if ((await env.DB.prepare("SELECT status FROM tenants WHERE id = ?").bind(tenantId).first<{ status: string }>())?.status === "suspended") return { more: false, checked: 0 }
   const vault = vaultFor(env, tenantId)
   const o = await vault.defaultOutlet(tenantId)
   // Not ready (a deploy still rolling out, a migration in recovery) is not an answer about the rows: the step is
