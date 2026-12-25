@@ -7,6 +7,7 @@ import { MengantarPublicClient } from "@gx/mengantar-sdk"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { consumeFinanceBatch, type FinanceMessage } from "../../src/cron/finance"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
+import { healRejectedKey, rotateSellerKey } from "../../src/do/gerai-vault/credentials/rotation"
 import { hostCache } from "../../src/host/lookup"
 import { mockCreated, mockFaults, mockLog, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { appGet } from "../webhooks/helpers"
@@ -48,6 +49,13 @@ const heldPair = async (t: T) => {
   orderOf(b).batch_id = batch
   return [a, b] as const
 }
+/** An idle object: nothing queued, no timer, no alarm. */
+const idle = (t: T) =>
+  runInDurableObject(t.vault, async (_i: GeraiVaultDO, s) => {
+    s.storage.sql.exec("DELETE FROM outbox")
+    s.storage.sql.exec("DELETE FROM vault_timers")
+    await s.storage.deleteAlarm()
+  })
 /** The next call of `method` stops before it reaches Mengantar until `go()`; `reached()` waits until it is there. */
 function pauseAt(method: "payUnpaid" | "deleteOrders" | "getOrder") {
   let go!: () => void
@@ -210,6 +218,7 @@ describe("a refused cancel that shows the order paid", () => {
 
 describe("a seller Mengantar restricted", () => {
   const restrict = (t: T, state = "provider_restricted") => sql(t, "UPDATE mengantar_connections SET onboarding_state = ?", state)
+  const followUp = async (t: T) => (await sql<{ d: number }>(t, "SELECT due_at AS d FROM vault_timers WHERE name = 'finance_sync'"))[0]?.d ?? null
 
   it("its stored key starts no order, payment, quote, balance read or finance sync", async () => {
     const t = await checkoutGerai("batasbaru")
@@ -239,6 +248,102 @@ describe("a seller Mengantar restricted", () => {
 
     await restrict(t, "connected")
     expect(await answer(post(`/shipments/${draft}/dispatch`, t.cookie, {}))).toMatchObject({ state: "issued" })
+  })
+
+  it("the AWB of a held order read back for it reaches the D1 index, although nothing else runs in the object", async () => {
+    const t = await checkoutGerai("batasindeks")
+    const slug = await held(t)
+    await restrict(t)
+    Object.assign(orderOf(slug), { isPaid: true, cnote_no: "JT9999000558", status: "PENDING PICKUP" })
+    await idle(t)
+    await t.vault.financeSync(t.tenantId, "cron")
+    expect(await ship(t, slug)).toMatchObject({ dispatch_state: "issued" })
+    await vi.waitFor(async () => expect(await env.DB.prepare("SELECT awb_number FROM shipment_index WHERE tenant_id = ? AND slug = ?").bind(t.tenantId, slug).first("awb_number")).toBe("JT9999000558"), { timeout: 5_000 })
+  })
+
+  it("a payment Mengantar accepted is asked about until its AWB comes: the cron leaves a restricted gerai out", async () => {
+    const t = await checkoutGerai("batasresi")
+    const slug = await held(t)
+    await restrict(t)
+    const again = () => followUp(t)
+    await idle(t)
+    await t.vault.financeSync(t.tenantId, "cron")
+    expect(await again()).toBeNull() // held and unpaid: nothing is on its way
+
+    Object.assign(orderOf(slug), { isPaid: true, cnote_no: null, status: "active" })
+    await t.vault.financeSync(t.tenantId, "cron")
+    expect(await ship(t, slug)).toMatchObject({ dispatch_state: "provider_unpaid_hold" })
+    const due = (await again())!
+    expect(due).toBeGreaterThan(Date.now() + 10 * 60_000)
+    expect(await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.getAlarm())).not.toBeNull()
+
+    orderOf(slug).cnote_no = "JT9999000560"
+    await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.runTimers(due))
+    expect(await ship(t, slug)).toMatchObject({ dispatch_state: "issued", awb_number: "JT9999000560" })
+    expect(await again()).toBeNull()
+    expect(mockSeller.payUnpaidCalls).toBe(0)
+  })
+
+  it.each(["key read-back", "rotation timer"])("a restriction found by the %s while a paid order waits for its AWB starts that follow-up", async (by) => {
+    const t = await checkoutGerai(by === "rotation timer" ? "batasputar" : "batasbacaulang")
+    const slug = await held(t)
+    Object.assign(orderOf(slug), { isPaid: true, cnote_no: null, status: "active" })
+    await t.vault.financeSync(t.tenantId, "cron")
+    expect(await sql(t, "SELECT state FROM dispatch_journal WHERE op = 'pay_unpaid'")).toEqual([{ state: "unknown" }])
+    await idle(t)
+    if (by === "rotation timer") {
+      Object.assign(mockFaults, { regenerate: "timeout_before_apply", apiKey: "timeout" })
+      expect(await rotateSellerKey(env, { tenantId: t.tenantId, actorId: "sa", reason: "uji", now: Date.now() })).toMatchObject({ state: "unknown" })
+      mockFaults.apiKey = "API_KEY_DISABLED"
+      await sql(t, "UPDATE vault_timers SET due_at = 0 WHERE name = 'key_rotation_check'")
+      await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.runTimers())
+    } else {
+      mockFaults.apiKey = "API_KEY_DISABLED"
+      expect(await healRejectedKey(env, t.tenantId, Date.now())).toEqual({ state: "restricted", code: "API_KEY_DISABLED" })
+    }
+    expect(await sql(t, "SELECT onboarding_state AS s FROM mengantar_connections")).toEqual([{ s: "provider_restricted" }])
+    const due = await followUp(t)
+    expect(due).not.toBeNull()
+    expect(await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.getAlarm())).toBeLessThanOrEqual(due!)
+    orderOf(slug).cnote_no = "JT9999000561"
+    await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => i.runTimers(due!))
+    expect(await ship(t, slug)).toMatchObject({ dispatch_state: "issued", awb_number: "JT9999000561" })
+  })
+
+  it("Sinkronkan Sekarang says why balance and mutations were not synced, also when it joins a running sync", async () => {
+    const t = await checkoutGerai("batassinkron")
+    const slug = await held(t)
+    await held(t)
+    await restrict(t)
+    Object.assign(orderOf(slug), { isPaid: true, cnote_no: "JT9999000559", status: "PENDING PICKUP" })
+    mockLog.length = 0
+    const why = { status: 409, code: "KEY_REJECTED", message: expect.stringMatching(/dibatasi.*Pengaturan › Mengantar/) }
+    const sync = () => answer(post("/finance/sync", t.cookie, {}))
+    expect(await sync()).toMatchObject(why)
+    expect(mockLog.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /order", "GET /order"])
+    expect(await ship(t, slug)).toMatchObject({ dispatch_state: "issued" })
+
+    await sql(t, "UPDATE finance_sync_state SET last_manual_at = NULL")
+    const g = pauseAt("getOrder")
+    const cron = t.vault.financeSync(t.tenantId, "cron")
+    await g.reached()
+    const joined = sync()
+    await vi.waitFor(async () => expect((await sql<{ m: number | null }>(t, "SELECT last_manual_at AS m FROM finance_sync_state"))[0]!.m).not.toBeNull(), { timeout: 5_000 })
+    g.go()
+    expect(await joined).toMatchObject(why)
+    expect(await cron).toMatchObject({ ok: true })
+
+    // Restricted only after its invoices were read: that sync worked.
+    await restrict(t, "connected")
+    await sql(t, "UPDATE finance_sync_state SET last_manual_at = NULL")
+    const late = pauseAt("getOrder")
+    const synced = sync()
+    await late.reached()
+    await restrict(t)
+    late.go()
+    expect(await synced).toMatchObject({ status: 200, code: undefined })
   })
 
   it("a restriction that lands while an issue is being prepared sends no order", async () => {

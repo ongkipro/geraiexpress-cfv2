@@ -56,7 +56,7 @@
 | `GET / POST /api/v1/contacts/senders` | `contacts:*` | Manage `Kontak > Pengirim` (walk-in & reseller masking profiles). `wa_verified_*` is read-only over the API; changing `true_phone` clears it. |
 | `GET / POST /api/v1/contacts/recipients` | `contacts:*` | Manage `Kontak > Penerima` + COD delivery/return stats. |
 | `GET /api/v1/finance/summary` | `finance:read` | Read Dual-Book financial summary and synced Mengantar balance. |
-| `POST /api/v1/finance/sync` | `finance:sync` | Trigger rate-limited on-demand Mengantar `/invoices` sync. |
+| `POST /api/v1/finance/sync` | `finance:sync` | Trigger rate-limited on-demand Mengantar `/invoices` sync; `409 KEY_REJECTED` while Mengantar restricts the seller (spec 09 §3.2). |
 | `GET /api/v1/exceptions?bucket=` | `tracking:read` | One of the six `Kendala` buckets (`tidak_bergerak`, `gagal_antar`, `selisih_berat`, `bisa_klaim`, `bertentangan`, `perlu_tindakan` = not issued or outcome unknown) and the count of each. |
 
 ### Retries and `Idempotency-Key`

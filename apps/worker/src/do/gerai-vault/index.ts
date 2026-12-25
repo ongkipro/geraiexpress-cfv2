@@ -570,6 +570,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
       now,
       JSON.stringify({ state: step.state, sellerId: step.sellerId ?? null, keyStored: !!encrypted }),
     )
+    if (step.state === "provider_restricted") {
+      // From here on the finance cron leaves this gerai out (`financeRun`).
+      this.scheduleFinanceSync(now)
+      await this.armAlarm()
+    }
     return { ok: true, value: viewOf(readConnection(this.ctx.storage.sql)) }
   }
 
@@ -2311,15 +2316,20 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return { ok: false, error: { status: 429, code: "SYNC_RATE_LIMITED", message: "Sinkronisasi baru saja dijalankan. Coba lagi dalam 30 detik." } }
     }
     if (trigger === "manual") sql.exec("UPDATE finance_sync_state SET last_manual_at = ? WHERE id = 1", now)
+    // The run of a restricted seller (`NO_KEY` with `keyRejected`) only reads held orders back: whoever asked is told so.
+    const answer = (value: FinanceRun) =>
+      trigger === "manual" && value.keyRejected && value.error === "NO_KEY"
+        ? { ok: false as const, error: { status: 409, code: "KEY_REJECTED", message: "Saldo dan mutasi belum bisa disinkronkan karena akun Mengantar gerai ini sedang dibatasi. Periksa Pengaturan › Mengantar." } }
+        : { ok: true as const, value }
     if (this.financeRunning) {
       // A pending rescan is a different job: wait for the running sync, then run it (never piggyback and drop it).
       const other = (await this.financeRunning) as FinanceRun
-      if (trigger !== "pending_rescan" || this.financeRunning !== null) return { ok: true, value: other }
+      if (trigger !== "pending_rescan" || this.financeRunning !== null) return answer(other)
     }
     const run = this.financeRun(tenantId, trigger, now)
     this.financeRunning = run
     try {
-      return { ok: true, value: await run }
+      return answer(await run)
     } finally {
       this.financeRunning = null
     }
@@ -2333,9 +2343,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
       result.error = "NO_KEY"
       // Restricted: only what is already paid or held is read back. Asked for although restricted, the D1 copy may be
       // behind, and `healRejectedKey` levels it without a call.
-      if (key) {
+      if (this.restricted()) {
         result.keyRejected = true
         result.recovery = await this.recoverUnpaid(tenantId, Date.now())
+        // The cron leaves a restricted gerai out: a payment whose AWB is still to come is asked about from here.
+        if (sql.exec("SELECT 1 FROM dispatch_journal WHERE op = 'pay_unpaid' AND state IN ('in_flight','unknown') LIMIT 1").toArray().length) setTimer(sql, "finance_sync", Date.now() + 15 * 60_000, "earliest")
+        await this.armOutbox()
       }
       return result
     }
@@ -4315,6 +4328,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           return false
         })
         if (stale) return { ok: true, value: { state: "unknown", keyVersion, code: "STALE_KEY_VERSION" } }
+        if (restricted) this.scheduleFinanceSync(now)
         await this.armAlarm()
         return { ok: true, value: { state: "failed", keyVersion, code } }
       }
