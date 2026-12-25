@@ -148,6 +148,8 @@ Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290
   `owner.`, one mini-site form and one custom-domain form with the real Turnstile key; (2) one export run until
   `complete` is true and `failed` is empty; (3) one restore drill per snapshot format
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
+  Done 2026-12-25: (4), and (3) for format 1. Open: (1), needs a person; (2) and (3) for format 2 after the 02:00 WIB
+  export of 2026-12-26.
 - **Structure backlog, no user effect:** split of large vault modules, lazy routes, tenant-side retention.
 
 ### Owner decisions (do not build before an answer)

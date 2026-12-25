@@ -2,7 +2,7 @@
 
 Updated: 2026-12-25
 Status: **LIVE** on the Cloudflare account `GeraiExpress` (`f235ecdb5517054b386c6d413569a103`). Production runs commit `2861d60` (REL-2026-12-25-completion-pass, TASK-763), Worker `62ad56e3-23a1-4420-8a65-14ac78722367`, D1 at control `0027`, tenant schema 27.
-State: LIVE; the wave of 2026-12-25 is on `main`, next step staging.
+State: LIVE; the wave of 2026-12-25 runs on staging: commit `274a6f3b`, Worker `c7575349-a21b-4cda-a238-5bdf24bcd972`, tenant schema 29. Production waits for the open parts of TASK-807 and the owner.
 Review-Risk: R4 (tenant migration, money, sign-in, restore). Independent review by another model family: `docs/review/WAVE-2026-12-25/DISPOSITION.md`; no open finding.
 Independent-Review-Head: `610fe1b6`
 Primary-Worker: `62ad56e3-23a1-4420-8a65-14ac78722367`

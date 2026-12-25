@@ -2720,3 +2720,13 @@ the rest. Each finding was checked in the code before it was changed.
   - **After the final review** (three narrow races, `docs/review/WAVE-2026-12-25/DISPOSITION.md` section 9): typecheck, lint, unit, build, bundle audit and 1,440 Workers tests passed. The hosted CI now runs `check` and each Playwright project as parallel jobs, because together they no longer fit in one 30-minute job.
   - **Not proven:** nothing in this wave ran against a live Mengantar order. Cancel, refund and claim shapes, courier refusals, proofs and pickup failures come from published documents, the mock and synthetic rows.
   - **Lessons:** a refused tenant object is 503, never 404, or an API client orders the parcel again. `bulkView` stamps `updated_at` when it returns `nudge`, so its caller must enqueue it. A payment read from an older list must be read again when its turn comes. A test that reads a CSV column by index breaks on a new column: look it up by name. A customer display that is open during the deploy needs one reload; its pairing stays. Batches already stuck in `checking` or `dispatching` are picked up on the first finance visit after the deploy; expired quotes are refused, not issued.
+- Staging 2026-12-25 (wave TASK-765 to TASK-815): commit `274a6f3b`, hosted CI run 51745696778 green (`check` and four
+  Playwright jobs), Worker `c7575349-a21b-4cda-a238-5bdf24bcd972`, 2 tenant objects migrated from schema 27 to 29, 5 of 5 probes
+  passed. An earlier CI run failed on one Paket Massal test that raced the local queue; the failure was reproduced and
+  the test now makes its batch on the object.
+  - TASK-807 so far: media copy 63 copied, 0 failed, `complete`; a second run found all 63 in place. Restore of the
+    format 1 exports of 2026-12-25 into scratch objects: `demo-tenant-001` 895 rows in 1.7 s and `probe` 4 rows in 0.8 s,
+    checksums equal. The export run answered `complete` with both gerai skipped, because the 02:00 WIB run of the
+    old code had already written this day's files.
+  - Still open: the same drill with a format 2 export (first written by the 02:00 WIB run of 2026-12-26), sign-in on `app.` and
+    `owner.` and the two forms with the real Turnstile key (a person has to pass it), and the restore of a real gerai.
