@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { combine, mapMengantarCategory, parseJakartaMinute, reduceCustody, reduceProvider, type CustodyStage, type ProviderObservation, type ProviderStatus } from "../src/status"
+import { combine, isLossReport, mapMengantarCategory, parseJakartaMinute, reduceCustody, reduceProvider, type CustodyStage, type ProviderObservation, type ProviderStatus } from "../src/status"
 
 const at = (hhmmss: string) => Date.parse(`2026-11-15T${hhmmss}+07:00`)
 const fold = (obs: ProviderObservation[]) => obs.reduce<ProviderObservation | null>((c, o) => reduceProvider(c, o), null)
@@ -108,6 +108,11 @@ describe("Mengantar mapping and dates", () => {
     for (const c of ["RETURN IN PROGRESS", "PREPARING FOR RTS", "DELIVERY RETURN"]) expect(mapMengantarCategory(c), c).toBe("rts_in_transit")
     // Shared middle-mile names stay history-only (they also appear on the return leg).
     for (const c of ["OUTGOING", "INCOMING", "IN WAREHOUSE", "ON TRANSIT", "ON PROCESS"]) expect(mapMengantarCategory(c), c).toBeNull()
+  })
+  it("a loss report is a category or status text and never the terminal `lost`", () => {
+    expect([isLossReport("UNDELIVERED", " parcel lost "), isLossReport("MISSING"), isLossReport("UNDELIVERED", "missing"), isLossReport("LOST", null)]).toEqual([true, true, true, true])
+    expect([isLossReport("UNDELIVERED", null), isLossReport("UNDELIVERED", "PAKET LOST CONTACT"), isLossReport(null, undefined)]).toEqual([false, false, false])
+    for (const c of ["MISSING", "PARCEL LOST"]) expect(mapMengantarCategory(c), c).toBeNull()
   })
   it("parses DD-MM-YYYY HH:mm in Asia/Jakarta", () => {
     expect(parseJakartaMinute("15-11-2026 10:15")).toBe(Date.parse("2026-11-15T03:15:00Z"))
