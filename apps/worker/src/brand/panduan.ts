@@ -598,7 +598,7 @@ export const GUIDES: Guide[] = [
       "Batas klaim mengikuti ketentuan tiap ekspedisi di Mengantar. Selalu foto kondisi paket yang penyok atau terbuka saat menerimanya di Meja Retur sebagai bukti klaim.",
       "Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima. Jika hitungan mundur di Bisa Klaim lebih singkat, ikuti hitungan mundur itu.",
       "Yang belum bisa diklaim: cairan lebih dari 100 ml, tanaman hidup, dan paket yang pengemasannya tidak sesuai standar. Untuk SPX, kerusakan pada kemasan saja juga tidak bisa diklaim (sumbernya ada di panduan Paket retur).",
-      "Ganti rugi klaim yang diajukan di luar aplikasi sudah masuk ke saldo Mengantar? Pemilik menekan Tandai Sudah Dibayar. Ini hanya catatan, saldonya tidak berubah.",
+      "Ganti rugi klaim yang diajukan di luar aplikasi sudah masuk ke saldo Mengantar? Setelah klaimnya ditandai Disetujui, pemilik menekan Tandai Sudah Dibayar. Ini hanya catatan, saldonya tidak berubah.",
       "Batas klaim sudah lewat dan paket tidak akan diklaim? Pemilik menekan Tutup, Tidak Diklaim supaya paket itu keluar dari Bisa Klaim.",
       "Muncul paket di tab Status Bertentangan (misalnya ekspedisi mencatat terkirim padahal paket fisik kembali ke gerai)? Pemilik bisa menuliskan catatan pengecekan lalu menekan Simpan & Tutup setelah selesai diperiksa.",
     ],
