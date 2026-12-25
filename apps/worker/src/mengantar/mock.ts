@@ -48,7 +48,10 @@ export const mockFaults: {
   order?: "timeout_after_create" | "odd_status_after_create" | "timeout_then_refused" | "timeout_then_rate_limited" | "rate_limited" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400" | "courier_refused" | "awb_pending" | "cod_no_resi"
   /** The next `POST /order` answers exactly this and creates nothing. */
   orderRefusal?: { status: number; body: Record<string, unknown> }
-  deleteOrder?: "timeout_after_delete" | "timeout_before_delete" | "refused" | "skipped"
+  /** The next `POST /order` waits on this promise first (one-shot); a J&T create meanwhile gets the documented uncoded 409. */
+  orderGate?: Promise<void>
+  /** `courier_not_ready`: skipped with the courier's reason in `errorMessages` (lion, anteraja, pos, spx). */
+  deleteOrder?: "timeout_after_delete" | "timeout_before_delete" | "refused" | "skipped" | "courier_not_ready" | "not_allowed"
   readBack?: "timeout"
   /** Every estimate fails while set. */
   estimate?: "error"
@@ -98,6 +101,8 @@ export const mockFaults: {
 
 /** Requests the mock received, for contract assertions (path without the key, method, parsed body). */
 export const mockLog: Array<{ path: string; method: string; body: Record<string, unknown> }> = []
+/** Creates that waited on `orderGate`, per courier, now. */
+const mockCreating = new Map<string, number>()
 /** Extra promo per rate key in bps (v2.0.0 `discountExtra`, already netted in `estimatedSpecialPrice`). */
 export const mockDiscountExtraBps = new Map<string, number>()
 /** Cargo minimum in kg per cargo rate key (default 5). */
@@ -105,7 +110,8 @@ export const mockCargoMinKg = new Map<string, number>()
 /** Saved pickup addresses by `_id` (to validate `pinpointData` for a Pos scheduled pickup). */
 export const mockAddresses = new Map<string, Record<string, unknown>>()
 const mockTimes = new Set<string>()
-const mockDropshippers = new Map<string, { id: string; name: string; phone: string }>()
+/** Saved dropshippers by `name|phone`; changing or removing one is what Seller Web does. */
+export const mockDropshippers = new Map<string, { id: string; name: string; phone: string }>()
 
 /** Seller balance per mock key (IDR); an order the balance cannot cover is created unpaid (no AWB). */
 export const mockSeller = { balanceIdr: 1_000_000, createCalls: 0, payUnpaidCalls: 0, deleteCalls: 0, invoiceCalls: 0, keyReadCalls: 0, listCalls: 0 }
@@ -298,6 +304,15 @@ export const mockFetch: typeof fetch = async (input, init) => {
   if (/^\/api\/public\/[^/]+\/order$/.test(p) && init?.method === "POST") {
     const headers = new Headers(init?.headers)
     const key = headers.get("idempotencyKey") ?? headers.get("idempotencykey") ?? ""
+    const running = mockCreating.get(String(body.courier)) ?? 0
+    if (running > 0 && body.courier === "JT") return json(409, { success: false, message: "Sedang ada proses pembuatan order JT Premium yang berjalan. Mohon gabungkan semua order dalam 1 batch yang sama daripada mengirim beberapa batch secara bersamaan." })
+    if (mockFaults.orderGate) {
+      const gate = mockFaults.orderGate
+      delete mockFaults.orderGate
+      mockCreating.set(String(body.courier), running + 1)
+      await gate
+      mockCreating.set(String(body.courier), running)
+    }
     const fault = mockFaults.order
     delete mockFaults.order
     if (fault === "timeout_before_create") throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
@@ -341,6 +356,11 @@ export const mockFetch: typeof fetch = async (input, init) => {
       if (courier === "anteraja") return bad("anteraja does not support dropOff")
     } else return bad("pickup.type is required")
     if (!mockAddresses.has(String(pk.address_id))) return bad("Pickup address not found")
+    if (o.dropShipper !== undefined) {
+      if (mockFaults.dropshipperDisabled) return json(403, { success: false, message: "Dropshipper is not available for this account" })
+      const saved = mockDropshippers.get(`${o.dropShipper?.name}|${o.dropShipper?.phone}`)
+      if (!saved || saved.id !== o.dropShipper.id) return json(400, { success: false, message: "Invalid dropshipper data", errors: [{ order: 1, path: "orders[0].dropShipper", message: "name or phone does not match the saved dropshipper" }] })
+    }
     if (o.eco !== undefined && (courier !== "JT" || o.cargo || o.isDangerousGoods || typeof o.eco !== "boolean")) return bad("orders[0].eco is only available for courier JT")
     if (o.isDangerousGoods !== undefined && typeof o.isDangerousGoods !== "boolean") return bad("orders[0].isDangerousGoods must be a boolean")
     if (o.isDangerousGoods === true && o.cargo) return bad("Dangerous goods cannot be combined with cargo service")
@@ -490,10 +510,13 @@ export const mockFetch: typeof fetch = async (input, init) => {
     const fault = mockFaults.deleteOrder
     delete mockFaults.deleteOrder
     if (fault === "refused") return json(400, { success: false, code: "CANNOT_CANCEL", message: "Order sudah dijemput" })
+    if (fault === "not_allowed") return json(403, { success: false, message: "Not allowed" })
+    if (body.orderIds === undefined && (body.ids ?? []).some((id: unknown) => !/^[0-9a-f]{24}$/.test(String(id)))) return json(400, { success: false, message: "ids array is invalid" })
+    const wanted: string[] = body.orderIds ?? body.ids ?? []
     if (fault === "timeout_before_delete") throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     const deleted: string[] = []
     let matched = 0
-    for (const id of fault === "skipped" ? [] : (body.ids ?? [])) {
+    for (const id of fault === "skipped" || fault === "courier_not_ready" ? [] : wanted) {
       const o = mockCreated.get(id) ?? [...mockCreated.values()].find((x) => x._id === id || x.cnote_no === id)
       if (!o || o.isDeleted) continue
       matched++
@@ -512,8 +535,9 @@ export const mockFetch: typeof fetch = async (input, init) => {
       }
     }
     if (fault === "timeout_after_delete") throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
+    if (fault === "courier_not_ready") return json(200, { success: true, message: "0 orders are deleted from 1 selected orders", deletedCount: 0, deletedOrderIds: [], errorMessages: ["45612446392831: Gagal menghapus pesanan. Hubungi 081234567890."], ordersCount: 1, totalBalanceRefund: 0 })
     if (matched === 0 && fault !== "skipped") return json(200, { success: false, message: "Orders already deleted" })
-    return json(200, { success: true, message: `${deleted.length} orders are deleted from ${body.ids.length} selected orders`, deletedCount: deleted.length, deletedOrderIds: deleted })
+    return json(200, { success: true, message: `${deleted.length} orders are deleted from ${wanted.length} selected orders`, deletedCount: deleted.length, deletedOrderIds: deleted })
   }
   const publicEstimate = p === "/api/order/allEstimatePublic"
   if (publicEstimate || /^\/api\/public\/[^/]+\/order\/estimate$/.test(p)) {

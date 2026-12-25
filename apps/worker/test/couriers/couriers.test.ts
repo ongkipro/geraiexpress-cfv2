@@ -52,6 +52,8 @@ describe("Ekspedisi Aktif (instant save)", () => {
     const rows = await list(t.cookie)
     expect(rows.map((r) => r.courierCode)).not.toContain("ninja")
     expect(rows.every((r) => r.enabled)).toBe(true)
+    expect(rows.find((r) => r.courierCode === "JNE")).toMatchObject({ note: "Antar ke agen hanya bila fitur Drop Off aktif di akun Mengantar." })
+    expect(rows.find((r) => r.courierCode === "JT")).toMatchObject({ note: null })
     expect(rows.find((r) => r.courierCode === "anteraja")).toMatchObject({ pickupMode: "scheduled_pickup", pickupOptions: ["scheduled_pickup"] })
     const off = await appPost("/settings/couriers/JT", t.cookie, { enabled: false })
     expect(off.status).toBe(200)

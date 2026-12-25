@@ -157,7 +157,8 @@ export async function consumeBulkBatch(batch: MessageBatch<BulkMessage>, env: En
         // other stop waits for the open batch screen, which asks for the step again.
         const healed = r.ok && r.value.stopped === "KEY_REJECTED" ? await healRejectedKey(env, m.tenant_id, Date.now()).catch(() => null) : null
         const keyChanged = typeof healed === "object" && healed?.state === "synced" && healed.changed
-        if (r.ok ? r.value.more && r.value.issued + r.value.held + r.value.failed === 0 : r.refused === "TENANT_NOT_READY") msg.retry({ delaySeconds: 30 })
+        // A busy answer counts per row, so it continues as a new message: `retry()` would drop the batch after three.
+        if (r.ok ? r.value.more && !r.value.busy && r.value.issued + r.value.held + r.value.failed === 0 : r.refused === "TENANT_NOT_READY") msg.retry({ delaySeconds: 30 })
         else {
           if (r.ok && (r.value.more || keyChanged)) await env.BULK_QUEUE.send(m, { delaySeconds: r.value.more ? 30 : 1 })
           msg.ack()

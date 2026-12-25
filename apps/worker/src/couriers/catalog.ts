@@ -52,6 +52,9 @@ export function defaultPref(options: PickupMode[]): PickupMode {
   return options.includes("scheduled_pickup") ? "scheduled_pickup" : "drop_off_only"
 }
 
+/** create-order "pickup.type": `dropOff` for JNE needs Drop Off enabled on the account; no field tells whether it is. */
+const JNE_NOTE = "Antar ke agen hanya bila fitur Drop Off aktif di akun Mengantar."
+
 export function mergeCouriers(catalog: CatalogService[], prefs: CourierPref[]): CourierRow[] {
   const byCourier = new Map<string, CatalogService[]>()
   for (const s of catalog) byCourier.set(s.courier_code, [...(byCourier.get(s.courier_code) ?? []), s])
@@ -67,7 +70,7 @@ export function mergeCouriers(catalog: CatalogService[], prefs: CourierPref[]): 
       pickupMode: mode,
       pickupOptions: options,
       services: services.map((s) => ({ serviceCode: s.service_code, name: s.display_name, serviceClass: s.service_class, cod: s.cod_supported === 1 })),
-      note: services.find((s) => s.service_class === "regular")?.note ?? null,
+      note: services.find((s) => s.service_class === "regular")?.note ?? (code === "JNE" ? JNE_NOTE : null),
     }
   })
 }

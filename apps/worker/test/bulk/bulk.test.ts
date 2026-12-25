@@ -269,6 +269,34 @@ describe("Paket Massal", () => {
     expect(mockSeller.createCalls).toBe(3)
   })
 
+  it("a busy Mengantar pauses the run and the row recovers; five busy answers end that row, never the queue's retries", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("massalsibuk")
+    const id = await mixedBatch(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 3 } })
+    const busy = () => void (mockFaults.orderRefusal = { status: 409, body: { success: false, message: "Sedang ada proses pembuatan order JT Premium yang berjalan" } })
+    const seen: string[] = []
+    const q = { ...env, BULK_QUEUE: { send: async (_m: BulkMessage, o?: { delaySeconds?: number }) => void seen.push(`send:${o?.delaySeconds}`) } } as unknown as Env
+    const step = () => consumeBulkBatch({ messages: [{ body: { kind: "dispatch", tenant_id: t.tenantId, batch_id: id }, ack: () => void seen.push("ack"), retry: () => void seen.push("retry") }] } as unknown as MessageBatch<BulkMessage>, q)
+    const attempted = () => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ at: number | null; e: string | null }>("SELECT dispatch_attempted_at AS at, dispatch_error AS e FROM bulk_import_rows WHERE batch_id = ? AND state = 'created' ORDER BY row_no", id).toArray())
+    for (let i = 0; i < 4; i++) {
+      busy()
+      await step()
+    }
+    expect(seen).toEqual(Array(4).fill(["send:30", "ack"]).flat())
+    expect((await attempted()).every((r) => r.at === null)).toBe(true)
+    // The fifth ends this row; the other two are issued in the same step.
+    busy()
+    await step()
+    const rows = await attempted()
+    expect(rows.map((r) => r.e)).toEqual(["Mengantar masih memproses resi lain untuk kurir ini. Tekan lagi sebentar lagi.", null, null])
+    expect((await told(t.cookie, id)).summary).toMatchObject({ issued: 2, rejected: 1, not_sent: 0 })
+    expect((await view(t.cookie, id)).batch.state).toBe("partially_failed")
+    expect(mockSeller.createCalls).toBe(2)
+    // Still issuable from its own page.
+    const slug = (await view(t.cookie, id)).rows[0]!.shipment_slug!
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+  })
+
   it("CSV fixture: good rows Siap, bad rows Perlu Diperbaiki with Indonesian reasons; ambiguous area offers a picker", async () => {
     const t = await checkoutGerai("massalcsv")
     const id = await seedBatch(t)

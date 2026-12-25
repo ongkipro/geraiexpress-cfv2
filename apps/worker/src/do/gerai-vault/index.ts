@@ -18,7 +18,7 @@ import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recordCodOutcome, searchRecipients, searchSenders, senderCounts, updateRecipient, updateSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
 import { phoneHmac } from "../../admin/monitor"
-import { dispatchKey, ensureDraft, latestQuote, orderPayload, outcomeOf, providerReason, readyToDispatch, recordOutcome, refusalText, rejectedMessage, rejectionCopy, isPickupTimeRefusal, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
+import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, orderPayload, outcomeOf, providerReason, readyToDispatch, recordOutcome, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { ACCESS_COPY, acceptedBatchPay, causeFields, isAccessCode, noResi, unresolvedBatchPay, UNKNOWN_COPY, type AccessCode, type CauseFields } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
@@ -155,7 +155,16 @@ export interface ObservedRate {
 /** Issue rate limit per gerai (spec 10 §4.4). */
 const ISSUES_PER_MINUTE = 20
 const PICKUP_LEAD_MINUTES = 120
-const MENGANTAR_MIN_LEAD_MS = 90 * 60_000
+/** Mengantar refuses a slot closer than 90 minutes; five more cover the lookups and the wait before the order leaves. */
+const SLOT_REUSE_LEAD_MS = 95 * 60_000
+/** Mengantar numbers these resi itself and takes one create at a time per account (create-order "Batch Concurrency"). J&T ECO books `JT`. */
+const ONE_CREATE_AT_A_TIME = ["JT", "SiCepat"]
+/** Busy answers one Paket Massal row takes before it counts as failed (30 s apart), so a stuck account ends the batch. */
+const BULK_BUSY_TRIES = 5
+/** Anteraja deletes an order only 5 minutes after it was created (delete-orders). */
+const ANTERAJA_CANCEL_AFTER_MS = 5 * 60_000
+/** Mengantar statuses in which an order can still be deleted (delete-orders); any other one is past pickup. */
+const DELETABLE = ["", "ACTIVE", "ERROR", "PENDING PICKUP", "PICKUP FAILED", "PICKUP_FAILED_API"]
 
 /** `courier=all` rate keys that differ from the catalog service code (v2.0.0 answers `SAP`, books `Sap`). */
 const RATE_KEY_TO_SERVICE: Record<string, string> = { SAP: "Sap", SAPCargo: "SapCargo" }
@@ -258,7 +267,7 @@ export type SettingsView = {
 export type FinanceRun = { trigger: string; pages: number; rows: number; newRows: number; linked: number; unlinked: number; balance: number | null; gaps: number; capped: boolean; error: string | null; /** Mengantar answered `403` without `IP_NOT_ALLOWED`: the stored seller key is likely stale (spec 10 §4.4). */ keyRejected?: boolean; recovery?: { resolved: number; paid: number; skipped: number } }
 
 /** One bulk issue step: resi issued, waiting without one, refused or unknown; `stopped` = the account was refused. */
-export type BulkRun = { issued: number; held: number; failed: number; more: boolean; stopped?: AccessCode }
+export type BulkRun = { issued: number; held: number; failed: number; more: boolean; /** Paused by a busy answer, which is counted per row. */ busy?: true; stopped?: AccessCode }
 
 /** Every created INV of a Paket Massal in exactly one group. */
 export type BulkSummary = { issued: number; waiting_balance: number; rejected: number; unknown: number; not_sent: number; cancelled: number }
@@ -554,6 +563,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
       },
       now,
     )
+    // A pasted key may belong to another Mengantar account, where the saved dropshippers do not exist. (A Partner key
+    // rotation keeps the account, and them.)
+    if (encrypted && step.state === "byok_connected") {
+      this.ctx.storage.sql.exec("UPDATE sender_contacts SET mengantar_dropshipper_id = NULL, mengantar_dropshipper_key = NULL WHERE mengantar_dropshipper_id IS NOT NULL")
+      this.ctx.storage.sql.exec("UPDATE tenant_settings SET mengantar_dropshipper_state = NULL")
+    }
     this.ctx.storage.sql.exec(
       "INSERT INTO audit_logs (id, tenant_id, at, actor_type, action, target_type, metadata_json) VALUES (?, ?, ?, 'system', 'mengantar.onboarding', 'mengantar_connection', ?)",
       crypto.randomUUID(),
@@ -1246,6 +1261,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
   // ---- Checkout, payment record, dispatch, cancellation (TASK-304, ADR-0004) -------------------------------------
 
   private dispatching = new Set<string>()
+  /** Last create per courier that takes one at a time; the next one waits for it (`createTurn`). */
+  private createTurns = new Map<string, Promise<void>>()
   /** False once a scan found no request in flight; set again by every claim (`armAlarm` runs far more often than those). */
   private maybeInFlight = true
 
@@ -1396,6 +1413,20 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
 
+  /**
+   * Waits until no other create of this courier runs for the gerai (counter, Paket Massal, API and resend alike) and
+   * returns the release, which may be called twice. Release it before anything that may take a turn itself (`reconcileNow`).
+   * lazy: in memory and first come, first served; a stopped object has no create running either.
+   */
+  private async createTurn(courier: string): Promise<() => void> {
+    if (!ONE_CREATE_AT_A_TIME.includes(courier)) return () => undefined
+    const before = this.createTurns.get(courier)
+    let release!: () => void
+    this.createTurns.set(courier, new Promise<void>((done) => (release = done)))
+    await before
+    return release
+  }
+
   private async dispatchOwned(
     tenantId: string,
     slug: string,
@@ -1406,6 +1437,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     apiSpend: ApiSpend | null,
   ): Promise<IssueResult> {
     const sql = this.ctx.storage.sql
+    const started = Date.now()
     const key = await this.keyForDispatch(tenantId)
     if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: key.refused === "KEY_ROTATING" ? "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." : "Gerai belum terhubung ke Mengantar." } }
     const pickup = await this.pickupFor(tenantId, ready.q, key.key, now)
@@ -1432,9 +1464,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const ds = await this.dropshipperFor(tenantId, key.key, ready.sender.id, printed.sender.name, printed.sender.phone)
       if (ds) payload.orders[0]!.dropShipper = ds
     }
-    // The lookups above can take a minute: a gerai suspended meanwhile sends no order, and nothing is journaled.
-    if (await this.suspended(tenantId)) return { ok: false, error: { status: 403, code: "TENANT_SUSPENDED", message: "Gerai ini sedang dibekukan. Kiriman belum diterbitkan." } }
-    {
+    const release = await this.createTurn(ready.q.courier_code)
+    try {
+      // The lookups and the wait above can take a minute: a gerai suspended meanwhile, a replaced key or a price that ran
+      // out sends no order, and nothing is journaled.
+      if (await this.suspended(tenantId)) return { ok: false, error: { status: 403, code: "TENANT_SUSPENDED", message: "Gerai ini sedang dibekukan. Kiriman belum diterbitkan." } }
+      if (!this.keyVersionCurrent(key.version)) return { ok: false, error: { status: 409, code: "KEY_ROTATING", message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
+      if (ready.q.expires_at < now + (Date.now() - started)) return { ok: false, error: { status: 409, code: "QUOTE_EXPIRED", message: "Ongkir sudah kedaluwarsa. Cek ongkir lagi." } }
       const claim = this.ctx.storage.transactionSync((): ReturnType<typeof claimPreset> | { ok: false; status: number; code: string; message: string } => {
         // Re-checked at journal time: the INV is still the draft bound to the quote that built this payload.
         const now2 = sql.exec<{ dispatch_state: string; quote_snapshot_id: string | null }>("SELECT dispatch_state, quote_snapshot_id FROM shipments WHERE slug = ?", slug).toArray()[0]
@@ -1468,12 +1504,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
       let posBlock: ReturnType<typeof posCodRefusal> = null
       const cod = ready.q.cod_fee_mode !== "none"
       const ship = { dg: ready.q.is_dangerous_goods === 1, cod }
+      const dropShipper = payload.orders[0]!.dropShipper !== undefined
       try {
         const res = await publicClient(this.env, key.key, tenantId).createOrder(payload, idem)
         const item = res.data[0]
         // A replay is a copy of an earlier answer, not proof of what exists now: no order id → read back, never retry blind.
         if (res.idempotentReplayed && !item?.ORDER_ID) outcome = { kind: "ambiguous", reason: "replayed without order" }
-        else if (!res.success || !item) outcome = { kind: "rejected", ...rejectionCopy(res.ordersClosedDestination?.length ? "cannot ship any of the orders to their destination" : null, ship), detail: `HTTP_200 success=${res.success} data=0 closed=${res.ordersClosedDestination?.length ?? 0}` }
+        else if (!res.success || !item) outcome = { kind: "rejected", ...rejectionCopy(refusalText({ message: typeof res.message === "string" ? res.message : "", body: res }), { ...ship, closed: isClosedDestination(res) }), detail: `HTTP_200 success=${res.success} data=0 closed=${res.ordersClosedDestination?.length ?? 0}` }
         else outcome = outcomeOf(item, res.batch_id ?? null, res.batch ?? null, cod)
       } catch (err) {
         const e = err as { ambiguous?: boolean; code?: string | null; message?: string; status?: number | null; idempotentReplayed?: boolean }
@@ -1492,24 +1529,28 @@ export class GeraiVaultDO extends DurableObject<Env> {
           posBlock = pos
           outcome = { kind: "rejected", code: "POS_COD_NOT_ELIGIBLE", message: posCodMessage(pos.status, pos.deliveredRate), detail }
         } else if (access) outcome = { kind: "rejected", ...access, detail }
-        else if (e.status === 429 || (e.status === 409 && !e.code)) outcome = { kind: "rejected", code: "PROVIDER_BUSY", message: "Mengantar sedang memproses permintaan lain. Tunggu sebentar, lalu terbitkan lagi.", detail }
-        else if (e.status === 400 && isPickupTimeRefusal(text) && pickup.value.type === "scheduledPickup") {
-          // Mengantar no longer honours the cached slot (taken, expired, or created on another account): forget it, so
-          // the next issue reserves a fresh `POST /time` instead of failing on the same `time_id` forever.
-          sql.exec("DELETE FROM pickup_time_slots WHERE time_id = ?", pickup.value.timeId)
-          outcome = { kind: "rejected", code: "PICKUP_TIME_REJECTED", message: "jadwal jemput ditolak. Tekan sekali lagi untuk memesan jadwal baru.", detail }
-        } else if (e.status === 400 && /pickup address not found/i.test(e.message ?? "")) {
-          // The saved address is gone (deleted in Seller Web, or the key now belongs to another account). A drop-off or a
-          // cached slot never calls `POST /time`, so its 404 recovery does not run: forget both, the next issue registers.
-          sql.exec("DELETE FROM pickup_time_slots WHERE address_id = ?", pickup.value.addressId)
-          sql.exec("UPDATE tenant_outlets SET mengantar_address_id = NULL WHERE mengantar_address_id = ?", pickup.value.addressId)
-          outcome = { kind: "rejected", code: "PICKUP_ADDRESS_REJECTED", message: "alamat jemput gerai tidak ditemukan di akun Mengantar. Tekan sekali lagi untuk mendaftarkan ulang alamat gerai.", detail }
-        } else {
-          outcome = { kind: "rejected", ...rejectionCopy(text, ship), detail }
-          // The courier does not pick up on the day of the reserved slot: the next issue must not reuse it.
-          if (outcome.code === "PICKUP_DAY_CLOSED" && pickup.value.type === "scheduledPickup") sql.exec("DELETE FROM pickup_time_slots WHERE time_id = ?", pickup.value.timeId)
+        else if (e.status === 429) outcome = { kind: "rejected", code: "PROVIDER_BUSY", message: "Mengantar sedang memproses permintaan lain. Tunggu sebentar, lalu terbitkan lagi.", detail }
+        // Another create of this courier runs on the same account (another app, or Seller Web itself).
+        else if (e.status === 409 && !e.code) outcome = { kind: "rejected", code: "PROVIDER_BUSY", message: "Mengantar masih memproses resi lain untuk kurir ini. Tekan lagi sebentar lagi.", detail }
+        // Create-order answers 403 when the feature is off (text not documented); the next issue goes without it.
+        else if (e.status === 403 && dropShipper) outcome = { kind: "rejected", code: "DROPSHIPPER_OFF", message: "fitur Dropshipper sedang tidak aktif di akun Mengantar. Tekan sekali lagi; label gerai tetap memakai nama toko.", detail }
+        else outcome = { kind: "rejected", ...rejectionCopy(text, e.status === 400 ? { ...ship, courier: ready.q.courier_code, pickup: pickup.value.type, dropShipper, closed: isClosedDestination((err as { body?: unknown }).body) } : ship), detail }
+        // What the refusal proves stale is forgotten, so the next issue registers it again instead of failing the same way.
+        if (outcome.kind === "rejected") {
+          const { code } = outcome
+          // The slot was taken, expired, made on another account, or falls on a day the courier does not pick up.
+          if ((code === "PICKUP_TIME_REJECTED" || code === "PICKUP_DAY_CLOSED") && pickup.value.type === "scheduledPickup") sql.exec("DELETE FROM pickup_time_slots WHERE time_id = ?", pickup.value.timeId)
+          else if (code === "PICKUP_ADDRESS_REJECTED") {
+            // Deleted or emptied in Seller Web, or the key now belongs to another account. A drop-off or a cached slot
+            // never calls `POST /time`, so its 404 recovery does not run.
+            sql.exec("DELETE FROM pickup_time_slots WHERE address_id = ?", pickup.value.addressId)
+            sql.exec("UPDATE tenant_outlets SET mengantar_address_id = NULL WHERE mengantar_address_id = ?", pickup.value.addressId)
+            if (!outlet?.street_address || !outlet.pic_phone) outcome.message = "alamat jemput gerai belum lengkap. Pemilik gerai perlu melengkapi alamat dan nomor WhatsApp di Pengaturan › Profil Gerai."
+          } else if (code === "DROPSHIPPER_REJECTED") sql.exec("UPDATE sender_contacts SET mengantar_dropshipper_id = NULL, mengantar_dropshipper_key = NULL WHERE id = ?", ready.sender.id)
+          else if (code === "DROPSHIPPER_OFF") sql.exec("UPDATE tenant_settings SET mengantar_dropshipper_state = 'disabled'")
         }
       }
+      release()
       // A rotation that started during the call makes the recorded outcome unsafe to trust: read back instead.
       if (!this.keyVersionCurrent(key.version) && outcome.kind !== "rejected") outcome = { kind: "ambiguous", reason: outcome.kind === "ambiguous" ? `key rotated during dispatch; ${outcome.reason}`.slice(0, 300) : "key rotated during dispatch" }
       const at = Date.now()
@@ -1557,6 +1598,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (outcome.kind === "unpaid") this.ctx.waitUntil(this.freshBalance(tenantId, BALANCE_RECHECK_MS))
       const after = readShipment(sql, slug)!
       return { ok: true, value: { state: outcome.kind === "issued" ? "issued" : "provider_unpaid_hold", awb: after.awb_number } }
+    } finally {
+      release()
     }
   }
 
@@ -1602,11 +1645,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return pending
     }
     if (!found && journal?.request_json && now - journal.created_at < 23 * 3600_000) {
-      // The resend may create the order: not for a suspended gerai (TASK-770). It stays unknown and is read back again.
-      if (await this.suspended(tenantId).catch(() => true)) return pending
-      const again = await resendCreate(client, journal.idempotency_key, journal.request_json)
-      if (again === "pending") return pending
-      if (again !== "refused") found = again
+      const release = await this.createTurn(cur.courier_code ?? "")
+      try {
+        // The resend may create the order: not for a suspended gerai (TASK-770), nor with a key replaced while waiting.
+        // It stays unknown and is read back again.
+        if ((await this.suspended(tenantId).catch(() => true)) || !this.keyVersionCurrent(key.version)) return pending
+        const again = await resendCreate(client, journal.idempotency_key, journal.request_json)
+        if (again === "pending") return pending
+        if (again !== "refused") found = again
+      } finally {
+        release()
+      }
     }
     const outcome = found ? outcomeOf(found.item, found.batchId, found.batchCode, (q?.cod_fee_mode ?? "none") !== "none") : null
     // The order exists but says neither AWB, unpaid nor refused (or it is a COD order without a resi): keep reading it back, never send it again.
@@ -2045,7 +2094,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       sql.exec("UPDATE tenant_outlets SET mengantar_address_id = ?, updated_at = ? WHERE id = ?", addressId, Date.now(), o.id)
     }
     if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
-    // Reuse the earliest slot already reserved for this address while it is still ≥ 90 min ahead (Mengantar's floor);
+    // Reuse the earliest slot already reserved for this address while it is still ≥ 95 min ahead (Mengantar's floor is 90);
     // only a NEW reservation needs our stricter 120 min lead. For SPX the slot must also sit in an open window, and JNE
     // and Anteraja never take another courier's Sunday slot.
     const inWindow = (date: string, time: string) => {
@@ -2054,7 +2103,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return (windows[`${y}-${m}-${d}`] ?? []).some((w) => w.start <= time && time < w.end)
     }
     const reused = sql
-      .exec<{ time_id: string; slot_date: string; slot_time: string }>("SELECT time_id, slot_date, slot_time FROM pickup_time_slots WHERE address_id = ? AND starts_at - ? >= ? ORDER BY starts_at", addressId, now, MENGANTAR_MIN_LEAD_MS)
+      .exec<{ time_id: string; slot_date: string; slot_time: string }>("SELECT time_id, slot_date, slot_time FROM pickup_time_slots WHERE address_id = ? AND starts_at - ? >= ? ORDER BY starts_at", addressId, now, SLOT_REUSE_LEAD_MS)
       .toArray()
       .find((r) => inWindow(r.slot_date, r.slot_time) && picksUpOn(q.courier_code, r.slot_date))
     if (reused) return { ok: true, value: { type, addressId, timeId: reused.time_id, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
@@ -3634,7 +3683,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // Suspended: stop before this row and leave the batch `dispatching`, so `bulkView` nudges it on once active.
       if (await this.suspended(tenantId)) return { issued, held, failed, more: false }
       const r = await this.dispatchShipment(tenantId, row.shipment_slug, row.created_by, Date.now(), platform)
-      if (!r.ok && r.error && ["ISSUE_RATE_LIMITED", "KEY_ROTATING", "DISPATCH_IN_PROGRESS", "PROVIDER_BUSY"].includes(r.error.code)) return { issued, held, failed, more: true }
+      if (!r.ok && r.error && ["ISSUE_RATE_LIMITED", "KEY_ROTATING", "DISPATCH_IN_PROGRESS"].includes(r.error.code)) return { issued, held, failed, more: true }
+      // Each busy answer is journaled, so the count survives the pause; past the limit the row fails like any other.
+      if (!r.ok && r.error?.code === "PROVIDER_BUSY") {
+        const busy = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM dispatch_journal WHERE slug = ? AND op = 'create_order' AND error LIKE 'PROVIDER_BUSY:%'", row.shipment_slug).one().n
+        if (busy < BULK_BUSY_TRIES) return { issued, held, failed, more: true, busy: true }
+      }
       // Suspended or put on hold meanwhile: the row was not tried, so it is not marked as tried.
       if (!r.ok && (r.refused || r.error?.code === "TENANT_SUSPENDED")) return { issued, held, failed, more: false }
       // The account is refused, so every further row would be too: this row and the rest stay unattempted (nothing was
@@ -4002,7 +4056,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const now = Date.now()
     const r = this.ctx.storage.transactionSync(() => {
       const w = writeSettings(this.ctx.storage.sql, tenantId, input, actorId, now)
-      if (w.ok) this.audit(tenantId, now, "user", actorId, "masking.settings_saved", { offered: input.offered === true, presets: input.presetsEnabled, defaultPreset: input.defaultPreset })
+      if (w.ok && input.dropshipperRetry === true) this.audit(tenantId, now, "user", actorId, "masking.dropshipper_retry", {})
+      else if (w.ok) this.audit(tenantId, now, "user", actorId, "masking.settings_saved", { offered: input.offered === true, presets: input.presetsEnabled, defaultPreset: input.defaultPreset })
       return w
     })
     return r.ok ? { ok: true } : { ok: false, error: { status: 422, code: "INVALID_SETTINGS", message: r.message, fields: { [r.field]: r.message } } }

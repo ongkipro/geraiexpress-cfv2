@@ -81,13 +81,13 @@ One rule (`apps/worker/src/do/gerai-vault/dispatch/cause.ts`) names the cause fo
 | `unrecognized` | refused with a text no rule knows | contact the admin; do not repeat |
 | `not_issued`, `in_progress`, `cancelled` | draft, request running, cancelled | issue it, wait, nothing |
 
-- Refusals are recognised by status, then by the documented texts in `message`, `errors` (English) and `errorsFront` (Indonesian); these are matched, never displayed. `429` and an uncoded `409` are `PROVIDER_BUSY`. `IDEMPOTENCY_REQUEST_IN_PROGRESS` on a create is an unknown result, not a refusal. A refused pickup slot is forgotten, so the next issue books a new one.
-- An access refusal answers `409 KEY_REJECTED` / `409 ACCESS_BLOCKED` on issue (order, pickup address, pickup slot) and on pay. `KEY_REJECTED` starts the key read-back of spec 10 §4.4, at most once per 6 h.
+- Refusals are recognised by status, then by the documented texts in `message`, `errors` (English) and `errorsFront` (Indonesian); these are matched, never displayed. `429` and an uncoded `409` are `PROVIDER_BUSY`. `IDEMPOTENCY_REQUEST_IN_PROGRESS` on a create is an unknown result, not a refusal. A closed destination is told by a non-empty `ordersClosedDestination`, in any account language. `Error in orders` that names the phone, COD or weight field without a known rule says which value to check. A refused pickup slot is forgotten, so the next issue books a new one.
+- An access refusal answers `409 KEY_REJECTED` / `409 ACCESS_BLOCKED` on issue (order, pickup address, pickup slot), on pay and on cancel. `KEY_REJECTED` starts the key read-back of spec 10 §4.4, at most once per 6 h.
 
 ### 3.3 Paket Massal
 
 - `summary` puts every created INV in one group: `Terbit · Menunggu saldo · Ditolak · Belum pasti · Belum dikirim · Dibatalkan`. A held INV is not issued. Rows show the cause of the INV as it is now, not the error stored when it was tried.
-- An access refusal stops the run: that row and the rest stay unattempted, the batch stays `dispatching`. It goes on at once when the read-back brought a new key, otherwise when the open batch page asks again (5 min after its last progress). `PROVIDER_BUSY` pauses the run like the issue rate limit.
+- An access refusal stops the run: that row and the rest stay unattempted, the batch stays `dispatching`. It goes on at once when the read-back brought a new key, otherwise when the open batch page asks again (5 min after its last progress). `PROVIDER_BUSY` pauses the run for 30 s under a new queue message; the fifth busy answer of one row (counted in `dispatch_journal`) marks that row failed, so a stuck account cannot loop.
 
 ---
 

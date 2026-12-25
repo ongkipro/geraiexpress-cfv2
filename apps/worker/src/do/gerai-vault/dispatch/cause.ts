@@ -53,11 +53,16 @@ const BY_CODE: Record<string, NoResiCode> = {
   COD_BELOW_MIN: "cod_rule",
   COD_ABOVE_MAX: "cod_rule",
   POS_COD_NOT_ELIGIBLE: "cod_rule",
+  COD_REJECTED: "cod_rule",
+  WEIGHT_REJECTED: "limit",
   PHONE_INVALID: "address_data",
+  DROPSHIPPER_REJECTED: "address_data",
+  DROPSHIPPER_OFF: "address_data",
   PICKUP_RETURN_ADDRESS: "pickup",
   PICKUP_DAY_CLOSED: "pickup",
   PICKUP_TIME_REJECTED: "pickup",
   PICKUP_ADDRESS_REJECTED: "pickup",
+  DROP_OFF_REFUSED: "pickup",
   PROVIDER_BUSY: "busy",
 }
 

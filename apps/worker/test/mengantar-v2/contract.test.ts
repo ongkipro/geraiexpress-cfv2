@@ -332,7 +332,7 @@ describe("Sol review R1 regressions (DEC-238)", () => {
     expect(card(cards, "JNECargo")).toMatchObject({ available: true, observedBps: 2500 })
   })
 
-  it("a reserved slot is reused while ≥ 90 min ahead even when a new slot would need 120 min", async () => {
+  it("a reserved slot is reused while ≥ 95 min ahead even when a new slot would need 120 min, and not at 92", async () => {
     const t = await checkoutGerai("slotreuse")
     // 2026-12-01 11:00 WIB → the first reservation is 13:00 the same day.
     const t0 = Date.UTC(2026, 11, 1, 4, 0)
@@ -343,10 +343,16 @@ describe("Sol review R1 regressions (DEC-238)", () => {
     expect(await t.vault.dispatchShipment(t.tenantId, a, "u", t0)).toMatchObject({ ok: true })
     const first = sentOrder().pickup.time_id
     expect(mockLog.filter((l) => l.path === "/time").at(-1)!.body).toMatchObject({ date: "12-01-2026", time: "13:00" })
-    // 11:10 WIB: 13:00 is 110 min ahead (≥ 90, < 120) → reused, no new POST /time.
+    // 11:10 WIB: 13:00 is 110 min ahead (≥ 95, < 120) → reused, no new POST /time.
     expect(await t.vault.dispatchShipment(t.tenantId, b, "u", t0 + 10 * 60_000)).toMatchObject({ ok: true })
     expect(sentOrder().pickup.time_id).toBe(first)
     expect(mockLog.filter((l) => l.path === "/time")).toHaveLength(1)
+    // 11:28 WIB: 92 min ahead. The lookups could cross Mengantar's 90 minutes, so a new slot is booked.
+    const c = await readyInv(t)
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE quote_snapshots SET expires_at = ?", t0 + 3_600_000))
+    expect(await t.vault.dispatchShipment(t.tenantId, c, "u", t0 + 28 * 60_000)).toMatchObject({ ok: true })
+    expect(sentOrder().pickup.time_id).not.toBe(first)
+    expect(mockLog.filter((l) => l.path === "/time").at(-1)!.body).toMatchObject({ time: "14:00" })
   })
 })
 
