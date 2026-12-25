@@ -641,7 +641,7 @@ describe("brand /panduan user guide", () => {
   it("what the guide tells the operator to press stands on the screens themselves", async () => {
     const h = await html("/panduan")
     const guide = (id: string) => h.slice(h.indexOf(`<section class="guide" id="${id}"`)).split("</section>")[0]!
-    const screens = import.meta.glob("../../../web-app/src/routes/**/*.tsx", { query: "?raw", import: "default", eager: true })
+    const screens = import.meta.glob<string>("../../../web-app/src/routes/**/*.{ts,tsx}", { query: "?raw", import: "default", eager: true })
     const uses: Array<[id: string, screen: string, labels: string[]]> = [
       ["persiapan", "pengaturan/ekspedisi/page", ["Jam jemput utama", "Secepatnya"]],
       ["persiapan", "pengaturan/api-mcp/page", ["Kata sandi GeraiExpress Anda", "Buat Kunci"]],
@@ -655,7 +655,9 @@ describe("brand /panduan user guide", () => {
       ["situs-gerai", "pengaturan/mini-site/page", ["TXT", "Periksa Lagi"]],
     ]
     for (const [id, screen, labels] of uses) {
-      const source = Object.entries(screens).find(([p]) => p.endsWith(`/routes/${screen}.tsx`))![1]
+      // A screen is its file and the section files in its folder.
+      const folder = `/routes/${screen.replace(/\/page$/, "")}/`
+      const source = Object.entries(screens).flatMap(([p, text]) => (p.endsWith(`/routes/${screen}.tsx`) || p.includes(folder) ? [text] : [])).join("\n")
       for (const l of labels) {
         expect(guide(id), `${id}: ${l}`).toContain(l)
         expect(source, `${screen}: ${l}`).toContain(l)
