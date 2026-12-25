@@ -2,34 +2,22 @@
 // a projection (spec 05 §4 gate 3). Unsafe methods require same-origin (CSRF); the tenant comes only from the session.
 // The routes live in one file per group under `./app/`; the order of the `mount…` calls is the order of registration.
 import { Hono, type MiddlewareHandler } from "hono"
-import { acceptInvitation, cancelInvitation, completeSignup, createInvitation, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
-import { requestLoginCode, verifyLoginCode } from "../auth/login-code"
-import { clearSessionCookie, isSecureRequest, setSessionCookie } from "../auth/cookies"
 import { sameOriginOk } from "../auth/csrf"
-import { readSession, requestDevice, revokeSession } from "../auth/session"
-import { checkTurnstile, turnstileDev } from "../auth/turnstile"
+import { readSession } from "../auth/session"
+import { turnstileDev } from "../auth/turnstile"
 import { AppError, fail, fromError, ok } from "../http/envelope"
-import { hostOrigin, ipHash } from "../http/request"
 import { ALLOWED_MIDDLEWARE, register, type AuthLevel } from "./registry"
-import { dispatchDue } from "../email/mailer"
-import { autoRetried, connectByok, connectWait, refusedField, registerGerai, slugAvailability } from "../onboarding/service"
-import { searchAreas } from "../couriers/areas"
-import { geocodeIndonesia } from "../lib/geocode"
 import { projectFor } from "../dto/projection"
 import { escposBytes, labelsPdf, labelSvg, proofPage, receiptLines, renderPdf, renderSvg, rollLines, rollText } from "@gx/thermal-print"
 import { MoneyRuleError } from "@gx/domain/money"
 import { absorbShortfall, cashierCard, chosenCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import { signMediaUrl } from "../media"
 import { enqueue, parseRow, parseRows } from "../bulk/service"
-import { primaryHost } from "../hostnames/service"
-import { hit } from "../auth/throttle"
-import { platformHostOf } from "../host/lookup"
 import { templateCsv } from "@gx/domain/bulk"
 import { MASK_PRESETS } from "@gx/domain/masking"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantSlug } from "../demo/constants"
-import { assertKeyAccepted, checkKeyChangeCode, currentKeyRejected, startKeyChange } from "../onboarding/key-change"
-import { type AppCtx, type Vars, type Route, now, body, loadMembership, demoSearchLimit, slugParam, vaultErr, issueErr, voidedByOwner, detail, idemKey, batchParam, askedPeriod, trackingHost, platformMasking } from "./app/context"
+import { type AppCtx, type Vars, type Route, now, body, loadMembership, slugParam, vaultErr, issueErr, voidedByOwner, detail, idemKey, batchParam, askedPeriod, trackingHost, platformMasking } from "./app/context"
 import { mountAccount } from "./app/account"
 import { mountApiKeys } from "./app/api-keys"
 import { mountContacts } from "./app/contacts"
@@ -44,13 +32,16 @@ import { mountGeraiStatus } from "./app/gerai-status"
 import { mountMedia } from "./app/media"
 import { mountMembers } from "./app/members"
 import { mountMengantarSettings } from "./app/mengantar-settings"
+import { mountOnboarding } from "./app/onboarding"
 import { mountOutletImages } from "./app/outlet-images"
 import { mountPickup } from "./app/pickup"
 import { mountReturns } from "./app/returns"
 import { mountSettings } from "./app/settings"
 import { mountShift } from "./app/shift"
 import { mountShipmentList } from "./app/shipment-list"
+import { mountSignIn } from "./app/sign-in"
 import { mountTickets } from "./app/tickets"
+import { mountWorkspace } from "./app/workspace"
 
 export function guard(level: AuthLevel): MiddlewareHandler<{ Bindings: Env; Variables: Vars }> {
   return async (c, next) => {
@@ -80,15 +71,6 @@ export function guard(level: AuthLevel): MiddlewareHandler<{ Bindings: Env; Vari
   }
 }
 
-const turnstileOk = (c: AppCtx, token: unknown) => checkTurnstile(c.env, token, c.req.raw)
-
-/** The answer to a successful sign-in: the session cookie, then this browser's device cookie. */
-function signedIn(c: AppCtx, data: unknown, status: number, s: { sessionToken: string; maxAgeSeconds: number }, deviceCookie: string): Response {
-  const res = ok(data, status, { "set-cookie": setSessionCookie("app", isSecureRequest(c.req.raw, c.env.GX_ENV), s.sessionToken, s.maxAgeSeconds) })
-  res.headers.append("set-cookie", deviceCookie)
-  return res
-}
-
 export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   const app = new Hono<{ Bindings: Env; Variables: Vars }>().basePath("/api/app")
   // Handlers return plain Responses (envelope helpers); carry headers the guard set on the context (rolling cookie).
@@ -114,243 +96,9 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   // Public auth page config (spec 05 §1): the Turnstile site key the browser renders; null = local test keys (no widget).
   r("GET", "/auth/config", "public", "none", async (c) => ok({ turnstileSiteKey: turnstileDev(c.env) ? null : c.env.TURNSTILE_SITE_KEY || null }))
 
-  // Sign-up (PR-01): email → OTP → ticket → account.
-  r("POST", "/auth/signup/request", "public", "none", async (c) => {
-    const b = await body(c)
-    if (!(await turnstileOk(c, b.turnstileToken))) throw new AppError(400, "TURNSTILE_FAILED", "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.")
-    const r = await requestSignupOtp(c.env, { email: b.email, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), origin: hostOrigin(c.req.raw), now: now() })
-    c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
-    return ok({ otpId: r.otpId })
-  })
-  r("POST", "/auth/signup/verify", "public", "none", async (c) => {
-    const b = await body(c)
-    return ok(await verifySignupOtp(c.env, { otpId: b.otpId, code: b.code, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), now: now() }))
-  })
-  r("POST", "/auth/signup/complete", "public", "self", async (c) => {
-    const b = await body(c)
-    const device = await requestDevice(c.env, c.req.raw, "app")
-    const res = await completeSignup(c.env, { ticket: b.ticket, name: b.name, password: b.password, device, now: now() })
-    return signedIn(c, { userId: res.userId }, 201, res, device.cookie)
-  })
-
-  // Login / logout / me.
-  r("POST", "/auth/login", "public", "self", async (c) => {
-    const b = await body(c)
-    if (!(await turnstileOk(c, b.turnstileToken))) throw new AppError(400, "TURNSTILE_FAILED", "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.")
-    const device = await requestDevice(c.env, c.req.raw, "app")
-    const res = await login(c.env, {
-      email: b.email,
-      password: b.password,
-      ctx: "app",
-      ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw),
-      device,
-      origin: hostOrigin(c.req.raw),
-      now: now(),
-    })
-    if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
-    return signedIn(c, { userId: res.userId }, 200, res, device.cookie)
-  })
-  // Sign-in by email code (spec 05 §2): same answer whether or not the address has an account.
-  r("POST", "/auth/login/code/request", "public", "none", async (c) => {
-    const b = await body(c)
-    if (!(await turnstileOk(c, b.turnstileToken))) throw new AppError(400, "TURNSTILE_FAILED", "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.")
-    const res = await requestLoginCode(c.env, { email: b.email, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), userAgent: c.req.header("user-agent") ?? null, now: now() })
-    c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
-    return ok({ codeId: res.codeId })
-  })
-  r("POST", "/auth/login/code/verify", "public", "self", async (c) => {
-    const b = await body(c)
-    const device = await requestDevice(c.env, c.req.raw, "app")
-    const res = await verifyLoginCode(c.env, { codeId: b.codeId, code: b.code, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), device, origin: hostOrigin(c.req.raw), now: now() })
-    if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
-    return signedIn(c, { userId: res.userId }, 200, res, device.cookie)
-  })
-  r("POST", "/auth/logout", "app_session", "none", async (c) => {
-    await revokeSession(c.env.DB, c.get("session").row.token_hash, now()).run()
-    return ok({ loggedOut: true }, 200, { "set-cookie": clearSessionCookie("app", isSecureRequest(c.req.raw, c.env.GX_ENV)) })
-  })
-  r("GET", "/auth/me", "app_session", "self", async (c) => {
-    const s = c.get("session")
-    const m = await loadMembership(c.env, s)
-    return ok({
-      user: { id: s.user.id, name: s.user.name, email: s.user.email },
-      membership: m ? { tenantId: m.tenantId, tenantName: m.tenantName, tenantSlug: m.tenantSlug, role: m.role, active: m.active } : null,
-    })
-  })
-
-  // Password reset.
-  r("POST", "/auth/password/forgot", "public", "none", async (c) => {
-    const b = await body(c)
-    if (!(await turnstileOk(c, b.turnstileToken))) throw new AppError(400, "TURNSTILE_FAILED", "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.")
-    await requestPasswordReset(c.env, { email: b.email, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), device: await requestDevice(c.env, c.req.raw, "app"), origin: hostOrigin(c.req.raw), now: now() })
-    c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
-    return ok({ sent: true })
-  })
-  r("POST", "/auth/password/reset", "public", "none", async (c) => {
-    const b = await body(c)
-    await resetPassword(c.env, { token: b.token, password: b.password, now: now() })
-    return ok({ reset: true })
-  })
-
-  // Invitations.
-  r("POST", "/members/invitations", "app_owner", "role", async (c) => {
-    const b = await body(c)
-    const m = c.get("membership")!
-    const s = c.get("session")
-    const res = await createInvitation(c.env, { tenantId: m.tenantId, tenantName: m.tenantName, inviterId: s.user.id, inviterName: s.user.name, email: b.email, origin: hostOrigin(c.req.raw), now: now() })
-    c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
-    return ok({ expiresAt: res.expiresAt }, 201)
-  })
-  r("POST", "/members/invitations/cancel", "app_owner", "role", async (c) => {
-    await cancelInvitation(c.env, { tenantId: c.get("membership")!.tenantId, email: (await body(c)).email, now: now() })
-    return ok({ cancelled: true })
-  })
-  // The token travels in the body, never in an API address (logs keep addresses).
-  r("POST", "/auth/invitations/inspect", "public", "none", async (c) => ok(await viewInvitation(c.env, (await body(c)).token, now())))
-  r("POST", "/auth/invitations/accept", "public", "self", async (c) => {
-    const b = await body(c)
-    const device = await requestDevice(c.env, c.req.raw, "app")
-    const res = await acceptInvitation(c.env, { token: b.token, name: b.name, password: b.password, device, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), origin: hostOrigin(c.req.raw), now: now() })
-    if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
-    return signedIn(c, { userId: res.userId }, 201, res, device.cookie)
-  })
-
-  // Outlet application (PR-01): pickup area search, geocode helper (KV-cached Nominatim ID proxy), submit, status.
-  // TASK-739: the pickup step comes before the account, so the search is open to a signed-out applicant; it is
-  // throttled per IP (each keystroke search is one Mengantar read on a cache miss).
-  r("GET", "/onboarding/areas", "public", "none", async (c) => {
-    // Under 3 characters nothing is searched, so nothing is counted either.
-    if ((c.req.query("q") ?? "").trim().length < 3) return ok({ items: [] })
-    const lim = await hit(c.env.DB, `onboarding-areas:${await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw)}`, 60, 60_000, now())
-    if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Terlalu banyak pencarian. Tunggu sebentar lalu coba lagi.")
-    return ok({ items: (await searchAreas(c.env, c.req.query("q") ?? "")).items })
-  })
-  // Step 1 address check while the name is typed (debounced by the client); throttled per IP like the area search.
-  r("GET", "/onboarding/slug", "public", "none", async (c) => {
-    const lim = await hit(c.env.DB, `onboarding-slug:${await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw)}`, 60, 60_000, now())
-    if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Terlalu banyak pemeriksaan. Tunggu sebentar lalu coba lagi.")
-    return ok(await slugAvailability(c.env, c.req.query("slug") ?? ""))
-  })
-  r("GET", "/geocode", "app_session", "none", async (c) => {
-    await demoSearchLimit(c, c.req.query("q") ?? "")
-    const res = await geocodeIndonesia(c.env, c.req.query("q") ?? "", (p) => c.executionCtx.waitUntil(p))
-    return ok(res)
-  })
-  r("POST", "/onboarding/application", "app_session", "self", async (c) => {
-    const b = await body(c)
-    const res = await registerGerai(c.env, c.get("session").user.id, b as never, now(), hostOrigin(c.req.raw))
-    c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
-    return ok(res, 201)
-  })
-  r("GET", "/onboarding/status", "app_session", "self", async (c) => {
-    const a = await c.env.DB.prepare(
-      `SELECT a.state, a.business_name, a.contact_whatsapp, a.seller_email, a.outlet_json, a.submitted_at, a.decided_at, a.decision_reason, t.slug, t.status AS tenant_status, o.onboarding_state, o.last_error_code
-       FROM tenant_applications a JOIN tenants t ON t.id = a.tenant_id LEFT JOIN tenant_onboarding o ON o.tenant_id = t.id
-       WHERE a.applicant_user_id = ? ORDER BY a.created_at DESC LIMIT 1`,
-    )
-      .bind(c.get("session").user.id)
-      .first<Record<string, unknown>>()
-    if (!a) {
-      // A Kasir (or any member who did not file the application) of a suspended gerai has no application row: say the
-      // gerai is suspended instead of inviting them to register a new one.
-      const s = c.get("session")
-      const frozen = s.row.active_tenant_id
-        ? await c.env.DB.prepare("SELECT t.name FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ? AND m.tenant_id = ? AND m.status = 'active' AND t.status = 'suspended'")
-            .bind(s.user.id, s.row.active_tenant_id)
-            .first<{ name: string }>()
-        : null
-      return ok({ application: null, suspendedGerai: frozen?.name ?? null })
-    }
-    // The provider code stays on the server; the page only learns whether the connection is retried without a person.
-    const { outlet_json, contact_whatsapp, seller_email, last_error_code, ...rest } = a
-    const base: Record<string, unknown> = { ...rest, platform_host: platformHostOf(c.env, String(a.slug)), auto_retry: autoRetried((a.onboarding_state as string | null) ?? null, (last_error_code as string | null) ?? null), connect_wait: connectWait((a.onboarding_state as string | null) ?? null, (last_error_code as string | null) ?? null), needs_correction: refusedField((a.onboarding_state as string | null) ?? null, (last_error_code as string | null) ?? null) !== null }
-    const extra = base.state === "rejected" ? { contact_whatsapp, seller_email, outlet: typeof outlet_json === "string" ? JSON.parse(outlet_json) : null } : {}
-    return ok({ application: { ...base, ...extra } })
-  })
-  // BYOK (PR-02): owner of an approved gerai whose email already had a Mengantar account pastes their own key.
-  r("POST", "/onboarding/byok", "app_owner", "self", async (c) => {
-    const b = await body(c)
-    const m = c.get("membership")!
-    const conn = await vaultFor(c.env, m.tenantId).connectionView(m.tenantId)
-    if (!conn.ok || !conn.value || !["existing_account_required", "byok_connected", "registration_pending"].includes(conn.value.onboardingState)) {
-      throw new AppError(409, "BYOK_NOT_AVAILABLE", "Hubungkan akun sendiri hanya tersedia bila email Anda sudah terdaftar di Mengantar.")
-    }
-    const key = typeof b.apiKey === "string" ? b.apiKey.trim() : ""
-    // TASK-740: a key Mengantar still accepts is replaced only with the emailed code; a refused one without. The code
-    // is checked first, the new key next, and the code is spent only once the key is accepted.
-    let code: { spend: () => Promise<void> } | null = null
-    if (conn.value.onboardingState === "byok_connected") {
-      if (b.otpId !== undefined || b.code !== undefined) code = await checkKeyChangeCode(c.env, { tenantId: m.tenantId, userId: c.get("session").user.id, otpId: b.otpId, code: b.code, now: now() })
-      else if (!(await currentKeyRejected(c.env, m.tenantId, now()))) throw new AppError(403, "KEY_CODE_REQUIRED", "Masukkan kode verifikasi dari email untuk mengganti API key.", { code: "Minta kode lewat tombol Ubah API Key." })
-    }
-    await assertKeyAccepted(c.env, m.tenantId, key, now())
-    await code?.spend()
-    return ok(await connectByok(c.env, m.tenantId, key, now()))
-  })
-  // `Ubah API Key` (TASK-740): sends the code to the owner's login email, or answers that none is needed because
-  // Mengantar already refuses the stored key.
-  r("POST", "/settings/mengantar/key-change", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const s = c.get("session")
-    const conn = await vaultFor(c.env, m.tenantId).connectionView(m.tenantId)
-    if (!conn.ok || conn.value?.onboardingState !== "byok_connected") throw new AppError(409, "BYOK_NOT_AVAILABLE", "API key hanya bisa diganti untuk akun Mengantar milik gerai sendiri.")
-    return ok(await startKeyChange(c.env, { tenantId: m.tenantId, userId: s.user.id, email: s.user.email, outletName: m.tenantName, now: now() }))
-  })
-
-  // Workspace shell (TASK-301): who am I, which menus, badge counts; never money for a cashier.
-  r("GET", "/workspace", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const s = c.get("session")
-    const vault = vaultFor(c.env, m.tenantId)
-    const [notes, webhook, memberships, miniSiteHost, logoIdRes, onboarding, ticketBadge] = await Promise.all([
-      vault.listNotifications(m.tenantId, { userId: s.user.id, role: m.role }, 1),
-      m.role === "gerai_admin" ? vault.webhookStatus(m.tenantId) : Promise.resolve(null),
-      c.env.DB.prepare("SELECT t.id, t.name, t.slug FROM tenant_members tm JOIN tenants t ON t.id = tm.tenant_id WHERE tm.user_id = ? AND tm.status = 'active' AND t.status = 'active' ORDER BY t.name").bind(s.user.id).all<{ id: string; name: string; slug: string }>(),
-      primaryHost(c.env, m.tenantId, m.tenantSlug),
-      vault.outletLogo(m.tenantId),
-      m.role === "gerai_admin" ? c.env.DB.prepare("SELECT onboarding_state, last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(m.tenantId).first<{ onboarding_state: string; last_error_code: string | null }>() : Promise.resolve(null),
-      // `Tiket` sidebar badge (DEC-275): count of `Replied` rows in the mirror, never an upstream call.
-      vault.ticketBadge(m.tenantId),
-    ])
-    const logoUrl = logoIdRes.ok && logoIdRes.value ? await signMediaUrl(c.env.KEK_SECRET, m.tenantId, logoIdRes.value, now()) : null
-    const menus = ["dashboard", "buat-pengiriman", "kiriman", "kontak", ...(m.role === "gerai_admin" ? ["keuangan"] : []), "pengaturan"]
-    return ok(
-      projectFor(m.role, {
-        user: { id: s.user.id, name: s.user.name, email: s.user.email },
-        tenant: { id: m.tenantId, name: m.tenantName, slug: m.tenantSlug, miniSiteHost, logoUrl },
-        role: m.role,
-        menus,
-        badges: { kiriman: 0, notifications: notes.ok ? notes.value.unread : 0, tiket: ticketBadge.ok ? ticketBadge.value : 0 },
-        hints: {
-          // Only flag webhook issues the owner can fix (secret mismatch or paused, on their own webhook); normal accounts run automatically via hourly polling.
-          mengantarWebhook:
-            webhook && webhook.ok && webhook.value && !webhook.value.partnerWebhook && (webhook.value.webhookState === "secret_mismatch" || webhook.value.webhookState === "paused")
-              ? webhook.value.webhookState
-              : null,
-          sandboxTools: c.env.GX_ENV !== "production" && m.role === "gerai_admin",
-          // The owner must act before the gerai can ship: paste their own Mengantar API key (BYOK, TASK-740), or
-          // correct the phone or email Mengantar refused.
-          mengantarSetup: onboarding?.onboarding_state === "existing_account_required" ? "byok" : refusedField(onboarding?.onboarding_state ?? null, onboarding?.last_error_code ?? null) ? "correct" : null,
-        },
-        demo: isDemoTenantSlug(m.tenantSlug) || isDemoEmail(s.user.email),
-        tenants: memberships.results,
-      }),
-    )
-  })
-  r("GET", "/notifications", "app_member", "self", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).listNotifications(m.tenantId, { userId: c.get("session").user.id, role: m.role }, 100)
-    if (!r.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
-    return ok(r.value)
-  })
-  r("POST", "/notifications/read", "app_member", "self", async (c) => {
-    const b = await body(c)
-    const m = c.get("membership")!
-    const ids = b.all === true ? "all" : Array.isArray(b.ids) ? (b.ids as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 200) : []
-    const r = await vaultFor(c.env, m.tenantId).markNotificationsRead(m.tenantId, { userId: c.get("session").user.id, role: m.role }, ids)
-    if (!r.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
-    return ok({ marked: r.value })
-  })
+  mountSignIn(r)
+  mountOnboarding(r)
+  mountWorkspace(r)
 
   // Quotes (TASK-303). `POST /quotes` is `Cek Ongkir Cepat`: no slug, no draft, nothing stored except the discount
   // observations. `POST /quotes/freeze` re-runs the quote on the server, allocates the INV slug and freezes the
