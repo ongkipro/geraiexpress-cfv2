@@ -100,14 +100,15 @@ export async function requestDomain(env: Env2, tenantId: string, raw: unknown, r
     if (owner && owner.state !== "purged") throw new AppError(409, "DOMAIN_TAKEN", owner.tenant_id === tenantId ? "Domain ini sudah terdaftar di gerai Anda." : "Domain ini sudah dipakai gerai lain.", { hostname: "Domain ini sudah dipakai." })
   }
   // A purged row of the same name is reused (PK); everything else inserts. Every row written carries this request's
-  // id: if a concurrent request took any of the names (0 rows written), only OUR rows are undone (root + www never
-  // split, and a concurrent winner's rows are never touched).
+  // id: if a concurrent request took any of the names, or gave this gerai another domain (0 rows written), only OUR
+  // rows are undone (root + www never split, and a concurrent winner's rows are never touched).
   const requestId = crypto.randomUUID()
   const res = await env.DB.batch(
     plan.hosts.map((x) =>
       env.DB.prepare(
         `INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, dns_branch, ssl_method, created_at, state_changed_at, probe_failures, request_id)
-         VALUES (?1, ?2, 'custom', ?3, 'pending', ?4, 'http', ?5, ?5, 0, ?6)
+         SELECT ?1, ?2, 'custom', ?3, 'pending', ?4, 'http', ?5, ?5, 0, ?6
+         WHERE NOT EXISTS (SELECT 1 FROM tenant_hostnames WHERE tenant_id = ?2 AND kind = 'custom' AND state != 'purged' AND request_id IS NOT ?6)
          ON CONFLICT(hostname) DO UPDATE SET tenant_id = excluded.tenant_id, kind = 'custom', role = excluded.role, state = 'pending', dns_branch = excluded.dns_branch, request_id = excluded.request_id,
            ssl_method = 'http', cf_custom_hostname_id = NULL, cf_status = NULL, cf_ssl_status = NULL, verification_errors_json = NULL, dns_records_json = NULL,
            created_at = excluded.created_at, state_changed_at = excluded.created_at, activated_at = NULL, last_checked_at = NULL, probe_ok_at = NULL, probe_failures = 0, deleted_at = NULL
@@ -231,7 +232,8 @@ export async function refreshHost(env: Env2, hostname: string, now: number, opts
       const fails = row.probe_failures + 1
       await env.DB.prepare("UPDATE tenant_hostnames SET probe_failures = ?1 WHERE hostname = ?2").bind(fails, hostname).run()
       emit("hostname.lifecycle", { state: "probe_failed" }, { failures: fails }, { env: env.GX_ENV, severity: "warn" })
-      if (row.state === "active" && fails >= PROBE_ALERT_AFTER) {
+      // The probe of a suspended gerai is refused by design: nothing for the operator to look at.
+      if (row.state === "active" && fails >= PROBE_ALERT_AFTER && !(await env.DB.prepare("SELECT 1 FROM tenants WHERE id = ? AND status = 'suspended'").bind(row.tenant_id).first())) {
         await sendAlert(env, { key: `hostname_probe.${hostKey(hostname)}`, severity: "warn", text: `Domain gerai ${hostname} gagal pemeriksaan ${fails} kali berturut-turut. Periksa DNS atau status Cloudflare.` }, now)
       }
     }
@@ -283,11 +285,17 @@ async function tellMoved(env: Env, hostname: string, now: number): Promise<Domai
   return row
 }
 
-/** Moves the row on from the state it was read in; false when a concurrent poll, removal or purge changed it first. */
+/** `tenants.updated_at` stays as it is: the reaper counts the 30 days of a suspended gerai from it. */
+const bumpRouting = (env: Env, tenantId: string) => env.DB.prepare("UPDATE tenants SET routing_version = routing_version + 1 WHERE id = ? AND changes() = 1").bind(tenantId)
+
+/**
+ * Moves the row on from the state it was read in; false when a concurrent poll, removal or purge changed it first, or
+ * when the name was registered again since (another Cloudflare id).
+ */
 async function setState(env: Env, row: DomainRow, state: DomainRow["state"], now: number, extra: { activated_at?: number; cf_status?: string } = {}): Promise<boolean> {
   const res = await env.DB.batch([
-    env.DB.prepare("UPDATE tenant_hostnames SET state = ?1, state_changed_at = ?2, last_checked_at = ?2, activated_at = COALESCE(?3, activated_at), cf_status = COALESCE(?4, cf_status) WHERE hostname = ?5 AND state = ?6").bind(state, now, extra.activated_at ?? null, extra.cf_status ?? null, row.hostname, row.state),
-    env.DB.prepare("UPDATE tenants SET routing_version = routing_version + 1, updated_at = ?1 WHERE id = ?2 AND changes() = 1").bind(now, row.tenant_id),
+    env.DB.prepare("UPDATE tenant_hostnames SET state = ?1, state_changed_at = ?2, last_checked_at = ?2, activated_at = COALESCE(?3, activated_at), cf_status = COALESCE(?4, cf_status) WHERE hostname = ?5 AND state = ?6 AND cf_custom_hostname_id IS ?7").bind(state, now, extra.activated_at ?? null, extra.cf_status ?? null, row.hostname, row.state, row.cf_custom_hostname_id),
+    bumpRouting(env, row.tenant_id),
   ])
   if ((res[0]?.meta.changes ?? 0) !== 1) return false
   hostCache.clear()
@@ -322,9 +330,12 @@ export async function pollHosts(env: Env2, now: number, probeFetch: ProbeFetch, 
   return n
 }
 
-/** Purges every custom row of the gerai (root + `www` are one domain). `tell` runs once, with the primary row. */
+/**
+ * Purges every custom row of the gerai (root + `www` are one domain). `tell` runs once, with the primary row. The primary
+ * goes last: when Cloudflare fails half way it is still there, so the owner or the next reaper run can finish.
+ */
 export async function purgeDomain(env: Env2, tenantId: string, now: number, saas: SaasClient = saasClient(env), tell?: (row: DomainRow) => Promise<void>): Promise<string[]> {
-  const rows = await domainRows(env, tenantId)
+  const rows = (await domainRows(env, tenantId)).reverse()
   for (const r of rows) await purgeHost(env, r.hostname, now, saas, r.role === "primary" ? tell : undefined)
   return rows.map((r) => r.hostname)
 }
@@ -338,14 +349,25 @@ export async function purgeHost(env: Env2, hostname: string, now: number, saas: 
   if (!row || row.state === "purged") return
   if (row.cf_custom_hostname_id) await saas.remove(row.cf_custom_hostname_id)
   await tell?.(row)
-  await env.DB.batch([
-    env.DB.prepare("UPDATE tenant_hostnames SET state = 'purged', state_changed_at = ?1, deleted_at = ?1, cf_custom_hostname_id = NULL WHERE hostname = ?2").bind(now, hostname),
-    env.DB.prepare("UPDATE tenants SET routing_version = routing_version + 1, updated_at = ?1 WHERE id = ?2").bind(now, row.tenant_id),
+  // Only the registration that was read: meanwhile the name can be purged and registered again, by any gerai.
+  const [res] = await env.DB.batch([
+    env.DB.prepare("UPDATE tenant_hostnames SET state = 'purged', state_changed_at = ?1, deleted_at = ?1, cf_custom_hostname_id = NULL WHERE hostname = ?2 AND state != 'purged' AND tenant_id = ?3 AND created_at = ?4 AND cf_custom_hostname_id IS ?5").bind(now, hostname, row.tenant_id, row.created_at, row.cf_custom_hostname_id),
+    bumpRouting(env, row.tenant_id),
   ])
+  if ((res?.meta.changes ?? 0) !== 1) {
+    const cur = await reread(env, hostname)
+    // The queue stored a new Cloudflare id in between: delete that one as well.
+    if (cur && cur.state !== "purged" && cur.tenant_id === row.tenant_id && cur.created_at === row.created_at) return purgeHost(env, hostname, now, saas, tell)
+    return
+  }
   hostCache.clear()
   emit("hostname.lifecycle", { state: "purged" }, {}, { env: env.GX_ENV })
   // Only a domain that was once active was ever added to the widget.
-  if (row.role === "primary" && row.activated_at !== null) await sendAlert(env, { key: `hostname_purged.${hostKey(hostname)}`, severity: "warn", text: `Domain ${hostname} dilepas. Hapus dari widget Turnstile.` }, now)
+  if (row.role === "primary" && row.activated_at !== null) {
+    await sendAlert(env, { key: `hostname_purged.${hostKey(hostname)}`, severity: "warn", text: `Domain ${hostname} dilepas. Hapus dari widget Turnstile.` }, now)
+    // Registered and active again within the 30 minutes is a new activation, not a repeated alert.
+    await env.DB.prepare("DELETE FROM alert_state WHERE alert_key = ?").bind(`hostname_active.${hostKey(hostname)}`).run()
+  }
 }
 
 /**
@@ -353,24 +375,27 @@ export async function purgeHost(env: Env2, hostname: string, now: number, saas: 
  * of a gerai suspended ≥ 30 days. A stale `www` redirect goes alone: only a stale primary takes the domain with it.
  */
 export async function reapHosts(env: Env2, now: number, saas: SaasClient = saasClient(env)): Promise<string[]> {
-  const rows = (
-    await env.DB.prepare(
-      `SELECT h.hostname, h.tenant_id, h.role, t.slug, (t.status = 'suspended' AND t.updated_at <= ?2) AS frozen
-       FROM tenant_hostnames h JOIN tenants t ON t.id = h.tenant_id
-       WHERE h.kind = 'custom' AND h.state != 'purged' AND (
-         (h.state IN ('pending','failed','moved') AND COALESCE(h.state_changed_at, h.created_at) <= ?1)
-         OR (h.state = 'moved' AND h.cf_status = 'deleted')
-         OR (t.status = 'suspended' AND t.updated_at <= ?2)
-       ) ORDER BY h.tenant_id, h.role LIMIT 200`, // the primary row comes before its www
-    )
-      .bind(now - REAP_AFTER_MS, now - 30 * DAY_MS)
-      .all<{ hostname: string; tenant_id: string; role: DomainRow["role"]; slug: string; frozen: number }>()
-  ).results
+  const due = async (hostname: string | null) =>
+    (
+      await env.DB.prepare(
+        `SELECT h.hostname, h.tenant_id, h.role, t.slug, (t.status = 'suspended' AND t.updated_at <= ?2) AS frozen
+         FROM tenant_hostnames h JOIN tenants t ON t.id = h.tenant_id
+         WHERE h.kind = 'custom' AND h.state != 'purged' AND (?3 IS NULL OR h.hostname = ?3) AND (
+           (h.state IN ('pending','failed','moved') AND COALESCE(h.state_changed_at, h.created_at) <= ?1)
+           OR (h.state = 'moved' AND h.cf_status = 'deleted')
+           OR (t.status = 'suspended' AND t.updated_at <= ?2)
+         ) ORDER BY h.tenant_id, h.role LIMIT 200`, // the primary row comes before its www
+      )
+        .bind(now - REAP_AFTER_MS, now - 30 * DAY_MS, hostname)
+        .all<{ hostname: string; tenant_id: string; role: DomainRow["role"]; slug: string; frozen: number }>()
+    ).results
   const done: string[] = []
   const wholeDomain = new Set<string>()
-  for (const r of rows) {
+  for (const { hostname } of await due(null)) {
     try {
-      if (wholeDomain.has(r.tenant_id)) continue
+      // Asked again: a poll or `Periksa Lagi` can bring a domain back while this run waits for Cloudflare.
+      const [r] = await due(hostname)
+      if (!r || wholeDomain.has(r.tenant_id)) continue
       if (r.role === "redirect" && !r.frozen) {
         const root = (await domainRows(env, r.tenant_id)).find((d) => d.role === "primary")
         await purgeHost(env, r.hostname, now, saas, (row) =>

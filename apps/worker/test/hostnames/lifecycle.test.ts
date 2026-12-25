@@ -5,8 +5,8 @@ import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { probeSignature } from "../../src/host/classify"
-import { CfError, mockCf, type SaasClient } from "../../src/hostnames/cloudflare"
-import { checkQuota, createAtCloudflare, planDomain, pollHosts, POLL_EVERY_MS, primaryHost, reapHosts, REAP_AFTER_MS, refreshHost, releaseAt, remedyOf, type DomainRow } from "../../src/hostnames/service"
+import { CfError, mockCf, saasClient, type SaasClient } from "../../src/hostnames/cloudflare"
+import { checkQuota, createAtCloudflare, planDomain, pollHosts, POLL_EVERY_MS, primaryHost, purgeHost, reapHosts, REAP_AFTER_MS, refreshHost, releaseAt, remedyOf, requestDomain, type DomainRow } from "../../src/hostnames/service"
 import { appGet, appPost, seedConnected } from "../webhooks/helpers"
 import { checkoutGerai } from "../dispatch/helpers"
 
@@ -437,11 +437,125 @@ describe("custom domain lifecycle", () => {
     })
   })
 
-  it("a lost race undoes only this request's rows, never a concurrent winner's (same tenant, same ms) (Sol delta C-8)", async () => {
-    const { requestDomain } = await import("../../src/hostnames/service")
+  describe("the reaper, a poll and the owner at the same time; Cloudflare failing half way", () => {
+    const DAY = 86_400_000
+    const T0 = Date.UTC(2027, 2, 1, 3)
+    const ok = (h: string) => ({ probeFetch: probeVia(new Set([h])) })
+    /** Registers `name` as if at `at`, created at Cloudflare. */
+    async function registered(t: { tenantId: string }, name: string, at = T0) {
+      const rows = await requestDomain(env, t.tenantId, name, null, at)
+      for (const r of rows) await createAtCloudflare(env, r.hostname, at)
+      return rows.map((r) => r.hostname)
+    }
+    const live = async (h: string, at = T0) => {
+      mockCf.advance(h, "active", "active")
+      expect((await refreshHost(env, h, at, ok(h)))!.state).toBe("active")
+    }
+    /** The real fake, with `before` run ahead of every DELETE. */
+    const saas = (before: (id: string) => Promise<void>): SaasClient => ({ ...saasClient(env), remove: async (id) => (await before(id), saasClient(env).remove(id)) })
+
+    it("a domain that comes back while the reaper works through its list is not released", async () => {
+      const hosts = ["kirim.balapsatu.id", "kirim.balapdua.id"]
+      for (const [i, h] of hosts.entries()) await registered(await pro(`cdbalap${i}`), h)
+      let other = ""
+      const reaped = await reapHosts(env, T0 + 8 * DAY, saas(async (id) => {
+        if (other) return
+        other = hosts.find((h) => h !== mockCf.hosts.get(id)?.hostname)!
+        await live(other, T0 + 8 * DAY)
+      }))
+      expect(hosts).toContain(other)
+      expect(reaped).not.toContain(other)
+      expect(await row(other)).toMatchObject({ state: "active" })
+    })
+
+    it("a failed DELETE never leaves an active www without its root: the next run finishes the domain", async () => {
+      const t = await pro("cdpatah")
+      await registered(t, "tokopatah.id")
+      await live("www.tokopatah.id")
+      const failFor = (role: string) => saas(async (id) => {
+        if (mockCf.hosts.get(id)?.hostname === role) throw new CfError(500, [], "boom")
+      })
+      await reapHosts(env, T0 + 8 * DAY, failFor("www.tokopatah.id"))
+      expect((await row("tokopatah.id"))!.state).toBe("pending")
+      await reapHosts(env, T0 + 9 * DAY, failFor("tokopatah.id"))
+      expect((await row("tokopatah.id"))!.state).toBe("pending")
+      expect(await reapHosts(env, T0 + 10 * DAY)).toContain("tokopatah.id")
+      for (const h of ["tokopatah.id", "www.tokopatah.id"]) expect((await row(h))!.state).toBe("purged")
+    })
+
+    it("a slow purge or poll of an old registration never touches the next gerai's registration of the same name", async () => {
+      const [a, b] = [await pro("cdlamaa"), await pro("cdlamab")]
+      const h = "kirim.tokolama.id"
+      const handOver = async () => {
+        await purgeHost(env, h, T0 + DAY)
+        await registered(b, h, T0 + DAY)
+      }
+      await registered(a, h)
+      let once = false
+      await purgeHost(env, h, T0 + DAY, saas(async () => {
+        if (once) return
+        once = true
+        await handOver()
+      }))
+      expect(await row(h)).toMatchObject({ tenant_id: b.tenantId, state: "pending" })
+      expect((await row(h))!.cf_custom_hostname_id).toBeTruthy()
+      // The poll read the old Cloudflare id; its 404 says nothing about the new one.
+      await refreshHost(env, h, T0 + 2 * DAY, {
+        ...ok(h),
+        saas: { ...saasClient(env), get: async () => {
+          await purgeHost(env, h, T0 + 2 * DAY)
+          await registered(a, h, T0 + 2 * DAY)
+          return null
+        } },
+      })
+      expect(await row(h)).toMatchObject({ tenant_id: a.tenantId, state: "pending" })
+    })
+
+    it("an id stored while the row is purged is deleted at Cloudflare too, so nothing stays billed", async () => {
+      const t = await pro("cdyatim")
+      const h = "kirim.tokoyatim.id"
+      await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, ssl_method, created_at, state_changed_at) VALUES (?, ?, 'custom', 'primary', 'pending', 'http', ?, ?)").bind(h, t.tenantId, T0, T0).run()
+      await purgeHost(env, h, T0 + DAY, undefined, async () => void (await createAtCloudflare(env, h, T0 + DAY)))
+      expect((await row(h))!.state).toBe("purged")
+      expect([...mockCf.hosts.values()].filter((x) => x.hostname === h)).toEqual([])
+    })
+
+    it("two domains requested at once: the gerai gets one", async () => {
+      const t = await pro("cdganda")
+      const res = await Promise.allSettled(["kirim.gandasatu.id", "gandadua.id", "kirim.gandatiga.id"].map((h) => requestDomain(env, t.tenantId, h, null, T0)))
+      expect(res.filter((r) => r.status === "fulfilled")).toHaveLength(1)
+      expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_hostnames WHERE tenant_id = ? AND kind = 'custom' AND role = 'primary' AND state != 'purged'").bind(t.tenantId).first())).toEqual({ n: 1 })
+    })
+
+    it("a suspended gerai raises no probe alert, and releasing its stale www does not restart the 30 days", async () => {
+      const t = await pro("cdbekuwww")
+      await registered(t, "tokobekuwww.id")
+      await live("tokobekuwww.id")
+      await env.DB.prepare("UPDATE tenants SET status = 'suspended', updated_at = ? WHERE id = ?").bind(T0, t.tenantId).run()
+      for (let i = 1; i <= 4; i++) await refreshHost(env, "tokobekuwww.id", T0 + i * POLL_EVERY_MS, { probeFetch: wrongProbe })
+      expect(await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = 'hostname_probe.tokobekuwww.id'").first()).toBeNull()
+      await reapHosts(env, T0 + 8 * DAY)
+      expect([(await row("www.tokobekuwww.id"))!.state, (await row("tokobekuwww.id"))!.state]).toEqual(["purged", "active"])
+      expect(await reapHosts(env, T0 + 30 * DAY)).toContain("tokobekuwww.id")
+    })
+
+    it("removed and active again within 30 minutes: the operator hears about the new activation", async () => {
+      const t = await pro("cdulangcepat")
+      const h = "kirim.ulangcepat.id"
+      await registered(t, h)
+      await live(h)
+      await purgeHost(env, h, T0 + 60_000)
+      await registered(t, h, T0 + 120_000)
+      await live(h, T0 + 180_000)
+      expect(await env.DB.prepare("SELECT last_sent_at FROM alert_state WHERE alert_key = ?").bind(`hostname_active.${h}`).first()).toEqual({ last_sent_at: T0 + 180_000 })
+    })
+  })
+
+  it("a lost race undoes only this request's rows, never a concurrent winner's (same ms) (Sol delta C-8)", async () => {
     const t = await pro("tokobalap")
+    const winner = await pro("tokobalapan")
     const now = Date.now()
-    // A concurrent request of the same tenant commits `www.tokobalap.id` between our precheck and our batch.
+    // A concurrent request of another gerai commits `www.tokobalap.id` between our precheck and our batch.
     const realBatch = env.DB.batch.bind(env.DB)
     let injected = false
     const db = new Proxy(env.DB, {
@@ -450,7 +564,7 @@ describe("custom domain lifecycle", () => {
           return async (stmts: D1PreparedStatement[]) => {
             if (!injected) {
               injected = true
-              await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, dns_branch, ssl_method, created_at, state_changed_at, probe_failures, request_id) VALUES ('www.tokobalap.id', ?1, 'custom', 'primary', 'pending', 'www_primary', 'http', ?2, ?2, 0, 'pemenang')").bind(t.tenantId, now).run()
+              await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, role, state, dns_branch, ssl_method, created_at, state_changed_at, probe_failures, request_id) VALUES ('www.tokobalap.id', ?1, 'custom', 'primary', 'pending', 'www_primary', 'http', ?2, ?2, 0, 'pemenang')").bind(winner.tenantId, now).run()
             }
             return realBatch(stmts)
           }
@@ -460,13 +574,11 @@ describe("custom domain lifecycle", () => {
       },
     })
     await expect(requestDomain({ ...env, DB: db }, t.tenantId, "tokobalap.id", "root_primary", now)).rejects.toMatchObject({ code: "DOMAIN_TAKEN" })
-    expect(await row("www.tokobalap.id")).toMatchObject({ state: "pending", request_id: "pemenang" })
+    expect(await row("www.tokobalap.id")).toMatchObject({ state: "pending", request_id: "pemenang", tenant_id: winner.tenantId })
     expect((await row("tokobalap.id"))!.state).toBe("purged")
   })
 
   it("staging refuses custom-domain creation with zero D1 writes and zero Cloudflare API calls (TASK-709, DEC-255)", async () => {
-    const { requestDomain, createAtCloudflare } = await import("../../src/hostnames/service")
-    const { saasClient } = await import("../../src/hostnames/cloudflare")
     const t = await pro("cdstaging")
     const now = Date.now()
     let cfCalls = 0
