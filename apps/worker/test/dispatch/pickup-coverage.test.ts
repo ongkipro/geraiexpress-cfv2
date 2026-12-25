@@ -258,6 +258,25 @@ describe("next pickup on the courier card", () => {
       expect(new Set(calls("/order").map((l) => (l.body as { pickup: { time_id: string } }).pickup.time_id)).size).toBe(1)
     })
 
+    it("parcels issued at the same moment on a deleted address share one new address and one slot, whatever their courier waits for", async () => {
+      const t = await checkoutGerai("alamatserentak")
+      await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE tenant_outlets SET mengantar_address_id = 'bbbbbbbbbbbbbbbbbbbbbbbb'"))
+      const inv: string[] = []
+      for (const serviceCode of ["lion", "SiCepat", "JT", "iDexpress", "SiCepat"]) inv.push(await readyInv(t, { serviceCode, declaredValueIdr: 100_000 }))
+      const open = gate("estimateGate")
+      const running = inv.map((s) => t.vault.dispatchShipment(t.tenantId, s, "u"))
+      await pause()
+      open()
+      for (const r of await Promise.all(running)) expect(r).toMatchObject({ ok: true, value: { state: "issued" } })
+      expect(calls("/address")).toHaveLength(1)
+      const now = await saved(t)
+      const pickups = calls("/order").map((l) => (l.body as { pickup: { address_id: string; time_id: string } }).pickup)
+      expect(pickups).toHaveLength(5)
+      expect(new Set(pickups.map((p) => p.address_id))).toEqual(new Set([now]))
+      expect(new Set(pickups.map((p) => p.time_id)).size).toBe(1)
+      expect(calls("/time").filter((l) => (l.body as { address_id: string }).address_id === now)).toHaveLength(1)
+    })
+
     it("an outlet moved while the coverage is read or the address is registered is booked at its new place only", async () => {
       for (const [name, fault, registered] of [["pindahcek", "estimateGate", true], ["pindahdaftar", "addressGate", false]] as const) {
         const t = await checkoutGerai(name)
