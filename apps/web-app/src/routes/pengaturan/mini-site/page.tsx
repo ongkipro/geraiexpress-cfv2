@@ -11,7 +11,7 @@ import { api, ApiError } from "../../../lib/api"
 import { printSvgHtml } from "../../../print/print"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
-import { Notice, readSettingsCache, saveOk, SettingsLayout, writeSettingsCache } from "../index/shared"
+import { Notice, readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
 import { CalloutAlert, ChoiceGroup, CopyField, SectionCard, StatusBadge, type StatusTone } from "../../../components/admin/page"
 
 // Pengaturan › Mini-Site (visual 08 §2.3) with `Domain Sendiri` (spec 11 §5–6): DNS record to add, steps,
@@ -119,7 +119,6 @@ export function MiniSitePage() {
       writeSettingsCache(cacheKey, next)
       setV(next)
       setMsg({ tone: "safe", text: ok })
-      saveOk(ok)
       return null
     } catch (e) {
       const text = e instanceof ApiError ? e.body.message : "Permintaan gagal. Coba lagi."

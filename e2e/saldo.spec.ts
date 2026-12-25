@@ -20,13 +20,13 @@ async function lowBalance(page: Page) {
   await topUp(5_000)
   const sender = (await data<{ item: { id: string } }>("/contacts/senders", { name: "Ibu Siti Nisa", phone: "081234567890" })).item.id
   const recipient = (await data<{ item: { id: string } }>("/contacts/recipients", { name: "Rina Kartika", phone: "085712348821", street: "Jl. Tebet Barat No. 14", areaId: AREA, areaLabel: "Tebet Barat" })).item.id
-  const hold = async () => {
+  const dispatch = async (expected: Record<string, unknown>) => {
     const { slug } = await data<{ slug: string }>("/quotes/freeze", { destinationAreaId: AREA, weightGram: 1000, mode: "none", serviceCode: "JT" })
     await data(`/shipments/${slug}/parties`, { senderId: sender, recipientId: recipient, content: "Pakaian", prohibitedAck: true })
-    expect(await data(`/shipments/${slug}/dispatch`, {})).toMatchObject({ state: "provider_unpaid_hold", cause: "balance" })
+    expect(await data(`/shipments/${slug}/dispatch`, {})).toMatchObject(expected)
     return slug
   }
-  return { topUp, hold }
+  return { topUp, hold: () => dispatch({ state: "provider_unpaid_hold", cause: "balance" }), issue: () => dispatch({ state: "issued" }) }
 }
 
 // The mock seller balance is shared by every gerai on the dev server.
@@ -74,8 +74,11 @@ test("Kiriman tertahan: sebab saldo jelas, Cek Saldo setelah isi saldo, lalu res
 })
 
 test("Pickup: paket tanpa resi ditolak dengan sebabnya", async ({ page }) => {
-  const { hold } = await lowBalance(page)
+  const { topUp, hold, issue } = await lowBalance(page)
   const slug = await hold()
+  // The courier is listed once a parcel with a resi waits for pickup; the held one stays unpaid until somebody pays it.
+  await topUp(200_000)
+  await issue()
   const { data } = (await (await page.context().request.post(`${APP}/api/app/pickup/open`, { headers: h, data: { courier: "JT" } })).json()) as { data: { batch: { id: string } } }
   expect(data.batch.id).toBeTruthy()
   await page.goto(`${APP}/kiriman?tab=pickup`)

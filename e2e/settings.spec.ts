@@ -103,7 +103,7 @@ test("Pengaturan dan Akun Saya", async ({ page, context, request }, info) => {
   await expect(page.getByText("Paket retur")).toHaveCount(0)
   // A Mengantar rule names its source and the day it was read; parcel problems go to Tiket, app problems to support.
   await page.getByLabel("Cari panduan").fill("banding selisih")
-  await expect(page.getByText(/Pusat Bantuan Mengantar, dibaca \d+ \S+ \d{4}/)).toBeVisible()
+  await expect(page.getByRole("group").filter({ has: page.getByText("Banding selisih berat", { exact: true }) }).getByText(/Pusat Bantuan Mengantar, dibaca \d+ \S+ \d{4}/)).toBeVisible()
   await expect(page.getByRole("link", { name: "Cara Mengajukan Banding Selisih Berat" })).toHaveAttribute("href", /help\.mengantar\.com\/id\/articles\/14715375/)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
   await expect(page.getByRole("link", { name: "Hubungi Bantuan" })).toHaveAttribute("href", "mailto:bantuan@geraiexpress.com")
