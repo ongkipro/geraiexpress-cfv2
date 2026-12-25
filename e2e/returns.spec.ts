@@ -106,6 +106,9 @@ test("Meja Retur: Enter pemindai tidak menyimpan, kondisi wajib dipilih, Ubah Ko
     await scan.fill("RESI-1")
     await scan.press("Enter")
     await expect(form.getByRole("radio", { name: "Baik" })).toBeFocused()
+    // A second scan lands on the choice: it neither picks a condition nor saves.
+    await page.keyboard.type("RESI-1")
+    await page.keyboard.press("Enter")
     await expect(form.getByRole("radio", { checked: true })).toHaveCount(0)
     await expect(save).toBeDisabled()
     expect(intakes).toHaveLength(n - 1)

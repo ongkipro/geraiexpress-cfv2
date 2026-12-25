@@ -203,7 +203,7 @@ test("Detail Kiriman: bukti serah terima, blok Retur, berat tagihan", async ({ p
   await expect(page.locator("#retur")).toHaveCount(0)
 
   await openDetail(page, "cashier", {
-    shipment: { status: "rts_returned_to_sender", custody_stage: "returned_to_sender", pickup_batch_id: "b-1" },
+    shipment: { status: "rts_returned_to_sender", custody_stage: "rts_returned_to_sender", pickup_batch_id: "b-1" },
     quote: { billable_weight_gram: 1200, provider_weight_kg_text: "2" },
     return_intake: { condition: "penyok_rusak", note: "Sudut penyok", intake_at: Date.UTC(2026, 11, 22, 3), has_photo: true, handback_at: Date.UTC(2026, 11, 23, 3), handback_method: "id_override", handback_reason: "KTP cocok dengan pengirim" },
   })
@@ -248,7 +248,18 @@ test("Detail Kiriman: dibatalkan ekspedisi, langkah berikutnya jelas dan label t
 
   await openDetail(page, "gerai_admin", { shipment: { ...cancelled, custody_stage: "handed_to_courier" }, receipts: paidIn(null) })
   await expect(page.getByText("Ekspedisi membatalkan kiriman ini setelah paket diserahkan. Minta paket kembali ke kurir dan tanyakan ongkirnya ke Mengantar lewat Buat Tiket. Saat paket tiba, pindai di Meja Retur.")).toBeVisible()
-  await page.getByRole("button", { name: /^Batalkan pembayaran…/ }).click()
-  await expect(page.getByRole("button", { name: "Batalkan Pembayaran", exact: true })).toBeVisible()
-  await expect(page.getByRole("button", { name: "Batalkan Kiriman", exact: true })).toHaveCount(0)
+  const onlyVoid = async () => {
+    await expect(page.locator("[data-commit-bar]")).toHaveCount(0)
+    await page.getByRole("button", { name: /^Batalkan pembayaran…/ }).click()
+    await expect(page.getByRole("button", { name: "Batalkan Pembayaran", exact: true })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Batalkan Kiriman", exact: true })).toHaveCount(0)
+  }
+  await onlyVoid()
+
+  // The parcel came back and was scanned at Meja Retur: the status is the return's now, but the INV is still one the
+  // courier cancelled, so no label and no cancel, which the server refuses both.
+  await openDetail(page, "gerai_admin", { shipment: { ...cancelled, status: "rts_at_gerai", custody_stage: "rts_at_gerai" }, receipts: paidIn(null), return_intake: { condition: "baik", note: null, intake_at: Date.UTC(2026, 11, 22, 3), has_photo: false, handback_at: null, handback_method: null, handback_reason: null } })
+  await expect(page.getByText(/^Diterima .* WIB · Kondisi Baik$/)).toBeVisible()
+  await expect(page.getByText(/^Ekspedisi membatalkan kiriman ini/)).toHaveCount(0)
+  await onlyVoid()
 })

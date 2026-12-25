@@ -38,7 +38,7 @@ interface ShipmentEvent {
   event_at_text: string | null
 }
 interface Detail {
-  shipment: Record<string, unknown> & { slug: string; status: string; dispatch_state: string; counter_payment_status: string; counter_payment_method?: string | null; counter_due_idr: number; awb_number: string | null; courier_code: string; cod_fee_mode: string; publish_shipping_idr: number; packing_addon_idr: number; counter_service_fee_idr?: number | null; promo_discount_idr?: number | null; cod_collection_total_idr: number; sender_cod_payable_idr: number; dispatch_error: string | null; estimated_profit_idr?: number; gerai_shipping_cost_idr?: number; content_declaration_text: string | null; prohibited_ack_at: number | null; mask_preset: MaskPreset; mask_snapshot_json: string | null; created_at?: number; issued_at?: number | null; last_polled_at?: number | null; provider_status_conflict_at?: number | null; custody_stage?: string; pickup_batch_id?: string | null }
+  shipment: Record<string, unknown> & { slug: string; status: string; dispatch_state: string; counter_payment_status: string; counter_payment_method?: string | null; counter_due_idr: number; awb_number: string | null; courier_code: string; cod_fee_mode: string; publish_shipping_idr: number; packing_addon_idr: number; counter_service_fee_idr?: number | null; promo_discount_idr?: number | null; cod_collection_total_idr: number; sender_cod_payable_idr: number; dispatch_error: string | null; estimated_profit_idr?: number; gerai_shipping_cost_idr?: number; content_declaration_text: string | null; prohibited_ack_at: number | null; mask_preset: MaskPreset; mask_snapshot_json: string | null; created_at?: number; issued_at?: number | null; last_polled_at?: number | null; provider_status_conflict_at?: number | null; provider_status?: string | null; custody_stage?: string; pickup_batch_id?: string | null }
   quote: (Record<string, unknown> & { service_code: string; billable_weight_gram: number; provider_weight_kg_text?: string; expires_at: number; cod_fee_idr: number }) | null
   sender: Contact | null
   recipient: Contact | null
@@ -659,10 +659,10 @@ type Act = (fn: () => Promise<unknown>, okText?: string) => Promise<boolean>
  * Folded `Batalkan…` link, then a reason and the two actions: void the counter payment, cancel the INV. While a
  * cancellation is unresolved it stays open: cancelling again reads the order back at Mengantar and finishes it.
  * The server lets a Kasir void only within their own shift: a payment taken without one is the owner's to void, and the
- * Kasir reads that instead of buttons that are always refused. `withCourier`: the courier cancelled a parcel it already
- * has, which is never cancelled here.
+ * Kasir reads that instead of buttons that are always refused. `leftDesk`: the courier cancelled a parcel that was
+ * already handed over, which is never cancelled here.
  */
-function CancelSection({ s, owner, receipts, pending, act, withCourier = false }: { s: Detail["shipment"]; owner: boolean; receipts: Detail["receipts"]; pending: boolean; act: Act; withCourier?: boolean }) {
+function CancelSection({ s, owner, receipts, pending, act, leftDesk = false }: { s: Detail["shipment"]; owner: boolean; receipts: Detail["receipts"]; pending: boolean; act: Act; leftDesk?: boolean }) {
   const paid = s.counter_payment_status === "paid"
   const payment = paid ? receipts.findLast((r) => r.event === "mark_paid" && !receipts.some((x) => x.voids_receipt_id === r.id)) : undefined
   const ownerVoids = !owner && !!payment && !payment.shift_id
@@ -674,7 +674,7 @@ function CancelSection({ s, owner, receipts, pending, act, withCourier = false }
   const cancelOpen = asked || unknown
   const canVoid = paid && !ownerVoids
   // An unknown cancel is only read back, paid or not: a Kasir may always finish that.
-  const canCancel = !withCourier && (!ownerVoids || unknown)
+  const canCancel = !leftDesk && (!ownerVoids || unknown)
   // `Tutup` removes the focused button: focus goes back to the folded link (codex R1).
   const refocusCancel = useRef(false)
   const cancelLinkRef = useCallback((el: HTMLButtonElement | null) => {
@@ -688,14 +688,14 @@ function CancelSection({ s, owner, receipts, pending, act, withCourier = false }
     if (ok) setReason("")
     return ok
   }
-  if (withCourier && !paid) return null
+  if (leftDesk && !paid) return null
   return (
     <>
       {!cancelOpen ? (
         // DEC-260 §1.7: the risky action stays folded behind a text link until asked for.
         <div className="border-t pt-3">
           <button ref={cancelLinkRef} type="button" onClick={() => setCancelOpen(true)} className="min-h-11 text-sm font-medium text-danger underline underline-offset-2 md:min-h-0">
-            {!paid ? "Batalkan kiriman…" : withCourier ? "Batalkan pembayaran…" : "Batalkan kiriman atau pembayaran…"}
+            {!paid ? "Batalkan kiriman…" : leftDesk ? "Batalkan pembayaran…" : "Batalkan kiriman atau pembayaran…"}
           </button>
         </div>
       ) : null}
@@ -875,11 +875,15 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
   const isRts = s.status.startsWith("rts_") || s.status === "provider_returned"
   const isIssue = s.status === "undelivery_hold" || s.status === "lost" || !!s.provider_status_conflict_at
   const events = d.events ?? []
-  // The courier cancelled an INV we issued (status `Dibatalkan`): no label, and a next step per state.
-  const courierCancelled = s.dispatch_state === "issued" && s.status === "cancelled"
-  const withCourier = courierCancelled && s.custody_stage === "handed_to_courier"
-  const cancelNotice = withCourier
-    ? "Ekspedisi membatalkan kiriman ini setelah paket diserahkan. Minta paket kembali ke kurir dan tanyakan ongkirnya ke Mengantar lewat Buat Tiket. Saat paket tiba, pindai di Meja Retur."
+  // The courier cancelled an INV we issued: no label (the server's own rule, which reads the courier's status: after
+  // Meja Retur the shown one is the return's), and a next step per state. Once the parcel left the desk, also when it
+  // came back, the server never cancels it.
+  const courierCancelled = s.dispatch_state === "issued" && s.provider_status === "cancelled"
+  const leftDesk = courierCancelled && (s.custody_stage ?? "none") !== "none"
+  const cancelNotice = leftDesk
+    ? s.custody_stage !== "handed_to_courier"
+      ? null
+      : "Ekspedisi membatalkan kiriman ini setelah paket diserahkan. Minta paket kembali ke kurir dan tanyakan ongkirnya ke Mengantar lewat Buat Tiket. Saat paket tiba, pindai di Meja Retur."
     : courierCancelled && s.counter_payment_status === "paid"
       ? owner
         ? "Ekspedisi membatalkan kiriman ini. Batalkan pembayaran dan kembalikan uang pelanggan, lalu tekan Batalkan Kiriman."
@@ -1035,7 +1039,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               {msg.text}
             </p>
           ) : null}
-          {s.dispatch_state !== "cancelled" && s.dispatch_state !== "cancel_in_flight" ? <CancelSection s={s} owner={owner} receipts={d.receipts} pending={pending} act={act} withCourier={withCourier} /> : null}
+          {s.dispatch_state !== "cancelled" && s.dispatch_state !== "cancel_in_flight" ? <CancelSection s={s} owner={owner} receipts={d.receipts} pending={pending} act={act} leftDesk={leftDesk} /> : null}
         </Panel>
 
         <div className="grid gap-4 sm:grid-cols-2">

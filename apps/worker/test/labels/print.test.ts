@@ -141,6 +141,15 @@ describe("print API", () => {
     expect(JSON.parse(decodeURIComponent(bulk.headers.get("x-refused-detail")!))).toEqual([{ message: "Kiriman sudah dibatalkan, resi tidak bisa dicetak.", slugs: [gone] }])
     expect((new TextDecoder("latin1").decode(new Uint8Array(await bulk.arrayBuffer())).match(/\/Type \/Page /g) ?? []).length).toBe(1)
     expect((await print(t.cookie, { slugs: [gone], part: "proof" })).status).toBe(200)
+    // Received at Meja Retur the INV shows the return's status, yet it stays unprintable and is never cancelled here:
+    // the page reads both facts, `provider_status` and `custody_stage`, to offer neither.
+    expect((await post("/returns/intake", t.cookie, { code: gone, condition: "baik" })).status).toBe(200)
+    const d = ((await (await appGet(`/shipments/${gone}`, t.cookie)).json()) as { data: { shipment: Record<string, unknown> } }).data.shipment
+    expect(d).toMatchObject({ status: "rts_at_gerai", provider_status: "cancelled", custody_stage: "rts_at_gerai", dispatch_state: "issued" })
+    expect((await print(t.cookie, { slugs: [gone], format: "label_10x10" })).status).toBe(409)
+    expect((await post(`/shipments/${gone}/payment`, t.cookie, { op: "void_payment", reason: "uang dikembalikan" }, `void-${gone}`)).status).toBe(200)
+    const cancel = await post(`/shipments/${gone}/cancel`, t.cookie, { reason: "dibatalkan kurir" })
+    expect({ status: cancel.status, code: ((await cancel.json()) as { error: { code: string } }).error.code }).toEqual({ status: 409, code: "CANNOT_CANCEL" })
   })
 
   it("list filters: courier, issue period, total, and INVs asked for by name outside the filters", async () => {
