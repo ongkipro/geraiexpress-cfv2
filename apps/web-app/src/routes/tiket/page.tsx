@@ -160,7 +160,7 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
       <Tabs value={tab} onValueChange={(v) => go({ tab: v as TicketTab, page: undefined })}>
         <TabsList ref={tabs} aria-label="Status tiket" className="w-full max-md:flex-nowrap max-md:justify-start">
           {TABS.map((t) => (
-            <TabsTrigger key={t.id} value={t.id} className="max-md:flex-none lg:gap-1 lg:px-1.5">
+            <TabsTrigger key={t.id} value={t.id} className="max-md:flex-none lg:gap-1 lg:px-2 lg:text-xs xl:text-sm">
               {t.label}
               {/* DEC-278: the reply queue's count is amber while it holds tickets. */}
               {data ? <span className={cn("rounded-full px-1.5 text-xs font-medium tabular-nums", t.id === "perlu_dibalas" && data.counts[t.id] > 0 ? "bg-warn-bg text-warn" : "text-muted-foreground")}>{data.counts[t.id].toLocaleString("id-ID")}</span> : null}
@@ -183,14 +183,26 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
             onClick={() => go({ jenis: j, page: undefined, ...(j === "klaim_ditolak" ? { tab: "semua" as const } : {}) })}
             className={cn(
               "h-11 rounded-full border px-3.5 text-base transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm",
-              search.jenis === j ? "border-primary bg-primary/10 font-medium text-primary" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
+              search.jenis === j ? "border-primary bg-brand-tint font-medium text-primary" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
             )}
           >
             {j === "order" ? "Pengiriman" : j === "klaim" ? "Klaim" : j === "klaim_ditolak" ? "Klaim Ditolak" : "Semua"}
           </button>
         ))}
       </div>
-      <Rows list={list} tab={tab} selected={selected} now={now} filtered={Boolean(search.q || search.jenis)} desktop={layout === "desktop"} />
+      <Rows
+        list={list}
+        tab={tab}
+        selected={selected}
+        now={now}
+        filtered={Boolean(search.q || search.jenis)}
+        desktop={layout === "desktop"}
+        onCreate={onCreate}
+        onClearFilters={() => {
+          setText("")
+          go({ q: undefined, jenis: undefined, page: undefined })
+        }}
+      />
       {data && data.pages > 1 ? (
         typeof data.total === "number" ? (
           <PageNav page={data.page} totalPages={data.pages} total={data.total} onPageChange={(p) => go({ page: p > 1 ? p : undefined })} itemLabel="tiket" loading={list.isFetching} />
@@ -214,15 +226,14 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
     <>
       {header}
       {callouts}
-      <div className="grid min-h-0 flex-1 grid-cols-[minmax(420px,2fr)_3fr] gap-4">
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(400px,42%)_minmax(0,1fr)] xl:grid-cols-[minmax(420px,42%)_minmax(0,1fr)] gap-4">
         {queue}
         <section aria-label="Percakapan" className="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-xl border border-slate-200 bg-card">
           {selected ? (
             <Conversation key={selected} id={selected} variant="pane" owner={owner} />
           ) : (
-            <div className="flex flex-1 flex-col items-center justify-center gap-2 p-6 text-center text-sm text-muted-foreground">
-              <MessageSquareIcon aria-hidden className="size-8 text-slate-300" />
-              Pilih tiket untuk melihat percakapan
+            <div className="flex flex-1 items-center justify-center p-6">
+              <EmptyState icon={MessageSquareIcon} title="Pilih tiket" body="Pilih salah satu tiket di daftar untuk membaca percakapan dan membalas." />
             </div>
           )}
         </section>
@@ -252,7 +263,25 @@ function SyncCallouts({ data, owner, syncError, now }: { data: TicketList | unde
   return null
 }
 
-function Rows({ list, tab, selected, now, filtered, desktop }: { list: ReturnType<typeof useTicketList>; tab: TicketTab; selected: string | null; now: number; filtered: boolean; desktop: boolean }) {
+function Rows({
+  list,
+  tab,
+  selected,
+  now,
+  filtered,
+  desktop,
+  onCreate,
+  onClearFilters,
+}: {
+  list: ReturnType<typeof useTicketList>
+  tab: TicketTab
+  selected: string | null
+  now: number
+  filtered: boolean
+  desktop: boolean
+  onCreate: () => void
+  onClearFilters: () => void
+}) {
   if (list.isPending) {
     return (
       <ul aria-busy="true" aria-label="Memuat tiket" className="flex flex-col gap-2">
@@ -275,9 +304,29 @@ function Rows({ list, tab, selected, now, filtered, desktop }: { list: ReturnTyp
   const d = list.data
   if (d.items.length === 0) {
     return d.counts.semua === 0 && !filtered ? (
-      <EmptyState icon={TicketIcon} title="Belum ada tiket" body="Belum ada tiket. Buat tiket dari Detail Kiriman bila paket bermasalah." />
+      <EmptyState
+        icon={TicketIcon}
+        title="Belum ada tiket"
+        body="Belum ada tiket. Buat tiket dari Detail Kiriman bila paket bermasalah."
+        action={
+          <Button variant="outline" onClick={onCreate}>
+            <PlusIcon aria-hidden data-icon="inline-start" /> Buat Tiket
+          </Button>
+        }
+      />
     ) : (
-      <EmptyState icon={TicketIcon} title="Tidak ada tiket di sini" body={filtered ? "Tidak ada tiket yang cocok dengan pencarian atau jenis ini." : "Tiket dengan status ini akan muncul di sini."} />
+      <EmptyState
+        icon={TicketIcon}
+        title="Tidak ada tiket di sini"
+        body={filtered ? "Tidak ada tiket yang cocok dengan pencarian atau jenis ini." : "Tiket dengan status ini akan muncul di sini."}
+        action={
+          filtered ? (
+            <Button variant="outline" onClick={onClearFilters}>
+              Hapus Filter
+            </Button>
+          ) : undefined
+        }
+      />
     )
   }
   return (
@@ -300,7 +349,7 @@ function TicketItem({ t, tab, active, now }: { t: TicketRow; tab: TicketTab; act
         aria-current={active ? "true" : undefined}
         className={cn(
           "flex min-h-11 flex-col gap-0.5 rounded-lg border px-3 py-2.5 text-sm transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
-          active ? "border-primary/40 bg-accent" : "border-slate-200 bg-white hover:bg-slate-50 md:border-transparent md:bg-transparent",
+          active ? "border-primary/40 bg-brand-tint/70" : "border-slate-200 bg-white hover:bg-slate-50 md:border-transparent md:bg-transparent",
         )}
       >
         <span className="flex items-center gap-2">

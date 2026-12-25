@@ -44,11 +44,11 @@ export function WeightInput({ gram, onChange, error }: { gram: number; onChange:
             setUnit(u)
             setText(gram > 0 ? fmtForUnit(gram, u) : "")
           }}
-          variant="outline"
           aria-label="Satuan berat"
+          className="gap-0.5 rounded-lg border border-slate-200 bg-slate-100/80 p-0.5"
         >
-          <ToggleGroupItem value="gram">gram</ToggleGroupItem>
-          <ToggleGroupItem value="kg">kg</ToggleGroupItem>
+          <ToggleGroupItem value="gram" className="rounded-md border-0 bg-transparent text-slate-600 hover:bg-white/60 aria-pressed:bg-white aria-pressed:text-primary aria-pressed:shadow-[0_1px_2px_rgba(15,23,42,0.08)]">gram</ToggleGroupItem>
+          <ToggleGroupItem value="kg" className="rounded-md border-0 bg-transparent text-slate-600 hover:bg-white/60 aria-pressed:bg-white aria-pressed:text-primary aria-pressed:shadow-[0_1px_2px_rgba(15,23,42,0.08)]">kg</ToggleGroupItem>
         </ToggleGroup>
         <div className="flex flex-wrap gap-1" aria-label="Pilihan cepat">
           {[500, 1000, 2000, 5000, 10000].map((g) => (
@@ -61,7 +61,7 @@ export function WeightInput({ gram, onChange, error }: { gram: number; onChange:
                 onChange(g)
                 setText(fmtForUnit(g, unit))
               }}
-              className={`h-11 rounded-lg border px-2.5 text-base tabular-nums transition-colors md:h-9 md:text-sm ${gram === g ? "border-primary bg-primary/10 font-medium text-primary" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}
+              className={`h-11 rounded-lg border px-2.5 text-base tabular-nums transition-colors md:h-9 md:text-sm ${gram === g ? "border-primary bg-brand-tint font-medium text-primary" : "border-slate-200 bg-white text-slate-600 hover:bg-slate-50 hover:text-slate-900"}`}
             >
               {g >= 1000 ? `${g / 1000} kg` : `${g} g`}
             </button>

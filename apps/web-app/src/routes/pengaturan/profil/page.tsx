@@ -177,7 +177,7 @@ function LogoCard({ outletName }: { outletName: string }) {
         <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
           {/* Live multi-context preview: 1:1 logo tile + mini-site browser favicon tab */}
           <div className="flex shrink-0 flex-col items-start gap-3">
-            <div className="grid size-28 place-items-center overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <div className="grid size-28 place-items-center overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
               {logo?.url ? (
                 <img src={logo.url} alt={`Logo ${shownName}`} className="size-full object-cover" />
               ) : (

@@ -870,8 +870,8 @@ export function PreciseAreaPicker({
             {kelError ? (
               <FieldError id={`${kelId}-help`}>{kelError}</FieldError>
             ) : value ? (
-              <p id={`${kelId}-help`} className="flex items-start gap-x-1.5 text-sm text-safe">
-                <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <p id={`${kelId}-help`} className="flex items-center gap-x-1.5 text-sm leading-5 text-safe">
+                <CheckCircle2 aria-hidden className="size-4 shrink-0" />
                 <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-1">
                   {postalCode ? <span className="whitespace-nowrap tabular-nums">Kode pos {postalCode}</span> : null}
                   {!postalInput ? (
@@ -1013,7 +1013,7 @@ export function PreciseAreaPicker({
           </FieldDescription>
         ) : mode === "chosen" ? (
           // The icon keeps to the first line; text and the button wrap beside it, not under a lone icon.
-          <p id={`${id}-help`} className="flex items-start gap-x-1.5 text-sm text-safe">
+          <p id={`${id}-help`} className="flex items-start gap-x-1.5 text-sm leading-5 text-safe">
             <CheckCircle2 aria-hidden className="mt-0.5 size-4 shrink-0" />
             <span className="min-w-0 flex-1">
               {formatPlace(value!.label)}

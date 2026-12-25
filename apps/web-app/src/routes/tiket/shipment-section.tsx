@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from "react"
 import { Link } from "@tanstack/react-router"
 import { PlusIcon, TicketIcon } from "lucide-react"
-import { SectionCard, StatusBadge } from "../../components/admin/page"
+import { ErrorState, LoadingState, SectionCard, StatusBadge } from "../../components/admin/page"
 import { Button } from "../../components/ui/button"
 import { claimLabel, isClaim, listTime, statusLabel, statusTone, subjectOf, type Category, type TicketType } from "./model"
 import { errorMessage, useNow, useShipmentTickets } from "./queries"
@@ -34,6 +34,7 @@ export function ShipmentTicketsCard({ slug, courier, trackingId }: { slug: strin
       id="tiket-kiriman"
       icon={TicketIcon} title="Tiket"
       description="Pertanyaan dan klaim ke Mengantar untuk kiriman ini"
+      inlineAction
       action={
         <Button variant="outline" size="sm" disabled={!anyAllowed || q.isPending} onClick={() => setOpen(true)}>
           <PlusIcon aria-hidden /> Buat Tiket
@@ -41,9 +42,9 @@ export function ShipmentTicketsCard({ slug, courier, trackingId }: { slug: strin
       }
     >
       {q.isPending ? (
-        <p className="text-sm text-muted-foreground">Memuat tiket…</p>
+        <LoadingState label="Memuat tiket" rows={2} />
       ) : q.isError ? (
-        <p className="text-sm text-muted-foreground">{errorMessage(q.error, "Tiket kiriman ini belum dapat dimuat.")}</p>
+        <ErrorState message={errorMessage(q.error, "Tiket kiriman ini belum dapat dimuat.")} onRetry={() => void q.refetch()} />
       ) : q.data.items.length === 0 ? (
         <p className="text-sm text-muted-foreground">{trackingId ? "Belum ada tiket untuk kiriman ini. Buat tiket bila paket bermasalah." : "Tiket bisa dibuat setelah resi terbit."}</p>
       ) : (

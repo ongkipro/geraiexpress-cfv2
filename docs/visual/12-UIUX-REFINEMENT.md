@@ -107,7 +107,15 @@ Merged Round 1 baseline: `4880922` (`int-1225`).
 
 ---
 
-## 6. Round 3 — Specification (After `git merge int-1225`, Code Untouched in Round 1)
+## 6. Round 3a — Completed on `task-1225-uiux3` (Owned Subset)
+
+- **Shared primitives & PrintDrawer look (`components/{weight-input,area-picker,auth/auth-card,balance-advice}.tsx`, `print/drawer.tsx`):** segmented `[gram | kg]` toggle + `bg-brand-tint` quick chips; `PreciseAreaPicker` vertical checkmark centering; `FormAlert` `md:text-sm`; `BalanceAdvice` subtle semantic border (Kasir zero-balance projection unchanged); `PrintDrawer` `bg-brand-tint` active cards, `text-xs` preview caption, and iOS safe-area bottom padding (zero logic/format/count changes).
+- **Tiket (`routes/tiket/{page,conversation,create-sheet,shipment-section}.tsx`):** refined split-pane ratios (`340px/38%` `lg`, `380px/40%` `xl`), `bg-brand-tint` active row/chip/bubble/INV pill, `<h1>` when `variant="page"`, dropped composer shadow, `flex-wrap` toolbar, actionable empty states (`Buat Tiket` outline, `Hapus Filter`, desktop empty pane `<EmptyState>`), `inlineAction` + `<LoadingState>`/`<ErrorState>` on `ShipmentTicketsCard`. Kept shadcn `<Select>` for `Kategori` inside `CreateTicketSheet` per DEC-260/DEC-265 and `e2e/tiket.spec.ts` combobox contract; all merged claim-prefill, photo-reduction, retry, hints, author, and closed-notice behaviors intact.
+- **Pengaturan (`routes/pengaturan/{profil,ekspedisi,mengantar}/page.tsx`):** `profil` logo tile `rounded-xl`; `ekspedisi` `text-safe` + empty state; `mengantar` 5-second glance card (connection state, owner-only balance + age + live `Cek Saldo`, plain-Indonesian next step across every state), converted all 3 raw `<Card>`s to `<SectionCard icon={...}>`, and removed jargon (`BYOK`, `Di produksi`, `x-signature`).
+
+*Missing server data noted (server untouched):* `GET /settings/mengantar` does not include inline balance fields (`synced_balance_idr`, `balance_at`, `unpaidHold`), so the owner glance reads owner-only `GET /finance` and `POST /balance/refresh`.
+
+## 7. Round 3b — Remaining Unowned Specification (Code Untouched in Round 3a)
 
 **Scope:** `Tiket`, `Super Admin` (`apps/web-owner`), `Pengaturan > Profil / Mengantar / Ekspedisi`, and final whole-product consistency & deletion pass.
 **Items covered:** `U3` (Tiket), `U4` (Tiket/Tarif/Gerai/Sistem), `U7`, `U8`, `U10`, `U17` (Profil/Mengantar/Ekspedisi), `U20` (`web-owner/akun`).

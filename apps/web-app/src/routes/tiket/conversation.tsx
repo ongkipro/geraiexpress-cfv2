@@ -96,13 +96,14 @@ function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: b
   const deadlines = claim ? claimDeadlines(t.type, d.deadlines) : []
   const prio = t.type === "order" ? priorityLabel(t.priority) : null
   const progress = t.isPrioritized ? progressLabel(t.priorityProgress) : null
+  const Heading = page ? "h1" : "h2"
   return (
-    <header className="flex flex-col gap-1.5 border-b border-slate-100 px-4 pt-3 pb-3 md:px-5">
+    <div className="flex flex-col gap-1.5 border-b border-slate-100 px-4 pt-3 pb-3 md:px-5">
       {page ? <BackLink /> : null}
       <div className="flex flex-wrap items-center gap-x-1">
-        <h2 className="min-w-0 text-base font-semibold break-words text-slate-950 tabular-nums md:text-lg">
+        <Heading className="min-w-0 text-base font-semibold break-words text-slate-950 tabular-nums md:text-lg">
           {t.ticketId} <span className="font-normal text-muted-foreground">· {TYPE_LABEL[t.type] ?? "Tiket"}</span>
-        </h2>
+        </Heading>
         <CopyNumber label="Salin nomor tiket" value={t.ticketId} />
       </div>
       <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
@@ -148,7 +149,7 @@ function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: b
           </a>
         ) : null}
       </p>
-    </header>
+    </div>
   )
 }
 
@@ -209,7 +210,7 @@ function Bubble({ from, who, when, attachments, children }: { from: string; who:
         {who}
         {when ? ` · ${when}` : ""}
       </span>
-      <div className={cn("rounded-2xl px-3.5 py-2.5 text-base break-words whitespace-pre-line text-slate-900 md:text-sm", own ? "rounded-br-md bg-accent" : "rounded-bl-md border border-slate-200 bg-white")}>{children}</div>
+      <div className={cn("rounded-2xl px-3.5 py-2.5 text-base break-words whitespace-pre-line text-slate-900 md:text-sm", own ? "rounded-br-md bg-brand-tint" : "rounded-bl-md border border-slate-200 bg-white")}>{children}</div>
       {chips.length ? (
         <div className="flex flex-wrap gap-1.5">
           {chips.map((c, i) => (
@@ -302,7 +303,7 @@ function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; 
         void send()
       }}
       style={page ? { bottom: lift } : undefined}
-      className={cn("flex flex-col gap-2 border-t border-slate-200 bg-white px-4 py-3 md:px-5", page && "fixed inset-x-0 z-30 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgba(15,23,42,0.06)]")}
+      className={cn("flex flex-col gap-2 border-t border-slate-200 bg-white px-4 py-3 md:px-5", page && "fixed inset-x-0 z-30 pb-[max(0.75rem,env(safe-area-inset-bottom))]")}
     >
       {notice ? <p className={cn("border-l-4 py-0.5 pl-3 text-sm", notice === "banding" ? "border-warn font-medium text-foreground" : "border-slate-200 text-muted-foreground")}>{NOTICE[notice]}</p> : null}
       {uncertain ? <p role="alert" className="text-sm font-medium text-warn">{UNCERTAIN}</p> : null}
@@ -340,7 +341,7 @@ function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; 
           </Button>
         ) : null}
       </div>
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           {!page ? <AttachButton a={a} id={`${fieldId}-file`} disabled={pending} /> : null}
           <TemplateMenu
@@ -358,16 +359,18 @@ function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; 
             }}
           />
         </div>
-        <span id={`${fieldId}-count`} className={cn("text-xs tabular-nums", counter > 0 && counter < REPLY_MIN ? "text-warn" : "text-muted-foreground", page && "ml-auto")}>
-          {counter.toLocaleString("id-ID")}/{MESSAGE_MAX.toLocaleString("id-ID")}
-          {counter < REPLY_MIN ? ` · min. ${REPLY_MIN} karakter` : ""}
-        </span>
-        {!page ? (
-          <Button type="submit" disabled={!canSend}>
-            <SendHorizontalIcon aria-hidden data-icon="inline-start" />
-            {pending ? "Mengirim…" : sendLabel}
-          </Button>
-        ) : null}
+        <div className="ml-auto flex items-center gap-2">
+          <span id={`${fieldId}-count`} className={cn("text-xs tabular-nums", counter > 0 && counter < REPLY_MIN ? "text-warn" : "text-muted-foreground")}>
+            {counter.toLocaleString("id-ID")}/{MESSAGE_MAX.toLocaleString("id-ID")}
+            {counter < REPLY_MIN ? ` · min. ${REPLY_MIN} karakter` : ""}
+          </span>
+          {!page ? (
+            <Button type="submit" disabled={!canSend}>
+              <SendHorizontalIcon aria-hidden data-icon="inline-start" />
+              {pending ? "Mengirim…" : sendLabel}
+            </Button>
+          ) : null}
+        </div>
       </div>
     </form>
   )

@@ -227,7 +227,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
             <SheetTitle>Pratinjau & Atur Cetak</SheetTitle>
             <SheetDescription>Pilih ukuran kertas thermal yang terpasang di printer loket.</SheetDescription>
           </SheetHeader>
-          <div className="flex flex-col gap-4 px-4 pb-6">
+          <div className="flex flex-col gap-4 px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
             {notice ? <p className="rounded-lg bg-brand-tint px-3 py-2 text-base font-semibold text-primary tabular-nums">{notice}</p> : null}
             <div role="radiogroup" aria-label="Format label" className="grid grid-cols-2 gap-2">
               {FORMATS.map((f) => {
@@ -239,7 +239,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
                     role="radio"
                     aria-checked={active}
                     onClick={() => setFormat(f)}
-                    className={`flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors ${active ? "border-primary bg-accent/60 text-slate-950 ring-1 ring-primary/30" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
+                    className={`flex min-h-11 flex-col items-start gap-0.5 rounded-xl border px-3 py-2 text-left transition-colors ${active ? "border-primary bg-brand-tint text-primary ring-1 ring-primary/25" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50"}`}
                   >
                     <span className="flex w-full items-start justify-between gap-1.5 text-sm font-semibold leading-snug">
                       <span>{FORMAT_LABEL[f]}</span>
@@ -301,7 +301,7 @@ export function PrintDrawer({ slug, printCount, firstPrintedAt, onPrinted, defau
               <RollPaperPreview lines={rollLines} density={density} />
             ) : previewUrl ? (
               <div className="rounded-xl border border-slate-200 bg-slate-100/90 p-3">
-                <div className="mb-2 flex items-center justify-between text-[11px] font-medium text-slate-500">
+                <div className="mb-2 flex items-center justify-between text-xs font-medium text-slate-500">
                   <span>Pratinjau ukuran asli ({format === "label_10x10" ? "100 × 100 mm" : "100 × 150 mm"})</span>
                   <span>203 dpi · monokrom</span>
                 </div>

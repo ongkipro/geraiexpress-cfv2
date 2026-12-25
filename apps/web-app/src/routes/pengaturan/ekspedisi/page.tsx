@@ -4,7 +4,8 @@ import { cn } from "cn"
 import { Skeleton } from "../../../components/ui/skeleton"
 import { Switch } from "../../../components/ui/switch"
 import { api, ApiError } from "../../../lib/api"
-import { ChoiceGroup, SectionCard } from "../../../components/admin/page"
+import { ChoiceGroup, EmptyState, SectionCard } from "../../../components/admin/page"
+import { Button } from "../../../components/ui/button"
 import { CourierLogo } from "../../../components/admin/courier-logo"
 import { ErrorState } from "../../../shell/states"
 import { useWorkspace } from "../../../shell/workspace"
@@ -122,6 +123,14 @@ export function PengaturanEkspedisiPage() {
 
       {rows ? (
         <SectionCard icon={TruckIcon} title="Daftar ekspedisi" description={<span className="tabular-nums">{active} dari {rows.length} aktif</span>} flush>
+          {rows.length === 0 ? (
+            <EmptyState
+              icon={TruckIcon}
+              title="Belum ada ekspedisi tersedia"
+              body="Daftar ekspedisi akan muncul setelah berhasil dimuat."
+              action={<Button type="button" variant="outline" onClick={load}>Muat Ulang</Button>}
+            />
+          ) : (
           <ul className="divide-y divide-slate-100">
             {rows.map((r) => {
               const id = `kurir-${r.courierCode}`
@@ -136,7 +145,7 @@ export function PengaturanEkspedisiPage() {
                           <span key={s.serviceCode} className="inline-block rounded-md border border-slate-200 bg-white px-2 py-0.5 text-xs leading-5 text-slate-700">
                             <span className="font-medium">{serviceLabel(r, s)}</span>
                             {s.cod ? <span className="text-muted-foreground"> · COD</span> : null}
-                            {s.discount ? <span className={cn("tabular-nums", discountText(s.discount).done ? "text-emerald-700" : "text-muted-foreground")}> · {discountText(s.discount).text}</span> : null}
+                            {s.discount ? <span className={cn("tabular-nums", discountText(s.discount).done ? "text-safe" : "text-muted-foreground")}> · {discountText(s.discount).text}</span> : null}
                           </span>
                         ))}
                       </span>
@@ -169,6 +178,7 @@ export function PengaturanEkspedisiPage() {
               )
             })}
           </ul>
+          )}
         </SectionCard>
       ) : null}
     </SettingsLayout>

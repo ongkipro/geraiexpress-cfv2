@@ -331,7 +331,7 @@ function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketSh
         ) : null}
         {formError ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-sm font-medium text-danger">{formError}</p> : null}
       </div>
-      <SheetFooter className="flex-row justify-end border-t border-slate-100">
+      <SheetFooter className="flex-row justify-end border-t border-slate-100 pb-[max(1rem,env(safe-area-inset-bottom))]">
         <Button type="button" variant="outline" disabled={pending} onClick={onDone}>Batal</Button>
         <Button type="submit" disabled={pending || a.uploading || evidence.loading}>{pending ? "Mengirim…" : "Kirim ke Mengantar"}</Button>
       </SheetFooter>
@@ -357,7 +357,7 @@ function ShipmentPicker({ value, onChange }: { value: TicketShipment | null; onC
   })
   if (value) {
     return (
-      <div className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-primary bg-accent px-3 text-base tabular-nums md:min-h-9 md:text-sm">
+      <div className="flex min-h-11 items-center justify-between gap-2 rounded-lg border border-primary bg-brand-tint px-3 text-base text-slate-950 tabular-nums md:min-h-9 md:text-sm">
         <span id="tiket-inv">{value.slug.toUpperCase()} · {courierLabel(value.courier)} · {value.trackingId}</span>
         <Button type="button" variant="link" size="sm" onClick={() => onChange(null)}>Ganti</Button>
       </div>

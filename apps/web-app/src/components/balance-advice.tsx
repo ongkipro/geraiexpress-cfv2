@@ -62,7 +62,7 @@ export function BalanceAdvice({ owner, sufficient, balance, debitIdr, held = fal
   const enough = current && idr !== null && need !== null && idr >= need
   const at = b?.balance_at ? ` (dicek ${readTime(b.balance_at)})` : ""
   return (
-    <div role="status" className={`flex flex-col gap-2 rounded-lg px-3 py-2 text-sm font-medium tabular-nums ${enough ? "bg-safe-bg text-safe" : "bg-warn-bg text-warn"}`}>
+    <div role="status" className={`flex flex-col gap-2 rounded-lg border px-3 py-2 text-sm font-medium tabular-nums ${enough ? "border-safe/20 bg-safe-bg text-safe" : "border-warn/25 bg-warn-bg text-warn"}`}>
       <p>
         {idr === null ? "Saldo Mengantar belum diketahui" : `Saldo Mengantar ${rp(idr)}${at}`}
         {need === null ? "." : `, perkiraan potongan ${rp(need)}.`}{" "}
