@@ -263,6 +263,10 @@ describe("SEC-A06: the console session after the second factor is a new one", ()
     expect(res.filter((s) => s === 200)).toHaveLength(1)
     expect(await count("SELECT COALESCE(SUM(count), 0) AS n FROM auth_throttle WHERE key = ?", `totp-fail:${id}`)).toBe(0)
     expect(await count("SELECT COUNT(*) AS n FROM auth_throttle WHERE key LIKE 'totp-lock:%' AND locked_until > 0")).toBe(0)
+    // Sent again later it opens nothing and locks nobody out.
+    const again = await ownerLogin("keras-klik@contoh.test")
+    for (let i = 0; i < 6; i++) expect((await owner("/auth/totp/verify", { code }, { cookie: again })).status).toBe(400)
+    expect(await count("SELECT COALESCE(SUM(count), 0) AS n FROM auth_throttle WHERE key = ?", `totp-fail:${id}`)).toBe(0)
   })
 
   it("signing in again on the same browser ends the console session it carried; another browser's stays", async () => {
