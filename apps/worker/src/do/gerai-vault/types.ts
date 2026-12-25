@@ -7,7 +7,7 @@ import type { Receipt } from "./payment"
 import type { ShiftRow, ShiftTotals } from "./shift"
 import type { listBatches as listPickupBatches, BatchView, QueueGroup, ScanResult } from "./pickup"
 import type { desk as returnDesk, Condition, ReturnRecord } from "./returns"
-import type { Bucket, ExceptionRow } from "./exceptions"
+import type { Bucket, ExceptionRow, StuckAge } from "./exceptions"
 import type { VerifyFailure } from "../../webhooks/verify"
 import type { CreateInput, ListQuery as TicketListQuery, SyncState, TicketCounts, TicketRow } from "./tickets"
 
@@ -209,6 +209,35 @@ export type ExceptionsValue =
   | { kind: "claim"; id: string; deadline_at: number | null }
   | { kind: "moved" }
 export type ClaimPacket = { slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidenceKeys: string[]; awb_number: string; courier_code: string; mengantar_order_code: string | null; actual_weight_gram: number | null; billable_weight_gram: number | null; content_declaration_text: string | null; cod_goods_amount_idr: number | null; issued_at: number | null; cod_fee_mode: string | null; cod_collection_total_idr: number | null; /** Goods value given at the counter, 0 = none; null without a quote. */ declared_value_idr: number | null }
+
+export type ExceptionsOp =
+  | { op: "list"; bucket: Bucket; age?: StuckAge; filing?: boolean }
+  | { op: "claim"; slug: string; kind: unknown; note: unknown; evidenceIds: string[] }
+  | { op: "move"; id: string; to: unknown }
+  | { op: "close"; slug: string; kind: unknown }
+  | { op: "conflict"; slug: string; note: unknown; resolve: boolean }
+
+export type ReturnsOp =
+  | { op: "desk"; page?: number; pageSize?: number }
+  | { op: "intake"; code: string; condition: unknown; photoId: string | null; note: unknown }
+  | { op: "condition"; slug: string; condition: unknown; photoId: string | null; note: unknown }
+  | { op: "code"; slug: string }
+  | { op: "handback"; slug: string; code?: unknown; override?: { reason: unknown } }
+  | { op: "elsewhere"; slug: string; reason: unknown }
+
+export type PickupOp =
+  | { op: "queue" }
+  | { op: "open"; courier: string }
+  | { op: "view"; batchId: string }
+  | { op: "scan"; batchId: string; code: string }
+  | { op: "unscan"; batchId: string; slug: string }
+  | { op: "handover"; batchId: string; driverName: unknown; driverPhone: unknown; vehicleNo: unknown; signatureId: string | null; photoId: string | null; mode: "handed_over" | "dropped_at_branch" }
+  | { op: "undo"; slug: string; reason: unknown; role: "gerai_admin" | "cashier" }
+  | { op: "history"; page: number }
+
+export type ShiftOp = { op: "current" } | { op: "open"; floatIdr: unknown } | { op: "close"; countedCashIdr: unknown; reasonCode?: unknown; note?: unknown } | { op: "list"; limit?: number }
+
+export type PayoutOp = { op: "payout"; slug: string; amountIdr: unknown; method: unknown; override?: unknown; idempotencyKey: string } | { op: "void"; slug: string; receiptId: string; reason: unknown; idempotencyKey: string }
 
 export type { PublicProfile, PublicShell, PublicTrack, DraftRow } from "./minisite"
 export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState }

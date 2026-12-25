@@ -10,22 +10,21 @@ import { decryptString, encryptString } from "../../crypto/aead"
 import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt } from "./core/outbox"
 import { isReturnFinished } from "@gx/domain/claims"
 import { isLossReport, mapMengantarCategory, parseJakartaMinute, type ProviderStatus } from "@gx/domain/status"
-import { sha256Hex, timingSafeEqualStr } from "../../crypto"
+import { sha256Hex } from "../../crypto"
 import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient } from "../../mengantar/factory"
-import { mockTicketAnswer, mockTickets } from "../../mengantar/mock"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
-import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodRefusal, RATE_KEY_ALIASES, type Courier, type CourierRate, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
+import { deliveryProofs, MengantarError, pickupVolume, posCodRefusal, RATE_KEY_ALIASES, type Courier, type OrderItem } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
-import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, unarchiveContact, updateRecipient, updateSender, usableSender } from "./contacts"
-import { contactPhone, eraseContact, moveRisk, publishRisk, type ContactKind, type PhoneKey } from "./contacts/erase"
+import { createRecipient, readSender, recipientOfShipment, recordCodOutcome, senderOfShipment, usableSender } from "./contacts"
+import { type ContactKind } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
-import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, NO_BRAND, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
+import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, NO_BRAND, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, openPays, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type CauseFields, type PayRead } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
-import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow } from "./shift"
-import { canonicalEta, revokeForShift, displayOp, displayView, outletQris, outletLogo, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
+import { openShiftOf, type ShiftError } from "./shift"
+import { displayOp, displayView, outletQris, outletLogo, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
 import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
@@ -35,68 +34,46 @@ import { noPickupMessage, posCodMessage, SPX_NO_SLOT_AT_ISSUE_MESSAGE } from "..
 import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type OwnerDashboard } from "../../analytics/queries"
 import { resolveCustom, resolvePreset, wibDay, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
-import { applyInvoice, claimRefund, FINAL_STATUSES, payClaimFromMirror, roundIdr, settleBalance } from "./finance"
+import { applyInvoice, FINAL_STATUSES, roundIdr, settleBalance } from "./finance"
 import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
-import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, undoHandover, unscan as unscanParcel, type BatchView, type PickupError } from "./pickup"
+import type { BatchView, PickupError } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
-import { changeCondition as changeReturnCondition, closeElsewhere, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, RETURN_OFF_ACTION, returnRecord, returnsElsewhereHint, type ReturnError } from "./returns"
-import { BILLED_GRAM_SQL, bucketCounts, claimUnfiled, closeClaim, courierCancel, expireClaims, isReportedLost, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type StuckAge } from "./exceptions"
+import { returnRecord, type ReturnError } from "./returns"
+import { courierCancel, expireClaims, isReportedLost, type ExceptionError } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, unlock as unlockTrack, claimDraft, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { checkPreset, claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
 import type { MaskPreset } from "@gx/domain/masking"
 import type { LabelData, LabelFormat } from "@gx/thermal-print"
 import type { MediaPurpose } from "../../media"
-import { eventKeyOf, newPathToken, usesPartnerWebhook, verifySignature } from "../../webhooks/verify"
+import { newPathToken } from "../../webhooks/verify"
 import { mergeSnapshot, SnapshotDiff, type MergeReport } from "./restore/merge"
 import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./restore/state"
-import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, findShipment, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
-import {
-  armTicketTimer,
-  authorAt,
-  findSellerMessage,
-  isReturn,
-  isTicketId,
-  listTicketRows,
-  msOf,
-  readMirror,
-  readSync,
-  rowOf,
-  setHandled,
-  syncRetryAt,
-  ticketAuthors,
-  TICKET_COPY,
-  ticketBadge,
-  ticketCounts,
-  ticketCourier,
-  ticketError,
-  ticketHints,
-  ticketHealth,
-  ticketTiming,
-  upsertTicket,
-  walkTickets,
-  type FieldError,
-  type ListQuery as TicketListQuery,
-  type TicketMirror,
-  type TicketRow,
-} from "./tickets"
+import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
+import { armTicketTimer, ticketBadge, ticketHealth, type TicketRow } from "./tickets"
 import type { VaultHost } from "./core/host"
 import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
 import { codOf, findIssued, resendCreate, type Found } from "./dispatch/read-back"
-import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftView, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupValue, ReturnsValue, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
+import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftOp, ShiftView, PayoutOp, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupOp, PickupValue, ReturnsOp, ReturnsValue, ExceptionsOp, ExceptionsValue, ClaimPacket, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
 import { addNotification, listNotifications, markNotificationsRead } from "./notifications"
 import { healthSnapshot, statusCounts, consoleHealth } from "./health"
 import { printSettings, preparePrint, printableList } from "./printing"
 import { settingsView, settingsWrite } from "./settings"
+import { contactOp, unarchive, erase, recordRecipientCodOutcome } from "./contacts/actions"
+import { exceptionsOp, followClaimTickets, claimPacket } from "./exceptions/actions"
+import { returnsElsewhere, returnsNotice, returnAddressOff, returnsOp, returnPhotoKey } from "./returns/actions"
+import { pickupOp, manifestData } from "./pickup/actions"
+import { shiftOp, payoutOp } from "./shift/actions"
+import { observeRates, estimateRates, noPickup } from "./rates"
+import { receiverScore, receiverScoreAccess, receiverScoreRetry, RECEIVER_SCORE_TTL_MS } from "./contacts/score"
+import { ticketOverview, ticketSync, devTicketAnswer, ticketsOp, type TicketsError } from "./tickets/actions"
+import { hasPartnerWebhook, webhookStatus, ensureWebhookToken, saveWebhookSecret, ingestWebhook, ingestPartnerWebhook, applyWebhook, sweepInbox } from "./webhook"
 
 export type * from "./types"
 export { isKeyRejected } from "./core/refusals"
-
-type ReceiverScoreCacheRow = { phone: string; state: "ok" | "forbidden" | "limited"; grade: string | null; approximate: number; average_rate_x10: number | null; total: number; delivered: number; rts: number; fetched_at: number }
-const RECEIVER_SCORE_TTL_MS = 24 * 3_600_000
 
 /** Issue rate limit per gerai (spec 10 §4.4). */
 const ISSUES_PER_MINUTE = 20
@@ -108,12 +85,6 @@ const BULK_BUSY_TRIES = 5
 const ANTERAJA_CANCEL_AFTER_MS = 5 * 60_000
 /** Mengantar statuses in which an order can still be deleted (delete-orders); any other one is past pickup. */
 const DELETABLE = ["", "ACTIVE", "ERROR", "PENDING PICKUP", "PICKUP FAILED", "PICKUP_FAILED_API"]
-
-/** The courier that picks up a service: its cargo, ECO and Lite rows have no pickup of their own. */
-const courierOfService = (service: string) => (service === "JTEco" ? "JT" : service === "SAPLite" ? "Sap" : service.replace(/Cargo$/, ""))
-
-/** Any of the flags Seller Web reads as "Pickup tidak tercover"; a missing or null flag is unknown, not "no pickup". */
-const noPickup = (r: CourierRate) => r.unsupportedPickup === true || r.unsupportedOriginSicepat === true || r.unsupportedOriginSpx === true
 
 /** How old a balance may be after a refusal or an owner's `Cek Saldo`; anything else accepts `BALANCE_FRESH_MS`. */
 const BALANCE_RECHECK_MS = 10_000
@@ -136,15 +107,10 @@ function summaryOf(rows: Array<{ shipment_slug: string | null; dispatch_state: s
   return n
 }
 
-type TicketsError = FieldError & { retryAt?: number }
-
 const HOUR = 3600_000
 /** A create or cancel in flight this long has nobody waiting for it any more (`adoptInterrupted`). */
 const INFLIGHT_STALE_MS = 90_000
-const POLL_INTERVAL_INACTIVE_MS = HOUR // PR-02b polling floor while the webhook is not active
 const POLL_INTERVAL_ACTIVE_MS = 24 * HOUR // daily reconcile: Mengantar never resends updates missed while paused
-const INBOX_RESEND_AFTER_MS = 10 * 60_000
-const INBOX_RETENTION_MS = 30 * 24 * HOUR
 const POLL_BATCH = 50
 const ROTATION_STALE_MS = 5 * 60_000
 /** Orders read back from Mengantar in one repair call of a restore (one request each; the operator calls again). */
@@ -191,6 +157,36 @@ export class GeraiVaultDO extends DurableObject<Env> {
     registeredContact: () => vault.registeredContact(),
     syncPickupContact: (...a) => vault.syncPickupContact(...a),
     upsertDefaultOutlet: (...a) => vault.upsertDefaultOutlet(...a),
+    get dispatching() {
+      return vault.dispatching
+    },
+    phoneKey: (...a) => vault.phoneKey(...a),
+    armOutbox: () => vault.armOutbox(),
+    armAlarm: () => vault.armAlarm(),
+    restricted: () => vault.restricted(),
+    sellerKey: (...a) => vault.sellerKey(...a),
+    returnsElsewhere: (...a) => vault.returnsElsewhere(...a),
+    get returnsRead() {
+      return vault.returnsRead
+    },
+    set returnsRead(read) {
+      vault.returnsRead = read
+    },
+    recordRecipientCodOutcome: (...a) => vault.recordRecipientCodOutcome(...a),
+    estimateRates: (...a) => vault.estimateRates(...a),
+    keyVersionCurrent: (...a) => vault.keyVersionCurrent(...a),
+    probeKey: (...a) => vault.probeKey(...a),
+    addNotification: (...a) => vault.addNotification(...a),
+    get ticketWalking() {
+      return vault.ticketWalking
+    },
+    set ticketWalking(walk) {
+      vault.ticketWalking = walk
+    },
+    get ticketReplying() {
+      return vault.ticketReplying
+    },
+    scheduleFinanceSync: (...a) => vault.scheduleFinanceSync(...a),
   }))(this)
 
   private flushing: Promise<{ delivered: number; failed: number }> | null = null
@@ -479,182 +475,28 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
 
-  /**
-   * Mengantar receiver score for one phone (DEC-238, getReceiverScoreByNumberUser), cached 24 h per phone in the
-   * object. A refusal is about the account, not the phone: a 403 (not whitelisted) answers for every phone for 24 h and
-   * a 429 (daily limit) until the end of that WIB day, so the counter never hammers it. The score covers every
-   * Mengantar seller; it only informs the COD risk badge, never blocks a shipment.
-   */
   async receiverScore(tenantId: string, rawPhone: unknown, now: number = Date.now()): Promise<VaultResult<ReceiverScoreView>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const phone = normalizePhone08(rawPhone)
-    if (!phone) return { ok: true, value: { state: "invalid" } }
-    const sql = this.ctx.storage.sql
-    const view = (r: ReceiverScoreCacheRow): ReceiverScoreView =>
-      r.state === "ok" ? { state: "ok", grade: r.grade, approximate: r.approximate === 1, averageRate: r.average_rate_x10 === null ? null : r.average_rate_x10 / 10, total: r.total, delivered: r.delivered, rts: r.rts, fetchedAt: r.fetched_at } : { state: r.state }
-    const cached = sql.exec<ReceiverScoreCacheRow>("SELECT * FROM receiver_score_cache WHERE phone = ? AND state = 'ok' AND fetched_at > ?", phone, now - RECEIVER_SCORE_TTL_MS).toArray()[0]
-    if (cached) return { ok: true, value: view(cached) }
-    const standing = this.scoreRefusal(now)
-    if (standing) return { ok: true, value: { state: standing } }
-    const key = this.restricted() ? null : await this.sellerKey(tenantId)
-    if (!key) return { ok: true, value: { state: "unavailable" } }
-    let row: ReceiverScoreCacheRow
-    try {
-      const s = await publicClient(this.env, key.key, tenantId).receiverScore(phone)
-      row = { phone, state: "ok", grade: s.grade, approximate: s.approximate ? 1 : 0, average_rate_x10: s.averageRate === null ? null : Math.round(s.averageRate * 10), total: s.total, delivered: s.delivered, rts: s.rts, fetched_at: now }
-    } catch (err) {
-      const status = (err as { status?: number | null }).status
-      if (status !== 403 && status !== 429) return { ok: true, value: { state: "unavailable" } }
-      // The gerai pasted another key while this ran: the refusal is about the account it left.
-      if (!this.keyVersionCurrent(key.version)) return { ok: true, value: { state: "unavailable" } }
-      // Mengantar gives a rejected key the same bare 403 as an account without the score: only a key it still accepts
-      // elsewhere proves the second, and only that is kept.
-      if (status === 403) {
-        const probe = isKeyRejected(err) ? await this.probeKey(tenantId) : null
-        if (!probe?.ok || probe.value !== "ok" || !this.keyVersionCurrent(key.version)) return { ok: true, value: { state: "unavailable" } }
-      }
-      row = { phone, state: status === 403 ? "forbidden" : "limited", grade: null, approximate: 0, average_rate_x10: null, total: 0, delivered: 0, rts: 0, fetched_at: now }
-    }
-    sql.exec(
-      "INSERT OR REPLACE INTO receiver_score_cache (phone, state, grade, approximate, average_rate_x10, total, delivered, rts, fetched_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      row.phone, row.state, row.grade, row.approximate, row.average_rate_x10, row.total, row.delivered, row.rts, row.fetched_at,
-    )
-    return { ok: true, value: view(row) }
+    return receiverScore(this.host, tenantId, rawPhone, now)
   }
 
-  /** Mengantar's refusal that still stands for the whole account, if any. */
-  private scoreRefusal(now: number): "forbidden" | "limited" | null {
-    const dayStart = Math.floor((now + WIB_OFFSET_MS) / 86_400_000) * 86_400_000 - WIB_OFFSET_MS
-    return this.ctx.storage.sql
-      .exec<{ state: "forbidden" | "limited" }>("SELECT state FROM receiver_score_cache WHERE (state = 'forbidden' AND fetched_at > ?) OR (state = 'limited' AND fetched_at >= ?) ORDER BY state LIMIT 1", now - RECEIVER_SCORE_TTL_MS, dayStart)
-      .toArray()[0]?.state ?? null
-  }
-
-  /**
-   * `Skor penerima COD` in Pengaturan › Mengantar, from the cache alone. Null while the seller key itself is rejected
-   * (the last finance read says so): then the score is not what the owner has to fix.
-   */
   async receiverScoreAccess(tenantId: string, now: number = Date.now()): Promise<VaultResult<ReceiverScoreAccess | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    if (/^not allowed\.?$/i.test(sql.exec<{ e: string | null }>("SELECT last_error AS e FROM finance_sync_state WHERE id = 1").toArray()[0]?.e?.trim() ?? "")) return { ok: true, value: null }
-    const standing = this.scoreRefusal(now)
-    if (standing) return { ok: true, value: standing }
-    const last = sql.exec<{ state: string }>("SELECT state FROM receiver_score_cache ORDER BY fetched_at DESC LIMIT 1").toArray()[0]?.state
-    // A daily limit of an earlier day is the limit of a feature that is on.
-    return { ok: true, value: !last ? "unknown" : last === "forbidden" ? "forbidden" : "active" }
+    return receiverScoreAccess(this.host, now)
   }
 
-  /** `Cek Lagi` (owner): forget Mengantar's refusals, so the next COD recipient asks again. Good scores stay. */
   async receiverScoreRetry(tenantId: string): Promise<VaultResult<true>> {
     const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
-    this.ctx.storage.sql.exec("DELETE FROM receiver_score_cache WHERE state != 'ok'")
-    return { ok: true, value: true }
+    return receiverScoreRetry(this.host)
   }
 
   async contacts(tenantId: string, op: ContactOp, actorId: string, now: number = Date.now()): Promise<VaultResult<ContactOpResult>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    let out: ContactOpResult = { kind: "none" }
-    // An edited recipient phone moves its COD counts in D1 (spec 01 §2.6); the HMACs are async, so they come first.
-    let phones: { from: PhoneKey; to: PhoneKey } | null = null
-    if (op.op === "update_recipient") {
-      const from = contactPhone(sql, "recipient", op.id)
-      const to = normalizePhone08(op.input.phone)
-      if (from && to && from !== to) phones = { from: { phone: from, hmac: await this.phoneKey(from) }, to: { phone: to, hmac: await this.phoneKey(to) } }
-    }
-    this.ctx.storage.transactionSync(() => {
-      switch (op.op) {
-        case "list_senders": {
-          const res = searchSenders(sql, op.q ?? "", op.filter ?? "all", op.limit ?? 50, op.page ?? 1, op.archived)
-          out = { kind: "senders", ...res, counts: senderCounts(sql) }
-          return
-        }
-        case "list_recipients": {
-          const res = searchRecipients(sql, op.q ?? "", op.limit ?? 50, op.page ?? 1, op.archived)
-          out = { kind: "recipients", ...res, items: res.items.map((r) => ({ ...r, risk: badgeOf(r) })) }
-          return
-        }
-        case "get_sender": {
-          const item = readSender(sql, op.id)
-          if (item) {
-            item.shipments_count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM shipments WHERE sender_contact_id = ? AND dispatch_state != 'draft'", item.id).one().n
-          }
-          out = { kind: "sender", item }
-          return
-        }
-        case "get_recipient": {
-          const r = readRecipient(sql, op.id)
-          if (r) {
-            r.shipments_count = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM shipments WHERE recipient_contact_id = ? AND dispatch_state != 'draft'", r.id).one().n
-          }
-          out = { kind: "recipient", item: r ? { ...r, risk: badgeOf(r) } : null }
-          return
-        }
-        case "sender_history": {
-          const exists = !!readSender(sql, op.id)
-          if (!exists) {
-            out = { kind: "contact_history", found: false, items: [], summary: { total: 0, in_progress: 0, delivered: 0, rts: 0, cancelled: 0, total_due_idr: 0, last_shipment_at: null }, total: 0, page: 1, pageSize: op.limit ?? 20, totalPages: 1 }
-            return
-          }
-          out = { kind: "contact_history", found: true, ...contactShipmentHistory(sql, "sender", op.id, op.page ?? 1, op.limit ?? 20) }
-          return
-        }
-        case "recipient_history": {
-          const exists = !!readRecipient(sql, op.id)
-          if (!exists) {
-            out = { kind: "contact_history", found: false, items: [], summary: { total: 0, in_progress: 0, delivered: 0, rts: 0, cancelled: 0, total_due_idr: 0, last_shipment_at: null }, total: 0, page: 1, pageSize: op.limit ?? 20, totalPages: 1 }
-            return
-          }
-          out = { kind: "contact_history", found: true, ...contactShipmentHistory(sql, "recipient", op.id, op.page ?? 1, op.limit ?? 20) }
-          return
-        }
-        case "create_sender":
-        case "update_sender": {
-          const r = op.op === "create_sender" ? createSender(sql, tenantId, op.input, now) : updateSender(sql, op.id, op.input, now)
-          if (r.ok) this.audit(tenantId, now, "user", actorId, op.op === "create_sender" ? "contact.sender_create" : "contact.sender_update", { id: r.value.id })
-          out = r.ok ? { kind: "sender", item: r.value } : { kind: "errors", errors: r.errors }
-          return
-        }
-        case "create_recipient":
-        case "update_recipient": {
-          // Another edit changed the phone while the HMACs were made: nothing is guessed.
-          if (op.op === "update_recipient" && phones && contactPhone(sql, "recipient", op.id) !== phones.from.phone) {
-            out = { kind: "errors", errors: [{ field: "id", message: "Data kontak ini baru saja berubah. Muat ulang halaman, lalu coba lagi." }] }
-            return
-          }
-          const r = op.op === "create_recipient" ? createRecipient(sql, tenantId, op.input, now) : updateRecipient(sql, op.id, op.input, now)
-          if (r.ok) this.audit(tenantId, now, "user", actorId, op.op === "create_recipient" ? "contact.recipient_create" : "contact.recipient_update", { id: r.value.id })
-          if (r.ok && phones) moveRisk(sql, r.value.id, phones.from, phones.to, now)
-          out = r.ok ? { kind: "recipient", item: { ...r.value, risk: badgeOf(r.value) } } : { kind: "errors", errors: r.errors }
-          return
-        }
-        case "verify_wa": {
-          const r = markWaVerified(sql, op.id, actorId, now)
-          if (r) this.audit(tenantId, now, "user", actorId, "contact.wa_verified", { id: op.id, method: "operator_confirmed" })
-          out = { kind: "sender", item: r }
-          return
-        }
-        case "archive": {
-          const done = archiveContact(sql, op.contact, op.id, now)
-          if (done) this.audit(tenantId, now, "user", actorId, "contact.archive", { id: op.id, contact: op.contact })
-          out = { kind: "archived", done }
-          return
-        }
-        case "badge":
-          out = { kind: "badge", badge: badgeForPhone(sql, op.phone) }
-          return
-        case "recent_inv":
-          out = { kind: "recent_inv", slugs: recentInvs(sql, op.senderId, op.recipientId, now) }
-          return
-      }
-    })
-    if (phones) await this.armOutbox()
-    return { ok: true, value: out }
+    return contactOp(this.host, tenantId, op, actorId, now)
   }
 
   /** The D1 `recipient_risk_index` key of a stored `08…` phone. */
@@ -662,58 +504,22 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return phoneHmac(this.env.AUTH_SESSION_PEPPER, `62${phone.slice(1)}`)
   }
 
-  /** `Pulihkan` (spec 05 §5.1): owner only; brings an archived contact back; a repeat answers `already`. */
   async unarchiveContact(tenantId: string, kind: ContactKind, id: string, actorId: string, now: number = Date.now()): Promise<{ ok: true; value: { already: boolean } } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const r = this.ctx.storage.transactionSync(() => {
-      const out = unarchiveContact(this.ctx.storage.sql, kind, id, now)
-      if (out.ok && !out.already) this.audit(tenantId, now, "user", actorId, "contact.unarchive", { id, contact: kind })
-      return out
-    })
-    return r.ok ? { ok: true, value: { already: r.already } } : r
+    return unarchive(this.host, tenantId, kind, id, actorId, now)
   }
 
-  /** `Hapus Data Pribadi` (IAM-11, spec 05 §5): owner only, irreversible; a repeat answers `already`. */
   async eraseContact(tenantId: string, kind: ContactKind, id: string, actorId: string, now: number = Date.now()): Promise<{ ok: true; value: { already: boolean } } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const phone = contactPhone(sql, kind, id) ?? ""
-    const phoneKey = await this.phoneKey(phone)
-    const r = this.ctx.storage.transactionSync(() => {
-      const out = eraseContact(sql, { kind, id, phone, phoneHmac: phoneKey, dispatching: this.dispatching }, now)
-      if (out.ok && !out.already) this.audit(tenantId, now, "user", actorId, "contact.erase", { id, contact: kind })
-      return out
-    })
-    if (!r.ok) return r
-    if (!r.already) await this.armOutbox()
-    return { ok: true, value: { already: r.already } }
+    return erase(this.host, tenantId, kind, id, actorId, now)
   }
 
-  /**
-   * A terminal COD outcome for a recipient: bumps local counters and publishes the absolute, versioned counts to D1
-   * `recipient_risk_index` (phone HMAC only) in the same transaction (spec 01 §2.6).
-   */
   async recordRecipientCodOutcome(tenantId: string, recipientId: string, outcome: "delivered" | "rts", now: number = Date.now()): Promise<VaultResult<{ delivered: number; rts: number; version: number } | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    let phone: string | null
-    let key: string
-    // The phone may be edited while its HMAC is made: the counts go under the number the contact has now.
-    do {
-      phone = contactPhone(sql, "recipient", recipientId)
-      if (phone === null) return { ok: true, value: null }
-      key = await this.phoneKey(phone)
-    } while (contactPhone(sql, "recipient", recipientId) !== phone)
-    let res: { delivered: number; rts: number; version: number } | null = null
-    this.ctx.storage.transactionSync(() => {
-      const r = recordCodOutcome(sql, recipientId, outcome, now)
-      if (r) res = { delivered: r.delivered, rts: r.rts, version: publishRisk(sql, r.phone, key, 0, now)! }
-    })
-    await this.armOutbox()
-    return { ok: true, value: res }
+    return recordRecipientCodOutcome(this.host, recipientId, outcome, now)
   }
 
   // ---- Media (TASK-302): the object owns the index of this gerai's R2 keys ----------------------------------------
@@ -802,87 +608,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   // ---- Discount verification (TASK-207) -----------------------------------------------------------------------------
 
-  /**
-   * Probes `courier=all` estimates for discount verification & Mengantar sync.
-   * Uses 1 kg first; in live Mengantar also runs a cross-area hub probe if any service was unsupported intra-area,
-   * and a 10 kg probe whenever cargo discount fields were absent at 1 kg.
-   */
   async observeRates(tenantId: string, areaId: string): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR" }> {
-    const first = await this.estimateRates(tenantId, { originId: areaId, destinationId: areaId, courier: "all", weightKg: 1 })
-    // Each refusal says something else to the operator: Mengantar that did not answer is not a missing key.
-    if (!first.ok) return { ok: false, refused: first.refused }
-    const merged: Record<string, ObservedRate> = { ...first.value }
-    const hasCargoGap = (rates: Record<string, ObservedRate>) =>
-      Object.entries(rates).some(
-        ([k, r]) =>
-          /cargo/i.test(k) &&
-          (r.unsupported || (r.cargoDiscount === null && (r.cargoDiscountPercent ?? null) === null)),
-      )
-    const hasRegularGap = (rates: Record<string, ObservedRate>) =>
-      Object.entries(rates).some(
-        ([k, r]) => !/cargo/i.test(k) && (r.unsupported || (r.discount === null && r.discountPercent === null)),
-      )
-
-    let destId = areaId
-    if (this.env.MENGANTAR_PUBLIC_ORIGIN !== "mock" && (hasRegularGap(merged) || hasCargoGap(merged))) {
-      const key = await this.sellerKey(tenantId)
-      if (key) {
-        for (const kw of ["Gambir", "Coblong"]) {
-          const hits = await publicClient(this.env, key.key, tenantId)
-            .searchArea(kw)
-            .catch(() => [])
-          const alt = hits.find((h) => h._id && h._id !== areaId)?._id
-          if (alt) {
-            destId = alt
-            break
-          }
-        }
-      }
-      if (destId !== areaId && hasRegularGap(merged)) {
-        const cross = await this.estimateRates(tenantId, { originId: areaId, destinationId: destId, courier: "all", weightKg: 1 })
-        if (cross.ok) {
-          for (const [k, r] of Object.entries(cross.value)) {
-            const cur = merged[k]
-            if (!cur || cur.unsupported || (cur.discount === null && cur.discountPercent === null)) {
-              if (!r.unsupported && (r.discount !== null || r.discountPercent !== null)) merged[k] = r
-            }
-          }
-        }
-      }
-    }
-
-    if (hasCargoGap(merged)) {
-      const cargo = await this.estimateRates(tenantId, { originId: areaId, destinationId: destId, courier: "all", weightKg: 10 })
-      if (cargo.ok) {
-        for (const [k, r] of Object.entries(cargo.value)) {
-          if (!/cargo/i.test(k)) continue
-          const hasCargoRate = !r.unsupported && (r.cargoDiscount !== null || (r.cargoDiscountPercent ?? null) !== null)
-          if (!hasCargoRate) continue
-          const cur = merged[k]
-          merged[k] = cur
-            ? {
-                ...cur,
-                unsupported: false,
-                cargoPrice: r.cargoPrice ?? cur.cargoPrice,
-                cargoDiscount: r.cargoDiscount ?? cur.cargoDiscount,
-                cargoDiscountPercent: r.cargoDiscountPercent ?? cur.cargoDiscountPercent,
-                cargoDiscountExtra: r.cargoDiscountExtra ?? cur.cargoDiscountExtra,
-                cargoDiscountExtraPercent: r.cargoDiscountExtraPercent ?? cur.cargoDiscountExtraPercent,
-                cargoEstimatedPrice: r.cargoEstimatedPrice ?? cur.cargoEstimatedPrice,
-                cargoEstimatedSpecialPrice: r.cargoEstimatedSpecialPrice ?? cur.cargoEstimatedSpecialPrice,
-                minimumWeightCargo: r.minimumWeightCargo ?? cur.minimumWeightCargo,
-              }
-            : r
-        }
-      }
-    }
-    return { ok: true, value: merged }
+    return observeRates(this.host, tenantId, areaId)
   }
 
-  /**
-   * Mengantar `/order/estimate` with this gerai's key (the key never leaves the object). Returns plain numbers only;
-   * a provider failure is a refusal, never an exception across the RPC boundary.
-   */
   async estimateRates(
     tenantId: string,
     q: { originId: string; destinationId: string; courier: Courier | "all"; weightKg: number; codAmountIdr?: number; dangerousGoods?: boolean },
@@ -890,52 +619,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   ): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR"; message?: string; /** No answer, a 5xx or a 429: the same question may be answered later. */ transient?: boolean }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    if (this.restricted()) return { ok: false, refused: "KEY_REJECTED" }
-    const key = await this.sellerKey(tenantId)
-    if (!key) return { ok: false, refused: "NO_KEY" }
-    let rates: Record<string, CourierRate>
-    try {
-      rates = await publicClient(this.env, key.key, tenantId).estimate({ originId: q.originId, destinationId: q.destinationId, courier: q.courier, weightKg: q.weightKg, codAmountIdr: q.codAmountIdr, dangerousGoods: q.dangerousGoods })
-    } catch (err) {
-      return { ok: false, refused: isKeyRejected(err) ? "KEY_REJECTED" : "PROVIDER_ERROR", message: err instanceof Error ? err.message.slice(0, 200) : "estimate failed", transient: err instanceof MengantarError && (err.ambiguous || err.status === 429) }
-    }
-    const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null)
-    const outlet = this.ctx.storage.sql.exec<{ address_id: string | null; pinpoint: number }>("SELECT mengantar_address_id AS address_id, latitude IS NOT NULL AND longitude IS NOT NULL AS pinpoint FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
-    const reserved = reservedSlots(this.ctx.storage.sql, outlet?.address_id ?? null)
-    const preferredHour = pickupHour(this.ctx.storage.sql)
-    const value: Record<string, ObservedRate> = {}
-    for (const [rawKey, r] of Object.entries(rates)) {
-      const k = RATE_KEY_ALIASES[rawKey] ?? rawKey
-      const courier = courierOfService(k)
-      value[k] = {
-        unsupported: r.unsupported === true,
-        unsupportedCod: r.unsupported_cod === true,
-        unsupportedPickup: noPickup(r),
-        price: n(r.price),
-        discount: n(r.discount),
-        discountPercent: n(r.discountPercent),
-        discountExtra: n(r.discountExtra),
-        discountExtraPercent: n(r.discountExtraPercent),
-        codFee: n(r.codFee),
-        estimatedPrice: n(r.estimatedPrice),
-        estimatedSpecialPrice: n(r.estimatedSpecialPrice),
-        cargoPrice: n(r.cargoPrice),
-        cargoDiscount: n(r.cargoDiscount),
-        cargoDiscountPercent: n(r.cargoDiscountPercent),
-        cargoDiscountExtra: n(r.cargoDiscountExtra),
-        cargoDiscountExtraPercent: n(r.cargoDiscountExtraPercent),
-        cargoEstimatedPrice: n(r.cargoEstimatedPrice),
-        cargoEstimatedSpecialPrice: n(r.cargoEstimatedSpecialPrice),
-        minimumWeightCargo: n(r.minimumWeightCargo),
-        dgSupported: typeof r.isDangerousGoodsSupported === "boolean" ? r.isDangerousGoodsSupported : null,
-        minipack: r.isMinipack === true,
-        // Some couriers answer `-` (J&T) or "undefined", others English ("1 - 2 days"): one Indonesian form or none.
-        eta: canonicalEta(r.estimate_delivery) ?? canonicalEta(r.estimatedDate),
-        nextPickupAt: choosePickupSlot({ courier, windows: r.pickupSchedule ?? null, reserved, preferredHour, now })?.startsAtMs ?? null,
-        pinpointMissing: courier === "pos" && outlet?.pinpoint !== 1,
-      }
-    }
-    return { ok: true, value }
+    return estimateRates(this.host, tenantId, q, now)
   }
 
   /** The default outlet (pickup origin). Written on approval from the application (TASK-303). */
@@ -2054,60 +1738,25 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
 
-  /** Whether Mengantar returns this gerai's parcels to another address (read live); null = unknown. */
   async returnsElsewhere(tenantId: string): Promise<VaultResult<boolean | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const id = this.registeredContact()?.address_id
-    const key = id ? await this.sellerKey(tenantId) : null
-    if (!id || !key) return { ok: true, value: null }
-    return { ok: true, value: await publicClient(this.env, key.key, tenantId).returnsElsewhere(id).catch(() => null) }
+    return returnsElsewhere(this.host, tenantId)
   }
 
   /** The live return setting as the desk last read it: one Mengantar call per 10 minutes, a failed one included. */
   private returnsRead: { at: number; id: string; value: Promise<boolean | null> } | null = null
 
-  /** Meja Retur banner: may a return of JNE, SiCepat, SAP or SPX arrive somewhere else? An unknown answer is `false`. */
   async returnsNotice(tenantId: string, now: number = Date.now()): Promise<VaultResult<boolean>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const hint = returnsElsewhereHint(this.ctx.storage.sql, now)
-    const id = this.registeredContact()?.address_id
-    if (hint !== "ask" || !id) return { ok: true, value: hint === "yes" }
-    if (!this.returnsRead || this.returnsRead.id !== id || now - this.returnsRead.at > 10 * 60_000) {
-      this.returnsRead = { at: now, id, value: this.returnsElsewhere(tenantId).then((r) => (r.ok ? r.value : null)) }
-    }
-    return { ok: true, value: (await this.returnsRead.value) === true }
+    return returnsNotice(this.host, tenantId, now)
   }
 
-  /**
-   * `Kembalikan Retur ke Gerai` (owner): the default outlet's pickup address takes returns again (ADR-0005). The app
-   * never sets another return address. An unknown outcome is read back; when that fails too, the audit row is still
-   * written, so the desk keeps warning about parcels that may carry the old address.
-   */
   async returnAddressOff(tenantId: string, actorId: string): Promise<{ ok: true; value: true } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
     const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
-    // It only counts for orders created afterwards, which a restricted seller has none of.
-    if (this.restricted()) return { ok: false, error: keyRefusal("KEY_REJECTED") }
-    const id = this.registeredContact()?.address_id
-    const key = id ? await this.sellerKey(tenantId) : null
-    if (!id || !key) return { ok: false, error: { status: 409, code: "NO_PICKUP_ADDRESS", message: "Alamat jemput gerai belum terdaftar di Mengantar." } }
-    const client = publicClient(this.env, key.key, tenantId)
-    const log = (outcome: "off" | "unknown") => this.audit(tenantId, Date.now(), "user", actorId, RETURN_OFF_ACTION, { outcome })
-    const failed = { ok: false as const, error: { status: 502, code: "RETURN_ADDRESS_FAILED", message: "Belum bisa diubah. Coba lagi." } }
-    try {
-      await client.disableReturnAddress(id)
-    } catch (err) {
-      const access = accessRefusal(err)
-      if (access) return { ok: false, error: { status: 409, ...access } }
-      if (!(err instanceof MengantarError) || !err.ambiguous) return failed
-      const elsewhere = await client.returnsElsewhere(id).catch(() => null)
-      if (elsewhere === null) log("unknown")
-      if (elsewhere !== false) return failed
-    }
-    log("off")
-    return { ok: true, value: true }
+    return returnAddressOff(this.host, tenantId, actorId)
   }
 
   /**
@@ -2167,72 +1816,21 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async shiftOp(
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
-    op: { op: "current" } | { op: "open"; floatIdr: unknown } | { op: "close"; countedCashIdr: unknown; reasonCode?: unknown; note?: unknown } | { op: "list"; limit?: number },
+    op: ShiftOp,
   ): Promise<{ ok: true; value: ShiftView } | { ok: false; refused?: VaultRefusal; error?: ShiftError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const now = Date.now()
-    return this.ctx.storage.transactionSync((): { ok: true; value: ShiftView } | { ok: false; error: ShiftError } => {
-      if (op.op === "current") {
-        const sh = openShiftOf(sql, actor.userId)
-        return { ok: true, value: { shift: sh, totals: sh ? shiftTotals(sql, sh) : null, shifts: [] } }
-      }
-      if (op.op === "open") {
-        const r = openShift(sql, tenantId, actor.userId, op.floatIdr, now)
-        if (r.ok) this.audit(tenantId, now, "user", actor.userId, "shift.open", { shiftId: r.value.id, float: r.value.opening_float_idr })
-        return r.ok ? { ok: true, value: { shift: r.value, totals: shiftTotals(sql, r.value), shifts: [] } } : r
-      }
-      if (op.op === "close") {
-        const r0 = closeShift(sql, actor.userId, op, now)
-        const r: { ok: true; value: ShiftView & { variance_idr: number | null; id: string; variance_reason_code: string | null; variance_note: string | null } } | { ok: false; error: ShiftError } = r0.ok
-          ? { ok: true, value: { shift: r0.value, totals: r0.value.totals, shifts: [], variance_idr: r0.value.variance_idr, id: r0.value.id, variance_reason_code: r0.value.variance_reason_code, variance_note: r0.value.variance_note } }
-          : r0
-        if (r.ok) this.audit(tenantId, now, "user", actor.userId, "shift.close", { shiftId: r.value.id, variance: r.value.variance_idr, reason: r.value.variance_reason_code })
-        // PR-22: the customer displays paired inside this shift end with it (spec 03 §5.1).
-        if (r.ok) revokeForShift(sql, r.value.id, now)
-        // A non-zero variance is surfaced to the owner (Dashboard alert card + notification).
-        if (r.ok && r.value.variance_idr !== 0) {
-          sql.exec(
-            "INSERT INTO notifications (id, tenant_id, kind, audience, title, body, link, created_at) VALUES (?, ?, 'system', 'owner', ?, ?, '/kasir/shift', ?)",
-            crypto.randomUUID(),
-            tenantId,
-            `Selisih kas shift Rp ${Math.abs(r.value.variance_idr ?? 0).toLocaleString("id-ID")} (${(r.value.variance_idr ?? 0) > 0 ? "lebih" : "kurang"})`,
-            `${r.value.variance_reason_code}: ${r.value.variance_note}`.slice(0, 300),
-            now,
-          )
-        }
-        return r
-      }
-      // Owner sees every shift; a Kasir only their own.
-      const rows = sql
-        .exec<ShiftRow>(`SELECT * FROM cashier_shifts ${actor.role === "gerai_admin" ? "" : "WHERE cashier_user_id = ?"} ORDER BY opened_at DESC LIMIT ?`, ...(actor.role === "gerai_admin" ? [] : [actor.userId]), Math.min(100, op.limit ?? 30))
-        .toArray()
-      return { ok: true, value: { shift: null, totals: null, shifts: rows.map((r) => ({ ...r, totals: shiftTotals(sql, r) })) } }
-    })
+    return shiftOp(this.host, tenantId, actor, op)
   }
 
   async payoutOp(
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
-    op: { op: "payout"; slug: string; amountIdr: unknown; method: unknown; override?: unknown; idempotencyKey: string } | { op: "void"; slug: string; receiptId: string; reason: unknown; idempotencyKey: string },
+    op: PayoutOp,
   ): Promise<{ ok: true; value: { receipt: PayoutView; replayed: boolean; remaining?: number } } | { ok: false; refused?: VaultRefusal; error?: ShiftError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const now = Date.now()
-    const cashierMayPay = sql.exec<{ cashier_may_pay_sender_cod: number }>("SELECT cashier_may_pay_sender_cod FROM tenant_settings LIMIT 1").toArray()[0]?.cashier_may_pay_sender_cod === 1
-    return this.ctx.storage.transactionSync(() => {
-      const shiftId = openShiftOf(sql, actor.userId)?.id ?? null
-      if (op.op === "payout") {
-        const r = senderPayout(sql, tenantId, { slug: op.slug, amountIdr: op.amountIdr, method: op.method, idempotencyKey: op.idempotencyKey, actorId: actor.userId, role: actor.role, cashierMayPay, shiftId, override: op.override }, now)
-        if (r.ok && !r.replayed) this.audit(tenantId, now, "user", actor.userId, "cod.sender_payout", { slug: op.slug, amount: r.value.amount_idr, method: r.value.method, override: typeof op.override === "string" ? op.override : null })
-        return r.ok ? { ok: true as const, value: { receipt: r.value, replayed: r.replayed, remaining: r.remaining } } : r
-      }
-      const r = voidSenderPayout(sql, tenantId, { slug: op.slug, receiptId: op.receiptId, reason: op.reason, idempotencyKey: op.idempotencyKey, actorId: actor.userId, role: actor.role, shiftId }, now)
-      if (r.ok && !r.replayed) this.audit(tenantId, now, "user", actor.userId, "cod.sender_payout_void", { slug: op.slug, receiptId: op.receiptId })
-      return r.ok ? { ok: true as const, value: { receipt: r.value, replayed: r.replayed } } : r
-    })
+    return payoutOp(this.host, tenantId, actor, op)
   }
 
   // ---- Finance sync, dual book (TASK-401, spec 09) ----------------------------------------------------------------
@@ -2292,7 +1890,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     sql.exec("UPDATE finance_sync_state SET running_since = ?, last_run_at = ?, last_trigger = ? WHERE id = 1", now, now, trigger)
     const client = publicClient(this.env, key.key, tenantId)
     let topBalance: number | null = null
-    this.followClaimTickets(tenantId, now) // a refund closes only a claim that is filed
+    followClaimTickets(this.host, tenantId, now) // a refund closes only a claim that is filed
     try {
       if (trigger === "pending_rescan") {
         // Changed rows only (`updatedSince`, v2.1.0; spec 09 §4): every invoice that changed since the last pass,
@@ -2792,98 +2390,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async exceptionsOp(
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
-    op:
-      | { op: "list"; bucket: Bucket; age?: StuckAge; filing?: boolean }
-      | { op: "claim"; slug: string; kind: unknown; note: unknown; evidenceIds: string[] }
-      | { op: "move"; id: string; to: unknown }
-      | { op: "close"; slug: string; kind: unknown }
-      | { op: "conflict"; slug: string; note: unknown; resolve: boolean },
+    op: ExceptionsOp,
   ): Promise<{ ok: true; value: ExceptionsValue } | { ok: false; refused?: VaultRefusal; error?: ExceptionError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const now = Date.now()
-    const out = this.exceptionsTx(tenantId, actor, op, now)
-    // `expireClaims` may have set or moved `claim_expiry`: install the alarm so an idle object still wakes for it.
-    await this.armAlarm()
-    return out
+    return exceptionsOp(this.host, tenantId, actor, op)
   }
 
-  /** Claims follow their `damaged` ticket (spec 04 §3.2): every move is audited, and the bell stops asking for filed work. */
-  private followClaimTickets(tenantId: string, now: number): void {
-    const sql = this.ctx.storage.sql
-    this.ctx.storage.transactionSync(() => {
-      for (const m of syncClaimsFromTickets(sql, now)) this.audit(tenantId, now, "system", null, "claim.move", m)
-      settleWaiting(sql, "claim_waiting")
-    })
-  }
-
-  private exceptionsTx(
-    tenantId: string,
-    actor: { userId: string; role: "gerai_admin" | "cashier" },
-    op: Parameters<GeraiVaultDO["exceptionsOp"]>[2],
-    now: number,
-  ): { ok: true; value: ExceptionsValue } | { ok: false; error: ExceptionError } {
-    const sql = this.ctx.storage.sql
-    return this.ctx.storage.transactionSync((): { ok: true; value: ExceptionsValue } | { ok: false; error: ExceptionError } => {
-      if (op.op === "list") {
-        // Draft claims expire on read too (not only when the status poll happens to run).
-        this.followClaimTickets(tenantId, now)
-        expireClaims(sql, now)
-        return { ok: true, value: { kind: "list", counts: bucketCounts(sql, now), rows: listBucket(sql, op.bucket, now, op.age, op.filing) } }
-      }
-      if (op.op === "claim") {
-        // Only claim evidence (never a logo or a signature) can be attached, plus the Meja Retur photo. (The
-        // app stores no scale photo: a weight appeal goes through Mengantar Live Chat, spec 04 §3.3.)
-        const keys = op.evidenceIds.filter((x) => /^[0-9a-f-]{36}$/.test(x)).map((x) => sql.exec<{ r2_key: string }>("SELECT r2_key FROM media_objects WHERE id = ? AND purpose IN ('claim','evidence','return_photo')", x).toArray()[0]?.r2_key).filter((k): k is string => !!k)
-        const intakePhoto = sql.exec<{ photo_r2_key: string | null }>("SELECT photo_r2_key FROM return_intakes WHERE slug = ?", op.slug).toArray()[0]?.photo_r2_key
-        const r = openClaim(sql, tenantId, { slug: op.slug, kind: op.kind, note: op.note, evidence: [...(intakePhoto ? [intakePhoto] : []), ...keys], actorId: actor.userId, refunded: claimRefund(sql, op.slug) !== null }, now)
-        if (!r.ok) return r
-        payClaimFromMirror(sql, op.slug, now)
-        this.followClaimTickets(tenantId, now) // the ticket may be older than the draft
-        expireClaims(sql, now) // arms `claim_expiry` for the new draft's deadline
-        this.audit(tenantId, now, "user", actor.userId, "claim.open", { slug: op.slug, kind: op.kind })
-        return { ok: true, value: { kind: "claim", id: r.value.id, deadline_at: r.value.deadline_at } }
-      }
-      if (op.op === "move") {
-        if (actor.role !== "gerai_admin" && op.to !== "submitted") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik yang mencatat hasil klaim." } }
-        const r = moveClaim(sql, op.id, op.to, now)
-        if (!r.ok) return r
-        this.audit(tenantId, now, "user", actor.userId, "claim.move", { id: op.id, to: op.to })
-        settleWaiting(sql, "claim_waiting")
-        return { ok: true, value: { kind: "moved" } }
-      }
-      if (op.op === "close") {
-        if (actor.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik yang menutup klaim." } }
-        this.followClaimTickets(tenantId, now)
-        expireClaims(sql, now)
-        const r = closeClaim(sql, tenantId, { slug: op.slug, kind: op.kind, actorId: actor.userId }, now)
-        if (!r.ok) return r
-        payClaimFromMirror(sql, op.slug, now) // what Mengantar already refunded was not given up
-        this.audit(tenantId, now, "user", actor.userId, "claim.close", { slug: op.slug, kind: r.value.kind })
-        settleWaiting(sql, "claim_waiting")
-        return { ok: true, value: { kind: "moved" } }
-      }
-      if (actor.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik yang menangani status bertentangan." } }
-      const r = noteConflict(sql, op.slug, op.note, op.resolve, now)
-      if (!r.ok) return r
-      this.audit(tenantId, now, "user", actor.userId, "conflict.note", { slug: op.slug, resolve: op.resolve })
-      return { ok: true, value: { kind: "moved" } }
-    })
-  }
-
-  /** Claim packet for a Mengantar claim ticket (spec 04 §3.2): INV facts, counter weight, frozen quote, evidence links. */
   async claimPacket(tenantId: string, id: string): Promise<VaultResult<ClaimPacket | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    this.ctx.storage.transactionSync(() => expireClaims(sql, Date.now())) // the text names a deadline that a later courier event can move
-    const c = sql.exec<{ shipment_slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidence_json: string }>("SELECT shipment_slug, kind, status, deadline_at, note, evidence_json FROM shipment_claims WHERE id = ?", id).toArray()[0]
-    if (!c) return { ok: true, value: null }
-    const s = sql.exec<Pick<ClaimPacket, "awb_number" | "courier_code" | "mengantar_order_code" | "actual_weight_gram" | "billable_weight_gram" | "content_declaration_text" | "cod_goods_amount_idr" | "issued_at" | "cod_fee_mode" | "cod_collection_total_idr">>(
-      `SELECT s.awb_number, s.courier_code, s.mengantar_order_code, s.actual_weight_gram, ${BILLED_GRAM_SQL} AS billable_weight_gram, s.content_declaration_text, s.cod_goods_amount_idr, s.issued_at, s.cod_fee_mode, s.cod_collection_total_idr FROM shipments s WHERE s.slug = ?`,
-      c.shipment_slug,
-    ).one()
-    return { ok: true, value: { slug: c.shipment_slug, kind: c.kind, status: c.status, deadline_at: c.deadline_at, note: c.note, evidenceKeys: JSON.parse(c.evidence_json) as string[], ...s, declared_value_idr: latestQuote(sql, c.shipment_slug)?.declared_value_idr ?? null } }
+    return claimPacket(this.host, id)
   }
 
   // ---- Meja Retur (TASK-404) -------------------------------------------------------------------------------------
@@ -2901,401 +2418,38 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: ticketBadge(this.ctx.storage.sql) }
   }
 
-  /** Super Admin Detail Gerai: mirror counts and sync state only (no messages, no amounts, no upstream call). */
   async ticketCounts(tenantId: string): Promise<VaultResult<{ perlu_dibalas: number; diproses: number; selesai: number } & ReturnType<typeof ticketHealth>>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const c = ticketCounts(sql)
-    return { ok: true, value: { perlu_dibalas: c.perlu_dibalas, diproses: c.diproses, selesai: c.selesai, ...ticketHealth(sql, Boolean(readConnection(sql)?.encrypted_api_key)) } }
+    return ticketOverview(this.host)
   }
 
-  /**
-   * One incremental walk when the 5-minute gate allows it (shared by list reads, `Perbarui` and the timer). Returns
-   * false when the gate held it back. Upstream failure only changes `state`; the mirror stays.
-   */
-  private async ticketSync(tenantId: string, now: number): Promise<boolean> {
-    if (this.ticketWalking) {
-      await this.ticketWalking
-      return true
-    }
-    const sql = this.ctx.storage.sql
-    if (syncRetryAt(readSync(sql), now) !== null) return false
-    // No key yet: nothing to call, so the 5-minute gate stays open for the moment the key is saved.
-    if (!readConnection(sql)?.encrypted_api_key) {
-      sql.exec("UPDATE ticket_sync SET state = 'key_missing' WHERE id = 1")
-      return false
-    }
-    // Claimed before the first await: a concurrent request sees the gate closed.
-    sql.exec("UPDATE ticket_sync SET last_sync_at = ? WHERE id = 1", now)
-    this.ticketWalking = (async () => {
-      const key = await this.sellerKey(tenantId)
-      if (!key) {
-        sql.exec("UPDATE ticket_sync SET state = ? WHERE id = 1", readConnection(sql)?.encrypted_api_key ? "failed" : "key_missing")
-        return
-      }
-      const r = await walkTickets(sql, publicClient(this.env, key.key, tenantId), now)
-      if (r.error) {
-        const e = r.error as { status?: number | null; code?: string | null; message?: string }
-        sql.exec("UPDATE ticket_sync SET state = ? WHERE id = 1", e.status === 403 ? "forbidden" : "failed")
-        // Provider text is logged redacted only (never the keyed URL, never shown to the operator).
-        console.warn("TIKET_SYNC_FAILED", JSON.stringify({ status: e.status ?? 0, code: e.code ?? null, message: redactString(String(e.message ?? "")).slice(0, 200), pages: r.pages }))
-      } else sql.exec("UPDATE ticket_sync SET state = 'ok', last_ok_at = ? WHERE id = 1", now)
-      for (const row of r.replied) await this.notifyTicketReplied(tenantId, row, now)
-      for (const row of r.decided) await this.notifyClaimDecided(tenantId, row, now)
-      this.followClaimTickets(tenantId, now)
-      armTicketTimer(sql, now)
-      await this.armAlarm()
-    })().finally(() => {
-      this.ticketWalking = null
-    })
-    await this.ticketWalking
-    return true
-  }
-
-  /**
-   * Local mock only (e2e): Mengantar answers one of this gerai's mock tickets, then the 5-minute gate is reset and one
-   * walk runs at once, so the mirror (and the badge) show `Replied` immediately. Never with a live or sandbox origin.
-   */
   async devTicketAnswer(tenantId: string, ticketId: string, from: "MENGANTAR" | "EXPEDITION", message: string): Promise<{ ok: true; value: TicketRow | null } | { ok: false; refused?: VaultRefusal; error?: TicketsError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    if (this.env.GX_ENV === "production" || this.env.MENGANTAR_PUBLIC_ORIGIN !== "mock") return { ok: true, value: null }
-    const key = await this.sellerKey(tenantId)
-    const t = mockTickets.get(ticketId)
-    if (!key || !t || t.owner !== key.key) return { ok: false, error: { status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." } }
-    mockTicketAnswer(ticketId, from, message)
-    const sql = this.ctx.storage.sql
-    sql.exec("UPDATE ticket_sync SET last_sync_at = NULL WHERE id = 1")
-    await this.ticketSync(tenantId, Date.now())
-    const row = readMirror(sql, ticketId)
-    return { ok: true, value: row ? rowOf(row) : null }
-  }
-
-  private async notifyTicketReplied(tenantId: string, row: TicketMirror, now: number): Promise<void> {
-    await this.addNotification(tenantId, { kind: "ticket_replied", audience: "all", title: `Tiket ${row.ticket_id} perlu dibalas`, link: `/tiket/${row.ticket_id}`, dedupeKey: `ticket_replied:${row.ticket_id}:${row.last_reply_at ?? row.updated_at}` }, now)
-  }
-
-  /** Mengantar's decision on a claim, for the owner; no amount and no name. */
-  private async notifyClaimDecided(tenantId: string, row: TicketMirror, now: number): Promise<void> {
-    await this.addNotification(tenantId, { kind: "claim_decided", audience: "owner", title: `Klaim ${row.ticket_id} ${row.claim_result === "Approved" ? "disetujui" : "ditolak"}`, link: `/tiket/${row.ticket_id}`, dedupeKey: `claim_decided:${row.ticket_id}:${row.claim_result}:${row.updated_at}` }, now)
-  }
-
-  /**
-   * Upserts a header read live (detail, create, reply read-back), then notifies and keeps the claim and the timer in
-   * step. `seen`: a member is reading it now, so there is no reply notice; a decision a Kasir read first still reaches
-   * the owner (`byOwner` false).
-   */
-  private async mirrorTicket(tenantId: string, t: Ticket, now: number, seen: boolean, byOwner = true): Promise<TicketMirror | null> {
-    const sql = this.ctx.storage.sql
-    const u = upsertTicket(sql, t, now, readSync(sql).first_walk_done === 1)
-    if (!u) return null
-    if (seen) sql.exec("UPDATE mengantar_tickets SET seen_at = MAX(?, COALESCE(last_reply_at, 0)) WHERE ticket_id = ?", now, t.ticketId)
-    if (u.becameReplied && !seen) await this.notifyTicketReplied(tenantId, u.row, now)
-    if (u.decided && !(seen && byOwner)) await this.notifyClaimDecided(tenantId, u.row, now)
-    this.followClaimTickets(tenantId, now)
-    armTicketTimer(sql, now)
-    await this.armAlarm()
-    return readMirror(sql, t.ticketId)
-  }
-
-  /** Who wrote a ticket message (never its text or links); a message already recorded keeps its first author. */
-  private auditTicketMessage(tenantId: string, userId: string, action: "ticket.create" | "ticket.reply", meta: { ticketId: string; at: number; slug?: string; type?: TicketType }, now: number): void {
-    if (ticketAuthors(this.ctx.storage.sql, meta.ticketId, meta.at - 86_400_000).some((x) => x.at === meta.at)) return
-    this.audit(tenantId, now, "user", userId, action, meta)
-  }
-
-  private ticketList(query: TicketListQuery): TicketListValue {
-    const sql = this.ctx.storage.sql
-    const s = readSync(sql)
-    return { ...listTicketRows(sql, query), syncedAt: s.last_ok_at, syncState: s.state }
+    return devTicketAnswer(this.host, tenantId, ticketId, from, message)
   }
 
   async ticketsOp(tenantId: string, actor: { userId: string; role: "gerai_admin" | "cashier" }, op: TicketsOp, now: number = Date.now()): Promise<{ ok: true; value: TicketsValue } | { ok: false; refused?: VaultRefusal; error?: TicketsError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const fail = (error: TicketsError) => ({ ok: false as const, error })
-    if (op.op === "list") {
-      await this.ticketSync(tenantId, now)
-      return { ok: true, value: this.ticketList(op.query) }
-    }
-    if (op.op === "sync") {
-      const retryAt = syncRetryAt(readSync(sql), now)
-      if (retryAt !== null && !this.ticketWalking) {
-        const d = new Date(retryAt + 7 * 3_600_000)
-        const hhmm = `${String(d.getUTCHours()).padStart(2, "0")}.${String(d.getUTCMinutes()).padStart(2, "0")}`
-        return fail({ status: 409, code: "TICKET_SYNC_TOO_SOON", message: `Tiket baru saja diperbarui. Perbarui lagi setelah pukul ${hhmm} WIB.`, retryAt })
-      }
-      await this.ticketSync(tenantId, now)
-      return { ok: true, value: this.ticketList(op.query) }
-    }
-    if (op.op === "shipment") {
-      const ship = sql.exec<{ awb_number: string | null; courier_code: string | null; provider_status: string | null; custody_stage: string }>("SELECT awb_number, courier_code, provider_status, custody_stage FROM shipments WHERE slug = ?", op.slug).toArray()[0]
-      if (!ship) return fail({ status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." })
-      const rows = sql.exec<TicketMirror>("SELECT * FROM mengantar_tickets WHERE shipment_slug = ? ORDER BY updated_at DESC", op.slug).toArray()
-      const has = (t: TicketType) => rows.some((r) => r.type === t)
-      const reason = (t: TicketType): string | null => {
-        if (!ship.awb_number) return "Belum ada resi"
-        if (has(t)) return "Tiket jenis ini sudah ada"
-        if (t !== "order" && actor.role !== "gerai_admin") return "Klaim hanya untuk pemilik gerai"
-        if (t === "rts" && ship.courier_code === "spx") return "Klaim retur tidak tersedia untuk SPX"
-        // A hint from the local status only; Mengantar decides on create. A damaged/lost claim is never blocked here
-        // (Mengantar can enable it for an order whatever its status).
-        if (t === "rts" && !isReturn(ship)) return "Klaim retur hanya untuk status RTS"
-        return null
-      }
-      const can = (t: TicketType): true | string => reason(t) ?? true
-      return { ok: true, value: { items: rows.map(rowOf), canCreate: { order: can("order"), rts: can("rts"), damaged: can("damaged") }, hints: ship.awb_number ? ticketHints(isReportedLost(sql, op.slug) ? { ...ship, provider_status: "lost" } : ship, actor.role === "gerai_admin", has) : {} } }
-    }
-    if (op.op === "handled") {
-      return this.ctx.storage.transactionSync((): { ok: true; value: TicketsValue } | { ok: false; error: TicketsError } => {
-        const r = setHandled(sql, op.ticketId, op.handled, op.answerAt)
-        if (!r.ok) return fail({ status: r.status, code: r.code, message: r.message })
-        if (r.changed) this.audit(tenantId, now, "user", actor.userId, "ticket.handled", { ticketId: op.ticketId, handled: op.handled })
-        return { ok: true, value: { ticket: rowOf(r.row), warning: null } }
-      })
-    }
-    // Everything below calls Mengantar with the gerai's own key.
-    const key = await this.sellerKey(tenantId)
-    if (!key) return fail({ status: 409, code: "TICKET_KEY_MISSING", message: TICKET_COPY.keyMissing })
-    const client = publicClient(this.env, key.key, tenantId)
-    const logRefusal = (where: string, err: unknown) => {
-      const e = err as { status?: number | null; code?: string | null; message?: string }
-      console.warn("TIKET_REFUSED", JSON.stringify({ where, status: e.status ?? 0, code: e.code ?? null, message: redactString(String(e.message ?? "")).slice(0, 200) }))
-    }
-
-    if (op.op === "detail") {
-      if (!isTicketId(op.ticketId)) return fail({ status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." })
-      let t: Ticket
-      try {
-        t = await client.getTicket({ ticketId: op.ticketId })
-      } catch (err) {
-        logRefusal("detail", err)
-        return fail(ticketError(err))
-      }
-      const row = await this.mirrorTicket(tenantId, t, now, true, actor.role === "gerai_admin")
-      if (!row) return fail({ status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." })
-      // The audit time is this server's clock, `created_at` is Mengantar's: one day of margin.
-      const authors = ticketAuthors(sql, row.ticket_id, (row.created_at ?? 86_400_000) - 86_400_000)
-      const seller = (m: { from: string; createdAt?: string | null }) => (m.from === "SELLER" ? authorAt(authors, msOf(m.createdAt)) : null)
-      return {
-        ok: true,
-        value: {
-          ticket: rowOf(row),
-          packageReceived: t.packageReceived === "received" ? true : t.packageReceived === "not_received" ? false : null,
-          environment: readConnection(sql)?.environment ?? "production",
-          messages: (t.messages ?? []).map((m) => ({ from: m.from, senderName: m.senderName ?? null, message: m.message ?? "", attachments: m.attachments ?? [], createdAt: msOf(m.createdAt), authorId: seller(m) })),
-          deadlines: { returnClaim: t.returnClaimDeadline ?? null, lostClaim: t.lostClaimDeadline ?? null, damagedClaim: t.damagedClaimDeadline ?? null },
-          canReply: !t.isForceClosed,
-        },
-      }
-    }
-
-    if (op.op === "upload") {
-      try {
-        const out = await client.uploadTicketAttachment(new Blob([op.bytes], { type: op.contentType }), op.fileName)
-        return { ok: true, value: { url: out.url, fileName: out.fileName, fileType: out.fileType, size: out.size } }
-      } catch (err) {
-        logRefusal("upload", err)
-        return fail(ticketError(err))
-      }
-    }
-
-    if (op.op === "create") {
-      const i = op.input
-      if (i.type !== "order" && actor.role !== "gerai_admin") return fail({ status: 403, code: "CLAIM_OWNER_ONLY", message: TICKET_COPY.claimOwnerOnly })
-      const ship = sql.exec<{ awb_number: string | null; courier_code: string | null }>("SELECT awb_number, courier_code FROM shipments WHERE slug = ?", i.slug).toArray()[0]
-      if (!ship) return fail({ status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." })
-      if (!ship.awb_number) return fail({ status: 422, code: "NO_TRACKING_NUMBER", message: TICKET_COPY.noAwb })
-      const courier = ticketCourier(ship.courier_code)
-      const ref = { courier, trackingId: ship.awb_number, type: i.type }
-      const input = { ...ref, category: i.category ?? undefined, priority: i.priority, packageReceived: i.packageReceived ?? undefined, message: i.message, attachments: i.attachments }
-      const done = async (t: Ticket, warning: string | null, existing: boolean, created = false) => {
-        const row = await this.mirrorTicket(tenantId, t, now, true)
-        if (!row) return fail({ status: 502, code: "TICKET_UPSTREAM_UNAVAILABLE", message: TICKET_COPY.unreachable })
-        // Recorded only when this request wrote the ticket: a 201, or a read-back that finds the message made just now.
-        const mine = findSellerMessage(t, i.message, i.attachments, now - 60_000) ?? (created ? t.messages?.[0] : undefined)
-        if (mine || created) this.auditTicketMessage(tenantId, actor.userId, "ticket.create", { ticketId: row.ticket_id, slug: i.slug, type: i.type, at: msOf(mine?.createdAt) ?? row.created_at ?? now }, now)
-        // Mengantar adds nothing to a ticket that already existed: tell the client whether this message is in it.
-        return { ok: true as const, value: { ticket: rowOf(row), warning, existing, messageSent: created || findSellerMessage(t, i.message, i.attachments) !== undefined } }
-      }
-      const openExisting = async (err: unknown) => {
-        const ex = existingTicketOf(err)
-        const t = await client.getTicket(ex ? { ticketId: ex.ticketId } : ref)
-        return done(t, null, true)
-      }
-      // Create is safe to retry (one ticket per resi and type): a lost answer is read back first, then sent once more.
-      let inProgressRetried = false
-      for (let attempt = 0; attempt < 3; attempt++) {
-        try {
-          const r = await client.createTicket(input)
-          // A 201 is this message's own ticket: never reported as unsent, whatever text or attachments it echoes.
-          return await done(r.ticket, r.warning ? TICKET_COPY.pastDeadline : null, false, true)
-        } catch (err) {
-          try {
-            if (err instanceof MengantarError && err.code === "TICKET_ALREADY_EXISTS") return await openExisting(err)
-            if (err instanceof MengantarError && err.code === "REQUEST_IN_PROGRESS" && !inProgressRetried) {
-              inProgressRetried = true
-              await new Promise((res) => setTimeout(res, ticketTiming.inProgressRetryMs))
-              continue
-            }
-            if (!(err instanceof MengantarError) || !err.ambiguous || attempt > 0) {
-              logRefusal("create", err)
-              return fail(err instanceof MengantarError && err.ambiguous ? { status: 502, code: "TICKET_CREATE_UNCERTAIN", message: TICKET_COPY.createUncertain } : ticketError(err))
-            }
-            try {
-              return await done(await client.getTicket(ref), null, false)
-            } catch (readErr) {
-              if (!(readErr instanceof MengantarError) || readErr.code !== "TICKET_NOT_FOUND") return fail({ status: 502, code: "TICKET_CREATE_UNCERTAIN", message: TICKET_COPY.createUncertain })
-            }
-          } catch (inner) {
-            logRefusal("create", inner)
-            return fail(ticketError(inner))
-          }
-        }
-      }
-      return fail({ status: 502, code: "TICKET_CREATE_UNCERTAIN", message: TICKET_COPY.createUncertain })
-    }
-
-    // op === "reply": never resent blindly — an unknown outcome reads the conversation back.
-    if (!isTicketId(op.ticketId)) return fail({ status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." })
-    if (this.ticketReplying.has(op.ticketId)) return fail({ status: 409, code: "TICKET_REPLY_IN_FLIGHT", message: TICKET_COPY.replyInFlight })
-    this.ticketReplying.add(op.ticketId)
-    try {
-      let m = readMirror(sql, op.ticketId)
-      if (!m || !m.tracking_id) {
-        try {
-          m = await this.mirrorTicket(tenantId, await client.getTicket({ ticketId: op.ticketId }), now, false)
-        } catch (err) {
-          logRefusal("reply", err)
-          return fail(ticketError(err))
-        }
-        if (!m?.tracking_id) return fail({ status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." })
-      }
-      const ref = { courier: ticketCourier(m.courier), trackingId: m.tracking_id, type: m.type }
-      try {
-        const r = await client.replyTicket({ ...ref, message: op.message, attachments: op.attachments })
-        const at = msOf(r.message.createdAt) ?? now
-        sql.exec(
-          "UPDATE mengantar_tickets SET status = ?, claim_result = COALESCE(?, claim_result), last_reply_from = 'SELLER', last_reply_at = ?, updated_at = MAX(updated_at, ?), seen_at = ?, mirrored_at = ? WHERE ticket_id = ?",
-          r.status,
-          r.claimResult ?? null,
-          at,
-          at,
-          now,
-          now,
-          m.ticket_id,
-        )
-        this.followClaimTickets(tenantId, now)
-        armTicketTimer(sql, now)
-        await this.armAlarm()
-        this.auditTicketMessage(tenantId, actor.userId, "ticket.reply", { ticketId: m.ticket_id, at }, now)
-        return { ok: true, value: { ticket: rowOf(readMirror(sql, m.ticket_id)!), warning: null } }
-      } catch (err) {
-        if (!(err instanceof MengantarError) || !err.ambiguous) {
-          logRefusal("reply", err)
-          return fail(ticketError(err))
-        }
-        // Read back: is our reply in the conversation now? Never send it again from here.
-        try {
-          const t = await client.getTicket({ ticketId: m.ticket_id })
-          // Only a message created around this request counts, with the same number of attachments.
-          const landed = findSellerMessage(t, op.message, op.attachments, now - 60_000)
-          const row = await this.mirrorTicket(tenantId, t, now, true, actor.role === "gerai_admin")
-          if (!landed) return fail({ status: 502, code: "TICKET_REPLY_UNCERTAIN", message: TICKET_COPY.replyUncertain })
-          this.auditTicketMessage(tenantId, actor.userId, "ticket.reply", { ticketId: m.ticket_id, at: msOf(landed.createdAt) ?? now }, now)
-          return { ok: true, value: { ticket: rowOf(row ?? m), warning: null } }
-        } catch {
-          return fail({ status: 502, code: "TICKET_REPLY_UNCERTAIN", message: TICKET_COPY.replyUncertain })
-        }
-      }
-    } finally {
-      this.ticketReplying.delete(op.ticketId)
-    }
+    return ticketsOp(this.host, tenantId, actor, op, now)
   }
 
   async returnsOp(
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
-    op:
-      | { op: "desk"; page?: number; pageSize?: number }
-      | { op: "intake"; code: string; condition: unknown; photoId: string | null; note: unknown }
-      | { op: "condition"; slug: string; condition: unknown; photoId: string | null; note: unknown }
-      | { op: "code"; slug: string }
-      | { op: "handback"; slug: string; code?: unknown; override?: { reason: unknown } }
-      | { op: "elsewhere"; slug: string; reason: unknown },
+    op: ReturnsOp,
   ): Promise<{ ok: true; value: ReturnsValue } | { ok: false; refused?: VaultRefusal; error?: ReturnError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const now = Date.now()
-    if (op.op === "desk") return { ok: true, value: { kind: "desk", ...returnDesk(sql, now, op.page, op.pageSize) } }
-    const photoOf = (id: string | null) => (id && /^[0-9a-f-]{36}$/.test(id) ? (sql.exec<{ r2_key: string }>("SELECT r2_key FROM media_objects WHERE id = ? AND purpose IN ('return_photo','evidence')", id).toArray()[0]?.r2_key ?? null) : null)
-    if (op.op === "condition") {
-      return this.ctx.storage.transactionSync((): { ok: true; value: ReturnsValue } | { ok: false; error: ReturnError } => {
-        const r = changeReturnCondition(sql, { slug: op.slug, condition: op.condition, photoKey: photoOf(op.photoId), note: op.note })
-        if (!r.ok) return r
-        this.audit(tenantId, now, "user", actor.userId, "return.condition_changed", r.value)
-        // Newly damaged asks for a claim, as at intake; back to Baik may leave nothing to claim.
-        if (r.value.from === "baik" && r.value.to !== "baik" && claimUnfiled(sql, op.slug)) raiseWaiting(sql, tenantId, "claim_waiting", now)
-        else settleWaiting(sql, "claim_waiting")
-        return { ok: true, value: { kind: "condition", slug: op.slug, condition: r.value.to } }
-      })
-    }
-    if (op.op === "elsewhere") {
-      if (actor.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik gerai yang bisa menutup retur ini." } }
-      return this.ctx.storage.transactionSync((): { ok: true; value: ReturnsValue } | { ok: false; error: ReturnError } => {
-        const r = closeElsewhere(sql, op.slug, op.reason, now)
-        if (!r.ok) return r
-        this.audit(tenantId, now, "user", actor.userId, "return.closed_elsewhere", { slug: op.slug, reason: r.value.reason })
-        return { ok: true, value: { kind: "closed_elsewhere", slug: op.slug } }
-      })
-    }
-    if (op.op === "intake") {
-      const photo = photoOf(op.photoId)
-      const { r, refusedCodBy } = this.ctx.storage.transactionSync(() => {
-        const before = findForIntake(sql, op.code)
-        const r = returnIntake(sql, tenantId, { code: op.code, condition: op.condition, photoKey: photo, note: op.note, actorId: actor.userId }, now)
-        // The parcel came back before Mengantar reported it: this scan is the terminal COD outcome, and the later
-        // provider return finds a terminal status and does not count again (spec 01 §2.6).
-        const cod = r.ok && before && codOutcomeOf(before.status) === null ? sql.exec<{ id: string | null; mode: string | null }>("SELECT recipient_contact_id AS id, cod_fee_mode AS mode FROM shipments WHERE slug = ?", before.slug).one() : null
-        return { r, refusedCodBy: cod?.mode && cod.mode !== "none" ? cod.id : null }
-      })
-      if (!r.ok) return r
-      if (refusedCodBy) await this.recordRecipientCodOutcome(tenantId, refusedCodBy, "rts", now)
-      // The true sender is revealed for the WhatsApp notice: always audited (ADR-0005).
-      const s = sql.exec<{ true_sender_json: string | null; mask_preset: string | null; awb_number: string | null }>("SELECT true_sender_json, mask_preset, awb_number FROM shipments WHERE slug = ?", r.value.slug).one()
-      this.ctx.storage.transactionSync(() => {
-        this.audit(tenantId, now, "user", actor.userId, "return.intake", { slug: r.value.slug })
-        raiseWaiting(sql, tenantId, "return_waiting", now)
-        if (op.condition !== "baik" && claimUnfiled(sql, r.value.slug)) raiseWaiting(sql, tenantId, "claim_waiting", now)
-        else settleWaiting(sql, "claim_waiting") // a parcel reported lost is here after all
-        this.audit(tenantId, now, "user", actor.userId, "true_sender_reveal", { slug: r.value.slug, reason: "Meja Retur", preset: s.mask_preset })
-      })
-      await this.armOutbox()
-      const sender = s.true_sender_json ? (JSON.parse(s.true_sender_json) as { name: string; phone: string; brand?: string | null }) : null
-      return { ok: true, value: { kind: "intake", slug: r.value.slug, conflict: r.value.conflict, sender: sender ? { name: sender.name, phone: sender.phone, brand: sender.brand ?? null } : null, awb: s.awb_number } }
-    }
-    if (op.op === "code") {
-      const r = await issueReturnCode(sql, op.slug, now)
-      if (!r.ok) return r
-      this.ctx.storage.transactionSync(() => this.audit(tenantId, now, "user", actor.userId, "return.code_issued", { slug: op.slug }))
-      return { ok: true, value: { kind: "code", code: r.value.code } }
-    }
-    const r = await returnHandback(sql, { slug: op.slug, code: op.code, override: op.override, role: actor.role, actorId: actor.userId, storage: this.ctx.storage }, now)
-    if (!r.ok) return r
-    this.ctx.storage.transactionSync(() => this.audit(tenantId, now, "user", actor.userId, "return.handback", { slug: op.slug, method: r.value.method }))
-    settleWaiting(sql, "return_waiting")
-    await this.armOutbox()
-    return { ok: true, value: { kind: "handback", method: r.value.method } }
+    return returnsOp(this.host, tenantId, actor, op)
   }
 
-  /** Storage key of the photo taken at Meja Retur, for the Worker to stream; it never leaves the Worker. */
   async returnPhotoKey(tenantId: string, slug: string): Promise<VaultResult<string | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    return { ok: true, value: this.ctx.storage.sql.exec<{ k: string | null }>("SELECT photo_r2_key AS k FROM return_intakes WHERE slug = ?", slug).toArray()[0]?.k ?? null }
+    return returnPhotoKey(this.host, slug)
   }
 
   // ---- Pickup manifests / Surat Jalan (TASK-403) ------------------------------------------------------------------
@@ -3303,77 +2457,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async pickupOp(
     tenantId: string,
     actorId: string,
-    op:
-      | { op: "queue" }
-      | { op: "open"; courier: string }
-      | { op: "view"; batchId: string }
-      | { op: "scan"; batchId: string; code: string }
-      | { op: "unscan"; batchId: string; slug: string }
-      | { op: "handover"; batchId: string; driverName: unknown; driverPhone: unknown; vehicleNo: unknown; signatureId: string | null; photoId: string | null; mode: "handed_over" | "dropped_at_branch" }
-      | { op: "undo"; slug: string; reason: unknown; role: "gerai_admin" | "cashier" }
-      | { op: "history"; page: number },
+    op: PickupOp,
   ): Promise<{ ok: true; value: PickupValue } | { ok: false; refused?: VaultRefusal; error?: PickupError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const now = Date.now()
-    const media = (id: string | null, purpose: string) => (id && /^[0-9a-f-]{36}$/.test(id) ? (sql.exec<{ r2_key: string }>("SELECT r2_key FROM media_objects WHERE id = ? AND purpose = ?", id, purpose).toArray()[0]?.r2_key ?? null) : null)
-    const out = this.ctx.storage.transactionSync((): { ok: true; value: PickupValue } | { ok: false; error: PickupError } => {
-      switch (op.op) {
-        case "queue":
-          return { ok: true, value: { kind: "queue", groups: pickupQueue(sql, now) } }
-        case "history":
-          return { ok: true, value: { kind: "history", ...listPickupBatches(sql, op.page) } }
-        case "open": {
-          const exists = sql.exec("SELECT 1 FROM shipments WHERE courier_code = ? LIMIT 1", op.courier).toArray().length
-          if (!exists) return { ok: false, error: { status: 404, code: "COURIER_NOT_FOUND", message: "Belum ada kiriman untuk ekspedisi ini." } }
-          const b = openPickupBatch(sql, tenantId, op.courier, actorId, now)
-          return { ok: true, value: { kind: "batch", batch: batchView(sql, b.id)! } }
-        }
-        case "view": {
-          const v = batchView(sql, op.batchId)
-          return v ? { ok: true, value: { kind: "batch", batch: v } } : { ok: false, error: { status: 404, code: "BATCH_NOT_FOUND", message: "Surat Jalan tidak ditemukan." } }
-        }
-        case "scan": {
-          const r = scanParcel(sql, op.batchId, op.code, actorId, now)
-          if (!r.ok) return r
-          if (r.value.result === "blocked") this.audit(tenantId, now, "user", actorId, "pickup.scan_blocked", { batchId: op.batchId, code: r.value.code, slug: r.value.slug })
-          return { ok: true, value: { kind: "scan", scan: r.value, batch: batchView(sql, op.batchId)! } }
-        }
-        case "unscan": {
-          const r = unscanParcel(sql, op.batchId, op.slug)
-          return r.ok ? { ok: true, value: { kind: "batch", batch: batchView(sql, op.batchId)! } } : r
-        }
-        case "handover": {
-          const sig = media(op.signatureId, "signature")
-          const photo = media(op.photoId, "evidence")
-          const r = handoverBatch(sql, op.batchId, { driverName: op.driverName, driverPhone: op.driverPhone, vehicleNo: op.vehicleNo, signatureKey: sig, photoKey: photo, mode: op.mode, actorId }, now)
-          if (!r.ok) return r
-          this.audit(tenantId, now, "user", actorId, `pickup.${op.mode}`, { batchId: op.batchId, handed: r.value.handed })
-          return { ok: true, value: { kind: "batch", batch: batchView(sql, op.batchId)! } }
-        }
-        case "undo": {
-          if (op.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik gerai yang bisa membatalkan serah terima paket." } }
-          const r = undoHandover(sql, op.slug, op.reason, now)
-          if (!r.ok) return r
-          this.audit(tenantId, now, "user", actorId, "pickup.handover_undone", { slug: op.slug, batchId: r.value.batchId, reason: r.value.reason })
-          return { ok: true, value: { kind: "undone", slug: op.slug } }
-        }
-      }
-    })
-    if (out.ok && (op.op === "handover" || op.op === "undo")) await this.armOutbox() // the new status goes to `shipment_index`
-    return out
+    return pickupOp(this.host, tenantId, actorId, op)
   }
 
-  /** Surat Jalan data for the PDF (recipient initials only). */
   async manifestData(tenantId: string, batchId: string): Promise<VaultResult<{ batch: BatchView; outlet: { name: string; address: string | null; phone: string | null } } | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const v = batchView(sql, batchId)
-    if (!v) return { ok: true, value: null }
-    const o = sql.exec<{ name: string; street_address: string | null; subdistrict_name: string | null; whatsapp: string | null; pic_phone: string | null }>("SELECT name, street_address, subdistrict_name, whatsapp, pic_phone FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
-    return { ok: true, value: { batch: v, outlet: { name: o?.name ?? "Gerai", address: [o?.street_address, o?.subdistrict_name].filter(Boolean).join(", ") || null, phone: o?.whatsapp ?? o?.pic_phone ?? null } } }
+    return manifestData(this.host, batchId)
   }
 
   // ---- Kiriman list (TASK-311) -----------------------------------------------------------------------------------
@@ -3946,7 +3040,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (typeof order?.isReturnAddressDifferent === "boolean") keepReturnAddressFlag(sql, slug, order.isReturnAddressDifferent)
       if (pausedWebhook) sql.exec("UPDATE mengantar_connections SET webhook_state = 'paused'")
       // The bell item sends the owner to their own webhook; on the partner webhook there is nothing for them to fix.
-      if (pausedWebhook && !this.partnerWebhook()) raiseWaiting(sql, tenantId, "webhook_inactive", now)
+      if (pausedWebhook && !hasPartnerWebhook(this.host)) raiseWaiting(sql, tenantId, "webhook_inactive", now)
       const afterStatus = latestStatus ?? before?.status ?? null
       const nextTerminal = codOutcomeOf(afterStatus)
       if (!prevTerminal && nextTerminal && before?.recipient_contact_id && before.cod_fee_mode && before.cod_fee_mode !== "none") {
@@ -4163,7 +3257,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     let token = row.webhook_path_token
     let previous: string | null = null
     let webhookSecretReset = false
-    const partnerWebhook = this.partnerWebhook()
+    const partnerWebhook = hasPartnerWebhook(this.host)
     const stale = this.ctx.storage.transactionSync(() => {
       const sql = this.ctx.storage.sql
       // Re-check inside the transaction (the awaits above could interleave with another call): a refusal, not a throw.
@@ -4313,7 +3407,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (!cur || !same(cur)) return
       markConnected(sql)
       const nextVersion = cur.key_version + 1
-      const wasActive = cur.webhook_state === "active" && !this.partnerWebhook()
+      const wasActive = cur.webhook_state === "active" && !hasPartnerWebhook(this.host)
       sql.exec(
         wasActive
           ? "UPDATE mengantar_connections SET encrypted_api_key = ?, key_version = ?, webhook_state = 'secret_mismatch', updated_at = ?"
@@ -5040,13 +4134,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (name === "inbox_sweep") await this.sweepInbox(tenantId, now)
       if (name === "claim_expiry")
         this.ctx.storage.transactionSync(() => {
-          this.followClaimTickets(tenantId, now)
+          followClaimTickets(this.host, tenantId, now)
           expireClaims(this.ctx.storage.sql, now)
         })
       if (name === "ticket_sync") {
         // Re-armed for another 30 minutes only while a non-Closed ticket is mirrored (the 5-minute gate still applies).
         this.ctx.storage.sql.exec("DELETE FROM vault_timers WHERE name = 'ticket_sync'")
-        await this.ticketSync(tenantId, now)
+        await ticketSync(this.host, tenantId, now)
         armTicketTimer(this.ctx.storage.sql, now)
       }
       if (name === "key_rotation_check") {
@@ -5073,88 +4167,24 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   // ---- Webhooks, inbox and status (TASK-204, spec 01 §2.7 and §3) ---------------------------------------------------
 
-  private partnerWebhook(): boolean {
-    const row = readConnection(this.ctx.storage.sql)
-    return usesPartnerWebhook(this.env, { state: row?.onboarding_state, sellerId: row?.seller_id })
-  }
-
-  private webhookView(): WebhookView | null {
-    const row = this.ctx.storage.sql
-      .exec<{ webhook_state: WebhookView["webhookState"]; webhook_path_token: string | null; encrypted_webhook_secret: string | null; webhook_last_event_at: number | null; webhook_last_failure_at: number | null; last_polled_at: number | null; last_sync_status: string | null }>(
-        "SELECT webhook_state, webhook_path_token, encrypted_webhook_secret, webhook_last_event_at, webhook_last_failure_at, last_polled_at, last_sync_status FROM mengantar_connections LIMIT 1",
-      )
-      .toArray()[0]
-    if (!row) return null
-    return {
-      webhookState: row.webhook_state,
-      pathToken: row.webhook_path_token,
-      hasSecret: !!row.encrypted_webhook_secret,
-      lastEventAt: row.webhook_last_event_at,
-      lastFailureAt: row.webhook_last_failure_at,
-      lastPolledAt: row.last_polled_at,
-      lastSyncStatus: row.last_sync_status,
-      partnerWebhook: this.partnerWebhook(),
-    }
-  }
-
   async webhookStatus(tenantId: string): Promise<VaultResult<WebhookView | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    return { ok: true, value: this.webhookView() }
+    return webhookStatus(this.host)
   }
 
-  /**
-   * Returns the tenant's webhook path token, creating it once (idempotent). The caller registers
-   * `sha256(token)` in D1 `webhook_routes`; `created` tells it whether a new row is needed.
-   */
   async ensureWebhookToken(tenantId: string): Promise<VaultResult<{ token: string; keyVersion: number; created: boolean }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const row = readConnection(this.ctx.storage.sql)
-    if (!row) return { ok: false, refused: "TENANT_NOT_PROVISIONED" }
-    if (row.webhook_path_token) return { ok: true, value: { token: row.webhook_path_token, keyVersion: row.key_version, created: false } }
-    const token = newPathToken()
-    this.ctx.storage.sql.exec(
-      "UPDATE mengantar_connections SET webhook_path_token = ?, webhook_state = CASE WHEN webhook_state = 'unconfigured' THEN 'awaiting_seller_setup' ELSE webhook_state END, updated_at = ?",
-      token,
-      Date.now(),
-    )
-    return { ok: true, value: { token, keyVersion: row.key_version, created: true } }
+    return ensureWebhookToken(this.host)
   }
 
-  /** Stores the Webhook Secret pasted by the owner (AES-GCM); verification proves it on the next delivery. */
   async saveWebhookSecret(tenantId: string, secret: string, actorId: string): Promise<VaultResult<WebhookView | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const row = readConnection(this.ctx.storage.sql)
-    if (!row?.webhook_path_token) return { ok: false, refused: "TENANT_NOT_PROVISIONED" }
-    const enc = await encryptString(this.env.KEK_SECRET, secret, `webhook-secret:${tenantId}`)
-    const now = Date.now()
-    this.ctx.storage.transactionSync(() => {
-      this.ctx.storage.sql.exec(
-        "UPDATE mengantar_connections SET encrypted_webhook_secret = ?, webhook_state = 'awaiting_seller_setup', webhook_last_failure_at = NULL, updated_at = ?",
-        enc,
-        now,
-      )
-      settleWaiting(this.ctx.storage.sql, "webhook_inactive")
-      this.ctx.storage.sql.exec(
-        "INSERT INTO audit_logs (id, tenant_id, at, actor_type, actor_id, action, target_type, metadata_json) VALUES (?, ?, ?, 'user', ?, 'mengantar.webhook_secret_saved', 'mengantar_connection', '{}')",
-        crypto.randomUUID(),
-        tenantId,
-        now,
-        actorId,
-      )
-      // Webhooks are unproven until a delivery verifies: the hourly polling floor starts now, not at the next daily poll.
-      if (pollCandidates(this.ctx.storage.sql, 1).length > 0) setTimer(this.ctx.storage.sql, "status_poll", now + POLL_INTERVAL_INACTIVE_MS, "earliest")
-    })
-    await this.armAlarm()
-    return { ok: true, value: this.webhookView() }
+    return saveWebhookSecret(this.host, tenantId, secret, actorId)
   }
 
-  /**
-   * Verify (token, signature, window, environment) and store the raw body in `webhook_inbox` before the Worker answers
-   * 200. A duplicate delivery is a no-op that still answers 200.
-   */
   async ingestWebhook(
     tenantId: string,
     input: { token: string; timestamp: string | null; signature: string | null; environmentHeader: string | null; rawBody: string },
@@ -5162,58 +4192,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
   ): Promise<{ ok: true; value: { eventKey: string; duplicate: boolean } } | { ok: false; refused: WebhookRefusal }> {
     const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
-    const row = readConnection(this.ctx.storage.sql)
-    // The object checks the token itself, so a wrong D1 route can never deliver into this tenant.
-    if (!row?.webhook_path_token) return { ok: false, refused: "UNKNOWN_TOKEN" }
-    const current = await timingSafeEqualStr(row.webhook_path_token, input.token)
-    // After a key rotation the previous URL keeps working for 24 h (spec 01 §2.7 Rotation). Mengantar keeps posting
-    // to the URL configured in Seller Settings, signed with the new secret, so it accepts both secret versions.
-    const previous = !current && !!row.previous_webhook_path_token && (row.previous_token_expires_at ?? 0) > now && (await timingSafeEqualStr(row.previous_webhook_path_token, input.token))
-    if (!current && !previous) return { ok: false, refused: "UNKNOWN_TOKEN" }
-    if (!row.encrypted_webhook_secret) return { ok: false, refused: "NOT_CONFIGURED" }
-    const secrets = [await decryptString(this.env.KEK_SECRET, row.encrypted_webhook_secret, `webhook-secret:${tenantId}`)]
-    if (previous && row.encrypted_previous_webhook_secret) secrets.push(await decryptString(this.env.KEK_SECRET, row.encrypted_previous_webhook_secret, `webhook-secret:${tenantId}`))
-    let v = await verifySignature(secrets[0]!, { ...input, expect: row.environment }, now)
-    if (!v.ok && v.reason === "BAD_SIGNATURE" && secrets[1]) v = await verifySignature(secrets[1], { ...input, expect: row.environment }, now)
-    if (!v.ok) {
-      if (v.reason === "BAD_SIGNATURE") {
-        this.ctx.storage.sql.exec(
-          "UPDATE mengantar_connections SET webhook_last_failure_at = ?, webhook_state = CASE WHEN webhook_state = 'active' THEN 'active' ELSE 'secret_mismatch' END",
-          now,
-        )
-      }
-      return { ok: false, refused: v.reason }
-    }
-    const eventKey = await eventKeyOf(input.timestamp!, input.rawBody)
-    let duplicate = false
-    this.ctx.storage.transactionSync(() => {
-      duplicate =
-        this.ctx.storage.sql
-          .exec(
-            "INSERT INTO webhook_inbox (event_key, provider_timestamp_raw, provider_event_at, received_at, raw_body, state) VALUES (?, ?, ?, ?, ?, 'received') ON CONFLICT(event_key) DO NOTHING RETURNING event_key",
-            eventKey,
-            input.timestamp!,
-            v.eventAt,
-            now,
-            input.rawBody,
-          )
-          .toArray().length === 0
-      // Only a delivery on the current URL proves the seller's setup; the previous URL just keeps statuses flowing.
-      if (current) this.ctx.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'active', webhook_last_event_at = ?", now)
-      else this.ctx.storage.sql.exec("UPDATE mengantar_connections SET webhook_last_event_at = ?", now)
-      settleWaiting(this.ctx.storage.sql, "webhook_inactive")
-      // Safety net for a lost Queue message or a failed enqueue after this commit.
-      setTimer(this.ctx.storage.sql, "inbox_sweep", now + INBOX_RESEND_AFTER_MS, "earliest")
-    })
-    await this.armOutbox()
-    return { ok: true, value: { eventKey, duplicate } }
+    return ingestWebhook(this.host, tenantId, input, now)
   }
 
-  /**
-   * Partner webhook (DEC-271): the Worker already verified the platform Webhook Secret. The object accepts the update
-   * only for the seller GeraiExpress registered for this gerai (same seller id and externalUserId; a restricted one too),
-   * so a wrong `externalUserId` can never deliver into another gerai. Stored like a seller-webhook delivery.
-   */
   async ingestPartnerWebhook(
     tenantId: string,
     input: { sellerId: string; externalUserId: string; timestamp: string; eventAt: number; rawBody: string },
@@ -5221,108 +4202,19 @@ export class GeraiVaultDO extends DurableObject<Env> {
   ): Promise<{ ok: true; value: { eventKey: string; duplicate: boolean } } | { ok: false; refused: VaultRefusal | "UNKNOWN_SELLER" }> {
     const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
-    const row = readConnection(this.ctx.storage.sql)
-    const mine =
-      (row?.onboarding_state === "connected" || row?.onboarding_state === "provider_restricted") &&
-      !!row.seller_id &&
-      (await timingSafeEqualStr(row.seller_id, input.sellerId)) &&
-      (row.external_user_id ?? tenantId) === input.externalUserId
-    if (!mine) return { ok: false, refused: "UNKNOWN_SELLER" }
-    const eventKey = await eventKeyOf(input.timestamp, input.rawBody)
-    let duplicate = false
-    this.ctx.storage.transactionSync(() => {
-      duplicate =
-        this.ctx.storage.sql
-          .exec(
-            "INSERT INTO webhook_inbox (event_key, provider_timestamp_raw, provider_event_at, received_at, raw_body, state) VALUES (?, ?, ?, ?, ?, 'received') ON CONFLICT(event_key) DO NOTHING RETURNING event_key",
-            eventKey,
-            input.timestamp,
-            input.eventAt,
-            now,
-            input.rawBody,
-          )
-          .toArray().length === 0
-      this.ctx.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'active', webhook_last_event_at = ?", now)
-      settleWaiting(this.ctx.storage.sql, "webhook_inactive")
-      setTimer(this.ctx.storage.sql, "inbox_sweep", now + INBOX_RESEND_AFTER_MS, "earliest")
-    })
-    await this.armOutbox()
-    return { ok: true, value: { eventKey, duplicate } }
+    return ingestPartnerWebhook(this.host, tenantId, input, now)
   }
 
-  /** Queue consumer step: apply one stored event idempotently (spec 01 §2.7 Apply). */
   async applyWebhook(tenantId: string, eventKey: string, now: number = Date.now()): Promise<VaultResult<{ state: "applied" | "rejected" | "noop"; status: string | null; latencyMs?: number }>> {
     const refused = await this.refusalOrHold(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    let out: { state: "applied" | "rejected" | "noop"; status: string | null; latencyMs?: number } = { state: "noop", status: null }
-    let codTransition: { recipientId: string; outcome: "delivered" | "rts" } | null = null
-    this.ctx.storage.transactionSync(() => {
-      const row = sql.exec<{ raw_body: string; provider_event_at: number; received_at: number; state: string }>("SELECT raw_body, provider_event_at, received_at, state FROM webhook_inbox WHERE event_key = ?", eventKey).toArray()[0]
-      if (!row || row.state !== "received") return
-      let body: { cnote_no?: unknown; order_id?: unknown; status_category?: unknown; status?: unknown } = {}
-      try {
-        body = JSON.parse(row.raw_body) as typeof body
-      } catch {
-        body = {}
-      }
-      const str = (v: unknown) => (typeof v === "string" && v.length > 0 && v.length <= 240 ? v : null)
-      const ship = findShipment(sql, { awb: str(body.cnote_no), orderCode: str(body.order_id) })
-      const category = str(body.status_category)
-      const statusText = str(body.status)
-      if (!ship || !category) {
-        sql.exec("UPDATE webhook_inbox SET state = 'rejected', applied_at = ?, error = ? WHERE event_key = ?", now, !ship ? "UNKNOWN_SHIPMENT" : "MISSING_STATUS", eventKey)
-        out = { state: "rejected", status: null }
-        return
-      }
-      const prevTerminal = codOutcomeOf(ship.status)
-      const r = recordProviderObservation(sql, { slug: ship.slug, eventKey: `wh:${eventKey}`, source: "webhook", rawCategory: category, statusText, mapped: mapMengantarCategory(category), eventAt: row.provider_event_at, eventAtText: null }, now)
-      sql.exec("UPDATE webhook_inbox SET state = 'applied', applied_at = ? WHERE event_key = ?", now, eventKey)
-      out = { state: "applied", status: r.status, latencyMs: now - row.received_at }
-      const nextTerminal = codOutcomeOf(r.status)
-      if (!prevTerminal && nextTerminal) {
-        const meta = sql.exec<{ cod_fee_mode: string | null; recipient_contact_id: string | null }>("SELECT cod_fee_mode, recipient_contact_id FROM shipments WHERE slug = ?", ship.slug).toArray()[0]
-        if (meta?.recipient_contact_id && meta.cod_fee_mode && meta.cod_fee_mode !== "none") {
-          codTransition = { recipientId: meta.recipient_contact_id, outcome: nextTerminal }
-        }
-      }
-    })
-    if (codTransition) {
-      const t = codTransition as { recipientId: string; outcome: "delivered" | "rts" }
-      await this.recordRecipientCodOutcome(tenantId, t.recipientId, t.outcome, now)
-    }
-    this.scheduleFinanceSync(now)
-    await this.armOutbox()
-    return { ok: true, value: out }
+    return applyWebhook(this.host, tenantId, eventKey, now)
   }
 
-  /** Re-enqueue rows still `received` after 10 minutes; delete `applied`/`rejected` rows older than 30 days. */
   async sweepInbox(tenantId: string, now: number = Date.now()): Promise<VaultResult<{ resent: number; deleted: number }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const stale = sql.exec<{ event_key: string }>("SELECT event_key FROM webhook_inbox WHERE state = 'received' AND received_at <= ? ORDER BY received_at LIMIT 100", now - INBOX_RESEND_AFTER_MS).toArray()
-    let resent = 0
-    for (const r of stale) {
-      try {
-        await this.env.WEBHOOK_QUEUE.send({ tenant_id: tenantId, event_key: r.event_key })
-        resent++
-      } catch {
-        // stays `received`; the next sweep retries
-      }
-    }
-    const deleted = sql.exec("DELETE FROM webhook_inbox WHERE state IN ('applied','rejected') AND COALESCE(applied_at, received_at) < ? RETURNING event_key", now - INBOX_RETENTION_MS).toArray().length
-    sql.exec("UPDATE mengantar_connections SET previous_webhook_path_token = NULL, encrypted_previous_webhook_secret = NULL, previous_token_expires_at = NULL WHERE previous_token_expires_at IS NOT NULL AND previous_token_expires_at <= ?", now)
-    const pending = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM webhook_inbox WHERE state = 'received'").one().n
-    const any = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM webhook_inbox").one().n
-    // The previous webhook token must still be cleaned up at its expiry even with an empty inbox.
-    const prevExpiry = sql.exec<{ t: number | null }>("SELECT MIN(previous_token_expires_at) AS t FROM mengantar_connections WHERE previous_token_expires_at IS NOT NULL").one().t
-    if (pending > 0) setTimer(sql, "inbox_sweep", now + INBOX_RESEND_AFTER_MS)
-    else if (any > 0) setTimer(sql, "inbox_sweep", Math.min(now + 24 * HOUR, prevExpiry ?? Infinity))
-    else if (prevExpiry !== null) setTimer(sql, "inbox_sweep", prevExpiry)
-    else sql.exec("DELETE FROM vault_timers WHERE name = 'inbox_sweep'")
-    await this.armAlarm()
-    return { ok: true, value: { resent, deleted } }
+    return sweepInbox(this.host, tenantId, now)
   }
 
   /**
@@ -5384,7 +4276,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const fenced = (candidates.length > 0 || unresolved.length > 0) && !key
     this.ctx.storage.transactionSync(() => {
       flagStuck(sql, now)
-      this.followClaimTickets(tenantId, now)
+      followClaimTickets(this.host, tenantId, now)
       expireClaims(sql, now)
       purgeDrafts(sql, now)
       if (conn && !fenced) sql.exec("UPDATE mengantar_connections SET last_polled_at = ?, last_sync_status = ?", now, failed > 0 ? `poll_failed:${failed}` : "ok")

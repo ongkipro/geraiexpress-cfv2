@@ -2,7 +2,9 @@
 // call (tests replace `env` and methods on the instance), so take it from the host where it is used and never keep a copy
 // across an `await`. The class guards every RPC with `refusal` before it calls a body; fences stay fields of the class.
 // The object lives in a protected field of the class: nothing here is reachable over RPC. Add a member when a body needs it.
-import type { VaultResult } from "../types"
+import type { Courier } from "@gx/mengantar-sdk"
+import type { NotificationKind } from "../../../notifications"
+import type { ObservedRate, VaultRefusal, VaultResult } from "../types"
 
 /** The registered pickup contact of the default outlet, as Mengantar last got it. */
 export type RegisteredContact = { address_id: string; area_id: string; name: string; pic: string; phone: string | null; street: string | null }
@@ -16,4 +18,30 @@ export interface VaultHost {
   /** Sends a changed name or phone of the pickup contact to Mengantar; `before` = `registeredContact()` before the change. */
   syncPickupContact(tenantId: string, before: RegisteredContact | null): Promise<void>
   upsertDefaultOutlet(tenantId: string, o: { name: string; areaId: string; areaLabel?: string | null; street?: string | null; postalCode?: string | null; latitude?: number | null; longitude?: number | null }, now: number): Promise<VaultResult<string>>
+  /** INVs being issued, paid or cancelled right now (the fence of the class; read only here). */
+  readonly dispatching: ReadonlySet<string>
+  /** The D1 `recipient_risk_index` key of a stored `08…` phone. */
+  phoneKey(phone: string): Promise<string>
+  /** Await it after a commit that wrote to the outbox: the alarm exists before the answer leaves. */
+  armOutbox(): Promise<void>
+  /** Arms the alarm at the earliest named timer or outbox row; call it after a write that set a timer. */
+  armAlarm(): Promise<void>
+  /** Mengantar restricted the seller: its key starts nothing new until the reconnect. */
+  restricted(): boolean
+  /** The decrypted seller key, or null (none saved, or a rotation runs). Never log, return or store it. */
+  sellerKey(tenantId: string): Promise<{ key: string; version: number } | null>
+  returnsElsewhere(tenantId: string): Promise<VaultResult<boolean | null>>
+  /** The live return setting as the desk last read it; the field lives on the class. */
+  returnsRead: { at: number; id: string; value: Promise<boolean | null> } | null
+  recordRecipientCodOutcome(tenantId: string, recipientId: string, outcome: "delivered" | "rts", now: number): Promise<VaultResult<{ delivered: number; rts: number; version: number } | null>>
+  estimateRates(tenantId: string, q: { originId: string; destinationId: string; courier: Courier | "all"; weightKg: number }): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR" }>
+  /** Whether this is still the seller key in use: ask after an `await` on Mengantar. */
+  keyVersionCurrent(version: number): boolean
+  probeKey(tenantId: string): Promise<VaultResult<"ok" | "rejected" | "unknown" | "none">>
+  addNotification(tenantId: string, n: { kind: NotificationKind; audience: "all" | "owner"; title: string; body?: string | null; link?: string | null; dedupeKey?: string }, now: number): Promise<VaultResult<string>>
+  /** The ticket walk that runs now, and the tickets with a reply on its way: fences of the class (a restore waits for them). */
+  ticketWalking: Promise<void> | null
+  readonly ticketReplying: Set<string>
+  /** Asks for a finance sync soon after a change (debounced). */
+  scheduleFinanceSync(now: number): void
 }
