@@ -34,9 +34,10 @@ CREATE TABLE login_codes (
   user_id TEXT,
   code_hash TEXT NOT NULL,
   ip_hash TEXT NOT NULL,
-  attempts INTEGER NOT NULL DEFAULT 0,   -- tries, right or wrong; each is taken before its code is compared
+  attempts INTEGER NOT NULL DEFAULT 0,    -- tries, right or wrong; each is taken before its code is compared
   expires_at INTEGER NOT NULL,
   consumed_at INTEGER,
+  revoked_at INTEGER,                     -- replaced by a newer code, or ended by a change of the account
   created_at INTEGER NOT NULL
 );
 CREATE INDEX login_codes_email ON login_codes(email_hash, created_at);

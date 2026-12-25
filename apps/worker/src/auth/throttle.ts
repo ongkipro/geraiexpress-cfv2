@@ -5,14 +5,17 @@ export interface ThrottleResult {
   retryAfterMs: number
 }
 
+/** ?1 key, ?2 now, ?3 window: a window that is over starts again at 1. */
+const COUNT_ONE = `ON CONFLICT(key) DO UPDATE SET
+         count = CASE WHEN auth_throttle.window_started_at <= ?2 - ?3 THEN 1 ELSE auth_throttle.count + 1 END,
+         window_started_at = CASE WHEN auth_throttle.window_started_at <= ?2 - ?3 THEN ?2 ELSE auth_throttle.window_started_at END`
+
 /** Counts one event in a window; refuses when `limit` is exceeded or a lock is active. */
 export async function hit(db: D1Database, key: string, limit: number, windowMs: number, now: number): Promise<ThrottleResult> {
   const row = await db
     .prepare(
       `INSERT INTO auth_throttle (key, count, window_started_at) VALUES (?1, 1, ?2)
-       ON CONFLICT(key) DO UPDATE SET
-         count = CASE WHEN auth_throttle.window_started_at <= ?2 - ?3 THEN 1 ELSE auth_throttle.count + 1 END,
-         window_started_at = CASE WHEN auth_throttle.window_started_at <= ?2 - ?3 THEN ?2 ELSE auth_throttle.window_started_at END
+       ${COUNT_ONE}
        RETURNING count, window_started_at, locked_until`,
     )
     .bind(key, now, windowMs)
@@ -21,6 +24,16 @@ export async function hit(db: D1Database, key: string, limit: number, windowMs: 
   if (row.locked_until && row.locked_until > now) return { allowed: false, count: row.count, retryAfterMs: row.locked_until - now }
   if (row.count > limit) return { allowed: false, count: row.count, retryAfterMs: row.window_started_at + windowMs - now }
   return { allowed: true, count: row.count, retryAfterMs: 0 }
+}
+
+/** In a batch: counts one event only when the statement before it changed a row (several of them may follow each other). */
+export function hitIfChanged(db: D1Database, key: string, windowMs: number, now: number): D1PreparedStatement {
+  return db.prepare(`INSERT INTO auth_throttle (key, count, window_started_at) SELECT ?1, 1, ?2 WHERE changes() = 1 ${COUNT_ONE}`).bind(key, now, windowMs)
+}
+
+/** Gives one counted event back. */
+export function refund(db: D1Database, key: string): D1PreparedStatement {
+  return db.prepare("UPDATE auth_throttle SET count = MAX(0, count - 1) WHERE key = ?").bind(key)
 }
 
 /** The same limit read without counting: is the window already full? Used before a second counter is spent. */
@@ -34,11 +47,12 @@ export async function lockedUntil(db: D1Database, key: string, now: number): Pro
   return row?.locked_until && row.locked_until > now ? row.locked_until : null
 }
 
+/** Locks a key; a longer lock already there stays. */
 export function lock(db: D1Database, key: string, until: number, now: number): D1PreparedStatement {
   return db
     .prepare(
       `INSERT INTO auth_throttle (key, count, window_started_at, locked_until) VALUES (?1, 0, ?2, ?3)
-       ON CONFLICT(key) DO UPDATE SET locked_until = ?3, count = 0, window_started_at = ?2`,
+       ON CONFLICT(key) DO UPDATE SET locked_until = MAX(COALESCE(auth_throttle.locked_until, 0), ?3), count = 0, window_started_at = ?2`,
     )
     .bind(key, now, until)
 }

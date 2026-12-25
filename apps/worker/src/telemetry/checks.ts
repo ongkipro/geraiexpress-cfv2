@@ -25,10 +25,11 @@ export const RECON_RATE_BPS = 200 // 2 %
 export const EMAIL_FAIL_BPS = 500 // 5 %
 export const RELAY_DOWN_MS = 5 * 60_000
 /**
- * Wrong sign-in codes in one hour over all addresses. One address can spend about 10 (its day budget), so 30 means
- * three addresses at their limit at once, or six locked for 15 minutes: beyond a few people mistyping.
+ * Wrong sign-in codes over all addresses. One address can spend at most 10 a day, so 30 in an hour means at least three
+ * addresses at their limit or six used-up codes: beyond a few people mistyping. 150 in a day shows a slow campaign over
+ * many addresses that never reaches the hourly number.
  */
-export const LOGIN_CODE_WRONG_MIN = 30
+export const LOGIN_CODE_WRONG = { hour: 30, day: 150 } as const
 const MAX_TENANTS_PER_TICK = 200
 
 export async function tenantsInRecovery(env: AlertEnv): Promise<Alert | null> {
@@ -130,14 +131,15 @@ export const emailFailureRate: Check = async (env, now) => {
   return { key: "email_failure_rate", severity: "error", text: `${r.bad} dari ${r.total} email transaksi 1 jam terakhir gagal/kedaluwarsa (> 5 %). Periksa Email Sending dan DNS.` }
 }
 
-/** "Is someone guessing sign-in codes?" — wrong tries on codes requested in the last hour (a code lives 10 minutes). */
+/** "Is someone guessing sign-in codes?" — wrong tries in the last hour or the last day. */
 export const loginCodeGuessing: Check = async (env, now) => {
-  // `attempts` counts every try; the one that consumed the code was right.
-  const r = await env.DB.prepare("SELECT COALESCE(SUM(attempts - (consumed_at IS NOT NULL)), 0) AS wrong, COUNT(DISTINCT CASE WHEN attempts > (consumed_at IS NOT NULL) THEN email_hash END) AS addresses FROM login_codes WHERE created_at > ?")
-    .bind(now - 3600_000)
-    .first<{ wrong: number; addresses: number }>()
-  if (!r || r.wrong < LOGIN_CODE_WRONG_MIN) return null
-  return { key: "login_code_guessing", severity: "warn", text: `${r.wrong} percobaan kode masuk yang salah dalam 1 jam pada ${r.addresses} alamat email. Kemungkinan ada yang menebak kode; batas per alamat sudah menahan. Periksa log auth.code dan asal permintaan di Cloudflare.` }
+  // `attempts` counts every try; the one that consumed the code was right. A code lives 10 minutes, so the tries of the
+  // last hour are on codes asked for in the last 70 minutes.
+  const r = await env.DB.prepare("SELECT COALESCE(SUM(CASE WHEN created_at >= ?1 THEN attempts - (consumed_at IS NOT NULL) END), 0) AS hour, COALESCE(SUM(attempts - (consumed_at IS NOT NULL)), 0) AS day, COUNT(DISTINCT CASE WHEN attempts > (consumed_at IS NOT NULL) THEN email_hash END) AS addresses FROM login_codes WHERE created_at >= ?2")
+    .bind(now - 70 * 60_000, now - 86_400_000)
+    .first<{ hour: number; day: number; addresses: number }>()
+  if (!r || (r.hour < LOGIN_CODE_WRONG.hour && r.day < LOGIN_CODE_WRONG.day)) return null
+  return { key: "login_code_guessing", severity: "warn", text: `Kode masuk salah: ${r.hour} kali dalam 1 jam, ${r.day} kali dalam 24 jam, pada ${r.addresses} alamat email. Kemungkinan ada yang menebak kode; batas per alamat sudah menahan. Periksa log auth.code dan asal permintaan di Cloudflare.` }
 }
 
 /** Discount rules stuck in `belum_diterapkan` past 2 × SLA are a Selisih for the Super Admin (DEC-230). */

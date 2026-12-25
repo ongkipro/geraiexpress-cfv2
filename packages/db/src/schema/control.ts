@@ -234,6 +234,7 @@ export const loginCodes = sqliteTable(
     attempts: integer("attempts").notNull().default(0),
     expiresAt: integer("expires_at").notNull(),
     consumedAt: integer("consumed_at"),
+    revokedAt: integer("revoked_at"),
     createdAt: integer("created_at").notNull(),
   },
   (t) => [index("login_codes_email").on(t.emailHash, t.createdAt), index("login_codes_user").on(t.userId), index("login_codes_created").on(t.createdAt)],

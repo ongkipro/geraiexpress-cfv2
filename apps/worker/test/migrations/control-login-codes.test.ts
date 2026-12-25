@@ -36,12 +36,12 @@ describe("control 0031 sign-in codes", () => {
       s.storage.transactionSync(() => sql.exec(m0031))
       const after = shape()
       sql.exec("INSERT INTO login_codes (id, email_hash, code_hash, ip_hash, expires_at, created_at) VALUES ('c', 'h', 'x', 'i', 2, 1)")
-      return { before, after, login: accepts("login_code"), key: accepts("mengantar_key_otp"), other: accepts("promo"), code: sql.exec("SELECT user_id, attempts, consumed_at FROM login_codes").one() }
+      return { before, after, login: accepts("login_code"), key: accepts("mengantar_key_otp"), other: accepts("promo"), code: sql.exec("SELECT user_id, attempts, consumed_at, revoked_at FROM login_codes").one() }
     })
     expect(r.before.login).toBe(false)
     expect(r.before.rows).toHaveLength(2)
     expect(r.after).toEqual({ cols: r.before.cols, indexes: r.before.indexes, rows: r.before.rows })
     expect([r.login, r.key, r.other]).toEqual([true, true, false])
-    expect(r.code).toEqual({ user_id: null, attempts: 0, consumed_at: null })
+    expect(r.code).toEqual({ user_id: null, attempts: 0, consumed_at: null, revoked_at: null })
   })
 })

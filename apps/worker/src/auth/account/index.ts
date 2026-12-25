@@ -122,7 +122,8 @@ export async function confirmEmailChange(env: AuthEnv, userId: string, keepHash:
       // A reset link already sent went to the old mailbox: it dies with the change (IAM-04).
       env.DB.prepare("UPDATE password_resets SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL AND changes() = 1").bind(now, userId),
       revokeOtherSessions(env.DB, userId, keepHash, now),
-      endLoginCodes(env.DB, userId, now),
+      // Not chained on `changes()`: without an open reset link that count is 0 here.
+      endLoginCodes(env.DB, userId, now, otpId),
     ])
     if ((res[0]?.meta.changes ?? 0) !== 1) throw invalid()
   } catch (e) {

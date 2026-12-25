@@ -11,13 +11,15 @@ export function tokenHash(pepper: string, purpose: string, token: string): Promi
   return sha256Hex(`${pepper}:${purpose}:${token}`)
 }
 
-/** 6-digit numeric OTP from a CSPRNG without modulo bias. */
-export function newOtp(): string {
+/** Numeric one-time code (6 digits unless told otherwise) from a CSPRNG without modulo bias. */
+export function newOtp(digits: 6 | 8 = 6): string {
+  const n = 10 ** digits
+  const limit = Math.floor(2 ** 32 / n) * n
   const buf = new Uint32Array(1)
   for (;;) {
     crypto.getRandomValues(buf)
     const v = buf[0]!
-    if (v < 4_294_000_000) return String(v % 1_000_000).padStart(6, "0")
+    if (v < limit) return String(v % n).padStart(digits, "0")
   }
 }
 

@@ -8,7 +8,7 @@ import { enqueueEmailStatement, emailHash, normalizeEmail } from "../email/outbo
 import { AppError } from "../http/envelope"
 import { DUMMY_HASH, hashPassword, passwordProblem, verifyPassword } from "./password"
 import { DEMO_READ_ONLY_MESSAGE, isDemoEmail } from "../demo/constants"
-import { createSession, deviceKnown, deviceSeen, endLoginCodes, revokeOtherSessions, type DeviceInput } from "./session"
+import { createSession, deviceKnown, deviceSeen, endLoginCodes, endReplaced, MEMBER_GERAI, revokeOtherSessions, type DeviceInput } from "./session"
 import * as throttle from "./throttle"
 import { newOtp, newToken, tokenHash, TOKEN_RE } from "./tokens"
 import type { HostContextName } from "./cookies"
@@ -185,6 +185,7 @@ export async function completeSignup(
   await env.DB.batch([
     session.statement,
     deviceSeen(env.DB, userId, input.device.hash, input.now),
+    ...endReplaced(env.DB, input.device, input.now),
   ])
   return { userId, sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds }
 }
@@ -226,40 +227,55 @@ export async function login(
     emit("auth.otp", { outcome: "login_failed" }, {}, { env: env.GX_ENV, now: input.now })
     throw new AppError(401, "LOGIN_FAILED", "Email atau kata sandi salah.")
   }
-  return openSession(env, { userId: user.id, email, ctx: input.ctx, device: input.device, origin: input.origin, now: input.now }, throttle.clear(env.DB, `login-fail:${eh}`))
+  return openSession(env, { userId: user.id, email, ctx: input.ctx, device: input.device, origin: input.origin, now: input.now }, [throttle.clear(env.DB, `login-fail:${eh}`)])
 }
 
-/** The end of every sign-in to an existing account, whatever proved it: gerai, session, device, new-device alert. */
+/**
+ * The end of every sign-in to an existing account, whatever proved it: session with the member's gerai, device, alert,
+ * and the session this browser carried before ends. One batch. `proof` uses up a one-time code: when it changes no row
+ * the batch is rolled back and this throws `PROOF_SPENT`.
+ */
 export async function openSession(
   env: AuthEnv,
-  input: { userId: string; email: string; ctx: HostContextName; device: DeviceInput; origin: string; now: number },
-  clearFailures: D1PreparedStatement,
+  input: { userId: string; email: string; ctx: HostContextName; device: DeviceInput; origin: string; now: number; alertEveryone?: boolean },
+  clearFailures: D1PreparedStatement[],
+  proof?: D1PreparedStatement,
 ): Promise<LoginResult> {
-  const membership = input.ctx === "app"
-    ? await env.DB.prepare("SELECT m.tenant_id FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ? AND m.status = 'active' ORDER BY (t.status = 'active') DESC, m.created_at LIMIT 1").bind(input.userId).first<{ tenant_id: string }>()
-    : null
-  const session = await createSession(env, { userId: input.userId, ctx: input.ctx, activeTenantId: membership?.tenant_id ?? null, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now })
+  const session = await createSession(env, { userId: input.userId, ctx: input.ctx, activeTenantId: input.ctx === "app" ? MEMBER_GERAI : null, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now, proven: proof !== undefined })
   const device = await signInDevice(env, input)
-  await env.DB.batch([
-    session.statement,
-    env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(input.now, input.userId),
-    clearFailures,
-    ...device.statements,
-  ])
+  try {
+    await env.DB.batch([
+      ...(proof ? [proof] : []),
+      session.statement,
+      env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(input.now, input.userId),
+      ...clearFailures,
+      ...device.statements,
+      ...endReplaced(env.DB, input.device, input.now),
+    ])
+  } catch (err) {
+    if (proof && String(err).includes("NOT NULL constraint failed: sessions.user_id")) throw PROOF_SPENT
+    throw err
+  }
   return { sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, userId: input.userId, newDevice: device.isNew }
 }
 
+/** The one-time proof of a sign-in was already used, ended, or no longer allowed. */
+export const PROOF_SPENT = new Error("PROOF_SPENT")
+
 /** Stores the device of a sign-in to an existing account, with the alert when it is new. The demo account never alerts. */
-async function signInDevice(env: AuthEnv, input: { userId: string; email: string; ctx: HostContextName; device: DeviceInput; origin: string; now: number }): Promise<{ isNew: boolean; statements: D1PreparedStatement[] }> {
+async function signInDevice(env: AuthEnv, input: { userId: string; email: string; ctx: HostContextName; device: DeviceInput; origin: string; now: number; alertEveryone?: boolean }): Promise<{ isNew: boolean; statements: D1PreparedStatement[] }> {
   const isNew = !(await deviceKnown(env.DB, input.userId, input.device)) && !isDemoEmail(input.email)
   const seen = deviceSeen(env.DB, input.userId, input.device.hash, input.now)
   return { isNew, statements: isNew ? [seen, ...(await newDeviceAlert(env, { ...input, userAgent: input.device.userAgent }))] : [seen] }
 }
 
-/** `security_alert` for a sign-in from a new device of a gerai owner or a Super Admin (spec 12 §1); nobody else. */
-async function newDeviceAlert(env: AuthEnv, input: { userId: string; email: string; ctx: HostContextName; userAgent: string | null; origin: string; now: number }): Promise<D1PreparedStatement[]> {
+/**
+ * `security_alert` for a sign-in from a new device of a gerai owner or a Super Admin (spec 12 §1); with an email code
+ * of anyone, so also a Kasir: the code is all a stranger needs.
+ */
+async function newDeviceAlert(env: AuthEnv, input: { userId: string; email: string; ctx: HostContextName; userAgent: string | null; origin: string; now: number; alertEveryone?: boolean }): Promise<D1PreparedStatement[]> {
   const admin = input.ctx === "owner" || (await isSuperAdmin(env, input.userId))
-  if (!admin && !(await env.DB.prepare("SELECT 1 FROM tenant_members WHERE user_id = ? AND role = 'gerai_admin' AND status = 'active'").bind(input.userId).first())) return []
+  if (!admin && !input.alertEveryone && !(await env.DB.prepare("SELECT 1 FROM tenant_members WHERE user_id = ? AND role = 'gerai_admin' AND status = 'active'").bind(input.userId).first())) return []
   // A Super Admin changes password and email only in the console (`/akun` on owner.); everyone else on app.
   const origin = admin ? input.origin.replace("://app-staging.", "://owner-staging.").replace("://app.", "://owner.") : input.origin
   const mail = await enqueueEmailStatement(env, {
@@ -300,6 +316,9 @@ export async function requestPasswordReset(env: AuthEnv, input: { email: unknown
   // The IP first: a request it refuses sends nothing and must not use up the address's own limit.
   const perIp = await throttle.hit(env.DB, `otp-send-ip:${input.ipHash}`, OTP_PER_IP.limit, OTP_PER_IP.windowMs, input.now)
   if (!perIp.allowed) throw resetWait(perIp.retryAfterMs)
+  // A request the day limit refuses must not use up the 15-minute one.
+  const day = await throttle.full(env.DB, `reset-send-day:${eh}`, MAIL_PER_EMAIL_DAY.limit, MAIL_PER_EMAIL_DAY.windowMs, input.now)
+  if (day !== null) throw resetWait(day)
   const perEmail = await throttle.hit(env.DB, `reset-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
   if (!perEmail.allowed) throw resetWait(perEmail.retryAfterMs)
   const perDay = await throttle.hit(env.DB, `reset-send-day:${eh}`, MAIL_PER_EMAIL_DAY.limit, MAIL_PER_EMAIL_DAY.windowMs, input.now)
@@ -489,6 +508,6 @@ export async function acceptInvitation(
   const device = existing
     ? await signInDevice(env, { userId, email: row.email, ctx: "app", device: input.device, origin: input.origin, now: input.now })
     : { isNew: false, statements: [deviceSeen(env.DB, userId, input.device.hash, input.now)] }
-  await env.DB.batch([session.statement, ...device.statements])
+  await env.DB.batch([session.statement, ...device.statements, ...endReplaced(env.DB, input.device, input.now)])
   return { userId, tenantId: row.tenant_id, sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, newDevice: device.isNew }
 }

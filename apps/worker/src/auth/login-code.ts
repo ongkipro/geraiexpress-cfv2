@@ -1,21 +1,23 @@
-// Sign-in on `app.` with a 6-digit code sent to the account's email (spec 05 §2). Every answer, limit and counter is
+// Sign-in on `app.` with an 8-digit code sent to the account's email (spec 05 §2). Every answer, limit and counter is
 // keyed by the address, never by the account, so an address without an account, a disabled one, a Super Admin and the
-// demo account look exactly like a normal one. No code, address or `codeId` is ever logged: `auth.code`
-// events carry an outcome only.
+// demo account look exactly like a normal one. No code, address or `codeId` is ever logged: `auth.code` events carry an
+// outcome only.
 import { emit } from "@gx/telemetry"
-import { isDemoEmail } from "../demo/constants"
+import { DEMO_EMAIL } from "../demo/constants"
 import { emailHash, enqueueEmailStatement } from "../email/outbox"
 import { AppError } from "../http/envelope"
-import { describeDevice, isSuperAdmin, MAIL_PER_EMAIL_DAY, openSession, OTP_PER_EMAIL, OTP_PER_IP, OTP_TTL_MS, refuseSuppressed, validEmail, waitText, whenWib, type AuthEnv, type LoginResult } from "./flows"
+import { describeDevice, MAIL_PER_EMAIL_DAY, openSession, OTP_PER_EMAIL, OTP_PER_IP, OTP_TTL_MS, PROOF_SPENT, refuseSuppressed, validEmail, waitText, whenWib, type AuthEnv, type LoginResult } from "./flows"
 import type { DeviceInput } from "./session"
 import * as throttle from "./throttle"
 import { newOtp, newToken, tokenHash } from "./tokens"
 
+/** 8 digits, not 6: the code opens an account by itself, and a slow campaign over many addresses meets 1 in 10^8. */
+const CODE_DIGITS = 8
 export const CODE_MAX_TRIES = 5
 export const CODE_VERIFY_PER_IP = { limit: 30, windowMs: 15 * 60_000 }
 /**
  * Wrong codes per address. A spent budget closes code sign-in for that address until its window ends; a sign-in clears
- * only the 15-minute one. The month is the bound on slow guessing: 30 in 1,000,000.
+ * the 15-minute one and takes only its own try off the day and the month.
  * lazy: anyone can spend a stranger's budget; give browsers with a known device cookie their own when that happens.
  */
 export const CODE_WRONG = [
@@ -36,11 +38,9 @@ async function closedFor(db: D1Database, eh: string, now: number): Promise<numbe
   return longest > 0 ? longest : null
 }
 
-/** The account a code may open: active, never a Super Admin (the console needs TOTP) and never the public demo login. */
-async function eligible(env: AuthEnv, by: "id" | "email", value: string): Promise<{ id: string; email: string } | null> {
-  const u = await env.DB.prepare(`SELECT id, email FROM users WHERE ${by === "id" ? "id" : "email"} = ? AND status = 'active'`).bind(value).first<{ id: string; email: string }>()
-  return u && !isDemoEmail(u.email) && !(await isSuperAdmin(env, u.id)) ? u : null
-}
+/** Who a code may open: active, never a Super Admin (the console needs TOTP) and never the public demo login. */
+const ELIGIBLE = `SELECT u.id, u.email FROM users u LEFT JOIN super_admins s ON s.user_id = u.id AND s.status = 'active'
+  WHERE u.status = 'active' AND s.user_id IS NULL AND u.email <> '${DEMO_EMAIL}'`
 
 /** Sends a sign-in code. The answer is the same for every address; the caller checks Turnstile first. */
 export async function requestLoginCode(env: AuthEnv, input: { email: unknown; ipHash: string; userAgent: string | null; now: number }): Promise<{ codeId: string }> {
@@ -57,22 +57,25 @@ export async function requestLoginCode(env: AuthEnv, input: { email: unknown; ip
   if (!perIp.allowed) throw limited(perIp.retryAfterMs)
   const closed = await closedFor(env.DB, eh, now)
   if (closed) throw limited(closed)
+  // A request the day limit refuses must not use up the 15-minute one.
+  const day = await throttle.full(env.DB, `code-send-day:${eh}`, MAIL_PER_EMAIL_DAY.limit, MAIL_PER_EMAIL_DAY.windowMs, now)
+  if (day !== null) throw limited(day)
   const perEmail = await throttle.hit(env.DB, `code-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, now)
   if (!perEmail.allowed) throw limited(perEmail.retryAfterMs)
   const perDay = await throttle.hit(env.DB, `code-send-day:${eh}`, MAIL_PER_EMAIL_DAY.limit, MAIL_PER_EMAIL_DAY.windowMs, now)
   if (!perDay.allowed) throw limited(perDay.retryAfterMs)
   await refuseSuppressed(env, eh)
 
-  const user = await eligible(env, "email", email)
+  const user = await env.DB.prepare(`${ELIGIBLE} AND u.email = ?`).bind(email).first<{ id: string; email: string }>()
   const codeId = crypto.randomUUID()
-  const code = newOtp()
+  const code = newOtp(CODE_DIGITS)
   const expiresAt = now + OTP_TTL_MS
   // Hashed and encrypted for every address, so only the outbox row itself still costs an eligible one more time.
   const codeHash = await tokenHash(env.AUTH_SESSION_PEPPER, "login-code", `${codeId}:${code}`)
   const mail = await enqueueEmailStatement(env, { templateId: "login_code", toEmail: email, vars: { code, when: whenWib(now), device: describeDevice(input.userAgent) }, expiresAt, now })
   const stmts: D1PreparedStatement[] = [
     // Only the newest code of an address works.
-    env.DB.prepare("UPDATE login_codes SET expires_at = ?1 WHERE email_hash = ?2 AND consumed_at IS NULL AND expires_at > ?1").bind(now, eh),
+    env.DB.prepare("UPDATE login_codes SET revoked_at = ?1 WHERE email_hash = ?2 AND consumed_at IS NULL AND revoked_at IS NULL").bind(now, eh),
     env.DB.prepare("INSERT INTO login_codes (id, email_hash, user_id, code_hash, ip_hash, attempts, expires_at, created_at) VALUES (?1, ?2, ?3, ?4, ?5, 0, ?6, ?7)")
       // An address that is not eligible gets a hash no code can match.
       .bind(codeId, eh, user?.id ?? null, user ? codeHash : `none:${newToken()}`, input.ipHash, expiresAt, now),
@@ -87,7 +90,7 @@ export async function requestLoginCode(env: AuthEnv, input: { email: unknown; ip
 export async function verifyLoginCode(env: AuthEnv, input: { codeId: unknown; code: unknown; ipHash: string; device: DeviceInput; origin: string; now: number }): Promise<LoginResult> {
   const { now } = input
   const codeId = typeof input.codeId === "string" ? input.codeId : ""
-  const code = typeof input.code === "string" ? input.code.trim() : ""
+  const code = typeof input.code === "string" ? input.code.replace(/[\s-]/g, "") : ""
   const invalid = () => {
     outcome(env, now, "wrong")
     return new AppError(400, "OTP_INVALID", "Kode salah atau sudah kedaluwarsa. Periksa email Anda atau minta kode baru.", { code: "Kode tidak cocok." })
@@ -96,7 +99,7 @@ export async function verifyLoginCode(env: AuthEnv, input: { codeId: unknown; co
     outcome(env, now, "locked")
     return tooMany(ms)
   }
-  if (!/^[0-9a-f-]{36}$/.test(codeId) || !/^\d{6}$/.test(code)) throw invalid()
+  if (!/^[0-9a-f-]{36}$/.test(codeId) || code.length !== CODE_DIGITS || !/^\d+$/.test(code)) throw invalid()
   const perIp = await throttle.hit(env.DB, `code-verify-ip:${input.ipHash}`, CODE_VERIFY_PER_IP.limit, CODE_VERIFY_PER_IP.windowMs, now)
   if (!perIp.allowed) {
     outcome(env, now, "limited")
@@ -104,24 +107,34 @@ export async function verifyLoginCode(env: AuthEnv, input: { codeId: unknown; co
   }
   const row = await env.DB.prepare("SELECT email_hash FROM login_codes WHERE id = ?").bind(codeId).first<{ email_hash: string }>()
   if (!row) throw invalid()
-  const closed = await closedFor(env.DB, row.email_hash, now)
-  if (closed) throw locked(closed)
-  // The try is taken before the comparison, in one statement: parallel guesses cannot pass five per code.
-  const slot = await env.DB.prepare("UPDATE login_codes SET attempts = attempts + 1 WHERE id = ?1 AND consumed_at IS NULL AND expires_at > ?2 AND attempts < ?3 RETURNING code_hash")
-    .bind(codeId, now, CODE_MAX_TRIES)
-    .first<{ code_hash: string }>()
-  if (!slot) throw invalid()
-  if ((await tokenHash(env.AUTH_SESSION_PEPPER, "login-code", `${codeId}:${code}`)) !== slot.code_hash) {
-    await Promise.all(CODE_WRONG.map((w) => throttle.hit(env.DB, `${w.key}:${row.email_hash}`, w.limit, w.windowMs, now)))
-    const spent = await closedFor(env.DB, row.email_hash, now)
-    throw spent ? locked(spent) : invalid()
+  const eh = row.email_hash
+  // One batch before the comparison takes a try of the code and of all three budgets, or none of them: however many
+  // guesses arrive at once, no more are compared than the smallest budget still allows.
+  const room = CODE_WRONG.map((w, i) => `(key = ?${i + 4} AND count >= ${w.limit} AND window_started_at > ?2 - ${w.windowMs})`).join(" OR ")
+  const [slot] = await env.DB.batch<{ code_hash: string; user_id: string | null }>([
+    env.DB.prepare(
+      `UPDATE login_codes SET attempts = attempts + 1
+       WHERE id = ?1 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?2 AND attempts < ?3 AND NOT EXISTS (SELECT 1 FROM auth_throttle WHERE ${room})
+       RETURNING code_hash, user_id`,
+    ).bind(codeId, now, CODE_MAX_TRIES, ...CODE_WRONG.map((w) => `${w.key}:${eh}`)),
+    ...CODE_WRONG.map((w) => throttle.hitIfChanged(env.DB, `${w.key}:${eh}`, w.windowMs, now)),
+  ])
+  const taken = slot?.results[0]
+  if (!taken || (await tokenHash(env.AUTH_SESSION_PEPPER, "login-code", `${codeId}:${code}`)) !== taken.code_hash) {
+    const closed = await closedFor(env.DB, eh, now)
+    throw closed ? locked(closed) : invalid()
   }
-  // Used once, and not when a password reset, password change or email change ended it a moment ago.
-  const used = await env.DB.prepare("UPDATE login_codes SET consumed_at = ?1 WHERE id = ?2 AND consumed_at IS NULL AND expires_at > ?1 RETURNING user_id").bind(now, codeId).first<{ user_id: string | null }>()
-  if (!used?.user_id) throw invalid()
-  const user = await eligible(env, "id", used.user_id)
+  const user = await env.DB.prepare(`${ELIGIBLE} AND u.id = ?`).bind(taken.user_id).first<{ id: string; email: string }>()
   if (!user) throw invalid()
-  const res = await openSession(env, { userId: user.id, email: user.email, ctx: "app", device: input.device, origin: input.origin, now }, throttle.clear(env.DB, `${CODE_WRONG[0].key}:${row.email_hash}`))
+  // Used once, and only while the account may still sign in this way: decided in the batch that writes the session.
+  const use = env.DB.prepare(
+    `UPDATE login_codes SET consumed_at = ?1 WHERE id = ?2 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?1 AND EXISTS (${ELIGIBLE} AND u.id = login_codes.user_id)`,
+  ).bind(now, codeId)
+  const [quarter, dayBudget, monthBudget] = CODE_WRONG
+  const settle = [throttle.clear(env.DB, `${quarter.key}:${eh}`), throttle.refund(env.DB, `${dayBudget.key}:${eh}`), throttle.refund(env.DB, `${monthBudget.key}:${eh}`)]
+  const res = await openSession(env, { userId: user.id, email: user.email, ctx: "app", device: input.device, origin: input.origin, now, alertEveryone: true }, settle, use).catch((err: unknown) => {
+    throw err === PROOF_SPENT ? invalid() : err
+  })
   outcome(env, now, "verified")
   return res
 }

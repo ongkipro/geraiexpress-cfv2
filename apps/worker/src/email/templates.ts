@@ -143,12 +143,14 @@ export function renderTemplate<T extends TemplateId>(id: T, vars: TemplateVars[T
       }
     }
     case "login_code": {
-      const { code: otp, when, device } = vars as TemplateVars["login_code"]
+      const { code: raw, when, device } = vars as TemplateVars["login_code"]
+      const otp = `${raw.slice(0, 4)} ${raw.slice(4)}`
       const why = "Anda menerima email ini karena ada permintaan masuk ke akun GeraiExpress dengan alamat ini."
       const secret = "Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku dari GeraiExpress atau Mengantar. Kami tidak pernah meminta kode lewat telepon atau WhatsApp."
       const ignore = "Jika bukan Anda yang meminta, abaikan email ini. Akun Anda tetap aman selama kode tidak dibagikan."
       return {
-        subject: `Kode masuk GeraiExpress: ${otp}`,
+        // Unlike the sign-up code this one opens an account by itself: never on a lock screen or in a subject log.
+        subject: "Kode masuk GeraiExpress",
         text: `Kode untuk masuk ke akun GeraiExpress Anda: ${otp}\n\nBerlaku 10 menit.\nWaktu: ${when}\nPerangkat: ${device}\n\n${secret}\n${ignore}${textFooter(legal, why)}`,
         html: layout({
           preheader: `Berlaku 10 menit. ${secret}`,

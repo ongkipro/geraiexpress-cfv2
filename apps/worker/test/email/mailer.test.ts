@@ -176,7 +176,7 @@ describe("Indonesian templates (snapshot)", () => {
     ["kasir_invite", { link: "https://app.geraiexpress.com/undangan/tok", outletName: "Berkah Jaya", inviterName: "Bu Ani" }],
     ["email_change_otp", { code: "112233" }],
     ["application_status", { outletName: "Berkah Jaya", decision: "approved", link: "https://app.geraiexpress.com/masuk" }],
-    ["login_code", { code: "482915", when: "25 Des 2026, 10.05 WIB", device: "Chrome di Windows" }],
+    ["login_code", { code: "48291507", when: "25 Des 2026, 10.05 WIB", device: "Chrome di Windows" }],
     ["security_alert", { when: "16 Nov 2026 09.15 WIB", device: "Chrome di Windows", link: "https://app.geraiexpress.com/akun" }],
   ] as const
   it.each(cases)("%s", (id, vars) => {
@@ -186,11 +186,14 @@ describe("Indonesian templates (snapshot)", () => {
     expect(r).toMatchSnapshot()
   })
   it("the sign-in code says what it is for, from where, until when, and never to give it away (both parts)", () => {
-    const r = renderTemplate("login_code", { code: "482915", when: "25 Des 2026, 10.05 WIB", device: "Chrome di Windows" }, legal)
-    expect(r.subject).toBe("Kode masuk GeraiExpress: 482915")
+    const r = renderTemplate("login_code", { code: "48291507", when: "25 Des 2026, 10.05 WIB", device: "Chrome di Windows" }, legal)
+    expect(r.subject).toBe("Kode masuk GeraiExpress")
+    // The part a lock screen or an inbox list shows carries no code.
+    expect(/display:none[^>]*>([^<]*)</.exec(r.html)![1]).toMatch(/^Berlaku 10 menit\. Jangan berikan/)
+    expect(r.text.slice(0, 40)).not.toMatch(/\d{4}/)
     for (const part of [r.text, r.html]) {
       for (const line of [
-        "482915",
+        "4829 1507",
         "Berlaku 10 menit",
         "25 Des 2026, 10.05 WIB",
         "Chrome di Windows",

@@ -3,6 +3,7 @@
 // `known_devices` have their own periods (owner decision 2026-12-25, spec 05 §2). Kept on purpose: `owner_action_codes`
 // (who confirmed what) and all audit logs.
 export const PRUNE_GRACE_MS = 30 * 86_400_000
+export const THROTTLE_KEEP_MS = 60 * 86_400_000
 export const PRUNE_LIMIT = 5_000
 export const EMAIL_OUTBOX_KEEP_MS = 90 * 86_400_000
 /** "12 months" = 365 days: after an invitation expired, and after a device was last used. */
@@ -23,9 +24,9 @@ export async function pruneExpired(db: D1Database, now: number, limit = PRUNE_LI
     db.prepare("DELETE FROM email_otps WHERE id IN (SELECT id FROM email_otps WHERE expires_at < ?1 AND COALESCE(ticket_expires_at, 0) < ?1 LIMIT ?2)").bind(cutoff, limit),
     db.prepare("DELETE FROM login_codes WHERE id IN (SELECT id FROM login_codes WHERE expires_at < ?1 LIMIT ?2)").bind(cutoff, limit),
     db.prepare("DELETE FROM password_resets WHERE token_hash IN (SELECT token_hash FROM password_resets WHERE expires_at < ?1 LIMIT ?2)").bind(cutoff, limit),
-    // The longest throttle window is 30 days (wrong sign-in codes, `auth/login-code.ts`), the same as the grace: a window
-    // started before the cutoff is over. A longer window needs a longer grace here.
-    db.prepare("DELETE FROM auth_throttle WHERE key IN (SELECT key FROM auth_throttle WHERE window_started_at < ?1 AND COALESCE(locked_until, 0) < ?1 LIMIT ?2)").bind(cutoff, limit),
+    // The longest throttle window is 30 days (wrong sign-in codes, `auth/login-code.ts`): a window that began 60 days ago
+    // has been over for the usual grace.
+    db.prepare("DELETE FROM auth_throttle WHERE key IN (SELECT key FROM auth_throttle WHERE window_started_at < ?1 AND COALESCE(locked_until, 0) < ?2 LIMIT ?3)").bind(now - THROTTLE_KEEP_MS, cutoff, limit),
     // Terminal states only. The `app-submit:` row of an application still waiting stays: `notifyQueuedApplications`
     // sends the review emails again when it is missing.
     db

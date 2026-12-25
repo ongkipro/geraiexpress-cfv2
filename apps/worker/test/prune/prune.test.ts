@@ -10,7 +10,7 @@ import { login } from "../../src/auth/flows"
 import { CODE_WRONG } from "../../src/auth/login-code"
 import { full } from "../../src/auth/throttle"
 import { APP_IDLE_MS, readSession } from "../../src/auth/session"
-import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, pruneExpired, YEAR_MS } from "../../src/cron/prune"
+import { EMAIL_OUTBOX_KEEP_MS, pruneExpired, THROTTLE_KEEP_MS, YEAR_MS } from "../../src/cron/prune"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { notifyQueuedApplications, submitApplication } from "../../src/onboarding/service"
 import { checkoutGerai } from "../dispatch/helpers"
@@ -32,7 +32,7 @@ describe("daily cleanup of expired rows", () => {
 
     // The user's newest session is itself long expired: it stays for "terakhir aktif".
     await env.DB.batch([session("pr-s1", old - 9 * DAY, old - 2), session("pr-s2", old - 8 * DAY, old - 1), session("pr-s3", old - 7 * DAY, old)])
-    await env.DB.batch([otp("pr-old", old), otp("pr-new", recent), reset("pr-old", old), reset("pr-new", recent), thr("pr-old", old, null), thr("pr-new", recent, null), thr("pr-lock", old, now + DAY)])
+    await env.DB.batch([otp("pr-old", old), otp("pr-new", recent), reset("pr-old", old), reset("pr-new", recent), thr("pr-old", now - 61 * DAY, null), thr("pr-new", recent, null), thr("pr-lock", now - 61 * DAY, now + DAY)])
 
     expect((await pruneExpired(env.DB, now, 1)).sessions).toBe(1)
     expect(await left("sessions", "token_hash")).toHaveLength(2)
@@ -67,14 +67,13 @@ describe("sign-in codes and 30-day limits", () => {
     const cut = now - 30 * DAY
     const code = (id: string, exp: number) => env.DB.prepare("INSERT INTO login_codes (id, email_hash, code_hash, ip_hash, expires_at, created_at) VALUES (?1, 'h', 'c', 'i', ?2, ?2)").bind(id, exp)
     const thr = (k: string, start: number) => env.DB.prepare("INSERT INTO auth_throttle (key, count, window_started_at) VALUES (?, 30, ?)").bind(k, start)
-    await env.DB.batch([code("lc-old", cut - 1), code("lc-edge", cut), code("lc-new", now), thr("lc-live", cut + 1), thr("lc-over", cut - 1)])
+    await env.DB.batch([code("lc-old", cut - 1), code("lc-edge", cut), code("lc-new", now), thr("lc-live", cut + 1), thr("lc-edge", now - 60 * DAY), thr("lc-over", now - 60 * DAY - 1)])
     expect(await full(env.DB, "lc-live", 30, 30 * DAY, now)).toBe(1)
     expect(await pruneExpired(env.DB, now)).toMatchObject({ login_codes: 1, auth_throttle: 1 })
     expect(await full(env.DB, "lc-live", 30, 30 * DAY, now)).toBe(1)
     const ids = (await env.DB.prepare("SELECT id AS k FROM login_codes WHERE id LIKE 'lc-%' ORDER BY 1").all<{ k: string }>()).results.map((r) => r.k)
     expect(ids).toEqual(["lc-edge", "lc-new"])
-    // Every window in the code fits the grace; a longer one would be deleted while it still limits.
-    for (const w of CODE_WRONG) expect(w.windowMs).toBeLessThanOrEqual(PRUNE_GRACE_MS)
+    for (const w of CODE_WRONG) expect(w.windowMs).toBeLessThan(THROTTLE_KEEP_MS)
   })
 })
 
