@@ -24,10 +24,12 @@ async function logout() {
 }
 
 const LogoutLink = () => (
-  <button type="button" onClick={logout} className="h-11 text-base md:text-sm text-gx-action underline-offset-4 hover:underline">
+  <button type="button" onClick={logout} className="inline-flex min-h-11 items-center rounded-xs text-base font-medium text-primary underline-offset-4 hover:text-brand-deep hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9 md:text-sm">
     Keluar
   </button>
 )
+
+const STATUS_LINK_CLS = "inline-flex h-11 items-center justify-center rounded-lg bg-primary px-4 text-base font-medium text-white transition-colors hover:bg-brand-deep active:bg-brand-deep focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-9 md:text-sm"
 
 export function DaftarStatusPage() {
   const [data, setData] = useState<StatusData | null>(null)
@@ -45,7 +47,7 @@ export function DaftarStatusPage() {
   if (!data) return <AuthCard title="Status Pendaftaran"><div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat status"><Skeleton className="h-6 w-2/3" /><Skeleton className="h-11 w-full" /></div></AuthCard>
   const a = data.application
   if (!a && data.suspendedGerai) return <AuthCard title={data.suspendedGerai} corner={<LogoutLink />}><FormAlert>Gerai ini sedang dibekukan oleh GeraiExpress. Hubungi pemilik gerai atau bantuan@geraiexpress.com untuk informasi lebih lanjut.</FormAlert></AuthCard>
-  if (!a) return <AuthCard title="Status Pendaftaran" description="Anda belum mendaftarkan gerai." corner={<LogoutLink />}><Link to="/daftar" className="inline-flex h-11 items-center justify-center rounded-lg bg-gx-action px-4 text-base md:text-sm font-medium text-white transition-colors hover:bg-gx-action-hover active:bg-gx-action-active">Daftarkan gerai</Link></AuthCard>
+  if (!a) return <AuthCard title="Status Pendaftaran" description="Anda belum mendaftarkan gerai." corner={<LogoutLink />}><Link to="/daftar" className={STATUS_LINK_CLS}>Daftarkan gerai</Link></AuthCard>
   const connected = a.onboarding_state === "connected" || a.onboarding_state === "byok_connected"
   const reached = a.state === "approved" ? (connected ? 3 : 2) : 1
   return (
@@ -53,7 +55,7 @@ export function DaftarStatusPage() {
       <ol className="flex flex-col gap-3" aria-label="Tahap pendaftaran">
         {STEPS.map((s, i) => (
           <li key={s} className="flex items-center gap-3 text-base md:text-sm">
-            <span className={`flex size-8 items-center justify-center rounded-full border text-base md:text-sm font-semibold tabular-nums ${i < reached ? "border-gx-action bg-gx-action text-white" : "border-border text-muted-foreground"}`} aria-hidden>{i < reached ? <CheckIcon strokeWidth={3} className="size-4" /> : i + 1}</span>
+            <span className={`flex size-8 items-center justify-center rounded-full border text-base font-semibold tabular-nums md:text-sm ${i < reached ? "border-primary bg-primary text-white" : "border-border text-muted-foreground"}`} aria-hidden>{i < reached ? <CheckIcon strokeWidth={3} className="size-4" /> : i + 1}</span>
             <span className={i < reached ? "font-medium" : "text-muted-foreground"}>{s}</span>
           </li>
         ))}
@@ -61,19 +63,19 @@ export function DaftarStatusPage() {
       {a.state === "rejected" ? (
         <div className="flex flex-col gap-3">
           <FormAlert>Pengajuan belum dapat disetujui{a.decision_reason ? `: ${a.decision_reason}` : "."}</FormAlert>
-          <Link to="/daftar" className="inline-flex h-11 items-center justify-center rounded-lg bg-gx-action px-4 text-base md:text-sm font-medium text-white transition-colors hover:bg-gx-action-hover active:bg-gx-action-active">Perbaiki pengajuan</Link>
+          <Link to="/daftar" className={STATUS_LINK_CLS}>Perbaiki pengajuan</Link>
         </div>
       ) : a.tenant_status === "suspended" ? (
         <FormAlert>Gerai ini sedang dibekukan oleh GeraiExpress. Hubungi bantuan@geraiexpress.com untuk informasi lebih lanjut.</FormAlert>
       ) : a.onboarding_state === "existing_account_required" ? (
         <div className="flex flex-col gap-3">
           <FormAlert tone="warn">Email ini sudah punya akun Mengantar. Hubungkan dengan API key akun Anda di Pengaturan › Mengantar.</FormAlert>
-          <Link to="/pengaturan/mengantar" className="inline-flex h-11 items-center justify-center rounded-lg bg-gx-action px-4 text-base md:text-sm font-medium text-white transition-colors hover:bg-gx-action-hover active:bg-gx-action-active">Hubungkan di Pengaturan › Mengantar</Link>
+          <Link to="/pengaturan/mengantar" className={STATUS_LINK_CLS}>Hubungkan di Pengaturan › Mengantar</Link>
         </div>
       ) : a.needs_correction ? (
         <div className="flex flex-col gap-3">
           <FormAlert tone="warn">Mengantar menolak nomor HP atau email yang didaftarkan. Perbaiki datanya di Pengaturan › Mengantar agar pengiriman bisa dibuat.</FormAlert>
-          <Link to="/pengaturan/mengantar" className="inline-flex h-11 items-center justify-center rounded-lg bg-gx-action px-4 text-base md:text-sm font-medium text-white transition-colors hover:bg-gx-action-hover active:bg-gx-action-active">Perbaiki di Pengaturan › Mengantar</Link>
+          <Link to="/pengaturan/mengantar" className={STATUS_LINK_CLS}>Perbaiki di Pengaturan › Mengantar</Link>
         </div>
       ) : a.state === "approved" && a.tenant_status === "active" ? (
         <div className="flex flex-col gap-3">
@@ -84,7 +86,7 @@ export function DaftarStatusPage() {
                 ? "Gerai Anda sudah aktif, tetapi akun Mengantar-nya dibatasi oleh Mengantar. Hubungi bantuan@geraiexpress.com; pengiriman belum bisa dibuat."
                 : `Gerai Anda sudah aktif dan Anda sudah bisa masuk untuk menyiapkannya. ${connectWaitText(a.connect_wait ?? "retrying")}`}
           </p>
-          <Link to="/" className="inline-flex h-11 items-center justify-center rounded-lg bg-gx-action px-4 text-base md:text-sm font-medium text-white transition-colors hover:bg-gx-action-hover active:bg-gx-action-active">Masuk ke Beranda</Link>
+          <Link to="/" className={STATUS_LINK_CLS}>Masuk ke Beranda</Link>
         </div>
       ) : (
         <p className="text-base md:text-sm text-muted-foreground">Pengajuan ini perlu diperiksa tim GeraiExpress. Kami kirim email saat ada keputusan. Butuh bantuan? Hubungi bantuan@geraiexpress.com.</p>

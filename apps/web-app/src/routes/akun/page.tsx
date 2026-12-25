@@ -181,7 +181,20 @@ function EmailCard({ current, onChanged }: { current: string; onChanged: () => v
     <SectionCard icon={MailIcon} title="Ganti Email" description={<>Email sekarang: <span className="font-medium text-slate-700">{current}</span>. Kode verifikasi dikirim ke email baru.</>}>
         {otpId ? (
           <form onSubmit={confirm} className="flex flex-col gap-4" noValidate>
-            <Field data-invalid={fields.code ? true : undefined}><FieldLabel htmlFor="em-code">Kode dari email baru</FieldLabel><Input id="em-code" inputMode="numeric" autoComplete="one-time-code" maxLength={6} className="w-40 tabular-nums" value={code} onChange={(e) => setCode(sanitizeDigits(e.target.value, 6))} />{fields.code ? <FieldError>{fields.code}</FieldError> : null}</Field>
+            <div className="max-w-xs">
+              <TextField
+                label="Kode dari email baru"
+                name="code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="6 digit"
+                maxLength={6}
+                value={code}
+                onChange={(v) => setCode(sanitizeDigits(v, 6))}
+                error={fields.code}
+                otp
+              />
+            </div>
             {msg ? <FormAlert tone={msg.tone}>{msg.text}</FormAlert> : null}
             <div className="flex justify-end gap-2"><Button variant="ghost" type="button" disabled={pending} onClick={() => { setOtpId(null); setCode(""); setFields({}); setMsg(null) }}>Batal</Button><Button type="submit" disabled={code.length !== 6 || pending}>{pending ? "Memeriksa…" : "Konfirmasi"}</Button></div>
           </form>

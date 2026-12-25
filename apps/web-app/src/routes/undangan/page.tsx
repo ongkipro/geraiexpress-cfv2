@@ -58,9 +58,8 @@ export function UndanganPage() {
 
   if (loadError) {
     return (
-      <AuthCard title="Gabung sebagai Kasir">
+      <AuthCard title="Gabung sebagai Kasir" corner={<Link to="/masuk">Sudah punya akun? Masuk</Link>}>
         <FormAlert>{loadError}</FormAlert>
-        <Link to="/masuk" className="inline-flex min-h-11 items-center text-base font-medium text-gx-action underline-offset-4 hover:underline md:min-h-9 md:text-sm">Kembali ke Masuk</Link>
       </AuthCard>
     )
   }
@@ -76,10 +75,17 @@ export function UndanganPage() {
     )
   }
   return (
-    <AuthCard title="Gabung sebagai Kasir" description={<>{inv.inviterName} mengundang Anda ke <strong className="text-foreground">{inv.outletName}</strong>.</>}>
-      <form ref={formRef} className="flex flex-col gap-5" onSubmit={submit} noValidate>
+    <AuthCard
+      title="Gabung sebagai Kasir"
+      description={<>{inv.inviterName} mengundang Anda ke <strong className="font-semibold text-slate-950">{inv.outletName}</strong>.</>}
+      corner={<Link to="/masuk">Sudah punya akun? Masuk</Link>}
+    >
+      <form ref={formRef} className="flex flex-col gap-4" onSubmit={submit} noValidate>
         {error ? <FormAlert>{error}</FormAlert> : null}
-        <p className="text-base md:text-sm">Email: <span className="font-medium">{inv.email}</span></p>
+        <div className="flex flex-col gap-0.5 rounded-xl border border-slate-200/80 bg-gx-tile px-3.5 py-2.5">
+          <span className="text-xs font-semibold text-slate-500">Email undangan</span>
+          <span className="text-sm font-semibold [overflow-wrap:anywhere] text-slate-900">{inv.email}</span>
+        </div>
         {inv.accountExists ? null : <TextField label="Nama lengkap" name="name" autoComplete="name" placeholder="Contoh: Siti Aminah" value={name} onChange={setName} error={fieldErrors.name} required maxLength={80} />}
         <TextField
           label={inv.accountExists ? "Kata sandi akun Anda" : "Buat kata sandi"}
@@ -94,7 +100,7 @@ export function UndanganPage() {
           required
         />
         {inv.accountExists ? (
-          <Link to="/lupa-sandi" className="-mt-2 inline-flex min-h-11 items-center text-sm font-medium text-gx-action underline-offset-4 hover:underline md:min-h-9">Lupa kata sandi?</Link>
+          <Link to="/lupa-sandi" className="-mt-1 inline-flex min-h-11 items-center rounded-xs text-sm font-medium text-primary underline-offset-4 hover:text-brand-deep hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:min-h-9">Lupa kata sandi?</Link>
         ) : null}
         <Button type="submit" size="lg" disabled={pending}>{pending ? "Memproses…" : inv.accountExists ? "Gabung" : "Buat Akun"}</Button>
       </form>

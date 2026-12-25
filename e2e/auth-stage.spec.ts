@@ -50,16 +50,23 @@ async function fits(page: Page, what: string) {
 }
 
 // The studio contract on one page: a clean mark (no arrow in it), the panel only from 960px, `← Beranda` on app only.
-async function studio(page: Page, what: string, app: boolean) {
+async function studio(page: Page, what: string, app: boolean, hasPanel = false) {
   const wide = page.viewportSize()!.width >= 960
   const panel = page.locator("[data-auth-panel]")
-  await expect(panel, what)[wide ? "toBeVisible" : "toBeHidden"]()
-  await expect(page.locator("[data-auth-bar]"), what)[wide ? "toBeHidden" : "toBeVisible"]()
-  const mark = page.locator(wide ? "[data-auth-panel] [data-auth-mark]" : "[data-auth-bar] [data-auth-mark]")
+  if (hasPanel) {
+    await expect(panel, what)[wide ? "toBeVisible" : "toBeHidden"]()
+    await expect(page.locator("[data-auth-bar]"), what)[wide ? "toBeHidden" : "toBeVisible"]()
+  } else {
+    await expect(panel, what).toHaveCount(0)
+    await expect(page.locator("[data-auth-visual]"), what).toHaveCount(0)
+    await expect(page.locator("[data-auth-bar]"), what).toBeVisible()
+  }
+  const inPanel = hasPanel && wide
+  const mark = page.locator(inPanel ? "[data-auth-panel] [data-auth-mark]" : "[data-auth-bar] [data-auth-mark]")
   await expect(mark, what).toBeVisible()
   await expect(mark, what).toContainText("GeraiExpress")
   expect(await mark.innerText(), what).not.toContain("←")
-  const home = page.locator(wide ? "[data-auth-panel] [data-auth-home]" : "[data-auth-bar] [data-auth-home]")
+  const home = page.locator(inPanel ? "[data-auth-panel] [data-auth-home]" : "[data-auth-bar] [data-auth-home]")
   if (app) {
     await expect(home, what).toHaveText("Beranda")
     await expect(home, what).toHaveAttribute("href", APP.replace("app.", ""))
@@ -69,7 +76,7 @@ async function studio(page: Page, what: string, app: boolean) {
     await expect(page.locator("[data-auth-switch]"), what).toHaveCount(0)
     expect(await mark.evaluate((el) => el.tagName), what).toBe("DIV")
   }
-  if (wide) await expect(panel.locator("[data-auth-visual]"), what).toHaveAttribute("src", "/loket-mitra-3d.webp")
+  if (inPanel) await expect(panel.locator("[data-auth-visual]"), what).toHaveAttribute("src", "/loket-mitra-3d.webp")
 }
 
 test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa panah di logo, tanpa footer, tanpa scroll di 1440, 1366 dan 390", async ({ page, request }, info) => {
@@ -96,19 +103,21 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
     // DEC-282: no tab switcher; the page links sit under the form.
     await expect(page.locator("[data-auth-switch]")).toHaveCount(0)
     await expect(page.locator("[data-auth-help]").getByRole("link", { name: "Daftar Sekarang" })).toHaveAttribute("href", "/daftar")
-    if (size.width >= 960) await expect(page.locator("[data-auth-panel] h2")).toHaveText("Satu pintu ke meja kasir & pembukuan gerai.")
+    await expect(page.locator("[data-auth-stage]")).toHaveAttribute("data-auth-mode", "masuk")
+    await expect(page.locator("[data-auth-reassurance]")).toContainText("Pemilik atau Kasir")
     await page.goto(`${OWNER}/masuk`)
     await expect(page.getByRole("heading", { name: "Masuk Super Admin" })).toBeVisible()
     await fits(page, `owner /masuk ${at}`)
     await studio(page, `owner /masuk ${at}`, false)
-    if (size.width >= 960) await expect(page.locator("[data-auth-panel]")).toContainText("Konsol internal GeraiExpress")
+    await expect(page.locator("[data-auth-stage]")).toHaveAttribute("data-auth-mode", "masuk")
+    await expect(page.locator("[data-auth-reassurance]")).toContainText("Konsol internal GeraiExpress")
     await page.goto(`${APP}/daftar`)
     await expect(page.getByRole("list", { name: "Tahap pendaftaran" }).locator('[aria-current="step"]')).toHaveText("1 · Gerai")
     await expect(page.locator("[data-wizard]")).toContainText("Langkah 1 / 3")
     await expect(page.locator("[data-auth-switch]")).toHaveCount(0)
     await expect(page.locator("[data-auth-help]").getByRole("link", { name: "Masuk", exact: true })).toHaveAttribute("href", "/masuk")
     await fits(page, `/daftar ${at}`)
-    await studio(page, `/daftar ${at}`, true)
+    await studio(page, `/daftar ${at}`, true, true)
     if (size.width >= 960) await expect(page.locator("[data-auth-slug]")).toHaveText("namagerai.geraimitra.com")
   }
 

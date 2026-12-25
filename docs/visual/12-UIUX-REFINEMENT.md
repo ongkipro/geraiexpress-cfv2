@@ -141,3 +141,20 @@ Merged Round 1 baseline: `4880922` (`int-1225`).
 - **Auth Stage (`/masuk`, `DEC-250`, `DEC-282`):** Clean 0px-scroll split layout with password reveal toggle; untouched.
 - **Unsaved draft safety (`useSettingsForm` + `SaveBar` + `draft.ts`):** Tenant-scoped cache, persistent `SettingsShell` rail, `beforeunload` guard, and `NPWP` draft stripping.
 - **Thermal 1:1 live preview (`@gx/thermal-print`):** Vector SVG + 58mm roll preview using synthetic Indonesian sample data and zero balance spend.
+
+
+---
+
+## 8. Round 3b — Masuk & Daftar Identity Separation
+
+Date: 2026-12-25
+Branch: `task-1225-uiux4` (base `010699a`)
+
+**Draft DEC-UI-07:** Separate the `Masuk` and `Daftar` visual identities inside `AuthCard` while preserving the two-page link structure (`DEC-282`: no tab switcher between them) and every existing component prop (`AuthCard`, `WizardBar`, `SignInLink`, `FormAlert`, `brandHome`, `TextField`).
+
+- **Masuk (`data-auth-mode="masuk"`, quiet utility card):** Serves `/masuk`, `/masuk/kode` (incoming), `/lupa-sandi`, `/atur-sandi/<token>`, `/undangan/<token>`, `/daftar/status`, and `owner` (`/masuk`, `/totp`). Uses a centered single-column white card on `bg-gx-tile` with no side panel, no illustration, no sales pitch, and no entrance/float animation delay. Displays the brand bar (`← Beranda` on `app.`, `Super Admin` pill on `owner.`), a single-line role/security reassurance below the card, and legal links on `app.`.
+- **Daftar (`data-auth-mode="daftar"`, guided onboarding stage):** Uses a 2-column layout (`min-[960px]:grid-cols-[minmax(360px,430px)_minmax(0,1fr)]`) with a left onboarding guide rail holding the brand, `Pendaftaran Mitra Gerai · 3 tahap`, live `namagerai.geraimitra.com` preview pill, static 3D illustration (Daftar only), `Siapkan sebelum mulai` checklist, and truthful `Yang Anda dapatkan` items (Rp 0 biaya daftar/aplikasi, situs gerai gratis & 9 ekspedisi, saldo/COD tetap dipegang di akun Mengantar). On `< 960px`, a brand-tinted top band differentiates `Daftar` immediately from `Masuk`, and the form renders on an open white stage with tightened spacing to fit phone viewports cleanly.
+- **Single-field 6-digit OTP (`TextField` `otp` + optional `otpLength`):** Keeps one `<input type="text" inputMode="numeric" autoComplete="one-time-code" data-otp>` for paste, correction, screen-reader clarity, and mobile autofill, with monospace `tracking-[0.4em]` typography, `h-12 md:h-10`, sans-serif placeholder, and a live `n/6` counter turning `text-safe` at completion. Adopted across `daftar/akun.tsx`, incoming `/masuk/kode`, and `akun/page.tsx` email-change confirmation.
+- **Brand-blue token alignment (`DEC-278`):** `AuthCard`, `WizardBar`, `daftar/*`, and `undangan/page.tsx` switch action blues and active states from `gx-action` to `primary`/`brand-deep` (`#2E47BA`) and `text-green-700` to `text-safe`, keeping desk scale (`14px` desktop body/inputs, `36px` desktop controls, `16px` phone inputs, `>= 44px` phone targets).
+- **Evidence basis (public products & standards):** Quiet centered login vs guided multi-step merchant onboarding reflects published patterns across Shopee Seller Centre Indonesia, Tokopedia Seller, GoBiz, Moka POS, Olsera Indonesia, KiriminAja, myBCA/KlikBCA Bisnis, Stripe, Shopify, and Cloudflare; single-field OTP follows GOV.UK Design System and Baymard Institute guidance.
+- **Follow-up for integrator:** `e2e/auth-stage.spec.ts` asserts the pre-Round-3b split panel and illustration on `/masuk`, `owner /masuk`, and `owner /totp`; update those layout assertions after merging (exact old/new lines listed in the Round 3b report).

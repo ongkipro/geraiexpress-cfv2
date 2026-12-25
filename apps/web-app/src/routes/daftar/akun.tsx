@@ -112,7 +112,7 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
     })
   }
 
-  const quiet = "inline-flex min-h-11 items-center text-sm font-medium text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline disabled:opacity-50 md:min-h-9"
+  const quiet = "inline-flex min-h-11 items-center rounded-xs text-sm font-medium text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none disabled:opacity-50 md:min-h-9"
   const backToAkun = () => { setSub("akun"); setCode(""); setResent(false); setError(null); setFieldErrors({}) }
   return (
     <AuthCard
@@ -133,12 +133,12 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
             {emailOpen ? (
               <TextField key="email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); setTicket(""); clearErr("email") }} error={fieldErrors.email} required />
             ) : (
-              <div data-email-row className="flex items-center gap-3 rounded-2xl bg-gx-tile py-1.5 pr-1.5 pl-3.5">
+              <div data-email-row className="flex items-center gap-3 rounded-xl border border-slate-200/80 bg-gx-tile py-1.5 pr-1.5 pl-3.5">
                 <span className="flex min-w-0 flex-1 flex-col">
                   <span className="text-xs font-semibold text-slate-500">Email (sama dengan akun Mengantar)</span>
                   <span className="text-sm font-semibold [overflow-wrap:anywhere] text-slate-900">{email}</span>
                 </span>
-                <button type="button" onClick={() => setEmailOpen(true)} className="inline-flex min-h-11 shrink-0 items-center rounded-xl bg-white px-3 text-[13px] font-bold text-gx-action shadow-[0_1px_2px_rgb(15_23_42/0.08)] hover:bg-gx-action-tint sm:px-4 md:min-h-9">
+                <button type="button" onClick={() => setEmailOpen(true)} className="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-white px-3 text-[13px] font-bold text-primary shadow-[0_1px_2px_rgb(15_23_42/0.08)] hover:bg-brand-tint focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:px-4 md:min-h-9">
                   Ganti
                 </button>
               </div>
