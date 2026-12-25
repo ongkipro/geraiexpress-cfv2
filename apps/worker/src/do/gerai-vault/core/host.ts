@@ -34,4 +34,7 @@ export interface VaultHost {
   returnsRead: { at: number; id: string; value: Promise<boolean | null> } | null
   recordRecipientCodOutcome(tenantId: string, recipientId: string, outcome: "delivered" | "rts", now: number): Promise<VaultResult<{ delivered: number; rts: number; version: number } | null>>
   estimateRates(tenantId: string, q: { originId: string; destinationId: string; courier: Courier | "all"; weightKg: number }): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR" }>
+  /** Whether this is still the seller key in use: ask after an `await` on Mengantar. */
+  keyVersionCurrent(version: number): boolean
+  probeKey(tenantId: string): Promise<VaultResult<"ok" | "rejected" | "unknown" | "none">>
 }
