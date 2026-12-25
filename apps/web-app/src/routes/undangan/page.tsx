@@ -1,11 +1,12 @@
 import { useEffect, useState, type FormEvent } from "react"
-import { Link, useNavigate, useParams } from "@tanstack/react-router"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { AuthCard, FormAlert } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { Skeleton } from "../../components/ui/skeleton"
 import { api, ApiError } from "../../lib/api"
 import { useFocusInvalid } from "../../lib/focus-invalid"
+import { useLinkToken } from "../../lib/link-token"
 
 interface Invitation {
   outletName: string
@@ -16,10 +17,14 @@ interface Invitation {
 }
 
 export function UndanganPage() {
-  const { token } = useParams({ strict: false }) as { token: string }
+  const { token, opened } = useLinkToken()
+  return <Undangan key={opened} token={token} />
+}
+
+function Undangan({ token }: { token: string }) {
   const navigate = useNavigate()
   const [inv, setInv] = useState<Invitation | null>(null)
-  const [loadError, setLoadError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(token ? null : "Buka lagi tautan undangan dari email Anda. Demi keamanan, tautan tidak disimpan di halaman ini.")
   const [name, setName] = useState("")
   const [password, setPassword] = useState("")
   const [pending, setPending] = useState(false)
@@ -28,8 +33,9 @@ export function UndanganPage() {
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
 
   useEffect(() => {
+    if (!token) return
     let alive = true
-    api<Invitation>(`/auth/invitations/${encodeURIComponent(token)}`)
+    api<Invitation>("/auth/invitations/inspect", { body: { token } })
       .then((v) => alive && setInv(v))
       .catch((err) => alive && setLoadError(err instanceof ApiError ? err.body.message : "Undangan tidak dapat dibuka."))
     return () => {
@@ -44,7 +50,7 @@ export function UndanganPage() {
     setError(null)
     setFieldErrors({})
     try {
-      await api(`/auth/invitations/${encodeURIComponent(token)}/accept`, { body: { name, password } })
+      await api("/auth/invitations/accept", { body: { token, name, password } })
       await navigate({ to: "/" })
     } catch (err) {
       const ae = err instanceof ApiError ? err : null

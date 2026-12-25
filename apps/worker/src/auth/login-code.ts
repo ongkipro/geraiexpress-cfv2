@@ -6,7 +6,7 @@ import { emit } from "@gx/telemetry"
 import { DEMO_EMAIL } from "../demo/constants"
 import { emailHash, enqueueEmailStatement } from "../email/outbox"
 import { AppError } from "../http/envelope"
-import { describeDevice, MAIL_PER_EMAIL_DAY, openSession, OTP_PER_EMAIL, OTP_PER_IP, OTP_TTL_MS, PROOF_SPENT, refuseSuppressed, validEmail, waitText, whenWib, type AuthEnv, type LoginResult } from "./flows"
+import { addressSend, describeDevice, networkSend, openSession, OTP_TTL_MS, PROOF_SPENT, refuseSuppressed, validEmail, waitText, whenWib, type AuthEnv, type LoginResult } from "./flows"
 import type { DeviceInput } from "./session"
 import * as throttle from "./throttle"
 import { newOtp, newToken, tokenHash } from "./tokens"
@@ -52,18 +52,12 @@ export async function requestLoginCode(env: AuthEnv, input: { email: unknown; ip
     return tooMany(ms)
   }
   // The IP and the closed address first: a request they refuse sends nothing and must not use up the address's limits.
-  // One IP budget with the sign-up code and the reset link: they leave from the same sender.
-  const perIp = await throttle.hit(env.DB, `otp-send-ip:${input.ipHash}`, OTP_PER_IP.limit, OTP_PER_IP.windowMs, now)
-  if (!perIp.allowed) throw limited(perIp.retryAfterMs)
+  const network = await networkSend(env.DB, input.ipHash, now)
+  if (network !== null) throw limited(network)
   const closed = await closedFor(env.DB, eh, now)
   if (closed) throw limited(closed)
-  // A request the day limit refuses must not use up the 15-minute one.
-  const day = await throttle.full(env.DB, `code-send-day:${eh}`, MAIL_PER_EMAIL_DAY.limit, MAIL_PER_EMAIL_DAY.windowMs, now)
-  if (day !== null) throw limited(day)
-  const perEmail = await throttle.hit(env.DB, `code-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, now)
-  if (!perEmail.allowed) throw limited(perEmail.retryAfterMs)
-  const perDay = await throttle.hit(env.DB, `code-send-day:${eh}`, MAIL_PER_EMAIL_DAY.limit, MAIL_PER_EMAIL_DAY.windowMs, now)
-  if (!perDay.allowed) throw limited(perDay.retryAfterMs)
+  const address = await addressSend(env.DB, "code-send", eh, now)
+  if (address !== null) throw limited(address)
   await refuseSuppressed(env, eh)
 
   const user = await env.DB.prepare(`${ELIGIBLE} AND u.email = ?`).bind(email).first<{ id: string; email: string }>()

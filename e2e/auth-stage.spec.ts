@@ -681,12 +681,13 @@ test("IAM-02, IAM-09: undangan untuk anggota gerai lain dan email yang ditolak d
   test.skip(info.project.name === "iphone-webkit", "layout covered by phone-390")
   const other = "Akun ini masih anggota gerai lain. Minta gerai lama mencabut akses Anda, atau minta undangan ke email lain."
   await page.route("**/api/app/auth/invitations/**", (r) =>
-    r.request().method() === "GET"
+    r.request().url().endsWith("/inspect")
       ? r.fulfill({ json: { ok: true, data: { outletName: "Gerai Contoh", inviterName: "Ani", email: "kasir@contoh.test", role: "cashier", accountExists: true } } })
       : r.fulfill({ status: 409, json: { ok: false, error: { code: "OTHER_GERAI", message: other, field_errors: {} } } }),
   )
-  await page.goto(`${APP}/undangan/${"a".repeat(43)}`)
+  await page.goto(`${APP}/undangan#${"a".repeat(43)}`)
   await page.getByLabel("Kata sandi akun Anda").fill("kasir-kuat-123")
+  expect(page.url()).toBe(`${APP}/undangan`)
   await page.getByRole("button", { name: "Gabung", exact: true }).click()
   await expect(page.getByText(other)).toBeVisible()
   await expect(page.getByRole("button", { name: "Gabung", exact: true })).toBeEnabled()

@@ -237,7 +237,7 @@ test("Pengaturan › Mengantar: sinkron otomatis aktif tanpa titik peringatan, s
   const h = { origin: APP, "content-type": "application/json" }
   const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
   const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
-  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Mengantar", password: "mengantar-e2e-kuat-1" } })
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Mengantar", password: "kunci-e2e-kuat-1" } })
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `mg${Date.now().toString(36)}`, name: "Gerai Mengantar", connect: true } })).status()).toBe(201)
 
   await page.goto(`${APP}/pengaturan/mengantar`)

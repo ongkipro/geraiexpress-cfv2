@@ -10,7 +10,7 @@ import { endLoginCodes, revokeOtherSessions } from "../session"
 import type { HostContextName } from "../cookies"
 import * as throttle from "../throttle"
 import { newOtp, tokenHash } from "../tokens"
-import { describeDevice, OTP_LOCK_MS, OTP_MAX_WRONG, OTP_PER_EMAIL, OTP_TTL_MS, refuseSuppressed, validEmail, type AuthEnv } from "../flows"
+import { addressSend, checkEmailOtp, describeDevice, limitCodeChecks, lostTheToken, networkSend, OTP_TTL_MS, refuseSuppressed, sendWait, validEmail, type AuthEnv } from "../flows"
 
 const tooMany = (ms: number) => new AppError(429, "TOO_MANY_ATTEMPTS", "Terlalu banyak percobaan, coba lagi dalam 15 menit.", {}, { "retry-after": String(Math.ceil(ms / 1000)) })
 
@@ -68,8 +68,11 @@ export async function requestEmailChange(env: AuthEnv, userId: string, b: { emai
   const locked = await throttle.lockedUntil(env.DB, `email-change-lock:${userId}`, now)
   if (locked) throw tooMany(locked - now)
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
-  const perUser = await throttle.hit(env.DB, `email-change-send:${userId}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, now)
-  if (!perUser.allowed) throw tooMany(perUser.retryAfterMs)
+  const network = await networkSend(env.DB, ip, now)
+  if (network !== null) throw sendWait("kode", network)
+  // 3 in 15 minutes per account, 10 in 24 hours per target: free accounts together cannot flood one mailbox.
+  const address = await addressSend(env.DB, "email-change-send", eh, now, `email-change-send:${userId}`)
+  if (address !== null) throw sendWait("kode", address)
   await refuseSuppressed(env, eh)
   const otpId = crypto.randomUUID()
   const expiresAt = now + OTP_TTL_MS
@@ -94,40 +97,25 @@ export async function requestEmailChange(env: AuthEnv, userId: string, b: { emai
 }
 
 /** Confirms the code; 5 wrong → 15 min lock. Replaces the email and signs out every other session. */
-export async function confirmEmailChange(env: AuthEnv, userId: string, keepHash: string, b: { otpId?: unknown; code?: unknown }, now: number): Promise<{ email: string }> {
+export async function confirmEmailChange(env: AuthEnv, userId: string, keepHash: string, b: { otpId?: unknown; code?: unknown }, ipHash: string, now: number): Promise<{ email: string }> {
   const otpId = typeof b.otpId === "string" ? b.otpId : ""
   const code = typeof b.code === "string" ? b.code.trim() : ""
   const invalid = () => new AppError(400, "OTP_INVALID", "Kode salah atau sudah kedaluwarsa. Minta kode baru.", { code: "Kode tidak cocok." })
   if (!/^[0-9a-f-]{36}$/.test(otpId) || !/^\d{6}$/.test(code)) throw invalid()
-  const lockKey = `email-change-lock:${userId}`
-  const locked = await throttle.lockedUntil(env.DB, lockKey, now)
-  if (locked) throw tooMany(locked - now)
-  const row = await env.DB.prepare("SELECT code_hash, attempts, expires_at, consumed_at, email_encrypted FROM email_otps WHERE id = ? AND purpose = 'email_change' AND user_id = ?")
-    .bind(otpId, userId)
-    .first<{ code_hash: string; attempts: number; expires_at: number; consumed_at: number | null; email_encrypted: string }>()
-  if (!row || row.consumed_at !== null || now >= row.expires_at) throw invalid()
-  if ((await tokenHash(env.AUTH_SESSION_PEPPER, "otp", `${otpId}:${code}`)) !== row.code_hash) {
-    const wrong = await throttle.hit(env.DB, `email-change-wrong:${userId}`, OTP_MAX_WRONG - 1, OTP_LOCK_MS, now)
-    const stmts = [env.DB.prepare("UPDATE email_otps SET attempts = attempts + 1 WHERE id = ?").bind(otpId)]
-    if (!wrong.allowed) stmts.push(throttle.lock(env.DB, lockKey, now + OTP_LOCK_MS, now), throttle.clear(env.DB, `email-change-wrong:${userId}`))
-    await env.DB.batch(stmts)
-    if (!wrong.allowed) throw tooMany(OTP_LOCK_MS)
-    throw invalid()
-  }
-  const email = await decryptString(env.KEK_SECRET, row.email_encrypted, "otp")
+  await limitCodeChecks(env.DB, "email-change", ipHash, now)
+  const otp = await checkEmailOtp(env, { otpId, purpose: "email_change", code, subject: userId, wrongKey: `email-change-wrong:${userId}`, lockKey: `email-change-lock:${userId}`, now, invalid })
+  const email = await decryptString(env.KEK_SECRET, otp.email_encrypted, "otp")
   try {
-    const res = await env.DB.batch([
-      env.DB.prepare("UPDATE email_otps SET consumed_at = ? WHERE id = ? AND consumed_at IS NULL").bind(now, otpId),
-      env.DB.prepare("UPDATE users SET email = ?1, email_verified_at = ?2, updated_at = ?2 WHERE id = ?3 AND changes() = 1").bind(email, now, userId),
+    await env.DB.batch([
+      env.DB.prepare("UPDATE email_otps SET consumed_at = ?1 WHERE id = ?2 AND consumed_at IS NULL AND expires_at > ?1").bind(now, otpId),
+      env.DB.prepare("UPDATE users SET email = CASE WHEN changes() = 1 THEN ?1 END, email_verified_at = ?2, updated_at = ?2 WHERE id = ?3").bind(email, now, userId),
       // A reset link already sent went to the old mailbox: it dies with the change (IAM-04).
-      env.DB.prepare("UPDATE password_resets SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL AND changes() = 1").bind(now, userId),
+      env.DB.prepare("UPDATE password_resets SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL").bind(now, userId),
       revokeOtherSessions(env.DB, userId, keepHash, now),
-      // Not chained on `changes()`: without an open reset link that count is 0 here.
-      endLoginCodes(env.DB, userId, now, otpId),
+      endLoginCodes(env.DB, userId, now),
     ])
-    if ((res[0]?.meta.changes ?? 0) !== 1) throw invalid()
   } catch (e) {
-    if (e instanceof AppError) throw e
+    if (lostTheToken(e, "users.email")) throw invalid()
     // UNIQUE(email): someone registered the address after the code was sent.
     throw new AppError(409, "EMAIL_TAKEN", "Email ini tidak bisa dipakai. Gunakan alamat lain.", { email: "Gunakan alamat lain." })
   }
@@ -162,10 +150,10 @@ export async function listSessions(env: AuthEnv, userId: string, currentHash: st
 
 const handleOf = async (env: AuthEnv, hash: string) => (await tokenHash(env.AUTH_SESSION_PEPPER, "session-handle", hash)).slice(0, 24)
 
-/** Revokes one other session by handle, or every other session (`all`). The current session stays. */
+/** Revokes one other session by handle, or every other session (`all`), on the given hosts only. The current session stays. */
 export async function revokeSessions(env: AuthEnv, userId: string, currentHash: string, b: { id?: unknown; all?: unknown }, now: number, contexts: HostContextName[] = ["app"]): Promise<{ revoked: number }> {
   if (b.all === true) {
-    const r = await revokeOtherSessions(env.DB, userId, currentHash, now).run()
+    const r = await env.DB.prepare(`UPDATE sessions SET revoked_at = ?1 WHERE user_id = ?2 AND ${inContexts(contexts)} AND revoked_at IS NULL AND token_hash != ?3`).bind(now, userId, currentHash).run()
     return { revoked: r.meta.changes ?? 0 }
   }
   const id = typeof b.id === "string" ? b.id : ""

@@ -72,7 +72,7 @@ describe("sessions and cookies", () => {
       exports.default.fetch(`${APP}/api/app${path}`, { method, headers: { cookie: C.ownerCookie, origin: APP, "content-type": "application/json" }, ...(body ? { body: JSON.stringify(body) } : {}) })
     expect((await call("POST", "/members/invitations", { email: "kasir-isowait@iso.test" })).status).toBe(201)
     const mail = await env.DB.prepare("SELECT payload_encrypted FROM email_outbox WHERE template_id = 'kasir_invite' ORDER BY created_at DESC, rowid DESC LIMIT 1").first<{ payload_encrypted: string }>()
-    const token = (JSON.parse(await decryptString(env.KEK_SECRET, mail!.payload_encrypted, "email")) as { link: string }).link.split("/undangan/")[1]!
+    const token = (JSON.parse(await decryptString(env.KEK_SECRET, mail!.payload_encrypted, "email")) as { link: string }).link.split("/undangan#")[1]!
     const code = async (r: Response) => [r.status, ((await r.json()) as { error: { code: string } }).error.code]
     for (const status of ["draft_application", "pending_review"]) {
       await env.DB.prepare("UPDATE tenants SET status = ? WHERE id = ?").bind(status, C.tenantId).run()
@@ -87,15 +87,15 @@ describe("sessions and cookies", () => {
       // What the applicant still needs: who am I, the registration status, the account and the help contact.
       expect(await (await me(C.ownerCookie)).json()).toMatchObject({ data: { membership: { tenantId: C.tenantId, role: "gerai_admin", active: false } } })
       for (const path of ["/onboarding/status", "/account", "/support"]) expect((await call("GET", path)).status, `${status} ${path}`).toBe(200)
-      expect((await call("GET", `/auth/invitations/${token}`)).status).toBe(400)
-      expect((await call("POST", `/auth/invitations/${token}/accept`, { name: "Budi", password: "kasir-kuat-123" })).status).toBe(400)
+      expect((await call("POST", "/auth/invitations/inspect", { token })).status).toBe(400)
+      expect((await call("POST", "/auth/invitations/accept", { token, name: "Budi", password: "kasir-kuat-123" })).status).toBe(400)
     }
     expect(await env.DB.prepare("SELECT 1 FROM tenant_api_keys WHERE tenant_id = ?").bind(C.tenantId).first()).toBeNull()
     expect(await env.DB.prepare("SELECT 1 FROM users WHERE email = 'kasir-isowait@iso.test'").first()).toBeNull()
     // Approved again: the same session and the same open invitation work.
     await env.DB.prepare("UPDATE tenants SET status = 'active' WHERE id = ?").bind(C.tenantId).run()
     expect((await call("GET", "/workspace")).status).toBe(200)
-    expect((await call("GET", `/auth/invitations/${token}`)).status).toBe(200)
+    expect((await call("POST", "/auth/invitations/inspect", { token })).status).toBe(200)
     expect(await (await me(C.ownerCookie)).json()).toMatchObject({ data: { membership: { tenantId: C.tenantId, active: true } } })
   })
 

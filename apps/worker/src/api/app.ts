@@ -181,7 +181,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
   r("POST", "/auth/signup/verify", "public", "none", async (c) => {
     const b = await body(c)
-    return ok(await verifySignupOtp(c.env, { otpId: b.otpId, code: b.code, now: now() }))
+    return ok(await verifySignupOtp(c.env, { otpId: b.otpId, code: b.code, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), now: now() }))
   })
   r("POST", "/auth/signup/complete", "public", "self", async (c) => {
     const b = await body(c)
@@ -262,11 +262,12 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     await cancelInvitation(c.env, { tenantId: c.get("membership")!.tenantId, email: (await body(c)).email, now: now() })
     return ok({ cancelled: true })
   })
-  r("GET", "/auth/invitations/:token", "public", "none", async (c) => ok(await viewInvitation(c.env, c.req.param("token"), now())))
-  r("POST", "/auth/invitations/:token/accept", "public", "self", async (c) => {
+  // The token travels in the body, never in an API address (logs keep addresses).
+  r("POST", "/auth/invitations/inspect", "public", "none", async (c) => ok(await viewInvitation(c.env, (await body(c)).token, now())))
+  r("POST", "/auth/invitations/accept", "public", "self", async (c) => {
     const b = await body(c)
     const device = await requestDevice(c.env, c.req.raw, "app")
-    const res = await acceptInvitation(c.env, { token: c.req.param("token"), name: b.name, password: b.password, device, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), origin: hostOrigin(c.req.raw), now: now() })
+    const res = await acceptInvitation(c.env, { token: b.token, name: b.name, password: b.password, device, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), origin: hostOrigin(c.req.raw), now: now() })
     if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
     return signedIn(c, { userId: res.userId }, 201, res, device.cookie)
   })
@@ -1168,7 +1169,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
 
   // Akun Saya (TASK-310, DEC-229): every signed-in user, own account only. This session needs no TOTP and writes no
-  // audit row, so a Super Admin's password and email change only in the console (DEC-246, `/akun` on owner.).
+  // audit row, so a Super Admin's profile, password and email change only in the console (DEC-246, `/akun` on owner.).
   const refuseSuperAdmin = async (c: AppCtx) => {
     if (await isSuperAdmin(c.env, c.get("session").user.id)) throw new AppError(403, "SUPER_ADMIN_ACCOUNT", "Akun Super Admin hanya bisa diubah dari konsol Super Admin, menu Profil Saya.")
   }
@@ -1177,7 +1178,10 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const u = await c.env.DB.prepare("SELECT name, email, phone FROM users WHERE id = ?").bind(s.user.id).first<{ name: string; email: string; phone: string | null }>()
     return ok({ profile: u, sessions: await listSessions(c.env, s.user.id, s.row.token_hash, now()) })
   })
-  r("POST", "/account/profile", "app_session", "self", async (c) => ok(await updateProfile(c.env, c.get("session").user.id, await body(c), now())))
+  r("POST", "/account/profile", "app_session", "self", async (c) => {
+    await refuseSuperAdmin(c)
+    return ok(await updateProfile(c.env, c.get("session").user.id, await body(c), now()))
+  })
   r("POST", "/account/password", "app_session", "self", async (c) => {
     await refuseSuperAdmin(c)
     const s = c.get("session")
@@ -1193,7 +1197,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/account/email/confirm", "app_session", "self", async (c) => {
     await refuseSuperAdmin(c)
     const s = c.get("session")
-    return ok(await confirmEmailChange(c.env, s.user.id, s.row.token_hash, await body(c), now()))
+    return ok(await confirmEmailChange(c.env, s.user.id, s.row.token_hash, await body(c), await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), now()))
   })
   r("POST", "/account/sessions/revoke", "app_session", "self", async (c) => {
     const s = c.get("session")

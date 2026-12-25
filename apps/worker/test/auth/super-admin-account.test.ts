@@ -52,7 +52,7 @@ async function enrolled(email: string) {
   const verify = await post("/auth/totp/verify", { code: await hotp(secret, stepAt(Date.now())) }, cookie)
   expect(verify.status).toBe(200)
   const { recoveryCodes } = await data<{ recoveryCodes?: string[] }>(verify)
-  return { userId, cookie, secret, codes: recoveryCodes ?? [] }
+  return { userId, cookie: cookieOf(verify), secret, codes: recoveryCodes ?? [] }
 }
 
 const audits = async (userId: string, action: string) =>
@@ -85,11 +85,12 @@ describe("recovery codes (DEC-246 §2)", () => {
 
   it("a recovery code replaces the TOTP code once (any case, with or without the hyphen) and is audited", async () => {
     const a = await enrolled("rc2@contoh.test")
-    const s1 = await login("rc2@contoh.test")
+    let s1 = await login("rc2@contoh.test")
     expect((await get("/auth/me", s1)).status).toBe(401)
     const res = await post("/auth/totp/recovery", { code: ` ${a.codes[0]!.replace("-", "").toLowerCase()} ` }, s1)
     expect(res.status).toBe(200)
     expect(await data(res)).toEqual({ aal: "aal2", remaining: 7 })
+    s1 = cookieOf(res)
     expect((await get("/auth/me", s1)).status).toBe(200)
     // Single use: the same code on a new session is refused.
     const s2 = await login("rc2@contoh.test")
@@ -118,11 +119,12 @@ describe("recovery codes (DEC-246 §2)", () => {
 
   it("resetTotp: a recovery login returns a rotation ticket, signs out the other owner sessions and never goes back to pending", async () => {
     const a = await enrolled("rc4@contoh.test")
-    const s = await login("rc4@contoh.test")
+    let s = await login("rc4@contoh.test")
     const res = await post("/auth/totp/recovery", { code: a.codes[2], resetTotp: true }, s)
     expect(res.status).toBe(200)
     const out = await data<{ aal: string; remaining: number; rotation: { rotateTicket: string; secret: string; otpauthUri: string; expiresAt: number } }>(res)
     expect(out).toMatchObject({ aal: "aal2", remaining: 7 })
+    s = cookieOf(res)
     expect(out.rotation.otpauthUri).toContain(out.rotation.secret)
     expect(out.rotation.rotateTicket).not.toContain(out.rotation.secret)
     // The old (phone-lost) session is signed out; the account stays `active` — a password alone cannot enrol.
@@ -172,8 +174,9 @@ describe("recovery codes (DEC-246 §2)", () => {
 describe("authenticator rotation (DEC-246 §2.3)", () => {
   it("rotate-start leaves the active TOTP untouched; only a valid code from the new secret swaps it", async () => {
     const a = await enrolled("rot1@contoh.test")
-    const other = await login("rot1@contoh.test")
-    expect((await post("/auth/totp/verify", { code: await hotp(a.secret, stepAt(Date.now()) + 1) }, other)).status).toBe(200)
+    const second = await post("/auth/totp/verify", { code: await hotp(a.secret, stepAt(Date.now()) + 1) }, await login("rot1@contoh.test"))
+    expect(second.status).toBe(200)
+    const other = cookieOf(second)
     expect((await post("/account/totp/rotate-start", { password: "salah-sandi-123" }, a.cookie)).status).toBe(400)
     const before = (await env.DB.prepare("SELECT totp_secret_encrypted FROM super_admins WHERE user_id = ?").bind(a.userId).first<{ totp_secret_encrypted: string }>())!.totp_secret_encrypted
     const start = await data<{ rotateTicket: string; secret: string; expiresAt: number }>(await post("/account/totp/rotate-start", { password: PASSWORD }, a.cookie))
@@ -238,8 +241,9 @@ describe("authenticator rotation (DEC-246 §2.3)", () => {
 
   it("Sol R1 #1: a recovery-issued ticket dies once another rotation completes", async () => {
     const a = await enrolled("rot5@contoh.test")
-    const s = await login("rot5@contoh.test")
-    const { rotation } = await data<{ rotation: { rotateTicket: string; secret: string } }>(await post("/auth/totp/recovery", { code: a.codes[0], resetTotp: true }, s))
+    const recovered = await post("/auth/totp/recovery", { code: a.codes[0], resetTotp: true }, await login("rot5@contoh.test"))
+    const { rotation } = await data<{ rotation: { rotateTicket: string; secret: string } }>(recovered)
+    const s = cookieOf(recovered)
     const B = await rotate(s)
     expect((await confirm(s, B)).status).toBe(200)
     const late = await confirm(s, rotation, 1)
@@ -273,8 +277,9 @@ describe("Profil & Keamanan Akun (DEC-246 §2.3)", () => {
 
   it("password change: current password required; other owner AND app sessions end; the old password stops working", async () => {
     const a = await enrolled("akun3@contoh.test")
-    const other = await login("akun3@contoh.test")
-    expect((await post("/auth/totp/verify", { code: await hotp(a.secret, stepAt(Date.now()) + 1) }, other)).status).toBe(200)
+    const second = await post("/auth/totp/verify", { code: await hotp(a.secret, stepAt(Date.now()) + 1) }, await login("akun3@contoh.test"))
+    expect(second.status).toBe(200)
+    const other = cookieOf(second)
     const appHash = "a".repeat(64)
     await env.DB.prepare(
       "INSERT INTO sessions (token_hash, user_id, host_context, aal, created_at, last_seen_at, expires_at, absolute_expires_at) VALUES (?, ?, 'app', 'aal1', ?, ?, ?, ?)",
@@ -370,7 +375,7 @@ describe("Profil & Keamanan Akun (DEC-246 §2.3)", () => {
       return (JSON.parse(await decryptString(env.KEK_SECRET, row!.payload_encrypted, "email")) as { link: string }).link
     }
     const from = (ctx: "app" | "owner", email: string, origin: string) =>
-      flowLogin(env, { email, password: PASSWORD, ctx, ipHash: "iam3", device: { hash: crypto.randomUUID(), legacyHash: null, userAgent: null }, origin, now: Date.now(), isSuperAdmin: async () => true })
+      flowLogin(env, { email, password: PASSWORD, ctx, ipHash: "iam3", device: { hash: crypto.randomUUID(), userAgent: null }, origin, now: Date.now(), isSuperAdmin: async () => true })
     await makeAdmin("akun9@contoh.test")
     await from("owner", "akun9@contoh.test", "https://owner.geraiexpress.com")
     expect(await lastAlert()).toBe("https://owner.geraiexpress.com/akun")

@@ -4,7 +4,8 @@ export type SpaName = "app" | "owner"
 
 const BASE_HEADERS: Record<string, string> = {
   "x-content-type-options": "nosniff",
-  "referrer-policy": "strict-origin-when-cross-origin",
+  // Origin only: an old link in a path or a filter goes to no other request, new link tokens travel in the fragment, which no Referer carries, and the Turnstile frame may need the origin.
+  "referrer-policy": "strict-origin",
   "x-frame-options": "DENY",
 }
 

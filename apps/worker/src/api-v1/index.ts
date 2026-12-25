@@ -1134,9 +1134,23 @@ export function openApi(server: string): Record<string, unknown> {
   }
 }
 
+/** The viewer as published on npm (not jsDelivr's own minified copy, which may change), checked by its hash: it runs on
+ *  the origin of the workspace session, so the browser refuses any other content. A new version needs a new hash. */
+const DOCS_SCRIPT = "https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.25.0/dist/browser/standalone.js"
+const DOCS_SCRIPT_HASH = "sha384-aYYa3Qxeo6+Z48D3AmUywxDcZRSrJHutGAgpJiBtkiofix52Px1F0p8tFptEbnNX"
+
 /** Scalar API reference (self-hosted HTML that loads the pinned Scalar script from its CDN). */
 function docsPage(): Response {
   const html = `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>GeraiExpress Partner API</title><meta name="robots" content="noindex"></head>
-<body><script id="api-reference" data-url="/api/v1/openapi.json"></script><script src="https://cdn.jsdelivr.net/npm/@scalar/api-reference@1.25.0"></script></body></html>`
-  return new Response(html, { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", "content-security-policy": "default-src 'self'; script-src 'self' https://cdn.jsdelivr.net 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net data:; img-src 'self' data:; connect-src 'self'" } })
+<body><script id="api-reference" data-url="/api/v1/openapi.json"></script><script src="${DOCS_SCRIPT}" integrity="${DOCS_SCRIPT_HASH}" crossorigin="anonymous"></script></body></html>`
+  return new Response(html, {
+    headers: {
+      "content-type": "text/html; charset=utf-8",
+      "cache-control": "public, max-age=300",
+      "content-security-policy": `default-src 'self'; script-src ${DOCS_SCRIPT}; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; font-src https://cdn.jsdelivr.net data:; img-src 'self' data:; connect-src 'self'; object-src 'none'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'`,
+      "x-frame-options": "DENY",
+      "x-content-type-options": "nosniff",
+      "referrer-policy": "no-referrer",
+    },
+  })
 }

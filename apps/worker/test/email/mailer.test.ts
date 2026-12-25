@@ -172,8 +172,8 @@ describe("Indonesian templates (snapshot)", () => {
   const legal = { legalName: null, supportEmail: null }
   const cases = [
     ["signup_otp", { code: "482915" }],
-    ["password_reset", { link: "https://app.geraiexpress.com/atur-sandi/tok" }],
-    ["kasir_invite", { link: "https://app.geraiexpress.com/undangan/tok", outletName: "Berkah Jaya", inviterName: "Bu Ani" }],
+    ["password_reset", { link: "https://app.geraiexpress.com/atur-sandi#tok" }],
+    ["kasir_invite", { link: "https://app.geraiexpress.com/undangan#tok", outletName: "Berkah Jaya", inviterName: "Bu Ani" }],
     ["email_change_otp", { code: "112233" }],
     ["application_status", { outletName: "Berkah Jaya", decision: "approved", link: "https://app.geraiexpress.com/masuk" }],
     ["login_code", { code: "48291507", when: "25 Des 2026, 10.05 WIB", device: "Chrome di Windows" }],
@@ -211,6 +211,6 @@ describe("Indonesian templates (snapshot)", () => {
   })
   it("refuses links outside geraiexpress hosts and escapes HTML", () => {
     expect(() => renderTemplate("password_reset", { link: "https://evil.example/x" }, legal)).toThrow()
-    expect(renderTemplate("kasir_invite", { link: "https://app.geraiexpress.com/undangan/t", outletName: "<b>X</b>", inviterName: "A" }, legal).html).toContain("&lt;b&gt;X&lt;/b&gt;")
+    expect(renderTemplate("kasir_invite", { link: "https://app.geraiexpress.com/undangan#t", outletName: "<b>X</b>", inviterName: "A" }, legal).html).toContain("&lt;b&gt;X&lt;/b&gt;")
   })
 })

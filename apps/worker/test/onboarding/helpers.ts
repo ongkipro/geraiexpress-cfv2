@@ -32,9 +32,10 @@ export async function adminSession() {
   const login = await exports.default.fetch(`${OWNER}/api/owner/auth/login`, { method: "POST", headers: h, body: JSON.stringify({ email: "sa-onb@contoh.test", password: "admin-kuat-123", turnstileToken: "ok" }) })
   const cookie = (login.headers.get("set-cookie") ?? "").split(";")[0]!
   const { secret } = ((await (await exports.default.fetch(`${OWNER}/api/owner/auth/totp/enrol`, { method: "POST", headers: { ...h, cookie }, body: "{}" })).json()) as { data: { secret: string } }).data
-  await exports.default.fetch(`${OWNER}/api/owner/auth/totp/verify`, { method: "POST", headers: { ...h, cookie }, body: JSON.stringify({ code: await hotp(secret, stepAt(Date.now())) }) })
-  adminCookie = cookie
-  return cookie
+  const verified = await exports.default.fetch(`${OWNER}/api/owner/auth/totp/verify`, { method: "POST", headers: { ...h, cookie }, body: JSON.stringify({ code: await hotp(secret, stepAt(Date.now())) }) })
+  // The second factor gives the session a new token (SEC-A06).
+  adminCookie = (verified.headers.get("set-cookie") ?? "").split(";")[0]!
+  return adminCookie
 }
 
 export const appPost = (path: string, cookie: string, b: unknown) => exports.default.fetch(`${APP}/api/app${path}`, { method: "POST", headers: { "content-type": "application/json", origin: APP, cookie }, body: JSON.stringify(b) })

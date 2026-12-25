@@ -377,7 +377,7 @@ export function LocationPinPicker({
               src={tileUrl(zoom, t.tx, t.ty)}
               alt=""
               draggable={false}
-              referrerPolicy="no-referrer-when-downgrade"
+              referrerPolicy="strict-origin"
               onError={(e) => {
                 e.currentTarget.style.opacity = "0"
               }}

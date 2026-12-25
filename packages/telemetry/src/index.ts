@@ -29,12 +29,12 @@ const SENSITIVE_KEY = /(pass(word)?|secret|token|api[_-]?key|apikey|authorizatio
 const VALUE_RULES: [RegExp, string][] = [
   // Mengantar Public API key in the URL path (ARCHITECTURE §4.1).
   [/(\/api\/public\/)(?!\{API_KEY\})[^/?#\s"']+/g, "$1{API_KEY}"],
-  // Single-use tokens in paths: password reset, invitation, webhook path token (spec 01 §2.7).
-  [/(\/(?:atur-sandi|undangan|webhooks\/mengantar)\/)[^/?#\s"']+/g, "$1[REDACTED]"],
+  // Single-use tokens in paths or fragments: password reset, invitation, webhook path token (spec 01 §2.7).
+  [/(\/(?:atur-sandi|undangan|auth\/invitations|webhooks\/mengantar)[/#])[^/?#\s"']+/g, "$1[REDACTED]"],
   // Sensitive query parameters.
-  [/([?&](?:token|code|otp|secret|api_key|apikey|key|signature|sig)=)[^&#\s"']+/gi, "$1[REDACTED]"],
+  [/([?&](?:token|code|kode|otp|secret|api_key|apikey|key|signature|sig)=)[^&#\s"']+/gi, "$1[REDACTED]"],
   // Session cookies and cookie headers.
-  [/\b((?:__Host-)?(?:dev_)?ge_(?:app|owner))=[^;\s"',]+/g, "$1=[REDACTED]"],
+  [/\b((?:__Host-)?(?:dev_)?ge_(?:app|owner)(?:_device)?)=[^;\s"',]+/g, "$1=[REDACTED]"],
   [/\b((?:set-)?cookie)\s*:\s*[^\n"]+/gi, "$1: [REDACTED]"],
   // Bearer/Basic credentials, JWTs, GeraiExpress API keys.
   [/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, "$1 [REDACTED]"],

@@ -146,8 +146,36 @@ test("lupa kata sandi: minta, email, tautan, sandi baru, sesi lama berakhir, tau
   await expect(page.getByText(`sudah dikirim ke ${email}`)).toBeVisible()
   const { link } = await lastMail(request, email, "password_reset")
 
+  // The token leaves the address bar and is in no request address or `Referer` (SEC-A02).
+  const token = link!.split("/atur-sandi#")[1]!
+  expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/)
+  const leaks: string[] = []
+  page.on("request", (q) => {
+    if (q.url().split("#")[0]!.includes(token) || (q.headers().referer ?? "") !== "") leaks.push(q.url())
+  })
   await page.goto(link!)
   await comfortable(page, "/atur-sandi", isPhone(info))
+  expect(page.url()).toBe(`${APP}/atur-sandi`)
+  // Nothing is stored: after a reload the link in the email is opened again.
+  await page.reload()
+  await expect(page.getByRole("alert")).toContainText("Buka lagi tautan dari email Anda.")
+  await comfortable(page, "/atur-sandi muat ulang", isPhone(info))
+  await page.screenshot({ path: info.outputPath("atur-sandi-muat-ulang.png") })
+  // In the same tab the browser changes only the fragment.
+  await page.goto(link!)
+  await expect(page.getByLabel("Kata sandi baru", { exact: true })).toBeVisible()
+  expect(page.url()).toBe(`${APP}/atur-sandi`)
+  // Neither the history nor the browser's storage keeps the token once the router has settled.
+  await page.waitForTimeout(500)
+  const kept = await page.evaluate(() => JSON.stringify([location.href, history.state, { ...sessionStorage }, { ...localStorage }]))
+  expect(kept).not.toContain(token)
+  // A link sent before the change has the token in the path.
+  await page.goto(`${APP}/atur-sandi/${token}`)
+  await expect(page.getByLabel("Kata sandi baru", { exact: true })).toBeVisible()
+  expect(page.url()).toBe(`${APP}/atur-sandi`)
+  leaks.length = 0
+  await page.goto(`${APP}/masuk`)
+  await page.goto(link!)
   const next = page.getByLabel("Kata sandi baru", { exact: true })
   const again = page.getByLabel("Ulangi kata sandi baru")
   const save = page.getByRole("button", { name: "Simpan" })
@@ -162,6 +190,7 @@ test("lupa kata sandi: minta, email, tautan, sandi baru, sesi lama berakhir, tau
   await again.fill("sandi-baru-e2e-2")
   await save.click()
   await expect(page.getByText("Kata sandi sudah diganti. Semua perangkat sudah dikeluarkan dari akun.")).toBeVisible()
+  expect(leaks).toEqual([])
   expect(await signedIn(page)).toBe(401) // this browser as well
   await page.getByRole("link", { name: "Masuk", exact: true }).click()
   await page.getByLabel("Email").fill(email)
@@ -170,7 +199,7 @@ test("lupa kata sandi: minta, email, tautan, sandi baru, sesi lama berakhir, tau
   await expect(page.getByRole("heading", { name: "Status Pendaftaran" })).toBeVisible()
 
   // A used link, and one the server does not know (an expired one gets the same answer), offer only a new link.
-  for (const dead of [link!, `${APP}/atur-sandi/${"x".repeat(43)}`]) {
+  for (const dead of [link!, `${APP}/atur-sandi#${"x".repeat(43)}`]) {
     await page.goto(dead)
     await next.fill("sandi-baru-e2e-3")
     await again.fill("sandi-baru-e2e-3")
