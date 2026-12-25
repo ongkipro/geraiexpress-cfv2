@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { paramsOf, periodFromParams, rangeLabel, resolvePreset, type Period } from "@gx/domain/period"
-import { ArrowLeftRightIcon, BanIcon, BanknoteIcon, CircleCheckIcon, DownloadIcon, PackageIcon, RefreshCwIcon, ScaleIcon, ShieldCheckIcon, StoreIcon, TrendingUpIcon, Undo2Icon, UsersIcon, WalletIcon } from "lucide-react"
+import { ArrowLeftRightIcon, BanIcon, BanknoteIcon, ChevronDownIcon, CircleCheckIcon, DownloadIcon, PackageIcon, RefreshCwIcon, ScaleIcon, ShieldCheckIcon, StoreIcon, TrendingUpIcon, Undo2Icon, UsersIcon, WalletIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
 import { CalloutAlert, MetricCard, MetricGrid, SectionCard, StatusBadge, TabStrip } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../components/admin/pagination"
@@ -9,6 +9,7 @@ import { PeriodFilter } from "../../components/period-filter/period-filter"
 import { Button } from "../../components/ui/button"
 import { Field, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
+import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select"
 import { Separator } from "../../components/ui/separator"
 import { api, ApiError } from "../../lib/api"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
@@ -32,7 +33,8 @@ interface Summary {
   cash_profit_idr: number
   lastSync: { at: number | null; status: string | null; error: string | null }
 }
-interface Mutation { invoice_id: string; inv_number: string | null; type_label: string; status: string | null; status_label: string; amount_idr: number | null; balance_amount_idr: number | null; provider_created_at: number | null; link_state: string; slugs: string | null }
+interface Mutation { invoice_id: string; inv_number: string | null; type: string; type_label: string; settled: boolean; order_count: number; slug_count: number; status: string | null; status_label: string; amount_idr: number | null; balance_amount_idr: number | null; provider_created_at: number | null; link_state: string; slugs: string[] }
+interface Line { idx: number; slug: string | null; awb_number: string | null; cod_amount_idr: number | null; estimated_special_price_idr: number | null; amount_idr: number | null }
 interface Profit { slug: string; issued_at: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; quote_drift: number }
 interface Paged<T> { items: T[]; total: number; page: number; pageSize: number; totalPages: number }
 interface Sum { count: number; idr: number }
@@ -51,6 +53,16 @@ const TABS = [
   { id: "cadangan", label: "Cadangan Retur" },
   { id: "selisih", label: "Selisih" },
 ] as const
+/** `?jenis=` of Mutasi Mengantar (`JENIS` in `finance/lists.ts`). */
+const JENIS = [
+  { value: "semua", label: "Semua" },
+  { value: "cod", label: "COD cair" },
+  { value: "pembayaran", label: "Pembayaran" },
+  { value: "topup", label: "Top-up" },
+  { value: "pengembalian", label: "Pengembalian" },
+  { value: "penarikan", label: "Penarikan" },
+  { value: "lainnya", label: "Lainnya" },
+]
 type Tab = (typeof TABS)[number]["id"]
 /** Tabs whose figures follow the chosen period; the others show the current state. */
 const PERIOD_TABS = new Set<Tab>(["ringkasan", "mutasi", "laba", "aktivitas"])
@@ -67,15 +79,16 @@ const LIST_LIMIT = 100
 /** The CSV stops here (`CSV_MAX_ROWS` in `finance/lists.ts`); the page says so before the download. */
 const CSV_MAX_ROWS = 5000
 
-type Search = { tab?: Tab; periode?: string; dari?: string; sampai?: string; page?: number | string }
+type Search = { tab?: Tab; periode?: string; dari?: string; sampai?: string; jenis?: string; page?: number | string }
 
-/** One period-bound answer. While another period or page loads, `data` is the previous answer and `stale` is true. */
-function usePeriodData<T>(path: string, fallback: string) {
+/** One period-bound answer. While another period or page loads, `data` is the previous answer (of `from`) and `stale` is true. */
+function usePeriodData<T>(path: string | null, fallback: string) {
   const [got, setGot] = useState<{ path: string; data: T } | null>(null)
   const [failed, setFailed] = useState<{ path: string; message: string } | null>(null)
   const gen = useRef(0)
   const load = useCallback(() => {
     const mine = ++gen.current
+    if (path === null) return
     api<T>(path)
       .then((data) => {
         if (mine !== gen.current) return
@@ -91,7 +104,7 @@ function usePeriodData<T>(path: string, fallback: string) {
     const g = gen
     return () => { g.current++ }
   }, [load])
-  return { data: got?.data ?? null, stale: got !== null && got.path !== path, error: failed?.path === path ? failed.message : null, load }
+  return { data: got?.data ?? null, from: got?.path ?? null, stale: got !== null && got.path !== path, error: failed !== null && failed.path === path ? failed.message : null, load }
 }
 
 export function KeuanganPage() {
@@ -108,6 +121,7 @@ export function KeuanganPage() {
   const [syncing, setSyncing] = useState(false)
   // A finished sync may have added rows: the open list is read again.
   const [syncs, setSyncs] = useState(0)
+  const jenis = JENIS.some((j) => j.value === search.jenis) ? search.jenis! : "semua"
   const go = (p: Partial<Search>) => void navigate({ to: "/keuangan", search: { ...search, page: undefined, ...p } as never })
   const list = { qs: periodQs, page, onPage: (n: number) => go({ page: n === 1 ? undefined : n }), periodLabel: rangeLabel(period, true) }
   const tabHref = (id: Tab) => {
@@ -181,7 +195,16 @@ export function KeuanganPage() {
         }))}
       />
       {/* One instance on every period tab, so switching tabs never tears down an open period list. */}
-      {PERIOD_TABS.has(tab) ? <div className="flex min-w-0"><PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} /></div> : null}
+      {PERIOD_TABS.has(tab) ? <div className="flex min-w-0 flex-wrap items-center gap-2"><PeriodFilter value={period} onChange={(p: Period) => go({ periode: undefined, dari: undefined, sampai: undefined, ...paramsOf(p) })} />
+        {tab === "mutasi" ? (
+          <Select items={JENIS} value={jenis} onValueChange={(v) => go({ jenis: v && v !== "semua" ? v : undefined })}>
+            <SelectTrigger aria-label="Jenis mutasi" className="w-full sm:w-44"><SelectValue /></SelectTrigger>
+            <SelectContent>
+              <SelectGroup>{JENIS.map((j) => <SelectItem key={j.value} value={j.value}>{j.label}</SelectItem>)}</SelectGroup>
+            </SelectContent>
+          </Select>
+        ) : null}
+      </div> : null}
       {tab === "ringkasan" ? (
         <SectionCard id="laba" icon={TrendingUpIcon} title="Ringkasan laba" description={`${rangeLabel(period, true)} · dua angka laba tidak pernah dijumlahkan`}>
           <div className="grid gap-5 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
@@ -193,7 +216,7 @@ export function KeuanganPage() {
           </div>
         </SectionCard>
       ) : null}
-      {tab === "mutasi" ? <Mutations key={syncs} {...list} /> : null}
+      {tab === "mutasi" ? <Mutations key={syncs} {...list} jenis={jenis} /> : null}
       {tab === "laba" ? <Profits key={syncs} {...list} /> : null}
       {tab === "aktivitas" ? <ActivityView {...list} /> : null}
       {tab === "cadangan" ? <ReserveList rows={d.reserve} /> : null}
@@ -217,50 +240,123 @@ const fade = (stale: boolean) => (stale ? "opacity-60 transition-opacity" : "")
 const signed = (v: number | null) => (v === null ? "—" : `${v > 0 ? "+" : ""}${rp(v)}`)
 
 /** CSV of the whole period; past the row limit it says how much is missing before the download. */
-function CsvButton({ kind, qs, total }: { kind: "mutasi" | "laba"; qs: string; total: number }) {
+function CsvButton({ kind, qs, total, label = "Ekspor CSV" }: { kind: "mutasi" | "laba" | "rincian"; qs: string; total: number; label?: string }) {
   if (!total) return null
-  return <AnchorButton variant="outline" href={`/api/app/finance-export.csv?kind=${kind}&${qs}`}><DownloadIcon aria-hidden data-icon="inline-start" /> Ekspor CSV</AnchorButton>
+  return <AnchorButton variant="outline" href={`/api/app/finance-export.csv?kind=${kind}&${qs}`}><DownloadIcon aria-hidden data-icon="inline-start" /> {label}</AnchorButton>
 }
-function CsvCut({ total }: { total: number }) {
+function CsvCut({ total, file = "CSV" }: { total: number; file?: string }) {
   if (total <= CSV_MAX_ROWS) return null
   const n = (v: number) => v.toLocaleString("id-ID")
-  return <CalloutAlert title="CSV akan terpotong">Periode ini berisi {n(total)} baris, sedangkan satu CSV memuat {n(CSV_MAX_ROWS)} baris terbaru. Pilih periode yang lebih pendek agar semua baris ikut.</CalloutAlert>
+  return <CalloutAlert title={`${file} akan terpotong`}>Periode ini berisi {n(total)} baris, sedangkan satu CSV memuat {n(CSV_MAX_ROWS)} baris terbaru. Pilih periode yang lebih pendek agar semua baris ikut.</CalloutAlert>
 }
 
-function Mutations({ qs, page, onPage, periodLabel }: ListProps) {
-  const { data: d, stale, error, load } = usePeriodData<Paged<Mutation>>(`/finance/rows?kind=mutasi&${qs}&page=${page}`, "Mutasi tidak dapat dimuat.")
+/** Money that has not moved the balance (waiting, expired, failed) is muted: no plus and no green. */
+const Amount = ({ v, settled }: { v: number | null; settled: boolean }) =>
+  settled ? <span className={(v ?? 0) > 0 ? "font-medium text-safe" : "font-medium"}>{signed(v)}</span> : <span className="text-muted-foreground">{v === null ? "—" : rp(v)}</span>
+/** Only these two are final without effect; a waiting mutation may still move the balance. */
+const noEffect = (m: Mutation) => m.status === "statusExpired" || m.status === "statusFailed"
+const invs = (m: Mutation) => (m.slugs.length ? `INV ${m.slugs.map((s) => s.toUpperCase()).join(", ")}${m.slug_count > m.slugs.length ? ` +${m.slug_count - m.slugs.length} lainnya` : ""}` : null)
+
+function Mutations({ qs: periodQs, page, onPage, periodLabel, jenis }: ListProps & { jenis: string }) {
+  const qs = jenis === "semua" ? periodQs : `${periodQs}&jenis=${jenis}`
+  const { data: d, stale, error, load } = usePeriodData<Paged<Mutation> & { orderLines: number }>(`/finance/rows?kind=mutasi&${qs}&page=${page}`, "Mutasi tidak dapat dimuat.")
+  // One open row, read once here: the table and the phone list show the same answer.
+  const [open, setOpen] = useState<{ id: string; page: number } | null>(null)
+  const openPath = open ? `/finance/mutasi/${encodeURIComponent(open.id)}?page=` : null
+  const lines = usePeriodData<Paged<Line>>(open ? `${openPath}${open.page}` : null, "Rincian belum bisa dimuat.")
   if (error) return <ErrorState message={error} onRetry={load} />
   if (!d) return <LoadingState label="Memuat mutasi" rows={5} />
   const unmatched = (m: Mutation) => m.link_state === "unlinked" || m.link_state === "partial"
+  // A top-up or a withdrawal has no orders behind it.
+  const toggle = (m: Mutation) =>
+    m.order_count || !["typeAddBalance", "typeWithdraw"].includes(m.type) ? (
+      <button
+        type="button"
+        aria-expanded={open?.id === m.invoice_id}
+        aria-label={`Rincian ${m.inv_number ?? m.invoice_id}${m.order_count ? ` (${m.order_count} kiriman)` : ""}`}
+        onClick={() => setOpen(open?.id === m.invoice_id ? null : { id: m.invoice_id, page: 1 })}
+        className="inline-flex min-h-11 w-fit items-center gap-1 font-medium text-primary underline-offset-4 hover:underline md:min-h-6"
+      >
+        Rincian{m.order_count ? ` (${m.order_count.toLocaleString("id-ID")} kiriman)` : ""} <ChevronDownIcon aria-hidden className={`size-4 ${open?.id === m.invoice_id ? "rotate-180" : ""}`} />
+      </button>
+    ) : null
   return (
     <div className={`flex min-w-0 flex-col gap-4 ${fade(stale)}`} aria-busy={stale}>
       <CsvCut total={d.total} />
-      <SectionCard id="mutasi" icon={ArrowLeftRightIcon} title="Mutasi Mengantar" description="Mutasi saldo dari Mengantar, terbaru di atas" action={<CsvButton kind="mutasi" qs={qs} total={d.total} />} flush>
+      <CsvCut total={d.orderLines} file="CSV rincian" />
+      <SectionCard
+        id="mutasi"
+        icon={ArrowLeftRightIcon}
+        title="Mutasi Mengantar"
+        description="Mutasi saldo dari Mengantar, terbaru di atas"
+        action={<div className="flex flex-wrap gap-2"><CsvButton kind="mutasi" qs={qs} total={d.total} /><CsvButton kind="rincian" qs={qs} total={d.orderLines} label="Ekspor Rincian" /></div>}
+        flush
+      >
         <DataTableShell
           bare
           caption="Mutasi saldo Mengantar"
           rows={d.items}
           rowKey={(m) => m.invoice_id}
-          empty={<EmptyState icon={ArrowLeftRightIcon} title="Tidak ada mutasi" body={`Belum ada mutasi tersinkron pada ${periodLabel}. Pilih periode lain atau tekan Sinkronkan Sekarang.`} />}
+          expanded={(m) =>
+            open?.id === m.invoice_id ? (
+              <MutationLines name={m.inv_number ?? m.invoice_id} settled={m.settled} data={lines.from?.startsWith(openPath!) ? lines.data : null} stale={lines.stale} error={lines.error} onRetry={lines.load} onPage={(n) => setOpen({ id: m.invoice_id, page: n })} />
+            ) : null
+          }
+          empty={<EmptyState icon={ArrowLeftRightIcon} title="Tidak ada mutasi" body={jenis === "semua" ? `Belum ada mutasi tersinkron pada ${periodLabel}. Pilih periode lain atau tekan Sinkronkan Sekarang.` : `Tidak ada mutasi jenis ini pada ${periodLabel}. Pilih jenis atau periode lain.`} />}
           footer={<PageNav page={d.page} totalPages={d.totalPages} total={d.total} pageSize={d.pageSize} onPageChange={onPage} itemLabel="mutasi" loading={stale} />}
           columns={[
             { key: "waktu", header: "Waktu", cell: (m) => <span className="tabular-nums">{when(m.provider_created_at)}</span> },
             { key: "jenis", header: "Jenis", cell: (m) => <span className="font-medium">{m.type_label}</span> },
-            { key: "ref", header: "Referensi", cell: (m) => <span className="tabular-nums">{m.inv_number ?? m.invoice_id}{m.slugs ? <span className="block max-w-56 text-xs whitespace-normal text-muted-foreground">INV {m.slugs.toUpperCase()}</span> : null}</span> },
-            { key: "status", header: "Status", cell: (m) => <StatusBadge tone={unmatched(m) ? "warn" : m.status === "statusCleared" || !m.status ? "safe" : m.status === "statusFailed" ? "danger" : "muted"}>{unmatched(m) ? "Belum cocok semua" : m.status_label}</StatusBadge> },
-            { key: "jumlah", header: "Jumlah", align: "right", cell: (m) => <span className={(m.amount_idr ?? 0) > 0 ? "font-medium text-safe" : "font-medium"}>{signed(m.amount_idr)}</span> },
+            { key: "ref", header: "Referensi", cell: (m) => <span className="tabular-nums">{m.inv_number ?? m.invoice_id}{invs(m) ? <span className="block max-w-56 text-xs whitespace-normal text-muted-foreground">{invs(m)}</span> : null}<span className="block text-xs">{toggle(m)}</span></span> },
+            { key: "status", header: "Status", cell: (m) => <><StatusBadge tone={m.status === "statusFailed" ? "danger" : !m.settled ? "muted" : unmatched(m) ? "warn" : "safe"}>{m.settled && unmatched(m) ? "Belum cocok semua" : m.status_label}</StatusBadge>{noEffect(m) ? <span className="mt-1 block text-xs text-muted-foreground">tidak mengubah saldo</span> : null}</> },
+            { key: "jumlah", header: "Jumlah", align: "right", cell: (m) => <Amount v={m.amount_idr} settled={m.settled} /> },
             { key: "saldo", header: "Saldo", align: "right", wide: true, cell: (m) => (m.balance_amount_idr === null ? "—" : rp(m.balance_amount_idr)) },
           ]}
           mobile={(m) => (
             <div className="flex flex-col gap-1 text-base md:text-sm">
-              <span className="flex justify-between gap-2"><span className="font-medium">{m.type_label}</span><span className={`tabular-nums ${(m.amount_idr ?? 0) > 0 ? "font-medium text-safe" : "font-medium"}`}>{signed(m.amount_idr)}</span></span>
-              <span className="text-muted-foreground tabular-nums">{when(m.provider_created_at)} · {m.inv_number ?? m.invoice_id}{m.slugs ? ` · INV ${m.slugs.toUpperCase()}` : ""}</span>
-              {m.status && m.status !== "statusCleared" ? <span className={m.status === "statusFailed" ? "font-medium text-danger" : "text-muted-foreground"}>Status: {m.status_label}</span> : null}
-              <span className="text-muted-foreground tabular-nums">Saldo {m.balance_amount_idr === null ? "—" : rp(m.balance_amount_idr)}{unmatched(m) ? " · belum cocok semua" : ""}</span>
+              <span className="flex justify-between gap-2"><span className="font-medium">{m.type_label}</span><span className="tabular-nums"><Amount v={m.amount_idr} settled={m.settled} /></span></span>
+              <span className="text-muted-foreground tabular-nums">{when(m.provider_created_at)} · {m.inv_number ?? m.invoice_id}{invs(m) ? ` · ${invs(m)}` : ""}</span>
+              {!m.settled ? <span className={m.status === "statusFailed" ? "font-medium text-danger" : "text-muted-foreground"}>Status: {m.status_label}{noEffect(m) ? " · tidak mengubah saldo" : ""}</span> : null}
+              <span className="text-muted-foreground tabular-nums">Saldo {m.balance_amount_idr === null ? "—" : rp(m.balance_amount_idr)}{m.settled && unmatched(m) ? " · belum cocok semua" : ""}</span>
+              {toggle(m)}
             </div>
           )}
         />
       </SectionCard>
+    </div>
+  )
+}
+
+/** The orders behind one mutation, opened under its row. `Jumlah` adds up to a COD payout. */
+function MutationLines({ name, settled, data: d, stale, error, onRetry, onPage }: { name: string; settled: boolean; data: Paged<Line> | null; stale: boolean; error: string | null; onRetry: () => void; onPage: (n: number) => void }) {
+  if (error) return <div className="p-4"><ErrorState message={error} onRetry={onRetry} /></div>
+  if (!d) return <div className="p-4"><LoadingState label="Memuat rincian" rows={2} /></div>
+  if (!d.total) return <p className="px-4 py-3 text-base text-muted-foreground md:px-5 md:text-sm">Mengantar tidak mengirim rincian untuk mutasi ini.</p>
+  const inv = (x: Line, phone?: boolean) => (x.slug ? <InvLink slug={x.slug} phone={phone} /> : <span className="text-muted-foreground">Tidak cocok dengan INV</span>)
+  const money = (v: number | null) => (v === null ? "—" : rp(v))
+  return (
+    <div className={fade(stale)} aria-busy={stale}>
+      <DataTableShell
+        bare
+        caption={`Rincian ${name}`}
+        rows={d.items}
+        rowKey={(x) => String(x.idx)}
+        footer={d.totalPages > 1 ? <PageNav page={d.page} totalPages={d.totalPages} total={d.total} pageSize={d.pageSize} onPageChange={onPage} itemLabel="kiriman" loading={stale} /> : null}
+        columns={[
+          { key: "inv", header: "INV", cell: (x) => inv(x) },
+          { key: "resi", header: "Resi", cell: (x) => <span className="tabular-nums">{x.awb_number ?? "—"}</span> },
+          { key: "cod", header: "Nilai COD", align: "right", cell: (x) => money(x.cod_amount_idr) },
+          { key: "potongan", header: "Potongan Mengantar", align: "right", cell: (x) => money(x.estimated_special_price_idr) },
+          { key: "jumlah", header: "Jumlah", align: "right", cell: (x) => <Amount v={x.amount_idr} settled={settled} /> },
+        ]}
+        mobile={(x) => (
+          <div className="flex flex-col gap-1 text-base">
+            <span className="flex items-center justify-between gap-2">{inv(x, true)}<span className="tabular-nums"><Amount v={x.amount_idr} settled={settled} /></span></span>
+            <span className="text-muted-foreground tabular-nums">Resi {x.awb_number ?? "—"}</span>
+            <span className="text-muted-foreground tabular-nums">Nilai COD {money(x.cod_amount_idr)} · Potongan Mengantar {money(x.estimated_special_price_idr)}</span>
+          </div>
+        )}
+      />
     </div>
   )
 }
