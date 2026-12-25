@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from "react"
+import { lazy, Suspense, useRef, useState, type FormEvent } from "react"
+import { CalendarIcon } from "lucide-react"
 import { Button } from "@shared/components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@shared/components/ui/field"
 import { Input } from "@shared/components/ui/input"
@@ -6,8 +7,12 @@ import { toast } from "@shared/components/ui/sonner"
 import { Textarea } from "@shared/components/ui/textarea"
 import { ErrorBlock, formatDate, LoadingBlock, Section } from "../../components/page"
 import { api, ApiError } from "../../lib/api"
+import { dayLong, isDay, wibDay } from "../../lib/period"
 import { stepUp } from "../../lib/step-up"
 import { useApi } from "../../lib/use-api"
+
+// The calendar library is loaded only when a date is chosen.
+const DayCalendar = lazy(() => import("@shared/components/period-filter/inline-calendar").then((m) => ({ default: m.DayCalendar })))
 
 const PROFILE_LABEL: Record<string, string> = {
   legal_name: "Nama badan usaha",
@@ -70,7 +75,11 @@ function ProfileForm({ data, onSaved }: { data: { fields: Record<string, string 
           {Object.keys(PROFILE_LABEL).map((k) => (
             <Field key={k} data-invalid={errors[k] ? true : undefined}>
               <FieldLabel htmlFor={`lp-${k}`}>{PROFILE_LABEL[k]}</FieldLabel>
-              <Input id={`lp-${k}`} type={k === "akta_date" ? "date" : "text"} value={v[k] ?? ""} onChange={(e) => setV({ ...v, [k]: e.target.value })} maxLength={300} aria-invalid={errors[k] ? true : undefined} />
+              {k === "akta_date" ? (
+                <DateField id={`lp-${k}`} value={v[k] ?? ""} onChange={(day) => setV({ ...v, [k]: day })} />
+              ) : (
+                <Input id={`lp-${k}`} value={v[k] ?? ""} onChange={(e) => setV({ ...v, [k]: e.target.value })} maxLength={300} aria-invalid={errors[k] ? true : undefined} />
+              )}
               {errors[k] ? <FieldError>{errors[k]}</FieldError> : null}
             </Field>
           ))}
@@ -91,5 +100,30 @@ function ProfileForm({ data, onSaved }: { data: { fields: Record<string, string 
         {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-sm font-medium ${msg.tone === "safe" ? "text-emerald-700" : "text-rose-700"}`}>{msg.text}</p> : null}
       </form>
     </Section>
+  )
+}
+
+/** A past date, chosen in the shared Calendar that unfolds under the field; the value stays `YYYY-MM-DD` or empty. */
+function DateField({ id, value, onChange }: { id: string; value: string; onChange: (day: string) => void }) {
+  const [open, setOpen] = useState(false)
+  const [today] = useState(() => wibDay(Date.now()))
+  const field = useRef<HTMLButtonElement>(null)
+  // The calendar unmounts with the choice: focus returns to the field, whose text is the chosen day.
+  const set = (day: string) => {
+    onChange(day)
+    setOpen(false)
+    field.current?.focus()
+  }
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      <div className="flex gap-2">
+        <Button ref={field} id={id} type="button" variant="outline" aria-expanded={open} aria-describedby={`${id}-nilai`} onClick={() => setOpen(!open)} className="h-11 min-w-0 flex-1 justify-between px-3 text-base font-normal md:h-9 md:text-sm">
+          <span id={`${id}-nilai`} className={`truncate tabular-nums ${value ? "" : "text-muted-foreground"}`}>{isDay(value) ? dayLong(value) : value || "Belum diisi"}</span>
+          <CalendarIcon aria-hidden />
+        </Button>
+        {value ? <Button type="button" variant="ghost" className="h-11 md:h-9" onClick={() => set("")}>Kosongkan</Button> : null}
+      </div>
+      {open ? <Suspense fallback={<LoadingBlock />}><DayCalendar value={isDay(value) ? value : null} min="1980-01-01" max={today} onPick={set} /></Suspense> : null}
+    </div>
   )
 }
