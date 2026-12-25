@@ -248,6 +248,12 @@ describe("Cek email seseorang", () => {
     expect(seen.at(-1)).toBe(429)
   })
 
+  it("an address or number typed in the reason does not reach the audit log", async () => {
+    const admin = await adminSession()
+    expect((await ownerPost("/sistem/email/cari", admin, { email: WHO, reason: `cek ${WHO} nomor 081234567890` })).status).toBe(200)
+    expect((await audits("email.lookup")).map((r) => r.reason)).toEqual(["cek [EMAIL] nomor 08xx-xxxx-7890"])
+  })
+
   it("bounces and expired mails count as lost, one withdrawn for a newer mail does not; Ringkasan shows the same number", async () => {
     const admin = await adminSession()
     await mail("m1", "failed", "E_RENDER")

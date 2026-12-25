@@ -37,10 +37,10 @@ async function body(c: OwnerCtx): Promise<Record<string, unknown>> {
   }
 }
 
-/** `0812-xxxx-7890`; anything too short to keep four digits hidden is hidden whole. */
-const maskPhone = (raw: unknown): string => {
+/** `0812-xxxx-7890`; at least four digits stay hidden, so a shorter number shows only its last four, or nothing. */
+export const maskPhone = (raw: unknown): string => {
   const p = typeof raw === "string" ? raw.replace(/[\s-]/g, "") : ""
-  return p.length >= 10 ? `${p.slice(0, 4)}-xxxx-${p.slice(-4)}` : p ? "xxxx" : ""
+  return p.length >= 8 ? `${p.length >= 12 ? p.slice(0, 4) : "xxxx"}-xxxx-${p.slice(-4)}` : p ? "xxxx" : ""
 }
 
 const RETURN_RATE_DAYS = 30

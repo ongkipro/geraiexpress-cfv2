@@ -1,5 +1,6 @@
 // `Email 7 hari` (spec 12 §7): which mails fail, why one person got none, and releasing a bounced address. The outbox is
 // read by `to_email_hash` only; no answer or audit row holds an address, a code or a link.
+import { redactString } from "@gx/telemetry"
 import { auditStatement, requireReason, type OwnerCtx } from "../../api/owner"
 import { clear, hit } from "../../auth/throttle"
 import { emailHash, normalizeEmail } from "../../email/outbox"
@@ -33,10 +34,11 @@ export async function emailSummary(db: D1Database, now: number) {
   return { items: rows.results }
 }
 
+/** The reason is free text: an address or number typed there is redacted before it reaches the audit log. */
 async function readAddress(c: OwnerCtx, b: Record<string, unknown>): Promise<{ hash: string; reason: string }> {
   const email = typeof b.email === "string" ? normalizeEmail(b.email) : ""
   if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new AppError(422, "INVALID_EMAIL", "Isi email yang valid.", { email: "Isi email yang valid." })
-  return { hash: await emailHash(c.env.AUTH_SESSION_PEPPER, email), reason: requireReason(b.reason) }
+  return { hash: await emailHash(c.env.AUTH_SESSION_PEPPER, email), reason: redactString(requireReason(b.reason)) }
 }
 /** Enough to match two audit rows about one address, too short to be a lookup key. */
 const prefix = (hash: string) => hash.slice(0, 12)

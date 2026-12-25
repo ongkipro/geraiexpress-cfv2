@@ -4,7 +4,9 @@ import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { ConsoleHealth } from "../../src/do/gerai-vault"
+import { maskPhone } from "../../src/admin/gerai/routes"
 import { geraiConditions, troubles, type Condition } from "../../src/admin/monitor/conditions"
+import { DEMO_TENANT_ID } from "../../src/demo/constants"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
 import { ROUTES } from "../../src/api/registry"
@@ -55,12 +57,15 @@ describe("GET /pengawasan/kondisi", () => {
       for (const [id, status, due] of [["k1", "draft", at + 48 * HOUR], ["k2", "draft", at + 240 * HOUR], ["k3", "draft", at - HOUR], ["k4", "submitted", at + 48 * HOUR]] as const)
         s.storage.sql.exec("INSERT INTO shipment_claims (id, tenant_id, shipment_slug, kind, status, deadline_at, note, created_by, created_at, updated_at) VALUES (?, ?, ?, 'rusak', ?, ?, 'catatan klaim rahasia', 'u1', 1, 1)", id, g.tenantId, id, status, due)
     })
+    // The demo gerai is in no list, also when it is active.
+    await env.DB.prepare("INSERT OR IGNORE INTO tenants (id, slug, name, status, created_at, updated_at) VALUES (?, 'demo-kondisi', 'Demo', 'active', 1, 1)").bind(DEMO_TENANT_ID).run()
     const admin = await adminSession()
     const r = await ownerGet("/pengawasan/kondisi", admin)
     expect(r.status).toBe(200)
     const text = await r.text()
     expect(text).not.toMatch(/catatan klaim|KEY-/)
     const d = (JSON.parse(text) as { data: { items: Condition[]; checkedAt: number } }).data
+    expect(d.items.map((x) => x.name)).not.toContain("Demo")
     const c = d.items.find((x) => x.slug === "kondisisatu")!
     expect(Object.keys(c.health!).sort()).toEqual(Object.keys(fine).sort())
     expect(c.health).toMatchObject({ connected: true, financeOkAt: null, ticketsReadAt: null, claimsDue: 1 })
@@ -76,6 +81,10 @@ describe("GET /pengawasan/kondisi", () => {
 })
 
 describe("Pemilik gerai", () => {
+  it("a masked number always hides at least four digits", () => {
+    expect(["0812-3456-7890", "0812345678", "08123456789", "0812345", "", null].map(maskPhone)).toEqual(["0812-xxxx-7890", "xxxx-xxxx-5678", "xxxx-xxxx-6789", "xxxx", "", ""])
+  })
+
   it("phones are masked in the detail; the contact needs a recent TOTP and is recorded", async () => {
     const s = await submit("kontaksatu", "kontaksatu.seller@contoh.test")
     const admin = await adminSession()
