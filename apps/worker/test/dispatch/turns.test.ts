@@ -199,3 +199,77 @@ describe("a refused cancel that shows the order paid", () => {
     expect(mockSeller.payUnpaidCalls).toBe(0)
   })
 })
+
+describe("a seller Mengantar restricted", () => {
+  const restrict = (t: T, state = "provider_restricted") => sql(t, "UPDATE mengantar_connections SET onboarding_state = ?", state)
+
+  it("its stored key starts no order, payment, quote, balance read or finance sync", async () => {
+    const t = await checkoutGerai("batasbaru")
+    const draft = await readyInv(t)
+    const waiting = await held(t)
+    await env.DB.prepare("INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, seller_id, external_user_id, updated_at) VALUES (?1, 'sandbox', 'connected', 's', ?1, 1)").bind(t.tenantId).run()
+    await restrict(t)
+    mockLog.length = 0
+    const access = { status: 409, code: "KEY_REJECTED", message: expect.stringContaining("Pengaturan › Mengantar") }
+    expect(await answer(post(`/shipments/${draft}/dispatch`, t.cookie, {}))).toMatchObject(access)
+    expect(await pay(t, waiting)).toMatchObject(access)
+    expect(await answer(post("/quotes", t.cookie, { destinationAreaId: DEST, weightGram: 1000, mode: "none" }))).toMatchObject({ code: "SELLER_RESTRICTED" })
+    expect(await t.vault.refreshBalance(t.tenantId)).toMatchObject({ ok: true, value: { balance_note: expect.stringContaining("dibatasi") } })
+    expect(await t.vault.receiverScore(t.tenantId, "085712348821")).toEqual({ ok: true, value: { state: "unavailable" } })
+    // The cron still asks for this gerai because its D1 copy is behind: the sync levels that copy.
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected' WHERE tenant_id = ?").bind(t.tenantId).run()
+    await consumeFinanceBatch({ queue: "gx-mengantar-finance-sync", messages: [{ body: { tenant_id: t.tenantId, trigger: "cron" }, ack: () => undefined, retry: () => expect.unreachable() }] } as unknown as MessageBatch<FinanceMessage>, env)
+    expect(await env.DB.prepare("SELECT onboarding_state FROM tenant_onboarding WHERE tenant_id = ?").bind(t.tenantId).first("onboarding_state")).toBe("provider_restricted")
+    // All that was sent: the held order read back.
+    expect(mockLog.map((c) => `${c.method} ${c.path}`)).toEqual(["GET /order"])
+    expect(await ship(t, draft)).toMatchObject({ dispatch_state: "draft" })
+
+    // A payment Mengantar accepted earlier still brings its AWB.
+    Object.assign(orderOf(waiting), { isPaid: true, cnote_no: "JT9999000557", status: "PENDING PICKUP" })
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { pages: 0, recovery: { paid: 0 } } })
+    expect(await ship(t, waiting)).toMatchObject({ dispatch_state: "issued", awb_number: "JT9999000557" })
+
+    await restrict(t, "connected")
+    expect(await answer(post(`/shipments/${draft}/dispatch`, t.cookie, {}))).toMatchObject({ state: "issued" })
+  })
+
+  it("a restriction that lands while an issue is being prepared sends no order", async () => {
+    const t = await checkoutGerai("batastengah")
+    const slug = await readyInv(t)
+    let go!: () => void
+    mockFaults.addressGate = new Promise<void>((r) => (go = r))
+    const issuing = answer(post(`/shipments/${slug}/dispatch`, t.cookie, {}))
+    await vi.waitFor(() => expect(mockLog.some((c) => c.path === "/address")).toBe(true), { timeout: 5_000 })
+    await restrict(t)
+    go()
+    expect(await issuing).toMatchObject({ status: 409, code: "KEY_REJECTED" })
+    expect(mockSeller.createCalls).toBe(0)
+  })
+
+  it("parcels already at Mengantar are still read, polled and cancelled; an unknown issue is read back but never sent again", async () => {
+    const t = await checkoutGerai("batasjalan")
+    const issue = async () => {
+      const slug = await readyInv(t)
+      expect(await answer(post(`/shipments/${slug}/dispatch`, t.cookie, {}))).toMatchObject({ state: "issued" })
+      return slug
+    }
+    const [a, b] = [await issue(), await issue()]
+    const lost = await readyInv(t)
+    mockFaults.order = "timeout_before_create"
+    mockFaults.readBack = "timeout"
+    await post(`/shipments/${lost}/dispatch`, t.cookie, {})
+    expect(await ship(t, lost)).toMatchObject({ dispatch_state: "reconciliation_needed" })
+    const created = mockSeller.createCalls
+    await restrict(t)
+    expect(await t.vault.syncShipmentStatus(t.tenantId, a)).toMatchObject({ ok: true, value: { synced: true } })
+    expect(((await (await appGet(`/track?q=${a}`, t.cookie)).json()) as { ok: boolean }).ok).toBe(true)
+    expect(await t.vault.pollStatus(t.tenantId)).toMatchObject({ ok: true, value: { polled: 2, failed: 0 } })
+    expect(await ship(t, lost)).toMatchObject({ dispatch_state: "reconciliation_needed" })
+    expect(mockSeller.createCalls).toBe(created)
+    expect(await cancel(t, b)).toMatchObject({ state: "cancelled" })
+    // Reconnected: the same request settles it.
+    await restrict(t, "connected")
+    await t.vault.pollStatus(t.tenantId)
+    expect(await ship(t, lost)).toMatchObject({ dispatch_state: "issued" })
+  })
+})

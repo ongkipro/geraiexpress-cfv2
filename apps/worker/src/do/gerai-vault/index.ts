@@ -360,6 +360,12 @@ function accessRefusal(err: unknown): { code: AccessCode; message: string } | nu
   if (err instanceof MengantarError && err.status === 403 && (err.code === "IP_NOT_ALLOWED" || /^forbidden\.?$|\bip\b.{0,40}(not allowed|blocked)/i.test(err.message.trim()))) return { code: "ACCESS_BLOCKED", message: ACCESS_COPY.ACCESS_BLOCKED }
   return null
 }
+/** The refusal of `keyForDispatch` as the answer of an issue or a payment. */
+const keyRefusal = (code: "KEY_ROTATING" | "NO_KEY" | "KEY_REJECTED"): DispatchError => ({
+  status: 409,
+  code,
+  message: code === "KEY_REJECTED" ? ACCESS_COPY.KEY_REJECTED : code === "KEY_ROTATING" ? "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." : "Gerai belum terhubung ke Mengantar.",
+})
 /** Account-wide or passing refusals: a Paket Massal row that got one is sent again later, so it keeps its cap reservation. */
 const RESUMABLE = ["KEY_REJECTED", "ACCESS_BLOCKED", "PROVIDER_BUSY"]
 
@@ -566,7 +572,19 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: viewOf(readConnection(this.ctx.storage.sql)) }
   }
 
-  /** Decrypts the seller key for a server-side Mengantar call; never returned through a public API. */
+  /**
+   * Mengantar restricted the seller (deactivated, or its key switched off). A stored key may still be accepted there, but
+   * it starts nothing new until the reconnect: no order, payment, quote, balance or finance sync. What concerns parcels
+   * already at Mengantar goes on: status, read-backs, cancel and tickets.
+   */
+  private restricted(): boolean {
+    return readConnection(this.ctx.storage.sql)?.onboarding_state === "provider_restricted"
+  }
+
+  /**
+   * Decrypts the seller key for a server-side Mengantar call; never returned through a public API. It answers for a
+   * restricted seller too: a caller that starts something new asks `restricted()` first.
+   */
   protected async sellerKey(tenantId: string): Promise<{ key: string; version: number } | null> {
     const row = readConnection(this.ctx.storage.sql)
     // Rotation fence (ADR-0004 §5): no Mengantar call with a key that may be replaced right now.
@@ -599,6 +617,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return { synced_balance_idr: b.idr, balance_at: b.at, balance_note: note }
     }
     if (recent(this.knownBalance().at)) return view(null)
+    if (this.restricted()) return view("Saldo belum bisa dibaca karena akun Mengantar gerai ini sedang dibatasi.")
     const failed = () => kv.get<{ at: number; note: string }>("balance_read_failed")
     if (!recent(failed()?.at)) {
       this.balanceTry ??= this.readBalance(tenantId).finally(() => (this.balanceTry = null))
@@ -704,7 +723,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       r.state === "ok" ? { state: "ok", grade: r.grade, approximate: r.approximate === 1, averageRate: r.average_rate_x10 === null ? null : r.average_rate_x10 / 10, total: r.total, delivered: r.delivered, rts: r.rts, fetchedAt: r.fetched_at } : { state: r.state }
     const cached = sql.exec<ReceiverScoreCacheRow>("SELECT * FROM receiver_score_cache WHERE phone = ? AND fetched_at > ?", phone, now - RECEIVER_SCORE_TTL_MS).toArray()[0]
     if (cached) return { ok: true, value: view(cached) }
-    const key = await this.sellerKey(tenantId)
+    const key = this.restricted() ? null : await this.sellerKey(tenantId)
     if (!key) return { ok: true, value: { state: "unavailable" } }
     let row: ReceiverScoreCacheRow
     try {
@@ -1106,6 +1125,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   ): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR"; message?: string }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
+    if (this.restricted()) return { ok: false, refused: "KEY_REJECTED" }
     const key = await this.sellerKey(tenantId)
     if (!key) return { ok: false, refused: "NO_KEY" }
     let rates: Record<string, CourierRate>
@@ -1426,7 +1446,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   ): Promise<IssueResult> {
     const sql = this.ctx.storage.sql
     const key = await this.keyForDispatch(tenantId)
-    if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: key.refused === "KEY_ROTATING" ? "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." : "Gerai belum terhubung ke Mengantar." } }
+    if (!key.ok) return { ok: false, error: keyRefusal(key.refused) }
     const pickup = await this.pickupFor(tenantId, ready.q, key.key, now)
     if (!pickup.ok) return { ok: false, error: pickup.error }
     const attempt = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM dispatch_journal WHERE slug = ? AND op = 'create_order'", slug).one().n + 1
@@ -1453,6 +1473,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
     // The lookups above can take a minute: a gerai suspended meanwhile sends no order, and nothing is journaled.
     if (await this.suspended(tenantId)) return { ok: false, error: { status: 403, code: "TENANT_SUSPENDED", message: "Gerai ini sedang dibekukan. Kiriman belum diterbitkan." } }
+    if (this.restricted()) return { ok: false, error: keyRefusal("KEY_REJECTED") }
     {
       const claim = this.ctx.storage.transactionSync((): ReturnType<typeof claimPreset> | { ok: false; status: number; code: string; message: string } => {
         // Re-checked at journal time: the INV is still the draft bound to the quote that built this payload.
@@ -1605,7 +1626,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const cur = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; mask_preset: string | null; sender_contact_id: string | null; true_recipient_json: string | null }) | null
     if (!cur) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
     if (cur.dispatch_state !== "reconciliation_needed") return { ok: true, value: { state: cur.dispatch_state, awb: cur.awb_number } }
-    const key = await this.keyForDispatch(tenantId)
+    const key = await this.keyForDispatch(tenantId, true)
     if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
     const q = latestQuote(sql, slug)
     const pending = { ok: false as const, error: { status: 503, code: "RECONCILIATION_PENDING", message: "Status kiriman belum pasti. Sistem akan memeriksa lagi; jangan buat ulang kiriman ini." } }
@@ -1621,8 +1642,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return pending
     }
     if (!found && journal?.request_json && now - journal.created_at < 23 * 3600_000) {
-      // The resend may create the order: not for a suspended gerai (TASK-770). It stays unknown and is read back again.
-      if (await this.suspended(tenantId).catch(() => true)) return pending
+      // The resend may create the order: not for a suspended gerai (TASK-770) or a restricted seller. It stays unknown and
+      // is read back again.
+      if ((await this.suspended(tenantId).catch(() => true)) || this.restricted()) return pending
       const again = await resendCreate(client, journal.idempotency_key, journal.request_json)
       if (again === "pending") return pending
       if (again !== "refused") found = again
@@ -1698,8 +1720,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const busy = this.takeTurn("pay", s.mengantar_batch_object_id)
     if (busy) return { ok: false, error: busy }
     try {
-      const key = await this.keyForDispatch(tenantId)
-      if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
+      // After an unresolved attempt the batch is only read back, which a restricted seller's key may still do.
+      const key = await this.keyForDispatch(tenantId, unresolvedBatchPay(sql, s.mengantar_batch_object_id))
+      if (!key.ok) return { ok: false, error: keyRefusal(key.refused) }
       // Any unresolved attempt for ANY INV of this batch (pay-unpaid settles the whole batch) → read back, never pay.
       const unresolved = unresolvedBatchPay(sql, s.mengantar_batch_object_id)
       // At most 50 characters (Mengantar's key limit): `gx-pay-` + a UUID.
@@ -1722,10 +1745,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
             )
             .toArray()[0]?.k ?? idem)
       // An API key pays the whole held batch: every held INV of it counts once against its daily cap.
-      const capped = this.ctx.storage.transactionSync((): "cap" | "reserved" | "already" | "moved" | "key" | null => {
+      const capped = this.ctx.storage.transactionSync((): "cap" | "reserved" | "already" | "moved" | "KEY_ROTATING" | "KEY_REJECTED" | null => {
         // The key lookup yields: pay only what still waits, with the key that is still the current one.
         if (!this.stillHeld(slug)) return "moved"
-        if (!this.keyVersionCurrent(key.version)) return "key"
+        if (!this.keyVersionCurrent(key.version)) return "KEY_ROTATING"
+        if (!unresolved && this.restricted()) return "KEY_REJECTED"
         let r: "cap" | "reserved" | "already" | null = null
         if (apiSpend) {
           const held = sql.exec<{ slug: string }>("SELECT slug FROM shipments WHERE mengantar_batch_object_id = ? AND dispatch_state = 'provider_unpaid_hold'", s.mengantar_batch_object_id).toArray()
@@ -1737,7 +1761,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       })
       if (capped === "cap") return { ok: false, error: CAP_REACHED }
       if (capped === "moved") return { ok: false, error: { status: 409, code: "NOT_UNPAID_HOLD", message: "Kiriman ini tidak menunggu saldo." } }
-      if (capped === "key") return { ok: false, error: { status: 409, code: "KEY_ROTATING", message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
+      if (capped === "KEY_ROTATING" || capped === "KEY_REJECTED") return { ok: false, error: keyRefusal(capped) }
       return await this.payUnpaidFenced(tenantId, slug, actorId, s, publicClient(this.env, key.key, tenantId), idem, unresolved, providerKey)
     } finally {
       this.dispatching.delete(`pay:${s.mengantar_batch_object_id}`)
@@ -1939,7 +1963,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return { ok: true, value: { state: "cancelled" } }
     }
     if (!this.allowRate("cancel", 20, now)) return { ok: false, error: { status: 429, code: "CANCEL_RATE_LIMITED", message: "Terlalu banyak pembatalan dalam semenit. Coba lagi sebentar lagi." } }
-    const key = await this.keyForDispatch(tenantId)
+    const key = await this.keyForDispatch(tenantId, true)
     if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
     const client = publicClient(this.env, key.key, tenantId)
     const idem = `gx-cancel-${slug}-${now}`
@@ -2304,8 +2328,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const sql = this.ctx.storage.sql
     const key = await this.sellerKey(tenantId)
     const result: FinanceRun = { trigger, pages: 0, rows: 0, newRows: 0, linked: 0, unlinked: 0, balance: null, gaps: 0, capped: false, error: null }
-    if (!key) {
+    if (!key || this.restricted()) {
       result.error = "NO_KEY"
+      // Restricted: only what is already paid or held is read back. Asked for although restricted, the D1 copy may be
+      // behind, and `healRejectedKey` levels it without a call.
+      if (key) {
+        result.keyRejected = true
+        result.recovery = await this.recoverUnpaid(tenantId, Date.now())
+      }
       return result
     }
     sql.exec("UPDATE finance_sync_state SET running_since = ?, last_run_at = ?, last_trigger = ? WHERE id = 1", now, now, trigger)
@@ -2449,7 +2479,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async recoverUnpaid(tenantId: string, now: number = Date.now()): Promise<{ resolved: number; paid: number; skipped: number }> {
     const sql = this.ctx.storage.sql
     const out = { resolved: 0, paid: 0, skipped: 0 }
-    const key = await this.keyForDispatch(tenantId)
+    const key = await this.keyForDispatch(tenantId, true)
     if (!key.ok) return out
     const client = publicClient(this.env, key.key, tenantId)
     // 1. Crash between call and record: the journal says in_flight/unknown; the order itself says whether it was paid.
@@ -2596,8 +2626,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
         out.skipped++
         continue
       }
-      // No automatic payment for a suspended gerai (TASK-770); an unreadable status waits for the next sync.
-      if (await this.suspended(tenantId).catch(() => true)) break
+      // No automatic payment for a restricted seller or a suspended gerai (TASK-770); an unreadable status waits for the next sync.
+      if (this.restricted() || (await this.suspended(tenantId).catch(() => true))) break
       const r = await this.payUnpaid(tenantId, b.slug, "system", Date.now())
       if (r.ok) {
         out.paid++
@@ -4374,11 +4404,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /**
    * Dispatch fence for feature code (TASK-304): the key and version to use for one Mengantar call, or a refusal while
-   * a rotation is unresolved. Callers re-check with `keyVersionCurrent` before recording the outcome.
+   * a rotation is unresolved. Callers re-check with `keyVersionCurrent` before recording the outcome. `forExisting`: the
+   * call only reads or cancels an order Mengantar already has, which a restricted seller may still do.
    */
-  protected async keyForDispatch(tenantId: string): Promise<{ ok: true; key: string; version: number } | { ok: false; refused: "KEY_ROTATING" | "NO_KEY" }> {
+  protected async keyForDispatch(tenantId: string, forExisting = false): Promise<{ ok: true; key: string; version: number } | { ok: false; refused: "KEY_ROTATING" | "NO_KEY" | "KEY_REJECTED" }> {
     const row = readConnection(this.ctx.storage.sql)
     if (!row?.encrypted_api_key) return { ok: false, refused: "NO_KEY" }
+    if (!forExisting && this.restricted()) return { ok: false, refused: "KEY_REJECTED" }
     if (row.rotation_state !== "idle") return { ok: false, refused: "KEY_ROTATING" }
     const k = await this.sellerKey(tenantId)
     return k ? { ok: true, key: k.key, version: k.version } : { ok: false, refused: "KEY_ROTATING" }
@@ -5297,8 +5329,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     let changed = 0
     let failed = 0
     const key = conn ? await this.sellerKey(tenantId) : null
-    // A suspended gerai's unknown issue waits for its reactivation: not a poll failure, and no reason to poll every minute.
-    const paused = unresolved.length > 0 && (await this.suspended(tenantId).catch(() => false))
+    // The unknown issue of a suspended gerai or a restricted seller waits until that ends: not a poll failure, and no
+    // reason to poll every minute.
+    const paused = unresolved.length > 0 && (this.restricted() || (await this.suspended(tenantId).catch(() => false)))
     if (key && unresolved.length > 0) {
       for (const u of unresolved) {
         if (this.dispatching.has(u.slug)) continue
