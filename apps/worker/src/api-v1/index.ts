@@ -377,6 +377,7 @@ const ExceptionsResponse = z.looseObject({
 const ReturnItem = z.looseObject({ slug, awb: z.string().nullable(), courier: z.string(), status: z.string(), condition: z.string().nullable(), intake_at: ms.nullable(), storage_deadline_at: ms.nullable(), handback_at: ms.nullable() })
 const ReturnsResponse = z.looseObject({ at_gerai: z.array(ReturnItem).describe("Waiting at the gerai for the sender"), returned_7d: z.array(ReturnItem), incoming: z.array(ReturnItem).describe("On the way back") })
 const count = z.number().int()
+const CASH_PROFIT = "Paid shipments settled by Mengantar, minus return shipping and weight adjustments it has already taken; can be negative. An approved claim is not added back."
 const AnalyticsResponse = z.looseObject({
   period: z.looseObject({ from: z.string().describe("WIB day"), to: z.string().describe("WIB day, included"), days: count }),
   kpi: z.looseObject({
@@ -390,9 +391,9 @@ const AnalyticsResponse = z.looseObject({
     unpaidCount: count,
     unpaidIdr: idr,
     estimated_margin_idr: idr,
-    cash_profit_idr: idr,
+    cash_profit_idr: idr.describe(CASH_PROFIT),
     cashProfitPending: count.describe("Paid shipments that Mengantar has not settled yet"),
-    cashProfitReturned: count.describe("Returned or lost COD parcels: no COD credit comes, so they are not in `cashProfitPending`"),
+    cashProfitReturned: count.describe("Returned or lost COD parcels: no COD credit comes and no return debit is synced, so they are not in `cashProfitPending`"),
     balance: z.looseObject({ synced_balance_idr: idr.nullable(), reserve_idr: idr, safe_balance_idr: idr.nullable(), syncedAt: ms.nullable() }),
   }),
   chart: z.array(z.looseObject({ bucket: z.string(), nonCod: count, cod: count })),
@@ -405,13 +406,13 @@ const SummaryResponse = z.looseObject({
   summary: z.looseObject({
     balance: idr.nullable().describe("Mengantar balance at the last sync; `null` = never synced"),
     safeBalance: idr.nullable().describe("`balance` minus `reserve`"),
-    reserve: idr,
+    reserve: idr.describe("Estimated return cost and weight adjustments that Mengantar has not debited yet"),
     codWaiting: z.looseObject({ count, amount: idr }),
     counterToday: z.looseObject({ tunai: idr, qris: idr, transfer: idr }),
     unpaidHold: z.looseObject({ count, amount: idr }),
     payableToSenders: idr,
     estimated_margin_idr: idr.describe("Within `profit_period`"),
-    cash_profit_idr: idr.describe("Within `profit_period`"),
+    cash_profit_idr: idr.describe(`Within \`profit_period\`. ${CASH_PROFIT}`),
     profit_period: z.looseObject({ from: z.string().describe("WIB day"), to: z.string().describe("WIB day, included"), days: count }),
     lastSync: z.looseObject({ at: ms.nullable(), status: z.string().nullable(), error: z.string().nullable() }),
   }),

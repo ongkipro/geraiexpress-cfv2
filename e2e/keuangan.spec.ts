@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, isPhone, lastMail, uniqueEmail } from "./helpers"
+import { APP, isPhone, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 
 // TASK-401: Keuangan — issue an INV, Mengantar mutations appear after `Sinkronkan Sekarang`, the INV is linked, an
 // unknown type lands in `Selisih`, a second tap within 30 s is refused politely.
@@ -198,4 +198,41 @@ test("Keuangan: utang COD, COD dibayar ke pengirim, COD retur, cetak ulang", asy
   await page.goto(`${APP}/`)
   if (!isPhone(info)) await expect(page.getByRole("region", { name: "Ringkasan periode" }).getByRole("link", { name: /^Laba Kas/ })).toContainText("1 COD retur atau hilang")
   await shot("beranda")
+})
+
+// MONEY-01, MONEY-09: the list names what Mengantar took off a Laba Kas, and a returned parcel that is back waits for
+// its return bill. Stubbed answers; the figures themselves are proven in test/finance/return-debits.test.ts.
+test("Keuangan: potongan pada Laba Kas dan cadangan paket yang sudah kembali", async ({ page }, info) => {
+  await stubWorkspace(page, "gerai_admin")
+  const at = Date.UTC(2026, 11, 20, 3)
+  const summary = { balance: 200_000, safeBalance: 164_500, reserve: 35_500, codWaiting: { count: 0, amount: 0 }, counterToday: { tunai: 0, qris: 0, transfer: 0 }, unpaidHold: { count: 0, amount: 0 }, payableToSenders: 0, estimated_margin_idr: 5_500, cash_profit_idr: -23_500, lastSync: { at, status: "ok", error: null } }
+  const reserve = [
+    { slug: "aaaaaa2", kind: "retur", status: "rts_at_gerai", amount_idr: 20_000 },
+    { slug: "aaaaaa3", kind: "retur", status: "rts_in_transit", amount_idr: 15_500 },
+  ]
+  const profit = (slug: string, cash: number | null, deductions: string[]) => ({ slug, issued_at: at, estimated_margin_idr: 5_500, cash_profit_idr: cash, cod_lost_label: null, deductions, quote_drift: 0 })
+  const items = [profit("aaaaaa2", -23_500, ["Dikurangi ongkir retur Rp 9.000", "Dikurangi penyesuaian berat Rp 20.000"]), profit("aaaaaa4", null, ["Rincian potongan Mengantar belum diketahui"])]
+  await page.route(/\/api\/app\/finance(\?|$)/, (r) => r.fulfill({ json: { ok: true, data: { summary, discrepancies: [], reserve, codPaidOutToday: null } } }))
+  await page.route("**/api/app/finance/rows?*", (r) => r.fulfill({ json: { ok: true, data: { items, total: 2, page: 1, pageSize: 20, totalPages: 1 } } }))
+  const main = page.getByRole("main")
+  const row = (slug: string) => main.locator(isPhone(info) ? "li" : "tbody tr").filter({ hasText: `INV ${slug.toUpperCase()}` })
+  const done = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    await page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
+  }
+  await page.goto(`${APP}/keuangan`)
+  await expect(main.getByText("Sudah lunas dan cocok dengan Mengantar, setelah ongkir retur dan penyesuaian")).toBeVisible()
+  await done("ringkasan-laba")
+  await main.getByRole("link", { name: "Laba per Kiriman" }).click()
+  await expect(row("aaaaaa2")).toContainText("-Rp 23.500")
+  await expect(row("aaaaaa2")).toContainText("Dikurangi ongkir retur Rp 9.000")
+  await expect(row("aaaaaa2")).toContainText("Dikurangi penyesuaian berat Rp 20.000")
+  await expect(row("aaaaaa4")).toContainText("menunggu")
+  await expect(row("aaaaaa4")).toContainText("Rincian potongan Mengantar belum diketahui")
+  await done("laba-potongan")
+  await main.getByRole("link", { name: "Cadangan Retur" }).click()
+  await expect(row("aaaaaa2")).toContainText("Menunggu tagihan ongkir retur dari Mengantar")
+  await expect(row("aaaaaa3")).toContainText("Retur (ongkir + perkiraan biaya retur)")
+  await expect(main.getByText(/paling lama 14 hari/)).toBeVisible()
+  await done("cadangan-kembali")
 })

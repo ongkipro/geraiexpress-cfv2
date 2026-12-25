@@ -247,11 +247,24 @@ information only (never booked).
   (a) `counter_payment_status IN ('paid','not_required')` **and** (b) the provider side is reconciled —
   `provider_reconciled_cost_idr IS NOT NULL` for `none`, `reconciled_provider_cod_credit_idr IS NOT NULL` for COD modes.
   Value: `none` → `counter_due_idr − provider_reconciled_cost_idr`, where `provider_reconciled_cost_idr` is the **total** Mengantar debit for that INV (shipping **plus** insurance, from `/invoices`); with the fixture and `I = 1.000`: `16.000 − 10.600 = 5.400`; COD → `(reconciled_provider_cod_credit_idr −
-  sender_cod_payable_idr) + K + S − V`. Provider reconciliation alone never implies that an unpaid counter customer has
+  sender_cod_payable_idr) + K + S − V`; in both cases **minus what Mengantar has already taken** (below). Provider reconciliation alone never implies that an unpaid counter customer has
   paid. Dashboards show `Estimasi Laba` and `Laba Kas` as **two separate numbers**, never summed.
-  An INV without a value waits for reconciliation (`cashProfitPending`), except a COD INV without a COD credit that is
-  returning, returned or lost: no credit comes, so it has its own count (`cashProfitReturned`) and reads
-  `Retur, COD tidak cair` or `Hilang, COD tidak cair`. The formula itself is the same for them.
+  - **Taken by Mengantar:** cleared return shipping (`reconciled_extra_adjustment_idr`) and cleared `penyesuaian` debits of
+    the INV, read from the invoice mirror, each invoice once, whether or not its `Selisih` row is closed. Example: 15.500
+    paid − 10.000 shipping − 9.000 return − 20.000 weight = `−23.500`. On an unpaid INV they wait for the payment. A debit
+    that is not cleared is in Saldo Aman (§4), never here.
+  - **One invoice, several INVs:** each INV takes its own order lines, only when every line names an order and has an
+    amount and the lines add up to the invoice. Otherwise the split is unknown and so is the Laba Kas of those INVs
+    (`NULL`, `Rincian potongan Mengantar belum diketahui`); it is never guessed.
+  - **Returned or lost COD with a return debit and no COD credit:** `K + S − V − sender_cod_paid_idr − debits`. The sender
+    paid only `K + S − V` at the counter and is owed nothing, because no COD came; a payout the owner made before the COD
+    arrived (`Bayar sebelum cair`) is money the counter no longer has.
+  - **An approved claim credit is not added back.** No owner decision covers it (open).
+  - An INV without a value waits for reconciliation (`cashProfitPending`), except a returning, returned or lost COD INV
+    with neither a COD credit nor a return debit: it has its own count (`cashProfitReturned`) and reads
+    `Retur, COD tidak cair` or `Hilang, COD tidak cair`.
+  - One SQL constant (`CASH_PROFIT_SQL`) gives the figure on Beranda, Keuangan, Laba per Kiriman, its CSV and API v1. The
+    list and the CSV name each deduction. `Estimasi Laba` does not change.
 
 ## 4. Non-Freezing Return Risk Reserve (`Saldo Aman`)
 
@@ -259,8 +272,9 @@ Instead of locking an outlet's entire balance when one parcel enters return:
 
 ```text
 Active_Return_Exposure_Idr  = SUM(publish_shipping_idr + estimated_courier_return_fee_idr)
-                              for shipments in ('rts_in_transit', 'undelivery_hold') not yet settled in /invoices,
-                              courier SPX excluded
+                              for shipments in ('rts_in_transit', 'undelivery_hold'), and for 14 days those in
+                              ('provider_returned', 'rts_at_gerai', 'rts_returned_to_sender'),
+                              without a cleared return debit in /invoices, courier SPX excluded
 
 Active_Dispute_Exposure_Idr = SUM(pending_weight_or_cordest_diff_idr)
                               for `penyesuaian` invoices Mengantar has not debited yet
@@ -270,13 +284,19 @@ Safe_Available_Balance_Idr  = Synced_Mengantar_Balance_Idr - (Active_Return_Expo
 
 Every Rupiah in `Active_Return_Exposure_Idr` links directly to its contributing `INV` slugs in `/keuangan`.
 
-**SPX returns reserve nothing**, COD and Non-COD, in both states. Mengantar bills SPX COD only when it is delivered (neither
+**A parcel that is back keeps its reserve** until the return debit is synced, at most 14 days. The days count from
+Mengantar's first `provider_returned` report, else from the intake at Meja Retur, so a return that is never charged does not
+hold balance forever. Without either time the reserve stays until the debit arrives. The row reads `Menunggu tagihan ongkir
+retur dari Mengantar`. The sync that brings the debit ends the reserve and lowers Laba Kas (§3.5) together.
+
+**SPX returns reserve nothing**, COD and Non-COD, in every state. Mengantar bills SPX COD only when it is delivered (neither
 outbound nor return shipping after an RTS), and refunds SPX Non-COD shipping by itself after the final RTS. Source: Mengantar
 help articles 14715380, 14715383 and 14715375, read 2026-12-25. Exception: Mengantar excludes fraudulent or unvalidated orders
 from this benefit; the app cannot tell those apart, so their shipping is not reserved. An SPX weight adjustment still counts.
 
-**An adjustment counts once.** It is reserved while its invoice is neither cleared, expired nor failed (no status counts as
-finished). Once cleared, the synced balance is already lower, so it leaves the reserve although its `Selisih` row stays open.
+**An adjustment counts once.** It is reserved while its invoice is neither cleared, expired nor failed (a missing status is
+unknown, so it stays reserved). Once cleared, the synced balance is already lower, so it leaves the reserve although its `Selisih` row stays open,
+and Laba Kas takes it (§3.5). An invoice over several INVs is reserved once: by part, or whole on one INV while the split is unknown.
 
 The reserve is advice about what to keep; Mengantar does not hold it back. The pre-flight before issuing (spec 09 §3.1)
 therefore compares the debit with the raw synced balance, never with `Safe_Available_Balance_Idr`.

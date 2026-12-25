@@ -12,7 +12,6 @@ import {
   formatIdr,
   isAssignedBpsAllowed,
   isQuoteDrift,
-  labaKasIdr,
   MoneyRuleError,
   nextVerificationState,
   observedBpsFromDiscount,
@@ -70,19 +69,6 @@ describe("insurance NULL vs 0", () => {
     const withZero = computeFlow("none", { ...FIX, I: 0 })
     expect(withNull.counterDueIdr).toBe(withZero.counterDueIdr)
     expect(FIX.I).toBeNull()
-  })
-  it("insured Non-COD Laba Kas (I = 1.000): 16.000 − 10.600 = 5.400", () => {
-    const f = computeFlow("none", { ...FIX, I: 1_000 })
-    expect(f.counterDueIdr).toBe(16_000)
-    expect(labaKasIdr({ mode: "none", counterPaymentStatus: "paid", counterDueIdr: f.counterDueIdr, providerReconciledCostIdr: 10_600, reconciledProviderCodCreditIdr: null, senderCodPayableIdr: 0, K: 3_000, S: 0, V: 0 })).toBe(5_400)
-  })
-  it("Laba Kas stays null until the counter is paid and the provider side is reconciled", () => {
-    const base = { mode: "none" as const, counterDueIdr: 15_000, reconciledProviderCodCreditIdr: null, senderCodPayableIdr: 0, K: 3_000, S: 0, V: 0 }
-    expect(labaKasIdr({ ...base, counterPaymentStatus: "unpaid", providerReconciledCostIdr: 9_600 })).toBeNull()
-    expect(labaKasIdr({ ...base, counterPaymentStatus: "paid", providerReconciledCostIdr: null })).toBeNull()
-    expect(labaKasIdr({ ...base, counterPaymentStatus: "not_required", providerReconciledCostIdr: 9_600 })).toBe(5_400)
-    const cod = computeFlow("buyer_bears_fee", FIX)
-    expect(labaKasIdr({ mode: "buyer_bears_fee", counterPaymentStatus: "paid", counterDueIdr: 3_000, providerReconciledCostIdr: null, reconciledProviderCodCreditIdr: cod.expectedProviderCodCreditIdr, senderCodPayableIdr: cod.senderCodPayableIdr, K: 3_000, S: 0, V: 0 })).toBe(5_400)
   })
 })
 

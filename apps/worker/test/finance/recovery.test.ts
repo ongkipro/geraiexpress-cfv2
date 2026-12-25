@@ -340,7 +340,7 @@ describe("Saldo Aman and pre-flight", () => {
     expect(debited.reserve).toEqual([])
   })
 
-  it("MONEY-02: pending adjustments of one INV are summed; a finished, unknown or unmatched one and an ordinary payment reserve nothing", async () => {
+  it("MONEY-02: pending adjustments of one INV are summed; one without a status too; a finished or unmatched one and an ordinary payment reserve nothing", async () => {
     const t = await checkoutGerai("amanadjstatus")
     await runInDurableObject(t.vault, (_i, st) => {
       const s = st.storage.sql
@@ -350,13 +350,14 @@ describe("Saldo Aman and pre-flight", () => {
       }
       row("tunggu", "statusPending", "aaaaaa2")
       row("proses", "statusProcessing", "aaaaaa2", { amount: -1_000 })
-      for (const [id, status] of [["cair", "statusCleared"], ["habis", "statusExpired"], ["gagal", "statusFailed"], ["kosong", null]] as const) row(id, status, "aaaaaa3")
+      for (const [id, status] of [["cair", "statusCleared"], ["habis", "statusExpired"], ["gagal", "statusFailed"]] as const) row(id, status, "aaaaaa3")
+      row("kosong", null, "aaaaaa2", { amount: -500 })
       row("lepas", "statusPending", null)
       row("biasa", "statusPending", "aaaaaa3", { d: "Payment for Non-COD batch X" })
       row("kembali", "statusPending", "aaaaaa3", { type: "typeRefund" })
       row("tanpanilai", "statusPending", "aaaaaa3", { amount: null })
     })
-    expect((await reserve(t.cookie)).reserve).toEqual([{ slug: "aaaaaa2", kind: "sengketa", status: "", amount_idr: 8_000 }])
+    expect((await reserve(t.cookie)).reserve).toEqual([{ slug: "aaaaaa2", kind: "sengketa", status: "", amount_idr: 8_500 }])
   })
 
   it("FACTS-08: an SPX return reserves nothing, COD or not, on its way back or held; other couriers and an SPX adjustment still do", async () => {

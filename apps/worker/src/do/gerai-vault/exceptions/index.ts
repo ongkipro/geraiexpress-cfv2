@@ -304,7 +304,8 @@ export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: S
     .slice(0, ROW_LIMIT)
   const tickets = ticketsOf(sql, rows.map((x) => x.s.slug))
   const out = rows.map(({ s, state: { claim, options } }): ExceptionRow => {
-    const adj = sql.exec<{ a: number | null }>("SELECT SUM(ABS(COALESCE(actual_idr, 0))) AS a FROM finance_discrepancies WHERE shipment_slug = ? AND kind = 'adjustment' AND resolved_at IS NULL", s.slug).one().a
+    // NULL when one amount is unknown (an invoice over several INVs without a split): never a sum that is too low.
+    const adj = sql.exec<{ a: number | null }>("SELECT CASE WHEN COUNT(actual_idr) = COUNT(*) THEN SUM(ABS(actual_idr)) END AS a FROM finance_discrepancies WHERE shipment_slug = ? AND kind = 'adjustment' AND resolved_at IS NULL", s.slug).one().a
     const mine = tickets.get(s.slug) ?? []
     // Only a failed-delivery entry: an older transit sentence would read as the reason.
     const note =

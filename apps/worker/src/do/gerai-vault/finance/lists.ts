@@ -2,6 +2,7 @@
 // in one owner CSV. Owner only (the API refuses Kasir). Unknown money stays NULL / an empty cell, never 0.
 import type { Period } from "@gx/domain/period"
 import { cell, ISSUED_WHERE, SENDER_COLUMNS, wib } from "../listing"
+import { ADJUSTMENT_DEBIT_SQL } from "./debits"
 import { KNOWN_TYPES, refundKind, signedAmountIdr, type RefundKind } from "./index"
 import { CASH_PROFIT_SQL, COD_LOST_SQL, COD_LOST_STATUS_SQL, PAYABLE_WHERE } from "./view"
 
@@ -24,9 +25,9 @@ export const isJenis = (v: string): v is Jenis => Object.hasOwn(JENIS, v)
 const typeClause = (j: Jenis) => (j === "lainnya" ? ` AND m.type NOT IN (${[...KNOWN_TYPES].map((t) => `'${t}'`).join(",")})` : JENIS[j] ? ` AND m.type = '${JENIS[j]}'` : "")
 
 type MutationSql = { invoice_id: string; inv_number: string | null; type: string; status: string | null; amount_idr: number | null; balance_amount_idr: number | null; provider_created_at: number | null; description: string | null; link_state: string; slugs: string | null; order_count: number }
-type ProfitSql = { slug: string; issued_at: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; cod_lost: string | null; quote_drift: number }
-/** `cod_lost_label`: why Laba Kas is not waiting; null when it is known or still waits. */
-type ProfitRow = Omit<ProfitSql, "cod_lost"> & { cod_lost_label: string | null }
+type ProfitSql = { slug: string; issued_at: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; return_debit_idr: number | null; adjustment_debit_idr: number | null; cod_lost: string | null; quote_drift: number }
+/** `cod_lost_label`: why Laba Kas is not waiting; null when it is known or still waits. `deductions`: what Mengantar took off it. */
+type ProfitRow = Omit<ProfitSql, "cod_lost" | "return_debit_idr" | "adjustment_debit_idr"> & { cod_lost_label: string | null; deductions: string[] }
 type MutationLabels = Omit<MutationSql, "description"> & { type_label: string; status_label: string; settled: boolean }
 /** `slugs`: the first three INVs of the mutation; `slug_count`: all of them. `order_count`: lines in `Rincian`. */
 export type MutationRow = Omit<MutationLabels, "slugs"> & { slugs: string[]; slug_count: number }
@@ -56,7 +57,7 @@ const SOURCE: Record<FinanceKind, { columns: string; from: string; order: string
     order: MUTATION_ORDER,
   },
   laba: {
-    columns: `s.slug, s.issued_at, q.estimated_margin_idr, ${CASH_PROFIT_SQL} AS cash_profit_idr, CASE WHEN ${COD_LOST_SQL} THEN s.status END AS cod_lost, s.quote_drift`,
+    columns: `s.slug, s.issued_at, q.estimated_margin_idr, ${CASH_PROFIT_SQL} AS cash_profit_idr, s.reconciled_extra_adjustment_idr AS return_debit_idr, ${ADJUSTMENT_DEBIT_SQL} AS adjustment_debit_idr, CASE WHEN ${COD_LOST_SQL} THEN s.status END AS cod_lost, s.quote_drift`,
     from: `FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
       WHERE ${ISSUED_WHERE} AND s.issued_at >= ?1 AND s.issued_at < ?2`,
     order: "s.issued_at DESC, s.slug DESC",
@@ -84,7 +85,17 @@ const labels = (m: { type: string; status: string | null; description: string | 
 })
 const mutationRow = ({ description, ...m }: MutationSql): MutationLabels => ({ ...m, ...labels({ ...m, description }) })
 
-const profitRow = ({ cod_lost, ...p }: ProfitSql): ProfitRow => ({ ...p, cod_lost_label: cod_lost === null ? null : cod_lost === "lost" ? "Hilang, COD tidak cair" : "Retur, COD tidak cair" })
+const profitRow = ({ cod_lost, return_debit_idr: back, adjustment_debit_idr: adjusted, ...p }: ProfitSql): ProfitRow => ({
+  ...p,
+  cod_lost_label: cod_lost === null ? null : cod_lost === "lost" ? "Hilang, COD tidak cair" : "Retur, COD tidak cair",
+  deductions:
+    // Mengantar took one amount for several INVs without saying how much for each.
+    adjusted === null
+      ? ["Rincian potongan Mengantar belum diketahui"]
+      : p.cash_profit_idr === null
+        ? []
+        : [back ? `Dikurangi ongkir retur Rp ${back.toLocaleString("id-ID")}` : "", adjusted ? `Dikurangi penyesuaian berat Rp ${adjusted.toLocaleString("id-ID")}` : ""].filter(Boolean),
+})
 
 /** `orderLines`: order lines of all these mutations, so the page can say before the download that `rincian` will be cut. */
 export function financeRows(sql: SqlStorage, kind: FinanceKind, r: Range, asked: number, jenis: Jenis = "semua"): Paged<FinanceRow> & { orderLines?: number } {
@@ -163,7 +174,7 @@ const CSV: Record<CsvKind, { head: string[]; lines: (sql: SqlStorage, r: Range, 
   laba: {
     head: ["INV", "Terbit (WIB)", "Estimasi Laba", "Laba Kas", "Status Laba Kas", "Catatan"],
     lines: (sql, r) =>
-      read<ProfitSql>(sql, "laba", r, CSV_MAX_ROWS + 1, 0).map(profitRow).map((p) => [inv(p.slug), time(p.issued_at), p.estimated_margin_idr, p.cash_profit_idr, p.cash_profit_idr === null ? (p.cod_lost_label ?? "Menunggu") : "Cocok dengan Mengantar", p.quote_drift ? "Berbeda dari perkiraan" : null]),
+      read<ProfitSql>(sql, "laba", r, CSV_MAX_ROWS + 1, 0).map(profitRow).map((p) => [inv(p.slug), time(p.issued_at), p.estimated_margin_idr, p.cash_profit_idr, p.cash_profit_idr === null ? (p.cod_lost_label ?? "Menunggu") : "Cocok dengan Mengantar", [...p.deductions, ...(p.quote_drift ? ["Berbeda dari perkiraan"] : [])].join("; ") || null]),
   },
 }
 

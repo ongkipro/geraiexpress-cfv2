@@ -164,8 +164,8 @@ describe("Mutasi: jenis and rincian (TARIF-09)", () => {
     await sync(t)
     const resi = async (id: string) => (await detail(t, id)).items.map((x) => [x.slug, x.awb_number])
     expect(await resi("nomor")).toEqual([[a.slug, a.awb]])
-    // Mengantar's own resi of the line stays, also where the adjustment is linked to one INV.
-    expect(await resi("sesuai")).toEqual([[a.slug, a.awb], [a.slug, b.awb]])
+    // Mengantar's own resi of the line stays, and each line belongs to the INV that carries it.
+    expect(await resi("sesuai")).toEqual([[a.slug, a.awb], [b.slug, b.awb]])
     expect(await resi("tanparesi")).toEqual([[c.slug, null]])
     expect((await csv(t, "rincian")).slice(1).map((l) => l.split(",")[5])).toEqual(["", a.awb, b.awb, a.awb])
   })
