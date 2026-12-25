@@ -1,4 +1,4 @@
-// TASK-207 discount & cashback matrix (PR-11, spec 02 §2.1, DEC-205/226/230/233).
+// TASK-207 discount rules (PR-11, spec 02 §2.1, DEC-205/226/230/233).
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
@@ -109,7 +109,7 @@ describe("editing rules (TOTP + reason + audit, band per courier)", () => {
     expect(r).toMatchObject({ assigned_bps: 2200, verification_state: "belum_diterapkan", check_step: 0 })
     const audit = await env.DB.prepare("SELECT reason, metadata_json FROM audit_logs WHERE action = 'pricing.rule_update' AND tenant_id = ?").bind(g.tenantId).first<{ reason: string; metadata_json: string }>()
     expect(audit!.reason).toBe("permintaan pemilik")
-    expect(JSON.parse(audit!.metadata_json)).toEqual({ from: { assignedBps: 2500, cashbackBps: 0 }, to: { assignedBps: 2200, cashbackBps: 0 } })
+    expect(JSON.parse(audit!.metadata_json)).toEqual({ from: { assignedBps: 2500 }, to: { assignedBps: 2200 } })
   })
 
   it("changing a courier's band needs no code change; two couriers with different bands", async () => {
@@ -427,6 +427,55 @@ describe("DEC-256 partner master schedule, margin split, and standard presets", 
   })
 })
 
+describe("DEC-325 one rule per courier: the ceiling follows the Mengantar discount", () => {
+  type Pol = { data: { couriers: Array<{ courierCode: string; band: unknown }> } }
+  const bandOf = async (admin: Awaited<ReturnType<typeof approved>>["admin"], code: string) =>
+    ((await (await ownerGet("/tarif/kebijakan", admin)).json()) as Pol).data.couriers.find((c) => c.courierCode === code)!.band
+
+  it("a lower Mengantar discount lowers the ceiling in the same save, keeps running rules, and says how many are above it", async () => {
+    const g = await approved("aturansatu")
+    const save = async (master: number) => {
+      const res = await ownerPost("/tarif/kebijakan/master/JNE", g.admin, { masterDiscountBps: master, extraPromoBps: 0, platformMarginBps: 500, reason: "revisi dari Mengantar" })
+      expect(res.status).toBe(200)
+      return ((await res.json()) as { data: { band: unknown; aboveTarget: number } }).data
+    }
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected' WHERE tenant_id = ?").bind(g.tenantId).run()
+    const row = async () =>
+      ((await (await ownerGet("/tarif/gerai", g.admin)).json()) as { data: { items: Array<{ id: string; margin_negatif: number; margin_kurang: number }> } }).data.items.find((x) => x.id === g.tenantId)!
+    expect(await row()).toMatchObject({ margin_negatif: 0, margin_kurang: 0 })
+    const lower = await save(2700)
+    expect(lower.band).toEqual({ defaultBps: 2200, minBps: 2000, maxBps: 2200 })
+    expect(lower.aboveTarget).toBeGreaterThanOrEqual(1)
+    expect(await bandOf(g.admin, "JNE")).toEqual({ defaultBps: 2200, minBps: 2000, maxBps: 2200 })
+    expect((await ruleOf(g.tenantId, "JNE"))!.assigned_bps).toBe(2500)
+    expect(await row()).toMatchObject({ margin_negatif: 0, margin_kurang: 1 })
+    expect((await ownerPost(`/tarif/gerai/${g.tenantId}/JNE`, g.admin, { assignedBps: 2300, reason: "di atas aturan baru" })).status).toBe(422)
+    // A gerai on its own Mengantar account carries no partner margin.
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'byok_connected' WHERE tenant_id = ?").bind(g.tenantId).run()
+    expect(await row()).toMatchObject({ margin_kurang: 0 })
+    await save(3000)
+  })
+
+  it("a new platform minimum moves the bands that follow their rule and leaves a hand-made one", async () => {
+    const g = await approved("aturanmin")
+    const platform = (minBps: number) => ownerPost("/tarif/kebijakan/platform", g.admin, { band: { minBps, defaultBps: 2500, maxBps: 2500 }, applySlaMinutes: 60, reason: "minimum baru" })
+    expect((await ownerPost("/tarif/kebijakan/kurir/JT", g.admin, { band: { defaultBps: 2400, minBps: 2000, maxBps: 2600 }, reason: "batas khusus JT" })).status).toBe(200)
+    expect((await platform(2200)).status).toBe(200)
+    expect(await bandOf(g.admin, "JNE")).toEqual({ defaultBps: 2500, minBps: 2200, maxBps: 2500 })
+    expect(await bandOf(g.admin, "pos")).toEqual({ defaultBps: 1000, minBps: 1000, maxBps: 1000 })
+    expect(await bandOf(g.admin, "JT")).toEqual({ defaultBps: 2400, minBps: 2000, maxBps: 2600 })
+    await platform(2000)
+    await ownerPost("/tarif/kebijakan/kurir/JT", g.admin, { band: null, reason: "kembali ke aturan" })
+  })
+
+  it("resetting a hand-made band returns to the courier's rule, never to a platform ceiling above what Mengantar gives", async () => {
+    const g = await approved("aturanpos")
+    expect((await ownerPost("/tarif/kebijakan/kurir/pos", g.admin, { band: { defaultBps: 1000, minBps: 1000, maxBps: 1200 }, reason: "batas khusus pos" })).status).toBe(200)
+    expect((await ownerPost("/tarif/kebijakan/kurir/pos", g.admin, { band: null, reason: "kembali ke aturan" })).status).toBe(200)
+    expect(await bandOf(g.admin, "pos")).toEqual({ defaultBps: 1000, minBps: 1000, maxBps: 1000 })
+  })
+})
+
 // KONSOL-01, KONSOL-02, KONSOL-04: why a discount differs, one request, one count, one alert.
 type ReqItem = { tenant_id: string; service_code: string; cause: string; service_class: string; observed_at: number | null; onboarding_state: string; seller_id: string | null; request_sent_at: number | null }
 type ReqList = { items: Array<ReqItem & consoleLib.ReqRow>; total: number; counts: consoleLib.CauseCounts; work: number }
@@ -650,7 +699,7 @@ describe("one alert per verifier run", () => {
       await runDiscountVerifier(e, now + 1)
       expect(await waiting(g.tenantId)).toBe(0)
       expect(sent).toHaveLength(2)
-      expect(sent[1]).toContain("3 diskon di 1 gerai lebih rendah dari yang diminta. Buka Tarif › Permintaan.")
+      expect(sent[1]).toContain("3 diskon di 1 gerai lebih rendah dari yang diminta. Buka Diskon Ongkir › Permintaan.")
       // Within 30 minutes of the last one: suppressed, so it is still owed, and sent after that.
       await drift(["lion"], 1000, now + 2)
       await runDiscountVerifier(e, now + 5 * 60_000)

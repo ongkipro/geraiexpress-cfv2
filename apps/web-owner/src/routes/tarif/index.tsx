@@ -31,7 +31,7 @@ export function TarifPage() {
               done={(d) => recheckAllText(d as Parameters<typeof recheckAllText>[0])}
             />
             <Button variant="outline" onClick={() => void navigate({ to: "/tarif", search: { tab: "kebijakan" } })}>
-              <SlidersHorizontalIcon aria-hidden /> Kebijakan &amp; Master
+              <SlidersHorizontalIcon aria-hidden /> Aturan Diskon
             </Button>
           </>
         ) : null}
@@ -48,10 +48,10 @@ export function TarifPage() {
       </PageHeader>
       <Tabs value={tab} onValueChange={(v) => void navigate({ to: "/tarif", search: v === "gerai" ? {} : { tab: v as "permintaan" | "kebijakan" } })} className="min-w-0">
         <div className="-mx-4 overflow-x-auto px-4 [scrollbar-width:none] md:mx-0 md:px-0">
-          <TabsList aria-label="Bagian tarif" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">
-            <TabsTrigger value="gerai">Diskon Gerai</TabsTrigger>
+          <TabsList aria-label="Bagian diskon ongkir" className="w-max max-w-none min-w-full flex-nowrap md:min-w-0">
+            <TabsTrigger value="gerai">Diskon per Gerai</TabsTrigger>
             <TabsTrigger value="permintaan">Permintaan</TabsTrigger>
-            <TabsTrigger value="kebijakan">Kebijakan Diskon</TabsTrigger>
+            <TabsTrigger value="kebijakan">Aturan Diskon</TabsTrigger>
           </TabsList>
         </div>
       </Tabs>

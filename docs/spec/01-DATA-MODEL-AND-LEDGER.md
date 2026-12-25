@@ -5,7 +5,7 @@
 | Store | Tables |
 |---|---|
 | **D1 `DB` — control plane** | `users`, `sessions`, `email_otps`, `super_admins`, `tenants`, `tenant_members`, `tenant_hostnames` (spec 11), `tenant_api_keys`, `tenant_discount_rules` (*`courier_code`, `service_code`, `assigned_bps`, `cashback_bps`, `effective_from`, `apply_channel` (`mengantar_team \| partner_api`), `requested_at`, `applied_at`, `verified_at`, `verification_state` (`belum_diterapkan \| sesuai \| selisih`), `observed_bps`*), `platform_pricing_policy` (*singleton: `default_discount_bps` `2000`, `min_discount_bps` `2000`, `max_discount_bps` `3000`, `apply_sla_minutes` `60`*), `courier_discount_policy` (*per `courier_code`: `default_discount_bps`, `min_discount_bps`, `max_discount_bps`; missing row → platform values*), `courier_service_catalog` (*DEC-238 limits as data: `min_cod_idr`, `max_cod_idr`, `min_goods_value_idr`, `max_goods_value_idr`, `max_weight_gram`, `dg_supported`, `booking_eco` (J&T ECO = `courier: "JT"` + `eco: true`); `SAPLite` catalogued inactive*), `platform_legal_profile`, platform-scope `audit_logs`, `shipment_index` (thin, non-authoritative), `recipient_risk_index` (§2.6), `webhook_routes` (§2.7), `tenant_daily_stats`, `tenant_schema_versions`, `tenant_restores` (one row per restore of a gerai: state, reason, verified snapshot, undo bookmark; at most one that is not `released`), `email_outbox` (DEC-227) |
-| **`GeraiVaultDO` SQLite — one object per tenant** | every other table below: outlets, contacts, quotes, shipments and children, receipts, shifts, pickup batches, ledgers, invoice mirror, cashback, `tenant_settings`, `tenant_business_profiles`, `mengantar_connections`, `tenant_courier_prefs`, `bulk_import_batches`/`bulk_import_rows` (§2.5), `webhook_inbox` (§2.7), tenant-scope audit |
+| **`GeraiVaultDO` SQLite — one object per tenant** | every other table below: outlets, contacts, quotes, shipments and children, receipts, shifts, pickup batches, ledgers, invoice mirror, `tenant_settings`, `tenant_business_profiles`, `mengantar_connections`, `tenant_courier_prefs`, `bulk_import_batches`/`bulk_import_rows` (§2.5), `webhook_inbox` (§2.7), tenant-scope audit |
 
 Both stores are SQLite and share one schema language (Drizzle `sqlite-core`); tenant tables keep `tenant_id` so rows
 are self-describing. Tenant data is reached only through typed `GeraiVaultDO` RPC methods.
@@ -18,8 +18,8 @@ name every table or column. Known differences between this document and the sche
 
 - **Book 1** is `counter_receipts` (append-only money mutations) plus `cashier_shifts` (drawer counts). No
   `counter_ledger_entries` table exists.
-- **Cashback** has no table yet: `tenant_discount_rules.cashback_bps` is stored and the accrual rules exist as pure
-  functions in `packages/domain/src/cashback/`, but nothing persists an accrual (`cashback_ledger` was never built).
+- **Cashback** does not exist (DEC-325): `tenant_discount_rules.cashback_bps` is a retired column, always `0`, read and
+  written by no code; control migrations only add.
 - **QR pre-bookings** live in `minisite_drafts` (`expires_at` = +48 h), not on `shipments`; expired unclaimed rows are
   deleted by the object's `status_poll` timer, not by Cron.
 - **`shipments`** has no `cod_mode`, `declared_item_value_idr`, `customer_shipping_idr`, `length_cm` / `width_cm` or

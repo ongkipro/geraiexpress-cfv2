@@ -88,7 +88,7 @@ export async function refreshBaseDiscounts(env: Env, now: number, fetchImpl?: ty
   })
   await env.DB.batch(stmts)
   if (changed.length) {
-    await sendAlert(env, { key: "mengantar_base_discount_changed", severity: "warn", text: `Diskon dasar Mengantar berubah: ${changed.join("; ")}. Tinjau Tarif › Kebijakan Diskon.`.slice(0, 900) }, now).catch(() => undefined)
+    await sendAlert(env, { key: "mengantar_base_discount_changed", severity: "warn", text: `Diskon dasar Mengantar berubah: ${changed.join("; ")}. Tinjau Diskon Ongkir › Aturan Diskon.`.slice(0, 900) }, now).catch(() => undefined)
   }
   return { routes, services: seen.size, changed }
 }

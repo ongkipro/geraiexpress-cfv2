@@ -222,16 +222,58 @@ test("Permintaan: the message follows the search, opens in view, and a kept one 
   expect(errors).toEqual([])
 })
 
+test("Diskon Ongkir › Aturan Diskon: one rule per courier, a hand-made band stands out, a save says what is above it", async ({ page, request }, info) => {
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  await signIn(page, request)
+  const rule = (code: string, name: string, master: number, band: [number, number]) => ({
+    courierCode: code, name, base: [],
+    band: { minBps: band[0], defaultBps: band[1], maxBps: band[1] },
+    schedule: { masterDiscountBps: master, extraPromoBps: code === "spx" ? 500 : 0, extraPromoNote: null, platformMarginBps: 500, targetGeraiBps: master - 500 },
+  })
+  await page.route("**/api/owner/tarif/kebijakan", (r) =>
+    r.fulfill({ json: { ok: true, data: { platform: { minBps: 2000, defaultBps: 2500, maxBps: 2500, applySlaMinutes: 60 }, baseObservedAt: null, couriers: [
+      rule("JNE", "JNE", 3000, [2000, 2500]), rule("spx", "SPX Express", 3000, [2000, 2800]), rule("pos", "Pos Indonesia", 1500, [1000, 1000]),
+    ] } } }),
+  )
+  let sent: unknown
+  await page.route("**/api/owner/tarif/kebijakan/master/spx", (r) => {
+    sent = r.request().postDataJSON()
+    return r.fulfill({ json: { ok: true, data: { schedule: null, band: null, aboveTarget: 4 } } })
+  })
+  await page.goto(`${OWNER}/tarif?tab=kebijakan`)
+  await expect(page.getByRole("heading", { name: "Aturan Diskon", level: 1 })).toBeVisible()
+  await expect(page.getByText(/^Mengikuti aturan/).filter({ visible: true })).toHaveCount(2)
+  await expect(page.getByText("Batas khusus", { exact: true }).filter({ visible: true })).toHaveCount(1)
+  await expect(page.getByRole("button", { name: "Kembalikan Semua ke Aturan" })).toBeVisible()
+  await expect(page.getByText(/cashback/i)).toHaveCount(0)
+  await noSideScroll(page)
+  // The action stays on screen on every width, not behind a sideways scroll of the table.
+  await expect(page.getByRole("button", { name: "Batas", exact: true }).filter({ visible: true }).first()).toBeInViewport({ ratio: 1 })
+  await page.screenshot({ path: info.outputPath("aturan-diskon.png"), fullPage: true })
+  await page.getByRole("button", { name: "Ubah", exact: true }).filter({ visible: true }).nth(1).click()
+  const dialog = page.getByRole("dialog", { name: "Ubah Aturan — SPX Express" })
+  await dialog.getByLabel("Diskon Mengantar (%)").fill("27")
+  await expect(dialog.getByText("22%", { exact: true })).toBeVisible()
+  await expect(dialog.getByText("Batas khusus 20%–28% akan diganti.")).toBeVisible()
+  await dialog.getByLabel(/^Alasan/).fill("angka baru Mengantar")
+  await page.screenshot({ path: info.outputPath("ubah-aturan.png") })
+  await dialog.getByRole("button", { name: "Simpan Aturan" }).click()
+  await expect(page.getByText("4 diskon SPX Express yang berjalan di atas aturan baru.", { exact: false })).toBeVisible()
+  expect(sent).toMatchObject({ masterDiscountBps: 2700, platformMarginBps: 500 })
+  expect(errors).toEqual([])
+})
+
 test("Tarif › Gerai and Sistem & Audit: the discount figures, amber and no fault", async ({ page, request }, info) => {
   const errors: string[] = []
   page.on("pageerror", (e) => errors.push(e.message))
   await signIn(page, request)
-  const gerai = (id: string, name: string, o: Record<string, unknown>) => ({ id, slug: id, name, sesuai: 20, causes: null, perlu: 0, margin_negatif: 0, total: 20, ...o })
+  const gerai = (id: string, name: string, o: Record<string, unknown>) => ({ id, slug: id, name, sesuai: 20, causes: null, perlu: 0, margin_negatif: 0, margin_kurang: 0, total: 20, ...o })
   await page.route("**/api/owner/tarif/gerai", (r) =>
     r.fulfill({
       json: { ok: true, data: { counts: COUNTS, work: 6, items: [
         gerai("contoh-a", "Gerai Contoh A", { sesuai: 1217, perlu: 3, total: 1220, causes: { ...COUNTS, lebih_rendah: 1, belum_terhubung: 0, promo_ekstra: 0 } }),
-        gerai("contoh-b", "Gerai Contoh B", {}),
+        gerai("contoh-b", "Gerai Contoh B", { margin_negatif: 1, margin_kurang: 3 }),
       ] } },
     }),
   )
@@ -247,6 +289,9 @@ test("Tarif › Gerai and Sistem & Audit: the discount figures, amber and no fau
     await expect(page).toHaveURL(/tab=permintaan/)
     await page.goBack()
   }
+  await page.getByRole("button", { name: "Margin kurang" }).click()
+  await expect(page.getByText("2 margin kurang").filter({ visible: true })).toBeVisible()
+  await expect(page.getByText("Gerai Contoh A").filter({ visible: true })).toHaveCount(0)
   await noSideScroll(page)
   await page.screenshot({ path: info.outputPath("tarif-gerai.png"), fullPage: true })
 
@@ -263,7 +308,7 @@ test("Tarif › Gerai and Sistem & Audit: the discount figures, amber and no fau
   await expect(card.getByText("Perlu ditindaklanjuti", { exact: true })).toBeVisible()
   await noSideScroll(page)
   await page.screenshot({ path: info.outputPath("sistem.png"), fullPage: true })
-  await card.getByRole("link", { name: "Buka Tarif › Permintaan" }).click()
+  await card.getByRole("link", { name: "Buka Permintaan ke Mengantar" }).click()
   await expect(page).toHaveURL(/\/tarif\?tab=permintaan/)
   expect(errors).toEqual([])
 })

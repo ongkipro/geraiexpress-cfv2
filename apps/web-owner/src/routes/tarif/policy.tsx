@@ -13,8 +13,8 @@ import { ReasonAction } from "../../components/reason-dialog"
 import { api, ApiError } from "../../lib/api"
 import { bpsText } from "../../lib/discount"
 import { useApi } from "../../lib/use-api"
-import { CourierBandDialog, MasterScheduleDialog } from "./policy-dialogs"
-import { type Band, type BaseRow, type CourierPolicyRow, type PolicyData, RECENT_MS, rangeText, bandText, toBps, toPctInput, totpRedirect } from "./types"
+import { CourierBandDialog, RuleDialog } from "./policy-dialogs"
+import { type Band, type BaseRow, type CourierPolicyRow, type PolicyData, RECENT_MS, isCustomBand, rangeText, bandText, toBps, toPctInput, totpRedirect } from "./types"
 
 export function Policy() {
   const { data, error, loading, reload } = useApi<PolicyData>("/tarif/kebijakan")
@@ -22,8 +22,9 @@ export function Policy() {
   const [editMasterCourier, setEditMasterCourier] = useState<CourierPolicyRow | null>(null)
 
   if (loading) return <LoadingState />
-  if (error || !data) return <ErrorState message={error ?? "Gagal memuat kebijakan diskon."} onRetry={reload} />
+  if (error || !data) return <ErrorState message={error ?? "Gagal memuat Aturan Diskon."} onRetry={reload} />
 
+  const custom = data.couriers.filter((c) => c.schedule && isCustomBand(c, data.platform))
   const cols: Array<Column<CourierPolicyRow>> = [
     {
       key: "courier",
@@ -34,13 +35,14 @@ export function Policy() {
           <div className="min-w-0">
             <div className="font-medium text-slate-950">{c.name}</div>
             {c.schedule?.extraPromoNote ? <div className="max-w-48 text-xs whitespace-normal text-muted-foreground">{c.schedule.extraPromoNote}</div> : null}
+            <div className="max-w-44 whitespace-normal"><BandState courier={c} platform={data.platform} /></div>
           </div>
         </div>
       ),
     },
     {
       key: "master",
-      header: "Master",
+      header: "Diskon Mengantar",
       align: "right",
       cell: (c) =>
         c.schedule ? (
@@ -54,45 +56,28 @@ export function Policy() {
     },
     {
       key: "margin",
-      header: "Margin",
+      header: "Margin GeraiExpress",
       align: "right",
+      wide: true,
       cell: (c) => (c.schedule ? <span className="font-medium text-primary">{bpsText(c.schedule.platformMarginBps)}</span> : "—"),
     },
     {
       key: "target",
-      header: "Target Gerai",
+      header: "Diskon Gerai",
       align: "right",
       cell: (c) => (c.schedule ? <span className="font-semibold text-safe">{bpsText(c.schedule.targetGeraiBps)}</span> : "—"),
-    },
-    {
-      key: "band",
-      header: "Batas Aktif",
-      wrap: true,
-      wide: true,
-      cell: (c) => {
-        const eff = c.band ?? data.platform
-        return (
-          <div className="flex flex-col items-start gap-1 tabular-nums">
-            <span className="whitespace-nowrap text-sm font-medium">Min {bpsText(eff.minBps)} · Maks {bpsText(eff.maxBps)}</span>
-            <span className="flex items-center gap-1.5 whitespace-nowrap text-sm font-medium">
-              Default {bpsText(eff.defaultBps)}
-              <StatusBadge tone={c.band ? "safe" : "muted"}>{c.band ? "Khusus kurir" : "Default platform"}</StatusBadge>
-            </span>
-          </div>
-        )
-      },
     },
     {
       key: "act",
       header: "Aksi",
       align: "right",
       cell: (c) => (
-        <div className="flex flex-wrap justify-end gap-1">
-          <Button type="button" size="sm" variant="outline" onClick={() => setEditBandCourier(c)}>
-            Ubah Batas
+        <div className="flex justify-end gap-1">
+          <Button type="button" size="sm" variant="outline" onClick={() => setEditMasterCourier(c)}>
+            Ubah
           </Button>
-          <Button type="button" size="sm" variant="ghost" onClick={() => setEditMasterCourier(c)}>
-            Ubah Master
+          <Button type="button" size="sm" variant="ghost" onClick={() => setEditBandCourier(c)}>
+            Batas
           </Button>
         </div>
       ),
@@ -102,29 +87,29 @@ export function Policy() {
   return (
     <div className="flex flex-col gap-4 md:gap-5">
       <SectionCard
-        icon={Grid3x3Icon} title="Matriks Master Partner Mengantar & Batas per Ekspedisi"
-        description="Tarif master dari Mengantar dikurangi Margin Platform (5%) menghasilkan Target Diskon Gerai (maks. 25% reguler, 10% Pos). Mengubah batas tidak otomatis menimpa aturan gerai yang sudah berjalan."
+        icon={Grid3x3Icon} title="Aturan per Ekspedisi"
+        description="Ubah satu kali di sini: diskon awal gerai baru dan batas tertinggi langsung ikut. Diskon gerai yang sudah berjalan tidak berubah."
         action={
-          <ReasonAction
-            label="Terapkan Batas Standar Partner"
-            confirmLabel="Terapkan ke Semua Ekspedisi"
-            variant="outline"
-            path="/tarif/kebijakan/terapkan-standar"
-            onDone={reload}
-            hint="Mengunci batas khusus per ekspedisi ke Target Gerai (Master − Margin: 20%–25% reguler, 10% Pos Indonesia) agar margin 5% platform terlindungi. Aturan gerai lama (seperti akun BYOK) tidak otomatis berubah."
-          />
+          custom.length > 0 ? (
+            <ReasonAction
+              label="Kembalikan Semua ke Aturan"
+              confirmLabel="Kembalikan Semua"
+              variant="outline"
+              path="/tarif/kebijakan/terapkan-standar"
+              onDone={reload}
+              hint={`Batas khusus ${custom.map((c) => c.name).join(", ")} dihapus dan kembali mengikuti Diskon Gerai di tabel ini. Diskon gerai yang sudah berjalan tidak berubah.`}
+            />
+          ) : undefined
         }
         flush
       >
         <DataTableShell
           bare
-          caption="Jadwal diskon master partner dan batas per ekspedisi"
+          caption="Aturan diskon per ekspedisi"
           columns={cols}
           rows={data.couriers}
           rowKey={(c) => c.courierCode}
-          mobile={(c) => {
-            const eff = c.band ?? data.platform
-            return (
+          mobile={(c) => (
               <div className="flex flex-col gap-2">
                 <div className="flex items-center gap-2.5">
                   <CourierLogo code={c.courierCode} name={c.name} decorative />
@@ -132,7 +117,7 @@ export function Policy() {
                 </div>
                 <div className="grid grid-cols-3 gap-2 rounded-lg bg-slate-50 px-3 py-2 text-xs tabular-nums">
                   <div>
-                    <div className="text-muted-foreground">Master</div>
+                    <div className="text-muted-foreground">Mengantar</div>
                     <div className="font-medium">{c.schedule ? `${bpsText(c.schedule.masterDiscountBps)}${c.schedule.extraPromoBps ? ` +${bpsText(c.schedule.extraPromoBps)}*` : ""}` : "—"}</div>
                   </div>
                   <div>
@@ -140,27 +125,25 @@ export function Policy() {
                     <div className="font-medium text-primary">{c.schedule ? bpsText(c.schedule.platformMarginBps) : "—"}</div>
                   </div>
                   <div>
-                    <div className="text-muted-foreground">Target Gerai</div>
+                    <div className="text-muted-foreground">Diskon Gerai</div>
                     <div className="font-semibold text-safe">{c.schedule ? bpsText(c.schedule.targetGeraiBps) : "—"}</div>
                   </div>
                 </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs tabular-nums">
-                  <span className="text-muted-foreground">Batas aktif: <strong className="text-slate-900">{bandText(eff)}</strong></span>
-                  <StatusBadge tone={c.band ? "safe" : "muted"}>{c.band ? "Khusus kurir" : "Default platform"}</StatusBadge>
+                  <BandState courier={c} platform={data.platform} />
                 </div>
                 <div className="flex gap-1.5">
-                  <Button type="button" size="sm" variant="outline" onClick={() => setEditBandCourier(c)}>Ubah Batas</Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => setEditMasterCourier(c)}>Ubah Master</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setEditMasterCourier(c)}>Ubah</Button>
+                  <Button type="button" size="sm" variant="ghost" onClick={() => setEditBandCourier(c)}>Batas</Button>
                 </div>
               </div>
-            )
-          }}
+          )}
         />
       </SectionCard>
 
       <BaseDiscounts data={data} onChecked={reload} />
 
-      <SectionCard icon={Settings2Icon} title="Kebijakan Default Platform" description="Berlaku untuk ekspedisi yang belum memiliki batas khusus kurir serta batas waktu verifikasi penerapan Mengantar (SLA).">
+      <SectionCard icon={Settings2Icon} title="Batas Umum & Waktu Penerapan" description="Minimum berlaku untuk semua ekspedisi kecuali yang memakai batas khusus. Awal dan maksimum hanya untuk ekspedisi yang belum punya aturan. Waktu penerapan: lama Mengantar biasanya memasang diskon.">
         <PlatformBandForm platform={data.platform} onSaved={reload} />
       </SectionCard>
 
@@ -177,8 +160,9 @@ export function Policy() {
       ) : null}
 
       {editMasterCourier ? (
-        <MasterScheduleDialog
+        <RuleDialog
           courier={editMasterCourier}
+          platform={data.platform}
           onClose={() => setEditMasterCourier(null)}
           onSaved={() => {
             setEditMasterCourier(null)
@@ -186,6 +170,17 @@ export function Policy() {
           }}
         />
       ) : null}
+    </div>
+  )
+}
+
+/** `Mengikuti aturan`, or the band someone set by hand. */
+function BandState({ courier, platform }: { courier: CourierPolicyRow; platform: Band }) {
+  if (courier.schedule && !isCustomBand(courier, platform)) return <span className="text-xs text-muted-foreground tabular-nums">Mengikuti aturan, minimum {bpsText((courier.band ?? platform).minBps)}</span>
+  return (
+    <div className="flex flex-col items-start gap-1 text-xs tabular-nums">
+      <StatusBadge tone={courier.schedule ? "warn" : "muted"}>{courier.band ? "Batas khusus" : "Batas umum"}</StatusBadge>
+      <span>{bandText(courier.band ?? platform)}</span>
     </div>
   )
 }
@@ -221,14 +216,14 @@ function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () =>
         </div>
       ),
     },
-    { key: "base", header: "Dasar Mengantar", align: "right", cell: (b) => <span className="whitespace-nowrap font-medium tabular-nums">{value(b)}</span> },
-    { key: "target", header: "Target Gerai", align: "right", cell: (b) => <span className="whitespace-nowrap tabular-nums text-safe">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</span> },
+    { key: "base", header: "Seller biasa", align: "right", cell: (b) => <span className="whitespace-nowrap font-medium tabular-nums">{value(b)}</span> },
+    { key: "target", header: "Diskon Gerai", align: "right", cell: (b) => <span className="whitespace-nowrap tabular-nums text-safe">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</span> },
     { key: "chg", header: "Perubahan", wrap: true, wide: true, cell: (b) => changed(b) ?? <span className="text-muted-foreground">—</span> },
   ]
   return (
     <SectionCard
-      icon={PercentIcon} title="Diskon Dasar Mengantar"
-      description={`Diskon seller biasa per layanan, dibaca otomatis tiap hari pukul 02.00 WIB dari cek ongkir publik Mengantar (tiga rute contoh; rentang berarti berbeda per rute). Hanya pembanding: tidak mengubah diskon gerai atau default. ${data.baseObservedAt ? `Terakhir dicek ${formatDate(data.baseObservedAt)}.` : "Belum pernah dicek."}`}
+      icon={PercentIcon} title="Pembanding: Diskon Seller Biasa"
+      description={`Diskon yang didapat seller Mengantar tanpa GeraiExpress, dibaca tiap hari pukul 02.00 WIB dari tiga rute contoh. Hanya pembanding, tidak mengubah aturan. ${data.baseObservedAt ? `Terakhir dicek ${formatDate(data.baseObservedAt)}.` : "Belum pernah dicek."}`}
       action={
         <RecheckButton
           label="Cek Sekarang"
@@ -244,7 +239,7 @@ function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () =>
     >
       <DataTableShell
         bare
-        caption="Diskon dasar Mengantar per layanan"
+        caption="Diskon seller biasa per layanan"
         columns={cols}
         rows={rows}
         rowKey={(b) => b.serviceCode}
@@ -255,8 +250,8 @@ function BaseDiscounts({ data, onChecked }: { data: PolicyData; onChecked: () =>
               <span className="font-medium text-slate-950">{b.name}</span>
             </div>
             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm tabular-nums">
-              <span>Dasar Mengantar <strong className="text-slate-950">{value(b)}</strong></span>
-              <span>Target Gerai <strong className="text-safe">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</strong></span>
+              <span>Seller biasa <strong className="text-slate-950">{value(b)}</strong></span>
+              <span>Diskon Gerai <strong className="text-safe">{b.targetBps === null ? "—" : bpsText(b.targetBps)}</strong></span>
             </div>
             {changed(b)}
           </div>
@@ -282,7 +277,7 @@ function PlatformBandForm({ platform, onSaved }: { platform: Band & { applySlaMi
     const maxBps = toBps(max)
     const applySlaMinutes = sla.trim() === "" ? Number.NaN : Number(sla)
     if (!Number.isFinite(minBps) || !Number.isFinite(defaultBps) || !Number.isFinite(maxBps) || !Number.isInteger(applySlaMinutes)) {
-      setErr("Isi semua kolom persentase dan SLA dengan angka yang valid.")
+      setErr("Isi semua kolom persentase dan waktu penerapan dengan angka yang valid.")
       return
     }
     setPending(true)
@@ -292,11 +287,11 @@ function PlatformBandForm({ platform, onSaved }: { platform: Band & { applySlaMi
         body: { band: { minBps, defaultBps, maxBps }, applySlaMinutes, reason },
       })
       setReason("")
-      toast.success("Kebijakan default platform tersimpan.")
+      toast.success("Batas umum tersimpan.")
       onSaved()
     } catch (e2) {
       if (e2 instanceof ApiError && e2.body.code === "TOTP_RECENT_REQUIRED") return totpRedirect()
-      setErr(e2 instanceof ApiError ? e2.body.message : "Gagal menyimpan kebijakan.")
+      setErr(e2 instanceof ApiError ? e2.body.message : "Gagal menyimpan batas umum.")
     } finally {
       setPending(false)
     }
@@ -310,7 +305,7 @@ function PlatformBandForm({ platform, onSaved }: { platform: Band & { applySlaMi
           <Input id="pol-min" inputMode="decimal" value={min} onChange={(e) => setMin(e.target.value)} className="tabular-nums" />
         </Field>
         <Field>
-          <FieldLabel htmlFor="pol-def">Default gerai baru (%)</FieldLabel>
+          <FieldLabel htmlFor="pol-def">Awal gerai baru (%)</FieldLabel>
           <Input id="pol-def" inputMode="decimal" value={def} onChange={(e) => setDef(e.target.value)} className="tabular-nums" />
         </Field>
         <Field>
@@ -318,17 +313,17 @@ function PlatformBandForm({ platform, onSaved }: { platform: Band & { applySlaMi
           <Input id="pol-max" inputMode="decimal" value={max} onChange={(e) => setMax(e.target.value)} className="tabular-nums" />
         </Field>
         <Field>
-          <FieldLabel htmlFor="pol-sla">SLA Mengantar (menit)</FieldLabel>
+          <FieldLabel htmlFor="pol-sla">Waktu penerapan (menit)</FieldLabel>
           <Input id="pol-sla" inputMode="numeric" value={sla} onChange={(e) => setSla(e.target.value)} className="tabular-nums" />
         </Field>
       </div>
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <Field className="flex-1">
           <FieldLabel htmlFor="pol-reason">Alasan perubahan (wajib, dicatat di log audit)</FieldLabel>
-          <Textarea id="pol-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} placeholder="Contoh: Penyesuaian SLA penerapan tim Mengantar" />
+          <Textarea id="pol-reason" value={reason} onChange={(e) => setReason(e.target.value)} rows={2} maxLength={500} placeholder="Contoh: Mengantar kini menerapkan dalam 30 menit" />
         </Field>
         <Button type="submit" disabled={pending || reason.trim().length < 5}>
-          {pending ? "Menyimpan…" : "Simpan Default Platform"}
+          {pending ? "Menyimpan…" : "Simpan Batas Umum"}
         </Button>
       </div>
       {err ? <FieldError>{err}</FieldError> : null}

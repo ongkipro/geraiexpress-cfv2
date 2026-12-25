@@ -71,8 +71,8 @@ export function TarifGeraiPage() {
     return { total: items.length, sesuai, perlu, lain: items.length - sesuai - perlu }
   }, [data])
 
-  if (loading) return <div className="flex flex-col gap-4"><PageHeader title="Tarif Gerai" /><LoadingState /></div>
-  if (error || !data) return <div className="flex flex-col gap-4"><PageHeader title="Tarif Gerai" /><ErrorState message={error ?? "Gerai tidak ditemukan."} onRetry={reload} /></div>
+  if (loading) return <div className="flex flex-col gap-4"><PageHeader title="Diskon Gerai" /><LoadingState /></div>
+  if (error || !data) return <div className="flex flex-col gap-4"><PageHeader title="Diskon Gerai" /><ErrorState message={error ?? "Gerai tidak ditemukan."} onRetry={reload} /></div>
 
   const cols: Array<Column<RuleItem>> = [
     {
@@ -90,12 +90,12 @@ export function TarifGeraiPage() {
     },
     {
       key: "master",
-      header: "Master Mengantar",
+      header: "Diskon Mengantar",
       align: "right",
       wide: true,
       cell: (r) =>
         r.service_class === "cargo" ? (
-          <span className="text-xs text-muted-foreground">Tarif Cargo</span>
+          <span className="text-xs text-muted-foreground">Ikut Mengantar</span>
         ) : r.schedule ? (
           <span className="text-muted-foreground">
             {bpsText(r.schedule.masterDiscountBps)}
@@ -157,7 +157,7 @@ export function TarifGeraiPage() {
     <div className="flex flex-col gap-4 md:gap-5">
       <PageHeader
         title={`Diskon · ${data.tenant.name}`}
-        description={`${geraiHost(data.tenant.slug)} · SLA verifikasi Mengantar ${data.applySlaMinutes} menit · Target standar: Master − 5% (maks. 25% reguler, 10% Pos).`}
+        description={`${geraiHost(data.tenant.slug)} · Mengantar biasanya menerapkan perubahan dalam ${data.applySlaMinutes} menit.`}
       >
         <LinkButton variant="outline" to="/tarif" search={{} as never}>
           <ArrowLeftIcon aria-hidden /> Semua Gerai
@@ -171,13 +171,13 @@ export function TarifGeraiPage() {
           done={(d) => recheckText(d as Parameters<typeof recheckText>[0])}
         />
         <ReasonAction
-          label="Terapkan Target Kebijakan"
+          label="Pakai Aturan Diskon"
           confirmLabel="Terapkan ke Gerai Ini"
           variant="outline"
           path={`/tarif/gerai/${data.tenant.id}/terapkan-standar`}
           onDone={reload}
           target={data.tenant.name}
-          hint="Menyamakan diskon layanan reguler ke target kebijakan aktif per ekspedisi (layanan Cargo yang sudah teramati di bawah plafon tetap mengikuti angka aktual Mengantar). Layanan yang berubah statusnya menjadi Belum diterapkan."
+          hint="Diskon tiap layanan disamakan dengan Aturan Diskon ekspedisinya. Layanan Cargo yang sudah terbaca di bawah batas tetap memakai angka Mengantar. Layanan yang berubah menunggu diterapkan Mengantar."
         />
         <ReasonAction
           label="Tarik dari Mengantar"
@@ -200,8 +200,8 @@ export function TarifGeraiPage() {
       </div>
 
       <SectionCard
-        icon={Grid3x3Icon} title="Matriks Diskon per Layanan"
-        description="Estimasi Margin layanan reguler dihitung dari Master Mengantar dikurangi Diskon Gerai (belum termasuk promo ekstra bersyarat SPX/J&T EZ). Layanan Cargo mengikuti diskon aktual Mengantar."
+        icon={Grid3x3Icon} title="Diskon per Layanan"
+        description="Est. Margin = Diskon Mengantar − Diskon Gerai, belum termasuk promo ekstra (*). Layanan Cargo mengikuti diskon yang diberikan Mengantar."
         flush
       >
         <DataTableShell
@@ -245,10 +245,10 @@ export function TarifGeraiPage() {
                 <div className="flex items-center justify-between text-xs">
                   <DiscountBadge rule={r} />
                   {r.service_class === "cargo" ? (
-                    <span className="text-muted-foreground">Tarif Cargo</span>
+                    <span className="text-muted-foreground">Ikut Mengantar</span>
                   ) : r.schedule ? (
                     <span className="text-muted-foreground tabular-nums">
-                      Master {bpsText(r.schedule.masterDiscountBps)}
+                      Diskon Mengantar {bpsText(r.schedule.masterDiscountBps)}
                       {r.schedule.extraPromoBps > 0 ? <span className="ml-1 text-primary">+{bpsText(r.schedule.extraPromoBps)}*</span> : null}
                     </span>
                   ) : null}
@@ -347,13 +347,13 @@ function EditRuleDialog({ tenantId, rule, draft, onClose, onSaved }: { tenantId:
             <FieldLabel htmlFor="rule-disc">Diskon gerai (%)</FieldLabel>
             <Input id="rule-disc" inputMode="decimal" value={disc} onChange={(e) => setDisc(e.target.value)} className="tabular-nums" />
             <FieldDescription>
-              Rentang kebijakan: {bpsText(rule.band.minBps)}–{bpsText(rule.band.maxBps)}
+              Batas diskon: {bpsText(rule.band.minBps)}–{bpsText(rule.band.maxBps)}
               {rule.service_class === "cargo" ? " · Layanan Cargo umumnya mengikuti diskon aktual Mengantar (5%–20%)." : ""}
             </FieldDescription>
           </Field>
           {rule.service_class === "regular" && rule.schedule ? (
             <div className={`rounded-lg border px-3 py-2 text-xs tabular-nums ${marginBannerTone}`}>
-              Master Mengantar <strong>{bpsText(rule.schedule.masterDiscountBps)}</strong> − Diskon Gerai <strong>{Number.isFinite(parsedDiscBps) ? bpsText(parsedDiscBps) : "—"}</strong> = Est. Margin Platform{" "}
+              Diskon Mengantar <strong>{bpsText(rule.schedule.masterDiscountBps)}</strong> − Diskon Gerai <strong>{Number.isFinite(parsedDiscBps) ? bpsText(parsedDiscBps) : "—"}</strong> = Est. Margin{" "}
               <strong className={marginPreview !== null && marginPreview < 0 ? "text-danger" : marginPreview !== null && marginPreview < rule.schedule.platformMarginBps ? "text-warn" : "text-safe"}>
                 {marginPreview !== null ? bpsText(marginPreview) : "—"}
               </strong>

@@ -162,6 +162,8 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-826 (hosted CI runs `ci:red-fixtures`: four broken fixtures must turn the gates red, R2).**
 - **TASK-827 (structure, no change of behaviour, R4):** the bodies of issue, pay, cancel, Paket Massal, finance sync, key rotation,
   backup and restore leave the vault index (4,315 to 2,268 lines); fences and other in-memory state stay in the class.
+- **TASK-828 (`Diskon Ongkir`: one rule per courier, the ceiling follows in the same save, `Margin kurang`, cashback retired; DEC-325,
+  R3).**
 
 ## Agent-ready
 

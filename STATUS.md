@@ -68,8 +68,8 @@ restart, the media copy.
 
 - **Opening public registration:** a clean pilot parcel with a paid `pay-unpaid` (TASK-604) and a real
   `ALERT_WEBHOOK_URL` with confirmed drill alerts (TASK-602).
-- **Counsel review** (Permenkomdigi 8/2025 Art. 77 and masked labels; UU PDP retention; cashback and e-money): before
-  masking is advertised (DEC-231, DEC-314) and before a cashback ledger (DEC-255).
+- **Counsel review** (Permenkomdigi 8/2025 Art. 77 and masked labels; UU PDP retention): before masking is
+  advertised (DEC-231, DEC-314).
 
 ## Known limits
 

@@ -68,7 +68,7 @@ infra/partner-relay/*
 | `apps/web-owner/src/*` | 8 |
 | `apps/web-owner/src/routes/*` | 8 |
 | `packages/*` | 5 |
-| `packages/*/src/*` | 32 |
+| `packages/*/src/*` | 31 |
 | `packages/db/migrations/*` | 2 |
 | `scripts/*` | 8 |
 | `scripts/ci/*` | 7 |
@@ -357,7 +357,6 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [packages/domain/src/index.ts](packages/domain/src/index.ts): package exports.
 - [packages/domain/src/money](packages/domain/src/money): integer Rupiah and basis-point math: tariff, discount, how the COD fee is calculated per mode, service fee limits, counter total; `null` is unknown, never 0.
 - [packages/domain/src/weight](packages/domain/src/weight): integer gram, volumetric and billed-kg rounding math (DEC-215).
-- [packages/domain/src/cashback](packages/domain/src/cashback): deferred cashback states: PENDING at dispatch → RELEASED 24 h after delivered, or CLAWBACK on return or cancel; rules and tests only, the Worker does not call it yet.
 - [packages/domain/src/status](packages/domain/src/status): status = two order-independent projections + one pure combine; maps Mengantar categories.
 - [packages/domain/src/claims](packages/domain/src/claims): claim deadline per courier (batas waktu klaim); a courier without a published window gets no countdown.
 - [packages/domain/src/masking](packages/domain/src/masking): three-way identity masking presets (ADR-0005).

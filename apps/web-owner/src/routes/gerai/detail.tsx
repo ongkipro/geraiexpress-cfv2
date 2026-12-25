@@ -336,7 +336,7 @@ export function GeraiDetailPage() {
               />
             ) : null}
             <LinkButton size="sm" variant="outline" to="/tarif/$tenantId" params={{ tenantId: data.id } as never}>
-              Kelola Tarif
+              Atur Diskon
             </LinkButton>
           </div>
         }

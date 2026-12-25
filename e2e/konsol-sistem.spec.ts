@@ -200,7 +200,7 @@ test("Log Audit: details in place, period in the URL, and the filters survive th
   if (isPhone(info)) await tall(opener("Lihat rincian: Diskon gerai diubah"), page.getByRole("link", { name: "contoh-a" }).filter({ visible: true }), page.getByLabel("Alamat gerai"), page.getByLabel("Periode"))
   await opener("Lihat rincian: Diskon gerai diubah").click()
   await expect(shown("JNE Reguler: 25% menjadi 22%")).toBeVisible()
-  await opener("Lihat rincian: Target kebijakan diterapkan ke gerai").click()
+  await opener("Lihat rincian: Aturan Diskon diterapkan ke gerai").click()
   await expect(shown("dan 4 lainnya")).toBeVisible()
   await opener("Lihat rincian: Konfigurasi Mengantar diubah").click()
   await expect(shown("Isian yang diubah: relay_url")).toBeVisible()

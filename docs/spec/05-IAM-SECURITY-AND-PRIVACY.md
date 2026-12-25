@@ -21,7 +21,7 @@ This contract enforces role permissions, Cloudflare Worker cryptography, Indones
 | Create an API/MCP key (revoking needs no password) | **✗** | **✗** | **✓ (current password, one budget of 5 tries per 15 min with the other password checks)** | **✗** |
 | Correct seller phone/email Mengantar refused (`registration_pending` only) | **✗** | **✗** | **✓ (current password)** | **✗** |
 | Approve outlet → provision Mengantar seller account | **✗** | **✗** | **✗** | **✓ (Requires TOTP `aal2`)** |
-| Configure per-outlet × courier discount/cashback, masking kill-switch & `masking_daily_quota` | **✗** | **✗** | **✗** | **✓ (TOTP + Audit reason)** |
+| Configure per-outlet × courier discount, masking kill-switch & `masking_daily_quota` | **✗** | **✗** | **✗** | **✓ (TOTP + Audit reason)** |
 | Restore a gerai's data to an earlier moment (ops call, off in production; never creates, pays or cancels a shipment) | **✗** | **✗** | **✗** | **✓ (`OPS_TOKEN` + fresh TOTP code + slug typed twice + Audit reason)** |
 | Inspect cross-outlet COD phone risk history | **✗** | Sees 3-color badge only | Sees 3-color badge only | **✓ (`risk_review` + Audit; hashed-phone index, spec 01 §2.6)** |
 
