@@ -98,6 +98,35 @@ export function unresolvedBatchPay(sql: SqlStorage, batchId: string | null): boo
   )
 }
 
+/**
+ * Mengantar answered that a `pay-unpaid` run of this batch failed midway (`PAY_UNPAID_FAILED`) and the attempt is still
+ * open: an INV read back as paid then says nothing about the others, which may be paid again after a clean read-back.
+ */
+export function halfPaidBatch(sql: SqlStorage, batchId: string | null): boolean {
+  return (
+    sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM dispatch_journal WHERE op = 'pay_unpaid' AND state IN ('in_flight','unknown') AND json_extract(request_json, '$.partial') = 1
+           AND json_extract(request_json, '$.batch_id') = ?`,
+        batchId,
+      )
+      .one().n > 0
+  )
+}
+
+/**
+ * A read-back showed an INV of the batch paid (`isPaid` or an AWB): every open attempt of the batch keeps that as an
+ * accepted payment, so a later view that lags cannot close it as unpaid. No open attempt, nothing to mark.
+ */
+export function acceptBatchPay(sql: SqlStorage, batchId: string | null): void {
+  if (halfPaidBatch(sql, batchId)) return
+  sql.exec(
+    `UPDATE dispatch_journal SET result_json = json_set(COALESCE(result_json, '{}'), '$.accepted', json('true')) WHERE op = 'pay_unpaid' AND state IN ('in_flight','unknown')
+       AND (json_extract(request_json, '$.batch_id') = ?1 OR slug IN (SELECT slug FROM shipments WHERE mengantar_batch_object_id = ?1))`,
+    batchId,
+  )
+}
+
 /** The cause for one INV without a resi; `null` when it has one (or does not exist). */
 export function noResi(sql: SqlStorage, slug: string): NoResi | null {
   const s = sql
