@@ -156,8 +156,16 @@ describe("/api/v1", () => {
     // A second held issue would exceed the 30.000 cap: refused before Mengantar is called.
     const second = await draft()
     const calls = mockSeller.createCalls
+    // Nor does issuing wait for a balance reading first, with the balance unknown.
+    await runInDurableObject(t.vault, (_i, st) => {
+      st.storage.sql.exec("UPDATE mengantar_connections SET synced_balance_idr = NULL")
+      st.storage.kv.delete("balance_read_at")
+      st.storage.kv.delete("balance_read_failed")
+    })
+    const reads = mockSeller.invoiceCalls
     expect((await v1(`/shipments/${second}/issue`, k.token, { method: "POST", headers: { "idempotency-key": `held2-${second}` } })).status).toBe(429)
     expect(mockSeller.createCalls).toBe(calls)
+    expect(mockSeller.invoiceCalls).toBe(reads)
     mockSeller.balanceIdr = 100_000
     const paid = await v1(`/shipments/${slug}/pay-unpaid`, k.token, { method: "POST", headers: { "idempotency-key": `pay-${slug}` } })
     expect(((await paid.json()) as { data: { state: string } }).data.state).toBe("issued")

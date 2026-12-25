@@ -41,6 +41,7 @@ const known = (t: T, idr: number, agoMs: number) =>
   sql(t, (q, s) => {
     q.exec("UPDATE mengantar_connections SET synced_balance_idr = ?, last_invoice_synced_at = ?", idr, Date.now() - agoMs)
     s.storage.kv.delete("balance_read_at")
+    s.storage.kv.delete("balance_doubted_at")
     s.storage.kv.delete("balance_read_failed")
   })
 
@@ -72,13 +73,14 @@ describe("noResi: one rule from recorded evidence", () => {
         inFlight: at("issuing_in_flight")?.cause,
         cancelled: at("cancelled")?.cause,
         refusedOnReadBack: at("failed", { order: "M1" })?.cause,
+        sentAgain: at("failed", { order: "M1", journal: "KEY_REJECTED: HTTP_403 Not allowed" })?.cause,
         noEvidence: at("failed"),
         codes: Object.fromEntries(["COURIER_REFUSED", "KEY_REJECTED", "ACCESS_BLOCKED", "DESTINATION_CLOSED", "AREA_RESTRICTED", "WEIGHT_LIMIT", "COD_BELOW_MIN", "COD_ABOVE_MAX", "POS_COD_NOT_ELIGIBLE", "PHONE_INVALID", "PICKUP_TIME_REJECTED", "PICKUP_DAY_CLOSED", "PICKUP_ADDRESS_REJECTED", "PICKUP_RETURN_ADDRESS", "PROVIDER_BUSY", "ORDER_REJECTED"].map((c) => [c, failed(c)?.cause])),
         stored: failed("WEIGHT_LIMIT")?.message,
         ip: failed("ACCESS_BLOCKED")?.message,
       }
     })
-    expect(seen).toMatchObject({ issued: null, balance: "balance", codHold: "unknown", accepted: "awb_pending", unresolved: "unknown", reconciling: "unknown", cancelUnknown: "unknown", draft: "not_issued", inFlight: "in_progress", cancelled: "cancelled", refusedOnReadBack: "courier" })
+    expect(seen).toMatchObject({ issued: null, balance: "balance", codHold: "unknown", accepted: "awb_pending", unresolved: "unknown", reconciling: "unknown", cancelUnknown: "unknown", draft: "not_issued", inFlight: "in_progress", cancelled: "cancelled", refusedOnReadBack: "courier", sentAgain: "access" })
     expect(seen.noEvidence).toMatchObject({ cause: "unrecognized", message: expect.stringContaining("alasannya belum dikenali sistem") })
     expect(seen.codes).toEqual({ COURIER_REFUSED: "courier", KEY_REJECTED: "access", ACCESS_BLOCKED: "access", DESTINATION_CLOSED: "route", AREA_RESTRICTED: "route", WEIGHT_LIMIT: "limit", COD_BELOW_MIN: "cod_rule", COD_ABOVE_MAX: "cod_rule", POS_COD_NOT_ELIGIBLE: "cod_rule", PHONE_INVALID: "address_data", PICKUP_TIME_REJECTED: "pickup", PICKUP_DAY_CLOSED: "pickup", PICKUP_ADDRESS_REJECTED: "pickup", PICKUP_RETURN_ADDRESS: "pickup", PROVIDER_BUSY: "busy", ORDER_REJECTED: "unrecognized" })
     expect(seen.stored).toBe("Mengantar menolak kiriman: teks tersimpan.")
@@ -127,6 +129,22 @@ describe("issuing with a low balance", () => {
     expect(mockSeller.payUnpaidCalls).toBe(0)
   })
 
+  it("a COD order on record is read back by its number, so it is never taken for lost and sent a second time", async () => {
+    const t = await checkoutGerai("sebabnomor")
+    const slug = await readyInv(t, COD)
+    mockFaults.order = "cod_no_resi"
+    await dispatch(t, slug)
+    const order = [...mockCreated.values()][0]!
+    // Two days on, past the life of the key, and the search by receiver name does not find it.
+    await sql(t, (q) => {
+      q.exec("UPDATE shipments SET mengantar_order_code = ? WHERE slug = ?", order.ORDER_ID, slug)
+      q.exec("UPDATE dispatch_journal SET created_at = created_at - 172800000 WHERE slug = ?", slug)
+    })
+    order.customerName = "Nama Lain"
+    expect(await t.vault.reconcileDispatch(t.tenantId, slug)).toMatchObject({ ok: false, error: { code: "RECONCILIATION_PENDING" } })
+    expect((await detail(t.cookie, slug)).shipment.dispatch_state).toBe("reconciliation_needed")
+  })
+
   it("a courier refusal with enough balance blames the courier, on every surface", async () => {
     const t = await checkoutGerai("sebabkurir")
     mockFaults.currentBalance = 1_000_000
@@ -171,6 +189,14 @@ describe("refusals that are not about this parcel", () => {
     mockFaults.publicIpNotAllowed = true
     expect(await dispatch(t, slug)).toMatchObject({ status: 409, error: { code: "ACCESS_BLOCKED", message: "Akses sistem ke Mengantar sedang diblokir, bukan karena saldo. Hubungi admin GeraiExpress." } })
     expect(mockSeller.keyReadCalls).toBe(reads)
+    // The same on the order itself, once the address and the slot are cached.
+    delete mockFaults.publicIpNotAllowed
+    expect((await dispatch(t, slug)).data?.state).toBe("issued")
+    const next = await readyInv(t)
+    mockFaults.orderRefusal = { status: 403, body: { success: false, code: "IP_NOT_ALLOWED", message: "IP not allowed" } }
+    expect(await dispatch(t, next)).toMatchObject({ status: 409, error: { code: "ACCESS_BLOCKED" } })
+    expect((await detail(t.cookie, next)).cause).toBe("access")
+    expect(mockSeller.keyReadCalls).toBe(reads)
   })
 
   it("429 and an uncoded 409 say wait; a create still running under this key is read back, not re-sent", { timeout: 30_000 }, async () => {
@@ -199,6 +225,15 @@ describe("refusals that are not about this parcel", () => {
     expect((await detail(t.cookie, slug)).cause).toBe("pickup")
     expect(await slots()).toEqual([])
     expect((await dispatch(t, slug)).data?.state).toBe("issued")
+  })
+
+  it("pay-unpaid: a payment that failed for another reason says it is not the balance", async () => {
+    const t = await checkoutGerai("sebabgagalbayar")
+    mockSeller.balanceIdr = 0
+    const slug = await readyInv(t)
+    await dispatch(t, slug)
+    mockFaults.payUnpaid = "failed_before_pay"
+    expect(await (await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})).json()).toMatchObject({ error: { code: "PAY_UNPAID_FAILED", message: expect.stringContaining("bukan karena saldo kurang") } })
   })
 
   it("pay-unpaid: a 403 NOT_ALLOWED is an access problem, not a low balance", async () => {
@@ -237,6 +272,46 @@ describe("the balance, read on demand", () => {
     expect(mockSeller.invoiceCalls).toBe(calls + 1)
     // The finance sync keeps its own mark: an on-demand read is not a sync.
     expect(await sql(t, (q) => q.exec<{ t: number }>("SELECT last_invoice_synced_at AS t FROM mengantar_connections").one().t)).toBeLessThan(Date.now() - 3_000_000)
+  })
+
+  it("a hold is never answered with 'enough' from a balance read before it, however young or old", async () => {
+    const t = await checkoutGerai("saldobasi")
+    const slug = await readyInv(t)
+    mockSeller.balanceIdr = 0
+    mockFaults.currentBalance = 500
+    // Read seconds ago, before another parcel took the balance.
+    await known(t, 50_000, 2_000)
+    await dispatch(t, slug)
+    expect((await detail(t.cookie, slug)).preflight).toMatchObject({ balance_sufficient: false, synced_balance_idr: 500 })
+    // An old covering balance is read again; when that fails, nothing is claimed.
+    await known(t, 50_000, 3_600_000)
+    mockFaults.invoices = "timeout"
+    expect((await detail(t.cookie, slug)).preflight).toMatchObject({ balance_sufficient: null, balance_note: expect.any(String) })
+    // The same after a refused payment.
+    await known(t, 50_000, 2_000)
+    expect((await post(`/shipments/${slug}/pay-unpaid`, t.cookie, {})).status).toBe(402)
+    expect((await detail(t.cookie, slug)).preflight).toMatchObject({ balance_sufficient: false, synced_balance_idr: 500 })
+  })
+
+  it("a finance sync that began before an on-demand read does not put its older balance back", async () => {
+    const t = await checkoutGerai("saldobalap")
+    await sql(t, (q, s) => {
+      q.exec("UPDATE mengantar_connections SET synced_balance_idr = 90000")
+      s.storage.kv.put("balance_read_at", Date.now() + 5_000)
+    })
+    mockFaults.currentBalance = 1_000
+    expect(await t.vault.financeSync(t.tenantId, "cron")).toMatchObject({ ok: true, value: { error: null, balance: 90_000 } })
+    expect(await sql(t, (q) => q.exec<{ b: number }>("SELECT synced_balance_idr AS b FROM mengantar_connections").one().b)).toBe(90_000)
+  })
+
+  it("the steps on the way to a resi never wait for a balance read", async () => {
+    const t = await checkoutGerai("saldolaju")
+    const slug = await readyInv(t)
+    await known(t, 1_000, 3_600_000)
+    const calls = mockSeller.invoiceCalls
+    expect((await post(`/shipments/${slug}/parties`, t.cookie, { senderId: t.sender, recipientId: t.recipient, content: "Pakaian", prohibitedAck: true })).status).toBe(200)
+    expect((await dispatch(t, slug)).data?.state).toBe("issued")
+    expect(mockSeller.invoiceCalls).toBe(calls)
   })
 
   it("a fresh low balance is reused, and simultaneous readers share one call", async () => {

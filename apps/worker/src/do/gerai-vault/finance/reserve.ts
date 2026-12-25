@@ -37,11 +37,11 @@ export const BALANCE_FRESH_MS = 60_000
 
 /**
  * Pre-flight for a Non-COD debit (spec 09 §3.1). Mengantar compares its own balance with the debit, so this compares the
- * raw balance; the return reserve only lowers Saldo Aman. `null` = no claim: unknown balance, unknown debit, or a low
+ * raw balance; the return reserve only lowers Saldo Aman. `null` = no claim: unknown balance or time, unknown debit, or a low
  * value too old to be trusted (the gerai may have topped up since).
  */
 export function balanceSufficient(balance: { idr: number | null; at: number | null }, debitIdr: number | null, now: number): boolean | null {
-  if (balance.idr === null || debitIdr === null) return null
+  if (balance.idr === null || balance.at === null || debitIdr === null) return null
   if (balance.idr >= debitIdr) return true
-  return balance.at !== null && now - balance.at <= BALANCE_FRESH_MS ? false : null
+  return now - balance.at <= BALANCE_FRESH_MS ? false : null
 }

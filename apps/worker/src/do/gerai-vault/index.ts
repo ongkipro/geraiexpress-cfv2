@@ -19,7 +19,7 @@ import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type Noti
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recordCodOutcome, searchRecipients, searchSenders, senderCounts, updateRecipient, updateSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
 import { phoneHmac } from "../../admin/monitor"
 import { dispatchKey, ensureDraft, latestQuote, orderPayload, outcomeOf, providerReason, readyToDispatch, recordOutcome, refusalText, rejectedMessage, rejectionCopy, isPickupTimeRefusal, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
-import { ACCESS_COPY, acceptedBatchPay, causeFields, isAccessCode, noResi, unresolvedBatchPay, UNKNOWN_COPY, type AccessCode, type CauseFields } from "./dispatch/cause"
+import { ACCESS_COPY, acceptedBatchPay, causeFields, isAccessCode, noResi, PAY_FAILED_COPY, unresolvedBatchPay, UNKNOWN_COPY, type AccessCode, type CauseFields } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
 import { canonicalEta, displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
@@ -225,6 +225,7 @@ export type IssueResult = { ok: true; value: { state: string; awb: string | null
 /** How old a balance may be after a refusal or an owner's `Cek Saldo`; anything else accepts `BALANCE_FRESH_MS`. */
 const BALANCE_RECHECK_MS = 10_000
 const BALANCE_TIMEOUT_MS = 3_000
+const NO_ADVICE: ShipmentDetail["preflight"] = { balance_sufficient: null, synced_balance_idr: null, balance_at: null, balance_note: null, estimated_debit_idr: null }
 
 export type ShiftView = {
   shift: ShiftRow | null
@@ -581,7 +582,19 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const c = this.ctx.storage.sql.exec<{ b: number | null; t: number | null }>("SELECT synced_balance_idr AS b, last_invoice_synced_at AS t FROM mengantar_connections LIMIT 1").toArray()[0]
     if (!c || c.b === null) return { idr: null, at: null }
     const at = Math.max(c.t ?? 0, this.ctx.storage.kv.get<number>("balance_read_at") ?? 0)
-    return { idr: c.b, at: at || null }
+    // A reading Mengantar has since contradicted (`shortBalance`) has no time: it proves nothing any more.
+    return { idr: c.b, at: at > (this.ctx.storage.kv.get<number>("balance_doubted_at") ?? 0) ? at : null }
+  }
+
+  /**
+   * Mengantar just said the balance does not cover this INV. A known balance that does cover it was read before
+   * something else was charged, so it is not reused, however young: the page must not answer "enough, press pay".
+   */
+  private shortBalance(tenantId: string, slug: string): Promise<BalanceView> {
+    const known = this.knownBalance()
+    const debit = this.waitingDebit(slug)
+    if (known.idr !== null && known.at !== null && (debit === null || known.idr >= debit)) this.ctx.storage.kv.put("balance_doubted_at", Date.now() - 1) // before the read that follows, after any that already runs
+    return this.freshBalance(tenantId, BALANCE_RECHECK_MS)
   }
 
   /**
@@ -610,6 +623,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const kv = this.ctx.storage.kv
     const at = Date.now()
     try {
+      // The snapshot of a restore must stay as it was taken.
+      if (await this.onHold(tenantId)) return
       const key = await this.sellerKey(tenantId)
       if (!key) return
       const page = await publicClient(this.env, key.key, tenantId).invoices({ size: 1 }, BALANCE_TIMEOUT_MS)
@@ -617,7 +632,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (idr === null) throw new Error("no balance")
       this.ctx.storage.transactionSync(() => {
         // A sync that finished meanwhile is newer, and a replaced key may belong to another account.
-        if (!this.keyVersionCurrent(key.version) || (this.knownBalance().at ?? 0) > at) return
+        if (this.holdId() !== null || !this.keyVersionCurrent(key.version) || (this.knownBalance().at ?? 0) > at) return
         this.ctx.storage.sql.exec("UPDATE mengantar_connections SET synced_balance_idr = ?", idr)
         kv.put("balance_read_at", at)
         kv.delete("balance_read_failed")
@@ -627,10 +642,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
 
-  /** Does the balance cover each debit? A known balance that covers all of them costs no call. */
-  private async coverage(tenantId: string, debits: Array<number | null>): Promise<BalanceView & { sufficient: Array<boolean | null> }> {
+  /** Does the balance cover each debit? A known balance that covers all of them costs no call, unless `fresh` asks. */
+  private async coverage(tenantId: string, debits: Array<number | null>, fresh = false): Promise<BalanceView & { sufficient: Array<boolean | null> }> {
     const known = this.knownBalance()
-    const low = debits.some((d) => d !== null && (known.idr === null || known.idr < d))
+    const low = fresh || debits.some((d) => d !== null && (known.idr === null || known.at === null || known.idr < d))
     const b: BalanceView = low ? await this.freshBalance(tenantId, BALANCE_FRESH_MS) : { synced_balance_idr: known.idr, balance_at: known.at, balance_note: null }
     const now = Date.now()
     return { ...b, sufficient: debits.map((d) => balanceSufficient({ idr: b.synced_balance_idr, at: b.balance_at }, d, now)) }
@@ -651,21 +666,28 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** The debit an INV is waiting for: its own when a Non-COD draft, the whole held batch when it waits for balance. */
-  private async preflight(tenantId: string, slug: string): Promise<ShipmentDetail["preflight"]> {
+  private waitingDebit(slug: string): number | null {
     const sql = this.ctx.storage.sql
     const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; mengantar_batch_object_id: string | null }) | null
     const q = latestQuote(sql, slug)
     const debitOf = (x: QuoteRow | null) => (x ? x.provider_net_shipping_idr + (x.insurance_fee_idr ?? 0) : null)
-    let debit: number | null = null
-    if (s?.dispatch_state === "draft" && q?.cod_fee_mode === "none") debit = debitOf(q)
-    else if (s && noResi(sql, slug)?.cause === "balance") {
+    if (s?.dispatch_state === "draft" && q?.cod_fee_mode === "none") return debitOf(q)
+    if (s && noResi(sql, slug)?.cause === "balance") {
       const held = sql.exec<{ slug: string }>("SELECT slug FROM shipments WHERE dispatch_state = 'provider_unpaid_hold' AND (slug = ?1 OR mengantar_batch_object_id = ?2)", slug, s.mengantar_batch_object_id).toArray()
       const each = held.map((h) => debitOf(latestQuote(sql, h.slug)))
-      debit = each.some((d) => d === null) ? null : each.reduce<number>((a, d) => a + d!, 0)
+      return each.some((d) => d === null) ? null : each.reduce<number>((a, d) => a + d!, 0)
     }
-    if (debit === null) return { balance_sufficient: null, synced_balance_idr: null, balance_at: null, balance_note: null, estimated_debit_idr: null }
-    const { sufficient, ...b } = await this.coverage(tenantId, [debit])
-    return { ...b, balance_sufficient: sufficient[0]!, estimated_debit_idr: debit }
+    return null
+  }
+
+  private async preflight(tenantId: string, slug: string): Promise<ShipmentDetail["preflight"]> {
+    const debit = this.waitingDebit(slug)
+    if (debit === null) return { ...NO_ADVICE }
+    // A hold is proof of a short balance: only a reading made since may say that it is enough now.
+    const held = (readShipment(this.ctx.storage.sql, slug) as (ShipmentRow & { dispatch_state: string }) | null)?.dispatch_state === "provider_unpaid_hold"
+    const { sufficient, ...b } = await this.coverage(tenantId, [debit], held)
+    const old = held && (b.balance_at === null || Date.now() - b.balance_at > BALANCE_FRESH_MS)
+    return { ...b, balance_sufficient: old ? null : sufficient[0]!, estimated_debit_idr: debit }
   }
 
   // ---- Contacts (TASK-302) -----------------------------------------------------------------------------------------
@@ -1288,8 +1310,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!settleMovedCancel(sql, slug, now)) setTimer(sql, "status_poll", now + HOUR, "earliest")
   }
 
-  /** Detail of one INV for the checkout screen (the API projects it per role). */
-  async shipmentDetail(tenantId: string, slug: string, actorId: string): Promise<VaultResult<ShipmentDetail | null>> {
+  /**
+   * Detail of one INV for the checkout screen (the API projects it per role). `advice: false` on the way to issuing:
+   * the balance advice may wait 3 s for Mengantar, and nobody reads it there.
+   */
+  async shipmentDetail(tenantId: string, slug: string, actorId: string, advice = true): Promise<VaultResult<ShipmentDetail | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
@@ -1302,7 +1327,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     })
     if (!draft) return { ok: true, value: null }
     // Before the reads below: it may wait for Mengantar, and the INV shown must be the current one.
-    const preflight = await this.preflight(tenantId, slug)
+    const preflight = advice ? await this.preflight(tenantId, slug) : { ...NO_ADVICE }
     const s0 = readShipment(sql, slug) as unknown as Record<string, SqlStorageValue>
     const q = latestQuote(sql, slug)
     // ADR-0005 §2: once a masked INV is issued, the true sender is shown only through the audited
@@ -1554,7 +1579,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         return { ok: false, error: { status: busy || isAccessCode(outcome.code) ? 409 : 422, code: busy || isAccessCode(outcome.code) ? outcome.code : "PROVIDER_REJECTED", message: rejectedMessage(outcome) } }
       }
       // The hold says the balance is short: read it once, so the owner sees the current one next to it.
-      if (outcome.kind === "unpaid") this.ctx.waitUntil(this.freshBalance(tenantId, BALANCE_RECHECK_MS))
+      if (outcome.kind === "unpaid") this.ctx.waitUntil(this.shortBalance(tenantId, slug))
       const after = readShipment(sql, slug)!
       return { ok: true, value: { state: outcome.kind === "issued" ? "issued" : "provider_unpaid_hold", awb: after.awb_number } }
     }
@@ -1583,7 +1608,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   private async reconcileNow(tenantId: string, slug: string, now: number): Promise<IssueResult> {
     const sql = this.ctx.storage.sql
     // Only an unresolved issue is reconciled.
-    const cur = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; mask_preset: string | null; sender_contact_id: string | null; true_recipient_json: string | null }) | null
+    const cur = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; mask_preset: string | null; sender_contact_id: string | null; true_recipient_json: string | null; mengantar_order_code: string | null }) | null
     if (!cur) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
     if (cur.dispatch_state !== "reconciliation_needed") return { ok: true, value: { state: cur.dispatch_state, awb: cur.awb_number } }
     const key = await this.keyForDispatch(tenantId)
@@ -1596,7 +1621,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const client = publicClient(this.env, key.key, tenantId)
     let found: Found | null = null
     try {
-      const item = await findIssued(client, slug, journal, cur.true_recipient_json, now)
+      // An order number on record (a COD hold moved here) finds the order for certain; the search by name may not.
+      const known = cur.mengantar_order_code ? await client.getOrder({ orderId: cur.mengantar_order_code }) : null
+      const item = known ?? (await findIssued(client, slug, journal, cur.true_recipient_json, now))
       if (item) found = { item, batchId: item.batch_id ?? null, batchCode: item.batch ?? null }
     } catch {
       return pending
@@ -1750,13 +1777,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
         const access = accessRefusal(err)
         if (access) return { ok: false, error: { status: 409, ...access } }
         const lowBal = e.code === "INSUFFICIENT_BALANCE" || /balance.*not.*enough|insufficient.*balance|saldo.*tidak.*cukup/i.test(e.message ?? "")
-        if (lowBal) await this.freshBalance(tenantId, BALANCE_RECHECK_MS)
+        if (lowBal) await this.shortBalance(tenantId, slug)
         return {
           ok: false,
           error: {
             status: 402,
             code: lowBal ? "INSUFFICIENT_BALANCE" : (e.code ?? "PAY_UNPAID_FAILED"),
-            message: lowBal ? "Saldo Mengantar belum cukup. Isi saldo dulu, lalu coba lagi." : "Pembayaran ke Mengantar gagal.",
+            message: lowBal ? "Saldo Mengantar belum cukup. Isi saldo dulu, lalu coba lagi." : PAY_FAILED_COPY,
           },
         }
       }
@@ -1835,7 +1862,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const after = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
     if (own?.kind === "rejected") return { ok: false, error: { status: 422, code: "PROVIDER_REJECTED", message: `Mengantar menolak kiriman: ${own.message}` } }
     if (after?.dispatch_state !== "issued") {
-      if (stillUnpaid) return { ok: false, error: { status: 402, code: "PAY_UNPAID_FAILED", message: "Pembayaran ke Mengantar gagal." } }
+      if (stillUnpaid) return { ok: false, error: { status: 402, code: "PAY_UNPAID_FAILED", message: PAY_FAILED_COPY } }
       if (accepted) return { ok: false, error: { status: 409, code: "AWB_PENDING", message: "Mengantar sudah menerima pembayaran, tetapi resi belum terbit. Sistem memeriksa ulang otomatis; jangan bayar lagi." } }
       return { ok: false, error: { status: 409, code: "STILL_UNPAID", message: "Resi belum terbit dan pembayarannya belum tercatat di Mengantar. Coba lagi sebentar lagi." } }
     }
@@ -2360,7 +2387,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const settled = this.ctx.storage.transactionSync(() => {
         const b = settleBalance(sql, now)
         // Mengantar's own current balance first; a row's `balanceAmount` is the balance after that row and may be missing.
-        const finalBalance = topBalance ?? b.balance
+        // A balance read on demand while this run was paging is newer than the one this run started with.
+        const readSince = (this.ctx.storage.kv.get<number>("balance_read_at") ?? 0) > now
+        const finalBalance = readSince ? this.knownBalance().idr : (topBalance ?? b.balance)
         if (finalBalance !== null) sql.exec("UPDATE mengantar_connections SET synced_balance_idr = ?, last_invoice_synced_at = ?, last_sync_status = 'ok'", finalBalance, now)
         else sql.exec("UPDATE mengantar_connections SET last_invoice_synced_at = ?, last_sync_status = 'ok'", now)
         if (result.capped) sql.exec("INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, detail, created_at) VALUES (?, 'sync', 'balance_gap', '', 'Mutasi terlalu banyak untuk satu kali sinkronisasi; sisanya diperiksa pada sinkronisasi berikutnya.', ?) ON CONFLICT(invoice_id, kind, shipment_slug) DO UPDATE SET resolved_at = NULL", crypto.randomUUID(), now)
@@ -3472,8 +3501,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const repeated = repeatedRows(rows)
     const marked = rows.map((r) => {
       const why = r.shipment_slug ? causeFields(sql, r.shipment_slug) : { cause: null, cause_message: null }
-      // What this system refused before sending left the INV a draft: its reason is stored on the row only.
-      if (why.cause === "not_issued" && r.dispatch_error) why.cause_message = r.dispatch_error
+      // What this system refused before sending left the INV a draft: its reason is stored on the row only. On a row
+      // still in the queue it is the refused account that stopped the run.
+      if (why.cause === "not_issued" && r.dispatch_error) {
+        why.cause_message = r.dispatch_error
+        if (r.dispatch_attempted_at === null) why.cause = "access"
+      }
       return { ...r, ...why, recent_slug: recent.get(r.row_no) ?? null, same_as_row: repeated.get(r.row_no) ?? null }
     })
     return { ok: true, value: { batch, sender: sender ? { id: sender.id, name: sender.true_name, phone: sender.true_phone, brand: sender.display_brand_name } : null, rows: marked, totals: totalsOf(rows), summary: summaryOf(marked), balance, nudge } }
@@ -3623,6 +3656,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     let issued = 0
     let held = 0
     let failed = 0
+    // A new run: what stopped the last one is not known to be true any more.
+    sql.exec("UPDATE bulk_import_rows SET dispatch_error = NULL WHERE batch_id = ? AND dispatch_attempted_at IS NULL AND dispatch_error IS NOT NULL", batchId)
     for (;;) {
       const row = sql
         .exec<{ row_no: number; shipment_slug: string; created_by: string }>(
@@ -3639,7 +3674,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (!r.ok && (r.refused || r.error?.code === "TENANT_SUSPENDED")) return { issued, held, failed, more: false }
       // The account is refused, so every further row would be too: this row and the rest stay unattempted (nothing was
       // created for it) and the batch stays `dispatching`, resumed by the queue after a key heal or by `bulkView`.
-      if (!r.ok && r.error && isAccessCode(r.error.code)) return { issued, held, failed, more: false, stopped: r.error.code }
+      // The reason goes to the row: a refusal on the pickup lookup leaves the INV a draft that says nothing.
+      if (!r.ok && r.error && isAccessCode(r.error.code)) {
+        sql.exec("UPDATE bulk_import_rows SET dispatch_error = ? WHERE batch_id = ? AND row_no = ?", r.error.message, batchId, row.row_no)
+        return { issued, held, failed, more: false, stopped: r.error.code }
+      }
       const error = r.ok ? null : (r.error?.message ?? "Gerai sedang diperbarui.")
       this.ctx.storage.transactionSync(() => {
         sql.exec("UPDATE bulk_import_rows SET dispatch_attempted_at = ?, dispatch_error = ? WHERE batch_id = ? AND row_no = ?", Date.now(), error, batchId, row.row_no)

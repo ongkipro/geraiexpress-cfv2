@@ -269,6 +269,23 @@ describe("Paket Massal", () => {
     expect(mockSeller.createCalls).toBe(3)
   })
 
+  it("a key refused on the pickup lookup, before any order, also names why the run stopped", async () => {
+    const t = await checkoutGerai("massaljemput")
+    const id = await mixedBatch(t)
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
+    const run = () => t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: false, dailyQuota: null })
+    mockFaults.publicKeyRejected = true
+    expect(await run()).toMatchObject({ value: { issued: 0, failed: 0, stopped: "KEY_REJECTED" } })
+    const v = await told(t.cookie, id)
+    expect(v.rows[0]).toMatchObject({ dispatch_state: "draft", cause: "access", cause_message: expect.stringContaining("bukan karena saldo") })
+    expect(v.rows[1]).toMatchObject({ cause: "not_issued" })
+    expect(v.summary).toMatchObject({ rejected: 0, not_sent: 3 })
+    delete mockFaults.publicKeyRejected
+    expect(await run()).toMatchObject({ value: { issued: 3, failed: 0 } })
+    expect((await told(t.cookie, id)).rows.map((x) => x.cause)).toEqual([null, null, null])
+    expect(mockSeller.createCalls).toBe(3)
+  })
+
   it("CSV fixture: good rows Siap, bad rows Perlu Diperbaiki with Indonesian reasons; ambiguous area offers a picker", async () => {
     const t = await checkoutGerai("massalcsv")
     const id = await seedBatch(t)

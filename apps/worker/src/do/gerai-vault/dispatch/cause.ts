@@ -33,6 +33,8 @@ export const isAccessCode = (code: string): code is AccessCode => code === "KEY_
 export const REJECTED_PREFIX = "Mengantar menolak kiriman: "
 export const UNRECOGNIZED_COPY = "alasannya belum dikenali sistem dan sudah dicatat untuk admin GeraiExpress. Jangan diulang berkali-kali; hubungi admin dengan nomor INV ini."
 export const UNKNOWN_COPY = "Hasilnya belum pasti dan sedang dicocokkan dengan Mengantar. Jangan buat ulang kiriman ini; buka INV untuk memeriksa lagi."
+/** A refused or failed `pay-unpaid` that is not `INSUFFICIENT_BALANCE`, which Mengantar names on its own. */
+export const PAY_FAILED_COPY = "Mengantar gagal memproses pembayaran ini, bukan karena saldo kurang. Coba lagi sebentar lagi; bila tetap gagal, hubungi admin GeraiExpress."
 
 const COPY = {
   balance: "Resi belum terbit karena saldo Mengantar gerai belum cukup. Pemilik gerai perlu mengisi saldo, lalu tekan Bayar ke Mengantar & Terbitkan Resi di INV ini. Kiriman COD tetap bisa dikirim.",
@@ -110,14 +112,15 @@ export function noResi(sql: SqlStorage, slug: string): NoResi | null {
   if (s.dispatch_state === "issuing_in_flight" || s.dispatch_state === "cancel_in_flight") return of("in_progress")
   if (s.dispatch_state === "draft") return of("not_issued")
   if (s.dispatch_state !== "failed") return of("unknown")
-  // An order that exists at Mengantar under a failed INV is one the courier refused (it may have been seen on a read-back).
-  if (s.mengantar_order_code) return of("courier")
   const error = sql.exec<{ error: string | null }>("SELECT error FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC, rowid DESC LIMIT 1", slug).toArray()[0]?.error
   const code = /^([A-Z][A-Z0-9_]+): /.exec(error ?? "")?.[1] ?? ""
   if (code === "COURIER_REFUSED") return of("courier")
   if (isAccessCode(code)) return { cause: "access", message: ACCESS_COPY[code] }
   const cause = BY_CODE[code]
   if (cause && s.dispatch_error) return { cause, message: s.dispatch_error }
+  // An order that exists at Mengantar under a failed INV is one the courier refused (it may have been seen on a
+  // read-back). After the named refusals: an INV sent again can carry the number of an earlier order.
+  if (s.mengantar_order_code) return of("courier")
   return { cause: "unrecognized", message: REJECTED_PREFIX + UNRECOGNIZED_COPY }
 }
 
