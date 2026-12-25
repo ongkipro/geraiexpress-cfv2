@@ -26,6 +26,8 @@ export const INBOX_MAX_AGE_MS = 15 * 60_000
 export const FINANCE_MAX_AGE_MS = 60 * 60_000
 export const RECON_RATE_BPS = 200 // 2 %
 export const EMAIL_FAIL_BPS = 500 // 5 %
+/** Below the 20 emails the rate needs, a small pilot is watched by count: this many failed and none sent in the hour. */
+export const EMAIL_ALL_FAILED_MIN = 3
 export const RELAY_DOWN_MS = 5 * 60_000
 /**
  * Wrong sign-in codes over all addresses. One address can spend at most 10 a day, so 30 in an hour means at least three
@@ -133,13 +135,15 @@ export const emailBounceRate: Check = async (env, now) => {
   return { key: "email_bounce_rate", severity: "error", text: `${r.bad} dari ${r.total} email transaksi 24 jam terakhir terpental (> 5 %). Periksa reputasi pengirim dan daftar penerima.` }
 }
 
-/** "Can people sign up and log in?" — failed or expired > 5 % of transactional emails in the last hour (min 20). */
+/** "Can people sign up and log in?" — failed or expired > 5 % of transactional emails in the last hour (min 20), or ≥ 3 with none sent. */
 export const emailFailureRate: Check = async (env, now) => {
   const r = await env.DB.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(state IN ('failed','expired')), 0) AS bad FROM email_outbox WHERE created_at >= ? AND state IN ('sent','failed','expired') AND COALESCE(last_error_code, '') <> 'SUPERSEDED'")
     .bind(now - 3600_000)
     .first<{ total: number; bad: number }>()
-  if (!r || r.total < 20 || r.bad * 10_000 <= r.total * EMAIL_FAIL_BPS) return null
-  return { key: "email_failure_rate", severity: "error", text: `${r.bad} dari ${r.total} email transaksi 1 jam terakhir gagal/kedaluwarsa (> 5 %). Periksa Email Sending dan DNS.` }
+  if (!r) return null
+  const noneSent = r.bad >= EMAIL_ALL_FAILED_MIN && r.bad === r.total
+  if (!noneSent && (r.total < 20 || r.bad * 10_000 <= r.total * EMAIL_FAIL_BPS)) return null
+  return { key: "email_failure_rate", severity: "error", text: `${r.bad} dari ${r.total} email transaksi 1 jam terakhir gagal/kedaluwarsa (${noneSent ? "tidak ada yang terkirim" : "> 5 %"}). Periksa Email Sending dan DNS.` }
 }
 
 /** "Is someone guessing sign-in codes?" — wrong tries in the last hour or the last day. */
@@ -207,7 +211,7 @@ export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issu
 export const REPEATING_ALERTS: ReadonlySet<string> = new Set([
   "tenant_recovery", "issue_reconciliation_rate", "issue_failed_streak", "webhook_inbox_age", "finance_sync_age", "bulk_batch_stuck", "public_api_issue_volume_spike",
   "public_api_auth_spike", "relay_down", "email_failure_rate", "email_bounce_rate", "login_code_guessing", "discount_overdue", "area_search_key_missing",
-  "tenant_object_unreachable", "tenant_backup_stale", "media_copy_stale",
+  "tenant_object_unreachable", "tenant_backup_stale", "media_copy_stale", "check_failed",
 ])
 
 /** Bounded per-tenant fan-out, computed once per tick and shared by every check. */
@@ -243,15 +247,24 @@ function snapshotLoader(env: AlertEnv, now: number): Required<Pick<CheckCtx, "sn
 export async function runChecks(env: AlertEnv, now = Date.now(), fetchImpl: typeof fetch = fetch) {
   const results: { key: string; outcome: string }[] = []
   const ctx: CheckCtx = { ...snapshotLoader(env, now), fetchImpl }
+  const failed: string[] = []
   for (const check of CHECKS) {
     try {
       const alert = await check(env, now, ctx)
       if (alert) results.push({ key: alert.key, outcome: await sendAlert(env, alert, now, fetchImpl) })
     } catch (err) {
       // One failing check never stops the others.
-      results.push({ key: check.name || "check", outcome: "error" })
-      emit("alert.fired", { alert: "check_failed" }, { check: check.name, error: err }, { severity: "error", env: env.GX_ENV, now })
+      const name = check.name || "check"
+      failed.push(name)
+      results.push({ key: name, outcome: "error" })
+      emit("alert.fired", { alert: "check_failed" }, { check: name, error: err }, { severity: "error", env: env.GX_ENV, now })
     }
+  }
+  // A check that crashes would otherwise watch nothing in silence. One message for all of them, with their names only; when
+  // D1 itself is down this one cannot be claimed either, and the log lines above are what is left.
+  if (failed.length) {
+    const alert: Alert = { key: "check_failed", severity: "error", text: `Pemeriksaan otomatis gagal dijalankan: ${failed.join(", ")}. Selama gagal, masalah yang diawasi pemeriksaan itu tidak terlihat. Periksa log alert.fired.` }
+    results.push({ key: alert.key, outcome: await sendAlert(env, alert, now, fetchImpl).catch(() => "error") })
   }
   return results
 }

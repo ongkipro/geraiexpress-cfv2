@@ -58,6 +58,7 @@ export const ALERTS: Record<string, { label: string; target: AlertTarget }> = {
   media_copy_failed: { label: "Salinan media dan ekspor gagal", target: SINYAL },
   media_copy_stale: { label: "Salinan media dan ekspor terlambat", target: SINYAL },
   tenant_object_unreachable: { label: "Data gerai tidak merespons", target: KONDISI },
+  check_failed: { label: "Pemeriksaan otomatis gagal dijalankan", target: SINYAL },
   // `drill.konsol`: the test button on Kesehatan & Relay.
   konsol: { label: "Uji kirim dari konsol", target: SINYAL },
 }
