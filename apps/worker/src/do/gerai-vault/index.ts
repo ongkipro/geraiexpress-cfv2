@@ -4,7 +4,7 @@ import { DurableObject } from "cloudflare:workers"
 import { TENANT_MIGRATIONS, TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
 import { applyTenantMigrations, readSchemaState, tableExists, type MigrateResult, type SchemaState } from "./core/migrate"
 import { normalizeSlug } from "@gx/domain/slug"
-import { allocateSlug, slugTaken, type SlugPurpose } from "./slug"
+import { allocateSlug, type SlugPurpose } from "./slug"
 import { readConnection, upsertConnection, viewOf, type ConnectionView, type OnboardingState } from "./connection"
 import { decryptString, encryptString } from "../../crypto/aead"
 import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt } from "./core/outbox"
@@ -14,15 +14,15 @@ import { sha256Hex } from "../../crypto"
 import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient } from "../../mengantar/factory"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
-import { deliveryProofs, MengantarError, pickupVolume, posCodRefusal, RATE_KEY_ALIASES, type Courier, type OrderItem } from "@gx/mengantar-sdk"
+import { deliveryProofs, MengantarError, type Courier, type OrderItem } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
-import { createRecipient, readSender, recipientOfShipment, recordCodOutcome, senderOfShipment, usableSender } from "./contacts"
+import { createRecipient, readSender, recordCodOutcome, usableSender } from "./contacts"
 import { type ContactKind } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
-import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, NO_BRAND, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
-import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, openPays, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type CauseFields, type PayRead } from "./dispatch/cause"
-import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
+import { ensureDraft, latestQuote, movedOrigin, NO_BRAND, outcomeOf, recordOutcome, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
+import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, noResi, openPays, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type CauseFields, type PayRead } from "./dispatch/cause"
+import { markPaid, payableWhere, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { openShiftOf, type ShiftError } from "./shift"
 import { displayOp, displayView, outletQris, outletLogo, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
 import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
@@ -30,7 +30,6 @@ import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vault"
 import { QUOTE_TTL_MS } from "../../pricing/quote/engine"
-import { noPickupMessage, posCodMessage, SPX_NO_SLOT_AT_ISSUE_MESSAGE } from "../../pricing/quote/messages"
 import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type OwnerDashboard } from "../../analytics/queries"
 import { resolveCustom, resolvePreset, wibDay, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
@@ -40,23 +39,22 @@ import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, typ
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import type { BatchView, PickupError } from "./pickup"
-import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
-import { returnRecord, type ReturnError } from "./returns"
-import { courierCancel, expireClaims, isReportedLost, type ExceptionError } from "./exceptions"
+import { pickupHour } from "./pickup/slot"
+import type { ReturnError } from "./returns"
+import { expireClaims, isReportedLost, type ExceptionError } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, unlock as unlockTrack, claimDraft, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
-import { checkPreset, claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
-import { isSenderMasked, maskPhone } from "@gx/domain/masking"
+import { checkPreset, maskingState, readSettings, writeSettings, type Platform, type SettingsInput } from "./masking"
 import type { MaskPreset } from "@gx/domain/masking"
 import type { LabelData, LabelFormat } from "@gx/thermal-print"
 import type { MediaPurpose } from "../../media"
 import { newPathToken } from "../../webhooks/verify"
 import { mergeSnapshot, SnapshotDiff, type MergeReport } from "./restore/merge"
 import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./restore/state"
-import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, returnElsewhere, setDispatchStatus, setTimer, settleMovedCancel, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
+import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, keepReturnAddressFlag, movedByCourier, nextTimerAt, POLL_INTERVAL_INACTIVE_MS, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, setDispatchStatus, setTimer, settleMovedCancel, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
 import { armTicketTimer, ticketBadge, ticketHealth, type TicketRow } from "./tickets"
 import type { VaultHost } from "./core/host"
 import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
-import { codOf, findIssued, resendCreate, type Found } from "./dispatch/read-back"
+import { codOf, findIssued, cancelUnknown, fencePaidBatch, recordRefused, stillHeld } from "./dispatch/read-back"
 import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftOp, ShiftView, PayoutOp, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupOp, PickupValue, ReturnsOp, ReturnsValue, ExceptionsOp, ExceptionsValue, ClaimPacket, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
 import { addNotification, listNotifications, markNotificationsRead } from "./notifications"
 import { healthSnapshot, statusCounts, consoleHealth } from "./health"
@@ -67,16 +65,17 @@ import { exceptionsOp, followClaimTickets, claimPacket } from "./exceptions/acti
 import { returnsElsewhere, returnsNotice, returnAddressOff, returnsOp, returnPhotoKey } from "./returns/actions"
 import { pickupOp, manifestData } from "./pickup/actions"
 import { shiftOp, payoutOp } from "./shift/actions"
-import { observeRates, estimateRates, noPickup } from "./rates"
+import { observeRates, estimateRates } from "./rates"
 import { receiverScore, receiverScoreAccess, receiverScoreRetry, RECEIVER_SCORE_TTL_MS } from "./contacts/score"
 import { ticketOverview, ticketSync, devTicketAnswer, ticketsOp, type TicketsError } from "./tickets/actions"
 import { hasPartnerWebhook, webhookStatus, ensureWebhookToken, saveWebhookSecret, ingestWebhook, ingestPartnerWebhook, applyWebhook, sweepInbox } from "./webhook"
+import { pickupFor } from "./dispatch/pickup"
+import { ISSUES_PER_MINUTE, dispatchShipment, reconcileDispatch, reconcileNow, withCause } from "./dispatch/actions"
+import { NO_ADVICE, freezeQuote, setShipmentParties, shipmentDetail } from "./dispatch/checkout"
 
 export type * from "./types"
 export { isKeyRejected } from "./core/refusals"
 
-/** Issue rate limit per gerai (spec 10 §4.4). */
-const ISSUES_PER_MINUTE = 20
 /** Mengantar numbers these resi itself and takes one create at a time per account (create-order "Batch Concurrency"). J&T ECO books `JT`. */
 const ONE_CREATE_AT_A_TIME = ["JT", "SiCepat"]
 /** Busy answers one Paket Massal row takes before it counts as failed (30 s apart), so a stuck account ends the batch. */
@@ -89,7 +88,6 @@ const DELETABLE = ["", "ACTIVE", "ERROR", "PENDING PICKUP", "PICKUP FAILED", "PI
 /** How old a balance may be after a refusal or an owner's `Cek Saldo`; anything else accepts `BALANCE_FRESH_MS`. */
 const BALANCE_RECHECK_MS = 10_000
 const BALANCE_TIMEOUT_MS = 3_000
-const NO_ADVICE: ShipmentDetail["preflight"] = { balance_sufficient: null, synced_balance_idr: null, balance_at: null, balance_note: null, estimated_debit_idr: null }
 
 function summaryOf(rows: Array<{ shipment_slug: string | null; dispatch_state: string | null; awb_number: string | null; dispatch_attempted_at: number | null } & CauseFields>): BulkSummary {
   const n: BulkSummary = { issued: 0, waiting_balance: 0, rejected: 0, unknown: 0, not_sent: 0, cancelled: 0 }
@@ -115,8 +113,6 @@ const POLL_BATCH = 50
 const ROTATION_STALE_MS = 5 * 60_000
 /** Orders read back from Mengantar in one repair call of a restore (one request each; the operator calls again). */
 const READ_BACK_PER_CALL = 40
-/** Account-wide or passing refusals: a Paket Massal row that got one is sent again later, so it keeps its cap reservation. */
-const RESUMABLE = ["KEY_REJECTED", "ACCESS_BLOCKED", "PROVIDER_BUSY"]
 
 const IDENTITY_DDL = "CREATE TABLE IF NOT EXISTS vault_identity (id INTEGER PRIMARY KEY CHECK (id = 1), tenant_id TEXT NOT NULL CHECK (length(tenant_id) > 0), created_at INTEGER NOT NULL)"
 
@@ -187,6 +183,23 @@ export class GeraiVaultDO extends DurableObject<Env> {
       return vault.ticketReplying
     },
     scheduleFinanceSync: (...a) => vault.scheduleFinanceSync(...a),
+    preflight: (...a) => vault.preflight(...a),
+    shortBalance: (...a) => vault.shortBalance(...a),
+    suspended: (...a) => vault.suspended(...a),
+    adoptInterrupted: (...a) => vault.adoptInterrupted(...a),
+    get maybeInFlight() {
+      return vault.maybeInFlight
+    },
+    set maybeInFlight(maybe) {
+      vault.maybeInFlight = maybe
+    },
+    reconcileDispatch: (...a) => vault.reconcileDispatch(...a),
+    allowRate: (...a) => vault.allowRate(...a),
+    keyForDispatch: (...a) => vault.keyForDispatch(...a),
+    pickupFor: (...a) => vault.pickupFor(...a),
+    createTurn: (...a) => vault.createTurn(...a),
+    shared: (...a) => vault.shared(...a),
+    waitUntil: (work) => vault.ctx.waitUntil(work),
   }))(this)
 
   private flushing: Promise<{ delivered: number; failed: number }> | null = null
@@ -662,62 +675,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: id }
   }
 
-  /**
-   * Stores a server-computed frozen quote for an allocated INV slug (TASK-304 dispatch sends these values). `requote`
-   * (the INV page) also accepts an INV Mengantar refused, and a paid one only when the counter amount stays exactly what
-   * was paid: the recorded payment is never changed here. `absorbedIdr` is the part of the promo with which the gerai
-   * bears a higher price for an INV already paid: it can be added only while the INV is paid, and it is audited. A void
-   * keeps it on the bill until the next re-quote, so a payment recorded with the wrong method can be entered again.
-   */
   async freezeQuote(tenantId: string, snap: FrozenQuote, requote: { actorId: string; absorbedIdr?: number } | null = null): Promise<VaultResult<string> | { ok: false; refused: "UNKNOWN_SLUG" | "SHIPMENT_LOCKED" | "PAID_AMOUNT_DIFFERS" | "PAYMENT_CHANGED" }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    if (!slugTaken(this.ctx.storage, snap.shipment_slug)) return { ok: false, refused: "UNKNOWN_SLUG" }
-    const sql = this.ctx.storage.sql
-    const id = crypto.randomUUID()
-    const cols = Object.keys(snap) as (keyof FrozenQuote)[]
-    return this.ctx.storage.transactionSync((): VaultResult<string> | { ok: false; refused: "SHIPMENT_LOCKED" | "PAID_AMOUNT_DIFFERS" | "PAYMENT_CHANGED" } => {
-      // Re-quoting is allowed only while the INV is an unpaid draft; then the draft follows the new quote, so the
-      // counter amount, courier and weight can never disagree with what is dispatched.
-      const cur = sql.exec<{ dispatch_state: string; counter_payment_status: string; counter_due_idr: number; mengantar_order_code: string | null }>("SELECT dispatch_state, counter_payment_status, counter_due_idr, mengantar_order_code FROM shipments WHERE slug = ?", snap.shipment_slug).toArray()[0]
-      const paid = cur?.counter_payment_status === "paid"
-      if (cur && !(requote ? ["draft", "failed"] : ["draft"]).includes(cur.dispatch_state)) return { ok: false, refused: "SHIPMENT_LOCKED" }
-      if (paid && !requote) return { ok: false, refused: "SHIPMENT_LOCKED" }
-      // The courier refused the order that exists at Mengantar: this INV can only be cancelled (spec 01 §3).
-      if (cur?.dispatch_state === "failed" && cur.mengantar_order_code) return { ok: false, refused: "SHIPMENT_LOCKED" }
-      // A draft whose amount an API key already reserved (Paket Massal via `/api/v1`) keeps that frozen quote.
-      if (cur && sql.exec("SELECT 1 FROM api_key_spend WHERE slug = ?", snap.shipment_slug).toArray().length) return { ok: false, refused: "SHIPMENT_LOCKED" }
-      // A dispatch that already read this draft's quote (awaiting key/pickup) owns it until it journals or gives up.
-      if (this.dispatching.has(snap.shipment_slug)) return { ok: false, refused: "SHIPMENT_LOCKED" }
-      if (requote?.absorbedIdr && !paid) return { ok: false, refused: "PAYMENT_CHANGED" }
-      if (cur && paid && cur.counter_due_idr !== snap.counter_due_idr) return { ok: false, refused: "PAID_AMOUNT_DIFFERS" }
-      sql.exec(`INSERT INTO quote_snapshots (id, tenant_id, ${cols.join(", ")}) VALUES (?, ?, ${cols.map(() => "?").join(", ")})`, id, tenantId, ...cols.map((c) => snap[c] as SqlStorageValue))
-      if (cur) {
-        sql.exec(
-          `UPDATE shipments SET courier_code = ?, service_code = ?, is_cargo = ?, cod_fee_mode = ?, quote_snapshot_id = ?, publish_shipping_idr = ?, gerai_shipping_cost_idr = ?,
-             packing_addon_idr = ?, insurance_fee_idr = ?, cod_goods_amount_idr = ?, cod_service_fee_idr = ?, cod_collection_total_idr = ?, counter_due_idr = ?,
-             expected_provider_cod_credit_idr = ?, sender_cod_payable_idr = ?, actual_weight_gram = ?, billable_weight_gram = ?, counter_service_fee_idr = ?, promo_discount_idr = ?,
-             counter_payment_status = ?, updated_at = ? WHERE slug = ?`,
-          snap.courier_code, snap.service_code, snap.service_class === "cargo" ? 1 : 0, snap.cod_fee_mode, id, snap.publish_shipping_idr, snap.effective_gerai_cost_idr,
-          snap.packing_addon_idr, snap.insurance_fee_idr, snap.cod_goods_amount_idr, snap.cod_fee_idr, snap.cod_collection_total_idr, snap.counter_due_idr,
-          snap.expected_provider_cod_credit_idr, snap.sender_cod_payable_idr, snap.actual_weight_gram, snap.billable_weight_gram, snap.counter_service_fee_idr, snap.promo_discount_idr,
-          paid ? "paid" : snap.counter_due_idr === 0 ? "not_required" : "unpaid", Date.now(), snap.shipment_slug,
-        )
-      }
-      if (cur && requote) {
-        // The earlier refusal belonged to the old quote; the journal keeps it, and the next issue uses a new key.
-        sql.exec("UPDATE shipments SET dispatch_state = 'draft', dispatch_error = NULL WHERE slug = ?", snap.shipment_slug)
-        // Paket Massal totals and its one batch payment are shown from the row: they follow the INV.
-        sql.exec(
-          `UPDATE bulk_import_rows SET service_code = ?, publish_shipping_idr = ?, cod_fee_idr = ?, counter_due_idr = ?, cod_collection_total_idr = ?, sender_cod_payable_idr = ?, estimated_margin_idr = ?,
-             dispatch_error = CASE WHEN dispatch_attempted_at IS NULL THEN NULL ELSE 'Ongkir sudah dihitung ulang. Terbitkan resinya dari halaman INV ini.' END
-           WHERE shipment_slug = ?`,
-          snap.service_code, snap.publish_shipping_idr, snap.cod_fee_idr, snap.counter_due_idr, snap.cod_collection_total_idr, snap.sender_cod_payable_idr, snap.estimated_margin_idr, snap.shipment_slug,
-        )
-        this.audit(tenantId, Date.now(), "user", requote.actorId, "shipment.requote", { slug: snap.shipment_slug, service: snap.service_code, due: snap.counter_due_idr, paid, ...(requote.absorbedIdr ? { absorbed: requote.absorbedIdr } : {}) })
-      }
-      return { ok: true, value: id }
-    })
+    return freezeQuote(this.host, tenantId, snap, requote)
   }
 
   // ---- Checkout, payment record, dispatch, cancellation (TASK-304, ADR-0004) -------------------------------------
@@ -737,10 +698,6 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (busy("cancel")) return { status: 409, code: "CANCEL_IN_PROGRESS", message: "Kiriman ini sedang diproses. Muat ulang lalu coba lagi." }
     this.dispatching.add(`${by}:${batch}`)
     return null
-  }
-  /** Still waiting for balance: only such an INV takes the result of a payment or of an unpaid read-back. */
-  private stillHeld(slug: string): boolean {
-    return this.ctx.storage.sql.exec("SELECT 1 FROM shipments WHERE slug = ? AND dispatch_state = 'provider_unpaid_hold'", slug).toArray().length > 0
   }
   /** False once a scan found no request in flight; set again by every claim (`armAlarm` runs far more often than those). */
   private maybeInFlight = true
@@ -770,79 +727,23 @@ export class GeraiVaultDO extends DurableObject<Env> {
         if (op === "create_order") recordOutcome(sql, s.slug, j?.idempotency_key ?? "", { kind: "ambiguous", reason: "dispatch interrupted" }, 0, now)
         else {
           if (j) sql.exec("UPDATE dispatch_journal SET state = 'unknown', error = 'cancel interrupted', updated_at = ? WHERE idempotency_key = ?", now, j.idempotency_key)
-          this.cancelUnknown(s.slug, now)
+          cancelUnknown(this.host, s.slug, now)
         }
       }
     })
     await this.armOutbox()
   }
 
-  /** The cancel's outcome is not known; a scan the courier made meanwhile settles it at once, a later one via the poll. */
-  private cancelUnknown(slug: string, now: number): void {
-    const sql = this.ctx.storage.sql
-    setDispatchStatus(sql, slug, readShipment(sql, slug)!.status, now, { dispatch_state: "cancel_unknown" })
-    if (!settleMovedCancel(sql, slug, now)) setTimer(sql, "status_poll", now + HOUR, "earliest")
-  }
-
-  /**
-   * Detail of one INV for the checkout screen (the API projects it per role). `advice: false` on the way to issuing:
-   * the balance advice may wait 3 s for Mengantar, and nobody reads it there.
-   */
   async shipmentDetail(tenantId: string, slug: string, actorId: string, advice = true): Promise<VaultResult<ShipmentDetail | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    // A create or cancel cut off long ago opens as the unknown outcome, whose page offers the way out.
-    await this.adoptInterrupted(Date.now())
-    let draft: ShipmentRow | null = null
-    this.ctx.storage.transactionSync(() => {
-      const r = ensureDraft(sql, tenantId, slug, actorId, Date.now())
-      draft = r.ok ? r.value : null
-    })
-    if (!draft) return { ok: true, value: null }
-    // Before the reads below: it may wait for Mengantar, and the INV shown must be the current one.
-    const preflight = advice ? await this.preflight(tenantId, slug) : { ...NO_ADVICE }
-    const s0 = readShipment(sql, slug) as unknown as Record<string, SqlStorageValue>
-    const q = latestQuote(sql, slug)
-    // ADR-0005 §2: once a masked INV is issued, the true sender is shown only through the audited
-    // `reveal-sender` (reason required); the detail carries the printed identity instead.
-    const hidden = !["draft", "failed"].includes(String(s0.dispatch_state)) && s0.mask_preset !== null && s0.mask_preset !== "standar_gerai"
-    // The contact id goes too: it opens the same name and phone in the contact book.
-    const s = hidden ? { ...s0, true_sender_json: null, sender_contact_id: null } : s0
-    return {
-      ok: true,
-      value: {
-        shipment: s,
-        quote: q as unknown as Record<string, SqlStorageValue> | null,
-        // lazy: the smallest promo this INV was ever quoted with, as only a borne difference raises it and no screen edits
-        // a promo; an editable promo needs its own column for the borne part.
-        ownPromoIdr: sql.exec<{ v: number | null }>("SELECT MIN(promo_discount_idr) AS v FROM quote_snapshots WHERE shipment_slug = ?", slug).one().v ?? 0,
-        sender: hidden ? null : s.sender_contact_id ? senderOfShipment(sql, String(s.sender_contact_id), s.true_sender_json as string | null) : null,
-        recipient: s.recipient_contact_id ? recipientOfShipment(sql, String(s.recipient_contact_id), s.true_recipient_json as string | null) : null,
-        receipts: receiptsFor(sql, slug),
-        return_intake: returnRecord(sql, slug),
-        preflight,
-        ...causeFields(sql, slug),
-        ...courierCancel(sql, slug),
-        return_elsewhere: returnElsewhere(s0),
-        events: sql.exec<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>("SELECT source, raw_category, mapped_status, status_text, event_at, event_at_text FROM shipment_events WHERE slug = ? ORDER BY event_at DESC, recorded_at DESC LIMIT 50", slug).toArray(),
-      },
-    }
+    return shipmentDetail(this.host, tenantId, slug, actorId, advice)
   }
 
-  /** `userId`: the member at the counter, stored as the INV's creator (`apiActor` names an API key and is also audited). */
   async setShipmentParties(tenantId: string, slug: string, p: { senderId?: unknown; recipientId?: unknown; content?: unknown; prohibitedAck?: unknown; maskPreset?: unknown; quantity?: unknown; deliveryInstruction?: unknown }, apiActor?: string, userId?: string): Promise<{ ok: true } | { ok: false; refused?: VaultRefusal; error?: DispatchError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    let e: DispatchError | null = null
-    this.ctx.storage.transactionSync(() => {
-      const isNew = !readShipment(this.ctx.storage.sql, slug)
-      const d = ensureDraft(this.ctx.storage.sql, tenantId, slug, apiActor ?? userId ?? "system", Date.now())
-      // Spec 08 §5: a draft created by an API key or MCP client names that key, also when its parties are refused below.
-      if (d.ok && isNew && apiActor) this.audit(tenantId, Date.now(), "user", apiActor, "shipment.draft_create", { slug })
-      e = d.ok ? setParties(this.ctx.storage.sql, slug, p, Date.now()) : d.error
-    })
-    return e ? { ok: false, error: e } : { ok: true }
+    return setShipmentParties(this.host, tenantId, slug, p, apiActor, userId)
   }
 
   async recordPayment(
@@ -861,42 +762,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
     })
   }
 
-  /**
-   * Issue the INV at Mengantar (ADR-0004 §1): fence + journal before the call, one call with `idempotencyKey`, record
-   * the outcome; ambiguous → `reconciliation_needed` (read back, never re-send blindly). A second call while one is in
-   * flight returns `DISPATCH_IN_PROGRESS`; a call after issue returns the issued shipment (double submit → one order).
-   */
   async dispatchShipment(tenantId: string, slug: string, actorId: string, now: number = Date.now(), platform: Platform = { maskingEnabled: false, dailyQuota: null }, apiSpend: ApiSpend | null = null): Promise<IssueResult> {
-    return this.withCause(slug, await this.dispatchGuarded(tenantId, slug, actorId, now, platform, apiSpend))
-  }
-
-  /** An answer without a resi says why (spec 09 §3.2), from the state it left behind. */
-  private withCause(slug: string, r: IssueResult): IssueResult {
-    return r.ok ? { ok: true, value: { ...r.value, ...causeFields(this.ctx.storage.sql, slug) } } : r
-  }
-
-  private async dispatchGuarded(tenantId: string, slug: string, actorId: string, now: number, platform: Platform, apiSpend: ApiSpend | null): Promise<IssueResult> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    await this.adoptInterrupted(now)
-    const cur = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
-    if (cur && ["issued", "provider_unpaid_hold", "cancelled"].includes(cur.dispatch_state)) return { ok: true, value: { state: cur.dispatch_state, awb: cur.awb_number } }
-    if (cur && cur.dispatch_state === "reconciliation_needed") return this.reconcileDispatch(tenantId, slug, now)
-    if (this.dispatching.has(slug) || cur?.dispatch_state === "issuing_in_flight") return { ok: false, error: { status: 409, code: "DISPATCH_IN_PROGRESS", message: "Kiriman sedang diproses. Tunggu sebentar." } }
-    if (!cur) this.ctx.storage.transactionSync(() => void ensureDraft(sql, tenantId, slug, actorId, now))
-    const ready = readyToDispatch(sql, slug, now)
-    if (!ready.ok) return { ok: false, error: ready.error }
-    // Per-tenant issue rate limit (spec 10 §4.4).
-    if (!this.allowRate("issue", ISSUES_PER_MINUTE, now)) return { ok: false, error: { status: 429, code: "ISSUE_RATE_LIMITED", message: "Terlalu banyak kiriman diterbitkan dalam semenit. Coba lagi sebentar lagi." } }
-    // Own the INV before the first await: a concurrent re-quote is refused (SHIPMENT_LOCKED) and a second dispatch
-    // answers DISPATCH_IN_PROGRESS, so the quote read above is the one that gets journaled and sent.
-    this.dispatching.add(slug)
-    try {
-      return await this.dispatchOwned(tenantId, slug, actorId, now, platform, ready, apiSpend)
-    } finally {
-      this.dispatching.delete(slug)
-    }
+    return dispatchShipment(this.host, tenantId, slug, actorId, now, platform, apiSpend)
   }
 
   /**
@@ -913,307 +782,15 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return release
   }
 
-  private async dispatchOwned(
-    tenantId: string,
-    slug: string,
-    actorId: string,
-    now: number,
-    platform: Platform,
-    ready: Extract<ReturnType<typeof readyToDispatch>, { ok: true }>,
-    apiSpend: ApiSpend | null,
-  ): Promise<IssueResult> {
-    const sql = this.ctx.storage.sql
-    const started = Date.now()
-    const key = await this.keyForDispatch(tenantId)
-    if (!key.ok) return { ok: false, error: keyRefusal(key.refused) }
-    const pickup = await this.pickupFor(tenantId, ready.q, key.key, now)
-    if (!pickup.ok) return { ok: false, error: pickup.error }
-    const attempt = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM dispatch_journal WHERE slug = ? AND op = 'create_order'", slug).one().n + 1
-    const idem = dispatchKey(slug, attempt)
-    const payload = orderPayload(ready.q, ready.recipient, { content: String(ready.s.content_declaration_text), quantity: Number(ready.s.item_quantity ?? 1), instruction: (ready.s.delivery_instruction as string | null) ?? null }, slug, pickup.value)
-    const preset = (ready.s.mask_preset ?? "standar_gerai") as MaskPreset
-    const reseller = ready.sender.sender_kind === "reseller_dropship"
-    const outlet = sql.exec<{ name: string; pic_phone: string | null; street_address: string | null; subdistrict_name: string | null }>("SELECT name, COALESCE(whatsapp, pic_phone) AS pic_phone, street_address, subdistrict_name FROM tenant_outlets WHERE id = ?", pickup.value.outletId).toArray()[0]
-    const printed = printedIdentity(preset, {
-      trueSender: { name: ready.sender.true_name, phone: ready.sender.true_phone },
-      brand: { name: ready.sender.display_brand_name, phone: ready.sender.display_brand_phone, hideOutlet: ready.sender.hide_gerai_branding === 1 },
-      outlet: { name: outlet?.name ?? "", phone: outlet?.pic_phone ?? null },
-      recipientPhone: ready.recipient.phone,
-      senderIsReseller: reseller,
-    })
-    // `Samarkan HP penerima untuk kiriman COD` (DEC-231): COD labels print the masked recipient phone under any preset.
-    const maskCfg = readSettings(sql, platform)
-    if (ready.q.cod_fee_mode !== "none" && maskCfg.maskRecipientOnCod) printed.recipientPhonePrinted = maskPhone(ready.recipient.phone)
-    // DEC-238 opt-in: a printed reseller brand is also sent to Mengantar as a saved dropshipper, so the courier's own
-    // label and tracking show the brand. A 403 (feature off on the seller account) falls back to the local label.
-    if (maskCfg.dropshipperSync && maskCfg.dropshipperState !== "disabled" && isSenderMasked(preset, reseller) && printed.sender.phone && printed.sender.name !== outlet?.name) {
-      const ds = await this.dropshipperFor(tenantId, key.key, ready.sender.id, printed.sender.name, printed.sender.phone)
-      if (ds) payload.orders[0]!.dropShipper = ds
-    }
-    const release = await this.createTurn(ready.q.courier_code)
-    try {
-      // The lookups and the wait above can take a minute: a gerai suspended or restricted meanwhile, a replaced key or a
-      // price that ran out sends no order, and nothing is journaled.
-      if (await this.suspended(tenantId)) return { ok: false, error: { status: 403, code: "TENANT_SUSPENDED", message: "Gerai ini sedang dibekukan. Kiriman belum diterbitkan." } }
-      if (this.restricted()) return { ok: false, error: keyRefusal("KEY_REJECTED") }
-      if (!this.keyVersionCurrent(key.version)) return { ok: false, error: keyRefusal("KEY_ROTATING") }
-      if (ready.q.expires_at < now + (Date.now() - started) || movedOrigin(sql, ready.q.origin_area_id)) return { ok: false, error: QUOTE_EXPIRED }
-      // The owner moved the outlet, or another parcel learned that Mengantar no longer has the address.
-      if (this.pickupOutlet()?.mengantar_address_id !== pickup.value.addressId) return { ok: false, error: { status: 409, code: "PICKUP_CHANGED", message: "Alamat jemput gerai baru saja berubah. Kiriman belum diterbitkan; terbitkan sekali lagi." } }
-      const claim = this.ctx.storage.transactionSync((): ReturnType<typeof claimPreset> | { ok: false; status: number; code: string; message: string } => {
-        // Re-checked at journal time: the INV is still the draft bound to the quote that built this payload.
-        const now2 = sql.exec<{ dispatch_state: string; quote_snapshot_id: string | null; mengantar_order_code: string | null }>("SELECT dispatch_state, quote_snapshot_id, mengantar_order_code FROM shipments WHERE slug = ?", slug).toArray()[0]
-        if (now2?.mengantar_order_code && ["draft", "failed"].includes(now2.dispatch_state)) return { ok: false, ...REFUSED_ORDER_OPEN }
-        if (!now2 || !["draft", "failed"].includes(now2.dispatch_state) || now2.quote_snapshot_id !== ready.q.id) return { ok: false, status: 409, code: "QUOTE_CHANGED", message: "Ongkir kiriman ini baru saja berubah. Periksa lagi lalu terbitkan." }
-        // An API key spends its daily cap here, atomically with the journal (spec 08 §2).
-        if (apiSpend && reserveApiSpend(sql, apiSpend, [{ slug, amount: spendAmount(ready.q) }], now) === "cap") return { ok: false, ...CAP_REACHED }
-        const c = claimPreset(sql, platform, preset, reseller, now)
-        if (!c.ok) {
-          if (apiSpend) releaseApiSpend(sql, slug)
-          return c
-        }
-        // Stamped now, not at the start of the call: the pickup and dropshipper lookups above can take a minute, and
-        // `adoptInterrupted` measures its 90 s from this row.
-        const claimedAt = Math.max(now, Date.now())
-        sql.exec("INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, created_at, updated_at) VALUES (?, ?, 'create_order', 'in_flight', ?, ?, ?)", idem, slug, JSON.stringify(payload), claimedAt, claimedAt)
-        setDispatchStatus(sql, slug, "issuing_in_flight", claimedAt, {
-          dispatch_state: "issuing_in_flight",
-          true_sender_json: JSON.stringify({ id: ready.sender.id, name: ready.sender.true_name, phone: ready.sender.true_phone, brand: ready.sender.display_brand_name }),
-          true_recipient_json: JSON.stringify({ id: ready.recipient.id, name: ready.recipient.name, phone: ready.recipient.phone, street: ready.recipient.street_address, area: ready.recipient.subdistrict_name }),
-          outlet_id: pickup.value.outletId,
-          mask_snapshot_json: JSON.stringify({ preset, ...printed }),
-          pickup_snapshot_json: JSON.stringify({ outletId: pickup.value.outletId, name: outlet?.name ?? null, phone: outlet?.pic_phone ?? null, street: outlet?.street_address ?? null, area: outlet?.subdistrict_name ?? null, addressId: pickup.value.addressId }),
-        })
-        return c
-      })
-      if (!claim.ok) return { ok: false, error: { status: claim.status, code: claim.code, message: claim.message, ...(["QUOTE_CHANGED", "DAILY_CAP_REACHED", REFUSED_ORDER_OPEN.code].includes(claim.code) ? {} : { fields: { maskPreset: claim.message } }) } }
-      // Should the object stop before the answer is recorded, the alarm still adopts the row.
-      this.maybeInFlight = true
-      await this.armAlarm()
-      let outcome: OrderOutcome
-      let posBlock: ReturnType<typeof posCodRefusal> = null
-      const cod = ready.q.cod_fee_mode !== "none"
-      const ship = { dg: ready.q.is_dangerous_goods === 1, cod }
-      const dropShipper = payload.orders[0]!.dropShipper !== undefined
-      try {
-        const res = await publicClient(this.env, key.key, tenantId).createOrder(payload, idem)
-        const item = res.data[0]
-        // A replay is a copy of an earlier answer, not proof of what exists now: no order id → read back, never retry blind.
-        if (res.idempotentReplayed && !item?.ORDER_ID) outcome = { kind: "ambiguous", reason: "replayed without order" }
-        else if (!res.success || !item) outcome = { kind: "rejected", ...rejectionCopy(refusalText({ message: typeof res.message === "string" ? res.message : "", body: res }), { ...ship, closed: isClosedDestination(res) }), detail: `HTTP_200 success=${res.success} data=0 closed=${res.ordersClosedDestination?.length ?? 0}` }
-        else outcome = outcomeOf(item, res.batch_id ?? null, res.batch ?? null, cod)
-      } catch (err) {
-        const e = err as { ambiguous?: boolean; code?: string | null; message?: string; status?: number | null; idempotentReplayed?: boolean }
-        const pos = ready.q.courier_code === "pos" && cod ? posCodRefusal(err) : null
-        // Journal-only provider diagnostics (code, status, text); the shipment and the API answer get Indonesian copy.
-        const detail = `${e.code ? `${e.code} ` : ""}HTTP_${e.status ?? 0} ${providerReason(err as { message?: string; body?: unknown })}`.slice(0, 280)
-        // Unknown or replayed answers are read back first: a copy of an earlier answer never frees a slot or a retry.
-        // Only a 4xx answer from Mengantar is a refusal. Anything else (no status, an error of our own after the request
-        // left) may hide a created order.
-        // `IDEMPOTENCY_REQUEST_IN_PROGRESS`: the first request under this key still runs and may create the order.
-        const text = refusalText(err as { message?: string; body?: unknown })
-        const access = accessRefusal(err)
-        // A gateway page is no answer of Mengantar: it says nothing about the dropshipper, the slot or Drop Off.
-        const read = err instanceof MengantarError && err.kind === "http"
-        const refusedByAnswer = typeof e.status === "number" && e.status >= 400 && e.status < 500
-        if (e.ambiguous || !refusedByAnswer || e.idempotentReplayed || e.code === "IDEMPOTENCY_REQUEST_UNRESOLVED" || e.code === "IDEMPOTENCY_REQUEST_IN_PROGRESS") outcome = { kind: "ambiguous", reason: detail }
-        else if (pos) {
-          posBlock = pos
-          outcome = { kind: "rejected", code: "POS_COD_NOT_ELIGIBLE", message: posCodMessage(pos.status, pos.deliveredRate), detail }
-        } else if (access) outcome = { kind: "rejected", ...access, detail }
-        else if (e.status === 429) outcome = { kind: "rejected", code: "PROVIDER_BUSY", message: "Mengantar sedang memproses permintaan lain. Tunggu sebentar, lalu terbitkan lagi.", detail }
-        // Another create of this courier runs on the same account (another app, or Seller Web itself).
-        else if (e.status === 409 && !e.code) outcome = { kind: "rejected", code: "PROVIDER_BUSY", message: "Mengantar masih memproses resi lain untuk kurir ini. Tekan lagi sebentar lagi.", detail }
-        // Create-order answers 403 when the feature is off (text not documented); the next issue goes without it.
-        else if (e.status === 403 && read && dropShipper) outcome = { kind: "rejected", code: "DROPSHIPPER_OFF", message: "fitur Dropshipper sedang tidak aktif di akun Mengantar. Tekan sekali lagi; label gerai tetap memakai nama toko.", detail }
-        else outcome = { kind: "rejected", ...rejectionCopy(text, e.status === 400 && read ? { ...ship, courier: ready.q.courier_code, pickup: pickup.value.type, dropShipper, closed: isClosedDestination((err as { body?: unknown }).body) } : ship), detail }
-        // What the refusal proves stale is forgotten, so the next issue registers it again instead of failing the same way.
-        if (outcome.kind === "rejected") {
-          const { code } = outcome
-          // The slot was taken, expired, made on another account, or falls on a day the courier does not pick up.
-          if ((code === "PICKUP_TIME_REJECTED" || code === "PICKUP_DAY_CLOSED") && pickup.value.type === "scheduledPickup") sql.exec("DELETE FROM pickup_time_slots WHERE time_id = ?", pickup.value.timeId)
-          else if (code === "PICKUP_ADDRESS_REJECTED") {
-            // Deleted or emptied in Seller Web, or the key now belongs to another account. A drop-off or a cached slot
-            // never calls `POST /time`, so its 404 recovery does not run.
-            sql.exec("DELETE FROM pickup_time_slots WHERE address_id = ?", pickup.value.addressId)
-            sql.exec("UPDATE tenant_outlets SET mengantar_address_id = NULL WHERE mengantar_address_id = ?", pickup.value.addressId)
-            if (!outlet?.street_address || !outlet.pic_phone) outcome.message = "alamat jemput gerai belum lengkap. Pemilik gerai perlu melengkapi alamat dan nomor WhatsApp di Pengaturan › Profil Gerai."
-          } else if (code === "DROPSHIPPER_REJECTED") sql.exec("UPDATE sender_contacts SET mengantar_dropshipper_id = NULL, mengantar_dropshipper_key = NULL WHERE id = ?", ready.sender.id)
-          else if (code === "DROPSHIPPER_OFF") sql.exec("UPDATE tenant_settings SET mengantar_dropshipper_state = 'disabled'")
-        }
-      }
-      release()
-      // A rotation that started during the call makes the recorded outcome unsafe to trust: read back instead.
-      if (!this.keyVersionCurrent(key.version) && outcome.kind !== "rejected") outcome = { kind: "ambiguous", reason: outcome.kind === "ambiguous" ? `key rotated during dispatch; ${outcome.reason}`.slice(0, 300) : "key rotated during dispatch" }
-      const at = Date.now()
-      this.ctx.storage.transactionSync(() => {
-        recordOutcome(sql, slug, idem, outcome, ready.q.cod_fee_idr, at)
-        // A rejected issue never happened: give the masking slot and any API cap reservation back.
-        if (outcome.kind === "rejected") {
-          releasePreset(sql, preset, reseller, now)
-          if (!(ready.s.bulk_batch_id && RESUMABLE.includes(outcome.code))) releaseApiSpend(sql, slug)
-        }
-        // Pos Indonesia refused COD for this account: hide COD Pos from quotes for 24 h (non-COD Pos stays on).
-        if (posBlock) {
-          sql.exec(
-            `INSERT INTO tenant_courier_prefs (tenant_id, courier_code, enabled, pickup_mode, updated_at, updated_by, cod_blocked_at, cod_blocked_status, cod_delivered_rate)
-             VALUES (?, 'pos', 1, 'scheduled_pickup', ?, 'system', ?, ?, ?)
-             ON CONFLICT(tenant_id, courier_code) DO UPDATE SET cod_blocked_at = excluded.cod_blocked_at, cod_blocked_status = excluded.cod_blocked_status, cod_delivered_rate = excluded.cod_delivered_rate`,
-            tenantId,
-            at,
-            at,
-            posBlock.status,
-            posBlock.deliveredRate === null ? null : Math.round(posBlock.deliveredRate),
-          )
-          this.audit(tenantId, at, "system", null, "courier.pos_cod_blocked", { status: posBlock.status, deliveredRate: posBlock.deliveredRate })
-        }
-        else this.scheduleFinanceSync(at)
-        this.audit(tenantId, at, "user", actorId, "shipment.dispatch", { slug, outcome: outcome.kind, preset })
-      })
-      await this.armOutbox()
-      // OBSERVABILITY.md "Are counters able to issue?": one event per known outcome; the provider reason (redacted,
-      // journal copy) is an attribute for the operator, never a label and never shown to the gerai.
-      const issueOutcome = { issued: "issued", unpaid: "unpaid_hold", ambiguous: "reconciliation_needed", rejected: "failed" } as const
-      emit(
-        "shipment.issue",
-        { outcome: issueOutcome[outcome.kind], courier: ready.q.courier_code },
-        { tenantId, slug, latencyMs: at - now, ...(outcome.kind === "rejected" ? { code: outcome.code, reason: outcome.detail ?? null } : outcome.kind === "ambiguous" ? { reason: outcome.reason } : {}) },
-        { env: this.env.GX_ENV, severity: outcome.kind === "rejected" || outcome.kind === "ambiguous" ? "warn" : "info" },
-      )
-      if (outcome.kind === "ambiguous") return this.reconcileNow(tenantId, slug, at)
-      if (posBlock) return { ok: false, error: { status: 422, code: "POS_COD_NOT_ELIGIBLE", message: posCodMessage(posBlock.status, posBlock.deliveredRate) } }
-      if (outcome.kind === "rejected") {
-        const busy = outcome.code === "PROVIDER_BUSY"
-        return { ok: false, error: { status: busy || isAccessCode(outcome.code) ? 409 : 422, code: busy || isAccessCode(outcome.code) ? outcome.code : "PROVIDER_REJECTED", message: rejectedMessage(outcome) } }
-      }
-      // The hold says the balance is short: read it once, so the owner sees the current one next to it.
-      if (outcome.kind === "unpaid") this.ctx.waitUntil(this.shortBalance(tenantId, slug))
-      const after = readShipment(sql, slug)!
-      return { ok: true, value: { state: outcome.kind === "issued" ? "issued" : "provider_unpaid_hold", awb: after.awb_number } }
-    } finally {
-      release()
-    }
-  }
-
-  /**
-   * `reconciliation_needed` → read back, then settle. Found → record. Absent → while Mengantar still remembers the
-   * key (24 h), the same request goes out again under the same key, which settles it either way (a replay names the
-   * order, a fresh create makes the only one, a refusal created nothing). Only a refusal, or an attempt older than the
-   * key, goes back to draft (safe to retry with a new key).
-   */
   async reconcileDispatch(tenantId: string, slug: string, now: number = Date.now()): Promise<IssueResult> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    // Never while this object is still awaiting `POST /order` for the INV (the dispatch path reconciles itself).
-    if (this.dispatching.has(slug)) return { ok: false, error: { status: 409, code: "DISPATCH_IN_PROGRESS", message: "Penerbitan masih berjalan. Tunggu sebentar." } }
-    // Owned while it reads back and may send the same request again.
-    this.dispatching.add(slug)
-    try {
-      return this.withCause(slug, await this.reconcileNow(tenantId, slug, now))
-    } finally {
-      this.dispatching.delete(slug)
-    }
-  }
-
-  private async reconcileNow(tenantId: string, slug: string, now: number): Promise<IssueResult> {
-    const sql = this.ctx.storage.sql
-    // Only an unresolved issue is reconciled.
-    const cur = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; mask_preset: string | null; sender_contact_id: string | null; true_recipient_json: string | null; mengantar_order_code: string | null }) | null
-    if (!cur) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
-    if (cur.dispatch_state !== "reconciliation_needed") return { ok: true, value: { state: cur.dispatch_state, awb: cur.awb_number } }
-    const key = await this.keyForDispatch(tenantId, true)
-    if (!key.ok) return { ok: false, error: keyRefusal(key.refused) }
-    const q = latestQuote(sql, slug)
-    const pending = { ok: false as const, error: { status: 503, code: "RECONCILIATION_PENDING", message: "Status kiriman belum pasti. Sistem akan memeriksa lagi; jangan buat ulang kiriman ini." } }
-    const journal = sql
-      .exec<{ idempotency_key: string; created_at: number; request_json: string | null }>("SELECT idempotency_key, created_at, request_json FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC LIMIT 1", slug)
-      .toArray()[0]
-    const client = publicClient(this.env, key.key, tenantId)
-    let found: Found | null = null
-    try {
-      // An order number on record (a COD hold moved here) finds the order for certain; the search by name may not.
-      const known = cur.mengantar_order_code ? await client.getOrder({ orderId: cur.mengantar_order_code }) : null
-      const item = known ?? (await findIssued(client, slug, journal, cur.true_recipient_json, now))
-      if (item) found = { item, batchId: item.batch_id ?? null, batchCode: item.batch ?? null }
-    } catch {
-      return pending
-    }
-    if (!found && journal?.request_json && now - journal.created_at < 23 * 3600_000) {
-      const release = await this.createTurn(cur.courier_code ?? "")
-      try {
-        // The resend may create the order: not for a suspended gerai (TASK-770) or a restricted
-        // seller, nor with a key replaced while waiting.
-        // It stays unknown and is read back again.
-        if ((await this.suspended(tenantId).catch(() => true)) || this.restricted() || !this.keyVersionCurrent(key.version)) return pending
-        const again = await resendCreate(client, journal.idempotency_key, journal.request_json)
-        if (again === "pending") return pending
-        if (again !== "refused") found = again
-      } finally {
-        release()
-      }
-    }
-    const outcome = found ? outcomeOf(found.item, found.batchId, found.batchCode, (q?.cod_fee_mode ?? "none") !== "none") : null
-    // The order exists but says neither AWB, unpaid nor refused (or it is a COD order without a resi): keep reading it back, never send it again.
-    if (outcome?.kind === "ambiguous") return pending
-    this.ctx.storage.transactionSync(() => {
-      // The state may have moved while the read-back was awaited (another request resolved it): re-check.
-      const again = sql.exec<{ dispatch_state: string }>("SELECT dispatch_state FROM shipments WHERE slug = ?", slug).toArray()[0]
-      if (again?.dispatch_state !== "reconciliation_needed") return
-      if (outcome?.kind === "rejected") this.recordRefused(slug, journal?.idempotency_key ?? "", outcome, now)
-      else if (outcome) recordOutcome(sql, slug, journal?.idempotency_key ?? "", outcome, q?.cod_fee_idr ?? 0, now)
-      else {
-        setDispatchStatus(sql, slug, "draft", now, { dispatch_state: "draft", dispatch_error: "Tidak ditemukan di Mengantar setelah diperiksa; aman untuk diterbitkan ulang." })
-        if (journal) sql.exec("UPDATE dispatch_journal SET state = 'failed', error = 'not found on read-back', updated_at = ? WHERE idempotency_key = ?", now, journal.idempotency_key)
-        // The issue never reached Mengantar: give back the masking slot claimed for it.
-        this.releaseIssueClaims(slug, now)
-      }
-    })
-    await this.armOutbox()
-    if (outcome?.kind === "rejected") return { ok: false, error: { status: 422, code: "PROVIDER_REJECTED", message: `Mengantar menolak kiriman: ${outcome.message}` } }
-    const after = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
-    return { ok: true, value: { state: after?.dispatch_state ?? "draft", awb: after?.awb_number ?? null } }
-  }
-
-  /**
-   * A read-back outside a payment shows a held order paid (`isPaid`, or its AWB): its batch was paid as one, so while an
-   * INV of it still waits for a resi, the batch is only read back from now on. When our last run on it failed midway the
-   * payment may be that run's: the fence says so, and lasts until the others read back unpaid. Call it after the order
-   * is recorded.
-   */
-  private fencePaidBatch(slug: string, batch: string | null, item: OrderItem, at: number): void {
-    const sql = this.ctx.storage.sql
-    const paid = ["resi", "paid"].includes(payRead(item)) && !codOf(sql, slug) && outcomeOf(item, batch, null, false).kind !== "rejected"
-    if (!batch || !paid || waitingForResi(sql, batch).length === 0) return
-    if (unresolvedBatchPay(sql, batch)) return acceptBatchPay(sql, batch)
-    const half = lastRunHalfPaid(sql, batch)
-    sql.exec(
-      `INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, result_json, error, created_at, updated_at)
-       VALUES (?, ?, 'pay_unpaid', 'unknown', ?, ?, 'read back: paid', ?, ?)`,
-      `gx-pay-${crypto.randomUUID()}`, slug, JSON.stringify({ batch_id: batch, readBackOnly: true, providerKey: null, ...(half ? { partial: 1 } : {}) }), half ? null : '{"accepted":true}', at, at,
-    )
-  }
-
-  /** Gives back what one issue attempt claimed (masking slot, API daily cap) when no parcel will leave under it. */
-  private releaseIssueClaims(slug: string, now: number): void {
-    const sql = this.ctx.storage.sql
-    const s = sql.exec<{ mask_preset: string | null; sender_kind: string | null }>("SELECT s.mask_preset, c.sender_kind FROM shipments s LEFT JOIN sender_contacts c ON c.id = s.sender_contact_id WHERE s.slug = ?", slug).toArray()[0]
-    const claimedAt = sql.exec<{ t: number }>("SELECT created_at AS t FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC LIMIT 1", slug).toArray()[0]?.t ?? now
-    releasePreset(sql, (s?.mask_preset ?? "standar_gerai") as MaskPreset, s?.sender_kind === "reseller_dropship", claimedAt)
-    releaseApiSpend(sql, slug)
-  }
-
-  /** A read-back shows the courier refused the order: the INV leaves the queue it was in and can only be cancelled. */
-  private recordRefused(slug: string, journalKey: string, outcome: Extract<OrderOutcome, { kind: "rejected" }>, now: number): void {
-    const sql = this.ctx.storage.sql
-    // Without a journal row of its own (a plain read-back), the courier's reason goes to the create attempt.
-    const key = journalKey || (sql.exec<{ k: string }>("SELECT idempotency_key AS k FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC LIMIT 1", slug).toArray()[0]?.k ?? "")
-    recordOutcome(sql, slug, key, outcome, 0, now)
-    this.releaseIssueClaims(slug, now)
+    return reconcileDispatch(this.host, tenantId, slug, now)
   }
 
   /** `provider_unpaid_hold` → `POST /order/pay-unpaid` (shared primitive, journaled) → read back the AWB. */
   async payUnpaid(tenantId: string, slug: string, actorId: string, now: number = Date.now(), apiSpend: ApiSpend | null = null): Promise<IssueResult> {
-    return this.withCause(slug, await this.payGuarded(tenantId, slug, actorId, now, apiSpend))
+    return withCause(this.host, slug, await this.payGuarded(tenantId, slug, actorId, now, apiSpend))
   }
 
   private async payGuarded(tenantId: string, slug: string, actorId: string, now: number, apiSpend: ApiSpend | null): Promise<IssueResult> {
@@ -1258,7 +835,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // An API key pays the whole held batch: every held INV of it counts once against its daily cap.
       const capped = this.ctx.storage.transactionSync((): "cap" | "reserved" | "already" | "moved" | "KEY_ROTATING" | "KEY_REJECTED" | null => {
         // The key lookup yields: pay only what still waits, with the key that is still the current one.
-        if (!this.stillHeld(slug)) return "moved"
+        if (!stillHeld(this.host, slug)) return "moved"
         if (!this.keyVersionCurrent(key.version)) return "KEY_ROTATING"
         if (!unresolved && this.restricted()) return "KEY_REJECTED"
         let r: "cap" | "reserved" | "already" | null = null
@@ -1367,11 +944,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // Read here, not before the call: a poll may have marked the batch paid while the payment ran.
       const v = payVerdict(payAttempt(sql, s.mengantar_batch_object_id, accepted), reads)
       const verdict = v === "unpaid" && !conclusive ? "open" : v
-      for (const sib of siblingRefused) if (this.stillHeld(sib.slug)) this.recordRefused(sib.slug, "", sib.outcome, at)
-      for (const sib of siblingItems) if (this.stillHeld(sib.slug)) recordOutcome(sql, sib.slug, idem, { kind: "issued", item: sib.item, batchId: s.mengantar_batch_object_id, batchCode: sib.item.batch ?? null }, latestQuote(sql, sib.slug)?.cod_fee_idr ?? 0, at)
-      if (own?.kind === "rejected" && this.stillHeld(slug)) this.recordRefused(slug, idem, own, at)
+      for (const sib of siblingRefused) if (stillHeld(this.host, sib.slug)) recordRefused(this.host, sib.slug, "", sib.outcome, at)
+      for (const sib of siblingItems) if (stillHeld(this.host, sib.slug)) recordOutcome(sql, sib.slug, idem, { kind: "issued", item: sib.item, batchId: s.mengantar_batch_object_id, batchCode: sib.item.batch ?? null }, latestQuote(sql, sib.slug)?.cod_fee_idr ?? 0, at)
+      if (own?.kind === "rejected" && stillHeld(this.host, slug)) recordRefused(this.host, slug, idem, own, at)
       if (item?.cnote_no) {
-        if (this.stillHeld(slug)) recordOutcome(sql, slug, idem, { kind: "issued", item, batchId: s.mengantar_batch_object_id, batchCode: item.batch ?? null }, latestQuote(sql, slug)?.cod_fee_idr ?? 0, at)
+        if (stillHeld(this.host, slug)) recordOutcome(sql, slug, idem, { kind: "issued", item, batchId: s.mengantar_batch_object_id, batchCode: item.batch ?? null }, latestQuote(sql, slug)?.cod_fee_idr ?? 0, at)
         this.audit(tenantId, at, "user", actorId, "shipment.pay_unpaid", { slug })
       }
       if (verdict === "settled" || verdict === "unpaid") {
@@ -1549,8 +1126,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       sql.exec("UPDATE dispatch_journal SET state = ?, error = ?, updated_at = ? WHERE idempotency_key = ?", known || denied ? "failed" : "unknown", refusedByProvider ?? (known ? `still ${cat}` : "read-back failed"), at, idem)
       if (denied) return void setDispatchStatus(sql, slug, readShipment(sql, slug)!.status, at, { dispatch_state: s.dispatch_state })
       if (!known) {
-        this.cancelUnknown(slug, at)
-        if (item && !s.awb_number) this.fencePaidBatch(slug, s.mengantar_batch_object_id, item, at)
+        cancelUnknown(this.host, slug, at)
+        if (item && !s.awb_number) fencePaidBatch(this.host, slug, s.mengantar_batch_object_id, item, at)
         return
       }
       // Read back and still active: the order is issued (or unpaid) again — never left in `cancel_unknown`. `status` is
@@ -1565,10 +1142,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (seen?.kind === "issued" || seen?.kind === "unpaid") recordOutcome(sql, slug, "", seen, latestQuote(sql, slug)?.cod_fee_idr ?? 0, at)
       else if (seen?.kind === "ambiguous" && cod && hold) recordOutcome(sql, slug, "", seen, 0, at)
       else if (seen?.kind === "ambiguous" && hold && item!.isPaid === true) this.scheduleFinanceSync(at)
-      else if (seen?.kind === "rejected" && s.status !== "draft") this.recordRefused(slug, "", seen, at)
+      else if (seen?.kind === "rejected" && s.status !== "draft") recordRefused(this.host, slug, "", seen, at)
       else if (seen?.kind === "rejected") setDispatchStatus(sql, slug, "draft", at, { dispatch_state: "failed" })
       if (seen?.kind === "issued") this.scheduleFinanceSync(at)
-      if (seen && hold) this.fencePaidBatch(slug, s.mengantar_batch_object_id, item!, at)
+      if (seen && hold) fencePaidBatch(this.host, slug, s.mengantar_batch_object_id, item!, at)
     })
     await this.armOutbox()
     const after = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string }) | null
@@ -1613,102 +1190,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return call
   }
 
-  /** The default outlet as the pickup needs it. */
-  private pickupOutlet() {
-    return (
-      this.ctx.storage.sql
-        .exec<{ id: string; name: string; pic_name: string | null; pic_phone: string | null; whatsapp: string | null; mengantar_area_id: string | null; mengantar_address_id: string | null; street_address: string | null; latitude: number | null; longitude: number | null }>(
-          "SELECT id, name, pic_name, pic_phone, whatsapp, mengantar_area_id, mengantar_address_id, street_address, latitude, longitude FROM tenant_outlets WHERE is_default = 1 LIMIT 1",
-        )
-        .toArray()[0] ?? null
-    )
-  }
-
-  /**
-   * Pickup reference for one create-order (Mengantar v2.0.0, DEC-238): registers the outlet address once (with
-   * `PICKUP_PIC`/`PICKUP_PIC_PHONE`, and `pinpointData` when the outlet has coordinates); a `scheduledPickup` reuses or
-   * reserves a `POST /time` slot ≥ 120 min ahead in WIB (SPX: inside an open `pickupSchedule` window) and sends the
-   * vehicle `volume` from the billable weight. Pos Indonesia scheduled pickup needs the outlet coordinates. A courier
-   * that does not pick up at the origin is refused unless the gerai chose `Antar ke agen`; the mode is never switched.
-   * The outlet is read again after every wait: another parcel may have registered its address meanwhile, and the owner
-   * may have moved it, in which case the lookups start over.
-   */
-  private async pickupFor(tenantId: string, q: { courier_code: string; service_code: string; billable_weight_gram: number; origin_area_id: string; destination_area_id: string; provider_weight_kg_text: string }, apiKey: string, now: number): Promise<{ ok: true; value: PickupRef & { outletId: string } } | { ok: false; error: DispatchError }> {
-    const sql = this.ctx.storage.sql
-    const o = this.pickupOutlet()
-    if (!o?.mengantar_area_id) return { ok: false, error: { status: 409, code: "NO_PICKUP_AREA", message: "Titik jemput gerai belum diatur." } }
-    // The outlet moved to another area after the price was read: that price is not for the new place.
-    if (movedOrigin(sql, q.origin_area_id)) return { ok: false, error: QUOTE_EXPIRED }
-    // Mengantar requires PICKUP_PIC_PHONE and PICKUP_ADDRESS when the address is registered (v2.0.0 add-users-address).
-    if (!o.mengantar_address_id && (!(o.whatsapp ?? o.pic_phone) || !o.street_address)) {
-      return { ok: false, error: { status: 409, code: "PICKUP_CONTACT_REQUIRED", message: "Alamat lengkap dan nomor WhatsApp gerai belum diisi. Lengkapi di Pengaturan › Profil Gerai." } }
-    }
-    const pref = sql.exec<{ pickup_mode: string }>("SELECT pickup_mode FROM tenant_courier_prefs WHERE courier_code = ?", q.courier_code).toArray()[0]
-    const type: "dropOff" | "scheduledPickup" = pref?.pickup_mode === "drop_off_only" ? "dropOff" : "scheduledPickup"
-    const pinpoint = typeof o.latitude === "number" && typeof o.longitude === "number" ? { lat: o.latitude, lng: o.longitude } : null
-    if (type === "scheduledPickup" && q.courier_code === "pos" && !pinpoint) {
-      return { ok: false, error: { status: 409, code: "PICKUP_PINPOINT_REQUIRED", message: "Penjemputan Pos Indonesia butuh titik koordinat gerai. Isi Latitude dan Longitude di Pengaturan › Profil Gerai." } }
-    }
-    const client = publicClient(this.env, apiKey, tenantId)
-    // SPX only books inside a slot it has open; the estimate tells which (absent → no SPX-specific narrowing).
-    let windows: SpxWindows | null = null
-    if (type === "scheduledPickup") {
-      // Coverage is read again here, for the area the courier is sent to now: the quote may be older than a change of
-      // coverage, outlet or the gerai's own choice. A failed estimate says nothing about pickup, so it refuses nothing.
-      const est = await client.estimate({ originId: o.mengantar_area_id, destinationId: q.destination_area_id, courier: q.courier_code as Courier, weightKg: Number(q.provider_weight_kg_text) }).catch(() => null)
-      if (Object.entries(est ?? {}).some(([k, r]) => [q.courier_code, q.service_code].includes(RATE_KEY_ALIASES[k] ?? k) && noPickup(r))) {
-        return { ok: false, error: { status: 409, code: "PICKUP_UNAVAILABLE", message: `${noPickupMessage(q.courier_code)} Kiriman belum diterbitkan.` } }
-      }
-      windows = est?.spx?.pickupSchedule ?? null
-    }
-    const { mengantar_address_id: _known, ...place } = o
-    /** The registered address as it is now; `moved` once the owner changed the outlet these lookups were made for. */
-    const current = (): { moved: boolean; addressId: string | null } => {
-      const { mengantar_address_id: addressId = null, ...at } = this.pickupOutlet() ?? {}
-      return { moved: JSON.stringify(at) !== JSON.stringify(place), addressId }
-    }
-    const contact = { areaId: o.mengantar_area_id, name: o.name, pic: o.pic_name ?? o.name, phone: o.whatsapp ?? o.pic_phone ?? "", address: o.street_address ?? o.name, pinpoint }
-    // Two parcels issued at the same moment share one registration and one slot: Mengantar makes a new one per call. An
-    // address made for an outlet that moved meanwhile is not stored.
-    const register = () =>
-      this.shared(JSON.stringify(contact), async () => {
-        const id = await client.saveAddress(contact)
-        if (!current().moved) sql.exec("UPDATE tenant_outlets SET mengantar_address_id = ?, updated_at = ? WHERE id = ? AND mengantar_address_id IS NULL", id, Date.now(), o.id)
-      })
-    let retried = false
-    for (;;) {
-      const { moved, addressId } = current()
-      if (moved) return this.pickupFor(tenantId, q, apiKey, now)
-      if (!addressId) {
-        try {
-          await register()
-        } catch (err) {
-          const access = accessRefusal(err)
-          if (access) return { ok: false, error: { status: 409, ...access } }
-          return { ok: false, error: { status: 502, code: "PICKUP_ADDRESS_FAILED", message: "Alamat jemput gerai belum bisa didaftarkan ke Mengantar. Coba lagi." } }
-        }
-        continue
-      }
-      if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
-      const slot = choosePickupSlot({ courier: q.courier_code, windows, reserved: reservedSlots(sql, addressId), preferredHour: pickupHour(sql), now })
-      if (!slot) return { ok: false, error: { status: 409, code: "NO_PICKUP_SLOT", message: SPX_NO_SLOT_AT_ISSUE_MESSAGE } }
-      if (slot.timeId) return { ok: true, value: { type, addressId, timeId: slot.timeId, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
-      try {
-        await this.shared(`${addressId} ${slot.date} ${slot.time}`, async () => {
-          const timeId = await client.reserveTime(addressId, slot.date, slot.time)
-          sql.exec("INSERT OR REPLACE INTO pickup_time_slots (address_id, slot_date, slot_time, time_id, starts_at, created_at) VALUES (?, ?, ?, ?, ?, ?)", addressId, slot.date, slot.time, timeId, slot.startsAtMs, Date.now())
-          sql.exec("DELETE FROM pickup_time_slots WHERE starts_at < ?", now - 86_400_000)
-        })
-      } catch (err) {
-        const access = accessRefusal(err)
-        if (access) return { ok: false, error: { status: 409, ...access } }
-        // `404 address not found`: the saved pickup address was deleted at Mengantar. It is forgotten only while it is
-        // still the saved one: another parcel may have registered the new one, with its slot, already.
-        if ((err as { status?: number | null }).status !== 404 || retried) return { ok: false, error: { status: 502, code: "PICKUP_TIME_FAILED", message: "Jadwal jemput belum bisa dipesan ke Mengantar. Coba lagi." } }
-        retried = true
-        sql.exec("UPDATE tenant_outlets SET mengantar_address_id = NULL WHERE id = ? AND mengantar_address_id = ?", o.id, addressId)
-      }
-    }
+  private pickupFor(tenantId: string, q: { courier_code: string; service_code: string; billable_weight_gram: number; origin_area_id: string; destination_area_id: string; provider_weight_kg_text: string }, apiKey: string, now: number): Promise<{ ok: true; value: PickupRef & { outletId: string } } | { ok: false; error: DispatchError }> {
+    return pickupFor(this.host, tenantId, q, apiKey, now)
   }
 
   /** The contact Mengantar has (or should have) on the registered pickup address; null while none is registered. */
@@ -1786,28 +1269,6 @@ export class GeraiVaultDO extends DurableObject<Env> {
         dropshipper: ds?.on !== 1 ? "off" : ds.state === "disabled" ? "refused" : "on",
         score: score === undefined ? "unknown" : score === "forbidden" ? "off" : "on",
       },
-    }
-  }
-
-  /** Saved Mengantar dropshipper for a sender brand (cached on the contact by exact name|phone), or null. */
-  private async dropshipperFor(tenantId: string, apiKey: string, senderId: string, name: string, phone: string): Promise<{ id: string; name: string; phone: string } | null> {
-    const sql = this.ctx.storage.sql
-    const n = name.slice(0, 30).trim()
-    const k = `${n}|${phone}`
-    const hit = sql.exec<{ mengantar_dropshipper_id: string | null; mengantar_dropshipper_key: string | null }>("SELECT mengantar_dropshipper_id, mengantar_dropshipper_key FROM sender_contacts WHERE id = ?", senderId).toArray()[0]
-    if (hit?.mengantar_dropshipper_id && hit.mengantar_dropshipper_key === k) return { id: hit.mengantar_dropshipper_id, name: n, phone }
-    try {
-      const d = await publicClient(this.env, apiKey, tenantId).saveDropshipper(n, phone)
-      this.ctx.storage.transactionSync(() => {
-        sql.exec("UPDATE sender_contacts SET mengantar_dropshipper_id = ?, mengantar_dropshipper_key = ? WHERE id = ?", d.id, k, senderId)
-        sql.exec("UPDATE tenant_settings SET mengantar_dropshipper_state = 'ok'")
-      })
-      return { id: d.id, name: d.name, phone: d.phone }
-    } catch (err) {
-      // Only the documented "feature is off"; a rejected key or a blocked IP says nothing about the feature.
-      const e = err as { status?: number | null; message?: string }
-      if (e.status === 403 && /dropshipper feature is not enabled/i.test(e.message ?? "")) sql.exec("UPDATE tenant_settings SET mengantar_dropshipper_state = 'disabled'")
-      return null
     }
   }
 
@@ -2073,14 +1534,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // midway. Read before a resi is recorded: that closes this attempt for a moment.
         const attempt = payAttempt(sql, s.mengantar_batch_object_id, j.accepted === 1 || paid || (primary?.isPaid === true && !codOf(sql, j.slug)))
         for (const x of seen) {
-          if (!this.stillHeld(x.slug)) {
+          if (!stillHeld(this.host, x.slug)) {
             leftSlugs.add(x.slug)
             continue
           }
           const cod = codOf(sql, x.slug)
           const o = x.item ? outcomeOf(x.item, s.mengantar_batch_object_id, x.item.batch ?? null, cod) : null
           if (o?.kind === "rejected") {
-            this.recordRefused(x.slug, "", o, at)
+            recordRefused(this.host, x.slug, "", o, at)
             leftSlugs.add(x.slug)
           } else if (o?.kind === "ambiguous" && cod) {
             // A COD hold from before COD was known to need no balance: it is an unknown issue, not a payment.
@@ -2147,19 +1608,19 @@ export class GeraiVaultDO extends DurableObject<Env> {
       this.ctx.storage.transactionSync(() => {
         sql.exec("UPDATE shipments SET last_polled_at = ? WHERE slug = ?", at, h.slug)
         // A cancel or a payment may have moved it while the read was awaited.
-        if (!item || !this.stillHeld(h.slug)) return
+        if (!item || !stillHeld(this.host, h.slug)) return
         const cod = codOf(sql, h.slug)
         const o = outcomeOf(item, h.batch, item.batch ?? null, cod)
         if (o.kind === "issued") {
           recordOutcome(sql, h.slug, "", o, latestQuote(sql, h.slug)?.cod_fee_idr ?? 0, at)
           this.audit(tenantId, at, "system", null, "shipment.pay_unpaid_recovered", { slug: h.slug })
           adopted++
-          this.fencePaidBatch(h.slug, h.batch, item, at)
-        } else if (o.kind === "rejected") this.recordRefused(h.slug, "", o, at)
+          fencePaidBatch(this.host, h.slug, h.batch, item, at)
+        } else if (o.kind === "rejected") recordRefused(this.host, h.slug, "", o, at)
         else if (o.kind === "unpaid") confirmedUnpaid.add(h.slug)
         else if (cod) recordOutcome(sql, h.slug, "", o, 0, at)
         // Paid at Mengantar, AWB still pending: recorded as an accepted payment, so no click and no later run pays it.
-        else this.fencePaidBatch(h.slug, h.batch, item, at)
+        else fencePaidBatch(this.host, h.slug, h.batch, item, at)
       })
     }
     for (const h of heldRows) await readHeld(h)
@@ -3047,7 +2508,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         latestStatus = readShipment(sql, slug)!.status
         changed = true
       } else settleMovedCancel(sql, slug, now)
-      if (s?.dispatch_state === "cancel_unknown" && !s.awb_number && order) this.fencePaidBatch(slug, s.mengantar_batch_object_id, order, now)
+      if (s?.dispatch_state === "cancel_unknown" && !s.awb_number && order) fencePaidBatch(this.host, slug, s.mengantar_batch_object_id, order, now)
       sql.exec("UPDATE shipments SET last_polled_at = ? WHERE slug = ?", now, slug)
       if (typeof order?.isReturnAddressDifferent === "boolean") keepReturnAddressFlag(sql, slug, order.isReturnAddressDifferent)
       if (pausedWebhook) sql.exec("UPDATE mengantar_connections SET webhook_state = 'paused'")
@@ -3934,13 +3395,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const held = s.dispatch_state === "provider_unpaid_hold"
     // Held and paid, but the AWB is not there yet: the restored gerai keeps reading it, as before the restore.
     if (out.kind === "ambiguous") {
-      if (held) this.ctx.storage.transactionSync(() => this.fencePaidBatch(slug, s.mengantar_batch_object_id, item, now))
+      if (held) this.ctx.storage.transactionSync(() => fencePaidBatch(this.host, slug, s.mengantar_batch_object_id, item, now))
       return held ? null : "ORDER_PENDING"
     }
     this.ctx.storage.transactionSync(() => {
-      if (out.kind === "rejected") this.recordRefused(slug, journal?.idempotency_key ?? "", out, now)
+      if (out.kind === "rejected") recordRefused(this.host, slug, journal?.idempotency_key ?? "", out, now)
       else recordOutcome(sql, slug, journal?.idempotency_key ?? "", out, latestQuote(sql, slug)?.cod_fee_idr ?? 0, now)
-      if (held) this.fencePaidBatch(slug, s.mengantar_batch_object_id, item, now)
+      if (held) fencePaidBatch(this.host, slug, s.mengantar_batch_object_id, item, now)
     })
     return null
   }
@@ -4254,7 +3715,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       for (const u of unresolved) {
         if (this.dispatching.has(u.slug)) continue
         this.dispatching.add(u.slug)
-        const rec = await this.reconcileNow(tenantId, u.slug, now).finally(() => this.dispatching.delete(u.slug))
+        const rec = await reconcileNow(this.host, tenantId, u.slug, now).finally(() => this.dispatching.delete(u.slug))
         if (rec.ok) {
           polled++
           if (rec.value.state !== "reconciliation_needed") {
