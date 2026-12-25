@@ -115,16 +115,18 @@ function standingAt(ev: Ev[], is: (e: Ev) => boolean, undoes: (e: Ev) => boolean
   return firstAt(ev, (e) => is(e) && e.at >= undone)
 }
 
+const newestAt = (s: Ship, ev: Ev[]): number | null => Math.max(s.last_provider_event_at ?? 0, ev.at(-1)?.at ?? 0) || null
+/** The courier said more than that the parcel waits for pickup. */
+const beyondPickup = (s: Ship, ev: Ev[]): boolean => (s.provider_status ?? "ready_for_pickup") !== "ready_for_pickup" || ev.some((e) => e.mapped !== "ready_for_pickup")
+
 function anchorsOf(sql: SqlStorage, s: Ship): Anchors {
   const ev = courierEvents(sql, s.slug)
   const pickedUp = sql.exec<{ t: number | null }>("SELECT MIN(event_at) AS t FROM shipment_events WHERE slug = ? AND (mapped_status = 'in_transit' OR raw_category = 'handed_to_courier')", s.slug).one().t
-  const heardAt = Math.max(s.last_provider_event_at ?? 0, ev.at(-1)?.at ?? 0) || null
-  const started = (s.provider_status ?? "ready_for_pickup") !== "ready_for_pickup" || ev.some((e) => e.mapped !== "ready_for_pickup")
   return {
-    heardAt: heardAt ?? s.issued_at,
+    heardAt: newestAt(s, ev) ?? s.issued_at,
     // A deadline starts from an event that happened, never from an earlier stand-in: that would refuse too early. So a
     // courier event without a mapped status is a later status too, and the issue of the resi is none.
-    lastStatusAt: started ? heardAt : null,
+    lastStatusAt: beyondPickup(s, ev) ? newestAt(s, ev) : null,
     lostAt: lossReportedAt(ev) ?? (s.provider_status === "lost" ? s.last_provider_event_at : null),
     // Without a pickup event: the first one that is only possible after it.
     pickedUpAt: pickedUp ?? firstAt(ev, (e) => e.mapped !== null && e.mapped !== "ready_for_pickup" && e.mapped !== "cancelled"),
