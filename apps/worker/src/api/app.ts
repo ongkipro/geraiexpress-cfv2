@@ -907,7 +907,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : null
     const rawLimit = Number(c.req.query("limit"))
     const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(200, Math.floor(rawLimit)) : page ? 20 : 50
-    return { tab, q: (c.req.query("q") ?? "").slice(0, 60), fromMs: period.fromMs, toMs: period.toMs, defaultPeriod: asked === null, courier, printed, cursor: c.req.query("cursor") ?? null, page, limit, stuckDays, issuedOnly: c.req.query("terbit") === "1" } satisfies ListQuery
+    return { tab, q: (c.req.query("q") ?? "").slice(0, 60), fromMs: period.fromMs, toMs: period.toMs, defaultPeriod: asked === null, courier, printed, cursor: c.req.query("cursor") ?? null, page, limit, stuckDays, issuedOnly: c.req.query("terbit") === "1", phones: "staff" } satisfies ListQuery
   }
   r("GET", "/shipments", "app_member", "role", async (c) => {
     const m = c.get("membership")!

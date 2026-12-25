@@ -39,8 +39,9 @@ export const BACKLOG: ReadonlySet<Tab> = new Set<Tab>(["belum-dibayar", "menungg
 
 /** An issued INV with a masking preset: only the printed sender may be shown, never the true one (ADR-0005). */
 const MASKED = "s.mask_preset IS NOT NULL AND s.mask_preset != 'standar_gerai' AND s.dispatch_state NOT IN ('draft','failed')"
+const SHOWN_SENDER = `CASE WHEN ${MASKED} THEN json_extract(s.mask_snapshot_json, '$.sender.name') ELSE ${SENDER_NAME_SQL} END`
 /** Masking-safe sender columns over `shipments s` and `sender_contacts c`. */
-export const SENDER_COLUMNS = `CASE WHEN ${MASKED} THEN json_extract(s.mask_snapshot_json, '$.sender.name') ELSE ${SENDER_NAME_SQL} END AS sender,
+export const SENDER_COLUMNS = `${SHOWN_SENDER} AS sender,
               CASE WHEN ${MASKED} THEN NULL ELSE ${SENDER_BRAND_SQL} END AS sender_brand`
 
 /** Tab predicates at `now`: `kendala` is exactly the `Kendala & Klaim` buckets (badge == items shown in the tab). */
@@ -65,6 +66,11 @@ export interface ListQuery {
   stuckDays?: 0 | 2 | 3 | 5 | 7
   /** `?terbit=1` (the Beranda figures): only INVs that count as issued, and the period is their issue time. */
   issuedOnly?: boolean
+  /**
+   * Whose complete phone number `q` may match (ADR-0005): `staff` = any party, also the true sender of a masked INV,
+   * who asks for the parcel at the counter; `contacts` = an API key with `contacts:read`, never that sender. Absent = none.
+   */
+  phones?: "staff" | "contacts"
 }
 
 export const STUCK_DAYS = [2, 3, 5, 7] as const
@@ -110,6 +116,9 @@ export type ListRow = {
 /** Case-insensitive `column` contains the bound term. Not LIKE: `%` and `_` stay literal, and D1/DO refuse a LIKE pattern over 50 bytes. */
 const contains = (column: string) => `instr(LOWER(${column}), LOWER(?)) > 0`
 
+/** The phone `q` may match; `~` matches none. */
+const phoneTerm = (q: ListQuery) => (q.phones && normalizePhone08(q.q.trim())) || "~"
+
 function filters(q: ListQuery, now: number): { where: string; params: SqlStorageValue[] } {
   const parts: string[] = []
   const params: SqlStorageValue[] = []
@@ -130,11 +139,13 @@ function filters(q: ListQuery, now: number): { where: string; params: SqlStorage
   const term = q.q.trim()
   if (term) {
     const slug = normalizeSlug(term)
-    const phone = normalizePhone08(term)
+    // Only what the rows show may match: a hit on the hidden sender of a masked INV would tell who it is, without a reveal.
     parts.push(
-      `(s.slug = ? OR UPPER(s.awb_number) = ? OR ${contains(RECIPIENT_NAME_SQL)} OR ${contains(SENDER_NAME_SQL)} OR ${contains(SENDER_BRAND_SQL)} OR r.phone = ? OR c.true_phone = ?)`,
+      `(s.slug = ? OR UPPER(s.awb_number) = ? OR ${contains(RECIPIENT_NAME_SQL)} OR ${contains(SHOWN_SENDER)} OR (NOT (${MASKED}) AND ${contains(SENDER_BRAND_SQL)})
+        OR r.phone = ? OR (c.true_phone = ?${q.phones === "staff" ? "" : ` AND NOT (${MASKED})`}))`,
     )
-    params.push(slug ?? "~", term.replace(/\s+/g, "").toUpperCase(), term, term, term, phone ?? "~", phone ?? "~")
+    const phone = phoneTerm(q)
+    params.push(slug ?? "~", term.replace(/\s+/g, "").toUpperCase(), term, term, term, phone, phone)
   }
   return { where: parts.join(" AND ") || "1 = 1", params }
 }
@@ -149,7 +160,7 @@ function bookings(q: ListQuery, now: number): { where: string; params: SqlStorag
   const params: SqlStorageValue[] = []
   const term = q.q.trim()
   if (term) {
-    const phone = normalizePhone08(term) ?? "~"
+    const phone = phoneTerm(q)
     parts.push(`(d.slug = ? OR ${contains("d.recipient_name")} OR ${contains("d.sender_name")} OR ${contains("d.sender_store")} OR d.recipient_phone = ? OR d.sender_phone = ?)`)
     params.push(normalizeSlug(term) ?? "~", term, term, term, phone, phone)
   }

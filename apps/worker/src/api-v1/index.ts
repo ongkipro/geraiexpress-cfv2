@@ -585,11 +585,11 @@ export const ROUTES: Route[] = [
     scope: "tracking:read",
     summary: "Daftar kiriman",
     description: "Newest first. Covers the shipments created in the last 180 days, except the tabs `belum-dibayar` and `menunggu-saldo`, which list every open one, and `awb`, which finds a shipment of any age. Drafts are not listed: read a draft by its slug.",
-    query: z.strictObject({ tab: z.enum(["semua", "belum-dibayar", "menunggu-saldo", "pickup", "kendala", "retur"]).optional(), q: z.string().max(60).optional().describe("INV, AWB, or name or phone of the sender or recipient"), awb: z.string().trim().min(1).max(40).optional().describe("Exactly this courier AWB, of any age; spaces and case are ignored"), cursor: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(100).optional() }),
+    query: z.strictObject({ tab: z.enum(["semua", "belum-dibayar", "menunggu-saldo", "pickup", "kendala", "retur"]).optional(), q: z.string().max(60).optional().describe("INV, AWB, or name of the sender or recipient; a complete phone number only with `contacts:read`. A sender hidden on the label is found by the printed name only"), awb: z.string().trim().min(1).max(40).optional().describe("Exactly this courier AWB, of any age; spaces and case are ignored"), cursor: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(100).optional() }),
     response: ShipmentListResponse,
     handler: async (c) => {
       const now = Date.now()
-      const r = await vaultFor(c.env, c.key.tenantId).shipmentList(c.key.tenantId, { tab: (c.query.get("tab") as "semua") ?? "semua", q: c.query.get("q") ?? "", awb: c.query.get("awb"), fromMs: now - 180 * 86_400_000, toMs: now + 60_000, defaultPeriod: true, courier: null, printed: "semua", cursor: c.query.get("cursor"), limit: Number(c.query.get("limit") ?? 50) })
+      const r = await vaultFor(c.env, c.key.tenantId).shipmentList(c.key.tenantId, { tab: (c.query.get("tab") as "semua") ?? "semua", q: c.query.get("q") ?? "", awb: c.query.get("awb"), fromMs: now - 180 * 86_400_000, toMs: now + 60_000, defaultPeriod: true, courier: null, printed: "semua", cursor: c.query.get("cursor"), limit: Number(c.query.get("limit") ?? 50), ...(c.key.scopes.has("contacts:read") ? { phones: "contacts" as const } : {}) })
       if (!r.ok) return vaultErr(r)
       // These fields only steer the outlet app's list; they are not part of this contract.
       const items = r.value.items.map(({ courier_refused: _, pickup_failed_at: _p, is_issued: _i, booking_expires_at: _e, booking_claimed_at: _c, booking_weight_gram: _w, ...row }) => row)
