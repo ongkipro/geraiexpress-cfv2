@@ -251,7 +251,7 @@ test("Tiket: an unsent creation message reaches the reply field that is already 
   const { slug } = await seeded(page, "e2e-draftiket")
   // The form's own hint ("already exists") can be older than the ticket, or still loading: it says here what it said
   // before the ticket was made.
-  await page.route(`**/api/app/shipments/${slug}/tickets`, (route) => route.fulfill({ json: { ok: true, data: { items: [], canCreate: { order: true, rts: "Klaim retur hanya untuk status RTS", damaged: true } } } }))
+  await page.route(`**/api/app/shipments/${slug}/tickets`, (route) => route.fulfill({ json: { ok: true, data: { items: [], hints: {}, canCreate: { order: true, rts: "Klaim retur hanya untuk status RTS", damaged: true } } } }))
   await page.goto(`${APP}/kiriman/${slug}`)
   const make = async (message: string) => {
     const sheet = page.getByRole("dialog", { name: "Buat Tiket" })
