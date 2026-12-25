@@ -204,6 +204,9 @@ open tickets nothing walks until the gerai opens Tiket, also when its key is bac
 dashes, not 0. No upstream call, no messages, no amounts; the read is audited (`tenant.ticket_counts.read`) like
 every cross-tenant read.
 
+`Pengawasan › Kondisi per Gerai` shows the same `Perlu Dibalas` count for every active gerai with the time of its last
+read, on request only; a mirror that was never read shows a dash. Replies stay with the gerai.
+
 ### 4.7 Relation to `Kendala & Klaim` (§3)
 
 §3 keeps its buckets and countdowns. Each bucket row whose INV has an AWB gets `Buat Tiket` (opens the create sheet with

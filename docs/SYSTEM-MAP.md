@@ -171,7 +171,7 @@ object, one in `recovery`, or one **ahead** of the deployed code refuses with `T
 
 | Group | Methods |
 |---|---|
-| Core | `migrate`, `schemaState`, `flushOutbox`, `runTimers`, `alarm`, `healthSnapshot`, `statusCounts` |
+| Core | `migrate`, `schemaState`, `flushOutbox`, `runTimers`, `alarm`, `healthSnapshot`, `consoleHealth`, `statusCounts` |
 | Slugs | `allocateSlug`, `slugExists` |
 | Mengantar connection and key rotation | `connectionView`, `recordOnboarding`, `syncSellerKeyFromPartner`, `beginKeyRotation`, `abortKeyRotation`, `markKeyRotationUnknown`, `pendingKeyRotation`, `completeKeyRotation`, `resolveKeyRotation`, `probeDispatchFence`, `probeKey` |
 | Webhooks and status | `ensureWebhookToken`, `saveWebhookSecret`, `webhookStatus`, `ingestWebhook`, `ingestPartnerWebhook`, `applyWebhook`, `sweepInbox`, `pollStatus`, `syncShipmentStatus` |
@@ -238,14 +238,14 @@ pre-booking tool and a password-reset request for the demo email are refused wit
 A gerai in `pending_review` or `draft_application`: every `app_member` / `app_owner` route answers `403 NO_MEMBERSHIP`;
 its applicant keeps the `app_session` routes.
 
-### 6.3 `/api/owner/*` — 68 routes
+### 6.3 `/api/owner/*` — 76 routes
 
 | Auth | Routes |
 |---|---|
 | `public` (2) | `GET /auth/config`, `POST /auth/login` |
 | `owner_aal1` (4) | `POST /auth/totp/{enrol,verify,recovery}`, `POST /auth/logout` |
-| `owner_aal2` (30) | `GET /auth/me`, `GET /account`, `POST /account/{profile,sessions/revoke}` · `GET /overview` · `GET /gerai`, `/gerai/summary`, `/gerai/applications`, `/gerai/applications/:id`, `/gerai/:slug`, `/gerai/:slug/tickets`, `/gerai/:slug/alamat-retur`, `POST /gerai/:slug/sinkron` · `GET /domains`, `POST /domains/periksa` · `GET /tarif/{gerai,gerai/:tenantId,permintaan,permintaan.csv,kebijakan}` (`kebijakan` adds `base` per courier and `baseObservedAt`), `POST /tarif/verifikasi-ulang`, `POST /tarif/kebijakan/dasar-mengantar` (3 per minute per admin, audited `pricing.base_discount_check`) · `GET /pengawasan/{kiriman,antrean}`, `POST /pengawasan/sinkron-keuangan` · `GET /sistem/{kesehatan,admin,mengantar,profil-perusahaan}`, `POST /sistem/kesehatan/periksa` |
-| `owner_recent` (33; TOTP ≤ 15 min, reason + audit on changes) | `POST /account/{password,email/request,email/confirm,recovery-codes,totp/rotate-start,totp/rotate-confirm}` · `POST /gerai/applications/:id/{approve,reject}`, `POST /gerai/:slug/{status,masking,custom-domain,onboarding/retry,sinkron-kunci}` · `POST /domains/:hostname/delete` · `POST /tarif/gerai/:tenantId/:serviceCode`, `/tarif/gerai/:tenantId/{tarik-mengantar,terapkan-standar}`, `/tarif/kebijakan/{platform,kurir/:courierCode,master/:courierCode,terapkan-standar}`, `/tarif/permintaan/tandai` · `POST /pengawasan/risiko` · `GET /sistem/audit`, `GET /audit` · `POST /sistem/{mengantar,mengantar/uji,profil-perusahaan,admin/:userId/risk-review,rotasi-kunci/:slug}` · `POST /admins`, `/admins/:userId/{totp-reset,disable}` |
+| `owner_aal2` (34) | `GET /auth/me`, `GET /account`, `POST /account/{profile,sessions/revoke}` · `GET /overview` · `GET /gerai`, `/gerai/summary`, `/gerai/applications`, `/gerai/applications/:id`, `/gerai/:slug`, `/gerai/:slug/tickets`, `/gerai/:slug/alamat-retur`, `POST /gerai/:slug/sinkron` · `GET /domains`, `POST /domains/periksa` · `GET /tarif/{gerai,gerai/:tenantId,permintaan,permintaan.csv,kebijakan}` (`kebijakan` adds `base` per courier and `baseObservedAt`), `POST /tarif/verifikasi-ulang`, `POST /tarif/kebijakan/dasar-mengantar` (3 per minute per admin, audited `pricing.base_discount_check`) · `GET /pengawasan/{kiriman,antrean}`, `GET /pengawasan/kondisi` (reads every active gerai object, at most 10 at once, 3 s each and 20 s in all; 2 per minute for all admins, audited `tenant.conditions_read`), `POST /pengawasan/sinkron-keuangan` · `GET /sistem/{kesehatan,peringatan,api-mengantar,email,admin,mengantar,profil-perusahaan}`, `POST /sistem/kesehatan/periksa` |
+| `owner_recent` (37; TOTP ≤ 15 min, reason + audit on changes) | `POST /account/{password,email/request,email/confirm,recovery-codes,totp/rotate-start,totp/rotate-confirm}` · `POST /gerai/applications/:id/{approve,reject}`, `POST /gerai/:slug/{status,masking,custom-domain,onboarding/retry,sinkron-kunci}`, `GET /gerai/:slug/kontak` (audited `tenant.contact_read`, 20 per minute) · `POST /domains/:hostname/delete` · `POST /tarif/gerai/:tenantId/:serviceCode`, `/tarif/gerai/:tenantId/{tarik-mengantar,terapkan-standar}`, `/tarif/kebijakan/{platform,kurir/:courierCode,master/:courierCode,terapkan-standar}`, `/tarif/permintaan/tandai` · `POST /pengawasan/risiko` · `GET /sistem/audit` (`dari`, `sampai` = WIB days), `GET /audit` · `POST /sistem/{peringatan/uji,email/cari,email/buka-blokir,mengantar,mengantar/uji,profil-perusahaan,admin/:userId/risk-review,rotasi-kunci/:slug}` · `POST /admins`, `/admins/:userId/{totp-reset,disable}` |
 
 Super Admin modules are scanned for shipment and money vault RPCs by `scripts/ci/non-impersonation.test.mjs`
 (DEC-209); a vault method they call must be on the allowlist in `scripts/ci/route-scan-lib.mjs`.

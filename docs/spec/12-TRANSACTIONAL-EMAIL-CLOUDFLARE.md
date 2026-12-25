@@ -91,4 +91,12 @@ evidence that Cloudflare Email Sending cannot pass after fixes. Adding a second 
 - Watch the Email Service analytics (delivered, bounced, suppressed) weekly in pilot; alert when the bounce rate of a
   day exceeds 5 % or when sends hit the daily quota (request an increase through Cloudflare's limit form before the
   public launch).
-- Suppression list: an address suppressed after a hard bounce stays suppressed until the user changes their email.
+- Suppression list: an address suppressed after a hard bounce stays suppressed until the user changes their email or a
+  Super Admin releases it: `Sistem & Audit › Kesehatan & Relay › Email 7 hari › Buka blokir alamat ini` (KONSOL-15,
+  `owner_recent` + reason, once per address per 24 h, audit `email.release` with a 12-character hash prefix). It removes
+  only our own row and sends nothing: the next mail is tried again and a new bounce blocks the address again. The mail
+  service can keep its own block, which this does not lift (runbook `email-deliverability.md`).
+- `Cek email seseorang` answers what happened to the mails to one address (template, state, cause, times; 90 days) by
+  address hash. It needs `owner_recent` and a reason and is audited as `email.lookup` before the read; no answer or audit
+  row holds the address, a code or a link. A lost mail = failed, expired unsent, or bounced; one withdrawn for a newer
+  mail (`SUPERSEDED`) is not.
