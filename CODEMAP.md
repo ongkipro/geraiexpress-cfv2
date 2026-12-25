@@ -54,7 +54,7 @@ infra/partner-relay/*
 
 | Coverage pattern | Members |
 |---|---|
-| `*` | 14 |
+| `*` | 15 |
 | `apps/*` | 3 |
 | `apps/worker/src/*` | 34 |
 | `apps/worker/src/do/gerai-vault/*` | 31 |
@@ -170,7 +170,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 ### Public sites
 
 - [apps/worker/src/minisite](apps/worker/src/minisite): `<slug>.geraimitra.com` SSR: Cek Ongkir (publish prices), the `Kirim dari Rumah` form with a 48 h QR pre-booking, masked public tracking.
-- [apps/worker/src/brand](apps/worker/src/brand): `geraiexpress.com` multi-page SEO SSR with zero cookies: `pages.ts` (page copy), `panduan.ts` (illustrated guide), `seo.ts` (metadata, menu), legal footer from filled fields only (DEC-218), 3D hero source.
+- [apps/worker/src/brand](apps/worker/src/brand): `geraiexpress.com` multi-page SEO SSR with zero cookies: `street.ts` (first screen: the gerai from morning to night, the street of shops, their CSS and script), `pages.ts` (page copy), `shops-pages.ts` (`/jenis-usaha`, `/tentang-kami`, complaints), `panduan.ts` (illustrated guide), `seo.ts` (metadata, menus, JSON-LD, footer), `wordmark.ts` (drawn logo text), legal footer from filled fields only (DEC-218); no script file, no 3D engine (DEC-328).
 
 ### Super Admin, jobs and operations
 
@@ -222,7 +222,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 
 ## Workspace SPA — `apps/web-app` (`app.`)
 
-- [apps/web-app](apps/web-app): Vite + React 19 SPA; `public/` holds courier logos, `/panduan` screenshots and minified brand vendor JS.
+- [apps/web-app](apps/web-app): Vite + React 19 SPA; `public/` holds courier logos, `/panduan` screenshots and the people of the gerai scenes.
 - [apps/web-app/src](apps/web-app/src): source root; Bahasa Indonesia copy only, desk-scale contract (DEC-239).
 - [apps/web-app/src/main.tsx](apps/web-app/src/main.tsx), [apps/web-app/src/app.tsx](apps/web-app/src/app.tsx): boot: no English browser validation bubble reaches an operator (DEC-247); query client and router.
 - [apps/web-app/src/index.css](apps/web-app/src/index.css), [apps/web-app/src/styles](apps/web-app/src/styles): Tailwind entry and `theme.css` (light-only palette, DEC-222), shared with the owner SPA.

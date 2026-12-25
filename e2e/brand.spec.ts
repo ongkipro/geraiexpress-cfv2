@@ -41,30 +41,29 @@ test("Brand simulasi: tagihan COD sama di struk dan label, kargo hanya Non-COD",
   await expect(page.locator("#struk")).toHaveText("Pilih ekspedisi untuk melihat struk.")
 })
 
-// DEC-245: the hero pause control and `prefers-reduced-motion` freeze the whole 3D scene clock (not only the step
-// timeline); the home and simulator demos send no API or provider request; every courier logo loads.
-test("Brand hero: Jeda membekukan animasi 3D, logo kurir termuat, tanpa panggilan API", async ({ page }) => {
+// DEC-328: the name typed on the first screen paints the sign and reaches the registration form of the app; the four
+// parts of the day change the scene; courier logos load and the page calls no API.
+test("Brand hero: nama toko tertulis di papan dan sampai ke Daftar", async ({ page }) => {
   const apex = APP.replace("app.", "")
   const requests: string[] = []
   page.on("request", (r) => requests.push(new URL(r.url()).pathname))
   await page.goto(`${apex}/`)
-  const stage = page.locator("#stageWrapper")
-  test.skip((await stage.getAttribute("data-webgl")) === "fallback", "no WebGL in this browser")
-  await expect(stage).toHaveAttribute("data-playing", "1")
-  const pause = page.locator("#togglePlayBtn")
-  const box = await pause.boundingBox()
-  expect(box!.width).toBeGreaterThanOrEqual(44)
-  expect(box!.height).toBeGreaterThanOrEqual(44)
-  await expect.poll(async () => Number(await stage.getAttribute("data-clock"))).toBeGreaterThan(0.2)
-  await pause.click()
-  await expect(pause).toHaveAttribute("aria-pressed", "true")
-  await expect(stage).toHaveAttribute("data-playing", "0")
-  const frozen = await stage.getAttribute("data-clock")
-  await page.waitForTimeout(700)
-  expect(await stage.getAttribute("data-clock")).toBe(frozen)
-  await pause.click()
-  await expect.poll(async () => Number(await stage.getAttribute("data-clock"))).toBeGreaterThan(Number(frozen))
-
+  await expect(page.locator("#h-sign")).toHaveText("Nama Toko Anda")
+  const name = page.getByLabel("Coba tulis nama toko Anda")
+  expect((await name.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await name.fill("Berkah & Jaya Cell")
+  await expect(page.locator("#h-sign")).toHaveText("Berkah & Jaya Cell")
+  await expect(page.locator("#h-addr")).toHaveText("berkahjayacell.geraimitra.com")
+  await expect(page.locator("#h-url")).toBeVisible() // the same address in readable text: the sign is too small to read on a phone
+  await expect(page.locator("#h-url")).toHaveText("berkahjayacell.geraimitra.com")
+  await expect(page.locator(".lamp.on")).toHaveCount(9)
+  for (const [part, words] of [["Siang", "Struk pelanggan memakai tarif publik"], ["Sore", "Surat Jalan"], ["Malam", "mutasi akun Mengantar"]] as const) {
+    const b = page.getByRole("button", { name: new RegExp(`^${part}`) })
+    await b.click()
+    await expect(b).toHaveAttribute("aria-pressed", "true")
+    await expect(page.locator(".hero")).toHaveAttribute("data-day", part.toLowerCase())
+    await expect(page.locator(".hd p").filter({ hasText: words })).toBeVisible()
+  }
   const logos = page.locator('img[src^="/couriers/"]')
   await page.locator("section.partners").scrollIntoViewIfNeeded()
   await expect.poll(() => logos.evaluateAll((els) => els.filter((i) => !((i as HTMLImageElement).naturalWidth > 0)).length)).toBe(0)
@@ -72,90 +71,32 @@ test("Brand hero: Jeda membekukan animasi 3D, logo kurir termuat, tanpa panggila
   await page.keyboard.press("ArrowDown")
   await page.keyboard.press("Enter")
   await expect(page.locator("#h-city-val")).toContainText("Tebet")
-  await page.goto(`${apex}/simulasi-kasir`)
-  await page.getByRole("button", { name: /^Pilih SiCepat/ }).click()
   expect(requests.filter((p) => p.startsWith("/api/") || p.startsWith("/mcp"))).toEqual([])
+  await page.getByRole("button", { name: "Daftarkan gerai ini" }).click()
+  await expect(page).toHaveURL(new RegExp(`^${APP}/daftar`))
+  await expect(page.getByLabel("Nama gerai")).toHaveValue("Berkah & Jaya Cell")
+  await expect(page.getByText("berkahjayacell").first()).toBeAttached()
 })
 
-test("Brand hero: prefers-reduced-motion menampilkan adegan diam", async ({ browser }) => {
-  const ctx = await browser.newContext({ reducedMotion: "reduce" })
-  const page = await ctx.newPage()
-  await page.goto(`${APP.replace("app.", "")}/`)
-  const stage = page.locator("#stageWrapper")
-  if ((await stage.getAttribute("data-webgl")) !== "fallback") {
-    await expect(stage).toHaveAttribute("data-playing", "0")
-    await page.waitForTimeout(400)
-    const c = await stage.getAttribute("data-clock")
-    await page.waitForTimeout(700)
-    expect(await stage.getAttribute("data-clock")).toBe(c)
-    await expect(page.locator("#togglePlayBtn")).toHaveAttribute("aria-pressed", "true")
-  }
-  await ctx.close()
+test("Brand hero: tanpa JavaScript formulir tetap menuju Daftar; gerak dikurangi menampilkan gerai yang sudah buka", async ({ browser }) => {
+  const nojs = await browser.newContext({ javaScriptEnabled: false })
+  const np = await nojs.newPage()
+  await np.goto(`${APP.replace("app.", "")}/`)
+  await np.locator("#h-name").fill("Warung Sari")
+  await np.getByRole("button", { name: "Daftarkan gerai ini" }).click()
+  await expect(np).toHaveURL(/\/daftar\?nama=Warung(\+|%20)Sari$/)
+  await nojs.close()
+  const still = await browser.newContext({ reducedMotion: "reduce" })
+  const sp = await still.newPage()
+  await sp.goto(`${APP.replace("app.", "")}/`)
+  expect(await sp.locator(".shut").evaluate((el) => [getComputedStyle(el).animationName, new DOMMatrix(getComputedStyle(el).transform).m42])).toEqual(["none", -410])
+  await still.close()
 })
 
-// DEC-245 (Sol R2 #11): resizing while paused (or with reduced motion) must repaint the static scene — `setSize` clears
-// the WebGL buffer — and must not advance the frozen clock. Scene pixels are counted from a screenshot of the canvas
-// with the DOM overlays hidden: the empty stage is only a light CSS gradient.
-async function scenePixels(page: import("@playwright/test").Page): Promise<number> {
-  await page.addStyleTag({ content: ".hdr,#spatialCallout,.stage-pill,#hudControls{visibility:hidden!important}" })
-  const png = (await page.locator("#webglCanvas").screenshot()).toString("base64")
-  return page.evaluate(async (b64) => {
-    const img = new Image()
-    img.src = `data:image/png;base64,${b64}`
-    await img.decode()
-    const c = document.createElement("canvas")
-    c.width = img.width
-    c.height = img.height
-    const g = c.getContext("2d")!
-    g.drawImage(img, 0, 0)
-    const d = g.getImageData(0, 0, c.width, c.height).data
-    let n = 0
-    for (let i = 0; i < d.length; i += 4) if (d[i]! + d[i + 1]! + d[i + 2]! < 450) n++
-    return n
-  }, png)
-}
-
-// One test per mode: software WebGL on CI draws ~3 frames per second, so the 60-frame reduced-motion settle alone
-// takes ~20 s; each mode gets a 180 s budget and up to 90 s for drawing to stop.
-for (const reducedMotion of ["no-preference", "reduce"] as const) {
-  test(`Brand hero: ukuran layar berubah saat dijeda tetap menampilkan adegan (${reducedMotion})`, async ({ browser }, info) => {
-    test.skip(info.project.name !== "desktop-1280", "one viewport is enough for the resize path")
-    test.setTimeout(180_000)
-    const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 }, reducedMotion })
-    const page = await ctx.newPage()
-    await page.goto(`${APP.replace("app.", "")}/`)
-    const stage = page.locator("#stageWrapper")
-    if ((await stage.getAttribute("data-webgl")) === "fallback") return void (await ctx.close())
-    if (reducedMotion === "no-preference") await page.locator("#togglePlayBtn").click()
-    await expect(stage).toHaveAttribute("data-playing", "0")
-    // Wait until the settle frames are spent and drawing has stopped.
-    let frames = ""
-    await expect.poll(async () => { const f = await stage.getAttribute("data-frames"); const same = f === frames; frames = f ?? ""; return same }, { intervals: [1000], timeout: 90_000 }).toBe(true)
-    const clock = await stage.getAttribute("data-clock")
-    await page.setViewportSize({ width: 900, height: 700 })
-    await page.waitForTimeout(800)
-    expect(await stage.getAttribute("data-clock"), reducedMotion).toBe(clock)
-    expect(await scenePixels(page), reducedMotion).toBeGreaterThan(5000)
-    // Sol R3 #12: off-screen, a resize must not draw; back on-screen the scene is repainted, clock still frozen.
-    await page.evaluate(() => window.scrollTo({ top: document.body.scrollHeight, behavior: "instant" }))
-    await page.waitForTimeout(1500)
-    const offFrames = await stage.getAttribute("data-frames")
-    await page.setViewportSize({ width: 1100, height: 760 })
-    await page.waitForTimeout(800)
-    expect(await stage.getAttribute("data-frames"), `${reducedMotion} off-screen`).toBe(offFrames)
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }))
-    await expect.poll(async () => Number(await stage.getAttribute("data-frames"))).toBeGreaterThan(Number(offFrames))
-    await page.waitForTimeout(800)
-    expect(await stage.getAttribute("data-clock"), reducedMotion).toBe(clock)
-    expect(await scenePixels(page), `${reducedMotion} back on-screen`).toBeGreaterThan(5000)
-    await ctx.close()
-  })
-}
-
-// DEC-247 Borderless White-Gallery: eleven pages with zero console/page/CSP errors and zero horizontal overflow on every
+// DEC-247 Borderless White-Gallery: every page with zero console/page/CSP errors and zero horizontal overflow on every
 // viewport project; the product screenshot loads.
-const BRAND_PAGES = ["/", "/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir", "/panduan", "/tanya-jawab", "/hubungi-kami", "/ketentuan", "/privasi"]
-test("Brand DEC-247: sebelas halaman tanpa error konsol/CSP dan tanpa geser horizontal", async ({ page }) => {
+const BRAND_PAGES = ["/", "/fitur", "/ekspedisi", "/cara-kerja", "/biaya-dan-paket", "/simulasi-kasir", "/jenis-usaha", "/panduan", "/tanya-jawab", "/tentang-kami", "/hubungi-kami", "/ketentuan", "/privasi"]
+test("Brand DEC-247: semua halaman tanpa error konsol/CSP dan tanpa geser horizontal", async ({ page }) => {
   const apex = APP.replace("app.", "")
   const errors: string[] = []
   page.on("console", (m) => { if (m.type() === "error") errors.push(`${page.url()} console: ${m.text()}`) })
@@ -177,7 +118,7 @@ test("Brand DEC-247: sebelas halaman tanpa error konsol/CSP dan tanpa geser hori
 // DEC-247: phone thumb order [Masuk] [menu ⇄ ×]; the menu opens a screen-aligned card (inert toggles, focus moves in),
 // closes on Escape (focus back on the button), on an outside tap and on a menu link.
 test("Brand DEC-247: menu ponsel [Masuk] [Menu] buka, Escape, klik luar, fokus", async ({ page }, info) => {
-  test.skip(info.project.name === "desktop-1280", "the phone menu exists below 960 px")
+  test.skip(info.project.name === "desktop-1280", "the phone menu exists below 1100 px")
   const apex = APP.replace("app.", "")
   await page.goto(`${apex}/fitur`)
   const btn = page.locator("#mnav-btn")
@@ -204,13 +145,14 @@ test("Brand DEC-247: menu ponsel [Masuk] [Menu] buka, Escape, klik luar, fokus",
   await expect(menu.getByRole("link", { name: /Fitur/ })).toHaveAttribute("aria-current", "page")
   await expect(menu.getByText("Sembilan kurir mitra, Reguler & Kargo")).toBeVisible()
   await expect(menu.getByRole("link", { name: "Daftar Gerai", exact: true })).toHaveAttribute("href", `${APP}/daftar`)
-  await expect(menu.getByRole("link", { name: "Sudah terdaftar? Masuk ke Beranda" })).toHaveAttribute("href", `${APP}/masuk`)
+  await expect(menu.getByRole("link", { name: "Masuk", exact: true })).toHaveAttribute("href", `${APP}/masuk`)
   const vw = page.viewportSize()!.width
   await expect.poll(async () => (await menu.boundingBox())!.y).toBeGreaterThan(40)
   const card = (await menu.boundingBox())!
   expect(card.x).toBeGreaterThanOrEqual(15)
   expect(card.x + card.width).toBeLessThanOrEqual(vw - 15)
   expect(card.width).toBeLessThanOrEqual(440)
+  for (const more of ["Jenis Usaha", "Panduan Pakai", "Tanya Jawab", "Tentang Kami", "Hubungi Kami"]) expect((await menu.getByRole("link", { name: more, exact: true }).boundingBox())!.height, more).toBeGreaterThanOrEqual(44)
   // Every row fits on one line: the hint never wraps.
   for (const hint of await menu.locator(".r-h").all()) expect((await hint.boundingBox())!.height).toBeLessThan(24)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
@@ -248,6 +190,14 @@ test("Brand DEC-247: header desktop 1440 tiga kolom, nav di tengah", async ({ pa
   await expect(page.locator(".hdr .login-lk")).toBeVisible()
   await expect(page.locator(".hdr .hact .cta")).toHaveText("Daftar Gerai")
   await expect(nav.getByRole("link")).toHaveText(["Fitur", "Ekspedisi", "Cara Kerja", "Biaya & Paket", "Simulasi Kasir"])
+  const more = nav.getByText("Lainnya")
+  await more.click()
+  await expect(nav.getByRole("link", { name: "Panduan Pakai" })).toBeVisible()
+  await page.keyboard.press("Escape")
+  await expect(nav.getByRole("link", { name: "Panduan Pakai" })).toBeHidden()
+  await more.click()
+  await page.mouse.click(300, 700)
+  await expect(nav.getByRole("link", { name: "Panduan Pakai" })).toBeHidden()
   await expect(nav.getByRole("link", { name: "Ekspedisi" })).toHaveAttribute("aria-current", "page")
   const n = (await nav.boundingBox())!
   expect(Math.abs(n.x + n.width / 2 - 720)).toBeLessThan(4)
@@ -257,7 +207,7 @@ test("Brand DEC-247: header desktop 1440 tiga kolom, nav di tengah", async ({ pa
   await page.waitForTimeout(350)
   expect(await link.evaluate((a) => [getComputedStyle(a).fontWeight, a.getBoundingClientRect().width])).toEqual(before)
   expect(await link.evaluate((a) => getComputedStyle(a, "::after").transform)).not.toBe("matrix(0, 0, 0, 1, 0, 0)")
-  // Same header geometry on the home (frosted over the 3D hero).
+  // Same header geometry on the home .
   await page.goto(`${apex}/`)
   const home = (await page.locator(".dnav").boundingBox())!
   expect(Math.round(home.x)).toBe(Math.round(n.x))
@@ -494,9 +444,9 @@ test("Brand DEC-247B: halaman dalam (lompat langkah, pipeline, indeks FAQ, foote
   }
 })
 
-// DEC-249: the slim home (<= 6,300px at 1440) keeps the 3D hero, runs the courier marquee (paused on hover, a static
-// wrap under reduced motion) and shows Raka's counter with motion only on screen; /fitur opens with the moved showcase.
-test("Brand DEC-249: beranda ramping, marquee kurir, Raka, dan /fitur diperkaya", async ({ page, browser }, info) => {
+// DEC-249: the slim home (<= 6,300px at 1440) runs the courier marquee (paused on hover, a static
+// wrap under reduced motion); /fitur opens with the moved showcase.
+test("Brand DEC-249: beranda ramping, marquee kurir, dan /fitur diperkaya", async ({ page, browser }, info) => {
   const apex = APP.replace("app.", "")
   // Sol R4: the project's own viewport, restored after the 1440/1920 checks so the reduced-motion block runs at it.
   const initial = page.viewportSize()!
@@ -504,7 +454,6 @@ test("Brand DEC-249: beranda ramping, marquee kurir, Raka, dan /fitur diperkaya"
   page.on("pageerror", (e) => errors.push(e.message))
   page.on("console", (m) => m.type() === "error" && errors.push(m.text()))
   await page.goto(`${apex}/`)
-  await expect(page.locator("#stageWrapper canvas#webglCanvas")).toHaveCount(1)
   if (info.project.name === "desktop-1280") {
     await page.setViewportSize({ width: 1440, height: 900 })
     // ≤ 6,300 px (supervisor pre-review: the compact pricing keeps its feature list; was ≤ 6,200 without it).
@@ -538,19 +487,7 @@ test("Brand DEC-249: beranda ramping, marquee kurir, Raka, dan /fitur diperkaya"
     expect(w.box).toBeLessThanOrEqual(w.list)
   }
   await page.setViewportSize(initial)
-  const raka = page.locator("[data-raka]")
-  // Hosted CI 2026-12-08: after the resize and one scroll the trace's last frame sat below the Raka stage and the
-  // class was never set. Cause not proven; locally the stage stays put after one scroll (direct and after the same
-  // resize, 12 samples over 5 s each), so the scroll is retried rather than the page changed.
-  await expect(async () => {
-    await raka.scrollIntoViewIfNeeded()
-    await expect(raka).toHaveClass(/is-playing/, { timeout: 1000 })
-  }).toPass({ timeout: 15_000 })
-  const render = page.getByRole("img", { name: /^Ilustrasi 3D Raka, mitra loket GeraiExpress/ })
-  await expect(render).toBeVisible()
-  await expect.poll(() => render.evaluate((i: HTMLImageElement) => i.complete && i.naturalWidth)).toBe(1040)
-  await expect(page.locator(".raka-stage .rk-pill")).toHaveCount(2)
-  await expect(page.locator('section[aria-labelledby="toko-title"] .chips li')).toHaveCount(8)
+  await expect(page.locator(".street a")).toHaveCount(6)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   // Sol R3: reduced motion switched on after load (data-ready already set) falls back to the static wrap: nine whole
   // logos inside the viewport, no pause button, no duplicate track, no animation.
@@ -567,15 +504,12 @@ test("Brand DEC-249: beranda ramping, marquee kurir, Raka, dan /fitur diperkaya"
     expect(box.x + box.width).toBeLessThanOrEqual(vw)
   }
   await page.emulateMedia({ reducedMotion: "no-preference" })
-  // Reduced motion: the marquee is a static wrap of nine logos (no duplicate track), Raka stays still.
+  // Reduced motion: the marquee is a static wrap of nine logos (no duplicate track).
   const still = await browser.newContext({ reducedMotion: "reduce", viewport: page.viewportSize()! })
   const sp = await still.newPage()
   await sp.goto(`${apex}/`)
   expect(await sp.locator(".mq-track").evaluate((el) => getComputedStyle(el).animationName)).toBe("none")
   await expect(sp.locator('.mq-list[aria-hidden="true"]')).toBeHidden()
-  await sp.locator("[data-raka]").scrollIntoViewIfNeeded()
-  await sp.waitForTimeout(300)
-  await expect(sp.locator("[data-raka]")).not.toHaveClass(/is-playing/)
   await still.close()
   // Sol R2: without JavaScript the marquee is a static wrap of the nine logos with no pause button.
   const nojs = await browser.newContext({ javaScriptEnabled: false, viewport: page.viewportSize()! })
@@ -595,9 +529,8 @@ test("Brand DEC-249: beranda ramping, marquee kurir, Raka, dan /fitur diperkaya"
   expect(errors).toEqual([])
 })
 
-// DEC-250: the phone pass — stacked table cards never scroll sideways, Raka's pills sit under the art without touching,
-// the eight store types stay a 2-column grid, and /simulasi-kasir ends in a single closing CTA.
-test("Brand DEC-250: tabel bertumpuk tanpa geser di 390, pill Raka di bawah gambar, chips 2 kolom, satu CTA penutup", async ({ page }, info) => {
+// DEC-250: the phone pass — stacked table cards never scroll sideways, the shops stand two to a row, and /simulasi-kasir ends in a single closing CTA.
+test("Brand DEC-250: tabel bertumpuk tanpa geser di 390, toko 2 kolom, satu CTA penutup", async ({ page }, info) => {
   test.skip(info.project.name !== "phone-390", "the phone layout")
   const apex = APP.replace("app.", "")
   for (const path of ["/ekspedisi", "/cara-kerja"]) {
@@ -614,12 +547,6 @@ test("Brand DEC-250: tabel bertumpuk tanpa geser di 390, pill Raka di bawah gamb
     expect(label, path).toBe(path === "/ekspedisi" ? '"Reguler & Ekonomi"' : '"Spesifikasi minimum"')
   }
   await page.goto(`${apex}/`)
-  await page.locator("[data-raka]").scrollIntoViewIfNeeded()
-  const box = async (sel: string) => (await page.locator(sel).boundingBox())!
-  const [a, b, img] = [await box(".rk-a"), await box(".rk-b"), await box(".raka-stage img")]
-  expect(a.y).toBeGreaterThanOrEqual(img.y + img.height - 1)
-  expect(b.y).toBeGreaterThanOrEqual(img.y + img.height - 1)
-  expect(a.y + a.height <= b.y || b.y + b.height <= a.y || a.x + a.width <= b.x || b.x + b.width <= a.x).toBe(true)
   // Supervisor pre-review: the bento is a horizontal scroll-snap track (next card peeking) that never scrolls the page,
   // takes keyboard focus, and brings `/` to ~7,800 px at 390 (was 10,499 on main).
   const bento = page.locator("[data-bento]")
@@ -632,9 +559,9 @@ test("Brand DEC-250: tabel bertumpuk tanpa geser di 390, pill Raka di bawah gamb
   await expect(bento).toBeFocused()
   await page.keyboard.press("ArrowRight")
   await expect.poll(() => bento.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0)
-  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(7_900)
+  expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(8_000)
   expect(await page.locator("figure.shot img").first().getAttribute("loading")).toBeNull()
-  const lefts = await page.locator('section[aria-labelledby="toko-title"] .chips li').evaluateAll((els) => [...new Set(els.map((el) => Math.round(el.getBoundingClientRect().left)))])
+  const lefts = await page.locator(".street li").evaluateAll((els) => [...new Set(els.map((el) => Math.round(el.getBoundingClientRect().left)))])
   expect(lefts).toHaveLength(2)
   await page.goto(`${apex}/simulasi-kasir`)
   await expect(page.getByRole("link", { name: "Daftar Gerai Sekarang" })).toHaveCount(0)

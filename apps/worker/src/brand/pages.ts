@@ -8,6 +8,8 @@ import { DRAFT_TTL_MS } from "../do/gerai-vault/minisite"
 import { escapeHtml as e } from "../http/pages"
 import { LAST4_NOTE, renderPanduanBody } from "./panduan"
 import type { Legal } from "./seo"
+import { jenisUsahaBody, PENGADUAN, streetList, tentangBody } from "./shops-pages"
+import { HERO_SCRIPT, renderHero } from "./street"
 
 /** The nine active Mengantar partner couriers (Ninja discontinued 2026-09-01). Width is the SVG width at 20 px tall. */
 export const COURIERS: Record<string, { name: string; w: number }> = {
@@ -25,17 +27,6 @@ export const COURIERS: Record<string, { name: string; w: number }> = {
 export const courierImg = (key: string, h = 26, decorative = false) => {
   const c = COURIERS[key]!
   return `<img src="/couriers/${key}.svg" alt="${decorative ? "" : e(c.name)}" width="${Math.round((c.w * h) / 20)}" height="${h}" decoding="async">`
-}
-
-/**
- * DEC-249: Raka's counter, rendered offline from the hero's own Three.js rig (partner character, GE kiosk, PBR
- * materials, soft shadows) with a thermal printer, a digital scale and kraft parcels added; served via `BRAND_ASSETS`.
- */
-export const LOKET_3D = {
-  src: "/loket-mitra-3d.webp",
-  width: 1040,
-  height: 880,
-  alt: "Ilustrasi 3D Raka, mitra loket GeraiExpress, di meja loket dengan printer label thermal, timbangan digital, dan paket kardus",
 }
 
 /** The product screenshot on the home pedestal (served through `BRAND_ASSETS`). */
@@ -69,7 +60,7 @@ const pageHead = (eyebrow: string, h1: string, lead: string, extra = "") => `<se
 <p class="lead">${lead}</p>${extra}
 </div></section>`
 
-export const HOME_SCRIPT = `<script defer src="/three.min.js"></script><script defer src="/hero-studio-3d.min.js"></script><script>
+export const HOME_SCRIPT = `${HERO_SCRIPT}<script>
 (function(){
   var L={jne:["JNE",47],jt:["J&T Express",93],sicepat:["SiCepat",71],sap:["SAP Express",29],lion:["Lion Parcel",106],anteraja:["Anteraja",67],idexpress:["iDexpress",24],pos:["Pos Indonesia",29],spx:["SPX Express",49]};
   var D=[
@@ -136,62 +127,24 @@ export const HOME_SCRIPT = `<script defer src="/three.min.js"></script><script d
   b.addEventListener("click",function(){var on=b.getAttribute("aria-pressed")!=="true";b.setAttribute("aria-pressed",on?"true":"false");if(on)m.setAttribute("data-paused","");else m.removeAttribute("data-paused")});
   m.setAttribute("data-ready","");
 })();
-(function(){
-  // Raka's parcel, label and scan beam move only while the stage is on screen; still under reduced motion (DEC-249).
-  var r=document.querySelector("[data-raka]");
-  if(!r||!("IntersectionObserver" in window)||matchMedia("(prefers-reduced-motion: reduce)").matches)return;
-  new IntersectionObserver(function(es){es.forEach(function(x){r.classList.toggle("is-playing",x.isIntersecting)})},{threshold:.2}).observe(r);
-})();
 </script>`
 
 export function renderHome(app: string): string {
-  return `<section class="hero-bleed" aria-label="Panggung Interaktif 3D Kemitraan GeraiExpress">
-<div id="stageWrapper">
-<canvas id="webglCanvas"></canvas>
+  return `${renderHero(app)}
 
-<div id="spatialCallout"><div class="glass-surface callout-card">
-<div class="callout-top"><span id="calloutBadge" class="callout-badge">01 • DAFTAR</span><span id="calloutMetric" class="callout-metric">Online</span></div>
-<div id="calloutTitle" class="callout-title">Daftar Akun Pemilik</div>
-<div id="calloutDesc" class="callout-desc">Buat akun pemilik dan isi titik jemput gerai secara online.</div>
-</div></div>
-
-<div class="glass-surface stage-pill"><span class="stage-dot"></span><span>Diskon ongkir mitra</span><span class="stage-off">sampai 25%</span></div>
-
-<div id="hudControls">
-<div class="glass-surface hud-bar">
-<button type="button" id="togglePlayBtn" aria-label="Jeda animasi 3D" aria-pressed="false" title="Jeda / Putar">
-<svg id="iconPause" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><rect x="2" y="1.5" width="3" height="9" rx="1"/><rect x="7" y="1.5" width="3" height="9" rx="1"/></svg>
-<svg id="iconPlay" class="hidden" width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><path d="M2.8 1.5L10.2 6L2.8 10.5V1.5Z"/></svg>
-</button>
-<div class="hud-tabs" role="group" aria-label="Tahapan alur kemitraan">
-<button type="button" data-act="0" class="step-tab active">01 Daftar</button>
-<button type="button" data-act="1" class="step-tab">02 Aktif</button>
-<button type="button" data-act="2" class="step-tab">03 Gerai</button>
-<button type="button" data-act="3" class="step-tab">04 Untung</button>
-</div>
-<div class="hud-prog"><div id="progressFill"></div></div>
-</div>
-</div>
-</div>
-</section>
-
-<section class="sec" id="ringkasan"><div class="wrap intro-grid">
+<section class="sec" id="ringkasan" aria-labelledby="coba-title"><div class="wrap intro-grid">
 <div>
-<p class="promo-kicker"><span class="promo-dot" aria-hidden="true"></span><span>Daftar <b>Rp 0</b> · Diskon ongkir mitra <b>sampai 25%</b></span></p>
-<h1 class="intro-title">Aplikasi kasir agen kirim paket multi-ekspedisi</h1>
-<p class="lead">Satu meja kasir untuk konter pulsa, fotokopi, toko kelontong, dan ruko jasa: layani sembilan ekspedisi Reguler maupun Kargo, pelanggan bayar tarif publik resmi, loket Anda nikmati selisih diskon ongkir sampai 25%—tanpa biaya waralaba.</p>
-<div class="row">
-<a class="cta" href="${e(app)}/daftar">Daftar Gerai</a>
-<a class="cta ghost" href="/simulasi-kasir">Coba Simulasi Kasir</a>
-</div>
+<h2 id="coba-title">Coba hitung satu kiriman seperti di loket</h2>
+<p class="sub">Pilih tujuan dan jenis kiriman. Kasir melihat daftar yang sama: semua ekspedisi berdampingan, yang termurah paling atas.</p>
 <ul class="trust">
 <li>${IC.check}<span>Tanpa sewa mesin khusus</span></li>
-<li>${IC.check}<span>Halaman <strong>namatoko.geraimitra.com</strong> gratis</span></li>
+<li>${IC.check}<span>Situs <strong>namatoko.geraimitra.com</strong> gratis</span></li>
 <li>${IC.check}<span>Akun kasir &amp; pemilik terpisah</span></li>
 </ul>
+<div class="row"><a class="cta ghost" href="/simulasi-kasir">Coba Simulasi Kasir</a></div>
 </div>
 <div class="stage"><aside class="float" aria-labelledby="demo-title">
-<div class="demo-top"><h2 id="demo-title" class="demo-title">Tinjau Tarif Loket</h2><span class="chip">Data contoh</span></div>
+<div class="demo-top"><h3 id="demo-title" class="demo-title">Tinjau Tarif Loket</h3><span class="chip">Data contoh</span></div>
 <span class="fld-lbl" id="h-city-lbl">Kecamatan tujuan</span>
 <div class="sel">
 <button type="button" id="h-city" class="sel-btn" aria-haspopup="listbox" aria-expanded="false" aria-controls="h-city-list" aria-labelledby="h-city-lbl h-city-val"><span id="h-city-val" class="sel-val"><span class="opt-main">Coblong</span><span class="opt-sub">Kota Bandung, Jawa Barat</span></span><svg class="sel-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
@@ -222,18 +175,9 @@ export function renderHome(app: string): string {
 <div class="wrap mq-ctl"><button type="button" class="mq-pause" aria-pressed="false" aria-label="Jeda animasi daftar ekspedisi"><svg width="12" height="12" viewBox="0 0 12 12" fill="currentColor" aria-hidden="true"><rect x="2" y="1.5" width="3" height="9" rx="1"/><rect x="7" y="1.5" width="3" height="9" rx="1"/></svg></button></div>
 </section>
 
-<section class="sec" aria-labelledby="toko-title"><div class="wrap raka-grid">
-<figure class="raka-stage" data-raka>
-<img src="${LOKET_3D.src}" alt="${e(LOKET_3D.alt)}" width="${LOKET_3D.width}" height="${LOKET_3D.height}" loading="lazy" decoding="async">
-<span class="rk-pill rk-float rk-a" aria-hidden="true"><b>Timbangan</b> · 1.000 g</span>
-<span class="rk-pill rk-float rk-late rk-b" aria-hidden="true"><b>Label 100×150 mm</b> · Siap Tempel</span>
-<figcaption class="note">Ilustrasi 3D meja loket mitra GeraiExpress.</figcaption>
-</figure>
-<div class="raka-copy">
-<h2 id="toko-title">Ubah tokomu jadi titik kirim paket warga &amp; penjual online sekitar</h2>
-<p class="sub">Sudah punya meja kasir atau ruko yang buka setiap hari? Tambahkan layanan kirim paket dengan selisih diskon ongkir mitra sampai 25%—tanpa biaya waralaba dan tanpa sewa mesin khusus.</p>
-<ul class="chips" aria-label="Jenis usaha yang cocok membuka loket"><li>Konter Pulsa &amp; Kuota</li><li>Fotokopi &amp; Percetakan</li><li>Warung &amp; Toko Kelontong</li><li>Toko ATK &amp; Buku</li><li>Ruko Jasa &amp; Laundry</li><li>Koperasi &amp; BUMDes</li><li>Dropshipper &amp; Reseller</li><li>Gudang UMKM Online</li></ul>
-</div>
+<section class="sec" aria-labelledby="toko-title"><div class="wrap">
+<div class="shead"><h2 id="toko-title">Cocok untuk toko yang sudah buka setiap hari</h2><p class="sub">Loket kirim paket tidak menggantikan usaha Anda. Pilih jenis toko untuk melihat apa yang perlu disiapkan.</p></div>
+${streetList()}
 </div></section>
 
 <section class="sec" aria-labelledby="enam-title"><div class="wrap">
@@ -287,7 +231,7 @@ ${pricingBlock(app)}
 </div></section>
 
 <section class="sec tight" aria-labelledby="faq-title"><div class="wrap">
-<div class="shead"><h2 id="faq-title">Pertanyaan umum calon mitra</h2><p class="sub">Lima hal yang paling sering ditanyakan pemilik toko sebelum membuka loket.</p></div>
+<div class="shead"><h2 id="faq-title">Pertanyaan umum calon mitra</h2><p class="sub">Lima hal yang perlu jelas sebelum Anda membuka loket.</p></div>
 ${faqList(HOME_FAQ, false)}
 <p class="more"><a href="/tanya-jawab">Semua pertanyaan →</a></p>
 </div></section>
@@ -941,6 +885,8 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
     "pendaftaran-lokasi",
     "Pendaftaran &amp; Lokasi",
     [
+      ["Apa itu GeraiExpress?", "GeraiExpress adalah aplikasi kasir untuk toko yang ingin membuka loket kirim paket. Dari satu layar, kasir membandingkan tarif sembilan ekspedisi, menerbitkan resi, mencetak label, dan mencatat pembayaran. Pengiriman berjalan lewat akun Mengantar milik gerai sendiri."],
+      ["Apa bedanya dengan menjadi agen satu ekspedisi?", "Agen satu ekspedisi hanya menerima paket untuk perusahaan itu dan mengikuti syarat kemitraannya. Dengan GeraiExpress, satu loket melayani sembilan ekspedisi, sehingga pelanggan bisa memilih menurut tarif, estimasi, atau layanan COD."],
       ["Apakah harus menyewa ruko besar di jalan raya untuk mendaftar?", "Tidak wajib ruko besar. Konter pulsa, fotokopi, toko kelontong, koperasi, maupun usaha rumahan yang memiliki akses masuk motor/mobil kurir penjemput dan jam buka jelas dapat mendaftar sebagai gerai mitra."],
       ["Berapa lama sampai gerai bisa beroperasi?", "Gerai aktif begitu email terverifikasi dan formulir titik jemput dikirim, dan Anda langsung dapat masuk ke ruang kerja kasir. Akun pengiriman Mengantar dibuat otomatis; pengiriman bisa dibuat setelah akun itu terhubung. Pengajuan yang pernah ditolak diperiksa tim kami sebelum aktif kembali."],
       ["Apa fungsi halaman namagerai.geraimitra.com yang didapat setiap mitra?", "Halaman tersebut adalah situs resmi toko Anda sendiri (tanpa bercampur nama gerai lain) yang bisa dibagikan ke grup WhatsApp lingkungan agar pelanggan dapat cek ongkir, mengisi data paket dari rumah menjadi kode QR, dan melacak resi."],
@@ -983,7 +929,7 @@ const faqList = (items: Array<[string, string]>, openFirst = true) =>
 
 /** The five homepage questions, picked from the `/tanya-jawab` groups (same wording on both pages). */
 const faqAt = (g: number, q: number) => FAQ_GROUPS[g]![2][q]!
-const HOME_FAQ: Array<[string, string]> = [faqAt(0, 0), faqAt(1, 0), faqAt(2, 0), faqAt(2, 2), faqAt(3, 0)]
+const HOME_FAQ: Array<[string, string]> = [faqAt(0, 0), faqAt(0, 2), faqAt(1, 0), faqAt(2, 0), faqAt(3, 0)]
 
 /** `/panduan`: illustrated step-by-step guide. Content and markup live in `./panduan`. */
 export function renderPanduan(app: string): string {
@@ -1028,6 +974,7 @@ ${l?.registered_address ? `<div><dt>Alamat terdaftar</dt><dd>${e(l.registered_ad
 </ul>
 </section>
 </div></section>
+${PENGADUAN}
 ${closing(app, "/tanya-jawab", "Baca Tanya Jawab")}`
 }
 
@@ -1079,5 +1026,17 @@ export function renderPrivasi(l: Legal | null, app: string): string {
 <li>Data kiriman, kontak pengirim dan penerima, serta fotonya: disimpan selama gerai memakai layanan; belum ada penghapusan otomatis.</li>
 </ul>
 </div></section>
+${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
+}
+
+export function renderJenisUsaha(app: string): string {
+  return `${pageHead("Jenis usaha", "Buka agen paket di konter, fotokopi, atau warung", "Loket kirim paket menumpang di usaha yang sudah berjalan. Lihat apa yang cocok, apa yang disiapkan, dan apa yang perlu diperhatikan untuk toko Anda.")}
+${jenisUsahaBody()}
+${closing(app, "/cara-kerja", "Lihat Cara Kerja")}`
+}
+
+export function renderTentang(l: Legal | null, app: string): string {
+  return `${pageHead("Tentang kami", "Tentang GeraiExpress", "Aplikasi kasir yang membantu toko di Indonesia menjadi tempat kirim paket untuk sembilan ekspedisi, lewat jaringan Mengantar.")}
+${tentangBody(l)}
 ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }

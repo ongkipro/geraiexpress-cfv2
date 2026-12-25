@@ -159,6 +159,8 @@ From three audits of the day (features, worker structure, supporting systems).
   position, `Kembali` beside the action, missing answers named; `/panduan` pictures of Daftar retaken; DEC-326).**
 - **TASK-830 (`Buka loket`: the shutter follows the Masuk form, the gerai is built by the Daftar form; form sides swapped; `Beranda`
   text link removed; DEC-327).**
+- **TASK-831 (`geraiexpress.com`: the visitor names the gerai on the first screen, four parts of the day, drawn wordmark, menus, footer with the
+  legal line, `/jenis-usaha`, `/tentang-kami`, complaints, structured data; three.js removed; DEC-328).**
 
 ## Agent-ready
 

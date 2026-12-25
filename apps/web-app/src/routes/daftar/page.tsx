@@ -40,11 +40,16 @@ interface Draft {
   loginEmail: string
 }
 function readDraft(): Partial<Draft> {
+  let draft: Partial<Draft> = {}
   try {
-    return JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "{}") as Partial<Draft>
+    draft = JSON.parse(sessionStorage.getItem(DRAFT_KEY) ?? "{}") as Partial<Draft>
   } catch {
-    return {}
+    // No draft (or storage blocked): start empty.
   }
+  // The name painted on the sign at geraiexpress.com arrives as `?nama=` (DEC-328). It was typed last, so it wins over
+  // an older draft, and step 1 opens to show it.
+  const name = new URLSearchParams(window.location.search).get("nama")?.replace(/\s+/g, " ").trim().slice(0, 80)
+  return name && name !== draft.businessName ? { ...draft, step: 1, businessName: name, slug: slugify(name), slugEdited: false } : draft
 }
 
 /**
