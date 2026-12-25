@@ -164,6 +164,8 @@ From three audits of the day (features, worker structure, supporting systems).
   backup and restore leave the vault index (4,315 to 2,268 lines); fences and other in-memory state stay in the class.
 - **TASK-828 (`Diskon Ongkir`: one rule per courier, the ceiling follows in the same save, `Margin kurang`, cashback retired; DEC-325,
   R3).**
+- **TASK-829 (Masuk and Daftar after a benchmark of nine live sign-in and sign-up pages: brand panel, live site preview, fixed title
+  position, `Kembali` beside the action, missing answers named; `/panduan` pictures of Daftar retaken; DEC-326).**
 
 ## Agent-ready
 

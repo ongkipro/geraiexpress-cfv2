@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react"
-import { AuthCard, FormAlert, SignInLink, WizardBar } from "../../components/auth/auth-card"
+import { AuthCard, FormAlert, SignInLink, WizardActions, WizardBar } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
@@ -14,7 +14,7 @@ type Sub = "akun" | "otp"
  * 6-digit code, and `Verifikasi & Daftarkan` verifies it, creates the account and hands over to the application. The
  * Mengantar seller account is only created by that application, so nothing exists before the email is proven.
  */
-export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated }: { slug: string; defaultEmail: string; defaultName: string; onBack: () => void; onCreated: (loginEmail: string) => Promise<void> }) {
+export function AccountStep({ slug, gerai, defaultEmail, defaultName, onBack, onCreated }: { slug: string; gerai: string; defaultEmail: string; defaultName: string; onBack: () => void; onCreated: (loginEmail: string) => Promise<void> }) {
   const [sub, setSub] = useState<Sub>("akun")
   const { setContainer: turnstileBox, ...ts } = useTurnstile()
   const [email, setEmail] = useState(defaultEmail)
@@ -119,8 +119,9 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
       flow="daftar"
       corner={<SignInLink />}
       slug={slug}
+      gerai={gerai}
       title="Akun pemilik"
-      progress={<WizardBar current={3} onBack={pending ? undefined : sub === "otp" ? backToAkun : onBack} />}
+      progress={<WizardBar current={3} />}
       description={sub === "akun" ? "Untuk masuk ke aplikasi gerai. Kami kirim kode 6 digit ke email ini." : `Kode dikirim ke ${email}. Berlaku 10 menit.`}
     >
       {error ? <FormAlert>{error}</FormAlert> : null}
@@ -150,11 +151,13 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
           <TextField key="code" label="Kode verifikasi" name="code" inputMode="numeric" autoComplete="one-time-code" placeholder="6 digit" maxLength={6} value={code} onChange={(v) => { setCode(v.replace(/\D/g, "").slice(0, 6)); clearErr("code") }} error={fieldErrors.code} hint="Belum masuk? Periksa folder Spam atau Promosi." required otp />
         )}
         <TurnstileAction slot={turnstileBox} visible={ts.visible}>
+          <WizardActions onBack={sub === "otp" ? backToAkun : onBack} disabled={pending}>
           {sub === "akun" ? (
             <Button type="submit" size="lg" disabled={pending || (!ticket && !ts.ready)}>{pending ? "Mengirim…" : ticket ? "Daftarkan Gerai" : "Kirim Kode"}</Button>
           ) : (
             <Button type="submit" size="lg" disabled={pending || code.length !== 6}>{pending ? "Mendaftarkan…" : "Verifikasi & Daftarkan"}</Button>
           )}
+          </WizardActions>
         </TurnstileAction>
         {sub === "otp" ? (
           <div className="-mt-1 flex items-center justify-between">

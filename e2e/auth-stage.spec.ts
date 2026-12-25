@@ -3,10 +3,10 @@ import { expect, test } from "./fixtures"
 import { createHmac } from "node:crypto"
 import { APP, lastMail, opsToken, OWNER, uniqueEmail } from "./helpers"
 
-// DEC-250 (supersedes the DEC-248 stage): every auth route is a 100dvh split-studio — no <footer>, no page scroll, the
+// DEC-250, layout per DEC-326: every auth route fills 100dvh — no <footer>, no page scroll, the
 // form column fits without scrolling inside itself — at 1440×900, 1366×768 and 390×844. The brand mark never carries
-// an arrow (`← Beranda` is a separate link); the porcelain studio panel shows from 960px and folds away below it; the
-// register flow is a three-segment wizard bar `Langkah n / 3`; a `Lihat` / `Sembunyikan` password pill.
+// an arrow (`← Beranda` is a separate link); the side panel shows from 960px and folds away below it; the
+// register flow has a stepper `Langkah n / 3`; a `Lihat` / `Sembunyikan` password pill.
 const SIZES = [
   { width: 1440, height: 900 },
   { width: 1366, height: 768 },
@@ -49,35 +49,33 @@ async function fits(page: Page, what: string) {
   await expect(page.locator("main[data-auth-main]"), what).toHaveCount(1)
 }
 
-// The studio contract on one page: a clean mark (no arrow in it), the panel only from 960px, `← Beranda` on app only.
-async function studio(page: Page, what: string, app: boolean, hasPanel = false) {
+// DEC-326: what each kind of page shows. `masuk` = open form plus the blue brand panel from 960px; `daftar` = the light
+// rail with the live site preview from 960px; `owner` = a quiet card alone. The mark never carries an arrow.
+async function stage(page: Page, what: string, kind: "masuk" | "daftar" | "owner") {
   const wide = page.viewportSize()!.width >= 960
   const panel = page.locator("[data-auth-panel]")
-  if (hasPanel) {
-    await expect(panel, what)[wide ? "toBeVisible" : "toBeHidden"]()
-    await expect(page.locator("[data-auth-bar]"), what)[wide ? "toBeHidden" : "toBeVisible"]()
-  } else {
-    await expect(panel, what).toHaveCount(0)
-    await expect(page.locator("[data-auth-visual]"), what).toHaveCount(0)
-    await expect(page.locator("[data-auth-bar]"), what).toBeVisible()
-  }
-  const inPanel = hasPanel && wide
-  const mark = page.locator(inPanel ? "[data-auth-panel] [data-auth-mark]" : "[data-auth-bar] [data-auth-mark]")
+  if (kind === "owner") await expect(panel, what).toHaveCount(0)
+  else await expect(panel, what)[wide ? "toBeVisible" : "toBeHidden"]()
+  await expect(page.locator("[data-auth-visual]"), what).toHaveCount(kind === "masuk" ? 1 : 0)
+  await expect(page.locator("[data-auth-preview]"), what).toHaveCount(kind === "daftar" ? 1 : 0)
+  const where = kind === "daftar" && wide ? "[data-auth-panel]" : "[data-auth-bar]"
+  const mark = page.locator(`${where} [data-auth-mark]`)
   await expect(mark, what).toBeVisible()
   await expect(mark, what).toContainText("GeraiExpress")
   expect(await mark.innerText(), what).not.toContain("←")
-  const home = page.locator(inPanel ? "[data-auth-panel] [data-auth-home]" : "[data-auth-bar] [data-auth-home]")
-  if (app) {
+  const home = page.locator(`${where} [data-auth-home]`)
+  if (kind === "owner") {
+    await expect(home, what).toHaveCount(0)
+    expect(await mark.evaluate((el) => el.tagName), what).toBe("DIV")
+  } else {
     await expect(home, what).toHaveText("Beranda")
     await expect(home, what).toHaveAttribute("href", APP.replace("app.", ""))
     await expect(mark, what).toHaveAttribute("href", APP.replace("app.", ""))
-  } else {
-    await expect(home, what).toHaveCount(0)
-    await expect(page.locator("[data-auth-switch]"), what).toHaveCount(0)
-    expect(await mark.evaluate((el) => el.tagName), what).toBe("DIV")
   }
-  if (inPanel) await expect(panel.locator("[data-auth-visual]"), what).toHaveAttribute("src", "/loket-mitra-3d.webp")
 }
+
+/** DEC-326: the title keeps its place between pages, steps and error states. */
+const titleTop = async (page: Page) => Math.round((await page.locator("[data-auth-card] h1").boundingBox())!.y)
 
 test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa panah di logo, tanpa footer, tanpa scroll di 1440, 1366 dan 390", async ({ page, request }, info) => {
   test.skip(info.project.name !== "desktop-1280", "the three viewports are set inside this test")
@@ -99,16 +97,32 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
     await page.goto(`${APP}/masuk`)
     await expect(page.getByRole("heading", { name: "Masuk ke Beranda Gerai" })).toBeVisible()
     await fits(page, `app /masuk ${at}`)
-    await studio(page, `app /masuk ${at}`, true)
+    await stage(page, `app /masuk ${at}`, "masuk")
     // DEC-282: no tab switcher; the page links sit under the form.
     await expect(page.locator("[data-auth-switch]")).toHaveCount(0)
     await expect(page.locator("[data-auth-help]").getByRole("link", { name: "Daftar Sekarang" })).toHaveAttribute("href", "/daftar")
     await expect(page.locator("[data-auth-stage]")).toHaveAttribute("data-auth-mode", "masuk")
-    await expect(page.locator("[data-auth-reassurance]")).toContainText("Pemilik atau Kasir")
+    const top = await titleTop(page)
+    // An error may push the fields, never the title; the other sign-in pages share its place.
+    await page.getByRole("button", { name: "Masuk", exact: true }).click()
+    await expect(page.getByText("Kata sandi wajib diisi.")).toBeVisible()
+    expect(await titleTop(page), at).toBe(top)
+    await fits(page, `app /masuk with errors ${at}`)
+    // `Lupa kata sandi?` sits on the label row: clear of the label and of the input.
+    const [forgot, label, field] = await Promise.all([page.getByRole("link", { name: "Lupa kata sandi?" }).boundingBox(), page.getByText("Kata sandi", { exact: true }).boundingBox(), page.getByLabel("Kata sandi").boundingBox()])
+    expect(forgot!.x, at).toBeGreaterThan(label!.x + 80)
+    expect(forgot!.y + forgot!.height, at).toBeLessThanOrEqual(field!.y + 1)
+    for (const path of ["/masuk/kode", "/lupa-sandi"]) {
+      await page.goto(`${APP}${path}`)
+      await expect(page.locator("[data-auth-card] h1")).toBeVisible()
+      expect(await titleTop(page), `${path} ${at}`).toBe(top)
+      await fits(page, `${path} ${at}`)
+      await stage(page, `${path} ${at}`, "masuk")
+    }
     await page.goto(`${OWNER}/masuk`)
     await expect(page.getByRole("heading", { name: "Masuk Super Admin" })).toBeVisible()
     await fits(page, `owner /masuk ${at}`)
-    await studio(page, `owner /masuk ${at}`, false)
+    await stage(page, `owner /masuk ${at}`, "owner")
     await expect(page.locator("[data-auth-stage]")).toHaveAttribute("data-auth-mode", "masuk")
     await expect(page.locator("[data-auth-reassurance]")).toContainText("Konsol internal GeraiExpress")
     await page.goto(`${APP}/daftar`)
@@ -117,7 +131,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
     await expect(page.locator("[data-auth-switch]")).toHaveCount(0)
     await expect(page.locator("[data-auth-help]").getByRole("link", { name: "Masuk", exact: true })).toHaveAttribute("href", "/masuk")
     await fits(page, `/daftar ${at}`)
-    await studio(page, `/daftar ${at}`, true, true)
+    await stage(page, `/daftar ${at}`, "daftar")
     if (size.width >= 960) await expect(page.locator("[data-auth-slug]")).toHaveText("namagerai.geraimitra.com")
   }
 
@@ -138,7 +152,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await page.setViewportSize(SIZES[1]!)
   await page.goto(`${APP}/daftar`)
   await expect(page.getByRole("heading", { name: "Identitas gerai" })).toBeVisible()
-  await expect(page.locator("[data-wizard]").getByRole("button")).toHaveCount(0)
+  await expect(page.getByRole("button", { name: "Kembali" })).toHaveCount(0)
   // Live domain pill: the address follows the name, the studio panel mirrors it, `Ubah` opens the editor.
   const pill = page.locator("[data-domain-pill]")
   await expect(pill).toContainText("namagerai.geraimitra.com")
@@ -147,6 +161,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(pill).toContainText("geraiberkahjaya.geraimitra.com")
   await expect(pill).toContainText("Otomatis")
   await expect(page.locator("[data-auth-slug]")).toHaveText("geraiberkahjaya.geraimitra.com")
+  await expect(page.locator("[data-auth-preview]")).toContainText("Gerai Berkah Jaya")
   for (const size of SIZES) {
     await page.setViewportSize(size)
     await fits(page, `langkah 1 ${size.width}x${size.height}`)
@@ -181,7 +196,11 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   const postalText = (code: string) => page.getByText(new RegExp(`Kode pos ${code}`))
   const postal = page.getByLabel(/^Kode pos$/)
   const next = page.getByRole("button", { name: "Lanjut ke Akun" })
-  await expect(next).toBeDisabled()
+  // DEC-326: the action stays pressable and names what is missing; nothing moves on without area and consent.
+  await next.click()
+  await expect(page.getByText("Pilih kecamatan, lalu kelurahan titik jemput.")).toBeVisible()
+  await expect(page.getByText("Centang persetujuan ini untuk melanjutkan.")).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Titik jemput kurir" })).toBeVisible()
   await expect(postal).toHaveCount(0)
   await expect(kel).toHaveCount(0)
   await area.fill("coblong")
@@ -207,13 +226,16 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   // A kecamatan alone is not an area: with consent given, the next step stays locked until a kelurahan is picked.
   await kel.press("Escape")
   await page.getByRole("checkbox").check()
-  await expect(next).toBeDisabled()
+  await expect(page.getByText("Centang persetujuan ini untuk melanjutkan.")).toHaveCount(0)
+  await next.click()
+  await expect(page.getByText("Pilih kecamatan, lalu kelurahan titik jemput.")).toBeVisible()
+  await kel.focus()
   await kel.press("ArrowDown")
   await subList.getByRole("option", { name: /Dago/i }).click()
   await expect(subList).toBeHidden()
   await expect(kel).toHaveValue(/Dago/i)
   await expect(postalText("40135")).toBeVisible()
-  await expect(next).toBeEnabled()
+  await expect(page.getByText("Pilih kecamatan, lalu kelurahan titik jemput.")).toHaveCount(0)
   // A new kecamatan drops the kelurahan and its kode pos; each kelurahan is listed with its own kode pos.
   await area.fill("sukodono")
   await expect(kel).toHaveCount(0)
@@ -243,8 +265,7 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(page.getByRole("link", { name: "Syarat & Ketentuan" })).toHaveAttribute("href", "https://www.mengantar.com/terms/")
   await expect(page.getByRole("link", { name: "Kebijakan Privasi Mengantar" })).toHaveAttribute("href", "https://www.mengantar.com/privacy-policy/")
   await page.getByRole("checkbox").check()
-  await expect(page.getByRole("button", { name: "Lanjut ke Akun" })).toBeEnabled()
-  await page.locator("[data-wizard]").getByRole("button", { name: "Kembali" }).click()
+  await page.getByRole("button", { name: "Kembali" }).click()
   await expect(page.getByLabel("Nama gerai")).toHaveValue("Toko Uji Satu")
   const seller2 = `seller2-${Date.now().toString(36)}@contoh.test`
   await page.getByLabel("Email untuk akun Mengantar").fill(seller2)
@@ -253,11 +274,10 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
   await expect(page.locator("[data-seller-email]")).toHaveText(seller2)
   await expect(page.getByRole("checkbox")).not.toBeChecked()
-  await expect(page.getByRole("button", { name: "Lanjut ke Akun" })).toBeDisabled()
   await expect(page.getByLabel("HP kontak jemput")).toHaveValue("081234569999")
   // … and keeps the applicant's own number once edited.
   await page.getByLabel("HP kontak jemput").fill("081200000001")
-  await page.locator("[data-wizard]").getByRole("button", { name: "Kembali" }).click()
+  await page.getByRole("button", { name: "Kembali" }).click()
   await page.getByLabel("WhatsApp gerai").fill("081234567777")
   await page.getByRole("button", { name: "Lanjut ke Titik Jemput" }).click()
   await expect(page.getByLabel("HP kontak jemput")).toHaveValue("081200000001")
@@ -344,8 +364,8 @@ test("DEC-250: split-studio masuk (app + owner), daftar Langkah 1 / 3 — tanpa 
   await expect(page.getByRole("button", { name: "Kirim ulang" })).toBeVisible()
   await expect(page.getByRole("status")).toHaveCount(0)
   await fits(page, "otp 1366x768")
-  // The wizard bar's quiet `← Kembali` returns from the OTP to the account form (nothing lost); a fresh code continues.
-  await page.locator("[data-wizard]").getByRole("button", { name: "Kembali" }).click()
+  // `Kembali` beside the action returns from the OTP to the account form (nothing lost); a fresh code continues.
+  await page.getByRole("button", { name: "Kembali" }).click()
   await expect(page.getByLabel("Email")).toHaveValue(email)
   await expect(page.getByLabel("Kata sandi")).toHaveValue("pemilik-e2e-kuat-1")
   await page.getByRole("button", { name: "Kirim Kode" }).click()
@@ -510,7 +530,7 @@ test("DEC-250: Turnstile interaction-only tanpa kotak kosong, status keamanan, t
       await expect(status, at).toHaveAttribute("data-state", "pending")
       const before = (await submit.boundingBox())!.y
       await expect(status, at).toHaveAttribute("data-state", "ok")
-      await expect(status, at).toContainText("Koneksi terverifikasi · Proteksi Cloudflare aktif")
+      await expect(status, at).toContainText("Koneksi aman terverifikasi")
       await expect(submit, at).toBeEnabled()
       const opts = await page.evaluate(() => (window as unknown as { __tsOpts: Record<string, unknown> }).__tsOpts)
       expect({ appearance: opts.appearance, size: opts.size, theme: opts.theme }, at).toEqual({ appearance: "interaction-only", size: "flexible", theme: "light" })
@@ -564,7 +584,7 @@ test("DEC-250: Turnstile interaction-only tanpa kotak kosong, status keamanan, t
   const verif = (await page.getByRole("button", { name: "Verifikasi & Daftarkan", exact: true }).boundingBox())!
   expect(Math.round(verif.y - (otpSlot.y + otpSlot.height))).toBe(16)
   await page.getByLabel("Kode verifikasi").focus()
-  for (const next of ["Verifikasi manusia", "Verifikasi & Daftarkan", "Ganti email"]) {
+  for (const next of ["Verifikasi manusia", "Kembali", "Verifikasi & Daftarkan", "Ganti email"]) {
     await page.keyboard.press("Tab")
     await expect(page.getByRole("button", { name: next, exact: true })).toBeFocused()
   }
@@ -623,14 +643,14 @@ test("DEC-250: owner /totp split-studio tanpa scroll di 1440, 1366 dan 390", asy
   for (const size of SIZES) {
     await page.setViewportSize(size)
     await fits(page, `owner /totp enrol ${size.width}x${size.height}`)
-    await studio(page, `owner /totp enrol ${size.width}x${size.height}`, false)
+    await stage(page, `owner /totp enrol ${size.width}x${size.height}`, "owner")
   }
   // The code step after enrolment (recovery codes) keeps the studio too.
   const secret = (await page.locator("span.font-mono").textContent())!.trim()
   await page.getByLabel("Kode TOTP").fill(totpCode(secret))
   await page.getByRole("button", { name: "Verifikasi" }).click()
   await expect(page.getByRole("button", { name: "Saya Sudah Menyimpan, Lanjut ke Konsol" })).toBeVisible()
-  await studio(page, "owner /totp recovery codes 390x844", false)
+  await stage(page, "owner /totp recovery codes 390x844", "owner")
 })
 
 test("auth navigation: Masuk links to Daftar and help; step 1 checks the address live and blocks a taken one", async ({ page }, info) => {

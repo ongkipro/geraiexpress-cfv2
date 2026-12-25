@@ -1,4 +1,4 @@
-import { useId, useState } from "react"
+import { useId, useState, type ReactNode } from "react"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../ui/field"
 import { Input } from "../ui/input"
 
@@ -21,6 +21,10 @@ export function TextField(props: {
   otp?: boolean
   /** Optional target digit count shown beside the label when `otp` is true (defaults to `maxLength ?? 6`). */
   otpLength?: number
+  /** A link on the label row, right (`Lupa kata sandi?`). It comes after the input in Tab order. */
+  aside?: ReactNode
+  /** Start here. Only with a mouse or trackpad: on a phone it would open the keyboard over the page. */
+  autoFocus?: boolean
 }) {
   const id = useId()
   const helpId = props.error || props.hint ? `${id}-help` : undefined
@@ -39,6 +43,7 @@ export function TextField(props: {
       inputMode={props.inputMode}
       placeholder={props.placeholder}
       required={props.required}
+      autoFocus={props.autoFocus && matchMedia("(pointer: fine)").matches}
       maxLength={props.maxLength}
       spellCheck={props.otp ? false : undefined}
       autoCorrect={props.otp ? "off" : undefined}
@@ -57,7 +62,7 @@ export function TextField(props: {
     />
   )
   return (
-    <Field data-invalid={props.error ? true : undefined}>
+    <Field data-invalid={props.error ? true : undefined} className={props.aside ? "relative" : undefined}>
       {props.otp ? (
         <div className="flex items-baseline justify-between gap-2">
           <FieldLabel htmlFor={id}>{props.label}</FieldLabel>
@@ -94,6 +99,10 @@ export function TextField(props: {
       ) : (
         input
       )}
+      {props.aside ? (
+        // 44px on phones, reaching up over the gap above the label so it never covers the input.
+        <div className="absolute -top-5 right-0 w-auto! text-sm font-medium [&_a]:inline-flex [&_a]:h-11 [&_a]:items-end [&_a]:pb-1 [&_a]:text-primary [&_a]:underline-offset-4 [&_a]:hover:underline">{props.aside}</div>
+      ) : null}
       {props.hint && !props.error ? <FieldDescription id={helpId}>{props.hint}</FieldDescription> : null}
       {props.error ? <FieldError id={helpId}>{props.error}</FieldError> : null}
     </Field>

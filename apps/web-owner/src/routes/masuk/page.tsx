@@ -56,7 +56,7 @@ export function OwnerMasukPage() {
     <AuthCard variant="owner" title="Masuk Super Admin" description="Konsol platform GeraiExpress. Setelah kata sandi, Anda memasukkan kode TOTP.">
       <form ref={formRef} className="flex flex-col gap-4" onSubmit={submit} noValidate>
         {error ? <FormAlert tone={locked ? "warn" : "danger"}>{error}</FormAlert> : null}
-        <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="username" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); clearErr("email") }} error={fieldErrors.email} required />
+        <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="username" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); clearErr("email") }} error={fieldErrors.email} autoFocus required />
         <TextField label="Kata sandi" name="password" type="password" autoComplete="current-password" placeholder="Masukkan kata sandi" value={password} onChange={(v) => { setPassword(v); clearErr("password") }} error={fieldErrors.password} required />
         {ts.failed ? <FormAlert tone="warn">Pemeriksaan keamanan tidak dapat dimuat. Muat ulang halaman lalu coba lagi.</FormAlert> : null}
         <TurnstileAction slot={turnstileBox} visible={ts.visible}>

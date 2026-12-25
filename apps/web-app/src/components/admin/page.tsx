@@ -249,9 +249,12 @@ export function CheckboxField({
   id,
   align = "center",
   className,
+  errorId,
 }: {
   checked: boolean
   onCheckedChange: (v: boolean) => void
+  /** Id of the shown error text; marks the box invalid. */
+  errorId?: string
   children: ReactNode
   disabled?: boolean
   id?: string
@@ -260,7 +263,7 @@ export function CheckboxField({
 }) {
   return (
     <label htmlFor={id} className={cn("flex min-h-11 cursor-pointer gap-2.5 text-base md:text-sm has-disabled:cursor-not-allowed has-disabled:opacity-60 md:min-h-9 md:text-sm", align === "start" ? "items-start py-1.5" : "items-center", className)}>
-      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onCheckedChange(v === true)} disabled={disabled} className={cn("size-6 md:size-[18px]", align === "start" && "mt-0.5")} />
+      <Checkbox id={id} checked={checked} onCheckedChange={(v) => onCheckedChange(v === true)} disabled={disabled} aria-invalid={errorId ? true : undefined} aria-describedby={errorId} className={cn("size-6 md:size-[18px]", align === "start" && "mt-0.5")} />
       <span className="min-w-0 flex-1">{children}</span>
     </label>
   )
