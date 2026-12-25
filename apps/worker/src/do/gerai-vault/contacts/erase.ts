@@ -99,18 +99,41 @@ export function eraseContact(sql: SqlStorage, p: { kind: ContactKind; id: string
   return { ok: true, already: false }
 }
 
+// ---- D1 `recipient_risk_index`: one row per phone HMAC, the sum of this gerai's contacts with that phone -------------
+
 /**
- * D1 `recipient_risk_index` is searched by the phone's HMAC. The erased row's counts leave it: other contacts with the
- * same phone are published again without them (one row carries the version, as in restore/merge), else the row goes.
+ * Publishes the counts of every contact with this phone, above the version D1 may hold: the sum of the row versions, or
+ * `floor` when contacts left the phone (one row carries the lift, as in restore/merge). A removal still waiting for D1 is
+ * replaced: it would otherwise run after these counts and delete them. Null = no contact has the phone.
  */
-function unpublishRisk(sql: SqlStorage, phone: string, hmac: string, erasedVersion: number, now: number): void {
-  if (erasedVersion === 0) return
-  const rest = sql
+export function publishRisk(sql: SqlStorage, phone: string, hmac: string, floor: number, now: number): number | null {
+  const r = sql
     .exec<{ id: string | null; d: number; t: number; v: number }>("SELECT MIN(id) AS id, COALESCE(SUM(cod_delivered_count), 0) AS d, COALESCE(SUM(cod_rts_count), 0) AS t, COALESCE(SUM(risk_version), 0) AS v FROM recipient_contacts WHERE phone = ?", phone)
     .one()
-  if (rest.id === null) return withdrawRisk(sql, hmac, erasedVersion, now)
-  sql.exec("UPDATE recipient_contacts SET risk_version = risk_version + ? WHERE id = ?", erasedVersion + 1, rest.id)
-  enqueueOutbox(sql, "recipient_risk_index", hmac, rest.v + erasedVersion + 1, { delivered_count: rest.d, rts_count: rest.t, last_event_at: now }, now)
+  if (r.id === null) return null
+  const removal = sql.exec<{ v: number | null }>("SELECT MAX(version) AS v FROM outbox WHERE topic = 'recipient_risk_index' AND entity_key = ? AND json_extract(payload_json, '$.erased') = 1", hmac).one().v
+  if (removal !== null) sql.exec("DELETE FROM outbox WHERE topic = 'recipient_risk_index' AND entity_key = ?", hmac)
+  const version = Math.max(r.v, floor + 1, (removal ?? 0) + 1)
+  if (version > r.v) sql.exec("UPDATE recipient_contacts SET risk_version = risk_version + ? WHERE id = ?", version - r.v, r.id)
+  enqueueOutbox(sql, "recipient_risk_index", hmac, version, { delivered_count: r.d, rts_count: r.t, last_event_at: now }, now)
+  return version
+}
+
+/** A contact of `leftVersion` no longer has this phone: its counts leave D1, and the row goes with the last contact. */
+function unpublishRisk(sql: SqlStorage, phone: string, hmac: string, leftVersion: number, now: number): void {
+  if (leftVersion === 0) return
+  const rest = sql.exec<{ v: number }>("SELECT COALESCE(SUM(risk_version), 0) AS v FROM recipient_contacts WHERE phone = ?", phone).one().v
+  if (publishRisk(sql, phone, hmac, rest + leftVersion, now) === null) withdrawRisk(sql, hmac, leftVersion, now)
+}
+
+export type PhoneKey = { phone: string; hmac: string }
+/** After an edit gave a recipient another phone: its counts follow to the new number and leave the old one. */
+export function moveRisk(sql: SqlStorage, recipientId: string, from: PhoneKey, to: PhoneKey, now: number): void {
+  const version = readRecipient(sql, recipientId)?.risk_version ?? 0
+  // No COD outcome yet, so nothing was ever published for this contact.
+  if (version === 0) return
+  unpublishRisk(sql, from.phone, from.hmac, version, now)
+  publishRisk(sql, to.phone, to.hmac, 0, now)
 }
 
 /** Takes a phone out of `recipient_risk_index`. A count still waiting for a retry would otherwise come back after it. */

@@ -19,7 +19,7 @@ import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodR
 import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, updateRecipient, updateSender, usableSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
-import { contactPhone, eraseContact, type ContactKind } from "./contacts/erase"
+import { contactPhone, eraseContact, moveRisk, publishRisk, type ContactKind, type PhoneKey } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
 import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, orderPayload, outcomeOf, providerReason, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { ACCESS_COPY, acceptBatchPay, acceptedBatchPay, causeFields, halfPaidBatch, isAccessCode, noResi, PAY_FAILED_COPY, unresolvedBatchPay, UNKNOWN_COPY, type AccessCode, type CauseFields } from "./dispatch/cause"
@@ -888,6 +888,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     let out: ContactOpResult = { kind: "none" }
+    // An edited recipient phone moves its COD counts in D1 (spec 01 §2.6); the HMACs are async, so they come first.
+    let phones: { from: PhoneKey; to: PhoneKey } | null = null
+    if (op.op === "update_recipient") {
+      const from = contactPhone(sql, "recipient", op.id)
+      const to = normalizePhone08(op.input.phone)
+      if (from && to && from !== to) phones = { from: { phone: from, hmac: await this.phoneKey(from) }, to: { phone: to, hmac: await this.phoneKey(to) } }
+    }
     this.ctx.storage.transactionSync(() => {
       switch (op.op) {
         case "list_senders": {
@@ -943,8 +950,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
         }
         case "create_recipient":
         case "update_recipient": {
+          // Another edit changed the phone while the HMACs were made: nothing is guessed.
+          if (op.op === "update_recipient" && phones && contactPhone(sql, "recipient", op.id) !== phones.from.phone) {
+            out = { kind: "errors", errors: [{ field: "id", message: "Data kontak ini baru saja berubah. Muat ulang halaman, lalu coba lagi." }] }
+            return
+          }
           const r = op.op === "create_recipient" ? createRecipient(sql, tenantId, op.input, now) : updateRecipient(sql, op.id, op.input, now)
           if (r.ok) this.audit(tenantId, now, "user", actorId, op.op === "create_recipient" ? "contact.recipient_create" : "contact.recipient_update", { id: r.value.id })
+          if (r.ok && phones) moveRisk(sql, r.value.id, phones.from, phones.to, now)
           out = r.ok ? { kind: "recipient", item: { ...r.value, risk: badgeOf(r.value) } } : { kind: "errors", errors: r.errors }
           return
         }
@@ -968,7 +981,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
           return
       }
     })
+    if (phones) await this.armOutbox()
     return { ok: true, value: out }
+  }
+
+  /** The D1 `recipient_risk_index` key of a stored `08…` phone. */
+  private phoneKey(phone: string): Promise<string> {
+    return phoneHmac(this.env.AUTH_SESSION_PEPPER, `62${phone.slice(1)}`)
   }
 
   /** `Hapus Data Pribadi` (IAM-11, spec 05 §5): owner only, irreversible; a repeat answers `already`. */
@@ -977,7 +996,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     const phone = contactPhone(sql, kind, id) ?? ""
-    const phoneKey = await phoneHmac(this.env.AUTH_SESSION_PEPPER, `62${phone.slice(1)}`)
+    const phoneKey = await this.phoneKey(phone)
     const r = this.ctx.storage.transactionSync(() => {
       const out = eraseContact(sql, { kind, id, phone, phoneHmac: phoneKey, dispatching: this.dispatching }, now)
       if (out.ok && !out.already) this.audit(tenantId, now, "user", actorId, "contact.erase", { id, contact: kind })
@@ -995,15 +1014,19 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async recordRecipientCodOutcome(tenantId: string, recipientId: string, outcome: "delivered" | "rts", now: number = Date.now()): Promise<VaultResult<{ delivered: number; rts: number; version: number } | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const row = readRecipient(this.ctx.storage.sql, recipientId)
-    if (!row) return { ok: true, value: null }
-    const key = await phoneHmac(this.env.AUTH_SESSION_PEPPER, `62${row.phone.slice(1)}`)
+    const sql = this.ctx.storage.sql
+    let phone: string | null
+    let key: string
+    // The phone may be edited while its HMAC is made: the counts go under the number the contact has now.
+    do {
+      phone = contactPhone(sql, "recipient", recipientId)
+      if (phone === null) return { ok: true, value: null }
+      key = await this.phoneKey(phone)
+    } while (contactPhone(sql, "recipient", recipientId) !== phone)
     let res: { delivered: number; rts: number; version: number } | null = null
     this.ctx.storage.transactionSync(() => {
-      const r = recordCodOutcome(this.ctx.storage.sql, recipientId, outcome, now)
-      if (!r) return
-      enqueueOutbox(this.ctx.storage.sql, "recipient_risk_index", key, r.version, { delivered_count: r.delivered, rts_count: r.rts, last_event_at: now }, now)
-      res = { delivered: r.delivered, rts: r.rts, version: r.version }
+      const r = recordCodOutcome(sql, recipientId, outcome, now)
+      if (r) res = { delivered: r.delivered, rts: r.rts, version: publishRisk(sql, r.phone, key, 0, now)! }
     })
     await this.armOutbox()
     return { ok: true, value: res }
