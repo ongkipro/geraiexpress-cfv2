@@ -87,6 +87,28 @@ export async function saveWebhookSecret(host: VaultHost, tenantId: string, secre
 }
 
 /**
+ * Stores one verified delivery and answers whether it was already there. Call it inside the transaction that records the
+ * delivery on the connection, after that update: the `webhook_inactive` item is settled by the new `webhook_state`.
+ */
+function storeEvent(sql: SqlStorage, e: { eventKey: string; timestamp: string; eventAt: number; rawBody: string }, now: number): boolean {
+  const duplicate =
+    sql
+      .exec(
+        "INSERT INTO webhook_inbox (event_key, provider_timestamp_raw, provider_event_at, received_at, raw_body, state) VALUES (?, ?, ?, ?, ?, 'received') ON CONFLICT(event_key) DO NOTHING RETURNING event_key",
+        e.eventKey,
+        e.timestamp,
+        e.eventAt,
+        now,
+        e.rawBody,
+      )
+      .toArray().length === 0
+  settleWaiting(sql, "webhook_inactive")
+  // Safety net for a lost Queue message or a failed enqueue after this commit.
+  setTimer(sql, "inbox_sweep", now + INBOX_RESEND_AFTER_MS, "earliest")
+  return duplicate
+}
+
+/**
  * Verify (token, signature, window, environment) and store the raw body in `webhook_inbox` before the Worker answers
  * 200. A duplicate delivery is a no-op that still answers 200.
  */
@@ -116,23 +138,10 @@ export async function ingestWebhook(host: VaultHost, tenantId: string, input: { 
   const eventKey = await eventKeyOf(input.timestamp!, input.rawBody)
   let duplicate = false
   host.storage.transactionSync(() => {
-    duplicate =
-      host.storage.sql
-        .exec(
-          "INSERT INTO webhook_inbox (event_key, provider_timestamp_raw, provider_event_at, received_at, raw_body, state) VALUES (?, ?, ?, ?, ?, 'received') ON CONFLICT(event_key) DO NOTHING RETURNING event_key",
-          eventKey,
-          input.timestamp!,
-          v.eventAt,
-          now,
-          input.rawBody,
-        )
-        .toArray().length === 0
     // Only a delivery on the current URL proves the seller's setup; the previous URL just keeps statuses flowing.
     if (current) host.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'active', webhook_last_event_at = ?", now)
     else host.storage.sql.exec("UPDATE mengantar_connections SET webhook_last_event_at = ?", now)
-    settleWaiting(host.storage.sql, "webhook_inactive")
-    // Safety net for a lost Queue message or a failed enqueue after this commit.
-    setTimer(host.storage.sql, "inbox_sweep", now + INBOX_RESEND_AFTER_MS, "earliest")
+    duplicate = storeEvent(host.storage.sql, { eventKey, timestamp: input.timestamp!, eventAt: v.eventAt, rawBody: input.rawBody }, now)
   })
   await host.armOutbox()
   return { ok: true, value: { eventKey, duplicate } }
@@ -154,20 +163,8 @@ export async function ingestPartnerWebhook(host: VaultHost, tenantId: string, in
   const eventKey = await eventKeyOf(input.timestamp, input.rawBody)
   let duplicate = false
   host.storage.transactionSync(() => {
-    duplicate =
-      host.storage.sql
-        .exec(
-          "INSERT INTO webhook_inbox (event_key, provider_timestamp_raw, provider_event_at, received_at, raw_body, state) VALUES (?, ?, ?, ?, ?, 'received') ON CONFLICT(event_key) DO NOTHING RETURNING event_key",
-          eventKey,
-          input.timestamp,
-          input.eventAt,
-          now,
-          input.rawBody,
-        )
-        .toArray().length === 0
     host.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'active', webhook_last_event_at = ?", now)
-    settleWaiting(host.storage.sql, "webhook_inactive")
-    setTimer(host.storage.sql, "inbox_sweep", now + INBOX_RESEND_AFTER_MS, "earliest")
+    duplicate = storeEvent(host.storage.sql, { eventKey, timestamp: input.timestamp, eventAt: input.eventAt, rawBody: input.rawBody }, now)
   })
   await host.armOutbox()
   return { ok: true, value: { eventKey, duplicate } }
