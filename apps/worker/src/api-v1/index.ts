@@ -470,6 +470,7 @@ const ISSUE_ERRORS: RouteError[] = [
   [409, "NO_PICKUP_AREA", "The gerai has not set its pickup point"],
   [409, "PICKUP_CONTACT_REQUIRED", "The gerai's address or WhatsApp number is missing"],
   [409, "PICKUP_PINPOINT_REQUIRED", "This courier needs the gerai's map position"],
+  [409, "PICKUP_CHANGED", "The gerai's pickup address changed during this call; nothing was issued, repeat it"],
   [409, "NO_PICKUP_SLOT", "No pickup time is open for this courier now"],
   [422, "COUNTER_CHECK_REQUIRED", "The counter has not confirmed what is in the parcel; a key cannot do it"],
   [422, "NOT_READY", "Sender, recipient or contents are missing or do not fit; see `field_errors`"],

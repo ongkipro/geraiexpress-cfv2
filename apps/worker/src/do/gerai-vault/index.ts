@@ -1670,6 +1670,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (this.restricted()) return { ok: false, error: keyRefusal("KEY_REJECTED") }
       if (!this.keyVersionCurrent(key.version)) return { ok: false, error: { status: 409, code: "KEY_ROTATING", message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
       if (ready.q.expires_at < now + (Date.now() - started)) return { ok: false, error: { status: 409, code: "QUOTE_EXPIRED", message: "Ongkir sudah kedaluwarsa. Cek ongkir lagi." } }
+      // The owner moved the outlet, or another parcel learned that Mengantar no longer has the address.
+      if (this.pickupOutlet()?.mengantar_address_id !== pickup.value.addressId) return { ok: false, error: { status: 409, code: "PICKUP_CHANGED", message: "Alamat jemput gerai baru saja berubah. Kiriman belum diterbitkan; terbitkan sekali lagi." } }
       const claim = this.ctx.storage.transactionSync((): ReturnType<typeof claimPreset> | { ok: false; status: number; code: string; message: string } => {
         // Re-checked at journal time: the INV is still the draft bound to the quote that built this payload.
         const now2 = sql.exec<{ dispatch_state: string; quote_snapshot_id: string | null; mengantar_order_code: string | null }>("SELECT dispatch_state, quote_snapshot_id, mengantar_order_code FROM shipments WHERE slug = ?", slug).toArray()[0]
@@ -2323,14 +2325,28 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /** Mengantar calls of `pickupFor` that run now, by what they create. */
-  private pickupCalls = new Map<string, Promise<string>>()
-  /** The answer of the same call when one already runs; its failure is shared too. */
-  private shared(key: string, run: () => Promise<string>): Promise<string> {
+  private pickupCalls = new Map<string, Promise<void>>()
+  /**
+   * The answer of the same call when one already runs; its failure is shared too. `run` also stores what it made: a
+   * parcel that comes after it reads the stored value, never a gap between the two.
+   */
+  private shared(key: string, run: () => Promise<void>): Promise<void> {
     const running = this.pickupCalls.get(key)
     if (running) return running
     const call = run().finally(() => this.pickupCalls.delete(key))
     this.pickupCalls.set(key, call)
     return call
+  }
+
+  /** The default outlet as the pickup needs it. */
+  private pickupOutlet() {
+    return (
+      this.ctx.storage.sql
+        .exec<{ id: string; name: string; pic_name: string | null; pic_phone: string | null; whatsapp: string | null; mengantar_area_id: string | null; mengantar_address_id: string | null; street_address: string | null; latitude: number | null; longitude: number | null }>(
+          "SELECT id, name, pic_name, pic_phone, whatsapp, mengantar_area_id, mengantar_address_id, street_address, latitude, longitude FROM tenant_outlets WHERE is_default = 1 LIMIT 1",
+        )
+        .toArray()[0] ?? null
+    )
   }
 
   /**
@@ -2339,12 +2355,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
    * reserves a `POST /time` slot ≥ 120 min ahead in WIB (SPX: inside an open `pickupSchedule` window) and sends the
    * vehicle `volume` from the billable weight. Pos Indonesia scheduled pickup needs the outlet coordinates. A courier
    * that does not pick up at the origin is refused unless the gerai chose `Antar ke agen`; the mode is never switched.
+   * The outlet is read again after every wait: another parcel may have registered its address meanwhile, and the owner
+   * may have moved it, in which case the lookups start over.
    */
   private async pickupFor(tenantId: string, q: { courier_code: string; service_code: string; billable_weight_gram: number; destination_area_id: string; provider_weight_kg_text: string }, apiKey: string, now: number): Promise<{ ok: true; value: PickupRef & { outletId: string } } | { ok: false; error: DispatchError }> {
     const sql = this.ctx.storage.sql
-    const o = sql.exec<{ id: string; name: string; pic_name: string | null; pic_phone: string | null; whatsapp: string | null; mengantar_area_id: string | null; mengantar_address_id: string | null; street_address: string | null; latitude: number | null; longitude: number | null }>(
-      "SELECT id, name, pic_name, pic_phone, whatsapp, mengantar_area_id, mengantar_address_id, street_address, latitude, longitude FROM tenant_outlets WHERE is_default = 1 LIMIT 1",
-    ).toArray()[0]
+    const o = this.pickupOutlet()
     if (!o?.mengantar_area_id) return { ok: false, error: { status: 409, code: "NO_PICKUP_AREA", message: "Titik jemput gerai belum diatur." } }
     // Mengantar requires PICKUP_PIC_PHONE and PICKUP_ADDRESS when the address is registered (v2.0.0 add-users-address).
     if (!o.mengantar_address_id && (!(o.whatsapp ?? o.pic_phone) || !o.street_address)) {
@@ -2368,49 +2384,54 @@ export class GeraiVaultDO extends DurableObject<Env> {
       }
       windows = est?.spx?.pickupSchedule ?? null
     }
-    // Read again: another parcel may have registered it while the coverage was read.
-    let addressId = o.mengantar_address_id ?? sql.exec<{ id: string | null }>("SELECT mengantar_address_id AS id FROM tenant_outlets WHERE id = ?", o.id).toArray()[0]?.id ?? null
-    // Two parcels issued at the same moment share one registration and one slot: Mengantar makes a new one per call.
+    const { mengantar_address_id: _known, ...place } = o
+    /** The registered address as it is now; `moved` once the owner changed the outlet these lookups were made for. */
+    const current = (): { moved: boolean; addressId: string | null } => {
+      const { mengantar_address_id: addressId = null, ...at } = this.pickupOutlet() ?? {}
+      return { moved: JSON.stringify(at) !== JSON.stringify(place), addressId }
+    }
     const contact = { areaId: o.mengantar_area_id, name: o.name, pic: o.pic_name ?? o.name, phone: o.whatsapp ?? o.pic_phone ?? "", address: o.street_address ?? o.name, pinpoint }
-    const register = () => this.shared(JSON.stringify(contact), () => client.saveAddress(contact))
-    if (!addressId) {
+    // Two parcels issued at the same moment share one registration and one slot: Mengantar makes a new one per call. An
+    // address made for an outlet that moved meanwhile is not stored.
+    const register = () =>
+      this.shared(JSON.stringify(contact), async () => {
+        const id = await client.saveAddress(contact)
+        if (!current().moved) sql.exec("UPDATE tenant_outlets SET mengantar_address_id = ?, updated_at = ? WHERE id = ? AND mengantar_address_id IS NULL", id, Date.now(), o.id)
+      })
+    let retried = false
+    for (;;) {
+      const { moved, addressId } = current()
+      if (moved) return this.pickupFor(tenantId, q, apiKey, now)
+      if (!addressId) {
+        try {
+          await register()
+        } catch (err) {
+          const access = accessRefusal(err)
+          if (access) return { ok: false, error: { status: 409, ...access } }
+          return { ok: false, error: { status: 502, code: "PICKUP_ADDRESS_FAILED", message: "Alamat jemput gerai belum bisa didaftarkan ke Mengantar. Coba lagi." } }
+        }
+        continue
+      }
+      if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
+      const slot = choosePickupSlot({ courier: q.courier_code, windows, reserved: reservedSlots(sql, addressId), preferredHour: pickupHour(sql), now })
+      if (!slot) return { ok: false, error: { status: 409, code: "NO_PICKUP_SLOT", message: "Belum ada jadwal jemput yang tersedia untuk kurir ini. Coba lagi nanti atau pilih Antar ke Agen." } }
+      if (slot.timeId) return { ok: true, value: { type, addressId, timeId: slot.timeId, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
       try {
-        addressId = await register()
+        await this.shared(`${addressId} ${slot.date} ${slot.time}`, async () => {
+          const timeId = await client.reserveTime(addressId, slot.date, slot.time)
+          sql.exec("INSERT OR REPLACE INTO pickup_time_slots (address_id, slot_date, slot_time, time_id, starts_at, created_at) VALUES (?, ?, ?, ?, ?, ?)", addressId, slot.date, slot.time, timeId, slot.startsAtMs, Date.now())
+          sql.exec("DELETE FROM pickup_time_slots WHERE starts_at < ?", now - 86_400_000)
+        })
       } catch (err) {
         const access = accessRefusal(err)
         if (access) return { ok: false, error: { status: 409, ...access } }
-        return { ok: false, error: { status: 502, code: "PICKUP_ADDRESS_FAILED", message: "Alamat jemput gerai belum bisa didaftarkan ke Mengantar. Coba lagi." } }
+        // `404 address not found`: the saved pickup address was deleted at Mengantar. It is forgotten only while it is
+        // still the saved one: another parcel may have registered the new one, with its slot, already.
+        if ((err as { status?: number | null }).status !== 404 || retried) return { ok: false, error: { status: 502, code: "PICKUP_TIME_FAILED", message: "Jadwal jemput belum bisa dipesan ke Mengantar. Coba lagi." } }
+        retried = true
+        sql.exec("UPDATE tenant_outlets SET mengantar_address_id = NULL WHERE id = ? AND mengantar_address_id = ?", o.id, addressId)
       }
-      sql.exec("UPDATE tenant_outlets SET mengantar_address_id = ?, updated_at = ? WHERE id = ?", addressId, Date.now(), o.id)
     }
-    if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
-    const slot = choosePickupSlot({ courier: q.courier_code, windows, reserved: reservedSlots(sql, addressId), preferredHour: pickupHour(sql), now })
-    if (!slot) return { ok: false, error: { status: 409, code: "NO_PICKUP_SLOT", message: "Belum ada jadwal jemput yang tersedia untuk kurir ini. Coba lagi nanti atau pilih Antar ke Agen." } }
-    const reserve = (id: string) => this.shared(`${id} ${slot.date} ${slot.time}`, () => client.reserveTime(id, slot.date, slot.time))
-    let timeId = slot.timeId
-    if (!timeId) {
-      try {
-        timeId = await reserve(addressId)
-      } catch (err) {
-        const refusedAccess = accessRefusal(err)
-        if (refusedAccess) return { ok: false, error: { status: 409, ...refusedAccess } }
-        // `404 address not found`: the saved pickup address was deleted at Mengantar. Register it again once.
-        if ((err as { status?: number | null }).status !== 404) return { ok: false, error: { status: 502, code: "PICKUP_TIME_FAILED", message: "Jadwal jemput belum bisa dipesan ke Mengantar. Coba lagi." } }
-        try {
-          addressId = await register()
-          sql.exec("UPDATE tenant_outlets SET mengantar_address_id = ?, updated_at = ? WHERE id = ?", addressId, Date.now(), o.id)
-          timeId = await reserve(addressId)
-        } catch (again) {
-          const access = accessRefusal(again)
-          if (access) return { ok: false, error: { status: 409, ...access } }
-          return { ok: false, error: { status: 502, code: "PICKUP_TIME_FAILED", message: "Jadwal jemput belum bisa dipesan ke Mengantar. Coba lagi." } }
-        }
-      }
-      sql.exec("INSERT OR REPLACE INTO pickup_time_slots (address_id, slot_date, slot_time, time_id, starts_at, created_at) VALUES (?, ?, ?, ?, ?, ?)", addressId, slot.date, slot.time, timeId, slot.startsAtMs, Date.now())
-      sql.exec("DELETE FROM pickup_time_slots WHERE starts_at < ?", now - 86_400_000)
-    }
-    void tenantId
-    return { ok: true, value: { type, addressId, timeId, volume: pickupVolume(q.billable_weight_gram), outletId: o.id } }
   }
 
   /** The contact Mengantar has (or should have) on the registered pickup address; null while none is registered. */
@@ -4142,7 +4163,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // Suspended: stop before this row and leave the batch `dispatching`, so `bulkView` nudges it on once active.
       if (await this.suspended(tenantId)) return { issued, held, failed, more: false }
       const r = await this.dispatchShipment(tenantId, row.shipment_slug, row.created_by, Date.now(), platform)
-      if (!r.ok && r.error && ["ISSUE_RATE_LIMITED", "KEY_ROTATING", "DISPATCH_IN_PROGRESS"].includes(r.error.code)) return { issued, held, failed, more: true }
+      if (!r.ok && r.error && ["ISSUE_RATE_LIMITED", "KEY_ROTATING", "DISPATCH_IN_PROGRESS", "PICKUP_CHANGED"].includes(r.error.code)) return { issued, held, failed, more: true }
       // Each busy answer is journaled, so the count survives the pause; past the limit the row fails like any other.
       if (!r.ok && r.error?.code === "PROVIDER_BUSY") {
         const busy = sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM dispatch_journal WHERE slug = ? AND op = 'create_order' AND error LIKE 'PROVIDER_BUSY:%'", row.shipment_slug).one().n

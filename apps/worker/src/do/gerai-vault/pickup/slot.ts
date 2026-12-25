@@ -25,8 +25,8 @@ const wibDate = (ms: number) => {
 }
 
 /**
- * The gerai's preferred hour today when it is still far enough ahead; else the earliest reserved slot that is, else the
- * next free hour. When that lands on a later day, it moves to the preferred hour of that same day: a preference never
+ * The gerai's preferred hour today when it is still far enough ahead; else the next free hour, or the earliest reserved
+ * slot when that is not later: a slot another courier waits for never holds back one that comes sooner. When that lands on a later day, it moves to the preferred hour of that same day: a preference never
  * moves a parcel to another day. For SPX the slot must sit in an open window (`null` windows = not stated, no
  * narrowing), and JNE and Anteraja never take a Sunday slot. Null = none.
  */
@@ -51,7 +51,8 @@ export function choosePickupSlot(p: { courier: string; windows: SpxWindows | nul
   const today = wibDate(p.now)
   const preferred = preferredOn(today)
   if (preferred) return preferred
-  const next = usable[0] ? null : nextPickupSlot(p.now, NEW_SLOT_LEAD_MINUTES, p.windows, p.courier)
-  const slot = usable[0] ? asSlot(usable[0]) : next && { ...next, timeId: null }
+  const next = nextPickupSlot(p.now, NEW_SLOT_LEAD_MINUTES, p.windows, p.courier)
+  const held = usable[0]
+  const slot = held && (!next || held.starts_at <= next.startsAtMs) ? asSlot(held) : next && { ...next, timeId: null }
   return slot && slot.date !== today ? (preferredOn(slot.date) ?? slot) : slot
 }
