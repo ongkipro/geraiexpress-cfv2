@@ -50,6 +50,47 @@ test("Mini-site: QR dari rumah → kasir buka INV yang sama → lacak tanpa data
   await expect(page.locator("body")).not.toContainText("085712348821")
 })
 
+// SITE-03: a gerai that offers Dropship Toko asks for the store; opening that QR at the counter starts on that label.
+test("Mini-site: nama toko hanya ditanyakan bila bisa dicetak, dan kasir langsung memilih Dropship Toko", async ({ page, context, request }) => {
+  const email = uniqueEmail("e2e-toko")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Toko", password: "toko-e2e-kuat-123" } })
+  const tenant = `t${Date.now().toString(36)}`
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: tenant, name: "Gerai Toko", connect: true, masking: true } })).status()).toBe(201)
+  const site = APP.replace("app.geraiexpress", `${tenant}.geraimitra`)
+  const store = page.locator('input[name="senderStore"]')
+
+  await page.goto(`${site}/kirim`)
+  await expect(page.getByLabel("Nama pengirim")).toBeVisible()
+  await expect(store).toHaveCount(0)
+  expect((await api.post(`${APP}/api/app/settings/masking`, { headers: h, data: { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "standar_gerai" } })).status()).toBe(200)
+  await page.reload()
+  await expect(page.getByText("Nama toko yang dicetak di label. Kasir memastikannya saat paket ditimbang.")).toBeVisible()
+  await page.getByLabel("Nama pengirim").fill("Ibu Siti Nisa")
+  await page.getByLabel("No. WhatsApp pengirim").fill("081234567890")
+  await store.fill("Toko Hijab Nisa")
+  await page.getByLabel("Nama penerima").fill("Rina Kartika")
+  await page.getByLabel("No. HP penerima").fill("085712348821")
+  await page.getByLabel("Kecamatan penerima").fill("tebet")
+  await page.getByRole("button", { name: /Tebet Barat/ }).click()
+  await page.getByLabel("Alamat lengkap").fill("Jl. Tebet Barat No. 14")
+  await page.getByLabel("Isi paket").fill("Pakaian")
+  await page.screenshot({ path: test.info().outputPath("kirim-toko.png"), fullPage: true })
+  await page.getByRole("button", { name: "Buat Kode QR" }).click()
+  await expect(page).toHaveURL(/\/kirim\/[a-z0-9]{7}$/)
+  const slug = page.url().split("/").pop()!
+
+  await page.goto(`${APP}/kasir`)
+  await page.getByLabel("Pindai QR pelanggan atau ketik INV").fill(`${site}/kirim/${slug}`)
+  await page.getByRole("button", { name: "Buka Draf", exact: true }).click()
+  await expect(page.getByRole("radio", { name: /Dropship Toko/ })).toHaveAttribute("aria-checked", "true")
+  await expect(page.getByText("Tercetak di label:").locator("..")).toContainText("Toko Hijab Nisa")
+  await page.screenshot({ path: test.info().outputPath("kasir-toko.png"), fullPage: true })
+})
+
 // DEC-247 §2.2/§2.4: the borderless white-label mini-site — the gerai's own logo, Buka Peta, the enabled-courier
 // strip, Reguler/Kargo + P×L×T quote with courier logos, the COD field without a reload, the courier logo on /lacak,
 // and Indonesian constraint validation; no console/page/CSP errors and no horizontal overflow on any viewport.
@@ -186,6 +227,7 @@ test("Mini-site DEC-247: logo, peta, ekspedisi aktif, kargo + volume, COD tanpa 
   await page.getByRole("button", { name: "Hitung Ongkir" }).click()
   await expect(page.getByRole("heading", { name: /^Ongkir Reguler ke Tebet Barat/ })).toBeVisible()
   await expect(page.getByText(/dihitung \d+ kg/).first()).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath("cek-ongkir.png"), fullPage: true })
   // J&T Express and J&T ECO both carry the J&T logo.
   await expect(page.locator('.rates img[src="/couriers/jt.svg"]').first()).toBeVisible()
   expect(await overflow()).toBe(0)

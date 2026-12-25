@@ -12,7 +12,7 @@ import type { FrozenQuote, ObservedRate } from "../../do/gerai-vault"
 import { AppError } from "../../http/envelope"
 import { recordObservations } from "../rules"
 import { isDemoTenantId } from "../../demo/constants"
-import { COD_BLOCK_TTL_MS, noPickupMessage, POS_PINPOINT_MESSAGE, posCodMessage, SPX_NO_SLOT_MESSAGE } from "./messages"
+import { CARGO_BELOW_MINIMUM, COD_BLOCK_TTL_MS, noPickupMessage, POS_PINPOINT_MESSAGE, posCodMessage, PROVIDER_UNAVAILABLE_MESSAGE, RATE_UNREAD_MESSAGE, SPX_NO_SLOT_MESSAGE } from "./messages"
 import { buildCard, codLimitReason, divisorFor, eligibleServices, medals, priceOf, QUOTE_TTL_MS, type CatalogEntry, type QuoteCard, type QuoteInput } from "./engine"
 
 export const QUOTES_PER_MINUTE = 30
@@ -94,7 +94,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
   const estimateAll = () => Promise.all(
     weights.map(async (w) => {
       const r = await vault.estimateRates(tenantId, { originId: input.originAreaId, destinationId: input.destinationAreaId, courier: "all", weightKg: w, dangerousGoods: input.dangerousGoods }, now)
-      if (!r.ok && r.refused === "NO_KEY") throw new AppError(409, "NOT_CONNECTED", "Gerai belum terhubung ke Mengantar atau kunci sedang dirotasi.")
+      if (!r.ok && r.refused === "NO_KEY") throw new AppError(409, "NOT_CONNECTED", "Gerai belum terhubung ke Mengantar atau kunci Mengantar sedang diganti.")
       if (!r.ok && r.refused === "KEY_REJECTED") keyRejected = true
       pass1.set(w, r.ok ? r.value : null)
     }),
@@ -114,7 +114,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       throw new AppError(502, "KEY_REJECTED", conn.ok && conn.value?.onboardingState === "byok_connected" ? "Mengantar menolak API key gerai. Pemilik gerai perlu memasang API key terbaru di Pengaturan › Mengantar." : "Mengantar menolak API key gerai. Sistem mengambil kunci terbaru otomatis; coba lagi beberapa menit lagi, atau minta pemilik menekan Sinkronkan API Key di Pengaturan › Mengantar.")
     }
   }
-  if (weights.length && [...pass1.values()].every((v) => v === null)) throw new AppError(502, "PROVIDER_UNAVAILABLE", "Mengantar sedang tidak bisa dihubungi. Coba lagi sebentar lagi.")
+  if (weights.length && [...pass1.values()].every((v) => v === null)) throw new AppError(502, "PROVIDER_UNAVAILABLE", PROVIDER_UNAVAILABLE_MESSAGE)
 
   const cards: QuoteCard[] = []
   const observations: Array<{ serviceCode: string; bps: number }> = []
@@ -153,6 +153,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
               : null
       // Before a reason the counter could fix: filling in the goods value would not make the courier come.
       if (reason) return void cards.push(unavailable({ ...base, unavailableReason: noBooking ?? reason }))
+      if (pass1.get(weightKg) === null) return void cards.push(unavailable({ ...base, rateUnread: true, unavailableReason: RATE_UNREAD_MESSAGE }))
       if (!row) return void cards.push(unavailable({ ...base, unavailableReason: entry.booking_eco ? "J&T ECO tidak tersedia untuk rute ini." : "Layanan tidak tersedia untuk rute ini." }))
       if (input.dangerousGoods && row.dgSupported === false) return void cards.push(unavailable({ ...base, unavailableReason: "Kurir ini tidak menerima barang berbahaya untuk rute ini." }))
       base.eta = row.eta
@@ -166,10 +167,11 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
       if (p1.observedBps !== null && !base.minipack) observations.push({ serviceCode: entry.service_code, bps: p1.observedBps })
       if (noBooking) return void cards.push(unavailable({ ...base, unavailableReason: noBooking }))
       // The courier's own cargo minimum, when the estimate states one (kg, compared with the weight Mengantar receives).
-      if (entry.service_class === "cargo" && row.minimumWeightCargo !== null && weightKg < row.minimumWeightCargo) return void cards.push(unavailable({ ...base, unavailableReason: `Cargo kurir ini mulai ${row.minimumWeightCargo.toLocaleString("id-ID")} kg.` }))
+      if (entry.service_class === "cargo" && row.minimumWeightCargo !== null && weightKg < row.minimumWeightCargo) return void cards.push(unavailable({ ...base, unavailableReason: `${CARGO_BELOW_MINIMUM}${row.minimumWeightCargo.toLocaleString("id-ID")} kg.` }))
       if (input.mode !== "none" && row.unsupportedCod) return void cards.push(unavailable({ ...base, unavailableReason: "COD tidak tersedia untuk rute ini." }))
       const blocked = input.mode !== "none" ? codBlocked.get(entry.courier_code) : undefined
       if (blocked) return void cards.push(unavailable({ ...base, unavailableReason: posCodMessage(blocked.cod_blocked_status, blocked.cod_delivered_rate) }))
+      let rateUnread = false
       try {
         if (input.mode === "none") {
           cards.push({ ...buildCard({ ...base, available: true }, { ...p1, F: 0 }, input, rate) })
@@ -181,6 +183,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
         const { F, C } = await resolveCodFee(codMode, { P: p1.P, I: null, G: input.codGoodsIdr }, async (codAmount) => {
           // J&T ECO has no `courier` value of its own: its COD row exists only in a `courier=all` estimate (v2.0.0).
           const r = await vault.estimateRates(tenantId, { originId: input.originAreaId, destinationId: input.destinationAreaId, courier: entry.booking_eco ? "all" : (entry.courier_code as Courier), weightKg, codAmountIdr: codAmount, dangerousGoods: input.dangerousGoods })
+          rateUnread = !r.ok && r.transient === true
           const x = r.ok ? r.value[entry.service_code] : undefined
           if (!x || x.codFee === null || !Number.isSafeInteger(x.codFee)) throw new AppError(502, "PROVIDER_UNAVAILABLE", "Biaya COD tidak bisa dihitung saat ini.")
           finalRow = x
@@ -197,8 +200,11 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
         void C
         cards.push(over ? unavailable({ ...base, unavailableReason: over }) : card)
       } catch (err) {
+        // Paket Massal asks again later instead of blaming the row (PRICE-06). Only for a failure that can pass: a row
+        // Mengantar refuses would otherwise stay at the head of the batch and hold every row after it.
+        if (rateUnread && opts.serviceCode) throw err
         const msg = err instanceof MoneyRuleError ? err.userMessage : err instanceof AppError ? err.userMessage : "Layanan tidak bisa dihitung."
-        cards.push(unavailable({ ...base, unavailableReason: msg }))
+        cards.push(unavailable({ ...base, rateUnread, unavailableReason: msg }))
       }
     }),
   )
@@ -214,6 +220,27 @@ function unavailable(base: Omit<QuoteCard, "P" | "N" | "F" | "observedBps" | "ra
   return { ...base, available: false, nextPickupAt: null, weightAdvisory: null, P: 0, N: 0, F: 0, observedBps: null, rawDiscount: null, assignedBps: null, effectiveCostIdr: 0, flow: { mode: "none", counterDueIdr: 0, codCollectionTotalIdr: 0, expectedProviderCodCreditIdr: 0, providerDebitIdr: 0, senderCodPayableIdr: 0, outletMarginIdr: 0 } }
 }
 
+/** The weight the price is made of (PRICE-03): the kilograms sent to Mengantar, after the courier's rounding. */
+export const billedWeightGram = (c: Pick<QuoteCard, "providerWeightKg">) => Math.round(c.providerWeightKg * 1000)
+
+/**
+ * Whether a public list of one service class misses a courier that could not be read just now. With nothing left to
+ * list it is an outage, never "no courier serves this route".
+ */
+export function publicListIncomplete(cards: QuoteCard[]): boolean {
+  if (!cards.some((x) => x.rateUnread)) return false
+  if (!cards.some((x) => x.available)) throw new AppError(502, "PROVIDER_UNAVAILABLE", PROVIDER_UNAVAILABLE_MESSAGE)
+  return true
+}
+
+/** The chosen card, or why it cannot be frozen now: an outage says try again, never "choose another courier". */
+export function chosenCard(q: QuoteResult, serviceCode: unknown): QuoteCard {
+  const card = q.cards.find((x) => x.serviceCode === serviceCode)
+  if (card?.available) return card
+  if (card?.rateUnread) throw new AppError(502, "PROVIDER_UNAVAILABLE", PROVIDER_UNAVAILABLE_MESSAGE)
+  throw new AppError(409, "SERVICE_UNAVAILABLE", "Layanan ini tidak tersedia lagi. Pilih ekspedisi lain.")
+}
+
 /** Customer-facing view of a card: publish price and what the counter collects; never cost, discount or margin. */
 export function cashierCard(c: QuoteCard) {
   return {
@@ -223,6 +250,7 @@ export function cashierCard(c: QuoteCard) {
     name: c.name,
     serviceClass: c.serviceClass,
     billableWeightGram: c.billableWeightGram,
+    billedWeightGram: billedWeightGram(c),
     volumetricDivisor: divisorFor(c.serviceCode),
     advisoryMaxWeightGram: c.advisoryMaxWeightGram,
     weightAdvisory: c.weightAdvisory,

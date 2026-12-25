@@ -162,7 +162,7 @@ function Checkout({ s, qrisUrl }: { s: Extract<State, { kind: "checkout" }>; qri
             // Any upload shape (square code or portrait standee) fills the panel width, capped by the screen height.
             <img src={qrisUrl} alt="QRIS gerai" className="max-h-[60svh] w-full object-contain" />
           ) : (
-            <p className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-8 text-base text-slate-600">Tunjukkan kode QRIS gerai di meja kasir.</p>
+            <p className="rounded-xl border border-dashed border-slate-300 bg-white px-4 py-8 text-base text-slate-600">Pindai kode QRIS gerai di meja kasir.</p>
           )}
           <p className="text-sm text-slate-600">Total <span className="font-bold text-slate-900 tabular-nums">{rp(s.totalIdr)}</span></p>
         </aside>

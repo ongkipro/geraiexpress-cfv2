@@ -20,7 +20,7 @@ import { projectFor, type AppRole } from "../dto/projection"
 import { escposBytes, initials, labelsPdf, labelSvg, proofPage, qrSvg, receiptLines, renderPdf, renderSvg, rollLines, rollText, suratJalanPdf } from "@gx/thermal-print"
 import { resolvePartnerClient } from "../mengantar/factory"
 import { MoneyRuleError } from "@gx/domain/money"
-import { absorbShortfall, cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
+import { absorbShortfall, cashierCard, chosenCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import type { ContactOp, GeraiVaultDO, TicketDetailValue, TicketsOp, TicketsValue } from "../do/gerai-vault"
 import { checkAttachment, labelAuthors, parseCreate, parseReply, TICKET_COPY, TICKET_KINDS, TICKET_TABS, VIDEO_MAX_BYTES, type ListQuery as TicketListQuery, type TicketKindFilter, type TicketTab } from "../do/gerai-vault/tickets"
 import { CSV_KINDS, FINANCE_KINDS, isJenis, type Jenis } from "../do/gerai-vault/finance/lists"
@@ -444,8 +444,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     // Outlet-funded promo is the owner's to give (spec 02 §1); no Kasir screen sends it.
     if (input.promoIdr > 0 && m.role !== "gerai_admin") throw new AppError(403, "OWNER_ONLY", "Hanya pemilik gerai yang bisa memberi promo.")
     const q = await runQuote(c.env, m.tenantId, input, now(), { minipack: true })
-    const card = q.cards.find((x) => x.serviceCode === b.serviceCode && x.available)
-    if (!card) throw new AppError(409, "SERVICE_UNAVAILABLE", "Layanan ini tidak tersedia lagi. Pilih ekspedisi lain.")
+    const card = chosenCard(q, b.serviceCode)
     const vault = vaultFor(c.env, m.tenantId)
     // A claimed QR pre-booking keeps its own INV (TASK-501): the quote freezes under the same slug.
     const qr = typeof b.slug === "string" && /^[23456789abcdefghjkmnpqrstvwxyz]{7}$/.test(b.slug) ? b.slug : null
@@ -505,8 +504,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const q = await runQuote(c.env, m.tenantId, input, now(), { minipack: s.bulk_batch_id === null })
     const paidIdr = s.counter_payment_status === "paid" ? Number(s.counter_due_idr) : null
     if (b.serviceCode === undefined) return ok(projectFor(m.role, { cards: q.cards.map(m.role === "gerai_admin" ? ownerCard : cashierCard), serviceCode: old.service_code, paidIdr, expiresAt: q.expiresAt }))
-    const card = q.cards.find((x) => x.serviceCode === b.serviceCode && x.available)
-    if (!card) throw new AppError(409, "SERVICE_UNAVAILABLE", "Layanan ini tidak tersedia lagi. Pilih ekspedisi lain.")
+    const card = chosenCard(q, b.serviceCode)
     const f = card.flow
     const moved = () => new AppError(409, "PRICE_CHANGED", "Ongkir baru saja berubah dan belum dipakai. Hitung ulang lalu pilih lagi.")
     const paymentChanged = () => new AppError(409, "PAYMENT_CHANGED", "Pembayaran INV ini sudah berubah, jadi selisihnya belum ditanggung gerai. Muat ulang halaman ini.")

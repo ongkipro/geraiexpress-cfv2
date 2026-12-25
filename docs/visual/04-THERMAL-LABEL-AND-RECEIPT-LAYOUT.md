@@ -140,7 +140,7 @@ Kembali              Rp   23.000
   `G = 150.000`, `K = 3.000`), each line exactly 32 columns:
   ```text
 --------------------------------
-COD · Fee dibayar penerima      
+COD - Biaya dibayar penerima    
 Harga Barang         Rp  150.000
 Ongkir + Fee COD     Rp   17.560
 Ditagih ke Penerima  Rp  167.560

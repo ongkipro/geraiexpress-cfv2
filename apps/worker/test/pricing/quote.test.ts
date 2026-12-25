@@ -6,10 +6,10 @@ import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { hostCache } from "../../src/host/lookup"
-import { mockCargoMinKg, mockCodFeeUnstable, mockDiscountBps, mockRejectedKeys, mockSellerSelfRegenerate, mockUnsupported, resetMock } from "../../src/mengantar/mock"
+import { mockCargoMinKg, mockCodFeeUnstable, mockDiscountBps, mockFaults, mockRejectedKeys, mockSellerSelfRegenerate, mockUnsupported, resetMock } from "../../src/mengantar/mock"
 import { resolvePartnerClient } from "../../src/mengantar/factory"
 import { canonicalEta } from "../../src/do/gerai-vault/customer-display"
-import { buildCard, eligibleServices, priceOf } from "../../src/pricing/quote/engine"
+import { buildCard, eligibleServices, medals, priceOf, type QuoteCard } from "../../src/pricing/quote/engine"
 import { appUser } from "../onboarding/helpers"
 import { appPost, seedConnected } from "../webhooks/helpers"
 
@@ -83,11 +83,11 @@ describe("cargo, coverage and preferences", () => {
   it("cargo only Non-COD and ≥ 5 kg; unsupported routes and disabled couriers are not quoted", async () => {
     const t = await geraiWithOutlet("kuotatiga")
     const light = (await quote(t.cookie, { mode: "none", weightGram: 2000 })).body.data.cards
-    expect(card(light, "JNECargo")).toMatchObject({ available: false, unavailableReason: "Cargo untuk paket mulai 5 kg." })
+    expect(card(light, "JNECargo")).toMatchObject({ available: false, unavailableReason: "Kargo untuk paket mulai 5 kg." })
     const heavy = (await quote(t.cookie, { mode: "none", weightGram: 7000 })).body.data.cards
     expect(card(heavy, "JNECargo")).toMatchObject({ available: true, publishShippingIdr: 72000 })
     const codHeavy = (await quote(t.cookie, { mode: "sender_bears_fee", codGoodsIdr: 100000, weightGram: 7000 })).body.data.cards
-    expect(card(codHeavy, "JNECargo").unavailableReason).toBe("Cargo hanya untuk kiriman Non-COD.")
+    expect(card(codHeavy, "JNECargo").unavailableReason).toBe("Kargo hanya untuk kiriman Non-COD.")
     mockUnsupported.add("pos")
     await appPost("/settings/couriers/anteraja", t.cookie, { enabled: false })
     const after = (await quote(t.cookie, { mode: "none", declaredValueIdr: 100000 })).body.data.cards
@@ -111,9 +111,96 @@ describe("estimate fields read as documented", () => {
     const t = await geraiWithOutlet("kuotacargo")
     mockCargoMinKg.set("JNECargo", 10)
     const at7 = (await quote(t.cookie, { mode: "none", weightGram: 7000 })).body.data.cards
-    expect(card(at7, "JNECargo")).toMatchObject({ available: false, unavailableReason: "Cargo kurir ini mulai 10 kg." })
+    expect(card(at7, "JNECargo")).toMatchObject({ available: false, unavailableReason: "Kargo kurir ini mulai 10 kg." })
     expect(card(at7, "SiCepatCargo")).toMatchObject({ available: true })
     expect(card((await quote(t.cookie, { mode: "none", weightGram: 10_000 })).body.data.cards, "JNECargo")).toMatchObject({ available: true })
+  })
+})
+
+describe("billed weight (PRICE-03)", () => {
+  it("is the kilograms the price is made of, Minipack exact; the raw weight stays beside it", async () => {
+    const t = await geraiWithOutlet("kuotaberat")
+    const at = async (weightGram: number, code: string, extra: Record<string, unknown> = {}) => {
+      const c = card((await quote(t.cookie, { mode: "none", weightGram, ...extra })).body.data.cards, code) as Card & { billedWeightGram: number; billableWeightGram: number }
+      return [c.billedWeightGram, c.billableWeightGram, c.publishShippingIdr]
+    }
+    expect(await at(500, "JT")).toEqual([1000, 500, 12_500])
+    expect(await at(1200, "JT")).toEqual([1000, 1200, 12_500])
+    expect(await at(1400, "JT")).toEqual([2000, 1400, 25_000])
+    expect(await at(1200, "JT", { lengthCm: 30, widthCm: 20, heightCm: 15 })).toEqual([2000, 1500, 25_000])
+    expect(await at(250, "lion")).toEqual([250, 250, 8000])
+  })
+})
+
+describe("a short outage is not a refusal (PRICE-06)", () => {
+  // JNE (divisor 4000) goes at 2 kg and the others at 1 kg, so this parcel needs two estimates.
+  const PARCEL = { mode: "none", weightGram: 1000, lengthCm: 30, widthCm: 20, heightCm: 12 }
+  it("only the cards of the unread weight say so, and freezing one answers 502", async () => {
+    const t = await geraiWithOutlet("kuotaputus")
+    mockFaults.estimateAnswer = (q) => (q.get("weight") === "1" ? { status: 500, body: { success: false, message: "down" } } : undefined)
+    const cards = (await quote(t.cookie, PARCEL)).body.data.cards
+    expect(card(cards, "JNE")).toMatchObject({ available: true, publishShippingIdr: 24_000 })
+    expect(card(cards, "JT")).toMatchObject({ available: false, unavailableReason: "Tarif kurir ini belum bisa diambil. Tekan Hitung Ulang." })
+    expect(card(cards, "JT")).not.toHaveProperty("rateUnread")
+    const freeze = async () => {
+      const r = await appPost("/quotes/freeze", t.cookie, { destinationAreaId: DEST, serviceCode: "JT", ...PARCEL })
+      return { status: r.status, error: ((await r.json()) as { error?: { code: string; message: string } }).error }
+    }
+    expect(await freeze()).toMatchObject({ status: 502, error: { code: "PROVIDER_UNAVAILABLE", message: "Mengantar sedang tidak bisa dihubungi. Coba lagi sebentar lagi." } })
+    delete mockFaults.estimateAnswer
+    expect((await freeze()).status).toBe(201)
+    // A courier that does not serve the route keeps its own answer.
+    mockUnsupported.add("JT")
+    expect(await freeze()).toMatchObject({ status: 409, error: { code: "SERVICE_UNAVAILABLE" } })
+  })
+
+  it("the COD fee that could not be read answers 502 too; a refused one stays a refusal", async () => {
+    const t = await geraiWithOutlet("kuotaputuscod")
+    const freeze = async () => (await appPost("/quotes/freeze", t.cookie, { destinationAreaId: DEST, serviceCode: "JT", mode: "sender_bears_fee", codGoodsIdr: 100_000, weightGram: 1000 })).status
+    mockFaults.estimateAnswer = (q) => (q.has("COD_AMOUNT") ? { status: 429, body: { success: false, message: "slow down" } } : undefined)
+    expect(await freeze()).toBe(502)
+    mockFaults.estimateAnswer = (q) => (q.has("COD_AMOUNT") ? { status: 400, body: { success: false, message: "bad" } } : undefined)
+    expect(await freeze()).toBe(409)
+  })
+})
+
+it("a key being replaced is said without developer words (WORDS-08)", async () => {
+  const t = await geraiWithOutlet("kuotakunci")
+  await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE mengantar_connections SET rotation_state = 'in_flight'"))
+  expect((await quote(t.cookie, { mode: "none" })).body).toMatchObject({ error: { code: "NOT_CONNECTED", message: "Gerai belum terhubung ke Mengantar atau kunci Mengantar sedang diganti." } })
+})
+
+describe("medals (PRICE-04)", () => {
+  const input = { originAreaId: ORIGIN, destinationAreaId: DEST, actualWeightGram: 1000, dims: null, codGoodsIdr: 150_000, packingIdr: 0, serviceFeeIdr: 0, promoIdr: 0, declaredValueIdr: 0, dangerousGoods: false }
+  const make = (mode: Parameters<typeof medals>[1], rows: Array<[code: string, P: number, F: number, eta: string | null]>): QuoteCard[] =>
+    rows.map(([serviceCode, P, F, eta]) =>
+      buildCard({ serviceCode, courierCode: serviceCode, courierName: serviceCode, name: serviceCode, serviceClass: "regular", billableWeightGram: 1000, providerWeightKg: 1, advisoryMaxWeightGram: null, weightAdvisory: null, eta, dropOffOnly: false, minipack: false, available: true, unavailableReason: null }, { P, N: P, F, observedBps: null, rawDiscount: null }, { ...input, mode, codGoodsIdr: mode === "none" || mode === "dfod" ? 0 : 150_000 }, null),
+    )
+  const ROWS: Parameters<typeof make>[1] = [["JNE", 12_000, 5000, "2-3 hari"], ["JTEco", 10_500, 5000, "3-5 hari"], ["JT", 12_500, 5000, "2-4 hari"]]
+  it("ranks by what the sender or receiver pays in every mode; an equal value is no medal", () => {
+    // Two rows share the fastest lower bound: the first keeps it, because a third one is slower.
+    expect(medals(make("none", ROWS), "none")).toEqual({ termurah: "JTEco", tercepat: "JNE", cairTerbesar: null })
+    expect(medals(make("cod_all_in", ROWS), "cod_all_in")).toEqual({ termurah: "JTEco", tercepat: "JNE", cairTerbesar: "JTEco" })
+    expect(medals(make("dfod", ROWS), "dfod")).toMatchObject({ termurah: "JTEco", cairTerbesar: null })
+    // Also with a lone card, where no tie hides it: COD Ongkir pays the sender nothing.
+    expect(medals(make("dfod", ROWS.slice(0, 1)), "dfod")).toMatchObject({ termurah: "JNE", cairTerbesar: null })
+    expect(medals(make("buyer_bears_fee", ROWS), "buyer_bears_fee")).toMatchObject({ termurah: "JTEco", cairTerbesar: null })
+    expect(medals(make("sender_bears_fee", ROWS), "sender_bears_fee")).toMatchObject({ termurah: "JTEco", cairTerbesar: null })
+    const feeDiffers = make("sender_bears_fee", [["JNE", 12_000, 5000, null], ["JT", 12_000, 4000, null]])
+    expect(medals(feeDiffers, "sender_bears_fee")).toEqual({ termurah: null, tercepat: null, cairTerbesar: "JT" })
+    // All-in: the cheaper shipping loses to the higher COD fee.
+    expect(medals(make("cod_all_in", [["JNE", 12_000, 3000, null], ["JT", 11_000, 6000, null]]), "cod_all_in")).toMatchObject({ termurah: "JNE", cairTerbesar: "JNE" })
+    // One known ETA among two cards beats nothing; a lone card is not a tie.
+    expect(medals(make("none", [["JNE", 12_000, 0, "2-3 hari"], ["JT", 12_000, 0, null]]), "none")).toEqual({ termurah: null, tercepat: null, cairTerbesar: null })
+    expect(medals(make("none", [["JNE", 12_000, 0, "2-3 hari"]]), "none")).toMatchObject({ termurah: "JNE", tercepat: "JNE" })
+  })
+  it("the counter gets them: COD all-in crowns the lowest shipping plus fee, COD Ongkir no payout", async () => {
+    const t = await geraiWithOutlet("kuotamedali")
+    const allIn = (await quote(t.cookie, { mode: "cod_all_in", codGoodsIdr: 150_000 })).body.data
+    const best = allIn.cards.filter((c) => c.available).sort((a, b) => a.publishShippingIdr + a.codFeeIdr - (b.publishShippingIdr + b.codFeeIdr))[0]!
+    expect(allIn.medals.termurah).toBe(best.serviceCode)
+    expect(allIn.medals.termurah).toBe("JTEco")
+    expect((await quote(t.cookie, { mode: "dfod" })).body.data.medals.cairTerbesar).toBeNull()
   })
 })
 

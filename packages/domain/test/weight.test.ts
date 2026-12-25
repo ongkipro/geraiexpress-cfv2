@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { billedKg, DEFAULT_WEIGHT_GRAM, formatKg, isWeightInBounds, kgToGram, providerWeightKg, rawWeightGram, unitMistake, volumetricMathText, volumetricWeightGram, weightAdvisoryMessage } from "../src/weight"
+import { billedKg, DEFAULT_WEIGHT_GRAM, formatKg, isWeightInBounds, kgToGram, parseWeight, providerWeightKg, rawWeightGram, unitMistake, volumetricMathText, volumetricWeightGram, weightAdvisoryMessage } from "../src/weight"
 
 describe("weight (spec 02 §1, DEC-215)", () => {
   it("default is 1000 g", () => expect(DEFAULT_WEIGHT_GRAM).toBe(1000))
@@ -46,6 +46,11 @@ describe("weight (spec 02 §1, DEC-215)", () => {
     expect(formatKg(1250)).toBe("1,25 kg")
     expect(formatKg(1200)).toBe("1,2 kg")
     expect(formatKg(2000)).toBe("2 kg")
+  })
+  it("a typed weight: the dot groups thousands in gram, is decimal in kg (PRICE-01)", () => {
+    expect(["1.500", "15.000", "15000", "1000,5", "100.000"].map((x) => parseWeight(x, "gram"))).toEqual([1500, 15_000, 15_000, 1001, 100_000])
+    expect(["1.500", "1,5", "15"].map((x) => parseWeight(x, "kg"))).toEqual([1500, 1500, 15_000])
+    for (const x of ["", " ", "abc", "-5", "1.2.3"]) expect(parseWeight(x, "gram"), x).toBe(0)
   })
   it("bounds 10..100000 g, integers only", () => {
     expect(isWeightInBounds(10)).toBe(true)

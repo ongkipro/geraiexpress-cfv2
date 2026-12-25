@@ -221,6 +221,48 @@ describe("public mini-site MCP", () => {
     for (const pii of ["Rina", "Kartika", "081234567890", "085799998821", "Jl. Tebet", "Siti"]) expect(s, pii).not.toContain(pii)
   })
 
+  it("prices a sized parcel like the mini-site, lists the couriers that ask a goods value, and refuses an unknown argument (PRICE-02, PRICE-08, SITE-04)", async () => {
+    const t = await site("mcpukuran")
+    await t.vault.upsertDefaultOutlet(t.tenantId, { name: "mcpukuran", areaId: "5fc62f5df8f44b34aa4c0d8c", street: "Jl. Dago No. 1", latitude: -6.9, longitude: 107.6 })
+    const ask = (args: Record<string, unknown> = {}) => call(t.mcp, null, "quote_public_shipping_rates", { destination_area_id: DEST, ...args })
+    type Quote = { rates: Array<{ service_code: string; price_idr: number; billed_weight_gram: number }>; note: string; counter_service_fee_idr: number | null }
+    const rates = async (args: Record<string, unknown> = {}) => (await ask(args)).structuredContent as unknown as Quote
+    const plain = await rates()
+    expect(plain.rates.find((r) => r.service_code === "JT")).toMatchObject({ price_idr: 12_500, billed_weight_gram: 1000 })
+    expect(plain.rates.map((r) => r.service_code)).toEqual(expect.arrayContaining(["anteraja", "pos", "spx"]))
+    expect(plain.counter_service_fee_idr).toBeNull()
+    expect(plain.note).toBe("Harga publik ekspedisi. Belum termasuk packing bila dipilih. Anteraja, Pos Indonesia, dan SPX meminta nilai barang saat paket didaftarkan di kasir. Harga akhir dihitung ulang di kasir saat paket ditimbang.")
+
+    const big = await rates({ weight_gram: 1000, length_cm: 60, width_cm: 40, height_cm: 40 })
+    expect(big.rates.find((r) => r.service_code === "JT")).toMatchObject({ price_idr: 200_000, billed_weight_gram: 16_000 })
+    expect(big.rates.find((r) => r.service_code === "JNE")).toMatchObject({ price_idr: 288_000, billed_weight_gram: 24_000 })
+    const page = await (await exports.default.fetch(t.mcp.replace(/mcp$/, ""), { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded", "cf-connecting-ip": "192.0.2.51" }, body: new URLSearchParams({ destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", lengthCm: "60", widthCm: "40", heightCm: "40", "cf-turnstile-response": "ok" }) })).text()
+    expect([...page.matchAll(/<span class="num">Rp ([\d.]+)</g)].map((m) => Number(m[1]!.replace(/\./g, "")))).toEqual(big.rates.map((r) => r.price_idr))
+
+    expect((await rates({ weight_gram: 7000, service_class: "cargo" })).rates.find((r) => r.service_code === "JNECargo")).toMatchObject({ price_idr: 72_000, billed_weight_gram: 7000 })
+    expect(await ask({ length_cm: 60, width_cm: 40 })).toMatchObject({ isError: true, structuredContent: { error: { code: "INVALID_QUOTE", message: "Isi panjang, lebar dan tinggi (1–300 cm) atau kosongkan semuanya." } } })
+    expect(await ask({ panjang: 60 })).toMatchObject({ isError: true, structuredContent: { error: { code: "INVALID_ARGUMENTS", field_errors: { panjang: "Kolom ini tidak dikenal." } } } })
+
+    expect((await post("/settings/packing", t.cookie, { items: [], serviceFeeEnabled: true, serviceFeeIdr: 2000 })).status).toBe(200)
+    const fee = await rates()
+    expect(fee.counter_service_fee_idr).toBe(2000)
+    expect(fee.note).toContain("Belum termasuk biaya layanan loket Rp 2.000 per paket dan packing bila dipilih.")
+    expect(fee.rates).toEqual(plain.rates)
+    expect(JSON.stringify(fee)).not.toMatch(/margin|net_shipping|discount/i)
+  })
+
+  it("a store name is kept only when the gerai can print it, and the answer says so (SITE-03)", async () => {
+    const t = await site("mcptoko")
+    const book = () => call(t.mcp, null, "create_public_prebooking_inv", { sender_name: "Ibu Siti Nisa", sender_phone: "081234567890", sender_store: "Toko Hijab Nisa", recipient_name: "Rina Kartika", recipient_phone: "085799998821", recipient_area_id: DEST, recipient_street: "Jl. Tebet Barat No. 14 RT 02", content: "Pakaian" }, "203.0.113.210")
+    const stored = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ s: string | null }>("SELECT sender_store AS s FROM minisite_drafts ORDER BY created_at, rowid").toArray().map((r) => r.s))
+    expect((await book()).structuredContent).toMatchObject({ inv: expect.stringMatching(/^INV /), note: "Gerai ini belum melayani label atas nama toko." })
+    expect(await stored()).toEqual([null])
+    await env.DB.prepare("UPDATE tenants SET masking_enabled = 1 WHERE id = ?").bind(t.tenantId).run()
+    await post("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "standar_gerai" })
+    expect((await book()).structuredContent).not.toHaveProperty("note")
+    expect(await stored()).toEqual([null, "Toko Hijab Nisa"])
+  })
+
   it("a gerai's public MCP never tracks another gerai's INV", async () => {
     const a = await site("mcppuba")
     const b = await site("mcppubb")

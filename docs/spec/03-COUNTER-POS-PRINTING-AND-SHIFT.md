@@ -34,9 +34,10 @@ and recipients can be added in a Sheet without leaving the screen.
    the same recipient phone (`Sudah ada INV … untuk penerima ini dalam 24 jam terakhir`, opened in a new tab). It only
    informs: two parcels to one recipient are normal, so nothing is blocked. Cancelled INVs and unpaid counter drafts do
    not count. An issued masked INV matches whoever its sender is, so the note never tells who really sent it.
-4. **Item Declaration, Insurance Prompt (`>= Rp500.000`), & Shop Packing Add-Ons.** `Isi paket`, `Jumlah barang`
+4. **Item Declaration, Goods Value & Shop Packing Add-Ons.** `Isi paket`, `Jumlah barang`
    (`quantity`, default 1), `Instruksi kurir / patokan` (`deliveryInstruction`, ≤ 120 chars), `Nilai barang` on
-   Non-COD (`goodsValue`; required Rp1.000–Rp10.000.000 for Anteraja, Pos, SPX) and `Barang berbahaya (DG)` (only
+   Non-COD (`goodsValue`; required Rp1.000–Rp10.000.000 for Anteraja, Pos, SPX; the basis of Mengantar's compensation
+   at no extra charge, so there is no insurance prompt — an empty value and COD Ongkir show a non-blocking notice) and `Barang berbahaya (DG)` (only
    SiCepat HALU and iDexpress) are sent to Mengantar as-is (DEC-238). The recipient card shows the local COD badge and
    the Mengantar receiver score (`A`..`E-`, `≈` when fewer than 4 COD orders; a short note when the account is not
    whitelisted or the daily limit is used up). The score is asked for only in a COD mode; the local badge shows for
@@ -277,7 +278,7 @@ The owner uploads, replaces or removes the outlet's static QRIS in `Pengaturan �
 `POST /settings/qris { mediaId | null }` (`app_owner`) stores `tenant_outlets.qris_media_id`. `GET /settings/qris`
 (member) returns `{ hasQris, url }` (signed media link) so the Kasir sees the same card read-only. Media gains the
 purpose `qris`; tenant migration `0024` rebuilds `media_objects` (same rows and ids) to widen its `purpose` check. On the display, the
-QRIS card appears in `checkout` when the method is `qris`; with no image uploaded it says `Tunjukkan kode QRIS gerai
+QRIS card appears in `checkout` when the method is `qris`; with no image uploaded it says `Pindai kode QRIS gerai
 di meja kasir.`
 
 ### 5.5 Counter and display behaviour

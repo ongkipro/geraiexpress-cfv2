@@ -561,7 +561,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
           kind: "checkout",
           serviceCode: card.serviceCode,
           eta: card.eta,
-          billableWeightGram: card.billableWeightGram,
+          billableWeightGram: card.billedWeightGram,
           destinationAreaId: sel.req.destinationAreaId,
           destinationLabel: form.areaLabel,
           method: due > 0 ? method : null,
@@ -682,7 +682,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         } else if (inv && NO_BOOKING.includes(err.body.code)) {
           // Nothing was collected and this courier cannot be booked: quote again, so its row says why.
           setFrozen(null)
-          setMsg(`${err.body.message} Pilih ekspedisi lain.`)
+          setMsg(/pilih ekspedisi lain/i.test(err.body.message) ? err.body.message : `${err.body.message} Pilih ekspedisi lain.`)
           void f.submit()
         } else setMsg(err.body.message)
       } else setMsg("Gagal memproses. Coba lagi.")
@@ -737,7 +737,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
           <div className="grid items-start gap-4 md:@lg:grid-cols-2">
             <PartyStep n={1} kind="senders" onAdding={(a) => markAdding("senders", a)} value={sender} onPick={pickSender} onUpdate={(v) => setSender((cur) => (cur?.id === v.id ? v : cur))} error={errors.senderId} destination={sel?.req ?? null} locked={pending} autoFocus={!bar && !claim && !fromQuick && !q("pengirim") && !q("penerima") && q("scan") !== "1"}>
               {/* The label preset belongs to the sender (masking needs a verified WhatsApp): shown once one is chosen. */}
-              {sender ? <PresetPicker key={sender.id} value={preset} onChange={setPreset} cod={cod} reseller={sender?.sender_kind === "reseller_dropship"} preview={{ sender: sender?.true_name ?? "Pengirim", brand: sender?.display_brand_name ?? null, outlet: w.tenant.name, recipientPhone: recipient?.phone ?? null }} /> : null}
+              {sender ? <PresetPicker key={sender.id} value={preset} onChange={setPreset} prefer={claim && sender.id === claim.senderId && sender.display_brand_name ? "dropship_toko" : undefined} cod={cod} reseller={sender?.sender_kind === "reseller_dropship"} preview={{ sender: sender?.true_name ?? "Pengirim", brand: sender?.display_brand_name ?? null, outlet: w.tenant.name, recipientPhone: recipient?.phone ?? null }} /> : null}
               {errors.maskPreset ? <p role="alert" className="text-xs text-danger">{errors.maskPreset}</p> : null}
             </PartyStep>
             <PartyStep n={2} kind="recipients" cod={f.mode !== "none"} onAdding={(a) => markAdding("recipients", a)} value={recipient} onPick={pickRecipient} error={errors.recipientId} destination={sel?.req ?? null} initialArea={recipient ? null : f.area} locked={pending}>
@@ -832,7 +832,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
                     <span className="block truncate text-sm font-semibold text-slate-900">{card.name}</span>
                     <span className="block truncate text-xs text-muted-foreground tabular-nums">
                       {form.areaLabel ? `ke ${form.areaLabel} · ` : ""}
-                      {(card.billableWeightGram / 1000).toLocaleString("id-ID")} kg{card.eta ? ` · ${card.eta}` : ""}
+                      {(card.billedWeightGram / 1000).toLocaleString("id-ID")} kg{card.eta ? ` · ${card.eta}` : ""}
                     </span>
                   </span>
                 </div>
@@ -860,6 +860,8 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
                     <div><dt className="text-muted-foreground">Estimasi laba</dt><dd className="text-sm font-semibold text-safe">{rp(card.estimatedProfitIdr ?? 0)}</dd></div>
                   </dl>
                 ) : null}
+
+                {cod || sel.req.declaredValueIdr ? null : <p data-goods-value-note className="rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn">Nilai barang belum diisi. Penggantian bila hilang bisa ditolak atau tidak sesuai.</p>}
 
                 {cod ? null : <BalanceAdvice key={`${sig}:${offer?.serviceCode ?? ""}`} owner={owner} sufficient={offer?.balanceSufficient} balance={f.data?.balance} debitIdr={offer?.providerNetShippingIdr} />}
 

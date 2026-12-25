@@ -8,13 +8,17 @@ import { searchAreas } from "../couriers/areas"
 import { hit } from "../auth/throttle"
 import { ipHash } from "../http/request"
 import { AppError } from "../http/envelope"
-import { parseQuoteInput, runQuote } from "../pricing/quote/service"
+import { platformOf } from "../bulk/service"
+import { billedWeightGram, parseQuoteInput, publicListIncomplete, runQuote } from "../pricing/quote/service"
+import { goodsValueNote, notIncludedNote, PUBLIC_DECLARED_VALUE_IDR, RATES_INCOMPLETE_NOTE } from "../pricing/quote/messages"
 import { DEMO_READ_ONLY_MESSAGE, isDemoTenantSlug } from "../demo/constants"
 import { serveMcp, type Tool } from "./protocol"
 
 type Ctx = { env: Env; tenantId: string; tenantSlug: string; host: string; ip: string }
 const AREA = z.string().regex(/^[0-9a-f]{24}$/).describe("Area id from search_areas")
 export const PUBLIC_DRAFTS_PER_DAY = 50
+
+const SIDE = z.number().int().min(1).max(300).optional().describe("Parcel side in cm; send all three sides or none")
 
 const fail = (code: string, message: string) => ({ ok: false as const, code, message })
 const done = (data: unknown) => ({ ok: true as const, data })
@@ -55,19 +59,28 @@ export const PUBLIC_TOOLS: Tool<Ctx>[] = [
     name: "quote_public_shipping_rates",
     title: "Cek ongkir",
     description: "Public courier prices from this outlet to a subdistrict (estimate; the final price is set when weighed at the counter).",
-    input: z.object({ destination_area_id: AREA, weight_gram: z.number().int().min(10).max(100_000).default(1000).describe("Integer grams; default 1000") }),
+    input: z.strictObject({
+      destination_area_id: AREA,
+      weight_gram: z.number().int().min(10).max(100_000).default(1000).describe("Integer grams; default 1000"),
+      length_cm: SIDE,
+      width_cm: SIDE,
+      height_cm: SIDE,
+      service_class: z.enum(["regular", "cargo"]).default("regular").describe("cargo: from 5 kg (actual or volumetric), Non-COD only"),
+    }),
     annotations: { readOnlyHint: true, openWorldHint: true },
     run: (c, a) =>
       wrap(async () => {
-        const o = await vaultFor(c.env, c.tenantId).defaultOutlet(c.tenantId)
+        const [o, shell] = await Promise.all([vaultFor(c.env, c.tenantId).defaultOutlet(c.tenantId), vaultFor(c.env, c.tenantId).minisiteShell(c.tenantId)])
         if (!o.ok || !o.value?.areaId) throw new AppError(409, "OUTLET_NOT_READY", "Gerai ini belum siap menerima cek ongkir online.")
-        const input = parseQuoteInput({ destinationAreaId: a.destination_area_id, weightGram: a.weight_gram, mode: "none" }, o.value.areaId)
+        const input = parseQuoteInput({ destinationAreaId: a.destination_area_id, weightGram: a.weight_gram, mode: "none", lengthCm: a.length_cm, widthCm: a.width_cm, heightCm: a.height_cm, declaredValueIdr: PUBLIC_DECLARED_VALUE_IDR }, o.value.areaId)
         const q = await runQuote(c.env, c.tenantId, input, Date.now(), { rateKey: `ms-quote:${c.tenantId}`, perMinute: 60, publicPage: true })
-        const rates = q.cards
-          .filter((x) => x.available && x.serviceClass === "regular")
-          .sort((x, y) => x.P - y.P)
-          .map((x) => ({ service_code: x.serviceCode, courier: x.courierName, service: x.name, eta: x.eta, price_idr: x.P }))
-        return { weight_gram: input.actualWeightGram, rates, note: "Harga publik ekspedisi. Harga akhir dihitung ulang di kasir saat paket ditimbang." }
+        const ofClass = q.cards.filter((x) => x.serviceClass === a.service_class)
+        const incomplete = publicListIncomplete(ofClass)
+        const cards = ofClass.filter((x) => x.available).sort((x, y) => x.P - y.P)
+        const rates = cards.map((x) => ({ service_code: x.serviceCode, courier: x.courierName, service: x.name, eta: x.eta, price_idr: x.P, billed_weight_gram: billedWeightGram(x) }))
+        const fee = shell.ok ? (shell.value?.counterFeeIdr ?? null) : null
+        const note = ["Harga publik ekspedisi.", notIncludedNote(fee), goodsValueNote(cards.map((x) => x.courierCode)), incomplete ? RATES_INCOMPLETE_NOTE : null, "Harga akhir dihitung ulang di kasir saat paket ditimbang."].filter(Boolean).join(" ")
+        return { weight_gram: input.actualWeightGram, counter_service_fee_idr: fee, rates, note }
       }),
   },
   {
@@ -96,21 +109,21 @@ export const PUBLIC_TOOLS: Tool<Ctx>[] = [
         const now = Date.now()
         // Validate before spending any quota (an invalid call never uses up the gerai's daily allowance).
         const { parseDraft } = await import("../do/gerai-vault/minisite")
-        const check = parseDraft({ cod: a.cod === true, senderName: a.sender_name, senderPhone: a.sender_phone, senderStore: a.sender_store, recipientName: a.recipient_name, recipientPhone: a.recipient_phone, recipientAreaId: a.recipient_area_id, recipientAreaLabel: a.recipient_area_label, recipientStreet: a.recipient_street, content: a.content, weightGram: a.weight_gram, codGoodsIdr: a.cod_goods_idr ?? 0 })
+        const shell = await vaultFor(c.env, c.tenantId).minisiteShell(c.tenantId, (await platformOf(c.env, c.tenantId)).maskingEnabled)
+        // Only a gerai that can print the store takes its name (SITE-03); the answer says so instead of dropping it silently.
+        const dropship = shell.ok && shell.value?.dropship === true
+        const draft = { cod: a.cod === true, senderName: a.sender_name, senderPhone: a.sender_phone, senderStore: dropship ? a.sender_store : null, recipientName: a.recipient_name, recipientPhone: a.recipient_phone, recipientAreaId: a.recipient_area_id, recipientAreaLabel: a.recipient_area_label, recipientStreet: a.recipient_street, content: a.content, weightGram: a.weight_gram, codGoodsIdr: a.cod_goods_idr ?? 0 }
+        const check = parseDraft(draft)
         if (!check.ok) throw new AppError(422, "INVALID_PREBOOKING", Object.values(check.errors)[0]!, check.errors)
         const perIp = await hit(c.env.DB, `ms-draft:${c.ip}`, 5, 3600_000, now)
         if (!perIp.allowed) throw new AppError(429, "DRAFT_LIMIT", "Terlalu banyak pengajuan dari jaringan ini. Coba lagi nanti atau langsung datang ke gerai.")
         const day = new Date(now + 7 * 3600_000).toISOString().slice(0, 10)
         const perDay = await hit(c.env.DB, `mcp-draft:${c.tenantId}:${day}`, PUBLIC_DRAFTS_PER_DAY, 86_400_000, now)
         if (!perDay.allowed) throw new AppError(429, "DAILY_DRAFT_CAP", "Kuota pengajuan online gerai hari ini sudah habis. Silakan datang langsung ke gerai.")
-        const r = await vaultFor(c.env, c.tenantId).createMinisiteDraft(
-          c.tenantId,
-          { cod: a.cod === true, senderName: a.sender_name, senderPhone: a.sender_phone, senderStore: a.sender_store, recipientName: a.recipient_name, recipientPhone: a.recipient_phone, recipientAreaId: a.recipient_area_id, recipientAreaLabel: a.recipient_area_label, recipientStreet: a.recipient_street, content: a.content, weightGram: a.weight_gram, codGoodsIdr: a.cod_goods_idr ?? 0 },
-          c.ip,
-        )
+        const r = await vaultFor(c.env, c.tenantId).createMinisiteDraft(c.tenantId, draft, c.ip)
         if (!r.ok) throw new AppError(422, "INVALID_PREBOOKING", r.errors ? Object.values(r.errors)[0]! : "Gerai sedang tidak bisa menerima pengajuan.", r.errors ?? {})
         const inv = r.value.slug.toUpperCase()
-        return { inv: `INV ${inv}`, expires_at: r.value.expires_at, qr_page: `https://${c.host}/kirim/${r.value.slug}`, tracking_page: `https://${c.host}/lacak?q=${inv}`, next_step: "Tunjukkan kode QR ini ke kasir gerai dalam 48 jam." }
+        return { inv: `INV ${inv}`, expires_at: r.value.expires_at, qr_page: `https://${c.host}/kirim/${r.value.slug}`, tracking_page: `https://${c.host}/lacak?q=${inv}`, next_step: "Tunjukkan kode QR ini ke kasir gerai dalam 48 jam.", ...(a.sender_store && !dropship ? { note: "Gerai ini belum melayani label atas nama toko." } : {}) }
       }),
   },
   {

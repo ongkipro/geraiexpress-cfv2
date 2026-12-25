@@ -8,7 +8,9 @@
 //   GET  /couriers/<k>.svg courier logos from the app bundle (strict allow-list) — DEC-247
 //   GET  /robots.txt, /sitemap.xml
 // Tenant comes only from the classified host (never from the request). No cookies are set or read here.
+import { parseWeight } from "@gx/domain/weight"
 import { qrSvg } from "@gx/thermal-print"
+import { platformOf } from "../bulk/service"
 import { DEMO_READ_ONLY_MESSAGE, isDemoTenantSlug } from "../demo/constants"
 import { vaultFor } from "../do/gerai-vault/stub"
 import type { PublicTrack } from "../do/gerai-vault"
@@ -20,7 +22,8 @@ import { ipHash } from "../http/request"
 import { escapeHtml as e, notFoundHtml } from "../http/pages"
 import { AppError } from "../http/envelope"
 import { platformHostOf } from "../host/lookup"
-import { parseQuoteInput, runQuote } from "../pricing/quote/service"
+import { billedWeightGram, parseQuoteInput, publicListIncomplete, runQuote } from "../pricing/quote/service"
+import { CARGO_BELOW_MINIMUM, CARGO_TOO_LIGHT_MESSAGE, goodsValueNote, notIncludedNote, PUBLIC_DECLARED_VALUE_IDR, RATES_INCOMPLETE_NOTE } from "../pricing/quote/messages"
 import { medals } from "../pricing/quote/engine"
 import { activeCatalog, mergeCouriers } from "../couriers/catalog"
 import { AREA_SCRIPT, COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, initials, onTenantZone, page, rp, turnstile, TURNSTILE_SCRIPT, type Shell } from "./html"
@@ -53,7 +56,7 @@ async function preparing(env: Env, c: Ctx): Promise<Response> {
 }
 
 async function shell(env: Env, c: Ctx, tab: Shell["tab"], title: string, description: string, path: string, noindex = false): Promise<Shell | null> {
-  const p = await vaultFor(env, c.tenantId).minisiteShell(c.tenantId)
+  const p = await vaultFor(env, c.tenantId).minisiteShell(c.tenantId, (await platformOf(env, c.tenantId)).maskingEnabled)
   if (!p.ok || !p.value) return null
   const apex = env.PLATFORM_APEX
   return {
@@ -121,7 +124,6 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
         if (!origin) errors.form = "Gerai ini belum siap menerima cek ongkir online."
         else {
           try {
-            const unit = v.unit === "kg" ? 1000 : 1
             const svc = v.svc === "cargo" ? "cargo" : "regular"
             // P×L×T exactly as submitted (untrimmed, uncapped, the browser's `[0-9]{1,3}`): none, or all three 1..300.
             // `020` is 20; ` 40 `, `-20`, `1.5`, `0`, a suffix past the display cap and a repeated field are refused.
@@ -129,27 +131,27 @@ async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
             const dims = keys.map((k) => raw[k] ?? "")
             const repeated = keys.some((k) => f.getAll(k).length > 1)
             if (repeated || (dims.some(Boolean) && !dims.every((x) => /^\d{1,3}$/.test(x) && Number(x) >= 1 && Number(x) <= 300))) throw new AppError(422, "INVALID_QUOTE", DIMS_MSG, { dims: DIMS_MSG })
-            const input = parseQuoteInput({ destinationAreaId: v.destId, weightGram: Math.round(Number((v.weight ?? "").replace(",", ".")) * unit) || 0, mode: "none", lengthCm: dims[0] ? Number(dims[0]) : "", widthCm: dims[1] ? Number(dims[1]) : "", heightCm: dims[2] ? Number(dims[2]) : "" }, origin)
+            const input = parseQuoteInput({ destinationAreaId: v.destId, weightGram: parseWeight(v.weight ?? "", v.unit === "kg" ? "kg" : "gram"), mode: "none", declaredValueIdr: PUBLIC_DECLARED_VALUE_IDR, lengthCm: dims[0] ? Number(dims[0]) : "", widthCm: dims[1] ? Number(dims[1]) : "", heightCm: dims[2] ? Number(dims[2]) : "" }, origin)
             const q = await runQuote(env, c.tenantId, input, Date.now(), { rateKey: `ms-quote:${c.tenantId}`, perMinute: 60, publicPage: true })
             const ofClass = q.cards.filter((x) => x.serviceClass === svc)
+            const incomplete = publicListIncomplete(ofClass)
             const cards = ofClass.filter((x) => x.available).sort((a, b) => a.flow.counterDueIdr - b.flow.counterDueIdr)
-            const best = medals(cards, "none")
-            // A badge only when there is something to compare: equal prices (or equal ETAs) crown nobody.
-            const cheaper = new Set(cards.map((x) => x.flow.counterDueIdr)).size > 1
-            const faster = new Set(cards.flatMap((x) => /(\d+)/.exec(x.eta ?? "")?.[1] ?? [])).size > 1
+            // No badge for a lone courier, nor while a cheaper or faster one may be missing from the list.
+            const best = cards.length > 1 && !incomplete ? medals(cards, "none") : null
+            const ask = goodsValueNote(cards.map((x) => x.courierCode))
             const kg = (g: number) => `${(g / 1000).toLocaleString("id-ID")} kg`
-            const tooLight = svc === "cargo" && !cards.length && ofClass.some((x) => x.unavailableReason === "Cargo untuk paket mulai 5 kg.")
-            const belowMin = svc === "cargo" && !cards.length && ofClass.some((x) => x.unavailableReason?.startsWith("Cargo kurir ini mulai "))
+            const tooLight = svc === "cargo" && !cards.length && ofClass.some((x) => x.unavailableReason === CARGO_TOO_LIGHT_MESSAGE)
+            const belowMin = svc === "cargo" && !cards.length && ofClass.some((x) => x.unavailableReason?.startsWith(CARGO_BELOW_MINIMUM))
             result = `<div class="out" id="hasil">${
               cards.length
                 ? `<h2>Ongkir ${svc === "cargo" ? "Kargo" : "Reguler"} ke ${e(v.destLabel ?? "")}</h2><ul class="rates">${cards
                     .map((x) => {
-                      const tags = [x.eta ?? "", x.billableWeightGram > input.actualWeightGram ? `dihitung ${kg(x.billableWeightGram)}` : ""].filter(Boolean).map((t) => e(t))
-                      if (cheaper && best.termurah === x.serviceCode) tags.push('<span class="best">Termurah</span>')
-                      if (faster && best.tercepat === x.serviceCode) tags.push('<span class="best">Tercepat</span>')
+                      const tags = [x.eta ?? "", billedWeightGram(x) > input.actualWeightGram ? `dihitung ${kg(billedWeightGram(x))}` : ""].filter(Boolean).map((t) => e(t))
+                      if (best?.termurah === x.serviceCode) tags.push('<span class="best">Termurah</span>')
+                      if (best?.tercepat === x.serviceCode) tags.push('<span class="best">Tercepat</span>')
                       return `<li><span class="clogo">${courierImg(x.courierCode, true)}</span><span class="rn">${e(x.name.startsWith(x.courierName.split(" ")[0]!) ? x.name : `${x.courierName} · ${x.name}`)}<span class="tag">${tags.join(" · ")}</span></span><span class="num">${rp(x.P)}</span></li>`
                     })
-                    .join("")}</ul><p class="hint">Harga publik ekspedisi untuk ${kg(input.actualWeightGram)}${input.dims ? ` (${input.dims.lengthCm}×${input.dims.widthCm}×${input.dims.heightCm} cm)` : ""}. Harga akhir dihitung ulang di kasir saat paket ditimbang.</p><div class="row"><a class="btn pri" href="/kirim?destId=${encodeURIComponent(v.destId ?? "")}&amp;destLabel=${encodeURIComponent(v.destLabel ?? "")}&amp;weight=${input.actualWeightGram}">Isi Alamat dari Rumah</a></div>`
+                    .join("")}</ul><p class="hint">Harga publik ekspedisi untuk ${kg(input.actualWeightGram)}${input.dims ? ` (${input.dims.lengthCm}×${input.dims.widthCm}×${input.dims.heightCm} cm)` : ""}. ${notIncludedNote(s.outlet.counterFeeIdr)}${ask ? ` ${ask}` : ""}${incomplete ? ` ${RATES_INCOMPLETE_NOTE}` : ""} Harga akhir dihitung ulang di kasir saat paket ditimbang.</p><div class="row"><a class="btn pri" href="/kirim?destId=${encodeURIComponent(v.destId ?? "")}&amp;destLabel=${encodeURIComponent(v.destLabel ?? "")}&amp;weight=${input.actualWeightGram}">Isi Alamat dari Rumah</a></div>`
                 : `<p class="err">${tooLight ? "Kargo untuk paket mulai 5 kg (berat asli atau berat volume). Pilih Reguler untuk paket lebih ringan." : belowMin ? "Berat paket masih di bawah batas minimal kargo untuk rute ini. Pilih Reguler untuk paket ini." : "Belum ada ekspedisi yang melayani rute ini dari gerai."}</p>`
             }</div>`
           } catch (err) {
@@ -215,14 +217,15 @@ async function kirimForm(env: Env, c: Ctx, request: Request, url: URL): Promise<
       cod: v.cod === "1",
       senderName: v.senderName,
       senderPhone: v.senderPhone,
-      senderStore: v.senderStore,
+      // Only a gerai that can print the store takes its name (SITE-03): the sender must not count on it.
+      senderStore: s.outlet.dropship ? v.senderStore : null,
       recipientName: v.recipientName,
       recipientPhone: v.recipientPhone,
       recipientAreaId: v.recipientId,
       recipientAreaLabel: v.recipientLabel,
       recipientStreet: v.recipientStreet,
       content: v.content,
-      weightGram: Number(v.weight),
+      weightGram: parseWeight(v.weight ?? "", "gram"),
       codGoodsIdr: Number((v.codGoods ?? "").replace(/\D/g, "")),
     }
     refused = !(await checkTurnstile(env, f.get("cf-turnstile-response"), request))
@@ -245,7 +248,7 @@ async function kirimForm(env: Env, c: Ctx, request: Request, url: URL): Promise<
     }
   }
   // The other host gets only the destination area and weight (the Cek Ongkir handoff): never names, phones or a street.
-  const carry = handoff(new URLSearchParams({ destId: v.recipientId ?? "", destLabel: v.recipientLabel ?? "", weight: v.weight ?? "" }))
+  const carry = handoff(new URLSearchParams({ destId: v.recipientId ?? "", destLabel: v.recipientLabel ?? "", weight: String(parseWeight(v.weight ?? "", "gram")) }))
   const alt = altPage(env, c, `/kirim?${new URLSearchParams({ ...(carry.recipientId ? { destId: carry.recipientId, destLabel: carry.recipientLabel } : {}), weight: carry.weight })}`)
   const body = `<div class="stage"><div class="card"><form method="post" action="/kirim">
 <h2>Kirim dari Rumah</h2><p class="hint sub">Isi data di bawah, dapatkan kode QR, lalu tunjukkan ke kasir ${e(s.outlet.name)} dalam 48 jam.</p>
@@ -254,7 +257,7 @@ async function kirimForm(env: Env, c: Ctx, request: Request, url: URL): Promise<
 <div class="grid2"><div><h3>Pengirim</h3>
 ${field("senderName", "Nama pengirim", { value: v.senderName, error: errors.senderName, attrs: ' autocomplete="name" required minlength="2" maxlength="80"' })}
 ${field("senderPhone", "No. WhatsApp pengirim", { value: v.senderPhone, error: errors.senderPhone, type: "tel", attrs: ' inputmode="tel" autocomplete="tel" required maxlength="20" pattern="[0-9+\\s\\-().]{9,20}" data-msg-invalid="Masukkan nomor HP Indonesia, contoh 0812-3456-7890."' })}
-${field("senderStore", "Nama toko (opsional)", { value: v.senderStore, hint: "Untuk dropshipper: nama toko yang dicetak di label.", attrs: ' maxlength="60"' })}</div>
+${s.outlet.dropship ? field("senderStore", "Nama toko (opsional)", { value: v.senderStore, hint: "Nama toko yang dicetak di label. Kasir memastikannya saat paket ditimbang.", attrs: ' maxlength="60"' }) : ""}</div>
 <div><h3>Penerima</h3>
 ${field("recipientName", "Nama penerima", { value: v.recipientName, error: errors.recipientName, attrs: ' required minlength="2" maxlength="80"' })}
 ${field("recipientPhone", "No. HP penerima", { value: v.recipientPhone, error: errors.recipientPhone, type: "tel", attrs: ' inputmode="tel" required maxlength="20" pattern="[0-9+\\s\\-().]{9,20}" data-msg-invalid="Masukkan nomor HP Indonesia, contoh 0857-1234-5678."' })}

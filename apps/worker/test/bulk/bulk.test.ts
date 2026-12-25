@@ -137,6 +137,31 @@ describe("Paket Massal", () => {
     expect(await pending()).toBe(0)
   })
 
+  it("a passing outage of the COD fee leaves the row waiting; a refusal or a missing fee marks only that row (PRICE-06)", async () => {
+    const t = await checkoutGerai("massalputus")
+    const line = (n: number, cod: number) => `Penerima ${n},08130000000${n},Jl. Mawar No. ${n},"Dago, Coblong, Kota Bandung",40135,Baju,1000,,,,${cod},,`
+    const batch = async () => ((await (await post("/bulk", t.cookie, { senderId: t.sender, csv: [CSV.split("\r\n")[0]!, line(1, 100_000), line(2, 200_000)].join("\r\n"), fileName: "cod.csv", serviceCode: "JT", codFeeMode: "sender_bears_fee" })).json()) as { data: { id: string } }).data.id
+    const states = async (id: string) => (await view(t.cookie, id)).rows.map((r) => r.state)
+    // J&T at Rp 12.500: the first row asks for Rp 112.500, the second for Rp 212.500.
+    const first = (q: URLSearchParams) => q.get("COD_AMOUNT") === "112500"
+    for (const status of [500, 429]) {
+      mockFaults.estimateAnswer = (q) => (first(q) ? { status, body: { success: false, message: "later" } } : undefined)
+      const id = await batch()
+      expect(await checkBatch(env, t.tenantId, id), String(status)).toEqual({ more: true, checked: 0 })
+      expect((await states(id))[0]).toBe("pending")
+      delete mockFaults.estimateAnswer
+      expect(await checkBatch(env, t.tenantId, id)).toEqual({ more: false, checked: 2 })
+      expect(await states(id)).toEqual(["ready", "ready"])
+    }
+    for (const answer of [{ status: 400, body: { success: false, message: "bad" } }, { status: 200, body: { success: true, data: { JT: { unsupported: false, price: 12_500 } } } }]) {
+      mockFaults.estimateAnswer = (q) => (first(q) ? answer : undefined)
+      const id = await batch()
+      expect(await checkBatch(env, t.tenantId, id), String(answer.status)).toEqual({ more: false, checked: 2 })
+      expect(await states(id)).toEqual(["needs_fix", "ready"])
+      expect((await view(t.cookie, id)).rows[0]!.errors).toEqual(["Biaya COD tidak bisa dihitung saat ini"])
+    }
+  })
+
   it("a queued batch of a suspended gerai issues nothing and marks no row; the screen's nudge resumes it once active (TASK-770)", { timeout: 20_000 }, async () => {
     const t = await checkoutGerai("massalbeku")
     const id = await seedBatch(t)

@@ -57,6 +57,8 @@ export const mockFaults: {
   readBack?: "timeout"
   /** Every estimate fails while set. */
   estimate?: "error"
+  /** Answers an estimate by its query (a refusal, a 5xx, a row without `codFee`); undefined = the normal answer. */
+  estimateAnswer?: (q: URLSearchParams) => { status: number; body: unknown } | undefined
   /** `GET /order` for these order ids times out (every call while set). */
   readBackFailFor?: Set<string>
   /** `GET /order` for these order ids shows them still unpaid (a lagging provider view) while set. */
@@ -556,6 +558,8 @@ export const mockFetch: typeof fetch = async (input, init) => {
     // (a step function, so fee-inclusive modes reach a fixed point in two or three passes, as on Mengantar);
     // `mockCodFeeUnstable` makes every call return a different fee.
     if (mockFaults.estimate) return json(500, { success: false, message: "estimate unavailable" })
+    const answer = mockFaults.estimateAnswer?.(url.searchParams)
+    if (answer) return json(answer.status, answer.body)
     const weight = Math.max(1, Math.ceil(Number(url.searchParams.get("weight") ?? "1")))
     const cod = url.searchParams.get("COD_AMOUNT")
     const codAmount = cod === null ? null : Number(cod)

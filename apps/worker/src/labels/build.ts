@@ -1,7 +1,7 @@
 // Builds `LabelData` from an issued shipment's immutable snapshots (TASK-306, visual 04): masking is already resolved
 // in `mask_snapshot_json`, amounts come from the shipment projection, and the last receipt gives the payment line.
 import type { LabelData } from "@gx/thermal-print"
-import { volumetricWeightGram } from "@gx/domain/weight"
+import { billedGram, volumetricWeightGram } from "@gx/domain/weight"
 
 type Row = Record<string, SqlStorageValue>
 const courierNames: Record<string, string> = { JNE: "JNE", SiCepat: "SiCepat", Sap: "SAP Express", iDexpress: "iDexpress", JT: "J&T Express", lion: "Lion Parcel", anteraja: "Anteraja", pos: "Pos Indonesia", spx: "SPX Express" }
@@ -94,7 +94,8 @@ export function labelDataFrom(s: Row, opts: { quote: Row | null; lastPayment: Ro
     isCargo,
     isDangerousGoods,
     actualWeightGram: Number(s.actual_weight_gram ?? 1000),
-    billableWeightGram: Number(s.billable_weight_gram ?? 1000),
+    // `Tagih` is the weight the order was made with, not the raw one (PRICE-03).
+    billableWeightGram: billedGram({ provider_weight_kg_text: opts.quote?.provider_weight_kg_text, billable_weight_gram: Number(s.billable_weight_gram ?? 1000) }),
     dims,
     volumetric,
     insuranceIdr: (s.insurance_fee_idr as number | null) ?? null,

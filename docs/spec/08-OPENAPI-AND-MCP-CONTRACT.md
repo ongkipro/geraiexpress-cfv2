@@ -153,6 +153,13 @@ also a tool argument. All tool inputs are strict (`additionalProperties: false`)
 ### 4.2 Public Outlet Mini-Site MCP (`https://<gerai-slug>.geraimitra.com/mcp`)
 Exposes 5 strictly public, tenant-scoped tools: `get_gerai_outlet_info`, `search_areas`, `quote_public_shipping_rates` (`weight_gram` default `1000`), `create_public_prebooking_inv`, and `track_public_shipment_privacy_safe` (initials-only PII truncation enforced).
 
+- `quote_public_shipping_rates` also takes `length_cm`, `width_cm`, `height_cm` (whole cm, 1–300, all three or none) and
+  `service_class` (`regular` | `cargo`, default `regular`). An unknown argument is refused, never ignored. Each rate
+  carries `billed_weight_gram`; `counter_service_fee_idr` is the gerai's own counter fee (`null` when off), which the
+  rates do not contain, and `note` says so. Prices equal the mini-site and the counter; cost and margin are never sent.
+- `create_public_prebooking_inv` keeps `sender_store` only while the gerai offers `Dropship Toko`; otherwise the store is
+  not stored and the answer carries `note`.
+
 ---
 
 > **Implementation note (TASK-504, 2026-11-16):** both servers are stateless Streamable HTTP (POST JSON-RPC → JSON

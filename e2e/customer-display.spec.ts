@@ -30,7 +30,11 @@ test("Layar Pelanggan: pasangkan HP tanpa login → rincian & QRIS → terima ka
   await expect(page.getByText("Gagal mengunggah gambar QRIS. Periksa koneksi lalu coba lagi.")).toBeVisible()
   await expect(page.getByText(/Failed to fetch|TypeError|NetworkError/)).toHaveCount(0)
   await page.unroute("**/api/app/media?purpose=qris")
-  await page.getByLabel("Pilih gambar QRIS").setInputFiles({ name: "qris.png", mimeType: "image/png", buffer: PNG_1PX })
+  const [saved] = await Promise.all([
+    page.waitForRequest((r) => r.url().endsWith("/api/app/settings/qris") && r.method() === "POST"),
+    page.getByLabel("Pilih gambar QRIS").setInputFiles({ name: "qris.png", mimeType: "image/png", buffer: PNG_1PX }),
+  ])
+  const qrisId = (saved.postDataJSON() as { mediaId: string }).mediaId
   await expect(page.getByText("QRIS sudah terpasang.")).toBeVisible()
 
   // Pair from /kasir.
@@ -125,6 +129,15 @@ test("Layar Pelanggan: pasangkan HP tanpa login → rincian & QRIS → terima ka
   screen = await openScreen(nextUrl)
   await expect(screen.getByText("Rincian pembayaran")).toBeVisible()
   await expect(screen.locator("[data-total]")).toHaveText("Rp 12.500")
+
+  // WORDS-04: with no QRIS image the display sends the customer to the code on the counter.
+  expect((await api.post(`${APP}/api/app/settings/qris`, { headers: h, data: { mediaId: null } })).status()).toBe(200)
+  await screen.reload()
+  await expect(screen.getByText("Pindai kode QRIS gerai di meja kasir.")).toBeVisible()
+  await screen.screenshot({ path: info.outputPath("tanpa-qris.png"), fullPage: true })
+  expect((await api.post(`${APP}/api/app/settings/qris`, { headers: h, data: { mediaId: qrisId } })).status()).toBe(200)
+  await screen.reload()
+  await expect(screen.getByRole("img", { name: "QRIS gerai" })).toBeVisible()
 
   // Checkout in cash: the display thanks the customer with INV, change and the tracking QR.
   await page.getByRole("list", { name: "Pilihan pengirim" }).getByRole("button", { name: /Ibu Siti Nisa/ }).click()

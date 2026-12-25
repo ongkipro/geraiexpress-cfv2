@@ -5,9 +5,9 @@ import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { resetMock } from "../../src/mengantar/mock"
+import { mockFaults, mockUnsupported, resetMock } from "../../src/mengantar/mock"
 import { recordProviderObservation } from "../../src/do/gerai-vault/status"
-import { checkoutGerai, post, DEST, ORIGIN } from "../dispatch/helpers"
+import { checkoutGerai, post, readyInv, DEST, ORIGIN } from "../dispatch/helpers"
 import { appGet } from "../webhooks/helpers"
 
 beforeEach(() => {
@@ -28,7 +28,140 @@ const postForm = (url: string, body: Record<string, string>) => exports.default.
 
 const DRAFT = { cod: "0", senderName: "Ibu Siti Nisa", senderPhone: "081234567890", senderStore: "Toko Hijab Nisa", recipientName: "Rina Kartika", recipientPhone: "085799998821", recipientId: DEST, recipientLabel: "Tebet Barat, Tebet, Jakarta Selatan, DKI Jakarta", recipientStreet: "Jl. Tebet Barat No. 14 RT 02", content: "Pakaian", weight: "1000", "cf-turnstile-response": "ok" }
 
+/** Both masking switches on, with the store label offered (SITE-03): off for a new gerai. */
+async function offerStoreLabel(t: { tenantId: string; cookie: string }) {
+  await env.DB.prepare("UPDATE tenants SET masking_enabled = 1 WHERE id = ?").bind(t.tenantId).run()
+  expect((await post("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "standar_gerai" })).status).toBe(200)
+}
+const OK = { "cf-turnstile-response": "ok" }
+/** `courier service name → price` of a result page. */
+const pricesOf = (h: string) => Object.fromEntries([...h.matchAll(/<img src="\/couriers\/([a-z]+)\.svg"[^>]*><\/span><span class="rn">([^<]+)<[\s\S]*?<span class="num">Rp ([\d.]+)</g)].map((m) => [m[2]!, Number(m[3]!.replace(/\./g, ""))]))
+
 describe("mini-site", () => {
+  it("PRICE-01: `15.000` gram is 15 kg on both forms, `1.500` kg is 1,5 kg", async () => {
+    const t = await site("msberat")
+    const ask = async (weight: string, unit: string) => {
+      const r = await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight, unit, ...OK })
+      expect(r.status, `${weight} ${unit}`).toBe(200)
+      const h = await r.text()
+      return { prices: pricesOf(h), link: /&amp;weight=(\d+)"/.exec(h)![1] }
+    }
+    const plain = await ask("15000", "g")
+    expect(plain).toMatchObject({ prices: { "J&amp;T Express": 187_500 }, link: "15000" })
+    expect(await ask("15.000", "g")).toEqual(plain)
+    expect((await ask("1.500", "kg")).link).toBe("1500")
+    expect((await ask("1000,5", "g")).link).toBe("1001")
+    // Without the browser's pattern check the pre-booking reads the same rule.
+    const r = await postForm(`${t.base}/kirim`, { ...DRAFT, weight: "15.000" })
+    expect(r.status).toBe(303)
+    expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ w: number }>("SELECT weight_gram AS w FROM minisite_drafts").one().w)).toBe(15_000)
+  })
+
+  it("PRICE-02 and PRICE-03: every courier the counter sells is listed at its price, with the billed weight and the goods-value note", async () => {
+    const t = await site("mslengkap")
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE tenant_outlets SET latitude = -6.9, longitude = 107.6 WHERE is_default = 1"))
+    const ask = async (b: Record<string, string>) => (await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", ...OK, ...b })).text()
+    const counter = async (b: Record<string, unknown>) => ((await (await post("/quotes", t.cookie, { destinationAreaId: DEST, mode: "none", weightGram: 1000, ...b })).json()) as { data: { cards: Array<{ serviceCode: string; name: string; available: boolean; unavailableReason: string | null; publishShippingIdr: number; serviceClass: string }> } }).data.cards
+    const h = await ask({})
+    const sold = (await counter({ declaredValueIdr: 750_000 })).filter((c) => c.available && c.serviceClass === "regular")
+    expect(Object.values(pricesOf(h)).sort()).toEqual(sold.map((c) => c.publishShippingIdr).sort())
+    for (const k of ["anteraja", "pos", "spx"]) {
+      expect(h).toContain(`<span class="clogo"><img src="/couriers/${k}.svg"`)
+      expect((await counter({})).find((c) => c.serviceCode === k)).toMatchObject({ available: false, unavailableReason: "Isi Nilai Barang minimal Rp1.000 untuk kurir ini." })
+    }
+    expect(h).toContain("Anteraja, Pos Indonesia, dan SPX meminta nilai barang saat paket didaftarkan di kasir.")
+    // Nothing about weight when no rounding raised it.
+    expect(h).not.toContain("dihitung 1 kg")
+    expect(await ask({ weight: "500" })).toContain("dihitung 1 kg")
+    const box = await ask({ weight: "1200", lengthCm: "30", widthCm: "20", heightCm: "15" })
+    expect(box).toContain("dihitung 2 kg")
+    expect(box).not.toContain("dihitung 1,5 kg")
+    // Only the ones shown are named; above 50 kg none of the three is.
+    mockUnsupported.add("spx")
+    expect(await ask({})).toContain("Anteraja dan Pos Indonesia meminta nilai barang")
+    const heavy = await ask({ weight: "51", unit: "kg" })
+    expect(heavy).not.toContain("meminta nilai barang")
+    expect(heavy).toContain("Rp ")
+  })
+
+  it("PRICE-06: an unread courier is never called unserved, on the page and in the public MCP", async () => {
+    const t = await site("mstarifputus")
+    // JNE (divisor 4000) goes at 2 kg and the others at 1 kg, so this parcel needs two estimates.
+    const page = async () => { const r = await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", lengthCm: "30", widthCm: "20", heightCm: "12", ...OK }); return { status: r.status, h: await r.text() } }
+    const mcp = async () => ((await (await exports.default.fetch(`${t.base}/mcp`, { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "cf-connecting-ip": "192.0.2.77" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "quote_public_shipping_rates", arguments: { destination_area_id: DEST, weight_gram: 1000, length_cm: 30, width_cm: 20, height_cm: 12 } } }) })).json()) as { result: { isError: boolean; structuredContent: unknown } }).result
+    const whole = await page()
+    expect(whole.h).toContain('class="best">Termurah')
+    expect(whole.h).not.toContain("belum bisa diambil")
+    mockFaults.estimateAnswer = (q) => (q.get("weight") === "2" ? { status: 500, body: { success: false, message: "down" } } : undefined)
+    const part = await page()
+    expect(part.status).toBe(200)
+    expect(part.h).toContain("Sebagian tarif ekspedisi belum bisa diambil. Coba lagi sebentar lagi untuk melihat semuanya.")
+    expect(part.h).not.toContain('class="best"')
+    expect(await mcp()).toMatchObject({ isError: false, structuredContent: { note: expect.stringContaining("Sebagian tarif ekspedisi belum bisa diambil.") } })
+    for (const k of ["SiCepat", "SAP", "iDexpress", "JT", "JTEco", "lion", "anteraja", "pos", "spx"]) mockUnsupported.add(k)
+    const none = await page()
+    expect(none.status).toBe(422)
+    expect(none.h).toContain("Mengantar sedang tidak bisa dihubungi. Coba lagi sebentar lagi.")
+    expect(none.h).not.toContain("Belum ada ekspedisi yang melayani")
+    expect(await mcp()).toMatchObject({ isError: true, structuredContent: { error: { code: "PROVIDER_UNAVAILABLE" } } })
+    delete mockFaults.estimateAnswer
+    mockUnsupported.add("JNE")
+    expect((await page()).h).toContain("Belum ada ekspedisi yang melayani rute ini dari gerai.")
+  })
+
+  it("SITE-04: the hint names the gerai's own counter fee, or only packing", async () => {
+    const t = await site("msbiaya")
+    const ask = async () => (await postForm(`${t.base}/`, { destId: DEST, destLabel: "Tebet", weight: "1000", unit: "g", ...OK })).text()
+    const off = await ask()
+    expect(off).toContain("Belum termasuk packing bila dipilih.")
+    expect(off).not.toContain("biaya layanan loket")
+    const save = (serviceFeeEnabled: boolean) => post("/settings/packing", t.cookie, { items: [{ name: "Kardus", priceIdr: 7777, active: true }], serviceFeeEnabled, serviceFeeIdr: 2000 })
+    expect((await save(true)).status).toBe(200)
+    const on = await ask()
+    expect(on).toContain("Belum termasuk biaya layanan loket Rp 2.000 per paket dan packing bila dipilih.")
+    // The row keeps the courier's public price; no cost, margin or packing catalogue reaches the page.
+    expect(pricesOf(on)).toEqual(pricesOf(off))
+    for (const x of ["Rp 10.000", "Kardus", "7.777"]) expect(on, x).not.toContain(x)
+    expect((await save(false)).status).toBe(200)
+    expect(await ask()).not.toContain("biaya layanan loket")
+  })
+
+  it("SITE-03: the store name is asked and stored only while the gerai can print it", async () => {
+    const t = await site("mstoko")
+    const stored = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ s: string | null }>("SELECT sender_store AS s FROM minisite_drafts ORDER BY created_at, rowid").toArray().map((r) => r.s))
+    const page = async () => (await get(`${t.base}/kirim`)).text()
+    expect(await page()).not.toMatch(/senderStore|Nama toko/)
+    // An old open page still posts it.
+    expect((await postForm(`${t.base}/kirim`, DRAFT)).status).toBe(303)
+    expect(await stored()).toEqual([null])
+    await offerStoreLabel(t)
+    expect(await page()).toContain("Nama toko yang dicetak di label. Kasir memastikannya saat paket ditimbang.")
+    expect((await postForm(`${t.base}/kirim`, DRAFT)).status).toBe(303)
+    expect(await stored()).toEqual([null, "Toko Hijab Nisa"])
+    // Either switch off hides it again.
+    await env.DB.prepare("UPDATE tenants SET masking_enabled = 0 WHERE id = ?").bind(t.tenantId).run()
+    expect(await page()).not.toContain("senderStore")
+  })
+
+  it("WORDS-03: a return is on its way to the gerai, in the status and in the history, also for a store sender", async () => {
+    const t = await site("msretur")
+    const slug = await readyInv(t)
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    const at = Date.now()
+    const seen = (mapped: "rts_in_transit" | "provider_returned", n: number) => runInDurableObject(t.vault, (_i, st) => recordProviderObservation(st.storage.sql, { slug, eventKey: `${mapped}-${n}`, source: "webhook", rawCategory: mapped, mapped, eventAt: at + n * 60_000, eventAtText: null }, at + n * 60_000))
+    const track = async () => (await get(`${t.base}/lacak?q=${slug}`)).text()
+    await seen("rts_in_transit", 1)
+    expect(await track()).toContain('<p class="st">Dalam perjalanan kembali ke gerai</p>')
+    await seen("provider_returned", 2)
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET mask_preset = 'dropship_toko' WHERE slug = ?", slug))
+    const h = await track()
+    expect(h).toContain('<p class="st">Kurir melaporkan paket sudah kembali ke gerai</p>')
+    expect(h).toContain('<span class="rn">Dalam perjalanan kembali ke gerai</span>')
+    expect(h).toContain('<span class="rn">Kurir melaporkan paket sudah kembali ke gerai</span>')
+    expect(h).not.toContain("Dikembalikan ke pengirim")
+    expect(h).not.toContain("msretur</h1>")
+  })
+
   it("home renders the outlet; quote shows publish prices only; Turnstile required; no cookies", async () => {
     const t = await site("msongkir")
     const home = await get(`${t.base}/`)
@@ -74,6 +207,7 @@ describe("mini-site", () => {
 
   it("QR pre-booking: 48 h draft → card with QR → counter claim keeps the INV → issue → anonymous tracking has 0 PII", async () => {
     const t = await site("msqr")
+    await offerStoreLabel(t)
     const bad = await postForm(`${t.base}/kirim`, { ...DRAFT, recipientPhone: "12" })
     expect(bad.status).toBe(422)
     expect(await bad.text()).toContain("Nomor HP penerima tidak valid.")

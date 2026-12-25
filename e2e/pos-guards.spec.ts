@@ -121,7 +121,7 @@ for (const paid of [false, true]) {
 
 // TARIF-04: the other two pickup refusals of the issue are the courier's too, and say so before and after the payment.
 for (const [code, message, paid] of [
-  ["NO_PICKUP_SLOT", "Belum ada jadwal jemput yang tersedia untuk kurir ini. Coba lagi nanti atau pilih Antar ke Agen.", false],
+  ["NO_PICKUP_SLOT", "SPX belum membuka jadwal jemput. Coba lagi nanti atau pilih ekspedisi lain. Pemilik bisa memilih Antar ke agen di Pengaturan › Ekspedisi Aktif.", false],
   ["PICKUP_PINPOINT_REQUIRED", "Penjemputan Pos Indonesia butuh titik koordinat gerai. Isi Latitude dan Longitude di Pengaturan › Profil Gerai.", true],
 ] as const) {
   test(`issue refused with ${code}, ${paid ? "after the payment" : "nothing collected"}`, async ({ page }) => {
@@ -138,7 +138,8 @@ for (const [code, message, paid] of [
       await expect(alert).toContainText("Pembayaran sudah tercatat, jangan ditagih lagi.")
       expect(quotes).toBe(0)
     } else {
-      await expect(alert).toContainText("Pilih ekspedisi lain.")
+      // Said once: the server text for a closed schedule already names the choice.
+      expect((await alert.innerText()).match(/pilih ekspedisi lain/gi)).toHaveLength(1)
       await expect(primary(page)).toHaveCount(0)
       expect(quotes).toBe(1)
     }

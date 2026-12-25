@@ -26,7 +26,6 @@ Designed for neighborhood WhatsApp groups, shopfront QR banners, and local onlin
 ├──────────────────────────────────────────────────────────────────────────────────────────────────┤
 │  KENAPA KIRIM PAKET DI GERAI BERKAH JAYA?                                                        │
 │  ✓ Banyak pilihan ekspedisi Reguler, Cargo & COD dari satu meja kasir.                           │
-│  ✓ Cocok untuk Olshop & Dropshipper: kirim atas nama toko Anda sendiri, dijemput kurir tiap sore.│
 │  ✓ Isi data dari rumah lewat menu di atas — sampai toko tinggal timbang & tempel resi 15 detik!  │
 ├──────────────────────────────────────────────────────────────────────────────────────────────────┤
 │  Didukung jaringan resmi GeraiExpress                                     Kebijakan Privasi ↗    │

@@ -3,7 +3,8 @@
 // street, COD amount, item or POD; the 4-digit recipient-phone gate unlocks the delivery name + note.
 import { normalizeSlug } from "@gx/domain/slug"
 import { cleanText, normalizePhone08, validStreet } from "@gx/domain/contacts"
-import type { MaskPreset } from "@gx/domain/masking"
+import { offeredPresets, type MaskPreset } from "@gx/domain/masking"
+import { readSettings } from "../masking"
 
 export const DRAFT_TTL_MS = 48 * 3600_000
 export const UNLOCK_MAX_WRONG = 5
@@ -28,9 +29,14 @@ const LOGO_TYPES = "('image/png','image/jpeg','image/webp')"
  * The mini-site page shell (DEC-247 §2.2): the public profile plus the outlet pin and whether a servable logo exists.
  * `logoVersion` (a prefix of the media id) only busts caches of `/logo`; the media id itself never leaves the object.
  */
-export type PublicShell = Omit<PublicProfile, "logoMediaId"> & { latitude: number | null; longitude: number | null; logoVersion: string | null }
+export type PublicShell = Omit<PublicProfile, "logoMediaId"> & { latitude: number | null; longitude: number | null; logoVersion: string | null
+  /** The counter can print `atas nama toko` now (both masking switches on and the preset enabled). */
+  dropship: boolean
+  /** The gerai's own counter fee per parcel; null when it asks none. */
+  counterFeeIdr: number | null
+}
 
-export function publicShell(sql: SqlStorage, tenantId: string): PublicShell | null {
+export function publicShell(sql: SqlStorage, tenantId: string, maskingEnabled: boolean): PublicShell | null {
   const o = sql
     .exec<{ name: string; whatsapp: string | null; opening_hours: string | null; street_address: string | null; subdistrict_name: string | null; latitude: number | null; longitude: number | null; logo_id: string | null }>(
       `SELECT o.name, o.whatsapp, o.opening_hours, o.street_address, o.subdistrict_name, o.latitude, o.longitude, m.id AS logo_id
@@ -39,7 +45,10 @@ export function publicShell(sql: SqlStorage, tenantId: string): PublicShell | nu
       tenantId,
     )
     .toArray()[0]
-  return o ? { name: o.name, whatsapp: o.whatsapp, openingHours: o.opening_hours, address: o.street_address, area: o.subdistrict_name, latitude: o.latitude, longitude: o.longitude, logoVersion: o.logo_id ? o.logo_id.slice(0, 8) : null } : null
+  if (!o) return null
+  const fee = sql.exec<{ fee: number }>("SELECT counter_service_fee_default_idr AS fee FROM tenant_settings WHERE counter_service_fee_enabled = 1 AND counter_service_fee_default_idr > 0 LIMIT 1").toArray()[0]
+  const dropship = offeredPresets(readSettings(sql, { maskingEnabled, dailyQuota: null })).includes("dropship_toko")
+  return { name: o.name, whatsapp: o.whatsapp, openingHours: o.opening_hours, address: o.street_address, area: o.subdistrict_name, latitude: o.latitude, longitude: o.longitude, logoVersion: o.logo_id ? o.logo_id.slice(0, 8) : null, dropship, counterFeeIdr: fee?.fee ?? null }
 }
 
 /** The outlet's own logo for the public `/logo` route: only a `logo`-purpose image of this tenant, else null. */
@@ -149,8 +158,8 @@ const STATUS_LABEL: Record<string, string> = {
   handed_to_courier: "Sudah diserahkan ke kurir",
   in_transit: "Dalam perjalanan",
   undelivery_hold: "Gagal diantar, menunggu instruksi",
-  rts_in_transit: "Dikembalikan ke pengirim",
-  provider_returned: "Dikembalikan ke pengirim",
+  rts_in_transit: "Dalam perjalanan kembali ke gerai",
+  provider_returned: "Kurir melaporkan paket sudah kembali ke gerai",
   rts_at_gerai: "Kembali di gerai",
   rts_returned_to_sender: "Sudah diambil pengirim",
   delivered: "Terkirim",

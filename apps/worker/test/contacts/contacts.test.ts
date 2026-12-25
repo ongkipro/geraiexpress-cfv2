@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { phoneHmac } from "../../src/admin/monitor"
 import { d1UpsertStatement } from "../../src/do/gerai-vault/core/outbox"
+import { mockCreated } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { appUser } from "../onboarding/helpers"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
@@ -168,5 +169,19 @@ describe("Contact shipment history, live counts, pagination & INV Mengantar sync
     }).data
     expect(listRes).toMatchObject({ page: 1, pageSize: 20, total: 1, totalPages: 1 })
     expect(listRes.items[0]!.slug).toBe(slug)
+  })
+})
+
+describe("sync notes (WORDS-08)", () => {
+  it("nothing new and a key being replaced are said without developer words", async () => {
+    const t = await checkoutGerai("catatansinkron")
+    const slug = await readyInv(t)
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    const sync = async () => ((await (await appPost(`/shipments/${slug}/sync`, t.cookie, {})).json()) as { data: { synced: boolean; note?: string } }).data
+    for (const o of mockCreated.values()) o.history.length = 0
+    await sync()
+    expect(await sync()).toMatchObject({ synced: true, note: "Belum ada kabar baru dari ekspedisi di Mengantar." })
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE mengantar_connections SET rotation_state = 'in_flight'"))
+    expect(await sync()).toMatchObject({ synced: false, note: "Koneksi Mengantar belum aktif atau kunci Mengantar sedang diganti." })
   })
 })
