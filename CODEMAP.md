@@ -57,7 +57,7 @@ infra/partner-relay/*
 | `*` | 14 |
 | `apps/*` | 3 |
 | `apps/worker/src/*` | 34 |
-| `apps/worker/src/do/gerai-vault/*` | 25 |
+| `apps/worker/src/do/gerai-vault/*` | 29 |
 | `apps/web-app/src/*` | 11 |
 | `apps/web-app/src/routes/*` | 16 |
 | `apps/web-app/src/routes/kasir/*` | 10 |
@@ -188,6 +188,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 ### `GeraiVaultDO` — `apps/worker/src/do/gerai-vault`
 
 - [apps/worker/src/do/gerai-vault/index.ts](apps/worker/src/do/gerai-vault/index.ts): the RPC surface, and the owner of multi-step flows: dispatch, cancel (`cancelShipment`), pay held orders, finance sync, status polling, alarm timers. Feature folders are mostly synchronous SQL helpers the RPCs run inside `transactionSync`; `credentials/rotation.ts` runs in the Worker, and parts of `tickets` and `returns` are async.
+- [apps/worker/src/do/gerai-vault/types.ts](apps/worker/src/do/gerai-vault/types.ts): what the RPC methods take and return.
 - [apps/worker/src/do/gerai-vault/stub.ts](apps/worker/src/do/gerai-vault/stub.ts): the only way to address a tenant object; `tenantId` comes from a verified host or session, never a request body.
 - [apps/worker/src/do/gerai-vault/core](apps/worker/src/do/gerai-vault/core): explicit `migrate(target)` (never in the constructor), `schema_version` row, one transaction per step; outbox to D1 `shipment_index`, `recipient_risk_index` and `tenant_daily_stats`.
 - [apps/worker/src/do/gerai-vault/connection.ts](apps/worker/src/do/gerai-vault/connection.ts): seller key and webhook secret stored AES-256-GCM-encrypted; plaintext leaves only to the server-side SDK call.
@@ -208,6 +209,9 @@ One line per question an engineer or agent asks most, pointing at its owner.
 - [apps/worker/src/do/gerai-vault/shift](apps/worker/src/do/gerai-vault/shift): cash drawer shifts (open, live totals, close with a cash variance) and sender COD payout; money counts in the shift where its receipt was written.
 - [apps/worker/src/do/gerai-vault/contacts](apps/worker/src/do/gerai-vault/contacts): sender and recipient contacts, with validation shared by every entry point.
 - [apps/worker/src/do/gerai-vault/masking](apps/worker/src/do/gerai-vault/masking): masking settings; platform kill-switch and daily quota come from D1 and are consumed in the same transaction.
+- [apps/worker/src/do/gerai-vault/notifications](apps/worker/src/do/gerai-vault/notifications): the workspace bell: add, list and mark read.
+- [apps/worker/src/do/gerai-vault/health](apps/worker/src/do/gerai-vault/health): counts for the status page and the operator checks.
+- [apps/worker/src/do/gerai-vault/printing](apps/worker/src/do/gerai-vault/printing): label data, the print record and the list of printable INVs.
 - [apps/worker/src/do/gerai-vault/minisite](apps/worker/src/do/gerai-vault/minisite): mini-site data projected inside the object: public tracking carries initials and district + city; the full recipient name only for a delivered INV after the 4-digit phone gate (5 wrong → 15 min lock).
 - [apps/worker/src/do/gerai-vault/customer-display](apps/worker/src/do/gerai-vault/customer-display): Layar Pelanggan pairings: only SHA-256(token) stored, one live pairing per member, dies with its shift.
 - [apps/worker/src/do/gerai-vault/settings](apps/worker/src/do/gerai-vault/settings): settings forms with Indonesian field errors; NPWP encrypted.

@@ -89,7 +89,7 @@ A closed endpoint answers `404`. All are `POST /api/app/dev/*` unless a full pat
 
 | Endpoint | Open when |
 |---|---|
-| `seed-tenant`, `notify` | `GX_ENV = local` |
+| `seed-tenant` | `GX_ENV = local` |
 | `mock-invoices`, `provider-status` | `GX_ENV = local` and the mock Mengantar origin |
 | `ticket-reply` | not production, and the mock Mengantar origin |
 | `simulate-status` | everywhere except production, so it is live on staging (Mengantar sandbox, gerai owner only) |
