@@ -257,9 +257,11 @@ describe("hold, continued", () => {
   it("names the snapshot before it is written, so one from a hold that failed is deleted in time too", async () => {
     const t = await checkoutGerai("plhyatim")
     const admin = await superAdmin("yatim@pulih.test")
-    const o = (i: GeraiVaultDO) => i as unknown as { verifyExport: unknown }
+    const o = (i: GeraiVaultDO) => i as unknown as { verifyExport?: unknown }
     await runInDurableObject(t.vault, (i: GeraiVaultDO) => void (o(i).verifyExport = async () => false))
     expect(await restoreCall(admin, "plhyatim", "hold")).toMatchObject({ status: 409, error: { code: "SNAPSHOT_UNVERIFIED" } })
+    // The daily export reads its file back the same way.
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => void delete o(i).verifyExport)
     const row = (await openRestore(env.DB, t.tenantId))!
     const key = restoreSnapshotKey(t.tenantId, row.id)
     expect(row).toMatchObject({ state: "holding", snapshot_checksum: null })
