@@ -84,46 +84,93 @@ tenant B's record).
   `c603faca`, hosted `ci.yml` `45802206472` green, SEO 11/11 0 fail 0 warn, `cx/gpt-6.2-sol` R4 APPROVE in
   `docs/review/panduan/`).
 
-## Agent-ready (handoff 2026-12-24, in this order)
+## Done 2026-12-25 (wave TASK-765 to TASK-814; built and checked locally, in no environment yet)
 
-Follow `docs/WORKFLOW.md` §2. Line numbers are as of `345cd93`; search the symbol when they moved.
+Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290 onwards.
 
-- **TASK-764 (scheduled production probes really run, DEC-288, R1) — OPEN:** `.github/workflows/probes-production.yml`
-  (cron `13,43 * * * *`) is active, but had 0 runs at 2026-12-24 13:22 UTC, about an hour after it reached `main`.
-  Done when: `gh run list --workflow probes-production.yml` shows a green `schedule` run. If none appears, find out why;
-  a manual `workflow_dispatch` proves the script, not the schedule.
-- **TASK-765 (`/panduan` registration screenshots, DEC-282, R0) — OPEN:** `apps/web-app/public/panduan/daftar-*.webp` were
-  last committed 2026-12-09, before Masuk and Daftar became two pages (2026-12-20). Recapture desktop and phone with
-  synthetic data. Done when: each image matches the current `/daftar` step and its text on `/panduan`.
-- **TASK-766 (areas without pickup for couriers other than SiCepat, R4) — OPEN, research first:** the quote card shows
-  drop-off for any courier with `unsupportedPickup` (`pricing/quote/service.ts:124`), but the issue path switches to
-  `dropOff` only for SiCepat (`do/gerai-vault/index.ts:1805`), so SPX still books a pickup. Read the current Mengantar
-  create-order docs: which couriers accept `dropOff`? Done when: a worker test in `test/dispatch` proves that the booked
-  type equals what the card said, or, if the docs do not settle it, the question is under `Owner decisions`.
-- **TASK-767 (`exceptions.test.ts` CI flake, R1) — OPEN:** the claim-expiry part (from line 147) sets a deadline one
-  second ahead and depends on a real alarm. That is a suspect, not a proven cause. Done when: the cause is shown by a
-  failing repeat, and 20 repeats pass under load without weaker assertions.
-- **TASK-768 (audit record for a proof reprint, R2) — OPEN:** `POST /print` with `part: "proof"` is not counted as a label
-  print (`api/app.ts:1145`). Check whether it leaves any audit row; if not, add one with actor and INV, without personal
-  data. Done when: a worker test finds that row and the label print count stays the same.
-- **TASK-769 (`TASKS.md` over its 50 KB limit, R0) — DONE 2026-12-25:** TASK-716 to TASK-762 moved verbatim to the archive.
+- **TASK-765 (`/panduan` screenshots, R0):** recaptured for the current screens (`9b22c020`).
+- **TASK-766 (areas without pickup, DEC-298, R4):** such a courier is not sold unless the gerai chose `Antar ke agen` (`5c54ba23`, `c2b00df1`).
+- **TASK-767 (`exceptions.test.ts` flake, R1):** the outbox is delivered before the claim alarm check (`efd8b4cb`, `a65a188d`).
+- **TASK-768 (proof reprint audit, R2):** one audit row with actor and INV (`3709e771`).
+- **TASK-770 (suspended gerai stops spending, DEC-291, R4):** `832152a4`, `52728b47`, `e07191cb`.
+- **TASK-771 (Deposit Reseller removed, DEC-292, R3):** `076cacd8`.
+- **TASK-772 (gerai bears a higher price after payment, DEC-293, R3):** `b4b690e0`, `3d827427`.
+- **TASK-773 (retention of emails, invitations, devices, DEC-294, R3, control 0028):** `1ca3180d`.
+- **TASK-774 (second bucket with media and exports, DEC-295, R3):** `8286c82f`, `8cfbe511`.
+- **TASK-776 (restore of a real gerai, DEC-297, R4, control 0029):** `8fae99c2`, `f75d16e7`, `59681625`; off in production.
+- **TASK-777 (weight appeal guidance, DEC-299, R2):** `5c344781`, `260fc17c`.
+- **TASK-778 (Keuangan period, CSV, Aktivitas Anggota, DEC-300, R3):** `8d2293d5`, `26ea8c25`.
+- **TASK-779 (counter helpers, R2):** recent-INV note, first-shipment checklist, proof by WhatsApp, new help guides (`b6d126d1`, `1328d026`, `3704e914`, `b2e1c56e`).
+- **TASK-780 (cause of a missing resi and Mengantar balance, DEC-301, R4):** `5d2e18e3`.
+- **TASK-781 (Partner integration gaps, R4):** keys, webhook and registration (`735ec163`).
+- **TASK-782 (queues, cron, telemetry, API idempotency, R3):** `a7333256`, `e6d4be73`, `89a27c7a`, `c5270dfa`.
+- **TASK-783 (API v1 and MCP audit, R3):** exact requests, documented answers, tracking-only keys (`eec4d415`, `33cd51ea`, `91c6cc02`).
+- **TASK-784 (accounts and custom domains audit, R3):** one active gerai per account, safe release of a moved domain (`4755ac85`, `2daba486`, `793424c5`).
+- **TASK-785 (tickets lead claims, R3):** prepared claims, photo reduction, claims follow their ticket (`a7da20c9`, `9e712a37`).
+- **TASK-786 (handover, returns, courier cancellations, R3):** `5ed15c68`, `bf1501a1`, `edcd1c6e`.
+- **TASK-787 (documented create and cancel refusals, R4):** each names its cause; one create at a time per courier where Mengantar requires it (`f5d87e73`, `fd01aaf7`).
+- **TASK-788 (claim windows and reported losses, DEC-306, R3):** `ded01fcb`, `ca555e5e`, `ad58c03e`.
+- **TASK-789 (weight advisory, R2, control 0030):** non-blocking notice above the regular limit (`9b851940`, `51a0f2db`).
+- **TASK-790 (erase a contact's personal data, DEC-309, R4):** `aa1f071b`, `03719a36`.
+- **TASK-791 (console: discounts, directory, ticket sync, R3):** `0d67e38d`, `81e7f719`.
+- **TASK-792 (console: alerts, Mengantar health, email release, audit detail, DEC-312, R3):** `223d1472`.
+- **TASK-793 (sign-in by email code, forgot password, Masuk and Daftar apart, DEC-303, DEC-304, R4, control 0031):** `79198d35`, `f92a5b6c`, `697647ab`, `2aab17cb`.
+- **TASK-794 (account entry hardening, DEC-305, R4):** `43467f89`; the customer display code followed in TASK-806.
+- **TASK-795 (batch turns, restricted seller, restore guards, DEC-307, R4):** `08f5d233`.
+- **TASK-796 (streamed tenant backups, DEC-308, R4):** `0db13e33`.
+- **TASK-797 (next pickup, preferred hour, return address, receiver score, DEC-311, R4, tenant 0028):** `57990790`.
+- **TASK-798 (reserve rules, COD owed to senders, payouts, reprint log, DEC-310, R3):** `d2952265`.
+- **TASK-799 (Draf QR list, Beranda figures equal their lists, literal search, R3):** `1a42cc46`.
+- **TASK-800 (visual rounds 1 to 3B, DEC-UI-01 to 07 as drafts, R2):** `4880922a`, `3be9aae8`, `010699a9`, `2aab17cb`.
+- **TASK-801 (price and quote audit, DEC-317, R3):** billed weight, unread rates, medals, sizes and public prices match the counter (`c6fe0a17`, `d2e01a08`, `4f96d9ec`).
+- **TASK-802 (undo a handover, return received elsewhere, ticket without an answer, a later pickup slot, DEC-316, R4, tenant 0029):** `4b9c36a2`, `bb80344f`, `1644f689`.
+- **TASK-803 (review repairs: dispatch, R4):** first round `5c603a8d` to `c71e58f5`; third round <<PAGAR2>>.
+- **TASK-804 (review repairs: claims and finance, R3):** first round `5df899d0` to `28336fd1`; third round <<LABA2>>.
+- **TASK-805 (review repairs: hostnames, erasure, restore, DEC-318, R4):** `0c3e8612` to `818daa47`.
+- **TASK-806 (customer display code in no request address, SEC-A02, R3):** `ba8fe15c`, `deff34f0`.
+- **TASK-808 (lost Paket Massal steps resume, alert `bulk_batch_stuck`, DEC-320, R3):** `c7adf234`, `09e471bf`.
+- **TASK-809 (visual rounds 4 and 5: the console, then Kasir, Kiriman, Pickup, Kendala, Retur, Paket Massal and Mini-Site, R2):** `8cb1a0d2`, <<UI5>>.
+- **TASK-811 (Laba Kas and Saldo Aman after a return, DEC-310, R3):** `3044cfeb`, `710ce2fd`, `a3dab410`.
+- **TASK-812 (password for a new API key, DEC-319, R3):** `198ad26b`.
+- **TASK-813 (review repairs: account entry, DEC-321, R4):** `4664db51`, `de8011bf`, `2d23d208`, `b7bed60f`.
+- **TASK-814 (review repairs: masked-sender search, pickup address and slot, risk counts after a phone edit, R4):** merge `0cba1e47`.
+
+## Agent-ready
+
+- **TASK-764 (scheduled production probes really run, DEC-288, R1) — OPEN:** done when `gh run list --workflow
+  probes-production.yml --event schedule` shows a green run. GitHub starts these schedules rarely or late; the workflow
+  stays because it is the only check from outside Cloudflare.
+- **TASK-775 (external prober Worker, DEC-296, R2) — BUILT, NOT DEPLOYED:** `infra/prober`, `pnpm deploy:prober` from
+  `main`. Done when: the first run logs six `probe.check` events with outcome `ok`, and the `FORCE_FAIL` drill sends one
+  failure and one recovery message (`docs/runbooks/production-zones.md` §3.1). The messages need `ALERT_WEBHOOK_URL`.
+- **TASK-807 (staging proof of this wave, R4) — OPEN, right after the staging deploy:** (1) sign-in on `app.` and
+  `owner.`, one mini-site form and one custom-domain form with the real Turnstile key; (2) one export run until
+  `complete` is true and `failed` is empty; (3) one restore drill per snapshot format
+  (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
+- **TASK-810 (naming remainder, R1) — OPEN:** one name `Situs Gerai` for the mini-site in every screen and guide (WORDS-14).
+- **TASK-815 (origin area of a quote, R3) — OPEN, small:** when the owner moves the outlet to another area while a quote
+  is still valid, the parcel leaves from the new area at the price of the old one. Done when: the issue refuses such a
+  quote before counter money or an order exists, with a test.
+- **Structure backlog, no user effect:** split of large vault modules, lazy routes, tenant-side retention.
 
 ### Owner decisions (do not build before an answer)
 
-- Who bears the difference when a paid INV can only be issued at a new price (DEC-285; today: void and record again).
-- Restore procedure for a real gerai (R4). Today `restoreBackup` accepts only an empty `drill-*` object.
-- A backup for uploaded media, for example a second bucket. Today there is none (`docs/runbooks/backups-and-restore.md`).
-- Should a queued Paket Massal stop when its gerai is suspended? `bulk/service.ts` `consumeBulkBatch` reads no tenant
-  status and no contract covers it. Suggested: stop, and leave the rows unissued.
-- Retention for `invitations`, `known_devices` and `email_outbox` (`cron/prune/index.ts` keeps them on purpose).
-- `Deposit Reseller` as a payment method: keep in the specs or drop. Discount edits on phones: visual 07 and DEC-244 differ.
-- Counter scale or packing photo for weight disputes: build or remove from the specs.
+- Tickets and claims keep working for a restricted seller (DEC-307): confirm.
+- A new password containing `mengantar`, an ordinary verb, is refused (DEC-305): confirm.
+- An approved claim refund is not added back to Laba Kas, so a lost parcel with a paid claim still shows the loss: add it?
+- `Kontak › Pengirim › Riwayat` lists a sender's masked INVs to staff: accepted today (ADR-0005 treats the contact book as
+  no reveal); close it?
+- A TXT proof is asked only for a contested domain. Asking everybody closes the last gap and costs each owner one step.
+- How long media stays in the backup bucket (DEC-295).
 
 ### Owner actions (an agent cannot do these)
 
-- TASK-604 courier pilot with real parcels, one real ticket round-trip, and one real cancel.
+- TASK-604: courier pilot with real parcels, one real ticket round-trip, one real cancel.
 - `ALERT_WEBHOOK_URL` (TASK-602) and the repository secret `PROBES_ALERT_WEBHOOK_URL`.
-- With Mengantar: the partner webhook secrets, and why one gerai's first order was refused five times (`STATUS.md` › Next 3).
+- With Mengantar: the partner webhook secrets; why one gerai's first order was refused five times; access to the
+  regular-discount and courier-performance figures.
+- Production needs the private bucket `geraiexpress-media-backup-production` with its locks before the deploy, and
+  `TENANT_RESTORE` stays `off` until a staging drill passes.
 
 ## Open
 
