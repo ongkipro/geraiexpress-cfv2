@@ -44,7 +44,7 @@ const GUIDES: Guide[] = [
       "Buka Pengaturan › Mengantar lalu tekan Buka Mengantar, kemudian masuk memakai email akun Mengantar yang Anda daftarkan.",
       "Bila akun dibuat otomatis oleh GeraiExpress dan belum punya kata sandi, tekan Lupa Password di Mengantar untuk membuat kata sandi.",
       "Isi saldo Mengantar melalui menu Saldo / Top-up agar kiriman Non-COD langsung terbit resi otomatis.",
-      "Status kiriman sudah diperbarui otomatis setiap jam (dan bisa ditarik kapan saja lewat tombol Sinkronkan Status di detail INV). Webhook real-time bersifat opsional bila fitur itu sudah aktif di akun Mengantar Anda.",
+      "Status kiriman diperbarui otomatis (dan bisa ditarik kapan saja lewat tombol Sinkronkan Status di detail INV). Webhook real-time bersifat opsional bila fitur itu sudah aktif di akun Mengantar Anda.",
     ],
     link: { to: "/pengaturan/mengantar", label: "Buka Pengaturan Mengantar", ownerOnly: true },
   },

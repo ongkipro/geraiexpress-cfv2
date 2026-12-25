@@ -525,7 +525,7 @@ const STEPS: Step[] = [
   {
     label: "Profil &amp; Printer",
     title: "Atur titik jemput, printer &amp; akun kasir",
-    text: "Status paket sudah tersinkron otomatis setiap jam dari Mengantar tanpa perlu pengaturan rumit. Anda tinggal memastikan pin titik jemput toko, memilih ukuran kertas printer, dan mengundang akun kasir. <a href=\"/panduan#persiapan\">Lihat panduan bergambar →</a>",
+    text: "Status paket diperbarui otomatis dari Mengantar tanpa perlu pengaturan rumit. Anda tinggal memastikan pin titik jemput toko, memilih ukuran kertas printer, dan mengundang akun kasir. <a href=\"/panduan#persiapan\">Lihat panduan bergambar →</a>",
     who: "Pemilik gerai",
     mitra: "Menentukan pin lokasi toko, memilih format label 100 mm atau roll 58 mm, dan mengundang kasir.",
     sistem: "Menghubungkan akun seller Mengantar dan memperbarui status kiriman secara otomatis.",
@@ -1075,7 +1075,7 @@ export function renderPrivasi(l: Legal | null, app: string): string {
 <li>Undangan kasir: ${months(YEAR_MS)} bulan setelah kedaluwarsa.</li>
 <li>Perangkat dikenal: ${months(YEAR_MS)} bulan setelah terakhir dipakai.</li>
 <li>Cadangan harian data gerai: ${BACKUP_KEEP_DAYS} hari.</li>
-<li>Isian Kirim dari Rumah yang tidak diproses di loket: dihapus setelah masa berlaku kode QR-nya (${DRAFT_TTL_MS / 3_600_000} jam) lewat.</li>
+<li>Isian Kirim dari Rumah yang tidak diproses di loket: berlaku ${DRAFT_TTL_MS / 3_600_000} jam, lalu dihapus saat sistem memeriksa status kiriman gerai berikutnya.</li>
 <li>Data kiriman, kontak pengirim dan penerima, serta fotonya: disimpan selama gerai memakai layanan; belum ada penghapusan otomatis.</li>
 </ul>
 </div></section>

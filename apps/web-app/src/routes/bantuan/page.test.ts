@@ -30,6 +30,7 @@ describe("help texts say what the product does", () => {
   it("Bantuan: the three healthy Mengantar states, the owner's void, the drop-off agent", () => {
     const h = text(BantuanPage)
     expect(h).toContain("Pastikan status di Pengaturan › Mengantar menunjukkan Status otomatis aktif, Webhook aktif, atau Sinkron otomatis aktif, lalu isi saldo Mengantar untuk kiriman Non-COD.")
+    expect(h).not.toContain("setiap jam")
     expect(h).toContain("Membatalkan pembayaran, atau kiriman yang sudah dibayar, dilakukan pemilik gerai.")
     expect(h).toContain("Diantar Sendiri ke Agen")
     expect(h).toContain("Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.")

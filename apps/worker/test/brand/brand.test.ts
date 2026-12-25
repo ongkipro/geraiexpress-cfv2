@@ -166,7 +166,7 @@ describe("brand site states facts (SITE-07, SITE-09, WORDS-05, FACTS-10)", () =>
     expect(h).toContain("Undangan kasir: 12 bulan setelah kedaluwarsa.")
     expect(h).toContain("Perangkat dikenal: 12 bulan setelah terakhir dipakai.")
     expect(h).toContain(`Cadangan harian data gerai: ${BACKUP_KEEP_DAYS} hari.`)
-    expect(h).toContain(`masa berlaku kode QR-nya (${DRAFT_TTL_MS / 3_600_000} jam)`)
+    expect(h).toContain(`berlaku ${DRAFT_TTL_MS / 3_600_000} jam, lalu dihapus saat sistem memeriksa status kiriman gerai berikutnya.`)
     expect(h).toContain("disimpan selama gerai memakai layanan; belum ada penghapusan otomatis.")
   })
 
@@ -174,6 +174,11 @@ describe("brand site states facts (SITE-07, SITE-09, WORDS-05, FACTS-10)", () =>
     expect(LAST4_NOTE).toBe("Setelah paket terkirim, nama penerima dapat dibuka dengan 4 angka terakhir nomor HP penerima. Nomor HP, alamat, dan nilai COD tidak pernah ditampilkan.")
     for (const p of ["/tanya-jawab", "/privasi", "/hubungi-kami", "/panduan"]) expect(await text(p), p).toContain(LAST4_NOTE)
     for (const p of PAGES) expect(await text(p), p).not.toMatch(/Rincian lengkap|[Rr]incian penerima/)
+  })
+
+  it("no page promises an hourly status: with a healthy webhook the check behind it runs once a day", async () => {
+    for (const p of PAGES) expect(await text(p), p).not.toMatch(/setiap jam/i)
+    expect(await text("/cara-kerja")).toContain("Status paket diperbarui otomatis dari Mengantar")
   })
 
   it("no page promises a rack, calls Kode Ambil a PIN, or offers insurance", async () => {
