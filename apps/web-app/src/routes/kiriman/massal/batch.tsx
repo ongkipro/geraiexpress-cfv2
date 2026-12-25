@@ -33,6 +33,7 @@ export function BatchPage() {
   const [loadedBatch, setLoadedBatch] = useState<string | null>(null)
   const [errState, setErrState] = useState<{ batch: string; msg: string } | null>(null)
   const [tabChoice, setTabChoice] = useState<"ready" | "fix" | null>(null)
+  const [editing, setEditing] = useState<number | null>(null)
   const gen = useRef(0)
   const load = useCallback(() => {
     const mine = ++gen.current
@@ -72,6 +73,7 @@ export function BatchPage() {
   if (!v || loadedBatch !== batch) return <div><PageTitle title="Paket Massal" /><LoadingState label="Memuat Paket Massal" /></div>
   const ready = v.rows.filter((r) => r.state === "ready")
   const fix = v.rows.filter((r) => r.state === "needs_fix" || r.state === "pending")
+  const leftOut = v.rows.filter((r) => r.state === "needs_fix")
   const created = v.rows.filter((r) => r.state === "created")
   const editable = ["draft", "checking", "ready"].includes(v.batch.state)
   const activeTab = tabChoice ?? (fix.length && !ready.length ? "fix" : "ready")
@@ -85,13 +87,16 @@ export function BatchPage() {
             <TabsTrigger value="ready">Siap ({ready.length})</TabsTrigger>
             <TabsTrigger value="fix">Perlu Diperbaiki ({fix.length})</TabsTrigger>
           </TabsList>
-          <TabsContent value="ready"><ReadyList rows={ready} owner={owner} /></TabsContent>
+          <TabsContent value="ready"><ReadyList batch={batch} rows={ready} owner={owner} editing={editing} onEdit={setEditing} onChange={updateView} /></TabsContent>
           <TabsContent value="fix"><FixList batch={batch} rows={fix} onChange={updateView} /></TabsContent>
         </Tabs>
       ) : (
-        <CreatedList rows={created} running={v.batch.state === "dispatching"} />
+        <>
+          <CreatedList rows={created} running={v.batch.state === "dispatching"} />
+          {created.length && leftOut.length ? <LeftOutList rows={leftOut} /> : null}
+        </>
       )}
-      {editable ? <CreateBar batch={batch} n={ready.length} marked={ready.filter(isMarked).length} pendingRows={v.rows.some((r) => r.state === "pending")} onDone={setV} advice={<BalanceAdvice owner={owner} sufficient={v.balance?.balance_sufficient} balance={v.balance} debitIdr={v.balance?.estimated_debit_idr} />} /> : null}
+      {editable ? <CreateBar batch={batch} n={ready.length} marked={ready.filter(isMarked).length} leftOut={leftOut.length} editing={ready.some((r) => r.row_no === editing) ? editing : null} onFail={load} pendingRows={v.rows.some((r) => r.state === "pending")} onDone={setV} advice={<BalanceAdvice owner={owner} sufficient={v.balance?.balance_sufficient} balance={v.balance} debitIdr={v.balance?.estimated_debit_idr} />} /> : null}
       {!editable && v.batch.state !== "cancelled" ? <AfterCreate v={v} reload={load} /> : null}
     </div>
   )
@@ -129,15 +134,38 @@ function Totals({ v, owner }: { v: BulkView; owner: boolean }) {
 const isMarked = (r: BulkRow) => r.recent_slug != null || r.same_as_row != null
 const RowNote = ({ r }: { r: BulkRow }) => (isMarked(r) ? <RecentInvNote slug={r.recent_slug}>{r.same_as_row != null ? <span>Penerima sama dengan baris #{r.same_as_row}.</span> : null}</RecentInvNote> : null)
 
-function ReadyList({ rows, owner }: { rows: BulkRow[]; owner: boolean }) {
+function ReadyList({ batch, rows, owner, editing, onEdit, onChange }: { batch: string; rows: BulkRow[]; owner: boolean; editing: number | null; onEdit: (rowNo: number | null) => void; onChange: (v: BulkView) => void }) {
+  const [removing, setRemoving] = useState<number | null>(null)
+  const [failed, setFailed] = useState<{ rowNo: number; text: string } | null>(null)
+  async function remove(rowNo: number) {
+    if (removing !== null) return
+    setRemoving(rowNo)
+    setFailed(null)
+    try {
+      onChange(await api<BulkView>(`/bulk/${batch}/rows/${rowNo}`, { body: { remove: true } }))
+      if (editing === rowNo) onEdit(null)
+    } catch (e) {
+      setFailed({ rowNo, text: e instanceof ApiError ? e.body.message : "Gagal menghapus baris." })
+    } finally {
+      setRemoving(null)
+    }
+  }
+  // One row is edited at a time: an unsaved change is never lost by opening another row, nor created at its old price.
+  const open = rows.some((r) => r.row_no === editing) ? editing : null
   if (!rows.length) return <p className="py-4 text-base md:text-sm text-muted-foreground">Belum ada baris yang siap.</p>
   return (
     <ItemList>
       {rows.map((r) => (
         <li key={r.row_no} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm">
           <span><span className="text-muted-foreground tabular-nums">#{r.row_no}</span> <span className="font-medium">{r.recipient_name}</span> · {r.area_label}</span>
-          <span className="tabular-nums">{(r.weight_gram ?? 0).toLocaleString("id-ID")} g{r.cod_goods_idr ? ` · COD ${rp(r.cod_collection_total_idr ?? 0)}` : ""} · <span className="font-medium">{rp(r.counter_due_idr ?? 0)}</span>{owner && r.estimated_margin_idr != null ? <span className="text-muted-foreground"> · laba {rp(r.estimated_margin_idr)}</span> : null}</span>
+          <span className="tabular-nums lg:ml-auto">{(r.weight_gram ?? 0).toLocaleString("id-ID")} g{r.cod_goods_idr ? ` · COD ${rp(r.cod_collection_total_idr ?? 0)}` : ""} · <span className="font-medium">{rp(r.counter_due_idr ?? 0)}</span>{owner && r.estimated_margin_idr != null ? <span className="text-muted-foreground"> · laba {rp(r.estimated_margin_idr)}</span> : null}</span>
+          <div className="flex flex-wrap gap-2 max-lg:basis-full">
+            <Button variant="outline" aria-expanded={open === r.row_no} disabled={open !== null && open !== r.row_no} onClick={() => onEdit(open === r.row_no ? null : r.row_no)}>{open === r.row_no ? "Batal ubah" : "Ubah"}<span className="sr-only"> baris {r.row_no}</span></Button>
+            <ConfirmButton variant="ghost" disabled={removing !== null} confirmLabel={`Ya, hapus baris ${r.row_no}`} onConfirm={() => void remove(r.row_no)}>{removing === r.row_no ? "Menghapus…" : "Hapus"}<span className="sr-only"> baris {r.row_no}</span></ConfirmButton>
+          </div>
           {isMarked(r) ? <div className="basis-full"><RowNote r={r} /></div> : null}
+          {failed?.rowNo === r.row_no ? <p role="alert" className="basis-full text-danger">{failed.text}</p> : null}
+          {open === r.row_no ? <FixRow batch={batch} r={r} inline onChange={(next) => { onEdit(null); onChange(next) }} /> : null}
         </li>
       ))}
     </ItemList>
@@ -153,12 +181,19 @@ function FixList({ batch, rows, onChange }: { batch: string; rows: BulkRow[]; on
   )
 }
 
-function FixRow({ batch, r, onChange }: { batch: string; r: BulkRow; onChange: (v: BulkView) => void }) {
+/** `inline`: the form inside a ready row, whose line already shows the name, the note and `Hapus`. */
+function FixRow({ batch, r, inline = false, onChange }: { batch: string; r: BulkRow; inline?: boolean; onChange: (v: BulkView) => void }) {
   const [cells, setCells] = useState<Record<string, string>>(r.raw)
-  const [area, setArea] = useState<Area | null>(null)
+  // A known area stays with the row: matched again from its text it could turn ambiguous.
+  const [area, setArea] = useState<Area | null>(r.area_id ? { id: r.area_id, label: r.area_label ?? r.area_text ?? "", postalCode: r.raw.postalCode || null } : null)
   const [msg, setMsg] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const set = (k: string, val: string) => setCells((c) => ({ ...c, [k]: val }))
+  // The chosen area is also the row's `Kecamatan/Kota` text; without it a row whose cell was empty stays invalid.
+  const pickArea = (a: Area | null) => {
+    setArea(a)
+    setCells((c) => ({ ...c, areaText: a?.label.slice(0, 120) ?? "", postalCode: a?.postalCode ?? "" }))
+  }
   async function save(remove = false) {
     if (pending) return
     setPending(true)
@@ -172,10 +207,11 @@ function FixRow({ batch, r, onChange }: { batch: string; r: BulkRow; onChange: (
     }
   }
   if (r.state === "pending") return <li className="px-4 py-3 text-base md:text-sm text-muted-foreground">#{r.row_no} {r.recipient_name ?? r.raw.name} · sedang diperiksa…</li>
+  const Box = inline ? "div" : "li"
   return (
-    <li className="flex flex-col gap-3 p-4">
-      <p className="text-base md:text-sm"><span className="text-muted-foreground tabular-nums">#{r.row_no}</span> <span className="font-medium">{r.recipient_name ?? (r.raw.name || "Tanpa nama")}</span></p>
-      <RowNote r={r} />
+    <Box className={inline ? "flex basis-full flex-col gap-3 pt-2" : "flex flex-col gap-3 p-4"}>
+      {inline ? null : <p className="text-base md:text-sm"><span className="text-muted-foreground tabular-nums">#{r.row_no}</span> <span className="font-medium">{r.recipient_name ?? (r.raw.name || "Tanpa nama")}</span></p>}
+      {inline ? null : <RowNote r={r} />}
       <ul className="flex flex-col gap-1">
         {r.errors.map((e) => <li key={e} className="border-l-4 border-danger pl-3 text-base md:text-sm font-medium text-danger">{e}</li>)}
       </ul>
@@ -188,13 +224,16 @@ function FixRow({ batch, r, onChange }: { batch: string; r: BulkRow; onChange: (
             value={area?.id ?? null}
             onValueChange={(id) => {
               const c = r.candidates.find((x) => x.id === id)
-              if (c) setArea({ id: c.id, label: c.label, postalCode: null })
+              if (c) {
+                setArea({ id: c.id, label: c.label, postalCode: null })
+                set("areaText", c.label.slice(0, 120))
+              }
             }}
             choices={r.candidates.map((c) => ({ value: c.id, label: c.label }))}
           />
         </fieldset>
-      ) : r.errors.some((e) => e.startsWith("Kecamatan")) ? (
-        <AreaPicker label="Cari kecamatan tujuan" value={area} onChange={setArea} />
+      ) : r.area_id || r.errors.some((e) => e.startsWith("Kecamatan")) ? (
+        <AreaPicker label="Cari kecamatan tujuan" value={area} onChange={pickArea} />
       ) : null}
       <div className="grid gap-3 md:grid-cols-3">
         <Field><FieldLabel htmlFor={`fn${r.row_no}`}>Nama penerima</FieldLabel><Input id={`fn${r.row_no}`} maxLength={80} value={cells.name ?? ""} onChange={(e) => set("name", e.target.value)} /></Field>
@@ -203,18 +242,24 @@ function FixRow({ batch, r, onChange }: { batch: string; r: BulkRow; onChange: (
         <Field className="md:col-span-3"><FieldLabel htmlFor={`fa${r.row_no}`}>Alamat</FieldLabel><Textarea id={`fa${r.row_no}`} rows={3} className="min-h-[5.5rem]" maxLength={200} value={cells.street ?? ""} onChange={(e) => set("street", e.target.value)} /></Field>
         <Field><FieldLabel htmlFor={`fb${r.row_no}`}>Berat (gram)</FieldLabel><Input id={`fb${r.row_no}`} inputMode="numeric" maxLength={6} className="tabular-nums" value={cells.weightGram ?? ""} onChange={(e) => set("weightGram", sanitizeDigits(e.target.value, 6))} /></Field>
         <Field><FieldLabel htmlFor={`fc${r.row_no}`}>COD (Rp)</FieldLabel><Input id={`fc${r.row_no}`} inputMode="numeric" maxLength={9} className="tabular-nums" value={cells.codIdr ?? ""} onChange={(e) => set("codIdr", sanitizeDigits(e.target.value, 9))} /></Field>
+        <Field><FieldLabel htmlFor={`fv${r.row_no}`}>Nilai barang (Rp)</FieldLabel><Input id={`fv${r.row_no}`} inputMode="numeric" maxLength={9} className="tabular-nums" value={cells.declaredIdr ?? ""} onChange={(e) => set("declaredIdr", sanitizeDigits(e.target.value, 9))} /></Field>
+        <div role="group" aria-label="Ukuran paket" className="grid grid-cols-3 gap-3 md:col-span-3">
+          {([["lengthCm", "Panjang (cm)"], ["widthCm", "Lebar (cm)"], ["heightCm", "Tinggi (cm)"]] as const).map(([k, label]) => (
+            <Field key={k}><FieldLabel htmlFor={`${k}${r.row_no}`}>{label}</FieldLabel><Input id={`${k}${r.row_no}`} inputMode="numeric" maxLength={3} className="tabular-nums" value={cells[k] ?? ""} onChange={(e) => set(k, sanitizeDigits(e.target.value, 3))} /></Field>
+          ))}
+        </div>
         <Field className="md:col-span-3"><FieldLabel htmlFor={`ft${r.row_no}`}>Catatan untuk kurir (opsional)</FieldLabel><Input id={`ft${r.row_no}`} maxLength={200} value={cells.note ?? ""} onChange={(e) => set("note", e.target.value)} placeholder="Maksimal 120 huruf, tanpa tautan" /></Field>
       </div>
       {msg ? <p role="alert" className="text-base md:text-sm text-danger">{msg}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button variant="outline" disabled={pending} onClick={() => save(false)}>{pending ? "Memeriksa…" : "Simpan & Periksa"}</Button>
-        <Button variant="ghost" disabled={pending} onClick={() => save(true)}>Hapus baris</Button>
+        {inline ? null : <Button variant="ghost" disabled={pending} onClick={() => save(true)}>Hapus baris</Button>}
       </div>
-    </li>
+    </Box>
   )
 }
 
-function CreateBar({ batch, n, marked, pendingRows, onDone, advice }: { batch: string; n: number; marked: number; pendingRows: boolean; onDone: (v: BulkView) => void; advice: ReactNode }) {
+function CreateBar({ batch, n, marked, leftOut, editing, pendingRows, onDone, onFail, advice }: { batch: string; n: number; marked: number; leftOut: number; editing: number | null; pendingRows: boolean; onDone: (v: BulkView) => void; onFail: () => void; advice: ReactNode }) {
   const [ack, setAck] = useState(false)
   const [msg, setMsg] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
@@ -226,6 +271,8 @@ function CreateBar({ batch, n, marked, pendingRows, onDone, advice }: { batch: s
       onDone(await api<BulkView>(`/bulk/${batch}/create`, { body: { prohibitedAck: ack } }))
     } catch (e) {
       setMsg(e instanceof ApiError ? e.body.message : "Gagal membuat kiriman.")
+      // The refusal may have sent rows back to be checked or fixed.
+      onFail()
     } finally {
       setPending(false)
     }
@@ -236,10 +283,12 @@ function CreateBar({ batch, n, marked, pendingRows, onDone, advice }: { batch: s
         Isi semua paket bukan barang terlarang
       </CheckboxField>
       {marked ? <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-base text-warn md:text-sm">{marked} dari {n} paket siap punya penerima yang sama dengan kiriman 24 jam terakhir atau baris lain. Periksa tandanya di daftar. Kalau memang paket berbeda, lanjutkan saja.</p> : null}
+      {n && leftOut ? <p role="status" className="rounded-lg bg-warn-bg px-3 py-2 text-base text-warn md:text-sm">{leftOut} baris belum diperbaiki dan tidak ikut dibuat. Setelah kiriman dibuat, baris itu hanya bisa dikirim lewat Paket Massal baru.</p> : null}
+      {editing !== null ? <p role="status" className="text-base md:text-sm text-muted-foreground">Simpan atau batalkan dulu perubahan baris {editing}.</p> : null}
       {pendingRows ? <p className="text-base md:text-sm text-muted-foreground">Masih memeriksa sebagian baris…</p> : null}
       {advice}
       {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
-      <div><Button size="lg" disabled={pending || n === 0 || !ack} onClick={create}>{pending ? "Membuat…" : `Buat ${n} Kiriman`}</Button></div>
+      <div><Button size="lg" disabled={pending || n === 0 || !ack || editing !== null} onClick={create}>{pending ? "Membuat…" : `Buat ${n} Kiriman`}</Button></div>
     </Panel>
   )
 }
@@ -283,6 +332,24 @@ function CreatedList({ rows, running }: { rows: BulkRow[]; running: boolean }) {
   )
 }
 
+/** Rows that never became an INV: the batch is closed for them, so they are named with what was wrong. */
+function LeftOutList({ rows }: { rows: BulkRow[] }) {
+  return (
+    <section aria-labelledby="baris-tertinggal" className="mt-5">
+      <h2 id="baris-tertinggal" className="text-base font-semibold text-slate-950">{rows.length} baris tidak ikut dibuat</h2>
+      <p className="mt-1 text-base text-muted-foreground md:text-sm">Perbaiki datanya, lalu masukkan baris ini saja ke <Link to="/kasir/multi" className="inline-flex min-h-11 items-center text-primary underline underline-offset-4 md:min-h-0">Paket Massal baru</Link>.</p>
+      <ItemList className="mt-2">
+        {rows.map((r) => (
+          <li key={r.row_no} className="flex flex-col gap-1 px-4 py-3 text-base md:text-sm">
+            <p><span className="text-muted-foreground tabular-nums">#{r.row_no}</span> <span className="font-medium">{r.recipient_name || "Tanpa nama"}</span>{r.recipient_phone ? <span className="tabular-nums"> · {r.recipient_phone}</span> : null}{r.area_label || r.area_text ? ` · ${r.area_label || r.area_text}` : ""}</p>
+            {r.errors.map((e) => <p key={e} className="text-danger">{e}</p>)}
+          </li>
+        ))}
+      </ItemList>
+    </section>
+  )
+}
+
 const summaryLine = (s: BulkView["summary"]) =>
   ([["Terbit", s.issued], ["Menunggu saldo", s.waiting_balance], ["Ditolak", s.rejected], ["Belum pasti", s.unknown], ["Belum dikirim", s.not_sent], ["Dibatalkan", s.cancelled]] as const)
     .filter(([label, n]) => n > 0 || label === "Terbit")
@@ -305,6 +372,7 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
   const unissued = v.rows.filter((r) => r.state === "created" && !r.awb_number && ["draft", "failed"].includes(r.dispatch_state ?? ""))
   // Mengantar refused the account: the run waits instead of failing every row (spec 09 §3.3).
   const stopped = v.batch.state === "dispatching" ? (v.rows.find((r) => r.cause === "access" && r.dispatch_attempted_at === null)?.cause_message ?? null) : null
+  const leftOut = v.rows.filter((r) => r.state === "needs_fix").length
   const paid = v.batch.counter_payment_status === "paid"
   const outstanding = v.totals.outstanding
   const cashNum = Number(cash.replace(/\D/g, ""))
@@ -363,7 +431,7 @@ function AfterCreate({ v, reload }: { v: BulkView; reload: () => void }) {
   }
   return (
     <Panel as="div" className="mt-5 flex flex-col gap-4">
-      <p className="text-base md:text-sm font-medium tabular-nums">{v.batch.state === "dispatching" ? "Menerbitkan resi… " : ""}{summaryLine(v.summary)}</p>
+      <p className="text-base md:text-sm font-medium tabular-nums">{v.batch.state === "dispatching" ? "Menerbitkan resi… " : ""}{summaryLine(v.summary)}{leftOut ? ` · Tidak ikut dibuat ${leftOut}` : ""}</p>
       {stopped ? <p role="alert" className="rounded-lg bg-danger-bg px-3 py-2 text-base font-medium text-danger md:text-sm">Penerbitan berhenti. {stopped} Paket yang belum dikirim dilanjutkan dari halaman ini setelah aksesnya pulih.</p> : null}
       {paid ? (
         <p className="text-base md:text-sm text-safe font-medium">Paket Massal sudah lunas{v.batch.change_idr ? ` · kembalian ${rp(v.batch.change_idr)}` : ""}.</p>

@@ -8,6 +8,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../../components/ui/toggle-grou
 import { api, ApiError } from "../../../lib/api"
 import { sanitizeDigits, sanitizePhone } from "../../../lib/input"
 import { LoadingState, PageTitle } from "../../../shell/states"
+import { PresetPicker, type MaskPreset } from "../../../components/masking/preset-picker"
 import { StepTitle } from "../quote-panel"
 import { PartyPicker, type Contact } from "../../kiriman/detail"
 import { SenderForm } from "../../kontak/pengirim"
@@ -39,6 +40,12 @@ export function PaketMassalPage() {
   const w = useWorkspace()
   const cfg = usePosConfig()
   const [sender, setSender] = useState<Contact | null>(null)
+  const [preset, setPreset] = useState<MaskPreset>("standar_gerai")
+  // As at the counter: another sender starts again from the gerai's default preset.
+  const pickSender = (c: Contact | null) => {
+    setPreset("standar_gerai")
+    setSender(c)
+  }
   const [services, setServices] = useState<Service[] | null>(null)
   const [service, setService] = useState("")
   const [tab, setTab] = useState<"regular" | "cargo">("regular")
@@ -68,7 +75,7 @@ export function PaketMassalPage() {
   const savedSenderIf = (gen: number, item?: Contact) => {
     if (gen !== senderModalGenRef.current) return
     closeNewSender()
-    if (item) setSender(item)
+    if (item) pickSender(item)
   }
   const svcGen = useRef(0)
   // Sol R2-4: the services may arrive after the operator already opened the Cargo tab — the default comes from the tab
@@ -167,6 +174,7 @@ export function PaketMassalPage() {
         senderId: sender?.id,
         serviceCode: service,
         codFeeMode: mode,
+        maskPreset: preset,
         ...(file
           ? { csv: file.text, fileName: file.name }
           : {
@@ -211,12 +219,18 @@ export function PaketMassalPage() {
           }
         >
           {sender ? (
+            <>
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-base md:text-sm"><span className="font-medium">{sender.display_brand_name ?? sender.true_name}</span> <span className="text-muted-foreground tabular-nums">{sender.true_phone}</span></p>
-              <Button variant="outline" onClick={() => setSender(null)}>Ganti</Button>
+              <Button variant="outline" onClick={() => pickSender(null)}>Ganti</Button>
             </div>
+            <div className="mt-4">
+              <PresetPicker key={sender.id} value={preset} onChange={setPreset} cod={mode !== "none"} reseller={sender.sender_kind === "reseller_dropship"} preview={{ sender: sender.true_name ?? "Pengirim", brand: sender.display_brand_name ?? null, outlet: w.tenant.name, recipientPhone: null }} />
+              {errors.maskPreset ? <p role="alert" className="mt-2 text-base md:text-sm text-danger">{errors.maskPreset}</p> : null}
+            </div>
+            </>
           ) : (
-            <PartyPicker kind="senders" value={sender} onPick={setSender} onCreateNew={(q) => openNewSender(q)} />
+            <PartyPicker kind="senders" value={sender} onPick={pickSender} onCreateNew={(q) => openNewSender(q)} />
           )}
           {errors.senderId ? <p role="alert" className="mt-2 text-base md:text-sm text-danger">{errors.senderId}</p> : null}
           <ContactDialog
