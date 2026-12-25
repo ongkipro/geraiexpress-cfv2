@@ -21,18 +21,13 @@ import { MoneyRuleError } from "@gx/domain/money"
 import { absorbShortfall, cashierCard, chosenCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import type { GeraiVaultDO, TicketDetailValue, TicketsOp, TicketsValue } from "../do/gerai-vault"
 import { checkAttachment, labelAuthors, parseCreate, parseReply, TICKET_COPY, TICKET_KINDS, TICKET_TABS, VIDEO_MAX_BYTES, type ListQuery as TicketListQuery, type TicketKindFilter, type TicketTab } from "../do/gerai-vault/tickets"
-import { CSV_KINDS, FINANCE_KINDS, isJenis, type Jenis } from "../do/gerai-vault/finance/lists"
-import { namedAccess, namedActivity, type ActivityMember } from "../do/gerai-vault/finance/activity"
-import { BACKLOG, STUCK_DAYS, TABS, type ListQuery, type Tab } from "../do/gerai-vault/listing"
 import { signMediaUrl } from "../media"
 import { enqueue, parseRow, parseRows } from "../bulk/service"
 import { primaryHost } from "../hostnames/service"
 import { hit } from "../auth/throttle"
-import { firstShipmentSteps } from "../status/gerai"
 import { platformHostOf } from "../host/lookup"
 import { templateCsv } from "@gx/domain/bulk"
 import { MASK_PRESETS } from "@gx/domain/masking"
-import { periodFromParams, previousOf, resolveCustom, resolvePreset, wibDay } from "@gx/domain/period"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantSlug } from "../demo/constants"
 import { assertKeyAccepted, checkKeyChangeCode, currentKeyRejected, startKeyChange } from "../onboarding/key-change"
@@ -43,13 +38,16 @@ import { mountContacts } from "./app/contacts"
 import { mountCouriers } from "./app/couriers"
 import { mountCustomDomain } from "./app/custom-domain"
 import { mountCustomerDisplay } from "./app/customer-display"
+import { mountDashboard } from "./app/dashboard"
 import { mountDev } from "./app/dev"
+import { mountFinance } from "./app/finance"
 import { mountGeraiStatus } from "./app/gerai-status"
 import { mountMedia } from "./app/media"
 import { mountMembers } from "./app/members"
 import { mountMengantarSettings } from "./app/mengantar-settings"
 import { mountOutletImages } from "./app/outlet-images"
 import { mountSettings } from "./app/settings"
+import { mountShipmentList } from "./app/shipment-list"
 
 export function guard(level: AuthLevel): MiddlewareHandler<{ Bindings: Env; Variables: Vars }> {
   return async (c, next) => {
@@ -706,158 +704,9 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="surat-jalan-${v.courier_code}.pdf"`, "cache-control": "no-store" } })
   })
 
-  // Keuangan (TASK-401, spec 09): owner only; manual sync limited to 1 per 30 s inside the tenant object. The period
-  // (TASK-1225, default 30 days, WIB) moves the profit summary, the two lists, the CSV and `Aktivitas Anggota`.
-  const financePeriod = (c: AppCtx, t: number) => askedPeriod(c, t) ?? resolvePreset("30d", t)
-  const financeKind = <K extends string>(c: AppCtx, kinds: readonly K[]): K => {
-    const kind = kinds.find((k) => k === c.req.query("kind"))
-    if (!kind) throw new AppError(422, "INVALID_KIND", "Pilih Mutasi Mengantar atau Laba per Kiriman.")
-    return kind
-  }
-  const financeJenis = (c: AppCtx): Jenis => {
-    const jenis = c.req.query("jenis") || "semua"
-    if (!isJenis(jenis)) throw new AppError(422, "INVALID_JENIS", "Jenis mutasi tidak dikenal. Pilih jenis dari daftar.")
-    return jenis
-  }
-  r("GET", "/finance", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const t = now()
-    const r = await vaultFor(c.env, m.tenantId).financeView(m.tenantId, t, financePeriod(c, t))
-    if (!r.ok) return vaultErr(r)
-    return ok(r.value)
-  })
-  r("GET", "/finance/rows", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).financeRows(m.tenantId, financeKind(c, FINANCE_KINDS), financePeriod(c, now()), Number(c.req.query("page")), financeJenis(c))
-    if (!r.ok) return vaultErr(r)
-    return ok(r.value)
-  })
-  r("GET", "/finance/payable", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).financePayable(m.tenantId, Number(c.req.query("page")))
-    if (!r.ok) return vaultErr(r)
-    return ok(r.value)
-  })
-  r("GET", "/finance/mutasi/:invoiceId", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).financeMutation(m.tenantId, c.req.param("invoiceId") ?? "", Number(c.req.query("page")))
-    if (!r.ok) return vaultErr(r)
-    if (!r.value) throw new AppError(404, "MUTATION_NOT_FOUND", "Mutasi tidak ditemukan.")
-    return ok(r.value)
-  })
-  r("GET", "/finance-export.csv", "app_owner", "none", async (c) => {
-    const m = c.get("membership")!
-    const kind = financeKind(c, CSV_KINDS)
-    const jenis = kind === "laba" ? "semua" : financeJenis(c)
-    const p = financePeriod(c, now())
-    const r = await vaultFor(c.env, m.tenantId).financeCsv(m.tenantId, kind, p, jenis)
-    if (!r.ok) return vaultErr(r)
-    const name = `${kind}-${jenis === "semua" ? "" : `${jenis}-`}${m.tenantSlug}-${p.from}-${p.to}${r.value.truncated ? "-terpotong" : ""}.csv`
-    return new Response(r.value.csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store", "x-rows": String(r.value.rows), "x-truncated": String(r.value.truncated) } })
-  })
-  const activeMembers = async (c: AppCtx) =>
-    (await c.env.DB.prepare("SELECT u.id, u.name, m.role FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND m.status = 'active'").bind(c.get("membership")!.tenantId).all<ActivityMember>()).results
-  r("GET", "/finance/activity", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const [r, members] = await Promise.all([
-      vaultFor(c.env, m.tenantId).memberActivity(m.tenantId, financePeriod(c, now()), Number(c.req.query("page"))),
-      activeMembers(c),
-    ])
-    if (!r.ok) return vaultErr(r)
-    return ok(namedActivity(r.value, members))
-  })
-  r("GET", "/finance/access-log", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const [r, members] = await Promise.all([vaultFor(c.env, m.tenantId).accessLog(m.tenantId, financePeriod(c, now()), Number(c.req.query("page"))), activeMembers(c)])
-    if (!r.ok) return vaultErr(r)
-    return ok(namedAccess(r.value, members))
-  })
-  r("POST", "/finance/discrepancies/:id/resolve", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const reason = String((await body(c)).reason ?? "").trim()
-    if (reason.length < 5 || reason.length > 200) throw new AppError(422, "REASON_REQUIRED", "Tulis alasan (5–200 huruf), misalnya sudah dicek di Mengantar.", { reason: "Tulis alasan." })
-    const r = await vaultFor(c.env, m.tenantId).resolveDiscrepancy(m.tenantId, c.req.param("id") ?? "", c.get("session").user.id, reason)
-    if (!r.ok) return vaultErr(r)
-    if (!r.value.resolved) throw new AppError(404, "NOT_FOUND", "Selisih tidak ditemukan atau sudah selesai.")
-    return ok(r.value)
-  })
-  r("POST", "/finance/sync", "app_owner", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).financeSync(m.tenantId, "manual")
-    if (!r.ok) return vaultErr(r)
-    return ok(r.value)
-  })
-
-  // Kiriman list (TASK-311, DEC-213/220): tabs with counts, search, period (default 30 days, WIB; `Belum Dibayar` and
-  // `Menunggu Saldo` default to every open INV), courier and print filters, keyset pages. Kasir rows lose cost/margin through the projection; the CSV is owner-only.
-  const listQuery = (c: AppCtx) => {
-    const t = now()
-    const asked = askedPeriod(c, t)
-    const period = asked ?? resolvePreset("30d", t)
-    const tab = (TABS as readonly string[]).includes(c.req.query("tab") ?? "") ? (c.req.query("tab") as Tab) : "semua"
-    const printed = c.req.query("cetak") === "sudah" ? "sudah" : c.req.query("cetak") === "belum" ? "belum" : "semua"
-    const courier = /^[A-Za-z&]{2,20}$/.test(c.req.query("kurir") ?? "") ? c.req.query("kurir")! : null
-    // DEC-251C `?macet=2|3|5|7`: only issued, still-moving shipments without a courier scan for that many days.
-    const macet = Number(c.req.query("macet"))
-    const stuckDays = (STUCK_DAYS as readonly number[]).includes(macet) ? (macet as (typeof STUCK_DAYS)[number]) : 0
-    const rawPage = Number(c.req.query("page"))
-    const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : null
-    const rawLimit = Number(c.req.query("limit"))
-    const limit = Number.isFinite(rawLimit) && rawLimit >= 1 ? Math.min(200, Math.floor(rawLimit)) : page ? 20 : 50
-    return { tab, q: (c.req.query("q") ?? "").slice(0, 60), fromMs: period.fromMs, toMs: period.toMs, defaultPeriod: asked === null, courier, printed, cursor: c.req.query("cursor") ?? null, page, limit, stuckDays, issuedOnly: c.req.query("terbit") === "1", phones: "staff" } satisfies ListQuery
-  }
-  r("GET", "/shipments", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).shipmentList(m.tenantId, listQuery(c))
-    if (!r.ok) return vaultErr(r)
-    return ok(projectFor(m.role, r.value))
-  })
-  r("GET", "/shipments-export.csv", "app_owner", "none", async (c) => {
-    const m = c.get("membership")!
-    const q = listQuery(c)
-    const r = await vaultFor(c.env, m.tenantId).shipmentCsv(m.tenantId, q)
-    if (!r.ok) return vaultErr(r)
-    const span = q.defaultPeriod && BACKLOG.has(q.tab) ? "semua-waktu" : `${wibDay(q.fromMs)}-${wibDay(q.toMs - 1)}`
-    return new Response(r.value.csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="kiriman-${m.tenantSlug}-${span}${r.value.truncated ? "-terpotong" : ""}.csv"`, "cache-control": "no-store", "x-rows": String(r.value.rows), "x-truncated": String(r.value.truncated) } })
-  })
-
-  // Owner Beranda until the first resi: what is ready, plus Mengantar's stored KYC outcome as information (no Partner
-  // call here). `null` when the gerai's state cannot be read — a failed read never shows as an unfinished step.
-  const firstShipmentFor = async (c: AppCtx, balanceIdr: number | null) => {
-    const m = c.get("membership")!
-    const vault = vaultFor(c.env, m.tenantId)
-    const [conn, counts, seller] = await Promise.all([
-      vault.connectionView(m.tenantId),
-      vault.statusCounts(m.tenantId),
-      c.env.DB.prepare("SELECT seller_kyc_status AS kyc FROM tenant_onboarding WHERE tenant_id = ? AND onboarding_state = 'connected'").bind(m.tenantId).first<{ kyc: string | null }>(),
-    ])
-    if (!conn.ok || !counts.ok) return null
-    return {
-      steps: firstShipmentSteps({ onboardingState: conn.value?.onboardingState ?? null, outletReady: counts.value.outletReady, hasCoordinates: counts.value.hasCoordinates, balanceIdr }),
-      kycStatus: seller?.kyc ?? null,
-    }
-  }
-
-  // Dashboard (TASK-309, PR-18, DEC-213/221): the period comes from the URL (WIB presets or `dari`/`sampai`, max 180
-  // days, default 7 days). Owner → KPIs/charts; Kasir → counter tasks only (no money; the projection strips the rest).
-  r("GET", "/dashboard", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const t = now()
-    const dari = c.req.query("dari")
-    const sampai = c.req.query("sampai")
-    if (dari && sampai) {
-      const cst = resolveCustom(dari, sampai, t)
-      if (!cst.ok) throw new AppError(422, `PERIOD_${cst.error}`, cst.message, { periode: cst.message })
-    }
-    const period = periodFromParams({ periode: c.req.query("periode"), dari, sampai }, t)
-    const r = await vaultFor(c.env, m.tenantId).dashboard(m.tenantId, { role: m.role, userId: c.get("session").user.id, period, previous: previousOf(period), today: resolvePreset("today", t) })
-    if (!r.ok) return vaultErr(r)
-    if (r.value.kind === "owner" && !r.value.data.hasIssued) {
-      const firstShipment = await firstShipmentFor(c, r.value.data.kpi.balance.synced_balance_idr)
-      return ok(projectFor(m.role, { ...r.value, period, firstShipment }))
-    }
-    return ok(projectFor(m.role, { ...r.value, period }))
-  })
+  mountFinance(r)
+  mountShipmentList(r)
+  mountDashboard(r)
 
   // Paket Massal, Riwayat Massal, Cek Resi (TASK-308, spec 03 §1.3–1.4, DEC-229). Rows are re-validated here; area
   // match + quote run in the `gx-bulk` Queue; INVs dispatch serialized inside the tenant object.
