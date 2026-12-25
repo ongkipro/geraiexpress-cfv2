@@ -46,12 +46,11 @@ export async function handleDoMigrate(request: Request, env: Env): Promise<Respo
   const report: string[] = []
   let migrated = 0
   let alreadyCurrent = 0
-  // An open restore owns its object (docs/runbooks/backups-and-restore.md): the restore and the first request after the
-  // release bring it to the current schema.
-  const skipped = (id: string) => report.push(`${id}: skipped (restore open)`)
   for (const { id, d1_version, d1_state, d1_last_error, restoring } of page) {
-    if (restoring) {
-      skipped(id)
+    // An open restore owns its object (docs/runbooks/backups-and-restore.md): the restore and the first request after the
+    // release bring it to the current schema. A dry run reports the schema all the same: `roll-forward-check` counts its lines.
+    if (restoring && !dryRun) {
+      report.push(`${id}: skipped (restore open)`)
       continue
     }
     const stub = vaultFor(env, id)
@@ -93,9 +92,10 @@ export async function handleDoMigrate(request: Request, env: Env): Promise<Respo
       error = `RPC_FAILED: ${e instanceof Error ? e.message : String(e)}`.slice(0, 300)
     }
     if (error === "TENANT_NOT_READY") {
-      // The hold came after the list above was read.
+      // The hold came after the list above was read, or D1 did not answer the object. A healthy gerai upgrades itself on
+      // its next request, so this is not a failed migration.
       await revertMigratingProgress(env, id, { version: state.version, updatedAt: migratingAt }, { version: d1_version, state: d1_state, lastError: d1_last_error })
-      skipped(id)
+      report.push(`${id}: skipped (refused by the object: on hold, or a hold cannot be ruled out)`)
       continue
     }
     if (isStaleRefusal(error)) {

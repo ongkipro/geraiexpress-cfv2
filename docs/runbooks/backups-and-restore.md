@@ -156,7 +156,8 @@ opens a new one.
 
 - Do not deploy a release that changes the tenant schema: the repair refuses an object on another schema (`NOT_READY`).
 - `pnpm do:migrate` skips a gerai with an open restore (`skipped (restore open)`); it is brought to the current schema by the
-  restore itself or by its first request after the release.
+  restore itself or by its first request after the release. `--dry-run` still reports the schema of such a gerai. A line
+  `skipped (refused by the object: …)` means the hold began during the run, or D1 did not answer the object: run it again.
 - Do not rewind D1 with Time Travel: the restore row, its undo bookmark and the hold live there.
 - The gerai's status cannot be changed in the Super Admin console (`RESTORE_OPEN`).
 - Webhooks are refused, and Mengantar may stop repeating them. The release schedules a status and invoice read instead.

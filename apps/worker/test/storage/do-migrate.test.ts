@@ -85,6 +85,30 @@ describe("do:migrate ops endpoint (TASK-103, spec 07 §6)", () => {
     expect(rows).toEqual(["f-1", "f-2", "f-3"].map((tenant_id) => ({ tenant_id, state: "ok" })))
   })
 
+  it("an object that cannot read D1 is skipped and keeps serving: only a hold it cannot rule out stopped it", async () => {
+    await seed(["h-1", "h-2"], "hold")
+    const stub = vaultFor(env, "h-1")
+    expect(await stub.migrate("h-1", TENANT_SCHEMA_VERSION - 1)).toMatchObject({ ok: true })
+    // As right after a deploy: a new object that has not looked for a hold yet, and D1 does not answer it.
+    const d1 = (up: boolean) =>
+      runInDurableObject(stub, (i) => {
+        const o = i as unknown as { env: Env; holdChecked: boolean }
+        o.env = { ...env, ...(up ? {} : { DB: { prepare: () => { throw new Error("D1 down") } } }) } as unknown as Env
+        o.holdChecked = false
+      })
+    await d1(false)
+    const pages = await walk({ batch: 1 })
+    expect(pages.at(-1)!.data.failed).toBeNull()
+    expect(pages.flatMap((p) => p.data.report)).toEqual(expect.arrayContaining(["h-1: skipped (refused by the object: on hold, or a hold cannot be ruled out)", `h-2: v0 → v${TENANT_SCHEMA_VERSION}`]))
+    expect(await env.DB.prepare("SELECT state FROM tenant_schema_versions WHERE tenant_id = 'h-1'").first()).toBeNull()
+    // Its next request brings it to the current schema; a later sweep records that.
+    expect(await status("holdh-1.geraimitra.localhost")).toBe(200)
+    expect(await stub.schemaState()).toMatchObject({ version: TENANT_SCHEMA_VERSION, state: "ok" })
+    await d1(true)
+    await walk({ batch: 50 })
+    expect(await env.DB.prepare("SELECT schema_version, state FROM tenant_schema_versions WHERE tenant_id = 'h-1'").first()).toEqual({ schema_version: TENANT_SCHEMA_VERSION, state: "ok" })
+  })
+
   it("reconciles D1 when the object is current but D1 progress was left behind", async () => {
     await seed(["r-1"], "rec")
     expect(await vaultFor(env, "r-1").migrate("r-1")).toMatchObject({ ok: true })

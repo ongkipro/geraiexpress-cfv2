@@ -464,8 +464,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!Number.isSafeInteger(target) || target < 0 || target > TENANT_MIGRATIONS.length) return { ok: false, refused: "UNKNOWN_TARGET" }
     const bound = this.tenantId()
     if (bound !== null && bound !== tenantId) return { ok: false, refused: "TENANT_MISMATCH" }
-    // On hold for a restore: empty tables here would look like a restored gerai and be released as one.
-    if (await this.onHold(tenantId)) return { ok: false, refused: "TENANT_NOT_READY" }
+    // On hold for a restore: empty tables here would look like a restored gerai and be released as one. Without D1 a
+    // hold cannot be ruled out either.
+    if (await this.onHold(tenantId).catch(() => true)) return { ok: false, refused: "TENANT_NOT_READY" }
     if (bound === null) {
       this.ctx.storage.transactionSync(() => {
         this.ctx.storage.sql.exec(IDENTITY_DDL)
