@@ -107,6 +107,9 @@ export type ListRow = {
   estimated_margin_idr: number | null
 }
 
+/** Case-insensitive `column` contains the bound term. Not LIKE: `%` and `_` stay literal, and D1/DO refuse a LIKE pattern over 50 bytes. */
+const contains = (column: string) => `instr(LOWER(${column}), LOWER(?)) > 0`
+
 function filters(q: ListQuery, now: number): { where: string; params: SqlStorageValue[] } {
   const parts: string[] = []
   const params: SqlStorageValue[] = []
@@ -128,11 +131,10 @@ function filters(q: ListQuery, now: number): { where: string; params: SqlStorage
   if (term) {
     const slug = normalizeSlug(term)
     const phone = normalizePhone08(term)
-    const like = `%${term.replace(/[%_]/g, "").toLowerCase()}%`
     parts.push(
-      `(s.slug = ? OR UPPER(s.awb_number) = ? OR LOWER(${RECIPIENT_NAME_SQL}) LIKE ? OR LOWER(${SENDER_NAME_SQL}) LIKE ? OR LOWER(COALESCE(${SENDER_BRAND_SQL}, '')) LIKE ? OR r.phone = ? OR c.true_phone = ?)`,
+      `(s.slug = ? OR UPPER(s.awb_number) = ? OR ${contains(RECIPIENT_NAME_SQL)} OR ${contains(SENDER_NAME_SQL)} OR ${contains(SENDER_BRAND_SQL)} OR r.phone = ? OR c.true_phone = ?)`,
     )
-    params.push(slug ?? "~", term.replace(/\s+/g, "").toUpperCase(), like, like, like, phone ?? "~", phone ?? "~")
+    params.push(slug ?? "~", term.replace(/\s+/g, "").toUpperCase(), term, term, term, phone ?? "~", phone ?? "~")
   }
   return { where: parts.join(" AND ") || "1 = 1", params }
 }
@@ -148,9 +150,8 @@ function bookings(q: ListQuery, now: number): { where: string; params: SqlStorag
   const term = q.q.trim()
   if (term) {
     const phone = normalizePhone08(term) ?? "~"
-    const like = `%${term.replace(/[%_]/g, "").toLowerCase()}%`
-    parts.push("(d.slug = ? OR LOWER(d.recipient_name) LIKE ? OR LOWER(d.sender_name) LIKE ? OR LOWER(COALESCE(d.sender_store, '')) LIKE ? OR d.recipient_phone = ? OR d.sender_phone = ?)")
-    params.push(normalizeSlug(term) ?? "~", like, like, like, phone, phone)
+    parts.push(`(d.slug = ? OR ${contains("d.recipient_name")} OR ${contains("d.sender_name")} OR ${contains("d.sender_store")} OR d.recipient_phone = ? OR d.sender_phone = ?)`)
+    params.push(normalizeSlug(term) ?? "~", term, term, term, phone, phone)
   }
   return { where: parts.join(" AND "), params }
 }

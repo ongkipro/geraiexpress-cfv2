@@ -238,10 +238,39 @@ describe("Kiriman list", () => {
     const unpaid = (await list(t.cookie, "?tab=belum-dibayar&terbit=1&periode=hari-ini")) as List & { total: number }
     expect(slugsOf(unpaid)).toEqual([lastNight, onTheDot].sort())
     expect(unpaid.total).toBe(kpi.unpaidCount)
+    // The Kasir figures open the same two lists, with no cost or profit in them.
+    const k = await appUser("kasir.terbit@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    const today = ((await (await appGet("/dashboard", k.cookie)).json()) as { data: { data: { today: unknown } } }).data.data.today
+    expect(today).toEqual({ shipments: 3, unpaid: 2 })
+    for (const [qs, want] of [["?terbit=1&periode=hari-ini", all], ["?tab=belum-dibayar&terbit=1&periode=hari-ini", unpaid]] as const) {
+      const seen = (await list(k.cookie, qs)) as List & { total: number }
+      expect([slugsOf(seen), seen.total]).toEqual([slugsOf(want), want.total])
+      expect(ownerOnlyKeysIn(seen)).toEqual([])
+    }
     // The CSV of that list holds the same INVs.
     expect((await appGet("/shipments-export.csv?terbit=1&periode=hari-ini", t.cookie)).headers.get("x-rows")).toBe("3")
     // Without the parameter: created today, cancelled included, last night's left out.
     expect(slugsOf(await list(t.cookie, "?periode=hari-ini"))).toEqual([a, cancelled, onTheDot, before].sort())
+  })
+
+  it("search is literal: %, _ and a long name find only the rows that hold them, in INV rows and pre-bookings", async () => {
+    const t = await checkoutGerai("listliteral")
+    const s = await issued(t, true)
+    const long = "Toko Contoh Perlengkapan Bayi dan Rumah Tangga Sejahtera 100%"
+    await set(t, "UPDATE recipient_contacts SET name = 'Rina 50%_a'")
+    await set(t, "UPDATE sender_contacts SET true_name = ?", long)
+    await set(t, `INSERT INTO minisite_drafts (slug, tenant_id, cod, sender_name, sender_phone, recipient_name, recipient_phone, recipient_area_id, recipient_street, content, weight_gram, cod_goods_idr, ip_hash, created_at, expires_at)
+                  SELECT 'zzzzzz2', tenant_id, 0, ?, '08xx-xxxx-0001', 'Budi 50%_a', '08xx-xxxx-0002', '5fc64714f8f44b34aa4cdd60', 'Jl. Contoh 1', 'Baju', 1000, 0, 'x', created_at, created_at + 172800000 FROM shipments WHERE slug = ?`, long, s)
+    const both = async (q: string) => [slugsOf(await list(t.cookie, `?q=${encodeURIComponent(q)}`)), slugsOf(await list(t.cookie, `?tab=draf-qr&q=${encodeURIComponent(q)}`))]
+    for (const q of ["%", "_", "50%_A", long.slice(0, 60)]) expect(await both(q), q).toEqual([[s], ["zzzzzz2"]])
+    await set(t, "UPDATE recipient_contacts SET name = 'Rina'")
+    await set(t, "UPDATE sender_contacts SET true_name = 'Siti'")
+    await set(t, "UPDATE minisite_drafts SET recipient_name = 'Budi', sender_name = 'Siti'")
+    for (const q of ["%", "_", "5_0", "R%a"]) expect(await both(q), q).toEqual([[], []])
   })
 
   it("MONEY-08: the CSV profit adds up to Keuangan; a cancelled or never-issued INV has empty cells, never 0", async () => {
