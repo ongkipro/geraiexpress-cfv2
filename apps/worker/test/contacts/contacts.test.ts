@@ -185,3 +185,52 @@ describe("sync notes (WORDS-08)", () => {
     expect(await sync()).toMatchObject({ synced: false, note: "Koneksi Mengantar belum aktif atau kunci Mengantar sedang diganti." })
   })
 })
+
+describe("Pulihkan (spec 05 §5.1)", () => {
+  const read = <R extends Record<string, SqlStorageValue>>(t: { vault: DurableObjectStub<GeraiVaultDO> }, q: string, ...p: SqlStorageValue[]) => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<R>(q, ...p).toArray())
+  const act = async (cookie: string, kind: string, id: string, action: string) => {
+    const r = await appPost(`/contacts/${kind}/${id}/${action}`, cookie, {})
+    const b = (await r.json()) as { data?: unknown; error?: { code: string; message: string } }
+    return { status: r.status, data: b.data, code: b.error?.code, message: b.error?.message }
+  }
+  const names = async (cookie: string, kind: string, q = "") => ((await (await appGet(`/contacts/${kind}?q=${q}`, cookie)).json()) as { data: { items: Array<{ id: string }> } }).data.items.map((x) => x.id)
+
+  it("the owner brings an archived sender and recipient back once, with one audit row; nobody else can", async () => {
+    const t = await checkoutGerai("pulihsatu")
+    const other = await checkoutGerai("pulihlain")
+    const kasir = await withCashier(t.tenantId, "kasir.pulih@contoh.test")
+    for (const [kind, id] of [["senders", t.sender], ["recipients", t.recipient]] as const) {
+      expect((await act(t.cookie, kind, id, "archive")).status).toBe(200)
+      expect(await names(t.cookie, kind)).toEqual([])
+      expect((await act(kasir.cookie, kind, id, "unarchive")).status).toBe(403)
+      expect(await act(other.cookie, kind, id, "unarchive")).toMatchObject({ status: 404, code: "CONTACT_NOT_FOUND" })
+      expect(await names(t.cookie, kind)).toEqual([])
+      expect(await act(t.cookie, kind, id, "unarchive")).toMatchObject({ status: 200, data: { unarchived: true, already: false } })
+      expect(await names(t.cookie, kind)).toEqual([id])
+      expect(await act(t.cookie, kind, id, "unarchive")).toMatchObject({ status: 200, data: { unarchived: true, already: true } })
+    }
+    const log = await read<{ actor_id: string; j: string }>(t, "SELECT actor_id, json_object('row', target_id) AS j FROM audit_logs WHERE action = 'contact.unarchive' ORDER BY at, id")
+    expect(log.map((x) => x.actor_id)).toEqual([t.userId, t.userId])
+    expect(await read(other, "SELECT 1 AS n FROM audit_logs WHERE action = 'contact.unarchive'")).toEqual([])
+  })
+
+  it("refuses an erased contact and a phone an active contact of that list has, and changes nothing", async () => {
+    const t = await checkoutGerai("pulihdua")
+    const phones = { senders: "081234567890", recipients: "085712348821" }
+    for (const [kind, id] of [["senders", t.sender], ["recipients", t.recipient]] as const) {
+      await act(t.cookie, kind, id, "archive")
+      const made = await appPost(`/contacts/${kind}`, t.cookie, { name: "Kontak Baru", phone: phones[kind], street: "Jl. Baru No. 1", areaId: AREA, areaLabel: "Dago" })
+      expect(made.status).toBe(201)
+      const fresh = ((await made.json()) as { data: { item: { id: string } } }).data.item.id
+      expect(await act(t.cookie, kind, id, "unarchive")).toMatchObject({ status: 409, code: "PHONE_IN_USE", message: expect.stringContaining("Nomor ini sudah dipakai") as string })
+      expect(await names(t.cookie, kind)).toEqual([fresh])
+      // Once the other one is archived too, the number is free again.
+      await act(t.cookie, kind, fresh, "archive")
+      expect((await act(t.cookie, kind, id, "unarchive")).status).toBe(200)
+      await act(t.cookie, kind, id, "archive")
+      expect((await act(t.cookie, kind, id, "erase")).status).toBe(200)
+      expect(await act(t.cookie, kind, id, "unarchive")).toMatchObject({ status: 409, code: "CONTACT_ERASED" })
+      expect(await names(t.cookie, kind)).toEqual([])
+    }
+  })
+})

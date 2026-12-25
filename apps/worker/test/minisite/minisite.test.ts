@@ -406,9 +406,21 @@ describe("mini-site", () => {
     const slug = /\/kirim\/([a-z0-9]{7})$/.exec(r.headers.get("location")!)![1]!
     expect((await post(`/minisite-drafts/${slug}/claim`, other.cookie, {})).status).toBe(404)
     expect((await get(`${other.base}/lacak?q=${slug}`)).status).toBe(404)
+    // The card of a code without a live record: one answer for expired, swept, another gerai's and never made.
+    const gone = async (base: string, code: string) => { const x = await get(`${base}/kirim/${code}`); return { status: x.status, robots: x.headers.get("x-robots-tag"), body: await x.text() } }
+    const never = await gone(t.base, "2345678")
+    expect(never).toMatchObject({ status: 404, robots: "noindex" })
+    expect(never.body).toContain("<h2>Kode tidak ditemukan atau sudah lewat 48 jam</h2>")
+    expect(never.body).toContain('<a class="btn pri" href="/kirim">Isi Data Lagi</a>')
+    expect(never.body).not.toContain("2345678")
+    expect((await gone(other.base, slug)).body).toBe((await gone(other.base, "2345678")).body)
+    // A malformed code stays the plain 404.
+    expect((await gone(t.base, "abc")).body).toContain("Halaman tidak ditemukan")
     await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("UPDATE minisite_drafts SET expires_at = ? WHERE slug = ?", Date.now() - 1, slug))
     expect(((await (await post(`/minisite-drafts/${slug}/claim`, t.cookie, {})).json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: "DRAFT_EXPIRED", message: "Kode QR sudah lewat 48 jam. Minta pelanggan mengisi ulang." })
+    expect(await gone(t.base, slug)).toEqual(never)
     await t.vault.pollStatus(t.tenantId, Date.now())
+    expect(await gone(t.base, slug)).toEqual(never)
     const left = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM minisite_drafts").one().n)
     expect(left).toBe(0)
     // The app session cookie is never sent to tenant hosts; API families are foreign there.

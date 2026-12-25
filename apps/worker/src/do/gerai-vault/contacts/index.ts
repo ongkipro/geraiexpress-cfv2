@@ -330,6 +330,22 @@ export function archiveContact(sql: SqlStorage, kind: "sender" | "recipient", id
   return sql.exec(`UPDATE ${table} SET is_archived = 1, updated_at = ? WHERE id = ? AND is_archived = 0 RETURNING id`, now, id).toArray().length > 0
 }
 
+export type UnarchiveResult = { ok: true; already: boolean } | { ok: false; error: { status: number; code: string; message: string } }
+
+/** Undoes `archiveContact` (`Pulihkan`), unless the contact was erased or its phone is on an active contact of the same list. */
+export function unarchiveContact(sql: SqlStorage, kind: "sender" | "recipient", id: string, now: number): UnarchiveResult {
+  const refuse = (status: number, code: string, message: string): UnarchiveResult => ({ ok: false, error: { status, code, message } })
+  const [table, column] = kind === "sender" ? (["sender_contacts", "true_phone"] as const) : (["recipient_contacts", "phone"] as const)
+  const row = sql.exec<{ phone: string; is_archived: number }>(`SELECT ${column} AS phone, is_archived FROM ${table} WHERE id = ?`, id).toArray()[0]
+  if (!row) return refuse(404, "CONTACT_NOT_FOUND", "Kontak tidak ditemukan.")
+  if (!row.phone) return refuse(409, "CONTACT_ERASED", "Data pribadi kontak ini sudah dihapus, jadi tidak bisa dipulihkan. Buat kontak baru.")
+  if (row.is_archived === 0) return { ok: true, already: true }
+  if (sql.exec(`SELECT 1 FROM ${table} WHERE ${column} = ? AND is_archived = 0 LIMIT 1`, row.phone).toArray().length)
+    return refuse(409, "PHONE_IN_USE", `Nomor ini sudah dipakai ${kind === "sender" ? "pengirim" : "penerima"} lain yang aktif. Pakai kontak itu, atau arsipkan dulu.`)
+  sql.exec(`UPDATE ${table} SET is_archived = 0, updated_at = ? WHERE id = ?`, now, id)
+  return { ok: true, already: false }
+}
+
 /** Search by name or phone (any format); newest first; `archived` lists the archived contacts instead (never erased ones); live shipment counts + numbered pagination. */
 export function searchSenders(
   sql: SqlStorage,

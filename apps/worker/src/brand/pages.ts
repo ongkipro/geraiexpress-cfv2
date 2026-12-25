@@ -601,7 +601,7 @@ ${STEPS.map((s, i) => `<article class="prow${i % 2 ? " flip" : ""}" id="langkah-
 <tr role="row"><td role="cell"><strong>Perangkat kasir</strong></td><td role="cell" data-col="Spesifikasi minimum">HP Android (Chrome terbaru) dengan internet stabil</td><td role="cell" data-col="Rekomendasi harian">Laptop atau PC layar ≥ 13 inci agar tampilan kasir 60/40 dan tabel kiriman leluasa</td></tr>
 <tr role="row"><td role="cell"><strong>Timbangan paket</strong></td><td role="cell" data-col="Spesifikasi minimum">Timbangan digital meja kapasitas 10–30 kg</td><td role="cell" data-col="Rekomendasi harian">Timbangan duduk digital 30–50 kg (ketelitian 5–10 gram) dan meteran gulung untuk paket besar</td></tr>
 <tr role="row"><td role="cell"><strong>Printer resi</strong></td><td role="cell" data-col="Spesifikasi minimum">Printer struk thermal Bluetooth 58 mm (kertas roll biasa)</td><td role="cell" data-col="Rekomendasi harian">Printer label <em>direct thermal</em> lebar 100 mm (stiker 100×150 mm, USB atau LAN)</td></tr>
-<tr role="row"><td role="cell"><strong>Pemindai kode</strong></td><td role="cell" data-col="Spesifikasi minimum">Kamera HP atau webcam bawaan browser</td><td role="cell" data-col="Rekomendasi harian">Pemindai barcode/QR 2D USB untuk mempercepat pindai QR draf dan manifest pickup</td></tr>
+<tr role="row"><td role="cell"><strong>Pemindai kode</strong></td><td role="cell" data-col="Spesifikasi minimum">Tidak wajib: nomor INV atau resi bisa diketik di aplikasi</td><td role="cell" data-col="Rekomendasi harian">Pemindai barcode/QR 2D USB atau Bluetooth untuk mempercepat pindai QR draf dan manifest pickup</td></tr>
 </tbody>
 </table></div>
 </div></section>

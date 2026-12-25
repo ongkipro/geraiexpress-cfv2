@@ -26,12 +26,13 @@ import { billedWeightGram, parseQuoteInput, publicListIncomplete, runQuote } fro
 import { CARGO_BELOW_MINIMUM, CARGO_TOO_LIGHT_MESSAGE, goodsValueNote, notIncludedNote, PUBLIC_DECLARED_VALUE_IDR, RATES_INCOMPLETE_NOTE } from "../pricing/quote/messages"
 import { medals } from "../pricing/quote/engine"
 import { activeCatalog, mergeCouriers } from "../couriers/catalog"
-import { AREA_SCRIPT, COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, initials, onTenantZone, page, rp, turnstile, TURNSTILE_SCRIPT, type Shell } from "./html"
+import { AREA_SCRIPT, COD_SCRIPT, COURIER_KEYS, COURIER_LOGOS, courierImg, district, initials, onTenantZone, page, rp, turnstile, TURNSTILE_SCRIPT, type Shell } from "./html"
 
 // `canonicalHost` = the gerai's custom domain once active and probed, else `<slug>.<zone>` (spec 11 §5 step 6).
 type Ctx = { tenantId: string; tenantSlug: string; host: string; canonicalHost?: string }
 
-const html = (body: string, status = 200, cache = "no-store") => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": cache, "x-robots-tag": status === 200 ? "all" : "noindex" } })
+/** Only production may be indexed: a staging or local copy of a gerai's site must never compete with the real one. */
+const html = (env: Env, body: string, status = 200, cache = "no-store") => new Response(body, { status, headers: { "content-type": "text/html; charset=utf-8", "cache-control": cache, "x-robots-tag": env.GX_ENV === "production" && status === 200 ? "all" : "noindex" } })
 
 /** On a gerai's own domain, the same page on its tenant-zone host (always covered by the Turnstile widget); null there. Both
  *  names come from the classified D1 host row, never from the request. */
@@ -49,23 +50,25 @@ async function preparing(env: Env, c: Ctx): Promise<Response> {
   const t = await env.DB.prepare("SELECT name FROM tenants WHERE id = ?").bind(c.tenantId).first<{ name: string }>()
   const name = e(t?.name ?? c.tenantSlug)
   return html(
+    env,
     `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Gerai ${name}</title>
 <style>body{margin:0;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#203551;display:grid;place-items:center;min-height:100vh;padding:24px;box-sizing:border-box}main{max-width:440px;text-align:center}h1{font-size:26px;margin:0 0 8px}p{color:#55657D;line-height:1.5;margin:0}</style>
 </head><body><main><h1>Gerai ${name}</h1><p>Halaman gerai ini sedang disiapkan. Silakan datang langsung ke gerai.</p></main></body></html>`,
   )
 }
 
-async function shell(env: Env, c: Ctx, tab: Shell["tab"], title: string, description: string, path: string, noindex = false): Promise<Shell | null> {
+async function shell(env: Env, c: Ctx, tab: Shell["tab"], title: string, description: string | ((place: string) => string), path: string, noindex = false): Promise<Shell | null> {
   const p = await vaultFor(env, c.tenantId).minisiteShell(c.tenantId, (await platformOf(env, c.tenantId)).maskingEnabled)
   if (!p.ok || !p.value) return null
   const apex = env.PLATFORM_APEX
+  const place = [p.value.name, district(p.value.area)].filter(Boolean).join(", ")
   return {
     host: c.host,
     brandOrigin: env.GX_ENV === "local" ? `http://${apex}${c.host.includes(":") ? `:${c.host.split(":")[1]}` : ""}` : `https://${env.GX_ENV === "staging" ? `staging.${apex}` : apex}`,
     outlet: p.value,
     tab,
     title: `${title} - ${p.value.name}`,
-    description,
+    description: typeof description === "string" ? description : description(place),
     canonical: `https://${c.canonicalHost ?? c.host}${path}`,
     noindex,
     // Locally with Cloudflare's always-pass test keys the widget adds nothing: render a dev token instead, so the
@@ -99,7 +102,7 @@ const dimField = (name: string, label: string, v: Record<string, string>) => `<i
 
 async function ongkir(env: Env, c: Ctx, request: Request): Promise<Response> {
   const [s, couriers] = await Promise.all([
-    shell(env, c, "ongkir", "Cek Ongkir", "Bandingkan ongkir J&T, JNE, SiCepat dan ekspedisi lain dari gerai ini. Reguler dan Kargo, isi kecamatan tujuan dan berat paket.", "/"),
+    shell(env, c, "ongkir", "Cek Ongkir", (at) => `Bandingkan ongkir J&T, JNE, SiCepat dan ekspedisi lain dari ${at}. Reguler dan Kargo, isi kecamatan tujuan dan berat paket.`, "/"),
     enabledCouriers(env, c.tenantId),
   ])
   if (!s) return preparing(env, c)
@@ -183,7 +186,7 @@ ${result}</div></div>`
 <li><b>Banyak pilihan ekspedisi</b>Reguler, Kargo dan COD dari satu meja kasir.</li>
 <li><b>Lacak paket dengan aman</b>Pantau perjalanan paket lewat nomor INV atau resi tanpa menampilkan nomor HP dan alamat.</li>
 <li><b>Isi data dari rumah</b>Lewat menu Kirim dari Rumah, di gerai tinggal timbang dan tempel resi.</li></ul></section>`
-  return html(page(s, body, AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey), strip + why), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" ? "public, max-age=300" : "no-store")
+  return html(env, page(s, body, AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey), strip + why), errors.form || Object.keys(errors).length ? 422 : 200, request.method === "GET" ? "public, max-age=300" : "no-store")
 }
 
 // ---- Kirim dari Rumah -----------------------------------------------------------------------------------------
@@ -202,7 +205,7 @@ export function handoff(q: URLSearchParams): { weight: string; recipientId: stri
 }
 
 async function kirimForm(env: Env, c: Ctx, request: Request, url: URL): Promise<Response> {
-  const s = await shell(env, c, "kirim", "Kirim dari Rumah", "Isi data paket dari rumah, dapatkan kode QR, lalu tunjukkan ke kasir. Tidak perlu antre mengetik alamat.", "/kirim")
+  const s = await shell(env, c, "kirim", "Kirim dari Rumah", (at) => `Isi data paket dari rumah, dapatkan kode QR, lalu tunjukkan ke kasir ${at}. Tidak perlu antre mengetik alamat.`, "/kirim")
   if (!s) return preparing(env, c)
   let v: Record<string, string> = { ...handoff(url.searchParams), cod: "0" }
   let errors: Record<string, string> = {}
@@ -269,14 +272,24 @@ ${areaField("recipient", "Kecamatan penerima", v, errors.recipientAreaId)}
 ${turnstile(s.turnstileSiteKey, alt, refused)}
 ${errors.form ? `<p class="err" role="alert">${e(errors.form)}</p>` : Object.keys(errors).length ? `<p class="err" role="alert">Periksa kembali isian yang ditandai.</p>` : ""}
 <div class="row"><button class="btn pri" type="submit">Buat Kode QR</button></div></form></div></div>`
-  return html(page(s, body, COD_SCRIPT + AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), Object.keys(errors).length ? 422 : 200)
+  return html(env, page(s, body, COD_SCRIPT + AREA_SCRIPT + TURNSTILE_SCRIPT(s.turnstileSiteKey)), Object.keys(errors).length ? 422 : 200)
 }
 
 async function kirimCard(env: Env, c: Ctx, slug: string): Promise<Response> {
   const s = await shell(env, c, "kirim", `INV ${slug.toUpperCase()}`, "Kode QR pre-booking kiriman. Tunjukkan ke kasir gerai.", `/kirim/${slug}`, true)
   if (!s) return notFoundHtml(true)
   const t = await vaultFor(env, c.tenantId).minisiteTrack(c.tenantId, slug)
-  if (!t.ok || !t.value) return notFoundHtml(true)
+  if (!t.ok) return notFoundHtml(true)
+  // Never made, expired and swept codes get the same answer: it does not tell whether this code ever existed.
+  if (!t.value)
+    return html(
+      env,
+      page(
+        { ...s, canonical: s.canonical.slice(0, s.canonical.lastIndexOf("/")), title: `Kode tidak ditemukan - ${s.outlet.name}`, description: "Kode kiriman tidak ditemukan atau sudah lewat 48 jam." },
+        `<div class="stage"><div class="card"><h2>Kode tidak ditemukan atau sudah lewat 48 jam</h2><p>Kode QR dari Kirim dari Rumah hanya berlaku 48 jam. Periksa kembali kodenya, atau isi data paket sekali lagi untuk mendapat kode baru.</p><div class="row"><a class="btn pri" href="/kirim">Isi Data Lagi</a></div></div></div>`,
+      ),
+      404,
+    )
   const inv = slug.toUpperCase()
   // Once the counter has the parcel the QR has done its job. The card also names the outlet, which a store sender's
   // buyer must not see (ADR-0005), so every other INV goes to the tracking page.
@@ -288,7 +301,7 @@ async function kirimCard(env: Env, c: Ctx, slug: string): Promise<Response> {
 <p>Tunjukkan QR <strong>INV ${e(inv)}</strong> ini ke kasir ${e(s.outlet.name)} dalam 48 jam. Tidak perlu antre mengetik alamat — kode yang sama dipakai untuk struk dan lacak paket Anda.</p>
 <div class="row"><a class="btn pri" href="https://wa.me/?text=${e(encodeURIComponent(share))}" rel="noopener">Kirim ke WA Saya</a><a class="btn plain" href="/lacak?q=${e(inv)}">Lacak Paket</a></div>
 <p class="hint">Simpan gambar: tekan lama pada QR lalu pilih Simpan, atau ambil tangkapan layar.</p></div></div>`
-  return html(page({ ...s, wa: false }, body))
+  return html(env, page({ ...s, wa: false }, body))
 }
 
 // ---- Lacak ---------------------------------------------------------------------------------------------------
@@ -354,7 +367,7 @@ async function lacak(env: Env, c: Ctx, request: Request, url: URL): Promise<Resp
       }
     }
   }
-  return html(page(trackWa(s, found), trackPage(q, result), TURNSTILE_SCRIPT(s.turnstileSiteKey)), status)
+  return html(env, page(trackWa(s, found), trackPage(q, result), TURNSTILE_SCRIPT(s.turnstileSiteKey)), status)
 }
 
 async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Promise<Response> {
@@ -369,7 +382,7 @@ async function unlockGate(env: Env, c: Ctx, request: Request, slug: string): Pro
   const found = t.value
   const shareHost = c.canonicalHost ?? c.host
   const alt = altTrack(env, c, found)
-  const view = (body: string, status = 200) => html(page(trackWa(s, found), trackPage(found.inv.toUpperCase(), body), TURNSTILE_SCRIPT(k)), status)
+  const view = (body: string, status = 200) => html(env, page(trackWa(s, found), trackPage(found.inv.toUpperCase(), body), TURNSTILE_SCRIPT(k)), status)
   if (!lim.allowed) return view(trackBody(t.value, shareHost, undefined, "Terlalu banyak percobaan dari jaringan ini. Coba lagi nanti.", k, alt), 429)
   // The recipient-name gate is a human check too (no scripted guessing across INVs).
   if (!(await checkTurnstile(env, f.get("cf-turnstile-response"), request))) return view(trackBody(t.value, shareHost, undefined, "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.", k, alt, true), 400)

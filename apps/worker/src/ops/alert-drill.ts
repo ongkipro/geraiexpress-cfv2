@@ -40,6 +40,7 @@ export const ALERT_KEYS = [
   "media_copy_failed",
   "media_copy_stale",
   "tenant_object_unreachable",
+  "check_failed",
 ] as const
 
 export async function handleAlertDrill(request: Request, env: Env): Promise<Response> {

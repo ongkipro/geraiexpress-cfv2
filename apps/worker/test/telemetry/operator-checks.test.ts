@@ -126,6 +126,47 @@ describe("operator checks fire on a synthetic breach (TASK-602)", () => {
     expect((await discountOverdue(e, NOW, ctx([])))!.key).toBe("discount_overdue")
   })
 
+  it("a small pilot: 3 failed emails and none sent within the hour alert, long before 20 emails", async () => {
+    const at = NOW + 40 * 86_400_000
+    const ins = (i: number, state: string, created = at - 10 * 60_000, code: string | null = null) => env.DB.prepare("INSERT INTO email_outbox (id, template_id, to_email_hash, state, attempts, next_attempt_at, expires_at, created_at, last_error_code) VALUES (?, 'signup_otp', 'h', ?, 1, 0, ?, ?, ?)").bind(`pilot-mail-${i}`, state, at + 1, created, code)
+    // Two in the hour; one older, one replaced by a newer code and one still waiting do not count.
+    await env.DB.batch([ins(0, "failed"), ins(1, "expired"), ins(2, "failed", at - 61 * 60_000), ins(3, "expired", undefined, "SUPERSEDED"), ins(4, "queued")])
+    expect(await emailFailureRate(e, at, ctx([]))).toBeNull()
+    await ins(5, "failed").run()
+    expect(await emailFailureRate(e, at, ctx([]))).toMatchObject({ key: "email_failure_rate", text: expect.stringContaining("3 dari 3 email transaksi 1 jam terakhir gagal/kedaluwarsa (tidak ada yang terkirim)") as string })
+    // One that arrived proves that sending works: the rate takes over.
+    await ins(6, "sent").run()
+    expect(await emailFailureRate(e, at, ctx([]))).toBeNull()
+    await env.DB.prepare("DELETE FROM email_outbox WHERE id LIKE 'pilot-mail-%'").run()
+  })
+
+  it("a check that crashes is reported once, by name, never with its error; the other checks go on", async () => {
+    const { runChecks } = await import("../../src/telemetry/checks")
+    const at = NOW + 50 * 86_400_000
+    const real = env.DB
+    const broken = { ...e, GX_ENV: "staging" as const, ALERT_WEBHOOK_URL: "https://chat.example/hook", DB: { prepare: (q: string) => { if (/email_outbox|login_codes/.test(q)) throw new Error("D1_ERROR rahasia 081234567890"); return real.prepare(q) } } as unknown as D1Database }
+    const sent: Array<{ key: string; text: string }> = []
+    const hook = (async (_u: unknown, init?: RequestInit) => (sent.push(JSON.parse(String(init?.body)) as { key: string; text: string }), new Response("ok"))) as unknown as typeof fetch
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    try {
+      const r = await runChecks(broken, at, hook)
+      expect(r.filter((x) => x.outcome === "error").map((x) => x.key)).toEqual(["emailFailureRate", "emailBounceRate", "loginCodeGuessing"])
+      expect(r.at(-1)).toEqual({ key: "check_failed", outcome: "sent" })
+      const mine = sent.filter((x) => x.key === "check_failed")
+      expect(mine).toHaveLength(1)
+      expect(mine[0]!.text).toContain("Pemeriksaan otomatis gagal dijalankan: emailFailureRate, emailBounceRate, loginCodeGuessing.")
+      expect(JSON.stringify(sent)).not.toMatch(/D1_ERROR|rahasia/)
+      // Five minutes later it still fails: no second message.
+      expect((await runChecks(broken, at + 300_000, hook)).at(-1)).toEqual({ key: "check_failed", outcome: "suppressed" })
+      expect((await runChecks(e, at + 600_000, hook)).some((x) => x.key === "check_failed")).toBe(false)
+      // With D1 down there is nowhere to claim the message: the run still ends normally.
+      const down = { ...e, DB: { prepare: () => { throw new Error("down") } } as unknown as D1Database }
+      expect((await runChecks(down, at, hook)).at(-1)).toEqual({ key: "check_failed", outcome: "error" })
+    } finally {
+      quiet.mockRestore()
+    }
+  })
+
   it("sign-in code guessing: 30 wrong tries in an hour or 150 in a day over all addresses; a right try is not one", async () => {
     const row = (id: string, attempts: number, consumed: number | null, created: number) =>
       env.DB.prepare("INSERT INTO login_codes (id, email_hash, code_hash, ip_hash, attempts, expires_at, consumed_at, created_at) VALUES (?1, 'gh-' || ?1, 'c', 'i', ?2, ?4, ?3, ?4)").bind(id, attempts, consumed, created)
@@ -173,6 +214,11 @@ describe("operator checks fire on a synthetic breach (TASK-602)", () => {
     const raised = new Set([...checks.matchAll(/key: ["`]([a-z_]+)/g)].map((x) => x[1]!))
     expect([...REPEATING_ALERTS].sort()).toEqual([...raised].sort())
     for (const k of ALERT_KEYS) expect(contract).toMatch(new RegExp(`\`${k}(\\.\\*)?\``))
+    // Every key has one runbook row with a check, a mitigation and an escalation; no row is left of a removed key.
+    const table = contract.slice(contract.indexOf("### Alert keys"))
+    const runbook = [...table.matchAll(/^\| `([a-z_]+)(?:\.\*)?` \|([^|\n]+)\|([^|\n]+)\|([^|\n]+)\|$/gm)]
+    expect(runbook.map((r) => r[1]!).sort()).toEqual([...ALERT_KEYS].sort())
+    for (const [, key, ...steps] of runbook) for (const step of steps) expect(step.trim().length, `${key}: ${step}`).toBeGreaterThan(3)
   })
 
   it("queue consumers report each finance sync and applied webhook", async () => {
