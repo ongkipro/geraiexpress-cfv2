@@ -1,5 +1,6 @@
 // Super Admin `Pengawasan` (TASK-208, DEC-209, spec 01 §2.6, spec 05 §1). Cross-tenant, read-only:
 //  - INV / AWB search over the thin `shipment_index` (no PII in D1);
+//  - `Kondisi per Gerai`: finance sync, webhook, issue, ticket and claim state per gerai, counts and times only;
 //  - `Radar Risiko COD`: phone → HMAC server-side → per-tenant counts. Needs the `risk_review` permission AND a recent
 //    TOTP, and the READ itself is audited (phone never stored in the audit row, only its HMAC prefix).
 import type { Hono } from "hono"
@@ -10,6 +11,8 @@ import { AppError, ok } from "../../http/envelope"
 import { hit } from "../../auth/throttle"
 import { enqueueFinanceSync } from "../../cron/finance"
 import { DEMO_TENANT_ID } from "../../demo/constants"
+import { geraiConditions } from "./conditions"
+import { vaultFor } from "../../do/gerai-vault/stub"
 import { discountCounts } from "../../pricing/rules/causes"
 
 /** Indonesian mobile number → canonical `62…` digits, or null when it is not one. */
@@ -64,6 +67,16 @@ export function registerMonitor(app: Hono<any>): void {
     const tenants = rows.results.filter((x) => x.tenant_slug)
     const { work } = await discountCounts(c.env.DB)
     return ok({ queues: [...totals].map(([status, n]) => ({ status, n })), tenants: tenants.slice(0, 50), tenantRows: tenants.length, discountMismatch: work })
+  })
+
+  // `Kondisi per Gerai`: read only when asked (it wakes every object), so it is limited for all admins together.
+  r("GET", "/pengawasan/kondisi", "owner_aal2", async (c) => {
+    const now = Date.now()
+    const lim = await hit(c.env.DB, "owner-gerai-conditions", 2, 60_000, now)
+    if (!lim.allowed) throw new AppError(429, "RECHECK_RATE_LIMITED", "Kondisi gerai baru saja diperiksa. Coba lagi satu menit lagi.")
+    const tenants = (await c.env.DB.prepare("SELECT id, slug, name FROM tenants WHERE status = 'active' AND id != ? ORDER BY name, slug").bind(DEMO_TENANT_ID).all<{ id: string; slug: string; name: string }>()).results
+    await auditStatement(c.env, { actorId: c.get("session").user.id, action: "tenant.conditions_read", targetType: "platform", reason: "Periksa kondisi gerai", metadata: { tenants: tenants.length }, now }).run()
+    return ok({ items: await geraiConditions(tenants, (id) => vaultFor(c.env, id).consoleHealth(id, now), now), checkedAt: now })
   })
 
   // `Jalankan Sync Keuangan Semua Gerai` (DEC-244): the same fan-out as the 15-minute cron, on demand. Each gerai

@@ -37,6 +37,12 @@ async function body(c: OwnerCtx): Promise<Record<string, unknown>> {
   }
 }
 
+/** `0812-xxxx-7890`; anything too short to keep four digits hidden is hidden whole. */
+const maskPhone = (raw: unknown): string => {
+  const p = typeof raw === "string" ? raw.replace(/[\s-]/g, "") : ""
+  return p.length >= 10 ? `${p.slice(0, 4)}-xxxx-${p.slice(-4)}` : p ? "xxxx" : ""
+}
+
 const RETURN_RATE_DAYS = 30
 export type ReturnRate = { days: number; delivered: number; returned: number; rts_bps: number | null }
 
@@ -78,11 +84,14 @@ export function registerGeraiAdmin(app: Hono<any>): void {
   })
 
   r("GET", "/gerai/applications", "owner_aal2", async (c) => {
-    const state = c.req.query("state") === "all" ? null : "submitted"
+    const asked = c.req.query("state")
+    const state = asked === "all" ? null : asked === "rejected" ? "rejected" : "submitted"
     const rows = await c.env.DB.prepare(
-      `SELECT a.id, a.state, a.business_name, a.submitted_at, a.decided_at, t.slug, json_extract(a.outlet_json, '$.areaLabel') AS area
-       FROM tenant_applications a JOIN tenants t ON t.id = a.tenant_id ${state ? "WHERE a.state = 'submitted'" : ""} ORDER BY a.submitted_at DESC LIMIT 200`,
-    ).all()
+      `SELECT a.id, a.state, a.business_name, a.submitted_at, a.decided_at, a.decision_reason, t.slug, json_extract(a.outlet_json, '$.areaLabel') AS area
+       FROM tenant_applications a JOIN tenants t ON t.id = a.tenant_id WHERE ?1 IS NULL OR a.state = ?1 ORDER BY ${state === "submitted" ? "a.submitted_at" : "COALESCE(a.decided_at, a.submitted_at)"} DESC LIMIT 200`,
+    )
+      .bind(state)
+      .all()
     return ok({ items: rows.results })
   })
 
@@ -99,7 +108,9 @@ export function registerGeraiAdmin(app: Hono<any>): void {
     // The answer carries the applicant's phone, emails and pickup address (AGENTS §3.4: PII reads are audited).
     await auditStatement(c.env, { actorId: c.get("session").user.id, action: "application.read", targetType: "tenant_application", targetId: String(a.id), tenantId: String(a.tenant_id), reason: "lihat detail pengajuan", now: Date.now() }).run()
     const { outlet_json, ...rest } = a
-    return ok({ ...rest, outlet: JSON.parse(outlet_json) as OutletInput, slugReady: !hostTaken || hostTaken.tenant_id === a.tenant_id, partnerTransport: c.env.PARTNER_TRANSPORT })
+    const outlet = JSON.parse(outlet_json) as OutletInput
+    // The page shows no full number: `Tampilkan Kontak` on Detail Gerai is the audited way to one.
+    return ok({ ...rest, contact_whatsapp: maskPhone(rest.contact_whatsapp), outlet: { ...outlet, picPhone: maskPhone(outlet.picPhone) }, slugReady: !hostTaken || hostTaken.tenant_id === a.tenant_id, partnerTransport: c.env.PARTNER_TRANSPORT })
   })
 
   r("POST", "/gerai/applications/:id/approve", "owner_recent", async (c) => {
@@ -199,6 +210,21 @@ export function registerGeraiAdmin(app: Hono<any>): void {
     if (!counts.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
     await auditStatement(c.env, { actorId: c.get("session").user.id, action: "tenant.ticket_counts.read", targetType: "tenant", targetId: t.id, tenantId: t.id, reason: "lihat jumlah tiket gerai", now: Date.now() }).run()
     return ok(counts.value)
+  })
+
+  // `Pemilik gerai` › `Tampilkan Kontak`: the current sign-in email and the number given at registration. PII, so a recent
+  // TOTP is needed and the read is recorded before anything is answered.
+  r("GET", "/gerai/:slug/kontak", "owner_recent", async (c) => {
+    const t = await c.env.DB.prepare("SELECT t.id, t.contact_whatsapp, t.approved_at, u.name, u.email FROM tenants t LEFT JOIN users u ON u.id = t.owner_user_id WHERE t.slug = ?")
+      .bind(c.req.param("slug"))
+      .first<{ id: string; contact_whatsapp: string | null; approved_at: number | null; name: string | null; email: string | null }>()
+    if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
+    const now = Date.now()
+    const actorId = c.get("session").user.id
+    const lim = await hit(c.env.DB, `owner-contact-read:${actorId}`, 20, 60_000, now)
+    if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Terlalu banyak kontak dibuka. Coba lagi sebentar lagi.")
+    await auditStatement(c.env, { actorId, action: "tenant.contact_read", targetType: "tenant", targetId: t.id, tenantId: t.id, reason: "lihat kontak pemilik gerai", now }).run()
+    return ok({ owner: t.email === null ? null : { name: t.name, email: t.email, whatsapp: t.contact_whatsapp || null, approvedAt: t.approved_at } })
   })
 
   // Suspend / unsuspend: bumps routing_version; the mini-site answers 403 within the 30 s isolate cache window.

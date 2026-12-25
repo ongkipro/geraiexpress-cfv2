@@ -75,6 +75,8 @@ export const OWNER_ALLOWED_VAULT_CALLS = new Set([
   "shippingReadiness",
   // read-only: whether Mengantar returns this gerai's parcels to another address (one audited read, nothing written).
   "returnsElsewhere",
+  // read-only: Pengawasan › `Kondisi per Gerai` (counts, times and codes; no text, amount or INV, no upstream call).
+  "consoleHealth",
   "courierPrefs",
   "observeRates",
   "beginKeyRotation",
