@@ -366,6 +366,8 @@ export function KasirPage() {
       displayButton={displayButton}
       onDisplay={setDisplayInput}
       onClaim={(c) => {
+        // `?qr=` follows the pre-booking on screen: a refresh must never bring back the one opened before it.
+        if (![null, c.slug].includes(rawParam("qr"))) void navigate({ to: "/kasir", search: { qr: c.slug } as never, replace: true })
         setClaim(c)
         setRound((n) => n + 1)
       }}

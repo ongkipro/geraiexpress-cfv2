@@ -308,6 +308,27 @@ test("Kiriman: Draf QR berisi pemesanan pelanggan dan membukanya di loket", asyn
   await expect(see("Sudah dibuka di loket")).toBeVisible()
   await list.getByRole("link", { name: `Proses di Loket ${inv}` }).click()
   await expect(page.getByText(`Kiriman dari rumah ${inv}`)).toBeVisible()
+
+  // Another QR scanned on that screen: the address follows it, so a refresh keeps the parcel that was on screen.
+  const second = /([a-z0-9]{7})$/.exec((await request.post(`${site}/kirim`, { headers: { origin: site }, form: { ...form, recipientName: "Budi Contoh" }, maxRedirects: 0 })).headers().location!)![1]!
+  await page.getByRole("textbox", { name: "Pindai QR pelanggan atau ketik INV" }).fill(second)
+  await page.getByRole("button", { name: "Buka Draf" }).click()
+  await expect(page.getByText(`Kiriman dari rumah INV ${second.toUpperCase()}`)).toBeVisible()
+  await page.reload()
+  await expect(page.getByText(`Kiriman dari rumah INV ${second.toUpperCase()}`)).toBeVisible()
+  // A sidebar click or a finished parcel starts an empty screen: the link must not open the pre-booking again.
+  await page.evaluate(() => window.dispatchEvent(new Event("gx:kasir-reset")))
+  await expect(page).toHaveURL(/\/kasir$/)
+  await expect(page.getByText(/^Kiriman dari rumah/)).toHaveCount(0)
+
+  // Stale links: a code that is gone (or belongs to another gerai) and one whose time is up.
+  await page.goto(`${APP}/kasir?qr=zzzzzz9`)
+  await expect(page).toHaveURL(/\/kiriman\/zzzzzz9$/)
+  await expect(page.getByRole("main")).toContainText(/tidak ditemukan/i)
+  await page.route("**/minisite-drafts/*/claim", (r) => r.fulfill({ status: 410, json: { ok: false, error: { code: "DRAFT_EXPIRED", message: "Kode QR sudah lewat 48 jam. Minta pelanggan mengisi ulang.", field_errors: {} } } }))
+  await page.goto(`${APP}/kasir?qr=${slug}`)
+  await expect(page.getByRole("alert").filter({ hasText: "Kode QR sudah lewat 48 jam" })).toBeVisible()
+  await expect(page.getByText(/^Kiriman dari rumah/)).toHaveCount(0)
 })
 
 // MONEY-08, MONEY-11: the profit line is for issued INVs only, and the page says when one CSV cannot hold the list.
