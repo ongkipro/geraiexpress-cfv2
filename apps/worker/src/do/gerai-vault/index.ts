@@ -25,7 +25,7 @@ import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin
 import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, openPays, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type CauseFields, type PayRead } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow } from "./shift"
-import { canonicalEta, displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
+import { canonicalEta, revokeForShift, displayOp, displayView, outletQris, outletLogo, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
 import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, stuckBatches, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
@@ -746,91 +746,25 @@ export class GeraiVaultDO extends DurableObject<Env> {
   ): Promise<{ ok: true; value: { paired: boolean; pairId: string | null; seq: number; expiresAt: number | null; shiftBound: boolean; hasQris: boolean; state?: DisplayState; stale?: boolean } } | { ok: false; refused?: VaultRefusal; error?: DisplayError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    return this.ctx.storage.transactionSync(() => {
-      const hasQris = !!sql.exec<{ q: string | null }>("SELECT qris_media_id AS q FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]?.q
-      if (op.op === "pair") {
-        if (!/^[0-9a-f]{64}$/.test(op.tokenHash)) return { ok: false as const, error: { status: 400, code: "DISPLAY_INVALID", message: "Permintaan tidak valid." } }
-        const p = pairDisplay(sql, userId, op.tokenHash, now)
-        this.audit(tenantId, now, "user", userId, "customer_display.pair", { shiftBound: p.shiftBound })
-        return { ok: true as const, value: { paired: true, ...p, seq: 0, hasQris } }
-      }
-      if (op.op === "unpair") {
-        if (unpairDisplay(sql, userId, now) > 0) this.audit(tenantId, now, "user", userId, "customer_display.unpair", {})
-        return { ok: true as const, value: { ...displayStatus(sql, userId, now), hasQris } }
-      }
-      if (op.op === "state") {
-        const kind = op.input.kind
-        let state: DisplayState
-        if (kind === "idle") state = { kind: "idle" }
-        else if (kind === "checkout") {
-          if (!op.resolved) return { ok: false as const, error: { status: 422, code: "DISPLAY_INVALID", message: "Pilih ekspedisi dulu." } }
-          const c = parseCheckout(op.input, op.resolved, (name) => packingNameOf(sql, name))
-          if (!c.ok) return c
-          state = c.value
-        } else if (kind === "paid") {
-          const p = typeof op.input.slug === "string" ? paidState(sql, op.input.slug.toLowerCase(), op.catalog ?? {}, op.trackingHost) : null
-          if (!p) return { ok: false as const, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
-          state = p
-        } else return { ok: false as const, error: { status: 422, code: "DISPLAY_INVALID", message: "Status layar tidak dikenal." } }
-        const applied = setDisplayState(sql, userId, state, now, op.seq)
-        // Read after the write: `seq` is the pairing's high-water mark either way (Sol R3-F2).
-        const status = displayStatus(sql, userId, now)
-        // A live pairing that did not take the write already holds a newer publication: report it, keep it.
-        if (applied === 0 && status.paired) return { ok: true as const, value: { ...status, hasQris, stale: true } }
-        return { ok: true as const, value: { ...status, hasQris, state } }
-      }
-      return { ok: true as const, value: { ...displayStatus(sql, userId, now), hasQris } }
-    })
+    return displayOp(this.host, tenantId, userId, op, now)
   }
 
-  /** The paired display's read (no session): state + outlet name and the R2 keys of its logo and QRIS (never returned). */
   async customerDisplayView(tenantId: string, tokenHash: string, now: number = Date.now()): Promise<VaultResult<DisplayRead & { outlet?: { name: string; logo: { key: string; contentType: string } | null; qris: { key: string; contentType: string } | null } }>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const read = readDisplay(sql, tokenHash, now)
-    if (read.kind !== "ok") return { ok: true, value: read }
-    const o = sql.exec<{ name: string; logo_media_id: string | null; qris_media_id: string | null }>("SELECT name, logo_media_id, qris_media_id FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
-    const media = (id: string | null | undefined, purpose: string) =>
-      id ? (sql.exec<{ key: string; contentType: string }>("SELECT r2_key AS key, content_type AS contentType FROM media_objects WHERE id = ? AND purpose = ?", id, purpose).toArray()[0] ?? null) : null
-    return { ok: true, value: { ...read, outlet: { name: o?.name ?? "", logo: media(o?.logo_media_id, "logo"), qris: media(o?.qris_media_id, "qris") } } }
+    return { ok: true, value: displayView(this.ctx.storage.sql, tokenHash, now) }
   }
 
-  /** Outlet static QRIS (`Pengaturan › Printer & Struk`): read, or set/clear with a media id of purpose `qris`. */
   async outletQris(tenantId: string, set?: { mediaId: string | null; actorId: string }, now: number = Date.now()): Promise<{ ok: true; value: string | null } | { ok: false; refused?: VaultRefusal; error?: DisplayError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    if (set) {
-      if (set.mediaId !== null && !sql.exec("SELECT 1 FROM media_objects WHERE id = ? AND purpose = 'qris'", set.mediaId).toArray().length) {
-        return { ok: false, error: { status: 422, code: "QRIS_NOT_FOUND", message: "Gambar QRIS tidak ditemukan. Unggah ulang gambarnya." } }
-      }
-      if (!sql.exec("SELECT 1 FROM tenant_outlets WHERE is_default = 1").toArray().length) return { ok: false, error: { status: 409, code: "OUTLET_REQUIRED", message: "Lengkapi Profil Gerai dulu." } }
-      this.ctx.storage.transactionSync(() => {
-        sql.exec("UPDATE tenant_outlets SET qris_media_id = ?, updated_at = ? WHERE is_default = 1", set.mediaId, now)
-        this.audit(tenantId, now, "user", set.actorId, set.mediaId ? "settings.qris.set" : "settings.qris.clear", {})
-      })
-    }
-    return { ok: true, value: sql.exec<{ q: string | null }>("SELECT qris_media_id AS q FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]?.q ?? null }
+    return outletQris(this.host, tenantId, set, now)
   }
 
-  /** Outlet 1:1 logo & mini-site favicon (`Pengaturan › Profil Gerai`): read, or set/clear with a media id of purpose `logo`. */
   async outletLogo(tenantId: string, set?: { mediaId: string | null; actorId: string }, now: number = Date.now()): Promise<{ ok: true; value: string | null } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    if (set) {
-      if (set.mediaId !== null && !sql.exec("SELECT 1 FROM media_objects WHERE id = ? AND purpose = 'logo'", set.mediaId).toArray().length) {
-        return { ok: false, error: { status: 422, code: "LOGO_NOT_FOUND", message: "Logo gerai tidak ditemukan. Unggah ulang gambarnya." } }
-      }
-      if (!sql.exec("SELECT 1 FROM tenant_outlets WHERE is_default = 1").toArray().length) return { ok: false, error: { status: 409, code: "OUTLET_REQUIRED", message: "Lengkapi Profil Gerai dulu." } }
-      this.ctx.storage.transactionSync(() => {
-        sql.exec("UPDATE tenant_outlets SET logo_media_id = ?, updated_at = ? WHERE is_default = 1", set.mediaId, now)
-        this.audit(tenantId, now, "user", set.actorId, set.mediaId ? "settings.logo.set" : "settings.logo.clear", {})
-      })
-    }
-    return { ok: true, value: sql.exec<{ l: string | null }>("SELECT logo_media_id AS l FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]?.l ?? null }
+    return outletLogo(this.host, tenantId, set, now)
   }
 
   // ---- Notifications (TASK-301) -------------------------------------------------------------------------------------
