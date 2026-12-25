@@ -14,7 +14,7 @@ export interface ManifestData {
   printedAt: string
   driver: { name: string | null; phone: string | null; vehicleNo: string | null }
   mode: "handed_over" | "dropped_at_branch"
-  items: Array<{ inv: string; awb: string; recipientInitials: string; weightGram: number | null }>
+  items: Array<{ inv: string; awb: string; recipientInitials: string; weightGram: number | null; /** Taken back after the courier signed: the line stays, marked. */ undone?: boolean }>
 }
 
 const W = 210
@@ -56,6 +56,8 @@ function header(p: PdfPage, d: ManifestData, page: number, pages: number): numbe
 function footer(p: PdfPage, d: ManifestData, y: number): void {
   const total = d.items.reduce((a, i) => a + (i.weightGram ?? 0), 0)
   p.text(M, y + 6, 9, `Total ${d.items.length} paket · ${(total / 1000).toLocaleString("id-ID", { maximumFractionDigits: 2 })} kg`, { font: "B" })
+  const undone = d.items.filter((i) => i.undone).length
+  if (undone) p.text(W - M, y + 6, 8, `${undone} paket dibatalkan dari serah terima`, { align: "right" })
   if (d.mode === "dropped_at_branch") {
     p.text(M, y + 12, 9, "Diantar sendiri oleh gerai ke agen ekspedisi.")
     return
@@ -90,6 +92,7 @@ export function suratJalanPdf(d: ManifestData): Uint8Array {
       p.text(M + 10, y - 1.5, 9, `INV ${r.inv.toUpperCase()}`, { font: "M" })
       p.text(M + 45, y - 1.5, 9, r.awb, { font: "M" })
       p.text(M + 110, y - 1.5, 9, r.recipientInitials)
+      if (r.undone) p.text(M + 124, y - 1.5, 7, "dibatalkan dari serah terima", { font: "B" })
       p.text(W - M, y - 1.5, 9, r.weightGram === null ? "—" : `${(r.weightGram / 1000).toLocaleString("id-ID", { maximumFractionDigits: 2 })} kg`, { align: "right" })
       p.rect(M, y, W - 2 * M, 0.1)
     })

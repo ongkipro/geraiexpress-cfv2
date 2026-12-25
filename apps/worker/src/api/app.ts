@@ -702,6 +702,11 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if ("code" in parsed) throw new AppError(parsed.status, parsed.code, parsed.message, parsed.fields ?? {})
     return tickets(c, { op: "reply", ticketId: ticketIdParam(c), message: parsed.message, attachments: parsed.attachments })
   })
+  r("POST", "/tickets/:ticketId/handled", "app_member", "role", async (c) => {
+    const b = await body(c)
+    if (typeof b.handled !== "boolean") throw new AppError(422, "INVALID_REQUEST", "Pilih apakah tiket ini masih perlu dibalas.")
+    return tickets(c, { op: "handled", ticketId: ticketIdParam(c), handled: b.handled, answerAt: typeof b.answerAt === "number" ? b.answerAt : null })
+  })
   r("GET", "/shipments/:slug/tickets", "app_member", "role", (c) => tickets(c, { op: "shipment", slug: slugParam(c) }))
 
   /** Streams one stored evidence file of the signed-in gerai; any other key, or none, is a 404. */
@@ -745,6 +750,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const b = await body(c)
     return returns(c, { op: "handback", slug: slugParam(c), code: b.code, override: b.override && typeof b.override === "object" ? { reason: (b.override as { reason?: unknown }).reason } : undefined })
   })
+  r("POST", "/returns/:slug/elsewhere", "app_owner", "role", async (c) => returns(c, { op: "elsewhere", slug: slugParam(c), reason: (await body(c)).reason }))
 
   // Pickup & Manifest / Surat Jalan (TASK-403, spec 04 §1): Kasir and owner; scans and handover run in the object.
   const pickup = async (c: AppCtx, op: Parameters<GeraiVaultDO["pickupOp"]>[2]) => {
@@ -768,6 +774,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const b = await body(c)
     return pickup(c, { op: "handover", batchId: batchId(c), driverName: b.driverName, driverPhone: b.driverPhone, vehicleNo: b.vehicleNo, signatureId: typeof b.signatureId === "string" ? b.signatureId : null, photoId: typeof b.photoId === "string" ? b.photoId : null, mode: b.mode === "dropped_at_branch" ? "dropped_at_branch" : "handed_over" })
   })
+  r("POST", "/shipments/:slug/still-here", "app_owner", "role", async (c) => pickup(c, { op: "undo", slug: slugParam(c), reason: (await body(c)).reason, role: c.get("membership")!.role }))
   // The handover evidence the courier left (spec 04 §1.4): the on-screen signature or the photo of the signed paper.
   r("GET", "/pickup/:batch/bukti/:jenis", "app_member", "none", async (c) => {
     const m = c.get("membership")!
@@ -792,7 +799,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
       printedAt: fmt(Date.now()),
       driver: { name: v.driver_name, phone: v.driver_phone, vehicleNo: v.driver_vehicle_no },
       mode: v.status === "dropped_at_branch" ? "dropped_at_branch" : "handed_over",
-      items: v.items.map((i) => ({ inv: i.slug, awb: i.awb ?? "-", recipientInitials: initials(i.recipient), weightGram: i.weight_gram })),
+      items: v.items.map((i) => ({ inv: i.slug, awb: i.awb ?? "-", recipientInitials: initials(i.recipient), weightGram: i.weight_gram, undone: i.undone_at !== null })),
     })
     return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="surat-jalan-${v.courier_code}.pdf"`, "cache-control": "no-store" } })
   })

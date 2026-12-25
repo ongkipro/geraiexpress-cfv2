@@ -412,3 +412,81 @@ describe("isolation and Super Admin", () => {
     expect((await ownerGet("/gerai/tiketsinkron/tickets", t.cookie)).status).toBe(401)
   })
 })
+
+describe("TIKET-12 Tidak Perlu Dibalas", () => {
+  const wait = async (slug: string) => {
+    const t = await tiketGerai(slug)
+    const at = Date.now() - 3_600_000
+    mockSeedTicket(t.key, { ticketId: "TK0000001", trackingId: "JX1", status: "Replied", lastReplyFrom: "MENGANTAR", lastReplyAt: iso(at), updatedAt: iso(at) })
+    await appGet("/tickets", t.cookie)
+    return { t, at }
+  }
+  const mark = async (cookie: string, handled: boolean, answerAt?: number) => {
+    const r = await appPost("/tickets/TK0000001/handled", cookie, { handled, answerAt })
+    const b = await json<{ data?: { ticket: { handled: boolean; status: string } }; error?: { code: string } }>(r)
+    return { status: r.status, handled: b.data?.ticket.handled ?? null, code: b.error?.code ?? null, provider: b.data?.ticket.status ?? null }
+  }
+  /** Every place that counts the ticket: badge, tab, Beranda, Super Admin (Detail Gerai and Kondisi per Gerai). */
+  const counter = async (t: Awaited<ReturnType<typeof tiketGerai>>, slug: string) => {
+    const admin = await adminSession()
+    return async () => {
+      const badge = (await json<{ data: { badges: { tiket: number } } }>(await appGet("/workspace", t.cookie))).data.badges.tiket
+      const list = (await json<ListBody>(await appGet("/tickets?tab=perlu_dibalas", t.cookie))).data
+      const beranda = (await json<{ data: { data: { actions: { ticketsReplied: number } } } }>(await appGet("/dashboard", t.cookie))).data.data.actions.ticketsReplied
+      const owner = (await json<{ data: { perlu_dibalas: number; oldestWaitingAt: number | null } }>(await ownerGet(`/gerai/${slug}/tickets`, admin))).data
+      return { badge, tab: list.items.length, count: list.counts.perlu_dibalas, beranda, owner: owner.perlu_dibalas, waiting: owner.oldestWaitingAt !== null }
+    }
+  }
+  const all = (n: number) => ({ badge: n, tab: n, count: n, beranda: n, owner: n, waiting: n > 0 })
+
+  it("a Kasir puts it away everywhere at once without a call to Mengantar; a newer answer brings it back; undo too; audited", async () => {
+    const { t, at } = await wait("tiketbiar")
+    const counts = await counter(t, "tiketbiar")
+    const kasir = await addCashier(t, "kasir.biar@contoh.test")
+    expect(await counts()).toEqual(all(1))
+    const calls = JSON.stringify(mockTicketCalls)
+    expect(await mark(kasir.cookie, true, at)).toEqual({ status: 200, handled: true, code: null, provider: "Replied" })
+    expect(await mark(kasir.cookie, true, at)).toMatchObject({ status: 200, handled: true }) // a second press writes nothing
+    expect(JSON.stringify(mockTicketCalls)).toBe(calls)
+    expect(await counts()).toEqual(all(0))
+    const done = (await json<ListBody>(await appGet("/tickets?tab=selesai", t.cookie))).data
+    expect(done.items).toMatchObject([{ ticketId: "TK0000001", status: "Replied", handled: true }])
+    expect(done.counts).toEqual({ perlu_dibalas: 0, diproses: 0, selesai: 1, semua: 1 })
+    // Mengantar still waits, so the background walk goes on and finds the next answer.
+    expect(await ticketTimer(t)).not.toBeNull()
+    // Other news of the ticket is no answer.
+    Object.assign(mockTickets.get("TK0000001")!, { priorityProgress: "IN_PROGRESS", updatedAt: iso(Date.now() + 5) })
+    await rewind(t)
+    await appGet("/tickets", t.cookie)
+    expect(await counts()).toEqual(all(0))
+    mockTicketAnswer("TK0000001")
+    await rewind(t)
+    await appGet("/tickets", t.cookie)
+    expect(await counts()).toEqual(all(1))
+    // Undo by the owner.
+    const newest = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ at: number }>("SELECT last_reply_at AS at FROM mengantar_tickets").one().at)
+    expect((await mark(t.cookie, true, newest)).handled).toBe(true)
+    expect(await counts()).toEqual(all(0))
+    expect((await mark(t.cookie, false)).handled).toBe(false)
+    expect(await counts()).toEqual(all(1))
+    const audits = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ a: string; m: string }>("SELECT actor_id AS a, metadata_json AS m FROM audit_logs WHERE action = 'ticket.handled' ORDER BY rowid").toArray().map((x) => [x.a === kasir.id, JSON.parse(x.m) as unknown]))
+    expect(audits).toEqual([[true, { ticketId: "TK0000001", handled: true }], [false, { ticketId: "TK0000001", handled: true }], [false, { ticketId: "TK0000001", handled: false }]])
+  })
+
+  it("an answer the member has not seen is never put away; only a waiting ticket of this gerai can be", async () => {
+    const { t, at } = await wait("tiketbiardua")
+    const counts = await counter(t, "tiketbiardua")
+    const other = await tiketGerai("tiketbiarlain")
+    expect(await mark(t.cookie, true, at - 1)).toMatchObject({ status: 409, code: "TICKET_NEWER_ANSWER" })
+    expect(await mark(t.cookie, true)).toMatchObject({ status: 409, code: "TICKET_NEWER_ANSWER" })
+    expect((await appPost("/tickets/TK0000001/handled", t.cookie, { answerAt: at })).status).toBe(422)
+    expect(await mark(other.cookie, true, at)).toMatchObject({ status: 404, code: "TICKET_NOT_FOUND" })
+    expect(await counts()).toEqual(all(1))
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE mengantar_tickets SET status = 'Pending'"))
+    expect(await mark(t.cookie, true, at)).toMatchObject({ status: 409, code: "TICKET_NOT_WAITING" })
+    // Mengantar gives no answer time: the header's own time stands in, on both sides.
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE mengantar_tickets SET status = 'Replied', last_reply_at = NULL"))
+    expect(await mark(t.cookie, true, at)).toMatchObject({ status: 200, handled: true })
+    expect(await counts()).toEqual(all(0))
+  })
+})

@@ -154,6 +154,14 @@ describe("Hapus Data Pribadi", () => {
       await set(t, slug, `status = '${st}'`)
       await refused("RETURN_OPEN", "Retur")
     }
+    // Closed as received elsewhere (DESK-14) it is finished for the gerai; the next thing that is open refuses instead.
+    await set(t, slug, "status = 'provider_returned', return_closed_elsewhere_at = 5, cod_fee_mode = 'buyer_bears_fee'")
+    await rows(t, "INSERT INTO mengantar_tickets (ticket_id, type, shipment_slug, status, handled_at, updated_at, mirrored_at) VALUES ('t0', 'damaged', ?, 'Replied', 1, 1, 1) RETURNING ticket_id", slug)
+    await refused("CLAIM_OPEN", "Klaim") // `Tidak Perlu Dibalas` decides no claim
+    await rows(t, "DELETE FROM mengantar_tickets RETURNING ticket_id")
+    await set(t, slug, "status = 'rts_in_transit'")
+    await refused("RETURN_OPEN", "Retur")
+    await set(t, slug, "return_closed_elsewhere_at = NULL, cod_fee_mode = 'none'")
     await set(t, slug, "status = 'delivered'")
     await rows(t, "INSERT INTO return_intakes (slug, tenant_id, condition, intake_by, intake_at, storage_deadline_at) VALUES (?, ?, 'baik', 'k1', 2, 3) RETURNING slug", slug, t.tenantId)
     await refused("RETURN_OPEN", "Retur")

@@ -284,6 +284,27 @@ describe("next pickup on the courier card", () => {
     expect((await quotedAt(t, "JT", wib(14, 9))).nextPickupAt).toBe(wib(14, 11))
   })
 
+  it("SLOT-LATER: a slot reserved for a later day waits; the parcel takes the first day its courier can go", async () => {
+    const t = await checkoutGerai("slotnanti")
+    const inv = (serviceCode: string) => readyInv(t, { serviceCode, declaredValueIdr: 100_000 })
+    const [jne, jne2, eve, a, b, c, night] = [await inv("JNE"), await inv("JNE"), await inv("JT"), await inv("JT"), await inv("lion"), await inv("JT"), await inv("JT")]
+    const both = async (code: string, slug: string, now: number, want: number) => {
+      expect((await quotedAt(t, code, now)).nextPickupAt, `quote ${code}`).toBe(want)
+      expect(await bookedAt(t, slug, now), `issue ${code}`).toBe(want)
+    }
+    // Saturday evening JNE reserves Monday. J&T still goes on Sunday.
+    await both("JNE", jne, wib(5, 17), wib(7, 10))
+    await both("JT", eve, wib(5, 17), wib(6, 10))
+    // Sunday 12.00, only Monday's slot is left: three parcels go today on one new reservation, JNE keeps Monday.
+    const before = mockLog.filter((l) => l.path === "/time").length
+    for (const [code, slug] of [["JT", a], ["lion", b], ["JT", c]] as const) await both(code, slug, wib(6, 12), wib(6, 14))
+    expect(mockLog.filter((l) => l.path === "/time")).toHaveLength(before + 1)
+    await both("JNE", jne2, wib(6, 12), wib(7, 10))
+    // After today's last hour Monday's reserved slot is used, not a second one.
+    await both("JT", night, wib(6, 19), wib(7, 10))
+    expect(mockLog.filter((l) => l.path === "/time")).toHaveLength(before + 1)
+  })
+
   it("SPX: no open slot is refused before the sale, a missing schedule is not, and `Antar ke agen` has no pickup", async () => {
     const t = await checkoutGerai("spxjadwal")
     const mon = wib(7, 9)

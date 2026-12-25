@@ -1,11 +1,15 @@
 // TASK-403 pickup manifest (spec 04 §1): scan guard — wrong courier, cancelled and unpaid-hold block; counter-unpaid
 // warns; duplicates and other batches handled; driver fields required; handover records custody `handed_to_courier`;
 // Surat Jalan PDF served with initials only.
+import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mockCreated, mockFaults, mockScan, mockSeller, resetMock } from "../../src/mengantar/mock"
+import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
+import { openClaim } from "../../src/do/gerai-vault/exceptions"
+import { publicTrack } from "../../src/do/gerai-vault/minisite"
 import { recordCustody, recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { mapMengantarCategory } from "@gx/domain/status"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
@@ -367,5 +371,110 @@ describe("Penjemputan gagal (ORDER-06)", () => {
     await runInDurableObject(t.vault, (_i, s) => void recordCustody(s.storage.sql, { slug: a.slug, stage: "handed_to_courier", eventKey: `serah-${a.slug}` }, Date.now()))
     expect(await queue(t.cookie)).toEqual([])
     expect(((await (await appGet("/shipments", t.cookie)).json()) as { data: { items: Array<{ pickup_failed_at: number | null }> } }).data.items).toMatchObject([{ pickup_failed_at: null }])
+  })
+})
+
+describe("DESK-09 Paket Masih di Gerai", () => {
+  const REASON = "Kurir meninggalkan paket besar"
+  const undo = async (t: Gerai, slug: string, reason: unknown = REASON, cookie = t.cookie) => {
+    const r = await post(`/shipments/${slug}/still-here`, cookie, { reason })
+    return { status: r.status, code: ((await r.json()) as { error?: { code: string } }).error?.code ?? null }
+  }
+  const handed = async (t: Gerai, n: number) => {
+    const invs = []
+    for (let i = 0; i < n; i++) invs.push(await issue(t, { pay: false }))
+    const open = await openJt(t.cookie)
+    for (const x of invs) await post(`/pickup/${open}/scan`, t.cookie, { code: x.awb })
+    expect((await post(`/pickup/${open}/handover`, t.cookie, { mode: "dropped_at_branch" })).status).toBe(200)
+    return { invs, open }
+  }
+  const ship = (t: Gerai, slug: string) => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ status: string; custody_stage: string; pickup_batch_id: string | null }>("SELECT status, custody_stage, pickup_batch_id FROM shipments WHERE slug = ?", slug).one())
+  const HOME = { status: "ready_for_pickup", custody_stage: "none", pickup_batch_id: null }
+
+  it("the INV waits again and can be scanned or cancelled; the signed sheet keeps its line and count; audited", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("masihgerai")
+    const { invs: [a, b, c], open } = await handed(t, 3)
+    expect(await undo(t, a!.slug, "besar")).toMatchObject({ status: 200 }) // exactly five characters
+    expect(await undo(t, b!.slug)).toMatchObject({ status: 200 })
+    expect(await ship(t, a!.slug)).toEqual(HOME)
+    expect(await undo(t, a!.slug)).toEqual({ status: 409, code: "NOT_HANDED" })
+    const batch = async (id: string) => ((await (await appGet(`/pickup/${id}`, t.cookie)).json()) as { data: { batch: { scanned_count: number; undone_count: number; items: Array<{ slug: string; undone_at: number | null }>; missing: Array<{ slug: string }> } } }).data.batch
+    const old = await batch(open)
+    expect(old).toMatchObject({ scanned_count: 3, undone_count: 2 })
+    expect(old.items.filter((i) => i.undone_at !== null).map((i) => i.slug).sort()).toEqual([a!.slug, b!.slug].sort())
+    const pdf = new TextDecoder("latin1").decode(await (await appGet(`/pickup/${open}/surat-jalan.pdf`, t.cookie)).arrayBuffer())
+    for (const x of [a, b, c]) expect(pdf).toContain(x!.awb!)
+    expect(pdf).toContain("Total 3 paket")
+    expect(pdf.match(/dibatalkan dari serah terima/g)).toHaveLength(3) // two lines and the note under the total
+    // A second manifest takes it, once.
+    const next = await openJt(t.cookie)
+    expect((await batch(next)).missing.map((m) => m.slug).sort()).toEqual([a!.slug, b!.slug].sort())
+    expect(((await (await post(`/pickup/${next}/scan`, t.cookie, { code: a!.awb })).json()) as Scan).data.scan.result).toBe("added")
+    expect((await batch(next)).missing.map((m) => m.slug)).toEqual([b!.slug])
+    expect((await post(`/shipments/${b!.slug}/cancel`, t.cookie, { reason: "batal kirim" })).status).toBe(200)
+    expect((await post(`/pickup/${next}/handover`, t.cookie, { mode: "dropped_at_branch" })).status).toBe(200)
+    expect(await ship(t, a!.slug)).toEqual({ status: "handed_to_courier", custody_stage: "handed_to_courier", pickup_batch_id: next })
+    expect((await batch(open)).scanned_count).toBe(3)
+    expect(((await (await appGet("/pickup/history", t.cookie)).json()) as { data: { batches: Array<{ id: string; undone_count: number }> } }).data.batches.find((x) => x.id === open)?.undone_count).toBe(2)
+    const audits = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ m: string }>("SELECT metadata_json AS m FROM audit_logs WHERE action = 'pickup.handover_undone' ORDER BY rowid").toArray().map((x) => JSON.parse(x.m) as unknown))
+    expect(audits).toEqual([{ slug: a!.slug, batchId: open, reason: "besar" }, { slug: b!.slug, batchId: open, reason: REASON }])
+  })
+
+  it("owner only, with a reason, in its own gerai: route and object refuse a Kasir; another gerai knows no such INV", async () => {
+    const t = await checkoutGerai("masihhak")
+    const other = await checkoutGerai("masihlain")
+    const { invs: [a] } = await handed(t, 1)
+    const k = await appUser("kasir.masih@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    expect((await undo(t, a!.slug, REASON, k.cookie)).status).toBe(403)
+    expect(await t.vault.pickupOp(t.tenantId, k.id, { op: "undo", slug: a!.slug, reason: REASON, role: "cashier" })).toMatchObject({ ok: false, error: { status: 403, code: "OWNER_ONLY" } })
+    for (const bad of [null, "  abc ", "x".repeat(201)]) expect(await undo(t, a!.slug, bad)).toEqual({ status: 422, code: "REASON_REQUIRED" })
+    expect(await undo(other, a!.slug)).toEqual({ status: 404, code: "NOT_FOUND" })
+    expect((await ship(t, a!.slug)).custody_stage).toBe("handed_to_courier")
+  })
+
+  it("refused once the courier has it: a mapped scan, a transit scan that moves no status, a cancellation", async () => {
+    const t = await checkoutGerai("masihkurir")
+    const { invs: [a, b, c] } = await handed(t, 3)
+    await observe(t, a!.slug, "in_transit")
+    await runInDurableObject(t.vault, (_i, st) => void recordProviderObservation(st.storage.sql, { slug: b!.slug, eventKey: "gudang", source: "webhook", rawCategory: "In Warehouse", mapped: null, eventAt: Date.now(), eventAtText: null }, Date.now()))
+    await observe(t, c!.slug, "cancelled")
+    for (const x of [a, b, c]) expect(await undo(t, x!.slug)).toEqual({ status: 409, code: "COURIER_HAS_IT" })
+    expect((await ship(t, b!.slug)).custody_stage).toBe("handed_to_courier")
+  })
+
+  it("a courier scan and the owner's press at the same moment: the first one in decides, and the INV never ends between two states", async () => {
+    const t = await checkoutGerai("masihbalap")
+    const { invs: [a, b] } = await handed(t, 2)
+    // The scan is in the object before the press.
+    const [, first] = await Promise.all([observe(t, a!.slug, "in_transit"), undo(t, a!.slug)])
+    expect(first).toEqual({ status: 409, code: "COURIER_HAS_IT" })
+    expect(await ship(t, a!.slug)).toMatchObject({ status: "in_transit", custody_stage: "handed_to_courier" })
+    // The press comes first: the later scan still moves the INV, and it may still go on a Surat Jalan (DESK-03).
+    expect((await undo(t, b!.slug)).status).toBe(200)
+    await observe(t, b!.slug, "in_transit")
+    expect(await ship(t, b!.slug)).toEqual({ status: "in_transit", custody_stage: "none", pickup_batch_id: null })
+    expect(((await (await post(`/pickup/${await openJt(t.cookie)}/scan`, t.cookie, { code: b!.awb })).json()) as Scan).data.scan.result).toBe("added")
+  })
+
+  it("the customer page and the claim clock forget the handover that did not happen", async () => {
+    const t = await checkoutGerai("masihlacak")
+    const { invs: [a, b] } = await handed(t, 2)
+    const labels = (slug: string) => runInDurableObject(t.vault, (_i, st) => publicTrack(st.storage.sql, slug)?.timeline.map((e) => e.label) ?? [])
+    expect(await labels(a!.slug)).toContain("Sudah diserahkan ke kurir")
+    await undo(t, a!.slug)
+    expect(await labels(a!.slug)).toEqual([])
+    expect(await labels(b!.slug)).toContain("Sudah diserahkan ke kurir")
+    // SAP counts a lost parcel from the pickup: back to the issue date.
+    const deadline = (slug: string) =>
+      runInDurableObject(t.vault, (_i, st) => {
+        st.storage.sql.exec("UPDATE shipments SET courier_code = 'Sap', issued_at = issued_at - 5 * 86400000 WHERE slug = ?", slug)
+        const r = openClaim(st.storage.sql, t.tenantId, { slug, kind: "hilang", note: null, evidence: [], actorId: "u" }, Date.now())
+        return r.ok ? r.value.deadline_at! : 0
+      })
+    expect(Math.round(((await deadline(b!.slug)) - (await deadline(a!.slug))) / 86_400_000)).toBe(5)
   })
 })

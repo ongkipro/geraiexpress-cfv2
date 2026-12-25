@@ -174,6 +174,22 @@ export async function handback(
   return { ok: true, value: { method } }
 }
 
+/**
+ * `Diterima di Alamat Retur Lain` (owner): a return Mengantar reports as finished that never came to the gerai leaves
+ * the list. Status, custody and claims stay as they are, and a later Meja Retur scan is still accepted.
+ */
+export function closeElsewhere(sql: SqlStorage, slug: string, reason: unknown, now: number): { ok: true; value: { reason: string } } | { ok: false; error: ReturnError } {
+  const s = sql.exec<{ status: string; closed: number | null; intake: number }>("SELECT status, return_closed_elsewhere_at AS closed, slug IN (SELECT slug FROM return_intakes) AS intake FROM shipments WHERE slug = ?", slug).toArray()[0]
+  if (!s) return err(404, "NOT_FOUND", "Paket ini tidak terdaftar di gerai ini.")
+  const why = typeof reason === "string" ? reason.replace(/\s+/g, " ").trim() : ""
+  if (why.length < 5 || why.length > 200) return err(422, "REASON_REQUIRED", "Tulis alasannya, 5 sampai 200 karakter.", { reason: "Tulis alasannya, 5 sampai 200 karakter." })
+  if (s.intake) return err(409, "ALREADY_INTAKEN", "Paket retur ini sudah diterima di gerai.")
+  if (s.status !== "provider_returned") return err(409, "RETURN_NOT_FINISHED", "Mengantar belum mencatat retur ini selesai, jadi belum bisa ditutup.")
+  if (s.closed !== null) return err(409, "ALREADY_CLOSED", "Retur ini sudah ditutup sebelumnya.")
+  sql.exec("UPDATE shipments SET return_closed_elsewhere_at = ? WHERE slug = ?", now, slug)
+  return { ok: true, value: { reason: why } }
+}
+
 export type DeskRow = IntakeRow & { awb_number: string | null; courier_code: string; status: string; provider_status: string | null; conflict: number; cod: number; tickets: TicketRef[] } & Parties
 /** Who the parcel belongs to, masking-safe: a masked INV carries only its printed sender (ADR-0005). */
 type Parties = { sender: string | null; sender_brand: string | null; recipient: string | null }
@@ -182,8 +198,10 @@ const PARTIES = `${SENDER_COLUMNS}, json_extract(s.true_recipient_json, '$.name'
 
 const INCOMING_PAGE = 20
 
+/** `shipments s` whose finished return the owner closed: it went to another address (spec 04 §2, `closeElsewhere`). */
+export const CLOSED_ELSEWHERE_SQL = "(s.status = 'provider_returned' AND s.return_closed_elsewhere_at IS NOT NULL)"
 /** Coming back and not received yet. */
-const UNDER_WAY = "s.status IN ('rts_in_transit','provider_returned') AND s.slug NOT IN (SELECT slug FROM return_intakes)"
+const UNDER_WAY = `s.status IN ('rts_in_transit','provider_returned') AND NOT ${CLOSED_ELSEWHERE_SQL} AND s.slug NOT IN (SELECT slug FROM return_intakes)`
 /** Couriers that send a return to the separate return address of the pickup address (Mengantar update-address). */
 const ELSEWHERE_COURIERS = "('JNE','SiCepat','Sap','spx')"
 /** A parcel issued before the switch-off keeps the old return address: this long after it, one may still be under way. */

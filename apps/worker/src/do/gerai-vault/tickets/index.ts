@@ -31,7 +31,13 @@ const OPEN_CLOSED_CLAIM_SQL = "(status = 'Closed' AND type IN ('rts','damaged') 
 export const TICKET_IN_PROCESS_SQL = `(status IN ('Open','Pending') OR ${OPEN_CLOSED_CLAIM_SQL})`
 /** A claim Mengantar has not decided yet (Beranda `claimsOpen` and Detail Gerai). */
 export const TICKET_CLAIM_OPEN_SQL = `(type IN ('rts','damaged') AND ${TICKET_IN_PROCESS_SQL})`
+/** Finished at Mengantar. `Tidak Perlu Dibalas` is not: a newer answer must still be found (`armTicketTimer`). */
 const TICKET_DONE_SQL = `(status = 'Closed' AND NOT ${OPEN_CLOSED_CLAIM_SQL})`
+/** `Tidak Perlu Dibalas`: no answer came after the one a member marked. `isHandled` is the same rule for one row. */
+const TICKET_HANDLED_SQL = "(status = 'Replied' AND handled_at IS NOT NULL AND handled_at >= COALESCE(last_reply_at, updated_at))"
+/** `Perlu Dibalas`: the one rule behind the tab, the badge, Beranda and the Super Admin counts. */
+export const TICKET_NEEDS_REPLY_SQL = `(status = 'Replied' AND NOT ${TICKET_HANDLED_SQL})`
+const TICKET_FINISHED_TAB_SQL = `(${TICKET_DONE_SQL} OR ${TICKET_HANDLED_SQL})`
 export type TicketCounts = { perlu_dibalas: number; diproses: number; selesai: number; semua: number }
 export type SyncState = "ok" | "key_missing" | "forbidden" | "failed"
 
@@ -56,6 +62,8 @@ export interface TicketRow {
   createdAt: number | null
   updatedAt: number
   unread: boolean
+  /** `Tidak Perlu Dibalas` marked here; `status` stays what Mengantar says. */
+  handled: boolean
 }
 
 export type TicketMirror = {
@@ -79,6 +87,7 @@ export type TicketMirror = {
   created_at: number | null
   updated_at: number
   seen_at: number | null
+  handled_at: number | null
   mirrored_at: number
 }
 
@@ -121,7 +130,26 @@ export function rowOf(m: TicketMirror): TicketRow {
     updatedAt: m.updated_at,
     // A reply from Mengantar, the courier or the system that no member opened yet.
     unread: m.last_reply_from !== null && m.last_reply_from !== "SELLER" && m.last_reply_at !== null && (m.seen_at === null || m.seen_at < m.last_reply_at),
+    handled: isHandled(m),
   }
+}
+
+/** The answer a member sees: its time, or `updatedAt` when Mengantar gives none. */
+const answerAt = (m: TicketMirror): number => m.last_reply_at ?? m.updated_at
+const isHandled = (m: TicketMirror): boolean => m.status === "Replied" && m.handled_at !== null && m.handled_at >= answerAt(m)
+
+/**
+ * `Tidak Perlu Dibalas` and its undo: local only, Mengantar keeps its status. `seenAnswerAt` is the answer on the
+ * member's screen, so one that arrived meanwhile is never put away unread.
+ */
+export function setHandled(sql: SqlStorage, ticketId: string, handled: boolean, seenAnswerAt: number | null): { ok: true; row: TicketMirror; changed: boolean } | { ok: false; status: number; code: string; message: string } {
+  const m = readMirror(sql, ticketId)
+  if (!m) return { ok: false, status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." }
+  if (handled && m.status !== "Replied") return { ok: false, status: 409, code: "TICKET_NOT_WAITING", message: "Tiket ini tidak sedang menunggu balasan gerai." }
+  if (handled && seenAnswerAt !== answerAt(m)) return { ok: false, status: 409, code: "TICKET_NEWER_ANSWER", message: "Ada jawaban baru di tiket ini. Baca dulu sebelum menandainya." }
+  if (handled === isHandled(m)) return { ok: true, row: m, changed: false }
+  sql.exec("UPDATE mengantar_tickets SET handled_at = ? WHERE ticket_id = ?", handled ? answerAt(m) : null, ticketId)
+  return { ok: true, row: readMirror(sql, ticketId)!, changed: true }
 }
 
 export const readMirror = (sql: SqlStorage, ticketId: string): TicketMirror | null => sql.exec<TicketMirror>("SELECT * FROM mengantar_tickets WHERE ticket_id = ?", ticketId).toArray()[0] ?? null
@@ -268,7 +296,7 @@ export async function walkTickets(sql: SqlStorage, client: MengantarPublicClient
 export function ticketCounts(sql: SqlStorage): TicketCounts {
   const r = sql
     .exec<{ r: number | null; d: number | null; s: number | null; a: number }>(
-      `SELECT SUM(status = 'Replied') AS r, SUM(${TICKET_IN_PROCESS_SQL}) AS d, SUM(${TICKET_DONE_SQL}) AS s, COUNT(*) AS a FROM mengantar_tickets`,
+      `SELECT SUM(${TICKET_NEEDS_REPLY_SQL}) AS r, SUM(${TICKET_IN_PROCESS_SQL}) AS d, SUM(${TICKET_FINISHED_TAB_SQL}) AS s, COUNT(*) AS a FROM mengantar_tickets`,
     )
     .one()
   return { perlu_dibalas: r.r ?? 0, diproses: r.d ?? 0, selesai: r.s ?? 0, semua: r.a }
@@ -283,12 +311,12 @@ export function ticketHealth(sql: SqlStorage, hasKey: boolean): { syncState: Syn
   const s = readSync(sql)
   const syncState = !hasKey ? "key_missing" : s.state === "key_missing" ? "ok" : s.state
   const r = sql
-    .exec<{ waiting: number | null; claims: number | null }>(`SELECT MIN(CASE WHEN status = 'Replied' THEN COALESCE(last_reply_at, updated_at) END) AS waiting, SUM(${TICKET_CLAIM_OPEN_SQL}) AS claims FROM mengantar_tickets`)
+    .exec<{ waiting: number | null; claims: number | null }>(`SELECT MIN(CASE WHEN ${TICKET_NEEDS_REPLY_SQL} THEN COALESCE(last_reply_at, updated_at) END) AS waiting, SUM(${TICKET_CLAIM_OPEN_SQL}) AS claims FROM mengantar_tickets`)
     .one()
   return { syncState, syncedAt: s.last_ok_at, oldestWaitingAt: r.waiting, claimsOpen: r.claims ?? 0 }
 }
 
-export const ticketBadge = (sql: SqlStorage): number => sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM mengantar_tickets WHERE status = 'Replied'").one().n
+export const ticketBadge = (sql: SqlStorage): number => sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM mengantar_tickets WHERE ${TICKET_NEEDS_REPLY_SQL}`).one().n
 
 export interface ListQuery {
   tab: TicketTab | null
@@ -297,15 +325,15 @@ export interface ListQuery {
   page: number
 }
 
-/** Tabs: `perlu_dibalas` = Replied, `diproses` = Open/Pending or a Closed claim still undecided, `selesai` = the other Closed; default `perlu_dibalas` when it has rows. */
+/** Tabs: `perlu_dibalas` = Replied, `diproses` = Open/Pending or a Closed claim still undecided, `selesai` = the other Closed and what a member marked `Tidak Perlu Dibalas`; default `perlu_dibalas` when it has rows. */
 export function listTicketRows(sql: SqlStorage, q: ListQuery): { items: TicketRow[]; counts: TicketCounts; tab: TicketTab; page: number; pages: number; total: number } {
   const counts = ticketCounts(sql)
   const tab: TicketTab = q.tab ?? (counts.perlu_dibalas > 0 ? "perlu_dibalas" : "semua")
   const where: string[] = []
   const args: (string | number)[] = []
-  if (tab === "perlu_dibalas") where.push("status = 'Replied'")
+  if (tab === "perlu_dibalas") where.push(TICKET_NEEDS_REPLY_SQL)
   else if (tab === "diproses") where.push(TICKET_IN_PROCESS_SQL)
-  else if (tab === "selesai") where.push(TICKET_DONE_SQL)
+  else if (tab === "selesai") where.push(TICKET_FINISHED_TAB_SQL)
   if (q.type === "order") where.push("type = 'order'")
   else if (q.type === "klaim") where.push("type IN ('rts','damaged')")
   else if (q.type === "klaim_ditolak") where.push("type IN ('rts','damaged') AND claim_result = 'Disapproved'")

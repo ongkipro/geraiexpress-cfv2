@@ -634,6 +634,40 @@ describe("repair and release", () => {
     expect(await tenantStatus(t.tenantId)).toBe("active")
   })
 
+  it("what a person took back or put away after the restore point stays so: a handover, a return elsewhere, a ticket", async () => {
+    const t = await checkoutGerai("plhkeluar")
+    const admin = await superAdmin("keluar@pulih.test")
+    const [home, away] = [await readyInv(t), await readyInv(t)]
+    for (const slug of [home, away]) await issue(t, slug)
+    await rows(t.tenantId, "INSERT INTO pickup_batches (id, tenant_id, courier_code, status, created_at, created_by, scanned_count) VALUES ('p1', ?, 'JT', 'handed_over', 1, 'k1', 1) RETURNING id", t.tenantId)
+    await rows(t.tenantId, "INSERT INTO pickup_batch_items (batch_id, slug, scanned_at, scanned_by) VALUES ('p1', ?, 1, 'k1') RETURNING slug", home)
+    await rows(t.tenantId, "UPDATE shipments SET pickup_batch_id = 'p1', status = 'handed_to_courier', custody_stage = 'handed_to_courier' WHERE slug = ? RETURNING slug", home)
+    await rows(t.tenantId, "UPDATE shipments SET status = 'provider_returned', provider_status = 'provider_returned' WHERE slug = ? RETURNING slug", away)
+    await rows(t.tenantId, "INSERT INTO mengantar_tickets (ticket_id, type, status, last_reply_at, updated_at, mirrored_at) VALUES ('T1', 'order', 'Replied', 7, 7, 7) RETURNING ticket_id")
+    const pitr = await fakePitr(t.tenantId)
+    await pause()
+    const at = await pitr.mark()
+    await pause()
+    expect(await t.vault.pickupOp(t.tenantId, "u", { op: "undo", slug: home, reason: "Paket tertinggal", role: "gerai_admin" })).toMatchObject({ ok: true })
+    // Scanned again, onto a second sheet that is still open.
+    await rows(t.tenantId, "INSERT INTO pickup_batches (id, tenant_id, courier_code, status, created_at, created_by, scanned_count) VALUES ('p2', ?, 'JT', 'open', 2, 'k1', 1) RETURNING id", t.tenantId)
+    await rows(t.tenantId, "INSERT INTO pickup_batch_items (batch_id, slug, scanned_at, scanned_by) VALUES ('p2', ?, 2, 'k1') RETURNING slug", home)
+    expect(await t.vault.returnsOp(t.tenantId, { userId: "u", role: "gerai_admin" }, { op: "elsewhere", slug: away, reason: "Diterima gudang toko" })).toMatchObject({ ok: true })
+    expect(await t.vault.ticketsOp(t.tenantId, { userId: "u", role: "cashier" }, { op: "handled", ticketId: "T1", handled: true, answerAt: 7 })).toMatchObject({ ok: true })
+    const facts = async () => [
+      await rows(t.tenantId, "SELECT custody_stage, pickup_batch_id FROM shipments WHERE slug = ?", home),
+      await rows(t.tenantId, "SELECT batch_id, undone_at IS NOT NULL AS undone FROM pickup_batch_items ORDER BY batch_id"),
+      await rows(t.tenantId, "SELECT return_closed_elsewhere_at IS NOT NULL AS closed FROM shipments WHERE slug = ?", away),
+      await rows(t.tenantId, "SELECT handled_at FROM mengantar_tickets"),
+    ]
+    const before = await facts()
+    expect(before).toEqual([[{ custody_stage: "none", pickup_batch_id: null }], [{ batch_id: "p1", undone: 1 }, { batch_id: "p2", undone: 0 }], [{ closed: 1 }], [{ handled_at: 7 }]])
+    await holdAndRestore(admin, t, "plhkeluar", at)
+    expect(await facts()).not.toEqual(before)
+    expect(await restoreCall(admin, "plhkeluar", "repair")).toMatchObject({ status: 200, data: { state: "repaired" } })
+    expect(await facts()).toEqual(before)
+  })
+
   it("COD counters keep their restored value, and D1 takes them and every later outcome", async () => {
     const t = await checkoutGerai("plhrisiko")
     const admin = await superAdmin("risiko@pulih.test")

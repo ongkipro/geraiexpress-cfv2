@@ -4,7 +4,8 @@
 import { normalizeSlug } from "@gx/domain/slug"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { pickupCutoff, type PickupCutoff } from "@gx/domain/pickup"
-import { recordCustody } from "../status"
+import { FOUND_CATEGORIES } from "@gx/domain/status"
+import { recordCustody, undoHandoverCustody } from "../status"
 import { noResi } from "../dispatch/cause"
 
 export type PickupError = { status: number; code: string; message: string; fields?: Record<string, string> }
@@ -20,6 +21,8 @@ export type BatchRow = {
   signature_r2_key: string | null
   signed_manifest_photo_r2_key: string | null
   scanned_count: number
+  /** Lines of `scanned_count` taken back with `Paket Masih di Gerai`; they stay on the sheet, marked. */
+  undone_count: number
   handed_over_at: number | null
   handed_over_by: string | null
   created_at: number
@@ -81,13 +84,15 @@ export function pickupQueue(sql: SqlStorage, now: number): QueueGroup[] {
   return [...groups, ...unfinished.map((b): QueueGroup => ({ courier_code: b.courier_code, ready: 0, weight_gram: 0, vehicle: "Motor", open_batch: b.id, scanned: b.scanned_count, unpaid: 0, next_slot_at: null, pickup_cutoff: null, pickup_failed: [] }))]
 }
 
+const UNDONE_COUNT = "(SELECT COUNT(*) FROM pickup_batch_items i WHERE i.batch_id = b.id AND i.undone_at IS NOT NULL) AS undone_count"
+
 export function readBatch(sql: SqlStorage, id: string): BatchRow | null {
-  return sql.exec<BatchRow>("SELECT * FROM pickup_batches WHERE id = ?", id).toArray()[0] ?? null
+  return sql.exec<BatchRow>(`SELECT b.*, ${UNDONE_COUNT} FROM pickup_batches b WHERE b.id = ?`, id).toArray()[0] ?? null
 }
 
 export function openBatch(sql: SqlStorage, tenantId: string, courier: string, actorId: string, now: number): BatchRow {
-  const cur = sql.exec<BatchRow>("SELECT * FROM pickup_batches WHERE courier_code = ? AND status = 'open'", courier).toArray()[0]
-  if (cur) return cur
+  const cur = sql.exec<{ id: string }>("SELECT id FROM pickup_batches WHERE courier_code = ? AND status = 'open'", courier).toArray()[0]
+  if (cur) return readBatch(sql, cur.id)!
   const id = crypto.randomUUID()
   const outlet = sql.exec<{ id: string }>("SELECT id FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]?.id ?? null
   sql.exec("INSERT INTO pickup_batches (id, tenant_id, outlet_id, courier_code, status, created_by, created_at) VALUES (?, ?, ?, ?, 'open', ?, ?)", id, tenantId, outlet, courier, actorId, now)
@@ -123,7 +128,7 @@ export function scan(sql: SqlStorage, batchId: string, code: string, actorId: st
   if (s.courier_code !== b.courier_code) return { ok: true, value: { result: "blocked", code: "WRONG_COURIER", message: `SALAH KURIR! Paket ini milik ${courierName(s.courier_code)}, bukan ${courierName(b.courier_code)}.`, slug: s.slug } }
   if (s.custody_stage !== "none") return { ok: true, value: { result: "blocked", code: "ALREADY_HANDED", message: "Paket ini sudah diserahkan ke kurir sebelumnya.", slug: s.slug } }
   if (!HANDOVER_STATUSES.includes(s.status)) return { ok: true, value: { result: "blocked", code: "NOT_READY", message: "Paket ini tidak sedang menunggu penjemputan.", slug: s.slug } }
-  const inBatch = sql.exec<{ batch_id: string }>("SELECT batch_id FROM pickup_batch_items WHERE slug = ?", s.slug).toArray()[0]
+  const inBatch = sql.exec<{ batch_id: string }>("SELECT batch_id FROM pickup_batch_items WHERE slug = ? AND undone_at IS NULL", s.slug).toArray()[0]
   if (inBatch && inBatch.batch_id === batchId) return { ok: true, value: { result: "duplicate", slug: s.slug, awb: s.awb_number, warning: null } }
   if (inBatch) return { ok: true, value: { result: "blocked", code: "IN_OTHER_BATCH", message: "Paket ini sudah ada di Surat Jalan lain.", slug: s.slug } }
   const unpaid = s.counter_payment_status === "unpaid"
@@ -140,7 +145,7 @@ export function unscan(sql: SqlStorage, batchId: string, slug: string): { ok: tr
   return { ok: true }
 }
 
-export type BatchView = BatchRow & { items: Array<{ slug: string; awb: string | null; recipient: string | null; weight_gram: number | null; unpaid_warning: number; scanned_at: number }>; missing: Array<{ slug: string; awb: string | null; recipient: string | null }> }
+export type BatchView = BatchRow & { items: Array<{ slug: string; awb: string | null; recipient: string | null; weight_gram: number | null; unpaid_warning: number; scanned_at: number; undone_at: number | null }>; missing: Array<{ slug: string; awb: string | null; recipient: string | null }> }
 
 /** `unpaid_warning` is the live payment state while the batch is open, and the state at handover once it is closed. */
 export function batchView(sql: SqlStorage, id: string): BatchView | null {
@@ -149,7 +154,7 @@ export function batchView(sql: SqlStorage, id: string): BatchView | null {
   const items = sql
     .exec<BatchView["items"][number]>(
       `SELECT i.slug, s.awb_number AS awb, json_extract(s.true_recipient_json, '$.name') AS recipient, s.billable_weight_gram AS weight_gram,
-              CASE WHEN ? = 'open' THEN s.counter_payment_status = 'unpaid' ELSE i.unpaid_warning END AS unpaid_warning, i.scanned_at
+              CASE WHEN ? = 'open' THEN s.counter_payment_status = 'unpaid' ELSE i.unpaid_warning END AS unpaid_warning, i.scanned_at, i.undone_at
        FROM pickup_batch_items i JOIN shipments s ON s.slug = i.slug WHERE i.batch_id = ? ORDER BY i.scanned_at`,
       b.status,
       id,
@@ -161,7 +166,7 @@ export function batchView(sql: SqlStorage, id: string): BatchView | null {
           .exec<BatchView["missing"][number]>(
             `SELECT s.slug, s.awb_number AS awb, json_extract(s.true_recipient_json, '$.name') AS recipient FROM shipments s
              WHERE s.courier_code = ? AND ${WAITING}
-               AND s.slug NOT IN (SELECT slug FROM pickup_batch_items) ORDER BY s.issued_at`,
+               AND s.slug NOT IN (SELECT slug FROM pickup_batch_items WHERE undone_at IS NULL) ORDER BY s.issued_at`,
             b.courier_code,
           )
           .toArray()
@@ -223,6 +228,25 @@ export function handover(
   return { ok: true, value: { handed: slugs.length } }
 }
 
+/**
+ * `Paket Masih di Gerai` (owner, spec 04 §1.8): the parcel was signed for but never left. Only while Mengantar still
+ * waits for the pickup and no courier scan is known, also one that moves no status (`FOUND_CATEGORIES`). The caller runs
+ * it in one transaction, so a scan recorded first wins. The line stays on its sheet; the INV waits for a pickup again.
+ */
+export function undoHandover(sql: SqlStorage, slug: string, reason: unknown, now: number): { ok: true; value: { batchId: string | null; reason: string } } | { ok: false; error: PickupError } {
+  const s = sql.exec<{ dispatch_state: string; provider_status: string | null; custody_stage: string; pickup_batch_id: string | null }>("SELECT dispatch_state, provider_status, custody_stage, pickup_batch_id FROM shipments WHERE slug = ?", slug).toArray()[0]
+  if (!s) return err(404, "NOT_FOUND", "Paket ini tidak terdaftar di gerai ini.")
+  const why = typeof reason === "string" ? reason.replace(/\s+/g, " ").trim() : ""
+  if (why.length < 5 || why.length > 200) return err(422, "REASON_REQUIRED", "Tulis alasannya, 5 sampai 200 karakter.", { reason: "Tulis alasannya, 5 sampai 200 karakter." })
+  if (s.custody_stage !== "handed_to_courier") return err(409, "NOT_HANDED", "Paket ini tidak sedang tercatat di kurir.")
+  if (s.dispatch_state !== "issued" || s.provider_status !== "ready_for_pickup") return err(409, "COURIER_HAS_IT", "Mengantar sudah tidak mencatat paket ini menunggu penjemputan, jadi serah terimanya tidak bisa dibatalkan.")
+  const scans = FOUND_CATEGORIES.map((c) => `'${c}'`).join(",")
+  if (sql.exec(`SELECT 1 FROM shipment_events WHERE slug = ? AND source != 'local' AND UPPER(TRIM(raw_category)) IN (${scans}) LIMIT 1`, slug).toArray().length) return err(409, "COURIER_HAS_IT", "Kurir sudah memindai paket ini, jadi serah terimanya tidak bisa dibatalkan.")
+  sql.exec("UPDATE pickup_batch_items SET undone_at = ? WHERE slug = ? AND undone_at IS NULL", now, slug)
+  undoHandoverCustody(sql, slug, `custody:${s.pickup_batch_id}:${slug}`, now)
+  return { ok: true, value: { batchId: s.pickup_batch_id, reason: why } }
+}
+
 const HISTORY_PAGE = 20
 
 /** Every closed Surat Jalan, newest first; the id breaks ties, so a page never repeats or loses one. */
@@ -230,6 +254,6 @@ export function listBatches(sql: SqlStorage, page: number): { batches: BatchRow[
   const total = sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM pickup_batches WHERE status != 'open'").one().c
   const totalPages = Math.max(1, Math.ceil(total / HISTORY_PAGE))
   const at = Math.min(page, totalPages)
-  const batches = sql.exec<BatchRow>("SELECT * FROM pickup_batches WHERE status != 'open' ORDER BY handed_over_at DESC, id DESC LIMIT ? OFFSET ?", HISTORY_PAGE, (at - 1) * HISTORY_PAGE).toArray()
+  const batches = sql.exec<BatchRow>(`SELECT b.*, ${UNDONE_COUNT} FROM pickup_batches b WHERE b.status != 'open' ORDER BY b.handed_over_at DESC, b.id DESC LIMIT ? OFFSET ?`, HISTORY_PAGE, (at - 1) * HISTORY_PAGE).toArray()
   return { batches, page: at, pageSize: HISTORY_PAGE, total, totalPages }
 }

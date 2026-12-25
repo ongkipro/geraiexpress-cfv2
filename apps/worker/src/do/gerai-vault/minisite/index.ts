@@ -4,6 +4,7 @@
 import { normalizeSlug } from "@gx/domain/slug"
 import { cleanText, normalizePhone08, validStreet } from "@gx/domain/contacts"
 import type { MaskPreset } from "@gx/domain/masking"
+import { HANDOVER_UNDONE_SQL } from "../exceptions"
 
 export const DRAFT_TTL_MS = 48 * 3600_000
 export const UNLOCK_MAX_WRONG = 5
@@ -205,7 +206,7 @@ export function publicTrack(sql: SqlStorage, code: string, now: number = Date.no
   const reseller = s.mask_preset === "dropship_toko" || printed?.showOutletBranding === false
   const outlet = sql.exec<{ name: string; whatsapp: string | null }>("SELECT name, whatsapp FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
   const timeline = sql
-    .exec<{ event_at: number; mapped_status: string | null; raw_category: string | null }>("SELECT event_at, mapped_status, raw_category FROM shipment_events WHERE slug = ? AND (mapped_status IS NOT NULL OR source != 'poll') ORDER BY event_at DESC LIMIT 20", s.slug)
+    .exec<{ event_at: number; mapped_status: string | null; raw_category: string | null }>(`SELECT event_at, mapped_status, raw_category FROM shipment_events e WHERE slug = ? AND (mapped_status IS NOT NULL OR source != 'poll') AND NOT (source = 'local' AND (raw_category = 'handover_undone' OR ${HANDOVER_UNDONE_SQL})) ORDER BY event_at DESC LIMIT 20`, s.slug)
     .toArray()
     .map((e) => ({ at: e.event_at, label: STATUS_LABEL[e.mapped_status ?? e.raw_category ?? ""] ?? "Pembaruan status" }))
   return {

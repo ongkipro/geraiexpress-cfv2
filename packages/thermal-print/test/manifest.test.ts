@@ -39,6 +39,14 @@ describe("Surat Jalan PDF", () => {
     expect(done).not.toContain("Dicetak")
     expect(done).not.toContain("Waktu serah")
   })
+  it("a line taken back after the signature stays, marked, and the total still counts what was signed", () => {
+    const t = text(suratJalanPdf({ ...base, items: [base.items[0]!, { ...base.items[1]!, undone: true }] }))
+    expect(t).toContain("INV 5N7R3V4")
+    expect(t.match(/\(dibatalkan dari serah terima\) Tj/g)).toHaveLength(1)
+    expect(t).toContain("Total 2 paket \\267 3,5 kg")
+    expect(t).toContain("1 paket dibatalkan dari serah terima")
+    expect(text(suratJalanPdf(base))).not.toContain("dibatalkan")
+  })
   it("28 rows per page; footer only on the last page; branch drop-off has no signature boxes", () => {
     const many = { ...base, items: Array.from({ length: 30 }, (_, i) => ({ inv: `abc${String(i).padStart(4, "0")}`, awb: `JT${i}`, recipientInitials: "A.", weightGram: 1000 })) }
     const t = text(suratJalanPdf(many))
