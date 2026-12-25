@@ -2,13 +2,15 @@
 // owner-only, `claimAmountIdr` stripped for Kasir, TICKET_ALREADY_EXISTS opens the existing ticket, a lost create is
 // read back, reply flips the status and is never resent, attachment checks before any upstream call.
 import { beforeEach, describe, expect, it } from "vitest"
+import { env } from "cloudflare:workers"
+import { runInDurableObject } from "cloudflare:test"
 import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockLog, mockOrders, mockSeedTicket, mockTicketAnswer, mockTicketCalls, mockTickets, resetMock } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { MengantarError } from "@gx/mengantar-sdk"
 import { ticketError, ticketTiming } from "../../src/do/gerai-vault/tickets"
 import { appGet, appPost } from "../webhooks/helpers"
-import { addCashier, addInv, JPEG, json, MSG, PNG, rewind, ticketTimer, tiketGerai, upload } from "./helpers"
+import { addCashier, addInv, JPEG, json, MSG, PNG, rewind, ticketTimer, tiketGerai, upload, type Gerai } from "./helpers"
 
 beforeEach(() => {
   resetMock()
@@ -218,6 +220,144 @@ describe("reply", () => {
     expect(mockTicketCalls.reply).toBe(2)
     expect(mockTicketCalls.detail).toBe(detailCalls + 1)
     expect(mockTickets.get("TR0000001")!.messages.filter((m) => m.from === "SELLER")).toHaveLength(1)
+  })
+})
+
+describe("hints before a ticket (they warn, never block)", () => {
+  type For = { data: { canCreate: Record<string, true | string>; hints: { order?: string; damaged?: string } } }
+  const DAMAGED = "Biasanya klaim ini diterima setelah paket sampai, kembali, atau dinyatakan hilang."
+  const OWNER = "Klaim Retur bisa langsung disetujui selama belum ada tiket pengiriman. Pertimbangkan ajukan Klaim Retur dulu."
+  const KASIR = "Paket ini berstatus retur. Tanyakan pemilik gerai dulu sebelum membuat tiket."
+  const provider = (t: Gerai, slug: string, status: string | null, custody = "none") => runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE shipments SET provider_status = ?, custody_stage = ? WHERE slug = ?", status, custody, slug))
+
+  it("by status, courier and role; a claim made or a shipment ticket made drops its hint", async () => {
+    const t = await tiketGerai("tikethint")
+    const k = await addCashier(t, "kasir.hint@contoh.test")
+    const hints = async (slug: string, cookie = t.cookie) => (await json<For>(await appGet(`/shipments/${slug}/tickets`, cookie))).data
+    await addInv(t, "k7p2qxa", "JX0000001234", "JT")
+    await provider(t, "k7p2qxa", "in_transit")
+    expect(await hints("k7p2qxa")).toMatchObject({ canCreate: { order: true, damaged: true } })
+    expect((await hints("k7p2qxa")).hints).toEqual({ damaged: DAMAGED })
+    expect((await hints("k7p2qxa", k.cookie)).hints).toEqual({})
+    for (const s of ["delivered", "lost"]) {
+      await provider(t, "k7p2qxa", s)
+      expect((await hints("k7p2qxa")).hints, s).toEqual({})
+    }
+    for (const [s, custody] of [["rts_in_transit", "none"], ["provider_returned", "none"], ["in_transit", "rts_at_gerai"]] as const) {
+      await provider(t, "k7p2qxa", s, custody)
+      const o = await hints("k7p2qxa")
+      expect(o.hints, s).toEqual({ order: OWNER })
+      expect(o.canCreate.order).toBe(true)
+      expect((await hints("k7p2qxa", k.cookie)).hints).toEqual({ order: KASIR })
+    }
+    // No automatic approval for these four couriers, so a shipment ticket costs nothing there.
+    for (const [slug, courier] of [["m3r8tzb", "JNE"], ["p9w4hkc", "SiCepat"], ["q2x5bnd", "iDexpress"], ["r4t6hjk", "spx"]] as const) {
+      await addInv(t, slug, `AWB-${slug}`, courier)
+      await provider(t, slug, "provider_returned")
+      expect((await hints(slug)).hints, courier).toEqual({})
+    }
+    // Neither hint blocks, and a return claim that exists drops the shipment-ticket hint.
+    mockSeedTicket(t.key, { trackingId: "JX0000001234", type: "rts" })
+    await appGet("/tickets", t.cookie)
+    expect((await hints("k7p2qxa")).hints).toEqual({})
+    // Without a resi nothing can be made, so nothing is hinted.
+    await addInv(t, "s8v2wxy", null, "JT")
+    expect((await hints("s8v2wxy")).hints).toEqual({})
+  })
+})
+
+it("the detail says whether the parcel was received (null stays null) and which Mengantar site to open", async () => {
+  const t = await tiketGerai("tiketterima")
+  mockSeedTicket(t.key, { ticketId: "TP0000001", trackingId: "JX0000001001", type: "damaged", packageReceived: "received" })
+  mockSeedTicket(t.key, { ticketId: "TP0000002", trackingId: "JX0000001002", type: "damaged", packageReceived: "not_received" })
+  mockSeedTicket(t.key, { ticketId: "TP0000003", trackingId: "JX0000001003", type: "damaged", packageReceived: null })
+  const got = async (id: string) => (await json<{ data: { packageReceived: boolean | null; environment: string } }>(await appGet(`/tickets/${id}`, t.cookie))).data
+  expect(await got("TP0000001")).toMatchObject({ packageReceived: true, environment: "sandbox" })
+  expect(await got("TP0000002")).toMatchObject({ packageReceived: false })
+  expect(await got("TP0000003")).toMatchObject({ packageReceived: null })
+})
+
+describe("who wrote it", () => {
+  type Detail = { data: { messages: Array<{ from: string; message: string; createdAt: number; author: { label: string; isMe: boolean } | null }> } }
+  const REPLY = "Penerima ada di rumah setelah jam lima."
+  const rows = (t: Gerai) => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ actor_id: string; action: string; metadata_json: string }>("SELECT actor_id, action, metadata_json FROM audit_logs WHERE action LIKE 'ticket.%' ORDER BY at, rowid").toArray())
+  const labels = async (id: string, cookie: string) => (await json<Detail>(await appGet(`/tickets/${id}`, cookie))).data.messages.map((m) => m.author && [m.author.label, m.author.isMe])
+
+  it("one audit row per success without text or links, none on a refusal; viewer, colleague, former member and dashboard labels", async () => {
+    const t = await tiketGerai("tikettulis")
+    await addInv(t, "k7p2qxa", "JX0000001234")
+    const k = await addCashier(t, "kasir.tulis@contoh.test")
+    await env.DB.prepare("UPDATE users SET name = 'Rina' WHERE id = ?").bind(k.id).run()
+    const { url } = (await json<{ data: { url: string } }>(await upload(k.cookie, [{ name: "bukti.jpg", bytes: JPEG() }]))).data
+    // Refused: too short, a Kasir's claim, and a key Mengantar rejects.
+    await appPost("/tickets", k.cookie, { slug: "k7p2qxa", type: "order", category: "StuckProgress", message: "pendek" })
+    await appPost("/tickets", k.cookie, { slug: "k7p2qxa", type: "damaged", packageReceived: "received", message: MSG })
+    mockFaults.publicKeyRejected = true
+    expect((await appPost("/tickets", k.cookie, { slug: "k7p2qxa", type: "order", category: "StuckProgress", message: MSG })).status).toBe(403)
+    delete mockFaults.publicKeyRejected
+    expect(await rows(t)).toEqual([])
+
+    const id = (await json<TicketBody>(await appPost("/tickets", k.cookie, { slug: "k7p2qxa", type: "order", category: "StuckProgress", message: MSG, attachments: [url] }))).data.ticket.ticketId
+    // The same message again opens the ticket and writes nothing new.
+    await appPost("/tickets", t.cookie, { slug: "k7p2qxa", type: "order", category: "StuckProgress", message: MSG, attachments: [url] })
+    expect((await appPost(`/tickets/${id}/reply`, t.cookie, { message: REPLY, attachments: [url] })).status).toBe(200)
+    mockTickets.get(id)!.messages.push({ from: "SELLER", senderName: "Toko Mock", message: "Ditulis di dashboard.", attachments: [], createdAt: new Date(Date.now() + 60_000).toISOString() })
+    mockTicketAnswer(id, "MENGANTAR", "Baik, kami cek.")
+
+    const audit = await rows(t)
+    const at = mockTickets.get(id)!.messages.map((m) => Date.parse(m.createdAt))
+    expect(audit.map((x) => [x.action, x.actor_id])).toEqual([["ticket.create", k.id], ["ticket.reply", t.userId]])
+    expect(audit.map((x) => JSON.parse(x.metadata_json))).toEqual([{ ticketId: id, slug: "k7p2qxa", type: "order", at: at[0] }, { ticketId: id, at: at[1] }])
+    expect(JSON.stringify(audit)).not.toMatch(/Paket belum|Penerima ada|https:/)
+
+    expect(await labels(id, k.cookie)).toEqual([["Anda", true], ["Gerai · Pemilik", false], ["Gerai · Toko Mock", false], null])
+    expect(await labels(id, t.cookie)).toEqual([["Gerai · Rina", false], ["Anda", true], ["Gerai · Toko Mock", false], null])
+    const raw = await (await appGet(`/tickets/${id}`, t.cookie)).text()
+    for (const secret of [k.id, t.userId, "authorId"]) expect(raw).not.toContain(secret)
+    await env.DB.prepare("UPDATE tenant_members SET status = 'revoked' WHERE tenant_id = ? AND user_id = ?").bind(t.tenantId, k.id).run()
+    expect((await labels(id, t.cookie))[0]).toEqual(["Gerai · Anggota lama", false])
+  })
+
+  it("a reply found by the read-back is recorded once; an uncertain one is not", async () => {
+    const t = await tiketGerai("tikettulisragu")
+    mockSeedTicket(t.key, { ticketId: "TW0000001", trackingId: "JX0000009999", status: "Replied", lastReplyFrom: "MENGANTAR" })
+    mockFaults.ticketReply = "timeout_before_reply"
+    expect((await appPost("/tickets/TW0000001/reply", t.cookie, { message: REPLY })).status).toBe(502)
+    expect(await rows(t)).toEqual([])
+    mockFaults.ticketReply = "timeout_after_reply"
+    expect((await appPost("/tickets/TW0000001/reply", t.cookie, { message: REPLY })).status).toBe(200)
+    expect((await rows(t)).map((x) => JSON.parse(x.metadata_json))).toEqual([{ ticketId: "TW0000001", at: Date.parse(mockTickets.get("TW0000001")!.messages[0]!.createdAt) }])
+    expect(await labels("TW0000001", t.cookie)).toEqual([["Anda", true]])
+  })
+
+  it("a create whose answer was lost is recorded; a ticket somebody else made on the dashboard is not", async () => {
+    const t = await tiketGerai("tikettulislost")
+    await addInv(t, "q2x5bnd", "JX0000002222")
+    await addInv(t, "p9w4hkc", "JX0000001111")
+    mockFaults.ticketCreate = "timeout_after_create"
+    expect((await appPost("/tickets", t.cookie, { slug: "q2x5bnd", type: "order", category: "StuckProgress", message: MSG })).status).toBe(200)
+    expect((await rows(t)).map((x) => x.action)).toEqual(["ticket.create"])
+    mockSeedTicket(t.key, { trackingId: "JX0000001111", messages: [{ from: "SELLER", senderName: "Toko Mock", message: MSG, attachments: [], createdAt: new Date(Date.now() - 86_400_000).toISOString() }] })
+    expect((await json<TicketBody>(await appPost("/tickets", t.cookie, { slug: "p9w4hkc", type: "order", category: "StuckProgress", message: MSG }))).data).toMatchObject({ existing: true, messageSent: true })
+    expect(await rows(t)).toHaveLength(1)
+  })
+
+  it("names come from this gerai only: someone active in gerai A but no longer in B is `Anggota lama` in B, and A never opens B's ticket", async () => {
+    const a = await tiketGerai("tiketisoa")
+    const b = await tiketGerai("tiketisob")
+    await addInv(b, "k7p2qxa", "JX0000001234")
+    const k = await addCashier(b, "kasir.isolasi@contoh.test")
+    await env.DB.prepare("UPDATE users SET name = 'Nama Rahasia' WHERE id = ?").bind(k.id).run()
+    const id = (await json<TicketBody>(await appPost("/tickets", k.cookie, { slug: "k7p2qxa", type: "order", category: "StuckProgress", message: MSG }))).data.ticket.ticketId
+    await env.DB.batch([
+      env.DB.prepare("UPDATE tenant_members SET status = 'revoked' WHERE tenant_id = ? AND user_id = ?").bind(b.tenantId, k.id),
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(a.tenantId, k.id, Date.now()),
+    ])
+    const raw = await (await appGet(`/tickets/${id}`, b.cookie)).text()
+    expect(raw).toContain("Gerai · Anggota lama")
+    expect(raw).not.toContain("Nama Rahasia")
+    expect((await appGet(`/tickets/${id}`, a.cookie)).status).toBe(404)
+    expect(await rows(a)).toEqual([])
   })
 })
 

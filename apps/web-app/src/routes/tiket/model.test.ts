@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { agoLabel, attachmentChips, attachmentError, claimDeadlines, deadlineDate, defaultTab, draftKey, initialType, insertSnippet, isUncertainReply, joinDraft, listQuery, listTime, messageError, messageTime, parsePage, senderLabel, subjectOf, suggestionFor, typeBlock, type CanCreate } from "./model"
+import { agoLabel, attachmentChips, attachmentError, CATEGORIES, CATEGORY_HINT, claimDeadlines, deadlineDate, defaultTab, draftKey, initialType, insertSnippet, isUncertainReply, joinDraft, listQuery, listTime, messageError, messageTime, parsePage, parseType, replyNotice, rowChips, senderLabel, subjectOf, suggestionFor, takenTickets, typeBlock, type CanCreate, type TicketRow } from "./model"
 
 // 2026-12-19 10:15 WIB = 03:15 UTC.
 const NOW = Date.parse("2026-12-19T03:15:00Z")
@@ -73,6 +73,11 @@ describe("create sheet eligibility", () => {
     expect(initialType("damaged", all, { hasAwb: true, owner: false })).toBe("order")
     expect(initialType("rts", { order: false, rts: false, damaged: false }, { hasAwb: true, owner: true })).toBeNull()
   })
+  it("a taken type leads to its ticket, only among the types offered", () => {
+    const items = [{ ticketId: "TK1", type: "damaged" }, { ticketId: "TK2", type: "order" }] as TicketRow[]
+    expect(takenTickets(["order", "rts", "damaged"], items).map((t) => t.ticketId)).toEqual(["TK2", "TK1"])
+    expect(takenTickets(["order"], items).map((t) => t.ticketId)).toEqual(["TK2"])
+  })
   it("Kendala & Klaim buckets suggest a type (spec 04 §4.7)", () => {
     expect(suggestionFor("tidak_bergerak")).toEqual({ type: "order", category: "StuckProgress" })
     expect(suggestionFor("gagal_antar")).toEqual({ type: "order", category: "RequestRedelivery" })
@@ -110,6 +115,50 @@ describe("list plumbing", () => {
   })
 })
 
+describe("list row chips", () => {
+  const row = { type: "order" as const, status: "Open", priority: "Medium", isPrioritized: false }
+  const labels = (r: Partial<typeof row> | { type: "damaged" }, tab: Parameters<typeof rowChips>[1]) => rowChips({ ...row, ...r }, tab).map((c) => c.label)
+  it("the status shows in Semua and Diproses only", () => {
+    expect(labels({}, "semua")).toEqual(["Menunggu Balasan"])
+    expect(labels({ status: "Pending" }, "diproses")).toEqual(["Sedang Diproses"])
+    expect(labels({ status: "Replied" }, "perlu_dibalas")).toEqual([])
+    expect(labels({ status: "Closed" }, "selesai")).toEqual([])
+  })
+  it("urgency above normal for shipment tickets, and Mengantar's own priority", () => {
+    expect(rowChips({ ...row, priority: "Urgent" }, "selesai")).toEqual([{ label: "Mendesak", tone: "danger" }])
+    expect(labels({ priority: "High", isPrioritized: true }, "perlu_dibalas")).toEqual(["Tinggi", "Diprioritaskan"])
+    expect(rowChips({ type: "damaged", status: "Replied", priority: "High", isPrioritized: false }, "perlu_dibalas")).toEqual([])
+    expect(rowChips({ ...row, priority: null }, "perlu_dibalas")).toEqual([])
+  })
+})
+
+it("notice above the reply: appeal on a refused claim, closed otherwise, none when locked", () => {
+  const t = { type: "damaged" as const, status: "Replied", claimResult: "Disapproved" as string | null }
+  expect(replyNotice(t, false)).toBe("banding")
+  expect(replyNotice({ ...t, status: "Closed" }, false)).toBe("banding")
+  expect(replyNotice({ ...t, status: "Closed" }, true)).toBeNull()
+  expect(replyNotice({ ...t, status: "Closed", claimResult: "Appeal" }, false)).toBe("ditutup")
+  expect(replyNotice({ type: "order", status: "Closed", claimResult: null }, false)).toBe("ditutup")
+  expect(replyNotice({ type: "order", status: "Open", claimResult: null }, false)).toBeNull()
+})
+
+it("every category says what to write", () => {
+  expect(CATEGORIES.map((c) => CATEGORY_HINT[c.value])).toEqual([
+    "Tulis sejak kapan paket tidak bergerak.",
+    "Hubungi penerima dulu, lalu tulis kapan ia bisa menerima paket.",
+    "Tulis status yang benar menurut Anda dan buktinya.",
+    "Tulis siapa yang mengambil dan kapan.",
+    "Untuk paket yang bermasalah di jalan dan perlu dikembalikan.",
+    "Tulis sampai tanggal berapa paket ditahan.",
+  ])
+})
+
+it("`Klaim Ditolak` is a type filter of its own", () => {
+  expect(parseType("klaim_ditolak")).toBe("klaim_ditolak")
+  expect(parseType("ditolak")).toBeUndefined()
+  expect(listQuery({ tab: "semua", type: "klaim_ditolak" })).toBe("tab=semua&type=klaim_ditolak")
+})
+
 describe("insertSnippet", () => {
   it("appends to an empty draft, joins with a space, and inserts at the cursor", () => {
     expect(insertSnippet("", "Halo.")).toEqual({ text: "Halo.", caret: 5 })
@@ -124,7 +173,9 @@ it("sender: the name Mengantar gives is shown, its fallback names are not", () =
   expect(senderLabel("MENGANTAR", "Mengantar")).toBe("Mengantar")
   expect(senderLabel("EXPEDITION", "Expedition")).toBe("Kurir")
   expect(senderLabel("MENGANTAR", null)).toBe("Mengantar")
-  expect(senderLabel("SELLER", "Toko Contoh")).toBe("Anda")
+  // The server names a gerai message; without that label it is never claimed as the viewer's own.
+  expect(senderLabel("SELLER", "Toko Contoh", { label: "Gerai · Rina", isMe: false })).toBe("Gerai · Rina")
+  expect(senderLabel("SELLER", "Toko Contoh")).toBe("Gerai")
 })
 
 it("a message kept as a draft never replaces an earlier draft", () => {

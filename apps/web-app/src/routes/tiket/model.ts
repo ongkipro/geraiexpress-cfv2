@@ -4,7 +4,8 @@
 export type TicketType = "order" | "rts" | "damaged"
 export type TicketStatus = "Open" | "Replied" | "Pending" | "Closed"
 export type TicketTab = "perlu_dibalas" | "diproses" | "selesai" | "semua"
-export type TypeFilter = "order" | "klaim"
+/** `klaim_ditolak`: claims Mengantar refused (they can be appealed). */
+export type TypeFilter = "order" | "klaim" | "klaim_ditolak"
 
 /** spec 04 §4.4 `TicketRow`; `claimAmountIdr` is absent for a Kasir (stripped by the server's projection). */
 export interface TicketRow {
@@ -49,6 +50,8 @@ export interface TicketMessage {
   message: string
   attachments: string[]
   createdAt: number | string
+  /** Who wrote a gerai message (`Anda`, `Gerai · Rina`); null for every other sender. */
+  author?: { label: string; isMe: boolean } | null
 }
 
 export interface TicketDetail {
@@ -56,6 +59,9 @@ export interface TicketDetail {
   messages: TicketMessage[]
   deadlines: { returnClaim: string | number | null; lostClaim: string | number | null; damagedClaim: string | number | null } | null
   canReply: boolean
+  /** Claims: what the gerai declared when it filed; null = Mengantar gave no answer. */
+  packageReceived: boolean | null
+  environment: "sandbox" | "production"
 }
 
 /** `true` = allowed; `false` or an Indonesian reason = not allowed. */
@@ -63,6 +69,8 @@ export type CanCreate = Record<TicketType, boolean | string>
 export interface ShipmentTickets {
   items: TicketRow[]
   canCreate: CanCreate
+  /** Warnings before a new ticket of that type; they never block. */
+  hints: { order?: string; damaged?: string }
 }
 
 export interface UploadedAttachment {
@@ -85,6 +93,15 @@ export const CATEGORIES = [
   { value: "RequestHold", label: "Permintaan tahan paket" },
 ] as const
 export type Category = (typeof CATEGORIES)[number]["value"]
+/** What the courier needs to act on the first message. */
+export const CATEGORY_HINT: Record<Category, string> = {
+  StuckProgress: "Tulis sejak kapan paket tidak bergerak.",
+  RequestRedelivery: "Hubungi penerima dulu, lalu tulis kapan ia bisa menerima paket.",
+  RequestUpdateStatus: "Tulis status yang benar menurut Anda dan buktinya.",
+  RequestTakeself: "Tulis siapa yang mengambil dan kapan.",
+  CancelShipment: "Untuk paket yang bermasalah di jalan dan perlu dikembalikan.",
+  RequestHold: "Tulis sampai tanggal berapa paket ditahan.",
+}
 const CATEGORY_LABEL: Record<string, string> = { ...Object.fromEntries(CATEGORIES.map((c) => [c.value, c.label])), Others: "Lainnya" }
 export const CLAIM_LABEL: Record<string, string> = { Pending: "Diajukan", Checking: "Dicek", Waiting: "Menunggu Info", Appeal: "Banding", Approved: "Disetujui", Disapproved: "Ditolak — bisa banding" }
 export const PRIORITIES = [
@@ -109,8 +126,8 @@ export const claimLabel = (c: string | null | undefined) => (c ? (CLAIM_LABEL[c]
 export const priorityLabel = (p: string | null | undefined) => (p ? (PRIORITY_LABEL[p] ?? null) : null)
 export const progressLabel = (p: string | null | undefined) => (p ? (PROGRESS_LABEL[p] ?? null) : null)
 /** `Mengantar · CS - Rina`; Mengantar's own fallback names (`Mengantar`, `Expedition`) add nothing and are left out. */
-export function senderLabel(from: string, name?: string | null): string {
-  if (from === "SELLER") return "Anda"
+export function senderLabel(from: string, name?: string | null, author?: TicketMessage["author"]): string {
+  if (from === "SELLER") return author?.label ?? "Gerai"
   if (from !== "MENGANTAR" && from !== "EXPEDITION") return "Sistem"
   const role = from === "MENGANTAR" ? "Mengantar" : "Kurir"
   const who = name?.trim()
@@ -123,10 +140,31 @@ export type Tone = "safe" | "warn" | "danger" | "muted" | "primary"
 export const statusTone = (s: string): Tone => (s === "Replied" ? "warn" : s === "Closed" ? "muted" : "primary")
 export const claimTone = (c: string | null): Tone => (c === "Approved" ? "safe" : c === "Disapproved" ? "danger" : c === "Waiting" ? "warn" : "muted")
 
+/**
+ * Chips on a list row's second line. The status shows only where the tab does not already say it; a claim always has
+ * Mengantar's `Medium`, so its priority says nothing.
+ */
+export function rowChips(t: Pick<TicketRow, "type" | "status" | "priority" | "isPrioritized">, tab: TicketTab): Array<{ label: string; tone: Tone }> {
+  const chips: Array<{ label: string; tone: Tone }> = []
+  if (tab === "semua" || tab === "diproses") chips.push({ label: statusLabel(t.status), tone: statusTone(t.status) })
+  if (t.type === "order" && (t.priority === "Urgent" || t.priority === "High")) chips.push({ label: PRIORITY_LABEL[t.priority]!, tone: t.priority === "Urgent" ? "danger" : "warn" })
+  if (t.isPrioritized) chips.push({ label: "Diprioritaskan", tone: "primary" })
+  return chips
+}
+
+/** What stands above the reply field: a refused claim can be appealed, a closed ticket still takes a reply; else nothing. */
+export function replyNotice(t: Pick<TicketRow, "type" | "status" | "claimResult">, locked: boolean): "banding" | "ditutup" | null {
+  if (locked) return null
+  if (isClaim(t.type) && t.claimResult === "Disapproved") return "banding"
+  return t.status === "Closed" ? "ditutup" : null
+}
+
+export const LATE_CLAIM = "Diajukan setelah batas waktu kurir; Mengantar bisa menolak."
+
 /** spec 04 §4.4 tab membership, used to keep the client's guess of the default tab equal to the server's. */
 export const defaultTab = (counts: TicketCounts | undefined): TicketTab => (counts && counts.perlu_dibalas > 0 ? "perlu_dibalas" : "semua")
 export const parseTab = (v: unknown): TicketTab | undefined => (TABS.some((t) => t.id === v) ? (v as TicketTab) : undefined)
-export const parseType = (v: unknown): TypeFilter | undefined => (v === "order" || v === "klaim" ? v : undefined)
+export const parseType = (v: unknown): TypeFilter | undefined => (v === "order" || v === "klaim" || v === "klaim_ditolak" ? v : undefined)
 export const parsePage = (v: unknown): number => {
   const n = Number(v)
   return Number.isInteger(n) && n >= 1 ? n : 1
@@ -309,6 +347,9 @@ export function initialType(suggested: TicketType | undefined, can: CanCreate | 
   const order: TicketType[] = suggested ? [suggested, "order", "damaged", "rts"] : ["order", "damaged", "rts"]
   return order.find((t) => typeBlock(t, can, opts) === null) ?? null
 }
+
+/** The tickets that take up a type this member could otherwise choose (one ticket per resi and type). */
+export const takenTickets = (offered: TicketType[], items: TicketRow[]): TicketRow[] => offered.flatMap((type) => items.find((t) => t.type === type) ?? [])
 
 /** A reply whose outcome is unknown (lost answer, server error): never resent blindly (spec 04 §4.5). */
 export function isUncertainReply(status: number, code: string): boolean {

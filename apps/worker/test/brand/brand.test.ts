@@ -531,7 +531,9 @@ describe("brand /panduan user guide", () => {
       expect(guide(id)).toMatch(new RegExp(`<p class="gsrc">Sumber: Pusat Bantuan Mengantar, dibaca \\d+ [A-Z][a-z]+ \\d{4}\\.[^<]+<a href="https://help\\.mengantar\\.com/id/articles/${article}-`))
     }
     expect(guide("tiket")).toContain("hanya bisa diajukan pemilik gerai")
-    expect(guide("kendala")).toContain("<strong>Buat Tiket</strong>")
+    // A claim starts from its packet, and its ticket is closed or prioritised at Mengantar.
+    for (const t of ["<strong>Siapkan Klaim ke Mengantar</strong>", "<strong>Perlu Tindakan</strong>", "Foto besar dikecilkan otomatis."]) expect(guide("kendala"), t).toContain(t)
+    expect(guide("tiket")).toContain("Menutup atau memprioritaskan tiket dilakukan di dashboard Mengantar")
     expect(h).not.toContain("layanan bantuan Mengantar")
   })
 

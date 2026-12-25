@@ -10,6 +10,7 @@ import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { useIsMobile } from "../../../hooks/use-mobile"
 import { api, ApiError } from "../../../lib/api"
+import { prepareImage } from "../../../lib/prepare-image"
 import { courierLabel } from "../../../lib/status"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { ErrorState, LoadingState } from "../../../shell/states"
@@ -135,7 +136,8 @@ function IntakeForm({ onDone }: { onDone: (r: Intake) => void }) {
     setUploading(true)
     setFields((cur) => ({ ...cur, photo: "" }))
     try {
-      const up = await fetch("/api/app/media?purpose=return_photo", { method: "POST", credentials: "same-origin", headers: { "content-type": f.type || "image/jpeg" }, body: f })
+      const ready = await prepareImage(f)
+      const up = await fetch("/api/app/media?purpose=return_photo", { method: "POST", credentials: "same-origin", headers: { "content-type": ready.type || "image/jpeg" }, body: ready })
       const j = (await up.json().catch(() => null)) as { ok: boolean; data?: { id: string }; error?: { message: string } } | null
       if (j?.ok) setPhoto({ id: j.data!.id, name: f.name })
       else setFields((cur) => ({ ...cur, photo: j?.error?.message ?? "Foto gagal diunggah. Coba lagi." }))

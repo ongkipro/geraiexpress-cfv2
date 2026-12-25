@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams, useSearch } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
 import { MessageSquareIcon, PlusIcon, RefreshCwIcon, SearchIcon, TicketIcon } from "lucide-react"
 import { cn } from "cn"
-import { CalloutAlert, EmptyState, PageHeader } from "../../components/admin/page"
+import { CalloutAlert, EmptyState, PageHeader, StatusBadge } from "../../components/admin/page"
 import { LinkButton } from "../../components/admin/link-button"
 import { PageNav } from "../../components/admin/pagination"
 import { Button } from "../../components/ui/button"
@@ -16,7 +16,7 @@ import { courierLabel } from "../../lib/status"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { Conversation } from "./conversation"
 import { CreateTicketSheet } from "./create-sheet"
-import { agoLabel, claimLabel, defaultTab, isClaim, listQuery, listTime, messageTime, parsePage, parseTab, parseType, subjectOf, TABS, type TicketList, type TicketRow, type TicketTab, type TypeFilter } from "./model"
+import { agoLabel, claimLabel, defaultTab, isClaim, listQuery, listTime, messageTime, parsePage, parseTab, parseType, rowChips, subjectOf, TABS, type TicketList, type TicketRow, type TicketTab, type TypeFilter } from "./model"
 import { errorMessage, tiketKeys, useNow, useTicketList } from "./queries"
 
 // `Tiket` (visual 06 §5, DEC-275): one workstation — tab counts are the summary, the list is the queue, the open ticket
@@ -174,22 +174,23 @@ function TicketQueue({ search, raw, selected, owner, onCreate, layout }: { searc
       </div>
       <div role="group" aria-label="Jenis tiket" className="flex flex-wrap items-center gap-1.5">
         <span className="text-xs text-muted-foreground">Jenis:</span>
-        {([undefined, "order", "klaim"] as const).map((j) => (
+        {([undefined, "order", "klaim", "klaim_ditolak"] as const).map((j) => (
           <button
             key={j ?? "semua"}
             type="button"
             aria-pressed={search.jenis === j}
-            onClick={() => go({ jenis: j, page: undefined })}
+            // A refused claim can sit in any status tab, so its chip looks at all of them.
+            onClick={() => go({ jenis: j, page: undefined, ...(j === "klaim_ditolak" ? { tab: "semua" as const } : {}) })}
             className={cn(
               "h-11 rounded-full border px-3.5 text-base transition-colors focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:h-8 md:text-sm",
               search.jenis === j ? "border-primary bg-primary/10 font-medium text-primary" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50",
             )}
           >
-            {j === "order" ? "Pengiriman" : j === "klaim" ? "Klaim" : "Semua"}
+            {j === "order" ? "Pengiriman" : j === "klaim" ? "Klaim" : j === "klaim_ditolak" ? "Klaim Ditolak" : "Semua"}
           </button>
         ))}
       </div>
-      <Rows list={list} selected={selected} now={now} filtered={Boolean(search.q || search.jenis)} desktop={layout === "desktop"} />
+      <Rows list={list} tab={tab} selected={selected} now={now} filtered={Boolean(search.q || search.jenis)} desktop={layout === "desktop"} />
       {data && data.pages > 1 ? (
         typeof data.total === "number" ? (
           <PageNav page={data.page} totalPages={data.pages} total={data.total} onPageChange={(p) => go({ page: p > 1 ? p : undefined })} itemLabel="tiket" loading={list.isFetching} />
@@ -251,7 +252,7 @@ function SyncCallouts({ data, owner, syncError, now }: { data: TicketList | unde
   return null
 }
 
-function Rows({ list, selected, now, filtered, desktop }: { list: ReturnType<typeof useTicketList>; selected: string | null; now: number; filtered: boolean; desktop: boolean }) {
+function Rows({ list, tab, selected, now, filtered, desktop }: { list: ReturnType<typeof useTicketList>; tab: TicketTab; selected: string | null; now: number; filtered: boolean; desktop: boolean }) {
   if (list.isPending) {
     return (
       <ul aria-busy="true" aria-label="Memuat tiket" className="flex flex-col gap-2">
@@ -282,13 +283,13 @@ function Rows({ list, selected, now, filtered, desktop }: { list: ReturnType<typ
   return (
     <ul aria-label="Tiket" className={cn("flex flex-col gap-1", desktop && "-mx-1 min-h-0 flex-1 overflow-y-auto px-1", list.isPlaceholderData && "opacity-60 transition-opacity")}>
       {d.items.map((t) => (
-        <TicketItem key={t.ticketId} t={t} active={t.ticketId === selected} now={now} />
+        <TicketItem key={t.ticketId} t={t} tab={tab} active={t.ticketId === selected} now={now} />
       ))}
     </ul>
   )
 }
 
-function TicketItem({ t, active, now }: { t: TicketRow; active: boolean; now: number }) {
+function TicketItem({ t, tab, active, now }: { t: TicketRow; tab: TicketTab; active: boolean; now: number }) {
   const decision = isClaim(t.type) ? claimLabel(t.claimResult) : null
   return (
     <li>
@@ -309,9 +310,12 @@ function TicketItem({ t, active, now }: { t: TicketRow; active: boolean; now: nu
           <span className="min-w-0 flex-1 truncate text-muted-foreground">{subjectOf(t)}</span>
           <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{listTime(t.lastReplyAt ?? t.updatedAt ?? t.createdAt, now)}</span>
         </span>
-        <span className="truncate pl-4 text-xs text-muted-foreground tabular-nums">
-          {t.slug ? `INV ${t.slug.toUpperCase()}` : (t.trackingId ?? "—")} · {courierLabel(t.courier)}
-          {decision ? ` · ${decision}` : ""}
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 pl-4 text-xs text-muted-foreground tabular-nums">
+          <span className="min-w-0 break-words">
+            {t.slug ? `INV ${t.slug.toUpperCase()}` : (t.trackingId ?? "—")} · {courierLabel(t.courier)}
+            {decision ? ` · ${decision}` : ""}
+          </span>
+          {rowChips(t, tab).map((c) => <StatusBadge key={c.label} tone={c.tone}>{c.label}</StatusBadge>)}
         </span>
       </Link>
     </li>

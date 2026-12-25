@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useRouter } from "@tanstack/react-router"
 import { useQueryClient } from "@tanstack/react-query"
-import { ArrowLeftIcon, ExternalLinkIcon, LockIcon, MessageSquareTextIcon, SendHorizontalIcon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, CopyIcon, ExternalLinkIcon, LockIcon, MessageSquareTextIcon, SendHorizontalIcon } from "lucide-react"
 import { cn } from "cn"
 import { toast } from "sonner"
 import { CalloutAlert, StatusBadge } from "../../components/admin/page"
@@ -12,13 +12,14 @@ import { Textarea } from "../../components/ui/textarea"
 import { useVisualViewport } from "../../hooks/use-visual-viewport"
 import { useWorkspace } from "../../shell/workspace"
 import { api, ApiError } from "../../lib/api"
+import { sellerWebUrl } from "../../lib/mengantar-web"
 import { courierLabel } from "../../lib/status"
 import { AttachButton, AttachmentList, useAttachments } from "./attachments"
-import { attachmentChips, claimDeadlines, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, joinDraft, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, senderLabel, statusLabel, statusTone, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
+import { attachmentChips, claimDeadlines, claimLabel, claimTone, draftKey, insertSnippet, isClaim, isUncertainReply, joinDraft, LATE_CLAIM, MESSAGE_MAX, messageError, messageTime, priorityLabel, progressLabel, REPLY_MIN, REPLY_TEMPLATES, replyNotice, senderLabel, statusLabel, statusTone, subjectOf, TYPE_LABEL, type TicketDetail, type TicketRow } from "./model"
 import { errorMessage, invalidateLists, lateClaims, onDraftAppended, patchRow, readDraft, tiketKeys, useNow, useTicketDetail, writeDraft } from "./queries"
 
-const LATE = "Diajukan setelah batas waktu kurir; Mengantar bisa menolak."
 const UNCERTAIN = "Balasan belum pasti terkirim — periksa percakapan"
+const NOTICE = { banding: "Klaim ditolak. Balas dengan alasan dan bukti baru untuk mengajukan banding.", ditutup: "Tiket sudah ditutup. Anda masih bisa membalas." }
 
 /**
  * One ticket's conversation (visual 06 §5.1–5.3): header, messages read live from Mengantar, reply composer.
@@ -64,6 +65,32 @@ function ConversationSkeleton({ page }: { page: boolean }) {
   )
 }
 
+/** Copies one number; the icon and its name say `Tersalin` for two seconds. */
+function CopyNumber({ label, value }: { label: string; value: string }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(false), 2000)
+    return () => clearTimeout(t)
+  }, [copied])
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(value)
+      setCopied(true)
+    } catch {
+      toast.error("Tidak bisa menyalin otomatis. Blok nomornya lalu salin.")
+    }
+  }
+  return (
+    <span className="inline-flex items-center">
+      <Button type="button" variant="ghost" size="icon-sm" aria-label={label} title={label} onClick={() => void copy()}>
+        {copied ? <CheckIcon aria-hidden className="text-safe" /> : <CopyIcon aria-hidden />}
+      </Button>
+      <span role="status" className="text-xs font-normal text-safe">{copied ? "Tersalin" : ""}</span>
+    </span>
+  )
+}
+
 function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: boolean; page: boolean }) {
   const claim = isClaim(t.type)
   const deadlines = claim ? claimDeadlines(t.type, d.deadlines) : []
@@ -72,9 +99,12 @@ function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: b
   return (
     <header className="flex flex-col gap-1.5 border-b border-slate-100 px-4 pt-3 pb-3 md:px-5">
       {page ? <BackLink /> : null}
-      <h2 className="text-base font-semibold text-slate-950 tabular-nums md:text-lg">
-        {t.ticketId} <span className="font-normal text-muted-foreground">· {TYPE_LABEL[t.type] ?? "Tiket"}</span>
-      </h2>
+      <div className="flex flex-wrap items-center gap-x-1">
+        <h2 className="min-w-0 text-base font-semibold break-words text-slate-950 tabular-nums md:text-lg">
+          {t.ticketId} <span className="font-normal text-muted-foreground">· {TYPE_LABEL[t.type] ?? "Tiket"}</span>
+        </h2>
+        <CopyNumber label="Salin nomor tiket" value={t.ticketId} />
+      </div>
       <div className="flex flex-wrap items-center gap-1.5 text-sm text-muted-foreground">
         <StatusBadge tone={statusTone(t.status)}>{statusLabel(t.status)}</StatusBadge>
         {t.type === "order" ? <span>{subjectOf(t)}</span> : null}
@@ -82,7 +112,7 @@ function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: b
         {prio && t.priority !== "Medium" ? <StatusBadge tone={t.priority === "Urgent" ? "danger" : "warn"}>{prio}</StatusBadge> : null}
         {progress ? <span>· Diprioritaskan: {progress}</span> : null}
       </div>
-      <p className="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-700 tabular-nums">
+      <div className="flex flex-wrap items-center gap-x-1.5 text-sm text-slate-700 tabular-nums">
         {t.slug ? (
           <Link to="/kiriman/$slug" params={{ slug: t.slug }} className="inline-flex min-h-11 items-center gap-1 font-medium text-primary hover:underline md:min-h-0">
             INV {t.slug.toUpperCase()}
@@ -95,17 +125,29 @@ function Header({ t, d, owner, page }: { t: TicketRow; d: TicketDetail; owner: b
         {t.trackingId ? (
           <>
             <span aria-hidden>·</span>
-            <span>{t.trackingId}</span>
+            <span className="inline-flex min-w-0 items-center gap-x-1">
+              <span className="min-w-0 break-all">{t.trackingId}</span>
+              <CopyNumber label="Salin resi" value={t.trackingId} />
+            </span>
           </>
         ) : null}
-      </p>
+      </div>
       {claim ? (
         <p className="flex flex-wrap gap-x-3 text-sm tabular-nums">
+          {typeof d.packageReceived !== "boolean" ? null : <span>{d.packageReceived ? "Paket: sudah diterima" : "Paket: belum diterima"}</span>}
           {t.isPastDeadline ? <span className="font-medium text-danger">Lewat batas waktu</span> : deadlines.map((x) => <span key={x.label}>{x.label}: {x.date}</span>)}
           {/* Owner only: the server strips the amount for a Kasir; an absent field is simply not shown. */}
           {owner && typeof t.claimAmountIdr === "number" ? <span>Nilai klaim Rp {t.claimAmountIdr.toLocaleString("id-ID")}</span> : null}
         </p>
       ) : null}
+      <p className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+        Menutup atau memprioritaskan tiket dilakukan di dashboard Mengantar.
+        {owner ? (
+          <a href={sellerWebUrl(d.environment)} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 font-medium text-primary underline-offset-4 hover:underline md:min-h-0">
+            Buka Mengantar <ExternalLinkIcon aria-hidden className="size-3" />
+          </a>
+        ) : null}
+      </p>
     </header>
   )
 }
@@ -126,13 +168,13 @@ function Thread({ d, page, owner, now, refetching }: { d: TicketDetail; page: bo
       <Header t={t} d={d} owner={owner} page={page} />
       {late ? (
         <div className="px-4 pt-3 md:px-5">
-          <CalloutAlert title={LATE} />
+          <CalloutAlert title={LATE_CLAIM} />
         </div>
       ) : null}
       <ol ref={scroller} aria-label="Percakapan" aria-busy={refetching} className={cn("flex flex-col gap-3 px-4 py-4 md:px-5", !page && "min-h-0 flex-1 overflow-y-auto")}>
         {d.messages.length === 0 ? <li className="py-6 text-center text-sm text-muted-foreground">Belum ada pesan.</li> : null}
         {d.messages.map((m, i) => (
-          <Bubble key={i} from={m.from} who={senderLabel(m.from, m.senderName)} when={messageTime(m.createdAt, now)} attachments={m.attachments ?? []}>
+          <Bubble key={i} from={m.from} who={senderLabel(m.from, m.senderName, m.author)} when={messageTime(m.createdAt, now)} attachments={m.attachments ?? []}>
             {m.message}
           </Bubble>
         ))}
@@ -144,7 +186,7 @@ function Thread({ d, page, owner, now, refetching }: { d: TicketDetail; page: bo
           {t.isForceClosed ? "Tiket ditutup karena klaim disetujui penuh." : "Tiket ini tidak bisa dibalas lagi."}
         </p>
       ) : (
-        <Composer ticket={t} page={page} />
+        <Composer ticket={t} page={page} notice={replyNotice(t, locked)} />
       )}
     </div>
   )
@@ -181,7 +223,7 @@ function Bubble({ from, who, when, attachments, children }: { from: string; who:
   )
 }
 
-function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
+function Composer({ ticket, page, notice }: { ticket: TicketRow; page: boolean; notice: keyof typeof NOTICE | null }) {
   const qc = useQueryClient()
   const router = useRouter()
   const w = useWorkspace()
@@ -200,6 +242,7 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
   const fieldId = `balas-${ticket.ticketId}`
   const counter = text.trim().length
   const invalid = messageError(text, REPLY_MIN)
+  const sendLabel = notice === "banding" ? "Kirim Banding" : "Kirim Balasan"
   const canSend = !invalid && !pending && !a.uploading && !a.failed
 
   async function send() {
@@ -207,7 +250,7 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
     const err = messageError(text, REPLY_MIN)
     if (err) return setError(err)
     if (a.uploading) return setError("Tunggu lampiran selesai diunggah.")
-    if (a.failed) return setError("Hapus lampiran yang gagal diunggah dulu.")
+    if (a.failed) return setError("Coba lagi atau hapus lampiran yang gagal diunggah dulu.")
     inFlight.current = true
     setPending(true)
     setError(null)
@@ -218,7 +261,7 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
       writeDraft(dKey, "")
       a.clear()
       patchRow(qc, ticket.ticketId, r.ticket)
-      toast.success("Balasan terkirim ke Mengantar.")
+      toast.success(notice === "banding" ? "Banding terkirim ke Mengantar." : "Balasan terkirim ke Mengantar.")
       void qc.invalidateQueries({ queryKey: tiketKeys.detail(ticket.ticketId) })
       invalidateLists(qc)
       // The sidebar `Perlu Dibalas` badge comes with the workspace.
@@ -261,6 +304,7 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
       style={page ? { bottom: lift } : undefined}
       className={cn("flex flex-col gap-2 border-t border-slate-200 bg-white px-4 py-3 md:px-5", page && "fixed inset-x-0 z-30 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-4px_12px_rgba(15,23,42,0.06)]")}
     >
+      {notice ? <p className={cn("border-l-4 py-0.5 pl-3 text-sm", notice === "banding" ? "border-warn font-medium text-foreground" : "border-slate-200 text-muted-foreground")}>{NOTICE[notice]}</p> : null}
       {uncertain ? <p role="alert" className="text-sm font-medium text-warn">{UNCERTAIN}</p> : null}
       {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
       <AttachmentList a={a} />
@@ -291,7 +335,7 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
           }}
         />
         {page ? (
-          <Button type="submit" size="icon" aria-label="Kirim Balasan" disabled={!canSend}>
+          <Button type="submit" size="icon" aria-label={sendLabel} disabled={!canSend}>
             <SendHorizontalIcon aria-hidden />
           </Button>
         ) : null}
@@ -321,7 +365,7 @@ function Composer({ ticket, page }: { ticket: TicketRow; page: boolean }) {
         {!page ? (
           <Button type="submit" disabled={!canSend}>
             <SendHorizontalIcon aria-hidden data-icon="inline-start" />
-            {pending ? "Mengirim…" : "Kirim Balasan"}
+            {pending ? "Mengirim…" : sendLabel}
           </Button>
         ) : null}
       </div>

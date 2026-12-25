@@ -53,7 +53,9 @@ import { holdToKeep, moveRestore, readRestore, restoreSnapshotKey } from "./rest
 import { closeUnknownCancel, codOutcomeOf, dueTimers, flagStuck, movedByCourier, nextTimerAt, pollCandidates, readPolledOrder, readShipment, recordProviderObservation, setDispatchStatus, setTimer, settleMovedCancel, findShipment, type PolledOrder, type ShipmentRow, type TimerName } from "./status"
 import {
   armTicketTimer,
-  hasSellerMessage,
+  authorAt,
+  findSellerMessage,
+  isReturn,
   isTicketId,
   listTicketRows,
   msOf,
@@ -61,11 +63,13 @@ import {
   readSync,
   rowOf,
   syncRetryAt,
+  ticketAuthors,
   TICKET_COPY,
   ticketBadge,
   ticketCounts,
   ticketCourier,
   ticketError,
+  ticketHints,
   ticketTiming,
   upsertTicket,
   walkTickets,
@@ -267,8 +271,9 @@ export type ClaimPacket = { slug: string; kind: string; status: string; deadline
 
 export type { PublicProfile, PublicShell, PublicTrack, DraftRow }
 export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState }
-export type TicketMessageView = { from: string; senderName: string | null; message: string; attachments: string[]; createdAt: number | null }
-export type TicketDetailValue = { ticket: TicketRow; messages: TicketMessageView[]; deadlines: { returnClaim: string | null; lostClaim: string | null; damagedClaim: string | null }; canReply: boolean }
+/** `authorId` stays on the server: `GET /tickets/:ticketId` replaces it with a label (`labelAuthors`). */
+export type TicketMessageView = { from: string; senderName: string | null; message: string; attachments: string[]; createdAt: number | null; authorId: string | null }
+export type TicketDetailValue = { ticket: TicketRow; messages: TicketMessageView[]; packageReceived: boolean | null; environment: "sandbox" | "production"; deadlines: { returnClaim: string | null; lostClaim: string | null; damagedClaim: string | null }; canReply: boolean }
 export type TicketsOp =
   | { op: "list"; query: TicketListQuery }
   | { op: "sync"; query: TicketListQuery }
@@ -281,7 +286,7 @@ export type TicketsValue =
   | TicketListValue
   | TicketDetailValue
   | { ticket: TicketRow; warning: string | null; existing?: boolean; messageSent?: boolean }
-  | { items: TicketRow[]; canCreate: Record<TicketType, true | string> }
+  | { items: TicketRow[]; canCreate: Record<TicketType, true | string>; hints: { order?: string; damaged?: string } }
   | { url: string; fileName: string; fileType: string; size: number }
 type TicketsError = FieldError & { retryAt?: number }
 
@@ -2766,6 +2771,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return readMirror(sql, t.ticketId)
   }
 
+  /** Who wrote a ticket message (never its text or links); a message already recorded keeps its first author. */
+  private auditTicketMessage(tenantId: string, userId: string, action: "ticket.create" | "ticket.reply", meta: { ticketId: string; at: number; slug?: string; type?: TicketType }, now: number): void {
+    if (ticketAuthors(this.ctx.storage.sql, meta.ticketId, meta.at - 86_400_000).some((x) => x.at === meta.at)) return
+    this.audit(tenantId, now, "user", userId, action, meta)
+  }
+
   private ticketList(query: TicketListQuery): TicketListValue {
     const sql = this.ctx.storage.sql
     const s = readSync(sql)
@@ -2803,12 +2814,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
         if (t === "rts" && ship.courier_code === "spx") return "Klaim retur tidak tersedia untuk SPX"
         // A hint from the local status only; Mengantar decides on create. A damaged/lost claim is never blocked here
         // (Mengantar can enable it for an order whatever its status).
-        const rts = ship.provider_status === "rts_in_transit" || ship.provider_status === "provider_returned" || ship.custody_stage === "rts_at_gerai" || ship.custody_stage === "rts_returned_to_sender"
-        if (t === "rts" && !rts) return "Klaim retur hanya untuk status RTS"
+        if (t === "rts" && !isReturn(ship)) return "Klaim retur hanya untuk status RTS"
         return null
       }
       const can = (t: TicketType): true | string => reason(t) ?? true
-      return { ok: true, value: { items: rows.map(rowOf), canCreate: { order: can("order"), rts: can("rts"), damaged: can("damaged") } } }
+      return { ok: true, value: { items: rows.map(rowOf), canCreate: { order: can("order"), rts: can("rts"), damaged: can("damaged") }, hints: ship.awb_number ? ticketHints(ship, actor.role === "gerai_admin", has) : {} } }
     }
     // Everything below calls Mengantar with the gerai's own key.
     const key = await this.sellerKey(tenantId)
@@ -2830,11 +2840,16 @@ export class GeraiVaultDO extends DurableObject<Env> {
       }
       const row = await this.mirrorTicket(tenantId, t, now, true, actor.role === "gerai_admin")
       if (!row) return fail({ status: 404, code: "TICKET_NOT_FOUND", message: "Tiket tidak ditemukan." })
+      // The audit time is this server's clock, `created_at` is Mengantar's: one day of margin.
+      const authors = ticketAuthors(sql, row.ticket_id, (row.created_at ?? 86_400_000) - 86_400_000)
+      const seller = (m: { from: string; createdAt?: string | null }) => (m.from === "SELLER" ? authorAt(authors, msOf(m.createdAt)) : null)
       return {
         ok: true,
         value: {
           ticket: rowOf(row),
-          messages: (t.messages ?? []).map((m) => ({ from: m.from, senderName: m.senderName ?? null, message: m.message ?? "", attachments: m.attachments ?? [], createdAt: msOf(m.createdAt) })),
+          packageReceived: t.packageReceived === "received" ? true : t.packageReceived === "not_received" ? false : null,
+          environment: readConnection(sql)?.environment ?? "production",
+          messages: (t.messages ?? []).map((m) => ({ from: m.from, senderName: m.senderName ?? null, message: m.message ?? "", attachments: m.attachments ?? [], createdAt: msOf(m.createdAt), authorId: seller(m) })),
           deadlines: { returnClaim: t.returnClaimDeadline ?? null, lostClaim: t.lostClaimDeadline ?? null, damagedClaim: t.damagedClaimDeadline ?? null },
           canReply: !t.isForceClosed,
         },
@@ -2860,11 +2875,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const courier = ticketCourier(ship.courier_code)
       const ref = { courier, trackingId: ship.awb_number, type: i.type }
       const input = { ...ref, category: i.category ?? undefined, priority: i.priority, packageReceived: i.packageReceived ?? undefined, message: i.message, attachments: i.attachments }
-      const done = async (t: Ticket, warning: string | null, existing: boolean, messageSent = hasSellerMessage(t, i.message, i.attachments)) => {
+      const done = async (t: Ticket, warning: string | null, existing: boolean, created = false) => {
         const row = await this.mirrorTicket(tenantId, t, now, true)
         if (!row) return fail({ status: 502, code: "TICKET_UPSTREAM_UNAVAILABLE", message: TICKET_COPY.unreachable })
+        // Recorded only when this request wrote the ticket: a 201, or a read-back that finds the message made just now.
+        const mine = findSellerMessage(t, i.message, i.attachments, now - 60_000) ?? (created ? t.messages?.[0] : undefined)
+        if (mine || created) this.auditTicketMessage(tenantId, actor.userId, "ticket.create", { ticketId: row.ticket_id, slug: i.slug, type: i.type, at: msOf(mine?.createdAt) ?? row.created_at ?? now }, now)
         // Mengantar adds nothing to a ticket that already existed: tell the client whether this message is in it.
-        return { ok: true as const, value: { ticket: rowOf(row), warning, existing, messageSent } }
+        return { ok: true as const, value: { ticket: rowOf(row), warning, existing, messageSent: created || findSellerMessage(t, i.message, i.attachments) !== undefined } }
       }
       const openExisting = async (err: unknown) => {
         const ex = existingTicketOf(err)
@@ -2936,6 +2954,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         this.followClaimTickets(tenantId, now)
         armTicketTimer(sql, now)
         await this.armAlarm()
+        this.auditTicketMessage(tenantId, actor.userId, "ticket.reply", { ticketId: m.ticket_id, at }, now)
         return { ok: true, value: { ticket: rowOf(readMirror(sql, m.ticket_id)!), warning: null } }
       } catch (err) {
         if (!(err instanceof MengantarError) || !err.ambiguous) {
@@ -2946,9 +2965,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
         try {
           const t = await client.getTicket({ ticketId: m.ticket_id })
           // Only a message created around this request counts, with the same number of attachments.
-          const landed = hasSellerMessage(t, op.message, op.attachments, now - 60_000)
+          const landed = findSellerMessage(t, op.message, op.attachments, now - 60_000)
           const row = await this.mirrorTicket(tenantId, t, now, true, actor.role === "gerai_admin")
           if (!landed) return fail({ status: 502, code: "TICKET_REPLY_UNCERTAIN", message: TICKET_COPY.replyUncertain })
+          this.auditTicketMessage(tenantId, actor.userId, "ticket.reply", { ticketId: m.ticket_id, at: msOf(landed.createdAt) ?? now }, now)
           return { ok: true, value: { ticket: rowOf(row ?? m), warning: null } }
         } catch {
           return fail({ status: 502, code: "TICKET_REPLY_UNCERTAIN", message: TICKET_COPY.replyUncertain })

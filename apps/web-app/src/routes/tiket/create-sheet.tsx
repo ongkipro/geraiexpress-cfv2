@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react"
-import { useNavigate } from "@tanstack/react-router"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { Link, useNavigate } from "@tanstack/react-router"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { SearchIcon } from "lucide-react"
 import { cn } from "cn"
 import { toast } from "sonner"
-import { ChoiceGroup, type Choice } from "../../components/admin/page"
+import { CalloutAlert, ChoiceGroup, type Choice } from "../../components/admin/page"
 import { Button } from "../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
@@ -14,14 +14,27 @@ import { Textarea } from "../../components/ui/textarea"
 import { api, ApiError } from "../../lib/api"
 import { courierLabel } from "../../lib/status"
 import { useWorkspace } from "../../shell/workspace"
+import { withPhotos } from "../kiriman/kendala/packet"
 import { ATTACH_HINT, AttachButton, AttachmentList, useAttachments } from "./attachments"
-import { CATEGORIES, CREATE_MIN, draftKey, initialType, isClaim, MESSAGE_MAX, messageError, PRIORITIES, TYPE_LABEL, typeBlock, type CanCreate, type Category, type Priority, type TicketRow, type TicketType } from "./model"
+import { CATEGORIES, CATEGORY_HINT, CREATE_MIN, draftKey, initialType, isClaim, LATE_CLAIM, MAX_ATTACHMENTS, MESSAGE_MAX, messageError, PRIORITIES, takenTickets, TYPE_LABEL, typeBlock, type Category, type Priority, type TicketRow, type TicketType } from "./model"
+import { readEvidence } from "./evidence"
 import { appendDraft, errorMessage, invalidateLists, lateClaims, useShipmentTickets } from "./queries"
 
 export interface TicketShipment {
   slug: string
   courier: string | null
   trackingId: string | null
+}
+
+/** A claim prepared in Kendala & Klaim (spec 04 §3.2): the form opens filled in; nothing is sent before `Kirim ke Mengantar`. */
+export interface TicketPrefill {
+  type: "damaged"
+  packageReceived: "received" | "not_received"
+  message: string
+  /** Signed links of the evidence photos, valid for 10 minutes; `reread` returns fresh ones in the same order. */
+  evidence: string[]
+  reread: () => Promise<string[]>
+  late: boolean
 }
 
 /**
@@ -33,14 +46,14 @@ export function CreateTicketSheet({
   open,
   onOpenChange,
   shipment,
-  canCreate,
   suggested,
+  prefill,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
   shipment?: TicketShipment | null
-  canCreate?: CanCreate | null
   suggested?: { type: TicketType; category?: Category }
+  prefill?: TicketPrefill
 }) {
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
@@ -49,33 +62,76 @@ export function CreateTicketSheet({
           <SheetTitle>Buat Tiket</SheetTitle>
           <SheetDescription>Pertanyaan atau klaim dikirim ke Mengantar dan kurir; jawabannya muncul di menu Tiket.</SheetDescription>
         </SheetHeader>
-        {open ? <CreateForm key={shipment?.slug ?? "baru"} initial={shipment ?? null} canCreate={canCreate ?? null} suggested={suggested} onDone={() => onOpenChange(false)} /> : null}
+        {open ? <CreateForm key={shipment?.slug ?? "baru"} initial={shipment ?? null} suggested={suggested} prefill={prefill} onDone={() => onOpenChange(false)} /> : null}
       </SheetContent>
     </Sheet>
   )
 }
 
-function CreateForm({ initial, canCreate, suggested, onDone }: { initial: TicketShipment | null; canCreate: CanCreate | null; suggested?: { type: TicketType; category?: Category }; onDone: () => void }) {
+/** Brings the claim's evidence photos into the attachment queue; what cannot be read can be tried again. */
+function useEvidence(prefill: TicketPrefill | undefined, add: (files: File[]) => void) {
+  const [loading, setLoading] = useState(Boolean(prefill?.evidence.length))
+  /** Positions (from 1) not read yet. */
+  const [missing, setMissing] = useState<number[]>([])
+  const [unusable, setUnusable] = useState(0)
+  const open = useRef<AbortController | null>(null)
+  const take = useCallback(
+    (r: Awaited<ReturnType<typeof readEvidence>>, signal: AbortSignal) => {
+      if (signal.aborted) return
+      if (r.ready.length) add(r.ready)
+      setMissing(r.missing)
+      setUnusable((x) => x + r.unusable)
+      setLoading(false)
+    },
+    [add],
+  )
+  useEffect(() => {
+    if (!prefill?.evidence.length) return
+    const ctrl = new AbortController()
+    open.current = ctrl
+    void readEvidence(prefill.evidence, prefill.evidence.slice(0, MAX_ATTACHMENTS).map((_, i) => i + 1), ctrl.signal).then((r) => take(r, ctrl.signal))
+    return () => ctrl.abort()
+  }, [prefill, take])
+  async function retry() {
+    const signal = open.current?.signal
+    if (!prefill || !signal || loading) return
+    setLoading(true)
+    try {
+      take(await readEvidence(await prefill.reread(), missing, signal), signal)
+    } catch {
+      setLoading(false)
+    }
+  }
+  return { loading, missing: missing.length, unusable, retry }
+}
+
+function CreateForm({ initial, suggested, prefill, onDone }: { initial: TicketShipment | null; suggested?: { type: TicketType; category?: Category }; prefill?: TicketPrefill; onDone: () => void }) {
   const w = useWorkspace()
   const owner = w.role === "gerai_admin"
   const qc = useQueryClient()
   const navigate = useNavigate()
   const [ship, setShip] = useState<TicketShipment | null>(initial)
-  // The INV's eligibility: given by the caller when it already has it (Detail Kiriman), else read once.
-  const elig = useShipmentTickets(ship && !canCreate ? ship.slug : null)
-  const can = canCreate ?? elig.data?.canCreate ?? null
+  // The INV's eligibility, hints and existing tickets (Detail Kiriman already has this answer in the cache).
+  const elig = useShipmentTickets(ship?.slug ?? null)
+  const can = elig.data?.canCreate ?? null
   const opts = { hasAwb: Boolean(ship?.trackingId), owner }
   const [type, setType] = useState<TicketType | null>(null)
-  const effectiveType = type !== null && typeBlock(type, can, opts) === null ? type : initialType(suggested?.type, can, opts)
+  // A prepared claim never falls back to another type: its text belongs to a claim.
+  const startType = prefill ? (typeBlock(prefill.type, can, opts) === null ? prefill.type : null) : initialType(suggested?.type, can, opts)
+  const effectiveType = type !== null && typeBlock(type, can, opts) === null ? type : startType
   const [category, setCategory] = useState<Category | "">(suggested?.category ?? "")
   const [priority, setPriority] = useState<Priority>("Medium")
-  const [received, setReceived] = useState<"received" | "not_received" | null>(null)
-  const [message, setMessage] = useState("")
+  const [received, setReceived] = useState<"received" | "not_received" | null>(prefill?.packageReceived ?? null)
+  /** What the operator wrote; null while the prepared text is untouched. */
+  const [written, setWritten] = useState<string | null>(null)
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [pending, setPending] = useState(false)
   const inFlight = useRef(false)
   const a = useAttachments()
+  const evidence = useEvidence(prefill, a.add)
+  // The prepared text names the photos that are really attached, until the operator edits it.
+  const message = written ?? (prefill ? withPhotos(prefill.message, a.items.filter((x) => !x.error).length) : "")
   // A return claim needs `received` (Mengantar refuses `not_received` for `rts`: that parcel is a damaged/lost claim).
   const pkg = effectiveType === "rts" ? "received" : received
 
@@ -86,6 +142,10 @@ function CreateForm({ initial, canCreate, suggested, onDone }: { initial: Ticket
       return { value: t, label: TYPE_LABEL[t], disabled: block !== null, description: block ?? undefined }
     })
 
+  // One ticket per type: a type that is taken leads to its ticket.
+  const taken = takenTickets(typeChoices.map((c) => c.value), elig.data?.items ?? [])
+  const hint = effectiveType === "order" || effectiveType === "damaged" ? elig.data?.hints[effectiveType] : undefined
+
   async function submit() {
     if (inFlight.current) return
     const e: Record<string, string> = {}
@@ -95,8 +155,9 @@ function CreateForm({ initial, canCreate, suggested, onDone }: { initial: Ticket
     if (effectiveType && isClaim(effectiveType) && !pkg) e.packageReceived = "Pilih apakah paket sudah diterima."
     const m = messageError(message, CREATE_MIN)
     if (m) e.message = m
-    if (a.uploading) e.attachments = "Tunggu lampiran selesai diunggah."
-    else if (a.failed) e.attachments = "Hapus lampiran yang gagal diunggah dulu."
+    if (evidence.loading) e.attachments = "Tunggu foto bukti selesai disiapkan."
+    else if (a.uploading) e.attachments = "Tunggu lampiran selesai diunggah."
+    else if (a.failed) e.attachments = "Coba lagi atau hapus lampiran yang gagal diunggah dulu."
     setErrors(e)
     setFormError(null)
     if (Object.keys(e).length || !ship || !effectiveType) return
@@ -165,15 +226,23 @@ function CreateForm({ initial, canCreate, suggested, onDone }: { initial: Ticket
             <ShipmentPicker value={ship} onChange={(s) => { setShip(s); setType(null); setErrors({}) }} />
           )}
           {errors.slug ? <FieldError>{errors.slug}</FieldError> : null}
-          {ship && !canCreate && elig.isError ? <FieldError>{errorMessage(elig.error, "Kelayakan tiket INV ini belum terbaca.")}</FieldError> : null}
+          {ship && elig.isError ? <FieldError>{errorMessage(elig.error, "Kelayakan tiket INV ini belum terbaca.")}</FieldError> : null}
         </Field>
 
         {/* The rest of the form appears once the INV is known (its eligibility decides the types). */}
         {ship ? (
           <>
+            {prefill?.late && effectiveType === prefill.type ? <CalloutAlert title={LATE_CLAIM} /> : null}
             <Field data-invalid={Boolean(errors.type) || undefined}>
               <FieldLabel>Jenis *</FieldLabel>
               <ChoiceGroup label="Jenis tiket" layout="column" value={effectiveType} onValueChange={(v) => setType(v)} choices={typeChoices} />
+              {taken.map((t) => (
+                <p key={t.ticketId} className="flex flex-wrap items-center gap-x-2 text-sm text-muted-foreground">
+                  <span className="tabular-nums">{TYPE_LABEL[t.type]} · {t.ticketId}</span>
+                  <Link to="/tiket/$ticketId" params={{ ticketId: t.ticketId }} onClick={onDone} aria-label={`Buka tiket ${t.ticketId}`} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline md:min-h-8">Buka tiket</Link>
+                </p>
+              ))}
+              {hint ? <p className="border-l-4 border-warn py-0.5 pl-3 text-sm">{hint}</p> : null}
               {errors.type ? <FieldError>{errors.type}</FieldError> : null}
             </Field>
 
@@ -193,6 +262,7 @@ function CreateForm({ initial, canCreate, suggested, onDone }: { initial: Ticket
                       </SelectGroup>
                     </SelectContent>
                   </Select>
+                  {category ? <FieldDescription>{CATEGORY_HINT[category]}</FieldDescription> : null}
                   {errors.category ? <FieldError>{errors.category}</FieldError> : null}
                 </Field>
                 <Field>
@@ -224,11 +294,12 @@ function CreateForm({ initial, canCreate, suggested, onDone }: { initial: Ticket
                 id="tiket-pesan"
                 value={message}
                 maxLength={MESSAGE_MAX}
-                rows={5}
+                rows={prefill ? 10 : 5}
+                readOnly={evidence.loading}
                 aria-describedby="tiket-pesan-hitung"
                 aria-invalid={Boolean(errors.message) || undefined}
                 placeholder="Jelaskan kendalanya: sejak kapan, apa yang sudah dicek, apa yang diminta."
-                onChange={(ev) => setMessage(ev.target.value)}
+                onChange={(ev) => setWritten(ev.target.value)}
               />
               <p id="tiket-pesan-hitung" className={cn("text-xs tabular-nums", count > 0 && count < CREATE_MIN ? "text-warn" : "text-muted-foreground")}>
                 {count.toLocaleString("id-ID")}/{MESSAGE_MAX.toLocaleString("id-ID")} · min. {CREATE_MIN} karakter
@@ -240,9 +311,18 @@ function CreateForm({ initial, canCreate, suggested, onDone }: { initial: Ticket
               <FieldLabel htmlFor="tiket-lampiran">Lampiran</FieldLabel>
               <div className="flex flex-col gap-2">
                 <div>
-                  <AttachButton a={a} id="tiket-lampiran" disabled={pending} />
+                  <AttachButton a={a} id="tiket-lampiran" disabled={pending || evidence.loading} />
                 </div>
                 <AttachmentList a={a} />
+                {evidence.loading ? <p role="status" className="text-sm text-muted-foreground">Menyiapkan bukti…</p> : null}
+                {evidence.missing && !evidence.loading ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p role="alert" className="text-sm text-danger">{evidence.missing} foto bukti belum bisa dibaca.</p>
+                    <Button type="button" variant="outline" size="sm" onClick={() => void evidence.retry()}>Coba lagi</Button>
+                  </div>
+                ) : null}
+                {evidence.unusable ? <p role="status" className="text-sm text-warn">{evidence.unusable} berkas tidak bisa disertakan. Lampirkan sendiri.</p> : null}
+                {prefill ? <FieldDescription>Foto bukti diunggah ke server Mengantar.</FieldDescription> : null}
                 <FieldDescription>{ATTACH_HINT}</FieldDescription>
               </div>
               {errors.attachments ? <FieldError>{errors.attachments}</FieldError> : null}
@@ -253,7 +333,7 @@ function CreateForm({ initial, canCreate, suggested, onDone }: { initial: Ticket
       </div>
       <SheetFooter className="flex-row justify-end border-t border-slate-100">
         <Button type="button" variant="outline" disabled={pending} onClick={onDone}>Batal</Button>
-        <Button type="submit" disabled={pending || a.uploading}>{pending ? "Mengirim…" : "Kirim ke Mengantar"}</Button>
+        <Button type="submit" disabled={pending || a.uploading || evidence.loading}>{pending ? "Mengirim…" : "Kirim ke Mengantar"}</Button>
       </SheetFooter>
     </form>
   )

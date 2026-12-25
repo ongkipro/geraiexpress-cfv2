@@ -124,7 +124,8 @@ a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation wi
 │ [Perlu Dibalas 2] [Diproses 5]          │ TK-0001234 · Masalah Pengiriman                        │
 │ [Selesai 41] [Semua 48]                 │ ● Perlu Dibalas · Tidak ada update · Mendesak          │
 │ [🔍 INV, resi, atau nomor tiket     ]   │ INV K7P2QXA ↗ · J&T · JX0000001234                     │
-│ Jenis: (Semua) (Pengiriman) (Klaim)     │ ────────────────────────────────────────────────────── │
+│ Jenis: (Semua) (Pengiriman) (Klaim)     │ Menutup atau memprioritaskan tiket … [Buka Mengantar]  │
+│        (Klaim Ditolak)                  │ ────────────────────────────────────────────────────── │
 │ ─────────────────────────────────────── │ Anda · 18 Des 09.12                                    │
 │ ● TK-0001234  Tidak ada update  10.15   │ Paket belum bergerak sejak 14 Des, mohon dicek.        │
 │   INV K7P2QXA · J&T                     │                 Mengantar · CS - Rina · 18 Des 13.40   │
@@ -139,9 +140,18 @@ a conversation. Pattern: inbox split pane (volum-admin `chats`), conversation wi
 
 - List row: unread dot (reply newer than `seen_at`), ticket number, type label + category, INV link, courier, time
   (today `HH.mm`, else `D MMM`); claims show the decision (`Dicek`, `Disetujui`, `Ditolak — bisa banding`).
+- List row chips (`rowChips`): the status in `Semua` and `Diproses` only, `Tinggi` / `Mendesak` for a shipment ticket above
+  normal priority, `Diprioritaskan` when Mengantar prioritized it. The second line wraps; a status is never cut off.
+- `Klaim Ditolak` filters refused claims over every status, so it selects the tab `Semua`.
 - No ticket selected → right pane shows a quiet empty state (`Pilih tiket untuk melihat percakapan`).
 - Claim header adds `Batas klaim: 22 Des 2026` (`Batas klaim rusak` and `Batas klaim hilang` when Mengantar gives two
   different dates; `Lewat batas waktu` once past) and, for the owner only, `Nilai klaim Rp 150.000`.
+- Header: `Salin nomor tiket` and `Salin resi` icon buttons (`Tersalin` for two seconds); claims show `Paket: sudah diterima`
+  / `Paket: belum diterima` (nothing when Mengantar gives no answer); a quiet line `Menutup atau memprioritaskan tiket
+  dilakukan di dashboard Mengantar.`, with `Buka Mengantar` (seller web home of the connection's environment) for the owner.
+- Above the composer, one notice at most: a refused claim `Klaim ditolak. Balas dengan alasan dan bukti baru untuk mengajukan
+  banding.` with the button `Kirim Banding`; else a closed ticket `Tiket sudah ditutup. Anda masih bisa membalas.` No appeal
+  deadline is stated (Mengantar gives none) and Mengantar's own closing reason is never shown.
 - Locked ticket (`isForceClosed`): composer replaced by `Tiket ditutup karena klaim disetujui penuh.`
 - `Perlu Dibalas` lists the longest wait first; the other tabs list the newest change first. Returning to the browser tab
   re-reads the list once it is 5 minutes old (no timer).
@@ -188,9 +198,16 @@ Kategori *       [Pengiriman tidak ada update ▾]      (order only, 6 options)
 Prioritas        (●) Normal ( ) Tinggi ( ) Mendesak    (order only)
 Paket diterima?* (●) Belum diterima ( ) Sudah diterima (claims only)
 Pesan *          [                                   ]  0/2000 · min. 30 karakter
-Lampiran         [📎 Tambah foto/video]  Foto ≤ 2 MB (JPG, PNG) · Video ≤ 10 MB (MP4, MOV) · maks. 9
+Lampiran         [📎 Lampiran 0/9]  Foto besar dikecilkan otomatis. Video ≤ 10 MB (MP4, MOV) · maks. 9
                                                     [Batal] [Kirim ke Mengantar]
 ```
+
+Under `Kategori` one line says what to write (`Tulis sampai tanggal berapa paket ditahan.`); under `Jenis` a server hint may
+warn (spec 04 §4.4 `hints`), and a type that already has a ticket shows `Buka tiket`. An attachment goes through
+`Mengecilkan foto…` → percentage → `Siap`; a failed upload has `Coba lagi`, disabled until Mengantar's upload limit allows it.
+Opened from `Siapkan Klaim ke Mengantar` (spec 04 §3.2) the sheet is filled in: `Menyiapkan bukti…`, then one row per photo;
+unread photos have `Coba lagi`, a file that is no usable photo says `1 berkas tidak bisa disertakan. Lampirkan sendiri.`, and
+`Foto bukti diunggah ke server Mengantar.` is always shown.
 
 Ineligible types are shown disabled with the reason (`Klaim retur hanya untuk status RTS`, `Belum ada resi`); after
 submit the sheet closes on the new ticket. When that ticket already existed and the message was not added, a notice says so
@@ -210,4 +227,5 @@ Type `order` → `Masalah Pengiriman`, `rts` → `Klaim Retur`, `damaged` → `K
 → `Diajukan`, `Checking` → `Dicek`, `Waiting` → `Menunggu Info`, `Appeal` → `Banding`, `Approved` → `Disetujui`,
 `Disapproved` → `Ditolak — bisa banding`. Priority `Medium` → `Normal`, `High` → `Tinggi`, `Urgent` → `Mendesak`.
 Sender `MENGANTAR` → `Mengantar`, `EXPEDITION` → `Kurir`, each followed by the name Mengantar gives (`Mengantar · CS - Rina`;
-its fallback names `Mengantar` / `Expedition` are left out), `SELLER` → `Anda` (or the sub-user name), `SYSTEM` → centred.
+its fallback names `Mengantar` / `Expedition` are left out), `SELLER` → `Anda` for the member who wrote it, `Gerai · Rina` for a colleague, `Gerai · Anggota lama` for a member who
+left, `Gerai · <Mengantar's sender name>` for a message written on the dashboard; `SYSTEM` → centred.
