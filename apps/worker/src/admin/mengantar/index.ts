@@ -62,6 +62,8 @@ export function registerMengantarAdmin(app: Hono<any>): void {
       relaySecretSource: cfg.relaySecretSource,
       relaySecretMasked: maskTail(cfg.relaySecretTail),
       updatedAt: cfg.updatedAt,
+      // Whether it is set, never the value: without it the statuses are polled.
+      partnerWebhook: (c.env.MENGANTAR_PARTNER_WEBHOOK_SECRET ?? "").trim() !== "",
       partnerQuota,
       partnerLimits: { perMinute: PER_MINUTE, registrationsPerDay: REGISTRATIONS_PER_DAY },
     })

@@ -7,13 +7,19 @@ import { resolveKeyRotation, rotateSellerKey } from "../../do/gerai-vault/creden
 import { quotaFor } from "../../do/partner-quota"
 import { AppError, ok } from "../../http/envelope"
 import { hit } from "../../auth/throttle"
-import { runChecks } from "../../telemetry/checks"
+import { wibStartMs } from "@gx/domain/period"
 import { dispatchDue } from "../../email/mailer"
 import { checkQuota } from "../../hostnames/service"
 import { mediaCopySignal } from "../../cron/media-backup"
 import { loadMengantarConfig } from "../../mengantar/factory"
 import { DEMO_TENANT_ID } from "../../demo/constants"
 import { discountCounts } from "../../pricing/rules/causes"
+import { BACKUP_LAST_OK, BACKUP_MAX_AGE_MS, runChecks } from "../../telemetry/checks"
+import { ALERT_DEDUP_MS, sendAlert } from "../../telemetry/alerts"
+import { recentAlerts } from "./alerts"
+import { auditDetail, auditNames } from "./detail"
+import { emailLookup, emailSignal, emailSummary, releaseEmail } from "./email"
+import { publicApiHealth } from "./public-api"
 
 async function body(c: OwnerCtx): Promise<Record<string, unknown>> {
   try {
@@ -36,16 +42,27 @@ export async function relayHealth(env: Pick<Env, "PARTNER_RELAY_URL" | "PARTNER_
   }
 }
 
+/** `Cadangan Harian Gerai`: the marker of the nightly export; count 1 = a complete run, 0 = only the clock of the check. */
+export async function backupSignal(db: D1Database, now: number): Promise<{ state: SignalState; detail: string; lastAt: number | null }> {
+  const last = await db.prepare("SELECT last_sent_at, count FROM alert_state WHERE alert_key = ?").bind(BACKUP_LAST_OK).first<{ last_sent_at: number; count: number }>()
+  const lastAt = last?.count ? last.last_sent_at : null
+  if (last && now - last.last_sent_at > BACKUP_MAX_AGE_MS) return { state: "degraded", detail: lastAt ? "Cadangan lengkap terakhir sudah lebih dari 26 jam." : "Belum ada cadangan lengkap dalam 26 jam terakhir.", lastAt }
+  if (!lastAt) return { state: "unknown", detail: "Menunggu cadangan malam ini.", lastAt }
+  return { state: "healthy", detail: "Data semua gerai sudah dicadangkan.", lastAt }
+}
+
+const webhookSet = (env: Env) => (env.ALERT_WEBHOOK_URL ?? "").trim() !== ""
+
 /** `degraded` = counters are hurt now (a fault); `attention` = work for today, listed but never a fault. */
 type SignalState = "healthy" | "attention" | "degraded" | "unknown"
 
 /**
- * Platform operational health (DEC-244): the raw counts (unchanged shape) plus seven signal cards and an icon verdict
+ * Platform operational health (DEC-244): the raw counts (unchanged shape) plus nine signal cards and an icon verdict
  * for the console topbar. `problem` = a real fault; there is no `setup` tone on the platform.
  */
 export async function platformHealth(env: Env, now: number) {
   const cfg = await loadMengantarConfig(env)
-  const [relay, quota, onboarding, email, recovery, rotations, discounts, queues, hostQuota, financeLag, mediaCopy] = await Promise.all([
+  const [relay, quota, onboarding, email, recovery, rotations, discounts, queues, hostQuota, financeLag, mediaCopy, mail, backup] = await Promise.all([
     relayHealth({ PARTNER_RELAY_URL: cfg.relayUrl, PARTNER_TRANSPORT: cfg.transport, GX_ENV: env.GX_ENV }),
     quotaFor(env).usage(now).catch(() => null),
     env.DB.prepare("SELECT onboarding_state, COUNT(*) AS n FROM tenant_onboarding WHERE tenant_id != ? GROUP BY onboarding_state").bind(DEMO_TENANT_ID).all<{ onboarding_state: string; n: number }>(),
@@ -57,10 +74,10 @@ export async function platformHealth(env: Env, now: number) {
     env.DB.prepare("SELECT used, allocated, checked_at FROM custom_hostname_quota WHERE id = 1").first<{ used: number; allocated: number; checked_at: number }>(),
     env.DB.prepare("SELECT MAX(last_sent_at) AS at FROM alert_state WHERE alert_key LIKE 'finance%' AND last_sent_at >= ?").bind(now - 24 * 3600_000).first<{ at: number | null }>(),
     mediaCopySignal(env, now),
+    emailSignal(env, now),
+    backupSignal(env.DB, now),
   ])
   const onboardingStuck = onboarding.results.filter((o) => o.onboarding_state === "registration_pending" || o.onboarding_state === "registration_unknown").reduce((n, o) => n + o.n, 0)
-  const emailFailed = email.results.filter((e) => e.state === "failed").reduce((n, e) => n + e.n, 0)
-  const emailSent = email.results.filter((e) => e.state === "sent").reduce((n, e) => n + e.n, 0)
   const q = Object.fromEntries(queues.results.map((r) => [r.status, r.n])) as Record<string, number>
   const stuck = (q.reconciliation_needed ?? 0) + (q.provider_unpaid_hold ?? 0)
   const recoveryN = recovery?.n ?? 0
@@ -85,9 +102,12 @@ export async function platformHealth(env: Env, now: number) {
     { id: "antrean", title: "Antrean Kiriman", state: stuck > 0 ? "degraded" : "healthy", detail: [stuck ? `${stuck} kiriman tertahan lintas gerai` : null, financeLag?.at ? "Sinkron keuangan sempat terlambat (24 jam)" : null].filter(Boolean).join(" · ") || "Antrean kiriman bersih.", lastAt: null },
     { id: "diskon", title: "Diskon di Mengantar", state: discounts.work > 0 ? "attention" : "healthy", detail: discounts.work ? `${discounts.work} diskon perlu ditindaklanjuti. Kiriman tetap berjalan dengan diskon yang terbaca.` : "Tidak ada diskon yang perlu ditindaklanjuti.", lastAt: null },
     { id: "onboarding", title: "Onboarding & Pemulihan Gerai", state: recoveryN > 0 || onboardingStuck > 0 ? "degraded" : "healthy", detail: [recoveryN ? `${recoveryN} gerai dalam pemulihan data` : null, onboardingStuck ? `${onboardingStuck} pendaftaran seller tertunda` : null].filter(Boolean).join(" · ") || "Tidak ada gerai tertahan.", lastAt: null },
-    { id: "email", title: "Email Transaksional (7 Hari)", state: emailFailed > 0 ? "degraded" : emailSent > 0 ? "healthy" : "unknown", detail: emailFailed ? `${emailFailed} email gagal dari ${emailFailed + emailSent} yang diproses.` : emailSent ? `${emailSent} email terkirim.` : "Belum ada email dalam 7 hari.", lastAt: null },
+    { id: "email", title: "Email Transaksional (7 Hari)", state: mail.state, detail: mail.detail, lastAt: mail.lastAt },
     { id: "domain", title: "Kuota Domain SaaS Cloudflare", state: quotaPct === null ? "unknown" : quotaPct >= 80 ? "degraded" : "healthy", detail: hostQuota ? `${hostQuota.used} dari ${hostQuota.allocated} hostname terpakai${quotaPct !== null ? ` (${quotaPct}%)` : ""}.` : "Kuota belum pernah diperiksa.", lastAt: hostQuota?.checked_at ?? null },
+    { id: "cadangan_gerai", title: "Cadangan Harian Gerai", ...backup },
     { id: "cadangan", title: "Cadangan Media & Ekspor", ...mediaCopy },
+    // Never says where alerts go, only whether a receiver is set.
+    { id: "peringatan", title: "Kanal Peringatan", state: webhookSet(env) ? "healthy" : "attention", detail: webhookSet(env) ? "Terpasang. Jalankan uji kirim untuk memastikan." : "Webhook peringatan belum dipasang. Peringatan hanya tampil di konsol.", lastAt: null },
   ]
   const faults = signals.filter((x) => x.state === "degraded").length
   const attention = signals.filter((x) => x.state === "attention").length
@@ -101,11 +121,21 @@ export async function platformHealth(env: Env, now: number) {
     tenantsInRecovery: recoveryN,
     stuckShipments: stuck,
     discountWork: discounts.work,
+    emailLost: mail.lost,
     recentRotations: rotations.results,
     signals,
     overall: { tone, title: `${faults ? `${faults} sinyal perlu ditangani` : "Semua sinyal sehat"}${attention ? ` · ${attention} hal perlu ditindaklanjuti` : ""}`, checkedAt: now },
     icon: { tone, label: faults ? `Status operasional: ${faults} sinyal perlu ditangani` : "Status operasional: Semua sinyal sehat", count: faults },
   }
+}
+
+const badDay = () => new AppError(422, "INVALID_PERIOD", "Tanggal tidak valid.")
+/** A `YYYY-MM-DD` query value, null when absent. */
+function dayParam(raw: string | undefined): string | null {
+  if (!raw) return null
+  const t = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? Date.parse(`${raw}T00:00:00Z`) : NaN
+  if (Number.isNaN(t) || new Date(t).toISOString().slice(0, 10) !== raw) throw badDay()
+  return raw
 }
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -125,6 +155,26 @@ export function registerSystem(app: Hono<any>): void {
     return ok(await platformHealth(c.env, Date.now()))
   })
 
+  // `Peringatan 7 hari`: every alert of the week by kind, with the gerai or domain a scoped key names.
+  r("GET", "/sistem/peringatan", "owner_aal2", async (c) => ok({ items: await recentAlerts(c.env.DB, Date.now()) }))
+  // `Kirim Uji Peringatan`: one real message through the alert channel, at most one per 30 minutes (`alert_state`).
+  r("POST", "/sistem/peringatan/uji", "owner_recent", async (c) => {
+    const reason = requireReason((await body(c)).reason)
+    const now = Date.now()
+    const actorId = c.get("session").user.id
+    // A failed delivery may be tried again at once; this bounds how often.
+    if (!(await hit(c.env.DB, `owner-alert-test:${actorId}`, 6, 60_000, now)).allowed) throw new AppError(429, "RATE_LIMITED", "Tunggu sebentar sebelum mencoba lagi.")
+    const outcome = webhookSet(c.env)
+      ? await sendAlert(c.env, { key: "drill.konsol", severity: "warn", text: "[UJI] Uji kirim peringatan dari konsol Super Admin. Bukan kejadian nyata." }, now)
+      : "not_configured"
+    await auditStatement(c.env, { actorId, action: "platform.alert_test", targetType: "platform", reason, metadata: { outcome }, now }).run()
+    return ok({ outcome, waitMinutes: ALERT_DEDUP_MS / 60_000 })
+  })
+  r("GET", "/sistem/api-mengantar", "owner_aal2", async (c) => ok(await publicApiHealth(c.env.DB, Date.now())))
+  r("GET", "/sistem/email", "owner_aal2", async (c) => ok(await emailSummary(c.env.DB, Date.now())))
+  r("POST", "/sistem/email/cari", "owner_recent", async (c) => ok(await emailLookup(c, await body(c))))
+  r("POST", "/sistem/email/buka-blokir", "owner_recent", async (c) => ok(await releaseEmail(c, await body(c))))
+
   // Audit log viewer: filters, newest first; the read itself is audited (needs recent TOTP).
   r("GET", "/sistem/audit", "owner_recent", async (c) => {
     const limit = Math.min(200, Math.max(1, Number(c.req.query("limit")) || 50))
@@ -132,6 +182,8 @@ export function registerSystem(app: Hono<any>): void {
     const beforeId = (c.req.query("before_id") ?? "").trim()
     const action = (c.req.query("action") ?? "").trim()
     const tenant = (c.req.query("tenant") ?? "").trim()
+    const [dari, sampai] = [dayParam(c.req.query("dari")), dayParam(c.req.query("sampai"))]
+    if (dari && sampai && dari > sampai) throw badDay()
     // Cursor (at, id): rows written in the same millisecond are neither skipped nor repeated between pages.
     const where = [beforeId ? "a.at <= ?1 AND (a.at < ?1 OR a.id < ?2)" : "a.at < ?1"]
     const binds: unknown[] = beforeId ? [before, beforeId] : [before]
@@ -144,16 +196,26 @@ export function registerSystem(app: Hono<any>): void {
       where.push(`(t.slug = ?${binds.length + 1} OR a.tenant_id = ?${binds.length + 1})`)
       binds.push(tenant)
     }
+    // WIB days, both ends included.
+    if (dari) {
+      where.push(`a.at >= ?${binds.length + 1}`)
+      binds.push(wibStartMs(dari))
+    }
+    if (sampai) {
+      where.push(`a.at < ?${binds.length + 1}`)
+      binds.push(wibStartMs(sampai) + 86_400_000)
+    }
     binds.push(limit + 1)
-    const rows = await c.env.DB.prepare(
-      `SELECT a.id, a.at, a.actor_type, u.name AS actor_name, a.tenant_id, t.slug AS tenant_slug, a.action, a.target_type, a.target_id, a.reason
+    const read = c.env.DB.prepare(
+      `SELECT a.id, a.at, a.actor_type, u.name AS actor_name, a.tenant_id, t.slug AS tenant_slug, a.action, a.target_type, a.target_id, a.reason, a.metadata_json
        FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id LEFT JOIN tenants t ON t.id = a.tenant_id
        WHERE ${where.join(" AND ")} ORDER BY a.at DESC, a.id DESC LIMIT ?${binds.length}`,
     )
       .bind(...binds)
-      .all()
-    await auditStatement(c.env, { actorId: c.get("session").user.id, action: "audit.read", reason: "lihat log audit", metadata: { action: action || null, tenant: tenant || null }, now: Date.now() }).run()
-    return ok({ items: rows.results.slice(0, limit), hasMore: rows.results.length > limit })
+      .all<{ action: string; target_id: string | null; metadata_json: string | null } & Record<string, unknown>>()
+    const [rows, names] = await Promise.all([read, auditNames(c.env.DB)])
+    await auditStatement(c.env, { actorId: c.get("session").user.id, action: "audit.read", reason: "lihat log audit", metadata: { action: action || null, tenant: tenant || null, dari, sampai }, now: Date.now() }).run()
+    return ok({ items: rows.results.slice(0, limit).map(({ metadata_json, ...x }) => ({ ...x, detail: auditDetail(x.action, x.target_id, metadata_json, names) })), hasMore: rows.results.length > limit })
   })
 
   r("GET", "/sistem/admin", "owner_aal2", async (c) => {

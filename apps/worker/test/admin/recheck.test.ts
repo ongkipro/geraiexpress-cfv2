@@ -43,7 +43,7 @@ describe("Sistem: kesehatan + periksa ulang", () => {
   it("returns signals and an icon verdict; recheck is audited and rate-limited", async () => {
     const admin = await adminSession()
     const g = (await (await ownerGet("/sistem/kesehatan", admin)).json()) as { data: { signals: Array<{ id: string; state: string }>; icon: { tone: string; count: number }; relay: unknown } }
-    expect(g.data.signals.map((s) => s.id)).toEqual(["partner", "antrean", "diskon", "onboarding", "email", "domain", "cadangan"])
+    expect(g.data.signals.map((s) => s.id)).toEqual(["partner", "antrean", "diskon", "onboarding", "email", "domain", "cadangan_gerai", "cadangan", "peringatan"])
     expect(["healthy", "problem"]).toContain(g.data.icon.tone)
     expect(g.data).toHaveProperty("relay")
     const r = await ownerPost("/sistem/kesehatan/periksa", admin, {})
