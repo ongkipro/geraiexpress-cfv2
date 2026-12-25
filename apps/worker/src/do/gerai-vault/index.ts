@@ -31,7 +31,7 @@ import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vault"
 import { QUOTE_TTL_MS } from "../../pricing/quote/engine"
-import { noPickupMessage, posCodMessage } from "../../pricing/quote/messages"
+import { noPickupMessage, posCodMessage, SPX_NO_SLOT_AT_ISSUE_MESSAGE } from "../../pricing/quote/messages"
 import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type OwnerDashboard } from "../../analytics/queries"
 import { resolveCustom, resolvePreset, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
 import { DEFAULT_PACKING, maskNpwp, parseBusiness, parsePacking, parseProfile, parseReceipt } from "./settings"
@@ -1267,7 +1267,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     tenantId: string,
     q: { originId: string; destinationId: string; courier: Courier | "all"; weightKg: number; codAmountIdr?: number; dangerousGoods?: boolean },
     now: number = Date.now(),
-  ): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR"; message?: string }> {
+  ): Promise<{ ok: true; value: Record<string, ObservedRate> } | { ok: false; refused: VaultRefusal | "NO_KEY" | "KEY_REJECTED" | "PROVIDER_ERROR"; message?: string; /** No answer, a 5xx or a 429: the same question may be answered later. */ transient?: boolean }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     if (this.restricted()) return { ok: false, refused: "KEY_REJECTED" }
@@ -1277,7 +1277,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     try {
       rates = await publicClient(this.env, key.key, tenantId).estimate({ originId: q.originId, destinationId: q.destinationId, courier: q.courier, weightKg: q.weightKg, codAmountIdr: q.codAmountIdr, dangerousGoods: q.dangerousGoods })
     } catch (err) {
-      return { ok: false, refused: isKeyRejected(err) ? "KEY_REJECTED" : "PROVIDER_ERROR", message: err instanceof Error ? err.message.slice(0, 200) : "estimate failed" }
+      return { ok: false, refused: isKeyRejected(err) ? "KEY_REJECTED" : "PROVIDER_ERROR", message: err instanceof Error ? err.message.slice(0, 200) : "estimate failed", transient: err instanceof MengantarError && (err.ambiguous || err.status === 429) }
     }
     const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null)
     const outlet = this.ctx.storage.sql.exec<{ address_id: string | null; pinpoint: number }>("SELECT mengantar_address_id AS address_id, latitude IS NOT NULL AND longitude IS NOT NULL AS pinpoint FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
@@ -2353,7 +2353,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
     if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
     const slot = choosePickupSlot({ courier: q.courier_code, windows, reserved: reservedSlots(sql, addressId), preferredHour: pickupHour(sql), now })
-    if (!slot) return { ok: false, error: { status: 409, code: "NO_PICKUP_SLOT", message: "Belum ada jadwal jemput yang tersedia untuk kurir ini. Coba lagi nanti atau pilih Antar ke Agen." } }
+    if (!slot) return { ok: false, error: { status: 409, code: "NO_PICKUP_SLOT", message: SPX_NO_SLOT_AT_ISSUE_MESSAGE } }
     const reserve = (id: string) => this.shared(`${id} ${slot.date} ${slot.time}`, () => client.reserveTime(id, slot.date, slot.time))
     let timeId = slot.timeId
     if (!timeId) {
@@ -3066,11 +3066,14 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: publicProfile(this.ctx.storage.sql) }
   }
 
-  /** Mini-site page shell (DEC-247): public profile + outlet pin + logo presence. Read only. */
-  async minisiteShell(tenantId: string): Promise<VaultResult<PublicShell | null>> {
+  /**
+   * Mini-site page shell (DEC-247): public profile + outlet pin + logo presence, plus the two settings its texts depend
+   * on (SITE-03, SITE-04). `maskingEnabled` is the platform switch from D1. Read only.
+   */
+  async minisiteShell(tenantId: string, maskingEnabled = false): Promise<VaultResult<PublicShell | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    return { ok: true, value: publicShell(this.ctx.storage.sql, tenantId) }
+    return { ok: true, value: publicShell(this.ctx.storage.sql, tenantId, maskingEnabled) }
   }
 
   /** R2 key of the outlet logo for the public `/logo` route (purpose `logo`, image types, this tenant only). Read only. */
@@ -4251,7 +4254,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
     const key = await this.sellerKey(tenantId)
     if (!key) {
-      return { ok: true, value: { synced: false, changed: false, status: s.status, eventsAdded: 0, syncedAt: now, note: "Koneksi Mengantar belum aktif atau kunci sedang diputar." } }
+      return { ok: true, value: { synced: false, changed: false, status: s.status, eventsAdded: 0, syncedAt: now, note: "Koneksi Mengantar belum aktif atau kunci Mengantar sedang diganti." } }
     }
     try {
       const order = await publicClient(this.env, key.key, tenantId).getOrder(s.awb_number ? { trackingId: s.awb_number } : { orderId: s.mengantar_order_code! })
@@ -4267,7 +4270,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           status: persisted.status ?? s.status,
           eventsAdded: persisted.recorded,
           syncedAt: now,
-          note: polled.entries.length === 0 && !persisted.changed ? "Belum ada pembaruan checkpoint baru dari ekspedisi di Mengantar." : undefined,
+          note: polled.entries.length === 0 && !persisted.changed ? "Belum ada kabar baru dari ekspedisi di Mengantar." : undefined,
         },
       }
     } catch {

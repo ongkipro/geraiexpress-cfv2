@@ -6,6 +6,7 @@ import { z } from "zod"
 import { AppError, fail, fromError, ok } from "../http/envelope"
 import { clientIp, ipGroup } from "../http/request"
 import { searchAreas } from "../couriers/areas"
+import { PROVIDER_UNAVAILABLE_MESSAGE } from "../pricing/quote/messages"
 import { cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
 import { TEMPLATE_HEADERS } from "@gx/domain/bulk"
 import { cleanText } from "@gx/domain/contacts"
@@ -182,7 +183,8 @@ const CardResponse = z.looseObject({
   courierName: z.string(),
   name: z.string(),
   serviceClass: z.enum(["regular", "cargo"]),
-  billableWeightGram: z.number().int(),
+  billableWeightGram: z.number().int().describe("The greater of actual and volumetric weight, before the courier's rounding"),
+  billedWeightGram: z.number().int().describe("The weight the price is made of, after the courier's rounding"),
   volumetricDivisor: z.union([z.literal(6000), z.literal(4000)]).describe("Volumetric weight in kg = L × W × H (cm) / this divisor"),
   advisoryMaxWeightGram: z.number().int().nullable().describe("Mengantar help-centre weight limit in grams (null when unpublished); non-blocking advisory only"),
   weightAdvisory: z.string().nullable().describe("Indonesian non-blocking warning when `available` and `billableWeightGram > advisoryMaxWeightGram`"),
@@ -564,6 +566,7 @@ export const ROUTES: Route[] = [
       const card = q.cards.find((x) => x.serviceCode === b.service_code)
       // No card: an unknown code, or a courier this gerai switched off.
       if (!card) throw new AppError(409, "SERVICE_UNAVAILABLE", "Layanan ini tidak tersedia di gerai ini.")
+      if (card.rateUnread) throw new AppError(502, "PROVIDER_UNAVAILABLE", PROVIDER_UNAVAILABLE_MESSAGE)
       if (!card.available) throw new AppError(409, "SERVICE_UNAVAILABLE", card.unavailableReason || "Layanan ini tidak tersedia untuk rute ini.")
       const vault = vaultFor(c.env, c.key.tenantId)
       const s = await vault.allocateSlug(c.key.tenantId, "api")

@@ -15,6 +15,10 @@ export interface Outlet {
   longitude: number | null
   /** Cache-buster for `/logo`; null = no servable logo (monogram instead). */
   logoVersion: string | null
+  /** The counter can print a sender's store name now (SITE-03). */
+  dropship: boolean
+  /** The gerai's own counter fee per parcel, null when it asks none (SITE-04). */
+  counterFeeIdr: number | null
 }
 
 export interface Shell {

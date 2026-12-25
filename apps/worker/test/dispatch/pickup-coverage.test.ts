@@ -298,6 +298,12 @@ describe("next pickup on the courier card", () => {
     expect(await quotedAt(t, "spx", wib(7, 17))).toMatchObject(noSlot)
     mockSpxSchedule.value = "absent"
     expect(await quotedAt(t, "spx", mon)).toMatchObject({ available: true, nextPickupAt: wib(7, 11) })
+    // The schedule closed between the sale and the issue: the text names the owner's setting, not a missing choice.
+    const inv = await readyInv(t, { serviceCode: "spx", declaredValueIdr: 100_000 })
+    mockSpxSchedule.value = {}
+    const refused = await post(`/shipments/${inv}/dispatch`, t.cookie, {})
+    expect(refused.status).toBe(409)
+    expect(((await refused.json()) as { error: unknown }).error).toMatchObject({ code: "NO_PICKUP_SLOT", message: "SPX belum membuka jadwal jemput. Coba lagi nanti atau pilih ekspedisi lain. Pemilik bisa memilih Antar ke agen di Pengaturan › Ekspedisi Aktif." })
     mockSpxSchedule.value = {}
     await setMode(t, "spx", "drop_off_only")
     expect(await quotedAt(t, "spx", mon)).toMatchObject({ available: true, dropOffOnly: true, nextPickupAt: null })
@@ -307,7 +313,7 @@ describe("next pickup on the courier card", () => {
     const t = await checkoutGerai("postitik")
     await env.DB.prepare("INSERT INTO tenant_hostnames (hostname, tenant_id, kind, state, created_at, activated_at) VALUES ('postitik.geraimitra.localhost', ?, 'platform_subdomain', 'active', 1, 1)").bind(t.tenantId).run()
     const onSite = async () => {
-      const r = await exports.default.fetch("http://postitik.geraimitra.localhost:8787/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "cf-connecting-ip": "192.0.2.92" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "quote_public_shipping_rates", arguments: { destination_area_id: DEST, declared_value_idr: 100_000 } } }) })
+      const r = await exports.default.fetch("http://postitik.geraimitra.localhost:8787/mcp", { method: "POST", headers: { "content-type": "application/json", accept: "application/json, text/event-stream", "cf-connecting-ip": "192.0.2.92" }, body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "quote_public_shipping_rates", arguments: { destination_area_id: DEST } } }) })
       return ((await r.json()) as { result: { structuredContent: { rates: Array<{ service_code: string }> } } }).result.structuredContent.rates.map((x) => x.service_code)
     }
     expect(await quoted(t, "pos", { declaredValueIdr: 100_000 })).toMatchObject({ available: false, unavailableReason: "Pos Indonesia butuh titik peta gerai. Pemilik bisa mengisinya di Pengaturan › Profil Gerai." })

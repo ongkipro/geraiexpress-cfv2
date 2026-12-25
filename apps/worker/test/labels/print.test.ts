@@ -91,6 +91,19 @@ describe("print API", () => {
     expect(await proofs()).toHaveLength(2)
   })
 
+  it("PRICE-03: `Tagih` is the weight the resi was ordered with, from the real frozen quote", async () => {
+    const t = await checkoutGerai("cetakberat")
+    const slug = await readyInv(t, { weightGram: 1200, lengthCm: 30, widthCm: 20, heightCm: 15 })
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    const roll = await print(t.cookie, { slugs: [slug], format: "roll_58mm", as: "text" })
+    const text = ((await roll.json()) as { data: { lines: string[][] } }).data.lines[0]!.join("\n")
+    expect(text).toContain("Berat : 1.200 g (Tagih: 2.000 g)")
+    expect(text).toContain("Tagih    : 2 kg")
+    expect(text).not.toContain("1,5 kg)")
+    const pdf = new TextDecoder("latin1").decode(new Uint8Array(await (await print(t.cookie, { slugs: [slug], format: "label_10x15_with_stub", preview: true })).arrayBuffer()))
+    expect(pdf).toContain("Berat: 2 kg")
+  })
+
   it("no AWB → no label (draft and unpaid hold refused)", async () => {
     const t = await checkoutGerai("cetakdua")
     const draft = await readyInv(t)

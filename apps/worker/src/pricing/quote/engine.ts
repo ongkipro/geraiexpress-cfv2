@@ -5,6 +5,7 @@
 import { computeFlow, effectiveCostIdr, observedBpsFromDiscount, type CodFeeMode } from "@gx/domain/money"
 import { providerWeightKg, rawWeightGram, weightAdvisoryMessage, type Dimensions, type VolumetricDivisor } from "@gx/domain/weight"
 import type { ObservedRate } from "../../do/gerai-vault"
+import { CARGO_TOO_LIGHT_MESSAGE } from "./messages"
 
 export const CARGO_RECOMMEND_GRAM = 5000
 export const QUOTE_TTL_MS = 30 * 60_000
@@ -146,6 +147,8 @@ export interface CardBase {
   minipack: boolean
   available: boolean
   unavailableReason: string | null
+  /** Unavailable only because Mengantar could not be read just now: trying again may bring the price back. */
+  rateUnread?: boolean
 }
 
 /** Lion Minipack (Mengantar 2.2.0): a `lion` parcel of at most 0.3 kg, sent at its own weight, may get the Minipack rate. */
@@ -168,8 +171,8 @@ export function eligibleServices(
       // DFOD collects the shipping fee as COD, so only `none` sends `goodsValue`.
       const nonCod = input.mode === "none"
       if (input.dangerousGoods && c.dg_supported !== 1) reason = "Barang berbahaya hanya lewat SiCepat (HALU) atau iDexpress."
-      else if (c.service_class === "cargo" && input.mode !== "none") reason = "Cargo hanya untuk kiriman Non-COD."
-      else if (c.service_class === "cargo" && billable < CARGO_RECOMMEND_GRAM) reason = "Cargo untuk paket mulai 5 kg."
+      else if (c.service_class === "cargo" && input.mode !== "none") reason = "Kargo hanya untuk kiriman Non-COD."
+      else if (c.service_class === "cargo" && billable < CARGO_RECOMMEND_GRAM) reason = CARGO_TOO_LIGHT_MESSAGE
       else if (input.mode !== "none" && c.cod_supported !== 1) reason = "Layanan ini tidak menerima COD."
       else if (c.max_weight_gram !== null && billable > c.max_weight_gram) reason = `Maksimal ${c.max_weight_gram / 1000} kg untuk layanan ini.`
       else if (nonCod && c.min_goods_value_idr !== null && input.declaredValueIdr < c.min_goods_value_idr) reason = `Isi Nilai Barang minimal ${rp(c.min_goods_value_idr)} untuk kurir ini.`
@@ -206,16 +209,21 @@ export function buildCard(base: CardBase, price: { P: number; N: number; F: numb
   }
 }
 
-/** Medals (visual 05 §2): cheapest by customer price, fastest by ETA lower bound, largest COD credit to the sender. */
+/**
+ * Medals (visual 05 §2): cheapest by customer price (COD all-in: by what the sender loses, shipping plus COD fee, since
+ * the receiver pays the goods price whichever courier is chosen), fastest by ETA lower bound, largest COD credit to the
+ * sender (nothing is paid out in COD Ongkir). Among two or more cards a value nobody beats is no medal.
+ */
 export function medals(cards: QuoteCard[], mode: CodFeeMode): { termurah: string | null; tercepat: string | null; cairTerbesar: string | null } {
   const ok = cards.filter((c) => c.available)
   const days = (eta: string | null) => (eta ? Number(/(\d+)/.exec(eta)?.[1] ?? Number.POSITIVE_INFINITY) : Number.POSITIVE_INFINITY)
-  const by = <T>(xs: QuoteCard[], f: (c: QuoteCard) => T, cmp: (a: T, b: T) => number) => (xs.length ? xs.reduce((a, b) => (cmp(f(b), f(a)) < 0 ? b : a)).serviceCode : null)
-  const total = (c: QuoteCard) => (mode === "none" ? c.flow.counterDueIdr : c.flow.codCollectionTotalIdr)
+  const by = <T>(xs: QuoteCard[], f: (c: QuoteCard) => T, cmp: (a: T, b: T) => number) =>
+    xs.length === 0 || (ok.length > 1 && new Set(xs.map(f)).size === 1) ? null : xs.reduce((a, b) => (cmp(f(b), f(a)) < 0 ? b : a)).serviceCode
+  const total = (c: QuoteCard) => (mode === "none" ? c.flow.counterDueIdr : mode === "cod_all_in" ? c.P + c.F : c.flow.codCollectionTotalIdr)
   return {
     termurah: by(ok, total, (a, b) => a - b),
     tercepat: by(ok.filter((c) => Number.isFinite(days(c.eta))), (c) => days(c.eta), (a, b) => a - b),
-    cairTerbesar: mode === "none" ? null : by(ok, (c) => c.flow.senderCodPayableIdr, (a, b) => b - a),
+    cairTerbesar: mode === "none" || mode === "dfod" ? null : by(ok, (c) => c.flow.senderCodPayableIdr, (a, b) => b - a),
   }
 }
 
