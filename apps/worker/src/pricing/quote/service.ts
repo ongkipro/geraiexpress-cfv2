@@ -73,7 +73,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
   const vault = vaultFor(env, tenantId)
   const [catalog, prefs, rules] = await Promise.all([
     env.DB.prepare(
-      "SELECT service_code, courier_code, courier_name, display_name, service_class, cod_supported, rounding_tolerance_gram, min_weight_gram, max_weight_gram, min_cod_idr, max_cod_idr, min_goods_value_idr, max_goods_value_idr, dg_supported, booking_eco FROM courier_service_catalog WHERE is_active = 1 ORDER BY sort_order",
+      "SELECT service_code, courier_code, courier_name, display_name, service_class, cod_supported, rounding_tolerance_gram, min_weight_gram, max_weight_gram, advisory_max_weight_gram, min_cod_idr, max_cod_idr, min_goods_value_idr, max_goods_value_idr, dg_supported, booking_eco FROM courier_service_catalog WHERE is_active = 1 ORDER BY sort_order",
     ).all<CatalogEntry>(),
     vault.courierPrefs(tenantId),
     env.DB.prepare("SELECT service_code, assigned_bps FROM tenant_discount_rules WHERE tenant_id = ?").bind(tenantId).all<{ service_code: string; assigned_bps: number }>(),
@@ -119,7 +119,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
   const cards: QuoteCard[] = []
   const observations: Array<{ serviceCode: string; bps: number }> = []
   await Promise.all(
-    services.map(async ({ entry, billable, weightKg, reason }) => {
+    services.map(async ({ entry, billable, weightKg, reason, weightAdvisory }) => {
       const base = {
         serviceCode: entry.service_code,
         courierCode: entry.courier_code,
@@ -128,6 +128,8 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
         serviceClass: entry.service_class,
         billableWeightGram: billable,
         providerWeightKg: weightKg,
+        advisoryMaxWeightGram: entry.advisory_max_weight_gram,
+        weightAdvisory,
         eta: null as string | null,
         dropOffOnly: dropOff.has(entry.courier_code),
         minipack: false,
@@ -197,7 +199,7 @@ export async function runQuote(env: Env, tenantId: string, input: QuoteInput, no
 }
 
 function unavailable(base: Omit<QuoteCard, "P" | "N" | "F" | "observedBps" | "rawDiscount" | "assignedBps" | "effectiveCostIdr" | "flow">): QuoteCard {
-  return { ...base, available: false, P: 0, N: 0, F: 0, observedBps: null, rawDiscount: null, assignedBps: null, effectiveCostIdr: 0, flow: { mode: "none", counterDueIdr: 0, codCollectionTotalIdr: 0, expectedProviderCodCreditIdr: 0, providerDebitIdr: 0, senderCodPayableIdr: 0, outletMarginIdr: 0 } }
+  return { ...base, available: false, weightAdvisory: null, P: 0, N: 0, F: 0, observedBps: null, rawDiscount: null, assignedBps: null, effectiveCostIdr: 0, flow: { mode: "none", counterDueIdr: 0, codCollectionTotalIdr: 0, expectedProviderCodCreditIdr: 0, providerDebitIdr: 0, senderCodPayableIdr: 0, outletMarginIdr: 0 } }
 }
 
 /** Customer-facing view of a card: publish price and what the counter collects; never cost, discount or margin. */
@@ -210,6 +212,8 @@ export function cashierCard(c: QuoteCard) {
     serviceClass: c.serviceClass,
     billableWeightGram: c.billableWeightGram,
     volumetricDivisor: divisorFor(c.serviceCode),
+    advisoryMaxWeightGram: c.advisoryMaxWeightGram,
+    weightAdvisory: c.weightAdvisory,
     eta: c.eta,
     dropOffOnly: c.dropOffOnly,
     minipack: c.minipack,

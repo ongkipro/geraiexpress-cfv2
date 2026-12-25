@@ -10,7 +10,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { api, ApiError } from "../../lib/api"
 import type { BalanceInfo } from "../../components/balance-advice"
 import { usePosConfig, type PosConfig } from "../../lib/pos-config"
-import { isWeightInBounds, volumetricMathText, type VolumetricDivisor } from "@gx/domain/weight"
+import { isWeightInBounds, volumetricMathText, weightAdvisoryMessage, type VolumetricDivisor } from "@gx/domain/weight"
 import { ErrorState, LoadingState } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { CheckboxField, Panel } from "../../components/admin/page"
@@ -30,6 +30,8 @@ export interface QuoteCard {
   serviceClass: "regular" | "cargo"
   billableWeightGram: number
   volumetricDivisor: VolumetricDivisor
+  advisoryMaxWeightGram?: number | null
+  weightAdvisory?: string | null
   eta: string | null
   dropOffOnly: boolean
   minipack?: boolean
@@ -108,6 +110,10 @@ const serviceOf = (c: QuoteCard) => {
   const rest = c.courierName && c.name.startsWith(c.courierName) ? c.name.slice(c.courierName.length).replace(/^[\s·–-]+/, "") : c.name
   return rest || (c.serviceClass === "cargo" ? "Kargo" : "Reguler")
 }
+
+/** Non-blocking help-centre weight advisory for an available card (FACTS-11). */
+export const cardWeightAdvisory = (c: Pick<QuoteCard, "available" | "billableWeightGram" | "advisoryMaxWeightGram" | "weightAdvisory">): string | null =>
+  !c.available ? null : c.weightAdvisory !== undefined ? c.weightAdvisory : weightAdvisoryMessage(c.billableWeightGram, c.advisoryMaxWeightGram ?? null)
 
 /** Step heading inside a POS card: numbered dot + 14/16px title. */
 /** A numbered step heading; a finished step shows a green check instead of its number (DEC-280). */
@@ -517,6 +523,7 @@ export function CourierResults({
                       const tabStop = cards.find((x) => x.available && x.serviceCode === select?.selected)?.serviceCode ?? cards.find((x) => x.available)?.serviceCode
                       const medal = data.medals.termurah === c.serviceCode ? "Termurah" : data.medals.tercepat === c.serviceCode ? "Tercepat" : data.medals.cairTerbesar === c.serviceCode ? "Cair terbesar" : null
                       const rule = courierRule(c.serviceCode, mode !== "none")
+                      const advisory = cardWeightAdvisory(c)
                       return (
                         <div
                           key={c.serviceCode}
@@ -524,7 +531,7 @@ export function CourierResults({
                           role={select ? "radio" : "listitem"}
                           aria-checked={select ? checked : undefined}
                           aria-label={select ? `${c.name}${c.available ? `, ${rp(mode === "none" ? c.counterDueIdr : c.codCollectionTotalIdr)}, ${c.eta ?? ""}` : ", tidak tersedia"}` : undefined}
-                          aria-describedby={select ? `kurir-${c.serviceCode}-info` : undefined}
+                          aria-describedby={select ? [`kurir-${c.serviceCode}-info`, advisory ? `kurir-${c.serviceCode}-advisory` : null].filter(Boolean).join(" ") : undefined}
                           aria-disabled={select && !selectable ? true : undefined}
                           tabIndex={selectable ? (tabStop === c.serviceCode ? 0 : -1) : undefined}
                           onClick={selectable ? () => select!.onSelect(req!, c) : undefined}
@@ -557,6 +564,7 @@ export function CourierResults({
                             </span>
                             {c.available && rule ? <span className="w-fit rounded-md bg-warn-bg px-1.5 py-0.5 text-xs text-warn">{rule}</span> : null}
                             {c.available && c.minipack ? <span className="w-fit rounded-md bg-warn-bg px-1.5 py-0.5 text-xs text-warn">Maks. 0,3 kg, lebih berat dibatalkan Lion</span> : null}
+                            {advisory ? <span id={`kurir-${c.serviceCode}-advisory`} data-weight-advisory className="w-fit rounded-md bg-warn-bg px-1.5 py-0.5 text-xs text-warn">{advisory}</span> : null}
                           </span>
                           {/* Rules and refusal reasons wrap (never truncated) and describe the radio for assistive tech. */}
                           {/* Stacked rows: the estimate and `Buat Kiriman` share one line, so the button never widens the price column

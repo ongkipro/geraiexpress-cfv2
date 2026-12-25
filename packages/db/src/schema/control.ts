@@ -360,6 +360,7 @@ export const courierServiceCatalog = sqliteTable(
     codSupported: integer("cod_supported").notNull(),
     minWeightGram: integer("min_weight_gram"),
     maxWeightGram: integer("max_weight_gram"),
+    advisoryMaxWeightGram: integer("advisory_max_weight_gram"),
     roundingToleranceGram: integer("rounding_tolerance_gram").notNull().default(300),
     isActive: integer("is_active").notNull().default(1),
     sortOrder: integer("sort_order").notNull(),

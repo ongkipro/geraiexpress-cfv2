@@ -14,7 +14,7 @@ import { useBackToList } from "../../lib/use-back-to-list"
 import { STATUS_LABEL, courierLabel, eventLabel, shipmentColour, statusLabel } from "../../lib/status"
 import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
-import { rp, type QuoteCard } from "../kasir/quote-panel"
+import { cardWeightAdvisory, rp, type QuoteCard } from "../kasir/quote-panel"
 import { PresetPicker, PRESET_LABEL, type MaskPreset } from "../../components/masking/preset-picker"
 import { BalanceAdvice, type BalanceInfo } from "../../components/balance-advice"
 import { PrintDrawer } from "../../print/drawer"
@@ -512,6 +512,7 @@ function RequoteCard({ s, owner, expired, pending, act }: { s: Detail["shipment"
                       <p className="font-medium">{c.name}{c.serviceCode === list?.serviceCode ? <span className="font-normal text-muted-foreground"> · dipakai sekarang</span> : null}</p>
                       <p className="text-muted-foreground tabular-nums">Bayar di loket {rp(c.counterDueIdr)}{cod ? ` · ditagih ke penerima ${rp(c.codCollectionTotalIdr)}` : ""}{cod && s.cod_fee_mode !== "dfod" ? ` · cair ke pengirim ${rp(c.senderCodPayableIdr)}` : ""}{c.eta ? ` · ${c.eta}` : ""}</p>
                       {c.minipack ? <p className="text-sm text-warn md:text-xs">Minipack: maks. 0,3 kg, lebih berat dibatalkan Lion</p> : null}
+                      {cardWeightAdvisory(c) ? <p data-weight-advisory className="text-sm text-warn md:text-xs">{cardWeightAdvisory(c)}</p> : null}
                       {diff ? <p className="font-medium text-warn tabular-nums">{diff > 0 ? `Kurang ${rp(diff)}` : `Lebih ${rp(-diff)}`} dari yang sudah dibayar</p> : null}
                     </div>
                     {absorb ? (

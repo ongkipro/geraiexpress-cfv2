@@ -84,6 +84,22 @@ describe("/api/v1", () => {
     expect(ownerOnlyKeysIn(q1)).toEqual([])
     const q2 = (await (await v1("/quotes", owner.token, { method: "POST", body: { destination_area_id: DEST } })).json()) as { data: { cards: Array<{ providerNetShippingIdr?: number }> } }
     expect(q2.data.cards.some((c) => typeof c.providerNetShippingIdr === "number")).toBe(true)
+    // FACTS-11: API v1 quote reuses runQuote + cashierCard/ownerCard, so it carries the advisory limit and warning.
+    const v1At = (await (await v1("/quotes", reseller.token, { method: "POST", body: { destination_area_id: DEST, weight_gram: 50_000 } })).json()) as {
+      data: { cards: Array<{ serviceCode: string; available: boolean; advisoryMaxWeightGram?: number | null; weightAdvisory?: string | null }> }
+    }
+    expect(ownerOnlyKeysIn(v1At)).toEqual([])
+    expect(v1At.data.cards.find((c) => c.serviceCode === "JNE")).toMatchObject({ available: true, advisoryMaxWeightGram: 50_000, weightAdvisory: null })
+    const v1Over = (await (await v1("/quotes", reseller.token, { method: "POST", body: { destination_area_id: DEST, weight_gram: 50_001 } })).json()) as {
+      data: { cards: Array<{ serviceCode: string; available: boolean; advisoryMaxWeightGram?: number | null; weightAdvisory?: string | null }> }
+    }
+    expect(ownerOnlyKeysIn(v1Over)).toEqual([])
+    expect(v1Over.data.cards.find((c) => c.serviceCode === "JNE")).toMatchObject({
+      available: true,
+      advisoryMaxWeightGram: 50_000,
+      weightAdvisory: "Panduan Mengantar: maksimal 50 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.",
+    })
+    expect(v1Over.data.cards.find((c) => c.serviceCode === "SapCargo")).toMatchObject({ available: true, advisoryMaxWeightGram: null, weightAdvisory: null })
     expect((await v1("/quotes", reseller.token, { method: "POST", body: { destination_area_id: "x" } })).status).toBe(422)
     const issued: string[] = []
     for (let i = 0; i < 3; i++) {
