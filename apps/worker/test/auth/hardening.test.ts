@@ -235,6 +235,15 @@ describe("SEC-A06: the console session after the second factor is a new one", ()
     expect((await ownerGet("/auth/me", cookieOf(res))).status).toBe(200)
   })
 
+  it("one session is stepped up once: of several second factors at once one gets the new token", async () => {
+    const a = await enrolled("keras-serentak@contoh.test")
+    const aal1 = await ownerLogin("keras-serentak@contoh.test")
+    const res = await Promise.all(a.codes.slice(0, 4).map((code) => owner("/auth/totp/recovery", { code }, { cookie: aal1 }).then((r) => r.status)))
+    expect(tally(res)).toEqual({ 200: 1, 401: 3 })
+    // The first session of `enrolled` and the one stepped up.
+    expect(await count("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND aal = 'aal2' AND revoked_at IS NULL", a.id)).toBe(2)
+  })
+
   it("signing in again on the same browser ends the console session it carried; another browser's stays", async () => {
     const a = await enrolled("keras-ulang@contoh.test")
     await ownerLogin("keras-ulang@contoh.test")
