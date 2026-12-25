@@ -25,6 +25,8 @@ interface MengantarConfigData {
   hasRelaySecret: boolean
   relaySecretSource: "database" | "env" | "placeholder"
   relaySecretMasked: string | null
+  /** Whether the shared Partner webhook secret is set; never the value. */
+  partnerWebhook: boolean
   updatedAt: number | null
   partnerQuota?: { minute: number; day: number } | null
   partnerLimits?: { perMinute: number; registrationsPerDay: number }
@@ -152,6 +154,13 @@ function MengantarConfigForm({ data, onSaved }: { data: MengantarConfigData; onS
           {testOut.message}
         </p>
       ) : null}
+
+      <Section title="Webhook Partner Mengantar">
+        <p className="flex flex-wrap items-center gap-2 text-sm">
+          <StatusChip tone={data.partnerWebhook ? "safe" : "muted"}>{data.partnerWebhook ? "Secret terpasang" : "Belum terpasang"}</StatusChip>
+          <span>{data.partnerWebhook ? "Kabar status paket diterima langsung, sinkron berkala tetap berjalan." : "Belum terpasang, status paket dibaca lewat sinkron berkala"}</span>
+        </p>
+      </Section>
 
       <Section title="Kredensial & Endpoint Mengantar">
         <form onSubmit={submit} className="flex flex-col gap-4" noValidate>

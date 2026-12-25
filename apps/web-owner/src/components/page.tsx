@@ -1,4 +1,5 @@
-import { useState, type ReactNode } from "react"
+import { useEffect, useState, type ReactNode } from "react"
+import { Link, useLocation } from "@tanstack/react-router"
 import { RefreshCwIcon, RotateCwIcon } from "lucide-react"
 import { toast } from "@shared/components/ui/sonner"
 import { Button } from "@shared/components/ui/button"
@@ -15,6 +16,22 @@ export function Section({ title, children, aside }: { title: string; children: R
       {children}
     </SectionCard>
   )
+}
+/**
+ * A section other pages link to with `#id`. It loads after the page, so it scrolls itself into view once it and
+ * everything above it are on screen (`ready`).
+ */
+export function HashTarget({ id, ready, children }: { id: string; ready: boolean; children: ReactNode }) {
+  const hash = useLocation({ select: (l) => l.hash })
+  useEffect(() => {
+    if (ready && hash === id) document.getElementById(id)?.scrollIntoView({ block: "start" })
+  }, [ready, hash, id])
+  return <div id={id} className="min-w-0 scroll-mt-20">{children}</div>
+}
+
+/** A gerai name that opens its Detail Gerai; 44 px high on a phone. */
+export function GeraiLink({ slug, name }: { slug: string; name: string }) {
+  return <Link to="/gerai/$slug" params={{ slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline md:min-h-0">{name}</Link>
 }
 export const LoadingBlock = LoadingState
 export const ErrorBlock = ErrorState
