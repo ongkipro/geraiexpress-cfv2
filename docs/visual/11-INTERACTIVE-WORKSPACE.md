@@ -78,7 +78,7 @@ Owner, desktop:
 Beranda                                                Hari ini · WIB · Diperbarui 14.05   [Hari ini ▾]
 ┌ Perlu dikerjakan ───────────────────────────────────────────────────────────────────────────────┐
 │ Mendesak                         │ Hari ini                          │ Menunggu orang lain           │
-│ ● Gagal diterbitkan         2 ›  │ ● INV belum dibayar          5 ›  │ ● Tiket perlu dibalas     3 › │
+│ ● Kiriman perlu tindakan    2 ›  │ ● INV belum dibayar          5 ›  │ ● Tiket perlu dibalas     3 › │
 │ ● Menunggu saldo            1 ›  │ ● Siap dijemput kurir       12 ›  │ ● Klaim sedang diproses   2 › │
 │ ● Tidak bergerak 5+ hari    1 ›  │ ● Tidak bergerak 2–4 hari    4 ›  │                               │
 │ ● Selisih rekonsiliasi      1 ›  │                                   │                               │

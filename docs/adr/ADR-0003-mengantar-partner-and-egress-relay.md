@@ -11,7 +11,7 @@ GeraiExpress operates as an official Mengantar partner (`Partner ID: ongkirich`)
 ## Decision
 1. **Scheme 1 Account Ownership:**
    - Every approved outlet business maps 1:1 to **its own Mengantar seller account** (`externalUserId = tenant.id` when Partner-provisioned; if `409 EMAIL_ALREADY_REGISTERED` triggers the `PR-02` BYOK fallback, `external_user_id` stays `NULL` and is excluded from Partner `sellers/list` reconciliation), with its pickup master set to the outlet's physical address.
-   - Each outlet owns its Mengantar prepaid balance, top-ups, Non-COD debits, return-shipping debits, and COD disbursements; GeraiExpress syncs and reconciles every movement via `GET /invoices`, `GET /order`, and `GET /batch` (`docs/spec/09-MENGANTAR-FINANCIAL-SYNC-AND-RECONCILIATION.md`).
+   - Each outlet owns its Mengantar prepaid balance, top-ups, Non-COD debits, return-shipping debits, and COD disbursements; GeraiExpress syncs and reconciles every movement via `GET /invoices` and `GET /order` (`docs/spec/09-MENGANTAR-FINANCIAL-SYNC-AND-RECONCILIATION.md`).
 2. **Dual-Mode Partner Transport (`MengantarPartnerTransport`):**
    - `PARTNER_TRANSPORT="direct"` (local dev & Sandbox): Worker calls Mengantar Sandbox Partner API directly.
    - `PARTNER_TRANSPORT="relay"` (Production): Worker sends HMAC-signed requests (`X-Relay-Timestamp`, `X-Relay-Id`, `X-Relay-Target`, `X-Relay-Signature`) exclusively for the 4 Partner routes to **`infra/partner-relay`**, a ≤ 80-line stateless Node/Go container deployed on a minimal VPS whose **static public IPv4** is registered with Mengantar.
