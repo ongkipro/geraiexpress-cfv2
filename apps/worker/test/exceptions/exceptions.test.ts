@@ -6,7 +6,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { mapMengantarCategory } from "@gx/domain/status"
-import { mockCreated, mockFaults, mockInvoices, mockSeedTicket, mockTickets, resetMock } from "../../src/mengantar/mock"
+import { mockCreated, mockFaults, mockInvoices, mockSeedTicket, mockSeller, mockTickets, resetMock } from "../../src/mengantar/mock"
 import { recordCustody, recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { appUser } from "../onboarding/helpers"
 import { addCashier, addInv, bell, claimOf, MSG, rewind, tiketGerai } from "../tickets/helpers"
@@ -156,7 +156,7 @@ describe("Kendala & Klaim", () => {
     expect(reopened).toMatchObject([{ slug: x.slug, conflict_note: "Kurir J&T konfirmasi paket ada di gerai" }])
   })
 
-  it("the Kendala tab badge equals what the buckets show (a failed issue appears under Gagal Terbit)", async () => {
+  it("the Kendala tab badge equals what the buckets show (a failed issue appears under Perlu Tindakan)", async () => {
     const t = await checkoutGerai("kendalabadge")
     const slug = await readyInv(t)
     mockFaults.order = "validation_error"
@@ -843,4 +843,116 @@ it("Gagal Antar counts the hold time from the first failure and puts the parcel 
   expect(d.rows.map((r) => [r.slug, r.hold!.until])).toEqual([["ssssss5", now - 13 * DAY], ["ssssss3", now + 3 * DAY], ["ssssss2", now + 4 * DAY], ["ssssss4", null]])
   expect(d.rows[0]!.hold!.label).toBe("Mungkin sudah diproses retur")
   expect(d.rows[1]!.hold!.label).toMatch(/^Perkiraan batas instruksi: \d{1,2} \S+$/)
+})
+
+describe("Perlu Tindakan holds what the courier cancelled until our own cancel finishes it (ORDER-13)", () => {
+  type T = Awaited<ReturnType<typeof checkoutGerai>>
+  const dispatched = async (t: T, quote: Record<string, unknown> = {}) => {
+    const slug = await readyInv(t, quote)
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    return { slug, order: [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())! }
+  }
+  const byCourier = (o: { status: string; statusCategory: string; courierCanceledBeforePickup?: boolean; courier: string; history: unknown[] }) =>
+    Object.assign(o, { status: "CANCELED", statusCategory: "CANCELED", courierCanceledBeforePickup: true, history: [...o.history, { date: jakarta(Date.now()), desc: "Paket: CANCELED", code: "CANCELED" }] })
+  const jakarta = (at: number) => new Date(at + 7 * 3600_000).toISOString().replace(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}).*$/, "$3-$2-$1 $4")
+  const slugs = async (cookie: string) => (await list(cookie, "perlu_tindakan")).rows.map((r) => r.slug)
+  const detailOf = async (cookie: string, slug: string) => ((await (await appGet(`/shipments/${slug}`, cookie)).json()) as { data: { courier_cancelled: boolean; cancel_refused: boolean; shipment: Record<string, unknown> } }).data
+  const actions = async (cookie: string) => ((await (await appGet("/dashboard", cookie)).json()) as { data: { data: { actions: { failed: number } } } }).data.data.actions.failed
+
+  it("enters by poll, is counted on Beranda and the tab badge, leaves after a successful cancel", async () => {
+    const t = await checkoutGerai("kurirbatalpoll")
+    const other = await checkoutGerai("kurirbatallain")
+    const { slug, order } = await dispatched(t)
+    const cod = await dispatched(t, { mode: "sender_bears_fee", codGoodsIdr: 150000 })
+    await dispatched(t) // still waiting for its pickup
+    expect(await slugs(t.cookie)).toEqual([])
+    byCourier(order)
+    byCourier(cod.order)
+    await t.vault.pollStatus(t.tenantId)
+    const rows = (await list(t.cookie, "perlu_tindakan")).rows as Array<Row & { courier_cancelled: boolean; cod: boolean }>
+    expect(rows.map((r) => [r.slug, r.courier_cancelled, r.cod]).sort()).toEqual([[slug, true, false], [cod.slug, true, true]].sort())
+    expect(await actions(t.cookie)).toBe(2)
+    expect(((await (await appGet("/shipments?tab=kendala", t.cookie)).json()) as { data: { counts: Record<string, number> } }).data.counts.kendala).toBe(2)
+    // Another gerai sees neither the row nor the count.
+    expect(await slugs(other.cookie)).toEqual([])
+    expect(await actions(other.cookie)).toBe(0)
+    // A Kasir gets the row and the count without any amount.
+    const k = await appUser("kasir.kurirbatal@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    const raw = await (await appGet("/exceptions?bucket=perlu_tindakan", k.cookie)).text()
+    expect(raw).toContain(slug)
+    expect(raw).not.toMatch(/saldo|balance|adjustment_idr/i)
+    expect(await actions(k.cookie)).toBe(2)
+    // Nothing was deleted by itself; our cancel finishes it.
+    expect(mockSeller.deleteCalls).toBe(0)
+    expect((await post(`/shipments/${slug}/cancel`, k.cookie, { reason: "kurir membatalkan" })).status).toBe(200)
+    expect(await slugs(t.cookie)).toEqual([cod.slug])
+    expect(await actions(t.cookie)).toBe(1)
+  })
+
+  it("enters by webhook; NOT_DELETED is final and only leaves a ticket; a refusal before the courier cancelled hides nothing", async () => {
+    const t = await checkoutGerai("kurirbatalhook")
+    const { slug, order } = await dispatched(t)
+    const { url } = await configureWebhook(t.cookie)
+    // Refused while the order was still active: it stays issued and is no work item.
+    mockFaults.deleteOrder = "skipped"
+    expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "terlalu cepat" })).status).toBe(409)
+    expect(await slugs(t.cookie)).toEqual([])
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE dispatch_journal SET created_at = created_at - 600000 WHERE slug = ? AND op = 'cancel_order'", slug))
+    await deliver(url, { cnote_no: order.cnote_no, order_id: order.ORDER_ID, courier: "JT", status_category: "CANCELLED" })
+    await runInDurableObject(t.vault, async (i, s) => {
+      for (const r of s.storage.sql.exec<{ event_key: string }>("SELECT event_key FROM webhook_inbox WHERE state = 'received'").toArray()) await i.applyWebhook(t.tenantId, r.event_key)
+    })
+    expect(await slugs(t.cookie)).toEqual([slug])
+    expect((await detailOf(t.cookie, slug)).cancel_refused).toBe(false)
+    // The courier canceled it, but not before pickup: Mengantar skips the delete.
+    Object.assign(order, { status: "CANCELED", statusCategory: "CANCELED" })
+    expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "kurir membatalkan" })).status).toBe(409)
+    expect(await slugs(t.cookie)).toEqual([])
+    const d = await detailOf(t.cookie, slug)
+    expect(d).toMatchObject({ cancel_refused: true, shipment: { dispatch_state: "issued", status: "cancelled" } })
+    expect(JSON.stringify(d)).not.toContain("NOT_DELETED")
+  })
+
+  it("a refusal stays final when the courier repeats its cancellation, and no other bucket asks for the cancel again", async () => {
+    const t = await checkoutGerai("kurirbatalulang")
+    const { slug, order } = await dispatched(t)
+    // An open weight difference puts the same INV under Selisih Berat too.
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, actual_idr, created_at) VALUES ('d-ulang', 'm-ulang', 'adjustment', ?, 3000, ?)", slug, Date.now()))
+    const reported = (n: number, eventAt: number) =>
+      runInDurableObject(t.vault, (_i, s) => recordProviderObservation(s.storage.sql, { slug, eventKey: `wh:batal-${n}`, source: "webhook", rawCategory: "CANCELED", mapped: "cancelled", eventAt, eventAtText: null }, Date.now()))
+    const asked = async () => (await list(t.cookie, "selisih_berat")).rows.map((r) => (r as Row & { courier_cancelled: boolean }).courier_cancelled)
+    await reported(1, Date.now())
+    expect(await slugs(t.cookie)).toEqual([slug])
+    expect(await asked()).toEqual([true])
+    // Not cancelled before pickup: Mengantar skips the delete.
+    Object.assign(order, { status: "CANCELED", statusCategory: "CANCELED" })
+    expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "kurir membatalkan" })).status).toBe(409)
+    expect(await slugs(t.cookie)).toEqual([])
+    expect(await asked()).toEqual([false])
+    // Mengantar may send one status more than once, with a new send time.
+    await reported(2, Date.now() + 5 * 60_000)
+    expect(await slugs(t.cookie)).toEqual([])
+    expect(await asked()).toEqual([false])
+    expect(await detailOf(t.cookie, slug)).toMatchObject({ courier_cancelled: false, cancel_refused: true })
+  })
+
+  it("asks for no cancel the server refuses once the parcel was handed over", async () => {
+    const t = await checkoutGerai("kurirbatalserah")
+    const { slug, order } = await dispatched(t)
+    byCourier(order)
+    await t.vault.pollStatus(t.tenantId)
+    expect(await slugs(t.cookie)).toEqual([slug])
+    expect(await detailOf(t.cookie, slug)).toMatchObject({ courier_cancelled: true, cancel_refused: false })
+    await runInDurableObject(t.vault, (_i, s) => recordCustody(s.storage.sql, { slug, stage: "handed_to_courier", eventKey: `serah-${slug}` }, Date.now()))
+    // It stays listed until the gerai has it back, with another next step (DESK-15).
+    expect((await list(t.cookie, "perlu_tindakan")).rows).toMatchObject([{ slug, needs: "cancelled_after_handover", courier_cancelled: false }])
+    expect(await detailOf(t.cookie, slug)).toMatchObject({ courier_cancelled: false, cancel_refused: false, shipment: { dispatch_state: "issued", status: "cancelled" } })
+    const refused = await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "kurir membatalkan" })
+    expect([refused.status, ((await refused.json()) as { error: { code: string } }).error.code]).toEqual([409, "CANNOT_CANCEL"])
+    expect(mockSeller.deleteCalls).toBe(0)
+  })
 })

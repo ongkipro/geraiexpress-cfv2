@@ -9,7 +9,7 @@ import { LinkButton } from "../../../components/admin/link-button"
 import { Button } from "../../../components/ui/button"
 import { Input } from "../../../components/ui/input"
 import { api, ApiError } from "../../../lib/api"
-import { claimKindLabel, courierLabel } from "../../../lib/status"
+import { claimKindLabel, courierCancelledText, courierLabel } from "../../../lib/status"
 import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { EmptyState, ErrorState, LoadingState } from "../../../shell/states"
 import { rp } from "../../kasir/quote-panel"
@@ -26,7 +26,7 @@ import { ClaimForm, PacketPanel } from "./claim"
 // claim records with a ready-to-send packet, owner notes on `Status Bertentangan`.
 type Bucket = "tidak_bergerak" | "gagal_antar" | "selisih_berat" | "bisa_klaim" | "bertentangan" | "perlu_tindakan"
 interface ClaimOption { kind: string; countdown: { label: string; tone: string; expired: boolean; closable: boolean; note: string | null } }
-interface Row { slug: string; awb: string | null; courier: string; status: string; recipient: string | null; last_scan_at: number | null; band: string | null; reported_lost: boolean; claim_kind: string | null; claim_options: ClaimOption[]; claim: { id: string; status: string; ticketId: string | null; refunded: boolean } | null; tickets: Array<{ ticketId: string; type: TicketType; status: string }>; courier_note: { text: string; at: number } | null; hold: { until: number | null; label: string; tone: string } | null; adjustment_idr: number | null; actual_weight_gram: number | null; billable_weight_gram: number | null; weight_appeal: WeightAppeal | null; conflict_note: string | null; needs: "paid_unissued" | "cancelled_after_handover" | null }
+interface Row { slug: string; awb: string | null; courier: string; status: string; recipient: string | null; last_scan_at: number | null; band: string | null; reported_lost: boolean; claim_kind: string | null; claim_options: ClaimOption[]; claim: { id: string; status: string; ticketId: string | null; refunded: boolean } | null; tickets: Array<{ ticketId: string; type: TicketType; status: string }>; courier_note: { text: string; at: number } | null; hold: { until: number | null; label: string; tone: string } | null; adjustment_idr: number | null; actual_weight_gram: number | null; billable_weight_gram: number | null; weight_appeal: WeightAppeal | null; conflict_note: string | null; needs: "paid_unissued" | "cancelled_after_handover" | null; courier_cancelled?: boolean; cod?: boolean }
 const BUCKETS: Array<{ id: Bucket; label: string }> = [
   { id: "tidak_bergerak", label: "Tidak Bergerak" },
   { id: "gagal_antar", label: "Gagal Antar" },
@@ -212,6 +212,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
       {r.needs === "cancelled_after_handover" ? <p className="text-base md:text-sm">Ekspedisi membatalkan kiriman ini setelah paket diserahkan. Minta paket kembali ke kurir dan tanyakan ongkirnya ke Mengantar lewat Buat Tiket. Saat paket tiba, pindai di Meja Retur.</p> : null}
       {r.hold ? <p className={`w-fit rounded-full px-3 py-1 text-base font-medium tabular-nums md:text-sm ${TONE[r.hold.tone] ?? TONE.muted}`}>{r.hold.label}</p> : null}
       {r.reported_lost && unsent && !late ? <p className="text-base md:text-sm">Kurir melaporkan paket hilang. Ajukan klaim sebelum batas waktunya.</p> : null}
+      {r.courier_cancelled ? <p className="text-base md:text-sm">{courierCancelledText(owner && r.cod === false)}</p> : null}
       {bucket === "gagal_antar" ? (
         <p className="text-base break-words md:text-sm">
           {r.courier_note ? `Keterangan kurir: ${r.courier_note.text} · ${when(r.courier_note.at)}` : "Keterangan belum dikirim ekspedisi. Buka INV lalu tekan Sinkronkan Status."}

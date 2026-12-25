@@ -25,7 +25,7 @@ export type BatchRow = {
   created_at: number
 }
 
-export type QueueGroup = { courier_code: string; ready: number; weight_gram: number; vehicle: "Motor" | "Mobil"; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null; pickup_cutoff: PickupCutoff | null }
+export type QueueGroup = { courier_code: string; ready: number; weight_gram: number; vehicle: "Motor" | "Mobil"; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null; pickup_cutoff: PickupCutoff | null; /** Parcels of `ready` whose last courier news is a failed pickup, oldest first. */ pickup_failed: Array<{ slug: string; awb: string | null; at: number }> }
 
 /** The Mengantar pickup slot shipment `s` was booked on; `NULL` for drop-off or a slot no longer stored. */
 const SLOT_AT = `(SELECT t.starts_at FROM dispatch_journal j JOIN pickup_time_slots t ON t.time_id = json_extract(j.request_json, '$.pickup.time_id')
@@ -38,6 +38,15 @@ const WAITING = "s.dispatch_state = 'issued' AND s.status = 'ready_for_pickup' A
 const HANDOVER_STATUSES = ["ready_for_pickup", "in_transit"]
 
 /**
+ * `pickupFailedAt` over `shipments s`: when the courier reported that it did not collect the parcel, while that is still
+ * its newest courier event with a category; else NULL. A failed pickup keeps the status `ready_for_pickup` (DEC-261), so
+ * without this it looks like any other waiting parcel. Only what a courier reports is known: no report is no proof.
+ */
+export const PICKUP_FAILED_AT = `CASE WHEN s.dispatch_state = 'issued' AND s.status = 'ready_for_pickup' AND s.custody_stage = 'none' THEN
+    (SELECT CASE WHEN UPPER(TRIM(e.raw_category)) IN ('PICKUP FAILED','PICKUP_FAILED_API') THEN e.event_at END FROM shipment_events e
+     WHERE e.slug = s.slug AND e.source != 'local' AND TRIM(COALESCE(e.raw_category, '')) != '' ORDER BY e.event_at DESC, e.recorded_at DESC, e.rowid DESC LIMIT 1) END`
+
+/**
  * `Pickup & Manifest` queue: ready INVs grouped by courier with weight, vehicle hint and the open batch. `next_slot_at`
  * is the earliest Mengantar pickup slot those INVs were booked on (the `time_id` sent with create-order); `NULL` for
  * drop-off or when the slot is no longer stored. `pickup_cutoff` is the courier's published same-day hour
@@ -46,6 +55,12 @@ const HANDOVER_STATUSES = ["ready_for_pickup", "in_transit"]
  */
 export function pickupQueue(sql: SqlStorage, now: number): QueueGroup[] {
   const slots = sql.exec<{ courier_code: string; issuedAt: number | null; slotAt: number | null }>(`SELECT s.courier_code, s.issued_at AS issuedAt, ${SLOT_AT} AS slotAt FROM shipments s WHERE ${WAITING}`).toArray()
+  const failed = sql
+    .exec<{ courier_code: string; slug: string; awb: string | null; at: number }>(
+      `SELECT * FROM (SELECT s.courier_code, s.slug, s.awb_number AS awb, ${PICKUP_FAILED_AT} AS at FROM shipments s WHERE ${WAITING})
+       WHERE at IS NOT NULL ORDER BY at, slug`,
+    )
+    .toArray()
   const groups = sql
     .exec<{ courier_code: string; ready: number; weight_gram: number; unpaid: number; open_batch: string | null; scanned: number | null; next_slot_at: number | null }>(
       `SELECT s.courier_code, COUNT(*) AS ready, SUM(COALESCE(s.billable_weight_gram, 0)) AS weight_gram, SUM(s.counter_payment_status = 'unpaid') AS unpaid,
@@ -57,13 +72,13 @@ export function pickupQueue(sql: SqlStorage, now: number): QueueGroup[] {
     )
     .toArray()
     // Rule of thumb: more than 20 kg or 25 parcels → car.
-    .map((g): QueueGroup => ({ courier_code: g.courier_code, ready: g.ready, weight_gram: g.weight_gram, vehicle: g.weight_gram > 20_000 || g.ready > 25 ? "Mobil" : "Motor", open_batch: g.open_batch, scanned: g.scanned ?? 0, unpaid: g.unpaid, next_slot_at: g.next_slot_at, pickup_cutoff: pickupCutoff(g.courier_code, slots.filter((p) => p.courier_code === g.courier_code), now) }))
+    .map((g): QueueGroup => ({ courier_code: g.courier_code, ready: g.ready, weight_gram: g.weight_gram, vehicle: g.weight_gram > 20_000 || g.ready > 25 ? "Mobil" : "Motor", open_batch: g.open_batch, scanned: g.scanned ?? 0, unpaid: g.unpaid, next_slot_at: g.next_slot_at, pickup_cutoff: pickupCutoff(g.courier_code, slots.filter((p) => p.courier_code === g.courier_code), now), pickup_failed: failed.filter((f) => f.courier_code === g.courier_code).map(({ slug, awb, at }) => ({ slug, awb, at })) }))
   const listed = new Set(groups.map((g) => g.courier_code))
   const unfinished = sql
     .exec<{ id: string; courier_code: string; scanned_count: number }>("SELECT id, courier_code, scanned_count FROM pickup_batches WHERE status = 'open' AND scanned_count > 0 ORDER BY created_at")
     .toArray()
     .filter((b) => !listed.has(b.courier_code))
-  return [...groups, ...unfinished.map((b): QueueGroup => ({ courier_code: b.courier_code, ready: 0, weight_gram: 0, vehicle: "Motor", open_batch: b.id, scanned: b.scanned_count, unpaid: 0, next_slot_at: null, pickup_cutoff: null }))]
+  return [...groups, ...unfinished.map((b): QueueGroup => ({ courier_code: b.courier_code, ready: 0, weight_gram: 0, vehicle: "Motor", open_batch: b.id, scanned: b.scanned_count, unpaid: 0, next_slot_at: null, pickup_cutoff: null, pickup_failed: [] }))]
 }
 
 export function readBatch(sql: SqlStorage, id: string): BatchRow | null {

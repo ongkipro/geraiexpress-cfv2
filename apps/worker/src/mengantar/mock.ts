@@ -7,8 +7,10 @@ const json = (status: number, body: unknown) => new Response(JSON.stringify(body
  * `DD-MM-YYYY HH:mm`, oldest first; the other keys (`name`, `phone`, `driverName`, …) are personal data.
  */
 export type MockScan = { date: string; desc: string; code?: string; [k: string]: unknown }
+/** Proof links of a delivered order; answered only by a lookup with `order_id`, like Mengantar. */
+export type MockProof = { photo?: string | null; video?: string | null; status?: string; date?: string }
 /** Order read-back fixtures keyed by AWB or ORDER_ID; the current category is the order's `status`. */
-export const mockOrders = new Map<string, { cnote_no: string; ORDER_ID: string; status: string; lastStatusChange?: string; history: MockScan[] }>()
+export const mockOrders = new Map<string, { cnote_no: string; ORDER_ID: string; status: string; lastStatusChange?: string; history: MockScan[]; proofHistory?: MockProof[]; isReturnAddressDifferent?: boolean; [k: `RETURN_${string}`]: string }>()
 /** The per-courier entry shapes seen live. JNE's own scan codes are not categories; iDexpress sends no code. */
 export function mockScan(courier: string, category: string, date: string): MockScan {
   if (courier === "JNE") {
@@ -122,7 +124,7 @@ const mockPayReplies = new Map<string, Record<string, unknown>>()
 export const lastPayUnpaidKey: { value: string | null } = { value: null }
 export const lastInvoiceQuery: { updatedSince: string | null } = { updatedSince: null }
 
-type MockOrder = { _id: string; ORDER_ID: string; cnote_no: string | null; batch: string; batch_id: string; isPaid: boolean; status: string; statusCategory: string; destinationMark: string; customerName?: string; DESTINATION_CODE: string | null; WEIGHT: string; COD_FEE: string; courier: string; cost: number; history: MockScan[]; /** Message of the courier on a refused order (`status: "error"`). */ error?: string; /** Deleted orders are not listed any more. */ isDeleted?: boolean; /** Courier canceled before pickup (v2.0.7: deletable, refunded once). */ courierCanceledBeforePickup?: boolean; refunded?: boolean }
+type MockOrder = { _id: string; ORDER_ID: string; cnote_no: string | null; batch: string; batch_id: string; isPaid: boolean; status: string; statusCategory: string; destinationMark: string; customerName?: string; DESTINATION_CODE: string | null; WEIGHT: string; COD_FEE: string; courier: string; cost: number; history: MockScan[]; /** Message of the courier on a refused order (`status: "error"`). */ error?: string; /** Deleted orders are not listed any more. */ isDeleted?: boolean; /** Courier canceled before pickup (v2.0.7: deletable, refunded once). */ courierCanceledBeforePickup?: boolean; refunded?: boolean; proofHistory?: MockProof[]; isReturnAddressDifferent?: boolean }
 /** Orders created through the mock `POST /order`, by ORDER_ID. */
 export const mockCreated = new Map<string, MockOrder>()
 /** `GET /order` as Mengantar answers it: no `statusCategory`, no mock bookkeeping. */
@@ -231,14 +233,15 @@ export const mockFetch: typeof fetch = async (input, init) => {
       return json(200, { success: true, data: hits.map(listed), nextCursor: null })
     }
     const id = url.searchParams.get("tracking_id") ?? url.searchParams.get("order_id") ?? ""
+    const withProof = <T extends { proofHistory?: MockProof[] }>(o: T): T => ({ ...o, proofHistory: url.searchParams.has("order_id") ? (o.proofHistory ?? []) : [] })
     if (mockFaults.readBackFailFor?.has(id)) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     // A deleted order, like an unknown one, answers 200 with an empty list (docs "Get orders").
     const none = json(200, { success: true, data: [], nextCursor: "" })
     const created = mockCreated.get(id) ?? [...mockCreated.values()].find((o) => o.cnote_no === id)
     if (created && mockFaults.readBackLagFor?.has(created.ORDER_ID)) return json(200, { success: true, data: [{ ...listed(created), isPaid: false, cnote_no: null, status: "active" }] })
-    if (created) return created.isDeleted ? none : json(200, { success: true, data: [listed(created)] })
+    if (created) return created.isDeleted ? none : json(200, { success: true, data: [withProof(listed(created))] })
     const o = mockOrders.get(id)
-    return o ? json(200, { success: true, data: [o] }) : none
+    return o ? json(200, { success: true, data: [withProof(o)] }) : none
   }
   if (/^\/api\/public\/[^/]+\/address$/.test(p) && init?.method === "POST" && mockFaults.addressGate) {
     const gate = mockFaults.addressGate

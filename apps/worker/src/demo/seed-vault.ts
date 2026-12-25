@@ -1021,7 +1021,7 @@ export async function seedDemoVault(
     mirrorBalance += 150_000
     sql.exec(
       `INSERT INTO mengantar_invoice_mirror (invoice_id, inv_number, type, status, courier, order_code, awb_number, amount_idr, total_idr, balance_amount_idr, description, provider_created_at, provider_updated_at, raw_json, link_state, first_seen_at, last_seen_at)
-       VALUES ('demo-inv-refund-1', 'MGT-REF-DEMO01', 'typeRefund', 'statusCleared', 'lion', 'MGT-DM-REF1', NULL, 150000, 150000, ?1, 'Penggantian klaim paket hilang disetujui', ?2, ?2, '{}', 'linked', ?2, ?3)`,
+       VALUES ('demo-inv-refund-1', 'MGT-REF-DEMO01', 'typeRefund', 'statusCleared', 'lion', 'MGT-DM-REF1', NULL, 150000, 150000, ?1, 'Claim approved for lost order MGT-DM-REF1', ?2, ?2, '{}', 'linked', ?2, ?3)`,
       mirrorBalance,
       now - 5 * DAY,
       now,

@@ -4,9 +4,10 @@
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
-import { recordProviderObservation } from "../../src/do/gerai-vault/status"
+import { mockCreated, mockFaults, mockScan, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { appGet } from "../webhooks/helpers"
+import { recordCustody, recordProviderObservation } from "../../src/do/gerai-vault/status"
+import { mapMengantarCategory } from "@gx/domain/status"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 
 beforeEach(() => {
@@ -293,5 +294,78 @@ describe("pickup manifest", () => {
     expect(await cutoff()).toBeNull()
     await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("DELETE FROM pickup_time_slots")) // as for drop-off
     expect(await cutoff()).toBeNull()
+  })
+})
+
+describe("Penjemputan gagal (ORDER-06)", () => {
+  type T = Awaited<ReturnType<typeof checkoutGerai>>
+  const event = (t: T, slug: string, category: string, at: number, source: "webhook" | "poll" = "webhook") =>
+    runInDurableObject(t.vault, (_i, s) => void recordProviderObservation(s.storage.sql, { slug, eventKey: `${category}-${slug}-${at}`, source, rawCategory: category, mapped: mapMengantarCategory(category), eventAt: at, eventAtText: null }, Date.now()))
+  type Failed = { slug: string; awb: string | null; at: number }
+  const queue = async (cookie: string) => ((await (await appGet("/pickup", cookie)).json()) as { data: { groups: Array<{ courier_code: string; ready: number; pickup_failed: Failed[] }> } }).data.groups
+  const chips = async (cookie: string) => ((await (await appGet("/shipments?tab=pickup", cookie)).json()) as { data: { items: Array<{ slug: string; status: string; pickup_failed_at: number | null }> } }).data.items.filter((r) => r.pickup_failed_at !== null)
+
+  it("the newest courier event decides, in any order of arrival; the count equals the chips; other gerai see nothing", async () => {
+    const t = await checkoutGerai("jemputgagal")
+    const other = await checkoutGerai("jemputlain")
+    await issue(other)
+    const [a, b, c, d, sc] = [await issue(t), await issue(t), await issue(t), await issue(t), await issue(t, { service: "SiCepat" })]
+    const now = Date.now()
+    await event(t, a.slug, "PICKUP FAILED", now + 60_000)
+    // Out of order: the older "waiting" news arrives after the failure, and has no say.
+    await event(t, b.slug, "pickup_failed_api", now + 120_000)
+    await event(t, b.slug, "PENDING PICKUP", now + 60_000)
+    // A newer booking, or the parcel collected, clears it; also when that news arrived first.
+    await event(t, c.slug, "PENDING PICKUP", now + 180_000)
+    await event(t, c.slug, "PICKUP FAILED", now + 60_000)
+    await event(t, d.slug, "PICKUP FAILED", now + 60_000)
+    await event(t, d.slug, "PICKED UP", now + 180_000)
+    await event(t, sc.slug, "PICKUP FAILED", now + 60_000)
+    const q = await queue(t.cookie)
+    expect(q.find((g) => g.courier_code === "JT")).toMatchObject({ ready: 3, pickup_failed: [{ slug: a.slug, awb: a.awb, at: now + 60_000 }, { slug: b.slug, awb: b.awb, at: now + 120_000 }] })
+    expect(q.find((g) => g.courier_code === "SiCepat")!.pickup_failed.map((f) => f.slug)).toEqual([sc.slug])
+    const rows = await chips(t.cookie)
+    expect(rows.map((r) => [r.slug, r.pickup_failed_at]).sort()).toEqual(q.flatMap((g) => g.pickup_failed.map((f) => [f.slug, f.at])).sort())
+    // The status mapping stays (DEC-261).
+    expect(new Set(rows.map((r) => r.status))).toEqual(new Set(["ready_for_pickup"]))
+    expect((await queue(other.cookie)).flatMap((g) => g.pickup_failed)).toEqual([])
+  })
+
+  it("polled news: the order's own status names the newest scan, also for couriers that send their own codes or none", async () => {
+    const t = await checkoutGerai("jemputpoll")
+    const base = Date.now()
+    const wib = (at: number) => new Date(at + 7 * 3600_000).toISOString().replace(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}).*$/, "$3-$2-$1 $4")
+    const order = async (service: string) => {
+      const { slug, awb } = await issue(t, { service })
+      return { slug, order: [...mockCreated.values()].find((o) => o.cnote_no === awb)! }
+    }
+    const news = (o: { order: { status: string; courier: string; history: unknown[] } }, category: string, at: number, scan = true) => {
+      Object.assign(o.order, { status: category, statusCategory: category })
+      if (scan) o.order.history.push(mockScan(o.order.courier, category, wib(at)))
+    }
+    const [jne, idx, sicepat, silent] = [await order("JNE"), await order("iDexpress"), await order("SiCepat"), await order("SiCepat")]
+    news(jne, "PICKUP FAILED", base + 10 * 60_000)
+    news(idx, "PICKUP FAILED", base + 10 * 60_000)
+    news(sicepat, "PICKUP_FAILED_API", base + 10 * 60_000)
+    // The order's status changed without a scan: nothing says when, so the list says nothing.
+    news(silent, "PICKUP FAILED", base, false)
+    await t.vault.pollStatus(t.tenantId, base + 15 * 60_000)
+    expect((await chips(t.cookie)).map((r) => r.slug).sort()).toEqual([jne.slug, idx.slug, sicepat.slug].sort())
+    // JNE took a new booking.
+    news(jne, "PENDING PICKUP", base + 20 * 60_000)
+    await t.vault.pollStatus(t.tenantId, base + 25 * 60_000)
+    expect((await chips(t.cookie)).map((r) => r.slug).sort()).toEqual([idx.slug, sicepat.slug].sort())
+  })
+
+  it("an event without a category is no news; the handover clears it", async () => {
+    const t = await checkoutGerai("jemputserah")
+    const a = await issue(t)
+    const now = Date.now()
+    await event(t, a.slug, "PICKUP FAILED", now + 60_000)
+    await event(t, a.slug, " ", now + 120_000, "poll")
+    expect((await chips(t.cookie)).map((r) => r.slug)).toEqual([a.slug])
+    await runInDurableObject(t.vault, (_i, s) => void recordCustody(s.storage.sql, { slug: a.slug, stage: "handed_to_courier", eventKey: `serah-${a.slug}` }, Date.now()))
+    expect(await queue(t.cookie)).toEqual([])
+    expect(((await (await appGet("/shipments", t.cookie)).json()) as { data: { items: Array<{ pickup_failed_at: number | null }> } }).data.items).toMatchObject([{ pickup_failed_at: null }])
   })
 })

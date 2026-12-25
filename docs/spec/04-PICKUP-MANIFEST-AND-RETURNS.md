@@ -22,14 +22,15 @@ Because every shipment uses the outlet's physical address as its upstream pickup
 4. **Courier Signature & Custody Proof:**
    - Cashier records `driver_name`, `driver_phone`, `driver_vehicle_no` (all required, spec 01 §2.4); the driver signs on screen (or the cashier photographs the signed printed Surat Jalan, uploaded as media purpose `evidence`), transitioning scanned `INV`s to `handed_to_courier` and generating the Surat Jalan PDF. The signature or photo stays viewable by the outlet from the closed batch, from the handover history (all batches, 20 per page, newest first) and from the INV page (`Surat Jalan` → `Lihat bukti serah terima`).
    - While the batch is open, `Cetak untuk Ditandatangani` prints the same sheet for signing on paper: it shows the print time marked `sebelum serah terima`, blank driver fields and a blank `Waktu serah`, never a handover time.
-5. **Branch Drop-Off Fallback:** if a courier misses pickup, the cashier can mark the batch `Diantar Sendiri ke Agen`; the reminder to choose an agent in the gerai's own subdistrict (`kecamatan`) stands beside the button, before it is pressed.
-6. **Cancelled by the courier after issue:** the INV leaves the queue, and its label is refused (`CANCELLED`) and left out of batch printing; `Bukti Kirim` of a paid INV stays printable. The INV page names the next step: void the payment, return the money and cancel (owner; a Kasir is told to ask the owner), or, once the parcel is with the courier, ask for it back, ask about the shipping cost through `Buat Tiket` and receive it at `Meja Retur`. In that last state the INV is never cancelled here.
+5. **Failed pickup (`Penjemputan gagal`):** a parcel still waiting at the gerai whose newest courier event is `PICKUP FAILED` or `PICKUP_FAILED_API` carries `pickup_failed_at`. The shipment list shows the chip `Penjemputan gagal · <waktu>`; the queue shows one line per courier, `n paket gagal dijemput`, which opens those parcels in place, so the count always equals its list. The shipment status stays `ready_for_pickup` (DEC-261). A newer courier event, a handover or a cancellation clears it. When polled, the newest scan takes the order's own status, so `PICKUP FAILED` is recognised for every courier; a changed order status without a new scan is not, nor is `PICKUP_FAILED_API` from a courier that sends only its own scan codes (the webhook sends both). No report is no proof that the courier came.
+6. **Branch Drop-Off Fallback:** if a courier misses pickup, the cashier can mark the batch `Diantar Sendiri ke Agen`; the reminder to choose an agent in the gerai's own subdistrict (`kecamatan`) stands beside the button, before it is pressed.
+7. **Cancelled by the courier after issue:** the INV leaves the queue, and its label is refused (`CANCELLED`) and left out of batch printing; `Bukti Kirim` of a paid INV stays printable. The INV page names the next step: void the payment, return the money and cancel (owner; a Kasir is told to ask the owner), or, once the parcel is with the courier, ask for it back, ask about the shipping cost through `Buat Tiket` and receive it at `Meja Retur`. In that last state the INV is never cancelled here.
 
 ---
 
 ## 2. Mandatory Outlet Return Intake (`Meja Retur` — `/kiriman?tab=retur`)
 
-Under `ADR-0005`, failed deliveries (`RTS`) return to the outlet's address — even when the printed sender was masked as a dropshipper's store. GeraiExpress never sets another return address. Exception: when the owner turns on a separate return address for the pickup address in Seller Web, JNE, SiCepat, SAP and SPX Express return parcels there instead; `Pengaturan › Mengantar` reads the setting live (`GET /settings/mengantar/return-address`, owner only) and warns.
+Under `ADR-0005`, failed deliveries (`RTS`) return to the outlet's address — even when the printed sender was masked as a dropshipper's store. GeraiExpress never sets another return address. Exception: when the owner turns on a separate return address for the pickup address in Seller Web, JNE, SiCepat, SAP and SPX Express return parcels there instead; `Pengaturan › Mengantar` reads the setting live (`GET /settings/mengantar/return-address`, owner only) and warns. Per INV, a polled order's `isReturnAddressDifferent` is kept as one boolean (spec 01 §2.4); on the return leg of those four couriers Detail Kiriman then says `Retur paket ini dikirim ke alamat retur terpisah, bukan ke gerai.` Intake stays possible.
 
 The desk lists each return as `Pengirim → Penerima`; a masked INV shows only its printed sender there.
 
@@ -48,7 +49,7 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
 
 ## 3. Proactive Exception Buckets & Claim Countdown Assistant (`/kiriman?tab=kendala`)
 
-1. **Five Live Operational Sub-Filters:**
+1. **Six Live Operational Sub-Filters:**
    - `Tidak Bergerak` (`48 jam–4 hari`, `5–14 hari`, `15–30 hari`, `>30 hari` without a tracking scan),
    - `Gagal Antar / Butuh Instruksi` (`DELIVERY PROBLEM` / `undelivery_hold`), with the courier's newest failed-delivery
      sentence and its time (`courier_note`, from the stored history; never an older transit sentence, never a live call).
@@ -82,6 +83,13 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
      (`Sudah dibayar, resi belum terbit`, except rows of a Paket Massal batch that is `ready` or `dispatching`; such a draft
      is also in `Semua` and in search); or cancelled by the courier after the handover, until the parcel is scanned at
      Meja Retur. Beranda `Kiriman perlu tindakan` counts with the same predicate (`NEEDS_ACTION_WHERE`).
+     An issued INV the **courier** cancelled before any handover is listed while
+     Mengantar still has the order. It leaves when our own cancellation finishes, when the parcel is handed
+     over (our cancellation is refused from then on and the row above takes its place), or when Mengantar finally refuses to delete the order
+     (`NOT_DELETED`) after the courier's cancellation was known: then only a ticket helps and Detail Kiriman says so. The
+     courier repeating its cancellation does not bring it back. Nothing is deleted automatically. Every row and Detail Kiriman ask for the
+     cancellation only while it holds. Only the owner reads that a Non-COD shipping cost returns to the Mengantar
+     balance after the deletion; no amount.
 2. **Per-Courier Claim Deadlines (Grounded in Mengantar Help `5207011 / 8140017`):**
    - Tracks exact filing windows per courier and claim kind (`rusak`, `hilang`, `isi_kurang`), encoded as data in `@gx/domain/claims` from Mengantar Help article 8140017 (updated 2026-11-05) — e.g. J&T lost `3×24h` from the lost status, damage `5 days` from the last status; SiCepat lost `14 days`; SAP lost `60 days` from pickup. A courier without a published window shows `Batas tidak diketahui` (never a guessed deadline).
    - **The app refuses only what is certainly late.** A calendar window refuses a new claim (`409 CLAIM_EXPIRED`) and expires a draft. A working-day window skips the courier's weekend in WIB (SiCepat Sunday; iDexpress Saturday and Sunday) but no public holidays, so a passed date only warns (`Mungkin sudah lewat`). There is no holiday table.

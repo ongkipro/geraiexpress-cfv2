@@ -66,9 +66,12 @@ const historyText = z.string().nullable().optional().catch(null)
 /**
  * One tracking entry (WIB `date`, oldest first). `code` is the courier's own code (JNE `D02`, `IP3`) or, for J&T, SPX
  * and Ninja, a status category; iDexpress sends none. Other keys (`name`, `phone`, `driverName`, `counter_name`,
- * `note`, photos) are personal data: never store or return them. `status` / `statusCategory` were never seen live.
+ * `note`) are personal data: never store or return them. `status` / `statusCategory` were never seen live. `proofUrl`
+ * (JNE, sometimes another courier) is a proof-of-delivery link: read it only through `deliveryProofs`, never store it.
  */
-const OrderHistoryEntrySchema = z.object({ date: historyText, code: historyText, desc: historyText, status: historyText, statusCategory: historyText }).passthrough()
+const OrderHistoryEntrySchema = z.object({ date: historyText, code: historyText, desc: historyText, status: historyText, statusCategory: historyText, proofUrl: historyText }).passthrough()
+/** Proof photos and videos. Filled only by a lookup with `order_id`, by most couriers, and often empty. */
+const ProofEntrySchema = z.object({ photo: historyText, video: historyText, status: historyText, date: historyText }).passthrough()
 
 export const OrderItemSchema = z
   .object({
@@ -91,9 +94,28 @@ export const OrderItemSchema = z
     COD_AMOUNT: z.union([z.string(), z.number()]).nullable().optional(),
     estimatedSpecialPrice: numOrNull,
     history: z.array(OrderHistoryEntrySchema).nullable().optional(),
+    proofHistory: z.array(ProofEntrySchema).nullable().optional().catch(null),
+    /** The order's own return address differs from its pickup address. The `RETURN_*` fields beside it are never read. */
+    isReturnAddressDifferent: z.boolean().nullable().optional().catch(null),
   })
   .passthrough()
 export type OrderItem = z.infer<typeof OrderItemSchema>
+
+export type DeliveryProof = { kind: "photo" | "video"; url: string; status: string | null; date: string | null }
+/** The https proof links of one order, each once; empty, http and malformed links are dropped. */
+export function deliveryProofs(order: OrderItem | null): DeliveryProof[] {
+  const out = new Map<string, DeliveryProof>()
+  const add = (kind: DeliveryProof["kind"], link: string | null | undefined, status: string | null | undefined, date: string | null | undefined) => {
+    const url = URL.parse((link ?? "").trim())
+    if (url?.protocol === "https:" && !url.username && !url.password && !out.has(url.href)) out.set(url.href, { kind, url: url.href, status: status ?? null, date: date ?? null })
+  }
+  for (const p of order?.proofHistory ?? []) {
+    add("photo", p.photo, p.status, p.date)
+    add("video", p.video, p.status, p.date)
+  }
+  for (const h of order?.history ?? []) add("photo", h.proofUrl, h.statusCategory ?? h.code, h.date)
+  return [...out.values()]
+}
 
 export const CreateOrderSchema = z
   .object({

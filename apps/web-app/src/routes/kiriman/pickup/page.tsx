@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ChangeEvent, type FormEv
 import { FreshLine } from "../../../components/admin/fresh-line"
 import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
 import { Link, useNavigate, useParams } from "@tanstack/react-router"
-import { CameraIcon, ClockIcon, FileTextIcon, ScanLineIcon, TruckIcon } from "lucide-react"
+import { CameraIcon, ChevronDownIcon, ClockIcon, FileTextIcon, ScanLineIcon, TriangleAlertIcon, TruckIcon } from "lucide-react"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
@@ -16,7 +16,7 @@ import { cutoffText, slotText } from "./slot"
 // `Pickup & Manifest` (spec 04 §1, visual 07 `/kiriman/pickup/:batch`): per-courier queue → scan into the manifest
 // (red banner + tone on block, amber on counter-unpaid) → driver fields + on-screen signature, or a photo of the
 // printed sheet the courier signed → Surat Jalan PDF.
-interface Group { courier_code: string; ready: number; weight_gram: number; vehicle: string; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null; pickup_cutoff: { hour: number; late: boolean } | null }
+interface Group { courier_code: string; ready: number; weight_gram: number; vehicle: string; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null; pickup_cutoff: { hour: number; late: boolean } | null; pickup_failed?: Array<{ slug: string; awb: string | null; at: number }> }
 interface Item { slug: string; awb: string | null; recipient: string | null; weight_gram: number | null; unpaid_warning: number }
 interface Batch { id: string; courier_code: string; status: string; scanned_count: number; driver_name: string | null; handed_over_at: number | null; has_signature?: boolean; has_signed_manifest_photo?: boolean; items: Item[]; missing: Array<{ slug: string; awb: string | null; recipient: string | null }> }
 type ScanRes = { result: "added" | "duplicate"; slug: string; awb: string; warning: string | null } | { result: "blocked"; code: string; message: string; slug: string | null }
@@ -35,6 +35,28 @@ function HandoverProof({ b }: { b: { id: string; has_signature?: boolean; has_si
       {b.has_signature ? <a href={`/api/app/pickup/${b.id}/bukti/tanda-tangan`} target="_blank" rel="noopener noreferrer" className={cls}>Tanda tangan kurir</a> : null}
       {b.has_signed_manifest_photo ? <a href={`/api/app/pickup/${b.id}/bukti/foto`} target="_blank" rel="noopener noreferrer" className={cls}>Foto Surat Jalan</a> : null}
     </>
+  )
+}
+
+/** `3 paket gagal dijemput`: the count opens the parcels in place, oldest failure first. */
+function PickupFailed({ rows }: { rows: NonNullable<Group["pickup_failed"]> }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <div>
+      <button type="button" aria-expanded={open} onClick={() => setOpen((x) => !x)} className="inline-flex min-h-11 items-center gap-1.5 text-base font-medium text-warn underline-offset-4 hover:underline md:min-h-6 md:text-sm">
+        <TriangleAlertIcon aria-hidden className="size-4" /> {rows.length} paket gagal dijemput <ChevronDownIcon aria-hidden className={`size-4 ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open ? (
+        <ul className="divide-y border-t">
+          {rows.map((r) => (
+            <li key={r.slug} className="flex flex-wrap items-center justify-between gap-x-3 py-1">
+              <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center text-base font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-8 md:text-sm">INV {r.slug.toUpperCase()}</Link>
+              <StatusBadge tone="warn">Penjemputan gagal · {whenPickup(r.at)}</StatusBadge>
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </div>
   )
 }
 
@@ -108,6 +130,7 @@ export function PickupQueue() {
               )}
               {g.next_slot_at !== null ? <p className="flex items-start gap-2 text-base md:text-sm text-muted-foreground tabular-nums"><ClockIcon aria-hidden className="mt-1 size-4 shrink-0 md:mt-0.5" /> <span>Jadwal jemput terdekat: {slotText(g.next_slot_at, now)}</span></p> : null}
               {g.pickup_cutoff ? <p className={`text-base md:text-sm tabular-nums ${g.pickup_cutoff.late ? "font-medium text-warn" : "text-muted-foreground"}`}>{cutoffText(g.pickup_cutoff)}</p> : null}
+              {g.pickup_failed?.length ? <PickupFailed rows={g.pickup_failed} /> : null}
               <div><Button disabled={starting !== null} onClick={() => start(g.courier_code)}><ScanLineIcon aria-hidden /> {starting === g.courier_code ? "Membuka…" : g.open_batch ? `Lanjutkan Pindai (${g.scanned})` : "Mulai Pindai"}</Button></div>
             </Panel>
           ))}

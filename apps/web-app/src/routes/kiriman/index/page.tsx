@@ -51,6 +51,8 @@ interface Row {
   dispatch_state: string
   /** Refused by the courier: it can only be cancelled, never paid at the counter. */
   courier_refused: number
+  /** The courier's newest event says the pickup failed and the parcel is still here (spec 04 §1). */
+  pickup_failed_at?: number | null
   estimated_margin_idr?: number | null
 }
 type Tab = "semua" | "belum-dibayar" | "draf-qr" | "menunggu-saldo" | "pickup" | "kendala" | "retur"
@@ -445,7 +447,7 @@ export function KirimanPage() {
                   {payable(r) ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
                 </span>
               ) },
-              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, cell: (r) => <><ListStatus dispatchState={r.dispatch_state} status={r.status} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</> },
+              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, cell: (r) => <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
               // Pinned to the card's right edge, so the panel button stays in view when the table is wider than the card.
               { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", wide: true, className: "sticky right-0 bg-white px-1 [tr:hover_&]:bg-slate-50", cell: (r) => (
                 // ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes.
@@ -467,7 +469,7 @@ export function KirimanPage() {
                 </div>
                 <p>{courierLabel(r.courier_code)} · <span className="tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span></p>
                 <p className="text-xs text-muted-foreground">{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}</p>
-                <p className="flex flex-wrap items-center gap-2 tabular-nums">{rp(r.counter_due_idr)} <Payment r={r} /> <ListStatus dispatchState={r.dispatch_state} status={r.status} /></p>
+                <p className="flex flex-wrap items-center gap-2 tabular-nums">{rp(r.counter_due_idr)} <Payment r={r} /> <ListStatus dispatchState={r.dispatch_state} status={r.status} /> <PickupFailedChip at={r.pickup_failed_at} /></p>
                 {unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}
                 {payable(r) ? <Button variant="outline" className="relative z-10 mt-1 w-fit" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
               </div>
@@ -537,6 +539,8 @@ export function KirimanPage() {
 export function ListStatus({ dispatchState, status }: { dispatchState: string; status: string }) {
   return <StatusBadge tone={shipmentColour(dispatchState, status)}>{statusLabel(dispatchState === "issued" ? status : dispatchState)}</StatusBadge>
 }
+
+const PickupFailedChip = ({ at }: { at: number | null | undefined }) => (at ? <StatusBadge tone="warn">Penjemputan gagal · {time(at)}</StatusBadge> : null)
 
 /** One row's print checkbox; Shift held on the press selects the range from the last toggled row (desktop). */
 function RowCheck({ r, checked, onChange, shiftRef }: { r: Row; checked: boolean; onChange: (slug: string, v: boolean) => void; shiftRef: RefObject<boolean> }) {

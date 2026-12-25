@@ -41,6 +41,16 @@ export function signedAmountIdr(type: string, amount: number | null, total: numb
   if (type === "typeRefund") return amount === null ? null : normZero(Math.abs(amount))
   return amount === null ? null : normZero(amount)
 }
+export type RefundKind = "deleted" | "return_claim" | "claim" | "other"
+/**
+ * What a `typeRefund` pays back, read from Mengantar's English description (spec 09 §2.2). The one rule for the sync,
+ * the list and the CSV: only `claim` settles a claim of this gerai; the others credit the balance for another reason.
+ */
+export function refundKind(description: string | null): RefundKind {
+  const d = description ?? ""
+  if (/\bclaims?\b/i.test(d)) return /\breturned\s+orders?\b/i.test(d) ? "return_claim" : "claim"
+  return /\bdeleted\b.*\border\b/i.test(d) ? "deleted" : "other"
+}
 const str = (v: unknown, max = 120): string | null => (typeof v === "string" && v.trim() ? v.trim().slice(0, max) : null)
 const ms = (v: unknown): number | null => {
   if (typeof v !== "string" && typeof v !== "number") return null
@@ -242,9 +252,8 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
       })
     }
   } else if (type === "typeRefund") {
-    // Matches both claim credits ("Claim approved for ... order <AWB>") and live `DELETE /order` cancellation returns
-    // ("Return for deleted Non-COD order <ORDER_ID> from batch <BATCH>", TASK-604). Only claim credits mark claims paid.
-    const isDeleteReturn = !/\bclaim\b/i.test(description ?? "") && /\bdeleted\b.*\border\b/i.test(description ?? "")
+    // Every refund links to its INV; only a claim credit marks the claim paid (`refundKind`).
+    const paysClaim = cleared && refundKind(description) === "claim"
     const m = /\border\s+([A-Za-z0-9_-]+)/i.exec(description ?? "")
     const refToken = str(raw.cnote_no, 60) ?? subs.map((s) => str(s.cnote_no, 60)).find(Boolean) ?? str(raw.ORDER_ID, 60) ?? m?.[1] ?? null
     if (subs.length) {
@@ -260,7 +269,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
         }
         linked++
         link(i, ref)
-        if (cleared && !isDeleteReturn) markClaimPaid(sql, ref.slug, id, now)
+        if (paysClaim) markClaimPaid(sql, ref.slug, id, now)
       })
     } else {
       // Top-level AWB/order, then the description token (as AWB or order id).
@@ -268,7 +277,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
       if (ref) {
         linked++
         sql.exec("INSERT INTO mengantar_invoice_subitems (invoice_id, idx, awb_number, amount_idr, shipment_slug) VALUES (?, 0, ?, ?, ?)", id, refToken, signedAmount, ref.slug)
-        if (cleared && !isDeleteReturn) markClaimPaid(sql, ref.slug, id, now)
+        if (paysClaim) markClaimPaid(sql, ref.slug, id, now)
       } else {
         unlinked++
         flag(sql, id, "unmatched", null, null, signedAmount, `Pengembalian dana untuk resi ${refToken ?? "?"} tidak ditemukan di gerai ini`, now)

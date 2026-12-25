@@ -57,7 +57,7 @@
 | `GET / POST /api/v1/contacts/recipients` | `contacts:*` | Manage `Kontak > Penerima` + COD delivery/return stats. Same `page`, `limit`, `area_label` and postal code rules; `street`, `area_id` and `area_label` are required. |
 | `GET /api/v1/finance/summary` | `finance:read` | Read Dual-Book financial summary and synced Mengantar balance. Estimated and cash profit in summary cover the last 30 WIB days (`profit_period` `{ from, to, days }`); balance, reserve, COD waiting and debt to senders are the current state. `discrepancies` counts every open Selisih. |
 | `POST /api/v1/finance/sync` | `finance:sync` | Trigger rate-limited on-demand Mengantar `/invoices` sync. |
-| `GET /api/v1/exceptions?bucket=` | `tracking:read` | One of the six `Kendala` buckets (`tidak_bergerak`, `gagal_antar`, `selisih_berat`, `bisa_klaim`, `bertentangan`, `perlu_tindakan` = not issued or outcome unknown) and the count of each. |
+| `GET /api/v1/exceptions?bucket=` | `tracking:read` | One of the six `Kendala` buckets (`tidak_bergerak`, `gagal_antar`, `selisih_berat`, `bisa_klaim`, `bertentangan`, `perlu_tindakan` = not issued, outcome unknown, or cancelled by the courier while the order still exists at Mengantar) and the count of each. |
 
 ### Before a resi is issued
 

@@ -588,8 +588,8 @@ export const ROUTES: Route[] = [
       const now = Date.now()
       const r = await vaultFor(c.env, c.key.tenantId).shipmentList(c.key.tenantId, { tab: (c.query.get("tab") as "semua") ?? "semua", q: c.query.get("q") ?? "", awb: c.query.get("awb"), fromMs: now - 180 * 86_400_000, toMs: now + 60_000, defaultPeriod: true, courier: null, printed: "semua", cursor: c.query.get("cursor"), limit: Number(c.query.get("limit") ?? 50) })
       if (!r.ok) return vaultErr(r)
-      // `courier_refused` only steers the outlet app's payment button; it is not part of this contract.
-      return ok(project(c.key, { items: r.value.items.map(({ courier_refused: _, ...row }) => row), next_cursor: r.value.nextCursor }))
+      // `courier_refused` and `pickup_failed_at` only steer the outlet app's list; they are not part of this contract.
+      return ok(project(c.key, { items: r.value.items.map(({ courier_refused: _, pickup_failed_at: __, ...row }) => row), next_cursor: r.value.nextCursor }))
     },
   },
   {
@@ -855,7 +855,7 @@ export const ROUTES: Route[] = [
     path: "/exceptions",
     scope: "tracking:read",
     response: ExceptionsResponse,
-    summary: "Kiriman yang perlu perhatian (tidak bergerak > 48 jam, gagal antar, selisih berat, bisa klaim, status bertentangan, gagal terbit atau masih diperiksa)",
+    summary: "Kiriman yang perlu perhatian (tidak bergerak > 48 jam, gagal antar, selisih berat, bisa klaim, status bertentangan, perlu tindakan: gagal terbit, masih diperiksa, sudah dibayar tetapi belum ada resi, atau dibatalkan kurir dan belum diselesaikan)",
     query: z.strictObject({ bucket: z.enum(BUCKETS).optional().describe("Default tidak_bergerak") }),
     handler: async (c) => {
       const bucket = (c.query.get("bucket") ?? "tidak_bergerak") as "tidak_bergerak"

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useParams } from "@tanstack/react-router"
+import { mapMengantarCategory } from "@gx/domain/status"
 import { AlertTriangleIcon, ArrowLeftIcon, BanknoteIcon, CheckCircle2Icon, CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, HistoryIcon, MapPinIcon, MessageCircleIcon, PackageIcon, PackageOpenIcon, PrinterIcon, ReceiptIcon, ReceiptTextIcon, RefreshCwIcon, RotateCcwIcon, SendIcon, TruckIcon, UserIcon, UserPlusIcon } from "lucide-react"
 import { EventIcon, TIMELINE_ROW } from "../../components/admin/event-icon"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog"
@@ -12,7 +13,7 @@ import { api, ApiError } from "../../lib/api"
 import { billedGram } from "../../lib/billed-weight"
 import { shareProofUrl } from "../../lib/share-proof"
 import { useBackToList } from "../../lib/use-back-to-list"
-import { STATUS_LABEL, courierLabel, eventLabel, shipmentColour, statusLabel } from "../../lib/status"
+import { STATUS_LABEL, courierCancelledText, courierLabel, eventLabel, isPickupFailed, shipmentColour, statusLabel } from "../../lib/status"
 import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { cardWeightAdvisory, rp, type QuoteCard } from "../kasir/quote-panel"
@@ -53,6 +54,11 @@ interface Detail {
   /** Why there is no resi (spec 09 §3.2). */
   cause?: string | null
   cause_message?: string | null
+  /** The courier cancelled it: our own cancel still has to finish it, or Mengantar refused to delete it. */
+  courier_cancelled?: boolean
+  cancel_refused?: boolean
+  /** Its return goes to a separate address, not to the gerai. */
+  return_elsewhere?: boolean
 }
 
 const STATE_LABEL: Record<string, string> = {
@@ -551,7 +557,7 @@ function RequoteCard({ s, owner, expired, pending, act }: { s: Detail["shipment"
   )
 }
 
-function ShipmentProgress({ dispatchState, status, events = [], createdAt, courier }: { dispatchState: string; status: string; events?: ShipmentEvent[]; createdAt?: number | null; courier?: string | null }) {
+function ShipmentProgress({ dispatchState, status, events = [], createdAt, courier, returnElsewhere }: { returnElsewhere?: boolean; dispatchState: string; status: string; events?: ShipmentEvent[]; createdAt?: number | null; courier?: string | null }) {
   const isCancelled = dispatchState === "cancelled" || status === "cancelled"
   const isRts = status.startsWith("rts_") || status === "provider_returned"
   const isHold = status === "undelivery_hold" || status === "lost"
@@ -563,7 +569,7 @@ function ShipmentProgress({ dispatchState, status, events = [], createdAt, couri
       key: "final",
       label: isRts ? "Retur" : isHold ? "Kendala Antar" : "Terkirim",
       icon: isRts ? RotateCcwIcon : isHold ? AlertTriangleIcon : CheckCircle2Icon,
-      note: isRts ? "Paket dikembalikan; terima di Meja Retur lalu serahkan ke pengirim." : isHold ? "Kurir belum berhasil mengantar; pantau di Kendala & Klaim." : "Paket diterima di alamat penerima.",
+      note: isRts ? returnElsewhere ? "Retur paket ini dikirim ke alamat retur terpisah, bukan ke gerai." : "Paket dikembalikan; terima di Meja Retur lalu serahkan ke pengirim." : isHold ? "Kurir belum berhasil mengantar; pantau di Kendala & Klaim." : "Paket diterima di alamat penerima.",
     },
   ]
   // When each step was reached: the earliest history event of that step's statuses (events arrive newest first).
@@ -881,7 +887,9 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
   // came back, the server never cancels it.
   const courierCancelled = s.dispatch_state === "issued" && s.provider_status === "cancelled"
   const leftDesk = courierCancelled && (s.custody_stage ?? "none") !== "none"
-  const cancelNotice = leftDesk
+  const cancelNotice = d.cancel_refused
+    ? "Mengantar tidak bisa menghapus kiriman ini. Buat Tiket untuk menanyakannya."
+    : leftDesk
     ? s.custody_stage !== "handed_to_courier"
       ? null
       : "Ekspedisi membatalkan kiriman ini setelah paket diserahkan. Minta paket kembali ke kurir dan tanyakan ongkirnya ke Mengantar lewat Buat Tiket. Saat paket tiba, pindai di Meja Retur."
@@ -889,7 +897,9 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
       ? owner
         ? "Ekspedisi membatalkan kiriman ini. Batalkan pembayaran dan kembalikan uang pelanggan, lalu tekan Batalkan Kiriman."
         : "Ekspedisi membatalkan kiriman ini. Minta pemilik gerai membatalkan pembayaran lebih dulu."
-      : null
+      : d.courier_cancelled
+        ? courierCancelledText(owner && s.cod_fee_mode === "none")
+        : null
   const ret = d.return_intake ?? null
 
   return (
@@ -920,7 +930,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               {cancelNotice ? (
                 <p role="status" className="rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm font-medium">{cancelNotice}</p>
               ) : (
-                <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
+                <ShipmentProgress returnElsewhere={d.return_elsewhere} dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
               )}
               {/* Owner 2026-12-09 (iPhone): the facts are one list of rows — caption and value at the left edge, the
                   row's one action at the right edge, hairlines between — instead of loose wrapped lines. */}
@@ -957,6 +967,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                     <Link to="/kiriman/pickup/$batch" params={{ batch: s.pickup_batch_id }} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline md:min-h-6">Lihat bukti serah terima</Link>
                   </Fact>
                 ) : null}
+                {s.provider_status === "delivered" ? <DeliveryProofs slug={s.slug} /> : null}
                 {s.awb_number && s.status !== "cancelled" ? (
                   <Fact
                     caption="Bukti untuk pengirim"
@@ -1145,7 +1156,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                     </span>
                     {/* History-only categories (no mapped status) still get their Indonesian name, in a neutral tone. */}
                     {event && event !== title ? (
-                      <StatusBadge tone={ev.raw_category?.trim().toUpperCase() === "PICKUP FAILED" ? "warn" : ev.mapped_status ? statusTone("issued", ev.mapped_status) : "muted"}>{event}</StatusBadge>
+                      <StatusBadge tone={isPickupFailed(ev.raw_category) ? "warn" : ev.mapped_status ? statusTone("issued", ev.mapped_status) : "muted"}>{event}</StatusBadge>
                     ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground tabular-nums">
@@ -1270,6 +1281,52 @@ function Fact({ caption, action, children }: { caption: string; action?: ReactNo
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>
+  )
+}
+
+type Proof = { kind: "photo" | "video"; url: string; status: string | null; date: number | null }
+/**
+ * The courier's proof links, read from Mengantar only when asked and kept nowhere (spec 05 §3). Each one names the event
+ * it belongs to: Mengantar can also send the photo of a failed delivery, which proves no receipt.
+ */
+function DeliveryProofs({ slug }: { slug: string }) {
+  const [state, setState] = useState<"idle" | "loading" | { error: string } | Proof[]>("idle")
+  const load = async () => {
+    setState("loading")
+    try {
+      setState((await api<{ proofs: Proof[] }>(`/shipments/${slug}/proof`, { body: {} })).proofs)
+    } catch (e) {
+      setState({ error: e instanceof ApiError ? e.body.message : "Bukti belum bisa dimuat." })
+    }
+  }
+  const proofs = Array.isArray(state) ? state : null
+  const error = typeof state === "object" && "error" in state ? state.error : null
+  return (
+    <Fact
+      caption="Bukti terima"
+      action={proofs ? null : <Button type="button" variant="outline" size="sm" disabled={state === "loading"} onClick={load}>{error ? "Coba Lagi" : "Lihat Bukti Terima"}</Button>}
+    >
+      <div role="status">
+        {state === "idle" ? "Dari ekspedisi" : state === "loading" ? "Memuat bukti…" : error ? <span className="text-danger">{error}</span> : null}
+        {proofs && !proofs.length ? "Bukti belum tersedia dari ekspedisi." : null}
+        {proofs?.length ? (
+          <ul>
+            {proofs.map((p, i) => {
+              const n = proofs.slice(0, i + 1).filter((x) => x.kind === p.kind).length
+              const about = [eventLabel(p.status, mapMengantarCategory(p.status)), p.date ? `${fmtWib(p.date)} WIB` : null].filter(Boolean).join(" · ")
+              return (
+                <li key={p.url} className="flex flex-wrap items-center gap-x-2">
+                  <a href={p.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-primary underline-offset-4 hover:underline md:min-h-9">
+                    {p.kind === "photo" ? "Foto" : "Video"} {n} <ExternalLinkIcon aria-hidden className="size-3.5" />
+                  </a>
+                  {about ? <span className="text-sm font-normal text-muted-foreground tabular-nums md:text-xs">{about}</span> : null}
+                </li>
+              )
+            })}
+          </ul>
+        ) : null}
+      </div>
+    </Fact>
   )
 }
 

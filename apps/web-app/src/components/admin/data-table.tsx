@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { Fragment, type ReactNode } from "react"
 import { cn } from "cn"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table"
 
@@ -62,6 +62,7 @@ export function DataTableShell<T>({
   footer,
   className,
   bare,
+  expanded,
 }: {
   columns: Array<Column<T>>
   rows: T[]
@@ -76,6 +77,8 @@ export function DataTableShell<T>({
   className?: string
   /** Inside a flush SectionCard: no own border/radius — the card is the frame. */
   bare?: boolean
+  /** Content opened in place under one row; null for a closed row. */
+  expanded?: (row: T) => ReactNode
 }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-3", className)}>
@@ -97,15 +100,21 @@ export function DataTableShell<T>({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {rows.map((r) => (
-                  <TableRow key={rowKey(r)} className="hover:bg-slate-50/80">
+                {rows.map((r) => {
+                  const more = expanded?.(r)
+                  return (
+                  <Fragment key={rowKey(r)}>
+                  <TableRow className="hover:bg-slate-50/80">
                     {columns.map((c, i) => (
                       <TableCell key={c.key} className={cn(c.align === "right" && "text-right tabular-nums", c.wide && "hidden lg:table-cell", c.wrap && "max-w-72 min-w-36 break-words whitespace-normal", bare && bareEdgePadding(i, columns), c.className)}>
                         {c.cell(r)}
                       </TableCell>
                     ))}
                   </TableRow>
-                ))}
+                  {more ? <TableRow className="bg-slate-50/50 hover:bg-slate-50/50"><TableCell colSpan={columns.length} className="p-0 whitespace-normal">{more}</TableCell></TableRow> : null}
+                  </Fragment>
+                  )
+                })}
               </TableBody>
             </Table>
           </div>
@@ -124,6 +133,7 @@ export function DataTableShell<T>({
                     ))}
                   </dl>
                 )}
+                {expanded?.(r)}
               </li>
             ))}
           </ul>
