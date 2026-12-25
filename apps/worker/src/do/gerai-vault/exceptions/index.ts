@@ -110,9 +110,9 @@ function lossReportedAt(ev: Ev[]): number | null {
 function anchorsOf(sql: SqlStorage, s: Ship): Anchors {
   const ev = courierEvents(sql, s.slug)
   const pickedUp = sql.exec<{ t: number | null }>("SELECT MIN(event_at) AS t FROM shipment_events WHERE slug = ? AND (mapped_status = 'in_transit' OR raw_category = 'handed_to_courier')", s.slug).one().t
-  // A deadline starts from an event that happened, never from an earlier stand-in: that would refuse too early.
   return {
-    // A courier event without a mapped status is a later status too.
+    // A deadline starts from an event that happened, never from an earlier stand-in: that would refuse too early. So a
+    // courier event without a mapped status is a later status too.
     lastStatusAt: Math.max(s.last_provider_event_at ?? 0, ev.at(-1)?.at ?? 0) || null,
     lostAt: lossReportedAt(ev) ?? (s.provider_status === "lost" ? s.last_provider_event_at : null),
     // Without a pickup event: the first one that is only possible after it.
