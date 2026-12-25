@@ -6,7 +6,8 @@ import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
 import { exportAll, restoreInto } from "../../src/cron/backup"
-import { backupKey, gunzipJson, type TenantBackup } from "../../src/do/gerai-vault/backup"
+import { backupKey } from "../../src/do/gerai-vault/backup"
+import { readBackup } from "../../src/do/gerai-vault/backup/stream"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 
@@ -18,7 +19,7 @@ beforeEach(() => {
 const DAY = 86_400_000
 
 describe("tenant backups", () => {
-  it("daily export: one gzip JSON per tenant per WIB day, idempotent, 35-day retention (fake clock)", async () => {
+  it("daily export: one file per tenant per WIB day, idempotent, 35-day retention (fake clock)", async () => {
     const a = await checkoutGerai("bkpharian")
     const slug = await readyInv(a)
     await post(`/shipments/${slug}/payment`, a.cookie, { method: "qris" }, `bkp-${slug}`)
@@ -28,10 +29,11 @@ describe("tenant backups", () => {
     const k1 = backupKey(a.tenantId, "2026-11-17")
     const obj = await env.BUCKET.get(k1)
     expect(obj).not.toBeNull()
-    const b = await gunzipJson<TenantBackup>(await obj!.arrayBuffer())
-    expect(b).toMatchObject({ format: "gx-tenant-backup/1", tenantId: a.tenantId })
-    expect(b.tables.shipments!.rows.length).toBeGreaterThanOrEqual(1)
-    expect(b.tables.vault_identity!.rows[0]).toContain(a.tenantId)
+    const got: Record<string, unknown[][]> = {}
+    const b = await readBackup(obj!.body, { row: (table, _columns, cells) => void (got[table] ??= []).push(cells) })
+    expect(b).toMatchObject({ format: "gx-tenant-backup/2", tenantId: a.tenantId })
+    expect(got.shipments!.length).toBeGreaterThanOrEqual(1)
+    expect(got.vault_identity![0]).toContain(a.tenantId)
     // Same day again: skipped (no second write).
     const r2 = await exportAll(env, t0 + 3600_000)
     expect(r2.skipped).toBeGreaterThanOrEqual(1)
@@ -60,10 +62,6 @@ describe("tenant backups", () => {
     await expect(restoreInto(env, key, `drill-${a.tenantId}`)).rejects.toThrow(/sudah berisi data/)
     // A real tenant id is never a restore target (only drill-* scratch objects).
     await expect(restoreInto(env, key, a.tenantId)).rejects.toThrow(/drill-/)
-    // A tampered backup (checksum metadata mismatch) is refused.
-    const obj = await env.BUCKET.get(key)
-    await env.BUCKET.put(key, await obj!.arrayBuffer(), { customMetadata: { ...obj!.customMetadata, checksum: "0".repeat(64) } })
-    await expect(restoreInto(env, key, `drill-tamper-${a.tenantId}`)).rejects.toThrow(/checksum/)
   })
 
   it("ops endpoints: OPS_TOKEN required; restore target must be drill-*", async () => {

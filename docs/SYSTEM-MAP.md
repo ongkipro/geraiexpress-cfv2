@@ -273,9 +273,9 @@ Sidebar (DEC-241, DEC-275), eight entries over the six server menu keys — `Cek
 
 | Trigger | Work |
 |---|---|
-| Cron `*/5 * * * *` | email outbox dispatch (retries, expiry), operator checks + alerts, discount verifier, stuck-onboarding retry (DEC-264), queued-application notices, copy of media and exports to `MEDIA_BACKUP` from 02:30 WIB (≤ 500 files per tick until the day is complete); on minutes divisible by 15: finance sync fan-out (one message per connected gerai); on minutes divisible by 10: custom-hostname status poll |
+| Cron `*/5 * * * *` | email outbox dispatch (retries, expiry), operator checks + alerts, discount verifier, stuck-onboarding retry (DEC-264), queued-application notices, per-object R2 backup export from 02:00 to 06:00 WIB until every gerai is done, copy of media and exports to `MEDIA_BACKUP` from 02:30 WIB (≤ 500 files per tick until the day is complete); on minutes divisible by 15: finance sync fan-out (one message per connected gerai); on minutes divisible by 10: custom-hostname status poll |
 | Cron `0 * * * *` | revoke rotated webhook routes past their grace window |
-| Cron `0 19 * * *` (02:00 WIB) | finance pending-row rescan, hostname reaper + Cloudflare quota check, per-object R2 backup export, Mengantar base discount refresh (`refreshBaseDiscounts`: 3 fixed routes at 1 kg and 10 kg; a run missing a route stores nothing; a change alerts `mengantar_base_discount_changed`), Partner seller verification refresh (DEC-271), prune `public_api_events` older than 2 days, and expired sign-in rows, finished emails, old invitations and unused devices (`cron/prune`, spec 05 §2) |
+| Cron `0 19 * * *` (02:00 WIB) | finance pending-row rescan, hostname reaper + Cloudflare quota check, Mengantar base discount refresh (`refreshBaseDiscounts`: 3 fixed routes at 1 kg and 10 kg; a run missing a route stores nothing; a change alerts `mengantar_base_discount_changed`), Partner seller verification refresh (DEC-271), prune `public_api_events` older than 2 days, and expired sign-in rows, finished emails, old invitations and unused devices (`cron/prune`, spec 05 §2) |
 | Queue `gx-mengantar-webhooks` (batch 10, 5 retries) | apply stored webhook events (`applyWebhook`) |
 | Queue `gx-bulk` (batch 1, 3 retries) | Paket Massal row checks and serialized dispatch |
 | Queue `gx-mengantar-finance-sync` (batch 5, 3 retries) | per-tenant finance sync; a `403 "Not allowed"` answer triggers `healRejectedKey` (Partner key read-back, ≤ 1 per tenant per 6 h, else alert `seller_key_rejected.<tenant>`) |
@@ -325,6 +325,7 @@ Queue names carry the suffix `-staging` or `-production` on the remote environme
 | `pnpm email:deliverability` | read-only SPF, DKIM, DMARC and received-header checks |
 | `node scripts/dev/seed-preview.mjs [port]` | local synthetic owner, application and Super Admin for rendering gates |
 | `node infra/partner-relay/verify.mjs <relay URL> [--partner-sandbox\|--partner-production]` | spec 10 §6 relay checks (auth, allowlist, size; optionally one real Partner call) |
+| `node scripts/backup/measure-export.mjs <1\|2> <parcels>` | memory and CPU of a gerai export |
 | `node scripts/backup/d1-local-dump.mjs <db.sqlite> <out.sql>` | local D1 restore drill |
 
 Deploys, remote migrations and every other production step need the owner's approval per action

@@ -24,10 +24,24 @@ Four layers:
 
 ## Daily export
 
-- Cron `0 19 * * *` (02:00 WIB) → `exportAll`: every `active`/`suspended` tenant whose schema is `ok` exports itself
-  (`exportBackup` RPC): gzip JSON of every table + DDL, R2 metadata `checksum` (SHA-256 of sorted content).
-- Idempotent per WIB day; files older than 35 days are deleted by the next export.
-- Any failure → one owner alert `tenant_backup_failed` (30-min dedupe) and a `tenant.object` event `backup_partial`.
+- Cron `*/5` from 02:00 to 06:00 WIB → `exportIfDue`: every `active`/`suspended` tenant exports itself (`exportBackup`
+  RPC), four at once. A run starts no new gerai after 4 minutes; the next tick goes on, starting at another gerai. Once a
+  run finds every gerai done, the day is over. Outside these hours: `POST /internal/ops/backup-export`, repeated until
+  `complete` is `true` and `failed` is empty.
+- One file per WIB day. It is read back from R2 against its checksum before the gerai counts as exported and before files
+  older than 35 days are deleted.
+- A gerai that fails or does not answer within 8 minutes stops no other: `tenant.object` `backup_failed` names it with the
+  reason, the run ends as `backup_partial`, the owner gets one alert `tenant_backup_failed` (30-min dedupe), and the next
+  tick tries it again.
+- **Format 2** (`gx-tenant-backup/2`, `do/gerai-vault/backup/stream.ts`): gzip of JSON lines (header with DDL, tables and
+  rows, last line with SHA-256 and counts), read in pieces of about 1 MB and uploaded in parts of 5 MB. A write by the gerai between two
+  pieces starts the file over, at most five times, so a file is always one moment. An upload that breaks off leaves no
+  object. **Format 1** (one JSON of all tables) is no longer written; its files and snapshots stay restorable.
+- Size: format 1 ran out of 128 MB between 4,000 and 6,000 parcels. Format 2 took a heap of 24 MB for 50,000 parcels and
+  22 s of CPU for 100,000 on a development machine, against the default limit of 30 s per call. The `backup_ok` event has
+  `largestBytes` (about 1.6 MB per 1,000 parcels): near 150 MB, raise `limits.cpu_ms`. Measure again:
+  `node --max-old-space-size=128 scripts/backup/measure-export.mjs <1|2> <parcels>`.
+- **Rolling back** to a Worker from before format 2: it cannot open files of format 2. Do not do it while a restore is open.
 - No complete run (every gerai exported) for 26 h, for example because the cron did not fire → `tenant_backup_stale`.
 
 ## Second copy of media and exports
@@ -86,7 +100,8 @@ Staging check after the first deploy: upload a test photo, run `media-copy`, sav
    -d '{"key":"t/<tenant>/backup/<day>.json.gz","target":"drill-<tenant>-<yyyymmdd>"}'`
    → `{ rows, sourceChecksum, restoredChecksum }`; they must be equal. The target must be a fresh name (an object that
    has tables is refused); the scratch object keeps the source tenant identity, is never routed by any host, and is
-   only reachable through the ops token.
+   only reachable through the ops token. A file of format 2 is checked completely before its first row is written. A drill
+   that was cut off may be repeated with the same target.
 3. D1: `wrangler d1 time-travel info geraiexpress-control-<env> --timestamp=<ISO> --env <env>` and, into a scratch
    database, `wrangler d1 export geraiexpress-control-<env> --remote --env <env> --output d1.sql` +
    `wrangler d1 execute <scratch-db> --remote --file d1.sql` to prove a restorable copy (both default to `--local`
@@ -122,7 +137,7 @@ gx_restore '{"action":"hold","slug":"<slug>","confirmSlug":"<slug>","admin":"<em
 
 | Step | Extra fields | What it does | State after |
 |---|---|---|---|
-| `hold` | none | Suspends the gerai, stops its object (requests, alarm, webhooks, queues, outbox), writes `t/<tenant>/restore/<id>.json.gz` and reads it back against its checksum. Repeat it when it answers `WORK_RUNNING`, `KEY_ROTATING` or `SNAPSHOT_STALE` | `held` |
+| `hold` | none | Suspends the gerai, stops its object (requests, alarm, webhooks, queues, outbox), writes `t/<tenant>/restore/<id>.json.gz` and reads it back against its checksum. `WORK_RUNNING` with `writes`: the data kept changing meanwhile. Repeat it when it answers `WORK_RUNNING`, `KEY_ROTATING` or `SNAPSHOT_STALE` | `held` |
 | `restore` | `at`: ISO time with offset, such as `2026-12-25T09:30:00+07:00` (Cloudflare calls the moment approximate, so choose one clearly before the damage) | At the earliest 60 s after the hold. Refuses while a provider call runs or when the data no longer equals the snapshot. Saves the undo bookmark in D1, then restarts the object | `restored` |
 | `repair` | optional `accept`: list of INV | Copies back provider calls, receipts, new INVs, scans, the current Mengantar connection and the audit log; raises the versions of the D1 copies; reads up to 40 orders back per call. Repeat until `unresolved` is empty | `restored`, then `repaired` |
 | `undo` | none | Before release only: returns to the moment before the restore; `matchesSnapshot` must be `true` | `undone` |

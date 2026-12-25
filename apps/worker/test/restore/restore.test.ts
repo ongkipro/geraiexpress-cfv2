@@ -6,13 +6,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { consumeBulkBatch, type BulkMessage } from "../../src/bulk/service"
 import { exportAll } from "../../src/cron/backup"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
-import { gunzipJson, type TenantBackup } from "../../src/do/gerai-vault/backup"
+import { readBackup } from "../../src/do/gerai-vault/backup/stream"
 import { rotateSellerKey } from "../../src/do/gerai-vault/credentials/rotation"
 import { openRestore, restoreSnapshotKey } from "../../src/do/gerai-vault/restore/state"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { hostCache } from "../../src/host/lookup"
 import { mockCreated, mockFaults, mockLog, mockSeller, resetMock } from "../../src/mengantar/mock"
 import { handleTenantRestore } from "../../src/ops/tenant-restore"
+import { writeFormat1 } from "../backup/format1"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 import { configureWebhook, deliver } from "../webhooks/helpers"
 import wrangler from "../../../../wrangler.jsonc?raw"
@@ -99,8 +100,9 @@ describe("hold", () => {
 
     const row = (await openRestore(env.DB, t.tenantId))!
     expect(row).toMatchObject({ state: "held", prior_status: "active", requested_by: admin.id, snapshot_key: restoreSnapshotKey(t.tenantId, row.id) })
-    const b = await gunzipJson<TenantBackup>(await (await env.BUCKET.get(row.snapshot_key!))!.arrayBuffer())
-    expect(b.tables.dispatch_journal!.rows).toHaveLength(1)
+    const journal: unknown[] = []
+    await readBackup((await env.BUCKET.get(row.snapshot_key!))!.body, { row: (table, _columns, cells) => void (table === "dispatch_journal" && journal.push(cells)) })
+    expect(journal).toHaveLength(1)
 
     // Every feature call is refused; Mengantar is told to send the webhook again; nothing is published to D1.
     expect(await t.vault.shipmentDetail(t.tenantId, inv, "x")).toEqual({ ok: false, refused: "TENANT_NOT_READY" })
@@ -615,5 +617,48 @@ describe("repair and release", () => {
     expect((await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).ok).toBe(false)
     expect(await t.vault.bulkDispatch(t.tenantId, id, platform)).toMatchObject({ value: { issued: 0, failed: 0 } })
     expect(mockSeller.createCalls).toBe(created)
+  })
+
+  it("an INV that is equal in both copies but has a later receipt counts its COD outcome once, and its Paket Massal stays whole", async () => {
+    const t = await checkoutGerai("plhsama")
+    const admin = await superAdmin("sama@pulih.test")
+    const inv = await readyInv(t, { mode: "sender_bears_fee", codGoodsIdr: 150000 })
+    await issue(t, inv)
+    await rows(t.tenantId, "UPDATE shipments SET status = 'delivered' WHERE slug = ? RETURNING slug", inv)
+    await t.vault.recordRecipientCodOutcome(t.tenantId, t.recipient, "delivered")
+    await rows(t.tenantId, "INSERT INTO bulk_import_batches (id, tenant_id, sender_contact_id, source, state, created_by, created_at, updated_at) VALUES ('b1', ?, ?, 'manual', 'done', 'x', 1, 1) RETURNING id", t.tenantId, t.sender)
+    for (const [no, slug] of [[1, inv], [2, null]] as const) await rows(t.tenantId, "INSERT INTO bulk_import_rows (batch_id, row_no, raw_json, state, shipment_slug) VALUES ('b1', ?, '{}', 'created', ?) RETURNING row_no", no, slug)
+    const pitr = await fakePitr(t.tenantId)
+    await pause()
+    const at = await pitr.mark()
+    await pause()
+    await rows(t.tenantId, "INSERT INTO counter_receipts (id, tenant_id, shipment_slug, event, direction, amount_idr, method, actor_user_id, idempotency_key, created_at) VALUES ('r1', ?, ?, 'sender_cod_payout', 'out', 1000, 'tunai', 'x', 'k1', 1) RETURNING id", t.tenantId, inv)
+    const counters = () => rows(t.tenantId, "SELECT cod_delivered_count AS d, cod_rts_count AS r FROM recipient_contacts WHERE id = ?", t.recipient)
+    const before = await counters()
+    await holdAndRestore(admin, t, "plhsama", at)
+    expect(await restoreCall(admin, "plhsama", "repair")).toMatchObject({ data: { report: { invs: [inv], receipts: [inv], reappeared: [] } } })
+    expect(await counters()).toEqual(before)
+    expect(await rows(t.tenantId, "SELECT row_no, shipment_slug FROM bulk_import_rows ORDER BY row_no")).toEqual([{ row_no: 1, shipment_slug: inv }, { row_no: 2, shipment_slug: null }])
+  })
+
+  it("a restore opened with a snapshot of format 1 goes on: restore, repair, undo and release", async () => {
+    const t = await checkoutGerai("plhlama")
+    const admin = await superAdmin("lama@pulih.test")
+    const pitr = await fakePitr(t.tenantId)
+    await pause()
+    const at = await pitr.mark()
+    await pause()
+    const inv = await readyInv(t)
+    await issue(t, inv)
+    expect((await restoreCall(admin, "plhlama", "hold")).status).toBe(200)
+    // As the version before format 2 left it.
+    const row = (await openRestore(env.DB, t.tenantId))!
+    const checksum = await writeFormat1(t.tenantId, row.snapshot_key!)
+    await env.DB.prepare("UPDATE tenant_restores SET snapshot_checksum = ? WHERE id = ?").bind(checksum, row.id).run()
+    await settle(t.tenantId)
+    expect(await restoreCall(admin, "plhlama", "restore", { at: iso(at) })).toMatchObject({ data: { state: "restored", error: null, matchesSnapshot: false } })
+    expect(await restoreCall(admin, "plhlama", "repair")).toMatchObject({ data: { state: "repaired", report: { invs: [inv] } } })
+    expect(await restoreCall(admin, "plhlama", "undo")).toMatchObject({ data: { state: "undone", error: null, matchesSnapshot: true } })
+    expect((await restoreCall(admin, "plhlama", "release")).status).toBe(200)
   })
 })

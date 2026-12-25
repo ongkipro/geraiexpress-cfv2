@@ -7,13 +7,13 @@
 // nothing here calls Mengantar.
 import { enqueueOutbox } from "../core/outbox"
 import { publishIndex, readShipment } from "../status"
-import type { Cell, TableDump } from "../backup"
+import { b64Cell, type Cell, type TableDump } from "../backup"
 import { contactPhone, withdrawRisk, wipeContact } from "../contacts/erase"
 
 type Row = Record<string, Cell>
 type IndexRow = { slug: string; awb_number: string | null; courier_code: string | null; status: string; version: number }
 export type MergeInput = {
-  snapshot: Record<string, TableDump>
+  snapshot: SnapshotDiff
   /** D1 `shipment_index` of this gerai. */
   index: IndexRow[]
   /** D1 `recipient_risk_index` versions of this gerai by phone, and the phone's HMAC. */
@@ -43,14 +43,65 @@ export type MergeReport = {
 }
 
 const q = (name: string) => `"${name.replace(/"/g, '""')}"`
+
+/** Tables the merge puts back or replaces as a whole: small, or without a row that proves itself. */
+const WHOLE = new Set(["pickup_batches", "pickup_batch_items", "return_intakes", "shipment_claims", "api_key_spend", "masking_usage", "minisite_drafts", "bulk_import_batches", "mengantar_connections"])
+
+/**
+ * The snapshot's rows that this object does not hold exactly the same, filled row by row while the file is read. Most
+ * rows are older than the restore point and equal, so a large gerai fits in memory. Filled before the merge changes
+ * anything: a row that is left out is the live one.
+ */
+export class SnapshotDiff {
+  readonly tables: Record<string, TableDump> = {}
+  /** INV of every shipment in the snapshot, equal or not. */
+  readonly slugs = new Set<string>()
+  /** Row numbers of every Paket Massal in the snapshot, equal or not. */
+  readonly bulkRows = new Map<string, Set<number>>()
+  /** Primary key per table; `null`: the object has no such table (some are made on first use). */
+  private readonly keys = new Map<string, string[] | null>()
+  constructor(private readonly sql: SqlStorage) {}
+
+  add(table: string, columns: string[], cells: Cell[]): void {
+    const t = (this.tables[table] ??= { columns, rows: [] })
+    const value = (c: string) => cells[columns.indexOf(c)]
+    if (table === "shipments") this.slugs.add(String(value("slug")))
+    if (table === "bulk_import_rows") {
+      const batch = String(value("batch_id"))
+      if (!this.bulkRows.has(batch)) this.bulkRows.set(batch, new Set())
+      this.bulkRows.get(batch)!.add(Number(value("row_no")))
+    }
+    if (WHOLE.has(table) || !this.isLive(table, columns, cells)) t.rows.push(cells)
+  }
+
+  /** The object holds exactly this row now (compared over the snapshot's columns). */
+  isLive(table: string, columns: string[], cells: Cell[]): boolean {
+    let key = this.keys.get(table)
+    if (key === undefined) {
+      const info = this.sql.exec<{ name: string; pk: number }>(`PRAGMA table_info(${q(table)})`).toArray()
+      const pk = info.filter((c) => c.pk > 0).map((c) => c.name)
+      key = !info.length ? null : pk.length ? pk : columns
+      this.keys.set(table, key)
+    }
+    if (key === null) return false
+    const want = JSON.stringify(cells)
+    // `=` for a real key, so that SQLite takes its unique index; a table without one is compared over every column.
+    const where = key.map((c) => `${q(c)} ${key === columns ? "IS" : "="} ?`).join(" AND ")
+    const at = key.map((c) => cells[columns.indexOf(c)] as SqlStorageValue)
+    return [...this.sql.exec(`SELECT ${columns.map(q).join(", ")} FROM ${q(table)} WHERE ${where}`, ...at).raw()].some((r) => JSON.stringify(r.map(b64Cell)) === want)
+  }
+}
+
+const bulkKey = (r: Row) => `${String(r.batch_id)}|${String(r.row_no)}`
+const byBulkRow = (rows: Row[]) => new Map(rows.map((r) => [bulkKey(r), r]))
 const text = (v: Cell | undefined) => (typeof v === "string" ? v : null)
 
 export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): { report: MergeReport; readBack: string[] } {
   const snap = (table: string): Row[] => {
-    const t = input.snapshot[table]
+    const t = input.snapshot.tables[table]
     return t ? t.rows.map((r) => Object.fromEntries(t.columns.map((c, i) => [c, r[i] ?? null]))) : []
   }
-  const live = (table: string): Row[] => sql.exec(`SELECT * FROM ${q(table)}`).toArray() as unknown as Row[]
+  const live = (table: string, key: string, value: Cell | undefined) => (sql.exec(`SELECT * FROM ${q(table)} WHERE ${q(key)} = ?`, value as SqlStorageValue).toArray() as unknown as Row[])[0]
   const byKey = (rows: Row[], key: string) => new Map(rows.map((r) => [String(r[key]), r]))
   // Compared over the snapshot's columns: a column added since then has only its default in the restored row.
   const same = (a: Row, b: Row) => Object.keys(a).every((c) => JSON.stringify(a[c]) === JSON.stringify(b[c] ?? null))
@@ -68,21 +119,24 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
     insert(table, rows)
   }
   const missing = (table: string, key: string, only: (r: Row) => boolean = () => true) => {
-    const have = byKey(live(table), key)
-    const rows = snap(table).filter((r) => !have.has(String(r[key])) && only(r))
+    const rows = snap(table).filter((r) => !live(table, key, r[key]) && only(r))
     insert(table, rows)
     return rows
   }
 
   const sShip = byKey(snap("shipments"), "slug")
-  const rShip = byKey(live("shipments"), "slug")
+  /** The restored row of every INV that differs, as it was before the merge. One pass: INV alone has no index. */
+  const rShip = new Map<string, Row>()
+  for (const r of sql.exec("SELECT * FROM shipments") as Iterable<unknown> as Iterable<Row>) if (sShip.has(String(r.slug))) rShip.set(String(r.slug), r)
   const taken = new Set<string>()
   const readBack = new Set<string>()
 
   // 1. Provider calls. The snapshot's journal is the later one; its rows also keep every idempotency key taken, so the
   //    next attempt number of an INV is past every key Mengantar may still remember.
-  const rJournal = byKey(live("dispatch_journal"), "idempotency_key")
-  const calls = snap("dispatch_journal").filter((j) => !rJournal.has(String(j.idempotency_key)) || !same(j, rJournal.get(String(j.idempotency_key))!))
+  const calls = snap("dispatch_journal").filter((j) => {
+    const r = live("dispatch_journal", "idempotency_key", j.idempotency_key)
+    return !r || !same(j, r)
+  })
   take("dispatch_journal", "idempotency_key", calls)
   for (const j of calls) {
     const slug = String(j.slug)
@@ -92,22 +146,37 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
   }
 
   // 2. Counter money: Mengantar cannot give these back. A receipt never changes, so a differing one is not overwritten.
-  const rReceipts = byKey(live("counter_receipts"), "id")
-  report.receiptsToReview = [...new Set(snap("counter_receipts").filter((r) => rReceipts.has(String(r.id)) && !same(r, rReceipts.get(String(r.id))!)).map((r) => String(r.shipment_slug)))]
+  report.receiptsToReview = [
+    ...new Set(
+      snap("counter_receipts")
+        .filter((s) => {
+          const r = live("counter_receipts", "id", s.id)
+          return !!r && !same(s, r)
+        })
+        .map((r) => String(r.shipment_slug)),
+    ),
+  ]
   report.receipts = missing("counter_receipts", "id").map((r) => String(r.shipment_slug))
   for (const s of report.receipts) taken.add(s)
-  const rShifts = byKey(live("cashier_shifts"), "id")
-  take("cashier_shifts", "id", snap("cashier_shifts").filter((s) => !rShifts.has(String(s.id)) || (rShifts.get(String(s.id))!.state === "open" && s.state === "closed")))
+  take(
+    "cashier_shifts",
+    "id",
+    snap("cashier_shifts").filter((s) => {
+      const r = live("cashier_shifts", "id", s.id)
+      return !r || (r.state === "open" && s.state === "closed")
+    }),
+  )
 
   // 3. INV numbers, parcels in hand, and daily limits (never loosened by the restore).
   missing("inv_slugs", "slug")
   for (const table of ["pickup_batch_items", "return_intakes"] as const) {
-    const have = byKey(live(table), "slug")
-    for (const r of snap(table)) if (!have.has(String(r.slug)) || !same(r, have.get(String(r.slug))!)) taken.add(String(r.slug))
+    for (const s of snap(table)) {
+      const r = live(table, "slug", s.slug)
+      if (!r || !same(s, r)) taken.add(String(s.slug))
+    }
   }
   // A manifest closed after the restore point moved every parcel on it.
-  const rManifests = byKey(live("pickup_batches"), "id")
-  const closed = new Set(snap("pickup_batches").filter((b) => b.status !== "open" && rManifests.get(String(b.id))?.status !== b.status).map((b) => String(b.id)))
+  const closed = new Set(snap("pickup_batches").filter((b) => b.status !== "open" && live("pickup_batches", "id", b.id)?.status !== b.status).map((b) => String(b.id)))
   for (const i of snap("pickup_batch_items")) if (closed.has(String(i.batch_id))) taken.add(String(i.slug))
   // An item scanned out of a manifest after the restore point belongs to no manifest, so these two are the snapshot's.
   for (const table of ["pickup_batch_items", "pickup_batches", "api_key_spend", "masking_usage"]) {
@@ -126,10 +195,17 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
     // A provider fact without a call of its own (e.g. a batch paid together): the restored row stays, Mengantar decides.
     if (["dispatch_state", "awb_number", "mengantar_order_code"].some((c) => (r?.[c] ?? null) !== (s[c] ?? null))) readBack.add(slug)
   }
+  // Equal in both copies, but with a record of its own: its restored row is the snapshot's.
+  for (const slug of taken) {
+    if (sShip.has(slug) || !input.snapshot.slugs.has(slug)) continue
+    const r = live("shipments", "slug", slug)!
+    sShip.set(slug, r)
+    rShip.set(slug, r)
+  }
   const invs = [...taken].map((slug) => sShip.get(slug)).filter((r): r is Row => !!r)
   take("shipments", "slug", invs)
   report.invs = invs.map((s) => String(s.slug))
-  report.reappeared = [...rShip.keys()].filter((slug) => !sShip.has(slug))
+  report.reappeared = sql.exec<{ slug: string }>("SELECT slug FROM shipments").toArray().map((r) => r.slug).filter((slug) => !input.snapshot.slugs.has(slug))
   const kept = [...sShip].filter(([slug, s]) => !taken.has(slug) && !same(s, rShip.get(slug)!)).length
   if (kept) report.keptRestored.shipments = kept
 
@@ -157,18 +233,21 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
   // Pre-bookings made since: the customer holds the QR and nobody at the gerai has seen it yet.
   missing("minisite_drafts", "slug")
   // A Paket Massal whose rows became INVs after the restore point must not offer the same rows again.
-  const rRows = new Map(live("bulk_import_rows").map((r) => [`${String(r.batch_id)}|${String(r.row_no)}`, r]))
-  const batches = new Set(
-    snap("bulk_import_rows")
-      .filter((r) => {
-        const was = rRows.get(`${String(r.batch_id)}|${String(r.row_no)}`)
-        return taken.has(String(r.shipment_slug)) || (!!r.shipment_slug && r.shipment_slug !== (was?.shipment_slug ?? null)) || (r.dispatch_attempted_at !== null && !was?.dispatch_attempted_at)
-      })
-      .map((r) => String(r.batch_id)),
-  )
+  const inSnapshot = (r: Row) => input.snapshot.bulkRows.get(String(r.batch_id))?.has(Number(r.row_no)) ?? false
+  const bulk = byBulkRow(snap("bulk_import_rows"))
+  const batches = new Set<string>()
+  for (const r of bulk.values()) {
+    const was = sql.exec("SELECT shipment_slug, dispatch_attempted_at FROM bulk_import_rows WHERE batch_id = ? AND row_no = ?", r.batch_id as string, r.row_no as number).toArray()[0]
+    if (taken.has(String(r.shipment_slug)) || (!!r.shipment_slug && r.shipment_slug !== (was?.shipment_slug ?? null)) || (r.dispatch_attempted_at !== null && !was?.dispatch_attempted_at)) batches.add(String(r.batch_id))
+  }
+  // A row that is equal in both copies is only here.
+  for (const slug of taken) for (const r of sql.exec("SELECT batch_id, row_no FROM bulk_import_rows WHERE shipment_slug = ?", slug).toArray() as unknown as Row[]) if (inSnapshot(r) && !bulk.has(bulkKey(r))) batches.add(String(r.batch_id))
   take("bulk_import_batches", "id", snap("bulk_import_batches").filter((b) => batches.has(String(b.id))))
-  for (const b of batches) sql.exec("DELETE FROM bulk_import_rows WHERE batch_id = ?", b)
-  insert("bulk_import_rows", snap("bulk_import_rows").filter((r) => batches.has(String(r.batch_id))))
+  for (const b of batches) {
+    const equal = (sql.exec("SELECT * FROM bulk_import_rows WHERE batch_id = ?", b).toArray() as unknown as Row[]).filter((r) => inSnapshot(r) && !bulk.has(bulkKey(r)))
+    sql.exec("DELETE FROM bulk_import_rows WHERE batch_id = ?", b)
+    insert("bulk_import_rows", [...equal, ...[...bulk.values()].filter((r) => r.batch_id === b)])
+  }
 
   // 6. Evidence, uploaded files, undelivered webhooks, and the current Mengantar key and webhook address.
   missing("audit_logs", "id")
@@ -181,10 +260,9 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
 
   // What was rolled back and stays so. The other tables are handled row by row above or are the object's own bookkeeping.
   const HANDLED = new Set(["dispatch_journal", "counter_receipts", "pickup_batches", "pickup_batch_items", "return_intakes", "shipment_claims", "api_key_spend", "masking_usage", "outbox", "vault_timers", "vault_rate", "schema_version", "vault_identity", "customer_display_sessions", "shipments"])
-  for (const [t, dump] of Object.entries(input.snapshot)) {
+  for (const [t, dump] of Object.entries(input.snapshot.tables)) {
     if (HANDLED.has(t)) continue
-    const present = new Set(live(t).map((r) => JSON.stringify(dump.columns.map((c) => r[c] ?? null))))
-    const n = dump.rows.filter((r) => !present.has(JSON.stringify(r))).length
+    const n = dump.rows.filter((r) => !input.snapshot.isLive(t, dump.columns, r)).length
     if (n) report.keptRestored[t] = n
   }
 
@@ -199,8 +277,9 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
 
   // 8. D1 copies: a row there is replaced only by a higher version, and it still holds the newer numbers.
   const d1 = new Map(input.index.map((r) => [r.slug, r]))
-  for (const { slug } of sql.exec<{ slug: string }>("SELECT slug FROM shipments").toArray()) {
-    const s = readShipment(sql, slug)!
+  // One pass over the table: a lookup by INV alone has no index.
+  for (const s of sql.exec<{ slug: string; awb_number: string | null; courier_code: string | null; status: string; index_version: number }>("SELECT slug, awb_number, courier_code, status, index_version FROM shipments").toArray()) {
+    const { slug } = s
     const i = d1.get(slug)
     const floor = Math.max(s.index_version, Number(sShip.get(slug)?.index_version ?? 0), i?.version ?? 0)
     if (i && i.awb_number === s.awb_number && i.courier_code === s.courier_code && i.status === s.status) {
