@@ -201,6 +201,8 @@ export function setParties(sql: SqlStorage, slug: string, p: { senderId?: unknow
 
 export const REFUSED_ORDER_OPEN: DispatchError = { status: 409, code: "REFUSED_ORDER_OPEN", message: "Kurir sudah menolak INV ini. Batalkan INV ini, lalu buat kiriman baru dengan kurir lain." }
 
+export const NO_BRAND = "Dropship Toko butuh nama toko di data pengirim."
+
 /** Everything dispatch needs, or the first Indonesian reason it cannot run yet. */
 export function readyToDispatch(sql: SqlStorage, slug: string, now: number): { ok: true; s: ShipmentRow & Record<string, SqlStorageValue>; q: QuoteRow; sender: SenderRow; recipient: RecipientRow } | { ok: false; error: DispatchError } {
   const s = readShipment(sql, slug) as (ShipmentRow & Record<string, SqlStorageValue>) | null
@@ -223,7 +225,7 @@ export function readyToDispatch(sql: SqlStorage, slug: string, now: number): { o
   // COD and masked sends need a sender WhatsApp confirmed at the counter (spec 03 §1 Path B step 2, ADR-0005).
   if (sender && q.cod_fee_mode !== "none" && !sender.wa_verified_at) fields.senderId = "Kiriman COD butuh WhatsApp pengirim yang sudah diverifikasi."
   else if (sender && s.mask_preset !== "standar_gerai" && !sender.wa_verified_at) fields.senderId = "Label masking butuh WhatsApp pengirim yang sudah diverifikasi."
-  if (s.mask_preset === "dropship_toko" && sender && !sender.display_brand_name) fields.maskPreset = "Dropship Toko butuh nama toko di data pengirim."
+  if (s.mask_preset === "dropship_toko" && sender && !sender.display_brand_name) fields.maskPreset = NO_BRAND
   if (Object.keys(fields).length) return { ok: false, error: { status: 422, code: "NOT_READY", message: Object.values(fields)[0]!, fields } }
   return { ok: true, s, q, sender: sender!, recipient: recipient! }
 }

@@ -156,7 +156,8 @@ function insertRow(sql: SqlStorage, batchId: string, rowNo: number, r: { raw: Re
        length_cm = excluded.length_cm, width_cm = excluded.width_cm, height_cm = excluded.height_cm, cod_goods_idr = excluded.cod_goods_idr,
        declared_value_idr = excluded.declared_value_idr, note = excluded.note, errors_json = excluded.errors_json, state = excluded.state,
        area_id = NULL, area_label = NULL, candidates_json = NULL, publish_shipping_idr = NULL, cod_fee_idr = NULL, counter_due_idr = NULL,
-       cod_collection_total_idr = NULL, sender_cod_payable_idr = NULL, estimated_margin_idr = NULL`,
+       cod_collection_total_idr = NULL, sender_cod_payable_idr = NULL, estimated_margin_idr = NULL,
+       quote_json = NULL, quoted_at = NULL, service_code = NULL`,
     batchId,
     rowNo,
     JSON.stringify(r.raw),
@@ -206,9 +207,10 @@ export type RowCheck =
   | { kind: "ready"; areaId: string; areaLabel: string; serviceCode: string; P: number; F: number; due: number; C: number; payable: number; margin: number; quoteJson: string; quotedAt: number }
   | { kind: "needs_fix"; errors: string[]; candidates?: Array<{ id: string; label: string }> }
 
-export function applyCheck(sql: SqlStorage, batchId: string, rowNo: number, c: RowCheck, now: number): void {
-  // A second answer for the same row (a message delivered twice) settles nothing: the batch did not move.
-  if (!sql.exec("SELECT 1 FROM bulk_import_rows WHERE batch_id = ? AND row_no = ? AND state = 'pending'", batchId, rowNo).toArray().length) return
+export function applyCheck(sql: SqlStorage, batchId: string, rowNo: number, c: RowCheck, seen: Pick<BulkRow, "raw_json" | "area_id">, now: number): void {
+  // A second answer for the same row (a message delivered twice) settles nothing: the batch did not move. Nor does an
+  // answer about the row as it was before an edit: its price is not the price of what is stored now.
+  if (!sql.exec("SELECT 1 FROM bulk_import_rows WHERE batch_id = ? AND row_no = ? AND state = 'pending' AND raw_json = ? AND area_id IS ?", batchId, rowNo, seen.raw_json, seen.area_id).toArray().length) return
   if (c.kind === "ready") {
     sql.exec(
       `UPDATE bulk_import_rows SET state = 'ready', errors_json = NULL, candidates_json = NULL, area_id = ?, area_label = ?, service_code = ?, publish_shipping_idr = ?, cod_fee_idr = ?,

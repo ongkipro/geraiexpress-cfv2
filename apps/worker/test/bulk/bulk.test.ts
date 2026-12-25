@@ -7,7 +7,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockLog, mockSeller, resetMock } from "../../src/mengantar/mock"
-import { checkBatch, consumeBulkBatch, parseRows, type BulkMessage } from "../../src/bulk/service"
+import { checkBatch, consumeBulkBatch, parseRow, parseRows, type BulkMessage } from "../../src/bulk/service"
 import { consumeFinanceBatch, type FinanceMessage } from "../../src/cron/finance"
 import { bulkBatchStuck } from "../../src/telemetry/checks"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
@@ -254,7 +254,8 @@ describe("Paket Massal", () => {
       const id = await seedBatch(t)
       expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true })
       await still(t, id, 5)
-      expect(await t.vault.bulkApplyCheck(t.tenantId, id, 1, { kind: "needs_fix", errors: ["Kecamatan tidak ditemukan"] })).toMatchObject({ ok: true })
+      const seen = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ raw_json: string; area_id: string | null }>("SELECT raw_json, area_id FROM bulk_import_rows WHERE batch_id = ? AND row_no = 1", id).one())
+      expect(await t.vault.bulkApplyCheck(t.tenantId, id, 1, { kind: "needs_fix", errors: ["Kecamatan tidak ditemukan"] }, seen)).toMatchObject({ ok: true })
       expect(await visit(t)).toHaveLength(1)
     })
 
@@ -323,6 +324,97 @@ describe("Paket Massal", () => {
       expect(mockSeller.createCalls).toBe(0)
       expect(await batchState(t, id)).toBe("partially_failed")
     })
+  })
+
+  describe("label preset of the batch", () => {
+    const HEAD = CSV.split("\r\n")[0]!
+    const line = (n: number) => `Penerima ${n},08130000000${n},Jl. Tebet Barat No. ${n},Tebet Barat,12810,Baju,1000,,,,,,`
+    const csvOf = (n: number) => [HEAD, ...Array.from({ length: n }, (_, i) => line(i + 1))].join("\r\n")
+    async function maskingGerai(slug: string, quota: number | null) {
+      const t = await checkoutGerai(slug)
+      await env.DB.prepare("UPDATE tenants SET masking_enabled = 1, masking_daily_quota = ? WHERE id = ?").bind(quota, t.tenantId).run()
+      expect((await post("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "dropship_toko" })).status).toBe(200)
+      return t
+    }
+    const brand = (t: Awaited<ReturnType<typeof checkoutGerai>>) => post(`/contacts/senders/${t.sender}`, t.cookie, { senderKind: "reseller_dropship", brandName: "TOKO HIJAB NISA", brandPhone: "081299990000" })
+    const create = (t: Awaited<ReturnType<typeof checkoutGerai>>, b: Record<string, unknown>) => post("/bulk", t.cookie, { senderId: t.sender, csv: csvOf(1), serviceCode: "JT", codFeeMode: "none", ...b })
+    const refusal = async (r: Response) => ({ status: r.status, ...((await r.json()) as { error: { code: string; message: string; field_errors?: Record<string, string> } }).error })
+
+    it("the chosen preset reaches every label of the batch", async () => {
+      const t = await maskingGerai("massalpreset", 5)
+      await brand(t)
+      const res = await create(t, { csv: csvOf(2), maskPreset: "dropship_toko" })
+      expect(res.status).toBe(201)
+      const id = ((await res.json()) as { data: { id: string } }).data.id
+      for (let i = 0; i < 3 && (await checkBatch(env, t.tenantId, id)).more; i++);
+      expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: 2 } })
+      expect(await t.vault.bulkDispatch(t.tenantId, id, { maskingEnabled: true, dailyQuota: 5 })).toMatchObject({ ok: true, value: { issued: 2 } })
+      const printed = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ m: string }>("SELECT mask_snapshot_json AS m FROM shipments WHERE bulk_batch_id = ?", id).toArray().map((r) => JSON.parse(r.m) as { sender: unknown }))
+      expect(printed.map((x) => x.sender)).toEqual(Array(2).fill({ name: "TOKO HIJAB NISA", phone: "081299990000" }))
+    })
+
+    it("a preset the batch cannot use is refused before any row exists, with its own reason", async () => {
+      const t = await maskingGerai("massalpresettolak", 2)
+      expect(await refusal(await create(t, { maskPreset: "dropship_toko" }))).toMatchObject({ status: 422, field_errors: { maskPreset: "Dropship Toko butuh nama toko di data pengirim." } })
+      await brand(t)
+      expect(await refusal(await create(t, { maskPreset: "full_nama_gerai" }))).toMatchObject({ status: 422, code: "MASKING_NOT_OFFERED", field_errors: { maskPreset: "Preset label ini tidak aktif di gerai. Pilih Standar Gerai." } })
+      expect(await refusal(await create(t, { maskPreset: "dropship" }))).toMatchObject({ status: 422, code: "INVALID_PRESET" })
+      // The quota is counted per parcel at issue: rows past it would only fail after the counter took the money.
+      expect(await refusal(await create(t, { csv: csvOf(3), maskPreset: "dropship_toko" }))).toMatchObject({ status: 422, code: "MASKING_QUOTA_EXCEEDED", message: "Kuota masking hari ini tersisa 2, sedangkan Paket Massal ini berisi 3 baris. Kurangi barisnya atau pilih Standar Gerai." })
+      await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE sender_contacts SET wa_verified_at = NULL WHERE id = ?", t.sender))
+      expect(await refusal(await create(t, { maskPreset: "dropship_toko" }))).toMatchObject({ code: "SENDER_NOT_VERIFIED", message: "Label masking butuh WhatsApp pengirim yang sudah diverifikasi." })
+      expect(await refusal(await create(t, { codFeeMode: "buyer_bears_fee" }))).toMatchObject({ code: "SENDER_NOT_VERIFIED", message: "Kiriman COD butuh WhatsApp pengirim yang sudah diverifikasi." })
+      await env.DB.prepare("UPDATE tenants SET masking_enabled = 0 WHERE id = ?").bind(t.tenantId).run()
+      expect(await refusal(await create(t, { maskPreset: "dropship_toko" }))).toMatchObject({ code: "MASKING_NOT_OFFERED" })
+      expect(await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("SELECT 1 FROM bulk_import_batches").toArray().length)).toBe(0)
+      expect((await create(t, { maskPreset: "standar_gerai" })).status).toBe(201)
+    })
+  })
+
+  it("an edited ready row keeps nothing of its old quote, and an answer about the row before the edit is dropped", async () => {
+    const t = await checkoutGerai("massalubah")
+    // Made and edited in the object, so no real queue message races the test.
+    const csv = [CSV.split("\r\n")[0]!, "Rina Kartika,0857-1234-8821,Jl. Tebet Barat No. 14,Tebet Barat,12810,Pakaian,1000,,,,,150000,"].join("\r\n")
+    const made = await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source: "csv", fileName: null, maskPreset: "standar_gerai", codFeeMode: "none", serviceCode: "JT", actorId: t.userId }, parseRows({ csv }).rows)
+    if (!made.ok) throw new Error("bulkCreate failed")
+    const id = made.value.id
+    type Priced = { state: string; raw_json: string; area_id: string | null; weight_gram: number; publish_shipping_idr: number | null; counter_due_idr: number | null; estimated_margin_idr: number | null; quote_json: string | null; quoted_at: number | null; service_code: string | null }
+    const row = () => runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<Priced>("SELECT state, raw_json, area_id, weight_gram, publish_shipping_idr, counter_due_idr, estimated_margin_idr, quote_json, quoted_at, service_code FROM bulk_import_rows WHERE batch_id = ?", id).one())
+    const fresh = await row()
+    await checkBatch(env, t.tenantId, id)
+    const old = await row()
+    expect(old).toMatchObject({ state: "ready", weight_gram: 1000 })
+    const cells = JSON.parse(old.raw_json) as Record<string, unknown>
+    expect(await t.vault.bulkEditRow(t.tenantId, id, 1, parseRow({ ...cells, weightGram: "3000" }, 1), { id: old.area_id!, label: "Tebet Barat" })).toEqual({ ok: true })
+    const edited = await row()
+    expect(edited).toMatchObject({ state: "pending", weight_gram: 3000, publish_shipping_idr: null, counter_due_idr: null, estimated_margin_idr: null, quote_json: null, quoted_at: null, service_code: null })
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: false, error: { code: "BATCH_NOT_READY" } })
+    // A check that read the row before the edit answers now: the old price must not make the new weight ready.
+    const late = { kind: "ready" as const, areaId: old.area_id!, areaLabel: "Tebet Barat", serviceCode: "JT", P: old.publish_shipping_idr!, F: 0, due: old.counter_due_idr!, C: 0, payable: 0, margin: 0, quoteJson: old.quote_json!, quotedAt: old.quoted_at! }
+    await t.vault.bulkApplyCheck(t.tenantId, id, 1, late, { raw_json: fresh.raw_json, area_id: fresh.area_id })
+    expect(await row()).toEqual(edited)
+    await checkBatch(env, t.tenantId, id)
+    const again = await row()
+    expect(again.state).toBe("ready")
+    expect(again.counter_due_idr).toBe(old.counter_due_idr! * 3)
+    expect((JSON.parse(again.quote_json!) as { publish_shipping_idr: number }).publish_shipping_idr).toBe(again.publish_shipping_idr)
+  })
+
+  it("rows refused while creating stay in the batch with their reason, and a batch left without a ready row is not `ready`", async () => {
+    const t = await checkoutGerai("massaltertinggal")
+    const id = await seedBatch(t)
+    // Stored before the 120-character limit of `Catatan`.
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE bulk_import_rows SET note = ? WHERE batch_id = ? AND state = 'ready'", "x".repeat(150), id))
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: false, error: { code: "NOTHING_READY" } })
+    const none = await view(t.cookie, id)
+    expect(none.batch).toMatchObject({ state: "draft", ready_count: 0, failed_count: 5 })
+    const again = await seedBatch(t)
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE bulk_import_rows SET note = ? WHERE batch_id = ? AND row_no = 1", "x".repeat(150), again))
+    expect(await t.vault.bulkMaterialize(t.tenantId, again, t.userId, true)).toMatchObject({ ok: true, value: { created: 1 } })
+    const v = await view(t.cookie, again)
+    expect(v.rows.map((r) => r.state)).toEqual(["needs_fix", "created", "needs_fix", "needs_fix", "needs_fix"])
+    expect(v.rows[0]!.errors).toEqual(["Catatan maksimal 120 huruf, tanpa tautan"])
+    expect(v.batch.failed_count).toBe(4)
   })
 
   it("a suspension stops a batch that is already being issued before its next row", async () => {
