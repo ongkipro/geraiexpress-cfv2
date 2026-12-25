@@ -175,7 +175,7 @@ object, one in `recovery`, or one **ahead** of the deployed code refuses with `T
 | Slugs | `allocateSlug`, `slugExists` |
 | Mengantar connection and key rotation | `connectionView`, `recordOnboarding`, `syncSellerKeyFromPartner`, `beginKeyRotation`, `abortKeyRotation`, `markKeyRotationUnknown`, `pendingKeyRotation`, `completeKeyRotation`, `resolveKeyRotation`, `probeDispatchFence`, `probeKey` |
 | Webhooks and status | `ensureWebhookToken`, `saveWebhookSecret`, `webhookStatus`, `ingestWebhook`, `ingestPartnerWebhook`, `applyWebhook`, `sweepInbox`, `pollStatus`, `syncShipmentStatus` |
-| Couriers and rates | `courierPrefs`, `setCourierPref`, `observeRates`, `estimateRates`, `freezeQuote`, `defaultOutlet`, `upsertDefaultOutlet` |
+| Couriers and rates | `courierPrefs`, `setCourierPref`, `observeRates`, `estimateRates`, `freezeQuote`, `defaultOutlet`, `upsertDefaultOutlet`, `shippingReadiness` (states only) |
 | Checkout | `shipmentDetail`, `setShipmentParties`, `recordPayment`, `dispatchShipment`, `reconcileDispatch`, `payUnpaid`, `cancelShipment` |
 | Contacts and media | `contacts`, `receiverScore`, `recordRecipientCodOutcome`, `registerMedia`, `mediaIdsForKeys`, `mediaKey`, `outletQris`, `outletLogo` |
 | Masking and printing | `maskingState`, `maskingSettings`, `saveMaskingSettings`, `revealTrueSender`, `printSettings`, `preparePrint`, `printableList` |

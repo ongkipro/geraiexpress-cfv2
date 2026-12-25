@@ -84,7 +84,8 @@ test("Permintaan: tiles open their list, one message, clipboard refused, TOTP st
   await expect(detail.getByText(/Dibaca 20 Des 2026/).first()).toBeVisible()
   await expect(list.getByRole("button", { name: "Verifikasi Ulang" })).toBeVisible()
   await expect(list.getByRole("link", { name: "Atur Diskon" })).toBeVisible()
-  if (isPhone(info)) for (const b of [list.getByRole("button", { name: /Gerai Contoh A/ }), page.getByRole("button", { name: "Per layanan" })]) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  const targets = [list.getByRole("button", { name: /Gerai Contoh A/ }), page.getByRole("button", { name: "Per layanan" }), list.getByRole("button", { name: "Verifikasi Ulang" }), list.getByRole("link", { name: "Atur Diskon" })]
+  if (isPhone(info)) for (const b of targets) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
   await noSideScroll(page)
   await page.screenshot({ path: info.outputPath("permintaan-gerai.png"), fullPage: true })
   await page.getByRole("button", { name: "Per layanan" }).click()
@@ -134,6 +135,8 @@ test("Permintaan: tiles open their list, one message, clipboard refused, TOTP st
   await dialog.getByRole("button", { name: "Tandai sekarang" }).click()
   await expect(page.getByText("2 diskon ditandai sudah dikirim.")).toBeVisible()
   expect(posts[1]).toMatchObject({ keys: [{ tenantId: "t-a", serviceCode: "JNE" }, { tenantId: "t-a", serviceCode: "JT" }], resend: false })
+  // The panel is gone with the button that was pressed: the focus is back on the one that opened it.
+  await expect(page.getByRole("button", { name: "Siapkan Permintaan" })).toBeFocused()
 
   // Sent, still open: only here can it be sent again.
   await page.getByRole("button", { name: /Sudah dikirim, belum berubah/ }).click()
@@ -146,6 +149,122 @@ test("Permintaan: tiles open their list, one message, clipboard refused, TOTP st
   await page.getByRole("dialog").getByRole("button", { name: "Tandai sekarang" }).click()
   await expect.poll(() => posts.length).toBe(3)
   expect(posts[2]).toMatchObject({ keys: [{ tenantId: "t-b", serviceCode: "SiCepat" }], resend: true })
+  expect(errors).toEqual([])
+})
+
+test("Permintaan: the message follows the search, opens in view, and a kept one never speaks for other rows", async ({ page, request }) => {
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  await signIn(page, request)
+  // Enough gerai to scroll the list away from the tiles.
+  let items = [...ROWS, ...Array.from({ length: 14 }, (_, i) => row({ tenant_id: `t-${i}`, tenant_name: `Gerai Uji ${i}`, slug: `uji-${i}`, seller_id: `SELLER-UJI-${i}` }))]
+  let posts = 0
+  await page.route("**/api/owner/tarif/permintaan", (r) => r.fulfill({ json: { ok: true, data: { items, total: items.length, counts: { ...COUNTS, lebih_rendah: 17 }, work: 20 } } }))
+  await page.route("**/api/owner/tarif/permintaan/tandai", (r) => {
+    posts++
+    return r.fulfill({ status: 403, json: { ok: false, error: { code: "TOTP_RECENT_REQUIRED", message: "Masukkan kode TOTP lagi." } } })
+  })
+  const list = page.getByRole("list", { name: "Perlu ditindaklanjuti" })
+  const opener = page.getByRole("button", { name: /^Siapkan Permintaan/ })
+  const box = page.getByLabel("Isi permintaan untuk Mengantar")
+  const dialog = page.getByRole("dialog")
+  await page.goto(`${OWNER}/tarif?tab=permintaan`)
+
+  await page.getByLabel("Cari permintaan").fill("contoh-b")
+  await expect(list.getByRole("button", { name: /Gerai/ })).toHaveCount(1)
+  await opener.click()
+  await expect(box).toHaveValue("Mohon sesuaikan diskon seller berikut (partner GeraiExpress)\n\nSeller ID SELLER-CONTOH-B · Gerai Contoh B\nJNE Reguler: terbaca 20%, mohon menjadi 25%")
+  await page.getByRole("button", { name: "Tutup", exact: true }).click()
+  await expect(box).toHaveCount(0)
+  await expect(opener).toBeFocused()
+  await page.getByLabel("Cari permintaan").fill("")
+  await expect(list.getByRole("button", { name: /Gerai Uji/ })).toHaveCount(14)
+
+  // The panel opens above the list: brought into view with the focus in it, also when pressed again from further down.
+  const down = () => opener.evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().top - 90))
+  for (let i = 0; i < 2; i++) {
+    await down()
+    await opener.click()
+    await expect(box).toBeInViewport()
+    await expect(box).toBeFocused()
+    // A long message scrolls in its own box: what to do with it stays in reach.
+    await expect(page.getByRole("button", { name: "Tandai Sudah Dikirim" })).toBeInViewport({ ratio: 1 })
+  }
+
+  // The page leaves for the TOTP; what was typed belongs to the picked rows and to nothing else.
+  const mark = async () => {
+    await page.getByRole("checkbox", { name: "Pilih semua di Gerai Uji 3" }).click()
+    await opener.click()
+    await page.getByRole("button", { name: "Tandai Sudah Dikirim" }).click()
+    await dialog.getByLabel(/Alasan/).fill("dikirim lewat email ke Mengantar")
+    await dialog.getByRole("button", { name: "Tandai sekarang" }).click()
+    await expect(page).toHaveURL(/\/totp/)
+  }
+  await mark()
+  await page.goto(`${OWNER}/tarif?tab=permintaan`)
+  await expect(dialog.getByLabel(/Alasan/)).toHaveValue("dikirim lewat email ke Mengantar")
+  await expect(dialog.getByText("1 diskon di 1 gerai")).toBeVisible()
+  await dialog.getByRole("button", { name: "Batal" }).click()
+  await page.getByRole("button", { name: /Sudah dikirim, belum berubah/ }).click()
+  await expect(box).toHaveValue(/SiCepat Reguler/)
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+  await expect(dialog).toHaveCount(0)
+
+  // Mengantar corrected the row in the meantime: the other unsent rows are not offered in its place.
+  await page.goto(`${OWNER}/tarif?tab=permintaan`)
+  await mark()
+  items = items.filter((x) => x.tenant_id !== "t-3")
+  await page.goto(`${OWNER}/tarif?tab=permintaan`)
+  await expect(page.getByText("Diskon yang tadi disiapkan sudah berubah, jadi belum ada yang ditandai. Periksa lagi daftarnya.")).toBeVisible()
+  await expect(box).toHaveCount(0)
+  await expect(dialog).toHaveCount(0)
+  expect(posts).toBe(2)
+  expect(errors).toEqual([])
+})
+
+test("Tarif › Gerai and Sistem & Audit: the discount figures, amber and no fault", async ({ page, request }, info) => {
+  const errors: string[] = []
+  page.on("pageerror", (e) => errors.push(e.message))
+  await signIn(page, request)
+  const gerai = (id: string, name: string, o: Record<string, unknown>) => ({ id, slug: id, name, sesuai: 20, causes: null, perlu: 0, margin_negatif: 0, total: 20, ...o })
+  await page.route("**/api/owner/tarif/gerai", (r) =>
+    r.fulfill({
+      json: { ok: true, data: { counts: COUNTS, work: 6, items: [
+        gerai("contoh-a", "Gerai Contoh A", { sesuai: 1217, perlu: 3, total: 1220, causes: { ...COUNTS, lebih_rendah: 1, belum_terhubung: 0, promo_ekstra: 0 } }),
+        gerai("contoh-b", "Gerai Contoh B", {}),
+      ] } },
+    }),
+  )
+  await page.goto(`${OWNER}/tarif`)
+  await expect(page.getByText("1 lebih tinggi").filter({ visible: true })).toBeVisible()
+  if (isPhone(info)) {
+    // One condensed row above the list; every label fits its own column.
+    const strip = page.locator("dl").filter({ hasText: "Gerai aktif" })
+    expect((await strip.boundingBox())!.height).toBeLessThan(90)
+    expect(await strip.locator("dt").evaluateAll((els) => els.filter((e) => e.scrollWidth > e.clientWidth).map((e) => e.textContent))).toEqual([])
+  } else {
+    await page.getByRole("link", { name: /Perlu ditindaklanjuti/ }).click()
+    await expect(page).toHaveURL(/tab=permintaan/)
+    await page.goBack()
+  }
+  await noSideScroll(page)
+  await page.screenshot({ path: info.outputPath("tarif-gerai.png"), fullPage: true })
+
+  await page.route("**/api/owner/sistem/kesehatan", async (r) => {
+    const res = await r.fetch()
+    const b = (await res.json()) as { data: { signals: Array<Record<string, unknown>>; overall: Record<string, unknown> } }
+    for (const x of b.data.signals) Object.assign(x, x.id === "diskon" ? { state: "attention", detail: "6 diskon perlu ditindaklanjuti. Kiriman tetap berjalan dengan diskon yang terbaca." } : { state: "healthy" })
+    Object.assign(b.data.overall, { tone: "healthy", title: "Semua sinyal sehat · 1 hal perlu ditindaklanjuti" })
+    await r.fulfill({ response: res, json: b })
+  })
+  await page.goto(`${OWNER}/sistem`)
+  await expect(page.getByRole("heading", { name: "Semua sinyal sehat · 1 hal perlu ditindaklanjuti" })).toBeVisible()
+  const card = page.getByRole("article", { name: "Diskon di Mengantar" })
+  await expect(card.getByText("Perlu ditindaklanjuti", { exact: true })).toBeVisible()
+  await noSideScroll(page)
+  await page.screenshot({ path: info.outputPath("sistem.png"), fullPage: true })
+  await card.getByRole("link", { name: "Buka Tarif › Permintaan" }).click()
+  await expect(page).toHaveURL(/\/tarif\?tab=permintaan/)
   expect(errors).toEqual([])
 })
 
