@@ -24,8 +24,8 @@ import { phoneHmac } from "../../admin/monitor"
 import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, NO_BRAND, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, openPays, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type CauseFields, type PayRead } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
-import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow } from "./shift"
-import { canonicalEta, revokeForShift, displayOp, displayView, outletQris, outletLogo, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
+import { openShiftOf, type ShiftError } from "./shift"
+import { canonicalEta, displayOp, displayView, outletQris, outletLogo, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
 import { applyCheck, BatchPaymentAbort, claimLostSteps, createBatch, editRow, listBatches, payBatch, readBatch, refreshCounts, removeRow, repeatedRows, totalsOf, type BatchListRow, type BatchRow, type BulkError, type BulkRow, type RowCheck } from "./bulk"
 import { BULK_NOTE_ERROR, bulkNote, type ValidRow } from "@gx/domain/bulk"
 import { normalizePhone08 } from "@gx/domain/contacts"
@@ -40,7 +40,7 @@ import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
-import { type BatchView, type PickupError } from "./pickup"
+import type { BatchView, PickupError } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
 import { returnRecord, type ReturnError } from "./returns"
 import { courierCancel, expireClaims, isReportedLost, type ExceptionError } from "./exceptions"
@@ -86,7 +86,7 @@ import {
 import type { VaultHost } from "./core/host"
 import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
 import { codOf, findIssued, resendCreate, type Found } from "./dispatch/read-back"
-import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftView, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupOp, PickupValue, ReturnsOp, ReturnsValue, ExceptionsOp, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
+import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftOp, ShiftView, PayoutOp, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupOp, PickupValue, ReturnsOp, ReturnsValue, ExceptionsOp, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
 import { addNotification, listNotifications, markNotificationsRead } from "./notifications"
 import { healthSnapshot, statusCounts, consoleHealth } from "./health"
 import { printSettings, preparePrint, printableList } from "./printing"
@@ -95,6 +95,7 @@ import { contactOp, unarchive, erase, recordRecipientCodOutcome } from "./contac
 import { exceptionsOp, followClaimTickets, claimPacket } from "./exceptions/actions"
 import { returnsElsewhere, returnsNotice, returnAddressOff, returnsOp, returnPhotoKey } from "./returns/actions"
 import { pickupOp, manifestData } from "./pickup/actions"
+import { shiftOp, payoutOp } from "./shift/actions"
 
 export type * from "./types"
 export { isKeyRejected } from "./core/refusals"
@@ -2020,72 +2021,21 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async shiftOp(
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
-    op: { op: "current" } | { op: "open"; floatIdr: unknown } | { op: "close"; countedCashIdr: unknown; reasonCode?: unknown; note?: unknown } | { op: "list"; limit?: number },
+    op: ShiftOp,
   ): Promise<{ ok: true; value: ShiftView } | { ok: false; refused?: VaultRefusal; error?: ShiftError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const now = Date.now()
-    return this.ctx.storage.transactionSync((): { ok: true; value: ShiftView } | { ok: false; error: ShiftError } => {
-      if (op.op === "current") {
-        const sh = openShiftOf(sql, actor.userId)
-        return { ok: true, value: { shift: sh, totals: sh ? shiftTotals(sql, sh) : null, shifts: [] } }
-      }
-      if (op.op === "open") {
-        const r = openShift(sql, tenantId, actor.userId, op.floatIdr, now)
-        if (r.ok) this.audit(tenantId, now, "user", actor.userId, "shift.open", { shiftId: r.value.id, float: r.value.opening_float_idr })
-        return r.ok ? { ok: true, value: { shift: r.value, totals: shiftTotals(sql, r.value), shifts: [] } } : r
-      }
-      if (op.op === "close") {
-        const r0 = closeShift(sql, actor.userId, op, now)
-        const r: { ok: true; value: ShiftView & { variance_idr: number | null; id: string; variance_reason_code: string | null; variance_note: string | null } } | { ok: false; error: ShiftError } = r0.ok
-          ? { ok: true, value: { shift: r0.value, totals: r0.value.totals, shifts: [], variance_idr: r0.value.variance_idr, id: r0.value.id, variance_reason_code: r0.value.variance_reason_code, variance_note: r0.value.variance_note } }
-          : r0
-        if (r.ok) this.audit(tenantId, now, "user", actor.userId, "shift.close", { shiftId: r.value.id, variance: r.value.variance_idr, reason: r.value.variance_reason_code })
-        // PR-22: the customer displays paired inside this shift end with it (spec 03 §5.1).
-        if (r.ok) revokeForShift(sql, r.value.id, now)
-        // A non-zero variance is surfaced to the owner (Dashboard alert card + notification).
-        if (r.ok && r.value.variance_idr !== 0) {
-          sql.exec(
-            "INSERT INTO notifications (id, tenant_id, kind, audience, title, body, link, created_at) VALUES (?, ?, 'system', 'owner', ?, ?, '/kasir/shift', ?)",
-            crypto.randomUUID(),
-            tenantId,
-            `Selisih kas shift Rp ${Math.abs(r.value.variance_idr ?? 0).toLocaleString("id-ID")} (${(r.value.variance_idr ?? 0) > 0 ? "lebih" : "kurang"})`,
-            `${r.value.variance_reason_code}: ${r.value.variance_note}`.slice(0, 300),
-            now,
-          )
-        }
-        return r
-      }
-      // Owner sees every shift; a Kasir only their own.
-      const rows = sql
-        .exec<ShiftRow>(`SELECT * FROM cashier_shifts ${actor.role === "gerai_admin" ? "" : "WHERE cashier_user_id = ?"} ORDER BY opened_at DESC LIMIT ?`, ...(actor.role === "gerai_admin" ? [] : [actor.userId]), Math.min(100, op.limit ?? 30))
-        .toArray()
-      return { ok: true, value: { shift: null, totals: null, shifts: rows.map((r) => ({ ...r, totals: shiftTotals(sql, r) })) } }
-    })
+    return shiftOp(this.host, tenantId, actor, op)
   }
 
   async payoutOp(
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
-    op: { op: "payout"; slug: string; amountIdr: unknown; method: unknown; override?: unknown; idempotencyKey: string } | { op: "void"; slug: string; receiptId: string; reason: unknown; idempotencyKey: string },
+    op: PayoutOp,
   ): Promise<{ ok: true; value: { receipt: PayoutView; replayed: boolean; remaining?: number } } | { ok: false; refused?: VaultRefusal; error?: ShiftError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    const now = Date.now()
-    const cashierMayPay = sql.exec<{ cashier_may_pay_sender_cod: number }>("SELECT cashier_may_pay_sender_cod FROM tenant_settings LIMIT 1").toArray()[0]?.cashier_may_pay_sender_cod === 1
-    return this.ctx.storage.transactionSync(() => {
-      const shiftId = openShiftOf(sql, actor.userId)?.id ?? null
-      if (op.op === "payout") {
-        const r = senderPayout(sql, tenantId, { slug: op.slug, amountIdr: op.amountIdr, method: op.method, idempotencyKey: op.idempotencyKey, actorId: actor.userId, role: actor.role, cashierMayPay, shiftId, override: op.override }, now)
-        if (r.ok && !r.replayed) this.audit(tenantId, now, "user", actor.userId, "cod.sender_payout", { slug: op.slug, amount: r.value.amount_idr, method: r.value.method, override: typeof op.override === "string" ? op.override : null })
-        return r.ok ? { ok: true as const, value: { receipt: r.value, replayed: r.replayed, remaining: r.remaining } } : r
-      }
-      const r = voidSenderPayout(sql, tenantId, { slug: op.slug, receiptId: op.receiptId, reason: op.reason, idempotencyKey: op.idempotencyKey, actorId: actor.userId, role: actor.role, shiftId }, now)
-      if (r.ok && !r.replayed) this.audit(tenantId, now, "user", actor.userId, "cod.sender_payout_void", { slug: op.slug, receiptId: op.receiptId })
-      return r.ok ? { ok: true as const, value: { receipt: r.value, replayed: r.replayed } } : r
-    })
+    return payoutOp(this.host, tenantId, actor, op)
   }
 
   // ---- Finance sync, dual book (TASK-401, spec 09) ----------------------------------------------------------------

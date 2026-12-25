@@ -235,6 +235,10 @@ export type PickupOp =
   | { op: "undo"; slug: string; reason: unknown; role: "gerai_admin" | "cashier" }
   | { op: "history"; page: number }
 
+export type ShiftOp = { op: "current" } | { op: "open"; floatIdr: unknown } | { op: "close"; countedCashIdr: unknown; reasonCode?: unknown; note?: unknown } | { op: "list"; limit?: number }
+
+export type PayoutOp = { op: "payout"; slug: string; amountIdr: unknown; method: unknown; override?: unknown; idempotencyKey: string } | { op: "void"; slug: string; receiptId: string; reason: unknown; idempotencyKey: string }
+
 export type { PublicProfile, PublicShell, PublicTrack, DraftRow } from "./minisite"
 export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState }
 /** `authorId` stays on the server: `GET /tickets/:ticketId` replaces it with a label (`labelAuthors`). */
