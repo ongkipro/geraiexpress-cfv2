@@ -14,6 +14,7 @@ import { PartyPicker, type Contact } from "../../kiriman/detail"
 import { SenderForm } from "../../kontak/pengirim"
 import { ContactDialog } from "../../kontak/shared"
 import { SectionCard, StickyActionBar } from "../../../components/admin/page"
+import { FormAlert } from "../../../components/auth/auth-card"
 import { CourierLogo } from "../../../components/admin/courier-logo"
 import { PickupChip } from "../pickup-chip"
 import { usePosConfig } from "../../../lib/pos-config"
@@ -224,15 +225,15 @@ export function PaketMassalPage() {
               <p className="text-base md:text-sm"><span className="font-medium">{sender.display_brand_name ?? sender.true_name}</span> <span className="text-muted-foreground tabular-nums">{sender.true_phone}</span></p>
               <Button variant="outline" onClick={() => pickSender(null)}>Ganti</Button>
             </div>
-            <div className="mt-4">
+            <div className="mt-4 border-t border-slate-100 pt-4">
               <PresetPicker key={sender.id} value={preset} onChange={setPreset} cod={mode !== "none"} reseller={sender.sender_kind === "reseller_dropship"} preview={{ sender: sender.true_name ?? "Pengirim", brand: sender.display_brand_name ?? null, outlet: w.tenant.name, recipientPhone: null }} />
-              {errors.maskPreset ? <p role="alert" className="mt-2 text-base md:text-sm text-danger">{errors.maskPreset}</p> : null}
+              {errors.maskPreset ? <div className="mt-2"><FormAlert>{errors.maskPreset}</FormAlert></div> : null}
             </div>
             </>
           ) : (
             <PartyPicker kind="senders" value={sender} onPick={pickSender} onCreateNew={(q) => openNewSender(q)} />
           )}
-          {errors.senderId ? <p role="alert" className="mt-2 text-base md:text-sm text-danger">{errors.senderId}</p> : null}
+          {errors.senderId ? <div className="mt-2"><FormAlert>{errors.senderId}</FormAlert></div> : null}
           <ContactDialog
             open={addingSender}
             onOpenChange={(o) => {

@@ -119,7 +119,7 @@ export function OwnerDashboard() {
               { key: "penerima", header: "Penerima", cell: (r) => r.recipient ?? "—", wide: true, wrap: true },
               { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => rp(r.due) },
               { key: "bayar", header: "Pembayaran", cell: (r) => <PaymentBadge payment={r.payment} method={r.method} /> },
-              { key: "status", header: "Status", cell: (r) => <StatusBadge tone={statusTone(r.status)}>{statusLabel(r.status)}</StatusBadge> },
+              { key: "status", header: "Status", wrap: true, cell: (r) => <StatusBadge tone={statusTone(r.status)} className="h-auto max-w-44 py-0.5 text-left leading-snug whitespace-normal">{statusLabel(r.status)}</StatusBadge> },
             ]}
             mobile={(r) => (
               <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="flex flex-col gap-1.5 text-sm">

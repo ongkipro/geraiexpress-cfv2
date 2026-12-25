@@ -1,17 +1,14 @@
-import { Link, useNavigate, useSearch } from "@tanstack/react-router"
-import { MapPinnedIcon, PrinterIcon } from "lucide-react"
+import { useNavigate, useSearch } from "@tanstack/react-router"
+import { MapPinnedIcon } from "lucide-react"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { toast } from "sonner"
-import { CourierLogo } from "../../components/admin/courier-logo"
-import { CheckboxField, KeyValueList, KeyValueRow, Panel, StickyActionBar } from "../../components/admin/page"
+import { Panel, StickyActionBar } from "../../components/admin/page"
 import { AreaPicker } from "../../components/area-picker"
-import { BalanceAdvice } from "../../components/balance-advice"
 import { PresetPicker, type MaskPreset } from "../../components/masking/preset-picker"
 import { Button } from "../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
 import { Textarea } from "../../components/ui/textarea"
-import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { useIsMobile, useIsTablet } from "../../hooks/use-mobile"
 import { api, ApiError } from "../../lib/api"
 import { usePosConfig } from "../../lib/pos-config"
@@ -20,11 +17,12 @@ import { PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import type { Contact } from "../kiriman/detail"
 import { CustomerDisplayButton, useCustomerDisplay, type DisplayInput } from "./display-dialog"
-import { SummaryCheck, IssuedPanel, KasirProgress } from "./issued-panel"
+import { IssuedPanel, KasirProgress } from "./issued-panel"
 import { PartyStep, RecentInv } from "./party-step"
 import { PickupChip } from "./pickup-chip"
 import { CourierResults, PackageFields, StepTitle, rp, useQuoteForm, type Mode, type QuoteCard, type QuoteInitial, type QuoteRequest } from "./quote-panel"
 import { ScanBox } from "./scan-box"
+import { SummaryPanel } from "./summary-panel"
 import { type Claim, type Method, type Recipient, type Cause, type Issued, type Cash, newKey, amountsOf, NO_BOOKING } from "./types"
 
 export function KasirPage() {
@@ -493,125 +491,38 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
         </div>
 
         {/* Right column: sticky live summary, payment & checkout */}
-        <aside className="flex min-w-0 flex-col gap-4 lg:sticky lg:top-20">
-          <Panel className="flex flex-col gap-4 lg:max-h-[calc(100dvh-6rem)] lg:overflow-y-auto" aria-labelledby="ringkasan-judul">
-            <StepTitle n={5} id="ringkasan-judul" title="Ringkasan & Pembayaran" done={!!card && ack} action={frozen ? <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-600 tabular-nums">INV {frozen.slug.toUpperCase()}</span> : null} />
-
-            {/* Compact live checklist so operator immediately sees what is filled */}
-            {/* Desk only: on phones steps 1–3 sit right above, so the checklist would repeat them. */}
-            <ul className="hidden flex-col gap-1.5 rounded-lg border border-slate-200/80 bg-slate-50/70 px-3 py-2.5 text-xs lg:flex">
-              <SummaryCheck
-                done={!!sender}
-                label="Pengirim"
-                value={sender ? (sender.display_brand_name ?? sender.true_name ?? "Terpilih") : "Belum dipilih"}
-              />
-              <SummaryCheck
-                done={!!recipient}
-                label="Penerima"
-                value={recipient ? `${recipient.name ?? "Terpilih"}${recipient.subdistrict_name ? ` · ${recipient.subdistrict_name}` : ""}` : form.areaLabel ? `Cek tarif · ${form.areaLabel}` : "Belum dipilih"}
-              />
-              <SummaryCheck
-                done={!!content.trim()}
-                label="Paket"
-                value={`${(f.gram / 1000).toLocaleString("id-ID")} kg${content.trim() ? ` · ${content.trim()}` : " · isi belum diisi"}`}
-              />
-            </ul>
-
-            {card && sel ? (
-              <div className="flex flex-col gap-4">
-                <div className="flex items-start gap-3 rounded-lg border border-slate-200/80 bg-white p-2.5">
-                  <CourierLogo code={card.courierCode ?? card.serviceCode} name={card.courierName || card.name} decorative />
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="block truncate text-sm font-semibold text-slate-900">{card.name}</span>
-                    {form.areaLabel ? (
-                      <span className="block truncate text-xs text-muted-foreground">ke {form.areaLabel}</span>
-                    ) : null}
-                    <span className="block text-xs font-medium text-slate-700 tabular-nums">
-                      Berat tagih {(card.billedWeightGram / 1000).toLocaleString("id-ID")} kg{card.eta ? ` · ${card.eta}` : ""}
-                    </span>
-                  </span>
-                </div>
-
-                <KeyValueList className="flex flex-col gap-1.5 text-sm tabular-nums">
-                  <KeyValueRow label="Ongkir publish" className="gap-3 py-0" labelClassName="text-sm" valueClassName="text-slate-800">{rp(card.publishShippingIdr)}</KeyValueRow>
-                  {sel.req.packingIdr ? <KeyValueRow label="Packing" className="gap-3 py-0" labelClassName="text-sm" valueClassName="text-slate-800">{rp(sel.req.packingIdr)}</KeyValueRow> : null}
-                  {sel.req.serviceFeeIdr ? <KeyValueRow label="Biaya layanan loket" className="gap-3 py-0" labelClassName="text-sm" valueClassName="text-slate-800">{rp(sel.req.serviceFeeIdr)}</KeyValueRow> : null}
-                  {cod ? (
-                    <>
-                      <KeyValueRow label="Ditagih kurir ke penerima" className="gap-3 py-0" labelClassName="text-sm" valueClassName="text-slate-800">{rp(card.codCollectionTotalIdr)}</KeyValueRow>
-                      {sel.req.mode !== "dfod" ? <KeyValueRow label="Estimasi cair ke pengirim" className="gap-3 py-0" labelClassName="text-sm" valueClassName="text-slate-800">{rp(card.senderCodPayableIdr)}</KeyValueRow> : null}
-                    </>
-                  ) : null}
-                  {/* DEC-280: the amount to collect is the one brand-blue figure on the counter. */}
-                  <div className="mt-1.5 flex items-baseline justify-between gap-3 rounded-lg bg-brand-tint px-3 py-2.5">
-                    <dt className="text-sm font-semibold text-primary">Bayar di loket</dt>
-                    <dd className="text-2xl font-bold text-primary">{rp(due)}</dd>
-                  </div>
-                </KeyValueList>
-
-                {owner && card.providerNetShippingIdr !== undefined ? (
-                  <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 px-3 py-2.5 text-xs tabular-nums">
-                    <div><dt className="text-muted-foreground">Modal Mengantar</dt><dd className="text-sm font-medium text-slate-800">{rp(card.providerNetShippingIdr)}</dd></div>
-                    <div><dt className="text-muted-foreground">Estimasi laba</dt><dd className="text-sm font-semibold text-safe">{rp(card.estimatedProfitIdr ?? 0)}</dd></div>
-                  </dl>
-                ) : null}
-
-                {cod || sel.req.declaredValueIdr ? null : <p data-goods-value-note className="rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn">Nilai barang belum diisi. Penggantian bila hilang bisa ditolak atau tidak sesuai.</p>}
-
-                {cod ? null : <BalanceAdvice key={`${sig}:${offer?.serviceCode ?? ""}`} owner={owner} sufficient={offer?.balanceSufficient} balance={f.data?.balance} debitIdr={offer?.providerNetShippingIdr} />}
-
-                <fieldset disabled={pending} className="m-0 flex min-w-0 flex-col gap-3.5 border-t border-slate-100 p-0 pt-3.5">
-                  {alreadyPaid ? (
-                    <p role="status" className="rounded-lg border border-safe/30 bg-safe-bg px-3 py-2 text-sm font-medium text-safe">Pembayaran sudah tercatat lunas di INV {frozen!.slug.toUpperCase()}. Tekan tombol di bawah untuk menerbitkan resi.</p>
-                  ) : due > 0 ? (
-                    <div className="flex flex-col gap-2.5">
-                      <span className="text-xs font-medium text-slate-700">Cara bayar</span>
-                      <ToggleGroup value={[method]} onValueChange={(v) => v[0] && setMethod(v[0] as Method)} variant="outline" aria-label="Cara bayar" className="grid w-full grid-cols-2 gap-1.5">
-                        <ToggleGroupItem value="qris" className="w-full">QRIS gerai</ToggleGroupItem>
-                        <ToggleGroupItem value="tunai" className="w-full">Tunai</ToggleGroupItem>
-                        <ToggleGroupItem value="transfer" className="w-full">Transfer</ToggleGroupItem>
-                        <ToggleGroupItem value="later" className="w-full">Bayar nanti</ToggleGroupItem>
-                      </ToggleGroup>
-                      {method === "tunai" ? (
-                        <Field data-invalid={errors.cashReceivedIdr ? true : undefined}>
-                          <FieldLabel htmlFor="uang">Uang diterima</FieldLabel>
-                          <Input id="uang" inputMode="numeric" value={cash} onChange={(e) => setCash(e.target.value.replace(/\D/g, "") ? Number(e.target.value.replace(/\D/g, "")).toLocaleString("id-ID") : "")} className="tabular-nums" />
-                          <div className="flex flex-wrap gap-1.5">
-                            {[due, Math.ceil(due / 10000) * 10000, Math.ceil(due / 50000) * 50000, 100000].filter((v, i, a) => v >= due && a.indexOf(v) === i).slice(0, 3).map((v) => (
-                              <button key={v} type="button" onClick={() => setCash(v.toLocaleString("id-ID"))} className="h-11 rounded-md border border-slate-200 bg-white px-2.5 text-sm text-slate-600 tabular-nums hover:bg-slate-50 md:h-9 md:text-xs">
-                                {v === due ? "Uang pas" : rp(v)}
-                              </button>
-                            ))}
-                          </div>
-                          {cashNum >= due ? <p className="text-sm font-medium text-safe tabular-nums">Kembalian {rp(cashNum - due)}</p> : <p className="text-xs text-muted-foreground">Masukkan uang diterima atau tekan Uang pas untuk melanjutkan.</p>}
-                          {errors.cashReceivedIdr ? <FieldError>{errors.cashReceivedIdr}</FieldError> : null}
-                        </Field>
-                      ) : null}
-                      {method === "qris" || method === "transfer" ? <p className="text-xs text-muted-foreground">Pastikan dana sudah masuk ke rekening/QRIS gerai sebelum menandai lunas.</p> : null}
-                    </div>
-                  ) : (
-                    <p className="text-sm text-muted-foreground">Tidak ada yang dibayar di loket.</p>
-                  )}
-                  <CheckboxField checked={ack} onCheckedChange={setAck}>
-                    Isi paket bukan barang terlarang atau berbahaya
-                  </CheckboxField>
-                  {errors.prohibitedAck ? <p role="alert" className="text-xs text-danger">{errors.prohibitedAck}</p> : null}
-                  {frozen ? <p className="text-xs text-muted-foreground tabular-nums">INV {frozen.slug.toUpperCase()}{frozen.paid ? " · pembayaran tercatat" : " · draf"} · <Link to="/kiriman/$slug" params={{ slug: frozen.slug }} className="font-medium text-primary underline-offset-4 hover:underline">Buka halaman kiriman</Link></p> : null}
-                  {locked ? <p role="alert" className="rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn">Ongkir berubah setelah INV {frozen!.slug.toUpperCase()} dibayar atau dipakai kode QR. Lanjutkan di halaman kiriman.</p> : null}
-                  {bar ? null : message}
-                  <Button className="hidden w-full lg:inline-flex" size="lg" onClick={submit} disabled={disabled}>
-                    <PrinterIcon aria-hidden /> {pending ? "Memproses…" : primary}
-                  </Button>
-                </fieldset>
-              </div>
-            ) : (
-              <>
-                {message}
-                <p className="text-sm text-muted-foreground">Cek ongkir lalu pilih ekspedisi. Rincian biaya muncul di sini.</p>
-              </>
-            )}
-          </Panel>
-        </aside>
+        <SummaryPanel
+          card={card}
+          sel={sel}
+          frozen={frozen}
+          sender={sender}
+          recipient={recipient}
+          areaLabel={form.areaLabel}
+          content={content}
+          gram={f.gram}
+          ack={ack}
+          setAck={setAck}
+          cod={cod}
+          due={due}
+          owner={owner}
+          sig={sig}
+          offer={offer}
+          balance={f.data?.balance}
+          pending={pending}
+          alreadyPaid={alreadyPaid}
+          method={method}
+          setMethod={setMethod}
+          cash={cash}
+          setCash={setCash}
+          cashNum={cashNum}
+          errors={errors}
+          locked={locked}
+          bar={bar}
+          message={message}
+          disabled={disabled}
+          primary={primary}
+          submit={submit}
+        />
       </div>
       {card ? (
         <StickyActionBar mode="compact" className="flex-wrap">

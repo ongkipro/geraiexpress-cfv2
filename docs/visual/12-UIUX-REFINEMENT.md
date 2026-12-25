@@ -214,3 +214,18 @@ Round 6 converges repeated UI patterns across both `app.` and `owner.` onto the 
   - `apps/web-app/src/routes/keuangan/page.tsx` (`730 → 143` lines) → `keuangan/{types,owed-list,mutations,profits,activity,discrepancies}`
   - `apps/web-owner/src/routes/tarif/index.tsx` (`827 → 61` lines) → `tarif/{types,gerai-list,policy,policy-dialogs}`
 - **Copy & naming invariants:** Verified zero stray user-facing `"mini-site"` labels remain (`Situs Gerai` everywhere), zero `"Mengantar PDF"` references, and zero changed product sentences.
+
+---
+
+## 12. Round 7 — Remaining Splits & Surface Polish
+
+Date: 2026-12-25 · Branch: `task-1225-uiux9` (base `68d5f538` on `int-1225`)
+
+- **Pure section splits (zero behavior change):**
+  - `pengaturan/mengantar/page.tsx` (`1,006 → 683`) → `{types,status-widgets}`
+  - `kiriman/index/page.tsx` (`645 → 455`) → `{types,cells}`
+  - `kontak/detail.tsx` (`640 → 327`, `router.tsx` untouched) → `detail/{types,history,unarchive-panel}`
+  - `kasir/index.tsx` (`627 → 538`) → `summary-panel`
+  - `kiriman/massal/batch.tsx` (`474 → 87`) → `{batch-rows,batch-actions}`
+- **Surface polish:** Paket Massal (`PresetPicker` divider + `FormAlert`, editing-row tint, framed inline `FixRow`, `EmptyState` in `FixList`, phone `min-h-11` `INV` link, warn-bordered `SectionCard` for `LeftOutList`), Kontak `Pulihkan` (warn banner, `ArchiveRestoreIcon`, full-width phone CTA), `owner.` Tarif 768 single-row chips (`lg:flex-row`), `Beranda` 768 status wrapping (zero table overflow), and Mengantar `menunggu saldo` phone `min-h-11` link.
+- **Verification:** 30 `shots-7/after/` captures (`390`/`768`/`1280`) with repaired Beranda, Tarif, and `/masking` mocks show `Page overflow: 0`, `Table overflow: 0`, and `pageErrors: 0`.

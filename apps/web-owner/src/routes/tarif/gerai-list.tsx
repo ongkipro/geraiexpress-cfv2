@@ -96,8 +96,8 @@ export function GeraiList() {
       </div>
 
       <SectionCard icon={PercentIcon} title="Ringkasan Diskon per Gerai" description="Klik Atur Diskon untuk melihat perbandingan Master Mengantar, Margin Platform, dan Diskon Gerai per layanan." flush>
-        <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 md:flex-row md:items-center md:justify-between md:px-5">
-          <div className="relative w-full md:max-w-xs">
+        <div className="flex flex-col gap-3 border-b border-slate-100 px-4 py-3 lg:flex-row lg:items-center lg:justify-between lg:px-5">
+          <div className="relative w-full lg:max-w-xs">
             <SearchIcon aria-hidden className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
             <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Cari nama atau slug gerai…" className="pl-9" aria-label="Cari gerai" />
           </div>
