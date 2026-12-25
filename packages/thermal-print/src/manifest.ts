@@ -39,7 +39,7 @@ function header(p: PdfPage, d: ManifestData, page: number, pages: number): numbe
   if (d.outlet.address) p.text(M, M + 16.5, 8, d.outlet.address.slice(0, 110))
   if (d.outlet.phone) p.text(M, M + 21, 8, `WA ${d.outlet.phone}`)
   p.text(W - M, M + 12, 8, d.handedOverAt ?? `Dicetak ${d.printedAt} · sebelum serah terima`, { align: "right" })
-  p.text(W - M, M + 16.5, 8, `Manifest ${d.batchId.slice(0, 8).toUpperCase()} · hal. ${page}/${pages}`, { align: "right" })
+  p.text(W - M, M + 16.5, 8, `No. ${d.batchId.slice(0, 8).toUpperCase()} · hal. ${page}/${pages}`, { align: "right" })
   drawBarcode(p, d.batchId.slice(0, 8).toUpperCase(), W - M - 60, M + 18, 60, 6)
   const y = M + 30
   p.rect(M, y, W - 2 * M, 0.4)
@@ -57,7 +57,7 @@ function footer(p: PdfPage, d: ManifestData, y: number): void {
   const total = d.items.reduce((a, i) => a + (i.weightGram ?? 0), 0)
   p.text(M, y + 6, 9, `Total ${d.items.length} paket · ${(total / 1000).toLocaleString("id-ID", { maximumFractionDigits: 2 })} kg`, { font: "B" })
   if (d.mode === "dropped_at_branch") {
-    p.text(M, y + 12, 9, "Diantar sendiri oleh gerai ke cabang ekspedisi.")
+    p.text(M, y + 12, 9, "Diantar sendiri oleh gerai ke agen ekspedisi.")
     return
   }
   const by = y + 14

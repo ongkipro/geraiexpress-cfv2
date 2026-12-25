@@ -89,7 +89,7 @@ describe("per-role DTOs on the wire", () => {
       st.storage.sql.exec("UPDATE shipments SET reconciled_provider_cod_credit_idr = 141000, reconciled_extra_adjustment_idr = 4000 WHERE slug = ?", s)
       st.storage.sql.exec("INSERT INTO finance_discrepancies (id, kind, invoice_id, shipment_slug, expected_idr, actual_idr, detail, created_at) VALUES ('d-sweep', 'adjustment', 'inv-sweep', ?, NULL, -4000, 'penyesuaian', 1)", s)
     })
-    const paths = ["/workspace", "/dashboard", "/shipments", `/shipments/${s}`, "/shift", "/shifts", "/bulk", "/print/list?status=semua", `/track?q=${s}`, "/contacts/senders", "/contacts/recipients", "/notifications", "/masking", "/exceptions?bucket=selisih_berat", "/returns", "/pickup"]
+    const paths = ["/workspace", "/dashboard", "/shipments", `/shipments/${s}`, "/shift", "/shifts", "/bulk", "/print/list?status=semua", `/track?q=${s}`, "/contacts/senders", "/contacts/recipients", "/notifications", "/masking", "/exceptions?bucket=selisih_berat", "/returns", "/pickup", "/pickup/history"]
     for (const p of paths) {
       const r = await appGet(p, k.cookie)
       expect(r.status, p).toBe(200)

@@ -1,8 +1,9 @@
 // Pickup manifests (`Surat Jalan`, TASK-403, spec 04 §1, spec 01 §2.4). One open batch per courier; scan guard blocks a
 // wrong courier, a cancelled INV, an INV without AWB (unpaid hold) or one already handed over; a counter-unpaid INV
-// only warns. Handover needs driver fields and a signature/photo, and records custody `handed_to_courier` per INV.
+// only warns, and one the courier already scanned himself (`in_transit`) still belongs on the Surat Jalan. Handover needs driver fields and a signature/photo, and records custody `handed_to_courier` per INV.
 import { normalizeSlug } from "@gx/domain/slug"
 import { normalizePhone08 } from "@gx/domain/contacts"
+import { pickupCutoff, type PickupCutoff } from "@gx/domain/pickup"
 import { recordCustody } from "../status"
 import { noResi } from "../dispatch/cause"
 
@@ -24,27 +25,45 @@ export type BatchRow = {
   created_at: number
 }
 
-export type QueueGroup = { courier_code: string; ready: number; weight_gram: number; vehicle: "Motor" | "Mobil"; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null }
+export type QueueGroup = { courier_code: string; ready: number; weight_gram: number; vehicle: "Motor" | "Mobil"; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null; pickup_cutoff: PickupCutoff | null }
+
+/** The Mengantar pickup slot shipment `s` was booked on; `NULL` for drop-off or a slot no longer stored. */
+const SLOT_AT = `(SELECT t.starts_at FROM dispatch_journal j JOIN pickup_time_slots t ON t.time_id = json_extract(j.request_json, '$.pickup.time_id')
+                   WHERE j.slug = s.slug AND j.op = 'create_order' AND j.state = 'done' ORDER BY j.created_at DESC LIMIT 1)`
+const WAITING = "s.dispatch_state = 'issued' AND s.status = 'ready_for_pickup' AND s.custody_stage = 'none'"
+/**
+ * What may be on a Surat Jalan: still ours on paper, waiting or already scanned by the courier's own device, whose
+ * `in_transit` can arrive before the driver signs here. Cancelled, delivered, returned and lost never qualify.
+ */
+const HANDOVER_STATUSES = ["ready_for_pickup", "in_transit"]
 
 /**
  * `Pickup & Manifest` queue: ready INVs grouped by courier with weight, vehicle hint and the open batch. `next_slot_at`
  * is the earliest Mengantar pickup slot those INVs were booked on (the `time_id` sent with create-order); `NULL` for
- * drop-off or when the slot is no longer stored. It is not a courier cut-off: no verified source publishes one.
+ * drop-off or when the slot is no longer stored. `pickup_cutoff` is the courier's published same-day hour
+ * (`@gx/domain/pickup`). A Surat Jalan with scanned parcels stays listed until it is finished, also when none of that
+ * courier's parcels waits any more (`ready` 0): it would be unreachable otherwise.
  */
-export function pickupQueue(sql: SqlStorage): QueueGroup[] {
-  return sql
+export function pickupQueue(sql: SqlStorage, now: number): QueueGroup[] {
+  const slots = sql.exec<{ courier_code: string; issuedAt: number | null; slotAt: number | null }>(`SELECT s.courier_code, s.issued_at AS issuedAt, ${SLOT_AT} AS slotAt FROM shipments s WHERE ${WAITING}`).toArray()
+  const groups = sql
     .exec<{ courier_code: string; ready: number; weight_gram: number; unpaid: number; open_batch: string | null; scanned: number | null; next_slot_at: number | null }>(
       `SELECT s.courier_code, COUNT(*) AS ready, SUM(COALESCE(s.billable_weight_gram, 0)) AS weight_gram, SUM(s.counter_payment_status = 'unpaid') AS unpaid,
               (SELECT id FROM pickup_batches b WHERE b.courier_code = s.courier_code AND b.status = 'open') AS open_batch,
               (SELECT scanned_count FROM pickup_batches b WHERE b.courier_code = s.courier_code AND b.status = 'open') AS scanned,
-              MIN((SELECT t.starts_at FROM dispatch_journal j JOIN pickup_time_slots t ON t.time_id = json_extract(j.request_json, '$.pickup.time_id')
-                   WHERE j.slug = s.slug AND j.op = 'create_order' AND j.state = 'done' ORDER BY j.created_at DESC LIMIT 1)) AS next_slot_at
-       FROM shipments s WHERE s.dispatch_state = 'issued' AND s.status = 'ready_for_pickup' AND s.custody_stage = 'none'
+              MIN(${SLOT_AT}) AS next_slot_at
+       FROM shipments s WHERE ${WAITING}
        GROUP BY s.courier_code ORDER BY ready DESC`,
     )
     .toArray()
     // Rule of thumb: more than 20 kg or 25 parcels → car.
-    .map((g) => ({ courier_code: g.courier_code, ready: g.ready, weight_gram: g.weight_gram, vehicle: g.weight_gram > 20_000 || g.ready > 25 ? "Mobil" : "Motor", open_batch: g.open_batch, scanned: g.scanned ?? 0, unpaid: g.unpaid, next_slot_at: g.next_slot_at }))
+    .map((g): QueueGroup => ({ courier_code: g.courier_code, ready: g.ready, weight_gram: g.weight_gram, vehicle: g.weight_gram > 20_000 || g.ready > 25 ? "Mobil" : "Motor", open_batch: g.open_batch, scanned: g.scanned ?? 0, unpaid: g.unpaid, next_slot_at: g.next_slot_at, pickup_cutoff: pickupCutoff(g.courier_code, slots.filter((p) => p.courier_code === g.courier_code), now) }))
+  const listed = new Set(groups.map((g) => g.courier_code))
+  const unfinished = sql
+    .exec<{ id: string; courier_code: string; scanned_count: number }>("SELECT id, courier_code, scanned_count FROM pickup_batches WHERE status = 'open' AND scanned_count > 0 ORDER BY created_at")
+    .toArray()
+    .filter((b) => !listed.has(b.courier_code))
+  return [...groups, ...unfinished.map((b): QueueGroup => ({ courier_code: b.courier_code, ready: 0, weight_gram: 0, vehicle: "Motor", open_batch: b.id, scanned: b.scanned_count, unpaid: 0, next_slot_at: null, pickup_cutoff: null }))]
 }
 
 export function readBatch(sql: SqlStorage, id: string): BatchRow | null {
@@ -88,7 +107,7 @@ export function scan(sql: SqlStorage, batchId: string, code: string, actorId: st
   if (s.dispatch_state === "provider_unpaid_hold" || !s.awb_number) return { ok: true, value: { result: "blocked", code: "NO_AWB", message: `${noResi(sql, s.slug)?.message ?? "Resi belum terbit."} Jangan serahkan ke kurir.`, slug: s.slug } }
   if (s.courier_code !== b.courier_code) return { ok: true, value: { result: "blocked", code: "WRONG_COURIER", message: `SALAH KURIR! Paket ini milik ${courierName(s.courier_code)}, bukan ${courierName(b.courier_code)}.`, slug: s.slug } }
   if (s.custody_stage !== "none") return { ok: true, value: { result: "blocked", code: "ALREADY_HANDED", message: "Paket ini sudah diserahkan ke kurir sebelumnya.", slug: s.slug } }
-  if (s.status !== "ready_for_pickup") return { ok: true, value: { result: "blocked", code: "NOT_READY", message: "Paket ini tidak sedang menunggu penjemputan.", slug: s.slug } }
+  if (!HANDOVER_STATUSES.includes(s.status)) return { ok: true, value: { result: "blocked", code: "NOT_READY", message: "Paket ini tidak sedang menunggu penjemputan.", slug: s.slug } }
   const inBatch = sql.exec<{ batch_id: string }>("SELECT batch_id FROM pickup_batch_items WHERE slug = ?", s.slug).toArray()[0]
   if (inBatch && inBatch.batch_id === batchId) return { ok: true, value: { result: "duplicate", slug: s.slug, awb: s.awb_number, warning: null } }
   if (inBatch) return { ok: true, value: { result: "blocked", code: "IN_OTHER_BATCH", message: "Paket ini sudah ada di Surat Jalan lain.", slug: s.slug } }
@@ -108,13 +127,16 @@ export function unscan(sql: SqlStorage, batchId: string, slug: string): { ok: tr
 
 export type BatchView = BatchRow & { items: Array<{ slug: string; awb: string | null; recipient: string | null; weight_gram: number | null; unpaid_warning: number; scanned_at: number }>; missing: Array<{ slug: string; awb: string | null; recipient: string | null }> }
 
+/** `unpaid_warning` is the live payment state while the batch is open, and the state at handover once it is closed. */
 export function batchView(sql: SqlStorage, id: string): BatchView | null {
   const b = readBatch(sql, id)
   if (!b) return null
   const items = sql
     .exec<BatchView["items"][number]>(
-      `SELECT i.slug, s.awb_number AS awb, json_extract(s.true_recipient_json, '$.name') AS recipient, s.billable_weight_gram AS weight_gram, i.unpaid_warning, i.scanned_at
+      `SELECT i.slug, s.awb_number AS awb, json_extract(s.true_recipient_json, '$.name') AS recipient, s.billable_weight_gram AS weight_gram,
+              CASE WHEN ? = 'open' THEN s.counter_payment_status = 'unpaid' ELSE i.unpaid_warning END AS unpaid_warning, i.scanned_at
        FROM pickup_batch_items i JOIN shipments s ON s.slug = i.slug WHERE i.batch_id = ? ORDER BY i.scanned_at`,
+      b.status,
       id,
     )
     .toArray()
@@ -123,7 +145,7 @@ export function batchView(sql: SqlStorage, id: string): BatchView | null {
       ? sql
           .exec<BatchView["missing"][number]>(
             `SELECT s.slug, s.awb_number AS awb, json_extract(s.true_recipient_json, '$.name') AS recipient FROM shipments s
-             WHERE s.courier_code = ? AND s.dispatch_state = 'issued' AND s.status = 'ready_for_pickup' AND s.custody_stage = 'none'
+             WHERE s.courier_code = ? AND ${WAITING}
                AND s.slug NOT IN (SELECT slug FROM pickup_batch_items) ORDER BY s.issued_at`,
             b.courier_code,
           )
@@ -160,11 +182,11 @@ export function handover(
   const bad = sql
     .exec<{ slug: string }>(
       `SELECT i.slug FROM pickup_batch_items i JOIN shipments s ON s.slug = i.slug
-       WHERE i.batch_id = ? AND NOT (s.dispatch_state = 'issued' AND s.status = 'ready_for_pickup' AND s.custody_stage = 'none') LIMIT 3`,
+       WHERE i.batch_id = ? AND NOT (s.dispatch_state = 'issued' AND s.status IN (${HANDOVER_STATUSES.map((x) => `'${x}'`).join(",")}) AND s.custody_stage = 'none') LIMIT 3`,
       batchId,
     )
     .toArray()
-  if (bad.length) return err(409, "ITEM_NOT_READY", `INV ${bad.map((b) => b.slug.toUpperCase()).join(", ")} sudah dibatalkan atau berubah. Keluarkan dari manifest dulu.`)
+  if (bad.length) return err(409, "ITEM_NOT_READY", `INV ${bad.map((b) => b.slug.toUpperCase()).join(", ")} sudah dibatalkan atau statusnya berubah. Tekan Keluarkan di sebelah INV itu, lalu selesaikan Surat Jalan.`)
   sql.exec(
     "UPDATE pickup_batches SET status = ?, driver_name = ?, driver_phone = ?, driver_vehicle_no = ?, signature_r2_key = ?, signed_manifest_photo_r2_key = ?, handed_over_at = ?, handed_over_by = ? WHERE id = ?",
     p.mode,
@@ -177,6 +199,7 @@ export function handover(
     p.actorId,
     batchId,
   )
+  sql.exec("UPDATE pickup_batch_items SET unpaid_warning = (SELECT s.counter_payment_status = 'unpaid' FROM shipments s WHERE s.slug = pickup_batch_items.slug) WHERE batch_id = ?", batchId)
   const slugs = sql.exec<{ slug: string }>("SELECT slug FROM pickup_batch_items WHERE batch_id = ?", batchId).toArray()
   for (const { slug } of slugs) {
     recordCustody(sql, { slug, stage: "handed_to_courier", eventKey: `custody:${batchId}:${slug}` }, now)
@@ -185,6 +208,13 @@ export function handover(
   return { ok: true, value: { handed: slugs.length } }
 }
 
-export function listBatches(sql: SqlStorage, limit = 30): BatchRow[] {
-  return sql.exec<BatchRow>("SELECT * FROM pickup_batches WHERE status != 'open' ORDER BY handed_over_at DESC LIMIT ?", limit).toArray()
+const HISTORY_PAGE = 20
+
+/** Every closed Surat Jalan, newest first; the id breaks ties, so a page never repeats or loses one. */
+export function listBatches(sql: SqlStorage, page: number): { batches: BatchRow[]; page: number; pageSize: number; total: number; totalPages: number } {
+  const total = sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM pickup_batches WHERE status != 'open'").one().c
+  const totalPages = Math.max(1, Math.ceil(total / HISTORY_PAGE))
+  const at = Math.min(page, totalPages)
+  const batches = sql.exec<BatchRow>("SELECT * FROM pickup_batches WHERE status != 'open' ORDER BY handed_over_at DESC, id DESC LIMIT ? OFFSET ?", HISTORY_PAGE, (at - 1) * HISTORY_PAGE).toArray()
+  return { batches, page: at, pageSize: HISTORY_PAGE, total, totalPages }
 }

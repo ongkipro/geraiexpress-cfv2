@@ -38,8 +38,8 @@ import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, type FinanceKind, type FinanceRow, type Paged, type Range } from "./finance/lists"
 import { activityFacts, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
-import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchRow as PickupBatchRow, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
-import { desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, type ReturnError } from "./returns"
+import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
+import { changeCondition as changeReturnCondition, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, returnRecord, type Condition, type ReturnError, type ReturnRecord } from "./returns"
 import { bucketCounts, claimUnfiled, expireClaims, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
@@ -209,6 +209,8 @@ export interface ShipmentDetail {
   sender: SenderRow | null
   recipient: RecipientRow | null
   receipts: Receipt[]
+  /** What Meja Retur recorded for this INV (spec 04 §2); null while it was never received there. */
+  return_intake: ReturnRecord | null
   events: Array<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>
   /** Non-COD draft or balance hold (spec 09 §3.1): Kasir gets the boolean only (projection strips the rest). */
   preflight: BalanceView & { balance_sufficient: boolean | null; estimated_debit_idr: number | null }
@@ -282,13 +284,14 @@ function summaryOf(rows: Array<{ shipment_slug: string | null; dispatch_state: s
 
 export type PickupValue =
   | { kind: "queue"; groups: QueueGroup[] }
-  | { kind: "history"; batches: PickupBatchRow[] }
+  | ({ kind: "history" } & ReturnType<typeof listPickupBatches>)
   | { kind: "batch"; batch: BatchView }
   | { kind: "scan"; scan: ScanResult; batch: BatchView }
 
 export type ReturnsValue =
   | ({ kind: "desk" } & ReturnType<typeof returnDesk>)
   | { kind: "intake"; slug: string; conflict: boolean; sender: { name: string; phone: string; brand: string | null } | null; awb: string | null }
+  | { kind: "condition"; slug: string; condition: Condition }
   | { kind: "code"; code: string }
   | { kind: "handback"; method: "code" | "id_override" }
 
@@ -1320,6 +1323,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         sender: hidden ? null : s.sender_contact_id ? readSender(sql, String(s.sender_contact_id)) : null,
         recipient: s.recipient_contact_id ? readRecipient(sql, String(s.recipient_contact_id)) : null,
         receipts: receiptsFor(sql, slug),
+        return_intake: returnRecord(sql, slug),
         preflight,
         ...causeFields(sql, slug),
         events: sql.exec<{ source: string; raw_category: string | null; mapped_status: string | null; status_text: string | null; event_at: number; event_at_text: string | null }>("SELECT source, raw_category, mapped_status, status_text, event_at, event_at_text FROM shipment_events WHERE slug = ? ORDER BY event_at DESC, recorded_at DESC LIMIT 50", slug).toArray(),
@@ -3148,8 +3152,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
     op:
-      | { op: "desk" }
+      | { op: "desk"; page?: number; pageSize?: number }
       | { op: "intake"; code: string; condition: unknown; photoId: string | null; note: unknown }
+      | { op: "condition"; slug: string; condition: unknown; photoId: string | null; note: unknown }
       | { op: "code"; slug: string }
       | { op: "handback"; slug: string; code?: unknown; override?: { reason: unknown } },
   ): Promise<{ ok: true; value: ReturnsValue } | { ok: false; refused?: VaultRefusal; error?: ReturnError }> {
@@ -3157,9 +3162,21 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
     const now = Date.now()
-    if (op.op === "desk") return { ok: true, value: { kind: "desk", ...returnDesk(sql, now) } }
+    if (op.op === "desk") return { ok: true, value: { kind: "desk", ...returnDesk(sql, now, op.page, op.pageSize) } }
+    const photoOf = (id: string | null) => (id && /^[0-9a-f-]{36}$/.test(id) ? (sql.exec<{ r2_key: string }>("SELECT r2_key FROM media_objects WHERE id = ? AND purpose IN ('return_photo','evidence')", id).toArray()[0]?.r2_key ?? null) : null)
+    if (op.op === "condition") {
+      return this.ctx.storage.transactionSync((): { ok: true; value: ReturnsValue } | { ok: false; error: ReturnError } => {
+        const r = changeReturnCondition(sql, { slug: op.slug, condition: op.condition, photoKey: photoOf(op.photoId), note: op.note })
+        if (!r.ok) return r
+        this.audit(tenantId, now, "user", actor.userId, "return.condition_changed", r.value)
+        // Newly damaged asks for a claim, as at intake; back to Baik may leave nothing to claim.
+        if (r.value.from === "baik" && r.value.to !== "baik" && claimUnfiled(sql, op.slug)) raiseWaiting(sql, tenantId, "claim_waiting", now)
+        else settleWaiting(sql, "claim_waiting")
+        return { ok: true, value: { kind: "condition", slug: op.slug, condition: r.value.to } }
+      })
+    }
     if (op.op === "intake") {
-      const photo = op.photoId && /^[0-9a-f-]{36}$/.test(op.photoId) ? (sql.exec<{ r2_key: string }>("SELECT r2_key FROM media_objects WHERE id = ? AND purpose IN ('return_photo','evidence')", op.photoId).toArray()[0]?.r2_key ?? null) : null
+      const photo = photoOf(op.photoId)
       const { r, refusedCodBy } = this.ctx.storage.transactionSync(() => {
         const before = findForIntake(sql, op.code)
         const r = returnIntake(sql, tenantId, { code: op.code, condition: op.condition, photoKey: photo, note: op.note, actorId: actor.userId }, now)
@@ -3196,6 +3213,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: { kind: "handback", method: r.value.method } }
   }
 
+  /** Storage key of the photo taken at Meja Retur, for the Worker to stream; it never leaves the Worker. */
+  async returnPhotoKey(tenantId: string, slug: string): Promise<VaultResult<string | null>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: this.ctx.storage.sql.exec<{ k: string | null }>("SELECT photo_r2_key AS k FROM return_intakes WHERE slug = ?", slug).toArray()[0]?.k ?? null }
+  }
+
   // ---- Pickup manifests / Surat Jalan (TASK-403) ------------------------------------------------------------------
 
   async pickupOp(
@@ -3208,7 +3232,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       | { op: "scan"; batchId: string; code: string }
       | { op: "unscan"; batchId: string; slug: string }
       | { op: "handover"; batchId: string; driverName: unknown; driverPhone: unknown; vehicleNo: unknown; signatureId: string | null; photoId: string | null; mode: "handed_over" | "dropped_at_branch" }
-      | { op: "history" },
+      | { op: "history"; page: number },
   ): Promise<{ ok: true; value: PickupValue } | { ok: false; refused?: VaultRefusal; error?: PickupError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
@@ -3218,9 +3242,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return this.ctx.storage.transactionSync((): { ok: true; value: PickupValue } | { ok: false; error: PickupError } => {
       switch (op.op) {
         case "queue":
-          return { ok: true, value: { kind: "queue", groups: pickupQueue(sql) } }
+          return { ok: true, value: { kind: "queue", groups: pickupQueue(sql, now) } }
         case "history":
-          return { ok: true, value: { kind: "history", batches: listPickupBatches(sql) } }
+          return { ok: true, value: { kind: "history", ...listPickupBatches(sql, op.page) } }
         case "open": {
           const exists = sql.exec("SELECT 1 FROM shipments WHERE courier_code = ? LIMIT 1", op.courier).toArray().length
           if (!exists) return { ok: false, error: { status: 404, code: "COURIER_NOT_FOUND", message: "Belum ada kiriman untuk ekspedisi ini." } }
@@ -3899,7 +3923,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
 
   /**
    * Label data for issued INVs and a print record: the first print sets `first_printed_at`; any later print needs a
-   * reason (audited). Shipments without an AWB (unpaid hold, draft, cancelled) are refused per slug.
+   * reason (audited). Shipments without an AWB (unpaid hold, draft, cancelled) are refused per slug, and so is an issued one
+   * the courier cancelled: no courier accepts that parcel. Its paid proof stays printable.
    * `proof`: data for the sender's stub/receipt only (visual 05 §4). It needs a paid INV, is never counted
    * as a print and asks no reason; a recorded one leaves an audit row with the actor and the INV.
    */
@@ -3928,6 +3953,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
           out.push({ slug, code: "NO_AWB", message: noResi(sql, slug)?.message ?? (s.dispatch_state === "cancelled" ? "Kiriman ini sudah dibatalkan." : "Label hanya bisa dicetak setelah resi terbit.") })
           continue
         }
+        if (!p.proof && s.provider_status === "cancelled") {
+          out.push({ slug, code: "CANCELLED", message: "Kiriman sudah dibatalkan, resi tidak bisa dicetak." })
+          continue
+        }
         if (p.proof && s.counter_payment_status !== "paid") {
           out.push({ slug, code: "PROOF_NOT_PAID", message: "Bukti bayar hanya bisa dicetak setelah kiriman ditandai lunas." })
           continue
@@ -3950,7 +3979,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   }
 
   /**
-   * INVs for `Cetak Resi Massal`: issued, newest first, at most 200 listed; `total` counts every match so the page can
+   * INVs for `Cetak Resi Massal`: issued and not cancelled by the courier, newest first, at most 200 listed; `total` counts every match so the page can
    * say when the list is cut. `pick` (the Kiriman bulk bar) are INVs asked for by name: first, outside filters and cap.
    */
   async printableList(
@@ -3960,7 +3989,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
-    const ready = "dispatch_state = 'issued' AND awb_number IS NOT NULL"
+    const ready = "dispatch_state = 'issued' AND awb_number IS NOT NULL AND COALESCE(provider_status, '') != 'cancelled'"
     const where = [ready]
     const params: SqlStorageValue[] = []
     if (f.status !== "semua") where.push(f.status === "belum" ? "print_count = 0" : "print_count > 0")

@@ -126,7 +126,7 @@ export function voidPayment(
   if (s.counter_payment_status !== "paid") return err(409, "NOT_PAID", "Kiriman ini belum lunas.")
   const paid = sql.exec<Receipt & Record<string, SqlStorageValue>>("SELECT * FROM counter_receipts WHERE shipment_slug = ? AND event = 'mark_paid' AND id NOT IN (SELECT voids_receipt_id FROM counter_receipts WHERE voids_receipt_id IS NOT NULL) ORDER BY created_at DESC LIMIT 1", p.slug).toArray()[0]
   if (!paid) return err(409, "NOT_PAID", "Kiriman ini belum lunas.")
-  if (p.role === "cashier" && (!p.shiftId || paid.shift_id !== p.shiftId)) return err(403, "OWNER_REQUIRED", "Pembatalan pembayaran dari shift lain hanya bisa dilakukan pemilik gerai.")
+  if (p.role === "cashier" && (!p.shiftId || paid.shift_id !== p.shiftId)) return err(403, "OWNER_REQUIRED", "Hanya pemilik gerai yang bisa membatalkan pembayaran ini. Minta pemilik membuka INV ini lalu menekan Batalkan Pembayaran.")
   const id = crypto.randomUUID()
   sql.exec(
     `INSERT INTO counter_receipts (id, tenant_id, shipment_slug, event, direction, amount_idr, method, shift_id, actor_user_id, reason, voids_receipt_id, idempotency_key, created_at)

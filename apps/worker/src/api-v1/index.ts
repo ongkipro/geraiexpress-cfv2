@@ -515,7 +515,7 @@ export const ROUTES: Route[] = [
     scope: "tracking:read",
     summary: "Meja Retur: paket retur di gerai, sudah diambil (7 hari), dan dalam perjalanan kembali",
     handler: async (c) => {
-      const r = await vaultFor(c.env, c.key.tenantId).returnsOp(c.key.tenantId, { userId: c.actor, role: "cashier" }, { op: "desk" })
+      const r = await vaultFor(c.env, c.key.tenantId).returnsOp(c.key.tenantId, { userId: c.actor, role: "cashier" }, { op: "desk", pageSize: 50 })
       if (!r.ok) return vaultErr(r)
       if (r.value.kind !== "desk") return vaultErr({})
       const row = (x: { slug: string; awb_number: string | null; courier_code: string; status: string; condition?: string | null; intake_at?: number | null; storage_deadline_at?: number | null; handback_at?: number | null }) => ({ slug: x.slug, awb: x.awb_number, courier: x.courier_code, status: x.status, condition: x.condition ?? null, intake_at: x.intake_at ?? null, storage_deadline_at: x.storage_deadline_at ?? null, handback_at: x.handback_at ?? null })

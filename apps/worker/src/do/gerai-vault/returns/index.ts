@@ -1,6 +1,6 @@
 // Meja Retur (TASK-404, spec 04 §2, ADR-0005, DEC-206). Intake records condition + photo and custody `rts_at_gerai`;
 // the true sender is revealed with an audit row; a 4-digit `Kode Ambil` is shown once to the counter for the WhatsApp
-// message and stored only as a salted SHA-256; handback by code (5 wrong → 15 min lock) or owner ID override with a
+// message and stored only as a salted SHA-256; the condition can be corrected until handback; handback by code (5 wrong → 15 min lock) or owner ID override with a
 // reason records custody `rts_returned_to_sender`. Contradicting provider data surfaces as `Status Bertentangan`.
 import { normalizeSlug } from "@gx/domain/slug"
 import { SENDER_COLUMNS } from "../listing"
@@ -61,18 +61,23 @@ export function findForIntake(sql: SqlStorage, code: string): ShipRow | null {
   )
 }
 
+const conditionOf = (v: unknown): Condition | null => CONDITIONS.find((c) => c === v) ?? null
+const noteOf = (v: unknown): string | null => (typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, 200) || null : null)
+const INVALID_CONDITION = err(422, "INVALID_CONDITION", "Pilih kondisi paket.", { condition: "Pilih kondisi paket." })
+const PHOTO_REQUIRED = err(422, "PHOTO_REQUIRED", "Foto paket wajib untuk paket rusak atau terbuka.", { photo: "Ambil foto paket." })
+
 /** Step 1: intake. Allowed only for a parcel that left the outlet (custody handed or provider in transit/return). */
 export function intake(sql: SqlStorage, tenantId: string, p: { code: string; condition: unknown; photoKey: string | null; note: unknown; actorId: string }, now: number): { ok: true; value: { slug: string; conflict: boolean } } | { ok: false; error: ReturnError } {
   const s = findForIntake(sql, p.code)
   if (!s) return err(404, "NOT_FOUND", "Paket ini tidak terdaftar di gerai ini.")
   if (!s.awb_number || (s.custody_stage === "none" && (!s.provider_status || s.provider_status === "ready_for_pickup"))) return err(409, "NOT_SENT", "Kiriman ini belum pernah diserahkan ke kurir; tidak bisa diterima sebagai retur.")
   if (s.custody_stage === "rts_returned_to_sender" || s.custody_stage === "cancelled_local") return err(409, "CLOSED", "Kiriman ini sudah selesai; tidak bisa diterima sebagai retur.")
-  const condition = (CONDITIONS as readonly string[]).includes(String(p.condition)) ? (p.condition as Condition) : null
-  if (!condition) return err(422, "INVALID_CONDITION", "Pilih kondisi paket.", { condition: "Pilih kondisi paket." })
-  if ((condition === "penyok_rusak" || condition === "terbuka") && !p.photoKey) return err(422, "PHOTO_REQUIRED", "Foto paket wajib untuk paket rusak atau terbuka.", { photo: "Ambil foto paket." })
+  const condition = conditionOf(p.condition)
+  if (!condition) return INVALID_CONDITION
+  if (condition !== "baik" && !p.photoKey) return PHOTO_REQUIRED
   const prior = sql.exec<{ slug: string }>("SELECT slug FROM return_intakes WHERE slug = ?", s.slug).toArray()[0]
   if (prior) return err(409, "ALREADY_INTAKEN", "Paket retur ini sudah diterima sebelumnya.")
-  const note = typeof p.note === "string" ? p.note.replace(/\s+/g, " ").trim().slice(0, 200) || null : null
+  const note = noteOf(p.note)
   sql.exec(
     `INSERT INTO return_intakes (slug, tenant_id, condition, photo_r2_key, note, intake_by, intake_at, storage_deadline_at, claim_offered) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     s.slug,
@@ -89,6 +94,35 @@ export function intake(sql: SqlStorage, tenantId: string, p: { code: string; con
   // Provider says delivered/lost while the parcel is physically here → `Status Bertentangan` (spec 01 §3).
   const conflict = sql.exec<{ c: number | null }>("SELECT CASE WHEN conflict_resolved_at IS NULL THEN provider_status_conflict_at END AS c FROM shipments WHERE slug = ?", s.slug).one().c !== null
   return { ok: true, value: { slug: s.slug, conflict } }
+}
+
+/**
+ * Corrects condition, note or photo while the parcel is at the gerai. A photo already on the intake is enough for a
+ * damaged one. `Baik` is refused once a claim exists: a local one, or a `damaged` ticket at Mengantar.
+ */
+export function changeCondition(sql: SqlStorage, p: { slug: string; condition: unknown; photoKey: string | null; note: unknown }): { ok: true; value: { slug: string; from: Condition; to: Condition } } | { ok: false; error: ReturnError } {
+  const r = sql.exec<{ condition: Condition; photo_r2_key: string | null; note: string | null; handback_at: number | null; custody_stage: string }>("SELECT r.condition, r.photo_r2_key, r.note, r.handback_at, s.custody_stage FROM return_intakes r JOIN shipments s ON s.slug = r.slug WHERE r.slug = ?", p.slug).toArray()[0]
+  if (!r) return err(404, "NOT_INTAKEN", "Paket ini belum diterima di Meja Retur.")
+  if (r.handback_at !== null || r.custody_stage !== "rts_at_gerai") return err(409, "ALREADY_RETURNED", "Paket ini sudah diserahkan ke pengirim.")
+  const condition = conditionOf(p.condition)
+  if (!condition) return INVALID_CONDITION
+  const photo = p.photoKey ?? r.photo_r2_key
+  if (condition !== "baik" && !photo) return PHOTO_REQUIRED
+  if (condition === "baik" && r.condition !== "baik") {
+    const claimed = sql.exec("SELECT 1 FROM shipment_claims WHERE shipment_slug = ?1 UNION ALL SELECT 1 FROM mengantar_tickets WHERE shipment_slug = ?1 AND type = 'damaged' LIMIT 1", p.slug).toArray().length > 0
+    if (claimed) return err(409, "CLAIM_EXISTS", "Klaim untuk kiriman ini sudah dibuat, jadi kondisi tidak bisa diubah menjadi Baik.")
+  }
+  sql.exec("UPDATE return_intakes SET condition = ?, photo_r2_key = ?, note = ?, claim_offered = ? WHERE slug = ?", condition, photo, p.note === undefined ? r.note : noteOf(p.note), condition === "baik" ? 0 : 1, p.slug)
+  return { ok: true, value: { slug: p.slug, from: r.condition, to: condition } }
+}
+
+/** The `Retur` block of the INV detail: what the desk recorded, never a storage key, code hash or salt. */
+export type ReturnRecord = { condition: Condition; note: string | null; intake_at: number; has_photo: boolean; handback_at: number | null; handback_method: string | null; handback_reason: string | null }
+export function returnRecord(sql: SqlStorage, slug: string): ReturnRecord | null {
+  const r = sql.exec<Omit<ReturnRecord, "has_photo"> & { photo: number }>("SELECT condition, note, intake_at, photo_r2_key IS NOT NULL AS photo, handback_at, handback_method, handback_reason FROM return_intakes WHERE slug = ?", slug).toArray()[0]
+  if (!r) return null
+  const { photo, ...rest } = r
+  return { ...rest, has_photo: photo === 1 }
 }
 
 /** Step 2: (re)issue the 4-digit code; the plain code is returned once for the WhatsApp message, never stored. */
@@ -146,8 +180,13 @@ type Parties = { sender: string | null; sender_brand: string | null; recipient: 
 type IncomingRow = { slug: string; awb_number: string | null; courier_code: string; status: string } & Parties
 const PARTIES = `${SENDER_COLUMNS}, json_extract(s.true_recipient_json, '$.name') AS recipient`
 
-/** Meja Retur list: open intakes first (oldest), then recent handbacks (7 days). */
-export function desk(sql: SqlStorage, now: number): { open: DeskRow[]; returned: DeskRow[]; incoming: IncomingRow[] } {
+const INCOMING_PAGE = 20
+
+/**
+ * Meja Retur list: open intakes first (oldest), then recent handbacks (7 days). Returns still under way come one page at
+ * a time, the longest without news first, with their true total.
+ */
+export function desk(sql: SqlStorage, now: number, page = 1, pageSize = INCOMING_PAGE): { open: DeskRow[]; returned: DeskRow[]; incoming: IncomingRow[]; incomingPage: { page: number; pageSize: number; total: number; totalPages: number } } {
   const q = (where: string, ...args: SqlStorageValue[]) =>
     sql
       .exec<Omit<DeskRow, "tickets">>(
@@ -161,14 +200,21 @@ export function desk(sql: SqlStorage, now: number): { open: DeskRow[]; returned:
   const returned = q("r.handback_at >= ? ORDER BY r.handback_at DESC", now - 7 * 86_400_000)
   const tickets = ticketsOf(sql, [...open, ...returned].map((r) => r.slug))
   const withTickets = (r: Omit<DeskRow, "tickets">): DeskRow => ({ ...r, tickets: tickets.get(r.slug) ?? [] })
+  const under = "s.status IN ('rts_in_transit','provider_returned') AND s.slug NOT IN (SELECT slug FROM return_intakes)"
+  const total = sql.exec<{ c: number }>(`SELECT COUNT(*) AS c FROM shipments s WHERE ${under}`).one().c
+  const totalPages = Math.max(1, Math.ceil(total / pageSize))
+  const at = Math.min(page, totalPages)
   return {
     open: open.map(withTickets),
     returned: returned.map(withTickets),
     incoming: sql
       .exec<IncomingRow>(
         `SELECT s.slug, s.awb_number, s.courier_code, s.status, ${PARTIES} FROM shipments s LEFT JOIN sender_contacts c ON c.id = s.sender_contact_id
-         WHERE s.status IN ('rts_in_transit','provider_returned') AND s.slug NOT IN (SELECT slug FROM return_intakes) ORDER BY s.updated_at DESC LIMIT 50`,
+         WHERE ${under} ORDER BY s.last_provider_event_at, s.slug LIMIT ? OFFSET ?`,
+        pageSize,
+        (at - 1) * pageSize,
       )
       .toArray(),
+    incomingPage: { page: at, pageSize, total, totalPages },
   }
 }

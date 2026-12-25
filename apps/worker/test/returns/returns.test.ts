@@ -159,4 +159,101 @@ describe("Meja Retur", () => {
       [cod.slug]: { cod: 1, tickets: [{ ticketId: "TR0000001", type: "rts", status: "Pending" }] },
     })
   })
+  const photoOf = (t: Awaited<ReturnType<typeof checkoutGerai>>) => {
+    const id = crypto.randomUUID()
+    const key = `t/${t.tenantId}/return_photo/${id}`
+    return runInDurableObject(t.vault, (_i, st) => {
+      st.storage.sql.exec("INSERT INTO media_objects (id, tenant_id, purpose, r2_key, content_type, size_bytes, uploaded_by, created_at) VALUES (?, ?, 'return_photo', ?, 'image/jpeg', 10, 'x', ?)", id, t.tenantId, key, Date.now())
+      return { id, key }
+    })
+  }
+  const errorOf = async (r: Response) => ({ status: r.status, ...((await r.json()) as { error: { code: string; message: string } }).error })
+
+  it("DESK-01: the condition can be corrected until handback: photo rule, audit row, claim notice and claim guard", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("returubah")
+    const { slug, awb } = await inReturn(t)
+    const change = (b: Record<string, unknown>, who = t.cookie) => post(`/returns/${slug}/condition`, who, b)
+    expect(await errorOf(await change({ condition: "terbuka" }))).toMatchObject({ status: 404, code: "NOT_INTAKEN" })
+    await post("/returns/intake", t.cookie, { code: awb, condition: "baik", note: "utuh" })
+    expect(await errorOf(await change({ condition: "bagus" }))).toMatchObject({ status: 422, code: "INVALID_CONDITION" })
+    expect(await errorOf(await change({ condition: "penyok_rusak" }))).toMatchObject({ status: 422, code: "PHOTO_REQUIRED" })
+    const row = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ condition: string; note: string | null; photo: string | null; claim: number }>("SELECT condition, note, photo_r2_key AS photo, claim_offered AS claim FROM return_intakes WHERE slug = ?", slug).one())
+    expect(await row()).toEqual({ condition: "baik", note: "utuh", photo: null, claim: 0 })
+    const claimNotice = () => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("SELECT 1 FROM notifications WHERE kind = 'claim_waiting'").toArray().length)
+    expect(await claimNotice()).toBe(0)
+    const photo = await photoOf(t)
+    // A Kasir may correct it, as at intake.
+    const k = await appUser("kasir.kondisi@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    expect((await change({ condition: "penyok_rusak", note: "sudut penyok", photoId: photo.id }, k.cookie)).status).toBe(200)
+    expect(await row()).toEqual({ condition: "penyok_rusak", note: "sudut penyok", photo: photo.key, claim: 1 })
+    expect(await claimNotice()).toBe(1)
+    // Back to Baik before any claim: the notice goes too. The photo taken stays, so no second one is asked for.
+    expect((await change({ condition: "baik", note: "" })).status).toBe(200)
+    expect(await row()).toEqual({ condition: "baik", note: null, photo: photo.key, claim: 0 })
+    expect(await claimNotice()).toBe(0)
+    expect((await change({ condition: "terbuka" })).status).toBe(200)
+    const audits = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ m: string }>("SELECT metadata_json AS m FROM audit_logs WHERE action = 'return.condition_changed' ORDER BY rowid").toArray().map((a) => JSON.parse(a.m) as unknown))
+    expect(audits).toEqual([{ slug, from: "baik", to: "penyok_rusak" }, { slug, from: "penyok_rusak", to: "baik" }, { slug, from: "baik", to: "terbuka" }])
+    // Another gerai cannot reach it.
+    const other = await checkoutGerai("returubahlain")
+    expect((await change({ condition: "terbuka" }, other.cookie)).status).toBe(404)
+    // Once a claim exists it stays claimable; another damaged condition is still allowed.
+    expect((await post(`/shipments/${slug}/claim`, t.cookie, { kind: "rusak" })).status).toBe(200)
+    expect(await errorOf(await change({ condition: "baik" }))).toEqual({ status: 409, code: "CLAIM_EXISTS", message: "Klaim untuk kiriman ini sudah dibuat, jadi kondisi tidak bisa diubah menjadi Baik.", field_errors: {} })
+    expect((await change({ condition: "penyok_rusak" })).status).toBe(200)
+    // After the parcel is handed back nothing changes any more.
+    expect((await post(`/returns/${slug}/handback`, t.cookie, { override: { reason: "KTP pengirim dicek" } })).status).toBe(200)
+    expect(await errorOf(await change({ condition: "terbuka" }))).toMatchObject({ status: 409, code: "ALREADY_RETURNED" })
+    expect((await row()).condition).toBe("penyok_rusak")
+  })
+
+  it("PRD-05: days after the handback the INV still says condition, note, photo and how it was handed back, without key, hash or salt", async () => {
+    const t = await checkoutGerai("returbukti")
+    const { slug, awb } = await inReturn(t)
+    type Detail = { data: { return_intake: Record<string, unknown> | null } }
+    const detail = async () => (await appGet(`/shipments/${slug}`, t.cookie)).text()
+    expect((JSON.parse(await detail()) as Detail).data.return_intake).toBeNull()
+    const photo = await photoOf(t)
+    await env.BUCKET.put(photo.key, new Uint8Array([0xff, 0xd8, 0xff]), { httpMetadata: { contentType: "image/jpeg" } })
+    await post("/returns/intake", t.cookie, { code: awb, condition: "terbuka", note: "lakban lepas", photoId: photo.id })
+    await post(`/returns/${slug}/code`, t.cookie, {})
+    const open = await detail()
+    expect(open).not.toMatch(/r2_key|code_hash|code_salt|return_photo/)
+    await post(`/returns/${slug}/handback`, t.cookie, { override: { reason: "KTP pengirim dicek" } })
+    await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("UPDATE return_intakes SET intake_at = intake_at - ?1, handback_at = handback_at - ?1", 8 * 86_400_000))
+    const text = await detail()
+    expect((JSON.parse(text) as Detail).data.return_intake).toEqual({ condition: "terbuka", note: "lakban lepas", intake_at: expect.any(Number), has_photo: true, handback_at: expect.any(Number), handback_method: "id_override", handback_reason: "KTP pengirim dicek" })
+    expect(text).not.toMatch(/r2_key|code_hash|code_salt|return_photo/)
+    const img = await appGet(`/returns/${slug}/foto`, t.cookie)
+    expect(img.headers.get("content-type")).toBe("image/jpeg")
+    expect(img.headers.get("cache-control")).toBe("private, no-store")
+    expect(new Uint8Array(await img.arrayBuffer())).toEqual(new Uint8Array([0xff, 0xd8, 0xff]))
+    const other = await checkoutGerai("returbuktilain")
+    expect((await appGet(`/returns/${slug}/foto`, other.cookie)).status).toBe(404)
+  })
+
+  it("DESK-10: 51 returns under way: the true total, the longest without news first, 20 per page, masked parties masked", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("returbanyak")
+    const { slug } = await inReturn(t)
+    const id = (i: number) => `aaaaa${"23"[Math.floor(i / 32)]}${"0123456789abcdefghjkmnpqrstvwxyz"[i % 32]}`
+    await runInDurableObject(t.vault, (_i, st) => {
+      const sql = st.storage.sql
+      const cols = sql.exec<{ name: string }>("PRAGMA table_info(shipments)").toArray().map((c) => c.name).filter((c) => !["slug", "awb_number", "last_provider_event_at", "mengantar_order_code", "mengantar_order_item_id"].includes(c)).join(", ")
+      for (let i = 0; i < 50; i++) sql.exec(`INSERT INTO shipments (slug, awb_number, last_provider_event_at, ${cols}) SELECT ?, ?, last_provider_event_at + ?, ${cols} FROM shipments WHERE slug = ?`, id(i), `JX${i}`, (i + 1) * 60_000, slug)
+      sql.exec("UPDATE shipments SET mask_preset = 'dropship_toko', mask_snapshot_json = ? WHERE slug = ?", JSON.stringify({ sender: { name: "TOKO HIJAB NISA" } }), slug)
+    })
+    type Desk = { incoming: Array<{ slug: string; sender: string }>; incomingPage: { page: number; pageSize: number; total: number; totalPages: number } }
+    const page = async (n: number) => ((await (await appGet(`/returns?page=${n}`, t.cookie)).json()) as { data: Desk }).data
+    const one = await page(1)
+    expect(one.incomingPage).toEqual({ page: 1, pageSize: 20, total: 51, totalPages: 3 })
+    expect(one.incoming).toHaveLength(20)
+    expect(one.incoming[0]).toMatchObject({ slug, sender: "TOKO HIJAB NISA" })
+    const three = await page(3)
+    expect(three.incoming).toHaveLength(11)
+    expect(three.incoming.at(-1)!.slug).toBe(id(49))
+  })
 })
