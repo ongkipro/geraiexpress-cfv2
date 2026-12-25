@@ -3,6 +3,7 @@
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
+import { applyInvoice } from "../../src/do/gerai-vault/finance"
 import { reserveOf } from "../../src/do/gerai-vault/finance/reserve"
 import { hostCache } from "../../src/host/lookup"
 import { mockInvoices, resetMock } from "../../src/mengantar/mock"
@@ -18,7 +19,7 @@ beforeEach(() => {
 type T = Awaited<ReturnType<typeof checkoutGerai>>
 type Ref = { slug: string; awb: string; order: string }
 type Row = { slug: string; cash_profit_idr: number | null; cod_lost_label: string | null; deductions: string[] }
-type Line = { cnote_no?: string; amount?: number }
+type Line = { cnote_no?: string; ORDER_ID?: string; amount?: number }
 const DAY = 86_400_000
 const iso = (m: number) => new Date(Date.UTC(2026, 10, 14, 1, m)).toISOString()
 const run = <R>(t: T, fn: (s: SqlStorage) => R) => runInDurableObject(t.vault, (_i, st) => fn(st.storage.sql))
@@ -112,6 +113,9 @@ describe("MONEY-01: Laba Kas after what Mengantar took", () => {
     expect(l.by[u.slug]!.deductions).toEqual(["Rincian potongan Mengantar belum diketahui"])
     const found = await run(t, (s) => s.exec<{ slug: string; v: number | null }>("SELECT shipment_slug AS slug, actual_idr AS v FROM finance_discrepancies WHERE invoice_id IN ('dua','buta')").toArray())
     expect(Object.fromEntries(found.map((f) => [f.slug, f.v]))).toEqual({ [x.slug]: -3_000, [y.slug]: -4_000, [u.slug]: null, [v.slug]: null })
+    // Kendala: an unknown part is unknown, not Rp 0.
+    const kendala = await data<{ rows: Array<{ slug: string; adjustment_idr: number | null }> }>(await appGet("/exceptions?bucket=selisih_berat", t.cookie))
+    expect(Object.fromEntries(kendala.rows.map((r) => [r.slug, r.adjustment_idr]))).toMatchObject({ [x.slug]: 3_000, [u.slug]: null, [v.slug]: null })
   })
 
   it("a return debit of two INVs is split too; a line of an unknown order is never charged to the known one", async () => {
@@ -123,6 +127,51 @@ describe("MONEY-01: Laba Kas after what Mengantar took", () => {
     await sync(t)
     const l = await laba(t)
     expect([x, y, z].map((r) => l.by[r.slug]!.cash_profit_idr)).toEqual([1_500, 500, 1_500])
+  })
+
+  it("an adjustment whose first line is unknown, or that names its orders by number only, is still taken from the known INV", async () => {
+    const t = await checkoutGerai("labaasing")
+    const [x, y] = [await inv(t), await inv(t)]
+    for (const r of [x, y]) shipping(r)
+    payment("asing", 7_000, "penyesuaian berat", { lines: [{ cnote_no: "JX0000000009", amount: 4_000 }, { cnote_no: x.awb, amount: 3_000 }] })
+    payment("nomor", 2_000, "penyesuaian berat", { lines: [{ ORDER_ID: y.order, amount: 2_000 }] })
+    await sync(t)
+    const l = await laba(t)
+    expect([x, y].map((r) => l.by[r.slug]!.cash_profit_idr)).toEqual([2_500, 3_500])
+  })
+
+  it("a re-read counts what the invoice says now: failed gives the amounts back and the reserve returns; a line moved to another INV leaves the first", async () => {
+    const t = await checkoutGerai("labaulang")
+    const [x, y] = [await inv(t), await inv(t)]
+    for (const r of [x, y]) {
+      shipping(r)
+      await status(t, r.slug, "rts_in_transit")
+    }
+    payment("ret", 9_000, `Payment for returned order ${x.awb}`, { lines: [{ cnote_no: x.awb, amount: -9_000 }], status: "statusPending" })
+    payment("adj", 2_000, "penyesuaian berat", { awb: x.awb, status: "statusPending" })
+    const of = (id: string) => mockInvoices.find((i) => i._id === id)! as unknown as { status: string; subItems?: Line[]; description: string }
+    // A final row is not read again by the newest-first pass, so the change is asked for as the rescan does.
+    const reread = () => runInDurableObject(t.vault, (_i, st) => ["ret", "adj"].forEach((id) => applyInvoice(st.storage.sql, of(id) as never, Date.now())))
+    const cash = async () => {
+      const l = await laba(t)
+      return [x, y].map((r) => l.by[r.slug]!.cash_profit_idr)
+    }
+    const held = () => run(t, (s) => reserveOf(s, Date.now()).rows.map((r) => `${r.kind} ${r.slug}`))
+    await sync(t)
+    expect(await cash()).toEqual([5_500, 5_500])
+    expect(await held()).toEqual([...[x.slug, y.slug].sort().map((s) => `retur ${s}`), `sengketa ${x.slug}`])
+    of("ret").status = of("adj").status = "statusCleared"
+    await reread()
+    expect(await cash()).toEqual([-5_500, 5_500])
+    expect(await held()).toEqual([`retur ${y.slug}`])
+    of("ret").subItems = [{ cnote_no: y.awb, amount: -9_000 }]
+    await reread()
+    expect(await cash()).toEqual([3_500, -3_500])
+    expect(await held()).toEqual([`retur ${x.slug}`])
+    of("ret").status = of("adj").status = "statusFailed"
+    await reread()
+    expect(await cash()).toEqual([5_500, 5_500])
+    expect(await held()).toEqual([x.slug, y.slug].sort().map((s) => `retur ${s}`))
   })
 
   it("a returned COD: unknown without its return debit, then packing - debit, less a payout made before the COD came", async () => {

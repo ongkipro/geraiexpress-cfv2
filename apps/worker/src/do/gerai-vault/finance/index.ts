@@ -147,6 +147,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
     JSON.stringify(clean),
     now,
   )
+  const linkedBefore = sql.exec<{ slug: string }>("SELECT DISTINCT shipment_slug AS slug FROM mengantar_invoice_subitems WHERE invoice_id = ? AND shipment_slug IS NOT NULL", id).toArray().map((x) => x.slug)
   sql.exec("DELETE FROM mengantar_invoice_subitems WHERE invoice_id = ?", id)
   subs.forEach((s, i) => {
     sql.exec(
@@ -169,6 +170,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
   let state: string = "not_applicable"
   // Only a cleared invoice moves money on the shipments (Book 2); pending/expired rows are mirrored and linked only.
   const cleared = status === "statusCleared"
+  const fromLines = () => subs.map((x) => findSlug(sql, { awb: str(x.cnote_no, 60), order: orderOf(x) })).find(Boolean) ?? null
   const link = (idx: number, ref: ShipmentRef) => sql.exec("UPDATE mengantar_invoice_subitems SET shipment_slug = ? WHERE invoice_id = ? AND idx = ?", ref.slug, id, idx)
   /**
    * Links a return or adjustment debit and returns its INVs. Each line belongs to the order it names; `ref`, the INV of
@@ -223,12 +225,14 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
     const returned = /returned order\s+([A-Za-z0-9-]+)/i.exec(description ?? "")
     if (d.includes("penyesuaian")) {
       const awb = str(raw.cnote_no, 60) ?? subs.map((s) => str(s.cnote_no, 60)).find(Boolean) ?? null
-      const ref = findSlug(sql, { awb, order: str(raw.ORDER_ID, 60) })
+      // The first line may be another gerai's order or carry only an order number: any known line names an INV.
+      const ref = findSlug(sql, { awb, order: str(raw.ORDER_ID, 60) }) ?? fromLines()
       if (ref) {
         for (const slug of linkDebit(ref, awb)) {
           // One finding per INV with its own part; null = the split is unknown.
           const part = sql.exec<{ v: number | null }>(`SELECT ${shareOf("?2")} AS v FROM mengantar_invoice_mirror m WHERE m.invoice_id = ?1`, id, slug).one().v
-          if (cleared) flag(sql, id, "adjustment", slug, null, part === null ? null : normZero(-part), "Penyesuaian berat/tujuan dari Mengantar", now)
+          const detail = part === null ? "Penyesuaian berat/tujuan dari Mengantar untuk beberapa kiriman; bagian tiap kiriman belum diketahui" : "Penyesuaian berat/tujuan dari Mengantar"
+          if (cleared) flag(sql, id, "adjustment", slug, null, part === null ? null : normZero(-part), detail, now)
         }
       } else {
         unlinked++
@@ -238,21 +242,24 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
       // Top-level references, then sub-item AWB/order, then the description token.
       const ref =
         findSlug(sql, { awb: str(raw.cnote_no, 60), order: str(raw.ORDER_ID, 60) }) ??
-        subs.map((x) => findSlug(sql, { awb: str(x.cnote_no, 60), order: orderOf(x) })).find(Boolean) ??
+        fromLines() ??
         findSlug(sql, { awb: returned[1]!, order: returned[1]! })
+      // An INV that was on this invoice at an earlier read and no longer is gets its sum again too.
+      const touched = new Set(linkedBefore)
       if (!ref) {
         unlinked++
         flag(sql, id, "unmatched", null, null, signedAmount, `Ongkir retur untuk resi ${returned[1]} tidak ditemukan di gerai ini`, now)
       } else {
-        // Sum of every CLEARED return debit linked to this INV, each invoice once (`shareOf`): re-reads never double-count.
-        for (const slug of linkDebit(ref, returned[1]!)) {
-          sql.exec(
-            `UPDATE shipments SET reconciled_extra_adjustment_idr = (SELECT SUM(v) FROM (
-               SELECT ${shareOf("?1")} AS v ${fromInvoicesOf("?1")} AND m.status = 'statusCleared' AND ${RETURN_DEBIT_WHERE})), updated_at = ?2 WHERE slug = ?1`,
-            slug,
-            now,
-          )
-        }
+        for (const slug of linkDebit(ref, returned[1]!)) touched.add(slug)
+      }
+      // Sum of every CLEARED return debit linked to this INV, each invoice once (`shareOf`): re-reads never double-count.
+      for (const slug of touched) {
+        sql.exec(
+          `UPDATE shipments SET reconciled_extra_adjustment_idr = (SELECT SUM(v) FROM (
+             SELECT ${shareOf("?1")} AS v ${fromInvoicesOf("?1")} AND m.status = 'statusCleared' AND ${RETURN_DEBIT_WHERE})), updated_at = ?2 WHERE slug = ?1`,
+          slug,
+          now,
+        )
       }
     } else {
       // Non-COD batch payment: each sub-item debits `-estimatedSpecialPrice` for one order.
