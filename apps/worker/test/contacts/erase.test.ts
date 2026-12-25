@@ -5,6 +5,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { phoneHmac } from "../../src/admin/monitor"
+import { checkBatch } from "../../src/bulk/service"
 import { eraseContact } from "../../src/do/gerai-vault/contacts/erase"
 import { enqueueOutbox } from "../../src/do/gerai-vault/core/outbox"
 import { appUser } from "../onboarding/helpers"
@@ -113,6 +114,20 @@ describe("Hapus Data Pribadi", () => {
     expect(((await parties.json()) as { error: { field_errors: object } }).error.field_errors).toMatchObject({ senderId: "Pilih pengirim dari Kontak.", recipientId: "Pilih penerima dari Kontak." })
   })
 
+  it("a Paket Massal still waiting for `Buat Kiriman` is refused once its sender is erased, and makes no INV", async () => {
+    const t = await checkoutGerai("hapusmassal")
+    const csv = "Nama Penerima,No HP,Alamat,Kecamatan/Kota,Kode Pos,Isi Paket,Berat (gram)\r\nBudi Santoso,081298765432,Jl. Tebet Barat No. 3,Tebet Barat,12810,Buku,500"
+    const id = (await json<{ id: string }>(await post("/bulk", t.cookie, { senderId: t.sender, csv, fileName: "paket.csv", serviceCode: "JT", codFeeMode: "none" }))).id
+    for (let i = 0; i < 3 && (await checkBatch(env, t.tenantId, id)).more; i++);
+    expect(await rows(t, "SELECT state, ready_count FROM bulk_import_batches")).toEqual([{ state: "ready", ready_count: 1 }])
+    await archive(t, "senders", t.sender)
+    expect((await erase(t, "senders", t.sender)).status).toBe(200)
+    const made = await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })
+    expect(made.status).toBe(422)
+    expect(((await made.json()) as { error: object }).error).toMatchObject({ code: "INVALID_SENDER", message: "Data pengirim Paket Massal ini sudah dihapus. Buat Paket Massal baru dengan pengirim lain." })
+    expect(await rows(t, "SELECT slug FROM shipments")).toEqual([])
+  })
+
   it("refuses while a shipment, return, claim or COD payout is open, and names the INV", async () => {
     const t = await checkoutGerai("hapustiga")
     const slug = await issued(t)
@@ -151,7 +166,12 @@ describe("Hapus Data Pribadi", () => {
     await rows(t, "UPDATE shipment_claims SET status = 'rejected' RETURNING id")
     await rows(t, "INSERT INTO mengantar_tickets (ticket_id, type, shipment_slug, status, updated_at, mirrored_at) VALUES ('t1', 'damaged', ?, 'Replied', 1, 1) RETURNING ticket_id", slug)
     await refused("CLAIM_OPEN", "Klaim")
-    await rows(t, "UPDATE mengantar_tickets SET status = 'Closed', claim_result = 'Disapproved' RETURNING ticket_id")
+    // A return claim is a claim too, also while Mengantar has it `Closed` without a decision (spec 04 §4).
+    await rows(t, "UPDATE mengantar_tickets SET type = 'rts', status = 'Open' RETURNING ticket_id")
+    await refused("CLAIM_OPEN", "Klaim")
+    await rows(t, "UPDATE mengantar_tickets SET status = 'Closed', claim_result = 'Checking' RETURNING ticket_id")
+    await refused("CLAIM_OPEN", "Klaim")
+    await rows(t, "UPDATE mengantar_tickets SET claim_result = 'Disapproved' RETURNING ticket_id")
     await set(t, slug, "cod_fee_mode = 'buyer_bears_fee', sender_cod_payable_idr = 100000, sender_cod_paid_idr = 40000")
     await refused("COD_PAYOUT_OPEN", "Uang COD")
     expect(await rows(t, "SELECT true_name FROM sender_contacts")).toEqual([{ true_name: "Ibu Siti" }])

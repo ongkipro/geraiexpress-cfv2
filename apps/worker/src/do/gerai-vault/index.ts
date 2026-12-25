@@ -3559,6 +3559,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const b = readBatch(sql, batchId)
     if (!b) return { ok: false, error: { status: 404, code: "BATCH_NOT_FOUND", message: "Paket Massal tidak ditemukan." } }
     if (b.state !== "ready") return { ok: false, error: { status: 409, code: "BATCH_NOT_READY", message: b.state === "checking" ? "Masih memeriksa baris. Tunggu sebentar." : "Paket Massal ini tidak bisa dibuat lagi." } }
+    // Its sender was erased while the batch waited (`Hapus Data Pribadi`): refused before any INV exists.
+    if (!usableSender(sql, b.sender_contact_id)) return { ok: false, error: { status: 422, code: "INVALID_SENDER", message: "Data pengirim Paket Massal ini sudah dihapus. Buat Paket Massal baru dengan pengirim lain." } }
     try {
       return this.bulkMaterializeTx(tenantId, batchId, actorId, b, now, apiSpend)
     } catch (e) {

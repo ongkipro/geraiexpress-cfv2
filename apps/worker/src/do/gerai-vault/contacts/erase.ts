@@ -18,7 +18,8 @@ export function contactPhone(sql: SqlStorage, kind: ContactKind, id: string): st
 
 /**
  * What still needs the contact, checked in this order (alias `s`). A counter draft nobody paid for does not: it can never
- * be issued with an erased contact (`setParties`, `readyToDispatch`). A Paket Massal draft is cancelled from its batch.
+ * be issued with an erased contact (`setParties`, `readyToDispatch`). A Paket Massal draft is cancelled from its batch;
+ * a batch without INVs yet does not refuse either: it can no longer be created (`bulkMaterialize`).
  */
 const BLOCKERS: Array<{ code: string; where: string; message: (inv: string) => string }> = [
   {
@@ -36,7 +37,7 @@ const BLOCKERS: Array<{ code: string; where: string; message: (inv: string) => s
   {
     code: "CLAIM_OPEN",
     where: `(s.slug IN (SELECT shipment_slug FROM shipment_claims WHERE status IN ('draft','submitted','approved'))
-      OR s.slug IN (SELECT shipment_slug FROM mengantar_tickets WHERE type = 'damaged' AND shipment_slug IS NOT NULL AND COALESCE(claim_result, '') NOT IN ('Approved','Disapproved') AND (status = 'Replied' OR ${TICKET_IN_PROCESS_SQL})))`,
+      OR s.slug IN (SELECT shipment_slug FROM mengantar_tickets WHERE type IN ('rts','damaged') AND shipment_slug IS NOT NULL AND COALESCE(claim_result, '') NOT IN ('Approved','Disapproved') AND (status = 'Replied' OR ${TICKET_IN_PROCESS_SQL})))`,
     message: (inv) => `Klaim ${inv} masih berjalan. Selesaikan klaimnya dulu, lalu hapus data kontak ini.`,
   },
   {
