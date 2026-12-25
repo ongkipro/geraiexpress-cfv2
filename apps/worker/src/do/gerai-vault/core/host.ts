@@ -1,13 +1,15 @@
 // What code moved out of `GeraiVaultDO` may still reach on the object. Each member reads the object at the moment of the
 // call (tests replace `env` and methods on the instance), so take it from the host where it is used and never keep a copy
-// across an `await`. The class guards every RPC with `refusal` before it calls a body; fences stay fields of the class.
+// across an `await`. The class guards every RPC with `refusal` before it calls a body
+// (the restore steps check the hold themselves); fences stay fields of the class.
 // The object lives in a protected field of the class: nothing here is reachable over RPC. Add a member when a body needs it.
 import type { Courier } from "@gx/mengantar-sdk"
+import type { publicClient } from "../../../mengantar/factory"
 import type { NotificationKind } from "../../../notifications"
 import type { BackupSummary } from "../backup"
 import type { DispatchError, PickupRef } from "../dispatch"
 import type { Platform } from "../masking"
-import type { BalanceView, IssueResult, ObservedRate, ShipmentDetail, VaultRefusal, VaultResult } from "../types"
+import type { BalanceView, IssueResult, ObservedRate, ShipmentDetail, UnresolvedInv, VaultRefusal, VaultResult } from "../types"
 
 /** The registered pickup contact of the default outlet, as Mengantar last got it. */
 export type RegisteredContact = { address_id: string; area_id: string; name: string; pic: string; phone: string | null; street: string | null }
@@ -86,4 +88,20 @@ export interface VaultHost {
   readonly exportChunk: number | undefined
   writeExport(tenantId: string, key: string, now: number, abandon?: () => boolean): Promise<BackupSummary | null>
   verifyExport(tenantId: string, key: string, checksum?: string): Promise<boolean>
+  /** The tenant this object is bound to, or null. */
+  tenantId(): string | null
+  /** The guard of every feature RPC: null = this tenant may work here now. */
+  refusal(tenantId: string): VaultRefusal | null
+  putHold(restoreId: string): void
+  /** D1 was asked for a hold in this start of the object, or a later word is known; the field lives on the class. */
+  holdChecked: boolean
+  /** Point-in-time recovery of the object; read it at each use (tests replace it). */
+  readonly pitr: { current(): Promise<string>; at(time: number): Promise<string>; onNextStart(bookmark: string): Promise<string>; restart(): void }
+  /** Tells a restarted object from the one that wrote the restore marker. */
+  readonly bootId: string
+  /** A repair runs now (the fence of the class). */
+  repairing: boolean
+  /** Names of the work with Mengantar or D1 that still runs. */
+  unfinishedWork(now: number): string[]
+  readBackAfterRestore(client: ReturnType<typeof publicClient> | null, slug: string, now: number): Promise<UnresolvedInv["why"] | null>
 }
