@@ -1,5 +1,5 @@
-import { BACKUP_FORMAT, BACKUP_KEEP_DAYS, backupKey, checksumOf, dumpTables, emptyObjectWriter, gunzipJson, restoreTables, schemaDdl, userTables, type BackupSummary, type TenantBackup } from "./backup"
-import { BACKUP_FORMAT_2, BackupDamaged, contentChecksum, ContentMoved, readBackup, writeBackup } from "./backup/stream"
+import { BACKUP_FORMAT, checksumOf, gunzipJson, type BackupSummary, type TenantBackup } from "./backup"
+import { BackupDamaged, ContentMoved, readBackup } from "./backup/stream"
 import { DurableObject } from "cloudflare:workers"
 import { TENANT_MIGRATIONS, TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
 import { applyTenantMigrations, readSchemaState, tableExists, type MigrateResult, type SchemaState } from "./core/migrate"
@@ -62,7 +62,7 @@ import { returnsElsewhere, returnsNotice, returnAddressOff, returnsOp, returnPho
 import { pickupOp, manifestData } from "./pickup/actions"
 import { shiftOp, payoutOp } from "./shift/actions"
 import { observeRates, estimateRates } from "./rates"
-import { receiverScore, receiverScoreAccess, receiverScoreRetry, RECEIVER_SCORE_TTL_MS } from "./contacts/score"
+import { receiverScore, receiverScoreAccess, receiverScoreRetry } from "./contacts/score"
 import { ticketOverview, ticketSync, devTicketAnswer, ticketsOp, type TicketsError } from "./tickets/actions"
 import { hasPartnerWebhook, webhookStatus, ensureWebhookToken, saveWebhookSecret, ingestWebhook, ingestPartnerWebhook, applyWebhook, sweepInbox } from "./webhook"
 import { pickupFor } from "./dispatch/pickup"
@@ -73,6 +73,7 @@ import { cancelShipment } from "./dispatch/cancel"
 import { bulkCancelUnissued, bulkCreate, bulkDispatchRun, bulkMaterialize, bulkPay, bulkView } from "./bulk/actions"
 import { financeRun } from "./finance/sync"
 import { ROTATION_STALE_MS, abortKeyRotation, beginKeyRotation, completeKeyRotation, markKeyRotationUnknown, pendingKeyRotation, resolveKeyRotation, syncSellerKeyFromPartner } from "./credentials/actions"
+import { dailyExport, fillDrill, liveChecksum, verifyExport, writeExport } from "./backup/actions"
 
 export type * from "./types"
 export { isKeyRejected } from "./core/refusals"
@@ -185,6 +186,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     knownBalance: () => vault.knownBalance(),
     pendingKeyRotation: (...a) => vault.pendingKeyRotation(...a),
     completeKeyRotation: (...a) => vault.completeKeyRotation(...a),
+    holdId: () => vault.holdId(),
+    onHold: (...a) => vault.onHold(...a),
+    get exportChunk() {
+      return vault.exportChunk
+    },
+    writeExport: (...a) => vault.writeExport(...a),
+    verifyExport: (...a) => vault.verifyExport(...a),
   }))(this)
 
   private flushing: Promise<{ delivered: number; failed: number }> | null = null
@@ -1788,93 +1796,19 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async exportBackup(tenantId: string, now: number = Date.now()): Promise<{ ok: true; value: BackupSummary & { skipped: boolean } } | { ok: false; refused: VaultRefusal }> {
     const bound = this.tenantId()
     if (bound !== tenantId) return { ok: false, refused: bound ? "TENANT_MISMATCH" : "TENANT_NOT_PROVISIONED" }
-    this.exporting ??= this.dailyExport(tenantId, now).finally(() => (this.exporting = null))
+    this.exporting ??= dailyExport(this.host, tenantId, now).finally(() => (this.exporting = null))
     return { ok: true, value: await this.exporting }
   }
   private exporting: Promise<BackupSummary & { skipped: boolean }> | null = null
 
-  private async dailyExport(tenantId: string, now: number): Promise<BackupSummary & { skipped: boolean }> {
-    const key = backupKey(tenantId, wibDay(now))
-    const prefix = `t/${tenantId}/backup/`
-    const cutoff = backupKey(tenantId, wibDay(now - BACKUP_KEEP_DAYS * 86_400_000))
-    const skipped = { key, bytes: 0, tables: 0, rows: 0, checksum: "", skipped: true }
-    const existing: string[] = []
-    let cursor: string | undefined
-    do {
-      const page = await this.env.BUCKET.list({ prefix, cursor })
-      existing.push(...page.objects.map((o) => o.key))
-      cursor = page.truncated ? page.cursor : undefined
-    } while (cursor)
-    // On hold for a restore: the verified snapshot is the copy of record, and this one would hold half-repaired data.
-    if (await this.onHold(tenantId)) return skipped
-    const kv = this.ctx.storage.kv
-    // Written but never read back (this object stopped in between): checked now, and written again when it is damaged.
-    if (existing.includes(key) && (kv.get("backup_verified") === key || (await this.verifyExport(tenantId, key)))) {
-      if (kv.get("backup_verified") !== key) kv.put("backup_verified", key)
-      return skipped
-    }
-    // Phone lookups are cached for 24 h; rows expired for 30 days go before the daily export, bounded per run. An object
-    // not yet migrated to tenant 0023 has no such table and must still be backed up.
-    if (readSchemaState(this.ctx.storage).version >= 23) this.ctx.storage.sql.exec("DELETE FROM receiver_score_cache WHERE phone IN (SELECT phone FROM receiver_score_cache WHERE fetched_at < ? LIMIT 5000)", now - RECEIVER_SCORE_TTL_MS - 30 * 86_400_000)
-    const summary = await this.writeExport(tenantId, key, now, () => this.holdId() !== null)
-    if (!summary) return skipped
-    if (!(await this.verifyExport(tenantId, key, summary.checksum))) throw new Error("BACKUP_UNVERIFIED")
-    kv.put("backup_verified", key)
-    // Old exports go only after today's is safely written.
-    const stale = existing.filter((k) => k < cutoff)
-    if (stale.length) await this.env.BUCKET.delete(stale)
-    return { ...summary, skipped: false }
-  }
-
-  /**
-   * Every table of this object as one file in R2 (daily export and pre-restore snapshot), read in pieces. A write by
-   * the gerai in between starts it over, so the file is always one moment. `null`: `abandon` said to stop.
-   */
-  private async writeExport(tenantId: string, key: string, now: number, abandon: () => boolean = () => false): Promise<BackupSummary | null> {
-    const sql = this.ctx.storage.sql
-    for (let attempt = 1; ; attempt++) {
-      if (abandon()) return null
-      try {
-        return { key, ...(await writeBackup(this.env.BUCKET, key, { tenantId, schemaVersion: readSchemaState(this.ctx.storage).version, exportedAt: now, ddl: schemaDdl(sql) }, sql, this.exportChunk)) }
-      } catch (err) {
-        if (!(err instanceof ContentMoved) || attempt >= 5) throw err
-      }
-    }
+  private writeExport(tenantId: string, key: string, now: number, abandon: () => boolean = () => false): Promise<BackupSummary | null> {
+    return writeExport(this.host, tenantId, key, now, abandon)
   }
   /** Tests make a small gerai take many pieces. */
   private exportChunk: number | undefined = undefined
 
-  /** Reads a file back from R2: whole, of this gerai and, when given, with `checksum`. */
-  private async verifyExport(tenantId: string, key: string, checksum?: string): Promise<boolean> {
-    const obj = await this.env.BUCKET.get(key)
-    if (!obj) return false
-    // A daily file of format 1 was written before the read-back existed and is taken as it is, as then.
-    if (obj.customMetadata?.format === BACKUP_FORMAT) {
-      await obj.body.cancel()
-      return obj.customMetadata.tenant === tenantId
-    }
-    try {
-      const b = await readBackup(obj.body)
-      return b.tenantId === tenantId && (checksum === undefined || b.checksum === checksum)
-    } catch (err) {
-      if (err instanceof BackupDamaged) return false
-      throw err
-    }
-  }
-
-  /** What this object holds now, as the kind of checksum `like` is. No two are equal while the object keeps changing. */
-  private async liveChecksum(like: string | null): Promise<string> {
-    const sql = this.ctx.storage.sql
-    // A restore that was opened by the version before format 2.
-    if (like !== null && !like.startsWith("v2:")) return checksumOf(dumpTables(sql)) // lazy: grows with the gerai; only such a restore pays it
-    for (let attempt = 1; ; attempt++) {
-      try {
-        return await contentChecksum(sql, this.exportChunk)
-      } catch (err) {
-        if (!(err instanceof ContentMoved)) throw err
-        if (attempt >= 5) return "moving"
-      }
-    }
+  private verifyExport(tenantId: string, key: string, checksum?: string): Promise<boolean> {
+    return verifyExport(this.host, tenantId, key, checksum)
   }
 
   /** Restore drill target: only an EMPTY `drill-*` object accepts a backup; content checksum must match after. */
@@ -1883,7 +1817,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (this.drilling) return { ok: false, error: "pemulihan ke target ini masih berjalan" }
     this.drilling = true
     try {
-      const r = await this.fillDrill(key)
+      const r = await fillDrill(this.host, key)
       // A scratch copy is never on hold itself, although it now carries the identity of its source.
       if (r.ok) this.holdChecked = true
       return r
@@ -1892,58 +1826,6 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
   private drilling = false
-
-  private async fillDrill(key: string): ReturnType<GeraiVaultDO["restoreBackup"]> {
-    const { storage } = this.ctx
-    // A drill that was cut off halfway left part of a backup here: it starts over.
-    if (storage.kv.get("drill_running")) await storage.deleteAll()
-    if (userTables(storage.sql).length) return { ok: false, error: "target sudah berisi data" }
-    const m = /^t\/([^/]+)\/backup\/\d{4}-\d{2}-\d{2}\.json\.gz$/.exec(key)
-    if (!m) return { ok: false, error: "kunci cadangan tidak valid" }
-    const obj = await this.env.BUCKET.get(key)
-    if (!obj) return { ok: false, error: "cadangan tidak ditemukan" }
-    const damaged = { ok: false, error: "berkas cadangan rusak" } as const
-    const foreign = { ok: false, error: "format atau gerai cadangan tidak cocok" } as const
-    let sourceChecksum: string
-    let rows: number
-    if (obj.customMetadata?.format === BACKUP_FORMAT_2) {
-      try {
-        // The whole file is checked before one row of it is written.
-        const b = await readBackup(obj.body)
-        if (b.tenantId !== m[1] || obj.customMetadata.tenant !== b.tenantId) return foreign
-        sourceChecksum = b.checksum
-        const again = await this.env.BUCKET.get(key, { onlyIf: { etagMatches: obj.etag } })
-        if (!again || !("body" in again)) return damaged
-        storage.kv.put("drill_running", true)
-        let w: ReturnType<typeof emptyObjectWriter> | null = null
-        await readBackup(again.body, { header: (h) => (w = emptyObjectWriter(storage.sql, h.ddl)), row: (table, columns, cells) => w!.row(table, columns, cells) })
-        rows = b.rows
-      } catch (err) {
-        if (storage.kv.get("drill_running")) await storage.deleteAll()
-        if (err instanceof BackupDamaged) return damaged
-        throw err
-      }
-    } else {
-      let b: TenantBackup
-      try {
-        b = await gunzipJson<TenantBackup>(await obj.arrayBuffer())
-      } catch {
-        return damaged
-      }
-      if (b.format !== BACKUP_FORMAT || b.tenantId !== m[1] || obj.customMetadata?.tenant !== b.tenantId) return foreign
-      sourceChecksum = await checksumOf(b.tables)
-      if (obj.customMetadata?.checksum !== sourceChecksum) return { ok: false, error: "checksum cadangan tidak cocok" }
-      rows = storage.transactionSync(() => restoreTables(storage.sql, b.ddl, b.tables))
-    }
-    const restoredChecksum = await this.liveChecksum(sourceChecksum)
-    if (restoredChecksum !== sourceChecksum) {
-      // A restore that is not byte-for-byte the backup is not kept.
-      await storage.deleteAll()
-      return { ok: false, error: "hasil pemulihan tidak sama dengan cadangan" }
-    }
-    storage.kv.delete("drill_running")
-    return { ok: true, value: { rows, sourceChecksum, restoredChecksum } }
-  }
 
   // ---- Restore of a real gerai (point-in-time recovery; docs/runbooks/backups-and-restore.md) ------------------------
 
@@ -2082,7 +1964,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (running.length) return { ok: false, code: "WORK_RUNNING", detail: running.join(",") }
     const storage = this.ctx.storage
     // What is about to be replaced must be exactly what the snapshot holds.
-    if ("at" in to && (await this.liveChecksum(checksum)) !== checksum) return { ok: false, code: "SNAPSHOT_STALE" }
+    if ("at" in to && (await liveChecksum(this.host, checksum)) !== checksum) return { ok: false, code: "SNAPSHOT_STALE" }
     const bookmark = "at" in to ? await this.pitr.at(to.at) : to.undo
     const nonce = crypto.randomUUID()
     storage.kv.put("restore_marker", { nonce, boot: this.bootId })
@@ -2118,7 +2000,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (s.state === "ok" && s.version > 0 && s.version < TENANT_SCHEMA_VERSION) applyTenantMigrations(storage, TENANT_MIGRATIONS, TENANT_SCHEMA_VERSION)
     }
     const like = (await readRestore(this.env.DB, restoreId))?.snapshot_checksum ?? null
-    return { applied, provisioned, schemaVersion: readSchemaState(storage).version, alarmAt, checksum: await this.liveChecksum(like) }
+    return { applied, provisioned, schemaVersion: readSchemaState(storage).version, alarmAt, checksum: await liveChecksum(this.host, like) }
   }
 
   /**
@@ -2273,7 +2155,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (this.repairing || this.unfinishedWork(now).length) return { ok: false, code: "WORK_RUNNING" }
     const unresolved = storage.kv.get<UnresolvedInv[]>("restore_unresolved")
     if (unresolved?.length) return { ok: false, code: "UNRESOLVED" }
-    if (!unresolved && checksum !== null && (await this.liveChecksum(checksum)) !== checksum) return { ok: false, code: "NOT_REPAIRED" }
+    if (!unresolved && checksum !== null && (await liveChecksum(this.host, checksum)) !== checksum) return { ok: false, code: "NOT_REPAIRED" }
     storage.transactionSync(() => {
       for (const k of ["restore_hold", "restore_marker", "restore_report", "restore_unresolved"]) storage.kv.delete(k)
       // Nothing ran during the hold: read statuses, invoices and waiting webhooks now instead of at the restored times.

@@ -4,6 +4,7 @@
 // The object lives in a protected field of the class: nothing here is reachable over RPC. Add a member when a body needs it.
 import type { Courier } from "@gx/mengantar-sdk"
 import type { NotificationKind } from "../../../notifications"
+import type { BackupSummary } from "../backup"
 import type { DispatchError, PickupRef } from "../dispatch"
 import type { Platform } from "../masking"
 import type { BalanceView, IssueResult, ObservedRate, ShipmentDetail, VaultRefusal, VaultResult } from "../types"
@@ -77,4 +78,12 @@ export interface VaultHost {
   knownBalance(): { idr: number | null; at: number | null }
   pendingKeyRotation(tenantId: string, now: number): Promise<VaultResult<{ sellerId: string; keyVersion: number; state: "in_flight" | "unknown" } | null>>
   completeKeyRotation(tenantId: string, keyVersion: number, next: { apiKey: string; callbackSecret?: string | null; readBack?: boolean }, now: number): Promise<{ ok: true; value: { routes: { token: string; keyVersion: number; previous: string | null }; webhookSecretReset: boolean } } | { ok: false; refused: VaultRefusal | "STALE_KEY_VERSION" }>
+  /** The restore that holds this object, as the object knows it now. */
+  holdId(): string | null
+  /** The same, after asking D1 once per start of the object; it throws when D1 does not answer. */
+  onHold(tenantId: string): Promise<boolean>
+  /** Tests make a small gerai take many pieces. */
+  readonly exportChunk: number | undefined
+  writeExport(tenantId: string, key: string, now: number, abandon?: () => boolean): Promise<BackupSummary | null>
+  verifyExport(tenantId: string, key: string, checksum?: string): Promise<boolean>
 }
