@@ -104,7 +104,15 @@ TASK-724 (DEC-260, visual 10 §2 F) the phone has no `Drawer`: the platform `<se
   download and the file name ends in `-terpotong`. An unknown amount is an empty cell, never 0.
 - `Aktivitas Anggota` lists, by name and never as a ranking: INVs created (a draft counts from its first recorded payment, also after a void), payments recorded per method
   (gross), payment voids and INV cancellations; below it every void and cancellation with time, person and reason. Former
-  members are one `Anggota lama` row, API keys and MCP `API`, and actors that were not stored `Tidak tercatat`.
+  members are one `Anggota lama` row, API keys and MCP `API`, and actors that were not stored `Tidak tercatat`. The column
+  `COD dibayar ke pengirim` (gross) shows only when a payout exists in the period; a reversal is listed below as
+  `Pencairan COD dibatalkan`.
+- Under it `Cetak Ulang & Buka Data Pengirim`: Waktu, Anggota, Kiriman, Tindakan, Alasan for every label reprint, proof reprint
+  (no typed reason: `-`) and opened sender identity of the period, 20 per server page. The identity itself is never shown.
+- `Utang COD ke pengirim` has `Lihat daftar` (`?daftar=utang`), which opens `Belum dibayarkan ke pengirim` in place on
+  `Ringkasan & Saldo`: INV, sender, status, `COD Mengantar` (`Sudah cair` / `Belum cair`), `Hak pengirim`, `Sudah dibayar`, `Sisa`.
+  A returned or lost INV carries `Retur atau hilang, periksa dulu`. It ignores the period.
+- Under the cards, only on a day with a payout or a reversal: `COD dibayar ke pengirim hari ini: Tunai … · Transfer …`.
 
 ---
 
