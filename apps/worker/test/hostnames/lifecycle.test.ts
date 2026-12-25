@@ -580,7 +580,7 @@ describe("custom domain lifecycle", () => {
       expect((await row(h))!.state).toBe("moved")
       expect(await reapHosts(env, run(9))).toContain(h)
       expect((await row(h))!.state).toBe("purged")
-      const released = [`Domain ${h} dilepas karena DNS tidak mengarah ke GeraiExpress selama 7 hari`, "Mini-site kembali memakai cdpindah.geraimitra.localhost. Daftarkan lagi bila masih dipakai."]
+      const released = [`Domain ${h} dilepas karena DNS tidak mengarah ke GeraiExpress selama 7 hari`, "Situs gerai kembali memakai cdpindah.geraimitra.localhost. Daftarkan lagi bila masih dipakai."]
       expect((await notes(t)).sort()).toEqual([moved, released].sort())
       expect(await primaryHost(env, t.tenantId, "cdpindah")).toBe("cdpindah.geraimitra.localhost")
     })
@@ -616,7 +616,7 @@ describe("custom domain lifecycle", () => {
       expect((await appPost("/custom-domain/check", t.cookie, {})).status).toBe(200)
       expect(await reapHosts(env, run(3))).toContain(h)
       expect((await notes(t)).sort()).toEqual([
-        [`Domain ${h} dilepas karena DNS tidak mengarah ke GeraiExpress`, "Mini-site kembali memakai cdlenyap.geraimitra.localhost. Daftarkan lagi bila masih dipakai."],
+        [`Domain ${h} dilepas karena DNS tidak mengarah ke GeraiExpress`, "Situs gerai kembali memakai cdlenyap.geraimitra.localhost. Daftarkan lagi bila masih dipakai."],
         [`Domain ${h} tidak lagi mengarah ke GeraiExpress`, "Domain dilepas otomatis pada 3 Januari 2027. Daftarkan lagi bila masih dipakai."],
       ])
     })

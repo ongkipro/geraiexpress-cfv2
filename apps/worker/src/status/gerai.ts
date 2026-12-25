@@ -76,7 +76,7 @@ export function buildGeraiStatus(i: StatusInputs): GeraiStatus {
     // No webhook step: the webhook is optional (status sync runs hourly without it), so it is a signal card only.
     // The label format always has a default (`printSettings`), so this step is informational.
     { id: "printer", label: "Format printer & struk dipilih", detail: c?.printFormat ? "Format label bawaan sudah dipilih." : "Memakai format bawaan; ubah di Printer & Struk bila perlu.", done: true, required: false, to: "/pengaturan/printer", ctaLabel: "Buka Printer" },
-    { id: "minisite", label: "Halaman publik gerai aktif", detail: activeDomain ? `Aktif di ${activeDomain.hostname}.` : `Aktif di ${i.miniSiteHost}.`, done: true, required: false, to: "/pengaturan/mini-site", ctaLabel: "Buka Mini-Site" },
+    { id: "minisite", label: "Halaman publik gerai aktif", detail: activeDomain ? `Aktif di ${activeDomain.hostname}.` : `Aktif di ${i.miniSiteHost}.`, done: true, required: false, to: "/pengaturan/mini-site", ctaLabel: "Buka Situs Gerai" },
   ]
 
   // Signals: degraded = a real fault the owner can act on; unknown = not enough data yet (never a fault).
@@ -123,7 +123,7 @@ export function buildGeraiStatus(i: StatusInputs): GeraiStatus {
     { id: "penerbitan", title: "Koneksi & Penerbitan Resi Mengantar", state: issueState, detail: issueDetail, lastAt: null, ...((c?.unpaidHold ?? 0) > 0 ? { actionTo: "/kiriman?tab=menunggu-saldo", actionLabel: "Buka Kiriman Tertahan" } : !connected ? { actionTo: "/pengaturan/mengantar", actionLabel: "Hubungkan Mengantar" } : {}) },
     { id: "webhook", title: "Webhook Status Kiriman", state: webhookState, detail: webhookDetail, lastAt: i.webhookLastEventAt, actionTo: "/pengaturan/mengantar", actionLabel: partner ? "Buka Mengantar" : "Atur Webhook" },
     { id: "keuangan", title: "Sinkronisasi Saldo & Mutasi", state: financeState, detail: financeDetail, lastAt: c?.financeLastOkAt ?? null, ...(connected ? { recheck: "finance_sync" as const } : {}), ...((c?.discrepancies ?? 0) > 0 ? { actionTo: "/keuangan?tab=selisih", actionLabel: "Buka Selisih" } : {}) },
-    { id: "domain", title: "Halaman Publik & Domain Gerai", state: domainState, detail: domainDetail, lastAt: i.domains.reduce<number | null>((m, d) => (d.lastCheckedAt && (!m || d.lastCheckedAt > m) ? d.lastCheckedAt : m), null), ...(i.domains.length ? { recheck: "domain_check" as const, actionTo: "/pengaturan/mini-site", actionLabel: "Buka Mini-Site" } : {}) },
+    { id: "domain", title: "Halaman Publik & Domain Gerai", state: domainState, detail: domainDetail, lastAt: i.domains.reduce<number | null>((m, d) => (d.lastCheckedAt && (!m || d.lastCheckedAt > m) ? d.lastCheckedAt : m), null), ...(i.domains.length ? { recheck: "domain_check" as const, actionTo: "/pengaturan/mini-site", actionLabel: "Buka Situs Gerai" } : {}) },
   ]
 
   const faults = signals.filter((s) => s.state === "degraded").length

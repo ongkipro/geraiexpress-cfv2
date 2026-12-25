@@ -617,8 +617,8 @@ export function LocationPinPicker({
 
       <p className="text-xs text-muted-foreground">
         {hasValidPin
-          ? "Titik koordinat gerai sudah siap dipakai untuk penjemputan Pos Indonesia dan tombol Buka Peta di mini-site."
-          : "Titik koordinat wajib untuk penjemputan Pos Indonesia dan membuat tombol Buka Peta di mini-site langsung mengarah ke lokasi tepat gerai."}
+          ? "Titik koordinat gerai sudah siap dipakai untuk penjemputan Pos Indonesia dan tombol Buka Peta di situs gerai."
+          : "Titik koordinat wajib untuk penjemputan Pos Indonesia dan membuat tombol Buka Peta di situs gerai langsung mengarah ke lokasi tepat gerai."}
       </p>
     </div>
   )

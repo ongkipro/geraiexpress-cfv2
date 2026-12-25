@@ -21,7 +21,7 @@ import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type Noti
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, updateRecipient, updateSender, usableSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
 import { contactPhone, eraseContact, moveRisk, publishRisk, type ContactKind, type PhoneKey } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
-import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, orderPayload, outcomeOf, providerReason, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
+import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, orderPayload, outcomeOf, providerReason, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
 import { ACCESS_COPY, acceptBatchPay, acceptedBatchPay, causeFields, halfPaidBatch, isAccessCode, noResi, PAY_FAILED_COPY, unresolvedBatchPay, UNKNOWN_COPY, type AccessCode, type CauseFields } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
@@ -4154,7 +4154,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // Issuing is limited to ISSUES_PER_MINUTE, so a quote must also outlive the queue ahead of it (plus queue delays):
       // otherwise the last rows of a large batch become INVs that can no longer be issued.
       const issueMs = (Math.ceil(rows.length / ISSUES_PER_MINUTE) + 2) * 60_000
-      const expired = rows.filter((r) => !r.quote_json || (r.quoted_at ?? 0) + QUOTE_TTL_MS < now + issueMs)
+      const expired = rows.filter((r) => !r.quote_json || (r.quoted_at ?? 0) + QUOTE_TTL_MS < now + issueMs || movedOrigin(sql, (JSON.parse(r.quote_json) as FrozenQuote).origin_area_id))
       if (expired.length) {
         for (const r of expired) sql.exec("UPDATE bulk_import_rows SET state = 'pending' WHERE batch_id = ? AND row_no = ?", batchId, r.row_no)
         refreshCounts(sql, batchId, now)

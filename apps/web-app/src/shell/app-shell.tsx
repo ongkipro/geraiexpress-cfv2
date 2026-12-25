@@ -155,7 +155,7 @@ const SECTIONS: Array<[RegExp, Crumb[]]> = [
 
 const SETTINGS_TITLE: Record<string, string> = {
   profil: "Profil Gerai",
-  "mini-site": "Mini-Site",
+  "mini-site": "Situs Gerai",
   "data-usaha": "Data Usaha",
   ekspedisi: "Ekspedisi Aktif",
   printer: "Printer & Struk",
@@ -242,7 +242,7 @@ export function commandsFor(menus: string[], owner = false): ShellCommand[] {
   }
   const settingsItems: Array<[string, string, boolean]> = [
     ["profil", "Profil Gerai", true],
-    ["mini-site", "Mini-Site & Domain", true],
+    ["mini-site", "Situs Gerai & Domain", true],
     ["data-usaha", "Data Usaha & NPWP", true],
     ["ekspedisi", "Ekspedisi Aktif", true],
     ["printer", "Printer & Struk", false],

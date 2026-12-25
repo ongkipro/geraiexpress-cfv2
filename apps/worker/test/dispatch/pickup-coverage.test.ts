@@ -85,6 +85,9 @@ describe("no pickup at the gerai's area", () => {
     const slug = await readyInv(t, SPX)
     // The mock's SPX answers `unsupportedOriginSpx` here.
     await t.vault.upsertDefaultOutlet(t.tenantId, { name: "liputanpindah", areaId: "5fc641c1f8f44b34aa4cbe15", picPhone: "081200000000", street: "Jl. Contoh No. 1" })
+    // The price of the old area is over (TASK-815); with a price of the new area the coverage there decides.
+    expect((await issue(t, slug)).body.error).toMatchObject({ code: "QUOTE_EXPIRED" })
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE quote_snapshots SET origin_area_id = '5fc641c1f8f44b34aa4cbe15' WHERE shipment_slug = ?", slug))
     expect((await issue(t, slug)).body.error).toMatchObject({ code: "PICKUP_UNAVAILABLE" })
   })
 

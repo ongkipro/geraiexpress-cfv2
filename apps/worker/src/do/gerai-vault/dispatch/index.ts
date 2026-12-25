@@ -50,12 +50,22 @@ export type QuoteRow = {
 
 /**
  * The quote an INV is bound to: the shipment's `quote_snapshot_id` once the draft exists (authoritative even when an
- * older quote finished freezing last), otherwise the newest frozen quote for the slug (draft creation).
+ * older quote finished freezing last), otherwise the newest frozen quote for the slug (draft creation). A quote read for
+ * another pickup area is over as well: the owner moved the outlet, and the parcel would leave the new area at the old
+ * price. Every age check then asks for a re-quote, before any money.
  */
 export function latestQuote(sql: SqlStorage, slug: string): QuoteRow | null {
-  const bound = sql.exec<QuoteRow>("SELECT q.* FROM shipments s JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE s.slug = ?", slug).toArray()[0]
-  if (bound) return bound
-  return sql.exec<QuoteRow>("SELECT * FROM quote_snapshots WHERE shipment_slug = ? ORDER BY quoted_at DESC, rowid DESC LIMIT 1", slug).toArray()[0] ?? null
+  const q =
+    sql.exec<QuoteRow>("SELECT q.* FROM shipments s JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE s.slug = ?", slug).toArray()[0] ??
+    sql.exec<QuoteRow>("SELECT * FROM quote_snapshots WHERE shipment_slug = ? ORDER BY quoted_at DESC, rowid DESC LIMIT 1", slug).toArray()[0]
+  if (!q) return null
+  return movedOrigin(sql, q.origin_area_id) ? { ...q, expires_at: Math.min(q.expires_at, q.quoted_at) } : q
+}
+
+/** True when the gerai's pickup point is now in another area than the one the price was read for. */
+export function movedOrigin(sql: SqlStorage, originAreaId: string): boolean {
+  const area = sql.exec<{ a: string | null }>("SELECT mengantar_area_id AS a FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]?.a
+  return Boolean(area) && area !== originAreaId
 }
 
 /** Creates the INV draft from its frozen quote (idempotent: an existing draft is returned). */

@@ -677,6 +677,13 @@ describe("Paket Massal", () => {
     expect((await view(t.cookie, id)).rows.filter((r) => r.shipment_slug)).toHaveLength(0)
     await checkBatch(env, t.tenantId, id)
     await left(4)
+    // The outlet moved to another area: the rows are priced again before any INV exists.
+    const origin = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ a: string }>("SELECT mengantar_area_id AS a FROM tenant_outlets WHERE is_default = 1").one().a)
+    const outletAt = (area: string) => runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE tenant_outlets SET mengantar_area_id = ? WHERE is_default = 1", area))
+    await outletAt("area-lain")
+    expect(((await (await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })).json()) as { error: { code: string } }).error.code).toBe("QUOTE_EXPIRED")
+    await outletAt(origin)
+    await checkBatch(env, t.tenantId, id)
     expect((await post(`/bulk/${id}/create`, t.cookie, { prohibitedAck: true })).status).toBe(200)
   })
 

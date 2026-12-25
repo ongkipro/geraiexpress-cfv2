@@ -19,7 +19,7 @@ test("Domain Sendiri: tambah, lihat record DNS, periksa lagi, hapus", async ({ p
     window.print = () => undefined
   })
   await page.goto(`${APP}/pengaturan/mini-site`)
-  await expect(page.getByRole("heading", { name: "Mini-Site", level: 1 }).last()).toBeVisible()
+  await expect(page.getByRole("heading", { name: "Situs Gerai", level: 1 }).last()).toBeVisible()
   // Counter QR poster: one browser print page in the chosen paper size.
   await page.getByRole("radio", { name: "A5" }).click()
   await page.getByRole("button", { name: "Cetak Poster QR" }).click()
@@ -44,7 +44,7 @@ test("Domain Sendiri: tambah, lihat record DNS, periksa lagi, hapus", async ({ p
   await expect(page.getByRole("button", { name: "Ya, Hapus Domain" })).toBeDisabled()
   await page.getByLabel(`Ketik ${domain} untuk konfirmasi`).fill(domain)
   await page.getByRole("button", { name: "Ya, Hapus Domain" }).click()
-  await expect(page.getByText("Domain dihapus. Mini-site kembali memakai alamat bawaan.")).toBeVisible()
+  await expect(page.getByText("Domain dihapus. Situs gerai kembali memakai alamat bawaan.")).toBeVisible()
   await expect(page.getByRole("button", { name: "Tambah Domain" })).toBeVisible()
 })
 

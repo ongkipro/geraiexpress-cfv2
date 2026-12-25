@@ -148,7 +148,7 @@ export function PengaturanEkspedisiPage() {
   const active = rows?.filter((r) => r.enabled).length ?? 0
 
   return (
-    <SettingsLayout title="Ekspedisi Aktif" description="Pilih ekspedisi yang tampil di kasir dan mini-site gerai. Perubahan langsung tersimpan. Pelanggan membayar ongkir normal; diskon dari akun Mengantar gerai menjadi laba gerai. Diskon mitra diterapkan bertahap oleh tim Mengantar.">
+    <SettingsLayout title="Ekspedisi Aktif" description="Pilih ekspedisi yang tampil di kasir dan situs gerai. Perubahan langsung tersimpan. Pelanggan membayar ongkir normal; diskon dari akun Mengantar gerai menjadi laba gerai. Diskon mitra diterapkan bertahap oleh tim Mengantar.">
       {error ? <ErrorState message={error} onRetry={load} /> : null}
       {!rows && !error ? (
         <div className="flex flex-col gap-3" aria-busy="true" aria-label="Memuat ekspedisi">

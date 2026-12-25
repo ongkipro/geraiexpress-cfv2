@@ -72,7 +72,7 @@ tenant; `tenants.routing_version` increments on any change.
 
 | # | Who | Step |
 |---|---|---|
-| 1 | Owner (`Pengaturan › Mini-Site › Domain Sendiri`) | Enters `kirim.tokobudi.id`. App normalises, refuses `geraimitra.com`/platform names, a host another tenant owns, and anything over the cap (1 custom domain per Pro gerai; root + `www` count as one). Row `pending`. |
+| 1 | Owner (`Pengaturan › Situs Gerai › Domain Sendiri`) | Enters `kirim.tokobudi.id`. App normalises, refuses `geraimitra.com`/platform names, a host another tenant owns, and anything over the cap (1 custom domain per Pro gerai; root + `www` count as one). Row `pending`. |
 | 2 | Worker | `POST /zones/{geraimitra.com}/custom_hostnames` with `ssl: { method: "http", type: "dv", settings: { min_tls_version: "1.2" } }`; GET again after a short delay for `ownership_verification` and `ssl.validation_records`. Create **before** the owner saves a proxied CNAME (O2O Error 1014). |
 | 3 | Owner | Adds the DNS record shown in the app (§6). |
 | 4 | Worker (Cron every 10 min + `Periksa Lagi` button) | `GET` status; the button sends `PATCH` with the same `ssl` method to restart validation. |

@@ -14,7 +14,7 @@ import { useWorkspace } from "../../../shell/workspace"
 import { Notice, readSettingsCache, SettingsLayout, writeSettingsCache } from "../index/shared"
 import { CalloutAlert, ChoiceGroup, CopyField, SectionCard, StatusBadge, type StatusTone } from "../../../components/admin/page"
 
-// Pengaturan › Mini-Site (visual 08 §2.3) with `Domain Sendiri` (spec 11 §5–6): DNS record to add, steps,
+// Pengaturan › Situs Gerai (visual 08 §2.3) with `Domain Sendiri` (spec 11 §5–6): DNS record to add, steps,
 // `Periksa Lagi`, and the remedy for the current state. Cloudflare work happens server-side; this page only shows it.
 type OwnerProof = { name: string; value: string; reason: "held" | "dns"; verified_at: number | null }
 type Records = { ownership: { name: string; value: string } | null; ssl: Array<{ txt_name: string | null; txt_value: string | null; http_url: string | null }>; owner_proof?: OwnerProof }
@@ -114,7 +114,7 @@ export function MiniSitePage() {
         setV(x)
       })
       .catch((e) => {
-        if (!readSettingsCache<View>(cacheKey)) setError(e instanceof ApiError ? e.body.message : "Data mini-site tidak dapat dimuat.")
+        if (!readSettingsCache<View>(cacheKey)) setError(e instanceof ApiError ? e.body.message : "Data situs gerai tidak dapat dimuat.")
       })
   }, [cacheKey])
   useEffect(load, [load])
@@ -138,22 +138,22 @@ export function MiniSitePage() {
       setPending(false)
     }
   }
-  if (error) return <SettingsLayout title="Mini-Site"><ErrorState message={error} onRetry={load} /></SettingsLayout>
-  if (!v) return <SettingsLayout title="Mini-Site"><LoadingState label="Memuat mini-site" /></SettingsLayout>
+  if (error) return <SettingsLayout title="Situs Gerai"><ErrorState message={error} onRetry={load} /></SettingsLayout>
+  if (!v) return <SettingsLayout title="Situs Gerai"><LoadingState label="Memuat situs gerai" /></SettingsLayout>
   const primary = v.domains.find((d) => d.role === "primary") ?? v.domains[0] ?? null
   const tone = (d: Domain): StatusTone => (d.state === "active" ? "safe" : d.state === "pending" ? "warn" : "danger")
   return (
-    <SettingsLayout title="Mini-Site" description="Halaman cek ongkir, kirim dari rumah, dan lacak paket untuk pelanggan gerai Anda.">
-      <SectionCard icon={GlobeIcon} title="Alamat mini-site" description="Alamat ini dicetak di struk dan kode QR.">
+    <SettingsLayout title="Situs Gerai" description="Halaman cek ongkir, kirim dari rumah, dan lacak paket untuk pelanggan gerai Anda.">
+      <SectionCard icon={GlobeIcon} title="Alamat situs gerai" description="Alamat ini dicetak di struk dan kode QR.">
         <div className="flex flex-col gap-2">
-          <CopyField label="Alamat aktif" value={`https://${v.primaryHost}`} action={<AnchorButton variant="outline" href={`https://${v.primaryHost}`} target="_blank" rel="noreferrer">Buka Mini-Site <ExternalLinkIcon aria-hidden /></AnchorButton>} />
+          <CopyField label="Alamat aktif" value={`https://${v.primaryHost}`} action={<AnchorButton variant="outline" href={`https://${v.primaryHost}`} target="_blank" rel="noreferrer">Buka Situs Gerai <ExternalLinkIcon aria-hidden /></AnchorButton>} />
           {v.primaryHost !== v.platformHost ? <p className="text-xs text-muted-foreground">Alamat bawaan <span className="font-medium text-foreground">{v.platformHost}</span> tetap bisa dipakai.</p> : null}
         </div>
       </SectionCard>
       <QrPoster outletName={w.tenant.name} host={v.primaryHost} />
       <SectionCard
         icon={GlobeIcon} title="Domain Sendiri"
-        description="Pakai domain toko Anda, misalnya kirim.tokoanda.id, untuk mini-site gerai."
+        description="Pakai domain toko Anda, misalnya kirim.tokoanda.id, untuk situs gerai."
         action={!v.pro ? <StatusBadge tone="muted">Paket Pro</StatusBadge> : primary ? <StatusBadge tone={tone(primary)}>{STATE[primary.state]?.label ?? primary.state}</StatusBadge> : null}
       >
         {!v.pro ? (
@@ -162,7 +162,7 @@ export function MiniSitePage() {
             <LinkButton variant="outline" size="sm" to="/bantuan">Buka Bantuan</LinkButton>
           </div>
         ) : primary ? (
-          <DomainStatus v={v} pending={pending} tone={tone} onCheck={(method) => act("/custom-domain/check", method ? { method } : {}, method === "txt" ? "Verifikasi diganti ke TXT. Pasang record TXT di bawah." : "Pemeriksaan diulang.")} onRemove={(confirm) => act("/custom-domain/remove", { confirm }, "Domain dihapus. Mini-site kembali memakai alamat bawaan.", true)} />
+          <DomainStatus v={v} pending={pending} tone={tone} onCheck={(method) => act("/custom-domain/check", method ? { method } : {}, method === "txt" ? "Verifikasi diganti ke TXT. Pasang record TXT di bawah." : "Pemeriksaan diulang.")} onRemove={(confirm) => act("/custom-domain/remove", { confirm }, "Domain dihapus. Situs gerai kembali memakai alamat bawaan.", true)} />
         ) : (
           <AddDomain pending={pending} hostnameError={fieldErrors.hostname} onAdd={(hostname, rootChoice) => act("/custom-domain", { hostname, rootChoice }, "Domain didaftarkan. Pasang record DNS di bawah.")} />
         )}
@@ -175,14 +175,14 @@ export function MiniSitePage() {
 function QrPoster({ outletName, host }: { outletName: string; host: string }) {
   const [size, setSize] = useState<PosterSize>("A4")
   return (
-    <SectionCard icon={QrCodeIcon} title="Poster QR loket" description="Tempel di loket agar pelanggan bisa membuka mini-site dengan kamera HP.">
+    <SectionCard icon={QrCodeIcon} title="Poster QR loket" description="Tempel di loket agar pelanggan bisa membuka situs gerai dengan kamera HP.">
       <div className="flex flex-wrap items-center gap-3">
         <ChoiceGroup label="Ukuran poster" value={size} onValueChange={setSize} choices={[{ value: "A4" as const, label: "A4" }, { value: "A5" as const, label: "A5" }]} />
         <Button type="button" variant="outline" onClick={() => printSvgHtml(posterSvg({ outletName, host, size }), POSTER_SIZE_MM[size], `Poster QR ${outletName}`)}>
           <PrinterIcon aria-hidden /> Cetak Poster QR
         </Button>
       </div>
-      <p className="mt-2 text-xs text-muted-foreground">Pilih kertas {size} di dialog cetak. Jika alamat mini-site berubah, cetak poster baru.</p>
+      <p className="mt-2 text-xs text-muted-foreground">Pilih kertas {size} di dialog cetak. Jika alamat situs gerai berubah, cetak poster baru.</p>
     </SectionCard>
   )
 }
@@ -279,7 +279,7 @@ function DomainStatus({ v, pending, tone, onCheck, onRemove }: { v: View; pendin
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Hapus {primary.hostname}?</AlertDialogTitle>
-            <AlertDialogDescription>Mini-site kembali ke {v.platformHost}; kode QR yang sudah dicetak dengan domain ini berhenti bekerja.</AlertDialogDescription>
+            <AlertDialogDescription>Situs gerai kembali ke {v.platformHost}; kode QR yang sudah dicetak dengan domain ini berhenti bekerja.</AlertDialogDescription>
           </AlertDialogHeader>
           <Field>
             <FieldLabel htmlFor="cd-confirm">Ketik {primary.hostname} untuk konfirmasi</FieldLabel>

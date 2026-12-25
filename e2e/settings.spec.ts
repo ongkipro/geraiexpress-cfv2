@@ -176,8 +176,8 @@ test("Pengaturan: rail tetap diam saat form digulir dan bisa digulir sendiri", a
   const beforeRailX = (await rail.boundingBox())!.x
   const beforeSearchX = (await search.boundingBox())!.x
   await rail.evaluate((el) => { (el as unknown as { __gxSameRail?: boolean }).__gxSameRail = true })
-  await railNav.getByRole("link", { name: /Mini-Site/ }).click()
-  await expect(page.getByRole("heading", { name: "Mini-Site", level: 1 })).toBeVisible()
+  await railNav.getByRole("link", { name: /Situs Gerai/ }).click()
+  await expect(page.getByRole("heading", { name: "Situs Gerai", level: 1 })).toBeVisible()
   expect(await rail.evaluate((el) => (el as unknown as { __gxSameRail?: boolean }).__gxSameRail)).toBe(true)
   expect(Math.abs((await rail.boundingBox())!.x - beforeRailX)).toBeLessThan(1)
   expect(Math.abs((await search.boundingBox())!.x - beforeSearchX)).toBeLessThan(1)

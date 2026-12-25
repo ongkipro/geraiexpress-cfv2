@@ -52,9 +52,9 @@ export function GeraiPage() {
       <div className="@container hidden md:block">
         <MetricGrid>
           <MetricCard icon={InboxIcon} label="Perlu ditinjau" value={s ? nf.format(s.pending) : "—"} footer="Menunggu ditinjau" tone={s?.pending ? "warn" : undefined} to="/gerai" />
-          <MetricCard icon={StoreIcon} label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Mini-site dan ruang kerja aktif" to="/gerai?tab=direktori&status=aktif" />
+          <MetricCard icon={StoreIcon} label="Gerai aktif" value={s ? nf.format(s.active) : "—"} footer="Situs gerai dan ruang kerja aktif" to="/gerai?tab=direktori&status=aktif" />
           <MetricCard icon={HourglassIcon} label="Pendaftaran tertunda" value={s ? nf.format(s.onboarding) : "—"} footer="Pendaftaran seller belum pasti" tone={s?.onboarding ? "warn" : undefined} to="/gerai?tab=direktori&status=tertunda" />
-          <MetricCard icon={PauseCircleIcon} label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Mini-site menjawab 403" to="/gerai?tab=direktori&status=dibekukan" />
+          <MetricCard icon={PauseCircleIcon} label="Gerai dibekukan" value={s ? nf.format(s.suspended) : "—"} footer="Situs gerai menjawab 403" to="/gerai?tab=direktori&status=dibekukan" />
         </MetricGrid>
       </div>
       <Tabs value={current} onValueChange={(v) => navigate({ to: "/gerai", search: { tab: v as Tab } })} className="min-w-0">
@@ -410,7 +410,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
               cell: (d) => (
                 <span className="inline-flex flex-wrap justify-end gap-1.5">
                   <RecheckButton size="sm" variant="ghost" label="Periksa Ulang" path="/domains/periksa" body={{ hostname: d.hostname }} onDone={reload} done={done} />
-                  <ReasonAction label="Hapus" confirmLabel="Hapus domain" variant="destructive" path={`/domains/${encodeURIComponent(d.hostname)}/delete`} onDone={reload} target={`${d.hostname} (${d.name})`} hint="Menghapus custom hostname di Cloudflare (berhenti ditagih). Mini-site gerai kembali ke alamat bawaan." />
+                  <ReasonAction label="Hapus" confirmLabel="Hapus domain" variant="destructive" path={`/domains/${encodeURIComponent(d.hostname)}/delete`} onDone={reload} target={`${d.hostname} (${d.name})`} hint="Menghapus custom hostname di Cloudflare (berhenti ditagih). Situs gerai kembali ke alamat bawaan." />
                 </span>
               ),
             },
@@ -424,7 +424,7 @@ function Domains({ refreshTick }: { refreshTick: number }) {
                 <p className="text-xs text-muted-foreground">Cloudflare: domain {cfText(d.cf_status)} · SSL {cfText(d.cf_ssl_status)}{d.probe_failures ? ` · gagal ${d.probe_failures}×` : ""}</p>
                 <div className="flex flex-wrap gap-2">
                   <RecheckButton size="sm" label="Periksa Ulang" path="/domains/periksa" body={{ hostname: d.hostname }} onDone={reload} done={done} />
-                  <ReasonAction label="Hapus" confirmLabel="Hapus domain" variant="destructive" path={`/domains/${encodeURIComponent(d.hostname)}/delete`} onDone={reload} target={`${d.hostname} (${d.name})`} hint="Menghapus custom hostname di Cloudflare (berhenti ditagih). Mini-site gerai kembali ke alamat bawaan." />
+                  <ReasonAction label="Hapus" confirmLabel="Hapus domain" variant="destructive" path={`/domains/${encodeURIComponent(d.hostname)}/delete`} onDone={reload} target={`${d.hostname} (${d.name})`} hint="Menghapus custom hostname di Cloudflare (berhenti ditagih). Situs gerai kembali ke alamat bawaan." />
                 </div>
               </div>
             )

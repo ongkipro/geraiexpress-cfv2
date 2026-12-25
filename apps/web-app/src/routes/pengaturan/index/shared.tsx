@@ -35,7 +35,7 @@ export const SETTINGS_GROUPS: Array<{ label: string; items: SettingsItem[] }> = 
     label: "Gerai",
     items: [
       { to: "/pengaturan/profil", label: "Profil Gerai", hint: "Nama, WA & titik jemput", icon: StoreIcon, owner: true },
-      { to: "/pengaturan/mini-site", label: "Mini-Site", hint: "Alamat & domain sendiri", icon: GlobeIcon, owner: true },
+      { to: "/pengaturan/mini-site", label: "Situs Gerai", hint: "Alamat & domain sendiri", icon: GlobeIcon, owner: true },
       { to: "/pengaturan/data-usaha", label: "Data Usaha", hint: "Badan usaha, NIB & NPWP", icon: Building2Icon, owner: true },
     ],
   },
@@ -196,7 +196,7 @@ export function PengaturanIndexPage() {
     <div className="flex max-w-2xl flex-col gap-5 pb-24 md:pb-0">
       <div className="flex flex-col gap-1">
         <h1 className="text-xl leading-tight font-semibold tracking-[-0.02em] text-slate-950 md:text-2xl">Pengaturan</h1>
-        <p className="text-sm text-muted-foreground">Kelola profil gerai, ekspedisi, label struk, domain mini-site, dan integrasi API.</p>
+        <p className="text-sm text-muted-foreground">Kelola profil gerai, ekspedisi, label struk, domain situs gerai, dan integrasi API.</p>
       </div>
       {groups.map((g) => (
         <section key={g.label} aria-labelledby={`g-${g.label}`} className="flex flex-col gap-2">

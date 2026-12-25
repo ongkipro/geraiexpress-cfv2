@@ -153,7 +153,8 @@ For resellers who bring many parcels at once. One sender, one set of parcels, on
    operator started are resumed; a suspended or restricted gerai is left alone. A batch that has not moved for 45
    minutes raises `bulk_batch_stuck` (OBSERVABILITY.md). After `Batalkan yang Belum Terbit` left paid INVs out, no later
    step issues them: they are handled on their own INV page.
-   A row whose 30-minute quote expired meanwhile is refused, never issued at the old price: it needs a new quote on its INV.
+   A row whose 30-minute quote expired meanwhile is refused, never issued at the old price: it needs a new quote on its INV. A quote read for
+   another pickup area is over in the same way as soon as the outlet moves, for the payment, the issue and a batch.
 5. **Pay & print:** one counter payment record for the batch total (`counter_receipts` row per INV, sharing a
    `bulk_batch_id`; INVs already paid one by one are left out of the amount), then `Cetak Semua` (merged 100 mm PDF, ≤ 50 per file; larger batches split automatically).
 6. **History:** `Kiriman › Riwayat Massal` lists batches (date, sender, rows, ready/failed, total, status) with

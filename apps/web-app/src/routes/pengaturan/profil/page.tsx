@@ -136,7 +136,7 @@ function LogoCard({ outletName }: { outletName: string }) {
       writeSettingsCache(cacheKey, next)
       setLogo(next)
       refreshTenantLogo(next.url)
-      setMsg({ tone: "safe", text: "Logo 1:1 tersimpan dan otomatis aktif di mini-site, favicon, aplikasi, serta label cetak." })
+      setMsg({ tone: "safe", text: "Logo 1:1 tersimpan dan otomatis aktif di situs gerai, favicon, aplikasi, serta label cetak." })
     } catch (err) {
       setMsg({ tone: "danger", text: err instanceof ApiError ? err.body.message : LOGO_UPLOAD_FAILED })
     } finally {
@@ -155,7 +155,7 @@ function LogoCard({ outletName }: { outletName: string }) {
       setLogo(next)
       refreshTenantLogo(null)
       setConfirm(false)
-      setMsg({ tone: "safe", text: "Logo dihapus. Mini-site dan aplikasi kembali memakai inisial nama gerai." })
+      setMsg({ tone: "safe", text: "Logo dihapus. Situs gerai dan aplikasi kembali memakai inisial nama gerai." })
     } catch (err) {
       setDelErr(err instanceof ApiError ? err.body.message : "Gagal menghapus logo. Coba lagi.")
     } finally {
@@ -167,7 +167,7 @@ function LogoCard({ outletName }: { outletName: string }) {
   const initial = shownName.slice(0, 1).toUpperCase() || "G"
 
   return (
-    <SectionCard icon={ImageIcon} title="Logo & Ikon Gerai (1:1)" description="Otomatis dipakai sebagai logo gerai, favicon tab browser mini-site, layar pelanggan, dan header label thermal.">
+    <SectionCard icon={ImageIcon} title="Logo & Ikon Gerai (1:1)" description="Otomatis dipakai sebagai logo gerai, favicon tab browser situs gerai, layar pelanggan, dan header label thermal.">
       {loadErr ? (
         <div className="flex flex-wrap items-center gap-3 text-sm text-danger">
           <span>{loadErr}</span>
@@ -186,7 +186,7 @@ function LogoCard({ outletName }: { outletName: string }) {
                 </span>
               )}
             </div>
-            <div className="flex max-w-44 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700" title="Pratinjau favicon tab browser mini-site">
+            <div className="flex max-w-44 items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-700" title="Pratinjau favicon tab browser situs gerai">
               {logo?.url ? (
                 <img src={logo.url} alt="" aria-hidden className="size-5 shrink-0 rounded-[4px] border border-slate-200/80 bg-white object-cover" />
               ) : (
@@ -202,7 +202,7 @@ function LogoCard({ outletName }: { outletName: string }) {
                 {logo ? (logo.hasLogo ? "Logo 1:1 sudah terpasang." : "Belum ada logo — memakai inisial nama gerai.") : "Memuat status logo…"}
               </p>
               <p className="text-xs text-muted-foreground">
-                Unggah gambar <strong>rasio 1:1 (persegi)</strong> format PNG, JPG, atau WEBP, <strong>maksimal 2 MB</strong>. Gambar otomatis dikonversi ke 512×512 px untuk favicon mini-site (<span className="inline-flex items-center gap-0.5 align-middle text-xs font-medium"><GlobeIcon aria-hidden className="size-3" />{w.tenant.miniSiteHost}</span>) dan logo gerai.
+                Unggah gambar <strong>rasio 1:1 (persegi)</strong> format PNG, JPG, atau WEBP, <strong>maksimal 2 MB</strong>. Gambar otomatis dikonversi ke 512×512 px untuk favicon situs gerai (<span className="inline-flex items-center gap-0.5 align-middle text-xs font-medium"><GlobeIcon aria-hidden className="size-3" />{w.tenant.miniSiteHost}</span>) dan logo gerai.
               </p>
             </div>
 
@@ -234,7 +234,7 @@ function LogoCard({ outletName }: { outletName: string }) {
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Hapus logo gerai?</AlertDialogTitle>
-            <AlertDialogDescription>Mini-site, favicon browser, layar pelanggan, dan label cetak akan kembali menampilkan inisial nama gerai.</AlertDialogDescription>
+            <AlertDialogDescription>Situs gerai, favicon browser, layar pelanggan, dan label cetak akan kembali menampilkan inisial nama gerai.</AlertDialogDescription>
           </AlertDialogHeader>
           {delErr ? <p role="alert" className="text-sm font-medium text-danger">{delErr}</p> : null}
           <AlertDialogFooter>
@@ -267,9 +267,9 @@ export function ProfilGeraiPage() {
     </Field>
   )
   return (
-    <SettingsLayout title="Profil Gerai" description="Logo, nama, dan alamat ini dipakai untuk mini-site, penjemputan kurir, dan struk pelanggan.">
+    <SettingsLayout title="Profil Gerai" description="Logo, nama, dan alamat ini dipakai untuk situs gerai, penjemputan kurir, dan struk pelanggan.">
       <LogoCard outletName={f.name} />
-      <SectionCard icon={StoreIcon} title="Identitas gerai" description="Tampil di struk, label, dan mini-site.">
+      <SectionCard icon={StoreIcon} title="Identitas gerai" description="Tampil di struk, label, dan situs gerai.">
         <div className="grid gap-4 sm:grid-cols-2">
           {field("name", "Nama gerai", "Boleh huruf dan angka, contoh: Gerai Express 88.", { maxLength: 80 })}
           {field("whatsapp", "WhatsApp gerai", "Tampil di struk bila pelanggan perlu menghubungi gerai.", { type: "tel", inputMode: "tel", autoComplete: "tel", maxLength: 20, placeholder: "0812-3456-7890" }, sanitizePhone)}

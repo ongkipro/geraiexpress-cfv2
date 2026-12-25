@@ -687,7 +687,7 @@ export const GUIDES: Guide[] = [
     tips: [
       "Pasang alamat situs gerai di status WhatsApp, spanduk, atau nota. Semakin banyak pelanggan mengisi dari rumah, semakin pendek antrean di loket.",
       "Lupa alamat situs gerai? Buka menu profil di pojok kanan atas aplikasi lalu ketuk Halaman Publik Gerai.",
-      "Ingin memakai domain sendiri seperti kirim.tokoanda.com? Pemilik bisa mengaturnya di Pengaturan › Mini-Site (paket Pro).",
+      "Ingin memakai domain sendiri seperti kirim.tokoanda.com? Pemilik bisa mengaturnya di Pengaturan › Situs Gerai (paket Pro).",
       "Muncul record TXT saat memasang domain sendiri? Itu bukti bahwa domainnya milik Anda, misalnya karena pernah dipakai gerai lain. Salin record itu ke pengelola DNS domain Anda, tunggu beberapa menit, lalu tekan Periksa Lagi. Jangan mengubah record email yang sudah ada.",
     ],
   },

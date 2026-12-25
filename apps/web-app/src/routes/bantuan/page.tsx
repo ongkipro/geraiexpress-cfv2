@@ -187,15 +187,15 @@ const GUIDES: Guide[] = [
   },
   {
     id: "domain",
-    title: "Domain sendiri untuk mini-site",
+    title: "Domain sendiri untuk situs gerai",
     anchor: "situs-gerai",
     steps: [
       "Siapkan domain atau subdomain milik gerai.",
-      "Tambahkan domain di Pengaturan › Mini-Site (paket Pro).",
+      "Tambahkan domain di Pengaturan › Situs Gerai (paket Pro).",
       "Buat record DNS sesuai petunjuk yang muncul, lalu tunggu verifikasi.",
       "Sertifikat HTTPS dibuat otomatis setelah DNS benar.",
     ],
-    link: { to: "/pengaturan/mini-site", label: "Buka Pengaturan Mini-Site", ownerOnly: true },
+    link: { to: "/pengaturan/mini-site", label: "Buka Pengaturan Situs Gerai", ownerOnly: true },
   },
 ]
 

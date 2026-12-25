@@ -64,11 +64,11 @@ export function RollPaperPreview({ lines, density, bare = false }: { lines: Roll
               return (
                 <div key={i} className="my-2 flex flex-col items-center gap-1 text-[10px] text-slate-600">
                   <img
-                    src={svgDataUri(qrSvg(line.qr, { title: "QR Lacak Mini-Site" }))}
+                    src={svgDataUri(qrSvg(line.qr, { title: "QR Lacak Situs Gerai" }))}
                     alt={`QR lacak ${line.qr}`}
                     className="size-20 rounded border border-slate-200 bg-white"
                   />
-                  <span className="font-sans text-[10px] text-slate-600">Pindai QR lacak di mini-site</span>
+                  <span className="font-sans text-[10px] text-slate-600">Pindai QR lacak di situs gerai</span>
                 </div>
               )
             }

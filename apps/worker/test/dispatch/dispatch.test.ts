@@ -878,6 +878,20 @@ describe("INV page re-quote (expired or refused INV)", () => {
     expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
   })
 
+  it("a quote from the old pickup area takes no money and issues nothing after the outlet moved; an issued INV is not affected", async () => {
+    const t = await checkoutGerai("pindahgerai")
+    const issued = await readyInv(t)
+    expect((await post(`/shipments/${issued}/dispatch`, t.cookie, {})).status).toBe(200)
+    const slug = await readyInv(t)
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE tenant_outlets SET mengantar_area_id = ? WHERE is_default = 1", DEST))
+    expect(await code(await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `pindah-${slug}`))).toBe("QUOTE_EXPIRED")
+    expect(await code(await post(`/shipments/${slug}/dispatch`, t.cookie, {}))).toBe("QUOTE_EXPIRED")
+    expect((await post(`/shipments/${issued}/payment`, t.cookie, { method: "qris" }, `pindah-${issued}`)).status).toBe(200)
+    const jt = (await cards(t.cookie, slug)).cards.find((c) => c.available)!
+    expect((await post(`/shipments/${slug}/requote`, t.cookie, jt)).status).toBe(200)
+    expect((await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `pindah-${slug}`)).status).toBe(200)
+  })
+
   it("an issued unpaid INV is still payable after its quote expired", async () => {
     const t = await checkoutGerai("bayarnanti")
     const slug = await readyInv(t)

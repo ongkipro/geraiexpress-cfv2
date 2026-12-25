@@ -131,7 +131,7 @@ Replaces the six horizontal tabs (`DEC-223`). Each item is its own route and its
 │                     │ │ GERAI                  │  Atur printer di perangkat ini dan isi struk.  │
 │                     │ │ [#] Profil Gerai       │  ┌ Printer di perangkat ini ──────────────────┐│
 │                     │ │     Nama, WA & jemput  │  │ Ketebalan cetak   [Normal][Tebal]          ││
-│                     │ │ [#] Mini-Site          │  └────────────────────────────────────────────┘│
+│                     │ │ [#] Situs Gerai        │  └────────────────────────────────────────────┘│
 │                     │ │ [#] Data Usaha         │  ┌ Format label bawaan ───────────────────────┐│
 │                     │ │ OPERASIONAL            │  │ (●) 10×15 · Paket + Bukti  ( ) 10×10       ││
 │                     │ │ [#] Ekspedisi Aktif    │  │ ( ) 10×15 · Paket saja     ( ) Roll 58 mm  ││
@@ -172,7 +172,7 @@ on `/kasir` uses the same bound.
 │ Gerai                                │  ├──────────────────────────────────────┤
 │ ┌──────────────────────────────────┐ │  │ ┌ Printer di perangkat ini ────────┐ │
 │ │ Profil Gerai          Berkah J. ›│ │  │ │ POS-58 · terhubung 🟢            │ │
-│ │ Mini-Site   berkahjaya.geraimi… ›│ │  │ │ [Tes Cetak]  [Ganti Printer]     │ │
+│ │ Situs Gerai berkahjaya.geraimi… ›│ │  │ │ [Tes Cetak]  [Ganti Printer]     │ │
 │ │ Data Usaha        Belum diisi   ›│ │  │ └──────────────────────────────────┘ │
 │ └──────────────────────────────────┘ │  │ …                                    │
 │ Operasional                          │  ├──────────────────────────────────────┤

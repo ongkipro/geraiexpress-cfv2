@@ -452,7 +452,7 @@ export async function reapHosts(env: Env2, now: number, saas: SaasClient = saasC
         ...(await purgeDomain(env, r.tenant_id, now, saas, (row) => {
           const week = (row.state_changed_at ?? row.created_at) <= now - REAP_AFTER_MS
           const why = r.frozen ? "gerai dibekukan lebih dari 30 hari" : unproven(row) ? "record TXT bukti kepemilikan belum dipasang" : `DNS tidak mengarah ke GeraiExpress${week ? " selama 7 hari" : ""}`
-          return tellOwner(env, r.tenant_id, { key: `domain-purged:${row.created_at}:${row.hostname}`, title: `Domain ${row.hostname} dilepas karena ${why}`, body: `Mini-site kembali memakai ${platformHostOf(env, r.slug)}. Daftarkan lagi bila masih dipakai.` }, now)
+          return tellOwner(env, r.tenant_id, { key: `domain-purged:${row.created_at}:${row.hostname}`, title: `Domain ${row.hostname} dilepas karena ${why}`, body: `Situs gerai kembali memakai ${platformHostOf(env, r.slug)}. Daftarkan lagi bila masih dipakai.` }, now)
         })),
       )
     } catch (e) {

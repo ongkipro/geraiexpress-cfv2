@@ -134,6 +134,8 @@ Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290
 - **TASK-812 (password for a new API key, DEC-319, R3):** `198ad26b`.
 - **TASK-813 (review repairs: account entry, DEC-321, R4):** `4664db51`, `de8011bf`, `2d23d208`, `b7bed60f`.
 - **TASK-814 (review repairs: masked-sender search, pickup address and slot, risk counts after a phone edit, R4):** merge `0cba1e47`.
+- **TASK-810 (one name `Situs Gerai` for the mini-site in every screen and guide, R1)** and **TASK-815 (a quote ends when
+  the outlet moves to another pickup area, R3):** `<<AKHIR>>`.
 
 ## Agent-ready
 
@@ -147,10 +149,6 @@ Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290
   `owner.`, one mini-site form and one custom-domain form with the real Turnstile key; (2) one export run until
   `complete` is true and `failed` is empty; (3) one restore drill per snapshot format
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
-- **TASK-810 (naming remainder, R1) — OPEN:** one name `Situs Gerai` for the mini-site in every screen and guide (WORDS-14).
-- **TASK-815 (origin area of a quote, R3) — OPEN, small:** when the owner moves the outlet to another area while a quote
-  is still valid, the parcel leaves from the new area at the price of the old one. Done when: the issue refuses such a
-  quote before counter money or an order exists, with a test.
 - **Structure backlog, no user effect:** split of large vault modules, lazy routes, tenant-side retention.
 
 ### Owner decisions (do not build before an answer)

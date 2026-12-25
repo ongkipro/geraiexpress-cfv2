@@ -65,7 +65,7 @@ type Resp = { kind: "owner"; data: OwnerData; period: Period; firstShipment?: Fi
 const nf = new Intl.NumberFormat("id-ID")
 const short = (n: number) => (Math.abs(n) >= 1_000_000 ? `Rp ${(n / 1_000_000).toLocaleString("id-ID", { maximumFractionDigits: 2 })} jt` : rp(n))
 const METHOD: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", deposit: "Deposit" }
-const CHANNEL: Record<string, string> = { counter_pos: "Input di loket", counter_multi: "Paket Massal", minisite_qr: "QR dari mini-site", api_mcp: "API" }
+const CHANNEL: Record<string, string> = { counter_pos: "Input di loket", counter_multi: "Paket Massal", minisite_qr: "QR dari situs gerai", api_mcp: "API" }
 
 export function DashboardPage() {
   const w = useWorkspace()
