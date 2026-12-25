@@ -2734,3 +2734,6 @@ the rest. Each finding was checked in the code before it was changed.
   Playwright jobs), Worker `86558030-c13a-4201-b7e5-24954581fb1e`, no migration (2 tenants current at 29), 5 of 5 probes passed.
   Local: 537 unit, 1,472 Workers tests; Playwright 459 passed, 1 failed (the contacts test read the page before the counter,
   now loaded on demand, had replaced it; the test waits for it since `56be0e06` and passed 3 of 3).
+- Staging 2026-12-25 (TASK-829, Masuk and Daftar): commit `d9dadb75`, hosted CI run 51773701226 green (`check` and four Playwright
+  jobs), Worker `da706d69-686a-4a63-a2f5-b2e3aa0cf7ea`, no migration (2 tenants current at 29), 5 of 5 probes passed. The live
+  pages were opened at 1366×768 and 390×844: no scroll, no page error, the real Turnstile box fits. Nobody has signed in yet.
