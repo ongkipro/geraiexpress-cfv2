@@ -79,4 +79,3 @@ export async function gunzipJson<T>(bytes: ArrayBuffer | Uint8Array): Promise<T>
 }
 
 export const backupKey = (tenantId: string, day: string) => `t/${tenantId}/backup/${day}.json.gz`
-export const wibDayOf = (ms: number) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10)

@@ -1,5 +1,6 @@
 // Mengantar tickets & claims (TASK-745, DEC-275, spec 04 §4): the header mirror, the incremental walk, list/tab SQL,
 // input validation and the one-sentence Indonesian copy for every provider refusal. The conversation is never stored.
+import { wibDay } from "@gx/domain/period"
 import { normalizeSlug } from "@gx/domain/slug"
 import { COURIERS, MengantarError, TICKET_CATEGORIES, TICKET_TYPES, type Courier, type MengantarPublicClient, type Ticket, type TicketMessage, type TicketCategory, type TicketPriority, type TicketType } from "@gx/mengantar-sdk"
 
@@ -569,7 +570,7 @@ function uploadWait(seconds: number, now: number): FieldError & { retryAt: numbe
   if (seconds <= 60) return { status: 429, code, message: `Terlalu banyak unggahan ke Mengantar. Coba lagi dalam ${Math.ceil(seconds)} detik.`, retryAt }
   // WIB (UTC+7), rounded up to the minute so the shown time is never too early.
   const at = new Date(Math.ceil(retryAt / 60_000) * 60_000 + 7 * 3_600_000).toISOString()
-  const today = new Date(now + 7 * 3_600_000).toISOString().slice(0, 10) === at.slice(0, 10)
+  const today = wibDay(now) === at.slice(0, 10)
   return { status: 429, code, message: `Batas unggahan ke Mengantar tercapai. Coba lagi setelah pukul ${at.slice(11, 16).replace(":", ".")} WIB${today ? "" : " besok"}.`, retryAt }
 }
 

@@ -94,6 +94,9 @@ export function parseBusiness(b: Record<string, unknown>): FormResult<BusinessFo
 /** `••••••••••••3456` — the only form an NPWP ever leaves the object in. */
 export const maskNpwp = (digits: string) => `${"•".repeat(Math.max(0, digits.length - 4))}${digits.slice(-4)}`
 
+/** What the label asks the recipient while the gerai has set nothing; the same text as the column default of `tenant_settings`. */
+export const DEFAULT_UNBOXING_REMARK = "Rekam video saat buka paket untuk klaim"
+
 export interface ReceiptForm {
   defaultLabelFormat: (typeof FORMATS)[number]
   unboxingRemark: string

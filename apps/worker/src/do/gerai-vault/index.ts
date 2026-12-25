@@ -1,4 +1,4 @@
-import { BACKUP_FORMAT, BACKUP_KEEP_DAYS, backupKey, checksumOf, dumpTables, emptyObjectWriter, gunzipJson, restoreTables, schemaDdl, userTables, wibDayOf, type BackupSummary, type TenantBackup } from "./backup"
+import { BACKUP_FORMAT, BACKUP_KEEP_DAYS, backupKey, checksumOf, dumpTables, emptyObjectWriter, gunzipJson, restoreTables, schemaDdl, userTables, type BackupSummary, type TenantBackup } from "./backup"
 import { BACKUP_FORMAT_2, BackupDamaged, contentChecksum, ContentMoved, readBackup, writeBackup } from "./backup/stream"
 import { DurableObject } from "cloudflare:workers"
 import { TENANT_MIGRATIONS, TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
@@ -15,7 +15,7 @@ import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient 
 import { mockTicketAnswer, mockTickets } from "../../mengantar/mock"
 import { quotaFor } from "../partner-quota"
 import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpend } from "./api-spend"
-import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodRefusal, type Courier, type CourierRate, type DeliveryProof, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
+import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodRefusal, RATE_KEY_ALIASES, type Courier, type CourierRate, type DeliveryProof, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
 import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, updateRecipient, updateSender, usableSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
@@ -33,8 +33,8 @@ import { seedDemoVault, type SeededShipmentIndexRow } from "../../demo/seed-vaul
 import { QUOTE_TTL_MS } from "../../pricing/quote/engine"
 import { noPickupMessage, posCodMessage, SPX_NO_SLOT_AT_ISSUE_MESSAGE } from "../../pricing/quote/messages"
 import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type OwnerDashboard } from "../../analytics/queries"
-import { resolveCustom, resolvePreset, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
-import { DEFAULT_PACKING, maskNpwp, parseBusiness, parsePacking, parseProfile, parseReceipt } from "./settings"
+import { resolveCustom, resolvePreset, wibDay, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
+import { DEFAULT_PACKING, DEFAULT_UNBOXING_REMARK, maskNpwp, parseBusiness, parsePacking, parseProfile, parseReceipt } from "./settings"
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
 import { applyInvoice, claimRefund, FINAL_STATUSES, payClaimFromMirror, roundIdr, settleBalance } from "./finance"
 import { financeView, type FinanceView } from "./finance/view"
@@ -174,8 +174,6 @@ const ANTERAJA_CANCEL_AFTER_MS = 5 * 60_000
 /** Mengantar statuses in which an order can still be deleted (delete-orders); any other one is past pickup. */
 const DELETABLE = ["", "ACTIVE", "ERROR", "PENDING PICKUP", "PICKUP FAILED", "PICKUP_FAILED_API"]
 
-/** `courier=all` rate keys that differ from the catalog service code (v2.0.0 answers `SAP`, books `Sap`). */
-const RATE_KEY_TO_SERVICE: Record<string, string> = { SAP: "Sap", SAPCargo: "SapCargo" }
 /** The courier that picks up a service: its cargo, ECO and Lite rows have no pickup of their own. */
 const courierOfService = (service: string) => (service === "JTEco" ? "JT" : service === "SAPLite" ? "Sap" : service.replace(/Cargo$/, ""))
 
@@ -453,9 +451,6 @@ const HOLD_READ_MS = 3_000
 /** Thrown inside a materialization transaction to roll it back whole when the API key's cap would be exceeded. */
 class CapReached extends Error {}
 
-/** WIB calendar day of an instant (`GET /order` `dateRange` counts whole WIB days). */
-const wibDay = (ms: number) => new Date(ms + 7 * 3_600_000).toISOString().slice(0, 10)
-
 /** COD orders are not charged at creation, so their read-back never means "waiting for balance". */
 const codOf = (sql: SqlStorage, slug: string) => (sql.exec<{ m: string | null }>("SELECT cod_fee_mode AS m FROM shipments WHERE slug = ?", slug).toArray()[0]?.m ?? "none") !== "none"
 
@@ -469,6 +464,7 @@ async function findIssued(client: ReturnType<typeof publicClient>, slug: string,
   const fromRequest = journal?.request_json ? (JSON.parse(journal.request_json) as { orders?: Array<{ customerName?: unknown }> }).orders?.[0]?.customerName : undefined
   const fromRow = recipientJson ? (JSON.parse(recipientJson) as { name?: unknown }).name : undefined
   const name = typeof fromRequest === "string" ? fromRequest : typeof fromRow === "string" ? fromRow : ""
+  // Mengantar counts `dateRange` in whole WIB days.
   const dateRange = { startDate: wibDay(journal?.created_at ?? now - 2 * 86_400_000), endDate: wibDay(now) }
   let cursor: string | null = null
   // lazy: five pages of 100 orders to one receiver since the attempt; past that the order reads as not found and the
@@ -1323,7 +1319,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const preferredHour = pickupHour(this.ctx.storage.sql)
     const value: Record<string, ObservedRate> = {}
     for (const [rawKey, r] of Object.entries(rates)) {
-      const k = RATE_KEY_TO_SERVICE[rawKey] ?? rawKey
+      const k = RATE_KEY_ALIASES[rawKey] ?? rawKey
       const courier = courierOfService(k)
       value[k] = {
         unsupported: r.unsupported === true,
@@ -2390,7 +2386,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // Coverage is read again here, for the area the courier is sent to now: the quote may be older than a change of
       // coverage, outlet or the gerai's own choice. A failed estimate says nothing about pickup, so it refuses nothing.
       const est = await client.estimate({ originId: o.mengantar_area_id, destinationId: q.destination_area_id, courier: q.courier_code as Courier, weightKg: Number(q.provider_weight_kg_text) }).catch(() => null)
-      if (Object.entries(est ?? {}).some(([k, r]) => [q.courier_code, q.service_code].includes(RATE_KEY_TO_SERVICE[k] ?? k) && noPickup(r))) {
+      if (Object.entries(est ?? {}).some(([k, r]) => [q.courier_code, q.service_code].includes(RATE_KEY_ALIASES[k] ?? k) && noPickup(r))) {
         return { ok: false, error: { status: 409, code: "PICKUP_UNAVAILABLE", message: `${noPickupMessage(q.courier_code)} Kiriman belum diterbitkan.` } }
       }
       windows = est?.spx?.pickupSchedule ?? null
@@ -3866,7 +3862,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       value: {
         profile: o ? { name: o.name, whatsapp: o.whatsapp, openingHours: o.opening_hours, areaId: o.mengantar_area_id, areaLabel: o.subdistrict_name, street: o.street_address, postalCode: o.postal_code, logoMediaId: o.logo_media_id, latitude: o.latitude, longitude: o.longitude } : null,
         business: { entityType: bp?.entity_type ?? null, legalName: bp?.legal_name ?? null, brandName: bp?.brand_name ?? null, nib: bp?.nib ?? null, npwpMasked, registeredAddress: bp?.registered_address ?? null, picName: bp?.pic_name ?? null, picRole: bp?.pic_role ?? null, picEmail: bp?.pic_email ?? null, picPhone: bp?.pic_phone ?? null },
-        receipt: { defaultLabelFormat: st?.default_label_format ?? "label_10x15_with_stub", unboxingRemark: st?.unboxing_remark_text ?? "Rekam video saat buka paket untuk klaim", showCommission: st?.show_commission_on_quick_check === 1 },
+        receipt: { defaultLabelFormat: st?.default_label_format ?? "label_10x15_with_stub", unboxingRemark: st?.unboxing_remark_text ?? DEFAULT_UNBOXING_REMARK, showCommission: st?.show_commission_on_quick_check === 1 },
         packing: { items: (items.length ? items : DEFAULT_PACKING.map((d) => ({ id: "", name: d.name, price_idr: d.priceIdr, is_active: 1 }))).map((i) => ({ id: i.id || null, name: i.name, priceIdr: i.price_idr, active: i.is_active === 1 })), serviceFeeEnabled: st?.counter_service_fee_enabled === 1, serviceFeeIdr: st?.counter_service_fee_default_idr ?? null },
         cashierMayPay: st?.cashier_may_pay_sender_cod === 1,
       },
@@ -4530,7 +4526,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const r = this.ctx.storage.sql.exec<{ default_label_format: LabelFormat; unboxing_remark_text: string }>("SELECT default_label_format, unboxing_remark_text FROM tenant_settings LIMIT 1").toArray()[0]
-    return { ok: true, value: { format: r?.default_label_format ?? "label_10x15_with_stub", remark: r?.unboxing_remark_text ?? "Rekam video saat buka paket untuk klaim" } }
+    return { ok: true, value: { format: r?.default_label_format ?? "label_10x15_with_stub", remark: r?.unboxing_remark_text ?? DEFAULT_UNBOXING_REMARK } }
   }
 
   /**
@@ -4547,7 +4543,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const sql = this.ctx.storage.sql
     const record = p.record && !p.proof
     const settings = sql.exec<{ unboxing_remark_text: string }>("SELECT unboxing_remark_text FROM tenant_settings LIMIT 1").toArray()[0]
-    const remark = settings?.unboxing_remark_text ?? "Rekam video saat buka paket untuk klaim"
+    const remark = settings?.unboxing_remark_text ?? DEFAULT_UNBOXING_REMARK
     const now = Date.now()
     const items: LabelData[] = []
     const out: Array<{ slug: string; code: string; message: string }> = []
@@ -5121,9 +5117,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
   private exporting: Promise<BackupSummary & { skipped: boolean }> | null = null
 
   private async dailyExport(tenantId: string, now: number): Promise<BackupSummary & { skipped: boolean }> {
-    const key = backupKey(tenantId, wibDayOf(now))
+    const key = backupKey(tenantId, wibDay(now))
     const prefix = `t/${tenantId}/backup/`
-    const cutoff = backupKey(tenantId, wibDayOf(now - BACKUP_KEEP_DAYS * 86_400_000))
+    const cutoff = backupKey(tenantId, wibDay(now - BACKUP_KEEP_DAYS * 86_400_000))
     const skipped = { key, bytes: 0, tables: 0, rows: 0, checksum: "", skipped: true }
     const existing: string[] = []
     let cursor: string | undefined
@@ -5343,7 +5339,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (this.ticketReplying.size > 0 || this.ticketWalking) out.push("ticket")
     if (this.flushing) out.push("outbox")
     // Written by a call of an earlier start of this object that may still be running (calls end within 15 s).
-    if (tableExists(this.ctx.storage, "dispatch_journal") && sql.exec("SELECT 1 FROM dispatch_journal WHERE state = 'in_flight' AND updated_at >= ? LIMIT 1", now - 90_000).toArray().length) out.push("journal")
+    if (tableExists(this.ctx.storage, "dispatch_journal") && sql.exec("SELECT 1 FROM dispatch_journal WHERE state = 'in_flight' AND updated_at >= ? LIMIT 1", now - INFLIGHT_STALE_MS).toArray().length) out.push("journal")
     return out
   }
 

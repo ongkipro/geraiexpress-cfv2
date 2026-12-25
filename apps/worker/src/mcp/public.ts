@@ -3,6 +3,7 @@
 // pre-booking drafts are capped per IP (5/h, same as the form) and per gerai (50/WIB day). Prices are the publish
 // tariff only; tracking returns initials-only names (same `publicTrack` as `/lacak`).
 import { z } from "zod"
+import { wibDay } from "@gx/domain/period"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { searchAreas } from "../couriers/areas"
 import { hit } from "../auth/throttle"
@@ -117,7 +118,7 @@ export const PUBLIC_TOOLS: Tool<Ctx>[] = [
         if (!check.ok) throw new AppError(422, "INVALID_PREBOOKING", Object.values(check.errors)[0]!, check.errors)
         const perIp = await hit(c.env.DB, `ms-draft:${c.ip}`, 5, 3600_000, now)
         if (!perIp.allowed) throw new AppError(429, "DRAFT_LIMIT", "Terlalu banyak pengajuan dari jaringan ini. Coba lagi nanti atau langsung datang ke gerai.")
-        const day = new Date(now + 7 * 3600_000).toISOString().slice(0, 10)
+        const day = wibDay(now)
         const perDay = await hit(c.env.DB, `mcp-draft:${c.tenantId}:${day}`, PUBLIC_DRAFTS_PER_DAY, 86_400_000, now)
         if (!perDay.allowed) throw new AppError(429, "DAILY_DRAFT_CAP", "Kuota pengajuan online gerai hari ini sudah habis. Silakan datang langsung ke gerai.")
         const r = await vaultFor(c.env, c.tenantId).createMinisiteDraft(c.tenantId, draft, c.ip)

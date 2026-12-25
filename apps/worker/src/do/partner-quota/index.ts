@@ -1,17 +1,13 @@
 import { DurableObject } from "cloudflare:workers"
+import { wibDay } from "@gx/domain/period"
 
 // Global Partner API quota (TASK-202, spec 10 §4.2 item 4): Mengantar counts per partner, not per server — 60 requests
 // per fixed minute and 1,000 seller registrations per day (reset at midnight WIB). One instance ("global") is the
 // single writer; a reservation is taken BEFORE the call so concurrent Workers can never exceed the limits.
 export const PER_MINUTE = 60
 export const REGISTRATIONS_PER_DAY = 1000
-const WIB_OFFSET_MS = 7 * 3600_000
 
 export type QuotaDecision = { ok: true } | { ok: false; reason: "minute" | "day"; retryAfterSeconds: number }
-
-export function wibDay(nowMs: number): string {
-  return new Date(nowMs + WIB_OFFSET_MS).toISOString().slice(0, 10)
-}
 
 export class PartnerQuotaDO extends DurableObject<Env> {
   private ensure() {

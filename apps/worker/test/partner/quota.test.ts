@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
-import { wibDay } from "../../src/do/partner-quota"
+import { wibDay } from "@gx/domain/period"
 
 const quota = (name: string) => env.PARTNER_QUOTA.getByName(name)
 

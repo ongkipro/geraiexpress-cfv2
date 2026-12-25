@@ -2,9 +2,9 @@
 // transaction as the dispatch / pay-unpaid journal or the bulk materialization that spends it, and deleted in the
 // same transaction that establishes non-issue (rejected, read back as not found, cancelled). No request can release
 // another request's reservation, and an INV is never counted twice (a held order keeps its row until it resolves).
-export type ApiSpend = { keyId: string; capIdr: number | null }
+import { wibDay } from "@gx/domain/period"
 
-const wibDay = (now: number) => new Date(now + 7 * 3600_000).toISOString().slice(0, 10)
+export type ApiSpend = { keyId: string; capIdr: number | null }
 
 /** Amount an INV spends against the cap: counter total + gerai shipping cost of its frozen quote. */
 export const spendAmount = (q: { counter_due_idr?: number | null; effective_gerai_cost_idr?: number | null } | null | undefined): number =>

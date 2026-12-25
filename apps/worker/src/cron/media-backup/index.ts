@@ -6,7 +6,8 @@
 import { emit } from "@gx/telemetry"
 import { sendAlert } from "../../telemetry/alerts"
 import { BACKUP_MAX_AGE_MS, MEDIA_COPY_LAST_OK } from "../../telemetry/checks"
-import { BACKUP_KEEP_DAYS, wibDayOf } from "../../do/gerai-vault/backup"
+import { wibDay } from "@gx/domain/period"
+import { BACKUP_KEEP_DAYS } from "../../do/gerai-vault/backup"
 
 /** Copies per run: at most three R2 calls each, far below the 10,000 subrequests of one invocation. */
 export const COPY_BATCH = 500
@@ -96,7 +97,7 @@ export async function copyToBackup(env: Env, now: number, limit = COPY_BATCH): P
   const budget = newBudget(limit)
   const report = newReport()
   // An export that is about to expire in the backup is not copied again (an ended gerai keeps its old exports).
-  const oldest = wibDayOf(now - (BACKUP_KEEP_DAYS - 1) * DAY)
+  const oldest = wibDay(now - (BACKUP_KEEP_DAYS - 1) * DAY)
   try {
     await copyMissing(env.BUCKET, "", backup, "exports/", "t/", (k) => (exportDay(k) ?? "") >= oldest, budget, report)
     await copyMissing(env.BUCKET, "", backup, "media/", "t/", (k) => !isGeraiData(k), budget, report)
