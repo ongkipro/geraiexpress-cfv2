@@ -32,7 +32,7 @@ const BUCKETS: Array<{ id: Bucket; label: string }> = [
   { id: "selisih_berat", label: "Selisih Berat / Tujuan" },
   { id: "bisa_klaim", label: "Bisa Klaim" },
   { id: "bertentangan", label: "Status Bertentangan" },
-  { id: "perlu_tindakan", label: "Gagal Terbit / Diperiksa" },
+  { id: "perlu_tindakan", label: "Perlu Tindakan" },
 ]
 const BAND: Record<string, string> = { "48j-4h": "48 jam–4 hari", "5-14h": "5–14 hari", "15-30h": "15–30 hari", ">30h": "> 30 hari" }
 const CLAIM_STATUS: Record<string, string> = { draft: "Draf klaim", submitted: "Diajukan", approved: "Disetujui", rejected: "Ditolak", paid: "Dibayar", expired: "Kedaluwarsa" }
@@ -223,7 +223,7 @@ function KendalaRow({ r, bucket, owner, busy, act }: { r: Row; bucket: Bucket; o
           slug={r.slug}
           busy={busy}
           onCancel={() => setClaiming(false)}
-          onSubmit={(b) => void act(() => api(`/shipments/${r.slug}/claim`, { body: { kind: r.claim_kind, ...b } }), "Draf klaim dibuat. Buka Paket klaim, lalu pemilik gerai mengirimnya lewat Buat Tiket.").then((ok) => { if (ok) setClaiming(false) })}
+          onSubmit={(b) => void act(() => api(`/shipments/${r.slug}/claim`, { body: { kind: r.claim_kind, ...b } }), "Draf klaim dibuat. Pemilik gerai mengirimnya lewat Siapkan Klaim ke Mengantar.").then((ok) => { if (ok) setClaiming(false) })}
         />
       ) : null}
       {packetOpen && r.claim ? <PacketPanel claimId={r.claim.id} slug={r.slug} /> : null}

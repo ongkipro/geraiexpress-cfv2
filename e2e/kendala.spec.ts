@@ -25,7 +25,7 @@ test("Kendala & Klaim: paket hilang → hitung mundur → ajukan klaim", async (
   await page.getByRole("button", { name: "Ajukan Klaim" }).click()
   await page.getByLabel("Keterangan (opsional)").fill("Paket tidak bergerak sejak dijemput")
   await page.getByRole("button", { name: "Buat Draf Klaim" }).click()
-  await expect(page.getByText("Draf klaim dibuat. Buka Paket klaim, lalu pemilik gerai mengirimnya lewat Buat Tiket.")).toBeVisible()
+  await expect(page.getByText("Draf klaim dibuat. Pemilik gerai mengirimnya lewat Siapkan Klaim ke Mengantar.")).toBeVisible()
   await page.getByRole("button", { name: "Paket klaim" }).click()
   const packet = page.getByRole("region", { name: `Paket klaim INV ${slug.toUpperCase()}` })
   await expect(packet.getByText("Keterangan: Paket tidak bergerak sejak dijemput")).toBeVisible()

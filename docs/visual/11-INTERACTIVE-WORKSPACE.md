@@ -50,7 +50,7 @@ Desktop ≥ 1024 px:
   | Kind | Audience | Raised when | Opens |
   |---|---|---|---|
   | `provider_unpaid_hold` (waiting) | owner | an order is held for Mengantar balance | `Menunggu Saldo` |
-  | `reconciliation_needed` (waiting) | owner + Kasir | the result of an issue is unknown | `Kendala & Klaim › Gagal Terbit / Diperiksa` |
+  | `reconciliation_needed` (waiting) | owner + Kasir | the result of an issue is unknown | `Kendala & Klaim › Perlu Tindakan` |
   | `return_waiting` (waiting) | owner + Kasir | a returned parcel is taken in at the desk | `Meja Retur` |
   | `claim_waiting` (waiting) | owner + Kasir | a parcel becomes lost or a damaged return is taken in, and nobody filed its claim | `Kendala & Klaim › Bisa Klaim` |
   | `webhook_inactive` (waiting) | owner | a missed scan marks the webhook `paused` | `Pengaturan › Mengantar` |
