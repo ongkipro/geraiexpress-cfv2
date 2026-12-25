@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { discountBadge, gapText, groupRows, inFilter, keyOf, leftOutText, recheckAllText, recheckText, requestRows, requestText, type ReqRow } from "./discount"
+import { discountBadge, gapText, groupRows, inFilter, keyOf, leftOutText, recheckAllText, recheckText, requestRows, requestText, searchRows, stillAskable, type ReqRow } from "./discount"
 
 const row = (o: Partial<ReqRow> = {}): ReqRow => ({
   tenant_id: "a", tenant_name: "Gerai Contoh A", slug: "contoh-a", seller_id: "S-1", service_code: "JNE", service_class: "regular", display_name: "JNE Reguler", courier_code: "JNE",
@@ -33,6 +33,20 @@ describe("request to Mengantar", () => {
     expect(leftOutText(all)).toBe("2 baris tidak disertakan: 1 belum terbaca, 1 belum terhubung")
     expect(leftOutText([lower])).toBeNull()
   })
+  it("holds only rows of the search", () => {
+    expect(searchRows(all, "  ")).toBe(all)
+    expect(searchRows(all, " contoh c ")).toEqual([sent])
+    expect(searchRows(all, "J&T")).toEqual([higher])
+    expect(requestRows(searchRows([lower, row({ tenant_id: "d", tenant_name: "Gerai Contoh D", slug: "contoh-d" })], "contoh-a"), new Set(), false)).toEqual([lower])
+  })
+  it("a kept request comes back with the rows that are still open, never with others", () => {
+    const ids = [lower, higher, sent].map(keyOf).join(",")
+    expect(stillAskable(all, ids, false)).toEqual(new Set([keyOf(lower), keyOf(higher)]))
+    expect(stillAskable(all, ids, true)).toEqual(new Set([keyOf(sent)]))
+    // Verified, not readable any more or marked by someone else in the meantime: nothing is left to pick.
+    for (const now of [[], [{ ...lower, cause: "belum_terbaca" as const }], [{ ...lower, request_sent_at: 9 }]]) expect(stillAskable(now, keyOf(lower), false).size).toBe(0)
+    expect(stillAskable(all, "", false).size).toBe(0)
+  })
   it("reads as one message per seller", () => {
     expect(requestText([lower, sent, higher])).toBe(
       "Mohon sesuaikan diskon seller berikut (partner GeraiExpress)\n\nSeller ID S-1 · Gerai Contoh A\nJNE Reguler: terbaca 20%, mohon menjadi 25%\nJ&T Express: terbaca 30%, mohon menjadi 25%\n\nSeller ID belum tercatat · Gerai Contoh C\nJNE Reguler: terbaca 20%, mohon menjadi 25%",
@@ -52,8 +66,9 @@ describe("request to Mengantar", () => {
 
 describe("recheck answers", () => {
   it("give the real numbers and the reason", () => {
-    expect(recheckText({ observed: 3, unread: [] })).toEqual({ text: "3 layanan terbaca dari Mengantar.", warn: false })
-    expect(recheckText({ observed: 0, unread: [{ reason: "Kunci belum ada" }, { reason: "Kunci belum ada" }] })).toEqual({ text: "2 layanan belum terbaca: Kunci belum ada.", warn: true })
+    expect(recheckText({ tenants: 1, observed: 3, unread: [] })).toEqual({ text: "3 layanan terbaca dari Mengantar.", warn: false })
+    expect(recheckText({ tenants: 1, observed: 0, unread: [{ reason: "Kunci belum ada" }, { reason: "Kunci belum ada" }] })).toEqual({ text: "2 layanan belum terbaca: Kunci belum ada.", warn: true })
+    expect(recheckText({ tenants: 0, observed: 0, unread: [] })).toEqual({ text: "Pemeriksaan diskon belum selesai. Coba lagi sebentar lagi.", warn: true })
     expect(recheckAllText({ tenants: 20, observed: 9, remaining: 7 })).toBe("20 gerai diperiksa, 7 lainnya dilanjutkan otomatis tiap 5 menit.")
     expect(recheckAllText({ tenants: 2, observed: 9, remaining: 0 })).toBe("2 gerai diperiksa, 9 layanan terbaca dari Mengantar.")
   })

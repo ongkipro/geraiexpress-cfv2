@@ -31,8 +31,8 @@ export function ReasonAction(props: {
   onError?: (code: string) => void
   /** False when the page cannot rebuild the same action after the TOTP round trip (e.g. ticked rows): only say it was not saved. */
   keepDraft?: boolean
-  /** The page itself rebuilds the action after the TOTP round trip: what to keep (IDs only), and what it took back. */
-  draft?: { key: string; values: Values; restored: Values | null }
+  /** The page itself rebuilds the action after the TOTP round trip: what to keep (IDs only), and what it took back, once. */
+  draft?: { key: string; values: Values; take: () => Values | null }
   /** One value besides the reason; `parse` returns `undefined` when it is not valid (then `invalid` is shown). */
   field?: { name: string; label: string; initial?: string; description?: string; inputMode?: "email" | "numeric"; invalid: string; parse: (raw: string) => string | number | null | undefined }
 }) {
@@ -48,19 +48,18 @@ export function ReasonAction(props: {
   // Back from the TOTP step-up: the dialog that left opens again. A table row renders its actions twice (table and phone
   // card, one hidden by CSS): only the trigger on screen takes the draft, so focus can return to it.
   const trigger = useRef<HTMLButtonElement>(null)
-  const ownDraft = props.draft !== undefined
-  const restoredDraft = props.draft?.restored ?? null
+  const takeOwn = props.draft?.take
   useEffect(() => {
     queueMicrotask(() => {
       if (!trigger.current?.getClientRects().length) return
-      const d = ownDraft ? restoredDraft : takeDraft(draftKey)
+      const d = takeOwn ? takeOwn() : takeDraft(draftKey)
       if (!d) return
       setReason(d.reason ?? "")
       if (d.value !== undefined) setValue(d.value)
       setRestored(true)
       setOpen(true)
     })
-  }, [draftKey, ownDraft, restoredDraft])
+  }, [draftKey, takeOwn])
 
   async function submit(e: FormEvent) {
     e.preventDefault()

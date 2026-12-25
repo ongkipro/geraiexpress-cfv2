@@ -106,15 +106,30 @@ export function gapText(rows: Array<Pick<ReqRow, "assigned_bps" | "observed_bps"
   return `diminta ${range(rows.map((r) => r.assigned_bps))}, ${seen}`
 }
 
+/** Rows whose gerai name, slug or service holds the search text. */
+export function searchRows(rows: ReqRow[], q: string): ReqRow[] {
+  const needle = q.trim().toLowerCase()
+  return needle ? rows.filter((r) => [r.tenant_name, r.slug, r.display_name].some((v) => v.toLowerCase().includes(needle))) : rows
+}
+
 /** Mark limit of the server for one request. */
 export const REQUEST_MAX = 500
+
+/** Can be asked for now; `resend`: was sent before and is still open. */
+export const askable = (r: ReqRow, resend: boolean) => requestable(r.cause) && (r.request_sent_at !== null) === resend
+
+/** Which rows of a kept request (`keyOf`, comma-separated) can still be asked for. */
+export function stillAskable(rows: ReqRow[], ids: string, resend: boolean): Set<string> {
+  const kept = new Set(ids.split(","))
+  return new Set(rows.filter((r) => askable(r, resend)).map(keyOf).filter((k) => kept.has(k)))
+}
 
 /**
  * Rows of one request: exactly the picked ones, or every `lebih rendah` row that was not sent before (`resend`: every
  * sent row that is still open). A `lebih tinggi` row enters only when picked, unread and unconnected ones never.
  */
 export function requestRows(rows: ReqRow[], picked: ReadonlySet<string>, resend: boolean): ReqRow[] {
-  const can = rows.filter((r) => requestable(r.cause) && (r.request_sent_at !== null) === resend)
+  const can = rows.filter((r) => askable(r, resend))
   const chosen = picked.size > 0 ? can.filter((r) => picked.has(keyOf(r))) : can.filter((r) => resend || r.cause === "lebih_rendah")
   return chosen.slice(0, REQUEST_MAX)
 }
@@ -136,7 +151,9 @@ export function leftOutText(rows: ReqRow[]): string | null {
 }
 
 /** Answer of `POST /tarif/verifikasi-ulang` for one gerai: what was read, and why the rest was not. */
-export function recheckText(d: { observed: number; unread?: Array<{ reason: string }> }): { text: string; warn: boolean } {
+export function recheckText(d: { tenants: number; observed: number; unread?: Array<{ reason: string }> }): { text: string; warn: boolean } {
+  // The check itself broke off: "0 layanan terbaca" would sound like an answer from Mengantar.
+  if (d.tenants === 0) return { text: "Pemeriksaan diskon belum selesai. Coba lagi sebentar lagi.", warn: true }
   const by = new Map<string, number>()
   for (const u of d.unread ?? []) by.set(u.reason, (by.get(u.reason) ?? 0) + 1)
   const parts = [d.observed || !by.size ? `${d.observed} layanan terbaca dari Mengantar` : null, ...[...by].map(([reason, n]) => `${n} layanan belum terbaca: ${reason}`)].filter(Boolean)

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { flushSync } from "react-dom"
 import { useNavigate, useSearch } from "@tanstack/react-router"
 import { CheckIcon, ChevronDownIcon, CircleCheckIcon, CopyIcon, EyeOffIcon, InboxIcon, PlugZapIcon, SearchIcon, SendIcon, TrendingDownIcon, TrendingUpIcon } from "lucide-react"
 import { CourierLogo } from "@shared/components/admin/courier-logo"
@@ -12,7 +13,7 @@ import { toast } from "@shared/components/ui/sonner"
 import { Textarea } from "@shared/components/ui/textarea"
 import { DiscountBadge, formatDate, RecheckButton } from "../../components/page"
 import { ReasonAction } from "../../components/reason-dialog"
-import { CAUSE_TILE, gapText, groupRows, inFilter, keyOf, leftOutText, recheckText, REQUEST_MAX, requestable, requestRows, requestText, type CauseCounts, type ReqFilter, type ReqGroup, type ReqRow } from "../../lib/discount"
+import { askable, CAUSE_TILE, gapText, groupRows, inFilter, keyOf, leftOutText, recheckText, REQUEST_MAX, requestRows, requestText, searchRows, stillAskable, type CauseCounts, type ReqFilter, type ReqGroup, type ReqRow } from "../../lib/discount"
 import { takeDraft, type Values } from "../../lib/step-up"
 import { useApi } from "../../lib/use-api"
 
@@ -36,42 +37,64 @@ export function RequestList() {
   const filter: ReqFilter = sebab ?? "semua"
   const view: View = tampil ?? "gerai"
   const navigate = useNavigate()
-  // Kept per filter: an action never reaches a row that is not on screen.
+  // Kept per filter and cleared by a search: an action never reaches a picked row that is not on screen.
   const [picked, setPicked] = useState<{ on: ReqFilter; keys: ReadonlySet<string> }>({ on: filter, keys: new Set() })
   const selected = picked.on === filter ? picked.keys : NONE
-  const setSelected = (keys: ReadonlySet<string>) => {
-    setPicked({ on: filter, keys })
-    setRestored(null)
-  }
+  const setSelected = (keys: ReadonlySet<string>) => setPicked({ on: filter, keys })
   const [q, setQ] = useState("")
   const [preparing, setPreparing] = useState(false)
-  const [restored, setRestored] = useState<Values | null>(null)
+  const panel = useRef<HTMLDivElement>(null)
+  const opener = useRef<HTMLButtonElement>(null)
+  // Typed before the TOTP step-up; the dialog of the restored rows takes it once, no later set of rows gets it.
+  const typed = useRef<Values | null>(null)
+  const takeTyped = useCallback(() => {
+    const d = typed.current
+    typed.current = null
+    return d
+  }, [])
 
-  // Back from the TOTP step-up: the same rows are picked again and the panel is open. Only IDs were kept.
+  // Back from the TOTP step-up: the same rows are picked again and the panel is open. Only IDs were kept. When none of
+  // them can be asked for any more the panel stays closed: with nothing picked it would hold every unsent row.
   useEffect(() => {
     if (!data) return
     queueMicrotask(() => {
       const d = takeDraft(DRAFT_KEY)
       if (!d) return
-      const known = new Set(data.items.map(keyOf))
-      setPicked({ on: filter, keys: new Set((d.ids ?? "").split(",").filter((k) => known.has(k))) })
-      setRestored(d)
+      const keys = stillAskable(data.items, d.ids ?? "", filter === "terkirim")
+      if (keys.size === 0) {
+        toast.warning("Diskon yang tadi disiapkan sudah berubah, jadi belum ada yang ditandai. Periksa lagi daftarnya.")
+        return
+      }
+      setPicked({ on: filter, keys })
+      typed.current = d
       setPreparing(true)
     })
   }, [data, filter])
 
   const items = useMemo(() => data?.items ?? [], [data])
-  const groups = useMemo(() => {
-    const needle = q.trim().toLowerCase()
-    const shown = items.filter((r) => inFilter(r, filter) && (!needle || [r.tenant_name, r.slug, r.display_name].some((v) => v.toLowerCase().includes(needle))))
-    return groupRows(shown, view)
-  }, [items, filter, q, view])
+  // The search narrows the request too, not only the list.
+  const found = useMemo(() => searchRows(items, q), [items, q])
+  const groups = useMemo(() => groupRows(found.filter((r) => inFilter(r, filter)), view), [found, filter, view])
+
+  // The panel opens above the list, out of view once the operator scrolled down to it.
+  function openPanel() {
+    flushSync(() => setPreparing(true))
+    const el = panel.current
+    el?.scrollIntoView({ block: "start" })
+    const first = el?.querySelector("textarea") ?? el?.querySelector("button")
+    first?.focus({ preventScroll: true })
+  }
+  /** The focused button leaves with the panel: back to the one that opened it. */
+  function closePanel() {
+    flushSync(() => setPreparing(false))
+    opener.current?.focus()
+  }
 
   if (loading) return <LoadingState />
   if (error || !data) return <ErrorState message={error ?? "Gagal memuat daftar permintaan."} onRetry={reload} />
 
   const resend = filter === "terkirim"
-  const selectable = (r: ReqRow) => requestable(r.cause) && (r.request_sent_at !== null) === resend
+  const selectable = (r: ReqRow) => askable(r, resend)
   const go = (next: { sebab?: ReqFilter; tampil?: "layanan" }) => void navigate({ to: "/tarif", search: { tab: "permintaan", sebab, tampil, ...next }, replace: true })
   const toggle = (rows: ReqRow[], on: boolean) => {
     const n = new Set(selected)
@@ -107,24 +130,22 @@ export function RequestList() {
       </div>
 
       {preparing ? (
-        <RequestPanel
-          // Another set of rows is another message.
-          key={`${filter}|${[...selected].join(",")}`}
-          items={items}
-          picked={selected}
-          resend={resend}
-          restored={restored}
-          onClose={() => {
-            setPreparing(false)
-            setRestored(null)
-          }}
-          onMarked={() => {
-            setPreparing(false)
-            setRestored(null)
-            setSelected(new Set())
-            reload()
-          }}
-        />
+        <div ref={panel} className="scroll-mt-20">
+          <RequestPanel
+            // Another set of rows is another message.
+            key={`${filter}|${q}|${[...selected].join(",")}`}
+            items={found}
+            picked={selected}
+            resend={resend}
+            takeTyped={takeTyped}
+            onClose={closePanel}
+            onMarked={() => {
+              setSelected(new Set())
+              closePanel()
+              reload()
+            }}
+          />
+        </div>
       ) : null}
 
       <SectionCard
@@ -132,11 +153,10 @@ export function RequestList() {
         title={active}
         description="Diskon yang belum sama dengan yang terbaca di Mengantar, beserta sebabnya."
         action={
-          preparing ? undefined : (
-            <Button type="button" onClick={() => setPreparing(true)}>
-              <SendIcon aria-hidden /> {resend ? "Kirim lagi" : "Siapkan Permintaan"}{selected.size > 0 ? ` (${nf.format(selected.size)})` : ""}
-            </Button>
-          )
+          // Stays on screen while the panel is open: pressed further down the list, it brings the panel back into view.
+          <Button ref={opener} type="button" variant={preparing ? "outline" : "default"} onClick={openPanel}>
+            <SendIcon aria-hidden /> {resend ? "Kirim lagi" : "Siapkan Permintaan"}{selected.size > 0 ? ` (${nf.format(selected.size)})` : ""}
+          </Button>
         }
         flush
       >
@@ -254,7 +274,7 @@ function Actions({ rows, onReload }: { rows: ReqRow[]; onReload: () => void }) {
 }
 
 /** `Siapkan Permintaan`: the message, ready to copy, and the mark that it was sent (recent TOTP + reason). */
-function RequestPanel({ items, picked, resend, restored, onClose, onMarked }: { items: ReqRow[]; picked: ReadonlySet<string>; resend: boolean; restored: Values | null; onClose: () => void; onMarked: () => void }) {
+function RequestPanel({ items, picked, resend, takeTyped, onClose, onMarked }: { items: ReqRow[]; picked: ReadonlySet<string>; resend: boolean; takeTyped: () => Values | null; onClose: () => void; onMarked: () => void }) {
   const rows = requestRows(items, picked, resend)
   const text = requestText(rows)
   const left = leftOutText(items)
@@ -285,7 +305,8 @@ function RequestPanel({ items, picked, resend, restored, onClose, onMarked }: { 
           <p role="status" className="text-sm">Tidak ada diskon yang perlu diminta.</p>
         ) : (
           <>
-            <Textarea ref={box} readOnly value={text} rows={Math.min(14, text.split("\n").length)} aria-label="Isi permintaan untuk Mengantar" className="tabular-nums" />
+            {/* The shared Textarea grows with its text: capped, so the buttons below stay in reach of a long request. */}
+            <Textarea ref={box} readOnly value={text} rows={Math.min(14, text.split("\n").length)} aria-label="Isi permintaan untuk Mengantar" className="max-h-80 tabular-nums" />
             {copy === "refused" ? <p role="alert" className="text-sm text-danger">Tidak bisa menyalin otomatis. Blok teks lalu salin.</p> : null}
           </>
         )}
@@ -302,7 +323,7 @@ function RequestPanel({ items, picked, resend, restored, onClose, onMarked }: { 
               hint="Tandai setelah pesannya terkirim ke Mengantar. Tanggal kirim tampil di setiap baris."
               path="/tarif/permintaan/tandai"
               extra={{ keys: rows.map((r) => ({ tenantId: r.tenant_id, serviceCode: r.service_code })), resend }}
-              draft={{ key: DRAFT_KEY, values: { ids: rows.map(keyOf).join(",") }, restored }}
+              draft={{ key: DRAFT_KEY, values: { ids: rows.map(keyOf).join(",") }, take: takeTyped }}
               silent
               onDone={(d) => {
                 const r = d as { marked: number; skipped: number }
