@@ -75,8 +75,9 @@ export function linkTo(target: string): { to: string; search?: Record<string, st
  * Shell link: a router link whose `aria-current` is ours. TanStack `Link` marks `/kiriman` active on
  * `/kiriman?tab=retur` (prefix path + subset search) and stamps `aria-current="page"` after every prop, which would
  * announce two current pages in a sub-tree; the shell computes the current entry itself (query-aware, DEC-241).
+ * `search` passes the router's own values on: from a string, `terbit=1` would come back as `terbit="1"`.
  */
-export const NavLink = forwardRef<HTMLAnchorElement, Omit<ComponentProps<"a">, "href" | "target"> & { target: string }>(function NavLink({ target, "aria-current": current, ...rest }, ref) {
+export const NavLink = forwardRef<HTMLAnchorElement, Omit<ComponentProps<"a">, "href" | "target"> & { target: string; search?: Record<string, unknown> }>(function NavLink({ target, "aria-current": current, ...rest }, ref) {
   const props = useLinkProps({ ...(linkTo(target) as { to: string }), ...rest }, ref as ForwardedRef<Element>)
   return <a {...props} aria-current={current} data-status={undefined} />
 })

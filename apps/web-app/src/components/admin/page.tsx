@@ -404,7 +404,7 @@ export type TabStripItem = {
   id: string
   label: ReactNode
   badge?: { count: ReactNode; tone?: "danger" | "warn" | "primary" | "muted" } | null
-} & ({ to: string; onClick?: never } | { to?: never; onClick: () => void })
+} & ({ to: string; search?: Record<string, unknown>; onClick?: never } | { to?: never; onClick: () => void })
 
 const TAB_BADGE: Record<"danger" | "warn" | "primary" | "muted", string> = {
   danger: "bg-danger-bg text-danger",
@@ -459,7 +459,7 @@ export function TabStrip({
           return (
             <li key={t.id}>
               {"to" in t && typeof t.to === "string" ? (
-                <NavLink target={t.to} aria-current={active ? "page" : undefined} className={itemClass}>
+                <NavLink target={t.to} {...(t.search ? { search: t.search } : {})} aria-current={active ? "page" : undefined} className={itemClass}>
                   {content}
                 </NavLink>
               ) : (

@@ -367,15 +367,11 @@ export function KirimanPage() {
         activeId={tab}
         items={TABS.map((t) => {
           const count = data?.counts[t.id]
-          const sp = new URLSearchParams()
-          for (const [k, v] of Object.entries({ ...search, tab: t.id === "semua" ? undefined : t.id, page: undefined, lihat: undefined })) {
-            if (v !== undefined && v !== "") sp.set(k, String(v))
-          }
-          const qsTab = sp.toString()
           return {
             id: t.id,
             label: t.label,
-            to: qsTab ? `/kiriman?${qsTab}` : "/kiriman",
+            to: "/kiriman",
+            search: { ...search, tab: t.id === "semua" ? undefined : t.id, page: undefined, lihat: undefined },
             badge: count !== undefined && count !== null ? { count, tone: countTone(t.id, count, t.id === tab) } : null,
           }
         })}
