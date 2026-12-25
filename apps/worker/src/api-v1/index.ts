@@ -281,6 +281,7 @@ const ShipmentResponse = z.looseObject({
   preflight: z.looseObject({ balance_sufficient: z.boolean().nullable() }),
 })
 const DispatchResponse = z.looseObject({ state: z.string().describe("`dispatch_state` after the call, e.g. `issued` or `provider_unpaid_hold`"), awb: z.string().nullable() })
+const LABEL_TYPES = ["application/pdf", "application/octet-stream"]
 const AreaResponse = z.looseObject({
   items: z.array(z.looseObject({ id: AREA.describe("Use as `area_id` or `destination_area_id`"), label: z.string().describe("Subdistrict, district, city, province. Use as `area_label`"), postalCode: z.string().nullable(), subdistrict: z.string().nullable().optional(), district: z.string().nullable().optional(), city: z.string().nullable().optional(), province: z.string().nullable().optional() })),
 })
@@ -416,7 +417,6 @@ const LABEL_HEADERS = {
   "x-refused": { description: "Number of INVs left out of this print", schema: { type: "integer" } },
   "x-refused-inv": { description: "The INVs left out, as `slug:CODE`, comma-separated, at most 50; absent when nothing was left out. `NO_AWB` = not issued yet", schema: { type: "string", example: "8k4m2p7:NO_AWB" } },
 }
-const LABEL_TYPES = ["application/pdf", "application/octet-stream"]
 
 const QUOTE_ERRORS: RouteError[] = [
   [409, "NO_PICKUP_AREA", "The gerai has not set its pickup point"],
