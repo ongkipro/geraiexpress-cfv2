@@ -72,8 +72,10 @@ const BY_CODE: Record<string, NoResiCode> = {
  * Mengantar answered 2xx to a `pay-unpaid` of this batch and no AWB has been read back yet. Such a batch is never paid
  * again: a read-back without an AWB does not prove "unpaid" (Mengantar's order view can lag behind its payment).
  * lazy: if the AWB never appears the INV stays held; the operator's way out is Batalkan, then a new INV.
+ * A run that failed midway accepted nothing for the batch as a whole (`halfPaidBatch`), whatever was marked meanwhile.
  */
 export function acceptedBatchPay(sql: SqlStorage, batchId: string | null): boolean {
+  if (halfPaidBatch(sql, batchId)) return false
   return (
     sql
       .exec<{ n: number }>(
@@ -115,6 +117,22 @@ export function halfPaidBatch(sql: SqlStorage, batchId: string | null): boolean 
 }
 
 /**
+ * The last payment sent for this batch failed midway and its attempt is closed already (its read-back lagged): an INV
+ * that shows up as paid now is explained by that run, and still says nothing about the others. A refusal paid nothing.
+ */
+export function lastRunHalfPaid(sql: SqlStorage, batchId: string): boolean {
+  return (
+    sql
+      .exec<{ half: number | null }>(
+        `SELECT json_extract(request_json, '$.partial') AS half FROM dispatch_journal WHERE op = 'pay_unpaid' AND json_extract(request_json, '$.batch_id') = ?
+           AND json_extract(request_json, '$.readBackOnly') = 0 AND json_extract(request_json, '$.refused') IS NULL ORDER BY created_at DESC, rowid DESC LIMIT 1`,
+        batchId,
+      )
+      .toArray()[0]?.half === 1
+  )
+}
+
+/**
  * A read-back showed an INV of the batch paid (`isPaid` or an AWB): every open attempt of the batch keeps that as an
  * accepted payment, so a later view that lags cannot close it as unpaid. No open attempt, nothing to mark.
  */
@@ -126,6 +144,36 @@ export function acceptBatchPay(sql: SqlStorage, batchId: string | null): void {
     batchId,
   )
 }
+
+/**
+ * One Non-COD INV of a batch as Mengantar just showed it: `paid` = without a resi yet, `unread` = no usable answer,
+ * `cancelling` = not asked, its cancel here is still unknown. A COD INV and one the courier refused never count.
+ */
+export type PayRead = "resi" | "paid" | "unpaid" | "unread" | "cancelling"
+export const payRead = (item: { cnote_no?: string | null; isPaid?: boolean } | null): PayRead => (!item ? "unread" : item.cnote_no ? "resi" : item.isPaid === true ? "paid" : item.isPaid === false ? "unpaid" : "unread")
+
+/** What the open attempts of a batch say: an answer that never came, a payment Mengantar took, or a run that failed midway. */
+export type PayAttempt = "open" | "accepted" | "half"
+export const payAttempt = (sql: SqlStorage, batchId: string | null, accepted: boolean): PayAttempt => (halfPaidBatch(sql, batchId) ? "half" : accepted || acceptedBatchPay(sql, batchId) ? "accepted" : "open")
+
+/**
+ * The one rule for a batch with an open `pay_unpaid` attempt, after a read-back (table in spec 09 §3 item 2):
+ * - `settled`: no INV waits for a resi any more; the attempt closes.
+ * - `unpaid`: what is left is proven unpaid; the attempt closes and the batch may be paid again.
+ * - `accepted`: Mengantar has the money of this batch; only read back until each resi comes or the INV is cancelled.
+ * - `open`: not proven either way; only read back.
+ */
+export function payVerdict(attempt: PayAttempt, reads: PayRead[]): "settled" | "unpaid" | "accepted" | "open" {
+  const has = (r: PayRead) => reads.includes(r)
+  // Paid as one: one INV with money or a resi speaks for all, unless the run failed midway.
+  if (attempt !== "half" && (attempt === "accepted" || has("resi") || has("paid"))) return reads.every((r) => r === "resi") ? "settled" : "accepted"
+  if (has("unread") || has("paid")) return "open"
+  return has("unpaid") ? "unpaid" : "settled"
+}
+
+/** The Non-COD INVs of a batch that have no resi here and may still be waiting for one. */
+export const waitingForResi = (sql: SqlStorage, batchId: string | null): Array<{ slug: string; dispatch_state: string }> =>
+  sql.exec<{ slug: string; dispatch_state: string }>("SELECT slug, dispatch_state FROM shipments WHERE mengantar_batch_object_id = ? AND awb_number IS NULL AND COALESCE(cod_fee_mode, 'none') = 'none' AND dispatch_state IN ('provider_unpaid_hold','cancel_unknown','cancel_in_flight')", batchId).toArray()
 
 /** The cause for one INV without a resi; `null` when it has one (or does not exist). */
 export function noResi(sql: SqlStorage, slug: string): NoResi | null {

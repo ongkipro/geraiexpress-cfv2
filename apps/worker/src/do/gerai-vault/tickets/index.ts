@@ -28,16 +28,18 @@ export type TicketKindFilter = (typeof TICKET_KINDS)[number]
  * (reply-ticket.md), while the decision is still open: such a claim stays in process until it is decided or locked.
  */
 const OPEN_CLOSED_CLAIM_SQL = "(status = 'Closed' AND type IN ('rts','damaged') AND is_force_closed = 0 AND COALESCE(claim_result, '') IN ('Pending','Checking','Waiting','Appeal'))"
-export const TICKET_IN_PROCESS_SQL = `(status IN ('Open','Pending') OR ${OPEN_CLOSED_CLAIM_SQL})`
+/** `Tidak Perlu Dibalas`: no answer came after the one a member marked. `isHandled` is the same rule for one row. */
+const TICKET_HANDLED_SQL = "(status = 'Replied' AND handled_at IS NOT NULL AND handled_at >= COALESCE(last_reply_at, updated_at))"
+/** Marked, but the claim itself waits for Mengantar's decision: nobody has to answer, and it is not finished. */
+const HANDLED_CLAIM_SQL = `(${TICKET_HANDLED_SQL} AND type IN ('rts','damaged') AND is_force_closed = 0 AND COALESCE(claim_result, '') NOT IN ('Approved','Disapproved'))`
+export const TICKET_IN_PROCESS_SQL = `(status IN ('Open','Pending') OR ${OPEN_CLOSED_CLAIM_SQL} OR ${HANDLED_CLAIM_SQL})`
 /** A claim Mengantar has not decided yet (Beranda `claimsOpen` and Detail Gerai). */
 export const TICKET_CLAIM_OPEN_SQL = `(type IN ('rts','damaged') AND ${TICKET_IN_PROCESS_SQL})`
 /** Finished at Mengantar. `Tidak Perlu Dibalas` is not: a newer answer must still be found (`armTicketTimer`). */
 const TICKET_DONE_SQL = `(status = 'Closed' AND NOT ${OPEN_CLOSED_CLAIM_SQL})`
-/** `Tidak Perlu Dibalas`: no answer came after the one a member marked. `isHandled` is the same rule for one row. */
-const TICKET_HANDLED_SQL = "(status = 'Replied' AND handled_at IS NOT NULL AND handled_at >= COALESCE(last_reply_at, updated_at))"
 /** `Perlu Dibalas`: the one rule behind the tab, the badge, Beranda and the Super Admin counts. */
 export const TICKET_NEEDS_REPLY_SQL = `(status = 'Replied' AND NOT ${TICKET_HANDLED_SQL})`
-const TICKET_FINISHED_TAB_SQL = `(${TICKET_DONE_SQL} OR ${TICKET_HANDLED_SQL})`
+const TICKET_FINISHED_TAB_SQL = `(${TICKET_DONE_SQL} OR (${TICKET_HANDLED_SQL} AND NOT ${HANDLED_CLAIM_SQL}))`
 export type TicketCounts = { perlu_dibalas: number; diproses: number; selesai: number; semua: number }
 export type SyncState = "ok" | "key_missing" | "forbidden" | "failed"
 
@@ -325,7 +327,7 @@ export interface ListQuery {
   page: number
 }
 
-/** Tabs: `perlu_dibalas` = Replied, `diproses` = Open/Pending or a Closed claim still undecided, `selesai` = the other Closed and what a member marked `Tidak Perlu Dibalas`; default `perlu_dibalas` when it has rows. */
+/** Tabs: `perlu_dibalas` = Replied, `diproses` = Open/Pending or a claim still undecided that is Closed or marked `Tidak Perlu Dibalas`, `selesai` = the other Closed and marked ones; default `perlu_dibalas` when it has rows. */
 export function listTicketRows(sql: SqlStorage, q: ListQuery): { items: TicketRow[]; counts: TicketCounts; tab: TicketTab; page: number; pages: number; total: number } {
   const counts = ticketCounts(sql)
   const tab: TicketTab = q.tab ?? (counts.perlu_dibalas > 0 ? "perlu_dibalas" : "semua")

@@ -4,7 +4,7 @@
 import { normalizeSlug } from "@gx/domain/slug"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { pickupCutoff, type PickupCutoff } from "@gx/domain/pickup"
-import { FOUND_CATEGORIES } from "@gx/domain/status"
+import { FOUND_CATEGORIES, isLossReport } from "@gx/domain/status"
 import { recordCustody, undoHandoverCustody } from "../status"
 import { noResi } from "../dispatch/cause"
 
@@ -230,7 +230,8 @@ export function handover(
 
 /**
  * `Paket Masih di Gerai` (owner, spec 04 §1.8): the parcel was signed for but never left. Only while Mengantar still
- * waits for the pickup and no courier scan is known, also one that moves no status (`FOUND_CATEGORIES`). The caller runs
+ * waits for the pickup and no courier scan is known, also one that moves no status (`FOUND_CATEGORIES`, or a loss: only
+ * the courier that has a parcel can lose it). The caller runs
  * it in one transaction, so a scan recorded first wins. The line stays on its sheet; the INV waits for a pickup again.
  */
 export function undoHandover(sql: SqlStorage, slug: string, reason: unknown, now: number): { ok: true; value: { batchId: string | null; reason: string } } | { ok: false; error: PickupError } {
@@ -240,8 +241,9 @@ export function undoHandover(sql: SqlStorage, slug: string, reason: unknown, now
   if (why.length < 5 || why.length > 200) return err(422, "REASON_REQUIRED", "Tulis alasannya, 5 sampai 200 karakter.", { reason: "Tulis alasannya, 5 sampai 200 karakter." })
   if (s.custody_stage !== "handed_to_courier") return err(409, "NOT_HANDED", "Paket ini tidak sedang tercatat di kurir.")
   if (s.dispatch_state !== "issued" || s.provider_status !== "ready_for_pickup") return err(409, "COURIER_HAS_IT", "Mengantar sudah tidak mencatat paket ini menunggu penjemputan, jadi serah terimanya tidak bisa dibatalkan.")
-  const scans = FOUND_CATEGORIES.map((c) => `'${c}'`).join(",")
-  if (sql.exec(`SELECT 1 FROM shipment_events WHERE slug = ? AND source != 'local' AND UPPER(TRIM(raw_category)) IN (${scans}) LIMIT 1`, slug).toArray().length) return err(409, "COURIER_HAS_IT", "Kurir sudah memindai paket ini, jadi serah terimanya tidak bisa dibatalkan.")
+  const news = sql.exec<{ c: string | null; t: string | null }>("SELECT raw_category AS c, status_text AS t FROM shipment_events WHERE slug = ? AND source != 'local'", slug).toArray()
+  if (news.some((e) => isLossReport(e.c, e.t))) return err(409, "COURIER_HAS_IT", "Kurir sudah melaporkan paket ini hilang, jadi serah terimanya tidak bisa dibatalkan.")
+  if (news.some((e) => (FOUND_CATEGORIES as readonly string[]).includes((e.c ?? "").trim().toUpperCase()))) return err(409, "COURIER_HAS_IT", "Kurir sudah memindai paket ini, jadi serah terimanya tidak bisa dibatalkan.")
   // A webhook is stored first and applied a moment later: news of this parcel that still waits may be that scan.
   if (sql.exec("SELECT 1 FROM webhook_inbox WHERE state = 'received' AND (instr(raw_body, ?) > 0 OR instr(raw_body, ?) > 0) LIMIT 1", s.awb_number, s.mengantar_order_code).toArray().length) return err(409, "COURIER_NEWS_PENDING", "Ada kabar baru dari Mengantar untuk paket ini yang sedang diproses. Coba lagi sebentar lagi.")
   sql.exec("UPDATE pickup_batch_items SET undone_at = ? WHERE slug = ? AND undone_at IS NULL", now, slug)

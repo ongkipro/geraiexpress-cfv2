@@ -29,7 +29,7 @@ Because every shipment uses the outlet's physical address as its upstream pickup
 6. **Branch Drop-Off Fallback:** if a courier misses pickup, the cashier can mark the batch `Diantar Sendiri ke Agen`; the reminder to choose an agent in the gerai's own subdistrict (`kecamatan`) stands beside the button, before it is pressed.
 7. **Cancelled by the courier after issue:** the INV leaves the queue, and its label is refused (`CANCELLED`) and left out of batch printing; `Bukti Kirim` of a paid INV stays printable. The INV page names the next step: void the payment, return the money and cancel (owner; a Kasir is told to ask the owner), or, once the parcel is with the courier, ask for it back, ask about the shipping cost through `Buat Tiket` and receive it at `Meja Retur`. In that last state the INV is never cancelled here.
 8. **`Paket Masih di Gerai`:** the courier signed for the batch but left one parcel. On the INV page the owner takes that INV back out of the handover with a reason of 5–200 characters, confirmed in place (`POST /shipments/:slug/still-here`; a Kasir gets `403`).
-   - Only while the handover stands and Mengantar still reports `ready_for_pickup`. Any other status, or a transit scan in the history that moves no status, is refused with `COURIER_HAS_IT`; an INV that is not handed over with `NOT_HANDED`; a stored webhook about this parcel that is not applied yet with `COURIER_NEWS_PENDING` (try again in a moment). The first record to land wins (spec 01 §3.2).
+   - Only while the handover stands and Mengantar still reports `ready_for_pickup`. Any other status, or a courier report in the history that moves no status (a transit scan, or a loss such as `MISSING`: only the courier that has a parcel can lose it), is refused with `COURIER_HAS_IT`; an INV that is not handed over with `NOT_HANDED`; a stored webhook about this parcel that is not applied yet with `COURIER_NEWS_PENDING` (try again in a moment). The first record to land wins (spec 01 §3.2).
    - The INV is `ready_for_pickup` again: it returns to the queue, can be scanned into a new manifest and can be cancelled. Mengantar is not called and the booked slot does not change.
    - The old sheet stays what the courier signed: signature, line and total remain. The line, on screen and on a reprint, says `dibatalkan dari serah terima`, and the total names how many. The public tracking page shows neither the handover nor its undo. Audited as `pickup.handover_undone {slug, batchId, reason}`.
 
@@ -211,10 +211,11 @@ newest `updatedAt` read; a new walk clamps it to `now − 175 days`, inside Meng
 
 `TicketRow` = `{ ticketId, type, courier, trackingId, slug, category, priority, status, claimResult, claimAmountIdr
 (owner only), isPrioritized, priorityProgress, isForceClosed, isPastDeadline, lastReplyFrom, lastReplyAt, createdAt,
-updatedAt, unread, handled }`. Tabs: `perlu_dibalas` = `Replied` without `Tidak Perlu Dibalas`; `diproses` = `Open` or `Pending`, or a `Closed`
-claim that is still undecided; `selesai` = every other `Closed`, and what was marked `Tidak Perlu Dibalas`. A reply on a ticket whose order is DELIVERED comes back
+updatedAt, unread, handled }`. Tabs: `perlu_dibalas` = `Replied` without `Tidak Perlu Dibalas`; `diproses` = `Open` or `Pending`, or a claim
+that is still undecided and `Closed` or marked `Tidak Perlu Dibalas`; `selesai` = every other `Closed` or marked ticket. A reply on a ticket whose order is DELIVERED comes back
 `Closed` at once, claims included, so a claim is undecided while `isForceClosed` is false and `claimResult` is `Pending`,
-`Checking`, `Waiting` or `Appeal`. Beranda `claimsOpen` counts the claims in `diproses`.
+`Checking`, `Waiting` or `Appeal`. A marked claim is undecided while it is not locked and neither `Approved` nor `Disapproved`,
+also without a `claimResult`. Beranda `claimsOpen` counts the claims in `diproses`.
 Order: `perlu_dibalas` by `last_reply_at` ascending (longest wait for the gerai's answer first); the other tabs by
 `updated_at` descending. Tab counts are over the whole mirror and ignore `type` and `q`.
 Workspace `badges.tiket` = count of the `perlu_dibalas` rows.

@@ -446,6 +446,30 @@ describe("DESK-09 Paket Masih di Gerai", () => {
     expect((await ship(t, b!.slug)).custody_stage).toBe("handed_to_courier")
   })
 
+  it.each([
+    ["category", "MISSING", null],
+    ["category", " parcel lost ", null],
+    ["text", "UNDELIVERED", "PARCEL LOST"],
+  ])("refused once the courier reported the parcel lost, as %s %s, also when a booking status follows", async (_as, rawCategory, statusText) => {
+    const t = await checkoutGerai(`masihhilang${rawCategory.trim().length}${statusText ? "t" : ""}`)
+    const { invs: [a] } = await handed(t, 1)
+    const see = (eventKey: string, category: string, text: string | null, mapped: "ready_for_pickup" | null, eventAt: number) =>
+      runInDurableObject(t.vault, (_i, st) => void recordProviderObservation(st.storage.sql, { slug: a!.slug, eventKey, source: "webhook", rawCategory: category, statusText: text, mapped, eventAt, eventAtText: null }, Date.now()))
+    await see("hilang", rawCategory, statusText, null, Date.now())
+    expect(await undo(t, a!.slug)).toEqual({ status: 409, code: "COURIER_HAS_IT" })
+    await see("antre", "PENDING PICKUP", null, "ready_for_pickup", Date.now() + 60_000)
+    expect(await undo(t, a!.slug)).toEqual({ status: 409, code: "COURIER_HAS_IT" })
+    expect((await ship(t, a!.slug)).custody_stage).toBe("handed_to_courier")
+  })
+
+  it("a paid INV the courier reported lost before our handover: the cancel says no before the payment is touched", async () => {
+    const t = await checkoutGerai("hilangbatal")
+    const a = await issue(t)
+    await runInDurableObject(t.vault, (_i, st) => void recordProviderObservation(st.storage.sql, { slug: a.slug, eventKey: "hilang", source: "webhook", rawCategory: "MISSING", mapped: null, eventAt: Date.now(), eventAtText: null }, Date.now()))
+    const r = await post(`/shipments/${a.slug}/cancel`, t.cookie, { reason: "batal kirim" })
+    expect([r.status, ((await r.json()) as { error: { code: string } }).error.code]).toEqual([409, "CANNOT_CANCEL"])
+  })
+
   it("a courier scan and the owner's press at the same moment: the first one in decides, and the INV never ends between two states", async () => {
     const t = await checkoutGerai("masihbalap")
     const { invs: [a, b] } = await handed(t, 2)
