@@ -32,6 +32,7 @@ export const statusLabel = (s: string | null | undefined): string => (s ? STATUS
 const EVENT_LABEL: Record<string, string> = {
   "PENDING PICKUP": "Menunggu dijemput kurir",
   "PICKUP FAILED": "Penjemputan gagal",
+  PICKUP_FAILED_API: "Penjemputan gagal",
   "PICKED UP": "Dijemput kurir",
   PICKED: "Dijemput kurir",
   "HANDOVER COURIER": "Diserahkan ke kurir",
@@ -74,6 +75,12 @@ const EVENT_LABEL: Record<string, string> = {
 /** Label of one history event: its own name when the category has one, else the mapped status label; null if neither. */
 export const eventLabel = (rawCategory: string | null | undefined, mapped: string | null | undefined): string | null =>
   EVENT_LABEL[(rawCategory ?? "").trim().toUpperCase()] ?? (mapped ? statusLabel(mapped) : null)
+
+export const isPickupFailed = (rawCategory: string | null | undefined): boolean => ["PICKUP FAILED", "PICKUP_FAILED_API"].includes((rawCategory ?? "").trim().toUpperCase())
+
+/** The courier cancelled an issued INV and Mengantar still has it (spec 04 §3). The money sentence is for the owner. */
+export const courierCancelledText = (tellRefund: boolean): string =>
+  `Kurir membatalkan kiriman ini. Tekan Batalkan Kiriman untuk menyelesaikannya di Mengantar, lalu buat kiriman baru.${tellRefund ? " Ongkirnya kembali ke saldo Mengantar setelah pembatalan selesai." : ""}`
 
 const COURIER_LABEL: Record<string, string> = {
   jne: "JNE",

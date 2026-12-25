@@ -7,7 +7,7 @@ import { statusColour, type StatusColour } from "../../lib/status"
 // the fallback. Open-ended: an unknown category gets a neutral dot, never an alarm.
 type Kind = [LucideIcon, StatusColour]
 const BY_CATEGORY: [RegExp, Kind][] = [
-  [/PICKUP FAILED|RETURN FAILED/, [TriangleAlertIcon, "warn"]],
+  [/PICKUP[ _]FAILED|RETURN FAILED/, [TriangleAlertIcon, "warn"]],
   [/RTS|RETURN|RETURNED/, [Undo2Icon, "violet"]],
   [/^DELIVERED$/, [PackageCheckIcon, "safe"]],
   [/PROBLEM|ISSUE|BREACH|IRREGULAR|DAMAGE|MISSING|UNDELIVER|FAILED/, [TriangleAlertIcon, "danger"]],

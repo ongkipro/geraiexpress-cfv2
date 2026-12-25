@@ -11,7 +11,7 @@ import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { api, ApiError } from "../../lib/api"
 import { shareProofUrl } from "../../lib/share-proof"
 import { useBackToList } from "../../lib/use-back-to-list"
-import { STATUS_LABEL, courierLabel, eventLabel, shipmentColour, statusLabel } from "../../lib/status"
+import { STATUS_LABEL, courierCancelledText, courierLabel, eventLabel, isPickupFailed, shipmentColour, statusLabel } from "../../lib/status"
 import { ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { rp, type QuoteCard } from "../kasir/quote-panel"
@@ -49,6 +49,10 @@ interface Detail {
   /** Why there is no resi (spec 09 §3.2). */
   cause?: string | null
   cause_message?: string | null
+  /** The courier cancelled it and Mengantar refused to delete it. */
+  cancel_refused?: boolean
+  /** Its return goes to a separate address, not to the gerai. */
+  return_elsewhere?: boolean
 }
 
 const STATE_LABEL: Record<string, string> = {
@@ -546,7 +550,7 @@ function RequoteCard({ s, owner, expired, pending, act }: { s: Detail["shipment"
   )
 }
 
-function ShipmentProgress({ dispatchState, status, events = [], createdAt, courier }: { dispatchState: string; status: string; events?: ShipmentEvent[]; createdAt?: number | null; courier?: string | null }) {
+function ShipmentProgress({ dispatchState, status, events = [], createdAt, courier, cancelNote, returnElsewhere }: { cancelNote?: string; returnElsewhere?: boolean; dispatchState: string; status: string; events?: ShipmentEvent[]; createdAt?: number | null; courier?: string | null }) {
   const isCancelled = dispatchState === "cancelled" || status === "cancelled"
   const isRts = status.startsWith("rts_") || status === "provider_returned"
   const isHold = status === "undelivery_hold" || status === "lost"
@@ -558,7 +562,7 @@ function ShipmentProgress({ dispatchState, status, events = [], createdAt, couri
       key: "final",
       label: isRts ? "Retur" : isHold ? "Kendala Antar" : "Terkirim",
       icon: isRts ? RotateCcwIcon : isHold ? AlertTriangleIcon : CheckCircle2Icon,
-      note: isRts ? "Paket dikembalikan; terima di Meja Retur lalu serahkan ke pengirim." : isHold ? "Kurir belum berhasil mengantar; pantau di Kendala & Klaim." : "Paket diterima di alamat penerima.",
+      note: isRts ? returnElsewhere ? "Retur paket ini dikirim ke alamat retur terpisah, bukan ke gerai." : "Paket dikembalikan; terima di Meja Retur lalu serahkan ke pengirim." : isHold ? "Kurir belum berhasil mengantar; pantau di Kendala & Klaim." : "Paket diterima di alamat penerima.",
     },
   ]
   // When each step was reached: the earliest history event of that step's statuses (events arrive newest first).
@@ -572,6 +576,7 @@ function ShipmentProgress({ dispatchState, status, events = [], createdAt, couri
   // the Pickup step; once the courier has the parcel it is on its way.
   const cur = dispatchState !== "issued" ? 0 : status === "delivered" ? 4 : isRts || isHold ? 3 : status === "handed_to_courier" || status === "in_transit" ? 2 : 1
   if (isCancelled) {
+    if (cancelNote) return <p className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-base md:text-sm">{cancelNote}</p>
     return (
       <div className="rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-sm text-muted-foreground">
         Kiriman ini telah <strong className="text-slate-900">dibatalkan</strong> dan tidak diproses oleh ekspedisi.
@@ -884,7 +889,15 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                   <RefreshCwIcon aria-hidden className={syncing ? "animate-spin" : ""} /> {syncing ? "Menyinkronkan…" : <>Sinkronkan<span className="max-md:hidden"> Status</span></>}
                 </Button>
               </div>
-              <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
+              <ShipmentProgress
+                dispatchState={s.dispatch_state}
+                status={s.status}
+                events={events}
+                createdAt={s.created_at ? Number(s.created_at) : null}
+                courier={courierLabel(s.courier_code)}
+                cancelNote={d.cancel_refused ? "Mengantar tidak bisa menghapus kiriman ini. Buat Tiket untuk menanyakannya." : courierCancelledText(owner && s.cod_fee_mode === "none")}
+                returnElsewhere={d.return_elsewhere}
+              />
               {/* Owner 2026-12-09 (iPhone): the facts are one list of rows — caption and value at the left edge, the
                   row's one action at the right edge, hairlines between — instead of loose wrapped lines. */}
               <div className="divide-y rounded-lg border px-3">
@@ -915,6 +928,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                         : "Tanpa tagihan loket"}
                   </StatusBadge>
                 </Fact>
+                {s.provider_status === "delivered" ? <DeliveryProofs slug={s.slug} /> : null}
                 {s.awb_number && s.status !== "cancelled" ? (
                   <Fact
                     caption="Bukti untuk pengirim"
@@ -1090,7 +1104,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                     </span>
                     {/* History-only categories (no mapped status) still get their Indonesian name, in a neutral tone. */}
                     {event && event !== title ? (
-                      <StatusBadge tone={ev.raw_category?.trim().toUpperCase() === "PICKUP FAILED" ? "warn" : ev.mapped_status ? statusTone("issued", ev.mapped_status) : "muted"}>{event}</StatusBadge>
+                      <StatusBadge tone={isPickupFailed(ev.raw_category) ? "warn" : ev.mapped_status ? statusTone("issued", ev.mapped_status) : "muted"}>{event}</StatusBadge>
                     ) : null}
                   </div>
                   <p className="text-xs text-muted-foreground tabular-nums">
@@ -1215,6 +1229,46 @@ function Fact({ caption, action, children }: { caption: string; action?: ReactNo
       </div>
       {action ? <div className="shrink-0">{action}</div> : null}
     </div>
+  )
+}
+
+/** The courier's proof links, read from Mengantar only when asked and kept nowhere (spec 05 §3). */
+function DeliveryProofs({ slug }: { slug: string }) {
+  const [state, setState] = useState<"idle" | "loading" | "failed" | Array<{ kind: "photo" | "video"; url: string; date: number | null }>>("idle")
+  const load = async () => {
+    setState("loading")
+    try {
+      setState((await api<{ proofs: Array<{ kind: "photo" | "video"; url: string; date: number | null }> }>(`/shipments/${slug}/proof`, { body: {} })).proofs)
+    } catch {
+      setState("failed")
+    }
+  }
+  const shown = Array.isArray(state)
+  return (
+    <Fact
+      caption="Bukti terima"
+      action={shown ? null : <Button type="button" variant="outline" size="sm" disabled={state === "loading"} onClick={load}>{state === "failed" ? "Coba Lagi" : "Lihat Bukti Terima"}</Button>}
+    >
+      <div role="status">
+        {state === "idle" ? "Dari ekspedisi" : state === "loading" ? "Memuat bukti…" : state === "failed" ? <span className="text-danger">Bukti belum bisa dimuat.</span> : null}
+        {shown && !state.length ? "Bukti belum tersedia dari ekspedisi." : null}
+        {shown && state.length ? (
+          <ul>
+            {state.map((p, i) => {
+              const n = state.slice(0, i + 1).filter((x) => x.kind === p.kind).length
+              return (
+                <li key={p.url} className="flex flex-wrap items-center gap-x-2">
+                  <a href={p.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-primary underline-offset-4 hover:underline md:min-h-9">
+                    {p.kind === "photo" ? "Foto" : "Video"} {n} <ExternalLinkIcon aria-hidden className="size-3.5" />
+                  </a>
+                  {p.date ? <span className="text-sm font-normal text-muted-foreground tabular-nums md:text-xs">{fmtWib(p.date)} WIB</span> : null}
+                </li>
+              )
+            })}
+          </ul>
+        ) : null}
+      </div>
+    </Fact>
   )
 }
 
