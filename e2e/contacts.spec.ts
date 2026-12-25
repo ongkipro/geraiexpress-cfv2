@@ -46,6 +46,8 @@ test("Kontak: tambah pengirim reseller, verifikasi WA, tambah penerima", async (
   await expect(page.getByText("No. HP: 085712348821")).toBeVisible()
   await page.locator("main").getByRole("link", { name: "Buat Kiriman" }).click()
   await expect(page).toHaveURL(/\/kasir\?penerima=/)
+  // The counter loads on demand, so the contact page stays for a moment after the address changed.
+  await expect(page.getByRole("heading", { name: "Rina Kartika" })).toHaveCount(0)
   await expect(page.getByText("Rina Kartika", { exact: true })).toBeVisible()
   await expect(page.getByText(/085712348821 · Dago, Coblong/)).toBeVisible()
 })
