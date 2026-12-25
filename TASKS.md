@@ -84,7 +84,7 @@ tenant B's record).
   `c603faca`, hosted `ci.yml` `45802206472` green, SEO 11/11 0 fail 0 warn, `cx/gpt-6.2-sol` R4 APPROVE in
   `docs/review/panduan/`).
 
-## Done 2026-12-25 (wave TASK-765 to TASK-814; built and checked locally, in no environment yet)
+## Done 2026-12-25 (wave TASK-765 to TASK-815; built and checked locally, in no environment yet)
 
 Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290 onwards.
 
@@ -124,18 +124,18 @@ Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290
 - **TASK-800 (visual rounds 1 to 3B, DEC-UI-01 to 07 as drafts, R2):** `4880922a`, `3be9aae8`, `010699a9`, `2aab17cb`.
 - **TASK-801 (price and quote audit, DEC-317, R3):** billed weight, unread rates, medals, sizes and public prices match the counter (`c6fe0a17`, `d2e01a08`, `4f96d9ec`).
 - **TASK-802 (undo a handover, return received elsewhere, ticket without an answer, a later pickup slot, DEC-316, R4, tenant 0029):** `4b9c36a2`, `bb80344f`, `1644f689`.
-- **TASK-803 (review repairs: dispatch, R4):** first round `5c603a8d` to `c71e58f5`; third round <<PAGAR2>>.
-- **TASK-804 (review repairs: claims and finance, R3):** first round `5df899d0` to `28336fd1`; third round <<LABA2>>.
+- **TASK-803 (review repairs: dispatch, R4):** first round `5c603a8d` to `c71e58f5`; third round `1407d4bd` to `2f9c6f7f`.
+- **TASK-804 (review repairs: claims and finance, R3):** first round `5df899d0` to `28336fd1`; third round `3f6838fa`, `8a30c744`, `5d71dbde`.
 - **TASK-805 (review repairs: hostnames, erasure, restore, DEC-318, R4):** `0c3e8612` to `818daa47`.
 - **TASK-806 (customer display code in no request address, SEC-A02, R3):** `ba8fe15c`, `deff34f0`.
 - **TASK-808 (lost Paket Massal steps resume, alert `bulk_batch_stuck`, DEC-320, R3):** `c7adf234`, `09e471bf`.
-- **TASK-809 (visual rounds 4 and 5: the console, then Kasir, Kiriman, Pickup, Kendala, Retur, Paket Massal and Mini-Site, R2):** `8cb1a0d2`, <<UI5>>.
+- **TASK-809 (visual rounds 4 and 5: the console, then Kasir, Kiriman, Pickup, Kendala, Retur, Paket Massal and Mini-Site, R2):** `8cb1a0d2`, `afb04d7a`, `12a984dd`.
 - **TASK-811 (Laba Kas and Saldo Aman after a return, DEC-310, R3):** `3044cfeb`, `710ce2fd`, `a3dab410`.
 - **TASK-812 (password for a new API key, DEC-319, R3):** `198ad26b`.
 - **TASK-813 (review repairs: account entry, DEC-321, R4):** `4664db51`, `de8011bf`, `2d23d208`, `b7bed60f`.
 - **TASK-814 (review repairs: masked-sender search, pickup address and slot, risk counts after a phone edit, R4):** merge `0cba1e47`.
 - **TASK-810 (one name `Situs Gerai` for the mini-site in every screen and guide, R1)** and **TASK-815 (a quote ends when
-  the outlet moves to another pickup area, R3):** `<<AKHIR>>`.
+  the outlet moves to another pickup area, R3):** `2987d56a`.
 
 ## Agent-ready
 
@@ -159,6 +159,7 @@ Risk class and proof per task: `BUILD-LOG.md`. Decisions: `DECISIONS.md` DEC-290
 - `Kontak › Pengirim › Riwayat` lists a sender's masked INVs to staff: accepted today (ADR-0005 treats the contact book as
   no reveal); close it?
 - A TXT proof is asked only for a contested domain. Asking everybody closes the last gap and costs each owner one step.
+- A claim of a courier without a published window can be closed 30 days after the last news (DEC-322): confirm the 30 days.
 - How long media stays in the backup bucket (DEC-295).
 
 ### Owner actions (an agent cannot do these)
