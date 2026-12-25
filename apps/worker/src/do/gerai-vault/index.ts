@@ -393,7 +393,7 @@ function accessRefusal(err: unknown): { code: AccessCode; message: string } | nu
   if (err instanceof MengantarError && err.status === 403 && (err.code === "IP_NOT_ALLOWED" || /^forbidden\.?$|\bip\b.{0,40}(not allowed|blocked)/i.test(err.message.trim()))) return { code: "ACCESS_BLOCKED", message: ACCESS_COPY.ACCESS_BLOCKED }
   return null
 }
-/** The refusal of `keyForDispatch` as the answer of an issue or a payment. */
+/** The refusal of `keyForDispatch` as the answer of an issue, a payment, a read-back or a cancel. */
 const keyRefusal = (code: "KEY_ROTATING" | "NO_KEY" | "KEY_REJECTED"): DispatchError => ({
   status: 409,
   code,
@@ -1686,7 +1686,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       // price that ran out sends no order, and nothing is journaled.
       if (await this.suspended(tenantId)) return { ok: false, error: { status: 403, code: "TENANT_SUSPENDED", message: "Gerai ini sedang dibekukan. Kiriman belum diterbitkan." } }
       if (this.restricted()) return { ok: false, error: keyRefusal("KEY_REJECTED") }
-      if (!this.keyVersionCurrent(key.version)) return { ok: false, error: { status: 409, code: "KEY_ROTATING", message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
+      if (!this.keyVersionCurrent(key.version)) return { ok: false, error: keyRefusal("KEY_ROTATING") }
       if (ready.q.expires_at < now + (Date.now() - started) || movedOrigin(sql, ready.q.origin_area_id)) return { ok: false, error: QUOTE_EXPIRED }
       // The owner moved the outlet, or another parcel learned that Mengantar no longer has the address.
       if (this.pickupOutlet()?.mengantar_address_id !== pickup.value.addressId) return { ok: false, error: { status: 409, code: "PICKUP_CHANGED", message: "Alamat jemput gerai baru saja berubah. Kiriman belum diterbitkan; terbitkan sekali lagi." } }
@@ -1852,7 +1852,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!cur) return { ok: false, error: { status: 404, code: "SHIPMENT_NOT_FOUND", message: "Kiriman tidak ditemukan." } }
     if (cur.dispatch_state !== "reconciliation_needed") return { ok: true, value: { state: cur.dispatch_state, awb: cur.awb_number } }
     const key = await this.keyForDispatch(tenantId, true)
-    if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
+    if (!key.ok) return { ok: false, error: keyRefusal(key.refused) }
     const q = latestQuote(sql, slug)
     const pending = { ok: false as const, error: { status: 503, code: "RECONCILIATION_PENDING", message: "Status kiriman belum pasti. Sistem akan memeriksa lagi; jangan buat ulang kiriman ini." } }
     const journal = sql
@@ -2208,7 +2208,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
     if (!this.allowRate("cancel", 20, now)) return { ok: false, error: { status: 429, code: "CANCEL_RATE_LIMITED", message: "Terlalu banyak pembatalan dalam semenit. Coba lagi sebentar lagi." } }
     const key = await this.keyForDispatch(tenantId, true)
-    if (!key.ok) return { ok: false, error: { status: 409, code: key.refused, message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." } }
+    if (!key.ok) return { ok: false, error: keyRefusal(key.refused) }
     const client = publicClient(this.env, key.key, tenantId)
     const idem = `gx-cancel-${slug}-${now}`
     // `ids` takes only the `_id`; an order known by its number alone goes as `orderIds`.

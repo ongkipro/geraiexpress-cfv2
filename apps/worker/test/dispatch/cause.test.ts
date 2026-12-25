@@ -261,6 +261,26 @@ describe("refusals that are not about this parcel", () => {
     expect((await detail(t.cookie, slug)).cause).toBe("unknown")
   })
 
+  it("a read-back and a cancel name why there is no key: none stored, or one being replaced", async () => {
+    const t = await checkoutGerai("sebabtanpakunci")
+    const held = await readyInv(t)
+    mockSeller.balanceIdr = 0
+    expect((await dispatch(t, held)).data?.state).toBe("provider_unpaid_hold")
+    const unsure = await readyInv(t)
+    await sql(t, (q) => void q.exec("UPDATE shipments SET dispatch_state = 'reconciliation_needed' WHERE slug = ?", unsure))
+    const both = async () => {
+      const error = async (path: string, b: unknown) => ((await (await post(path, t.cookie, b)).json()) as { error?: { code: string; message: string } }).error
+      return [await error(`/shipments/${unsure}/reconcile`, {}), await error(`/shipments/${held}/cancel`, { reason: "batal" })]
+    }
+    await sql(t, (q) => void q.exec("UPDATE mengantar_connections SET rotation_state = 'in_flight'"))
+    const rotating = { code: "KEY_ROTATING", message: "Kunci Mengantar sedang diganti. Coba lagi sebentar lagi." }
+    expect(await both()).toMatchObject([rotating, rotating])
+    await sql(t, (q) => void q.exec("UPDATE mengantar_connections SET rotation_state = 'idle', encrypted_api_key = NULL"))
+    const none = { code: "NO_KEY", message: "Gerai belum terhubung ke Mengantar." }
+    expect(await both()).toMatchObject([none, none])
+    expect(await sql(t, (q) => q.exec<{ s: string }>("SELECT dispatch_state AS s FROM shipments ORDER BY dispatch_state").toArray().map((r) => r.s))).toEqual(["provider_unpaid_hold", "reconciliation_needed"])
+  })
+
   it("a refused pickup slot is forgotten, so the next issue books a new one", async () => {
     const t = await checkoutGerai("sebabslot")
     await dispatch(t, await readyInv(t))
