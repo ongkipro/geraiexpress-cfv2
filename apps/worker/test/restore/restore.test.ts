@@ -765,6 +765,34 @@ describe("repair and release", () => {
     expect(await d1()).toBe(0)
   })
 
+  it("a contact the restore takes away leaves D1 too, so erasing its phone later leaves nothing behind (F2)", async () => {
+    const t = await checkoutGerai("plhiam3")
+    const admin = await superAdmin("pribadi3@pulih.test")
+    const flush = () => runInDurableObject(t.vault, (i: GeraiVaultDO) => i.flushOutbox(Date.now() + 7_200_000))
+    const d1 = () => env.DB.prepare("SELECT COUNT(*) AS n FROM recipient_risk_index WHERE tenant_id = ?").bind(t.tenantId).first<number>("n")
+    const [contact] = await rows(t.tenantId, "SELECT * FROM recipient_contacts WHERE id = ?", t.recipient)
+    const insert = () => rows(t.tenantId, `INSERT INTO recipient_contacts (${Object.keys(contact!).join(", ")}) VALUES (${Object.keys(contact!).map(() => "?").join(", ")}) RETURNING id`, ...(Object.values(contact!) as string[]))
+    // The restore point lies before the contact.
+    await rows(t.tenantId, "DELETE FROM recipient_contacts RETURNING id")
+    const pitr = await fakePitr(t.tenantId)
+    await pause()
+    const at = await pitr.mark()
+    await pause()
+    await insert()
+    await t.vault.recordRecipientCodOutcome(t.tenantId, t.recipient, "delivered")
+    await flush()
+    expect(await d1()).toBe(1)
+    await holdAndRestore(admin, t, "plhiam3", at)
+    expect(await restoreCall(admin, "plhiam3", "repair")).toMatchObject({ data: { state: "repaired" } })
+    expect((await restoreCall(admin, "plhiam3", "release")).status).toBe(200)
+    // The counter types the same customer in again; without an outcome of its own, an erasure has nothing to withdraw.
+    await insert()
+    expect((await post(`/contacts/recipients/${t.recipient}/archive`, t.cookie, {})).status).toBe(200)
+    expect((await post(`/contacts/recipients/${t.recipient}/erase`, t.cookie, {})).status).toBe(200)
+    await flush()
+    expect(await d1()).toBe(0)
+  })
+
   it("Paket Massal rows issued after the restore point are not offered or sent again", async () => {
     const t = await checkoutGerai("plhmassal")
     const admin = await superAdmin("massal@pulih.test")
