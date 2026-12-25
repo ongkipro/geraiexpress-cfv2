@@ -6,12 +6,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest"
 import { consumeBulkBatch, type BulkMessage } from "../../src/bulk/service"
 import { exportAll } from "../../src/cron/backup"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
-import { gunzipJson, type TenantBackup } from "../../src/do/gerai-vault/backup"
+import { gunzipJson, type TenantBackup, userTables } from "../../src/do/gerai-vault/backup"
 import { rotateSellerKey } from "../../src/do/gerai-vault/credentials/rotation"
 import { openRestore, restoreSnapshotKey } from "../../src/do/gerai-vault/restore/state"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { hostCache } from "../../src/host/lookup"
 import { mockCreated, mockFaults, mockLog, mockSeller, resetMock } from "../../src/mengantar/mock"
+import { handleDoMigrate } from "../../src/ops/do-migrate"
 import { handleTenantRestore } from "../../src/ops/tenant-restore"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 import { configureWebhook, deliver } from "../webhooks/helpers"
@@ -195,6 +196,25 @@ describe("hold, continued", () => {
     expect(await step(undefined, { GERAI_VAULT: undefined })).toEqual([body])
     await runInDurableObject(t.vault, (i: GeraiVaultDO) => (i as unknown as { dispatching: Set<string> }).dispatching.clear())
     expect((await restoreCall(admin, "plhantre", "release")).status).toBe(200)
+  })
+
+  it("a Paket Massal step that would be retried during a hold is postponed instead: its last retry never drops the batch", async () => {
+    const t = await checkoutGerai("plhakhir")
+    const admin = await superAdmin("akhir@pulih.test")
+    const held = async () => expect((await restoreCall(admin, "plhakhir", "hold")).status).toBe(200)
+    const step = async (kind: BulkMessage["kind"], vault: Record<string, unknown>) => {
+      const out: string[] = []
+      const e = { ...env, GERAI_VAULT: { getByName: () => vault }, BULK_QUEUE: { send: async (_m: unknown, o: { delaySeconds: number }) => void out.push(`send ${o.delaySeconds}`) } } as unknown as Env
+      await consumeBulkBatch({ queue: "gx-bulk", messages: [{ attempts: 4, body: { kind, tenant_id: t.tenantId, batch_id: "b1" }, ack: () => out.push("ack"), retry: () => out.push("retry") }] } as unknown as MessageBatch<BulkMessage>, e)
+      expect((await restoreCall(admin, "plhakhir", "release")).status).toBe(200)
+      return out
+    }
+    // The hold lands after the consumer looked: nothing was checked, nothing was sent, or the object was restarted.
+    expect(await step("check", { defaultOutlet: async () => (await held(), { ok: false, refused: "TENANT_NOT_READY" }) })).toEqual(["send 600", "ack"])
+    expect(await step("dispatch", { bulkDispatch: async () => (await held(), { ok: true, value: { issued: 0, held: 0, failed: 0, more: true } }) })).toEqual(["send 600", "ack"])
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    expect(await step("check", { defaultOutlet: async () => (await held(), Promise.reject(new Error("restarted"))) })).toEqual(["send 600", "ack"])
+    log.mockRestore()
   })
 
   it("data that moved during the hold asks for a new snapshot, not for a repair that is impossible there", async () => {

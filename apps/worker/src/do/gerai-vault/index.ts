@@ -458,6 +458,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (!Number.isSafeInteger(target) || target < 0 || target > TENANT_MIGRATIONS.length) return { ok: false, refused: "UNKNOWN_TARGET" }
     const bound = this.tenantId()
     if (bound !== null && bound !== tenantId) return { ok: false, refused: "TENANT_MISMATCH" }
+    // On hold for a restore: empty tables here would look like a restored gerai and be released as one.
+    if (await this.onHold(tenantId)) return { ok: false, refused: "TENANT_NOT_READY" }
     if (bound === null) {
       this.ctx.storage.transactionSync(() => {
         this.ctx.storage.sql.exec(IDENTITY_DDL)
@@ -4550,7 +4552,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (this.tenantId() !== tenantId || this.holdId() !== restoreId) return { ok: false, code: "NOT_HELD" }
     // A late `hold` call must never write the rolled-back data over the snapshot. The restart itself ends this call.
     if (!["holding", "held", "undone"].includes((await readRestore(this.env.DB, restoreId))?.state ?? "")) return { ok: false, code: "STATE_CHANGED" }
-    if (tableExists(this.ctx.storage, "dispatch_journal")) this.adoptInterrupted(now)
+    if (tableExists(this.ctx.storage, "dispatch_journal")) await this.adoptInterrupted(now)
     const running = this.unfinishedWork(now)
     if (running.length) return { ok: false, code: "WORK_RUNNING", detail: running.join(",") }
     const summary = await this.writeExport(tenantId, restoreSnapshotKey(tenantId, restoreId), now)
@@ -4754,6 +4756,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async leaveHold(tenantId: string, restoreId: string, checksum: string | null, now: number = Date.now()): Promise<{ ok: true } | { ok: false; code: "TENANT_MISMATCH" | "WORK_RUNNING" | "UNRESOLVED" | "NOT_REPAIRED" }> {
     const storage = this.ctx.storage
     const sql = storage.sql
+    // Never set up, so never held: nothing was stopped or saved here.
+    if (this.tenantId() === null && this.holdId() === null && checksum === null) return { ok: true }
     if (this.tenantId() !== tenantId) return { ok: false, code: "TENANT_MISMATCH" }
     this.holdChecked = true
     // A repeated release: the first one already lifted it.

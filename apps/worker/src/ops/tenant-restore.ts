@@ -10,7 +10,7 @@
 import { emit } from "@gx/telemetry"
 import { auditStatement, confirmOpsCall, requireReason } from "../api/owner"
 import type { FinanceMessage } from "../cron/finance"
-import { moveRestore, openRestore, readRestore, type RestoreRow, type RestoreState } from "../do/gerai-vault/restore/state"
+import { moveRestore, openRestore, readRestore, restoreSnapshotKey, type RestoreRow, type RestoreState } from "../do/gerai-vault/restore/state"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { hostCache } from "../host/lookup"
 import { AppError, fail, fromError, ok } from "../http/envelope"
@@ -28,6 +28,7 @@ type Tenant = { id: string; slug: string; status: string; created_at: number }
 const REFUSED: Record<string, string> = {
   RESTORE_DISABLED: "Pemulihan gerai tidak diaktifkan di lingkungan ini.",
   TENANT_MISMATCH: "Data gerai tidak cocok dengan pemulihan ini.",
+  NOT_PROVISIONED: "Data gerai ini belum pernah dibuat, jadi tidak ada yang bisa dipulihkan. Gerai tidak ditahan.",
   KEY_ROTATING: "Kunci Mengantar gerai ini sedang diganti. Tunggu sampai selesai, lalu ulangi.",
   NOT_HELD: "Gerai belum ditahan oleh pemulihan ini. Ulangi langkah hold.",
   WORK_RUNNING: "Masih ada proses gerai yang berjalan. Tunggu dua menit, lalu ulangi.",
@@ -129,8 +130,11 @@ async function status(env: Env, t: Tenant) {
 /** Suspends the gerai, stops its object and takes the verified snapshot. Repeating it resumes, or takes a new snapshot. */
 async function hold(env: Env, t: Tenant, open: RestoreRow | null, p: { actorId: string; reason: string; now: number; audit: Audit }) {
   const id = open?.id ?? crypto.randomUUID()
+  const vault = vaultFor(env, t.id)
   if (open) expectState(open, ["holding", "held", "undone"])
   else {
+    // Before anything is written: an object without identity can be neither held nor saved.
+    if ((await vault.schemaState()).tenantId !== t.id) throw refuse("NOT_PROVISIONED")
     try {
       await env.DB.batch([
         env.DB.prepare("INSERT INTO tenant_restores (id, tenant_id, state, prior_status, reason, requested_by, created_at, updated_at) SELECT ?1, id, 'holding', status, ?2, ?3, ?4, ?4 FROM tenants WHERE id = ?5").bind(id, p.reason, p.actorId, p.now, t.id),
@@ -144,11 +148,11 @@ async function hold(env: Env, t: Tenant, open: RestoreRow | null, p: { actorId: 
     }
     hostCache.clear()
   }
-  const vault = vaultFor(env, t.id)
   const held = await vault.enterHold(t.id, id)
   if (!held.ok) throw refuse(held.code)
   const holdAt = open?.hold_at ?? Date.now()
-  if (!(await moveRestore(env.DB, id, ["holding", "held", "undone"], open?.state ?? "holding", { hold_at: holdAt }))) throw refuse("STATE_CHANGED")
+  // The key is stored before the file exists: it holds customer data, and the retention finds it only by this row.
+  if (!(await moveRestore(env.DB, id, ["holding", "held", "undone"], open?.state ?? "holding", { hold_at: holdAt, snapshot_key: restoreSnapshotKey(t.id, id) }))) throw refuse("STATE_CHANGED")
   const snap = await vault.holdSnapshot(t.id, id)
   if (!snap.ok) throw refuse(snap.code, snap.detail)
   if (!(await moveRestore(env.DB, id, ["holding", "held", "undone"], "held", { snapshot_key: snap.value.key, snapshot_checksum: snap.value.checksum, last_error: null }))) throw refuse("STATE_CHANGED")
