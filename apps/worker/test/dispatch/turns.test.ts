@@ -142,7 +142,7 @@ describe("one batch, one thing at a time", () => {
       const real = MengantarPublicClient.prototype.getOrder
       vi.spyOn(MengantarPublicClient.prototype, "getOrder").mockImplementation(async function (this: MengantarPublicClient, q) {
         const item = await real.call(this, q)
-        storage.sql.exec("UPDATE shipments SET dispatch_state = 'cancelled', status = 'cancelled' WHERE slug = ?", slug)
+        if (item?.destinationMark === slug.toUpperCase()) storage.sql.exec("UPDATE shipments SET dispatch_state = 'cancelled', status = 'cancelled' WHERE slug = ?", slug)
         return item
       })
     }
@@ -151,6 +151,12 @@ describe("one batch, one thing at a time", () => {
     vi.restoreAllMocks()
     expect(await ship(t, a)).toMatchObject({ dispatch_state: "cancelled", awb_number: null })
     expect(await ship(t, b)).toMatchObject({ dispatch_state: "issued" })
+
+    const [e, f] = await heldPair(t)
+    cancelledMeanwhile(f)
+    expect(await pay(t, e)).toMatchObject({ state: "issued" })
+    vi.restoreAllMocks()
+    expect(await ship(t, f)).toMatchObject({ dispatch_state: "cancelled", awb_number: null })
 
     const c = await held(t)
     Object.assign(orderOf(c), { isPaid: true, cnote_no: "JT9999000555", status: "PENDING PICKUP" })

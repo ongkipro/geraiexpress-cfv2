@@ -231,19 +231,21 @@ describe("hold, continued", () => {
     const t = await checkoutGerai("plhmigrasi")
     const admin = await superAdmin("migrasi@pulih.test")
     expect((await restoreCall(admin, "plhmigrasi", "hold")).status).toBe(200)
+    const migrate = () => handleDoMigrate(new Request("http://owner.geraiexpress.localhost:8787/internal/ops/do-migrate", { method: "POST", headers: { authorization: "Bearer test-ops-token" }, body: JSON.stringify({ cursor: "wh-plhmigras", batch: 1 }) }), env)
+    const progress = () => env.DB.prepare("SELECT state FROM tenant_schema_versions WHERE tenant_id = ?").bind(t.tenantId).first("state")
+    const skipped = { data: { migrated: 0, alreadyCurrent: 0, failed: null, report: [`${t.tenantId}: skipped (restore open)`] } }
+    expect(await (await migrate()).json()).toMatchObject(skipped)
     // As after a restore to a moment before the object was set up: nothing but the hold.
     await runInDurableObject(t.vault, (_i, s) => {
       for (const n of userTables(s.storage.sql)) s.storage.sql.exec(`DROP TABLE "${n}"`)
     })
-    const migrate = (e: Env = env) => handleDoMigrate(new Request("http://owner.geraiexpress.localhost:8787/internal/ops/do-migrate", { method: "POST", headers: { authorization: "Bearer test-ops-token" }, body: JSON.stringify({ cursor: "wh-plhmigras", batch: 1 }) }), e)
-    const progress = () => env.DB.prepare("SELECT state FROM tenant_schema_versions WHERE tenant_id = ?").bind(t.tenantId).first("state")
-    expect(await (await migrate()).json()).toMatchObject({ data: { migrated: 0, failed: null, report: [`${t.tenantId}: skipped (restore open)`] } })
+    expect(await (await migrate()).json()).toMatchObject(skipped)
     expect(await t.vault.migrate(t.tenantId)).toEqual({ ok: false, refused: "TENANT_NOT_READY" })
     expect((await t.vault.schemaState()).tenantId).toBeNull()
     expect(await progress()).toBeNull()
     // The hold landed after the list was read: the object's refusal is not a failed migration.
     await env.DB.prepare("UPDATE tenant_restores SET state = 'released' WHERE tenant_id = ?").bind(t.tenantId).run()
-    expect(await (await migrate()).json()).toMatchObject({ data: { migrated: 0, failed: null, report: [`${t.tenantId}: skipped (restore open)`] } })
+    expect(await (await migrate()).json()).toMatchObject(skipped)
     expect(await progress()).toBeNull()
   })
 

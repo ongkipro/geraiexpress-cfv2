@@ -122,7 +122,7 @@ gx_restore '{"action":"hold","slug":"<slug>","confirmSlug":"<slug>","admin":"<em
 
 | Step | Extra fields | What it does | State after |
 |---|---|---|---|
-| `hold` | none | Suspends the gerai, stops its object (requests, alarm, webhooks, queues, outbox), writes `t/<tenant>/restore/<id>.json.gz` and reads it back against its checksum. Repeat it when it answers `WORK_RUNNING`, `KEY_ROTATING` or `SNAPSHOT_STALE` | `held` |
+| `hold` | none | Refuses with `NOT_PROVISIONED`, before anything is suspended, when the gerai has no data yet. Suspends the gerai, stops its object (requests, alarm, webhooks, queues, outbox), writes `t/<tenant>/restore/<id>.json.gz` and reads it back against its checksum. Repeat it when it answers `WORK_RUNNING`, `KEY_ROTATING` or `SNAPSHOT_STALE` | `held` |
 | `restore` | `at`: ISO time with offset, such as `2026-12-25T09:30:00+07:00` (Cloudflare calls the moment approximate, so choose one clearly before the damage) | At the earliest 60 s after the hold. Refuses while a provider call runs or when the data no longer equals the snapshot. Saves the undo bookmark in D1, then restarts the object | `restored` |
 | `repair` | optional `accept`: list of INV | Copies back provider calls, receipts, new INVs, scans, the current Mengantar connection and the audit log; raises the versions of the D1 copies; reads up to 40 orders back per call. Repeat until `unresolved` is empty | `restored`, then `repaired` |
 | `undo` | none | Before release only: returns to the moment before the restore; `matchesSnapshot` must be `true` | `undone` |
@@ -155,6 +155,8 @@ opens a new one.
 **Rules while a gerai is on hold**
 
 - Do not deploy a release that changes the tenant schema: the repair refuses an object on another schema (`NOT_READY`).
+- `pnpm do:migrate` skips a gerai with an open restore (`skipped (restore open)`); it is brought to the current schema by the
+  restore itself or by its first request after the release.
 - Do not rewind D1 with Time Travel: the restore row, its undo bookmark and the hold live there.
 - The gerai's status cannot be changed in the Super Admin console (`RESTORE_OPEN`).
 - Webhooks are refused, and Mengantar may stop repeating them. The release schedules a status and invoice read instead.
