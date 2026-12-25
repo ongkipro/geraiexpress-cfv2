@@ -258,8 +258,8 @@ export function ticketCounts(sql: SqlStorage): TicketCounts {
 
 /**
  * Whether the mirror can be trusted, and what is waiting: states, counts and times only (spec 04 §4.6). `key_missing`
- * follows the stored key itself: the row only knows what the last walk found, and nothing walks between the moment the
- * key is saved and the next time the gerai opens Tiket (or when it never opened it).
+ * follows the stored key itself: the row only knows what the last walk found. The next one comes within 30 minutes while
+ * tickets are open; without open tickets nothing walks until the gerai opens Tiket.
  */
 export function ticketHealth(sql: SqlStorage, hasKey: boolean): { syncState: SyncState; syncedAt: number | null; oldestWaitingAt: number | null; claimsOpen: number } {
   const s = readSync(sql)
