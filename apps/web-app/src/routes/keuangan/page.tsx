@@ -36,7 +36,7 @@ interface Summary {
 }
 interface Mutation { invoice_id: string; inv_number: string | null; type: string; type_label: string; settled: boolean; order_count: number; slug_count: number; status: string | null; status_label: string; amount_idr: number | null; balance_amount_idr: number | null; provider_created_at: number | null; link_state: string; slugs: string[] }
 interface Line { idx: number; slug: string | null; awb_number: string | null; cod_amount_idr: number | null; estimated_special_price_idr: number | null; amount_idr: number | null }
-interface Profit { slug: string; issued_at: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; cod_lost_label: string | null; quote_drift: number }
+interface Profit { slug: string; issued_at: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; cod_lost_label: string | null; deductions: string[]; quote_drift: number }
 interface Paged<T> { items: T[]; total: number; page: number; pageSize: number; totalPages: number }
 interface Sum { count: number; idr: number }
 interface Person { key: string; name: string; role: "gerai_admin" | "cashier" | null; inv: number; cancelled: number; paid: Record<"tunai" | "qris" | "transfer" | "deposit", Sum>; voids: Sum; payouts: Sum; payoutVoids: Sum }
@@ -216,7 +216,7 @@ export function KeuanganPage() {
           <div className="grid gap-5 sm:grid-cols-[1fr_auto_1fr_auto_1fr]">
             <Figure label="Estimasi Laba" value={stale ? "…" : rp(s.estimated_margin_idr)} note="Dari selisih tarif saat resi terbit" />
             <Separator orientation="vertical" className="hidden sm:block" />
-            <Figure label="Laba Kas" value={stale ? "…" : rp(s.cash_profit_idr)} note="Sudah lunas dan cocok dengan Mengantar" />
+            <Figure label="Laba Kas" value={stale ? "…" : rp(s.cash_profit_idr)} note="Sudah lunas dan cocok dengan Mengantar, setelah ongkir retur dan penyesuaian" />
             <Separator orientation="vertical" className="hidden sm:block" />
             <Figure label="Utang COD ke pengirim (saat ini)" value={rp(s.payableToSenders)} note="Belum dibayarkan ke pengirim, semua periode">
               <LinkButton variant="outline" size="sm" className="mt-2 w-fit" aria-expanded={owedOpen} replace to="/keuangan" search={{ ...search, daftar: owedOpen ? undefined : "utang", page: undefined } as never}>{owedOpen ? "Tutup daftar" : "Lihat daftar"}</LinkButton>
@@ -417,6 +417,13 @@ const InvLink = ({ slug, phone }: { slug: string; phone?: boolean }) => (
   <Link to="/kiriman/$slug" params={{ slug }} className={`inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums ${phone ? "" : "md:min-h-6"}`}>INV {slug.toUpperCase()}</Link>
 )
 
+const ProfitNotes = ({ p }: { p: Profit }) => (
+  <>
+    {p.deductions.map((x) => <span key={x} className="block whitespace-normal text-muted-foreground tabular-nums">{x}</span>)}
+    {p.quote_drift ? <span className="block"><StatusBadge tone="warn">Berbeda dari perkiraan</StatusBadge></span> : null}
+  </>
+)
+
 function Profits({ qs, page, onPage, periodLabel }: ListProps) {
   const { data: d, stale, error, load } = usePeriodData<Paged<Profit>>(`/finance/rows?kind=laba&${qs}&page=${page}`, "Laba per kiriman tidak dapat dimuat.")
   if (error) return <ErrorState message={error} onRetry={load} />
@@ -424,7 +431,7 @@ function Profits({ qs, page, onPage, periodLabel }: ListProps) {
   return (
     <div className={`flex min-w-0 flex-col gap-4 ${fade(stale)}`} aria-busy={stale}>
       <CsvCut total={d.total} />
-      <SectionCard id="laba-inv" icon={TrendingUpIcon} title="Laba per Kiriman" description="Estimasi saat resi terbit dan Laba Kas setelah cocok dengan Mengantar" action={<CsvButton kind="laba" qs={qs} total={d.total} />} flush>
+      <SectionCard id="laba-inv" icon={TrendingUpIcon} title="Laba per Kiriman" description="Estimasi saat resi terbit. Laba Kas setelah cocok dengan Mengantar, dikurangi ongkir retur dan penyesuaian yang sudah dipotong." action={<CsvButton kind="laba" qs={qs} total={d.total} />} flush>
         <DataTableShell
           bare
           caption="Laba per Kiriman"
@@ -437,13 +444,13 @@ function Profits({ qs, page, onPage, periodLabel }: ListProps) {
             { key: "terbit", header: "Terbit", cell: (p) => <span className="tabular-nums">{when(p.issued_at)}</span> },
             { key: "estimasi", header: "Estimasi", align: "right", cell: (p) => (p.estimated_margin_idr === null ? "—" : rp(p.estimated_margin_idr)) },
             { key: "kas", header: "Laba Kas", align: "right", cell: (p) => (p.cash_profit_idr !== null ? rp(p.cash_profit_idr) : <span className="whitespace-normal text-muted-foreground">{p.cod_lost_label ?? "menunggu"}</span>) },
-            { key: "catatan", header: "Catatan", wide: true, cell: (p) => (p.quote_drift ? <StatusBadge tone="warn">Berbeda dari perkiraan</StatusBadge> : <span className="text-muted-foreground">—</span>) },
+            { key: "catatan", header: "Catatan", wide: true, cell: (p) => (p.quote_drift || p.deductions.length ? <ProfitNotes p={p} /> : <span className="text-muted-foreground">—</span>) },
           ]}
           mobile={(p) => (
             <div className="flex flex-col gap-1 text-base">
               <span className="flex items-center justify-between gap-2"><InvLink slug={p.slug} phone /><span className="text-muted-foreground tabular-nums">{when(p.issued_at)}</span></span>
               <span className="flex flex-wrap justify-between gap-x-3 tabular-nums"><span className="text-muted-foreground">Estimasi {p.estimated_margin_idr === null ? "—" : rp(p.estimated_margin_idr)}</span>{p.cod_lost_label ? <span className="text-muted-foreground">{p.cod_lost_label}</span> : <span className="font-medium">Laba Kas {p.cash_profit_idr !== null ? rp(p.cash_profit_idr) : "menunggu"}</span>}</span>
-              {p.quote_drift ? <span><StatusBadge tone="warn">Berbeda dari perkiraan</StatusBadge></span> : null}
+              <ProfitNotes p={p} />
             </div>
           )}
         />
@@ -633,11 +640,14 @@ function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onResolved: 
   )
 }
 
+const BACK = new Set(["provider_returned", "rts_at_gerai", "rts_returned_to_sender"])
+const reserveLabel = (r: Reserve) => (r.kind === "sengketa" ? "Penyesuaian berat/tujuan" : BACK.has(r.status) ? "Menunggu tagihan ongkir retur dari Mengantar" : "Retur (ongkir + perkiraan biaya retur)")
+
 function ReserveList({ rows }: { rows: Reserve[] }) {
   const [page, setPage] = useState(1)
   const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard id="cadangan" icon={Undo2Icon} title="Cadangan Retur" description="Saldo yang saat ini ditahan untuk retur atau sengketa. Retur SPX tidak dicadangkan karena Mengantar tidak menagih ongkirnya, sesuai ketentuan SPX." flush>
+    <SectionCard id="cadangan" icon={Undo2Icon} title="Cadangan Retur" description="Saldo yang saat ini ditahan untuk retur atau sengketa. Paket yang sudah kembali ditahan sampai ongkir returnya ditagih, paling lama 14 hari; bila waktu kembalinya tidak tercatat, sampai tagihannya masuk. Retur SPX tidak dicadangkan karena Mengantar tidak menagih ongkirnya, sesuai ketentuan SPX." flush>
       <DataTableShell
         bare
         caption="Cadangan retur"
@@ -647,13 +657,13 @@ function ReserveList({ rows }: { rows: Reserve[] }) {
         footer={<PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="cadangan" />}
         columns={[
           { key: "inv", header: "INV", cell: (r) => <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums md:min-h-6">INV {r.slug.toUpperCase()}</Link> },
-          { key: "jenis", header: "Jenis", cell: (r) => (r.kind === "retur" ? "Retur (ongkir + perkiraan biaya retur)" : "Penyesuaian berat/tujuan") },
+          { key: "jenis", header: "Jenis", cell: (r) => <span className="whitespace-normal">{reserveLabel(r)}</span> },
           { key: "jumlah", header: "Jumlah", align: "right", cell: (r) => <span className="font-medium">{rp(r.amount_idr)}</span> },
         ]}
         mobile={(r) => (
           <div className="flex flex-col gap-1 text-base">
             <span className="flex items-center justify-between gap-2"><Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex min-h-11 items-center font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="font-medium tabular-nums">{rp(r.amount_idr)}</span></span>
-            <span className="text-muted-foreground">{r.kind === "retur" ? "Retur (ongkir + perkiraan biaya retur)" : "Penyesuaian berat/tujuan"}</span>
+            <span className="text-muted-foreground">{reserveLabel(r)}</span>
           </div>
         )}
       />
