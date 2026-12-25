@@ -2,6 +2,7 @@
 // The two period lists (Mutasi, Laba per Kiriman) are in `lists.ts`. Estimasi Laba and Laba Kas are computed separately with the same predicates as the dashboard; never summed.
 import { resolvePreset, type Period } from "@gx/domain/period"
 import { ISSUED_WHERE } from "../listing"
+import { ADJUSTMENT_DEBIT_SQL } from "./debits"
 import { reserveOf, type ReserveRow } from "./reserve"
 
 export interface FinanceView {
@@ -28,16 +29,22 @@ export interface FinanceView {
 
 const n = (v: unknown) => (typeof v === "number" ? v : 0)
 
-/** Laba Kas per INV (spec 02 §3.5): counter settled AND provider side reconciled; otherwise NULL (pending). */
-export const CASH_PROFIT_SQL = `CASE WHEN s.counter_payment_status IN ('paid','not_required') THEN
-    CASE WHEN s.cod_fee_mode = 'none' AND s.provider_reconciled_cost_idr IS NOT NULL THEN s.counter_due_idr - s.provider_reconciled_cost_idr
-         WHEN s.cod_fee_mode != 'none' AND s.reconciled_provider_cod_credit_idr IS NOT NULL THEN s.reconciled_provider_cod_credit_idr - s.sender_cod_payable_idr + s.packing_addon_idr + COALESCE(s.counter_service_fee_idr, 0) - COALESCE(s.promo_discount_idr, 0)
-    END END`
-
 /** Statuses whose COD does not come: Mengantar pays nothing for them and `senderPayout` refuses them. */
 export const COD_LOST_STATUS_SQL = "s.status IN ('rts_in_transit','provider_returned','rts_at_gerai','rts_returned_to_sender','lost')"
-/** A returned or lost COD INV without a COD credit: its Laba Kas is not waiting for a reconciliation. */
-export const COD_LOST_SQL = `(COALESCE(s.cod_fee_mode, 'none') != 'none' AND s.reconciled_provider_cod_credit_idr IS NULL AND ${COD_LOST_STATUS_SQL})`
+/** A returned or lost COD INV without a COD credit or a return debit: its Laba Kas is not waiting for a reconciliation. */
+export const COD_LOST_SQL = `(COALESCE(s.cod_fee_mode, 'none') != 'none' AND s.reconciled_provider_cod_credit_idr IS NULL AND s.reconciled_extra_adjustment_idr IS NULL AND ${COD_LOST_STATUS_SQL})`
+
+const COUNTER_FEES = "s.packing_addon_idr + COALESCE(s.counter_service_fee_idr, 0) - COALESCE(s.promo_discount_idr, 0)"
+/**
+ * Laba Kas per INV (spec 02 §3.5): counter settled AND provider side reconciled, minus the return shipping and the
+ * adjustments Mengantar has already taken; otherwise NULL (pending). A returned COD with its return debit and no COD
+ * credit is known too: what the counter kept, less a COD payout made before the money came.
+ */
+export const CASH_PROFIT_SQL = `CASE WHEN s.counter_payment_status IN ('paid','not_required') THEN
+    CASE WHEN s.cod_fee_mode = 'none' AND s.provider_reconciled_cost_idr IS NOT NULL THEN s.counter_due_idr - s.provider_reconciled_cost_idr
+         WHEN s.cod_fee_mode != 'none' AND s.reconciled_provider_cod_credit_idr IS NOT NULL THEN s.reconciled_provider_cod_credit_idr - s.sender_cod_payable_idr + ${COUNTER_FEES}
+         WHEN s.cod_fee_mode != 'none' AND s.reconciled_extra_adjustment_idr IS NOT NULL AND ${COD_LOST_STATUS_SQL} THEN ${COUNTER_FEES} - COALESCE(s.sender_cod_paid_idr, 0)
+    END - COALESCE(s.reconciled_extra_adjustment_idr, 0) - ${ADJUSTMENT_DEBIT_SQL} END`
 
 /** `Utang COD ke pengirim`: one rule for the figure and its list (`payableRows`). */
 export const PAYABLE_WHERE = `s.cod_fee_mode != 'none' AND s.dispatch_state = 'issued' AND s.status != 'cancelled'
@@ -50,7 +57,7 @@ export const PAYABLE_WHERE = `s.cod_fee_mode != 'none' AND s.dispatch_state = 'i
 export function financeView(sql: SqlStorage, now: number, period: Pick<Period, "fromMs" | "toMs"> = resolvePreset("30d", now)): FinanceView {
   const conn = sql.exec<{ synced_balance_idr: number | null; last_invoice_synced_at: number | null; last_sync_status: string | null }>("SELECT synced_balance_idr, last_invoice_synced_at, last_sync_status FROM mengantar_connections LIMIT 1").toArray()[0]
   const st = sql.exec<{ last_error: string | null }>("SELECT last_error FROM finance_sync_state WHERE id = 1").toArray()[0]
-  const res = reserveOf(sql)
+  const res = reserveOf(sql, now)
   const reserve = res.total
   const codWaiting = sql.exec<{ c: number; s: number }>(`SELECT COUNT(*) AS c, SUM(s.expected_provider_cod_credit_idr) AS s FROM shipments s WHERE s.cod_fee_mode != 'none' AND s.dispatch_state = 'issued' AND s.reconciled_provider_cod_credit_idr IS NULL AND s.status != 'cancelled' AND NOT ${COD_LOST_STATUS_SQL}`).one()
   const today = resolvePreset("today", now)

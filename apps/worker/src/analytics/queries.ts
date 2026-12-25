@@ -25,7 +25,7 @@ export interface OwnerDashboard {
     estimated_margin_idr: number
     cash_profit_idr: number
     cashProfitPending: number
-    /** COD parcels returned or lost: their Laba Kas waits for nothing, so they are not in `cashProfitPending`. */
+    /** COD parcels returned or lost without a COD credit or a return debit: not in `cashProfitPending`. */
     cashProfitReturned: number
     balance: { synced_balance_idr: number | null; reserve_idr: number; safe_balance_idr: number | null; reserveCount: number; syncedAt: number | null }
   }
@@ -64,7 +64,7 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
   const est = sql
     .exec<{ s: number }>(`SELECT SUM(q.estimated_margin_idr) AS s FROM shipments s JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE ${ISSUED} AND s.issued_at >= ? AND s.issued_at < ?`, p.fromMs, p.toMs)
     .one()
-  // Laba Kas (spec 02 §3.5): counter paid/not required AND provider side reconciled (`/invoices`, TASK-401).
+  // Laba Kas (spec 02 §3.5): counter paid/not required AND provider side reconciled (`/invoices`, TASK-401), minus return shipping and adjustments already taken.
   const cash = sql
     .exec<{ s: number; pending: number; returned: number }>(
       `SELECT SUM(${CASH_PROFIT_SQL}) AS s, SUM((${CASH_PROFIT_SQL}) IS NULL AND NOT ${COD_LOST_SQL}) AS pending, SUM(${COD_LOST_SQL}) AS returned
@@ -74,8 +74,8 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
     )
     .one()
   const conn = sql.exec<{ synced_balance_idr: number | null; last_invoice_synced_at: number | null }>("SELECT synced_balance_idr, last_invoice_synced_at FROM mengantar_connections LIMIT 1").toArray()[0]
-  // Saldo Aman (spec 02 §4): balance minus the return exposure of parcels in return or held.
-  const res = reserveOf(sql)
+  // Saldo Aman (spec 02 §4): balance minus the return exposure and the adjustments not debited yet.
+  const res = reserveOf(sql, now)
   const reserve = { s: res.total, c: res.rows.length }
   const balance = conn?.synced_balance_idr ?? null
 
