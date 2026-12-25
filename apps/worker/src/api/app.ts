@@ -16,11 +16,9 @@ import { autoRetried, connectByok, connectWait, refusedField, registerGerai, slu
 import { searchAreas } from "../couriers/areas"
 import { geocodeIndonesia } from "../lib/geocode"
 import { projectFor } from "../dto/projection"
-import { escposBytes, initials, labelsPdf, labelSvg, proofPage, receiptLines, renderPdf, renderSvg, rollLines, rollText, suratJalanPdf } from "@gx/thermal-print"
+import { escposBytes, labelsPdf, labelSvg, proofPage, receiptLines, renderPdf, renderSvg, rollLines, rollText } from "@gx/thermal-print"
 import { MoneyRuleError } from "@gx/domain/money"
 import { absorbShortfall, cashierCard, chosenCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
-import type { GeraiVaultDO, TicketDetailValue, TicketsOp, TicketsValue } from "../do/gerai-vault"
-import { checkAttachment, labelAuthors, parseCreate, parseReply, TICKET_COPY, TICKET_KINDS, TICKET_TABS, VIDEO_MAX_BYTES, type ListQuery as TicketListQuery, type TicketKindFilter, type TicketTab } from "../do/gerai-vault/tickets"
 import { signMediaUrl } from "../media"
 import { enqueue, parseRow, parseRows } from "../bulk/service"
 import { primaryHost } from "../hostnames/service"
@@ -31,7 +29,7 @@ import { MASK_PRESETS } from "@gx/domain/masking"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { DEMO_READ_ONLY_MESSAGE, isDemoAllowedAppPost, isDemoEmail, isDemoTenantSlug } from "../demo/constants"
 import { assertKeyAccepted, checkKeyChangeCode, currentKeyRejected, startKeyChange } from "../onboarding/key-change"
-import { type AppCtx, type Vars, type Route, now, body, loadMembership, demoSearchLimit, withoutStorageKeys, slugParam, vaultErr, issueErr, voidedByOwner, detail, idemKey, actorOf, batchParam, pageParam, askedPeriod, evidence, trackingHost, platformMasking } from "./app/context"
+import { type AppCtx, type Vars, type Route, now, body, loadMembership, demoSearchLimit, slugParam, vaultErr, issueErr, voidedByOwner, detail, idemKey, batchParam, askedPeriod, trackingHost, platformMasking } from "./app/context"
 import { mountAccount } from "./app/account"
 import { mountApiKeys } from "./app/api-keys"
 import { mountContacts } from "./app/contacts"
@@ -40,14 +38,19 @@ import { mountCustomDomain } from "./app/custom-domain"
 import { mountCustomerDisplay } from "./app/customer-display"
 import { mountDashboard } from "./app/dashboard"
 import { mountDev } from "./app/dev"
+import { mountExceptions } from "./app/exceptions"
 import { mountFinance } from "./app/finance"
 import { mountGeraiStatus } from "./app/gerai-status"
 import { mountMedia } from "./app/media"
 import { mountMembers } from "./app/members"
 import { mountMengantarSettings } from "./app/mengantar-settings"
 import { mountOutletImages } from "./app/outlet-images"
+import { mountPickup } from "./app/pickup"
+import { mountReturns } from "./app/returns"
 import { mountSettings } from "./app/settings"
+import { mountShift } from "./app/shift"
 import { mountShipmentList } from "./app/shipment-list"
+import { mountTickets } from "./app/tickets"
 
 export function guard(level: AuthLevel): MiddlewareHandler<{ Bindings: Env; Variables: Vars }> {
   return async (c, next) => {
@@ -85,8 +88,6 @@ function signedIn(c: AppCtx, data: unknown, status: number, s: { sessionToken: s
   res.headers.append("set-cookie", deviceCookie)
   return res
 }
-
-const COURIER_NAMES: Record<string, string> = { JT: "J&T", JNE: "JNE", SiCepat: "SiCepat", Sap: "SAP Express", iDexpress: "iDexpress", lion: "Lion Parcel", anteraja: "Anteraja", pos: "Pos Indonesia", spx: "SPX", ninja: "Ninja Xpress" }
 
 export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   const app = new Hono<{ Bindings: Env; Variables: Vars }>().basePath("/api/app")
@@ -482,228 +483,11 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
   r("GET", "/shipments/:slug", "app_member", "role", (c) => detail(c, slugParam(c)))
 
-  // Shift drawer and sender COD payout (TASK-307, spec 03 §1.2, §4). Never via API key or MCP (session routes only).
-  const shift = async (c: AppCtx, op: Parameters<GeraiVaultDO["shiftOp"]>[2]) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).shiftOp(m.tenantId, actorOf(c), op)
-    if (!r.ok) return vaultErr(r)
-    return ok(projectFor(m.role, r.value))
-  }
-  r("GET", "/shift", "app_member", "role", (c) => shift(c, { op: "current" }))
-  r("GET", "/shifts", "app_member", "role", (c) => shift(c, { op: "list" }))
-  r("POST", "/shift/open", "app_member", "role", async (c) => shift(c, { op: "open", floatIdr: (await body(c)).openingFloatIdr }))
-  r("POST", "/shift/close", "app_member", "role", async (c) => {
-    const b = await body(c)
-    return shift(c, { op: "close", countedCashIdr: b.countedCashIdr, reasonCode: b.reasonCode, note: b.note })
-  })
-  r("POST", "/shipments/:slug/cod-payout", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const b = await body(c)
-    const slug = slugParam(c)
-    const op = b.op === "void" ? { op: "void" as const, slug, receiptId: String(b.receiptId ?? ""), reason: b.reason, idempotencyKey: idemKey(c) } : { op: "payout" as const, slug, amountIdr: b.amountIdr, method: b.method, override: b.override, idempotencyKey: idemKey(c) }
-    const r = await vaultFor(c.env, m.tenantId).payoutOp(m.tenantId, actorOf(c), op)
-    if (!r.ok) return vaultErr(r)
-    return ok(r.value)
-  })
-
-  // Kendala & Klaim (TASK-405, spec 04 §3): buckets, claim records + packet; outcomes and conflicts are owner-only.
-  const BUCKETS = ["tidak_bergerak", "gagal_antar", "selisih_berat", "bisa_klaim", "bertentangan", "perlu_tindakan"] as const
-  const exceptions = async (c: AppCtx, op: Parameters<GeraiVaultDO["exceptionsOp"]>[2]) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).exceptionsOp(m.tenantId, { userId: c.get("session").user.id, role: m.role }, op)
-    if (!r.ok) return vaultErr(r)
-    return ok(projectFor(m.role, r.value))
-  }
-  r("GET", "/exceptions", "app_member", "role", (c) => {
-    const b = c.req.query("bucket")
-    const u = c.req.query("umur")
-    return exceptions(c, { op: "list", bucket: (BUCKETS as readonly string[]).includes(b ?? "") ? (b as (typeof BUCKETS)[number]) : "tidak_bergerak", age: u === "2-4" || u === "5+" ? u : undefined, filing: c.req.query("perlu") === "ajukan" })
-  })
-  r("POST", "/shipments/:slug/claim", "app_member", "role", async (c) => {
-    const b = await body(c)
-    return exceptions(c, { op: "claim", slug: slugParam(c), kind: b.kind, note: b.note, evidenceIds: Array.isArray(b.evidenceIds) ? (b.evidenceIds as unknown[]).filter((x): x is string => typeof x === "string") : [] })
-  })
-  r("POST", "/shipments/:slug/claim/close", "app_owner", "role", async (c) => exceptions(c, { op: "close", slug: slugParam(c), kind: (await body(c)).kind }))
-  r("POST", "/claims/:id/status", "app_member", "role", async (c) => exceptions(c, { op: "move", id: c.req.param("id") ?? "", to: (await body(c)).status }))
-  r("POST", "/shipments/:slug/conflict-note", "app_owner", "role", async (c) => {
-    const b = await body(c)
-    return exceptions(c, { op: "conflict", slug: slugParam(c), note: b.note, resolve: b.resolve === true })
-  })
-  r("GET", "/claims/:id/packet", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).claimPacket(m.tenantId, c.req.param("id") ?? "")
-    if (!r.ok) return vaultErr(r)
-    if (!r.value) throw new AppError(404, "CLAIM_NOT_FOUND", "Klaim tidak ditemukan.")
-    const v = r.value
-    // Evidence is served through short-lived signed media links (never raw R2 keys).
-    const media = await vaultFor(c.env, m.tenantId).mediaIdsForKeys(m.tenantId, v.evidenceKeys)
-    const links = media.ok ? await Promise.all(media.value.map((id) => signMediaUrl(c.env.KEK_SECRET, m.tenantId, id, now()))) : []
-    const { evidenceKeys: _k, ...rest } = v
-    void _k
-    return ok(projectFor(m.role, { ...rest, evidence: links }))
-  })
-
-  // Tiket (TASK-745, DEC-275, spec 04 §4): Mengantar tickets & claims, called with the gerai's own key inside its
-  // object. Courier and resi of a new ticket come from the INV, never the body; claims and `claimAmountIdr` are owner-only.
-  const tickets = async (c: AppCtx, op: TicketsOp, shape: (v: TicketsValue) => unknown = (v) => v) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).ticketsOp(m.tenantId, actorOf(c), op)
-    if (!r.ok) {
-      const e = r.error
-      if (e?.retryAt) {
-        const secs = String(Math.max(1, Math.ceil((e.retryAt - now()) / 1000)))
-        return Response.json({ ok: false, error: { code: e.code, message: e.message, field_errors: {}, retryAt: e.retryAt } }, { status: e.status, headers: { "cache-control": "no-store", "retry-after": secs } })
-      }
-      return vaultErr(r)
-    }
-    return ok(projectFor(m.role, await shape(r.value)))
-  }
-  const ticketQuery = (c: AppCtx): TicketListQuery => {
-    const tab = c.req.query("tab") ?? ""
-    const type = c.req.query("type")
-    return { tab: (TICKET_TABS as readonly string[]).includes(tab) ? (tab as TicketTab) : null, type: (TICKET_KINDS as readonly string[]).includes(type ?? "") ? (type as TicketKindFilter) : null, q: c.req.query("q") ?? null, page: Number(c.req.query("page") ?? "1") }
-  }
-  const ticketIdParam = (c: AppCtx) => (c.req.param("ticketId") ?? "").slice(0, 64)
-  r("GET", "/tickets", "app_member", "role", (c) => tickets(c, { op: "list", query: ticketQuery(c) }))
-  r("POST", "/tickets/sync", "app_member", "role", (c) => tickets(c, { op: "sync", query: ticketQuery(c) }))
-  r("POST", "/tickets/attachments", "app_member", "role", async (c) => {
-    // One photo or video, checked here (name, content, size) before it is forwarded to Mengantar; never stored in R2.
-    const tooLarge = () => new AppError(413, "FILE_TOO_LARGE", "File terlalu besar. Foto maksimal 2 MB, video maksimal 10 MB.", { file: "File terlalu besar." })
-    if (Number(c.req.header("content-length") ?? "0") > VIDEO_MAX_BYTES + 64 * 1024) throw tooLarge()
-    let form: FormData
-    try {
-      form = await c.req.raw.formData()
-    } catch {
-      throw new AppError(422, "INVALID_ATTACHMENT", "Kirim satu file foto atau video.", { file: "Pilih satu file." })
-    }
-    const files = form.getAll("file")
-    if (files.length !== 1 || typeof files[0] === "string") throw new AppError(422, "INVALID_ATTACHMENT", "Kirim satu file foto atau video per unggahan.", { file: "Pilih satu file." })
-    const file = files[0] as File
-    const bytes = await file.arrayBuffer()
-    const checked = checkAttachment(file.name, bytes.byteLength, new Uint8Array(bytes.slice(0, 16)))
-    if ("code" in checked) throw new AppError(checked.status, checked.code, checked.message, checked.fields ?? {})
-    const name = file.name.replace(/[^\w.\- ]+/g, "_").slice(-120)
-    return tickets(c, { op: "upload", bytes, fileName: name, contentType: checked.contentType })
-  })
-  r("GET", "/tickets/:ticketId", "app_member", "role", (c) =>
-    tickets(c, { op: "detail", ticketId: ticketIdParam(c) }, async (v) => {
-      const d = v as TicketDetailValue
-      const me = c.get("session").user.id
-      // Names of this gerai's active members only, read when a colleague (or a former member) wrote a message; ids stay here.
-      const others = d.messages.some((m) => m.authorId !== null && m.authorId !== me)
-      const members = others
-        ? await c.env.DB.prepare("SELECT u.id, u.name FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND m.status = 'active'").bind(c.get("membership")!.tenantId).all<{ id: string; name: string }>()
-        : { results: [] }
-      return { ...d, messages: labelAuthors(d.messages, me, new Map(members.results.map((u) => [u.id, u.name]))) }
-    }),
-  )
-  r("POST", "/tickets", "app_member", "role", async (c) => {
-    const parsed = parseCreate(await body(c))
-    if ("code" in parsed) throw new AppError(parsed.status, parsed.code, parsed.message, parsed.fields ?? {})
-    if (parsed.type !== "order" && c.get("membership")!.role !== "gerai_admin") throw new AppError(403, "CLAIM_OWNER_ONLY", TICKET_COPY.claimOwnerOnly)
-    return tickets(c, { op: "create", input: parsed })
-  })
-  r("POST", "/tickets/:ticketId/reply", "app_member", "role", async (c) => {
-    const parsed = parseReply(await body(c))
-    if ("code" in parsed) throw new AppError(parsed.status, parsed.code, parsed.message, parsed.fields ?? {})
-    return tickets(c, { op: "reply", ticketId: ticketIdParam(c), message: parsed.message, attachments: parsed.attachments })
-  })
-  r("POST", "/tickets/:ticketId/handled", "app_member", "role", async (c) => {
-    const b = await body(c)
-    if (typeof b.handled !== "boolean") throw new AppError(422, "INVALID_REQUEST", "Pilih apakah tiket ini masih perlu dibalas.")
-    return tickets(c, { op: "handled", ticketId: ticketIdParam(c), handled: b.handled, answerAt: typeof b.answerAt === "number" ? b.answerAt : null })
-  })
-  r("GET", "/shipments/:slug/tickets", "app_member", "role", (c) => tickets(c, { op: "shipment", slug: slugParam(c) }))
-
-  // Meja Retur (TASK-404, spec 04 §2, ADR-0005): Kasir and owner; ID override is owner-only (checked in the object).
-  const returns = async (c: AppCtx, op: Parameters<GeraiVaultDO["returnsOp"]>[2]) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).returnsOp(m.tenantId, { userId: c.get("session").user.id, role: m.role }, op)
-    if (!r.ok) return vaultErr(r)
-    return ok(projectFor(m.role, withoutStorageKeys(r.value)))
-  }
-  r("GET", "/returns", "app_member", "role", (c) => returns(c, { op: "desk", page: pageParam(c) }))
-  // Read on its own, so a slow Mengantar never holds the desk list back.
-  r("GET", "/returns/elsewhere", "app_member", "role", async (c) => {
-    const m = c.get("membership")!
-    const x = await vaultFor(c.env, m.tenantId).returnsNotice(m.tenantId, now())
-    if (!x.ok) return vaultErr(x)
-    return ok({ elsewhere: x.value })
-  })
-  r("POST", "/returns/intake", "app_member", "role", async (c) => {
-    const b = await body(c)
-    return returns(c, { op: "intake", code: String(b.code ?? "").slice(0, 60), condition: b.condition, photoId: typeof b.photoId === "string" ? b.photoId : null, note: b.note })
-  })
-  r("POST", "/returns/:slug/condition", "app_member", "role", async (c) => {
-    const b = await body(c)
-    return returns(c, { op: "condition", slug: slugParam(c), condition: b.condition, photoId: typeof b.photoId === "string" ? b.photoId : null, note: b.note })
-  })
-  // The photo taken at intake, reached by INV from the `Retur` block of the detail (spec 04 §2).
-  r("GET", "/returns/:slug/foto", "app_member", "none", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).returnPhotoKey(m.tenantId, slugParam(c))
-    if (!r.ok) return vaultErr(r)
-    return evidence(c, r.value, "Foto paket retur tidak ditemukan.")
-  })
-  r("POST", "/returns/:slug/code", "app_member", "role", (c) => returns(c, { op: "code", slug: slugParam(c) }))
-  r("POST", "/returns/:slug/handback", "app_member", "role", async (c) => {
-    const b = await body(c)
-    return returns(c, { op: "handback", slug: slugParam(c), code: b.code, override: b.override && typeof b.override === "object" ? { reason: (b.override as { reason?: unknown }).reason } : undefined })
-  })
-  r("POST", "/returns/:slug/elsewhere", "app_owner", "role", async (c) => returns(c, { op: "elsewhere", slug: slugParam(c), reason: (await body(c)).reason }))
-
-  // Pickup & Manifest / Surat Jalan (TASK-403, spec 04 §1): Kasir and owner; scans and handover run in the object.
-  const pickup = async (c: AppCtx, op: Parameters<GeraiVaultDO["pickupOp"]>[2]) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).pickupOp(m.tenantId, c.get("session").user.id, op)
-    if (!r.ok) return vaultErr(r)
-    return ok(projectFor(m.role, withoutStorageKeys(r.value)))
-  }
-  const batchId = (c: AppCtx) => {
-    const v = c.req.param("batch") ?? ""
-    if (!/^[0-9a-f-]{36}$/.test(v)) throw new AppError(404, "BATCH_NOT_FOUND", "Surat Jalan tidak ditemukan.")
-    return v
-  }
-  r("GET", "/pickup", "app_member", "role", (c) => pickup(c, { op: "queue" }))
-  r("GET", "/pickup/history", "app_member", "role", (c) => pickup(c, { op: "history", page: pageParam(c) }))
-  r("POST", "/pickup/open", "app_member", "role", async (c) => pickup(c, { op: "open", courier: String((await body(c)).courier ?? "").slice(0, 20) }))
-  r("GET", "/pickup/:batch", "app_member", "role", (c) => pickup(c, { op: "view", batchId: batchId(c) }))
-  r("POST", "/pickup/:batch/scan", "app_member", "role", async (c) => pickup(c, { op: "scan", batchId: batchId(c), code: String((await body(c)).code ?? "").slice(0, 60) }))
-  r("POST", "/pickup/:batch/unscan", "app_member", "role", async (c) => pickup(c, { op: "unscan", batchId: batchId(c), slug: String((await body(c)).slug ?? "").slice(0, 7) }))
-  r("POST", "/pickup/:batch/handover", "app_member", "role", async (c) => {
-    const b = await body(c)
-    return pickup(c, { op: "handover", batchId: batchId(c), driverName: b.driverName, driverPhone: b.driverPhone, vehicleNo: b.vehicleNo, signatureId: typeof b.signatureId === "string" ? b.signatureId : null, photoId: typeof b.photoId === "string" ? b.photoId : null, mode: b.mode === "dropped_at_branch" ? "dropped_at_branch" : "handed_over" })
-  })
-  r("POST", "/shipments/:slug/still-here", "app_owner", "role", async (c) => pickup(c, { op: "undo", slug: slugParam(c), reason: (await body(c)).reason, role: c.get("membership")!.role }))
-  // The handover evidence the courier left (spec 04 §1.4): the on-screen signature or the photo of the signed paper.
-  r("GET", "/pickup/:batch/bukti/:jenis", "app_member", "none", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).pickupOp(m.tenantId, c.get("session").user.id, { op: "view", batchId: batchId(c) })
-    if (!r.ok) return vaultErr(r)
-    const v = r.value.kind === "batch" ? r.value.batch : null
-    const jenis = c.req.param("jenis")
-    return evidence(c, (jenis === "tanda-tangan" ? v?.signature_r2_key : jenis === "foto" ? v?.signed_manifest_photo_r2_key : null) ?? null, "Bukti serah terima tidak ditemukan.")
-  })
-  r("GET", "/pickup/:batch/surat-jalan.pdf", "app_member", "none", async (c) => {
-    const m = c.get("membership")!
-    const r = await vaultFor(c.env, m.tenantId).manifestData(m.tenantId, batchId(c))
-    if (!r.ok) return vaultErr(r)
-    if (!r.value) throw new AppError(404, "BATCH_NOT_FOUND", "Surat Jalan tidak ditemukan.")
-    const v = r.value.batch
-    const fmt = (ms: number) => `${new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms)} WIB`
-    const pdf = suratJalanPdf({
-      outlet: r.value.outlet,
-      courierName: COURIER_NAMES[v.courier_code] ?? v.courier_code,
-      batchId: v.id,
-      handedOverAt: v.handed_over_at === null ? null : fmt(v.handed_over_at),
-      printedAt: fmt(Date.now()),
-      driver: { name: v.driver_name, phone: v.driver_phone, vehicleNo: v.driver_vehicle_no },
-      mode: v.status === "dropped_at_branch" ? "dropped_at_branch" : "handed_over",
-      items: v.items.map((i) => ({ inv: i.slug, awb: i.awb ?? "-", recipientInitials: initials(i.recipient), weightGram: i.weight_gram, undone: i.undone_at !== null })),
-    })
-    return new Response(pdf, { headers: { "content-type": "application/pdf", "content-disposition": `inline; filename="surat-jalan-${v.courier_code}.pdf"`, "cache-control": "no-store" } })
-  })
-
+  mountShift(r)
+  mountExceptions(r)
+  mountTickets(r)
+  mountReturns(r)
+  mountPickup(r)
   mountFinance(r)
   mountShipmentList(r)
   mountDashboard(r)
