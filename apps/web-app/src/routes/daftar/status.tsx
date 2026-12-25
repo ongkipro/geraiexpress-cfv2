@@ -51,7 +51,7 @@ export function DaftarStatusPage() {
   const connected = a.onboarding_state === "connected" || a.onboarding_state === "byok_connected"
   const reached = a.state === "approved" ? (connected ? 3 : 2) : 1
   return (
-    <AuthCard title="Status Pendaftaran" description={`${a.business_name} · ${a.platform_host ?? `${a.slug}.geraimitra.com`}`} corner={<LogoutLink />}>
+    <AuthCard open={reached === 3 ? 3 : 1} title="Status Pendaftaran" description={`${a.business_name} · ${a.platform_host ?? `${a.slug}.geraimitra.com`}`} corner={<LogoutLink />}>
       <ol className="flex flex-col gap-3" aria-label="Tahap pendaftaran">
         {STEPS.map((s, i) => (
           <li key={s} className="flex items-center gap-3 text-base md:text-sm">

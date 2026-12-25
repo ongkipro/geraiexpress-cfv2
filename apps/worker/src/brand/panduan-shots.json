@@ -24,20 +24,20 @@
     "h": 830
   },
   "daftar-2-kode": {
-    "w": 1000,
-    "h": 900
+    "w": 508,
+    "h": 433
   },
   "daftar-3-akun": {
-    "w": 1000,
-    "h": 900
+    "w": 508,
+    "h": 534
   },
   "daftar-4-gerai": {
-    "w": 1000,
-    "h": 900
+    "w": 492,
+    "h": 635
   },
   "daftar-5-titik-jemput": {
-    "w": 1000,
-    "h": 900
+    "w": 492,
+    "h": 755
   },
   "daftar-6-status": {
     "w": 654,
@@ -185,19 +185,19 @@
   },
   "daftar-2-kode-hp": {
     "w": 780,
-    "h": 938
+    "h": 918
   },
   "daftar-3-akun-hp": {
     "w": 780,
-    "h": 1146
+    "h": 1126
   },
   "daftar-4-gerai-hp": {
     "w": 780,
-    "h": 1362
+    "h": 1342
   },
   "daftar-5-titik-jemput-hp": {
     "w": 780,
-    "h": 1674
+    "h": 1670
   },
   "daftar-6-status-hp": {
     "w": 780,

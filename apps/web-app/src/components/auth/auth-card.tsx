@@ -1,7 +1,8 @@
 import type { ReactNode } from "react"
 import { Link } from "@tanstack/react-router"
-import { ArrowLeftIcon, CheckIcon, GlobeIcon, ShieldCheckIcon } from "lucide-react"
+import { CheckIcon, ShieldCheckIcon } from "lucide-react"
 import { Button } from "../ui/button"
+import { AwningEdge, DaftarArt, DoorStrip, MasukArt, type DaftarScene, type MasukScene } from "./auth-art"
 
 /**
  * The brand site for an `app.` host (`app.geraiexpress.com` → `geraiexpress.com`, `app-staging.` → `staging.`,
@@ -14,102 +15,48 @@ export function brandHome(loc: Pick<Location, "protocol" | "host"> = window.loca
   return null
 }
 
-const PREP_ITEMS = [
-  "Nomor WhatsApp aktif gerai",
-  "Alamat & kecamatan titik jemput kurir",
-  "Email aktif untuk akun Mengantar & kode verifikasi",
-] as const
-
-const BENEFIT_ITEMS = [
-  "Rp 0 biaya pendaftaran & pemakaian aplikasi kasir",
-  "Situs gerai gratis & 9 ekspedisi jaringan Mengantar",
-  "Saldo & dana COD tetap dipegang di akun Mengantar Anda",
-] as const
+/** Good enough to move the picture; the forms and the server do the real check. */
+export const looksLikeEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(v.trim())
 
 const LEGAL_LINK_CLS = "transition-colors hover:text-primary hover:underline active:text-brand-deep"
 
-function Mark({ home, size }: { home: string | null; size: "bar" | "panel" }) {
+function Mark({ home }: { home: string | null }) {
   const body = (
     <>
-      <img src="/logo.svg" alt="" width={46} height={27} className={size === "panel" ? "h-7 w-auto" : "h-6 w-auto"} />
+      <img src="/logo.svg" alt="" width={46} height={27} className="h-6 w-auto min-[960px]:h-7" />
       <span className="flex flex-col leading-none">
-        <span className={`font-bold tracking-[-0.01em] text-gx-navy ${size === "panel" ? "text-[17px]" : "text-[15px]"}`}>GeraiExpress</span>
+        <span className={"text-[15px] font-bold tracking-[-0.01em] text-gx-navy min-[960px]:text-[17px]"}>GeraiExpress</span>
         <span className="mt-0.5 text-xs font-medium text-slate-500">by Mengantar</span>
       </span>
     </>
   )
   const cls = "inline-flex min-h-11 items-center gap-2 rounded-xs focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
-  // The brand mark stands alone: the way back is the separate `← Beranda` link, never an arrow on the logo.
+  // The mark is the way to the brand site (no separate `Beranda` link beside it).
   return home ? (
-    <a href={home} data-auth-mark className={cls} aria-label="GeraiExpress">{body}</a>
+    <a href={home} data-auth-mark className={cls} aria-label="GeraiExpress, ke halaman utama">{body}</a>
   ) : (
     <div data-auth-mark className={cls} aria-label="GeraiExpress" role="img">{body}</div>
   )
 }
 
-function HomeLink({ home }: { home: string }) {
+function LegalLine({ home, year }: { home: string | null; year: number }) {
+  if (!home) return null
   return (
-    <a href={home} data-auth-home className="inline-flex min-h-11 items-center gap-1.5 rounded-xs text-sm font-semibold text-slate-600 transition-colors hover:text-primary active:text-brand-deep focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none">
-      <ArrowLeftIcon aria-hidden className="size-4" />
-      Beranda
-    </a>
-  )
-}
-
-function LegalLine({ home, year, centered = false }: { home: string | null; year: number; centered?: boolean }) {
-  if (!home && centered) return null
-  return (
-    <p className={`text-xs text-slate-500 ${centered ? "text-center" : ""}`}>
-      {home ? (
-        <>
-          © {year} GeraiExpress · <a href={`${home}/ketentuan`} className={LEGAL_LINK_CLS}>Ketentuan Layanan</a> ·{" "}
-          <a href={`${home}/privasi`} className={LEGAL_LINK_CLS}>Kebijakan Privasi</a>
-        </>
-      ) : (
-        "Konsol internal GeraiExpress"
-      )}
+    <p className="text-center text-xs text-slate-500">
+      © {year} GeraiExpress · <a href={`${home}/ketentuan`} className={LEGAL_LINK_CLS}>Ketentuan Layanan</a> ·{" "}
+      <a href={`${home}/privasi`} className={LEGAL_LINK_CLS}>Kebijakan Privasi</a>
     </p>
   )
 }
 
-/** How the gerai's own site will look, filled in while the applicant types. A picture of the page: only the address is read out. */
-function SitePreview({ slug, gerai }: { slug?: string; gerai?: string }) {
-  return (
-    <figure className="flex flex-col gap-2">
-      <div data-auth-preview className="overflow-hidden rounded-xl border border-slate-300 bg-white shadow-[0_12px_32px_-16px_rgb(1_38_118/0.35)]">
-        <div className="flex items-center gap-2 border-b border-slate-200 bg-gx-tile px-3 py-2">
-          <GlobeIcon aria-hidden className="size-3.5 shrink-0 text-slate-500" />
-          <p data-auth-slug className="min-w-0 flex-1 truncate font-mono text-xs font-semibold text-slate-900">{slug || "namagerai"}.geraimitra.com</p>
-        </div>
-        <div aria-hidden className="flex flex-col gap-3 p-4">
-          <div className="flex items-center justify-between gap-3">
-            <span className="line-clamp-1 min-w-0 text-[15px] font-bold text-slate-950 [overflow-wrap:anywhere]">{gerai?.trim() || "Nama gerai Anda"}</span>
-            <span className="shrink-0 rounded-md bg-primary px-2.5 py-1 text-xs font-semibold text-white">Kirim Paket</span>
-          </div>
-          <div className="flex gap-4 border-b border-slate-200 text-xs font-semibold text-slate-600">
-            <span className="border-b-2 border-primary pb-1.5 text-primary">Cek Ongkir</span>
-            <span>Kirim dari Rumah</span>
-            <span>Lacak Paket</span>
-          </div>
-          <div className="grid grid-cols-[minmax(0,1fr)_5rem] gap-2 text-xs text-slate-500">
-            <span className="rounded-md border border-slate-300 px-2.5 py-2">Kecamatan tujuan</span>
-            <span className="rounded-md border border-slate-300 px-2.5 py-2">Berat</span>
-          </div>
-        </div>
-      </div>
-      <figcaption className="text-xs text-slate-600">Pratinjau situs gerai Anda, terisi sambil Anda mengetik.</figcaption>
-    </figure>
-  )
-}
-
 /**
- * Auth shell with three identities (DEC-326; DEC-304: Masuk and Daftar never look alike, no tab switcher):
- * - **Masuk** (default on `app.`, also `/masuk/kode`, `/lupa-sandi`, `/atur-sandi`, `/undangan`, `/daftar/status`): an
- *   open form on white; from 960px a deep-blue brand panel with the counter illustration stands beside it.
- * - **Daftar** (`flow="daftar"`): from 960px a light rail with a live preview of the gerai's site and what to prepare.
- * - **Owner** (`variant="owner"`): one quiet card, no panel.
- * The column hangs from a fixed top offset, never centred: the mark and the title keep their place between pages, steps
- * and error states.
+ * Auth shell with three identities (DEC-326, DEC-327; DEC-304: Masuk and Daftar never look alike, no tab switcher):
+ * - **Masuk** (default on `app.`, also `/masuk/kode`, `/lupa-sandi`, `/atur-sandi`, `/undangan`, `/daftar/status`): from
+ *   960px the form is on the right and the gerai with its shutter on the left (`MasukArt`).
+ * - **Daftar** (`flow="daftar"`): from 960px the form is on the left and the gerai being built on the right (`DaftarArt`).
+ * - **Owner** (`variant="owner"`): one quiet card, no picture.
+ * Below 960px the page stands under an awning. The column hangs from a fixed top offset, never centred: the mark and the
+ * title keep their place between pages, steps and error states.
  */
 export function AuthCard({
   title,
@@ -119,8 +66,9 @@ export function AuthCard({
   progress,
   flow,
   variant = "app",
-  slug,
-  gerai,
+  open = 0,
+  refused,
+  build,
 }: {
   title: string
   description?: ReactNode
@@ -131,11 +79,13 @@ export function AuthCard({
   progress?: ReactNode
   /** Which app flow this page belongs to. DEC-282: Masuk and Daftar are two pages linked under the form, never tabs. */
   flow?: "masuk" | "daftar"
-  /** `owner` = the internal console: static mark, no `← Beranda`, Super Admin pill, console reassurance. */
+  /** `owner` = the internal console: static mark, Super Admin pill, console reassurance. */
   variant?: "app" | "owner"
-  /** Mirrored live in the site preview of the register rail. */
-  slug?: string
-  gerai?: string
+  /** Masuk pages: how far the shutter of the picture is up. */
+  open?: MasukScene["open"]
+  refused?: boolean
+  /** Register pages: which parts of the gerai in the picture are built. */
+  build?: DaftarScene
 }) {
   const home = variant === "owner" ? null : brandHome()
   const isOwner = variant === "owner"
@@ -167,7 +117,7 @@ export function AuthCard({
         <main data-auth-main className="flex min-h-0 flex-col overflow-y-auto px-4 pt-[clamp(12px,6dvh,72px)] pb-3 sm:px-6">
           <div data-auth-col className="mx-auto flex w-full max-w-[432px] flex-col gap-3">
             <div data-auth-bar className="flex shrink-0 items-center justify-between gap-4 px-1">
-              <Mark home={home} size="bar" />
+              <Mark home={home} />
               <span className="rounded-full border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-600">Super Admin</span>
             </div>
             {card}
@@ -181,97 +131,31 @@ export function AuthCard({
     )
   }
 
-  if (!isRegister) {
-    return (
-      <div
-        data-auth-stage
-        data-auth-mode="masuk"
-        className="grid h-dvh w-full overflow-hidden bg-white text-slate-900 min-[960px]:grid-cols-[minmax(440px,5fr)_minmax(0,6fr)]"
-      >
-        <main data-auth-main className="flex min-h-0 flex-col overflow-y-auto">
-          <div data-auth-bar className="flex shrink-0 items-center justify-between gap-4 px-4 pt-1.5 sm:px-8 min-[960px]:pt-5">
-            <Mark home={home} size="bar" />
-            {home ? <HomeLink home={home} /> : null}
-          </div>
-          <div data-auth-col className="mx-auto w-full max-w-[400px] shrink-0 px-4 pt-[clamp(12px,7dvh,84px)] pb-4 sm:px-0">
-            {card}
-          </div>
-          <div className="mt-auto shrink-0 px-4 pb-3 min-[960px]:pb-5">
-            <LegalLine home={home} year={year} centered />
-          </div>
-        </main>
-        <aside
-          data-auth-panel
-          aria-label="Tentang GeraiExpress"
-          className="hidden min-h-0 flex-col items-center justify-center gap-[4dvh] overflow-hidden bg-brand-deep px-10 py-8 min-[960px]:flex"
-        >
-          <p className="max-w-[22ch] text-center text-[clamp(1.625rem,2.4vw,2.25rem)] leading-[1.2] font-bold tracking-[-0.02em] text-balance text-white">
-            Cek ongkir, cetak resi, dan catat kas di satu loket.
-          </p>
-          <img
-            data-auth-visual
-            src="/loket-mitra-3d.webp"
-            width={1040}
-            height={880}
-            alt="Ilustrasi mitra loket GeraiExpress di meja loket dengan printer label dan timbangan digital"
-            className="max-h-[58dvh] min-h-0 w-auto max-w-full object-contain"
-          />
-        </aside>
-      </div>
-    )
-  }
-
   return (
     <div
       data-auth-stage
-      data-auth-mode="daftar"
-      className="grid h-dvh w-full overflow-hidden bg-white text-slate-900 min-[960px]:grid-cols-[minmax(360px,440px)_minmax(0,1fr)]"
+      data-auth-mode={isRegister ? "daftar" : "masuk"}
+      className={`grid h-dvh w-full overflow-hidden bg-white text-slate-900 ${isRegister ? "min-[960px]:grid-cols-[minmax(460px,5fr)_minmax(0,6fr)]" : "min-[960px]:grid-cols-[minmax(0,6fr)_minmax(440px,5fr)]"}`}
     >
-      <aside
-        data-auth-panel
-        aria-label="Panduan pendaftaran mitra"
-        className="hidden min-h-0 grid-rows-[auto_1fr_auto] gap-4 overflow-hidden border-r border-slate-200/80 bg-brand-tint/60 px-7 py-5 min-[960px]:grid xl:px-9"
-      >
-        <div className="flex items-center justify-between gap-4">
-          <Mark home={home} size="panel" />
-          {home ? <HomeLink home={home} /> : null}
+      <main data-auth-main className={`flex min-h-0 flex-col overflow-y-auto ${isRegister ? "" : "min-[960px]:order-2"}`}>
+        <div data-auth-bar className={`flex shrink-0 items-center px-4 pt-1 sm:px-8 min-[960px]:pt-4 ${isRegister ? "max-[959px]:bg-brand-tint" : "max-[959px]:bg-brand-tint-strong"}`}>
+          <Mark home={home} />
         </div>
-        <div className="flex min-h-0 flex-col gap-[clamp(14px,3dvh,28px)] pt-[clamp(4px,3dvh,32px)]">
-          <h2 className="text-xl leading-snug font-bold tracking-[-0.02em] text-balance text-slate-950 xl:text-2xl">
-            Buka loket multi&#8209;ekspedisi di toko Anda
-          </h2>
-          <SitePreview slug={slug} gerai={gerai} />
-          <div className="flex flex-col gap-2">
-            <p className="text-sm font-semibold text-slate-900">Siapkan sebelum mulai</p>
-            <ul className="flex list-disc flex-col gap-1 pl-4 text-[13px] leading-snug text-slate-700 marker:text-primary">
-              {PREP_ITEMS.map((item) => (
-                <li key={item}>{item}</li>
-              ))}
-            </ul>
-          </div>
-          <div className="flex flex-col gap-2">
-            <p className="text-sm font-semibold text-slate-900">Yang Anda dapatkan</p>
-            <ul className="flex flex-col gap-1">
-              {BENEFIT_ITEMS.map((item) => (
-                <li key={item} className="grid grid-cols-[1rem_minmax(0,1fr)] items-start gap-2 text-[13px] leading-snug text-slate-700">
-                  <CheckIcon aria-hidden strokeWidth={2.75} className="mt-0.5 size-3.5 text-primary" />
-                  <span>{item}</span>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </div>
-        <LegalLine home={home} year={year} />
-      </aside>
-      <main data-auth-main className="flex min-h-0 flex-col overflow-y-auto bg-white">
-        <div data-auth-bar className="flex shrink-0 items-center justify-between gap-4 border-b border-primary/15 bg-brand-tint/60 px-4 py-0.5 sm:px-8 min-[960px]:hidden">
-          <Mark home={home} size="bar" />
-          {home ? <HomeLink home={home} /> : null}
-        </div>
-        <div data-auth-col className="mx-auto w-full max-w-[468px] shrink-0 px-4 pt-3 pb-3 sm:pt-[clamp(12px,4dvh,56px)] min-[960px]:px-8">
+        <AwningEdge painted={isRegister ? (build?.step ?? 1) / 3 : 1} />
+        {isRegister ? null : <DoorStrip open={open} refused={refused} />}
+        <div
+          data-auth-col
+          className={`mx-auto w-full shrink-0 px-4 ${isRegister ? "max-w-[468px] pt-2.5 pb-1 sm:pt-[clamp(4px,2.5dvh,40px)] [@media(max-height:820px)]:sm:pt-0 min-[960px]:px-6" : "max-w-[400px] pt-5 pb-3 sm:px-0 min-[960px]:pt-[clamp(12px,6dvh,72px)]"}`}
+        >
           {card}
         </div>
+        <div className={`mt-auto shrink-0 px-4 pb-3 ${isRegister ? "hidden min-[960px]:[@media(min-height:840px)]:block" : ""}`}>
+          <LegalLine home={home} year={year} />
+        </div>
       </main>
+      <aside data-auth-panel aria-label={isRegister ? "Gerai Anda" : "Loket"} className="hidden min-h-0 overflow-hidden min-[960px]:block">
+        {isRegister ? <DaftarArt {...(build ?? { step: 1 })} /> : <MasukArt open={open} refused={refused} />}
+      </aside>
     </div>
   )
 }

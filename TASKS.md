@@ -157,6 +157,8 @@ From three audits of the day (features, worker structure, supporting systems).
 - **TASK-824 (three P3 findings of the independent review of this wave, R3):** `b5aa4ad7` and the commit after TASK-823.
 - **TASK-829 (Masuk and Daftar after a benchmark of nine live sign-in and sign-up pages: brand panel, live site preview, fixed title
   position, `Kembali` beside the action, missing answers named; `/panduan` pictures of Daftar retaken; DEC-326).**
+- **TASK-830 (`Buka loket`: the shutter follows the Masuk form, the gerai is built by the Daftar form; form sides swapped; `Beranda`
+  text link removed; DEC-327).**
 
 ## Agent-ready
 
