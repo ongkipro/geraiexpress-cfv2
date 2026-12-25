@@ -196,7 +196,8 @@ provider reports it (custody wins, combine table below).
      **A reported loss is not a status.** Mengantar's public Order Status Reference Sheet (read 2026-12-25) has no
      `LOST`: a loss is status text `PARCEL LOST` or `MISSING` under category `UNDELIVERED`, or category `MISSING` (Lion).
      These never map to the terminal `lost`, which stops polling and would keep a found parcel wrong; `LOST` keeps its
-     mapping. A poll records an order whose own status is one of those words as a history event without a mapped status.
+     mapping. A poll records an order whose own status is one of those words as a history event without a mapped status, and
+     gives its newest entry the order's own transit category, so that a found parcel answers the report there too.
      A parcel is reported lost while no later event with a movement, return or delivery (mapped, or a history-only
      transit category) answers the report; a plain `UNDELIVERED` does not answer it. This is read from
      `shipment_events`, not stored, and drives only claims, the `Gagal Antar` bucket and the bell (spec 04 §3).
@@ -204,7 +205,8 @@ provider reports it (custody wins, combine table below).
      **The end of a return is read per courier.** Category `RTS` maps to `rts_in_transit` for every courier, and the
      Saldo Aman reserve depends on that. Claim and weight-appeal deadlines use `isReturnFinished` instead: a
      `provider_returned` event, or category `RTS` for SPX, iDexpress, Anteraja and Lion (their sheet has a separate
-     category for a return in progress), or status text exactly `RTS` for JNE.
+     category for a return in progress), or status text exactly `RTS` for JNE. A poll keeps the first `RTS` of the order
+     itself although the mapped status does not change.
 
      | Rank | Provider status |
      |---:|---|

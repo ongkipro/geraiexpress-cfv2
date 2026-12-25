@@ -4,6 +4,7 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
+import { recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { hostCache } from "../../src/host/lookup"
 import { mockFaults, mockLog, mockOrders, mockSeedTicket, mockTicketAnswer, mockTicketCalls, mockTickets, resetMock } from "../../src/mengantar/mock"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
@@ -243,6 +244,10 @@ describe("hints before a ticket (they warn, never block)", () => {
       await provider(t, "k7p2qxa", s)
       expect((await hints("k7p2qxa")).hints, s).toEqual({})
     }
+    // `PARCEL LOST` is not the status `lost`, and it is a loss all the same (spec 01 §3).
+    await addInv(t, "k7p2qxb", "JX0000001235", "JT")
+    await runInDurableObject(t.vault, (_i, s) => recordProviderObservation(s.storage.sql, { slug: "k7p2qxb", eventKey: "hilang-hint", source: "webhook", rawCategory: "UNDELIVERED", statusText: "PARCEL LOST", mapped: "undelivery_hold", eventAt: Date.now(), eventAtText: null }, Date.now()))
+    expect((await hints("k7p2qxb")).hints).toEqual({})
     for (const [s, custody] of [["rts_in_transit", "none"], ["provider_returned", "none"], ["in_transit", "rts_at_gerai"]] as const) {
       await provider(t, "k7p2qxa", s, custody)
       const o = await hints("k7p2qxa")

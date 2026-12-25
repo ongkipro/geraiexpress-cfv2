@@ -7,6 +7,7 @@ import { allocateSlug, slugTaken, type SlugPurpose } from "./slug"
 import { readConnection, upsertConnection, viewOf, type ConnectionView, type OnboardingState } from "./connection"
 import { decryptString, encryptString } from "../../crypto/aead"
 import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt, type OutboxTopic } from "./core/outbox"
+import { isReturnFinished } from "@gx/domain/claims"
 import { isLossReport, mapMengantarCategory, type ProviderStatus } from "@gx/domain/status"
 import { sha256Hex, timingSafeEqualStr } from "../../crypto"
 import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient } from "../../mengantar/factory"
@@ -40,7 +41,7 @@ import { activityFacts, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchRow as PickupBatchRow, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
 import { desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, type ReturnError } from "./returns"
-import { BILLED_GRAM_SQL, bucketCounts, claimUnfiled, closeClaim, expireClaims, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
+import { BILLED_GRAM_SQL, bucketCounts, claimUnfiled, closeClaim, expireClaims, isReportedLost, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
@@ -2371,6 +2372,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           now,
         )
         sql.exec("UPDATE finance_sync_state SET running_since = NULL, last_ok_at = ?, last_pages = ?, last_error = NULL WHERE id = 1", now, result.pages)
+        settleWaiting(sql, "claim_waiting") // a refund also pays a claim that was never marked as sent
         return { balance: finalBalance, gaps: b.gaps }
       })
       result.balance = settled.balance
@@ -2829,6 +2831,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     const sql = this.ctx.storage.sql
+    this.ctx.storage.transactionSync(() => expireClaims(sql, Date.now())) // the text names a deadline that a later courier event can move
     const c = sql.exec<{ shipment_slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidence_json: string }>("SELECT shipment_slug, kind, status, deadline_at, note, evidence_json FROM shipment_claims WHERE id = ?", id).toArray()[0]
     if (!c) return { ok: true, value: null }
     const s = sql.exec<Pick<ClaimPacket, "awb_number" | "courier_code" | "mengantar_order_code" | "actual_weight_gram" | "billable_weight_gram" | "content_declaration_text" | "cod_goods_amount_idr" | "issued_at" | "cod_fee_mode" | "cod_collection_total_idr">>(
@@ -2997,7 +3000,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         return null
       }
       const can = (t: TicketType): true | string => reason(t) ?? true
-      return { ok: true, value: { items: rows.map(rowOf), canCreate: { order: can("order"), rts: can("rts"), damaged: can("damaged") }, hints: ship.awb_number ? ticketHints(ship, actor.role === "gerai_admin", has) : {} } }
+      return { ok: true, value: { items: rows.map(rowOf), canCreate: { order: can("order"), rts: can("rts"), damaged: can("damaged") }, hints: ship.awb_number ? ticketHints(isReportedLost(sql, op.slug) ? { ...ship, provider_status: "lost" } : ship, actor.role === "gerai_admin", has) : {} } }
     }
     // Everything below calls Mengantar with the gerai's own key.
     const key = await this.sellerKey(tenantId)
@@ -3876,6 +3879,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const at = readShipment(sql, slug)?.provider_status ?? null
       if (cur && currentKey && at !== cur.mapped && !(cur.mapped === "ready_for_pickup" && at) && sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND mapped_status = ? AND event_at >= ? LIMIT 1", slug, cur.mapped, cur.eventAt).toArray().length === 0)
         observe({ key: currentKey, category: cur.category, text: null, mapped: cur.mapped, eventAt: cur.eventAt, date: cur.timeText }, cur.fromHistory)
+      // `RETURN IN PROGRESS` and the final `RTS` are the same status here, so the end of a return is kept by its category:
+      // claim and weight-appeal deadlines start there (`isReturnFinished`).
+      const courier = readShipment(sql, slug)?.courier_code ?? ""
+      if (cur && currentKey && isReturnFinished(courier, { mapped: cur.mapped, category: cur.category, text: null }) && sql.exec<{ m: string | null; c: string | null; t: string | null }>("SELECT mapped_status AS m, raw_category AS c, status_text AS t FROM shipment_events WHERE slug = ? AND source != 'local'", slug).toArray().every((e) => !isReturnFinished(courier, { mapped: e.m, category: e.c, text: e.t })))
+        observe({ key: currentKey, category: cur.category, text: null, mapped: cur.mapped, eventAt: cur.eventAt, date: cur.timeText }, false)
       // `PARCEL LOST` / `MISSING` change no status, so nothing above kept them; the claim list reads them from the history.
       if (polled.loss && lossKey && sql.exec<{ c: string | null; t: string | null }>("SELECT raw_category AS c, status_text AS t FROM shipment_events WHERE slug = ? AND source != 'local' AND event_at >= ?", slug, polled.loss.eventAt).toArray().every((e) => !isLossReport(e.c, e.t)))
         observe({ key: lossKey, category: polled.loss.category, text: null, mapped: null, eventAt: polled.loss.eventAt, date: polled.loss.timeText }, false)

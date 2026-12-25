@@ -1,7 +1,7 @@
 // Shipment status inside the tenant object (spec 01 §2.7, §3). Synchronous SQL helpers: callers run them inside
 // `transactionSync` so the observation, the history row, the projection and the `shipment_index` outbox row commit
 // together.
-import { combine, keyOf, compareKeys, reduceCustody, type CustodyStage, type EffectiveStatus, type ProviderObservation, type ProviderStatus, PROVIDER_RANK, isLossReport, mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
+import { combine, keyOf, compareKeys, reduceCustody, type CustodyStage, type EffectiveStatus, type ProviderObservation, type ProviderStatus, PROVIDER_RANK, FOUND_CATEGORIES, isLossReport, mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
 import type { OrderItem } from "@gx/mengantar-sdk"
 import { redactString } from "@gx/telemetry"
 import { raiseWaiting, settleWaiting } from "../../../notifications"
@@ -166,7 +166,9 @@ export function readPolledOrder(order: OrderItem | null, now: number): PolledOrd
   const newest = newestAt === null ? -1 : times.lastIndexOf(newestAt)
   const entries = raw.map((h, i): PolledEntry => {
     const own = short(h.statusCategory ?? h.code ?? h.status, 64)
-    const cat = i === newest && mapped && !mapMengantarCategory(own) ? category : own
+    // A transit category that maps to no status is borrowed too: it is what answers a loss report (`FOUND_CATEGORIES`).
+    const named = (w: string | null) => mapMengantarCategory(w) !== null || (FOUND_CATEGORIES as readonly string[]).includes((w ?? "").toUpperCase())
+    const cat = i === newest && named(category) && !named(own) && !isLossReport(own) ? category : own
     let status = mapMengantarCategory(cat)
     // A return leg also ends with a "delivered" scan: a terminal entry counts only when the order itself says so.
     if (status && ["delivered", "cancelled", "lost"].includes(status) && category && mapped !== status) status = null

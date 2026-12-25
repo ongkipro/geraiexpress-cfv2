@@ -488,6 +488,34 @@ describe("a loss the courier reports in its own words (FACTS-14)", () => {
   })
 })
 
+it("poll: a found parcel in a transit category clears the loss, and `RTS` after `RETURN IN PROGRESS` ends the return without a new history entry", async () => {
+  const t = await checkoutGerai("pollkembali")
+  const wib = (at: number) => new Date(at + 7 * HOUR).toISOString().replace(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}).*$/, "$3-$2-$1 $4")
+  const at = Math.floor((Date.now() - 5 * HOUR) / 60_000) * 60_000
+  const a = await issued(t)
+  const b = await issued(t)
+  await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET courier_code = 'spx' WHERE slug = ?", b.slug))
+  const poll = async (slug: string, now: Record<string, unknown>) => {
+    Object.assign([...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!, now)
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET last_polled_at = 0"))
+    await t.vault.pollStatus(t.tenantId)
+  }
+  const gone = { date: wib(at), desc: "Paket belum ditemukan", code: "U99" }
+  await poll(a.slug, { status: "PARCEL LOST", history: [gone] })
+  expect((await rich(t.cookie, "bisa_klaim")).rows.map((r) => r.slug)).toEqual([a.slug])
+  await poll(a.slug, { status: "ON PROCESS", history: [gone, { date: wib(at + HOUR), desc: "Paket diproses di gudang", code: "IP3" }] })
+  expect((await rich(t.cookie, "bisa_klaim")).rows).toEqual([])
+
+  const back = [{ date: wib(at), desc: "Paket dikembalikan", code: "R10" }]
+  await poll(b.slug, { status: "RETURN IN PROGRESS", history: back })
+  await arrives(t, b.slug, "penyok_rusak")
+  expect((await rich(t.cookie, "bisa_klaim")).rows).toMatchObject([{ slug: b.slug, deadline_at: null }])
+  await poll(b.slug, { status: "RTS", history: back })
+  await poll(b.slug, { status: "RTS", history: back })
+  expect((await rich(t.cookie, "bisa_klaim")).rows).toMatchObject([{ slug: b.slug, deadline_at: at + 14 * DAY }])
+  expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND raw_category = 'RTS'", b.slug).toArray().length)).toBe(1)
+})
+
 describe("the return anchor and working days (FACTS-15, FACTS-02, FACTS-03, FACTS-09)", () => {
   it("SPX damage: unknown while the return runs, 14 days once it is back, late after that; the draft follows a new status", async () => {
     const t = await tiketGerai("retursp")
@@ -573,6 +601,18 @@ describe("closing a claim without a ticket (FACTS-16, DESK-05, DESK-11)", () => 
     await t.vault.financeSync(t.tenantId, "manual")
     const paid = [await claimRow(t, "mmmmmm3", "hilang"), await claimRow(t, "mmmmmm3", "rusak")].filter((c) => c!.status === "paid")
     expect(paid).toMatchObject([{ paid_invoice_id: "reftelat" }])
+  })
+
+  it("a refund that pays a claim nobody marked as sent also takes the bell item away", async () => {
+    const t = await tiketGerai("klaimlonceng")
+    await addInv(t, "mmmmmm4", "JX0000005201")
+    await says(t, "mmmmmm4", "UNDELIVERED", Date.now(), "PARCEL LOST")
+    await put(t, "mmmmmm4", "hilang", "draft")
+    expect(await bell(t, "claim_waiting")).toHaveLength(1)
+    mockInvoices.push({ _id: "reflonceng", type: "typeRefund", status: "statusCleared", amount: 50_000, balanceAmount: 50_000, createdAt: iso(Date.now()), description: "Claim approved for damaged or lost order JX0000005201" })
+    await t.vault.financeSync(t.tenantId, "manual")
+    expect(await claimRow(t, "mmmmmm4", "hilang")).toMatchObject({ status: "paid" })
+    expect(await bell(t, "claim_waiting")).toEqual([])
   })
 
   it("a result closes its own kind only: a rejected rusak does not hide a later loss, a rejected hilang does", async () => {
