@@ -75,4 +75,6 @@ export interface VaultHost {
   cancelShipment(tenantId: string, slug: string, actorId: string, reason: string): Promise<{ ok: true; value: { state: string } } | { ok: false; refused?: VaultRefusal; error?: DispatchError }>
   /** The newest known balance and when it was read (null = it proves nothing any more). */
   knownBalance(): { idr: number | null; at: number | null }
+  pendingKeyRotation(tenantId: string, now: number): Promise<VaultResult<{ sellerId: string; keyVersion: number; state: "in_flight" | "unknown" } | null>>
+  completeKeyRotation(tenantId: string, keyVersion: number, next: { apiKey: string; callbackSecret?: string | null; readBack?: boolean }, now: number): Promise<{ ok: true; value: { routes: { token: string; keyVersion: number; previous: string | null }; webhookSecretReset: boolean } } | { ok: false; refused: VaultRefusal | "STALE_KEY_VERSION" }>
 }
