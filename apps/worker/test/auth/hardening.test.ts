@@ -7,6 +7,7 @@ import { hashPassword, passwordProblem } from "../../src/auth/password"
 import type { DeviceInput } from "../../src/auth/session"
 import * as throttle from "../../src/auth/throttle"
 import { hotp, stepAt } from "../../src/auth/totp"
+import { confirmOpsCall, ownerApi } from "../../src/api/owner"
 import { checkTurnstile, verifyTurnstile } from "../../src/auth/turnstile"
 import { decryptString } from "../../src/crypto/aead"
 import { emailHash } from "../../src/email/outbox"
@@ -462,6 +463,27 @@ describe("SEC-A12: a reset request does the same work for every address", () => 
   })
 })
 
+/** `env` whose database runs `before` once, right before the statement that contains `match`. */
+function justBefore(match: string, before: () => Promise<unknown>): Env {
+  let done = false
+  const DB = new Proxy(env.DB, {
+    get(db, key) {
+      if (key === "prepare") return (sql: string) => {
+        const st = db.prepare(sql)
+        if (done || !sql.includes(match)) return st
+        return { bind: (...v: unknown[]) => ({ first: async () => {
+          done = true
+          await before()
+          return st.bind(...v).first()
+        } }) }
+      }
+      const v = Reflect.get(db, key) as unknown
+      return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(db) : v
+    },
+  })
+  return { ...env, DB } as unknown as Env
+}
+
 describe("R4 review, finding 1: a stranger's wrong passwords do not close the door of the real person", () => {
   const T = Date.now()
   const WRONG = "salah-sekali-1"
@@ -614,5 +636,46 @@ describe("R4 review, finding 1: a stranger's wrong passwords do not close the do
     for (let i = 0; i < 3; i++) expect(await forgot()).toBe(200)
     expect(await forgot()).toBe(429)
     expect(await forgot({ cookie: deviceCookie })).toBe(200)
+  })
+})
+
+describe("R4 review, finding 2: a code counts only for the authenticator it was checked against", () => {
+  const adminRow = (id: string) => env.DB.prepare("SELECT totp_state, totp_secret_encrypted AS secret, status FROM super_admins WHERE user_id = ?").bind(id).first<{ totp_state: string; secret: string | null; status: string }>()
+  const RESET = "UPDATE super_admins SET totp_secret_encrypted = NULL, totp_state = 'reset', totp_last_step = NULL WHERE user_id = ?"
+  const consume = "UPDATE super_admins SET totp_last_step"
+
+  it.each([
+    ["a reset", RESET, { totp_state: "reset", secret: null, status: "active" }],
+    ["a new authenticator", "UPDATE super_admins SET totp_secret_encrypted = 'baru', totp_last_step = NULL WHERE user_id = ?", { totp_state: "active", secret: "baru", status: "active" }],
+    ["an ended access", "UPDATE super_admins SET status = 'disabled' WHERE user_id = ?", { totp_state: "active", status: "disabled" }],
+  ])("%s in between: the ops call is refused and the row stays as it was", async (name, sql, after) => {
+    const email = `totp-balap-${name.replaceAll(" ", "-")}@contoh.test`
+    const a = await enrolled(email)
+    const code = await hotp(a.secret, stepAt(Date.now()) + 1)
+    const e = justBefore(consume, () => env.DB.prepare(sql).bind(a.id).run())
+    expect(await refusal(confirmOpsCall(e, email, code, Date.now()))).toBe("TOTP_INVALID")
+    expect(await adminRow(a.id)).toMatchObject(after)
+  })
+
+  it("an authenticator that is only being set up confirms no ops call", async () => {
+    const email = "totp-balap-daftar@contoh.test"
+    const a = await enrolled(email)
+    const e = justBefore("SELECT user_id, totp_secret_encrypted", () => env.DB.prepare("UPDATE super_admins SET totp_state = 'pending', totp_last_step = NULL WHERE user_id = ?").bind(a.id).run())
+    expect(await refusal(confirmOpsCall(e, email, await hotp(a.secret, stepAt(Date.now()) + 1), Date.now()))).toBe("TOTP_NOT_ENROLLED")
+    expect((await adminRow(a.id))!.totp_state).toBe("pending")
+  })
+
+  it.each([
+    ["an authenticator that became active", "UPDATE super_admins SET totp_secret_encrypted = 'aktif', totp_state = 'active' WHERE user_id = ?", { totp_state: "active", secret: "aktif" }],
+    ["a reset", RESET, { totp_state: "reset", secret: null }],
+    ["an ended access", "UPDATE super_admins SET status = 'disabled' WHERE user_id = ?", { totp_state: "pending", secret: null, status: "disabled" }],
+  ])("enrolment never writes over %s", async (name, sql, after) => {
+    const email = `totp-tulis-${name.replaceAll(" ", "-")}@contoh.test`
+    const id = await makeAdmin(email)
+    const cookie = await ownerLogin(email)
+    const e = justBefore("SET totp_secret_encrypted = ?", () => env.DB.prepare(sql).bind(id).run())
+    const r = await ownerApi().fetch(new Request(`${OWNER}/api/owner/auth/totp/enrol`, { method: "POST", headers: { "content-type": "application/json", origin: OWNER, cookie }, body: "{}" }), e)
+    expect([r.status, ((await r.json()) as { code?: string; error?: { code: string } })]).toMatchObject([409, expect.anything()])
+    expect(await adminRow(id)).toMatchObject(after)
   })
 })
