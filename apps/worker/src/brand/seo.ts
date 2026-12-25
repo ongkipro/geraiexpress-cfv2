@@ -70,7 +70,7 @@ export const BRAND_PAGES: Record<string, BrandPageMeta> = {
   "/tanya-jawab": {
     crumb: "Tanya Jawab",
     titleStem: "Tanya Jawab Syarat & Operasional Agen Paket",
-    description: "Jawaban lengkap seputar syarat lokasi gerai, modal saldo kiriman, alur dana COD, penanganan paket retur, kiriman dropship, dan akses kasir.",
+    description: "Jawaban seputar syarat lokasi gerai, modal saldo kiriman, alur dana COD, penanganan paket retur, kirim massal Excel/CSV, dan akses kasir.",
     ogAlt: "Tanya jawab syarat pendaftaran dan operasional harian agen pengiriman GeraiExpress",
   },
   "/hubungi-kami": {

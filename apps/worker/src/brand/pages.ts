@@ -251,9 +251,9 @@ export function renderHome(app: string): string {
 </div><div class="tile-body"><span class="idx">02</span><h3>Cetak thermal 100 mm &amp; 58 mm</h3><p>Label resi 100×150 mm dengan potongan bukti kirim dari PC, atau struk 58 mm lewat printer Bluetooth di HP Android.</p></div></article>
 
 <article class="tile s4"><div class="float" aria-hidden="true">
-<div class="w-head"><span>Mode label</span><span class="chip on">Dropship Toko</span></div>
-<dl class="w-rows"><div><dt>Nama di label</dt><dd>Toko Batik Ayu</dd></div><div><dt>Pengirim asli</dt><dd>Ibu S. Nisa</dd></div><div><dt>Retur ke</dt><dd>${lockTxt("Gerai Anda")}</dd></div></dl>
-</div><div class="tile-body"><span class="idx">03</span><h3>Kirim atas nama toko online</h3><p>Reseller dan dropshipper mencetak nama tokonya di label, sementara paket retur tetap kembali ke alamat gerai Anda.</p></div></article>
+<div class="w-head"><span>Paket Massal</span><span class="chip on">Excel / CSV</span></div>
+<dl class="w-rows"><div><dt>Baris siap</dt><dd>24 paket</dd></div><div><dt>Perlu diperbaiki</dt><dd>2 alamat</dd></div><div><dt>Cetak massal</dt><dd>Hingga 50 label</dd></div></dl>
+</div><div class="tile-body"><span class="idx">03</span><h3>Paket massal Excel &amp; CSV</h3><p>Unggah hingga 200 baris kiriman dari satu berkas. Alamat yang keliru ditandai dulu sebelum resi diterbitkan dan dicetak sekaligus.</p></div></article>
 
 <article class="tile s4"><div class="float" aria-hidden="true">
 <div class="w-head"><span class="mono">Resi JT…5678</span><span class="chip on">1:1 Cocok</span></div>
@@ -334,10 +334,10 @@ const FITUR_SHOWCASE = `<section class="sec" aria-labelledby="satu-layar-title">
 <div class="rb-row"><span>GeraiExpress</span><span class="rb-bar ok"><i style="width:100%"></i></span><span class="num">Cocok 1:1</span></div>
 <p class="rb-note">Ilustrasi alur, bukan angka pengukuran.</p>
 </div></div>
-<div class="tile"><span class="idx">02</span><h3>Tiga lapis privasi pengirim, dropshipper, dan kasir</h3><p>Setiap pihak hanya melihat yang memang perlu dilihat, dari struk pelanggan sampai layar kasir.</p>
+<div class="tile"><span class="idx">02</span><h3>Pemisahan tampilan pelanggan, lacak publik, dan kasir</h3><p>Setiap pihak hanya melihat informasi yang diperlukan, dari struk loket dan halaman lacak publik sampai layar kasir.</p>
 <div class="float"><dl class="roles">
 <div><dt>Struk pelanggan</dt><dd>Tarif publik</dd></div>
-<div><dt>Label paket dropship</dt><dd>Nama toko online, retur ke gerai</dd></div>
+<div><dt>Halaman lacak publik</dt><dd>Tanpa nomor HP, alamat, &amp; COD</dd></div>
 <div><dt>Layar kasir</dt><dd>Modal &amp; diskon terkunci</dd></div>
 </dl></div></div>
 </div>
@@ -437,7 +437,7 @@ const CAPABILITIES: Array<[string, string]> = [
   ["Audit cetak ulang beralasan", "Cetak pertama tercatat otomatis; cetak ulang meminta alasan singkat dan masuk riwayat audit loket."],
   ["Layar Pelanggan dengan QRIS", "Layar kedua di meja kasir menampilkan total tagihan dan QRIS gerai kepada pelanggan."],
   ["Buku alamat pelanggan langganan", "Kontak pengirim dan penerima tersimpan, sehingga data pelanggan langganan terisi dari pencarian nama atau nomor HP."],
-  ["Mode dropshipper aman retur", "Label mencetak nama toko online pengirim, sementara alamat retur tetap terkunci ke gerai Anda."],
+  ["Riwayat COD penerima", "Saat memilih penerima di Kiriman Satuan, riwayat kiriman COD terkirim dan retur di gerai Anda tampil sebagai bahan pertimbangan."],
   ["API toko <code>/api/v1</code> &amp; konektor MCP", "Kunci API berbatas kuota harian dan titik akses MCP untuk cek tarif dan draf kiriman otomatis."],
 ]
 
@@ -967,9 +967,9 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
   ],
   [
     "operasional-retur",
-    "Operasional Harian, Dropship &amp; Retur",
+    "Operasional Harian &amp; Retur",
     [
-      ["Bisakah pelanggan online shop mengirim paket atas nama tokonya sendiri?", "Bisa. Fitur penyamaran pengirim tiga pihak memungkinkan label paket mencantumkan nama dan kontak toko reseller/dropshipper untuk penerima, namun alamat fisik pengembalian retur di sistem kurir tetap terkunci kembali ke gerai Anda."],
+      ["Bisakah pelanggan toko online mengirim banyak paket sekaligus?", "Bisa. Kasir dapat mengunggah berkas Excel atau CSV hingga 200 baris di menu Paket Massal. Sistem memeriksa tiap baris sebelum resi diterbitkan, lalu labelnya dapat dicetak sekaligus hingga 50 paket per berkas di Cetak Resi Massal."],
       ["Bagaimana jika penerima menolak paket dan kiriman dikembalikan (retur)?", "Saat paket retur tiba kembali di gerai, kasir memindainya ke Meja Retur. Sistem mencatat kondisi paket dan membuat Kode Ambil unik untuk dikirim ke pengirim asli agar penyerahan barang retur tercatat sah."],
       ["Bagaimana cara mencegah paket salah diserahkan ke kurir ekspedisi lain?", "Gunakan menu Pickup & Surat Jalan sebelum menyerahkan tumpukan paket sore hari. Ketika kasir memilih kurir (misalnya J&T), pemindaian barcode resi milik ekspedisi lain akan langsung ditolak di layar."],
       ["Apakah data nomor HP penerima aman pada halaman lacak publik?", `Halaman lacak publik hanya menampilkan inisial nama serta kota/kecamatan sesuai prinsip pelindungan data pribadi (UU PDP). ${LAST4_NOTE}`],

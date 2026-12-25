@@ -387,7 +387,7 @@ export const GUIDES: Guide[] = [
       {
         title: "Menyimpan pengirim baru",
         steps: [
-          s(`Di kotak Pengirim tekan ${b("Pengirim Baru")}. Pilih ${b("Umum")} untuk pelanggan umum, atau ${b("Dropship")} bila pelanggan ingin nama tokonya tercetak di label. Isi ${b("Nama pengirim")} (atau ${b("Nama pengirim asli")} pada mode Dropship).`),
+          s(`Di kotak Pengirim tekan ${b("Pengirim Baru")}. Pilih ${b("Umum")} untuk pelanggan umum, atau ${b("Dropship")} untuk mencatat data toko pelanggan (nama toko hanya tercetak di label bila fitur ini sudah aktif untuk gerai Anda dan dinyalakan di ${b("Pengaturan › Label & Privasi")}). Isi ${b("Nama pengirim")} (atau ${b("Nama pengirim asli")} pada mode Dropship).`),
           s(`Isi ${b("Nomor WhatsApp")}. Nomor ini dipakai untuk mengabari pengirim bila paket retur dan untuk kiriman COD. Alamat pengirim bersifat opsional (di HP ada di bawah ${b("+ Tambah alamat (opsional)")}).`),
           s(`Tekan ${b("Simpan")} (di HP tertulis ${b("Simpan & pakai")}).`),
         ],

@@ -148,8 +148,8 @@ describe("brand site", () => {
   })
 })
 
-// What the public pages say about data, returns and claims is what the code does.
-describe("brand site states facts (SITE-07, SITE-09, WORDS-05, FACTS-10)", () => {
+// What the public pages say about data, returns, masking and claims is what the code and DEC-231 allow.
+describe("brand site states facts (SITE-06, SITE-07, SITE-09, WORDS-05, FACTS-10)", () => {
   const text = async (p: string) => (await (await get(p)).text()).replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")
 
   it("/privasi: every kind of data that is stored, who receives it, the rights, and the periods the jobs apply", async () => {
@@ -197,6 +197,49 @@ describe("brand site states facts (SITE-07, SITE-09, WORDS-05, FACTS-10)", () =>
     for (const cargo of ["JNE Cargo", "SiCepat Cargo", "SAP Cargo", "iDexpress Cargo"]) expect(h).toContain(`"name":"${cargo}"`)
     expect(h).not.toContain("cargoBase")
     expect(h).toContain("Belum termasuk biaya COD (contoh)")
+  })
+
+  it("SITE-06: no public marketing page advertises sender or label masking; freed slots show proven features; /panduan notes opt-in", async () => {
+    const MARKETING_PAGES = PAGES.filter((p) => p !== "/panduan" && p !== "/privasi")
+    const bannedPatterns = [
+      /penyamaran/i,
+      /\bmasking\b/i,
+      /atas nama toko/i,
+      /nama toko(?:nya)?\s+di label/i,
+      /Dropship Toko/i,
+      /Label paket dropship/i,
+      /Mode dropshipper/i,
+      /Tiga lapis privasi/i,
+      /kiriman dropship/i,
+      /Operasional Harian, Dropship/i,
+    ]
+    for (const p of MARKETING_PAGES) {
+      const raw = (await (await get(p)).text()).replace(/<style>[\s\S]*?<\/style>/g, " ")
+      for (const re of bannedPatterns) expect(raw, `${p} must not match ${re}`).not.toMatch(re)
+    }
+
+    const home = await (await get("/")).text()
+    const bento = home.slice(home.indexOf('<div class="bento" data-bento'), home.indexOf('</div>\n<p class="note">Ilustrasi fitur', home.indexOf("data-bento")))
+    expect(bento).toContain('<span class="idx">03</span><h3>Paket massal Excel &amp; CSV</h3>')
+    expect(bento).toContain("200 baris")
+    expect(bento).toContain("Hingga 50 label")
+
+    const fitur = await (await get("/fitur")).text()
+    expect(fitur).toContain('<span class="idx">02</span><h3>Pemisahan tampilan pelanggan, lacak publik, dan kasir</h3>')
+    expect(fitur).toContain("<div><dt>Halaman lacak publik</dt><dd>Tanpa nomor HP, alamat, &amp; COD</dd></div>")
+    expect(fitur).toContain("<dt>Riwayat COD penerima</dt><dd>Saat memilih penerima di Kiriman Satuan")
+
+    const faq = await (await get("/tanya-jawab")).text()
+    expect(faq).toContain('<h2 id="operasional-retur-title">Operasional Harian &amp; Retur</h2>')
+    expect(faq).toContain("<summary>Bisakah pelanggan toko online mengirim banyak paket sekaligus?</summary>")
+    expect(faq).toContain("berkas Excel atau CSV hingga 200 baris di menu Paket Massal")
+    expect(faq).toContain("hingga 50 paket per berkas di Cetak Resi Massal")
+    expect(faq).toContain('kirim massal Excel/CSV, dan akses kasir.')
+    expect(home).toContain("<summary>Bisakah pelanggan toko online mengirim banyak paket sekaligus?</summary>")
+
+    const panduan = await text("/panduan")
+    expect(panduan).toContain("Dropship")
+    expect(panduan).toContain("nama toko hanya tercetak di label bila fitur ini sudah aktif untuk gerai Anda dan dinyalakan di Pengaturan › Label & Privasi")
   })
 
   it("/panduan: connection states, who voids, the drop-off agent, goods value and damage claims with their sources", async () => {
@@ -517,7 +560,7 @@ describe("brand site DEC-247", () => {
     expect(home).toMatch(/<div class="bento" data-bento[^>]*>[\s\S]*?<\/div>\n<p class="note">Ilustrasi fitur dengan data contoh, bukan transaksi gerai sungguhan\.<\/p>\n<\/div><\/section>/)
     expect(h).toMatch(/<div class="float rb"[\s\S]*?<p class="rb-note">Ilustrasi alur, bukan angka pengukuran\.<\/p>\n<\/div>/)
     // 2. Two porcelain proof surfaces 01 and 02.
-    expect(h).toMatch(/<div class="proof">[\s\S]*<span class="idx">01<\/span><h3>Dari catatan campur ke rekonsiliasi 1:1 per resi[\s\S]*<span class="idx">02<\/span><h3>Tiga lapis privasi/)
+    expect(h).toMatch(/<div class="proof">[\s\S]*<span class="idx">01<\/span><h3>Dari catatan campur ke rekonsiliasi 1:1 per resi[\s\S]*<span class="idx">02<\/span><h3>Pemisahan tampilan pelanggan, lacak publik, dan kasir/)
     // 3. The same pricing radios as /biaya-dan-paket on the home page; the comparison stays on /biaya-dan-paket (linked).
     const biaya = await html("/biaya-dan-paket")
     const block = (x: string, open: string, close: string) => x.slice(x.indexOf(open), x.indexOf(close, x.indexOf(open)) + close.length)
