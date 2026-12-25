@@ -3,6 +3,10 @@
 // robots, legal footer renders only filled fields (NULL vs filled).
 import { env, exports } from "cloudflare:workers"
 import { describe, expect, it } from "vitest"
+import { LAST4_NOTE } from "../../src/brand/panduan"
+import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../../src/cron/prune"
+import { BACKUP_KEEP_DAYS } from "../../src/do/gerai-vault/backup"
+import { DRAFT_TTL_MS } from "../../src/do/gerai-vault/minisite"
 
 /** SHA-256 of the home 3D studio hero markup (3D canvas/HUD untouched; stage-pill updated to `sampai 25%` per DEC-256; step tab `02 Aktif` per DEC-264; Indonesian first-step text before the script runs, TASK-738). */
 const HERO_SHA256 = "1136cebbdff825a785f8ec896bee2e7fa055057b40e13b47e984ddb4be6cad3c"
@@ -141,6 +145,73 @@ describe("brand site", () => {
     expect(standard).toContain("Kunci API toko &amp; konektor MCP")
     expect(standard).toContain("Diskon ongkir mitra sampai 25%")
     expect(biaya).toContain("pelanggan tetap membayar tarif publik")
+  })
+})
+
+// What the public pages say about data, returns and claims is what the code does.
+describe("brand site states facts (SITE-07, SITE-09, WORDS-05, FACTS-10)", () => {
+  const text = async (p: string) => (await (await get(p)).text()).replace(/<script[\s\S]*?<\/script>/g, " ").replace(/<[^>]+>/g, "").replace(/&amp;/g, "&")
+
+  it("/privasi: every kind of data that is stored, who receives it, the rights, and the periods the jobs apply", async () => {
+    const h = await text("/privasi")
+    expect(h).toContain("NPWP gerai bila diisi, nama, nomor telepon, dan alamat lengkap penerima, nama dan nomor telepon pengirim serta alamatnya bila diisi, isi dan nilai barang, nilai COD")
+    expect(h).toContain("data serta tanda terima kurir (nama, nomor HP, nomor kendaraan, tanda tangan, dan foto) pada Surat Jalan, foto paket untuk retur atau klaim")
+    expect(h).not.toContain("alamat kecamatan tujuan")
+    expect(h).toContain("Data yang diperlukan untuk pengiriman diteruskan ke Mengantar dan perusahaan ekspedisi yang dipilih agar paket dapat diantar.")
+    expect(h).toContain("Anda dapat meminta akses, perbaikan, penghentian pemrosesan, penghapusan, atau menarik persetujuan. Permintaan dipenuhi sepanjang tidak bertentangan dengan kewajiban hukum dan penyelesaian kiriman.")
+    const day = 86_400_000
+    expect(YEAR_MS).toBe(365 * day)
+    expect(h).toContain(`dihapus ${PRUNE_GRACE_MS / day} hari setelah kedaluwarsa, kecuali sesi terakhir tiap akun.`)
+    expect(h).toContain(`Catatan email yang kami kirim: ${EMAIL_OUTBOX_KEEP_MS / day} hari.`)
+    expect(h).toContain("Undangan kasir: 12 bulan setelah kedaluwarsa.")
+    expect(h).toContain("Perangkat dikenal: 12 bulan setelah terakhir dipakai.")
+    expect(h).toContain(`Cadangan harian data gerai: ${BACKUP_KEEP_DAYS} hari.`)
+    expect(h).toContain(`berlaku ${DRAFT_TTL_MS / 3_600_000} jam, lalu dihapus saat sistem memeriksa status kiriman gerai berikutnya.`)
+    expect(h).toContain("disimpan selama gerai memakai layanan; belum ada penghapusan otomatis.")
+  })
+
+  it("the 4-digit check: one sentence on every page that mentions it", async () => {
+    expect(LAST4_NOTE).toBe("Setelah paket terkirim, nama penerima dapat dibuka dengan 4 angka terakhir nomor HP penerima. Nomor HP, alamat, dan nilai COD tidak pernah ditampilkan.")
+    for (const p of ["/tanya-jawab", "/privasi", "/hubungi-kami", "/panduan"]) expect(await text(p), p).toContain(LAST4_NOTE)
+    for (const p of PAGES) expect(await text(p), p).not.toMatch(/Rincian lengkap|[Rr]incian penerima/)
+  })
+
+  it("no page promises an hourly status: with a healthy webhook the check behind it runs once a day", async () => {
+    for (const p of PAGES) expect(await text(p), p).not.toMatch(/setiap jam/i)
+    expect(await text("/cara-kerja")).toContain("Status paket diperbarui otomatis dari Mengantar")
+  })
+
+  it("no page promises a rack, calls Kode Ambil a PIN, or offers insurance", async () => {
+    for (const p of PAGES) {
+      const h = await text(p)
+      expect(h, p).not.toMatch(/\brak(nya)?\b/i)
+      expect(h, p).not.toMatch(/\bPIN\b/)
+      expect(h, p).not.toMatch(/asuransi/i)
+    }
+    expect(await text("/fitur")).toContain("Paket gagal kirim yang kembali dipindai ke Meja Retur dan dicatat kondisinya.")
+    expect(await text("/tanya-jawab")).toContain("Sistem mencatat kondisi paket dan membuat Kode Ambil unik")
+  })
+
+  it("/simulasi-kasir: cargo is listed only for the couriers that have it on /ekspedisi", async () => {
+    const h = await (await get("/simulasi-kasir")).text()
+    for (const cargo of ["JNE Cargo", "SiCepat Cargo", "SAP Cargo", "iDexpress Cargo"]) expect(h).toContain(`"name":"${cargo}"`)
+    expect(h).not.toContain("cargoBase")
+    expect(h).toContain("Belum termasuk biaya COD (contoh)")
+  })
+
+  it("/panduan: connection states, who voids, the drop-off agent, goods value and damage claims with their sources", async () => {
+    const h = await text("/panduan")
+    expect(h).toContain("Tulisan Status otomatis aktif, Webhook aktif, atau Sinkron otomatis aktif berarti gerai sudah terhubung; status kiriman diperbarui otomatis.")
+    expect(h).toContain("Membatalkan pembayaran, atau kiriman yang sudah dibayar, dilakukan pemilik gerai.")
+    expect(h).toContain("pakai Diantar Sendiri ke Agen. Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.")
+    expect(h).not.toContain("Mandiri ke Cabang")
+    expect(h).toContain("Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan.")
+    expect(h).toContain("Nilai barang tidak tercatat di Mengantar untuk COD Ongkir. Bila paket hilang, penggantian bisa hanya sebesar ongkir.")
+    expect(h).toContain("Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima.")
+    const html = await (await get("/panduan")).text()
+    for (const id of ["6046101", "14715380"]) expect(html).toContain(`href="https://help.mengantar.com/id/articles/${id}-`)
+    // Both roles keep the article: a Kasir still settles `Bayar nanti` and cancels an unpaid parcel.
+    expect(html).toMatch(/<section class="guide" id="bayar-batal"[^>]*data-who="pemilik kasir"/)
   })
 })
 
@@ -584,7 +655,9 @@ describe("brand /panduan user guide", () => {
     const h = await html("/panduan")
     const body = h.slice(h.indexOf('<section class="sec tight gwrap">'), h.indexOf('<section class="closing"'))
     expect(body).not.toMatch(/(?<![\dA-Za-z])(?:\+?62|0)8\d{8,11}(?!\d)/)
-    for (const banned of ["harga modal Rp", "margin", "spread", "webhook", "dashboard admin", "click", "submit", "login", "password baru"]) expect(body.toLowerCase(), banned).not.toContain(banned)
+    // "Webhook" only as the exact status label the owner reads in Pengaturan › Mengantar (WORDS-12).
+    const jargonFree = body.replaceAll("<strong>Webhook aktif</strong>", "").replace(/data-search="[^"]*"/g, "")
+    for (const banned of ["harga modal Rp", "margin", "spread", "webhook", "dashboard admin", "click", "submit", "login", "password baru"]) expect(jargonFree.toLowerCase(), banned).not.toContain(banned)
     expect(body).toContain("Ketuk gambar untuk memperbesar.")
     expect(body).toContain("Angka biru kecil di layar aplikasi adalah nama bagian layar, bukan urutan langkah.")
     // Button labels stay aligned with the live UI (`Pengirim Baru`, `Penerima Baru`, `Kecamatan`, `Nama pengirim`, `Cairkan ke Pengirim`).

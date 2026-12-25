@@ -19,6 +19,28 @@ test("Brand site: simulasi kasir tanpa login, Daftar Gerai ke app", async ({ pag
   expect(cookies).toEqual([])
 })
 
+// SITE-08: one COD amount on receipt and label; cargo from 5 kg Non-COD only, at the four couriers that have it.
+test("Brand simulasi: tagihan COD sama di struk dan label, kargo hanya Non-COD", async ({ page }) => {
+  await page.goto(`${APP.replace("app.", "")}/simulasi-kasir`)
+  const pickCod = async (name: RegExp) => {
+    await page.locator("#cod-btn").click()
+    await page.locator("#cod-list").getByRole("option", { name }).click()
+  }
+  const rates = page.locator("#rates")
+  await pickCod(/^COD/)
+  await page.getByRole("button", { name: /^Pilih J&T Express/ }).click()
+  const amount = /Ditagih ke Penerima {2}(Rp [\d.]+)/.exec((await page.locator("#struk").textContent())!)![1]!
+  await expect(page.locator("#lbl-meta")).toContainText(`COD ${amount}`)
+  await expect(page.locator("#struk")).toContainText("Belum termasuk biaya COD (contoh)")
+  await page.getByLabel("Berat (gram)").fill("12000")
+  await expect(rates).not.toContainText("Cargo")
+  await expect(rates).toContainText("J&T Express · EZ")
+  await pickCod(/^Non-COD/)
+  await expect(rates).not.toContainText(/J&T|Lion/)
+  for (const name of ["JNE Cargo", "SiCepat Cargo", "SAP Cargo", "iDexpress Cargo"]) await expect(rates).toContainText(name)
+  await expect(page.locator("#struk")).toHaveText("Pilih ekspedisi untuk melihat struk.")
+})
+
 // DEC-245: the hero pause control and `prefers-reduced-motion` freeze the whole 3D scene clock (not only the step
 // timeline); the home and simulator demos send no API or provider request; every courier logo loads.
 test("Brand hero: Jeda membekukan animasi 3D, logo kurir termuat, tanpa panggilan API", async ({ page }) => {

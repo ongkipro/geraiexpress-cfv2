@@ -1,4 +1,4 @@
-// Eight transactional templates in Bahasa Indonesia (spec 12 §1, §4). Plain text always; one shared HTML layout
+// Nine transactional templates in Bahasa Indonesia (spec 12 §1, §4). Plain text always; one shared HTML layout
 // (`layout`): a single left-aligned white column, tables and inline styles only, no card and no ornament. The only
 // image is the logo (a PNG the brand Worker serves); its alt text `GE` fits the 48 px box when images are blocked. The PNG
 // carries a white outline around the mark, so it stays readable where a client turns the page dark.

@@ -2,8 +2,11 @@
 // Every claim reflects real v2 product mechanics (DEC-245 / DEC-256 guards: nine couriers, partner shipping discount up
 // to 25% without tying discount percentages to specific courier names, no invented counters or testimonials); every UI
 // artifact on the page is synthetic example data; the demos make no network call.
+import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, YEAR_MS } from "../cron/prune"
+import { BACKUP_KEEP_DAYS } from "../do/gerai-vault/backup"
+import { DRAFT_TTL_MS } from "../do/gerai-vault/minisite"
 import { escapeHtml as e } from "../http/pages"
-import { renderPanduanBody } from "./panduan"
+import { LAST4_NOTE, renderPanduanBody } from "./panduan"
 import type { Legal } from "./seo"
 
 /** The nine active Mengantar partner couriers (Ninja discontinued 2026-09-01). Width is the SVG width at 20 px tall. */
@@ -259,8 +262,8 @@ export function renderHome(app: string): string {
 
 <article class="tile s4 b5"><div class="float" aria-hidden="true">
 <div class="w-head"><span>Pickup J&amp;T Express</span><span class="chip">Surat Jalan</span></div>
-<ul class="w-rows"><li><span class="mono">JT…5678</span><b>Terverifikasi</b></li><li><span class="mono">SPX…2201</span><span>Ditolak, kurir lain</span></li><li><span>PIN ambil retur</span><span class="w-pin"><span>4</span><span>8</span><span>2</span><span>7</span></span></li></ul>
-</div><div class="tile-body"><span class="idx">05</span><h3>Pickup kurir &amp; Meja Retur</h3><p>Pindai paket per kurir sebelum Surat Jalan ditandatangani. Paket retur disimpan di Meja Retur dan diambil pengirim dengan PIN WhatsApp.</p></div></article>
+<ul class="w-rows"><li><span class="mono">JT…5678</span><b>Terverifikasi</b></li><li><span class="mono">SPX…2201</span><span>Ditolak, kurir lain</span></li><li><span>Kode Ambil retur</span><span class="w-pin"><span>4</span><span>8</span><span>2</span><span>7</span></span></li></ul>
+</div><div class="tile-body"><span class="idx">05</span><h3>Pickup kurir &amp; Meja Retur</h3><p>Pindai paket per kurir sebelum Surat Jalan ditandatangani. Paket retur disimpan di Meja Retur dan diambil pengirim dengan Kode Ambil lewat WhatsApp.</p></div></article>
 
 <article class="tile s12"><div class="tile-body"><span class="idx">06</span><h3>Halaman publik gerai gratis &amp; Layar Pelanggan QRIS</h3><p>Setiap mitra mendapat <strong>namagerai.geraimitra.com</strong> untuk cek ongkir, kirim dari rumah dengan QR 48 jam, dan lacak paket. Di meja kasir, Layar Pelanggan menampilkan total tagihan dan QRIS gerai Anda.</p></div>
 <div class="float w-site" aria-hidden="true">
@@ -402,13 +405,13 @@ const PILLARS: Pillar[] = [
   {
     id: "retur",
     label: "Meja Retur &amp; klaim",
-    title: "Paket retur tersimpan rapi dan diambil dengan PIN",
+    title: "Paket retur tercatat rapi dan diserahkan dengan Kode Ambil",
     points: [
-      "Paket gagal kirim yang kembali dipindai ke Meja Retur dan dicatat posisi raknya.",
+      "Paket gagal kirim yang kembali dipindai ke Meja Retur dan dicatat kondisinya.",
       "Pengirim asli menerima Kode Ambil lewat WhatsApp untuk menjemput barangnya.",
       "Paket terlambat, rusak, atau hilang dipantau tenggat klaimnya.",
     ],
-    visual: stage(`<div class="float"><div class="w-head"><span>Meja Retur · Rak B-03</span><span class="chip on">Menunggu diambil</span></div>
+    visual: stage(`<div class="float"><div class="w-head"><span>Meja Retur</span><span class="chip on">Menunggu diambil</span></div>
 <ul class="w-rows"><li><span>Resi</span><b class="mono">SC…4410</b></li><li><span>Pengirim asli</span><b>Ibu S. Nisa</b></li><li><span>Kode Ambil</span><span class="w-pin"><span>4</span><span>8</span><span>2</span><span>7</span></span></li></ul></div>`),
   },
   {
@@ -522,7 +525,7 @@ const STEPS: Step[] = [
   {
     label: "Profil &amp; Printer",
     title: "Atur titik jemput, printer &amp; akun kasir",
-    text: "Status paket sudah tersinkron otomatis setiap jam dari Mengantar tanpa perlu pengaturan rumit. Anda tinggal memastikan pin titik jemput toko, memilih ukuran kertas printer, dan mengundang akun kasir. <a href=\"/panduan#persiapan\">Lihat panduan bergambar →</a>",
+    text: "Status paket diperbarui otomatis dari Mengantar tanpa perlu pengaturan rumit. Anda tinggal memastikan pin titik jemput toko, memilih ukuran kertas printer, dan mengundang akun kasir. <a href=\"/panduan#persiapan\">Lihat panduan bergambar →</a>",
     who: "Pemilik gerai",
     mitra: "Menentukan pin lokasi toko, memilih format label 100 mm atau roll 58 mm, dan mengundang kasir.",
     sistem: "Menghubungkan akun seller Mengantar dan memperbarui status kiriman secara otomatis.",
@@ -626,7 +629,7 @@ const COMPARE: Array<[string, string, string, string]> = [
   ["Struk untuk pelanggan", "Nota tulis tangan", "Mengikuti format perangkat agen", "Struk tarif publik 100 mm atau 58 mm"],
   ["Kas loket & saldo kurir", "Dicocokkan manual dari tiap akun", "Bergantung pada laporan jaringan agen", "Kas loket dan mutasi Mengantar dicocokkan per resi"],
   ["Akses karyawan kasir", "Kasir melihat semua catatan", "Bergantung pada pengaturan sistem", "Peran Kasir tidak menerima angka modal dan margin"],
-  ["Paket retur", "Disimpan seadanya", "Bergantung pada prosedur jaringan", "Meja Retur dengan PIN ambil lewat WhatsApp"],
+  ["Paket retur", "Disimpan seadanya", "Bergantung pada prosedur jaringan", "Meja Retur dengan Kode Ambil lewat WhatsApp"],
   ["Halaman toko sendiri", "Tidak ada", "Tidak selalu tersedia", "namagerai.geraimitra.com gratis"],
 ]
 const CMP_COLS = ["Manual ekspedisi satu-satu", "Sistem keagenan kunci perangkat", "GeraiExpress"]
@@ -749,10 +752,17 @@ ${closing(app, "/cara-kerja", "Pelajari Cara Daftar")}`
 }
 
 const SIM_RATES = [
-  { id: "jt", name: "J&T Express · EZ", eta: "2–3 hari", base: 12500, cargoBase: 4200, w: 93 },
-  { id: "sicepat", name: "SiCepat · REG", eta: "1–2 hari", base: 13000, cargoBase: 4500, w: 71 },
-  { id: "jne", name: "JNE · REG", eta: "2–3 hari", base: 12000, cargoBase: 4400, w: 47 },
-  { id: "lion", name: "Lion Parcel · REGPACK", eta: "2–3 hari", base: 11200, cargoBase: 4000, w: 106 },
+  { id: "jt", name: "J&T Express · EZ", eta: "2–3 hari", base: 12500, w: 93 },
+  { id: "sicepat", name: "SiCepat · REG", eta: "1–2 hari", base: 13000, w: 71 },
+  { id: "jne", name: "JNE · REG", eta: "2–3 hari", base: 12000, w: 47 },
+  { id: "lion", name: "Lion Parcel · REGPACK", eta: "2–3 hari", base: 11200, w: 106 },
+]
+/** Cargo exists at these four couriers only (`/ekspedisi`), from 5 kg and Non-COD. Synthetic per-kg rates, 10 kg minimum. */
+const SIM_CARGO = [
+  { id: "jne", name: "JNE Cargo", eta: "3–5 hari", base: 4400, w: 47 },
+  { id: "sicepat", name: "SiCepat Cargo", eta: "3–5 hari", base: 4500, w: 71 },
+  { id: "sap", name: "SAP Cargo", eta: "3–6 hari", base: 4300, w: 29 },
+  { id: "idexpress", name: "iDexpress Cargo", eta: "3–5 hari", base: 4600, w: 24 },
 ]
 const SIM_CITIES: Array<[string, number]> = [
   ["Tebet, Jakarta Selatan", 1],
@@ -763,18 +773,20 @@ const SIM_CITIES: Array<[string, number]> = [
 
 export const SIM_SCRIPT = `<script>
 (function(){
-  var R=${JSON.stringify(SIM_RATES)},C=${JSON.stringify(SIM_CITIES)},chosen=null;
+  var R=${JSON.stringify(SIM_RATES)},K=${JSON.stringify(SIM_CARGO)},C=${JSON.stringify(SIM_CITIES)},chosen=null;
   var rp=function(n){return"Rp "+n.toLocaleString("id-ID")};
   var el=function(id){return document.getElementById(id)};
+  var EMPTY=[el("struk").textContent,el("lbl-meta").textContent,el("lbl-dest").textContent];
+  function gram(){return Math.max(1,parseInt((el("berat").value||"").replace(/\\D/g,""),10)||1000)}
+  function offered(){return gram()>=5000&&!(+el("cod").value)?K:R}
   function calc(r){
-    var g=Math.max(1,parseInt((el("berat").value||"").replace(/\\D/g,""),10)||1000);
-    var kg=Math.max(1,Math.ceil(g/1000)),mul=C[+el("kota").value][1];
-    if(kg>=10){return Math.round((r.cargoBase*10+r.cargoBase*0.85*(kg-10))*mul/500)*500}
+    var kg=Math.max(1,Math.ceil(gram()/1000)),mul=C[+el("kota").value][1];
+    if(K.indexOf(r)>=0){return Math.round((r.base*10+r.base*0.85*Math.max(0,kg-10))*mul/500)*500}
     return Math.round(r.base*mul*kg/500)*500;
   }
   function receipt(r){
     chosen=r;
-    var p=calc(r),pack=+el("pack").value||0,cod=+el("cod").value||0;
+    var p=calc(r),pack=+el("pack").value||0,cod=+el("cod").value||0,collect=cod>0?cod+p:0;
     var tot=(cod>0?0:p)+pack,inv="INV DEMO"+String(Math.floor(Date.now()/1000)%1000).padStart(3,"0");
     var awb="JX"+String(88291000+(p%8999));
     var lines=[
@@ -785,27 +797,33 @@ export const SIM_SCRIPT = `<script>
       "Ekspedisi : "+r.name,
       "Tujuan    : "+C[+el("kota").value][0],
       "Berat     : "+(el("berat").value||"1000")+" g",
-      "--------------------------------",
-      "Ongkir            "+rp(p)
+      "--------------------------------"
     ];
+    if(cod>0)lines.push("Harga Barang  "+rp(cod),"Ongkir (ditagih ke penerima)  "+rp(p).replace(" ","\\u00a0"),"Ditagih ke Penerima  "+rp(collect),"Belum termasuk biaya COD (contoh)");
+    else lines.push("Ongkir            "+rp(p));
     if(pack>0)lines.push("Packing Tambahan  "+rp(pack));
-    if(cod>0)lines.push("Tagihan COD kurir "+rp(cod));
     lines.push("Dibayar di Loket  "+rp(tot));
     lines.push("Cara Bayar: "+el("bayar").value);
     lines.push("--------------------------------");
     lines.push("Lacak: namagerai.geraimitra.com/lacak");
     lines.push("(simulasi — bukan resi sungguhan)");
     el("struk").textContent=lines.join("\\n");
-    el("lbl-meta").textContent=r.name+" · "+awb+" · "+(cod>0?"COD "+rp(cod+p):"NON-COD");
+    el("lbl-meta").textContent=r.name+" · "+awb+" · "+(cod>0?"COD "+rp(collect):"NON-COD");
     el("lbl-dest").textContent="Penerima: Pelanggan Contoh — "+C[+el("kota").value][0]+" ("+(el("berat").value||"1000")+" g)";
   }
   var lastKey="";
   function draw(){
     var ul=el("rates");
-    var list=R.map(function(r){return{id:r.id,name:r.name,eta:r.eta,base:r.base,cargoBase:r.cargoBase,w:r.w,p:calc(r)}}).sort(function(a,b){return a.p-b.p});
+    // A chosen service that is no longer offered (cargo <-> regular) clears the receipt.
+    var now=offered();
+    if(chosen){
+      if(now.indexOf(chosen)>=0)receipt(chosen);
+      else{chosen=null;el("struk").textContent=EMPTY[0];el("lbl-meta").textContent=EMPTY[1];el("lbl-dest").textContent=EMPTY[2]}
+    }
+    var list=now.map(function(r){return{r:r,id:r.id,name:r.name,eta:r.eta,w:r.w,p:calc(r)}}).sort(function(a,b){return a.p-b.p});
     // Rebuild only when prices change: a blur-triggered redraw must never replace the button being clicked.
-    var key=list.map(function(r){return r.id+":"+r.p}).join("|");
-    if(key===lastKey){if(chosen){var c0=R.filter(function(x){return x.id===chosen.id})[0];if(c0)receipt(c0)}return}
+    var key=list.map(function(r){return r.name+":"+r.p}).join("|");
+    if(key===lastKey)return;
     lastKey=key;ul.innerHTML="";
     for(var i=0;i<list.length;i++){
       (function(r,idx){
@@ -815,11 +833,10 @@ export const SIM_SCRIPT = `<script>
         var b=document.createElement("button");
         b.type="button";b.textContent=rp(r.p);
         b.setAttribute("aria-label","Pilih "+r.name+" "+rp(r.p));
-        b.onclick=function(){receipt(r)};
+        b.onclick=function(){receipt(r.r)};
         li.appendChild(b);ul.appendChild(li);
       })(list[i],i);
     }
-    if(chosen){var m=R.filter(function(x){return x.id===chosen.id})[0];if(m)receipt(m)}
   }
   var qBtns=document.querySelectorAll("[data-w]");
   for(var j=0;j<qBtns.length;j++){
@@ -953,9 +970,9 @@ const FAQ_GROUPS: Array<[string, string, Array<[string, string]>]> = [
     "Operasional Harian, Dropship &amp; Retur",
     [
       ["Bisakah pelanggan online shop mengirim paket atas nama tokonya sendiri?", "Bisa. Fitur penyamaran pengirim tiga pihak memungkinkan label paket mencantumkan nama dan kontak toko reseller/dropshipper untuk penerima, namun alamat fisik pengembalian retur di sistem kurir tetap terkunci kembali ke gerai Anda."],
-      ["Bagaimana jika penerima menolak paket dan kiriman dikembalikan (retur)?", "Saat paket retur tiba kembali di gerai, kasir memindainya ke Meja Retur. Sistem mencatat posisi rak dan membuat Kode Ambil unik untuk dikirim ke pengirim asli agar penyerahan barang retur tercatat sah."],
+      ["Bagaimana jika penerima menolak paket dan kiriman dikembalikan (retur)?", "Saat paket retur tiba kembali di gerai, kasir memindainya ke Meja Retur. Sistem mencatat kondisi paket dan membuat Kode Ambil unik untuk dikirim ke pengirim asli agar penyerahan barang retur tercatat sah."],
       ["Bagaimana cara mencegah paket salah diserahkan ke kurir ekspedisi lain?", "Gunakan menu Pickup & Surat Jalan sebelum menyerahkan tumpukan paket sore hari. Ketika kasir memilih kurir (misalnya J&T), pemindaian barcode resi milik ekspedisi lain akan langsung ditolak di layar."],
-      ["Apakah data nomor HP penerima aman pada halaman lacak publik?", "Halaman lacak publik hanya menampilkan inisial nama serta kota/kecamatan sesuai prinsip pelindungan data pribadi (UU PDP). Rincian lengkap hanya terbuka apabila pelacak memasukkan 4 digit terakhir nomor HP penerima yang tepat."],
+      ["Apakah data nomor HP penerima aman pada halaman lacak publik?", `Halaman lacak publik hanya menampilkan inisial nama serta kota/kecamatan sesuai prinsip pelindungan data pribadi (UU PDP). ${LAST4_NOTE}`],
     ],
   ],
 ]
@@ -1006,7 +1023,7 @@ ${l?.registered_address ? `<div><dt>Alamat terdaftar</dt><dd>${e(l.registered_ad
 <p>Setiap gerai mitra melayani dan mengelola data kiriman pelanggannya sendiri. Untuk pertanyaan tentang paket Anda, hubungi gerai tempat Anda mengirim lewat kontak di situs gerai tersebut.</p>
 <ul class="sqlist">
 <li><span>Cek status paket di menu <strong>Lacak Paket</strong> pada situs gerai (<code>namagerai.geraimitra.com</code>) dengan nomor resi.</span></li>
-<li><span>Rincian penerima hanya terbuka setelah verifikasi 4 angka terakhir nomor HP penerima.</span></li>
+<li><span>${LAST4_NOTE}</span></li>
 <li><span>Permintaan terkait data pribadi (UU PDP) yang sampai ke kami akan kami teruskan ke gerai terkait.</span></li>
 </ul>
 </section>
@@ -1031,19 +1048,36 @@ export function renderKetentuan(l: Legal | null, app: string): string {
 ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }
 
+// The retention periods come from the jobs that apply them, so the page cannot promise another one.
+const days = (ms: number) => ms / 86_400_000
+/** `YEAR_MS` is 365 days and is written as 12 months, as in spec 05 §2. */
+const months = (ms: number) => (days(ms) / 365) * 12
+
 export function renderPrivasi(l: Legal | null, app: string): string {
   const contact = l?.privacy_contact_email || l?.support_email || "bantuan@geraiexpress.com"
   return `${pageHead("Kebijakan privasi", "Kebijakan privasi &amp; pelindungan data kiriman", "Komitmen pengelolaan dan penyamaran data pribadi sesuai Undang-Undang Nomor 27 Tahun 2022 tentang Pelindungan Data Pribadi (UU PDP).")}
 <section class="sec tight"><div class="wrap prose">
 <p>Kami mengolah data pribadi pengirim, penerima paket, pemilik gerai, dan staf kasir semata-mata untuk menyelenggarakan pengiriman paket, penagihan COD, pengembalian barang retur, keamanan sistem, dan pemenuhan kewajiban hukum di Indonesia.</p>
 <h2>1. Jenis data yang diolah</h2>
-<p>Data meliputi nama dan kredensial akun mitra, alamat titik jemput gerai, nama serta nomor telepon pengirim dan penerima paket, alamat kecamatan tujuan, deskripsi barang, nilai COD, serta catatan pembayaran loket.</p>
+<p>Data meliputi nama dan kredensial akun mitra, alamat titik jemput gerai, NPWP gerai bila diisi, nama, nomor telepon, dan alamat lengkap penerima, nama dan nomor telepon pengirim serta alamatnya bila diisi, isi dan nilai barang, nilai COD, catatan pembayaran loket, data serta tanda terima kurir (nama, nomor HP, nomor kendaraan, tanda tangan, dan foto) pada Surat Jalan, foto paket untuk retur atau klaim, serta data teknis untuk mencegah penyalahgunaan.</p>
+<p>Data yang diperlukan untuk pengiriman diteruskan ke Mengantar dan perusahaan ekspedisi yang dipilih agar paket dapat diantar.</p>
 <h2>2. Pelacakan publik yang aman privasi</h2>
-<p>Halaman lacak resi publik pada domain gerai mitra dirancang tidak pernah membocorkan alamat jalan lengkap, nomor telepon utuh, maupun nilai uang COD kepada publik. Hanya inisial nama dan kota/kecamatan yang ditampilkan secara umum; rincian penerima hanya dapat dibuka dengan verifikasi 4 angka terakhir nomor telepon penerima.</p>
+<p>Halaman lacak resi publik pada domain gerai mitra hanya menampilkan inisial nama serta kota/kecamatan. ${LAST4_NOTE}</p>
 <h2>3. Penyimpanan dan pengamanan</h2>
 <p>Data operasional tiap gerai diisolasi dalam basis data terpisah per gerai, rahasia kunci API dienkripsi dengan standar kriptografi terautentikasi (AEAD), dan sesi ruang kerja dilindungi cookie khusus host.</p>
 <h2>4. Hak subjek data</h2>
-<p>Untuk permintaan akses, koreksi data yang tidak akurat, atau pertanyaan terkait pemrosesan data pribadi, silakan hubungi petugas kami melalui <a href="mailto:${e(contact)}">${e(contact)}</a>.</p>
+<p>Anda dapat meminta akses, perbaikan, penghentian pemrosesan, penghapusan, atau menarik persetujuan. Permintaan dipenuhi sepanjang tidak bertentangan dengan kewajiban hukum dan penyelesaian kiriman.</p>
+<p>Untuk permintaan itu atau pertanyaan terkait pemrosesan data pribadi, silakan hubungi petugas kami melalui <a href="mailto:${e(contact)}">${e(contact)}</a>.</p>
+<h2>5. Masa penyimpanan</h2>
+<ul>
+<li>Data masuk (sesi, kode verifikasi, dan tautan atur ulang kata sandi): dihapus ${days(PRUNE_GRACE_MS)} hari setelah kedaluwarsa, kecuali sesi terakhir tiap akun.</li>
+<li>Catatan email yang kami kirim: ${days(EMAIL_OUTBOX_KEEP_MS)} hari.</li>
+<li>Undangan kasir: ${months(YEAR_MS)} bulan setelah kedaluwarsa.</li>
+<li>Perangkat dikenal: ${months(YEAR_MS)} bulan setelah terakhir dipakai.</li>
+<li>Cadangan harian data gerai: ${BACKUP_KEEP_DAYS} hari.</li>
+<li>Isian Kirim dari Rumah yang tidak diproses di loket: berlaku ${DRAFT_TTL_MS / 3_600_000} jam, lalu dihapus saat sistem memeriksa status kiriman gerai berikutnya.</li>
+<li>Data kiriman, kontak pengirim dan penerima, serta fotonya: disimpan selama gerai memakai layanan; belum ada penghapusan otomatis.</li>
+</ul>
 </div></section>
 ${closing(app, "/hubungi-kami", "Hubungi Tim Kami")}`
 }

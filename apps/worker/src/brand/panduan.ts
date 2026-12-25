@@ -7,6 +7,9 @@ import { appealRuleText, WEIGHT_APPEAL_RULES, WEIGHT_APPEAL_SOURCE } from "@gx/d
 import { escapeHtml as e } from "../http/pages"
 import SHOT_SIZES from "./panduan-shots.json"
 
+/** What the 4-digit check opens on the public tracking page (spec 05 §3); the same sentence on every brand page. */
+export const LAST4_NOTE = "Setelah paket terkirim, nama penerima dapat dibuka dengan 4 angka terakhir nomor HP penerima. Nomor HP, alamat, dan nilai COD tidak pernah ditampilkan."
+
 export interface GuideShot {
   /** File stem under `/panduan/` (`<file>.webp`, plus `<file>-hp.webp` for narrow screens). */
   file: string
@@ -135,7 +138,7 @@ export const GUIDES: Guide[] = [
       {
         title: "Akun Mengantar dan saldo ongkir",
         steps: [
-          s(`Buka ${b("Pengaturan")} lalu ${b("Mengantar")}. Tulisan ${b("Sinkron otomatis aktif")} berarti gerai sudah terhubung; status kiriman diperbarui sendiri setiap jam.`),
+          s(`Buka ${b("Pengaturan")} lalu ${b("Mengantar")}. Tulisan ${b("Status otomatis aktif")}, ${b("Webhook aktif")}, atau ${b("Sinkron otomatis aktif")} berarti gerai sudah terhubung; status kiriman diperbarui otomatis.`),
           s(`Tekan ${b("Buka Mengantar")}. Saat pertama kali masuk, tekan ${b("Lupa Password")} di halaman Mengantar untuk membuat kata sandi, memakai email akun Mengantar yang Anda isi saat mendaftar.`),
           s(`Isi saldo di Mengantar. Saldo inilah yang terpotong setiap kali resi Non-COD terbit.`),
         ],
@@ -285,6 +288,7 @@ export const GUIDES: Guide[] = [
       "Tombol utama tidak bisa ditekan? Biasanya ada yang belum diisi: pengirim, penerima, ekspedisi, isi paket, uang diterima (jika tunai), atau centang barang terlarang.",
       "Muncul “Menunggu saldo”? Saldo Mengantar gerai tidak cukup. Kiriman sudah tersimpan—jangan buat ulang; lihat panduan Lunasi & batalkan setelah pemilik mengisi saldo.",
       "Pelanggan belum bayar? Pilih Bayar nanti. Kiriman tercatat “Belum dibayar” dan muncul di pengingat Beranda.",
+      "Untuk Non-COD, isi Nilai barang sesuai harga barang. Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan. Wajib diisi untuk Anteraja, Pos, dan SPX.",
       "Punya tablet atau HP kedua di meja loket? Tekan Layar Pelanggan di kanan atas Kiriman Satuan untuk menampilkan rincian ongkir dan QRIS langsung ke hadapan pelanggan.",
     ],
   },
@@ -348,7 +352,7 @@ export const GUIDES: Guide[] = [
       "Saat memilih penerima, perhatikan lencana Riwayat COD & Skor Mengantar (Aman, Waspada, atau Risiko tinggi) untuk membantu penjual menghindari pembeli yang sering menolak COD.",
       "Pemilik dapat mencairkan lebih dulu sebelum dana cair di Mengantar dengan mengisi kolom Alasan bayar sebelum cair. Untuk mengizinkan kasir mencairkan COD yang sudah cair, aktifkan Kasir boleh bayar COD di Pengaturan › Anggota.",
       "Pembeli menolak paket? Paket kembali ke gerai sebagai retur. Lihat panduan Paket retur di bawah.",
-      "COD Ongkir dipakai bila pembeli hanya membayar ongkirnya saat paket tiba, tanpa harga barang.",
+      "COD Ongkir dipakai bila pembeli hanya membayar ongkirnya saat paket tiba, tanpa harga barang. Nilai barang tidak tercatat di Mengantar untuk COD Ongkir. Bila paket hilang, penggantian bisa hanya sebesar ongkir. Untuk barang berharga, pilih Non-COD dan isi Nilai barang.",
     ],
   },
   {
@@ -456,13 +460,14 @@ export const GUIDES: Guide[] = [
         steps: [
           s(`Buka nomor INV yang ingin dibatalkan dari menu ${b("Kiriman")}. Gulir ke bagian bawah kartu status lalu tekan tautan merah ${b("Batalkan kiriman atau pembayaran…")} (atau ${b("Batalkan kiriman…")}).`),
           s(`Tulis ${b("Alasan pembatalan")} singkat (minimal 3 karakter, misalnya “pengirim batal kirim”).`),
-          s(`Tekan ${b("Batalkan Kiriman")} lalu konfirmasi ${b("Ya, Batalkan Kiriman")}. Jika hanya ingin membatalkan catatan bayar loket tanpa membatalkan resi, tekan ${b("Batalkan Pembayaran")}.`),
+          s(`Tekan ${b("Batalkan Kiriman")} lalu konfirmasi ${b("Ya, Batalkan Kiriman")}. Kiriman yang sudah dibayar: pemilik menekan ${b("Batalkan Pembayaran")} lebih dulu. Tombol itu hanya membatalkan catatan bayar loket, bukan resinya.`),
         ],
         shot: shot("batal-2-batalkan", "Detail kiriman dengan bagian pembatalan terbuka: kolom Alasan pembatalan, tombol Batalkan Pembayaran, dan Batalkan Kiriman", "Pembatalan kiriman hanya bisa dilakukan sebelum paket dipindai naik oleh kurir."),
       },
     ],
     tips: [
       "Kiriman tertahan di tab Menunggu Saldo karena saldo Mengantar kurang? Setelah pemilik mengisi saldo, buka detail INV-nya lalu tekan Bayar ke Mengantar & Terbitkan Resi—jangan buat kiriman baru.",
+      "Membatalkan pembayaran, atau kiriman yang sudah dibayar, dilakukan pemilik gerai. Kasir meminta pemilik membuka INV itu lalu menekan Batalkan Pembayaran.",
       "Resi yang sudah dibatalkan tidak dapat dipakai lagi; pastikan label kertasnya dirobek supaya tidak ikut terbawa kurir.",
     ],
   },
@@ -482,7 +487,7 @@ export const GUIDES: Guide[] = [
           s(`Pindai barcode di label setiap paket, atau ketik nomor resinya lalu tekan ${b("Tambah")}. Paket pindah ke daftar ${b("Dipindai")}.`),
           s(`Isi ${b("Nama kurir")}, ${b("No HP kurir")}, dan ${b("No. polisi")} kendaraannya.`),
           s(`Minta kurir tanda tangan di kotak ${b("Tanda tangan kurir")}. Lebih suka di kertas? Tekan ${b("Cetak untuk Ditandatangani")}, minta kurir tanda tangan, lalu unggah fotonya lewat ${b("Foto Surat Jalan")}.`),
-          s(`Tekan ${b("Selesai & Tanda Tangan")}. Jika paket diantar sendiri oleh gerai ke agen ekspedisi, pakai ${b("Diantar Mandiri ke Cabang")}.`),
+          s(`Tekan ${b("Selesai & Tanda Tangan")}. Jika paket diantar sendiri oleh gerai ke agen ekspedisi, pakai ${b("Diantar Sendiri ke Agen")}. Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.`),
         ],
         shot: shot("pickup-2-pindai-serah", "Halaman Surat Jalan: pindai barcode, daftar dipindai, data kurir, kotak tanda tangan, dan tombol Selesai dan Tanda Tangan", "Daftar Belum dipindai harus kosong sebelum kurir pergi, seperti di gambar."),
       },
@@ -549,11 +554,13 @@ export const GUIDES: Guide[] = [
       },
     ],
     tips: [
+      "Paket kembali dalam keadaan penyok atau rusak? Jangan buka paket dulu. Rekam video saat membukanya; Mengantar mewajibkannya untuk klaim rusak. Untuk SPX, kerusakan pada kemasan saja tidak bisa diklaim.",
       "Kode salah lima kali berturut-turut akan terkunci 15 menit. Minta pengirim membuka lagi pesan WhatsApp dari gerai.",
       "HP pengirim hilang atau tidak bisa menerima WhatsApp? Pemilik gerai dapat menyerahkan paket dengan tombol Tanpa kode (cek KTP) sambil mencatat identitas yang diperiksa.",
       "Tanggal “simpan sampai” tertulis di setiap paket retur. Hubungi lagi pengirim sebelum tanggal itu lewat.",
       "Biaya retur dari ekspedisi dipotong dari saldo Mengantar gerai dan tercatat di menu Keuangan (akun pemilik).",
     ],
+    source: { href: "https://help.mengantar.com/id/articles/14715380-layanan-spx-di-mengantar-pengiriman-pickup-rts-hingga-claim", title: "Layanan SPX di Mengantar: Pengiriman, Pickup, RTS, hingga Claim", readOn: "25 Desember 2026" },
   },
   {
     id: "kendala",
@@ -576,8 +583,11 @@ export const GUIDES: Guide[] = [
     tips: [
       "Paket tidak bergerak atau gagal antar? Kasir juga bisa menekan Buat Tiket pada kiriman itu. Untuk selisih berat, lihat panduan Banding selisih berat.",
       "Batas klaim mengikuti ketentuan tiap ekspedisi di Mengantar. Selalu foto kondisi paket yang penyok atau terbuka saat menerimanya di Meja Retur sebagai bukti klaim.",
+      "Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima.",
+      "Yang belum bisa diklaim: cairan lebih dari 100 ml, tanaman hidup, dan paket yang pengemasannya tidak sesuai standar. Untuk SPX, kerusakan pada kemasan saja juga tidak bisa diklaim (sumbernya ada di panduan Paket retur).",
       "Muncul paket di tab Status Bertentangan (misalnya ekspedisi mencatat terkirim padahal paket fisik kembali ke gerai)? Pemilik bisa menuliskan catatan pengecekan lalu menekan Simpan & Tutup setelah selesai diperiksa.",
     ],
+    source: { href: "https://help.mengantar.com/id/articles/6046101-yang-belum-dapat-diajukan-klaim", title: "Yang Belum Dapat Diajukan Klaim", readOn: "25 Desember 2026" },
   },
   {
     id: "tiket",
@@ -653,7 +663,7 @@ export const GUIDES: Guide[] = [
       {
         steps: [
           s(`Pelanggan mendapat kode QR yang berlaku 48 jam dan bisa menyimpannya lewat ${b("Kirim ke WA Saya")}. Di loket, kasir menekan ${b("Pindai QR")} di menu kiri (atau memindai di kotak ${b("Pindai QR / ketik INV")}), dan semua data langsung terisi. Tinggal timbang ulang, pilih ekspedisi, bayar.`),
-          s(`Setelah resi terbit, pelanggan bisa memantau perjalanannya sendiri lewat menu ${b("Lacak Paket")} di situs gerai. Nama lengkap penerima tetap terlindungi dan baru terbuka setelah memasukkan 4 angka terakhir nomor HP penerima.`),
+          s(`Setelah resi terbit, pelanggan bisa memantau perjalanannya sendiri lewat menu ${b("Lacak Paket")} di situs gerai. ${LAST4_NOTE}`),
         ],
         shot: shot("minisite-3-kode-qr", "Halaman kode QR kiriman di situs gerai: nomor INV, kode QR, tombol Kirim ke WA Saya dan Lacak Paket", "Kode QR ditunjukkan ke kasir saat datang ke gerai."),
       },
