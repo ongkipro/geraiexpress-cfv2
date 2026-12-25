@@ -306,6 +306,7 @@ export function recordProviderObservation(
   )
   settleMovedCancel(sql, input.slug, now)
   if (wins && input.mapped === "lost" && s.provider_status !== "lost" && claimUnfiled(sql, input.slug)) raiseWaiting(sql, s.tenant_id, "claim_waiting", now)
+  if (wins && input.mapped !== "lost" && s.provider_status === "lost") settleWaiting(sql, "claim_waiting") // found again
   return { recorded: true, changed: r.changed, previousStatus: s.status, status: r.status }
 }
 

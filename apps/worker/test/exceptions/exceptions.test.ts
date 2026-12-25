@@ -378,6 +378,11 @@ describe("Bisa Klaim holds only open work, and the bell says so", () => {
     expect(await bell(t, "claim_waiting")).toHaveLength(1)
     expect((await post(`/claims/${id}/status`, t.cookie, { status: "submitted" })).status).toBe(200)
     expect(await bell(t, "claim_waiting")).toEqual([])
+    // A lost parcel the courier finds again needs no claim: the item goes with that scan, before any poll or list read.
+    await lostInv(t, "bbbbbb5", "JX0000003004")
+    expect(await bell(t, "claim_waiting")).toHaveLength(1)
+    await runInDurableObject(t.vault, (_i, st) => recordProviderObservation(st.storage.sql, { slug: "bbbbbb5", eventKey: "found", source: "webhook", rawCategory: "ON DELIVERY", mapped: "in_transit", eventAt: Date.now() + 120_000, eventAtText: null }, Date.now()))
+    expect(await bell(t, "claim_waiting")).toEqual([])
     // Lost only after its ticket was made: nothing is left to file.
     await addInv(t, "bbbbbb4", "JX0000003003")
     await mirrorOnly(t, "bbbbbb4", "Pending")
