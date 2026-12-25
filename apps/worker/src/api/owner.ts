@@ -113,9 +113,10 @@ function steppedUp(c: OwnerCtx, next: { token: string; maxAgeSeconds: number }, 
 /** The session ended (or was stepped up by another request) while this one checked its code. */
 const sessionEnded = () => new AppError(401, "UNAUTHENTICATED", "Sesi Anda berakhir. Silakan masuk lagi.")
 
-/** Signs out the user's other owner-console sessions (authenticator change, recovery with a lost phone). */
+/** Signs out the user's other owner-console sessions (authenticator change, recovery with a lost phone). Nothing when
+ *  `keepHash` was never written: the request that lost the step-up must not end the winner's session. */
 const revokeOtherOwnerSessions = (env: Env, userId: string, keepHash: string, now: number) =>
-  env.DB.prepare("UPDATE sessions SET revoked_at = ?1 WHERE user_id = ?2 AND host_context = 'owner' AND revoked_at IS NULL AND token_hash != ?3").bind(now, userId, keepHash)
+  env.DB.prepare("UPDATE sessions SET revoked_at = ?1 WHERE user_id = ?2 AND host_context = 'owner' AND revoked_at IS NULL AND token_hash != ?3 AND EXISTS (SELECT 1 FROM sessions WHERE token_hash = ?3)").bind(now, userId, keepHash)
 
 /** Re-authentication for credential changes (codes, authenticator): current password, 5 tries per 15 minutes. */
 async function confirmPassword(env: Env, userId: string, password: unknown, now: number): Promise<void> {
@@ -132,12 +133,18 @@ async function consumeTotp(env: Env, userId: string, code: unknown, now: number)
   const admin = await adminOf(env, userId)
   if (!admin?.totp_secret_encrypted || admin.totp_state === "reset") throw notEnrolled()
   const secret = await decryptString(env.KEK_SECRET, admin.totp_secret_encrypted, "totp")
-  const step = await trySecondFactor(env, userId, now, () => verifyTotp(secret, typeof code === "string" ? code.trim() : "", now, admin.totp_last_step), () => new AppError(400, "TOTP_INVALID", "Kode TOTP salah atau sudah dipakai.", { code: "Periksa kode di aplikasi autentikator." }))
+  const wrong = () => new AppError(400, "TOTP_INVALID", "Kode TOTP salah atau sudah dipakai.", { code: "Periksa kode di aplikasi autentikator." })
+  // Compared without the last used step: the statement below alone refuses a used code.
+  const step = await trySecondFactor(env, userId, now, () => verifyTotp(secret, typeof code === "string" ? code.trim() : "", now, null), wrong)
   // Consume the step atomically (replay guard).
   const used = await env.DB.prepare("UPDATE super_admins SET totp_last_step = ?1, totp_state = 'active', updated_at = ?2 WHERE user_id = ?3 AND (totp_last_step IS NULL OR totp_last_step < ?1) RETURNING user_id")
     .bind(step, now, userId)
     .first()
-  if (!used) throw new AppError(400, "TOTP_INVALID", "Kode TOTP salah atau sudah dipakai.")
+  if (!used) {
+    // A right code that was used already (a double click) is no guess: it opens nothing and gives its try back.
+    await throttle.refund(env.DB, (await factorTries(userId)).key).run()
+    throw wrong()
+  }
   return { wasPending: admin.totp_state !== "active" }
 }
 

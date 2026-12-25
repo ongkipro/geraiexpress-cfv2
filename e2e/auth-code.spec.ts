@@ -157,6 +157,10 @@ test("lupa kata sandi: minta, email, tautan, sandi baru, sesi lama berakhir, tau
   await page.goto(link!)
   await expect(page.getByLabel("Kata sandi baru", { exact: true })).toBeVisible()
   expect(page.url()).toBe(`${APP}/atur-sandi`)
+  // Neither the history nor the browser's storage keeps the token once the router has settled.
+  await page.waitForTimeout(500)
+  const kept = await page.evaluate(() => JSON.stringify([location.href, history.state, { ...sessionStorage }, { ...localStorage }]))
+  expect(kept).not.toContain(token)
   // A link sent before the change has the token in the path.
   await page.goto(`${APP}/atur-sandi/${token}`)
   await expect(page.getByLabel("Kata sandi baru", { exact: true })).toBeVisible()

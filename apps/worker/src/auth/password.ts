@@ -43,7 +43,7 @@ export function passwordProblem(password: string, email?: string): string | null
   if (/geraiexpress|geraimitra|mengantar/.test(plain)) return "Kata sandi jangan memuat nama GeraiExpress, GeraiMitra, atau Mengantar."
   // A common word stays easy to guess with up to six digits around it ("rahasia123").
   const word = plain.replace(/^\d{1,6}(?=\D)/, "").replace(/(?<=\D)\d{1,6}$/, "")
-  if (!password.trim() || /^(.)\1+$/.test(password) || /^(12345678|password|katasandi|qwertyui)/i.test(password) || COMMON_PASSWORDS.has(plain) || COMMON_PASSWORDS.has(word)) return "Kata sandi terlalu mudah ditebak."
+  if (!password.trim() || /^(.)\1+$/.test(password) || /^(12345678|password|katasandi|qwertyui)/.test(plain) || COMMON_PASSWORDS.has(plain) || COMMON_PASSWORDS.has(word)) return "Kata sandi terlalu mudah ditebak."
   return null
 }
 

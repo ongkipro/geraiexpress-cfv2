@@ -244,6 +244,27 @@ describe("SEC-A06: the console session after the second factor is a new one", ()
     expect(await count("SELECT COUNT(*) AS n FROM sessions WHERE user_id = ? AND aal = 'aal2' AND revoked_at IS NULL", a.id)).toBe(2)
   })
 
+  it("recovery with a lost phone: of two at once the loser does not end the winner's session", async () => {
+    const a = await enrolled("keras-hilang@contoh.test")
+    const aal1 = await ownerLogin("keras-hilang@contoh.test")
+    const res = await Promise.all(a.codes.slice(0, 4).map((code) => owner("/auth/totp/recovery", { code, resetTotp: true }, { cookie: aal1 })))
+    expect(tally(res.map((r) => r.status))).toEqual({ 200: 1, 401: 3 })
+    expect((await ownerGet("/auth/me", cookieOf(res.find((r) => r.status === 200)!))).status).toBe(200)
+    // The browser from before the lost phone is signed out.
+    expect((await ownerGet("/auth/me", a.cookie)).status).toBe(401)
+  })
+
+  it("the right TOTP code sent 12 times at once signs in once and leaves the second factor open", async () => {
+    const id = await makeAdmin("keras-klik@contoh.test")
+    const aal1 = await ownerLogin("keras-klik@contoh.test")
+    const { secret } = ((await (await owner("/auth/totp/enrol", {}, { cookie: aal1 })).json()) as { data: { secret: string } }).data
+    const code = await hotp(secret, stepAt(Date.now()))
+    const res = await Promise.all(Array.from({ length: 12 }, () => owner("/auth/totp/verify", { code }, { cookie: aal1 }).then((r) => r.status)))
+    expect(res.filter((s) => s === 200)).toHaveLength(1)
+    expect(await count("SELECT COALESCE(SUM(count), 0) AS n FROM auth_throttle WHERE key = ?", `totp-fail:${id}`)).toBe(0)
+    expect(await count("SELECT COUNT(*) AS n FROM auth_throttle WHERE key LIKE 'totp-lock:%' AND locked_until > 0")).toBe(0)
+  })
+
   it("signing in again on the same browser ends the console session it carried; another browser's stays", async () => {
     const a = await enrolled("keras-ulang@contoh.test")
     await ownerLogin("keras-ulang@contoh.test")
@@ -306,7 +327,7 @@ describe("SEC-A08: a Turnstile token counts only on the host it was solved on", 
 
 describe("SEC-A09: passwords that are easy to guess", () => {
   it("refuses blanks, brand words and the most common ones", () => {
-    for (const bad of [" \t \t \t \t", "        ", "        ".replace(/ /g, "\u00a0"), "11223344", "87654321", "qwerty123", "admin123", "bismillah", "Indonesia", "rahasia123", "Rahasia-123", "sayangku", "iloveyou", "persib1933", "123sayang", "1q2w3e4r"]) expect(passwordProblem(bad), JSON.stringify(bad)).toBe("Kata sandi terlalu mudah ditebak.")
+    for (const bad of [" \t \t \t \t", "        ", "        ".replace(/ /g, "\u00a0"), "1234 5678", "12-34-56-78-90", "Pass-word!9", "11223344", "87654321", "qwerty123", "admin123", "bismillah", "Indonesia", "rahasia123", "Rahasia-123", "sayangku", "iloveyou", "persib1933", "123sayang", "1q2w3e4r"]) expect(passwordProblem(bad), JSON.stringify(bad)).toBe("Kata sandi terlalu mudah ditebak.")
     for (const brand of ["geraiexpress", "Gerai Express 2026!", "mengantar123", "toko-geraimitra-1"]) expect(passwordProblem(brand), brand).toMatch(/nama GeraiExpress, GeraiMitra, atau Mengantar/)
     for (const good of ["rahasia-gerai-2026", "sandi-kuat-baru-1", "kucing makan 7 ikan", "Tebet-Barat-14b"]) expect(passwordProblem(good), good).toBeNull()
   })
