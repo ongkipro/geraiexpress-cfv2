@@ -127,9 +127,9 @@ type ClaimRow = { id: string; status: string; kind: ClaimKind; deadline_at: numb
 const UNSUBMITTED = ["draft", "expired"]
 
 /**
- * What the INV can be claimed for, the kind that still needs work first: lost → `hilang`; damaged at Meja Retur →
- * `rusak`; opened → the kind already filed, else both; then any claim opened by hand. Without open work, its newest
- * claim. A paid claim settles the INV, a rejected one only its own kind.
+ * What the INV can be claimed for, the kind that still needs work first: lost → `hilang`; damaged or opened at Meja
+ * Retur → the kind already filed, else `rusak` for a damaged one and both for an opened one; then any claim opened by
+ * hand. Without open work, its newest claim. A paid claim settles the INV, a rejected one only its own kind.
  */
 function claimKindsOf(sql: SqlStorage, s: Ship, claims: ClaimRow[]): ClaimKind[] {
   const paid = claims.find((c) => c.status === "paid")
@@ -137,10 +137,13 @@ function claimKindsOf(sql: SqlStorage, s: Ship, claims: ClaimRow[]): ClaimKind[]
   const decided = (k: ClaimKind) => claims.some((c) => c.kind === k && c.status === "rejected")
   if (s.lost && !decided("hilang")) return ["hilang"]
   const intake = sql.exec<{ condition: string }>("SELECT condition FROM return_intakes WHERE slug = ?", s.slug).toArray()[0]?.condition
+  const filed = claims.filter((c) => c.kind !== "hilang")
+  const open = filed.find((c) => c.status !== "rejected")
+  if ((intake === "penyok_rusak" || intake === "terbuka") && open) return [open.kind]
   if (intake === "penyok_rusak" && !decided("rusak")) return ["rusak"]
-  if (intake === "terbuka" && !claims.some((c) => c.kind !== "hilang")) return ["isi_kurang", "rusak"]
-  const open = claims.find((c) => c.status !== "rejected") ?? claims[0]
-  return open ? [open.kind] : []
+  if (intake === "terbuka" && !filed.length) return ["isi_kurang", "rusak"]
+  const last = claims.find((c) => c.status !== "rejected") ?? claims[0]
+  return last ? [last.kind] : []
 }
 
 type ClaimState = { claim: ClaimRow | null; options: ExceptionRow["claim_options"] }

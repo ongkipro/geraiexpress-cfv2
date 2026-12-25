@@ -63,7 +63,8 @@ The desk lists each return as `Pengirim → Penerima`; a masked INV shows only i
      the app never refuses (`Mungkin sudah lewat` for working days or a JNE return): such a row would otherwise stay in
      the list and in the Beranda count for good. J&T `isi_kurang` waits for its 30 days, because until then the claim can
      still be on time. A `damaged` ticket sent later opens the claim again. An opened return (`terbuka`) offers
-     `Isi Kurang` and `Rusak`, each with its own countdown, until one is filed; `penyok_rusak` is always `rusak`.
+     `Isi Kurang` and `Rusak`, each with its own countdown; a damaged one (`penyok_rusak`) offers `rusak`. A claim that
+     is already filed comes first, also when the condition was corrected afterwards.
      Beranda `Klaim belum diajukan` counts the rows with no claim or a draft, no `damaged` ticket and a window that is
      not certainly closed; `perlu=ajukan` lists exactly those. Bucket count and tab badge use the same predicate. A new case that nobody filed raises the bell item `claim_waiting` (visual 11 §2).
    - `Status Bertentangan` (`provider_status_conflict`, spec 01 §3: e.g. Mengantar reports `delivered` after the outlet

@@ -692,6 +692,9 @@ it("an opened return offers both kinds: isi_kurang is still open when rusak is l
   expect((await post("/shipments/rrrrrr3/claim/close", t.cookie, { kind: "isi_kurang" })).status).toBe(200)
   expect(await row("rrrrrr3")).toBeUndefined()
   expect((await row("rrrrrr4")).claim_options.map((o) => o.kind)).toEqual(["rusak"])
+  // The condition was corrected after the claim was filed: the filed claim stays visible.
+  await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE return_intakes SET condition = 'penyok_rusak' WHERE slug = 'rrrrrr2'"))
+  expect(await row("rrrrrr2")).toMatchObject({ claim_kind: "isi_kurang", claim: { status: "draft" } })
 })
 
 describe("Perlu Tindakan: paid without a resi, cancelled after handover (DESK-02, DESK-15)", () => {
