@@ -207,6 +207,70 @@ describe("hold, continued", () => {
     expect((await restoreCall(admin, "plhgeser", "release")).status).toBe(200)
   })
 
+  it("do:migrate leaves a gerai with an open restore alone, and its object refuses to be set up again", async () => {
+    const t = await checkoutGerai("plhmigrasi")
+    const admin = await superAdmin("migrasi@pulih.test")
+    expect((await restoreCall(admin, "plhmigrasi", "hold")).status).toBe(200)
+    // As after a restore to a moment before the object was set up: nothing but the hold.
+    await runInDurableObject(t.vault, (_i, s) => {
+      for (const n of userTables(s.storage.sql)) s.storage.sql.exec(`DROP TABLE "${n}"`)
+    })
+    const migrate = (e: Env = env) => handleDoMigrate(new Request("http://owner.geraiexpress.localhost:8787/internal/ops/do-migrate", { method: "POST", headers: { authorization: "Bearer test-ops-token" }, body: JSON.stringify({ cursor: "wh-plhmigras", batch: 1 }) }), e)
+    const progress = () => env.DB.prepare("SELECT state FROM tenant_schema_versions WHERE tenant_id = ?").bind(t.tenantId).first("state")
+    expect(await (await migrate()).json()).toMatchObject({ data: { migrated: 0, failed: null, report: [`${t.tenantId}: skipped (restore open)`] } })
+    expect(await t.vault.migrate(t.tenantId)).toEqual({ ok: false, refused: "TENANT_NOT_READY" })
+    expect((await t.vault.schemaState()).tenantId).toBeNull()
+    expect(await progress()).toBeNull()
+    // The hold landed after the list was read: the object's refusal is not a failed migration.
+    await env.DB.prepare("UPDATE tenant_restores SET state = 'released' WHERE tenant_id = ?").bind(t.tenantId).run()
+    expect(await (await migrate()).json()).toMatchObject({ data: { migrated: 0, failed: null, report: [`${t.tenantId}: skipped (restore open)`] } })
+    expect(await progress()).toBeNull()
+  })
+
+  it("names the snapshot before it is written, so one from a hold that failed is deleted in time too", async () => {
+    const t = await checkoutGerai("plhyatim")
+    const admin = await superAdmin("yatim@pulih.test")
+    const o = (i: GeraiVaultDO) => i as unknown as { readSnapshot: unknown }
+    await runInDurableObject(t.vault, (i: GeraiVaultDO) => void (o(i).readSnapshot = async () => null))
+    expect(await restoreCall(admin, "plhyatim", "hold")).toMatchObject({ status: 409, error: { code: "SNAPSHOT_UNVERIFIED" } })
+    const row = (await openRestore(env.DB, t.tenantId))!
+    const key = restoreSnapshotKey(t.tenantId, row.id)
+    expect(row).toMatchObject({ state: "holding", snapshot_checksum: null })
+    expect(await env.BUCKET.head(key)).not.toBeNull()
+    expect((await restoreCall(admin, "plhyatim", "release")).status).toBe(200)
+    await exportAll(env, Date.now() + 40 * 86_400_000)
+    expect(await env.BUCKET.head(key)).toBeNull()
+  })
+
+  it("a gerai whose object was never set up is refused before it is suspended; one already stuck there can be released", async () => {
+    const admin = await superAdmin("kosong@pulih.test")
+    await env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('plh-kosong', 'plhkosong', 'Kosong', 'active', 1, 1)").run()
+    expect(await restoreCall(admin, "plhkosong", "hold")).toMatchObject({ status: 409, error: { code: "NOT_PROVISIONED" } })
+    expect(await openRestore(env.DB, "plh-kosong")).toBeNull()
+    expect(await tenantStatus("plh-kosong")).toBe("active")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_restores (id, tenant_id, state, prior_status, reason, requested_by, created_at, updated_at) VALUES ('macet1', 'plh-kosong', 'holding', 'active', 'x', 'x', 1, 1)"),
+      env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = 'plh-kosong'"),
+    ])
+    expect(await restoreCall(admin, "plhkosong", "release")).toMatchObject({ status: 200, data: { state: "released", status: "active" } })
+    expect(await tenantStatus("plh-kosong")).toBe("active")
+  })
+
+  it("an interrupted request is settled, alarm included, before the snapshot is written", async () => {
+    const t = await checkoutGerai("plhurut")
+    await t.vault.enterHold(t.tenantId, "r-urut")
+    await env.DB.prepare("INSERT INTO tenant_restores (id, tenant_id, state, prior_status, reason, requested_by, created_at, updated_at) VALUES ('r-urut', ?, 'holding', 'active', 'x', 'x', 1, 1)").bind(t.tenantId).run()
+    const order: string[] = []
+    await runInDurableObject(t.vault, async (i: GeraiVaultDO) => {
+      const o = i as unknown as { adoptInterrupted: unknown; writeExport: (...a: unknown[]) => Promise<unknown> }
+      const write = o.writeExport.bind(i)
+      o.adoptInterrupted = async () => (await pause(), void order.push("settled"))
+      o.writeExport = async (...a) => (order.push("written"), write(...a))
+      expect(await i.holdSnapshot(t.tenantId, "r-urut")).toMatchObject({ ok: true })
+    })
+    expect(order).toEqual(["settled", "written"])
+  })
+
   it("a snapshot that cannot be deleted does not cost anybody the daily export", async () => {
     const t = await checkoutGerai("plhhapus")
     await env.DB.prepare("INSERT INTO tenant_restores (id, tenant_id, state, prior_status, reason, requested_by, snapshot_key, created_at, updated_at, released_at) VALUES ('old1', ?, 'released', 'active', 'x', 'x', 't/x/restore/old1.json.gz', 1, 1, 1)").bind(t.tenantId).run()

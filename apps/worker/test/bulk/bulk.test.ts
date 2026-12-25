@@ -90,6 +90,15 @@ describe("Paket Massal", () => {
     }
     expect(await checkBatch({ ...env, GERAI_VAULT: { getByName: () => flapping } } as unknown as Env, t.tenantId, id)).toEqual({ more: true, checked: 0 })
     expect(applied).toEqual([])
+    // Ready for the rows, not for the results: a row counts as checked only once its result is stored.
+    const midway = (origin: string | null, areaText: string) => ({
+      defaultOutlet: async () => ({ ok: true, value: { id: "o", name: "x", areaId: origin } }),
+      bulkPending: async () => ({ ok: true, value: { codFeeMode: "none", serviceCode: "JT", rows: [{ row_no: 1, area_id: null, area_text: areaText, postal_code: null, cod_goods_idr: 0 }] } }),
+      bulkApplyCheck: async () => ({ ok: false, refused: "TENANT_NOT_READY" }),
+    })
+    for (const [origin, area] of [[null, "Dago"], ["a1", "Antah Berantah"], ["a1", "Dago"]] as const) {
+      expect(await checkBatch({ ...env, GERAI_VAULT: { getByName: () => midway(origin, area) } } as unknown as Env, t.tenantId, id)).toEqual({ more: true, checked: 0 })
+    }
     const log = vi.spyOn(console, "error").mockImplementation(() => undefined)
     const broken = { ...env, GERAI_VAULT: { getByName: () => { throw new Error("overloaded") } } } as unknown as Env
     const out: string[] = []
