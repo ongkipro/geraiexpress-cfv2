@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
-import { StatusBadge, type StatusTone } from "../../components/admin/page"
+import { Panel, StatusBadge, type StatusTone } from "../../components/admin/page"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog"
+import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog"
 import { useIsMobile } from "../../hooks/use-mobile"
 import { useVisualViewport } from "../../hooks/use-visual-viewport"
+import { api, ApiError } from "../../lib/api"
 import { sanitizePhone } from "../../lib/input"
 
 export { focusFirstInvalid } from "../../lib/focus-invalid"
@@ -148,5 +151,58 @@ export function ContactDialog({
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">{children}</div>
       </DialogContent>
     </Dialog>
+  )
+}
+
+/**
+ * `Hapus Data Pribadi` (IAM-11) on an archived contact, owner only. The server refuses while a shipment, return, claim or
+ * COD payout still needs the contact; its reason stays in the dialog. An erased contact (empty phone) only gets the note.
+ */
+export function ErasePanel({ kind, id, erased, onErased }: { kind: "senders" | "recipients"; id: string; erased: boolean; onErased: () => void }) {
+  const [open, setOpen] = useState(false)
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function erase() {
+    if (pending) return
+    setPending(true)
+    setError(null)
+    try {
+      await api(`/contacts/${kind}/${id}/erase`, { body: {} })
+      setOpen(false)
+      onErased()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.body.message : "Data belum terhapus. Periksa koneksi, lalu coba lagi.")
+    } finally {
+      setPending(false)
+    }
+  }
+  if (erased) {
+    return (
+      <Panel>
+        <p role="status" className="text-sm text-muted-foreground">Data pribadi di kontak ini sudah dihapus permanen. Data pada kiriman lama tetap tersimpan.</p>
+      </Panel>
+    )
+  }
+  return (
+    <Panel className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-1 text-sm">
+        <p className="font-semibold text-slate-950">Hapus data pribadi</p>
+        <p className="text-muted-foreground">Untuk pelanggan yang meminta datanya dihapus. Data pada kiriman lama tetap tersimpan.</p>
+      </div>
+      <Button variant="destructive" className="shrink-0" onClick={() => { setError(null); setOpen(true) }}>Hapus Data Pribadi</Button>
+      <AlertDialog open={open} onOpenChange={(o) => !pending && setOpen(o)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hapus data pribadi kontak ini?</AlertDialogTitle>
+            <AlertDialogDescription>Nama, nomor, dan alamat di kontak ini akan dihapus permanen. Data pada kiriman lama tetap tersimpan.</AlertDialogDescription>
+          </AlertDialogHeader>
+          {error ? <p role="alert" className="text-sm font-medium text-danger">{error}</p> : null}
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={pending}>Batal</AlertDialogCancel>
+            <AlertDialogAction variant="destructive" disabled={pending} onClick={() => void erase()}>{pending ? "Menghapus…" : "Ya, Hapus Permanen"}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </Panel>
   )
 }

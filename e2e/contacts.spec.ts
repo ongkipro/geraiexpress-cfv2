@@ -69,3 +69,57 @@ test("Kontak: daftar dan detail pengirim tanpa angka deposit", async ({ page, co
   await expect(page.getByText(/WhatsApp: 081234567890/)).toBeVisible()
   await expect(page.locator("main")).not.toContainText("Deposit")
 })
+
+// IAM-11 `Hapus Data Pribadi`: an archived contact is found under Arsip, erased after one AlertDialog, and stays unusable.
+test("Kontak: hapus data pribadi dari arsip, permanen dan tidak bisa dipakai lagi", async ({ page, context, request }, info) => {
+  test.skip(!["phone-390", "desktop-1280"].includes(info.project.name), "phone and desktop cover both layouts")
+  const email = uniqueEmail("e2e-hapus-data")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Kontak", password: "kontak-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `h${Date.now().toString(36)}`, name: "Gerai Kontak" } })).status()).toBe(201)
+  const add = async (path: string, data: object) => ((await (await api.post(`${APP}/api/app/contacts/${path}`, { headers: h, data })).json()) as { data: { item: { id: string } } }).data.item.id
+  const main = page.locator("main")
+  const contacts = [
+    { path: "senders", list: "pengirim", name: "Ibu Siti Nisa", phone: "081234567890", id: await add("senders", { name: "Ibu Siti Nisa", phone: "081234567890" }) },
+    { path: "recipients", list: "penerima", name: "Rina Kartika", phone: "085712348821", id: await add("recipients", { name: "Rina Kartika", phone: "085712348821", street: "Jl. Tebet Barat No. 14", areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat" }) },
+  ]
+  for (const c of contacts) {
+    await page.goto(`${APP}/kontak/${c.list}/${c.id}`)
+    await expect(main.getByText(c.phone)).toBeVisible()
+    // Only an archived contact offers it.
+    await expect(page.getByRole("button", { name: "Hapus Data Pribadi" })).toHaveCount(0)
+    expect((await api.post(`${APP}/api/app/contacts/${c.path}/${c.id}/archive`, { headers: h, data: {} })).status()).toBe(200)
+
+    await page.goto(`${APP}/kontak/${c.list}`)
+    await expect(main.getByText(c.name)).toHaveCount(0)
+    await main.getByRole("button", { name: "Arsip", exact: true }).click()
+    await main.getByRole("link", { name: c.name }).filter({ visible: true }).first().click()
+    await expect(main.getByText("Diarsipkan", { exact: true })).toBeVisible()
+    const open = page.getByRole("button", { name: "Hapus Data Pribadi" })
+    if (info.project.name === "phone-390") expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await open.click()
+    const dialog = page.getByRole("alertdialog")
+    await expect(dialog).toContainText("Nama, nomor, dan alamat di kontak ini akan dihapus permanen. Data pada kiriman lama tetap tersimpan.")
+    await dialog.getByRole("button", { name: "Batal" }).click()
+    await expect(main.getByText(c.phone)).toBeVisible()
+
+    // A refusal stays readable in the dialog.
+    await page.route(`**/api/app/contacts/${c.path}/${c.id}/erase`, (r) => r.fulfill({ status: 409, contentType: "application/json", body: JSON.stringify({ error: { code: "SHIPMENT_ACTIVE", message: "Kiriman INV 8K4M2P7 belum selesai.", field_errors: {} } }) }), { times: 1 })
+    await open.click()
+    await dialog.getByRole("button", { name: "Ya, Hapus Permanen" }).click()
+    await expect(dialog.getByRole("alert")).toHaveText("Kiriman INV 8K4M2P7 belum selesai.")
+    await dialog.getByRole("button", { name: "Ya, Hapus Permanen" }).click()
+    await expect(main.getByText("Data pribadi di kontak ini sudah dihapus permanen.")).toBeVisible()
+    await expect(main).not.toContainText(c.name)
+    await expect(main).not.toContainText(c.phone)
+    for (const name of ["Ubah Data", "Hapus Data Pribadi"]) await expect(page.getByRole("button", { name })).toHaveCount(0)
+    await expect(main.getByRole("link", { name: "Buat Kiriman" })).toHaveCount(0)
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+
+    await page.goto(`${APP}/kontak/${c.list}?jenis=arsip`)
+    await expect(main.getByText("Arsip kosong")).toBeVisible()
+  }
+})

@@ -15,7 +15,7 @@ import { isOwner, useWorkspace } from "../../shell/workspace"
 import { rp } from "../kasir/quote-panel"
 import { RecipientForm } from "./penerima"
 import { SenderForm } from "./pengirim"
-import { ContactDialog, RiskChip, type RiskBadge } from "./shared"
+import { ContactDialog, ErasePanel, RiskChip, type RiskBadge } from "./shared"
 
 interface SenderDetail {
   id: string
@@ -31,6 +31,7 @@ interface SenderDetail {
   display_brand_phone: string | null
   hide_gerai_branding: number
   shipments_count: number
+  is_archived: number
 }
 
 interface RecipientDetail {
@@ -45,6 +46,7 @@ interface RecipientDetail {
   cod_delivered_count: number
   cod_rts_count: number
   shipments_count?: number
+  is_archived: number
   risk: { badge: RiskBadge; rtsBps: number | null }
 }
 
@@ -114,6 +116,7 @@ function ContactHistorySection({
   loading,
   error,
   onRetry,
+  canSend,
 }: {
   kind: "sender" | "recipient"
   id: string
@@ -122,6 +125,8 @@ function ContactHistorySection({
   loading: boolean
   error: string | null
   onRetry: () => void
+  /** False for an erased contact: it cannot be used for a new parcel. */
+  canSend: boolean
 }) {
   const otherKind = kind === "sender" ? "penerima" : "pengirim"
   const otherLabel = kind === "sender" ? "Penerima" : "Pengirim"
@@ -159,11 +164,11 @@ function ContactHistorySection({
                 icon={PackageIcon}
                 title={kind === "sender" ? "Belum ada riwayat pengiriman" : "Belum ada riwayat penerimaan"}
                 body="Kiriman yang sudah diterbitkan atau diproses untuk kontak ini akan muncul di sini lengkap dengan status terbarunya."
-                action={
+                action={!canSend ? undefined : (
                   <LinkButton variant="outline" to="/kasir" search={(kind === "sender" ? { pengirim: id } : { penerima: id }) as never}>
                     <PlusIcon aria-hidden data-icon="inline-start" /> Mulai Kirim Paket
                   </LinkButton>
-                }
+                )}
               />
             }
             footer={
@@ -359,6 +364,8 @@ export function PengirimDetailPage() {
   }
 
   const wa = waHref(sender.true_phone)
+  // The server empties the phone of an erased contact (`Hapus Data Pribadi`): nothing to edit, call or send from.
+  const erased = !sender.true_phone
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex items-center">
@@ -370,12 +377,16 @@ export function PengirimDetailPage() {
         title={sender.display_brand_name ?? sender.true_name}
         description={sender.sender_kind === "reseller_dropship" ? `Dropship · Pengirim asli: ${sender.true_name}` : "Pengirim Umum"}
       >
-        <Button variant="outline" onClick={() => setEditing(true)}>
-          <PencilIcon aria-hidden /> Ubah Data
-        </Button>
-        <LinkButton to="/kasir" search={{ pengirim: sender.id } as never}>
-          <PlusIcon aria-hidden data-icon="inline-start" /> Buat Kiriman
-        </LinkButton>
+        {erased ? null : (
+          <>
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              <PencilIcon aria-hidden /> Ubah Data
+            </Button>
+            <LinkButton to="/kasir" search={{ pengirim: sender.id } as never}>
+              <PlusIcon aria-hidden data-icon="inline-start" /> Buat Kiriman
+            </LinkButton>
+          </>
+        )}
       </PageTitle>
 
       <Panel className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
@@ -383,7 +394,8 @@ export function PengirimDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-slate-950">{sender.true_name}</span>
             {sender.sender_kind === "reseller_dropship" ? <StatusBadge tone="primary">Dropship</StatusBadge> : <StatusBadge tone="muted">Umum</StatusBadge>}
-            {sender.wa_verified_at ? (
+            {sender.is_archived === 1 ? <StatusBadge tone="muted">Diarsipkan</StatusBadge> : null}
+            {erased ? null : sender.wa_verified_at ? (
               <span className="inline-flex items-center gap-1 text-xs font-medium text-safe">
                 <CheckIcon aria-hidden className="size-3.5" /> WA terverifikasi
               </span>
@@ -392,7 +404,7 @@ export function PengirimDetailPage() {
             )}
           </div>
           <p className="text-muted-foreground tabular-nums">
-            WhatsApp: <span className="font-medium text-slate-800">{sender.true_phone}</span>
+            WhatsApp: <span className="font-medium text-slate-800">{sender.true_phone || "—"}</span>
             {sender.display_brand_phone ? ` · HP label: ${sender.display_brand_phone}` : ""}
           </p>
           {sender.true_street || sender.true_area_label ? (
@@ -412,12 +424,15 @@ export function PengirimDetailPage() {
       <ContactHistorySection
         kind="sender"
         id={sender.id}
+        canSend={!erased}
         onPageChange={setPage}
         history={history}
         loading={loading}
         error={histError}
         onRetry={() => load(page)}
       />
+
+      {owner && sender.is_archived === 1 ? <ErasePanel kind="senders" id={sender.id} erased={erased} onErased={() => load(page)} /> : null}
 
       <ContactDialog
         open={editing}
@@ -428,7 +443,7 @@ export function PengirimDetailPage() {
         <SenderForm
           key={sender.id}
           sender={sender}
-          owner={owner}
+          owner={owner && sender.is_archived === 0}
           onSaved={() => {
             setEditing(false)
             load(page)
@@ -505,6 +520,8 @@ export function PenerimaDetailPage() {
   }
 
   const wa = waHref(recipient.phone)
+  // The server empties the phone of an erased contact (`Hapus Data Pribadi`): nothing to edit, call or send to.
+  const erased = !recipient.phone
   return (
     <div className="flex min-w-0 flex-col gap-5">
       <div className="flex items-center">
@@ -516,12 +533,16 @@ export function PenerimaDetailPage() {
         title={recipient.name}
         description={[recipient.subdistrict_name, recipient.postal_code].filter(Boolean).join(" ") || "Buku alamat penerima"}
       >
-        <Button variant="outline" onClick={() => setEditing(true)}>
-          <PencilIcon aria-hidden /> Ubah Data
-        </Button>
-        <LinkButton to="/kasir" search={{ penerima: recipient.id } as never}>
-          <PlusIcon aria-hidden data-icon="inline-start" /> Buat Kiriman
-        </LinkButton>
+        {erased ? null : (
+          <>
+            <Button variant="outline" onClick={() => setEditing(true)}>
+              <PencilIcon aria-hidden /> Ubah Data
+            </Button>
+            <LinkButton to="/kasir" search={{ penerima: recipient.id } as never}>
+              <PlusIcon aria-hidden data-icon="inline-start" /> Buat Kiriman
+            </LinkButton>
+          </>
+        )}
       </PageTitle>
 
       <Panel className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
@@ -529,11 +550,12 @@ export function PenerimaDetailPage() {
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-slate-950">{recipient.name}</span>
             <RiskChip badge={recipient.risk.badge} delivered={recipient.cod_delivered_count} rts={recipient.cod_rts_count} rtsBps={recipient.risk.rtsBps} />
+            {recipient.is_archived === 1 ? <StatusBadge tone="muted">Diarsipkan</StatusBadge> : null}
           </div>
           <p className="text-muted-foreground tabular-nums">
-            No. HP: <span className="font-medium text-slate-800">{recipient.phone}</span>
+            No. HP: <span className="font-medium text-slate-800">{recipient.phone || "—"}</span>
           </p>
-          <p className="flex items-start gap-1.5 text-muted-foreground">
+          {erased ? null : <p className="flex items-start gap-1.5 text-muted-foreground">
             <MapPinIcon aria-hidden className="mt-0.5 size-4 shrink-0" />
             <span>
               {recipient.street_address}
@@ -541,7 +563,7 @@ export function PenerimaDetailPage() {
               {recipient.postal_code ? ` ${recipient.postal_code}` : ""}
               {recipient.address_note ? ` (Patokan: ${recipient.address_note})` : ""}
             </span>
-          </p>
+          </p>}
         </div>
         {wa ? (
           <AnchorButton variant="outline" href={wa} target="_blank" rel="noopener noreferrer" className="shrink-0">
@@ -553,12 +575,15 @@ export function PenerimaDetailPage() {
       <ContactHistorySection
         kind="recipient"
         id={recipient.id}
+        canSend={!erased}
         onPageChange={setPage}
         history={history}
         loading={loading}
         error={histError}
         onRetry={() => load(page)}
       />
+
+      {owner && recipient.is_archived === 1 ? <ErasePanel kind="recipients" id={recipient.id} erased={erased} onErased={() => load(page)} /> : null}
 
       <ContactDialog
         open={editing}
@@ -569,7 +594,7 @@ export function PenerimaDetailPage() {
         <RecipientForm
           key={recipient.id}
           recipient={recipient}
-          canArchive={owner}
+          canArchive={owner && recipient.is_archived === 0}
           onSaved={() => {
             setEditing(false)
             load(page)

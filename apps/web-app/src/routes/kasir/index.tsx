@@ -484,14 +484,15 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
     if (prefillSenderId) {
       api<{ item: Contact }>(`/contacts/senders/${encodeURIComponent(prefillSenderId)}`)
         .then((s) => {
-          if (alive) setSender((cur) => cur ?? s.item)
+          // An erased contact (empty phone) is refused by the server at `/parties`; it is not offered here either.
+          if (alive && s.item.true_phone) setSender((cur) => cur ?? s.item)
         })
         .catch(() => undefined)
     }
     if (prefillRecipientId) {
       api<{ item: Contact }>(`/contacts/recipients/${encodeURIComponent(prefillRecipientId)}`)
         .then((r) => {
-          if (alive) {
+          if (alive && r.item.phone) {
             setAreaOnly(false)
             setRecipient((cur) => cur ?? r.item)
           }
