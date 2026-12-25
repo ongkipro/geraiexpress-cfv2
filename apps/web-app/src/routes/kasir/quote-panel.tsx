@@ -28,7 +28,10 @@ export interface QuoteCard {
   courierCode?: string
   name: string
   serviceClass: "regular" | "cargo"
+  /** Before the courier's rounding: only the weight advisory compares with it. */
   billableWeightGram: number
+  /** The weight the price is made of; every `tagih` on screen shows this one. */
+  billedWeightGram: number
   volumetricDivisor: VolumetricDivisor
   advisoryMaxWeightGram?: number | null
   weightAdvisory?: string | null
@@ -200,8 +203,9 @@ export function useQuoteForm(initial: QuoteInitial | undefined, hooks: QuoteHook
   const dimL = Number(dims.l)
   const dimW = Number(dims.w)
   const dimH = Number(dims.h)
-  // Only include dimensions once all three sides are positive so typing P/L/T never fires a premature 422.
-  if (dimL > 0 && dimW > 0 && dimH > 0) Object.assign(current, { lengthCm: dimL, widthCm: dimW, heightCm: dimH })
+  // A half-filled size is part of the request and named in `missing`: rates without the volume are never sold for it.
+  const sized = dimL > 0 || dimW > 0 || dimH > 0
+  if (sized) Object.assign(current, { lengthCm: dimL, widthCm: dimW, heightCm: dimH })
   if (kind === "cod_goods") current.codGoodsIdr = Number(goods.replace(/\D/g, ""))
   if (kind === "non_cod" && declared) current.declaredValueIdr = Number(declared.replace(/\D/g, ""))
   if (dg) current.dangerousGoods = true
@@ -281,6 +285,7 @@ export function useQuoteForm(initial: QuoteInitial | undefined, hooks: QuoteHook
   const missing = [
     !/^[0-9a-f]{24}$/.test(current.destinationAreaId) ? "tujuan" : null,
     !isWeightInBounds(gram) ? "berat (10 g–100 kg)" : null,
+    sized && !(dimL > 0 && dimW > 0 && dimH > 0) ? "ukuran (P, L dan T, atau kosongkan)" : null,
     kind === "cod_goods" && (current.codGoodsIdr ?? 0) < 10_000 ? "harga barang COD (min. Rp10.000)" : null,
   ].filter((x): x is string => !!x)
   const ready = missing.length === 0
@@ -366,15 +371,16 @@ export function PackageFields({ f, children, extra, extraFilled = false }: { f: 
           ))}
         </ToggleGroup>
         <p data-kind-hint className="text-xs text-muted-foreground">{KINDS.find((k) => k.id === f.kind)!.hint}</p>
+        {f.kind === "cod_shipping" ? <p data-goods-value-note className="rounded-lg bg-warn-bg px-3 py-2 text-xs text-warn">Nilai barang tidak tercatat di Mengantar untuk COD Ongkir. Bila paket hilang, penggantian bisa hanya sebesar ongkir. Untuk barang berharga, pilih Non-COD dan isi Nilai barang.</p> : null}
       </div>
       <WeightInput gram={f.gram} onChange={f.setGram} error={f.errors.weightGram} />
       {children}
       {/* Outside the options: Anteraja, Pos and SPX refuse a Non-COD parcel without it (TASK-743). */}
       {f.kind === "non_cod" ? (
         <Field data-invalid={f.errors.declaredValueIdr ? true : undefined}>
-          <FieldLabel htmlFor="nilai-barang">Nilai barang (opsional)</FieldLabel>
+          <FieldLabel htmlFor="nilai-barang">Nilai barang</FieldLabel>
           <Input id="nilai-barang" inputMode="numeric" value={f.declared} onChange={(e) => f.setDeclared(money(e.target.value))} className="tabular-nums sm:max-w-xs" placeholder="0" />
-          <FieldDescription>Wajib Anteraja, Pos, SPX (Rp1.000–Rp10 jt).{Number(f.declared.replace(/\D/g, "")) >= 500_000 ? " Di atas Rp500.000: tawarkan asuransi." : ""}</FieldDescription>
+          <FieldDescription>Isi sesuai harga barang. Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan. Wajib untuk Anteraja, Pos, SPX (Rp1.000–Rp10 jt).</FieldDescription>
           {f.errors.declaredValueIdr ? <FieldError>{f.errors.declaredValueIdr}</FieldError> : null}
         </Field>
       ) : null}
@@ -581,7 +587,7 @@ export function CourierResults({
                               (and squeezes the courier name); in the table both are cells again (`contents`, button last). */}
                           <span className="col-span-2 flex min-w-0 items-center justify-between gap-3 @3xl:contents">
                             <span id={`kurir-${c.serviceCode}-info`} className={cn("min-w-0 text-xs text-muted-foreground tabular-nums", c.available ? "@3xl:col-span-1" : "@3xl:col-span-3")}>
-                              {c.available ? [c.eta ?? "—", `tagih ${(c.billableWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? "antar ke agen ekspedisi" : pickupNote(c.nextPickupAt)].filter(Boolean).join(" · ") : c.unavailableReason}
+                              {c.available ? [c.eta ?? "—", `tagih ${(c.billedWeightGram / 1000).toLocaleString("id-ID")} kg`, c.dropOffOnly ? "antar ke agen ekspedisi" : pickupNote(c.nextPickupAt)].filter(Boolean).join(" · ") : c.unavailableReason}
                               {/* PR-05: how the size becomes weight for this service, from the quoted request (never the edited fields). */}
                               {c.available && req?.lengthCm && req.widthCm && req.heightCm ? <span className="block">{volumetricMathText({ lengthCm: req.lengthCm, widthCm: req.widthCm, heightCm: req.heightCm }, c.volumetricDivisor)}</span> : null}
                             </span>

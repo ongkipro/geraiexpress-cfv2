@@ -18,7 +18,7 @@ test("Cek Ongkir: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, 
   await page.goto(`${APP}/kasir/cek-cepat`)
   await expect(page.getByRole("heading", { name: "Cek Ongkir", exact: true })).toBeVisible()
   // TASK-743: the goods value stays in view (it decides Anteraja, Pos, SPX); packing and the counter fee are folded away.
-  await expect(page.getByLabel("Nilai barang (opsional)")).toBeVisible()
+  await expect(page.getByLabel("Nilai barang", { exact: true })).toBeVisible()
   await expect(page.getByText("Biaya layanan loket Rp 2.000")).toBeHidden()
   await page.getByLabel("Kecamatan tujuan").fill("tebet")
   // DEC-251A: no `Cek Ongkir` press — the quote runs itself once the district and weight are set.
@@ -35,6 +35,18 @@ test("Cek Ongkir: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, 
   const prices = await list.getByRole("listitem").evaluateAll((rows) => rows.map((r) => /Rp ([\d.]+)/.exec(r.textContent ?? "")?.[1]).filter(Boolean).map((v) => Number(v!.replace(/\./g, ""))))
   expect(prices).toEqual([...prices].sort((a, b) => a - b))
   expect(quotes).toBe(1)
+  // PRICE-05: a half-filled size drops the rates and waits; clearing it makes the earlier rates valid without a request.
+  await page.getByText("Ukuran P×L×T, Packing & Opsi Lain").click()
+  await page.getByLabel("Panjang", { exact: true }).fill("40")
+  await expect(page.getByText(/ukuran \(P, L dan T, atau kosongkan\)/)).toBeVisible()
+  await expect(list.locator("#kurir-JT").getByRole("button", { name: /^Buat Kiriman/ })).toHaveCount(0)
+  await page.waitForTimeout(1200)
+  expect(quotes).toBe(1)
+  await page.screenshot({ path: test.info().outputPath("ukuran-setengah.png"), fullPage: true })
+  await page.getByLabel("Panjang", { exact: true }).fill("")
+  await expect(list.locator("#kurir-JT").getByRole("button", { name: /^Buat Kiriman/ })).toBeVisible()
+  expect(quotes).toBe(1)
+  await page.getByText("Ukuran P×L×T, Packing & Opsi Lain").click()
   await page.getByRole("button", { name: /^Kargo ≥ 5 kg/ }).click()
   await page.getByRole("button", { name: /^Reguler/ }).click()
   await page.getByRole("button", { name: /Lihat modal & margin|Sembunyikan modal/ }).click()
@@ -85,6 +97,58 @@ test("Cek Ongkir: Non-COD, COD Barang, buat kiriman dari hasil", async ({ page, 
   await expect(page.getByLabel("Harga barang (COD)")).toHaveValue("150.000")
 })
 
+// PRICE-03, PRICE-05, FACTS-01, FACTS-17: the size on Kiriman Satuan, the billed weight, and the goods-value notices.
+test("Kiriman Satuan: ukuran setengah terisi, berat ditagih, dan catatan nilai barang", async ({ page, context, request }) => {
+  const email = uniqueEmail("e2e-ukuran")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Ukuran", password: "ukuran-e2e-kuat-1" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `u${Date.now().toString(36)}`, name: "Gerai Ukuran", connect: true } })).status()).toBe(201)
+
+  await page.goto(`${APP}/kasir`)
+  // WORDS-04: no QRIS image yet, so the pairing dialog quotes what the display will say.
+  await page.getByRole("button", { name: /^Layar Pelanggan/ }).click()
+  await expect(page.getByRole("dialog", { name: "Layar Pelanggan" })).toContainText("“Pindai kode QRIS gerai di meja kasir”")
+  await page.keyboard.press("Escape")
+  await page.getByRole("button", { name: "Cek ongkir tanpa penerima" }).click()
+  await page.getByLabel("Kecamatan tujuan").fill("tebet")
+  await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
+  const jt = page.getByRole("radio", { name: /^J&T Express/ })
+  const note = page.locator("[data-goods-value-note]")
+  await jt.click()
+  await expect(note).toHaveText("Nilai barang belum diisi. Penggantian bila hilang bisa ditolak atau tidak sesuai.")
+
+  await page.getByText("Ukuran P×L×T, Packing & Opsi Lain").click()
+  await page.getByLabel("Panjang", { exact: true }).fill("30")
+  await expect(jt).toHaveAttribute("aria-checked", "false")
+  await expect(note).toHaveCount(0)
+  await page.getByLabel("Lebar", { exact: true }).fill("20")
+  await page.getByLabel("Tinggi", { exact: true }).fill("15")
+  await page.getByLabel("Berat paket").fill("1200")
+  await expect(page.locator("#kurir-JT-info")).toContainText("tagih 2 kg", { timeout: 15_000 })
+  await expect(page.getByText(/Data paket berubah/)).toHaveCount(0, { timeout: 15_000 })
+  await jt.click()
+  await expect(page.getByText(/ke Tebet Barat.* · 2 kg/)).toBeVisible()
+  await page.screenshot({ path: test.info().outputPath("berat-ditagih.png"), fullPage: true })
+
+  await page.getByLabel("Nilai barang", { exact: true }).fill("750000")
+  await expect(page.getByText(/tawarkan asuransi/i)).toHaveCount(0)
+  await expect(page.getByText(/Data paket berubah/)).toHaveCount(0, { timeout: 15_000 })
+  await jt.click()
+  await expect(jt).toHaveAttribute("aria-checked", "true")
+  await expect(note).toHaveCount(0)
+
+  await page.getByRole("button", { name: "COD Ongkir" }).click()
+  await expect(note).toHaveCount(1)
+  await expect(note).toContainText("Nilai barang tidak tercatat di Mengantar untuk COD Ongkir.")
+  await page.screenshot({ path: test.info().outputPath("cod-ongkir.png"), fullPage: true })
+  await page.getByRole("button", { name: "COD Barang" }).click()
+  await expect(note).toHaveCount(0)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+})
+
 // TASK-744: a Lion parcel of at most 300 g is priced at Lion Minipack and the row says so, with the weight limit.
 test("Cek Ongkir: Lion Minipack for a 250 g parcel", async ({ page, context, request }) => {
   const email = uniqueEmail("e2e-mini")
@@ -125,7 +189,7 @@ test("courier without pickup at the gerai's area: tidak tersedia, unless the ger
 
   const quote = async () => {
     await page.goto(`${APP}/kasir/cek-cepat`)
-    await page.getByLabel("Nilai barang (opsional)").fill("100000")
+    await page.getByLabel("Nilai barang", { exact: true }).fill("100000")
     await page.getByLabel("Kecamatan tujuan").fill("tebet")
     await page.getByRole("listbox", { name: "Hasil pencarian wilayah" }).getByRole("option", { name: /Tebet Barat/ }).click()
     await expect(page.locator("#kurir-JT")).toContainText("Rp 12.500")

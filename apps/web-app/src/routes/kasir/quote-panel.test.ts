@@ -13,6 +13,7 @@ function card(overrides: Partial<QuoteCard> & { advisoryMaxWeightGram?: number |
     name: "JNE Reguler",
     serviceClass: "regular",
     billableWeightGram: 50_000,
+    billedWeightGram: 50_000,
     volumetricDivisor: 4000,
     eta: "2-3 hari",
     dropOffOnly: false,
@@ -111,6 +112,14 @@ describe("CourierResults weight advisory (FACTS-11)", () => {
     expect(html).toContain("Panduan Mengantar: maksimal 30 kg untuk layanan ini. Pastikan ke kurir sebelum menerbitkan.")
     expect(html).not.toContain("Modal")
     expect(html).not.toContain("Laba pemilik")
+  })
+})
+
+describe("billed weight (PRICE-03)", () => {
+  it("`tagih` shows the weight of the price, not the raw one", () => {
+    const html = renderResults([card({ billableWeightGram: 1500, billedWeightGram: 2000 })])
+    expect(html).toContain("tagih 2 kg")
+    expect(html).not.toContain("1,5 kg")
   })
 })
 

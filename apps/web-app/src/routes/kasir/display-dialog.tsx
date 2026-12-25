@@ -191,7 +191,7 @@ export function CustomerDisplayButton({ display, owner }: { display: ReturnType<
           )}
           {!hasQris ? (
             <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-muted-foreground">
-              QRIS gerai belum diunggah, jadi layar menampilkan “Tunjukkan kode QRIS gerai di meja kasir”.
+              QRIS gerai belum diunggah, jadi layar menampilkan “Pindai kode QRIS gerai di meja kasir”.
               {owner ? <> Unggah di <Link to="/pengaturan/printer" className="font-medium text-primary underline-offset-4 hover:underline">Pengaturan › Printer &amp; Struk</Link>.</> : " Minta pemilik mengunggahnya."}
             </p>
           ) : null}

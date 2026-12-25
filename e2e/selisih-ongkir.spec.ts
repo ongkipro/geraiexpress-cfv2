@@ -14,7 +14,7 @@ async function open(page: Page, role: Role) {
   const fail: { next: null | { code: string; message: string } } = { next: null }
   const ok = (data: unknown) => ({ json: { ok: true, data } })
   const card = (serviceCode: string, name: string, price: number) => ({
-    serviceCode, courierCode: serviceCode, courierName: name, name, serviceClass: "regular", billableWeightGram: 1000, volumetricDivisor: 6000, eta: "2-3 hari", dropOffOnly: false, minipack: false,
+    serviceCode, courierCode: serviceCode, courierName: name, name, serviceClass: "regular", billableWeightGram: 1000, billedWeightGram: 1000, volumetricDivisor: 6000, eta: "2-3 hari", dropOffOnly: false, minipack: false,
     available: true, unavailableReason: null, publishShippingIdr: price, codFeeIdr: 0, counterDueIdr: price + 3000, codCollectionTotalIdr: 0, senderCodPayableIdr: 0,
     ...(owner ? { estimatedProfitIdr: price * 0.2 + 3000 } : {}),
   })

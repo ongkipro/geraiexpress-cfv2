@@ -16,12 +16,19 @@ interface State { presets: MaskPreset[]; defaultPreset: MaskPreset; maskRecipien
 
 const senderMasked = (p: MaskPreset, reseller: boolean) => p === "dropship_toko" || p === "full_nama_gerai" || (p === "privasi_penerima_cod" && reseller)
 
-export function PresetPicker({ value, onChange, preview, reseller, cod }: { value: MaskPreset; onChange: (p: MaskPreset) => void; preview: { sender: string; brand: string | null; outlet: string; recipientPhone: string | null }; reseller: boolean; cod: boolean }) {
+/** The preset a sender starts with: the preferred one, else the gerai's default; never one the counter cannot use now. */
+export function firstPreset(s: Pick<State, "presets" | "defaultPreset" | "quotaExhausted">, prefer: MaskPreset | undefined, reseller: boolean): MaskPreset {
+  const usable = (p: MaskPreset | undefined): p is MaskPreset => !!p && s.presets.includes(p) && !(s.quotaExhausted && senderMasked(p, reseller))
+  return usable(prefer) ? prefer : usable(s.defaultPreset) ? s.defaultPreset : "standar_gerai"
+}
+
+export function PresetPicker({ value, onChange, prefer, preview, reseller, cod }: { value: MaskPreset; onChange: (p: MaskPreset) => void; /** Chosen first, before the gerai's default, when it is offered and its quota is not used up. */ prefer?: MaskPreset; preview: { sender: string; brand: string | null; outlet: string; recipientPhone: string | null }; reseller: boolean; cod: boolean }) {
   const [s, setS] = useState<State | null>(null)
   useEffect(() => {
     api<State>("/masking").then((x) => {
       setS(x)
-      if (value === "standar_gerai" && x.defaultPreset !== "standar_gerai" && !(x.quotaExhausted && senderMasked(x.defaultPreset, reseller))) onChange(x.defaultPreset)
+      const first = firstPreset(x, prefer, reseller)
+      if (value === "standar_gerai" && first !== "standar_gerai") onChange(first)
     }).catch(() => setS({ presets: ["standar_gerai"], defaultPreset: "standar_gerai", quotaLeft: null, quotaExhausted: false, killSwitchOff: false }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
