@@ -233,8 +233,8 @@ export function moveClaim(sql: SqlStorage, id: string, to: unknown, now: number)
 export type ClaimMove = { id: string; from: string; to: "submitted" | "approved" | "rejected"; ticketId: string }
 
 /**
- * The claim of an INV follows its `damaged` ticket (Mengantar decides, spec 04 §3.2): the newest claim that is not paid
- * becomes `approved`, `rejected`, or `submitted` while Mengantar has not decided (also from `expired`, and from
+ * The claim of an INV follows its `damaged` ticket (Mengantar decides, spec 04 §3.2): the newest claim
+ * (untouched once paid, and then no older claim moves either) becomes `approved`, `rejected`, or `submitted` while Mengantar has not decided (also from `expired`, and from
  * `rejected` on an appeal). One idempotent pass over the whole mirror: it also repairs rows older than this rule and
  * replies that bypass `upsertTicket`. Returns the moves; the caller writes the audit.
  */
@@ -247,10 +247,10 @@ export function syncClaimsFromTickets(sql: SqlStorage, now: number): ClaimMove[]
          FROM mengantar_tickets WHERE type = 'damaged' AND shipment_slug IS NOT NULL
        ), c AS (
          SELECT id, shipment_slug, status, ROW_NUMBER() OVER (PARTITION BY shipment_slug ORDER BY created_at DESC, id DESC) AS n
-         FROM shipment_claims WHERE status != 'paid'
+         FROM shipment_claims
        )
        SELECT c.id, c.status AS "from", t.target AS "to", t.ticket_id AS ticketId, t.created_at AS filed_at, t.updated_at AS ticket_at
-       FROM c JOIN t ON t.shipment_slug = c.shipment_slug AND t.n = 1 WHERE c.n = 1 AND c.status != t.target`,
+       FROM c JOIN t ON t.shipment_slug = c.shipment_slug AND t.n = 1 WHERE c.n = 1 AND c.status != 'paid' AND c.status != t.target`,
     )
     .toArray()
   for (const m of moves) {

@@ -139,7 +139,7 @@ const GUIDES: Guide[] = [
       "Tekan Ajukan Klaim untuk mengumpulkan keterangan dan foto bukti dalam draf. Foto besar dikecilkan otomatis.",
       "Pemilik membuka Paket klaim, lalu menekan Siapkan Klaim ke Mengantar. Tiket klaim terbuka dengan pesan dan foto yang sudah terisi. Periksa isinya, lalu tekan Kirim ke Mengantar.",
       "Paket tidak bergerak atau gagal antar? Kasir juga bisa menekan Buat Tiket. Untuk selisih berat, ikuti panduan Banding selisih berat.",
-      "Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima. Yang belum bisa diklaim: cairan lebih dari 100 ml, tanaman hidup, dan paket yang pengemasannya tidak sesuai standar. Untuk SPX, kerusakan pada kemasan saja juga tidak bisa diklaim (sumbernya ada di panduan Paket retur).",
+      "Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima. Jika hitungan mundur di Bisa Klaim lebih singkat, ikuti hitungan mundur itu. Yang belum bisa diklaim: cairan lebih dari 100 ml, tanaman hidup, dan paket yang pengemasannya tidak sesuai standar. Untuk SPX, kerusakan pada kemasan saja juga tidak bisa diklaim (sumbernya ada di panduan Paket retur).",
     ],
     link: { to: "/kiriman?tab=kendala", label: "Buka Kendala & Klaim" },
     source: { href: "https://help.mengantar.com/id/articles/6046101-yang-belum-dapat-diajukan-klaim", title: "Yang Belum Dapat Diajukan Klaim", readOn: "25 Desember 2026" },

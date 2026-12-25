@@ -407,7 +407,7 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
       {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
       <div className="flex flex-wrap gap-2">
         <Button size="lg" disabled={pending || uploading} onClick={() => submit("handed_over")}>{pending ? "Menyimpan…" : "Selesai & Tanda Tangan"}</Button>
-        <Button variant="outline" disabled={pending || uploading} onClick={() => submit("dropped_at_branch")}>{pending ? "Menyimpan…" : "Diantar Mandiri ke Cabang"}</Button>
+        <Button variant="outline" disabled={pending || uploading} onClick={() => submit("dropped_at_branch")}>{pending ? "Menyimpan…" : "Diantar Sendiri ke Agen"}</Button>
       </div>
     </div>
     </SectionCard>

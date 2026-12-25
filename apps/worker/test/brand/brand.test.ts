@@ -207,7 +207,7 @@ describe("brand site states facts (SITE-07, SITE-09, WORDS-05, FACTS-10)", () =>
     expect(h).not.toContain("Mandiri ke Cabang")
     expect(h).toContain("Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan.")
     expect(h).toContain("Nilai barang tidak tercatat di Mengantar untuk COD Ongkir. Bila paket hilang, penggantian bisa hanya sebesar ongkir.")
-    expect(h).toContain("Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima.")
+    expect(h).toContain("Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima. Jika hitungan mundur di Bisa Klaim lebih singkat, ikuti hitungan mundur itu.")
     const html = await (await get("/panduan")).text()
     for (const id of ["6046101", "14715380"]) expect(html).toContain(`href="https://help.mengantar.com/id/articles/${id}-`)
     // Both roles keep the article: a Kasir still settles `Bayar nanti` and cancels an unpaid parcel.

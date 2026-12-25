@@ -317,6 +317,22 @@ describe("a claim follows its Mengantar ticket (spec 04 §3.2)", () => {
     expect((await claimOf(t, "p9w4hkc"))!.status).toBe("paid")
   })
 
+  it("a paid claim settles the INV: its ticket never moves an older claim of the same INV", async () => {
+    const t = await tiketGerai("klaimlunas")
+    await lostInv(t, "r5n6vyd", "JX0000001005")
+    const old = await draft(t, "r5n6vyd")
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipment_claims SET status = 'expired', created_at = created_at - 1000"))
+    // One claim per kind: the second one is another kind.
+    const id = ((await (await post("/shipments/r5n6vyd/claim", t.cookie, { kind: "rusak" })).json()) as { data: { id: string } }).data.id
+    await mirrorOnly(t, "r5n6vyd", "Approved")
+    await bucket(t.cookie, "bisa_klaim")
+    mockInvoices.push({ _id: "refd", type: "typeRefund", status: "statusCleared", amount: 30_000, balanceAmount: 30_000, createdAt: iso(Date.now()), description: "Claim approved for damaged or lost order JX0000001005" })
+    await t.vault.financeSync(t.tenantId, "manual")
+    await t.vault.pollStatus(t.tenantId, Date.now())
+    const rows = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ id: string; status: string }>("SELECT id, status FROM shipment_claims").toArray())
+    expect(Object.fromEntries(rows.map((r) => [r.id, r.status]))).toEqual({ [old]: "expired", [id]: "paid" })
+  })
+
   it("another gerai's ticket for the same INV number changes nothing here", async () => {
     const a = await tiketGerai("klaimisoa")
     const b = await tiketGerai("klaimisob")

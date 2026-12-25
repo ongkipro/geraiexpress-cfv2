@@ -40,7 +40,7 @@ describe("help texts say what the product does", () => {
     const h = text(BantuanPage)
     expect(h).toContain("Nilai ini menjadi dasar penggantian Mengantar bila paket hilang atau rusak, tanpa biaya tambahan. Wajib diisi untuk Anteraja, Pos, dan SPX.")
     expect(h).toContain("Nilai barang tidak tercatat di Mengantar untuk COD Ongkir. Bila paket hilang, penggantian bisa hanya sebesar ongkir.")
-    expect(h).toContain("Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima.")
+    expect(h).toContain("Klaim paket rusak perlu video unboxing dan harus dilaporkan paling lambat 3 hari setelah paket diterima. Jika hitungan mundur di Bisa Klaim lebih singkat, ikuti hitungan mundur itu.")
     expect(h).toContain("cairan lebih dari 100 ml, tanaman hidup, dan paket yang pengemasannya tidak sesuai standar")
     expect(h).toContain("https://help.mengantar.com/id/articles/6046101-")
     expect(h).toContain("https://help.mengantar.com/id/articles/14715380-")

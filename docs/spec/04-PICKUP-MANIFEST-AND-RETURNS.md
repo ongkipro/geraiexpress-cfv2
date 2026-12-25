@@ -19,7 +19,7 @@ Because every shipment uses the outlet's physical address as its upstream pickup
 4. **Courier Signature & Custody Proof:**
    - Cashier records `driver_name`, `driver_phone`, `driver_vehicle_no` (all required, spec 01 §2.4); the driver signs on screen (or the cashier photographs the signed printed Surat Jalan, uploaded as media purpose `evidence`), transitioning scanned `INV`s to `handed_to_courier` and generating the Surat Jalan PDF. The signature or photo stays viewable by the outlet from the closed batch and `Riwayat Surat Jalan`.
    - While the batch is open, `Cetak untuk Ditandatangani` prints the same sheet for signing on paper: it shows the print time marked `sebelum serah terima`, blank driver fields and a blank `Waktu serah`, never a handover time.
-5. **Branch Drop-Off Fallback:** if a courier misses pickup, the cashier can mark the batch `Diantar Mandiri ke Cabang` with an automatic reminder to drop within the same subdistrict (`kecamatan`) to avoid carrier rayon holds.
+5. **Branch Drop-Off Fallback:** if a courier misses pickup, the cashier can mark the batch `Diantar Sendiri ke Agen` with an automatic reminder to drop within the same subdistrict (`kecamatan`) to avoid carrier rayon holds.
 
 ---
 
