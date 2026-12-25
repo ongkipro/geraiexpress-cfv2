@@ -164,6 +164,10 @@ describe("issue with a masked preset", () => {
     await appPost(`/shipments/${slug}/parties`, t.cookie, { maskPreset: "full_nama_gerai" })
     const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
     expect(((await r.json()) as { error: { code: string } }).error.code).toBe("MASKING_NOT_OFFERED")
+    // The API answers with its own field names, never the outlet app's (API-04).
+    const k = ((await (await post("/api-keys", t.cookie, { name: "Toko", scopes: ["shipments:issue"], dailyIssueCapIdr: 100_000 })).json()) as { data: { token: string } }).data.token
+    const v1 = await exports.default.fetch(`${APP}/api/v1/shipments/${slug}/issue`, { method: "POST", headers: { authorization: `Bearer ${k}`, "idempotency-key": "masktolak-0001", "cf-connecting-ip": "192.0.2.79" } })
+    expect(((await v1.json()) as { error: object }).error).toMatchObject({ code: "MASKING_NOT_OFFERED", field_errors: { mask_preset: expect.any(String) } })
     await appPost("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko", "full_nama_gerai"], defaultPreset: "standar_gerai" })
     await appPost(`/shipments/${slug}/parties`, t.cookie, { maskPreset: "dropship_toko" })
     const d = await post(`/shipments/${slug}/dispatch`, t.cookie, {})

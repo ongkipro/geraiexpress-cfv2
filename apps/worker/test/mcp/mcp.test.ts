@@ -139,6 +139,8 @@ describe("outlet MCP", () => {
     const d = await call(MCP, k, "create_shipment_inv_draft", { destination_area_id: DEST, service_code: "JT" })
     const issue = await call(MCP, k, "issue_paid_shipment", { inv: (d.structuredContent as { slug: string }).slug, idempotency_key: "galat-0001" })
     expect(issue.structuredContent).toMatchObject({ error: { code: "COUNTER_CHECK_REQUIRED", field_errors: { sender_id: expect.any(String), recipient_id: expect.any(String), content: expect.any(String) } } })
+    const bot = await key(t.cookie, ["tracking:read"])
+    expect((await call(MCP, bot, "get_shipment_by_inv_or_awb", {})).structuredContent).toEqual({ error: { code: "INVALID_ARGUMENTS", message: "inv: Isi inv atau awb.", field_errors: { inv: "Isi inv atau awb." } } })
     // API-10 through the tool: the courier's own reason, not "this route".
     expect((await call(MCP, k, "create_shipment_inv_draft", { destination_area_id: DEST, service_code: "anteraja" })).structuredContent).toMatchObject({ error: { code: "SERVICE_UNAVAILABLE", message: "Isi Nilai Barang minimal Rp1.000 untuk kurir ini." } })
   })

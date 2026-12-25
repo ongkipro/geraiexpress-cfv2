@@ -461,7 +461,7 @@ const ISSUE_ERRORS: RouteError[] = [
 const PAY_ERRORS: RouteError[] = [
   NO_SHIPMENT,
   [402, "INSUFFICIENT_BALANCE", "The Mengantar balance is too low; nothing was paid"],
-  [402, "PAY_UNPAID_FAILED", "Mengantar refused the payment; nothing was paid. Mengantar's own code may stand here instead"],
+  [402, "PAY_UNPAID_FAILED", "Mengantar refused the payment; this INV was not paid. Mengantar's own code may stand here instead"],
   [409, "NOT_UNPAID_HOLD", "This INV does not wait for a balance"],
   [409, "PAY_IN_PROGRESS", "Another call is paying this INV"],
   [409, "AWB_PENDING", "Mengantar took the payment and the resi follows; do not pay again"],
@@ -946,6 +946,7 @@ const REQUEST_FIELD: Record<string, string> = {
   recipientId: "recipient_id",
   deliveryInstruction: "delivery_instruction",
   prohibitedAck: "prohibited_ack",
+  maskPreset: "mask_preset",
   areaId: "area_id",
   areaLabel: "area_label",
   postalCode: "postal_code",

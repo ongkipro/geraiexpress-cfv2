@@ -80,7 +80,7 @@ export const OUTLET_TOOLS: Tool<Ctx>[] = [
     name: "get_shipment_by_inv_or_awb",
     title: "Lihat kiriman",
     description: "Fetch one shipment of any age by INV code or by courier AWB. Phone numbers and addresses only with contacts:read.",
-    input: z.strictObject({ inv: INV.optional(), awb: z.string().min(5).max(40).optional() }).refine((x) => x.inv || x.awb, "Give inv or awb"),
+    input: z.strictObject({ inv: INV.optional(), awb: z.string().min(5).max(40).optional() }).refine((x) => x.inv || x.awb, { path: ["inv"], error: "Isi inv atau awb." }),
     annotations: { readOnlyHint: true, openWorldHint: false },
     scope: "tracking:read",
     run: async (c, a) => {
