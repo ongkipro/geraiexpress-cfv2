@@ -69,8 +69,9 @@ This specification defines exact integer arithmetic for weights, customer tariff
   (`round((base + extra) × 100)`) so dynamic per-expedition discounts on small tariffs never drift by ±1 bp; any larger
   gap falls back to `floor(discount × 10000 / price)` so real discrepancies are never masked. Mengantar v2.0.0 may add
   an extra promo (`discountExtra`, e.g. 5 %) on top of the seller rate; `estimatedSpecialPrice` already nets both, so
-  `N` is unchanged, and counting the extra keeps a promo from turning a rule `Selisih` (DEC-238). `raw_discount_percent`
-  stores `"20+5"` when an extra applies.
+  `N` is unchanged, and counting the extra keeps a promo from turning a rule `Selisih` (DEC-238). When the seller rate
+  alone already equals the rule, the promo comes on top of it: the rule is open with cause `promo_ekstra` (below), which
+  is not work. `raw_discount_percent` stores `"20+5"` when an extra applies.
 - **Verification states** (scheduled checks above plus every quote; tolerance `|assigned − observed| ≤ 1` bp):
 
   | From | Condition | To |
@@ -97,7 +98,9 @@ This specification defines exact integer arithmetic for weights, customer tariff
   open `Selisih` rules of connected gerai with `alerted_at` NULL, and sets it only when the alert was sent or logged. A
   drift found by a quote is therefore told by the next run, and a suppressed alert is tried again.
 - **Unread:** a check that could not read says why (no key, key rejected, no pickup area, Mengantar did not answer,
-  service not offered on the test route). An unanswered estimate is `503`, never `belum terhubung`.
+  service not offered on the test route). An unanswered estimate is `503`, never `belum terhubung`. A recheck of a gerai
+  that is not active, or of the demo gerai, is refused with the reason (`DISCOUNT_NOT_READ`): the verifier never reads
+  them. A run counts only the gerai whose check finished; the others stay due.
 - **Money:** every flow and margin uses the provider net `N` that Mengantar actually charges (§3), so a rule not yet
   applied never inflates profit; `M − N` is shown as `Selisih tarif` for information only, never booked.
 - **Customers:** walk-in senders always pay the normal publish tariff `P`; the discount is GeraiExpress's selling

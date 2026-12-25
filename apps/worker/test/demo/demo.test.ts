@@ -8,6 +8,7 @@ import { TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { DEMO_DEFAULT_PASSWORD, DEMO_EMAIL } from "../../src/demo/constants"
+import { runDiscountVerifier } from "../../src/pricing/rules"
 
 const APP = "http://app.geraiexpress.localhost"
 const OWNER = "http://owner.geraiexpress.localhost"
@@ -230,7 +231,14 @@ describe("Demo Account", () => {
     const page = await SELF.fetch(`${SITE}/`, { method: "POST", headers: { origin: SITE, "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ destId: AREA, destLabel: "Dago, Coblong, Kota Bandung", weight: "1000", unit: "g", svc: "regular", "cf-turnstile-response": "ok" }) })
     expect(await page.text()).toContain('class="rates"')
     expect(await rules()).toEqual(rulesBefore)
-    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM alert_state WHERE alert_key LIKE 'discount_selisih.demo%'").first()).toEqual({ n: 0 })
+    // Nor does the verifier read them or raise an alert for them, also when a rule is due and open.
+    const open = "UPDATE tenant_discount_rules SET verification_state = 'selisih', observed_bps = 1000, alerted_at = NULL, next_check_at = 1 WHERE tenant_id = 'demo-tenant-001' AND service_code = 'JNE'"
+    await env.DB.prepare(open).run()
+    const alerts = async () => (await env.DB.prepare("SELECT alert_key, last_sent_at, count FROM alert_state WHERE alert_key = 'discount_selisih'").all()).results
+    const alertsBefore = await alerts()
+    await runDiscountVerifier(env, Date.now(), 1, "demo-tenant-001")
+    expect(await env.DB.prepare("SELECT verification_state, observed_bps, next_check_at, alerted_at FROM tenant_discount_rules WHERE tenant_id = 'demo-tenant-001' AND service_code = 'JNE'").first()).toEqual({ verification_state: "selisih", observed_bps: 1000, next_check_at: 1, alerted_at: null })
+    expect(await alerts()).toEqual(alertsBefore)
   })
 
   it("limits area search and geocoding per IP and for the whole demo account; a real gerai is not counted", async () => {

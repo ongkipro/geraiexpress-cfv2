@@ -2,8 +2,10 @@
 // limited, and operational reads only — no route here creates, pays, edits or cancels a gerai's shipment (DEC-209).
 import { env, exports } from "cloudflare:workers"
 import { beforeEach, describe, expect, it } from "vitest"
+import { DEMO_TENANT_ID } from "../../src/demo/constants"
 import { hostCache } from "../../src/host/lookup"
 import { resetMock } from "../../src/mengantar/mock"
+import { runDiscountVerifier, verifierBacklog } from "../../src/pricing/rules"
 import { ROUTES } from "../../src/api/registry"
 import "../../src/index"
 import { adminSession, ownerGet, ownerPost, submit } from "../onboarding/helpers"
@@ -80,6 +82,54 @@ describe("Tarif: verifikasi ulang semua gerai", () => {
     expect(await run()).toMatchObject({ tenants: 20, remaining: 3 })
     await env.DB.batch([env.DB.prepare("DELETE FROM tenant_discount_rules WHERE tenant_id LIKE 'sisa-%'"), env.DB.prepare("DELETE FROM tenants WHERE id LIKE 'sisa-%'")])
     expect(await run()).toMatchObject({ tenants: 0, remaining: 0 })
+  })
+})
+
+describe("Tarif: a gerai that is not read, or whose check fails", () => {
+  it("a frozen, the demo and an unknown gerai are refused with the reason; nothing becomes due", async () => {
+    const g = await approved("verifbeku")
+    await env.DB.batch([
+      env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = NULL"),
+      env.DB.prepare("UPDATE tenants SET status = 'suspended' WHERE id = ?").bind(g.tenantId),
+      env.DB.prepare("INSERT INTO tenants (id, slug, name, contact_whatsapp, status, owner_user_id, created_at, updated_at) VALUES (?1, 'demo', 'Demo', '', 'active', ?2, 1, 1)").bind(DEMO_TENANT_ID, g.user.id),
+      env.DB.prepare("INSERT INTO tenant_discount_rules (tenant_id, service_code, courier_code, service_class, assigned_bps, effective_from, requested_at, verification_state, updated_at) VALUES (?, 'JNE', 'JNE', 'regular', 2500, 1, 1, 'selisih', 1)").bind(DEMO_TENANT_ID),
+    ])
+    const ask = async (tenantId: string) => {
+      const r = await ownerPost("/tarif/verifikasi-ulang", g.admin, { tenantId })
+      return [r.status, ((await r.json()) as { error: { message: string } }).error.message]
+    }
+    expect(await ask(g.tenantId)).toEqual([409, "Gerai ini tidak aktif, jadi diskonnya tidak dibaca dari Mengantar."])
+    expect(await ask(DEMO_TENANT_ID)).toEqual([409, "Gerai Demo memakai data contoh, jadi diskonnya tidak dibaca dari Mengantar."])
+    expect(await ask("tidak-ada")).toEqual([404, "Gerai tidak ditemukan."])
+    expect(await env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_discount_rules WHERE next_check_at IS NOT NULL").first()).toEqual({ n: 0 })
+    await env.DB.batch([
+      env.DB.prepare("DELETE FROM tenant_discount_rules WHERE tenant_id = ?").bind(DEMO_TENANT_ID),
+      env.DB.prepare("DELETE FROM tenants WHERE id = ?").bind(DEMO_TENANT_ID),
+      // A refused one counts against the 6 a minute too.
+      env.DB.prepare("DELETE FROM auth_throttle WHERE key LIKE 'owner-discount-recheck:%'"),
+    ])
+  })
+
+  it("a check that fails half-way is not counted as checked: the gerai stays due and the others are read", async () => {
+    const bad = await approved("verifgagal")
+    const good = await approved("verifjalan")
+    const now = Date.now()
+    await env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = CASE WHEN tenant_id IN (?1, ?2) THEN ?3 ELSE NULL END").bind(bad.tenantId, good.tenantId, now).run()
+    const db = new Proxy(env.DB, {
+      get(d, k) {
+        if (k === "prepare")
+          return (q: string) => {
+            const st = d.prepare(q)
+            return q.includes("c.display_name FROM tenant_discount_rules") ? { bind: (id: string, at: number) => (id === bad.tenantId ? { all: () => Promise.reject(new Error("D1 down")) } : st.bind(id, at)) } : st
+          }
+        const v = Reflect.get(d, k)
+        return typeof v === "function" ? v.bind(d) : v
+      },
+    })
+    const r = await runDiscountVerifier({ ...env, DB: db } as Env, now)
+    expect(r.tenants).toBe(1)
+    expect(r.observed).toBeGreaterThan(0)
+    expect(await verifierBacklog(env, now)).toBe(1)
   })
 })
 

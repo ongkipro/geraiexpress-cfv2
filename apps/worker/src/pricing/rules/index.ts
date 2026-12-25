@@ -632,6 +632,7 @@ const unreadReason = (code: string) => UNREAD_REASON[code] ?? "Data gerai sedang
 const VERIFIABLE = `t.status = 'active' AND t.id != '${DEMO_TENANT_ID}'`
 
 export interface VerifierRun {
+  /** Gerai whose check finished. One that failed half-way stays due, so it is in the backlog instead. */
   tenants: number
   observed: number
   /** Active services of the checked gerai without a discount from Mengantar, with the reason. */
@@ -661,6 +662,7 @@ export async function runDiscountVerifier(env: Env, now: number, limitTenants = 
       .bind(now, limitTenants, onlyTenantId)
       .all<{ tenant_id: string; area_id: string | null }>()
   ).results
+  let tenants = 0
   let observed = 0
   const unread: VerifierRun["unread"] = []
   const { vaultFor } = await import("../../do/gerai-vault/stub")
@@ -690,12 +692,13 @@ export async function runDiscountVerifier(env: Env, now: number, limitTenants = 
       for (const [i, rule] of rules.entries()) {
         if (seen[i]!.bps === null && rule.display_name) unread.push({ tenantId: t.tenant_id, serviceCode: rule.service_code, name: rule.display_name, reason: unreadReason(rates ? "NOT_OFFERED" : refused) })
       }
+      tenants++
     } catch {
       continue
     }
   }
   await announceMismatches(env, now).catch(() => undefined)
-  return { tenants: due.length, observed, unread }
+  return { tenants, observed, unread }
 }
 
 /**

@@ -8,7 +8,7 @@ import { readBaseDiscounts, refreshBaseDiscounts, type BaseDiscount } from "../b
 import { AppError, ok } from "../../http/envelope"
 import { applyDefaultBandToTenant, applyScheduleBands, courierBands, listRules, runDiscountVerifier, discountCounts, markRequested, verifierBacklog, partnerSchedules, platformPolicy, requestList, requestListCsv, syncDiscountsFromMengantar, updatePartnerSchedule, updatePlatformPolicy, updateRule, upsertCourierPolicy } from "."
 import { workOf } from "./causes"
-import { DEMO_TENANT_ID } from "../../demo/constants"
+import { DEMO_TENANT_ID, isDemoTenantId } from "../../demo/constants"
 
 async function body(c: OwnerCtx): Promise<Record<string, unknown>> {
   try {
@@ -61,8 +61,14 @@ export function registerPricingAdmin(app: Hono<any>): void {
     if (!lim.allowed) throw new AppError(429, "RECHECK_RATE_LIMITED", "Tunggu sebentar sebelum verifikasi ulang.")
     const b = await body(c)
     const tenantId = typeof b.tenantId === "string" && b.tenantId ? b.tenantId : null
-    if (tenantId) await c.env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = ? WHERE tenant_id = ?").bind(now, tenantId).run()
-    else await c.env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = ? WHERE verification_state != 'sesuai'").bind(now).run()
+    if (tenantId) {
+      // The verifier reads active gerai only and never the demo gerai: say so, "0 layanan terbaca" would hide it.
+      const t = await c.env.DB.prepare("SELECT status FROM tenants WHERE id = ?").bind(tenantId).first<{ status: string }>()
+      if (!t) throw new AppError(404, "TENANT_NOT_FOUND", "Gerai tidak ditemukan.")
+      if (isDemoTenantId(tenantId)) throw new AppError(409, "DISCOUNT_NOT_READ", "Gerai Demo memakai data contoh, jadi diskonnya tidak dibaca dari Mengantar.")
+      if (t.status !== "active") throw new AppError(409, "DISCOUNT_NOT_READ", "Gerai ini tidak aktif, jadi diskonnya tidak dibaca dari Mengantar.")
+      await c.env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = ? WHERE tenant_id = ?").bind(now, tenantId).run()
+    } else await c.env.DB.prepare("UPDATE tenant_discount_rules SET next_check_at = ? WHERE verification_state != 'sesuai'").bind(now).run()
     const r = await runDiscountVerifier(c.env, now, tenantId ? 1 : 20, tenantId)
     await auditStatement(c.env, { actorId: c.get("session").user.id, action: "pricing.discount_recheck", targetType: tenantId ? "tenant" : "platform", targetId: tenantId ?? undefined, tenantId, reason: "Verifikasi ulang diskon", metadata: { tenants: r.tenants, observed: r.observed, unread: r.unread.length }, now }).run()
     const counts = { tenants: r.tenants, observed: r.observed, checkedAt: now }
