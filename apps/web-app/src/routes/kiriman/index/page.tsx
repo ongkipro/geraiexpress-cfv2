@@ -1,4 +1,5 @@
 import { courierLabel, shipmentColour, statusLabel } from "../../../lib/status"
+import { COD_MODE_LABEL as MODE, PAYMENT_LABEL, PAYMENT_METHOD_LABEL as METHOD } from "@gx/domain/status"
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type MouseEvent, type RefObject } from "react"
 import { Link, useNavigate, useRouter, useSearch } from "@tanstack/react-router"
 import { ArrowUpRightIcon, DownloadIcon, EllipsisIcon, InfoIcon, LayersIcon, PackageIcon, PrinterIcon, SearchIcon, SearchXIcon, XIcon } from "lucide-react"
@@ -9,7 +10,7 @@ import { MAX_SPAN_DAYS, paramsOf, periodFromParams, rangeLabel, resolvePreset, w
 import { PeriodFilter } from "../../../components/period-filter/period-filter"
 import { CourierFilter } from "../../../components/admin/courier-filter"
 import { DataTableShell } from "../../../components/admin/data-table"
-import { SectionCard, StatusBadge } from "../../../components/admin/page"
+import { CalloutAlert, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../../components/admin/pagination"
 import { Button } from "../../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "../../../components/ui/dialog"
@@ -53,7 +54,13 @@ interface Row {
   courier_refused: number
   /** The courier's newest event says the pickup failed and the parcel is still here (spec 04 §1). */
   pickup_failed_at?: number | null
+  /** 1 = counts in Beranda and Keuangan; only then is the profit shown. */
+  is_issued?: number
   estimated_margin_idr?: number | null
+  /** Set only on a mini-site pre-booking the counter has not saved yet: no amount, no payment, no INV page. */
+  booking_expires_at?: number | null
+  booking_claimed_at?: number | null
+  booking_weight_gram?: number | null
 }
 type Tab = "semua" | "belum-dibayar" | "draf-qr" | "menunggu-saldo" | "pickup" | "kendala" | "retur"
 interface ListResp { items: Row[]; nextCursor: string | null; counts: Record<Tab, number>; total: number; page: number; pageSize: number; totalPages: number }
@@ -76,12 +83,12 @@ const STATION: Partial<Record<Tab, { title: string; description: string }>> = {
   retur: { title: "Meja Retur", description: "Paket retur yang kembali ke gerai: terima, kirim kode ambil, lalu serahkan ke pengirim." },
   kendala: { title: "Kendala & Klaim", description: "Paket hilang, rusak, atau tertahan — pantau batas waktu klaim per ekspedisi." },
 }
-const MODE: Record<string, string> = { none: "Non-COD", buyer_bears_fee: "COD", sender_bears_fee: "COD", cod_all_in: "COD", dfod: "COD Ongkir" }
-const METHOD: Record<string, string> = { qris: "QRIS", tunai: "Tunai", transfer: "Transfer", deposit: "Deposit" }
+/** One CSV stops here (`CSV_MAX_ROWS` in the listing module); the page says so before the download. */
+const CSV_MAX_ROWS = 5000
 const time = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 const newKey = () => crypto.randomUUID().replace(/-/g, "")
 
-type Search = { tab?: Tab; q?: string; periode?: string; dari?: string; sampai?: string; kurir?: string; cetak?: string; macet?: number | string; page?: number | string; lihat?: string }
+type Search = { tab?: Tab; q?: string; periode?: string; dari?: string; sampai?: string; kurir?: string; cetak?: string; macet?: number | string; terbit?: number | string; page?: number | string; lihat?: string }
 
 // DEC-276 (visual 11 §4, TASK-752): the side panel is its own chunk, fetched on the first open.
 const LazyPeek = lazy(() => import("../peek").then((m) => ({ default: m.KirimanPeek })))
@@ -95,12 +102,13 @@ const subscribeWide = (f: () => void) => {
 const useWide = () => useSyncExternalStore(subscribeWide, () => window.matchMedia(WIDE).matches, () => false)
 // Cetak Massal prints only issued INVs with a resi, at most 50 at once (`/print/list`, MAX in cetak-massal/page.tsx).
 const MAX_PILIH = 50
+const isBooking = (r: Row) => r.booking_expires_at != null
 const printable = (r: Row) => r.dispatch_state === "issued" && !!r.awb_number
 // The same INVs `POST /shipments/:slug/payment` accepts: none that is cancelled, whose
 // cancel is not settled, or that the courier refused.
 /** Paid at the counter while the INV is still a draft (spec 04 §3.1). */
 const unissued = (r: Row) => r.dispatch_state === "draft" && r.counter_payment_status === "paid"
-const payable = (r: Row) => r.counter_payment_status === "unpaid" && !["cancelled", "cancel_in_flight", "cancel_unknown"].includes(r.dispatch_state) && !r.courier_refused
+const payable = (r: Row) => !isBooking(r) && r.counter_payment_status === "unpaid" && !["cancelled", "cancel_in_flight", "cancel_unknown"].includes(r.dispatch_state) && !r.courier_refused
 // `Arti status`: every label the Status pill of this list can show (`statusLabel(issued ? status : dispatch_state)`),
 // in list order. Each sentence says what the status means here and nothing about Mengantar beyond that.
 const ARTI_STATUS: Array<[string, string]> = [
@@ -176,9 +184,11 @@ export function KirimanPage() {
   const peekReturn = useRef<string | null>(null)
   const tableRef = useRef<HTMLDivElement>(null)
   const macet = STUCK.some((o) => o.value && o.value === String(search.macet ?? "")) ? String(search.macet) : ""
+  // `?terbit=1` (the Beranda figures): the INVs those figures count, on their issue time.
+  const terbit = String(search.terbit ?? "") === "1"
   const rawPage = Number(search.page)
   const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1
-  const filterQs = useMemo(() => new URLSearchParams({ tab, ...(search.q ? { q: search.q } : {}), ...(search.cetak ? { cetak: search.cetak } : {}), ...(macet ? { macet } : {}), ...(search.kurir ? { kurir: search.kurir } : {}), ...(asked ? paramsOf(period) : {}) }).toString(), [tab, search.q, search.cetak, macet, search.kurir, asked, period])
+  const filterQs = useMemo(() => new URLSearchParams({ tab, ...(search.q ? { q: search.q } : {}), ...(search.cetak ? { cetak: search.cetak } : {}), ...(macet ? { macet } : {}), ...(terbit ? { terbit: "1" } : {}), ...(search.kurir ? { kurir: search.kurir } : {}), ...(asked ? paramsOf(period) : {}) }).toString(), [tab, search.q, search.cetak, macet, terbit, search.kurir, asked, period])
   const qs = useMemo(() => `${filterQs}&page=${page}&limit=${DEFAULT_PAGE_SIZE}`, [filterQs, page])
   // Only the latest request may paint: an earlier (e.g. unfiltered) response that resolves after a search must not
   // overwrite the filtered list.
@@ -316,7 +326,7 @@ export function KirimanPage() {
   }
   const rows = data?.items ?? []
   const exportHref = `/api/app/shipments-export.csv?${filterQs}`
-  const filtered = !!(search.q || search.cetak || macet || search.kurir || asked)
+  const filtered = !!(search.q || search.cetak || macet || terbit || search.kurir || asked)
   // The widest range the period filter accepts (MAX_SPAN_DAYS), offered when nothing matches a narrower one.
   const widest = { dari: wibDay(mountedAt - (MAX_SPAN_DAYS - 1) * 86_400_000), sampai: wibDay(mountedAt) }
   if (station) {
@@ -398,6 +408,14 @@ export function KirimanPage() {
           </SelectContent>
         </Select>
       </div>
+      {terbit ? (
+        <Button variant="outline" className="w-fit" aria-label="Hapus filter: Resi terbit pada periode ini" onClick={() => go({ terbit: undefined })}>
+          Resi terbit pada periode ini <XIcon aria-hidden data-icon="inline-end" />
+        </Button>
+      ) : null}
+      {owner && data && (data.total ?? 0) > CSV_MAX_ROWS ? (
+        <CalloutAlert title="CSV akan terpotong">Daftar ini berisi {data.total.toLocaleString("id-ID")} kiriman, sedangkan satu CSV memuat {CSV_MAX_ROWS.toLocaleString("id-ID")} kiriman terbaru. Pilih periode yang lebih pendek agar semua kiriman ikut.</CalloutAlert>
+      ) : null}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`text-base md:text-sm font-medium ${msg.tone === "danger" ? "text-danger" : "text-safe"}`}>{msg.text}</p> : null}
       {error ? <ErrorState message={error} onRetry={load} /> : !data ? <LoadingState label="Memuat kiriman" rows={5} /> : rows.length === 0 ? (
         filtered ? (
@@ -408,7 +426,7 @@ export function KirimanPage() {
             action={
               <span className="flex flex-wrap justify-center gap-2">
                 {!allTime && period.from > widest.dari ? <Button variant="outline" onClick={() => go({ periode: undefined, ...widest })}>Cari di {MAX_SPAN_DAYS} hari terakhir</Button> : null}
-                <Button variant="outline" onClick={() => { setQ(""); go({ q: undefined, cetak: undefined, macet: undefined, kurir: undefined, periode: undefined, dari: undefined, sampai: undefined }) }}>Hapus Filter</Button>
+                <Button variant="outline" onClick={() => { setQ(""); go({ q: undefined, cetak: undefined, macet: undefined, terbit: undefined, kurir: undefined, periode: undefined, dari: undefined, sampai: undefined }) }}>Hapus Filter</Button>
               </span>
             }
           />
@@ -437,26 +455,36 @@ export function KirimanPage() {
             }
             columns={[
               { key: "pilih", header: <span className="sr-only">Pilih untuk cetak</span>, className: "w-10 pr-0", cell: (r) => (printable(r) ? <RowCheck r={r} checked={sel.includes(r.slug)} onChange={toggleRow} shiftRef={shiftHeld} /> : null) },
-              { key: "inv", header: "INV", cell: (r) => <><Link to="/kiriman/$slug" params={{ slug: r.slug }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* 768–1023 px: the Kurir & resi column is hidden, so courier and AWB stay here. */}<span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground tabular-nums md:max-lg:block">{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
-              { key: "kurir", header: "Kurir & resi", wide: true, cell: (r) => <>{courierLabel(r.courier_code)}<span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
+              { key: "inv", header: "INV", cell: (r) => isBooking(r) ? <><span className="font-medium tabular-nums">INV {r.slug.toUpperCase()}</span><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span><span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground md:max-lg:block"><BookingParties r={r} /> · {kg(r)}</span></> : <><Link to="/kiriman/$slug" params={{ slug: r.slug }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">INV {r.slug.toUpperCase()}</Link><span className="block text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>{/* 768–1023 px: the Kurir & resi column is hidden, so courier and AWB stay here. */}<span className="hidden max-w-36 text-xs whitespace-normal text-muted-foreground tabular-nums md:max-lg:block">{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
+              { key: "kurir", header: "Kurir & resi", wide: true, cell: (r) => isBooking(r) ? <>Belum dipilih<span className="block text-xs text-muted-foreground tabular-nums">Berat {kg(r)}</span></> : <>{courierLabel(r.courier_code)}<span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}{r.print_count ? ` · ${r.print_count}× cetak` : ""}</span></> },
               { key: "pihak", header: "Pengirim → Penerima", wide: true, wrap: true, cell: (r) => <>{r.sender_brand ?? r.sender ?? "—"}<span className="block text-xs text-muted-foreground">→ {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</span></> },
-              { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => <>{rp(r.counter_due_idr)}<span className="block text-xs text-muted-foreground">{MODE[r.cod_fee_mode] ?? r.cod_fee_mode}{r.cod_collection_total_idr ? ` ${rp(r.cod_collection_total_idr)}` : ""}</span>{owner && r.estimated_margin_idr != null ? <span className="block text-xs text-muted-foreground">laba {rp(r.estimated_margin_idr)}</span> : null}</> },
-              { key: "bayar", header: "Pembayaran", cell: (r) => (
+              { key: "tagihan", header: "Tagihan", align: "right", cell: (r) => isBooking(r) ? "—" : <>{rp(r.counter_due_idr)}<span className="block text-xs text-muted-foreground">{MODE[r.cod_fee_mode] ?? r.cod_fee_mode}{r.cod_collection_total_idr ? ` ${rp(r.cod_collection_total_idr)}` : ""}</span>{owner && r.is_issued && r.estimated_margin_idr != null ? <span className="block text-xs text-muted-foreground">laba {rp(r.estimated_margin_idr)}</span> : null}</> },
+              { key: "bayar", header: "Pembayaran", cell: (r) => isBooking(r) ? <ProcessBooking r={r} size="sm" /> : (
                 <span className="flex flex-col items-start gap-1.5">
                   <Payment r={r} />
                   {payable(r) ? <Button variant="outline" size="sm" onClick={() => openPayDialog(r)}>Tandai Lunas</Button> : null}
                 </span>
               ) },
-              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, cell: (r) => <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
+              { key: "status", header: <span className="inline-flex items-center gap-1">Status <ArtiStatus trigger="icon" /></span>, cell: (r) => isBooking(r) ? <BookingStatus r={r} /> : <span className="flex flex-col items-start gap-1"><ListStatus dispatchState={r.dispatch_state} status={r.status} /><PickupFailedChip at={r.pickup_failed_at} />{unissued(r) ? <span className="block text-xs text-warn">Sudah dibayar, resi belum terbit</span> : null}</span> },
               // Pinned to the card's right edge, so the panel button stays in view when the table is wider than the card.
-              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", wide: true, className: "sticky right-0 bg-white px-1 [tr:hover_&]:bg-slate-50", cell: (r) => (
+              { key: "aksi", header: <span className="sr-only">Aksi</span>, align: "right", wide: true, className: "sticky right-0 bg-white px-1 [tr:hover_&]:bg-slate-50", cell: (r) => isBooking(r) ? null : (
                 // ≥ 1024 px: the row's keyboard entry to the side panel (Enter), and where focus returns when it closes.
                 <Button variant="ghost" size="icon-sm" data-peek={r.slug} aria-label={`Lihat ringkasan INV ${r.slug.toUpperCase()}`} onClick={() => openPeek(r.slug)}>
                   <ArrowUpRightIcon aria-hidden />
                 </Button>
               ) },
             ]}
-            mobile={(r) => (
+            mobile={(r) => isBooking(r) ? (
+              <div className="flex flex-col gap-1.5 text-base md:text-sm">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="font-medium tabular-nums">INV {r.slug.toUpperCase()}</span>
+                  <span className="text-xs text-muted-foreground tabular-nums">{time(r.created_at)}</span>
+                </div>
+                <p><BookingParties r={r} /></p>
+                <p className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">Berat {kg(r)} <BookingStatus r={r} /></p>
+                <ProcessBooking r={r} />
+              </div>
+            ) : (
               // The whole card opens the shipment (stretched link, DEC-260); `Tandai Lunas` sits above it.
               // `-mx-4 -my-3 px-4 py-3` reaches over the row's own padding, so the edges are part of the target too.
               <div className="relative -mx-4 -my-3 flex flex-col gap-1.5 px-4 py-3 text-base md:text-sm">
@@ -540,6 +568,15 @@ export function ListStatus({ dispatchState, status }: { dispatchState: string; s
   return <StatusBadge tone={shipmentColour(dispatchState, status)}>{statusLabel(dispatchState === "issued" ? status : dispatchState)}</StatusBadge>
 }
 
+const kg = (r: Row) => `${((r.booking_weight_gram ?? 0) / 1000).toLocaleString("id-ID")} kg`
+const BookingParties = ({ r }: { r: Row }) => <>{r.sender_brand ?? r.sender ?? "—"} → {r.recipient ?? "—"}{r.recipient_area ? ` (${r.recipient_area.split(",")[0]})` : ""}</>
+const BookingStatus = ({ r }: { r: Row }) =>
+  r.booking_claimed_at ? <StatusBadge tone="muted">Sudah dibuka di loket</StatusBadge> : <StatusBadge tone="warn">Berlaku sampai {time(r.booking_expires_at!)}</StatusBadge>
+/** Opens the pre-booking in Kiriman Satuan, as scanning its QR does. */
+const ProcessBooking = ({ r, size }: { r: Row; size?: "sm" }) => (
+  <LinkButton variant="outline" size={size} className="w-fit" to="/kasir" search={{ qr: r.slug } as never} aria-label={`Proses di Loket INV ${r.slug.toUpperCase()}`}>Proses di Loket</LinkButton>
+)
+
 const PickupFailedChip = ({ at }: { at: number | null | undefined }) => (at ? <StatusBadge tone="warn">Penjemputan gagal · {time(at)}</StatusBadge> : null)
 
 /** One row's print checkbox; Shift held on the press selects the range from the last toggled row (desktop). */
@@ -592,9 +629,8 @@ export function Payment({ r }: { r: Pick<Row, "counter_payment_status" | "counte
     const m = r.counter_payment_method ? METHOD[r.counter_payment_method] ?? r.counter_payment_method : null
     return <StatusBadge tone="safe">{m ? `Lunas · ${m}` : "Lunas"}</StatusBadge>
   }
-  if (r.counter_payment_status === "unpaid") return <StatusBadge tone="warn">Belum dibayar</StatusBadge>
-  if (r.counter_payment_status === "voided") return <StatusBadge tone="muted">Dibatalkan</StatusBadge>
-  return <StatusBadge tone="muted">Tanpa tagihan</StatusBadge>
+  if (r.counter_payment_status === "unpaid") return <StatusBadge tone="warn">{PAYMENT_LABEL.unpaid}</StatusBadge>
+  return <StatusBadge tone="muted">{PAYMENT_LABEL[r.counter_payment_status] ?? PAYMENT_LABEL.not_required}</StatusBadge>
 }
 
 /** DEC-278: a tab count is amber or red when that tab is work waiting (Belum Dibayar, Menunggu Saldo), blue when active. */

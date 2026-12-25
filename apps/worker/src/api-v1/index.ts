@@ -588,8 +588,9 @@ export const ROUTES: Route[] = [
       const now = Date.now()
       const r = await vaultFor(c.env, c.key.tenantId).shipmentList(c.key.tenantId, { tab: (c.query.get("tab") as "semua") ?? "semua", q: c.query.get("q") ?? "", awb: c.query.get("awb"), fromMs: now - 180 * 86_400_000, toMs: now + 60_000, defaultPeriod: true, courier: null, printed: "semua", cursor: c.query.get("cursor"), limit: Number(c.query.get("limit") ?? 50) })
       if (!r.ok) return vaultErr(r)
-      // `courier_refused` and `pickup_failed_at` only steer the outlet app's list; they are not part of this contract.
-      return ok(project(c.key, { items: r.value.items.map(({ courier_refused: _, pickup_failed_at: __, ...row }) => row), next_cursor: r.value.nextCursor }))
+      // These fields only steer the outlet app's list; they are not part of this contract.
+      const items = r.value.items.map(({ courier_refused: _, pickup_failed_at: _p, is_issued: _i, booking_expires_at: _e, booking_claimed_at: _c, booking_weight_gram: _w, ...row }) => row)
+      return ok(project(c.key, { items, next_cursor: r.value.nextCursor }))
     },
   },
   {

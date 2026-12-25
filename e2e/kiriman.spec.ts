@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
+import { APP, lastMail, PORT, stubWorkspace, uniqueEmail } from "./helpers"
 import type { Page } from "@playwright/test"
 
 // DEC-265 (TASK-737): the movement filter is the shadcn Select on every width.
@@ -262,4 +262,72 @@ test("Detail Kiriman: dibatalkan ekspedisi, langkah berikutnya jelas dan label t
   await expect(page.getByText(/^Diterima .* WIB · Kondisi Baik$/)).toBeVisible()
   await expect(page.getByText(/^Ekspedisi membatalkan kiriman ini/)).toHaveCount(0)
   await onlyVoid()
+})
+
+// PRD-02: a pre-booking made on the mini-site is visible to the gerai before its QR is scanned.
+test("Kiriman: Draf QR berisi pemesanan pelanggan dan membukanya di loket", async ({ page, context, request }, info) => {
+  const email = uniqueEmail("e2e-drafqr")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Draf", password: "drafqr-e2e-kuat-1" } })
+  const gerai = `q${Date.now().toString(36)}`
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: gerai, name: "Gerai Draf", connect: true } })).status()).toBe(201)
+  const form = { cod: "0", senderName: "Ibu Siti Nisa", senderPhone: "081234567890", senderStore: "Toko Contoh Nisa", recipientName: "Rina Kartika", recipientPhone: "085799998821", recipientId: "5fc64714f8f44b34aa4cdd60", recipientLabel: "Tebet Barat, Tebet, Jakarta Selatan, DKI Jakarta", recipientStreet: "Jl. Contoh Barat No. 14", content: "Pakaian", weight: "1200", "cf-turnstile-response": "ok" }
+  const site = `http://${gerai}.geraimitra.localhost:${PORT}`
+  const booked = await request.post(`${site}/kirim`, { headers: { origin: site }, form, maxRedirects: 0 })
+  expect(booked.status()).toBe(303)
+  const slug = /([a-z0-9]{7})$/.exec(booked.headers().location!)![1]!
+  const inv = `INV ${slug.toUpperCase()}`
+
+  await page.goto(`${APP}/kiriman`)
+  await expect(page.getByRole("link", { name: /^Semua\s*0$/ })).toBeVisible()
+  await page.getByRole("link", { name: /^Draf QR\s*1$/ }).click()
+  const list = page.getByRole("region", { name: "Daftar kiriman" })
+  const see = (t: string | RegExp) => list.getByText(t).filter({ visible: true }).first()
+  await expect(see(inv)).toBeVisible()
+  await expect(see(/Toko Contoh Nisa/)).toBeVisible()
+  await expect(see(/Rina Kartika \(Tebet Barat\)/)).toBeVisible()
+  await expect(see(/1,2 kg/)).toBeVisible()
+  await expect(see(/^Berlaku sampai \d+ \S+, \d{2}\.\d{2}$/)).toBeVisible()
+  await expect(list.getByRole("button", { name: "Tandai Lunas" })).toHaveCount(0)
+  // No INV page exists yet, so the number is not a link.
+  await expect(list.getByRole("link", { name: inv, exact: true })).toHaveCount(0)
+  const open = list.getByRole("link", { name: `Proses di Loket ${inv}` })
+  expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(page.viewportSize()!.width < 768 ? 44 : 32)
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true)
+  await open.evaluate((e) => e.scrollIntoView({ block: "center" }))
+  await page.screenshot({ path: info.outputPath("draf-qr.png") })
+
+  await open.click()
+  await expect(page.getByText(`Kiriman dari rumah ${inv}`)).toBeVisible()
+  await expect(page.getByText("Rina Kartika").first()).toBeVisible()
+  // Left without saving: it stays in the list, marked, and opens again.
+  await page.goto(`${APP}/kiriman?tab=draf-qr`)
+  await expect(see("Sudah dibuka di loket")).toBeVisible()
+  await list.getByRole("link", { name: `Proses di Loket ${inv}` }).click()
+  await expect(page.getByText(`Kiriman dari rumah ${inv}`)).toBeVisible()
+})
+
+// MONEY-08, MONEY-11: the profit line is for issued INVs only, and the page says when one CSV cannot hold the list.
+test("Kiriman: laba hanya pada INV terbit dan peringatan CSV terpotong", async ({ page }, info) => {
+  await stubWorkspace(page, "gerai_admin")
+  const row = { created_at: Date.now(), courier_code: "JT", service_code: "JT", awb_number: null, print_count: 0, sender: "Ibu Siti", sender_brand: null, recipient: "Rina Kartika", recipient_area: "Tebet", cod_fee_mode: "none", counter_due_idr: 15500, cod_collection_total_idr: 0, counter_payment_status: "voided", counter_payment_method: null, courier_refused: 0, estimated_margin_idr: 5500 }
+  let total = 5000
+  await page.route("**/api/app/shipments?*", (r) =>
+    r.fulfill({ json: { ok: true, data: { items: [{ ...row, slug: "aaaaaa2", status: "ready_for_pickup", dispatch_state: "issued", is_issued: 1 }, { ...row, slug: "aaaaaa3", status: "cancelled", dispatch_state: "cancelled", is_issued: 0 }], counts: { semua: total }, total, page: 1, pageSize: 20, totalPages: 250, nextCursor: null } } }),
+  )
+  await page.goto(`${APP}/kiriman`)
+  await expect(page.getByText("INV AAAAAA3").filter({ visible: true }).first()).toBeVisible()
+  if (page.viewportSize()!.width >= 768) {
+    await expect(page.getByRole("row").filter({ hasText: "INV AAAAAA2" })).toContainText(/laba Rp\s?5\.500/)
+    await expect(page.getByRole("row").filter({ hasText: "INV AAAAAA3" })).not.toContainText("laba")
+  }
+  await expect(page.getByText("CSV akan terpotong")).toHaveCount(0)
+  total = 5001
+  await page.reload()
+  await expect(page.getByText("CSV akan terpotong")).toBeVisible()
+  await expect(page.getByText(/Daftar ini berisi 5\.001 kiriman/)).toBeVisible()
+  await page.screenshot({ path: info.outputPath("csv-terpotong.png") })
 })

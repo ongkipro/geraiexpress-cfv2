@@ -127,6 +127,16 @@ export function readDraft(sql: SqlStorage, slug: string): DraftRow | null {
   return sql.exec<DraftRow>("SELECT * FROM minisite_drafts WHERE slug = ?", slug).toArray()[0] ?? null
 }
 
+/** A pre-booking the counter opened but never saved stays in `Draf QR` this long, so the list does not fill up. */
+const CLAIMED_SHOWN_MS = 7 * 86_400_000
+/**
+ * `Draf QR` (alias `d`): pre-bookings that have no INV row yet and can still be opened at the counter — not opened and
+ * not expired, or opened less than 7 days ago. Once the counter saves the parties the INV row takes their place.
+ */
+export const openDraftWhere = (now: number) =>
+  `(CASE WHEN d.claimed_at IS NULL THEN d.expires_at >= ${Math.trunc(now)} ELSE d.claimed_at > ${Math.trunc(now) - CLAIMED_SHOWN_MS} END)
+   AND NOT EXISTS (SELECT 1 FROM shipments x WHERE x.slug = d.slug)`
+
 /** Daily cleanup: unclaimed drafts past 48 h are removed (their slugs stay reserved, never reused). */
 export function purgeDrafts(sql: SqlStorage, now: number): number {
   return sql.exec("DELETE FROM minisite_drafts WHERE claimed_at IS NULL AND expires_at < ? RETURNING slug", now).toArray().length

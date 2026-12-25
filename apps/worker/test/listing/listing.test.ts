@@ -150,13 +150,14 @@ describe("Kiriman list", () => {
     expect(res2.headers.get("content-type")).toContain("text/csv")
     const csv = (await res2.text()).replace(/^\uFEFF/, "")
     const lines = csv.trim().split("\r\n")
-    expect(lines[0]).toBe("INV,Dibuat (WIB),Kurir,Layanan,Resi,Pengirim,Penerima,Kecamatan,Mode COD,Tagihan Loket,Total COD,Pembayaran,Cara Bayar,Status,Biaya Gerai,Estimasi Laba")
+    expect(lines[0]).toBe("INV,Dibuat (WIB),Terbit (WIB),Kurir,Layanan,Resi,Pengirim,Penerima,Kecamatan,Mode COD,Tagihan Loket,Total COD,Pembayaran,Cara Bayar,Status,Biaya Gerai,Estimasi Laba")
     const cells = lines[1]!.split(",")
     expect(cells[0]).toBe(`INV ${slugs[0]!.toUpperCase()}`)
     expect(cells[1]).toBe("2026-11-14 10:00")
-    expect(cells[2]).toBe("JT")
+    expect(cells[3]).toBe("JT")
+    expect(res2.headers.get("content-disposition")).toBe(`attachment; filename="kiriman-listcsv-2026-11-14-2026-11-14.csv"`)
     expect(lines[1]).toContain(`"'=HYPERLINK(""x"")"`)
-    expect(cells.slice(-5, -2)).toEqual(["paid", "qris", "ready_for_pickup"])
+    expect(cells.slice(-5, -2)).toEqual(["Lunas", "QRIS", "Siap dijemput"])
     expect(Number(cells.at(-1))).toBeGreaterThan(0)
   })
 
@@ -213,4 +214,103 @@ describe("Kiriman list", () => {
       expect(exportCsv(sql, q, T - 1).rows).toBe(0)
     })
   })
+
+  const WIB_DAY = (ms: number) => new Date(ms + 7 * 3600_000).toISOString().slice(0, 10)
+  const WIB_MIDNIGHT = () => Date.UTC(...(WIB_DAY(Date.now()).split("-").map(Number).map((n, i) => (i === 1 ? n - 1 : n)) as [number, number, number])) - 7 * 3600_000
+  const set = (t: Awaited<ReturnType<typeof checkoutGerai>>, sql: string, ...p: SqlStorageValue[]) => runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec(sql, ...p))
+  const slugsOf = (l: List) => l.items.map((r) => r.slug).sort()
+
+  it("MONEY-04: ?terbit=1 lists exactly the INVs the Beranda figures count, on issue time; without it nothing changes", async () => {
+    const t = await checkoutGerai("listterbit")
+    const midnight = WIB_MIDNIGHT()
+    const [a, cancelled, lastNight, onTheDot, before] = [await issued(t, true), await issued(t, false), await issued(t, false), await issued(t, false), await issued(t, false)]
+    await set(t, "UPDATE shipments SET dispatch_state = 'cancelled', status = 'cancelled' WHERE slug = ?", cancelled)
+    await set(t, "UPDATE shipments SET created_at = ? WHERE slug = ?", midnight - 60_000, lastNight)
+    // Exactly 00.00 WIB is today; one millisecond earlier is yesterday, though the INV was made today.
+    await set(t, "UPDATE shipments SET issued_at = ? WHERE slug = ?", midnight, onTheDot)
+    await set(t, "UPDATE shipments SET issued_at = ? WHERE slug = ?", midnight - 1, before)
+    const kpi = ((await (await appGet("/dashboard?periode=hari-ini", t.cookie)).json()) as { data: { data: { kpi: { shipments: number; unpaidCount: number } } } }).data.data.kpi
+    expect(kpi).toMatchObject({ shipments: 3, unpaidCount: 2 })
+    const all = (await list(t.cookie, "?terbit=1&periode=hari-ini")) as List & { total: number }
+    expect(slugsOf(all)).toEqual([a, lastNight, onTheDot].sort())
+    expect(all.total).toBe(kpi.shipments)
+    expect(all.counts).toMatchObject({ semua: 3, "belum-dibayar": 2 })
+    const unpaid = (await list(t.cookie, "?tab=belum-dibayar&terbit=1&periode=hari-ini")) as List & { total: number }
+    expect(slugsOf(unpaid)).toEqual([lastNight, onTheDot].sort())
+    expect(unpaid.total).toBe(kpi.unpaidCount)
+    // The CSV of that list holds the same INVs.
+    expect((await appGet("/shipments-export.csv?terbit=1&periode=hari-ini", t.cookie)).headers.get("x-rows")).toBe("3")
+    // Without the parameter: created today, cancelled included, last night's left out.
+    expect(slugsOf(await list(t.cookie, "?periode=hari-ini"))).toEqual([a, cancelled, onTheDot, before].sort())
+  })
+
+  it("MONEY-08: the CSV profit adds up to Keuangan; a cancelled or never-issued INV has empty cells, never 0", async () => {
+    const t = await checkoutGerai("listlaba")
+    await issued(t, true)
+    await issued(t, false)
+    await issued(t, true)
+    const cancelled = await issued(t, false)
+    const failed = await readyInv(t)
+    await set(t, "UPDATE shipments SET dispatch_state = 'cancelled', status = 'cancelled' WHERE slug = ?", cancelled)
+    await set(t, "UPDATE shipments SET dispatch_state = 'failed' WHERE slug = ?", failed)
+    const finance = ((await (await appGet("/finance?periode=30d", t.cookie)).json()) as { data: { summary: { estimated_margin_idr: number } } }).data.summary.estimated_margin_idr
+    const [head, ...rows] = (await (await appGet("/shipments-export.csv?periode=30d", t.cookie)).text()).replace(/^\uFEFF/, "").trim().split("\r\n").map((l) => l.split(","))
+    const at = (r: string[], h: string) => r[head!.indexOf(h)]!
+    expect(rows).toHaveLength(5)
+    expect(finance).toBeGreaterThan(0)
+    expect(rows.reduce((sum, r) => sum + Number(at(r, "Estimasi Laba")), 0)).toBe(finance)
+    const row = (slug: string) => rows.find((r) => at(r, "INV") === `INV ${slug.toUpperCase()}`)!
+    expect([at(row(cancelled), "Biaya Gerai"), at(row(cancelled), "Estimasi Laba"), at(row(cancelled), "Tagihan Loket"), at(row(cancelled), "Status")]).toEqual(["", "", "", "Dibatalkan"])
+    expect([at(row(failed), "Biaya Gerai"), at(row(failed), "Estimasi Laba"), at(row(failed), "Terbit (WIB)"), at(row(failed), "Status")]).toEqual(["", "", "", "Gagal diterbitkan"])
+    expect(Number(at(row(failed), "Tagihan Loket"))).toBeGreaterThan(0)
+    // The list marks the same INVs, so the screen shows a profit for those only.
+    const marks = (await list(t.cookie)).items as Array<Row & { is_issued: number }>
+    expect(marks.filter((r) => !r.is_issued).map((r) => r.slug).sort()).toEqual([cancelled, failed].sort())
+  })
+
+  it("MONEY-11: every known code is an Indonesian word in the CSV and an unknown one is never shown raw", async () => {
+    const t = await checkoutGerai("listkata")
+    const s = await issued(t, true)
+    const cols = async () => {
+      const [head, row] = (await (await appGet("/shipments-export.csv", t.cookie)).text()).trim().split("\r\n").map((l) => l.split(","))
+      return ["Mode COD", "Pembayaran", "Cara Bayar", "Status"].map((h) => row![head!.indexOf(h)]!)
+    }
+    const known: Record<string, string[]> = {
+      cod_fee_mode: ["none", "buyer_bears_fee", "sender_bears_fee", "cod_all_in", "dfod"],
+      counter_payment_method: ["qris", "tunai", "transfer", "deposit"],
+      counter_payment_status: ["unpaid", "not_required", "voided", "paid"],
+      status: ["ready_for_pickup", "handed_to_courier", "in_transit", "undelivery_hold", "delivered", "rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender", "cancelled", "lost"],
+      dispatch_state: ["issuing_in_flight", "reconciliation_needed", "provider_unpaid_hold", "failed", "cancel_in_flight", "cancel_unknown", "cancelled"],
+    }
+    for (const [column, codes] of Object.entries(known))
+      for (const code of codes) {
+        await set(t, `UPDATE shipments SET ${column} = ? WHERE slug = ?`, code, s)
+        for (const c of await cols()) {
+          expect(c, code).not.toMatch(/^[a-z_]+$/)
+          expect(c, code).not.toBe("Status lain")
+        }
+      }
+    await set(t, "UPDATE shipments SET dispatch_state = 'issued', status = 'provider_returned', cod_fee_mode = 'kode_baru', counter_payment_method = 'qris', counter_payment_status = 'paid' WHERE slug = ?", s)
+    expect(await cols()).toEqual(["Status lain", "Lunas", "QRIS", "Retur sudah diantar kembali"])
+  })
+
+  it("MONEY-11: 5.001 INVs give 5.000 rows and a file name that says it was cut", async () => {
+    const t = await checkoutGerai("listpotong")
+    const s = await issued(t, true)
+    const rows = async (qs = "") => {
+      const r = await appGet(`/shipments-export.csv${qs}`, t.cookie)
+      return [r.headers.get("x-rows"), r.headers.get("x-truncated"), /filename="([^"]+)"/.exec(r.headers.get("content-disposition")!)![1]]
+    }
+    await runInDurableObject(t.vault, (_i, st) => {
+      const cols = st.storage.sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('shipments')").toArray().map((c) => c.name)
+      const pick = cols.map((c) => (c === "slug" ? "printf('x%06d', n)" : ["awb_number", "mengantar_order_code", "mengantar_order_item_id", "payment_idempotency_key"].includes(c) ? "NULL" : `s.${c}`))
+      st.storage.sql.exec(`WITH RECURSIVE k(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM k WHERE n < 4999) INSERT INTO shipments (${cols.join(",")}) SELECT ${pick.join(",")} FROM k, shipments s WHERE s.slug = ?`, s)
+    })
+    const span = `${WIB_DAY(Date.now() - 29 * 86_400_000)}-${WIB_DAY(Date.now())}`
+    expect(await rows()).toEqual(["5000", "false", `kiriman-listpotong-${span}.csv`])
+    await issued(t, true)
+    expect(await rows()).toEqual(["5000", "true", `kiriman-listpotong-${span}-terpotong.csv`])
+    // Belum Dibayar without a period is every open INV: the name says so instead of dates.
+    expect((await rows("?tab=belum-dibayar"))[2]).toBe("kiriman-listpotong-semua-waktu.csv")
+  }, 60_000)
 })

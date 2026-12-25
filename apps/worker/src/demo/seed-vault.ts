@@ -974,7 +974,8 @@ export async function seedDemoVault(
      VALUES ('00000000-0000-4000-8000-000000000203', 4, '{}', 'Budi Contoh', '08xx-xxxx-9988', 'Jl. Belum Lengkap', 'Kecamatan tidak dikenal', NULL, NULL, NULL, 'Paket Skincare', 1000, 0, NULL, 0, NULL, 0, 0, NULL, 'SiCepat', 'needs_fix', '{"area":"Kecamatan tujuan belum ditemukan — pilih dari daftar."}')`,
   )
 
-  // 2 Active Mini-Site QR Pre-Booking Drafts (fills `Draf QR` tab on /kiriman + `minisite_drafts`).
+  // 2 Active Mini-Site QR Pre-Booking Drafts (`Draf QR` on /kiriman). As from the
+  // real form, they have no `shipments` row until the counter saves the parties.
   const qrDrafts = [
     { slug: demoSlug(80), senderName: "Rina Wulandari", senderPhone: "08xx-xxxx-1001", senderStore: "Butik Melati Bandung", recName: "Anisa Rahma", recPhone: "08xx-xxxx-2001", recArea: "5fc62f5df8f44b34aa4c0d8d", recLabel: "Tebet Barat, Tebet, Jakarta Selatan", recStreet: "Jl. Tebet Barat Dalam Contoh No. 12", content: "Blouse Katun Linen", weight: 1000, cod: 0, codGoods: 0, hoursAgo: 3 },
     { slug: demoSlug(81), senderName: "Dewi Lestari", senderPhone: "08xx-xxxx-1003", senderStore: "Skincare Cantik Alami", recName: "Maya Puspita", recPhone: "08xx-xxxx-2005", recArea: "5fc62f5df8f44b34aa4c0d91", recLabel: "BSD, Serpong, Kota Tangerang Selatan", recStreet: "Cluster Anggrek Contoh Blok B4 No. 9", content: "Serum Vitamin C + Toner", weight: 1000, cod: 1, codGoods: 185000, hoursAgo: 6 },
@@ -1001,18 +1002,6 @@ export async function seedDemoVault(
       d.codGoods,
       t,
       t + 48 * HOUR,
-    )
-    sql.exec(
-      `INSERT INTO shipments (tenant_id, slug, courier_code, status, index_version, created_at, updated_at, entry_channel, outlet_id, created_by_user_id, dispatch_state, cod_fee_mode, content_declaration_text, actual_weight_gram, billable_weight_gram, counter_due_idr, counter_payment_status)
-       VALUES (?1, ?2, 'JNE', 'draft', 1, ?3, ?3, 'minisite_qr', ?4, ?5, 'draft', ?6, ?7, ?8, ?8, 0, 'unpaid')`,
-      tenantId,
-      d.slug,
-      t,
-      outletId,
-      actorId,
-      d.cod ? "buyer_bears_fee" : "none",
-      d.content,
-      d.weight,
     )
   }
 

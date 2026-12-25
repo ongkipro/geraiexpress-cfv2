@@ -220,6 +220,10 @@ describe("Demo Account", () => {
     const AREA = "5fc62f5df8f44b34aa4c0d8c"
     const drafts = () => runInDurableObject(vaultFor(env, "demo-tenant-001"), (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM minisite_drafts").one().n)
     const before = await drafts()
+    // As in a real gerai, the seeded pre-bookings have no INV row and Draf QR lists them all the same.
+    const seeded = await vaultFor(env, "demo-tenant-001").shipmentList("demo-tenant-001", { tab: "draf-qr", q: "", fromMs: 0, toMs: Date.now() + 1, courier: null, printed: "semua", cursor: null, limit: 50 })
+    if (!seeded.ok) throw new Error("demo vault not ready")
+    expect(seeded.value.items.map((r) => r.booking_expires_at !== null)).toEqual([true, true])
     const booking = await mcp("create_public_prebooking_inv", { sender_name: "Contoh Pengirim", sender_phone: "081200000001", recipient_name: "Contoh Penerima", recipient_phone: "081200000002", recipient_area_id: AREA, recipient_street: "Jl. Contoh No. 1", content: "Baju", weight_gram: 1000 })
     expect(booking).toContain("DEMO_READ_ONLY")
     expect(await drafts()).toBe(before)
