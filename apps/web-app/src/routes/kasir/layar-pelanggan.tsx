@@ -42,7 +42,7 @@ function usePairedImage(path: string | null, gerai: string, kode: string): strin
           if (live) setImage({ path, src: (src = URL.createObjectURL(blob)) })
           return
         }
-        if (res.status < 500) return
+        if (res.status < 500 && res.status !== 429) return
       } catch {
         // No connection: tried again below.
       }
