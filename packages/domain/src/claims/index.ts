@@ -82,6 +82,8 @@ export interface ClaimLimit {
 
 export const HOLIDAY_NOTE = "Hari libur nasional belum dihitung. Tanyakan ke Live Chat Mengantar."
 const RETURN_NOTE = "Batas dihitung sejak retur dimulai, jadi bisa lebih panjang. Tanyakan ke Live Chat Mengantar."
+/** Without a published window nothing is ever late; the owner may give the claim up after this long without news. */
+const NO_WINDOW_DAYS = 30
 const NO_LIMIT: ClaimLimit = { at: null, refuseAt: null }
 
 /** `start` plus `hours`, where WIB days in `off` do not count. */
@@ -116,7 +118,7 @@ function outcome(courier: string, a: Anchors): { at: number; returned: boolean; 
 /** Filing deadline of one claim kind, and when the app may refuse it. */
 export function claimLimit(courier: string, kind: ClaimKind, a: Anchors): ClaimLimit {
   const w = CLAIM_WINDOWS[courier]?.[kind]
-  if (!w) return NO_LIMIT
+  if (!w) return { ...NO_LIMIT, ...(a.heardAt === null ? {} : { closeAt: addHours(a.heardAt, NO_WINDOW_DAYS * 24) }) }
   const note = w.note ? { note: w.note } : {}
   // Without its own event a window has no date and refuses nothing; the owner may give it up after a whole window without news.
   const longest = Math.max(w.hours, w.returnedHours ?? 0, w.refuseHours ?? 0)

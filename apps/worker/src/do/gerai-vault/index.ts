@@ -36,7 +36,7 @@ import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type Owner
 import { resolveCustom, resolvePreset, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
 import { DEFAULT_PACKING, maskNpwp, parseBusiness, parsePacking, parseProfile, parseReceipt } from "./settings"
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
-import { applyInvoice, FINAL_STATUSES, payClaimFromMirror, roundIdr, settleBalance } from "./finance"
+import { applyInvoice, claimRefund, FINAL_STATUSES, payClaimFromMirror, roundIdr, settleBalance } from "./finance"
 import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
@@ -3304,7 +3304,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // app stores no scale photo: a weight appeal goes through Mengantar Live Chat, spec 04 §3.3.)
         const keys = op.evidenceIds.filter((x) => /^[0-9a-f-]{36}$/.test(x)).map((x) => sql.exec<{ r2_key: string }>("SELECT r2_key FROM media_objects WHERE id = ? AND purpose IN ('claim','evidence','return_photo')", x).toArray()[0]?.r2_key).filter((k): k is string => !!k)
         const intakePhoto = sql.exec<{ photo_r2_key: string | null }>("SELECT photo_r2_key FROM return_intakes WHERE slug = ?", op.slug).toArray()[0]?.photo_r2_key
-        const r = openClaim(sql, tenantId, { slug: op.slug, kind: op.kind, note: op.note, evidence: [...(intakePhoto ? [intakePhoto] : []), ...keys], actorId: actor.userId }, now)
+        const r = openClaim(sql, tenantId, { slug: op.slug, kind: op.kind, note: op.note, evidence: [...(intakePhoto ? [intakePhoto] : []), ...keys], actorId: actor.userId, refunded: claimRefund(sql, op.slug) !== null }, now)
         if (!r.ok) return r
         payClaimFromMirror(sql, op.slug, now)
         this.followClaimTickets(tenantId, now) // the ticket may be older than the draft
@@ -3326,6 +3326,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         expireClaims(sql, now)
         const r = closeClaim(sql, tenantId, { slug: op.slug, kind: op.kind, actorId: actor.userId }, now)
         if (!r.ok) return r
+        payClaimFromMirror(sql, op.slug, now) // what Mengantar already refunded was not given up
         this.audit(tenantId, now, "user", actor.userId, "claim.close", { slug: op.slug, kind: r.value.kind })
         settleWaiting(sql, "claim_waiting")
         return { ok: true, value: { kind: "moved" } }
