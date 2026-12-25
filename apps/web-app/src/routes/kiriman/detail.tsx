@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { Link, useParams } from "@tanstack/react-router"
+import { mapMengantarCategory } from "@gx/domain/status"
 import { AlertTriangleIcon, ArrowLeftIcon, BanknoteIcon, CheckCircle2Icon, CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, HistoryIcon, MapPinIcon, MessageCircleIcon, PackageIcon, PackageOpenIcon, PrinterIcon, ReceiptIcon, ReceiptTextIcon, RefreshCwIcon, RotateCcwIcon, SendIcon, TruckIcon, UserIcon, UserPlusIcon } from "lucide-react"
 import { EventIcon, TIMELINE_ROW } from "../../components/admin/event-icon"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog"
@@ -1233,36 +1234,42 @@ function Fact({ caption, action, children }: { caption: string; action?: ReactNo
   )
 }
 
-/** The courier's proof links, read from Mengantar only when asked and kept nowhere (spec 05 §3). */
+type Proof = { kind: "photo" | "video"; url: string; status: string | null; date: number | null }
+/**
+ * The courier's proof links, read from Mengantar only when asked and kept nowhere (spec 05 §3). Each one names the event
+ * it belongs to: Mengantar can also send the photo of a failed delivery, which proves no receipt.
+ */
 function DeliveryProofs({ slug }: { slug: string }) {
-  const [state, setState] = useState<"idle" | "loading" | "failed" | Array<{ kind: "photo" | "video"; url: string; date: number | null }>>("idle")
+  const [state, setState] = useState<"idle" | "loading" | { error: string } | Proof[]>("idle")
   const load = async () => {
     setState("loading")
     try {
-      setState((await api<{ proofs: Array<{ kind: "photo" | "video"; url: string; date: number | null }> }>(`/shipments/${slug}/proof`, { body: {} })).proofs)
-    } catch {
-      setState("failed")
+      setState((await api<{ proofs: Proof[] }>(`/shipments/${slug}/proof`, { body: {} })).proofs)
+    } catch (e) {
+      setState({ error: e instanceof ApiError ? e.body.message : "Bukti belum bisa dimuat." })
     }
   }
-  const shown = Array.isArray(state)
+  const proofs = Array.isArray(state) ? state : null
+  const error = typeof state === "object" && "error" in state ? state.error : null
   return (
     <Fact
       caption="Bukti terima"
-      action={shown ? null : <Button type="button" variant="outline" size="sm" disabled={state === "loading"} onClick={load}>{state === "failed" ? "Coba Lagi" : "Lihat Bukti Terima"}</Button>}
+      action={proofs ? null : <Button type="button" variant="outline" size="sm" disabled={state === "loading"} onClick={load}>{error ? "Coba Lagi" : "Lihat Bukti Terima"}</Button>}
     >
       <div role="status">
-        {state === "idle" ? "Dari ekspedisi" : state === "loading" ? "Memuat bukti…" : state === "failed" ? <span className="text-danger">Bukti belum bisa dimuat.</span> : null}
-        {shown && !state.length ? "Bukti belum tersedia dari ekspedisi." : null}
-        {shown && state.length ? (
+        {state === "idle" ? "Dari ekspedisi" : state === "loading" ? "Memuat bukti…" : error ? <span className="text-danger">{error}</span> : null}
+        {proofs && !proofs.length ? "Bukti belum tersedia dari ekspedisi." : null}
+        {proofs?.length ? (
           <ul>
-            {state.map((p, i) => {
-              const n = state.slice(0, i + 1).filter((x) => x.kind === p.kind).length
+            {proofs.map((p, i) => {
+              const n = proofs.slice(0, i + 1).filter((x) => x.kind === p.kind).length
+              const about = [eventLabel(p.status, mapMengantarCategory(p.status)), p.date ? `${fmtWib(p.date)} WIB` : null].filter(Boolean).join(" · ")
               return (
                 <li key={p.url} className="flex flex-wrap items-center gap-x-2">
                   <a href={p.url} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center gap-1 text-primary underline-offset-4 hover:underline md:min-h-9">
                     {p.kind === "photo" ? "Foto" : "Video"} {n} <ExternalLinkIcon aria-hidden className="size-3.5" />
                   </a>
-                  {p.date ? <span className="text-sm font-normal text-muted-foreground tabular-nums md:text-xs">{fmtWib(p.date)} WIB</span> : null}
+                  {about ? <span className="text-sm font-normal text-muted-foreground tabular-nums md:text-xs">{about}</span> : null}
                 </li>
               )
             })}
