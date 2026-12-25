@@ -16,6 +16,7 @@ Mandate: Full UI/UX overhaul authorized under the integrator addendum (`panel2-a
 | **Draft DEC-UI-03** | Collapsed 74px tablet icon rail (`768–1023px`) hid `SidebarMenuSub` with no flyout, making child routes (`Paket Massal`, `Cek Resi`, `Pickup`, `Kendala`, `Retur`, `Mutasi`, `Laba`, `Tarif › Permintaan`, `Sistem › Log Audit`) unreachable from the sidebar. | When `state === "collapsed" && !isMobile && n.children?.length`, `NavItem` opens a right-side `DropdownMenu` submenu flyout on click (with active `bg-brand-tint text-primary`, badge count in label, and corner dot on the rail button). Mobile `SheetContent` uses `bg-sidebar` and caller's `navLabel` description. | `ui.md` U6; `volum-admin` `SidebarMenuCollapsedDropdown`; `before/tablet-rail-flyout-768.png`. |
 | **Draft DEC-UI-04** | Phone `Beranda` `Perlu dikerjakan` chip rendered `"Menunggu orang lain"`, clipping mid-word to `"Menung"` at `390px`. | Visually display `"Menunggu"` on phone chips with `<span className="sr-only"> orang lain</span>` and tightened `gap-1.5 px-3` spacing, keeping `"Mendesak"`, `"Hari ini"`, and `"Menunggu"` crisp inside `390px` while preserving full accessible name and `e2e/beranda.spec.ts` assertions. | `ui.md` U9; `before/beranda-owner-390.png`, `before/beranda-kasir-390.png`; `docs/visual/11` §8 wireframe. |
 | **Draft DEC-UI-05** | Irreversible security/money/custody actions (`Akun` session revoke, `Kiriman Detail` `Cairkan ke Pengirim`, `Pickup` handover complete, `Retur` handoff) fired in one click with no confirmation. | Gate irreversible security, money, and custody actions behind `AlertDialog` confirmations summarizing exact target/amount/method/override reason (matching WCAG 2.2 SC 3.3.4 and `CancelControls` already in `Kiriman Detail`). | `ui.md` U1, U20; `cod-3-cairkan.webp`; `pickup-2-pindai-serah.webp`; `retur-2-kode-ambil.webp`. |
+| **Draft DEC-UI-06** | Flush `DataTableShell` tables inside `SectionCard flush` used `px-3` (`12px`) edge cell padding while `CardHeader` uses `px-(--card-spacing)` (`20px` at `md+`), pulling first and last table columns `8px` outside the card title/action alignment at `768px` and `1280px`. | Export `bareEdgePadding(index, columns)` in `components/admin/data-table.tsx` so edge cells (`<TableHead>` / `<TableCell>`) match `20px` (`pl-5` / `pr-5`) at `md` and `lg`, handling `wide?: boolean` columns cleanly, and pad `bare` toolbars to `px-4 pt-3 md:px-5`. | Round 2a `before2a/manifest.json` (`-8px`/`-8px` across Beranda, Keuangan, Anggota, Kontak Detail) → `after2a/manifest.json` (`0px`). |
 
 *Known contract note:* `design/admin-contract.json` (unowned in Round 1) still carries older DEC-239 rules forbidding `32px`/`28px` tinted icon tiles, hero gradient on `390px`, and `>5` distinct accent fills. Those are intentional DEC-278 visual cues; update `design/admin-contract.json` in Round 3 if `DEC-278` remains owner-approved.
 
@@ -71,10 +72,23 @@ Commits on `task-1225-uiux`:
 
 ---
 
-## 4. Round 2 — Specification (After `git merge int-1225`, Code Untouched in Round 1)
+## 4. Round 2a — Completed on `task-1225-uiux2` (Owned Subset)
 
-**Scope:** `Kasir`, `Cek Ongkir`, `Cek Resi`, `Paket Massal`, `Kiriman` list & detail, `Pickup`, `Kendala`, `Retur`, `Kontak`, `Daftar`, plus unowned shared files `components/weight-input.tsx`, `components/area-picker.tsx`, `components/auth/auth-card.tsx`, and `print/drawer.tsx`.
-**Items covered:** `U1`, `U2`, `U3` (Kasir/PrintDrawer), `U4` (Kiriman/Kendala/Kontak), `U11`–`U16` (Kontak), `U18`, `U19` (unowned), `U20` (Cetak Massal & copy).
+Merged Round 1 baseline: `4880922` (`int-1225`).
+
+- **Flush tables (`components/admin/data-table.tsx`, `event-icon.test.ts`):** `bareEdgePadding(index, columns)` aligns edge columns of every flush `DataTableShell` with `CardHeader`'s `20px` inset at `768px` and `1280px` (across Round 1 `Beranda`, `Keuangan`, `Anggota` and Round 2a `Kontak`, `Shift`, `Riwayat Massal`), plus `bare` toolbar inset and 3 unit tests.
+- **Kontak (`routes/kontak/{shared,pengirim,penerima,detail}.tsx`):** `RiskChip` refactored onto `<StatusBadge>`; `Pengirim` uses `<TabStrip>` button mode + `<SectionCard icon={SendIcon} flush>` + `<ToggleRow>` + `<AnchorButton>` WA link + `text-safe`; `Penerima` uses `<SectionCard icon={MapPinIcon} flush>` + `break-words`; `detail.tsx` replaces raw `latest_event_category` leak with `eventLabel(...) ?? statusLabel(...)` on desktop & mobile, adds `HistoryIcon`, `<CourierLogo>`, `Buat Kiriman` empty CTA, `<AnchorButton>` WA links, and `<StatusBadge>` kind pills.
+- **Kasir owned (`routes/kasir/{cek-resi/page,shift,display-dialog,layar-pelanggan}.tsx`):** `cek-resi` explains min-4-char rule, uses `<FieldError>`, `<LoadingState rows={2} />`, actionable `<EmptyState>` (idle + `Cari Ulang`), `<SectionCard>` on foreign & found cards, `<StatusBadge>`, `font-mono break-all` AWB, `<ExternalLinkIcon>`, and `Detail` `<LinkButton>`; `shift` keeps `<PageTitle>` while loading, wraps `OpenForm` & `Tutup shift` in `<SectionCard>`, adds `"Sesuai laci"` quick-fill, renames `"Void tunai"` → `"Pembatalan tunai"`, and upgrades history to `<SectionCard flush>` + `<DataTableShell bare>` + `<StatusBadge>`; `display-dialog` (layout only) adopts `safe` tokens, always displays `"Layar Pelanggan"`, and replaces `h-auto p-0` `<LinkButton>` with `<Link>`; `layar-pelanggan` adopts `warn`/`safe`/`brand-tint` tokens and highlights `Total Bayar` with `text-primary`.
+- **Kiriman owned (`routes/kiriman/{cetak-massal/page,massal/history}.tsx`):** `cetak-massal` adopts `<TabStrip>` button mode, `<SectionCard icon={PrinterIcon} inlineAction flush>`, `<CourierLogo>`, `min-w-0` + `break-all` AWB, actionable empty states (`Hapus Filter`, `Buka Daftar Kiriman`, `Buat Kiriman`), `role="alert"` on danger, and iOS `safe-area-inset-bottom`; `massal/history` keeps `<PageTitle>` while loading, adopts `<LinkButton>`, `<SectionCard icon={LayersIcon} flush>`, `<DataTableShell bare>`, mobile cards, and actionable `<EmptyState>`.
+
+*Missing server data noted (server untouched):* `GET /shifts` returns `cashier_user_id` without display name for owner multi-cashier review; `GET /bulk` returns the full unpaginated array; `Keuangan` › `Mutasi Mengantar` clips `Jumlah` on `768px` (unowned file in Round 2a — track in Round 2b).
+
+---
+
+## 5. Round 2b — Remaining Unowned Specification (Code Untouched in Round 2a)
+
+**Scope (remaining from Round 2 after Round 2a):** `Kasir` (`index`, `quote-panel`, `multi/page`, `multi/batch`), `Kiriman` (`index`, `detail`, `pickup`, `kendala`, `retur`), `Keuangan` (`768px` `Mutasi` table clipping), `Daftar`, plus unowned shared files `components/weight-input.tsx`, `components/area-picker.tsx`, `components/auth/auth-card.tsx`, and `print/drawer.tsx`.
+**Items covered:** `U1`, `U2`, `U3` (Kasir/PrintDrawer), `U4` (Kiriman/Kendala), `U11`–`U13`, `U15`, `U18`, `U19` (unowned), `U20` (Kasir/Detail copy).
 
 | Work Unit | Target Files | Shared Primitive Adopted / Private Variant Deleted | Exact Specification & Acceptance |
 |---|---|---|---|
@@ -93,7 +107,7 @@ Commits on `task-1225-uiux`:
 
 ---
 
-## 5. Round 3 — Specification (After `git merge int-1225`, Code Untouched in Round 1)
+## 6. Round 3 — Specification (After `git merge int-1225`, Code Untouched in Round 1)
 
 **Scope:** `Tiket`, `Super Admin` (`apps/web-owner`), `Pengaturan > Profil / Mengantar / Ekspedisi`, and final whole-product consistency & deletion pass.
 **Items covered:** `U3` (Tiket), `U4` (Tiket/Tarif/Gerai/Sistem), `U7`, `U8`, `U10`, `U17` (Profil/Mengantar/Ekspedisi), `U20` (`web-owner/akun`).
@@ -110,7 +124,7 @@ Commits on `task-1225-uiux`:
 
 ---
 
-## 6. Already Good, Keep
+## 7. Already Good, Keep
 
 - **Volum-Admin inset shell (`DEC-277`):** `#FAFAFA` sidebar canvas + bordered white rounded `SidebarInset` panel + `56px` sticky topbar (`h-14`) with crisp hairlines.
 - **Role-scoped landing & strict Kasir projection (`AGENTS.md` §3.4):** Dedicated `Tugas Loket Hari Ini` view with zero money/cost/margin exposure.

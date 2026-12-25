@@ -2,16 +2,18 @@ import { courierLabel, eventLabel, statusLabel } from "../../../lib/status"
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useRouterState } from "@tanstack/react-router"
 import { mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
-import { CheckIcon, CopyIcon, SearchIcon } from "lucide-react"
+import { CheckIcon, CopyIcon, ExternalLinkIcon, ScanLineIcon, SearchIcon, SearchXIcon } from "lucide-react"
 import { EventIcon, TIMELINE_ROW } from "../../../components/admin/event-icon"
+import { LinkButton } from "../../../components/admin/link-button"
 import { Button } from "../../../components/ui/button"
-import { Field, FieldDescription, FieldLabel } from "../../../components/ui/field"
+import { Field, FieldDescription, FieldError, FieldLabel } from "../../../components/ui/field"
 import { Input } from "../../../components/ui/input"
 import { useIsMobile } from "../../../hooks/use-mobile"
 import { api, ApiError } from "../../../lib/api"
-import { PageTitle } from "../../../shell/states"
-import { Panel } from "../../../components/admin/page"
+import { EmptyState, LoadingState, PageTitle } from "../../../shell/states"
+import { Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
 import { CourierLogo, type CourierKey } from "../../../components/admin/courier-logo"
+import { shipmentColour } from "../../../lib/status"
 
 // `/kasir/cek-resi` (spec 03 §1.4, DEC-229): one search (INV / AWB / HP penerima) → timeline per koli. An AWB not
 // created by this gerai gets the courier's public tracking page instead (Mengantar only returns the seller's orders).
@@ -125,65 +127,146 @@ export function CekResiPage() {
   return (
     <div className="pb-24 md:pb-0">
       <PageTitle title="Cek Resi" description="Lacak kiriman gerai ini lewat nomor INV, resi, atau HP penerima." />
-      <Panel as="form" onSubmit={search} className="flex flex-wrap items-end gap-2" role="search">
-        <Field className="min-w-0 flex-1">
+      <Panel as="form" onSubmit={search} className="flex flex-col gap-2 sm:flex-row sm:items-end" role="search">
+        <Field className="min-w-0 flex-1" data-invalid={msg ? true : undefined}>
           <FieldLabel htmlFor="cari-resi">Nomor INV, resi, atau HP penerima</FieldLabel>
           {/* A barcode scanner types straight away; on phones the keyboard would cover the page. */}
-          <Input id="cari-resi" type="search" autoFocus={!phone && !initialQ} value={q} onChange={(e) => setQ(e.target.value)} placeholder="INV 8K4M2P7 / JP1234567890 / 0857…" />
-          {msg ? <FieldDescription className="text-danger">{msg}</FieldDescription> : null}
+          <Input
+            id="cari-resi"
+            type="search"
+            autoFocus={!phone && !initialQ}
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="INV 8K4M2P7 / JP1234567890 / 0857…"
+            aria-invalid={msg ? true : undefined}
+          />
+          {msg ? (
+            <FieldError>{msg}</FieldError>
+          ) : (
+            <FieldDescription>Minimal 4 karakter. Scanner barcode bisa langsung memindai.</FieldDescription>
+          )}
         </Field>
-        <Button type="submit" size="lg" disabled={busy || q.trim().length < 4}><SearchIcon aria-hidden /> {busy ? "Mencari…" : "Cari"}</Button>
+        <Button type="submit" size="lg" className="sm:self-center md:self-auto" disabled={busy || q.trim().length < 4}>
+          <SearchIcon aria-hidden /> {busy ? "Mencari…" : "Cari"}
+        </Button>
       </Panel>
       <div className="mt-5" aria-live="polite">
-        {busy ? <p className="text-base md:text-sm text-muted-foreground">Sedang melacak kiriman…</p> : null}
-        {res?.kind === "none" ? <p className="text-base md:text-sm text-muted-foreground">Tidak ada kiriman yang cocok.</p> : null}
-        {res?.kind === "foreign" ? (
-          <Panel>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold md:text-base">Resi ini bukan kiriman gerai Anda</h2>
+        {busy ? (
+          <SectionCard id="melacak" title="Melacak kiriman">
+            <LoadingState label="Sedang melacak kiriman" rows={2} />
+          </SectionCard>
+        ) : null}
+        {!busy && !res && !msg ? (
+          <Panel className="p-0 md:p-0">
+            <EmptyState
+              icon={ScanLineIcon}
+              title="Siap melacak paket"
+              body="Ketik atau pindai nomor INV, resi kurir, atau nomor HP penerima untuk melihat riwayat perjalanan."
+            />
+          </Panel>
+        ) : null}
+        {!busy && res?.kind === "none" ? (
+          <Panel className="p-0 md:p-0">
+            <EmptyState
+              icon={SearchXIcon}
+              title="Tidak ada kiriman yang cocok"
+              body="Periksa kembali nomor INV, resi, atau HP penerima, lalu coba lagi."
+              action={
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    setQ("")
+                    setRes(null)
+                    setMsg(null)
+                    document.getElementById("cari-resi")?.focus()
+                  }}
+                >
+                  Cari Ulang
+                </Button>
+              }
+            />
+          </Panel>
+        ) : null}
+        {!busy && res?.kind === "foreign" ? (
+          <SectionCard
+            id="resi-eksternal"
+            icon={ExternalLinkIcon}
+            title="Resi ini bukan kiriman gerai Anda"
+            description={
+              <>
+                Salin resi <span className="font-mono font-medium break-all text-foreground">{res.awb}</span> lalu tempel di situs ekspedisinya.
+              </>
+            }
+            action={
               <Button type="button" variant="outline" size="sm" onClick={() => copyAwb(res.awb)}>
                 {copied === res.awb ? <><CheckIcon aria-hidden /> Tersalin</> : <><CopyIcon aria-hidden /> Salin Resi</>}
               </Button>
-            </div>
-            <p className="mt-1 text-base md:text-sm text-muted-foreground">Salin resi <span className="font-medium tabular-nums text-foreground">{res.awb}</span> lalu tempel di situs ekspedisinya:</p>
-            <ul className="mt-3 grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-3">
+            }
+          >
+            <ul className="grid grid-cols-1 gap-2 min-[400px]:grid-cols-2 lg:grid-cols-3">
               {COURIER_TRACK.map((c) => (
                 <li key={c.key}>
                   <a href={c.url} target="_blank" rel="noopener noreferrer" className="flex h-12 items-center gap-3 rounded-lg border border-slate-200 bg-white pr-3 pl-1.5 text-base font-medium transition-colors outline-none hover:border-slate-300 hover:bg-slate-50 focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm">
                     <CourierLogo code={c.key} name={c.name} decorative className="border-0" />
-                    <span className="min-w-0 truncate">{c.name}</span>
+                    <span className="min-w-0 flex-1 truncate">{c.name}</span>
+                    <ExternalLinkIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                   </a>
                 </li>
               ))}
             </ul>
-          </Panel>
+          </SectionCard>
         ) : null}
-        {res?.kind === "found" ? (
+        {!busy && res?.kind === "found" ? (
           <ol className="flex flex-col gap-4">
-            {res.items.map((it, i) => (
-              <Panel as="li" key={it.slug}>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <h2 className="text-sm font-semibold md:text-base">{res.items.length > 1 ? `Koli ${i + 1} · ` : ""}<Link to="/kiriman/$slug" params={{ slug: it.slug }} className="text-primary underline-offset-4 hover:underline tabular-nums">INV {it.slug.toUpperCase()}</Link></h2>
-                  <div className="flex flex-wrap items-center gap-2 text-base md:text-sm tabular-nums">
-                    <CourierLogo code={it.courier} name={courierLabel(it.courier)} decorative />
-                    <span>{courierLabel(it.courier)} · {it.awb ?? "belum ada resi"}</span>
-                    {it.awb ? (
-                      <Button type="button" variant="outline" size="sm" onClick={() => copyAwb(it.awb!)}>
-                        {copied === it.awb ? <><CheckIcon aria-hidden /> Tersalin</> : <><CopyIcon aria-hidden /> Salin</>}
-                      </Button>
-                    ) : null}
-                  </div>
-                </div>
-                <p className="text-base md:text-sm text-muted-foreground">{it.recipient ?? "—"}{it.area ? ` · ${it.area}` : ""} · dibuat {when(it.createdAt)}</p>
-                <ol className="mt-3 flex flex-col">
-                  {(it.history ?? []).slice().reverse().map(historyLine).map((h, j) => (
-                    <li key={`h${j}`} className={TIMELINE_ROW}><EventIcon category={h.raw} status={h.mapped} latest={j === 0} /><span className="min-w-0 pt-0.5 text-base md:text-sm"><span className="font-medium text-slate-900">{h.label}</span>{h.detail ? <span className="text-muted-foreground"> — {h.detail}</span> : null}<span className="block text-xs tabular-nums text-muted-foreground">{h.date}</span></span></li>
-                  ))}
-                  {!it.history?.length && it.events.length === 0 ? <li className="text-base md:text-sm text-muted-foreground">Belum ada riwayat perjalanan.</li> : null}
-                  {!it.history?.length ? it.events.map((e, j) => <li key={`e${j}`} className={TIMELINE_ROW}><EventIcon category={e.raw_category} status={e.mapped_status} latest={j === 0} /><span className="min-w-0 pt-0.5 text-base md:text-sm"><span className="font-medium text-slate-900">{eventLabel(e.raw_category, e.mapped_status) ?? e.status_text ?? statusLabel(e.mapped_status)}</span><span className="block text-xs tabular-nums text-muted-foreground">{when(e.event_at)}</span></span></li>) : null}
-                </ol>
-              </Panel>
-            ))}
+            {res.items.map((it, i) => {
+              const effective = it.dispatchState === "issued" ? it.status : it.dispatchState
+              return (
+                <li key={it.slug}>
+                  <SectionCard
+                    id={`hasil-${it.slug}`}
+                    title={
+                      <span className="flex flex-wrap items-center gap-2">
+                        <span>
+                          {res.items.length > 1 ? `Koli ${i + 1} · ` : ""}
+                          <Link to="/kiriman/$slug" params={{ slug: it.slug }} className="text-primary underline-offset-4 hover:underline tabular-nums">
+                            INV {it.slug.toUpperCase()}
+                          </Link>
+                        </span>
+                        <StatusBadge tone={shipmentColour(it.dispatchState, it.status)}>{statusLabel(effective)}</StatusBadge>
+                      </span>
+                    }
+                    description={`${it.recipient ?? "—"}${it.area ? ` · ${it.area}` : ""} · dibuat ${when(it.createdAt)}`}
+                    action={
+                      <LinkButton variant="outline" size="sm" to="/kiriman/$slug" params={{ slug: it.slug } as never}>
+                        Detail
+                      </LinkButton>
+                    }
+                    inlineAction
+                  >
+                    <div className="mb-4 flex flex-wrap items-center gap-2.5 rounded-lg bg-slate-50 px-3 py-2.5 text-sm">
+                      <CourierLogo code={it.courier} name={courierLabel(it.courier)} decorative />
+                      <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
+                        <span className="font-medium text-slate-900">{courierLabel(it.courier)}</span>
+                        <span className="font-mono break-all text-muted-foreground tabular-nums">{it.awb ?? "Belum ada resi"}</span>
+                      </div>
+                      {it.awb ? (
+                        <Button type="button" variant="outline" size="sm" onClick={() => copyAwb(it.awb!)}>
+                          {copied === it.awb ? <><CheckIcon aria-hidden /> Tersalin</> : <><CopyIcon aria-hidden /> Salin</>}
+                        </Button>
+                      ) : null}
+                    </div>
+                    <ol className="flex flex-col">
+                      {(it.history ?? []).slice().reverse().map(historyLine).map((h, j) => (
+                        <li key={`h${j}`} className={TIMELINE_ROW}><EventIcon category={h.raw} status={h.mapped} latest={j === 0} /><span className="min-w-0 pt-0.5 text-base md:text-sm"><span className="font-medium text-slate-900">{h.label}</span>{h.detail ? <span className="text-muted-foreground"> — {h.detail}</span> : null}<span className="block text-xs tabular-nums text-muted-foreground">{h.date}</span></span></li>
+                      ))}
+                      {!it.history?.length && it.events.length === 0 ? <li className="text-base md:text-sm text-muted-foreground">Belum ada riwayat perjalanan. Status akan terisi setelah kurir memindai paket.</li> : null}
+                      {!it.history?.length ? it.events.map((e, j) => <li key={`e${j}`} className={TIMELINE_ROW}><EventIcon category={e.raw_category} status={e.mapped_status} latest={j === 0} /><span className="min-w-0 pt-0.5 text-base md:text-sm"><span className="font-medium text-slate-900">{eventLabel(e.raw_category, e.mapped_status) ?? e.status_text ?? statusLabel(e.mapped_status)}</span><span className="block text-xs tabular-nums text-muted-foreground">{when(e.event_at)}</span></span></li>) : null}
+                    </ol>
+                  </SectionCard>
+                </li>
+              )
+            })}
           </ol>
         ) : null}
       </div>

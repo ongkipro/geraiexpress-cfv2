@@ -19,7 +19,7 @@ import { sanitizePhone } from "../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { ContactDialog, focusFirstInvalid, prefillContactQuery, useContactListUrl, useRevealBanner, RiskChip, type RiskBadge } from "./shared"
-import { Panel } from "../../components/admin/page"
+import { SectionCard } from "../../components/admin/page"
 
 // Kontak › Penerima (visual 06 §2): address book with live shipment count, COD history badge, and 20/page pagination.
 interface Recipient {
@@ -82,11 +82,11 @@ export function PenerimaPage() {
         className="lg:w-96"
         type="search"
       />
-      <Panel className="p-0 md:p-0">
+      <SectionCard id="daftar-penerima" icon={MapPinIcon} title="Daftar penerima" description="Buku alamat tujuan dan ringkasan riwayat COD." flush>
         {error ? (
-          <div className="p-4"><ErrorState message={error} onRetry={load} /></div>
+          <div className="p-4 md:p-5"><ErrorState message={error} onRetry={load} /></div>
         ) : !data ? (
-          <div className="p-4"><LoadingState label="Memuat penerima" /></div>
+          <div className="p-4 md:p-5"><LoadingState label="Memuat penerima" /></div>
         ) : (
           <DataTableShell
             bare
@@ -116,6 +116,7 @@ export function PenerimaPage() {
                 key: "nama",
                 header: "Nama & nomor HP",
                 wrap: true,
+                className: "min-w-0 lg:min-w-36",
                 cell: (r) => (
                   <div className="flex flex-col">
                     <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline">
@@ -129,6 +130,7 @@ export function PenerimaPage() {
                 key: "alamat",
                 header: "Kecamatan & alamat",
                 wrap: true,
+                className: "min-w-0 lg:min-w-36",
                 cell: (r) => (
                   <div className="flex flex-col">
                     <span>{r.subdistrict_name ?? "—"}{r.postal_code ? ` ${r.postal_code}` : ""}</span>
@@ -140,6 +142,7 @@ export function PenerimaPage() {
                 key: "kiriman",
                 header: "Kiriman",
                 align: "right",
+                wide: true,
                 cell: (r) => (
                   <Link to="/kontak/penerima/$id" params={{ id: r.id }} state={FROM_LIST} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">
                     {r.shipments_count ?? 0}
@@ -149,7 +152,7 @@ export function PenerimaPage() {
               {
                 key: "cod",
                 header: "Riwayat COD",
-                cell: (r) => <RiskChip badge={r.risk.badge} delivered={r.cod_delivered_count} rts={r.cod_rts_count} rtsBps={r.risk.rtsBps} />,
+                cell: (r) => <RiskChip badge={r.risk.badge} delivered={r.cod_delivered_count} rts={r.cod_rts_count} rtsBps={r.risk.rtsBps} stackOnTablet />,
               },
               {
                 key: "aksi",
@@ -175,7 +178,7 @@ export function PenerimaPage() {
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">{r.shipments_count ?? 0} kiriman</span>
                 </div>
                 <span className="text-muted-foreground tabular-nums">{r.phone}</span>
-                <span className="text-xs text-muted-foreground">{r.subdistrict_name ?? "—"} · {r.street_address}</span>
+                <span className="break-words text-xs text-muted-foreground">{r.subdistrict_name ?? "—"} · {r.street_address}</span>
                 <div><RiskChip badge={r.risk.badge} delivered={r.cod_delivered_count} rts={r.cod_rts_count} rtsBps={r.risk.rtsBps} /></div>
                 <div className="mt-1 flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => setEditing(r)}>Ubah</Button>
@@ -184,7 +187,7 @@ export function PenerimaPage() {
             )}
           />
         )}
-      </Panel>
+      </SectionCard>
       <ContactDialog
         open={editing !== null}
         onOpenChange={(o) => !o && setEditing(null)}

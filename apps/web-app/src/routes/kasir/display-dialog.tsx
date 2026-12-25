@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { Link } from "@tanstack/react-router"
 import { ExternalLinkIcon, MonitorIcon, UnplugIcon } from "lucide-react"
 import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog"
 import { CopyField } from "../../components/admin/page"
-import { LinkButton } from "../../components/admin/link-button"
 import { api, ApiError } from "../../lib/api"
 import { createPublisher, DISPLAY_CHANNEL, type DisplayHint } from "./display-sync"
 
@@ -142,9 +142,8 @@ export function CustomerDisplayButton({ display, owner }: { display: ReturnType<
     <>
       <Button type="button" variant="ghost" className="shrink-0 text-slate-600" onClick={() => { setOpen(true); display.refresh() }} aria-label={`Layar Pelanggan${paired ? " (terhubung)" : ""}`}>
         <MonitorIcon aria-hidden />
-        {/* Phones: the icon and the state dot only (a second screen is a desk set-up); the name stays the button's label. */}
-        <span className="hidden sm:inline">Layar Pelanggan</span>
-        <span aria-hidden className={`size-2 rounded-full ${paired ? "bg-emerald-500" : "bg-slate-300"}`} />
+        <span>Layar Pelanggan</span>
+        <span aria-hidden className={`size-2 rounded-full ${paired ? "bg-safe" : "bg-slate-300"}`} />
       </Button>
       {/* Closing drops the one-time QR view: reopening shows the pairing status with `Buat Kode Baru` (Sol R1 F3 path). */}
       <Dialog
@@ -179,8 +178,8 @@ export function CustomerDisplayButton({ display, owner }: { display: ReturnType<
           ) : (
             <div className="flex flex-col gap-3">
               {paired ? (
-                <p role="status" className="flex items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-                  <span aria-hidden className="size-2 rounded-full bg-emerald-500" />
+                <p role="status" className="flex items-center gap-2 rounded-lg border border-safe/25 bg-safe-bg px-3 py-2 text-sm text-safe">
+                  <span aria-hidden className="size-2 shrink-0 rounded-full bg-safe" />
                   Layar pelanggan terhubung{until ? ` sampai ${until}` : ""}{display.status?.shiftBound ? " atau sampai shift ditutup" : ""}.
                 </p>
               ) : (
@@ -193,7 +192,7 @@ export function CustomerDisplayButton({ display, owner }: { display: ReturnType<
           {!hasQris ? (
             <p className="rounded-lg bg-slate-50 px-3 py-2 text-xs text-muted-foreground">
               QRIS gerai belum diunggah, jadi layar menampilkan “Tunjukkan kode QRIS gerai di meja kasir”.
-              {owner ? <> Unggah di <LinkButton variant="link" size="sm" className="h-auto p-0 text-xs" to="/pengaturan/printer">Pengaturan › Printer &amp; Struk</LinkButton>.</> : " Minta pemilik mengunggahnya."}
+              {owner ? <> Unggah di <Link to="/pengaturan/printer" className="font-medium text-primary underline-offset-4 hover:underline">Pengaturan › Printer &amp; Struk</Link>.</> : " Minta pemilik mengunggahnya."}
             </p>
           ) : null}
           {msg ? <p role="alert" className="text-sm text-danger">{msg}</p> : null}

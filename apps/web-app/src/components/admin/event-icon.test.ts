@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { BikeIcon, CircleDotIcon, PackageCheckIcon, TriangleAlertIcon, Undo2Icon } from "lucide-react"
+import { bareEdgePadding } from "./data-table"
 import { eventKind } from "./event-icon"
 import { paginate } from "./pagination"
 import { linkTo } from "./shell"
@@ -38,5 +39,23 @@ describe("paginate", () => {
     expect(paginate(rows, 9, 20)).toEqual({ items: rows.slice(20), page: 2, pageSize: 20, total: 25, totalPages: 2 })
     expect(paginate(rows, 0, 20).page).toBe(1)
     expect(paginate([], 1, 20)).toEqual({ items: [], page: 1, pageSize: 20, total: 0, totalPages: 1 })
+  })
+})
+
+describe("bareEdgePadding", () => {
+  it("aligns first and last columns to the 20px CardHeader inset", () => {
+    const cols = [{}, { wide: true }, {}]
+    expect(bareEdgePadding(0, cols)).toBe("pl-5")
+    expect(bareEdgePadding(1, cols)).toBe("")
+    expect(bareEdgePadding(2, cols)).toBe("pr-5")
+  })
+  it("adjusts edge inset across md and lg when edge columns are wide-only", () => {
+    const cols = [{ wide: true }, {}, { wide: true }]
+    expect(bareEdgePadding(0, cols)).toBe("lg:pl-5")
+    expect(bareEdgePadding(1, cols)).toBe("md:pl-5 lg:pl-3 md:pr-5 lg:pr-3")
+    expect(bareEdgePadding(2, cols)).toBe("lg:pr-5")
+  })
+  it("pads both sides on a single-column table", () => {
+    expect(bareEdgePadding(0, [{}])).toBe("pl-5 pr-5")
   })
 })

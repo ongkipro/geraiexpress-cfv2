@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { paramsOf, periodFromParams, resolvePreset, type Period } from "@gx/domain/period"
+import { CheckCircle2Icon, PrinterIcon, SearchXIcon } from "lucide-react"
 import { CourierFilter } from "../../../components/admin/courier-filter"
+import { CourierLogo } from "../../../components/admin/courier-logo"
+import { LinkButton } from "../../../components/admin/link-button"
 import { PeriodFilter } from "../../../components/period-filter/period-filter"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldDescription, FieldLabel } from "../../../components/ui/field"
@@ -13,7 +16,7 @@ import { rawParam } from "../../../lib/utils"
 import { FORMAT_LABEL, fetchPrint, printPdf, PrintError, savedPdfFormat, type Format } from "../../../print/print"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { QuickPeek } from "../quick-peek"
-import { CheckboxField, Panel } from "../../../components/admin/page"
+import { CheckboxField, SectionCard, TabStrip } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 
 // `Cetak Resi Massal` (visual 07, DEC-225/229): filter by print status, courier and period, select up to 50 with a live
@@ -128,47 +131,89 @@ export function CetakMassalPage() {
   return (
     <div className="pb-24 md:pb-0">
       <PageTitle title="Cetak Resi Massal" description="Pilih sampai 50 kiriman, cetak sekaligus dalam satu PDF." />
-      <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
-          <ToggleGroup
-            value={[status]}
-            onValueChange={(v) => {
-              if (v[0]) refilter(() => setStatus(v[0] as Status))
-            }}
-            variant="outline"
-            aria-label="Status cetak"
-          >
-            <ToggleGroupItem value="belum">Belum Cetak</ToggleGroupItem>
-            <ToggleGroupItem value="sudah">Sudah Cetak</ToggleGroupItem>
-            <ToggleGroupItem value="semua">Semua</ToggleGroupItem>
+      <div className="mb-4 flex flex-col gap-3">
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+          <TabStrip
+            ariaLabel="Status cetak"
+            activeId={status}
+            items={[
+              { id: "belum", label: "Belum Cetak", onClick: () => refilter(() => setStatus("belum")) },
+              { id: "sudah", label: "Sudah Cetak", onClick: () => refilter(() => setStatus("sudah")) },
+              { id: "semua", label: "Semua", onClick: () => refilter(() => setStatus("semua")) },
+            ]}
+          />
+          <ToggleGroup value={[format]} onValueChange={(v) => v[0] && setPicked(v[0] as Format)} variant="outline" aria-label="Format label" className="flex-wrap">
+            {(["label_10x15_with_stub", "label_10x10", "label_10x15"] as Format[]).map((f) => <ToggleGroupItem key={f} value={f} className="text-xs sm:text-sm">{FORMAT_LABEL[f]}</ToggleGroupItem>)}
           </ToggleGroup>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
           <CourierFilter value={courier} onChange={(c) => refilter(() => setCourier(c))} />
           <PeriodFilter value={period ?? resolvePreset("30d", mountedAt)} onChange={(p) => refilter(() => setPeriod(p))} allTime={{ active: period === null, onPick: () => refilter(() => setPeriod(null)) }} />
-          {rows && rows.length > 0 ? (
-            <Button type="button" variant="outline" size="sm" onClick={toggleAll}>
-              {allSelected ? "Batal Pilih Semua" : `Pilih Semua (${selectableCount})`}
+          {(courier || period) ? (
+            <Button type="button" variant="ghost" size="sm" onClick={() => refilter(() => { setCourier(""); setPeriod(null) })}>
+              Hapus Filter
             </Button>
           ) : null}
         </div>
-        <ToggleGroup value={[format]} onValueChange={(v) => v[0] && setPicked(v[0] as Format)} variant="outline" aria-label="Format label" className="flex-wrap">
-          {(["label_10x15_with_stub", "label_10x10", "label_10x15"] as Format[]).map((f) => <ToggleGroupItem key={f} value={f}>{FORMAT_LABEL[f]}</ToggleGroupItem>)}
-        </ToggleGroup>
       </div>
-      <Panel className="p-0 md:p-0">
-        {error ? <div className="p-4"><ErrorState message={error} onRetry={load} /></div> : !rows || loading ? <div className="p-4"><LoadingState label="Memuat kiriman" /></div> : rows.length === 0 ? (
-          courier || period ? <EmptyState title="Tidak ada yang cocok" body="Tidak ada resi dengan kurir, periode, dan status cetak ini." /> : <EmptyState title={status === "belum" ? "Semua resi sudah dicetak" : status === "sudah" ? "Belum ada resi yang dicetak" : "Belum ada resi yang terbit"} body="Kiriman dengan resi terbit akan tampil di sini." />
+      <SectionCard
+        id="cetak-massal-daftar"
+        icon={PrinterIcon}
+        title="Resi siap cetak"
+        description="Centang kiriman yang ingin digabung ke satu PDF."
+        inlineAction
+        action={
+          rows && rows.length > 0 ? (
+            <Button type="button" variant="outline" size="sm" onClick={toggleAll}>
+              {allSelected ? "Batal Pilih" : `Pilih Semua (${selectableCount})`}
+            </Button>
+          ) : null
+        }
+        flush
+      >
+        {error ? <div className="p-4 md:p-5"><ErrorState message={error} onRetry={load} /></div> : !rows || loading ? <div className="p-4 md:p-5"><LoadingState label="Memuat kiriman" /></div> : rows.length === 0 ? (
+          courier || period ? (
+            <EmptyState
+              icon={SearchXIcon}
+              title="Tidak ada yang cocok"
+              body="Tidak ada resi dengan kurir, periode, dan status cetak ini."
+              action={<Button type="button" variant="outline" onClick={() => refilter(() => { setCourier(""); setPeriod(null) })}>Hapus Filter</Button>}
+            />
+          ) : status === "belum" ? (
+            <EmptyState
+              icon={CheckCircle2Icon}
+              tone="safe"
+              title="Semua resi sudah dicetak"
+              body="Tidak ada resi baru yang menunggu dicetak."
+              action={<LinkButton variant="outline" to="/kiriman">Buka Daftar Kiriman</LinkButton>}
+            />
+          ) : (
+            <EmptyState
+              icon={PrinterIcon}
+              title={status === "sudah" ? "Belum ada resi yang dicetak" : "Belum ada resi yang terbit"}
+              body="Kiriman dengan resi terbit akan tampil di sini."
+              action={<LinkButton to="/kasir">Buat Kiriman</LinkButton>}
+            />
+          )
         ) : (() => {
           const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
           return (
             <>
-              {data!.total > LIST_MAX ? <p role="status" className="border-b px-4 py-3 text-base text-warn md:text-sm">Menampilkan {LIST_MAX} resi terbaru dari {data!.total.toLocaleString("id-ID")}. Pilih kurir atau periode untuk melihat yang lain.</p> : null}
-              <ul className="divide-y" aria-label="Kiriman siap cetak">
+              {data!.total > LIST_MAX ? <p role="status" className="border-b px-4 py-3 text-base text-warn md:px-5 md:text-sm">Menampilkan {LIST_MAX} resi terbaru dari {data!.total.toLocaleString("id-ID")}. Pilih kurir atau periode untuk melihat yang lain.</p> : null}
+              <ul className="divide-y divide-slate-100" aria-label="Kiriman siap cetak">
                 {paged.items.map((r) => (
-                  <li key={r.slug} className="flex items-center justify-between gap-2 pr-3">
-                    <CheckboxField className="flex-1 px-4 py-2" checked={sel.has(r.slug)} onCheckedChange={() => toggle(r.slug)} disabled={!sel.has(r.slug) && sel.size >= MAX}>
-                      <span className="flex min-w-0 flex-1 flex-col">
-                        <span className="font-medium tabular-nums">INV {r.slug.toUpperCase()} · {courierLabel(r.courier)} · {r.awb}</span>
-                        <span className="text-muted-foreground tabular-nums">{r.recipient} · {when(r.issued_at)}{r.print_count ? ` · dicetak ${r.print_count}×` : ""}</span>
+                  <li key={r.slug} className="flex items-center justify-between gap-2 pr-3 md:pr-5">
+                    <CheckboxField className="min-w-0 flex-1 px-4 py-2.5 md:px-5" checked={sel.has(r.slug)} onCheckedChange={() => toggle(r.slug)} disabled={!sel.has(r.slug) && sel.size >= MAX}>
+                      <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <CourierLogo code={r.courier} name={courierLabel(r.courier)} decorative className="hidden shrink-0 sm:inline-flex" />
+                        <span className="flex min-w-0 flex-1 flex-col">
+                          <span className="flex flex-wrap items-baseline gap-x-1.5 font-medium tabular-nums">
+                            <span>INV {r.slug.toUpperCase()}</span>
+                            <span className="text-muted-foreground">· {courierLabel(r.courier)}</span>
+                            <span className="font-mono text-xs break-all text-muted-foreground sm:text-sm">{r.awb}</span>
+                          </span>
+                          <span className="truncate text-xs text-muted-foreground tabular-nums sm:text-sm">{r.recipient} · {when(r.issued_at)}{r.print_count ? ` · dicetak ${r.print_count}×` : ""}</span>
+                        </span>
                       </span>
                     </CheckboxField>
                     <Link to="/kiriman/$slug" params={{ slug: r.slug }} className="inline-flex shrink-0 items-center text-xs font-medium text-primary underline-offset-4 hover:underline max-md:min-h-11 max-md:px-2 max-md:text-sm">
@@ -178,13 +223,13 @@ export function CetakMassalPage() {
                   </li>
                 ))}
               </ul>
-              <div className="border-t border-slate-100 px-4 py-3">
+              <div className="border-t border-slate-100 px-4 py-3 md:px-5">
                 <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="kiriman" />
               </div>
             </>
           )
         })()}
-      </Panel>
+      </SectionCard>
       {anyReprint ? (
         <Field className="mt-4">
           <FieldLabel htmlFor="alasan-massal">Alasan cetak ulang (dicatat)</FieldLabel>
@@ -192,8 +237,8 @@ export function CetakMassalPage() {
           <FieldDescription>Minimal 3 karakter untuk mengaktifkan cetak ulang.</FieldDescription>
         </Field>
       ) : null}
-      {msg ? <p role="status" className={`mt-4 border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "safe" ? "border-safe text-safe" : "border-danger text-danger"}`}>{msg.text}</p> : null}
-      <div data-commit-bar className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t bg-card p-3 md:static md:mt-4 md:border-0 md:bg-transparent md:p-0">
+      {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`mt-4 border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "safe" ? "border-safe text-safe" : "border-danger text-danger"}`}>{msg.text}</p> : null}
+      <div data-commit-bar className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-between gap-3 border-t bg-card px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:static md:mt-4 md:border-0 md:bg-transparent md:p-0">
         <span className="text-base md:text-sm tabular-nums">{sel.size} / {MAX} dipilih</span>
         <Button size="lg" onClick={go} disabled={pending || (picked ?? saved) === null || sel.size === 0 || (anyReprint && reason.trim().length < 3)}>{pending ? "Menyiapkan…" : `Cetak (${sel.size})`}</Button>
       </div>

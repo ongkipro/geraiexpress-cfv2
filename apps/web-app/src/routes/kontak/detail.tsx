@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { Link, useParams } from "@tanstack/react-router"
-import { ArrowLeftIcon, CheckIcon, MapPinIcon, MessageCircleIcon, PackageCheckIcon, PackageIcon, PencilIcon, PlusIcon, TruckIcon, Undo2Icon } from "lucide-react"
+import { ArrowLeftIcon, CheckIcon, HistoryIcon, MapPinIcon, MessageCircleIcon, PackageCheckIcon, PackageIcon, PencilIcon, PlusIcon, TruckIcon, Undo2Icon } from "lucide-react"
+import { CourierLogo } from "../../components/admin/courier-logo"
 import { DataTableShell } from "../../components/admin/data-table"
-import { LinkButton } from "../../components/admin/link-button"
+import { AnchorButton, LinkButton } from "../../components/admin/link-button"
 import { MetricCard, MetricGrid, Panel, SectionCard, StatusBadge, type StatusTone } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../components/admin/pagination"
-import { Badge } from "../../components/ui/badge"
 import { Button } from "../../components/ui/button"
 import { api, ApiError } from "../../lib/api"
-import { courierLabel, shipmentColour, statusLabel } from "../../lib/status"
+import { courierLabel, eventLabel, shipmentColour, statusLabel } from "../../lib/status"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { useBackToList } from "../../lib/use-back-to-list"
 import { isOwner, useWorkspace } from "../../shell/workspace"
@@ -139,14 +139,15 @@ function ContactHistorySection({
 
       <SectionCard
         id={`riwayat-${kind}-${id}`}
+        icon={HistoryIcon}
         title={kind === "sender" ? "Riwayat pengiriman aktual" : "Riwayat penerimaan paket"}
         description="Klik INV untuk membuka detail lengkap, riwayat kurir, dan sinkronisasi status Mengantar."
         flush
       >
         {error ? (
-          <div className="p-4"><ErrorState message={error} onRetry={onRetry} /></div>
+          <div className="p-4 md:p-5"><ErrorState message={error} onRetry={onRetry} /></div>
         ) : !history ? (
-          <div className="p-4"><LoadingState label="Memuat riwayat kiriman" /></div>
+          <div className="p-4 md:p-5"><LoadingState label="Memuat riwayat kiriman" /></div>
         ) : (
           <DataTableShell
             bare
@@ -155,8 +156,14 @@ function ContactHistorySection({
             rowKey={(r) => r.slug}
             empty={
               <EmptyState
+                icon={PackageIcon}
                 title={kind === "sender" ? "Belum ada riwayat pengiriman" : "Belum ada riwayat penerimaan"}
                 body="Kiriman yang sudah diterbitkan atau diproses untuk kontak ini akan muncul di sini lengkap dengan status terbarunya."
+                action={
+                  <LinkButton variant="outline" to="/kasir" search={(kind === "sender" ? { pengirim: id } : { penerima: id }) as never}>
+                    <PlusIcon aria-hidden data-icon="inline-start" /> Mulai Kirim Paket
+                  </LinkButton>
+                }
               />
             }
             footer={
@@ -187,9 +194,12 @@ function ContactHistorySection({
                 key: "kurir",
                 header: "Kurir & resi",
                 cell: (r) => (
-                  <div>
-                    <span className="font-medium">{courierLabel(r.courier_code)}</span>
-                    <span className="block text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span>
+                  <div className="flex items-center gap-2.5">
+                    <CourierLogo code={r.courier_code} name={courierLabel(r.courier_code)} decorative className="hidden shrink-0 lg:inline-flex" />
+                    <div className="min-w-0">
+                      <span className="font-medium">{courierLabel(r.courier_code)}</span>
+                      <span className="block font-mono text-xs text-muted-foreground tabular-nums">{r.awb_number ?? "Resi belum terbit"}</span>
+                    </div>
                   </div>
                 ),
               },
@@ -221,7 +231,10 @@ function ContactHistorySection({
                 wrap: true,
                 cell: (r) => {
                   const effective = r.dispatch_state === "issued" ? r.status : r.dispatch_state
-                  const checkpoint = r.latest_event_text ?? (r.latest_event_status ? statusLabel(r.latest_event_status) : r.latest_event_category)
+                  const checkpoint =
+                    r.latest_event_text ??
+                    eventLabel(r.latest_event_category, r.latest_event_status) ??
+                    (r.latest_event_status ? statusLabel(r.latest_event_status) : null)
                   return (
                     <div className="flex flex-col items-start gap-1">
                       <StatusBadge tone={statusTone(r.dispatch_state, r.status)}>{statusLabel(effective)}</StatusBadge>
@@ -248,7 +261,10 @@ function ContactHistorySection({
             ]}
             mobile={(r) => {
               const effective = r.dispatch_state === "issued" ? r.status : r.dispatch_state
-              const checkpoint = r.latest_event_text ?? (r.latest_event_status ? statusLabel(r.latest_event_status) : r.latest_event_category)
+              const checkpoint =
+                r.latest_event_text ??
+                eventLabel(r.latest_event_category, r.latest_event_status) ??
+                (r.latest_event_status ? statusLabel(r.latest_event_status) : null)
               return (
                 <div className="flex flex-col gap-1.5 text-sm">
                   <div className="flex items-baseline justify-between gap-2">
@@ -257,7 +273,11 @@ function ContactHistorySection({
                     </Link>
                     <span className="text-xs text-muted-foreground tabular-nums">{when(r.created_at)}</span>
                   </div>
-                  <p className="tabular-nums">{courierLabel(r.courier_code)} · {r.awb_number ?? "Resi belum terbit"}</p>
+                  <p className="flex items-center gap-2 font-mono text-xs tabular-nums">
+                    <CourierLogo code={r.courier_code} name={courierLabel(r.courier_code)} decorative />
+                    <span className="font-sans text-sm text-foreground">{courierLabel(r.courier_code)}</span>
+                    <span className="min-w-0 break-all text-muted-foreground">{r.awb_number ?? "Resi belum terbit"}</span>
+                  </p>
                   <p className="text-xs text-muted-foreground">{otherLabel}: {r.counterparty_name ?? "—"}{r.counterparty_area ? ` (${r.counterparty_area.split(",")[0]})` : ""}</p>
                   <div className="flex flex-wrap items-center gap-1.5">
                     <StatusBadge tone={statusTone(r.dispatch_state, r.status)}>{statusLabel(effective)}</StatusBadge>
@@ -362,7 +382,7 @@ export function PengirimDetailPage() {
         <div className="flex flex-col gap-1.5 text-sm">
           <div className="flex flex-wrap items-center gap-2">
             <span className="font-semibold text-slate-950">{sender.true_name}</span>
-            {sender.sender_kind === "reseller_dropship" ? <Badge variant="outline">Dropship</Badge> : <Badge variant="secondary">Umum</Badge>}
+            {sender.sender_kind === "reseller_dropship" ? <StatusBadge tone="primary">Dropship</StatusBadge> : <StatusBadge tone="muted">Umum</StatusBadge>}
             {sender.wa_verified_at ? (
               <span className="inline-flex items-center gap-1 text-xs font-medium text-safe">
                 <CheckIcon aria-hidden className="size-3.5" /> WA terverifikasi
@@ -383,14 +403,9 @@ export function PengirimDetailPage() {
           ) : null}
         </div>
         {wa ? (
-          <a
-            href={wa}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 md:h-9"
-          >
-            <MessageCircleIcon aria-hidden className="size-4 text-emerald-600" /> Chat WhatsApp
-          </a>
+          <AnchorButton variant="outline" href={wa} target="_blank" rel="noopener noreferrer" className="shrink-0">
+            <MessageCircleIcon aria-hidden className="text-safe" /> Chat WhatsApp
+          </AnchorButton>
         ) : null}
       </Panel>
 
@@ -529,14 +544,9 @@ export function PenerimaDetailPage() {
           </p>
         </div>
         {wa ? (
-          <a
-            href={wa}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex h-11 shrink-0 items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white px-4 text-sm font-medium text-slate-800 hover:bg-slate-50 md:h-9"
-          >
-            <MessageCircleIcon aria-hidden className="size-4 text-emerald-600" /> Chat WhatsApp
-          </a>
+          <AnchorButton variant="outline" href={wa} target="_blank" rel="noopener noreferrer" className="shrink-0">
+            <MessageCircleIcon aria-hidden className="text-safe" /> Chat WhatsApp
+          </AnchorButton>
         ) : null}
       </Panel>
 

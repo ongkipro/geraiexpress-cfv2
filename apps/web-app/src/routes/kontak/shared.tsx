@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { useNavigate, useSearch } from "@tanstack/react-router"
-import { Badge } from "../../components/ui/badge"
+import { StatusBadge, type StatusTone } from "../../components/admin/page"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../../components/ui/dialog"
 import { useIsMobile } from "../../hooks/use-mobile"
 import { useVisualViewport } from "../../hooks/use-visual-viewport"
@@ -62,23 +62,44 @@ export function useContactListUrl(to: "/kontak/pengirim" | "/kontak/penerima") {
 }
 
 export type RiskBadge = "baru" | "hijau" | "kuning" | "merah"
-export const RISK: Record<RiskBadge, { dot: string; label: string }> = {
-  baru: { dot: "bg-muted-foreground", label: "Riwayat baru" },
-  hijau: { dot: "bg-safe", label: "Aman" },
-  kuning: { dot: "bg-warn", label: "Waspada" },
-  merah: { dot: "bg-danger", label: "Risiko tinggi" },
+export const RISK: Record<RiskBadge, { tone: StatusTone; label: string }> = {
+  baru: { tone: "muted", label: "Riwayat baru" },
+  hijau: { tone: "safe", label: "Aman" },
+  kuning: { tone: "warn", label: "Waspada" },
+  merah: { tone: "danger", label: "Risiko tinggi" },
 }
 
 /** Status = dot + text, never colour alone. */
-export function RiskChip({ badge, delivered, rts, rtsBps }: { badge: RiskBadge; delivered: number; rts: number; rtsBps: number | null }) {
+export function RiskChip({
+  badge,
+  delivered,
+  rts,
+  rtsBps,
+  stackOnTablet = false,
+}: {
+  badge: RiskBadge
+  delivered: number
+  rts: number
+  rtsBps: number | null
+  stackOnTablet?: boolean
+}) {
+  const stats = badge === "baru" ? null : `${delivered} sukses / ${rts} retur (${Math.round((rtsBps ?? 0) / 100)}%)`
+  if (stats && stackOnTablet) {
+    return (
+      <div className="flex flex-col items-start gap-0.5">
+        <StatusBadge tone={RISK[badge].tone} className="tabular-nums">
+          {RISK[badge].label}
+          <span className="hidden lg:inline"> · {stats}</span>
+        </StatusBadge>
+        <span className="text-xs text-muted-foreground tabular-nums lg:hidden">{stats}</span>
+      </div>
+    )
+  }
   return (
-    <Badge variant="outline" className="gap-1.5 border-slate-200 bg-white text-slate-700">
-      <span className={`size-1.5 rounded-full ${RISK[badge].dot}`} aria-hidden />
-      <span className="tabular-nums">
-        {RISK[badge].label}
-        {badge === "baru" ? "" : ` · ${delivered} sukses / ${rts} retur (${Math.round((rtsBps ?? 0) / 100)}%)`}
-      </span>
-    </Badge>
+    <StatusBadge tone={RISK[badge].tone} className="tabular-nums">
+      {RISK[badge].label}
+      {stats ? ` · ${stats}` : ""}
+    </StatusBadge>
   )
 }
 

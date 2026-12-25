@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useState } from "react"
-import { LayersIcon } from "lucide-react"
+import { LayersIcon, PlusIcon } from "lucide-react"
 import { Link } from "@tanstack/react-router"
+import { DataTableShell } from "../../../components/admin/data-table"
+import { LinkButton } from "../../../components/admin/link-button"
 import { api, ApiError } from "../../../lib/api"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { rp } from "../../kasir/quote-panel"
 import { BATCH_STATE, when, type Batch } from "./shared"
-import { ItemList, StatusBadge, type StatusTone } from "../../../components/admin/page"
+import { SectionCard, StatusBadge, type StatusTone } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
 
 // `Kiriman › Riwayat Massal` (spec 03 §1.3 step 6): batches with date, sender, rows, ready/failed, total, status.
@@ -25,35 +27,111 @@ export function RiwayatMassalPage() {
       .catch((e) => setError(e instanceof ApiError ? e.body.message : "Riwayat tidak dapat dimuat."))
   }, [])
   useEffect(load, [load])
-  if (error) return <div><PageTitle title="Riwayat Massal" /><ErrorState message={error} onRetry={load} /></div>
-  if (!items) return <LoadingState label="Memuat riwayat" />
+  if (error) return <div><PageTitle title="Riwayat Massal" description="Semua Paket Massal gerai ini." /><ErrorState message={error} onRetry={load} /></div>
+  if (!items) return <div><PageTitle title="Riwayat Massal" description="Semua Paket Massal gerai ini." /><LoadingState label="Memuat riwayat" /></div>
   const paged = paginate(items, page, DEFAULT_PAGE_SIZE)
   return (
     <div className="flex flex-col gap-4 md:gap-5 pb-24 md:pb-0">
       <PageTitle title="Riwayat Massal" description="Semua Paket Massal gerai ini.">
-        <Link to="/kasir/multi" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground md:h-10">Paket Massal Baru</Link>
+        <LinkButton to="/kasir/multi">
+          <PlusIcon aria-hidden data-icon="inline-start" /> Paket Massal Baru
+        </LinkButton>
       </PageTitle>
-      {items.length === 0 ? (
-        <EmptyState icon={LayersIcon} title="Belum ada Paket Massal" body="Paket Massal yang dibuat akan muncul di sini." />
-      ) : (
-        <div className="flex flex-col gap-3">
-          <ItemList>
-            {paged.items.map((b) => (
-              <li key={b.id}>
-                <Link to="/kiriman/massal/$batch" params={{ batch: b.id }} className="flex min-h-11 flex-wrap items-center justify-between gap-2 px-4 py-3 text-base md:text-sm hover:bg-muted">
-                  <span><span className="font-medium">{when(b.created_at)}</span> · {b.sender_name ?? "—"} · {b.row_count} baris</span>
-                  <span className="flex flex-wrap items-center gap-2 tabular-nums"><span>{b.ready_count} siap{b.failed_count ? ` · ${b.failed_count} perlu diperbaiki` : ""} · {rp(b.total_due_idr)}</span>
-                    <StatusBadge tone={TONE[b.state] ?? "primary"}>{BATCH_STATE[b.state] ?? "Status lain"}</StatusBadge>
-                    {/* From the INVs, so a batch whose INVs were paid one by one also reads Lunas. */}
-                    {b.unpaid_count > 0 ? <StatusBadge tone="warn">Belum dibayar</StatusBadge> : b.paid_count > 0 ? <StatusBadge tone="safe">Lunas</StatusBadge> : null}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ItemList>
-          <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="paket massal" />
-        </div>
-      )}
+      <SectionCard
+        id="daftar-riwayat-massal"
+        icon={LayersIcon}
+        title="Daftar Paket Massal"
+        description="Klik waktu paket massal untuk membuka rincian baris dan status pembayaran."
+        flush
+      >
+        <DataTableShell
+          bare
+          caption="Riwayat Paket Massal"
+          rows={paged.items}
+          rowKey={(b) => b.id}
+          empty={
+            <EmptyState
+              icon={LayersIcon}
+              title="Belum ada Paket Massal"
+              body="Paket Massal yang dibuat akan muncul di sini."
+              action={
+                <LinkButton to="/kasir/multi">
+                  <PlusIcon aria-hidden data-icon="inline-start" /> Paket Massal Baru
+                </LinkButton>
+              }
+            />
+          }
+          footer={
+            <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={setPage} itemLabel="paket massal" />
+          }
+          columns={[
+            {
+              key: "waktu",
+              header: "Waktu & pengirim",
+              wrap: true,
+              cell: (b) => (
+                <div className="flex flex-col">
+                  <Link to="/kiriman/massal/$batch" params={{ batch: b.id }} className="font-medium text-primary underline-offset-4 hover:underline tabular-nums">
+                    {when(b.created_at)}
+                  </Link>
+                  <span className="text-xs text-muted-foreground">{b.sender_name ?? "—"}</span>
+                </div>
+              ),
+            },
+            {
+              key: "baris",
+              header: "Baris",
+              align: "right",
+              wide: true,
+              cell: (b) => `${b.row_count} baris`,
+            },
+            {
+              key: "ringkasan",
+              header: "Ringkasan",
+              wide: true,
+              cell: (b) => (
+                <span className="tabular-nums">
+                  {b.ready_count} siap
+                  {b.failed_count ? <span className="text-danger"> · {b.failed_count} perlu diperbaiki</span> : null}
+                </span>
+              ),
+            },
+            {
+              key: "total",
+              header: "Total",
+              align: "right",
+              cell: (b) => <span className="font-medium tabular-nums">{rp(b.total_due_idr)}</span>,
+            },
+            {
+              key: "status",
+              header: "Status",
+              align: "right",
+              cell: (b) => (
+                <div className="flex flex-wrap justify-end gap-1.5">
+                  <StatusBadge tone={TONE[b.state] ?? "primary"}>{BATCH_STATE[b.state] ?? "Status lain"}</StatusBadge>
+                  {/* From the INVs, so a batch whose INVs were paid one by one also reads Lunas. */}
+                  {b.unpaid_count > 0 ? <StatusBadge tone="warn">Belum dibayar</StatusBadge> : b.paid_count > 0 ? <StatusBadge tone="safe">Lunas</StatusBadge> : null}
+                </div>
+              ),
+            },
+          ]}
+          mobile={(b) => (
+            <Link to="/kiriman/massal/$batch" params={{ batch: b.id }} className="flex min-h-11 flex-col gap-1.5 text-sm outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+              <div className="flex items-baseline justify-between gap-2">
+                <span className="font-semibold text-primary tabular-nums">{when(b.created_at)}</span>
+                <span className="font-semibold text-slate-950 tabular-nums">{rp(b.total_due_idr)}</span>
+              </div>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {b.sender_name ?? "—"} · {b.row_count} baris · {b.ready_count} siap{b.failed_count ? ` · ${b.failed_count} perlu diperbaiki` : ""}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <StatusBadge tone={TONE[b.state] ?? "primary"}>{BATCH_STATE[b.state] ?? "Status lain"}</StatusBadge>
+                {b.unpaid_count > 0 ? <StatusBadge tone="warn">Belum dibayar</StatusBadge> : b.paid_count > 0 ? <StatusBadge tone="safe">Lunas</StatusBadge> : null}
+              </div>
+            </Link>
+          )}
+        />
+      </SectionCard>
     </div>
   )
 }

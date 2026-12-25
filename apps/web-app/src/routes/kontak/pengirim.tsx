@@ -7,15 +7,14 @@ import { flushSync } from "react-dom"
 import { Link } from "@tanstack/react-router"
 import { CheckIcon, HistoryIcon, MessageCircleIcon, PlusIcon, SearchXIcon, SendIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
-import { LinkButton } from "../../components/admin/link-button"
+import { AnchorButton, LinkButton } from "../../components/admin/link-button"
+import { SectionCard, StatusBadge, TabStrip, ToggleRow } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav } from "../../components/admin/pagination"
 import { PreciseAreaPicker, type Area } from "../../components/area-picker"
 import { TextField } from "../../components/auth/text-field"
-import { Badge } from "../../components/ui/badge"
 import { Button } from "../../components/ui/button"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/ui/field"
 import { Input } from "../../components/ui/input"
-import { Switch } from "../../components/ui/switch"
 import { Textarea } from "../../components/ui/textarea"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { api, ApiError } from "../../lib/api"
@@ -24,7 +23,6 @@ import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/sta
 import { isOwner, useWorkspace } from "../../shell/workspace"
 import { ContactDialog, focusFirstInvalid, prefillContactQuery, useContactListUrl, useRevealBanner } from "./shared"
 import { useIsMobile } from "../../hooks/use-mobile"
-import { Panel } from "../../components/admin/page"
 
 // Kontak › Pengirim (visual 06 §2, visual 07, DEC-212): walk-in senders and reseller/dropship brands. WA verification =
 // operator confirms at the counter after a click-to-chat.
@@ -94,20 +92,15 @@ export function PengirimPage() {
         </Button>
       </PageTitle>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="-mx-4 overflow-x-auto px-4 lg:mx-0 lg:px-0">
-          <ToggleGroup
-            value={[filter]}
-            onValueChange={(v) => {
-              if (v[0]) set({ jenis: v[0] === "all" ? undefined : v[0], page: undefined })
-            }}
-            aria-label="Jenis pengirim"
-            variant="outline"
-          >
-            <ToggleGroupItem value="all">Semua ({data?.counts.all ?? 0})</ToggleGroupItem>
-            <ToggleGroupItem value="reseller_dropship">Dropship ({data?.counts.reseller_dropship ?? 0})</ToggleGroupItem>
-            <ToggleGroupItem value="walk_in">Umum ({data?.counts.walk_in ?? 0})</ToggleGroupItem>
-          </ToggleGroup>
-        </div>
+        <TabStrip
+          ariaLabel="Jenis pengirim"
+          activeId={filter}
+          items={[
+            { id: "all", label: "Semua", badge: { count: data?.counts.all ?? 0, tone: "primary" }, onClick: () => set({ jenis: undefined, page: undefined }) },
+            { id: "reseller_dropship", label: "Dropship", badge: { count: data?.counts.reseller_dropship ?? 0, tone: "primary" }, onClick: () => set({ jenis: "reseller_dropship", page: undefined }) },
+            { id: "walk_in", label: "Umum", badge: { count: data?.counts.walk_in ?? 0, tone: "primary" }, onClick: () => set({ jenis: "walk_in", page: undefined }) },
+          ]}
+        />
         <Input
           aria-label="Cari nama, toko atau nomor HP"
           placeholder="Cari nama, toko atau nomor HP"
@@ -117,11 +110,11 @@ export function PengirimPage() {
           type="search"
         />
       </div>
-      <Panel className="p-0 md:p-0">
+      <SectionCard id="daftar-pengirim" icon={SendIcon} title="Daftar pengirim" description="Pengirim yang sudah tersimpan di buku kontak gerai." flush>
         {error ? (
-          <div className="p-4"><ErrorState message={error} onRetry={load} /></div>
+          <div className="p-4 md:p-5"><ErrorState message={error} onRetry={load} /></div>
         ) : !data ? (
-          <div className="p-4"><LoadingState label="Memuat pengirim" /></div>
+          <div className="p-4 md:p-5"><LoadingState label="Memuat pengirim" /></div>
         ) : (
           <DataTableShell
             bare
@@ -167,9 +160,9 @@ export function PengirimPage() {
                 header: "Nama tercetak",
                 wrap: true,
                 cell: (s) => (
-                  <span>
-                    {s.display_brand_name ?? s.true_name}
-                    {s.sender_kind === "reseller_dropship" ? <Badge variant="outline" className="ml-2">Dropship</Badge> : null}
+                  <span className="inline-flex flex-wrap items-center gap-2">
+                    <span>{s.display_brand_name ?? s.true_name}</span>
+                    {s.sender_kind === "reseller_dropship" ? <StatusBadge tone="primary">Dropship</StatusBadge> : null}
                   </span>
                 ),
               },
@@ -206,9 +199,10 @@ export function PengirimPage() {
                   </Link>
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">{s.shipments_count} kiriman</span>
                 </div>
-                <span className="text-muted-foreground tabular-nums">
-                  {s.true_name} · {s.true_phone}{s.wa_verified_at ? " · terverifikasi" : ""}
+                <span className="break-words text-muted-foreground tabular-nums">
+                  {s.true_name} · {s.true_phone}{s.wa_verified_at ? <span className="text-safe"> · terverifikasi</span> : ""}
                 </span>
+                {s.sender_kind === "reseller_dropship" ? <div><StatusBadge tone="primary">Dropship</StatusBadge></div> : null}
                 <div className="mt-1 flex gap-2">
                   <Button variant="outline" size="sm" onClick={() => setEditing(s)}>Ubah</Button>
                 </div>
@@ -216,7 +210,7 @@ export function PengirimPage() {
             )}
           />
         )}
-      </Panel>
+      </SectionCard>
       <ContactDialog
         open={editing !== null}
         onOpenChange={(o) => !o && setEditing(null)}
@@ -382,9 +376,14 @@ export function SenderForm({
                 <p className="text-base md:text-sm text-muted-foreground">Kirim pesan uji, lalu tanyakan ke pengirim apakah pesan sudah diterima.</p>
                 <div className="flex flex-wrap gap-2">
                   {wa ? (
-                    <a href={`https://wa.me/${wa}?text=${encodeURIComponent("Halo, ini pesan uji dari gerai untuk memastikan nomor WhatsApp Anda aktif.")}`} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center gap-2 rounded-lg border bg-white px-4 text-base md:text-sm font-medium md:h-10">
-                      <MessageCircleIcon aria-hidden className="size-5" /> Kirim pesan uji
-                    </a>
+                    <AnchorButton
+                      variant="outline"
+                      href={`https://wa.me/${wa}?text=${encodeURIComponent("Halo, ini pesan uji dari gerai untuk memastikan nomor WhatsApp Anda aktif.")}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                    >
+                      <MessageCircleIcon aria-hidden className="text-safe" /> Kirim pesan uji
+                    </AnchorButton>
                   ) : null}
                   <Button type="button" variant="outline" onClick={verify} disabled={pending || phone !== sender.true_phone}>{pending ? "Memverifikasi…" : "Pengirim sudah menerima"}</Button>
                 </div>
@@ -399,10 +398,12 @@ export function SenderForm({
               <TextField label="Nama toko tercetak di label" name="brandName" value={brand} onChange={setBrand} error={errors.brandName} placeholder="Masukkan nama toko" maxLength={60} required />
               <TextField label="Nomor HP tercetak di label (opsional)" name="brandPhone" type="tel" inputMode="tel" autoComplete="off" maxLength={20} value={brandPhone} onChange={(v) => setBrandPhone(sanitizePhone(v))} error={errors.brandPhone} placeholder="Masukkan nomor HP toko" />
             </div>
-            <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-base md:min-h-9 md:text-sm">
-              <span>Sembunyikan nama gerai di label</span>
-              <Switch checked={hide} onCheckedChange={setHide} />
-            </label>
+            <ToggleRow
+              id="sender-hide-gerai"
+              title="Sembunyikan nama gerai di label"
+              checked={hide}
+              onCheckedChange={setHide}
+            />
           </div>
         ) : null}
         {showAddr ? (

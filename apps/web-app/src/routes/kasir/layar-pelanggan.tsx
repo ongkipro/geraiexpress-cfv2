@@ -95,7 +95,7 @@ export function LayarPelangganPage() {
           <p className="truncate text-lg font-semibold leading-tight">{outlet?.name ?? "GeraiExpress"}</p>
           <p className="text-xs text-slate-500">Layar pelanggan</p>
         </div>
-        {offline && !ended ? <p role="status" className="rounded-full bg-amber-50 px-3 py-1 text-xs font-medium text-amber-800">Koneksi terputus, mencoba lagi…</p> : null}
+        {offline && !ended ? <p role="status" className="rounded-full bg-warn-bg px-3 py-1 text-xs font-medium text-warn">Koneksi terputus, mencoba lagi…</p> : null}
       </header>
       <section aria-live="polite" className="mx-auto mt-4 flex w-full max-w-6xl flex-1 flex-col rounded-2xl border border-slate-200 bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04)] sm:p-8 lg:p-10">
         {ended ? <Disconnected message={ended} /> : !view ? <p className="m-auto text-base text-slate-500">Menghubungkan layar…</p> : <Stage view={view} />}
@@ -110,7 +110,7 @@ function Stage({ view }: { view: View }) {
   if (s.kind === "paid") return <Paid s={s} />
   return (
     <div className="m-auto flex max-w-xl flex-col items-center gap-4 text-center">
-      <span aria-hidden className="grid size-16 place-items-center rounded-2xl bg-slate-100 text-slate-500"><PackageIcon className="size-8" /></span>
+      <span aria-hidden className="grid size-16 place-items-center rounded-2xl bg-brand-tint text-primary"><PackageIcon className="size-8" /></span>
       <h1 className="text-2xl font-bold sm:text-3xl">Selamat datang di {view.outlet.name}</h1>
       <p className="text-base text-slate-600 sm:text-lg">Silakan serahkan paket untuk ditimbang dan dicek ongkirnya.</p>
       <p className="text-sm text-slate-500">Menunggu paket</p>
@@ -141,9 +141,9 @@ function Checkout({ s, qrisUrl }: { s: Extract<State, { kind: "checkout" }>; qri
               <dd className="text-right font-medium">{l.kind === "promo" ? `−${rp(l.amountIdr)}` : rp(l.amountIdr)}</dd>
             </div>
           ))}
-          <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 border-t border-dashed border-slate-300 pt-4">
-            <dt className="text-base font-semibold sm:text-lg">Total Bayar</dt>
-            <dd data-total className="text-[40px] leading-none font-bold tabular-nums">{rp(s.totalIdr)}</dd>
+          <div className="mt-2 flex flex-wrap items-end justify-between gap-x-4 gap-y-1 rounded-xl bg-brand-tint/60 px-4 py-3">
+            <dt className="text-base font-semibold text-slate-900 sm:text-lg">Total Bayar</dt>
+            <dd data-total className="text-[40px] leading-none font-bold text-primary tabular-nums">{rp(s.totalIdr)}</dd>
           </div>
         </dl>
         {s.totalIdr === 0 ? <p className="text-base text-slate-600">Tidak ada yang dibayar di loket.</p> : null}
@@ -177,7 +177,7 @@ function Paid({ s }: { s: Extract<State, { kind: "paid" }> }) {
   return (
     <div className="grid flex-1 items-center gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(240px,320px)] lg:gap-10">
       <div className="flex min-w-0 flex-col gap-4">
-        <p className={`flex items-center gap-2 text-base font-semibold ${unpaid ? "text-amber-700" : "text-emerald-700"}`}>
+        <p className={`flex items-center gap-2 text-base font-semibold ${unpaid ? "text-warn" : "text-safe"}`}>
           {unpaid ? <ClockIcon aria-hidden className="size-6" /> : <CheckCircle2Icon aria-hidden className="size-6" />}
           {lunas ? "Lunas" : unpaid ? "Belum dibayar" : "Tercatat"}{lunas && s.method ? ` · ${METHOD[s.method] ?? s.method}` : ""}
         </p>

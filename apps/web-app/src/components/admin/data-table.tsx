@@ -20,6 +20,37 @@ export interface Column<T> {
   className?: string
 }
 
+export function bareEdgePadding<T>(index: number, columns: ReadonlyArray<Pick<Column<T>, "wide">>): string {
+  const firstMdIdx = columns.findIndex((c) => !c.wide)
+  const firstMd = firstMdIdx === -1 ? 0 : firstMdIdx
+  let lastMd = columns.length - 1
+  for (let i = columns.length - 1; i >= 0; i--) {
+    if (!columns[i]?.wide) {
+      lastMd = i
+      break
+    }
+  }
+  const firstLg = 0
+  const lastLg = columns.length - 1
+  const left =
+    index === firstMd && index === firstLg
+      ? "pl-5"
+      : index === firstMd
+        ? "md:pl-5 lg:pl-3"
+        : index === firstLg
+          ? "lg:pl-5"
+          : ""
+  const right =
+    index === lastMd && index === lastLg
+      ? "pr-5"
+      : index === lastMd
+        ? "md:pr-5 lg:pr-3"
+        : index === lastLg
+          ? "lg:pr-5"
+          : ""
+  return cn(left, right)
+}
+
 export function DataTableShell<T>({
   columns,
   rows,
@@ -48,7 +79,7 @@ export function DataTableShell<T>({
 }) {
   return (
     <div className={cn("flex min-w-0 flex-col gap-3", className)}>
-      {toolbar ? <div className="flex flex-wrap items-center gap-2">{toolbar}</div> : null}
+      {toolbar ? <div className={cn("flex flex-wrap items-center gap-2", bare && "px-4 pt-3 md:px-5")}>{toolbar}</div> : null}
       {rows.length === 0 ? (
         (empty ?? null)
       ) : (
@@ -58,8 +89,8 @@ export function DataTableShell<T>({
               <caption className="sr-only">{caption}</caption>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  {columns.map((c) => (
-                    <TableHead key={c.key} className={cn(c.align === "right" && "text-right", c.wide && "hidden lg:table-cell", c.className)}>
+                  {columns.map((c, i) => (
+                    <TableHead key={c.key} className={cn(c.align === "right" && "text-right", c.wide && "hidden lg:table-cell", bare && bareEdgePadding(i, columns), c.className)}>
                       {c.header}
                     </TableHead>
                   ))}
@@ -68,8 +99,8 @@ export function DataTableShell<T>({
               <TableBody>
                 {rows.map((r) => (
                   <TableRow key={rowKey(r)} className="hover:bg-slate-50/80">
-                    {columns.map((c) => (
-                      <TableCell key={c.key} className={cn(c.align === "right" && "text-right tabular-nums", c.wide && "hidden lg:table-cell", c.wrap && "max-w-72 min-w-36 break-words whitespace-normal", c.className)}>
+                    {columns.map((c, i) => (
+                      <TableCell key={c.key} className={cn(c.align === "right" && "text-right tabular-nums", c.wide && "hidden lg:table-cell", c.wrap && "max-w-72 min-w-36 break-words whitespace-normal", bare && bareEdgePadding(i, columns), c.className)}>
                         {c.cell(r)}
                       </TableCell>
                     ))}
