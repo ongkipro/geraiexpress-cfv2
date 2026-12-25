@@ -49,7 +49,7 @@ export function DataUsahaPage() {
     </Field>
   )
   return (
-    <SettingsLayout title="Data Usaha" description="Semua isian boleh dikosongkan. Data ini dipakai bila Anda meminta faktur atas nama usaha.">
+    <SettingsLayout title="Data Usaha" description="Semua isian boleh dikosongkan. Data ini disimpan sebagai catatan gerai Anda dan belum dipakai untuk membuat faktur.">
       <SectionCard icon={Building2Icon} title="Badan usaha" description="Bentuk dan nama resmi usaha gerai.">
         <div className="flex flex-col gap-4">
           <fieldset className="flex flex-col gap-2">
