@@ -11,7 +11,7 @@ import { hit } from "../../auth/throttle"
 import { runDiscountVerifier } from "../../pricing/rules"
 import { causeOf } from "../../pricing/rules/causes"
 import { isDemoTenantId } from "../../demo/constants"
-import { DIRECTORY_FROM, DIRECTORY_PARAMS, directoryCounts, directoryDays, directoryWhere, isDirectoryStatus, NEW_GERAI_MS, VOLUME_ORDER, volumes } from "./directory"
+import { DIRECTORY_FROM, DIRECTORY_PARAMS, directoryCounts, pageOf, directoryDays, directoryWhere, isDirectoryStatus, NEW_GERAI_MS, VOLUME_ORDER, volumes } from "./directory"
 import type { FinanceMessage } from "../../cron/finance"
 
 const probeFetch = (url: string) => fetch(url, { redirect: "manual", signal: AbortSignal.timeout(10_000), headers: { "user-agent": "GeraiExpress-Probe/1.0" } })
@@ -49,7 +49,7 @@ export type ReturnRate = { days: number; delivered: number; returned: number; rt
 /**
  * Return rate per gerai (spec 06 §4): of the shipments whose outcome (delivered, or on the way back / returned) was
  * last reported in the past 30 days, the share that came back. `rts_bps` is null when nothing finished. The statuses
- * are those of the courier return rate on the Gerai Dashboard. One read over the listed gerai only (at most 200).
+ * are those of the courier return rate on the Gerai Dashboard. One read over the listed gerai only (one page).
  */
 async function returnRates(env: Env, tenantIds: string[], now: number): Promise<(tenantId: string) => ReturnRate> {
   const rows = await env.DB.prepare(
@@ -86,13 +86,15 @@ export function registerGeraiAdmin(app: Hono<any>): void {
   r("GET", "/gerai/applications", "owner_aal2", async (c) => {
     const asked = c.req.query("state")
     const state = asked === "all" ? null : asked === "rejected" ? "rejected" : "submitted"
+    const count = await c.env.DB.prepare("SELECT COUNT(*) AS n FROM tenant_applications WHERE ?1 IS NULL OR state = ?1").bind(state).first<{ n: number }>()
+    const p = pageOf(c.req.query("page"), count?.n ?? 0)
     const rows = await c.env.DB.prepare(
       `SELECT a.id, a.state, a.business_name, a.submitted_at, a.decided_at, a.decision_reason, t.slug, json_extract(a.outlet_json, '$.areaLabel') AS area
-       FROM tenant_applications a JOIN tenants t ON t.id = a.tenant_id WHERE ?1 IS NULL OR a.state = ?1 ORDER BY ${state === "submitted" ? "a.submitted_at" : "COALESCE(a.decided_at, a.submitted_at)"} DESC LIMIT 200`,
+       FROM tenant_applications a JOIN tenants t ON t.id = a.tenant_id WHERE ?1 IS NULL OR a.state = ?1 ORDER BY ${state === "submitted" ? "a.submitted_at" : "COALESCE(a.decided_at, a.submitted_at)"} DESC, a.id LIMIT ?2 OFFSET ?3`,
     )
-      .bind(state)
+      .bind(state, p.pageSize, p.offset)
       .all()
-    return ok({ items: rows.results })
+    return ok({ items: rows.results, page: p.page, pageSize: p.pageSize, total: p.total, totalPages: p.totalPages })
   })
 
   r("GET", "/gerai/applications/:id", "owner_aal2", async (c) => {
@@ -131,20 +133,23 @@ export function registerGeraiAdmin(app: Hono<any>): void {
     const q = (c.req.query("q") ?? "").trim().toLowerCase().slice(0, 60)
     const status = c.req.query("status")
     const now = Date.now()
-    // Filter and order run in SQL, before the row limit.
+    // Filter and order run in SQL, before the page is cut.
+    const where = `${DIRECTORY_PARAMS} IS NOT NULL AND ${directoryWhere(isDirectoryStatus(status) ? status : null)}
+         AND (?7 = '' OR t.slug LIKE '%' || ?7 || '%' OR lower(t.name) LIKE '%' || ?7 || '%')`
+    const count = await c.env.DB.prepare(`SELECT COUNT(*) AS n FROM ${DIRECTORY_FROM} WHERE ${where}`).bind(...directoryDays(now), q).first<{ n: number }>()
+    const p = pageOf(c.req.query("page"), count?.n ?? 0)
     const rows = await c.env.DB.prepare(
       `SELECT t.id, t.slug, t.name, t.status, t.masking_enabled, t.masking_daily_quota, t.approved_at, o.onboarding_state, o.last_error_code,
               o.seller_kyc_status, o.seller_active, o.seller_checked_at
        FROM ${DIRECTORY_FROM}
-       WHERE ${DIRECTORY_PARAMS} IS NOT NULL AND ${directoryWhere(isDirectoryStatus(status) ? status : null)}
-         AND (?7 = '' OR t.slug LIKE '%' || ?7 || '%' OR lower(t.name) LIKE '%' || ?7 || '%')
-       ORDER BY ${c.req.query("sort") === "volume" ? VOLUME_ORDER : "t.approved_at DESC"} LIMIT 200`,
+       WHERE ${where}
+       ORDER BY ${c.req.query("sort") === "volume" ? VOLUME_ORDER : "t.approved_at DESC"}, t.id LIMIT ?8 OFFSET ?9`,
     )
-      .bind(...directoryDays(now), q)
+      .bind(...directoryDays(now), q, p.pageSize, p.offset)
       .all<{ id: string; approved_at: number | null } & Record<string, unknown>>()
     const ids = rows.results.map((x) => x.id)
     const [rate, volume] = await Promise.all([returnRates(c.env, ids, now), volumes(c.env.DB, ids, now)])
-    return ok({ items: rows.results.map((x) => ({ ...x, returns: rate(x.id), ...volume(x.id), baru: isNew(x.approved_at, now), ...(isDemoTenantId(x.id) ? { demo: true } : {}) })) })
+    return ok({ items: rows.results.map((x) => ({ ...x, returns: rate(x.id), ...volume(x.id), baru: isNew(x.approved_at, now), ...(isDemoTenantId(x.id) ? { demo: true } : {}) })), page: p.page, pageSize: p.pageSize, total: p.total, totalPages: p.totalPages })
   })
 
   r("GET", "/gerai/:slug", "owner_aal2", async (c) => {

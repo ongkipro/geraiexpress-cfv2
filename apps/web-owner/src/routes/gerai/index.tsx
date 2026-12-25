@@ -16,8 +16,8 @@ import { useApi } from "../../lib/use-api"
 
 type Decision = "ditolak" | "semua"
 type Tab = "pengajuan" | "direktori" | "domain"
-/** `GET /gerai` returns at most this many rows, newest first. */
-const DIR_LIMIT = 200
+/** One page, cut by the server. */
+interface Paged<T> { items: T[]; page: number; pageSize: number; total: number; totalPages: number }
 const nf = new Intl.NumberFormat("id-ID")
 
 interface AppItem { id: string; business_name: string; slug: string; area: string | null; submitted_at: number; decided_at: number | null; decision_reason: string | null; state: string }
@@ -25,7 +25,7 @@ interface GeraiItem extends SellerState { id: string; slug: string; name: string
 interface Summary { pending: number; active: number; suspended: number; onboarding: number; statuses: Record<DirStatus, number> }
 
 export function GeraiPage() {
-  const { tab, status, sort, keputusan } = useSearch({ strict: false }) as { tab?: Tab; status?: DirStatus; sort?: "volume"; keputusan?: Decision }
+  const { tab, status, sort, keputusan, halaman } = useSearch({ strict: false }) as { tab?: Tab; status?: DirStatus; sort?: "volume"; keputusan?: Decision; halaman?: number }
   const navigate = useNavigate()
   const router = useRouter()
   const current: Tab = tab ?? "pengajuan"
@@ -67,7 +67,7 @@ export function GeraiPage() {
           </TabsList>
         </div>
       </Tabs>
-      {current === "pengajuan" ? <Applications refreshTick={refreshTick} decision={keputusan} /> : current === "direktori" ? <Directory refreshTick={refreshTick} status={status} sort={sort} counts={s?.statuses} /> : <Domains refreshTick={refreshTick} />}
+      {current === "pengajuan" ? <Applications refreshTick={refreshTick} decision={keputusan} page={halaman} /> : current === "direktori" ? <Directory refreshTick={refreshTick} status={status} sort={sort} page={halaman} counts={s?.statuses} /> : <Domains refreshTick={refreshTick} />}
     </div>
   )
 }
@@ -96,13 +96,10 @@ function ApplicationName({ a, className }: { a: AppItem; className: string }) {
   )
 }
 
-function Applications({ refreshTick, decision }: { refreshTick: number; decision?: Decision }) {
+function Applications({ refreshTick, decision, page = 1 }: { refreshTick: number; decision?: Decision; page?: number }) {
   const navigate = useNavigate()
-  const [pageState, setPageState] = useState<{ key: string; page: number }>({ key: decision ?? "", page: 1 })
-  const page = pageState.key === (decision ?? "") ? pageState.page : 1
-  const { data, error, loading, reload } = useApi<{ items: AppItem[] }>(`/gerai/applications${decision ? `?state=${decision === "ditolak" ? "rejected" : "all"}` : ""}`)
+  const { data, error, loading, refreshing, reload } = useApi<Paged<AppItem>>(`/gerai/applications?page=${page}${decision ? `&state=${decision === "ditolak" ? "rejected" : "all"}` : ""}`)
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
-  const paged = paginate(data?.items ?? [], page, DEFAULT_PAGE_SIZE)
   return (
     <SectionCard icon={HourglassIcon} title={decision === "ditolak" ? "Pengajuan ditolak" : decision ? "Semua pengajuan" : "Menunggu ditinjau"} description={decision ? "Keputusan terbaru lebih dulu." : "Hanya pengajuan ulang setelah ditolak dan aktivasi yang gagal. Gerai baru langsung aktif saat mendaftar."} flush>
       <div role="group" aria-label="Saring pengajuan" className="flex flex-wrap gap-2 border-b border-slate-100 px-4 py-3 md:px-5">
@@ -121,9 +118,9 @@ function Applications({ refreshTick, decision }: { refreshTick: number; decision
         <DataTableShell
           bare
           caption={decision ? "Pengajuan gerai" : "Pengajuan gerai menunggu ditinjau"}
-          rows={paged.items}
+          rows={data?.items ?? []}
           rowKey={(a) => a.id}
-          footer={paged.totalPages > 1 ? <PageNav page={paged.page} totalPages={paged.totalPages} total={paged.total} pageSize={paged.pageSize} onPageChange={(p) => setPageState({ key: decision ?? "", page: p })} itemLabel="pengajuan" /> : undefined}
+          footer={data && data.totalPages > 1 ? <PageNav page={data.page} totalPages={data.totalPages} total={data.total} pageSize={data.pageSize} loading={refreshing} onPageChange={(p) => void navigate({ to: "/gerai", search: { tab: "pengajuan", keputusan: decision, halaman: p } })} itemLabel="pengajuan" /> : undefined}
           empty={
             decision ? (
               <EmptyState title={decision === "ditolak" ? "Belum ada pengajuan yang ditolak." : "Belum ada pengajuan."} body="Keputusan tampil di sini beserta alasannya." />
@@ -176,16 +173,21 @@ function Marks({ g }: { g: GeraiItem }) {
 
 const VOLUME_NOTE = "Paket yang sudah terbit resi; diperbarui dalam beberapa menit."
 
-function Directory({ refreshTick, status, sort, counts }: { refreshTick: number; status?: DirStatus; sort?: "volume"; counts?: Record<DirStatus, number> }) {
+function Directory({ refreshTick, status, sort, page = 1, counts }: { refreshTick: number; status?: DirStatus; sort?: "volume"; page?: number; counts?: Record<DirStatus, number> }) {
   const navigate = useNavigate()
   const [now] = useState(() => Date.now())
   const [q, setQ] = useState("")
   const [debouncedQ, setDebouncedQ] = useState("")
   useEffect(() => {
-    const t = setTimeout(() => setDebouncedQ(q.trim()), 250)
+    if (q.trim() === debouncedQ) return
+    const t = setTimeout(() => {
+      setDebouncedQ(q.trim())
+      // Other words, another list: it starts at its first page.
+      void navigate({ to: "/gerai", search: { tab: "direktori", status, sort }, replace: true })
+    }, 250)
     return () => clearTimeout(t)
-  }, [q])
-  const { data, error, loading, refreshing, reload } = useApi<{ items: GeraiItem[] }>(`/gerai?q=${encodeURIComponent(debouncedQ)}${status ? `&status=${status}` : ""}${sort ? `&sort=${sort}` : ""}`, { keepPrevious: true })
+  }, [q, debouncedQ, navigate, status, sort])
+  const { data, error, loading, refreshing, reload } = useApi<Paged<GeraiItem>>(`/gerai?page=${page}&q=${encodeURIComponent(debouncedQ)}${status ? `&status=${status}` : ""}${sort ? `&sort=${sort}` : ""}`, { keepPrevious: true })
   useEffect(() => { if (refreshTick > 0) reload() }, [refreshTick, reload])
   const hasFilter = Boolean(debouncedQ || status)
   return (
@@ -225,7 +227,10 @@ function Directory({ refreshTick, status, sort, counts }: { refreshTick: number;
             rowKey={(g) => g.id}
             footer={
               data?.items.length ? (
-                <span>{VOLUME_NOTE}{data.items.length >= DIR_LIMIT ? ` Menampilkan ${DIR_LIMIT} gerai ${sort ? "dengan paket terbanyak" : "terbaru"}. Gunakan pencarian untuk menemukan gerai lainnya.` : ""}</span>
+                <div className="flex w-full flex-col gap-3">
+                  <PageNav page={data.page} totalPages={data.totalPages} total={data.total} pageSize={data.pageSize} loading={refreshing} onPageChange={(p) => void navigate({ to: "/gerai", search: { tab: "direktori", status, sort, halaman: p } })} itemLabel="gerai" />
+                  <span>{VOLUME_NOTE}</span>
+                </div>
               ) : undefined
             }
             empty={

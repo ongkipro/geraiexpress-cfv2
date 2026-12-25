@@ -156,6 +156,11 @@ From three audits of the day (features, worker structure, supporting systems).
   Paket Massal and `Pulihkan`, R2):** `5c6c729a`.
 - **TASK-824 (three P3 findings of the independent review of this wave, R3):** `b5aa4ad7` and the commit after TASK-823.
 
+## Built after the staging release of 2026-12-25 (not on `main`; waits until that release is in production)
+
+- **TASK-825 (pages of 20 in `Direktori Gerai` and `Perlu Ditinjau`, cut by the server; the page is in the address, R1).**
+- **TASK-826 (hosted CI runs `ci:red-fixtures`: four broken fixtures must turn the gates red, R2).**
+
 ## Agent-ready
 
 - **TASK-775 (external prober Worker, DEC-296, R2) — BUILT, NOT DEPLOYED:** `infra/prober`, `pnpm deploy:prober` from
@@ -169,7 +174,6 @@ From three audits of the day (features, worker structure, supporting systems).
   export of 2026-12-26.
 - **Structure backlog, no user effect:** the vault bodies of issue, pay, cancel, bulk flow, finance sync, key rotation, backup and
   restore (R4, one commit each); tenant-side retention.
-- **Owner question:** the gerai directory of the console lists at most 200 rows; pages are needed before the pilot grows past that.
 
 ### Owner decisions (do not build before an answer)
 

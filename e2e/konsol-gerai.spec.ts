@@ -308,7 +308,7 @@ test("Ringkasan, Direktori and Detail Gerai: restricted gerai, volume, demo badg
       json: { ok: true, data: { items: [
         { ...g, id: "1", slug: "contoh-a", name: "Gerai Contoh A", onboarding_state: "provider_restricted", last_error_code: "API_KEY_DISABLED", seller_checked_at: AT, paket_7h: 42, paket_7h_sebelumnya: 30, terakhir_kirim: "2026-12-24" },
         { ...g, id: "2", slug: "contoh-b", name: "Gerai Contoh B", onboarding_state: "byok_connected", paket_7h: null, paket_7h_sebelumnya: null, terakhir_kirim: null },
-      ] } },
+      ], page: Number(new URL(r.request().url()).searchParams.get("page")), pageSize: 20, total: 45, totalPages: 3 } },
     })
   })
   await page.goto(OWNER)
@@ -327,6 +327,22 @@ test("Ringkasan, Direktori and Detail Gerai: restricted gerai, volume, demo badg
   await page.getByRole("button", { name: "Paket terbanyak" }).click()
   await expect(page).toHaveURL(/sort=volume/)
   expect(asked.at(-1)).toContain("sort=volume")
+  // The page is in the address: `Kembali` from a gerai returns to it, and another list starts at its first page.
+  const pages = page.getByRole("navigation", { name: "Navigasi halaman gerai" })
+  await expect(pages.getByText("Halaman 1 dari 3")).toBeVisible()
+  await pages.getByRole("button", { name: "Halaman berikutnya" }).click()
+  await expect(page).toHaveURL(/halaman=2/)
+  await expect(pages.getByText("Menampilkan 21–40 dari 45 gerai · Halaman 2 dari 3")).toBeVisible()
+  expect(asked.at(-1)).toMatch(/page=2&.*status=dibatasi.*sort=volume/)
+  await page.screenshot({ path: info.outputPath("direktori-halaman.png"), fullPage: true })
+  await page.getByRole("link", { name: "Gerai Contoh A" }).filter({ visible: true }).click()
+  await expect(page).toHaveURL(/\/gerai\/contoh-a/)
+  await page.goBack()
+  await expect(page).toHaveURL(/halaman=2/)
+  await page.getByLabel("Cari gerai").fill("contoh")
+  await expect(page).not.toHaveURL(/halaman=/)
+  await expect(pages.getByText("Halaman 1 dari 3")).toBeVisible()
+  expect(asked.at(-1)).toMatch(/page=1&q=contoh&status=dibatasi&sort=volume/)
   await noSideScroll(page)
   await page.screenshot({ path: info.outputPath("direktori.png"), fullPage: true })
   expect(errors).toEqual([])
