@@ -6,7 +6,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
 import { lastTicketListQuery, mockFaults, mockSeedTicket, mockTicketAnswer, mockTicketCalls, mockTickets, resetMock } from "../../src/mengantar/mock"
-import { armTicketTimer, TICKET_ANSWER_WAIT_MS, TICKET_FIRST_WINDOW_MS, TICKET_MAX_WINDOW_MS, TICKET_SYNC_GAP_MS, TICKET_TIMER_MS } from "../../src/do/gerai-vault/tickets"
+import { armTicketTimer, TICKET_ANSWER_WAIT_MS, TICKET_FIRST_WINDOW_MS, TICKET_MAX_WINDOW_MS, TICKET_SYNC_GAP_MS, TICKET_TIMER_MS, ticketsOf } from "../../src/do/gerai-vault/tickets"
 import { adminSession, ownerGet } from "../onboarding/helpers"
 import { appGet, appPost } from "../webhooks/helpers"
 import { addCashier, addInv, bell, json, mirrorCount, rewind, syncRow, ticketTimer, tiketGerai } from "./helpers"
@@ -449,6 +449,12 @@ describe("TIKET-12 Tidak Perlu Dibalas", () => {
     expect(await mark(kasir.cookie, true, at)).toMatchObject({ status: 200, handled: true }) // a second press writes nothing
     expect(JSON.stringify(mockTicketCalls)).toBe(calls)
     expect(await counts()).toEqual(all(0))
+    // Kendala & Klaim and Meja Retur name the ticket the same way.
+    const refs = await runInDurableObject(t.vault, (_i, s) => {
+      s.storage.sql.exec("UPDATE mengantar_tickets SET shipment_slug = 'aaaaaa2'")
+      return ticketsOf(s.storage.sql, ["aaaaaa2"]).get("aaaaaa2")
+    })
+    expect(refs).toMatchObject([{ ticketId: "TK0000001", status: "Replied", handled: true }])
     const done = (await json<ListBody>(await appGet("/tickets?tab=selesai", t.cookie))).data
     expect(done.items).toMatchObject([{ ticketId: "TK0000001", status: "Replied", handled: true }])
     expect(done.counts).toEqual({ perlu_dibalas: 0, diproses: 0, selesai: 1, semua: 1 })

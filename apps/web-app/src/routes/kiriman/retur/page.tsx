@@ -4,6 +4,7 @@ import { FreshLine } from "../../../components/admin/fresh-line"
 import { useLoadedAt, useTabReturnReload } from "../../../lib/use-fresh"
 import { Link } from "@tanstack/react-router"
 import { CameraIcon, CheckIcon, CopyIcon, MessageCircleIcon } from "lucide-react"
+import { ReasonForm } from "../../../components/admin/reason-form"
 import { LinkButton } from "../../../components/admin/link-button"
 import { Button } from "../../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../../components/ui/field"
@@ -16,7 +17,7 @@ import { isOwner, useWorkspace } from "../../../shell/workspace"
 import { ErrorState, LoadingState } from "../../../shell/states"
 import { ChoiceGroup, Panel, ItemList } from "../../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
-import { statusLabel, type TicketType } from "../../tiket/model"
+import { shownStatus, type TicketType } from "../../tiket/model"
 import { CreateTicketLauncher } from "../../tiket/shipment-section"
 import { COND_LABEL, CONDITION, CONDITION_NOTICE } from "./condition"
 
@@ -24,7 +25,7 @@ import { COND_LABEL, CONDITION, CONDITION_NOTICE } from "./condition"
 // true sender revealed (audited) → `Kirim Kode Ambil` via WhatsApp → handback by code (or owner ID check).
 // Masking-safe names from the server: a masked parcel carries only its printed sender.
 interface Parties { sender: string | null; sender_brand: string | null; recipient: string | null }
-interface Row extends Parties { slug: string; awb_number: string | null; courier_code: string; condition: string; note: string | null; has_photo: boolean; intake_at: number; storage_deadline_at: number; code_issued_at: number | null; handback_at: number | null; handback_method: string | null; claim_offered: number; conflict: number; cod: number; tickets: Array<{ ticketId: string; type: TicketType; status: string }> }
+interface Row extends Parties { slug: string; awb_number: string | null; courier_code: string; condition: string; note: string | null; has_photo: boolean; intake_at: number; storage_deadline_at: number; code_issued_at: number | null; handback_at: number | null; handback_method: string | null; claim_offered: number; conflict: number; cod: number; tickets: Array<{ ticketId: string; type: TicketType; status: string; handled?: boolean }> }
 interface Desk { open: Row[]; returned: Row[]; incoming: Array<Parties & { slug: string; awb_number: string | null; courier_code: string; status: string }>; incomingPage: { page: number; pageSize: number; total: number; totalPages: number } }
 type Intake = { slug: string; conflict: boolean; sender: { name: string; phone: string; brand: string | null } | null; awb: string | null }
 const parties = (r: Parties) => `${r.sender_brand ?? r.sender ?? "—"} → ${r.recipient ?? "—"}`
@@ -110,13 +111,17 @@ export function MejaRetur() {
           <h2 id="dalam-jalan" className="text-sm font-semibold md:text-base">Retur dalam perjalanan ({d.incomingPage.total.toLocaleString("id-ID")})</h2>
           <ItemList>
             {d.incoming.map((i) => (
-              <li key={i.slug} className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-base md:text-sm tabular-nums">
-                <span>
-                  <span className="inline-flex items-center gap-1"><Link to="/kiriman/$slug" params={{ slug: i.slug }} className="font-medium text-primary underline-offset-4 hover:underline">INV {i.slug.toUpperCase()}</Link><QuickPeek slug={i.slug} /></span>
-                  {" · "}{courierLabel(i.courier_code)}{i.awb_number ? ` · ${i.awb_number}` : ""}
-                  <span className="block text-sm text-muted-foreground">{parties(i)}</span>
-                </span>
-              </li>
+              <IncomingRow
+                key={i.slug}
+                i={i}
+                owner={isOwner(w)}
+                onClosed={() => {
+                  setMsg({ tone: "safe", text: `INV ${i.slug.toUpperCase()} dicatat diterima di alamat retur lain.` })
+                  // The last row of a page takes its page with it.
+                  if (d.incoming.length === 1 && incomingPage > 1) setIncomingPage(incomingPage - 1)
+                  else load()
+                }}
+              />
             ))}
           </ItemList>
           <PageNav {...d.incomingPage} onPageChange={setIncomingPage} itemLabel="retur berjalan" />
@@ -140,6 +145,31 @@ export function MejaRetur() {
         </section>
       ) : null}
     </div>
+  )
+}
+
+/** One return on its way. A finished one can be closed by the owner when it went to another address (spec 04 §2). */
+function IncomingRow({ i, owner, onClosed }: { i: Desk["incoming"][number]; owner: boolean; onClosed: () => void }) {
+  const [closing, setClosing] = useState(false)
+  return (
+    <li className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 text-base md:text-sm tabular-nums">
+      <span>
+        <span className="inline-flex items-center gap-1"><Link to="/kiriman/$slug" params={{ slug: i.slug }} className="font-medium text-primary underline-offset-4 hover:underline">INV {i.slug.toUpperCase()}</Link><QuickPeek slug={i.slug} /></span>
+        {" · "}{courierLabel(i.courier_code)}{i.awb_number ? ` · ${i.awb_number}` : ""}
+        <span className="block text-sm text-muted-foreground">{parties(i)}</span>
+      </span>
+      {owner && i.status === "provider_returned" && !closing ? <Button variant="outline" size="sm" onClick={() => setClosing(true)}>Diterima di Alamat Retur Lain</Button> : null}
+      {closing ? (
+        <ReasonForm
+          title={`Tutup retur INV ${i.slug.toUpperCase()}`}
+          label="Alasan menutup retur ini (dicatat)"
+          hint="Paket keluar dari daftar ini saja. Status dan klaim tidak berubah, dan paket tetap bisa dipindai di Meja Retur bila akhirnya tiba."
+          submitLabel="Ya, Tutup Retur"
+          onSubmit={(reason) => api(`/returns/${i.slug}/elsewhere`, { body: { reason } }).then(onClosed)}
+          onCancel={() => setClosing(false)}
+        />
+      ) : null}
+    </li>
   )
 }
 
@@ -318,7 +348,7 @@ function DamagedClaim({ r, owner }: { r: Row; owner: boolean }) {
     <div className="flex flex-col gap-2 border-l-4 border-warn pl-3">
       <div className="flex flex-wrap items-center gap-2">
         {damaged ? (
-          <LinkButton to="/tiket/$ticketId" params={{ ticketId: damaged.ticketId } as never} variant="outline" size="sm">Lihat Tiket · {statusLabel(damaged.status)}</LinkButton>
+          <LinkButton to="/tiket/$ticketId" params={{ ticketId: damaged.ticketId } as never} variant="outline" size="sm">Lihat Tiket · {shownStatus(damaged).label}</LinkButton>
         ) : (
           <LinkButton to="/kiriman" search={{ tab: "kendala", bucket: "bisa_klaim" } as never} variant="outline" size="sm">Buka Bisa Klaim</LinkButton>
         )}

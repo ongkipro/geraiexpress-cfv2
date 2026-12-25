@@ -17,15 +17,18 @@ import { cutoffText, slotText } from "./slot"
 // (red banner + tone on block, amber on counter-unpaid) → driver fields + on-screen signature, or a photo of the
 // printed sheet the courier signed → Surat Jalan PDF.
 interface Group { courier_code: string; ready: number; weight_gram: number; vehicle: string; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null; pickup_cutoff: { hour: number; late: boolean } | null; pickup_failed?: Array<{ slug: string; awb: string | null; at: number }> }
-interface Item { slug: string; awb: string | null; recipient: string | null; weight_gram: number | null; unpaid_warning: number }
-interface Batch { id: string; courier_code: string; status: string; scanned_count: number; driver_name: string | null; handed_over_at: number | null; has_signature?: boolean; has_signed_manifest_photo?: boolean; items: Item[]; missing: Array<{ slug: string; awb: string | null; recipient: string | null }> }
+interface Item { slug: string; awb: string | null; recipient: string | null; weight_gram: number | null; unpaid_warning: number; undone_at?: number | null }
+interface Batch { id: string; courier_code: string; status: string; scanned_count: number; undone_count?: number; driver_name: string | null; handed_over_at: number | null; has_signature?: boolean; has_signed_manifest_photo?: boolean; items: Item[]; missing: Array<{ slug: string; awb: string | null; recipient: string | null }> }
 type ScanRes = { result: "added" | "duplicate"; slug: string; awb: string; warning: string | null } | { result: "blocked"; code: string; message: string; slug: string | null }
 const COURIER: Record<string, string> = { JT: "J&T", JNE: "JNE", SiCepat: "SiCepat", Sap: "SAP Express", iDexpress: "iDexpress", lion: "Lion Parcel", anteraja: "Anteraja", pos: "Pos Indonesia", spx: "SPX", ninja: "Ninja Xpress" }
 const kg = (g: number) => `${(g / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} kg`
 
-interface HistoryBatch { id: string; courier_code: string; status: string; scanned_count: number; driver_name: string | null; created_at: number; handed_over_at: number | null; has_signature?: boolean; has_signed_manifest_photo?: boolean }
+interface HistoryBatch { id: string; courier_code: string; status: string; scanned_count: number; undone_count?: number; driver_name: string | null; created_at: number; handed_over_at: number | null; has_signature?: boolean; has_signed_manifest_photo?: boolean }
 interface History { batches: HistoryBatch[]; page: number; pageSize: number; total: number; totalPages: number }
 const whenPickup = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
+
+/** `Paket Masih di Gerai` (spec 04 §1.8): the count stays what was signed for, with the lines taken back beside it. */
+const undoneText = (n: number | undefined) => (n ? ` · ${n} dibatalkan dari serah terima` : "")
 
 /** The handover evidence the courier left: opens the stored signature or the photo of the signed paper. */
 function HandoverProof({ b }: { b: { id: string; has_signature?: boolean; has_signed_manifest_photo?: boolean } }) {
@@ -152,7 +155,7 @@ export function PickupQueue() {
                     </StatusBadge>
                   </div>
                   <span className="text-xs text-muted-foreground tabular-nums">
-                    {h.scanned_count} paket{h.driver_name ? ` · Kurir: ${h.driver_name}` : ""} · {whenPickup(h.handed_over_at ?? h.created_at)} WIB
+                    {h.scanned_count} paket{undoneText(h.undone_count)}{h.driver_name ? ` · Kurir: ${h.driver_name}` : ""} · {whenPickup(h.handed_over_at ?? h.created_at)} WIB
                   </span>
                 </div>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -274,7 +277,7 @@ export function ManifestPage() {
     <div className="min-w-0 pb-24 md:pb-0">
       <PageTitle
         title={`Surat Jalan ${name}`}
-        description={open ? `${b.scanned_count} paket dipindai` : `Diserahkan · ${b.scanned_count} paket${b.driver_name ? ` · Kurir: ${b.driver_name}` : ""}${handedTime ? ` · ${handedTime} WIB` : ""}`}
+        description={open ? `${b.scanned_count} paket dipindai` : `Diserahkan · ${b.scanned_count} paket${undoneText(b.undone_count)}${b.driver_name ? ` · Kurir: ${b.driver_name}` : ""}${handedTime ? ` · ${handedTime} WIB` : ""}`}
       >
         {!open ? <HandoverProof b={b} /> : null}
         {!open ? <a href={`/api/app/pickup/${b.id}/surat-jalan.pdf`} target="_blank" rel="noopener" className="inline-flex h-11 items-center rounded-lg bg-primary px-4 text-base md:text-sm font-medium text-primary-foreground md:h-9">Cetak Surat Jalan</a> : null}
@@ -308,6 +311,7 @@ export function ManifestPage() {
                     {i.recipient ? <span className="text-muted-foreground"> · {i.recipient}</span> : null}
                     {i.weight_gram ? <span className="text-muted-foreground"> · {kg(i.weight_gram)}</span> : null}
                     {i.unpaid_warning ? <span className="font-medium text-warn"> · belum dibayar</span> : null}
+                    {i.undone_at ? <span className="font-medium text-warn"> · dibatalkan dari serah terima</span> : null}
                   </span>
                   {open ? <Button variant="ghost" disabled={unscanning === i.slug} onClick={() => unscan(i.slug)}>{unscanning === i.slug ? "Mengeluarkan…" : "Keluarkan"}</Button> : null}
                 </li>

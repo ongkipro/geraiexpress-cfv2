@@ -3,7 +3,7 @@ import { Link } from "@tanstack/react-router"
 import { PlusIcon, TicketIcon } from "lucide-react"
 import { ErrorState, LoadingState, SectionCard, StatusBadge } from "../../components/admin/page"
 import { Button } from "../../components/ui/button"
-import { claimLabel, isClaim, listTime, statusLabel, statusTone, subjectOf, type Category, type TicketType } from "./model"
+import { claimLabel, isClaim, listTime, shownStatus, subjectOf, type Category, type TicketType } from "./model"
 import { errorMessage, useNow, useShipmentTickets } from "./queries"
 import type { TicketPrefill, TicketShipment } from "./create-sheet"
 
@@ -59,7 +59,7 @@ export function ShipmentTicketsCard({ slug, courier, trackingId }: { slug: strin
                     {isClaim(t.type) && t.claimResult ? ` · ${claimLabel(t.claimResult)}` : ""}
                   </span>
                 </span>
-                <StatusBadge tone={statusTone(t.status)}>{statusLabel(t.status)}</StatusBadge>
+                <StatusBadge tone={shownStatus(t).tone}>{shownStatus(t).label}</StatusBadge>
               </Link>
             </li>
           ))}

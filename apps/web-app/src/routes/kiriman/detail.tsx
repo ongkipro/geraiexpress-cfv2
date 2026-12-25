@@ -4,6 +4,7 @@ import { mapMengantarCategory } from "@gx/domain/status"
 import { AlertTriangleIcon, ArrowLeftIcon, BanknoteIcon, CheckCircle2Icon, CheckIcon, ClockIcon, CopyIcon, ExternalLinkIcon, HistoryIcon, MapPinIcon, MessageCircleIcon, PackageIcon, PackageOpenIcon, PrinterIcon, ReceiptIcon, ReceiptTextIcon, RefreshCwIcon, RotateCcwIcon, SendIcon, TruckIcon, UserIcon, UserPlusIcon } from "lucide-react"
 import { EventIcon, TIMELINE_ROW } from "../../components/admin/event-icon"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "../../components/ui/alert-dialog"
+import { ReasonForm } from "../../components/admin/reason-form"
 import { Button } from "../../components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "../../components/ui/dialog"
 import { Field, FieldDescription, FieldError, FieldLabel } from "../../components/ui/field"
@@ -39,7 +40,7 @@ interface ShipmentEvent {
   event_at_text: string | null
 }
 interface Detail {
-  shipment: Record<string, unknown> & { slug: string; status: string; dispatch_state: string; counter_payment_status: string; counter_payment_method?: string | null; counter_due_idr: number; awb_number: string | null; courier_code: string; cod_fee_mode: string; publish_shipping_idr: number; packing_addon_idr: number; counter_service_fee_idr?: number | null; promo_discount_idr?: number | null; cod_collection_total_idr: number; sender_cod_payable_idr: number; dispatch_error: string | null; estimated_profit_idr?: number; gerai_shipping_cost_idr?: number; content_declaration_text: string | null; prohibited_ack_at: number | null; mask_preset: MaskPreset; mask_snapshot_json: string | null; created_at?: number; issued_at?: number | null; last_polled_at?: number | null; provider_status_conflict_at?: number | null; provider_status?: string | null; custody_stage?: string; pickup_batch_id?: string | null }
+  shipment: Record<string, unknown> & { slug: string; status: string; dispatch_state: string; counter_payment_status: string; counter_payment_method?: string | null; counter_due_idr: number; awb_number: string | null; courier_code: string; cod_fee_mode: string; publish_shipping_idr: number; packing_addon_idr: number; counter_service_fee_idr?: number | null; promo_discount_idr?: number | null; cod_collection_total_idr: number; sender_cod_payable_idr: number; dispatch_error: string | null; estimated_profit_idr?: number; gerai_shipping_cost_idr?: number; content_declaration_text: string | null; prohibited_ack_at: number | null; mask_preset: MaskPreset; mask_snapshot_json: string | null; created_at?: number; issued_at?: number | null; last_polled_at?: number | null; provider_status_conflict_at?: number | null; provider_status?: string | null; custody_stage?: string; pickup_batch_id?: string | null; return_closed_elsewhere_at?: number | null }
   quote: (Record<string, unknown> & { service_code: string; billable_weight_gram: number; provider_weight_kg_text?: string; expires_at: number; cod_fee_idr: number }) | null
   sender: Contact | null
   recipient: Contact | null
@@ -963,9 +964,15 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                   </StatusBadge>
                 </Fact>
                 {s.pickup_batch_id ? (
-                  <Fact caption="Surat Jalan">
-                    <Link to="/kiriman/pickup/$batch" params={{ batch: s.pickup_batch_id }} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline md:min-h-6">Lihat bukti serah terima</Link>
-                  </Fact>
+                  <SuratJalan
+                    slug={s.slug}
+                    batch={s.pickup_batch_id}
+                    canUndo={owner && s.custody_stage === "handed_to_courier" && s.provider_status === "ready_for_pickup"}
+                    onUndone={() => {
+                      setMsg({ tone: "safe", text: "Serah terima paket ini dibatalkan. Paket bisa dipindai lagi ke Surat Jalan baru." })
+                      reload()
+                    }}
+                  />
                 ) : null}
                 {s.provider_status === "delivered" ? <DeliveryProofs slug={s.slug} /> : null}
                 {s.awb_number && s.status !== "cancelled" ? (
@@ -1126,6 +1133,10 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               {ret.has_photo ? <a href={`/api/app/returns/${s.slug}/foto`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-fit items-center font-medium text-primary underline-offset-4 hover:underline md:min-h-6">Lihat foto paket</a> : null}
               {ret.handback_at ? <p className="break-words">Diserahkan {fmtWib(ret.handback_at)} WIB · {ret.handback_method === "code" ? "dengan Kode Ambil" : `tanpa kode, alasan: ${ret.handback_reason ?? "—"}`}</p> : null}
             </div>
+          </SectionCard>
+        ) : s.status === "provider_returned" && s.return_closed_elsewhere_at ? (
+          <SectionCard id="retur" icon={RotateCcwIcon} title="Retur">
+            <p className="text-base md:text-sm tabular-nums">Ditutup {fmtWib(Number(s.return_closed_elsewhere_at))} WIB: diterima di alamat retur lain. Jika paketnya tetap tiba di gerai, pindai di Meja Retur.</p>
           </SectionCard>
         ) : null}
 
@@ -1363,6 +1374,28 @@ function Reveal({ slug, preset }: { slug: string; preset: MaskPreset }) {
       </Field>
       <div className="flex gap-2"><Button type="submit" disabled={pending || reason.trim().length < 5}>{pending ? "Membuka…" : "Buka"}</Button><Button type="button" variant="outline" disabled={pending} onClick={() => setOpen(false)}>Batal</Button></div>
     </form>
+  )
+}
+
+/** The handover of this INV. `Paket Masih di Gerai` (owner, spec 04 §1.8): signed for, but the courier left it here. */
+function SuratJalan({ slug, batch, canUndo, onUndone }: { slug: string; batch: string; canUndo: boolean; onUndone: () => void }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Fact caption="Surat Jalan" action={canUndo && !open ? <Button variant="outline" size="sm" onClick={() => setOpen(true)}>Paket Masih di Gerai</Button> : null}>
+        <Link to="/kiriman/pickup/$batch" params={{ batch }} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline md:min-h-6">Lihat bukti serah terima</Link>
+      </Fact>
+      {canUndo && open ? (
+        <ReasonForm
+          title="Paket masih di gerai"
+          label="Alasan paket masih di gerai (dicatat)"
+          hint="Hanya serah terima paket ini yang dibatalkan; paketnya kembali menunggu kurir."
+          submitLabel="Ya, Batalkan Serah Terima"
+          onSubmit={(reason) => api(`/shipments/${slug}/still-here`, { body: { reason } }).then(onUndone)}
+          onCancel={() => setOpen(false)}
+        />
+      ) : null}
+    </>
   )
 }
 

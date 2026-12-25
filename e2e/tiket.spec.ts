@@ -119,6 +119,42 @@ test("Tiket: owner raises a shipment ticket from Detail Kiriman, replies, and se
   if (info.project.name === "desktop-1280") {
     await expect(page.getByRole("navigation", { name: "Menu utama" }).locator('[aria-label="1 tiket perlu dibalas"]')).toBeVisible()
   }
+
+  // TIKET-12: an answer that asks for nothing is put away here only, and can be brought back.
+  const shot = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png` })
+  }
+  await page.getByRole("list", { name: "Tiket" }).getByRole("link", { name: new RegExp(ticketId) }).click()
+  const away = thread.getByRole("button", { name: "Tidak Perlu Dibalas" })
+  await expect(away).toBeInViewport()
+  await expect(thread.getByText("Hanya di GeraiExpress. Status di Mengantar tidak berubah.")).toBeVisible()
+  if (phone) {
+    // Not under the pinned composer.
+    const b = (await away.boundingBox())!
+    expect(b.height).toBeGreaterThanOrEqual(44)
+    expect(b.y + b.height).toBeLessThanOrEqual((await composer.boundingBox())!.y)
+  }
+  await shot("tiket-perlu")
+  const scrolled = await page.evaluate(() => window.scrollY)
+  const reread = page.waitForResponse("**/api/app/workspace")
+  await away.click()
+  await expect(thread.getByRole("button", { name: "Kembalikan ke Perlu Dibalas" })).toBeVisible()
+  // The badge is read again without moving the page away from the undo.
+  await reread
+  await page.waitForTimeout(500)
+  expect(await page.evaluate(() => window.scrollY)).toBe(scrolled)
+  await shot("tiket-tidak-perlu")
+  if (info.project.name === "desktop-1280") await expect(page.locator('[aria-label="1 tiket perlu dibalas"]')).toHaveCount(0)
+  await page.goto(`${APP}/tiket?tab=selesai`)
+  await expect(page.getByRole("tab", { name: /^Selesai\s*1/ })).toBeVisible()
+  await expect(page.getByRole("list", { name: "Tiket" }).getByText("Tidak Perlu Dibalas")).toBeVisible()
+  await shot("tiket-selesai")
+  await page.getByRole("list", { name: "Tiket" }).getByRole("link", { name: new RegExp(ticketId) }).click()
+  await thread.getByRole("button", { name: "Kembalikan ke Perlu Dibalas" }).click()
+  await expect(away).toBeVisible()
+  await page.goto(`${APP}/tiket`)
+  await expect(page.getByRole("tab", { name: /^Perlu Dibalas\s*1/ })).toBeVisible()
 })
 
 test("Tiket: a Kasir raises shipment tickets but is never offered a claim", async ({ context, request }, info) => {

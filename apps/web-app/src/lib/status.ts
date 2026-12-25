@@ -70,6 +70,8 @@ const EVENT_LABEL: Record<string, string> = {
   "PARCEL LOST": "Paket dilaporkan hilang",
   "CLAIM PROCESS": "Klaim sedang diproses",
   "CLOSE BY SYSTEM": "Ditutup otomatis",
+  // Local: the owner took this INV back out of a handover (`Paket Masih di Gerai`, spec 04 §1.8).
+  HANDOVER_UNDONE: "Paket masih di gerai",
   "TAKE SELF": "Pengambilan mandiri",
 }
 

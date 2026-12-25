@@ -104,7 +104,7 @@ export const OUTLET_TOOLS: Tool<Ctx>[] = [
   {
     name: "list_pending_returns_at_gerai",
     title: "Retur di gerai",
-    description: "Meja Retur: returned parcels waiting at the gerai, handed back in the last 7 days, and returns still in transit.",
+    description: "Meja Retur: returned parcels waiting at the gerai, handed back in the last 7 days, and returns still on the way (without finished ones the owner recorded as received at another return address).",
     input: z.strictObject({}),
     annotations: { readOnlyHint: true, openWorldHint: false },
     scope: "tracking:read",

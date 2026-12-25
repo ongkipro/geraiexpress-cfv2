@@ -353,15 +353,15 @@ export function listTicketRows(sql: SqlStorage, q: ListQuery): { items: TicketRo
   return { items: rows.map(rowOf), counts, tab, page, pages, total }
 }
 
-export type TicketRef = { ticketId: string; type: TicketType; status: string }
+export type TicketRef = { ticketId: string; type: TicketType; status: string; /** `Tidak Perlu Dibalas`; absent when not. */ handled?: true }
 
 /** The tickets of the INVs on screen (`Kendala & Klaim`, `Meja Retur`), newest first, in one read. */
 export function ticketsOf(sql: SqlStorage, slugs: string[]): Map<string, TicketRef[]> {
   const out = new Map<string, TicketRef[]>()
   if (!slugs.length) return out
   // One JSON parameter: a list can hold more INVs than a statement may bind.
-  for (const t of sql.exec<TicketRef & { slug: string }>("SELECT shipment_slug AS slug, ticket_id AS ticketId, type, status FROM mengantar_tickets WHERE shipment_slug IN (SELECT value FROM json_each(?)) ORDER BY updated_at DESC, ticket_id", JSON.stringify(slugs)).toArray()) {
-    out.set(t.slug, [...(out.get(t.slug) ?? []), { ticketId: t.ticketId, type: t.type, status: t.status }])
+  for (const t of sql.exec<Omit<TicketRef, "handled"> & { slug: string; handled: number }>(`SELECT shipment_slug AS slug, ticket_id AS ticketId, type, status, ${TICKET_HANDLED_SQL} AS handled FROM mengantar_tickets WHERE shipment_slug IN (SELECT value FROM json_each(?)) ORDER BY updated_at DESC, ticket_id`, JSON.stringify(slugs)).toArray()) {
+    out.set(t.slug, [...(out.get(t.slug) ?? []), { ticketId: t.ticketId, type: t.type, status: t.status, ...(t.handled ? { handled: true as const } : {}) }])
   }
   return out
 }
