@@ -83,7 +83,7 @@ One line per question an engineer or agent asks most, pointing at its owner.
 
 - [Which gerai a host belongs to](apps/worker/src/host/classify.ts): the tenant security boundary (R4); hosts are read from D1, never KV.
 - [What a Kasir may not see](apps/worker/src/dto/projection.ts): `projectFor` strips margin, cost, discount and the Mengantar balance on the server.
-- [Which API route calls what](apps/worker/src/api/app.ts): every `/api/app` route with its auth level; Super Admin routes start at [owner.ts](apps/worker/src/api/owner.ts).
+- [Which API route calls what](apps/worker/src/api/app): one file per screen group (`shift.ts`, `tickets.ts`, `shipment-actions.ts`, ...), every `/api/app` route with its auth level; [app.ts](apps/worker/src/api/app.ts) mounts them in order; Super Admin routes start at [owner.ts](apps/worker/src/api/owner.ts).
 - [What happens when a resi is issued](apps/worker/src/do/gerai-vault/dispatch): journal, provider call, outcome; an unknown outcome is read back, never replayed (ADR-0004).
 - [Why a courier refused an order](apps/worker/src/do/gerai-vault/dispatch/index.ts): `rejectionCopy` turns a Mengantar refusal into the Indonesian sentence the counter reads.
 - [Paying held orders (Menunggu Saldo)](apps/worker/src/do/gerai-vault/index.ts): `payUnpaid` for one INV; `recoverUnpaid` pays held batches after each finance sync.
