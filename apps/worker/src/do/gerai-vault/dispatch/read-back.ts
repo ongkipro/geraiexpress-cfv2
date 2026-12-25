@@ -2,6 +2,15 @@
 import type { publicClient } from "../../../mengantar/factory"
 import type { OrderItem } from "@gx/mengantar-sdk"
 import { wibDay } from "@gx/domain/period"
+import { releaseApiSpend } from "../api-spend"
+import { outcomeOf, recordOutcome, type OrderOutcome } from "./index"
+import { acceptBatchPay, lastRunHalfPaid, payRead, unresolvedBatchPay, waitingForResi } from "./cause"
+import { releasePreset } from "../masking"
+import type { MaskPreset } from "@gx/domain/masking"
+import { readShipment, setDispatchStatus, setTimer, settleMovedCancel } from "../status"
+import type { VaultHost } from "../core/host"
+
+const HOUR = 3600_000
 
 /** COD orders are not charged at creation, so their read-back never means "waiting for balance". */
 export const codOf = (sql: SqlStorage, slug: string) => (sql.exec<{ m: string | null }>("SELECT cod_fee_mode AS m FROM shipments WHERE slug = ?", slug).toArray()[0]?.m ?? "none") !== "none"
@@ -52,4 +61,53 @@ export async function resendCreate(client: ReturnType<typeof publicClient>, idem
     if (!e.ambiguous && (e.status === 400 || e.status === 422)) return "refused"
     return "pending"
   }
+}
+
+/**
+ * A read-back outside a payment shows a held order paid (`isPaid`, or its AWB): its batch was paid as one, so while an
+ * INV of it still waits for a resi, the batch is only read back from now on. When our last run on it failed midway the
+ * payment may be that run's: the fence says so, and lasts until the others read back unpaid. Call it after the order
+ * is recorded.
+ */
+export function fencePaidBatch(host: VaultHost, slug: string, batch: string | null, item: OrderItem, at: number): void {
+  const sql = host.storage.sql
+  const paid = ["resi", "paid"].includes(payRead(item)) && !codOf(sql, slug) && outcomeOf(item, batch, null, false).kind !== "rejected"
+  if (!batch || !paid || waitingForResi(sql, batch).length === 0) return
+  if (unresolvedBatchPay(sql, batch)) return acceptBatchPay(sql, batch)
+  const half = lastRunHalfPaid(sql, batch)
+  sql.exec(
+    `INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, result_json, error, created_at, updated_at)
+     VALUES (?, ?, 'pay_unpaid', 'unknown', ?, ?, 'read back: paid', ?, ?)`,
+    `gx-pay-${crypto.randomUUID()}`, slug, JSON.stringify({ batch_id: batch, readBackOnly: true, providerKey: null, ...(half ? { partial: 1 } : {}) }), half ? null : '{"accepted":true}', at, at,
+  )
+}
+
+/** Gives back what one issue attempt claimed (masking slot, API daily cap) when no parcel will leave under it. */
+export function releaseIssueClaims(host: VaultHost, slug: string, now: number): void {
+  const sql = host.storage.sql
+  const s = sql.exec<{ mask_preset: string | null; sender_kind: string | null }>("SELECT s.mask_preset, c.sender_kind FROM shipments s LEFT JOIN sender_contacts c ON c.id = s.sender_contact_id WHERE s.slug = ?", slug).toArray()[0]
+  const claimedAt = sql.exec<{ t: number }>("SELECT created_at AS t FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC LIMIT 1", slug).toArray()[0]?.t ?? now
+  releasePreset(sql, (s?.mask_preset ?? "standar_gerai") as MaskPreset, s?.sender_kind === "reseller_dropship", claimedAt)
+  releaseApiSpend(sql, slug)
+}
+
+/** A read-back shows the courier refused the order: the INV leaves the queue it was in and can only be cancelled. */
+export function recordRefused(host: VaultHost, slug: string, journalKey: string, outcome: Extract<OrderOutcome, { kind: "rejected" }>, now: number): void {
+  const sql = host.storage.sql
+  // Without a journal row of its own (a plain read-back), the courier's reason goes to the create attempt.
+  const key = journalKey || (sql.exec<{ k: string }>("SELECT idempotency_key AS k FROM dispatch_journal WHERE slug = ? AND op = 'create_order' ORDER BY created_at DESC LIMIT 1", slug).toArray()[0]?.k ?? "")
+  recordOutcome(sql, slug, key, outcome, 0, now)
+  releaseIssueClaims(host, slug, now)
+}
+
+/** Still waiting for balance: only such an INV takes the result of a payment or of an unpaid read-back. */
+export function stillHeld(host: VaultHost, slug: string): boolean {
+  return host.storage.sql.exec("SELECT 1 FROM shipments WHERE slug = ? AND dispatch_state = 'provider_unpaid_hold'", slug).toArray().length > 0
+}
+
+/** The cancel's outcome is not known; a scan the courier made meanwhile settles it at once, a later one via the poll. */
+export function cancelUnknown(host: VaultHost, slug: string, now: number): void {
+  const sql = host.storage.sql
+  setDispatchStatus(sql, slug, readShipment(sql, slug)!.status, now, { dispatch_state: "cancel_unknown" })
+  if (!settleMovedCancel(sql, slug, now)) setTimer(sql, "status_poll", now + HOUR, "earliest")
 }
