@@ -7,7 +7,7 @@ import type { Receipt } from "./payment"
 import type { ShiftRow, ShiftTotals } from "./shift"
 import type { listBatches as listPickupBatches, BatchView, QueueGroup, ScanResult } from "./pickup"
 import type { desk as returnDesk, Condition, ReturnRecord } from "./returns"
-import type { Bucket, ExceptionRow } from "./exceptions"
+import type { Bucket, ExceptionRow, StuckAge } from "./exceptions"
 import type { VerifyFailure } from "../../webhooks/verify"
 import type { CreateInput, ListQuery as TicketListQuery, SyncState, TicketCounts, TicketRow } from "./tickets"
 
@@ -209,6 +209,13 @@ export type ExceptionsValue =
   | { kind: "claim"; id: string; deadline_at: number | null }
   | { kind: "moved" }
 export type ClaimPacket = { slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidenceKeys: string[]; awb_number: string; courier_code: string; mengantar_order_code: string | null; actual_weight_gram: number | null; billable_weight_gram: number | null; content_declaration_text: string | null; cod_goods_amount_idr: number | null; issued_at: number | null; cod_fee_mode: string | null; cod_collection_total_idr: number | null; /** Goods value given at the counter, 0 = none; null without a quote. */ declared_value_idr: number | null }
+
+export type ExceptionsOp =
+  | { op: "list"; bucket: Bucket; age?: StuckAge; filing?: boolean }
+  | { op: "claim"; slug: string; kind: unknown; note: unknown; evidenceIds: string[] }
+  | { op: "move"; id: string; to: unknown }
+  | { op: "close"; slug: string; kind: unknown }
+  | { op: "conflict"; slug: string; note: unknown; resolve: boolean }
 
 export type { PublicProfile, PublicShell, PublicTrack, DraftRow } from "./minisite"
 export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState }

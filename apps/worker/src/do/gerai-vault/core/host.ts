@@ -22,4 +22,6 @@ export interface VaultHost {
   phoneKey(phone: string): Promise<string>
   /** Await it after a commit that wrote to the outbox: the alarm exists before the answer leaves. */
   armOutbox(): Promise<void>
+  /** Arms the alarm at the earliest named timer or outbox row; call it after a write that set a timer. */
+  armAlarm(): Promise<void>
 }

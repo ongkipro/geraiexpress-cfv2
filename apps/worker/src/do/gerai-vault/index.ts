@@ -35,7 +35,7 @@ import { noPickupMessage, posCodMessage, SPX_NO_SLOT_AT_ISSUE_MESSAGE } from "..
 import { counterHome, dailyStatsOf, ownerDashboard, type CounterHome, type OwnerDashboard } from "../../analytics/queries"
 import { resolveCustom, resolvePreset, wibDay, WIB_OFFSET_MS, type Period } from "@gx/domain/period"
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
-import { applyInvoice, claimRefund, FINAL_STATUSES, payClaimFromMirror, roundIdr, settleBalance } from "./finance"
+import { applyInvoice, FINAL_STATUSES, roundIdr, settleBalance } from "./finance"
 import { financeView, type FinanceView } from "./finance/view"
 import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
 import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
@@ -43,7 +43,7 @@ import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, undoHandover, unscan as unscanParcel, type BatchView, type PickupError } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
 import { changeCondition as changeReturnCondition, closeElsewhere, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, RETURN_OFF_ACTION, returnRecord, returnsElsewhereHint, type ReturnError } from "./returns"
-import { BILLED_GRAM_SQL, bucketCounts, claimUnfiled, closeClaim, courierCancel, expireClaims, isReportedLost, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type StuckAge } from "./exceptions"
+import { claimUnfiled, courierCancel, expireClaims, isReportedLost, type ExceptionError } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, unlock as unlockTrack, claimDraft, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { checkPreset, claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
@@ -86,12 +86,13 @@ import {
 import type { VaultHost } from "./core/host"
 import { accessRefusal, isKeyRejected, keyRefusal } from "./core/refusals"
 import { codOf, findIssued, resendCreate, type Found } from "./dispatch/read-back"
-import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftView, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupValue, ReturnsValue, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
+import type { ContactOp, ContactOpResult, ReceiverScoreView, ReceiverScoreAccess, CourierPrefRow, ObservedRate, FrozenQuote, ShipmentDetail, ProofLink, BalanceView, IssueResult, ShiftView, PayoutView, TrackItem, SettingsView, FinanceRun, BulkRun, BulkSummary, BulkBalance, PickupValue, ReturnsValue, ExceptionsOp, ExceptionsValue, ClaimPacket, TicketListValue, TicketsOp, TicketsValue, ShippingReadiness, VaultRefusal, WebhookRefusal, WebhookView, UnresolvedInv, VaultResult, HealthSnapshot, ConsoleHealth } from "./types"
 import { addNotification, listNotifications, markNotificationsRead } from "./notifications"
 import { healthSnapshot, statusCounts, consoleHealth } from "./health"
 import { printSettings, preparePrint, printableList } from "./printing"
 import { settingsView, settingsWrite } from "./settings"
 import { contactOp, unarchive, erase, recordRecipientCodOutcome } from "./contacts/actions"
+import { exceptionsOp, followClaimTickets, claimPacket } from "./exceptions/actions"
 
 export type * from "./types"
 export { isKeyRejected } from "./core/refusals"
@@ -197,6 +198,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     },
     phoneKey: (...a) => vault.phoneKey(...a),
     armOutbox: () => vault.armOutbox(),
+    armAlarm: () => vault.armAlarm(),
   }))(this)
 
   private flushing: Promise<{ delivered: number; failed: number }> | null = null
@@ -2166,7 +2168,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     sql.exec("UPDATE finance_sync_state SET running_since = ?, last_run_at = ?, last_trigger = ? WHERE id = 1", now, now, trigger)
     const client = publicClient(this.env, key.key, tenantId)
     let topBalance: number | null = null
-    this.followClaimTickets(tenantId, now) // a refund closes only a claim that is filed
+    followClaimTickets(this.host, tenantId, now) // a refund closes only a claim that is filed
     try {
       if (trigger === "pending_rescan") {
         // Changed rows only (`updatedSince`, v2.1.0; spec 09 §4): every invoice that changed since the last pass,
@@ -2666,98 +2668,17 @@ export class GeraiVaultDO extends DurableObject<Env> {
   async exceptionsOp(
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
-    op:
-      | { op: "list"; bucket: Bucket; age?: StuckAge; filing?: boolean }
-      | { op: "claim"; slug: string; kind: unknown; note: unknown; evidenceIds: string[] }
-      | { op: "move"; id: string; to: unknown }
-      | { op: "close"; slug: string; kind: unknown }
-      | { op: "conflict"; slug: string; note: unknown; resolve: boolean },
+    op: ExceptionsOp,
   ): Promise<{ ok: true; value: ExceptionsValue } | { ok: false; refused?: VaultRefusal; error?: ExceptionError }> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const now = Date.now()
-    const out = this.exceptionsTx(tenantId, actor, op, now)
-    // `expireClaims` may have set or moved `claim_expiry`: install the alarm so an idle object still wakes for it.
-    await this.armAlarm()
-    return out
+    return exceptionsOp(this.host, tenantId, actor, op)
   }
 
-  /** Claims follow their `damaged` ticket (spec 04 §3.2): every move is audited, and the bell stops asking for filed work. */
-  private followClaimTickets(tenantId: string, now: number): void {
-    const sql = this.ctx.storage.sql
-    this.ctx.storage.transactionSync(() => {
-      for (const m of syncClaimsFromTickets(sql, now)) this.audit(tenantId, now, "system", null, "claim.move", m)
-      settleWaiting(sql, "claim_waiting")
-    })
-  }
-
-  private exceptionsTx(
-    tenantId: string,
-    actor: { userId: string; role: "gerai_admin" | "cashier" },
-    op: Parameters<GeraiVaultDO["exceptionsOp"]>[2],
-    now: number,
-  ): { ok: true; value: ExceptionsValue } | { ok: false; error: ExceptionError } {
-    const sql = this.ctx.storage.sql
-    return this.ctx.storage.transactionSync((): { ok: true; value: ExceptionsValue } | { ok: false; error: ExceptionError } => {
-      if (op.op === "list") {
-        // Draft claims expire on read too (not only when the status poll happens to run).
-        this.followClaimTickets(tenantId, now)
-        expireClaims(sql, now)
-        return { ok: true, value: { kind: "list", counts: bucketCounts(sql, now), rows: listBucket(sql, op.bucket, now, op.age, op.filing) } }
-      }
-      if (op.op === "claim") {
-        // Only claim evidence (never a logo or a signature) can be attached, plus the Meja Retur photo. (The
-        // app stores no scale photo: a weight appeal goes through Mengantar Live Chat, spec 04 §3.3.)
-        const keys = op.evidenceIds.filter((x) => /^[0-9a-f-]{36}$/.test(x)).map((x) => sql.exec<{ r2_key: string }>("SELECT r2_key FROM media_objects WHERE id = ? AND purpose IN ('claim','evidence','return_photo')", x).toArray()[0]?.r2_key).filter((k): k is string => !!k)
-        const intakePhoto = sql.exec<{ photo_r2_key: string | null }>("SELECT photo_r2_key FROM return_intakes WHERE slug = ?", op.slug).toArray()[0]?.photo_r2_key
-        const r = openClaim(sql, tenantId, { slug: op.slug, kind: op.kind, note: op.note, evidence: [...(intakePhoto ? [intakePhoto] : []), ...keys], actorId: actor.userId, refunded: claimRefund(sql, op.slug) !== null }, now)
-        if (!r.ok) return r
-        payClaimFromMirror(sql, op.slug, now)
-        this.followClaimTickets(tenantId, now) // the ticket may be older than the draft
-        expireClaims(sql, now) // arms `claim_expiry` for the new draft's deadline
-        this.audit(tenantId, now, "user", actor.userId, "claim.open", { slug: op.slug, kind: op.kind })
-        return { ok: true, value: { kind: "claim", id: r.value.id, deadline_at: r.value.deadline_at } }
-      }
-      if (op.op === "move") {
-        if (actor.role !== "gerai_admin" && op.to !== "submitted") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik yang mencatat hasil klaim." } }
-        const r = moveClaim(sql, op.id, op.to, now)
-        if (!r.ok) return r
-        this.audit(tenantId, now, "user", actor.userId, "claim.move", { id: op.id, to: op.to })
-        settleWaiting(sql, "claim_waiting")
-        return { ok: true, value: { kind: "moved" } }
-      }
-      if (op.op === "close") {
-        if (actor.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik yang menutup klaim." } }
-        this.followClaimTickets(tenantId, now)
-        expireClaims(sql, now)
-        const r = closeClaim(sql, tenantId, { slug: op.slug, kind: op.kind, actorId: actor.userId }, now)
-        if (!r.ok) return r
-        payClaimFromMirror(sql, op.slug, now) // what Mengantar already refunded was not given up
-        this.audit(tenantId, now, "user", actor.userId, "claim.close", { slug: op.slug, kind: r.value.kind })
-        settleWaiting(sql, "claim_waiting")
-        return { ok: true, value: { kind: "moved" } }
-      }
-      if (actor.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik yang menangani status bertentangan." } }
-      const r = noteConflict(sql, op.slug, op.note, op.resolve, now)
-      if (!r.ok) return r
-      this.audit(tenantId, now, "user", actor.userId, "conflict.note", { slug: op.slug, resolve: op.resolve })
-      return { ok: true, value: { kind: "moved" } }
-    })
-  }
-
-  /** Claim packet for a Mengantar claim ticket (spec 04 §3.2): INV facts, counter weight, frozen quote, evidence links. */
   async claimPacket(tenantId: string, id: string): Promise<VaultResult<ClaimPacket | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
-    const sql = this.ctx.storage.sql
-    this.ctx.storage.transactionSync(() => expireClaims(sql, Date.now())) // the text names a deadline that a later courier event can move
-    const c = sql.exec<{ shipment_slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidence_json: string }>("SELECT shipment_slug, kind, status, deadline_at, note, evidence_json FROM shipment_claims WHERE id = ?", id).toArray()[0]
-    if (!c) return { ok: true, value: null }
-    const s = sql.exec<Pick<ClaimPacket, "awb_number" | "courier_code" | "mengantar_order_code" | "actual_weight_gram" | "billable_weight_gram" | "content_declaration_text" | "cod_goods_amount_idr" | "issued_at" | "cod_fee_mode" | "cod_collection_total_idr">>(
-      `SELECT s.awb_number, s.courier_code, s.mengantar_order_code, s.actual_weight_gram, ${BILLED_GRAM_SQL} AS billable_weight_gram, s.content_declaration_text, s.cod_goods_amount_idr, s.issued_at, s.cod_fee_mode, s.cod_collection_total_idr FROM shipments s WHERE s.slug = ?`,
-      c.shipment_slug,
-    ).one()
-    return { ok: true, value: { slug: c.shipment_slug, kind: c.kind, status: c.status, deadline_at: c.deadline_at, note: c.note, evidenceKeys: JSON.parse(c.evidence_json) as string[], ...s, declared_value_idr: latestQuote(sql, c.shipment_slug)?.declared_value_idr ?? null } }
+    return claimPacket(this.host, id)
   }
 
   // ---- Meja Retur (TASK-404) -------------------------------------------------------------------------------------
@@ -2817,7 +2738,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       } else sql.exec("UPDATE ticket_sync SET state = 'ok', last_ok_at = ? WHERE id = 1", now)
       for (const row of r.replied) await this.notifyTicketReplied(tenantId, row, now)
       for (const row of r.decided) await this.notifyClaimDecided(tenantId, row, now)
-      this.followClaimTickets(tenantId, now)
+      followClaimTickets(this.host, tenantId, now)
       armTicketTimer(sql, now)
       await this.armAlarm()
     })().finally(() => {
@@ -2867,7 +2788,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (seen) sql.exec("UPDATE mengantar_tickets SET seen_at = MAX(?, COALESCE(last_reply_at, 0)) WHERE ticket_id = ?", now, t.ticketId)
     if (u.becameReplied && !seen) await this.notifyTicketReplied(tenantId, u.row, now)
     if (u.decided && !(seen && byOwner)) await this.notifyClaimDecided(tenantId, u.row, now)
-    this.followClaimTickets(tenantId, now)
+    followClaimTickets(this.host, tenantId, now)
     armTicketTimer(sql, now)
     await this.armAlarm()
     return readMirror(sql, t.ticketId)
@@ -3061,7 +2982,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
           now,
           m.ticket_id,
         )
-        this.followClaimTickets(tenantId, now)
+        followClaimTickets(this.host, tenantId, now)
         armTicketTimer(sql, now)
         await this.armAlarm()
         this.auditTicketMessage(tenantId, actor.userId, "ticket.reply", { ticketId: m.ticket_id, at }, now)
@@ -4914,7 +4835,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       if (name === "inbox_sweep") await this.sweepInbox(tenantId, now)
       if (name === "claim_expiry")
         this.ctx.storage.transactionSync(() => {
-          this.followClaimTickets(tenantId, now)
+          followClaimTickets(this.host, tenantId, now)
           expireClaims(this.ctx.storage.sql, now)
         })
       if (name === "ticket_sync") {
@@ -5258,7 +5179,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const fenced = (candidates.length > 0 || unresolved.length > 0) && !key
     this.ctx.storage.transactionSync(() => {
       flagStuck(sql, now)
-      this.followClaimTickets(tenantId, now)
+      followClaimTickets(this.host, tenantId, now)
       expireClaims(sql, now)
       purgeDrafts(sql, now)
       if (conn && !fenced) sql.exec("UPDATE mengantar_connections SET last_polled_at = ?, last_sync_status = ?", now, failed > 0 ? `poll_failed:${failed}` : "ok")
