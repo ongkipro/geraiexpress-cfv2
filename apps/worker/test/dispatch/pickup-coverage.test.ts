@@ -196,6 +196,53 @@ describe("next pickup on the courier card", () => {
     expect(mockLog.filter((l) => l.path === "/time")).toHaveLength(3)
   })
 
+  it("Jam jemput utama: the preferred hour while it is ahead, never a later day for it, one slot for the day (TARIF-06)", async () => {
+    const t = await checkoutGerai("jamutama")
+    const kasir = await appUser("kasir.jamutama@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, kasir.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, kasir.id),
+    ])
+    const setHour = (cookie: string, hour: unknown) => post("/settings/pickup-hour", cookie, { hour })
+    const mon = wib(7, 9)
+    expect((await quotedAt(t, "JT", mon)).nextPickupAt).toBe(wib(7, 11)) // not set: the earliest hour
+    expect((await setHour(kasir.cookie, 16)).status).toBe(403)
+    for (const bad of [9, 19, 10.5, "16", undefined]) expect((await setHour(t.cookie, bad)).status, String(bad)).toBe(400)
+    expect(await data(setHour(t.cookie, 16))).toEqual({ pickupHour: 16 })
+    await setHour(t.cookie, 16)
+    expect(await data<object>(appGet("/settings/couriers", t.cookie))).toMatchObject({ pickupHour: 16 })
+    const audits = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ m: string }>("SELECT metadata_json AS m FROM audit_logs WHERE action = 'settings.pickup_hour_changed'").toArray().map((r) => JSON.parse(r.m)))
+    expect(audits).toEqual([{ before: null, after: 16 }])
+
+    const invs: string[] = []
+    for (let i = 0; i < 5; i++) invs.push(await readyInv(t, { serviceCode: "JT", declaredValueIdr: 100_000 }))
+    const times = () => mockLog.filter((l) => l.path === "/time").length
+    // Three parcels of the day, the last 100 minutes before the hour: one reservation, one visit.
+    for (const [i, now] of [mon, wib(7, 12), wib(7, 14, 20)].entries()) {
+      expect((await quotedAt(t, "JT", now)).nextPickupAt).toBe(wib(7, 16))
+      expect(await bookedAt(t, invs[i]!, now)).toBe(wib(7, 16))
+    }
+    expect(times()).toBe(1)
+    // Too close now: today's next hour, not tomorrow's 16.00.
+    expect((await quotedAt(t, "JT", wib(7, 14, 40))).nextPickupAt).toBe(wib(7, 17))
+    expect(await bookedAt(t, invs[3]!, wib(7, 14, 40))).toBe(wib(7, 17))
+    // After the last hour the rule itself goes to tomorrow, then at the preferred hour of that day.
+    expect((await quotedAt(t, "JT", wib(7, 19))).nextPickupAt).toBe(wib(8, 16))
+    expect(await bookedAt(t, invs[4]!, wib(7, 19))).toBe(wib(8, 16))
+    // Tomorrow's reserved slot does not hold back a parcel of the same morning from the hour.
+    expect((await quotedAt(t, "JT", wib(8, 9))).nextPickupAt).toBe(wib(8, 16))
+    // Saturday evening: JNE skips Sunday, J&T does not. (Mock dates: the 12th is a Saturday.)
+    expect((await quotedAt(t, "JNE", wib(12, 19))).nextPickupAt).toBe(wib(14, 16))
+    expect((await quotedAt(t, "JT", wib(12, 19))).nextPickupAt).toBe(wib(13, 16))
+    // SPX is not open at that hour: today's rule inside the window, today and on a later day.
+    mockSpxSchedule.value = { "2026-12-14": [{ start: "10:00", end: "14:00" }], "2026-12-15": [{ start: "12:00", end: "14:00" }] }
+    expect((await quotedAt(t, "spx", wib(14, 9))).nextPickupAt).toBe(wib(14, 11))
+    expect((await quotedAt(t, "spx", wib(14, 13))).nextPickupAt).toBe(wib(15, 12))
+    // Back to the earliest hour.
+    expect((await setHour(t.cookie, null)).status).toBe(200)
+    expect((await quotedAt(t, "JT", wib(14, 9))).nextPickupAt).toBe(wib(14, 11))
+  })
+
   it("SPX: no open slot is refused before the sale, a missing schedule is not, and `Antar ke agen` has no pickup", async () => {
     const t = await checkoutGerai("spxjadwal")
     const mon = wib(7, 9)

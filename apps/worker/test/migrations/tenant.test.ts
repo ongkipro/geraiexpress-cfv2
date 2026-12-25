@@ -143,6 +143,23 @@ describe("GeraiVaultDO storage foundation (TASK-103, ADR-0006)", () => {
     })
   })
 
+  it("an object at v27 upgrades to v28: no preferred pickup hour, and only 10 to 18 is stored (TARIF-06)", async () => {
+    const stub = vault("tenant-v27")
+    expect(await stub.migrate("tenant-v27", 27)).toMatchObject({ ok: true, to: 27 })
+    await runInDurableObject(stub, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("INSERT INTO tenant_settings (tenant_id, updated_at, unboxing_remark_text) VALUES ('tenant-v27', 1, 'Rekam video')"))
+    expect(await stub.migrate("tenant-v27")).toMatchObject({ ok: true, to: TENANT_SCHEMA_VERSION })
+    const fresh = vault("tenant-v28")
+    expect(await fresh.migrate("tenant-v28")).toMatchObject({ ok: true, to: TENANT_SCHEMA_VERSION })
+    await runInDurableObject(fresh, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("INSERT INTO tenant_settings (tenant_id, updated_at) VALUES ('tenant-v28', 1)"))
+    for (const [one, remark] of [[stub, "Rekam video"], [fresh, "Rekam video saat buka paket untuk klaim"]] as const) {
+      await runInDurableObject(one, (_i: GeraiVaultDO, s) => {
+        expect(s.storage.sql.exec("SELECT unboxing_remark_text AS remark, pickup_hour FROM tenant_settings").one()).toEqual({ remark, pickup_hour: null })
+        for (const h of [10, 18, null]) s.storage.sql.exec("UPDATE tenant_settings SET pickup_hour = ?", h)
+        for (const h of [0, 9, 19]) expect(() => s.storage.sql.exec("UPDATE tenant_settings SET pickup_hour = ?", h)).toThrow()
+      })
+    }
+  })
+
   it("N−1 → N upgrade keeps data", async () => {
     const stub = vault("tenant-upgrade")
     await runInDurableObject(stub, (_i: GeraiVaultDO, s) => {

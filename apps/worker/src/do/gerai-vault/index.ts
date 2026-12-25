@@ -41,7 +41,7 @@ import { financeCsv, financeRows, type FinanceKind, type FinanceRow, type Paged,
 import { activityFacts, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
-import { choosePickupSlot, reservedSlots, type SpxWindows } from "./pickup/slot"
+import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
 import { changeCondition as changeReturnCondition, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, RETURN_OFF_ACTION, returnRecord, returnsElsewhereHint, type Condition, type ReturnError, type ReturnRecord } from "./returns"
 import { bucketCounts, claimUnfiled, expireClaims, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
@@ -1226,6 +1226,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const n = (v: unknown) => (typeof v === "number" && Number.isFinite(v) ? v : null)
     const outlet = this.ctx.storage.sql.exec<{ address_id: string | null; pinpoint: number }>("SELECT mengantar_address_id AS address_id, latitude IS NOT NULL AND longitude IS NOT NULL AS pinpoint FROM tenant_outlets WHERE is_default = 1 LIMIT 1").toArray()[0]
     const reserved = reservedSlots(this.ctx.storage.sql, outlet?.address_id ?? null)
+    const preferredHour = pickupHour(this.ctx.storage.sql)
     const value: Record<string, ObservedRate> = {}
     for (const [rawKey, r] of Object.entries(rates)) {
       const k = RATE_KEY_TO_SERVICE[rawKey] ?? rawKey
@@ -1254,7 +1255,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         minipack: r.isMinipack === true,
         // Some couriers answer `-` (J&T) or "undefined", others English ("1 - 2 days"): one Indonesian form or none.
         eta: canonicalEta(r.estimate_delivery) ?? canonicalEta(r.estimatedDate),
-        nextPickupAt: choosePickupSlot({ courier, windows: r.pickupSchedule ?? null, reserved, now })?.startsAtMs ?? null,
+        nextPickupAt: choosePickupSlot({ courier, windows: r.pickupSchedule ?? null, reserved, preferredHour, now })?.startsAtMs ?? null,
         pinpointMissing: courier === "pos" && outlet?.pinpoint !== 1,
       }
     }
@@ -2225,7 +2226,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
       sql.exec("UPDATE tenant_outlets SET mengantar_address_id = ?, updated_at = ? WHERE id = ?", addressId, Date.now(), o.id)
     }
     if (type === "dropOff") return { ok: true, value: { type, addressId, outletId: o.id } }
-    const slot = choosePickupSlot({ courier: q.courier_code, windows, reserved: reservedSlots(sql, addressId), now })
+    const slot = choosePickupSlot({ courier: q.courier_code, windows, reserved: reservedSlots(sql, addressId), preferredHour: pickupHour(sql), now })
     if (!slot) return { ok: false, error: { status: 409, code: "NO_PICKUP_SLOT", message: "Belum ada jadwal jemput yang tersedia untuk kurir ini. Coba lagi nanti atau pilih Antar ke Agen." } }
     let timeId = slot.timeId
     if (!timeId) {
@@ -4342,6 +4343,29 @@ export class GeraiVaultDO extends DurableObject<Env> {
       this.audit(tenantId, now, "user", p.actorId, "courier.preference_changed", { courierCode: p.courierCode, enabled: enabled === 1, pickupMode: mode })
     })
     return this.courierPrefs(tenantId)
+  }
+
+  /** `Jam jemput utama` (Pengaturan › Ekspedisi Aktif): the preferred scheduled-pickup hour, null = the earliest slot. */
+  async pickupHour(tenantId: string): Promise<VaultResult<number | null>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: pickupHour(this.ctx.storage.sql) }
+  }
+
+  /** Validated by the caller (10–18 or null); an audit row only when it changes. Issued parcels keep their slot. */
+  async setPickupHour(tenantId: string, actorId: string, hour: number | null): Promise<VaultResult<number | null>> {
+    const refused = await this.refusalOrHold(tenantId)
+    if (refused) return { ok: false, refused }
+    const now = Date.now()
+    this.ctx.storage.transactionSync(() => {
+      const sql = this.ctx.storage.sql
+      const before = pickupHour(sql)
+      if (before === hour) return
+      sql.exec("INSERT INTO tenant_settings (tenant_id, updated_at) VALUES (?, ?) ON CONFLICT(tenant_id) DO NOTHING", tenantId, now)
+      sql.exec("UPDATE tenant_settings SET pickup_hour = ?, updated_at = ?, updated_by = ?", hour, now, actorId)
+      this.audit(tenantId, now, "user", actorId, "settings.pickup_hour_changed", { before, after: hour })
+    })
+    return { ok: true, value: hour }
   }
 
   // ---- Seller key rotation fence (TASK-205, ADR-0004 §5) ----------------------------------------------------------

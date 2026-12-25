@@ -19,6 +19,8 @@ export const tenantSettings = sqliteTable("tenant_settings", {
   updatedBy: text("updated_by"),
   mengantarDropshipperSync: integer("mengantar_dropshipper_sync").notNull().default(0),
   mengantarDropshipperState: text("mengantar_dropshipper_state", { enum: ["ok", "disabled"] }),
+  /** Preferred scheduled-pickup hour in WIB, 10–18; null = the earliest slot. */
+  pickupHour: integer("pickup_hour"),
 })
 
 export const tenantBusinessProfiles = sqliteTable("tenant_business_profiles", {
