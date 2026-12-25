@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 import type { Page } from "@playwright/test"
 
 // DEC-265 (TASK-737): the movement filter is the shadcn Select on every width.
@@ -177,4 +177,78 @@ test("Kiriman: tab Belum Dibayar, Tandai Lunas, cari", async ({ page, context, r
   await expect(page.getByRole("link", { name: "INV ZZZZZZZ" })).toHaveCount(0)
   await expect(page.getByText("Tidak ada yang cocok")).toBeVisible()
   await page.unroute("**/api/app/shipments?*")
+})
+
+// TASK-1225: what the INV page says after handover, after a return, and when the courier cancelled the INV.
+const DETAIL = "aaaaaa2"
+async function openDetail(page: Page, role: "gerai_admin" | "cashier", over: { shipment?: Record<string, unknown>; quote?: Record<string, unknown>; receipts?: unknown[]; return_intake?: unknown } = {}) {
+  await stubWorkspace(page, role)
+  const shipment = { slug: DETAIL, status: "ready_for_pickup", dispatch_state: "issued", custody_stage: "none", pickup_batch_id: null, counter_payment_status: "paid", counter_payment_method: "cash", counter_due_idr: 15500, awb_number: "RESI-CONTOH", courier_code: "JT", cod_fee_mode: "none", publish_shipping_idr: 12500, packing_addon_idr: 3000, promo_discount_idr: 0, cod_collection_total_idr: 0, sender_cod_payable_idr: 0, dispatch_error: null, content_declaration_text: "Pakaian", prohibited_ack_at: 1, mask_preset: "standar_gerai", mask_snapshot_json: null, print_count: 0, created_at: Date.UTC(2026, 11, 20, 3), ...over.shipment }
+  const quote = { service_code: "JT", billable_weight_gram: 1000, provider_weight_kg_text: "1", expires_at: 1, cod_fee_idr: 0, ...over.quote }
+  const data = { shipment, quote, sender: null, recipient: null, receipts: over.receipts ?? [], return_intake: over.return_intake ?? null, events: [], serverNow: Date.now() }
+  await page.route(`**/api/app/shipments/${DETAIL}`, (r) => r.fulfill({ json: { ok: true, data } }))
+  await page.goto(`${APP}/kiriman/${DETAIL}`)
+  await expect(page.locator("main").getByText("RESI-CONTOH").first()).toBeVisible()
+}
+const paidIn = (shift_id: string | null) => [{ id: "r1", event: "mark_paid", amount_idr: 15500, method: "cash", created_at: Date.UTC(2026, 11, 20, 4), shift_id, voids_receipt_id: null }]
+async function detailShot(page: Page, name: string) {
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+  if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}.png`, fullPage: true })
+}
+
+test("Detail Kiriman: bukti serah terima, blok Retur, berat tagihan", async ({ page }, info) => {
+  const proof = page.getByRole("link", { name: "Lihat bukti serah terima" })
+  await openDetail(page, "gerai_admin")
+  await expect(proof).toHaveCount(0)
+  await expect(page.locator("#retur")).toHaveCount(0)
+
+  await openDetail(page, "cashier", {
+    shipment: { status: "rts_returned_to_sender", custody_stage: "returned_to_sender", pickup_batch_id: "b-1" },
+    quote: { billable_weight_gram: 1200, provider_weight_kg_text: "2" },
+    return_intake: { condition: "penyok_rusak", note: "Sudut penyok", intake_at: Date.UTC(2026, 11, 22, 3), has_photo: true, handback_at: Date.UTC(2026, 11, 23, 3), handback_method: "id_override", handback_reason: "KTP cocok dengan pengirim" },
+  })
+  await expect(proof).toHaveAttribute("href", "/kiriman/pickup/b-1")
+  await expect(page.getByText(/^Diterima .* WIB · Kondisi Penyok \/ rusak$/)).toBeVisible()
+  await expect(page.getByText(/^Diserahkan .* WIB · tanpa kode, alasan: KTP cocok dengan pengirim$/)).toBeVisible()
+  await expect(page.getByRole("link", { name: "Lihat foto paket" })).toHaveAttribute("href", `/api/app/returns/${DETAIL}/foto`)
+  await expect(page.locator("main")).toContainText("2 kg")
+  await expect(page.locator("main")).not.toContainText("1,2 kg")
+  await detailShot(page, `detail-retur-${info.project.name}`)
+})
+
+test("Detail Kiriman: Kasir tidak ditawari pembatalan yang hanya milik pemilik", async ({ page }, info) => {
+  const fold = page.getByRole("button", { name: /^Batalkan kiriman atau pembayaran/ })
+  const ask = page.getByText("Hanya pemilik gerai yang bisa membatalkan pembayaran ini. Minta pemilik membuka INV ini lalu menekan Batalkan Pembayaran.")
+  await openDetail(page, "cashier", { receipts: paidIn(null) })
+  await fold.click()
+  await expect(ask).toBeVisible()
+  await expect(page.getByRole("button", { name: /^Batalkan (Pembayaran|Kiriman)$/ })).toHaveCount(0)
+  await detailShot(page, `detail-kasir-${info.project.name}`)
+  // A payment taken within a shift, and every payment for the owner, keep both buttons.
+  for (const [role, shift] of [["cashier", "s-1"], ["gerai_admin", null]] as const) {
+    await openDetail(page, role, { receipts: paidIn(shift) })
+    await fold.click()
+    await expect(page.getByRole("button", { name: "Batalkan Pembayaran", exact: true })).toBeVisible()
+    await expect(page.getByRole("button", { name: "Batalkan Kiriman", exact: true })).toBeVisible()
+    await expect(ask).toHaveCount(0)
+  }
+})
+
+test("Detail Kiriman: dibatalkan ekspedisi, langkah berikutnya jelas dan label tidak ditawarkan", async ({ page }, info) => {
+  const cancelled = { status: "cancelled", provider_status: "cancelled" }
+  await openDetail(page, "gerai_admin")
+  await expect(page.locator("[data-commit-bar]")).toHaveCount(1)
+  await openDetail(page, "gerai_admin", { shipment: cancelled, receipts: paidIn(null) })
+  await expect(page.getByText("Ekspedisi membatalkan kiriman ini. Batalkan pembayaran dan kembalikan uang pelanggan, lalu tekan Batalkan Kiriman.")).toBeVisible()
+  await expect(page.locator("[data-commit-bar]")).toHaveCount(0)
+  await detailShot(page, `detail-batal-${info.project.name}`)
+
+  await openDetail(page, "cashier", { shipment: cancelled, receipts: paidIn(null) })
+  await expect(page.getByText("Ekspedisi membatalkan kiriman ini. Minta pemilik gerai membatalkan pembayaran lebih dulu.")).toBeVisible()
+
+  await openDetail(page, "gerai_admin", { shipment: { ...cancelled, custody_stage: "handed_to_courier" }, receipts: paidIn(null) })
+  await expect(page.getByText("Ekspedisi membatalkan kiriman ini setelah paket diserahkan. Minta paket kembali ke kurir dan tanyakan ongkirnya ke Mengantar lewat Buat Tiket. Saat paket tiba, pindai di Meja Retur.")).toBeVisible()
+  await page.getByRole("button", { name: /^Batalkan pembayaran…/ }).click()
+  await expect(page.getByRole("button", { name: "Batalkan Pembayaran", exact: true })).toBeVisible()
+  await expect(page.getByRole("button", { name: "Batalkan Kiriman", exact: true })).toHaveCount(0)
 })
