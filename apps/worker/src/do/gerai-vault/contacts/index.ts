@@ -196,7 +196,7 @@ export function createSender(sql: SqlStorage, tenantId: string, input: SenderInp
 export function updateSender(sql: SqlStorage, id: string, input: SenderInput, now: number): ContactResult<SenderRow> {
   const cur = readSender(sql, id)
   if (!cur) return { ok: false, errors: [{ field: "id", message: "Pengirim tidak ditemukan." }] }
-  const p = parseSender({ senderKind: cur.sender_kind, name: cur.true_name, phone: cur.true_phone, street: cur.true_street, areaId: cur.true_area_id, areaLabel: cur.true_area_label, postalCode: cur.true_postal_code, brandName: cur.display_brand_name, brandPhone: cur.display_brand_phone, hideGeraiBranding: cur.hide_gerai_branding === 1, ...defined(input) })
+  const p = parseSender({ senderKind: cur.sender_kind, name: cur.true_name, phone: cur.true_phone, street: cur.true_street, areaId: cur.true_area_id, areaLabel: cur.true_area_label, postalCode: cur.true_postal_code, brandName: cur.display_brand_name, brandPhone: cur.display_brand_phone, hideGeraiBranding: cur.hide_gerai_branding === 1, ...movedArea(cur.true_area_id, input), ...defined(input) })
   if (!p.ok) return p
   const phoneChanged = p.value.true_phone !== cur.true_phone
   sql.exec(
@@ -267,7 +267,7 @@ export function createRecipient(sql: SqlStorage, tenantId: string, input: Recipi
 export function updateRecipient(sql: SqlStorage, id: string, input: RecipientInput, now: number): ContactResult<RecipientRow> {
   const cur = readRecipient(sql, id)
   if (!cur) return { ok: false, errors: [{ field: "id", message: "Penerima tidak ditemukan." }] }
-  const p = parseRecipient({ name: cur.name, phone: cur.phone, street: cur.street_address, areaId: cur.mengantar_area_id, areaLabel: cur.subdistrict_name, postalCode: cur.postal_code, note: cur.address_note, linkedSenderId: cur.linked_sender_id, ...defined(input) })
+  const p = parseRecipient({ name: cur.name, phone: cur.phone, street: cur.street_address, areaId: cur.mengantar_area_id, areaLabel: cur.subdistrict_name, postalCode: cur.postal_code, note: cur.address_note, linkedSenderId: cur.linked_sender_id, ...movedArea(cur.mengantar_area_id, input), ...defined(input) })
   if (!p.ok) return p
   sql.exec(
     "UPDATE recipient_contacts SET name = ?, phone = ?, mengantar_area_id = ?, subdistrict_name = ?, postal_code = ?, street_address = ?, address_note = ?, linked_sender_id = ?, updated_at = ? WHERE id = ?",
@@ -484,6 +484,9 @@ export function recordCodOutcome(sql: SqlStorage, recipientId: string, outcome: 
   const version = sql.exec<{ s: number }>("SELECT SUM(risk_version) AS s FROM recipient_contacts WHERE phone = ?", row.phone).one().s
   return { phone: row.phone, delivered: totals.d, rts: totals.t, version }
 }
+
+/** The postal code belongs to the old area: an update that moves the contact without sending a new one clears it. */
+const movedArea = (current: string | null, input: { areaId?: unknown }) => (input.areaId !== undefined && input.areaId !== current ? { postalCode: null } : {})
 
 /** Only the fields the caller actually sent: an omitted field keeps its stored value (never becomes empty). */
 function defined<T extends object>(o: T): Partial<T> {

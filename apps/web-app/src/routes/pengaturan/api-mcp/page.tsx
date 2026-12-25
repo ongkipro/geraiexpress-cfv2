@@ -38,7 +38,7 @@ const SCOPE_SHORT: Record<string, string> = { "rates:read": "Cek tarif", "shipme
 const SCOPE_HINT: Record<string, string> = {
   "rates:read": "Ongkir semua ekspedisi aktif.",
   "shipments:draft": "Disarankan untuk toko online.",
-  "tracking:read": "Status & riwayat pelacakan.",
+  "tracking:read": "Status dan riwayat, dengan nama pengirim dan penerima. Nomor HP dan alamat butuh izin Lihat kontak.",
   "contacts:read": "Daftar pengirim dan penerima.",
   "contacts:write": "Tambah atau ubah kontak.",
   "shipments:issue": "Memakai saldo Mengantar; wajib batas harian.",

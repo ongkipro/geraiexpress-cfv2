@@ -17,6 +17,8 @@ export interface FinanceView {
     lastSync: { at: number | null; status: string | null; error: string | null }
   }
   discrepancies: Array<{ id: string; kind: string; invoice_id: string; shipment_slug: string | null; expected_idr: number | null; actual_idr: number | null; detail: string | null; created_at: number }>
+  /** Every open Selisih; `discrepancies` holds the newest 100 of them. */
+  discrepancyCount: number
   reserve: ReserveRow[]
   shifts: Array<{ id: string; opened_at: number; closed_at: number | null; variance_idr: number | null; expected_cash_idr: number | null; counted_cash_idr: number | null; state: string }>
 }
@@ -71,6 +73,7 @@ export function financeView(sql: SqlStorage, now: number, period: Pick<Period, "
     discrepancies: sql
       .exec<FinanceView["discrepancies"][number]>("SELECT id, kind, invoice_id, NULLIF(shipment_slug, '') AS shipment_slug, expected_idr, actual_idr, detail, created_at FROM finance_discrepancies WHERE resolved_at IS NULL ORDER BY created_at DESC LIMIT 100")
       .toArray(),
+    discrepancyCount: sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM finance_discrepancies WHERE resolved_at IS NULL").one().c,
     reserve: res.rows,
     shifts: sql.exec<FinanceView["shifts"][number]>("SELECT id, opened_at, closed_at, variance_idr, expected_cash_idr, counted_cash_idr, state FROM cashier_shifts ORDER BY opened_at DESC LIMIT 30").toArray(),
   }

@@ -1,12 +1,13 @@
 // TASK-305 masking (ADR-0005, DEC-206, DEC-231): settings (off → only Standar Gerai; enabled subset; default),
 // kill-switch, quota 422 without silent fallback, verified WA, audited reveal, print snapshot per preset.
-import { env } from "cloudflare:workers"
+import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
+import { createSession } from "../../src/auth/session"
 import { hostCache } from "../../src/host/lookup"
 import { mockSeller, resetMock } from "../../src/mengantar/mock"
-import { appGet, appPost } from "../webhooks/helpers"
+import { APP, appGet, appPost } from "../webhooks/helpers"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 
 beforeEach(() => {
@@ -24,6 +25,18 @@ async function resellerGerai(slug: string) {
   await appPost(`/contacts/senders/${t.sender}`, t.cookie, { senderKind: "reseller_dropship", brandName: "TOKO HIJAB NISA", brandPhone: "081299990000", phone: "081234567890" })
   await appPost(`/contacts/senders/${t.sender}/verify-wa`, t.cookie, {})
   return t
+}
+
+async function cashierOf(tenantId: string) {
+  const id = crypto.randomUUID()
+  const now = Date.now()
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO users (id, email, name, password_hash, status, email_verified_at, password_changed_at, created_at, updated_at) VALUES (?1, ?2, 'Kasir', 'x', 'active', ?3, ?3, ?3, ?3)").bind(id, `kasir-${tenantId}@wh.test`, now),
+    env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(tenantId, id, now),
+  ])
+  const s = await createSession(env, { userId: id, ctx: "app", activeTenantId: tenantId, deviceHash: null, userAgent: null, now })
+  await s.statement.run()
+  return `dev_ge_app=${s.token}`
 }
 
 describe("settings (Label & Privasi)", () => {
@@ -84,6 +97,44 @@ describe("issue with a masked preset", () => {
     expect(list).toContain("TOKO HIJAB NISA")
   })
 
+  it("issued masked INV: the sender's contact id is null for owner, Kasir and API key; an unmasked INV keeps it (IAM-06)", async () => {
+    const t = await resellerGerai("maskidpengirim")
+    await platform(t.tenantId, 1, 5)
+    await appPost("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "dropship_toko" })
+    const masked = await readyInv(t)
+    await appPost(`/shipments/${masked}/parties`, t.cookie, { maskPreset: "dropship_toko" })
+    const plain = await readyInv(t)
+    await appPost(`/shipments/${plain}/parties`, t.cookie, { maskPreset: "standar_gerai" })
+    for (const s of [masked, plain]) expect((await post(`/shipments/${s}/dispatch`, t.cookie, {})).status).toBe(200)
+    const kasir = await cashierOf(t.tenantId)
+    const k = ((await (await post("/api-keys", t.cookie, { name: "Toko", scopes: ["tracking:read", "contacts:read"] })).json()) as { data: { token: string } }).data.token
+    const reads: Array<[string, (slug: string) => Promise<Response>]> = [
+      ["owner", (s) => appGet(`/shipments/${s}`, t.cookie)],
+      ["kasir", (s) => appGet(`/shipments/${s}`, kasir)],
+      ["key", (s) => exports.default.fetch(`${APP}/api/v1/shipments/${s}`, { headers: { authorization: `Bearer ${k}`, "cf-connecting-ip": "192.0.2.79" } })],
+    ]
+    for (const [who, read] of reads) {
+      const id = async (s: string) => ((await (await read(s)).json()) as { data: { shipment: { sender_contact_id: string | null } } }).data.shipment.sender_contact_id
+      expect(await id(masked), who).toBeNull()
+      expect(await id(plain), who).toBe(t.sender)
+    }
+  })
+
+  it("a Paket Massal read with an API key names its sender only when the labels do (IAM-06)", async () => {
+    const t = await resellerGerai("maskidmassal")
+    await platform(t.tenantId, 1, 5)
+    await appPost("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko"], defaultPreset: "dropship_toko" })
+    const k = ((await (await post("/api-keys", t.cookie, { name: "Toko", scopes: ["shipments:issue"], dailyIssueCapIdr: 100_000 })).json()) as { data: { token: string } }).data.token
+    for (const [maskPreset, sender] of [["dropship_toko", null], ["standar_gerai", t.sender]] as const) {
+      const made = (await t.vault.bulkCreate(t.tenantId, { senderId: t.sender, source: "manual", fileName: null, maskPreset, codFeeMode: "none", serviceCode: "JT", actorId: t.userId }, [])) as { ok: true; value: { id: string } }
+      const r = await exports.default.fetch(`${APP}/api/v1/bulk-imports/${made.value.id}`, { headers: { authorization: `Bearer ${k}`, "cf-connecting-ip": "192.0.2.79" } })
+      const { batch } = ((await r.json()) as { data: { batch: Record<string, unknown> } }).data
+      expect(batch.sender_contact_id, maskPreset).toBe(sender)
+      expect(batch).not.toHaveProperty("created_by")
+      expect(batch).not.toHaveProperty("cash_received_idr")
+    }
+  })
+
   it("quota exhausted → 422 MASKING_QUOTA_EXCEEDED, no Mengantar call, never a silent fallback; switching to Standar Gerai issues", async () => {
     const t = await resellerGerai("maskkuota")
     await platform(t.tenantId, 1, 1)
@@ -113,6 +164,10 @@ describe("issue with a masked preset", () => {
     await appPost(`/shipments/${slug}/parties`, t.cookie, { maskPreset: "full_nama_gerai" })
     const r = await post(`/shipments/${slug}/dispatch`, t.cookie, {})
     expect(((await r.json()) as { error: { code: string } }).error.code).toBe("MASKING_NOT_OFFERED")
+    // The API answers with its own field names, never the outlet app's (API-04).
+    const k = ((await (await post("/api-keys", t.cookie, { name: "Toko", scopes: ["shipments:issue"], dailyIssueCapIdr: 100_000 })).json()) as { data: { token: string } }).data.token
+    const v1 = await exports.default.fetch(`${APP}/api/v1/shipments/${slug}/issue`, { method: "POST", headers: { authorization: `Bearer ${k}`, "idempotency-key": "masktolak-0001", "cf-connecting-ip": "192.0.2.79" } })
+    expect(((await v1.json()) as { error: object }).error).toMatchObject({ code: "MASKING_NOT_OFFERED", field_errors: { mask_preset: expect.any(String) } })
     await appPost("/settings/masking", t.cookie, { offered: true, presetsEnabled: ["dropship_toko", "full_nama_gerai"], defaultPreset: "standar_gerai" })
     await appPost(`/shipments/${slug}/parties`, t.cookie, { maskPreset: "dropship_toko" })
     const d = await post(`/shipments/${slug}/dispatch`, t.cookie, {})

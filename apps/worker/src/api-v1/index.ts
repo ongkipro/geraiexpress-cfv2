@@ -6,6 +6,10 @@ import { z } from "zod"
 import { AppError, fail, fromError, ok } from "../http/envelope"
 import { searchAreas } from "../couriers/areas"
 import { cashierCard, frozenFrom, ownerCard, parseQuoteInput, runQuote } from "../pricing/quote/service"
+import { TEMPLATE_HEADERS } from "@gx/domain/bulk"
+import { cleanText } from "@gx/domain/contacts"
+import { normalizeSlug } from "@gx/domain/slug"
+import { zodFieldErrors, zodMessage } from "../http/zod-errors"
 import { projectFor } from "../dto/projection"
 import { vaultFor } from "../do/gerai-vault/stub"
 import { escposBytes, labelsPdf, rollLines } from "@gx/thermal-print"
@@ -23,6 +27,9 @@ const spendOf = (k: ApiKeyPrincipal) => ({ keyId: k.keyId, capIdr: k.dailyIssueC
 
 type Ctx = { env: Env; key: ApiKeyPrincipal; actor: string; params: Record<string, string>; query: URLSearchParams; body: unknown; exec: ExecutionContext }
 type Handler = (c: Ctx) => Promise<Response>
+/** [status, `error.code`, meaning]. The ones every route shares are added in `errorsOf`. */
+type RouteError = [status: number, code: string, meaning: string]
+
 interface Route {
   method: "GET" | "POST"
   path: string
@@ -40,13 +47,44 @@ interface Route {
   status?: 201
   /** Schema of `data` in the success envelope; documentation only, checked against real answers in the tests. */
   response?: z.ZodType
+  /** Refusals of this route's own, listed in `openapi.json`. */
+  errors?: RouteError[]
+  /** Response headers beside the usual ones. */
+  headers?: Record<string, { description: string; schema: object }>
   /** Binary answers: the media types returned instead of the JSON envelope. */
   produces?: string[]
   handler: Handler
 }
 
+/** An INV as people write it: `8k4m2p7`, `8K4M2P7` or `INV 8K4M2P7` → the slug (the pattern accepts what `normalizeSlug` does). */
+export const INV_CODE = z
+  .string()
+  .regex(/^\s*(?:[Ii][Nn][Vv]\s*[:#-]?\s*)?#?[2-9A-HJKMNP-TV-Za-hjkmnp-tv-z]{7}\s*$/)
+  .transform((v) => normalizeSlug(v)!)
+  .describe("INV code in any spelling: 8k4m2p7, 8K4M2P7 or INV 8K4M2P7")
 const slug = z.string().regex(/^[23456789abcdefghjkmnpqrstvwxyz]{7}$/).describe("INV slug, e.g. 8k4m2p7")
 const AREA = z.string().regex(/^[0-9a-f]{24}$/).describe("Mengantar area id (from GET /areas)")
+// What a key may read of the shipment row. A column added later stays out until it is listed here.
+const SHIPMENT_FIELDS = [
+  ...["slug", "status", "dispatch_state", "dispatch_error", "provider_status", "entry_channel", "bulk_batch_id", "pickup_batch_id", "outlet_id", "quote_snapshot_id"],
+  ...["courier_code", "service_code", "is_cargo", "awb_number", "sorting_code", "mengantar_order_code", "mengantar_order_item_id", "mengantar_batch_code", "mengantar_batch_object_id"],
+  ...["created_at", "updated_at", "issued_at", "cancelled_at", "first_printed_at", "print_count", "prohibited_ack_at"],
+  ...["last_provider_event_at", "provider_status_conflict_at", "conflict_resolved_at", "stuck_attention_at", "custody_stage", "custody_at"],
+  ...["content_declaration_text", "item_quantity", "actual_weight_gram", "billable_weight_gram", "provider_echoed_weight_kg_text", "mask_preset"],
+  ...["cod_fee_mode", "payment_sync_state", "counter_payment_status", "counter_payment_method", "counter_paid_at", "quote_drift", "provider_cod_fee_raw_text"],
+  ...["publish_shipping_idr", "packing_addon_idr", "counter_service_fee_idr", "promo_discount_idr", "insurance_fee_idr", "cod_goods_amount_idr", "cod_service_fee_idr", "cod_collection_total_idr", "counter_due_idr", "counter_total_paid_idr", "sender_cod_payable_idr", "sender_cod_paid_idr"],
+  // Owner money: `project` still strips these without `finance:read`.
+  ...["gerai_shipping_cost_idr", "expected_provider_cod_credit_idr", "reconciled_provider_cod_credit_idr", "provider_reconciled_cost_idr", "reconciled_extra_adjustment_idr"],
+]
+/** Phones, addresses and contact ids: only with `contacts:read`. Staff ids and counter notes go to no key at all. */
+const PARTY_FIELDS = ["true_sender_json", "true_recipient_json", "mask_snapshot_json", "pickup_snapshot_json", "sender_contact_id", "recipient_contact_id", "delivery_instruction"]
+const pick = (row: Record<string, unknown>, fields: string[]) => Object.fromEntries(fields.filter((f) => f in row).map((f) => [f, row[f]]))
+const shipmentFor = (k: ApiKeyPrincipal, row: Record<string, unknown>) => pick(row, k.scopes.has("contacts:read") ? [...SHIPMENT_FIELDS, ...PARTY_FIELDS] : SHIPMENT_FIELDS)
+/** A Paket Massal without its counter cash and staff columns; a masked batch does not name its sender either (ADR-0005). */
+const batchFor = (b: Record<string, unknown>) => ({
+  ...pick(b, ["id", "source", "file_name", "mask_preset", "cod_fee_mode", "service_code", "state", "row_count", "ready_count", "failed_count", "counter_payment_status", "created_at", "updated_at"]),
+  sender_contact_id: b.mask_preset === "standar_gerai" ? b.sender_contact_id : null,
+})
 // A key's response is projected like a Kasir's unless it carries `finance:read` (spec 08 §2).
 const project = <T>(k: ApiKeyPrincipal, v: T) => projectFor(k.scopes.has("finance:read") ? "gerai_admin" : "cashier", v)
 const vaultErr = (r: { refused?: string; error?: { status: number; code: string; message: string; fields?: Record<string, string> } }): never => {
@@ -64,7 +102,7 @@ const originOf = async (env: Env, tenantId: string) => {
   return o.value.areaId
 }
 
-const QuoteBody = z.object({
+export const QuoteBody = z.object({
   destination_area_id: AREA,
   weight_gram: z.number().int().min(10).max(100_000).default(1000),
   length_cm: z.number().int().min(1).max(300).optional(),
@@ -72,12 +110,12 @@ const QuoteBody = z.object({
   height_cm: z.number().int().min(1).max(300).optional(),
   cod_fee_mode: z.enum(["none", "buyer_bears_fee", "sender_bears_fee", "cod_all_in", "dfod"]).default("none"),
   cod_goods_amount_idr: z.number().int().min(0).optional(),
-  declared_value_idr: z.number().int().min(0).max(10_000_000).optional().describe("Non-COD goods value sent to Mengantar as goodsValue"),
+  declared_value_idr: z.number().int().min(0).max(10_000_000).optional().describe("Goods value of a Non-COD parcel, sent to Mengantar as goodsValue: the basis of Mengantar's compensation, at no extra charge. Some couriers need at least 1000"),
   dangerous_goods: z.boolean().optional().describe("Dangerous goods (SiCepat HALU / iDexpress only)"),
 })
 const toQuoteInput = (b: z.infer<typeof QuoteBody>) => ({ destinationAreaId: b.destination_area_id, weightGram: b.weight_gram, lengthCm: b.length_cm, widthCm: b.width_cm, heightCm: b.height_cm, mode: b.cod_fee_mode, codGoodsIdr: b.cod_goods_amount_idr, declaredValueIdr: b.declared_value_idr, dangerousGoods: b.dangerous_goods })
 
-const DraftBody = QuoteBody.extend({
+export const DraftBody = QuoteBody.extend({
   service_code: z.string().min(2).max(30).describe("Courier service from POST /quotes (e.g. JT)"),
   sender_id: z.string().uuid().optional().describe("Existing sender contact id (contacts:read)"),
   recipient_id: z.string().uuid().optional().describe("Existing recipient contact id"),
@@ -85,7 +123,51 @@ const DraftBody = QuoteBody.extend({
   quantity: z.number().int().min(1).max(999).optional(),
   delivery_instruction: z.string().max(120).optional(),
 })
-const ContactBody = z.object({ name: z.string().min(1).max(80), phone: z.string().min(6).max(20), street: z.string().max(200).optional(), area_id: AREA.optional(), area_label: z.string().max(200).optional(), postal_code: z.string().regex(/^\d{5}$/).optional() })
+// The gerai's object cannot look a district up by its id, and the label prints this text: never an area without it.
+const AREA_LABEL_NEEDED = "Isi nama kecamatan (area_label) dari hasil pencarian wilayah."
+const AREA_LABEL = z
+  .string({ error: AREA_LABEL_NEEDED })
+  .trim()
+  .min(1, AREA_LABEL_NEEDED)
+  .max(200)
+  .refine((v) => cleanText(v, 200) !== null, AREA_LABEL_NEEDED)
+  .describe("The `label` of the item chosen in GET /areas; it is printed as the district on the parcel label")
+const POSTAL_CODE = z.string().regex(/^\d{5}$/).describe("Changing `area_id` without it clears the stored postal code")
+const CONTACT = z.object({ name: z.string().min(1).max(80), phone: z.string().min(6).max(20), postal_code: POSTAL_CODE.optional() })
+const RecipientBody = CONTACT.extend({ street: z.string().min(5).max(200), area_id: AREA, area_label: AREA_LABEL })
+export const SenderBody = CONTACT.extend({ street: z.string().max(200).optional(), area_id: AREA.optional(), area_label: AREA_LABEL.optional().describe("Required with `area_id`: the `label` of the item chosen in GET /areas"), store_name: z.string().max(60).optional().describe("Store name printed on the label (dropship)") }).refine((b) => !b.area_id || b.area_label, { path: ["area_label"], error: AREA_LABEL_NEEDED })
+const CELL = z.union([z.string(), z.number()])
+/** Paket Massal row: field of this contract, the cell it fills, the camelCase key accepted before (deprecated), meaning. */
+const BULK_FIELDS: Array<[name: string, cell: string, alias: string | null, about: string]> = [
+  ["name", "name", null, "Required. Recipient name"],
+  ["phone", "phone", null, "Required. Recipient phone"],
+  ["street", "street", null, "Required. Recipient street, at least two words"],
+  ["area", "areaText", "areaText", "Required. Kelurahan or kecamatan and city, e.g. `Tebet Barat, Jakarta Selatan`; matched to one Mengantar area"],
+  ["postal_code", "postalCode", "postalCode", "Five digits; decides between districts of the same name"],
+  ["content", "content", null, "Contents, 3-60 characters; default `Paket`"],
+  ["weight_gram", "weightGram", "weightGram", "Required. Integer grams, 10-100000"],
+  ["length_cm", "lengthCm", "lengthCm", "1-300; length, width and height together or none"],
+  ["width_cm", "widthCm", "widthCm", "1-300"],
+  ["height_cm", "heightCm", "heightCm", "1-300"],
+  ["cod_goods_amount_idr", "codIdr", "codIdr", "COD goods price, 0 or 10000-5000000. A row with an amount in a batch with `cod_fee_mode: none` is booked as `buyer_bears_fee`"],
+  ["declared_value_idr", "declaredIdr", "declaredIdr", "Goods value of a Non-COD row"],
+  ["note", "note", null, "Courier instruction, at most 120 characters"],
+]
+const BulkRowBody = z.strictObject(
+  Object.fromEntries([
+    ...BULK_FIELDS.map(([name, , , about]) => [name, CELL.optional().describe(about)] as const),
+    ...BULK_FIELDS.flatMap(([name, , alias]) => (alias ? [[alias, CELL.optional().describe(`Use \`${name}\``).meta({ deprecated: true })] as const] : [])),
+  ]),
+)
+const toCells = (row: z.infer<typeof BulkRowBody>) => Object.fromEntries(BULK_FIELDS.map(([name, cell, alias]) => [cell, row[name] ?? (alias ? row[alias] : undefined)]))
+const CSV_ABOUT = `CSV text, at most 1 MB and 200 rows, separated by commas or semicolons. The first line holds these headers in any order: ${TEMPLATE_HEADERS.map((h) => `\`${h}\``).join(", ")}. Required: \`Nama Penerima\`, \`No HP\`, \`Alamat\`, \`Kecamatan/Kota\`, \`Berat (gram)\`. A row with a \`COD (Rp)\` amount in a batch with \`cod_fee_mode: none\` is booked as \`buyer_bears_fee\`.`
+const BulkBody = z.object({
+  sender_id: z.string().uuid(),
+  service_code: z.string().min(2).max(30),
+  cod_fee_mode: z.enum(["none", "buyer_bears_fee", "sender_bears_fee", "cod_all_in"]).default("none"),
+  csv: z.string().max(1_048_576).optional().describe(CSV_ABOUT),
+  rows: z.array(BulkRowBody).max(200).optional().describe("Used when `csv` is absent. An unknown key is refused. A row with a missing or wrong value is accepted and listed under `errors` in GET /bulk-imports/{id}"),
+})
 const LabelBody = z.object({ format: z.enum(["label_10x15_with_stub", "label_10x10", "label_10x15", "roll_58mm"]).default("label_10x15_with_stub"), reprint_reason: z.string().min(3).max(200).optional() })
 
 // ---- Response shapes (spec 08 §1). Open objects: a new field is not a breaking change. Fields marked optional are left
@@ -115,6 +197,7 @@ const CardResponse = z.looseObject({
   senderCodPayableIdr: idr,
 })
 const FINANCE_ONLY = "Only with `finance:read`"
+const CONTACTS_ONLY = "Only with `contacts:read`"
 const QuotesResponse = z.looseObject({
   cards: z.array(
     CardResponse.extend({
@@ -129,7 +212,8 @@ const QuotesResponse = z.looseObject({
   quoted_at: ms,
   expires_at: ms,
 })
-const DraftResponse = z.looseObject({ slug, inv: z.string(), expires_at: ms, card: CardResponse, counter_url: z.string() })
+export const PRICE_EXPIRY = "End of the quoted price (30 minutes). The INV stays valid; the counter calculates the price again."
+const DraftResponse = z.looseObject({ slug, inv: z.string(), expires_at: ms.describe(`Unix time in milliseconds. ${PRICE_EXPIRY}`), card: CardResponse, counter_url: z.string() })
 const ShipmentListResponse = z.looseObject({
   items: z.array(
     z.looseObject({
@@ -183,8 +267,12 @@ const ShipmentResponse = z.looseObject({
       updated_at: ms,
       issued_at: ms.nullable(),
       cancelled_at: ms.nullable(),
+      sender_contact_id: z.string().nullable().optional().describe(`${CONTACTS_ONLY}; \`null\` when the sender's identity is hidden on the label`),
+      recipient_contact_id: z.string().nullable().optional().describe(CONTACTS_ONLY),
+      true_sender_json: z.string().nullable().optional().describe(`${CONTACTS_ONLY}. JSON text { id, name, phone, brand } from issue on; \`null\` when the sender's identity is hidden on the label`),
+      true_recipient_json: z.string().nullable().optional().describe(`${CONTACTS_ONLY}. JSON text { id, name, phone, street, area } from issue on`),
     })
-    .describe("The fields to rely on; the answer carries more columns of the record"),
+    .describe("The fields to rely on; the answer also carries weights, dates and amounts of the record. Phone numbers, addresses and contact ids need `contacts:read`"),
   quote: z
     .looseObject({
       service_code: z.string(),
@@ -209,20 +297,241 @@ const ShipmentResponse = z.looseObject({
 })
 const DispatchResponse = z.looseObject({ state: z.string().describe("`dispatch_state` after the call, e.g. `issued` or `provider_unpaid_hold`"), awb: z.string().nullable(), ...CauseFields })
 const LABEL_TYPES = ["application/pdf", "application/octet-stream"]
+const AreaResponse = z.looseObject({
+  items: z.array(z.looseObject({ id: AREA.describe("Use as `area_id` or `destination_area_id`"), label: z.string().describe("Subdistrict, district, city, province. Use as `area_label`"), postalCode: z.string().nullable(), subdistrict: z.string().nullable().optional(), district: z.string().nullable().optional(), city: z.string().nullable().optional(), province: z.string().nullable().optional() })),
+})
+const riskFields = { badge: z.enum(["baru", "hijau", "kuning", "merah"]).describe("COD returns at this gerai: `baru` no history, `hijau` up to 20 %, `kuning` up to 40 %, `merah` above") }
+const SenderItem = z.looseObject({
+  id: z.string().describe("Use as `sender_id`"),
+  sender_kind: z.enum(["walk_in", "reseller_dropship"]),
+  true_name: z.string(),
+  true_phone: z.string(),
+  wa_verified_at: ms.nullable().describe("Set at the counter only; COD needs it"),
+  true_street: z.string().nullable(),
+  true_area_id: z.string().nullable(),
+  true_area_label: z.string().nullable(),
+  true_postal_code: z.string().nullable(),
+  display_brand_name: z.string().nullable().describe("The `store_name` printed on the label"),
+  created_at: ms,
+  updated_at: ms,
+})
+const RecipientItem = z.looseObject({
+  id: z.string().describe("Use as `recipient_id`"),
+  name: z.string(),
+  phone: z.string(),
+  street_address: z.string(),
+  mengantar_area_id: z.string().nullable().describe("The `area_id` that was sent; it must equal the `destination_area_id` of the draft"),
+  subdistrict_name: z.string().nullable().describe("The `area_label` that was sent, as printed"),
+  postal_code: z.string().nullable(),
+  cod_delivered_count: z.number().int(),
+  cod_rts_count: z.number().int(),
+  risk: z.looseObject({ ...riskFields, rtsBps: z.number().int().nullable() }),
+  created_at: ms,
+  updated_at: ms,
+})
+const paged = (item: z.ZodType) => ({ items: z.array(item), total: z.number().int(), page: z.number().int(), pageSize: z.number().int(), totalPages: z.number().int() })
+const SendersResponse = z.looseObject({ kind: z.literal("senders"), ...paged(SenderItem) })
+const RecipientsResponse = z.looseObject({ kind: z.literal("recipients"), ...paged(RecipientItem) })
+const SenderResponse = z.looseObject({ kind: z.literal("sender"), item: SenderItem })
+const RecipientResponse = z.looseObject({ kind: z.literal("recipient"), item: RecipientItem })
+const RiskResponse = z.looseObject({ ...riskFields, delivered_count: z.number().int(), rts_count: z.number().int(), rts_bps: z.number().int().nullable().describe("Returned share in basis points; `null` = no history") })
+const BatchResponse = z.looseObject({
+  batch: z.looseObject({
+    id: z.string(),
+    state: z.enum(["draft", "checking", "ready", "dispatching", "done", "partially_failed", "cancelled"]).describe("`checking`: areas and prices are being looked up; `ready`: rows can be committed; `draft`: no row is ready"),
+    service_code: z.string().nullable(),
+    cod_fee_mode: z.string(),
+    row_count: z.number().int(),
+    ready_count: z.number().int(),
+    failed_count: z.number().int(),
+    counter_payment_status: z.string(),
+    sender_contact_id: z.string().nullable().describe("`null` when the sender's identity is hidden on the labels"),
+    created_at: ms,
+    updated_at: ms,
+  }),
+  rows: z.array(
+    z.looseObject({
+      row_no: z.number().int().describe("From 1, in the order sent"),
+      state: z.enum(["pending", "needs_fix", "ready", "created"]),
+      errors: z.array(z.string()).describe("Indonesian reasons of a `needs_fix` row"),
+      shipment_slug: z.string().nullable(),
+      dispatch_state: z.string().nullable(),
+      awb: z.string().nullable(),
+      ...CauseFields,
+      counter_due_idr: idr.nullable(),
+      estimated_margin_idr: idr.nullable().optional().describe(FINANCE_ONLY),
+    }),
+  ),
+  totals: z.looseObject({ ongkir: idr, codCollected: idr, codFee: idr, senderPayable: idr, due: idr, outstanding: idr, estimated_margin_idr: idr.optional().describe(FINANCE_ONLY) }).describe("Rupiah, over the ready and created rows"),
+  summary: z.looseObject({ issued: z.number().int(), waiting_balance: z.number().int(), rejected: z.number().int(), unknown: z.number().int(), not_sent: z.number().int(), cancelled: z.number().int() }).describe("Created rows by outcome; `unknown` is being checked, `not_sent` is still in the queue or a draft"),
+})
+const CommitResponse = z.looseObject({ created: z.number().int().describe("INVs created; their resi follow, read them with GET /bulk-imports/{id}") })
+const BUCKETS = ["tidak_bergerak", "gagal_antar", "selisih_berat", "bisa_klaim", "bertentangan", "perlu_tindakan"] as const
+const ExceptionsResponse = z.looseObject({
+  bucket: z.enum(BUCKETS),
+  counts: z.looseObject(Object.fromEntries(BUCKETS.map((b) => [b, z.number().int()]))),
+  items: z.array(z.looseObject({ slug, awb: z.string().nullable(), courier: z.string(), status: z.string(), provider_status: z.string().nullable(), last_scan_at: ms.nullable(), claim_kind: z.string().nullable(), deadline_at: ms.nullable().describe("Last moment to file the claim"), claim_status: z.string().nullable() })).describe("At most 200"),
+})
+const ReturnItem = z.looseObject({ slug, awb: z.string().nullable(), courier: z.string(), status: z.string(), condition: z.string().nullable(), intake_at: ms.nullable(), storage_deadline_at: ms.nullable(), handback_at: ms.nullable() })
+const ReturnsResponse = z.looseObject({ at_gerai: z.array(ReturnItem).describe("Waiting at the gerai for the sender"), returned_7d: z.array(ReturnItem), incoming: z.array(ReturnItem).describe("On the way back") })
+const count = z.number().int()
+const AnalyticsResponse = z.looseObject({
+  period: z.looseObject({ from: z.string().describe("WIB day"), to: z.string().describe("WIB day, included"), days: count }),
+  kpi: z.looseObject({
+    shipments: count,
+    shipmentsPrev: count.describe("Same number of days before the period"),
+    nonCod: count,
+    cod: count,
+    paidIdr: idr,
+    paidPrevIdr: idr,
+    paidByMethod: z.looseObject({ qris: idr, tunai: idr, transfer: idr }),
+    unpaidCount: count,
+    unpaidIdr: idr,
+    estimated_margin_idr: idr,
+    cash_profit_idr: idr,
+    cashProfitPending: count.describe("Paid shipments that Mengantar has not settled yet"),
+    balance: z.looseObject({ synced_balance_idr: idr.nullable(), reserve_idr: idr, safe_balance_idr: idr.nullable(), syncedAt: ms.nullable() }),
+  }),
+  chart: z.array(z.looseObject({ bucket: z.string(), nonCod: count, cod: count })),
+  recent: z.array(z.looseObject({ slug, courier: z.string(), recipient: z.string().nullable(), due: idr, payment: z.string(), status: z.string(), at: ms })),
+  couriers: z.array(z.looseObject({ courier: z.string(), shipments: count, delivered: count, rts: count, estimated_margin_idr: idr })),
+  topSenders: z.array(z.looseObject({ id: z.string(), name: z.string(), reseller: z.boolean(), shipments: count })),
+  actions: z.looseObject({ unpaid: count, unpaidHold: count, stuck: count, failed: count, variance: count, readyForPickup: count }).describe("Open work now, whatever the period"),
+})
+const SummaryResponse = z.looseObject({
+  summary: z.looseObject({
+    balance: idr.nullable().describe("Mengantar balance at the last sync; `null` = never synced"),
+    safeBalance: idr.nullable().describe("`balance` minus `reserve`"),
+    reserve: idr,
+    codWaiting: z.looseObject({ count, amount: idr }),
+    counterToday: z.looseObject({ tunai: idr, qris: idr, transfer: idr }),
+    unpaidHold: z.looseObject({ count, amount: idr }),
+    payableToSenders: idr,
+    estimated_margin_idr: idr.describe("Within `profit_period`"),
+    cash_profit_idr: idr.describe("Within `profit_period`"),
+    profit_period: z.looseObject({ from: z.string().describe("WIB day"), to: z.string().describe("WIB day, included"), days: count }),
+    lastSync: z.looseObject({ at: ms.nullable(), status: z.string().nullable(), error: z.string().nullable() }),
+  }),
+  discrepancies: count.describe("Open Selisih"),
+})
+const SyncResponse = z.looseObject({
+  trigger: z.string(),
+  pages: count,
+  rows: count,
+  newRows: count,
+  linked: count,
+  unlinked: count,
+  gaps: count,
+  capped: z.boolean().describe("More rows are left for the next sync"),
+  error: z.string().nullable().describe("`null` = the sync succeeded"),
+  balance: idr.nullable().optional().describe(FINANCE_ONLY),
+})
+const ContactQuery = z.strictObject({ q: z.string().max(60).optional().describe("Name or phone"), page: z.coerce.number().int().min(1).optional().describe("Default 1; a page past the end returns the last one, so stop at `totalPages`"), limit: z.coerce.number().int().min(1).max(200).optional().describe("Rows per page, default 50") })
+const pageOf = (q: URLSearchParams) => ({ q: q.get("q") ?? "", page: Number(q.get("page") ?? 1), limit: Number(q.get("limit") ?? 50) })
+export const COUNTER_CHECK = "A draft made with an API key is issued only after the counter confirmed that it holds no prohibited goods. A key cannot give that confirmation: until then `issue` answers 422 COUNTER_CHECK_REQUIRED."
+export const ISSUE_ABOUT = "Issue an INV that the counter has checked, at Mengantar (spends Mengantar balance; capped per key per day). It does not require the counter payment: an unpaid INV stays unpaid; read counter_payment_status first."
+export const PROFIT_PERIOD = "Estimated and cash profit in summary cover the last 30 WIB days (profit_period); balance, reserve, COD waiting and debt to senders are the current state."
+const LABEL_HEADERS = {
+  "x-refused": { description: "Number of INVs left out of this print", schema: { type: "integer" } },
+  "x-refused-inv": { description: "The INVs left out, as `slug:CODE`, comma-separated, at most 50; absent when nothing was left out. `NO_AWB` = not issued yet", schema: { type: "string", example: "8k4m2p7:NO_AWB" } },
+}
+
+const QUOTE_ERRORS: RouteError[] = [
+  [409, "NO_PICKUP_AREA", "The gerai has not set its pickup point"],
+  [409, "NOT_CONNECTED", "The gerai has no usable Mengantar account right now"],
+  [422, "INVALID_QUOTE", "COD amount, size or goods value out of range"],
+  [429, "QUOTE_RATE_LIMITED", "30 quotes and drafts per minute per gerai are used up"],
+  [502, "PROVIDER_UNAVAILABLE", "Mengantar gave no price"],
+]
+const NO_SHIPMENT: RouteError = [404, "SHIPMENT_NOT_FOUND", "This gerai has no such INV"]
+const NO_BATCH: RouteError = [404, "BATCH_NOT_FOUND", "This gerai has no such batch"]
+const CAP: RouteError = [429, "DAILY_CAP_REACHED", "The key's daily Rupiah cap (WIB day) does not cover this call"]
+const PROVIDER_ERRORS: RouteError[] = [
+  [409, "KEY_ROTATING", "The gerai's Mengantar key is being replaced; repeat the call shortly"],
+  [409, "NO_KEY", "The gerai is not connected to Mengantar"],
+  [409, "KEY_REJECTED", "Mengantar refused the gerai's API key"],
+  [409, "ACCESS_BLOCKED", "Mengantar refused the access of this system"],
+  [409, "PROVIDER_BUSY", "Mengantar is busy; nothing was issued, repeat the call shortly"],
+  [422, "PROVIDER_REJECTED", "Mengantar refused the parcel; the message gives the reason"],
+  [503, "RECONCILIATION_PENDING", "The outcome is not known yet and is being checked; never create the shipment again"],
+]
+const ISSUE_ERRORS: RouteError[] = [
+  NO_SHIPMENT,
+  [409, "NO_QUOTE", "The INV has no price yet"],
+  [409, "QUOTE_EXPIRED", "The price is older than 30 minutes; the counter calculates it again on the same INV"],
+  [409, "QUOTE_CHANGED", "The price changed during this call; read the shipment, then repeat"],
+  [409, "DISPATCH_IN_PROGRESS", "Another call is issuing this INV"],
+  [409, "REFUSED_ORDER_OPEN", "The courier refused this INV; the counter cancels it"],
+  [409, "PICKUP_UNAVAILABLE", "This courier does not pick up at the gerai's area"],
+  [409, "NO_PICKUP_AREA", "The gerai has not set its pickup point"],
+  [409, "PICKUP_CONTACT_REQUIRED", "The gerai's address or WhatsApp number is missing"],
+  [409, "PICKUP_PINPOINT_REQUIRED", "This courier needs the gerai's map position"],
+  [409, "NO_PICKUP_SLOT", "No pickup time is open for this courier now"],
+  [422, "COUNTER_CHECK_REQUIRED", "The counter has not confirmed what is in the parcel; a key cannot do it"],
+  [422, "NOT_READY", "Sender, recipient or contents are missing or do not fit; see `field_errors`"],
+  [422, "MASKING_NOT_OFFERED", "The label preset chosen at the counter is switched off"],
+  [422, "MASKING_QUOTA_EXCEEDED", "The gerai's daily quota of hidden senders is used up"],
+  [422, "POS_COD_NOT_ELIGIBLE", "Pos Indonesia does not accept COD from this gerai"],
+  [403, "TENANT_SUSPENDED", "The gerai is suspended"],
+  CAP,
+  [429, "ISSUE_RATE_LIMITED", "20 issued INVs per minute per gerai are used up"],
+  [502, "PICKUP_ADDRESS_FAILED", "Mengantar did not accept the pickup address; try again"],
+  [502, "PICKUP_TIME_FAILED", "Mengantar did not accept the pickup time; try again"],
+  ...PROVIDER_ERRORS,
+]
+const PAY_ERRORS: RouteError[] = [
+  NO_SHIPMENT,
+  [402, "INSUFFICIENT_BALANCE", "The Mengantar balance is too low; nothing was paid"],
+  [402, "PAY_UNPAID_FAILED", "Mengantar refused the payment; this INV was not paid. Mengantar's own code may stand here instead"],
+  [409, "NOT_UNPAID_HOLD", "This INV does not wait for a balance"],
+  [409, "COD_NOT_PAYABLE", "A COD shipment does not use the Mengantar balance"],
+  [409, "PAY_IN_PROGRESS", "Another call is paying this INV"],
+  [409, "AWB_PENDING", "Mengantar took the payment and the resi follows; do not pay again"],
+  [409, "STILL_UNPAID", "Mengantar has not recorded the payment"],
+  CAP,
+  ...PROVIDER_ERRORS,
+]
+const LABEL_ERRORS: RouteError[] = [
+  NO_SHIPMENT,
+  [409, "NO_AWB", "Not issued yet, so there is no label"],
+  [409, "LABEL_DATA_MISSING", "The record has too little data for a label"],
+  [422, "REPRINT_REASON_REQUIRED", "Already printed: send `reprint_reason`"],
+]
+const CONTACT_ERRORS: RouteError[] = [[422, "INVALID_CONTACT", "Phone, address or store name is not acceptable, or the contact does not exist; see `field_errors`"]]
+/** Every refusal of a route: its own plus what the shared path in front of it answers. */
+const errorsOf = (r: Route): RouteError[] => [
+  ...(r.body ? ([[400, "INVALID_JSON", "The body is not JSON"]] as RouteError[]) : []),
+  ...(r.idempotent ? ([[400, "IDEMPOTENCY_KEY_REQUIRED", "Send an `Idempotency-Key` header"]] as RouteError[]) : []),
+  [401, "UNAUTHENTICATED", "The API key is not valid, was revoked, or its gerai is not active"],
+  [403, "SCOPE_REQUIRED", `The key lacks \`${r.scope}\``],
+  ...(r.path.includes("{") ? ([[404, "NOT_FOUND", "The path does not hold a valid code or id"]] as RouteError[]) : []),
+  ...(r.body || r.query ? ([[422, "INVALID_REQUEST", "See `field_errors`"]] as RouteError[]) : []),
+  ...(r.errors ?? []),
+  [429, "RATE_LIMITED", "60 requests per minute per key and IP address are used up"],
+  [500, "INTERNAL", "Unexpected failure"],
+  [503, "TENANT_NOT_READY", "The gerai's data is being updated; repeat the same call"],
+]
 
 export const ROUTES: Route[] = [
   {
     method: "GET",
     path: "/areas",
     scope: "rates:read",
+    response: AreaResponse,
+    errors: [
+      [502, "AREA_SEARCH_FAILED", "Mengantar's area search failed"],
+      [503, "AREA_SEARCH_FAILED", "Mengantar's area search does not answer"],
+      [503, "AREA_SEARCH_UNAVAILABLE", "Area search is not set up"],
+    ],
     summary: "Cari kecamatan / kode pos",
-    query: z.object({ q: z.string().min(3).max(60) }),
+    query: z.strictObject({ q: z.string().min(3).max(60) }),
     handler: async (c) => ok({ items: (await searchAreas(c.env, c.query.get("q") ?? "")).items }),
   },
   {
     method: "POST",
     path: "/quotes",
     scope: "rates:read",
+    errors: QUOTE_ERRORS,
     summary: "Bandingkan tarif ekspedisi",
     description: "Customer tariffs; net cost and margin only with `finance:read`.",
     body: QuoteBody,
@@ -230,7 +539,7 @@ export const ROUTES: Route[] = [
     handler: async (c) => {
       const b = c.body as z.infer<typeof QuoteBody>
       const input = parseQuoteInput(toQuoteInput(b), await originOf(c.env, c.key.tenantId))
-      const q = await runQuote(c.env, c.key.tenantId, input, Date.now())
+      const q = await runQuote(c.env, c.key.tenantId, input, Date.now(), { rateKey: `v1quote:${c.key.tenantId}` })
       const cards = q.cards.map((x) => (c.key.scopes.has("finance:read") ? ownerCard(x) : cashierCard(x)))
       return ok(project(c.key, { cards, medals: q.medals, quoted_at: q.quotedAt, expires_at: q.expiresAt }))
     },
@@ -239,16 +548,20 @@ export const ROUTES: Route[] = [
     method: "POST",
     path: "/shipments",
     scope: "shipments:draft",
+    errors: [...QUOTE_ERRORS, [409, "SERVICE_UNAVAILABLE", "This courier service cannot take the parcel; the message gives the reason"], [422, "INVALID_PARTIES", "Sender, recipient, contents or note is not acceptable; see `field_errors`"]],
     summary: "Buat draf INV (pra-pesan) untuk ditimbang & dibayar di kasir",
+    description: `\`expires_at\`: ${PRICE_EXPIRY}\n\n${COUNTER_CHECK}`,
     body: DraftBody,
     status: 201,
     response: DraftResponse,
     handler: async (c) => {
       const b = c.body as z.infer<typeof DraftBody>
       const input = parseQuoteInput(toQuoteInput(b), await originOf(c.env, c.key.tenantId))
-      const q = await runQuote(c.env, c.key.tenantId, input, Date.now())
-      const card = q.cards.find((x) => x.serviceCode === b.service_code && x.available)
-      if (!card) throw new AppError(409, "SERVICE_UNAVAILABLE", "Layanan ini tidak tersedia untuk rute ini.")
+      const q = await runQuote(c.env, c.key.tenantId, input, Date.now(), { rateKey: `v1quote:${c.key.tenantId}` })
+      const card = q.cards.find((x) => x.serviceCode === b.service_code)
+      // No card: an unknown code, or a courier this gerai switched off.
+      if (!card) throw new AppError(409, "SERVICE_UNAVAILABLE", "Layanan ini tidak tersedia di gerai ini.")
+      if (!card.available) throw new AppError(409, "SERVICE_UNAVAILABLE", card.unavailableReason || "Layanan ini tidak tersedia untuk rute ini.")
       const vault = vaultFor(c.env, c.key.tenantId)
       const s = await vault.allocateSlug(c.key.tenantId, "api")
       if (!s.ok) return vaultErr(s)
@@ -266,11 +579,12 @@ export const ROUTES: Route[] = [
     path: "/shipments",
     scope: "tracking:read",
     summary: "Daftar kiriman",
-    query: z.object({ tab: z.enum(["semua", "belum-dibayar", "menunggu-saldo", "pickup", "kendala", "retur"]).optional(), q: z.string().max(60).optional(), awb: z.string().max(40).optional(), cursor: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(100).optional() }),
+    description: "Newest first. Covers the shipments created in the last 180 days, except the tabs `belum-dibayar` and `menunggu-saldo`, which list every open one, and `awb`, which finds a shipment of any age. Drafts are not listed: read a draft by its slug.",
+    query: z.strictObject({ tab: z.enum(["semua", "belum-dibayar", "menunggu-saldo", "pickup", "kendala", "retur"]).optional(), q: z.string().max(60).optional().describe("INV, AWB, or name or phone of the sender or recipient"), awb: z.string().trim().min(1).max(40).optional().describe("Exactly this courier AWB, of any age; spaces and case are ignored"), cursor: z.string().max(40).optional(), limit: z.coerce.number().int().min(1).max(100).optional() }),
     response: ShipmentListResponse,
     handler: async (c) => {
       const now = Date.now()
-      const r = await vaultFor(c.env, c.key.tenantId).shipmentList(c.key.tenantId, { tab: (c.query.get("tab") as "semua") ?? "semua", q: c.query.get("awb") ?? c.query.get("q") ?? "", fromMs: now - 180 * 86_400_000, toMs: now + 60_000, courier: null, printed: "semua", cursor: c.query.get("cursor"), limit: Number(c.query.get("limit") ?? 50) })
+      const r = await vaultFor(c.env, c.key.tenantId).shipmentList(c.key.tenantId, { tab: (c.query.get("tab") as "semua") ?? "semua", q: c.query.get("q") ?? "", awb: c.query.get("awb"), fromMs: now - 180 * 86_400_000, toMs: now + 60_000, defaultPeriod: true, courier: null, printed: "semua", cursor: c.query.get("cursor"), limit: Number(c.query.get("limit") ?? 50) })
       if (!r.ok) return vaultErr(r)
       // `courier_refused` only steers the outlet app's payment button; it is not part of this contract.
       return ok(project(c.key, { items: r.value.items.map(({ courier_refused: _, ...row }) => row), next_cursor: r.value.nextCursor }))
@@ -280,13 +594,15 @@ export const ROUTES: Route[] = [
     method: "GET",
     path: "/shipments/{slug}",
     scope: "tracking:read",
+    errors: [NO_SHIPMENT],
     summary: "Detail kiriman",
+    description: "Status, dates and amounts of one shipment. Phone numbers, addresses and contact ids of the sender and recipient are included only when the key also has `contacts:read`.",
     response: ShipmentResponse,
     handler: async (c) => {
-      const r = await vaultFor(c.env, c.key.tenantId).shipmentDetail(c.key.tenantId, slug.parse(c.params.slug), c.actor)
+      const r = await vaultFor(c.env, c.key.tenantId).shipmentDetail(c.key.tenantId, INV_CODE.parse(c.params.slug), c.actor)
       if (!r.ok) return vaultErr(r)
       if (!r.value) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
-      const v = r.value
+      const v = { ...r.value, shipment: shipmentFor(c.key, r.value.shipment) }
       return ok(project(c.key, { shipment: v.shipment, quote: v.quote, events: v.events, preflight: v.preflight, cause: v.cause, cause_message: v.cause_message }))
     },
   },
@@ -294,11 +610,13 @@ export const ROUTES: Route[] = [
     method: "POST",
     path: "/shipments/{slug}/issue",
     scope: "shipments:issue",
+    errors: ISSUE_ERRORS,
     summary: "Terbitkan resi di Mengantar (Idempotency-Key wajib)",
+    description: `${ISSUE_ABOUT}\n\n${COUNTER_CHECK}`,
     idempotent: true,
     response: DispatchResponse,
     handler: async (c) => {
-      const s = slug.parse(c.params.slug)
+      const s = INV_CODE.parse(c.params.slug)
       const vault = vaultFor(c.env, c.key.tenantId)
       const d = await vault.shipmentDetail(c.key.tenantId, s, c.actor, false)
       if (!d.ok) return vaultErr(d)
@@ -314,11 +632,12 @@ export const ROUTES: Route[] = [
     method: "POST",
     path: "/shipments/{slug}/pay-unpaid",
     scope: "shipments:issue",
+    errors: PAY_ERRORS,
     summary: "Bayar kiriman yang menunggu saldo Mengantar",
     idempotent: true,
     response: DispatchResponse,
     handler: async (c) => {
-      const s = slug.parse(c.params.slug)
+      const s = INV_CODE.parse(c.params.slug)
       // Paying a held batch spends Mengantar balance: each held INV counts once against this key's cap (an INV the
       // key issued into a hold already counts).
       const r = await vaultFor(c.env, c.key.tenantId).payUnpaid(c.key.tenantId, s, c.actor, Date.now(), spendOf(c.key))
@@ -336,19 +655,23 @@ export const ROUTES: Route[] = [
     method: "POST",
     path: "/shipments/{slug}/labels",
     scope: "shipments:issue",
+    errors: LABEL_ERRORS,
     summary: "Label 100 mm (PDF) atau roll 58 mm (ESC/POS)",
-    description: "PDF for the 100 mm formats, raw ESC/POS bytes for `roll_58mm`.",
+    description: "PDF for the 100 mm formats, raw ESC/POS bytes for `roll_58mm`. An INV whose label cannot be printed is left out: read `x-refused` and `x-refused-inv`.",
+    headers: LABEL_HEADERS,
     body: LabelBody,
     produces: LABEL_TYPES,
-    handler: async (c) => labels(c, [slug.parse(c.params.slug)]),
+    handler: async (c) => labels(c, [INV_CODE.parse(c.params.slug)]),
   },
   {
     method: "POST",
     path: "/labels/bulk",
     scope: "shipments:issue",
+    errors: [...LABEL_ERRORS, [422, "BULK_LIMIT_EXCEEDED", "More than 50 INVs"]],
     summary: "Gabungkan label 1–50 INV dalam satu PDF",
-    description: "PDF for the 100 mm formats, raw ESC/POS bytes for `roll_58mm`.",
-    body: LabelBody.extend({ slugs: z.array(slug).min(1) }),
+    description: "PDF for the 100 mm formats, raw ESC/POS bytes for `roll_58mm`. An INV whose label cannot be printed is left out: read `x-refused` and `x-refused-inv`.",
+    headers: LABEL_HEADERS,
+    body: LabelBody.extend({ slugs: z.array(INV_CODE).min(1) }),
     produces: LABEL_TYPES,
     handler: async (c) => {
       const b = c.body as { slugs: string[] }
@@ -360,14 +683,21 @@ export const ROUTES: Route[] = [
     method: "POST",
     path: "/bulk-imports",
     scope: "shipments:issue",
+    errors: [
+      [422, "INVALID_FILE", "The CSV is empty, too large, too long or lacks a required header"],
+      [422, "NO_ROWS", "Neither `csv` nor `rows` holds a parcel"],
+      [422, "INVALID_SERVICE", "Unknown or inactive `service_code`"],
+      [422, "INVALID_SENDER", "The sender does not exist"],
+      [422, "SENDER_NOT_VERIFIED", "COD needs a sender whose WhatsApp the counter verified"],
+    ],
     summary: "Unggah Paket Massal (CSV atau baris JSON, ≤ 200)",
-    body: z.object({ sender_id: z.string().uuid(), service_code: z.string().min(2).max(30), cod_fee_mode: z.enum(["none", "buyer_bears_fee", "sender_bears_fee", "cod_all_in"]).default("none"), csv: z.string().max(1_048_576).optional(), rows: z.array(z.record(z.string(), z.union([z.string(), z.number()]))).max(200).optional() }),
+    body: BulkBody,
     status: 201,
     response: z.looseObject({ id: z.string() }),
     handler: async (c) => {
-      const b = c.body as { sender_id: string; service_code: string; cod_fee_mode: string; csv?: string; rows?: Array<Record<string, string | number>> }
+      const b = c.body as z.infer<typeof BulkBody>
       // Same parsing and checks as the counter (spec 03 §1.3).
-      const { source, rows } = parseRows(b.csv ? { csv: b.csv } : { rows: b.rows })
+      const { source, rows } = parseRows(b.csv ? { csv: b.csv } : { rows: b.rows?.map(toCells) })
       const svc = await c.env.DB.prepare("SELECT 1 FROM courier_service_catalog WHERE service_code = ? AND is_active = 1").bind(b.service_code).first()
       if (!svc) throw new AppError(422, "INVALID_SERVICE", "Layanan ekspedisi ini tidak dikenal atau sedang tidak aktif.", { service_code: "Pakai kode layanan dari POST /quotes." })
       const r = await vaultFor(c.env, c.key.tenantId).bulkCreate(c.key.tenantId, { senderId: b.sender_id, source, fileName: null, maskPreset: "standar_gerai", codFeeMode: b.cod_fee_mode, serviceCode: b.service_code, actorId: c.actor }, rows)
@@ -380,19 +710,29 @@ export const ROUTES: Route[] = [
     method: "GET",
     path: "/bulk-imports/{id}",
     scope: "shipments:issue",
+    response: BatchResponse,
+    errors: [NO_BATCH],
     summary: "Status Paket Massal per baris",
     handler: async (c) => {
       const r = await vaultFor(c.env, c.key.tenantId).bulkView(c.key.tenantId, z.string().uuid().parse(c.params.id))
       if (!r.ok) return vaultErr(r)
       if (!r.value) throw new AppError(404, "BATCH_NOT_FOUND", "Paket Massal tidak ditemukan.")
       if (r.value.nudge) c.exec.waitUntil(enqueue(c.env, { kind: r.value.nudge, tenant_id: c.key.tenantId, batch_id: r.value.batch.id }))
-      return ok(project(c.key, { batch: r.value.batch, rows: r.value.rows.map((x) => ({ row_no: x.row_no, state: x.state, errors: x.errors_json ? JSON.parse(x.errors_json) : [], shipment_slug: x.shipment_slug, dispatch_state: x.dispatch_state, awb: x.awb_number, cause: x.cause, cause_message: x.cause_message, counter_due_idr: x.counter_due_idr, estimated_margin_idr: x.estimated_margin_idr })), totals: r.value.totals, summary: r.value.summary }))
+      return ok(project(c.key, { batch: batchFor(r.value.batch), rows: r.value.rows.map((x) => ({ row_no: x.row_no, state: x.state, errors: x.errors_json ? JSON.parse(x.errors_json) : [], shipment_slug: x.shipment_slug, dispatch_state: x.dispatch_state, awb: x.awb_number, cause: x.cause, cause_message: x.cause_message, counter_due_idr: x.counter_due_idr, estimated_margin_idr: x.estimated_margin_idr })), totals: r.value.totals, summary: r.value.summary }))
     },
   },
   {
     method: "POST",
     path: "/bulk-imports/{id}/commit",
     scope: "shipments:issue",
+    response: CommitResponse,
+    errors: [
+      NO_BATCH,
+      [409, "BATCH_NOT_READY", "Rows are still being checked, or no row is ready"],
+      [409, "QUOTE_EXPIRED", "Prices are being calculated again; read the batch until it is `ready`, then repeat"],
+      [409, "NOTHING_READY", "No row could be turned into an INV"],
+      CAP,
+    ],
     summary: "Buat INV untuk baris yang siap (dispatch antre)",
     idempotent: true,
     body: z.object({ prohibited_ack: z.literal(true).describe("Konfirmasi isi paket bukan barang terlarang") }),
@@ -421,20 +761,23 @@ export const ROUTES: Route[] = [
     method: "GET",
     path: "/contacts/senders",
     scope: "contacts:read",
+    response: SendersResponse,
     summary: "Daftar pengirim",
-    query: z.object({ q: z.string().max(60).optional() }),
-    handler: async (c) => contacts(c, { op: "list_senders", q: c.query.get("q") ?? "", filter: "all" }),
+    query: ContactQuery,
+    handler: async (c) => contacts(c, { op: "list_senders", ...pageOf(c.query), filter: "all" }),
   },
   {
     method: "POST",
     path: "/contacts/senders",
     scope: "contacts:write",
+    response: SenderResponse,
+    errors: CONTACT_ERRORS,
     summary: "Tambah pengirim",
     status: 201,
     description: "`wa_verified_*` is read-only over the API.",
-    body: ContactBody.extend({ store_name: z.string().max(60).optional() }),
+    body: SenderBody,
     handler: async (c) => {
-      const b = c.body as z.infer<typeof ContactBody> & { store_name?: string }
+      const b = c.body as z.infer<typeof SenderBody>
       return contacts(c, { op: "create_sender", input: { senderKind: b.store_name ? "reseller_dropship" : "walk_in", name: b.name, phone: b.phone, street: b.street, areaId: b.area_id, areaLabel: b.area_label, postalCode: b.postal_code, brandName: b.store_name } }, 201)
     },
   },
@@ -442,19 +785,22 @@ export const ROUTES: Route[] = [
     method: "GET",
     path: "/contacts/recipients",
     scope: "contacts:read",
+    response: RecipientsResponse,
     summary: "Daftar penerima (dengan riwayat COD)",
-    query: z.object({ q: z.string().max(60).optional() }),
-    handler: async (c) => contacts(c, { op: "list_recipients", q: c.query.get("q") ?? "" }),
+    query: ContactQuery,
+    handler: async (c) => contacts(c, { op: "list_recipients", ...pageOf(c.query) }),
   },
   {
     method: "POST",
     path: "/contacts/recipients",
     scope: "contacts:write",
+    response: RecipientResponse,
+    errors: CONTACT_ERRORS,
     summary: "Tambah penerima",
     status: 201,
-    body: ContactBody.extend({ street: z.string().min(5).max(200), area_id: AREA }),
+    body: RecipientBody,
     handler: async (c) => {
-      const b = c.body as z.infer<typeof ContactBody>
+      const b = c.body as z.infer<typeof RecipientBody>
       return contacts(c, { op: "create_recipient", input: { name: b.name, phone: b.phone, street: b.street, areaId: b.area_id, areaLabel: b.area_label, postalCode: b.postal_code } }, 201)
     },
   },
@@ -462,11 +808,13 @@ export const ROUTES: Route[] = [
     method: "POST",
     path: "/contacts/senders/{id}",
     scope: "contacts:write",
+    response: SenderResponse,
+    errors: CONTACT_ERRORS,
     summary: "Ubah pengirim",
     description: "Changing the phone clears `wa_verified_*`.",
-    body: ContactBody.extend({ store_name: z.string().max(60).optional() }),
+    body: SenderBody,
     handler: async (c) => {
-      const b = c.body as z.infer<typeof ContactBody> & { store_name?: string }
+      const b = c.body as z.infer<typeof SenderBody>
       // An omitted store_name keeps the sender's kind and brand (partial update).
       const brand = b.store_name === undefined ? {} : { senderKind: b.store_name ? ("reseller_dropship" as const) : ("walk_in" as const), brandName: b.store_name }
       return contacts(c, { op: "update_sender", id: z.string().uuid().parse(c.params.id), input: { name: b.name, phone: b.phone, street: b.street, areaId: b.area_id, areaLabel: b.area_label, postalCode: b.postal_code, ...brand } })
@@ -476,10 +824,12 @@ export const ROUTES: Route[] = [
     method: "POST",
     path: "/contacts/recipients/{id}",
     scope: "contacts:write",
+    response: RecipientResponse,
+    errors: CONTACT_ERRORS,
     summary: "Ubah penerima",
-    body: ContactBody.extend({ street: z.string().min(5).max(200), area_id: AREA }),
+    body: RecipientBody,
     handler: async (c) => {
-      const b = c.body as z.infer<typeof ContactBody>
+      const b = c.body as z.infer<typeof RecipientBody>
       return contacts(c, { op: "update_recipient", id: z.string().uuid().parse(c.params.id), input: { name: b.name, phone: b.phone, street: b.street, areaId: b.area_id, areaLabel: b.area_label, postalCode: b.postal_code } })
     },
   },
@@ -487,8 +837,9 @@ export const ROUTES: Route[] = [
     method: "GET",
     path: "/contacts/recipient-risk",
     scope: "tracking:read",
+    response: RiskResponse,
     summary: "Riwayat COD penerima di gerai ini (badge risiko)",
-    query: z.object({ phone: z.string().min(6).max(20) }),
+    query: z.strictObject({ phone: z.string().min(6).max(20) }),
     handler: async (c) => {
       const r = await vaultFor(c.env, c.key.tenantId).contacts(c.key.tenantId, { op: "badge", phone: c.query.get("phone") ?? "" }, c.actor)
       if (!r.ok) return vaultErr(r)
@@ -501,8 +852,9 @@ export const ROUTES: Route[] = [
     method: "GET",
     path: "/exceptions",
     scope: "tracking:read",
+    response: ExceptionsResponse,
     summary: "Kiriman yang perlu perhatian (tidak bergerak > 48 jam, gagal antar, selisih berat, bisa klaim, status bertentangan, gagal terbit atau masih diperiksa)",
-    query: z.object({ bucket: z.enum(["tidak_bergerak", "gagal_antar", "selisih_berat", "bisa_klaim", "bertentangan", "perlu_tindakan"]).optional() }),
+    query: z.strictObject({ bucket: z.enum(BUCKETS).optional().describe("Default tidak_bergerak") }),
     handler: async (c) => {
       const bucket = (c.query.get("bucket") ?? "tidak_bergerak") as "tidak_bergerak"
       const r = await vaultFor(c.env, c.key.tenantId).exceptionsOp(c.key.tenantId, { userId: c.actor, role: "cashier" }, { op: "list", bucket })
@@ -515,6 +867,7 @@ export const ROUTES: Route[] = [
     method: "GET",
     path: "/returns",
     scope: "tracking:read",
+    response: ReturnsResponse,
     summary: "Meja Retur: paket retur di gerai, sudah diambil (7 hari), dan dalam perjalanan kembali",
     handler: async (c) => {
       const r = await vaultFor(c.env, c.key.tenantId).returnsOp(c.key.tenantId, { userId: c.actor, role: "cashier" }, { op: "desk" })
@@ -528,8 +881,9 @@ export const ROUTES: Route[] = [
     method: "GET",
     path: "/finance/analytics",
     scope: "finance:read",
+    response: AnalyticsResponse,
     summary: "Analitik gerai: kiriman, uang loket, laba kas, COD, retur per ekspedisi",
-    query: z.object({ periode: z.enum(["hari-ini", "kemarin", "7d", "30d", "bulan-ini", "bulan-lalu", "90d"]).optional() }),
+    query: z.strictObject({ periode: z.enum(["hari-ini", "kemarin", "7d", "30d", "bulan-ini", "bulan-lalu", "90d"]).optional() }),
     handler: async (c) => {
       const t = Date.now()
       const period = periodFromParams({ periode: c.query.get("periode") ?? "7d" }, t)
@@ -542,17 +896,23 @@ export const ROUTES: Route[] = [
     method: "GET",
     path: "/finance/summary",
     scope: "finance:read",
+    response: SummaryResponse,
     summary: "Ringkasan keuangan dua buku",
+    description: PROFIT_PERIOD,
     handler: async (c) => {
-      const r = await vaultFor(c.env, c.key.tenantId).financeView(c.key.tenantId)
+      const now = Date.now()
+      const period = resolvePreset("30d", now)
+      const r = await vaultFor(c.env, c.key.tenantId).financeView(c.key.tenantId, now, { fromMs: period.fromMs, toMs: period.toMs })
       if (!r.ok) return vaultErr(r)
-      return ok({ summary: r.value.summary, discrepancies: r.value.discrepancies.length })
+      return ok({ summary: { ...r.value.summary, profit_period: { from: period.from, to: period.to, days: period.days } }, discrepancies: r.value.discrepancyCount })
     },
   },
   {
     method: "POST",
     path: "/finance/sync",
     scope: "finance:sync",
+    response: SyncResponse,
+    errors: [[429, "SYNC_RATE_LIMITED", "A sync ran less than 30 seconds ago"]],
     summary: "Sinkronkan mutasi Mengantar (maks. 1 per 30 detik)",
     handler: async (c) => {
       const r = await vaultFor(c.env, c.key.tenantId).financeSync(c.key.tenantId, "manual")
@@ -579,15 +939,57 @@ async function labels(c: Ctx, slugs: string[]): Promise<Response> {
     const first = r.value.refused[0]
     throw new AppError(first?.code === "SHIPMENT_NOT_FOUND" ? 404 : 409, first?.code ?? "NOTHING_TO_PRINT", first?.message ?? "Tidak ada label yang bisa dicetak.")
   }
-  if (b.format === "roll_58mm") return new Response(new Uint8Array(r.value.items.flatMap((d) => [...escposBytes(rollLines(d))])), { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } })
-  return new Response(labelsPdf(r.value.items, b.format), { headers: { "content-type": "application/pdf", "cache-control": "no-store", "x-refused": String(r.value.refused.length) } })
+  const { items, refused } = r.value
+  const headers = { "cache-control": "no-store", "x-refused": String(refused.length), ...(refused.length ? { "x-refused-inv": refused.slice(0, 50).map((x) => `${x.slug}:${x.code}`).join(",") } : {}) }
+  if (b.format === "roll_58mm") return new Response(new Uint8Array(items.flatMap((d) => [...escposBytes(rollLines(d))])), { headers: { ...headers, "content-type": "application/octet-stream" } })
+  return new Response(labelsPdf(items, b.format), { headers: { ...headers, "content-type": "application/pdf" } })
 }
 
 const match = (pattern: string, path: string): Record<string, string> | null => {
   const names: string[] = []
   const re = new RegExp(`^${pattern.replace(/\{(\w+)\}/g, (_m, n: string) => (names.push(n), "([^/]+)"))}$`)
   const m = re.exec(path)
-  return m ? Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1]!)])) : null
+  try {
+    return m ? Object.fromEntries(names.map((n, i) => [n, decodeURIComponent(m[i + 1]!)])) : null
+  } catch {
+    return null // a broken %-sequence names nothing: 404
+  }
+}
+
+/** Field names of the outlet app's own services → the names of this contract. Any other name passes unchanged. */
+const REQUEST_FIELD: Record<string, string> = {
+  destinationAreaId: "destination_area_id",
+  weightGram: "weight_gram",
+  dims: "length_cm",
+  codGoodsIdr: "cod_goods_amount_idr",
+  declaredValueIdr: "declared_value_idr",
+  dangerousGoods: "dangerous_goods",
+  senderId: "sender_id",
+  recipientId: "recipient_id",
+  deliveryInstruction: "delivery_instruction",
+  prohibitedAck: "prohibited_ack",
+  maskPreset: "mask_preset",
+  areaId: "area_id",
+  areaLabel: "area_label",
+  postalCode: "postal_code",
+  brandName: "store_name",
+  reason: "reprint_reason",
+  file: "csv",
+}
+
+/** An error of the shared services as this contract answers it: request field names, and how long to wait on a 429. */
+function v1Error(e: AppError, now = Date.now()): AppError {
+  const { prohibitedAck, ...rest } = e.fieldErrors
+  // Only the counter confirms what is in the parcel (ADR-0005): a key has no field for it, so say where it happens.
+  const counter = e.code === "NOT_READY" && prohibitedAck !== undefined
+  const fields = Object.fromEntries(Object.entries(counter ? rest : e.fieldErrors).map(([k, m]) => [REQUEST_FIELD[k] ?? k, m]))
+  const headers = e.status === 429 && !e.headers["retry-after"] ? { ...e.headers, "retry-after": String(retryAfter(e.code, now)) } : e.headers
+  return counter ? new AppError(422, "COUNTER_CHECK_REQUIRED", "Kiriman ini perlu diperiksa di loket gerai sebelum resi diterbitkan.", fields, headers) : new AppError(e.status, e.code, e.userMessage, fields, headers)
+}
+const retryAfter = (code: string, now: number) => {
+  if (code === "DAILY_CAP_REACHED") return Math.ceil((resolvePreset("today", now).toMs - now) / 1000)
+  // Issues are counted per clock minute; a finance sync runs at most once per 30 seconds.
+  return code === "SYNC_RATE_LIMITED" ? 30 : Math.ceil((60_000 - (now % 60_000)) / 1000)
 }
 
 const issueKey = (h: string | null) => (h && /^[A-Za-z0-9_-]{8,64}$/.test(h) ? h : null)
@@ -609,19 +1011,21 @@ export async function invoke(
     if (r.idempotent && !issueKey(input.idempotencyKey ?? null)) return fail(400, "IDEMPOTENCY_KEY_REQUIRED", "Header Idempotency-Key wajib untuk aksi ini.")
     let body: unknown = undefined
     if (r.body) {
-      const parsed = r.body.safeParse(input.body ?? {})
-      if (!parsed.success) return fail(422, "INVALID_REQUEST", "Data permintaan tidak valid.", Object.fromEntries(parsed.error.issues.map((i) => [i.path.join(".") || "body", i.message])))
+      const parsed = r.body.safeParse(input.body === undefined ? {} : input.body, { error: zodMessage })
+      if (!parsed.success) return fail(422, "INVALID_REQUEST", "Data permintaan tidak valid.", zodFieldErrors(parsed.error, "body"))
       body = parsed.data
     }
-    const query = new URLSearchParams(input.query ?? {})
+    let query = new URLSearchParams(input.query ?? {})
     if (r.query) {
-      const parsed = r.query.safeParse(Object.fromEntries(query))
-      if (!parsed.success) return fail(422, "INVALID_REQUEST", "Parameter tidak valid.", Object.fromEntries(parsed.error.issues.map((i) => [i.path.join(".") || "query", i.message])))
+      const parsed = r.query.safeParse(Object.fromEntries(query), { error: zodMessage })
+      if (!parsed.success) return fail(422, "INVALID_REQUEST", "Parameter tidak valid.", zodFieldErrors(parsed.error, "query"))
+      query = new URLSearchParams(Object.entries(parsed.data).flatMap(([k, v]) => (v === undefined ? [] : [[k, String(v)]])))
     }
     return await r.handler({ env, key, actor, params: input.params ?? {}, query, body, exec })
   } catch (err) {
     if (err instanceof z.ZodError) return fail(404, "NOT_FOUND", "Data tidak ditemukan.")
-    if (!(err instanceof AppError)) console.error("API_V1_ERROR", err instanceof Error ? err.message : String(err))
+    if (err instanceof AppError) return fromError(v1Error(err))
+    console.error("API_V1_ERROR", err instanceof Error ? err.message : String(err))
     return fromError(err)
   }
 }
@@ -634,7 +1038,7 @@ export async function gate(env: Env, request: Request): Promise<{ key: ApiKeyPri
   if (!key) return { res: fail(401, "UNAUTHENTICATED", "Kunci API tidak valid atau sudah dicabut.", {}, { "www-authenticate": 'Bearer realm="geraiexpress"' }) }
   const ip = request.headers.get("cf-connecting-ip") ?? "x"
   const { success } = env.RATE_LIMITER ? await env.RATE_LIMITER.limit({ key: `v1:${key.keyId}:${ip}` }) : { success: true }
-  if (!success) return { res: fail(429, "RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi sebentar lagi.") }
+  if (!success) return { res: fail(429, "RATE_LIMITED", "Terlalu banyak permintaan. Coba lagi sebentar lagi.", {}, { "retry-after": "60" }) }
   return { key }
 }
 
@@ -650,7 +1054,14 @@ export async function handleApiV1(request: Request, env: Env, exec: ExecutionCon
     const g = await gate(env, request)
     if ("res" in g) return g.res
     let body: unknown = undefined
-    if (r.body) body = await request.json().catch(() => ({}))
+    if (r.body) {
+      const text = await request.text()
+      try {
+        body = text.trim() ? JSON.parse(text) : undefined
+      } catch {
+        return fail(400, "INVALID_JSON", "Isi permintaan bukan JSON yang valid.")
+      }
+    }
     return invoke(env, exec, g.key, `apikey:${g.key.keyId}`, r, { params, query: Object.fromEntries(url.searchParams), body, idempotencyKey: request.headers.get("idempotency-key") })
   }
   return fail(404, "NOT_FOUND", "Alamat API tidak ditemukan.")
@@ -666,10 +1077,27 @@ const schemaOf = (s: z.ZodType) => {
   return schema
 }
 
+const SLUG_PARAM = { ...z.toJSONSchema(INV_CODE, { io: "input" }), $schema: undefined, example: "8k4m2p7" }
+const RETRY_AFTER = { "Retry-After": { description: "Seconds to wait; for DAILY_CAP_REACHED until 00.00 WIB", schema: { type: "integer" } } }
+const errorResponses = (r: Route) => {
+  const all = errorsOf(r)
+  return Object.fromEntries(
+    [...new Set(all.map(([status]) => status))].map((status) => [
+      String(status),
+      { description: all.flatMap(([st, code, meaning]) => (st === status ? [`\`${code}\`: ${meaning}.`] : [])).join("\n\n"), ...(status === 429 ? { headers: RETRY_AFTER } : {}), content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+    ]),
+  )
+}
+const ABOUT = `Connects online stores, WhatsApp bots and AI assistants to one gerai. Money is integer Rupiah (\`_idr\`), weight integer grams (\`weight_gram\`). Counter payments are not available over the API.
+
+Limits: 60 requests per minute per key and IP address; 30 quotes and drafts per minute and 20 issued INVs per minute per gerai; one finance sync per 30 seconds; and the daily Rupiah cap of a key with \`shipments:issue\`, counted per WIB day. Every 429 carries \`Retry-After\` in seconds.
+
+Errors: \`error.code\` is stable, \`error.message\` is Indonesian and may be shown, and \`error.field_errors\` names the fields of the request. A route with query parameters refuses an unknown one; an unknown body field is ignored, except inside \`rows\` of a Paket Massal.`
+
 export function openApi(server: string): Record<string, unknown> {
   const paths: Record<string, Record<string, unknown>> = {}
   for (const r of ROUTES) {
-    const params = [...r.path.matchAll(/\{(\w+)\}/g)].map((m) => ({ name: m[1], in: "path", required: true, schema: { type: "string" } }))
+    const params = [...r.path.matchAll(/\{(\w+)\}/g)].map((m) => ({ name: m[1], in: "path", required: true, schema: m[1] === "slug" ? SLUG_PARAM : { type: "string", format: "uuid" } }))
     const query = r.query ? Object.entries((z.toJSONSchema(r.query) as { properties?: Record<string, unknown>; required?: string[] }).properties ?? {}).map(([name, schema]) => ({ name, in: "query", required: ((z.toJSONSchema(r.query!) as { required?: string[] }).required ?? []).includes(name), schema })) : []
     const headers = r.idempotent ? [{ name: "Idempotency-Key", in: "header", required: true, description: "Not stored. Repeat a call whose answer was lost: an INV is issued and paid, and a batch committed, at most once, whatever key the repeat carries.", schema: { type: "string", pattern: "^[A-Za-z0-9_-]{8,64}$" } }] : []
     const op: Record<string, unknown> = {
@@ -682,14 +1110,12 @@ export function openApi(server: string): Record<string, unknown> {
       responses: {
         [String(r.status ?? 200)]: {
           description: r.status === 201 ? "Created" : "OK",
+          ...(r.headers ? { headers: r.headers } : {}),
           content: r.produces
             ? Object.fromEntries(r.produces.map((t) => [t, { schema: { type: "string", format: "binary" } }]))
             : { "application/json": { schema: { type: "object", properties: { ok: { const: true }, data: r.response ? schemaOf(r.response) : {} }, required: ["ok", "data"] } } },
         },
-        "401": { description: "Kunci API tidak valid", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
-        "403": { description: "Scope kurang", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
-        "422": { description: "Data tidak valid", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
-        "429": { description: "Batas permintaan / batas harian", content: { "application/json": { schema: { $ref: "#/components/schemas/Error" } } } },
+        ...errorResponses(r),
       },
     }
     if (r.body) op.requestBody = { required: true, content: { "application/json": { schema: z.toJSONSchema(r.body, { io: "input" }) } } }
@@ -697,7 +1123,7 @@ export function openApi(server: string): Record<string, unknown> {
   }
   return {
     openapi: "3.1.0",
-    info: { title: "GeraiExpress Partner API", version: "1.0.0", description: "Integrasi toko online, bot WhatsApp, dan asisten AI dengan gerai. Uang dalam Rupiah bulat (`_idr`), berat dalam gram (`weight_gram`). Pembayaran di loket tidak tersedia lewat API." },
+    info: { title: "GeraiExpress Partner API", version: "1.0.0", description: ABOUT },
     servers: [{ url: `${server}/api/v1` }],
     components: { securitySchemes: { bearer: { type: "http", scheme: "bearer", bearerFormat: "gx_live_…" } }, schemas: { Error: ErrorSchema } },
     security: [{ bearer: [] }],

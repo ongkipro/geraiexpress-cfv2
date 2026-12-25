@@ -6,7 +6,7 @@
 
 ## 1. Single-Source Schema Pipeline (`Zod → OpenAPI 3.1 + TypeScript + MCP`)
 
-1. All `/api/v1` request/response contracts are Zod schemas in **one route table** (`apps/worker/src/api-v1/index.ts`) that drives validation, scope checks and `/api/v1/openapi.json` (OpenAPI 3.1 through `z.toJSONSchema`). A route also names its success code when it is `201`, its media types when it answers a file (labels), and the schema of `data` for quotes, shipments, issue, pay-unpaid and bulk creation, which the tests check against real answers; the other routes still publish an untyped `data`. `@hono/zod-openapi` is not used, and `/api/v1` is a plain handler, not a Hono router.
+1. All `/api/v1` request/response contracts are Zod schemas in **one route table** (`apps/worker/src/api-v1/index.ts`) that drives validation, scope checks and `/api/v1/openapi.json` (OpenAPI 3.1 through `z.toJSONSchema`). A route also names its success code when it is `201`, its media types and headers when it answers a file (labels), the schema of `data` for every JSON answer, which the tests check against real answers, and its own refusals as `[status, code, meaning]`; the refusals every route shares are added to them. `@hono/zod-openapi` is not used, and `/api/v1` is a plain handler, not a Hono router.
 2. That single schema generates:
    - runtime validation and role-based DTO filtering inside the Worker,
    - `/api/v1/openapi.json` (OpenAPI 3.1.0) and interactive **Scalar API Reference (`/api/v1/docs`)**,
@@ -15,7 +15,7 @@
 3. **Canonical Units Across All Schemas:**
    - Money: integer Rupiah (`_idr`, e.g., `24000`).
    - Weight: **integer grams (`weight_gram`, default `1000`, min `10`)**; dimensions in integer cm (`_cm`).
-   - Shipment identifier: short `INV` slug (`"8k4m2p7"`).
+   - Shipment identifier: short `INV` slug (`"8k4m2p7"`). A request may also write it as `8K4M2P7` or `INV 8K4M2P7`; answers always use the slug.
    - Error messages: Indonesian (`error.message`) paired with stable English machine codes (`error.code`).
 
 ---
@@ -34,8 +34,8 @@
 - `finance:sync` — trigger on-demand Mengantar `/invoices` synchronization (`POST /api/v1/finance/sync` & `sync_mengantar_finance`, rate-limited per outlet).
 - `contacts:read` / `contacts:write` — read/manage `Kontak > Pengirim` and `Kontak > Penerima`.
 - `shipments:draft` — create `INV` pre-booking drafts ready to weigh & pay at the counter *(recommended default scope for reseller store integrations & WA bots — zero balance spend risk)*.
-- `shipments:issue` — issue paid shipments or trigger `pay-unpaid` via `GeraiVaultDO` *(requires `Idempotency-Key` header + per-key daily Rupiah cap)*.
-- `tracking:read` — read shipment statuses, exception buckets, and `Meja Retur` queues.
+- `shipments:issue` — issue INVs the counter has checked, paid or not (§3 "Before a resi is issued"), or trigger `pay-unpaid` via `GeraiVaultDO` *(requires `Idempotency-Key` header + per-key daily Rupiah cap)*.
+- `tracking:read` — read shipment statuses and history, exception buckets, and `Meja Retur` queues. The list names the sender, the recipient and the recipient's area; phone numbers, addresses and contact ids in the shipment detail need `contacts:read` as well. The detail is built from a field allow-list: staff ids and counter notes reach no key, and a sender whose identity is hidden on the label (ADR-0005) stays hidden, id included, for every key.
 
 ---
 
@@ -44,20 +44,52 @@
 | Method & Path | Required Scope | Summary |
 |---|---|---|
 | `GET /api/v1/areas?q=coblong` | `rates:read` | Search Mengantar subdistricts & postcodes (KV-cached). |
-| `POST /api/v1/quotes` | `rates:read` | Input `destination_area_id`, `weight_gram` *(default `1000`)*, optional `length_cm/width_cm/height_cm`, `cod_fee_mode` (`none`, `buyer_bears_fee`, `sender_bears_fee`, `cod_all_in`, `dfod`), `cod_goods_amount_idr`, `declared_value_idr` → returns active couriers, `billable_weight_gram`, customer tariffs, dynamic courier requirements, and (if `finance:read`) net cost & margin. |
-| `POST /api/v1/shipments` | `shipments:draft` | Allocates a new `INV` slug (e.g., `"8k4m2p7"`), stores draft/pre-booking, and returns `counter_url` (`https://<mini-site host>/lacak?q=<INV>`, which shows "Menunggu diserahkan ke gerai" until the counter takes the parcel); every call allocates a new INV; audited as `shipment.draft_create`; no QR image is returned. |
-| `GET /api/v1/shipments` & `GET /api/v1/shipments/:slug` | `tracking:read` | List or fetch shipment details by `INV` slug or `?awb=`. |
+| `POST /api/v1/quotes` | `rates:read` | Input `destination_area_id`, `weight_gram` *(default `1000`)*, optional `length_cm/width_cm/height_cm`, `cod_fee_mode` (`none`, `buyer_bears_fee`, `sender_bears_fee`, `cod_all_in`, `dfod`), `cod_goods_amount_idr`, `declared_value_idr`, `dangerous_goods` → returns active couriers, `billable_weight_gram`, customer tariffs, dynamic courier requirements, and (if `finance:read`) net cost & margin. |
+| `POST /api/v1/shipments` | `shipments:draft` | Allocates a new `INV` slug (e.g., `"8k4m2p7"`), stores draft/pre-booking, and returns `counter_url` (`https://<mini-site host>/lacak?q=<INV>`, which shows "Menunggu diserahkan ke gerai" until the counter takes the parcel); every call allocates a new INV; audited as `shipment.draft_create`; no QR image is returned. `expires_at`: End of the quoted price (30 minutes). The INV stays valid; the counter calculates the price again. An unavailable courier is `409 SERVICE_UNAVAILABLE` with that courier's own reason. |
+| `GET /api/v1/shipments` & `GET /api/v1/shipments/:slug` | `tracking:read` | List or fetch shipment details. The list covers the last 180 days, except the tabs `belum-dibayar` and `menunggu-saldo` (every open one) and `?awb=` (exactly that AWB, spaces and case ignored, of any age). Drafts are not listed; read them by slug. |
 | `POST /api/v1/shipments/:slug/issue` | `shipments:issue` | Atomically dispatches order to Mengantar via `GeraiVaultDO` (`Idempotency-Key` required). An answer without a resi carries `cause` and `cause_message` (spec 09 §3.2), as do the detail, `pay-unpaid` and the rows of `GET /bulk-imports/:id`; refusals of the account answer `409 KEY_REJECTED` / `ACCESS_BLOCKED`, a busy Mengantar `409 PROVIDER_BUSY`. |
 | `POST /api/v1/shipments/:slug/pay-unpaid` | `shipments:issue` | Completes payment via Mengantar `POST /order/pay-unpaid` after balance top-up. |
-| `POST /api/v1/shipments/:slug/labels` | `shipments:issue` | Body `{ format: label_10x15_with_stub \| label_10x10 \| label_10x15 \| roll_58mm, reprint_reason? }` (no `part` field) → the response body is the PDF (`application/pdf`, 100 mm formats) or the raw ESC/POS bytes (`application/octet-stream`, 58 mm). Increments `print_count` when the **parcel label** is generated (stub-only/receipt-only reprints do not). Second label print requires `reprint_reason`. |
-| `POST /api/v1/bulk-imports` | `shipments:issue` | Body: `sender_id`, `service_code`, `cod_fee_mode` (`none \| buyer_bears_fee \| sender_bears_fee \| cod_all_in`; no `dfod`) and CSV text or rows JSON (≤ 200) → batch id; `GET /api/v1/bulk-imports/:id` returns per-row `ready`/`errors`; `POST /api/v1/bulk-imports/:id/commit` creates INVs for ready rows (queued dispatch; body `{ prohibited_ack: true }`, `Idempotency-Key` required). Same parsing and validation as POS (spec 03 §1.3); a service that does not exist or is off is `422 INVALID_SERVICE`. |
-| `POST /api/v1/labels/bulk` | `shipments:issue` | Body `{ slugs: [...] (1–50), format }` → one merged PDF; rejects > 50 with `422 BULK_LIMIT_EXCEEDED`. |
+| `POST /api/v1/shipments/:slug/labels` | `shipments:issue` | Body `{ format: label_10x15_with_stub \| label_10x10 \| label_10x15 \| roll_58mm, reprint_reason? }` (no `part` field) → the response body is the PDF (`application/pdf`, 100 mm formats) or the raw ESC/POS bytes (`application/octet-stream`, 58 mm). Increments `print_count` when the **parcel label** is generated (stub-only/receipt-only reprints do not). Second label print requires `reprint_reason`. `x-refused` counts the INVs left out and `x-refused-inv` names them as `slug:CODE`, comma-separated, at most 50 (both formats, also on `labels/bulk`). |
+| `POST /api/v1/bulk-imports` | `shipments:issue` | Body: `sender_id`, `service_code`, `cod_fee_mode` (`none \| buyer_bears_fee \| sender_bears_fee \| cod_all_in`; no `dfod`) and `csv` text or `rows` JSON (≤ 200; fields and headers below) → batch id; `GET /api/v1/bulk-imports/:id` returns per-row `ready`/`errors`; `POST /api/v1/bulk-imports/:id/commit` creates INVs for ready rows (queued dispatch; body `{ prohibited_ack: true }`, `Idempotency-Key` required). Same parsing and validation as POS (spec 03 §1.3); a service that does not exist or is off is `422 INVALID_SERVICE`. |
+| `POST /api/v1/labels/bulk` | `shipments:issue` | Body `{ slugs: [...] (1–50), format }` → one merged PDF, or ESC/POS bytes for `roll_58mm`; two spellings of one INV print one label; rejects > 50 with `422 BULK_LIMIT_EXCEEDED`. |
 | *(not exposed)* | — | Counter payment and sender-payout mutations (`mark_paid`, `void_payment`, `sender_cod_payout`, `void_sender_payout`) are **POS-only** (session + device), never via API keys or MCP, so integrations cannot mark customer money as received. |
-| `GET / POST /api/v1/contacts/senders` | `contacts:*` | Manage `Kontak > Pengirim` (walk-in & reseller masking profiles). `wa_verified_*` is read-only over the API; changing `true_phone` clears it. |
-| `GET / POST /api/v1/contacts/recipients` | `contacts:*` | Manage `Kontak > Penerima` + COD delivery/return stats. |
-| `GET /api/v1/finance/summary` | `finance:read` | Read Dual-Book financial summary and synced Mengantar balance. |
+| `GET / POST /api/v1/contacts/senders` | `contacts:*` | Manage `Kontak > Pengirim` (walk-in & reseller masking profiles). `wa_verified_*` is read-only over the API; changing `true_phone` clears it. The lists take `q`, `page` (from 1; a page past the end returns the last one) and `limit` (1–200, default 50). `area_id` always needs `area_label`, the `label` of the item chosen in `GET /areas`: it is printed as the district. A changed `area_id` without `postal_code` clears the old postal code. |
+| `GET / POST /api/v1/contacts/recipients` | `contacts:*` | Manage `Kontak > Penerima` + COD delivery/return stats. Same `page`, `limit`, `area_label` and postal code rules; `street`, `area_id` and `area_label` are required. |
+| `GET /api/v1/finance/summary` | `finance:read` | Read Dual-Book financial summary and synced Mengantar balance. Estimated and cash profit in summary cover the last 30 WIB days (`profit_period` `{ from, to, days }`); balance, reserve, COD waiting and debt to senders are the current state. `discrepancies` counts every open Selisih. |
 | `POST /api/v1/finance/sync` | `finance:sync` | Trigger rate-limited on-demand Mengantar `/invoices` sync. |
 | `GET /api/v1/exceptions?bucket=` | `tracking:read` | One of the six `Kendala` buckets (`tidak_bergerak`, `gagal_antar`, `selisih_berat`, `bisa_klaim`, `bertentangan`, `perlu_tindakan` = not issued or outcome unknown) and the count of each. |
+
+### Before a resi is issued
+
+- **Counter check:** a draft made with an API key is issued only after the counter confirmed that it holds no prohibited
+  goods (ADR-0005). A key cannot give that confirmation: until then `issue` and `issue_paid_shipment` answer
+  `422 COUNTER_CHECK_REQUIRED`, for COD and Non-COD, and `field_errors` names whatever else is missing. Paket Massal rows
+  are confirmed by `prohibited_ack` in `commit`.
+- **Payment:** `issue` does not require the counter payment. An unpaid INV stays unpaid; read `counter_payment_status`
+  first. The tool name `issue_paid_shipment` is kept because clients already call it.
+- **Goods value:** `declared_value_idr` is the basis of Mengantar's compensation for a Non-COD parcel, at no extra charge.
+
+### Paket Massal rows
+
+`rows` items: `name`, `phone`, `street`, `area`, `weight_gram` (required for a `ready` row), `postal_code`, `content`,
+`length_cm`, `width_cm`, `height_cm`, `cod_goods_amount_idr`, `declared_value_idr`, `note`. The older keys `areaText`,
+`postalCode`, `weightGram`, `lengthCm`, `widthCm`, `heightCm`, `codIdr` and `declaredIdr` still work and are marked
+`deprecated`. Any other key is `422` and named. `csv` takes the 13 headers of `TEMPLATE_HEADERS`
+(`packages/domain/src/bulk`), separated by commas or semicolons; required: `Nama Penerima`, `No HP`, `Alamat`,
+`Kecamatan/Kota`, `Berat (gram)`. A row with a COD amount in a batch with `cod_fee_mode: none` is booked as
+`buyer_bears_fee`.
+
+### Errors and limits
+
+- `openapi.json` lists every refusal of a route with its status, code and meaning.
+- `field_errors` uses the field names of the request, with plain Indonesian messages (`apps/worker/src/http/zod-errors.ts`);
+  names of the shared services are mapped in one place (`REQUEST_FIELD` in `api-v1/index.ts`).
+- A body that is not empty and not JSON is `400 INVALID_JSON` before anything happens; an empty body means `{}`.
+- An unknown query parameter is `422`. An unknown body field is ignored, except inside `rows`.
+- Limits: 60 requests per minute per key and IP address; 30 quotes and drafts per minute per gerai, apart from the
+  counter's own allowance (spec 10 §4.4); 20 issued INVs per minute per gerai, shared with the counter; one finance sync
+  per 30 seconds; the daily Rupiah cap per WIB day. Every `429` carries `Retry-After`; for `DAILY_CAP_REACHED` it is the
+  time until 00.00 WIB.
 
 ### Retries and `Idempotency-Key`
 
@@ -102,17 +134,20 @@ or committed.
 ## 4. MCP Tool Catalog (Stateless Streamable HTTP)
 
 ### 4.1 Authenticated Outlet MCP (`https://app.geraiexpress.com/mcp`)
+Inputs are the REST body schemas themselves, so every field of `POST /quotes`, `POST /shipments` and the contact routes is
+also a tool argument. All tool inputs are strict (`additionalProperties: false`): an unknown argument is
+`INVALID_ARGUMENTS`. A failed tool returns `{ error: { code, message, field_errors? } }` as text and `structuredContent`.
 - `search_subdistrict_areas` (`readOnlyHint: true`, `rates:read`)
 - `compare_courier_rates` (`readOnlyHint: true`, `rates:read` — `weight_gram` defaults to `1000`)
 - `check_cod_recipient_risk` (`readOnlyHint: true`, `tracking:read`)
 - `create_shipment_inv_draft` (`idempotentHint: false`, `shipments:draft` — creates an `INV` draft for counter handover; every call allocates a new INV)
-- `issue_paid_shipment` (`idempotentHint: true`, `destructiveHint: true`, `openWorldHint: true`, `shipments:issue` — gated by `GeraiVaultDO` + daily cap)
-- `get_shipment_by_inv_or_awb` (`readOnlyHint: true`, `tracking:read`)
+- `issue_paid_shipment` (`idempotentHint: true`, `destructiveHint: true`, `openWorldHint: true`, `shipments:issue` — gated by the counter check, `GeraiVaultDO` + daily cap; does not require the counter payment)
+- `get_shipment_by_inv_or_awb` (`readOnlyHint: true`, `tracking:read` — of any age; phone numbers and addresses only with `contacts:read`)
 - `list_attention_shipments` (`readOnlyHint: true`, `tracking:read` — stuck >48h, undelivery, weight diff, claim expiring, conflicting status, not issued)
 - `list_pending_returns_at_gerai` (`readOnlyHint: true`, `tracking:read`)
-- `get_gerai_financial_analytics` (`readOnlyHint: true`, `finance:read` — synced Mengantar balance, COD pipeline, profit, courier RTS %)
+- `get_gerai_financial_analytics` (`readOnlyHint: true`, `finance:read` — synced Mengantar balance, COD pipeline, profit, courier RTS % for the chosen period; `finance.summary` is the current state with profit over `profit_period`)
 - `sync_mengantar_finance` (`idempotentHint: true`, `openWorldHint: true`, `finance:sync` — triggers immediate `/invoices` sync)
-- `upsert_sender_or_recipient_contact` (`contacts:write`)
+- `upsert_sender_or_recipient_contact` (`contacts:write` — a recipient needs `street`, `area_id` and `area_label`)
 
 ### 4.2 Public Outlet Mini-Site MCP (`https://<gerai-slug>.geraimitra.com/mcp`)
 Exposes 5 strictly public, tenant-scoped tools: `get_gerai_outlet_info`, `search_areas`, `quote_public_shipping_rates` (`weight_gram` default `1000`), `create_public_prebooking_inv`, and `track_public_shipment_privacy_safe` (initials-only PII truncation enforced).

@@ -3,6 +3,8 @@
 // 405). Methods: initialize, ping, tools/list, tools/call, notifications/* (202). Tool results are structured JSON
 // (`structuredContent` + a JSON text block) so untrusted parcel/address strings are data, never instructions.
 import { z } from "zod"
+import type { FieldErrors } from "../http/envelope"
+import { zodFieldErrors, zodMessage } from "../http/zod-errors"
 
 export const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const
 
@@ -21,7 +23,7 @@ export interface Tool<C> {
   annotations: ToolAnnotations
   /** Required scope (authenticated server); public tools leave it undefined. */
   scope?: string
-  run: (ctx: C, args: Record<string, unknown>) => Promise<{ ok: true; data: unknown } | { ok: false; code: string; message: string }>
+  run: (ctx: C, args: Record<string, unknown>) => Promise<{ ok: true; data: unknown } | { ok: false; code: string; message: string; field_errors?: FieldErrors }>
 }
 
 type Rpc = { jsonrpc: "2.0"; id?: string | number | null; method?: string; params?: Record<string, unknown> }
@@ -51,10 +53,13 @@ async function one<C>(msg: Rpc, ctx: C, tools: Tool<C>[], info: { name: string; 
     case "tools/call": {
       const tool = tools.find((t) => t.name === p.name)
       if (!tool) return rpcError(msg.id, -32602, `Unknown tool: ${String(p.name)}`)
-      const parsed = tool.input.safeParse(p.arguments ?? {})
-      if (!parsed.success) return { jsonrpc: "2.0", id: msg.id, result: toolError("INVALID_ARGUMENTS", parsed.error.issues.map((i) => `${i.path.join(".") || "arguments"}: ${i.message}`).join("; ")) }
+      const parsed = tool.input.safeParse(p.arguments ?? {}, { error: zodMessage })
+      if (!parsed.success) {
+        const fields = zodFieldErrors(parsed.error, "arguments")
+        return { jsonrpc: "2.0", id: msg.id, result: toolError("INVALID_ARGUMENTS", Object.entries(fields).map(([k, m]) => `${k}: ${m}`).join(" "), fields) }
+      }
       const r = await tool.run(ctx, parsed.data as Record<string, unknown>)
-      if (!r.ok) return { jsonrpc: "2.0", id: msg.id, result: toolError(r.code, r.message) }
+      if (!r.ok) return { jsonrpc: "2.0", id: msg.id, result: toolError(r.code, r.message, r.field_errors) }
       const structured = r.data && typeof r.data === "object" && !Array.isArray(r.data) ? (r.data as Record<string, unknown>) : { result: r.data }
       return { jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: JSON.stringify(structured) }], structuredContent: structured, isError: false } }
     }
@@ -63,7 +68,10 @@ async function one<C>(msg: Rpc, ctx: C, tools: Tool<C>[], info: { name: string; 
   }
 }
 
-const toolError = (code: string, message: string) => ({ content: [{ type: "text", text: JSON.stringify({ error: { code, message } }) }], structuredContent: { error: { code, message } }, isError: true })
+const toolError = (code: string, message: string, fields: FieldErrors = {}) => {
+  const structuredContent = { error: { code, message, ...(Object.keys(fields).length ? { field_errors: fields } : {}) } }
+  return { content: [{ type: "text", text: JSON.stringify(structuredContent) }], structuredContent, isError: true }
+}
 
 /** Handles one Streamable HTTP request for an already authorized context. */
 export async function serveMcp<C>(request: Request, ctx: C, tools: Tool<C>[], info: { name: string; title: string; instructions: string }): Promise<Response> {

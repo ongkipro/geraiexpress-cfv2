@@ -213,7 +213,9 @@ The VPS polling the Worker for jobs (no public endpoint) was considered and reje
 
 - Seller keys live only encrypted in the tenant's `GeraiVaultDO` (spec 05 §2 item 3); they never reach a browser, log or
   response; the URL path key is redacted in every error (ARCHITECTURE §4.1).
-- Per-tenant rate limits on quote, issue and cancel; issuing tools in MCP capped per day (spec 08).
+- Per-tenant rate limits on quote, issue and cancel; issuing tools in MCP capped per day (spec 08). Quotes have four
+  separate buckets per gerai and minute, so no channel uses up another's: `quote:` counter 30, `v1quote:` `/api/v1` and
+  outlet MCP 30, `ms-quote:` mini-site and public MCP 60, `bulkquote:` Paket Massal 240.
 - Key rotation fence (TASK-205) and immediate rotation on suspected exposure (`Sistem & Audit` action, TOTP).
 - A stored key Mengantar refuses (`403 Not allowed`, without a code or as `NOT_ALLOWED`) is read back from the Partner API,
   never regenerated, at most once per gerai per 6 h: after a finance sync, an issue, a payment or a Paket Massal step

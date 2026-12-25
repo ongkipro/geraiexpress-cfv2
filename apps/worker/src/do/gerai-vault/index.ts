@@ -1333,7 +1333,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     // ADR-0005 §2: once a masked INV is issued, the true sender is shown only through the audited
     // `reveal-sender` (reason required); the detail carries the printed identity instead.
     const hidden = !["draft", "failed"].includes(String(s0.dispatch_state)) && s0.mask_preset !== null && s0.mask_preset !== "standar_gerai"
-    const s = hidden ? { ...s0, true_sender_json: null } : s0
+    // The contact id goes too: it opens the same name and phone in the contact book.
+    const s = hidden ? { ...s0, true_sender_json: null, sender_contact_id: null } : s0
     return {
       ok: true,
       value: {
