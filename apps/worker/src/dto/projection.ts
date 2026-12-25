@@ -27,6 +27,7 @@ export const OWNER_ONLY_KEYS: ReadonlySet<string> = new Set([
   "adjustment_idr",
   "adjustmentIdr",
   "estimatedSpecialPrice",
+  "estimated_special_price_idr",
   // discount / spread / margin
   "assigned_bps",
   "assignedBps",

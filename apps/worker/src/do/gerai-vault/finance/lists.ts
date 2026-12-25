@@ -63,6 +63,8 @@ const SOURCE: Record<FinanceKind, { columns: string; from: string; order: string
 const read = <T extends Record<string, SqlStorageValue>>(sql: SqlStorage, kind: FinanceKind, r: Range, limit: number, offset: number, jenis: Jenis = "semua") =>
   sql.exec<T>(`SELECT ${SOURCE[kind].columns} ${SOURCE[kind].from}${kind === "mutasi" ? typeClause(jenis) : ""} ORDER BY ${SOURCE[kind].order} LIMIT ?3 OFFSET ?4`, r.fromMs, r.toMs, limit, offset).toArray()
 const ORDER_LINES = `FROM mengantar_invoice_mirror m JOIN mengantar_invoice_subitems si ON si.invoice_id = m.invoice_id ${MUTATIONS_IN}`
+/** `Resi` of an order line. A refund can name the order by its number only; then the resi of that INV, by its index. */
+const RESI = "COALESCE((SELECT s.awb_number FROM shipments s WHERE s.mengantar_order_code = si.awb_number), si.awb_number) AS awb_number"
 
 const TYPE_LABEL: Record<string, string> = { typeAddBalance: "Top-up saldo", typePayment: "Pembayaran", typeReconciliation: "COD cair", typeWithdraw: "Penarikan ke bank" }
 const REFUND_LABEL: Record<RefundKind, string> = { claim: "Klaim disetujui", return_claim: "Klaim retur disetujui", deleted: "Pengembalian batal", other: "Pengembalian dana" }
@@ -71,7 +73,7 @@ const STATUS_LABEL: Record<string, string> = { statusPending: "Menunggu", status
 const labels = (m: { type: string; status: string | null; description: string | null }) => ({
   type_label: m.type === "typeRefund" ? REFUND_LABEL[refundKind(m.description)] : (TYPE_LABEL[m.type] ?? "Mutasi lainnya"),
   status_label: STATUS_LABEL[m.status ?? "statusCleared"] ?? "Diproses",
-  // Mengantar leaves the status out on some settled rows; any other status has not moved the balance.
+  // Any other status has not moved the balance. A row without one (never seen, spec 09 §4.1) counts as settled.
   settled: m.status === null || m.status === "statusCleared",
 })
 const mutationRow = ({ description, ...m }: MutationSql): MutationLabels => ({ ...m, ...labels({ ...m, description }) })
@@ -94,7 +96,7 @@ export function mutationDetail(sql: SqlStorage, invoiceId: string, asked: number
   if (!m) return null
   const { offset, ...p } = pageOf(sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM mengantar_invoice_subitems WHERE invoice_id = ?", invoiceId).one().n, asked)
   const items = sql
-    .exec<MutationDetail>("SELECT idx, shipment_slug AS slug, awb_number, cod_amount_idr, estimated_special_price_idr, amount_idr FROM mengantar_invoice_subitems WHERE invoice_id = ? ORDER BY idx LIMIT ? OFFSET ?", invoiceId, PAGE_SIZE, offset)
+    .exec<MutationDetail>(`SELECT si.idx, si.shipment_slug AS slug, ${RESI}, si.cod_amount_idr, si.estimated_special_price_idr, si.amount_idr FROM mengantar_invoice_subitems si WHERE si.invoice_id = ? ORDER BY si.idx LIMIT ? OFFSET ?`, invoiceId, PAGE_SIZE, offset)
     .toArray()
     .map((x) => ({ ...x, amount_idr: signedAmountIdr(m.type, x.amount_idr, null) }))
   return { ...p, items }
@@ -120,7 +122,7 @@ const CSV: Record<CsvKind, { head: string[]; lines: (sql: SqlStorage, r: Range, 
     lines: (sql, r, jenis) =>
       sql
         .exec<OrderLineSql>(
-          `SELECT m.invoice_id, m.inv_number, m.type, m.status, m.description, m.provider_created_at, si.shipment_slug AS slug, si.awb_number, si.cod_amount_idr, si.estimated_special_price_idr, si.amount_idr
+          `SELECT m.invoice_id, m.inv_number, m.type, m.status, m.description, m.provider_created_at, si.shipment_slug AS slug, ${RESI}, si.cod_amount_idr, si.estimated_special_price_idr, si.amount_idr
            ${ORDER_LINES}${typeClause(jenis)} ORDER BY ${MUTATION_ORDER}, si.idx LIMIT ?3`,
           r.fromMs, r.toMs, CSV_MAX_ROWS + 1,
         )

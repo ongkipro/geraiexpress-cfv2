@@ -104,5 +104,5 @@ One rule (`apps/worker/src/do/gerai-vault/dispatch/cause.ts`) names the cause fo
 
 - `?jenis=` is `semua | cod | pembayaran | topup | pengembalian | penarikan | lainnya` (`lainnya` = every type this app does not know), checked on the server for the list, its count and the CSV (`422 INVALID_JENIS` otherwise).
 - `GET /finance/mutasi/:invoiceId` returns the order lines of one mutation, 20 a page, signed like the mutation (`signedAmountIdr`). A line without an INV is shown as `Tidak cocok dengan INV`. The raw COD fee, receiver, phone and goods are never returned.
-- Only a `statusCleared` row, or one Mengantar sends without a status, moved the balance. Any other amount is muted, without a plus; expired and failed rows add `tidak mengubah saldo`. Stored amounts and balances are unchanged by this.
+- Only a `statusCleared` row moved the balance. The list and the CSV treat a row without a status as settled too (Mengantar documents a status on every row; none without one has been seen). Any other amount is muted, without a plus; expired and failed rows add `tidak mengubah saldo`. Stored amounts and balances are unchanged by this.
 - CSV `mutasi` ends with `Jumlah Selesai`, filled for those settled rows only. CSV `rincian` has one line per order of the same period and type. Both stop at 5,000 rows, and the page says so before the download.

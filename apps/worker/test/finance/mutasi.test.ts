@@ -145,6 +145,15 @@ describe("Mutasi: jenis and rincian (TARIF-09)", () => {
     expect(JSON.stringify(cair) + lines.join()).not.toMatch(/Penerima Contoh|0001|Barang Contoh|4995/)
   })
 
+  it("a refund that names the order by its number only shows the resi of its INV, never the order number", async () => {
+    const t = await checkoutGerai("resipesanan")
+    const a = await issued(t)
+    inv("batal", "typeRefund", 1, { description: `Return for deleted Non-COD order ${a.order} from batch B1` })
+    await sync(t)
+    expect((await detail(t, "batal")).items).toMatchObject([{ slug: a.slug, awb_number: a.awb }])
+    expect((await csv(t, "rincian"))[1]!.split(",")[5]).toBe(a.awb)
+  })
+
   it("the filter holds for the list, the count, both CSVs and only inside the period; the detail is paged", async () => {
     const t = await checkoutGerai("jenismutasi")
     const one = { cod: "typeReconciliation", pembayaran: "typePayment", topup: "typeAddBalance", pengembalian: "typeRefund", penarikan: "typeWithdraw", lainnya: "typeMismatchP" }

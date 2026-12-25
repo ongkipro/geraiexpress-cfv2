@@ -8,7 +8,7 @@ import { ROUTES } from "../../src/api/registry"
 import "../../src/index"
 
 describe("projectFor", () => {
-  const quote = { slug: "8k4m2p7", publish_shipping_idr: 12000, provider_net_shipping_idr: 9599, assigned_bps: 2000, nested: { lines: [{ marginIdr: 2401, label: "Ongkir" }] }, synced_balance_idr: 500000, cashback_bps: 100 }
+  const quote = { slug: "8k4m2p7", publish_shipping_idr: 12000, provider_net_shipping_idr: 9599, assigned_bps: 2000, nested: { lines: [{ marginIdr: 2401, estimated_special_price_idr: 9599, label: "Ongkir" }] }, synced_balance_idr: 500000, cashback_bps: 100 }
   it("owner sees everything; cashier gets a deep copy without owner-only keys", () => {
     expect(projectFor("gerai_admin", quote)).toBe(quote)
     const k = projectFor("cashier", quote)

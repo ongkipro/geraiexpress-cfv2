@@ -273,7 +273,7 @@ function Mutations({ qs: periodQs, page, onPage, periodLabel, jenis }: ListProps
       <button
         type="button"
         aria-expanded={open?.id === m.invoice_id}
-        aria-label={`Rincian ${m.inv_number ?? m.invoice_id}${m.order_count ? ` (${m.order_count} kiriman)` : ""}`}
+        aria-label={`Rincian${m.order_count ? ` (${m.order_count.toLocaleString("id-ID")} kiriman)` : ""}, ${m.inv_number ?? m.invoice_id}`}
         onClick={() => setOpen(open?.id === m.invoice_id ? null : { id: m.invoice_id, page: 1 })}
         className="inline-flex min-h-11 w-fit items-center gap-1 font-medium text-primary underline-offset-4 hover:underline md:min-h-6"
       >
