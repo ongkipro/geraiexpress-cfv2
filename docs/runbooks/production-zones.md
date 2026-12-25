@@ -17,10 +17,9 @@ explicit authorization (record in §5). Order: TASK-109 staging first, then prod
 
 Secrets (`wrangler secret put <NAME> --env production`, values from the owner's vault, never in Git):
 `AUTH_SESSION_PEPPER`, `KEK_SECRET`, `PROBE_SECRET`, `TURNSTILE_SECRET_KEY`, `MENGANTAR_PARTNER_SECRET`,
-`PARTNER_RELAY_URL`, `PARTNER_RELAY_SECRET`, `CF_SAAS_API_TOKEN`, `OPS_TOKEN`, `ALERT_WEBHOOK_URL`.
-Optional, outside `secrets.required` but needed for area search outside mock mode: `MENGANTAR_PUBLIC_READ_KEY`
-(without it `GET /api/app/areas` and the onboarding area picker answer `503 AREA_SEARCH_UNAVAILABLE`), and
-`MENGANTAR_PARTNER_WEBHOOK_SECRET` (§1.1).
+`PARTNER_RELAY_URL`, `PARTNER_RELAY_SECRET`, `CF_SAAS_API_TOKEN`, `OPS_TOKEN`, `ALERT_WEBHOOK_URL`,
+`MENGANTAR_PUBLIC_READ_KEY` (without it `GET /api/app/areas` and the onboarding area picker answer
+`503 AREA_SEARCH_UNAVAILABLE`). Optional, outside `secrets.required`: `MENGANTAR_PARTNER_WEBHOOK_SECRET` (§1.1).
 Vars to set: `TURNSTILE_SITE_KEY` (widget for `*.geraimitra.com` + `geraiexpress.com`), `CF_SAAS_ZONE_ID` (`geraimitra.com` zone id).
 
 ### 1.1 Partner webhook activation (DEC-271; staging first, each production step with owner approval)

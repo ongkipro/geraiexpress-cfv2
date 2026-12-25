@@ -2,13 +2,13 @@
 
 **Cloudflare-native multi-courier counter POS, Mengantar financial reconciliation engine, and white-label outlet mini-site platform (`*.geraimitra.com`) for Indonesian retail shipping counters.**
 
-> **Repository status:** the application code for milestones M1–M6 is in this repository. Current state, deployments and open owner actions live only in [`STATUS.md`](STATUS.md); what exists in code is mapped in [`docs/SYSTEM-MAP.md`](docs/SYSTEM-MAP.md).
+> **Repository status:** the application code for milestones M1–M6 is in this repository. Current state, deployments and open owner actions live only in [`STATUS.md`](STATUS.md); what exists in code is mapped in [`CODEMAP.md`](CODEMAP.md).
 
 ## Start Here
 
 1. Rules and invariants: [`AGENTS.md`](AGENTS.md). Working agreement: [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
-2. Where things are: per module and file, [`CODEMAP.md`](CODEMAP.md) (`codemap --find <terms>`); hosts, bindings, storage,
-   routes, background jobs and commands, [`docs/SYSTEM-MAP.md`](docs/SYSTEM-MAP.md).
+2. Where things are: [`CODEMAP.md`](CODEMAP.md) (`codemap --find <terms>`), the one code map; its `Quick find` also leads to
+   hosts, scheduled jobs, commands and runbooks.
 3. Toolchain, local setup and test layers: [`docs/spec/07-DEVELOPMENT-GUIDE-AND-WORKFLOW.md`](docs/spec/07-DEVELOPMENT-GUIDE-AND-WORKFLOW.md).
 
 ---
@@ -70,7 +70,6 @@ geraiexpress-cfv2/
 └── docs/
     ├── WORKFLOW.md                    # Working agreement: task lifecycle, verification ladder, review, release
     ├── DIAGRAMS.md                    # Mermaid: C4-style context/containers, ERDs, sequences, state machines
-    ├── SYSTEM-MAP.md                  # What exists in code: hosts, bindings, storage, routes, jobs, commands
     ├── research/
     │   ├── 01-COMPETITOR-RESEARCH-AND-FEATURE-TRACEABILITY.md
     │   ├── 02-AUTOKIRIM-AUTHENTICATED-REA-TEARDOWN.md
@@ -115,4 +114,4 @@ geraiexpress-cfv2/
     └── archive/                       # Superseded work queues
 ```
 
-Code layout (`apps/`, `packages/`, `infra/`, `scripts/`, `e2e/`): [`CODEMAP.md`](CODEMAP.md); counts in [`docs/SYSTEM-MAP.md`](docs/SYSTEM-MAP.md) §2.
+Code layout (`apps/`, `packages/`, `infra/`, `scripts/`, `e2e/`): [`CODEMAP.md`](CODEMAP.md).

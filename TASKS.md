@@ -221,7 +221,7 @@ No open feature task besides `Agent-ready` above and `Pending` below.
 - **Allowed Paths:** `apps/worker/src/{cron/finance,do/gerai-vault,admin/mengantar,mengantar,onboarding}/`,
   `apps/worker/src/ops/alert-drill.ts`, `packages/domain/src/status/`, `packages/mengantar-sdk/test/`,
   `apps/web-app/src/routes/{pengaturan/mengantar,bantuan,daftar}/`, `apps/web-owner/src/routes/{sistem,gerai/detail.tsx}`,
-  their tests, `e2e/auth-stage.spec.ts`, `wrangler.jsonc` (comment), `docs/{spec,runbooks,SYSTEM-MAP.md}`,
+  their tests, `e2e/auth-stage.spec.ts`, `wrangler.jsonc` (comment), `docs/{spec,runbooks}/`,
   `OBSERVABILITY.md`.
 - **Scope:** (1) stale seller key self-heal from the finance cron (`healRejectedKey`, read-back only, ≤ 1 per tenant
   per 6 h, else alert `seller_key_rejected.<tenant>`); (2) Public API origin read-only in Super Admin (the D1 value was
@@ -234,7 +234,7 @@ No open feature task besides `Agent-ready` above and `Pending` below.
 - **Owner items:** Partner host question **closed 2026-12-04 (DEC-259):** the owner accepts `app.mengantar.com` as the
   production Partner host (`api-public` still 301s Partner routes to `app`, re-probed 2026-12-03); no relay switch.
 - **Done when:** `pnpm check` green; `test/key-rotation/rotation.test.ts` self-heal cases fail when the cron wiring is
-  disabled; spec 10/09/01, `OBSERVABILITY.md` and `docs/SYSTEM-MAP.md` updated in the same change.
+  disabled; spec 10/09/01, and `OBSERVABILITY.md` updated in the same change.
 
 ### Post-launch (P2)
 - **TASK-702** Sender stamp card (PR-23, P2, counsel first) · **TASK-703** Multi-outlet owner (PR-24, P2).
