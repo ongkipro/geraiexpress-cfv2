@@ -3,8 +3,12 @@
 import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
+import { resolvePreset } from "@gx/domain/period"
+import { ownerDashboard } from "../../src/analytics/queries"
 import { applyInvoice } from "../../src/do/gerai-vault/finance"
+import { financeRows } from "../../src/do/gerai-vault/finance/lists"
 import { reserveOf } from "../../src/do/gerai-vault/finance/reserve"
+import { financeView } from "../../src/do/gerai-vault/finance/view"
 import { hostCache } from "../../src/host/lookup"
 import { mockInvoices, resetMock } from "../../src/mengantar/mock"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
@@ -265,5 +269,159 @@ describe("MONEY-09: the return reserve of a parcel that is back", () => {
     // A row without a status is unknown, not finished: the reserve keeps it.
     await run(t, (s) => void s.exec("UPDATE mengantar_invoice_mirror SET status = NULL WHERE invoice_id = 'bagi'"))
     expect(Object.values(await rows()).reduce((x, y) => x + y, 0)).toBe(13_000)
+  })
+})
+
+describe("one Rupiah Mengantar took is in the reserve while pending and in Laba Kas once cleared (F1, F3, F7)", () => {
+  const COST = 10_000
+  const TOTAL = 9_000
+  const old = Date.now() - 20 * DAY
+  /** `credit`: a COD that was paid out. `estimate`: the return is reserved by estimate, so its debit is not reserved again. */
+  const FATES = {
+    delivered: { status: "delivered", credit: true },
+    returning: { status: "rts_in_transit", estimate: true },
+    returned: { status: "provider_returned", estimate: true },
+    "returned long ago": { status: "rts_at_gerai", backAt: old },
+    "returned by SPX": { status: "rts_in_transit", courier: "spx" },
+    "returned after its COD": { status: "rts_in_transit", credit: true, estimate: true },
+    lost: { status: "lost" },
+  } as Record<string, { status: string; credit?: boolean; estimate?: boolean; courier?: string; backAt?: number }>
+  const KINDS = { adjustment: () => "Biaya Penyesuaian berat", singular: (awb: string) => `Payment for returned order ${awb}`, plural: () => "Payment for returned orders" }
+  /** Shares of the two INVs `a` and `b`; "?" = Mengantar did not say. */
+  const SPLITS: Record<string, { invoice: (a: string, b: string) => object; shares: [number | "?", number | "?"] }> = {
+    "one INV, no lines": { invoice: (a) => ({ amount: TOTAL, cnote_no: a }), shares: [TOTAL, 0] },
+    "one INV, two lines": { invoice: (a) => ({ amount: TOTAL, subItems: [{ cnote_no: a, amount: -4_000 }, { cnote_no: a, amount: -5_000 }] }), shares: [TOTAL, 0] },
+    "one INV, no total": { invoice: (a) => ({ subItems: [{ cnote_no: a, amount: -TOTAL }] }), shares: [TOTAL, 0] },
+    "two INVs": { invoice: (a, b) => ({ amount: TOTAL, subItems: [{ cnote_no: a, amount: -4_000 }, { cnote_no: b, amount: -5_000 }] }), shares: [4_000, 5_000] },
+    "two INVs, no total": { invoice: (a, b) => ({ subItems: [{ cnote_no: a, amount: -4_000 }, { cnote_no: b, amount: -5_000 }] }), shares: [4_000, 5_000] },
+    "two INVs, unknown split": { invoice: (a, b) => ({ amount: TOTAL, subItems: [{ cnote_no: a }, { cnote_no: b }] }), shares: ["?", "?"] },
+  }
+
+  it("for COD and Non-COD, every fate, one or two INVs, known or unknown split, `returned order` and `returned orders`", async () => {
+    const t = await checkoutGerai("labatabel")
+    const refs = [await inv(t), await inv(t)]
+    const [a, b] = refs as [Ref, Ref]
+    const cases = [true, false].flatMap((cod) => Object.keys(FATES).flatMap((fate) => Object.keys(KINDS).flatMap((kind) => Object.keys(SPLITS).map((split) => ({ cod, fate, kind: kind as keyof typeof KINDS, split })))))
+    const results = await run(t, (sql) =>
+      cases.map((c) => {
+        const f = FATES[c.fate]!
+        for (const table of ["mengantar_invoice_mirror", "mengantar_invoice_subitems", "finance_discrepancies", "shipment_events"]) sql.exec(`DELETE FROM ${table}`)
+        sql.exec(
+          `UPDATE shipments SET cod_fee_mode = ?, status = ?, courier_code = ?, counter_payment_status = 'paid', counter_due_idr = 15500, packing_addon_idr = 3000, counter_service_fee_idr = 0, promo_discount_idr = 0,
+             sender_cod_payable_idr = 100000, sender_cod_paid_idr = NULL, reconciled_provider_cod_credit_idr = ?, provider_reconciled_cost_idr = ?, reconciled_extra_adjustment_idr = NULL`,
+          c.cod ? "sender_bears_fee" : "none", f.status, f.courier ?? "JT", c.cod && f.credit ? 100_000 : null, c.cod ? null : COST,
+        )
+        for (const r of refs) if (f.backAt) sql.exec("INSERT INTO shipment_events (event_key, slug, source, raw_category, mapped_status, event_at, recorded_at) VALUES (?1, ?1, 'webhook', 'RETURNED', 'provider_returned', ?2, ?2)", r.slug, f.backAt)
+        const now = Date.now()
+        const period = resolvePreset("30d", now)
+        const read = () => {
+          const view = financeView(sql, now, period)
+          const kpi = ownerDashboard(sql, period, period, now).kpi
+          const items = financeRows(sql, "laba", period, 1).items as unknown as Row[]
+          const sum = items.reduce((x, r) => x + (r.cash_profit_idr ?? 0), 0)
+          const by = (r: Ref) => items.find((i) => i.slug === r.slug)!
+          return {
+            reserve: view.summary.reserve,
+            invoiced: view.reserve.filter((r) => r.kind !== "retur").reduce((x, r) => x + r.amount_idr, 0),
+            laba: refs.map((r) => by(r).cash_profit_idr),
+            unknown: refs.map((r) => by(r).deductions.includes("Rincian potongan Mengantar belum diketahui")),
+            waits: [kpi.cashProfitPending, kpi.cashProfitReturned],
+            agree: view.summary.cash_profit_idr === sum && kpi.cash_profit_idr === sum && kpi.cashProfitReturned === items.filter((i) => i.cod_lost_label).length,
+          }
+        }
+        const invoice = (status: string) => applyInvoice(sql, { _id: "tabel", type: "typePayment", status, createdAt: iso(1), description: KINDS[c.kind](a.awb), ...SPLITS[c.split]!.invoice(a.awb, b.awb) }, now)
+        const before = read()
+        invoice("statusPending")
+        const pending = read()
+        invoice("statusCleared")
+        const cleared = read()
+        const cost = sql.exec<{ v: number | null }>("SELECT provider_reconciled_cost_idr AS v FROM shipments ORDER BY slug").toArray().map((r) => r.v)
+        return { c, before, pending, cleared, cost }
+      }),
+    )
+    expect(results).toHaveLength(2 * 7 * 3 * 6)
+    for (const { c, before, pending, cleared, cost } of results) {
+      const name = `${c.cod ? "COD" : "Non-COD"} ${c.fate}, ${c.kind}, ${c.split}`
+      const f = FATES[c.fate]!
+      const shares = SPLITS[c.split]!.shares
+      const noCod = c.cod && !f.credit // returned or lost before its COD came
+      const base = c.cod ? 3_000 : 15_500 - COST
+      const back = c.kind !== "adjustment"
+      expect([name, before.laba, before.reserve > 0]).toEqual([name, noCod ? [null, null] : [base, base], f.estimate === true])
+      // Pending: reserved once (by the estimate of the return where there is one), and no Laba Kas moves.
+      expect([name, pending.laba, pending.waits, pending.invoiced]).toEqual([name, before.laba, before.waits, back && f.estimate ? 0 : TOTAL])
+      expect([name, pending.reserve]).toEqual([name, before.reserve + pending.invoiced])
+      // Cleared: out of the reserve and in Laba Kas, or its Laba Kas is unknown and waits.
+      const estimates = f.estimate && back ? shares.filter((v) => v === 0).length : 2
+      expect([name, cleared.invoiced, cleared.reserve]).toEqual([name, 0, (before.reserve / 2) * estimates])
+      expect([name, cleared.laba]).toEqual([name, shares.map((v) => (v === "?" || (noCod && v === 0) ? null : base - v))])
+      expect([name, cleared.unknown]).toEqual([name, shares.map((v) => v === "?")])
+      expect([name, cleared.waits]).toEqual([name, [shares.filter((v) => v === "?").length, noCod ? shares.filter((v) => v === 0).length : 0]])
+      expect([name, before.agree, pending.agree, cleared.agree]).toEqual([name, true, true, true])
+      // A return debit is never read as the outbound shipping.
+      expect([name, cost]).toEqual([name, c.cod ? [null, null] : [COST, COST]])
+    }
+  })
+
+  it("a second return debit with an unknown split makes the stored sum unknown, never too low (F7)", async () => {
+    const t = await checkoutGerai("labasebagian")
+    const [a, b] = [await inv(t), await inv(t)]
+    shipping(a)
+    returned(a)
+    payment("berdua", 6_000, `Payment for returned order ${a.awb}`, { lines: [{ cnote_no: a.awb }, { cnote_no: b.awb }] })
+    await sync(t)
+    expect(await run(t, (s) => s.exec<{ v: number | null }>("SELECT reconciled_extra_adjustment_idr AS v FROM shipments WHERE slug = ?", a.slug).one().v)).toBeNull()
+  })
+
+  it("`returned orders` that names several orders only in its text charges none of them the whole; it stays a finding", async () => {
+    const t = await checkoutGerai("labajamak")
+    const [a, b] = [await inv(t), await inv(t)]
+    for (const r of [a, b]) shipping(r)
+    payment("jamak", 9_000, `Payment for returned orders ${a.awb}, ${b.awb}`)
+    await sync(t)
+    expect((await laba(t)).sum).toBe(11_000)
+    expect(await run(t, (s) => s.exec<{ k: string }>("SELECT kind AS k FROM finance_discrepancies WHERE invoice_id = 'jamak' AND resolved_at IS NULL").toArray())).toEqual([{ k: "unmatched" }])
+  })
+})
+
+describe("a finding lasts as long as the invoice says so (F6)", () => {
+  type Found = { kind: string; slug: string; open: number }
+  const found = (t: T, id: string) => run(t, (s) => s.exec<Found>("SELECT kind, shipment_slug AS slug, resolved_at IS NULL AS open FROM finance_discrepancies WHERE invoice_id = ? ORDER BY kind, shipment_slug", id).toArray())
+  const read = (t: T, raw: object) => run(t, (s) => void applyInvoice(s, { createdAt: iso(1), status: "statusCleared", ...raw } as never, Date.now()))
+  const weight = async (t: T) => (await data<{ rows: Array<{ slug: string }> }>(await appGet("/exceptions?bucket=selisih_berat", t.cookie))).rows.map((r) => r.slug)
+
+  it("an adjustment that links late, moves to another INV or fails leaves no old row; it comes back when it is cleared again, and one the owner closed stays closed", async () => {
+    const t = await checkoutGerai("selisihulang")
+    const [x, y] = [await inv(t), await inv(t)]
+    const adj = (o: object) => read(t, { _id: "adj", type: "typePayment", amount: 20_000, description: "penyesuaian berat", ...o })
+    await run(t, (s) => void s.exec("UPDATE shipments SET awb_number = NULL, mengantar_order_code = NULL WHERE slug = ?", x.slug))
+    await adj({ cnote_no: x.awb })
+    expect(await found(t, "adj")).toEqual([{ kind: "adjustment", slug: "", open: 1 }])
+    await run(t, (s) => void s.exec("UPDATE shipments SET awb_number = ? WHERE slug = ?", x.awb, x.slug))
+    await adj({ cnote_no: x.awb })
+    expect(await found(t, "adj")).toEqual([{ kind: "adjustment", slug: x.slug, open: 1 }])
+    expect(await weight(t)).toEqual([x.slug])
+    await adj({ subItems: [{ cnote_no: y.awb, amount: -20_000 }] })
+    expect(await weight(t)).toEqual([y.slug])
+    await adj({ cnote_no: y.awb, status: "statusFailed" })
+    expect([await found(t, "adj"), await weight(t)]).toEqual([[], []])
+    await adj({ cnote_no: y.awb })
+    expect(await weight(t)).toEqual([y.slug])
+    await run(t, (s) => void s.exec("UPDATE finance_discrepancies SET resolved_at = 1"))
+    await adj({ cnote_no: y.awb })
+    expect([await found(t, "adj"), await weight(t)]).toEqual([[{ kind: "adjustment", slug: y.slug, open: 0 }], []])
+  })
+
+  it("siblings: a line that links while another stays unknown, and a debit that now equals the estimate", async () => {
+    const t = await checkoutGerai("selisihbaris")
+    const x = await inv(t)
+    const pay = (id: string, lines: Line[]) => read(t, { _id: id, type: "typePayment", amount: 1, description: "Payment for Non-COD batch B-1", subItems: lines })
+    await pay("baris", [{ cnote_no: "JX0000000008", amount: -1 }, { cnote_no: "JX0000000009", amount: -1 }])
+    expect((await found(t, "baris")).map((f) => f.slug)).toEqual(["#0", "#1"])
+    const expected = await run(t, (s) => s.exec<{ v: number }>("SELECT q.provider_net_shipping_idr + COALESCE(q.insurance_fee_idr, 0) AS v FROM shipments s JOIN quote_snapshots q ON q.id = s.quote_snapshot_id WHERE s.slug = ?", x.slug).one().v)
+    await pay("baris", [{ cnote_no: x.awb, amount: -expected - 500 }, { cnote_no: "JX0000000009", amount: -1 }])
+    expect((await found(t, "baris")).map((f) => [f.kind, f.slug])).toEqual([["debit_differs", x.slug], ["unmatched", "#1"]])
+    await pay("baris", [{ cnote_no: x.awb, amount: -expected }, { cnote_no: "JX0000000009", amount: -1 }])
+    expect((await found(t, "baris")).map((f) => [f.kind, f.slug])).toEqual([["unmatched", "#1"]])
   })
 })

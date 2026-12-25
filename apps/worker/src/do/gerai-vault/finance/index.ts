@@ -3,7 +3,7 @@
 // Reconciliation is idempotent: re-reading the same invoice sets (never adds) the per-INV provider amounts.
 
 import { markClaimPaid } from "../exceptions"
-import { fromInvoicesOf, RETURN_DEBIT_WHERE, shareOf } from "./debits"
+import { ADJUSTMENT_WHERE, fromInvoicesOf, RETURN_DEBIT_WHERE, shareOf } from "./debits"
 
 export const FINAL_STATUSES = new Set(["statusCleared", "statusExpired", "statusFailed"])
 export const KNOWN_TYPES = new Set(["typeAddBalance", "typePayment", "typeReconciliation", "typeRefund", "typeWithdraw"])
@@ -59,13 +59,18 @@ const ms = (v: unknown): number | null => {
   return Number.isFinite(t) ? t : null
 }
 
-/** A cleared claim refund can be older than the claim that is written down now: it pays that claim at once. */
-export function payClaimFromMirror(sql: SqlStorage, slug: string, now: number): void {
+/** The cleared claim refund of an INV in the mirror, oldest first; null = none. */
+export function claimRefund(sql: SqlStorage, slug: string): string | null {
   const refunds = sql
     .exec<{ id: string; description: string | null }>("SELECT m.invoice_id AS id, m.description FROM mengantar_invoice_mirror m WHERE m.type = 'typeRefund' AND m.status = 'statusCleared' AND EXISTS (SELECT 1 FROM mengantar_invoice_subitems si WHERE si.invoice_id = m.invoice_id AND si.shipment_slug = ?) ORDER BY m.provider_created_at, m.invoice_id", slug)
     .toArray()
-  const paid = refunds.find((r) => refundKind(r.description) === "claim")
-  if (paid) markClaimPaid(sql, slug, paid.id, now)
+  return refunds.find((r) => refundKind(r.description) === "claim")?.id ?? null
+}
+
+/** A cleared claim refund can be older than the claim that is written down now: it pays that claim at once. */
+export function payClaimFromMirror(sql: SqlStorage, slug: string, now: number): void {
+  const paid = claimRefund(sql, slug)
+  if (paid) markClaimPaid(sql, slug, paid, now)
 }
 
 /** Order number of a sub-item: Mengantar documents it in `description`; `ORDER_ID` is documented on refunds only. */
@@ -174,6 +179,13 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
       s.COD_FEE === undefined || s.COD_FEE === null ? null : String(s.COD_FEE).slice(0, 40),
     )
   })
+  // What this read finds. A finding of an earlier read that no longer holds (linked since, moved to another INV, failed)
+  // goes away; one the owner closed stays closed.
+  const found: string[] = []
+  const finding = (kind: string, slug: string | null, expected: number | null, actual: number | null, detail: string): void => {
+    found.push(`${kind} ${slug ?? ""}`)
+    flag(sql, id, kind, slug, expected, actual, detail, now)
+  }
   let linked = 0
   let unlinked = 0
   let state: string = "not_applicable"
@@ -203,21 +215,21 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
         return
       }
       unlinked++
-      flag(sql, id, "unmatched", `#${i}`, null, int(x.amount), `Potongan untuk resi ${named ?? "?"} tidak ditemukan di gerai ini`, now)
+      finding("unmatched", `#${i}`, null, int(x.amount), `Potongan untuk resi ${named ?? "?"} tidak ditemukan di gerai ini`)
     })
     return [...slugs]
   }
 
   if (!KNOWN_TYPES.has(type)) {
     state = "unknown_type"
-    flag(sql, id, "unknown_type", null, null, signedAmount, `Tipe ${type} belum dikenali${description ? `: ${description}` : ""}`, now)
+    finding("unknown_type", null, null, signedAmount, `Tipe ${type} belum dikenali${description ? `: ${description}` : ""}`)
   } else if (type === "typeReconciliation") {
     subs.forEach((s, i) => {
       const ref = findSlug(sql, { awb: str(s.cnote_no, 60), order: orderOf(s) })
       const amount = int(s.amount)
       if (!ref || amount === null) {
         unlinked++
-        flag(sql, id, "unmatched", `#${i}`, null, amount, `COD cair untuk resi ${str(s.cnote_no, 60) ?? "?"} tidak ditemukan di gerai ini`, now)
+        finding("unmatched", `#${i}`, null, amount, `COD cair untuk resi ${str(s.cnote_no, 60) ?? "?"} tidak ditemukan di gerai ini`)
         return
       }
       linked++
@@ -226,13 +238,13 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
       sql.exec("UPDATE shipments SET reconciled_provider_cod_credit_idr = ?, payment_sync_state = 'provider_invoice_reconciled', updated_at = ? WHERE slug = ?", amount, now, ref.slug)
       if (ref.expected_credit !== null && ref.expected_credit !== amount) {
         sql.exec("UPDATE shipments SET quote_drift = 1 WHERE slug = ?", ref.slug)
-        flag(sql, id, "cod_credit_differs", ref.slug, ref.expected_credit, amount, "COD cair berbeda dari perkiraan saat resi terbit", now)
+        finding("cod_credit_differs", ref.slug, ref.expected_credit, amount, "COD cair berbeda dari perkiraan saat resi terbit")
       }
     })
   } else if (type === "typePayment") {
-    const d = (description ?? "").toLowerCase()
-    const returned = /returned order\s+([A-Za-z0-9-]+)/i.exec(description ?? "")
-    if (d.includes("penyesuaian")) {
+    // The predicates Laba Kas and Saldo Aman use: an invoice the sync calls a return debit is one there too.
+    const debits = sql.exec<{ adjustment: number; back: number }>(`SELECT (${ADJUSTMENT_WHERE}) AS adjustment, (${RETURN_DEBIT_WHERE}) AS back FROM mengantar_invoice_mirror m WHERE m.invoice_id = ?`, id).one()
+    if (debits.adjustment) {
       const awb = str(raw.cnote_no, 60) ?? subs.map((s) => str(s.cnote_no, 60)).find(Boolean) ?? null
       // The first line may be another gerai's order or carry only an order number: any known line names an INV.
       const ref = findSlug(sql, { awb, order: str(raw.ORDER_ID, 60) }) ?? fromLines()
@@ -241,30 +253,34 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
           // One finding per INV with its own part; null = the split is unknown.
           const part = sql.exec<{ v: number | null }>(`SELECT ${shareOf("?2")} AS v FROM mengantar_invoice_mirror m WHERE m.invoice_id = ?1`, id, slug).one().v
           const detail = part === null ? "Penyesuaian berat/tujuan dari Mengantar untuk beberapa kiriman; bagian tiap kiriman belum diketahui" : "Penyesuaian berat/tujuan dari Mengantar"
-          if (cleared) flag(sql, id, "adjustment", slug, null, part === null ? null : normZero(-part), detail, now)
+          if (cleared) finding("adjustment", slug, null, part === null ? null : normZero(-part), detail)
         }
       } else {
         unlinked++
-        if (cleared) flag(sql, id, "adjustment", null, null, signedAmount, "Penyesuaian berat/tujuan dari Mengantar", now)
+        if (cleared) finding("adjustment", null, null, signedAmount, "Penyesuaian berat/tujuan dari Mengantar")
       }
-    } else if (returned) {
-      // Top-level references, then sub-item AWB/order, then the description token.
+    } else if (debits.back) {
+      // Top-level references, then sub-item AWB/order, then the description token. `returned orders` may name several
+      // orders: one of them never takes the whole.
+      const words = /returned order(?:\s+([A-Za-z0-9-]+)|s\s+([A-Za-z0-9-]+)\s*$)/i.exec(description ?? "")
+      const token = words?.[1] ?? words?.[2] ?? null
       const ref =
         findSlug(sql, { awb: str(raw.cnote_no, 60), order: str(raw.ORDER_ID, 60) }) ??
         fromLines() ??
-        findSlug(sql, { awb: returned[1]!, order: returned[1]! })
+        findSlug(sql, { awb: token, order: token })
       // An INV that was on this invoice at an earlier read and no longer is gets its sum again too.
       const touched = new Set(linkedBefore)
       if (!ref) {
         unlinked++
-        flag(sql, id, "unmatched", null, null, signedAmount, `Ongkir retur untuk resi ${returned[1]} tidak ditemukan di gerai ini`, now)
+        finding("unmatched", null, null, signedAmount, `Ongkir retur untuk resi ${token ?? str(raw.cnote_no, 60) ?? "?"} tidak ditemukan di gerai ini`)
       } else {
-        for (const slug of linkDebit(ref, returned[1]!)) touched.add(slug)
+        for (const slug of linkDebit(ref, token ?? str(raw.cnote_no, 60))) touched.add(slug)
       }
       // Sum of every CLEARED return debit linked to this INV, each invoice once (`shareOf`): re-reads never double-count.
+      // NULL when one part is unknown, never a sum that is too low.
       for (const slug of touched) {
         sql.exec(
-          `UPDATE shipments SET reconciled_extra_adjustment_idr = (SELECT SUM(v) FROM (
+          `UPDATE shipments SET reconciled_extra_adjustment_idr = (SELECT CASE WHEN COUNT(*) = COUNT(v) THEN SUM(v) END FROM (
              SELECT ${shareOf("?1")} AS v ${fromInvoicesOf("?1")} AND m.status = 'statusCleared' AND ${RETURN_DEBIT_WHERE})), updated_at = ?2 WHERE slug = ?1`,
           slug,
           now,
@@ -277,7 +293,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
         const amount = int(s.amount)
         if (!ref || amount === null) {
           unlinked++
-          flag(sql, id, "unmatched", `#${i}`, null, amount, `Pembayaran untuk resi ${str(s.cnote_no, 60) ?? "?"} tidak ditemukan di gerai ini`, now)
+          finding("unmatched", `#${i}`, null, amount, `Pembayaran untuk resi ${str(s.cnote_no, 60) ?? "?"} tidak ditemukan di gerai ini`)
           return
         }
         linked++
@@ -287,7 +303,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
         sql.exec("UPDATE shipments SET provider_reconciled_cost_idr = ?, payment_sync_state = 'provider_invoice_reconciled', updated_at = ? WHERE slug = ?", debit, now, ref.slug)
         if (ref.expected_debit !== null && ref.expected_debit !== debit) {
           sql.exec("UPDATE shipments SET quote_drift = 1 WHERE slug = ?", ref.slug)
-          flag(sql, id, "debit_differs", ref.slug, ref.expected_debit, debit, "Potongan ongkir berbeda dari perkiraan saat resi terbit", now)
+          finding("debit_differs", ref.slug, ref.expected_debit, debit, "Potongan ongkir berbeda dari perkiraan saat resi terbit")
         }
       })
     }
@@ -304,7 +320,7 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
         const ref = findSlug(sql, { awb: str(x.cnote_no, 60), order: orderOf(x) }) ?? (subs.length === 1 ? top : null)
         if (!ref) {
           unlinked++
-          flag(sql, id, "unmatched", `#${i}`, null, signedAmountIdr(type, int(x.amount), null), `Pengembalian dana untuk resi ${str(x.cnote_no, 60) ?? orderOf(x) ?? "?"} tidak ditemukan di gerai ini`, now)
+          finding("unmatched", `#${i}`, null, signedAmountIdr(type, int(x.amount), null), `Pengembalian dana untuk resi ${str(x.cnote_no, 60) ?? orderOf(x) ?? "?"} tidak ditemukan di gerai ini`)
           return
         }
         linked++
@@ -320,12 +336,14 @@ export function applyInvoice(sql: SqlStorage, raw: Raw, now: number): Outcome | 
         if (paysClaim) markClaimPaid(sql, ref.slug, id, now)
       } else {
         unlinked++
-        flag(sql, id, "unmatched", null, null, signedAmount, `Pengembalian dana untuk resi ${refToken ?? "?"} tidak ditemukan di gerai ini`, now)
+        finding("unmatched", null, null, signedAmount, `Pengembalian dana untuk resi ${refToken ?? "?"} tidak ditemukan di gerai ini`)
       }
     }
   }
   if (state !== "unknown_type" && (type === "typeReconciliation" || type === "typePayment" || type === "typeRefund")) state = unlinked === 0 ? "linked" : linked === 0 ? "unlinked" : "partial"
   sql.exec("UPDATE mengantar_invoice_mirror SET link_state = ? WHERE invoice_id = ?", state, id)
+  // `balance_gap` belongs to `settleBalance`.
+  sql.exec("DELETE FROM finance_discrepancies WHERE invoice_id = ? AND resolved_at IS NULL AND kind != 'balance_gap' AND kind || ' ' || COALESCE(shipment_slug, '') NOT IN (SELECT value FROM json_each(?))", id, JSON.stringify(found))
   return { invoiceId: id, type, linked, unlinked, final: status !== null && FINAL_STATUSES.has(status), status, balance: balanceAmount, created: ms(raw.createdAt), isNew: !known }
 }
 

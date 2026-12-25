@@ -31,19 +31,19 @@ const n = (v: unknown) => (typeof v === "number" ? v : 0)
 
 /** Statuses whose COD does not come: Mengantar pays nothing for them and `senderPayout` refuses them. */
 export const COD_LOST_STATUS_SQL = "s.status IN ('rts_in_transit','provider_returned','rts_at_gerai','rts_returned_to_sender','lost')"
-/** A returned or lost COD INV without a COD credit or a return debit: its Laba Kas is not waiting for a reconciliation. */
-export const COD_LOST_SQL = `(COALESCE(s.cod_fee_mode, 'none') != 'none' AND s.reconciled_provider_cod_credit_idr IS NULL AND s.reconciled_extra_adjustment_idr IS NULL AND ${COD_LOST_STATUS_SQL})`
+/** A returned or lost COD INV of which Mengantar neither paid nor took anything: its Laba Kas is not waiting for a reconciliation. */
+export const COD_LOST_SQL = `(COALESCE(s.cod_fee_mode, 'none') != 'none' AND s.reconciled_provider_cod_credit_idr IS NULL AND s.reconciled_extra_adjustment_idr IS NULL AND ${ADJUSTMENT_DEBIT_SQL} IS 0 AND ${COD_LOST_STATUS_SQL})`
 
 const COUNTER_FEES = "s.packing_addon_idr + COALESCE(s.counter_service_fee_idr, 0) - COALESCE(s.promo_discount_idr, 0)"
 /**
  * Laba Kas per INV (spec 02 §3.5): counter settled AND provider side reconciled, minus the return shipping and the
- * adjustments Mengantar has already taken; otherwise NULL (pending). A returned COD with its return debit and no COD
- * credit is known too: what the counter kept, less a COD payout made before the money came.
+ * adjustments Mengantar has already taken; otherwise NULL (pending). A returned or lost COD with a return or adjustment
+ * debit and no COD credit is known too: what the counter kept, less a COD payout made before the money came.
  */
 export const CASH_PROFIT_SQL = `CASE WHEN s.counter_payment_status IN ('paid','not_required') THEN
     CASE WHEN s.cod_fee_mode = 'none' AND s.provider_reconciled_cost_idr IS NOT NULL THEN s.counter_due_idr - s.provider_reconciled_cost_idr
          WHEN s.cod_fee_mode != 'none' AND s.reconciled_provider_cod_credit_idr IS NOT NULL THEN s.reconciled_provider_cod_credit_idr - s.sender_cod_payable_idr + ${COUNTER_FEES}
-         WHEN s.cod_fee_mode != 'none' AND s.reconciled_extra_adjustment_idr IS NOT NULL AND ${COD_LOST_STATUS_SQL} THEN ${COUNTER_FEES} - COALESCE(s.sender_cod_paid_idr, 0)
+         WHEN s.cod_fee_mode != 'none' AND (s.reconciled_extra_adjustment_idr IS NOT NULL OR ${ADJUSTMENT_DEBIT_SQL} > 0) AND ${COD_LOST_STATUS_SQL} THEN ${COUNTER_FEES} - COALESCE(s.sender_cod_paid_idr, 0)
     END - COALESCE(s.reconciled_extra_adjustment_idr, 0) - ${ADJUSTMENT_DEBIT_SQL} END`
 
 /** `Utang COD ke pengirim`: one rule for the figure and its list (`payableRows`). */

@@ -45,7 +45,7 @@ interface Activity { people: Person[]; voids: Paged<Void> }
 interface Access { id: string; at: number; name: string; slug: string; action: "label.reprint" | "label.proof_reprint" | "true_sender_reveal"; reason: string | null }
 interface Owed { slug: string; sender: string | null; sender_brand: string | null; status: string; payable_idr: number; paid_idr: number; remaining_idr: number; matched: boolean; blocked: boolean }
 interface Discrepancy { id: string; kind: string; invoice_id: string; shipment_slug: string | null; expected_idr: number | null; actual_idr: number | null; detail: string | null; created_at: number }
-interface Reserve { slug: string; kind: "retur" | "sengketa"; status: string; amount_idr: number }
+interface Reserve { slug: string; kind: "retur" | "tagihan" | "sengketa"; status: string; amount_idr: number }
 interface Finance { summary: Summary; discrepancies: Discrepancy[]; reserve: Reserve[]; codPaidOutToday: { tunai: number; transfer: number } | null }
 
 const TABS = [
@@ -641,7 +641,7 @@ function Discrepancies({ rows, onResolved }: { rows: Discrepancy[]; onResolved: 
 }
 
 const BACK = new Set(["provider_returned", "rts_at_gerai", "rts_returned_to_sender"])
-const reserveLabel = (r: Reserve) => (r.kind === "sengketa" ? "Penyesuaian berat/tujuan" : BACK.has(r.status) ? "Menunggu tagihan ongkir retur dari Mengantar" : "Retur (ongkir + perkiraan biaya retur)")
+const reserveLabel = (r: Reserve) => (r.kind === "sengketa" ? "Penyesuaian berat/tujuan" : r.kind === "tagihan" ? "Tagihan ongkir retur, belum dipotong Mengantar" : BACK.has(r.status) ? "Menunggu tagihan ongkir retur dari Mengantar" : "Retur (ongkir + perkiraan biaya retur)")
 
 function ReserveList({ rows }: { rows: Reserve[] }) {
   const [page, setPage] = useState(1)
