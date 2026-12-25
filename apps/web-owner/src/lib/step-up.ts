@@ -36,3 +36,6 @@ export function stepUp(back: string, draft: { key: string; values?: Values } = {
   saveDraft(draft.key, draft.values)
   window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent(back)}`)
 }
+
+/** For a read that needs a fresh TOTP: nothing was typed, so there is no draft and no "not saved" notice. */
+export const totpRedirect = (back: string): void => window.location.assign(`/totp?mode=required&kembali=${encodeURIComponent(back)}`)
