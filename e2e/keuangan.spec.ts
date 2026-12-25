@@ -110,3 +110,88 @@ test("Keuangan: periode, halaman, CSV, dan Aktivitas Anggota", async ({ page, co
   await shot("aktivitas")
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
 })
+
+// PRD-04, MONEY-05, MONEY-06, IAM-05, FACTS-08: who is owed COD money, cash paid out beside the sales figures, returned COD
+// apart from `belum direkonsiliasi`, reprints and opened senders with their reason. Synthetic data only.
+test("Keuangan: utang COD, COD dibayar ke pengirim, COD retur, cetak ulang", async ({ page, context, request }, info) => {
+  const email = uniqueEmail("e2e-utang")
+  const api = context.request
+  const h = { origin: APP, "content-type": "application/json" }
+  const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+  const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+  await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Utang", password: "uang-e2e-kuat-12" } })
+  expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `h${Date.now().toString(36)}`, name: "Gerai Utang", connect: true } })).status()).toBe(201)
+  const post = async (path: string, data: unknown, status = 200) => {
+    const res = await api.post(`${APP}/api/app${path}`, { headers: { ...h, "idempotency-key": crypto.randomUUID() }, data })
+    expect(res.status(), path).toBe(status)
+    // A label print answers a PDF.
+    return (res.headers()["content-type"]?.includes("json") ? ((await res.json()) as { data: unknown }).data : null) as { item: { id: string }; slug: string }
+  }
+  const senderId = (await post("/contacts/senders", { name: "Ibu Siti", phone: "081234567890" }, 201)).item.id
+  await post(`/contacts/senders/${senderId}/verify-wa`, {})
+  const recipientId = (await post("/contacts/recipients", { name: "Rina Kartika", phone: "085712348821", street: "Jl. Contoh No. 14", areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat" }, 201)).item.id
+  const cod = async () => {
+    const { slug } = await post("/quotes/freeze", { destinationAreaId: "5fc64714f8f44b34aa4cdd60", weightGram: 1000, mode: "buyer_bears_fee", codGoodsIdr: 150_000, serviceCode: "JT" }, 201)
+    await post(`/shipments/${slug}/parties`, { senderId, recipientId, content: "Pakaian", prohibitedAck: true })
+    await post(`/shipments/${slug}/dispatch`, {})
+    return slug
+  }
+  const paid = await cod()
+  const back = await cod()
+  await post("/dev/provider-status", { slug: paid, category: "DELIVERED" })
+  await post("/dev/mock-invoices", {}, 201)
+  await post("/finance/sync", {})
+  // Matched with Mengantar first, returned afterwards: the payout refuses it. The third one never got a COD credit.
+  await post("/dev/provider-status", { slug: back, category: "RETURNED" })
+  const lost = await cod()
+  await post("/dev/provider-status", { slug: lost, category: "RETURNED" })
+  await post(`/shipments/${paid}/cod-payout`, { amountIdr: 50_000, method: "tunai" })
+  await post("/print", { slugs: [paid], format: "label_10x15_with_stub" })
+  await post("/print", { slugs: [paid], format: "label_10x15_with_stub", reason: "Label sobek" })
+
+  const main = page.getByRole("main")
+  const shot = (name: string) => page.screenshot({ path: info.outputPath(`${name}.png`), fullPage: true })
+  const wide = () => page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+  await page.goto(`${APP}/keuangan`)
+  await expect(main.getByText("COD dibayar ke pengirim hari ini: Tunai Rp 50.000 · Transfer Rp 0")).toBeVisible()
+  const open = main.getByRole("link", { name: "Lihat daftar" })
+  if (isPhone(info)) expect((await open.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await open.click()
+  const list = main.getByRole("region", { name: "Belum dibayarkan ke pengirim" })
+  const row = (slug: string) => list.locator(isPhone(info) ? "li" : "tbody tr").filter({ hasText: `INV ${slug.toUpperCase()}` })
+  await expect(row(paid)).toContainText("Ibu Siti")
+  await expect(row(paid)).toContainText("Rp 100.000")
+  await expect(row(paid)).not.toContainText("periksa dulu")
+  await expect(row(back)).toContainText("Retur atau hilang, periksa dulu")
+  await expect(list.getByText(`INV ${lost.toUpperCase()}`)).toHaveCount(0)
+  expect(await wide()).toBeLessThanOrEqual(0)
+  await shot("utang-cod")
+  // The open list survives a visit to the INV.
+  await row(paid).getByRole("link", { name: `INV ${paid.toUpperCase()}` }).click()
+  await expect(page).toHaveURL(new RegExp(`/kiriman/${paid}`))
+  await page.goBack()
+  await expect(row(paid)).toBeVisible()
+  await main.getByRole("link", { name: "Tutup daftar" }).click()
+  await expect(list).toHaveCount(0)
+
+  await main.getByRole("link", { name: "Laba per Kiriman" }).click()
+  await expect(main.getByText("Retur, COD tidak cair").filter({ visible: true })).toHaveCount(1)
+  expect(await wide()).toBeLessThanOrEqual(0)
+  await shot("laba-retur")
+
+  await main.getByRole("link", { name: "Aktivitas Anggota" }).click()
+  await expect(main.getByText("COD dibayar ke pengirim", { exact: true }).filter({ visible: true })).toBeVisible()
+  const log = main.getByRole("region", { name: "Cetak Ulang & Buka Data Pengirim" })
+  await expect(log.getByText("Cetak ulang label").filter({ visible: true })).toBeVisible()
+  await expect(log.getByText(/Label sobek/).filter({ visible: true })).toBeVisible()
+  expect(await wide()).toBeLessThanOrEqual(0)
+  await shot("aktivitas-cetak")
+
+  await main.getByRole("link", { name: "Cadangan Retur" }).click()
+  await expect(main.getByText(/Retur SPX tidak dicadangkan karena Mengantar tidak menagih ongkirnya, sesuai ketentuan SPX\./)).toBeVisible()
+  await shot("cadangan")
+
+  await page.goto(`${APP}/`)
+  if (!isPhone(info)) await expect(page.getByRole("region", { name: "Ringkasan periode" }).getByRole("link", { name: /^Laba Kas/ })).toContainText("1 COD retur atau hilang")
+  await shot("beranda")
+})
