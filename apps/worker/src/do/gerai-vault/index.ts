@@ -121,6 +121,8 @@ export type ReceiverScoreView =
   | { state: "ok"; grade: string | null; approximate: boolean; averageRate: number | null; total: number; delivered: number; rts: number; fetchedAt: number }
   | { state: "forbidden" | "limited" | "unavailable" | "invalid" }
 const RECEIVER_SCORE_TTL_MS = 24 * 3_600_000
+/** What the owner reads about the receiver score: Mengantar's last answers, never a call. */
+export type ReceiverScoreAccess = "active" | "limited" | "forbidden" | "unknown"
 
 export type CourierPrefRow = { courier_code: string; enabled: number; pickup_mode: "scheduled_pickup" | "drop_off_only"; updated_at: number; cod_blocked_at: number | null; cod_blocked_status: string | null; cod_delivered_rate: number | null }
 
@@ -579,6 +581,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (encrypted && step.state === "byok_connected") {
       this.ctx.storage.sql.exec("UPDATE sender_contacts SET mengantar_dropshipper_id = NULL, mengantar_dropshipper_key = NULL WHERE mengantar_dropshipper_id IS NOT NULL")
       this.ctx.storage.sql.exec("UPDATE tenant_settings SET mengantar_dropshipper_state = NULL")
+      // Mengantar's refusals of the score were about the old account.
+      this.ctx.storage.sql.exec("DELETE FROM receiver_score_cache WHERE state != 'ok'")
     }
     this.ctx.storage.sql.exec(
       "INSERT INTO audit_logs (id, tenant_id, at, actor_type, action, target_type, metadata_json) VALUES (?, ?, ?, 'system', 'mengantar.onboarding', 'mengantar_connection', ?)",
@@ -718,11 +722,6 @@ export class GeraiVaultDO extends DurableObject<Env> {
   // ---- Contacts (TASK-302) -----------------------------------------------------------------------------------------
 
   /**
-   * Mengantar receiver score for one phone (DEC-238, getReceiverScoreByNumberUser), cached 24 h per phone in the
-   * object — a 403 (account not whitelisted) or 429 (daily limit) is cached too, so the counter never hammers it.
-   * The score covers every Mengantar seller; it only informs the COD risk badge, never blocks a shipment.
-   */
-  /**
    * TASK-740: does Mengantar still accept the stored key? One keyed area search (Mengantar validates the key there).
    * `rejected` only for the bare `403 "Not allowed"` an invalid or replaced key gets; any other failure is `unknown`.
    */
@@ -739,6 +738,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
 
+  /**
+   * Mengantar receiver score for one phone (DEC-238, getReceiverScoreByNumberUser), cached 24 h per phone in the
+   * object. A refusal is about the account, not the phone: a 403 (not whitelisted) answers for every phone for 24 h and
+   * a 429 (daily limit) until the end of that WIB day, so the counter never hammers it. The score covers every
+   * Mengantar seller; it only informs the COD risk badge, never blocks a shipment.
+   */
   async receiverScore(tenantId: string, rawPhone: unknown, now: number = Date.now()): Promise<VaultResult<ReceiverScoreView>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
@@ -747,8 +752,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const sql = this.ctx.storage.sql
     const view = (r: ReceiverScoreCacheRow): ReceiverScoreView =>
       r.state === "ok" ? { state: "ok", grade: r.grade, approximate: r.approximate === 1, averageRate: r.average_rate_x10 === null ? null : r.average_rate_x10 / 10, total: r.total, delivered: r.delivered, rts: r.rts, fetchedAt: r.fetched_at } : { state: r.state }
-    const cached = sql.exec<ReceiverScoreCacheRow>("SELECT * FROM receiver_score_cache WHERE phone = ? AND fetched_at > ?", phone, now - RECEIVER_SCORE_TTL_MS).toArray()[0]
+    const cached = sql.exec<ReceiverScoreCacheRow>("SELECT * FROM receiver_score_cache WHERE phone = ? AND state = 'ok' AND fetched_at > ?", phone, now - RECEIVER_SCORE_TTL_MS).toArray()[0]
     if (cached) return { ok: true, value: view(cached) }
+    const standing = this.scoreRefusal(now)
+    if (standing) return { ok: true, value: { state: standing } }
     const key = await this.sellerKey(tenantId)
     if (!key) return { ok: true, value: { state: "unavailable" } }
     let row: ReceiverScoreCacheRow
@@ -758,6 +765,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
     } catch (err) {
       const status = (err as { status?: number | null }).status
       if (status !== 403 && status !== 429) return { ok: true, value: { state: "unavailable" } }
+      // Mengantar gives a rejected key the same bare 403 as an account without the score: only a key it still accepts
+      // elsewhere proves the second, and only that is kept.
+      if (status === 403) {
+        const probe = isKeyRejected(err) ? await this.probeKey(tenantId) : null
+        if (!probe?.ok || probe.value !== "ok") return { ok: true, value: { state: "unavailable" } }
+      }
       row = { phone, state: status === 403 ? "forbidden" : "limited", grade: null, approximate: 0, average_rate_x10: null, total: 0, delivered: 0, rts: 0, fetched_at: now }
     }
     sql.exec(
@@ -765,6 +778,38 @@ export class GeraiVaultDO extends DurableObject<Env> {
       row.phone, row.state, row.grade, row.approximate, row.average_rate_x10, row.total, row.delivered, row.rts, row.fetched_at,
     )
     return { ok: true, value: view(row) }
+  }
+
+  /** Mengantar's refusal that still stands for the whole account, if any. */
+  private scoreRefusal(now: number): "forbidden" | "limited" | null {
+    const dayStart = Math.floor((now + WIB_OFFSET_MS) / 86_400_000) * 86_400_000 - WIB_OFFSET_MS
+    return this.ctx.storage.sql
+      .exec<{ state: "forbidden" | "limited" }>("SELECT state FROM receiver_score_cache WHERE (state = 'forbidden' AND fetched_at > ?) OR (state = 'limited' AND fetched_at >= ?) ORDER BY state LIMIT 1", now - RECEIVER_SCORE_TTL_MS, dayStart)
+      .toArray()[0]?.state ?? null
+  }
+
+  /**
+   * `Skor penerima COD` in Pengaturan › Mengantar, from the cache alone. Null while the seller key itself is rejected
+   * (the last finance read says so): then the score is not what the owner has to fix.
+   */
+  async receiverScoreAccess(tenantId: string, now: number = Date.now()): Promise<VaultResult<ReceiverScoreAccess | null>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const sql = this.ctx.storage.sql
+    if (/^not allowed\.?$/i.test(sql.exec<{ e: string | null }>("SELECT last_error AS e FROM finance_sync_state WHERE id = 1").toArray()[0]?.e?.trim() ?? "")) return { ok: true, value: null }
+    const standing = this.scoreRefusal(now)
+    if (standing) return { ok: true, value: standing }
+    const last = sql.exec<{ state: string }>("SELECT state FROM receiver_score_cache ORDER BY fetched_at DESC LIMIT 1").toArray()[0]?.state
+    // A daily limit of an earlier day is the limit of a feature that is on.
+    return { ok: true, value: !last ? "unknown" : last === "forbidden" ? "forbidden" : "active" }
+  }
+
+  /** `Cek Lagi` (owner): forget Mengantar's refusals, so the next COD recipient asks again. Good scores stay. */
+  async receiverScoreRetry(tenantId: string): Promise<VaultResult<true>> {
+    const refused = await this.refusalOrHold(tenantId)
+    if (refused) return { ok: false, refused }
+    this.ctx.storage.sql.exec("DELETE FROM receiver_score_cache WHERE state != 'ok'")
+    return { ok: true, value: true }
   }
 
   async contacts(tenantId: string, op: ContactOp, actorId: string, now: number = Date.now()): Promise<VaultResult<ContactOpResult>> {

@@ -1699,6 +1699,14 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (!x.ok) return vaultErr(x)
     return ok({ different: false })
   })
+  r("POST", "/settings/mengantar/receiver-score/retry", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const lim = await hit(c.env.DB, `app-receiver-score-retry:${m.tenantId}`, 3, 60_000, now())
+    if (!lim.allowed) throw new AppError(429, "RATE_LIMITED", "Tunggu sebentar sebelum mencoba lagi.")
+    const x = await vaultFor(c.env, m.tenantId).receiverScoreRetry(m.tenantId)
+    if (!x.ok) return vaultErr(x)
+    return ok({ receiverScore: "unknown" })
+  })
   r("POST", "/settings/mengantar/webhook-secret", "app_owner", "role", async (c) => {
     const b = await body(c)
     return ok(await saveWebhookSecret(c.env, c.get("membership")!.tenantId, c.get("session").user.id, b.secret, c.req.url, now()))

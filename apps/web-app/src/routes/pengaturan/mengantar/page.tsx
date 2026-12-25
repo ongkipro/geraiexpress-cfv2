@@ -52,7 +52,12 @@ interface Settings {
     active: boolean | null
     checkedAt: number
   } | null
+  /** Mengantar's last answers about the receiver score; null or absent = nothing to show. */
+  receiverScore?: ScoreAccess | null
 }
+
+type ScoreAccess = "active" | "limited" | "forbidden" | "unknown"
+const SCORE_LABEL: Record<ScoreAccess, string> = { active: "Aktif", limited: "Batas hari ini habis", forbidden: "Belum aktif", unknown: "Belum dicek" }
 
 // The way back runs through the Super Admin console, so the owner is sent to GeraiExpress, not to Mengantar.
 const RESTRICTED_HELP = "Mengantar menonaktifkan akun atau API key gerai ini, jadi kiriman baru tidak bisa dibuat. Hubungi bantuan@geraiexpress.com; tim kami mengurusnya dengan Mengantar."
@@ -105,6 +110,39 @@ function ReturnAddressWarning({ disabled }: { disabled: boolean }) {
           {error ? <FormAlert tone="danger">{error}</FormAlert> : null}
         </>
       )}
+    </div>
+  )
+}
+
+/** `Skor penerima COD`: what Mengantar last answered. `Cek Lagi` forgets a refusal; the next COD recipient asks again. */
+function ReceiverScoreLine({ state, disabled, onRetried }: { state: ScoreAccess; disabled: boolean; onRetried: () => void }) {
+  const [step, setStep] = useState<"idle" | "saving" | "done">("idle")
+  const [error, setError] = useState<string | null>(null)
+  async function retry() {
+    setStep("saving")
+    setError(null)
+    try {
+      await api("/settings/mengantar/receiver-score/retry", { method: "POST" })
+      setStep("done")
+      onRetried()
+    } catch (e) {
+      setError(e instanceof ApiError && e.status ? e.body.message : "Belum bisa dicek. Coba lagi.")
+      setStep("idle")
+    }
+  }
+  return (
+    <div data-receiver-score className="flex flex-col items-start gap-2 border-t border-slate-100 px-4 py-2.5 text-xs md:px-5">
+      <p className="flex w-full flex-wrap items-baseline justify-between gap-2">
+        <span className="text-muted-foreground">Skor penerima COD</span>
+        <span className="font-medium text-slate-700">{SCORE_LABEL[state]}</span>
+      </p>
+      {state === "forbidden" ? (
+        <>
+          <p className="text-slate-700">Minta akses skor penerima ke CS Mengantar, lalu tekan Cek Lagi.</p>
+          <Button type="button" variant="outline" size="sm" disabled={disabled || step === "saving"} onClick={retry}>{step === "saving" ? "Menyimpan…" : "Cek Lagi"}</Button>
+        </>
+      ) : step === "done" ? <p role="status" className="text-slate-700">Akan dicek pada penerima COD berikutnya.</p> : null}
+      {error ? <p role="alert" className="text-danger">{error}</p> : null}
     </div>
   )
 }
@@ -644,6 +682,17 @@ export function PengaturanMengantarPage() {
                     : "Mengantar menolak verifikasi akun. Alasan dan langkah berikutnya ada di akun Mengantar Anda."}
                 </FormAlert>
               </div>
+            ) : null}
+            {data.receiverScore ? (
+              <ReceiverScoreLine
+                state={data.receiverScore}
+                disabled={Boolean(w.demo)}
+                onRetried={() => setData((cur) => {
+                  const next = cur && { ...cur, receiverScore: "unknown" as const }
+                  if (next) writeSettingsCache(cacheKey, next)
+                  return next
+                })}
+              />
             ) : null}
             {returnsElsewhere ? (
               <div className="border-t border-slate-100 px-4 py-3 md:px-5">

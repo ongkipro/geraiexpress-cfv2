@@ -103,18 +103,27 @@ function ScanBox({ onClaim, autoFocus = false }: { onClaim: (c: Claim) => void; 
 /** Refusals of the courier's pickup, not of the parcel: pressing again changes nothing, another courier does. */
 const NO_BOOKING = ["PICKUP_UNAVAILABLE", "NO_PICKUP_SLOT", "PICKUP_PINPOINT_REQUIRED"]
 
-/** Local COD history (this gerai) + Mengantar receiver score (all sellers, A..E-) for the chosen recipient. */
-function RecipientRisk({ phone }: { phone: string }) {
+/** Local COD history (this gerai) and, for a COD shipment only, the Mengantar receiver score (all sellers, A..E-). */
+function RecipientRisk({ phone, cod }: { phone: string; cod: boolean }) {
   const [local, setLocal] = useState<{ badge: RiskBadge; delivered: number; rts: number; rtsBps: number | null } | null>(null)
   const [score, setScore] = useState<Score | null>(null)
   useEffect(() => {
     let alive = true
     api<{ badge: { badge: RiskBadge; delivered: number; rts: number; rtsBps: number | null } }>(`/contacts/risk-badge?phone=${encodeURIComponent(phone)}`).then((r) => alive && setLocal(r.badge)).catch(() => undefined)
-    api<Score>(`/contacts/receiver-score?phone=${encodeURIComponent(phone)}`).then((r) => alive && setScore(r)).catch(() => alive && setScore({ state: "unavailable" }))
     return () => {
       alive = false
     }
   }, [phone])
+  // Mengantar's daily limit is spent only where the score says something: on a COD.
+  useEffect(() => {
+    if (!cod) return
+    let alive = true
+    api<Score>(`/contacts/receiver-score?phone=${encodeURIComponent(phone)}`).then((r) => alive && setScore(r)).catch(() => alive && setScore({ state: "unavailable" }))
+    return () => {
+      alive = false
+      setScore(null)
+    }
+  }, [phone, cod])
   return (
     <div className="flex flex-wrap items-center gap-1.5">
       {local ? <RiskChip badge={local.badge} delivered={local.delivered} rts={local.rts} rtsBps={local.rtsBps} /> : null}
@@ -147,7 +156,7 @@ function RecentInv({ senderId, recipientId, own }: { senderId: string; recipient
 }
 
 /** The chosen contact as a provenance card (name, phone, WA / area check), with `Ganti`. */
-function ChosenParty({ c, kind, destinationId, onClear, onChange, locked = false }: { c: Contact; kind: "senders" | "recipients"; destinationId: string | null; onClear: () => void; onChange: (c: Contact) => void; locked?: boolean }) {
+function ChosenParty({ c, kind, destinationId, onClear, onChange, locked = false, cod }: { c: Contact; cod: boolean; kind: "senders" | "recipients"; destinationId: string | null; onClear: () => void; onChange: (c: Contact) => void; locked?: boolean }) {
   const r = c as Recipient
   const areaMismatch = kind === "recipients" && destinationId && r.mengantar_area_id && r.mengantar_area_id !== destinationId
   const phone = c.true_phone ?? c.phone ?? ""
@@ -163,7 +172,7 @@ function ChosenParty({ c, kind, destinationId, onClear, onChange, locked = false
       </div>
       {kind === "senders" ? (c.wa_verified_at ? <span className="flex items-center gap-1.5 text-xs font-medium text-safe"><CheckCircle2Icon aria-hidden className="size-3.5" />WhatsApp terverifikasi di loket</span> : <VerifySender c={c} onVerified={onChange} />) : null}
       {areaMismatch ? <p role="alert" className="text-xs font-medium text-danger">Kecamatan penerima berbeda dengan tujuan ongkir. Cek ongkir ulang ke kecamatan penerima.</p> : null}
-      {kind === "recipients" && phone ? <RecipientRisk phone={phone} /> : null}
+      {kind === "recipients" && phone ? <RecipientRisk phone={phone} cod={cod} /> : null}
     </div>
   )
 }
@@ -202,7 +211,7 @@ function VerifySender({ c, onVerified }: { c: Contact; onVerified: (c: Contact) 
   )
 }
 
-function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initialArea, autoFocus = false, locked = false, onAdding, children }: { kind: "senders" | "recipients"; value: Contact | null; onPick: (c: Contact | null) => void; onUpdate?: (c: Contact) => void; error?: string; destination: QuoteRequest | null; n: number; initialArea?: Area | null; autoFocus?: boolean; locked?: boolean; onAdding?: (adding: boolean) => void; children?: ReactNode }) {
+function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initialArea, autoFocus = false, locked = false, cod = false, onAdding, children }: { cod?: boolean; kind: "senders" | "recipients"; value: Contact | null; onPick: (c: Contact | null) => void; onUpdate?: (c: Contact) => void; error?: string; destination: QuoteRequest | null; n: number; initialArea?: Area | null; autoFocus?: boolean; locked?: boolean; onAdding?: (adding: boolean) => void; children?: ReactNode }) {
   const w = useWorkspace()
   const [adding, setAdding] = useState(false)
   const label = kind === "senders" ? "Pengirim" : "Penerima"
@@ -288,7 +297,7 @@ function PartyStep({ kind, value, onPick, onUpdate, error, destination, n, initi
       {/* Hidden, not unmounted, behind the inline form: `Batal` brings the search back as typed (codex R4). */}
       {value ? (
         <div hidden={adding && inline}>
-          <ChosenParty c={value} kind={kind} destinationId={destination?.destinationAreaId ?? null} onClear={() => onPick(null)} onChange={onUpdate ?? onPick} locked={locked} />
+          <ChosenParty c={value} kind={kind} destinationId={destination?.destinationAreaId ?? null} onClear={() => onPick(null)} onChange={onUpdate ?? onPick} locked={locked} cod={cod} />
         </div>
       ) : (
         <fieldset hidden={adding && inline} disabled={locked} className="m-0 min-w-0 border-0 p-0">
@@ -723,7 +732,7 @@ function KasirScreen({ claim, prefill, displayButton, onDisplay, onClaim, onRese
               {sender ? <PresetPicker key={sender.id} value={preset} onChange={setPreset} cod={cod} reseller={sender?.sender_kind === "reseller_dropship"} preview={{ sender: sender?.true_name ?? "Pengirim", brand: sender?.display_brand_name ?? null, outlet: w.tenant.name, recipientPhone: recipient?.phone ?? null }} /> : null}
               {errors.maskPreset ? <p role="alert" className="text-xs text-danger">{errors.maskPreset}</p> : null}
             </PartyStep>
-            <PartyStep n={2} kind="recipients" onAdding={(a) => markAdding("recipients", a)} value={recipient} onPick={pickRecipient} error={errors.recipientId} destination={sel?.req ?? null} initialArea={recipient ? null : f.area} locked={pending}>
+            <PartyStep n={2} kind="recipients" cod={f.mode !== "none"} onAdding={(a) => markAdding("recipients", a)} value={recipient} onPick={pickRecipient} error={errors.recipientId} destination={sel?.req ?? null} initialArea={recipient ? null : f.area} locked={pending}>
               {/* Not under an open `Penerima Baru` form: there it would read as a note about the new recipient. */}
               {sender && recipient && !addingParty.has("recipients") ? <RecentInv key={`${sender.id}-${recipient.id}`} senderId={sender.id} recipientId={recipient.id} own={frozen?.slug ?? claim?.slug} /> : null}
               {pickedArea ? (

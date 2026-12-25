@@ -38,8 +38,13 @@ and recipients can be added in a Sheet without leaving the screen.
    (`quantity`, default 1), `Instruksi kurir / patokan` (`deliveryInstruction`, ≤ 120 chars), `Nilai barang` on
    Non-COD (`goodsValue`; required Rp1.000–Rp10.000.000 for Anteraja, Pos, SPX) and `Barang berbahaya (DG)` (only
    SiCepat HALU and iDexpress) are sent to Mengantar as-is (DEC-238). The recipient card shows the local COD badge and
-   the Mengantar receiver score (`A`..`E-`, `≈` when fewer than 4 COD orders; hidden text when the account is not
-   whitelisted or the daily limit is used up).
+   the Mengantar receiver score (`A`..`E-`, `≈` when fewer than 4 COD orders; a short note when the account is not
+   whitelisted or the daily limit is used up). The score is asked for only in a COD mode; the local badge shows for
+   every shipment. A refusal is about the account, so it answers for every phone without a call: `403` for 24 h, `429`
+   until the end of that WIB day. A score read in the last 24 h still shows. A rejected key gives the same bare `403`,
+   so a refusal is kept only when the key still passes an area search. A new own key forgets the refusals, and so does
+   `Cek Lagi` (owner) under `Skor penerima COD` in Pengaturan › Mengantar (`Aktif`, `Batas hari ini habis`,
+   `Belum aktif`, `Belum dicek`; read from the cache, hidden while Mengantar rejects the key).
 5. **Record Payment & 1-Click Print (DEC-220):** the outlet collects money itself; the POS only records it.
    - `Catat pembayaran` segmented control: `QRIS gerai` · `Tunai` (cash received → change) · `Transfer` · `Bayar nanti`.
    - QRIS/Transfer: the cashier checks the outlet's own QRIS notification or bank mutation and confirms; no proof upload.
