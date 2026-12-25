@@ -4,6 +4,7 @@ import { env, exports } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { wibDay } from "@gx/domain/period"
+import { DIR_FILTERS } from "../../../web-owner/src/lib/directory"
 import { directoryCounts, VOLUME_SQL } from "../../src/admin/gerai/directory"
 import { DEMO_TENANT_ID } from "../../src/demo/constants"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
@@ -56,6 +57,8 @@ describe("Direktori: Mengantar state", () => {
     expect((await list("constructor")).length).toBe(8)
     const counts = (await data<{ statuses: Record<string, number>; active: number }>("/gerai/summary", admin)).statuses
     for (const [k, n] of Object.entries(counts)) expect((await slugs(admin, `status=${k}`)).length, k).toBe(n)
+    // The console offers exactly these filters; an unknown name would list every gerai.
+    expect(Object.keys(DIR_FILTERS).sort()).toEqual(Object.keys(counts).sort())
     const kpi = (await data<{ kpi: Record<string, number> }>("/overview", admin)).kpi
     expect(kpi).toMatchObject({ active_tenants: counts.aktif, restricted: counts.dibatasi, kyc_rejected: counts.verifikasi_ditolak, onboarding_stuck: counts.tertunda })
     expect((await data<{ items: Row[] }>("/gerai?q=dir-mati", admin)).items[0]).toMatchObject({ seller_kyc_status: "verified", seller_active: 0, seller_checked_at: null })
@@ -105,6 +108,9 @@ describe("Direktori: volume", () => {
     // Half an hour earlier that same parcel is still in the last 7 days.
     const earlier = await directoryCounts(env.DB, at - 3600_000)
     expect([before.mengirim, before.sepi]).toEqual([earlier.mengirim - 1, earlier.sepi + 1])
+    // A parcel of the day that has just begun counts at once.
+    await gerai("wib-dua", { days: { 0: 1 } }, at)
+    expect((await directoryCounts(env.DB, at)).mengirim).toBe(before.mengirim + 1)
     await drop("wib-%")
   })
 })
