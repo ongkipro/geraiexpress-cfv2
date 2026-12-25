@@ -147,6 +147,8 @@ Merged Round 1 baseline: `4880922` (`int-1225`).
 
 ## 8. Round 3b — Masuk & Daftar Identity Separation
 
+> The layout below was replaced by DEC-326 (visual 07 §3.1); the separation itself stays.
+
 Date: 2026-12-25
 Branch: `task-1225-uiux4` (base `010699a`)
 

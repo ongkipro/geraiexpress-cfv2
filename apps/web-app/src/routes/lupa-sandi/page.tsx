@@ -70,7 +70,7 @@ export function LupaSandiPage() {
         <form ref={formRef} className="flex flex-col gap-4" onSubmit={submit} noValidate>
           {error ? <FormAlert tone={locked ? "warn" : "danger"}>{error}</FormAlert> : null}
           {blocked && home ? <p className="text-base md:text-sm">Butuh bantuan? <a href={`${home}/hubungi-kami`} className="inline-flex min-h-11 items-center font-medium text-gx-action underline-offset-4 hover:underline md:min-h-9">Hubungi kami</a></p> : null}
-          <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); setEmailError("") }} error={emailError} required />
+          <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); setEmailError("") }} error={emailError} autoFocus required />
           {ts.failed ? <FormAlert tone="warn">Pemeriksaan keamanan tidak dapat dimuat. Muat ulang halaman lalu coba lagi.</FormAlert> : null}
           <TurnstileAction slot={turnstileBox} visible={ts.visible}>
             <Button type="submit" size="lg" disabled={pending || !ts.ready}>{pending ? "Mengirim…" : "Kirim Tautan"}</Button>

@@ -54,7 +54,6 @@ export function MasukPage() {
     <AuthCard
       flow="masuk"
       title="Masuk ke Beranda Gerai"
-      description="Email Pemilik atau Kasir gerai Anda."
       corner={
         // Benchmark (Mengantar, KiriminAja, Olsera, Shopee): the way to sign up and a way to get help sit under the form.
         // Two label + link lines, left-aligned (one pattern; a phone never wraps a lone link onto its own line).
@@ -72,13 +71,8 @@ export function MasukPage() {
     >
       <form ref={formRef} className="flex flex-col gap-4" onSubmit={submit} noValidate>
         {error ? <FormAlert tone={locked ? "warn" : "danger"}>{error}</FormAlert> : null}
-        <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); clearErr("email") }} error={fieldErrors.email} hint="Kasir: pakai email yang diundang Pemilik gerai." required />
-        <TextField label="Kata sandi" name="password" type="password" autoComplete="current-password" placeholder="Masukkan kata sandi" value={password} onChange={(v) => { setPassword(v); clearErr("password") }} error={fieldErrors.password} required />
-        <div className="-mt-1 flex justify-end">
-          <Link to="/lupa-sandi" className="inline-flex min-h-11 items-center text-sm font-medium text-slate-500 underline-offset-4 hover:text-slate-900 hover:underline md:min-h-9">
-            Lupa kata sandi?
-          </Link>
-        </div>
+        <TextField label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); clearErr("email") }} error={fieldErrors.email} hint="Kasir: pakai email yang diundang Pemilik gerai." autoFocus required />
+        <TextField label="Kata sandi" name="password" type="password" autoComplete="current-password" placeholder="Masukkan kata sandi" value={password} onChange={(v) => { setPassword(v); clearErr("password") }} error={fieldErrors.password} aside={<Link to="/lupa-sandi">Lupa kata sandi?</Link>} required />
         {ts.failed ? <FormAlert tone="warn">Pemeriksaan keamanan tidak dapat dimuat. Muat ulang halaman lalu coba lagi.</FormAlert> : null}
         <TurnstileAction slot={turnstileBox} visible={ts.visible}>
           <Button type="submit" size="lg" disabled={pending || !ts.ready}>
@@ -86,7 +80,8 @@ export function MasukPage() {
           </Button>
         </TurnstileAction>
         <SecurityStatus ts={ts} />
-        <Link to="/masuk/kode" state={{ loginEmail: email.trim() }} className={buttonVariants({ variant: "outline", size: "lg" })}>
+        <div aria-hidden className="flex items-center gap-3 text-xs text-slate-500 before:h-px before:flex-1 before:bg-slate-200 after:h-px after:flex-1 after:bg-slate-200">atau</div>
+        <Link to="/masuk/kode" state={{ loginEmail: email.trim() }} className={`${buttonVariants({ variant: "outline", size: "lg" })} md:h-10`}>
           Masuk dengan Kode Email
         </Link>
       </form>

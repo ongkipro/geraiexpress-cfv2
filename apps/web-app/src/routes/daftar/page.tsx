@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from "react"
 import { useNavigate, useRouteContext } from "@tanstack/react-router"
 import { ArrowRightIcon, CheckIcon, CircleAlertIcon, LoaderCircleIcon } from "lucide-react"
 import { PreciseAreaPicker, type Area } from "../../components/area-picker"
-import { AuthCard, FormAlert, SignInLink, WizardBar } from "../../components/auth/auth-card"
+import { AuthCard, FormAlert, SignInLink, WizardActions, WizardBar } from "../../components/auth/auth-card"
 import { TextField } from "../../components/auth/text-field"
 import { Button } from "../../components/ui/button"
 import { Field, FieldError, FieldLabel } from "../../components/ui/field"
@@ -182,6 +182,8 @@ export function DaftarPage() {
     e.preventDefault()
     if (pending) return
     const fe: Record<string, string> = {}
+    if (!area) fe.areaId = "Pilih kecamatan, lalu kelurahan titik jemput."
+    if (!consent) fe.consent = "Centang persetujuan ini untuk melanjutkan."
     if (postalCode && !/^\d{5}$/.test(postalCode)) fe.postalCode = "Kode pos harus 5 angka."
     if (!street.trim()) fe.streetAddress = "Alamat lengkap wajib diisi."
     if (!picName.trim()) fe.picName = "Nama kontak wajib diisi."
@@ -267,6 +269,7 @@ export function DaftarPage() {
     return (
       <AccountStep
         slug={slug}
+        gerai={businessName}
         defaultEmail={sellerEmail}
         defaultName={picName}
         onBack={() => setStep(2)}
@@ -286,6 +289,7 @@ export function DaftarPage() {
       <AuthCard
         flow="daftar"
         slug={slug}
+        gerai={businessName}
         title="Email akun Mengantar"
         description="Email masuk Anda berbeda dari email untuk akun Mengantar. Pilih email yang benar-benar Anda buka: hanya lewat email itu saldo dan uang COD bisa diakses."
       >
@@ -301,10 +305,11 @@ export function DaftarPage() {
     <AuthCard
       flow="daftar"
       slug={slug}
+      gerai={businessName}
       // Step 1 (the start) and the account step carry `Sudah punya akun? Masuk`; step 2 keeps one phone screen.
       corner={signedIn || step !== 1 ? undefined : <SignInLink />}
       title={step === 1 ? "Identitas gerai" : "Titik jemput kurir"}
-      progress={<WizardBar current={step} steps={signedIn ? ["Gerai", "Titik Jemput"] : undefined} onBack={step === 2 && !pending ? () => setStep(1) : undefined} />}
+      progress={<WizardBar current={step} steps={signedIn ? ["Gerai", "Titik Jemput"] : undefined} />}
       description={step === 1 ? "Nama dan alamat situs gerai, serta kontak untuk akun Mengantar." : "Tempat kurir menjemput paket gerai Anda."}
     >
       {rejectNote && !error ? <FormAlert tone="warn">Pengajuan sebelumnya perlu diperbaiki: {rejectNote}</FormAlert> : null}
@@ -316,7 +321,7 @@ export function DaftarPage() {
             {/* DEC-250: the live address pill; `Ubah` (or a server slug error) opens the editor. */}
             <div data-domain-pill className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-gx-tile py-1.5 pr-1.5 pl-3 sm:gap-3 sm:pl-3.5">
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="font-mono text-xs font-semibold [overflow-wrap:anywhere] text-slate-900 sm:text-[13px]">{slug || "namagerai"}.geraimitra.com</span>
+                <span className="font-mono text-xs font-semibold [overflow-wrap:anywhere] text-slate-900 sm:text-[13px]">{slug || "namagerai"}<wbr />.geraimitra.com</span>
                 <SlugStatus check={slugCheck?.slug === slug.trim() ? slugCheck : null} slug={slug} edited={slugEdited} />
               </span>
               <button type="button" aria-expanded={slugOpen || Boolean(fieldErrors.slug)} aria-controls="slug-editor" onClick={() => setSlugOpen((v) => !v)} className="inline-flex min-h-11 shrink-0 items-center rounded-lg bg-white px-3 text-[13px] font-bold text-primary shadow-[0_1px_2px_rgb(15_23_42/0.08)] hover:bg-brand-tint focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none sm:px-4 md:min-h-9">
@@ -330,7 +335,7 @@ export function DaftarPage() {
             ) : null}
           </div>
           <TextField label="WhatsApp gerai" name="whatsapp" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={whatsapp} onChange={(v) => { setWhatsapp(sanitizePhone(v)); clearErr("contactWhatsapp") }} error={fieldErrors.contactWhatsapp} hint="Pastikan nomor ini aktif di WhatsApp." required />
-          <TextField label="Email untuk akun Mengantar" name="sellerEmail" type="email" inputMode="email" placeholder="gerai@gmail.com" value={sellerEmail} onChange={(v) => { setSellerEmail(v); clearErr("sellerEmail"); setConsent(false) }} error={fieldErrors.sellerEmail} hint="Email aktif Anda: satu-satunya jalan ke saldo dan COD." required />
+          <TextField label="Email untuk akun Mengantar" name="sellerEmail" type="email" inputMode="email" autoComplete="email" placeholder="gerai@gmail.com" value={sellerEmail} onChange={(v) => { setSellerEmail(v); clearErr("sellerEmail"); setConsent(false) }} error={fieldErrors.sellerEmail} hint="Email aktif Anda: satu-satunya jalan ke saldo dan COD." required />
           <Button type="submit" size="lg">
             Lanjut ke Titik Jemput
             <ArrowRightIcon aria-hidden data-icon="inline-end" />
@@ -380,10 +385,13 @@ export function DaftarPage() {
             <TextField label="Nama kontak jemput" name="picName" placeholder="Contoh: Bu Rina" value={picName} onChange={(v) => { setPicName(v); clearErr("picName") }} error={fieldErrors.picName} required maxLength={80} />
             <TextField label="HP kontak jemput" name="picPhone" type="tel" inputMode="tel" autoComplete="tel" maxLength={20} placeholder="08xx-xxxx-xxxx" value={picPhone} onChange={(v) => { setPicPhone(sanitizePhone(v)); clearErr("picPhone"); setPicPhoneEdited(true); setConsent(false) }} error={fieldErrors.picPhone} required />
           </div>
-          <CheckboxField id={consentId} align="start" checked={consent} onCheckedChange={setConsent}>
+          <CheckboxField id={consentId} align="start" checked={consent} onCheckedChange={(v) => { setConsent(v); clearErr("consent") }} errorId={fieldErrors.consent ? `${consentId}-error` : undefined}>
             <span className="text-sm leading-snug">Saya setuju GeraiExpress membuatkan akun seller Mengantar dengan email <strong className="font-semibold [overflow-wrap:anywhere] text-slate-900" data-seller-email>{sellerEmail}</strong> dan nomor HP <strong className="font-semibold text-slate-900">{picPhone || "kontak jemput"}</strong>, dan menyetujui{" "}<a href="https://www.mengantar.com/terms/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Syarat & Ketentuan</a>{" "}dan{" "}<a href="https://www.mengantar.com/privacy-policy/" target="_blank" rel="noopener noreferrer" className="font-medium text-primary underline underline-offset-2">Kebijakan Privasi Mengantar</a>. Saldo dan COD gerai dipegang di akun itu.</span>
           </CheckboxField>
-          <Button type="submit" size="lg" disabled={pending || !consent || !area}>{pending ? "Mengirim…" : signedIn ? "Daftarkan Gerai" : <>Lanjut ke Akun<ArrowRightIcon aria-hidden data-icon="inline-end" /></>}</Button>
+          {fieldErrors.consent ? <FieldError id={`${consentId}-error`} className="-mt-2">{fieldErrors.consent}</FieldError> : null}
+          <WizardActions onBack={() => setStep(1)} disabled={pending}>
+            <Button type="submit" size="lg" disabled={pending}>{pending ? "Mengirim…" : signedIn ? "Daftarkan Gerai" : <>Lanjut ke Akun<ArrowRightIcon aria-hidden data-icon="inline-end" /></>}</Button>
+          </WizardActions>
         </form>
       ) : null}
     </AuthCard>

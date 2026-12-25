@@ -116,31 +116,32 @@ Legend — **Role:** O = Gerai Admin (owner), K = Kasir, S = Super Admin, P = pu
 
 ### 3.1 Auth & onboarding (`app.`)
 
-DEC-250 split-studio (owner 2026-11-19, `adsbook.id` `AuthSplit` parity; supersedes the DEC-248 stage), for every route
-in this table and the Super Admin `/masuk` + `/totp`. One `h-dvh` viewport with no header, no `<footer>` and no page
-scroll; only the form column scrolls, and only when the viewport is too short (a phone keyboard). From 960px it is a
-`5.4fr / 4.6fr` grid. **Left (white):** on `/masuk`, `/daftar-akun` and `/daftar` a porcelain pill switcher
-`Masuk ke Loket` | `Daftar Gerai Baru` (the current page a white chip in `#0B4FE3`), then one floating white card
-(`max-w-[460px]`, `rounded-[22px]`, hairline border, float shadow, 220ms entrance). The card has a 24px extrabold title
-ending in a blue dot, a one-line `#64748B` subtitle, inputs 44px on phones and 40px on desktop (DEC-239), a `Lihat` /
-`Sembunyikan` pill inside every password field, and a `#0B4FE3` primary. **Right (from 960px):** a porcelain `#F4F6FA`
-`rounded-[28px]` studio panel with a masked dot grid. At its top sits the clean `[GE] GeraiExpress · by Mengantar`
-mark, with no arrow on it (a link to the brand site on `app.`, static on `owner.`), and a separate quiet `← Beranda`
-(`app.` only). In the middle are the floating `/loket-mitra-3d.webp` (`max-h-[26dvh]`, 6s float, still under reduced
-motion) and a contextual pitch: title, lead, three blue checks, plus on register the live `● {slug || namagerai}.geraimitra.com`
-badge. One legal line sits at its foot (`© GeraiExpress · Ketentuan Layanan · Kebijakan Privasi`; `Konsol internal
-GeraiExpress` on `owner.`). Below 960px the panel folds away and a compact bar (mark left, `← Beranda` right) sits above the
-card. The register card opens with the wizard bar: an optional quiet `← Kembali` (OTP sub-step and step 3), three thin
-segments and `Langkah n / 3`. Turnstile renders with `appearance: "interaction-only"`, `size: "flexible"`, `theme: "light"`;
-there is no reserved box. A passing visitor sees only a one-line status under the submit (`○ Memverifikasi koneksi
-aman…` → `● Koneksi terverifikasi · Proteksi Cloudflare aktif`), and a challenged visitor gets the widget at full card
-width, 16px above the action. The slot and the submit form one gap-free block, so a silent widget moves nothing; DOM order equals screen order. A visitor with an app session but no gerai who opens `/daftar-akun` is sent to `/daftar`. Not allowed: an arrow on the brand mark, testimonials, card-in-card, and colored alert boxes for routine notices.
+DEC-326 (layout; keeps the frame of DEC-250, the two linked pages of DEC-282 and the split of DEC-304). One `h-dvh`
+viewport, no `<footer>`, no page scroll; only the form column scrolls, and only when the viewport is too short. The column
+hangs from a fixed top offset and is never centred: mark and title keep their place between pages, steps and errors.
+
+- **Masuk** (`/masuk`, `/masuk/kode`, `/lupa-sandi`, `/atur-sandi`, `/undangan`, `/daftar/status`): an open form on white,
+  mark left and `← Beranda` right above it, legal line at the foot. From 960px a `brand-deep` panel beside it holds one
+  factual line and the large `/loket-mitra-3d.webp`. `Lupa kata sandi?` sits on the label row of the password and comes
+  after the input in Tab order; `atau` separates the email-code button. The first field takes the focus only with a mouse
+  or trackpad, so a phone keyboard never opens by itself.
+- **Daftar** (`/daftar`): from 960px a light rail with a live preview of the gerai's own site (address, name, `Cek Ongkir`),
+  what to prepare and what the gerai gets; below it a tinted bar. The stepper names the three steps. `Kembali` stands
+  beside the action. The action of `Titik Jemput` stays pressable and names a missing kelurahan or consent; nothing
+  moves on without both.
+- **Super Admin** (`owner.`): one quiet card on `gx-tile`, static mark, no panel.
+
+Turnstile renders with `appearance: "interaction-only"`, `size: "flexible"`, `theme: "light"`; there is no reserved box. A
+passing visitor sees a one-line status under the submit (`○ Memverifikasi koneksi aman…` → `● Koneksi aman
+terverifikasi`), a challenged visitor gets the widget at full width, 16px above the action. DOM order equals screen order.
+Not allowed: an arrow on the brand mark, a tab switcher, provider names, testimonials, counters, card-in-card, and coloured
+alert boxes for routine notices.
 
 | Route | Role | Title | Primary | Content blocks (order) | Notes |
 |---|---|---|---|---|---|
-| `/masuk` | P | Masuk ke Beranda Gerai | `Masuk` | switcher, email, password (`Lihat` pill), `Lupa kata sandi?`, silent Turnstile + security status, secondary `Masuk dengan Kode Email` with one line of explanation | DEC-250 split-studio, zero scroll |
+| `/masuk` | P | Masuk ke Beranda Gerai | `Masuk` | email, password (`Lihat` pill, `Lupa kata sandi?` on its label row), silent Turnstile + security status, `atau`, `Masuk dengan Kode Email`, links to Daftar and help | DEC-326, zero scroll |
 | `/masuk/kode` | P | Masuk dengan Kode Email | `Kirim Kode` → `Masuk` | two inline steps on one card: email (carried from `/masuk` or `/lupa-sandi`, never in the URL) → neutral notice, `Kode masuk` (8 digits, one-time-code), `Ganti email`, `Kirim ulang` after 30 s; `Masuk dengan kata sandi` under the form | spec 05 §2; the page never says whether the address has an account; zero scroll |
-| `/daftar-akun` → `/daftar` | P → O | Buat akun pemilik · Identitas gerai · Titik jemput kurir | `Kirim Kode` → `Buat Akun` → `Lanjut ke Titik Jemput →` → `Daftarkan Gerai` | wizard bar `Langkah 1 / 3` … `3 / 3` (step names kept for assistive technology). **1** email → 6-digit code (mono, `← Kembali` in the bar, quiet `Ganti email` / `Kirim ulang`) → name + password. **2** nama gerai with the live domain pill `slug.geraimitra.com · ✓ Otomatis · [Ubah]` (the address follows the name until `Ubah` or a server slug error opens the `.geraimitra.com` editor; the studio badge mirrors it), WhatsApp gerai \| email akun Mengantar. **3** kecamatan search (results float over the form), street, `Nama kontak jemput` \| `HP kontak jemput` (pre-filled from WhatsApp gerai), `+ Titik koordinat peta (opsional)` disclosure, Mengantar consent naming the seller email, `Daftarkan Gerai` (`← Kembali` in the bar) | DEC-250, every step zero scroll at 1440×900, 1366×768, 390×844; step 1 → 2 is committed (no back) |
+| `/daftar` (`/daftar-akun` redirects) | P → O | Identitas gerai · Titik jemput kurir · Akun pemilik | `Lanjut ke Titik Jemput →` → `Lanjut ke Akun →` → `Kirim Kode` → `Verifikasi & Daftarkan` | stepper `Langkah n / 3`. **1** nama gerai with the live address pill (free or taken, `Ubah` opens the editor), WhatsApp gerai, email akun Mengantar. **2** Kecamatan, then Kelurahan with kode pos, street, `Nama kontak jemput` \| `HP kontak jemput`, Mengantar consent naming email and phone. **3** email (filled, `Ganti`), name, password, then the 6-digit code | TASK-739, DEC-326; zero scroll at 1440×900, 1366×768, 390×844; a signed-in applicant has two steps and `Daftarkan Gerai` |
 | `/daftar/status` | O | Status Pendaftaran | — | timeline `Data gerai dikirim → Gerai aktif → Akun Mengantar terhubung` (DEC-264: active as soon as the form is sent; `Masuk ke Beranda`), review line only for a queued application | Shown until approved |
 | `/undangan#<token>` | P | Gabung sebagai Kasir | `Buat Akun` | outlet name, inviter, password form | 7-day single-use |
 | `/lupa-sandi`, `/atur-sandi#<token>` | P | Atur Ulang Kata Sandi | `Kirim Tautan` / `Simpan` | sent notice with the address and `Kirim Ulang atau Ganti Email`; `Masuk dengan Kode Email` as the way in without a new password; field errors under their field | a used or expired link offers only `Minta Tautan Baru`; after `Simpan` every session is ended |

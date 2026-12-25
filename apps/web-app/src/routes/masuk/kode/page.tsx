@@ -144,7 +144,7 @@ export function MasukKodePage() {
       <form ref={formRef} className="flex flex-col gap-4" onSubmit={submit} noValidate>
         {error ? <FormAlert tone={locked ? "warn" : "danger"}>{error}</FormAlert> : null}
         {codeId === null ? (
-          <TextField key="email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); setFieldErrors({}) }} error={fieldErrors.email} hint="Kasir: pakai email yang diundang Pemilik gerai." required />
+          <TextField key="email" label="Email" name="email" type="email" inputMode="email" autoComplete="email" placeholder="nama@gmail.com" value={email} onChange={(v) => { setEmail(v); setFieldErrors({}) }} error={fieldErrors.email} hint="Kasir: pakai email yang diundang Pemilik gerai." autoFocus required />
         ) : (
           <>
             {error ? null : <FormAlert tone="safe">{resent ? "Jika email ini terdaftar, kode baru sudah kami kirim. Kode sebelumnya tidak berlaku lagi." : "Jika email ini terdaftar, kode masuk sudah kami kirim. Periksa kotak masuk dan folder spam."}</FormAlert>}
