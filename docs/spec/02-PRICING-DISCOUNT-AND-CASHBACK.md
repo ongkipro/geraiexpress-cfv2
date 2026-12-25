@@ -77,12 +77,27 @@ This specification defines exact integer arithmetic for weights, customer tariff
   |---|---|---|
   | (rule saved, `requested_at` set) | — | `Belum diterapkan` |
   | `Belum diterapkan` | within tolerance | `Sesuai` (`verified_at`) |
-  | `Belum diterapkan` | different after `2 × apply_sla_minutes` (default 120 min) | `Selisih` (alert) |
+  | `Belum diterapkan` | different after `2 × apply_sla_minutes` (default 120 min) | `Selisih` (told once, see Alert) |
   | `Sesuai` | outside tolerance (drift either way) | `Selisih` |
   | `Selisih` | within tolerance again | `Sesuai` |
   | any | Super Admin edits the rule | `Belum diterapkan` (new `requested_at`) |
 
   Observations are always recorded as-is; a state never rewrites provider data.
+- **Cause of an open rule** (`discountCause`, `pricing/rules/causes.ts`; read-only, first match wins): `akun_sendiri`
+  (`byok_connected`) → `belum_terhubung` (any state except `connected`) → `belum_terbaca` (`observed_bps` NULL) →
+  `promo_ekstra` (observed − assigned equals the courier's `extra_promo_bps`, above 0, within 1 bp) → `lebih_rendah` →
+  `lebih_tinggi` → `menunggu_cek` (equal, not verified yet). `promo_ekstra`, `akun_sendiri` and `menunggu_cek` are not
+  work. One count (`discountCounts`: active gerai, active services, never the demo gerai) feeds Ringkasan, Kesehatan,
+  Pengawasan, `Tarif` and `discount_overdue`, so a figure equals the list it opens.
+- **Request to Mengantar:** only `lebih_rendah` and `lebih_tinggi` can be asked for; the prepared message holds the unsent
+  `lebih_rendah` rows, a `lebih_tinggi` row only when picked. `Tandai Sudah Dikirim` (`owner_recent` + reason) sets
+  `request_sent_at`, `resend: true` renews it, and the audit row names the rules really marked (at most 500 a request).
+  `request_sent_at` is cleared when a rule becomes `Sesuai` and when a `Sesuai` rule drifts.
+- **Alert:** a change of state only leaves `alerted_at` NULL; after each verifier run one `discount_selisih` covers all
+  open `Selisih` rules of connected gerai with `alerted_at` NULL, and sets it only when the alert was sent or logged. A
+  drift found by a quote is therefore told by the next run, and a suppressed alert is tried again.
+- **Unread:** a check that could not read says why (no key, key rejected, no pickup area, Mengantar did not answer,
+  service not offered on the test route). An unanswered estimate is `503`, never `belum terhubung`.
 - **Money:** every flow and margin uses the provider net `N` that Mengantar actually charges (§3), so a rule not yet
   applied never inflates profit; `M − N` is shown as `Selisih tarif` for information only, never booked.
 - **Customers:** walk-in senders always pay the normal publish tariff `P`; the discount is GeraiExpress's selling

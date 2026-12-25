@@ -165,8 +165,9 @@ for claims; photo JPG/JPEG/PNG ≤ 2 MB, video MP4/MOV ≤ 10 MB.
 
 ### 4.6 Super Admin
 
-Detail Gerai shows the mirror counts only (`Perlu Dibalas`, `Diproses`, `Selesai`) from
-`GET /api/owner/gerai/:slug/tickets`; no messages, no amounts; the read is audited (`tenant.ticket_counts.read`) like
+Detail Gerai shows the mirror counts (`Perlu Dibalas`, `Diproses`, `Selesai`, `Klaim diproses` = the Beranda count of
+undecided claims) and the sync state (`syncState`, `syncedAt`, `oldestWaitingAt` = oldest `Replied`) from
+`GET /api/owner/gerai/:slug/tickets`. A mirror that was never read shows dashes, not 0. No upstream call, no messages, no amounts; the read is audited (`tenant.ticket_counts.read`) like
 every cross-tenant read.
 
 ### 4.7 Relation to `Kendala & Klaim` (§3)
