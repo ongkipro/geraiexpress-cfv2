@@ -212,6 +212,108 @@ describe("next pickup on the courier card", () => {
     expect(new Set(sent("/order").map((l) => (l.body as { pickup: { time_id: string } }).pickup.time_id)).size).toBe(1)
   })
 
+  it("a slot held for a later day never delays a courier that can come sooner, with and without Jam jemput utama (F3)", async () => {
+    const t = await checkoutGerai("jemputduluan")
+    const inv: string[] = []
+    for (const serviceCode of ["JNE", "JT", "spx", "SiCepat", "JNE", "JT"]) inv.push(await readyInv(t, { serviceCode, declaredValueIdr: 100_000 }))
+    const steps = async (list: Array<[string, number, number]>) => {
+      for (const [code, now, at] of list) {
+        expect((await quotedAt(t, code, now)).nextPickupAt, code).toBe(at)
+        expect(await bookedAt(t, inv.shift()!, now), code).toBe(at)
+      }
+    }
+    // Saturday 17:00: JNE takes Monday first, J&T still comes on Sunday.
+    await steps([["JNE", wib(5, 17), wib(7, 10)], ["JT", wib(5, 17), wib(6, 10)]])
+    // Tuesday 09:00: SPX has only tomorrow open, SiCepat still comes today.
+    mockSpxSchedule.value = { "2026-12-09": [{ start: "10:00", end: "14:00" }] }
+    await steps([["spx", wib(8, 9), wib(9, 10)], ["SiCepat", wib(8, 9), wib(8, 11)]])
+    // Saturday 19:00 with a preferred hour: each on its own first day, at that hour.
+    await t.vault.setPickupHour(t.tenantId, "u", 16)
+    await steps([["JNE", wib(12, 19), wib(14, 16)], ["JT", wib(12, 19), wib(13, 16)]])
+  })
+
+  describe("the outlet is read again after every wait (F2)", () => {
+    const calls = (path: string) => mockLog.filter((l) => l.path === path && l.method === "POST")
+    const saved = (t: T) => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ id: string | null }>("SELECT mengantar_address_id AS id FROM tenant_outlets WHERE is_default = 1").one().id)
+    const move = (t: T, street = "Jl. Pindah No. 9") => t.vault.upsertDefaultOutlet(t.tenantId, { name: "pindah", areaId: ORIGIN, picPhone: "081200000000", street })
+    const gate = (fault: "estimateGate" | "addressGate" | "orderGate") => {
+      let open!: () => void
+      mockFaults[fault] = new Promise<void>((done) => (open = done))
+      return open
+    }
+    const pause = () => new Promise((r) => setTimeout(r, 50))
+
+    it("an address deleted at Mengantar is registered once, also by a parcel that read the old one before", async () => {
+      const t = await checkoutGerai("alamatsekali")
+      await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE tenant_outlets SET mengantar_address_id = 'bbbbbbbbbbbbbbbbbbbbbbbb'"))
+      const [slow, quick] = [await readyInv(t, { serviceCode: "lion", declaredValueIdr: 100_000 }), await readyInv(t, { serviceCode: "SiCepat" })]
+      const open = gate("estimateGate")
+      const waiting = t.vault.dispatchShipment(t.tenantId, slow, "u")
+      await pause()
+      expect(await t.vault.dispatchShipment(t.tenantId, quick, "u")).toMatchObject({ ok: true, value: { state: "issued" } })
+      open()
+      expect(await waiting).toMatchObject({ ok: true, value: { state: "issued" } })
+      // The refused `POST /time` for the deleted address, then one address and one slot for both.
+      expect([calls("/address").length, calls("/time").length]).toEqual([1, 2])
+      expect(new Set(calls("/order").map((l) => (l.body as { pickup: { time_id: string } }).pickup.time_id)).size).toBe(1)
+    })
+
+    it("parcels issued at the same moment on a deleted address share one new address and one slot, whatever their courier waits for", async () => {
+      const t = await checkoutGerai("alamatserentak")
+      await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE tenant_outlets SET mengantar_address_id = 'bbbbbbbbbbbbbbbbbbbbbbbb'"))
+      const inv: string[] = []
+      for (const serviceCode of ["lion", "SiCepat", "JT", "iDexpress", "SiCepat"]) inv.push(await readyInv(t, { serviceCode, declaredValueIdr: 100_000 }))
+      const open = gate("estimateGate")
+      const running = inv.map((s) => t.vault.dispatchShipment(t.tenantId, s, "u"))
+      await pause()
+      open()
+      for (const r of await Promise.all(running)) expect(r).toMatchObject({ ok: true, value: { state: "issued" } })
+      expect(calls("/address")).toHaveLength(1)
+      const now = await saved(t)
+      const pickups = calls("/order").map((l) => (l.body as { pickup: { address_id: string; time_id: string } }).pickup)
+      expect(pickups).toHaveLength(5)
+      expect(new Set(pickups.map((p) => p.address_id))).toEqual(new Set([now]))
+      expect(new Set(pickups.map((p) => p.time_id)).size).toBe(1)
+      expect(calls("/time").filter((l) => (l.body as { address_id: string }).address_id === now)).toHaveLength(1)
+    })
+
+    it("an outlet moved while the coverage is read or the address is registered is booked at its new place only", async () => {
+      for (const [name, fault, registered] of [["pindahcek", "estimateGate", true], ["pindahdaftar", "addressGate", false]] as const) {
+        const t = await checkoutGerai(name)
+        if (registered) expect(await t.vault.dispatchShipment(t.tenantId, await readyInv(t), "u")).toMatchObject({ ok: true })
+        const old = await saved(t)
+        const slug = await readyInv(t, { serviceCode: "SiCepat" })
+        const open = gate(fault)
+        const waiting = t.vault.dispatchShipment(t.tenantId, slug, "u")
+        await pause()
+        await move(t)
+        open()
+        expect(await waiting, name).toMatchObject({ ok: true, value: { state: "issued" } })
+        const now = await saved(t)
+        expect(now).not.toBe(old)
+        expect(calls("/address").at(-1)!.body).toMatchObject({ PICKUP_ADDRESS: "Jl. Pindah No. 9" })
+        const used = await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ j: string }>("SELECT pickup_snapshot_json AS j FROM shipments WHERE slug = ?", slug).one().j)
+        expect(JSON.parse(used), name).toMatchObject({ addressId: now, street: "Jl. Pindah No. 9" })
+      }
+    })
+
+    it("an outlet moved while the parcel waits for its turn sends nothing; the next press books the new place", async () => {
+      const t = await checkoutGerai("pindahantre")
+      const [first, second] = [await readyInv(t), await readyInv(t)]
+      const open = gate("orderGate")
+      const running = [first, second].map((s) => t.vault.dispatchShipment(t.tenantId, s, "u"))
+      await pause()
+      await move(t)
+      open()
+      const [a, b] = await Promise.all(running)
+      expect(a).toMatchObject({ ok: true })
+      expect(b).toMatchObject({ ok: false, error: { status: 409, code: "PICKUP_CHANGED" } })
+      expect(calls("/order")).toHaveLength(1)
+      expect(await t.vault.dispatchShipment(t.tenantId, second, "u")).toMatchObject({ ok: true, value: { state: "issued" } })
+      expect(calls("/address").map((l) => l.body.PICKUP_ADDRESS)).toEqual(["Jl. Dago No. 1", "Jl. Pindah No. 9"])
+    })
+  })
+
   it("quote and issue agree at the exact limits: 120 and 95 minutes, WIB midnight, Saturday to Sunday", async () => {
     const t = await checkoutGerai("jemputbatas")
     const at: Array<[string, number, number]> = [
@@ -220,7 +322,7 @@ describe("next pickup on the courier card", () => {
       ["JT", wib(5, 16, 26), wib(6, 10)], // one minute later it is Sunday's
       ["JNE", wib(5, 23, 59), wib(7, 10)], // JNE skips Sunday, on both sides of midnight
       ["JNE", wib(6, 0), wib(7, 10)],
-      ["JT", wib(6, 0), wib(6, 10)], // the reserved slot of this new day
+      ["JT", wib(6, 0), wib(6, 9)], // from midnight on the new day opens at 09:00, before the reserved 10:00 (F3)
     ]
     const invs: string[] = []
     for (const [code] of at) invs.push(await readyInv(t, { serviceCode: code, declaredValueIdr: 100_000 }))

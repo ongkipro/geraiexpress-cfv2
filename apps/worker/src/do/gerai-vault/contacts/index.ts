@@ -504,10 +504,9 @@ export function badgeForPhone(sql: SqlStorage, raw: unknown): { phone: string | 
 
 /**
  * Records a terminal COD outcome for a recipient (called by the status projection when a COD shipment ends) and
- * returns the absolute counts for the D1 `recipient_risk_index` outbox row. Versioned per phone so a retried or
- * reordered publish never double-counts (spec 01 §2.6).
+ * returns the counts of its phone; the caller publishes them to D1 (`publishRisk`). Null when there is nothing to publish.
  */
-export function recordCodOutcome(sql: SqlStorage, recipientId: string, outcome: "delivered" | "rts", now: number): { phone: string; delivered: number; rts: number; version: number } | null {
+export function recordCodOutcome(sql: SqlStorage, recipientId: string, outcome: "delivered" | "rts", now: number): { phone: string; delivered: number; rts: number } | null {
   const row = readRecipient(sql, recipientId)
   if (!row) return null
   sql.exec(
@@ -519,10 +518,8 @@ export function recordCodOutcome(sql: SqlStorage, recipientId: string, outcome: 
   )
   // An erased contact counts locally only: there is no phone left to publish under.
   if (!row.phone) return null
-  const totals = sql.exec<{ d: number; t: number; v: number }>("SELECT SUM(cod_delivered_count) AS d, SUM(cod_rts_count) AS t, MAX(risk_version) AS v FROM recipient_contacts WHERE phone = ?", row.phone).one()
-  // The per-phone version is the sum of row versions: monotone for the phone across all of its rows.
-  const version = sql.exec<{ s: number }>("SELECT SUM(risk_version) AS s FROM recipient_contacts WHERE phone = ?", row.phone).one().s
-  return { phone: row.phone, delivered: totals.d, rts: totals.t, version }
+  const totals = sql.exec<{ d: number; t: number }>("SELECT SUM(cod_delivered_count) AS d, SUM(cod_rts_count) AS t FROM recipient_contacts WHERE phone = ?", row.phone).one()
+  return { phone: row.phone, delivered: totals.d, rts: totals.t }
 }
 
 /** The postal code belongs to the old area: an update that moves the contact without sending a new one clears it. */

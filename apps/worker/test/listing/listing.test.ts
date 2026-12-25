@@ -273,6 +273,32 @@ describe("Kiriman list", () => {
     for (const q of ["%", "_", "5_0", "R%a"]) expect(await both(q), q).toEqual([[], []])
   })
 
+  it("a masked INV is found by its printed sender or a complete phone, never by the true sender's name or shop; counts and CSV agree", async () => {
+    const t = await checkoutGerai("listsamar")
+    const s = await issued(t, true)
+    const k = await appUser("kasir.listsamar@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    await set(t, "UPDATE sender_contacts SET display_brand_name = 'Toko Melati'")
+    const found = async (q: string) => {
+      const l = await list(k.cookie, `?q=${encodeURIComponent(q)}`)
+      const csv = await appGet(`/shipments-export.csv?q=${encodeURIComponent(q)}`, t.cookie)
+      expect([l.counts.semua, l.counts.pickup, Number(csv.headers.get("x-rows"))], q).toEqual(Array(3).fill(l.items.length))
+      return l.items.length
+    }
+    for (const q of ["Siti", "melati", "081234567890"]) expect(await found(q), q).toBe(1)
+    for (const preset of ["dropship_toko", "privasi_penerima_cod", "full_nama_gerai"]) {
+      await set(t, "UPDATE shipments SET mask_preset = ?, mask_snapshot_json = ? WHERE slug = ?", preset, JSON.stringify({ sender: { name: "Gerai Berkah", phone: null } }), s)
+      for (const q of ["Siti", "Ibu Siti", "melati"]) expect(await found(q), `${preset} ${q}`).toBe(0)
+      for (const q of ["berkah", "rina", s, "081234567890"]) expect(await found(q), `${preset} ${q}`).toBe(1)
+    }
+    // Before the issue nothing is hidden yet: the counter is still working with the true sender.
+    await set(t, "UPDATE shipments SET dispatch_state = 'failed' WHERE slug = ?", s)
+    expect((await list(k.cookie, "?q=Siti")).items).toHaveLength(1)
+  })
+
   it("MONEY-08: the CSV profit adds up to Keuangan; a cancelled or never-issued INV has empty cells, never 0", async () => {
     const t = await checkoutGerai("listlaba")
     await issued(t, true)

@@ -25,11 +25,11 @@ const wibDate = (ms: number) => {
 }
 
 /**
- * The gerai's preferred hour today when it is still far enough ahead; else the earliest reserved slot of the first day
- * that is still open for this courier, else that day's next free hour: a slot reserved for a later day (another
- * courier's Monday) never moves a parcel past a day it could go. When that lands on a later day, it moves to the
- * preferred hour of that same day: a preference never moves a parcel to another day. For SPX the slot must sit in an open window (`null` windows = not stated, no
- * narrowing), and JNE and Anteraja never take a Sunday slot. Null = none.
+ * The gerai's preferred hour today when it is still far enough ahead; else the next free hour, or the earliest reserved
+ * slot when that is not later: a slot another courier waits for never holds back one that comes sooner. When that lands
+ * on a later day, it moves to the preferred hour of that same day: a preference never moves a parcel to another day. For
+ * SPX the slot must sit in an open window (`null` windows = not stated, no narrowing), and JNE and Anteraja never take a
+ * Sunday slot. Null = none.
  */
 export function choosePickupSlot(p: { courier: string; windows: SpxWindows | null; reserved: ReservedSlot[]; preferredHour: number | null; now: number }): PickupSlot | null {
   const fits = (date: string, time: string) => {
@@ -52,8 +52,8 @@ export function choosePickupSlot(p: { courier: string; windows: SpxWindows | nul
   const today = wibDate(p.now)
   const preferred = preferredOn(today)
   if (preferred) return preferred
+  const next = nextPickupSlot(p.now, NEW_SLOT_LEAD_MINUTES, p.windows, p.courier)
   const held = usable[0]
-  const next = held?.slot_date === today ? null : nextPickupSlot(p.now, NEW_SLOT_LEAD_MINUTES, p.windows, p.courier)
-  const slot = held && (!next || held.slot_date === next.date || held.starts_at < next.startsAtMs) ? asSlot(held) : next && { ...next, timeId: null }
+  const slot = held && (!next || held.starts_at <= next.startsAtMs) ? asSlot(held) : next && { ...next, timeId: null }
   return slot && slot.date !== today ? (preferredOn(slot.date) ?? slot) : slot
 }

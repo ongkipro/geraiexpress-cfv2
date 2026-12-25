@@ -300,9 +300,11 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
     // would outlive every later erasure, and the restored outbox may still hold a count of it.
     if (r.id === null) withdrawRisk(sql, d.hmac, d.version, now)
     if (r.id === null || (r.v === 0 && d.version === 0)) continue
-    // The per-phone version is the sum of its rows (contacts/`recordCodOutcome`), so one row carries the lift.
+    // The per-phone version is the sum of its rows (contacts/`publishRisk`), so one row carries the lift.
     const version = Math.max(r.v, d.version) + 1
     sql.exec("UPDATE recipient_contacts SET risk_version = risk_version + ? WHERE id = ?", version - r.v, r.id)
+    // What the restored outbox still holds for this phone is older; a removal among it would delete these counts.
+    sql.exec("DELETE FROM outbox WHERE topic = 'recipient_risk_index' AND entity_key = ?", d.hmac)
     enqueueOutbox(sql, "recipient_risk_index", d.hmac, version, { delivered_count: r.d, rts_count: r.t, last_event_at: d.lastEventAt }, now)
     published.add(d.hmac)
   }

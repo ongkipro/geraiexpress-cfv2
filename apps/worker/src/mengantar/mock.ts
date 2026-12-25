@@ -55,6 +55,8 @@ export const mockFaults: {
   /** `courier_not_ready`: skipped with the courier's reason in `errorMessages` (lion, anteraja, pos, spx). */
   deleteOrder?: "timeout_after_delete" | "timeout_before_delete" | "refused" | "skipped" | "courier_not_ready" | "not_allowed"
   readBack?: "timeout"
+  /** The next seller estimate waits on this promise first (one-shot). */
+  estimateGate?: Promise<void>
   /** Every estimate fails while set. */
   estimate?: "error"
   /** Answers an estimate by its query (a refusal, a 5xx, a row without `codFee`); undefined = the normal answer. */
@@ -557,6 +559,11 @@ export const mockFetch: typeof fetch = async (input, init) => {
     // Deterministic offline tariffs: price grows with weight; codFee = 2.8 % of COD_AMOUNT rounded up to Rp1.000
     // (a step function, so fee-inclusive modes reach a fixed point in two or three passes, as on Mengantar);
     // `mockCodFeeUnstable` makes every call return a different fee.
+    if (!publicEstimate && mockFaults.estimateGate) {
+      const gate = mockFaults.estimateGate
+      delete mockFaults.estimateGate
+      await gate
+    }
     if (mockFaults.estimate) return json(500, { success: false, message: "estimate unavailable" })
     const answer = mockFaults.estimateAnswer?.(url.searchParams)
     if (answer) return json(answer.status, answer.body)

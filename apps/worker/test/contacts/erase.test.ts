@@ -255,4 +255,85 @@ describe("Hapus Data Pribadi", () => {
     await flush()
     expect(await d1()).toEqual({ d: 1, r: 0, v: 1 })
   })
+
+  it("an edited recipient phone takes its COD counts along: the old number leaves the platform risk index, also while D1 does not answer", async () => {
+    const t = await checkoutGerai("gantinomor")
+    const [OLD, NEW] = ["085712348821", "085712340099"]
+    const d1 = async (phone: string) => env.DB.prepare("SELECT delivered_count AS d, rts_count AS r FROM recipient_risk_index WHERE tenant_id = ? AND phone_hmac = ?").bind(t.tenantId, await phoneHmac(env.AUTH_SESSION_PEPPER, `62${phone.slice(1)}`)).first()
+    const both = async () => [await d1(OLD), await d1(NEW)]
+    const flush = () => t.vault.flushOutbox(Date.now() + 3_600_000)
+    const edit = async (id: string, phone: string) => expect((await appPost(`/contacts/recipients/${id}`, t.cookie, { phone })).status).toBe(200)
+    const count = async (id: string, outcome: "delivered" | "rts") => expect((await t.vault.recordRecipientCodOutcome(t.tenantId, id, outcome)).ok).toBe(true)
+    // D1 refuses for a while: what waits now is retried only after everything that comes later.
+    const unreachable = () => rows(t, "UPDATE outbox SET attempts = attempts + 1, next_attempt_at = ? RETURNING id", Date.now() + 5 * 3_600_000)
+
+    // Nothing published yet, so nothing moves.
+    await edit(t.recipient, NEW)
+    await edit(t.recipient, OLD)
+    expect(await rows(t, "SELECT id FROM outbox WHERE topic = 'recipient_risk_index'")).toEqual([])
+
+    // Another contact keeps the old number: only this one's counts leave it.
+    const second = (await json<{ item: { id: string } }>(await appPost("/contacts/recipients", t.cookie, { name: "Rina K", phone: OLD, street: "Jl. Kedua No. 2", areaId: DEST, areaLabel: "Tebet Barat" }))).item.id
+    await count(t.recipient, "rts")
+    await count(t.recipient, "delivered")
+    await count(second, "delivered")
+    await flush()
+    expect(await both()).toEqual([{ d: 2, r: 1 }, null])
+    await edit(t.recipient, NEW)
+    await flush()
+    expect(await both()).toEqual([{ d: 1, r: 0 }, { d: 1, r: 1 }])
+
+    // The last contact leaves the old number while D1 is down, and comes back before the removal was delivered.
+    await edit(second, NEW)
+    await unreachable()
+    await edit(second, OLD)
+    await flush()
+    await t.vault.flushOutbox(Date.now() + 24 * 3_600_000)
+    expect(await both()).toEqual([{ d: 1, r: 0 }, { d: 1, r: 1 }])
+
+    // A new customer has an outcome on a number whose removal still waits: the late removal does not take it.
+    await edit(second, NEW)
+    await unreachable()
+    const third = (await json<{ item: { id: string } }>(await appPost("/contacts/recipients", t.cookie, { name: "Budi", phone: OLD, street: "Jl. Ketiga No. 3", areaId: DEST, areaLabel: "Tebet Barat" }))).item.id
+    await count(third, "rts")
+    await flush()
+    await t.vault.flushOutbox(Date.now() + 24 * 3_600_000)
+    expect(await both()).toEqual([{ d: 0, r: 1 }, { d: 2, r: 1 }])
+
+    // Erasing them all leaves neither number behind.
+    for (const id of [t.recipient, second, third]) {
+      await archive(t, "recipients", id)
+      expect((await erase(t, "recipients", id)).status).toBe(200)
+    }
+    await flush()
+    expect(await both()).toEqual([null, null])
+  })
+
+  it("an edit that lands while an outcome or another edit is being keyed never publishes under the wrong number", async () => {
+    const t = await checkoutGerai("gantibareng")
+    const edit = (i: GeraiVaultDO, phone: string) => i.contacts(t.tenantId, { op: "update_recipient", id: t.recipient, input: { phone } }, t.userId)
+    /** Runs `work`, with an edit to `phone` finished right after `work` made its first HMAC. */
+    const during = <R>(phone: string, work: (i: GeraiVaultDO) => Promise<R>) =>
+      runInDurableObject(t.vault, async (i: GeraiVaultDO) => {
+        const own = i as unknown as { phoneKey?: (p: string) => Promise<string> }
+        const real = own.phoneKey!.bind(i)
+        own.phoneKey = async (p) => {
+          delete own.phoneKey
+          const key = await real(p)
+          expect((await edit(i, phone)).ok).toBe(true)
+          return key
+        }
+        return work(i)
+      })
+    const published = async (phone: string, d: number, r: number) => {
+      await t.vault.flushOutbox(Date.now() + 3_600_000)
+      const stored = (await env.DB.prepare("SELECT phone_hmac AS k, delivered_count AS d, rts_count AS r FROM recipient_risk_index WHERE tenant_id = ?").bind(t.tenantId).all()).results
+      expect(stored).toEqual([{ k: await phoneHmac(env.AUTH_SESSION_PEPPER, `62${phone.slice(1)}`), d, r }])
+    }
+    await t.vault.recordRecipientCodOutcome(t.tenantId, t.recipient, "rts")
+    await during("085712340011", (i) => i.recordRecipientCodOutcome(t.tenantId, t.recipient, "delivered"))
+    await published("085712340011", 1, 1)
+    expect(await during("085712340022", (i) => edit(i, "085712340033"))).toMatchObject({ ok: true, value: { kind: "errors", errors: [{ field: "id" }] } })
+    await published("085712340022", 1, 1)
+  })
 })

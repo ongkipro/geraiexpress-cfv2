@@ -429,6 +429,21 @@ describe("/api/v1", () => {
     expect((await read(["tracking:read", "finance:read"])).shipment).toHaveProperty("gerai_shipping_cost_idr")
   })
 
+  it("the list search never confirms a phone without contacts:read, nor the hidden sender of a masked INV to any key", async () => {
+    const t = await checkoutGerai("apicari")
+    const slug = await readyInv(t)
+    await post(`/shipments/${slug}/payment`, t.cookie, { op: "mark_paid", method: "tunai", cashReceivedIdr: 100_000 }, `bayar-${slug}`)
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    const [only, contacts] = [(await key(t.cookie, ["tracking:read"])).token, (await key(t.cookie, ["tracking:read", "contacts:read"])).token]
+    const hits = async (token: string, q: string) => ((await (await v1(`/shipments?q=${encodeURIComponent(q)}`, token)).json()) as { data: { items: unknown[] } }).data.items.length
+    const [SENDER, RECIPIENT] = ["081234567890", "085712348821"]
+    expect([await hits(only, "Siti"), await hits(only, SENDER), await hits(only, RECIPIENT)]).toEqual([1, 0, 0])
+    expect([await hits(contacts, "Siti"), await hits(contacts, SENDER), await hits(contacts, RECIPIENT)]).toEqual([1, 1, 1])
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => void s.storage.sql.exec("UPDATE shipments SET mask_preset = 'full_nama_gerai', mask_snapshot_json = ?", JSON.stringify({ sender: { name: "Gerai Berkah", phone: null } })))
+    for (const k of [only, contacts]) expect([await hits(k, "Siti"), await hits(k, SENDER), await hits(k, "Berkah")]).toEqual([0, 0, 1])
+    expect(await hits(contacts, RECIPIENT)).toBe(1)
+  })
+
   it("a contact never gets an area without its district name; a move prints the new district and drops the old postal code (API-16)", async () => {
     const t = await checkoutGerai("apiwilayah")
     const k = await key(t.cookie, ["contacts:write", "contacts:read"])
