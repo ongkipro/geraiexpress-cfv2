@@ -7,7 +7,7 @@ import { allocateSlug, slugTaken, type SlugPurpose } from "./slug"
 import { readConnection, upsertConnection, viewOf, type ConnectionView, type OnboardingState } from "./connection"
 import { decryptString, encryptString } from "../../crypto/aead"
 import { backoffMs, d1UpsertStatement, dueOutbox, enqueueOutbox, nextOutboxAt, type OutboxTopic } from "./core/outbox"
-import { mapMengantarCategory, type ProviderStatus } from "@gx/domain/status"
+import { isLossReport, mapMengantarCategory, type ProviderStatus } from "@gx/domain/status"
 import { sha256Hex, timingSafeEqualStr } from "../../crypto"
 import { alertRestricted, isPlatformRefusal, publicClient, resolvePartnerClient } from "../../mengantar/factory"
 import { mockTicketAnswer, mockTickets } from "../../mengantar/mock"
@@ -40,7 +40,7 @@ import { activityFacts, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchRow as PickupBatchRow, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
 import { desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, type ReturnError } from "./returns"
-import { bucketCounts, claimUnfiled, expireClaims, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
+import { BILLED_GRAM_SQL, bucketCounts, claimUnfiled, closeClaim, expireClaims, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
 import { isSenderMasked, maskPhone } from "@gx/domain/masking"
@@ -296,7 +296,7 @@ export type ExceptionsValue =
   | { kind: "list"; counts: Record<Bucket, number>; rows: ExceptionRow[] }
   | { kind: "claim"; id: string; deadline_at: number | null }
   | { kind: "moved" }
-export type ClaimPacket = { slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidenceKeys: string[]; awb_number: string; courier_code: string; mengantar_order_code: string | null; actual_weight_gram: number | null; billable_weight_gram: number | null; content_declaration_text: string | null; cod_goods_amount_idr: number | null; issued_at: number | null }
+export type ClaimPacket = { slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidenceKeys: string[]; awb_number: string; courier_code: string; mengantar_order_code: string | null; actual_weight_gram: number | null; billable_weight_gram: number | null; content_declaration_text: string | null; cod_goods_amount_idr: number | null; issued_at: number | null; cod_fee_mode: string | null; cod_collection_total_idr: number | null; /** Goods value given at the counter, 0 = none; null without a quote. */ declared_value_idr: number | null }
 
 export type { PublicProfile, PublicShell, PublicTrack, DraftRow }
 export type TicketListValue = { items: TicketRow[]; counts: TicketCounts; tab: string; page: number; pages: number; total: number; syncedAt: number | null; syncState: SyncState }
@@ -2748,9 +2748,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
     tenantId: string,
     actor: { userId: string; role: "gerai_admin" | "cashier" },
     op:
-      | { op: "list"; bucket: Bucket; age?: StuckAge }
+      | { op: "list"; bucket: Bucket; age?: StuckAge; filing?: boolean }
       | { op: "claim"; slug: string; kind: unknown; note: unknown; evidenceIds: string[] }
       | { op: "move"; id: string; to: unknown }
+      | { op: "close"; slug: string; kind: unknown }
       | { op: "conflict"; slug: string; note: unknown; resolve: boolean },
   ): Promise<{ ok: true; value: ExceptionsValue } | { ok: false; refused?: VaultRefusal; error?: ExceptionError }> {
     const refused = this.refusal(tenantId)
@@ -2783,7 +2784,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         // Draft claims expire on read too (not only when the status poll happens to run).
         this.followClaimTickets(tenantId, now)
         expireClaims(sql, now)
-        return { ok: true, value: { kind: "list", counts: bucketCounts(sql, now), rows: listBucket(sql, op.bucket, now, op.age) } }
+        return { ok: true, value: { kind: "list", counts: bucketCounts(sql, now), rows: listBucket(sql, op.bucket, now, op.age, op.filing) } }
       }
       if (op.op === "claim") {
         // Only claim evidence (never a logo or a signature) can be attached, plus the Meja Retur photo. (The
@@ -2805,6 +2806,16 @@ export class GeraiVaultDO extends DurableObject<Env> {
         settleWaiting(sql, "claim_waiting")
         return { ok: true, value: { kind: "moved" } }
       }
+      if (op.op === "close") {
+        if (actor.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik yang menutup klaim." } }
+        this.followClaimTickets(tenantId, now)
+        expireClaims(sql, now)
+        const r = closeClaim(sql, tenantId, { slug: op.slug, kind: op.kind, actorId: actor.userId }, now)
+        if (!r.ok) return r
+        this.audit(tenantId, now, "user", actor.userId, "claim.close", { slug: op.slug, kind: r.value.kind })
+        settleWaiting(sql, "claim_waiting")
+        return { ok: true, value: { kind: "moved" } }
+      }
       if (actor.role !== "gerai_admin") return { ok: false, error: { status: 403, code: "OWNER_ONLY", message: "Hanya pemilik yang menangani status bertentangan." } }
       const r = noteConflict(sql, op.slug, op.note, op.resolve, now)
       if (!r.ok) return r
@@ -2820,8 +2831,11 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const sql = this.ctx.storage.sql
     const c = sql.exec<{ shipment_slug: string; kind: string; status: string; deadline_at: number | null; note: string | null; evidence_json: string }>("SELECT shipment_slug, kind, status, deadline_at, note, evidence_json FROM shipment_claims WHERE id = ?", id).toArray()[0]
     if (!c) return { ok: true, value: null }
-    const s = sql.exec<{ awb_number: string; courier_code: string; mengantar_order_code: string | null; actual_weight_gram: number | null; billable_weight_gram: number | null; content_declaration_text: string | null; cod_goods_amount_idr: number | null; issued_at: number | null }>("SELECT awb_number, courier_code, mengantar_order_code, actual_weight_gram, billable_weight_gram, content_declaration_text, cod_goods_amount_idr, issued_at FROM shipments WHERE slug = ?", c.shipment_slug).one()
-    return { ok: true, value: { slug: c.shipment_slug, kind: c.kind, status: c.status, deadline_at: c.deadline_at, note: c.note, evidenceKeys: JSON.parse(c.evidence_json) as string[], ...s } }
+    const s = sql.exec<Pick<ClaimPacket, "awb_number" | "courier_code" | "mengantar_order_code" | "actual_weight_gram" | "billable_weight_gram" | "content_declaration_text" | "cod_goods_amount_idr" | "issued_at" | "cod_fee_mode" | "cod_collection_total_idr">>(
+      `SELECT s.awb_number, s.courier_code, s.mengantar_order_code, s.actual_weight_gram, ${BILLED_GRAM_SQL} AS billable_weight_gram, s.content_declaration_text, s.cod_goods_amount_idr, s.issued_at, s.cod_fee_mode, s.cod_collection_total_idr FROM shipments s WHERE s.slug = ?`,
+      c.shipment_slug,
+    ).one()
+    return { ok: true, value: { slug: c.shipment_slug, kind: c.kind, status: c.status, deadline_at: c.deadline_at, note: c.note, evidenceKeys: JSON.parse(c.evidence_json) as string[], ...s, declared_value_idr: latestQuote(sql, c.shipment_slug)?.declared_value_idr ?? null } }
   }
 
   // ---- Meja Retur (TASK-404) -------------------------------------------------------------------------------------
@@ -3176,6 +3190,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
         this.audit(tenantId, now, "user", actor.userId, "return.intake", { slug: r.value.slug })
         raiseWaiting(sql, tenantId, "return_waiting", now)
         if (op.condition !== "baik" && claimUnfiled(sql, r.value.slug)) raiseWaiting(sql, tenantId, "claim_waiting", now)
+        else settleWaiting(sql, "claim_waiting") // a parcel reported lost is here after all
         this.audit(tenantId, now, "user", actor.userId, "true_sender_reveal", { slug: r.value.slug, reason: "Meja Retur", preset: s.mask_preset })
       })
       await this.armOutbox()
@@ -3835,6 +3850,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     // Keyed on the entry's own code, not the category it may borrow, so it stays one row when a newer entry follows.
     const obs = await Promise.all(polled.entries.map(async (h) => ({ ...h, key: await sha256Hex(`poll|${slug}|${h.date}|${h.code ?? ""}|${h.text ?? ""}`) })))
     const currentKey = cur ? await sha256Hex(`poll-order|${slug}|${cur.timeText}|${cur.category}`) : null
+    const lossKey = polled.loss ? await sha256Hex(`poll-loss|${slug}|${polled.loss.timeText}|${polled.loss.category}`) : null
     let recorded = 0
     let changed = false
     let latestStatus: string | null = null
@@ -3860,6 +3876,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
       const at = readShipment(sql, slug)?.provider_status ?? null
       if (cur && currentKey && at !== cur.mapped && !(cur.mapped === "ready_for_pickup" && at) && sql.exec("SELECT 1 FROM shipment_events WHERE slug = ? AND mapped_status = ? AND event_at >= ? LIMIT 1", slug, cur.mapped, cur.eventAt).toArray().length === 0)
         observe({ key: currentKey, category: cur.category, text: null, mapped: cur.mapped, eventAt: cur.eventAt, date: cur.timeText }, cur.fromHistory)
+      // `PARCEL LOST` / `MISSING` change no status, so nothing above kept them; the claim list reads them from the history.
+      if (polled.loss && lossKey && sql.exec<{ c: string | null; t: string | null }>("SELECT raw_category AS c, status_text AS t FROM shipment_events WHERE slug = ? AND source != 'local' AND event_at >= ?", slug, polled.loss.eventAt).toArray().every((e) => !isLossReport(e.c, e.t)))
+        observe({ key: lossKey, category: polled.loss.category, text: null, mapped: null, eventAt: polled.loss.eventAt, date: polled.loss.timeText }, false)
       // An unknown cancel of an order the courier moved: issued again. A held one gets the AWB this answer carries; one
       // that is not collected yet stays unknown until the operator checks it.
       const s = readShipment(sql, slug) as (ShipmentRow & { dispatch_state: string; mengantar_batch_object_id: string | null }) | null

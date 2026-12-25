@@ -588,12 +588,13 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("GET", "/exceptions", "app_member", "role", (c) => {
     const b = c.req.query("bucket")
     const u = c.req.query("umur")
-    return exceptions(c, { op: "list", bucket: (BUCKETS as readonly string[]).includes(b ?? "") ? (b as (typeof BUCKETS)[number]) : "tidak_bergerak", age: u === "2-4" || u === "5+" ? u : undefined })
+    return exceptions(c, { op: "list", bucket: (BUCKETS as readonly string[]).includes(b ?? "") ? (b as (typeof BUCKETS)[number]) : "tidak_bergerak", age: u === "2-4" || u === "5+" ? u : undefined, filing: c.req.query("perlu") === "ajukan" })
   })
   r("POST", "/shipments/:slug/claim", "app_member", "role", async (c) => {
     const b = await body(c)
     return exceptions(c, { op: "claim", slug: slugParam(c), kind: b.kind, note: b.note, evidenceIds: Array.isArray(b.evidenceIds) ? (b.evidenceIds as unknown[]).filter((x): x is string => typeof x === "string") : [] })
   })
+  r("POST", "/shipments/:slug/claim/close", "app_owner", "role", async (c) => exceptions(c, { op: "close", slug: slugParam(c), kind: (await body(c)).kind }))
   r("POST", "/claims/:id/status", "app_member", "role", async (c) => exceptions(c, { op: "move", id: c.req.param("id") ?? "", to: (await body(c)).status }))
   r("POST", "/shipments/:slug/conflict-note", "app_owner", "role", async (c) => {
     const b = await body(c)

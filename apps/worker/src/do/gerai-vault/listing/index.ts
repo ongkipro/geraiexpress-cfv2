@@ -1,7 +1,7 @@
 // `Kiriman` list (TASK-311, DEC-213/220, spec 06 menu 3, visual 06 §1 / 07 `/kiriman`): tab filters with live counts,
 // search by INV/AWB/name/phone, period (created time, WIB bounds from the caller), courier and print filters, keyset
 // pagination, and the owner CSV. Pure SQL over this tenant object's tables.
-import { kendalaWhere } from "../exceptions"
+import { kendalaWhere, PAID_DRAFT } from "../exceptions"
 import { payableWhere } from "../payment"
 import { normalizeSlug } from "@gx/domain/slug"
 import { normalizePhone08 } from "@gx/domain/contacts"
@@ -12,9 +12,12 @@ export type Tab = (typeof TABS)[number]
 /** The courier refused the order (spec 01 §3): the INV can only be cancelled, so nothing is due at the counter (`markPaid`). */
 const COURIER_REFUSED = "(s.dispatch_state = 'failed' AND s.mengantar_order_code IS NOT NULL)"
 
-/** Each tab is one SQL predicate over `shipments s`. Abandoned counter drafts never show (they have no AWB yet). */
+/**
+ * Each tab is one SQL predicate over `shipments s`. Abandoned counter drafts never show (they have no AWB yet); a draft
+ * that is already paid does, because the customer waits for its resi.
+ */
 const TAB_WHERE_BASE: Record<Exclude<Tab, "kendala">, string> = {
-  semua: "s.dispatch_state != 'draft'",
+  semua: `(s.dispatch_state != 'draft' OR (${PAID_DRAFT}))`,
   "belum-dibayar": `s.dispatch_state != 'draft' AND ${payableWhere("s")} AND s.counter_payment_status = 'unpaid'`,
   "draf-qr": "s.dispatch_state = 'draft' AND s.entry_channel = 'minisite_qr'",
   "menunggu-saldo": "s.dispatch_state = 'provider_unpaid_hold'",

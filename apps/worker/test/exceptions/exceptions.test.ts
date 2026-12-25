@@ -5,11 +5,12 @@ import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { mockInvoices, mockSeedTicket, mockTickets, resetMock } from "../../src/mengantar/mock"
-import { recordProviderObservation } from "../../src/do/gerai-vault/status"
+import { mapMengantarCategory } from "@gx/domain/status"
+import { mockCreated, mockFaults, mockInvoices, mockSeedTicket, mockTickets, resetMock } from "../../src/mengantar/mock"
+import { recordCustody, recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { appUser } from "../onboarding/helpers"
 import { addCashier, addInv, bell, claimOf, MSG, rewind, tiketGerai } from "../tickets/helpers"
-import { appGet } from "../webhooks/helpers"
+import { appGet, configureWebhook, deliver } from "../webhooks/helpers"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 
 beforeEach(() => {
@@ -132,7 +133,8 @@ describe("Kendala & Klaim", () => {
     const late = await issued(t)
     await observe(t, late.slug, "lost", Date.now())
     const c = ((await (await post(`/shipments/${late.slug}/claim`, t.cookie, { kind: "hilang" })).json()) as { data: { id: string } }).data
-    await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("UPDATE shipment_claims SET deadline_at = ? WHERE id = ?", Date.now() - 1, c.id))
+    // The deadline is worked out again from the courier events, so the window is closed by moving the report back.
+    await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec("UPDATE shipment_events SET event_at = ? WHERE slug = ? AND mapped_status = 'lost'", Date.now() - 72 * 3600_000 - 1, late.slug))
     await t.vault.pollStatus(t.tenantId, Date.now())
     const st = await runInDurableObject(t.vault, (_i, s) => s.storage.sql.exec<{ status: string }>("SELECT status FROM shipment_claims WHERE id = ?", c.id).one().status)
     expect(st).toBe("expired")
@@ -155,7 +157,6 @@ describe("Kendala & Klaim", () => {
   })
 
   it("the Kendala tab badge equals what the buckets show (a failed issue appears under Gagal Terbit)", async () => {
-    const { mockFaults } = await import("../../src/mengantar/mock")
     const t = await checkoutGerai("kendalabadge")
     const slug = await readyInv(t)
     mockFaults.order = "validation_error"
@@ -205,7 +206,7 @@ describe("Kendala & Klaim", () => {
     // Idle gerai: no poll and no reads — the claim_expiry timer alone expires the draft at its deadline.
     const deadline = Date.now() + 1000
     await runInDurableObject(t.vault, (_i, st) => {
-      st.storage.sql.exec("UPDATE shipment_claims SET deadline_at = ? WHERE id = ?", deadline, c.id)
+      st.storage.sql.exec("UPDATE shipment_events SET event_at = ? WHERE slug = ? AND mapped_status = 'lost'", deadline - 72 * 3600_000, lost.slug)
       st.storage.sql.exec("DELETE FROM vault_timers WHERE name = 'status_poll'")
       st.storage.sql.exec("UPDATE vault_timers SET due_at = ? WHERE name = 'claim_expiry'", deadline)
     })
@@ -409,4 +410,333 @@ it("Gagal Antar gives the newest failed-delivery sentence, never a transit one; 
   const notes = Object.fromEntries((await bucket(t.cookie, "gagal_antar")).rows.map((r) => [r.slug, r.courier_note]))
   expect(notes).toEqual({ cccccc2: { text: "Alamat tidak lengkap", at: at + 7_200_000 }, cccccc3: null })
   expect((await bucket(t.cookie, "bisa_klaim")).rows[0]!.courier_note).toBeNull()
+})
+
+// ---- Loss reports, return anchors, claims without a ticket, opened returns, hold time and packet (spec 04 §3) -------------
+
+const HOUR = 3600_000
+const DAY = 24 * HOUR
+type Option = { kind: string; deadline_at: number | null; countdown: { label: string; expired: boolean; note: string | null } }
+type Rich = Full & { reported_lost: boolean; claim_options: Option[]; hold: { until: number | null; label: string } | null; needs: string | null; billable_weight_gram: number | null; weight_appeal: { state: string; deadline?: string } | null; claim: { id: string; status: string; ticketId: string | null; refunded: boolean } | null }
+const rich = async (cookie: string, b: string, more = "") => ((await (await appGet(`/exceptions?bucket=${b}${more}`, cookie)).json()) as { data: { counts: Record<string, number>; rows: Rich[] } }).data
+/** One courier event as Mengantar names it: category, optional status text, and the time it happened. */
+const says = (t: Pick<Gerai, "vault">, slug: string, category: string, at: number, text: string | null = null) =>
+  runInDurableObject(t.vault, (_i, st) => recordProviderObservation(st.storage.sql, { slug, eventKey: `${slug}-${category}-${text}-${at}`, source: "webhook", rawCategory: category, statusText: text, mapped: mapMengantarCategory(category), eventAt: at, eventAtText: null }, Date.now()))
+/** The parcel at Meja Retur, without the photo upload. */
+const arrives = (t: Gerai, slug: string, condition: "baik" | "penyok_rusak" | "terbuka") =>
+  runInDurableObject(t.vault, (_i, st) => {
+    recordCustody(st.storage.sql, { slug, stage: "rts_at_gerai", eventKey: `intake-${slug}` }, Date.now())
+    st.storage.sql.exec("INSERT INTO return_intakes (slug, tenant_id, condition, intake_by, intake_at, storage_deadline_at, claim_offered) VALUES (?, ?, ?, 'u1', ?, ?, 0)", slug, t.tenantId, condition, Date.now(), Date.now() + 14 * DAY)
+  })
+const claimRow = (t: Gerai, slug: string, kind: string) =>
+  runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ id: string; status: string; note: string | null; paid_invoice_id: string | null }>("SELECT id, status, note, paid_invoice_id FROM shipment_claims WHERE shipment_slug = ? AND kind = ?", slug, kind).toArray()[0] ?? null)
+const code = async (r: Response) => ({ status: r.status, code: ((await r.json()) as { error?: { code: string } }).error?.code ?? null })
+const badge = async (cookie: string) => ((await (await appGet("/shipments?tab=kendala", cookie)).json()) as { data: { counts: Record<string, number> } }).data.counts.kendala
+type Work = { failed: number; deliveryFailed: number; claimable: number }
+const beranda = async (cookie: string) => ((await (await appGet("/dashboard", cookie)).json()) as { data: { data: { actions: Work } } }).data.data.actions
+
+describe("a loss the courier reports in its own words (FACTS-14)", () => {
+  it("webhook UNDELIVERED + PARCEL LOST (J&T), UNDELIVERED + MISSING (SPX) and category MISSING (Lion) are claimable; a plain UNDELIVERED is not", async () => {
+    const t = await tiketGerai("hilangkata")
+    const { url } = await configureWebhook(t.cookie)
+    const at = Date.now() - 60_000
+    const by = { ddddddd: ["JT", "UNDELIVERED", "PARCEL LOST"], eeeeeee: ["spx", "UNDELIVERED", " missing "], fffffff: ["lion", "MISSING", "Paket dalam pencarian"], ggggggg: ["JT", "UNDELIVERED", "PENERIMA TIDAK DI TEMPAT"] } as const
+    let n = 0
+    for (const [slug, [courier, status_category, status]] of Object.entries(by)) {
+      await addInv(t, slug, `JX000001100${n++}`, courier)
+      await says(t, slug, "PICKED UP", at - DAY)
+      await deliver(url, { cnote_no: `JX000001100${n - 1}`, courier, status_category, status }, { ts: at })
+    }
+    await runInDurableObject(t.vault, async (i, st) => {
+      for (const r of st.storage.sql.exec<{ event_key: string }>("SELECT event_key FROM webhook_inbox WHERE state = 'received'").toArray()) await i.applyWebhook(t.tenantId, r.event_key)
+    })
+    const d = await rich(t.cookie, "bisa_klaim")
+    expect(d.counts).toMatchObject({ bisa_klaim: 3, gagal_antar: 1 })
+    const due = Object.fromEntries(d.rows.map((r) => [r.slug, [r.claim_kind, r.reported_lost, r.deadline_at]]))
+    // J&T 3×24 h and SPX 14 days from the report; Lion 30 days from the pickup.
+    expect(due).toEqual({ ddddddd: ["hilang", true, at + 72 * HOUR], eeeeeee: ["hilang", true, at + 14 * DAY], fffffff: ["hilang", true, at - DAY + 30 * DAY] })
+    expect((await rich(t.cookie, "gagal_antar")).rows.map((r) => r.slug)).toEqual(["ggggggg"])
+    expect(await badge(t.cookie)).toBe(4)
+    expect(await bell(t, "claim_waiting")).toHaveLength(1)
+    // Not terminal: the poll keeps reading it, and the next movement clears it.
+    await says(t, "ddddddd", "ON DELIVERY", at + 60_000)
+    await says(t, "eeeeeee", "INCOMING", at + 60_000)
+    await says(t, "fffffff", "RETURN IN PROGRESS", at + 60_000)
+    expect((await rich(t.cookie, "bisa_klaim")).counts.bisa_klaim).toBe(0)
+    expect(await bell(t, "claim_waiting")).toEqual([])
+  })
+
+  it("poll: an order whose own status is PARCEL LOST or MISSING is recorded once; a claim that is open survives a later movement", async () => {
+    const t = await checkoutGerai("hilangpoll")
+    const wib = (at: number) => new Date(at + 7 * HOUR).toISOString().replace(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}).*$/, "$3-$2-$1 $4")
+    const a = await issued(t)
+    const b = await issued(t)
+    const order = (slug: string) => [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())!
+    const at = Math.floor((Date.now() - 2 * HOUR) / 60_000) * 60_000
+    Object.assign(order(a.slug), { status: "PARCEL LOST", history: [{ date: wib(at - HOUR), desc: "Paket diantar", code: "ON DELIVERY" }, { date: wib(at), desc: "Paket belum ditemukan", code: "U99" }] })
+    Object.assign(order(b.slug), { status: "MISSING", history: [{ date: wib(at), desc: "Paket belum ditemukan", code: null }] })
+    await t.vault.pollStatus(t.tenantId)
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET last_polled_at = 0"))
+    await t.vault.pollStatus(t.tenantId)
+    const d = await rich(t.cookie, "bisa_klaim")
+    expect(d.rows.map((r) => [r.slug, r.claim_kind, r.deadline_at]).sort()).toEqual([[a.slug, "hilang", at + 72 * HOUR], [b.slug, "hilang", at + 72 * HOUR]].sort())
+    const stored = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ c: string; m: string | null }>("SELECT raw_category AS c, mapped_status AS m FROM shipment_events WHERE raw_category IN ('PARCEL LOST','MISSING') ORDER BY raw_category").toArray())
+    expect(stored).toEqual([{ c: "MISSING", m: null }, { c: "PARCEL LOST", m: null }])
+    expect((await post(`/shipments/${a.slug}/claim`, t.cookie, { kind: "hilang" })).status).toBe(200)
+    for (const x of [a, b]) await says(t, x.slug, "ON DELIVERY", at + HOUR)
+    expect((await rich(t.cookie, "bisa_klaim")).rows.map((r) => [r.slug, r.claim_kind, r.reported_lost, r.deadline_at])).toEqual([[a.slug, "hilang", false, at + 72 * HOUR]])
+  })
+})
+
+describe("the return anchor and working days (FACTS-15, FACTS-02, FACTS-03, FACTS-09)", () => {
+  it("SPX damage: unknown while the return runs, 14 days once it is back, late after that; the draft follows a new status", async () => {
+    const t = await tiketGerai("retursp")
+    const now = Date.now()
+    for (const [i, slug] of ["hhhhhh2", "hhhhhh3", "hhhhhh4"].entries()) {
+      await addInv(t, slug, `SPX000000200${i}`, "spx")
+      await says(t, slug, "RETURN IN PROGRESS", now - 20 * DAY)
+      await arrives(t, slug, "penyok_rusak")
+    }
+    await says(t, "hhhhhh2", "RTS", now - HOUR)
+    await says(t, "hhhhhh3", "RTS", now - 15 * DAY)
+    const row = async (slug: string) => (await rich(t.cookie, "bisa_klaim")).rows.find((r) => r.slug === slug)!
+    expect(await row("hhhhhh2")).toMatchObject({ claim_kind: "rusak", deadline_at: now - HOUR + 14 * DAY })
+    expect((await row("hhhhhh3")).countdown).toMatchObject({ expired: true })
+    expect((await row("hhhhhh4")).countdown).toMatchObject({ label: "Batas dihitung setelah paket berstatus kembali.", expired: false })
+    expect((await post("/shipments/hhhhhh2/claim", t.cookie, { kind: "rusak" })).status).toBe(200)
+    expect(await code(await post("/shipments/hhhhhh3/claim", t.cookie, { kind: "rusak" }))).toEqual({ status: 409, code: "CLAIM_EXPIRED" })
+    // A draft made before the return is known gets its date later, and an expired one comes back when the date moved.
+    expect((await post("/shipments/hhhhhh4/claim", t.cookie, { kind: "rusak" })).status).toBe(200)
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipment_claims SET status = 'expired', deadline_at = 1 WHERE shipment_slug = 'hhhhhh4'"))
+    await says(t, "hhhhhh4", "RTS", now - 2 * HOUR)
+    expect(await row("hhhhhh4")).toMatchObject({ deadline_at: now - 2 * HOUR + 14 * DAY, claim: { status: "draft" } })
+  })
+
+  it("weight appeal: Lion and iDexpress `RTS` give a date; a return in progress and JNE `SHIPMENT RETURN` do not; the reserve is unchanged", async () => {
+    const t = await tiketGerai("returbanding")
+    const at = Date.parse("2026-11-20T10:00:00+07:00")
+    const inv = [["jjjjjj2", "lion", "PREPARING FOR RTS", "RTS"], ["jjjjjj3", "iDexpress", "RETURN IN PROGRESS", "RTS"], ["jjjjjj4", "lion", "PREPARING FOR RTS", null], ["jjjjjj5", "iDexpress", "RETURN IN PROGRESS", null]] as const
+    for (const [i, [slug, courier, going, back]] of inv.entries()) {
+      await addInv(t, slug, `LP000000300${i}`, courier)
+      await says(t, slug, going, at)
+      if (back) await says(t, slug, back, at + DAY)
+      await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, expected_idr, actual_idr, detail, created_at) VALUES (?1, ?1, 'adjustment', ?2, 0, 3000, 'Selisih berat', 1)", `adj-${slug}`, slug))
+    }
+    const got = Object.fromEntries((await rich(t.cookie, "selisih_berat")).rows.map((r) => [r.slug, r.weight_appeal!.deadline ?? r.weight_appeal!.state]))
+    expect(got).toEqual({ jjjjjj2: "2026-12-05", jjjjjj3: "2026-12-05", jjjjjj4: "waiting", jjjjjj5: "waiting" })
+    // The status itself is as before: Saldo Aman and the return desk still see a parcel on its way back.
+    expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ s: string }>("SELECT DISTINCT status AS s FROM shipments").toArray())).toEqual([{ s: "rts_in_transit" }])
+  })
+
+  it("a late working-day claim is opened and stays a draft; a late J&T claim is still refused", async () => {
+    const t = await tiketGerai("harikerja")
+    const old = Date.now() - 30 * DAY
+    await addInv(t, "kkkkkk2", "ID0000004001", "iDexpress")
+    await addInv(t, "kkkkkk3", "JX0000004002", "JT")
+    for (const slug of ["kkkkkk2", "kkkkkk3"]) {
+      await says(t, slug, "RETURNED", old)
+      await arrives(t, slug, "penyok_rusak")
+    }
+    const c = await post("/shipments/kkkkkk2/claim", t.cookie, { kind: "rusak" })
+    expect(c.status).toBe(200)
+    expect(await code(await post("/shipments/kkkkkk3/claim", t.cookie, { kind: "rusak" }))).toEqual({ status: 409, code: "CLAIM_EXPIRED" })
+    await t.vault.pollStatus(t.tenantId, Date.now())
+    expect((await rich(t.cookie, "bisa_klaim")).rows.find((r) => r.slug === "kkkkkk2")).toMatchObject({ claim: { status: "draft" }, countdown: { label: "Mungkin sudah lewat", expired: false, note: "Hari libur nasional belum dihitung. Tanyakan ke Live Chat Mengantar." } })
+  })
+})
+
+describe("closing a claim without a ticket (FACTS-16, DESK-05, DESK-11)", () => {
+  const expiredLoss = async (t: Gerai, slug: string, awb: string) => {
+    await addInv(t, slug, awb)
+    await says(t, slug, "UNDELIVERED", Date.now() - 4 * DAY, "PARCEL LOST")
+  }
+  const put = (t: Gerai, slug: string, kind: string, status: string) =>
+    runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("INSERT INTO shipment_claims (id, tenant_id, shipment_slug, kind, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'u1', 1, 1)", `c-${slug}-${kind}`, t.tenantId, slug, kind, status))
+
+  it("an expired claim can be marked submitted, and a claim refund pays it; the same refund pays one claim once", async () => {
+    const t = await tiketGerai("klaimtelat")
+    for (const [i, slug] of ["mmmmmm2", "mmmmmm3"].entries()) {
+      await expiredLoss(t, slug, `JX000000500${i}`)
+      await put(t, slug, "hilang", "draft")
+    }
+    expect((await rich(t.cookie, "bisa_klaim")).rows.map((r) => r.claim!.status)).toEqual(["expired", "expired"])
+    expect((await post("/claims/c-mmmmmm2-hilang/status", t.cookie, { status: "submitted" })).status).toBe(200)
+    await rich(t.cookie, "bisa_klaim")
+    expect((await claimRow(t, "mmmmmm2", "hilang"))!.status).toBe("submitted")
+    const kasir = await addCashier(t, "kasir.telat@contoh.test")
+    expect((await post("/claims/c-mmmmmm3-hilang/status", kasir.cookie, { status: "submitted" })).status).toBe(200)
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipment_claims SET status = 'expired', submitted_at = NULL WHERE shipment_slug = 'mmmmmm3'"))
+    await put(t, "mmmmmm3", "rusak", "draft")
+    mockInvoices.push({ _id: "reftelat", type: "typeRefund", status: "statusCleared", amount: 50_000, balanceAmount: 50_000, createdAt: iso(Date.now()), description: "Claim approved for damaged or lost order JX0000005001" })
+    await t.vault.financeSync(t.tenantId, "manual")
+    await t.vault.financeSync(t.tenantId, "manual")
+    const paid = [await claimRow(t, "mmmmmm3", "hilang"), await claimRow(t, "mmmmmm3", "rusak")].filter((c) => c!.status === "paid")
+    expect(paid).toMatchObject([{ paid_invoice_id: "reftelat" }])
+  })
+
+  it("a result closes its own kind only: a rejected rusak does not hide a later loss, a rejected hilang does", async () => {
+    const t = await tiketGerai("klaimjenis")
+    await addInv(t, "nnnnnn2", "JX0000006001")
+    await put(t, "nnnnnn2", "rusak", "rejected")
+    expect((await rich(t.cookie, "bisa_klaim")).counts.bisa_klaim).toBe(0)
+    await says(t, "nnnnnn2", "UNDELIVERED", Date.now(), "PARCEL LOST")
+    expect((await rich(t.cookie, "bisa_klaim")).rows).toMatchObject([{ slug: "nnnnnn2", claim_kind: "hilang", claim: null }])
+    expect(await bell(t, "claim_waiting")).toHaveLength(1)
+    await put(t, "nnnnnn2", "hilang", "rejected")
+    expect((await rich(t.cookie, "bisa_klaim")).counts.bisa_klaim).toBe(0)
+    expect(await badge(t.cookie)).toBe(0)
+  })
+
+  it("`Tutup, Tidak Diklaim`: owner only, expired only, with or without a record, and audited", async () => {
+    const t = await tiketGerai("klaimtutup")
+    const other = await tiketGerai("klaimtutuplain")
+    const kasir = await addCashier(t, "kasir.tutup@contoh.test")
+    await expiredLoss(t, "pppppp2", "JX0000007001")
+    await expiredLoss(t, "pppppp3", "JX0000007002")
+    await put(t, "pppppp3", "hilang", "draft")
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipment_claims SET note = 'Resi basah'"))
+    await addInv(t, "pppppp4", "JX0000007003")
+    await says(t, "pppppp4", "UNDELIVERED", Date.now(), "PARCEL LOST")
+    const close = (cookie: string, slug: string, kind = "hilang") => post(`/shipments/${slug}/claim/close`, cookie, { kind })
+    expect((await close(kasir.cookie, "pppppp2")).status).toBe(403)
+    expect((await close(other.cookie, "pppppp2")).status).toBe(404)
+    expect(await code(await close(t.cookie, "pppppp4"))).toEqual({ status: 409, code: "CLAIM_NOT_EXPIRED" })
+    expect((await rich(t.cookie, "bisa_klaim")).counts.bisa_klaim).toBe(3)
+    for (const slug of ["pppppp2", "pppppp3"]) expect((await close(t.cookie, slug)).status).toBe(200)
+    expect(await claimRow(t, "pppppp2", "hilang")).toMatchObject({ status: "rejected", note: "Tidak diklaim" })
+    expect(await claimRow(t, "pppppp3", "hilang")).toMatchObject({ status: "rejected", note: "Tidak diklaim. Resi basah" })
+    const d = await rich(t.cookie, "bisa_klaim")
+    expect([d.counts.bisa_klaim, d.rows.map((r) => r.slug), await badge(t.cookie)]).toEqual([1, ["pppppp4"], 1])
+    const audit = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ m: string }>("SELECT metadata_json AS m FROM audit_logs WHERE action = 'claim.close' ORDER BY rowid").toArray().map((a) => JSON.parse(a.m) as unknown))
+    expect(audit).toEqual([{ slug: "pppppp2", kind: "hilang" }, { slug: "pppppp3", kind: "hilang" }])
+    // A claim Mengantar decides is never closed by hand.
+    await expiredLoss(t, "pppppp5", "JX0000007004")
+    await mirrorOnly(t, "pppppp5", "Checking")
+    expect(await code(await close(t.cookie, "pppppp5"))).toEqual({ status: 409, code: "CLAIM_FOLLOWS_TICKET" })
+  })
+
+  it("approved without a ticket: the owner marks it paid by hand, and the row says who wrote it", async () => {
+    const t = await tiketGerai("klaimtangan")
+    const kasir = await addCashier(t, "kasir.tangan@contoh.test")
+    await addInv(t, "qqqqqq2", "JX0000008001")
+    await says(t, "qqqqqq2", "UNDELIVERED", Date.now(), "PARCEL LOST")
+    await put(t, "qqqqqq2", "hilang", "approved")
+    expect((await rich(t.cookie, "bisa_klaim")).rows).toMatchObject([{ claim: { status: "approved", refunded: false } }])
+    expect(await code(await post("/claims/c-qqqqqq2-hilang/status", kasir.cookie, { status: "paid" }))).toEqual({ status: 403, code: "OWNER_ONLY" })
+    expect((await post("/claims/c-qqqqqq2-hilang/status", t.cookie, { status: "paid" })).status).toBe(200)
+    expect((await rich(t.cookie, "bisa_klaim")).counts.bisa_klaim).toBe(0)
+    // The refund that arrives later is linked to this claim.
+    mockInvoices.push({ _id: "reftangan", type: "typeRefund", status: "statusCleared", amount: 50_000, balanceAmount: 50_000, createdAt: iso(Date.now()), description: "Claim approved for damaged or lost order JX0000008001" })
+    await t.vault.financeSync(t.tenantId, "manual")
+    expect(await claimRow(t, "qqqqqq2", "hilang")).toMatchObject({ status: "paid", paid_invoice_id: "reftangan" })
+  })
+})
+
+it("an opened return offers both kinds: isi_kurang is still open when rusak is late, and the filed kind is shown (DESK-07)", async () => {
+  const t = await tiketGerai("returbuka")
+  const now = Date.now()
+  for (const [i, [slug, days, condition]] of ([["rrrrrr2", 14, "terbuka"], ["rrrrrr3", 40, "terbuka"], ["rrrrrr4", 14, "penyok_rusak"]] as const).entries()) {
+    await addInv(t, slug, `JX000000900${i}`)
+    await says(t, slug, "RTS", now - days * DAY)
+    await arrives(t, slug, condition)
+  }
+  const row = async (slug: string) => (await rich(t.cookie, "bisa_klaim")).rows.find((r) => r.slug === slug)!
+  const open = await row("rrrrrr2")
+  expect(open.claim_options.map((o) => [o.kind, o.countdown.label, o.countdown.expired])).toEqual([["isi_kurang", "Mungkin sudah lewat", false], ["rusak", "Kedaluwarsa", true]])
+  expect(open).toMatchObject({ claim_kind: "isi_kurang", countdown: { expired: false, note: "Isi kosong atau kurang di J&T: sampai 30 hari" } })
+  expect(await code(await post("/shipments/rrrrrr2/claim", t.cookie, { kind: "rusak" }))).toEqual({ status: 409, code: "CLAIM_EXPIRED" })
+  expect(await code(await post("/shipments/rrrrrr2/claim/close", t.cookie, { kind: "rusak" }))).toEqual({ status: 409, code: "CLAIM_NOT_EXPIRED" })
+  expect((await post("/shipments/rrrrrr2/claim", t.cookie, { kind: "isi_kurang" })).status).toBe(200)
+  expect(await row("rrrrrr2")).toMatchObject({ claim_kind: "isi_kurang", claim: { status: "draft" }, claim_options: [{ kind: "isi_kurang" }] })
+  // Both windows closed: expired as a whole, and one closing is enough.
+  expect((await row("rrrrrr3")).countdown!.expired).toBe(true)
+  expect((await post("/shipments/rrrrrr3/claim/close", t.cookie, { kind: "isi_kurang" })).status).toBe(200)
+  expect(await row("rrrrrr3")).toBeUndefined()
+  expect((await row("rrrrrr4")).claim_options.map((o) => o.kind)).toEqual(["rusak"])
+})
+
+describe("Perlu Tindakan: paid without a resi, cancelled after handover (DESK-02, DESK-15)", () => {
+  const slugs = async (cookie: string, q: string) => ((await (await appGet(`/shipments?${q}`, cookie)).json()) as { data: { items: Array<{ slug: string }> } }).data.items.map((r) => r.slug)
+
+  it("a paid draft is in the bucket, the badge, Beranda, Semua and search until it is issued or voided; an unpaid one never", async () => {
+    const t = await checkoutGerai("lunasdraf")
+    const other = await checkoutGerai("lunasdraflain")
+    const paid = await readyInv(t)
+    const voided = await readyInv(t)
+    const unpaid = await readyInv(t)
+    for (const s of [paid, voided]) expect((await post(`/shipments/${s}/payment`, t.cookie, { method: "tunai", cashReceivedIdr: 20000 }, `ld-${s}`)).status).toBe(200)
+    const d = await rich(t.cookie, "perlu_tindakan")
+    expect(d.rows.map((r) => [r.slug, r.needs]).sort()).toEqual([[paid, "paid_unissued"], [voided, "paid_unissued"]].sort())
+    expect([d.counts.perlu_tindakan, await badge(t.cookie), (await beranda(t.cookie)).failed]).toEqual([2, 2, 2])
+    expect((await slugs(t.cookie, "tab=semua")).sort()).toEqual([paid, voided].sort())
+    expect(await slugs(t.cookie, `tab=semua&q=${paid}`)).toEqual([paid])
+    expect(await slugs(t.cookie, `tab=semua&q=${unpaid}`)).toEqual([])
+    expect([(await rich(other.cookie, "perlu_tindakan")).rows, await slugs(other.cookie, `q=${paid}`)]).toEqual([[], []])
+    // A Paket Massal batch that is still ready or issuing works through its own rows.
+    const batch = (state: string) =>
+      runInDurableObject(t.vault, (_i, st) => {
+        st.storage.sql.exec("INSERT INTO bulk_import_batches (id, tenant_id, sender_contact_id, source, state, created_by, created_at, updated_at) VALUES ('b1', ?1, 's1', 'manual', ?2, 'u1', 1, 1) ON CONFLICT(id) DO UPDATE SET state = ?2", t.tenantId, state)
+        st.storage.sql.exec("UPDATE shipments SET bulk_batch_id = 'b1' WHERE slug = ?", paid)
+      })
+    for (const [state, n] of [["ready", 1], ["dispatching", 1], ["partially_failed", 2]] as const) {
+      await batch(state)
+      expect((await rich(t.cookie, "perlu_tindakan")).counts.perlu_tindakan).toBe(n)
+    }
+    expect((await post(`/shipments/${paid}/dispatch`, t.cookie, {})).status).toBe(200)
+    expect((await post(`/shipments/${voided}/payment`, t.cookie, { op: "void_payment", reason: "salah input" }, `lv-${voided}`)).status).toBe(200)
+    expect((await rich(t.cookie, "perlu_tindakan")).rows).toEqual([])
+    expect(await slugs(t.cookie, "tab=semua")).toEqual([paid])
+  })
+
+  it("cancelled by the courier after handover: listed until the parcel is scanned at Meja Retur", async () => {
+    const t = await checkoutGerai("batalserah")
+    const x = await issued(t)
+    await runInDurableObject(t.vault, (_i, st) => recordCustody(st.storage.sql, { slug: x.slug, stage: "handed_to_courier", eventKey: `serah-${x.slug}` }, Date.now()))
+    expect((await rich(t.cookie, "perlu_tindakan")).rows).toEqual([])
+    await says(t, x.slug, "CANCELED", Date.now() + 60_000)
+    expect((await rich(t.cookie, "perlu_tindakan")).rows).toMatchObject([{ slug: x.slug, needs: "cancelled_after_handover" }])
+    expect([await badge(t.cookie), (await beranda(t.cookie)).failed]).toEqual([1, 1])
+    expect((await post("/returns/intake", t.cookie, { code: x.awb, condition: "baik" })).status).toBe(200)
+    expect((await rich(t.cookie, "perlu_tindakan")).rows).toEqual([])
+  })
+})
+
+it("the packet and the weight appeal carry the goods value, the COD total and the kilograms the order was made with (FACTS-06, PRICE-03)", async () => {
+  const t = await checkoutGerai("paketnilai")
+  const make = async (quote: Record<string, unknown>) => {
+    const slug = await readyInv(t, quote)
+    expect((await post(`/shipments/${slug}/dispatch`, t.cookie, {})).status).toBe(200)
+    await says(t, slug, "UNDELIVERED", Date.now() + 60_000, "PARCEL LOST")
+    const id = ((await (await post(`/shipments/${slug}/claim`, t.cookie, { kind: "hilang" })).json()) as { data: { id: string } }).data.id
+    return { slug, packet: ((await (await appGet(`/claims/${id}/packet`, t.cookie)).json()) as { data: Record<string, unknown> }).data }
+  }
+  // 1.2 kg in 30×20×15 cm: 1.5 kg by volume, ordered and billed as 2 kg.
+  const a = await make({ weightGram: 1200, lengthCm: 30, widthCm: 20, heightCm: 15, declaredValueIdr: 1_500_000 })
+  expect(a.packet).toMatchObject({ declared_value_idr: 1_500_000, cod_fee_mode: "none", cod_collection_total_idr: 0, actual_weight_gram: 1200, billable_weight_gram: 2000 })
+  const b = await make({ mode: "buyer_bears_fee", codGoodsIdr: 150_000 })
+  expect(b.packet).toMatchObject({ cod_fee_mode: "buyer_bears_fee", cod_goods_amount_idr: 150_000 })
+  expect(b.packet.cod_collection_total_idr as number).toBeGreaterThan(150_000)
+  await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("INSERT INTO finance_discrepancies (id, invoice_id, kind, shipment_slug, expected_idr, actual_idr, detail, created_at) VALUES ('adj', 'adj', 'adjustment', ?, 0, 3000, 'Selisih berat', 1)", a.slug))
+  expect((await rich(t.cookie, "selisih_berat")).rows).toMatchObject([{ slug: a.slug, actual_weight_gram: 1200, billable_weight_gram: 2000 }])
+})
+
+it("Gagal Antar counts the hold time from the first failure and puts the parcel that goes back first on top (FACTS-07)", async () => {
+  const t = await tiketGerai("tahan")
+  const now = Date.now()
+  await addInv(t, "ssssss2", "JX0000012001", "JT")
+  await says(t, "ssssss2", "UNDELIVERED", now - 3 * DAY, "ALAMAT TIDAK LENGKAP")
+  await says(t, "ssssss2", "UNDELIVERED", now - DAY, "PENERIMA TIDAK DI TEMPAT")
+  await addInv(t, "ssssss3", "ID0000012002", "iDexpress")
+  await says(t, "ssssss3", "UNDELIVERED", now - 3 * DAY)
+  await addInv(t, "ssssss4", "SPX0000012003", "spx")
+  await says(t, "ssssss4", "UNDELIVERED", now - 9 * DAY)
+  await addInv(t, "ssssss5", "JX0000012004", "JT")
+  await says(t, "ssssss5", "UNDELIVERED", now - 20 * DAY)
+  await addInv(t, "ssssss6", "JX0000012005", "JT")
+  await says(t, "ssssss6", "UNDELIVERED", now - 2 * DAY, "PARCEL LOST")
+  const d = await rich(t.cookie, "gagal_antar")
+  expect(d.counts.gagal_antar).toBe(4)
+  expect(d.rows.map((r) => [r.slug, r.hold!.until])).toEqual([["ssssss5", now - 13 * DAY], ["ssssss3", now + 3 * DAY], ["ssssss2", now + 4 * DAY], ["ssssss4", null]])
+  expect(d.rows[0]!.hold!.label).toBe("Mungkin sudah diproses retur")
+  expect(d.rows[1]!.hold!.label).toMatch(/^Perkiraan batas instruksi: \d{1,2} \S+$/)
 })

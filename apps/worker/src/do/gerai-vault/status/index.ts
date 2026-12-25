@@ -1,12 +1,12 @@
 // Shipment status inside the tenant object (spec 01 §2.7, §3). Synchronous SQL helpers: callers run them inside
 // `transactionSync` so the observation, the history row, the projection and the `shipment_index` outbox row commit
 // together.
-import { combine, keyOf, compareKeys, reduceCustody, type CustodyStage, type EffectiveStatus, type ProviderObservation, type ProviderStatus, PROVIDER_RANK, mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
+import { combine, keyOf, compareKeys, reduceCustody, type CustodyStage, type EffectiveStatus, type ProviderObservation, type ProviderStatus, PROVIDER_RANK, isLossReport, mapMengantarCategory, parseJakartaMinute } from "@gx/domain/status"
 import type { OrderItem } from "@gx/mengantar-sdk"
 import { redactString } from "@gx/telemetry"
 import { raiseWaiting, settleWaiting } from "../../../notifications"
 import { enqueueOutbox } from "../core/outbox"
-import { claimUnfiled } from "../exceptions"
+import { claimUnfiled, isReportedLost } from "../exceptions"
 
 export type ShipmentRow = {
   tenant_id: string
@@ -127,7 +127,7 @@ export type PolledEntry = {
   text: string | null
   mapped: ProviderStatus | null
 }
-export type PolledOrder = { entries: PolledEntry[]; current: { category: string; mapped: ProviderStatus; eventAt: number; timeText: string; fromHistory: boolean } | null }
+export type PolledOrder = { entries: PolledEntry[]; current: { category: string; mapped: ProviderStatus; eventAt: number; timeText: string; fromHistory: boolean } | null; /** The order's own status says it is lost, in words that do not map to `lost`. */ loss: { category: string; eventAt: number; timeText: string } | null }
 
 const short = (v: string | null | undefined, max: number) => v?.trim().slice(0, max) || null
 /**
@@ -172,13 +172,17 @@ export function readPolledOrder(order: OrderItem | null, now: number): PolledOrd
     if (status && ["delivered", "cancelled", "lost"].includes(status) && category && mapped !== status) status = null
     return { date: h.date!, eventAt: times[i] ?? null, code: own, category: cat, text: courierText(h.desc ?? h.status, [h.name, h.driverName, order?.RECEIVER_NAME]), mapped: status }
   })
-  if (!category || !mapped) return { entries, current: null }
-  if (newestAt !== null) return { entries, current: { category, mapped, eventAt: newestAt, timeText: raw[newest]!.date!, fromHistory: true } }
+  const lossWord = mapped === "lost" ? null : ([order?.status, order?.statusCategory].map((w) => short(w, 64)).find((w) => isLossReport(w)) ?? null)
+  const at = (eventAt: number, timeText: string, fromHistory: boolean): PolledOrder => ({
+    entries,
+    current: category && mapped ? { category, mapped, eventAt, timeText, fromHistory } : null,
+    loss: lossWord ? { category: lossWord, eventAt, timeText } : null,
+  })
+  if (newestAt !== null) return at(newestAt, raw[newest]!.date!, true)
   // Fallback without a dated entry. `lastStatusChange` is sometimes WIB written with a `Z`: a future value is one.
   const changedAt = Date.parse(order?.lastStatusChange ?? "")
-  if (!Number.isFinite(changedAt)) return { entries, current: null }
-  const eventAt = Math.min(changedAt > now ? changedAt - 7 * 3600_000 : changedAt, now)
-  return { entries, current: { category, mapped, eventAt, timeText: order!.lastStatusChange!, fromHistory: false } }
+  if (!Number.isFinite(changedAt)) return { entries, current: null, loss: null }
+  return at(Math.min(changedAt > now ? changedAt - 7 * 3600_000 : changedAt, now), order!.lastStatusChange!, false)
 }
 
 /** The courier has the parcel or finished with it: a cancel can no longer apply, so the order is live. */
@@ -203,6 +207,7 @@ export function settleMovedCancel(sql: SqlStorage, slug: string, now: number): b
 }
 
 export type ObservationSource = "webhook" | "poll" | "local"
+type Observation = { slug: string; eventKey: string; source: ObservationSource; rawCategory: string | null; statusText?: string | null; mapped: ProviderStatus | null; eventAt: number; eventAtText: string | null }
 
 /** Re-derives the effective status from both projections; republishes `shipment_index` only when it changed. */
 function project(sql: SqlStorage, before: ShipmentRow, next: Pick<ShipmentRow, "provider_status" | "last_provider_event_at" | "last_provider_rank" | "custody_stage" | "custody_at" | "stuck_attention_at">, now: number): { changed: boolean; status: string } {
@@ -235,11 +240,22 @@ function project(sql: SqlStorage, before: ShipmentRow, next: Pick<ShipmentRow, "
 
 /**
  * Records one provider observation (history always; projection only when it wins the ordering key). Idempotent by
- * `eventKey`: a repeated observation is a no-op.
+ * `eventKey`: a repeated observation is a no-op. A parcel that becomes lost, also by a report that maps to no terminal
+ * status (`isLossReport`), raises `claim_waiting`; one that is found again settles it.
  */
-export function recordProviderObservation(
+export function recordProviderObservation(sql: SqlStorage, input: Observation, now: number): ReturnType<typeof observe> {
+  const before = isReportedLost(sql, input.slug)
+  const r = observe(sql, input, now)
+  if (!r.recorded) return r
+  const after = isReportedLost(sql, input.slug)
+  if (after && !before && claimUnfiled(sql, input.slug)) raiseWaiting(sql, readShipment(sql, input.slug)!.tenant_id, "claim_waiting", now)
+  if (before && !after) settleWaiting(sql, "claim_waiting")
+  return r
+}
+
+function observe(
   sql: SqlStorage,
-  input: { slug: string; eventKey: string; source: ObservationSource; rawCategory: string | null; statusText?: string | null; mapped: ProviderStatus | null; eventAt: number; eventAtText: string | null },
+  input: Observation,
   now: number,
 ): { recorded: boolean; changed: boolean; previousStatus: string | null; status: string | null } {
   const s = readShipment(sql, input.slug)
@@ -300,8 +316,6 @@ export function recordProviderObservation(
     now,
   )
   settleMovedCancel(sql, input.slug, now)
-  if (wins && input.mapped === "lost" && s.provider_status !== "lost" && claimUnfiled(sql, input.slug)) raiseWaiting(sql, s.tenant_id, "claim_waiting", now)
-  if (wins && input.mapped !== "lost" && s.provider_status === "lost") settleWaiting(sql, "claim_waiting") // delivered after all
   return { recorded: true, changed: r.changed, previousStatus: s.status, status: r.status }
 }
 

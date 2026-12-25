@@ -4,7 +4,7 @@
 import { bucketOf, bucketsOf, type Period } from "@gx/domain/period"
 import { CASH_PROFIT_SQL } from "../do/gerai-vault/finance/view"
 import { reserveOf } from "../do/gerai-vault/finance/reserve"
-import { stuckAgeCounts } from "../do/gerai-vault/exceptions"
+import { claimWork, NEEDS_ACTION_WHERE, stuckAgeCounts } from "../do/gerai-vault/exceptions"
 import { TICKET_IN_PROCESS_SQL } from "../do/gerai-vault/tickets"
 import { HOLD_WHERE, UNPAID_WHERE } from "../do/gerai-vault/listing"
 
@@ -34,7 +34,7 @@ export interface OwnerDashboard {
   couriers: Array<{ courier: string; shipments: number; delivered: number; rts: number; estimated_margin_idr: number }>
   topSenders: Array<{ id: string; name: string; reseller: boolean; shipments: number }>
   sources: Array<{ channel: string; shipments: number }>
-  actions: { unpaid: number; unpaidHold: number; stuck: number; stuck2to4: number; stuck5plus: number; failed: number; variance: number; readyForPickup: number; ticketsReplied: number; claimsOpen: number }
+  actions: { unpaid: number; unpaidHold: number; stuck: number; stuck2to4: number; stuck5plus: number; failed: number; deliveryFailed: number; claimable: number; variance: number; readyForPickup: number; ticketsReplied: number; claimsOpen: number }
 }
 
 const n = (v: unknown) => (typeof v === "number" ? v : 0)
@@ -149,7 +149,7 @@ export function actionsOf(sql: SqlStorage, now: number): OwnerDashboard["actions
   const r = sql
     .exec<{ unpaid: number; hold: number; failed: number; ready: number }>(
       `SELECT SUM(${UNPAID_WHERE}) AS unpaid, SUM(${HOLD_WHERE}) AS hold,
-              SUM(dispatch_state = 'failed') AS failed,
+              SUM(${NEEDS_ACTION_WHERE}) AS failed,
               SUM(dispatch_state = 'issued' AND status = 'ready_for_pickup') AS ready
        FROM shipments s`,
     )
@@ -158,6 +158,7 @@ export function actionsOf(sql: SqlStorage, now: number): OwnerDashboard["actions
   const variance = n(sql.exec<{ c: number }>("SELECT COUNT(*) AS c FROM finance_discrepancies WHERE resolved_at IS NULL").one().c)
   // Same predicates as the Kendala buckets (a count opens the list it counts) and the Tiket tabs.
   const age = stuckAgeCounts(sql, now)
+  const claims = claimWork(sql, now)
   const t = sql.exec<{ r: number | null; k: number | null }>(`SELECT SUM(status = 'Replied') AS r, SUM(type IN ('rts','damaged') AND ${TICKET_IN_PROCESS_SQL}) AS k FROM mengantar_tickets`).one()
   return {
     unpaid: n(r.unpaid),
@@ -166,6 +167,8 @@ export function actionsOf(sql: SqlStorage, now: number): OwnerDashboard["actions
     stuck2to4: age["2-4"],
     stuck5plus: age["5+"],
     failed: n(r.failed),
+    deliveryFailed: claims.deliveryFailed,
+    claimable: claims.claimable,
     variance,
     readyForPickup: n(r.ready),
     ticketsReplied: n(t.r),
@@ -176,7 +179,7 @@ export function actionsOf(sql: SqlStorage, now: number): OwnerDashboard["actions
 export interface CounterHome {
   shift: { id: string; opened_at: number } | null
   today: { shipments: number; unpaid: number }
-  actions: { unpaid: number; unpaidHold: number; failed: number; readyForPickup: number; ticketsReplied: number }
+  actions: { unpaid: number; unpaidHold: number; failed: number; deliveryFailed: number; claimable: number; readyForPickup: number; ticketsReplied: number }
   drafts: Array<{ slug: string; recipient: string | null; created_at: number }>
 }
 
@@ -189,7 +192,7 @@ export function counterHome(sql: SqlStorage, userId: string, today: Period, now:
     .exec<{ slug: string; recipient_contact_id: string | null; created_at: number }>("SELECT slug, recipient_contact_id, created_at FROM shipments WHERE dispatch_state = 'draft' AND created_at >= ? ORDER BY created_at DESC LIMIT 5", now - 2 * 86_400_000)
     .toArray()
     .map((d) => ({ slug: d.slug, created_at: d.created_at, recipient: d.recipient_contact_id ? (sql.exec<{ name: string }>("SELECT name FROM recipient_contacts WHERE id = ?", d.recipient_contact_id).toArray()[0]?.name ?? null) : null }))
-  return { shift, today: { shipments: n(t.c), unpaid: n(t.u) }, actions: { unpaid: a.unpaid, unpaidHold: a.unpaidHold, failed: a.failed, readyForPickup: a.readyForPickup, ticketsReplied: a.ticketsReplied }, drafts }
+  return { shift, today: { shipments: n(t.c), unpaid: n(t.u) }, actions: { unpaid: a.unpaid, unpaidHold: a.unpaidHold, failed: a.failed, deliveryFailed: a.deliveryFailed, claimable: a.claimable, readyForPickup: a.readyForPickup, ticketsReplied: a.ticketsReplied }, drafts }
 }
 
 /** Absolute per-WIB-day counters pushed to D1 `tenant_daily_stats` through the outbox (Super Admin, no PII). */
