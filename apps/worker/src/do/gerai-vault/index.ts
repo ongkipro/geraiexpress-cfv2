@@ -18,7 +18,7 @@ import { CAP_REACHED, releaseApiSpend, reserveApiSpend, spendAmount, type ApiSpe
 import { deliveryProofs, existingTicketOf, MengantarError, pickupVolume, posCodRefusal, type Courier, type CourierRate, type DeliveryProof, type OrderItem, type Ticket, type TicketType } from "@gx/mengantar-sdk"
 import { emit, redactString } from "@gx/telemetry"
 import { raiseWaiting, safeLink, settleWaiting, type NotificationItem, type NotificationKind } from "../../notifications"
-import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, updateRecipient, updateSender, usableSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
+import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createRecipient, createSender, markWaVerified, readRecipient, readSender, recipientOfShipment, recordCodOutcome, searchRecipients, searchSenders, senderOfShipment, senderCounts, unarchiveContact, updateRecipient, updateSender, usableSender, type ContactError, type ContactHistorySummary, type ContactShipmentRow, type RecipientInput, type RecipientRow, type SenderInput, type SenderRow } from "./contacts"
 import { contactPhone, eraseContact, moveRisk, publishRisk, type ContactKind, type PhoneKey } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
 import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
@@ -995,6 +995,18 @@ export class GeraiVaultDO extends DurableObject<Env> {
   /** The D1 `recipient_risk_index` key of a stored `08…` phone. */
   private phoneKey(phone: string): Promise<string> {
     return phoneHmac(this.env.AUTH_SESSION_PEPPER, `62${phone.slice(1)}`)
+  }
+
+  /** `Pulihkan` (spec 05 §5.1): owner only; brings an archived contact back; a repeat answers `already`. */
+  async unarchiveContact(tenantId: string, kind: ContactKind, id: string, actorId: string, now: number = Date.now()): Promise<{ ok: true; value: { already: boolean } } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const r = this.ctx.storage.transactionSync(() => {
+      const out = unarchiveContact(this.ctx.storage.sql, kind, id, now)
+      if (out.ok && !out.already) this.audit(tenantId, now, "user", actorId, "contact.unarchive", { id, contact: kind })
+      return out
+    })
+    return r.ok ? { ok: true, value: { already: r.already } } : r
   }
 
   /** `Hapus Data Pribadi` (IAM-11, spec 05 §5): owner only, irreversible; a repeat answers `already`. */

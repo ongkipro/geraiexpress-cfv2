@@ -1526,6 +1526,13 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (!r.ok) return vaultErr(r)
     return ok({ erased: true, already: r.value.already })
   }
+  /** `Pulihkan`: undoes `Arsipkan`; refused for an erased contact and for a phone an active contact already has. */
+  const unarchive = async (c: AppCtx, kind: "sender" | "recipient") => {
+    const m = c.get("membership")!
+    const r = await vaultFor(c.env, m.tenantId).unarchiveContact(m.tenantId, kind, c.req.param("id") ?? "", c.get("session").user.id)
+    if (!r.ok) return vaultErr(r)
+    return ok({ unarchived: true, already: r.value.already })
+  }
   /** `jenis=arsip`: the owner's list of archived contacts; for a Kasir it is the normal list. */
   const archivedOf = (c: AppCtx) => c.req.query("jenis") === "arsip" && c.get("membership")!.role === "gerai_admin"
   const filterOf = (x: string | undefined) => (x === "walk_in" || x === "reseller_dropship" ? x : "all")
@@ -1544,6 +1551,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/contacts/senders/:id", "app_member", "role", async (c) => contacts(c, { op: "update_sender", id: c.req.param("id") ?? "", input: (await body(c)) as SenderInput }))
   r("POST", "/contacts/senders/:id/verify-wa", "app_member", "role", (c) => contacts(c, { op: "verify_wa", id: c.req.param("id") ?? "" }))
   r("POST", "/contacts/senders/:id/archive", "app_owner", "role", (c) => contacts(c, { op: "archive", contact: "sender", id: c.req.param("id") ?? "" }))
+  r("POST", "/contacts/senders/:id/unarchive", "app_owner", "role", (c) => unarchive(c, "sender"))
   r("POST", "/contacts/senders/:id/erase", "app_owner", "role", (c) => erase(c, "sender"))
   r("GET", "/contacts/recipients", "app_member", "role", (c) => contacts(c, { op: "list_recipients", q: (c.req.query("q") ?? "").slice(0, 60), archived: archivedOf(c), page: pageParam(c), limit: limitParam(c, c.req.query("page") ? 20 : 50) }))
   r("GET", "/contacts/recipients/:id", "app_member", "role", (c) => contacts(c, { op: "get_recipient", id: c.req.param("id") ?? "" }))
@@ -1551,6 +1559,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/contacts/recipients", "app_member", "role", async (c) => contacts(c, { op: "create_recipient", input: (await body(c)) as RecipientInput }, 201))
   r("POST", "/contacts/recipients/:id", "app_member", "role", async (c) => contacts(c, { op: "update_recipient", id: c.req.param("id") ?? "", input: (await body(c)) as RecipientInput }))
   r("POST", "/contacts/recipients/:id/archive", "app_owner", "role", (c) => contacts(c, { op: "archive", contact: "recipient", id: c.req.param("id") ?? "" }))
+  r("POST", "/contacts/recipients/:id/unarchive", "app_owner", "role", (c) => unarchive(c, "recipient"))
   r("POST", "/contacts/recipients/:id/erase", "app_owner", "role", (c) => erase(c, "recipient"))
   r("GET", "/contacts/risk-badge", "app_member", "role", (c) => contacts(c, { op: "badge", phone: c.req.query("phone") ?? "" }))
   // A new parcel for a recipient who already has an INV from the last 24 hours: the counter shows it, nothing is blocked.

@@ -300,6 +300,35 @@ function ContactHistorySection({
   )
 }
 
+/** `Pulihkan`: undoes `Arsipkan`, owner only. It loses nothing, so it asks no confirmation; a refusal says why right here. */
+function UnarchivePanel({ kind, id, onDone }: { kind: "senders" | "recipients"; id: string; onDone: () => void }) {
+  const [pending, setPending] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  async function unarchive() {
+    if (pending) return
+    setPending(true)
+    setError(null)
+    try {
+      await api(`/contacts/${kind}/${id}/unarchive`, { body: {} })
+      onDone()
+    } catch (err) {
+      setError(err instanceof ApiError ? err.body.message : "Kontak belum dipulihkan. Periksa koneksi, lalu coba lagi.")
+    } finally {
+      setPending(false)
+    }
+  }
+  return (
+    <Panel className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-1 text-sm">
+        <p className="font-semibold text-slate-950">Kontak ini diarsipkan</p>
+        <p className="text-muted-foreground">Pulihkan agar kontak ini muncul lagi di daftar {kind === "senders" ? "pengirim" : "penerima"}.</p>
+        {error ? <p role="alert" className="font-medium text-danger">{error}</p> : null}
+      </div>
+      <Button variant="outline" className="shrink-0" disabled={pending} onClick={() => void unarchive()}>{pending ? "Memulihkan…" : "Pulihkan"}</Button>
+    </Panel>
+  )
+}
+
 export function PengirimDetailPage() {
   const backToList = useBackToList()
   const { id } = useParams({ strict: false }) as { id: string }
@@ -420,6 +449,8 @@ export function PengirimDetailPage() {
           </AnchorButton>
         ) : null}
       </Panel>
+
+      {owner && sender.is_archived === 1 && !erased ? <UnarchivePanel kind="senders" id={sender.id} onDone={() => load(page)} /> : null}
 
       <ContactHistorySection
         kind="sender"
@@ -571,6 +602,8 @@ export function PenerimaDetailPage() {
           </AnchorButton>
         ) : null}
       </Panel>
+
+      {owner && recipient.is_archived === 1 && !erased ? <UnarchivePanel kind="recipients" id={recipient.id} onDone={() => load(page)} /> : null}
 
       <ContactHistorySection
         kind="recipient"

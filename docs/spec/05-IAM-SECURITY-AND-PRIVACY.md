@@ -15,6 +15,7 @@ This contract enforces role permissions, Cloudflare Worker cryptography, Indones
 | Open/close own cash shift | – | ✓ | ✓ (all shifts in outlet) | Read summary |
 | Scan pickup manifests & process `Meja Retur` | – | ✓ | ✓ | Read summary |
 | View net discounted cost, margin/spread, & Mengantar balance | **✗** | **✗ (Stripped in API)** | **✓** | **✓** |
+| Archive a contact and bring it back (`Arsipkan`, `Pulihkan`, §5.1) | **✗** | **✗** | **✓** | **✗** |
 | Erase the personal data of an archived contact (`Hapus Data Pribadi`, §5) | **✗** | **✗** | **✓** | **✗** |
 | Manage active couriers, mini-site, packing prices, staff, API/MCP keys | **✗** | **✗** | **✓** | – |
 | Create an API/MCP key (revoking needs no password) | **✗** | **✗** | **✓ (current password, one budget of 5 tries per 15 min with the other password checks)** | **✗** |
@@ -107,3 +108,10 @@ Builds fail closed if:
 3. **What stays.** Shipments keep the party data frozen at issue, and so do Paket Massal rows and `Kirim dari Rumah` pre-bookings; the confirmation says that old shipments keep theirs. Mengantar's own records, such as a saved dropshipper, are not touched.
 4. **Audit.** One `contact.erase` row with the contact id and kind, never the old values.
 5. **Backups.** Copies made before the erase still hold the old values until they age out. The nightly job deletes a gerai's daily export after 35 days, but only after a new export succeeds, and the second bucket relies on a rule set by hand, so the screen promises no number of days. A restore to a moment before the erase erases the contact again when the gerai is repaired.
+
+### 5.1 Archiving and bringing back a contact (`Arsipkan`, `Pulihkan`)
+
+`POST /api/app/contacts/{senders,recipients}/:id/archive` and `.../unarchive`, `app_owner` only; no API key or MCP tool has them, so the Partner OpenAPI document lists neither. `Pulihkan` is on the detail page of an archived contact.
+
+- An archived contact leaves the lists and searches; its shipments and COD counts stay. `unarchive` only takes the archive mark off, writes one `contact.unarchive` audit row (contact id and kind) and answers `already: true` without a row when the contact is active.
+- Refused with `409` and a reason in Indonesian: an erased contact (`CONTACT_ERASED`), and a phone that an active contact of the same list already has (`PHONE_IN_USE`), also for a reseller with several shops or a recipient with several addresses: the owner uses or archives the active one first. An unknown id, also one of another gerai, is `404`.
