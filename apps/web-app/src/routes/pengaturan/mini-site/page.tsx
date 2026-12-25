@@ -16,7 +16,9 @@ import { CalloutAlert, ChoiceGroup, CopyField, SectionCard, StatusBadge, type St
 
 // Pengaturan › Mini-Site (visual 08 §2.3) with `Domain Sendiri` (spec 11 §5–6): DNS record to add, steps,
 // `Periksa Lagi`, and the remedy for the current state. Cloudflare work happens server-side; this page only shows it.
-type Records = { ownership: { name: string; value: string } | null; ssl: Array<{ txt_name: string | null; txt_value: string | null; http_url: string | null }> }
+type OwnerProof = { name: string; value: string; reason: "held" | "dns"; verified_at: number | null }
+type Records = { ownership: { name: string; value: string } | null; ssl: Array<{ txt_name: string | null; txt_value: string | null; http_url: string | null }>; owner_proof?: OwnerProof }
+type DnsRow = { type: string; name: string; value: string; why?: string }
 type Domain = { hostname: string; role: "primary" | "redirect"; state: string; branch: string | null; sslMethod: "http" | "txt" | null; cfStatus: string | null; sslStatus: string | null; records: Records | null; remedy: { code: string; text: string } | null; releaseAt: number | null; lastCheckedAt: number | null; activatedAt: number | null }
 type View = { pro: boolean; platformHost: string; cnameTarget: string; primaryHost: string; domains: Domain[] }
 
@@ -26,6 +28,10 @@ const STATE: Record<string, { label: string }> = {
   failed: { label: "Gagal" },
   moved: { label: "DNS berubah" },
   suspended: { label: "Dibekukan" },
+}
+const PROOF_WHY: Record<OwnerProof["reason"], string> = {
+  held: "Bukti domain ini milik Anda. Diminta karena nama ini pernah dipakai gerai lain.",
+  dns: "Bukti domain ini milik Anda. Diminta karena DNS domain ini sudah terpasang sebelum didaftarkan di sini.",
 }
 const when = (ms: number | null) => (ms ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(ms) : "Belum")
 const day = (ms: number) => new Intl.DateTimeFormat("id-ID", { dateStyle: "long", timeZone: "Asia/Jakarta" }).format(ms)
@@ -51,7 +57,7 @@ function Copy({ text }: { text: string }) {
   )
 }
 
-function DnsTable({ rows }: { rows: Array<{ type: string; name: string; value: string }> }) {
+function DnsTable({ rows }: { rows: DnsRow[] }) {
   return (
     <>
       <dl className="flex flex-col divide-y divide-slate-100 rounded-lg border border-slate-200 text-sm sm:hidden">
@@ -60,6 +66,7 @@ function DnsTable({ rows }: { rows: Array<{ type: string; name: string; value: s
             <dt><span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-700">{r.type}</span></dt>
             <dd className="flex items-center gap-1"><span className="w-10 shrink-0 text-xs text-muted-foreground">Nama</span><code className="min-w-0 flex-1 font-mono text-xs break-all">{r.name}</code><Copy text={r.name} /></dd>
             <dd className="flex items-center gap-1"><span className="w-10 shrink-0 text-xs text-muted-foreground">Isi</span><code className="min-w-0 flex-1 font-mono text-xs break-all">{r.value}</code><Copy text={r.value} /></dd>
+            {r.why ? <dd className="text-xs text-muted-foreground">{r.why}</dd> : null}
           </div>
         ))}
       </dl>
@@ -79,7 +86,7 @@ function DnsTable({ rows }: { rows: Array<{ type: string; name: string; value: s
               <TableRow key={`${r.type}${r.name}`} className="align-top hover:bg-transparent">
                 <TableCell><span className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-xs font-semibold text-slate-700">{r.type}</span></TableCell>
                 <TableCell className="whitespace-normal"><span className="flex items-start gap-1"><code className="min-w-0 flex-1 pt-1.5 font-mono text-xs break-all">{r.name}</code><Copy text={r.name} /></span></TableCell>
-                <TableCell className="whitespace-normal" colSpan={2}><span className="flex items-start gap-1"><code className="min-w-0 flex-1 pt-1.5 font-mono text-xs break-all">{r.value}</code><Copy text={r.value} /></span></TableCell>
+                <TableCell className="whitespace-normal" colSpan={2}><span className="flex items-start gap-1"><code className="min-w-0 flex-1 pt-1.5 font-mono text-xs break-all">{r.value}</code><Copy text={r.value} /></span>{r.why ? <span className="mt-1 block text-xs text-muted-foreground">{r.why}</span> : null}</TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -216,7 +223,7 @@ function DomainStatus({ v, pending, tone, onCheck, onRemove }: { v: View; pendin
   const [typed, setTyped] = useState("")
   const primary = v.domains.find((d) => d.role === "primary") ?? v.domains[0]!
   const root = primary.branch === "subdomain" ? primary.hostname.split(".").slice(1).join(".") : primary.hostname.replace(/^www\./, "")
-  const dns: Array<{ type: string; name: string; value: string }> = []
+  const dns: DnsRow[] = []
   for (const d of v.domains) {
     dns.push({ type: "CNAME", name: label(d.hostname, root), value: v.cnameTarget })
     if (d.state !== "active") {
@@ -224,6 +231,9 @@ function DomainStatus({ v, pending, tone, onCheck, onRemove }: { v: View; pendin
       if (d.sslMethod === "txt") for (const r of d.records?.ssl ?? []) if (r.txt_name && r.txt_value) dns.push({ type: "TXT", name: r.txt_name, value: r.txt_value })
     }
   }
+  // One proof stands for root + www. Gone once it was found.
+  const proof = v.domains.map((d) => d.records?.owner_proof).find((p) => p && p.verified_at === null)
+  if (proof) dns.splice(1, 0, { type: "TXT", name: proof.name, value: proof.value, why: PROOF_WHY[proof.reason] })
   const allActive = v.domains.every((d) => d.state === "active")
   const www = primary.state === "active" ? v.domains.find((d) => d.role === "redirect" && d.releaseAt) : undefined
   const remedy = v.domains.map((d) => d.remedy).find(Boolean) ?? null

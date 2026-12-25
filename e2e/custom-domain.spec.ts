@@ -78,3 +78,33 @@ test("Domain Sendiri: domain utama aktif, www belum: tanggal lepas, catatan form
   await expect(forms).toBeVisible()
   await expect(note).toHaveCount(0)
 })
+
+// Independent review 2026-12-25, F1: a name another gerai held needs a TXT proof. The page says which record and why.
+test("Domain Sendiri: nama bekas gerai lain meminta bukti TXT di tabel record", async ({ page, context, browser, request }, info) => {
+  const h = { origin: APP, "content-type": "application/json" }
+  const seq = `${Date.now().toString(36)}${info.project.name.replace(/[^a-z0-9]/g, "")}`.slice(0, 20)
+  const gerai = async (api: typeof context.request, slug: string) => {
+    const email = uniqueEmail("e2e-bukti")
+    const { otpId } = ((await (await api.post(`${APP}/api/app/auth/signup/request`, { headers: h, data: { email, turnstileToken: "ok" } })).json()) as { data: { otpId: string } }).data
+    const { ticket } = ((await (await api.post(`${APP}/api/app/auth/signup/verify`, { headers: h, data: { otpId, code: (await lastMail(request, email, "signup_otp")).code } })).json()) as { data: { ticket: string } }).data
+    await api.post(`${APP}/api/app/auth/signup/complete`, { headers: h, data: { ticket, name: "Bu Bukti", password: "domain-e2e-kuat-1" } })
+    expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug, name: "Gerai Bukti", connect: true, pro: true } })).status()).toBe(201)
+  }
+  const domain = `kirim.${seq}.id`
+  const before = await browser.newContext()
+  await gerai(before.request, `x${seq}`)
+  expect((await before.request.post(`${APP}/api/app/custom-domain`, { headers: h, data: { hostname: domain } })).status()).toBe(201)
+  expect((await before.request.post(`${APP}/api/app/custom-domain/remove`, { headers: h, data: { confirm: domain } })).status()).toBe(200)
+  await before.close()
+
+  await gerai(context.request, `y${seq}`)
+  await page.goto(`${APP}/pengaturan/mini-site`)
+  await page.getByLabel("Domain").fill(domain)
+  await page.getByRole("button", { name: "Tambah Domain" }).click()
+  await expect(page.locator("code:visible", { hasText: `_geraiexpress.${domain}` })).toBeVisible()
+  await expect(page.locator("code:visible", { hasText: "geraiexpress-verify=" })).toBeVisible()
+  await expect(page.getByText("Bukti domain ini milik Anda. Diminta karena nama ini pernah dipakai gerai lain.").filter({ visible: true })).toBeVisible()
+  await expect(page.getByText("Pasang semua record di tabel, termasuk TXT _geraiexpress sebagai bukti domain ini milik Anda, lalu tekan Periksa Lagi.")).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+  await page.screenshot({ path: info.outputPath("bukti.png"), fullPage: true })
+})

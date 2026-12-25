@@ -76,9 +76,24 @@ tenant; `tenants.routing_version` increments on any change.
 | 2 | Worker | `POST /zones/{geraimitra.com}/custom_hostnames` with `ssl: { method: "http", type: "dv", settings: { min_tls_version: "1.2" } }`; GET again after a short delay for `ownership_verification` and `ssl.validation_records`. Create **before** the owner saves a proxied CNAME (O2O Error 1014). |
 | 3 | Owner | Adds the DNS record shown in the app (§6). |
 | 4 | Worker (Cron every 10 min + `Periksa Lagi` button) | `GET` status; the button sends `PATCH` with the same `ssl` method to restart validation. |
-| 5 | Worker | When `status = active` **and** `ssl.status = active`, the Worker requests `https://<host>/.well-known/geraiexpress-probe/<random nonce>` and compares the response with its own `HMAC(probe_secret, host ":" nonce)`; only a match proves the host reaches this deployment, then it sets `state = active` and bumps `routing_version`. Every other path on a pending host stays a neutral 404 (lifecycle test). |
+| 5 | Worker | When `status = active` **and** `ssl.status = active`, the Worker requests `https://<host>/.well-known/geraiexpress-probe/<random nonce>` and compares the response with its own `HMAC(probe_secret, host ":" nonce)`; only a match proves the host reaches this deployment, then it sets `state = active` and bumps `routing_version`. Every other path on a pending host stays a neutral 404 (lifecycle test). While an ownership proof is owed (below) the host is not probed and stays `pending`. |
 | 6 | Worker | Canonical URLs, QR posters and receipts switch to the custom host only after step 5. A failed probe keeps `<slug>.geraimitra.com` primary. |
 | 7 | Worker (daily reaper) | Delete hostnames `pending`/`failed`/`moved` for 7 days (by `state_changed_at`), `moved` and already gone at Cloudflare (`cf_status = 'deleted'`, set without restarting the 7 days), or of a gerai suspended for at least 30 days: `DELETE` the custom hostname (stops billing), set `purged`. A stale primary or a suspended gerai takes root and `www` together; a stale `www` redirect goes alone and the root stays. Never rely on Cloudflare's own deletion. |
+
+**Ownership proof.** Every gerai has the same CNAME target, so a host that reaches this deployment does not show *which*
+gerai its owner chose. The request therefore asks for a TXT record in two cases only: another gerai held the name last, or
+the name already resolves to Cloudflare addresses at the request (a CNAME to `cname.geraimitra.com` ends there; one
+behind CNAME flattening or the owner's own Cloudflare proxy cannot be told apart, so it counts too). A lookup that fails
+counts as "already here". Everybody else adds the CNAME and nothing more.
+
+- Record: `_geraiexpress.<primary host>` TXT `geraiexpress-verify=<HMAC(probe_secret, "owner-proof:" tenant ":" primary host)>`;
+  one record covers root + `www`. Stored in `dns_records_json.owner_proof` with the reason and `verified_at`; found once is
+  enough. A proof still owed survives removing the domain and adding it again.
+- Read over `https://cloudflare-dns.com/dns-query` (JSON API) on every poll and `Periksa Lagi`; a failed read means not
+  found yet. The page shows the record, with the reason, in the DNS table (remedy `owner_txt`).
+
+Every write after a Cloudflare call is bound to the registration that was read (host, gerai, `created_at`, Cloudflare id):
+a name purged and registered again meanwhile is never touched by the older answer.
 
 The owner is told in the app (vault notification with a fixed id per event, link `/pengaturan/mini-site`): when an
 active host becomes `moved`, with the last day to restore the DNS (`releaseAt`, the reaper run that would release it),
