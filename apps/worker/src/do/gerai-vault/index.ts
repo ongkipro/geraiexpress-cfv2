@@ -22,7 +22,7 @@ import { archiveContact, badgeForPhone, badgeOf, contactShipmentHistory, createR
 import { contactPhone, eraseContact, moveRisk, publishRisk, type ContactKind, type PhoneKey } from "./contacts/erase"
 import { phoneHmac } from "../../admin/monitor"
 import { dispatchKey, ensureDraft, isClosedDestination, latestQuote, movedOrigin, orderPayload, outcomeOf, providerReason, QUOTE_EXPIRED, readyToDispatch, recordOutcome, REFUSED_ORDER_OPEN, refusalText, rejectedMessage, rejectionCopy, recentInvs, recentInvsOfBatch, setParties, type DispatchError, type OrderOutcome, type PickupRef, type QuoteRow } from "./dispatch"
-import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type AccessCode, type CauseFields, type PayRead } from "./dispatch/cause"
+import { ACCESS_COPY, acceptBatchPay, causeFields, halfPaidBatch, isAccessCode, lastRunHalfPaid, noResi, openPays, PAY_FAILED_COPY, payAttempt, payRead, payVerdict, unresolvedBatchPay, UNKNOWN_COPY, waitingForResi, type AccessCode, type CauseFields, type PayRead } from "./dispatch/cause"
 import { markPaid, payableWhere, receiptsFor, voidPayment, type PaymentError, type Receipt } from "./payment"
 import { closeShift, openShift, openShiftOf, senderPayout, shiftTotals, voidSenderPayout, type ShiftError, type ShiftRow, type ShiftTotals } from "./shift"
 import { canonicalEta, displayStatus, packingNameOf, pairDisplay, paidState, parseCheckout, readDisplay, revokeForShift, setDisplayState, unpairDisplay, type DisplayError, type DisplayRead, type DisplayResolved, type DisplayState } from "./customer-display"
@@ -4043,8 +4043,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     // A parcel that looks already issued or listed twice: only a mark for the operator, never a block.
     const recent = recentInvsOfBatch(sql, batchId, batch.sender_contact_id, now)
     const repeated = repeatedRows(rows)
+    const pays = rows.some((r) => r.dispatch_state === "provider_unpaid_hold") ? openPays(sql) : []
     const marked = rows.map((r) => {
-      const why = r.shipment_slug ? causeFields(sql, r.shipment_slug) : { cause: null, cause_message: null }
+      const why = r.shipment_slug ? causeFields(sql, r.shipment_slug, pays) : { cause: null, cause_message: null }
       // What this system refused before sending left the INV a draft: its reason is stored on the row only. On a row
       // still in the queue it is the refused account that stopped the run.
       if (why.cause === "not_issued" && r.dispatch_error) {

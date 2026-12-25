@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { isPickupTimeRefusal, refusalText, rejectionCopy } from "../../src/do/gerai-vault/dispatch"
 import { noResi } from "../../src/do/gerai-vault/dispatch/cause"
+import { checkBatch } from "../../src/bulk/service"
 import { ownerOnlyKeysIn } from "../../src/dto/projection"
 import { hostCache } from "../../src/host/lookup"
 import { mockCreated, mockFaults, mockSeller, resetMock } from "../../src/mengantar/mock"
@@ -85,6 +86,53 @@ describe("noResi: one rule from recorded evidence", () => {
     expect(seen.codes).toEqual({ COURIER_REFUSED: "courier", KEY_REJECTED: "access", ACCESS_BLOCKED: "access", DESTINATION_CLOSED: "route", AREA_RESTRICTED: "route", WEIGHT_LIMIT: "limit", COD_BELOW_MIN: "cod_rule", COD_ABOVE_MAX: "cod_rule", POS_COD_NOT_ELIGIBLE: "cod_rule", PHONE_INVALID: "address_data", PICKUP_TIME_REJECTED: "pickup", PICKUP_DAY_CLOSED: "pickup", PICKUP_ADDRESS_REJECTED: "pickup", PICKUP_RETURN_ADDRESS: "pickup", PROVIDER_BUSY: "busy", ORDER_REJECTED: "unrecognized" })
     expect(seen.stored).toBe("Mengantar menolak kiriman: teks tersimpan.")
     expect(seen.ip).toBe("Akses sistem ke Mengantar sedang diblokir, bukan karena saldo. Hubungi admin GeraiExpress.")
+  })
+
+  it("Paket Massal names the same causes for a mixed batch, and reads the payment attempts once, not once per held row", { timeout: 30_000 }, async () => {
+    const t = await checkoutGerai("sebabmassal")
+    const HELD = "provider_unpaid_hold"
+    // [state, Mengantar batch, COD, expected cause]; rows 2, 4 and 9 share the batch of the row above them.
+    const rows: Array<[state: string, batch: string | null, cod: string, cause: string | null]> = [
+      [HELD, "b1", "none", "balance"], [HELD, "b1", "none", "balance"], [HELD, "b2", "none", "unknown"], [HELD, "b2", "none", "unknown"], [HELD, "b3", "none", "awb_pending"],
+      [HELD, "b4", "none", "unknown"], [HELD, "b5", "dfod", "unknown"], [HELD, "b6", "none", "unknown"], [HELD, "b6", "none", "unknown"], [HELD, "b7", "none", "balance"],
+      [HELD, null, "none", "balance"], ["failed", null, "none", "route"], ["issued", "b8", "none", null], ["draft", null, "none", "not_issued"],
+      ...Array.from({ length: 26 }, (_, i): [string, string, string, string] => [HELD, `c${i}`, "none", "balance"]),
+    ]
+    const csv = ["Nama Penerima,No HP,Alamat,Kecamatan/Kota,Kode Pos,Isi Paket,Berat (gram),Panjang,Lebar,Tinggi,COD (Rp),Nilai Barang (Rp),Catatan", ...rows.map((_, i) => `Penerima ${i + 1},0813${10000000 + i},Jl. Mawar No. ${i + 1},Tebet Barat,12810,Baju,1000,,,,,,`)].join("\r\n")
+    const id = ((await (await post("/bulk", t.cookie, { senderId: t.sender, csv, fileName: "campur.csv", serviceCode: "JT", codFeeMode: "none" })).json()) as { data: { id: string } }).data.id
+    for (let i = 0; i < 8 && (await checkBatch(env, t.tenantId, id)).more; i++);
+    expect(await t.vault.bulkMaterialize(t.tenantId, id, t.userId, true)).toMatchObject({ ok: true, value: { created: rows.length } })
+    const { view, reads } = await runInDurableObject(t.vault, async (o: GeraiVaultDO, s) => {
+      const q = s.storage.sql
+      const slugs = q.exec<{ s: string }>("SELECT shipment_slug AS s FROM bulk_import_rows WHERE batch_id = ? ORDER BY row_no", id).toArray().map((r) => r.s)
+      rows.forEach(([state, batch, cod], i) => q.exec("UPDATE shipments SET dispatch_state = ?, mengantar_batch_object_id = ?, cod_fee_mode = ?, awb_number = ?, dispatch_error = 'teks tersimpan' WHERE slug = ?", state, batch, cod, state === "issued" ? "JT0000000001" : null, slugs[i]!))
+      const journal = (key: string, slug: string, op: string, state: string, request: object | null, result: object | null, error: string | null = null) =>
+        q.exec("INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, result_json, error, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1)", key, slug, op, state, request && JSON.stringify(request), result && JSON.stringify(result), error)
+      journal("p2", slugs[2]!, "pay_unpaid", "in_flight", { batch_id: "b2" }, null)
+      journal("p3", slugs[4]!, "pay_unpaid", "unknown", { batch_id: "b3" }, { accepted: true })
+      journal("p4", slugs[5]!, "pay_unpaid", "unknown", { batch_id: "b4", partial: 1 }, { accepted: true })
+      journal("p6", slugs[8]!, "pay_unpaid", "unknown", null, null) // found through its INV only
+      journal("p7", slugs[9]!, "pay_unpaid", "failed", { batch_id: "b7" }, null) // closed: says nothing
+      journal("c1", slugs[11]!, "create_order", "failed", null, null, "AREA_RESTRICTED: HTTP_400 x")
+      const exec = q.exec.bind(q)
+      const cursors: Array<{ sql: string; c: SqlStorageCursor<Record<string, SqlStorageValue>> }> = []
+      q.exec = ((sql: string, ...a: unknown[]) => {
+        const c = exec(sql, ...a)
+        cursors.push({ sql, c })
+        return c
+      }) as typeof q.exec
+      try {
+        const view = await o.bulkView(t.tenantId, id)
+        return { view, reads: { queries: cursors.length, rows: cursors.reduce((a, x) => a + x.c.rowsRead, 0), attempts: cursors.filter((x) => x.sql.includes("'pay_unpaid'")).length } }
+      } finally {
+        q.exec = exec
+      }
+    })
+    if (!view.ok || !view.value) throw new Error("no view")
+    expect(view.value.rows.map((r) => r.cause)).toEqual(rows.map((r) => r[3]))
+    expect(view.value.rows[11]!.cause_message).toBe("teks tersimpan")
+    expect(view.value.summary).toEqual({ issued: 1, waiting_balance: 30, rejected: 0, unknown: 7, not_sent: 2, cancelled: 0 })
+    expect(reads.attempts).toBe(1)
   })
 
   it("reads the documented refusal texts in both languages from message, errors and errorsFront", () => {
