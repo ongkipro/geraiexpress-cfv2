@@ -4,6 +4,7 @@ import type { Hono } from "hono"
 import { register } from "../../api/registry"
 import { ownerGuard, type OwnerCtx } from "../../api/owner"
 import { platformHealth } from "../audit"
+import { recentAlerts } from "../audit/alerts"
 import { ok } from "../../http/envelope"
 import { directoryCounts } from "../gerai/directory"
 import { DEMO_TENANT_ID } from "../../demo/constants"
@@ -19,20 +20,19 @@ export function registerOverview(app: Hono<any>): void {
     const now = Date.now()
     const today = wibDayStart(now)
     const from = today - 13 * DAY
-    // The demo gerai's sample parcels are in no figure (?3 / ?2).
+    // The demo gerai's sample parcels are in no figure (?2).
     const [kpi, trend, alerts, health, gerai] = await Promise.all([
       ctx.env.DB.prepare(
-        `SELECT (SELECT COUNT(*) FROM shipment_index WHERE created_at >= ?1 AND tenant_id != ?3) AS shipments_today,
+        `SELECT (SELECT COUNT(*) FROM shipment_index WHERE created_at >= ?1 AND tenant_id != ?2) AS shipments_today,
                 (SELECT COUNT(*) FROM tenant_applications WHERE state = 'submitted') AS pending_applications,
-                (SELECT COUNT(*) FROM tenant_schema_versions WHERE state = 'recovery') AS tenants_in_recovery,
-                (SELECT COUNT(*) FROM email_outbox WHERE state = 'failed' AND created_at >= ?2) AS email_failed_7d`,
+                (SELECT COUNT(*) FROM tenant_schema_versions WHERE state = 'recovery') AS tenants_in_recovery`,
       )
-        .bind(today, now - 7 * DAY, DEMO_TENANT_ID)
+        .bind(today, DEMO_TENANT_ID)
         .first<Record<string, number>>(),
       ctx.env.DB.prepare(`SELECT ((created_at + ${WIB}) / ${DAY}) * ${DAY} - ${WIB} AS day, COUNT(*) AS n FROM shipment_index WHERE created_at >= ?1 AND tenant_id != ?2 GROUP BY day ORDER BY day`)
         .bind(from, DEMO_TENANT_ID)
         .all<{ day: number; n: number }>(),
-      ctx.env.DB.prepare("SELECT alert_key, last_sent_at, count FROM alert_state WHERE last_sent_at >= ? AND alert_key NOT IN ('relay_down_since','backup_last_ok','media_copy_last_ok') ORDER BY last_sent_at DESC LIMIT 20").bind(now - 7 * DAY).all<{ alert_key: string; last_sent_at: number; count: number }>(),
+      recentAlerts(ctx.env.DB, now),
       // One verdict for the landing page, the topbar icon and `Sistem & Audit` (DEC-244).
       platformHealth(ctx.env, now),
       directoryCounts(ctx.env.DB, now),
@@ -41,10 +41,10 @@ export function registerOverview(app: Hono<any>): void {
     const series = Array.from({ length: 14 }, (_, i) => ({ day: from + i * DAY, shipments: byDay.get(from + i * DAY) ?? 0 }))
     return ok({
       // Each figure opens the list it counts: the Direktori filters, Tarif › Permintaan and Pengawasan.
-      kpi: { ...kpi, active_tenants: gerai.aktif, onboarding_stuck: gerai.tertunda, restricted: gerai.dibatasi, kyc_rejected: gerai.verifikasi_ditolak, discount_mismatch: health.discountWork, stuck_shipments: health.stuckShipments, health: health.overall.tone === "healthy" ? "ok" : "attention", partnerQuota: health.partnerQuota },
+      kpi: { ...kpi, active_tenants: gerai.aktif, onboarding_stuck: gerai.tertunda, restricted: gerai.dibatasi, kyc_rejected: gerai.verifikasi_ditolak, discount_mismatch: health.discountWork, email_failed_7d: health.emailLost, stuck_shipments: health.stuckShipments, health: health.overall.tone === "healthy" ? "ok" : "attention", partnerQuota: health.partnerQuota },
       series,
       volume: { mengirim: gerai.mengirim, sepi: gerai.sepi, belum_mulai: gerai.belum_mulai },
-      alerts: alerts.results,
+      alerts,
       signals: health.signals.filter((s) => s.state === "degraded").map(({ id, title, detail }) => ({ id, title, detail })),
       icon: health.icon,
     })

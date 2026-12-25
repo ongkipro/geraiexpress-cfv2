@@ -5,6 +5,7 @@ import { ActivityIcon, ArrowRightIcon, ChartColumnIcon, ChevronRightIcon, InboxI
 import { AdminBarChart } from "@shared/components/admin/bar-chart"
 import { EmptyState, ErrorState, LoadingState, MetricCard, MetricGrid, PageHeader, SectionCard, type StatusTone } from "@shared/components/admin/page"
 import { formatDate } from "../../components/page"
+import { alertTarget, alertText, type AlertGroup } from "../../lib/alerts"
 import { useApi } from "../../lib/use-api"
 import { ReloadButton } from "../../components/page"
 import { OWNER_OPS_KEY } from "../../lib/ops-status"
@@ -17,7 +18,8 @@ interface Overview {
   series: Array<{ day: number; shipments: number }>
   /** Active gerai by what they did in the last 7 WIB days; one approved less than a week ago is in none but `mengirim`. */
   volume: { mengirim: number; sepi: number; belum_mulai: number }
-  alerts: Array<{ alert_key: string; last_sent_at: number; count: number }>
+  /** Still firing first, then finished ones, then drills. */
+  alerts: AlertGroup[]
   /** Degraded platform signals, the same ones the topbar icon counts. */
   signals: Array<{ id: string; title: string; detail: string }>
   icon: OpsIcon
@@ -26,62 +28,17 @@ interface Overview {
 const nf = new Intl.NumberFormat("id-ID")
 const dayLabel = (ms: number | string) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", timeZone: "Asia/Jakarta" }).format(Number(ms))
 
-// Alert keys (OBSERVABILITY.md, ops/alert-drill.ts) → Indonesian operator wording; never show the raw identifier.
-const ALERT_TEXT: Record<string, string> = {
-  issue_reconciliation_rate: "Banyak penerbitan resi perlu dicek ulang",
-  issue_failed_streak: "Penerbitan resi gagal beruntun",
-  webhook_inbox_age: "Webhook Mengantar tertahan",
-  finance_sync_age: "Sinkron keuangan terlambat",
-  public_api_ip_not_allowed: "Mengantar menolak IP (API Publik)",
-  partner_api_ip_not_allowed: "Mengantar menolak IP (API Partner)",
-  partner_api_unauthorized: "Mengantar menolak kredensial Partner API",
-  partner_api_deactivated: "Akses Partner API Mengantar dinonaktifkan",
-  partner_api_redirect: "Host Partner API Mengantar berpindah",
-  partner_webhook_rejected: "Kabar status dari webhook partner ditolak",
-  seller_key_rejected: "API key gerai ditolak Mengantar",
-  seller_deactivated: "Akun seller gerai dinonaktifkan Mengantar",
-  public_api_auth_spike: "Lonjakan penolakan kunci API Mengantar",
-  public_api_issue_volume_spike: "Lonjakan penerbitan resi tidak wajar",
-  relay_down: "Relay Partner tidak terjangkau",
-  discount_overdue: "Diskon gerai belum diterapkan Mengantar",
-  discount_selisih: "Diskon gerai belum sesuai di Mengantar",
-  email_failure_rate: "Banyak email gagal terkirim",
-  email_bounce_rate: "Banyak email terpental",
-  login_code_guessing: "Banyak percobaan kode masuk yang salah",
-  hostname_quota: "Kuota domain sendiri hampir habis",
-  hostname_probe: "Domain sendiri gerai gagal diperiksa",
-  tenant_recovery: "Gerai dalam pemulihan data",
-  tenant_backup_failed: "Cadangan data gerai gagal",
-  tenant_backup_stale: "Cadangan harian terlambat",
-  media_copy_failed: "Salinan media dan ekspor gagal",
-  media_copy_stale: "Salinan media dan ekspor terlambat",
-  tenant_object_unreachable: "Data gerai tidak merespons",
-}
-
-/** `drill.<key>` = alert drill (TASK-602); `<key>.<scope>` = scoped alert. */
-function alertText(key: string): { label: string; drill: boolean } {
-  const drill = key.startsWith("drill.")
-  const base = (drill ? key.slice(6) : key).split(".")[0]!
-  return { label: ALERT_TEXT[base] ?? "Peringatan sistem", drill }
-}
-
 interface Attention {
   key: string
   tone: StatusTone
+  /** Word for a muted row: a finished alert or a drill. */
+  state?: string
   label: string
   detail?: string
   to: string
   search?: Record<string, string>
+  hash?: string
   action?: string
-}
-
-function alertTarget(key: string): { to: string; search?: Record<string, string>; action: string } {
-  const base = (key.startsWith("drill.") ? key.slice(6) : key).split(".")[0]!
-  if (base.startsWith("discount_")) return { to: "/tarif", search: { tab: "permintaan" }, action: "Buka Tarif" }
-  if (base.startsWith("hostname_")) return { to: "/gerai", search: { tab: "domain" }, action: "Buka Domain" }
-  if (base.startsWith("seller_")) return { to: "/gerai", search: { tab: "direktori" }, action: "Buka Direktori" }
-  if (base === "relay_down" || base.startsWith("partner_api_") || base.startsWith("public_api_")) return { to: "/sistem", search: { tab: "mengantar" }, action: "Buka Integrasi" }
-  return { to: "/sistem", action: "Buka Sistem" }
 }
 
 export function RingkasanPage() {
@@ -104,11 +61,21 @@ export function RingkasanPage() {
       ? [{ key: "signal-partner", tone: "danger", label: s.title, detail: s.detail, to: "/sistem", search: { tab: "mengantar" }, action: "Buka Integrasi" }]
       : s.id === "domain"
         ? [{ key: "signal-domain", tone: "warn", label: s.title, detail: s.detail, to: "/gerai", search: { tab: "domain" }, action: "Buka Domain" }]
-        : s.id === "cadangan"
-          ? [{ key: "signal-cadangan", tone: "warn", label: s.title, detail: s.detail, to: "/sistem", action: "Buka Sistem" }]
+        : s.id === "cadangan" || s.id === "cadangan_gerai"
+          ? [{ key: `signal-${s.id}`, tone: "warn", label: s.title, detail: s.detail, to: "/sistem", hash: "sinyal", action: "Buka Sistem" }]
           : [],
   )
+  const alertRows = data.alerts.map((a): Attention => ({
+    key: `${a.drill}:${a.base}`,
+    tone: a.firing ? "warn" : "muted",
+    state: a.firing ? undefined : a.drill ? "Uji" : "Selesai",
+    label: alertText(a),
+    detail: a.firing ? "Masih terjadi" : `Terakhir ${formatDate(a.lastAt)}`,
+    ...alertTarget(a),
+  }))
+  // Only six fit: what still goes on comes before the counted work, finished alerts and drills come last.
   const rows: Attention[] = [
+    ...alertRows.filter((r) => r.tone === "warn"),
     ...signalRows,
     k.stuck_shipments ? { key: "stuck", tone: "warn", label: `${nf.format(k.stuck_shipments)} kiriman tertahan lintas gerai`, to: "/pengawasan", action: "Buka Pengawasan" } : null,
     k.tenants_in_recovery ? { key: "recovery", tone: "danger", label: `${nf.format(k.tenants_in_recovery)} gerai dalam pemulihan data`, to: "/sistem", action: "Buka Sistem" } : null,
@@ -116,12 +83,8 @@ export function RingkasanPage() {
     k.kyc_rejected ? { key: "kyc", tone: "warn", label: `${nf.format(k.kyc_rejected)} gerai ditolak verifikasinya`, to: "/gerai", search: { tab: "direktori", status: "verifikasi_ditolak" }, action: "Buka Direktori" } : null,
     k.onboarding_stuck ? { key: "onboarding", tone: "warn", label: `${nf.format(k.onboarding_stuck)} pendaftaran Mengantar tertunda`, to: "/gerai", search: { tab: "direktori", status: "tertunda" }, action: "Buka Direktori" } : null,
     k.discount_mismatch ? { key: "discount", tone: "warn", label: `${nf.format(k.discount_mismatch)} diskon perlu ditindaklanjuti di Mengantar`, to: "/tarif", search: { tab: "permintaan" }, action: "Buka Tarif" } : null,
-    k.email_failed_7d ? { key: "email", tone: "warn", label: `${nf.format(k.email_failed_7d)} email gagal terkirim (7 hari)`, to: "/sistem", action: "Buka Sistem" } : null,
-    ...data.alerts.map((a): Attention => {
-      const t = alertText(a.alert_key)
-      const dest = alertTarget(a.alert_key)
-      return { key: a.alert_key, tone: t.drill ? "muted" : "warn", label: t.drill ? `Uji alert: ${t.label}` : t.label, detail: `Terakhir ${formatDate(a.last_sent_at)}`, ...dest }
-    }),
+    k.email_failed_7d ? { key: "email", tone: "warn", label: `${nf.format(k.email_failed_7d)} email gagal atau terpental (7 hari)`, to: "/sistem", hash: "email", action: "Lihat Email" } : null,
+    ...alertRows.filter((r) => r.tone === "muted"),
   ].filter((x): x is Attention => x !== null)
   return (
     <div className="flex flex-col gap-4 md:gap-5">
@@ -167,9 +130,9 @@ export function RingkasanPage() {
           description={rows.length > 6 ? `${nf.format(rows.length)} hal perlu dicek · 6 teratas` : "Kondisi saat ini dan peringatan 7 hari terakhir"}
           flush
           footer={
-            rows.length > 6 ? (
-              <LinkButton variant="outline" size="sm" to="/sistem">
-                Lihat semua di Sistem & Audit <ArrowRightIcon aria-hidden data-icon="inline-end" />
+            rows.length > 6 || alertRows.length ? (
+              <LinkButton variant="outline" size="sm" to="/sistem" hash="peringatan">
+                Lihat semua peringatan <ArrowRightIcon aria-hidden data-icon="inline-end" />
               </LinkButton>
             ) : undefined
           }
@@ -180,11 +143,11 @@ export function RingkasanPage() {
             <ul className="flex flex-col divide-y divide-slate-100">
               {rows.slice(0, 6).map((r) => (
                 <li key={r.key}>
-                  <Link to={r.to} search={r.search as never} aria-label={`${r.label} — ${r.action}`} className="group flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:px-5">
+                  <Link to={r.to} search={r.search as never} hash={r.hash} aria-label={`${r.label} — ${r.action}`} className="group flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-slate-50 active:bg-slate-100 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none md:px-5">
                     <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${r.tone === "danger" ? "bg-danger" : r.tone === "warn" ? "bg-warn" : "bg-slate-400"}`} />
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                      <span className="line-clamp-2 text-sm text-slate-800">{r.label}</span>
-                      <span className="truncate text-xs text-muted-foreground tabular-nums">{r.tone === "danger" ? "Kritis" : r.tone === "warn" ? "Perlu dicek" : "Uji"}{r.detail ? ` · ${r.detail}` : ""}</span>
+                      <span className={`line-clamp-2 text-sm ${r.tone === "muted" ? "text-muted-foreground" : "text-slate-800"}`}>{r.label}</span>
+                      <span className="truncate text-xs text-muted-foreground tabular-nums">{r.tone === "danger" ? "Kritis" : r.tone === "warn" ? "Perlu dicek" : r.state}{r.detail ? ` · ${r.detail}` : ""}</span>
                     </span>
                     <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-slate-300 group-hover:text-muted-foreground" />
                   </Link>

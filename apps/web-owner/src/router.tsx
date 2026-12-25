@@ -2,6 +2,7 @@ import { useEffect } from "react"
 import { createRootRoute, createRoute, createRouter, lazyRouteComponent, Link, Outlet, redirect, type ErrorComponentProps } from "@tanstack/react-router"
 import { isReqFilter, type ReqFilter } from "./lib/discount"
 import { isDirStatus, type DirStatus } from "./lib/directory"
+import { auditFilters, type AuditFilters } from "./lib/period"
 import { isChunkLoadError, recoverFromChunkError } from "@shared/lib/chunk-recovery"
 import { api, ApiError } from "./lib/api"
 import { NOT_SAVED, takeDraft } from "./lib/step-up"
@@ -126,10 +127,12 @@ const indexRoute = createRoute({ getParentRoute: () => consoleRoute, path: "/", 
 const geraiRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/gerai",
-  validateSearch: (s: Record<string, unknown>): { tab: "pengajuan" | "direktori" | "domain"; status?: DirStatus; sort?: "volume" } => ({
+  validateSearch: (s: Record<string, unknown>): { tab: "pengajuan" | "direktori" | "domain"; status?: DirStatus; sort?: "volume"; keputusan?: "ditolak" | "semua" } => ({
     tab: s.tab === "direktori" || s.tab === "domain" ? s.tab : "pengajuan",
     status: isDirStatus(s.status) ? s.status : undefined,
     sort: s.sort === "volume" ? "volume" : undefined,
+    // `Perlu Ditinjau`: without it, only what waits for a decision.
+    keputusan: s.keputusan === "ditolak" || s.keputusan === "semua" ? s.keputusan : undefined,
   }),
   component: GeraiPage,
 })
@@ -156,8 +159,10 @@ const pengawasanRoute = createRoute({
 const sistemRoute = createRoute({
   getParentRoute: () => consoleRoute,
   path: "/sistem",
-  validateSearch: (s: Record<string, unknown>): { tab?: "mengantar" | "audit" | "admin" | "profil" } => ({
+  validateSearch: (s: Record<string, unknown>): { tab?: "mengantar" | "audit" | "admin" | "profil" } & AuditFilters => ({
     tab: s.tab === "mengantar" || s.tab === "audit" || s.tab === "admin" || s.tab === "profil" ? s.tab : undefined,
+    // Log Audit filters live in the URL: links open them and the TOTP step-up brings them back.
+    ...(s.tab === "audit" ? auditFilters(s) : {}),
   }),
   component: SistemPage,
 })

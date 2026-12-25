@@ -10,6 +10,7 @@ interface Detail {
   id: string
   state: string
   business_name: string
+  /** Masked by the server, like `outlet.picPhone`. */
   contact_whatsapp: string
   seller_email: string
   slug: string
@@ -22,8 +23,6 @@ interface Detail {
   partnerTransport: string
   outlet: { name: string; picName: string; picPhone: string; areaLabel: string; streetAddress: string; areaId: string; latitude?: number | null; longitude?: number | null }
 }
-
-const maskPhone = (p: string) => (p.length > 4 ? `${p.slice(0, 4)}-xxxx-${p.slice(-4)}` : p)
 
 function Row({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -57,7 +56,7 @@ export function PengajuanPage() {
         <Section title="Data pengajuan">
           <dl className="divide-y">
             <Row label="Pemohon">{data.applicant_name} · {data.applicant_email}</Row>
-            <Row label="WhatsApp gerai"><span className="tabular-nums">{maskPhone(data.contact_whatsapp)}</span></Row>
+            <Row label="WhatsApp gerai"><span className="tabular-nums">{data.contact_whatsapp}</span></Row>
             <Row label="Email akun Mengantar">{data.seller_email}</Row>
             <Row label="Alamat gerai"><span>{geraiHost(data.slug)}</span></Row>
             <Row label="Titik jemput">
@@ -80,7 +79,7 @@ export function PengajuanPage() {
                 )}
               </div>
             </Row>
-            <Row label="Penanggung jawab">{data.outlet.picName} · <span className="tabular-nums">{maskPhone(data.outlet.picPhone)}</span></Row>
+            <Row label="Penanggung jawab">{data.outlet.picName} · <span className="tabular-nums">{data.outlet.picPhone}</span></Row>
             <Row label="Diajukan">{formatDate(data.submitted_at)}</Row>
             {data.decision_reason ? <Row label="Alasan keputusan">{data.decision_reason}</Row> : null}
           </dl>

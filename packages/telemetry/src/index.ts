@@ -130,9 +130,12 @@ export function emit<E extends EventName>(
 // Public API anomaly signals (spec 10 §4.4, OBSERVABILITY.md "Is a seller key being misused?"). Pure evaluators:
 // callers (Mengantar SDK wrapper, scheduled checks) supply counts; tenant ids never go into alert keys.
 
-export type PublicApiOutcome = "ok" | "ip_not_allowed" | "unauthorized" | "forbidden" | "rate_limited" | "timeout" | "error"
+export type PublicApiOutcome = "ok" | "ip_not_allowed" | "unauthorized" | "forbidden" | "rate_limited" | "rejected" | "timeout" | "error"
 
-/** Maps a Mengantar Public API HTTP result to the bounded outcome label. */
+/**
+ * Maps a Mengantar Public API HTTP result to the bounded outcome label. `rejected` = any other 4xx: Mengantar answered and
+ * refused what was sent. `error` = 5xx or a redirect: the fault is on their side.
+ */
 export function publicApiOutcome(status: number | null, bodyCode?: string | null): PublicApiOutcome {
   if (status === null) return "timeout"
   if (status === 403 && bodyCode === "IP_NOT_ALLOWED") return "ip_not_allowed"
@@ -140,6 +143,7 @@ export function publicApiOutcome(status: number | null, bodyCode?: string | null
   if (status === 403) return "forbidden"
   if (status === 429) return "rate_limited"
   if (status >= 200 && status < 300) return "ok"
+  if (status >= 400 && status < 500) return "rejected"
   return "error"
 }
 

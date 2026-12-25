@@ -13,6 +13,7 @@ import { useApi } from "../../lib/use-api"
 import { api, ApiError } from "../../lib/api"
 import { Textarea } from "@shared/components/ui/textarea"
 import { stepUp } from "../../lib/step-up"
+import { GeraiConditions } from "./kondisi"
 
 // Super Admin `Pengawasan` (visual 07 §3.3): cross-tenant read-only search and the COD risk radar (risk_review +
 // recent TOTP + audited read). No action here changes a gerai's shipments (DEC-209).
@@ -34,14 +35,22 @@ export function PengawasanPage() {
         </div>
       </Tabs>
       {current === "kiriman" ? (
-        <>
-          <SyncQueues />
-          <ShipmentSearch />
-        </>
+        <Shipments />
       ) : (
         <RiskRadar />
       )}
     </div>
+  )
+}
+
+function Shipments() {
+  const queues = useApi<Antrean>("/pengawasan/antrean")
+  return (
+    <>
+      <SyncQueues queues={queues} />
+      <GeraiConditions ready={!queues.loading} />
+      <ShipmentSearch />
+    </>
   )
 }
 
@@ -50,8 +59,8 @@ interface Antrean { queues: Array<{ status: string; n: number }>; tenants: Queue
 const nf = new Intl.NumberFormat("id-ID")
 
 /** `Antrean Sinkronisasi` (DEC-244): the cross-tenant stuck queues from `/pengawasan/antrean`, plus the finance fan-out. */
-function SyncQueues() {
-  const { data, error, loading, reload } = useApi<Antrean>("/pengawasan/antrean")
+function SyncQueues({ queues }: { queues: ReturnType<typeof useApi<Antrean>> }) {
+  const { data, error, loading, reload } = queues
   const n = (status: string) => data?.queues.find((q) => q.status === status)?.n ?? 0
   return (
     <SectionCard

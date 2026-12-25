@@ -150,8 +150,11 @@ export function publicClient(env: Env, apiKey: string, tenantId?: string): Menga
   return new MengantarPublicClient({ origin: mock ? "https://mock.mengantar.local" : env.MENGANTAR_PUBLIC_ORIGIN, apiKey, fetchImpl: observed(env, demo ? null : (tenantId ?? null), mock ? mockFetch : fetch) })
 }
 
-/** Route label without the key: `/api/public/{KEY}/order/estimate` → `/order/estimate`. */
-export const routeLabel = (url: string) => new URL(url).pathname.replace(/^.*\/api\/public\/[^/]+/, "").slice(0, 60) || "/"
+/**
+ * Route label without the key: `/api/public/{KEY}/order/estimate` → `/order/estimate`. A method other than GET stands in
+ * front (`POST /order`), because creating, reading and cancelling an order share one path.
+ */
+export const routeLabel = (url: string, method = "GET") => `${method === "GET" ? "" : `${method} `}${new URL(url).pathname.replace(/^.*\/api\/public\/[^/]+/, "") || "/"}`.slice(0, 60)
 
 function observed(env: Env, tenantId: string | null, inner: typeof fetch): typeof fetch {
   return async (input, init) => {
@@ -168,7 +171,7 @@ function observed(env: Env, tenantId: string | null, inner: typeof fetch): typeo
       return res
     } finally {
       const outcome = publicApiOutcome(status, code)
-      const route = routeLabel(url)
+      const route = routeLabel(url, init?.method ?? (input instanceof Request ? input.method : undefined))
       emit("mengantar.public_api", { route, status: status ?? 0, outcome }, {}, { env: env.GX_ENV, severity: outcome === "ok" ? "info" : "warn" })
       const now = Date.now()
       if (tenantId) await env.DB.prepare(

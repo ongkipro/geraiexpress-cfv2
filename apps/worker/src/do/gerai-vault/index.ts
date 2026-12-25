@@ -423,6 +423,23 @@ export type HealthSnapshot = {
   issuesBaselineHourly: number
 }
 
+/** One gerai in `Pengawasan › Kondisi per Gerai`: counts, times and codes only. */
+export type ConsoleHealth = {
+  connected: boolean
+  /** Last good finance sync; before the first one, `financeSince` = when the connection was made. */
+  financeOkAt: number | null
+  financeSince: number | null
+  financeError: string | null
+  oldestInboxAt: number | null
+  failedStreak: boolean
+  discrepancies: number
+  ticketsReplied: number
+  /** Null = the ticket mirror was never read, so `ticketsReplied` says nothing. */
+  ticketsReadAt: number | null
+  claimsDue: number
+}
+const CLAIM_DUE_MS = 3 * 86_400_000
+
 /** Thrown inside a materialization transaction to roll it back whole when the API key's cap would be exceeded. */
 class CapReached extends Error {}
 
@@ -4914,6 +4931,36 @@ export class GeraiVaultDO extends DurableObject<Env> {
         printFormat: print?.f ?? null,
         outletReady: !!(o?.area && o.street),
         hasCoordinates: o?.lat != null && o?.lng != null,
+      },
+    }
+  }
+
+  /**
+   * Super Admin `Kondisi per Gerai`: the facts of the operator checks and of `Status Operasional` for one gerai. Read-only,
+   * no refusal text (provider text can hold an amount), no amount, no INV and no upstream call.
+   */
+  async consoleHealth(tenantId: string, now: number = Date.now()): Promise<VaultResult<ConsoleHealth>> {
+    const health = await this.healthSnapshot(tenantId, now)
+    const counts = await this.statusCounts(tenantId)
+    const tickets = await this.ticketCounts(tenantId)
+    if (!health.ok) return health
+    if (!counts.ok) return counts
+    if (!tickets.ok) return tickets
+    const { oldestInboxAgeMs, failedStreak, connected, financeLastOkAgeMs } = health.value
+    const code = counts.value.financeLastError
+    return {
+      ok: true,
+      value: {
+        connected,
+        financeOkAt: counts.value.financeLastOkAt,
+        financeSince: financeLastOkAgeMs === null ? null : now - financeLastOkAgeMs,
+        financeError: code === null ? null : /^[A-Z][A-Z0-9_]{1,39}$/.test(code) ? code : "OTHER",
+        oldestInboxAt: oldestInboxAgeMs === null ? null : now - oldestInboxAgeMs,
+        failedStreak,
+        discrepancies: counts.value.discrepancies,
+        ticketsReplied: tickets.value.perlu_dibalas,
+        ticketsReadAt: tickets.value.syncedAt,
+        claimsDue: this.ctx.storage.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM shipment_claims WHERE status = 'draft' AND deadline_at > ? AND deadline_at <= ?", now, now + CLAIM_DUE_MS).one().n,
       },
     }
   }

@@ -86,6 +86,9 @@ describe("Public API anomaly signals (spec 10 §4.4)", () => {
     expect(publicApiOutcome(null)).toBe("timeout")
     expect(publicApiOutcome(201)).toBe("ok")
     expect(publicApiOutcome(500)).toBe("error")
+    // A refused input is Mengantar answering, never a fault on their side.
+    expect([publicApiOutcome(400), publicApiOutcome(404), publicApiOutcome(422)]).toEqual(["rejected", "rejected", "rejected"])
+    expect([publicApiOutcome(302), publicApiOutcome(503)]).toEqual(["error", "error"])
   })
   it("IP_NOT_ALLOWED alerts on the first occurrence", () => {
     expect(ipNotAllowedAlert(0, "/order")).toBeNull()

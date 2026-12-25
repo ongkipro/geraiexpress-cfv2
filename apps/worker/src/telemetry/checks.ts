@@ -19,6 +19,8 @@ type CheckCtx = { snapshots: () => Promise<Array<{ tenantId: string; s: HealthSn
 export const BACKUP_LAST_OK = "backup_last_ok"
 /** Same for the daily copy to `MEDIA_BACKUP`; count 1 = a complete run, 0 = only the clock started by the check. */
 export const MEDIA_COPY_LAST_OK = "media_copy_last_ok"
+/** Same: since when the relay has not answered; the row is gone while it does. */
+export const RELAY_DOWN_SINCE = "relay_down_since"
 export const BACKUP_MAX_AGE_MS = 26 * 3600_000
 export const INBOX_MAX_AGE_MS = 15 * 60_000
 export const FINANCE_MAX_AGE_MS = 60 * 60_000
@@ -107,10 +109,10 @@ export const relayDown: Check = async (env, now, ctx) => {
   if (cfg.transport !== "relay" || !cfg.relayUrl) return null
   const h = await relayHealth({ PARTNER_RELAY_URL: cfg.relayUrl, PARTNER_TRANSPORT: cfg.transport, GX_ENV: env.GX_ENV }, ctx.fetchImpl)
   if (h.reachable) {
-    await env.DB.prepare("DELETE FROM alert_state WHERE alert_key = 'relay_down_since'").run()
+    await env.DB.prepare("DELETE FROM alert_state WHERE alert_key = ?").bind(RELAY_DOWN_SINCE).run()
     return null
   }
-  const since = await env.DB.prepare("INSERT INTO alert_state (alert_key, last_sent_at, count) VALUES ('relay_down_since', ?1, 0) ON CONFLICT(alert_key) DO UPDATE SET count = count RETURNING last_sent_at").bind(now).first<{ last_sent_at: number }>()
+  const since = await env.DB.prepare("INSERT INTO alert_state (alert_key, last_sent_at, count) VALUES (?2, ?1, 0) ON CONFLICT(alert_key) DO UPDATE SET count = count RETURNING last_sent_at").bind(now, RELAY_DOWN_SINCE).first<{ last_sent_at: number }>()
   return since && now - since.last_sent_at >= RELAY_DOWN_MS ? { key: "relay_down", severity: "error", text: "Relay Partner Mengantar tidak terjangkau ≥ 5 menit. Pendaftaran gerai baru tertunda; kasir tetap berjalan." } : null
 }
 
@@ -192,6 +194,13 @@ export const areaSearchKeyConfigured: Check = async (env) => {
 }
 
 export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, loginCodeGuessing, discountOverdue, areaSearchKeyConfigured, objectUnreachable, backupStale, mediaCopyStale]
+
+/** Keys the checks above send again every 30 minutes while the cause lasts; any other alert reports one event. */
+export const REPEATING_ALERTS: ReadonlySet<string> = new Set([
+  "tenant_recovery", "issue_reconciliation_rate", "issue_failed_streak", "webhook_inbox_age", "finance_sync_age", "public_api_issue_volume_spike",
+  "public_api_auth_spike", "relay_down", "email_failure_rate", "email_bounce_rate", "login_code_guessing", "discount_overdue", "area_search_key_missing",
+  "tenant_object_unreachable", "tenant_backup_stale", "media_copy_stale",
+])
 
 /** Bounded per-tenant fan-out, computed once per tick and shared by every check. */
 function snapshotLoader(env: AlertEnv, now: number): Required<Pick<CheckCtx, "snapshots" | "unreachable">> {
