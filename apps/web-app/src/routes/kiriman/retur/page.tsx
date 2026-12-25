@@ -35,6 +35,28 @@ const wa = (phone: string) => {
   return digits ? `62${digits.replace(/^(62|0)/, "")}` : ""
 }
 
+/**
+ * Returns that may not come here. Read apart from the desk, so the list never waits for Mengantar; a failed read says
+ * nothing.
+ */
+function ElsewhereBanner({ owner }: { owner: boolean }) {
+  const [elsewhere, setElsewhere] = useState(false)
+  useEffect(() => {
+    let live = true
+    api<{ elsewhere: boolean }>("/returns/elsewhere").then((r) => live && setElsewhere(r.elsewhere), () => undefined)
+    return () => {
+      live = false
+    }
+  }, [])
+  if (!elsewhere) return null
+  return (
+    <p role="status" className="rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm">
+      Sebagian retur JNE, SiCepat, SAP, dan SPX mungkin dikirim ke alamat retur lain yang diatur di Mengantar, bukan ke gerai.{" "}
+      {owner ? <>Periksa di <Link to="/pengaturan/mengantar" className="font-medium underline underline-offset-4">Pengaturan › Mengantar</Link>.</> : "Tanyakan pemilik sebelum menjanjikan retur."}
+    </p>
+  )
+}
+
 export function MejaRetur() {
   const w = useWorkspace()
   const [d, setD] = useState<Desk | null>(null)
@@ -68,6 +90,7 @@ export function MejaRetur() {
   return (
     <div className="mb-6 flex flex-col gap-6">
       <FreshLine at={loadedAt} onRefresh={load} />
+      {d.incomingPage.total > 0 ? <ElsewhereBanner owner={isOwner(w)} /> : null}
       <IntakeForm onDone={(r) => { setLast(r); setMsg(null); load() }} />
       {last ? <LastIntake r={last} /> : null}
       {msg ? <p role={msg.tone === "danger" ? "alert" : "status"} className={`border-l-4 py-1 pl-3 text-base md:text-sm font-medium ${msg.tone === "danger" ? "border-danger text-danger" : "border-safe text-safe"}`}>{msg.text}</p> : null}

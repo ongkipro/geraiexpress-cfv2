@@ -182,6 +182,20 @@ const PARTIES = `${SENDER_COLUMNS}, json_extract(s.true_recipient_json, '$.name'
 
 const INCOMING_PAGE = 20
 
+/** Coming back and not received yet. */
+const UNDER_WAY = "s.status IN ('rts_in_transit','provider_returned') AND s.slug NOT IN (SELECT slug FROM return_intakes)"
+/** Couriers that send a return to the separate return address of the pickup address (Mengantar update-address). */
+const ELSEWHERE_COURIERS = "('JNE','SiCepat','Sap','spx')"
+/** A parcel issued before the switch-off keeps the old return address: this long after it, one may still be under way. */
+const ELSEWHERE_TAIL_MS = 60 * 86_400_000
+export const RETURN_OFF_ACTION = "mengantar.return_address_off"
+
+/** What the desk already knows without asking Mengantar: `none` = no such parcel under way, `yes` = switched off here lately. */
+export function returnsElsewhereHint(sql: SqlStorage, now: number): "none" | "yes" | "ask" {
+  if (!sql.exec(`SELECT 1 FROM shipments s WHERE ${UNDER_WAY} AND s.courier_code IN ${ELSEWHERE_COURIERS} LIMIT 1`).toArray().length) return "none"
+  return sql.exec("SELECT 1 FROM audit_logs WHERE action = ? AND at > ? LIMIT 1", RETURN_OFF_ACTION, now - ELSEWHERE_TAIL_MS).toArray().length ? "yes" : "ask"
+}
+
 /**
  * Meja Retur list: open intakes first (oldest), then recent handbacks (7 days). Returns still under way come one page at
  * a time, the longest without news first, with their true total.
@@ -200,8 +214,7 @@ export function desk(sql: SqlStorage, now: number, page = 1, pageSize = INCOMING
   const returned = q("r.handback_at >= ? ORDER BY r.handback_at DESC", now - 7 * 86_400_000)
   const tickets = ticketsOf(sql, [...open, ...returned].map((r) => r.slug))
   const withTickets = (r: Omit<DeskRow, "tickets">): DeskRow => ({ ...r, tickets: tickets.get(r.slug) ?? [] })
-  const under = "s.status IN ('rts_in_transit','provider_returned') AND s.slug NOT IN (SELECT slug FROM return_intakes)"
-  const total = sql.exec<{ c: number }>(`SELECT COUNT(*) AS c FROM shipments s WHERE ${under}`).one().c
+  const total = sql.exec<{ c: number }>(`SELECT COUNT(*) AS c FROM shipments s WHERE ${UNDER_WAY}`).one().c
   const totalPages = Math.max(1, Math.ceil(total / pageSize))
   const at = Math.min(page, totalPages)
   return {
@@ -210,7 +223,7 @@ export function desk(sql: SqlStorage, now: number, page = 1, pageSize = INCOMING
     incoming: sql
       .exec<IncomingRow>(
         `SELECT s.slug, s.awb_number, s.courier_code, s.status, ${PARTIES} FROM shipments s LEFT JOIN sender_contacts c ON c.id = s.sender_contact_id
-         WHERE ${under} ORDER BY s.last_provider_event_at, s.slug LIMIT ? OFFSET ?`,
+         WHERE ${UNDER_WAY} ORDER BY s.last_provider_event_at, s.slug LIMIT ? OFFSET ?`,
         pageSize,
         (at - 1) * pageSize,
       )

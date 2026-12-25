@@ -79,6 +79,10 @@ export const mockFaults: {
   publicKeyRejected?: true
   /** Every Partner call answers the nginx 301 that `api-public` gives `/api/partner/v1/*` today (spec 10 §5). */
   partnerRedirect?: true
+  /** `PUT /address/{id}`: no answer in time, with the change stored or not (once). */
+  addressPut?: "timeout_after_apply" | "timeout_before_apply"
+  /** `GET /address` gives no answer in time (while set). */
+  addressList?: "timeout"
   /** `POST /address` waits on this promise first (tests interleave a request while dispatch is awaiting). */
   addressGate?: Promise<void>
   /** The next area search waits on this promise first (one-shot; TASK-701 R2-F1 holds an older display publication). */
@@ -249,10 +253,14 @@ export const mockFetch: typeof fetch = async (input, init) => {
     // v2.0.0 add-users-address: PICKUP_PIC and PICKUP_PIC_PHONE are required when adding.
     for (const f of ["PICKUP_NAME", "PICKUP_PIC", "PICKUP_PIC_PHONE", "PICKUP_ADDRESS", "PICKUP_AUTOFILL"]) if (init.method === "POST" && !body[f]) return json(400, { success: false, field: f, message: `${f} is required` })
     const id = p.split("/")[5] ?? hex24()
-    mockAddresses.set(id, { ...(mockAddresses.get(id) ?? {}), ...body })
-    return json(200, { success: true, data: { _id: id } })
+    const fault = init.method === "PUT" ? mockFaults.addressPut : undefined
+    if (fault) delete mockFaults.addressPut
+    if (fault !== "timeout_before_apply") mockAddresses.set(id, { ...(mockAddresses.get(id) ?? {}), ...body })
+    if (fault) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
+    return json(200, { success: true, data: { isReturnDifferentFromPickup: false, ...mockAddresses.get(id), _id: id } })
   }
   if (/^\/api\/public\/[^/]+\/address$/.test(p) && (init?.method ?? "GET") === "GET") {
+    if (mockFaults.addressList) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     return json(200, { success: true, data: [...mockAddresses].map(([_id, a]) => ({ _id, isReturnDifferentFromPickup: a.isReturnDifferentFromPickup === true })) })
   }
   if (/^\/api\/public\/[^/]+\/time$/.test(p) && init?.method === "POST") {

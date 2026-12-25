@@ -42,7 +42,7 @@ import { activityFacts, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
 import { choosePickupSlot, reservedSlots, type SpxWindows } from "./pickup/slot"
-import { changeCondition as changeReturnCondition, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, returnRecord, type Condition, type ReturnError, type ReturnRecord } from "./returns"
+import { changeCondition as changeReturnCondition, desk as returnDesk, findForIntake, handback as returnHandback, intake as returnIntake, issueCode as issueReturnCode, RETURN_OFF_ACTION, returnRecord, returnsElsewhereHint, type Condition, type ReturnError, type ReturnRecord } from "./returns"
 import { bucketCounts, claimUnfiled, expireClaims, listBucket, moveClaim, noteConflict, openClaim, syncClaimsFromTickets, type Bucket, type ExceptionError, type ExceptionRow, type StuckAge } from "./exceptions"
 import { insertDraft, parseDraft, publicLogo, publicProfile, publicShell, publicTrack, purgeDrafts, readDraft, unlock as unlockTrack, type DraftInput, type DraftRow, type PublicProfile, type PublicShell, type PublicTrack } from "./minisite"
 import { claimPreset, maskingState, printedIdentity, readSettings, releasePreset, writeSettings, type Platform, type SettingsInput } from "./masking"
@@ -2233,7 +2233,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     }
   }
 
-  /** Whether Mengantar returns this gerai's parcels to another address (read live, owner page only); null = unknown. */
+  /** Whether Mengantar returns this gerai's parcels to another address (read live); null = unknown. */
   async returnsElsewhere(tenantId: string): Promise<VaultResult<boolean | null>> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
@@ -2241,6 +2241,50 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const key = id ? await this.sellerKey(tenantId) : null
     if (!id || !key) return { ok: true, value: null }
     return { ok: true, value: await publicClient(this.env, key.key, tenantId).returnsElsewhere(id).catch(() => null) }
+  }
+
+  /** The live return setting as the desk last read it: one Mengantar call per 10 minutes, a failed one included. */
+  private returnsRead: { at: number; id: string; value: Promise<boolean | null> } | null = null
+
+  /** Meja Retur banner: may a return of JNE, SiCepat, SAP or SPX arrive somewhere else? An unknown answer is `false`. */
+  async returnsNotice(tenantId: string, now: number = Date.now()): Promise<VaultResult<boolean>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    const hint = returnsElsewhereHint(this.ctx.storage.sql, now)
+    const id = this.registeredContact()?.address_id
+    if (hint !== "ask" || !id) return { ok: true, value: hint === "yes" }
+    if (!this.returnsRead || this.returnsRead.id !== id || now - this.returnsRead.at > 10 * 60_000) {
+      this.returnsRead = { at: now, id, value: this.returnsElsewhere(tenantId).then((r) => (r.ok ? r.value : null)) }
+    }
+    return { ok: true, value: (await this.returnsRead.value) === true }
+  }
+
+  /**
+   * `Kembalikan Retur ke Gerai` (owner): the default outlet's pickup address takes returns again (ADR-0005). The app
+   * never sets another return address. An unknown outcome is read back; when that fails too, the audit row is still
+   * written, so the desk keeps warning about parcels that may carry the old address.
+   */
+  async returnAddressOff(tenantId: string, actorId: string): Promise<{ ok: true; value: true } | { ok: false; refused?: VaultRefusal; error?: { status: number; code: string; message: string } }> {
+    const refused = await this.refusalOrHold(tenantId)
+    if (refused) return { ok: false, refused }
+    const id = this.registeredContact()?.address_id
+    const key = id ? await this.sellerKey(tenantId) : null
+    if (!id || !key) return { ok: false, error: { status: 409, code: "NO_PICKUP_ADDRESS", message: "Alamat jemput gerai belum terdaftar di Mengantar." } }
+    const client = publicClient(this.env, key.key, tenantId)
+    const log = (outcome: "off" | "unknown") => this.audit(tenantId, Date.now(), "user", actorId, RETURN_OFF_ACTION, { outcome })
+    const failed = { ok: false as const, error: { status: 502, code: "RETURN_ADDRESS_FAILED", message: "Belum bisa diubah. Coba lagi." } }
+    try {
+      await client.disableReturnAddress(id)
+    } catch (err) {
+      const access = accessRefusal(err)
+      if (access) return { ok: false, error: { status: 409, ...access } }
+      if (!(err instanceof MengantarError) || !err.ambiguous) return failed
+      const elsewhere = await client.returnsElsewhere(id).catch(() => null)
+      if (elsewhere === null) log("unknown")
+      if (elsewhere !== false) return failed
+    }
+    log("off")
+    return { ok: true, value: true }
   }
 
   /**

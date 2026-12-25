@@ -5,7 +5,7 @@ import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { mockCreated, mockScan, resetMock } from "../../src/mengantar/mock"
+import { mockAddresses, mockCreated, mockFaults, mockLog, mockScan, resetMock } from "../../src/mengantar/mock"
 import { recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { appUser } from "../onboarding/helpers"
 import { appGet } from "../webhooks/helpers"
@@ -16,8 +16,8 @@ beforeEach(() => {
   hostCache.clear()
 })
 
-async function inReturn(t: Awaited<ReturnType<typeof checkoutGerai>>) {
-  const slug = await readyInv(t)
+async function inReturn(t: Awaited<ReturnType<typeof checkoutGerai>>, quote: Record<string, unknown> = {}) {
+  const slug = await readyInv(t, quote)
   await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" }, `rt-${slug}`)
   const awb = ((await (await post(`/shipments/${slug}/dispatch`, t.cookie, {})).json()) as { data: { awb: string } }).data.awb
   await runInDurableObject(t.vault, (_i, st) => recordProviderObservation(st.storage.sql, { slug, eventKey: `rts-${slug}`, source: "poll", rawCategory: "RETURN", mapped: "rts_in_transit", eventAt: Date.now() + 60_000, eventAtText: null }, Date.now()))
@@ -258,5 +258,96 @@ describe("Meja Retur", () => {
     const three = await page(3)
     expect(three.incoming).toHaveLength(11)
     expect(three.incoming.at(-1)!.slug).toBe(id(49))
+  })
+})
+
+// TARIF-02 (spec 04 §2): Mengantar can send returns to another address. The owner brings them back, and the desk warns
+// while a parcel with the old address may still be under way.
+describe("separate return address", () => {
+  type T = Awaited<ReturnType<typeof checkoutGerai>>
+  const DAY = 86_400_000
+  const addressOf = (t: T) => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ id: string }>("SELECT mengantar_address_id AS id FROM tenant_outlets WHERE is_default = 1").one().id)
+  const setElsewhere = async (t: T, on: boolean) => void (mockAddresses.get(await addressOf(t))!.isReturnDifferentFromPickup = on)
+  const off = (cookie: string) => post("/settings/mengantar/return-address/off", cookie, {})
+  const banner = async (cookie: string) => ((await (await appGet("/returns/elsewhere", cookie)).json()) as { data: { elsewhere: boolean } }).data.elsewhere
+  const notice = async (t: T, now: number) => (await t.vault.returnsNotice(t.tenantId, now)) as { ok: true; value: boolean }
+  const audits = (t: T) => runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ outcome: string }>("SELECT json_extract(metadata_json, '$.outcome') AS outcome FROM audit_logs WHERE action = 'mengantar.return_address_off'").toArray().map((a) => a.outcome))
+  const reads = () => mockLog.filter((l) => l.path === "/address" && l.method === "GET").length
+  const puts = () => mockLog.filter((l) => l.method === "PUT")
+  const kasirOf = async (t: T, email: string) => {
+    const k = await appUser(email)
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    return k.cookie
+  }
+
+  it("the owner switches it off with only the flag; a Kasir cannot; another gerai is untouched", async () => {
+    const t = await checkoutGerai("returmati")
+    const other = await checkoutGerai("returlain")
+    await inReturn(t, { serviceCode: "JNE" })
+    await inReturn(other, { serviceCode: "JNE" })
+    await setElsewhere(t, true)
+    await setElsewhere(other, true)
+    const kasir = await kasirOf(t, "kasir.returmati@contoh.test")
+    expect((await off(kasir)).status).toBe(403)
+    expect(puts()).toEqual([])
+    expect(await banner(kasir)).toBe(true)
+    const r = await off(t.cookie)
+    expect(r.status).toBe(200)
+    expect(puts()).toEqual([{ path: `/address/${await addressOf(t)}`, method: "PUT", body: { isReturnDifferentFromPickup: false } }])
+    expect(await audits(t)).toEqual(["off"])
+    expect(mockAddresses.get(await addressOf(other))!.isReturnDifferentFromPickup).toBe(true)
+    expect(await audits(other)).toEqual([])
+    // Parcels already issued keep the old address: the desk warns for 60 days more, without asking Mengantar.
+    const before = reads()
+    expect(await banner(kasir)).toBe(true)
+    expect(await notice(t, Date.now() + 59 * DAY)).toMatchObject({ value: true })
+    expect(reads()).toBe(before)
+    expect(await notice(t, Date.now() + 61 * DAY)).toMatchObject({ value: false })
+  })
+
+  it("an unknown outcome is read back; what stays unknown is not a success but keeps the warning", async () => {
+    const t = await checkoutGerai("returragu")
+    await inReturn(t, { serviceCode: "SiCepat" })
+    await setElsewhere(t, true)
+    mockFaults.addressPut = "timeout_before_apply"
+    const failed = await off(t.cookie)
+    expect(failed.status).toBe(502)
+    expect(((await failed.json()) as { error: { message: string } }).error.message).toBe("Belum bisa diubah. Coba lagi.")
+    expect(await audits(t)).toEqual([])
+    mockFaults.addressPut = "timeout_after_apply"
+    mockFaults.addressList = "timeout"
+    expect((await off(t.cookie)).status).toBe(502)
+    expect(await audits(t)).toEqual(["unknown"])
+    delete mockFaults.addressList
+    expect(await banner(t.cookie)).toBe(true)
+    mockFaults.addressPut = "timeout_after_apply"
+    expect((await off(t.cookie)).status).toBe(200)
+    expect(await audits(t)).toEqual(["unknown", "off"])
+  })
+
+  it("the desk asks Mengantar once in 10 minutes, only for the four couriers, and a failed read shows nothing", async () => {
+    const t = await checkoutGerai("returbanner")
+    await inReturn(t)
+    await setElsewhere(t, true)
+    const t0 = Date.now()
+    expect(await notice(t, t0)).toMatchObject({ value: false }) // only J&T is under way
+    expect(reads()).toBe(0)
+    const jne = await inReturn(t, { serviceCode: "JNE" })
+    expect((await Promise.all([notice(t, t0), notice(t, t0 + 9 * 60_000)])).map((x) => x.value)).toEqual([true, true])
+    expect(reads()).toBe(1)
+    await setElsewhere(t, false)
+    expect(await notice(t, t0 + 11 * 60_000)).toMatchObject({ value: false })
+    expect(reads()).toBe(2)
+    await setElsewhere(t, true)
+    mockFaults.addressList = "timeout"
+    expect(await notice(t, t0 + 22 * 60_000)).toMatchObject({ value: false })
+    delete mockFaults.addressList
+    expect(await notice(t, t0 + 33 * 60_000)).toMatchObject({ value: true })
+    // Received at the desk: nothing is under way any more.
+    await post("/returns/intake", t.cookie, { code: jne.awb, condition: "baik" })
+    expect(await notice(t, t0 + 34 * 60_000)).toMatchObject({ value: false })
   })
 })

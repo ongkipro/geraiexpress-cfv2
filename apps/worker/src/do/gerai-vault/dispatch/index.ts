@@ -338,7 +338,7 @@ export function rejectionCopy(providerMessage: string | null | undefined, ship: 
   if (/double coverage/i.test(m)) return { code: "AREA_RESTRICTED", message: "area tujuan dibatasi pengaturan Double Coverage Area di akun Mengantar gerai." }
   // Mengantar 2.0.8 (create-order "Pickup address validation"): a pickup address with a separate return address needs
   // both locations on Java Island; otherwise every courier is refused before any order or balance deduction.
-  if (/different return address outside java/i.test(m)) return { code: "PICKUP_RETURN_ADDRESS", message: "alamat jemput gerai di Mengantar memakai alamat retur terpisah, jadi alamat jemput dan alamat retur harus sama-sama di Pulau Jawa. Matikan alamat retur terpisah di Pengaturan › Mengantar atau pakai alamat jemput lain, lalu coba lagi." }
+  if (/different return address outside java/i.test(m)) return { code: "PICKUP_RETURN_ADDRESS", message: "alamat jemput gerai di Mengantar memakai alamat retur terpisah, jadi alamat jemput dan alamat retur harus sama-sama di Pulau Jawa. Pemilik bisa menekan Kembalikan Retur ke Gerai di Pengaturan › Mengantar atau memakai alamat jemput lain, lalu coba lagi." }
   // `Ekspedisi Anteraja tidak mendukung penjemputan pada hari Minggu`: slots already skip the documented days.
   if (/tidak mendukung penjemputan pada hari/i.test(m)) return { code: "PICKUP_DAY_CLOSED", message: "kurir ini tidak menjemput paket pada hari yang dijadwalkan. Pilih kurir lain atau terbitkan lagi setelah hari itu lewat." }
   if (ship.pickup === "scheduledPickup" && isPickupTimeRefusal(m, ship.courier)) return { code: "PICKUP_TIME_REJECTED", message: "jadwal jemput ditolak. Tekan sekali lagi untuk memesan jadwal baru." }
