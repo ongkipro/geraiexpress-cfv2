@@ -7,8 +7,10 @@ import { describe, expect, it } from "vitest"
 import worker from "../../src/index"
 import m0028 from "../../../../packages/db/migrations/control/0028_known_devices_last_seen.sql"
 import { login } from "../../src/auth/flows"
+import { CODE_WRONG } from "../../src/auth/login-code"
+import { full } from "../../src/auth/throttle"
 import { APP_IDLE_MS, readSession } from "../../src/auth/session"
-import { EMAIL_OUTBOX_KEEP_MS, pruneExpired, YEAR_MS } from "../../src/cron/prune"
+import { EMAIL_OUTBOX_KEEP_MS, PRUNE_GRACE_MS, pruneExpired, YEAR_MS } from "../../src/cron/prune"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { notifyQueuedApplications, submitApplication } from "../../src/onboarding/service"
 import { checkoutGerai } from "../dispatch/helpers"
@@ -56,6 +58,23 @@ describe("daily cleanup of expired rows", () => {
     })
     expect((await t.vault.exportBackup(t.tenantId, now)).ok).toBe(true)
     expect(await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ phone: string }>("SELECT phone FROM receiver_score_cache").toArray().map((r) => r.phone))).toEqual(["new"])
+  })
+})
+
+describe("sign-in codes and 30-day limits", () => {
+  it("a sign-in code goes 30 days after it expired; a 30-day window or a lock that still limits is never deleted", async () => {
+    const now = Date.now()
+    const cut = now - 30 * DAY
+    const code = (id: string, exp: number) => env.DB.prepare("INSERT INTO login_codes (id, email_hash, code_hash, ip_hash, expires_at, created_at) VALUES (?1, 'h', 'c', 'i', ?2, ?2)").bind(id, exp)
+    const thr = (k: string, start: number) => env.DB.prepare("INSERT INTO auth_throttle (key, count, window_started_at) VALUES (?, 30, ?)").bind(k, start)
+    await env.DB.batch([code("lc-old", cut - 1), code("lc-edge", cut), code("lc-new", now), thr("lc-live", cut + 1), thr("lc-over", cut - 1)])
+    expect(await full(env.DB, "lc-live", 30, 30 * DAY, now)).toBe(1)
+    expect(await pruneExpired(env.DB, now)).toMatchObject({ login_codes: 1, auth_throttle: 1 })
+    expect(await full(env.DB, "lc-live", 30, 30 * DAY, now)).toBe(1)
+    const ids = (await env.DB.prepare("SELECT id AS k FROM login_codes WHERE id LIKE 'lc-%' ORDER BY 1").all<{ k: string }>()).results.map((r) => r.k)
+    expect(ids).toEqual(["lc-edge", "lc-new"])
+    // Every window in the code fits the grace; a longer one would be deleted while it still limits.
+    for (const w of CODE_WRONG) expect(w.windowMs).toBeLessThanOrEqual(PRUNE_GRACE_MS)
   })
 })
 

@@ -8,7 +8,7 @@ export const EMAIL_OUTBOX_KEEP_MS = 90 * 86_400_000
 /** "12 months" = 365 days: after an invitation expired, and after a device was last used. */
 export const YEAR_MS = 365 * 86_400_000
 
-type PrunedTable = "sessions" | "email_otps" | "password_resets" | "auth_throttle" | "email_outbox" | "invitations" | "known_devices"
+type PrunedTable = "sessions" | "email_otps" | "login_codes" | "password_resets" | "auth_throttle" | "email_outbox" | "invitations" | "known_devices"
 
 export async function pruneExpired(db: D1Database, now: number, limit = PRUNE_LIMIT): Promise<Record<PrunedTable, number>> {
   const cutoff = now - PRUNE_GRACE_MS
@@ -21,8 +21,10 @@ export async function pruneExpired(db: D1Database, now: number, limit = PRUNE_LI
       )
       .bind(cutoff, limit),
     db.prepare("DELETE FROM email_otps WHERE id IN (SELECT id FROM email_otps WHERE expires_at < ?1 AND COALESCE(ticket_expires_at, 0) < ?1 LIMIT ?2)").bind(cutoff, limit),
+    db.prepare("DELETE FROM login_codes WHERE id IN (SELECT id FROM login_codes WHERE expires_at < ?1 LIMIT ?2)").bind(cutoff, limit),
     db.prepare("DELETE FROM password_resets WHERE token_hash IN (SELECT token_hash FROM password_resets WHERE expires_at < ?1 LIMIT ?2)").bind(cutoff, limit),
-    // Every throttle window is at most 24 h, so a window started before the cutoff no longer limits anything.
+    // The longest throttle window is 30 days (wrong sign-in codes, `auth/login-code.ts`), the same as the grace: a window
+    // started before the cutoff is over. A longer window needs a longer grace here.
     db.prepare("DELETE FROM auth_throttle WHERE key IN (SELECT key FROM auth_throttle WHERE window_started_at < ?1 AND COALESCE(locked_until, 0) < ?1 LIMIT ?2)").bind(cutoff, limit),
     // Terminal states only. The `app-submit:` row of an application still waiting stays: `notifyQueuedApplications`
     // sends the review emails again when it is missing.
@@ -37,5 +39,5 @@ export async function pruneExpired(db: D1Database, now: number, limit = PRUNE_LI
     db.prepare("DELETE FROM known_devices WHERE (user_id, device_hash) IN (SELECT user_id, device_hash FROM known_devices WHERE COALESCE(last_seen_at, first_seen_at) < ?1 LIMIT ?2)").bind(now - YEAR_MS, limit),
   ])
   const n = (i: number) => r[i]?.meta.changes ?? 0
-  return { sessions: n(0), email_otps: n(1), password_resets: n(2), auth_throttle: n(3), email_outbox: n(4), invitations: n(5), known_devices: n(6) }
+  return { sessions: n(0), email_otps: n(1), login_codes: n(2), password_resets: n(3), auth_throttle: n(4), email_outbox: n(5), invitations: n(6), known_devices: n(7) }
 }

@@ -129,6 +129,11 @@ export function revokeSession(db: D1Database, hash: string, now: number): D1Prep
   return db.prepare("UPDATE sessions SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL").bind(now, hash)
 }
 
+/** Ends the open sign-in codes of a user (spec 05 §2): part of the batch of a reset, a password or an email change. */
+export function endLoginCodes(db: D1Database, userId: string, now: number): D1PreparedStatement {
+  return db.prepare("UPDATE login_codes SET expires_at = ?1 WHERE user_id = ?2 AND consumed_at IS NULL AND expires_at > ?1").bind(now, userId)
+}
+
 /** Revokes every live session of a user except `keepHash` (password reset/change, spec 05 §2). */
 export function revokeOtherSessions(db: D1Database, userId: string, keepHash: string | null, now: number): D1PreparedStatement {
   return db.prepare("UPDATE sessions SET revoked_at = ?1 WHERE user_id = ?2 AND revoked_at IS NULL AND token_hash != ?3").bind(now, userId, keepHash ?? "")

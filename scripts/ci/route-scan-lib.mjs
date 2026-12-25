@@ -8,6 +8,8 @@ export const PUBLIC_ALLOWLIST = {
     "POST /auth/signup/verify",
     "POST /auth/signup/complete",
     "POST /auth/login",
+    "POST /auth/login/code/request",
+    "POST /auth/login/code/verify",
     "POST /auth/password/forgot",
     "POST /auth/password/reset",
     "GET /auth/invitations/:token",

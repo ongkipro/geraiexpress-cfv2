@@ -6,7 +6,7 @@ import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { enqueueOutbox } from "../../src/do/gerai-vault/core/outbox"
 import type { HealthSnapshot } from "../../src/do/gerai-vault"
-import { discountOverdue, emailFailureRate, financeSyncAge, issueFailedStreak, issueReconciliationRate, issueVolumeSpike, publicApiAuthSpike, relayDown, webhookInboxAge } from "../../src/telemetry/checks"
+import { CHECKS, discountOverdue, emailFailureRate, financeSyncAge, issueFailedStreak, issueReconciliationRate, issueVolumeSpike, LOGIN_CODE_WRONG_MIN, loginCodeGuessing, publicApiAuthSpike, relayDown, webhookInboxAge } from "../../src/telemetry/checks"
 import { ALERT_KEYS } from "../../src/ops/alert-drill"
 import { clearMengantarConfigCache, publicClient, routeLabel } from "../../src/mengantar/factory"
 import { mockFaults, resetMock } from "../../src/mengantar/mock"
@@ -117,6 +117,22 @@ describe("operator checks fire on a synthetic breach (TASK-602)", () => {
     expect(await discountOverdue(e, NOW, ctx([]))).toBeNull()
     await env.DB.prepare("UPDATE tenant_discount_rules SET verification_state = 'belum_diterapkan', requested_at = ? WHERE tenant_id = ? AND service_code = (SELECT MIN(service_code) FROM tenant_discount_rules WHERE tenant_id = ?)").bind(NOW - 121 * 60_000, g.tenantId, g.tenantId).run()
     expect((await discountOverdue(e, NOW, ctx([])))!.key).toBe("discount_overdue")
+  })
+
+  it("sign-in code guessing: wrong tries of the last hour over all addresses, a right try is not one", async () => {
+    const row = (id: string, attempts: number, consumed: number | null, created: number) =>
+      env.DB.prepare("INSERT INTO login_codes (id, email_hash, code_hash, ip_hash, attempts, expires_at, consumed_at, created_at) VALUES (?1, 'gh-' || ?1, 'c', 'i', ?2, ?4, ?3, ?4)").bind(id, attempts, consumed, created)
+    const recent = NOW - 10 * 60_000
+    // 29 wrong: 5 codes x 5, plus 4 wrong and 1 right on a sixth; older and only-right codes do not count.
+    await env.DB.batch([...[1, 2, 3, 4, 5].map((i) => row(`g${i}`, 5, null, recent)), row("g6", 5, NOW, recent), row("g7", 1, NOW, recent), row("g8", 5, null, NOW - 3600_000)])
+    expect(LOGIN_CODE_WRONG_MIN).toBe(30)
+    expect(await loginCodeGuessing(e, NOW, ctx([]))).toBeNull()
+    await row("g9", 1, null, recent).run()
+    const alert = (await loginCodeGuessing(e, NOW, ctx([])))!
+    expect(alert).toMatchObject({ key: "login_code_guessing", severity: "warn" })
+    expect(alert.text).toContain("30 percobaan kode masuk yang salah dalam 1 jam pada 7 alamat email")
+    expect(alert.text).not.toContain("gh-")
+    expect(CHECKS).toContain(loginCodeGuessing)
   })
 
   it("Public API hook: counts per tenant/minute/outcome/route without the key; IP_NOT_ALLOWED alerts at once", async () => {

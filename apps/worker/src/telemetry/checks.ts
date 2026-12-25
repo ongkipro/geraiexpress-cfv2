@@ -24,6 +24,11 @@ export const FINANCE_MAX_AGE_MS = 60 * 60_000
 export const RECON_RATE_BPS = 200 // 2 %
 export const EMAIL_FAIL_BPS = 500 // 5 %
 export const RELAY_DOWN_MS = 5 * 60_000
+/**
+ * Wrong sign-in codes in one hour over all addresses. One address can spend about 10 (its day budget), so 30 means
+ * three addresses at their limit at once, or six locked for 15 minutes: beyond a few people mistyping.
+ */
+export const LOGIN_CODE_WRONG_MIN = 30
 const MAX_TENANTS_PER_TICK = 200
 
 export async function tenantsInRecovery(env: AlertEnv): Promise<Alert | null> {
@@ -125,6 +130,16 @@ export const emailFailureRate: Check = async (env, now) => {
   return { key: "email_failure_rate", severity: "error", text: `${r.bad} dari ${r.total} email transaksi 1 jam terakhir gagal/kedaluwarsa (> 5 %). Periksa Email Sending dan DNS.` }
 }
 
+/** "Is someone guessing sign-in codes?" — wrong tries on codes requested in the last hour (a code lives 10 minutes). */
+export const loginCodeGuessing: Check = async (env, now) => {
+  // `attempts` counts every try; the one that consumed the code was right.
+  const r = await env.DB.prepare("SELECT COALESCE(SUM(attempts - (consumed_at IS NOT NULL)), 0) AS wrong, COUNT(DISTINCT CASE WHEN attempts > (consumed_at IS NOT NULL) THEN email_hash END) AS addresses FROM login_codes WHERE created_at > ?")
+    .bind(now - 3600_000)
+    .first<{ wrong: number; addresses: number }>()
+  if (!r || r.wrong < LOGIN_CODE_WRONG_MIN) return null
+  return { key: "login_code_guessing", severity: "warn", text: `${r.wrong} percobaan kode masuk yang salah dalam 1 jam pada ${r.addresses} alamat email. Kemungkinan ada yang menebak kode; batas per alamat sudah menahan. Periksa log auth.code dan asal permintaan di Cloudflare.` }
+}
+
 /** Discount rules stuck in `belum_diterapkan` past 2 × SLA are a Selisih for the Super Admin (DEC-230). */
 export const discountOverdue: Check = async (env, now) => {
   const sla = (await env.DB.prepare("SELECT apply_sla_minutes FROM platform_pricing_policy WHERE id = 1").first<{ apply_sla_minutes: number }>())?.apply_sla_minutes ?? 60
@@ -173,7 +188,7 @@ export const areaSearchKeyConfigured: Check = async (env) => {
   }
 }
 
-export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, discountOverdue, areaSearchKeyConfigured, objectUnreachable, backupStale, mediaCopyStale]
+export const CHECKS: Check[] = [tenantsInRecovery, issueReconciliationRate, issueFailedStreak, webhookInboxAge, financeSyncAge, issueVolumeSpike, publicApiAuthSpike, relayDown, emailFailureRate, emailBounceRate, loginCodeGuessing, discountOverdue, areaSearchKeyConfigured, objectUnreachable, backupStale, mediaCopyStale]
 
 /** Bounded per-tenant fan-out, computed once per tick and shared by every check. */
 function snapshotLoader(env: AlertEnv, now: number): Required<Pick<CheckCtx, "snapshots" | "unreachable">> {

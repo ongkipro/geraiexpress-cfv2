@@ -6,7 +6,7 @@ import { emailHash, enqueueEmailStatement } from "../../email/outbox"
 import { AppError } from "../../http/envelope"
 import { normalizePhone08 } from "@gx/domain/contacts"
 import { hashPassword, passwordProblem, verifyPassword } from "../password"
-import { revokeOtherSessions } from "../session"
+import { endLoginCodes, revokeOtherSessions } from "../session"
 import type { HostContextName } from "../cookies"
 import * as throttle from "../throttle"
 import { newOtp, tokenHash } from "../tokens"
@@ -39,6 +39,7 @@ export async function changePassword(env: AuthEnv, userId: string, keepHash: str
     env.DB.prepare("UPDATE users SET password_hash = ?1, password_changed_at = ?2, updated_at = ?2 WHERE id = ?3").bind(await hashPassword(next, env.AUTH_SESSION_PEPPER), now, userId),
     revokeOtherSessions(env.DB, userId, keepHash, now),
     env.DB.prepare("UPDATE password_resets SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL").bind(now, userId),
+    endLoginCodes(env.DB, userId, now),
   ])
 }
 
@@ -121,6 +122,7 @@ export async function confirmEmailChange(env: AuthEnv, userId: string, keepHash:
       // A reset link already sent went to the old mailbox: it dies with the change (IAM-04).
       env.DB.prepare("UPDATE password_resets SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL AND changes() = 1").bind(now, userId),
       revokeOtherSessions(env.DB, userId, keepHash, now),
+      endLoginCodes(env.DB, userId, now),
     ])
     if ((res[0]?.meta.changes ?? 0) !== 1) throw invalid()
   } catch (e) {

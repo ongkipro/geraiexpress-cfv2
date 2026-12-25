@@ -8,7 +8,7 @@ import { enqueueEmailStatement, emailHash, normalizeEmail } from "../email/outbo
 import { AppError } from "../http/envelope"
 import { DUMMY_HASH, hashPassword, passwordProblem, verifyPassword } from "./password"
 import { DEMO_READ_ONLY_MESSAGE, isDemoEmail } from "../demo/constants"
-import { createSession, deviceKnown, deviceSeen, revokeOtherSessions, type DeviceInput } from "./session"
+import { createSession, deviceKnown, deviceSeen, endLoginCodes, revokeOtherSessions, type DeviceInput } from "./session"
 import * as throttle from "./throttle"
 import { newOtp, newToken, tokenHash, TOKEN_RE } from "./tokens"
 import type { HostContextName } from "./cookies"
@@ -20,6 +20,8 @@ export const OTP_MAX_WRONG = 5
 export const OTP_LOCK_MS = 15 * 60_000
 export const OTP_PER_EMAIL = { limit: 3, windowMs: 15 * 60_000 }
 export const OTP_PER_IP = { limit: 10, windowMs: 3600_000 }
+/** A second limit for the emails that open an existing account: a reset link or a sign-in code. */
+export const MAIL_PER_EMAIL_DAY = { limit: 10, windowMs: 24 * 3600_000 }
 export const TICKET_TTL_MS = 30 * 60_000
 export const RESET_TTL_MS = 30 * 60_000
 export const INVITE_TTL_MS = 7 * 24 * 3600_000
@@ -53,6 +55,14 @@ function validName(raw: unknown): string {
 
 const tooMany = (retryAfterMs: number) =>
   new AppError(429, "TOO_MANY_ATTEMPTS", "Terlalu banyak percobaan, coba lagi dalam 15 menit.", {}, { "retry-after": String(Math.ceil(retryAfterMs / 1000)) })
+
+/** A wait in words, rounded up: "12 menit", "3 jam", "12 hari". */
+export function waitText(ms: number): string {
+  const minutes = Math.max(1, Math.ceil(ms / 60_000))
+  if (minutes < 60) return `${minutes} menit`
+  const hours = Math.ceil(ms / 3600_000)
+  return hours < 24 ? `${hours} jam` : `${Math.ceil(ms / 86_400_000)} hari`
+}
 
 /**
  * An address that bounced before is told now, not silently dropped by the mailer (spec 12 §3). Call it before any account
@@ -216,19 +226,27 @@ export async function login(
     emit("auth.otp", { outcome: "login_failed" }, {}, { env: env.GX_ENV, now: input.now })
     throw new AppError(401, "LOGIN_FAILED", "Email atau kata sandi salah.")
   }
+  return openSession(env, { userId: user.id, email, ctx: input.ctx, device: input.device, origin: input.origin, now: input.now }, throttle.clear(env.DB, `login-fail:${eh}`))
+}
+
+/** The end of every sign-in to an existing account, whatever proved it: gerai, session, device, new-device alert. */
+export async function openSession(
+  env: AuthEnv,
+  input: { userId: string; email: string; ctx: HostContextName; device: DeviceInput; origin: string; now: number },
+  clearFailures: D1PreparedStatement,
+): Promise<LoginResult> {
   const membership = input.ctx === "app"
-    ? await env.DB.prepare("SELECT m.tenant_id FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ? AND m.status = 'active' ORDER BY (t.status = 'active') DESC, m.created_at LIMIT 1").bind(user.id).first<{ tenant_id: string }>()
+    ? await env.DB.prepare("SELECT m.tenant_id FROM tenant_members m JOIN tenants t ON t.id = m.tenant_id WHERE m.user_id = ? AND m.status = 'active' ORDER BY (t.status = 'active') DESC, m.created_at LIMIT 1").bind(input.userId).first<{ tenant_id: string }>()
     : null
-  const session = await createSession(env, { userId: user.id, ctx: input.ctx, activeTenantId: membership?.tenant_id ?? null, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now })
-  const device = await signInDevice(env, { userId: user.id, email, ctx: input.ctx, device: input.device, origin: input.origin, now: input.now })
-  const stmts = [
+  const session = await createSession(env, { userId: input.userId, ctx: input.ctx, activeTenantId: membership?.tenant_id ?? null, deviceHash: input.device.hash, userAgent: input.device.userAgent, now: input.now })
+  const device = await signInDevice(env, input)
+  await env.DB.batch([
     session.statement,
-    env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(input.now, user.id),
-    throttle.clear(env.DB, `login-fail:${eh}`),
+    env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ?").bind(input.now, input.userId),
+    clearFailures,
     ...device.statements,
-  ]
-  await env.DB.batch(stmts)
-  return { sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, userId: user.id, newDevice: device.isNew }
+  ])
+  return { sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, userId: input.userId, newDevice: device.isNew }
 }
 
 /** Stores the device of a sign-in to an existing account, with the alert when it is new. The demo account never alerts. */
@@ -242,13 +260,12 @@ async function signInDevice(env: AuthEnv, input: { userId: string; email: string
 async function newDeviceAlert(env: AuthEnv, input: { userId: string; email: string; ctx: HostContextName; userAgent: string | null; origin: string; now: number }): Promise<D1PreparedStatement[]> {
   const admin = input.ctx === "owner" || (await isSuperAdmin(env, input.userId))
   if (!admin && !(await env.DB.prepare("SELECT 1 FROM tenant_members WHERE user_id = ? AND role = 'gerai_admin' AND status = 'active'").bind(input.userId).first())) return []
-  const when = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(input.now) + " WIB"
   // A Super Admin changes password and email only in the console (`/akun` on owner.); everyone else on app.
   const origin = admin ? input.origin.replace("://app-staging.", "://owner-staging.").replace("://app.", "://owner.") : input.origin
   const mail = await enqueueEmailStatement(env, {
     templateId: "security_alert",
     toEmail: input.email,
-    vars: { when, device: describeDevice(input.userAgent), link: `${origin}/akun` },
+    vars: { when: whenWib(input.now), device: describeDevice(input.userAgent), link: `${origin}/akun` },
     expiresAt: input.now + 24 * 3600_000,
     now: input.now,
   })
@@ -260,6 +277,8 @@ export async function isSuperAdmin(env: Pick<Env, "DB">, userId: string): Promis
   return (await env.DB.prepare("SELECT 1 FROM super_admins WHERE user_id = ? AND status = 'active'").bind(userId).first()) !== null
 }
 
+export const whenWib = (at: number) => `${new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" }).format(at)} WIB`
+
 export function describeDevice(ua: string | null): string {
   if (!ua) return "perangkat tidak dikenal"
   const browser = /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Firefox\//.test(ua) ? "Firefox" : /Safari\//.test(ua) ? "Safari" : "peramban"
@@ -270,6 +289,9 @@ export function describeDevice(ua: string | null): string {
 // -------------------------------------------------------------------------------------------------------------
 // Password reset
 
+/** The hour and day limits outlast "15 menit", so this message names the real wait. */
+const resetWait = (ms: number) => new AppError(429, "TOO_MANY_ATTEMPTS", `Terlalu banyak permintaan tautan. Coba lagi dalam ${waitText(ms)}.`, {}, { "retry-after": String(Math.ceil(ms / 1000)) })
+
 /** Always answers the same way (no account enumeration). */
 export async function requestPasswordReset(env: AuthEnv, input: { email: unknown; ipHash: string; origin: string; now: number }): Promise<void> {
   const email = validEmail(input.email)
@@ -277,9 +299,11 @@ export async function requestPasswordReset(env: AuthEnv, input: { email: unknown
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
   // The IP first: a request it refuses sends nothing and must not use up the address's own limit.
   const perIp = await throttle.hit(env.DB, `otp-send-ip:${input.ipHash}`, OTP_PER_IP.limit, OTP_PER_IP.windowMs, input.now)
-  if (!perIp.allowed) throw tooMany(perIp.retryAfterMs)
+  if (!perIp.allowed) throw resetWait(perIp.retryAfterMs)
   const perEmail = await throttle.hit(env.DB, `reset-send:${eh}`, OTP_PER_EMAIL.limit, OTP_PER_EMAIL.windowMs, input.now)
-  if (!perEmail.allowed) throw tooMany(perEmail.retryAfterMs)
+  if (!perEmail.allowed) throw resetWait(perEmail.retryAfterMs)
+  const perDay = await throttle.hit(env.DB, `reset-send-day:${eh}`, MAIL_PER_EMAIL_DAY.limit, MAIL_PER_EMAIL_DAY.windowMs, input.now)
+  if (!perDay.allowed) throw resetWait(perDay.retryAfterMs)
   await refuseSuppressed(env, eh)
   const user = await env.DB.prepare("SELECT id FROM users WHERE email = ? AND status = 'active'").bind(email).first<{ id: string }>()
   if (!user) return
@@ -310,6 +334,7 @@ export async function resetPassword(env: AuthEnv, input: { token: unknown; passw
     revokeOtherSessions(env.DB, row.user_id, null, input.now),
     // Outstanding reset links die with the password change, and any prior login lockout clears.
     env.DB.prepare("UPDATE password_resets SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL").bind(input.now, row.user_id),
+    endLoginCodes(env.DB, row.user_id, input.now),
     throttle.clear(env.DB, `login-fail:${eh}`),
     throttle.clear(env.DB, `login-lock:${eh}`),
   ])

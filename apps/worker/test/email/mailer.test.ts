@@ -168,7 +168,7 @@ describe("email outbox + sendMail (TASK-104, spec 12 §3)", () => {
   })
 })
 
-describe("six Indonesian templates (snapshot)", () => {
+describe("Indonesian templates (snapshot)", () => {
   const legal = { legalName: null, supportEmail: null }
   const cases = [
     ["signup_otp", { code: "482915" }],
@@ -176,6 +176,7 @@ describe("six Indonesian templates (snapshot)", () => {
     ["kasir_invite", { link: "https://app.geraiexpress.com/undangan/tok", outletName: "Berkah Jaya", inviterName: "Bu Ani" }],
     ["email_change_otp", { code: "112233" }],
     ["application_status", { outletName: "Berkah Jaya", decision: "approved", link: "https://app.geraiexpress.com/masuk" }],
+    ["login_code", { code: "482915", when: "25 Des 2026, 10.05 WIB", device: "Chrome di Windows" }],
     ["security_alert", { when: "16 Nov 2026 09.15 WIB", device: "Chrome di Windows", link: "https://app.geraiexpress.com/akun" }],
   ] as const
   it.each(cases)("%s", (id, vars) => {
@@ -183,6 +184,20 @@ describe("six Indonesian templates (snapshot)", () => {
     expect(r.text.length).toBeGreaterThan(20)
     expect(r.html).toContain('lang="id"')
     expect(r).toMatchSnapshot()
+  })
+  it("the sign-in code says what it is for, from where, until when, and never to give it away (both parts)", () => {
+    const r = renderTemplate("login_code", { code: "482915", when: "25 Des 2026, 10.05 WIB", device: "Chrome di Windows" }, legal)
+    expect(r.subject).toBe("Kode masuk GeraiExpress: 482915")
+    for (const part of [r.text, r.html]) {
+      for (const line of [
+        "482915",
+        "Berlaku 10 menit",
+        "25 Des 2026, 10.05 WIB",
+        "Chrome di Windows",
+        "Jangan berikan kode ini kepada siapa pun, termasuk yang mengaku dari GeraiExpress atau Mengantar. Kami tidak pernah meminta kode lewat telepon atau WhatsApp.",
+        "Jika bukan Anda yang meminta, abaikan email ini. Akun Anda tetap aman selama kode tidak dibagikan.",
+      ]) expect(part).toContain(line)
+    }
   })
   it("rejected application shows the reason; legal footer renders only filled fields", () => {
     const r = renderTemplate("application_status", { outletName: "X", decision: "rejected", reason: "Foto titik jemput belum jelas", link: "https://app.geraiexpress.com/daftar" }, { legalName: "PT Contoh Sejahtera", supportEmail: null })

@@ -45,6 +45,7 @@ const ALERT_TEXT: Record<string, string> = {
   discount_selisih: "Diskon gerai belum sesuai di Mengantar",
   email_failure_rate: "Banyak email gagal terkirim",
   email_bounce_rate: "Banyak email terpental",
+  login_code_guessing: "Banyak percobaan kode masuk yang salah",
   hostname_quota: "Kuota domain sendiri hampir habis",
   hostname_probe: "Domain sendiri gerai gagal diperiksa",
   tenant_recovery: "Gerai dalam pemulihan data",

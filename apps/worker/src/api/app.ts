@@ -2,6 +2,7 @@
 // a projection (spec 05 §4 gate 3). Unsafe methods require same-origin (CSRF); the tenant comes only from the session.
 import { Hono, type Context, type MiddlewareHandler } from "hono"
 import { acceptInvitation, cancelInvitation, completeSignup, createInvitation, isSuperAdmin, login, requestPasswordReset, requestSignupOtp, resetPassword, verifySignupOtp, viewInvitation } from "../auth/flows"
+import { requestLoginCode, verifyLoginCode } from "../auth/login-code"
 import { clearSessionCookie, isSecureRequest, setSessionCookie } from "../auth/cookies"
 import { sameOriginOk } from "../auth/csrf"
 import { readSession, requestDevice, revokeSession, type Session } from "../auth/session"
@@ -203,6 +204,21 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
       origin: hostOrigin(c.req.raw),
       now: now(),
     })
+    if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
+    return signedIn(c, { userId: res.userId }, 200, res, device.cookie)
+  })
+  // Sign-in by email code (spec 05 §2): same answer whether or not the address has an account.
+  r("POST", "/auth/login/code/request", "public", "none", async (c) => {
+    const b = await body(c)
+    if (!(await turnstileOk(c, b.turnstileToken))) throw new AppError(400, "TURNSTILE_FAILED", "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.")
+    const res = await requestLoginCode(c.env, { email: b.email, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), userAgent: c.req.header("user-agent") ?? null, now: now() })
+    c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
+    return ok({ codeId: res.codeId })
+  })
+  r("POST", "/auth/login/code/verify", "public", "self", async (c) => {
+    const b = await body(c)
+    const device = await requestDevice(c.env, c.req.raw, "app")
+    const res = await verifyLoginCode(c.env, { codeId: b.codeId, code: b.code, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), device, origin: hostOrigin(c.req.raw), now: now() })
     if (res.newDevice) c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
     return signedIn(c, { userId: res.userId }, 200, res, device.cookie)
   })
