@@ -290,6 +290,7 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
     publishIndex(sql, readShipment(sql, slug)!, now)
     report.republished++
   }
+  const published = new Set<string>()
   for (const [phone, d] of input.risk) {
     const r = sql.exec<{ id: string | null; d: number; t: number; v: number }>("SELECT MIN(id) AS id, COALESCE(SUM(cod_delivered_count), 0) AS d, COALESCE(SUM(cod_rts_count), 0) AS t, COALESCE(SUM(risk_version), 0) AS v FROM recipient_contacts WHERE phone = ?", phone).one()
     // The restored outbox may still hold a count of a phone erased since.
@@ -299,6 +300,13 @@ export function mergeSnapshot(sql: SqlStorage, input: MergeInput, now: number): 
     const version = Math.max(r.v, d.version) + 1
     sql.exec("UPDATE recipient_contacts SET risk_version = risk_version + ? WHERE id = ?", version - r.v, r.id)
     enqueueOutbox(sql, "recipient_risk_index", d.hmac, version, { delivered_count: r.d, rts_count: r.t, last_event_at: d.lastEventAt }, now)
+    published.add(d.hmac)
+  }
+  // An erasure D1 has not heard of yet. The phone may be unknown to `input.risk`: it is wiped in the snapshot, and the
+  // restored data may lie before its first COD outcome, or before the contact. The snapshot's outbox names it by HMAC.
+  for (const o of snap("outbox")) {
+    if (o.topic !== "recipient_risk_index" || published.has(String(o.entity_key)) || (JSON.parse(String(o.payload_json)) as { erased?: boolean }).erased !== true) continue
+    withdrawRisk(sql, String(o.entity_key), Number(o.version), now)
   }
   for (const { day, stats } of input.daily) enqueueOutbox(sql, "tenant_daily_stats", day, now, { ...stats(), updated_at: now }, now)
 

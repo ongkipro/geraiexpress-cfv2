@@ -440,6 +440,9 @@ export type ConsoleHealth = {
 }
 const CLAIM_DUE_MS = 3 * 86_400_000
 
+/** How long a start of the object waits for D1 to say whether a restore holds it. */
+const HOLD_READ_MS = 3_000
+
 /** Thrown inside a materialization transaction to roll it back whole when the API key's cap would be exceeded. */
 class CapReached extends Error {}
 
@@ -497,6 +500,19 @@ async function resendCreate(client: ReturnType<typeof publicClient>, idem: strin
 }
 
 export class GeraiVaultDO extends DurableObject<Env> {
+  /**
+   * A point-in-time restore starts the object again without its hold, and most calls look for it only in the object. So
+   * D1 is asked before the first call of any start. Never throws and never waits long: that would reset the object, or
+   * hold up a gerai that has no restore. What an unanswered question means is up to `heldOrUnknown`.
+   */
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    void ctx.blockConcurrencyWhile(async () => {
+      const id = this.tenantId()
+      if (id) await Promise.race([this.onHold(id).catch(() => undefined), new Promise((r) => setTimeout(r, HOLD_READ_MS))])
+    })
+  }
+
   private flushing: Promise<{ delivered: number; failed: number }> | null = null
 
   /** Read-only. */
@@ -540,7 +556,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
   protected refusal(tenantId: string): VaultRefusal | null {
     const bound = this.tenantId()
     if (bound !== tenantId) return bound ? "TENANT_MISMATCH" : "TENANT_NOT_PROVISIONED"
-    if (this.holdId() !== null) return "TENANT_NOT_READY"
+    if (this.heldOrUnknown(tenantId)) return "TENANT_NOT_READY"
     const s = readSchemaState(this.ctx.storage)
     if (s.state !== "ok") return "TENANT_NOT_READY"
     if (s.version === TENANT_SCHEMA_VERSION) return null
@@ -5069,7 +5085,10 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (this.drilling) return { ok: false, error: "pemulihan ke target ini masih berjalan" }
     this.drilling = true
     try {
-      return await this.fillDrill(key)
+      const r = await this.fillDrill(key)
+      // A scratch copy is never on hold itself, although it now carries the identity of its source.
+      if (r.ok) this.holdChecked = true
+      return r
     } finally {
       this.drilling = false
     }
@@ -5170,6 +5189,22 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return this.holdId() !== null
   }
 
+  private holdRead: Promise<unknown> | null = null
+
+  /**
+   * On hold, or perhaps on hold because D1 did not answer when this object started; then D1 is asked again behind this
+   * call. A restart into older data happens only while the restore switch is on, so only there an unknown hold refuses.
+   * With the switch off (production's normal state) a short D1 outage stops no gerai whose request got this far.
+   */
+  private heldOrUnknown(tenantId: string): boolean {
+    if (this.holdId() !== null) return true
+    if (this.holdChecked) return false
+    this.holdRead ??= this.onHold(tenantId)
+      .catch(() => undefined)
+      .finally(() => (this.holdRead = null))
+    return this.env.TENANT_RESTORE === "on"
+  }
+
   private async refusalOrHold(tenantId: string): Promise<VaultRefusal | null> {
     return this.refusal(tenantId) ?? ((await this.onHold(tenantId)) ? "TENANT_NOT_READY" : null)
   }
@@ -5192,6 +5227,7 @@ export class GeraiVaultDO extends DurableObject<Env> {
     if (this.tenantId() !== tenantId) return { ok: false, code: "TENANT_MISMATCH" }
     if (this.holdId() !== restoreId) {
       // Brings a healthy object to the current schema first, so the snapshot has the tables the repair reads.
+      await this.onHold(tenantId).catch(() => false)
       this.refusal(tenantId)
       if (tableExists(this.ctx.storage, "mengantar_connections") && readConnection(this.ctx.storage.sql)?.rotation_state === "in_flight") return { ok: false, code: "KEY_ROTATING" }
     }
@@ -5534,7 +5570,8 @@ export class GeraiVaultDO extends DurableObject<Env> {
   /** Deliver due rows to D1; one flush at a time per object; a row is deleted only after D1 acknowledged it. */
   async flushOutbox(now: number = Date.now()): Promise<{ delivered: number; failed: number }> {
     if (this.flushing) return this.flushing
-    if (this.holdId() !== null) return { delivered: 0, failed: 0 }
+    const tenantId = this.tenantId()
+    if (tenantId && this.heldOrUnknown(tenantId)) return { delivered: 0, failed: 0 }
     this.flushing = this.flushOnce(now).finally(() => {
       this.flushing = null
     })

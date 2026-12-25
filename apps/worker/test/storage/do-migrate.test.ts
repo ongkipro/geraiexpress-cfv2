@@ -89,11 +89,12 @@ describe("do:migrate ops endpoint (TASK-103, spec 07 §6)", () => {
     await seed(["h-1", "h-2"], "hold")
     const stub = vaultFor(env, "h-1")
     expect(await stub.migrate("h-1", TENANT_SCHEMA_VERSION - 1)).toMatchObject({ ok: true })
-    // As right after a deploy: a new object that has not looked for a hold yet, and D1 does not answer it.
+    // As right after a deploy in production (restore switch off): a new object that has not looked for a hold yet, and
+    // D1 does not answer it. With the switch on it refuses until D1 answers (`restore.test.ts`, F3).
     const d1 = (up: boolean) =>
       runInDurableObject(stub, (i) => {
         const o = i as unknown as { env: Env; holdChecked: boolean }
-        o.env = { ...env, ...(up ? {} : { DB: { prepare: () => { throw new Error("D1 down") } } }) } as unknown as Env
+        o.env = { ...env, TENANT_RESTORE: "off", ...(up ? {} : { DB: { prepare: () => { throw new Error("D1 down") } } }) } as unknown as Env
         o.holdChecked = false
       })
     await d1(false)
