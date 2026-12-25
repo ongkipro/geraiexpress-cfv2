@@ -19,8 +19,31 @@ Secrets (`wrangler secret put <NAME> --env production`, values from the owner's 
 `AUTH_SESSION_PEPPER`, `KEK_SECRET`, `PROBE_SECRET`, `TURNSTILE_SECRET_KEY`, `MENGANTAR_PARTNER_SECRET`,
 `PARTNER_RELAY_URL`, `PARTNER_RELAY_SECRET`, `CF_SAAS_API_TOKEN`, `OPS_TOKEN`, `ALERT_WEBHOOK_URL`.
 Optional, outside `secrets.required` but needed for area search outside mock mode: `MENGANTAR_PUBLIC_READ_KEY`
-(without it `GET /api/app/areas` and the onboarding area picker answer `503 AREA_SEARCH_UNAVAILABLE`).
+(without it `GET /api/app/areas` and the onboarding area picker answer `503 AREA_SEARCH_UNAVAILABLE`), and
+`MENGANTAR_PARTNER_WEBHOOK_SECRET` (§1.1).
 Vars to set: `TURNSTILE_SITE_KEY` (widget for `*.geraimitra.com` + `geraiexpress.com`), `CF_SAAS_ZONE_ID` (`geraimitra.com` zone id).
+
+### 1.1 Partner webhook activation (DEC-271; staging first, each production step with owner approval)
+
+1. Deploy a build that has the route. `POST https://hooks.geraiexpress.com/webhooks/mengantar/partner`
+   (`hooks-staging.` on staging) answers `404` both without the secret and on a build without the route, so confirm the
+   deployed version first. No WAF, bot or rate rule may challenge `POST` on the hooks hosts.
+2. Give Mengantar the URL and agree on a time: set the secret as soon as it arrives, because until then every partner
+   delivery is refused. `wrangler secret put MENGANTAR_PARTNER_WEBHOOK_SECRET --env <env>`; never in chat or Git, and
+   never the same value on staging and production.
+3. Ask for a test delivery. Workers Logs, event `webhook.inbox`: `partner_test` = correct; `partner_bad_signature` with
+   `401` = wrong secret; `404` = secret not set or old build.
+4. Staging: move one sandbox order of a Partner-connected gerai through its statuses, at least one minute apart (updates
+   inside one minute are ordered by rank). Expect `partner_received` and the new status on the INV. A test delivery alone
+   does not prove routing.
+5. Production: follow one real parcel, then watch 24 hours for `partner_unknown_seller`, `partner_unroutable`,
+   `partner_tenant_not_ready` and the alert `partner_webhook_rejected`.
+
+Replacing the secret: put the current value in `MENGANTAR_PARTNER_WEBHOOK_SECRET_PREVIOUS`, the new one in
+`MENGANTAR_PARTNER_WEBHOOK_SECRET`, ask for a test delivery, and delete `_PREVIOUS` the next day. If the old value may
+have leaked, do not keep it as `_PREVIOUS`.
+Rollback: have Mengantar stop the delivery, then delete the secret (the URL answers `404` again). Gerai that were
+`active` stay on the daily check until a poll finds a missed update, so press `Periksa Status` for the affected ones.
 
 ## 2. Zone setup — spec 11 §2 steps 1–6
 

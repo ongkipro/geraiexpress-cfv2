@@ -13,6 +13,7 @@ import { TextField } from "../../../components/auth/text-field"
 import { api, ApiError } from "../../../lib/api"
 import { sellerWebUrl } from "../../../lib/mengantar-web"
 import { KYC_LABEL } from "../../../lib/status"
+import { connectWaitText, type ConnectWait } from "../../../lib/connect-wait"
 import { ErrorState } from "../../../shell/states"
 import { refreshCounterStatus, useWorkspace } from "../../../shell/workspace"
 
@@ -30,6 +31,10 @@ interface Settings {
   onboardingState: string | null
   sellerId: string | null
   sellerEmail?: string | null
+  /** The number registered on the seller account (the pickup contact's). */
+  sellerPhone?: string | null
+  /** Set while the account is not connected yet. */
+  connectWait?: ConnectWait | null
   environment: "sandbox" | "production" | null
   keyVersion?: number
   rotationState?: "idle" | "in_flight" | "unknown"
@@ -48,6 +53,9 @@ interface Settings {
     checkedAt: number
   } | null
 }
+
+// The way back runs through the Super Admin console, so the owner is sent to GeraiExpress, not to Mengantar.
+const RESTRICTED_HELP = "Mengantar menonaktifkan akun atau API key gerai ini, jadi kiriman baru tidak bisa dibuat. Hubungi bantuan@geraiexpress.com; tim kami mengurusnya dengan Mengantar."
 
 /** One line for the account cell: KYC outcome, then what is still unverified (email, HP). */
 function verificationLine(v: NonNullable<Settings["verification"]>): string {
@@ -71,13 +79,16 @@ type PollResponse = {
   settings: Settings
 }
 
+/** Key-read refusals a retry cannot change (the server's codes; never shown to the owner). */
+const SYNC_NEEDS_SUPPORT = new Set(["SELLER_NOT_FOUND", "UNAUTHORIZED", "INVALID_TIMESTAMP", "IP_NOT_ALLOWED", "PARTNER_DEACTIVATED"])
+
 function statusMeta(data: Settings | null): { label: string; tone: "safe" | "warn" | "danger" | "muted"; help: string } {
   if (!data) return { label: "Belum diatur", tone: "muted", help: "Hubungkan akun Mengantar terlebih dahulu." }
   if (data.onboardingState === "provider_restricted") {
     return {
       label: "Dibatasi Mengantar",
       tone: "danger",
-      help: "Akun seller atau API key dinonaktifkan oleh Mengantar. Hubungi tim GeraiExpress atau CS Mengantar sebelum menerbitkan resi baru.",
+      help: RESTRICTED_HELP,
     }
   }
   if (data.onboardingState === "existing_account_required") {
@@ -98,7 +109,7 @@ function statusMeta(data: Settings | null): { label: string; tone: "safe" | "war
     return {
       label: "Dinonaktifkan Mengantar",
       tone: "danger",
-      help: "Mengantar menonaktifkan akun gerai ini, jadi kiriman baru tidak bisa dibuat. Hubungi Mengantar untuk alasannya.",
+      help: RESTRICTED_HELP,
     }
   }
   if (data.partnerWebhook) {
@@ -140,10 +151,11 @@ function statusMeta(data: Settings | null): { label: string; tone: "safe" | "war
     }
   }
   if (data.onboardingState === "registration_unknown" || data.onboardingState === "registration_pending") {
+    const wait = data.connectWait ?? "retrying"
     return {
-      label: "Sedang dihubungkan",
+      label: wait === "retrying" ? "Sedang dihubungkan" : wait === "daily_limit" ? "Menunggu kuota" : "Belum terhubung",
       tone: "warn",
-      help: "Akun Mengantar gerai sedang dibuat; sistem memeriksa dan mencoba ulang otomatis. Bila belum terhubung dalam satu jam, hubungi bantuan@geraiexpress.com.",
+      help: connectWaitText(wait),
     }
   }
   const connected = data.onboardingState === "connected" || data.onboardingState === "byok_connected"
@@ -305,14 +317,16 @@ export function PengaturanMengantarPage() {
           setSyncKeyNote({ tone: "safe", text: `API key gerai (v${res.result.keyVersion}) sudah sama dengan kunci aktif di Mengantar.` })
         }
       } else if (res.result.state === "restricted") {
-        setSyncKeyNote({ tone: "danger", text: `Mengantar menolak pengambilan kunci (${res.result.code}). Akun atau API key sedang dinonaktifkan Mengantar.` })
+        setSyncKeyNote({ tone: "danger", text: RESTRICTED_HELP })
       } else {
         setSyncKeyNote({
           tone: "danger",
           text:
             res.result.code === "RATE_LIMITED"
               ? `Batas panggilan Mengantar tercapai. Coba lagi dalam ${res.result.retryAfterSeconds ?? 60} detik.`
-              : `Gagal menyinkronkan API key (${res.result.code}). Coba lagi beberapa saat lagi.`,
+              : SYNC_NEEDS_SUPPORT.has(res.result.code) || res.result.code.startsWith("HTTP_3")
+                ? "API key belum bisa diambil dan mengulang tidak akan membantu. Hubungi bantuan@geraiexpress.com."
+                : "Mengantar belum menjawab permintaan API key. Coba lagi beberapa menit lagi.",
         })
       }
       refreshCounterStatus()
@@ -373,7 +387,7 @@ export function PengaturanMengantarPage() {
     data?.webhookState === "paused"
   const accountLabel =
     data?.onboardingState === "provider_restricted"
-      ? `Dibatasi Mengantar${data.lastErrorCode ? ` (${data.lastErrorCode})` : ""}`
+      ? "Dibatasi Mengantar"
       : connected
         ? `${data?.onboardingState === "byok_connected" ? "API key sendiri (BYOK)" : "Terdaftar lewat GeraiExpress"}${data?.environment === "sandbox" ? " · sandbox" : ""}`
         : data?.onboardingState === "existing_account_required"
@@ -438,7 +452,7 @@ export function PengaturanMengantarPage() {
               <div className="border-t border-slate-100 px-4 py-3 md:px-5">
                 <FormAlert tone="danger">
                   {data.verification.active === false
-                    ? "Mengantar menonaktifkan akun gerai ini, jadi kiriman baru tidak bisa dibuat. Hubungi Mengantar untuk alasannya."
+                    ? RESTRICTED_HELP
                     : "Mengantar menolak verifikasi akun. Alasan dan langkah berikutnya ada di akun Mengantar Anda."}
                 </FormAlert>
               </div>
@@ -529,7 +543,9 @@ export function PengaturanMengantarPage() {
                           ? "Email Anda sudah terdaftar di Mengantar. Ambil API Key dari akun Mengantar Anda, lalu tempel di sini agar gerai bisa cek ongkir dan menerbitkan resi."
                           : data.correction
                             ? "Sudah punya akun Mengantar sendiri? Tempel API Key-nya di sini, tanpa mendaftar ulang."
-                            : "Akun Mengantar gerai sedang dibuat otomatis. Punya akun Mengantar sendiri? Tempel API Key-nya di sini."}
+                            : data.connectWait && data.connectWait !== "retrying" && data.connectWait !== "daily_limit"
+                              ? "Akun Mengantar gerai belum terhubung. Punya akun Mengantar sendiri? Tempel API Key-nya di sini."
+                              : "Akun Mengantar gerai sedang dibuat otomatis. Punya akun Mengantar sendiri? Tempel API Key-nya di sini."}
                   </CardDescription>
                 </CardHeader>
                 <CardContent className="flex flex-col gap-4 py-4 md:py-5">
@@ -593,7 +609,7 @@ export function PengaturanMengantarPage() {
                   {data.onboardingState === "connected" ? (
                     <p className="text-xs leading-relaxed text-muted-foreground">
                       <strong className="font-medium text-slate-800">Masuk pertama kali:</strong> Karena akun dibuat otomatis lewat GeraiExpress tanpa kata sandi awal, klik{" "}
-                      <strong className="font-medium text-slate-800">Lupa Password</strong> di halaman masuk Mengantar lalu masukkan email di atas. Tautan reset berlaku ±30 menit (maks. 3 kali per jam); buat kata sandi minimal 8 karakter dengan huruf besar, huruf kecil, dan angka. Setelah selesai, email Anda otomatis terverifikasi. Untuk mencairkan saldo COD, pastikan nomor HP juga terverifikasi di Mengantar.
+                      <strong className="font-medium text-slate-800">Lupa Password</strong> di halaman masuk Mengantar lalu masukkan email di atas. Tautan reset berlaku ±30 menit (maks. 3 kali per jam); buat kata sandi minimal 8 karakter dengan huruf besar, huruf kecil, dan angka. Setelah selesai, email Anda otomatis terverifikasi. Untuk mencairkan saldo COD, pastikan nomor HP{data.sellerPhone ? <> yang didaftarkan (<strong className="font-medium text-slate-800">{data.sellerPhone}</strong>)</> : null} juga terverifikasi di Mengantar.
                     </p>
                   ) : null}
                 </div>
@@ -602,7 +618,7 @@ export function PengaturanMengantarPage() {
             </Card>
           ) : null}
 
-          {data.webhookUrl && !data.partnerWebhook ? (
+          {data.webhookUrl && !data.partnerWebhook && data.onboardingState !== "provider_restricted" ? (
             <Card className="gap-0 py-0 md:py-0">
               <form onSubmit={save} noValidate>
                 <CardHeader className={`flex flex-col gap-3 py-3.5 sm:flex-row sm:items-center sm:justify-between md:py-4 ${showWebhookForm ? "border-b border-slate-100" : ""}`}>
@@ -709,7 +725,7 @@ export function PengaturanMengantarPage() {
                 ) : null}
               </form>
             </Card>
-          ) : !canByok && !data.partnerWebhook ? (
+          ) : !canByok && !data.partnerWebhook && data.onboardingState !== "provider_restricted" ? (
             <FormAlert tone="warn">Gerai belum terhubung ke Mengantar. Pengaturan webhook tersedia setelah akun Mengantar aktif.</FormAlert>
           ) : null}
         </>

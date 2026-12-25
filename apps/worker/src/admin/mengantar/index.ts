@@ -9,6 +9,7 @@ import { encryptString } from "../../crypto/aead"
 import { AppError, ok } from "../../http/envelope"
 import { clearMengantarConfigCache, loadMengantarConfig, PARTNER_SECRET_AAD, resolvePartnerClient } from "../../mengantar/factory"
 import { PER_MINUTE, quotaFor, REGISTRATIONS_PER_DAY } from "../../do/partner-quota"
+import { releasePlatformRefusals } from "../../onboarding/service"
 import { relayHealth } from "../audit"
 
 async function body(c: OwnerCtx): Promise<Record<string, unknown>> {
@@ -168,6 +169,7 @@ export function registerMengantarAdmin(app: Hono<any>): void {
     let passed = false
     if (res.kind === "ok") {
       passed = true
+      await releasePlatformRefusals(c.env)
       state = "connected"
       message = `Terhubung ke Mengantar Partner API (${latencyMs} ms).`
     } else if (res.kind === "error") {

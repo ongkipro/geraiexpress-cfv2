@@ -136,10 +136,26 @@ describe("notifications", () => {
     expect(await kinds(t.cookie)).toEqual([])
   })
 
+  it("a missed update on the partner webhook marks the state but asks nothing of the owner", async () => {
+    resetMock()
+    const t = await seedConnected("notifpartner")
+    const since = Date.parse("2026-10-31T02:00:00Z")
+    await runInDurableObject(t.vault, (_i, st) => {
+      insertShipment(st.storage.sql, { tenantId: t.tenantId, slug: "k2k2k2k", courierCode: "JNE", orderCode: "ORD-k2k2k2k", awb: "JNEJEDA3", status: "ready_for_pickup" }, Date.now())
+      st.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'active', webhook_last_event_at = ?", since)
+    })
+    mockOrders.set("JNEJEDA3", { cnote_no: "JNEJEDA3", ORDER_ID: "ORD-k2k2k2k", status: "DELIVERED", history: [{ date: "01-11-2026 09:00", desc: "DELIVERED TO [CONTOH | BANDUNG]", code: "D02" }] })
+    await t.vault.pollStatus(t.tenantId)
+    expect(await t.vault.webhookStatus(t.tenantId)).toMatchObject({ value: { webhookState: "paused", partnerWebhook: true } })
+    expect(await kinds(t.cookie)).toEqual([])
+  })
+
   it("paused webhook: an owner item until the next accepted delivery", async () => {
     resetMock()
     const t = await seedConnected("notifjeda")
     const kasir = await kasirOf(t.tenantId, "kasir.jeda@contoh.test")
+    // An own API key: the gerai's own webhook is the channel, so its owner is the one to fix it.
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE mengantar_connections SET onboarding_state = 'byok_connected', seller_id = NULL"))
     const { url } = await configureWebhook(t.cookie)
     await deliver(url, { cnote_no: "OTHER", status_category: "ON DELIVERY" })
     await runInDurableObject(t.vault, (_i, st) => insertShipment(st.storage.sql, { tenantId: t.tenantId, slug: "j2j2j2j", courierCode: "JNE", orderCode: "ORD-j2j2j2j", awb: "JNEJEDA2", status: "ready_for_pickup" }, Date.now()))

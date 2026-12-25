@@ -1,7 +1,10 @@
 // A seller phone or email Mengantar refused after activation: the owner corrects it with their password; the same
 // tenant registers again with the same externalUserId; a connected gerai is never touched.
 import { env } from "cloudflare:workers"
-import { beforeEach, describe, expect, it } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
+import { PartnerClient } from "@gx/mengantar-sdk"
+import { refreshSellerVerification } from "../../src/onboarding/seller-status"
+import { retryStuckOnboarding } from "../../src/onboarding/service"
 import { vaultFor } from "../../src/do/gerai-vault/stub"
 import { mockFaults, resetMock } from "../../src/mengantar/mock"
 import { appGet } from "../webhooks/helpers"
@@ -27,6 +30,76 @@ async function refusedGerai(slug: string, code: "PHONE_NOT_ALLOWED" | "INVALID_E
   const { tenantId } = (await data(r)) as { tenantId: string }
   return { u, tenantId, email: `${slug}.m@contoh.test` }
 }
+
+describe("what the owner is told while the account is not connected", () => {
+  const app = async (cookie: string) => ((await data(await appGet("/onboarding/status", cookie))) as { application: Record<string, unknown> }).application
+  const set = (tenantId: string, state: string, code: string | null) => env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = ?, last_error_code = ?, updated_at = 1 WHERE tenant_id = ?").bind(state, code, tenantId).run()
+
+  it("a refused platform stops the per-gerai retries until a Partner call is accepted, then the gerai connects by itself", async () => {
+    const u = await appUser("platform@contoh.test")
+    mockFaults.partnerRefused = "UNAUTHORIZED"
+    const { tenantId } = (await data(await appPost("/onboarding/application", u.cookie, application("platformsatu", "platform.m@contoh.test")))) as { tenantId: string }
+    expect(await app(u.cookie)).toMatchObject({ onboarding_state: "registration_pending", auto_retry: false, connect_wait: "platform" })
+    expect(await data(await appGet("/settings/mengantar", u.cookie))).toMatchObject({ connectWait: "platform" })
+    const later = Date.now() + 11 * 60_000
+    expect(await retryStuckOnboarding(env, later)).toBe(0)
+    await set(tenantId, "registration_unknown", "HTTP_301")
+    expect(await app(u.cookie)).toMatchObject({ connect_wait: "platform", auto_retry: false })
+    expect(await retryStuckOnboarding(env, later)).toBe(0)
+    // Still refused: the daily read frees nothing.
+    await refreshSellerVerification(env, Date.now())
+    expect(await app(u.cookie)).toMatchObject({ connect_wait: "platform" })
+    delete mockFaults.partnerRefused
+    await refreshSellerVerification(env, Date.now())
+    expect(await app(u.cookie)).toMatchObject({ connect_wait: "retrying" })
+    expect(await retryStuckOnboarding(env, later)).toBe(1)
+    await retryStuckOnboarding(env, later + 11 * 60_000)
+    expect(await app(u.cookie)).toMatchObject({ onboarding_state: "connected", connect_wait: null })
+    expect(await data(await appGet("/settings/mengantar", u.cookie))).toMatchObject({ connectWait: null, sellerPhone: "081234567890" })
+  })
+
+  it("the daily quota, a refused name and an unknown refusal each say their own thing; a new name is tried by itself", async () => {
+    const u = await appUser("namaditolak@contoh.test")
+    mockFaults.registerRefused = "INVALID_NAME"
+    const { tenantId } = (await data(await appPost("/onboarding/application", u.cookie, application("namaditolak", "namaditolak.m@contoh.test")))) as { tenantId: string }
+    expect(await app(u.cookie)).toMatchObject({ connect_wait: "name", needs_correction: false })
+    const profile = ((await data(await appGet("/settings", u.cookie))) as { profile: Record<string, unknown> }).profile
+    const save = (name: string) => appPost("/settings/profile", u.cookie, { ...profile, name, streetAddress: profile.street })
+    // Saving the profile under the refused name frees nothing.
+    const { name } = (await env.DB.prepare("SELECT name FROM tenants WHERE id = ?").bind(tenantId).first<{ name: string }>())!
+    expect((await save(name)).status).toBe(200)
+    expect(await app(u.cookie)).toMatchObject({ connect_wait: "name" })
+    expect((await save("Gerai Nama Baru")).status).toBe(200)
+    expect(await app(u.cookie)).toMatchObject({ connect_wait: "retrying" })
+    delete mockFaults.registerRefused
+    await retryStuckOnboarding(env, Date.now() + 11 * 60_000)
+    expect(await app(u.cookie)).toMatchObject({ onboarding_state: "connected" })
+    await set(tenantId, "registration_pending", "DAILY_REGISTRATION_LIMIT")
+    expect(await app(u.cookie)).toMatchObject({ connect_wait: "daily_limit" })
+    await set(tenantId, "registration_pending", "MISSING_FIELDS")
+    expect(await app(u.cookie)).toMatchObject({ connect_wait: "support" })
+  })
+
+  it("accents in the gerai name are folded before it is sent; the cron stops for the minute Mengantar closed", async () => {
+    const sent: string[] = []
+    const calls = vi.spyOn(PartnerClient.prototype, "register").mockImplementation(async (i) => {
+      sent.push(i.name)
+      return { kind: "error", status: 429, code: "RATE_LIMITED", message: "" }
+    })
+    try {
+      for (const n of [1, 2]) {
+        const u = await appUser(`batas${n}@contoh.test`)
+        await appPost("/onboarding/application", u.cookie, { ...application(`batasmenit${n}`, `batas${n}.m@contoh.test`), businessName: "Café Kirim É" })
+      }
+      expect(sent).toEqual(["Cafe Kirim E", "Cafe Kirim E"])
+      expect(await retryStuckOnboarding(env, Date.now() + 11 * 60_000)).toBe(1)
+      expect(sent).toHaveLength(3)
+    } finally {
+      calls.mockRestore()
+      await env.DB.prepare("UPDATE tenant_onboarding SET last_error_code = 'MISSING_FIELDS' WHERE last_error_code = 'RATE_LIMITED'").run()
+    }
+  })
+})
 
 describe("owner corrects refused seller data", () => {
   it("phone: needs the password and another number; then connects, keeps the consent and audits without the values", async () => {

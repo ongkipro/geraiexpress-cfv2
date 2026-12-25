@@ -36,9 +36,15 @@ export const mockCodFeeUnstable = { on: false, n: 0 }
 /** Fault injection for tests: the next call to a route throws a timeout (after or before Mengantar applied it). */
 export const mockFaults: {
   /** `POST /sellers` refuses new registrations with this data code while set. */
-  registerRefused?: "PHONE_NOT_ALLOWED" | "INVALID_PHONE" | "INVALID_EMAIL"
+  registerRefused?: "PHONE_NOT_ALLOWED" | "INVALID_PHONE" | "INVALID_EMAIL" | "INVALID_NAME"
+  /** Every Partner call is refused with this platform code while set. */
+  partnerRefused?: "UNAUTHORIZED" | "INVALID_TIMESTAMP" | "IP_NOT_ALLOWED" | "PARTNER_DEACTIVATED"
+  /** The next `sellers/list` call: refused by the minute limit, or no answer. */
+  list?: "rate_limited" | "timeout"
+  /** `regenerate` answers with a null `callbackSecret`, or without the field. */
+  regenerateSecret?: "null" | "absent"
   regenerate?: "timeout_after_apply" | "timeout_before_apply" | "error" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
-  apiKey?: "timeout" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
+  apiKey?: "timeout" | "rate_limited" | "SELLER_DEACTIVATED" | "API_KEY_DISABLED"
   order?: "timeout_after_create" | "odd_status_after_create" | "timeout_then_refused" | "timeout_then_rate_limited" | "rate_limited" | "timeout_before_create" | "validation_error" | "replayed_5xx" | "unavailable" | "closed_destination" | "replayed_empty" | "replayed_slot_400" | "courier_refused" | "awb_pending"
   deleteOrder?: "timeout_after_delete" | "timeout_before_delete" | "refused" | "skipped"
   readBack?: "timeout"
@@ -148,10 +154,11 @@ export const mockFetch: typeof fetch = async (input, init) => {
   if (mockFaults.publicForbiddenOther && p.startsWith("/api/public/")) return json(403, { success: false, message: "Forbidden" })
   if (/^\/api\/public\/[^/]+\/ticket(\/|$)/.test(p)) return ticketRoute(decodeURIComponent(p.split("/")[3] ?? ""), p.replace(/^\/api\/public\/[^/]+/, ""), url, init, body)
   if (mockFaults.partnerRedirect && p.startsWith("/api/partner/")) return new Response("<html>301 Moved Permanently</html>", { status: 301, headers: { location: `https://app.mengantar.com${p}`, "content-type": "text/html" } })
+  if (mockFaults.partnerRefused && p.startsWith("/api/partner/")) return json(mockFaults.partnerRefused === "UNAUTHORIZED" || mockFaults.partnerRefused === "INVALID_TIMESTAMP" ? 401 : 403, { success: false, code: mockFaults.partnerRefused, message: "refused" })
   if (p === "/api/partner/v1/sellers") {
     if (String(body.email).startsWith("timeout")) throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
     const existing = sellers.get(body.externalUserId)
-    if (existing) return json(200, { success: true, alreadyRegistered: true, data: existing })
+    if (existing) return json(200, { success: true, alreadyRegistered: true, data: { sellerId: existing.sellerId, email: existing.email, apiKey: existing.apiKey } })
     if (mockFaults.registerRefused) return json(400, { success: false, code: mockFaults.registerRefused, message: "refused" })
     if (takenEmails.has(body.email) || String(body.email).startsWith("sudahada-")) return json(409, { success: false, code: "EMAIL_ALREADY_REGISTERED", message: "exists" })
     const seller = { sellerId: crypto.randomUUID().replace(/-/g, "").slice(0, 24), email: body.email, apiKey: `MOCK-${crypto.randomUUID().slice(0, 8)}` }
@@ -160,6 +167,10 @@ export const mockFetch: typeof fetch = async (input, init) => {
   }
   if (p === "/api/partner/v1/sellers/list") {
     mockSeller.listCalls++
+    const listFault = mockFaults.list
+    delete mockFaults.list
+    if (listFault === "timeout") throw Object.assign(new Error("timeout"), { name: "TimeoutError" })
+    if (listFault === "rate_limited") return new Response(JSON.stringify({ success: false, code: "RATE_LIMITED", message: "slow down" }), { status: 429, headers: { "content-type": "application/json", "retry-after": "7" } })
     const s = body.externalUserId ? sellers.get(body.externalUserId) : null
     const verification = (k: string) => {
       const v = mockSellerVerification.get(k) ?? { kycStatus: "unverified" as const, emailVerified: false, phoneVerified: false }
@@ -167,7 +178,10 @@ export const mockFetch: typeof fetch = async (input, init) => {
     }
     const all = [...sellers.entries()].map(([k, v]) => ({ ...v, externalUserId: k, ...verification(k) }))
     const list = mockFaults.listIgnoresFilter ? all : body.externalUserId ? (s ? [{ ...s, externalUserId: body.externalUserId, ...verification(body.externalUserId) }] : []) : all
-    return json(200, { success: true, data: { sellers: list.map(({ apiKey: _k, callbackSecret: _c, ...r }) => r), page: 1, size: 50, total: list.length, totalPages: 1 } })
+    const page = Number(body.page ?? 1)
+    const size = Number(body.size ?? 50)
+    const rows = list.reverse().slice((page - 1) * size, page * size)
+    return json(200, { success: true, data: { sellers: rows.map(({ apiKey: _k, callbackSecret: _c, ...r }) => r), page, size, total: list.length, totalPages: Math.ceil(list.length / size) } })
   }
   if (p === "/api/partner/v1/sellers/api-key" || p === "/api/partner/v1/sellers/api-key/regenerate") {
     if (p === "/api/partner/v1/sellers/api-key") mockSeller.keyReadCalls++
@@ -183,12 +197,14 @@ export const mockFetch: typeof fetch = async (input, init) => {
       entry.apiKey = `MOCK-${crypto.randomUUID().slice(0, 8)}`
       entry.callbackSecret = `cb-${crypto.randomUUID().slice(0, 12)}`
       if (fault === "timeout_after_apply") throw timeout()
-      return json(200, { success: true, data: { sellerId: entry.sellerId, apiKey: entry.apiKey, callbackSecret: entry.callbackSecret } })
+      const secret = mockFaults.regenerateSecret
+      return json(200, { success: true, data: { sellerId: entry.sellerId, apiKey: entry.apiKey, ...(secret === "absent" ? {} : { callbackSecret: secret === "null" ? null : entry.callbackSecret }) } })
     }
     const keyFault = mockFaults.apiKey
     if (keyFault) {
       delete mockFaults.apiKey
       if (keyFault === "timeout") throw timeout()
+      if (keyFault === "rate_limited") return json(429, { success: false, code: "RATE_LIMITED", message: "slow down" })
       return json(403, { success: false, code: keyFault, message: "disabled" })
     }
     return json(200, { success: true, data: { sellerId: entry.sellerId, apiKey: entry.apiKey } })

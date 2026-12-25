@@ -32,6 +32,12 @@ async function mengantarKey(sellerId: string) {
   if (r.kind !== "ok") throw new Error("mock apiKey failed")
   return r.data.apiKey
 }
+/** This gerai's object without the platform partner webhook: its own webhook is then the only channel. */
+const ownWebhookOnly = (vault: Vault) =>
+  runInDurableObject(vault, (i: GeraiVaultDO) => {
+    const o = i as unknown as { env: Env }
+    o.env = { ...o.env, MENGANTAR_PARTNER_WEBHOOK_SECRET: "" }
+  })
 const audits = (vault: Vault) =>
   runInDurableObject(vault, (_i: GeraiVaultDO, s) =>
     s.storage.sql
@@ -50,6 +56,7 @@ beforeEach(async () => {
 describe("rotation fence (ADR-0004 §5)", () => {
   it("happy path: version bumped before regenerate, new key + callback secret + new webhook URL stored atomically", async () => {
     const t = await seedRotatable("rot1")
+    await ownWebhookOnly(t.vault)
     const { url: oldUrl, token: oldToken } = await configureWebhook(t.cookie)
     expect((await deliver(oldUrl, { cnote_no: "X", status_category: "ON DELIVERY" })).status).toBe(200)
     const before = await conn(t.vault)
@@ -101,6 +108,7 @@ describe("rotation fence (ADR-0004 §5)", () => {
 
   it("timeout AFTER Mengantar rotated: never regenerate again; read-back stores the current key; active webhook → secret_mismatch", async () => {
     const t = await seedRotatable("rot4")
+    await ownWebhookOnly(t.vault)
     const { url } = await configureWebhook(t.cookie)
     await deliver(url, { cnote_no: "X", status_category: "ON DELIVERY" })
     mockFaults.regenerate = "timeout_after_apply"
@@ -110,6 +118,60 @@ describe("rotation fence (ADR-0004 §5)", () => {
     expect(await storedKey(t)).toBe(await mengantarKey(t.sellerId))
     expect((await conn(t.vault)).webhook_state).toBe("secret_mismatch")
     expect(await audits(t.vault)).toEqual(["mengantar.key_rotation_started", "mengantar.key_rotation_unknown", "mengantar.key_rotated"])
+  })
+
+  it("on the partner webhook no key change touches the webhook state: rotation, read-back and sync", async () => {
+    const t = await seedRotatable("rotpw")
+    const active = () => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'active'"))
+    const rotate = () => rotateSellerKey(env, { tenantId: t.tenantId, actorId: "sa", reason: "uji", now: Date.now() })
+    await active()
+    expect(await rotate()).toMatchObject({ state: "rotated", webhookUrlChanged: false, webhookSecretReset: false })
+    mockFaults.regenerateSecret = "null"
+    expect(await rotate()).toMatchObject({ state: "rotated", secretKnown: false, webhookSecretReset: false })
+    mockFaults.regenerate = "timeout_after_apply"
+    expect(await rotate()).toMatchObject({ state: "rotated", readBack: true, webhookSecretReset: false })
+    expect(mockSellerSelfRegenerate(t.sellerId, "API-SELF-PARTNER-1")).toBe(true)
+    expect(await syncSellerKey(env, { tenantId: t.tenantId, actorId: "sa", actorType: "super_admin", reason: "uji", now: Date.now() })).toMatchObject({ state: "synced", changed: true, webhookSecretReset: false })
+    expect((await conn(t.vault)).webhook_state).toBe("active")
+    expect(await storedKey(t)).toBe("API-SELF-PARTNER-1")
+  })
+
+  it("own webhook: a direct null secret leaves nothing to copy, polling takes over; an absent field changes nothing", async () => {
+    const t = await seedRotatable("rotnull")
+    await ownWebhookOnly(t.vault)
+    const rotate = () => rotateSellerKey(env, { tenantId: t.tenantId, actorId: "sa", reason: "uji", now: Date.now() })
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = 'active'"))
+    mockFaults.regenerateSecret = "absent"
+    expect(await rotate()).toMatchObject({ state: "rotated", secretKnown: false, webhookSecretReset: false })
+    expect((await conn(t.vault)).webhook_state).toBe("active")
+    mockFaults.regenerateSecret = "null"
+    expect(await rotate()).toMatchObject({ state: "rotated", secretKnown: false, webhookSecretReset: false })
+    expect((await conn(t.vault)).webhook_state).toBe("awaiting_seller_setup")
+  })
+
+  it("a restriction found by the object's own timer reaches D1; a refused platform is asked again only after an hour", async () => {
+    const t = await seedRotatable("rottimer")
+    const ob = () => env.DB.prepare("SELECT onboarding_state, last_error_code FROM tenant_onboarding WHERE tenant_id = ?").bind(t.tenantId).first()
+    await env.DB.prepare("INSERT INTO tenant_onboarding (tenant_id, environment, onboarding_state, seller_id, external_user_id, updated_at) VALUES (?1, 'sandbox', 'connected', ?2, ?1, 1)").bind(t.tenantId, t.sellerId).run()
+    mockFaults.regenerate = "timeout_before_apply"
+    mockFaults.apiKey = "timeout"
+    expect(await rotateSellerKey(env, { tenantId: t.tenantId, actorId: "sa", reason: "uji", now: Date.now() })).toMatchObject({ state: "unknown" })
+    const timer = () => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec<{ due_at: number }>("SELECT due_at FROM vault_timers WHERE name = 'key_rotation_check'").one().due_at)
+    mockFaults.partnerRefused = "PARTNER_DEACTIVATED"
+    const now = Date.now()
+    expect(await resolveKeyRotation(env, t.tenantId, now)).toMatchObject({ state: "unknown", code: "PARTNER_DEACTIVATED" })
+    expect(await timer()).toBe(now + 3600_000)
+    delete mockFaults.partnerRefused
+    mockFaults.apiKey = "API_KEY_DISABLED"
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE vault_timers SET due_at = 0 WHERE name = 'key_rotation_check'"))
+    await runDurableObjectAlarm(t.vault)
+    await expect.poll(ob, { timeout: 5000 }).toEqual({ onboarding_state: "provider_restricted", last_error_code: "API_KEY_DISABLED" })
+    // If that D1 write was lost, the heal levels it without asking Mengantar and never calls the gerai BYOK.
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'connected', last_error_code = NULL WHERE tenant_id = ?").bind(t.tenantId).run()
+    const reads = mockSeller.keyReadCalls
+    expect(await healRejectedKey(env, t.tenantId, Date.now())).toEqual({ state: "restricted", code: "SEE_TENANT" })
+    expect(mockSeller.keyReadCalls).toBe(reads)
+    expect(await ob()).toEqual({ onboarding_state: "provider_restricted", last_error_code: "SEE_TENANT" })
   })
 
   it("timeout AND read-back timeout: stays fenced (unknown); a later alarm resolves it; a new rotation is refused meanwhile", async () => {
@@ -151,6 +213,7 @@ describe("rotation fence (ADR-0004 §5)", () => {
 describe("webhook route rotation (spec 01 §2.7)", () => {
   it("old URL verifies with either secret for 24 h, then stops; the D1 route is revoked by the hourly sweep", async () => {
     const t = await seedRotatable("rot8")
+    await ownWebhookOnly(t.vault)
     const { url: oldUrl } = await configureWebhook(t.cookie, "nilai-lama-123")
     await rotateSellerKey(env, { tenantId: t.tenantId, actorId: "sa", reason: "uji", now: Date.now() })
     // Mengantar now signs with the new callback secret; Seller Settings may still hold the old URL.
@@ -171,6 +234,7 @@ describe("webhook route rotation (spec 01 §2.7)", () => {
 describe("Partner API v2 key sync & terminal refusal handling", () => {
   it("syncSellerKey fetches a seller self-regenerated key without calling regenerate, bumps key_version, and flags active webhook secret_mismatch", async () => {
     const t = await seedRotatable("sync1")
+    await ownWebhookOnly(t.vault)
     const { url } = await configureWebhook(t.cookie)
     expect((await deliver(url, { cnote_no: "X", status_category: "ON DELIVERY" })).status).toBe(200)
     const v0 = (await conn(t.vault)).key_version
@@ -243,6 +307,7 @@ describe("Super Admin reconnects a gerai after Mengantar lifts a restriction", (
     expect((await conn(t.vault)).onboarding_state).toBe("connected")
     expect(await storedKey(t)).toBe(key)
     expect(await d1(t.tenantId)).toEqual({ onboarding_state: "connected", seller_id: t.sellerId, last_error_code: null })
+    expect(await env.DB.prepare("SELECT seller_active FROM tenant_onboarding WHERE tenant_id = ?").bind(t.tenantId).first()).toEqual({ seller_active: 1 })
   })
 
   it("restricted at registration (no seller id, no key): the seller is found by externalUserId only", async () => {
@@ -535,6 +600,20 @@ describe("scheduled self-heal of a stale seller key (Partner docs: fetch the cur
     expect(await storedKey(other)).toBe("API-SELF-ROTATED-OTHER")
   })
 
+  it("a read-back that did not get through is tried again after 15 minutes, a settled one is not", async () => {
+    const t = await seedRotatable("heal4")
+    const t0 = Date.now()
+    expect(mockSellerSelfRegenerate(t.sellerId, "API-SELF-ROTATED-LATE")).toBe(true)
+    mockFaults.apiKey = "rate_limited"
+    expect(await healRejectedKey(env, t.tenantId, t0)).toEqual({ state: "failed", code: "RATE_LIMITED" })
+    expect(await healRejectedKey(env, t.tenantId, t0 + 60_000)).toBe("skipped")
+    mockFaults.apiKey = "timeout"
+    expect(await healRejectedKey(env, t.tenantId, t0 + 16 * 60_000)).toEqual({ state: "failed", code: "timeout" })
+    expect(await healRejectedKey(env, t.tenantId, t0 + 32 * 60_000)).toMatchObject({ state: "synced", changed: true })
+    expect(await healRejectedKey(env, t.tenantId, t0 + 48 * 60_000)).toBe("skipped")
+    expect(await healRejectedKey(env, t.tenantId, t0 + 32 * 60_000 + 6 * 3600_000)).toMatchObject({ state: "synced", changed: false })
+  })
+
   it("an unchanged key after the read-back alerts the owner instead of looping; IP_NOT_ALLOWED never triggers the heal", async () => {
     const t = await seedRotatable("heal2")
     const reads0 = mockSeller.keyReadCalls
@@ -578,6 +657,26 @@ describe("scheduled self-heal of a stale seller key (Partner docs: fetch the cur
     const current = await t.vault.recordOnboarding(t.tenantId, { environment: "sandbox", state: "provider_restricted", sellerId: t.sellerId, expect: { sellerId: t.sellerId, keyVersion: c.key_version } })
     expect(current).toMatchObject({ ok: true })
     expect((await conn(t.vault)).onboarding_state).toBe("provider_restricted")
+  })
+
+  it("refused partner credentials alert at once", async () => {
+    mockFaults.partnerRefused = "UNAUTHORIZED"
+    expect(await (await resolvePartnerClient(env, { bypassCache: true })).list({ externalUserId: "t-401" })).toMatchObject({ kind: "error", status: 401, code: "UNAUTHORIZED" })
+    expect((await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = 'partner_api_unauthorized'").first<{ count: number }>())?.count).toBe(1)
+  })
+
+  it("a stray line break around a deploy secret never reaches the signature", async () => {
+    const seen: string[] = []
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (_u, init) => {
+      seen.push(new Headers(init?.headers).get("partner-id") ?? "")
+      return Response.json({ success: true, data: { sellers: [], total: 0 } })
+    })
+    try {
+      await (await resolvePartnerClient({ ...env, MENGANTAR_PARTNER_ORIGIN: "https://partner.invalid", MENGANTAR_PARTNER_ID: "pid\n", MENGANTAR_PARTNER_SECRET: "rahasia\n" } as unknown as Env, { bypassCache: true })).list()
+    } finally {
+      fetchSpy.mockRestore()
+    }
+    expect(seen).toEqual(["pid"])
   })
 
   it("a Partner 3xx (wrong relay origin host) is an error, never followed, and alerts partner_api_redirect", async () => {

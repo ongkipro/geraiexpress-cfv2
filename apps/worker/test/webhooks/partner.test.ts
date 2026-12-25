@@ -8,7 +8,7 @@ import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { insertShipment, readShipment } from "../../src/do/gerai-vault/status"
 import { quotaFor } from "../../src/do/partner-quota"
 import { hostCache } from "../../src/host/lookup"
-import { mockSeller, mockSellerVerification, resetMock } from "../../src/mengantar/mock"
+import { mockFaults, mockSeller, mockSellerVerification, resetMock } from "../../src/mengantar/mock"
 import { handlePartnerWebhook } from "../../src/webhooks/partner"
 import { refreshSellerVerification } from "../../src/onboarding/seller-status"
 import { appGet, seedConnected } from "./helpers"
@@ -95,6 +95,54 @@ describe("partner webhook", () => {
     expect((await exports.default.fetch(URL_)).status).toBe(404)
   })
 
+  it("a restricted gerai still gets the news of its sent parcels, from its own seller id only", async () => {
+    const t = await seedConnected("pw-batas")
+    await mirror(t.tenantId)
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE mengantar_connections SET onboarding_state = 'provider_restricted'"))
+    await env.DB.prepare("UPDATE tenant_onboarding SET onboarding_state = 'provider_restricted' WHERE tenant_id = ?").bind(t.tenantId).run()
+    const body = { cnote_no: "JNE7002", order_id: "ORD-p2", status_category: "DELIVERED", externalUserId: t.tenantId }
+    expect((await post({ ...body, sellerId: "seller-lain" })).status).toBe(200)
+    expect(await inbox(t.vault)).toHaveLength(0)
+    expect((await post({ ...body, sellerId: "seller-1" })).status).toBe(200)
+    expect(await inbox(t.vault)).toHaveLength(1)
+    // The delivery proves the channel, not that the restriction is over.
+    expect(await t.vault.connectionView(t.tenantId)).toMatchObject({ value: { onboardingState: "provider_restricted" } })
+    expect(((await (await appGet("/settings/mengantar", t.cookie)).json()) as { data: unknown }).data).toMatchObject({ partnerWebhook: true, onboardingState: "provider_restricted" })
+  })
+
+  it("while the secret is replaced both values pass; any other signed-looking delivery alerts once, noise does not", async () => {
+    const t = await seedConnected("pw-ganti")
+    const send = async (secret: string, over: Record<string, string> = {}) => {
+      const raw = JSON.stringify({ cnote_no: "X", status_category: "DELIVERED", externalUserId: t.tenantId })
+      const ts = String(Date.now())
+      const req = new Request(URL_, { method: "POST", headers: { "x-timestamp": ts, "x-signature": await hmacSha256Hex(secret, `${ts}.${raw}`), "x-environment": "sandbox", ...over }, body: raw })
+      return (await handlePartnerWebhook(req, { ...env, MENGANTAR_PARTNER_WEBHOOK_SECRET: "nilai-baru", MENGANTAR_PARTNER_WEBHOOK_SECRET_PREVIOUS: "nilai-lama" } as typeof env)).status
+    }
+    const alerts = async () => (await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = 'partner_webhook_rejected'").first<{ count: number }>())?.count ?? 0
+    await env.DB.prepare("DELETE FROM alert_state WHERE alert_key = 'partner_webhook_rejected'").run()
+    expect([await send("nilai-baru"), await send("nilai-lama")]).toEqual([200, 200])
+    expect(await send("nilai-lain", { "x-signature": "bukan-tanda-tangan" })).toBe(401)
+    expect(await send("nilai-lain", { "x-timestamp": "1000000000000" })).toBe(401)
+    expect(await alerts()).toBe(0)
+    expect([await send("nilai-lain"), await send("nilai-lain")]).toEqual([401, 401])
+    expect(await alerts()).toBe(1)
+  })
+
+  it("the owner is never told to fix a webhook of their own while the partner webhook serves the gerai", async () => {
+    const t = await seedConnected("pw-petunjuk")
+    const set = (state: string) => runInDurableObject(t.vault, (_i: GeraiVaultDO, s) => s.storage.sql.exec("UPDATE mengantar_connections SET webhook_state = ?", state))
+    const hint = async () => ((await (await appGet("/workspace", t.cookie)).json()) as { data: { hints: { mengantarWebhook: string | null } } }).data.hints.mengantarWebhook
+    const signal = async () => ((await (await appGet("/status", t.cookie)).json()) as { data: { signals: Array<{ id: string; detail: string }> } }).data.signals.find((x) => x.id === "webhook")!.detail
+    for (const s of ["secret_mismatch", "paused"]) {
+      await set(s)
+      expect(await hint()).toBeNull()
+      expect(await signal()).not.toMatch(/Secret berbeda|menjeda webhook/)
+    }
+    await asByok(t.vault)
+    expect(await hint()).toBe("paused")
+    expect(await signal()).toContain("menjeda webhook")
+  })
+
   it("refuses a chunked body past 16 KB before reading it whole (no content-length)", async () => {
     const chunk = new TextEncoder().encode("x".repeat(4096))
     let sent = 0
@@ -111,6 +159,27 @@ describe("partner webhook", () => {
 })
 
 describe("seller verification (sellers/list)", () => {
+  it("waits out one limit per page, and alerts once when a connected gerai is newly listed as inactive", async () => {
+    const t = await seedConnected("kyc-mati")
+    await mirror(t.tenantId)
+    const { resolvePartnerClient } = await import("../../src/mengantar/factory")
+    const reg = await (await resolvePartnerClient(env)).register({ name: "Gerai", email: "mati@kyc.test", phone: "081200000001", externalUserId: t.tenantId })
+    if (reg.kind !== "ok") throw new Error("mock register failed")
+    await env.DB.prepare("UPDATE tenant_onboarding SET seller_id = ?, seller_active = 1 WHERE tenant_id = ?").bind(reg.data.sellerId, t.tenantId).run()
+    mockSellerVerification.set(t.tenantId, { kycStatus: "pending", emailVerified: true, phoneVerified: true, active: false })
+    const waits: number[] = []
+    const wait = async (ms: number) => void waits.push(ms)
+    mockFaults.list = "rate_limited"
+    expect(await refreshSellerVerification(env, Date.now(), wait)).toMatchObject({ pages: 1, stopped: null })
+    expect(waits).toEqual([7000])
+    mockFaults.list = "timeout"
+    expect(await refreshSellerVerification(env, Date.now() + 86_400_000, wait)).toMatchObject({ pages: 1, stopped: null })
+    expect(waits).toEqual([7000, 5000])
+    const alert = await env.DB.prepare("SELECT count FROM alert_state WHERE alert_key = ?").bind(`seller_deactivated.${t.tenantId}`).first<{ count: number }>()
+    expect(alert?.count).toBe(1)
+    expect(await env.DB.prepare("SELECT onboarding_state, seller_active FROM tenant_onboarding WHERE tenant_id = ?").bind(t.tenantId).first()).toEqual({ onboarding_state: "connected", seller_active: 0 })
+  })
+
   it("settings reads it for a Partner-connected gerai, the cron refreshes every seller, BYOK gets none", async () => {
     // The mock knows a seller only after registration; register both gerai through the Partner mock first.
     const a = await seedConnected("kyc-a")

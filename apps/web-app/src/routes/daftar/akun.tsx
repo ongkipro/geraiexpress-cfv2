@@ -14,7 +14,7 @@ type Sub = "akun" | "otp"
  * 6-digit code, and `Verifikasi & Daftarkan` verifies it, creates the account and hands over to the application. The
  * Mengantar seller account is only created by that application, so nothing exists before the email is proven.
  */
-export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated }: { slug: string; defaultEmail: string; defaultName: string; onBack: () => void; onCreated: () => Promise<void> }) {
+export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated }: { slug: string; defaultEmail: string; defaultName: string; onBack: () => void; onCreated: (loginEmail: string) => Promise<void> }) {
   const [sub, setSub] = useState<Sub>("akun")
   const { setContainer: turnstileBox, ...ts } = useTurnstile()
   const [email, setEmail] = useState(defaultEmail)
@@ -64,7 +64,7 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
 
   const create = async (t: string) => {
     await api("/auth/signup/complete", { body: { ticket: t, name, password } })
-    await onCreated()
+    await onCreated(email.trim())
   }
 
   const sendCode = (e?: FormEvent, isResend = false) => {
@@ -106,7 +106,7 @@ export function AccountStep({ slug, defaultEmail, defaultName, onBack, onCreated
       } catch (err) {
         // The account may exist although its answer was lost: a signed-in session continues to the application.
         const me = await api<{ user: { id: string } }>("/auth/me").catch(() => null)
-        if (me) return onCreated()
+        if (me) return onCreated(email.trim())
         throw err
       }
     })
