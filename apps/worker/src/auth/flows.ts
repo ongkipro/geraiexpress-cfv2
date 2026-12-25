@@ -260,14 +260,14 @@ export interface LoginResult {
 /**
  * One password try for an address on one host (login and accepting an invitation share the budget): the try is taken
  * before the password is compared, the tenth wrong one in 15 minutes locks for 15 minutes. A browser this account
- * signed in on before has its own ten, so wrong passwords from elsewhere never close it (spec 05 §2). Returns the
- * statements that free the tries again after the right password.
+ * signed in on before has its own ten, so wrong passwords from elsewhere never close it; those not used since the last
+ * password change share one ten (spec 05 §2). Returns the statements that free the tries again after the right password.
  */
 async function tryPassword(env: AuthEnv, input: { email: string; ctx: HostContextName; device: DeviceInput; ipHash: string; now: number }, message: string, right: () => Promise<boolean>): Promise<D1PreparedStatement[]> {
   const { now } = input
   const demo = isDemoEmail(input.email)
   const known = await deviceKnownAt(env.DB, input.email, input.device)
-  const who = `${await emailHash(env.AUTH_SESSION_PEPPER, input.email)}:${input.ctx}${known ? `:${input.device.hash}` : ""}`
+  const who = `${await emailHash(env.AUTH_SESSION_PEPPER, input.email)}:${input.ctx}${known ? `:${known === "current" ? input.device.hash : "earlier"}` : ""}`
   const tries: throttle.Tries = { key: `login-fail:${who}`, lockKey: `login-lock:${who}`, limit: LOGIN_MAX_FAILS, windowMs: LOGIN_LOCK_MS }
   const locked = demo ? null : await throttle.lockedUntil(env.DB, tries.lockKey, now)
   if (locked) throw tooMany(locked - now)

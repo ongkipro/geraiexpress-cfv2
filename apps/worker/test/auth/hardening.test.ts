@@ -471,11 +471,14 @@ function justBefore(match: string, before: () => Promise<unknown>): Env {
       if (key === "prepare") return (sql: string) => {
         const st = db.prepare(sql)
         if (done || !sql.includes(match)) return st
-        return { bind: (...v: unknown[]) => ({ first: async () => {
-          done = true
-          await before()
-          return st.bind(...v).first()
-        } }) }
+        return { bind: (...v: unknown[]) => {
+          const late = (how: "first" | "run") => async () => {
+            done = true
+            await before()
+            return st.bind(...v)[how]()
+          }
+          return { first: late("first"), run: late("run") }
+        } }
       }
       const v = Reflect.get(db, key) as unknown
       return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(db) : v
@@ -527,6 +530,24 @@ describe("R4 review, finding 1: a stranger's wrong passwords do not close the do
     // One budget with every other browser the account does not know.
     expect(tally(await strangers(victim, 6))).toEqual({ 401: 4, 429: 2 })
     expect(await outcomes([signIn(victim, PASSWORD, theirs)])).toEqual([429])
+  })
+
+  it("device cookies collected before a password change are worth one budget together; a browser used since has its own", async () => {
+    const email = "tamu-kumpul@contoh.test"
+    const u = await appUser(email)
+    const collected = [device(), device(), device()]
+    for (const d of collected) await signIn(email, PASSWORD, d, T)
+    await env.DB.prepare("UPDATE users SET password_changed_at = ? WHERE id = ?").bind(T + MIN, u.id).run()
+    const mine = device()
+    await signIn(email, PASSWORD, mine, T + 2 * MIN)
+    // Strangers without a cookie do not close the older browsers either.
+    expect(tally(await strangers(email, 11, T + 3 * MIN))).toEqual({ 401: 10, 429: 1 })
+    expect(tally(await outcomes(collected.flatMap((d) => Array.from({ length: 6 }, () => signIn(email, WRONG, d, T + 3 * MIN)))))).toEqual({ 401: 10, 429: 8 })
+    expect(await outcomes([signIn(email, PASSWORD, collected[0]!, T + 3 * MIN), signIn(email, PASSWORD, mine, T + 3 * MIN)])).toEqual([429, "ok"])
+    // Used again after the change: its own budget from now on.
+    await signIn(email, PASSWORD, collected[0]!, T + 20 * MIN)
+    await outcomes(Array.from({ length: 11 }, () => signIn(email, WRONG, collected[1]!, T + 21 * MIN)))
+    expect(await outcomes([signIn(email, PASSWORD, collected[0]!, T + 21 * MIN)])).toEqual(["ok"])
   })
 
   it("the refusals are the same for a known browser, another one and an address without an account", async () => {
@@ -677,5 +698,26 @@ describe("R4 review, finding 2: a code counts only for the authenticator it was 
     const r = await ownerApi().fetch(new Request(`${OWNER}/api/owner/auth/totp/enrol`, { method: "POST", headers: { "content-type": "application/json", origin: OWNER, cookie }, body: "{}" }), e)
     expect([r.status, ((await r.json()) as { code?: string; error?: { code: string } })]).toMatchObject([409, expect.anything()])
     expect(await adminRow(id)).toMatchObject(after)
+  })
+  it("right after a reset two enrolments at once both answer, and the last secret counts", async () => {
+    const email = "totp-tulis-dua@contoh.test"
+    const id = await makeAdmin(email)
+    await env.DB.prepare(RESET).bind(id).run()
+    const cookie = await ownerLogin(email)
+    const enrol = (e: Env) => ownerApi().fetch(new Request(`${OWNER}/api/owner/auth/totp/enrol`, { method: "POST", headers: { "content-type": "application/json", origin: OWNER, cookie }, body: "{}" }), e)
+    const last = await enrol(justBefore("SET totp_secret_encrypted = ?", async () => expect((await enrol(env)).status).toBe(200)))
+    expect(last.status).toBe(200)
+    const { secret } = ((await last.json()) as { data: { secret: string } }).data
+    expect((await owner("/auth/totp/verify", { code: await hotp(secret, stepAt(Date.now())) }, { cookie })).status).toBe(200)
+  })
+
+  it("an access that ended meanwhile takes no replacement authenticator", async () => {
+    const a = await enrolled("totp-ganti-berakhir@contoh.test")
+    const before = (await adminRow(a.id))!.secret
+    const start = ((await (await owner("/account/totp/rotate-start", { password: ADMIN_PASSWORD }, { cookie: a.cookie })).json()) as { data: { rotateTicket: string; secret: string } }).data
+    const e = justBefore("SET totp_secret_encrypted = ?1, totp_state = 'active'", () => env.DB.prepare("UPDATE super_admins SET status = 'disabled' WHERE user_id = ?").bind(a.id).run())
+    const r = await ownerApi().fetch(new Request(`${OWNER}/api/owner/account/totp/rotate-confirm`, { method: "POST", headers: { "content-type": "application/json", origin: OWNER, cookie: a.cookie }, body: JSON.stringify({ rotateTicket: start.rotateTicket, code: await hotp(start.secret, stepAt(Date.now())) }) }), e)
+    expect(r.status).toBe(400)
+    expect(await adminRow(a.id)).toMatchObject({ status: "disabled", secret: before })
   })
 })
