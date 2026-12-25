@@ -128,17 +128,18 @@ async function confirmPassword(env: Env, userId: string, password: unknown, now:
   }
 }
 
-/** Checks and consumes one TOTP code of a Super Admin (shared lock and replay guard). */
-async function consumeTotp(env: Env, userId: string, code: unknown, now: number): Promise<{ wasPending: boolean }> {
+/** Checks and consumes one TOTP code of a Super Admin (shared lock and replay guard). `enrolled`: never one that is still being set up. */
+async function consumeTotp(env: Env, userId: string, code: unknown, now: number, enrolled = false): Promise<{ wasPending: boolean }> {
   const admin = await adminOf(env, userId)
-  if (!admin?.totp_secret_encrypted || admin.totp_state === "reset") throw notEnrolled()
+  if (!admin?.totp_secret_encrypted || admin.totp_state === "reset" || (enrolled && admin.totp_state !== "active")) throw notEnrolled()
   const secret = await decryptString(env.KEK_SECRET, admin.totp_secret_encrypted, "totp")
   const wrong = () => new AppError(400, "TOTP_INVALID", "Kode TOTP salah atau sudah dipakai.", { code: "Periksa kode di aplikasi autentikator." })
   // Compared without the last used step: the statement below alone refuses a used code.
   const step = await trySecondFactor(env, userId, now, () => verifyTotp(secret, typeof code === "string" ? code.trim() : "", now, null), wrong)
-  // Consume the step atomically (replay guard).
-  const used = await env.DB.prepare("UPDATE super_admins SET totp_last_step = ?1, totp_state = 'active', updated_at = ?2 WHERE user_id = ?3 AND (totp_last_step IS NULL OR totp_last_step < ?1) RETURNING user_id")
-    .bind(step, now, userId)
+  // Consume the step atomically (replay guard), and only of the authenticator the code was checked against: a reset, a
+  // new authenticator or an ended access in between makes it worthless.
+  const used = await env.DB.prepare("UPDATE super_admins SET totp_last_step = ?1, totp_state = 'active', updated_at = ?2 WHERE user_id = ?3 AND status = 'active' AND totp_secret_encrypted = ?4 AND (totp_last_step IS NULL OR totp_last_step < ?1) RETURNING user_id")
+    .bind(step, now, userId, admin.totp_secret_encrypted)
     .first()
   if (!used) {
     // A right code that was used already (a double click) is no guess: it opens nothing and gives its try back.
@@ -157,7 +158,7 @@ export async function confirmOpsCall(env: Env, email: unknown, code: unknown, no
     .bind(typeof email === "string" ? email.trim().toLowerCase() : "")
     .first<{ id: string }>()
   if (!admin) throw new AppError(403, "FORBIDDEN", "Akun Super Admin tidak dikenal atau TOTP-nya belum aktif.")
-  await consumeTotp(env, admin.id, code, now)
+  await consumeTotp(env, admin.id, code, now, true)
   await env.DB.batch(throttle.triesBack(env.DB, await factorTries(admin.id)))
   return admin.id
 }
@@ -202,11 +203,15 @@ export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/auth/totp/enrol", "owner_aal1", "self", async (c) => {
     const s = c.get("session")
     const admin = await adminOf(c.env, s.user.id)
-    if (admin?.totp_state === "active") throw new AppError(409, "TOTP_ALREADY_ACTIVE", "TOTP sudah aktif. Gunakan kode dari aplikasi autentikator Anda.")
+    if (!admin || admin.totp_state === "active") throw new AppError(409, "TOTP_ALREADY_ACTIVE", "TOTP sudah aktif. Gunakan kode dari aplikasi autentikator Anda.")
     const secret = newTotpSecret()
-    await c.env.DB.prepare("UPDATE super_admins SET totp_secret_encrypted = ?, totp_state = 'pending', totp_last_step = NULL, updated_at = ? WHERE user_id = ?")
-      .bind(await encryptString(c.env.KEK_SECRET, secret, "totp"), now(), s.user.id)
-      .run()
+    // Only over the state that was read: never over an authenticator that became active meanwhile, nor after a reset or an
+    // ended access. Two enrolments at once: the last secret counts, as when the page is opened twice (also right after a
+    // reset, when the first one already made the row `pending`).
+    const saved = await c.env.DB.prepare("UPDATE super_admins SET totp_secret_encrypted = ?1, totp_state = 'pending', totp_last_step = NULL, updated_at = ?2 WHERE user_id = ?3 AND status = 'active' AND (totp_state = ?4 OR (?4 = 'reset' AND totp_state = 'pending')) RETURNING user_id")
+      .bind(await encryptString(c.env.KEK_SECRET, secret, "totp"), now(), s.user.id, admin.totp_state)
+      .first()
+    if (!saved) throw new AppError(409, "TOTP_ENROL_CHANGED", "Pendaftaran TOTP berubah saat diproses. Silakan masuk lagi.")
     return ok({ secret, otpauthUri: otpauthUri(secret, s.user.email) })
   })
 
@@ -421,8 +426,8 @@ export function ownerApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if ((await authenticatorGeneration(admin.totp_secret_encrypted)) !== gen) throw rotateTicketInvalid()
     const step = await verifyTotp(secret, typeof b.code === "string" ? b.code.trim() : "", t, null)
     if (step === null) throw new AppError(400, "TOTP_INVALID", "Kode dari autentikator baru salah. Pastikan Anda memindai kode QR yang baru.", { code: "Periksa kode di autentikator baru." })
-    // Swap only if the bound generation is still active (conditional on the exact ciphertext whose hash matched `gen`).
-    const swapped = await c.env.DB.prepare("UPDATE super_admins SET totp_secret_encrypted = ?1, totp_state = 'active', totp_last_step = ?2, updated_at = ?3 WHERE user_id = ?4 AND totp_secret_encrypted = ?5 RETURNING user_id")
+    // Swap only if the admin and the bound generation are still active (conditional on the exact ciphertext whose hash matched `gen`).
+    const swapped = await c.env.DB.prepare("UPDATE super_admins SET totp_secret_encrypted = ?1, totp_state = 'active', totp_last_step = ?2, updated_at = ?3 WHERE user_id = ?4 AND status = 'active' AND totp_secret_encrypted = ?5 RETURNING user_id")
       .bind(await encryptString(c.env.KEK_SECRET, secret, "totp"), step, t, s.user.id, admin.totp_secret_encrypted)
       .first()
     if (!swapped) throw rotateTicketInvalid()

@@ -8,7 +8,7 @@ import { enqueueEmailStatement, emailHash, normalizeEmail } from "../email/outbo
 import { AppError } from "../http/envelope"
 import { DUMMY_HASH, hashPassword, passwordProblem, verifyPassword } from "./password"
 import { DEMO_READ_ONLY_MESSAGE, isDemoEmail } from "../demo/constants"
-import { createSession, deviceKnown, deviceSeen, endLoginCodes, endReplaced, MEMBER_GERAI, revokeOtherSessions, type DeviceInput } from "./session"
+import { createSession, deviceKnown, deviceKnownAt, deviceSeen, endLoginCodes, endReplaced, MEMBER_GERAI, revokeOtherSessions, type DeviceInput } from "./session"
 import * as throttle from "./throttle"
 import { newOtp, newToken, tokenHash, TOKEN_RE } from "./tokens"
 import type { HostContextName } from "./cookies"
@@ -24,6 +24,8 @@ export const OTP_PER_IP = { limit: 10, windowMs: 3600_000 }
 export const CODE_CHECKS_PER_IP = { limit: 30, windowMs: 15 * 60_000 }
 /** A second limit per address for every email anyone can ask for: a code or a reset link. */
 export const MAIL_PER_EMAIL_DAY = { limit: 10, windowMs: 24 * 3600_000 }
+/** Reset links kept for a browser this account signed in on before, once strangers used up the address's own. */
+export const RESET_PER_KNOWN_DEVICE = { limit: 2, windowMs: 24 * 3600_000 }
 export const TICKET_TTL_MS = 30 * 60_000
 export const RESET_TTL_MS = 30 * 60_000
 export const INVITE_TTL_MS = 7 * 24 * 3600_000
@@ -256,25 +258,32 @@ export interface LoginResult {
 }
 
 /**
- * One password try for an address (login and accepting an invitation share the budget): the try is taken before the
- * password is compared, the tenth wrong one in 15 minutes locks for 15 minutes. Returns the statements that free the
- * tries again after the right password.
+ * One password try for an address on one host (login and accepting an invitation share the budget): the try is taken
+ * before the password is compared, the tenth wrong one in 15 minutes locks for 15 minutes. A browser this account
+ * signed in on before has its own ten, so wrong passwords from elsewhere never close it; those not used since the last
+ * password change share one ten (spec 05 §2). Returns the statements that free the tries again after the right password.
  */
-async function tryPassword(env: AuthEnv, input: { eh: string; ipHash: string; now: number; demo?: boolean }, message: string, right: () => Promise<boolean>): Promise<D1PreparedStatement[]> {
+async function tryPassword(env: AuthEnv, input: { email: string; ctx: HostContextName; device: DeviceInput; ipHash: string; now: number }, message: string, right: () => Promise<boolean>): Promise<D1PreparedStatement[]> {
   const { now } = input
-  const tries: throttle.Tries = { key: `login-fail:${input.eh}`, lockKey: `login-lock:${input.eh}`, limit: LOGIN_MAX_FAILS, windowMs: LOGIN_LOCK_MS }
-  const locked = input.demo ? null : await throttle.lockedUntil(env.DB, tries.lockKey, now)
+  const demo = isDemoEmail(input.email)
+  const known = await deviceKnownAt(env.DB, input.email, input.device)
+  const who = `${await emailHash(env.AUTH_SESSION_PEPPER, input.email)}:${input.ctx}${known ? `:${known === "current" ? input.device.hash : "earlier"}` : ""}`
+  const tries: throttle.Tries = { key: `login-fail:${who}`, lockKey: `login-lock:${who}`, limit: LOGIN_MAX_FAILS, windowMs: LOGIN_LOCK_MS }
+  const locked = demo ? null : await throttle.lockedUntil(env.DB, tries.lockKey, now)
   if (locked) throw tooMany(locked - now)
   const ipLimit = await throttle.hit(env.DB, `login-ip:${input.ipHash}`, 50, 15 * 60_000, now)
   if (!ipLimit.allowed) throw tooMany(ipLimit.retryAfterMs)
   // The demo password is public: a lock would only close the demo for everyone.
-  const slot = input.demo ? { count: 0 } : await throttle.takeTry(env.DB, tries, now)
+  const slot = demo ? { count: 0 } : await throttle.takeTry(env.DB, tries, now)
   if ("retryAfterMs" in slot) throw tooMany(slot.retryAfterMs)
-  if (await right()) return input.demo ? [] : throttle.triesBack(env.DB, tries)
+  if (await right()) return demo ? [] : throttle.triesBack(env.DB, tries)
   if (slot.count >= tries.limit) await throttle.triesLock(env.DB, tries, now).run()
   emit("auth.otp", { outcome: "login_failed" }, {}, { env: env.GX_ENV, now })
   throw new AppError(401, "LOGIN_FAILED", message)
 }
+
+/** Frees every password try of an address: both hosts and every known browser. */
+export const passwordTriesBack = (db: D1Database, eh: string): D1PreparedStatement[] => [throttle.clearUnder(db, `login-fail:${eh}`), throttle.clearUnder(db, `login-lock:${eh}`)]
 
 /** Password login for a host context. Super Admin TOTP (aal2) is enforced by TASK-106 on the owner host. */
 export async function login(
@@ -283,21 +292,33 @@ export async function login(
 ): Promise<LoginResult> {
   const email = validEmail(input.email)
   const password = typeof input.password === "string" ? input.password : ""
-  const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
+  const wrong = "Email atau kata sandi salah."
   let userId = ""
-  const triesBack = await tryPassword(env, { eh, ipHash: input.ipHash, now: input.now, demo: isDemoEmail(email) }, "Email atau kata sandi salah.", async () => {
+  let hash = ""
+  const triesBack = await tryPassword(env, { email, ctx: input.ctx, device: input.device, ipHash: input.ipHash, now: input.now }, wrong, async () => {
     const user = await env.DB.prepare("SELECT id, password_hash, status FROM users WHERE email = ?").bind(email).first<{ id: string; password_hash: string; status: string }>()
     const ok = await verifyPassword(password, env.AUTH_SESSION_PEPPER, user?.password_hash ?? DUMMY_HASH)
-    if (!user || !ok || user.status !== "active" || (input.ctx !== "app" && !(input.isSuperAdmin && (await input.isSuperAdmin(user.id))))) return false
+    // Asked whatever the password was: the time of a refusal in the console says nothing about a password of `app.`.
+    const allowed = input.ctx === "app" || (await input.isSuperAdmin?.(user?.id ?? "")) === true
+    if (!user || !ok || user.status !== "active" || !allowed) return false
     userId = user.id
+    hash = user.password_hash
     return true
   })
-  return openSession(env, { userId, email, ctx: input.ctx, device: input.device, origin: input.origin, now: input.now }, triesBack)
+  // A reset or change that lands while the old password was being compared wins: that sign-in opens nothing.
+  const proof = env.DB.prepare("UPDATE users SET last_login_at = ? WHERE id = ? AND password_hash = ? AND status = 'active'").bind(input.now, userId, hash)
+  try {
+    return await openSession(env, { userId, email, ctx: input.ctx, device: input.device, origin: input.origin, now: input.now }, triesBack, proof)
+  } catch (err) {
+    if (err === PROOF_SPENT) throw new AppError(401, "LOGIN_FAILED", wrong)
+    throw err
+  }
 }
 
 /**
  * The end of every sign-in to an existing account, whatever proved it: session with the member's gerai, device, alert,
- * and the session this browser carried before ends. One batch. `proof` uses up a one-time code: when it changes no row
+ * and the session this browser carried before ends. One batch. `proof` uses up a one-time code, or finds
+ * the password hash that was compared: when it changes no row
  * the batch is rolled back and this throws `PROOF_SPENT`.
  */
 export async function openSession(
@@ -324,7 +345,7 @@ export async function openSession(
   return { sessionToken: session.token, maxAgeSeconds: session.maxAgeSeconds, userId: input.userId, newDevice: device.isNew }
 }
 
-/** The one-time proof of a sign-in was already used, ended, or no longer allowed. */
+/** The proof of a sign-in was already used, ended, or no longer allowed. */
 export const PROOF_SPENT = new Error("PROOF_SPENT")
 
 /** Stores the device of a sign-in to an existing account, with the alert when it is new. The demo account never alerts. */
@@ -371,7 +392,7 @@ export function describeDevice(ua: string | null): string {
 // Password reset
 
 /** Always answers the same way (no account enumeration). */
-export async function requestPasswordReset(env: AuthEnv, input: { email: unknown; ipHash: string; origin: string; now: number }): Promise<void> {
+export async function requestPasswordReset(env: AuthEnv, input: { email: unknown; ipHash: string; device: DeviceInput; origin: string; now: number }): Promise<void> {
   const email = validEmail(input.email)
   if (isDemoEmail(email)) throw new AppError(403, "DEMO_READ_ONLY", DEMO_READ_ONLY_MESSAGE)
   const eh = await emailHash(env.AUTH_SESSION_PEPPER, email)
@@ -379,7 +400,8 @@ export async function requestPasswordReset(env: AuthEnv, input: { email: unknown
   const network = await networkSend(env.DB, input.ipHash, input.now)
   if (network !== null) throw sendWait("tautan", network)
   const address = await addressSend(env.DB, "reset-send", eh, input.now)
-  if (address !== null) throw sendWait("tautan", address)
+  // Anyone can use up the address's links; a known browser of the account still gets a few.
+  if (address !== null && !((await deviceKnownAt(env.DB, email, input.device)) && (await throttle.hit(env.DB, `reset-send-known:${eh}`, RESET_PER_KNOWN_DEVICE.limit, RESET_PER_KNOWN_DEVICE.windowMs, input.now)).allowed)) throw sendWait("tautan", address)
   await refuseSuppressed(env, eh)
   // The same work for every address: the account is looked up inside the batch, and the last statement writes a row
   // even when the first two write none. Only the time of those two rows is left to measure.
@@ -423,8 +445,7 @@ export async function resetPassword(env: AuthEnv, input: { token: unknown; passw
       // Outstanding reset links die with the password change, and any prior login lockout clears.
       env.DB.prepare("UPDATE password_resets SET consumed_at = ? WHERE user_id = ? AND consumed_at IS NULL").bind(input.now, row.user_id),
       endLoginCodes(env.DB, row.user_id, input.now),
-      throttle.clear(env.DB, `login-fail:${eh}`),
-      throttle.clear(env.DB, `login-lock:${eh}`),
+      ...passwordTriesBack(env.DB, eh),
     ])
   } catch (err) {
     throw lostTheToken(err, "users.password_hash") ? invalid() : err
@@ -527,8 +548,7 @@ export async function acceptInvitation(
     env.DB.prepare(`UPDATE invitations SET consumed_at = ?1, consumed_by = ?2 WHERE token_hash = ?3 AND consumed_at IS NULL AND revoked_at IS NULL AND expires_at > ?1 AND NOT EXISTS (${otherGerai("?2", "?4")})`),
   ]
   if (existing) {
-    const eh = await emailHash(env.AUTH_SESSION_PEPPER, row.email)
-    const triesBack = await tryPassword(env, { eh, ipHash: input.ipHash, now: input.now }, "Kata sandi salah untuk akun dengan email ini.", async () =>
+    const triesBack = await tryPassword(env, { email: row.email, ctx: "app", device: input.device, ipHash: input.ipHash, now: input.now }, "Kata sandi salah untuk akun dengan email ini.", async () =>
       existing.status === "active" && (await verifyPassword(typeof input.password === "string" ? input.password : "", env.AUTH_SESSION_PEPPER, existing.password_hash)))
     await env.DB.batch(triesBack)
     userId = existing.id

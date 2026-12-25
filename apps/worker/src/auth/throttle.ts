@@ -110,3 +110,8 @@ export const triesBack = (db: D1Database, t: Tries): D1PreparedStatement[] => [c
 export function clear(db: D1Database, key: string): D1PreparedStatement {
   return db.prepare("DELETE FROM auth_throttle WHERE key = ?").bind(key)
 }
+
+/** Clears `key` and every key below it (`key:…`; `;` is the character after `:`). */
+export function clearUnder(db: D1Database, key: string): D1PreparedStatement {
+  return db.prepare("DELETE FROM auth_throttle WHERE key = ?1 OR (key >= ?1 || ':' AND key < ?1 || ';')").bind(key)
+}

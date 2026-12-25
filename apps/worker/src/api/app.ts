@@ -239,7 +239,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/auth/password/forgot", "public", "none", async (c) => {
     const b = await body(c)
     if (!(await turnstileOk(c, b.turnstileToken))) throw new AppError(400, "TURNSTILE_FAILED", "Verifikasi keamanan gagal. Muat ulang halaman lalu coba lagi.")
-    await requestPasswordReset(c.env, { email: b.email, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), origin: hostOrigin(c.req.raw), now: now() })
+    await requestPasswordReset(c.env, { email: b.email, ipHash: await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw), device: await requestDevice(c.env, c.req.raw, "app"), origin: hostOrigin(c.req.raw), now: now() })
     c.executionCtx.waitUntil(dispatchDue(c.env).then(() => undefined))
     return ok({ sent: true })
   })

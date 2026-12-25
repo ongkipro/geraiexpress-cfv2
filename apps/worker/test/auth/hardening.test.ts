@@ -7,6 +7,7 @@ import { hashPassword, passwordProblem } from "../../src/auth/password"
 import type { DeviceInput } from "../../src/auth/session"
 import * as throttle from "../../src/auth/throttle"
 import { hotp, stepAt } from "../../src/auth/totp"
+import { confirmOpsCall, ownerApi } from "../../src/api/owner"
 import { checkTurnstile, verifyTurnstile } from "../../src/auth/turnstile"
 import { decryptString } from "../../src/crypto/aead"
 import { emailHash } from "../../src/email/outbox"
@@ -176,7 +177,7 @@ describe("SEC-A02: tokens stay out of addresses", () => {
   it("both workspaces send at most their origin as Referer; emailed links carry the token in the fragment; the API takes it in the body", async () => {
     for (const base of [APP, OWNER]) expect((await exports.default.fetch(`${base}/masuk`)).headers.get("referrer-policy")).toBe("strict-origin")
     await appUser("keras-tautan@contoh.test")
-    await requestPasswordReset(env, { email: "keras-tautan@contoh.test", ipHash: ip(), origin: APP, now: Date.now() })
+    await requestPasswordReset(env, { email: "keras-tautan@contoh.test", ipHash: ip(), device: device(), origin: APP, now: Date.now() })
     expect((await mailTo("password_reset", "keras-tautan@contoh.test")).link).toMatch(new RegExp(`^${APP}/atur-sandi#[A-Za-z0-9_-]{43}$`))
     const token = "a".repeat(43)
     expect((await exports.default.fetch(`${APP}/api/app/auth/invitations/${token}`)).status).toBe(404)
@@ -286,7 +287,7 @@ describe("SEC-A07: at most 10 emails to one address in 24 hours", () => {
     const users = kind === "change" ? await Promise.all([0, 1, 2, 3].map((i) => appUser(`keras-pengirim${i}@contoh.test`))) : []
     if (kind === "reset") await appUser(target)
     const send = (i: number, now: number, network = ip()) =>
-      kind === "signup" ? requestSignupOtp(env, { email: target, ipHash: network, origin: APP, now }) : kind === "reset" ? requestPasswordReset(env, { email: target, ipHash: network, origin: APP, now }) : requestEmailChange(env, users[i % 4]!.id, { email: target, password: PASSWORD }, network, now)
+      kind === "signup" ? requestSignupOtp(env, { email: target, ipHash: network, origin: APP, now }) : kind === "reset" ? requestPasswordReset(env, { email: target, ipHash: network, device: device(), origin: APP, now }) : requestEmailChange(env, users[i % 4]!.id, { email: target, password: PASSWORD }, network, now)
     const mails = async () => count("SELECT COUNT(*) AS n FROM email_outbox WHERE to_email_hash = ? AND template_id IN ('signup_otp', 'password_reset', 'email_change_otp')", await hashOf(target))
     for (let i = 0; i < 10; i++) expect(await outcomes([send(i, T + i * 16 * MIN)]), `${kind} ${i + 1}`).toEqual(["ok"])
     const refused = (await send(10, T + 170 * MIN).catch((e: unknown) => e)) as AppError
@@ -393,7 +394,7 @@ describe("SEC-A11: only the request that used up the token has an effect", () =>
       const email = `keras-reset-${end.slice(0, 7)}@contoh.test`
       const u = await appUser(email)
       const now = Date.now()
-      await requestPasswordReset(env, { email, ipHash: ip(), origin: APP, now })
+      await requestPasswordReset(env, { email, ipHash: ip(), device: device(), origin: APP, now })
       const token = (await mailTo("password_reset", email)).link.split("#")[1]
       const before = [await live(u.id), await passwordOf(u.id)]
       await throttle.lock(env.DB, `login-lock:${await hashOf(email)}`, now + HOUR, now).run()
@@ -417,6 +418,22 @@ describe("SEC-A11: only the request that used up the token has an effect", () =>
       expect(await refusal(confirmEmailChange(e, u.id, "sesi-lain", { otpId, code }, ip(), now)), end).toBe("OTP_INVALID")
       expect(await live(u.id)).toBe(before)
       expect((await env.DB.prepare("SELECT email FROM users WHERE id = ?").bind(u.id).first<{ email: string }>())!.email).toBe(`keras-kode-${tag}@contoh.test`)
+    }
+  })
+
+  it("sign-in: a password changed while it is compared opens no session, on both hosts", async () => {
+    for (const ctx of ["app", "owner"] as const) {
+      const email = `keras-balap-${ctx}@contoh.test`
+      const u = await appUser(email)
+      const before = await live(u.id)
+      const sign = (e: Env) => login(e, { email, password: PASSWORD, ctx, ipHash: ip(), device: device(), origin: APP, now: Date.now(), isSuperAdmin: async () => true })
+      const change = (to: string) => env.DB.prepare("UPDATE users SET password_hash = ? WHERE id = ?").bind(to, u.id).run()
+      const old = await passwordOf(u.id)
+      expect(await refusal(sign(racing("INSERT INTO sessions", () => change("lain")) as Env)), ctx).toBe("LOGIN_FAILED")
+      expect(await live(u.id)).toBe(before)
+      await change(old)
+      await sign(env)
+      expect(await live(u.id)).not.toBe(before)
     }
   })
 
@@ -450,7 +467,7 @@ describe("SEC-A12: a reset request does the same work for every address", () => 
           return Reflect.get(db, key)
         },
       })
-      await requestPasswordReset({ ...env, DB } as unknown as Env, { email, ipHash: ip(), origin: APP, now: Date.now() })
+      await requestPasswordReset({ ...env, DB } as unknown as Env, { email, ipHash: ip(), device: device(), origin: APP, now: Date.now() })
       return seen
     }
     const known = await trace("keras-ada@contoh.test")
@@ -459,5 +476,264 @@ describe("SEC-A12: a reset request does the same work for every address", () => 
     expect(await trace("keras-tiada@contoh.test")).toEqual(known)
     expect(await rows()).toBe(before)
     expect(known.at(-1)).toBe("batch 3")
+  })
+})
+
+/** `env` whose database runs `before` once, right before the statement that contains `match`. */
+function justBefore(match: string, before: () => Promise<unknown>): Env {
+  let done = false
+  const DB = new Proxy(env.DB, {
+    get(db, key) {
+      if (key === "prepare") return (sql: string) => {
+        const st = db.prepare(sql)
+        if (done || !sql.includes(match)) return st
+        return { bind: (...v: unknown[]) => {
+          const late = (how: "first" | "run") => async () => {
+            done = true
+            await before()
+            return st.bind(...v)[how]()
+          }
+          return { first: late("first"), run: late("run") }
+        } }
+      }
+      const v = Reflect.get(db, key) as unknown
+      return typeof v === "function" ? (v as (...a: unknown[]) => unknown).bind(db) : v
+    },
+  })
+  return { ...env, DB } as unknown as Env
+}
+
+describe("R4 review, finding 1: a stranger's wrong passwords do not close the door of the real person", () => {
+  const T = Date.now()
+  const WRONG = "salah-sekali-1"
+  const signIn = (email: string, password: string, d: DeviceInput, now = T, ctx: "app" | "owner" = "app") =>
+    login(env, { email, password, ctx, ipHash: ip(), device: d, origin: ctx === "app" ? APP : OWNER, now, isSuperAdmin: async (id) => (await count("SELECT COUNT(*) AS n FROM super_admins WHERE user_id = ? AND status = 'active'", id)) === 1 })
+  const strangers = (email: string, times = 10, now = T, ctx: "app" | "owner" = "app") => outcomes(Array.from({ length: times }, () => signIn(email, WRONG, device(), now, ctx)))
+  /** The refusal as the browser sees it. */
+  const answer = async (p: Promise<unknown>) => p.then(() => "ok", (e: unknown) => { const a = e as AppError; return { status: a.status, code: a.code, message: a.userMessage } })
+
+  it("a browser the account knows still signs in while strangers hold the lock; a new browser waits", async () => {
+    const email = "tamu-kenal@contoh.test"
+    await appUser(email)
+    const mine = device()
+    expect(await outcomes([signIn(email, PASSWORD, mine)])).toEqual(["ok"])
+    for (const now of [T, T + 15 * MIN + 1]) {
+      expect(tally(await strangers(email, 12, now))).toEqual({ 401: 10, 429: 2 })
+      expect(await outcomes([signIn(email, PASSWORD, device(), now)])).toEqual([429])
+      expect(await outcomes([signIn(email, WRONG, mine, now), signIn(email, PASSWORD, mine, now)])).toEqual([401, "ok"])
+    }
+    // Its sign-in frees its own tries only: the strangers get no new ones.
+    expect(tally(await strangers(email, 3, T + 15 * MIN + 1))).toEqual({ 429: 3 })
+  })
+
+  it("the known browser gets ten tries too, also at once, and then waits", async () => {
+    const email = "tamu-sepuluh@contoh.test"
+    await appUser(email)
+    const mine = device()
+    await signIn(email, PASSWORD, mine)
+    expect(tally(await outcomes(Array.from({ length: 25 }, () => signIn(email, WRONG, mine))))).toEqual({ 401: 10, 429: 15 })
+    expect(await outcomes([signIn(email, PASSWORD, mine)])).toEqual([429])
+    expect(await outcomes([signIn(email, PASSWORD, mine, T + 15 * MIN + 1)])).toEqual(["ok"])
+  })
+
+  it("a device cookie opens nothing by itself and gives no tries at another account", async () => {
+    const [victim, other] = ["tamu-korban@contoh.test", "tamu-lain@contoh.test"]
+    await appUser(victim)
+    await appUser(other)
+    const theirs = device()
+    await signIn(other, PASSWORD, theirs)
+    expect(tally(await outcomes(Array.from({ length: 6 }, () => signIn(victim, WRONG, theirs))))).toEqual({ 401: 6 })
+    // One budget with every other browser the account does not know.
+    expect(tally(await strangers(victim, 6))).toEqual({ 401: 4, 429: 2 })
+    expect(await outcomes([signIn(victim, PASSWORD, theirs)])).toEqual([429])
+  })
+
+  it("device cookies collected before a password change are worth one budget together; a browser used since has its own", async () => {
+    const email = "tamu-kumpul@contoh.test"
+    const u = await appUser(email)
+    const collected = [device(), device(), device()]
+    for (const d of collected) await signIn(email, PASSWORD, d, T)
+    await env.DB.prepare("UPDATE users SET password_changed_at = ? WHERE id = ?").bind(T + MIN, u.id).run()
+    const mine = device()
+    await signIn(email, PASSWORD, mine, T + 2 * MIN)
+    // Strangers without a cookie do not close the older browsers either.
+    expect(tally(await strangers(email, 11, T + 3 * MIN))).toEqual({ 401: 10, 429: 1 })
+    expect(tally(await outcomes(collected.flatMap((d) => Array.from({ length: 6 }, () => signIn(email, WRONG, d, T + 3 * MIN)))))).toEqual({ 401: 10, 429: 8 })
+    expect(await outcomes([signIn(email, PASSWORD, collected[0]!, T + 3 * MIN), signIn(email, PASSWORD, mine, T + 3 * MIN)])).toEqual([429, "ok"])
+    // Used again after the change: its own budget from now on.
+    await signIn(email, PASSWORD, collected[0]!, T + 20 * MIN)
+    await outcomes(Array.from({ length: 11 }, () => signIn(email, WRONG, collected[1]!, T + 21 * MIN)))
+    expect(await outcomes([signIn(email, PASSWORD, collected[0]!, T + 21 * MIN)])).toEqual(["ok"])
+  })
+
+  it("the refusals are the same for a known browser, another one and an address without an account", async () => {
+    const email = "tamu-sama@contoh.test"
+    await appUser(email)
+    const mine = device()
+    await signIn(email, PASSWORD, mine)
+    const cases: [string, DeviceInput][] = [[email, mine], [email, device()], ["tamu-tiada@contoh.test", device()], ["tamu-tiada2@contoh.test", mine]]
+    const all = []
+    for (const [to, d] of cases) {
+      const seen = []
+      for (let i = 0; i < 11; i++) seen.push(await answer(signIn(to, WRONG, d)))
+      all.push(seen)
+    }
+    for (const other of all.slice(1)) expect(other).toEqual(all[0])
+    expect(all[0]!.map((a) => (a as { status: number }).status)).toEqual([...Array<number>(10).fill(401), 429])
+  })
+
+  it("app. and owner. are apart: wrong passwords on one never close the other", async () => {
+    await makeAdmin("tamu-admin@contoh.test")
+    const at = (ctx: "app" | "owner") => outcomes([signIn("tamu-admin@contoh.test", ADMIN_PASSWORD, device(), T, ctx)])
+    expect(tally(await strangers("tamu-admin@contoh.test", 11))).toEqual({ 401: 10, 429: 1 })
+    expect([await at("app"), await at("owner")]).toEqual([[429], ["ok"]])
+    await env.DB.prepare("DELETE FROM auth_throttle").run()
+    expect(tally(await strangers("tamu-admin@contoh.test", 11, T, "owner"))).toEqual({ 401: 10, 429: 1 })
+    expect([await at("owner"), await at("app")]).toEqual([[429], ["ok"]])
+  })
+
+  it("the console asks for the Super Admin right whatever the password was", async () => {
+    await appUser("tamu-bukan-admin@contoh.test")
+    let asked = 0
+    const isSuperAdmin = async () => (asked++, false)
+    for (const [email, password] of [["tamu-bukan-admin@contoh.test", PASSWORD], ["tamu-bukan-admin@contoh.test", WRONG], ["tamu-tiada3@contoh.test", WRONG]] as const)
+      expect(await outcomes([login(env, { email, password, ctx: "owner", ipHash: ip(), device: device(), origin: OWNER, now: T, isSuperAdmin })])).toEqual([401])
+    expect(asked).toBe(3)
+  })
+
+  it("through the routes: the device cookie of the sign-in is what keeps the door open", async () => {
+    const email = "tamu-rute@contoh.test"
+    await makeAdmin(email)
+    const inside = await owner("/auth/login", { email, password: ADMIN_PASSWORD, turnstileToken: "ok" })
+    const deviceCookie = /dev_ge_owner_device=[^;,]+/.exec(inside.headers.get("set-cookie")!)![0]
+    const tryAt = async (password: string, headers?: Record<string, string>) => (await owner("/auth/login", { email, password, turnstileToken: "ok" }, headers)).status
+    for (let i = 0; i < 10; i++) expect(await tryAt(WRONG)).toBe(401)
+    expect(await tryAt(ADMIN_PASSWORD)).toBe(429)
+    expect(await tryAt(ADMIN_PASSWORD, { cookie: deviceCookie })).toBe(200)
+  })
+
+  it("accepting an invitation in a known browser is not closed either", async () => {
+    const o = await appUser("tamu-pengundang@contoh.test")
+    const email = "tamu-diundang@contoh.test"
+    await appUser(email)
+    const mine = device()
+    await signIn(email, PASSWORD, mine)
+    await env.DB.prepare("INSERT INTO tenants (id, slug, name, status, created_at, updated_at) VALUES ('tamu-t', 'tamu-t', 'Tamu', 'active', 1, 1)").run()
+    await createInvitation(env, { tenantId: "tamu-t", tenantName: "Tamu", inviterId: o.id, inviterName: "Ani", email, origin: APP, now: T })
+    const token = (await mailTo("kasir_invite", email)).link.split("#")[1]
+    const accept = (d: DeviceInput) => acceptInvitation(env, { token, name: "", password: PASSWORD, device: d, now: T, ipHash: ip(), origin: APP })
+    await strangers(email)
+    expect(await outcomes([accept(device())])).toEqual([429])
+    expect(await outcomes([accept(mine)])).toEqual(["ok"])
+  })
+
+  it("a used reset link frees the tries of the address on both hosts and in known browsers, of nobody else", async () => {
+    const email = "tamu-atur@contoh.test"
+    await makeAdmin(email)
+    const mine = device()
+    await signIn(email, ADMIN_PASSWORD, mine)
+    await outcomes(Array.from({ length: 10 }, () => signIn(email, WRONG, mine)))
+    await strangers(email)
+    await strangers(email, 10, T, "owner")
+    await strangers("tamu-tetangga@contoh.test")
+    await requestPasswordReset(env, { email, ipHash: ip(), device: device(), origin: APP, now: T })
+    await resetPassword(env, { token: (await mailTo("password_reset", email)).link.split("#")[1], password: "sandi-baru-kuat-2", now: T })
+    const again = (d: DeviceInput, ctx: "app" | "owner") => signIn(email, "sandi-baru-kuat-2", d, T, ctx)
+    expect(await outcomes([again(mine, "app"), again(device(), "app"), again(device(), "owner")])).toEqual(["ok", "ok", "ok"])
+    expect(tally(await strangers("tamu-tetangga@contoh.test", 2))).toEqual({ 429: 2 })
+  })
+
+  it("reset link: strangers use up the address's ten, a known browser still gets two a day", async () => {
+    const [email, other] = ["tamu-tautan@contoh.test", "tamu-tautan-lain@contoh.test"]
+    await appUser(email)
+    await appUser(other)
+    const [mine, mine2, theirs] = [device(), device(), device()]
+    await signIn(email, PASSWORD, mine)
+    await signIn(email, PASSWORD, mine2)
+    await signIn(other, PASSWORD, theirs)
+    const ask = (d: DeviceInput, now: number, to = email) => requestPasswordReset(env, { email: to, ipHash: ip(), device: d, origin: APP, now })
+    for (let i = 0; i < 10; i++) await ask(device(), T + i * 16 * MIN)
+    const later = T + 170 * MIN
+    const refused = await answer(ask(device(), later))
+    expect(refused).toMatchObject({ status: 429 })
+    expect(await answer(ask(theirs, later))).toEqual(refused)
+    // Two for the address, not two for each of its browsers.
+    expect(await outcomes([ask(mine, later)])).toEqual(["ok"])
+    expect(await outcomes([ask(mine2, later)])).toEqual(["ok"])
+    expect(await answer(ask(mine, later))).toEqual(refused)
+    expect(await count("SELECT COUNT(*) AS n FROM email_outbox WHERE template_id = 'password_reset' AND to_email_hash = ?", await hashOf(email))).toBe(12)
+  })
+
+  it("reset link through the route: the device cookie reaches the reserve", async () => {
+    const email = "tamu-tautan-rute@contoh.test"
+    await appUser(email)
+    const inside = await app("/auth/login", { email, password: PASSWORD, turnstileToken: "ok" })
+    const deviceCookie = /dev_ge_app_device=[^;,]+/.exec(inside.headers.get("set-cookie")!)![0]
+    const forgot = async (headers?: Record<string, string>) => (await app("/auth/password/forgot", { email, turnstileToken: "ok" }, headers)).status
+    for (let i = 0; i < 3; i++) expect(await forgot()).toBe(200)
+    expect(await forgot()).toBe(429)
+    expect(await forgot({ cookie: deviceCookie })).toBe(200)
+  })
+})
+
+describe("R4 review, finding 2: a code counts only for the authenticator it was checked against", () => {
+  const adminRow = (id: string) => env.DB.prepare("SELECT totp_state, totp_secret_encrypted AS secret, status FROM super_admins WHERE user_id = ?").bind(id).first<{ totp_state: string; secret: string | null; status: string }>()
+  const RESET = "UPDATE super_admins SET totp_secret_encrypted = NULL, totp_state = 'reset', totp_last_step = NULL WHERE user_id = ?"
+  const consume = "UPDATE super_admins SET totp_last_step"
+
+  it.each([
+    ["a reset", RESET, { totp_state: "reset", secret: null, status: "active" }],
+    ["a new authenticator", "UPDATE super_admins SET totp_secret_encrypted = 'baru', totp_last_step = NULL WHERE user_id = ?", { totp_state: "active", secret: "baru", status: "active" }],
+    ["an ended access", "UPDATE super_admins SET status = 'disabled' WHERE user_id = ?", { totp_state: "active", status: "disabled" }],
+  ])("%s in between: the ops call is refused and the row stays as it was", async (name, sql, after) => {
+    const email = `totp-balap-${name.replaceAll(" ", "-")}@contoh.test`
+    const a = await enrolled(email)
+    const code = await hotp(a.secret, stepAt(Date.now()) + 1)
+    const e = justBefore(consume, () => env.DB.prepare(sql).bind(a.id).run())
+    expect(await refusal(confirmOpsCall(e, email, code, Date.now()))).toBe("TOTP_INVALID")
+    expect(await adminRow(a.id)).toMatchObject(after)
+  })
+
+  it("an authenticator that is only being set up confirms no ops call", async () => {
+    const email = "totp-balap-daftar@contoh.test"
+    const a = await enrolled(email)
+    const e = justBefore("SELECT user_id, totp_secret_encrypted", () => env.DB.prepare("UPDATE super_admins SET totp_state = 'pending', totp_last_step = NULL WHERE user_id = ?").bind(a.id).run())
+    expect(await refusal(confirmOpsCall(e, email, await hotp(a.secret, stepAt(Date.now()) + 1), Date.now()))).toBe("TOTP_NOT_ENROLLED")
+    expect((await adminRow(a.id))!.totp_state).toBe("pending")
+  })
+
+  it.each([
+    ["an authenticator that became active", "UPDATE super_admins SET totp_secret_encrypted = 'aktif', totp_state = 'active' WHERE user_id = ?", { totp_state: "active", secret: "aktif" }],
+    ["a reset", RESET, { totp_state: "reset", secret: null }],
+    ["an ended access", "UPDATE super_admins SET status = 'disabled' WHERE user_id = ?", { totp_state: "pending", secret: null, status: "disabled" }],
+  ])("enrolment never writes over %s", async (name, sql, after) => {
+    const email = `totp-tulis-${name.replaceAll(" ", "-")}@contoh.test`
+    const id = await makeAdmin(email)
+    const cookie = await ownerLogin(email)
+    const e = justBefore("SET totp_secret_encrypted = ?", () => env.DB.prepare(sql).bind(id).run())
+    const r = await ownerApi().fetch(new Request(`${OWNER}/api/owner/auth/totp/enrol`, { method: "POST", headers: { "content-type": "application/json", origin: OWNER, cookie }, body: "{}" }), e)
+    expect([r.status, ((await r.json()) as { code?: string; error?: { code: string } })]).toMatchObject([409, expect.anything()])
+    expect(await adminRow(id)).toMatchObject(after)
+  })
+  it("right after a reset two enrolments at once both answer, and the last secret counts", async () => {
+    const email = "totp-tulis-dua@contoh.test"
+    const id = await makeAdmin(email)
+    await env.DB.prepare(RESET).bind(id).run()
+    const cookie = await ownerLogin(email)
+    const enrol = (e: Env) => ownerApi().fetch(new Request(`${OWNER}/api/owner/auth/totp/enrol`, { method: "POST", headers: { "content-type": "application/json", origin: OWNER, cookie }, body: "{}" }), e)
+    const last = await enrol(justBefore("SET totp_secret_encrypted = ?", async () => expect((await enrol(env)).status).toBe(200)))
+    expect(last.status).toBe(200)
+    const { secret } = ((await last.json()) as { data: { secret: string } }).data
+    expect((await owner("/auth/totp/verify", { code: await hotp(secret, stepAt(Date.now())) }, { cookie })).status).toBe(200)
+  })
+
+  it("an access that ended meanwhile takes no replacement authenticator", async () => {
+    const a = await enrolled("totp-ganti-berakhir@contoh.test")
+    const before = (await adminRow(a.id))!.secret
+    const start = ((await (await owner("/account/totp/rotate-start", { password: ADMIN_PASSWORD }, { cookie: a.cookie })).json()) as { data: { rotateTicket: string; secret: string } }).data
+    const e = justBefore("SET totp_secret_encrypted = ?1, totp_state = 'active'", () => env.DB.prepare("UPDATE super_admins SET status = 'disabled' WHERE user_id = ?").bind(a.id).run())
+    const r = await ownerApi().fetch(new Request(`${OWNER}/api/owner/account/totp/rotate-confirm`, { method: "POST", headers: { "content-type": "application/json", origin: OWNER, cookie: a.cookie }, body: JSON.stringify({ rotateTicket: start.rotateTicket, code: await hotp(start.secret, stepAt(Date.now())) }) }), e)
+    expect(r.status).toBe(400)
+    expect(await adminRow(a.id)).toMatchObject({ status: "disabled", secret: before })
   })
 })

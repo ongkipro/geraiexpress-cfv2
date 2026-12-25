@@ -2,6 +2,7 @@
 // Idempotently provisions or refreshes the locked read-only demo account (`demo@geraiexpress.com` / `geraiexpress123`)
 // with a complete 45-day shipment history, contacts, analytics, Book 1/Book 2 finance, returns, claims, and mini-site.
 import { TENANT_SCHEMA_VERSION } from "@gx/db/tenant"
+import { passwordTriesBack } from "../auth/flows"
 import { hashPassword } from "../auth/password"
 import { timingSafeEqualStr } from "../crypto"
 import { DEMO_DEFAULT_PASSWORD, DEMO_EMAIL, DEMO_TENANT_ID, DEMO_TENANT_NAME, DEMO_TENANT_SLUG } from "../demo/constants"
@@ -71,7 +72,7 @@ export async function handleSeedDemo(request: Request, env: Env): Promise<Respon
        ON CONFLICT(tenant_id, service_code) DO UPDATE SET verification_state = 'sesuai', observed_bps = excluded.observed_bps, observed_at = ?2, updated_at = ?2`,
     ).bind(tenantId, now),
     // Clear only the demo account's own login throttle keys (never wipe other users' throttles) and guarantee zero API keys.
-    env.DB.prepare("DELETE FROM auth_throttle WHERE key IN (?1, ?2)").bind(`login-fail:${demoEh}`, `login-lock:${demoEh}`),
+    ...passwordTriesBack(env.DB, demoEh),
     env.DB.prepare("DELETE FROM tenant_api_keys WHERE tenant_id = ?").bind(tenantId),
   ])
 
