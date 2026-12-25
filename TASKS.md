@@ -160,6 +160,8 @@ From three audits of the day (features, worker structure, supporting systems).
 
 - **TASK-825 (pages of 20 in `Direktori Gerai` and `Perlu Ditinjau`, cut by the server; the page is in the address, R1).**
 - **TASK-826 (hosted CI runs `ci:red-fixtures`: four broken fixtures must turn the gates red, R2).**
+- **TASK-827 (structure, no change of behaviour, R4):** the bodies of issue, pay, cancel, Paket Massal, finance sync, key rotation,
+  backup and restore leave the vault index (4,315 to 2,268 lines); fences and other in-memory state stay in the class.
 
 ## Agent-ready
 
@@ -172,8 +174,7 @@ From three audits of the day (features, worker structure, supporting systems).
   (`docs/runbooks/backups-and-restore.md`); (4) one full media copy. Production waits for all four.
   Done 2026-12-25: (4), and (3) for format 1. Open: (1), needs a person; (2) and (3) for format 2 after the 02:00 WIB
   export of 2026-12-26.
-- **Structure backlog, no user effect:** the vault bodies of issue, pay, cancel, bulk flow, finance sync, key rotation, backup and
-  restore (R4, one commit each); tenant-side retention.
+- **Structure backlog, no user effect:** tenant-side retention.
 
 ### Owner decisions (do not build before an answer)
 
