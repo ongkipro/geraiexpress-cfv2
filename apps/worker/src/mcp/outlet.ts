@@ -110,7 +110,7 @@ export const OUTLET_TOOLS: Tool<Ctx>[] = [
   {
     name: "list_attention_shipments",
     title: "Kiriman perlu perhatian",
-    description: "Shipments needing action: stuck > 48 h, failed delivery, weight difference, claimable (with deadline), conflicting status, not issued or issue outcome still unknown (perlu_tindakan).",
+    description: "Shipments needing action: stuck > 48 h, failed delivery, weight difference, claimable (with deadline), conflicting status, not issued, outcome still unknown, or cancelled by the courier but not yet cancelled at Mengantar (perlu_tindakan).",
     input: z.object({ bucket: z.enum(["tidak_bergerak", "gagal_antar", "selisih_berat", "bisa_klaim", "bertentangan", "perlu_tindakan"]).default("tidak_bergerak") }),
     annotations: { readOnlyHint: true, openWorldHint: false },
     scope: "tracking:read",

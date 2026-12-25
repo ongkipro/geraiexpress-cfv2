@@ -4,7 +4,7 @@
 import { bucketOf, bucketsOf, type Period } from "@gx/domain/period"
 import { CASH_PROFIT_SQL } from "../do/gerai-vault/finance/view"
 import { reserveOf } from "../do/gerai-vault/finance/reserve"
-import { stuckAgeCounts } from "../do/gerai-vault/exceptions"
+import { NEEDS_ACTION_WHERE, stuckAgeCounts } from "../do/gerai-vault/exceptions"
 import { TICKET_IN_PROCESS_SQL } from "../do/gerai-vault/tickets"
 import { HOLD_WHERE, UNPAID_WHERE } from "../do/gerai-vault/listing"
 
@@ -149,7 +149,7 @@ export function actionsOf(sql: SqlStorage, now: number): OwnerDashboard["actions
   const r = sql
     .exec<{ unpaid: number; hold: number; failed: number; ready: number }>(
       `SELECT SUM(${UNPAID_WHERE}) AS unpaid, SUM(${HOLD_WHERE}) AS hold,
-              SUM(dispatch_state = 'failed') AS failed,
+              SUM(${NEEDS_ACTION_WHERE}) AS failed,
               SUM(dispatch_state = 'issued' AND status = 'ready_for_pickup') AS ready
        FROM shipments s`,
     )

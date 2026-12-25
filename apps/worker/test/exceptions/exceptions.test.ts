@@ -5,11 +5,11 @@ import { env } from "cloudflare:workers"
 import { runInDurableObject } from "cloudflare:test"
 import { beforeEach, describe, expect, it } from "vitest"
 import { hostCache } from "../../src/host/lookup"
-import { mockInvoices, mockSeedTicket, mockTickets, resetMock } from "../../src/mengantar/mock"
-import { recordProviderObservation } from "../../src/do/gerai-vault/status"
+import { mockCreated, mockFaults, mockInvoices, mockSeedTicket, mockSeller, mockTickets, resetMock } from "../../src/mengantar/mock"
+import { recordCustody, recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { appUser } from "../onboarding/helpers"
 import { addCashier, addInv, bell, claimOf, MSG, rewind, tiketGerai } from "../tickets/helpers"
-import { appGet } from "../webhooks/helpers"
+import { appGet, configureWebhook, deliver } from "../webhooks/helpers"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 
 beforeEach(() => {
@@ -154,8 +154,7 @@ describe("Kendala & Klaim", () => {
     expect(reopened).toMatchObject([{ slug: x.slug, conflict_note: "Kurir J&T konfirmasi paket ada di gerai" }])
   })
 
-  it("the Kendala tab badge equals what the buckets show (a failed issue appears under Gagal Terbit)", async () => {
-    const { mockFaults } = await import("../../src/mengantar/mock")
+  it("the Kendala tab badge equals what the buckets show (a failed issue appears under Perlu Tindakan)", async () => {
     const t = await checkoutGerai("kendalabadge")
     const slug = await readyInv(t)
     mockFaults.order = "validation_error"
@@ -409,4 +408,87 @@ it("Gagal Antar gives the newest failed-delivery sentence, never a transit one; 
   const notes = Object.fromEntries((await bucket(t.cookie, "gagal_antar")).rows.map((r) => [r.slug, r.courier_note]))
   expect(notes).toEqual({ cccccc2: { text: "Alamat tidak lengkap", at: at + 7_200_000 }, cccccc3: null })
   expect((await bucket(t.cookie, "bisa_klaim")).rows[0]!.courier_note).toBeNull()
+})
+
+describe("Perlu Tindakan holds what the courier cancelled until our own cancel finishes it (ORDER-13)", () => {
+  type T = Awaited<ReturnType<typeof checkoutGerai>>
+  const dispatched = async (t: T, quote: Record<string, unknown> = {}) => {
+    const slug = await readyInv(t, quote)
+    await post(`/shipments/${slug}/dispatch`, t.cookie, {})
+    return { slug, order: [...mockCreated.values()].find((o) => o.destinationMark === slug.toUpperCase())! }
+  }
+  const byCourier = (o: { status: string; statusCategory: string; courierCanceledBeforePickup?: boolean; courier: string; history: unknown[] }) =>
+    Object.assign(o, { status: "CANCELED", statusCategory: "CANCELED", courierCanceledBeforePickup: true, history: [...o.history, { date: jakarta(Date.now()), desc: "Paket: CANCELED", code: "CANCELED" }] })
+  const jakarta = (at: number) => new Date(at + 7 * 3600_000).toISOString().replace(/^(\d{4})-(\d{2})-(\d{2})T(\d{2}:\d{2}).*$/, "$3-$2-$1 $4")
+  const slugs = async (cookie: string) => (await list(cookie, "perlu_tindakan")).rows.map((r) => r.slug)
+  const detailOf = async (cookie: string, slug: string) => ((await (await appGet(`/shipments/${slug}`, cookie)).json()) as { data: { cancel_refused: boolean; shipment: Record<string, unknown> } }).data
+  const actions = async (cookie: string) => ((await (await appGet("/dashboard", cookie)).json()) as { data: { data: { actions: { failed: number } } } }).data.data.actions.failed
+
+  it("enters by poll, is counted on Beranda and the tab badge, leaves after a successful cancel", async () => {
+    const t = await checkoutGerai("kurirbatalpoll")
+    const other = await checkoutGerai("kurirbatallain")
+    const { slug, order } = await dispatched(t)
+    const cod = await dispatched(t, { mode: "sender_bears_fee", codGoodsIdr: 150000 })
+    await dispatched(t) // still waiting for its pickup
+    expect(await slugs(t.cookie)).toEqual([])
+    byCourier(order)
+    byCourier(cod.order)
+    await t.vault.pollStatus(t.tenantId)
+    const rows = (await list(t.cookie, "perlu_tindakan")).rows as Array<Row & { courier_cancelled: boolean; cod: boolean }>
+    expect(rows.map((r) => [r.slug, r.courier_cancelled, r.cod]).sort()).toEqual([[slug, true, false], [cod.slug, true, true]].sort())
+    expect(await actions(t.cookie)).toBe(2)
+    expect(((await (await appGet("/shipments?tab=kendala", t.cookie)).json()) as { data: { counts: Record<string, number> } }).data.counts.kendala).toBe(2)
+    // Another gerai sees neither the row nor the count.
+    expect(await slugs(other.cookie)).toEqual([])
+    expect(await actions(other.cookie)).toBe(0)
+    // A Kasir gets the row and the count without any amount.
+    const k = await appUser("kasir.kurirbatal@contoh.test")
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
+      env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
+    ])
+    const raw = await (await appGet("/exceptions?bucket=perlu_tindakan", k.cookie)).text()
+    expect(raw).toContain(slug)
+    expect(raw).not.toMatch(/saldo|balance|adjustment_idr/i)
+    expect(await actions(k.cookie)).toBe(2)
+    // Nothing was deleted by itself; our cancel finishes it.
+    expect(mockSeller.deleteCalls).toBe(0)
+    expect((await post(`/shipments/${slug}/cancel`, k.cookie, { reason: "kurir membatalkan" })).status).toBe(200)
+    expect(await slugs(t.cookie)).toEqual([cod.slug])
+    expect(await actions(t.cookie)).toBe(1)
+  })
+
+  it("enters by webhook; NOT_DELETED is final and only leaves a ticket; a refusal before the courier cancelled hides nothing", async () => {
+    const t = await checkoutGerai("kurirbatalhook")
+    const { slug, order } = await dispatched(t)
+    const { url } = await configureWebhook(t.cookie)
+    // Refused while the order was still active: it stays issued and is no work item.
+    mockFaults.deleteOrder = "skipped"
+    expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "terlalu cepat" })).status).toBe(409)
+    expect(await slugs(t.cookie)).toEqual([])
+    await runInDurableObject(t.vault, (_i, s) => void s.storage.sql.exec("UPDATE dispatch_journal SET created_at = created_at - 600000 WHERE slug = ? AND op = 'cancel_order'", slug))
+    await deliver(url, { cnote_no: order.cnote_no, order_id: order.ORDER_ID, courier: "JT", status_category: "CANCELLED" })
+    await runInDurableObject(t.vault, async (i, s) => {
+      for (const r of s.storage.sql.exec<{ event_key: string }>("SELECT event_key FROM webhook_inbox WHERE state = 'received'").toArray()) await i.applyWebhook(t.tenantId, r.event_key)
+    })
+    expect(await slugs(t.cookie)).toEqual([slug])
+    expect((await detailOf(t.cookie, slug)).cancel_refused).toBe(false)
+    // The courier canceled it, but not before pickup: Mengantar skips the delete.
+    Object.assign(order, { status: "CANCELED", statusCategory: "CANCELED" })
+    expect((await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "kurir membatalkan" })).status).toBe(409)
+    expect(await slugs(t.cookie)).toEqual([])
+    const d = await detailOf(t.cookie, slug)
+    expect(d).toMatchObject({ cancel_refused: true, shipment: { dispatch_state: "issued", status: "cancelled" } })
+    expect(JSON.stringify(d)).not.toContain("NOT_DELETED")
+  })
+
+  it("is not shown once the parcel was handed over", async () => {
+    const t = await checkoutGerai("kurirbatalserah")
+    const { slug, order } = await dispatched(t)
+    byCourier(order)
+    await t.vault.pollStatus(t.tenantId)
+    expect(await slugs(t.cookie)).toEqual([slug])
+    await runInDurableObject(t.vault, (_i, s) => recordCustody(s.storage.sql, { slug, stage: "handed_to_courier", eventKey: `serah-${slug}` }, Date.now()))
+    expect(await slugs(t.cookie)).toEqual([])
+  })
 })

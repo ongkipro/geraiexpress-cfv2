@@ -32,6 +32,10 @@ export type ExceptionRow = {
   /** Filing deadline of a weight appeal; only in the `selisih_berat` bucket. */
   weight_appeal: WeightAppeal | null
   conflict_note: string | null
+  /** The courier cancelled it before pickup and the cancel at Mengantar still has to be finished (spec 04 §3). */
+  courier_cancelled: boolean
+  /** Only a Non-COD order was charged when it was created, so only its fee comes back. */
+  cod: boolean
 }
 
 type Ship = {
@@ -86,6 +90,19 @@ export const CLAIM_UNFILED_SQL = `SELECT 1 FROM shipments s WHERE ${CLAIMABLE}
   AND NOT EXISTS (SELECT 1 FROM mengantar_tickets m WHERE m.shipment_slug = s.slug AND m.type = 'damaged')`
 export const claimUnfiled = (sql: SqlStorage, slug: string): boolean => sql.exec(`${CLAIM_UNFILED_SQL} AND s.slug = ?`, slug).toArray().length > 0
 
+/**
+ * The courier cancelled an issued parcel nobody handed over: Mengantar deletes the order (and returns the fee of a paid
+ * one) only after our own cancel. `CANCEL_REFUSED`: Mengantar already answered such a cancel with "not deleted", which
+ * is final. A refusal older than the courier's cancellation says nothing about it: that order was still active.
+ */
+const COURIER_CANCELLED = "s.dispatch_state = 'issued' AND s.provider_status = 'cancelled' AND s.custody_stage = 'none'"
+const CANCEL_REFUSED = `COALESCE((SELECT j.error GLOB 'NOT_DELETED*' AND j.created_at >= COALESCE(s.last_provider_event_at, 0) FROM dispatch_journal j
+    WHERE j.slug = s.slug AND j.op = 'cancel_order' ORDER BY j.created_at DESC, j.rowid DESC LIMIT 1), 0)`
+/** `Perlu Tindakan` over `shipments s`: the bucket, the tab badge and the Beranda count that opens it. */
+export const NEEDS_ACTION_WHERE = `(s.dispatch_state IN ('failed','reconciliation_needed','cancel_unknown') OR (${COURIER_CANCELLED} AND NOT ${CANCEL_REFUSED}))`
+/** Courier-cancelled and Mengantar refused to delete it: only a ticket helps now. */
+export const cancelRefused = (sql: SqlStorage, slug: string): boolean => sql.exec(`SELECT 1 FROM shipments s WHERE s.slug = ? AND ${COURIER_CANCELLED} AND ${CANCEL_REFUSED}`, slug).toArray().length > 0
+
 const BUCKET_WHERE: Record<Bucket, string> = {
   tidak_bergerak: "s.status IN ('in_transit','handed_to_courier') AND s.last_provider_event_at IS NOT NULL AND s.last_provider_event_at < ?",
   gagal_antar: "s.status = 'undelivery_hold'",
@@ -93,7 +110,7 @@ const BUCKET_WHERE: Record<Bucket, string> = {
   bisa_klaim: CLAIMABLE,
   bertentangan: "s.provider_status_conflict_at IS NOT NULL AND s.conflict_resolved_at IS NULL",
   // Issuing/cancelling problems that need a person (also counted in the `Kendala & Klaim` tab badge).
-  perlu_tindakan: "s.dispatch_state IN ('failed','reconciliation_needed','cancel_unknown')",
+  perlu_tindakan: NEEDS_ACTION_WHERE,
 }
 
 /**
@@ -132,9 +149,9 @@ export function stuckAgeCounts(sql: SqlStorage, now: number): Record<StuckAge, n
 export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: StuckAge): ExceptionRow[] {
   const aged = bucket === "tidak_bergerak" && age ? age : null
   const rows = sql
-    .exec<Ship & Pick<ExceptionRow, "actual_weight_gram" | "billable_weight_gram">>(
+    .exec<Ship & Pick<ExceptionRow, "actual_weight_gram" | "billable_weight_gram"> & { dispatch_state: string; cod_fee_mode: string | null }>(
       `SELECT s.slug, s.awb_number, s.courier_code, s.status, s.provider_status, s.custody_stage, s.last_provider_event_at, s.issued_at, s.stuck_attention_at,
-              s.provider_status_conflict_at, s.conflict_note, s.conflict_resolved_at, s.true_recipient_json, s.actual_weight_gram, s.billable_weight_gram
+              s.provider_status_conflict_at, s.conflict_note, s.conflict_resolved_at, s.true_recipient_json, s.actual_weight_gram, s.billable_weight_gram, s.dispatch_state, s.cod_fee_mode
        FROM shipments s WHERE ${BUCKET_WHERE[bucket]}${aged ? AGE_SQL[aged] : ""} ORDER BY COALESCE(s.last_provider_event_at, s.issued_at) LIMIT 200`,
       ...(bucket === "tidak_bergerak" ? [now - 48 * 3600_000] : []),
       ...(aged ? [fiveDays(now)] : []),
@@ -172,6 +189,8 @@ export function listBucket(sql: SqlStorage, bucket: Bucket, now: number, age?: S
       billable_weight_gram: s.billable_weight_gram,
       weight_appeal: bucket === "selisih_berat" ? weightAppealOf(sql, s, now) : null,
       conflict_note: s.conflict_note,
+      courier_cancelled: s.dispatch_state === "issued" && s.provider_status === "cancelled" && s.custody_stage === "none",
+      cod: (s.cod_fee_mode ?? "none") !== "none",
     }
   })
 }

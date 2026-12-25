@@ -534,7 +534,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     // Kasir: no cost/margin/discount; owner sees the frozen cost and estimated margin.
     // `cod_credit_settled` is the role-safe boolean the counter needs (the amount itself is owner-only).
     const shipment = { ...v.shipment, effective_gerai_cost_idr: v.quote?.effective_gerai_cost_idr, estimated_profit_idr: v.quote?.estimated_margin_idr, cod_credit_settled: v.shipment.reconciled_provider_cod_credit_idr !== null && v.shipment.reconciled_provider_cod_credit_idr !== undefined }
-    return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, events: v.events, preflight: v.preflight, cause: v.cause, cause_message: v.cause_message, serverNow: now() }))
+    return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, events: v.events, preflight: v.preflight, cause: v.cause, cause_message: v.cause_message, cancel_refused: v.cancel_refused, serverNow: now() }))
   }
   const idemKey = (c: AppCtx) => {
     const k = c.req.header("idempotency-key") ?? ""
