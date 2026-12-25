@@ -176,6 +176,32 @@ describe("one batch, one thing at a time", () => {
     expect(await ship(t, c)).toMatchObject({ dispatch_state: "cancelled", awb_number: null })
   })
 
+  it("a payment accepted while the timer reads an earlier batch is not closed as unpaid by what the timer listed before", async () => {
+    const t = await checkoutGerai("gilirdaftar")
+    const [a, b] = [await held(t), await held(t)]
+    await sql(t, "INSERT INTO dispatch_journal (idempotency_key, slug, op, state, request_json, created_at, updated_at) VALUES ('gx-pay-lama', ?, 'pay_unpaid', 'in_flight', ?, 1, 1)", a, JSON.stringify({ batch_id: orderOf(a).batch_id }))
+    const p = pauseAt("payUnpaid")
+    const paying = pay(t, b)
+    await p.reached()
+    // The payment has been running for over a minute, so the timer lists it too.
+    await sql(t, "UPDATE dispatch_journal SET updated_at = 1 WHERE op = 'pay_unpaid'")
+    const r = pauseAt("getOrder")
+    const reading = t.vault.recoverUnpaid(t.tenantId)
+    await r.reached()
+    // Mengantar takes the payment, but its order view still shows the order unpaid.
+    mockFaults.readBackLagFor = new Set([orderOf(b).ORDER_ID])
+    p.go()
+    expect(await paying).toMatchObject({ status: 409, code: "AWB_PENDING" })
+    r.go()
+    await reading
+    expect(await sql(t, "SELECT state FROM dispatch_journal WHERE op = 'pay_unpaid' AND slug = ?", b)).toEqual([{ state: "unknown" }])
+    expect(await pay(t, b)).toMatchObject({ status: 409, code: "AWB_PENDING" })
+    expect(mockSeller.payUnpaidCalls).toBe(1)
+    delete mockFaults.readBackLagFor
+    expect(await pay(t, b)).toMatchObject({ state: "issued" })
+    expect(mockSeller.payUnpaidCalls).toBe(1)
+  })
+
   it("a payment does not start for an INV that left the hold, a key that changed or a seller restricted during the key lookup", async () => {
     const t = await checkoutGerai("gilirkunci")
     const slug = await held(t)

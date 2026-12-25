@@ -2498,9 +2498,9 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const client = publicClient(this.env, key.key, tenantId)
     // 1. Crash between call and record: the journal says in_flight/unknown; the order itself says whether it was paid.
     const stale = sql
-      .exec<{ idempotency_key: string; slug: string; accepted: number | null }>("SELECT idempotency_key, slug, json_extract(result_json, '$.accepted') AS accepted FROM dispatch_journal WHERE op = 'pay_unpaid' AND state IN ('in_flight','unknown') AND updated_at < ?", now - 60_000)
+      .exec<{ k: string }>("SELECT idempotency_key AS k FROM dispatch_journal WHERE op = 'pay_unpaid' AND state IN ('in_flight','unknown') AND updated_at < ?", now - 60_000)
       .toArray()
-    const settlePay = async (j: (typeof stale)[number], s: ShipmentRow & { dispatch_state: string; mengantar_order_code: string | null; mengantar_batch_object_id: string | null }): Promise<void> => {
+    const settlePay = async (j: { idempotency_key: string; slug: string; accepted: number | null }, s: ShipmentRow & { dispatch_state: string; mengantar_order_code: string | null; mengantar_batch_object_id: string | null }): Promise<void> => {
       // Read back every held INV of the batch (pay-unpaid pays them together); the journal resolves only when all do.
       const members = s.mengantar_batch_object_id
         ? sql.exec<{ slug: string; mengantar_order_code: string | null }>("SELECT slug, mengantar_order_code FROM shipments WHERE mengantar_batch_object_id = ? AND dispatch_state = 'provider_unpaid_hold'", s.mengantar_batch_object_id).toArray()
@@ -2559,9 +2559,12 @@ export class GeraiVaultDO extends DurableObject<Env> {
       })
       if (!readFailed) out.resolved++
     }
-    for (const j of stale) {
-      const s = readShipment(sql, j.slug) as Parameters<typeof settlePay>[1] | null
-      if (!s?.mengantar_order_code) continue
+    for (const { k } of stale) {
+      // Read now, not with the list: while an earlier batch was read, a payment may have settled this attempt or
+      // Mengantar may have accepted it, and an accepted payment is never closed as unpaid.
+      const j = sql.exec<Parameters<typeof settlePay>[0]>("SELECT idempotency_key, slug, json_extract(result_json, '$.accepted') AS accepted FROM dispatch_journal WHERE idempotency_key = ? AND state IN ('in_flight','unknown')", k).toArray()[0]
+      const s = j ? (readShipment(sql, j.slug) as Parameters<typeof settlePay>[1] | null) : null
+      if (!j || !s?.mengantar_order_code) continue
       const batch = s.mengantar_batch_object_id ?? s.slug
       // Being paid or cancelled right now: that call records the answer itself.
       if (this.takeTurn("read", batch)) continue
