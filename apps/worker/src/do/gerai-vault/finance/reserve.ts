@@ -1,7 +1,8 @@
 // Saldo Aman (TASK-402, spec 02 §4): synced balance minus the return and dispute exposure, never freezing the whole
 // balance. Return exposure per INV in return/held = publish shipping + an estimated courier return fee (the frozen
 // provider net `N` of that INV, the best per-route estimate we hold) until Mengantar's return debit is reconciled.
-// Dispute exposure = open `penyesuaian` adjustments from `/invoices`. Every Rupiah links to its INV.
+// SPX returns reserve nothing: Mengantar does not bill them. Dispute exposure = `penyesuaian` adjustments Mengantar has
+// not debited yet; a cleared one already lowered the balance. Every Rupiah links to its INV.
 
 export type ReserveRow = {
   slug: string
@@ -15,15 +16,20 @@ export function reserveOf(sql: SqlStorage): { returnExposure: number; disputeExp
     .exec<ReserveRow>(
       `SELECT s.slug, 'retur' AS kind, s.status, s.publish_shipping_idr + COALESCE(q.provider_net_shipping_idr, 0) AS amount_idr
        FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
-       WHERE s.status IN ('rts_in_transit','undelivery_hold') AND s.reconciled_extra_adjustment_idr IS NULL ORDER BY s.slug`,
+       WHERE s.status IN ('rts_in_transit','undelivery_hold') AND s.courier_code IS NOT 'spx' AND s.reconciled_extra_adjustment_idr IS NULL ORDER BY s.slug`,
     )
     .toArray()
   const disputes = sql
     .exec<ReserveRow>(
-      // One row per INV (several open adjustments of the same INV are summed).
-      `SELECT d.shipment_slug AS slug, 'sengketa' AS kind, COALESCE(MAX(s.status), '') AS status, SUM(ABS(COALESCE(d.actual_idr, 0))) AS amount_idr
-       FROM finance_discrepancies d LEFT JOIN shipments s ON s.slug = d.shipment_slug
-       WHERE d.kind = 'adjustment' AND d.resolved_at IS NULL AND d.shipment_slug != '' GROUP BY d.shipment_slug ORDER BY MIN(d.created_at)`,
+      // One row per INV; an invoice with several order lines counts once. No status = finished (spec 09 §4.1), and an
+      // amount Mengantar did not send is not a reserve of 0.
+      `SELECT x.shipment_slug AS slug, 'sengketa' AS kind, COALESCE(MAX(s.status), '') AS status, SUM(ABS(m.amount_idr)) AS amount_idr
+       FROM mengantar_invoice_mirror m
+       JOIN (SELECT DISTINCT invoice_id, shipment_slug FROM mengantar_invoice_subitems WHERE shipment_slug IS NOT NULL) x ON x.invoice_id = m.invoice_id
+       LEFT JOIN shipments s ON s.slug = x.shipment_slug
+       WHERE m.type = 'typePayment' AND LOWER(m.description) LIKE '%penyesuaian%' AND m.amount_idr IS NOT NULL
+         AND m.status NOT IN ('statusCleared','statusExpired','statusFailed')
+       GROUP BY x.shipment_slug ORDER BY MIN(COALESCE(m.provider_created_at, m.first_seen_at)), x.shipment_slug`,
     )
     .toArray()
   const sum = (r: ReserveRow[]) => r.reduce((a, x) => a + x.amount_idr, 0)

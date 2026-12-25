@@ -37,6 +37,7 @@ interface OwnerData {
     estimated_margin_idr: number
     cash_profit_idr: number
     cashProfitPending: number
+    cashProfitReturned: number
     balance: { synced_balance_idr: number | null; reserve_idr: number; safe_balance_idr: number | null; reserveCount: number; syncedAt: number | null }
   }
   chart: Array<{ bucket: string; nonCod: number; cod: number }>
@@ -336,7 +337,7 @@ function OwnerDashboard() {
           to="/keuangan"
         />
         <Figure icon={ChartColumnIcon} label="Estimasi Laba" value={short(k.estimated_margin_idr)} footer="Selisih tarif saat resi terbit" to="/keuangan?tab=laba" />
-        <Figure icon={CircleCheckIcon} label="Laba Kas" value={short(k.cash_profit_idr)} footer={k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : "Cocok dengan tagihan Mengantar"} to="/keuangan?tab=laba" />
+        <Figure icon={CircleCheckIcon} label="Laba Kas" value={short(k.cash_profit_idr)} footer={[k.cashProfitPending ? `${nf.format(k.cashProfitPending)} INV belum direkonsiliasi` : "", k.cashProfitReturned ? `${nf.format(k.cashProfitReturned)} COD retur atau hilang` : ""].filter(Boolean).join(" · ") || "Cocok dengan tagihan Mengantar"} to="/keuangan?tab=laba" />
       </Figures>
       {rest}
     </div>

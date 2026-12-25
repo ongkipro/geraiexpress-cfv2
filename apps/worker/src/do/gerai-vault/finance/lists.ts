@@ -1,9 +1,9 @@
 // `Mutasi Mengantar` and `Laba per Kiriman` (TASK-1225): rows of one WIB period, in numbered pages for the screen and
 // in one owner CSV. Owner only (the API refuses Kasir). Unknown money stays NULL / an empty cell, never 0.
 import type { Period } from "@gx/domain/period"
-import { cell, wib } from "../listing"
+import { cell, SENDER_COLUMNS, wib } from "../listing"
 import { KNOWN_TYPES, refundKind, signedAmountIdr, type RefundKind } from "./index"
-import { CASH_PROFIT_SQL } from "./view"
+import { CASH_PROFIT_SQL, COD_LOST_SQL, COD_LOST_STATUS_SQL, PAYABLE_WHERE } from "./view"
 
 export type Range = Pick<Period, "fromMs" | "toMs">
 export interface Paged<T> { items: T[]; total: number; page: number; pageSize: number; totalPages: number }
@@ -24,11 +24,13 @@ export const isJenis = (v: string): v is Jenis => Object.hasOwn(JENIS, v)
 const typeClause = (j: Jenis) => (j === "lainnya" ? ` AND m.type NOT IN (${[...KNOWN_TYPES].map((t) => `'${t}'`).join(",")})` : JENIS[j] ? ` AND m.type = '${JENIS[j]}'` : "")
 
 type MutationSql = { invoice_id: string; inv_number: string | null; type: string; status: string | null; amount_idr: number | null; balance_amount_idr: number | null; provider_created_at: number | null; description: string | null; link_state: string; slugs: string | null; order_count: number }
-type ProfitSql = { slug: string; issued_at: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; quote_drift: number }
+type ProfitSql = { slug: string; issued_at: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; cod_lost: string | null; quote_drift: number }
+/** `cod_lost_label`: why Laba Kas is not waiting; null when it is known or still waits. */
+type ProfitRow = Omit<ProfitSql, "cod_lost"> & { cod_lost_label: string | null }
 type MutationLabels = Omit<MutationSql, "description"> & { type_label: string; status_label: string; settled: boolean }
 /** `slugs`: the first three INVs of the mutation; `slug_count`: all of them. `order_count`: lines in `Rincian`. */
 export type MutationRow = Omit<MutationLabels, "slugs"> & { slugs: string[]; slug_count: number }
-export type FinanceRow = MutationRow | ProfitSql
+export type FinanceRow = MutationRow | ProfitRow
 type DetailSql = { slug: string | null; awb_number: string | null; cod_amount_idr: number | null; estimated_special_price_idr: number | null; amount_idr: number | null }
 export type MutationDetail = DetailSql & { idx: number }
 
@@ -54,7 +56,7 @@ const SOURCE: Record<FinanceKind, { columns: string; from: string; order: string
     order: MUTATION_ORDER,
   },
   laba: {
-    columns: `s.slug, s.issued_at, q.estimated_margin_idr, ${CASH_PROFIT_SQL} AS cash_profit_idr, s.quote_drift`,
+    columns: `s.slug, s.issued_at, q.estimated_margin_idr, ${CASH_PROFIT_SQL} AS cash_profit_idr, CASE WHEN ${COD_LOST_SQL} THEN s.status END AS cod_lost, s.quote_drift`,
     from: `FROM shipments s LEFT JOIN quote_snapshots q ON q.id = s.quote_snapshot_id
       WHERE s.dispatch_state IN ('issued','provider_unpaid_hold') AND s.issued_at >= ?1 AND s.issued_at < ?2`,
     order: "s.issued_at DESC, s.slug DESC",
@@ -78,11 +80,13 @@ const labels = (m: { type: string; status: string | null; description: string | 
 })
 const mutationRow = ({ description, ...m }: MutationSql): MutationLabels => ({ ...m, ...labels({ ...m, description }) })
 
+const profitRow = ({ cod_lost, ...p }: ProfitSql): ProfitRow => ({ ...p, cod_lost_label: cod_lost === null ? null : cod_lost === "lost" ? "Hilang, COD tidak cair" : "Retur, COD tidak cair" })
+
 /** `orderLines`: order lines of all these mutations, so the page can say before the download that `rincian` will be cut. */
 export function financeRows(sql: SqlStorage, kind: FinanceKind, r: Range, asked: number, jenis: Jenis = "semua"): Paged<FinanceRow> & { orderLines?: number } {
   const type = kind === "mutasi" ? typeClause(jenis) : ""
   const { offset, ...p } = pageOf(sql.exec<{ n: number }>(`SELECT COUNT(*) AS n ${SOURCE[kind].from}${type}`, r.fromMs, r.toMs).one().n, asked)
-  if (kind === "laba") return { ...p, items: read<ProfitSql>(sql, kind, r, PAGE_SIZE, offset) }
+  if (kind === "laba") return { ...p, items: read<ProfitSql>(sql, kind, r, PAGE_SIZE, offset).map(profitRow) }
   const items = read<MutationSql>(sql, kind, r, PAGE_SIZE, offset, jenis).map((m) => {
     const slugs = m.slugs?.split(",") ?? []
     return { ...mutationRow(m), slugs: slugs.slice(0, 3), slug_count: slugs.length }
@@ -99,6 +103,25 @@ export function mutationDetail(sql: SqlStorage, invoiceId: string, asked: number
     .exec<MutationDetail>(`SELECT si.idx, si.shipment_slug AS slug, ${RESI}, si.cod_amount_idr, si.estimated_special_price_idr, si.amount_idr FROM mengantar_invoice_subitems si WHERE si.invoice_id = ? ORDER BY si.idx LIMIT ? OFFSET ?`, invoiceId, PAGE_SIZE, offset)
     .toArray()
     .map((x) => ({ ...x, amount_idr: signedAmountIdr(m.type, x.amount_idr, null) }))
+  return { ...p, items }
+}
+
+/** `matched`: the COD credit came from Mengantar. `blocked`: returned or lost since, so `senderPayout` refuses it. */
+export type PayableRow = { slug: string; sender: string | null; sender_brand: string | null; status: string; payable_idr: number; paid_idr: number; remaining_idr: number; matched: boolean; blocked: boolean }
+/** Who is owed COD money now, oldest INV first: exactly the INVs behind `Utang COD ke pengirim`. */
+export function payableRows(sql: SqlStorage, asked: number): Paged<PayableRow> {
+  const { offset, ...p } = pageOf(sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM shipments s WHERE ${PAYABLE_WHERE}`).one().n, asked)
+  const items = sql
+    .exec<Omit<PayableRow, "matched" | "blocked"> & { matched: number; blocked: number }>(
+      `SELECT s.slug, ${SENDER_COLUMNS}, s.status, s.sender_cod_payable_idr AS payable_idr, COALESCE(s.sender_cod_paid_idr, 0) AS paid_idr,
+              s.sender_cod_payable_idr - COALESCE(s.sender_cod_paid_idr, 0) AS remaining_idr, s.reconciled_provider_cod_credit_idr IS NOT NULL AS matched, ${COD_LOST_STATUS_SQL} AS blocked
+       FROM shipments s LEFT JOIN sender_contacts c ON c.id = s.sender_contact_id
+       WHERE ${PAYABLE_WHERE} ORDER BY COALESCE(s.issued_at, s.created_at), s.slug LIMIT ? OFFSET ?`,
+      p.pageSize,
+      offset,
+    )
+    .toArray()
+    .map((r) => ({ ...r, matched: r.matched === 1, blocked: r.blocked === 1 }))
   return { ...p, items }
 }
 
@@ -136,7 +159,7 @@ const CSV: Record<CsvKind, { head: string[]; lines: (sql: SqlStorage, r: Range, 
   laba: {
     head: ["INV", "Terbit (WIB)", "Estimasi Laba", "Laba Kas", "Status Laba Kas", "Catatan"],
     lines: (sql, r) =>
-      read<ProfitSql>(sql, "laba", r, CSV_MAX_ROWS + 1, 0).map((p) => [inv(p.slug), time(p.issued_at), p.estimated_margin_idr, p.cash_profit_idr, p.cash_profit_idr === null ? "Menunggu" : "Cocok dengan Mengantar", p.quote_drift ? "Berbeda dari perkiraan" : null]),
+      read<ProfitSql>(sql, "laba", r, CSV_MAX_ROWS + 1, 0).map(profitRow).map((p) => [inv(p.slug), time(p.issued_at), p.estimated_margin_idr, p.cash_profit_idr, p.cash_profit_idr === null ? (p.cod_lost_label ?? "Menunggu") : "Cocok dengan Mengantar", p.quote_drift ? "Berbeda dari perkiraan" : null]),
   },
 }
 

@@ -38,8 +38,8 @@ import { DEFAULT_PACKING, maskNpwp, parseBusiness, parsePacking, parseProfile, p
 import { exportCsv, listShipments, tabCounts, type ListQuery, type ListRow, type Tab } from "./listing"
 import { applyInvoice, FINAL_STATUSES, roundIdr, settleBalance } from "./finance"
 import { financeView, type FinanceView } from "./finance/view"
-import { financeCsv, financeRows, mutationDetail, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type Range } from "./finance/lists"
-import { activityFacts, type ActivityFacts } from "./finance/activity"
+import { financeCsv, financeRows, mutationDetail, payableRows, type CsvKind, type FinanceKind, type FinanceRow, type Jenis, type MutationDetail, type Paged, type PayableRow, type Range } from "./finance/lists"
+import { accessFacts, activityFacts, type AccessSql, type ActivityFacts } from "./finance/activity"
 import { BALANCE_FRESH_MS, balanceSufficient } from "./finance/reserve"
 import { batchView, handover as handoverBatch, listBatches as listPickupBatches, openBatch as openPickupBatch, pickupQueue, scan as scanParcel, unscan as unscanParcel, type BatchView, type PickupError, type QueueGroup, type ScanResult } from "./pickup"
 import { choosePickupSlot, pickupHour, reservedSlots, type SpxWindows } from "./pickup/slot"
@@ -3038,6 +3038,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     return { ok: true, value: financeRows(this.ctx.storage.sql, kind, period, page, jenis) }
   }
 
+  /** The INVs behind `Utang COD ke pengirim`, as they are now. */
+  async financePayable(tenantId: string, page: number): Promise<VaultResult<Paged<PayableRow>>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: payableRows(this.ctx.storage.sql, page) }
+  }
+
   /** `Rincian` of one mutation; null when this gerai has no such mutation. */
   async financeMutation(tenantId: string, invoiceId: string, page: number): Promise<VaultResult<Paged<MutationDetail> | null>> {
     const refused = this.refusal(tenantId)
@@ -3056,6 +3063,13 @@ export class GeraiVaultDO extends DurableObject<Env> {
     const refused = this.refusal(tenantId)
     if (refused) return { ok: false, refused }
     return { ok: true, value: activityFacts(this.ctx.storage.sql, period, page) }
+  }
+
+  /** Reprints and sender reveals; raw actor ids like `memberActivity`. */
+  async accessLog(tenantId: string, period: Range, page: number): Promise<VaultResult<Paged<AccessSql>>> {
+    const refused = this.refusal(tenantId)
+    if (refused) return { ok: false, refused }
+    return { ok: true, value: accessFacts(this.ctx.storage.sql, period, page) }
   }
 
   // ---- Mini-site (TASK-501) --------------------------------------------------------------------------------------

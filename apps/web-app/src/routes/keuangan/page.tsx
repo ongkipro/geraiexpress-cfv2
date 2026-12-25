@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { Link, useNavigate, useSearch } from "@tanstack/react-router"
 import { paramsOf, periodFromParams, rangeLabel, resolvePreset, type Period } from "@gx/domain/period"
-import { ArrowLeftRightIcon, BanIcon, BanknoteIcon, ChevronDownIcon, CircleCheckIcon, DownloadIcon, PackageIcon, RefreshCwIcon, ScaleIcon, ShieldCheckIcon, StoreIcon, TrendingUpIcon, Undo2Icon, UsersIcon, WalletIcon } from "lucide-react"
+import { ArrowLeftRightIcon, BanIcon, BanknoteIcon, ChevronDownIcon, HandCoinsIcon, PrinterIcon, CircleCheckIcon, DownloadIcon, PackageIcon, RefreshCwIcon, ScaleIcon, ShieldCheckIcon, StoreIcon, TrendingUpIcon, Undo2Icon, UsersIcon, WalletIcon } from "lucide-react"
 import { DataTableShell } from "../../components/admin/data-table"
 import { CalloutAlert, MetricCard, MetricGrid, SectionCard, StatusBadge, TabStrip } from "../../components/admin/page"
 import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../components/admin/pagination"
@@ -12,6 +12,7 @@ import { Input } from "../../components/ui/input"
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "../../components/ui/select"
 import { Separator } from "../../components/ui/separator"
 import { api, ApiError } from "../../lib/api"
+import { statusLabel } from "../../lib/status"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../shell/states"
 import { rp } from "../kasir/quote-panel"
 import { AnchorButton, LinkButton } from "../../components/admin/link-button"
@@ -35,15 +36,17 @@ interface Summary {
 }
 interface Mutation { invoice_id: string; inv_number: string | null; type: string; type_label: string; settled: boolean; order_count: number; slug_count: number; status: string | null; status_label: string; amount_idr: number | null; balance_amount_idr: number | null; provider_created_at: number | null; link_state: string; slugs: string[] }
 interface Line { idx: number; slug: string | null; awb_number: string | null; cod_amount_idr: number | null; estimated_special_price_idr: number | null; amount_idr: number | null }
-interface Profit { slug: string; issued_at: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; quote_drift: number }
+interface Profit { slug: string; issued_at: number; estimated_margin_idr: number | null; cash_profit_idr: number | null; cod_lost_label: string | null; quote_drift: number }
 interface Paged<T> { items: T[]; total: number; page: number; pageSize: number; totalPages: number }
 interface Sum { count: number; idr: number }
-interface Person { key: string; name: string; role: "gerai_admin" | "cashier" | null; inv: number; cancelled: number; paid: Record<"tunai" | "qris" | "transfer" | "deposit", Sum>; voids: Sum }
-interface Void { id: string; kind: "void_payment" | "cancel"; slug: string; at: number; name: string; amount_idr: number | null; method: string | null; reason: string | null }
+interface Person { key: string; name: string; role: "gerai_admin" | "cashier" | null; inv: number; cancelled: number; paid: Record<"tunai" | "qris" | "transfer" | "deposit", Sum>; voids: Sum; payouts: Sum; payoutVoids: Sum }
+interface Void { id: string; kind: "void_payment" | "cancel" | "void_sender_payout"; slug: string; at: number; name: string; amount_idr: number | null; method: string | null; reason: string | null }
 interface Activity { people: Person[]; voids: Paged<Void> }
+interface Access { id: string; at: number; name: string; slug: string; action: "label.reprint" | "label.proof_reprint" | "true_sender_reveal"; reason: string | null }
+interface Owed { slug: string; sender: string | null; sender_brand: string | null; status: string; payable_idr: number; paid_idr: number; remaining_idr: number; matched: boolean; blocked: boolean }
 interface Discrepancy { id: string; kind: string; invoice_id: string; shipment_slug: string | null; expected_idr: number | null; actual_idr: number | null; detail: string | null; created_at: number }
 interface Reserve { slug: string; kind: "retur" | "sengketa"; status: string; amount_idr: number }
-interface Finance { summary: Summary; discrepancies: Discrepancy[]; reserve: Reserve[] }
+interface Finance { summary: Summary; discrepancies: Discrepancy[]; reserve: Reserve[]; codPaidOutToday: { tunai: number; transfer: number } | null }
 
 const TABS = [
   { id: "ringkasan", label: "Ringkasan & Saldo" },
@@ -79,7 +82,7 @@ const LIST_LIMIT = 100
 /** The CSV stops here (`CSV_MAX_ROWS` in `finance/lists.ts`); the page says so before the download. */
 const CSV_MAX_ROWS = 5000
 
-type Search = { tab?: Tab; periode?: string; dari?: string; sampai?: string; jenis?: string; page?: number | string }
+type Search = { tab?: Tab; periode?: string; dari?: string; sampai?: string; jenis?: string; daftar?: string; page?: number | string }
 
 /** One period-bound answer. While another period or page loads, `data` is the previous answer (of `from`) and `stale` is true. */
 function usePeriodData<T>(path: string | null, fallback: string) {
@@ -121,12 +124,13 @@ export function KeuanganPage() {
   const [syncing, setSyncing] = useState(false)
   // A finished sync may have added rows: the open list is read again.
   const [syncs, setSyncs] = useState(0)
+  const owedOpen = search.daftar === "utang"
   const jenis = JENIS.some((j) => j.value === search.jenis) ? search.jenis! : "semua"
   const go = (p: Partial<Search>) => void navigate({ to: "/keuangan", search: { ...search, page: undefined, ...p } as never })
   const list = { qs: periodQs, page, onPage: (n: number) => go({ page: n === 1 ? undefined : n }), periodLabel: rangeLabel(period, true) }
   const tabHref = (id: Tab) => {
     const sp = new URLSearchParams()
-    for (const [k, v] of Object.entries({ ...search, tab: id === "ringkasan" ? undefined : id, page: undefined })) {
+    for (const [k, v] of Object.entries({ ...search, tab: id === "ringkasan" ? undefined : id, daftar: undefined, page: undefined })) {
       if (v !== undefined && v !== "") sp.set(k, String(v))
     }
     const q = sp.toString()
@@ -174,6 +178,8 @@ export function KeuanganPage() {
           <MetricCard icon={BanknoteIcon} label="COD menunggu cair" value={rp(s.codWaiting.amount)} footer={`Perkiraan dari ${s.codWaiting.count} INV · termasuk hak pengirim`} />
           <MetricCard icon={StoreIcon} label="Kas loket hari ini" value={rp(s.counterToday.tunai + s.counterToday.qris + s.counterToday.transfer)} footer={`Tunai ${rp(s.counterToday.tunai)} · QRIS ${rp(s.counterToday.qris)} · Transfer ${rp(s.counterToday.transfer)}`} />
         </MetricGrid>
+        {/* Below the cards: a card footer holds two lines, which the three payment methods already fill on a phone. */}
+        {d.codPaidOutToday ? <p className="text-base font-medium tabular-nums md:text-sm">COD dibayar ke pengirim hari ini: <span className="whitespace-nowrap">Tunai {rp(d.codPaidOutToday.tunai)}</span> · <span className="whitespace-nowrap">Transfer {rp(d.codPaidOutToday.transfer)}</span></p> : null}
         <p className="text-xs text-muted-foreground">Angka di atas adalah posisi saat ini dan tidak mengikuti periode yang dipilih.</p>
         {s.unpaidHold.count ? (
           <CalloutAlert
@@ -212,10 +218,13 @@ export function KeuanganPage() {
             <Separator orientation="vertical" className="hidden sm:block" />
             <Figure label="Laba Kas" value={stale ? "…" : rp(s.cash_profit_idr)} note="Sudah lunas dan cocok dengan Mengantar" />
             <Separator orientation="vertical" className="hidden sm:block" />
-            <Figure label="Utang COD ke pengirim (saat ini)" value={rp(s.payableToSenders)} note="Belum dibayarkan ke pengirim, semua periode" />
+            <Figure label="Utang COD ke pengirim (saat ini)" value={rp(s.payableToSenders)} note="Belum dibayarkan ke pengirim, semua periode">
+              <LinkButton variant="outline" size="sm" className="mt-2 w-fit" aria-expanded={owedOpen} replace to="/keuangan" search={{ ...search, daftar: owedOpen ? undefined : "utang", page: undefined } as never}>{owedOpen ? "Tutup daftar" : "Lihat daftar"}</LinkButton>
+            </Figure>
           </div>
         </SectionCard>
       ) : null}
+      {tab === "ringkasan" && owedOpen ? <OwedList key={syncs} page={page} onPage={list.onPage} /> : null}
       {tab === "mutasi" ? <Mutations key={syncs} {...list} jenis={jenis} /> : null}
       {tab === "laba" ? <Profits key={syncs} {...list} /> : null}
       {tab === "aktivitas" ? <ActivityView {...list} /> : null}
@@ -225,12 +234,55 @@ export function KeuanganPage() {
   )
 }
 
-function Figure({ label, value, note }: { label: string; value: string; note: string }) {
+function Figure({ label, value, note, children }: { label: string; value: string; note: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
       <p className="text-xs font-medium text-muted-foreground">{label}</p>
       <p className="mt-1 text-2xl leading-none font-bold tracking-[-0.02em] text-slate-950 tabular-nums">{value}</p>
       <p className="mt-1 text-xs text-muted-foreground">{note}</p>
+      {children}
+    </div>
+  )
+}
+
+/** The INVs behind `Utang COD ke pengirim` now. Reading only: the payout is recorded on the INV itself. */
+function OwedList({ page, onPage }: Pick<ListProps, "page" | "onPage">) {
+  const { data: d, stale, error, load } = usePeriodData<Paged<Owed>>(`/finance/payable?page=${page}`, "Daftar utang COD tidak dapat dimuat.")
+  if (error) return <ErrorState message={error} onRetry={load} />
+  if (!d) return <LoadingState label="Memuat utang COD" rows={3} />
+  const who = (r: Owed) => r.sender_brand ?? r.sender ?? "—"
+  const cod = (r: Owed) => (r.matched ? "Sudah cair" : "Belum cair")
+  const check = (r: Owed) => (r.blocked ? <StatusBadge tone="warn">Retur atau hilang, periksa dulu</StatusBadge> : null)
+  return (
+    <div className={fade(stale)} aria-busy={stale}>
+      <SectionCard id="utang-cod" icon={HandCoinsIcon} title="Belum dibayarkan ke pengirim" description="Terlama di atas. Buka INV untuk mencatat pembayaran ke pengirim." flush>
+        <DataTableShell
+          bare
+          caption="COD belum dibayarkan ke pengirim"
+          rows={d.items}
+          rowKey={(r) => r.slug}
+          empty={<EmptyState icon={CircleCheckIcon} tone="safe" title="Tidak ada COD yang belum dibayarkan." body="Semua hak COD pengirim yang sudah bisa dibayar sudah tercatat dibayar." />}
+          footer={<PageNav page={d.page} totalPages={d.totalPages} total={d.total} pageSize={d.pageSize} onPageChange={onPage} itemLabel="INV" loading={stale} />}
+          columns={[
+            { key: "inv", header: "INV", cell: (r) => <InvLink slug={r.slug} /> },
+            { key: "pengirim", header: "Pengirim", cell: who, wrap: true },
+            { key: "status", header: "Status", cell: (r) => <>{statusLabel(r.status)}{r.blocked ? <span className="mt-1 block">{check(r)}</span> : null}</> },
+            { key: "cair", header: "COD Mengantar", cell: cod },
+            { key: "hak", header: "Hak pengirim", align: "right", cell: (r) => rp(r.payable_idr) },
+            { key: "dibayar", header: "Sudah dibayar", align: "right", cell: (r) => rp(r.paid_idr) },
+            { key: "sisa", header: "Sisa", align: "right", cell: (r) => <span className="font-medium">{rp(r.remaining_idr)}</span> },
+          ]}
+          mobile={(r) => (
+            <div className="flex flex-col gap-1 text-base">
+              <span className="flex items-center justify-between gap-2"><InvLink slug={r.slug} phone /><span className="font-medium tabular-nums">Sisa {rp(r.remaining_idr)}</span></span>
+              <span className="break-words">{who(r)}</span>
+              <span className="text-muted-foreground tabular-nums"><span className="whitespace-nowrap">Hak pengirim {rp(r.payable_idr)}</span> · <span className="whitespace-nowrap">Sudah dibayar {rp(r.paid_idr)}</span></span>
+              <span className="text-muted-foreground">{statusLabel(r.status)} · COD Mengantar: {cod(r).toLowerCase()}</span>
+              {check(r)}
+            </div>
+          )}
+        />
+      </SectionCard>
     </div>
   )
 }
@@ -384,13 +436,13 @@ function Profits({ qs, page, onPage, periodLabel }: ListProps) {
             { key: "inv", header: "INV", cell: (p) => <InvLink slug={p.slug} /> },
             { key: "terbit", header: "Terbit", cell: (p) => <span className="tabular-nums">{when(p.issued_at)}</span> },
             { key: "estimasi", header: "Estimasi", align: "right", cell: (p) => (p.estimated_margin_idr === null ? "—" : rp(p.estimated_margin_idr)) },
-            { key: "kas", header: "Laba Kas", align: "right", cell: (p) => (p.cash_profit_idr !== null ? rp(p.cash_profit_idr) : <span className="text-muted-foreground">menunggu</span>) },
+            { key: "kas", header: "Laba Kas", align: "right", cell: (p) => (p.cash_profit_idr !== null ? rp(p.cash_profit_idr) : <span className="whitespace-normal text-muted-foreground">{p.cod_lost_label ?? "menunggu"}</span>) },
             { key: "catatan", header: "Catatan", wide: true, cell: (p) => (p.quote_drift ? <StatusBadge tone="warn">Berbeda dari perkiraan</StatusBadge> : <span className="text-muted-foreground">—</span>) },
           ]}
           mobile={(p) => (
             <div className="flex flex-col gap-1 text-base">
               <span className="flex items-center justify-between gap-2"><InvLink slug={p.slug} phone /><span className="text-muted-foreground tabular-nums">{when(p.issued_at)}</span></span>
-              <span className="flex flex-wrap justify-between gap-x-3 tabular-nums"><span className="text-muted-foreground">Estimasi {p.estimated_margin_idr === null ? "—" : rp(p.estimated_margin_idr)}</span><span className="font-medium">Laba Kas {p.cash_profit_idr !== null ? rp(p.cash_profit_idr) : "menunggu"}</span></span>
+              <span className="flex flex-wrap justify-between gap-x-3 tabular-nums"><span className="text-muted-foreground">Estimasi {p.estimated_margin_idr === null ? "—" : rp(p.estimated_margin_idr)}</span>{p.cod_lost_label ? <span className="text-muted-foreground">{p.cod_lost_label}</span> : <span className="font-medium">Laba Kas {p.cash_profit_idr !== null ? rp(p.cash_profit_idr) : "menunggu"}</span>}</span>
               {p.quote_drift ? <span><StatusBadge tone="warn">Berbeda dari perkiraan</StatusBadge></span> : null}
             </div>
           )}
@@ -414,7 +466,8 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
   // Deposit is no longer a payment method; it shows only where old receipts still carry it.
   const methods = METHODS.filter(([m]) => m !== "deposit" || d.people.some((p) => p.paid.deposit.count))
   const who = (p: Person) => <span className="font-medium">{p.name}{p.role ? <span className="block text-xs font-normal text-muted-foreground">{ROLE_LABEL[p.role]}</span> : null}</span>
-  const what = (v: Void) => (v.kind === "cancel" ? "INV dibatalkan" : `Pembayaran${v.method ? ` ${METHOD_LABEL[v.method] ?? ""}` : ""} dibatalkan`)
+  const paysOut = d.people.some((p) => p.payouts.count || p.payoutVoids.count)
+  const what = (v: Void) => (v.kind === "cancel" ? "INV dibatalkan" : v.kind === "void_sender_payout" ? "Pencairan COD dibatalkan" : `Pembayaran${v.method ? ` ${METHOD_LABEL[v.method] ?? ""}` : ""} dibatalkan`)
   return (
     <div className={`flex min-w-0 flex-col gap-4 md:gap-5 ${fade(stale)}`} aria-busy={stale}>
       <SectionCard id="aktivitas" icon={UsersIcon} title="Aktivitas Anggota" description="Yang tercatat di aplikasi menurut orang yang mencatat, bukan bukti uang di laci. Pembayaran belum dikurangi pembatalan." flush>
@@ -423,11 +476,12 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
           caption="Aktivitas per anggota"
           rows={d.people}
           rowKey={(p) => p.key}
-          empty={<EmptyState icon={UsersIcon} title="Belum ada aktivitas" body={`Tidak ada INV, pembayaran, atau pembatalan yang tercatat pada ${periodLabel}.`} />}
+          empty={<EmptyState icon={UsersIcon} title="Belum ada aktivitas" body={`Tidak ada INV, pembayaran, pencairan COD, atau pembatalan yang tercatat pada ${periodLabel}.`} />}
           columns={[
             { key: "nama", header: "Nama", cell: who, wrap: true },
             { key: "inv", header: "INV dibuat", align: "right", cell: (p) => count(p.inv) },
             ...methods.map(([m, label]) => ({ key: m, header: label, align: "right" as const, cell: (p: Person) => sum(p.paid[m]) })),
+            ...(paysOut ? [{ key: "cair", header: "COD dibayar ke pengirim", align: "right" as const, cell: (p: Person) => <>{sum(p.payouts)}{p.payoutVoids.count ? <span className="block text-xs text-muted-foreground">{p.payoutVoids.count} kali dibatalkan</span> : null}</> }] : []),
             { key: "void", header: "Bayar dibatalkan", align: "right", cell: (p) => sum(p.voids) },
             { key: "batal", header: "INV dibatalkan", align: "right", cell: (p) => count(p.cancelled) },
           ]}
@@ -438,6 +492,8 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
                 {[
                   ["INV dibuat", p.inv ? p.inv.toLocaleString("id-ID") : null],
                   ...methods.map(([m, label]) => [`${label} tercatat`, p.paid[m].count ? `${rp(p.paid[m].idr)} · ${p.paid[m].count} kali` : null]),
+                  ["COD dibayar ke pengirim", p.payouts.count ? `${rp(p.payouts.idr)} · ${p.payouts.count} kali` : null],
+                  ["Pencairan COD dibatalkan", p.payoutVoids.count ? `${rp(p.payoutVoids.idr)} · ${p.payoutVoids.count} kali` : null],
                   ["Bayar dibatalkan", p.voids.count ? `${rp(p.voids.idr)} · ${p.voids.count} kali` : null],
                   ["INV dibatalkan", p.cancelled ? p.cancelled.toLocaleString("id-ID") : null],
                 ].map(([label, value]) => (value ? <div key={label} className="contents"><dt className="text-muted-foreground">{label}</dt><dd className="text-right font-medium">{value}</dd></div> : null))}
@@ -447,7 +503,7 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
         />
       </SectionCard>
       {d.voids.total ? (
-        <SectionCard id="pembatalan" icon={BanIcon} title="Daftar pembatalan" description="Pembayaran dan INV yang dibatalkan di aplikasi, terbaru di atas" flush>
+        <SectionCard id="pembatalan" icon={BanIcon} title="Daftar pembatalan" description="Pembayaran, pencairan COD, dan INV yang dibatalkan di aplikasi, terbaru di atas" flush>
           <DataTableShell
             bare
             caption="Daftar pembatalan"
@@ -472,6 +528,45 @@ function ActivityView({ qs, page, onPage, periodLabel }: ListProps) {
           />
         </SectionCard>
       ) : null}
+      <AccessLog key={qs} qs={qs} />
+    </div>
+  )
+}
+
+const ACCESS_LABEL: Record<Access["action"], string> = { "label.reprint": "Cetak ulang label", "label.proof_reprint": "Cetak ulang bukti bayar", true_sender_reveal: "Buka data pengirim" }
+
+/** Reprints and opened sender identities (IAM-05). Its own page number: `?page=` belongs to the cancellation list. */
+function AccessLog({ qs }: { qs: string }) {
+  const [page, setPage] = useState(1)
+  const { data: d, stale, error, load } = usePeriodData<Paged<Access>>(`/finance/access-log?${qs}&page=${page}`, "Riwayat cetak ulang tidak dapat dimuat.")
+  if (error) return <ErrorState message={error} onRetry={load} />
+  if (!d) return <LoadingState label="Memuat riwayat cetak ulang" rows={2} />
+  return (
+    <div className={fade(stale)} aria-busy={stale}>
+      <SectionCard id="cetak-ulang" icon={PrinterIcon} title="Cetak Ulang & Buka Data Pengirim" description="Siapa yang mencetak ulang atau membuka data pengirim yang disamarkan, terbaru di atas" flush>
+        <DataTableShell
+          bare
+          caption="Cetak ulang dan buka data pengirim"
+          rows={d.items}
+          rowKey={(x) => x.id}
+          empty={<p className="px-4 py-6 text-base text-muted-foreground md:px-6 md:text-sm">Belum ada cetak ulang atau pembukaan data pengirim pada periode ini.</p>}
+          footer={d.totalPages > 1 ? <PageNav page={d.page} totalPages={d.totalPages} total={d.total} pageSize={d.pageSize} onPageChange={setPage} itemLabel="catatan" loading={stale} /> : null}
+          columns={[
+            { key: "waktu", header: "Waktu", cell: (x) => <span className="tabular-nums">{when(x.at)}</span> },
+            { key: "anggota", header: "Anggota", cell: (x) => x.name, wrap: true },
+            { key: "kiriman", header: "Kiriman", cell: (x) => <InvLink slug={x.slug} /> },
+            { key: "tindakan", header: "Tindakan", cell: (x) => ACCESS_LABEL[x.action] },
+            { key: "alasan", header: "Alasan", cell: (x) => x.reason ?? "-", wrap: true },
+          ]}
+          mobile={(x) => (
+            <div className="flex flex-col gap-1 text-base">
+              <span className="flex items-center justify-between gap-2"><InvLink slug={x.slug} phone /><span className="text-muted-foreground tabular-nums">{when(x.at)}</span></span>
+              <span className="font-medium">{ACCESS_LABEL[x.action]}</span>
+              <span className="break-words text-muted-foreground">{x.name} · {x.reason ?? "-"}</span>
+            </div>
+          )}
+        />
+      </SectionCard>
     </div>
   )
 }
@@ -542,7 +637,7 @@ function ReserveList({ rows }: { rows: Reserve[] }) {
   const [page, setPage] = useState(1)
   const paged = paginate(rows, page, DEFAULT_PAGE_SIZE)
   return (
-    <SectionCard id="cadangan" icon={Undo2Icon} title="Cadangan Retur" description="Saldo yang saat ini ditahan untuk retur atau sengketa" flush>
+    <SectionCard id="cadangan" icon={Undo2Icon} title="Cadangan Retur" description="Saldo yang saat ini ditahan untuk retur atau sengketa. Retur SPX tidak dicadangkan karena Mengantar tidak menagih ongkirnya, sesuai ketentuan SPX." flush>
       <DataTableShell
         bare
         caption="Cadangan retur"

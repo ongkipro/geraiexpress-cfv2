@@ -24,7 +24,7 @@ import { absorbShortfall, cashierCard, frozenFrom, ownerCard, parseQuoteInput, r
 import type { ContactOp, GeraiVaultDO, TicketDetailValue, TicketsOp, TicketsValue } from "../do/gerai-vault"
 import { checkAttachment, labelAuthors, parseCreate, parseReply, TICKET_COPY, TICKET_KINDS, TICKET_TABS, VIDEO_MAX_BYTES, type ListQuery as TicketListQuery, type TicketKindFilter, type TicketTab } from "../do/gerai-vault/tickets"
 import { CSV_KINDS, FINANCE_KINDS, isJenis, type Jenis } from "../do/gerai-vault/finance/lists"
-import { namedActivity, type ActivityMember } from "../do/gerai-vault/finance/activity"
+import { namedAccess, namedActivity, type ActivityMember } from "../do/gerai-vault/finance/activity"
 import { publicationSeq, type DisplayState } from "../do/gerai-vault/customer-display"
 import { STUCK_DAYS, TABS, type ListQuery, type Tab } from "../do/gerai-vault/listing"
 import type { RecipientInput, SenderInput } from "../do/gerai-vault/contacts"
@@ -835,6 +835,12 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (!r.ok) return vaultErr(r)
     return ok(r.value)
   })
+  r("GET", "/finance/payable", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const r = await vaultFor(c.env, m.tenantId).financePayable(m.tenantId, Number(c.req.query("page")))
+    if (!r.ok) return vaultErr(r)
+    return ok(r.value)
+  })
   r("GET", "/finance/mutasi/:invoiceId", "app_owner", "role", async (c) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).financeMutation(m.tenantId, c.req.param("invoiceId") ?? "", Number(c.req.query("page")))
@@ -852,14 +858,22 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const name = `${kind}-${jenis === "semua" ? "" : `${jenis}-`}${m.tenantSlug}-${p.from}-${p.to}${r.value.truncated ? "-terpotong" : ""}.csv`
     return new Response(r.value.csv, { headers: { "content-type": "text/csv; charset=utf-8", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store", "x-rows": String(r.value.rows), "x-truncated": String(r.value.truncated) } })
   })
+  const activeMembers = async (c: AppCtx) =>
+    (await c.env.DB.prepare("SELECT u.id, u.name, m.role FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND m.status = 'active'").bind(c.get("membership")!.tenantId).all<ActivityMember>()).results
   r("GET", "/finance/activity", "app_owner", "role", async (c) => {
     const m = c.get("membership")!
     const [r, members] = await Promise.all([
       vaultFor(c.env, m.tenantId).memberActivity(m.tenantId, financePeriod(c, now()), Number(c.req.query("page"))),
-      c.env.DB.prepare("SELECT u.id, u.name, m.role FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = ? AND m.status = 'active'").bind(m.tenantId).all<ActivityMember>(),
+      activeMembers(c),
     ])
     if (!r.ok) return vaultErr(r)
-    return ok(namedActivity(r.value, members.results))
+    return ok(namedActivity(r.value, members))
+  })
+  r("GET", "/finance/access-log", "app_owner", "role", async (c) => {
+    const m = c.get("membership")!
+    const [r, members] = await Promise.all([vaultFor(c.env, m.tenantId).accessLog(m.tenantId, financePeriod(c, now()), Number(c.req.query("page"))), activeMembers(c)])
+    if (!r.ok) return vaultErr(r)
+    return ok(namedAccess(r.value, members))
   })
   r("POST", "/finance/discrepancies/:id/resolve", "app_owner", "role", async (c) => {
     const m = c.get("membership")!

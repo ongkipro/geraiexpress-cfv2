@@ -293,7 +293,7 @@ describe("unpaid recovery", () => {
 })
 
 describe("Saldo Aman and pre-flight", () => {
-  it("reserve = return exposure (P + N per INV in return) + open adjustments; linked to INVs; released when the return debit is reconciled", async () => {
+  it("reserve = return exposure (P + N per INV in return), linked to INVs, released when the return debit is reconciled; a debited adjustment is not taken off twice (MONEY-02)", async () => {
     const t = await checkoutGerai("amansatu")
     const a = await readyInv(t)
     await post(`/shipments/${a}/dispatch`, t.cookie, {})
@@ -304,13 +304,80 @@ describe("Saldo Aman and pre-flight", () => {
     mockInvoices.push({ _id: "b1", type: "typeAddBalance", status: "statusCleared", amount: 300_000, balanceAmount: 300_000, createdAt: iso(1) })
     mockInvoices.push({ _id: "adj", type: "typePayment", status: "statusCleared", amount: -2_000, balanceAmount: 298_000, createdAt: iso(2), description: "Biaya penyesuaian berat", cnote_no: q.awb })
     await t.vault.financeSync(t.tenantId, "cron")
-    const f = ((await (await appGet("/finance", t.cookie)).json()) as { data: { summary: { balance: number; reserve: number; safeBalance: number }; reserve: Array<{ slug: string; kind: string; amount_idr: number }> } }).data
-    expect(f.summary).toMatchObject({ balance: 298_000, reserve: q.p + q.n + 2_000, safeBalance: 298_000 - (q.p + q.n + 2_000) })
-    expect(f.reserve).toEqual([{ slug: a, kind: "retur", status: "rts_in_transit", amount_idr: q.p + q.n }, { slug: a, kind: "sengketa", status: "rts_in_transit", amount_idr: 2_000 }])
+    const f = ((await (await appGet("/finance", t.cookie)).json()) as { data: { summary: { balance: number; reserve: number; safeBalance: number }; reserve: Array<{ slug: string; kind: string; amount_idr: number }>; discrepancies: unknown[] } }).data
+    expect(f.summary).toMatchObject({ balance: 298_000, reserve: q.p + q.n, safeBalance: 298_000 - (q.p + q.n) })
+    expect(f.reserve).toEqual([{ slug: a, kind: "retur", status: "rts_in_transit", amount_idr: q.p + q.n }])
+    // The adjustment stays an open Selisih; only the reserve ignores it.
+    expect(f.discrepancies).toMatchObject([{ kind: "adjustment", shipment_slug: a, actual_idr: -2_000 }])
     mockInvoices.push({ _id: "ret", type: "typePayment", status: "statusCleared", amount: -9_000, balanceAmount: 289_000, createdAt: iso(3), description: `Payment for returned order ${q.awb}` })
     await t.vault.financeSync(t.tenantId, "manual")
     const g = ((await (await appGet("/finance", t.cookie)).json()) as { data: { summary: { reserve: number } } }).data
-    expect(g.summary.reserve).toBe(2_000)
+    expect(g.summary.reserve).toBe(0)
+  })
+
+  type Reserve = { data: { summary: { balance: number; reserve: number; safeBalance: number }; reserve: Array<{ slug: string; kind: string; status: string; amount_idr: number }> } }
+  const reserve = async (cookie: string) => ((await (await appGet("/finance", cookie)).json()) as Reserve).data
+
+  it("MONEY-02: a weight adjustment is reserved while Mengantar has not debited it, once per invoice, and never after", async () => {
+    const t = await checkoutGerai("amanadj")
+    const a = await readyInv(t)
+    await post(`/shipments/${a}/dispatch`, t.cookie, {})
+    const awb = await runInDurableObject(t.vault, (_i, st) => st.storage.sql.exec<{ awb: string }>("SELECT awb_number AS awb FROM shipments WHERE slug = ?", a).one().awb)
+    mockInvoices.push({ _id: "b1", type: "typeAddBalance", status: "statusCleared", amount: 40_000, balanceAmount: 40_000, createdAt: iso(1) })
+    // Two order lines of one invoice: 25.000 once, not twice.
+    const adj: Record<string, unknown> = { _id: "adj", type: "typePayment", status: "statusPending", amount: 25_000, createdAt: iso(2), description: "Biaya Penyesuaian berat", subItems: [{ cnote_no: awb, amount: 10_000 }, { cnote_no: awb, amount: 15_000 }] }
+    mockInvoices.push(adj as never)
+    mockSeller.balanceIdr = 40_000
+    await t.vault.financeSync(t.tenantId, "cron")
+    const pending = await reserve(t.cookie)
+    expect(pending.summary).toMatchObject({ balance: 40_000, reserve: 25_000, safeBalance: 15_000 })
+    expect(pending.reserve).toEqual([{ slug: a, kind: "sengketa", status: "ready_for_pickup", amount_idr: 25_000 }])
+    Object.assign(mockInvoices.find((i) => i._id === "adj")!, { status: "statusCleared", balanceAmount: 15_000 })
+    mockSeller.balanceIdr = 15_000
+    await t.vault.financeSync(t.tenantId, "cron")
+    const debited = await reserve(t.cookie)
+    expect(debited.summary).toMatchObject({ balance: 15_000, reserve: 0, safeBalance: 15_000 })
+    expect(debited.reserve).toEqual([])
+  })
+
+  it("MONEY-02: pending adjustments of one INV are summed; a finished, unknown or unmatched one and an ordinary payment reserve nothing", async () => {
+    const t = await checkoutGerai("amanadjstatus")
+    await runInDurableObject(t.vault, (_i, st) => {
+      const s = st.storage.sql
+      const row = (id: string, status: string | null, slug: string | null, o: { d?: string; type?: string; amount?: number | null } = {}) => {
+        s.exec("INSERT INTO mengantar_invoice_mirror (invoice_id, type, status, amount_idr, description, raw_json, link_state, first_seen_at, last_seen_at) VALUES (?, ?, ?, ?, ?, '{}', 'linked', 1, 1)", id, o.type ?? "typePayment", status, o.amount === undefined ? -7_000 : o.amount, o.d ?? "PENYESUAIAN berat")
+        s.exec("INSERT INTO mengantar_invoice_subitems (invoice_id, idx, shipment_slug) VALUES (?, 0, ?)", id, slug)
+      }
+      row("tunggu", "statusPending", "aaaaaa2")
+      row("proses", "statusProcessing", "aaaaaa2", { amount: -1_000 })
+      for (const [id, status] of [["cair", "statusCleared"], ["habis", "statusExpired"], ["gagal", "statusFailed"], ["kosong", null]] as const) row(id, status, "aaaaaa3")
+      row("lepas", "statusPending", null)
+      row("biasa", "statusPending", "aaaaaa3", { d: "Payment for Non-COD batch X" })
+      row("kembali", "statusPending", "aaaaaa3", { type: "typeRefund" })
+      row("tanpanilai", "statusPending", "aaaaaa3", { amount: null })
+    })
+    expect((await reserve(t.cookie)).reserve).toEqual([{ slug: "aaaaaa2", kind: "sengketa", status: "", amount_idr: 8_000 }])
+  })
+
+  it("FACTS-08: an SPX return reserves nothing, COD or not, on its way back or held; other couriers and an SPX adjustment still do", async () => {
+    const t = await checkoutGerai("amanspx")
+    await runInDurableObject(t.vault, (_i, st) => {
+      const s = st.storage.sql
+      let i = 2
+      for (const courier of ["spx", "JT"])
+        for (const mode of ["none", "sender_bears_fee"])
+          for (const status of ["rts_in_transit", "undelivery_hold"])
+            s.exec(
+              `INSERT INTO shipments (tenant_id, slug, courier_code, status, dispatch_state, cod_fee_mode, counter_payment_status, counter_due_idr, publish_shipping_idr, issued_at, index_version, created_at, updated_at)
+               VALUES (?, ?, ?, ?, 'issued', ?, 'paid', 20000, 20000, 1, 1, 1, 1)`,
+              t.tenantId, `bbbbbb${i++}`, courier, status, mode,
+            )
+      s.exec("INSERT INTO mengantar_invoice_mirror (invoice_id, type, status, amount_idr, description, raw_json, link_state, first_seen_at, last_seen_at) VALUES ('sp', 'typePayment', 'statusPending', -5000, 'penyesuaian berat', '{}', 'linked', 1, 1)")
+      s.exec("INSERT INTO mengantar_invoice_subitems (invoice_id, idx, shipment_slug) VALUES ('sp', 0, 'bbbbbb2')")
+    })
+    const f = await reserve(t.cookie)
+    expect(f.reserve.map((r) => [r.slug, r.kind, r.amount_idr])).toEqual([...[6, 7, 8, 9].map((n) => [`bbbbbb${n}`, "retur", 20_000]), ["bbbbbb2", "sengketa", 5_000]])
+    expect(f.summary.reserve).toBe(85_000)
   })
 
   it("pre-flight: owner sees balance and debit; Kasir only the boolean; never claims without a synced balance", async () => {

@@ -18,7 +18,7 @@ beforeEach(() => {
   hostCache.clear()
 })
 
-type Owner = { kind: "owner"; period: { preset: string | null; from: string; to: string; days: number }; data: { kpi: { shipments: number; nonCod: number; cod: number; paidIdr: number; paidByMethod: Record<string, number>; unpaidCount: number; unpaidIdr: number; estimated_margin_idr: number; cash_profit_idr: number; cashProfitPending: number }; chart: Array<{ bucket: string; nonCod: number; cod: number }>; recent: Array<{ slug: string; payment: string }>; actions: { unpaid: number; variance: number } } }
+type Owner = { kind: "owner"; period: { preset: string | null; from: string; to: string; days: number }; data: { kpi: { shipments: number; nonCod: number; cod: number; paidIdr: number; paidByMethod: Record<string, number>; unpaidCount: number; unpaidIdr: number; estimated_margin_idr: number; cash_profit_idr: number; cashProfitPending: number; cashProfitReturned: number }; chart: Array<{ bucket: string; nonCod: number; cod: number }>; recent: Array<{ slug: string; payment: string }>; actions: { unpaid: number; variance: number } } }
 const dash = async (cookie: string, q = "") => (await appGet(`/dashboard${q}`, cookie))
 
 describe("dashboard", () => {
@@ -136,6 +136,28 @@ describe("dashboard", () => {
     // credit 147.500 − sender payable 145.000 + packing 3.000 = 5.500; Estimasi Laba is a separate figure.
     expect(after.cash_profit_idr).toBe(5500)
     expect(after.estimated_margin_idr).toBeGreaterThan(0)
+  })
+
+  it("MONEY-06: a returned or lost COD parcel leaves `belum direkonsiliasi` for its own count; a COD credit still counts as realised", async () => {
+    const t = await checkoutGerai("dasborretur")
+    const s = await readyInv(t, { mode: "sender_bears_fee", codGoodsIdr: 150000 })
+    await post(`/shipments/${s}/dispatch`, t.cookie, {})
+    await post(`/shipments/${s}/payment`, t.cookie, { method: "qris" }, `cod-${s}`)
+    const at = async (status: string) => {
+      await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET status = ? WHERE slug = ?", status, s))
+      const k = ((await (await dash(t.cookie)).json()) as { data: Owner }).data.data.kpi
+      return [k.cashProfitPending, k.cashProfitReturned, k.cash_profit_idr]
+    }
+    for (const status of ["rts_in_transit", "provider_returned", "rts_at_gerai", "rts_returned_to_sender", "lost"]) expect(await at(status), status).toEqual([0, 1, 0])
+    expect(await at("delivered")).toEqual([1, 0, 0])
+    await settleCod(t.vault, s, 147500)
+    expect(await at("rts_in_transit")).toEqual([0, 0, 5500])
+    // A returned Non-COD parcel still waits for its shipping debit.
+    const n = await readyInv(t)
+    await post(`/shipments/${n}/payment`, t.cookie, { method: "qris" }, `non-${n}`)
+    await post(`/shipments/${n}/dispatch`, t.cookie, {})
+    await runInDurableObject(t.vault, (_i, st) => void st.storage.sql.exec("UPDATE shipments SET status = 'rts_in_transit' WHERE slug = ?", n))
+    expect(await at("rts_in_transit")).toEqual([1, 0, 5500])
   })
 
   it("period params: custom range, invalid → Indonesian 422, today in hourly buckets", async () => {

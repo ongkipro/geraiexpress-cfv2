@@ -249,6 +249,9 @@ information only (never booked).
   Value: `none` → `counter_due_idr − provider_reconciled_cost_idr`, where `provider_reconciled_cost_idr` is the **total** Mengantar debit for that INV (shipping **plus** insurance, from `/invoices`); with the fixture and `I = 1.000`: `16.000 − 10.600 = 5.400`; COD → `(reconciled_provider_cod_credit_idr −
   sender_cod_payable_idr) + K + S − V`. Provider reconciliation alone never implies that an unpaid counter customer has
   paid. Dashboards show `Estimasi Laba` and `Laba Kas` as **two separate numbers**, never summed.
+  An INV without a value waits for reconciliation (`cashProfitPending`), except a COD INV without a COD credit that is
+  returning, returned or lost: no credit comes, so it has its own count (`cashProfitReturned`) and reads
+  `Retur, COD tidak cair` or `Hilang, COD tidak cair`. The formula itself is the same for them.
 
 ## 4. Non-Freezing Return Risk Reserve (`Saldo Aman`)
 
@@ -256,15 +259,24 @@ Instead of locking an outlet's entire balance when one parcel enters return:
 
 ```text
 Active_Return_Exposure_Idr  = SUM(publish_shipping_idr + estimated_courier_return_fee_idr)
-                              for shipments in ('rts_in_transit', 'undelivery_hold') not yet settled in /invoices
+                              for shipments in ('rts_in_transit', 'undelivery_hold') not yet settled in /invoices,
+                              courier SPX excluded
 
 Active_Dispute_Exposure_Idr = SUM(pending_weight_or_cordest_diff_idr)
-                              for open disputed shipments
+                              for `penyesuaian` invoices Mengantar has not debited yet
 
 Safe_Available_Balance_Idr  = Synced_Mengantar_Balance_Idr - (Active_Return_Exposure_Idr + Active_Dispute_Exposure_Idr)
 ```
 
 Every Rupiah in `Active_Return_Exposure_Idr` links directly to its contributing `INV` slugs in `/keuangan`.
+
+**SPX returns reserve nothing**, COD and Non-COD, in both states. Mengantar bills SPX COD only when it is delivered (neither
+outbound nor return shipping after an RTS), and refunds SPX Non-COD shipping by itself after the final RTS. Source: Mengantar
+help articles 14715380, 14715383 and 14715375, read 2026-12-25. Exception: Mengantar excludes fraudulent or unvalidated orders
+from this benefit; the app cannot tell those apart, so their shipping is not reserved. An SPX weight adjustment still counts.
+
+**An adjustment counts once.** It is reserved while its invoice is neither cleared, expired nor failed (no status counts as
+finished). Once cleared, the synced balance is already lower, so it leaves the reserve although its `Selisih` row stays open.
 
 The reserve is advice about what to keep; Mengantar does not hold it back. The pre-flight before issuing (spec 09 §3.1)
 therefore compares the debit with the raw synced balance, never with `Safe_Available_Balance_Idr`.

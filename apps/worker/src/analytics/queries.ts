@@ -2,7 +2,7 @@
 // tables; the caller passes WIB-resolved bounds `[fromMs, toMs)`. A shipment counts on its issue time; drafts and
 // cancelled INVs never count. `Estimasi Laba` and `Laba Kas` are separate numbers, never summed.
 import { bucketOf, bucketsOf, type Period } from "@gx/domain/period"
-import { CASH_PROFIT_SQL } from "../do/gerai-vault/finance/view"
+import { CASH_PROFIT_SQL, COD_LOST_SQL } from "../do/gerai-vault/finance/view"
 import { reserveOf } from "../do/gerai-vault/finance/reserve"
 import { claimWork, NEEDS_ACTION_WHERE, stuckAgeCounts } from "../do/gerai-vault/exceptions"
 import { TICKET_CLAIM_OPEN_SQL } from "../do/gerai-vault/tickets"
@@ -27,6 +27,8 @@ export interface OwnerDashboard {
     estimated_margin_idr: number
     cash_profit_idr: number
     cashProfitPending: number
+    /** COD parcels returned or lost: their Laba Kas waits for nothing, so they are not in `cashProfitPending`. */
+    cashProfitReturned: number
     balance: { synced_balance_idr: number | null; reserve_idr: number; safe_balance_idr: number | null; reserveCount: number; syncedAt: number | null }
   }
   chart: Array<{ bucket: string; nonCod: number; cod: number }>
@@ -66,8 +68,8 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
     .one()
   // Laba Kas (spec 02 §3.5): counter paid/not required AND provider side reconciled (`/invoices`, TASK-401).
   const cash = sql
-    .exec<{ s: number; pending: number }>(
-      `SELECT SUM(${CASH_PROFIT_SQL}) AS s, SUM((${CASH_PROFIT_SQL}) IS NULL) AS pending
+    .exec<{ s: number; pending: number; returned: number }>(
+      `SELECT SUM(${CASH_PROFIT_SQL}) AS s, SUM((${CASH_PROFIT_SQL}) IS NULL AND NOT ${COD_LOST_SQL}) AS pending, SUM(${COD_LOST_SQL}) AS returned
        FROM shipments s WHERE s.dispatch_state IN ('issued','provider_unpaid_hold') AND s.issued_at IS NOT NULL AND s.counter_payment_status IN ('paid','not_required') AND s.issued_at >= ? AND s.issued_at < ?`,
       p.fromMs,
       p.toMs,
@@ -133,6 +135,7 @@ export function ownerDashboard(sql: SqlStorage, p: Period, prev: Period, now: nu
       estimated_margin_idr: n(est.s),
       cash_profit_idr: n(cash.s),
       cashProfitPending: n(cash.pending),
+      cashProfitReturned: n(cash.returned),
       balance: { synced_balance_idr: balance, reserve_idr: n(reserve.s), safe_balance_idr: balance === null ? null : balance - n(reserve.s), reserveCount: n(reserve.c), syncedAt: conn?.last_invoice_synced_at ?? null },
     },
     chart: [...buckets.values()],
