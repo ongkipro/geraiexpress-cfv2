@@ -74,7 +74,7 @@ Tests (2026-12-25 at `67b17a7`, listed with the §10 commands, not run): **407**
 cases in 75 files, **347** Playwright tests in 33 files over four projects.
 
 Migrations — control (D1): `0000_baseline` … `0029_tenant_restores` (30 files). Tenant: `0001_baseline` …
-`0027_mengantar_tickets` (TASK-745); `TENANT_SCHEMA_VERSION` = 27 (the length of `TENANT_MIGRATIONS`).
+`0029_ways_out` (`0028_pickup_hour` before it); `TENANT_SCHEMA_VERSION` = 29 (the length of `TENANT_MIGRATIONS`).
 
 ## 3. Runtime hosts
 
