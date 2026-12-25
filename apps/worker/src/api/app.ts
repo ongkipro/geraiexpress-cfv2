@@ -15,7 +15,7 @@ import { autoRetried, connectByok, connectWait, correctRegistration, refusedFiel
 import { mengantarSettings, pollOwnStatus, saveWebhookSecret, syncOwnSellerKey } from "../webhooks/settings"
 import { searchAreas } from "../couriers/areas"
 import { geocodeIndonesia } from "../lib/geocode"
-import { projectFor } from "../dto/projection"
+import { projectFor, type AppRole } from "../dto/projection"
 import { escposBytes, initials, labelsPdf, labelSvg, proofPage, qrSvg, receiptLines, renderPdf, renderSvg, rollLines, rollText, suratJalanPdf } from "@gx/thermal-print"
 import { resolvePartnerClient } from "../mengantar/factory"
 import { MoneyRuleError } from "@gx/domain/money"
@@ -455,7 +455,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const slug = slugParam(c)
     const b = await body(c)
     if (b.absorbIdr !== undefined) {
-      if (m.role !== "gerai_admin") throw new AppError(403, "OWNER_ONLY", "Hanya pemilik gerai yang bisa menanggung selisih ongkir. Minta pemilik membuka kiriman ini, atau batalkan pembayaran lama lalu catat pembayaran baru.")
+      if (m.role !== "gerai_admin") throw new AppError(403, "OWNER_ONLY", "Hanya pemilik gerai yang bisa menanggung selisih ongkir. Minta pemilik membuka kiriman ini, atau minta pemilik membatalkan pembayaran lama, lalu catat pembayaran baru.")
       if (!Number.isSafeInteger(b.absorbIdr) || Number(b.absorbIdr) <= 0) throw new AppError(422, "INVALID_AMOUNT", "Nominal selisih tidak valid. Hitung ulang ongkir lalu pilih lagi.")
     }
     const actorId = c.get("session").user.id
@@ -508,7 +508,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     }
     const frozen = await vault.freezeQuote(m.tenantId, frozenFrom(slug, chosen.q, chosen.card), { actorId, absorbedIdr })
     if (!frozen.ok && frozen.refused === "PAYMENT_CHANGED") throw paymentChanged()
-    if (!frozen.ok && frozen.refused === "PAID_AMOUNT_DIFFERS") throw new AppError(409, "PAID_AMOUNT_DIFFERS", "Tagihan baru berbeda dengan pembayaran yang sudah tercatat, jadi ongkir belum diganti. Batalkan pembayaran lama dulu, lalu hitung ulang ongkir dan catat pembayaran baru.")
+    if (!frozen.ok && frozen.refused === "PAID_AMOUNT_DIFFERS") throw new AppError(409, "PAID_AMOUNT_DIFFERS", "Tagihan baru berbeda dengan pembayaran yang sudah tercatat, jadi ongkir belum diganti. Batalkan pembayaran lama dulu, lalu hitung ulang ongkir dan catat pembayaran baru." + voidedByOwner(m.role))
     if (!frozen.ok && frozen.refused === "SHIPMENT_LOCKED") throw locked()
     if (!frozen.ok) throw new AppError(503, "TENANT_NOT_READY", "Data gerai sedang diperbarui. Coba lagi sebentar lagi.")
     return detail(c, slug, false)
@@ -516,6 +516,8 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
 
   // Checkout, payment record, dispatch, cancellation (TASK-304). All state changes run in the tenant object; the
   // client sends an Idempotency-Key for money events. Kasir responses never contain cost or margin (projection).
+  /** A Kasir told to void a payment first also reads who does it (spec 03 §1.1). */
+  const voidedByOwner = (role: AppRole) => (role === "cashier" ? " Pembayaran dibatalkan oleh pemilik gerai." : "")
   const slugParam = (c: AppCtx) => {
     const v = (c.req.param("slug") ?? "").toLowerCase()
     if (!/^[0-9a-hjkmnp-tv-z]{7}$/.test(v)) throw new AppError(404, "SHIPMENT_NOT_FOUND", "Kiriman tidak ditemukan.")
@@ -539,7 +541,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     // Kasir: no cost/margin/discount; owner sees the frozen cost and estimated margin.
     // `cod_credit_settled` is the role-safe boolean the counter needs (the amount itself is owner-only).
     const shipment = { ...v.shipment, effective_gerai_cost_idr: v.quote?.effective_gerai_cost_idr, estimated_profit_idr: v.quote?.estimated_margin_idr, cod_credit_settled: v.shipment.reconciled_provider_cod_credit_idr !== null && v.shipment.reconciled_provider_cod_credit_idr !== undefined }
-    return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, events: v.events, preflight: v.preflight, cause: v.cause, cause_message: v.cause_message, serverNow: now() }))
+    return ok(projectFor(m.role, { shipment, quote: v.quote, sender: v.sender, recipient: v.recipient, receipts: v.receipts, return_intake: v.return_intake, events: v.events, preflight: v.preflight, cause: v.cause, cause_message: v.cause_message, serverNow: now() }))
   }
   const idemKey = (c: AppCtx) => {
     const k = c.req.header("idempotency-key") ?? ""
@@ -685,6 +687,12 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
   r("GET", "/shipments/:slug/tickets", "app_member", "role", (c) => tickets(c, { op: "shipment", slug: slugParam(c) }))
 
+  /** Streams one stored evidence file of the signed-in gerai; any other key, or none, is a 404. */
+  const evidence = async (c: AppCtx, key: string | null, missing: string) => {
+    const obj = key?.startsWith(`t/${c.get("membership")!.tenantId}/`) ? await c.env.BUCKET.get(key) : null
+    if (!obj) throw new AppError(404, "NOT_FOUND", missing)
+    return new Response(obj.body, { headers: { "content-type": obj.httpMetadata?.contentType ?? "application/octet-stream", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-disposition": "inline" } })
+  }
   // Meja Retur (TASK-404, spec 04 §2, ADR-0005): Kasir and owner; ID override is owner-only (checked in the object).
   const returns = async (c: AppCtx, op: Parameters<GeraiVaultDO["returnsOp"]>[2]) => {
     const m = c.get("membership")!
@@ -692,10 +700,21 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     if (!r.ok) return vaultErr(r)
     return ok(projectFor(m.role, withoutStorageKeys(r.value)))
   }
-  r("GET", "/returns", "app_member", "role", (c) => returns(c, { op: "desk" }))
+  r("GET", "/returns", "app_member", "role", (c) => returns(c, { op: "desk", page: pageParam(c) }))
   r("POST", "/returns/intake", "app_member", "role", async (c) => {
     const b = await body(c)
     return returns(c, { op: "intake", code: String(b.code ?? "").slice(0, 60), condition: b.condition, photoId: typeof b.photoId === "string" ? b.photoId : null, note: b.note })
+  })
+  r("POST", "/returns/:slug/condition", "app_member", "role", async (c) => {
+    const b = await body(c)
+    return returns(c, { op: "condition", slug: slugParam(c), condition: b.condition, photoId: typeof b.photoId === "string" ? b.photoId : null, note: b.note })
+  })
+  // The photo taken at intake, reached by INV from the `Retur` block of the detail (spec 04 §2).
+  r("GET", "/returns/:slug/foto", "app_member", "none", async (c) => {
+    const m = c.get("membership")!
+    const r = await vaultFor(c.env, m.tenantId).returnPhotoKey(m.tenantId, slugParam(c))
+    if (!r.ok) return vaultErr(r)
+    return evidence(c, r.value, "Foto paket retur tidak ditemukan.")
   })
   r("POST", "/returns/:slug/code", "app_member", "role", (c) => returns(c, { op: "code", slug: slugParam(c) }))
   r("POST", "/returns/:slug/handback", "app_member", "role", async (c) => {
@@ -716,7 +735,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     return v
   }
   r("GET", "/pickup", "app_member", "role", (c) => pickup(c, { op: "queue" }))
-  r("GET", "/pickup/history", "app_member", "role", (c) => pickup(c, { op: "history" }))
+  r("GET", "/pickup/history", "app_member", "role", (c) => pickup(c, { op: "history", page: pageParam(c) }))
   r("POST", "/pickup/open", "app_member", "role", async (c) => pickup(c, { op: "open", courier: String((await body(c)).courier ?? "").slice(0, 20) }))
   r("GET", "/pickup/:batch", "app_member", "role", (c) => pickup(c, { op: "view", batchId: batchId(c) }))
   r("POST", "/pickup/:batch/scan", "app_member", "role", async (c) => pickup(c, { op: "scan", batchId: batchId(c), code: String((await body(c)).code ?? "").slice(0, 60) }))
@@ -728,17 +747,11 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   // The handover evidence the courier left (spec 04 §1.4): the on-screen signature or the photo of the signed paper.
   r("GET", "/pickup/:batch/bukti/:jenis", "app_member", "none", async (c) => {
     const m = c.get("membership")!
-    const none = () => new AppError(404, "NOT_FOUND", "Bukti serah terima tidak ditemukan.")
     const r = await vaultFor(c.env, m.tenantId).pickupOp(m.tenantId, c.get("session").user.id, { op: "view", batchId: batchId(c) })
     if (!r.ok) return vaultErr(r)
-    if (r.value.kind !== "batch") throw none()
-    const v = r.value.batch
+    const v = r.value.kind === "batch" ? r.value.batch : null
     const jenis = c.req.param("jenis")
-    const key = jenis === "tanda-tangan" ? v.signature_r2_key : jenis === "foto" ? v.signed_manifest_photo_r2_key : null
-    if (!key?.startsWith(`t/${m.tenantId}/`)) throw none()
-    const obj = await c.env.BUCKET.get(key)
-    if (!obj) throw none()
-    return new Response(obj.body, { headers: { "content-type": obj.httpMetadata?.contentType ?? "application/octet-stream", "cache-control": "private, no-store", "x-content-type-options": "nosniff", "content-disposition": "inline" } })
+    return evidence(c, (jenis === "tanda-tangan" ? v?.signature_r2_key : jenis === "foto" ? v?.signed_manifest_photo_r2_key : null) ?? null, "Bukti serah terima tidak ditemukan.")
   })
   r("GET", "/pickup/:batch/surat-jalan.pdf", "app_member", "none", async (c) => {
     const m = c.get("membership")!
@@ -1417,6 +1430,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     const reason = typeof b.reason === "string" ? b.reason.trim() : ""
     if (reason.length < 3 || reason.length > 200) throw new AppError(422, "REASON_REQUIRED", "Tulis alasan pembatalan.", { reason: "Wajib diisi." })
     const r = await vaultFor(c.env, m.tenantId).cancelShipment(m.tenantId, slugParam(c), c.get("session").user.id, reason)
+    if (!r.ok && r.error?.code === "VOID_PAYMENT_FIRST") throw new AppError(409, r.error.code, r.error.message + voidedByOwner(m.role))
     if (!r.ok) return vaultErr(r)
     return ok(r.value)
   })

@@ -14,6 +14,7 @@
     "./bulk": "./src/bulk/index.ts",
     "./period": "./src/period/index.ts",
     "./claims": "./src/claims/index.ts",
+    "./pickup": "./src/pickup/index.ts",
     "./geo": "./src/geo.ts"
   },
   "scripts": {

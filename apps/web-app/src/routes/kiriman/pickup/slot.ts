@@ -7,3 +7,8 @@ export function slotText(startsAt: number, now: number): string {
   const span = (d ? [d && `${d} hari`, h && `${h} jam`] : [h && `${h} jam`, m && `${m} menit`]).filter(Boolean).join(" ")
   return `${when.format(startsAt)} WIB · ${!span ? "sekarang" : startsAt > now ? `${span} lagi` : `lewat ${span}`}`
 }
+
+/** The courier's published same-day cut-off (`@gx/domain/pickup`), or what it means for a parcel issued after it. */
+export function cutoffText(c: { hour: number; late: boolean }): string {
+  return c.late ? `Terbit setelah pukul ${c.hour}.00. Kurir mungkin baru menjemput hari berikutnya.` : `Batas input untuk jemput hari ini: ${c.hour}.00 WIB`
+}

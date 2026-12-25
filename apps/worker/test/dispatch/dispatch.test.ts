@@ -48,7 +48,22 @@ describe("payment record (DEC-220, spec 03 §1.1)", () => {
       env.DB.prepare("INSERT INTO tenant_members (tenant_id, user_id, role, status, created_at) VALUES (?, ?, 'cashier', 'active', ?)").bind(t.tenantId, k.id, Date.now()),
       env.DB.prepare("UPDATE sessions SET active_tenant_id = ? WHERE user_id = ?").bind(t.tenantId, k.id),
     ])
-    expect((await post(`/shipments/${slug}/payment`, k.cookie, { op: "void_payment", reason: "salah" }, "key-void-003")).status).toBe(403)
+    const ownerOnly = { code: "OWNER_REQUIRED", message: "Hanya pemilik gerai yang bisa membatalkan pembayaran ini. Minta pemilik membuka INV ini lalu menekan Batalkan Pembayaran." }
+    const refusal = async (r: Response) => ({ status: r.status, ...((await r.json()) as { error: { code: string; message: string } }).error })
+    expect(await refusal(await post(`/shipments/${slug}/payment`, k.cookie, { op: "void_payment", reason: "salah" }, "key-void-003"))).toMatchObject({ status: 403, ...ownerOnly })
+    // WORDS-01: the same for a payment this Kasir took without an open shift; the page can tell from `shift_id`, and the
+    // cancel and re-quote refusals name who voids it, for a Kasir only.
+    await post(`/shipments/${slug}/payment`, t.cookie, { op: "void_payment", reason: "salah input" }, "key-void-004")
+    await post(`/shipments/${slug}/payment`, k.cookie, { method: "qris" }, "key-pay-0005")
+    expect((await detail(k.cookie, slug)).receipts.at(-1)).toMatchObject({ event: "mark_paid", shift_id: null })
+    expect(await refusal(await post(`/shipments/${slug}/payment`, k.cookie, { op: "void_payment", reason: "salah" }, "key-void-005"))).toMatchObject({ status: 403, ...ownerOnly })
+    const voidFirst = "Batalkan pembayaran dulu, baru kiriman bisa dibatalkan."
+    expect(await refusal(await post(`/shipments/${slug}/cancel`, k.cookie, { reason: "batal" }))).toMatchObject({ status: 409, code: "VOID_PAYMENT_FIRST", message: `${voidFirst} Pembayaran dibatalkan oleh pemilik gerai.` })
+    expect((await refusal(await post(`/shipments/${slug}/cancel`, t.cookie, { reason: "batal" }))).message).toBe(voidFirst)
+    const cards = ((await (await post(`/shipments/${slug}/requote`, k.cookie, {})).json()) as { data: { cards: Array<{ serviceCode: string; available: boolean; counterDueIdr: number; codCollectionTotalIdr: number; senderCodPayableIdr: number }> } }).data.cards
+    const dearer = cards.find((c) => c.available && c.counterDueIdr !== 15500)!
+    expect((await refusal(await post(`/shipments/${slug}/requote`, k.cookie, dearer))).message).toMatch(/Batalkan pembayaran lama dulu.* Pembayaran dibatalkan oleh pemilik gerai\.$/)
+    expect((await refusal(await post(`/shipments/${slug}/requote`, t.cookie, dearer))).message).not.toContain("pemilik gerai")
     expect((await post(`/shipments/${slug}/payment`, t.cookie, { method: "qris" })).status).toBe(400) // idempotency key required
   })
 })

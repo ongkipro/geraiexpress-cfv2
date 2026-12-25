@@ -9,6 +9,7 @@ import { Field, FieldDescription, FieldError, FieldLabel } from "../../component
 import { Input } from "../../components/ui/input"
 import { ToggleGroup, ToggleGroupItem } from "../../components/ui/toggle-group"
 import { api, ApiError } from "../../lib/api"
+import { billedGram } from "../../lib/billed-weight"
 import { shareProofUrl } from "../../lib/share-proof"
 import { useBackToList } from "../../lib/use-back-to-list"
 import { STATUS_LABEL, courierLabel, eventLabel, shipmentColour, statusLabel } from "../../lib/status"
@@ -22,6 +23,7 @@ import { ProofButton } from "../../print/proof"
 import { CheckboxField, Panel, SectionCard, StatusBadge, type StatusTone } from "../../components/admin/page"
 import { AnchorButton, LinkButton } from "../../components/admin/link-button"
 import { ShipmentTicketsCard } from "../tiket/shipment-section"
+import { COND_LABEL } from "./retur/condition"
 
 // `/kiriman/:slug` checkout & INV detail (visual 07 §3.2, visual 05 stages 3–6, DEC-220): sender → recipient & contents
 // → locked summary → payment → live Mengantar sync + checkpoint timeline + print + cancel.
@@ -36,11 +38,13 @@ interface ShipmentEvent {
   event_at_text: string | null
 }
 interface Detail {
-  shipment: Record<string, unknown> & { slug: string; status: string; dispatch_state: string; counter_payment_status: string; counter_payment_method?: string | null; counter_due_idr: number; awb_number: string | null; courier_code: string; cod_fee_mode: string; publish_shipping_idr: number; packing_addon_idr: number; counter_service_fee_idr?: number | null; promo_discount_idr?: number | null; cod_collection_total_idr: number; sender_cod_payable_idr: number; dispatch_error: string | null; estimated_profit_idr?: number; gerai_shipping_cost_idr?: number; content_declaration_text: string | null; prohibited_ack_at: number | null; mask_preset: MaskPreset; mask_snapshot_json: string | null; created_at?: number; issued_at?: number | null; last_polled_at?: number | null; provider_status_conflict_at?: number | null }
-  quote: (Record<string, unknown> & { service_code: string; billable_weight_gram: number; expires_at: number; cod_fee_idr: number }) | null
+  shipment: Record<string, unknown> & { slug: string; status: string; dispatch_state: string; counter_payment_status: string; counter_payment_method?: string | null; counter_due_idr: number; awb_number: string | null; courier_code: string; cod_fee_mode: string; publish_shipping_idr: number; packing_addon_idr: number; counter_service_fee_idr?: number | null; promo_discount_idr?: number | null; cod_collection_total_idr: number; sender_cod_payable_idr: number; dispatch_error: string | null; estimated_profit_idr?: number; gerai_shipping_cost_idr?: number; content_declaration_text: string | null; prohibited_ack_at: number | null; mask_preset: MaskPreset; mask_snapshot_json: string | null; created_at?: number; issued_at?: number | null; last_polled_at?: number | null; provider_status_conflict_at?: number | null; provider_status?: string | null; custody_stage?: string; pickup_batch_id?: string | null }
+  quote: (Record<string, unknown> & { service_code: string; billable_weight_gram: number; provider_weight_kg_text?: string; expires_at: number; cod_fee_idr: number }) | null
   sender: Contact | null
   recipient: Contact | null
-  receipts: Array<{ id: string; event: string; amount_idr: number; method: string; created_at: number; voids_receipt_id?: string | null }>
+  receipts: Array<{ id: string; event: string; amount_idr: number; method: string; created_at: number; shift_id?: string | null; voids_receipt_id?: string | null }>
+  /** What Meja Retur recorded; null while the parcel was never received there. */
+  return_intake?: { condition: string; note: string | null; intake_at: number; has_photo: boolean; handback_at: number | null; handback_method: string | null; handback_reason: string | null } | null
   events: ShipmentEvent[]
   /** Server clock: quote expiry is judged by it, not by a counter PC whose clock may be wrong. */
   serverNow: number
@@ -133,7 +137,7 @@ function Summary({ d, owner }: { d: Detail; owner: boolean }) {
     <SectionCard id="ringkasan" icon={ReceiptTextIcon} title="Ringkasan (terkunci)">
       <dl className="flex flex-col gap-2 text-base md:text-sm tabular-nums">
         <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Ekspedisi</dt><dd>{courierLabel(s.courier_code)}{d.quote?.service_code && d.quote.service_code.toLowerCase() !== s.courier_code.toLowerCase() ? ` · ${d.quote.service_code}` : ""}</dd></div>
-        <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Berat ditagih</dt><dd>{((d.quote?.billable_weight_gram ?? 0) / 1000).toLocaleString("id-ID")} kg</dd></div>
+        <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Berat ditagih</dt><dd>{((d.quote ? billedGram(d.quote) : 0) / 1000).toLocaleString("id-ID")} kg</dd></div>
         {Number(s.item_quantity ?? 1) > 1 ? <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Jumlah barang</dt><dd>{String(s.item_quantity)}</dd></div> : null}
         {d.quote && Number(d.quote.declared_value_idr ?? 0) > 0 ? <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Nilai barang</dt><dd>{rp(Number(d.quote.declared_value_idr))}</dd></div> : null}
         {d.quote && Number(d.quote.is_dangerous_goods ?? 0) === 1 ? <div className="flex justify-between gap-3"><dt className="text-xs text-muted-foreground">Barang berbahaya</dt><dd>Ya (DG)</dd></div> : null}
@@ -423,7 +427,7 @@ function CheckoutView({ d, owner, reload }: { d: Detail; owner: boolean; reload:
           <Button className="hidden md:inline-flex" size="lg" onClick={submit} disabled={pending || busy || cashShort || expired}>
             <PrinterIcon aria-hidden /> {pending ? "Memproses…" : primary}
           </Button>
-          {busy ? null : <CancelSection s={s} pending={pending} act={act} />}
+          {busy ? null : <CancelSection s={s} owner={owner} receipts={d.receipts} pending={pending} act={act} />}
         </div>
         </SectionCard>
       </div>
@@ -489,10 +493,10 @@ function RequoteCard({ s, owner, expired, pending, act }: { s: Detail["shipment"
         </div>
         {list && paid !== null ? (
           <p className="text-base md:text-sm text-muted-foreground">
-            Sudah dibayar <strong className="text-foreground tabular-nums">{rp(paid)}</strong>. Ekspedisi dengan tagihan yang sama bisa langsung dipakai tanpa menagih lagi. {cards.some((c) => c.counterDueIdr > paid) ? (owner ? "Bila tagihannya lebih besar, gerai bisa menanggung selisihnya. " : "Bila tagihannya lebih besar, minta pemilik gerai menanggung selisihnya dari halaman ini. ") : ""}Cara lain untuk tagihan yang berbeda: batalkan pembayaran lama dulu (di bagian Pembayaran loket), pakai ekspedisinya, lalu catat pembayaran baru.
+            Sudah dibayar <strong className="text-foreground tabular-nums">{rp(paid)}</strong>. Ekspedisi dengan tagihan yang sama bisa langsung dipakai tanpa menagih lagi. {cards.some((c) => c.counterDueIdr > paid) ? (owner ? "Bila tagihannya lebih besar, gerai bisa menanggung selisihnya. " : "Bila tagihannya lebih besar, minta pemilik gerai menanggung selisihnya dari halaman ini. ") : ""}Cara lain untuk tagihan yang berbeda: {owner ? "batalkan pembayaran lama dulu (di bagian Pembayaran loket)" : "minta pemilik gerai membatalkan pembayaran lama"}, pakai ekspedisinya, lalu catat pembayaran baru.
           </p>
         ) : null}
-        {list && cards.length === 0 ? <p className="text-base md:text-sm text-muted-foreground">Tidak ada ekspedisi yang tersedia untuk kiriman ini. Batalkan pembayaran dan kiriman ini, lalu buat kiriman baru.</p> : null}
+        {list && cards.length === 0 ? <p className="text-base md:text-sm text-muted-foreground">Tidak ada ekspedisi yang tersedia untuk kiriman ini. {paid === null ? "Batalkan kiriman ini" : owner ? "Batalkan pembayaran dan kiriman ini" : "Minta pemilik gerai membatalkan pembayaran lama, batalkan kiriman ini"}, lalu buat kiriman baru.</p> : null}
         {gone ? (
           <div className="rounded-lg border bg-slate-50/60 px-3 py-2 text-base md:text-sm">
             <p className="font-medium text-muted-foreground">{gone.name}<span className="font-normal"> · dipakai sekarang</span></p>
@@ -655,14 +659,23 @@ type Act = (fn: () => Promise<unknown>, okText?: string) => Promise<boolean>
 /**
  * Folded `Batalkan…` link, then a reason and the two actions: void the counter payment, cancel the INV. While a
  * cancellation is unresolved it stays open: cancelling again reads the order back at Mengantar and finishes it.
+ * The server lets a Kasir void only within their own shift: a payment taken without one is the owner's to void, and the
+ * Kasir reads that instead of buttons that are always refused. `leftDesk`: the courier cancelled a parcel that was
+ * already handed over, which is never cancelled here.
  */
-function CancelSection({ s, pending, act }: { s: Detail["shipment"]; pending: boolean; act: Act }) {
+function CancelSection({ s, owner, receipts, pending, act, leftDesk = false }: { s: Detail["shipment"]; owner: boolean; receipts: Detail["receipts"]; pending: boolean; act: Act; leftDesk?: boolean }) {
+  const paid = s.counter_payment_status === "paid"
+  const payment = paid ? receipts.findLast((r) => r.event === "mark_paid" && !receipts.some((x) => x.voids_receipt_id === r.id)) : undefined
+  const ownerVoids = !owner && !!payment && !payment.shift_id
   const unissued = s.dispatch_state === "draft" || s.dispatch_state === "failed"
   const [reason, setReason] = useState("")
   const [confirmKind, setConfirmKind] = useState<"void" | "cancel" | null>(null)
   const unknown = s.dispatch_state === "cancel_unknown"
   const [asked, setCancelOpen] = useState(false)
   const cancelOpen = asked || unknown
+  const canVoid = paid && !ownerVoids
+  // An unknown cancel is only read back, paid or not: a Kasir may always finish that.
+  const canCancel = !leftDesk && (!ownerVoids || unknown)
   // `Tutup` removes the focused button: focus goes back to the folded link (codex R1).
   const refocusCancel = useRef(false)
   const cancelLinkRef = useCallback((el: HTMLButtonElement | null) => {
@@ -676,31 +689,35 @@ function CancelSection({ s, pending, act }: { s: Detail["shipment"]; pending: bo
     if (ok) setReason("")
     return ok
   }
+  if (leftDesk && !paid) return null
   return (
     <>
       {!cancelOpen ? (
         // DEC-260 §1.7: the risky action stays folded behind a text link until asked for.
         <div className="border-t pt-3">
           <button ref={cancelLinkRef} type="button" onClick={() => setCancelOpen(true)} className="min-h-11 text-sm font-medium text-danger underline underline-offset-2 md:min-h-0">
-            {s.counter_payment_status === "paid" ? "Batalkan kiriman atau pembayaran…" : "Batalkan kiriman…"}
+            {!paid ? "Batalkan kiriman…" : leftDesk ? "Batalkan pembayaran…" : "Batalkan kiriman atau pembayaran…"}
           </button>
         </div>
       ) : null}
       {cancelOpen ? (
         <div className="flex flex-col gap-2 border-t pt-4">
-          <Field>
-            <FieldLabel htmlFor="alasan-batal">Alasan pembatalan</FieldLabel>
-            <Input id="alasan-batal" autoFocus={asked} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: pengirim batal kirim" />
-            <FieldDescription>Minimal 3 karakter untuk mengaktifkan tombol pembatalan.</FieldDescription>
-          </Field>
+          {ownerVoids ? <p className="text-base md:text-sm">Hanya pemilik gerai yang bisa membatalkan pembayaran ini. Minta pemilik membuka INV ini lalu menekan Batalkan Pembayaran.</p> : null}
+          {canVoid || canCancel ? (
+            <Field>
+              <FieldLabel htmlFor="alasan-batal">Alasan pembatalan</FieldLabel>
+              <Input id="alasan-batal" autoFocus={asked} value={reason} onChange={(e) => setReason(e.target.value)} maxLength={200} placeholder="Contoh: pengirim batal kirim" />
+              <FieldDescription>Minimal 3 karakter untuk mengaktifkan tombol pembatalan.</FieldDescription>
+            </Field>
+          ) : null}
           <div className="flex flex-wrap gap-2">
-            {s.counter_payment_status === "paid" ? (
+            {canVoid ? (
               <Button variant="outline" disabled={pending || reason.trim().length < 3} onClick={() => setConfirmKind("void")}>
                 Batalkan Pembayaran
               </Button>
             ) : null}
-            <Button variant="destructive" disabled={pending || reason.trim().length < 3} onClick={() => setConfirmKind("cancel")}>{unknown ? "Periksa & Lanjutkan Pembatalan" : "Batalkan Kiriman"}</Button>
-            {unknown ? null : <Button variant="ghost" disabled={pending} onClick={() => { setCancelOpen(false); setReason(""); refocusCancel.current = true }}>Tutup</Button>}
+            {canCancel ? <Button variant="destructive" disabled={pending || reason.trim().length < 3} onClick={() => setConfirmKind("cancel")}>{unknown ? "Periksa & Lanjutkan Pembatalan" : "Batalkan Kiriman"}</Button> : null}
+            {unknown ? null : <Button variant="ghost" autoFocus={!canVoid && !canCancel} disabled={pending} onClick={() => { setCancelOpen(false); setReason(""); refocusCancel.current = true }}>Tutup</Button>}
           </div>
         </div>
       ) : null}
@@ -710,7 +727,7 @@ function CancelSection({ s, pending, act }: { s: Detail["shipment"]; pending: bo
             <AlertDialogTitle>{confirmKind === "void" ? "Batalkan pembayaran loket?" : unknown ? `Lanjutkan pembatalan INV ${s.slug.toUpperCase()}?` : `Batalkan kiriman INV ${s.slug.toUpperCase()}?`}</AlertDialogTitle>
             <AlertDialogDescription>
               {confirmKind === "void"
-                ? `Pembayaran INV ${s.slug.toUpperCase()} akan di-void dengan alasan “${reason.trim()}”. Uang ${rp(s.counter_due_idr)} yang sudah diterima gerai dikembalikan ke pengirim atau diperhitungkan di pembayaran barunya; jangan ditagih dua kali.`
+                ? `Pembayaran INV ${s.slug.toUpperCase()} akan dibatalkan dengan alasan “${reason.trim()}”. Uang ${rp(s.counter_due_idr)} yang sudah diterima gerai dikembalikan ke pengirim atau diperhitungkan di pembayaran barunya; jangan ditagih dua kali.`
                 : unknown
                   ? `Hasil pembatalan INV ${s.slug.toUpperCase()} diperiksa lagi di Mengantar. Bila perlu, permintaan batal dikirim ulang. Alasan: “${reason.trim()}”.`
                   : unissued
@@ -730,7 +747,7 @@ function CancelSection({ s, pending, act }: { s: Detail["shipment"]; pending: bo
                     const res = await fetch(`/api/app/shipments/${s.slug}/payment`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json", "idempotency-key": newKey() }, body: JSON.stringify({ op: "void_payment", reason }) })
                     const j = (await res.json().catch(() => null)) as { ok?: boolean; error?: { code: string; message: string; field_errors: Record<string, string> } } | null
                     if (!j?.ok) throw new ApiError(res.status, j?.error ?? { code: "UNKNOWN", message: "Pembatalan pembayaran gagal.", field_errors: {} })
-                  }, "Pembayaran berhasil dibatalkan (void).")
+                  }, "Pembayaran berhasil dibatalkan.")
                 } else if (kind === "cancel") {
                   void run(() => api(`/shipments/${s.slug}/cancel`, { body: { reason } }), "Kiriman berhasil dibatalkan.")
                 }
@@ -859,6 +876,21 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
   const isRts = s.status.startsWith("rts_") || s.status === "provider_returned"
   const isIssue = s.status === "undelivery_hold" || s.status === "lost" || !!s.provider_status_conflict_at
   const events = d.events ?? []
+  // The courier cancelled an INV we issued: no label (the server's own rule, which reads the courier's status: after
+  // Meja Retur the shown one is the return's), and a next step per state. Once the parcel left the desk, also when it
+  // came back, the server never cancels it.
+  const courierCancelled = s.dispatch_state === "issued" && s.provider_status === "cancelled"
+  const leftDesk = courierCancelled && (s.custody_stage ?? "none") !== "none"
+  const cancelNotice = leftDesk
+    ? s.custody_stage !== "handed_to_courier"
+      ? null
+      : "Ekspedisi membatalkan kiriman ini setelah paket diserahkan. Minta paket kembali ke kurir dan tanyakan ongkirnya ke Mengantar lewat Buat Tiket. Saat paket tiba, pindai di Meja Retur."
+    : courierCancelled && s.counter_payment_status === "paid"
+      ? owner
+        ? "Ekspedisi membatalkan kiriman ini. Batalkan pembayaran dan kembalikan uang pelanggan, lalu tekan Batalkan Kiriman."
+        : "Ekspedisi membatalkan kiriman ini. Minta pemilik gerai membatalkan pembayaran lebih dulu."
+      : null
+  const ret = d.return_intake ?? null
 
   return (
     <div className="grid gap-4 md:gap-5 lg:grid-cols-[3fr_2fr]">
@@ -885,7 +917,11 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                   <RefreshCwIcon aria-hidden className={syncing ? "animate-spin" : ""} /> {syncing ? "Menyinkronkan…" : <>Sinkronkan<span className="max-md:hidden"> Status</span></>}
                 </Button>
               </div>
-              <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
+              {cancelNotice ? (
+                <p role="status" className="rounded-lg border-l-4 border-warn bg-warn-bg px-4 py-3 text-base md:text-sm font-medium">{cancelNotice}</p>
+              ) : (
+                <ShipmentProgress dispatchState={s.dispatch_state} status={s.status} events={events} createdAt={s.created_at ? Number(s.created_at) : null} courier={courierLabel(s.courier_code)} />
+              )}
               {/* Owner 2026-12-09 (iPhone): the facts are one list of rows — caption and value at the left edge, the
                   row's one action at the right edge, hairlines between — instead of loose wrapped lines. */}
               <div className="divide-y rounded-lg border px-3">
@@ -906,7 +942,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                     <Button type="button" variant="outline" size="sm" onClick={() => { setPayErr(null); setPayCash(""); setPayOpen(true) }}>
                       Tandai Lunas
                     </Button>
-                  ) : s.counter_payment_status === "paid" && Number(s.print_count ?? 0) > 0 ? <ProofButton slug={s.slug} /> : null}
+                  ) : s.counter_payment_status === "paid" && (courierCancelled || Number(s.print_count ?? 0) > 0) ? <ProofButton slug={s.slug} /> : null}
                 >
                   <StatusBadge tone={s.counter_payment_status === "paid" ? "safe" : s.counter_payment_status === "unpaid" ? "warn" : "muted"}>
                     {s.counter_payment_status === "paid"
@@ -916,6 +952,11 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                         : "Tanpa tagihan loket"}
                   </StatusBadge>
                 </Fact>
+                {s.pickup_batch_id ? (
+                  <Fact caption="Surat Jalan">
+                    <Link to="/kiriman/pickup/$batch" params={{ batch: s.pickup_batch_id }} className="inline-flex min-h-11 items-center text-primary underline-offset-4 hover:underline md:min-h-6">Lihat bukti serah terima</Link>
+                  </Fact>
+                ) : null}
                 {s.awb_number && s.status !== "cancelled" ? (
                   <Fact
                     caption="Bukti untuk pengirim"
@@ -947,9 +988,11 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               {["buyer_bears_fee", "sender_bears_fee", "cod_all_in"].includes(s.cod_fee_mode) ? <CodPayout d={d} owner={owner} reload={reload} /> : null}
               {/* DEC-260 (TASK-725): on phones `Cetak Label` is the page's one commit bar at the bottom (over the bottom
                   navigation, like the /kasir bar); on desktop it stays in place. */}
-              <div data-commit-bar className="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:border-t max-md:border-slate-200/80 max-md:bg-white/95 max-md:px-3 max-md:pt-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:backdrop-blur">
-                <PrintDrawer slug={s.slug} printCount={Number(s.print_count ?? 0)} firstPrintedAt={(s.first_printed_at as number | null) ?? null} onPrinted={reload} />
-              </div>
+              {courierCancelled ? null : (
+                <div data-commit-bar className="max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:z-30 max-md:border-t max-md:border-slate-200/80 max-md:bg-white/95 max-md:px-3 max-md:pt-3 max-md:pb-[max(0.75rem,env(safe-area-inset-bottom))] max-md:backdrop-blur">
+                  <PrintDrawer slug={s.slug} printCount={Number(s.print_count ?? 0)} firstPrintedAt={(s.first_printed_at as number | null) ?? null} onPrinted={reload} />
+                </div>
+              )}
               {owner && w.hints.sandboxTools ? <SimulateStatus slug={s.slug} reload={reload} /> : null}
             </>
           ) : s.dispatch_state === "provider_unpaid_hold" ? (
@@ -997,7 +1040,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
               {msg.text}
             </p>
           ) : null}
-          {s.dispatch_state !== "cancelled" && s.dispatch_state !== "cancel_in_flight" ? <CancelSection s={s} pending={pending} act={act} /> : null}
+          {s.dispatch_state !== "cancelled" && s.dispatch_state !== "cancel_in_flight" ? <CancelSection s={s} owner={owner} receipts={d.receipts} pending={pending} act={act} leftDesk={leftDesk} /> : null}
         </Panel>
 
         <div className="grid gap-4 sm:grid-cols-2">
@@ -1064,6 +1107,17 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
           </SectionCard>
         </div>
 
+        {ret ? (
+          <SectionCard id="retur" icon={RotateCcwIcon} title="Retur">
+            <div className="flex flex-col gap-1 text-base md:text-sm tabular-nums">
+              <p>Diterima {fmtWib(ret.intake_at)} WIB · Kondisi {COND_LABEL[ret.condition] ?? ret.condition}</p>
+              {ret.note ? <p className="break-words text-muted-foreground">Catatan: {ret.note}</p> : null}
+              {ret.has_photo ? <a href={`/api/app/returns/${s.slug}/foto`} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 w-fit items-center font-medium text-primary underline-offset-4 hover:underline md:min-h-6">Lihat foto paket</a> : null}
+              {ret.handback_at ? <p className="break-words">Diserahkan {fmtWib(ret.handback_at)} WIB · {ret.handback_method === "code" ? "dengan Kode Ambil" : `tanpa kode, alasan: ${ret.handback_reason ?? "—"}`}</p> : null}
+            </div>
+          </SectionCard>
+        ) : null}
+
         <SectionCard
           id="checkpoint-pengiriman"
           icon={HistoryIcon} title="Riwayat Proses"
@@ -1120,7 +1174,7 @@ function IssuedView({ d, owner, reload }: { d: Detail; owner: boolean; reload: (
                 const isVoidPayout = rc.event === "void_sender_payout"
                 const methodLabel = METHOD_NAME[rc.method] ?? rc.method
                 const title = isVoid
-                  ? "Pembatalan (Void)"
+                  ? "Pembayaran dibatalkan"
                   : isPayout
                     ? `Pencairan COD · ${methodLabel}`
                     : isVoidPayout

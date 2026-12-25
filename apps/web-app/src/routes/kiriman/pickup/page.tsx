@@ -10,13 +10,13 @@ import { api, ApiError } from "../../../lib/api"
 import { sanitizePhone } from "../../../lib/input"
 import { EmptyState, ErrorState, LoadingState, PageTitle } from "../../../shell/states"
 import { ItemList, Panel, SectionCard, StatusBadge } from "../../../components/admin/page"
-import { DEFAULT_PAGE_SIZE, PageNav, paginate } from "../../../components/admin/pagination"
-import { slotText } from "./slot"
+import { PageNav } from "../../../components/admin/pagination"
+import { cutoffText, slotText } from "./slot"
 
 // `Pickup & Manifest` (spec 04 §1, visual 07 `/kiriman/pickup/:batch`): per-courier queue → scan into the manifest
 // (red banner + tone on block, amber on counter-unpaid) → driver fields + on-screen signature, or a photo of the
 // printed sheet the courier signed → Surat Jalan PDF.
-interface Group { courier_code: string; ready: number; weight_gram: number; vehicle: string; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null }
+interface Group { courier_code: string; ready: number; weight_gram: number; vehicle: string; open_batch: string | null; scanned: number; unpaid: number; next_slot_at: number | null; pickup_cutoff: { hour: number; late: boolean } | null }
 interface Item { slug: string; awb: string | null; recipient: string | null; weight_gram: number | null; unpaid_warning: number }
 interface Batch { id: string; courier_code: string; status: string; scanned_count: number; driver_name: string | null; handed_over_at: number | null; has_signature?: boolean; has_signed_manifest_photo?: boolean; items: Item[]; missing: Array<{ slug: string; awb: string | null; recipient: string | null }> }
 type ScanRes = { result: "added" | "duplicate"; slug: string; awb: string; warning: string | null } | { result: "blocked"; code: string; message: string; slug: string | null }
@@ -24,6 +24,7 @@ const COURIER: Record<string, string> = { JT: "J&T", JNE: "JNE", SiCepat: "SiCep
 const kg = (g: number) => `${(g / 1000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} kg`
 
 interface HistoryBatch { id: string; courier_code: string; status: string; scanned_count: number; driver_name: string | null; created_at: number; handed_over_at: number | null; has_signature?: boolean; has_signed_manifest_photo?: boolean }
+interface History { batches: HistoryBatch[]; page: number; pageSize: number; total: number; totalPages: number }
 const whenPickup = (ms: number) => new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" }).format(ms)
 
 /** The handover evidence the courier left: opens the stored signature or the photo of the signed paper. */
@@ -41,7 +42,7 @@ function HandoverProof({ b }: { b: { id: string; has_signature?: boolean; has_si
 export function PickupQueue() {
   const navigate = useNavigate()
   const [groups, setGroups] = useState<Group[] | null>(null)
-  const [history, setHistory] = useState<HistoryBatch[]>([])
+  const [history, setHistory] = useState<History | null>(null)
   const [histPage, setHistPage] = useState(1)
   const [error, setError] = useState<string | null>(null)
   const [starting, setStarting] = useState<string | null>(null)
@@ -53,19 +54,25 @@ export function PickupQueue() {
     const t = setInterval(() => setNow(Date.now()), 30_000)
     return () => clearInterval(t)
   }, [])
+  const gen = useRef(0)
   const load = useCallback(() => {
+    const mine = ++gen.current
     Promise.all([
       api<{ groups: Group[] }>("/pickup"),
-      api<{ batches: HistoryBatch[] }>("/pickup/history").catch(() => ({ batches: [] })),
+      // The queue is the work of the moment: it shows also when the history cannot be read.
+      api<History>(`/pickup/history?page=${histPage}`).catch(() => null),
     ])
       .then(([d, h]) => {
+        if (mine !== gen.current) return
         setError(null)
         setGroups(d.groups)
-        setHistory(h.batches ?? [])
+        if (h) setHistory(h)
         mark()
       })
-      .catch((e) => setError(e instanceof ApiError ? e.body.message : "Antrean pickup tidak dapat dimuat."))
-  }, [mark])
+      .catch((e) => {
+        if (mine === gen.current) setError(e instanceof ApiError ? e.body.message : "Antrean pickup tidak dapat dimuat.")
+      })
+  }, [mark, histPage])
   useEffect(load, [load])
   useTabReturnReload(load, loadedAt)
   async function start(courier: string) {
@@ -83,7 +90,6 @@ export function PickupQueue() {
   }
   if (error) return <ErrorState message={error} onRetry={load} />
   if (!groups) return <LoadingState label="Memuat antrean pickup" />
-  const pagedHist = paginate(history, histPage, DEFAULT_PAGE_SIZE)
   return (
     <div className="mb-5 flex flex-col gap-5">
       <FreshLine at={loadedAt} onRefresh={load} />
@@ -94,19 +100,24 @@ export function PickupQueue() {
         <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
           {groups.map((g) => (
             <Panel as="li" key={g.courier_code} className="flex flex-col gap-2 md:p-4">
-              <p className="flex items-center justify-between gap-2 text-sm font-semibold md:text-base">{COURIER[g.courier_code] ?? g.courier_code}<span className="text-base md:text-sm font-normal text-muted-foreground tabular-nums">{g.ready} paket · {kg(g.weight_gram)}</span></p>
-              <p className="flex items-center gap-2 text-base md:text-sm text-muted-foreground"><TruckIcon aria-hidden className="size-4" /> Kendaraan: {g.vehicle}{g.unpaid ? <span className="font-medium text-warn"> · {g.unpaid} belum dibayar</span> : null}</p>
+              <p className="flex items-center justify-between gap-2 text-sm font-semibold md:text-base">{COURIER[g.courier_code] ?? g.courier_code}{g.ready ? <span className="text-base md:text-sm font-normal text-muted-foreground tabular-nums">{g.ready} paket · {kg(g.weight_gram)}</span> : null}</p>
+              {g.ready ? (
+                <p className="flex items-center gap-2 text-base md:text-sm text-muted-foreground"><TruckIcon aria-hidden className="size-4" /> Kendaraan: {g.vehicle}{g.unpaid ? <span className="font-medium text-warn"> · {g.unpaid} belum dibayar</span> : null}</p>
+              ) : (
+                <p className="text-base md:text-sm font-medium text-warn tabular-nums">Surat Jalan belum selesai: {g.scanned} paket sudah dipindai</p>
+              )}
               {g.next_slot_at !== null ? <p className="flex items-start gap-2 text-base md:text-sm text-muted-foreground tabular-nums"><ClockIcon aria-hidden className="mt-1 size-4 shrink-0 md:mt-0.5" /> <span>Jadwal jemput terdekat: {slotText(g.next_slot_at, now)}</span></p> : null}
+              {g.pickup_cutoff ? <p className={`text-base md:text-sm tabular-nums ${g.pickup_cutoff.late ? "font-medium text-warn" : "text-muted-foreground"}`}>{cutoffText(g.pickup_cutoff)}</p> : null}
               <div><Button disabled={starting !== null} onClick={() => start(g.courier_code)}><ScanLineIcon aria-hidden /> {starting === g.courier_code ? "Membuka…" : g.open_batch ? `Lanjutkan Pindai (${g.scanned})` : "Mulai Pindai"}</Button></div>
             </Panel>
           ))}
         </ul>
       )}
-      {history.length > 0 ? (
+      {history && history.total > 0 ? (
         <section aria-labelledby="riwayat-manifest" className="flex flex-col gap-3">
-          <h2 id="riwayat-manifest" className="text-sm font-semibold md:text-base">Riwayat Surat Jalan &amp; Serah Terima ({history.length})</h2>
+          <h2 id="riwayat-manifest" className="text-sm font-semibold md:text-base">Riwayat Surat Jalan &amp; Serah Terima ({history.total.toLocaleString("id-ID")})</h2>
           <ItemList>
-            {pagedHist.items.map((h) => (
+            {history.batches.map((h) => (
               <li key={h.id} className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-sm">
                 <div className="flex flex-col gap-0.5">
                   <div className="flex flex-wrap items-center gap-2">
@@ -114,7 +125,7 @@ export function PickupQueue() {
                       Surat Jalan {COURIER[h.courier_code] ?? h.courier_code}
                     </Link>
                     <StatusBadge tone={h.status === "open" ? "warn" : "safe"}>
-                      {h.status === "open" ? "Sedang dipindai" : h.status === "dropped_at_branch" ? "Diantar ke cabang" : "Diserahkan ke kurir"}
+                      {h.status === "open" ? "Sedang dipindai" : h.status === "dropped_at_branch" ? "Diantar ke agen" : "Diserahkan ke kurir"}
                     </StatusBadge>
                   </div>
                   <span className="text-xs text-muted-foreground tabular-nums">
@@ -137,7 +148,7 @@ export function PickupQueue() {
               </li>
             ))}
           </ItemList>
-          <PageNav page={pagedHist.page} totalPages={pagedHist.totalPages} total={pagedHist.total} pageSize={pagedHist.pageSize} onPageChange={setHistPage} itemLabel="surat jalan" />
+          <PageNav page={history.page} totalPages={history.totalPages} total={history.total} pageSize={history.pageSize} onPageChange={setHistPage} itemLabel="surat jalan" />
         </section>
       ) : null}
     </div>
@@ -405,6 +416,7 @@ function Handover({ batchId, onDone }: { batchId: string; onDone: () => void }) 
         {fields.photo ? <FieldError>{fields.photo}</FieldError> : null}
       </div>
       {msg ? <p role="alert" className="border-l-4 border-danger py-1 pl-3 text-base md:text-sm font-medium text-danger">{msg}</p> : null}
+      <p className="text-base md:text-sm text-muted-foreground">Diantar sendiri? Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.</p>
       <div className="flex flex-wrap gap-2">
         <Button size="lg" disabled={pending || uploading} onClick={() => submit("handed_over")}>{pending ? "Menyimpan…" : "Selesai & Tanda Tangan"}</Button>
         <Button variant="outline" disabled={pending || uploading} onClick={() => submit("dropped_at_branch")}>{pending ? "Menyimpan…" : "Diantar Sendiri ke Agen"}</Button>

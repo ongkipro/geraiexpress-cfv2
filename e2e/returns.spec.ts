@@ -21,6 +21,7 @@ test("Meja Retur: terima → Kode Ambil → serahkan", async ({ page, context, r
   await page.goto(`${APP}/kiriman?tab=retur`)
   await expect(page.locator("li", { hasText: awb }).getByText(`INV ${slug.toUpperCase()}`)).toBeVisible()
   await page.getByLabel("Pindai resi atau INV").fill(awb)
+  await page.getByRole("radio", { name: "Baik" }).click()
   await page.getByRole("button", { name: "Terima Paket Retur" }).click()
   await expect(page.getByText(`INV ${slug.toUpperCase()} diterima di gerai.`)).toBeVisible()
   await expect(page.getByText("Pengirim asli:")).toContainText("Ibu Siti")
@@ -49,7 +50,7 @@ for (const role of ["gerai_admin", "cashier"] as const) {
       row("aaaaaa6", { tickets: [{ ticketId: "TK0000002", type: "damaged", status: "Replied" }] }),
       row("aaaaaa7", { condition: "baik", claim_offered: 0 }),
     ]
-    await page.route("**/api/app/returns", (r) => r.fulfill({ json: { ok: true, data: { kind: "desk", open, returned: [], incoming: [] } } }))
+    await page.route("**/api/app/returns?*", (r) => r.fulfill({ json: { ok: true, data: { kind: "desk", open, returned: [], incoming: [], incomingPage: { page: 1, pageSize: 20, total: 0, totalPages: 1 } } } }))
     await page.goto(`${APP}/kiriman?tab=retur`)
     const item = (slug: string) => page.locator("li", { hasText: `INV ${slug.toUpperCase()}` })
     const create = (slug: string) => item(slug).getByRole("button", { name: "Buat Tiket" })
@@ -68,3 +69,74 @@ for (const role of ["gerai_admin", "cashier"] as const) {
     await expect(page.getByRole("dialog", { name: "Buat Tiket" }).getByRole("radio", { name: /Klaim Retur/ })).toBeChecked()
   })
 }
+
+// TASK-1225: the scanner's Enter never stores a parcel, no condition is assumed, and a wrong one can be corrected.
+test("Meja Retur: Enter pemindai tidak menyimpan, kondisi wajib dipilih, Ubah Kondisi", async ({ page }, info) => {
+  await stubWorkspace(page, "cashier")
+  const shot = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
+  }
+  const row = { slug: "aaaaaa2", awb_number: "RESI-AAAAAA2", courier_code: "JT", condition: "penyok_rusak", note: "Sudut penyok", has_photo: true, intake_at: Date.UTC(2026, 11, 20, 3), storage_deadline_at: Date.UTC(2027, 0, 3, 3), code_issued_at: null, handback_at: null, handback_method: null, claim_offered: 0, conflict: 0, cod: 0, tickets: [], sender: "Ibu Siti", sender_brand: null, recipient: "Rina Kartika" }
+  await page.route("**/api/app/returns?*", (r) => {
+    const n = Number(new URL(r.request().url()).searchParams.get("page"))
+    const incoming = [{ slug: n === 1 ? "bbbbbb2" : "bbbbbb3", awb_number: `RESI-${n}`, courier_code: "JT", status: "rts" }]
+    return r.fulfill({ json: { ok: true, data: { kind: "desk", open: [row], returned: [], incoming, incomingPage: { page: n, pageSize: 20, total: 21, totalPages: 2 } } } })
+  })
+  const intakes: unknown[] = []
+  await page.route("**/api/app/returns/intake", (r) => {
+    intakes.push(r.request().postDataJSON())
+    return r.fulfill({ json: { ok: true, data: { slug: "bbbbbb2", awb: "RESI-1", conflict: false, sender: { name: "Ibu Siti", phone: "08xx-xxxx-7890", brand: null } } } })
+  })
+  const edits: unknown[] = []
+  await page.route("**/api/app/returns/aaaaaa2/condition", (r) => {
+    edits.push(r.request().postDataJSON())
+    row.condition = "terbuka"
+    return r.fulfill({ json: { ok: true, data: {} } })
+  })
+  await page.goto(`${APP}/kiriman?tab=retur`)
+  await expect(page.getByRole("heading", { name: /perjalanan \(21\)/ })).toBeVisible()
+
+  const scan = page.getByLabel("Pindai resi atau INV")
+  const form = page.locator("form", { has: scan })
+  const save = form.getByRole("button", { name: "Terima Paket Retur" })
+  const damaged = "Jangan buka paket dulu. Rekam video saat membukanya; Mengantar mewajibkannya untuk klaim rusak."
+  // Twice: the second parcel starts without the first one's condition.
+  for (const n of [1, 2]) {
+    await scan.fill("RESI-1")
+    await scan.press("Enter")
+    await expect(form.getByRole("radio", { name: "Baik" })).toBeFocused()
+    // A second scan lands on the choice: it neither picks a condition nor saves.
+    await page.keyboard.type("RESI-1")
+    await page.keyboard.press("Enter")
+    await expect(form.getByRole("radio", { checked: true })).toHaveCount(0)
+    await expect(save).toBeDisabled()
+    expect(intakes).toHaveLength(n - 1)
+    await form.getByRole("radio", { name: "Penyok / rusak" }).click()
+    await expect(form.getByText(damaged)).toBeVisible()
+    if (n === 1) await shot("retur-kondisi")
+    await form.getByRole("radio", { name: "Terbuka" }).click()
+    await expect(form.getByText("Jangan keluarkan isinya dulu. Rekam video saat memeriksa isi paket.")).toBeVisible()
+    await expect(form.getByText(damaged)).toHaveCount(0)
+    await form.getByRole("radio", { name: "Baik" }).click()
+    await save.click()
+    await expect.poll(() => intakes.length).toBe(n)
+    await expect(scan).toHaveValue("")
+  }
+
+  const item = page.locator("li", { hasText: "INV AAAAAA2" })
+  await item.getByRole("button", { name: "Ubah Kondisi" }).click()
+  const edit = item.getByRole("form", { name: "Ubah kondisi INV AAAAAA2" })
+  await expect(edit.getByRole("radio", { name: "Penyok / rusak" })).toBeChecked()
+  await expect(edit.getByLabel("Catatan (opsional)")).toHaveValue("Sudut penyok")
+  await edit.getByRole("radio", { name: "Terbuka" }).click()
+  if (info.project.name === "phone-390") for (const b of await edit.locator('[data-slot="button"]').all()) expect((await b.boundingBox())!.height).toBeGreaterThanOrEqual(44)
+  await shot("retur-ubah")
+  await edit.getByRole("button", { name: "Simpan Kondisi" }).click()
+  await expect(page.getByText("Kondisi paket diperbarui.")).toBeVisible()
+  expect(edits).toEqual([{ condition: "terbuka", note: "Sudut penyok" }])
+  await expect(edit).toHaveCount(0)
+
+  await page.getByRole("button", { name: "Halaman berikutnya" }).click()
+  await expect(page.getByText("INV BBBBBB3")).toBeVisible()
+})

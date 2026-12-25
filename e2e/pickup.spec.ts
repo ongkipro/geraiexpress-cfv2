@@ -1,5 +1,5 @@
 import { expect, test } from "./fixtures"
-import { APP, lastMail, uniqueEmail } from "./helpers"
+import { APP, lastMail, stubWorkspace, uniqueEmail } from "./helpers"
 
 // TASK-403: Pickup & Manifest — start a J&T manifest, a SiCepat parcel is blocked with the red banner, the J&T parcel
 // goes in with the amber unpaid warning, driver fields + signature → handed over → Surat Jalan link.
@@ -49,4 +49,41 @@ test("Pickup: pindai, salah kurir diblokir, serah terima, Surat Jalan", async ({
   const href = await page.getByRole("link", { name: "Cetak Surat Jalan" }).getAttribute("href")
   const pdf = await api.get(`${APP}${href}`)
   expect(pdf.headers()["content-type"]).toBe("application/pdf")
+})
+
+// TASK-1225: the cut-off of the courier, a half-scanned batch without waiting parcels, and a history read page by page.
+test("Pickup: batas input, Surat Jalan belum selesai, riwayat per halaman, pilih agen", async ({ page }, info) => {
+  await stubWorkspace(page, "cashier")
+  const shot = async (name: string) => {
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+    if (process.env.GX_SHOTS) await page.screenshot({ path: `${process.env.GX_SHOTS}/${name}-${info.project.name}.png`, fullPage: true })
+  }
+  const group = (over: Record<string, unknown>) => ({ courier_code: "JT", ready: 3, scanned: 0, weight_gram: 3000, vehicle: "Motor", unpaid: 0, next_slot_at: null, open_batch: null, pickup_cutoff: { hour: 12, late: false }, ...over })
+  const groups = [group({}), group({ courier_code: "SiCepat", ready: 1, pickup_cutoff: { hour: 12, late: true } }), group({ courier_code: "spx", ready: 0, scanned: 2, weight_gram: 0, open_batch: "b-spx", pickup_cutoff: null })]
+  await page.route("**/api/app/pickup", (r) => r.fulfill({ json: { ok: true, data: { groups } } }))
+  await page.route("**/api/app/pickup/history?*", (r) => {
+    const n = Number(new URL(r.request().url()).searchParams.get("page"))
+    const batch = (i: number) => ({ id: `h${n}-${i}`, courier_code: "JT", status: i ? "handed_over" : "dropped_at_branch", driver_name: i ? "Budi" : null, handed_over_at: Date.UTC(2026, 11, 20, 3), created_at: Date.UTC(2026, 11, 20, 2), scanned_count: n * 10 + i })
+    return r.fulfill({ json: { ok: true, data: { batches: n === 1 ? [batch(0), batch(1)] : [batch(1)], page: n, pageSize: 20, total: 57, totalPages: 3 } } })
+  })
+  const items = ["aaaaaa2", "aaaaaa3"].map((slug) => ({ slug, awb: `SPX-${slug}`, recipient: "Rina Kartika", weight_gram: 1000, unpaid_warning: 0 }))
+  const batch = { id: "b-spx", courier_code: "spx", status: "open", scanned_count: 2, driver_name: null, handed_over_at: null, items, missing: [] }
+  for (const path of ["open", "b-spx"]) await page.route(`**/api/app/pickup/${path}`, (r) => r.fulfill({ json: { ok: true, data: { batch } } }))
+
+  await page.goto(`${APP}/kiriman?tab=pickup`)
+  const main = page.locator("main")
+  await expect(main.getByText("Batas input untuk jemput hari ini: 12.00 WIB")).toHaveCount(1)
+  await expect(main.getByText("Terbit setelah pukul 12.00. Kurir mungkin baru menjemput hari berikutnya.")).toHaveCount(1)
+  await expect(main.getByText("Surat Jalan belum selesai: 2 paket sudah dipindai")).toBeVisible()
+  await expect(main.getByText(/^0 paket/)).toHaveCount(0)
+  await expect(page.getByRole("heading", { name: /Serah Terima \(57\)/ })).toBeVisible()
+  await expect(main.getByText("Diantar ke agen", { exact: true })).toBeVisible()
+  await shot("pickup")
+  await page.getByRole("button", { name: "Halaman berikutnya" }).click()
+  await expect(main.getByText(/^21 paket · Kurir: Budi/)).toBeVisible()
+
+  await page.getByRole("button", { name: "Lanjutkan Pindai (2)" }).click()
+  await expect(page.getByText("Diantar sendiri? Pilih agen di kecamatan yang sama dengan gerai agar paket tidak tertahan di ekspedisi.")).toBeVisible()
+  await expect(page.getByRole("button", { name: "Diantar Sendiri ke Agen" })).toBeVisible()
+  await shot("pickup-batch")
 })

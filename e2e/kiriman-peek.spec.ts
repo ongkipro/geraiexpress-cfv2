@@ -14,7 +14,7 @@ async function issued(context: BrowserContext, request: APIRequestContext, tag: 
   expect((await api.post(`${APP}/api/app/dev/seed-tenant`, { headers: h, data: { slug: `v${Date.now().toString(36)}`, name: "Gerai Lihat", connect: true } })).status()).toBe(201)
   const s = ((await (await api.post(`${APP}/api/app/contacts/senders`, { headers: h, data: { name: "Ibu Siti", phone: "081234567890" } })).json()) as { data: { item: { id: string } } }).data.item.id
   const r = ((await (await api.post(`${APP}/api/app/contacts/recipients`, { headers: h, data: { name: "Rina Kartika", phone: "085712348821", street: "Jl. Tebet Barat No. 14", areaId: "5fc64714f8f44b34aa4cdd60", areaLabel: "Tebet Barat" } })).json()) as { data: { item: { id: string } } }).data.item.id
-  const slug = ((await (await api.post(`${APP}/api/app/quotes/freeze`, { headers: h, data: { destinationAreaId: "5fc64714f8f44b34aa4cdd60", weightGram: 1000, mode: "none", serviceCode: "JT" } })).json()) as { data: { slug: string } }).data.slug
+  const slug = ((await (await api.post(`${APP}/api/app/quotes/freeze`, { headers: h, data: { destinationAreaId: "5fc64714f8f44b34aa4cdd60", weightGram: 1200, mode: "none", serviceCode: "JT" } })).json()) as { data: { slug: string } }).data.slug
   await api.post(`${APP}/api/app/shipments/${slug}/parties`, { headers: h, data: { senderId: s, recipientId: r, content: "Pakaian", prohibitedAck: true } })
   expect((await api.post(`${APP}/api/app/shipments/${slug}/dispatch`, { headers: h, data: {} })).status()).toBe(200)
   return slug
@@ -38,6 +38,9 @@ test("Kiriman 1280: panel samping, Esc mengembalikan fokus, bar pilihan → Ceta
   expect(Math.round((await panel.boundingBox())!.width)).toBe(480)
   await expect(panel.getByText("Rina Kartika")).toBeVisible()
   await expect(panel.getByText("Belum dibayar")).toBeVisible()
+  // J&T orders and prices 1.200 g at 1 kg: the panel says the billed weight (PRICE-03).
+  await expect(panel).toContainText("Berat ditagih1 kg")
+  await expect(panel).not.toContainText("1,2 kg")
   // No money or provider action in the panel.
   await expect(panel.getByRole("button", { name: /Tandai Lunas|Batalkan|Cetak|Bayar|Terbitkan/ })).toHaveCount(0)
   await panel.getByRole("tab", { name: "Riwayat" }).click()

@@ -6,6 +6,7 @@ import { beforeEach, describe, expect, it } from "vitest"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { hostCache } from "../../src/host/lookup"
 import { mockSeller, resetMock } from "../../src/mengantar/mock"
+import { recordProviderObservation } from "../../src/do/gerai-vault/status"
 import { APP, appGet, appPost } from "../webhooks/helpers"
 import { checkoutGerai, post, readyInv } from "../dispatch/helpers"
 
@@ -123,6 +124,32 @@ describe("print API", () => {
     const tooMany = await print(t.cookie, { slugs: fiftyOne })
     expect(tooMany.status).toBe(422)
     expect(((await tooMany.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: "BULK_LIMIT", message: "Pilih 1 sampai 50 kiriman untuk dicetak." })
+  })
+
+  it("DESK-06: an INV the courier cancelled is not printable: single refused, bulk skips only it, the list leaves it out, its paid proof still prints", async () => {
+    const t = await checkoutGerai("cetakdibatalkan")
+    const good = await issued(t)
+    const gone = await issued(t)
+    await runInDurableObject(t.vault, (_i: GeraiVaultDO, st) => void recordProviderObservation(st.storage.sql, { slug: gone, eventKey: "batal-kurir", source: "poll", rawCategory: "CANCELED", mapped: "cancelled", eventAt: Date.now(), eventAtText: null }, Date.now()))
+    const one = await print(t.cookie, { slugs: [gone], format: "label_10x10" })
+    expect(one.status).toBe(409)
+    expect(((await one.json()) as { error: { code: string; message: string } }).error).toMatchObject({ code: "CANCELLED", message: "Kiriman sudah dibatalkan, resi tidak bisa dicetak." })
+    const list = ((await (await appGet(`/print/list?status=semua&pilih=${gone}`, t.cookie)).json()) as { data: { items: Array<{ slug: string }>; total: number } }).data
+    expect({ slugs: list.items.map((x) => x.slug), total: list.total }).toEqual({ slugs: [good], total: 1 })
+    const bulk = await print(t.cookie, { slugs: [good, gone], format: "label_10x10" })
+    expect(bulk.status).toBe(200)
+    expect(JSON.parse(decodeURIComponent(bulk.headers.get("x-refused-detail")!))).toEqual([{ message: "Kiriman sudah dibatalkan, resi tidak bisa dicetak.", slugs: [gone] }])
+    expect((new TextDecoder("latin1").decode(new Uint8Array(await bulk.arrayBuffer())).match(/\/Type \/Page /g) ?? []).length).toBe(1)
+    expect((await print(t.cookie, { slugs: [gone], part: "proof" })).status).toBe(200)
+    // Received at Meja Retur the INV shows the return's status, yet it stays unprintable and is never cancelled here:
+    // the page reads both facts, `provider_status` and `custody_stage`, to offer neither.
+    expect((await post("/returns/intake", t.cookie, { code: gone, condition: "baik" })).status).toBe(200)
+    const d = ((await (await appGet(`/shipments/${gone}`, t.cookie)).json()) as { data: { shipment: Record<string, unknown> } }).data.shipment
+    expect(d).toMatchObject({ status: "rts_at_gerai", provider_status: "cancelled", custody_stage: "rts_at_gerai", dispatch_state: "issued" })
+    expect((await print(t.cookie, { slugs: [gone], format: "label_10x10" })).status).toBe(409)
+    expect((await post(`/shipments/${gone}/payment`, t.cookie, { op: "void_payment", reason: "uang dikembalikan" }, `void-${gone}`)).status).toBe(200)
+    const cancel = await post(`/shipments/${gone}/cancel`, t.cookie, { reason: "dibatalkan kurir" })
+    expect({ status: cancel.status, code: ((await cancel.json()) as { error: { code: string } }).error.code }).toEqual({ status: 409, code: "CANNOT_CANCEL" })
   })
 
   it("list filters: courier, issue period, total, and INVs asked for by name outside the filters", async () => {
