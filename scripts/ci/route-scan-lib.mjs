@@ -1,5 +1,5 @@
 // Route-table scan (spec 05 §4 gate 3). Public routes are an explicit allowlist (auth bootstrap, plus the paired
-// customer display's capability reads — TASK-701, spec 03 §5.3: `?gerai&kode`, no session, no cookie); every other
+// customer display's capability reads — TASK-701, spec 03 §5.3: `{ gerai, kode }` in the body, no session, no cookie); every other
 // route needs a session level, a projection, and owner routes beyond /auth need aal2.
 export const PUBLIC_ALLOWLIST = {
   app: [
@@ -15,7 +15,8 @@ export const PUBLIC_ALLOWLIST = {
     "POST /auth/invitations/inspect",
     "POST /auth/invitations/accept",
     "GET /customer-display/view",
-    "GET /customer-display/media/:kind",
+    "POST /customer-display/view",
+    "POST /customer-display/media/:kind",
     // TASK-739: the registration pickup step comes before the account (per-IP throttled area search).
     "GET /onboarding/areas",
     // TASK-761: the registration step 1 address check (per-IP throttled, answers only availability).

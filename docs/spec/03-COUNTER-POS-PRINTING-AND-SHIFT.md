@@ -227,7 +227,9 @@ static QRIS — never cost, discount, margin, balance, phone numbers or street a
 1. A signed-in counter member (`gerai_admin` or `cashier`) pairs from `/kasir` (`POST /api/app/customer-display/pair`).
    The Worker draws a 256-bit CSPRNG token (`base64url`, 43 characters); the tenant's `GeraiVaultDO` stores only
    `token_hash = SHA-256(token)` in `customer_display_sessions`. The raw token is returned once, inside
-   `pairUrl = https://app.<apex>/kasir/layar-pelanggan?gerai=<tenant slug>&kode=<token>` and its QR SVG.
+   `pairUrl = https://app.<apex>/kasir/layar-pelanggan#gerai=<tenant slug>&kode=<token>` and its QR SVG. The
+   token stands in the fragment, which reaches no server, log or `Referer` (SEC-A02). An older link with it in the query
+   still opens: the page moves it to the fragment and keeps the pairing.
 2. **One live pairing per member.** Pairing again revokes every earlier unrevoked pairing of the same member, so a lost
    or photographed QR dies as soon as a new one is made. `POST /customer-display/unpair` revokes on demand.
 3. **Shift coupling (PR-22).** If the member has an open `cashier_shifts` row when pairing, its id is stored as
@@ -258,7 +260,7 @@ pushes the next state.
 
 ### 5.3 Public read
 
-`GET /api/app/customer-display/view?gerai=<slug>&kode=<token>` (auth `public`, projection `none`):
+`POST /api/app/customer-display/view { gerai, kode }` (auth `public`, projection `none`):
 
 - Reads **no** session cookie and sets **no** cookie; `cache-control: no-store`.
 - Resolves the tenant by slug in D1 (`status = 'active'`), then looks the token hash up in that tenant's object only —
@@ -266,9 +268,11 @@ pushes the next state.
 - Failed lookups are throttled per client IP hash (`auth_throttle`, 30 failures per 10 minutes → `429`, checked
   before the lookup); successful reads never count, so a paired display polling every 2 s is not throttled.
 - Answers `{ state, updatedAt, outlet: { name, logoUrl, qrisUrl } }`. `logoUrl` / `qrisUrl` point at
-  `GET /customer-display/media/{logo|qris}?gerai&kode` (public), which re-checks the same pairing on every read and
-  streams the R2 object (`private, max-age=60`, `nosniff`) — revocation closes the images too, with no detached signed
+  `POST /customer-display/media/{logo|qris}?v=<version> { gerai, kode }` (public), which re-checks the same pairing on
+  every read and streams the R2 object (`no-store`, `nosniff`); the display reads an image again when its version changes — revocation closes the images too, with no detached signed
   link left behind. The response never contains an `OWNER_ONLY_KEYS` key, a phone number or a street address.
+- `GET /customer-display/view` reads no code: it answers `410 DISPLAY_RELOAD`, which tells a page loaded before SEC-A02
+  to reload.
 - `paid` adds `trackingUrl` and `trackingQrSvg` (the same `uqr` encoder as labels).
 
 ### 5.4 Outlet static QRIS image

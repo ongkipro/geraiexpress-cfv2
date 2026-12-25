@@ -35,9 +35,10 @@ async function pair(cookie: string): Promise<Pair> {
   return data<Pair>(r)
 }
 /** The paired device: no cookie at all (a phone that never signed in). */
-const view = (gerai: string, kode: string, headers: Record<string, string> = {}) =>
-  exports.default.fetch(`${APP}/api/app/customer-display/view?gerai=${encodeURIComponent(gerai)}&kode=${encodeURIComponent(kode)}`, { headers })
-const kodeOf = (p: Pair) => new URL(p.pairUrl).searchParams.get("kode")!
+const paired = (path: string, gerai: string, kode: string, headers: Record<string, string> = {}) =>
+  exports.default.fetch(`${APP}${path}`, { method: "POST", headers: { origin: APP, "content-type": "application/json", ...headers }, body: JSON.stringify({ gerai, kode }) })
+const view = (gerai: string, kode: string, headers: Record<string, string> = {}) => paired("/api/app/customer-display/view", gerai, kode, headers)
+const kodeOf = (p: Pair) => new URLSearchParams(new URL(p.pairUrl).hash.slice(1)).get("kode")!
 
 async function cashier(tenantId: string, email: string) {
   const k = await appUser(email)
@@ -72,7 +73,7 @@ describe("Layar Pelanggan pairing and view", () => {
     const p = await pair(t.cookie)
     // The raw token is returned once, inside the pairing URL; only its SHA-256 is stored.
     expect(p.token).toMatch(/^[A-Za-z0-9_-]{43}$/)
-    expect(p.pairUrl).toBe(`${APP}/kasir/layar-pelanggan?gerai=layarsatu&kode=${p.token}`)
+    expect(p.pairUrl).toBe(`${APP}/kasir/layar-pelanggan#gerai=layarsatu&kode=${p.token}`)
     expect(p.qrSvg.startsWith("<svg")).toBe(true)
     expect(p.shiftBound).toBe(false)
     expect(p.expiresAt - Date.now()).toBeGreaterThan(11.9 * 3600_000)
@@ -156,6 +157,22 @@ describe("Layar Pelanggan pairing and view", () => {
     expect(none.status).toBe(401)
     expect(await errorOf(none)).toMatchObject({ code: "DISPLAY_NOT_PAIRED" })
     expect((await view("layarcookie", "x".repeat(43))).status).toBe(401)
+  })
+
+  it("SEC-A02: no request takes the code in its address, no answer holds it; a page from before is told to reload", async () => {
+    const t = await checkoutGerai("layaralamat")
+    const p = await pair(t.cookie)
+    expect(new URL(p.pairUrl).search).toBe("")
+    const query = `gerai=layaralamat&kode=${kodeOf(p)}`
+    const old = await exports.default.fetch(`${APP}/api/app/customer-display/view?${query}`)
+    expect(old.status).toBe(410)
+    expect(await errorOf(old)).toMatchObject({ code: "DISPLAY_RELOAD", message: "Layar ini perlu dimuat ulang. Muat ulang halaman ini, atau pasangkan ulang dari layar kasir." })
+    expect((await exports.default.fetch(`${APP}/api/app/customer-display/media/qris?${query}`)).status).toBe(404)
+    expect((await exports.default.fetch(`${APP}/api/app/customer-display/view?${query}`, { method: "POST", headers: { origin: APP, "content-type": "application/json" }, body: JSON.stringify({ gerai: "layaralamat" }) })).status).toBe(401)
+    // The pairing itself is untouched: the reloaded page goes on with the same code.
+    const now = await view("layaralamat", kodeOf(p))
+    expect(now.status).toBe(200)
+    expect(await now.text()).not.toContain(p.token)
   })
 
   it("re-pair revokes the earlier pairing; unpair ends it; expiry ends it", async () => {
@@ -261,17 +278,18 @@ describe("outlet QRIS image (Pengaturan › Printer & Struk)", () => {
 
     const p = await pair(k.cookie)
     const v = await data<View>(await view("layarqris", kodeOf(p)))
-    expect(v.outlet.qrisUrl).toMatch(/^\/api\/app\/customer-display\/media\/qris\?gerai=layarqris&kode=/)
-    const img = await exports.default.fetch(`${APP}${v.outlet.qrisUrl}`)
+    expect(v.outlet.qrisUrl).toMatch(/^\/api\/app\/customer-display\/media\/qris\?v=[0-9a-f]{12}$/)
+    const image = (path: string, kode = kodeOf(p)) => paired(path, "layarqris", kode)
+    const img = await image(v.outlet.qrisUrl!)
     expect(img.status).toBe(200)
     expect(img.headers.get("content-type")).toBe("image/png")
     expect(img.headers.get("set-cookie")).toBeNull()
     expect(new Uint8Array(await img.arrayBuffer())).toEqual(PNG)
     // No logo uploaded for the outlet → 404; a wrong kode → 401; after unpair → 410.
-    expect((await exports.default.fetch(`${APP}/api/app/customer-display/media/logo?gerai=layarqris&kode=${kodeOf(p)}`)).status).toBe(404)
-    expect((await exports.default.fetch(`${APP}/api/app/customer-display/media/qris?gerai=layarqris&kode=salah`)).status).toBe(401)
+    expect((await image("/api/app/customer-display/media/logo")).status).toBe(404)
+    expect((await image("/api/app/customer-display/media/qris", "salah")).status).toBe(401)
     await post("/customer-display/unpair", k.cookie, {})
-    expect((await exports.default.fetch(`${APP}${v.outlet.qrisUrl}`)).status).toBe(410)
+    expect((await image(v.outlet.qrisUrl!)).status).toBe(410)
 
     // Remove.
     expect(await data<{ hasQris: boolean }>(await post("/settings/qris", t.cookie, { mediaId: null }))).toMatchObject({ hasQris: false, url: null })

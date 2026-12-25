@@ -1602,7 +1602,8 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   })
 
   // Layar Pelanggan (TASK-701, PR-22, spec 03 §5). The counter pairs, pushes state and unpairs with its session; the
-  // paired display reads `view` and the outlet images with `?gerai&kode` only — no session is read, no cookie is set.
+  // paired display reads `view` and the outlet images with `{ gerai, kode }` in the body only — no session is read, no
+  // cookie is set. The code never stands in a request address, where logs keep it (SEC-A02).
   const displayOp = async (c: AppCtx, op: Parameters<GeraiVaultDO["customerDisplayOp"]>[2]) => {
     const m = c.get("membership")!
     const r = await vaultFor(c.env, m.tenantId).customerDisplayOp(m.tenantId, c.get("session").user.id, op)
@@ -1614,7 +1615,7 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   r("POST", "/customer-display/pair", "app_member", "role", async (c) => {
     const token = newToken(32)
     const v = await displayOp(c, { op: "pair", tokenHash: await sha256Hex(token) })
-    const pairUrl = `${hostOrigin(c.req.raw)}/kasir/layar-pelanggan?gerai=${encodeURIComponent(c.get("membership")!.tenantSlug)}&kode=${token}`
+    const pairUrl = `${hostOrigin(c.req.raw)}/kasir/layar-pelanggan#gerai=${encodeURIComponent(c.get("membership")!.tenantSlug)}&kode=${token}`
     return ok({ pairUrl, token, pairId: v.pairId, seq: v.seq, expiresAt: v.expiresAt, shiftBound: v.shiftBound, hasQris: v.hasQris, qrSvg: qrSvg(pairUrl, { title: "QR Layar Pelanggan" }) }, 201)
   })
   r("GET", "/customer-display/status", "app_member", "role", async (c) => ok(await displayOp(c, { op: "status" })))
@@ -1654,8 +1655,9 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
   const DISPLAY_FAIL_LIMIT = 30
   const DISPLAY_FAIL_WINDOW_MS = 10 * 60_000
   const pairing = async (c: AppCtx) => {
-    const gerai = c.req.query("gerai") ?? ""
-    const kode = c.req.query("kode") ?? ""
+    const b = await body(c)
+    const gerai = typeof b.gerai === "string" ? b.gerai : ""
+    const kode = typeof b.kode === "string" ? b.kode : ""
     const t = now()
     // Only failed lookups count (a paired display polls every 2 s); 30 failures per IP per 10 min → 429.
     const ipKey = `cd-view-fail:${await ipHash(c.env.AUTH_SESSION_PEPPER, c.req.raw)}`
@@ -1676,30 +1678,37 @@ export function appApi(): Hono<{ Bindings: Env; Variables: Vars }> {
     // A member whose access was revoked no longer drives a display.
     const member = await c.env.DB.prepare("SELECT 1 AS x FROM tenant_members WHERE tenant_id = ? AND user_id = ? AND status = 'active'").bind(tenant.id, v.value.createdBy).first()
     if (!member) throw ended()
-    return { tenantId: tenant.id, query: `gerai=${encodeURIComponent(gerai)}&kode=${kode}`, value: v.value }
+    return { tenantId: tenant.id, value: v.value }
   }
-  r("GET", "/customer-display/view", "public", "none", async (c) => {
+  // A display page loaded before SEC-A02 still asks with the code in the address: it is told to reload, which brings
+  // the page that sends it in the body and keeps the pairing. The code is not read here.
+  r("GET", "/customer-display/view", "public", "none", async () => {
+    throw new AppError(410, "DISPLAY_RELOAD", "Layar ini perlu dimuat ulang. Muat ulang halaman ini, atau pasangkan ulang dari layar kasir.")
+  })
+  r("POST", "/customer-display/view", "public", "none", async (c) => {
     const p = await pairing(c)
     const o = p.value.outlet!
+    // `v` changes with the picture, so the display fetches it again only then. It opens nothing without the code.
+    const image = async (kind: "logo" | "qris") => (o[kind] ? `/api/app/customer-display/media/${kind}?v=${(await sha256Hex(o[kind].key)).slice(0, 12)}` : null)
     return ok(
       {
         pairId: p.value.pairId,
         state: publicState(p.value.state),
         updatedAt: p.value.updatedAt,
-        outlet: { name: o.name, logoUrl: o.logo ? `/api/app/customer-display/media/logo?${p.query}` : null, qrisUrl: o.qris ? `/api/app/customer-display/media/qris?${p.query}` : null },
+        outlet: { name: o.name, logoUrl: await image("logo"), qrisUrl: await image("qris") },
       },
       200,
       { "cache-control": "no-store" },
     )
   })
-  r("GET", "/customer-display/media/:kind", "public", "none", async (c) => {
+  r("POST", "/customer-display/media/:kind", "public", "none", async (c) => {
     const kind = c.req.param("kind")
     if (kind !== "logo" && kind !== "qris") throw new AppError(404, "NOT_FOUND", "Berkas tidak ditemukan.")
     const p = await pairing(c)
     const m = p.value.outlet?.[kind]
     const obj = m && m.key.startsWith(`t/${p.tenantId}/`) ? await c.env.BUCKET.get(m.key) : null
     if (!m || !obj) throw new AppError(404, "NOT_FOUND", "Berkas tidak ditemukan.")
-    return new Response(obj.body, { headers: { "content-type": m.contentType, "cache-control": "private, max-age=60", "x-content-type-options": "nosniff", "content-disposition": "inline" } })
+    return new Response(obj.body, { headers: { "content-type": m.contentType, "cache-control": "no-store", "x-content-type-options": "nosniff", "content-disposition": "inline" } })
   })
   // Outlet static QRIS (spec 03 §5.4): every member reads it (read-only card for the Kasir); only the owner sets it.
   const qrisView = async (c: AppCtx, set?: { mediaId: string | null; actorId: string }) => {

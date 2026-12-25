@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { createPublisher, createViewSync, isHintFor, isNewer } from "./display-sync"
+import { createPublisher, createViewSync, isHintFor, isNewer, parsePairing } from "./display-sync"
 
 const deferred = <T>() => {
   let resolve!: (v: T) => void
@@ -245,5 +245,17 @@ describe("createPublisher (Sol R2-F1, R3-F1, R3-F2, R1 F6)", () => {
     h.timers.at(-1)!.fn()
     await tick()
     expect(h.inputs()).toEqual(["A", "A", "B"])
+  })
+})
+
+describe("parsePairing (SEC-A02)", () => {
+  const at = (search: string, hash: string) => parsePairing({ pathname: "/kasir/layar-pelanggan", search, hash })
+  it("reads the pairing from the fragment", () => {
+    expect(at("", "#gerai=toko&kode=abc_-1")).toEqual({ gerai: "toko", kode: "abc_-1", clean: null })
+    expect(at("", "")).toEqual({ gerai: "", kode: "", clean: null })
+  })
+  it("a display that was paired by an older link keeps its pairing and moves it out of the query", () => {
+    expect(at("?gerai=toko&kode=abc", "")).toEqual({ gerai: "toko", kode: "abc", clean: "/kasir/layar-pelanggan#gerai=toko&kode=abc" })
+    expect(at("?gerai=toko&kode=lama", "#gerai=toko&kode=baru")).toEqual({ gerai: "toko", kode: "baru", clean: "/kasir/layar-pelanggan#gerai=toko&kode=baru" })
   })
 })
