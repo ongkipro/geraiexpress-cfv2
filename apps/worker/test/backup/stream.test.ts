@@ -4,6 +4,7 @@ import { createExecutionContext, createScheduledController, runInDurableObject, 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import worker from "../../src/index"
 import { exportAll, exportIfDue, restoreInto } from "../../src/cron/backup"
+import { copyToBackup } from "../../src/cron/media-backup"
 import type { GeraiVaultDO } from "../../src/do/gerai-vault"
 import { backupKey } from "../../src/do/gerai-vault/backup"
 import { BACKUP_FORMAT_2, CHUNK_CHARS, contentLines, readBackup } from "../../src/do/gerai-vault/backup/stream"
@@ -80,6 +81,10 @@ describe("a large gerai", () => {
     expect(report.rows).toBeGreaterThan(3_500)
     expect(report.restoredChecksum).toBe(report.sourceChecksum)
     expect(report.sourceChecksum).toMatch(/^v2:[0-9a-f]{64}$/)
+    // The second bucket gets the same file, although a file uploaded in parts has no MD5 in R2.
+    const key = backupKey(t.tenantId, DAY11)
+    expect((await copyToBackup(env, AT))!.failed).toBe(0)
+    expect((await readBackup((await env.MEDIA_BACKUP.get(`exports/${key}`))!.body)).checksum).toBe(report.sourceChecksum)
   }, 60_000)
 
   it("a write by the gerai between two pieces starts the file over: it is always one moment", async () => {
@@ -268,7 +273,11 @@ describe("the nightly run", () => {
 
     await withBucket(a.vault, { put: () => Promise.reject(new Error("putus")), list: (...x: Parameters<R2Bucket["list"]>) => env.BUCKET.list(...x) })
     const logged = vi.spyOn(console, "error").mockImplementation(() => undefined)
+    // Free of the 30-minute silence an earlier test started.
+    await env.DB.prepare("DELETE FROM alert_state WHERE alert_key = 'tenant_backup_failed'").run()
     const first = await exportIfDue(env, AT + 5 * 60_000)
+    // The owner reads the address of the gerai, not its internal id.
+    expect(logged.mock.calls.map(([x]) => String(x)).find((x) => x.includes("alert.fired"))).toMatch(/gagal untuk 1 gerai: malamsatu\./)
     expect(first!.failed).toEqual([a.tenantId])
     expect(logged.mock.calls.map(([x]) => String(x)).some((x) => x.includes("backup_failed") && x.includes(a.tenantId) && x.includes("putus"))).toBe(true)
     expect(await env.BUCKET.head(backupKey(b.tenantId, DAY11))).not.toBeNull()
@@ -278,5 +287,21 @@ describe("the nightly run", () => {
     expect(await exportIfDue(env, AT + 10 * 60_000)).toMatchObject({ exported: 1, complete: true, failed: [] })
     expect(await marker()).toEqual({ last_sent_at: AT + 10 * 60_000, count: 1 })
     expect(await exportIfDue(env, AT + 15 * 60_000)).toBeNull()
+  })
+  it("objects that do not answer never keep the others out of every run", async () => {
+    const list = ["a", "b", "c", "d", "e"].map((id) => ({ id, slug: id }))
+    const done: string[] = []
+    const e = {
+      GX_ENV: "local",
+      DB: { prepare: (q: string) => (q.includes("FROM tenants") ? { all: async () => ({ results: list }) } : env.DB.prepare(q)) },
+      GERAI_VAULT: {
+        getByName: (id: string) => ({
+          // The first four are still silent when the time to start a gerai is over.
+          exportBackup: async () => (id === "e" ? done.push(id) : await new Promise((r) => setTimeout(r, 150)), { ok: true, value: { skipped: false, bytes: 1 } }),
+        }),
+      },
+    } as unknown as Env
+    for (let tick = 0; tick < list.length; tick++) await exportAll(e, AT + tick * 5 * 60_000, 50)
+    expect(done).toContain("e")
   })
 })

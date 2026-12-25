@@ -8,6 +8,7 @@ import { sendAlert } from "../../telemetry/alerts"
 import { BACKUP_LAST_OK } from "../../telemetry/checks"
 
 const DAY = 86_400_000
+const TICK_MS = 5 * 60_000
 /** 02:00 WIB. Runs repeat on the five-minute cron until every gerai has its file, but not into opening hours. */
 const START_MS = 19 * 3600_000
 const WINDOW_MS = 4 * 3600_000
@@ -36,14 +37,18 @@ async function exportOne(env: Env, id: string, now: number): Promise<{ skipped: 
 
 /** Exports every live tenant that has no file for this WIB day yet, a few at once. One that fails stops no other. */
 export async function exportAll(env: Env, now: number, runMs = RUN_MS): Promise<ExportReport> {
-  const ids = (await env.DB.prepare("SELECT id FROM tenants WHERE status IN ('active','suspended') ORDER BY id").all<{ id: string }>()).results.map((r) => r.id)
+  const all = (await env.DB.prepare("SELECT id, slug FROM tenants WHERE status IN ('active','suspended') ORDER BY id").all<{ id: string; slug: string }>()).results
+  // Every tick starts at another gerai: a few objects that never answer must not take all places first, run after run.
+  const first = all.length ? Math.floor(now / TICK_MS) % all.length : 0
+  const tenants = [...all.slice(first), ...all.slice(0, first)]
   const until = Date.now() + runMs
   const out: ExportReport = { exported: 0, skipped: 0, failed: [], complete: true }
   let largest = { tenantId: "", bytes: 0 }
-  const queue = ids.values()
+  const failedSlugs: string[] = []
+  const queue = tenants.values()
   await Promise.all(
     Array.from({ length: AT_ONCE }, async () => {
-      for (const id of queue) {
+      for (const { id, slug } of queue) {
         if (Date.now() >= until) {
           out.complete = false
           return
@@ -56,6 +61,7 @@ export async function exportAll(env: Env, now: number, runMs = RUN_MS): Promise<
           if (r.bytes > largest.bytes) largest = { tenantId: id, bytes: r.bytes }
         } catch (err) {
           out.failed.push(id)
+          failedSlugs.push(slug)
           emit("tenant.object", { outcome: "backup_failed" }, { tenantId: id, reason: err instanceof Error ? err.message : "unknown" }, { env: env.GX_ENV, severity: "error", now })
         }
       }
@@ -65,7 +71,7 @@ export async function exportAll(env: Env, now: number, runMs = RUN_MS): Promise<
   const { failed, complete } = out
   // `largest`: compressed size of the biggest file, to see growth long before it matters.
   emit("tenant.object", { outcome: failed.length ? "backup_partial" : complete ? "backup_ok" : "backup_running" }, { exported: out.exported, skipped: out.skipped, failed: failed.length, largestTenantId: largest.tenantId, largestBytes: largest.bytes }, { env: env.GX_ENV, severity: failed.length ? "error" : "info", now })
-  if (failed.length) await sendAlert(env, { key: "tenant_backup_failed", severity: "error", text: `Cadangan harian gagal untuk ${failed.length} gerai: ${failed.slice(0, 3).join(", ")}${failed.length > 3 ? `, dan ${failed.length - 3} gerai lain` : ""}. Dicoba lagi tiap 5 menit sampai pukul 06.00 WIB. Periksa log tenant.object.` }, now)
+  if (failed.length) await sendAlert(env, { key: "tenant_backup_failed", severity: "error", text: `Cadangan harian gagal untuk ${failed.length} gerai: ${failedSlugs.sort().slice(0, 3).join(", ")}${failed.length > 3 ? `, dan ${failed.length - 3} gerai lain` : ""}. Antara pukul 02.00 dan 06.00 WIB dicoba lagi tiap 5 menit. Periksa log tenant.object.` }, now)
   // Read by the `tenant_backup_stale` check: a run that never fires, is cut off or fails must not stay silent.
   // count = 1 marks a real complete run; the check that starts the clock writes 0.
   else if (complete) await env.DB.prepare("INSERT INTO alert_state (alert_key, last_sent_at, count) VALUES (?1, ?2, 1) ON CONFLICT(alert_key) DO UPDATE SET last_sent_at = excluded.last_sent_at, count = 1").bind(BACKUP_LAST_OK, now).run()
